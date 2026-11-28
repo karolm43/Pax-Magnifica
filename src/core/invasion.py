@@ -505,7 +505,7 @@ def _establish_control(state: GameState, registry: StaticDataRegistry) -> None:
             if owner is not None and owner in state.players:
                 chronicle.record_conquest(state, inv.attacker, owner, planet)
             result["destroyedStructures"] = destroyed
-            result["explore"] = owner is None and exploration.explorable(registry, planet)
+            result["explore"] = owner is None and exploration.explorable(registry, planet, state)
         elif combat_result is not None and combat_result.get("outcome") == "draw":
             defender = str(combat_result["defender"])
             result["outcome"] = "retained"

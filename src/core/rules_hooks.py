@@ -948,6 +948,31 @@ def unit_abilities_lost(state: GameState, player_id: str, base_type: str) -> boo
     return base_type in _suppressed_unit_types(state, player_id)
 
 
+# Printed unit abilities stored as data fields (everything except SUSTAIN DAMAGE). Cost, combat
+# value/dice, move and capacity are attributes, not abilities - they stay (C_agendas Articles
+# of War: "Their cost and combat values are unchanged, including any additional dice").
+_LOST_ABILITY_FIELDS: dict[str, Any] = {
+    "space_cannon_hits_on": None, "space_cannon_die_count": None, "deep_space_cannon": False,
+    "afb_hits_on": None, "afb_die_count": None,
+    "bombard_hits_on": None, "bombard_die_count": None,
+    "planetary_shield": False, "disables_planetary_shield": False,
+    "production_value": None, "basic_production": None,
+}
+
+
+def effective_unit[U](state: GameState, player_id: str, unit: U) -> U:
+    """The unit variant as the player's units use it NOW - the ONE place that applies lost
+    printed abilities (RULES.md 51.6, Articles of War: mechs keep only SUSTAIN DAMAGE, losing
+    BOMBARDMENT, SPACE CANNON, PRODUCTION, AFB and PLANETARY SHIELD from data too).
+
+    Readers of those data fields call it on the resolved variant (``None`` passes through).
+    """
+    base_type = getattr(unit, "base_type", None)
+    if base_type is None or not unit_abilities_lost(state, player_id, base_type):
+        return unit
+    return cast(U, unit.model_copy(update=_LOST_ABILITY_FIELDS))  # type: ignore[attr-defined]
+
+
 # Leader proxies: (state, player) -> {leader id: proxy leader id}. A leader the player does NOT own
 # that they may use as if it were theirs, its state being the proxy's (Ssruu: every other
 # player's agent resolves to ``yssarilagent``, RULES.md 62.22). Registered by hook modules; they

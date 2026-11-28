@@ -136,7 +136,8 @@ def _explorable_planets(state: GameState, player_id: str) -> list[str]:
         return []
     return sorted(
         p for p in player.controlled_planets
-        if exploration.explorable(registry, p) and card_labels.system_position_of_planet(state, p)
+        if exploration.explorable(registry, p, state)
+        and card_labels.system_position_of_planet(state, p)
     )
 
 
@@ -514,7 +515,7 @@ def _taken_from_player(state: GameState, player_id: str, ctx: Mapping[str, Any])
         and previous is not None
         and previous != player_id
         and previous in state.players
-        and exploration.explorable(_registry(), str(ctx.get("planet")))
+        and exploration.explorable(_registry(), str(ctx.get("planet")), state)
     )
 
 

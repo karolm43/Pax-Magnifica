@@ -8,7 +8,7 @@ Funkcje są czyste (nie mutują stanu). Reguły i przypadki brzegowe:
 
 from __future__ import annotations
 
-from src.core import exploration, neighbors, research_offer, technology
+from src.core import exploration, neighbors, research_offer, rules_hooks, technology
 from src.core.combat import resolve_unit_variant
 from src.core.game_state import GameState, SystemState
 from src.core.hooks.card_helpers import controlled
@@ -226,7 +226,9 @@ def bombardment_systems(
         for by_player in system.planet_units.values():
             types.update(bt for bt, n in by_player.get(player_id, {}).items() if n > 0)
         for base_type in types:
-            unit = resolve_unit_variant(registry, player.faction, player.technologies, base_type)
+            unit = rules_hooks.effective_unit(state, player_id, resolve_unit_variant(
+                registry, player.faction, player.technologies, base_type
+            ))
             if unit is not None and unit.bombard_hits_on:
                 result.append(system)
                 break

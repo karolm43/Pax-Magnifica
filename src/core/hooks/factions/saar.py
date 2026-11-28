@@ -221,7 +221,7 @@ def will_explore(state: GameState, ctx: Mapping[str, Any]) -> bool:
         ctx.get("previous") is None
         and inv is not None
         and inv.phase is InvasionPhase.ESTABLISH
-        and exploration.explorable(_registry(), str(ctx.get("planet")))
+        and exploration.explorable(_registry(), str(ctx.get("planet")), state)
     )
 
 

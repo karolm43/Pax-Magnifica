@@ -213,7 +213,7 @@ def peace_accords(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> N
     previous = state.systems[position].planet_owners.get(planet)
     control.set_planet_control(state, position, planet, player_id, registry)
     exhaust.exhaust_planets(state, player_id, [planet])
-    if previous is None and exploration.explorable(registry, planet):
+    if previous is None and exploration.explorable(registry, planet, state):
         exploration.start_exploration(state, registry, player_id, position, [planet])
 
 

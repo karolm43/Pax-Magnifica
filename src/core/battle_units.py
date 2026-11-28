@@ -172,9 +172,9 @@ def combat_units(
         elif base_type not in as_ground and is_space_unit(base_type) != (kind == "space"):
             continue
         else:
-            unit = resolve_unit_variant(
+            unit = rules_hooks.effective_unit(state, player_id, resolve_unit_variant(
                 registry, faction, techs, base_type, breakthrough, flipped
-            )
+            ))  # Articles of War: a mech loses AFB (RULES.md 51.6)
         if unit is None or unit.combat_hits_on is None:
             continue
         # Hooki MODIFY: +N do wyniku rzutu i dodatkowe kości (zdolności, technologie) obok

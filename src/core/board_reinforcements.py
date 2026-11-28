@@ -146,3 +146,27 @@ def map_source_options(
         )
         options.append(offer_inputs.option(source, label, meta=meta))
     return options
+
+
+def place_neutral(
+    state: GameState, system: SystemState, zone: str, base_type: str, count: int
+) -> int:
+    """Places neutral units from the neutral supply - the ONE place of that rule (43.1a).
+
+    R_neutral_units: "If there are no neutral units of a given type left in the supply, and one
+    would be placed, it is not placed." Neutrals never take a unit from the board instead.
+    ⚠️ ASSUMPTION (RULES.md 53): the neutral supply has the standard plastic limits
+    (``UNIT_CAP_BY_ASYNC_ID``) and fighters/infantry are unlimited (substitute tokens), as for
+    a player. No placement hooks fire - neutrals are not a player. Returns how many were placed.
+    """
+    from src.core import production  # local: production imports unit_ops / this level
+    from src.core.neutral import NEUTRAL_PLAYER_ID
+
+    left = production.reinforcements_left(state, NEUTRAL_PLAYER_ID, base_type)
+    placed = count if left is None else min(count, left)
+    if placed > 0:
+        unit_ops.place_units(
+            state, system, zone, NEUTRAL_PLAYER_ID, base_type, placed, UnitCause.SETUP
+        )
+    return placed
+

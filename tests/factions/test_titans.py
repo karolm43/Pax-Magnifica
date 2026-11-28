@@ -732,6 +732,25 @@ def test_terraform_fracture_planet_with_only_lightning_is_explored(
     assert work.exploration is not None and work.exploration.queue == ["cocytus"]
 
 
+@ruling("F_ul/terraform/4", "promissory_notes:terraform#2")
+def test_terraform_traits_reach_archaeological_expedition_and_explore_checks(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attachment traits count everywhere a planet trait is read (RULES.md 53): Archaeological
+    Expedition decks and the "planet will be explored" checks of hooks."""
+    from src.core.hooks import card_targets_economy, relics_events
+
+    state = _state()
+    state.systems[RIVAL].planet_owners = {"cocytus": "p2"}
+    state.players["p2"].controlled_planets = ["cocytus"]
+    assert "cocytus" not in relics_events._explorable_planets(state, registry, "p2")
+    state.planet_attachments["cocytus"] = [titans.TERRAFORM]
+    assert set(card_targets_economy.matching_decks(state, registry, "p2")) >= {
+        "cultural", "hazardous", "industrial"
+    }
+    assert "cocytus" in relics_events._explorable_planets(state, registry, "p2")
+
+
 # -------------------------------------------------------------------- Slumberstate Computing
 
 

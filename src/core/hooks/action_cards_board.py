@@ -26,7 +26,6 @@ from src.core import (
     payment,
     strategic_action,
     strategy_phase,
-    unit_ops,
 )
 from src.core.game_state import GameState, SystemState
 from src.core.hooks.card_helpers import (
@@ -42,7 +41,6 @@ from src.core.production import reinforcements_left
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import register_effect
 from src.core.strategy_cards import CARDS
-from src.core.unit_ops import UnitCause
 
 _MERCENARY_COST = 2  # „Spend 2 trade goods”
 _MERCENARY_INFANTRY = 2  # „place 2 neutral infantry”
@@ -96,8 +94,8 @@ def _position_param(params: Mapping[str, Any], allowed: list[str], what: str) ->
 def _place_neutral(
     state: GameState, system: SystemState, zone: str, base_type: str, count: int
 ) -> None:
-    """Stawia jednostki neutralne (bez rezerwy i bez haków „postawiono”; to nie gracz)."""
-    unit_ops.place_units(state, system, zone, NEUTRAL_PLAYER_ID, base_type, count, UnitCause.SETUP)
+    """Neutral units from the neutral supply (none left = not placed, R_neutral_units)."""
+    board_reinforcements.place_neutral(state, system, zone, base_type, count)
 
 
 # ---------------------------------------------------------------------- Fighter Conscription
@@ -204,23 +202,19 @@ def jamming_targets(
 ) -> list[tuple[str, str]]:
     """Pary ``(system, gracz)`` dla Signal Jamming.
 
-    System nie-domowy z własnym statkiem albo sąsiadujący z takim; gracz inny niż zagrywający,
-    z żetonem w rezerwie i bez żetonu w tym systemie (⚠ ZAŁOŻENIE: gracz z żetonem na miejscu
-    nie jest celem, bo żeton nie może się zdublować).
+    Non-home system containing or adjacent to an own ship; any other player with a token in
+    reinforcements (C_action_cards signal-jamming 3). A player who already has a token there
+    may be chosen too - that token goes back to reinforcements (R_command_tokens 20).
     """
     result: list[tuple[str, str]] = []
     for position in board_graph.non_home_systems(state, registry):
         near = {position, *board_graph.adjacent_positions(position)}
         if not any(_ships(state.systems.get(pos), player_id) > 0 for pos in near):
             continue
-        system = state.systems.get(position)
-        placed = system.command_tokens if system is not None else []
         result.extend(
             (position, other)
             for other in state.players
-            if other != player_id
-            and command_tokens.reinforcements(state, other) > 0
-            and other not in placed
+            if other != player_id and command_tokens.reinforcements(state, other) > 0
         )
     return result
 

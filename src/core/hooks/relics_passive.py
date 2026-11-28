@@ -230,10 +230,13 @@ def book_inputs(
         oi.option(tech.id, card_labels.describe_technology(tech))
         for tech in _no_prerequisite_techs(state, registry, decider)
     ]
+    most = min(_BOOK_MAX, len(options))
+    # Nekro (Propagation): always six command tokens (C_relics book-of-latvinia 3) - both picks.
+    least = most if technology.research_replaced(state, decider) else 0
     return [
         oi.multi(
             "technologies", "Technologies to research (no prerequisites)", options,
-            0, min(_BOOK_MAX, len(options)), "Up to 2 technologies that have no prerequisites.",
+            least, most, "Up to 2 technologies that have no prerequisites.",
         )
     ]
 
@@ -265,6 +268,9 @@ def book_gained(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> Non
     allowed = {tech.id for tech in _no_prerequisite_techs(state, registry, player_id)}
     if any(tech_id not in allowed for tech_id in chosen):
         raise ValueError("Book of Latvinia researches only technologies without prerequisites.")
+    nekro = technology.research_replaced(state, player_id)
+    if nekro and len(chosen) < min(_BOOK_MAX, len(allowed)):
+        raise ValueError("The Nekro Virus gains six command tokens from the Book of Latvinia.")
     for tech_id in chosen:
         plan = technology.plan_research(state, registry, player_id, tech_id, [])
         technology.apply_research(state, player_id, plan)

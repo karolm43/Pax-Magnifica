@@ -18,6 +18,7 @@ from src.core import action_cards, board_graph, command_tokens, strategic_action
 from src.core.game_state import GameState, Phase, PlayerState, SystemState, WindowType
 from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.registry import StaticDataRegistry
+from tests.rulings import ruling
 
 
 @pytest.fixture(scope="module")
@@ -229,7 +230,10 @@ def test_jamming_odrzuca_system_domowy_siebie_i_pusta_rezerwe(registry: StaticDa
     assert not _playable(registry, state, "jamming")  # nikt nie ma żetonu w rezerwie
 
 
-def test_jamming_nie_dubluje_zetonu_gracza_w_systemie(registry: StaticDataRegistry) -> None:
+@ruling("R_command_tokens/rules-reference/6")
+def test_jamming_may_target_a_player_already_in_the_system(registry: StaticDataRegistry) -> None:
+    """A token placed where the player already has one goes to their reinforcements instead;
+    the card resolves as normal."""
     state = _state(
         ["jamming"],
         [
@@ -237,8 +241,10 @@ def test_jamming_nie_dubluje_zetonu_gracza_w_systemie(registry: StaticDataRegist
             _system("101", "113", command_tokens=["p2"]),
         ],
     )
-    with pytest.raises(ValueError, match="non-home system"):
-        _play(registry, state, "jamming", {"position": "101", "player": "p2"})
+    reinf = command_tokens.reinforcements(state, "p2")
+    new = _play(registry, state, "jamming", {"position": "101", "player": "p2"})
+    assert new.systems["101"].command_tokens == ["p2"]
+    assert command_tokens.reinforcements(new, "p2") == reinf
 
 
 def test_place_on_board_from_reinforcements_jest_centralna_i_sprawdza_rezerwe() -> None:
@@ -246,8 +252,11 @@ def test_place_on_board_from_reinforcements_jest_centralna_i_sprawdza_rezerwe() 
     system = _system("101", "113")
     command_tokens.place_on_board_from_reinforcements(state, system, "p2")
     assert system.command_tokens == ["p2"]
-    with pytest.raises(ValueError, match="already has"):
-        command_tokens.place_on_board_from_reinforcements(state, system, "p2")
+    reinf = command_tokens.reinforcements(state, "p2")
+    # R_command_tokens 20: already there -> the token stays in reinforcements.
+    assert command_tokens.place_on_board_from_reinforcements(state, system, "p2") is False
+    assert system.command_tokens == ["p2"]
+    assert command_tokens.reinforcements(state, "p2") == reinf
     state.players["p1"].cc_reinf = 0
     with pytest.raises(ValueError, match="reinforcements"):
         command_tokens.place_on_board_from_reinforcements(state, system, "p1")
@@ -333,6 +342,26 @@ def test_pirate_contract_stawia_neutralnego_niszczyciela(
     options = [o["value"] for o in inputs[0]["options"]]
     assert "000" in options and "103" not in options and "105" not in options
     new = _play(registry, state, card, {"position": "104"})
+    assert new.systems["104"].space_units[NEUTRAL_PLAYER_ID] == {"destroyer": 1}
+
+
+@ruling("R_neutral_units/notes/11")
+def test_pirate_contract_places_nothing_when_neutral_supply_is_empty(
+    registry: StaticDataRegistry,
+) -> None:
+    """No neutral destroyer left in the supply -> none is placed (the card still resolves)."""
+    from src.core.production import reinforcements_left
+    from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE, UNIT_CAP_BY_ASYNC_ID
+
+    cap = UNIT_CAP_BY_ASYNC_ID[ASYNC_ID_BY_BASE_TYPE["destroyer"]]
+    state = _state(["piratecontract1", "piratefleet"],
+                   [_system("000", "18", space_units={NEUTRAL_PLAYER_ID: {"destroyer": cap}})])
+    assert reinforcements_left(state, NEUTRAL_PLAYER_ID, "destroyer") == 0
+    new = _play(registry, state, "piratecontract1", {"position": "104"})
+    assert "104" not in new.systems or NEUTRAL_PLAYER_ID not in new.systems["104"].space_units
+    # Partial supply: only what is left is placed.
+    state.systems["000"].space_units[NEUTRAL_PLAYER_ID] = {"destroyer": cap - 1}
+    new = _play(registry, state, "piratecontract1", {"position": "104"})
     assert new.systems["104"].space_units[NEUTRAL_PLAYER_ID] == {"destroyer": 1}
 
 

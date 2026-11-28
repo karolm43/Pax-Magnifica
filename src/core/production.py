@@ -337,8 +337,8 @@ def _hooked_production_value(
     state: GameState, player_id: str, base_type: str, zone: str, value: int
 ) -> int:
     """Wartość PRODUCTION jednostki po hookach MODIFY (tylko jednostki, które produkują)."""
-    if value <= 0:
-        return value
+    if value <= 0 or rules_hooks.unit_abilities_lost(state, player_id, base_type):
+        return 0 if value > 0 else value  # Articles of War: a mech loses PRODUCTION (51.6)
     return max(
         0,
         rules_hooks.modify(

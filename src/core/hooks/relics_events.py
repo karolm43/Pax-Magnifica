@@ -51,7 +51,7 @@ def _own(_state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
 
 
 def _explorable_planets(state: GameState, registry: Any, player_id: str) -> list[str]:
-    return [p for p in controlled(state, player_id) if exploration.explorable(registry, p)]
+    return [p for p in controlled(state, player_id) if exploration.explorable(registry, p, state)]
 
 
 def _after_own_tactical(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:

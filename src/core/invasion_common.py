@@ -163,7 +163,8 @@ def unit_variant(
     state: GameState, registry: StaticDataRegistry, player_id: str, base_type: str
 ) -> UnitDef | None:
     faction, techs, breakthrough, flipped = variant_key(state, registry, player_id)  # 50.3
-    return resolve_unit_variant(registry, faction, techs, base_type, breakthrough, flipped)
+    unit = resolve_unit_variant(registry, faction, techs, base_type, breakthrough, flipped)
+    return rules_hooks.effective_unit(state, player_id, unit)  # Articles of War (51.6)
 
 
 def _defenders(

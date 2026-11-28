@@ -358,3 +358,12 @@ def test_singularity_bez_gry_poza_walka_o_tym_systemie(registry: StaticDataRegis
 
 
 pytest_plugins: list[str] = []
+
+
+@ruling("C_relics/book-of-latvinia/3")
+def test_book_of_latvinia_nekro_must_take_both(registry: StaticDataRegistry) -> None:
+    state = _state(registry)
+    view = relics_passive.book_inputs(state, registry, "p1", {})[0]
+    assert view["min"] == view["max"] == 2
+    with pytest.raises(ValueError, match="six command tokens"):
+        relics_passive.book_gained(state.clone(), "p1", {"params": {"technologies": []}})

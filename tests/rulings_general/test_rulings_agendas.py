@@ -209,6 +209,39 @@ def test_search_warrant_drawn_secrets_are_public_before_the_return(
     assert web_agenda.revealed_secrets(out)["p1"] == ["s1", "s2", "s3", drawn]
 
 
+@ruling("C_agendas/articles-of-war/1")
+@pytest.mark.parametrize(("faction", "field"), [
+    ("xxcha", "space_cannon"), ("l1z1x", "bombardment"), ("arborec", "production"),
+])
+def test_articles_of_war_mech_loses_data_abilities(
+    registry: StaticDataRegistry, faction: str, field: str
+) -> None:
+    """Printed BOMBARDMENT / SPACE CANNON / PRODUCTION (and Planetary Shield) from data are lost
+    too - read through ``rules_hooks.effective_unit``; Sustain Damage stays."""
+    from src.core import invasion_common, production, space_cannon
+
+    rules_hooks.bind_registry(registry)
+    state = _state(registry, [])
+    state.players["p1"].faction = faction
+    planet = _planet(state, "p1")
+    state.systems["101"].planet_units = {planet: {"p1": {"mech": 1}}}
+
+    def ability(st: GameState) -> bool:
+        unit = invasion_common.unit_variant(st, registry, "p1", "mech")
+        assert unit is not None and unit.sustain_damage
+        if field == "space_cannon":
+            return bool(space_cannon._system_shooters(st, registry, "p1", "101"))
+        if field == "bombardment":
+            return bool(unit.bombard_hits_on)
+        return any(p.base_type == "mech" for p in production.producers(st, registry, "p1", "101"))
+
+    assert ability(state)
+    state.decks.agenda_laws = {"articles_war": "for"}
+    assert not ability(state)
+    unit = invasion_common.unit_variant(state, registry, "p1", "mech")
+    assert unit is not None and not unit.planetary_shield and unit.cost is not None
+
+
 # ======================================================================= Checks and Balances
 
 

@@ -210,7 +210,7 @@ def _explorable_own_planets(
     return [
         planet
         for planet in planets_of_system(state, registry, position)
-        if exploration.explorable(registry, planet)
+        if exploration.explorable(registry, planet, state)
         and any(n > 0 for n in system.planet_units.get(planet, {}).get(player_id, {}).values())
     ]
 

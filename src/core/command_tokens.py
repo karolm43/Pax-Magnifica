@@ -179,18 +179,22 @@ def return_board_token_to_pool(
 
 def place_on_board_from_reinforcements(
     state: GameState, system: SystemState, player_id: str
-) -> None:
-    """Kładzie w systemie żeton gracza zabrany Z JEGO REZERWY (np. Signal Jamming).
+) -> bool:
+    """Places a command token taken FROM THE PLAYER'S REINFORCEMENTS in a system (e.g. Signal
+    Jamming). Returns whether a token was actually placed.
 
-    Gracz ma w systemie najwyżej jeden swój żeton (R_command_tokens).
+    A player has at most one token per system: when they already have one there, the token is
+    placed in their reinforcements instead - nothing moves - and the effect resolves as normal
+    (R_command_tokens 20; no ``COMMAND_TOKEN_PLACED``, since nothing is placed in the system).
 
     Raises:
-        ValueError: Gdy gracz ma już żeton w tym systemie albo pustą rezerwę (stan bez zmian).
+        ValueError: The player's reinforcements are empty (state unchanged).
     """
     if player_id in system.command_tokens:
-        raise ValueError(f"{player_id} already has a command token in system {system.position}.")
+        return False
     take_from_reinforcements(state, player_id, 1)
     place_token(state, system, player_id)
+    return True
 
 
 def add_to_pool(state: GameState, player_id: str, pool: str, amount: int = 1) -> None:

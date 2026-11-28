@@ -39,68 +39,6 @@ Older, completed blocks (Phase 1 → blocks of 2026-11-25) are in `PROGRESS_ARCH
 > Full history of completed blocks with details: `PROGRESS_ARCHIWUM.md`.
 
 
-## Empyrean (B16, RULES.md 62.20) (2026-11-26)
-
-- `core/hooks/factions/empyrean.py`: all 13 components. Voidborn (PERMIT `movement.through_nebula` + new PERMIT
-  `movement.nebula_ignored` in `move_value`), Aetherpassage / Aetherstream / Void Tether permission = offers on
-  `SYSTEM_ACTIVATED/AFTER` creating tactical-action effects, Voidwatch = mandatory note choice of the mover
-  (not a transaction), Acamar -> the gaining player picks the pool, Xuange (unlock: neighbours with everybody),
-  Dark Pact / Blood Pact (play area, return on activation), Dynamo (repair for 2 influence, auto-payment), Watcher
-  (cancel an action card - unit window use in the hold window, like Instinct Training), Multiverse Shift.
-- Core points (RULES.md 43.1a): adjacency layer 4 `adjacency.cut_for_player` (`board_graph.cut_adjacent_for_player`
-  - movement, retreat, Space Cannon, neighbours; RULES.md 61.7 updated); Void Tether = faction token in the zone
-  `border:<other>` (`faction_tokens.VOID_TETHER`, supply 2, kept in place by `system_swap`); `economy.give_to_player`
-  fires `COMMODITIES_GIVEN`; `UNIT_SUSTAIN_DAMAGE` ctx carries `position`/`zone`; `ExplorationState.frontier_queue`
-  (several frontier tokens explored one after another); on-board units with a window use are owned components;
-  Direct Hit still targets a ship the Dynamo repaired in the same window (F_empyrean dynamo 3).
-- Web data `borderAnomalies` (Void Tether -> existing `BorderAnomalyLayer`; direction from the AsyncTI4 position
-  table). Activity: `frontier_tokens` fact, hero areas `frontier` / `explore`, Void Tether feed lines. New fields -
-  restart the backend.
-- Board FX: `HERO_BOARD_FX.empyreanhero` (void mist, frontier sigils, an eye opens and flares over explored tokens;
-  `EmpyreanFxMarks.VoidEyeMark`) and KeyMoment `tether` / `TETHER_BOARD_FX` (dark seam sealing the border, void
-  chains, both sides recoil; `VoidTetherMark`), with `battleSound` cues.
-- Gaps (statuses in `tests/rulings_status.json`): one SUSTAIN DAMAGE per unit per window (dynamo 1, Reflective
-  Shielding 1.1), research card announced at play (watcher 6), Fleet Logistics scenario (watcher 8.1).
-- Tests: `test_empyrean.py` (41), `test_flows_empyrean.py` (12), `test_activity.py`, frontend `empyreanFx.test.ts`,
-  `EmpyreanFxMarks.test.tsx`, `describeActivity.empyrean.test.tsx`, `heroBoardFx.test.ts`.
-
-## Rulings audit: R_exhausted + R_readied (2026-11-26)
-
-- Verified `core/exhaust.py` and its callers (payment, status step 6, end of agenda phase, strategic action,
-  exhaust-cost technologies, "exhaust / ready a planet" effects) against `R_exhausted.md` / `R_readied.md`: no
-  discrepancies, no `src/` change.
-- `tests/rulings_general/test_rulings_exhaust_ready.py` (10 tests, every point of both files): facedown = on the
-  `exhausted_*` list; exhausted planet cannot be spent; Sling Relay exhausts itself and cannot be reused while
-  exhausted; Psychoarchaeology does not exhaust its own card; exhausted Self-Assembly Routines still pays 1 TG per
-  destroyed mech; Ready Cards readies planets/techs/SCs/relics/legendaries/breakthrough/exhausted leaders; end of
-  agenda readies planets, space stations and The Triad only; Uprising (another player's planet) vs Brilliance /
-  Psychoarchaeology (own planets only).
-- Statuses: Deepwrought ocean cards (`R_exhausted/notes/1.1`, `R_readied/notes/2.1`) `requires faction:deepwrought`.
-- `tests/rulings_debt.json` -2 entries, `GENERAL_DEBT_LIMIT` 101 -> 99. Ruff fix in `tests/test_activity.py:657`.
-
-## Quantum Entanglement hover links: own seat only
-
-- Bug: `WormholeLinkLayer` drew the Creuss dashed alpha <-> beta links for every viewer. They are now drawn only for
-  the desk player (`useDeskPlayer`: my seat in a network game, the turn player locally). Printed wormhole links
-  are unchanged. They look like any other wormhole connection (no player colour, no dashes), coloured by the destination wormhole. Frontend only; test `WormholeLinkLayer.test.tsx`.
-- Hovering any wormhole now shows the connections of every wormhole in that system (`kindsToShow`;
-  ingress / egress stay separate).
-
-## Decision windows only for the deciding player; Freelancers off-turn
-
-- Network game: Production, Exploration, Capacity and Fleet pool windows render only for the player who decides
-  (`useCanActAs` / new `useCanActAsFaction` in `useNetworkMe.ts`); Invasion only for the attacker and the invaded
-  players. Watchers keep the "Waiting for X" status chip and the Activity feed. Local mode / unseated host still see
-  everything. Strategy-card tech windows and offers were already per player.
-- Freelancers (RULES.md 46 X7): "produce in this system" = the explored system. The option is no longer disabled
-  outside the active system; an exploration outside the explorer's own tactical action (another player's turn,
-  Naaz-Rokha agent) opens a `free` grant there, paid with influence as resources. Production header shows
-  "res/inf" for such grants. Tests in `tests/test_exploration.py`.
-
-## Home tile swap keeps the stat area in place
-
-- Singularity Reactor on a home tile moved the 3 stat hexes; they now stay at `PlayerState.seat_position`.
-
 ## B18 · The Nomad (RULES.md 62.21) (2026-11-27)
 
 - All 14 components (`core/hooks/factions/nomad.py`, coverage 14/14): The Company (data: 3 agents), Future Sight
@@ -396,7 +334,7 @@ those files), ruff, mypy; frontend `tsc`, eslint (changed files), vitest (62 fil
 
 - 27 open `⚠️ ASSUMPTION`s answered (`docs/ASSUMPTIONS_DO_DECYZJI.md`); entries in `R01/R39/R40/R41/R45/R50/R51/
   R53/R57/R60/R62` marked "✅ User decision (2026-11-28)", others re-checked against tirules ("✅ VERIFIED").
-  Open contradictions with tirules are listed in `docs/ASSUMPTIONS_SPRZECZNOSCI.md` (19, not yet resolved).
+  Open contradictions with tirules were listed in `docs/ASSUMPTIONS_SPRZECZNOSCI.md` (19; being resolved — see "Contradictions with tirules" below).
 - Code changes: Wormhole Reconstruction "For" links alpha↔beta on the map graph for every "adjacent" effect
   (FORBID `board.linked_wormholes` → `board_graph.linked_wormhole_types` → `HexGrid.sync_linked_wormholes`;
   web data `linkedWormholes` → `WormholeLinkLayer` hover helper). Refit Troops also takes infantry in space
@@ -471,3 +409,18 @@ those files), ruff, mypy; frontend `tsc`, eslint (changed files), vitest (62 fil
 
 - Docs only: turn-end boost resolves on acceptance (R54 54.15 f), tile `112` as Mecatol with Thunder's Edge (R02),
   Ion Storm and JR-XS455-O kept as implemented (R63 63.5, R59) marked as user decisions.
+
+## Contradictions with tirules, batch 1: cards, laws, traits (2026-11-28)
+
+- Stale entries removed: Ion Storm in an entropic scar (already discarded, R01) and Skilled Retreat token source (R53).
+- Book of Latvinia: the Nekro must take both picks (six command tokens, zero technologies — C_relics book-of-latvinia/3).
+- Signal Jamming may target a player who already has a token in the system; central
+  `command_tokens.place_on_board_from_reinforcements` leaves the token in reinforcements and returns `False`
+  (R_command_tokens rules-reference/6).
+- Neutral supply limits: central `board_reinforcements.place_neutral` (Pirate Contract, Pirate Fleet, Mercenary
+  Contract) places only what is left (R_neutral_units notes/11; ⚠️ ASSUMPTION: standard plastic limits).
+- Articles of War: central `rules_hooks.effective_unit` strips data abilities of mechs (Bombardment, Space Cannon,
+  PRODUCTION, AFB, Planetary Shield); cost and combat values stay (C_agendas articles-of-war/1).
+- Attachment traits (Terraform) now reach every trait reader: invasion explore flag, L1Z1X/Saar/Naaz/Xxcha hooks,
+  Crown of Emphidia, technology actions (F_ul terraform/4).
+- Tests: `test_action_cards_board.py`, `test_rulings_agendas.py`, `test_rulings_nekro.py`, `test_titans.py`.

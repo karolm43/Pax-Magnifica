@@ -167,6 +167,7 @@ def _system_shooters(
                 base_type,
                 player.breakthrough_unlocked, player.breakthrough_flipped,
             )
+            unit = rules_hooks.effective_unit(state, player_id, unit)  # Articles of War
             if unit is None:
                 continue
             hits_on = unit.space_cannon_hits_on
