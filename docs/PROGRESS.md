@@ -466,3 +466,8 @@ those files), ruff, mypy; frontend `tsc`, eslint (changed files), vitest (62 fil
 - One tile grid (`DecisionFields.module.css` `.tiles`, also used by `PaymentTiles`): tiles fill the whole
   row (`auto-fit`, min 180px), equal row height, min-height 56px.
 - The ⓘ / "show on map" buttons sit vertically centred at the right edge instead of the top corner.
+
+## Four more assumptions confirmed (2026-11-28)
+
+- Docs only: turn-end boost resolves on acceptance (R54 54.15 f), tile `112` as Mecatol with Thunder's Edge (R02),
+  Ion Storm and JR-XS455-O kept as implemented (R63 63.5, R59) marked as user decisions.
