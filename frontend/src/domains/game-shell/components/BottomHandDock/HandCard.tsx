@@ -158,8 +158,8 @@ const STATE_LABEL: Record<CardState, string> = {
 };
 
 /**
- * One compact card chip in the fan: small card-back thumbnail + 2-line name + state/tag line;
- * click = quick view, drag = play. Playable chips are full-contrast with an accent edge, locked
+ * One whole card tile in the fan: card back + name + state/tag line;
+ * click = quick view, drag = play. Playable tiles glow in the category tone, locked
  * ones muted with a lock glyph (reason in the tooltip and the quick view).
  */
 export function HandCard({

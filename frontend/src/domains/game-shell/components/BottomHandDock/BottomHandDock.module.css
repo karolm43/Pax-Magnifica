@@ -225,8 +225,7 @@
   border-top: 1px solid var(--ds-h10, rgba(255, 255, 255, 0.08));
   display: flex;
   flex-direction: column;
-  /* Two rows of compact card chips. */
-  min-height: 132px;
+  min-height: 176px;
 }
 
 /* Empty tab: just the message line instead of the tray's minimum height. */
@@ -242,19 +241,20 @@
    (kafelek .card niżej) - plansza zyskuje ~40 px. */
 @media (max-height: 900px) {
   .body {
-    min-height: 116px;
+    min-height: 140px;
   }
 }
 
-/* Wachlarz kart — compact chips wrap into rows (the tray grows instead of scrolling). */
+/* Wachlarz kart — pozioma, przewijalna taśma kafelków (whole cards, user decision 2026-11-29). */
 .fan {
   display: flex;
   flex: 1 0 auto;
-  flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   align-items: flex-start;
-  align-content: flex-start;
-  padding: 10px 10px 8px;
+  padding: 8px 10px 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
 }
 
 /* Zakładka „Techs": kafelki technologii (jak w panelu gracza) w grupach. */
@@ -280,26 +280,22 @@
   color: var(--ds-ink-lo);
 }
 
-/* One card chip: small card-back thumbnail + 2-line name + state/tag line. The category tone
-   (--hk) is the left accent edge; the card back is a quiet 22 px thumbnail, not the tile. */
+/* One whole card tile: card back (TI4 card ratio) + name + state/tag line (user decision
+   2026-11-29: whole cards, not compact chips). */
 .card {
   --hk: 148, 163, 184;
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
-  align-items: center;
-  column-gap: 7px;
+  display: flex;
+  flex-direction: column;
   flex: 0 0 auto;
-  width: 150px;
-  min-height: 52px;
-  padding: 5px 8px 5px 6px;
+  width: 84px;
+  padding: 5px 5px 6px;
   text-align: left;
   color: inherit;
   background:
-    linear-gradient(90deg, rgba(var(--hk), 0.1), transparent 70%),
+    linear-gradient(180deg, rgba(var(--hk), 0.08), transparent 55%),
     var(--ds-field);
-  border: 1px solid var(--ds-h14);
-  border-left: 3px solid rgba(var(--hk), 0.45);
-  border-radius: 6px;
+  border: 1px solid rgba(var(--hk), 0.3);
+  border-radius: 8px;
   cursor: pointer;
   transition:
     transform 120ms ease,
@@ -310,24 +306,22 @@
 
 @media (max-height: 900px) {
   .card {
-    width: 134px;
-    min-height: 46px;
+    width: 68px;
   }
 }
 
 .card:hover,
 .card[data-open] {
-  transform: translateY(-2px);
-  border-color: rgba(var(--hk), 0.6);
-  border-left-color: rgb(var(--hk));
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  transform: translateY(-4px);
+  border-color: rgba(var(--hk), 0.7);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
 }
 
 /* Karta, której okno reakcji jest otwarte TERAZ (RULES.md 54.8): a static amber edge + hourglass
    tag. No pulse - the actionable, pulsing row is in DecisionCenter (one strong signal). */
 .card[data-reaction][data-playable] {
-  border-color: rgba(250, 204, 21, 0.55);
-  border-left-color: rgb(250, 204, 21);
+  border-color: rgb(250, 204, 21);
+  box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.45), 0 0 14px rgba(250, 204, 21, 0.35);
 }
 
 .card[data-reaction] .cardTag {
@@ -339,17 +333,16 @@
    rewersu zostaje bez zmian). */
 .card[data-tinted] {
   background:
-    linear-gradient(90deg, rgba(var(--hk), 0.4), rgba(var(--hk), 0.14) 75%),
+    linear-gradient(180deg, rgba(var(--hk), 0.45), rgba(var(--hk), 0.2) 70%),
     var(--ds-field);
-  border-color: rgba(var(--hk), 0.6);
-  border-left-color: rgb(var(--hk));
+  border-color: rgba(var(--hk), 0.75);
 }
 
 .card[data-tinted]:hover,
 .card[data-tinted][data-open] {
   border-color: rgb(var(--hk));
   box-shadow:
-    0 6px 16px rgba(0, 0, 0, 0.45),
+    0 8px 20px rgba(0, 0, 0, 0.45),
     0 0 12px rgba(var(--hk), 0.35);
 }
 
@@ -358,11 +351,11 @@
   outline-offset: 2px;
 }
 
-/* Card back as a small thumbnail (~2.5:3.5), only a category cue. */
+/* Rewers jako „grafika" karty — proporcja ~2.5:3.5. */
 .cardArt {
-  width: 22px;
+  width: 100%;
   aspect-ratio: 5 / 7;
-  border-radius: 3px;
+  border-radius: 4px;
   background-position: center;
   background-size: cover;
   /* Nieprzezroczyste podłoże: rewers noty ma przezroczyste tło, a kolor
@@ -373,28 +366,22 @@
 
 .cardMeta {
   display: grid;
-  gap: 2px;
+  gap: 1px;
+  margin-top: 4px;
   min-width: 0;
 }
 
-/* Two lines of the name; the full name is the button's accessible name and tooltip. */
+/* One line of the name; the full name is the button's accessible name and tooltip. */
 .cardName {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: var(--weight-title);
   line-height: 1.2;
   color: var(--ds-ink-hi);
-  overflow-wrap: anywhere;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
   -webkit-box-orient: vertical;
   overflow: hidden;
-}
-
-@media (max-height: 900px) {
-  .cardName {
-    font-size: 11.5px;
-  }
 }
 
 .cardTag {
@@ -445,12 +432,13 @@
   flex: 0 0 auto;
 }
 
-/* Karta, którą silnik pozwala zagrać TERAZ: full contrast + solid accent edge, grab cursor
-   (it can be dragged onto the play zone). No glow - the muted locked chips carry the contrast. */
+/* Karta, którą silnik pozwala zagrać TERAZ: można ją podnieść (przeciągnąć na strefę zagrania). */
 .card[data-playable] {
   cursor: grab;
-  border-color: rgba(var(--hk), 0.45);
-  border-left-color: rgb(var(--hk));
+  border-color: rgba(var(--hk), 0.75);
+  box-shadow:
+    0 0 0 1px rgba(var(--hk), 0.35),
+    0 0 14px rgba(var(--hk), 0.28);
 }
 
 .cardWrap:active .card[data-playable] {
@@ -460,9 +448,8 @@
 /* Karta akcji, której nie wolno teraz zagrać: muted, grey edge + lock glyph (the quick view
    still works; the reason is in the tooltip and the quick view). */
 .card[data-locked] {
-  opacity: 0.6;
-  filter: saturate(0.5);
-  border-left-color: var(--ds-h22);
+  opacity: 0.55;
+  filter: saturate(0.6);
 }
 
 .card[data-locked] .cardTag {
@@ -543,8 +530,10 @@
 
 /* Karta do odrzucenia (nadwyżka): amber edge instead of the "play" accent. */
 .card[data-discard] {
-  border-color: rgba(234, 179, 8, 0.55);
-  border-left-color: rgb(234, 179, 8);
+  border-color: rgba(234, 179, 8, 0.75);
+  box-shadow:
+    0 0 0 1px rgba(234, 179, 8, 0.35),
+    0 0 14px rgba(234, 179, 8, 0.25);
 }
 
 /* ── Wąski dok: podpisy segmentów tylko dla czytników ekranu, krótsza nazwa gracza ── */

@@ -13,7 +13,7 @@ const block = (selector: string) =>
 // Sabotage: a short name, a long timing window and flavour text.
 const CARD = "sabo1";
 
-describe("HandCard (hand dock card chip)", () => {
+describe("HandCard (hand dock card tile)", () => {
   it("playable: full name as the accessible name, can be picked up, play state in the tag line", () => {
     render(
       <HandCard
@@ -49,11 +49,12 @@ describe("HandCard (hand dock card chip)", () => {
     expect(block(".card[data-locked]")).toMatch(/opacity/);
   });
 
-  it("long names wrap onto 2 clamped lines (the full name stays accessible)", () => {
-    expect(block(".cardName")).toMatch(/-webkit-line-clamp:\s*2/);
+  it("whole card tile: full card-back art, name clamped to 1 line (full name stays accessible)", () => {
+    expect(block(".cardArt")).toMatch(/width:\s*100%/);
+    expect(block(".cardName")).toMatch(/-webkit-line-clamp:\s*1/);
   });
 
-  it("reaction window: a static marker on the chip, no pulse (DecisionCenter holds the signal)", () => {
+  it("reaction window: a static amber marker on the tile, no pulse (DecisionCenter holds the signal)", () => {
     render(
       <HandCard
         tab="actions"
@@ -67,7 +68,7 @@ describe("HandCard (hand dock card chip)", () => {
     expect(card).toHaveAttribute("data-state", "reaction");
     expect(card).toHaveTextContent("Window open now");
     const marker = block(".card[data-reaction][data-playable]");
-    expect(marker).toMatch(/border-left-color/);
+    expect(marker).toMatch(/border-color:\s*rgb\(250, 204, 21\)/);
     expect(marker).not.toMatch(/animation/);
     expect(block(".tab[data-reaction]")).toMatch(/border-color/);
     expect(block(".tab[data-reaction]")).not.toMatch(/animation/);
