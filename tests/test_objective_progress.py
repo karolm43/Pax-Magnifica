@@ -9,6 +9,7 @@ from src.core.components import ComponentCategory
 from src.core.game_state import GameState, Phase, PlayerState, SystemState
 from src.core.hex_grid import Hex, HexGrid
 from src.core.registry import StaticDataRegistry
+from tests.rulings import ruling
 
 
 @pytest.fixture(scope="module")
@@ -240,3 +241,71 @@ def test_explicit_fragment_choice_and_spend_spec(registry: StaticDataRegistry) -
     assert spec is not None
     assert spec["kind"] == "fragments" and spec["fragments"] == ["crf1", "hrf1", "irf1"]
     assert objective_payment.spend_spec(state, registry, HexGrid(), "p1", "ds") is None
+
+
+# ------------------------------------------------------------------ only ships count as ships
+
+
+def _ring_grid() -> HexGrid:
+    grid = HexGrid()
+    grid.place_system("000", "18", hex_override=Hex(0, 0, 0))
+    for index, neighbour in enumerate(Hex(0, 0, 0).neighbors()):
+        grid.place_system(f"1{index:02d}", "19", hex_override=neighbour)
+    grid.build_edges()
+    return grid
+
+
+@ruling("C_objectives/control-the-region/1", "C_objectives/control-the-region/2")
+def test_ground_forces_and_floating_docks_in_space_are_not_ships(
+    registry: StaticDataRegistry,
+) -> None:
+    """Raise a Fleet bug: transported infantry/mechs and a Floating Factory (space dock in the
+    space area) were summed as ships; fighters still count for "ships" objectives."""
+    grid = _ring_grid()
+    state = _state(
+        **{
+            "100": SystemState(position="100", system_id="19", space_units={
+                "p1": {"carrier": 2, "infantry": 4, "mech": 2, "spacedock": 1},
+            }),
+            "101": SystemState(position="101", system_id="19",
+                               space_units={"p1": {"infantry": 2, "spacedock": 1}}),
+            "102": SystemState(position="102", system_id="19",
+                               space_units={"p1": {"fighter": 2}}),
+        }
+    )
+    assert _progress(state, registry, "raise_fleet", grid) == 2
+    assert _progress(state, registry, "command_armada", grid) == 2
+    assert _progress(state, registry, "ctr", grid) == 2  # 100 + fighters-only 102, not 101
+
+
+@ruling("C_objectives/intimidate-council/2", "C_objectives/become-the-gatekeeper/2")
+def test_ship_objectives_ignore_ground_forces_in_space(registry: StaticDataRegistry) -> None:
+    grid = _ring_grid()
+    state = _state(
+        **{
+            "000": SystemState(position="000", system_id="18", planet_owners={"mr": "p1"},
+                               space_units={"p1": {"cruiser": 2, "infantry": 3}}),
+            "100": SystemState(position="100", system_id="19",
+                               space_units={"p1": {"mech": 1}}),
+        }
+    )
+    assert _progress(state, registry, "intimidate", grid) == 0
+    assert _progress(state, registry, "ose", grid) == 2  # 2 cruisers, not 5 units
+    state.systems["a"] = SystemState(position="a", system_id="26",  # alpha wormhole
+                                     space_units={"p1": {"infantry": 2}})
+    state.systems["b"] = SystemState(position="b", system_id="25",  # beta wormhole
+                                     space_units={"p1": {"destroyer": 1}})
+    assert _progress(state, registry, "btgk", grid) == 1
+
+
+def test_cut_supply_lines_counts_floating_factory(registry: StaticDataRegistry) -> None:
+    """Cut Supply Lines: a Saar Floating Factory in the space area is another player's dock."""
+    state = _state(
+        a=SystemState(position="a", system_id="19", space_units={
+            "p1": {"destroyer": 1}, "p2": {"spacedock": 1},
+        }),
+        b=SystemState(position="b", system_id="19", space_units={
+            "p1": {"infantry": 1}, "p2": {"carrier": 1},
+        }, planet_units={"x": {"p2": {"spacedock": 1}}}),
+    )
+    assert _progress(state, registry, "csl") == 1  # a counts; b has only infantry of p1

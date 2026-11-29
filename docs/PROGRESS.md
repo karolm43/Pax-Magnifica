@@ -459,3 +459,16 @@ those files), ruff, mypy; frontend `tsc`, eslint (changed files), vitest (62 fil
   `GENERAL_DEBT_LIMIT` 90; rules-reference/7 and notes/1 `na` - control tokens are derived from `planet_owners`).
 - Tests: `rulings_general/test_rulings_r_control.py`, `test_coexistence.py`, `factions/test_rulings_hacan.py`,
   `factions/test_hacan.py`.
+
+## Objectives: only ships count as ships (RULES.md 41.4, 2026-11-29)
+
+- Bug: `objective_progress.View.ships_in` / `non_fighter_ships_in` summed everything in `space_units`, so
+  ground forces carried in the space area and a Saar Floating Factory were counted as ships (Raise a Fleet showed
+  e.g. 8/5). Now both go through `ship_roles.space_ships` (also counts Eidolon Maximum on a planet,
+  F_naaz_rokha eidolon-maximum 2.2). Affects Raise a Fleet, Command an Armada, Intimidate Council, Control the
+  Region, Threaten Enemies, Learn the Secrets of the Cosmos, Become the Gatekeeper, Occupy the Seat of the Empire,
+  Cut Supply Lines.
+- Cut Supply Lines also counts another player's Floating Factory (space dock in the space area).
+- Audit of the remaining evaluators against card texts + C_objectives: no other mismatch found.
+- Tests: `test_objective_progress.py` (C_objectives control-the-region 1-2, intimidate-council 2,
+  become-the-gatekeeper 2).

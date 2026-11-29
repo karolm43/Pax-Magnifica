@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from src.core import coexistence, command_tokens, payment, production
+from src.core import coexistence, command_tokens, payment, production, ship_roles
 from src.core.game_state import GameState, PlayerState, SystemState
 from src.core.hex_grid import HexGrid
 from src.core.legendary_planets import MECATOL_PLANETS
@@ -167,19 +167,18 @@ class View:
         system = self.state.systems.get(position)
         return _unit_total(system, pid or self.pid) if system else 0
 
+    def ships(self, position: str, pid: str | None = None) -> dict[str, int]:
+        """Ships ``{base type: count}`` in the system - ONLY ships: ground forces carried in the
+        space area and floating structures (Saar Floating Factory) are not ships (R_ships;
+        C_objectives control-the-region 1). Eidolon Maximum counts even on a planet
+        (F_naaz_rokha eidolon-maximum 2.2) - ``ship_roles.space_ships`` is the single rule."""
+        return ship_roles.space_ships(self.state, self.registry, pid or self.pid, position)
+
     def ships_in(self, position: str, pid: str | None = None) -> int:
-        system = self.state.systems.get(position)
-        if system is None:
-            return 0
-        return sum(system.space_units.get(pid or self.pid, {}).values())
+        return sum(self.ships(position, pid).values())
 
     def non_fighter_ships_in(self, position: str) -> int:
-        system = self.state.systems.get(position)
-        if system is None:
-            return 0
-        return sum(
-            n for t, n in system.space_units.get(self.pid, {}).items() if t != "fighter"
-        )
+        return sum(n for t, n in self.ships(position).items() if t != "fighter")
 
     def count_units(self, *base_types: str) -> int:
         """Liczba jednostek danych typów gracza na całej planszy (przestrzeń + planety)."""
@@ -675,7 +674,8 @@ def _p_blockade_dock(v: View) -> int:
         if other_id == v.pid:
             continue
         for pos, system in v.state.systems.items():
-            has_dock = any(
+            # Floating Factory (Saar) stands in the space area - it is still a space dock.
+            has_dock = system.space_units.get(other_id, {}).get("spacedock", 0) > 0 or any(
                 by_player.get(other_id, {}).get("spacedock", 0) > 0
                 for by_player in system.planet_units.values()
             )
