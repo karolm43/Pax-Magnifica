@@ -30,6 +30,7 @@ from src.core import (
     exploration_frontier,
     faction_components,
     faction_tokens,
+    hyperlanes,
     leaders,
     neighbors,
     payment,
@@ -867,6 +868,7 @@ def border_neighbors(state: GameState, position: str) -> list[str]:
     return sorted(
         other for other in grid.positions
         if other != position and grid.distance(position, other) == 1
+        and not hyperlanes.is_hyperlane(grid.system_id_at(other))  # not a system (R_hyperlanes)
     )
 
 

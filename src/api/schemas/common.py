@@ -69,7 +69,7 @@ class MapEdge(BaseModel):
 
     a: str
     b: str
-    kind: Literal["adjacent", "wormhole", "portal"]
+    kind: Literal["adjacent", "wormhole", "portal", "hyperlane"]
 
 
 class MapView(BaseModel):

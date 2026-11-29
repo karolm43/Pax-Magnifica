@@ -141,6 +141,9 @@
   "C_technology/x89-bacterial-weapon/1": {
     "na": "Nagłówek tirules bez treści reguły: karta zastąpiona wersją Ω (rulingi wersji aktywnej są w osobnej sekcji)."
   },
+  "R_hyperlanes/notes/1.2": {
+    "gap": "The seven- and eight-player alternate setups designate 'Ring 3' as the board edge; the engine has no setup-specific ring designation - HexGrid.is_edge counts any side touching no tile (hyperlane tiles count as tiles, notes/1)."
+  },
   "R_frontier_tokens/notes/2": {
     "na": "No tile in the active assets has a space station without planets. The only SPACESTATION planet, 'loststation', is in no system tile. game_setup.place_frontier_tokens skips any system with a non-empty planets list, so it would also skip a station-only tile if one were added."
   },

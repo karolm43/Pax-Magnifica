@@ -18,7 +18,7 @@ sąsiadów dla danego gracza. Warstwa serializacji (``api/web_data.py``) mapuje
 Ograniczenia (świadome, zgodne z RULES.md 2 — adjacency zweryfikowane częściowo):
 * sąsiedztwo systemów bierzemy z ``HexGrid`` (geometria + wormhole) plus sąsiedztwo
   z bieżącej akcji taktycznej (``action_adjacency``: SCC, Lazax Gate Folding — F_winnu:
-  „the Winnu player may become neighbors…”); hyperlanes nie są modelowane.
+  „the Winnu player may become neighbors…”); hyperlanes są krawędziami ``HexGrid`` (RULES.md 2).
 * player-dependent adjacency (RULES.md 61.7, ``board_graph.extra_adjacent_for_player``): A in X
   and B in Y are neighbors when X, Y are adjacent for A OR for B (F_creuss Quantum
   Entanglement: "the Creuss player and that player are neighbors") - the relation stays symmetric.

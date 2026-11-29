@@ -8,8 +8,8 @@ portale The Fracture i strona Wormhole Nexus ze stanu.
 
 ⚠ ZAŁOŻENIE: system, którego nie ma w ``state.systems`` (nikt go nie dotknął, brak żetonu
 frontier), nie jest w siatce. Sąsiedztwo graczy i tak wymaga obecności po obu stronach, a
-żeton frontier zawsze leży w stanie, więc wynik zgadza się z siatką aplikacji. Hyperlane'y
-nie są uwzględniane (jak w ``core/neighbors.py``).
+żeton frontier zawsze leży w stanie, więc wynik zgadza się z siatką aplikacji. Kafli hyperlane
+nie ma w stanie, więc ta siatka ich nie zna (siatka aplikacji - tak, RULES.md 2).
 """
 
 from __future__ import annotations

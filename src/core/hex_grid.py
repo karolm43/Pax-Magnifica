@@ -228,18 +228,33 @@ class HexGrid:
         systemy nieprzejezdne (supernova) zachowują krawędzie sąsiedztwa, bo wiele
         efektów gry działa „w sąsiednim systemie" niezależnie od możliwości ruchu.
         """
+        from src.core import hyperlanes  # local: hyperlanes imports Hex from this module
+
         self._graph.remove_edges_from(list(self._graph.edges))
         hex_to_pos = {
             data.hex: pos for pos, data in self._systems.items()
         }
+        # Hyperlane tiles are not systems (R_hyperlanes): no edge of their own.
+        lanes = {
+            pos for pos, data in self._systems.items() if hyperlanes.is_hyperlane(data.system_id)
+        }
 
         # Krawędzie geometryczne (sąsiedztwo mapy)
         for pos, data in self._systems.items():
+            if pos in lanes:
+                continue
             for neighbor_hex in data.hex.neighbors():
                 neighbor_pos = hex_to_pos.get(neighbor_hex)
-                if neighbor_pos is None:
+                if neighbor_pos is None or neighbor_pos in lanes:
                     continue
                 self._graph.add_edge(pos, neighbor_pos, kind="adjacent")
+
+        # Systems joined by lines across one or more hyperlane tiles are adjacent for all
+        # purposes (R_hyperlanes rules-reference/1, notes/2).
+        if lanes:
+            for a, b in self._hyperlane_links(hex_to_pos, lanes):
+                if not self._graph.has_edge(a, b):
+                    self._graph.add_edge(a, b, kind="hyperlane")
 
         # Krawędzie wormhole (ten sam typ łączy wszystkie zawierające go systemy —
         # wbudowane w kafelek ORAZ z żetonów położonych w grze).
@@ -269,6 +284,45 @@ class HexGrid:
             for egress in sorted(p for p in self._egress if p in self._systems):
                 if ingress != egress and not self._graph.has_edge(ingress, egress):
                     self._graph.add_edge(ingress, egress, kind="portal")
+
+    def _hyperlane_links(
+        self, hex_to_pos: dict[Hex, str], lanes: set[str]
+    ) -> set[tuple[str, str]]:
+        """System pairs joined by a line drawn across hyperlane tiles (chains included).
+
+        From every system side touching a hyperlane tile, the lane is followed: entering a tile
+        through side ``e``, each lane ``(e, x)`` leaves through side ``x`` into the next hex -
+        another hyperlane tile (followed on) or a system (linked).
+        """
+        from src.core import hyperlanes
+
+        matrices = hyperlanes.lane_matrices()
+        links: set[tuple[str, str]] = set()
+        for origin, data in self._systems.items():
+            if origin in lanes:
+                continue
+            for side in range(6):
+                stack = [(hyperlanes.step(data.hex, side), (side + 3) % 6)]
+                seen: set[tuple[Hex, int]] = set()
+                while stack:
+                    hexc, entry = stack.pop()
+                    pos = hex_to_pos.get(hexc)
+                    if pos is None or pos not in lanes or (hexc, entry) in seen:
+                        continue
+                    seen.add((hexc, entry))
+                    pairs = matrices.get(self._systems[pos].system_id.lower(), frozenset())
+                    for enter, leave in pairs:
+                        if enter != entry:
+                            continue
+                        nxt = hyperlanes.step(hexc, leave)
+                        target = hex_to_pos.get(nxt)
+                        if target is None:
+                            continue
+                        if target in lanes:
+                            stack.append((nxt, (leave + 3) % 6))
+                        elif target != origin:
+                            links.add((min(origin, target), max(origin, target)))
+        return links
 
     def sync_portals(self, ingress: set[str], egress: set[str]) -> None:
         """Ustawia pozycje ingress/egress i przebudowuje krawędzie, gdy się zmieniły."""

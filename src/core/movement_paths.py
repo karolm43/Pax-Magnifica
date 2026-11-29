@@ -571,7 +571,7 @@ def build_move_record(
     hops: list[str] = []
     for a, b in zip(route, route[1:], strict=False):
         kind = grid.link_kind(a, b)
-        hops.append("lane" if kind == "adjacent" else (kind or "jump"))
+        hops.append("lane" if kind in ("adjacent", "hyperlane") else (kind or "jump"))
     anomalies = {
         pos: sorted(found)
         for pos in dict.fromkeys(route)
