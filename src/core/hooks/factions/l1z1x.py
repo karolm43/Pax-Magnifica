@@ -274,7 +274,7 @@ def harrow(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
         bt for bt in ("infantry", "mech")
         if state.systems[combat.position].planet_units.get(planet, {}).get(victim, {}).get(bt)
     ]
-    battle.add_round_end_hits(state, victim, hits, only=ground, label="Harrow")
+    battle.add_round_end_hits(state, victim, hits, only=ground, label="Harrow", bombardment=True)
     ability_notes.note(state, player_id, f"abilities:{HARROW}", f"{hits} hit(s)")
 
 

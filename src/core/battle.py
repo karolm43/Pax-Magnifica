@@ -272,8 +272,12 @@ def add_round_end_hits(
     damaged: bool | None = None,
     chooser: str = "",
     label: str = "",
+    bombardment: bool = False,
 ) -> None:
     """Trafienia „po rundzie walki” przeciw ``against`` (Devotion) — MUTUJE ``state``.
+
+    ``bombardment`` - the hits come from BOMBARDMENT rolls (Harrow): recorded in
+    ``ActiveCombat.round_end_bombardment`` for Make an Example of Their World (C_objectives).
 
     Cel wskazuje ``chooser`` (Devotion: Yin wybiera KONKRETNY statek - F_yin): typ ``only``
     i stan ``damaged`` (``True`` = uszkodzony egzemplarz, ``False`` = nieuszkodzony). ``against``
@@ -288,6 +292,8 @@ def add_round_end_hits(
         **combat.round_end_hits, against: combat.round_end_hits.get(against, 0) + amount
     }
     _add_hit_target(combat, against, only, amount, label, damaged=damaged, chooser=chooser)
+    if bombardment and against not in combat.round_end_bombardment:
+        combat.round_end_bombardment = [*combat.round_end_bombardment, against]
 
 
 def _add_hit_target(
@@ -1637,6 +1643,7 @@ def _after_losses(state: GameState, grid: HexGrid, registry: StaticDataRegistry)
             "sustained": last.get("sustained", {}) if is_roll_round else {},
         },
     )
+        combat.round_end_bombardment = []
     # Decyzje graczy z hooków końca rundy (np. Duranium Armor): walka czeka w kroku TRIGGERS.
     if new_state.pending_offers:
         combat.resume = f"round_end:{combat.step.value}"
@@ -1713,6 +1720,7 @@ def _finish_round(state: GameState, grid: HexGrid, registry: StaticDataRegistry)
         if combat.winner is not None:
             triggers.fire(
                 new_state,
+        combat.round_end_bombardment = []
                 GameEvent.COMBAT_WON,
                 Moment.AFTER,
                 subject=combat.winner,

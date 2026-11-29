@@ -3,7 +3,7 @@
 Wygenerowano: `uv run python -m src.audit.hook_coverage --write`. Zasady: `RULES.md` 43.
 Obszary reguł i typ hooka to HEURYSTYKA po słowach kluczowych (priorytetyzacja, nie decyzja).
 
-Zarejestrowanych hooków: **549** (lista: `pokrycie_hookow/hooki.md`).
+Zarejestrowanych hooków: **550** (lista: `pokrycie_hookow/hooki.md`).
 
 ## 2. Pokrycie per kategoria
 
@@ -12,7 +12,7 @@ Zarejestrowanych hooków: **549** (lista: `pokrycie_hookow/hooki.md`).
 | action_cards | 143 | 143 | 100.0 |
 | agendas | 50 | 50 | 100.0 |
 | explores | 80 | 80 | 100.0 |
-| relics | 24 | 23 | 95.8 |
+| relics | 24 | 24 | 100.0 |
 | promissory_notes | 40 | 30 | 75.0 |
 | galactic_events | 20 | 0 | 0.0 |
 | planets | 19 | 19 | 100.0 |
@@ -44,12 +44,12 @@ Im więcej komponentów dotyka obszaru, tym bardziej opłaca się domknąć jego
 | planety i eksploracja (control, exploration) | 241 | 46 |
 | walka (combat.*, space_cannon, bombardment) | 232 | 49 |
 | produkcja (production.*) | 175 | 20 |
-| ekonomia i płatności (economy, payment) | 156 | 31 |
+| ekonomia i płatności (economy, payment) | 156 | 30 |
 | status i odświeżanie (status_phase) | 143 | 34 |
 | ruch (movement.*) | 142 | 30 |
 | karty (card_draw, promissory) | 117 | 23 |
 | żetony dowodzenia (command_tokens) | 96 | 14 |
-| technologie (technology) | 64 | 16 |
+| technologie (technology) | 64 | 15 |
 | agenda i głosowanie (agenda_phase) | 48 | 9 |
 | cele i punkty (objectives) | 33 | 6 |
 | karty strategii i inicjatywa | 26 | 0 |
@@ -116,7 +116,7 @@ Zdolności, technologie frakcyjne, liderzy, przełom i promissory notes przypisa
 - [`pokrycie_hookow/szczegoly_action_cards.md`](pokrycie_hookow/szczegoly_action_cards.md) — sekcja 8: action_cards (143 / 143 z hookiem).
 - [`pokrycie_hookow/szczegoly_agendas.md`](pokrycie_hookow/szczegoly_agendas.md) — sekcja 8: agendas (50 / 50 z hookiem).
 - [`pokrycie_hookow/szczegoly_explores.md`](pokrycie_hookow/szczegoly_explores.md) — sekcja 8: explores (80 / 80 z hookiem).
-- [`pokrycie_hookow/szczegoly_relics.md`](pokrycie_hookow/szczegoly_relics.md) — sekcja 8: relics (23 / 24 z hookiem).
+- [`pokrycie_hookow/szczegoly_relics.md`](pokrycie_hookow/szczegoly_relics.md) — sekcja 8: relics (24 / 24 z hookiem).
 - [`pokrycie_hookow/szczegoly_promissory_notes.md`](pokrycie_hookow/szczegoly_promissory_notes.md) — sekcja 8: promissory_notes (30 / 40 z hookiem).
 - [`pokrycie_hookow/szczegoly_galactic_events.md`](pokrycie_hookow/szczegoly_galactic_events.md) — sekcja 8: galactic_events (0 / 20 z hookiem).
 - [`pokrycie_hookow/szczegoly_planets.md`](pokrycie_hookow/szczegoly_planets.md) — sekcja 8: planets (19 / 19 z hookiem).

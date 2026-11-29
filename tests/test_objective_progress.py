@@ -140,6 +140,7 @@ def test_destroy_heretical_works_and_dictate_policy_are_computed(
     assert objective_progress.evaluate(state, registry, HexGrid(), "p1", "dp")[2]
 
 
+@ruling("C_objectives/destroy-heretical-works/2")
 def test_destroy_heretical_works_purges_two_fragments(registry: StaticDataRegistry) -> None:
     state = _state()
     state.players["p1"].relic_fragments = ["crf1", "hrf1", "irf1"]
@@ -278,7 +279,8 @@ def test_ground_forces_and_floating_docks_in_space_are_not_ships(
     assert _progress(state, registry, "ctr", grid) == 2  # 100 + fighters-only 102, not 101
 
 
-@ruling("C_objectives/intimidate-council/2", "C_objectives/become-the-gatekeeper/2")
+@ruling("C_objectives/intimidate-council/2", "C_objectives/become-the-gatekeeper/2",
+        "C_objectives/intimidate-council/1")
 def test_ship_objectives_ignore_ground_forces_in_space(registry: StaticDataRegistry) -> None:
     grid = _ring_grid()
     state = _state(

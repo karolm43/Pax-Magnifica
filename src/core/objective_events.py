@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from src.core import rules_hooks, ship_roles
+from src.core import board_graph, rules_hooks, ship_roles
 from src.core.components import ComponentCategory, PromissoryNoteDef
 from src.core.game_state import (
     AgendaStep,
@@ -163,6 +163,39 @@ def _note_owner(state: GameState, registry: StaticDataRegistry, note_id: str) ->
     return None
 
 
+def play_area_notes(state: GameState, registry: StaticDataRegistry, player_id: str) -> list[str]:
+    """Promissory notes in the player's play area (Betray a Friend, Strengthen Bonds).
+
+    Notes placed there (``promissory_notes_in_play`` - only notes whose text says so; a held
+    Trade Agreement is not in the play area) plus notes ATTACHED to a planet the player controls:
+    Terraform "counts as being in that planet owner's play area" (C_objectives betray-a-friend
+    1-2, strengthen-bonds 1-2).
+    """
+    player = state.players.get(player_id)
+    if player is None:
+        return []
+    found = list(player.promissory_notes_in_play)
+    for system in state.systems.values():
+        for planet, owner in system.planet_owners.items():
+            if owner != player_id:
+                continue
+            for card in state.planet_attachments.get(planet, []):
+                note = registry.catalog.get(ComponentCategory.PROMISSORY_NOTE, card)
+                if isinstance(note, PromissoryNoteDef) and card not in found:
+                    found.append(card)
+    return found
+
+
+def other_players_notes(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[str]:
+    """Notes in the player's play area that belong to ANOTHER player (Strengthen Bonds)."""
+    return [
+        note_id for note_id in play_area_notes(state, registry, player_id)
+        if _note_owner(state, registry, note_id) != player_id
+    ]
+
+
 def snapshot_tactical_start(state: GameState) -> None:
     """Początek akcji taktycznej: czyje notki leżą w strefie gry aktywnego gracza."""
     registry = _registry()
@@ -172,11 +205,30 @@ def snapshot_tactical_start(state: GameState) -> None:
         return
     owners = {
         owner
-        for note_id in active.promissory_notes_in_play
+        for note_id in play_area_notes(state, registry, active.player_id)
         if (owner := _note_owner(state, registry, note_id)) is not None
         and owner != active.player_id
     }
     state.tactical_pn_owners = sorted(owners)
+
+
+def _other_homes(state: GameState, player_id: str) -> set[str]:
+    """Home systems of players other than ``player_id`` - eliminated players' too (Darken the
+    Skies, C_objectives darken-the-skies 1); the Creuss Gate is NOT a home system (only the
+    Creuss tile is - ``board_graph.home_positions_by_player``, control-the-borderlands 4)."""
+    registry = _registry()
+    if registry is None:
+        return set()
+    homes = {
+        pos
+        for pid, positions in board_graph.home_positions_by_player(state, registry).items()
+        if pid != player_id
+        for pos in positions
+    }
+    return homes | {
+        e.home_position for e in state.eliminated_players
+        if e.home_position and e.player_id != player_id
+    }
 
 
 # --- walka --------------------------------------------------------------------------------
@@ -220,12 +272,7 @@ def on_combat_end(
     loser = combat.defender if winner == combat.attacker else combat.attacker
     if grid is not None and grid.anomalies_at(combat.position):
         score_secret_if_held(state, winner, "btv", combat)
-    homes = {
-        pid: p.home_position for pid, p in state.players.items() if p.home_position
-    }
-    # C_objectives: Darken the Skies także w domu wyeliminowanego gracza (R_elimination, Notes).
-    homes |= {e.player_id: e.home_position for e in state.eliminated_players if e.home_position}
-    if any(pos == combat.position and pid != winner for pid, pos in homes.items()):
+    if combat.position in _other_homes(state, winner):
         score_secret_if_held(state, winner, "dts", combat)
     if winner == combat.attacker and loser in state.tactical_pn_owners:
         score_secret_if_held(state, winner, "baf", combat)  # obrońca nie może zdobyć tego celu
@@ -266,6 +313,24 @@ def _killer(state: GameState, owner: str) -> str | None:
     return None
 
 
+def _score_kill(state: GameState, killer: str, owner: str, objective_id: str) -> None:
+    """Scores a kill objective - deferred while the unit fell to its owner's simultaneous hit
+    assignment and the killer still has to assign hits in the same step: their own losses may
+    eliminate them first (F_nekro the-alastor 10; ``battle._settle_assigned``)."""
+    combat = state.active_combat
+    window = state.pending_window
+    if (
+        combat is not None and combat.assigning_losses == owner
+        and window is not None and window.window_type is WindowType.COMBAT_ASSIGN_HITS
+        and killer in window.queue[window.cursor + 1:]
+    ):
+        combat.deferred_scores = [
+            *combat.deferred_scores, {"player": killer, "objective": objective_id}
+        ]
+        return
+    score_secret_if_held(state, killer, objective_id)
+
+
 def on_unit_destroyed(
     state: GameState, position: str, zone: str, owner: str, base_type: str
 ) -> None:
@@ -283,11 +348,11 @@ def on_unit_destroyed(
     if system is None:
         return
     if base_type in _BIG_SHIPS:
-        score_secret_if_held(state, killer, "dtgs")
+        _score_kill(state, killer, owner, "dtgs")
     in_afb = combat is not None and (combat.step is CombatStep.AFB or combat.afb_assign)
     left_ships = system.space_units.get(owner, {})
     if base_type == _FIGHTER and in_afb and left_ships.get(_FIGHTER, 0) == 0:
-        score_secret_if_held(state, killer, "fwp")
+        _score_kill(state, killer, owner, "fwp")
     if (
         _is_ship(base_type)
         and base_type != _FIGHTER
@@ -297,12 +362,16 @@ def on_unit_destroyed(
     ):
         score_secret_if_held(state, killer, "ttfd")
     invasion = state.invasion
-    if (
-        zone != "space"
-        and base_type in _GROUND
-        and invasion is not None
-        and invasion.phase is InvasionPhase.BOMBARDMENT
-    ):
+    bombardment_step = invasion is not None and invasion.phase is InvasionPhase.BOMBARDMENT
+    # Harrow (L1Z1X): BOMBARDMENT at the end of a ground combat round also counts; it is then
+    # the one objective for that combat (C_objectives make-an-example-of-their-world 4, 4.1).
+    harrowed = (
+        combat is not None
+        and combat.kind == "ground"
+        and combat.round_end_assign
+        and owner in combat.round_end_bombardment
+    )
+    if zone != "space" and base_type in _GROUND and (bombardment_step or harrowed):
         left = system.planet_units.get(zone, {}).get(owner, {})
         if sum(left.get(bt, 0) for bt in _GROUND) == 0:
             score_secret_if_held(state, killer, "mew")
@@ -312,9 +381,20 @@ def on_unit_destroyed(
 
 
 def on_planet_lost(state: GameState, player_id: str, position: str) -> None:
-    """Utrata kontroli nad planetą w systemie domowym (czyimkolwiek): bam."""
-    if any(p.home_position == position for p in state.players.values()):
-        score_secret_if_held(state, player_id, "bam")
+    """Utrata kontroli nad planetą w systemie domowym (czyimkolwiek): bam.
+
+    Also the home system of an eliminated player (C_objectives become-a-martyr 1.1). A player
+    who now meets every elimination condition is eliminated before they could score
+    (become-a-martyr 2) - the elimination itself is settled at the end of the turn.
+    """
+    registry = _registry()
+    if registry is None or position not in board_graph.home_positions(state, registry):
+        return
+    from src.core import elimination  # lokalnie: elimination importuje ten moduł
+
+    if elimination.meets_conditions(state, registry, player_id):
+        return
+    score_secret_if_held(state, player_id, "bam")
 
 
 def on_last_pass(state: GameState, player_id: str) -> None:

@@ -86,6 +86,7 @@ def test_darken_the_skies_only_in_another_players_home() -> None:
     assert _scored(state) == ["dts"]
 
 
+@ruling("C_objectives/spark-a-rebellion/1")
 def test_spark_a_rebellion_needs_opponent_with_most_points() -> None:
     state = _state("sar")
     state.players["p2"].victory_points = 3
@@ -98,6 +99,7 @@ def test_spark_a_rebellion_needs_opponent_with_most_points() -> None:
     assert _scored(low) == []
 
 
+@ruling("C_objectives/betray-a-friend/3")
 def test_betray_a_friend_only_attacker_with_note_owner_snapshot() -> None:
     state = _state("baf")
     state.tactical_pn_owners = ["p2"]
@@ -109,6 +111,7 @@ def test_betray_a_friend_only_attacker_with_note_owner_snapshot() -> None:
     assert _scored(defender, "p2") == []
 
 
+@ruling("C_objectives/demonstrate-your-power/1")
 def test_demonstrate_your_power_needs_three_non_fighter_ships_not_a_win() -> None:
     state = _state("dyp", holder="p2")
     state.systems["000"].space_units["p2"] = {"cruiser": 2, "fighter": 5}
@@ -131,6 +134,8 @@ def test_unveil_flagship_needs_flagship_in_the_combat_system() -> None:
 # --------------------------------------------------------------------- zniszczenia
 
 
+@ruling("C_objectives/destroy-their-greatest-ship/1",
+        "C_objectives/destroy-their-greatest-ship/1.1")
 def test_destroy_their_greatest_ship_in_combat() -> None:
     state = _state("dtgs")
     state.active_combat = _combat()
@@ -140,6 +145,7 @@ def test_destroy_their_greatest_ship_in_combat() -> None:
     assert _scored(state) == ["dtgs"]
 
 
+@ruling("C_objectives/destroy-their-greatest-ship/2")
 def test_own_flagship_loss_does_not_score_for_the_opponent() -> None:
     state = _state("dtgs", holder="p2")
     state.active_combat = _combat()
@@ -149,6 +155,8 @@ def test_own_flagship_loss_does_not_score_for_the_opponent() -> None:
     assert _scored(state, "p2") == []
 
 
+@ruling("C_objectives/fight-with-precision/3", "C_objectives/fight-with-precision-omega/2",
+        "C_objectives/fight-with-precision-omega/3", "C_objectives/fight-with-precision-omega/3.1")
 def test_fight_with_precision_last_fighters_in_afb() -> None:
     state = _state("fwp")
     state.active_combat = _combat(step=CombatStep.AFB)
@@ -160,6 +168,8 @@ def test_fight_with_precision_last_fighters_in_afb() -> None:
     assert _scored(state) == ["fwp"]
 
 
+@ruling("C_objectives/turn-their-fleets-to-dust-omega/1",
+        "C_objectives/turn-their-fleets-to-dust-omega/2")
 def test_turn_their_fleets_to_dust_in_space_cannon_offense() -> None:
     state = _state("ttfd", holder="p2")
     state.tactical_step = TacticalStep.SPACE_CANNON
@@ -192,6 +202,7 @@ def test_make_an_example_of_their_world_in_bombardment() -> None:
 def test_become_a_martyr_when_a_home_system_planet_is_lost() -> None:
     state = _state("bam")
     state.systems["101"].planet_owners["pl"] = "p1"
+    state.systems["000"].space_units["p1"] = {"infantry": 1}  # not eliminated (become-a-martyr 2)
     control.set_planet_control(state, "101", "pl", "p2")
     assert _scored(state) == ["bam"]
     outside = _state("bam")
@@ -200,6 +211,7 @@ def test_become_a_martyr_when_a_home_system_planet_is_lost() -> None:
     assert _scored(outside) == []
 
 
+@ruling("C_objectives/prove-endurance/1")
 def test_prove_endurance_for_the_last_player_to_pass() -> None:
     state = _state("pe")
     state.players["p2"].passed = True
@@ -209,6 +221,7 @@ def test_prove_endurance_for_the_last_player_to_pass() -> None:
     assert _scored(state) == ["pe"]
 
 
+@ruling("C_objectives/drive-the-debate/1")
 def test_drive_the_debate_scores_for_elected_player_and_planet_owner() -> None:
     state = _state("dtd", holder="p2")
     objective_events.on_agenda_resolving(state, "for_against", "p2")
@@ -221,6 +234,7 @@ def test_drive_the_debate_scores_for_elected_player_and_planet_owner() -> None:
     assert _scored(planet) == ["dtd"]
 
 
+@ruling("C_objectives/dictate-policy/2")
 def test_dictate_policy_after_third_law() -> None:
     state = _state("dp")
     state.agenda = AgendaPhaseState()
@@ -240,6 +254,7 @@ def test_secret_not_in_hand_is_never_scored() -> None:
     assert _scored(state) == [] and state.players["p1"].victory_points == 0
 
 
+@ruling("C_objectives/unveil-flagship/1")
 def test_unveil_flagship_is_lost_when_flagship_dies_in_the_combat_even_if_replaced() -> None:
     state = _state("uf")
     state.active_combat = _combat()
@@ -252,6 +267,7 @@ def test_unveil_flagship_is_lost_when_flagship_dies_in_the_combat_even_if_replac
     assert _scored(state) == []
 
 
+@ruling("C_objectives/destroy-their-greatest-ship/2")
 def test_own_destruction_by_an_effect_does_not_credit_the_opponent() -> None:
     """Crown of Thalnos niszczy własne jednostki: przeciwnik nie zdobywa dtgs."""
     state = _state("dtgs", holder="p2")
@@ -267,7 +283,9 @@ def test_own_destruction_by_an_effect_does_not_credit_the_opponent() -> None:
 # --------------------------------------------------------------------- limit celów na walkę
 
 
-@ruling("R_objective_cards/rules-reference/7", "R_objective_cards/notes/5.1")
+@ruling("R_objective_cards/rules-reference/7", "R_objective_cards/notes/5.1",
+        "C_objectives/fight-with-precision/2", "C_objectives/fight-with-precision-omega/1",
+        "C_objectives/destroy-their-greatest-ship/1.2")
 def test_only_one_objective_during_and_after_one_combat() -> None:
     """Fight with Precision w kroku AFB zużywa limit tej walki: po walce Brave the Void nie."""
     grid = HexGrid()
@@ -296,7 +314,8 @@ def test_each_combat_has_its_own_objective_limit() -> None:
     assert _scored(state) == ["btv", "dts"]
 
 
-@ruling("R_objective_cards/notes/5")
+@ruling("R_objective_cards/notes/5", "C_objectives/turn-their-fleets-to-dust/5",
+        "C_objectives/turn-their-fleets-to-dust-omega/6")
 def test_space_cannon_scoring_is_outside_combat_limit() -> None:
     state = _state("ttfd", holder="p2")
     state.tactical_step = TacticalStep.SPACE_CANNON

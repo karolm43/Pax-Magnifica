@@ -792,7 +792,7 @@ def _own_flagship_lost(state: GameState, player_id: str, ctx: Mapping[str, Any])
     where={"base_type": "flagship"}, condition=_own_flagship_lost,
     covers=f"units:{FLAGSHIP}", label="Van Hauge: destroy all ships",
 )
-def van_hauge(state: GameState, _player_id: str, ctx: Mapping[str, Any]) -> None:
+def van_hauge(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     """Van Hauge: When this ship is destroyed, destroy all ships in this system.
 
     Statki wszystkich graczy (także Yin); siły naziemne i struktury zostają (F_yin: Floating
@@ -801,12 +801,18 @@ def van_hauge(state: GameState, _player_id: str, ctx: Mapping[str, Any]) -> None
     system = state.systems.get(str(ctx.get("position")))
     if system is None:
         return
-    for owner in list(system.space_units):
-        for base_type, count in list(system.space_units.get(owner, {}).items()):
-            if count > 0 and is_space_unit(base_type):
-                unit_ops.remove_units(
-                    state, system, _SPACE, owner, base_type, count, UnitCause.DESTROYED
-                )
+    # The Yin's effect destroys the ships (C_objectives turn-their-fleets-to-dust-omega 2.1): the
+    # Yin is credited for other players' ships, never for its own.
+    previous, state.destroyed_by = state.destroyed_by, player_id
+    try:
+        for owner in list(system.space_units):
+            for base_type, count in list(system.space_units.get(owner, {}).items()):
+                if count > 0 and is_space_unit(base_type):
+                    unit_ops.remove_units(
+                        state, system, _SPACE, owner, base_type, count, UnitCause.DESTROYED
+                    )
+    finally:
+        state.destroyed_by = previous
 
 
 # ------------------------------------------------------------------ Yin Ascendant (przełom)

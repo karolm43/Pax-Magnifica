@@ -876,6 +876,9 @@ class InvasionPhase(StrEnum):
 
 
 class InvasionState(BaseModel):
+    # Players whose pending round-end hits were produced by BOMBARDMENT (L1Z1X Harrow): losing
+    # the last ground forces to them is Make an Example of Their World (C_objectives mew 4).
+    round_end_bombardment: list[str] = Field(default_factory=list)
     """Trwająca inwazja w aktywnym systemie (RULES.md 40.3).
 
     ``committed`` = siły naziemne zlądowane w tej inwazji ``{planeta: {base_type: n}}``.
@@ -1436,7 +1439,9 @@ class GameState(BaseModel):
 
     # Przejściowy znacznik „kto niszczy jednostki": ustawiany tylko na czas efektu, który niszczy
     # WŁASNE jednostki (Crown of Thalnos), żeby cele typu Destroy Their Greatest Ship nie
-    # przypisały zasługi przeciwnikowi. Poza takim efektem ``None``.
+    # przypisały zasługi przeciwnikowi. Poza takim efektem ``None``. Also set by effects that
+    # destroy units outside a combat roll (Van Hauge, Direct Hit against Space Cannon hits), so
+    # Turn Their Fleets to Dust Ω credits their owner (C_objectives ttfd-omega 2, 2.1, 3).
     destroyed_by: str | None = None
 
     # Właściciele notek, które aktywny gracz miał w strefie gry na starcie akcji taktycznej

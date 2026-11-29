@@ -1090,7 +1090,13 @@ def _direct_hit_outside_combat(
             continue
         trace.append(entry)
     state.sustain_trace = trace
-    unit_ops.remove_units(state, system, "space", target, base_type, 1, UnitCause.DESTROYED)
+    # The card's player destroys the ship (Turn Their Fleets to Dust Ω may be scored with Direct
+    # Hit - C_objectives turn-their-fleets-to-dust-omega 3).
+    previous, state.destroyed_by = state.destroyed_by, player_id
+    try:
+        unit_ops.remove_units(state, system, "space", target, base_type, 1, UnitCause.DESTROYED)
+    finally:
+        state.destroyed_by = previous
     damage.set_damaged(system, "space", target, base_type, damaged_before - 1)
     _enforce_capacity_now(state, registry, system.position)
 

@@ -19,6 +19,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from src.core import coexistence, command_tokens, payment, production, ship_roles
+from src.core.faction_setup import OFF_BOARD_HOME
 from src.core.game_state import GameState, PlayerState, SystemState
 from src.core.hex_grid import HexGrid
 from src.core.legendary_planets import MECATOL_PLANETS
@@ -95,20 +96,27 @@ class View:
 
     def __post_init__(self) -> None:
         self.player = self.state.players[self.pid]
-        self.homes = {}
+        from src.core import board_graph  # lokalnie: lekki moduł, unikamy cyklu
+
+        # The Creuss Gate is NOT a home system - the Creuss tile is (C_objectives
+        # control-the-borderlands 4); ``home_positions_by_player`` is the single rule.
+        self.homes = {
+            pid: positions[0]
+            for pid, positions in board_graph.home_positions_by_player(
+                self.state, self.registry
+            ).items()
+            if positions
+        }
         # R_elimination (Notes): dom wyeliminowanego gracza nadal jest systemem domowym.
-        seats = [
-            *((pid, p.faction) for pid, p in self.state.players.items()),
-            *((e.player_id, e.faction) for e in self.state.eliminated_players),
-        ]
-        for other_id, other_faction in seats:
-            faction = self.registry.factions.get(other_faction or "")
-            if faction is None or not faction.home_system:
-                continue
-            for position, system in self.state.systems.items():
-                if system.system_id == faction.home_system:
-                    self.homes[other_id] = position
-                    break
+        for eliminated in self.state.eliminated_players:
+            faction = self.registry.factions.get(eliminated.faction or "")
+            home_id = (
+                OFF_BOARD_HOME.get(faction.id, faction.home_system or "") if faction else ""
+            )
+            found = [p for p, s in self.state.systems.items() if home_id and s.system_id == home_id]
+            position = found[0] if found else eliminated.home_position
+            if position:
+                self.homes[eliminated.player_id] = position
         self.planet_pos = {}
         self.owned = []
         self.controlled = []
@@ -543,7 +551,11 @@ def _p_shared_system(v: View) -> int:
 
 
 def _p_notes_in_play(v: View) -> int:
-    return len(v.player.promissory_notes_in_play)
+    """Strengthen Bonds: another player's notes in my play area, Terraform attached to my planet
+    included (C_objectives strengthen-bonds 1-2)."""
+    from src.core.objective_events import other_players_notes  # lokalnie: unika cyklu
+
+    return len(other_players_notes(v.state, v.registry, v.pid))
 
 
 def _p_big_ground_stack(v: View) -> int:

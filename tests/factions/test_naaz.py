@@ -387,7 +387,7 @@ def test_zgrav_assault_cannon(registry: StaticDataRegistry) -> None:
     assert any(o["value"] == "mech" for o in options)  # cel jak statek (3)
 
 
-@ruling("F_naaz_rokha/eidolon-zgrav-eidolon/6")
+@ruling("F_naaz_rokha/eidolon-zgrav-eidolon/6", "C_objectives/demonstrate-your-power/3")
 def test_zgrav_liczy_sie_do_demonstrate_your_power(registry: StaticDataRegistry) -> None:
     state = _space_fight(_state())
     state.systems[PLAIN].space_units["p1"] = {"carrier": 1, "mech": 2}

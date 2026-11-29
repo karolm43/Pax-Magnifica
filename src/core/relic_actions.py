@@ -19,8 +19,9 @@ from src.core.components import ComponentCategory, RelicDef
 from src.core.game_state import GameState
 from src.core.registry import StaticDataRegistry
 
-# Nagłówek akcji komponentu na początku akapitu (tekst reliktu bywa wielolinijkowy, z „> ”).
-_ACTION_HEADER = re.compile(r"(?:^|\n)[>\s]*ACTION:", re.IGNORECASE)
+# Component action header at the start of a paragraph (relic text may be multi-line, with "> ")
+# or after the end of a sentence (Enigmatic Device: "...in your play area. ACTION: ...").
+_ACTION_HEADER = re.compile(r"(?:^|\n|[.!?]\s)[>\s]*ACTION:", re.IGNORECASE)
 
 
 # Powód, dla którego ACTION reliktu nie da się TERAZ użyć (np. wyczerpany, brak celu) albo None.

@@ -334,7 +334,8 @@ def test_valefar_kopiuje_frakcyjne_ulepszenie(registry: StaticDataRegistry) -> N
     assert "ac2" in done.players["p2"].technologies
 
 
-@ruling("F_nekro/valefar-assimilator/6", "F_nekro/valefar-assimilator/6.1")
+@ruling("F_nekro/valefar-assimilator/6", "F_nekro/valefar-assimilator/6.1",
+        "C_objectives/develop-weaponry/1", "C_objectives/revolutionize-warfare/1")
 def test_valefar_frakcyjne_przed_generycznym(registry: StaticDataRegistry) -> None:
     state = _state(registry)
     p1 = state.players["p1"]
@@ -400,7 +401,7 @@ def test_valefar_tylko_technologie(registry: StaticDataRegistry) -> None:
     assert nekro.assimilable_techs(state, registry, "p1", ["p2"]) == {}
 
 
-@ruling("F_nekro/valefar-assimilator/9")
+@ruling("F_nekro/valefar-assimilator/9", "C_objectives/adapt-new-strategies/1")
 def test_valefar_cel_adapt_new_strategies(registry: StaticDataRegistry) -> None:
     from src.core.objective_progress import View
 

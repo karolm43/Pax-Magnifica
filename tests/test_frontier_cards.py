@@ -9,9 +9,11 @@ from src.core import (
     frontier_cards,
     ion_storm,
     planet_stats,
+    relic_cards,
     technology,
     triggers,
 )
+from src.core.activity import derive_activity
 from src.core.components import ComponentCategory, ExplorationDef
 from src.core.game_state import (
     ExplorationState,
@@ -127,6 +129,57 @@ def test_enigmatic_device_cannot_be_played_without_owning_it(
     state = _with_device(registry, 6)
     with pytest.raises(ValueError, match="do not have"):
         frontier_cards.form(state, registry, "p2", "ed1")
+
+
+# ------------------------------------------------------------ Enigmatic Device (relic)
+
+
+def _with_device_relic(registry: StaticDataRegistry, resources: int) -> GameState:
+    state = _state(registry, "ed1")
+    state.exploration = None
+    player = state.players["p1"]
+    player.relics = ["enigmaticdevice"]
+    player.trade_goods = resources
+    return state
+
+
+def test_enigmatic_device_relic_researches_a_technology_for_six_resources(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _with_device_relic(registry, 6)
+    row = relic_cards.playability(state, registry, "p1")[0]
+    assert row["relic_id"] == "enigmaticdevice" and row["playable"] is True
+    assert row["implemented"] is True
+    played, implemented = relic_cards.play_relic(state, registry, "p1", "enigmaticdevice")
+    assert implemented
+    # Relic purged at once; technology (TechnologyOverlay) + payment in the research window.
+    assert "enigmaticdevice" not in played.players["p1"].relics
+    assert "enigmaticdevice" in played.decks.purged
+    offer = next(o for o in played.pending_offers if "research_cost" in o.ctx)
+    assert offer.ctx["research_cost"] == 6
+    tech_id = technology.researchable_techs(played, registry, "p1")[0].id
+    payload = {"tech": tech_id, "skips": [], "planets": [], "trade_goods": 6}
+    new_state = triggers.accept_offer(played, "p1", offer.id, {"research": payload})
+    player = new_state.players["p1"]
+    assert tech_id in player.technologies and player.trade_goods == 0
+    assert player.took_action_this_turn
+    assert state.players["p1"].relics == ["enigmaticdevice"]  # input not mutated
+
+    entry = derive_activity("relic:enigmaticdevice", state, new_state)
+    assert entry is not None
+    got = {(f.type, f.player_id, f.value, f.detail) for f in entry.facts}
+    assert ("relic", "p1", "enigmaticdevice", "lost") in got
+    assert ("tech", "p1", tech_id, None) in got
+
+
+@ruling("C_exploration_cards/enigmatic-device/1")
+def test_enigmatic_device_relic_needs_six_resources(registry: StaticDataRegistry) -> None:
+    state = _with_device_relic(registry, 5)
+    row = relic_cards.playability(state, registry, "p1")[0]
+    assert row["playable"] is False and "needs 6 resources" in str(row["reason"])
+    with pytest.raises(ValueError, match="needs 6 resources"):
+        relic_cards.play_relic(state, registry, "p1", "enigmaticdevice")
+    assert state.players["p1"].relics == ["enigmaticdevice"]
 
 
 # ------------------------------------------------------------------ Ion Storm

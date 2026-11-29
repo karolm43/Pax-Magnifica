@@ -4,7 +4,7 @@ Generowany — nie edytuj. Podsumowanie: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_H
 
 ## 1. Zarejestrowane hooki
 
-Razem: **549**. Opis = pierwsza linia docstringu funkcji hooka.
+Razem: **550**. Opis = pierwsza linia docstringu funkcji hooka.
 
 | Punkt zaczepienia | Rodzaj | Źródło | Komponent | Co robi |
 |---|---|---|---|---|
@@ -199,6 +199,7 @@ Razem: **549**. Opis = pierwsza linia docstringu funkcji hooka.
 | `event:component.decision:after` | TRIGGER | rule:exploration_order | — | The player chooses which waiting frontier token is explored next (one card at a time). |
 | `event:component.decision:after` | TRIGGER | effect:research:divert_funding | action_cards:divert_funding | — |
 | `event:component.decision:after` | TRIGGER | effect:research:enigmatic_device | explores:ed1 | — |
+| `event:component.decision:after` | TRIGGER | effect:research:enigmatic_device_relic | relics:enigmaticdevice | — |
 | `event:component.decision:after` | TRIGGER | effect:research:f_researched | action_cards:f_researched | — |
 | `event:component.decision:after` | TRIGGER | effect:research:reveal_prototype | action_cards:reveal_prototype | — |
 | `event:component.exhausted:after` | TRIGGER | leader:empyreanagent | — | — |

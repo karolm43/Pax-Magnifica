@@ -199,7 +199,7 @@ def test_prawa_wormhole_nie_dzialaja_na_creuss(registry: StaticDataRegistry) -> 
 
 
 @ruling("F_creuss/quantum-entanglement/2", "F_creuss/quantum-entanglement/2.1",
-        "F_mentak/pillage/2")
+        "F_mentak/pillage/2", "C_objectives/foster-cohesion/2", "C_objectives/push-boundaries/1")
 def test_qe_sasiedzi_i_pillage(registry: StaticDataRegistry) -> None:
     state = _state(registry, other="mentak")
     state.systems[LODOR].space_units = {"p1": {"destroyer": 1}}

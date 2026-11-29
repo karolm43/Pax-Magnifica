@@ -324,7 +324,8 @@ def test_construction_dok_w_przestrzeni_systemu_planety(registry: StaticDataRegi
         place_structure(state, "p1", VEFUTII, "spacedock")
 
 
-@ruling("F_saar/floating-factory/17")
+@ruling("F_saar/floating-factory/17", "C_objectives/improve-infrastructure/3",
+        "C_objectives/protect-the-border/3")
 def test_dok_nie_liczy_sie_do_struktur_poza_domem(registry: StaticDataRegistry) -> None:
     state = _state()
     state.systems[PLAIN].planet_owners = {VEFUTII: "p1"}
@@ -332,6 +333,7 @@ def test_dok_nie_liczy_sie_do_struktur_poza_domem(registry: StaticDataRegistry) 
     state.players["p1"].controlled_planets.append(VEFUTII)
     grid = grid_from_state(state, registry)
     assert progress(state, registry, grid, "p1", "infrastructure") == 0
+    assert progress(state, registry, grid, "p1", "protect_border") == 0
 
 
 @ruling("F_saar/floating-factory/2")

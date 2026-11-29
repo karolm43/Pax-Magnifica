@@ -1,5 +1,9 @@
 """Efekty kart frontier zagrywanych z ręki (zakładka Action cards): Enigmatic Device.
 
+The same card also exists as a relic (``relics:enigmaticdevice`` - AsyncTI4 "fake relic" with an
+identical text); it is played from the Relics tab, purges the relic and opens the same research
+window (own decision id, so the coverage report attributes it to the relic).
+
 Enigmatic Device (ed1/ed2): ACTION: You may spend 6 resources and purge this card to research 1
 technology. Wzorzec płatności + badania jak Reveal Prototype (``reactions_combat``): najpierw
 walidacja planu badania (bez mutacji), potem płatność, potem badanie. Błąd na dowolnym etapie
@@ -12,7 +16,15 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from src.core import economy, frontier_cards, payment, research_offer, technology
+from src.core import (
+    economy,
+    frontier_cards,
+    payment,
+    relic_actions,
+    relics,
+    research_offer,
+    technology,
+)
 from src.core import offer_inputs as oi
 from src.core.game_state import GameState
 from src.core.hooks.action_card_inputs import (
@@ -89,3 +101,51 @@ def _register(card_id: str) -> None:
 
 for _card_id in ENIGMATIC_DEVICE_IDS:
     _register(_card_id)
+
+
+# --- Enigmatic Device as a relic (relics:enigmaticdevice) -----------------------------------
+
+ENIGMATIC_DEVICE_RELIC = "enigmaticdevice"
+_RELIC_DECISION = "enigmatic_device_relic"
+research_offer.register_decision(
+    _RELIC_DECISION, "Enigmatic Device: research 1 technology",
+    relic_actions.effect_key(ENIGMATIC_DEVICE_RELIC),
+)
+
+
+def _block(state: GameState, registry: StaticDataRegistry, player_id: str) -> str | None:
+    """Shared play condition (C_exploration_cards enigmatic-device 1: at least 6 resources
+    available) plus a technology to research."""
+    if not can_pay(state, registry, player_id):
+        return f"Enigmatic Device needs {_COST} resources available."
+    if not technology.researchable_techs(state, registry, player_id):
+        return "There is no technology you can research."
+    return None
+
+
+@relic_actions.blocker(ENIGMATIC_DEVICE_RELIC)
+def _relic_blocker(state: GameState, registry: StaticDataRegistry, player_id: str) -> str | None:
+    return _block(state, registry, player_id)
+
+
+@register_effect_inputs(relic_actions.effect_key(ENIGMATIC_DEVICE_RELIC))
+def _relic_inputs(state: GameState, registry: StaticDataRegistry, player_id: str) -> list[Input]:
+    return _inputs(state, registry, player_id)
+
+
+@register_effect(relic_actions.effect_key(ENIGMATIC_DEVICE_RELIC))
+def enigmatic_device_relic(
+    state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+) -> None:
+    """Enigmatic Device: ACTION: You may spend 6 resources and purge this card to research 1
+    technology.
+
+    Purge first, then the research window (technology in ``TechnologyOverlay`` + payment of 6
+    resources, Doctor Sucaban discount before paying - ``core/research_offer``).
+    """
+    del params
+    reason = _block(state, registry, player_id)
+    if reason is not None:
+        raise ValueError(reason)
+    relics.purge_relic(state, player_id, ENIGMATIC_DEVICE_RELIC)
+    research_offer.begin(state, player_id, _RELIC_DECISION, _COST)
