@@ -372,6 +372,8 @@ type AppStore = {
   closeMoveDraft: () => void;
   setMoveDraftVia: (via: string[]) => void;
   setMoveDraftRoute: (route: MoveRouteData | null) => void;
+  /** Ion Storm wormhole choice of the open leg (shared by the map picker and the leg editor). */
+  setMoveDraftStorm: (token: boolean) => void;
   bumpDraftPick: (target: PickTarget, delta: number) => void;
   clearDraftPicks: () => void;
   routePick: { targets: string[]; selected: string[]; hue?: string; onPick: (position: string) => void } | null;
@@ -622,6 +624,8 @@ export const useAppStore = create<AppStore>((set) => {
             }
           : {},
       ),
+    setMoveDraftStorm: (token) =>
+      set((s) => (s.moveDraft ? { moveDraft: { ...s.moveDraft, ionStormToken: token } } : {})),
     bumpDraftPick: (target, delta) =>
       set((s) => {
         const draft = s.moveDraft;
@@ -663,6 +667,7 @@ export const useAppStore = create<AppStore>((set) => {
             picks: leg.picks,
             route: null,
             legId: leg.id,
+            ionStormToken: leg.ionStormToken,
           },
         };
       }),

@@ -102,6 +102,8 @@ export type MoveDraft = {
   route: MoveRouteData | null;
   /** Staged flight-plan leg this draft edits (re-staging replaces it). */
   legId?: string;
+  /** Ion Storm choice (only when the route preview asks for it): token vs system's wormhole. */
+  ionStormToken?: boolean;
 };
 
 export type PickTarget = Pick<DraftPick, "kind" | "position" | "zone" | "baseType" | "max">;

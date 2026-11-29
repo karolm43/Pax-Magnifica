@@ -1,0 +1,183 @@
+/* Unit picker beside the source system (map coordinates, counter-scaled to screen size). */
+.anchor {
+  position: absolute;
+  z-index: 9100;
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.bar {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--ds-h14, rgba(255, 255, 255, 0.14));
+  background: rgba(10, 14, 24, 0.94);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  pointer-events: auto;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.card {
+  position: relative;
+  display: grid;
+  width: 58px;
+  border-radius: 8px;
+  border: 1px solid var(--ds-h14, rgba(255, 255, 255, 0.14));
+  background: rgba(255, 255, 255, 0.05);
+  overflow: hidden;
+}
+
+.card:hover:not([data-disabled]) {
+  border-color: var(--ds-edge-accent, #fcd34d);
+}
+
+.card[data-picked] {
+  background: rgb(var(--ds-sig-bio, 110 231 183) / 0.18);
+  border-color: rgb(var(--ds-sig-bio, 110 231 183) / 0.75);
+  box-shadow: 0 0 10px rgb(var(--ds-sig-bio, 110 231 183) / 0.35);
+}
+
+.card[data-disabled] {
+  opacity: 0.4;
+}
+
+.cardMain {
+  display: grid;
+  grid-template-rows: 44px auto auto;
+  justify-items: center;
+  padding: 4px 0 0;
+  color: var(--ds-ink-hi, #fff);
+  cursor: pointer;
+  border: 0;
+  background: none;
+}
+
+.cardMain:disabled {
+  cursor: not-allowed;
+}
+
+.cardMain:focus-visible {
+  outline: 2px solid #fcd34d;
+  outline-offset: -2px;
+}
+
+.sprite {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 44px;
+  --unit-fit: 40px;
+}
+
+.zone {
+  max-width: 54px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ds-ink, #cbd5e1);
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+/* Counter bar under the icon: selected/available. */
+.count {
+  align-self: stretch;
+  justify-self: stretch;
+  margin-top: 3px;
+  padding: 2px 0;
+  background: rgba(0, 0, 0, 0.45);
+  font-family: var(--font-data, monospace);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.card[data-picked] .count {
+  padding-right: 14px;
+  background: rgb(var(--ds-sig-bio, 110 231 183) / 0.3);
+}
+
+/* Inline × in the counter bar (clears this card's selection). */
+.clear {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  color: #fff;
+  cursor: pointer;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.clear:hover {
+  background: rgb(var(--ds-sig-danger, 248 113 113) / 0.85);
+}
+
+.add {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 2px;
+  min-width: 52px;
+  padding: 0 8px;
+  color: #0b1020;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 0;
+  border-radius: 8px;
+  background: var(--ds-edge-accent, #fcd34d);
+}
+
+.add:disabled {
+  color: var(--ds-ink, #cbd5e1);
+  cursor: not-allowed;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.close {
+  align-self: flex-start;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--ds-ink, #cbd5e1);
+  cursor: pointer;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+}
+
+.close:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.loading {
+  align-self: center;
+  padding: 0 8px;
+  color: var(--ds-ink, #cbd5e1);
+  font-size: 12px;
+}
+
+.hint {
+  max-width: 320px;
+  margin: 0;
+  padding: 4px 8px;
+  color: #fde68a;
+  font-size: 11px;
+  border-radius: 8px;
+  background: rgba(10, 14, 24, 0.94);
+  white-space: normal;
+  pointer-events: auto;
+}

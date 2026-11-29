@@ -424,3 +424,15 @@ those files), ruff, mypy; frontend `tsc`, eslint (changed files), vitest (62 fil
 - Attachment traits (Terraform) now reach every trait reader: invasion explore flag, L1Z1X/Saar/Naaz/Xxcha hooks,
   Crown of Emphidia, technology actions (F_ul terraform/4).
 - Tests: `test_action_cards_board.py`, `test_rulings_agendas.py`, `test_rulings_nekro.py`, `test_titans.py`.
+
+## Move Ships: unit picker beside the source system (2026-11-29)
+
+- Clicking a glowing source system opens a compact bar right next to the hex (`domains/movement/MoveUnitPicker.tsx`,
+  mounted in `MapRenderLayer`, counter-scaled to constant screen size): one square card per ship type and per
+  fighter / ground force stack in that system (planet name under planet units), `selected/available` counter,
+  click +1 (wraps), right-click -1, Shift = all, inline × clears. Nothing is selected on open.
+- "Add" stages the leg into the flight plan (route + count on the map); ×, Escape or a click away (not a map pan,
+  glowing target or window) drops the unstaged leg — the flight plan is untouched.
+- The picker and the tactical window's leg editor (`MoveRouteBox`) edit the same draft through `useLegEditor`; the
+  Ion Storm wormhole choice moved into `MoveDraft.ionStormToken` (kept when a staged leg is reopened).
+- Tests: `MoveUnitPicker.test.tsx`. Frontend only.

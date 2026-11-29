@@ -12,24 +12,12 @@ import { useMoveRoute } from "@/api/useBoardEditor";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
 import { useAppStore } from "@/state/appStore";
 import { useGameData } from "@/state/useGameContext";
-import { getColorAlias } from "@/entities/lookup/colors";
 import { getPlanetData } from "@/entities/lookup/planets";
 import { getTileById } from "@/entities/lookup/systems";
-import { lookupUnit } from "@/entities/lookup/units";
-import type { PlayerData } from "@/entities/data/types";
 import { RouteUnitChip } from "./RouteUnitChip";
-import {
-  BOOST_NAMES,
-  draftAsLeg,
-  neededBoosts,
-  newLegId,
-  stagedElsewhere,
-} from "./flightPlan";
+import { useLegEditor } from "./useLegEditor";
 import {
   asyncOfBase,
-  draftCapacity,
-  draftProblems,
-  otherRoleCount,
   pickKey,
   shipMax,
   type MoveRouteShip,
@@ -72,7 +60,6 @@ function maxSizeFor(style: CSSProperties): CSSProperties {
 
 type Props = {
   faction: string;
-  player: PlayerData | undefined;
   /** Systemy, z których ruch do aktywnego jest legalny (klikalne źródła na mapie). */
   sources: string[];
   /** Kolor gracza (CSS) do podświetleń na mapie. */
@@ -86,7 +73,8 @@ type Props = {
 
 /**
  * One LEG of the flight plan (Move Ships step, RULES.md 32.4). Clicking a source system on the
- * map opens this picker: ships from there and cargo lying ON THE ROUTE (left click +1, right
+ * map opens this editor together with the unit picker beside the hex (``MoveUnitPicker``; both
+ * edit the same draft via ``useLegEditor``): ships from there and cargo lying ON THE ROUTE (left click +1, right
  * -1, Shift = all), capacity bar, alternative routes. The route and cargo along it are also
  * drawn on the map (``MoveRouteLayer``); clicking a glowing system reroutes through it (like a
  * waypoint in navigation). "Add to flight plan" stages the leg - nothing moves until the
@@ -95,7 +83,6 @@ type Props = {
  */
 export function MoveRouteBox({
   faction,
-  player,
   sources,
   hue,
   gravityDrive,
@@ -104,21 +91,18 @@ export function MoveRouteBox({
   embedded = false,
 }: Props) {
   const gameData = useGameData();
-  const draft = useAppStore((s) => s.moveDraft);
+  const leg = useLegEditor({ gravityDrive, tempesta, imperator });
+  const { draft, colorAlias, unitName, bump, roomFor, problems, cap, shipCount, cargoCount } = leg;
   const openMoveDraft = useAppStore((s) => s.openMoveDraft);
   const closeMoveDraft = useAppStore((s) => s.closeMoveDraft);
   const setMoveDraftVia = useAppStore((s) => s.setMoveDraftVia);
   const setMoveDraftRoute = useAppStore((s) => s.setMoveDraftRoute);
-  const bumpDraftPick = useAppStore((s) => s.bumpDraftPick);
   const clearDraftPicks = useAppStore((s) => s.clearDraftPicks);
   const setRoutePick = useAppStore((s) => s.setRoutePick);
   const movePlan = useAppStore((s) => s.movePlan);
-  const stageMoveDraft = useAppStore((s) => s.stageMoveDraft);
+  const setMoveDraftStorm = useAppStore((s) => s.setMoveDraftStorm);
   const editStagedLeg = useAppStore((s) => s.editStagedLeg);
   const drag = useDraggablePanel("moveRouteBox.pos.v1");
-  // Ion Storm w systemie z własnym wormholem tego typu: którego wormholu używają statki
-  // (C_exploration_cards; żeton obraca się tylko przy jego użyciu). Wybór per źródło ruchu.
-  const [stormPick, setStormPick] = useState<{ from: string; token: boolean } | null>(null);
   // Rozmiar ustawiony uchwytem w rogu: zapamiętany w localStorage, wraca przy kolejnym otwarciu.
   const [savedSize] = useState(readSize);
   const observerRef = useRef<ResizeObserver | null>(null);
@@ -137,7 +121,6 @@ export function MoveRouteBox({
     },
     [drag.ref],
   );
-  const colorAlias = getColorAlias(player?.color);
 
   // Podgląd trasy z backendu; stary wynik (placeholder) nie trafia do store przy zmianie źródła.
   const { data: routeData, isPlaceholderData } = useMoveRoute(
@@ -231,8 +214,6 @@ export function MoveRouteBox({
     const name = tile ? getTileById(tile.systemId)?.name : undefined;
     return name ? `${position} · ${name}` : position;
   };
-  const unitName = (asyncId: string) =>
-    lookupUnit(asyncId, faction, player)?.name ?? asyncId.toUpperCase();
   const zoneLabel = (zone: string) =>
     zone === "space" ? "Space" : (getPlanetData(zone)?.name ?? zone);
 
@@ -258,41 +239,12 @@ export function MoveRouteBox({
     const via = combo.map(bonusName).join(" + ") || "+1 move";
     return s.bonusMax > 1 ? `needs ${via}` : `needs ${via}, 1 ship`;
   };
-  const enabledBoosts = { gravity_drive: gravityDrive, tempesta, imperator };
-  const legBoosts = route ? neededBoosts(route, draft.picks) : [];
-  const problems = [
-    ...draftProblems(
-      draft,
-      (bt) => unitName(asyncOfBase(bt)),
-      gravityDrive || tempesta || imperator,
-    ),
-    ...legBoosts
-      .filter((b) => !enabledBoosts[b])
-      .map((b) => `This leg needs ${BOOST_NAMES[b]} - turn it on in the movement step.`),
-  ];
-  const cap = draftCapacity(draft);
   const over = cap.used > cap.total;
   const picks = Object.values(draft.picks);
-  const shipCount = picks.filter((p) => p.kind === "ship").reduce((n, p) => n + p.count, 0);
-  const cargoCount = picks.filter((p) => p.kind === "cargo").reduce((n, p) => n + p.count, 0);
   const jumps = route?.route ? route.route.length - 1 : null;
-
-  // Units staged in OTHER legs of the plan cannot be picked again here.
-  const withoutStaged = (target: PickTarget): PickTarget => ({
-    ...target,
-    max: target.max - stagedElsewhere(movePlan, draft.legId, target),
-  });
-  const bump = (target: PickTarget, delta: number) =>
-    bumpDraftPick(withoutStaged(target), delta);
-  const roomFor = (target: PickTarget) =>
-    withoutStaged(target).max - otherRoleCount(draft.picks, draft.from, target);
-  const stormToken = stormPick?.from === draft.from ? stormPick.token : undefined;
-  const stormMissing = Boolean(route?.ionStormChoice) && stormToken === undefined;
-
-  const stage = () => {
-    const leg = draftAsLeg(draft, draft.legId ?? newLegId(), stormToken);
-    if (leg) stageMoveDraft(leg);
-  };
+  // Ion Storm in a system with its own wormhole of that type: which wormhole the ships use
+  // (C_exploration_cards; the token flips only when it is used). Kept in the draft.
+  const stormToken = draft.ionStormToken;
 
   const reachableShips = route?.ships.filter((s) => s.reachable) ?? [];
   const lastNode = route?.route?.[route.route.length - 1];
@@ -407,7 +359,7 @@ export function MoveRouteBox({
               type="button"
               className={styles.alt}
               aria-pressed={stormToken === true}
-              onClick={() => setStormPick({ from: draft.from, token: true })}
+              onClick={() => setMoveDraftStorm(true)}
             >
               Ion Storm token
               <small>flips at the end of the step</small>
@@ -416,7 +368,7 @@ export function MoveRouteBox({
               type="button"
               className={styles.alt}
               aria-pressed={stormToken === false}
-              onClick={() => setStormPick({ from: draft.from, token: false })}
+              onClick={() => setMoveDraftStorm(false)}
             >
               System&apos;s own wormhole
               <small>the token stays</small>
@@ -555,13 +507,8 @@ export function MoveRouteBox({
         <button
           type="button"
           className={styles.primary}
-          disabled={
-            shipCount + cargoCount === 0 ||
-            route?.route == null ||
-            problems.length > 0 ||
-            stormMissing
-          }
-          onClick={stage}
+          disabled={!leg.canStage}
+          onClick={leg.stage}
           title="Stage this leg - nothing moves until you fly the whole plan"
         >
           <IconPlaylistAdd size={14} aria-hidden="true" />

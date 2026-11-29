@@ -10,6 +10,7 @@ import classes from "@/shared/ui/map/MapUI.module.css";
 import type { MapLayout } from "../mapLayout";
 import { MapUnitTransitionLayer } from "../layers/MapUnitTransitionLayer";
 import { EffectMoveLayer, FlightPlanLayer, MoveRouteLayer } from "../layers/MoveRouteLayer";
+import { MoveUnitPicker } from "@/domains/movement/MoveUnitPicker";
 import { WormholeLinkLayer } from "../layers/WormholeLinkLayer";
 import { HeroBoardFxLayer } from "../layers/HeroBoardFxLayer";
 import { BoardEffectsZone, BoardLawsZone } from "@/domains/effects/BoardEffectsZone";
@@ -67,6 +68,8 @@ export function MapRenderLayer({
         <WormholeLinkLayer tiles={tilesList} contentSize={contentSize} />
         <FlightPlanLayer tiles={tilesList} contentSize={contentSize} />
         <MoveRouteLayer tiles={tilesList} contentSize={contentSize} />
+        {/* Unit picker beside the clicked source system (Move Ships step). */}
+        <MoveUnitPicker tiles={tilesList} contentSize={contentSize} mapZoom={mapZoom} />
         <EffectMoveLayer tiles={tilesList} contentSize={contentSize} />
         {replayAnimationsEnabled && <MapUnitTransitionLayer />}
         <ExpeditionLayer contentSize={contentSize} />

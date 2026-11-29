@@ -271,6 +271,8 @@ export const MapTile = React.memo<Props>(
       <div
         id={`tile-${ringPosition}`}
         className={classes.mapTile}
+        // Glowing route target: clicking it is part of the move picking (not a click away).
+        data-route-pick={isRoutePickTarget || undefined}
         style={{
           left: embedded ? 0 : `${position.x}px`,
           top: embedded ? 0 : `${position.y}px`,

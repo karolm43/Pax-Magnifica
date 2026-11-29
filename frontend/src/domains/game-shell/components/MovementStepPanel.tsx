@@ -22,9 +22,10 @@ import styles from "./GameStatePanel.module.css";
  * MOVEMENT step of the tactical action - the flight plan (RULES.md 32.4: the active player
  * declares every moving ship first, then they arrive together).
  *
- * Clicking a glowing system on the map (or dragging / Ctrl+clicking units) opens that system's
- * leg in the editor right here; "Add to flight plan" stages it and the next glowing system can
- * be picked. Every staged route stays on the map. Below, the combined result (fleet pool and
+ * Clicking a glowing system on the map opens a unit picker right next to that hex
+ * (``MoveUnitPicker``, nothing selected yet) and the same leg in the editor here (route,
+ * alternatives, cargo en route); dragging / Ctrl+clicking units opens it pre-filled. "Add"
+ * stages the leg and the next glowing system can be picked. Every staged route stays on the map. Below, the combined result (fleet pool and
  * capacity in the active system once EVERYTHING arrives). The window's primary button flies
  * the whole plan with one request (all legs or nothing); Undo then reverts it in one click.
  * One-ship move bonuses stay separate switches (the player's consent); the plan shows which
@@ -154,7 +155,6 @@ export function MovementStepPanel({
       {/* The leg being picked: opened by clicking a glowing system on the map. */}
       <MoveRouteBox
         faction={faction}
-        player={player}
         sources={sources}
         hue={`rgb(${look(faction).rgb})`}
         gravityDrive={useGd}
@@ -169,7 +169,7 @@ export function MovementStepPanel({
             {sources.length === 0
               ? "No ships can reach this system - continue with the next step."
               : movePlan.length === 0
-                ? "Click a glowing system on the map to pick ships flying from it (or drag units onto this system)."
+                ? "Click a glowing system on the map to pick the units flying from it (or drag units onto this system)."
                 : "Click another glowing system to add ships from it, or fly the plan."}
           </span>
         </p>
