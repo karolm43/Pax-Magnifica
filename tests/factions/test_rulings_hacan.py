@@ -545,9 +545,12 @@ def test_pride_of_kenara_koegzystencja_i_integrated_economy(
     # control" window, so Integrated Economy comes before the mech leaves.
     assert seen and seen[0]["p1"]["mech"] == 1
     assert [o for o in done.pending_offers if o.player_id == "p2" and "Integrated" in o.label]
-    assert done.systems["000"].planet_owners["mr"] == "p2"
-    assert done.systems["000"].planet_units["mr"]["p3"] == {"infantry": 1}  # still coexisting
-    assert coexistence.coexisting_players(done, "000", "mr") == ["p3"]
+    # Then the mech leaves: p2 has no units on the planet, so coexistence ends and the
+    # coexisting p3 gains it, exhausted (R_control rules-reference/5, R_coexistence notes 7).
+    assert done.systems["000"].planet_owners["mr"] == "p3"
+    assert done.systems["000"].planet_units["mr"]["p3"] == {"infantry": 1}
+    assert "mr" in done.players["p3"].exhausted_planets
+    assert coexistence.coexisting_players(done, "000", "mr") == []
     assert done.systems["101"].planet_units[dest]["p1"]["mech"] == 1
 
 

@@ -186,12 +186,15 @@ def clear_invasion(state: GameState) -> GameState:
     Emituje ``INVASION`` / ``END``: wygasają efekty „do końca inwazji” (Blitz, Bunker, Disable).
     """
     new_state = state.clone()
+    position = new_state.invasion.position if new_state.invasion is not None else None
     if new_state.invasion is not None:
         triggers.fire(
             new_state, GameEvent.INVASION, Moment.END, subject=new_state.invasion.attacker,
             ctx={"position": new_state.invasion.position, "player": new_state.invasion.attacker},
         )
     new_state.invasion = None
+    if position is not None:  # units lost after Establish Control (R_coexistence notes 7)
+        control.settle_system(new_state, position)
     return new_state
 
 
@@ -534,6 +537,8 @@ def _establish_control(state: GameState, registry: StaticDataRegistry) -> None:
     for planet, combat_result in inv.combat_results.items():
         if combat_result.get("defender"):
             coexistence.end(state, inv.position, [planet], str(combat_result["defender"]))
+    # R_coexistence 7.2-7.3: control deferred during the invasion passes to a coexisting player.
+    control.settle_system(state, inv.position, establish=True, skip=deferred)
     inv.results = results
     explored = [str(r["planet"]) for r in results if r["explore"]]
     if explored:

@@ -440,3 +440,22 @@ those files), ruff, mypy; frontend `tsc`, eslint (changed files), vitest (62 fil
   `F_mentak/pillage/6.1`, `R_movement/notes/7`; `C_action_cards/lie-in-wait/1` stays `na` (new reason). Gaps:
   R_deals notes 3.2 / 3.4 (no Space Cannon / vote terms), 3.3 (conflicts with the 47.4 user decision - open).
 - Tests: `rulings_general/test_rulings_deals.py`, `test_titans.py` (deal sleeper), `test_flows_ghost.py` (IFF via API).
+
+## Coexistence control hand-off (RULES.md 40.1 I7b, 23, 2026-11-29)
+
+- `control.settle_planet` (called from `unit_ops.take_units` whenever units leave a planet): a controller with no
+  ground forces/structures left on a planet where other players have units loses it to the first of them in
+  ability-resolution order (`control.successor` = `triggers.resolution_order`), planet gained exhausted. Immediate
+  outside an invasion; during an invasion of that system deferred to the end of Establish Control
+  (`control.settle_system`, skipping planets pending an exploration gain) and re-checked in `clear_invasion`.
+  `settle=False` on `take_units`/`remove_units`/`transfer_units` for multi-type moves (Pride of Kenara settles once).
+- `coexistence.choose` on the controller's own planet (notes 2.2 / 7.3): control passes to another player with units
+  (deferred to Establish Control during an invasion; alone again = retains control, stops coexisting).
+  `peaceful` now includes such a pending controller; `set_planet_control` drops the new owner from the list.
+- Behaviour change: Pride of Kenara on a planet with coexisting units - after the Hacan units leave, the receiver
+  (no units there) loses the planet to the coexisting player (F_hacan pride-of-kenara 4 "before coexistence would
+  end"; test updated). ⚠️ ASSUMPTION: "next coexisting player" = first candidate in resolution order.
+- Rulings: R_coexistence notes 2.2, 7, 7.1, 7.3, 7.4 closed; R_control audited (removed from `rulings_debt.json`,
+  `GENERAL_DEBT_LIMIT` 90; rules-reference/7 and notes/1 `na` - control tokens are derived from `planet_owners`).
+- Tests: `rulings_general/test_rulings_r_control.py`, `test_coexistence.py`, `factions/test_rulings_hacan.py`,
+  `factions/test_hacan.py`.

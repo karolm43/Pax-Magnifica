@@ -132,16 +132,21 @@ def take_units(
     base_type: str,
     count: int,
     cause: UnitCause = UnitCause.MOVED,
+    *,
+    settle: bool = True,
 ) -> int:
     """Zdejmuje do ``count`` jednostek ze strefy BEZ dotykania uszkodzeń.
 
     Dla przeniesień: wołający sam przenosi uszkodzenia (``move_damage``) na podstawie zwróconej
     liczby sprzed zdjęcia. Zdejmuje tyle, ile jest (nigdy poniżej zera).
 
+    ``settle=False``: the caller moves several unit types off the planet in one step and calls
+    ``control.settle_planet`` itself afterwards (no hand-off on a half-moved planet).
+
     Returns:
         Liczba jednostek tego typu w strefie PRZED zdjęciem.
     """
-    del state, cause  # miejsce na hooki (RULES.md 43)
+    del cause  # miejsce na hooki (RULES.md 43)
     if count < 0:
         raise ValueError("The number of units cannot be negative.")
     units = _bucket(system, zone, player_id)
@@ -152,6 +157,12 @@ def take_units(
     else:
         units.pop(base_type, None)
     _prune(system, zone, player_id)
+    if settle and zone != "space" and before > 0 and state.systems.get(system.position) is system:
+        # The controller's last units left a planet in coexistence: control passes on
+        # (R_coexistence notes 7-7.4; deferred to Establish Control during an invasion).
+        from src.core import control  # lokalnie: control woła moduły, które importują ten
+
+        control.settle_planet(state, system.position, zone)
     return before
 
 
@@ -163,15 +174,18 @@ def remove_units(
     base_type: str,
     count: int,
     cause: UnitCause = UnitCause.REMOVED,
+    *,
+    settle: bool = True,
 ) -> int:
     """Usuwa ``count`` jednostek ze strefy (zniszczone/usunięte) i przycina uszkodzenia.
 
     Uszkodzonych nie może być więcej niż jednostek (Sustain Damage, RULES.md 39).
+    ``settle`` - see ``take_units``.
 
     Returns:
         Liczba jednostek tego typu w strefie PRZED usunięciem.
     """
-    before = take_units(state, system, zone, player_id, base_type, count, cause)
+    before = take_units(state, system, zone, player_id, base_type, count, cause, settle=settle)
     remaining = damaged_count(system, zone, player_id, base_type)
     set_damaged(system, zone, player_id, base_type, remaining)
     if cause is UnitCause.DESTROYED and min(count, before) > 0:
@@ -228,9 +242,13 @@ def transfer_units(
     base_type: str,
     count: int,
     cause: UnitCause = UnitCause.MOVED,
+    *,
+    settle: bool = True,
 ) -> None:
-    """Przenosi ``count`` jednostek między strefami (także tego samego systemu) z uszkodzeniami."""
-    before = take_units(state, src, src_zone, player_id, base_type, count, cause)
+    """Przenosi ``count`` jednostek między strefami (także tego samego systemu) z uszkodzeniami.
+
+    ``settle`` - see ``take_units``."""
+    before = take_units(state, src, src_zone, player_id, base_type, count, cause, settle=settle)
     place_units(state, dest, dest_zone, player_id, base_type, count, cause)
     move_damage(src, src_zone, dest, dest_zone, player_id, base_type, count, before)
 

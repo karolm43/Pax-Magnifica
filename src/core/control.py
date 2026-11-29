@@ -15,7 +15,7 @@ też wyczerpania zdobywanej planety: to decyzja wołającego (``core/exhaust.py`
 
 from __future__ import annotations
 
-from src.core import exhaust, relics, triggers
+from src.core import coexistence, exhaust, relics, triggers
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState
 from src.core.neutral import NEUTRAL_PLAYER_ID
@@ -80,6 +80,8 @@ def set_planet_control(
         del system.planet_owners[planet]
     else:
         system.planet_owners[planet] = new_owner
+        # A controller does not coexist by choice on its own planet (R_coexistence notes 2).
+        coexistence.drop(system, planet, new_owner)
         if state.active_system is not None:
             # Ślad dla kart reakcji (Infiltrate / Reparations): kto przejął planetę w tej akcji.
             state.control_changes.append(
@@ -154,6 +156,7 @@ def recompute_from_units(state: GameState, position: str, planet: str) -> None:
 
     Gdy na planecie stoją siły naziemne/struktury DOKŁADNIE JEDNEGO gracza, ten gracz przejmuje
     kontrolę. Brak jednostek albo ≥ 2 graczy (koegzystencja) -> bez zmian: kontrola jest „lepka".
+    Zdejmowanie jednostek z planety obsługuje ``settle_planet`` (R_coexistence notes 7).
     Statki i inne jednostki kosmiczne nie nadają kontroli.
     """
     system = state.systems.get(position)
@@ -167,6 +170,73 @@ def recompute_from_units(state: GameState, position: str, planet: str) -> None:
     }
     if len(present) == 1:
         set_planet_control(state, position, planet, next(iter(present)))
+
+
+def successor(state: GameState, candidates: set[str]) -> str:
+    """Who of ``candidates`` gains control first: the order used to resolve abilities in the
+    current phase (R_coexistence notes 7.4: initiative order in the action phase, otherwise
+    clockwise; ``triggers.resolution_order``). Players outside ``state.players`` go last."""
+    order = triggers.resolution_order(state)
+    ranked = [pid for pid in order if pid in candidates]
+    ranked += sorted(candidates - set(ranked))
+    return ranked[0]
+
+
+def _deferred(state: GameState, position: str) -> bool:
+    """During an invasion control in the active system is decided in Establish Control
+    (R_control rules-reference/5.2, R_coexistence notes 7.2-7.3)."""
+    return state.invasion is not None and state.invasion.position == position
+
+
+def settle_planet(
+    state: GameState, position: str, planet: str, *, establish: bool = False
+) -> str | None:
+    """Passes control of a planet in coexistence to the next player (MUTATES ``state``).
+
+    - The controller has no units left there and other players do (R_control
+      rules-reference/5, R_coexistence notes 7-7.1, 7.4): control passes to the first of them
+      in ``successor`` order. Neutral units never gain control (RULES.md 50).
+    - The controller chose to coexist on its own planet (R_coexistence notes 2.2, 7.3,
+      R_control rules-reference/5.3): control passes the same way; if it is the only player
+      left with units, it keeps control and no longer coexists.
+
+    The planet card is gained exhausted (R_control rules-reference/1). During an invasion of
+    the planet's system nothing happens until ``establish=True`` (the Establish Control step).
+
+    Returns:
+        The player that gained control, or ``None``.
+    """
+    system = state.systems.get(position)
+    owner = system.planet_owners.get(planet) if system is not None else None
+    if system is None or owner is None or (_deferred(state, position) and not establish):
+        return None
+    present = coexistence.players_on(system, planet)
+    pending = coexistence.pending_controller(system, planet) == owner
+    if owner in present and not pending:
+        return None
+    others = present - {owner}
+    if not others:
+        if pending:  # alone again: retains control, stops coexisting (notes 7.3)
+            coexistence.drop(system, planet, owner)
+        return None
+    heir = successor(state, others)
+    set_planet_control(state, position, planet, heir)
+    if heir in state.players:
+        exhaust.exhaust_planets(state, heir, [planet])
+    return heir
+
+
+def settle_system(
+    state: GameState, position: str, *, establish: bool = False, skip: set[str] | None = None
+) -> None:
+    """``settle_planet`` for every planet with units in ``position`` (Establish Control, end of
+    the invasion). ``skip`` = planets whose control is decided elsewhere (a pending gain)."""
+    system = state.systems.get(position)
+    if system is None:
+        return
+    for planet in sorted(system.planet_units):
+        if skip is None or planet not in skip:
+            settle_planet(state, position, planet, establish=establish)
 
 
 def relocate_planet(state: GameState, planet: str, from_pos: str, to_pos: str) -> None:

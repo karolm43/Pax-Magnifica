@@ -31,13 +31,17 @@ def _three_players() -> GameState:
     return state
 
 
-def test_choose_marks_only_a_non_controller() -> None:
+def test_choose_marks_the_player_and_partners_are_symmetric() -> None:
     state = _three_players()
-    coexistence.choose(state, "000", _PL1, "p2")  # the controller is not marked
     assert coexistence.peaceful(state, "000", _PL1) == {"p3"}
     assert coexistence.coexisting_players(state, "000", _PL1) == ["p3"]
     assert coexistence.partners(state, "p3") == {"p2"}
     assert coexistence.partners(state, "p2") == {"p3"}
+    # The controller choosing to coexist hands the planet over (R_coexistence 2.2 - see
+    # tests/rulings_general/test_rulings_r_control.py).
+    coexistence.choose(state, "000", _PL1, "p2")
+    assert state.systems["000"].planet_owners[_PL1] == "p3"
+    assert coexistence.peaceful(state, "000", _PL1) == {"p2"}
 
 
 @ruling("R_coexistence/notes/14", "R_coexistence/notes/15")

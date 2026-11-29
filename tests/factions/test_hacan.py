@@ -17,6 +17,7 @@ from src.core.hooks.factions import hacan
 from src.core.registry import StaticDataRegistry
 from src.core.transaction import TransactionSide
 from tests.factions.completeness import missing_components
+from tests.rulings import ruling
 
 
 @pytest.fixture(scope="module")
@@ -83,6 +84,7 @@ def test_masters_of_trade_secondary_trade_bez_zetonu(registry: StaticDataRegistr
     assert not strategic_action.secondary_without_token(state, "p1", 5)
 
 
+@ruling("R_control/notes/3")
 def test_pride_of_kenara_planeta_w_transakcji(registry: StaticDataRegistry) -> None:
     state = _state()
     state.players["p1"].controlled_planets = ["mr"]

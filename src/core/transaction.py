@@ -328,7 +328,9 @@ def _apply_planets(
         }
         # F_hacan pride-of-kenara 4: najpierw zmiana kontroli, potem ruch jednostek - zyskujący
         # planetę ma okno „po zdobyciu” (Integrated Economy), zanim koegzystencja się skończy;
-        # cudze jednostki koegzystujące na planecie zostają (R_coexistence 2.1).
+        # cudze jednostki koegzystujące na planecie zostają (R_coexistence 2.1) - do odejścia
+        # jednostek Hacan; potem zyskujący bez jednostek oddaje planetę koegzystującemu
+        # (R_coexistence notes 7, ``control.settle_planet`` po ruchu wszystkich typów).
         control.set_planet_control(state, position, planet, receiver_id)
         # F_hacan: Pride of Kenara na planecie w gravity rift - przenoszone jednostki rzucają
         # na usunięcie (R_gravity_rift; jeden rzut „na stół").
@@ -337,12 +339,15 @@ def _apply_planets(
             gone = min(count, lost.get(base_type, 0))
             if gone:
                 unit_ops.remove_units(
-                    state, src_sys, planet, giver_id, base_type, gone, unit_ops.UnitCause.REMOVED
+                    state, src_sys, planet, giver_id, base_type, gone,
+                    unit_ops.UnitCause.REMOVED, settle=False,
                 )
             if count - gone > 0:
                 unit_ops.transfer_units(
-                    state, src_sys, planet, dest_sys, dest, giver_id, base_type, count - gone
+                    state, src_sys, planet, dest_sys, dest, giver_id, base_type, count - gone,
+                    settle=False,
                 )
+        control.settle_planet(state, position, planet)
 
 
 def _rift_losses(

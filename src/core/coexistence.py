@@ -2,7 +2,8 @@
 
 Coexistence is DERIVED from the board: one player controls a planet (``planet_owners``) and every
 other player with ground forces or structures on it is coexisting there (R_coexistence notes 2).
-Control is sticky (RULES.md 23), so units of several players can share a planet.
+Control is sticky (RULES.md 23) while the controller has units there; when it has none left,
+control passes to a coexisting player (R_coexistence notes 7, ``control.settle_planet``).
 
 On top of that, ``SystemState.coexisting`` lists the players who coexist BY CHOICE of an effect
 (Slumberstate Computing: "you may choose for your units to coexist instead"). Only they are
@@ -61,28 +62,57 @@ def partners(state: GameState, player_id: str) -> set[str]:
 
 
 def peaceful(state: GameState, position: str, planet: str) -> set[str]:
-    """Players who CHOSE to coexist on ``planet`` and still do (units there, not controller)."""
+    """Players who CHOSE to coexist on ``planet`` and still have units there.
+
+    Normally they do not control the planet. The one exception is a controller that entered
+    coexistence on its own planet during an invasion: it keeps control until Establish Control
+    (R_coexistence notes 7.3, ``pending_controller``) and is already exempt from the combat.
+    """
     system = state.systems.get(position)
     if system is None:
         return set()
-    chosen = set(system.coexisting.get(planet, []))
-    return chosen & set(coexisting_players(state, position, planet))
+    return set(system.coexisting.get(planet, [])) & players_on(system, planet)
+
+
+def pending_controller(system: SystemState, planet: str) -> str | None:
+    """The controller of ``planet`` that chose to coexist on it but still holds control
+    (R_coexistence notes 7.3: control passes in the Establish Control step), else ``None``."""
+    owner = system.planet_owners.get(planet)
+    return owner if owner is not None and owner in system.coexisting.get(planet, []) else None
+
+
+def drop(system: SystemState, planet: str, player_id: str) -> None:
+    """``player_id`` no longer coexists by choice on ``planet`` (it gained control of it, or it
+    stayed alone there - R_coexistence notes 7, 7.3). MUTATES ``system``."""
+    listed = [pid for pid in system.coexisting.get(planet, []) if pid != player_id]
+    if listed:
+        system.coexisting[planet] = listed
+    else:
+        system.coexisting.pop(planet, None)
 
 
 def choose(state: GameState, position: str, planet: str, player_id: str) -> None:
     """``player_id`` coexists on ``planet`` by choice (MUTATES ``state``).
 
-    The controller keeps the planet (notes 2.1). ⚠️ ASSUMPTION (RULES.md 40.1 I7b): only a
-    player that does not control the planet is marked - nothing in the engine asks the
-    controller to coexist on its own planet (notes 2.2).
+    A player that does not control the planet: the controller keeps it (notes 2.1).
+    The controller itself (notes 2.2, R_control rules-reference/5.3): another player with units
+    there gains control, exhausted - at once, or in the Establish Control step when the choice
+    is made during an invasion of that system (notes 7.3, ``control.settle_planet``). With no
+    other player's units on the planet there is nobody to coexist with: nothing happens.
     """
     system = state.systems[position]
-    if system.planet_owners.get(planet) == player_id:
+    if system.planet_owners.get(planet) == player_id and not (
+        players_on(system, planet) - {player_id}
+    ):
         return
     listed = system.coexisting.setdefault(planet, [])
     if player_id not in listed:
         listed.append(player_id)
         listed.sort()
+    if system.planet_owners.get(planet) == player_id:
+        from src.core import control  # local: control imports this module
+
+        control.settle_planet(state, position, planet)
 
 
 def end(state: GameState, position: str, planets: Iterable[str], player_id: str) -> None:
