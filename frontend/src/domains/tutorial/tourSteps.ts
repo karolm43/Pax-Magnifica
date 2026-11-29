@@ -18,26 +18,26 @@ export const TOUR_STEPS: TourStep[] = [
     target: TUTORIAL_TARGETS.map,
     title: "The galaxy",
     body:
-      "This is the board. Drag to pan, scroll to zoom. Your home system is where your fleet starts; " +
-      "Mecatol Rex sits in the centre. Whenever the game needs a system or planet from you, the valid " +
-      "targets light up here — just click one.",
+      "This is the board. Drag to pan and scroll to zoom. Your fleet starts in your home system, and " +
+      "Mecatol Rex sits in the center. Whenever the game needs a system or planet from you, valid " +
+      "targets light up here. Click one to select it.",
   },
   {
     id: "phase",
     target: [TUTORIAL_TARGETS.coach, TUTORIAL_TARGETS.phasePanel],
     title: "What now?",
     body:
-      "The phase panel shows the round, the current phase and whose turn it is. Its \"What now?\" section " +
-      "tells you in one line what you can do at this moment — check it whenever you are unsure.",
+      'The phase panel shows the round, the current phase, and whose turn it is. Its "What now?" section ' +
+      "tells you in one line what to do next. Check it whenever you are unsure.",
   },
   {
     id: "economy",
     target: [TUTORIAL_TARGETS.commandPools, TUTORIAL_TARGETS.economy],
     title: "Command tokens & economy",
     body:
-      "Command tokens are your actions. Tactic pool: spend one to activate a system. Fleet pool: how many " +
-      "non-fighter ships may share a system. Strategy pool: spend one to follow another player's strategy " +
-      "card. Next to them are your resources, influence, trade goods and commodities.",
+      "Command tokens fuel your actions. Tactic tokens activate systems. Fleet tokens limit how many " +
+      "non-fighter ships can share a system. Strategy tokens let you follow other players' strategy " +
+      "cards. Next to them are your resources, influence, trade goods, and commodities.",
   },
   {
     id: "turn",
@@ -45,7 +45,7 @@ export const TOUR_STEPS: TourStep[] = [
     title: "Your turn",
     body:
       "On your turn, act from here: play your strategy card, take a component action, end your turn, or " +
-      "pass when you have nothing more to do this round. Activating a system is done on the map.",
+      "pass when you have nothing left to do this round. To activate a system, click Activate system and pick it on the map.",
   },
   {
     id: "strategy",
@@ -61,15 +61,15 @@ export const TOUR_STEPS: TourStep[] = [
     target: TUTORIAL_TARGETS.hand,
     title: "Your hand",
     body:
-      "Action cards, secret objectives and promissory notes live here. To play an action card, drag it " +
-      "out of your hand — only cards you can legally play right now can be picked up.",
+      "Action cards, secret objectives, and promissory notes live here. To play an action card, drag it " +
+      "from your hand onto the table. Only cards you can legally play right now can be picked up.",
   },
   {
     id: "toolbar",
     target: [TUTORIAL_TARGETS.mapLenses, TUTORIAL_TARGETS.mapToolbar],
     title: "Map lenses & log",
     body:
-      "Lenses add information on top of the map: planet traits, technology skips, Space Cannon range and " +
+      "Lenses add overlays to the map: planet traits, technology skips, Space Cannon range, and " +
       "more. The event log lists everything that has happened, and the help buttons open the guide or " +
       "replay this tour.",
   },
@@ -78,8 +78,8 @@ export const TOUR_STEPS: TourStep[] = [
     target: [TUTORIAL_TARGETS.objectives, TUTORIAL_TARGETS.boardHud],
     title: "Objectives & players",
     body:
-      "Below the board: the victory point track, public objectives you can score in the status phase, " +
-      "laws in play and every player's area. The first player to reach the target score wins.",
+      "Below the board you can see the victory point track, public objectives you can score in the status phase, " +
+      "laws in play, and each player's area. The first player to reach the target score wins.",
   },
 ];
 

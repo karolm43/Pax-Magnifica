@@ -77,7 +77,7 @@ export function ActionCardPlayModal({
       const result = await playPromissory(playerId, cardId, params);
       if (!result.implemented) {
         setNotice(
-          `${cardName} is not automated yet - it was played. Resolve its effect by hand.`,
+          `${cardName} was played, but its effect is not automated yet. Resolve it manually.`,
           "info",
         );
       }
@@ -93,7 +93,7 @@ export function ActionCardPlayModal({
       );
       if (!result.implemented) {
         setNotice(
-          `${cardName} is not automated yet - it counts as your action. Resolve its effect by hand.`,
+          `${cardName} counts as your action, but its effect is not automated yet. Resolve it manually.`,
           "info",
         );
       }
@@ -102,11 +102,11 @@ export function ActionCardPlayModal({
     }
     const result = await playActionCard(playerId, cardId, params, seq);
     if (result.held) {
-      setNotice(`${cardName} is on the table - other players may answer with Sabotage.`, "info");
+      setNotice(`${cardName} is on the table. Other players may answer with Sabotage.`, "info");
     }
     if (!result.implemented) {
       setNotice(
-        `${cardName} is not automated yet - it was played and discarded. Resolve its effect by hand.`,
+        `${cardName} was played and discarded, but its effect is not automated yet. Resolve it manually.`,
         "info",
       );
     }
@@ -117,15 +117,15 @@ export function ActionCardPlayModal({
   const notes: string[] = [];
   if (seq !== undefined) {
     notes.push(
-      `HOLD: the game goes back to this step${rewindNote ? ` (${rewindNote})` : ""} and everything after it is undone.`,
+      `HOLD: the game rewinds to this step${rewindNote ? ` (${rewindNote})` : ""} and undoes everything after it.`,
     );
   }
   if (data && "summary" in data && data.summary) notes.push(data.summary);
   if (data && !data.implemented) {
     notes.push(
       isRelic
-        ? "The engine does not automate this relic yet. Using it counts as your action - resolve the effect by hand."
-        : "The engine does not automate this card yet. Playing it counts as your action and discards it - resolve the effect by hand.",
+        ? "This relic is not automated yet. Using it counts as your action; resolve its effect manually."
+        : "This card is not automated yet. Playing it uses your action and discards the card; resolve its effect manually.",
     );
   }
   const infoKind = isNote ? "promissory" : isRelic ? "relic" : "actionCard";

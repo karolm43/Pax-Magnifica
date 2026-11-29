@@ -61,7 +61,7 @@ export function DealLine({ deal, decider }: { deal: OfferDeal; decider: string }
   if (decider === deal.requester) {
     return (
       <span data-testid="deal-line">
-        <PlayerTag playerId={deal.owner} size={14} /> agreed - you pay {price} when you use it.
+        <PlayerTag playerId={deal.owner} size={14} /> agreed. You pay {price} when you use it.
       </span>
     );
   }

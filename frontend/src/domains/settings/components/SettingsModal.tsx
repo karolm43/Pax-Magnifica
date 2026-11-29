@@ -168,8 +168,8 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
 
         <Tabs.Panel value="game" className={styles.panel}>
           <p className={styles.intro}>
-            Used when a new game is created. A game in progress keeps its own setup; where it
-            can still be changed, use the Current game rows (host only).
+            Applies to new games. A game in progress keeps its original setup, except for the
+            Current game options below (host only).
           </p>
 
           <SettingGroup label="Chess clock">
@@ -235,7 +235,7 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
           <SettingGroup label="Reaction windows">
             <SettingRow
               label="Window length (seconds)"
-              description="How long everyone gets to react (Sabotage, agenda riders, Salvage…). Every window lasts the full time, so waiting never reveals who holds a card; players with nothing to play pass automatically."
+              description="How long players have to react (Sabotage, agenda riders, Salvage). Every window runs the full timer so waiting never reveals who holds a card. Players with no legal card pass automatically."
             >
               <NumberInput
                 aria-label="Reaction window length in seconds"
@@ -264,7 +264,7 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
             {gameId && (
               <SettingRow
                 label="Quick windows"
-                description="End a window once everyone has passed. With a bluff range the end comes at a random moment, so an early end does not show that nobody had a fitting card. New games start with it on."
+                description="Close a window as soon as everyone passes. With a bluff range set, the window closes after a random delay so an early end does not reveal an empty hand. On by default for new games."
               >
                 <CurrentGameQuickWindows gameId={gameId} />
               </SettingRow>
@@ -272,7 +272,7 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
             {gameId && (
               <SettingRow
                 label="Bluff range"
-                description="With Quick windows on, every automatic pass lands at a random private moment between 25% and 100% of this range, and the window ends at the last one - never instantly."
+                description="When Quick windows are on, each automatic pass triggers at a random delay between 25% and 100% of this value, so the window never closes instantly."
               >
                 <CurrentGameQuickJitter gameId={gameId} />
               </SettingRow>
@@ -365,8 +365,8 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
 
         <Tabs.Panel value="testing" className={styles.panel}>
           <p className={styles.intro}>
-            For testing and fixing a game. God-Mode options bypass the rules — keep them off in
-            a normal game.
+            For testing and fixing a game. God-Mode options bypass the rules, so keep them off
+            during normal play.
           </p>
           <SettingGroup label="Speed">
             <SwitchRow

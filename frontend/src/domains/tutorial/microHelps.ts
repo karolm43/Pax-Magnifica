@@ -31,9 +31,9 @@ export const MICRO_HELPS = {
     topic: "Trade goods and commodities",
     title: "Trade goods & commodities",
     lines: [
-      "Trade goods can be spent as resources or as influence.",
-      "Commodities have no value to you: trade them to another player and they become that player's trade goods.",
-      "Your commodity value (the number after the slash) is the most commodities you can hold.",
+      "Trade goods can be spent as resources or influence.",
+      "Commodities have no value to you until you trade them to another player, where they become that player's trade goods.",
+      "Your commodity value (the number after the slash) is the maximum number of commodities you can hold.",
     ],
     chapter: "economy",
   },

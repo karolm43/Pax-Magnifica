@@ -85,13 +85,13 @@ const HINT: Record<InvasionPhase, string> = {
   GROUND_COMBAT:
     "Fight each contested planet. You choose the order; combat ends when one side is left.",
   ESTABLISH:
-    "Control is settled: structures of the loser are gone, the planet card is exhausted.",
+    "Control is settled. Any structures belonging to the previous owner are destroyed, and the planet card is exhausted.",
 };
 
 /* Inwazja komponentu (Quantum Dissemination): jednostki już zaangażowane przez efekt, bez
    lądowania z orbity i bez Space Cannon Defense (F_yin Ω). */
 const COMPONENT_COMMIT_HINT =
-  "The ability has already committed its units - ground forces in orbit cannot join. Continue to ground combat.";
+  "This ability already committed its units, so ground forces in orbit cannot join. Continue to ground combat.";
 
 function InvasionWindow({ view }: { view: InvasionView }) {
   const gameData = useGameData();

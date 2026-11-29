@@ -44,8 +44,8 @@ export const MILESTONE_TIPS: Record<MilestoneId, MilestoneTip> = {
     id: "combat",
     title: "Your first battle",
     lines: [
-      "Each round, every unit rolls; a result equal to or above its combat value is a hit.",
-      "Hits are assigned by the player who takes them. Combat ends when a side retreats or has no units left.",
+      "Each round, every unit rolls; any result equal to or above its combat value is a hit.",
+      "Each player assigns incoming hits to their own units. Combat ends when one side retreats or has no units left.",
     ],
     targetId: TUTORIAL_TARGETS.battle,
   },
@@ -53,7 +53,7 @@ export const MILESTONE_TIPS: Record<MilestoneId, MilestoneTip> = {
     id: "production",
     title: "Building units",
     lines: [
-      "Units with PRODUCTION (e.g. a space dock) may build in the active system. Pay the cost by exhausting planets for their resources or by spending trade goods.",
+      "Units with PRODUCTION, such as a space dock, can build in the active system. Pay the cost by exhausting planets for resources or spending trade goods.",
     ],
     targetId: TUTORIAL_TARGETS.tacticalAction,
   },

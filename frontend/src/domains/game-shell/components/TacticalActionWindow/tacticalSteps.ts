@@ -94,15 +94,15 @@ export function stepPrompt(step: string | null, ctx: StepContext): string {
         ? "Players with Space Cannon in range may fire at the ships that just arrived."
         : "Space Cannon is resolved. Go on to the next step.";
     case "SPACE_COMBAT":
-      if (ctx.inCombat) return "Space combat is on - resolve it in the battle window.";
+      if (ctx.inCombat) return "Space combat is underway. Resolve it in the battle window.";
       return ctx.combatOwed
-        ? "Two fleets share this system - the space combat must be fought."
+        ? "Two fleets share this system. Space combat must be fought."
         : "No opposing fleet here. Go on to the next step.";
     case "INVASION":
-      if (ctx.inCombat) return "Ground combat is on - resolve it in the battle window.";
+      if (ctx.inCombat) return "Ground combat is underway. Resolve it in the battle window.";
       if (ctx.invasionResolved) return "Invasion resolved. Go on to the next step.";
       return ctx.invasionOpen
-        ? "Bombard, then land ground forces on planets - or skip the invasion."
+        ? "Bombard, then land ground forces on planets, or skip the invasion."
         : "Nothing to land here. Go on to the next step.";
     case "PRODUCTION":
       return "Build units with the PRODUCTION of your units in this system, then finish the action.";
@@ -113,22 +113,22 @@ export function stepPrompt(step: string | null, ctx: StepContext): string {
 
 /** Rule lock above the primary button, phrased as what to do about it (null = free). */
 export function lockReason(ctx: StepContext, step: string | null): string | null {
-  if (ctx.inCombat) return "A combat is in progress - finish it in the battle window.";
+  if (ctx.inCombat) return "Combat is in progress. Finish it in the battle window.";
   switch (ctx.windowType) {
     case "SPACE_CANNON":
-      return "Space Cannon is being resolved - wait until every player has fired or passed.";
+      return "Space Cannon is being resolved. Wait until every player has fired or passed.";
     case "CAPACITY":
-      return "Units exceed capacity - choose the excess to remove in the capacity window.";
+      return "Units exceed capacity. Choose the excess to remove in the capacity window.";
     case "FLEET_POOL":
-      return "Ships exceed the fleet pool - choose the ships to remove in the fleet pool window.";
+      return "Ships exceed the fleet pool. Choose which ships to remove in the fleet pool window.";
     case "REACTION":
-      return "Players are still deciding on their abilities - wait for their answers.";
+      return "Players are still deciding on their abilities. Wait for their answers.";
     default:
       break;
   }
-  if (ctx.invasionOpen) return "The invasion is in progress - finish or skip it first.";
+  if (ctx.invasionOpen) return "The invasion is in progress. Finish or skip it first.";
   if (step === "SPACE_COMBAT" && ctx.combatOwed) {
-    return "Space combat is mandatory - start it first.";
+    return "Space combat is mandatory. Start it first.";
   }
   return null;
 }

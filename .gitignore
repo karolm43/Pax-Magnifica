@@ -129,3 +129,4 @@ ti4_web_new-main/
 .testmondata*
 *.rar
 *.zip
+.agents/skills/humanizer/SKILL.md

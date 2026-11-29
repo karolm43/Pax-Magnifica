@@ -19,7 +19,7 @@ describe("DealLine - binding deal terms on the offer card (RULES.md 54.15)", () 
   it("the requester of an accepted standing offer sees the price", () => {
     render(<DealLine deal={{ ...deal, accepted: true, commodities: 0 }} decider="p2" />);
     expect(screen.getByTestId("deal-line")).toHaveTextContent(
-      "p1 agreed - you pay 2 trade goods when you use it.",
+      "p1 agreed. You pay 2 trade goods when you use it.",
     );
   });
 

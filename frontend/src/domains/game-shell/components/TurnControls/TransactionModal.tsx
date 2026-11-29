@@ -109,15 +109,12 @@ export function TransactionModal({ opened, onClose, gameId, me, players }: Props
     <AppModal floating minimizable opened={opened} onClose={onClose} title="Transaction" size={1080}>
       <Stack gap="md">
         <Text size="sm" c="dimmed">
-          Sit down at the table with another player. Each of you puts down only your own
-          things — you see theirs once they put them on the table. The deal happens when
-          both of you are Ready; any change clears Ready.{" "}
+          Pick a player to open a trade table. Each side adds only their own items, and both sides
+          see what is offered once it is on the table. The trade completes when both players click
+          Ready; any change clears Ready.{" "}
           {inAgenda
-            ? "While an agenda is being resolved you may make one transaction with each other " +
-              "player — you do not need to be neighbors. Between agendas only debt tokens " +
-              "(a promise) can go on the table."
-            : "One transaction per neighbor each active player's turn. With anyone else only " +
-              "debt tokens (a promise) can go on the table."}
+            ? "During the agenda phase, you may make one transaction with each other player without needing to be neighbors. Between agendas, only debt tokens (promises) can be placed on the table."
+            : "You may make one transaction per neighbor during each active player's turn. With anyone else, only debt tokens (promises) can be placed on the table."}
         </Text>
 
         <div className={styles.picks} role="group" aria-label="Players">

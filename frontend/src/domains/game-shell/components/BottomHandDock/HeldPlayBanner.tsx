@@ -72,7 +72,7 @@ export function HeldPlayBanner({
         <span>{held.text}</span>
         {counter && (
           <span>
-            {viewerId === counter.playerId ? "You play" : "Played"}: {counter.cardName} - it
+            {viewerId === counter.playerId ? "You play" : "Played"}: {counter.cardName}. This
             cancels the card above unless it is cancelled first.
           </span>
         )}

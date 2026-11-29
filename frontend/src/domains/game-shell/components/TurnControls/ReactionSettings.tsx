@@ -36,7 +36,7 @@ const ROWS: Row[] = [
   {
     category: "agenda",
     label: "Agendas",
-    text: "No whens, no afters: riders, Veto and other reactions to a revealed agenda.",
+    text: "Riders, Veto, and other reactions played when or after an agenda is revealed.",
   },
   {
     category: "combat",

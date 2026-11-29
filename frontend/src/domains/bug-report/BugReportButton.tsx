@@ -112,7 +112,7 @@ export function BugReportButton() {
             </label>
           ) : (
             <p className={classes.note}>
-              The screenshot could not be captured — the description and the game state will
+              Could not capture a screenshot. Your description and the current game state will
               still be sent.
             </p>
           )}

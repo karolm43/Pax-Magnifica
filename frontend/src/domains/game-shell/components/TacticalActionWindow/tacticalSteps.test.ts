@@ -70,7 +70,7 @@ describe("primary action", () => {
   });
 
   it("an open invasion blocks leaving the step", () => {
-    expect(lockReason(ctx({ invasionOpen: true }), "INVASION")).toMatch(/finish or skip/);
+    expect(lockReason(ctx({ invasionOpen: true }), "INVASION")).toMatch(/finish or skip/i);
   });
 });
 

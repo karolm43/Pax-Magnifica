@@ -12,7 +12,7 @@ export const MORE_TIME_SECONDS = 10;
 export function waitingText(eligible: boolean, extensions: number): string {
   const base = eligible
     ? "You've passed (the engine passes for you when no card in your hand can react here). The window will close on its own."
-    : "Waiting for reactions…";
+    : "Waiting for reactions...";
   return extensions > 0 ? `${base} Someone asked for more time.` : base;
 }
 

@@ -84,8 +84,8 @@ const TACTICAL: Record<string, Omit<CoachHint, "act">> = {
   PRODUCTION: {
     title: "Tactical action: production",
     lines: [
-      "If you have units with PRODUCTION here (e.g. a space dock), you may build: press Open production.",
-      "Pay with resources by exhausting planets. Then finish the action and press End turn.",
+      "If you have units with PRODUCTION here (such as a space dock), press Open production to build.",
+      "Pay with resources by exhausting planets, then finish the action and press End turn.",
     ],
     chapter: "economy",
     targetId: TUTORIAL_TARGETS.tacticalAction,

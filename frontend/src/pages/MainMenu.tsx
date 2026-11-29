@@ -198,7 +198,7 @@ export default function MainMenu({
             Custodian Engine
           </h1>
           <span className={styles.logoRule} aria-hidden />
-          <p className={styles.tagline}>Twilight Imperium 4 — web game</p>
+          <p className={styles.tagline}>Twilight Imperium 4, web edition</p>
         </div>
 
         {isGuest ? (
@@ -217,14 +217,14 @@ export default function MainMenu({
             )}
             <NavItem
               label="Play"
-              caption="New game — open a lobby, invite friends or add bots"
+              caption="New game: open a lobby, invite friends, or add bots"
               primary={!current}
               onClick={onPlay}
             />
             <NavItem label="Load game" caption="Resume a saved game" onClick={onLoad} />
             <NavItem
               label="Game history"
-              caption="Your past games and statistics — requires an account"
+              caption="Your past games and statistics (requires an account)"
               badge="Soon"
               disabled
             />
