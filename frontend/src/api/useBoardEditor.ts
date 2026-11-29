@@ -57,6 +57,22 @@ export type TransactionSide = {
   tradeSecondary?: boolean;
   /** Krok 3 Trade: obietnica „wash −N” (null = bez wash). */
   wash?: number | null;
+  /** Binding deal terms this side performs on agreement (RULES.md 47.7). */
+  dealTerms?: DealTerm[];
+};
+
+/** One binding deal term: ``promissory`` (``note``) or ``sleeper`` (``planet``, ``source``). */
+export type DealTerm = { kind: string; [field: string]: unknown };
+
+/** A term the viewer could commit right now (``deals.term_offers``). */
+export type DealTermOffer = {
+  kind: string;
+  label: string;
+  term: DealTerm;
+  /** The term names a planet picked on the map from ``targets``. */
+  pick?: "planet";
+  targets?: string[];
+  ref?: [string, string];
 };
 
 /** Stół, przy którym siedzę: obie strony, Ready i co wolno położyć (RULES.md 47.1b). */
@@ -80,6 +96,8 @@ export type TransactionTableView = {
   prefilled: boolean;
   /** Moje relikty, które wolno położyć (Black Market Dealings / The Silver Flame). */
   tradableRelics?: string[];
+  /** Binding deal terms I could commit right now (RULES.md 47.7). */
+  dealTermOffers?: DealTermOffer[];
 };
 
 export type TransactionPartnerView = {
@@ -596,11 +614,14 @@ export function useBoardEditor() {
           promissory_note: s.promissoryNote,
           relic_fragments: s.relicFragments,
           action_cards: s.actionCards ?? [],
+          relics: s.relics ?? [],
+          secret_objectives: s.secretObjectives ?? [],
           planets: s.planets ?? [],
           captured_units: s.capturedUnits ?? [],
           debt_tokens: s.debtTokens ?? 0,
           trade_secondary: s.tradeSecondary ?? false,
           wash: s.wash ?? null,
+          deal_terms: s.dealTerms ?? [],
         },
       });
       await refresh();

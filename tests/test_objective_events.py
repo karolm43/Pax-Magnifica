@@ -343,3 +343,21 @@ def test_neuraloop_public_secret_and_own_secret_share_the_combat_limit() -> None
     objective_events.on_combat_end(state, grid, combat, "p1")
     assert state.objectives.scored.get("dyp") == ["p1"]
     assert _scored(state) == []  # btv czeka: limit tej walki zużyty
+
+
+def test_automatyczny_cel_jest_oglaszany_w_feedzie() -> None:
+    """Nothing silent: a secret scored by the engine reaches the Activity feed as
+    ``secret_scored`` with detail "auto" (the UI tells everyone, the scorer included); a secret
+    scored by the player's own click carries no such mark."""
+    from src.core import activity, secret_objectives
+
+    before = _state("dyp")
+    after = before.clone()
+    assert objective_events.score_secret_if_held(after, "p1", "dyp")
+    facts = [f for f in activity.public_card_facts(before, after) if f.type == "secret_scored"]
+    assert [(f.player_id, f.value, f.detail) for f in facts] == [("p1", "dyp", "auto")]
+
+    manual = before.clone()
+    secret_objectives.score(manual, "p1", "dyp")
+    facts = [f for f in activity.public_card_facts(before, manual) if f.type == "secret_scored"]
+    assert [(f.player_id, f.value, f.detail) for f in facts] == [("p1", "dyp", None)]

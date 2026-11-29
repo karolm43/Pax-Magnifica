@@ -83,9 +83,6 @@
   "F_winnu/acquiescence-replaced-by-omega/*": {
     "na": "Nieaktywny wariant: assety mają tylko Acquiescence Ω („When the Winnu player resolves a strategic action: You do not have to spend or place a command token…”); ta sekcja opisuje starą notkę z zamianą kart strategii."
   },
-  "R_adjacency/rules-reference/4": {
-    "gap": "Hyperlane tiles are not modelled as line connections: HexGrid places them as plain hexes with shared-edge adjacency only (RULES.md 61.7)."
-  },
   "R_attach/rules-reference/2.1": {
     "na": "Żadna karta attach w aktywnych assetach nie ma stanu wyczerpania - silnik trzyma attachmenty jako listę kart przy planecie (planet_attachments), stan planety jest osobny."
   },
@@ -251,7 +248,7 @@
   "F_nekro/valefar-assimilator-z/6": {"requires": ["faction:firmament"], "reason": "Heaven's Eye and the Firmament plots are not implemented yet."},
   "F_nekro/valefar-assimilator-z/7": {"requires": ["faction:firmament"], "reason": "The Firmament / Obsidian flip is not implemented yet."},
   "R_deals/notes/3.2": {"gap": "Binding at the moment the player decides, but there is no Space Cannon deal term kind (core.deals, RULES.md 47.7): the player makes the decision themselves; only payment for it can go on the table at that moment."},
-  "R_deals/notes/3.3": {"gap": "Conflicts with the user decision RULES.md 47.4 (every component of a Trade deal waits until after replenishing and needs a second Ready): per this ruling trade goods given to the Trade holder for being chosen are binding and should transfer immediately. Awaiting user decision."},
+  "R_deals/notes/3.3": {"na": "User decision (2026-11-29): RULES.md 47.4 stays - every component of a Trade deal, including trade goods given to the Trade holder for being chosen, waits until after replenishing and needs a second Ready (non-binding deal)."},
   "R_deals/notes/3.4": {"gap": "Binding when the player is about to cast votes, but there is no vote deal term kind (core.deals, RULES.md 47.7): the player casts the votes themselves; only payment for them can go on the table at that moment."},
   "C_objectives/control-the-borderlands/6.2": {"gap": "Seven- and eight-player alternate setups ('Ring 3' designation) are not modelled: the board edge is purely geometric (HexGrid.is_edge) - RULES.md 41.4."},
   "C_objectives/populate-the-outer-rim/6.2": {"gap": "Seven- and eight-player alternate setups ('Ring 3' designation) are not modelled: the board edge is purely geometric (HexGrid.is_edge) - RULES.md 41.4."},

@@ -1,7 +1,7 @@
 # Project Progress — Custodian Engine
 
 This file tracks work status between sessions. Updated at the end of every block.
-Older, completed blocks (Phase 1 → blocks of 2026-11-25) are in `PROGRESS_ARCHIWUM.md` (read selectively).
+Older, completed blocks (Phase 1 → B20 Mahact, 2026-11-27) are in `PROGRESS_ARCHIWUM.md` (read selectively).
 
 > **Current stage:** E8 (REFEREE engine) + hooks: action cards (143/143), relics (23/23 active), general technologies (33/33),
 > objectives (80/80), strategy cards (8/8), official agendas (50/50) ✅; **21/30 factions** done (Waves 1–2 ✅, Wave 3: I1 Capture + Cabal + Titans + I2 tokens 🔧 + I3 adjacency + Creuss + Empyrean + Nomad, Wave 4: I4 Coexistence ✅);
@@ -38,87 +38,6 @@ Older, completed blocks (Phase 1 → blocks of 2026-11-25) are in `PROGRESS_ARCH
 
 > Full history of completed blocks with details: `PROGRESS_ARCHIWUM.md`.
 
-
-## B19 — The Yssaril Tribes (RULES.md 62.22, 2026-11-27)
-
-- All 14 components (`src/core/hooks/factions/yssaril.py`): Stall Tactics, Scheming, Crafty, Transparasteel
-  Plating, Mageon Implants, Ssruu, So Ata, Kyver (Guild of Spies), Spy Net, Y'sia Y'ssrila, Blackshade
-  Infiltrator, Deepgloom Executable.
-- Core points: leader proxy (`rules_hooks.register_leader_proxy` / `leader_proxy`: every other player's
-  agent is a source of the Yssaril and reads/writes Ssruu's state in `leaders` + `exhaust`; copies listed in
-  `faction_components.owned`, `COMPONENT_EXHAUSTED` carries `proxy`), draw batches
-  (`card_draw.draw_action_cards` - one `ACTION_CARDS_DRAWN` per draw: Politics, status phase, Politics
-  Rider, Unconventional Measures, Lost Crew), `card_draw.draw_without_event`, `discard_random_action_cards`,
-  `hand_limit.unlimited` (PERMIT read before the limit MODIFY), `faction_components.granted_abilities`
-  (`data.abilities` of an effect), `oi.info(show=True)` = read-only card chips in a decision.
-- Cross fixes: Suffi An answers any player's Pillage against another player (Ssruu copy, ssruu 4); Temporal
-  Command Suite readies Ssruu after a copy. Pre-existing guard fix: 6 audited files removed from
-  `tests/rulings_debt.json` (`GENERAL_DEBT_LIMIT` 99 -> 93).
-- Frontend: Kyver board FX `keyhole` (`YssarilFxMarks.tsx`, mist + fronds + keyhole, blade slash at the
-  flash, a card lifted out; area `kyver` = every rival home), sound cues; `DecisionFields` shows `info`
-  inputs with `show` as read-only card chips (So Ata / Kyver looks).
-- Tests: `tests/factions/test_yssaril.py` (35), `test_flows_yssaril.py` (8), `test_activity.py` (Kyver areas,
-  looks never name cards); vitest `yssarilFx`, `YssarilFxMarks`, `describeActivity.yssaril`, `DecisionFields`.
-- Gap: Ssruu cannot copy JR-XS455-O (a relic agent - needs a relic proxy). ⚠️ ASSUMPTIONS ("Auto" defaults,
-  sequential Kyver, Deepgloom grant to the end of the action phase): RULES.md 62.22.
-
-## Cooperative effects: sellable components (RULES.md 54.15 e, 2026-11-27)
-
-- `cooperative.PullSpec` (`mutual`, `target` / `target_of`, `owner_picks`) on `register_pull` /
-  `register_pull_component`. Mutual = owner keeps the offer AND others may request; target = deal
-  limited to the requester (offer form + 422 on another answer); owner_picks = the accepted request
-  goes to the owner. `ACTION:` components / technologies are requestable on the owner's turn and use
-  the owner's component action (`_accept_component`; Wormhole Generator via `_owner_components`).
-  `spec_for(key, component=...)` separates a hook and a component on one key (Deepgloom).
-- Registered every ticked row of `docs/faction_components_checklist.md` for implemented factions
-  (Arborec, Cabal, Empyrean x5, Creuss x2, Hacan, Mentak, Muaat, Naalu, Nomad x3, Titans, Winnu,
-  Xxcha, Yssaril). Ssruu inherits the copied agent's registration (proxy).
-- Tests: `tests/test_cooperative_specs.py` (mutual, target 422, tech ACTION deal, own-turn only,
-  Deepgloom shared key, Ssruu copy, guard over all ticked keys); Empyrean
-  and Nomad tests moved to the request flow; `test_cooperative.py` updated (Cabal = mutual pull,
-  `PullSpec`).
-- Fix: `cooperative.prune` kept boosts on HTTP `offer:` / `reaction-pause` steps but dropped them on
-  the bot engine's `bot:offer_*` / `bot:reaction_pause_release` (fuzz mismatch `boosts`) - aligned.
-- Pre-existing failures at HEAD (not touched): `test_undo_move::test_active_player_undoes_own_move`,
-  `test_player_undo::test_endpoint_undo_mine_cofa_aktywacje_tylko_autorowi`,
-  `test_technologies_actions::test_kazda_karta_frontier_da_sie_rozstrzygnac_w_oknie_eksploracji`.
-- ⚠️ ASSUMPTIONS: RULES.md 54.15 e (which effects are mutual / owner_picks; Watcher for third
-  players; the Creuss picks the token's system).
-
-## B20: The Mahact Gene-Sorcerers (RULES.md 62.23, 2026-11-27)
-
-- All 14 components in `core/hooks/factions/mahact.py`. Central points: other players' tokens in the
-  fleet pool (`PlayerState.foreign_fleet_tokens`; `command_tokens.fleet_pool_count` is THE fleet pool
-  size - fleet report, Fleet Regulations cap; `remove_fleet_token` = own first, a foreign token goes to
-  its owner - agendas, Neuroglaive, action cards routed through it), commander provider
-  (`rules_hooks.register_commander_provider`, Imperia), PERMIT `tactical.activate_own_token`
-  (Il Na Viroset: both tokens return, turn ends, only PN return conditions fire), FORBID
-  `agenda.required_outcome` (Genetic Recombination, enforced in `cast_vote` / `abstain`), FORBID
-  `promissory.cannot_receive` + `promissory_notes.giveable` / `purge_from_hand` (Hubris),
-  `command_tokens.register_secondary_alternative` (Jae Mir Kan pays a secondary with the active
-  player's board token), component space combat `battle.start_combat(source=, position=, attacker=,
-  no_retreat=)` + `retreat_destinations` honouring `no_retreat` (Benediction), `technology.purge_technology`
-  + `purged_technologies` (Vaults of the Heir; war suns leave with their upgrade).
-- Cross fixes: `SHIPS_MOVED` carries `mover` (Voidwatch asks the mover, Nova Seed needs mover = owner)
-  and can fire without its own window (`open_window=False` - Sai Seravus waits in the combat's start
-  triggers); Armed Forces Standardization counts foreign fleet tokens (holder keeps / returns each);
-  S'ula Mentarion / Diplomatic Pressure only offer receivable notes; `tactical_pn_owners` cleared for a
-  component combat (no Betray a Friend).
-- Frontend: Benediction board FX `benediction` (`MahactFxMarks.tsx`: gene-sigil over the origin, chain of
-  command dragging the fleet, six binding links + crown at the combat system; areas `benediction_origin`
-  / `benediction`), sounds; web data `mahactEdict` (existing command-sheet/map token UI), `canActivateOwnTokens`
-  (tile menu "Activate again (Il Na Viroset...)"), `requiredOutcome` (vote panel note, preselected outcome,
-  no abstain); secondary window: Jae Mir Kan switch + system picked on the map
-  (`SecondaryTokenAlternatives`); unit keys (`units:...`) resolve to full unit names in the feed.
-- Tests: `tests/factions/test_mahact.py` (53), `test_flows_mahact.py` (6), hero area feed; 7 cross-faction
-  rulings waiting on the Mahact closed (Neuroglaive 1, Yin Ascendant 1.1, Nova Seed 1.1, AFS 1, Fleet
-  Regulations 3, Rout 2, Sai Seravus 2.2); vitest `mahactFx`, `MahactFxMarks`, `describeActivity.mahact`.
-- Gaps: Benediction "when you move your own ships" abilities other than Nova Seed are not filtered by
-  `mover` (F_mahact benediction 2/2.1/2.3 tested only for Voidwatch / Nova Seed); Jae Mir Kan is ticked
-  as cooperative in `faction_components_checklist.md` but a secondary payment is not a pull-able offer.
-- ⚠️ ASSUMPTIONS (remaining Benediction capacity choice = cheapest-first, Crimson Legionnaires stay on the
-  card without a home planet): RULES.md 62.23. The "Auto" defaults and own-first fleet token removal were
-  replaced later (block "Auto only for spending and combat" below).
 
 ## Fix: 3 pre-existing failing backend tests (RULES.md 44.7)
 
@@ -470,6 +389,53 @@ those files), ruff, mypy; frontend `tsc`, eslint (changed files), vitest (62 fil
   attacker must retreat or destroys its units - detection is an `⚠️ ASSUMPTION` (RULES.md 62.24).
 - New state fields (`TimingWindow.event_ctx`, `ActiveCombat.assigning_losses` / `deferred_scores`) - restart
   the backend. Tests: `factions/test_rulings_nekro.py` (14 rulings, statuses removed from `rulings_status.json`).
+
+## Nothing silent: public card reveals, automatic scores, deal-term editor, status step 3 (RULES.md 41, 47.7, 53, 2026-11-29)
+
+- Public card reveals resolved by the engine: new `core/card_reveal.py` + `GameState.card_reveal`
+  (`CardReveal`/`RevealedCard`: card, deck, outcome, `<kind>:<id>` source). Archaeological Expedition records the
+  3 revealed cards and the fate of each (relic fragment gained / discarded). Activity: `card_revealed` facts (+
+  `card_reveal_source`); a fragment gained that way is not told twice. UI: `CardRevealBanner` (in
+  `NotificationArea`, for every player incl. the one who revealed) shows the cards face up (`CardFace` from
+  `ExplorationOverlay`) with their fate in English; feed text "revealed X — gained as a relic fragment".
+- Automatic secret objectives (`objective_events`): Activity `secret_scored` carries detail `auto`; the feed says
+  "scored secret X automatically (its condition was just met)" and the toast reaches everyone incl. the scorer
+  (`ActivityToasts.shouldToast`, also for `card_revealed`). Turning it into a Score / Not now decision is OPEN
+  (RULES.md 41.5 - such a prompt would reveal the hand, 43.4).
+- Status step 3 (R_status_phase notes/2): when the deck runs short and a player dealt its last cards is over the
+  hand limit, the reshuffle waits (`StatusPhaseState.deferred_draws`, `status_phase.resume_draws` from
+  `hand_limit.discard_excess`); steps 6–7 wait too. Panel notice "Action card deck ran out"; the fleet-pool notice
+  names systems instead of positions. Fleet pool in step 5 and the hand limit were already enforced - R41 updated.
+- Binding deal terms UI (RULES.md 47.7): `deals.term_offers` / `register_term_offers` (promissory notes that pass
+  the dry run; Slumberstate sleeper with map targets) → `TransactionTableView.dealTermOffers`; `TradingTable`
+  "Binding deal terms" editor (toggle / planet picked on the map), `TradeSummary` shows each term in English.
+  Fix: the table API now carries `relics` / `secret_objectives` (relics picked in the UI were silently dropped).
+- Rulings: `R_adjacency/rules-reference/4` closed (hyperlane tests), `R_deals/notes/3.3` = user decision (47.4
+  stays, `na`), `R_status_phase/notes/2` tested.
+- New state fields (`card_reveal`, `status.deferred_draws`) and view fields - restart the backend.
+- Tests: `test_action_cards_economy.py`, `test_objective_events.py`, `test_status_phase.py`, `test_transaction.py`,
+  `rulings_general/test_rulings_{deals,hyperlanes}.py`, `factions/test_titans.py`; vitest `CardRevealBanner`,
+  `ActivityToasts.auto`, `dealTerms`.
+
+## 2026-11-29 — R_abilities windows & "cannot", Ring 3 board edge, Watcher research (RULES.md 2, 41.4, 53, 54.16)
+
+- "Cannot" arbiter (R_abilities rules-reference/6, 6.1): `rules_hooks.register_cannot` + `cannot_verdict` /
+  `cannot_allows` — claims of every player, absolute over PERMIT, persistent > one-time, enabling > cancel. First
+  point `action_cards.resolves`: Black Market Dealings "cannot be canceled" → no hold window (`card_hold`).
+- REACTION window: declined offers wait in `GameState.declined_offers` and come back when another player resolves
+  an ability in the same window (notes/8.4); Alice/Bob/Cheng interleaving tested (8.2); an ability still resolving
+  is skipped by nested `fire` (`triggers._RESOLVING`, notes/7). "A player" audit over all card forms (notes/5) —
+  fixed Confusing Legal Text (may choose yourself).
+- Board edge designation (R_hyperlanes notes/1.2): `GameState.board_edge_ring` (`/game/new` `board_edge_ring`) →
+  `core/board_edge` → `HexGrid.is_edge`; closes Control the Borderlands / Populate the Outer Rim 6.2.
+- Technology Rider picks the technology in the research window after a correct prediction (F_empyrean watcher/6;
+  the other Research cards already deferred).
+- Rulings closed: R_abilities rules-reference/6, 6.1, notes/5, 7, 8.2, 8.4; R_hyperlanes notes/1.2; F_empyrean
+  watcher/6; C_objectives control-the-borderlands/6.2, populate-the-outer-rim/6.2.
+- New state/request fields (`declined_offers`, `board_edge_ring`) — restart the backend.
+- Tests: `rulings_general/test_rulings_r_abilities_windows.py`, `rulings_general/test_rulings_board_edge.py`,
+  updated `test_triggers.py`, `test_rulings_r_abilities_coex.py`, `test_rulings_ac_agenda_riders.py`,
+  `test_reactions_agenda.py`, `factions/test_empyrean.py`.
 
 ## 2026-11-29 — Window frame audit: controls in custom headers, no dead side strip (frontend)
 

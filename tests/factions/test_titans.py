@@ -819,6 +819,31 @@ def test_slumberstate_zeton_w_wiazacej_umowie(registry: StaticDataRegistry) -> N
         transaction_table.set_side(state, grid, "p2", "p1", TransactionSide(deal_terms=(term,)))
 
 
+def test_slumberstate_oferta_warunku_w_edytorze_umowy(registry: StaticDataRegistry) -> None:
+    """Deal-term editor (RULES.md 47.7): the controller of Thibah sees the sleeper term with the
+    planets they control as map targets; without Slumberstate nothing is offered."""
+    from src.core import deals
+
+    state = _state()
+    rules_hooks.bind_registry(registry)
+    def sleeper_offers() -> list[dict[str, Any]]:
+        offers = deals.term_offers(state, "p2", "p1")
+        return [o for o in offers if o["kind"] == titans.DEAL_SLEEPER]
+
+    assert sleeper_offers() == []
+    state.players["p1"].breakthrough_unlocked = True
+    offers = sleeper_offers()
+    assert len(offers) == 1
+    assert offers[0]["pick"] == "planet" and THIBAH in offers[0]["targets"]
+    assert offers[0]["term"] == {"kind": titans.DEAL_SLEEPER, "source": "supply"}
+    assert "sleeper token" in offers[0]["label"]
+    # The term the editor builds from the offer passes the table's dry run.
+    grid = grid_from_state(state, registry)
+    state = transaction_table.open_table(state, "p2", "p1")
+    term = {**offers[0]["term"], "planet": THIBAH}
+    transaction_table.set_side(state, grid, "p2", "p1", TransactionSide(deal_terms=(term,)))
+
+
 def test_slumberstate_umowa_wymaga_przelomu(registry: StaticDataRegistry) -> None:
     state = transaction_table.open_table(_state(), "p2", "p1")
     with pytest.raises(ValueError, match="Slumberstate Computing"):

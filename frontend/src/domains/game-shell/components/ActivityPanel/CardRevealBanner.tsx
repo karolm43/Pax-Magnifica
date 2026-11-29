@@ -1,0 +1,134 @@
+import { useEffect, useRef, useState } from "react";
+import { IconCards, IconX } from "@tabler/icons-react";
+import { useActivityFeed, type ActivityEntry } from "@/api/useBoardEditor";
+import { getExploration } from "@/entities/lookup/explorations";
+import { getActionCard } from "@/entities/lookup/actionCards";
+import { prettifyId } from "../GameEventPanel/eventFormatting";
+import { CardFace } from "@/domains/exploration/ExplorationOverlay";
+import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
+import { playerName, revealOutcomeText, type ActivityContext } from "./describeActivity";
+import { useActivityContext } from "./useActivityContext";
+import classes from "./CardRevealBanner.module.css";
+
+export type RevealView = {
+  seq: number;
+  player: string | null;
+  /** Full name of the component that revealed the cards (never a raw id). */
+  source: string | null;
+  cards: { card: string; outcome: string | null }[];
+};
+
+/** Name of a ``<kind>:<id>`` reveal source from the catalog. */
+function sourceName(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const [kind, id = ""] = value.split(":");
+  if (kind === "action_card") return getActionCard(id)?.name ?? prettifyId(id);
+  return prettifyId(id || kind);
+}
+
+/** The reveal carried by an Activity entry (``card_revealed`` facts), or null. */
+export function revealFrom(entry: ActivityEntry): RevealView | null {
+  const facts = entry.activity.facts;
+  const cards = facts
+    .filter((f) => f.type === "card_revealed" && f.value)
+    .map((f) => ({ card: f.value as string, outcome: f.detail ?? null }));
+  if (cards.length === 0) return null;
+  const first = facts.find((f) => f.type === "card_revealed");
+  const source = facts.find((f) => f.type === "card_reveal_source");
+  return {
+    seq: entry.seq,
+    player: first?.player_id ?? entry.activity.actor_id,
+    source: sourceName(source?.value),
+    cards,
+  };
+}
+
+/** The revealed cards, face up, each with what happened to it. */
+export function CardRevealPanel({
+  reveal,
+  ctx,
+  onClose,
+}: {
+  reveal: RevealView;
+  ctx: ActivityContext;
+  onClose: () => void;
+}) {
+  const who = reveal.player ? ctx.players[reveal.player] : undefined;
+  const whoName = playerName(ctx, reveal.player);
+  const count = reveal.cards.length;
+  return (
+    <section className={classes.panel} role="region" aria-label="Revealed cards">
+      <header className={classes.head}>
+        {who?.faction ? (
+          <CircularFactionIcon faction={who.faction} size={28} />
+        ) : (
+          <IconCards size={22} aria-hidden="true" />
+        )}
+        <h4 className={classes.title}>
+          {whoName} revealed {count} card{count === 1 ? "" : "s"}
+          {reveal.source && <small> — {reveal.source}</small>}
+        </h4>
+        <button
+          type="button"
+          className={classes.close}
+          aria-label="Close revealed cards"
+          onClick={onClose}
+        >
+          <IconX size={16} />
+        </button>
+      </header>
+      <ul className={classes.cards}>
+        {reveal.cards.map(({ card, outcome }, i) => {
+          const data = getExploration(card);
+          return (
+            <li key={`${card}-${i}`} className={classes.item} data-outcome={outcome ?? undefined}>
+              <CardFace
+                card={{
+                  cardId: card,
+                  name: data?.name ?? prettifyId(card),
+                  deck: data?.type ?? "",
+                  resolution: data?.resolution ?? "",
+                  text: data?.text ?? "",
+                  flavorText: data?.flavorText ?? "",
+                }}
+              />
+              <span className={classes.outcome}>{revealOutcomeText(outcome)}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * Reveal banner: whenever the engine reveals cards face up and resolves them itself
+ * (``core.card_reveal`` - Archaeological Expedition), EVERY player - also the one who revealed
+ * them - sees the cards and the fate of each until they close it. Entries present when the page
+ * opens are not news.
+ */
+export function CardRevealBanner() {
+  const { data } = useActivityFeed();
+  const ctx = useActivityContext(data?.players);
+  const seen = useRef<number | null>(null);
+  const [reveal, setReveal] = useState<RevealView | null>(null);
+
+  useEffect(() => {
+    if (!data) return;
+    const latest = data.entries.at(-1)?.seq ?? 0;
+    if (seen.current === null || latest < seen.current) {
+      seen.current = latest;
+      return;
+    }
+    const since = seen.current;
+    seen.current = Math.max(since, latest);
+    const fresh = data.entries
+      .filter((e) => e.seq > since && (data.current_seq === null || e.seq <= data.current_seq))
+      .map(revealFrom)
+      .filter((r): r is RevealView => r !== null);
+    if (fresh.length > 0) setReveal(fresh[fresh.length - 1]);
+  }, [data]);
+
+  if (!reveal) return null;
+  return <CardRevealPanel reveal={reveal} ctx={ctx} onClose={() => setReveal(null)} />;
+}

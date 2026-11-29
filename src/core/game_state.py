@@ -229,6 +229,10 @@ class StatusPhaseState(BaseModel):
     unassigned_cc: dict[str, int] = Field(default_factory=dict)
     fleet_excess: dict[str, dict[str, int]] = Field(default_factory=dict)
     log: list[dict[str, Any]] = Field(default_factory=list)
+    # Step 3 draws waiting for the reshuffle (R_status_phase notes): the deck ran out, and the
+    # players dealt its last cards discard down to the hand limit BEFORE the discard pile is
+    # shuffled; these players (in draw order) draw after that (``status_phase.resume_draws``).
+    deferred_draws: list[str] = Field(default_factory=list)
 
 
 class AgendaStep(StrEnum):
@@ -1139,6 +1143,35 @@ class ActionCardReveal(BaseModel):
     cards: list[str]
 
 
+class RevealedCard(BaseModel):
+    """One card of a :class:`CardReveal` and what the engine did with it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    card: str
+    # Exploration deck / card family (``cultural``, ``hazardous``…) - None when not a deck card.
+    deck: str | None = None
+    # ``relic_fragment`` (gained) | ``discarded`` | ``kept`` | ``returned`` ...
+    outcome: str
+
+
+class CardReveal(BaseModel):
+    """Cards the engine revealed face up and resolved on its own (``core.card_reveal``).
+
+    Public: everyone sees which cards and what happened to each (Archaeological Expedition: the
+    top 3 exploration cards - fragments gained, the rest discarded). ``seq`` grows with every
+    reveal so two identical reveals are two events (Activity feed + on-screen reveal banner).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    seq: int
+    player: str
+    # The component that revealed them as ``<kind>:<id>`` (``action_card:arch_expedition``…).
+    source: str | None = None
+    cards: list[RevealedCard] = Field(default_factory=list)
+
+
 class TransactionTable(BaseModel):
     """Stół transakcji pary graczy (RULES.md 47.1b).
 
@@ -1476,6 +1509,8 @@ class GameState(BaseModel):
     last_action_discard: ActionDiscardTrace | None = None
     # Last voluntary reveal of action cards from a hand (public; R_action_cards/notes/3).
     action_card_reveal: ActionCardReveal | None = None
+    # Last engine-resolved public reveal of cards (``core.card_reveal``; Activity + banner).
+    card_reveal: CardReveal | None = None
     # Kto uzupełnił commodities od ostatniej akcji (okno Trade Agreement, RULES.md 61.2).
     last_replenished: list[str] = Field(default_factory=list)
     # Replenish serial per player (``economy.replenish_commodities``): every replenishment is its

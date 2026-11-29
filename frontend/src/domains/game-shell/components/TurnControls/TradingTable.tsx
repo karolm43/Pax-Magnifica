@@ -13,6 +13,8 @@ import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 import type { PlayerData } from "@/entities/data/types";
 import {
   useBoardEditor,
+  type DealTerm,
+  type DealTermOffer,
   type TransactionSide,
   type TransactionTableView,
 } from "@/api/useBoardEditor";
@@ -21,6 +23,9 @@ import {
   TradeCard,
   TradeSummary,
   capturedCounts,
+  dealTermText,
+  termField,
+  useTradeCardInfo,
   isEmptySide,
   planetName,
   unitName,
@@ -46,6 +51,7 @@ export const EMPTY_SIDE: TransactionSide = {
   debtTokens: 0,
   tradeSecondary: false,
   wash: null,
+  dealTerms: [],
 };
 
 type Props = {
@@ -132,6 +138,83 @@ function UnitsDestination({
         {picking ? "Click a glowing planet on the map…" : "Change on map"}
       </button>
     </span>
+  );
+}
+
+/** Same term = same kind and the same note / planet. */
+const sameTerm = (a: DealTerm, b: DealTerm): boolean =>
+  a.kind === b.kind && a.note === b.note && a.planet === b.planet;
+
+/** One offered binding term: a toggle, or (``pick: "planet"``) a planet chosen on the map. */
+function DealTermOfferRow({
+  offer,
+  terms,
+  disabled,
+  onChange,
+}: {
+  offer: DealTermOffer;
+  terms: DealTerm[];
+  disabled: boolean;
+  onChange: (terms: DealTerm[]) => void;
+}) {
+  const [picking, setPicking] = useState(false);
+  const noteName = useTradeCardInfo();
+  const mine = terms.filter((t) => t.kind === offer.kind);
+  const picked = mine.map((t) => termField(t, "planet"));
+  useMapPick(
+    "planet",
+    (offer.targets ?? []).filter((p) => !picked.includes(p)),
+    (planet) => {
+      onChange([...terms, { ...offer.term, planet }]);
+      setPicking(false);
+    },
+    { enabled: picking && !disabled && offer.pick === "planet" },
+  );
+  if (offer.pick !== "planet") {
+    const on = terms.some((t) => sameTerm(t, offer.term));
+    return (
+      <button
+        type="button"
+        className={styles.dealToggle}
+        aria-pressed={on}
+        disabled={disabled}
+        onClick={() =>
+          onChange(on ? terms.filter((t) => !sameTerm(t, offer.term)) : [...terms, offer.term])
+        }
+      >
+        <IconCheck size={15} aria-hidden="true" />
+        {offer.label}
+        <small>performed the moment you both click Ready</small>
+      </button>
+    );
+  }
+  return (
+    <div className={styles.group}>
+      <button
+        type="button"
+        className={styles.dealToggle}
+        aria-pressed={picking}
+        disabled={disabled}
+        onClick={() => setPicking((v) => !v)}
+      >
+        <IconCheck size={15} aria-hidden="true" />
+        {offer.label}
+        <small>{picking ? "Click a glowing planet on the map…" : "pick the planet on the map"}</small>
+      </button>
+      {mine.map((term) => (
+        <span key={termField(term, "planet")} className={styles.tradeCardText}>
+          {dealTermText(term, (id) => noteName("note", id).name)}{" "}
+          <button
+            type="button"
+            className={styles.mapPickButton}
+            disabled={disabled}
+            onClick={() => onChange(terms.filter((t) => !sameTerm(t, term)))}
+          >
+            Remove
+          </button>
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -443,6 +526,22 @@ export function TradingTable({ gameId, me, partner, table, myPlanets }: Props) {
                 </div>
               )}
             </>
+          )}
+          {(table.dealTermOffers ?? []).length > 0 && (
+            <div className={styles.group} aria-label="Binding deal terms">
+              <span className={styles.groupLabel}>
+                Binding deal terms <small>(things you do right now, RULES 47.7)</small>
+              </span>
+              {(table.dealTermOffers ?? []).map((offer) => (
+                <DealTermOfferRow
+                  key={`${offer.kind}:${termField(offer.term, "note")}`}
+                  offer={offer}
+                  terms={mine.dealTerms ?? []}
+                  disabled={busy}
+                  onChange={(dealTerms) => put({ ...mine, dealTerms })}
+                />
+              ))}
+            </div>
           )}
           <Stepper
             label="Debt tokens"

@@ -1,0 +1,75 @@
+/* Reveal banner (CardRevealBanner): cards the engine revealed face up, each with its fate. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  padding: 12px;
+  color: var(--ds-ink);
+  border: 1px solid var(--ds-h14);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgb(16 20 33 / 0.98), rgb(8 11 19 / 0.98));
+  box-shadow: 0 12px 34px rgb(0 0 0 / 0.55);
+  pointer-events: auto;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.title {
+  flex: 1;
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.title small {
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  color: inherit;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex: 1 1 180px;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 240px;
+}
+
+.outcome {
+  align-self: center;
+  padding: 2px 10px;
+  font-size: 0.8rem;
+  border: 1px solid var(--ds-h14);
+  border-radius: 999px;
+}
+
+.item[data-outcome="relic_fragment"] .outcome {
+  border-color: rgb(120 200 140 / 0.7);
+}
+
+.item[data-outcome="discarded"] {
+  opacity: 0.8;
+}

@@ -17,6 +17,7 @@ from src.core.game_state import (
 )
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
+from tests.rulings import ruling
 
 GRID = HexGrid()
 
@@ -378,6 +379,43 @@ def test_action_cards_dealt_to_lowest_initiative_when_deck_is_short(
     assert len(out.players["p1"].private.action_cards) == 1
     assert out.players["p1"].private.action_cards[0] in {"d1", "d2", "d3"}
     assert len(out.decks.action_card_deck) == 2 and not out.decks.action_card_discard
+
+
+@ruling("R_status_phase/notes/2")
+def test_reshuffle_waits_for_hand_limit_discards_of_players_dealt_first(
+    registry: StaticDataRegistry,
+) -> None:
+    """R_status_phase notes: the last cards go to the lowest in initiative; those players
+    discard down to seven BEFORE the discard pile is shuffled; only then the rest draw."""
+    from src.core import hand_limit, rules_hooks
+
+    rules_hooks.bind_registry(registry)
+    state = _enter_status(_state(registry))
+    state.players["p3"].private.action_cards = [f"h{i}" for i in range(7)]
+    state.decks.action_card_deck = ["a1", "a2"]
+    state.decks.action_card_discard = ["d1", "d2", "d3"]
+    out = _finish_all_scoring(state, registry)
+    assert out.players["p3"].private.action_cards[-1] == "a1"  # 8 cards: over the limit
+    assert out.players["p2"].private.action_cards == ["a2"]
+    # p1 waits: the deck is empty and the discard pile is not shuffled yet.
+    assert out.players["p1"].private.action_cards == []
+    assert out.status is not None and out.status.deferred_draws == ["p1"]
+    assert out.decks.action_card_discard == ["d1", "d2", "d3"]
+    # Step 5 cannot finish while the draw waits.
+    for pid in ("p1", "p2", "p3"):
+        p = out.players[pid]
+        out = status_phase.redistribute(
+            out, registry, pid,
+            p.tactical_cc + out.status.unassigned_cc.get(pid, 0), p.fleet_cc, p.strategic_cc,
+        )
+    assert out.status is not None and out.status.step is StatusStep.REDISTRIBUTE
+    # p3 discards the card of their choice; it goes into the reshuffled deck p1 draws from.
+    out = hand_limit.discard_excess(out, "p3", "h0")
+    assert out.status is not None and out.status.deferred_draws == []
+    assert len(out.players["p1"].private.action_cards) == 1
+    assert out.players["p1"].private.action_cards[0] in {"d1", "d2", "d3", "h0"}
+    assert not out.decks.action_card_discard and len(out.decks.action_card_deck) == 3
+    assert out.status.step is StatusStep.COMPLETE  # steps 6-7 ran once the draw was done
 
 
 # --------------------------------------------------------------------------- tryb testowy

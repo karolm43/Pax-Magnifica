@@ -107,6 +107,37 @@ def test_arch_expedition_bierze_fragmenty_a_reszte_odrzuca(registry: StaticDataR
     assert state.players["p1"].relic_fragments == []  # wejście nietknięte
 
 
+def test_arch_expedition_pokazuje_ujawnione_karty_i_ich_los(registry: StaticDataRegistry) -> None:
+    """Nothing silent: the 3 revealed cards and the fate of each are public (``card_reveal``)
+    and reach the Activity feed as ``card_revealed`` facts - fragments are not told twice."""
+    from src.core import activity
+
+    cultural = _cultural_planet(registry)
+    filler = _cultural_filler(registry, 3)
+    state = _state(["arch_expedition"], mine=(cultural,))
+    state.decks.exploration_deck["cultural"] = ["crf1", filler[0], "crf2", filler[1]]
+    new = _play(state, registry, "arch_expedition", {"deck": "cultural"})
+    reveal = new.card_reveal
+    assert reveal is not None and reveal.player == "p1"
+    assert reveal.source == "action_card:arch_expedition"
+    assert [(c.card, c.deck, c.outcome) for c in reveal.cards] == [
+        ("crf1", "cultural", "relic_fragment"),
+        (filler[0], "cultural", "discarded"),
+        ("crf2", "cultural", "relic_fragment"),
+    ]
+    facts = activity.public_card_facts(state, new)
+    told = [(f.type, f.player_id, f.value, f.detail) for f in facts if f.type.startswith("card_")]
+    assert told == [
+        ("card_revealed", "p1", "crf1", "relic_fragment"),
+        ("card_revealed", "p1", filler[0], "discarded"),
+        ("card_revealed", "p1", "crf2", "relic_fragment"),
+        ("card_reveal_source", "p1", "action_card:arch_expedition", None),
+    ]
+    assert not [f for f in facts if f.type == "relic_fragment"]
+    # The same reveal is not reported again by a later commit (``seq`` unchanged).
+    assert all(f.type != "card_revealed" for f in activity.public_card_facts(new, new))
+
+
 def test_arch_expedition_wymaga_talii_pasujacej_do_planety(registry: StaticDataRegistry) -> None:
     state = _state(["arch_expedition"], mine=(_HAZARDOUS,))
     with pytest.raises(ValueError, match="matches a planet you control"):

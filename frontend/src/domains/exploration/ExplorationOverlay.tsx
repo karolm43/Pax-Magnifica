@@ -38,7 +38,7 @@ const FATE_LABEL: Record<string, string> = {
 const planetName = (id: string) => getPlanetData(id)?.name ?? id;
 
 /** Karta eksploracji: kolor talii, nazwa, treść i cytat (karta jest jawna dla wszystkich). */
-function CardFace({ card, planet }: { card: ExploreCard; planet?: string }) {
+export function CardFace({ card, planet }: { card: ExploreCard; planet?: string }) {
   const flavor = lookupLoreOr("exploration", card.cardId, card.flavorText);
   return (
     <article className={styles.card} data-deck={card.deck.toLowerCase()}>

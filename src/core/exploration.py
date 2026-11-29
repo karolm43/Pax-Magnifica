@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 
 from src.core import (
     board_reinforcements,
+    card_reveal,
     command_tokens,
     economy,
     entropic_scar,
@@ -38,6 +39,7 @@ from src.core.game_state import (
     ExploreCurrent,
     GameState,
     ProductionGrant,
+    RevealedCard,
     SystemState,
 )
 from src.core.production import reinforcements_left
@@ -191,7 +193,12 @@ def draw_card(state: GameState, registry: StaticDataRegistry, deck: str) -> str:
 
 
 def reveal_fragments(
-    state: GameState, registry: StaticDataRegistry, player_id: str, deck: str, count: int
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    deck: str,
+    count: int,
+    source: str | None = None,
 ) -> list[str]:
     """Ujawnia ``count`` wierzchnich kart talii, NIE rozstrzygając ich (Archaeological Expedition).
 
@@ -211,6 +218,7 @@ def reveal_fragments(
         raise ValueError(f"Unknown exploration deck: {deck}.")
     revealed: list[str] = []
     rest: list[str] = []
+    shown: list[RevealedCard] = []
     for _ in range(count):
         try:
             card_id = _draw_card(state, registry, deck)
@@ -219,9 +227,14 @@ def reveal_fragments(
         revealed.append(card_id)
         if (_card_def(registry, card_id).resolution or "").lower() == "fragment":
             relic_fragments.gain(state, player_id, card_id)
+            outcome = card_reveal.RELIC_FRAGMENT
         else:
             rest.append(card_id)
+            outcome = card_reveal.DISCARDED
+        shown.append(RevealedCard(card=card_id, deck=deck, outcome=outcome))
     discard_cards(state, deck, rest)
+    # Public: every player sees the revealed cards and the fate of each (Activity + banner).
+    card_reveal.record(state, player_id, shown, source=source)
     return revealed
 
 

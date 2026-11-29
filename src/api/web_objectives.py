@@ -190,6 +190,8 @@ def build_status_payload(
         "done": list(status.done),
         "unassignedCc": dict(status.unassigned_cc),
         "fleetExcess": {pid: dict(v) for pid, v in status.fleet_excess.items()},
+        # Step 3 draws waiting for hand-limit discards before the reshuffle (R_status_phase).
+        "deferredDraws": list(status.deferred_draws),
         # Statki liczone do fleet pool per system — podgląd przy zmianie puli floty (RULES.md 42).
         "fleetShips": {pid: fleet_pool.ships_by_system(state, pid) for pid in state.players},
         "scoreablePublic": {

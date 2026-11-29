@@ -220,3 +220,23 @@ def test_bot_nie_zobowiazuje_sie_do_warunkow() -> None:
     state = transaction_table.set_side(state, grid, "p3", "p1", _gift())  # (God-Mode-ish setup)
     state = transaction_table.set_ready(state, grid, "p1", "p3", True)
     assert transaction_table.find_table(state, "p1", "p3") is not None  # bot did not accept
+
+
+def test_edytor_umowy_proponuje_tylko_wykonalne_notki(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Deal-term editor (RULES.md 47.7): a note in hand is offered only when it passes the dry
+    run right now (R_deals notes 1 / 3.1); a blocked note is not listed."""
+    from src.core import promissory_play
+
+    state = _state()
+    state.players["p1"].private.promissory_notes = ["ok_note", "blocked_note"]
+
+    def fake_play(st: GameState, _reg: Any, pid: str, note: str, _params: Any) -> Any:
+        if note == "blocked_note":
+            raise ValueError("Not now.")
+        return st.clone(), True
+
+    monkeypatch.setattr(promissory_play, "play", fake_play)
+    offers = [o for o in deals.term_offers(state, "p1", "p2") if o["kind"] == deals.PROMISSORY]
+    assert [o["term"] for o in offers] == [{"kind": deals.PROMISSORY, "note": "ok_note"}]
+    assert offers[0]["label"].startswith("Play ") and offers[0]["ref"] == ["promissory", "ok_note"]
+    assert deals.term_offers(state, "p1", "nobody") == []

@@ -55,7 +55,9 @@ def test_side_order_matches_ring_one() -> None:
     assert [_across("000", side) for side in range(6)] == list(_RING1)
 
 
-@ruling("R_hyperlanes/rules-reference/1", "R_hyperlanes/notes/2.4")
+@ruling(
+    "R_hyperlanes/rules-reference/1", "R_hyperlanes/notes/2.4", "R_adjacency/rules-reference/4"
+)
 def test_systems_joined_by_a_lane_are_adjacent() -> None:
     grid = _lane_grid()
     assert grid.are_adjacent("102", "105")
@@ -66,7 +68,7 @@ def test_systems_joined_by_a_lane_are_adjacent() -> None:
     assert grid.link_kind("101", "102") == "adjacent"
 
 
-@ruling("R_hyperlanes/rules-reference/1")
+@ruling("R_hyperlanes/rules-reference/1", "R_adjacency/rules-reference/4")
 def test_a_line_across_several_hyperlane_tiles_joins_its_ends() -> None:
     far = _across("102", 1)  # the hex beyond a second NE-SW tile on 102
     grid = _grid({"000": "83a", "102": "83a", far: _SYSTEM, "105": _SYSTEM, "101": _SYSTEM})

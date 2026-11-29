@@ -66,7 +66,10 @@ def archaeological_expedition(
     deck = _text(params, "deck", "Choose an exploration deck that matches a planet you control.")
     if deck not in targets.matching_decks(state, registry, player_id):
         raise ValueError("Choose an exploration deck that matches a planet you control ('deck').")
-    exploration.reveal_fragments(state, registry, player_id, deck, _REVEAL)
+    # The revealed cards and the fate of each go public (``card_reveal`` - Activity + banner).
+    exploration.reveal_fragments(
+        state, registry, player_id, deck, _REVEAL, source="action_card:arch_expedition"
+    )
 
 
 @register_effect("action_cards:brilliance")

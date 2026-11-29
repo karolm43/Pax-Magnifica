@@ -1,0 +1,78 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { Activity, ActivityEntry } from "@/api/useBoardEditor";
+import { getExploration } from "@/entities/lookup/explorations";
+import { getActionCard } from "@/entities/lookup/actionCards";
+import { CardRevealPanel, revealFrom } from "./CardRevealBanner";
+import { describeActivity, revealOutcomeText, type ActivityContext } from "./describeActivity";
+
+const ctx: ActivityContext = {
+  players: { p1: { faction: "sol", color: "blue", display_name: "Ala", is_bot: false } },
+  systemName: (pos) => pos,
+  systemHint: () => "",
+};
+
+const activity = {
+  kind: "tactical",
+  action: "action_card.play",
+  actor_id: "p1",
+  target_id: null,
+  subject: "arch_expedition",
+  detail: null,
+  round: 1,
+  phase: "action",
+  facts: [
+    { type: "card_revealed", player_id: "p1", value: "crf1", detail: "relic_fragment" },
+    { type: "card_revealed", player_id: "p1", value: "dyson_sphere", detail: "discarded" },
+    { type: "card_reveal_source", player_id: "p1", value: "action_card:arch_expedition" },
+  ],
+} as unknown as Activity;
+
+const entry = { seq: 4, is_current: true, created_at: null, activity } as ActivityEntry;
+
+describe("card reveals resolved by the engine (core.card_reveal)", () => {
+  it("revealFrom reads every revealed card, its fate and the source by full name", () => {
+    const reveal = revealFrom(entry);
+    expect(reveal?.cards).toEqual([
+      { card: "crf1", outcome: "relic_fragment" },
+      { card: "dyson_sphere", outcome: "discarded" },
+    ]);
+    expect(reveal?.source).toBe(getActionCard("arch_expedition")?.name);
+    expect(reveal?.player).toBe("p1");
+    expect(revealFrom({ ...entry, activity: { ...activity, facts: [] } })).toBeNull();
+  });
+
+  it("the panel shows each card face up with what happened to it, in English", () => {
+    const onClose = vi.fn();
+    render(<CardRevealPanel reveal={revealFrom(entry)!} ctx={ctx} onClose={onClose} />);
+    const region = screen.getByRole("region", { name: "Revealed cards" });
+    expect(within(region).getByRole("heading", { level: 4 })).toHaveTextContent(
+      /Ala revealed 2 cards — Archaeological Expedition/,
+    );
+    const items = within(region).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent(getExploration("crf1")!.name);
+    expect(items[0]).toHaveTextContent("gained as a relic fragment");
+    expect(items[1]).toHaveTextContent("discarded");
+    expect(region).not.toHaveTextContent("crf1");
+    fireEvent.click(within(region).getByRole("button", { name: "Close revealed cards" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("the Activity feed tells each card and its fate, never a raw id", () => {
+    const view = describeActivity(activity, ctx);
+    render(
+      <ul>
+        {view.facts.map((f) => (
+          <li key={f.key}>{f.text}</li>
+        ))}
+      </ul>,
+    );
+    const lines = screen.getAllByRole("listitem").map((li) => li.textContent ?? "");
+    expect(lines.some((l) => /revealed .+ — gained as a relic fragment/.test(l))).toBe(true);
+    expect(lines.some((l) => /— discarded$/.test(l))).toBe(true);
+    expect(lines).toContain("Revealed by Archaeological Expedition");
+    expect(lines.join(" ")).not.toMatch(/crf1|arch_expedition|relic_fragment/);
+    expect(revealOutcomeText("returned")).toBe("returned to the deck");
+  });
+});

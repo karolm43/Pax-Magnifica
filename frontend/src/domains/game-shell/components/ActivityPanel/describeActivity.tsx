@@ -110,7 +110,7 @@ const ACTION_GLYPH: Record<string, Glyph> = {
   "setup.faction": IconUser,
 };
 
-function playerName(ctx: ActivityContext, id: string | null): string {
+export function playerName(ctx: ActivityContext, id: string | null): string {
   if (!id) return "Someone";
   const p = ctx.players[id];
   if (!p) return prettifyId(id);
@@ -208,7 +208,22 @@ const UPDATE_VERB: Record<string, string> = {
   leader: "changed a leader",
   law_enacted: "enacted a law",
   explore_card: "explored",
+  card_revealed: "revealed cards",
 };
+
+/** Fate of a card the engine revealed and resolved itself (``core.card_reveal``). */
+const REVEAL_OUTCOME: Record<string, string> = {
+  relic_fragment: "gained as a relic fragment",
+  discarded: "discarded",
+  kept: "kept",
+  returned: "returned to the deck",
+};
+
+/** English text of a reveal outcome (unknown keys prettified, never raw). */
+export function revealOutcomeText(outcome: string | null | undefined): string {
+  if (!outcome) return "revealed";
+  return REVEAL_OUTCOME[outcome] ?? prettifyId(outcome).toLowerCase();
+}
 
 function headlineFor(a: Activity, ctx: ActivityContext): ReactNode {
   const actor = name(ctx, a.actor_id);
@@ -754,6 +769,28 @@ function describeFact(
           </>
         ),
       };
+    case "card_revealed":
+      return {
+        key,
+        tone: "card",
+        text: (
+          <>
+            {prefix}revealed{" "}
+            <Named kind="explore" id={fact.value ?? ""} name={exploreCardName(fact.value)} /> —{" "}
+            {revealOutcomeText(fact.detail)}
+          </>
+        ),
+      };
+    case "card_reveal_source": {
+      const [kind, id] = (fact.value ?? "").split(":");
+      const source =
+        kind === "action_card" ? (
+          <Named kind="actionCard" id={id ?? ""} name={resolveCardName("CARD_PLAY_ACTION_CARD", id ?? "")} />
+        ) : (
+          <>{prettifyId(id ?? "")}</>
+        );
+      return { key, tone: "card", text: <>Revealed by {source}</> };
+    }
     case "relic_fragment":
       return {
         key,
@@ -788,6 +825,7 @@ function describeFact(
         text: (
           <>
             {prefix}scored secret <Named kind="objective" id={fact.value ?? ""} name={resolveObjectiveName(fact.value ?? "")} />
+            {fact.detail === "auto" && <> automatically (its condition was just met)</>}
           </>
         ),
       };

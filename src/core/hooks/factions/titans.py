@@ -783,6 +783,27 @@ def sleeper_deal_term(
     return new_state
 
 
+@deals.register_term_offers(DEAL_SLEEPER)
+def sleeper_term_offers(
+    state: GameState, _registry: Any, giver: str, partner: str
+) -> list[dict[str, Any]]:
+    """Deal-term editor: the giver may let a Slumberstate Computing partner place a sleeper token
+    on a planet the giver controls (picked on the map - F_ul slumberstate-computing 2-4)."""
+    if not _has_slumberstate(state, partner):
+        return []
+    targets = [planet for planet, owner in consent_targets(state, partner) if owner == giver]
+    sources = _token_sources(state, partner)
+    if not targets or not sources:
+        return []
+    return [{
+        "kind": DEAL_SLEEPER,
+        "label": f"Let {_faction_name(state, partner)} place a sleeper token on your planet",
+        "term": {"kind": DEAL_SLEEPER, "source": sources[0]["value"]},
+        "pick": "planet",
+        "targets": targets,
+    }]
+
+
 def _consent_decider(_state: GameState, _player_id: str, ctx: Mapping[str, Any]) -> str:
     return str(ctx["target"])
 

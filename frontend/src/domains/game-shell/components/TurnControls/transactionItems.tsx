@@ -19,7 +19,7 @@ import { getRelicData } from "@/entities/lookup/relics";
 import { Relic } from "@/domains/player/components/Relic/Relic";
 import { getPromissoryNoteData } from "@/entities/lookup/promissoryNotes";
 import { useFactionColors } from "@/hooks/useFactionColors";
-import type { TransactionSide } from "@/api/useBoardEditor";
+import type { DealTerm, TransactionSide } from "@/api/useBoardEditor";
 import { PromissoryNote } from "@/domains/player/components/PromissoryNote";
 import { ActionCardDetailsCard } from "@/domains/cards/components/ActionCardDetailsCard";
 import {
@@ -193,7 +193,8 @@ export function isEmptySide(s: TransactionSide): boolean {
     (s.capturedUnits ?? []).length === 0 &&
     !(s.debtTokens ?? 0) &&
     !s.tradeSecondary &&
-    s.wash == null
+    s.wash == null &&
+    (s.dealTerms ?? []).length === 0
   );
 }
 
@@ -210,6 +211,34 @@ export function PromiseDots({ color, count }: { color: string; count: number }) 
         <IconCircleFilled key={i} size={13} aria-hidden="true" />
       ))}
       {count > shown && <b>×{count}</b>}
+    </span>
+  );
+}
+
+/** A text field of a deal term ("" when absent or not a string). */
+export const termField = (term: DealTerm, key: string): string => {
+  const value = term[key];
+  return typeof value === "string" ? value : "";
+};
+
+/** Plain-English text of one binding deal term (RULES.md 47.7). */
+export function dealTermText(term: DealTerm, noteName: (id: string) => string): string {
+  if (term.kind === "promissory") {
+    return `Plays ${noteName(termField(term, "note"))} now (binding)`;
+  }
+  if (term.kind === "sleeper") {
+    const planet = termField(term, "planet") ? planetName(termField(term, "planet")) : "—";
+    return `Allows a sleeper token on ${planet} (binding)`;
+  }
+  return `Binding term: ${term.kind}`;
+}
+
+function DealTermLine({ term }: { term: DealTerm }) {
+  const info = useTradeCardInfo();
+  return (
+    <span className={styles.summaryGoods}>
+      <IconCheck size={13} aria-hidden="true" />
+      {dealTermText(term, (id) => info("note", id).name)}
     </span>
   );
 }
@@ -287,6 +316,9 @@ export function TradeSummary({
           Wash after replenishing{side.wash > 0 ? ` (−${side.wash})` : ""}
         </span>
       )}
+      {(side.dealTerms ?? []).map((term, i) => (
+        <DealTermLine key={`${term.kind}-${i}`} term={term} />
+      ))}
       {side.promissoryNote && <TradeCard kind="note" id={side.promissoryNote} />}
       {(side.actionCards ?? []).map((c, i) => (
         <TradeCard key={`${c}-${i}`} kind="action" id={c} />

@@ -17,6 +17,10 @@ const LIFETIME_MS = 8000;
 /** Po zjechaniu kursorem powiadomienie zostaje jeszcze chwilę. */
 const LINGER_MS = 2500;
 
+/** Facts of effects the engine resolved without a click of the player concerned. */
+const AUTO_FACT = (type: string, detail: string | null | undefined): boolean =>
+  (type === "secret_scored" && detail === "auto") || type === "card_revealed";
+
 /** Wpisy, które tylko szumią (zmiana tury widać na chipie tury). */
 const SILENT_ACTIONS = new Set(["turn.next", "turn.end", "update"]);
 
@@ -34,6 +38,10 @@ export function shouldToast(
   if (a.kind === "godmode") return false;
   // Zdolność zastosowana automatycznie (Analytical, Brilliant): informujemy też jej właściciela.
   if (a.facts.some((f) => f.type === "ability_used")) return true;
+  // Effects the engine resolved by itself are told to everyone, the player concerned included:
+  // a secret objective scored automatically, cards revealed and resolved (Archaeological
+  // Expedition - the cards themselves are in ``CardRevealBanner``).
+  if (a.facts.some((f) => AUTO_FACT(f.type, f.detail))) return true;
   if (!a.actor_id || SILENT_ACTIONS.has(a.action)) return false;
   if (network) return a.actor_id !== me;
   return isBot(a.actor_id);

@@ -95,6 +95,11 @@ class ActivityFact(BaseModel):
     # "area" with detail = an effect's own word (``ActiveEffect.data["areas"]`` = {position:
     # detail} of a hero effect that moves nothing: Ahk-Syl Siven's "time_warp" on the flagship's
     # system and "time_warp_token" on systems with the Nomad's command tokens, RULES.md 62.21).
+    # "secret_scored" with detail "auto": scored by the engine when its condition was met
+    # (``objective_events.score_secret_if_held``) - no click of the scorer.
+    # "card_revealed" (``core.card_reveal``: a card the engine revealed face up and resolved itself:
+    # player_id = who revealed, value = card id, detail = outcome "relic_fragment" / "discarded")
+    # + "card_reveal_source" (value = "<kind>:<id>" of the component).
     # NOWY skutek gry => dopisz tu fakt i jego opis w ``describeActivity.tsx``.
     type: str
     # Czyj skutek; None dla zdarzeń talii/stołu bez jednego właściciela.
@@ -966,6 +971,12 @@ def _taken_from_discard(before: GameState, after: GameState) -> list[ActivityFac
     return facts
 
 
+def _auto_scored(before: GameState, after: GameState, player_id: str, objective: str) -> bool:
+    """The objective was scored automatically between the snapshots (``state.auto_scored``)."""
+    fresh = after.auto_scored[len(before.auto_scored) :]
+    return any(e.get("player") == player_id and e.get("objective") == objective for e in fresh)
+
+
 def public_card_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     """Karty i cele JAWNE, które zmieniły się między migawkami.
 
@@ -1030,19 +1041,48 @@ def public_card_facts(before: GameState, after: GameState) -> list[ActivityFact]
             )
         )
 
+    # Cards the engine revealed face up and resolved itself (``core.card_reveal``): each card with
+    # its fate, so nobody has to guess (Archaeological Expedition). A fragment gained that way is
+    # already told by its ``card_revealed`` fact.
+    told: set[tuple[str, str]] = set()
+    shown = after.card_reveal
+    if shown is not None and shown.seq > (before.card_reveal.seq if before.card_reveal else 0):
+        for revealed in shown.cards:
+            facts.append(
+                ActivityFact(
+                    type="card_revealed",
+                    player_id=shown.player,
+                    value=revealed.card,
+                    detail=revealed.outcome,
+                )
+            )
+            told.add((shown.player, revealed.card))
+        if shown.source:
+            facts.append(
+                ActivityFact(type="card_reveal_source", player_id=shown.player, value=shown.source)
+            )
+
     for pid, new in after.players.items():
         old = before.players.get(pid)
         if old is None:
             continue
         for card in new.relic_fragments:
-            if card not in old.relic_fragments:
+            if card not in old.relic_fragments and (pid, card) not in told:
                 facts.append(ActivityFact(type="relic_fragment", player_id=pid, value=card))
         for card in new.promissory_notes_in_play:
             if card not in old.promissory_notes_in_play:
                 facts.append(ActivityFact(type="promissory_in_play", player_id=pid, value=card))
         for card in new.scored_secrets:
             if card not in old.scored_secrets:
-                facts.append(ActivityFact(type="secret_scored", player_id=pid, value=card))
+                # Scored by the engine the moment its condition was met (``objective_events``) -
+                # detail "auto", so the UI tells it to everyone, the scorer included.
+                auto = _auto_scored(before, after, pid, card)
+                facts.append(
+                    ActivityFact(
+                        type="secret_scored", player_id=pid, value=card,
+                        detail="auto" if auto else None,
+                    )
+                )
 
     for objective in after.objectives.revealed:
         if objective not in before.objectives.revealed:

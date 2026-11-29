@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import { PhaseNoticePanel } from "@/domains/game-shell/components/PhaseNoticePanel";
-import { ActivityToasts } from "@/domains/game-shell/components/ActivityPanel";
+import { ActivityToasts, CardRevealBanner } from "@/domains/game-shell/components/ActivityPanel";
 import classes from "./NotificationArea.module.css";
 
 /**
@@ -17,6 +17,7 @@ export function NotificationArea() {
   return createPortal(
     <div className={classes.area} aria-label="Notifications">
       <PhaseNoticePanel />
+      <CardRevealBanner />
       <ActivityToasts />
     </div>,
     document.body,

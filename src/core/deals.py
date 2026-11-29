@@ -32,6 +32,14 @@ PROMISSORY = "promissory"
 
 _KINDS: dict[str, TermFn] = {}
 
+# ``offers(state, registry, giver, partner) -> [offer]`` — what ``giver`` could commit right now
+# (UI deal-term editor). An offer: ``{"kind", "label", "term": {...}}`` plus, for a term that
+# names a planet, ``"pick": "planet"`` and ``"targets": [planet ids]`` (picked on the map; the UI
+# puts the chosen id under ``term["planet"]``) and optionally ``"ref": [kind, id]`` (description).
+OfferFn = Callable[[GameState, Any, str, str], list[dict[str, Any]]]
+
+_OFFERS: dict[str, OfferFn] = {}
+
 # Deal terms that can never be binding (R_deals 3.1 / 4 and the faction rulings quoting it).
 NON_BINDING: dict[str, str] = {
     "action_card": (
@@ -60,6 +68,32 @@ def register_term(kind: str) -> Callable[[TermFn], TermFn]:
         return fn
 
     return decorate
+
+
+def register_term_offers(kind: str) -> Callable[[OfferFn], OfferFn]:
+    """Registers the offer provider of a binding term kind (what the editor lists)."""
+
+    def decorate(fn: OfferFn) -> OfferFn:
+        _OFFERS[kind] = fn
+        return fn
+
+    return decorate
+
+
+def term_offers(state: GameState, giver: str, partner: str) -> list[dict[str, Any]]:
+    """Binding deal terms ``giver`` could commit to ``partner`` right now (UI editor, 47.7).
+
+    Each provider returns only offers that pass the dry run, so the editor never lists a term the
+    table would refuse. No registry bound = no offers.
+    """
+    rules_hooks.ensure_loaded()
+    registry = rules_hooks.bound_registry()
+    if registry is None or giver not in state.players or partner not in state.players:
+        return []
+    offers: list[dict[str, Any]] = []
+    for kind in sorted(_OFFERS):
+        offers.extend(_OFFERS[kind](state, registry, giver, partner))
+    return offers
 
 
 def term_kinds() -> list[str]:
@@ -135,3 +169,27 @@ def _play_note(
         state, registry, giver, note, dict(params) if isinstance(params, Mapping) else {}
     )
     return new_state
+
+
+@register_term_offers(PROMISSORY)
+def _note_offers(
+    state: GameState, registry: Any, giver: str, partner: str
+) -> list[dict[str, Any]]:
+    """Notes in the giver's hand that can be played right now without further choices."""
+    offers: list[dict[str, Any]] = []
+    for note in sorted(set(state.players[giver].private.promissory_notes)):
+        term = {"kind": PROMISSORY, "note": note}
+        try:
+            perform(state, giver, partner, [term])
+        except ValueError:
+            continue  # blocked now, or the note needs targets the deal cannot fix in advance
+        try:
+            template, _owner = promissory_play.resolve(state, registry, note)
+            name = promissory_play.note_def(registry, template).name or note
+        except ValueError:
+            name = note
+        offers.append({
+            "kind": PROMISSORY, "label": f"Play {name} now", "term": term,
+            "ref": ["promissory", note],
+        })
+    return offers

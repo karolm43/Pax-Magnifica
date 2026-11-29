@@ -77,4 +77,7 @@ def discard_excess(state: GameState, player_id: str, card_id: str) -> GameState:
         raise ValueError("You are within the action card hand limit - nothing to discard.")
     new_state = state.clone()
     card_draw.discard_chosen_action_cards(new_state, player_id, [card_id])
-    return new_state
+    # Status phase step 3: the reshuffle waited for this discard (R_status_phase notes).
+    from src.core import status_phase  # local: status_phase imports this module
+
+    return status_phase.resume_draws(new_state, rules_hooks.bound_registry())

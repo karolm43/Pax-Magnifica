@@ -29,6 +29,7 @@ from src.core import (
     command_tokens,
     exhaust,
     fleet_pool,
+    hand_limit,
     initiative_zero,
     objectives,
     rules_hooks,
@@ -231,16 +232,31 @@ def _after_scoring(state: GameState, registry: StaticDataRegistry) -> GameState:
 def _draw_action_cards(state: GameState, order: list[str]) -> dict[str, int]:
     """Każdy gracz dobiera 1 kartę akcji; przy niedoborze najpierw najniżsi w inicjatywie.
 
-    R_status_phase (Notes): gdy w talii jest za mało kart, rozdaje się je najpierw graczom
-    NAJNIŻEJ w kolejności inicjatywy, potem talia odrzuconych jest tasowana i dobierają
-    pozostali. ⚠️ ZAŁOŻENIE: limit ręki (7 kart) i odrzucanie nadmiaru przed przetasowaniem
-    nie są modelowane (RULES.md 41.5).
+    R_status_phase (Notes): "If there are few cards remaining in the action card deck, they will
+    be dealt out first to the players lowest in initiative order. After those players have
+    discarded down to their seven card hand limit, if necessary, the discard pile will be
+    shuffled to form a new deck. The remaining players ... will then be dealt their action
+    cards." So when the deck is empty and a player already dealt is over the hand limit, the
+    remaining draws wait (``status.deferred_draws``) until they have discarded
+    (``resume_draws``, called by ``hand_limit.discard_excess``).
     """
-    drawn: dict[str, int] = {}
     draw_order = list(order)
     if len(state.decks.action_card_deck) < len(order):
         draw_order = list(reversed(order))
-    for player_id in draw_order:
+    return _deal(state, draw_order, [])
+
+
+def _deal(state: GameState, draw_order: list[str], dealt: list[str]) -> dict[str, int]:
+    """Deals step 3 cards to ``draw_order``; pauses before a reshuffle that must wait."""
+    drawn: dict[str, int] = {}
+    for index, player_id in enumerate(draw_order):
+        decks = state.decks
+        if not decks.action_card_deck and decks.action_card_discard and any(
+            hand_limit.action_card_excess(state, pid) > 0 for pid in dealt
+        ):
+            assert state.status is not None
+            state.status.deferred_draws = draw_order[index:]
+            return drawn
         # Punkt zaczepienia: liczba dobieranych kart (Neural Motivator: 2 zamiast 1).
         wanted = max(
             1, rules_hooks.modify(rules_hooks.POINT_STATUS_ACTION_CARDS, state, player_id, 1)
@@ -250,9 +266,36 @@ def _draw_action_cards(state: GameState, order: list[str]) -> dict[str, int]:
         got = card_draw.draw_action_cards(state, player_id, wanted)
         if got:
             drawn[player_id] = drawn.get(player_id, 0) + got
+            dealt.append(player_id)
         if got < wanted:
             return drawn
+    if state.status is not None:
+        state.status.deferred_draws = []
     return drawn
+
+
+def draws_pending(state: GameState) -> bool:
+    """Step 3 draws still wait for players to discard down to the hand limit."""
+    return state.status is not None and bool(state.status.deferred_draws)
+
+
+def resume_draws(state: GameState, registry: StaticDataRegistry | None) -> GameState:
+    """Deals the deferred step 3 cards once nobody dealt before the reshuffle is over the hand
+    limit (R_status_phase notes), then lets step 5 finish if it waited only for them. MUTATES
+    ``state`` (returns it, or the state with a fleet-pool window); no-op while someone still has
+    to discard."""
+    status = state.status
+    if status is None or not status.deferred_draws:
+        return state
+    if hand_limit.players_over_limit(state):
+        return state
+    waiting = list(status.deferred_draws)
+    status.deferred_draws = []
+    drawn = _deal(state, waiting, [])
+    _log(status, 3, "drew_action_cards_after_reshuffle", drawn=drawn)
+    if registry is not None and not draws_pending(state):
+        return advance_fleet_check(state, registry)
+    return state
 
 
 def _remove_command_tokens(state: GameState) -> dict[str, int]:
@@ -375,7 +418,7 @@ def advance_fleet_check(state: GameState, registry: StaticDataRegistry) -> GameS
                 [pid],
                 context={"position": position, "phase": "status"},
             )
-    if all(p in state.status.done for p in state.players):
+    if all(p in state.status.done for p in state.players) and not draws_pending(state):
         return finalize_status(state, registry)
     return state
 

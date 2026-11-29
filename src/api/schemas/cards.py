@@ -20,6 +20,9 @@ class TransactionSideRequest(BaseModel):
     relic_fragments: list[str] = Field(default_factory=list)
     # Karty akcji (Arbiters / Black Market Dealings) — silnik odrzuci je bez takiego efektu.
     action_cards: list[str] = Field(default_factory=list)
+    # Relics / unscored secret objectives (Black Market Dealings; The Silver Flame - its own text).
+    relics: list[str] = Field(default_factory=list)
+    secret_objectives: list[str] = Field(default_factory=list)
     # Karty planet (Pride of Kenara): ``"<planeta>><planeta docelowa>"``.
     planets: list[str] = Field(default_factory=list)
     # Przechwycone statki/mechy partnera zwracane mu (typy bazowe, RULES.md 61.5).
@@ -101,6 +104,10 @@ class TransactionTableView(BaseModel):
     # Moje relikty, które wolno teraz położyć (Black Market Dealings albo The Silver Flame).
     tradable_relics: list[str] = Field(
         default_factory=list, serialization_alias="tradableRelics"
+    )
+    # Binding deal terms I could commit right now (``deals.term_offers``, RULES.md 47.7).
+    deal_term_offers: list[dict[str, Any]] = Field(
+        default_factory=list, serialization_alias="dealTermOffers"
     )
 
 

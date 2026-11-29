@@ -32,6 +32,7 @@ import { useCanActAs } from "@/domains/network/useNetworkMe";
 import { ObjectiveSpendForm } from "./ObjectiveSpendForm";
 import styles from "./StatusPhasePanel.module.css";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
+import { useActivityContext } from "@/domains/game-shell/components/ActivityPanel/useActivityContext";
 import { PHASE_WINDOW } from "@/hooks/useDecisionZone";
 
 /** Osiem kroków fazy statusu (R_status_phase): krótka etykieta + czy robi to silnik. */
@@ -430,9 +431,32 @@ function ExcessNotice({
   status: StatusPhaseData;
   nameOf: (id: string) => string;
 }) {
+  const { systemName } = useActivityContext(undefined);
   const entries = Object.entries(status.fleetExcess);
-  if (entries.length === 0) return null;
+  const waiting = status.deferredDraws ?? [];
+  if (entries.length === 0 && waiting.length === 0) return null;
   return (
+    <>
+      {waiting.length > 0 && (
+        <div className={styles.warn} role="status" aria-label="Action card draw waiting">
+          <IconAlertTriangle size={15} aria-hidden="true" />
+          <div>
+            <b>Action card deck ran out</b>
+            <span>
+              Players dealt its last cards discard down to the hand limit first; then the discard
+              pile is shuffled and{" "}
+              {waiting.map((id, i) => (
+                <span key={id}>
+                  {i > 0 && ", "}
+                  <PlayerTag playerId={id} size={14} fallback={nameOf(id)} />
+                </span>
+              ))}{" "}
+              draw{waiting.length === 1 ? "s" : ""}.
+            </span>
+          </div>
+        </div>
+      )}
+      {entries.length > 0 && (
     <div className={styles.warn} role="status">
       <IconAlertTriangle size={15} aria-hidden="true" />
       <div>
@@ -441,12 +465,14 @@ function ExcessNotice({
           <span key={playerId}>
             <PlayerTag playerId={playerId} size={14} fallback={nameOf(playerId)} />: remove{" "}
             {Object.entries(systems)
-              .map(([position, n]) => `${n} ship${n === 1 ? "" : "s"} in ${position}`)
+              .map(([position, n]) => `${n} ship${n === 1 ? "" : "s"} in ${systemName(position)}`)
               .join(", ")}
           </span>
         ))}
       </div>
     </div>
+      )}
+    </>
   );
 }
 

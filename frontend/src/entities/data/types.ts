@@ -771,6 +771,8 @@ export type StatusPhaseData = {
   done: string[];
   unassignedCc: Record<string, number>;
   fleetExcess: Record<string, Record<string, number>>;
+  /** Step 3: players whose action card waits for the reshuffle (R_status_phase notes). */
+  deferredDraws?: string[];
   /** Statki liczone do fleet pool per gracz i system (podgląd zmiany puli, RULES.md 42). */
   fleetShips?: Record<string, Record<string, number>>;
   scoreablePublic: Record<string, string[]>;

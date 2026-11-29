@@ -26,7 +26,7 @@ from src.api.schemas import (
     TransactionTableView,
 )
 from src.core import actor as actor_rules
-from src.core import debt, transaction, transaction_table
+from src.core import deals, debt, transaction, transaction_table
 from src.core.game_state import GameState, TransactionTable
 from src.core.hex_grid import HexGrid
 
@@ -48,6 +48,8 @@ def _side(req: TransactionSideRequest) -> transaction.TransactionSide:
         promissory_note=req.promissory_note,
         relic_fragments=tuple(req.relic_fragments),
         action_cards=tuple(req.action_cards),
+        relics=tuple(req.relics),
+        secret_objectives=tuple(req.secret_objectives),
         planets=tuple(req.planets),
         captured_units=tuple(req.captured_units),
         debt_tokens=req.debt_tokens,
@@ -95,6 +97,7 @@ def _table_view(
         deal_components=transaction.reachable(state, grid, viewer, other),
         prefilled=table.prefilled,
         tradable_relics=transaction.tradable_relics(state, viewer, other),
+        deal_term_offers=deals.term_offers(state, viewer, other),
     )
 
 
