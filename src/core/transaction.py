@@ -578,6 +578,21 @@ def _receives_first(state: GameState, active_id: str, partner_id: str) -> str:
     return min((active_id, partner_id), key=lambda pid: ranked.get(pid, len(ranked)))
 
 
+def _require_no_replenish_pause(state: GameState, parties: set[str]) -> None:
+    """While players may still react to a party's replenishment (Trade Agreement: "when ...
+    replenishes", RULES.md 61.2 / 54.10), that party cannot trade the commodities away first."""
+    pause = state.reaction_pause
+    if (
+        pause is not None
+        and pause.event == GameEvent.COMMODITIES_REPLENISHED.value
+        and pause.subject in parties
+    ):
+        raise ValueError(
+            f"Players may react to the replenishment now - wait until the reaction window "
+            f"closes ({pause.seconds:g} s)."
+        )
+
+
 def resolve_transaction(
     state: GameState,
     grid: HexGrid,
@@ -599,6 +614,7 @@ def resolve_transaction(
     """
     give, receive = give.components(), receive.components()
     active_id = validate_transaction(state, grid, partner_id, give, receive, player_id)
+    _require_no_replenish_pause(state, {active_id, partner_id})
     granted = player_id is not None and granted_pair(state, player_id, partner_id)
     new_state = state.clone()
     # C_promissory_notes (Support for the Throne): przy jednoczesnej wymianie pierwszy zyskuje

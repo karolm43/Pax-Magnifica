@@ -139,6 +139,47 @@ def test_assault_cannon_obu_stron_pierwszy_w_inicjatywie_moze_odebrac_warunek(
     assert started.systems["000"].space_units["p2"] == {"cruiser": 2}
 
 
+def _two_start_abilities(registry: StaticDataRegistry) -> GameState:
+    """p1 (Assault Cannon, 3 cruisers) attacks the Mentak p2 who also owns Impulse Core: p2 has
+    two start-of-combat abilities (Ambush, Impulse Core)."""
+    state = battle_state({"p1": {"cruiser": 3}, "p2": {"cruiser": 2, "destroyer": 2}})
+    _with_tech(state, "p1", "asc")
+    _with_tech(state, "p2", "ic")
+    state.players["p2"].faction = "mentak"
+    started = battle.start_combat(state, battle_grid(), registry)
+    labels = {o.label for o in started.pending_offers if o.player_id == "p2"}
+    assert {"Ambush", "Impulse Core"} <= labels
+    return started
+
+
+def _offer(state: GameState, label: str) -> str:
+    return next(o.id for o in state.pending_offers if o.label == label)
+
+
+@ruling("C_technology/assault-cannon/3.1")
+def test_assault_cannon_opponent_uses_only_one_start_ability_before_it(
+    registry: StaticDataRegistry,
+) -> None:
+    started = _two_start_abilities(registry)
+    impulse = _offer(started, "Impulse Core")
+    used = offers.accept(started, battle_grid(), registry, "p2", impulse, {"ship": "destroyer"})
+    # Ambush waits: Assault Cannon comes first, then the parked ability is offered again.
+    combat = used.active_combat
+    assert combat is not None and combat.resume == "start_assault"
+    p2_labels = [o.label for o in used.pending_offers if o.player_id == "p2"]
+    assert "Assault Cannon" in p2_labels and "Ambush" in p2_labels
+    assert combat.after_assault_offers == []
+
+
+@ruling("C_technology/assault-cannon/3.1")
+def test_declining_a_start_ability_parks_nothing(registry: StaticDataRegistry) -> None:
+    started = _two_start_abilities(registry)
+    declined = offers.decline(started, battle_grid(), registry, "p2", _offer(started, "Ambush"))
+    assert [o.label for o in declined.pending_offers if o.player_id == "p2"] == ["Impulse Core"]
+    assert declined.active_combat is not None
+    assert declined.active_combat.after_assault_offers == []
+
+
 # --- Magen Defense Grid ΩΩ ----------------------------------------------------------------
 
 def _start_magen(

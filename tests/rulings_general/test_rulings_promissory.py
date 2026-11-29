@@ -17,6 +17,7 @@ from src.core import (
     production,
     promissory_notes,
     promissory_play,
+    reaction_pause,
     rules_hooks,
     space_cannon,
     strategic_action,
@@ -377,6 +378,42 @@ def test_trade_agreement_playable_when_replenishing_at_maximum(
     economy.replenish_commodities(state, "p1")
     assert state.players["p1"].commodities == 4
     assert _rows(state, registry, "p2")["red_ta"]["playable"] is True
+
+
+@ruling("R_abilities/rules-reference/13")
+def test_trade_agreement_window_lasts_only_for_the_replenishment_pause(
+    registry: StaticDataRegistry,
+) -> None:
+    """"When ... replenishes" occurs at the moment of the replenishment: a protective pause opens
+    for it and the window ends with that pause - not at the next action."""
+    state = pn_state()
+    economy.replenish_commodities(state, "p1")
+    assert _rows(state, registry, "p2")["red_ta"]["playable"] is True  # the step itself
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and pause.event == GameEvent.COMMODITIES_REPLENISHED.value
+    assert "p2" in pause.eligible
+    assert _rows(state, registry, "p2")["red_ta"]["playable"] is True  # during the pause
+    released = reaction_pause.release(state, now=100.0 + pause.seconds + 1)
+    reaction_pause.sync(released, registry, now=200.0)
+    assert released.last_replenished == ["p1"]  # no action since - the moment still passed
+    assert _rows(released, registry, "p2")["red_ta"]["playable"] is False
+    # The next replenishment is a new moment.
+    economy.replenish_commodities(released, "p1")
+    assert _rows(released, registry, "p2")["red_ta"]["playable"] is True
+
+
+@ruling("R_abilities/rules-reference/13")
+def test_replenished_player_cannot_trade_commodities_away_during_the_pause(
+    registry: StaticDataRegistry,
+) -> None:
+    state = pn_state()
+    economy.replenish_commodities(state, "p1")
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    with pytest.raises(ValueError, match="react to the replenishment"):
+        transaction._require_no_replenish_pause(state, {"p1", "p2"})
+    transaction._require_no_replenish_pause(state, {"p2", "p3"})  # other pairs may trade
 
 
 @ruling("C_promissory_notes/trade-agreement/1")

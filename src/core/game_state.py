@@ -843,6 +843,10 @@ class ActiveCombat(BaseModel):
     ground_on_planets_as_ships: dict[str, dict[str, dict[str, int]]] = Field(
         default_factory=dict
     )
+    # Start-of-combat offers parked until Assault Cannon has resolved: a player facing an
+    # opponent's Assault Cannon may use ONE ability before it (C_technology assault-cannon 3.1,
+    # ``core/combat_start_offers``).
+    after_assault_offers: list[PendingOffer] = Field(default_factory=list)
     # Ostatnia strona przypisania użyła Sustain Damage, a ktoś może odpowiedzieć (Direct Hit,
     # Reflective Shielding): walka stoi w kroku ASSIGN (okno zamknięte) na czas pauzy ochronnej,
     # potem ``battle.release_sustain_hold`` (z ``step_settle``) prowadzi ją dalej (RULES.md 54.10).
@@ -1455,6 +1459,9 @@ class GameState(BaseModel):
     action_card_reveal: ActionCardReveal | None = None
     # Kto uzupełnił commodities od ostatniej akcji (okno Trade Agreement, RULES.md 61.2).
     last_replenished: list[str] = Field(default_factory=list)
+    # Replenish serial per player (``economy.replenish_commodities``): every replenishment is its
+    # own "when ... replenishes" window and protective pause (RULES.md 61.2, 54.10).
+    replenish_seq: dict[str, int] = Field(default_factory=dict)
     # Badania od ostatniej akcji: ``{player, technology}`` (okno Research Agreement, RULES.md 62.3).
     last_research: list[dict[str, str]] = Field(default_factory=list)
     # Ostatnia zapłata zasobami za badanie (``technology.pay_research``): gracz, koszt, planety, TG,

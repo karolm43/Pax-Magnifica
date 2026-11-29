@@ -9,6 +9,7 @@ Timing rules live in ``src/core/triggers.py`` (``fire``, offers, ``resolution_or
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping
+from typing import Any
 
 import pytest
 
@@ -282,6 +283,47 @@ def test_action_phase_order_is_initiative_from_the_active_player() -> None:
     window = state.pending_window
     assert window is not None and window.window_type is WindowType.REACTION
     assert window.queue == ["p2", "p3", "p1"]
+
+
+@ruling("R_abilities/notes/8.1", "R_abilities/rules-reference/17")
+def test_reaction_window_interleaves_one_ability_per_player() -> None:
+    """Abilities resolve one at a time; between each, every other player may resolve one.
+    Declining is not resolving - the player keeps the turn."""
+    state = trig_state(phase=Phase.ACTION, active_player_id="p2")
+    _initiative(state, {"p1": 7, "p2": 5, "p3": 6})  # order p2, p3, p1
+    resolved: list[tuple[str, str]] = []
+
+    def _first(work: GameState, pid: str) -> str:
+        return next(o.id for o in work.pending_offers if o.player_id == pid)
+
+    def _responder(work: GameState) -> str | None:
+        return work.pending_window.current_responder if work.pending_window else None
+
+    def _recorder(label: str) -> Callable[[GameState, str, Mapping[str, Any]], None]:
+        def record(_s: GameState, pid: str, _c: Mapping[str, Any]) -> None:
+            resolved.append((pid, label))
+        return record
+
+    with rules_hooks.temporary_hooks():
+        for label in ("A", "B"):
+            rules_hooks.on_event(
+                GameEvent.TURN, Moment.START, LAW, optional=True, label=label,
+                covers=f"test:{label}",
+            )(_recorder(label))
+        triggers.fire(state, GameEvent.TURN, Moment.START, subject="p2")
+        assert _responder(state) == "p2"
+        state = triggers.accept_offer(state, "p2", _first(state, "p2"))
+        assert _responder(state) == "p3"  # p2 still has B, but p3 goes first
+        state = triggers.accept_offer(state, "p3", _first(state, "p3"))
+        assert _responder(state) == "p1"
+        state = triggers.decline_offer(state, "p1", _first(state, "p1"))
+        assert _responder(state) == "p1"  # a decline resolves nothing
+        state = triggers.accept_offer(state, "p1", _first(state, "p1"))
+        assert _responder(state) == "p2"  # back to p2's second ability
+        state = triggers.accept_offer(state, "p2", _first(state, "p2"))
+        state = triggers.accept_offer(state, "p3", _first(state, "p3"))
+    assert state.pending_window is None and not state.pending_offers
+    assert [pid for pid, _ in resolved] == ["p2", "p3", "p1", "p2", "p3"]
 
 
 @ruling("R_abilities/rules-reference/18")

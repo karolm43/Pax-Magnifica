@@ -244,7 +244,6 @@
   "R_abilities/notes/4": {"na": "Text-semantics rule applied per component (each paragraph is its own hook or effect step). It is verified by the component's @ruling sentence tests ('<kind>:<id>#n'); there is no generic paragraph model."},
   "R_abilities/notes/5": {"gap": "Target pools are built per card (register_effect_inputs). No audit checks that 'a player' wording includes the resolving player and only 'another player' excludes them."},
   "R_abilities/notes/7": {"gap": "No generic guard against re-triggering an ability inside a window it opened. triggers._MAX_DEPTH only stops runaway recursion."},
-  "R_abilities/notes/8.1": {"gap": "The REACTION window serves one player's offers in a row (RULES.md 54.7a, triggers._advance_window). Interleaving one ability per player happens only through triggers.repeat_offer (Exotrireme II, Devotion)."},
   "R_abilities/notes/8.2": {"gap": "Same as notes/8.1: the Alice #1, Bob #1, Cheng #1, Alice #2 interleaving is not modelled. Alice resolves all her offers before Bob gets his turn."},
   "R_abilities/notes/8.4": {"gap": "A declined offer is removed (triggers.decline_offer), and the window never reopens to a player who declined, even when a later player resolves an ability."},
   "R_abilities/notes/12": {"requires": ["faction:crimson"], "reason": "Granted unit abilities have no separate representation to test against an ability shutdown; the reference case (Quietus) needs the Crimson Rebellion faction module."},

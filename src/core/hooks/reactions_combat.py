@@ -1121,9 +1121,11 @@ def _reflective_condition(
     if combat is None or combat.kind != "space" or window.subject != player_id:
         return False
     opponent = _opponent(combat, player_id)
+    # Whether or not the opponent already assigned: the hits join that assignment step, or are
+    # assigned immediately (``battle.add_combat_hits`` re-queues / reopens the assignment) -
+    # C_action_cards reflective-shielding 1, 2.
     return (
         opponent != NEUTRAL_PLAYER_ID
-        and opponent not in _responded(state)
         and bool(_ships(state, opponent, combat.position))
         and window.ctx.get("base_type") in [
             str(e["base_type"]) for e in combat.sustained_ships if e["player"] == player_id

@@ -12,6 +12,9 @@ Kluczowe okna (decyzja użytkownika 2026-11-15):
 * wygrana walka (Salvage) - blokuje zamknięcie bitwy;
 * użycie Sustain Damage (Direct Hit, Reflective Shielding) - blokuje kolejny krok walki / Space
   Cannon;
+* uzupełnienie commodities (Trade Agreement: „when ... replenishes" - zdolność „when” działa
+  W CHWILI zdarzenia, R_abilities; okno trwa tylko do końca tej pauzy, ``window_live``);
+  uprawnieni: także gracze z notką w ręce (RULES.md 61.2);
 * koniec fazy strategii (Gift of Prescience, notka Naalu - decyzja użytkownika 2026-11-22) -
   blokuje przejście do fazy akcji („Next phase”). Uprawnieni: każdy gracz poza właścicielem
   notki, który ma w ręce choć jedną notkę (liczba jest jawna).
@@ -50,6 +53,7 @@ PAUSE_POINTS: dict[Point, tuple[Point, ...]] = {
         (_E.UNIT_SUSTAIN_DAMAGE, _M.WHEN), (_E.UNIT_SUSTAIN_DAMAGE, _M.AFTER),
     ),
     (_E.PHASE, _M.END): ((_E.PHASE, _M.END),),
+    (_E.COMMODITIES_REPLENISHED, _M.WHEN): ((_E.COMMODITIES_REPLENISHED, _M.WHEN),),
 }
 
 # Klucze kontekstu, które NIE rozróżniają okna (kilka statków z Sustain Damage = jedna pauza).
@@ -90,6 +94,9 @@ def eligible_players(
         }
     if not relations:
         return [pid for pid in _seating(state) if pid in users]
+    # A promissory note that reacts here (Trade Agreement): holders of any note are prompted too
+    # (how many notes a player holds is public).
+    notes = _notes_react(state, registry, points)
     subject = window.subject
     candidates = {
         pid
@@ -100,8 +107,40 @@ def eligible_players(
     }
     return [
         pid for pid in _seating(state)
-        if (pid in candidates and state.players[pid].private.action_cards) or pid in users
+        if (
+            pid in candidates
+            and (
+                state.players[pid].private.action_cards
+                or (notes and state.players[pid].private.promissory_notes)
+            )
+        )
+        or pid in users
     ]
+
+
+def _notes_react(state: GameState, registry: StaticDataRegistry, points: set[Point]) -> bool:
+    """Some GENERIC promissory note in a hand reacts at ``points`` (Trade Agreement). Faction
+    notes count through their owner in the game (``promissory_play.faction_note_owners``)."""
+    from src.core import promissory_play  # lokalnie: promissory_play importuje moduły okien
+
+    for player in state.players.values():
+        for note_id in player.private.promissory_notes:
+            try:
+                template, _owner = promissory_play.resolve(state, registry, note_id)
+                generic = not promissory_play.note_def(registry, template).faction
+            except (KeyError, ValueError):
+                continue
+            if generic and points & set(promissory_play.reaction_points(registry, template)):
+                return True
+    return False
+
+
+def window_live(state: GameState, window: OpenWindow) -> bool:
+    """A "when" window that exists only at the moment of its event (Trade Agreement): live until
+    the engine decided its pause (``sync``) and, if one opened, while that pause lasts."""
+    key = window_key(state, window)
+    pause = state.reaction_pause
+    return key not in state.reaction_pause_seen or (pause is not None and pause.key == key)
 
 
 def _key_windows(state: GameState) -> list[OpenWindow]:

@@ -198,14 +198,23 @@ def alliance_commanders(state: GameState, player_id: str) -> list[str]:
 
 @window_provider
 def replenished(state: GameState) -> list[OpenWindow]:
-    """„When the <color> player replenishes commodities": ślad uzupełnień do następnej akcji."""
+    """„When the <color> player replenishes commodities": at the moment of the replenishment
+    (R_abilities: a "when" ability occurs at the moment of its timing event). Each replenishment
+    (``replenish_seq``) opens a protective pause (RULES.md 54.10); the window lasts until that
+    pause is over - not until the next action (``reaction_pause.window_live``)."""
+    from src.core import reaction_pause  # lokalnie: reaction_pause -> reaction_cards -> hooki
+
     if state.phase is not Phase.ACTION and state.phase is not Phase.STATUS:
         return []
-    return [
-        OpenWindow(GameEvent.COMMODITIES_REPLENISHED, Moment.WHEN, {"player": pid})
+    windows = [
+        OpenWindow(
+            GameEvent.COMMODITIES_REPLENISHED, Moment.WHEN,
+            {"player": pid, "seq": state.replenish_seq.get(pid, 0)},
+        )
         for pid in state.last_replenished
         if pid in state.players
     ]
+    return [w for w in windows if reaction_pause.window_live(state, w)]
 
 
 @promissory_play.condition(TRADE_AGREEMENT)

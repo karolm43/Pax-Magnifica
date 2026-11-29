@@ -329,6 +329,24 @@ def test_reflective_after_the_last_assignment_assigns_immediately(
     assert played.active_combat is not None and played.active_combat.pending_hits["p2"] == 2
 
 
+@ruling("C_action_cards/reflective-shielding/2")
+def test_reflective_after_the_opponent_assigned_requeues_them(
+    grid: HexGrid, registry: StaticDataRegistry
+) -> None:
+    """The opponent (p2) already assigned; p1 then uses SUSTAIN DAMAGE step by step - the
+    card's hits go to p2 at once (p2 assigns again in the same window)."""
+    state = _sustain_state(grid, registry, ["reflective"], [])
+    window = state.pending_window
+    assert window is not None and "p2" in window.responded
+    state = battle.sustain_one(state, grid, registry, "p1", "dreadnought")
+    assert _can(state, registry, "p1", "reflective")
+    played = _play_combat(state, registry, "p1", "reflective", {})
+    window = played.pending_window
+    assert window is not None and window.window_type is WindowType.COMBAT_ASSIGN_HITS
+    assert "p2" in window.queue[window.cursor:]
+    assert played.active_combat is not None and played.active_combat.pending_hits["p2"] == 2
+
+
 # ================================================================================ Emergency Repairs
 
 

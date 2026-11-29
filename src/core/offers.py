@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.core import battle, cooperative, rules_hooks, triggers
+from src.core import battle, combat_start_offers, cooperative, rules_hooks, triggers
 from src.core.component_text import describe_component
 from src.core.game_state import GameState, PendingOffer
 from src.core.hex_grid import HexGrid
@@ -95,7 +95,11 @@ def accept(
     if offer is not None and cooperative.is_deal(offer):
         accepted = cooperative.accept(state, registry, grid, actor_id, offer_id, params)
         return _resume(accepted, grid, registry)
-    return _resume(triggers.accept_offer(state, actor_id, offer_id, params), grid, registry)
+    accepted = triggers.accept_offer(state, actor_id, offer_id, params)
+    if offer is not None:
+        # One start-of-combat ability before an opponent's Assault Cannon (RULES.md 56.5).
+        combat_start_offers.note_ability_used(accepted, offer)
+    return _resume(accepted, grid, registry)
 
 
 def decline(

@@ -17,6 +17,7 @@ from src.core import (
     capacity,
     chronicle,
     coexistence,
+    combat_start_offers,
     entropic_scar,
     extra_dice,
     floating_structures,
@@ -167,7 +168,7 @@ ROLL_DICE_STEP = "roll_dice"
 _RESUME_ROLL = "roll"  # after "start of the Roll Dice step" decisions: back to step ROLL
 
 # Zdolność Assault Cannon (``hooks/technologies_combat``) - osobny etap startu walki.
-ASSAULT_CANNON_COVERS = "technologies:asc"
+ASSAULT_CANNON_COVERS = combat_start_offers.ASSAULT_CANNON_COVERS
 _RESUME_ASSAULT = "start_assault"  # po decyzjach Assault Cannon: reszta startu walki
 
 
@@ -183,16 +184,16 @@ def _assault_cannon_stage(
 ) -> GameState:
     """Assault Cannon po wszystkich innych zdolnościach startu walki (C_technology
     assault-cannon 3.1): statki dołożone przez zdolności startu walki liczą się do wymogu, a
-    każdy inny gracz miał okazję użyć swojej zdolności, zanim wlaściciel dostał Assault Cannon.
-
-    ⚠️ ZAŁOŻENIE: „jedna zdolność każdego innego gracza” = okno ofert startu walki całe przed
-    Assault Cannon (gracz może użyć kilku niezależnych zdolności).
+    każdy inny gracz miał okazję użyć JEDNEJ zdolności, zanim właściciel dostał Assault Cannon
+    (``combat_start_offers``: pozostałe oferty startu walki tego gracza czekają i wracają tu,
+    zaraz po etapie Assault Cannon).
     """
     combat = _combat(state)
     triggers.fire(
         state, GameEvent.COMBAT, Moment.START, subject=combat.attacker,
         ctx=_start_ctx(combat), hook_filter=lambda h: h.covers == ASSAULT_CANNON_COVERS,
     )
+    combat_start_offers.restore_parked(state)
     if state.pending_offers:
         combat.step = CombatStep.TRIGGERS
         combat.resume = _RESUME_ASSAULT

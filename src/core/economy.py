@@ -181,6 +181,9 @@ def replenish_commodities(state: GameState, player_id: str, *, open_window: bool
     """
     player = _player(state, player_id)
     player.commodities = max(player.commodities, commodity_value(state, player_id))
+    state.replenish_seq = {
+        **state.replenish_seq, player_id: state.replenish_seq.get(player_id, 0) + 1
+    }
     if player_id not in state.last_replenished:
         state.last_replenished = [*state.last_replenished, player_id]
     triggers.fire(

@@ -305,6 +305,41 @@ def open_offers_window(state: GameState, result: FireResult, event: GameEvent,
     )
 
 
+def park_offers(state: GameState, offers: list[PendingOffer]) -> None:
+    """Takes ``offers`` out of the pending ones (MUTATES) - the caller keeps them to offer again
+    later (``restore_offers``; Assault Cannon stage, ``core/combat_start_offers``)."""
+    ids = {o.id for o in offers}
+    state.pending_offers = [o for o in state.pending_offers if o.id not in ids]
+
+
+def restore_offers(
+    state: GameState, offers: list[PendingOffer], event: GameEvent, moment: Moment
+) -> None:
+    """Offers parked offers again (MUTATES): those whose hook is still owned and whose condition
+    still holds; opens a REACTION window for them in resolution order when nothing else is open
+    (Assault Cannon stage, ``core/combat_start_offers``)."""
+    kept: list[PendingOffer] = []
+    for offer in offers:
+        owner = offer.owner_id or offer.player_id
+        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        if hook is None or hook.source not in rules_hooks.owned_sources(state, owner):
+            continue
+        if hook.condition is not None and not hook.condition(state, owner, offer.ctx):
+            continue
+        kept.append(offer)
+    if not kept:
+        return
+    state.pending_offers = [*state.pending_offers, *kept]
+    if state.pending_window is not None:
+        return
+    offered = {o.player_id for o in kept}
+    state.pending_window = TimingWindow(
+        window_type=WindowType.REACTION,
+        queue=[pid for pid in resolution_order(state) if pid in offered],
+        context={"event": event.value, "moment": moment.value},
+    )
+
+
 def drop_offers(state: GameState, event: GameEvent, moment: Moment) -> None:
     """Porzuca oferty jednego okna i jego okno REACTION (MUTUJE): okno przestało istnieć, np.
     Nullification Field kończy turę - nikt nie używa „after … activates a system” (F_xxcha)."""
@@ -368,14 +403,30 @@ def offers_for(state: GameState, player_id: str) -> list[PendingOffer]:
     return [o for o in state.pending_offers if o.player_id == player_id]
 
 
-def _advance_window(state: GameState, player_id: str) -> None:
-    """Po odpowiedzi: gdy gracz nie ma ofert, kolejka REACTION idzie dalej; koniec zamyka okno."""
+def _advance_window(state: GameState, player_id: str, *, resolved: bool = False) -> None:
+    """Po odpowiedzi: gdy gracz nie ma ofert, kolejka REACTION idzie dalej; koniec zamyka okno.
+
+    ``resolved`` (an ability was resolved, not declined): abilities resolve one at a time and
+    between each one every other player may resolve one (R_abilities rules-reference/16-17) - a
+    player with more optional offers goes to the back of the queue when someone after them still
+    has offers. A mandatory follow-up of the same ability keeps the turn (rules-reference/7).
+    """
     window = state.pending_window
     if window is None or window.window_type is not WindowType.REACTION:
         return
     if window.current_responder != player_id:
         return
-    if offers_for(state, player_id) and player_id not in window.queue[window.cursor + 1:]:
+    mine = offers_for(state, player_id)
+    later = window.queue[window.cursor + 1:]
+    if (
+        resolved
+        and mine
+        and not any(o.mandatory for o in mine)
+        and any(pid != player_id and offers_for(state, pid) for pid in later)
+        and player_id not in later
+    ):
+        window.queue = [*window.queue, player_id]  # interleave: the others go first
+    elif mine and player_id not in later:
         return  # gracz ma jeszcze oferty i nie czeka na kolejną turę w kolejce (repeat_offer)
     window.responded = [*window.responded, player_id]
     window.cursor += 1
@@ -409,9 +460,11 @@ def take_offer(state: GameState, player_id: str, offer_id: str) -> PendingOffer:
     return _take_offer(state, player_id, offer_id)
 
 
-def advance_window(state: GameState, player_id: str) -> None:
-    """Moves the REACTION queue on after the player answered (MUTATES; deals, 54.15)."""
-    _advance_window(state, player_id)
+def advance_window(state: GameState, player_id: str, *, resolved: bool = False) -> None:
+    """Moves the REACTION queue on after the player answered (MUTATES; deals, 54.15).
+
+    ``resolved``: the answer resolved an ability (see ``_advance_window``)."""
+    _advance_window(state, player_id, resolved=resolved)
 
 
 def _take_offer(state: GameState, player_id: str, offer_id: str) -> PendingOffer:
@@ -505,7 +558,7 @@ def accept_offer(
     context = {**offer.ctx, "decider": player_id, "params": cleaned, "accepted": True}
     hook.fn(work, owner, context)
     _drop_stale_offers(work, offer)
-    _advance_window(work, player_id)
+    _advance_window(work, player_id, resolved=True)
     return work
 
 
