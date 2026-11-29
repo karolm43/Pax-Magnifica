@@ -264,6 +264,14 @@ def test_awaken_przy_pustej_rezerwie_pds_z_planszy(registry: StaticDataRegistry)
     assert _units(after, FAR, TARMANN)["pds"] == 1
     assert _units(after, ARENA, WELLON)["pds"] == 1
     assert not after.systems[ARENA].damaged_units  # postawiony nieuszkodzony
+    # The board source applies only to a replaced token (``when``): keeping it asks nothing.
+    from src.core import offer_inputs as oi
+
+    assert sources["when"] == {"key": f"sleeper:{WELLON}", "not_in": ["keep"]}
+    assert oi.validate_params(inputs, {f"sleeper:{WELLON}": "keep"}) == {
+        f"sleeper:{WELLON}": "keep"}
+    minimal = oi.minimal_params(inputs)
+    assert minimal[f"sleeper:{WELLON}"] == "pds" and minimal[f"from:{WELLON}"]
 
 
 @ruling("F_ul/coalescence/2", "abilities:coalescence#1")

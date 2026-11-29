@@ -2,14 +2,7 @@ import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent, t
 import { createPortal } from "react-dom";
 import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import {
-  IconBolt,
-  IconChevronDown,
-  IconChevronUp,
-  IconGripHorizontal,
-  IconMinus,
-  IconX,
-} from "@tabler/icons-react";
+import { IconBolt, IconChevronDown, IconChevronUp, IconX } from "@tabler/icons-react";
 import { DecisionFrame } from "@/shared/ui/DecisionFrame";
 import { fetchJson } from "@/api/fetchJson";
 import { useActivityFeed } from "@/api/useBoardEditor";
@@ -21,6 +14,7 @@ import { FactionComponentUseModal } from "@/domains/game-shell/components/TurnCo
 import { ActionCardPlayModal } from "@/domains/game-shell/components/TurnControls/ActionCardPlayModal";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { HandReactionRows, type HandPlay } from "./HandReactionPrompts";
+import { DecisionColumn } from "./DecisionColumn";
 import { TransactionOfferPrompt } from "./TransactionOfferPrompt";
 import { humanHandOwners } from "./handReactions";
 import { OfferCard, useDecisionOffers } from "./OffersModal";
@@ -86,7 +80,8 @@ export function waitingDecisions(parts: { offers: number; moments: number; invit
  * CENTRUM DECYZJI - jedno miejsce na wszystko, co gracz może / musi zrobić TERAZ (prawy górny róg,
  * przeciągalne, zwijane do pastylki): bieżąca decyzja (oferta, wybór celu), propozycja transakcji,
  * karty z ręki z otwartym oknem i zdolności „Available now”. Wszystko jako karty o jednym
- * wyglądzie, w jednej kolumnie (wcześniej trzy osobne pływające okna w dwóch rogach ekranu).
+ * wyglądzie, w jednej kolumnie (``DecisionColumn``): what blocks the game (offers, invites) on
+ * top and expanded; optional prompts below as collapsed rows. Nothing pending = no column.
  */
 export function DecisionCenter() {
   const params = useParams<{ mapid: string }>();
@@ -196,101 +191,85 @@ export function DecisionCenter() {
         </DraggablePill>
       )}
       {/* Kolumna chowa się na czas formularza, który z niej otwarto (nie zasłania wyborów),
-          i ustępuje oknu fazy (czeka jako pastylka „+N”). */}
+          i ustępuje oknu fazy (czeka jako pastylka „+N”). Pusta kolumna nie rysuje się wcale. */}
       {!using && !playing && !minimized && !yielded &&
         createPortal(
-          <div
-            className={styles.stack}
-            aria-label="Decisions"
-            data-draggable-panel
-            data-dragging={drag.isDragging || undefined}
+          <DecisionColumn
+            dragging={drag.isDragging}
             // Slot HUD „prawa góra" (hooks/useHudMetric.ts) - trasa ruchu startuje obok.
-            data-hud-slot={drag.isMoved ? undefined : "decisions"}
+            hudSlot={drag.isMoved ? undefined : "decisions"}
             style={drag.style}
-          >
-            <div
-              className={styles.bar}
-              onPointerDown={drag.onHandlePointerDown}
-              onDoubleClick={drag.reset}
-              title="Drag to move · double-click resets position"
-            >
-              {/* Pasek jest ZAWSZE (także przy samych znacznikach „Ready”/„Windows”) - jeden
-                  pewny uchwyt przesuwania zamiast wąskich skrawków chipów. */}
-              <span className={styles.barGrip}>
-                <IconGripHorizontal size={14} aria-hidden="true" />
-                <span className={styles.barTitle}>Decisions</span>
-              </span>
-              <button
-                type="button"
-                className={styles.iconBtn}
-                data-no-drag
-                onClick={() => {
-                  setMinimized(true);
-                  setPeek(false);
-                }}
-                aria-label="Minimize decisions to see the board"
-                title="Minimize to see the board"
-              >
-                <IconMinus size={14} aria-hidden="true" />
-              </button>
-            </div>
-            <div className={styles.body}>
-            {offer.first && !research && offerReady && (
-              <OfferCard offer={offer.first} queued={offer.queued} />
-            )}
-            <TransactionOfferPrompt
-              gameState={gameState}
-              handOwners={handOwners}
-              nameOf={playerName}
-            />
-            {handReady && handOwners.map((id) => (
-              <HandReactionRows
-                key={id}
-                gameId={gameId}
-                playerId={id}
-                owner={severalHands ? <PlayerTag playerId={id} size={13} fallback={playerName(id)} /> : null}
-                onPlay={setPlaying}
-              />
-            ))}
-            {momentsReady && moments.map((row) => (
-              <DecisionFrame
-                key={promptKey(row)}
-                ariaLabel={`Available now: ${row.name}`}
-                icon={<IconBolt size={16} aria-hidden="true" />}
-                kind={
-                  <>
-                    Available now · {KIND_LABEL[row.kind]}
-                    {owner(row.player_id) && <> · {owner(row.player_id)}</>}
-                  </>
-                }
-                title={row.name}
-                text={row.text}
-                onSkip={() => dismiss(row)}
-                skipLabel="Not now"
-                onUse={() => setUsing(row)}
-                useLabel={`Use ${row.name}`}
-                // Enter/Esc należą do bieżącej oferty (jedna decyzja naraz w kolumnie).
-                shortcuts={false}
-              />
-            ))}
-            <TimingWindowChips
-              windows={openWindows}
-              onDragStart={drag.onHandlePointerDown}
-              onDragReset={drag.reset}
-            />
-            {standing.map((row) => (
-              <StandingChip
-                key={promptKey(row)}
-                row={row}
-                owner={owner(row.player_id)}
-                onUse={() => setUsing(row)}
-                onHide={() => dismiss(row)}
-                onDragStart={drag.onHandlePointerDown}
-                onDragReset={drag.reset}
-              />
-            ))}
-            </div>
-          </div>,
+            onDragStart={drag.onHandlePointerDown}
+            onDragReset={drag.reset}
+            onMinimize={() => {
+              setMinimized(true);
+              setPeek(false);
+            }}
+            required={
+              <>
+                {/* The engine waits for this answer (mandatory or "may") - it blocks the game. */}
+                {offer.first && !research && offerReady && (
+                  <OfferCard offer={offer.first} queued={offer.queued} />
+                )}
+                <TransactionOfferPrompt
+                  gameState={gameState}
+                  handOwners={handOwners}
+                  nameOf={playerName}
+                />
+              </>
+            }
+            optional={
+              <>
+                {handReady && handOwners.map((id) => (
+                  <HandReactionRows
+                    key={id}
+                    gameId={gameId}
+                    playerId={id}
+                    owner={severalHands ? <PlayerTag playerId={id} size={13} fallback={playerName(id)} /> : null}
+                    onPlay={setPlaying}
+                  />
+                ))}
+                {momentsReady && moments.map((row) => (
+                  <DecisionFrame
+                    key={promptKey(row)}
+                    ariaLabel={`Available now: ${row.name}`}
+                    icon={<IconBolt size={16} aria-hidden="true" />}
+                    kind={
+                      <>
+                        Available now · {KIND_LABEL[row.kind]}
+                        {owner(row.player_id) && <> · {owner(row.player_id)}</>}
+                      </>
+                    }
+                    title={row.name}
+                    text={row.text}
+                    onSkip={() => dismiss(row)}
+                    skipLabel="Not now"
+                    onUse={() => setUsing(row)}
+                    useLabel={`Use ${row.name}`}
+                    // Enter/Esc należą do bieżącej oferty (jedna decyzja naraz w kolumnie).
+                    shortcuts={false}
+                    collapsible
+                  />
+                ))}
+                <TimingWindowChips
+                  windows={openWindows}
+                  onDragStart={drag.onHandlePointerDown}
+                  onDragReset={drag.reset}
+                />
+                {standing.map((row) => (
+                  <StandingChip
+                    key={promptKey(row)}
+                    row={row}
+                    owner={owner(row.player_id)}
+                    onUse={() => setUsing(row)}
+                    onHide={() => dismiss(row)}
+                    onDragStart={drag.onHandlePointerDown}
+                    onDragReset={drag.reset}
+                  />
+                ))}
+              </>
+            }
+          />,
           document.body,
         )}
       {playing && (

@@ -884,8 +884,7 @@ def test_przelom_przesuwa_ingress_do_szczeliny(registry: StaticDataRegistry) -> 
     inputs = cabal.ingress_inputs(state, registry, "p1")
     targets = {o["value"] for o in inputs[1]["options"]}
     assert {HOME, EAST} <= targets  # Dimensional Tear też jest szczeliną
-    cabal.move_ingress(state, registry, "p1",
-                       {"from_1": FAR, "to_1": HOME, "from_2": WEST, "to_2": EAST})
+    cabal.move_ingress(state, registry, "p1", {"tokens": [FAR, WEST], "rifts": [HOME, EAST]})
     assert state.systems[HOME].ingress_token and state.systems[EAST].ingress_token
     assert not state.systems[FAR].ingress_token
     assert not cabal._ingress_ready(state, "p1", {})  # zużyte
@@ -914,9 +913,42 @@ def test_przelom_ingress_nie_do_zajetej_szczeliny_ani_do_fracture(
     assert {HOME, WEST} <= targets
     for bad in (EAST, fracture_pos):
         with pytest.raises(ValueError, match="gravity rift without one"):
-            cabal.move_ingress(state, registry, "p1", {"from_1": FAR, "to_1": bad})
-    cabal.move_ingress(state, registry, "p1", {"from_1": FAR, "to_1": HOME})
+            cabal.move_ingress(state, registry, "p1", {"tokens": [FAR], "rifts": [bad]})
+    cabal.move_ingress(state, registry, "p1", {"tokens": [FAR], "rifts": [HOME]})
     assert state.systems[HOME].ingress_token
+
+
+def test_przelom_ingress_formularz_na_mapie(registry: StaticDataRegistry) -> None:
+    """Two map picks (tokens, then as many rifts - ``when``), no "Do not move" slot pairs."""
+    from src.core import offer_inputs as oi
+
+    state = _state()
+    state.players["p1"].breakthrough_unlocked = True
+    state.fracture.in_play = True
+    state.fracture.pending = []
+    state.systems[FAR].ingress_token = True
+    state.systems[WEST].ingress_token = True
+    state.systems[EAST].system_id = RIFT_TILE
+    cabal._open_ingress_window(state, "p1", {})
+    inputs = cabal.ingress_inputs(state, registry, "p1")
+    assert [i["key"] for i in inputs] == ["tokens", "rifts"]
+    assert inputs[0]["kind"] == inputs[1]["kind"] == "multi"
+    assert inputs[1]["when"] == {"key": "tokens", "not_in": [[]]}
+    assert all(o["meta"]["position"] == o["value"] for i in inputs for o in i["options"])
+    assert not any(o["value"] == "none" for i in inputs for o in i["options"])
+    assert oi.validate_params(inputs, {}) == {"tokens": []}  # moving none is allowed
+    assert oi.minimal_params(inputs) == {"tokens": []}
+    with pytest.raises(ValueError, match="one gravity rift for each"):
+        cabal.move_ingress(state.clone(), registry, "p1", {"tokens": [FAR, WEST], "rifts": [HOME]})
+    with pytest.raises(ValueError, match="different"):
+        cabal.move_ingress(state.clone(), registry, "p1", {"tokens": [FAR, FAR],
+                                                           "rifts": [HOME, EAST]})
+    before = state.clone()
+    with pytest.raises(ValueError, match="without one"):  # nothing moves on a bad second pair
+        cabal.move_ingress(state, registry, "p1", {"tokens": [FAR, WEST], "rifts": [HOME, FAR]})
+    assert state.systems[FAR].ingress_token == before.systems[FAR].ingress_token
+    cabal.move_ingress(state, registry, "p1", {"tokens": [], "rifts": []})
+    assert state.systems[FAR].ingress_token and not cabal._ingress_ready(state, "p1", {})
 
 
 @ruling("breakthroughs:cabalbt#3")

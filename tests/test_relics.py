@@ -22,6 +22,7 @@ from src.core import (
     control,
     economy,
     exhaust,
+    offer_inputs,
     payment,
     planet_stats,
     relic_actions,
@@ -670,14 +671,50 @@ def test_neuraloop_replaces_the_revealed_objective(registry: StaticDataRegistry)
 def test_titan_prototype_gives_trade_good_or_structure(registry: StaticDataRegistry) -> None:
     state = _state(registry, ["titanprototype"])
     new_state, implemented = relic_cards.play_relic(
-        state, registry, "p1", "titanprototype",
-        {"player": "p2", "placement": "none", "planets": [], "trade_goods": 0},
+        state, registry, "p1", "titanprototype", {"player": "p2", "placement_p2": "none"},
     )
     assert implemented
     assert new_state.players["p2"].trade_goods == 1
     assert new_state.players["p1"].exhausted_relics == ["titanprototype"]
     row = relic_cards.playability(new_state, registry, "p1")[0]
     assert row["playable"] is False  # agent wyczerpany
+
+
+def test_titan_prototype_form_per_chosen_player(registry: StaticDataRegistry) -> None:
+    """Only the CHOSEN player's answer is asked (``when``), and their payment only unless they
+    decline - not one mixed list of every player's structures plus an always-visible payment."""
+    state = _state(registry, ["titanprototype"])
+    state.players["p2"].trade_goods = 3
+    inputs = relic_actions.form(state, registry, "p1", "titanprototype")["inputs"]
+    by_key = {i["key"]: i for i in inputs}
+    assert by_key["placement_p2"]["when"] == {"key": "player", "in": ["p2"]}
+    assert by_key["planets_p2"]["when"] == {"key": "placement_p2", "not_in": ["none"]}
+    assert by_key["planets_p2"]["payment"]["tradeGoods"] == "trade_goods_p2"
+    assert by_key["trade_goods_p2"]["when"] == {"key": "placement_p2", "not_in": ["none"]}
+    assert all(o["value"].startswith("p2|") for o in by_key["placement_p2"]["options"][1:])
+    # Declining hides the payment; the bots' minimal answer (first player, decline) is legal.
+    assert offer_inputs.validate_params(inputs, {"player": "p2", "placement_p2": "none"}) == {
+        "player": "p2", "placement_p2": "none"}
+    minimal = offer_inputs.minimal_params(inputs)
+    assert minimal == {"player": "p1", "placement_p1": "none"}
+    relic_cards.play_relic(state, registry, "p1", "titanprototype", minimal)
+    # A structure: the chosen player's planet and payment (3 trade goods here).
+    structure = by_key["placement_p2"]["options"][1]["value"]
+    _owner, planet, kind = structure.split("|")
+    new_state, _ = relic_cards.play_relic(state, registry, "p1", "titanprototype", {
+        "player": "p2", "placement_p2": structure, "planets_p2": [], "trade_goods_p2": 3,
+    })
+    position = next(p for p, s in new_state.systems.items() if planet in s.planet_owners)
+    assert new_state.systems[position].planet_units[planet]["p2"].get(kind) == 1
+    assert new_state.players["p2"].trade_goods == 0
+    with pytest.raises(ValueError, match="valid option"):  # another player's structure
+        relic_cards.play_relic(state, registry, "p1", "titanprototype", {
+            "player": "p1", "placement_p1": structure, "trade_goods_p1": 0,
+        })
+    with pytest.raises(ValueError, match="at least 3"):
+        relic_cards.play_relic(state, registry, "p1", "titanprototype", {
+            "player": "p2", "placement_p2": structure, "trade_goods_p2": 1,
+        })
 
 
 def test_maw_of_worlds_purges_exhausts_planets_and_grants_any_technology(

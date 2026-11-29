@@ -268,6 +268,9 @@ def test_military_support_na_poczatku_tury_sola(registry: StaticDataRegistry) ->
     assert after.players["p1"].strategic_cc == strategic - 1
     assert _infantry(after, "p2") == 2
     assert "ms" in after.players["p1"].private.promissory_notes
+    # Planet options carry a planet ref: picked on the map, card on click.
+    form = sol.support_inputs(state, registry, "p2")[0]["options"]
+    assert form[1]["meta"]["ref"] == {"kind": "planet", "id": "industrex"}
 
 
 def test_military_support_poza_poczatkiem_tury(registry: StaticDataRegistry) -> None:

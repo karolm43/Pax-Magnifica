@@ -3,8 +3,12 @@ import {
   IconCards,
   IconCpu,
   IconDiamond,
+  IconHourglassHigh,
+  IconLock,
+  IconPlayerPlayFilled,
   IconTarget,
   IconTicket,
+  IconTrash,
 } from "@tabler/icons-react";
 import { useFactionColors } from "@/hooks/useFactionColors";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
@@ -14,6 +18,7 @@ import { getSecretObjectiveData } from "@/entities/lookup/secretObjectives";
 import { getPromissoryNoteData } from "@/entities/lookup/promissoryNotes";
 import { getRelicData } from "@/entities/lookup/relics";
 import { CardLore } from "@/shared/ui/DetailsCard/CardLore";
+import { DetailsCard } from "@/shared/ui/DetailsCard";
 import { getExploration } from "@/entities/lookup/explorations";
 import { RelicCard } from "@/domains/player/components/Relic/RelicCard";
 import { ActionCardDetailsCard } from "@/domains/cards/components/ActionCardDetailsCard";
@@ -120,20 +125,43 @@ export function CardDetails({
   if (tab === "actions" && frontier) {
     const card = getExploration(id);
     return (
-      <div style={{ maxWidth: 320, padding: 14, whiteSpace: "pre-line" }}>
-        <b>{card?.name ?? id}</b>
-        <p style={{ margin: "8px 0 0" }}>{card?.text ?? ""}</p>
+      <DetailsCard width={300} color="teal">
+        <DetailsCard.Title title={card?.name ?? id} type="Frontier card" />
+        <DetailsCard.Section content={card?.text ?? ""} />
         <CardLore kind="exploration" id={id} />
-      </div>
+      </DetailsCard>
     );
   }
-  if (tab === "actions") return <ActionCardDetailsCard actionCardId={id} />;
+  // Hand dock: quick-play view (name + window + text; phase and lore on demand).
+  if (tab === "actions") return <ActionCardDetailsCard actionCardId={id} quick />;
   if (tab === "secrets") return <SecretObjectiveCard secretId={id} />;
   if (tab === "relics") return <RelicCard relicId={id} />;
   return <PromissoryNoteCard promissoryNoteId={id} />;
 }
 
-/** Jeden kafelek karty w wachlarzu: rewers + nazwa + znacznik; klik = podgląd, drag = zagranie. */
+/** What a tile can do right now: one quiet glyph + tag line, no animation. */
+type CardState = "playable" | "reaction" | "locked" | "discard" | "passive";
+
+const STATE_ICON: Partial<Record<CardState, typeof IconCards>> = {
+  playable: IconPlayerPlayFilled,
+  reaction: IconHourglassHigh,
+  locked: IconLock,
+  discard: IconTrash,
+};
+
+const STATE_LABEL: Record<CardState, string> = {
+  playable: "Playable now",
+  reaction: "Window open now",
+  locked: "Not now",
+  discard: "Discard",
+  passive: "Passive",
+};
+
+/**
+ * One compact card chip in the fan: small card-back thumbnail + 2-line name + state/tag line;
+ * click = quick view, drag = play. Playable chips are full-contrast with an accent edge, locked
+ * ones muted with a lock glyph (reason in the tooltip and the quick view).
+ */
 export function HandCard({
   tab,
   id,
@@ -159,7 +187,7 @@ export function HandCard({
   relicTag?: string;
   /** Relikt pasywny: działa sam, nie ma co zagrywać (nie przyciemniamy go jak zablokowanej karty). */
   passive?: boolean;
-  /** Okno reakcji tej karty jest otwarte TERAZ (RULES.md 54.8) - karta miga. */
+  /** Okno reakcji tej karty jest otwarte TERAZ (RULES.md 54.8) - static amber marker (the actionable row is in DecisionCenter). */
   reaction?: boolean;
   /** Brak = tylko podgląd (zakładka Player): karty nie da się podnieść. */
   onDragChange?: (cardId: string | null) => void;
@@ -176,6 +204,18 @@ export function HandCard({
     (discardable === true || (playableTab && play?.playable === true));
   const locked =
     !discardable && playableTab && !passive && play !== undefined && !play.playable;
+  // ONE visible state per tile (quiet glyph before the tag line); the reason is in the tooltip.
+  const state: CardState | undefined = discardable
+    ? "discard"
+    : canDrag
+      ? reaction
+        ? "reaction"
+        : "playable"
+      : locked
+        ? "locked"
+        : passive
+          ? "passive"
+          : undefined;
   const hint = discardable
     ? `${name} - drag onto the discard pile or click and choose Discard (hand limit)`
     : canDrag
@@ -186,9 +226,14 @@ export function HandCard({
       ? `${name} - can't be played now: ${play?.reason ?? "not available"}`
       : passive
         ? `${name} - passive, works on its own`
-        : name;
+        : tag
+          ? `${name} - ${tag}`
+          : name;
   const tone =
     ownerRgb ?? TABS.find((t) => t.key === tab)?.tone ?? "148, 163, 184";
+  const StateIcon = state ? STATE_ICON[state] : undefined;
+  const tagText =
+    state === "reaction" ? STATE_LABEL.reaction : (tag ?? (state ? STATE_LABEL[state] : undefined));
   return (
     // Wrapper (nie sam <button>) jest elementem przeciąganym: Firefox nie przeciąga przycisków.
     <div
@@ -217,11 +262,16 @@ export function HandCard({
           style={{ "--hk": tone } as CSSProperties}
           data-open={open || undefined}
           data-tinted={ownerRgb ? true : undefined}
+          data-state={state}
           data-playable={canDrag || undefined}
           data-discard={discardable || undefined}
           data-reaction={(canDrag && reaction) || undefined}
           data-locked={locked || undefined}
           onClick={() => setOpen((v) => !v)}
+          // The full name is the accessible name (the tile clamps it to 2 lines); the state
+          // and its reason are the description (tooltip).
+          aria-label={name}
+          aria-expanded={open}
           title={hint}
         >
           <span
@@ -231,40 +281,57 @@ export function HandCard({
           />
           <span className={styles.cardMeta}>
             <b className={styles.cardName}>{name}</b>
-            {tag && <small className={styles.cardTag}>{tag}</small>}
+            {tagText && (
+              <small className={styles.cardTag}>
+                {StateIcon && (
+                  <StateIcon size={10} className={styles.cardStateIcon} aria-hidden="true" />
+                )}
+                <span className={styles.cardTagText}>{tagText}</span>
+              </small>
+            )}
           </span>
         </button>
       </SmoothPopover.Target>
       <SmoothPopover.Dropdown p={0}>
         <CardDetails tab={tab} id={id} frontier={frontier} />
-        {((canDrag && onPlay) || onReveal) && (
-          <div className={styles.cardActions}>
-            {canDrag && onPlay && (
-              <button
-                type="button"
-                className={styles.cardPlayBtn}
-                data-discard={discardable || undefined}
-                onClick={() => {
-                  setOpen(false);
-                  onPlay();
-                }}
-              >
-                {discardable ? `Discard ${name}` : `Play ${name}`}
-              </button>
+        {((locked && play?.reason) || (canDrag && onPlay) || onReveal) && (
+          <div className={styles.cardFooter}>
+            {locked && play?.reason && (
+              <p className={styles.cardLockReason}>
+                <IconLock size={12} aria-hidden="true" />
+                <span>Can't be played now: {play.reason}</span>
+              </p>
             )}
-            {onReveal && (
-              <button
-                type="button"
-                className={styles.cardPlayBtn}
-                data-reveal
-                title="Show this card to every player (it stays in your hand)"
-                onClick={() => {
-                  setOpen(false);
-                  onReveal();
-                }}
-              >
-                Reveal to all players
-              </button>
+            {((canDrag && onPlay) || onReveal) && (
+              <div className={styles.cardActions}>
+                {onReveal && (
+                  <button
+                    type="button"
+                    className={styles.cardPlayBtn}
+                    data-reveal
+                    title="Show this card to every player (it stays in your hand)"
+                    onClick={() => {
+                      setOpen(false);
+                      onReveal();
+                    }}
+                  >
+                    Reveal to all players
+                  </button>
+                )}
+                {canDrag && onPlay && (
+                  <button
+                    type="button"
+                    className={styles.cardPlayBtn}
+                    data-discard={discardable || undefined}
+                    onClick={() => {
+                      setOpen(false);
+                      onPlay();
+                    }}
+                  >
+                    {discardable ? `Discard ${name}` : `Play ${name}`}
+                  </button>
+                )}
+              </div>
             )}
           </div>
         )}

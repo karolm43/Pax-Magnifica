@@ -114,9 +114,15 @@ export function describeOption(
   }
   const value = typeof option.value === "string" ? option.value : null;
   if (!value) return null;
+  // A bare value is only a component id when the label starts with that component's name: a word
+  // value ("reinforcements" = "From reinforcements") must not turn into the action card
+  // "Reinforcements". Without ``meta.ref`` the label is the only evidence.
+  const label = option.label.toLowerCase();
   for (const kind of DESCRIBED_KINDS) {
     const hint = hintFor(kind, value);
-    if (hint) return { ref: { kind, id: value }, hint };
+    if (hint && (!hint.name || label.startsWith(hint.name.toLowerCase()) || label === value)) {
+      return { ref: { kind, id: value }, hint };
+    }
   }
   return null;
 }

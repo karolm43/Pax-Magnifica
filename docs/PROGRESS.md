@@ -39,41 +39,6 @@ Older, completed blocks (Phase 1 → blocks of 2026-11-25) are in `PROGRESS_ARCH
 > Full history of completed blocks with details: `PROGRESS_ARCHIWUM.md`.
 
 
-## B18 · The Nomad (RULES.md 62.21) (2026-11-27)
-
-- All 14 components (`core/hooks/factions/nomad.py`, coverage 14/14): The Company (data: 3 agents), Future Sight
-  (vote or rider prediction → 1 TG), Memoria I/II (flagship-only movement adjacency to mech systems), Temporal
-  Command Suite (ready any agent — JR-XS455-O too — + a granted transaction), Field Marshal Mercer (end of any
-  turn: that player moves up to 2 ground forces onto their planets in the system activated this turn), The
-  Thundarian (window use in any combat: rolls discarded, back to the Roll Dice step), Artuno the Betrayer (TG from
-  the supply onto the card, paid out when it readies), Navarch Feng (free flagship), Ahk-Syl Siven Time Warp
-  (flagship + its cargo leave command-token systems this round), The Cavalry (1 ship fights as the Nomad
-  flagship, returns at combat end), Quantum Manipulator (mech in space cancels hits on ships), Thunder's Paradox.
-- New central points: `movement.unit_extra_adjacent` (`movement_paths._neighbors_for_move` gets the moving
-  `base_type`), `production.free_types` (`order_cost` + `freeTypes` in the production view), `combat.champion`
-  (`CombatUnit.champion_*`: dice bonus segment, own AFB roll, sustain), `combat.hit_shields`
-  (`battle_units.hit_shields` / `assign_units`: shield rows only sustain, also against AFB / directed hits; bot
-  `legal._assign_hits` uses them), `battle.roll_step_open` / `rewind_roll_step` (+ `COMBAT_STEP/START` roll_dice,
-  resume `roll`), `economy.gain_trade_goods(from_supply=)` + `stash_on_leader` / `release_from_leader`
-  (`PlayerState.leader_trade_goods`, leader `tgCount`), `exhaust.ready_leader` / `ready_all_leaders` fire
-  `COMPONENT_READIED/AFTER`, `leaders.exhaust_announced`, `transaction.grant_pair` (no neighbour / active player /
-  per-turn limit), `GameState.turn_active_system` + `position` in `TURN/END`, `base_type` ctx of
-  `movement.ignore_own_command_token` (flagship as carrier in `move_fleet` T4, capacity checked).
-- Cross fixes: Duranium Armor no longer repairs a ground force in the space area (Eidolon Maximum still does);
-  Gravleash Maneuvers may move its bonus after The Thundarian (`F_letnev/gravleash-maneuvers/8`).
-- Frontend: Time Warp board FX (`NomadFxMarks.tsx`: rewinding chronometer + ghost hexes over the flagship,
-  hourglass + opening chrono-lock on command-token systems; static sweep, flash, quake, reversed sound cues);
-  battle window shield rows / champion tag / "rolls undone" log; production "Navarch Feng" discount; Activity
-  `leader_tg`; God-Mode "Trade goods on <leader>".
-- Tests: `tests/factions/test_nomad.py` (36), `test_flows_nomad.py` (6, harness gained an optional third player),
-  `test_activity.py`, vitest `nomadFx`, `NomadFxMarks`, `describeActivity.nomad`, `battleAssign.nomad`.
-  Statuses: 15 F_nomad entries (`na` with reasons; `gap`: Emergency Repairs repairs a Cavalry-damaged ship).
-- ⚠️ ASSUMPTIONS for the user (RULES.md 62.21): Mercer's "active system" = the system activated that turn, Auto =
-  move nothing; TCS transaction grant lasts until the phase ends; hero purged on use (effect to round end);
-  Cavalry "combat value" includes the ×2 dice, champion is the last of its group to die, Auto = worst group;
-  Thunder's Paradox Auto = first ready own agent / first exhausted agent. A combat roll with no hits opens no
-  assignment, so The Thundarian cannot rewind it.
-
 ## Decision boxes: one frame, no clipping, two widths (frontend)
 
 - `DecisionCenter` cards ("Available now", "Window open now" / "Window closed", trading-table invite) now render
@@ -478,3 +443,22 @@ those files), ruff, mypy; frontend `tsc`, eslint (changed files), vitest (62 fil
 - Auto-passed players now read "You've passed (the engine passes for you when no card in your hand can react
   here)" instead of a bare "not reacting" — the Pass button is shown only to players who hold a playable card (54.11).
 - Tests: `useWindowCountdown.test.ts`, `ReactionPauseBanner.test.tsx`. Frontend only (R54.13 note).
+
+## Decision forms: "A or B" branches, dependent fields; decluttered hand + DecisionCenter (2026-11-29)
+
+- Schema (`core/offer_inputs`, R56.5b): `exclusive_group` (one decision, exactly one branch answered, no
+  "Do not ..." options) and `when_in` / `when_not_in` (field hidden, unvalidated and unsent until an earlier answer
+  matches). Playability gate (`has_legal_answer`, also action cards), bots (`minimal_params`, `param_variants`) and
+  the UI (`activeInputs` / `exclusiveSiblings`, "or" divider in `DecisionFields`) read the same structure.
+- Audit: `scripts/audit_offer_inputs.py` -> `docs/AUDIT_OFFER_INPUTS.md` (293 input functions, 288 executed on
+  synthetic games). Fixed: Brilliance (exclusive), I48S, Rearmament Agreement, Awaken, N'orr Supremacy (`when`),
+  JR-XS455-O (per chosen player placement + payment widget), Al'raith Ix Ianovar (two map picks instead of
+  4 from/to fields; ⚠️ ASSUMPTION identical tokens -> pairing irrelevant), Reparations (field per taker),
+  Rescue (`unit_at`), Military Support (planet `ref`).
+- UI: hand cards = compact chips (2-line name, category edge, playable / locked / reaction state, no pulse),
+  quick-play popover without lore (behind "Phase & lore"); DecisionCenter hidden when idle, "Required" on top,
+  "Optional" (reactions, available now) collapsible (`DecisionColumn`); DecisionFrame clamps text over 160 chars
+  to 2 lines, notes collapsed. `describeOption` no longer turns a plain value ("reinforcements") into a card.
+- Tests: `test_offer_inputs_structure.py`, per-form tests next to each component, `useActionCard.test.ts`,
+  `DecisionFields.test.tsx`, `DecisionFrame.test.tsx`, `DecisionColumn.test.tsx`, `HandCard.test.tsx`; `/dev/ui`
+  section "Decision Center & Hand".

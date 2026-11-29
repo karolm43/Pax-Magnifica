@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { IconChevronDown, IconChevronUp } from "@tabler/icons-react";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
 import {
   ComponentInfoButton,
   type ComponentRef,
 } from "@/domains/cards/components/ComponentInfo";
+import { RulesText } from "@/domains/player/components/PlayerTab/board/RulesText";
 import styles from "./DecisionFrame.module.css";
 import { DECISION_ZONE } from "@/hooks/useDecisionZone";
 
@@ -14,8 +15,14 @@ import { DECISION_ZONE } from "@/hooks/useDecisionZone";
  */
 export const DECISION_WIDTH = { standard: 460, wide: 560 } as const;
 
-/** Opisy krótsze niż tyle znaków pokazujemy w całości (bez „more”). */
-export const LONG_TEXT = 420;
+/**
+ * Texts longer than this (~2 lines of the frame) start collapsed to 2 lines with a
+ * "Show full text" toggle; the full card is also behind the ⓘ button (``infoRef``).
+ */
+export const LONG_TEXT = 160;
+
+/** Notes shown up front; the rest wait behind a "N more notes" toggle (warnings always show). */
+const NOTES_SHOWN = 1;
 
 /** Czy zdarzenie klawiatury trafia w pole, które samo obsługuje Enter/Esc (formularz, przycisk). */
 export function isInteractiveTarget(target: EventTarget | null): boolean {
@@ -76,6 +83,11 @@ export type DecisionFrameProps = {
    * (oferta) - pozostałe karty podają `false`, żeby jeden Enter nie odpalił kilku akcji.
    */
   shortcuts?: boolean;
+  /**
+   * Secondary row (DecisionCenter "Optional" section): starts collapsed to the header + one
+   * summary line; a click (or the chevron) expands the full frame with its fields and buttons.
+   */
+  collapsible?: boolean;
 };
 
 /**
@@ -112,13 +124,17 @@ export function DecisionFrame({
   busy = false,
   embedded = false,
   shortcuts = true,
+  collapsible = false,
 }: DecisionFrameProps) {
   const [showText, setShowText] = useState(false);
+  const [showNotes, setShowNotes] = useState(false);
+  const [collapsed, setCollapsed] = useState(collapsible);
+  const textId = useId();
   // Skróty czytają najnowszy stan bez ponownego podpinania nasłuchu.
   const latest = useRef({ onUse, canUse, onSkip, busy });
   latest.current = { onUse, canUse, onSkip, busy };
   useEffect(() => {
-    if (!shortcuts) return;
+    if (!shortcuts || collapsed) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
       if (isInteractiveTarget(event.target)) return;
@@ -133,11 +149,66 @@ export function DecisionFrame({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [embedded, shortcuts]);
+  }, [embedded, shortcuts, collapsed]);
 
   const long = (text?.length ?? 0) > LONG_TEXT;
-  const keys = shortcuts && !embedded;
+  // A collapsed row's frame has no Enter/Esc (its buttons are not even shown).
+  const keys = shortcuts && !embedded && !collapsed;
   const hasActions = Boolean(onNeverAsk || onSkip || secondary || onUse);
+  const shownNotes = showNotes ? notes : notes.slice(0, NOTES_SHOWN);
+  const hiddenNotes = notes.length - NOTES_SHOWN;
+  const titleText = typeof title === "string" ? title : ariaLabel;
+  // Collapsed row: a click anywhere outside its own controls expands it (mouse convenience;
+  // the chevron button is the accessible control).
+  const expandOnClick = (event: MouseEvent<HTMLElement>) => {
+    if (!collapsed) return;
+    if ((event.target as HTMLElement).closest("button, a, input, select, textarea, [data-no-expand]")) return;
+    setCollapsed(false);
+  };
+  if (collapsed) {
+    const summary = typeof subtitle === "string" && subtitle ? subtitle : text;
+    return (
+      <section
+        className={styles.frame}
+        data-collapsed
+        data-tone={tone}
+        title={hint}
+        {...DECISION_ZONE}
+        role="group"
+        aria-label={ariaLabel}
+        onClick={expandOnClick}
+      >
+        <FrameHead
+          icon={icon}
+          kind={kind}
+          ownerId={ownerId}
+          title={title}
+          infoRef={infoRef}
+          infoName={infoName}
+          required={required}
+          queued={queued}
+          toggle={
+            <button
+              type="button"
+              className={styles.toggle}
+              aria-expanded={false}
+              aria-label={`Show details: ${titleText}`}
+              title="Show details"
+              onClick={() => setCollapsed(false)}
+            >
+              <IconChevronDown size={14} aria-hidden="true" />
+            </button>
+          }
+        />
+        {summary && <p className={styles.summary}>{summary}</p>}
+        {warnings.map((warning) => (
+          <p key={warning} className={styles.warn}>
+            {warning}
+          </p>
+        ))}
+      </section>
+    );
+  }
   return (
     <section
       className={styles.frame}
@@ -149,45 +220,47 @@ export function DecisionFrame({
       role="group"
       aria-label={ariaLabel}
     >
-      <header className={styles.head}>
-        {icon && <span className={styles.icon}>{icon}</span>}
-        <span className={styles.titleBox}>
-          {(kind || ownerId) && (
-            <small className={styles.kind}>
-              {kind}
-              {ownerId && (
-                <>
-                  {kind ? " · " : ""}
-                  <PlayerTag playerId={ownerId} size={13} />
-                </>
-              )}
-            </small>
-          )}
-          <span className={styles.titleRow} data-no-drag>
-            {typeof title === "string" ? <b className={styles.title}>{title}</b> : title}
-            {infoRef && (
-              <ComponentInfoButton componentRef={infoRef} name={infoName ?? (typeof title === "string" ? title : (typeof kind === "string" ? kind : "component"))} />
-            )}
-          </span>
-        </span>
-        {required && <span className={styles.tag} data-tone="required">Required</span>}
-        {queued > 0 && <span className={styles.tag}>+{queued} more</span>}
-      </header>
+      <FrameHead
+        icon={icon}
+        kind={kind}
+        ownerId={ownerId}
+        title={title}
+        infoRef={infoRef}
+        infoName={infoName}
+        required={required}
+        queued={queued}
+        toggle={
+          collapsible ? (
+            <button
+              type="button"
+              className={styles.toggle}
+              aria-expanded
+              aria-label={`Hide details: ${titleText}`}
+              title="Hide details"
+              onClick={() => setCollapsed(true)}
+            >
+              <IconChevronUp size={14} aria-hidden="true" />
+            </button>
+          ) : undefined
+        }
+      />
 
       {subtitle && <p className={styles.subtitle}>{subtitle}</p>}
 
       {text && (
         <div className={styles.textBlock}>
-          <p className={styles.text} data-open={showText || !long || undefined}>
-            {text}
-          </p>
+          <div id={textId} className={styles.textBox} data-open={showText || !long || undefined}>
+            <RulesText text={text} className={styles.text} />
+          </div>
           {long && (
             <button
               type="button"
               className={styles.more}
+              aria-expanded={showText}
+              aria-controls={textId}
               onClick={() => setShowText((open) => !open)}
             >
-              {showText ? "less" : "more"}
+              {showText ? "Show less" : "Show full text"}
               {showText ? (
                 <IconChevronUp size={12} aria-hidden="true" />
               ) : (
@@ -199,11 +272,28 @@ export function DecisionFrame({
       )}
 
       {children}
-      {notes.map((note) => (
+      {shownNotes.map((note) => (
         <p key={note} className={styles.note}>
           {note}
         </p>
       ))}
+      {hiddenNotes > 0 && (
+        <button
+          type="button"
+          className={styles.more}
+          aria-expanded={showNotes}
+          onClick={() => setShowNotes((open) => !open)}
+        >
+          {showNotes
+            ? "Fewer notes"
+            : `${hiddenNotes} more note${hiddenNotes === 1 ? "" : "s"}`}
+          {showNotes ? (
+            <IconChevronUp size={12} aria-hidden="true" />
+          ) : (
+            <IconChevronDown size={12} aria-hidden="true" />
+          )}
+        </button>
+      )}
       {warnings.map((warning) => (
         <p key={warning} className={styles.warn}>
           {warning}
@@ -241,5 +331,49 @@ export function DecisionFrame({
         </footer>
       )}
     </section>
+  );
+}
+
+/** Header row: icon, kind chip (+ owner), title with ⓘ, Required / "+N more", optional toggle. */
+function FrameHead({
+  icon,
+  kind,
+  ownerId,
+  title,
+  infoRef,
+  infoName,
+  required,
+  queued,
+  toggle,
+}: Pick<
+  DecisionFrameProps,
+  "icon" | "kind" | "ownerId" | "title" | "infoRef" | "infoName" | "required"
+> & { queued: number; toggle?: ReactNode }) {
+  return (
+    <header className={styles.head}>
+      {icon && <span className={styles.icon}>{icon}</span>}
+      <span className={styles.titleBox}>
+        {(kind || ownerId) && (
+          <small className={styles.kind}>
+            {kind}
+            {ownerId && (
+              <>
+                {kind ? " · " : ""}
+                <PlayerTag playerId={ownerId} size={13} />
+              </>
+            )}
+          </small>
+        )}
+        <span className={styles.titleRow} data-no-drag>
+          {typeof title === "string" ? <b className={styles.title}>{title}</b> : title}
+          {infoRef && (
+            <ComponentInfoButton componentRef={infoRef} name={infoName ?? (typeof title === "string" ? title : (typeof kind === "string" ? kind : "component"))} />
+          )}
+        </span>
+      </span>
+      {required && <span className={styles.tag} data-tone="required">Required</span>}
+      {queued > 0 && <span className={styles.tag}>+{queued} more</span>}
+      {toggle}
+    </header>
   );
 }

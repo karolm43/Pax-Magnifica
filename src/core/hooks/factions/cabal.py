@@ -81,6 +81,8 @@ _RIFT_CAPTURE_ON = 3  # Dimensional Anchor: „on a 1-3, capture that unit”
 _FREE_SMALL = 2  # That Which Molds Flesh: „Up to 2 of those units”
 _RIFTS_TO_UNLOCK = 3  # „Have units in 3 gravity rifts.”
 _INGRESS_MOVES = 2  # „move up to 2 ingress tokens”
+_FROM_KEY = "tokens"  # systems whose ingress token moves
+_TO_KEY = "rifts"  # gravity rifts receiving them
 _NONE = "none"
 _CARGO = ("fighter", "infantry", "mech")
 # Typy, które mogą trafić na arkusz (bez struktur) - kolejność = wyświetlanie.
@@ -536,22 +538,36 @@ def _ingress_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) ->
     )
 
 
+def _str_list(value: Any) -> list[str]:
+    if value is None:
+        return []
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise ValueError("Choose systems on the map (a list of positions).")
+    return list(value)
+
+
 def ingress_inputs(
     state: GameState, _registry: Any, _player_id: str, _ctx: Mapping[str, Any] | None = None
 ) -> list[dict[str, Any]]:
-    sources = [oi.option(_NONE, "Do not move")] + [
+    """Up to 2 ingress tokens (systems clicked on the map), then as many gravity rifts (map).
+
+    Ingress tokens are identical, so which token lands in which rift does not matter - two map
+    picks instead of ``from_N`` / ``to_N`` slot pairs with "Do not move". Picking no token moves
+    none; the rift field appears only after a token is picked (``when``)."""
+    sources = [
         oi.option(p, f"Ingress token in system {p}", meta={"position": p})
         for p in _ingress_systems(state)
     ]
-    targets = [oi.option(_NONE, "Do not move")] + [
+    targets = [
         oi.option(p, f"Gravity rift in system {p}", meta={"position": p})
         for p in _rift_targets(state)
     ]
-    inputs: list[dict[str, Any]] = []
-    for n in range(1, _INGRESS_MOVES + 1):
-        inputs.append(oi.choice(f"from_{n}", f"Ingress token {n}: move from", sources))
-        inputs.append(oi.choice(f"to_{n}", f"Ingress token {n}: move to", targets))
-    return inputs
+    most = min(_INGRESS_MOVES, len(sources), len(targets))
+    return [
+        oi.multi(_FROM_KEY, "Ingress tokens to move (up to 2)", sources, 0, most),
+        oi.multi(_TO_KEY, "Gravity rifts to move them into (one per token)", targets, 1, most,
+                 when=oi.when_not_in(_FROM_KEY, [])),
+    ]
 
 
 @on_event(
@@ -567,18 +583,24 @@ def ingress_offer(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> N
 def move_ingress(
     state: GameState, _registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
 ) -> None:
-    """…move up to 2 ingress tokens into systems that contain gravity rifts."""
-    moves = []
-    for n in range(1, _INGRESS_MOVES + 1):
-        src = str(params.get(f"from_{n}") or _NONE)
-        dst = str(params.get(f"to_{n}") or _NONE)
-        if (src == _NONE) != (dst == _NONE):
-            raise ValueError("Choose both the ingress token and the gravity rift.")
-        if src != _NONE:
-            moves.append((src, dst))
+    """…move up to 2 ingress tokens into systems that contain gravity rifts.
+
+    ``tokens`` = systems whose ingress token moves, ``rifts`` = as many gravity rifts (each
+    receives one token; tokens are identical, so the pairing is irrelevant)."""
+    sources = _str_list(params.get(_FROM_KEY))
+    rifts = _str_list(params.get(_TO_KEY))
+    if len(sources) != len(rifts):
+        raise ValueError("Choose one gravity rift for each ingress token you move.")
+    if len(sources) > _INGRESS_MOVES or len(set(sources)) != len(sources) or len(set(rifts)) != len(
+        rifts
+    ):
+        raise ValueError(f"Move up to {_INGRESS_MOVES} different ingress tokens into different "
+                         "gravity rifts.")
+    moves = list(zip(sources, rifts, strict=True))
+    tokens, open_rifts = set(_ingress_systems(state)), set(_rift_targets(state))
+    if any(src not in tokens or dst not in open_rifts for src, dst in moves):
+        raise ValueError("Move an ingress token into a gravity rift without one.")
     for src, dst in moves:
-        if src not in _ingress_systems(state) or dst not in _rift_targets(state):
-            raise ValueError("Move an ingress token into a gravity rift without one.")
         state.systems[src].ingress_token = False
         board_graph.ensure_system(state, dst).ingress_token = True
     active_effects.remove_by_key(state, INGRESS_WINDOW, owner=player_id)

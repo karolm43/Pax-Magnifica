@@ -402,8 +402,9 @@ def agent_inputs(
     inputs = [oi.choice("infantry", "Infantry to replace with a mech", options)]
     if board_reinforcements.needs_board_source(state, decider, "mech"):
         sources = _source_options(state, registry, decider, "mech")
+        # Only after an infantry is picked: "Keep the infantry" needs no mech at all.
         inputs.append(oi.choice("source", "No mech left in reinforcements - take one from the "
-                                "board", sources))
+                                "board", sources, when=oi.when_not_in("infantry", _NONE)))
     return inputs
 
 

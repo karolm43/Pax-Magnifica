@@ -281,3 +281,15 @@
   font-variant-numeric: tabular-nums slashed-zero;
   font-feature-settings: "zero" 1, "tnum" 1;
 }
+
+/* Hand dock demo: card chips wrap like the dock fan. */
+.handRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 640px;
+  padding: 10px;
+  border: 1px solid var(--ds-h14);
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--ds-ground) 92%, transparent);
+}

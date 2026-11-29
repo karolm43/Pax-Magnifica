@@ -3,7 +3,13 @@
  * czego oczekuje silnik (wartość opcji, merge słownika, listy, liczby, zakresy).
  */
 import { describe, it, expect } from "vitest";
-import { buildActionCardParams, type ActionCardInput } from "@/api/useActionCard";
+import {
+  activeInputs,
+  buildActionCardParams,
+  exclusiveSiblings,
+  hasNoLegalOption,
+  type ActionCardInput,
+} from "@/api/useActionCard";
 
 const planet: ActionCardInput = {
   key: "planet",
@@ -114,5 +120,63 @@ describe("buildActionCardParams - płatność", () => {
       params: { planets: [], trade_goods: 2 },
       ready: true,
     });
+  });
+});
+
+describe("form structure: A-or-B branches and dependent fields", () => {
+  const branches: ActionCardInput[] = [
+    { ...planet, exclusive: "g" },
+    {
+      key: "player",
+      kind: "choice",
+      label: "Player",
+      hint: "",
+      merge: false,
+      exclusive: "g",
+      options: [{ id: "p2", value: "p2", label: "Sol" }],
+    },
+  ];
+  const dependent: ActionCardInput[] = [
+    {
+      key: "source",
+      kind: "choice",
+      label: "Mech from",
+      hint: "",
+      merge: false,
+      options: [
+        { id: "none", value: null, label: "Do not place a mech" },
+        { id: "reinf", value: "reinforcements", label: "Reinforcements" },
+      ],
+    },
+    { ...planet, when: { key: "source", not_in: [null] } },
+  ];
+
+  it("exactly one branch answered; the other stays out of the params", () => {
+    expect(buildActionCardParams(branches, {}).ready).toBe(false);
+    expect(buildActionCardParams(branches, { player: "p2" })).toEqual({
+      params: { player: "p2" },
+      ready: true,
+    });
+    expect(buildActionCardParams(branches, { planet: "jord", player: "p2" }).ready).toBe(false);
+    expect(exclusiveSiblings(branches, "planet")).toEqual(["player"]);
+  });
+
+  it("a dependent field applies only when its condition holds", () => {
+    expect(activeInputs(dependent, {}).map((i) => i.key)).toEqual(["source"]);
+    expect(buildActionCardParams(dependent, { source: "none" })).toEqual({
+      params: { source: null },
+      ready: true,
+    });
+    expect(buildActionCardParams(dependent, { source: "reinf" }).ready).toBe(false);
+    expect(buildActionCardParams(dependent, { source: "reinf", planet: "jord" }).params).toEqual({
+      source: "reinforcements",
+      planet: "jord",
+    });
+  });
+
+  it("playability gate: one branch with options is enough, dependent fields don't block", () => {
+    expect(hasNoLegalOption([branches[0], { ...planet, key: "player", exclusive: "g", options: [] }])).toBe(false);
+    expect(hasNoLegalOption([dependent[0], { ...planet, options: [], when: dependent[1].when }])).toBe(false);
+    expect(hasNoLegalOption([{ ...planet, options: [] }])).toBe(true);
   });
 });

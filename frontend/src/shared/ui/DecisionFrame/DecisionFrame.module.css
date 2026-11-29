@@ -1,8 +1,8 @@
 /* Wspólna rama okna decyzji (DecisionFrame): oferty, użycie kart/technologii/liderów. */
 .frame {
   display: grid;
-  gap: 8px;
-  padding: 12px 14px;
+  gap: 6px;
+  padding: 10px 12px;
   border-radius: 14px;
   border: 1px solid var(--ds-edge-accent);
   background: var(--ds-deck);
@@ -88,23 +88,64 @@
   color: var(--ds-ink-hi);
 }
 
-/* Tekst komponentu normalnym kolorem (nie wyszarzony). */
-.text {
-  margin: 0;
-  font-size: 12px;
+/* Tekst komponentu: rules text in the body face (`RulesText`), normal colour. A long text is
+   clamped to 2 lines until "Show full text"; the full card is also behind ⓘ. */
+.textBlock .text {
+  font-size: 12.5px;
   line-height: 1.4;
   color: var(--ds-ink);
+  text-shadow: none;
+}
+
+.textBox:not([data-open]) .text {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
 }
 
-.text[data-open] {
-  display: block;
-  -webkit-line-clamp: unset;
-  line-clamp: unset;
+/* Collapsed row (DecisionCenter "Optional"): header + one summary line. */
+.frame[data-collapsed] {
+  gap: 2px;
+  padding: 7px 10px;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.35);
+  animation: none;
+}
+
+.frame[data-collapsed] .title {
+  font-size: 13.5px;
+}
+
+.summary {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ds-ink-lo);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Expand / collapse chevron of a collapsible row. */
+.toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--ds-ink-lo);
+  background: transparent;
+  border: 0;
+  border-radius: var(--ds-radius-sm, 6px);
+  cursor: pointer;
+}
+
+.toggle:hover {
+  color: var(--ds-ink-hi);
+  background: var(--ds-h10);
 }
 
 .more {
@@ -123,11 +164,17 @@
   color: var(--ds-ink-hi);
 }
 
+.more:focus-visible,
+.toggle:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
 .note {
   margin: 0;
   font-size: 12px;
-  line-height: 1.4;
-  color: var(--ds-ink);
+  line-height: 1.35;
+  color: var(--ds-ink-lo);
 }
 
 .warn {
@@ -148,8 +195,8 @@
   align-items: center;
   justify-content: flex-end;
   gap: 6px 8px;
-  margin: 0 -14px -12px;
-  padding: 8px 14px 12px;
+  margin: 0 -12px -10px;
+  padding: 6px 12px 10px;
   border-radius: 0 0 14px 14px;
   background: linear-gradient(to bottom, transparent, var(--ds-deck) 8px);
 }
@@ -259,6 +306,12 @@
     windowPulse 1.6s ease-in-out 180ms infinite;
 }
 
+/* A reaction window stays the ONE strong (pulsing) signal also as a collapsed row: it closes
+   with the next game step. The hand dock only marks the card statically. */
+.frame[data-tone="window"][data-collapsed] {
+  animation: windowPulse 1.6s ease-in-out infinite;
+}
+
 .frame[data-tone="window"] .icon,
 .frame[data-tone="window"] .kind {
   color: rgb(250, 204, 21);
@@ -317,7 +370,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .frame,
-  .frame[data-tone="window"] {
+  .frame[data-tone="window"],
+  .frame[data-tone="window"][data-collapsed] {
     animation: none;
   }
 }

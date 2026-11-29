@@ -364,7 +364,7 @@ def test_jr_is_an_agent_that_readies_in_the_status_phase(registry: StaticDataReg
     state = _state(registry, ["titanprototype"])
     new_state, _ = relic_cards.play_relic(
         state, registry, "p1", "titanprototype",
-        {"player": "p1", "placement": "none", "planets": [], "trade_goods": 0},
+        {"player": "p1", "placement_p1": "none"},
     )
     assert new_state.players["p1"].exhausted_relics == ["titanprototype"]
     exhaust.ready_all_relics(new_state, "p1")  # jak w finalize_status (gotowość agentów)

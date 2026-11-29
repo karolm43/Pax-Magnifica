@@ -16,6 +16,7 @@ from src.core import (
     movement,
     neighbors,
     objectives,
+    offer_inputs,
     retreat,
     rules_hooks,
     space_cannon,
@@ -603,16 +604,26 @@ def test_rearmament_mech_from_the_board_when_reinforcements_empty(
     state.systems["101"].planet_units = {_planet(state, "p1"): {"p1": {"mech": 4}}}
     assert board_reinforcements.needs_board_source(state, "p1", "mech")
     fields = agendas_directives._rearm_inputs(state, registry, "p1", {})
-    assert [f["key"] for f in fields] == ["planet", "source"]
-    assert "auto" not in fields[1]  # "Do not place" is an explicit option, no "Auto"
-    assert "none" in [o["value"] for o in fields[1]["options"]]
-    pick = next(o for o in fields[1]["options"] if o["value"] != "none")
+    # Source FIRST; the home planet only when a mech is actually taken (``when``).
+    assert [f["key"] for f in fields] == ["source", "planet"]
+    assert fields[1]["when"] == {"key": "source", "not_in": ["none"]}
+    assert "auto" not in fields[0]  # "Do not place" is an explicit option, no "Auto"
+    assert "none" in [o["value"] for o in fields[0]["options"]]
+    assert offer_inputs.validate_params(fields, {"source": "none"}) == {"source": "none"}
+    minimal = offer_inputs.minimal_params(fields)
+    assert minimal == {"source": "none"}  # bots: declining is legal (cannot be forced)
+    pick = next(o for o in fields[0]["options"] if o["value"] != "none")
     assert pick["meta"]["unit"] == "mech" and pick["meta"]["planet"]  # clicked on the map
     source = pick["value"]
     agendas_directives._rearm_for(state, "p1", {"params": {"planet": homes[0], "source": source}})
     assert state.systems["201"].planet_units[homes[0]]["p1"] == {"mech": 1}
     assert state.systems["101"].planet_units[_planet(state, "p1")]["p1"] == {"mech": 3}
     assert not state.damaged_units if hasattr(state, "damaged_units") else True
+    with pytest.raises(ValueError, match="home system"):  # a mech taken needs a home planet
+        agendas_directives._rearm_for(state, "p1", {"params": {"source": source}})
+    before = state.clone()
+    agendas_directives._rearm_for(state, "p1", {"params": {"source": "none"}})  # declined
+    assert state.systems == before.systems
 
 
 @ruling("C_agendas/rearmament-agreement/3")

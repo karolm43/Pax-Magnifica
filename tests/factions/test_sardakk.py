@@ -470,6 +470,24 @@ def test_przelom_badanie_ze_skipem(registry: StaticDataRegistry) -> None:
     assert "aida" in after.players["p1"].exhausted_technologies
 
 
+def test_przelom_skipy_tylko_przy_badaniu(registry: StaticDataRegistry) -> None:
+    """Skips depend on the reward (``when``): hidden after a command token is picked."""
+    from src.core import offer_inputs as oi
+
+    state = _state()
+    state.players["p1"].breakthrough_unlocked = True
+    state.players["p1"].technologies = ["aida"]
+    inputs = sardakk.supremacy_inputs(state, registry, "p1", {})
+    assert inputs[1]["key"] == "skips"
+    assert inputs[1]["when"] == {
+        "key": "reward", "not_in": ["cc:tactical", "cc:fleet", "cc:strategic"]}
+    assert oi.validate_params(inputs, {"reward": "cc:fleet", "skips": ["aida"]}) == {
+        "reward": "cc:fleet"}  # hidden field dropped
+    assert oi.validate_params(inputs, {"reward": "tech:dd2", "skips": ["aida"]})["skips"] == [
+        "aida"]
+    assert oi.minimal_params(inputs) == {"reward": "cc:tactical"}  # bots: legal default
+
+
 def test_przelom_bez_wygranej_nic(registry: StaticDataRegistry) -> None:
     state = _state()
     state.players["p1"].breakthrough_unlocked = True

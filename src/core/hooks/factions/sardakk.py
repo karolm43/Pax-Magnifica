@@ -605,9 +605,11 @@ def supremacy_inputs(
         for relic in technology.ignore_prerequisite_relics(state, player_id)
     ]
     if skips and any(o["value"].startswith("tech:") for o in options):
+        # Skips matter only for research: hidden after a command token is picked.
+        tokens = [o["value"] for o in options if o["value"].startswith("cc:")]
         inputs.append(oi.multi(
             "skips", "Skips: exhaust to ignore a prerequisite (research only)",
-            skips, 0, len(skips),
+            skips, 0, len(skips), when=oi.when_not_in("reward", *tokens) if tokens else None,
         ))
     return inputs
 

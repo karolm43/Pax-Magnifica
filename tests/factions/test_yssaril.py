@@ -423,7 +423,7 @@ def test_ssruu_kopiuje_jr_xs455_o(registry: StaticDataRegistry) -> None:
     row = _row(state, registry, titan)  # the copy shows up in the Yssaril's Relics tab
     assert row["copied_by"] == yssaril.AGENT and row["playable"] and not row["exhausted"]
     after, implemented = relic_cards.play_relic(
-        state, registry, "p1", titan, {"player": "p1", "placement": "none"}
+        state, registry, "p1", titan, {"player": "p1", "placement_p1": "none"}
     )
     assert implemented and after.players["p1"].trade_goods == 1  # declined: 1 trade good
     assert after.players["p1"].leader_states[yssaril.AGENT] == leaders.EXHAUSTED
@@ -437,7 +437,7 @@ def test_ssruu_kopiuje_jr_xs455_o(registry: StaticDataRegistry) -> None:
     readied.players["p1"].leader_states[yssaril.AGENT] = leaders.PURGED
     with pytest.raises(ValueError, match="do not have"):
         relic_cards.play_relic(readied, registry, "p1", titan,
-                               {"player": "p1", "placement": "none"})
+                               {"player": "p1", "placement_p1": "none"})
 
 
 @ruling("F_yssaril/ssruu/4")

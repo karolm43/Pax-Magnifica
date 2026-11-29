@@ -536,6 +536,26 @@ def test_i48s_mech_z_planszy(registry: StaticDataRegistry) -> None:
     assert state.systems["102"].planet_units[THIBAH]["p2"]["mech"] == 1
 
 
+def test_i48s_zrodlo_mecha_tylko_po_wyborze_piechoty(registry: StaticDataRegistry) -> None:
+    """The board source is asked only after an infantry is picked (``when``), never after
+    "Keep the infantry"; the bots' minimal answer is accepted."""
+    from src.core import offer_inputs as oi
+
+    state = _agent_state()
+    state.systems["103"].planet_units = {TARMANN: {"p2": {"mech": 4}}}
+    l1z1x.i48s(state, "p1", _ACT)
+    inputs = l1z1x.agent_inputs(state, registry, "p2", {})
+    assert inputs[1]["when"] == {"key": "infantry", "not_in": ["none"]}
+    assert oi.validate_params(inputs, {"infantry": "none"}) == {"infantry": "none"}
+    with pytest.raises(ValueError):
+        oi.validate_params(inputs, {"infantry": THIBAH})  # a swap needs the mech's source
+    minimal = oi.minimal_params(inputs)
+    assert minimal == {"infantry": THIBAH, "source": f"103|{TARMANN}"}
+    l1z1x.i48s_swap(state, "p1", {"player": "p1", "target": "p2",
+                                  "params": oi.validate_params(inputs, minimal)})
+    assert state.systems["102"].planet_units[THIBAH]["p2"]["mech"] == 1
+
+
 def test_i48s_rezygnacja_i_brak_piechoty(registry: StaticDataRegistry) -> None:
     state = _agent_state()
     l1z1x.i48s(state, "p1", _ACT)

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { DecisionFrame } from "./DecisionFrame";
+import { DecisionFrame, LONG_TEXT } from "./DecisionFrame";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -100,5 +100,76 @@ describe("DecisionFrame", () => {
     expect(frame.querySelector("footer")).toBeNull();
     expect(screen.getByTestId("icon")).toBeTruthy();
     expect(screen.getByText("At the start of combat")).toBeTruthy();
+  });
+
+  it("długi tekst: domyślnie 2 linie, „Show full text” rozwija i zwija", () => {
+    const text = "When another player activates a system that contains your units, ".repeat(4);
+    expect(text.length).toBeGreaterThan(LONG_TEXT);
+    expect(LONG_TEXT).toBeLessThanOrEqual(160);
+    render(<DecisionFrame ariaLabel="Decision: X" title="X" text={text} />);
+    const toggle = screen.getByRole("button", { name: "Show full text" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const box = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+    expect(box).not.toHaveAttribute("data-open");
+    fireEvent.click(toggle);
+    expect(screen.getByRole("button", { name: "Show less" })).toHaveAttribute("aria-expanded", "true");
+    expect(box).toHaveAttribute("data-open");
+    const clamp = /\.textBox:not\(\[data-open\]\) \.text\s*\{([^}]*)\}/.exec(frameCss)?.[1] ?? "";
+    expect(clamp).toMatch(/line-clamp:\s*2/);
+  });
+
+  it("krótki tekst bez przełącznika", () => {
+    render(<DecisionFrame ariaLabel="Decision: X" title="X" text="Draw 1 action card." />);
+    expect(screen.getByText("Draw 1 action card.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show full text" })).toBeNull();
+  });
+
+  it("notatki kompaktowe: pierwsza widoczna, reszta pod przełącznikiem; ostrzeżenia zawsze", () => {
+    render(
+      <DecisionFrame
+        ariaLabel="Decision: X"
+        title="X"
+        notes={["First note.", "Second note.", "Third note."]}
+        warnings={["Exhausted."]}
+      />,
+    );
+    expect(screen.getByText("First note.")).toBeInTheDocument();
+    expect(screen.queryByText("Second note.")).toBeNull();
+    expect(screen.getByText("Exhausted.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "2 more notes" }));
+    expect(screen.getByText("Second note.")).toBeInTheDocument();
+    expect(screen.getByText("Third note.")).toBeInTheDocument();
+  });
+
+  it("collapsible: wiersz (nagłówek + 1 linia) bez pól i przycisków, rozwija się kliknięciem", () => {
+    const onUse = vi.fn();
+    render(
+      <DecisionFrame
+        ariaLabel="Available now: X"
+        kind="Available now"
+        title="X"
+        text="After you win a combat, you may do the thing."
+        onUse={onUse}
+        useLabel="Use X"
+        shortcuts={false}
+        collapsible
+      >
+        <input aria-label="pole" />
+      </DecisionFrame>,
+    );
+    const frame = screen.getByRole("group", { name: "Available now: X" });
+    expect(frame).toHaveAttribute("data-collapsed");
+    expect(screen.getByText("After you win a combat, you may do the thing.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Use X" })).toBeNull();
+    expect(screen.queryByLabelText("pole")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show details: X" }));
+    expect(frame).not.toHaveAttribute("data-collapsed");
+    fireEvent.click(screen.getByRole("button", { name: "Use X" }));
+    expect(onUse).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Hide details: X" }));
+    expect(screen.queryByRole("button", { name: "Use X" })).toBeNull();
+    // A click on the collapsed row itself expands it too.
+    fireEvent.click(screen.getByText("After you win a combat, you may do the thing."));
+    expect(screen.getByRole("button", { name: "Use X" })).toBeInTheDocument();
   });
 });

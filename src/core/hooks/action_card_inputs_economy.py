@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from src.core import economy, payment, technology
+from src.core import offer_inputs as oi
 from src.core.components import ComponentCategory
 from src.core.fleet_pool import unit_name
 from src.core.game_state import GameState
@@ -74,8 +75,9 @@ def arch_expedition_inputs(
 def brilliance_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[Input]:
-    """Dwa wybory zamiast jednej mieszanej listy: planeta = klik NA MAPIE (decyzja użytkownika:
-    nigdy lista planet), przełom = chip gracza. Gracz wskazuje JEDNO z nich, drugie „Do not…”."""
+    """"Ready a planet OR give a breakthrough" = ONE decision (``exclusive_group``): the planet
+    is clicked on the MAP (user decision: never a planet list), the player is a chip. Exactly
+    one branch is answered, the other key is omitted; a lone legal branch is a plain field."""
     planets = [
         _option(planet, _planet_label(state, registry, planet), ref=("planet", planet))
         for planet in targets.specialty_planets_owned(state, registry, player_id)
@@ -92,18 +94,12 @@ def brilliance_inputs(
                 ref=("breakthrough", found.id) if found is not None else None,
             )
         )
-    inputs: list[Input] = []
-    if planets:
-        if players:
-            planets.append(_option(None, "Do not ready a planet (give a breakthrough)", "none"))
-        inputs.append(_choice("planet", "Planet with a technology specialty to ready", planets))
-    if players:
-        if planets:
-            players.append(_option(None, "Do not give a breakthrough (ready a planet)", "none"))
-        inputs.append(_choice("player", "Player who gains their breakthrough", players))
-    if not inputs:  # brak celu - wymagany wybór bez opcji blokuje kartę (zagrywalność)
-        inputs.append(_choice("planet", "Planet with a technology specialty to ready", []))
-    return inputs
+    # No target at all: the first (empty) branch stays, so the playability gate blocks the card.
+    return oi.exclusive_group(
+        "brilliance",
+        _choice("planet", "Planet with a technology specialty to ready", planets),
+        _choice("player", "Player who gains their breakthrough", players),
+    )
 
 
 @register_effect_inputs("action_cards:divert_funding")

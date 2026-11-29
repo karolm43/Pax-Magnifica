@@ -592,31 +592,40 @@ _NO_SOURCE = "none"
 def _rearm_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str, _ctx: Mapping[str, Any]
 ) -> list[Input]:
+    """Home planet for the mech (map). Reinforcements empty: FIRST where the mech comes from
+    (a mech clicked on the map, or "Do not place" - the ability cannot force the removal); the
+    home planet is asked only when a mech is actually taken (``when``)."""
     planets = _home_planets(state, registry, player_id)
-    options = [_option(p, _planet_label(state, registry, p)) for p in planets]
-    inputs = [_choice("planet", "Home planet for the mech", options)]
+    options = [_option(p, _planet_label(state, registry, p), ref=("planet", p)) for p in planets]
+    planet = _choice("planet", "Home planet for the mech", options)
     if planets and board_reinforcements.needs_board_source(state, player_id, "mech"):
         sources = board_reinforcements.map_source_options(state, registry, player_id, "mech")
         if sources:
-            # Mech clicked on the map, or "Do not place" (the ability cannot force the removal).
-            inputs.append(oi.choice(
-                "source", "No mech in your reinforcements - take one from the board?",
-                [_option(_NO_SOURCE, "Do not place a mech"), *sources],
-                "Click your mech on the map (systems without your command token).",
-            ))
-    return inputs
+            planet["when"] = oi.when_not_in("source", _NO_SOURCE)
+            return [
+                oi.choice(
+                    "source", "No mech in your reinforcements - take one from the board?",
+                    [_option(_NO_SOURCE, "Do not place a mech"), *sources],
+                    "Click your mech on the map (systems without your command token).",
+                ),
+                planet,
+            ]
+    return [planet]
 
 
 @on_outcome("rearmament", outcome="for", decide=True, inputs=_rearm_inputs,
             label="Rearmament Agreement")
 def _rearm_for(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
     params = _params(ctx)
-    planet = str(params.get("planet") or "")
-    if planet not in _home_planets(state, _registry(), pid):
-        return
+    homes = _home_planets(state, _registry(), pid)
+    if not homes:
+        return  # no planet in the home system (C_agendas rearmament 1)
     source = str(params.get("source") or _NO_SOURCE)
     if board_reinforcements.needs_board_source(state, pid, "mech") and source == _NO_SOURCE:
         return  # rezerwa pusta, a gracz nie zdejmuje mecha z planszy
+    planet = str(params.get("planet") or "")
+    if planet not in homes:
+        raise ValueError("Choose a planet you control in your home system ('planet').")
     board_reinforcements.place_unit(
         state, system_of_planet(state, planet), planet, pid, "mech",
         source=None if source == _NO_SOURCE else source,

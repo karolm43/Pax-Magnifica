@@ -6964,3 +6964,38 @@ PRESENTATION layer (nothing in rules). User writes texts themselves; I provided 
 ## Home tile swap keeps the stat area in place
 
 - Singularity Reactor on a home tile moved the 3 stat hexes; they now stay at `PlayerState.seat_position`.
+
+## B18 · The Nomad (RULES.md 62.21) (2026-11-27)
+
+- All 14 components (`core/hooks/factions/nomad.py`, coverage 14/14): The Company (data: 3 agents), Future Sight
+  (vote or rider prediction → 1 TG), Memoria I/II (flagship-only movement adjacency to mech systems), Temporal
+  Command Suite (ready any agent — JR-XS455-O too — + a granted transaction), Field Marshal Mercer (end of any
+  turn: that player moves up to 2 ground forces onto their planets in the system activated this turn), The
+  Thundarian (window use in any combat: rolls discarded, back to the Roll Dice step), Artuno the Betrayer (TG from
+  the supply onto the card, paid out when it readies), Navarch Feng (free flagship), Ahk-Syl Siven Time Warp
+  (flagship + its cargo leave command-token systems this round), The Cavalry (1 ship fights as the Nomad
+  flagship, returns at combat end), Quantum Manipulator (mech in space cancels hits on ships), Thunder's Paradox.
+- New central points: `movement.unit_extra_adjacent` (`movement_paths._neighbors_for_move` gets the moving
+  `base_type`), `production.free_types` (`order_cost` + `freeTypes` in the production view), `combat.champion`
+  (`CombatUnit.champion_*`: dice bonus segment, own AFB roll, sustain), `combat.hit_shields`
+  (`battle_units.hit_shields` / `assign_units`: shield rows only sustain, also against AFB / directed hits; bot
+  `legal._assign_hits` uses them), `battle.roll_step_open` / `rewind_roll_step` (+ `COMBAT_STEP/START` roll_dice,
+  resume `roll`), `economy.gain_trade_goods(from_supply=)` + `stash_on_leader` / `release_from_leader`
+  (`PlayerState.leader_trade_goods`, leader `tgCount`), `exhaust.ready_leader` / `ready_all_leaders` fire
+  `COMPONENT_READIED/AFTER`, `leaders.exhaust_announced`, `transaction.grant_pair` (no neighbour / active player /
+  per-turn limit), `GameState.turn_active_system` + `position` in `TURN/END`, `base_type` ctx of
+  `movement.ignore_own_command_token` (flagship as carrier in `move_fleet` T4, capacity checked).
+- Cross fixes: Duranium Armor no longer repairs a ground force in the space area (Eidolon Maximum still does);
+  Gravleash Maneuvers may move its bonus after The Thundarian (`F_letnev/gravleash-maneuvers/8`).
+- Frontend: Time Warp board FX (`NomadFxMarks.tsx`: rewinding chronometer + ghost hexes over the flagship,
+  hourglass + opening chrono-lock on command-token systems; static sweep, flash, quake, reversed sound cues);
+  battle window shield rows / champion tag / "rolls undone" log; production "Navarch Feng" discount; Activity
+  `leader_tg`; God-Mode "Trade goods on <leader>".
+- Tests: `tests/factions/test_nomad.py` (36), `test_flows_nomad.py` (6, harness gained an optional third player),
+  `test_activity.py`, vitest `nomadFx`, `NomadFxMarks`, `describeActivity.nomad`, `battleAssign.nomad`.
+  Statuses: 15 F_nomad entries (`na` with reasons; `gap`: Emergency Repairs repairs a Cavalry-damaged ship).
+- ⚠️ ASSUMPTIONS for the user (RULES.md 62.21): Mercer's "active system" = the system activated that turn, Auto =
+  move nothing; TCS transaction grant lasts until the phase ends; hero purged on use (effect to round end);
+  Cavalry "combat value" includes the ×2 dice, champion is the last of its group to die, Auto = worst group;
+  Thunder's Paradox Auto = first ready own agent / first exhausted agent. A combat roll with no hits opens no
+  assignment, so The Thundarian cannot rewind it.

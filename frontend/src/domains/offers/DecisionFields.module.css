@@ -695,3 +695,34 @@
   outline: 2px solid var(--ds-accent, #2563eb);
   outline-offset: 1px;
 }
+
+/* "A or B" decision (``exclusive``): branches stacked, separated by a hairline "or". Once a
+   branch is answered the others dim - still clickable to change your mind. */
+.branch {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.or {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ds-ink-lo, var(--ds-ink));
+}
+
+.or::before,
+.or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--ds-h22);
+}
+
+.form:has(.branch[data-answered]) .branch:not([data-answered]) > .field {
+  opacity: 0.55;
+}

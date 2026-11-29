@@ -455,6 +455,7 @@ def the_silver_flame(
 _TITAN = "titanprototype"
 _TITAN_COST = 3  # „spend 3 resources”
 _DECLINE = "none"
+_PLACEMENT = "placement"
 
 # "JR-XS455-O is an agent" (C_relics jrxs455o 1): Ssruu may copy it (1.2, RULES.md 62.22).
 relic_actions.declare_agent_relic(_TITAN)
@@ -475,41 +476,56 @@ def _titan_blocker(state: GameState, registry: StaticDataRegistry, player_id: st
 def titan_prototype_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[dict[str, Any]]:
-    """Gracz, jego odpowiedź (struktura albo odmowa) i płatność zasobami.
+    """Player, then ONLY that player's answer (structure on their planet - map - or decline) and,
+    unless they decline, their payment of 3 resources (``when``: one field set per player).
 
-    ⚠ ZAŁOŻENIE: decyzję wskazanego gracza podaje formularz (tryb lokalny / ustalenie przy stole);
-    silnik waliduje, że płatność i planeta należą do wskazanego gracza.
+    ⚠ ZAŁOŻENIE (decyzja użytkownika 2026-11-28, RULES.md 59): decyzję wskazanego gracza podaje
+    formularz; silnik waliduje, że płatność i planeta należą do wskazanego gracza.
     """
     del player_id
     players = [
         oi.option(pid, card_labels.describe_player(state, registry, pid)) for pid in state.players
     ]
-    placements = [oi.option(_DECLINE, "Decline - that player gains 1 trade good")]
-    planets: list[dict[str, Any]] = []
-    max_tg = 0
+    inputs = [oi.choice("player", "Player who is offered the structure", players)]
     for pid in state.players:
-        who = card_labels.describe_player(state, registry, pid)
+        placements = [oi.option(_DECLINE, "Decline - that player gains 1 trade good")]
         for planet, structures in placeable_structures(state, pid).items():
             for structure in structures:
-                placements.append(
-                    oi.option(
-                        f"{pid}|{planet}|{structure}",
-                        f"{who}: {unit_name(state, registry, pid, structure)} on "
-                        f"{card_labels.planet_name(registry, planet)}",
-                        meta=oi.unit_at(state, pid, structure, planet=planet),
-                    )
-                )
-        for planet, value in payment.ready_planet_values(state, registry, pid, "resources").items():
-            planets.append(
-                oi.option(planet, f"{who}: {card_labels.planet_name(registry, planet)} ({value})")
-            )
-        max_tg = max(max_tg, state.players[pid].trade_goods)
-    return [
-        oi.choice("player", "Player who is offered the structure", players),
-        oi.choice("placement", "Their answer", placements),
-        oi.multi("planets", "Planets they exhaust (3 resources)", planets, 0, len(planets)),
-        oi.number("trade_goods", "Trade goods they spend", 0, max_tg),
-    ]
+                placements.append(oi.option(
+                    f"{pid}|{planet}|{structure}",
+                    f"{unit_name(state, registry, pid, structure)} on "
+                    f"{card_labels.planet_name(registry, planet)}",
+                    meta=oi.unit_at(state, pid, structure, planet=planet),
+                ))
+        answer = f"{_PLACEMENT}_{pid}"
+        inputs.append(oi.choice(answer, "Their answer", placements,
+                                when=oi.when_in("player", pid)))
+        ready = payment.ready_planet_values(state, registry, pid, "resources")
+        planets = [
+            oi.option(planet, f"{card_labels.planet_name(registry, planet)} ({value})")
+            for planet, value in ready.items()
+        ]
+        paid = oi.multi(f"planets_{pid}", "Planets they exhaust (3 resources)", planets, 0,
+                        len(planets), when=oi.when_not_in(answer, _DECLINE))
+        inputs.append(oi.as_payment(paid, ready, "resources", _TITAN_COST, f"trade_goods_{pid}"))
+        inputs.append(oi.number(f"trade_goods_{pid}", "Trade goods they spend", 0,
+                                state.players[pid].trade_goods,
+                                when=oi.when_not_in(answer, _DECLINE)))
+    return inputs
+
+
+def _titan_answer(params: Mapping[str, Any], target: str) -> tuple[Any, dict[str, Any]]:
+    """The chosen player's answer and payment: per-player keys of the form
+    (``placement_<pid>``, ``planets_<pid>``, ``trade_goods_<pid>``) or the plain keys."""
+    key = f"{_PLACEMENT}_{target}"
+    if key in params:
+        return params[key], {
+            "planets": params.get(f"planets_{target}", []),
+            "trade_goods": params.get(f"trade_goods_{target}", 0),
+        }
+    return params.get(_PLACEMENT), {
+        "planets": params.get("planets", []), "trade_goods": params.get("trade_goods", 0),
+    }
 
 
 @register_effect("relics:titanprototype")
@@ -526,7 +542,10 @@ def jr_xs455_o(
     target = _text(params, "player", "Choose a player.")
     if target not in state.players:
         raise ValueError("Choose a player at the table ('player').")
-    placement = _text(params, "placement", "Choose their answer.")
+    raw_placement, paid_with = _titan_answer(params, target)
+    if not isinstance(raw_placement, str) or not raw_placement:
+        raise ValueError("Choose their answer.")
+    placement = raw_placement
     # Another player's JR-XS455-O copied by Ssruu exhausts Ssruu, not the relic (C_relics
     # jrxs455o 1.2, RULES.md 62.22).
     proxy = relic_actions.relic_proxy(state, player_id, _TITAN)
@@ -548,7 +567,7 @@ def jr_xs455_o(
     owner, planet, structure = placement.split("|")
     if owner != target or structure not in STRUCTURE_LIMIT_PER_PLANET:
         raise ValueError("The structure must be placed by the chosen player ('placement').")
-    planets, trade_goods = payment.parse_payment(dict(params))
+    planets, trade_goods = payment.parse_payment(paid_with)
     paid = payment.validate_payment(state, registry, target, "resources", planets, trade_goods)
     if paid < _TITAN_COST:
         raise ValueError(f"Spend at least {_TITAN_COST} resources (chosen: {paid}).")

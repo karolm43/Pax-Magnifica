@@ -124,7 +124,7 @@ def drop_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[dict[str, Any]]:
     options = [
-        oi.option(f"{position}|{planet}", _planet_name(registry, planet))
+        oi.option(f"{position}|{planet}", _planet_name(registry, planet), ref=("planet", planet))
         for position, planet in _controlled(state, player_id)
     ]
     return [
@@ -376,7 +376,7 @@ def support_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[dict[str, Any]]:
     options = [oi.option(_NONE, "Do not place")] + [
-        oi.option(f"{position}|{planet}", _planet_name(registry, planet))
+        oi.option(f"{position}|{planet}", _planet_name(registry, planet), ref=("planet", planet))
         for position, planet in _controlled(state, player_id)
     ]
     return [oi.choice("planet", "Place 2 infantry on", options)]

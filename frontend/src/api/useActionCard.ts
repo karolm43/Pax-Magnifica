@@ -18,7 +18,21 @@ export type ActionCardOption = {
   meta?: Record<string, unknown>;
 };
 
-type InputBase = { key: string; label: string; hint: string };
+/**
+ * Field applies only when an EARLIER field is answered with one of ``in`` (option values, not
+ * ids) / with anything but ``not_in`` (``core/offer_inputs.when_in``). Hidden = not validated
+ * and left out of the parameters.
+ */
+export type InputCondition = { key: string; in?: unknown[]; not_in?: unknown[] };
+
+type InputBase = {
+  key: string;
+  label: string;
+  hint: string;
+  /** Branch of an "A or B" decision: exactly one input of the group is answered. */
+  exclusive?: string;
+  when?: InputCondition;
+};
 
 export type ActionCardInput =
   | (InputBase & {
@@ -60,6 +74,55 @@ export type ActionCardInput =
   /** „Zbadaj technologię”: pełne okno badania (``TechnologyOverlay``) z opisem ``research``. */
   | (InputBase & { kind: "research"; research: Record<string, unknown> });
 
+/** Option VALUE an answer stands for (choice id -> value; numbers as they are). */
+function answerValue(input: ActionCardInput, value: FormValue | undefined): unknown {
+  if (value === undefined || value === null) return undefined;
+  if (input.kind === "choice") return input.options.find((o) => o.id === value)?.value;
+  if (input.kind === "multi") {
+    const ids = Array.isArray(value) ? value : [];
+    return ids.length ? ids.map((id) => input.options.find((o) => o.id === id)?.value) : undefined;
+  }
+  return value;
+}
+
+function answered(value: FormValue | undefined): boolean {
+  return value !== undefined && value !== null && !(Array.isArray(value) && value.length === 0);
+}
+
+/**
+ * Inputs that apply to the current answers: ``when`` conditions evaluated against earlier
+ * (active) fields - the same rule as ``offer_inputs.condition_met`` in the engine.
+ */
+export function activeInputs(
+  inputs: ActionCardInput[],
+  values: Record<string, FormValue>,
+): ActionCardInput[] {
+  const active: ActionCardInput[] = [];
+  const seen = new Map<string, unknown>();
+  for (const input of inputs) {
+    const cond = input.when;
+    if (cond) {
+      if (!seen.has(cond.key)) continue;
+      const v = seen.get(cond.key);
+      if (cond.in && !cond.in.some((x) => x === v)) continue;
+      if (cond.not_in && cond.not_in.some((x) => x === v)) continue;
+    }
+    active.push(input);
+    const v = answerValue(input, values[input.key]);
+    if (v !== undefined || (input.kind === "choice" && answered(values[input.key]))) {
+      seen.set(input.key, v ?? null);
+    }
+  }
+  return active;
+}
+
+/** Keys of the OTHER branches of ``key``'s "A or B" group (cleared when ``key`` is answered). */
+export function exclusiveSiblings(inputs: ActionCardInput[], key: string): string[] {
+  const group = inputs.find((i) => i.key === key)?.exclusive;
+  if (!group) return [];
+  return inputs.filter((i) => i.exclusive === group && i.key !== key).map((i) => i.key);
+}
+
 /** Wejście z opcjami do wyboru (choice / multi / info). */
 function optionCount(input: ActionCardInput): number | null {
   return "options" in input ? input.options.length : null;
@@ -70,11 +133,17 @@ function optionCount(input: ActionCardInput): number | null {
  * reguła co ``action_cards._has_legal_choices`` w silniku.
  */
 export function hasNoLegalOption(inputs: ActionCardInput[]): boolean {
-  return inputs.some((input) => {
+  const enough = (input: ActionCardInput) => {
     const count = optionCount(input);
-    if (count === null) return false;
-    return count < (input.kind === "multi" ? input.min : 1);
-  });
+    return count === null || count >= (input.kind === "multi" ? input.min : 1);
+  };
+  const groups = new Map<string, boolean>();
+  for (const input of inputs) {
+    if (input.when) continue; // dependent: applies only after the controlling answer
+    if (input.exclusive) groups.set(input.exclusive, (groups.get(input.exclusive) ?? false) || enough(input));
+    else if (!enough(input)) return true;
+  }
+  return [...groups.values()].some((ok) => !ok);
 }
 
 export type ActionCardForm = {
@@ -140,8 +209,17 @@ export function buildActionCardParams(
 ): { params: Record<string, unknown>; ready: boolean } {
   const params: Record<string, unknown> = {};
   let ready = true;
-  for (const input of inputs) {
+  const active = activeInputs(inputs, values);
+  // "A or B": exactly one branch answered; the other branches stay out of the parameters.
+  const branches = new Map<string, number>();
+  for (const input of active) {
+    if (!input.exclusive) continue;
+    branches.set(input.exclusive, (branches.get(input.exclusive) ?? 0) + (answered(values[input.key]) ? 1 : 0));
+  }
+  if ([...branches.values()].some((n) => n !== 1)) ready = false;
+  for (const input of active) {
     const value = values[input.key];
+    if (input.exclusive && !answered(value)) continue;
     if (input.kind === "choice") {
       const option = input.options.find((o) => o.id === value);
       if (!option) {
@@ -167,7 +245,7 @@ export function buildActionCardParams(
   }
   // Płatność (planety + TG oznaczone przez backend jako ``payment``): gotowe dopiero, gdy
   // wybrane planety i trade goods pokrywają koszt - inaczej silnik i tak odrzuci odpowiedź.
-  for (const input of inputs) {
+  for (const input of active) {
     if (input.kind !== "multi" || !input.payment) continue;
     const ids = Array.isArray(values[input.key]) ? (values[input.key] as string[]) : [];
     const fromPlanets = input.options

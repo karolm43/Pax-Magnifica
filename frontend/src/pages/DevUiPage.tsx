@@ -31,6 +31,14 @@ import {
   Loader,
 } from "@/ds";
 import { AppModal } from "@/shared/ui/AppModal";
+import { DecisionColumn } from "@/domains/offers/DecisionColumn";
+import { DecisionFields } from "@/domains/offers/DecisionFields";
+import { HandCard } from "@/domains/game-shell/components/BottomHandDock/HandCard";
+import {
+  buildActionCardParams,
+  type ActionCardInput,
+  type FormValue,
+} from "@/api/useActionCard";
 import { DecisionFrame } from "@/shared/ui/DecisionFrame";
 import { Surface } from "@/shared/ui/Surface";
 import { StatusInfo } from "@/shared/ui/StatusInfo/StatusInfo";
@@ -49,6 +57,7 @@ import {
   IconArrowsExchange,
   IconUserStar,
   IconHourglass,
+  IconHourglassHigh,
   IconSettings,
   IconBug,
   IconEye,
@@ -353,6 +362,97 @@ function Swatch({ fill, label }: { fill: string; label: string }) {
 }
 
 // ─── MAIN PAGE ────────────────────────────────────────────────────────────
+// ─── Decision Center & hand demos (static mocks, no game state) ───────────
+/** A row source with nothing to show (no invite, no open window) renders nothing. */
+function NothingPending() {
+  return null;
+}
+
+/** "A or B" (``exclusive``) + a dependent field (``when``): the shape engine offers use. */
+const BRILLIANCE_INPUTS: ActionCardInput[] = [
+  {
+    key: "planet",
+    kind: "choice",
+    label: "Explore a planet",
+    hint: "Click a highlighted planet on the map",
+    merge: false,
+    exclusive: "brilliance",
+    options: [
+      { id: "jord", value: "jord", label: "Jord", meta: { ref: { kind: "planet", id: "jord" } } },
+      { id: "darien", value: "darien", label: "Darien", meta: { ref: { kind: "planet", id: "darien" } } },
+    ],
+  },
+  {
+    key: "player",
+    kind: "choice",
+    label: "Or give it to a player",
+    hint: "",
+    merge: false,
+    exclusive: "brilliance",
+    options: [
+      { id: "p2", value: "p2", label: "The Emirates of Hacan" },
+      { id: "p3", value: "p3", label: "The Barony of Letnev" },
+    ],
+  },
+];
+
+const MECH_INPUTS: ActionCardInput[] = [
+  {
+    key: "source",
+    kind: "choice",
+    label: "Place a mech",
+    hint: "",
+    merge: false,
+    options: [
+      { id: "none", value: null, label: "Do not place a mech" },
+      { id: "reinf", value: "reinforcements", label: "From reinforcements" },
+    ],
+  },
+  {
+    key: "planet",
+    kind: "choice",
+    label: "On which planet",
+    hint: "Click a highlighted planet on the map",
+    merge: false,
+    when: { key: "source", not_in: [null] },
+    options: [
+      { id: "jord", value: "jord", label: "Jord", meta: { ref: { kind: "planet", id: "jord" } } },
+      { id: "darien", value: "darien", label: "Darien", meta: { ref: { kind: "planet", id: "darien" } } },
+    ],
+  },
+];
+
+function FieldsFormDemo({ title, text, inputs }: { title: string; text: string; inputs: ActionCardInput[] }) {
+  const [values, setValues] = useState<Record<string, FormValue>>({});
+  const { ready } = buildActionCardParams(inputs, values);
+  return (
+    <DecisionFrame
+      ariaLabel={`Decision: ${title}`}
+      kind="Faction ability"
+      title={title}
+      text={text}
+      onUse={() => alert(JSON.stringify(values))}
+      useLabel="Confirm"
+      canUse={ready}
+      onSkip={() => setValues({})}
+      skipLabel="Reset"
+      shortcuts={false}
+    >
+      <DecisionFields
+        inputs={inputs}
+        values={values}
+        disabled={false}
+        onChange={(key, next) => setValues((prev) => ({ ...prev, [key]: next }))}
+      />
+    </DecisionFrame>
+  );
+}
+
+const LONG_RULES_TEXT =
+  "When you gain this card, gain 1 victory point. While you have 1 or more victory points from " +
+  "this card, other players can steal this card during their tactical actions. If this card is " +
+  "stolen, the new owner gains 1 victory point and you lose 1 victory point.";
+
 const SECTIONS = [
   { id: "ds-tokens", label: "Design Tokens" },
   { id: "ds-buttons", label: "Buttons" },
@@ -360,6 +460,7 @@ const SECTIONS = [
   { id: "ds-surfaces", label: "Surfaces" },
   { id: "ds-overlays", label: "Overlays / Modals" },
   { id: "game-decision", label: "Decision Frames" },
+  { id: "game-decision-center", label: "Decision Center & Hand" },
   { id: "game-notices", label: "Notices & Alerts" },
   { id: "game-status", label: "Status Chips" },
   { id: "game-modals", label: "Game Modals" },
@@ -913,9 +1014,9 @@ export function DevUiPage() {
                     "the new owner gains 1 victory point and you lose 1 victory point. " +
                     "At the end of the game, if you hold this card, gain 1 additional victory point for each " +
                     "time the card has changed hands (maximum of 3). " +
-                    "This is a very long card text to test the more/less toggle behaviour. " +
+                    "This is a very long card text to test the Show full text toggle. " +
                     "Make sure the collapse works without clipping content and that the button is accessible. " +
-                    "The measurement threshold is LONG_TEXT = 420 characters."
+                    "The threshold is LONG_TEXT = 160 characters (about 2 lines)."
                   }
                   onUse={() => alert("Claim!")}
                   useLabel="Claim relic"
@@ -949,6 +1050,147 @@ export function DevUiPage() {
                   </AppModal>
                 )}
               </ModalLauncher>
+            </Tile>
+          </div>
+        </Section>
+
+        {/* ══════════════════════════════════════════════════════════════
+            6b. DECISION CENTER & HAND
+        ══════════════════════════════════════════════════════════════ */}
+        <Section
+          id="game-decision-center"
+          title="Decision Center & Hand"
+          note="Required on top, optional rows collapsed; compact hand chips"
+        >
+          <div className={styles.grid}>
+            <Tile label="Empty Decision Center (renders nothing)">
+              <div className={styles.frame} style={{ width: 300, minHeight: 40 }}>
+                <DecisionColumn inline required={<NothingPending />} optional={<NothingPending />} />
+              </div>
+            </Tile>
+
+            <Tile label="Required + optional stack">
+              <div style={{ width: 460 }}>
+                <DecisionColumn
+                  inline
+                  onMinimize={() => alert("Minimize")}
+                  required={
+                    <DecisionFrame
+                      ariaLabel="Decision: Assault Cannon"
+                      kind="Technology"
+                      title="Assault Cannon"
+                      required
+                      text="At the start of a space combat in a system that contains 3 or more of your non-fighter ships, your opponent must destroy 1 of their non-fighter ships."
+                      onUse={() => alert("Confirm")}
+                      useLabel="Confirm"
+                      shortcuts={false}
+                    />
+                  }
+                  optional={
+                    <>
+                      <DecisionFrame
+                        ariaLabel="Window open now: Sabotage"
+                        tone="window"
+                        icon={<IconHourglassHigh size={16} aria-hidden="true" />}
+                        kind="Window open now · Action card"
+                        title="Sabotage"
+                        subtitle="When another player plays an action card other than Sabotage"
+                        text="Cancel that action card."
+                        onSkip={() => {}}
+                        skipLabel="Not now"
+                        onUse={() => alert("Play")}
+                        useLabel="Play Sabotage"
+                        shortcuts={false}
+                        collapsible
+                      />
+                      <DecisionFrame
+                        ariaLabel="Available now: Sardakk N'orr hero"
+                        icon={<IconBolt size={16} aria-hidden="true" />}
+                        kind="Available now · Leader"
+                        title="Sh'val, Harbinger"
+                        text="After you move ships into the active system, you may choose 1 other player; that player rolls 1 die for each of their ships in that system."
+                        onSkip={() => {}}
+                        skipLabel="Not now"
+                        onUse={() => alert("Use")}
+                        useLabel="Use Sh'val, Harbinger"
+                        shortcuts={false}
+                        collapsible
+                      />
+                    </>
+                  }
+                />
+              </div>
+            </Tile>
+
+            <Tile label="Long text (2 lines + Show full text) & compact notes">
+              <div className={styles.frame} style={{ width: 380 }}>
+                <DecisionFrame
+                  ariaLabel="Relic: Shard of the Throne"
+                  kind="Relic"
+                  title="Shard of the Throne"
+                  infoRef={{ kind: "relic", id: "shard" }}
+                  text={LONG_RULES_TEXT}
+                  notes={[
+                    "Effect summary: gain 1 victory point.",
+                    "This relic is not automated yet; resolve its effect manually.",
+                  ]}
+                  warnings={["Another player can steal this card."]}
+                  onUse={() => alert("Claim!")}
+                  useLabel="Claim relic"
+                  onSkip={() => {}}
+                  shortcuts={false}
+                />
+              </div>
+            </Tile>
+
+            <Tile label="Hand: playable / locked / reaction / no info">
+              <div className={styles.handRow}>
+                <HandCard
+                  tab="actions"
+                  id="sabo1"
+                  reaction
+                  play={{ playable: true, reason: null }}
+                  onDragChange={() => {}}
+                  onPlay={() => alert("Play")}
+                  onReveal={() => {}}
+                />
+                <HandCard
+                  tab="actions"
+                  id="ancient_trade_routes"
+                  play={{ playable: true, reason: null }}
+                  onDragChange={() => {}}
+                  onPlay={() => alert("Play")}
+                  onReveal={() => {}}
+                />
+                <HandCard
+                  tab="actions"
+                  id="unexpected_strategy"
+                  play={{ playable: false, reason: "It is not your turn" }}
+                  onDragChange={() => {}}
+                  onPlay={() => {}}
+                  onReveal={() => {}}
+                />
+                <HandCard
+                  tab="actions"
+                  id="insub"
+                  play={{ playable: false, reason: "Only at the start of the agenda phase" }}
+                  onDragChange={() => {}}
+                  onReveal={() => {}}
+                />
+                <HandCard tab="secrets" id="dhw" />
+              </div>
+            </Tile>
+
+            <Tile label="A or B decision (exclusive)">
+              <div className={styles.frame} style={{ width: 460 }}>
+                <FieldsFormDemo title="Brilliance" text="Explore a planet you control, or have another player explore it - choose one." inputs={BRILLIANCE_INPUTS} />
+              </div>
+            </Tile>
+
+            <Tile label="Dependent field (when)">
+              <div className={styles.frame} style={{ width: 460 }}>
+                <FieldsFormDemo title="Deploy a mech" text="You may place 1 mech; the planet field appears once a source is chosen." inputs={MECH_INPUTS} />
+              </div>
             </Tile>
           </div>
         </Section>

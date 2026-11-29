@@ -335,6 +335,9 @@ def test_rescue_po_ruchu_przenosi_statek_do_aktywnego_systemu(registry: StaticDa
     assert [o["value"] for o in inputs[0]["options"]] == [
         {"from": "104", "base_type": "destroyer"}
     ]
+    # The ship is picked by clicking its system on the map (unit + position meta).
+    assert inputs[0]["options"][0]["meta"]["unit"] == "destroyer"
+    assert inputs[0]["options"][0]["meta"]["position"] == "104"
     new = _play(moved, registry, "p2", "rescue", {"from": "104", "base_type": "destroyer"})
     assert new.systems["000"].space_units["p2"] == {"cruiser": 1, "destroyer": 1}
     assert "104" not in new.systems or not new.systems["104"].space_units.get("p2")
@@ -516,6 +519,33 @@ def test_reparations_wyczerpuje_planete_zdobywcy_i_odswieza_wlasna(
         _play(state, registry, "p2", "reparations", {**params, "exhaust_planet": ""})
     with pytest.raises(ValueError, match="exhausted planets"):
         _play(state, registry, "p2", "reparations", {**params, "ready_planet": "mr"})
+
+
+def test_reparations_dwoch_zdobywcow_pole_na_zdobywce(registry: StaticDataRegistry) -> None:
+    """Two planets taken by two players: the planet to exhaust is asked only among the planets
+    of the player who took the CHOSEN planet (one field per taker, ``when``)."""
+    from src.core import offer_inputs as oi
+
+    state = _capture_state()
+    state.players["p2"].exhausted_planets = []
+    state.systems["105"] = SystemState(
+        position="105", system_id="20", planet_owners={"vefutii": "p3"}
+    )
+    control.set_planet_control(state, ACTIVE, "mr", "p1")
+    control.set_planet_control(state, "103", "quann", "p3")
+    inputs = action_cards.card_inputs(state, registry, "p2", "reparations")[1]
+    by_key = {i["key"]: i for i in inputs}
+    assert by_key["exhaust_planet_p1"]["when"] == {"key": "planet", "in": ["mr"]}
+    assert by_key["exhaust_planet_p3"]["when"] == {"key": "planet", "in": ["quann"]}
+    assert "wellon" in [o["value"] for o in by_key["exhaust_planet_p1"]["options"]]
+    assert "wellon" not in [o["value"] for o in by_key["exhaust_planet_p3"]["options"]]
+    params = {"planet": "quann", "exhaust_planet_p3": "vefutii", "ready_planet": ""}
+    assert oi.validate_params(inputs, params) == params  # the p1 field is hidden
+    new = _play(state, registry, "p2", "reparations", params)
+    assert "vefutii" in new.players["p3"].exhausted_planets
+    with pytest.raises(ValueError, match="ready planet controlled by that player"):
+        _play(state, registry, "p2", "reparations",
+              {"planet": "quann", "exhaust_planet_p3": "wellon"})
 
 
 def test_reparations_bez_zadnego_celu_jest_zabronione(registry: StaticDataRegistry) -> None:

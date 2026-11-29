@@ -176,28 +176,11 @@
   white-space: nowrap;
 }
 
-/* Okno reakcji otwarte TERAZ dla karty z tej zakładki (RULES.md 54.8) - mija z następnym krokiem. */
+/* Okno reakcji otwarte TERAZ dla karty z tej zakładki (RULES.md 54.8) - mija z następnym krokiem.
+   A STATIC amber edge: the one strong (pulsing) signal is the actionable row in DecisionCenter. */
 .tab[data-reaction] {
   color: var(--ds-ink-hi);
   border-color: rgba(250, 204, 21, 0.75);
-  box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.35), 0 0 12px rgba(250, 204, 21, 0.35);
-  animation: reactionPulse 1.6s ease-in-out infinite;
-}
-
-@keyframes reactionPulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.55);
-  }
-  50% {
-    box-shadow: 0 0 0 6px rgba(250, 204, 21, 0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tab[data-reaction] {
-    animation: none;
-  }
 }
 
 .tabCount {
@@ -242,7 +225,8 @@
   border-top: 1px solid var(--ds-h10, rgba(255, 255, 255, 0.08));
   display: flex;
   flex-direction: column;
-  min-height: 176px;
+  /* Two rows of compact card chips. */
+  min-height: 132px;
 }
 
 /* Empty tab: just the message line instead of the tray's minimum height. */
@@ -258,20 +242,19 @@
    (kafelek .card niżej) - plansza zyskuje ~40 px. */
 @media (max-height: 900px) {
   .body {
-    min-height: 140px;
+    min-height: 116px;
   }
 }
 
-/* Wachlarz kart — pozioma, przewijalna taśma kafelków. */
+/* Wachlarz kart — compact chips wrap into rows (the tray grows instead of scrolling). */
 .fan {
   display: flex;
   flex: 1 0 auto;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
   align-items: flex-start;
-  padding: 8px 10px 8px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
+  align-content: flex-start;
+  padding: 10px 10px 8px;
 }
 
 /* Zakładka „Techs": kafelki technologii (jak w panelu gracza) w grupach. */
@@ -297,80 +280,76 @@
   color: var(--ds-ink-lo);
 }
 
-/* Jeden kafelek karty: rewers (proporcja karty TI4) + nazwa + znacznik. */
+/* One card chip: small card-back thumbnail + 2-line name + state/tag line. The category tone
+   (--hk) is the left accent edge; the card back is a quiet 22 px thumbnail, not the tile. */
 .card {
   --hk: 148, 163, 184;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 7px;
   flex: 0 0 auto;
-  width: 84px;
-  padding: 5px 5px 6px;
+  width: 150px;
+  min-height: 52px;
+  padding: 5px 8px 5px 6px;
   text-align: left;
   color: inherit;
   background:
-    linear-gradient(180deg, rgba(var(--hk), 0.08), transparent 55%),
+    linear-gradient(90deg, rgba(var(--hk), 0.1), transparent 70%),
     var(--ds-field);
-  border: 1px solid rgba(var(--hk), 0.3);
-  border-radius: 8px;
+  border: 1px solid var(--ds-h14);
+  border-left: 3px solid rgba(var(--hk), 0.45);
+  border-radius: 6px;
   cursor: pointer;
   transition:
     transform 120ms ease,
     border-color 120ms ease,
-    box-shadow 120ms ease;
+    box-shadow 120ms ease,
+    opacity 120ms ease;
 }
 
 @media (max-height: 900px) {
   .card {
-    width: 68px;
+    width: 134px;
+    min-height: 46px;
   }
 }
 
 .card:hover,
 .card[data-open] {
-  transform: translateY(-4px);
-  border-color: rgba(var(--hk), 0.7);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  transform: translateY(-2px);
+  border-color: rgba(var(--hk), 0.6);
+  border-left-color: rgb(var(--hk));
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+/* Karta, której okno reakcji jest otwarte TERAZ (RULES.md 54.8): a static amber edge + hourglass
+   tag. No pulse - the actionable, pulsing row is in DecisionCenter (one strong signal). */
+.card[data-reaction][data-playable] {
+  border-color: rgba(250, 204, 21, 0.55);
+  border-left-color: rgb(250, 204, 21);
+}
+
+.card[data-reaction] .cardTag {
+  color: rgb(250, 204, 21);
+  filter: none;
 }
 
 /* Nota w kolorze właściciela: cały kafelek wyraźnie zabarwiony (sama grafika
    rewersu zostaje bez zmian). */
-/* Karta, której okno reakcji jest otwarte TERAZ (RULES.md 54.8): miga, dopóki okno trwa. */
-.card[data-reaction] {
-  border-color: rgb(250, 204, 21);
-  animation: cardReaction 1.1s ease-in-out infinite;
-}
-
-@keyframes cardReaction {
-  0%,
-  100% {
-    box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.6), 0 0 6px rgba(250, 204, 21, 0.35);
-    transform: translateY(0);
-  }
-  50% {
-    box-shadow: 0 0 0 3px rgb(250, 204, 21), 0 0 22px rgba(250, 204, 21, 0.85);
-    transform: translateY(-5px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .card[data-reaction] {
-    animation: none;
-    box-shadow: 0 0 0 3px rgb(250, 204, 21);
-  }
-}
-
 .card[data-tinted] {
   background:
-    linear-gradient(180deg, rgba(var(--hk), 0.45), rgba(var(--hk), 0.2) 70%),
+    linear-gradient(90deg, rgba(var(--hk), 0.4), rgba(var(--hk), 0.14) 75%),
     var(--ds-field);
-  border-color: rgba(var(--hk), 0.75);
+  border-color: rgba(var(--hk), 0.6);
+  border-left-color: rgb(var(--hk));
 }
 
 .card[data-tinted]:hover,
 .card[data-tinted][data-open] {
   border-color: rgb(var(--hk));
   box-shadow:
-    0 8px 20px rgba(0, 0, 0, 0.45),
+    0 6px 16px rgba(0, 0, 0, 0.45),
     0 0 12px rgba(var(--hk), 0.35);
 }
 
@@ -379,11 +358,11 @@
   outline-offset: 2px;
 }
 
-/* Rewers jako „grafika" karty — proporcja ~2.5:3.5. */
+/* Card back as a small thumbnail (~2.5:3.5), only a category cue. */
 .cardArt {
-  width: 100%;
+  width: 22px;
   aspect-ratio: 5 / 7;
-  border-radius: 4px;
+  border-radius: 3px;
   background-position: center;
   background-size: cover;
   /* Nieprzezroczyste podłoże: rewers noty ma przezroczyste tło, a kolor
@@ -394,29 +373,49 @@
 
 .cardMeta {
   display: grid;
-  gap: 1px;
-  margin-top: 4px;
+  gap: 2px;
   min-width: 0;
 }
 
+/* Two lines of the name; the full name is the button's accessible name and tooltip. */
 .cardName {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: var(--weight-title);
   line-height: 1.2;
   color: var(--ds-ink-hi);
+  overflow-wrap: anywhere;
   display: -webkit-box;
-  -webkit-line-clamp: 1;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
+@media (max-height: 900px) {
+  .cardName {
+    font-size: 11.5px;
+  }
+}
+
 .cardTag {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
   font-family: var(--ds-label-font);
   font-size: var(--text-micro, 10px);
   letter-spacing: var(--ds-label-track);
   text-transform: uppercase;
   color: rgb(var(--hk));
   filter: brightness(1.4) saturate(0.7);
+}
+
+.cardStateIcon {
+  flex: none;
+}
+
+.cardTagText {
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -446,23 +445,29 @@
   flex: 0 0 auto;
 }
 
-/* Karta, którą silnik pozwala zagrać TERAZ: można ją podnieść (przeciągnąć na strefę zagrania). */
+/* Karta, którą silnik pozwala zagrać TERAZ: full contrast + solid accent edge, grab cursor
+   (it can be dragged onto the play zone). No glow - the muted locked chips carry the contrast. */
 .card[data-playable] {
   cursor: grab;
-  border-color: rgba(var(--hk), 0.75);
-  box-shadow:
-    0 0 0 1px rgba(var(--hk), 0.35),
-    0 0 14px rgba(var(--hk), 0.28);
+  border-color: rgba(var(--hk), 0.45);
+  border-left-color: rgb(var(--hk));
 }
 
 .cardWrap:active .card[data-playable] {
   cursor: grabbing;
 }
 
-/* Karta akcji, której nie wolno teraz zagrać: przyciemniona (podgląd nadal działa). */
+/* Karta akcji, której nie wolno teraz zagrać: muted, grey edge + lock glyph (the quick view
+   still works; the reason is in the tooltip and the quick view). */
 .card[data-locked] {
-  opacity: 0.55;
-  filter: saturate(0.6);
+  opacity: 0.6;
+  filter: saturate(0.5);
+  border-left-color: var(--ds-h22);
+}
+
+.card[data-locked] .cardTag {
+  color: var(--ds-ink-lo);
+  filter: none;
 }
 
 /* Strefa upuszczenia nad dokiem - widoczna tylko w trakcie przeciągania karty. */
@@ -536,12 +541,10 @@
   font-weight: var(--weight-title);
 }
 
-/* Karta do odrzucenia (nadwyżka): szara poświata zamiast koloru „zagraj”. */
+/* Karta do odrzucenia (nadwyżka): amber edge instead of the "play" accent. */
 .card[data-discard] {
-  border-color: rgba(234, 179, 8, 0.75);
-  box-shadow:
-    0 0 0 1px rgba(234, 179, 8, 0.35),
-    0 0 14px rgba(234, 179, 8, 0.25);
+  border-color: rgba(234, 179, 8, 0.55);
+  border-left-color: rgb(234, 179, 8);
 }
 
 /* ── Wąski dok: podpisy segmentów tylko dla czytników ekranu, krótsza nazwa gracza ── */
@@ -589,17 +592,54 @@
   justify-content: center;
 }
 
+/* Quick view footer (lock reason + Play / Reveal): one small panel right under the card - the
+   popover dropdown itself is unstyled, so the footer carries the card's surface. */
+.cardFooter {
+  display: grid;
+  max-width: calc(100vw - 16px);
+  margin-top: 6px;
+  color: var(--ds-ink);
+  background: linear-gradient(180deg, var(--ds-ground), var(--ds-ground-2));
+  border: 1px solid var(--ds-h28);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: var(--ds-shadow-md);
+}
+
+/* Quick view: why a locked card can't be played (quiet line above the buttons). */
+.cardLockReason {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 300px;
+  margin: 0;
+  padding: 8px 12px;
+  font-size: var(--text-meta, 12px);
+  line-height: 1.35;
+  color: var(--ds-ink-lo);
+}
+
+.cardLockReason + .cardActions {
+  border-top: 1px solid var(--ds-h14);
+}
+
+.cardLockReason svg {
+  flex: none;
+  margin-top: 2px;
+}
+
 /* Podgląd karty: zagranie / odrzucenie klikiem (druga droga obok przeciągnięcia). */
 .cardActions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
-  padding: 8px 10px 10px;
-  border-top: 1px solid var(--ds-h14);
+  padding: 8px 10px;
 }
 
 .cardPlayBtn {
   padding: 6px 14px;
+  font: inherit;
+  font-size: var(--text-body, 13px);
   font-weight: 700;
   color: var(--ti-cta-ink, #1b1205);
   background: var(--ti-cta, #f5b942);

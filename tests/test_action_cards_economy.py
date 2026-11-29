@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from src.core import action_cards, exploration, triggers
+from src.core import action_cards, exploration, offer_inputs, triggers
 from src.core.game_state import GameState, Phase, PlayerState, SystemState
 from src.core.offers import offer_view
 from src.core.registry import StaticDataRegistry
@@ -568,25 +568,51 @@ def test_formularz_daje_parametry_przyjmowane_przez_efekt(
 
 
 def test_brilliance_formularz_planeta_na_mapie_albo_gracz(registry: StaticDataRegistry) -> None:
-    # Planety osobno (wybór na mapie, nie wymieszane z przełomami), gracz osobno; jedno z dwóch.
+    # "Ready a planet OR give a breakthrough" = one decision: two exclusive branches (planet on
+    # the map, player chip), no "Do not ..." options; the unanswered branch is omitted.
     state = _state(
         ["brilliance"], mine=(_SPECIALTY_BIOTIC,), exhausted_planets=[_SPECIALTY_BIOTIC]
     )
     state.fracture.in_play = True
     _, inputs = action_cards.card_inputs(state, registry, "p1", "brilliance")
     by_key = {item["key"]: item for item in inputs}
-    planet_values = [o["value"] for o in by_key["planet"]["options"]]
-    assert planet_values == [_SPECIALTY_BIOTIC, None]
+    assert [o["value"] for o in by_key["planet"]["options"]] == [_SPECIALTY_BIOTIC]
+    assert by_key["planet"]["options"][0]["meta"]["ref"] == {
+        "kind": "planet", "id": _SPECIALTY_BIOTIC}  # clicked on the map
     players = [o["value"] for o in by_key["player"]["options"]]
-    assert all(v is None or v in state.players for v in players)
-    new = _play(state, registry, "brilliance", {"planet": _SPECIALTY_BIOTIC, "player": None})
+    assert players and all(v in state.players for v in players)
+    assert by_key["planet"]["exclusive"] == by_key["player"]["exclusive"] == "brilliance"
+    assert offer_inputs.needs_player(inputs) and offer_inputs.has_legal_answer(inputs)
+    # Omitted branch (new form) and the old explicit ``None`` both work.
+    new = _play(state, registry, "brilliance", {"planet": _SPECIALTY_BIOTIC})
     assert new.players["p1"].exhausted_planets == []
+    new = _play(state, registry, "brilliance", {"player": "p2"})
+    assert new.players["p2"].breakthrough_unlocked
     new = _play(state, registry, "brilliance", {"planet": None, "player": "p2"})
     assert new.players["p2"].breakthrough_unlocked
     with pytest.raises(ValueError, match="not both"):
         action_cards.play_action_card(
             state, registry, "p1", "brilliance", {"planet": _SPECIALTY_BIOTIC, "player": "p2"}
         )
+    with pytest.raises(ValueError, match="mode"):
+        action_cards.play_action_card(state, registry, "p1", "brilliance", {})
+    # Bots: the minimal answer is one branch only, and the engine accepts it.
+    minimal = offer_inputs.minimal_params(inputs)
+    assert minimal == {"planet": _SPECIALTY_BIOTIC}
+    assert offer_inputs.validate_params(inputs, minimal) == minimal
+    assert _play(state, registry, "brilliance", minimal).players["p1"].exhausted_planets == []
+
+
+def test_brilliance_jedna_galaz_bez_grupy(registry: StaticDataRegistry) -> None:
+    """Only breakthrough targets (no specialty planet): a plain player field, no group."""
+    state = _state(["brilliance"])
+    state.fracture.in_play = True
+    _, inputs = action_cards.card_inputs(state, registry, "p1", "brilliance")
+    assert [i["key"] for i in inputs] == ["player"]
+    assert "exclusive" not in inputs[0]
+    minimal = offer_inputs.minimal_params(inputs)
+    new = _play(state, registry, "brilliance", minimal)
+    assert new.players[minimal["player"]].breakthrough_unlocked
 
 
 def test_divert_funding_zwrot_to_zwykla_lista_a_badanie_po_zagraniu() -> None:

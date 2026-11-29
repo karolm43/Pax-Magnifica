@@ -56,6 +56,82 @@ def with_ref(meta: dict[str, Any] | None, ref: tuple[str, str | int] | None) -> 
     return result
 
 
+# --- Form structure: "A or B" branches and dependent fields -----------------------------------
+#
+# A component that says "do A OR do B" is ONE decision, not two required fields each with a
+# "Do not ..." option. A field that only matters after an earlier answer ("place a mech" ->
+# "on which planet") stays hidden until that answer is given. Both live in the schema, so the
+# UI, the validator, the playability gate and the bots read the same structure.
+
+Condition = dict[str, Any]
+
+
+def when_in(key: str, *values: Any) -> Condition:
+    """Field applies only when the EARLIER field ``key`` is answered with one of ``values``."""
+    return {"key": key, "in": list(values)}
+
+
+def when_not_in(key: str, *values: Any) -> Condition:
+    """Field applies only when the earlier field ``key`` is answered and NOT with ``values``
+    (e.g. hide "home planet for the mech" after "Do not place a mech" = ``None``)."""
+    return {"key": key, "not_in": list(values)}
+
+
+def exclusive_group(name: str, *items: Input) -> list[Input]:
+    """Marks ``items`` as the branches of one "A or B" decision: exactly one is answered, the
+    others are omitted from the parameters (the UI clears them when a branch is picked).
+
+    Branches without options are dropped; a lone remaining branch stays a plain field. When
+    every branch is empty the first one is kept, so the playability gate sees no legal answer."""
+    present = [item for item in items if item.get("options")]  # choice / multi branches
+    if len(present) > 1:
+        for item in present:
+            item["exclusive"] = name
+    return present or list(items[:1])
+
+
+def _scoped(item: Input, exclusive: str | None, when: Condition | None) -> Input:
+    if exclusive:
+        item["exclusive"] = exclusive
+    if when is not None:
+        item["when"] = when
+    return item
+
+
+def _answered(value: Any) -> bool:
+    return value is not None and value != []
+
+
+def condition_met(item: Input, params: Mapping[str, Any]) -> bool:
+    """Whether the ``when`` condition of ``item`` holds for the (cleaned) earlier answers."""
+    cond = item.get("when")
+    if not cond:
+        return True
+    key = cond.get("key")
+    if key not in params:
+        return False
+    value = params[key]
+    if "in" in cond:
+        return bool(value in cond["in"])
+    if "not_in" in cond:
+        return bool(value not in cond["not_in"])
+    return _answered(value)
+
+
+def active_inputs(inputs: list[Input], params: Mapping[str, Any]) -> list[Input]:
+    """Inputs that apply to ``params``: ``when`` evaluated against the earlier ACTIVE answers
+    (the same rule as ``activeInputs`` in ``frontend/src/api/useActionCard.ts``)."""
+    active: list[Input] = []
+    seen: dict[str, Any] = {}
+    for item in inputs:
+        if not condition_met(item, seen):
+            continue
+        active.append(item)
+        if str(item.get("key")) in params:
+            seen[str(item["key"])] = params[str(item["key"])]
+    return active
+
+
 def choice(
     key: str,
     label: str,
@@ -65,8 +141,13 @@ def choice(
     always: bool = False,
     auto: Any = None,
     optional: bool = False,
+    exclusive: str | None = None,
+    when: Condition | None = None,
 ) -> Input:
     """Wejście „wybierz jedną opcję”.
+
+    ``exclusive`` / ``when`` - see ``exclusive_group`` / ``when_in``: a branch of an "A or B"
+    decision, or a field that only applies after an earlier answer.
 
     ``optional=True`` - pole wolno pominąć (brak klucza w parametrach), np. cel dla 2. jednostki,
     gdy gracz wybrał tylko jedną; efekt sam sprawdza, czy potrzebna wartość jest podana.
@@ -86,17 +167,26 @@ def choice(
         item["auto"] = auto
     if optional:
         item["optional"] = True
-    return item
+    return _scoped(item, exclusive, when)
 
 
 def multi(
-    key: str, label: str, options: list[dict[str, Any]], minimum: int, maximum: int, hint: str = ""
+    key: str,
+    label: str,
+    options: list[dict[str, Any]],
+    minimum: int,
+    maximum: int,
+    hint: str = "",
+    *,
+    exclusive: str | None = None,
+    when: Condition | None = None,
 ) -> Input:
     """Wejście „wybierz od ``minimum`` do ``maximum`` opcji”."""
-    return {
+    item: Input = {
         "key": key, "kind": "multi", "label": label, "options": options,
         "min": minimum, "max": maximum, "hint": hint,
     }
+    return _scoped(item, exclusive, when)
 
 
 def number(
@@ -108,6 +198,7 @@ def number(
     meta: dict[str, Any] | None = None,
     *,
     auto: int | None = None,
+    when: Condition | None = None,
 ) -> Input:
     """Wejście liczbowe. ``meta = route_meta(...)`` = ile jednostek przenieść z planety na planetę:
     UI zbiera takie wejścia w jeden wybór NA MAPIE (źródło, potem cel), nie listę stepperów.
@@ -121,7 +212,7 @@ def number(
         item["meta"] = meta
     if auto is not None:
         item["auto"] = max(minimum, min(maximum, auto))
-    return item
+    return _scoped(item, None, when)
 
 
 def route_meta(source: str, destination: str, base_type: str = "infantry") -> dict[str, Any]:
@@ -196,6 +287,8 @@ def info(
 
 def needs_player(inputs: list[Input]) -> bool:
     """Czy gracz ma realny wybór (więcej niż jedna legalna odpowiedź w którymkolwiek wejściu)."""
+    if any(item.get("exclusive") for item in inputs):
+        return True  # "A or B" = at least two answers
     for item in inputs:
         kind = item.get("kind")
         options = item.get("options", [])
@@ -214,6 +307,8 @@ def single_params(inputs: list[Input]) -> dict[str, Any]:
     """Parametry, gdy NIE ma wyboru (``needs_player`` = False): jedyna legalna odpowiedź."""
     params: dict[str, Any] = {}
     for item in inputs:
+        if not condition_met(item, params):
+            continue
         kind = item.get("kind")
         options = item.get("options", [])
         if kind == "choice" and options:
@@ -232,10 +327,16 @@ def validate_params(inputs: list[Input], params: Mapping[str, Any]) -> dict[str,
         ValueError: Brak wartości, wartość spoza opcji, zła liczba wyborów, liczba poza zakresem.
     """
     cleaned: dict[str, Any] = {}
+    groups = _exclusive_answers(inputs, params)
     for item in inputs:
         key = str(item["key"])
         kind = item.get("kind")
         label = str(item.get("label", key))
+        if not condition_met(item, cleaned):
+            continue  # dependent field whose condition does not hold: ignored
+        group = item.get("exclusive")
+        if group and groups[str(group)] != key:
+            continue  # another branch of the "A or B" decision was answered
         if kind == "choice":
             allowed = [o["value"] for o in item.get("options", [])]
             if key not in params and "auto" in item:
@@ -274,16 +375,83 @@ def validate_params(inputs: list[Input], params: Mapping[str, Any]) -> dict[str,
     return cleaned
 
 
-def has_legal_answer(inputs: list[Input]) -> bool:
-    """Czy każde wymagane wejście ma dość opcji, by dało się odpowiedzieć."""
+def _exclusive_answers(inputs: list[Input], params: Mapping[str, Any]) -> dict[str, str]:
+    """``{group: key of its answered branch}`` for every "A or B" group in ``inputs``.
+
+    Raises:
+        ValueError: No branch, or more than one branch, of an "A or B" decision answered.
+    """
+    members: dict[str, list[Input]] = {}
     for item in inputs:
-        options = item.get("options")
-        if not isinstance(options, list):
+        if item.get("exclusive"):
+            members.setdefault(str(item["exclusive"]), []).append(item)
+    result: dict[str, str] = {}
+    for group, items in members.items():
+        answered = [str(i["key"]) for i in items if _answered(params.get(str(i["key"])))]
+        if len(answered) != 1:
+            labels = " or ".join(str(i.get("label", i["key"])) for i in items)
+            raise ValueError(f"Choose exactly one of: {labels}.")
+        result[group] = answered[0]
+    return result
+
+
+def _enough_options(item: Input) -> bool:
+    options = item.get("options")
+    if not isinstance(options, list):
+        return True
+    need = int(item.get("min", 0)) if item.get("kind") == "multi" else 1
+    return len(options) >= need
+
+
+def has_legal_answer(inputs: list[Input]) -> bool:
+    """Czy każde wymagane wejście ma dość opcji, by dało się odpowiedzieć.
+
+    An "A or B" group needs ONE branch with enough options; a dependent (``when``) field is not
+    required up front - the controlling answer decides whether it applies at all."""
+    groups: dict[str, bool] = {}
+    for item in inputs:
+        if item.get("when"):
             continue
-        need = int(item.get("min", 0)) if item.get("kind") == "multi" else 1
-        if len(options) < need:
+        group = item.get("exclusive")
+        if group:
+            groups[str(group)] = groups.get(str(group), False) or _enough_options(item)
+        elif not _enough_options(item):
             return False
-    return True
+    return all(groups.values())
+
+
+def minimal_params(
+    inputs: list[Input], fixed: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
+    """Simplest answer (bots): first option of each choice, minimum of each number - only the
+    first non-empty branch of an "A or B" group, dependent fields only when their condition
+    holds. ``fixed`` = answers chosen up front (``{key: option value}``; a fixed branch wins its
+    group). ``research`` inputs are left to the caller."""
+    fixed = fixed or {}
+    params: dict[str, Any] = {}
+    taken = {str(i["exclusive"]) for i in inputs if i.get("exclusive") and i.get("key") in fixed}
+    for item in inputs:
+        if not condition_met(item, params):
+            continue
+        group = item.get("exclusive")
+        key = str(item.get("key", ""))
+        if key in fixed:
+            params[key] = fixed[key]
+            continue
+        options = [o["value"] for o in item.get("options", [])]
+        if group:
+            if str(group) in taken or not options:
+                continue
+            taken.add(str(group))
+        kind = item.get("kind")
+        if kind == "choice" and options:
+            params[key] = options[0]
+        elif kind == "multi":
+            minimum = int(item.get("min", 0) or 0)
+            params[key] = options[: max(minimum, 1 if group else 0)]
+        elif kind == "number":
+            params[key] = item.get("min", 0)
+    return params
 
 
 # --- Metadane opcji dla graficznych formularzy ------------------------------------------------

@@ -25,6 +25,7 @@ from src.core import (
     exploration,
     invasion,
     movement,
+    offer_inputs,
     production,
     retreat,
     space_cannon,
@@ -162,25 +163,20 @@ def action_card_plays(obs: Observation, ctx: EngineContext) -> list[Action]:
 def param_variants(
     inputs: list[dict[str, Any]], limit: int = _MAX_CARD_VARIANTS
 ) -> list[dict[str, Any]]:
-    """Kilka poprawnych odpowiedzi formularza: każda opcja pierwszego wyboru, reszta minimalna."""
-    base: dict[str, Any] = {}
-    first_choice: tuple[str, list[Any]] | None = None
-    for spec in inputs:
-        kind = spec.get("kind")
-        key = str(spec.get("key", ""))
-        options = [o["value"] for o in spec.get("options", [])]
-        if kind == "choice" and options:
-            base[key] = options[0]
-            if first_choice is None:
-                first_choice = (key, options)
-        elif kind == "multi":
-            base[key] = options[: max(int(spec.get("min", 0) or 0), 1 if options else 0)]
-        elif kind == "number":
-            base[key] = spec.get("min", 0)
-    if first_choice is None:
+    """Kilka poprawnych odpowiedzi formularza: każda opcja pierwszego wyboru, reszta minimalna
+    (``offer_inputs.minimal_params``: one branch of an "A or B" group, dependent fields only
+    when they apply)."""
+    base = offer_inputs.minimal_params(inputs)
+    first = next(
+        (s for s in inputs
+         if s.get("kind") == "choice" and s.get("options") and s.get("key") in base),
+        None,
+    )
+    if first is None:
         return [base]
-    key, options = first_choice
-    return [{**base, key: value} for value in options[:limit]]
+    key = str(first["key"])
+    values = [o["value"] for o in first["options"]][:limit]
+    return [offer_inputs.minimal_params(inputs, {key: value}) for value in values]
 
 
 # --- Kroki akcji taktycznej ------------------------------------------------------------------

@@ -1,6 +1,12 @@
 import { useMemo, useState } from "react";
 import { IconCoins } from "@tabler/icons-react";
-import type { ActionCardInput, ActionCardOption, FormValue } from "@/api/useActionCard";
+import {
+  activeInputs,
+  exclusiveSiblings,
+  type ActionCardInput,
+  type ActionCardOption,
+  type FormValue,
+} from "@/api/useActionCard";
 import { useGameData } from "@/state/useGameContext";
 import {
   classifyOptions,
@@ -438,16 +444,28 @@ function PaymentField({
  * jako ``payment`` renderuje się jako jeden widżet płatności.
  */
 export function DecisionFields({
-  inputs,
+  inputs: allInputs,
   values,
   disabled,
-  onChange,
+  onChange: setValue,
 }: {
   inputs: ActionCardInput[];
   values: Record<string, FormValue>;
   disabled: boolean;
   onChange: (key: string, value: FormValue) => void;
 }) {
+  // Dependent fields (``when``) appear only once their controlling answer is given.
+  const inputs = useMemo(() => activeInputs(allInputs, values), [allInputs, values]);
+  // "A or B" (``exclusive``): answering one branch clears the others - no "Do not ..." needed.
+  const onChange = (key: string, value: FormValue) => {
+    setValue(key, value);
+    const set = value !== null && !(Array.isArray(value) && value.length === 0);
+    if (!set) return;
+    for (const other of exclusiveSiblings(allInputs, key)) {
+      const prev = values[other];
+      if (prev !== undefined && prev !== null) setValue(other, Array.isArray(prev) ? [] : null);
+    }
+  };
   const paidBy = new Set<string>();
   for (const input of inputs) {
     const payment = paymentOf(input);
@@ -493,9 +511,7 @@ export function DecisionFields({
     [inputs],
   );
   const firstRoute = routes[0]?.input.key;
-  return (
-    <div className={styles.form}>
-      {inputs.map((input) => {
+  const field = (input: ActionCardInput) => {
         if (slotMember.has(input.key)) return null;
         // Ruch z efektu = przeciąganie jednostek na mapie z linią (jak ruch taktyczny).
         const moves = movesOf(input);
@@ -566,6 +582,33 @@ export function DecisionFields({
             disabled={disabled}
             onChange={(next) => onChange(input.key, next)}
           />
+        );
+  };
+  return (
+    <div className={styles.form}>
+      {inputs.map((input, index) => {
+        const rendered = field(input);
+        if (!rendered) return null;
+        const prev = inputs[index - 1];
+        const branch = input.exclusive;
+        if (!branch) return rendered;
+        // One "A or B" decision = one framed block, branches separated by "or".
+        const v = values[input.key];
+        const answeredHere = v !== undefined && v !== null && !(Array.isArray(v) && v.length === 0);
+        return (
+          <div
+            key={input.key}
+            className={styles.branch}
+            data-exclusive={branch}
+            data-answered={answeredHere || undefined}
+          >
+            {prev?.exclusive === branch && (
+              <div className={styles.or} aria-hidden="true">
+                or
+              </div>
+            )}
+            {rendered}
+          </div>
         );
       })}
     </div>

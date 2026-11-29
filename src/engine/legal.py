@@ -26,6 +26,7 @@ from src.core import (
     card_hold,
     fleet_pool,
     hand_limit,
+    offer_inputs,
     reaction_pause,
     strategy_phase,
     turn_flow,
@@ -179,19 +180,12 @@ def _offers(obs: Observation, pid: str) -> list[Action]:
 
 
 def _minimal_params(inputs: list[dict[str, Any]]) -> dict[str, Any]:
-    """Najprostsza poprawna odpowiedź formularza (``core/offer_inputs``): pierwsze opcje."""
-    params: dict[str, Any] = {}
+    """Najprostsza poprawna odpowiedź formularza (``core/offer_inputs.minimal_params``)."""
+    params = offer_inputs.minimal_params(inputs)
     for spec in inputs:
         kind = spec.get("kind")
         key = str(spec.get("key", ""))
-        options = [o["value"] for o in spec.get("options", [])]
-        if kind == "choice" and options:
-            params[key] = options[0]
-        elif kind == "multi":
-            params[key] = options[: int(spec.get("min", 0) or 0)]
-        elif kind == "number":
-            params[key] = spec.get("min", 0)
-        elif kind == "research":
+        if kind == "research":
             # Okno badania: „can research” = rezygnacja; tryb GAIN (Research Grant
             # Reallocation) nie ma rezygnacji - pierwsza dostępna technologia z drzewa.
             view = spec.get("research") or {}

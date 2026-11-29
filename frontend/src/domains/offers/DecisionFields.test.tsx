@@ -345,5 +345,58 @@ describe("DecisionFields", () => {
     expect((chip as HTMLButtonElement).disabled).toBe(true);
     expect(values()).toEqual({});
   });
+
+  it("A-or-B decision: one block with 'or', picking a branch clears the other", () => {
+    const players = (key: string, ids: string[]): ActionCardInput => ({
+      key,
+      kind: "choice",
+      label: key === "a" ? "First branch" : "Second branch",
+      hint: "",
+      merge: false,
+      exclusive: "g",
+      options: ids.map((id) => ({ id, value: id, label: `Option ${id}` })),
+    });
+    render(<Harness inputs={[players("a", ["x"]), players("b", ["y"])]} />);
+    expect(screen.queryByRole("button", { name: /Do not/ })).toBeNull();
+    expect(screen.getByText("or")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Option x/ }));
+    expect(values()).toEqual({ a: "x" });
+    fireEvent.click(screen.getByRole("button", { name: /Option y/ }));
+    expect(values()).toEqual({ a: null, b: "y" });
+  });
+
+  it("dependent field appears only after the controlling answer", () => {
+    render(
+      <Harness
+        inputs={[
+          {
+            key: "source",
+            kind: "choice",
+            label: "Mech from",
+            hint: "",
+            merge: false,
+            options: [
+              { id: "none", value: null, label: "Do not place a mech" },
+              { id: "reinf", value: "reinforcements", label: "Reinforcements" },
+            ],
+          },
+          {
+            key: "infantry",
+            kind: "number",
+            label: "Infantry to replace",
+            hint: "",
+            min: 0,
+            max: 2,
+            when: { key: "source", not_in: [null] },
+          },
+        ]}
+      />,
+    );
+    expect(screen.queryByText("Infantry to replace")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Do not place a mech/ }));
+    expect(screen.queryByText("Infantry to replace")).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: /Reinforcements/ })[0]);
+    expect(screen.getByText("Infantry to replace")).toBeInTheDocument();
+  });
 });
 

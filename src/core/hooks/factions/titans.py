@@ -290,15 +290,17 @@ def awaken_inputs(
             if mech:
                 options.append(oi.option(_AS_MECH, "Hecatoncheires and 1 infantry instead"))
         options.append(oi.option(_KEEP, "Keep the sleeper token"))
-        inputs.append(oi.choice(f"{_TOKEN}{planet}", f"Sleeper on {_planet_name(planet)}",
-                                options, always=True))
+        token = f"{_TOKEN}{planet}"
+        inputs.append(oi.choice(token, f"Sleeper on {_planet_name(planet)}", options,
+                                always=True))
         if _slumber_coexist_possible(state, player_id, position, planet):
+            # Only a replaced token brings units (and a ground combat) to the planet.
             inputs.append(oi.choice(
                 f"{_COEXIST}{planet}", f"Ground combat on {_planet_name(planet)}", [
                     oi.option(_YES, "Coexist instead (Slumberstate Computing)"),
                     oi.option(_NO, "Fight the ground combat"),
                 ], hint="Slumberstate Computing: only if you commit no other units to this "
-                "planet.", always=True,
+                "planet.", always=True, when=oi.when_not_in(token, _KEEP),
             ))
     left = production.reinforcements_left(state, player_id, _PDS)
     if left is not None and left < len(sleepers):
@@ -312,7 +314,7 @@ def awaken_inputs(
             inputs.append(oi.choice(
                 f"{_FROM}{planet}", f"PDS for {_planet_name(planet)} if reinforcements run out",
                 sources, hint="R_component_limitations: a PDS from a system without your command "
-                "token is moved instead.",
+                "token is moved instead.", when=oi.when_not_in(f"{_TOKEN}{planet}", _KEEP),
             ))
     return inputs
 

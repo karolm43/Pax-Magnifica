@@ -131,7 +131,7 @@ def test_przelom_ekspedycja_fracture_i_ingress(registry: StaticDataRegistry) -> 
     assert f"{flow.me}:cabalbt" not in flow.available()
     label = "Al'raith Ix Ianovar: move ingress tokens"
     source = next(p for p, s in sorted(_state(flow)["systems"].items()) if s["ingress_token"])
-    flow.accept(label, {"from_1": source, "to_1": flow.home, "from_2": "none", "to_2": "none"})
+    flow.accept(label, {"tokens": [source], "rifts": [flow.home]})
     systems = _state(flow)["systems"]
     assert systems[flow.home]["ingress_token"] and not systems[source]["ingress_token"]
     assert not flow.has_offer(label)

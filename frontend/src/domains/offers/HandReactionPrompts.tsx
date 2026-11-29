@@ -124,6 +124,8 @@ export function HandReactionRows({
               useLabel={`Play ${name}`}
               // Enter/Esc należą do bieżącej oferty (jedna decyzja naraz w kolumnie).
               shortcuts={false}
+              // DecisionCenter "Optional": a collapsed row (the amber pulse stays the signal).
+              collapsible
             />
           );
         })}
@@ -142,6 +144,7 @@ export function HandReactionRows({
           title={r.name}
           text={`The game moved on${r.when ? ` past “${r.when}”` : ""} - this card can no longer be played in that window.`}
           shortcuts={false}
+          collapsible
         />
       ))}
     </>

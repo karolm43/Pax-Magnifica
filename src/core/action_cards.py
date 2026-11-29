@@ -21,6 +21,7 @@ from src.core import (
     card_hold,
     component_action,
     hand_limit,
+    offer_inputs,
     promissory_play,
     reaction_cards,
     reaction_prefs,
@@ -84,15 +85,9 @@ def card_summary(
 
 
 def _has_legal_choices(inputs: list[dict[str, Any]]) -> bool:
-    """Czy każde wymagane wejście formularza ma dość opcji (inaczej: nie do rozstrzygnięcia)."""
-    for item in inputs:
-        options = item.get("options")
-        if not isinstance(options, list):
-            continue  # wejście liczbowe - zawsze do spełnienia
-        need = int(item["min"]) if item.get("kind") == "multi" else 1
-        if len(options) < need:
-            return False
-    return True
+    """Czy każde wymagane wejście formularza ma dość opcji (inaczej: nie do rozstrzygnięcia).
+    "A or B" groups and dependent fields: ``offer_inputs.has_legal_answer``."""
+    return offer_inputs.has_legal_answer(inputs)
 
 
 def forbidden_reason(state: GameState, player_id: str) -> str | None:

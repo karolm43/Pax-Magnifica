@@ -204,7 +204,7 @@ def test_ssruu_kopiuje_jr_xs455_o_przez_api(registry: StaticDataRegistry) -> Non
     tg = _me(flow)["trade_goods"]
     flow.post("/relic/play", {"player_id": flow.me, "actor_id": flow.me,
                               "relic_id": "titanprototype",
-                              "params": {"player": flow.me, "placement": "none"}})
+                              "params": {"player": flow.me, f"placement_{flow.me}": "none"}})
     me = _me(flow)
     assert me["trade_goods"] == tg + 1
     assert me["leader_states"]["yssarilagent"] == "exhausted"

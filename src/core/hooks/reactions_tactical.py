@@ -815,6 +815,8 @@ def rescue_inputs(
             f"{fleet_pool.unit_name(state, registry, player_id, base_type)} "
             f"from {_system_label(registry, state.systems[position])}",
             option_id=f"{position}:{base_type}",
+            # Ship in its system: picked by clicking the system on the map (optionKinds).
+            meta=oi.unit_at(state, player_id, base_type, position=position),
         )
         for position, base_type in found
     ]
@@ -1036,7 +1038,7 @@ def reparations(
     matching = reaction_cards.matching_windows(state, registry, player_id, "reparations")
     window = _gained_planet(params, matching)
     taker = str(window.ctx["player"])
-    to_exhaust = str(params.get("exhaust_planet") or "")
+    to_exhaust = str(params.get(f"exhaust_planet_{taker}", params.get("exhaust_planet")) or "")
     to_ready = str(params.get("ready_planet") or "")
     if to_exhaust:
         if to_exhaust not in _ready_planets(state, taker):
@@ -1084,20 +1086,31 @@ def reparations_inputs(
         _option(w.ctx["planet"], _planet_label(state, registry, str(w.ctx["planet"])))
         for w in matching
     ]
-    takers = {str(w.ctx["player"]) for w in matching}
-    theirs = [p for taker in sorted(takers) for p in _ready_planets(state, taker)]
+    takers = sorted({str(w.ctx["player"]) for w in matching})
     mine = _exhausted_planets(state, player_id)
     none = _option("", "None available", option_id="none")
-    return [
-        _choice("planet", "Planet that was taken from you", changed),
-        _choice(
-            "exhaust_planet",
-            "Planet to exhaust (the taker's)",
-            [_option(p, _planet_label(state, registry, p)) for p in theirs] or [none],
-        ),
-        _choice(
-            "ready_planet",
-            "Planet of yours to ready",
-            [_option(p, _planet_label(state, registry, p)) for p in mine] or [none],
-        ),
-    ]
+    inputs = [_choice("planet", "Planet that was taken from you", changed)]
+    for taker in takers:
+        # Several takers: only the planets of the player who took the CHOSEN planet (``when``).
+        theirs = [
+            _option(p, _planet_label(state, registry, p)) for p in _ready_planets(state, taker)
+        ]
+        field = _choice(
+            _exhaust_key(taker, takers), "Planet to exhaust (the taker's)", theirs or [none]
+        )
+        if len(takers) > 1:
+            field["when"] = oi.when_in(
+                "planet", *(w.ctx["planet"] for w in matching if str(w.ctx["player"]) == taker)
+            )
+        inputs.append(field)
+    inputs.append(_choice(
+        "ready_planet",
+        "Planet of yours to ready",
+        [_option(p, _planet_label(state, registry, p)) for p in mine] or [none],
+    ))
+    return inputs
+
+
+def _exhaust_key(taker: str, takers: list[str]) -> str:
+    """``exhaust_planet`` (one taker) or ``exhaust_planet_<taker>`` (one field per taker)."""
+    return "exhaust_planet" if len(takers) == 1 else f"exhaust_planet_{taker}"
