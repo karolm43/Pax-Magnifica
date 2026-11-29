@@ -4,7 +4,7 @@ Generowany — nie edytuj. Podsumowanie: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_H
 
 ## 1. Zarejestrowane hooki
 
-Razem: **548**. Opis = pierwsza linia docstringu funkcji hooka.
+Razem: **549**. Opis = pierwsza linia docstringu funkcji hooka.
 
 | Punkt zaczepienia | Rodzaj | Źródło | Komponent | Co robi |
 |---|---|---|---|---|
@@ -196,6 +196,7 @@ Razem: **548**. Opis = pierwsza linia docstringu funkcji hooka.
 | `event:combat:start` | TRIGGER | faction:yin | abilities:indoctrination | Indoctrination: At the start of a ground combat: You may spend 2 influence to replace 1 of |
 | `event:component.action:after` | TRIGGER | agenda:minister_war | agendas:minister_war | — |
 | `event:component.decision:after` | TRIGGER | rule:entropic_scar | — | Statki w drugiej bliźnie: druga technologia za drugi żeton (R_entropic_scars 5.3). |
+| `event:component.decision:after` | TRIGGER | rule:exploration_order | — | The player chooses which waiting frontier token is explored next (one card at a time). |
 | `event:component.decision:after` | TRIGGER | effect:research:divert_funding | action_cards:divert_funding | — |
 | `event:component.decision:after` | TRIGGER | effect:research:enigmatic_device | explores:ed1 | — |
 | `event:component.decision:after` | TRIGGER | effect:research:f_researched | action_cards:f_researched | — |

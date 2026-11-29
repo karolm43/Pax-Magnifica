@@ -3,14 +3,14 @@
 Wygenerowano: `uv run python -m src.audit.hook_coverage --write`. Zasady: `RULES.md` 43.
 Obszary reguł i typ hooka to HEURYSTYKA po słowach kluczowych (priorytetyzacja, nie decyzja).
 
-Zarejestrowanych hooków: **548** (lista: `pokrycie_hookow/hooki.md`).
+Zarejestrowanych hooków: **549** (lista: `pokrycie_hookow/hooki.md`).
 
 ## 2. Pokrycie per kategoria
 
 | Kategoria | Komponentów | Z hookiem | % |
 |---|---:|---:|---:|
 | action_cards | 143 | 143 | 100.0 |
-| agendas | 63 | 50 | 79.4 |
+| agendas | 50 | 50 | 100.0 |
 | explores | 80 | 80 | 100.0 |
 | relics | 24 | 23 | 95.8 |
 | promissory_notes | 40 | 30 | 75.0 |
@@ -41,29 +41,29 @@ Im więcej komponentów dotyka obszaru, tym bardziej opłaca się domknąć jego
 
 | Obszar | Komponentów | Bez hooka |
 |---|---:|---:|
-| planety i eksploracja (control, exploration) | 252 | 57 |
-| walka (combat.*, space_cannon, bombardment) | 236 | 53 |
-| produkcja (production.*) | 178 | 23 |
-| ekonomia i płatności (economy, payment) | 159 | 34 |
-| status i odświeżanie (status_phase) | 148 | 39 |
+| planety i eksploracja (control, exploration) | 241 | 46 |
+| walka (combat.*, space_cannon, bombardment) | 232 | 49 |
+| produkcja (production.*) | 175 | 20 |
+| ekonomia i płatności (economy, payment) | 156 | 31 |
+| status i odświeżanie (status_phase) | 143 | 34 |
 | ruch (movement.*) | 142 | 30 |
 | karty (card_draw, promissory) | 117 | 23 |
 | żetony dowodzenia (command_tokens) | 96 | 14 |
-| technologie (technology) | 68 | 20 |
-| agenda i głosowanie (agenda_phase) | 49 | 10 |
-| cele i punkty (objectives) | 36 | 9 |
-| karty strategii i inicjatywa | 27 | 1 |
+| technologie (technology) | 64 | 16 |
+| agenda i głosowanie (agenda_phase) | 48 | 9 |
+| cele i punkty (objectives) | 33 | 6 |
+| karty strategii i inicjatywa | 26 | 0 |
 
 Szacowany typ hooka (RULES.md 43.1 pkt 4):
 
 | Typ | Komponentów |
 |---|---:|
-| — | 251 |
-| PERMIT (pozwolenie) | 172 |
+| — | 246 |
+| PERMIT (pozwolenie) | 168 |
 | TRIGGER (okno reakcji) | 156 |
-| MODIFY (liczba/rzut) | 115 |
-| FORBID (zakaz) | 54 |
-| REPLACE (instead of) | 39 |
+| MODIFY (liczba/rzut) | 114 |
+| FORBID (zakaz) | 52 |
+| REPLACE (instead of) | 38 |
 
 ## 6. Kolejka kart ACTION do zrobienia (0)
 
@@ -114,7 +114,7 @@ Zdolności, technologie frakcyjne, liderzy, przełom i promissory notes przypisa
 - [`pokrycie_hookow/hooki.md`](pokrycie_hookow/hooki.md) — sekcja 1: zarejestrowane hooki i punkty zaczepienia.
 - [`pokrycie_hookow/przypadki_szczegolne.md`](pokrycie_hookow/przypadki_szczegolne.md) — sekcja 5: komponenty bez dopasowania do obszaru.
 - [`pokrycie_hookow/szczegoly_action_cards.md`](pokrycie_hookow/szczegoly_action_cards.md) — sekcja 8: action_cards (143 / 143 z hookiem).
-- [`pokrycie_hookow/szczegoly_agendas.md`](pokrycie_hookow/szczegoly_agendas.md) — sekcja 8: agendas (50 / 63 z hookiem).
+- [`pokrycie_hookow/szczegoly_agendas.md`](pokrycie_hookow/szczegoly_agendas.md) — sekcja 8: agendas (50 / 50 z hookiem).
 - [`pokrycie_hookow/szczegoly_explores.md`](pokrycie_hookow/szczegoly_explores.md) — sekcja 8: explores (80 / 80 z hookiem).
 - [`pokrycie_hookow/szczegoly_relics.md`](pokrycie_hookow/szczegoly_relics.md) — sekcja 8: relics (23 / 24 z hookiem).
 - [`pokrycie_hookow/szczegoly_promissory_notes.md`](pokrycie_hookow/szczegoly_promissory_notes.md) — sekcja 8: promissory_notes (30 / 40 z hookiem).

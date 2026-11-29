@@ -30,6 +30,7 @@ from src.core.components import ComponentCategory, ComponentRef
 from src.core.models import FactionDef
 from src.core.registry import StaticDataRegistry
 from src.core.timing_spec import TriggerKind, classify_trigger
+from src.core.variants import official_deck_ids
 
 DOC_PATH = Path(__file__).resolve().parent.parent.parent / "docs" / "POKRYCIE_HOOKOW.md"
 SNIPPET = 140  # długość fragmentu tekstu w tabelach szczegółowych
@@ -138,8 +139,12 @@ def collect_rows(registry: StaticDataRegistry) -> list[Row]:
                 key in covered)
         )
 
+    # Agendy z base usunięte w PoK (13 kart) nie wchodzą do aktywnej talii — pomijamy.
+    active_agendas = set(official_deck_ids(registry, "agenda"))
     for category in _CATALOG_CATEGORIES:
         for cid, component in registry.catalog.all(category).items():
+            if category is ComponentCategory.AGENDA and cid not in active_agendas:
+                continue
             spec = registry.catalog.timing_spec(ComponentRef(category, cid))
             add(
                 category, cid, component.name, component.source,
