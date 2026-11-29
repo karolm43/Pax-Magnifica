@@ -6,6 +6,8 @@ położy. Obie strony dają Ready; każda zmiana zawartości zdejmuje oba Ready.
 
 * zwykły stół — komponenty idą przez ``transaction.resolve_transaction`` (reguły 47.1), żetony
   długu przez ``debt.give_debt_tokens`` (pamięć stołu, bez sąsiedztwa i fazy);
+* warunki wiążącej umowy (``deal_terms``, RULES.md 47.7) — ``core.deals`` wykonuje je PRZED
+  wymianą, atomowo z nią;
 * stół umowy Trade (posiadacz karty położył ``trade_secondary`` w kroku ``choose_free_players``) —
   gracz zostaje wskazany do darmowego secondary, dług przechodzi od razu, a komponenty i „wash”
   czekają w ``GameState.trade_deals`` na uzupełnienie commodities (umowa niewiążąca, R_trade):
@@ -16,7 +18,7 @@ Funkcje CZYSTE (``state -> state`` na klonie), poza ``open_deal_table`` (mutuje 
 
 from __future__ import annotations
 
-from src.core import debt, transaction
+from src.core import deals, debt, transaction
 from src.core.game_state import ControlType, GameState, TradeDeal, TransactionTable
 from src.core.hex_grid import HexGrid
 from src.core.transaction import TransactionSide
@@ -109,6 +111,10 @@ def _validate_place(
     """Czy ``player_id`` może położyć ``side`` na stole z ``partner_id``."""
     if side.debt_tokens < 0:
         raise ValueError("The number of debt tokens cannot be negative.")
+    if side.deal_terms:
+        # Binding deal (RULES.md 47.7): every term must be performable right now - no neighbors,
+        # turn or phase requirement of its own (R_deals 1).
+        deals.validate(state, player_id, partner_id, side.deal_terms, side.promissory_note)
     holder = trade_holder(state)
     if side.trade_secondary and holder != player_id:
         raise ValueError(
@@ -215,6 +221,11 @@ def _execute(state: GameState, grid: HexGrid, table: TransactionTable) -> GameSt
     sides = {pid: side_of(table, pid) for pid in (table.opener, table.partner)}
     if all(s.is_empty() for s in sides.values()):
         raise ValueError("The table is empty - put something on it first.")
+    for giver, side in sides.items():
+        # Binding deal terms first (RULES.md 47.7), against the state at the moment of agreement;
+        # a term that fails aborts the whole exchange (``state`` is a clone).
+        if side.deal_terms:
+            state = deals.perform(state, giver, other_of(table, giver), side.deal_terms)
     if is_deal(state, table):
         return _execute_deal(state, grid, table)
     if any(s.trade_secondary or s.wash is not None for s in sides.values()):

@@ -53,6 +53,7 @@ def _side(req: TransactionSideRequest) -> transaction.TransactionSide:
         debt_tokens=req.debt_tokens,
         trade_secondary=req.trade_secondary,
         wash=req.wash,
+        deal_terms=tuple(dict(t) for t in req.deal_terms),
     )
 
 
@@ -70,6 +71,7 @@ def _side_view(side: transaction.TransactionSide) -> TransactionSideView:
         debt_tokens=side.debt_tokens,
         trade_secondary=side.trade_secondary,
         wash=side.wash,
+        deal_terms=[dict(t) for t in side.deal_terms],
     )
 
 

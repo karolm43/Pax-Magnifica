@@ -22,9 +22,6 @@
   "F_nomad/the-thundarian/4.2": {"na": "The Crown of Thalnos reroll is applied to the roll entries that battle.rewind_roll_step discards; destroyed units stay destroyed, the +1 is gone with the old roll (RULES.md 62.21)."},
   "F_nomad/the-thundarian/4.3": {"na": "Fire Team is discarded when played (action_cards) and its reroll changes the roll entries that the rewind discards - it has no effect on the new roll (RULES.md 62.21)."},
   "F_nomad/the-thundarian/4.4": {"na": "War Funding returns to Letnev when played (promissory_play._dispose); its rerolls change the roll entries the rewind discards (RULES.md 62.21)."},
-  "F_ul/slumberstate-computing/3.1": {
-    "gap": "Binding deals are not modelled in the engine (core/transaction.py has no deal/agreement item) - a sleeper placement cannot be part of a binding deal."
-  },
   "F_naalu/zeu-replaced-by-omega/*": {
     "na": "Nieaktywny wariant agenta: grą gra Z'eu z Thunder's Edge (naaluagent-te = rulingi Z'eu ΩΩ, RULES.md 62.16)."
   },
@@ -76,12 +73,6 @@
   },
   "F_argent/mirik-aun-sissiri-helix-protocol/3": {
     "na": "Zastąpione rulingiem FAQ helix-protocol/3.2 (podany przez użytkownika 2026-11-18): przy ruchu bohaterem wolno transportować z systemu z własnym żetonem (test 3.2 w tests/factions/test_argent.py)."
-  },
-  "F_jol_nar/research-agreement/3": {
-    "na": "Umowy między graczami są niewiążące i poza silnikiem (R_trade, RULES.md 47): silnik nie egzekwuje obietnic co do momentu zagrania notki."
-  },
-  "F_mentak/pillage/6.1": {
-    "na": "Umowy między graczami są niewiążące i poza silnikiem (R_trade, RULES.md 47); Pillage jest ofertą po rozstrzygnięciu transakcji (TRANSACTION AFTER) - silnik nie przyjmuje deklaracji wcześniej."
   },
   "F_letnev/war-funding-replaced-by-omega/*": {
     "na": "Nieaktywny wariant: assety mają tylko War Funding Ω z Codexu („After you and your opponent roll dice during space combat…”, bez utraty TG Letneva); ta sekcja opisuje starą kartę z PoK."
@@ -148,7 +139,7 @@
     "na": "No tile in the active assets has a space station without planets. The only SPACESTATION planet, 'loststation', is in no system tile. game_setup.place_frontier_tokens skips any system with a non-empty planets list, so it would also skip a station-only tile if one were added."
   },
   "C_action_cards/lie-in-wait/1": {
-    "na": "A deal for a player to play an action card is an agreement outside the rules; the engine has no such transaction component. Lie In Wait is an optional window after the transaction and reads the live hand, so any card played earlier is already gone when it resolves."
+    "na": "An action card play cannot be a binding deal term (R_deals 3.1; core.deals.NON_BINDING rejects it, RULES.md 47.7), so such a deal is table talk: the card is played later through the normal flow, which reads the live hand. Lie In Wait (After 2 of your neighbors resolve a transaction) opens right after the transaction; the engine does not hold it open until a promised card is played."
   },
   "C_promissory_notes/support-for-the-throne/8.1": {
     "na": "Flavor text ('a betrayal most foul'); no mechanical effect. The mechanical half is covered by support-for-the-throne/8."
@@ -198,9 +189,6 @@
   "C_action_cards/experimental-battlestation/3.2": {
     "na": "Ships cannot leave the active system in the Move Ships step (it holds the active player's command token), so the engine never moves a ship out and back in during one move step."
   },
-  "F_creuss/creuss-iff/2": {
-    "gap": "Binding deals are not modelled in the engine (core/transaction.py has no deal/agreement item) - a promise about where a wormhole token goes is table talk, never enforced (RULES.md 62.19)."
-  },
   "F_creuss/wormhole-generator-replaced-by-omega/1": {
     "na": "The active assets hold only the Wormhole Generator Ω text (ACTION, exhaust) - technologies:wg; the replaced version is not in play (RULES.md 62.19)."
   },
@@ -228,9 +216,6 @@
     ],
     "reason": "Space stations and The Triad are tested (test_rulings_exhaust_ready.py); Deepwrought ocean cards need the Deepwrought faction module."
   },
-  "R_movement/notes/7": {
-  "na": "Binding deals are not modelled in the engine (core/transaction.py has no deal/agreement item), so no deal can grant passage; movement_paths.passage_blocked has no deal exception."
-},
 
   "R_abilities/rules-reference/1": {"na": "The engine has one rules source, the LRR dump in docs/rules_tirules/. The Learn to Play booklet is not a source, so there is nothing to override."},
   "R_abilities/rules-reference/3": {"na": "Describes how abilities are written. Each hook is registered at the (event, moment) window its text names (rules_hooks.on_event, RULES.md 54.1)."},
@@ -281,8 +266,8 @@
   "F_nekro/the-alastor/10": {"gap": "Elimination is checked after the combat, not the moment the last ground force dies in a space combat."},
   "F_nekro/the-alastor/10.1": {"gap": "Depends on 10 (immediate elimination during combat)."},
   "F_nekro/valefar-assimilator-z/6": {"requires": ["faction:firmament"], "reason": "Heaven's Eye and the Firmament plots are not implemented yet."},
-  "F_nekro/valefar-assimilator-z/7": {"requires": ["faction:firmament"], "reason": "The Firmament / Obsidian flip is not implemented yet."}
-
-  
-  
+  "F_nekro/valefar-assimilator-z/7": {"requires": ["faction:firmament"], "reason": "The Firmament / Obsidian flip is not implemented yet."},
+  "R_deals/notes/3.2": {"gap": "Binding at the moment the player decides, but there is no Space Cannon deal term kind (core.deals, RULES.md 47.7): the player makes the decision themselves; only payment for it can go on the table at that moment."},
+  "R_deals/notes/3.3": {"gap": "Conflicts with the user decision RULES.md 47.4 (every component of a Trade deal waits until after replenishing and needs a second Ready): per this ruling trade goods given to the Trade holder for being chosen are binding and should transfer immediately. Awaiting user decision."},
+  "R_deals/notes/3.4": {"gap": "Binding when the player is about to cast votes, but there is no vote deal term kind (core.deals, RULES.md 47.7): the player casts the votes themselves; only payment for them can go on the table at that moment."}
 }

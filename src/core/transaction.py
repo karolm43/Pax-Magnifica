@@ -76,6 +76,9 @@ class TransactionSide:
     debt_tokens: int = 0
     trade_secondary: bool = False
     wash: int | None = None
+    # Binding deal terms this side performs right now (``core.deals``, RULES.md 47.7):
+    # ``{"kind": "promissory", "note": ..., "params": {...}}``, ``{"kind": "sleeper", ...}``.
+    deal_terms: tuple[dict[str, Any], ...] = field(default_factory=tuple)
 
     def has_extras(self) -> bool:
         """Czy strona oddaje coś spoza standardowej listy (relikty / karty akcji / tajne cele)."""
@@ -100,11 +103,12 @@ class TransactionSide:
             and self.debt_tokens == 0
             and not self.trade_secondary
             and self.wash is None
+            and not self.deal_terms
         )
 
     def components(self) -> TransactionSide:
-        """Sama część transakcyjna strony (bez długu i umowy Trade)."""
-        return replace(self, debt_tokens=0, trade_secondary=False, wash=None)
+        """Sama część transakcyjna strony (bez długu, umowy Trade i warunków umowy)."""
+        return replace(self, debt_tokens=0, trade_secondary=False, wash=None, deal_terms=())
 
     def to_dict(self) -> dict[str, Any]:
         """Postać zapisywana w ``TransactionTable`` (JSON-owalna)."""
@@ -129,6 +133,9 @@ class TransactionSide:
             debt_tokens=int(raw.get("debt_tokens", 0)),
             trade_secondary=bool(raw.get("trade_secondary", False)),
             wash=None if wash is None else int(wash),
+            deal_terms=tuple(
+                dict(t) for t in raw.get("deal_terms", ()) if isinstance(t, Mapping)
+            ),
         )
 
 
@@ -662,6 +669,7 @@ def _value(side: TransactionSide) -> int:
         + 2 * (len(side.relic_fragments) + len(side.action_cards) + len(side.relics))
         + 2 * len(side.secret_objectives)
         + 2 * side.trade_secondary
+        + 2 * len(side.deal_terms)
     )
 
 
@@ -671,4 +679,6 @@ def bot_accepts(give: TransactionSide, receive: TransactionSide) -> bool:
     ``give`` = co bot DOSTAJE (strona człowieka), ``receive`` = co bot ODDAJE (jego strona stołu).
     Placeholder do czasu warstwy AI — deterministyczny, bez losowania.
     """
+    if receive.deal_terms:
+        return False  # ⚠️ ZAŁOŻENIE (RULES.md 47.7): bot nie zobowiązuje się do warunków umowy
     return _value(give) >= _value(receive)

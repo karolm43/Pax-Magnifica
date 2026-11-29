@@ -39,44 +39,6 @@ Older, completed blocks (Phase 1 → blocks of 2026-11-25) are in `PROGRESS_ARCH
 > Full history of completed blocks with details: `PROGRESS_ARCHIWUM.md`.
 
 
-## Decision boxes: one frame, no clipping, two widths (frontend)
-
-- `DecisionCenter` cards ("Available now", "Window open now" / "Window closed", trading-table invite) now render
-  through `DecisionFrame` instead of the ad-hoc `.card`/`.actions`/`.ghost`/`.primary` styles (removed from
-  `AbilityPrompts.module.css`). `DecisionFrame` gained `icon`, `tone` (`window` pulse / `closed`), `subtitle`,
-  `hint`, `neverAskHint`, a ReactNode `kind`, `shortcuts` (only the current offer owns Enter/Esc; other cards pass
-  `false` so one Enter never fires several actions) and drops the footer when it has no buttons. The redundant
-  header × on those cards is gone (footer "Not now" does the same).
-- Footer `[Never ask] [Skip Esc] [Secondary] [Use Enter]` wraps (`flex-wrap`), buttons keep one height; a long
-  primary label wraps inside its button, the key hint stays on one line.
-- `SlotsMapField`: the `−` button shows only at ×2+ (with one piece it equalled `×`).
-- `DecisionFields.module.css`: no more line-clamp on option names, option sub-labels and rich descriptions.
-- Widths: `--decision-w` 460px / `--decision-w-wide` 560px (`styles/themeSharedTokens.css`) mirrored by
-  `DECISION_WIDTH` in `DecisionFrame.tsx`; used by `DecisionCenter`, `PromptDock`, `ComponentUseModal`,
-  `ActionCardPlayModal`, `SecondaryDecisionModal`, `StrategyPrimaryStepModal` (card-specific 1080 kept).
-- Tests: vitest `DecisionFrame` (+3: footer order/wrap, `shortcuts={false}`, no empty footer + tone),
-  new `SlotsMapField.test.tsx`.
-
-## Bots roll their own combat side and fire AFB as defender
-
-- After per-side combat rolls (each player clicks their own roll), `legal_tactical.combat` still offered
-  AFB/Roll only to the attacker, and the bot's roll covered both sides. A bot defender never rolled its side,
-  so a human attacking a bot hung at the roll step.
-- Now each bot side gets `BattleRoll` for its own side only, until it has rolled (`side_rolls`). The action and
-  HTTP mapping pass `faction` and call `roll_round(..., side)`. A human opponent still clicks their own roll.
-- AFB (both sides at once in core) can be fired by either side's bot. It waits while a human opponent still has an
-  AFB extra-dice choice (`afb_extra_sources`, RULES.md 62.11). `battle_close` is still for the attacker only.
-- Tests: `tests/engine/test_legal_windows.py` (+3: defender bot rolls its side, attacker bot rolls only its
-  side, defender bot fires AFB); fuzz/passive all-bot games green.
-
-## Start screen: warp transition, faster faction reveal (user decision)
-
-- Menu <-> setup no longer scrolls vertically: the screens are stacked and swap with a depth zoom + blur,
-  plus a soft bloom and light ring on the way in (the user rejected a brighter flash). Reduced motion = cross-fade.
-- Faction scene: portrait, header and lore reveal about twice as fast (`--t-*` in `Step_Faction.module.css`,
-  fixed header durations in `FactionBackdrop.module.css`).
-- QA: tsc, eslint, setup vitest, e2e (8 passed). No visual screenshot check.
-
 ## Structured wait reasons (who the game waits for and why, RULES.md 44.5)
 
 - `core/actor.describe_wait_reasons(state, registry)` -> `WaitReason(player_id, reason_code, summary, blocking)`;
@@ -462,3 +424,19 @@ those files), ruff, mypy; frontend `tsc`, eslint (changed files), vitest (62 fil
 - Tests: `test_offer_inputs_structure.py`, per-form tests next to each component, `useActionCard.test.ts`,
   `DecisionFields.test.tsx`, `DecisionFrame.test.tsx`, `DecisionColumn.test.tsx`, `HandCard.test.tsx`; `/dev/ui`
   section "Decision Center & Hand".
+
+## Binding deals: deal terms on the transaction table (RULES.md 47.7, 2026-11-29)
+
+- `core/deals.py`: `TransactionSide.deal_terms` = what a side commits to do RIGHT NOW (R_deals: only terms that
+  can be resolved immediately are binding). Validated by a dry run on a clone when placed; performed atomically,
+  before the component exchange, when both sides are Ready (failure aborts everything). Terms-only tables need no
+  neighbors / turn / phase (R_deals 1). Kinds via `deals.register_term`: `promissory` (core: play a note already in
+  hand with agreed params, e.g. Creuss IFF token placement) and `sleeper` (Titans hook: Slumberstate permission
+  on a named planet). `NON_BINDING` kinds (action card, Pillage waiver, passage, future) are rejected with the
+  ruling as reason. ⚠️ ASSUMPTION: bots never commit to a term (`bot_accepts`).
+- API: `deal_terms` on `TransactionSideRequest` / `dealTerms` on the side view. No UI editor yet (API only).
+- Rulings: R_deals audited (removed from `rulings_debt.json`, `GENERAL_DEBT_LIMIT` 91); resolved
+  `F_ul/slumberstate-computing/3.1`, `F_creuss/creuss-iff/2`, `F_jol_nar/research-agreement/3`,
+  `F_mentak/pillage/6.1`, `R_movement/notes/7`; `C_action_cards/lie-in-wait/1` stays `na` (new reason). Gaps:
+  R_deals notes 3.2 / 3.4 (no Space Cannon / vote terms), 3.3 (conflicts with the 47.4 user decision - open).
+- Tests: `rulings_general/test_rulings_deals.py`, `test_titans.py` (deal sleeper), `test_flows_ghost.py` (IFF via API).

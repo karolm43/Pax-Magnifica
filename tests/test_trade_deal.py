@@ -9,6 +9,7 @@ from src.core.game_state import GameState, Phase, PlayerState, SystemState
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 from src.core.transaction import TransactionSide
+from tests.rulings import ruling
 
 
 @pytest.fixture(scope="module")
@@ -60,6 +61,7 @@ def _play(registry: StaticDataRegistry) -> GameState:
     return strategic_action.play_strategy_card(_state(), registry, "p1", 5)
 
 
+@ruling("R_deals/notes/2.3")
 def test_wash_minus_jeden_po_uzupelnieniu(registry: StaticDataRegistry) -> None:
     """Umowa: p2 wskazany za wash −1; po uzupełnieniu stół sam się otwiera, obaj Ready."""
     state = _agree(

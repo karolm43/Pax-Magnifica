@@ -28,6 +28,8 @@ class TransactionSideRequest(BaseModel):
     debt_tokens: int = 0
     trade_secondary: bool = False
     wash: int | None = None
+    # Binding deal terms (RULES.md 47.7): ``{"kind": "promissory" | "sleeper", ...}``.
+    deal_terms: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class TransactionTableRequest(BaseModel):
@@ -70,6 +72,9 @@ class TransactionSideView(BaseModel):
     debt_tokens: int = Field(0, serialization_alias="debtTokens")
     trade_secondary: bool = Field(False, serialization_alias="tradeSecondary")
     wash: int | None = None
+    deal_terms: list[dict[str, Any]] = Field(
+        default_factory=list, serialization_alias="dealTerms"
+    )
 
 
 class TransactionTableView(BaseModel):

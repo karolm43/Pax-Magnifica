@@ -28,6 +28,7 @@ from src.core import (
     rules_hooks,
     space_cannon,
     tactical,
+    transaction_table,
     triggers,
 )
 from src.core.battle import combat_units
@@ -49,6 +50,7 @@ from src.core.production import ProductionOrder, Spend, reinforcements_left
 from src.core.registry import StaticDataRegistry
 from src.core.state_grid import grid_from_state
 from src.core.strategy_cards import common as sc_common
+from src.core.transaction import TransactionSide
 from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE, UNIT_CAP_BY_ASYNC_ID
 from tests.factions.completeness import missing_components
 from tests.rulings import ruling
@@ -783,6 +785,47 @@ def test_slumberstate_zeton_na_cudzej_planecie_za_zgoda(registry: StaticDataRegi
     with pytest.raises(ValueError):
         faction_components.play(state, registry, "p1", "breakthrough", titans.BREAKTHROUGH,
                                 {"planet": THIBAH, "source": "supply"})
+
+
+@ruling(
+    "F_ul/slumberstate-computing/3.1",
+    "F_ul/slumberstate-computing/2",
+    "F_ul/slumberstate-computing/3",
+    "F_ul/slumberstate-computing/4",
+)
+def test_slumberstate_zeton_w_wiazacej_umowie(registry: StaticDataRegistry) -> None:
+    """Binding deal (RULES.md 47.7): the controller of Thibah lets the Titans place a sleeper
+    there in exchange for a debt token - no neighbors, no timing window (status phase)."""
+    state = _state()
+    state.phase = Phase.STATUS  # "no timing window or other requirement"
+    state.players["p1"].breakthrough_unlocked = True
+    grid = grid_from_state(state, registry)
+    term = {"kind": titans.DEAL_SLEEPER, "planet": THIBAH}
+    state = transaction_table.open_table(state, "p2", "p1")
+    with pytest.raises(ValueError, match="planet you control"):
+        transaction_table.set_side(state, grid, "p2", "p1",
+                                   TransactionSide(deal_terms=({**term, "planet": ELYSIUM},)))
+    state = transaction_table.set_side(state, grid, "p2", "p1", TransactionSide(deal_terms=(term,)))
+    state = transaction_table.set_side(state, grid, "p1", "p2", TransactionSide(debt_tokens=1))
+    state = transaction_table.set_ready(state, grid, "p2", "p1", True)
+    assert faction_tokens.on_planet(state, THIBAH, SLEEPER) is None  # nothing until both Ready
+    state = transaction_table.set_ready(state, grid, "p1", "p2", True)
+    assert faction_tokens.on_planet(state, THIBAH, SLEEPER) == "p1"
+    assert state.transaction_tables == []
+    assert state.ability_notes[-1]["component"] == titans.CONSENT
+    # A planet may hold at most one sleeper token - a second deal for Thibah is impossible.
+    state = transaction_table.open_table(state, "p2", "p1")
+    with pytest.raises(ValueError, match="no sleeper token"):
+        transaction_table.set_side(state, grid, "p2", "p1", TransactionSide(deal_terms=(term,)))
+
+
+def test_slumberstate_umowa_wymaga_przelomu(registry: StaticDataRegistry) -> None:
+    state = transaction_table.open_table(_state(), "p2", "p1")
+    with pytest.raises(ValueError, match="Slumberstate Computing"):
+        transaction_table.set_side(
+            state, grid_from_state(state, registry), "p2", "p1",
+            TransactionSide(deal_terms=({"kind": titans.DEAL_SLEEPER, "planet": THIBAH},)),
+        )
 
 
 # ----------------------------------------------------------- żetony na mapie (RULES.md 61.6)

@@ -241,3 +241,44 @@ def test_hil_colish_przed_innymi_dwa_loty_w_jednym_kroku(registry: StaticDataReg
     _batch(flow, [(home, [home, target], {"destroyer": 1})])  # delta -> delta
     arrived = flow.state()["systems"][target]["space_units"][flow.me]
     assert arrived == {"flagship": 1, "destroyer": 1}
+
+
+# ------------------------------------------------------- Creuss IFF in a deal (RULES.md 47.7)
+
+
+def _iff_term(note: str, position: str) -> Json:
+    return {"kind": "promissory", "note": note, "params": {"token": ALPHA, "position": position}}
+
+
+@ruling("F_creuss/creuss-iff/2", "R_deals/notes/2.1", "R_deals/notes/3.1",
+        "R_deals/rules-reference/3")
+def test_iff_w_umowie_wiazace_tylko_gdy_notka_juz_w_rece(registry: StaticDataRegistry) -> None:
+    """Before the IFF is exchanged a promise where the token goes is non-binding (rejected);
+    once the rival holds it and can play it now, the placement is a binding deal term performed
+    when both sides are Ready."""
+    flow = Flow(registry, "ghost")
+    # Non-binding: the IFF is still Creuss's (not exchanged yet) - a promise where the rival
+    # will place the token cannot go on the table.
+    pair = {"player_id": flow.me, "partner_id": flow.other}
+    back = {"player_id": flow.other, "partner_id": flow.me}
+    flow.post("/transactions/table/open", pair)
+    resp = flow.post("/transactions/table/side",
+                     {**back, "side": {"deal_terms": [_iff_term("iff", flow.other_home)]}},
+                     ok=False)
+    assert resp.status_code == 422 and "non-binding" in resp.json()["detail"]
+    flow.post("/transactions/table/close", pair)
+    # Binding: the rival already holds the IFF at the start of their turn.
+    note = flow.give_note("iff", flow.other)
+    flow.other_turn()
+    flow.post("/transactions/table/open", back)
+    flow.post("/transactions/table/side",
+              {**back, "side": {"deal_terms": [_iff_term(note, flow.other_home)]}})
+    flow.post("/transactions/table/side", {**pair, "side": {"debt_tokens": 1}})
+    flow.post("/transactions/table/ready", back)
+    flow.post("/transactions/table/ready", pair)
+    state = flow.state()
+    assert _tokens(flow) == {ALPHA: flow.other_home}
+    assert note in state["players"][flow.me]["private"]["promissory_notes"]  # back to Creuss
+    assert state["transaction_tables"] == []
+    entries = flow.client.get("/history/activity").json()["entries"]
+    assert any(e["activity"]["action"] == "transaction.agreed" for e in entries)

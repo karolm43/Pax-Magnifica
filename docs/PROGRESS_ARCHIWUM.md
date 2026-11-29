@@ -6999,3 +6999,41 @@ PRESENTATION layer (nothing in rules). User writes texts themselves; I provided 
   Cavalry "combat value" includes the ×2 dice, champion is the last of its group to die, Auto = worst group;
   Thunder's Paradox Auto = first ready own agent / first exhausted agent. A combat roll with no hits opens no
   assignment, so The Thundarian cannot rewind it.
+
+## Decision boxes: one frame, no clipping, two widths (frontend)
+
+- `DecisionCenter` cards ("Available now", "Window open now" / "Window closed", trading-table invite) now render
+  through `DecisionFrame` instead of the ad-hoc `.card`/`.actions`/`.ghost`/`.primary` styles (removed from
+  `AbilityPrompts.module.css`). `DecisionFrame` gained `icon`, `tone` (`window` pulse / `closed`), `subtitle`,
+  `hint`, `neverAskHint`, a ReactNode `kind`, `shortcuts` (only the current offer owns Enter/Esc; other cards pass
+  `false` so one Enter never fires several actions) and drops the footer when it has no buttons. The redundant
+  header × on those cards is gone (footer "Not now" does the same).
+- Footer `[Never ask] [Skip Esc] [Secondary] [Use Enter]` wraps (`flex-wrap`), buttons keep one height; a long
+  primary label wraps inside its button, the key hint stays on one line.
+- `SlotsMapField`: the `−` button shows only at ×2+ (with one piece it equalled `×`).
+- `DecisionFields.module.css`: no more line-clamp on option names, option sub-labels and rich descriptions.
+- Widths: `--decision-w` 460px / `--decision-w-wide` 560px (`styles/themeSharedTokens.css`) mirrored by
+  `DECISION_WIDTH` in `DecisionFrame.tsx`; used by `DecisionCenter`, `PromptDock`, `ComponentUseModal`,
+  `ActionCardPlayModal`, `SecondaryDecisionModal`, `StrategyPrimaryStepModal` (card-specific 1080 kept).
+- Tests: vitest `DecisionFrame` (+3: footer order/wrap, `shortcuts={false}`, no empty footer + tone),
+  new `SlotsMapField.test.tsx`.
+
+## Bots roll their own combat side and fire AFB as defender
+
+- After per-side combat rolls (each player clicks their own roll), `legal_tactical.combat` still offered
+  AFB/Roll only to the attacker, and the bot's roll covered both sides. A bot defender never rolled its side,
+  so a human attacking a bot hung at the roll step.
+- Now each bot side gets `BattleRoll` for its own side only, until it has rolled (`side_rolls`). The action and
+  HTTP mapping pass `faction` and call `roll_round(..., side)`. A human opponent still clicks their own roll.
+- AFB (both sides at once in core) can be fired by either side's bot. It waits while a human opponent still has an
+  AFB extra-dice choice (`afb_extra_sources`, RULES.md 62.11). `battle_close` is still for the attacker only.
+- Tests: `tests/engine/test_legal_windows.py` (+3: defender bot rolls its side, attacker bot rolls only its
+  side, defender bot fires AFB); fuzz/passive all-bot games green.
+
+## Start screen: warp transition, faster faction reveal (user decision)
+
+- Menu <-> setup no longer scrolls vertically: the screens are stacked and swap with a depth zoom + blur,
+  plus a soft bloom and light ring on the way in (the user rejected a brighter flash). Reduced motion = cross-fade.
+- Faction scene: portrait, header and lore reveal about twice as fast (`--t-*` in `Step_Faction.module.css`,
+  fixed header durations in `FactionBackdrop.module.css`).
+- QA: tsc, eslint, setup vitest, e2e (8 passed). No visual screenshot check.

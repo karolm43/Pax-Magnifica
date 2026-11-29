@@ -12,11 +12,13 @@ from collections.abc import Mapping
 from typing import Any
 
 from src.core import (
+    ability_notes,
     active_effects,
     board_reinforcements,
     coexistence,
     control,
     cooperative,
+    deals,
     exhaust,
     exploration,
     faction_components,
@@ -84,6 +86,7 @@ _COEXIST = "coexist:"  # pole Awaken: Slumberstate - koegzystencja zamiast walki
 _YES, _NO = "coexist", "combat"
 _FROM = "from:"  # pole Awaken: skąd PDS przy pustej rezerwie
 _ALLOW, _REFUSE = "allow", "refuse"
+DEAL_SLEEPER = "sleeper"  # binding deal term (core.deals, RULES.md 47.7)
 
 rules_hooks.declare_data_driven(f"technologies:{SE2}")  # Saturn Engine II: statystyki z danych
 # Coalescence: walkę wywołuje reguła bazowa - statki w aktywnym systemie (walka kosmiczna) i
@@ -754,6 +757,30 @@ def slumberstate_request(
         ctx={"player": player_id, "ability": CONSENT, "target": owners[planet],
              "planet": planet, "source": source},
     )
+
+
+@deals.register_term(DEAL_SLEEPER)
+def sleeper_deal_term(
+    state: GameState, _registry: Any, giver: str, partner: str, term: Mapping[str, Any]
+) -> GameState:
+    """Binding deal (RULES.md 47.7): ``giver`` lets ``partner`` (Slumberstate Computing) place a
+    sleeper token on ``term["planet"]``, a planet the giver controls. "There is no timing window
+    or other requirement … allowing the Ul player to place a sleeper token can be part of a binding
+    deal"; no neighbors needed; the agreement names the planet (F_ul slumberstate-computing 2-4)."""
+    if not _has_slumberstate(state, partner):
+        raise ValueError("Only a player with Slumberstate Computing can place a sleeper token "
+                         "on a planet you control.")
+    planet = str(term.get("planet") or "")
+    if (planet, giver) not in consent_targets(state, partner):
+        raise ValueError("Choose a planet you control that has no sleeper token.")
+    source = str(term.get("source") or _SUPPLY)
+    if source not in {o["value"] for o in _token_sources(state, partner)}:
+        raise ValueError("That player has no sleeper token they can place there.")
+    new_state = state.clone()
+    _put_sleeper(new_state, partner, planet, source)
+    detail = f"deal with {_faction_name(state, giver)}: sleeper on {_planet_name(planet)}"
+    ability_notes.note(new_state, partner, CONSENT, detail)
+    return new_state
 
 
 def _consent_decider(_state: GameState, _player_id: str, ctx: Mapping[str, Any]) -> str:

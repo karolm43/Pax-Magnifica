@@ -777,6 +777,11 @@ def _ensure_loaded() -> None:
         import src.core.hooks  # noqa: F401  (import dla efektu ubocznego: rejestracja)
 
 
+def ensure_loaded() -> None:
+    """Public form of ``_ensure_loaded`` for registries outside this module (``core.deals``)."""
+    _ensure_loaded()
+
+
 def all_hooks() -> list[Hook]:
     """Wszystkie zarejestrowane hooki (po załadowaniu pakietu ``core.hooks``)."""
     _ensure_loaded()
