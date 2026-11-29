@@ -1,4 +1,5 @@
 import { Tooltip } from "@/ds";
+import type { GameState } from "@/entities/data/types";
 import styles from "./HeldPlayBanner.module.css";
 
 /** Ile sekund dodaje „More time” (RULES.md 54.11, `reaction_window.WAIT_EXTENSION_SECONDS`). */
@@ -10,9 +11,17 @@ export const MORE_TIME_SECONDS = 10;
  */
 export function waitingText(eligible: boolean, extensions: number): string {
   const base = eligible
-    ? "You're not reacting — the window closes on its own."
+    ? "You've passed (the engine passes for you when no card in your hand can react here). The window will close on its own."
     : "Waiting for reactions…";
   return extensions > 0 ? `${base} Someone asked for more time.` : base;
+}
+
+/**
+ * Bluff auto-pass is on (RULES.md 54.13: Quick windows + bluff range > 0): the window may close
+ * at a private random moment, so the countdown probes the server for release every second.
+ */
+export function bluffProbe(state: GameState | null | undefined): boolean {
+  return Boolean(state?.quickReactionWindows) && (state?.reactionJitterSeconds ?? 0) > 0;
 }
 
 /**

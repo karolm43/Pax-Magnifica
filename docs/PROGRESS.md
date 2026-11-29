@@ -436,3 +436,13 @@ those files), ruff, mypy; frontend `tsc`, eslint (changed files), vitest (62 fil
 - The picker and the tactical window's leg editor (`MoveRouteBox`) edit the same draft through `useLegEditor`; the
   Ion Storm wormhole choice moved into `MoveDraft.ionStormToken` (kept when a staged leg is reopened).
 - Tests: `MoveUnitPicker.test.tsx`. Frontend only.
+
+## Reaction windows: bluff auto-pass actually closes early (2026-11-29)
+
+- Bug: with Quick windows + bluff range (default for UI games) the server set a private early close
+  (`closes_after`), but clients asked for `release` only when the full public countdown hit zero, so every window
+  ran its full 20 s. `useWindowCountdown` now takes `probe` and asks once per second while `bluffProbe(state)`
+  (both banners: protective pause and Sabotage window); the server still decides (`expired`). Not while frozen.
+- Auto-passed players now read "You've passed (the engine passes for you when no card in your hand can react
+  here)" instead of a bare "not reacting" — the Pass button is shown only to players who hold a playable card (54.11).
+- Tests: `useWindowCountdown.test.ts`, `ReactionPauseBanner.test.tsx`. Frontend only (R54.13 note).

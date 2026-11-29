@@ -5,7 +5,7 @@ import { useGameState } from "@/api/useGameState";
 import { postHeld } from "@/api/useActionCard";
 import { useGameData } from "@/state/useGameContext";
 import { ReactionQuickPass } from "./ReactionQuickPass";
-import { MoreTimeButton, waitingText } from "./reactionWindowParts";
+import { MoreTimeButton, bluffProbe, waitingText } from "./reactionWindowParts";
 import { useWindowCountdown } from "./useWindowCountdown";
 import styles from "./HeldPlayBanner.module.css";
 
@@ -40,6 +40,7 @@ export function HeldPlayBanner({
       if (owner) void postHeld("release", owner);
     },
     frozen || playing,
+    bluffProbe(gameState),
   );
 
   const eligible = Boolean(held && viewerId && held.eligible.includes(viewerId));

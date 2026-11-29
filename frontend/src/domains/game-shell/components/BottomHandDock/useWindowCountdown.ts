@@ -9,6 +9,10 @@ import { useEffect, useRef, useState } from "react";
  * @param key Klucz okna (nowy klucz = nowe odliczanie); `null` = brak okna.
  * @param total Bieżąca długość okna w s (z przedłużeniami).
  * @param onExpire Prośba o zwolnienie po upływie czasu.
+ * @param paused Okno zatrzymane: czas stoi i nie ma zwolnienia.
+ * @param probe Bluff auto-pass (RULES.md 54.13): the server may close the window EARLY at a
+ *   private moment, so the client asks for release once per second instead of only at zero
+ *   (the server answers "still open" until its own clock says otherwise).
  * @returns Pozostałe sekundy (albo `null`, gdy brak okna).
  */
 export function useWindowCountdown(
@@ -17,16 +21,19 @@ export function useWindowCountdown(
   onExpire: () => void,
   /** Okno zatrzymane (ktoś zagrywa Sabotage): czas stoi i nie ma zwolnienia. */
   paused = false,
+  probe = false,
 ): number | null {
   const [left, setLeft] = useState<number | null>(null);
   const totalRef = useRef(total);
   const expireRef = useRef(onExpire);
   const pausedRef = useRef(paused);
+  const probeRef = useRef(probe);
 
   useEffect(() => {
     totalRef.current = total;
     expireRef.current = onExpire;
     pausedRef.current = paused;
+    probeRef.current = probe;
   });
 
   useEffect(() => {
@@ -37,6 +44,7 @@ export function useWindowCountdown(
     let elapsedMs = 0;
     let last = Date.now();
     let released = false;
+    let probedAt = 0;
     const tick = () => {
       const now = Date.now();
       if (!pausedRef.current) elapsedMs += now - last;
@@ -46,6 +54,9 @@ export function useWindowCountdown(
       setLeft(remaining);
       if (remaining === 0 && !released && !pausedRef.current) {
         released = true;
+        expireRef.current();
+      } else if (probeRef.current && !pausedRef.current && elapsed > probedAt && remaining > 0) {
+        probedAt = elapsed;
         expireRef.current();
       }
     };

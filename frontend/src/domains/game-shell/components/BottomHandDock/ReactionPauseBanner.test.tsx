@@ -84,7 +84,7 @@ describe("ReactionPauseBanner (RULES.md 54.10–54.11)", () => {
     expect(screen.queryByRole("button", { name: "Pass" })).toBeNull();
     expect(screen.getByRole("button", { name: "+10s" })).toBeEnabled();
     expect(screen.getByRole("status", { name: "Reaction window" })).toHaveTextContent(
-      "You're not reacting",
+      "You've passed",
     );
   });
 

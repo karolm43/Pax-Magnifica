@@ -5,7 +5,7 @@ import { useGameState } from "@/api/useGameState";
 import { useGameData } from "@/state/useGameContext";
 import { postReactionPause } from "@/api/useActionCard";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
-import { MoreTimeButton, waitingText } from "./reactionWindowParts";
+import { MoreTimeButton, bluffProbe, waitingText } from "./reactionWindowParts";
 import { ReactionQuickPass } from "./ReactionQuickPass";
 import { useWindowCountdown } from "./useWindowCountdown";
 import styles from "./HeldPlayBanner.module.css";
@@ -31,9 +31,15 @@ export function ReactionPauseBanner({
   const pause = gameState?.reactionPause ?? null;
   const key = pause?.key ?? null;
   const asker = viewerId ?? pause?.eligible[0] ?? "";
-  const left = useWindowCountdown(key, pause?.pauseSeconds ?? 0, () => {
-    if (asker) void postReactionPause("release", asker);
-  });
+  const left = useWindowCountdown(
+    key,
+    pause?.pauseSeconds ?? 0,
+    () => {
+      if (asker) void postReactionPause("release", asker);
+    },
+    false,
+    bluffProbe(gameState),
+  );
 
   const eligible = Boolean(pause && viewerId && pause.eligible.includes(viewerId));
   const passed = Boolean(pause && viewerId && pause.passed.includes(viewerId));
