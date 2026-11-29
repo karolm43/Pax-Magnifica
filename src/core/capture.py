@@ -88,7 +88,11 @@ def _has_ships(system: SystemState, player_id: str, state: GameState | None = No
     return any(
         n > 0 and is_space_unit(bt) and bt not in STRUCTURES
         for bt, n in system.space_units.get(player_id, {}).items()
-    ) or (state is not None and ship_roles.has_planet_ships(state, player_id, system.position))
+    ) or (state is not None and (
+        ship_roles.has_planet_ships(state, player_id, system.position)
+        # The Alastor: ground forces fighting as ships (F_saar floating-factory 14.1)
+        or ship_roles.has_chosen_ground_ships(state, player_id, system.position)
+    ))
 
 
 def blockaders(state: GameState, player_id: str) -> set[str]:
@@ -277,6 +281,27 @@ def return_own(state: GameState, player_id: str, base_type: str, count: int = 1)
 def spend_captured(state: GameState, capturer: str, base_type: str, owner: str) -> None:
     """Koszt komponentu „return 1 captured unit of that type” (Amalgamation, Riftmeld)."""
     return_unit(state, capturer, TOKEN if is_token(base_type) else owner, base_type, 1)
+
+
+def release_to_blockaders(state: GameState, capturer: str, position: str) -> list[str]:
+    """R_blockaded: the players whose ships blockade ``capturer``'s space dock in ``position``
+    get their captured units back - BEFORE that dock is destroyed as a blockaded floating
+    structure (F_nekro valefar-assimilator 10.1: Floating Factory II + Vortex). MUTATES; returns
+    the owners who got units back."""
+    player = state.players.get(capturer)
+    system = state.systems.get(position)
+    if player is None or system is None or _has_ships(system, capturer, state):
+        return []
+    owners = sorted(
+        other for other in {*system.space_units, *state.players}
+        if other != capturer and _has_ships(system, other, state)
+        and player.captured_units.get(other)
+    )
+    if owners:
+        player.captured_units = {
+            o: u for o, u in player.captured_units.items() if o not in owners
+        }
+    return owners
 
 
 def release_blockaded(state: GameState) -> GameState:

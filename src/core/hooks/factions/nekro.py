@@ -32,13 +32,14 @@ from src.core import (
     leaders,
     promissory_play,
     rules_hooks,
+    ship_roles,
     technology,
     unit_ops,
 )
 from src.core import offer_inputs as oi
 from src.core.fleet_pool import unit_name
 from src.core.game_events import Duration, GameEvent, Moment
-from src.core.game_state import GameState, Phase
+from src.core.game_state import GameState, Phase, WindowType
 from src.core.hooks import card_labels
 from src.core.hooks.factions.yssaril import card_name
 from src.core.hooks.promissory_generic import has_units, return_on_activation
@@ -92,6 +93,7 @@ _POOLS = ("tactical", "fleet", "strategic")
 _POOL_NAMES = {"tactical": "tactic pool", "fleet": "fleet pool", "strategic": "strategy pool"}
 _GROUND_FORCES = ("infantry", "mech")
 _DECLINE = "decline"
+DOCKS_LAND = "nekro_docks_land"  # decision: where docks land after losing a copied FF II
 
 
 def _registry() -> StaticDataRegistry:
@@ -320,6 +322,7 @@ def apply_gain(
         ability_notes.note(state, nekro, component,
                            f"gains {_tech_name(registry, tech_id)} from "
                            f"{_name(state, gain[tech_id][0])}")
+        _after_gain(state, nekro, tech_id)
         return
     assim = assimilable_techs(state, registry, nekro, owners)
     if tech_id not in assim:
@@ -333,6 +336,18 @@ def apply_gain(
     technology.assimilate(state, nekro, token, tech_id)
     ability_notes.note(state, nekro, f"technologies:{token}",
                        f"copies {_tech_name(registry, tech_id)} ({_name(state, assim[tech_id])})")
+    _after_gain(state, nekro, tech_id)
+
+
+def _after_gain(state: GameState, nekro: str, tech_id: str) -> None:
+    """A technology (or a Valefar copy) gained inside an open window: its abilities of that
+    window are offered at once (technological-singularity 5, 5.1); a lost copied Floating
+    Factory II may leave docks to land by the Nekro's choice (valefar-assimilator 11.1)."""
+    from src.core import triggers  # local: the hooks package loads before triggers
+
+    triggers.offer_new_source(state, nekro, f"technologies:{tech_id}")
+    if technology.stranded_structure_choices(state, nekro):
+        _fire(state, nekro, {"ability": DOCKS_LAND, "target": nekro})
 
 
 rules_hooks.declare_core_rule(f"technologies:{VAX}", f"technologies:{VAY}")
@@ -474,8 +489,50 @@ def technological_singularity(state: GameState, player_id: str, ctx: Mapping[str
     if not _singularity_ready(state, player_id, ctx):
         raise ValueError("Technological Singularity cannot be used now.")
     active_effects.add_effect(state, SINGULARITY_USED, Duration.COMBAT, owner=player_id)
-    apply_gain(state, _registry(), player_id, [victim], _params(ctx),
-               f"abilities:{SINGULARITY}")
+    registry = _registry()
+    before = _infantry_card(state, registry, player_id)
+    apply_gain(state, registry, player_id, [victim], _params(ctx), f"abilities:{SINGULARITY}")
+    card = _infantry_card(state, registry, player_id)
+    if card is not None and card != before:
+        _infantry_upgrade_mid_assign(state, player_id, card, bool(ctx.get("assigned")))
+
+
+def _infantry_card(state: GameState, registry: StaticDataRegistry, player_id: str) -> str | None:
+    """The revive infantry upgrade in effect for the player (Infantry II and alike), else None."""
+    from src.core.combat import resolve_unit_variant  # local: combat imports rules_hooks
+    from src.core.hooks.technologies_passive import REVIVE_ALIASES
+
+    player = state.players[player_id]
+    unit = resolve_unit_variant(
+        registry, player.faction, player.technologies, "infantry",
+        player.breakthrough_unlocked, player.breakthrough_flipped,
+    )
+    card = unit.required_tech_id if unit is not None else None
+    return card if card in REVIVE_ALIASES else None
+
+
+def _infantry_upgrade_mid_assign(
+    state: GameState, player_id: str, card: str, assigned: bool
+) -> None:
+    """An infantry upgrade gained by Singularity during an Assign Hits step (MUTATES): triggered
+    by a unit lost to that step's simultaneous assignment, the Nekro's infantry destroyed by the
+    same step return to reinforcements (singularity 6); triggered by a Direct Hit (before the
+    assigned losses), the Nekro's infantry already destroyed in that step roll now (6.1)."""
+    from src.core.hooks import technologies_passive
+
+    combat = state.active_combat
+    window = state.pending_window
+    if (
+        combat is None or window is None
+        or window.window_type is not WindowType.COMBAT_ASSIGN_HITS or not combat.log
+    ):
+        return
+    if assigned:
+        technologies_passive.block_same_step_rolls(state, player_id)
+        return
+    lost = int((combat.log[-1].get("losses") or {}).get(player_id, {}).get("infantry", 0))
+    if lost > 0 and combat.log[-1].get("phase") == "COMBAT":
+        technologies_passive.revive(state, player_id, card, lost)
 
 
 # ================================================================================ Galactic Threat
@@ -862,10 +919,13 @@ def _alastor_planet_units(
     system = state.systems.get(position)
     if system is None or system.space_units.get(player_id, {}).get("flagship", 0) <= 0:
         return {}
+    # Structures that are ground forces count too: a copied Hel Titan II lets the PDS
+    # participate (the-alastor 8, ``ship_roles.structure_ground_forces``).
+    kinds = ship_roles.movable_ground_force_types(state, player_id)
     found: dict[str, dict[str, int]] = {}
     for planet in sorted(system.planet_units):
         units = system.planet_units[planet].get(player_id, {})
-        here = {bt: units[bt] for bt in _GROUND_FORCES if units.get(bt, 0) > 0}
+        here = {bt: units[bt] for bt in kinds if units.get(bt, 0) > 0}
         if here:
             found[planet] = here
     return found
@@ -954,6 +1014,43 @@ def the_alastor(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> Non
     if total:
         listed = ", ".join(f"{n} {bt}" for bt, n in sorted(total.items()))
         ability_notes.note(state, player_id, f"units:{FLAGSHIP}", f"{listed} fight as ships")
+
+
+# ================================================== Lost copied Floating Factory II: docks land
+
+
+def docks_land_inputs(
+    state: GameState, registry: StaticDataRegistry, decider: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """Per system with more eligible planets than docks: the planets (map click) - no "Auto"."""
+    inputs: list[dict[str, Any]] = []
+    for position, (count, planets) in sorted(
+        technology.stranded_structure_choices(state, decider).items()
+    ):
+        options = [oi.option(p, card_labels.planet_name(registry, p), ref=("planet", p))
+                   for p in planets]
+        inputs.append(oi.multi(
+            f"docks_{position}", f"Planets for your {count} space dock(s) in system {position}",
+            options, count, count, "Your space docks no longer float: click the planets "
+            "they are placed on.",
+        ))
+    return inputs
+
+
+@on_event(
+    GameEvent.FACTION_ABILITY_USED, Moment.AFTER, HookSource(SOURCE_FACTION, FACTION),
+    where={"ability": DOCKS_LAND}, decide=True, decider=_decider, inputs=docks_land_inputs,
+    label="Floating Factory II lost: place your space docks",
+)
+def docks_land(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """Losing a copied Floating Factory II: "each space dock the Nekro player controls must be
+    placed on a planet they control in the same system, or the space dock is returned to their
+    reinforcements" (valefar-assimilator 11.1; unambiguous cases land in
+    ``technology.land_stranded_docks``)."""
+    params = _params(ctx)
+    for position in sorted(technology.stranded_structure_choices(state, player_id)):
+        picked = [str(p) for p in params.get(f"docks_{position}") or []]
+        technology.land_docks(state, player_id, position, picked)
 
 
 # ======================================================================================== Mordred

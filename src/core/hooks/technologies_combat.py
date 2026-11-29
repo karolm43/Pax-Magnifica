@@ -205,6 +205,13 @@ def duranium_armor(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
     set_damaged(system, zone, player_id, unit, damaged_count(system, zone, player_id, unit) - 1)
 
 
+@register(rules_hooks.POINT_COMBAT_ROUND_REPAIRS, _source(DURANIUM_ARMOR_ALIAS), HookKind.MODIFY)
+def duranium_armor_repairs(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> int:
+    """Duranium Armor repairs 1 unit per round of combat - for the stalemate check
+    (``battle_stalemate``, F_nekro valefar-assimilator 10.2)."""
+    return 1
+
+
 # --- Warfare: start walki ------------------------------------------------------------------
 
 

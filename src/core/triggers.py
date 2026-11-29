@@ -180,11 +180,13 @@ def fire(
                     result.ran.append(_label(hook))
                     if kind is HookKind.REPLACE and outcome:
                         result.replaced = True
-                        _publish_offers(state, result, order, event, moment, open_window)
+                        _publish_offers(
+                            state, result, order, event, moment, open_window, context
+                        )
                         return result
     finally:
         _depth -= 1
-    _publish_offers(state, result, order, event, moment, open_window)
+    _publish_offers(state, result, order, event, moment, open_window, context)
     scope = EXPIRY.get((event, moment))
     if scope is not None:
         active_effects.expire(state, scope)
@@ -273,6 +275,7 @@ def _publish_offers(
     event: GameEvent,
     moment: Moment,
     open_window: bool,
+    context: dict[str, Any] | None = None,
 ) -> None:
     """Zapisuje oferty w stanie i otwiera okno REACTION (o ile nic innego nie trwa)."""
     if not result.offers:
@@ -282,11 +285,55 @@ def _publish_offers(
         return  # jedno okno naraz: oferty czekają w stanie na swoją kolej
     offered = {offer.player_id for offer in result.offers}
     queue = [pid for pid in order if pid in offered]
-    state.pending_window = TimingWindow(
-        window_type=WindowType.REACTION,
-        queue=queue,
-        context={"event": event.value, "moment": moment.value},
+    state.pending_window = _reaction_window(queue, event.value, moment.value, context)
+
+
+def _reaction_window(
+    queue: list[str], event: str, moment: str, ctx: Mapping[str, Any] | None
+) -> TimingWindow:
+    """A REACTION window that remembers the full context of its event (``offer_new_source``)."""
+    base = {k: v for k, v in (ctx or {}).items() if k not in _ANSWER_KEYS}
+    return TimingWindow(
+        window_type=WindowType.REACTION, queue=queue,
+        context={"event": event, "moment": moment}, event_ctx=_jsonable(base),
     )
+
+
+# Keys of an answered offer's context that are not part of the event itself.
+_ANSWER_KEYS = ("params", "accepted", "decider")
+
+
+def offer_new_source(state: GameState, player_id: str, covers: str) -> list[PendingOffer]:
+    """Offers the optional abilities of a component gained INSIDE an open REACTION window for
+    that window (MUTATES): "if the Nekro player [...] gains a technology with an ability that is
+    used during the same timing window, they may use that ability immediately" (F_nekro
+    technological-singularity 5, 5.1; a Valefar copy of Dimensional Splicer at the start of
+    combat). Only hooks whose ``covers`` is ``covers``, whose ``where``/condition hold for the
+    window's event context and that are not offered already. The player joins the queue when
+    they are not still in it. Returns the new offers."""
+    window = state.pending_window
+    if window is None or window.window_type is not WindowType.REACTION or not window.event_ctx:
+        return []
+    try:
+        event = GameEvent(str(window.context.get("event")))
+        moment = Moment(str(window.context.get("moment")))
+    except ValueError:
+        return []
+    context = {**window.event_ctx, "event": event.value, "moment": moment.value}
+    offered = {o.hook_seq for o in state.pending_offers if o.player_id == player_id}
+    new = [
+        _new_offer(state, player_id, hook, event, moment, context)
+        for hook in rules_hooks.hooks_at(event_point(event, moment), state, player_id)
+        if hook.covers == covers and hook.optional and hook.kind is HookKind.TRIGGER
+        and hook.seq not in offered and _matches(hook, context)
+        and (hook.condition is None or hook.condition(state, player_id, context))
+    ]
+    if not new:
+        return []
+    state.pending_offers = [*state.pending_offers, *new]
+    if player_id not in window.queue[window.cursor:]:
+        window.queue = [*window.queue, player_id]
+    return new
 
 
 def open_offers_window(state: GameState, result: FireResult, event: GameEvent,
@@ -298,10 +345,9 @@ def open_offers_window(state: GameState, result: FireResult, event: GameEvent,
     offered = {o.player_id for o in result.offers if o.id in pending}
     if not offered or state.pending_window is not None:
         return
-    state.pending_window = TimingWindow(
-        window_type=WindowType.REACTION,
-        queue=[pid for pid in resolution_order(state) if pid in offered],
-        context={"event": event.value, "moment": moment.value},
+    state.pending_window = _reaction_window(
+        [pid for pid in resolution_order(state) if pid in offered], event.value, moment.value,
+        next(o.ctx for o in result.offers if o.id in pending),
     )
 
 
@@ -333,10 +379,9 @@ def restore_offers(
     if state.pending_window is not None:
         return
     offered = {o.player_id for o in kept}
-    state.pending_window = TimingWindow(
-        window_type=WindowType.REACTION,
-        queue=[pid for pid in resolution_order(state) if pid in offered],
-        context={"event": event.value, "moment": moment.value},
+    state.pending_window = _reaction_window(
+        [pid for pid in resolution_order(state) if pid in offered], event.value, moment.value,
+        kept[0].ctx,
     )
 
 
@@ -448,10 +493,8 @@ def add_offer(state: GameState, offer: PendingOffer) -> None:
     REACTION window for its decider when nothing else is open (MUTATES)."""
     state.pending_offers = [*state.pending_offers, offer]
     if state.pending_window is None:
-        state.pending_window = TimingWindow(
-            window_type=WindowType.REACTION,
-            queue=[offer.player_id],
-            context={"event": offer.event, "moment": offer.moment},
+        state.pending_window = _reaction_window(
+            [offer.player_id], offer.event, offer.moment, offer.ctx
         )
 
 

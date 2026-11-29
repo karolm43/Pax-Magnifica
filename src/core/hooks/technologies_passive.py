@@ -11,10 +11,10 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-from src.core import dice, economy, rules_hooks, unit_ops
+from src.core import active_effects, dice, economy, rules_hooks, unit_ops
 from src.core import offer_inputs as oi
 from src.core.dice import DIE_SIDES, count_hits
-from src.core.game_events import GameEvent, Moment
+from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState
 from src.core.rules_hooks import (
     POINT_RETREAT_ANYWHERE,
@@ -111,6 +111,68 @@ def self_assembly_trade_good(state: GameState, player_id: str, ctx: Mapping[str,
 
 # --- Infantry II: odrodzenie ----------------------------------------------------------------
 
+# An infantry upgrade gained after a unit destroyed by a simultaneous hit assignment (Technological
+# Singularity): the owner's infantry destroyed by THAT Assign Hits step do not roll (F_nekro
+# technological-singularity 6). Data: the combat round and log phase of that step.
+GAINED_AFTER_ASSIGNED = "infantry_upgrade_after_assigned_losses"
+
+
+def card_in_effect(state: GameState, player_id: str, alias: str) -> bool:
+    """The infantry upgrade ``alias`` is the one in effect (a faction upgrade before the generic
+    one - F_nekro valefar-assimilator 6): only its text rolls and returns units."""
+    from src.core.combat import resolve_unit_variant  # local: combat imports rules_hooks
+
+    registry = rules_hooks.bound_registry()
+    player = state.players.get(player_id)
+    if registry is None or player is None:
+        return False
+    unit = resolve_unit_variant(
+        registry, player.faction, player.technologies, "infantry",
+        player.breakthrough_unlocked, player.breakthrough_flipped,
+    )
+    return unit is not None and unit.required_tech_id == alias
+
+
+def _assign_step(state: GameState) -> dict[str, Any] | None:
+    """``{"round", "phase"}`` of the Assign Hits step of the combat now running, else None."""
+    combat = state.active_combat
+    if combat is None or not combat.log:
+        return None
+    return {"round": combat.round, "phase": str(combat.log[-1].get("phase") or "")}
+
+
+def block_same_step_rolls(state: GameState, player_id: str) -> None:
+    """Marks that the player's infantry upgrade came after this step's simultaneous losses: their
+    infantry destroyed by the same step do not roll (MUTATES; singularity 6)."""
+    step = _assign_step(state)
+    if step is not None:
+        active_effects.add_effect(state, GAINED_AFTER_ASSIGNED, Duration.COMBAT_ROUND,
+                                  owner=player_id, data=step)
+
+
+def _same_step_blocked(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    step = _assign_step(state)
+    return bool(ctx.get("assigned")) and step is not None and any(
+        e.data == step for e in active_effects.effects_for(state, player_id, GAINED_AFTER_ASSIGNED)
+    )
+
+
+def _revive_ready(alias: str) -> ConditionFn:
+    def condition(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+        return (
+            _own_event(state, player_id, ctx) and card_in_effect(state, player_id, alias)
+            and not _same_step_blocked(state, player_id, ctx)
+        )
+
+    return condition
+
+
+def revive(state: GameState, player_id: str, alias: str, count: int) -> None:
+    """Rolls ``count`` revive dice of the card ``alias`` for destroyed infantry (MUTATES) - also
+    for infantry destroyed earlier in an Assign Hits step when the card was gained after a Direct
+    Hit in that step (F_nekro technological-singularity 6.1)."""
+    _revive_roll(alias)(state, player_id, {"count": count})
+
 
 def _revive_roll(alias: str) -> Any:
     """Hook „po zniszczeniu piechoty rzuć kością” dla karty ``alias`` (próg z jej tekstu)."""
@@ -139,7 +201,7 @@ def _revive_roll(alias: str) -> Any:
 for _alias in REVIVE_ALIASES:
     on_event(
         GameEvent.UNIT_DESTROYED, Moment.AFTER, _source(_alias),
-        where={"base_type": "infantry"}, condition=_own_event,
+        where={"base_type": "infantry"}, condition=_revive_ready(_alias),
         covers=f"technologies:{_alias}", label="Infantry II: revive roll",
     )(_revive_roll(_alias))
 
@@ -151,6 +213,16 @@ def _home_planets(state: GameState, player_id: str) -> list[str]:
     if home is None:
         return []
     return sorted(p for p, owner in home.planet_owners.items() if owner == player_id)
+
+
+def _in_effect(alias: str, condition: ConditionFn) -> ConditionFn:
+    """Only the infantry upgrade in effect places the units on the card (one pool per player -
+    F_nekro valefar-assimilator 6.2)."""
+
+    def check(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+        return card_in_effect(state, player_id, alias) and condition(state, player_id, ctx)
+
+    return check
 
 
 def _returns_now(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
@@ -232,12 +304,12 @@ for _event, _moment, _where, _owns_turn in (
     for _alias in REVIVE_ALIASES:
         on_event(
             _event, _moment, _source(_alias), where=_where,
-            condition=_both(_owns_turn, _returns_now),
+            condition=_in_effect(_alias, _both(_owns_turn, _returns_now)),
             covers=f"technologies:{_alias}", label="Infantry II: return",
             inputs=infantry_ii_inputs, decide=True,
         )(infantry_ii_place)
         on_event(
             _event, _moment, _source(_alias), where=_where,
-            condition=_both(_owns_turn, _no_home_planet),
+            condition=_in_effect(_alias, _both(_owns_turn, _no_home_planet)),
             covers=f"technologies:{_alias}", label="Infantry II: reserve",
         )(infantry_ii_to_reserve)

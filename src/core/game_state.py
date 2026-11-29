@@ -133,6 +133,10 @@ class TimingWindow(BaseModel):
     # Dane kontekstowe okna (np. {"initiative": 1} dla secondary, {"position": "101"}
     # dla walki). Luźny słownik — konkretne klucze definiuje warstwa otwierająca.
     context: dict[str, str | int] = Field(default_factory=dict)
+    # REACTION window: the full context of the event it was opened for - a component gained
+    # while the window is open is offered in it (``triggers.offer_new_source``; F_nekro
+    # technological-singularity 5).
+    event_ctx: dict[str, Any] = Field(default_factory=dict)
 
     @property
     def is_complete(self) -> bool:
@@ -555,7 +559,9 @@ class PlayerState(BaseModel):
     # tile (Creuss hero): the stat area stays there; ``None`` = same as ``home_position``.
     seat_position: str | None = None
     # Jednostki piechoty „leżące na karcie" Infantry II (odrodzone rzutem 6+); na początku
-    # następnej tury wracają na planetę w systemie domowym (RULES.md 55.8).
+    # następnej tury wracają na planetę w systemie domowym (RULES.md 55.8). ONE pool for the
+    # infantry upgrade card in effect (Spec Ops II, Letani Warrior II, Crimson Legionnaire II;
+    # a Nekro copy - F_nekro valefar-assimilator 6.2, 11.5; ``technology.settle_card_infantry``).
     infantry_ii_on_card: int = 0
 
     victory_points: int = 0
@@ -843,6 +849,14 @@ class ActiveCombat(BaseModel):
     ground_on_planets_as_ships: dict[str, dict[str, dict[str, int]]] = Field(
         default_factory=dict
     )
+    # The player whose losses from an Assign Hits step are being applied right now (losses of
+    # one step are simultaneous - F_nekro the-alastor 10, technological-singularity 6): read
+    # by ``unit_ops`` (``assigned`` in the UNIT_DESTROYED context) and ``objective_events``.
+    assigning_losses: str = ""
+    # Objectives of units destroyed by that simultaneous assignment for a player who still has
+    # to assign hits in the same step: ``[{"player", "objective"}]`` - scored after their own
+    # assignment unless it eliminated them (``battle.assign_hits``).
+    deferred_scores: list[dict[str, str]] = Field(default_factory=list)
     # Start-of-combat offers parked until Assault Cannon has resolved: a player facing an
     # opponent's Assault Cannon may use ONE ability before it (C_technology assault-cannon 3.1,
     # ``core/combat_start_offers``).
@@ -862,6 +876,9 @@ class ActiveCombat(BaseModel):
     # kończy się bez ponownych zdarzeń końca rundy (``battle.add_round_end_hits``).
     round_end_hits: dict[str, int] = Field(default_factory=dict)
     round_end_assign: bool = False
+    # Players whose pending round-end hits were produced by BOMBARDMENT (L1Z1X Harrow): losing
+    # the last ground forces to them is Make an Example of Their World (C_objectives mew 4).
+    round_end_bombardment: list[str] = Field(default_factory=list)
 
 
 class InvasionPhase(StrEnum):
@@ -876,9 +893,6 @@ class InvasionPhase(StrEnum):
 
 
 class InvasionState(BaseModel):
-    # Players whose pending round-end hits were produced by BOMBARDMENT (L1Z1X Harrow): losing
-    # the last ground forces to them is Make an Example of Their World (C_objectives mew 4).
-    round_end_bombardment: list[str] = Field(default_factory=list)
     """Trwająca inwazja w aktywnym systemie (RULES.md 40.3).
 
     ``committed`` = siły naziemne zlądowane w tej inwazji ``{planeta: {base_type: n}}``.

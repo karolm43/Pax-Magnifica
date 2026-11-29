@@ -667,12 +667,44 @@ def _destroy_space_infantry(
         state, roller, rules_hooks.POINT_COMBAT_AFB_INFANTRY_KILL,
         f"destroyed {destroyed} infantry",
     )
+    eliminate_in_combat(state, registry, victim, roller)
+    return destroyed
+
+
+def eliminate_in_combat(
+    state: GameState, registry: StaticDataRegistry, victim: str, by: str
+) -> bool:
+    """A player who meets every elimination condition DURING a combat is eliminated at once
+    (R_elimination 1; F_argent strike-wing-alpha, F_nekro the-alastor 10) - never after the game
+    is won (10.1: reaching the goal first wins). MUTATES; returns whether it happened."""
     from src.core import elimination  # lokalnie: elimination importuje moduły z triggerami
 
-    if elimination.meets_conditions(state, registry, victim):
-        elimination.eliminate(state, registry, victim)
-        combat.effects.append({"kind": "eliminated", "player": victim, "by": roller})
-    return destroyed
+    if state.winner_id is not None or len(state.players) <= 1:
+        return False
+    if not elimination.meets_conditions(state, registry, victim):
+        return False
+    elimination.eliminate(state, registry, victim)
+    _combat(state).effects.append({"kind": "eliminated", "player": victim, "by": by})
+    return True
+
+
+def _settle_assigned(state: GameState, registry: StaticDataRegistry, player_id: str) -> None:
+    """After a player's own hit assignment in a space combat (MUTATES): the last ground force
+    lost there eliminates them at once (F_nekro the-alastor 10); then objectives deferred for
+    them from the same simultaneous losses are scored - or dropped when they are gone."""
+    from src.core import objective_events  # lokalnie: unika cyklu importów
+
+    combat = _combat(state)
+    opponent = combat.defender if combat.attacker == player_id else combat.attacker
+    if combat.kind == "space":
+        eliminate_in_combat(state, registry, player_id, opponent)
+    mine = [e for e in combat.deferred_scores if e.get("player") == player_id]
+    if not mine:
+        return
+    combat.deferred_scores = [e for e in combat.deferred_scores if e.get("player") != player_id]
+    if player_id in state.players:
+        for entry in mine:
+            objective_events.score_secret_if_held(state, player_id, entry["objective"])
 
 
 def raid_targets(
@@ -1388,7 +1420,9 @@ def assign_combat_hits(
             new_state, GameEvent.HITS_ASSIGNED, Moment.BEFORE, subject=player_id,
             ctx={"player": player_id, "kind": combat.kind, "hits": required},
         )
+    combat.assigning_losses = player_id  # simultaneous losses of this step (the-alastor 10)
     apply_losses(new_state, combat.position, zone, player_id, units, plan)
+    combat.assigning_losses = ""
     for base_type, lost in destroy.items():  # undamaged losses: repaired-after-sustain go first
         if base_type in units:
             forget_sustain_spent(new_state, combat.position, units[base_type].zone or zone,
@@ -1406,6 +1440,7 @@ def assign_combat_hits(
     combat.pending_hits[player_id] = 0
 
     new_state = timing.respond_current(new_state, player_id)
+    _settle_assigned(new_state, registry, player_id)
     if timing.is_window_complete(new_state):
         new_state = timing.close_window(new_state)
         if _hold_for_sustain(new_state, registry, sustained_of(plan, sustain)):
@@ -1608,6 +1643,7 @@ def _after_losses(state: GameState, grid: HexGrid, registry: StaticDataRegistry)
         # Straty z trafień po rundzie (Devotion) przypisane - koniec rundy bez ponownych zdarzeń
         # końca rundy; decyzje z nich (np. agent Yin po zniszczeniu) czekają w TRIGGERS.
         combat.round_end_assign = False
+        combat.round_end_bombardment = []
         combat.pending_hits = {}
         combat.hit_targets = {}
         if new_state.pending_offers:
@@ -1643,7 +1679,6 @@ def _after_losses(state: GameState, grid: HexGrid, registry: StaticDataRegistry)
             "sustained": last.get("sustained", {}) if is_roll_round else {},
         },
     )
-        combat.round_end_bombardment = []
     # Decyzje graczy z hooków końca rundy (np. Duranium Armor): walka czeka w kroku TRIGGERS.
     if new_state.pending_offers:
         combat.resume = f"round_end:{combat.step.value}"
@@ -1685,6 +1720,7 @@ def _open_round_end_assign(
     ]
     if not queue:
         combat.round_end_assign = False
+        combat.round_end_bombardment = []
         combat.pending_hits = {}
         combat.hit_targets = {}
         return _finish_round(state, grid, registry)
@@ -1720,7 +1756,6 @@ def _finish_round(state: GameState, grid: HexGrid, registry: StaticDataRegistry)
         if combat.winner is not None:
             triggers.fire(
                 new_state,
-        combat.round_end_bombardment = []
                 GameEvent.COMBAT_WON,
                 Moment.AFTER,
                 subject=combat.winner,
@@ -1736,6 +1771,8 @@ def _finish_round(state: GameState, grid: HexGrid, registry: StaticDataRegistry)
     if combat.step is CombatStep.AFB or combat.afb_assign:
         # AFB nie zmienia numeru rundy (to 1. runda) — dalej Announce Retreats (39.5).
         return _begin_round(new_state, grid)
+    if _stalemate_forced(new_state, grid, registry, combat):
+        return _finish_round(new_state, grid, registry)  # the attacker's units are destroyed
     # O3: krok Retreat — ogłoszony odwrót MUSI się odbyć, o ile wciąż jest dozwolony cel.
     if combat.retreating and combat.step is not CombatStep.RETREAT:
         pid = combat.retreating[0]
@@ -1746,6 +1783,33 @@ def _finish_round(state: GameState, grid: HexGrid, registry: StaticDataRegistry)
     combat.retreating = []
     combat.round += 1
     return _begin_round(new_state, grid)
+
+
+def _stalemate_forced(
+    state: GameState, grid: HexGrid, registry: StaticDataRegistry, combat: ActiveCombat
+) -> bool:
+    """Neither side can ever win the space combat (F_nekro valefar-assimilator 10.2,
+    ``battle_stalemate``): the attacker must retreat (Retreat step - the attacker picks the
+    destination) or, without a legal destination, destroys all their units in the combat.
+    MUTATES; True when the units were destroyed (the round must be re-evaluated)."""
+    from src.core import battle_stalemate  # local: battle_stalemate imports battle_units
+
+    if combat.kind != "space" or combat.retreating:
+        return False
+    sides = {pid: side_units(state, grid, registry, pid) for pid in (combat.attacker,
+                                                                       combat.defender)}
+    if not battle_stalemate.is_stalemate(state, sides):
+        return False
+    attacker = combat.attacker
+    combat.effects.append({"kind": "stalemate", "player": attacker})
+    if retreat_destinations(state, grid, combat.position, attacker):
+        combat.retreating = [attacker]
+        return False
+    for unit in sides[attacker]:
+        zones = unit.zones or ((unit.zone or "space", unit.count),)
+        for zone, count in zones:
+            remove_units_in_zone(state, combat.position, zone, attacker, unit.base_type, count)
+    return True
 
 
 def _begin_round(state: GameState, grid: HexGrid) -> GameState:

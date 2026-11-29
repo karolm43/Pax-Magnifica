@@ -193,10 +193,13 @@ def remove_units(
         from src.core import capture  # lokalnie: capture woła ten moduł (from_board)
 
         capture.on_destroyed(state, system.position, zone, player_id, base_type, min(count, before))
+        combat = state.active_combat
         triggers.fire(
             state, GameEvent.UNIT_DESTROYED, Moment.AFTER, subject=player_id,
             ctx={"player": player_id, "base_type": base_type, "zone": zone,
-                 "position": system.position, "count": min(count, before)},
+                 "position": system.position, "count": min(count, before),
+                 # destroyed by the owner's own hit assignment (simultaneous losses)
+                 "assigned": combat is not None and combat.assigning_losses == player_id},
         )
         from src.core import objective_events  # lokalnie: unika cyklu importów
 

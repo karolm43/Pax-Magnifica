@@ -44,6 +44,23 @@ def chosen_planet_ground_ships(
     }
 
 
+def has_chosen_ground_ships(state: GameState, player_id: str, position: str) -> bool:
+    """Whether a ground force chosen by The Alastor still participates in THIS space combat as a
+    ship - in the space area or on a planet (it blockades a Floating Factory from a planet too:
+    F_saar floating-factory 14.1). False outside that combat."""
+    system = state.systems.get(position)
+    if system is None:
+        return False
+    space = system.space_units.get(player_id, {})
+    if any(space.get(bt, 0) > 0 for bt in chosen_ground_ships(state, player_id, position)):
+        return True
+    return any(
+        system.planet_units.get(planet, {}).get(player_id, {}).get(bt, 0) > 0
+        for bt, by_planet in chosen_planet_ground_ships(state, player_id, position).items()
+        for planet in by_planet
+    )
+
+
 def space_ground_variants(
     state: GameState,
     registry: StaticDataRegistry,

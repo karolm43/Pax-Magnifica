@@ -97,7 +97,6 @@ STARLANCER_GAIN = f"units:{MECH}:gain"  # the activator places the gained token
 SCEPTER_POOL = f"promissory_notes:{SCEPTER}:pool"  # a placer without reinforcements picks a pool
 # Active effects:
 EDICT_FRESH = f"abilities:{EDICT}:fresh"  # tokens gained in the open combat (edict 6)
-CL_CARD = f"technologies:{CL2}:card"  # units on the Crimson Legionnaire II card (data.count)
 GR_VOTE = f"technologies:{GR}:vote"  # the voter must vote for data.outcome
 BENEDICTION = f"leaders:{HERO}:benediction"  # KeyMoment areas (origin + combat system)
 
@@ -460,13 +459,8 @@ def legionnaire2_destroyed(state: GameState, player_id: str, ctx: Mapping[str, A
     """Crimson Legionnaire II: After this unit is destroyed, gain 1 commodity or convert 1 of
     your commodities to a trade good. Then, place the unit on this card."""
     _legionnaire_picks(state, player_id, ctx)
-    count = int(ctx.get("count") or 1)
-    card = next(iter(active_effects.effects_for(state, player_id, CL_CARD)), None)
-    if card is None:
-        active_effects.add_effect(state, CL_CARD, Duration.GAME, owner=player_id,
-                                  data={"count": count})
-    else:
-        card.data["count"] = int(card.data.get("count") or 0) + count
+    # The one pool of units on the infantry upgrade card in effect (RULES.md 62.24).
+    state.players[player_id].infantry_ii_on_card += int(ctx.get("count") or 1)
 
 
 def legionnaire_inputs(
@@ -508,8 +502,7 @@ def _home_planets(state: GameState, player_id: str) -> list[tuple[str, str]]:
 
 
 def _card_count(state: GameState, player_id: str) -> int:
-    return sum(int(e.data.get("count") or 0)
-               for e in active_effects.effects_for(state, player_id, CL_CARD))
+    return state.players[player_id].infantry_ii_on_card
 
 
 def _cl_return_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
@@ -553,7 +546,7 @@ def legionnaire_place(state: GameState, player_id: str, ctx: Mapping[str, Any]) 
     if planet not in planets:
         raise ValueError("Choose a planet you control in your home system.")
     count = _card_count(state, player_id)
-    active_effects.remove_by_key(state, CL_CARD, owner=player_id)
+    state.players[player_id].infantry_ii_on_card = 0
     if count > 0:
         unit_ops.place_units(state, state.systems[planets[planet]], planet, player_id,
                              _INFANTRY, count)

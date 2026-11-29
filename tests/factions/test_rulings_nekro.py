@@ -367,3 +367,375 @@ def test_book_of_latvinia_nekro_must_take_both(registry: StaticDataRegistry) -> 
     assert view["min"] == view["max"] == 2
     with pytest.raises(ValueError, match="six command tokens"):
         relics_passive.book_gained(state.clone(), "p1", {"params": {"technologies": []}})
+
+
+# ============================================================ Engine-gap closures (RULES.md 62.24)
+
+
+def _space_units(state: GameState, registry: StaticDataRegistry, pid: str, position: str
+                 ) -> dict[str, Any]:
+    grid = grid_from_state(state, registry)
+    return {u.base_type: u for u in battle_units.combat_units(
+        state, grid, registry, kind="space", position=position, planet=None, player_id=pid)}
+
+
+@ruling("F_nekro/the-alastor/8")
+def test_alastor_pds_hel_titan_ii(registry: StaticDataRegistry) -> None:
+    """A copied Hel Titan II makes the PDS a ground force: The Alastor may choose it on its
+    planet; it fights with the Hel Titan II values and stays on the planet."""
+    from tests.factions.test_nekro import TARMANN, _inputs
+
+    state = _state(registry, other="titans")
+    state.players["p2"].technologies = ["ht2"]
+    _combat(state, position=TARMANN)
+    system = state.systems[TARMANN]
+    system.space_units = {"p1": {"flagship": 1}, "p2": {"cruiser": 2}}
+    system.planet_units = {"tarmann": {"p1": {"pds": 1}}}
+    ctx = {"kind": "space", "position": TARMANN, "attacker": "p1", "defender": "p2"}
+    plain = state.clone()
+    triggers.fire(plain, GameEvent.COMBAT, Moment.START, subject="p1", ctx=ctx)
+    assert not _offers(plain, "p1", "The Alastor")  # a plain PDS is not a ground force
+    technology.assimilate(state, "p1", "vax", "ht2")
+    triggers.fire(state, GameEvent.COMBAT, Moment.START, subject="p1", ctx=ctx)
+    offer = _offers(state, "p1", "The Alastor")[0]
+    field = next(f for f in _inputs(state, registry, offer) if f["key"] == "on_planets")
+    assert [o["value"] for o in field["options"]] == ["tarmann|pds|0"]
+    done = triggers.accept_offer(state, "p1", offer.id, {"on_planets": ["tarmann|pds|0"]})
+    units = _space_units(done, registry, "p1", TARMANN)
+    assert units["pds"].unit_id == "titans_pds2" and units["pds"].count == 1
+    plan = battle.plan_losses(units, {}, {"pds": 1}, {}, 1)
+    battle.apply_losses(done, TARMANN, "space", "p1", units, plan)
+    assert not done.systems[TARMANN].planet_units.get("tarmann", {}).get("p1")
+
+
+@ruling("F_saar/floating-factory/14.1")
+def test_alastor_ground_forces_on_planet_blockade_floating_factory(
+    registry: StaticDataRegistry,
+) -> None:
+    from tests.factions.test_nekro import TARMANN
+
+    def end(chosen: bool) -> GameState:
+        state = _state(registry, other="saar")
+        system = state.systems[TARMANN]
+        system.space_units = {"p2": {"spacedock": 1}}
+        system.planet_units = {"tarmann": {"p1": {"infantry": 1}}}
+        _combat(state, position=TARMANN)
+        assert state.active_combat is not None
+        if chosen:
+            state.active_combat.ground_on_planets_as_ships = {
+                "p1": {"infantry": {"tarmann": 1}}}
+        triggers.fire(state, GameEvent.COMBAT, Moment.END,
+                      ctx={"kind": "space", "position": TARMANN, "winner": "p1"})
+        return state
+
+    assert not end(True).systems[TARMANN].space_units.get("p2")  # blockaded from the planet
+    assert end(False).systems[TARMANN].space_units["p2"] == {"spacedock": 1}
+
+
+def _assign_state(registry: StaticDataRegistry, queue: list[str]) -> GameState:
+    """p1 (Nekro) fights only with 1 infantry via The Alastor (already destroyed) and meets the
+    other elimination conditions; p2 has a flagship and a cruiser; 1 hit each."""
+    from src.core import timing
+    from src.core.game_state import CombatStep, WindowType
+    from tests.factions.test_nekro import HOME
+
+    state = _state(registry)
+    state.players["p1"].controlled_planets = []
+    state.systems[HOME].planet_owners = {}
+    state.systems[HOME].space_units = {"p1": {"carrier": 1}}
+    state.systems[EMPTY].space_units = {"p1": {"infantry": 1},
+                                        "p2": {"flagship": 1, "cruiser": 1}}
+    state.active_system = EMPTY
+    state.active_combat = ActiveCombat(
+        kind="space", position=EMPTY, attacker="p1", defender="p2", step=CombatStep.ASSIGN,
+        pending_hits={"p1": 1, "p2": 1}, ground_as_ships={"p1": {"infantry": 1}},
+        log=[{"round": 1, "phase": "COMBAT", "rolls": {}, "hits": {}, "losses": {},
+              "sustained": {}}],
+    )
+    state.players["p1"].private.secret_objectives = ["dtgs"]
+    return timing.open_window(state, WindowType.COMBAT_ASSIGN_HITS, queue,
+                              context={"position": EMPTY})
+
+
+def _assign(state: GameState, registry: StaticDataRegistry, pid: str, base_type: str
+            ) -> GameState:
+    return battle.assign_combat_hits(state, grid_from_state(state, registry), registry, pid,
+                                     sustain={}, destroy={base_type: 1}, destroy_damaged={})
+
+
+@ruling("F_nekro/the-alastor/10")
+def test_alastor_last_ground_force_eliminates_at_once(registry: StaticDataRegistry) -> None:
+    # The Nekro assigns first: eliminated before the opponent has even assigned its hits.
+    first = _assign(_assign_state(registry, ["p1", "p2"]), registry, "p1", "infantry")
+    assert "p1" not in first.players
+    assert first.pending_window is not None and first.pending_window.current_responder == "p2"
+    # The opponent's flagship dies in the SAME Assign Hits step: no Destroy Their Greatest Ship.
+    state = _assign(_assign_state(registry, ["p2", "p1"]), registry, "p2", "flagship")
+    assert state.active_combat is not None
+    assert state.active_combat.deferred_scores == [{"player": "p1", "objective": "dtgs"}]
+    assert "dtgs" not in state.players["p1"].scored_secrets
+    out = _assign(state, registry, "p1", "infantry")
+    assert "p1" not in out.players
+    assert out.eliminated_players[-1].player_id == "p1"
+    # Pair: a Nekro that survives the step scores it right after assigning.
+    alive = _assign_state(registry, ["p2", "p1"])
+    alive.players["p1"].controlled_planets = ["mordaiii"]
+    scored = _assign(_assign(alive, registry, "p2", "flagship"), registry, "p1", "infantry")
+    assert "p1" in scored.players and "dtgs" in scored.players["p1"].scored_secrets
+
+
+@ruling("F_nekro/the-alastor/10.1")
+def test_alastor_direct_hit_flagship_scores_and_wins_first(registry: StaticDataRegistry) -> None:
+    from src.core import unit_ops
+
+    state = _assign_state(registry, ["p2", "p1"])
+    state.players["p1"].victory_points = state.vps_to_win - 1
+    # Direct Hit: a reaction, not the simultaneous assignment - scored at once.
+    unit_ops.remove_units(state, state.systems[EMPTY], "space", "p2", "flagship", 1,
+                          unit_ops.UnitCause.DESTROYED)
+    assert "dtgs" in state.players["p1"].scored_secrets and state.winner_id == "p1"
+    out = _assign(_assign(state, registry, "p2", "cruiser"), registry, "p1", "infantry")
+    assert "p1" in out.players  # won the game before the elimination
+
+
+def _wormhole_combat(registry: StaticDataRegistry) -> GameState:
+    """p1 (Nekro: The Alastor + infantry) vs Creuss (Dimensional Splicer) in a wormhole system;
+    the start-of-combat window is open and a Creuss cruiser has just been destroyed."""
+    from src.core.game_state import SystemState
+    from tests.factions.test_nekro import EMPTY_B
+
+    state = _state(registry, other="ghost")
+    state.players["p2"].technologies = ["ds"]
+    state.systems[EMPTY_B] = SystemState(position=EMPTY_B, system_id="26")  # Lodor (alpha)
+    state.systems[EMPTY_B].space_units = {"p1": {"flagship": 1, "infantry": 1},
+                                          "p2": {"cruiser": 2}}
+    _combat(state, position=EMPTY_B)
+    triggers.fire(state, GameEvent.COMBAT, Moment.START, subject="p1",
+                  ctx={"kind": "space", "position": EMPTY_B, "attacker": "p1",
+                       "defender": "p2"})
+    return _destroy(state, "p2", "cruiser", position=EMPTY_B)
+
+
+@ruling("F_nekro/technological-singularity/5", "F_nekro/technological-singularity/5.1")
+def test_singularity_copy_used_in_the_same_window(registry: StaticDataRegistry) -> None:
+    from tests.factions.test_nekro import EMPTY_B
+
+    state = _wormhole_combat(registry)
+    assert state.pending_window is not None
+    assert state.pending_window.event_ctx["position"] == EMPTY_B
+    assert not _offers(state, "p1", "Dimensional Splicer")
+    offer = _offers(state, "p1", "Technological Singularity")[0]
+    after = triggers.accept_offer(state, "p1", offer.id, {"token": "vax", "technology": "ds"})
+    splicer = _offers(after, "p1", "Dimensional Splicer")
+    assert len(splicer) == 1
+    assert (splicer[0].event, splicer[0].moment) == ("combat", "start")
+    assert splicer[0].ctx["position"] == EMPTY_B
+    window = after.pending_window
+    assert window is not None and "p1" in window.queue[window.cursor:]
+    # Outside an open window nothing is offered (pair).
+    lone = state.clone()
+    lone.pending_window = None
+    quiet = triggers.accept_offer(lone, "p1", offer.id, {"token": "vax", "technology": "ds"})
+    assert not _offers(quiet, "p1", "Dimensional Splicer")
+
+
+def _singularity_assign(registry: StaticDataRegistry, assigned: bool) -> GameState:
+    """p2 (owns Infantry II) loses a cruiser in an Assign Hits step - by its own hit assignment
+    (``assigned``) or by a Direct Hit - and the Nekro may gain Infantry II by Singularity."""
+    from src.core import unit_ops
+
+    state = _assign_state(registry, ["p1", "p2"])
+    state.players["p1"].controlled_planets = ["mordaiii"]
+    state.players["p2"].technologies = ["inf2"]
+    assert state.active_combat is not None
+    state.active_combat.assigning_losses = "p2" if assigned else ""
+    unit_ops.remove_units(state, state.systems[EMPTY], "space", "p2", "cruiser", 1,
+                          unit_ops.UnitCause.DESTROYED)
+    state.active_combat.assigning_losses = ""
+    offer = _offers(state, "p1", "Technological Singularity")[0]
+    assert offer.ctx["assigned"] is assigned
+    return state
+
+
+@ruling("F_nekro/technological-singularity/6")
+def test_singularity_infantry_ii_not_for_same_step_losses(registry: StaticDataRegistry) -> None:
+    from src.core import unit_ops
+
+    state = _singularity_assign(registry, assigned=True)
+    offer = _offers(state, "p1", "Technological Singularity")[0]
+    state = triggers.accept_offer(state, "p1", offer.id, {"technology": "inf2"})
+    assert "inf2" in state.players["p1"].technologies
+    seq = state.table_roll_seq
+    out = _assign(state, registry, "p1", "infantry")  # destroyed by the same step
+    assert out.table_roll_seq == seq and out.players["p1"].infantry_ii_on_card == 0
+    # Pair: infantry destroyed outside that assignment roll as usual.
+    later = state.clone()
+    later.systems[EMPTY].space_units["p1"] = {"infantry": 2}
+    unit_ops.remove_units(later, later.systems[EMPTY], "space", "p1", "infantry", 1,
+                          unit_ops.UnitCause.DESTROYED)
+    assert later.table_roll_seq == seq + 1
+
+
+@ruling("F_nekro/technological-singularity/6.1")
+def test_singularity_direct_hit_infantry_ii_rolls_for_the_step(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _singularity_assign(registry, assigned=False)
+    assert state.active_combat is not None
+    state.active_combat.log[-1]["losses"] = {"p1": {"infantry": 2}}  # assigned earlier in it
+    seq = state.table_roll_seq
+    offer = _offers(state, "p1", "Technological Singularity")[0]
+    out = triggers.accept_offer(state, "p1", offer.id, {"technology": "inf2"})
+    assert out.table_roll_seq == seq + 1
+    assert out.table_roll is not None and len(out.table_roll["dice"]) == 2
+
+
+@ruling("F_nekro/valefar-assimilator/6.2", "F_nekro/valefar-assimilator/11.5")
+def test_valefar_infantry_on_the_card_in_effect(registry: StaticDataRegistry) -> None:
+    from src.core.hooks import technologies_passive as tp
+
+    state = _state(registry, other="sol", third="arborec")
+    state.players["p2"].technologies = ["so2"]
+    state.players["p3"].technologies = ["lw2"]
+    p1 = state.players["p1"]
+    p1.technologies = [*p1.technologies, "inf2"]
+    p1.infantry_ii_on_card = 2
+    assert tp.card_in_effect(state, "p1", "inf2")
+    # 6.2: the faction upgrade takes over - the units are on that card now (one roll each).
+    technology.assimilate(state, "p1", "vax", "so2")
+    assert p1.infantry_ii_on_card == 2
+    assert tp.card_in_effect(state, "p1", "so2") and not tp.card_in_effect(state, "p1", "inf2")
+    state.systems[EMPTY].space_units = {"p1": {"infantry": 1}}
+    seq = state.table_roll_seq
+    assert _destroy(state, "p1", "infantry").table_roll_seq == seq + 1  # Spec Ops II only
+    # 11.5: the token moves to another faction infantry upgrade - the units stay.
+    technology.assimilate(state, "p1", "vax", "lw2")
+    assert p1.infantry_ii_on_card == 2
+    # Lost while owning the generic card - transferred to Infantry II.
+    technology.release_assimilated(state, "p1", "vax")
+    assert p1.infantry_ii_on_card == 2 and tp.card_in_effect(state, "p1", "inf2")
+    # Lost without any infantry upgrade - back to reinforcements.
+    p1.technologies = [t for t in p1.technologies if t != "inf2"]
+    technology.assimilate(state, "p1", "vax", "so2")
+    technology.release_assimilated(state, "p1", "vax")
+    assert p1.infantry_ii_on_card == 0
+
+
+@ruling("F_nekro/valefar-assimilator/10.1")
+def test_valefar_floating_factory_and_vortex_return_captured_first(
+    registry: StaticDataRegistry,
+) -> None:
+    from src.core import capture, floating_structures
+
+    state = _state(registry, third="saar")
+    state.players["p3"].technologies = ["ffac2"]
+    technology.assimilate(state, "p1", "vax", "ffac2")
+    state.players["p1"].captured_units = {"p2": {"fighter": 2}}
+    state.systems[EMPTY].space_units = {"p1": {"spacedock": 1}, "p2": {"cruiser": 1}}
+    assert capture.blockaders(state, "p1") == {"p2"}
+    destroyed = floating_structures.destroy_blockaded(state, EMPTY)
+    assert destroyed == {"p1": {"spacedock": 1}}
+    assert not state.players["p1"].captured_units.get("p2")  # returned before the dock died
+
+
+def _stalemate_combat(registry: StaticDataRegistry, techs: list[str]) -> GameState:
+    state = _state(registry, other="letnev")
+    state.players["p2"].technologies = ["nes", "da"]
+    p1 = state.players["p1"]
+    if "da" in techs:
+        p1.technologies = [*p1.technologies, "da"]
+    if "nes" in techs:
+        technology.assimilate(state, "p1", "vax", "nes")
+    state.systems[EMPTY].space_units = {"p1": {"dreadnought": 2}, "p2": {"dreadnought": 2}}
+    state.active_system = EMPTY
+    _combat(state)
+    return state
+
+
+@ruling("F_nekro/valefar-assimilator/10.2")
+def test_valefar_nes_duranium_stalemate_forces_retreat(registry: StaticDataRegistry) -> None:
+    from src.core import battle_stalemate
+
+    state = _stalemate_combat(registry, ["nes", "da"])
+    grid = grid_from_state(state, registry)
+    sides = {pid: battle.side_units(state, grid, registry, pid) for pid in ("p1", "p2")}
+    assert battle_stalemate.is_stalemate(state, sides)
+    assert state.active_combat is not None
+    assert not battle._stalemate_forced(state, grid, registry, state.active_combat)
+    assert state.active_combat.retreating == ["p1"]  # the attacker must retreat (to its home)
+    # Without a legal retreat the attacker destroys all its units in the combat.
+    stuck = _stalemate_combat(registry, ["nes", "da"])
+    assert stuck.active_combat is not None
+    stuck.active_combat.no_retreat = True
+    assert battle._stalemate_forced(stuck, grid, registry, stuck.active_combat)
+    assert not stuck.systems[EMPTY].space_units.get("p1")
+    # Without Duranium Armor the Nekro can lose units: no stalemate (pair).
+    plain = _stalemate_combat(registry, ["nes"])
+    sides = {pid: battle.side_units(plain, grid, registry, pid) for pid in ("p1", "p2")}
+    assert not battle_stalemate.is_stalemate(plain, sides)
+
+
+@ruling("F_nekro/valefar-assimilator/10.5")
+def test_valefar_exotrireme_both_sides_alternate(registry: StaticDataRegistry) -> None:
+    from src.core import offers
+
+    state = _state(registry, other="sardakk")
+    state.players["p2"].technologies = ["exo2"]
+    technology.assimilate(state, "p1", "vax", "exo2")
+    state.systems[EMPTY].space_units = {"p1": {"dreadnought": 2}, "p2": {"dreadnought": 4}}
+    _combat(state)
+    triggers.fire(state, GameEvent.COMBAT_ROUND, Moment.END, ctx={
+        "kind": "space", "round": 1, "position": EMPTY, "planet": "", "attacker": "p1",
+        "defender": "p2", "phase": "combat", "sustained": {}})
+    order: list[str] = []
+    while state.pending_window is not None:
+        pid = state.pending_window.current_responder
+        assert pid is not None
+        offer = next(o for o in state.pending_offers if o.player_id == pid)
+        field = offers.offer_view(state, registry, offer)["inputs"][0]
+        ships = [o["value"] for o in field["options"]][:2]
+        state = triggers.accept_offer(state, pid, offer.id, {"ships": ships})
+        order.append(pid)
+    # The ruling's example: attacker 1 / defender 2, then defender 1 / attacker none.
+    assert order == ["p1", "p2"]
+    assert state.systems[EMPTY].space_units == {"p2": {"dreadnought": 1}}
+
+
+def _planets(registry: StaticDataRegistry, system_id: str) -> list[str]:
+    return list(registry.systems[system_id].planets)
+
+
+@ruling("F_nekro/valefar-assimilator/11.1")
+def test_valefar_lost_floating_factory_docks_land(registry: StaticDataRegistry) -> None:
+    from src.core.game_state import SystemState
+    from tests.factions.test_nekro import TARMANN, WELLON
+
+    def setup() -> GameState:
+        state = _state(registry, other="saar", third="mentak")
+        state.players["p2"].technologies = ["ffac2"]
+        state.players["p3"].technologies = ["mc"]
+        technology.assimilate(state, "p1", "vax", "ffac2")
+        for pos in (EMPTY, TARMANN, WELLON):
+            state.systems[pos].space_units = {"p1": {"spacedock": 1}}
+        state.systems[TARMANN].planet_owners = {"tarmann": "p1"}
+        state.systems[WELLON] = SystemState(position=WELLON, system_id="27")  # two planets
+        state.systems[WELLON].space_units = {"p1": {"spacedock": 1}}
+        wellon = state.systems[WELLON]
+        wellon.planet_owners = {p: "p1" for p in _planets(registry, wellon.system_id)}
+        return state
+
+    state = setup()
+    technology.release_assimilated(state, "p1", "vax")
+    assert not state.systems[EMPTY].space_units.get("p1")  # no planet: to reinforcements
+    assert state.systems[TARMANN].planet_units["tarmann"]["p1"] == {"spacedock": 1}
+    assert technology.stranded_structure_choices(state, "p1") == {
+        WELLON: (1, sorted(state.systems[WELLON].planet_owners))}
+    # Moving the token (Singularity / Galactic Threat): the Nekro picks the planet on the map.
+    moved = setup()
+    nekro.apply_gain(moved, registry, "p1", ["p3"], {"token": "vax", "technology": "mc"},
+                     "abilities:technological_singularity")
+    offer = _offers(moved, "p1", "space docks")[0]
+    planet = sorted(moved.systems[WELLON].planet_owners)[0]
+    done = triggers.accept_offer(moved, "p1", offer.id, {f"docks_{WELLON}": [planet]})
+    assert done.systems[WELLON].planet_units[planet]["p1"] == {"spacedock": 1}
+    assert not done.systems[WELLON].space_units.get("p1")

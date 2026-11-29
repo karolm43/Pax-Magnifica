@@ -48,6 +48,9 @@ POINT_COMBAT_BONUS_DICE = "combat.bonus_dice"
 POINT_COMBAT_SINGLE_UNIT_BONUS = "combat.single_unit_bonus"
 # MODIFY -> o ile więcej trafień anuluje jedno użycie Sustain Damage (Non-Euclidean Shielding).
 POINT_COMBAT_SUSTAIN_CANCELS = "combat.sustain_cancels"
+# MODIFY -> damaged units the player repairs after each round of combat (Duranium Armor: +1);
+# read by the stalemate check ``battle_stalemate`` (F_nekro valefar-assimilator 10.2).
+POINT_COMBAT_ROUND_REPAIRS = "combat.round_repairs"
 # MODIFY -> +N do pojemności puli floty w każdym systemie (Armada).
 POINT_FLEET_POOL_CAPACITY = "fleet_pool.capacity"
 # PERMIT -> statki niemyśliwskie gracza nie są ograniczone pulą floty (Darktalon Treilla).

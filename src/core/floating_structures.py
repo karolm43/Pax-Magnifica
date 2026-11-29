@@ -104,7 +104,11 @@ def is_blockaded(state: GameState, player_id: str, position: str) -> bool:
         return False
 
     def _ships(owner: str) -> bool:  # Eidolon Maximum na planecie też jest statkiem
-        return has_ships(system, owner) or ship_roles.has_planet_ships(state, owner, position)
+        # The Alastor: ground forces fighting as ships blockade, also from a planet (FF 14.1).
+        return (
+            has_ships(system, owner) or ship_roles.has_planet_ships(state, owner, position)
+            or ship_roles.has_chosen_ground_ships(state, owner, position)
+        )
 
     if _ships(player_id):
         return False
@@ -138,6 +142,12 @@ def destroy_blockaded(state: GameState, position: str) -> dict[str, dict[str, in
     for owner in sorted(system.space_units):
         if not is_blockaded(state, owner, position):
             continue
+        if floating_in(state, owner, position).get("spacedock", 0) > 0:
+            from src.core import capture  # lokalnie: capture importuje ship_roles -> ten moduł
+
+            # A blockaded space dock returns captured units first, then it is destroyed
+            # (F_nekro valefar-assimilator 10.1, R_blockaded).
+            capture.release_to_blockaders(state, owner, position)
         for base_type, count in sorted(floating_in(state, owner, position).items()):
             unit_ops.remove_units(
                 state, system, SPACE, owner, base_type, count, unit_ops.UnitCause.DESTROYED

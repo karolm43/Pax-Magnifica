@@ -772,19 +772,28 @@ def assimilate(state: GameState, player_id: str, token: str, tech_id: str) -> No
     if tech_id in player.assimilated.values() or tech_id in player.technologies:
         raise ValueError("That technology already has an assimilator token.")
     if token in player.assimilated:
-        release_assimilated(state, player_id, token)
+        release_assimilated(state, player_id, token, settle=False)
     player.assimilated = {**player.assimilated, token: tech_id}
     player.technologies = [*player.technologies, tech_id]
+    registry = rules_hooks.bound_registry()
+    if registry is not None:
+        settle_card_infantry(state, registry, player_id)
     if token in player.exhausted_technologies:
         exhaust.exhaust_technology(state, player_id, token)
 
 
-def release_assimilated(state: GameState, player_id: str, token: str) -> str | None:
+def release_assimilated(
+    state: GameState, player_id: str, token: str, *, settle: bool = True
+) -> str | None:
     """Removes the Valefar Assimilator ``token`` from its copied card (RULES.md 62.24).
 
     The copied id leaves ``technologies`` and the exhausted list (the assimilator keeps its own
     state - valefar-assimilator 2). Losing a war sun upgrade without the generic one removes the
-    player's war suns from the board (11.2, R_technology). Returns the released tech id.
+    player's war suns from the board (11.2, R_technology); space docks that stop floating (a lost
+    Floating Factory II) land on planets (11.1); units on a lost infantry upgrade card fall back
+    to the card still in effect or return to reinforcements (11.5) - ``settle=False`` when the
+    token moves to another card (``assimilate`` settles after the new copy). Returns the
+    released tech id.
     """
     player = state.players.get(player_id)
     if player is None or token not in player.assimilated:
@@ -796,7 +805,99 @@ def release_assimilated(state: GameState, player_id: str, token: str) -> str | N
     registry = rules_hooks.bound_registry()
     if registry is not None:
         _remove_war_suns_without_upgrade(state, registry, player_id, copied)
+    land_stranded_docks(state, player_id)
+    if settle and registry is not None:
+        settle_card_infantry(state, registry, player_id)
     return copied
+
+
+_DOCK = "spacedock"
+
+
+def _dock_planets(state: GameState, player_id: str, position: str) -> list[str]:
+    """Planets the player controls in the system that hold no space dock of theirs (one space
+    dock per planet)."""
+    system = state.systems[position]
+    return sorted(
+        planet for planet, owner in system.planet_owners.items()
+        if owner == player_id
+        and system.planet_units.get(planet, {}).get(player_id, {}).get(_DOCK, 0) <= 0
+    )
+
+
+def _stranded_docks(state: GameState, player_id: str) -> dict[str, int]:
+    """``{position: count}`` of the player's space docks in a space area that no longer float."""
+    from src.core import floating_structures  # local: floating_structures -> ship_roles -> combat
+
+    if player_id not in state.players or floating_structures.floats(state, player_id, _DOCK):
+        return {}
+    return {
+        pos: n for pos, system in sorted(state.systems.items())
+        if (n := system.space_units.get(player_id, {}).get(_DOCK, 0)) > 0
+    }
+
+
+def stranded_structure_choices(
+    state: GameState, player_id: str
+) -> dict[str, tuple[int, list[str]]]:
+    """Systems where landing the player's stranded space docks is a real choice: ``{position:
+    (docks, eligible planets)}`` - more eligible planets than docks (valefar-assimilator 11.1)."""
+    found: dict[str, tuple[int, list[str]]] = {}
+    for position, count in _stranded_docks(state, player_id).items():
+        planets = _dock_planets(state, player_id, position)
+        if len(planets) > count:
+            found[position] = (count, planets)
+    return found
+
+
+def land_docks(state: GameState, player_id: str, position: str, planets: list[str]) -> None:
+    """Places the stranded docks of ``position`` on ``planets`` (one each), the rest return to
+    reinforcements (MUTATES). Raises ``ValueError`` for an illegal planet."""
+    from src.core import unit_ops  # local: unit_ops -> triggers -> hooks -> technology
+
+    count = _stranded_docks(state, player_id).get(position, 0)
+    legal = _dock_planets(state, player_id, position)
+    if len(set(planets)) != len(planets) or any(p not in legal for p in planets):
+        raise ValueError("Choose planets you control in that system without your space dock.")
+    if len(planets) != min(count, len(legal)):
+        raise ValueError(f"Choose {min(count, len(legal))} planet(s) for your space docks.")
+    system = state.systems[position]
+    for planet in planets:
+        unit_ops.transfer_units(state, system, "space", system, planet, player_id, _DOCK, 1)
+    rest = count - len(planets)
+    if rest > 0:
+        unit_ops.remove_units(state, system, "space", player_id, _DOCK, rest,
+                              unit_ops.UnitCause.REMOVED)
+
+
+def land_stranded_docks(state: GameState, player_id: str) -> None:
+    """Space docks that stopped floating (a lost copied Floating Factory II) land on a planet the
+    player controls in that system, else return to reinforcements (F_nekro valefar-assimilator
+    11.1). Only where nothing is to decide - more eligible planets than docks is the player's
+    choice (``stranded_structure_choices``). MUTATES."""
+    for position, count in _stranded_docks(state, player_id).items():
+        planets = _dock_planets(state, player_id, position)
+        if len(planets) <= count:
+            land_docks(state, player_id, position, planets)
+
+
+def settle_card_infantry(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> None:
+    """Units waiting on an infantry upgrade card stay on the card now in effect (a faction one
+    before the generic one); with no infantry upgrade left they return to reinforcements
+    (F_nekro valefar-assimilator 6.2, 11.5). MUTATES."""
+    from src.core.combat import resolve_unit_variant  # local: combat imports rules_hooks
+
+    player = state.players.get(player_id)
+    if player is None or player.infantry_ii_on_card <= 0:
+        return
+    unit = resolve_unit_variant(
+        registry, player.faction, player.technologies, "infantry",
+        player.breakthrough_unlocked, player.breakthrough_flipped,
+    )
+    if unit is None or not unit.required_tech_id:
+        player.infantry_ii_on_card = 0
 
 
 def _remove_war_suns_without_upgrade(
