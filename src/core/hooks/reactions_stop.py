@@ -32,6 +32,7 @@ from src.core import (
     active_effects,
     battle,
     board_graph,
+    coexistence,
     exhaust,
     fleet_pool,
     reaction_cards,
@@ -368,9 +369,9 @@ def crash_landing(
     planet in that system other than Mecatol Rex; if the planet contains other players' units,
     place your ground force into coexistence.
 
-    ⚠ ZAŁOŻENIE: silnik nie ma osobnego modelu koegzystencji - jednostka trafia do
-    ``planet_units`` obok cudzych (jak Exchange Program), kontrola planety się nie zmienia; walka
-    naziemna wybucha w kroku Invasion, także bez lądowania (RULES.md 40.1 I7a).
+    Coexistence by choice (``coexistence.choose``, RULES.md 40.1 I7b): control does not change
+    and the units do not trigger a ground combat (R_invasion, R_coexistence) - the active player
+    may engage them only with ground forces committed to that planet (``coexistence.fighting``).
     """
     system = state.systems.get(str(_window_ctx(params).get("position", "")))
     if system is None:
@@ -381,6 +382,11 @@ def crash_landing(
     if not isinstance(planet, str) or planet not in _landing_planets(registry, system):
         raise ValueError("Choose a planet in the active system other than Mecatol Rex ('planet').")
     unit_ops.transfer_units(state, system, "space", system, planet, player_id, base_type, 1)
+    if any(
+        pid != player_id and any(n > 0 for n in units.values())
+        for pid, units in system.planet_units.get(planet, {}).items()
+    ):
+        coexistence.choose(state, system.position, planet, player_id)
 
 
 @register_effect_inputs("action_cards:crashlanding")

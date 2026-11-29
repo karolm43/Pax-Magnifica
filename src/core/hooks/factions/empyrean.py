@@ -26,6 +26,7 @@ from src.core import (
     command_tokens,
     cooperative,
     economy,
+    exploration,
     exploration_frontier,
     faction_components,
     faction_tokens,
@@ -468,8 +469,8 @@ def multiverse_shift(
     frontier token that is in a system that contains 1 or more of your ships. Then, purge this card
     (purge - ``faction_components``).
 
-    The explorations follow each other in one exploration window (``frontier_queue``).
-    ⚠️ ASSUMPTION (RULES.md 62.20): board order of positions."""
+    The explorations follow each other in one exploration window (``frontier_queue``); the player
+    chooses their order on the map (R_exploration rules-reference/2.4)."""
     placed = 0
     for position in planetless_systems(state, registry):
         system = board_graph.ensure_system(state, position)
@@ -480,10 +481,7 @@ def multiverse_shift(
         position for position in sorted(state.systems)
         if exploration_frontier.can_explore_frontier(state, player_id, position)
     ]
-    if explore:
-        exploration_frontier.start_frontier(state, registry, player_id, explore[0])
-        assert state.exploration is not None
-        state.exploration.frontier_queue = explore[1:]
+    exploration.queue_frontiers(state, registry, player_id, explore)
     ability_notes.note(state, player_id, f"leaders:{HERO}",
                        f"{placed} frontier token(s) placed, {len(explore)} to explore")
 

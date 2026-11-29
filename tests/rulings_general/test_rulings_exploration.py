@@ -505,3 +505,33 @@ def test_thunders_edge_placed_in_a_frontier_system_keeps_the_token(
     placed = expeditions.place_thunders_edge(state, registry, grid, "p1", target)
     assert placed.systems[target].added_planets == ["thundersedge"]
     assert placed.systems[target].frontier_token is True
+
+
+@ruling("R_exploration/notes/4")
+def test_multiple_captured_planets_are_gained_one_at_a_time(
+    registry: StaticDataRegistry,
+) -> None:
+    """Invasion of two uncontrolled planets: each is gained right before it is explored, in the
+    order the player picks - the second one is not controlled while the first is explored."""
+    from src.core import invasion as invasion_mod
+    from src.core import rules_hooks
+    from src.core.game_state import InvasionPhase, InvasionState
+
+    rules_hooks.bind_registry(registry)
+    state = _state(planets={_CULT: {"infantry": 1}, _IND: {"infantry": 1}})
+    state.invasion = InvasionState(
+        position="000", attacker="p1", phase=InvasionPhase.ESTABLISH,
+        committed={_CULT: {"infantry": 1}, _IND: {"infantry": 1}},
+    )
+    invasion_mod._establish_control(state, registry)
+    ex = state.exploration
+    assert ex is not None and set(ex.pending_gain) == {_CULT, _IND}
+    assert not state.systems["000"].planet_owners  # nothing gained yet
+    state = exploration.draw(state, registry, _IND)  # the player starts with the 2nd planet
+    owners = state.systems["000"].planet_owners
+    assert owners.get(_IND) == "p1" and _CULT not in owners
+    assert _IND in state.players["p1"].exhausted_planets
+    option = next(o for o in exploration.options_for(state, registry) if o.enabled)
+    state = exploration.resolve(state, registry, option.id,
+                                option.params[0][0] if option.params else None)
+    assert state.systems["000"].planet_owners.get(_CULT) == "p1"  # gained, then auto-drawn

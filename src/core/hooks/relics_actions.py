@@ -34,6 +34,7 @@ from src.core import (
     relics,
     strategy_phase,
     technology,
+    tile_swap,
     triggers,
     unit_ops,
 )
@@ -65,7 +66,7 @@ from src.core.strategy_cards.common import (
     place_structure,
     placeable_structures,
 )
-from src.core.system_planets import board_planets, planets_of_system
+from src.core.system_planets import board_planets
 from src.core.unit_ops import UnitCause
 
 _CODEX_MAX = 3  # „up to 3 action cards”
@@ -441,19 +442,10 @@ def the_silver_flame(
     relics.purge_relic(state, player_id, "thesilverflame")
     if won:
         objectives.award_points(state, player_id, 1, source="relics:thesilverflame")
-    home = None if won else state.systems.get(player.home_position or "")
-    if home is not None:
-        for owner, units in list(home.space_units.items()):
-            for base_type, count in list(units.items()):
-                unit_ops.remove_units(state, home, "space", owner, base_type, count)
-        for planet in planets_of_system(state, registry, home.position):
-            for owner, units in list(home.planet_units.get(planet, {}).items()):
-                for base_type, count in list(units.items()):
-                    unit_ops.remove_units(state, home, planet, owner, base_type, count)
-            unit_ops.clear_planet(home, planet)
-            control.set_planet_control(state, home.position, planet, None, registry)
-            faction_tokens.clear_zone(state, home.position, planet)
-            home.destroyed_planets = [*home.destroyed_planets, planet]
+    home = None if won else player.home_position
+    if home is not None and home in state.systems:
+        # R_purge 1: the home system tile itself leaves the game, with all units in it.
+        tile_swap.purge_tile(state, registry, home)
     grid = grid_from_state(state, registry)
     fracture.put_into_play(state, registry, grid, player_id)
 

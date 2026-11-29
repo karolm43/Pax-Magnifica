@@ -776,3 +776,43 @@ def test_mordred_plus_2_przeciw_asymilowanemu(registry: StaticDataRegistry) -> N
     technology.assimilate(state, "p1", "vay", "so2")
     assert nekro.mordred(state, "p1", ctx) == 2  # +2 once, not +4
     assert nekro.mordred(state, "p1", {"base_type": "infantry"}) == 0
+
+
+@ruling("F_nekro/the-alastor/4", "F_nekro/the-alastor/4.1")
+def test_alastor_ground_forces_on_planets_fight_and_stay_there(
+    registry: StaticDataRegistry,
+) -> None:
+    """Ground forces on planets of the system may be chosen; they stay on their planets while
+    participating (4) - so Strike Wing Alpha II cannot target them (4.1, only the space area)."""
+    from src.core import battle
+
+    state = _combat(_state(registry), "space", TARMANN)
+    system = state.systems[TARMANN]
+    system.space_units = {"p1": {"flagship": 1, "infantry": 1}, "p2": {"cruiser": 2}}
+    system.planet_units = {"tarmann": {"p1": {"infantry": 2, "mech": 1}}}
+    work = state.clone()
+    triggers.fire(work, GameEvent.COMBAT, Moment.START, subject="p1",
+                  ctx={"kind": "space", "position": TARMANN, "attacker": "p1", "defender": "p2"})
+    offer = _offers(work, "p1", "The Alastor")[0]
+    fields = {f["key"]: f for f in _inputs(work, registry, offer)}
+    planet_field = fields["on_planets"]
+    assert planet_field["kind"] == "multi"
+    assert all(o["meta"]["planet"] == "tarmann" for o in planet_field["options"])  # map pick
+    done = _accept(work, "p1", "The Alastor",
+                   {"infantry": 1, "on_planets": ["tarmann|infantry|0", "tarmann|mech|0"]})
+    grid = grid_from_state(done, registry)
+    units = {u.base_type: u for u in battle_units.combat_units(
+        done, grid, registry, kind="space", position=TARMANN, planet=None, player_id="p1")}
+    assert units["infantry"].count == 2 and units["mech"].count == 1
+    assert ship_roles.space_ships(done, registry, "p1", TARMANN)["infantry"] == 2
+    # Losses: 2 infantry destroyed (space first, then the planet), the mech sustains damage.
+    plan = battle.plan_losses(units, {"mech": 1}, {"infantry": 2}, {}, 3)
+    battle.apply_losses(done, TARMANN, "space", "p1", units, plan)
+    after = done.systems[TARMANN]
+    assert after.space_units["p1"].get("infantry", 0) == 0
+    assert after.planet_units["tarmann"]["p1"] == {"infantry": 1, "mech": 1}  # stayed there
+    assert after.damaged_units["tarmann"]["p1"] == {"mech": 1}
+    # 4.1: Strike Wing Alpha II reaches only infantry in the space area.
+    assert done.active_combat is not None
+    killed = battle._destroy_space_infantry(done, registry, done.active_combat, "p2", "p1", 3)
+    assert killed == 0 and after.planet_units["tarmann"]["p1"]["infantry"] == 1

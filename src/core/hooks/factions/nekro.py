@@ -851,12 +851,35 @@ def _alastor_units(state: GameState, player_id: str, position: str) -> dict[str,
     return {bt: space[bt] for bt in _GROUND_FORCES if space.get(bt, 0) > 0}
 
 
+_ON_PLANETS = "on_planets"  # multi input: ground forces on planets (picked on the map)
+
+
+def _alastor_planet_units(
+    state: GameState, player_id: str, position: str
+) -> dict[str, dict[str, int]]:
+    """``{planet: {ground force type: count}}`` of the player on the planets of the system - The
+    Alastor may choose them too; they stay on their planets (the-alastor 4, 4.1)."""
+    system = state.systems.get(position)
+    if system is None or system.space_units.get(player_id, {}).get("flagship", 0) <= 0:
+        return {}
+    found: dict[str, dict[str, int]] = {}
+    for planet in sorted(system.planet_units):
+        units = system.planet_units[planet].get(player_id, {})
+        here = {bt: units[bt] for bt in _GROUND_FORCES if units.get(bt, 0) > 0}
+        if here:
+            found[planet] = here
+    return found
+
+
 def _alastor_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
     combat = state.active_combat
     return (
         combat is not None and combat.kind == "space" and ctx.get("kind") == "space"
         and _combat_opponent(state, player_id) is not None
-        and bool(_alastor_units(state, player_id, combat.position))
+        and bool(
+            _alastor_units(state, player_id, combat.position)
+            or _alastor_planet_units(state, player_id, combat.position)
+        )
     )
 
 
@@ -866,11 +889,30 @@ def alastor_inputs(
     """How many of each ground force fight as ships - no "Auto" (not a hit assignment)."""
     combat = state.active_combat
     units = _alastor_units(state, player_id, combat.position) if combat is not None else {}
-    return [
+    inputs: list[dict[str, Any]] = [
         oi.number(bt, f"{unit_name(state, registry, player_id, bt)} that fight as "
                       "ships", 0, n)
         for bt, n in sorted(units.items())
     ]
+    on_planets = (
+        _alastor_planet_units(state, player_id, combat.position) if combat is not None else {}
+    )
+    options = [
+        oi.option(
+            f"{planet}|{bt}|{i}", unit_name(state, registry, player_id, bt),
+            meta=oi.unit_at(state, player_id, bt, position=combat.position, planet=planet),
+        )
+        for planet, here in on_planets.items()
+        for bt, n in sorted(here.items())
+        for i in range(n)
+    ] if combat is not None else []
+    if options:
+        inputs.append(oi.multi(
+            _ON_PLANETS, "Ground forces on planets that fight as ships", options, 0,
+            len(options), "Click a planet, then choose how many of your ground forces there "
+            "fight - they stay on the planet.",
+        ))
+    return inputs
 
 
 @on_event(
@@ -882,7 +924,8 @@ def the_alastor(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> Non
     """The Alastor: At the start of a space combat, choose any number of your ground forces in
     this system to participate in that combat as if they were ships (``ship_roles``: they roll,
     take hits and count as ships, never for the fleet pool - the-alastor 1, 7; they stay in the
-    combat if The Alastor dies - 5). Ground forces on planets: gap (RULES.md 62.24)."""
+    combat if The Alastor dies - 5). Ground forces ON PLANETS of the system may be chosen too:
+    they stay on their planets while participating (4, 4.1; ``ship_roles``)."""
     combat = state.active_combat
     if combat is None:
         raise ValueError("The Alastor is used at the start of a space combat.")
@@ -892,9 +935,24 @@ def the_alastor(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> Non
     if any(n < 0 or n > units[bt] for bt, n in chosen.items()):
         raise ValueError("You do not have that many ground forces in the space area.")
     chosen = {bt: n for bt, n in chosen.items() if n > 0}
+    on_planets = _alastor_planet_units(state, player_id, combat.position)
+    picked: dict[str, dict[str, int]] = {}
+    for value in params.get(_ON_PLANETS) or []:
+        planet, _, rest = str(value).partition("|")
+        bt = rest.partition("|")[0]
+        if bt not in on_planets.get(planet, {}):
+            raise ValueError("Choose your ground forces on planets of this system.")
+        picked.setdefault(bt, {})
+        picked[bt][planet] = picked[bt].get(planet, 0) + 1
+    if any(n > on_planets[p][bt] for bt, by in picked.items() for p, n in by.items()):
+        raise ValueError("You do not have that many ground forces on that planet.")
     combat.ground_as_ships = {**combat.ground_as_ships, player_id: chosen}
-    if chosen:
-        listed = ", ".join(f"{n} {bt}" for bt, n in sorted(chosen.items()))
+    combat.ground_on_planets_as_ships = {**combat.ground_on_planets_as_ships, player_id: picked}
+    total = dict(chosen)
+    for bt, by_planet in picked.items():
+        total[bt] = total.get(bt, 0) + sum(by_planet.values())
+    if total:
+        listed = ", ".join(f"{n} {bt}" for bt, n in sorted(total.items()))
         ability_notes.note(state, player_id, f"units:{FLAGSHIP}", f"{listed} fight as ships")
 
 

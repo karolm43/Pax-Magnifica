@@ -29,6 +29,21 @@ def chosen_ground_ships(state: GameState, player_id: str, position: str) -> dict
     return {bt: n for bt, n in combat.ground_as_ships.get(player_id, {}).items() if n > 0}
 
 
+def chosen_planet_ground_ships(
+    state: GameState, player_id: str, position: str
+) -> dict[str, dict[str, int]]:
+    """Ground forces ON PLANETS chosen to participate in THIS space combat as if they were ships
+    (The Alastor - they stay on their planets): ``{base type: {planet: count}}``."""
+    combat = state.active_combat
+    if combat is None or combat.kind != "space" or combat.position != position:
+        return {}
+    chosen = combat.ground_on_planets_as_ships.get(player_id, {})
+    return {
+        bt: {planet: n for planet, n in by_planet.items() if n > 0}
+        for bt, by_planet in chosen.items() if any(n > 0 for n in by_planet.values())
+    }
+
+
 def space_ground_variants(
     state: GameState,
     registry: StaticDataRegistry,
@@ -43,7 +58,10 @@ def space_ground_variants(
         return {}
     ctx = {"position": position, "finished_combat": finished_combat}
     found: dict[str, str] = {}
-    chosen = chosen_ground_ships(state, player_id, position)
+    chosen = {
+        **chosen_ground_ships(state, player_id, position),
+        **{bt: 1 for bt in chosen_planet_ground_ships(state, player_id, position)},
+    }
     if chosen:
         from src.core.combat import resolve_unit_variant  # local: combat imports rules_hooks
 
@@ -123,6 +141,10 @@ def space_ships(
     }
     for base_type, (_planet, count) in planet_ships(state, registry, player_id, position).items():
         ships[base_type] = ships.get(base_type, 0) + count
+    for base_type, by_planet in chosen_planet_ground_ships(state, player_id, position).items():
+        if base_type not in chosen:
+            ships.pop(base_type, None)  # none of that type chosen in the space area
+        ships[base_type] = ships.get(base_type, 0) + sum(by_planet.values())
     return ships
 
 

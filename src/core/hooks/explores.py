@@ -10,7 +10,17 @@ Ten moduł rejestruje pozostałe 76 kart, aby raport pokrycia (``hook_coverage``
 
 from __future__ import annotations
 
-from src.core.rules_hooks import declare_core_rule
+from collections.abc import Mapping
+from typing import Any
+
+from src.core import exploration, rules_hooks
+from src.core import offer_inputs as oi
+from src.core.game_events import GameEvent, Moment
+from src.core.game_state import GameState
+from src.core.hooks import card_labels
+from src.core.rules_hooks import declare_core_rule, on_event
+
+_ORDER_SOURCE = rules_hooks.declare_rule_source("exploration_order")
 
 _CORE_EXPLORES: tuple[str, ...] = (
     # Natychmiastowe — planety (core/exploration.py)
@@ -54,3 +64,42 @@ _CORE_EXPLORES: tuple[str, ...] = (
 )
 
 declare_core_rule(*(f"explores:{cid}" for cid in _CORE_EXPLORES))
+
+
+# --- Order of several frontier explorations (R_exploration rules-reference/2.4) ----------------
+
+
+def _waiting_frontiers(state: GameState, player_id: str) -> list[str]:
+    ex = state.exploration
+    if ex is None or ex.player_id != player_id or ex.current is not None:
+        return []
+    return list(ex.frontier_queue)
+
+
+def _order_inputs(
+    state: GameState, registry: Any, decider: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """The waiting frontier tokens as SYSTEM targets - the player clicks one on the map."""
+    options = [
+        oi.option(position, card_labels.describe_system(state, registry, position),
+                  meta={"position": position})
+        for position in _waiting_frontiers(state, decider)
+    ]
+    return [oi.choice("position", "Frontier token to explore next", options,
+                      "Click the system whose frontier token you explore next.")]
+
+
+@on_event(
+    GameEvent.COMPONENT_DECISION, Moment.AFTER, _ORDER_SOURCE,
+    where={"decision": exploration.FRONTIER_ORDER_DECISION},
+    condition=lambda state, pid, _ctx: len(_waiting_frontiers(state, pid)) > 1,
+    inputs=_order_inputs, decide=True, label="Explore the frontier tokens in your order",
+)
+def frontier_order(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """The player chooses which waiting frontier token is explored next (one card at a time)."""
+    registry = rules_hooks.bound_registry()
+    position = str(ctx.get("params", {}).get("position", ""))
+    if position not in _waiting_frontiers(state, player_id):
+        raise ValueError("Choose a system whose frontier token waits to be explored.")
+    exploration.explore_next_frontier(state, registry, position)
+

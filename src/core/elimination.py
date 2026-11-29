@@ -78,7 +78,8 @@ def meets_conditions(state: GameState, registry: StaticDataRegistry, player_id: 
     # leży na mapie). W prawdziwej grze dotyczy to każdego gracza; stan bez systemu domowego to
     # niepełny scenariusz (God-Mode, testy), w którym brak jednostek nie oznacza przegranej.
     home = state.players[player_id].home_position
-    if home is None or home not in state.systems:
+    # A home system purged by The Silver Flame (``purged_systems``) still counts as deployed.
+    if home is None or (home not in state.systems and home not in state.purged_systems):
         return False
     owners = (owner for s in state.systems.values() for owner in s.planet_owners.values())
     if player_id in owners:
@@ -215,3 +216,39 @@ def check_all(state: GameState, registry: StaticDataRegistry | None) -> list[str
             eliminate(state, registry, player_id)
             out.append(player_id)
     return out
+
+
+def settle(state: GameState, registry: StaticDataRegistry | None) -> GameState:
+    """Eliminates every player who meets all three conditions NOW (R_elimination 1) - called
+    after every game step (``step_settle``), so it applies in every phase (agenda, status...).
+
+    Returns the new state (the input is not mutated when nothing changes).
+    While a combat or an invasion is running the check waits for it to end: the combat engine
+    owns its participants (a kill inside combat is checked by ``battle`` itself). The active
+    player of the action phase loses the rest of their turn: ``turn_flow.end_turn`` (forced)
+    eliminates them and hands the turn on; while a window is open it is retried after it.
+    """
+    if registry is None or len(state.players) <= 1:
+        return state
+    if state.active_combat is not None or state.invasion is not None:
+        return state
+    victims = [pid for pid in sorted(state.players) if meets_conditions(state, registry, pid)]
+    if not victims:
+        return state
+    from src.core import turn_flow  # local: turn_flow imports this module lazily too
+    from src.core.game_state import Phase
+
+    work = state.clone()
+    active = work.active_player_id
+    if work.phase is Phase.ACTION and active in victims:
+        try:
+            work = turn_flow.end_turn(work, active, registry=registry, forced=True)
+        except ValueError:
+            victims = [pid for pid in victims if pid != active]  # retried after the window
+    for player_id in victims:
+        if player_id in work.players and len(work.players) > 1:
+            eliminate(work, registry, player_id)
+    if work.active_player_id not in work.players:
+        work.active_player_id = work.speaker_id or next(iter(work.seating_order), None)
+    return work
+

@@ -57,6 +57,8 @@ export type ExplorationView = {
     candidates?: ExploreCard[];
   } | null;
   log: ExploreLogItem[];
+  /** Frontier tokens waiting for the player's choice of order (a decision picked on the map). */
+  frontierPending?: number;
   /** Wszystko rozstrzygnięte — zostaje zamknąć okno. */
   done: boolean;
 };

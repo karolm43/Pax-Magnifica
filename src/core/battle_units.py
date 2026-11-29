@@ -72,6 +72,9 @@ class CombatUnit:
     # Undamaged units of the group that already used SUSTAIN DAMAGE in this timing window and were
     # repaired since (Dynamo): they cannot use it again in the window (F_empyrean dynamo 1).
     spent: int = 0
+    # One group spread over several zones (The Alastor: ground forces in space AND on planets
+    # fighting as ships): ``((zone, count), ...)``; empty = all in ``zone`` / the combat zone.
+    zones: tuple[tuple[str, int], ...] = ()
 
     @property
     def total_dice(self) -> int:
@@ -165,6 +168,26 @@ def combat_units(
             state, registry, player_id, position
         ).items():
             in_zone.setdefault(bt, (n, planet_zone))
+    # The Alastor: chosen ground forces ON PLANETS join the group of their type (they stay there).
+    spread: dict[str, list[tuple[str, int]]] = {}
+    chosen_space = (
+        ship_roles.chosen_ground_ships(state, player_id, position) if kind == "space" else {}
+    )
+    chosen_planets = (
+        ship_roles.chosen_planet_ground_ships(state, player_id, position)
+        if kind == "space" else {}
+    )
+    for bt, by_planet in chosen_planets.items():
+        here = [
+            (p, min(n, _units_map(system, p, player_id).get(bt, 0)))
+            for p, n in sorted(by_planet.items())
+        ]
+        here = [(p, n) for p, n in here if n > 0]
+        if not here:
+            continue
+        main = in_zone.get(bt, (0, zone))[0] if bt in chosen_space else 0
+        spread[bt] = ([(zone, main)] if main else []) + here
+        in_zone[bt] = (sum(n for _, n in spread[bt]), spread[bt][0][0])
     for base_type, (count, unit_zone) in sorted(in_zone.items()):
         no_sustain = sustain_denied(state, player_id, position, unit_zone)
         if base_type in as_ships:
@@ -199,7 +222,11 @@ def combat_units(
             _champion(state, player_id, base_type, hook_ctx)
             if kind == "space" and base_type != _FIGHTER else None
         )
-        group_damaged = damaged_count(system, unit_zone, player_id, base_type)
+        zones = tuple(spread.get(base_type, []))
+        group_damaged = (
+            sum(min(damaged_count(system, z, player_id, base_type), n) for z, n in zones)
+            if zones else damaged_count(system, unit_zone, player_id, base_type)
+        )
         # Repaired after SUSTAIN DAMAGE in this window (Dynamo): no second use (dynamo 1).
         spent = min(count - group_damaged,
                     sustain_spent(state, position, unit_zone, player_id, base_type))
@@ -209,7 +236,7 @@ def combat_units(
                 unit_id=unit.id,
                 name=unit.name,
                 count=count,
-                damaged=damaged_count(system, unit_zone, player_id, base_type),
+                damaged=group_damaged,
                 hits_on=unit.combat_hits_on - modifier,
                 base_hits_on=unit.combat_hits_on,
                 modifier=modifier,
@@ -235,6 +262,7 @@ def combat_units(
                 single_bonus=single_bonus,
                 zone=unit_zone if unit_zone != zone else "",
                 spent=spent,
+                zones=zones if len(zones) > 1 or (zones and zones[0][0] != zone) else (),
                 **_champion_fields(
                     champion, unit.sustain_damage, no_sustain, group_damaged + spent, scar
                 ),

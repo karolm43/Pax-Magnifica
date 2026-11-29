@@ -14,6 +14,7 @@ from src.core import (
     agenda_phase,
     battle,
     battle_rerolls,
+    board_graph,
     card_draw,
     command_tokens,
     control,
@@ -889,7 +890,7 @@ def test_silver_flame_saar_keeps_scoring_public_objectives(
         state = _state(registry, ["thesilverflame"])
         state.players["p1"].faction = faction
         new_state, _ = relic_cards.play_relic(state, registry, "p1", "thesilverflame")
-        assert not new_state.systems["103"].planet_owners  # the home system is purged
+        assert "103" not in new_state.systems  # the home system is purged
         assert objectives.controls_home_planets(new_state, registry, "p1") is can_score
 
 
@@ -905,6 +906,34 @@ def test_silver_flame_puts_the_fracture_into_play_even_on_a_ten(
         assert new_state.fracture.in_play, f"roll {roll}"
         if roll == 10:
             assert new_state.systems["103"].planet_owners  # the home system is NOT purged
+
+
+@ruling("R_purge/rules-reference/1")
+def test_silver_flame_purges_the_home_tile_from_the_board(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """"Purge your home system": the tile leaves the game - off the map graph, units removed,
+    command tokens back to reinforcements; Undo (grid re-sync from an older state) restores it."""
+    from src.core import tile_swap
+    from src.core.state_grid import grid_from_state
+
+    monkeypatch.setattr(relics_actions, "next_rng", lambda _s: _Rng(4))
+    state = _state(registry, ["thesilverflame"])
+    state.systems["103"].space_units = {"p1": {"destroyer": 1}, "p2": {"cruiser": 1}}
+    state.systems["103"].command_tokens = ["p2"]
+    reinf = state.players["p2"].cc_reinf
+    grid = grid_from_state(state, registry)
+    assert "103" in grid.positions
+    new_state, _ = relic_cards.play_relic(state, registry, "p1", "thesilverflame")
+    assert "103" not in new_state.systems and tile_swap.is_purged(new_state, "103")
+    assert new_state.players["p2"].cc_reinf == reinf + 1
+    assert "103" not in grid_from_state(new_state, registry).positions
+    with pytest.raises(ValueError, match="purged"):
+        board_graph.ensure_system(new_state, "103")
+    tile_swap.sync_grid(grid, new_state, registry)
+    assert "103" not in grid.positions
+    tile_swap.sync_grid(grid, state, registry)  # Undo
+    assert "103" in grid.positions and grid.system_id_at("103") == state.systems["103"].system_id
 
 
 # ============================================================================ The Triad (2, 4, 6)

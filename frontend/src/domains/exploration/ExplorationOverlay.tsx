@@ -83,6 +83,12 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
     }
   };
 
+  // Several frontier tokens wait (Multiverse Shift): the order is a decision picked ON THE MAP
+  // (offers dock), so the full-screen window steps aside until the next card is revealed.
+  const awaitingMapPick =
+    !view.current && view.queue.length === 0 && (view.frontierPending ?? 0) > 0;
+  if (awaitingMapPick) return null;
+
   if (hidden) {
     return createPortal(
       <button

@@ -666,6 +666,20 @@ def test_benediction_pojemnosc_przed_walka(registry: StaticDataRegistry) -> None
     assert after.active_combat is not None
 
 
+@ruling("F_mahact/airo-shir-aur-benediction/10")
+def test_benediction_pojemnosc_forced_plus_auto_removal(registry: StaticDataRegistry) -> None:
+    state = _benediction_state(registry)
+    # p1 has forced excess (only fighters, 0 capacity); p2 has choice excess (fighter + infantry).
+    state.systems[EMPTY].space_units = {"p1": {"cruiser": 1, "fighter": 2}}
+    state.systems[EMPTY_B].space_units = {"p2": {"cruiser": 1, "fighter": 1, "infantry": 1}}
+    after = _use(state, registry, "p1", "leader", mahact.HERO,
+                 {"source": EMPTY, "destination": EMPTY_B})
+    assert after.systems[EMPTY_B].space_units["p1"].get("fighter", 0) == 0
+    p2_space = after.systems[EMPTY_B].space_units["p2"]
+    assert p2_space.get("fighter", 0) + p2_space.get("infantry", 0) == 0
+    assert after.active_combat is not None
+
+
 @ruling("F_mahact/airo-shir-aur-benediction/2", "F_mahact/airo-shir-aur-benediction/2.2",
         "F_mahact/airo-shir-aur-benediction/11.1")
 def test_benediction_ruch_z_perspektywy_wlasciciela(

@@ -896,11 +896,11 @@ def _benediction_move(
     # Capacity before the combat (benediction 10): forced removals at once; a remaining choice
     # takes the engine's cheapest-first suggestion (⚠️ ASSUMPTION, RULES.md 62.23).
     _adopt(state, capacity.remove_forced_excess(state, registry, dest))
+    target = state.systems[dest]
     for pid in capacity.players_with_excess(state, registry, dest):
         removal = capacity.auto_removal(capacity.capacity_report(state, registry, dest, pid))
         for bt, n in sorted(removal.items()):
             unit_ops.remove_units(state, target, _SPACE, pid, bt, n, UnitCause.REMOVED)
-    target = state.systems[dest]
     if not _ship_owners(target) - {owner} or owner not in _ship_owners(target):
         return  # a side lost every ship on the way (gravity rift) - no combat
     grid = grid_from_state(state, registry)

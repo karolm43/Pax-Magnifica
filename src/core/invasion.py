@@ -449,8 +449,18 @@ def _establish_control(state: GameState, registry: StaticDataRegistry) -> None:
     system = _system(state)
     attacker = state.players.get(inv.attacker)
     results: list[dict[str, Any]] = []
+    landed = sorted(set(inv.committed) | set(inv.combat_results))
+    own_ground = structure_ground_types(state, inv.attacker)
+    new_explored = [
+        p for p in landed
+        if system.planet_owners.get(p) is None
+        and _ground_in_zone(system, p, inv.attacker, own_ground)
+        and exploration.explorable(registry, p, state)
+    ]
+    # Two or more planets gained AND explored: gained one by one (``exploration.pending_gain``).
+    deferred = set(new_explored) if len(new_explored) > 1 else set()
     # Planety lądowania + planety walki bez lądowania (Crash Landing - RULES.md 40.1 I7a).
-    for planet in sorted(set(inv.committed) | set(inv.combat_results)):
+    for planet in landed:
         owner = system.planet_owners.get(planet)
         combat_result = inv.combat_results.get(planet)
         # Hel-Titan atakującego też utrzymuje planetę (struktura i siła naziemna - 62.18).
@@ -490,7 +500,10 @@ def _establish_control(state: GameState, registry: StaticDataRegistry) -> None:
                     )
                 if structures:
                     destroyed[pid] = structures
-            control.set_planet_control(state, inv.position, planet, inv.attacker, registry)
+            # Several new planets to explore: each is gained right before its exploration, in
+            # the order the player picks (R_exploration, RULES.md 46) - not here.
+            if planet not in deferred:
+                control.set_planet_control(state, inv.position, planet, inv.attacker, registry)
             if destroyed:
                 # Ślad dla Infiltrate („when you gain control”): struktury zniszczone w tej
                 # samej chwili wymienia karta zagrana w oknie zdobycia (RULES.md 53).
@@ -498,14 +511,16 @@ def _establish_control(state: GameState, registry: StaticDataRegistry) -> None:
                     if change.get("planet") == planet:
                         change["destroyed"] = {pid: dict(v) for pid, v in destroyed.items()}
                         break
-            if attacker is not None:
+            if attacker is not None and planet not in deferred:
                 # Zdobyta planeta zostaje wyczerpana (zachowanie bez zmian, RULES.md 21/40).
                 exhaust.exhaust_planets(state, inv.attacker, [planet])
             result["outcome"] = "captured"
             if owner is not None and owner in state.players:
                 chronicle.record_conquest(state, inv.attacker, owner, planet)
             result["destroyedStructures"] = destroyed
-            result["explore"] = owner is None and exploration.explorable(registry, planet, state)
+            result["explore"] = planet in deferred or (
+                owner is None and exploration.explorable(registry, planet, state)
+            )
         elif combat_result is not None and combat_result.get("outcome") == "draw":
             defender = str(combat_result["defender"])
             result["outcome"] = "retained"
@@ -522,7 +537,10 @@ def _establish_control(state: GameState, registry: StaticDataRegistry) -> None:
     inv.results = results
     explored = [str(r["planet"]) for r in results if r["explore"]]
     if explored:
-        exploration.start_exploration(state, registry, inv.attacker, inv.position, explored)
+        exploration.start_exploration(
+            state, registry, inv.attacker, inv.position, explored,
+            gain={p: attacker is not None for p in deferred},
+        )
 
 
 # --------------------------------------------------------------- inwazja komponentu (62.10)

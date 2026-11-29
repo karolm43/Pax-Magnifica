@@ -15,6 +15,7 @@ from src.core import (
     chronicle_log,
     combat_auto_assign,
     cooperative,
+    elimination,
     game_clock,
     game_end,
     leaders,
@@ -70,6 +71,8 @@ def settle_step(
         after = capture.release_blockaded(after)
         # Nadwyżka po DOWOLNYM efekcie otwiera okno usunięcia (RULES.md 42).
         after = limits.enforce_limits(after, registry)
+        # Elimination is immediate in every phase (R_elimination 1, RULES.md 66.2).
+        after = elimination.settle(after, registry)
         leaders.refresh_unlocks(after, registry)
         reaction_pause.sync(after, registry, now)
         # Walka wstrzymana po Sustain Damage rusza, gdy nie ma pauzy (RULES.md 54.10); dalszy

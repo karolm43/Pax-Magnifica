@@ -79,6 +79,8 @@ class ExplorationResponse(BaseModel):
     queue: list[ExploreQueueItem] = Field(default_factory=list)
     current: ExploreCurrentView | None = None
     log: list[ExploreLogItem] = Field(default_factory=list)
+    # Frontier tokens waiting for the player's choice of order (picked on the map).
+    frontier_pending: int = Field(default=0, serialization_alias="frontierPending")
     # Wszystko rozstrzygnięte — zostaje zamknąć okno.
     done: bool = False
 

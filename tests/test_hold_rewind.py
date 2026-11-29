@@ -27,6 +27,7 @@ from src.core.game_state import (
 )
 from src.core.hold_rewind import Snapshot
 from src.core.registry import StaticDataRegistry
+from tests.rulings import ruling
 
 
 @pytest.fixture(scope="module")
@@ -329,6 +330,29 @@ def test_crashlanding_laduje_sile_naziemna_na_planete(registry: StaticDataRegist
         action_cards.play_action_card(
             state, registry, "p1", "crashlanding", {"unit": "infantry", "planet": "zzz"}
         )
+
+
+@ruling("R_invasion/rules-reference/4.2", "R_coexistence/notes/1")
+def test_crashlanding_coexists_without_triggering_ground_combat(
+    registry: StaticDataRegistry,
+) -> None:
+    """Crash-landed units coexist: no automatic ground combat (I7a), the active player engages
+    them only with ground forces committed to that planet."""
+    from src.core import coexistence
+
+    state, planets = _crash_state(registry)
+    planet = planets[0]
+    state.systems["101"].planet_owners = {planet: "p2"}
+    state.systems["101"].planet_units = {planet: {"p2": {"infantry": 1}}}
+    new_state, _ = action_cards.play_action_card(
+        state, registry, "p1", "crashlanding", {"unit": "infantry", "planet": planet},
+        actor_id="p1",
+    )
+    assert "p1" in coexistence.peaceful(new_state, "101", planet)
+    assert new_state.systems["101"].planet_owners[planet] == "p2"  # control unchanged
+    fight = coexistence.fighting
+    assert fight(new_state, "101", planet, "p2", ["p1"], committed=False) == []
+    assert fight(new_state, "101", planet, "p2", ["p1"], committed=True) == ["p1"]
 
 
 def test_crashlanding_wymaga_zniszczenia_wszystkich_statkow(registry: StaticDataRegistry) -> None:

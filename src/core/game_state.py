@@ -838,6 +838,11 @@ class ActiveCombat(BaseModel):
     # Ground forces in the space area that participate in this space combat as if they were ships
     # (The Alastor, RULES.md 62.24): ``{player: {base type: count}}`` - read by ``ship_roles``.
     ground_as_ships: dict[str, dict[str, int]] = Field(default_factory=dict)
+    # The same for ground forces ON PLANETS of the system - they stay on their planets while they
+    # participate (F_nekro the-alastor 4, 4.1): ``{player: {base type: {planet: count}}}``.
+    ground_on_planets_as_ships: dict[str, dict[str, dict[str, int]]] = Field(
+        default_factory=dict
+    )
     # Ostatnia strona przypisania użyła Sustain Damage, a ktoś może odpowiedzieć (Direct Hit,
     # Reflective Shielding): walka stoi w kroku ASSIGN (okno zamknięte) na czas pauzy ochronnej,
     # potem ``battle.release_sustain_hold`` (z ``step_settle``) prowadzi ją dalej (RULES.md 54.10).
@@ -989,6 +994,10 @@ class ExplorationState(BaseModel):
     # Systems whose frontier tokens wait to be explored in this window, one after another
     # (Multiverse Shift, RULES.md 62.20): the next one opens when the current card is resolved.
     frontier_queue: list[str] = Field(default_factory=list)
+    # Planets the explorer gains ONE AT A TIME, each right before it is explored, in the order
+    # the player picks (R_exploration rules-reference: "explore each planet as they gain it
+    # before gaining the next"): {planet: exhaust it when gained}.
+    pending_gain: dict[str, bool] = Field(default_factory=dict)
 
 
 class GameChronicle(BaseModel):
@@ -1547,6 +1556,10 @@ class GameState(BaseModel):
     # supernowa ``81``). Mapa (``HexGrid``) synchronizuje się z tego (``core/tile_swap``), więc
     # Undo/Redo przywraca kafel z układu mapy.
     replaced_tiles: dict[str, str] = Field(default_factory=dict)
+    # Positions whose system tile was PURGED - removed from the game (The Silver Flame: "purge your
+    # home system", R_purge 1). The position is empty: no ``SystemState``, the map (``HexGrid``)
+    # drops the tile (``core/tile_swap.sync_grid``), so Undo/Redo restores it.
+    purged_systems: list[str] = Field(default_factory=list)
 
     # Karty akcji leżące jawnie NA karcie zdolności legendarnej planety: {planet_id: [card_id]}
     # (Dok 'N Pic's Salvage Yard na Garbozii). Zostają przy karcie, gdy zmienia ona kontrolera.

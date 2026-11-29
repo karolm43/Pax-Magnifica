@@ -1266,11 +1266,54 @@ def apply_losses(
     """Stosuje plan strat w strefie ``zone`` systemu ``position`` (MUTUJE ``state`` — klon)."""
     system = state.systems[position]
     for base_type, (count, damaged) in plan.items():
+        if units[base_type].zones:
+            _apply_spread_losses(state, position, player_id, units[base_type], count, damaged)
+            continue
         unit_zone = units[base_type].zone or zone
         lost = units[base_type].count - count
         if lost:
             remove_units_in_zone(state, position, unit_zone, player_id, base_type, lost)
         set_damaged(system, unit_zone, player_id, base_type, damaged)
+
+
+def _apply_spread_losses(
+    state: GameState, position: str, player_id: str, unit: CombatUnit, count: int, damaged: int
+) -> None:
+    """Losses of a group spread over several zones (The Alastor, RULES.md 62.24) - MUTATES.
+
+    ASSUMPTION (combat hit assignment, where "Auto" is allowed): the player assigns hits per
+    unit type; damaged units are destroyed first, then undamaged ones, and new SUSTAIN DAMAGE
+    marks go to undamaged ones - each in zone order (space area first, then planets by id).
+    """
+    system = state.systems[position]
+    base_type = unit.base_type
+    # [zone, chosen count, chosen damaged, damaged units of the zone that are not chosen]
+    rows: list[list[Any]] = []
+    for zone, n in unit.zones:
+        in_zone = damaged_count(system, zone, player_id, base_type)
+        mine = min(in_zone, n)
+        rows.append([zone, n, mine, in_zone - mine])
+    lost = unit.count - count
+    kill_damaged = max(0, min(lost, unit.damaged - damaged))
+    new_marks = damaged - (unit.damaged - kill_damaged)
+    kill_undamaged = lost - kill_damaged
+    for row in rows:
+        take = min(kill_damaged, row[2])
+        row[1] -= take
+        row[2] -= take
+        kill_damaged -= take
+    for row in rows:
+        take = min(kill_undamaged, row[1] - row[2])
+        row[1] -= take
+        kill_undamaged -= take
+    for row in rows:
+        mark = min(max(0, new_marks), row[1] - row[2])
+        row[2] += mark
+        new_marks -= mark
+    for (zone, before), row in zip(unit.zones, rows, strict=True):
+        if before - row[1]:
+            remove_units_in_zone(state, position, zone, player_id, base_type, before - row[1])
+        set_damaged(system, zone, player_id, base_type, row[2] + row[3])
 
 
 def losses_of(

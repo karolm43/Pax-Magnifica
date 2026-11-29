@@ -393,7 +393,7 @@ def _resolve_frontier(state: GameState, registry: StaticDataRegistry) -> GameSta
 
 
 @ruling("leaders:empyreanhero#1", "leaders:empyreanhero#2", "leaders:empyreanhero#3",
-        "F_empyrean/conservator-procyon-multiverse-shift/1")
+        "F_empyrean/conservator-procyon-multiverse-shift/1", "R_exploration/rules-reference/2.4")
 def test_multiverse_shift_frontier_i_eksploracja(registry: StaticDataRegistry) -> None:
     state = _state(registry)
     state.systems[TARMANN].destroyed_planets = ["tarmann"]  # "contains no planets" (procyon 1)
@@ -406,13 +406,23 @@ def test_multiverse_shift_frontier_i_eksploracja(registry: StaticDataRegistry) -
     # Explored right away: the first queued token (Nebula 102) left its system.
     assert {EMPTY, RIFT, TARMANN, ALPHA, EMPTY2} <= with_token
     assert JORD not in with_token and DARK not in with_token and MECATOL not in with_token
+    # R_exploration rules-reference/2.4: the player chooses the order - on the map.
     ex = state.exploration
-    assert ex is not None and ex.current is not None and ex.current.deck == "frontier"
-    assert ex.position == NEBULA and ex.frontier_queue == [EMPTY2]  # board order
-    state = _resolve_frontier(state, registry)
+    assert ex is not None and ex.current is None
+    assert sorted(ex.frontier_queue) == sorted([NEBULA, EMPTY2])
+    offer = next(o for o in triggers.offers_for(state, "p1") if "frontier" in o.label.lower())
+    from src.core.hooks import explores
+
+    options = explores._order_inputs(state, registry, "p1", {})[0]["options"]
+    assert {o["value"] for o in options} == {NEBULA, EMPTY2}
+    assert all(o["meta"]["position"] == o["value"] for o in options)  # picked on the map
+    state = triggers.accept_offer(state, "p1", offer.id, {"position": EMPTY2})  # not board order
     ex = state.exploration
     assert ex is not None and ex.position == EMPTY2 and ex.current is not None
-    assert not state.systems[EMPTY2].frontier_token
+    assert ex.current.deck == "frontier" and not state.systems[EMPTY2].frontier_token
+    state = _resolve_frontier(state, registry)
+    ex = state.exploration  # the last token opens by itself (no choice left)
+    assert ex is not None and ex.position == NEBULA and ex.current is not None
     state = _resolve_frontier(state, registry)
     assert state.exploration is not None and state.exploration.frontier_queue == []
 

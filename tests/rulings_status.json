@@ -275,8 +275,6 @@
   "F_nekro/valefar-assimilator/11.5": {"gap": "Same as 6.2: no per-card tracking of infantry waiting on an infantry upgrade card."},
   "F_nekro/the-alastor/2": {"na": "Start-of-combat offers are prompted in order starting after the active player (RULES.md 43.4); each ability's condition is re-checked when it resolves (Assault Cannon reads ship_roles.space_ships at that moment), RULES.md 62.24."},
   "F_nekro/the-alastor/2.1": {"na": "Example of 2 - Assault Cannon readiness is re-evaluated when the Nekro resolves it (technologies_combat._assault_cannon_ready)."},
-  "F_nekro/the-alastor/4": {"gap": "Only ground forces in the space area can be chosen; ground forces on planets cannot participate yet (the combat engine keeps one zone per unit type) - RULES.md 62.24 gap."},
-  "F_nekro/the-alastor/4.1": {"gap": "Depends on 4 (ground forces on planets do not participate)."},
   "F_nekro/the-alastor/8": {"gap": "PDS (Hel Titan II) are on planets - same gap as 4."},
   "F_nekro/the-alastor/10": {"gap": "Elimination is checked after the combat, not the moment the last ground force dies in a space combat."},
   "F_nekro/the-alastor/10.1": {"gap": "Depends on 10 (immediate elimination during combat)."},

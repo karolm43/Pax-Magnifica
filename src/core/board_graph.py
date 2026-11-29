@@ -66,6 +66,8 @@ def ensure_system(state: GameState, position: str) -> SystemState:
     """System ze stanu albo nowy wpis (``system_id`` z siatki) - mutuje ``state`` (klon roboczy)."""
     system = state.systems.get(position)
     if system is None:
+        if position in state.purged_systems:
+            raise ValueError("That system was purged - it is no longer on the board.")
         system = SystemState(position=position, system_id=system_id_at(state, position))
         state.systems[position] = system
     return system

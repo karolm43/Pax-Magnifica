@@ -781,6 +781,7 @@ def _draw_for(
     state: GameState, registry: StaticDataRegistry, planet: str, deck: str, extra: bool = False
 ) -> None:
     ex = _exp(state)
+    _gain_pending(state, registry, planet)
     card_id = _draw_card(state, registry, deck)
     candidates: list[str] = []
     if extra:
@@ -813,8 +814,14 @@ def start_exploration(
     player_id: str,
     position: str,
     planets: list[str],
+    *,
+    gain: dict[str, bool] | None = None,
 ) -> None:
-    """Jak ``begin_exploration``, ale MUTUJE ``state`` (dla kodu pracującego na swoim klonie)."""
+    """Jak ``begin_exploration``, ale MUTUJE ``state`` (dla kodu pracującego na swoim klonie).
+
+    ``gain`` = planets not yet gained (``{planet: exhaust}``): each is gained right before its
+    exploration card is drawn (R_exploration: one at a time, in the player's order).
+    """
     targets = [p for p in planets if explorable(registry, p, state)]
     if not targets:
         return
@@ -826,7 +833,23 @@ def start_exploration(
         raise ValueError("Another player's exploration must be finished first.")
     ex = state.exploration
     ex.queue = [*ex.queue, *(p for p in targets if p not in ex.queue)]
+    for planet, exhausted in (gain or {}).items():
+        if planet in targets:
+            ex.pending_gain[planet] = exhausted
     _auto(state, registry)
+
+
+def _gain_pending(state: GameState, registry: StaticDataRegistry, planet: str) -> None:
+    """Gains ``planet`` now if it waits to be gained before its exploration (mutates)."""
+    from src.core import control  # local: control -> hooks -> exploration
+
+    ex = _exp(state)
+    if planet not in ex.pending_gain:
+        return
+    exhausted = ex.pending_gain.pop(planet)
+    control.set_planet_control(state, ex.position, planet, ex.player_id, registry)
+    if exhausted:
+        exhaust.exhaust_planets(state, ex.player_id, [planet])
 
 
 def draw(
@@ -964,17 +987,58 @@ def resolve(
     return new_state
 
 
+FRONTIER_ORDER_DECISION = "frontier_order"
+
+
 def _next_frontier(state: GameState, registry: StaticDataRegistry, ex: ExplorationState) -> None:
     """Opens the next queued frontier token (Multiverse Shift, RULES.md 62.20) - MUTATES ``state``.
 
-    A token that left meanwhile (an earlier card removed it) is skipped."""
-    while ex.current is None and ex.frontier_queue:
-        position = ex.frontier_queue.pop(0)
-        system = state.systems.get(position)
-        if system is None or not system.frontier_token:
-            continue
-        ex.position = position
-        exploration_frontier.start_frontier(state, registry, ex.player_id, position)
+    Tokens that left meanwhile (an earlier card removed them) are skipped. With 2+ tokens left
+    the PLAYER picks the next one on the map (R_exploration rules-reference/2.4: they choose the
+    order) - a mandatory ``COMPONENT_DECISION`` (``hooks/explores.frontier_order``)."""
+    if ex.current is not None:
+        return
+    ex.frontier_queue = [
+        p for p in ex.frontier_queue
+        if (s := state.systems.get(p)) is not None and s.frontier_token
+    ]
+    if len(ex.frontier_queue) > 1:
+        triggers.fire(
+            state, GameEvent.COMPONENT_DECISION, Moment.AFTER, subject=ex.player_id,
+            ctx={"player": ex.player_id, "decision": FRONTIER_ORDER_DECISION},
+        )
+    elif ex.frontier_queue:
+        explore_next_frontier(state, registry, ex.frontier_queue[0])
+
+
+def queue_frontiers(
+    state: GameState, registry: StaticDataRegistry, player_id: str, positions: list[str]
+) -> None:
+    """Explores several frontier tokens one after another (MUTATES ``state``): one token opens
+    at once, several wait for the player's choice of order (``_next_frontier``)."""
+    if not positions:
+        return
+    if state.exploration is None:
+        state.exploration = ExplorationState(player_id=player_id, position=positions[0])
+    ex = state.exploration
+    ex.frontier_queue = [*ex.frontier_queue, *(p for p in positions if p not in ex.frontier_queue)]
+    _next_frontier(state, registry, ex)
+
+
+def explore_next_frontier(state: GameState, registry: StaticDataRegistry, position: str) -> None:
+    """Explores the queued frontier token at ``position`` now (MUTATES ``state``).
+
+    Raises:
+        ValueError: The token is not waiting in this exploration, or a card is still revealed.
+    """
+    ex = _exp(state)
+    if ex.current is not None:
+        raise ValueError("Resolve the revealed exploration card first.")
+    if position not in ex.frontier_queue:
+        raise ValueError("Choose a system whose frontier token waits to be explored.")
+    ex.frontier_queue = [p for p in ex.frontier_queue if p != position]
+    ex.position = position
+    exploration_frontier.start_frontier(state, registry, ex.player_id, position)
 
 
 def _fire_explored(state: GameState, explored: dict[str, str]) -> None:
@@ -1003,6 +1067,10 @@ def finish(state: GameState) -> GameState:
     if ex.current is not None or ex.queue or ex.frontier_queue:
         raise ValueError("Finish exploring every planet first.")
     new_state = state.clone()
+    registry = rules_hooks.bound_registry()
+    for planet in list(_exp(new_state).pending_gain):  # never explored (no card): still gained
+        if registry is not None:
+            _gain_pending(new_state, registry, planet)
     new_state.exploration = None
     return new_state
 

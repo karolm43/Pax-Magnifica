@@ -72,8 +72,59 @@ def replace_tile(
     return planets
 
 
+def purge_tile(state: GameState, registry: StaticDataRegistry, position: str) -> list[str]:
+    """Purges the system tile at ``position`` and all units in it (MUTATES ``state``).
+
+    R_purge 1: a purged component "is removed from the game and returned to the box" - the
+    tile leaves the board (The Silver Flame, C_relics). Every unit in it is removed (not
+    destroyed), its planets lose their controller and attachments, faction tokens go home,
+    command tokens return to their owners' reinforcements. Returns the purged planets.
+
+    Raises:
+        ValueError: Unknown system.
+    """
+    from src.core import command_tokens  # local: command_tokens -> triggers -> hooks
+
+    system = state.systems.get(position)
+    if system is None:
+        raise ValueError(f"Unknown system {position}.")
+    planets = planets_of_system(state, registry, position)
+    for owner, units in list(system.space_units.items()):
+        for base_type, count in list(units.items()):
+            if count > 0:
+                unit_ops.remove_units(state, system, _SPACE, owner, base_type, count,
+                                      UnitCause.REMOVED)
+    for planet in planets:
+        for owner, units in list(system.planet_units.get(planet, {}).items()):
+            for base_type, count in list(units.items()):
+                if count > 0:
+                    unit_ops.remove_units(state, system, planet, owner, base_type, count,
+                                          UnitCause.REMOVED)
+        unit_ops.clear_planet(system, planet)
+        if system.planet_owners.get(planet) is not None:
+            control.set_planet_control(state, position, planet, None, registry)
+        exploration.purge_planet_attachments(state, planet)
+        faction_tokens.clear_zone(state, position, planet)
+    faction_tokens.clear_zone(state, position, _SPACE)
+    for owner in list(system.command_tokens):
+        if owner in state.players:
+            command_tokens.remove_from_board(state, system, owner)
+    del state.systems[position]
+    state.replaced_tiles.pop(position, None)
+    if position not in state.purged_systems:
+        state.purged_systems.append(position)
+    return planets
+
+
+def is_purged(state: GameState, position: str) -> bool:
+    """Whether the tile at ``position`` was purged (no system there any more)."""
+    return position in state.purged_systems
+
+
 def sync_grid(grid: HexGrid, state: GameState, registry: StaticDataRegistry) -> None:
-    """Kafle mapy zgodne ze stanem: wymienione wg ``replaced_tiles``, cofnięte (Undo) z powrotem."""
+    """Kafle mapy zgodne ze stanem: wymienione wg ``replaced_tiles``, cofnięte (Undo) z powrotem;
+    purged tiles (``purged_systems``) removed, restored on Undo."""
+    _sync_purged(grid, state, registry)
     for position in sorted(grid.tile_originals):
         if position in state.replaced_tiles:
             continue
@@ -95,3 +146,29 @@ def _swap(grid: HexGrid, registry: StaticDataRegistry, position: str, system_id:
     grid.swap_system_tile(
         position, system_id, list(definition.wormholes), set(definition.anomalies)
     )
+
+
+def _sync_purged(grid: HexGrid, state: GameState, registry: StaticDataRegistry) -> None:
+    from src.core.positions import load_positions  # local: positions reads assets lazily
+
+    changed = False
+    for position in sorted(grid.purged_originals):
+        if position in state.purged_systems:
+            continue
+        system_id = grid.purged_originals.pop(position)
+        definition = registry.systems.get(system_id)
+        grid.place_system(
+            position, system_id,
+            wormholes=list(definition.wormholes) if definition is not None else [],
+            anomalies=set(definition.anomalies) if definition is not None else set(),
+            hex_override=load_positions().get(position),
+        )
+        changed = True
+    for position in state.purged_systems:
+        if position in grid.positions:
+            grid.purged_originals[position] = grid.system_id_at(position)
+            grid.remove_system(position)
+            changed = True
+    if changed:
+        grid.build_edges()
+

@@ -150,6 +150,8 @@ class HexGrid:
         # Kafle wymienione w trakcie gry (Nova Seed, ``core/tile_swap``): pozycja -> kafel z
         # układu mapy sprzed wymiany - powrót przy Undo.
         self.tile_originals: dict[str, str] = {}
+        # Purged tiles (``GameState.purged_systems``): position -> tile id, restored on Undo.
+        self.purged_originals: dict[str, str] = {}
 
     # --- Umieszczanie systemów -----------------------------------------
 

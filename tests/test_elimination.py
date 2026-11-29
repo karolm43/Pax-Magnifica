@@ -164,3 +164,44 @@ def test_last_player_is_never_eliminated(registry: StaticDataRegistry) -> None:
     del state.players["p2"], state.players["p3"]
     state.seating_order = ["p1"]
     assert elimination.check_all(state, registry) == []
+
+
+@ruling("R_elimination/rules-reference/1")
+@pytest.mark.parametrize("phase", [Phase.AGENDA, Phase.STATUS])
+def test_elimination_is_immediate_in_agenda_and_status(
+    registry: StaticDataRegistry, phase: Phase
+) -> None:
+    """Checked after every step (``step_settle``), not only at the end of an action-phase turn."""
+    from src.core import step_settle
+
+    state = _state()
+    state.phase = phase
+    state.active_player_id = "p2"
+    after = step_settle.settle_step(state, registry, 0.0, "agenda:resolve")
+    assert "p1" not in after.players
+    assert after.speaker_id == "p2"  # speaker passes to the left
+    assert after.active_player_id in after.players
+    # God-Mode steps never eliminate (they bypass rules on purpose).
+    kept = step_settle.settle_step(state, registry, 0.0, "god-mode")
+    assert "p1" in kept.players
+
+
+@ruling("R_elimination/rules-reference/1")
+def test_active_player_eliminated_mid_turn_loses_the_turn(registry: StaticDataRegistry) -> None:
+    from src.core import step_settle
+
+    state = _state()  # p1 is active and meets the conditions
+    after = step_settle.settle_step(state, registry, 0.0, "action-card:play")
+    assert "p1" not in after.players
+    assert after.active_player_id in ("p2", "p3")
+
+
+@ruling("R_elimination/rules-reference/1")
+def test_purged_home_system_still_allows_elimination(registry: StaticDataRegistry) -> None:
+    """The Silver Flame purges the home tile: the player is still deployed (and can be
+    eliminated)."""
+    state = _state()
+    del state.systems["101"]
+    assert not elimination.meets_conditions(state, registry, "p1")
+    state.purged_systems = ["101"]
+    assert elimination.meets_conditions(state, registry, "p1")

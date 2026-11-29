@@ -328,11 +328,9 @@ def test_silver_flame_failure_purges_home_system(
     home = state.systems["103"]
     home.space_units = {"p1": {"destroyer": 1}}
     new_state, _ = relic_cards.play_relic(state, registry, "p1", "thesilverflame")
-    new_home = new_state.systems["103"]
     assert new_state.players["p1"].victory_points == 0
-    assert not new_home.space_units.get("p1")
-    assert not new_home.planet_owners
-    assert new_home.destroyed_planets
+    assert "103" not in new_state.systems  # R_purge: the tile is removed from the game
+    assert new_state.purged_systems == ["103"]
     assert new_state.fracture.in_play
 
 

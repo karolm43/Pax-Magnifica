@@ -102,7 +102,8 @@ def _build(ctx: AppContext, state: GameState) -> ExplorationResponse:
             )
             for e in ex.log
         ],
-        done=ex.current is None and not ex.queue,
+        frontier_pending=len(ex.frontier_queue),
+        done=ex.current is None and not ex.queue and not ex.frontier_queue,
     )
 
 
