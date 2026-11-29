@@ -1353,9 +1353,17 @@
 }
 
 .assignBtns {
-  display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
+}
+
+.assignBtns .primary {
+  flex: 1 1 130px;
+}
+
+.assignBtns .sustainNowBtn {
+  flex: 1 1 100%;
 }
 
 /* „Auto" w rzędzie przycisków okna: ten sam kształt co Clear / Confirm (a nie mała pigułka). */

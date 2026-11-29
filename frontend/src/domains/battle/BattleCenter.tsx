@@ -594,17 +594,6 @@ export function BattleCenter({
             >
               Clear
             </button>
-            {onSustainNow && !targetNote && (
-              <button
-                type="button"
-                className={styles.ghost}
-                disabled={busy || !canSustainNow}
-                onClick={onSustainNow}
-                title="Use this ship's Sustain Damage now - the other hits are assigned after reactions (Direct Hit)"
-              >
-                <IconShield size={16} aria-hidden="true" /> Sustain now
-              </button>
-            )}
             <button
               type="button"
               className={styles.primary}
@@ -613,6 +602,17 @@ export function BattleCenter({
             >
               <IconCheck size={16} aria-hidden="true" /> Confirm losses
             </button>
+            {onSustainNow && !targetNote && canSustainNow && (
+              <button
+                type="button"
+                className={`${styles.ghost} ${styles.sustainNowBtn}`}
+                disabled={busy}
+                onClick={onSustainNow}
+                title="Use this ship's Sustain Damage now - the other hits are assigned after reactions (Direct Hit)"
+              >
+                <IconShield size={16} aria-hidden="true" /> Sustain now
+              </button>
+            )}
           </div>
         </div>
       )}

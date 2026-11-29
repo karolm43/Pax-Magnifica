@@ -135,7 +135,11 @@
   cursor: pointer;
   border: 0;
   border-radius: 8px;
-  background: var(--ds-edge-accent, #fcd34d);
+  background: #fcd34d;
+}
+
+.add:hover:not(:disabled) {
+  background: #fde68a;
 }
 
 .add:disabled {
