@@ -6,6 +6,7 @@ import {
   type ComponentRef,
 } from "@/domains/cards/components/ComponentInfo";
 import { RulesText } from "@/domains/player/components/PlayerTab/board/RulesText";
+import { WindowControls } from "@/ds";
 import styles from "./DecisionFrame.module.css";
 import { DECISION_ZONE } from "@/hooks/useDecisionZone";
 
@@ -229,6 +230,7 @@ export function DecisionFrame({
         infoName={infoName}
         required={required}
         queued={queued}
+        windowControls={embedded}
         toggle={
           collapsible ? (
             <button
@@ -345,10 +347,11 @@ function FrameHead({
   required,
   queued,
   toggle,
+  windowControls = false,
 }: Pick<
   DecisionFrameProps,
   "icon" | "kind" | "ownerId" | "title" | "infoRef" | "infoName" | "required"
-> & { queued: number; toggle?: ReactNode }) {
+> & { queued: number; toggle?: ReactNode; windowControls?: boolean }) {
   return (
     <header className={styles.head}>
       {icon && <span className={styles.icon}>{icon}</span>}
@@ -374,6 +377,8 @@ function FrameHead({
       {required && <span className={styles.tag} data-tone="required">Required</span>}
       {queued > 0 && <span className={styles.tag}>+{queued} more</span>}
       {toggle}
+      {/* Embedded in an untitled window: its minimize / close sit in this header row. */}
+      {windowControls && <WindowControls />}
     </header>
   );
 }

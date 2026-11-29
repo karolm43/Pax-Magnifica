@@ -31,6 +31,10 @@ import {
   Loader,
 } from "@/ds";
 import { AppModal } from "@/shared/ui/AppModal";
+import { DECISION_WIDTH } from "@/shared/ui/DecisionFrame";
+import { LeadershipPrimary } from "@/domains/strategy/cards/Leadership";
+import { PromptDock } from "@/domains/strategy/PromptDock";
+import { Hint, PromptShell } from "@/domains/strategy/PromptParts";
 import { DecisionColumn } from "@/domains/offers/DecisionColumn";
 import { DecisionFields } from "@/domains/offers/DecisionFields";
 import { HandCard } from "@/domains/game-shell/components/BottomHandDock/HandCard";
@@ -877,6 +881,64 @@ export function DevUiPage() {
               )}
             </ModalLauncher>
 
+            {/* Untitled + minimizable: the card view's own header (PromptShell) hosts "−". */}
+            <ModalLauncher label="Strategy primary — Leadership" icon={<IconCrown size={14} />}>
+              {(opened, onClose) => (
+                <AppModal
+                  floating
+                  opened={opened}
+                  minimizable="Leadership - primary"
+                  onClose={onClose}
+                  withCloseButton={false}
+                  closeOnClickOutside={false}
+                  size={DECISION_WIDTH.wide}
+                >
+                  <LeadershipPrimary
+                    prompt={{
+                      kind: "primary",
+                      initiative: 1,
+                      step: "spend",
+                      draft: {},
+                      options: {
+                        base_gain: 3,
+                        per_token: 3,
+                        reinforcements: 12,
+                        trade_goods: 2,
+                        planets: { jord: 4, moll: 2, hopesend: 0 },
+                      },
+                    }}
+                    shell={{ hue: "#e03131", initiative: 1, title: "Leadership" }}
+                    owner={undefined}
+                    players={[]}
+                    table={{ seating: [], speaker: null }}
+                    busy={false}
+                    submit={() => onClose()}
+                  />
+                </AppModal>
+              )}
+            </ModalLauncher>
+
+            <ModalLauncher label="Strategy dock — PromptDock" icon={<IconTarget size={14} />}>
+              {(opened, onClose) =>
+                opened ? (
+                  <PromptDock label="Diplomacy - primary">
+                    <PromptShell
+                      hue="#f59f00"
+                      initiative={2}
+                      title="Diplomacy"
+                      badge="Primary"
+                      subtitle="Choose a system"
+                      footer={<Button onClick={onClose}>Close demo</Button>}
+                    >
+                      <Hint>
+                        Click a <b>system</b> on the map that contains a planet you control.
+                      </Hint>
+                    </PromptShell>
+                  </PromptDock>
+                ) : null
+              }
+            </ModalLauncher>
+
             <ModalLauncher label="AppModal — long content" icon={<IconEye size={14} />}>
               {(opened, onClose) => (
                 <AppModal
@@ -1023,6 +1085,32 @@ export function DevUiPage() {
                   onSkip={() => alert("Skip!")}
                 />
               </div>
+            </Tile>
+
+            <Tile label="Embedded + minimizable">
+              <ModalLauncher label="Open minimizable frame" icon={<IconBolt size={14} />}>
+                {(opened, onClose) => (
+                  <AppModal
+                    opened={opened}
+                    onClose={onClose}
+                    floating
+                    minimizable="Reflections"
+                    size={460}
+                  >
+                    <DecisionFrame
+                      embedded
+                      ariaLabel="Action card: Reflections"
+                      kind="Action card"
+                      title="Reflections"
+                      text="At the end of the status phase, you may redistribute your command tokens."
+                      onUse={onClose}
+                      useLabel="Play card"
+                      onSkip={onClose}
+                      skipLabel="Cancel"
+                    />
+                  </AppModal>
+                )}
+              </ModalLauncher>
             </Tile>
 
             <Tile label="Embedded (inside AppModal)">

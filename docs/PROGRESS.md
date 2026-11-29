@@ -470,3 +470,23 @@ those files), ruff, mypy; frontend `tsc`, eslint (changed files), vitest (62 fil
   attacker must retreat or destroys its units - detection is an `⚠️ ASSUMPTION` (RULES.md 62.24).
 - New state fields (`TimingWindow.event_ctx`, `ActiveCombat.assigning_losses` / `deferred_scores`) - restart
   the backend. Tests: `factions/test_rulings_nekro.py` (14 rulings, statuses removed from `rulings_status.json`).
+
+## 2026-11-29 — Window frame audit: controls in custom headers, no dead side strip (frontend)
+
+- Root cause (Leadership and every strategy-card window): an untitled `ds/Modal` with window controls
+  (`AppModal minimizable` + `withCloseButton={false}`) floated "−" in the corner and reserved
+  `padding + 58px` down the WHOLE right side of the body, while the card view (`PromptShell`) drew its own
+  header — a dead strip beside the content and a "−" detached from the header row.
+- Fix: `ds/overlays` `WindowControlsHost` + `<WindowControls />`. A custom header (`PromptShell`, embedded
+  `DecisionFrame`) hosts the window's "−"/"×" in its row; without a host the window shows a slim controls row
+  above the body (never a side strip). Untitled floating windows drag by the body (now also `ComponentUseModal`).
+- `PromptDock` uses the same host (no extra bar above the card header) and the shared `MinimizeButton` from
+  `AppModal` (was an unstyled native button).
+- Same bug in: `StrategyPrimaryStepModal` (all modal-mode primaries: Leadership, Diplomacy, Politics,
+  Construction, Trade, Warfare, Imperial), `SecondaryDecisionModal` with a card view (Leadership, Diplomacy,
+  Imperial secondaries); `PromptDock` (Diplomacy/Construction/Warfare dock steps, Construction secondary) had
+  the extra "−" bar.
+- `/dev/ui` gallery: "Strategy primary — Leadership", "Strategy dock — PromptDock", "Embedded + minimizable".
+  Playwright audit of every gallery window at 1280×720 and 1920×1080: no dead strip, no horizontal overflow,
+  nothing off screen.
+- Tests: vitest `ds/overlays.test.tsx` (controls in custom header / fallback row / titled window); e2e 8/8.

@@ -10,6 +10,8 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -180,6 +182,50 @@ function useFloatingDrag(key: string) {
   return { offset, onPointerDown, reset, refit };
 }
 
+/* ── Window controls (minimize / close) ────────────────────────────────────
+ * A window without a `title` has no header strip. When its content draws its own
+ * header (strategy card `PromptShell`, `DecisionFrame`...), that header renders
+ * <WindowControls /> and the window's buttons sit in the header row - no corner
+ * overlay and no strip reserved down the right side of the body. */
+
+type WindowControlsValue = { controls: ReactNode; setHosted: (hosted: boolean) => void };
+const WindowControlsContext = createContext<WindowControlsValue | null>(null);
+
+/**
+ * Provides window controls to a custom header inside `children`; `children(hosted)`
+ * tells the window whether a header took them (else it shows them itself).
+ */
+export function WindowControlsHost({
+  controls,
+  children,
+}: {
+  controls: ReactNode;
+  children: (hosted: boolean) => ReactNode;
+}) {
+  const [hosted, setHosted] = useState(false);
+  const value = useMemo(() => ({ controls, setHosted }), [controls]);
+  return (
+    <WindowControlsContext.Provider value={value}>{children(hosted && Boolean(controls))}</WindowControlsContext.Provider>
+  );
+}
+
+/** Slot for the enclosing window's controls, at the end of a custom header row. */
+export function WindowControls({ className }: { className?: string }) {
+  const ctx = useContext(WindowControlsContext);
+  const setHosted = ctx?.setHosted;
+  useLayoutEffect(() => {
+    if (!setHosted) return;
+    setHosted(true);
+    return () => setHosted(false);
+  }, [setHosted]);
+  if (!ctx?.controls) return null;
+  return (
+    <span className={cx(classes.modalHeaderActions, className)} data-no-drag>
+      {ctx.controls}
+    </span>
+  );
+}
+
 /**
  * A centred dialog. Header (title + close) and body; the frame, backdrop and
  * motion are the system's, so every modal in the app reads as one family.
@@ -226,9 +272,17 @@ export function Modal({
       observer?.disconnect();
     };
   }, [floating, opened, refit]);
-  // Bez tytułu nie ma paska nagłówka: przyciski okna stoją w prawym górnym rogu.
-  const cornerControls = title === undefined && Boolean(withCloseButton || headerActions);
-  const bodyDrag = floating && cornerControls;
+  const hasControls = Boolean(withCloseButton || headerActions);
+  const controls: ReactNode = hasControls ? (
+    <>
+      {headerActions}
+      {withCloseButton ? (
+        <Dialog.Close render={<CloseButton className={classNames.close} style={styles.close} />} />
+      ) : null}
+    </>
+  ) : null;
+  // Bez tytułu nie ma paska nagłówka: okno pływające przeciąga się za treść.
+  const bodyDrag = floating && title === undefined;
     const width = fullScreen ? "100%" : typeof size === "number" ? size : MODAL_SIZE[size as SizeKey] ?? size;
   return (
     <Dialog.Root
@@ -268,13 +322,13 @@ export function Modal({
               ...styles.content,
             }}
           >
-            {cornerControls ? (
-              <div className={classes.modalCorner}>
-                {headerActions}
-                {withCloseButton ? (
-                  <Dialog.Close render={<CloseButton className={classNames.close} style={styles.close} />} />
-                ) : null}
-              </div>
+            {/* Untitled window: its content's own header may host the controls
+                (<WindowControls />); otherwise they get a slim row above the body. */}
+            <WindowControlsHost controls={title === undefined ? controls : null}>
+              {(hosted) => (
+                <>
+            {title === undefined && hasControls && !hosted ? (
+              <div className={classes.modalCorner}>{controls}</div>
             ) : null}
             {title !== undefined ? (
               <div
@@ -287,24 +341,12 @@ export function Modal({
                 <Dialog.Title render={<div />} className={cx(classes.modalTitle, classNames.title)} style={styles.title}>
                   {title}
                 </Dialog.Title>
-                {headerActions || withCloseButton ? (
-                  <span className={classes.modalHeaderActions}>
-                    {headerActions}
-                    {withCloseButton ? (
-                      <Dialog.Close render={<CloseButton className={classNames.close} style={styles.close} />} />
-                    ) : null}
-                  </span>
-                ) : null}
+                {hasControls ? <span className={classes.modalHeaderActions}>{controls}</span> : null}
               </div>
             ) : null}
             <div
               className={cx(classes.modalBody, bodyDrag && classes.modalBodyDrag, classNames.body)}
-              style={{
-                padding: spacing(padding),
-                // Pas po prawej na przyciski w rogu, żeby nie zasłaniały treści.
-                ...(cornerControls ? { paddingRight: `calc(${spacing(padding)} + ${headerActions ? 58 : 24}px)` } : {}),
-                ...styles.body,
-              }}
+              style={{ padding: spacing(padding), ...styles.body }}
               // Zwinięty nagłówek był uchwytem - okno przeciąga się wtedy za treść (poza przyciskami i polami).
               onPointerDown={bodyDrag ? drag.onPointerDown : undefined}
             >
@@ -315,6 +357,9 @@ export function Modal({
                 {footer}
               </div>
             ) : null}
+                </>
+              )}
+            </WindowControlsHost>
           </Dialog.Popup>
         </div>
       </Dialog.Portal>

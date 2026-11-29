@@ -157,8 +157,8 @@
 }
 @keyframes ruleDraw { from { transform: scaleX(0); opacity: 0; } to { transform: scaleX(1); opacity: 1; } }
 :where(.modalHeaderActions) { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; flex: none; }
-/* No title: no header strip - the window controls float in the top-right corner. */
-:where(.modalCorner) { position: absolute; top: 6px; right: 8px; z-index: 4; display: inline-flex; align-items: center; gap: 6px; }
+/* No title and no custom header hosting <WindowControls />: a slim controls row above the body (never a side strip). */
+:where(.modalCorner) { display: flex; justify-content: flex-end; align-items: center; gap: 6px; padding: 6px 8px 0; flex: none; }
 :where(.modalBodyDrag) { cursor: grab; }
 :where(.modalBodyDrag):active { cursor: grabbing; }
 :where(.modalTitle) { margin: 0; font-family: var(--ti-font-title, var(--ds-font-display)); font-size: var(--text-title, 14px); font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: color-mix(in oklab, var(--ti-gold-hi, #ffd34a) 14%, var(--ds-ink-hi)); text-shadow: 0 1px 0 rgb(0 0 0 / 0.6); }

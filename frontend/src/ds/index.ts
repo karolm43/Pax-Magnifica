@@ -50,6 +50,8 @@ export {
   Popover,
   Tooltip,
   getPortalRoot,
+  WindowControls,
+  WindowControlsHost,
   useDisclosure,
   type ModalProps,
   type DrawerProps,

@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { Button } from "@/ds";
+import { Button, WindowControls } from "@/ds";
 import { getPlanetData } from "@/entities/lookup/planets";
 import { PaymentTiles } from "@/domains/offers/PaymentTiles";
 import { CommandPools } from "@/shared/ui/CommandPools/CommandPools";
@@ -39,6 +39,8 @@ export function PromptShell({
           {subtitle ? <span className={styles.headSub}>{subtitle}</span> : null}
         </span>
         <span className={styles.badge}>{badge}</span>
+        {/* Minimize / close of the enclosing window (AppModal, PromptDock) - in this row. */}
+        <WindowControls />
       </div>
       {children}
       {footer ? <div className={styles.footer}>{footer}</div> : null}

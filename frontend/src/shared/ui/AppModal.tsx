@@ -14,6 +14,21 @@ type AppModalProps = ModalProps & {
   minimizable?: boolean | string;
 };
 
+/** The window's "−" control: the same button in every minimizable window and dock. */
+export function MinimizeButton({ onClick }: { onClick: () => void }) {
+  return (
+    <ActionIcon
+      variant="subtle"
+      className={styles.minimize}
+      onClick={onClick}
+      aria-label="Minimize to see the board"
+      title="Minimize to see the board"
+    >
+      <IconMinus size={16} aria-hidden="true" />
+    </ActionIcon>
+  );
+}
+
 /**
  * The app's modal frame: the ds Modal with the shared header from
  * overlays.css. The header keeps its own padding whatever the body uses, so a
@@ -39,17 +54,10 @@ export function AppModal({
   const label: ReactNode =
     typeof minimizable === "string" ? minimizable : (title ?? "Window");
 
-  // Minimalizacja stoi w prawym górnym rogu, tuż obok zamknięcia (×).
+  // Minimalizacja stoi w prawym górnym rogu, tuż obok zamknięcia (×) - w nagłówku okna
+  // albo we własnym nagłówku treści (<WindowControls />, np. PromptShell).
   const minimizeButton: ReactNode = canMinimize ? (
-    <ActionIcon
-      variant="subtle"
-      className={styles.minimize}
-      onClick={() => setMinimized(true)}
-      aria-label="Minimize to see the board"
-      title="Minimize to see the board"
-    >
-      <IconMinus size={16} aria-hidden="true" />
-    </ActionIcon>
+    <MinimizeButton onClick={() => setMinimized(true)} />
   ) : null;
 
   return (
