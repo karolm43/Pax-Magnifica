@@ -38,7 +38,7 @@ def grid_from_state(state: GameState, registry: StaticDataRegistry) -> HexGrid:
             hex_override=hex_coord,
         )
     grid.build_edges()
-    from src.core import board_graph  # lokalnie: board_graph -> rules_hooks -> hooki
+    from src.core import board_edge, board_graph  # lokalnie: board_graph -> rules_hooks -> hooki
 
     grid.sync_token_wormholes(board_graph.placed_wormholes(state))
     grid.sync_linked_wormholes(board_graph.linked_wormhole_types(state))
@@ -46,4 +46,5 @@ def grid_from_state(state: GameState, registry: StaticDataRegistry) -> HexGrid:
     nexus.sync_grid(grid, state, registry)
     tile_swap.sync_grid(grid, state, registry)
     map_anomalies.sync_grid(grid, state)
+    board_edge.sync_grid(grid, state, registry)
     return grid

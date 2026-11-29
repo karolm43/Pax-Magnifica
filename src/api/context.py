@@ -25,7 +25,16 @@ from src.api.saves import SaveManager
 from src.api.seats import SeatRegistry
 from src.api.serializers import build_map_view
 from src.api.state_service import StateService
-from src.core import board_graph, fracture, map_anomalies, nexus, rules_hooks, tile_swap, variants
+from src.core import (
+    board_edge,
+    board_graph,
+    fracture,
+    map_anomalies,
+    nexus,
+    rules_hooks,
+    tile_swap,
+    variants,
+)
 from src.core.event_store import EventStore
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
@@ -120,6 +129,8 @@ class AppContext:
         tile_swap.sync_grid(self._grid, state, self.registry)
         # Anomalie z jednostek (Dimensional Tear = gravity rift, RULES.md 62.17) - wg stanu.
         map_anomalies.sync_grid(self._grid, state)
+        # Setup-designated board edge (7/8-player alternate setups, R_hyperlanes notes/1.2).
+        board_edge.sync_grid(self._grid, state, self.registry)
         return self._grid
 
     @current_grid.setter

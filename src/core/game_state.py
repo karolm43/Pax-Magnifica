@@ -1548,6 +1548,9 @@ class GameState(BaseModel):
     # Efekty trwałe z czasem trwania i opcjonalne reakcje czekające na decyzję (RULES.md 54).
     active_effects: list[ActiveEffect] = Field(default_factory=list)
     pending_offers: list[PendingOffer] = Field(default_factory=list)
+    # Offers DECLINED in the open REACTION window: they come back when another player resolves an
+    # ability in that window (R_abilities notes/8.4); dropped when the window closes.
+    declined_offers: list[PendingOffer] = Field(default_factory=list)
     effect_seq: int = 0
     # Trwające wieloetapowe PRIMARY karty strategii (wybory aktywnego gracza) — None, gdy
     # brak. Blokuje End turn i inne akcje do czasu rozstrzygnięcia (RULES.md 30.5).
@@ -1621,6 +1624,10 @@ class GameState(BaseModel):
     # home system", R_purge 1). The position is empty: no ``SystemState``, the map (``HexGrid``)
     # drops the tile (``core/tile_swap.sync_grid``), so Undo/Redo restores it.
     purged_systems: list[str] = Field(default_factory=list)
+    # Setup-designated board edge ring (seven-/eight-player alternate setups: "Ring 3"); only that
+    # ring, home systems, the Creuss home system and the wormhole nexus are on the edge of the
+    # game board. ``None`` = geometric edge (``core/board_edge``, R_hyperlanes notes/1.2).
+    board_edge_ring: int | None = None
 
     # Karty akcji leżące jawnie NA karcie zdolności legendarnej planety: {planet_id: [card_id]}
     # (Dok 'N Pic's Salvage Yard na Garbozii). Zostają przy karcie, gdy zmienia ona kontrolera.

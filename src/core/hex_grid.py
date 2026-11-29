@@ -152,6 +152,9 @@ class HexGrid:
         self.tile_originals: dict[str, str] = {}
         # Purged tiles (``GameState.purged_systems``): position -> tile id, restored on Undo.
         self.purged_originals: dict[str, str] = {}
+        # Setup-designated board edge (7/8-player alternate setups, ``core/board_edge``):
+        # ``None`` = geometric edge; synchronized from state on every read.
+        self._designated_edge: frozenset[str] | None = None
 
     # --- Umieszczanie systemów -----------------------------------------
 
@@ -381,6 +384,10 @@ class HexGrid:
             return set()
         return set(self._graph.neighbors(position))
 
+    def sync_designated_edge(self, positions: frozenset[str] | None) -> None:
+        """Sets the setup-designated board edge (``None`` = geometric, ``core/board_edge``)."""
+        self._designated_edge = positions
+
     def is_edge(self, position: str) -> bool:
         """Czy system leży na KRAWĘDZI planszy: któraś z 6 stron nie dotyka innego kafelka.
 
@@ -390,6 +397,9 @@ class HexGrid:
         data = self._systems.get(position)
         if data is None:
             return False
+        if self._designated_edge is not None:
+            # Seven-/eight-player alternate setups: only the designated tiles (R_hyperlanes 1.2).
+            return position in self._designated_edge
         occupied = {s.hex for s in self._systems.values()}
         return any(neighbor not in occupied for neighbor in data.hex.neighbors())
 

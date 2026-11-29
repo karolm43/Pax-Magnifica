@@ -128,9 +128,6 @@
   "C_technology/x89-bacterial-weapon/1": {
     "na": "Nagłówek tirules bez treści reguły: karta zastąpiona wersją Ω (rulingi wersji aktywnej są w osobnej sekcji)."
   },
-  "R_hyperlanes/notes/1.2": {
-    "gap": "The seven- and eight-player alternate setups designate 'Ring 3' as the board edge; the engine has no setup-specific ring designation - HexGrid.is_edge counts any side touching no tile (hyperlane tiles count as tiles, notes/1)."
-  },
   "R_frontier_tokens/notes/2": {
     "na": "No tile in the active assets has a space station without planets. The only SPACESTATION planet, 'loststation', is in no system tile. game_setup.place_frontier_tokens skips any system with a non-empty planets list, so it would also skip a station-only tile if one were added."
   },
@@ -194,9 +191,6 @@
   "F_creuss/hil-colish/6": {
     "na": "A retreat moves all retreating ships of the player together to one chosen system (core/retreat.py) - the only outcome the ruling allows (the flagship cannot leave the others unable to reach the same system)."
   },
-  "F_empyrean/watcher/6": {
-    "gap": "Research action cards ask for the technology when they are played (the card form), i.e. before the hold window the Watcher answers; announcing it later is not modelled (RULES.md 62.20)."
-  },
   "F_empyrean/watcher/7": {
     "na": "Only the play of a card opens the hold window (core/card_hold.begin); a rider resolving later is not a new play, so nothing can be cancelled then - the ruling holds by construction (RULES.md 62.20)."
   },
@@ -216,17 +210,11 @@
   "R_abilities/rules-reference/1": {"na": "The engine has one rules source, the LRR dump in docs/rules_tirules/. The Learn to Play booklet is not a source, so there is nothing to override."},
   "R_abilities/rules-reference/3": {"na": "Describes how abilities are written. Each hook is registered at the (event, moment) window its text names (rules_hooks.on_event, RULES.md 54.1)."},
   "R_abilities/rules-reference/4": {"na": "Describes card layout. Separate paragraphs are separate hooks or effects (see notes/4)."},
-  "R_abilities/rules-reference/6": {"gap": "No generic 'cannot' arbitration. FORBID hooks are unioned per point (rules_hooks.forbidden), but PERMIT hooks and per-card checks are resolved locally, so nothing guarantees a 'cannot' cannot be overridden."},
-  "R_abilities/rules-reference/6.1": {"gap": "No precedence model between two 'cannot' abilities (persistent over one-time, enabling over cancel). Each conflicting pair is handled, if at all, inside the card hooks."},
   "R_abilities/rules-reference/9": {"na": "Text-semantics rule applied per component when its effect is implemented (pipeline ARCHITEKTURA_KODU.md §3a). It is verified by that component's own @ruling tests; there is no generic 'and' mechanism to test."},
   "R_abilities/rules-reference/15": {"na": "Text-semantics rule ('then') applied per component when its effect is implemented (ARCHITEKTURA_KODU.md §3a). It is verified by the component's own @ruling tests; there is no generic mechanism."},
   "R_abilities/rules-reference/21": {"na": "Agenda outcome effects are registered per outcome (register_effect 'agendas:<id>') and run only from agenda_phase._resolve after the votes are counted (tests/test_agenda_effects.py, test_rulings_agendas*.py)."},
   "R_abilities/rules-reference/22": {"na": "Describes faction sheets. Faction abilities and flagships are hook sources owned while the faction is in play (rules_hooks.owned_sources)."},
   "R_abilities/notes/4": {"na": "Text-semantics rule applied per component (each paragraph is its own hook or effect step). It is verified by the component's @ruling sentence tests ('<kind>:<id>#n'); there is no generic paragraph model."},
-  "R_abilities/notes/5": {"gap": "Target pools are built per card (register_effect_inputs). No audit checks that 'a player' wording includes the resolving player and only 'another player' excludes them."},
-  "R_abilities/notes/7": {"gap": "No generic guard against re-triggering an ability inside a window it opened. triggers._MAX_DEPTH only stops runaway recursion."},
-  "R_abilities/notes/8.2": {"gap": "Same as notes/8.1: the Alice #1, Bob #1, Cheng #1, Alice #2 interleaving is not modelled. Alice resolves all her offers before Bob gets his turn."},
-  "R_abilities/notes/8.4": {"gap": "A declined offer is removed (triggers.decline_offer), and the window never reopens to a player who declined, even when a later player resolves an ability."},
   "R_abilities/notes/12": {"requires": ["faction:crimson"], "reason": "Granted unit abilities have no separate representation to test against an ability shutdown; the reference case (Quietus) needs the Crimson Rebellion faction module."},
   "R_abilities/notes/12.1": {"requires": ["faction:crimson"], "reason": "The Quietus (Crimson Rebellion flagship) shutting down granted unit abilities needs the Crimson faction module. The Argent commander combo should be tested together with it."},
   "R_control/rules-reference/7": {"na": "There is no separate control token state: a control token is the view of SystemState.planet_owners on a planet without the controller's units, so it disappears together with control (control.set_planet_control)."},
@@ -250,8 +238,6 @@
   "R_deals/notes/3.2": {"gap": "Binding at the moment the player decides, but there is no Space Cannon deal term kind (core.deals, RULES.md 47.7): the player makes the decision themselves; only payment for it can go on the table at that moment."},
   "R_deals/notes/3.3": {"na": "User decision (2026-11-29): RULES.md 47.4 stays - every component of a Trade deal, including trade goods given to the Trade holder for being chosen, waits until after replenishing and needs a second Ready (non-binding deal)."},
   "R_deals/notes/3.4": {"gap": "Binding when the player is about to cast votes, but there is no vote deal term kind (core.deals, RULES.md 47.7): the player casts the votes themselves; only payment for them can go on the table at that moment."},
-  "C_objectives/control-the-borderlands/6.2": {"gap": "Seven- and eight-player alternate setups ('Ring 3' designation) are not modelled: the board edge is purely geometric (HexGrid.is_edge) - RULES.md 41.4."},
-  "C_objectives/populate-the-outer-rim/6.2": {"gap": "Seven- and eight-player alternate setups ('Ring 3' designation) are not modelled: the board edge is purely geometric (HexGrid.is_edge) - RULES.md 41.4."},
   "C_objectives/demonstrate-your-power/2": {"na": "Benediction uses the same battle engine; objective_events.on_combat_end checks Demonstrate Your Power for both sides of every space combat, whatever started it (as F_mahact/airo-shir-aur-benediction/12) - RULES.md 41.x."},
   "C_objectives/demonstrate-your-power/4": {"na": "Sleeper Cell places its ships as the opponent's ships are destroyed during the combat, before battle.py calls objective_events.on_combat_end, which counts the ships present at the end of the combat; fleet pool limits are enforced immediately (RULES.md 42.1), so an excess is removed before that check."},
   "C_objectives/demonstrate-your-power/4.1": {"na": "Salvage Operations' 'produce 1 ship' is an optional offer of the COMBAT/END trigger: it is answered only after battle.py has already run objective_events.on_combat_end (the Demonstrate Your Power check) - RULES.md 62.8."},

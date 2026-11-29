@@ -705,6 +705,9 @@ async def post_new_game(
             initial_ms=request.chess_clock.total_minutes * 60_000,
             increment_ms=request.chess_clock.increment_seconds * 1000,
         )
+    if request.board_edge_ring is not None:
+        # Seven-/eight-player alternate setups: designated board edge (RULES.md 2).
+        new_state = new_state.model_copy(update={"board_edge_ring": request.board_edge_ring})
     if request.reaction_window_seconds is not None:
         # Stała długość okien reakcji ustawiona przez hosta (RULES.md 54.11).
         new_state = reaction_window.configure(new_state, request.reaction_window_seconds)

@@ -73,6 +73,16 @@ def cancellers(state: GameState, player_id: str, card_id: str) -> list[str]:
     ]
 
 
+def cannot_be_canceled(state: GameState, player_id: str, card_id: str) -> bool:
+    """Whether a "cannot be canceled" ability protects the played card (Black Market Dealings).
+
+    The central "cannot" arbiter decides (``rules_hooks.cannot_verdict``, R_abilities 6, 6.1):
+    an enabling verdict is absolute - no Sabotage, Watcher or Instinct Training may cancel it.
+    """
+    ctx = {"player": player_id, "card": card_id}
+    return rules_hooks.cannot_verdict(rules_hooks.POINT_ACTION_CARD_RESOLVES, state, ctx) is True
+
+
 def eligible_players(state: GameState, player_id: str, card_id: str) -> list[str]:
     """Inni gracze z >=1 kartą akcji w ręce (kolejność przy stole), gdy okno hold ma sens, oraz
     gracze anulujący bez karty (:func:`cancellers`).
@@ -80,6 +90,8 @@ def eligible_players(state: GameState, player_id: str, card_id: str) -> list[str
     Pusta lista = karta wykonuje się natychmiast (brak talii, wszystkie Sabotage odrzucone, nikt
     inny nie ma kart akcji i nikt nie anuluje bez karty). Sabotage czeka tylko na anulujących.
     """
+    if cannot_be_canceled(state, player_id, card_id):
+        return []  # nothing can cancel it - the card resolves at once (R_abilities 6)
     free = cancellers(state, player_id, card_id)
     if is_sabotage(card_id) or not sabotage_possible(state):
         return free

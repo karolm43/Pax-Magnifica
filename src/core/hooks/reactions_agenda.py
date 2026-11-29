@@ -36,6 +36,7 @@ from src.core import (
     exploration,
     objectives,
     promissory_notes,
+    research_offer,
     rules_hooks,
     strategy_phase,
     technology,
@@ -55,7 +56,6 @@ from src.core.hooks import card_targets_economy as targets
 from src.core.hooks.action_card_inputs import (
     Input,
     _choice,
-    _multi,
     _number,
     _option,
     _planet_label,
@@ -473,8 +473,15 @@ def _sanction_reward(
             command_tokens.remove_fleet_tokens(state, voter, 1, "Sanction")
 
 
-# Technology Rider - research 1 technology (wybór przy zagraniu karty). C_action_cards: wolno
-# wyczerpać planetę ze specjalnością / AI Development Algorithm, by zignorować prerekwizyt.
+# Technology Rider - research 1 technology. The technology is NOT chosen when the card is played:
+# "If an action card instructs a player to research a technology, that player need not announce
+# what technology they are researching until the Empyrean player has declined to remove a Watcher"
+# (F_empyrean watcher 6; Instinct Training likewise, F_xxcha). A correct prediction opens the
+# research window (``core/research_offer``, free: cost 0) - prerequisites still apply and a
+# specialty planet / AI Development Algorithm may ignore one (C_action_cards technology-rider 4).
+_TECH_RIDER_DECISION = "tech_rider"
+
+
 def _directly_researchable(
     state: GameState, registry: StaticDataRegistry, player_id: str, skips: list[str] | None = None
 ) -> list[str]:
@@ -488,47 +495,17 @@ def _skips(state: GameState, registry: StaticDataRegistry, player_id: str) -> li
     return [v for v, _ in technology.skip_choices(state, registry, player_id)]
 
 
-def _tech_inputs(state: GameState, registry: StaticDataRegistry, player_id: str) -> list[Input]:
-    everything = _skips(state, registry, player_id)
-    options = [
-        _option(tech_id, registry.technologies[tech_id].name)
-        for tech_id in _directly_researchable(state, registry, player_id, everything)
-        if tech_id in registry.technologies
-    ]
-    inputs = [_choice("tech", "Technology to research", options)]
-    skips = technology.skip_choices(state, registry, player_id)
-    if skips:
-        inputs.append(_multi(
-            "skips", "Exhaust to ignore prerequisites (optional)",
-            [_option(v, label) for v, label in skips], 0, len(skips),
-        ))
-    return inputs
-
-
-def _tech_validate(
-    state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
-) -> dict[str, Any]:
-    tech = params.get("tech")
-    raw = params.get("skips") or []
-    skips = [str(s) for s in raw] if isinstance(raw, list) else []
-    allowed = set(_skips(state, registry, player_id))
-    if any(s not in allowed for s in skips):
-        raise ValueError("Choose ready planets with a technology specialty ('skips').")
-    if not isinstance(tech, str) or tech not in _directly_researchable(
-        state, registry, player_id, skips
-    ):
-        raise ValueError("Choose a technology you can research ('tech').")
-    return {"tech": tech, "skips": skips}
-
-
 def _tech_reward(
-    state: GameState, registry: StaticDataRegistry, player_id: str, data: Mapping[str, Any], _o: str
+    state: GameState, registry: StaticDataRegistry, player_id: str, _d: Mapping[str, Any], _o: str
 ) -> None:
-    skips = [str(s) for s in data.get("skips") or []]
-    plan = technology.plan_with_skips(state, registry, player_id, str(data.get("tech")), skips)
-    if plan is None:
-        raise ValueError("You can no longer research that technology (prerequisites).")
-    technology.apply_research(state, player_id, plan)
+    if not _directly_researchable(state, registry, player_id, _skips(state, registry, player_id)):
+        raise ValueError(f"{player_id} has no technology they could research.")
+    research_offer.begin(state, player_id, _TECH_RIDER_DECISION, 0)
+
+
+research_offer.register_decision(
+    _TECH_RIDER_DECISION, "Technology Rider: research 1 technology", "action_cards:tech_rider"
+)
 
 
 def _trade_reward(
@@ -572,7 +549,7 @@ _RIDERS: dict[str, _Rider] = {
     "lead_rider": _Rider(_lead_inputs, _lead_validate, _lead_reward),
     "politic_rider": _Rider(_no_inputs, _no_validation, _politics_reward),
     "sanction": _Rider(_no_inputs, _no_validation, _sanction_reward),
-    "tech_rider": _Rider(_tech_inputs, _tech_validate, _tech_reward),
+    "tech_rider": _Rider(_no_inputs, _no_validation, _tech_reward),
     "trade_rider": _Rider(_no_inputs, _no_validation, _trade_reward),
     "war_rider": _Rider(_war_inputs, _war_validate, _war_reward),
 }
@@ -938,8 +915,9 @@ def confounding(
 
 @register_effect_inputs("action_cards:confusing")
 def confusing_inputs(state: GameState, registry: StaticDataRegistry, player_id: str) -> list[Input]:
-    others = [pid for pid in state.players if pid != player_id]
-    return [_choice("player", "Player elected instead", _player_options(state, registry, others))]
+    # "Choose 1 player" - "a player" includes the resolving player (R_abilities notes/5).
+    players = list(state.players)
+    return [_choice("player", "Player elected instead", _player_options(state, registry, players))]
 
 
 @register_effect("action_cards:confusing")
@@ -948,8 +926,8 @@ def confusing(
 ) -> None:
     """Confusing Legal Text: Choose 1 player. That player is the elected player instead."""
     target = params.get("player")
-    if not isinstance(target, str) or target not in state.players or target == player_id:
-        raise ValueError("Choose another player ('player').")
+    if not isinstance(target, str) or target not in state.players:
+        raise ValueError("Choose a player ('player').")
     if agenda_phase.elected_player(state) != player_id:
         raise ValueError("You must be the player about to be elected.")
     agenda_phase.replace_elected(state, target)

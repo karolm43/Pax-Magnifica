@@ -521,8 +521,8 @@ def black_market_effect(
 
     Efekt trwały do końca tury albo do rozstrzygnięcia transakcji (hook poniżej). ⚠ ZAŁOŻENIE:
     silnik nie ma etapu „negocjacji” - karta działa na kolejną transakcję w tej turze
-    (``TransactionSide.relics/action_cards/secret_objectives``). „Nie może być anulowana” czeka
-    na model cofania (osobny etap).
+    (``TransactionSide.relics/action_cards/secret_objectives``). "This card cannot be canceled"
+    = an enabling "cannot" claim (``_black_market_uncancelable``): no hold window opens.
     """
     active_effects.add_effect(state, _key("blackmarketdealing"), Duration.TURN, owner=player_id)
 
@@ -532,6 +532,20 @@ def black_market_effect(
 )
 def _black_market_permit(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> bool:
     return True
+
+
+@rules_hooks.register_cannot(
+    rules_hooks.POINT_ACTION_CARD_RESOLVES,
+    rules_hooks.declare_rule_source("action_card_text"),
+    persistent=False,  # the text of the card being resolved - a one-time ability
+    enabling=True,
+    covers=_key("blackmarketdealing"),
+)
+def _black_market_uncancelable(
+    _state: GameState, _player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    """Black Market Dealings: "This card cannot be canceled." (R_abilities rules-reference/6)."""
+    return ctx.get("card") == "blackmarketdealing"
 
 
 @rules_hooks.on_event(

@@ -322,6 +322,9 @@ def test_reaction_window_interleaves_one_ability_per_player() -> None:
         assert _responder(state) == "p2"  # back to p2's second ability
         state = triggers.accept_offer(state, "p2", _first(state, "p2"))
         state = triggers.accept_offer(state, "p3", _first(state, "p3"))
+        # Others resolved after p1 declined A: p1 may still resolve it (notes/8.4) - declines.
+        assert _responder(state) == "p1"
+        state = triggers.decline_offer(state, "p1", _first(state, "p1"))
     assert state.pending_window is None and not state.pending_offers
     assert [pid for pid, _ in resolved] == ["p2", "p3", "p1", "p2", "p3"]
 

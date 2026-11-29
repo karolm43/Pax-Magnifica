@@ -116,8 +116,7 @@ def _rider_setup(
     elif card == "politic_rider":
         state.decks.action_card_deck = ["a1", "a2", "a3"]
     elif card == "tech_rider":
-        state.players["p1"].faction = "sol"
-        params["tech"] = reactions_agenda._directly_researchable(state, registry, "p1")[0]
+        state.players["p1"].faction = "sol"  # the technology is chosen after the outcome
     return state, params
 
 
@@ -409,13 +408,20 @@ def _tech_state(registry: StaticDataRegistry) -> tuple[GameState, str, str]:
     raise AssertionError("no specialty planet / technology pair found")
 
 
+def _tech_rider_window(state: GameState, registry: StaticDataRegistry) -> tuple[GameState, str]:
+    """Plays Technology Rider on "for", resolves the outcome; returns the research window offer."""
+    state = _play(state, registry, "p1", "tech_rider", outcome="for")
+    done = _resolve_for(state, registry)
+    offer = next(o for o in done.pending_offers if o.ctx.get("decision") == "tech_rider")
+    return done, offer.id
+
+
 @ruling("C_action_cards/technology-rider/4")
 def test_technology_rider_still_requires_prerequisites(registry: StaticDataRegistry) -> None:
     state, tech, _planet_id = _tech_state(registry)
-    with pytest.raises(ValueError, match="technology you can research"):
-        action_cards.play_action_card(
-            state, registry, "p1", "tech_rider", {"outcome": "for", "tech": tech}
-        )
+    done, offer = _tech_rider_window(state, registry)
+    with pytest.raises(ValueError):
+        triggers.accept_offer(done, "p1", offer, {"research": {"tech": tech}})
 
 
 @ruling("C_action_cards/technology-rider/4.1")
@@ -423,10 +429,10 @@ def test_technology_rider_specialty_ignores_a_prerequisite(
     registry: StaticDataRegistry,
 ) -> None:
     state, tech, planet = _tech_state(registry)
-    state = _play(
-        state, registry, "p1", "tech_rider", outcome="for", tech=tech, skips=[planet]
+    done, offer = _tech_rider_window(state, registry)
+    done = triggers.accept_offer(
+        done, "p1", offer, {"research": {"tech": tech, "skips": [planet]}}
     )
-    done = _resolve_for(state, registry)
     assert tech in done.players["p1"].technologies
     assert planet in done.players["p1"].exhausted_planets
 

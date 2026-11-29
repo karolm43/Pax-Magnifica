@@ -229,6 +229,9 @@ class NewGameRequest(BaseModel):
     # "Quick windows" + bluff auto-pass range in s (RULES.md 54.12-54.13) — None = unchanged.
     quick_reaction_windows: bool | None = None
     reaction_bluff_seconds: float | None = Field(default=None, ge=0, le=60)
+    # Seven-/eight-player alternate setups: the ring designated as the board edge ("Ring 3",
+    # R_hyperlanes notes/1.2, RULES.md 2) - None = geometric edge.
+    board_edge_ring: int | None = Field(default=None, ge=1, le=9)
 
 
 class UnitChange(BaseModel):

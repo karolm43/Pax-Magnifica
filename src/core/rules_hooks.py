@@ -291,6 +291,10 @@ POINT_AGENDA_VOTE_UNBLOCKABLE = "agenda.vote_unblockable"
 # PERMIT -> gracz może anulować zagraną kartę akcji bez karty w ręce (Instinct Training; jawne:
 # technologia gotowa + żeton w strategy pool). ctx: ``player`` (zagrywający), ``card``.
 POINT_ACTION_CARD_CANCELLER = "action_cards.canceller"
+# CANNOT claims (``register_cannot``) -> the played action card resolves: an ENABLING claim = "this
+# card cannot be canceled" (Black Market Dealings); nobody may cancel it (R_abilities 6, 6.1).
+# ctx: ``player`` (who plays it), ``card``.
+POINT_ACTION_CARD_RESOLVES = "action_cards.resolves"
 # --- Argent Flight (RULES.md 62.11) ---
 # PERMIT -> gracz zawsze głosuje PIERWSZY w fazie agendy, także jako mówca (Zeal).
 POINT_AGENDA_VOTE_FIRST = "agenda.vote_first"
@@ -485,6 +489,25 @@ class HookSource:
     component_id: str
 
 
+@dataclass(frozen=True)
+class CannotClaim:
+    """An ability that uses the word "cannot" (R_abilities rules-reference/6, 6.1).
+
+    The claim is about the outcome of its point: ``enabling`` = the event cannot be stopped
+    ("this card cannot be canceled"); otherwise it is a cancel claim = the event cannot happen
+    ("players cannot ..."). ``persistent`` = a lasting ability (faction, technology, law, effect
+    for a duration); otherwise a one-time ability (the text of a card being resolved).
+    """
+
+    persistent: bool
+    enabling: bool
+
+    @property
+    def precedence(self) -> tuple[bool, bool]:
+        """Higher wins: persistent over one-time, then enabling over cancel (6.1)."""
+        return (self.persistent, self.enabling)
+
+
 HookFn = Callable[[GameState, str, Mapping[str, Any]], Any]
 # Warunek hooka zdarzenia sprawdzany w chwili wyzwolenia: (stan, gracz, kontekst) -> bool.
 ConditionFn = Callable[[GameState, str, Mapping[str, Any]], bool]
@@ -520,6 +543,8 @@ class Hook:
     # moduł nałożył erratę na komponent ``covers``/źródła; ``None`` = wersja oficjalna
     # (wyłączana, gdy komponent podmieniono). Patrz ``variant_active`` i core/variants.py.
     variant: str | None = None
+    # A "cannot" ability (``register_cannot``): its fn says whether the claim applies in ctx.
+    cannot: CannotClaim | None = None
 
 
 # Opis wyborów gracza dla efektu (formularz UI): (stan, rejestr, gracz) -> lista wejść.
@@ -563,6 +588,31 @@ def register(
     def decorate(fn: HookFn) -> HookFn:
         _REGISTRY.append(
             Hook(point, source, kind, fn, len(_REGISTRY), covers, variant=variant)
+        )
+        return fn
+
+    return decorate
+
+
+def register_cannot(
+    point: str,
+    source: HookSource,
+    *,
+    persistent: bool,
+    enabling: bool,
+    covers: str | None = None,
+) -> Callable[[HookFn], HookFn]:
+    """Registers a "cannot" ability on ``point`` (R_abilities rules-reference/6, 6.1).
+
+    The hook ``fn(state, owner, ctx) -> bool`` says whether the claim applies. Claims are never
+    resolved locally: :func:`cannot_verdict` arbitrates every claim of every player at once, and
+    the verdict is absolute - no PERMIT or other ability overrides it.
+    """
+    claim = CannotClaim(persistent=persistent, enabling=enabling)
+
+    def decorate(fn: HookFn) -> HookFn:
+        _REGISTRY.append(
+            Hook(point, source, HookKind.FORBID, fn, len(_REGISTRY), covers, cannot=claim)
         )
         return fn
 
@@ -1199,9 +1249,58 @@ def forbidden(
     context = ctx or {}
     result: set[str] = set()
     for hook in hooks_at(point, state, player_id):
-        if hook.kind is HookKind.FORBID:
+        if hook.kind is HookKind.FORBID and hook.cannot is None:
             result.update(hook.fn(state, player_id, context))
     return frozenset(result)
+
+
+def cannot_claims(
+    point: str, state: GameState, ctx: Mapping[str, Any] | None = None
+) -> list[tuple[str, Hook]]:
+    """Every applicable "cannot" claim on ``point``, of every player: ``[(owner, hook)]``.
+
+    A "cannot" binds the whole table, whoever owns the ability (R_abilities rules-reference/6),
+    so the claims of all players' sources and of the general rules are collected together.
+    """
+    context = ctx or {}
+    found: list[tuple[str, Hook]] = []
+    seen: set[int] = set()
+    for owner in sorted(state.players):
+        for hook in hooks_at(point, state, owner):
+            if hook.cannot is None or hook.seq in seen:
+                continue
+            if hook.fn(state, owner, context):
+                seen.add(hook.seq)  # a general-rule source is owned by everyone - count once
+                found.append((owner, hook))
+    return found
+
+
+def cannot_verdict(
+    point: str, state: GameState, ctx: Mapping[str, Any] | None = None
+) -> bool | None:
+    """The single, absolute "cannot" verdict on ``point`` (R_abilities rules-reference/6, 6.1).
+
+    ``None`` = no "cannot" applies (the caller's normal rules decide). Otherwise the strongest
+    claim wins - a persistent ability over a one-time one, then an enabling ability over a cancel
+    one - and the result is ``True`` (the event happens, it cannot be stopped) for an enabling
+    winner, ``False`` (it cannot happen) for a cancel winner.
+    """
+    claims = [hook.cannot for _owner, hook in cannot_claims(point, state, ctx) if hook.cannot]
+    if not claims:
+        return None
+    return max(claims, key=lambda claim: claim.precedence).enabling
+
+
+def cannot_allows(
+    point: str, state: GameState, ctx: Mapping[str, Any] | None = None, *, default: bool
+) -> bool:
+    """Whether the event of ``point`` may happen: the "cannot" verdict, else ``default``.
+
+    ``default`` is what the normal rules and PERMIT hooks say; a "cannot" verdict overrides it
+    in both directions (it is absolute - rules-reference/6).
+    """
+    verdict = cannot_verdict(point, state, ctx)
+    return default if verdict is None else verdict
 
 
 def permits(

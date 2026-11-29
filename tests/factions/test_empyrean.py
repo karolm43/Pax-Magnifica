@@ -886,6 +886,26 @@ def test_watcher_ogloszenie_przed_anulowaniem_i_brak_efektu(registry: StaticData
         card_hold.resolve(after, registry)  # nothing left to resolve
 
 
+@ruling("F_empyrean/watcher/6")
+def test_watcher_research_cards_announce_no_technology_before_the_hold(
+    registry: StaticDataRegistry,
+) -> None:
+    """"If an action card instructs a player to research a technology, that player need not
+    announce what technology they are researching until the Empyrean player has declined to
+    remove a Watcher": no Research card asks for the technology in its card form (what is held
+    on the table); the research window (``core/research_offer``) opens from the effect, i.e.
+    after the hold window. Divert Funding's returned technology is a targeted card - announced."""
+    state = _state(registry)
+    techs = set(registry.technologies)
+    for card in ("f_researched", "divert_funding", "reveal_prototype", "tech_rider"):
+        fn = rules_hooks.inputs_for(f"action_cards:{card}")
+        for field in fn(state, registry, "p2") if fn is not None else []:
+            if field.get("kind") == "info" or field.get("key") == "return_technology":
+                continue
+            values = {o.get("value") for o in field.get("options", [])}
+            assert field.get("kind") != "research" and not values & techs, (card, field["key"])
+
+
 @ruling("F_empyrean/xuange/4")
 def test_xuange_floating_factory_saar_ginie_przed_odblokowaniem(
     registry: StaticDataRegistry,

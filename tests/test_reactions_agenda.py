@@ -467,12 +467,12 @@ def test_technology_rider_bada_technologie(registry: StaticDataRegistry) -> None
     state.players["p1"].faction = next(iter(registry.factions))
     options = reactions_agenda._directly_researchable(state, registry, "p1")
     assert options
-    with pytest.raises(ValueError, match="technology you can research"):
-        action_cards.play_action_card(
-            state, registry, "p1", "tech_rider", {"outcome": "for", "tech": "nope"}
-        )
-    state = _play(state, registry, "p1", "tech_rider", outcome="for", tech=options[0])
+    # The technology is not part of the card form - it is chosen in the research window after
+    # the outcome resolves (F_empyrean watcher 6).
+    state = _play(state, registry, "p1", "tech_rider", outcome="for")
     state = _resolve_for(state, registry)
+    offer = next(o for o in state.pending_offers if o.ctx.get("decision") == "tech_rider")
+    state = triggers.accept_offer(state, "p1", offer.id, {"research": {"tech": options[0]}})
     assert options[0] in state.players["p1"].technologies
 
 
@@ -673,8 +673,9 @@ def test_confusing_wybrany_wskazuje_innego(registry: StaticDataRegistry) -> None
     state = _elected_p1(registry, {"p1": ["confusing"], "p3": ["confusing"]})
     assert _playable(state, registry, "p1", "confusing")
     assert not _playable(state, registry, "p3", "confusing")  # „when you are elected"
-    with pytest.raises(ValueError, match="another player"):
-        action_cards.play_action_card(state, registry, "p1", "confusing", {"player": "p1"})
+    # "Choose 1 player" may be the player resolving it (R_abilities notes/5): p1 stays elected.
+    itself = _play(state.clone(), registry, "p1", "confusing", player="p1")
+    assert agenda_phase.elected_player(itself) == "p1"
     state = _play(state, registry, "p1", "confusing", player="p2")
     done = agenda_phase.confirm_outcome(state, registry, "p2")
     assert done.decks.agenda_laws == {law: "p2"}

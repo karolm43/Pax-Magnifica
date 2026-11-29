@@ -142,14 +142,12 @@ def test_replace_ktory_zwraca_falsz_nie_zastepuje() -> None:
     assert not result.replaced
 
 
-def test_rekurencja_jest_ograniczona() -> None:
-    state = _state()
-    with rules_hooks.temporary_hooks():
-        rules_hooks.on_event(GameEvent.TURN, Moment.START, LAW)(
-            lambda s, _p, _c: triggers.fire(s, GameEvent.TURN, Moment.START)
-        )
-        with pytest.raises(ValueError, match="recursion"):
-            triggers.fire(state, GameEvent.TURN, Moment.START)
+def test_rekurencja_jest_ograniczona(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A hook re-firing its own event is stopped by the notes/7 guard; _MAX_DEPTH stays the last
+    # safety net for long chains of distinct hooks.
+    monkeypatch.setattr(triggers, "_depth", triggers._MAX_DEPTH)
+    with pytest.raises(ValueError, match="recursion"):
+        triggers.fire(_state(), GameEvent.TURN, Moment.START)
 
 
 def test_on_event_odrzuca_zle_rodzaje() -> None:
@@ -185,6 +183,9 @@ def test_opcjonalna_zdolnosc_tworzy_oferte_i_okno_reaction() -> None:
         mid = triggers.decline_offer(after, "p2", offer_p2.id)
         assert done == ["p1:True"]  # odrzucenie nie uruchamia hooka
         last = triggers.accept_offer(mid, "p3", triggers.offers_for(mid, "p3")[0].id)
+        # p3 resolved after p2 declined: p2 may resolve after all (R_abilities notes/8.4).
+        assert [o.player_id for o in last.pending_offers] == ["p2"]
+        last = triggers.decline_offer(last, "p2", last.pending_offers[0].id)
         assert last.pending_offers == [] and last.pending_window is None  # okno zamknięte
 
 

@@ -15,15 +15,19 @@ Reguły czasu (``docs/rules_tirules/R_abilities.md``, sekcja Timing):
   który zwróci prawdę, zastępuje zdarzenie (``FireResult.replaced``) i kończy rozstrzyganie —
   wołający POMIJA wtedy swój krok.
 
-Uproszczenia (⚠ RULES.md 54): okno REACTION obsługuje gracza po kolei (nie ma przeplatania
-„po jednej zdolności na gracza” z R_abilities), jedno okno naraz.
+REACTION window (R_abilities notes/8-8.4, RULES.md 54.7): one ability at a time, every other player
+may resolve one in between (``_advance_window``); a declined offer waits in
+``GameState.declined_offers`` and comes back when another player resolves an ability in the same
+window; the window closes once everybody declined in a row. One window at a time. An ability that
+is still resolving is not triggered again by an event it fires (notes/7, ``_RESOLVING``).
 
 Funkcje MUTUJĄ przekazany stan — wołający pracuje na klonie roboczym.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -60,6 +64,28 @@ EXPIRY: dict[tuple[GameEvent, Moment], Duration] = {
 
 _MAX_DEPTH = 12  # ochrona przed nieskończoną rekurencją (hook emitujący to samo zdarzenie)
 _depth = 0
+# Abilities resolving right now: (hook seq, owner). "An ability that has not finished resolving
+# cannot be triggered again within a timing window that it creates" (R_abilities notes/7): a
+# nested ``fire`` skips them (no run, no offer). Each unit is a separate object (notes/6.1) - its
+# repeats go through ``repeat_offer``, not through a nested window.
+_RESOLVING: set[tuple[int, str]] = set()
+
+
+@contextmanager
+def _resolving(hook: Hook, owner: str) -> Iterator[None]:
+    key = (hook.seq, owner)
+    nested = key in _RESOLVING
+    _RESOLVING.add(key)
+    try:
+        yield
+    finally:
+        if not nested:
+            _RESOLVING.discard(key)
+
+
+def is_resolving(hook: Hook, owner: str) -> bool:
+    """Whether ``owner``'s ``hook`` is still resolving (R_abilities notes/7)."""
+    return (hook.seq, owner) in _RESOLVING
 
 
 @dataclass
@@ -155,6 +181,8 @@ def fire(
                 for hook in rules_hooks.hooks_at(point, state, pid):
                     if hook.kind is not kind or not _matches(hook, context):
                         continue
+                    if is_resolving(hook, pid):
+                        continue  # the window was created by this very ability (notes/7)
                     if hook_filter is not None and not hook_filter(hook):
                         continue
                     if hook.condition is not None and not hook.condition(state, pid, context):
@@ -202,9 +230,11 @@ def _run_visible(state: GameState, pid: str, hook: Hook, context: dict[str, Any]
     zagranych kart widać już przy ich zagraniu.
     """
     if hook.covers is None:
-        return hook.fn(state, pid, context)
+        with _resolving(hook, pid):
+            return hook.fn(state, pid, context)
     before = state.model_dump_json()
-    outcome = hook.fn(state, pid, context)
+    with _resolving(hook, pid):
+        outcome = hook.fn(state, pid, context)
     if state.model_dump_json() != before:
         ability_notes.note(state, pid, hook.covers)
     return outcome
@@ -285,7 +315,13 @@ def _publish_offers(
         return  # jedno okno naraz: oferty czekają w stanie na swoją kolej
     offered = {offer.player_id for offer in result.offers}
     queue = [pid for pid in order if pid in offered]
-    state.pending_window = _reaction_window(queue, event.value, moment.value, context)
+    _open_reaction_window(state, _reaction_window(queue, event.value, moment.value, context))
+
+
+def _open_reaction_window(state: GameState, window: TimingWindow) -> None:
+    """Opens a new REACTION window (MUTATES); offers declined in an earlier one are gone."""
+    state.declined_offers = []
+    state.pending_window = window
 
 
 def _reaction_window(
@@ -345,10 +381,10 @@ def open_offers_window(state: GameState, result: FireResult, event: GameEvent,
     offered = {o.player_id for o in result.offers if o.id in pending}
     if not offered or state.pending_window is not None:
         return
-    state.pending_window = _reaction_window(
+    _open_reaction_window(state, _reaction_window(
         [pid for pid in resolution_order(state) if pid in offered], event.value, moment.value,
         next(o.ctx for o in result.offers if o.id in pending),
-    )
+    ))
 
 
 def park_offers(state: GameState, offers: list[PendingOffer]) -> None:
@@ -379,10 +415,10 @@ def restore_offers(
     if state.pending_window is not None:
         return
     offered = {o.player_id for o in kept}
-    state.pending_window = _reaction_window(
+    _open_reaction_window(state, _reaction_window(
         [pid for pid in resolution_order(state) if pid in offered], event.value, moment.value,
         kept[0].ctx,
-    )
+    ))
 
 
 def drop_offers(state: GameState, event: GameEvent, moment: Moment) -> None:
@@ -390,6 +426,7 @@ def drop_offers(state: GameState, event: GameEvent, moment: Moment) -> None:
     Nullification Field kończy turę - nikt nie używa „after … activates a system” (F_xxcha)."""
     key = (event.value, moment.value)
     state.pending_offers = [o for o in state.pending_offers if (o.event, o.moment) != key]
+    state.declined_offers = [o for o in state.declined_offers if (o.event, o.moment) != key]
     window = state.pending_window
     if (
         window is not None
@@ -436,11 +473,13 @@ def repeat_offer(state: GameState, player_id: str, covers: str, ctx: Mapping[str
 def drop_all_offers(state: GameState) -> None:
     """Porzuca wszystkie oczekujące oferty (tylko przeskok fazy w God-Mode, ``skip_flow``)."""
     state.pending_offers = []
+    state.declined_offers = []
 
 
 def drop_player_offers(state: GameState, player_id: str) -> None:
     """Porzuca oferty jednego gracza (gracz wyeliminowany, R_elimination)."""
     state.pending_offers = [o for o in state.pending_offers if o.player_id != player_id]
+    state.declined_offers = [o for o in state.declined_offers if o.player_id != player_id]
 
 
 def offers_for(state: GameState, player_id: str) -> list[PendingOffer]:
@@ -486,6 +525,7 @@ def _advance_window(state: GameState, player_id: str, *, resolved: bool = False)
         window.cursor += 1
     if window.is_complete:
         state.pending_window = None
+        state.declined_offers = []  # everybody declined in a row: the window is over (8.3)
 
 
 def add_offer(state: GameState, offer: PendingOffer) -> None:
@@ -493,8 +533,8 @@ def add_offer(state: GameState, offer: PendingOffer) -> None:
     REACTION window for its decider when nothing else is open (MUTATES)."""
     state.pending_offers = [*state.pending_offers, offer]
     if state.pending_window is None:
-        state.pending_window = _reaction_window(
-            [offer.player_id], offer.event, offer.moment, offer.ctx
+        _open_reaction_window(
+            state, _reaction_window([offer.player_id], offer.event, offer.moment, offer.ctx)
         )
 
 
@@ -599,10 +639,58 @@ def accept_offer(
     )
     cleaned = offer_inputs.validate_params(inputs, dict(params or {}))
     context = {**offer.ctx, "decider": player_id, "params": cleaned, "accepted": True}
-    hook.fn(work, owner, context)
+    with _resolving(hook, owner):
+        hook.fn(work, owner, context)
     _drop_stale_offers(work, offer)
+    _reopen_for_decliners(work, offer, player_id)
     _advance_window(work, player_id, resolved=True)
     return work
+
+
+def _same_window(state: GameState, offer: PendingOffer) -> bool:
+    window = state.pending_window
+    return (
+        window is not None
+        and window.window_type is WindowType.REACTION
+        and (window.context.get("event"), window.context.get("moment"))
+        == (offer.event, offer.moment)
+    )
+
+
+def _reopen_for_decliners(state: GameState, resolved: PendingOffer, resolver: str) -> None:
+    """Another player resolved an ability: players who declined in this window may resolve one
+    after all (MUTATES; R_abilities notes/8.4). Their declined offers come back (when the hook is
+    still owned and its condition still holds) and they queue up again in resolution order from
+    the resolver. A player's own resolution does not reopen their own declines - only ANOTHER
+    player's does."""
+    window = state.pending_window
+    if window is None or not state.declined_offers or not _same_window(state, resolved):
+        return
+    key = (resolved.event, resolved.moment)
+    revived: list[PendingOffer] = []
+    kept: list[PendingOffer] = []
+    for offer in state.declined_offers:
+        if offer.player_id == resolver or (offer.event, offer.moment) != key:
+            kept.append(offer)
+            continue
+        owner = offer.owner_id or offer.player_id
+        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        if hook is None or hook.source not in rules_hooks.owned_sources(state, owner):
+            continue
+        if hook.condition is not None and not hook.condition(state, owner, offer.ctx):
+            continue
+        revived.append(offer)
+    state.declined_offers = kept
+    if not revived:
+        return
+    state.pending_offers = [*state.pending_offers, *revived]
+    order = resolution_order(state)
+    start = order.index(resolver) + 1 if resolver in order else 0
+    later = window.queue[window.cursor + 1:]
+    for pid in order[start:] + order[:start]:
+        if pid not in later and any(o.player_id == pid for o in revived):
+            window.queue = [*window.queue, pid]
+            later.append(pid)
 
 
 def decline_offer(state: GameState, player_id: str, offer_id: str) -> GameState:
@@ -611,6 +699,9 @@ def decline_offer(state: GameState, player_id: str, offer_id: str) -> GameState:
     pending = next((o for o in work.pending_offers if o.id == offer_id), None)
     if pending is not None and pending.mandatory:
         raise ValueError("This decision is mandatory - choose one of the options.")
-    _take_offer(work, player_id, offer_id)
+    offer = _take_offer(work, player_id, offer_id)
+    if _same_window(work, offer):
+        # It may come back if another player resolves an ability later (R_abilities notes/8.4).
+        work.declined_offers = [*work.declined_offers, offer]
     _advance_window(work, player_id)
     return work
