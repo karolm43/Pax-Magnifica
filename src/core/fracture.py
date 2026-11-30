@@ -182,6 +182,28 @@ def _put_ingress(state: GameState, grid: HexGrid, position: str) -> None:
     _ensure_system(state, grid, position).ingress_token = True
 
 
+def move_ingress(state: GameState, source: str, target: str) -> None:
+    """Moves an ingress token between systems (Planesplitter, RULES.md 62.30) - MUTATES.
+
+    Raises:
+        ValueError: No ingress in ``source``, ``target`` already has one or lies in The Fracture
+            (F_firmament x-planesplitter 2-3).
+    """
+    origin = state.systems.get(source)
+    if origin is None or not origin.ingress_token:
+        raise ValueError("There is no ingress token in that system.")
+    if is_fracture_position(target):
+        raise ValueError("An ingress token cannot be moved into a system in The Fracture.")
+    destination = state.systems.get(target)
+    if destination is None:
+        raise ValueError(f"Unknown system {target}.")
+    if destination.ingress_token:
+        raise ValueError("That system already contains an ingress token.")
+    origin.ingress_token = False
+    destination.ingress_token = True
+    _log(state, {"type": "ingress_moved", "from": source, "position": target})
+
+
 def _log(state: GameState, entry: dict[str, Any]) -> None:
     state.fracture.log.append(entry)
 

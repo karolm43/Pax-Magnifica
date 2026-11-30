@@ -84,7 +84,8 @@ OWNERS: dict[str, frozenset[str]] = {
     # Przełom frakcji: odblokowanie idzie przez core/breakthrough.py (ekspedycje, RULES.md 50);
     # odłożenie TG dojdzie z hookami.
     "breakthrough_unlocked": frozenset({"core/breakthrough.py", _GOD_MODE}),
-    "breakthrough_tg": frozenset({_GOD_MODE}),
+    # Trade goods on the breakthrough card (The Sowing / The Reaping, RULES.md 62.30).
+    "breakthrough_tg": frozenset({"core/breakthrough.py", _GOD_MODE}),
     # Efekty trwałe i oferty reakcji (RULES.md 54): magazyn efektów i licznik id.
     "active_effects": frozenset({"core/active_effects.py", _GOD_MODE}),
     "effect_seq": frozenset({"core/active_effects.py", _GOD_MODE}),

@@ -47,12 +47,6 @@
   "F_arborec/stymie-replaced-by-omega/*": {
     "na": "Nieaktywny wariant: assety mają tylko Stymie Ω („After another player moves ships into a system…”, karta wraca od razu); ta sekcja opisuje starą kartę leżącą w strefie gry."
   },
-  "F_yin/yin-ascendant/2": {
-    "requires": [
-      "faction:firmament"
-    ],
-    "reason": "Firmament/Obsidian each have their own alliance card (Yin Ascendant gains it) - Firmament faction not implemented."
-  },
   "F_yin/greyfire-mutagen-replaced-by-omega/*": {
     "na": "Nieaktywny wariant: assety mają tylko wersję Ω z Codexu (Greyfire Mutagen Ω - notka zastępująca piechotę, nie kopiowanie zdolności frakcji); ta sekcja opisuje starą kartę z PoK."
   },
@@ -137,12 +131,6 @@
   "C_promissory_notes/support-for-the-throne/8.1": {
     "na": "Flavor text ('a betrayal most foul'); no mechanical effect. The mechanical half is covered by support-for-the-throne/8."
   },
-  "C_agendas/classified-document-leaks/8": {
-    "requires": [
-      "faction:firmament"
-    ],
-    "reason": "The Firmament control token on the elected secret objective. Firmament is not implemented."
-  },
   "C_agendas/ixthian-artifact/6": {
     "na": "Flavor ruling (voting against or riding on Ixthian Artifact \"is to commit heresy\"); it has no mechanical effect."
   },
@@ -206,8 +194,6 @@
   "F_nekro/valefar-assimilator/11.4": {"na": "Dimensional Tear gravity rifts come from the dock variant (cabal._tear_positions / map.gravity_rifts): a released dt2 copy changes the variant back, so the systems stop being gravity rifts at once (RULES.md 62.24)."},
   "F_nekro/the-alastor/2": {"na": "Start-of-combat offers are prompted in order starting after the active player (RULES.md 43.4); each ability's condition is re-checked when it resolves (Assault Cannon reads ship_roles.space_ships at that moment), RULES.md 62.24."},
   "F_nekro/the-alastor/2.1": {"na": "Example of 2 - Assault Cannon readiness is re-evaluated when the Nekro resolves it (technologies_combat._assault_cannon_ready)."},
-  "F_nekro/valefar-assimilator-z/6": {"requires": ["faction:firmament"], "reason": "Heaven's Eye and the Firmament plots are not implemented yet."},
-  "F_nekro/valefar-assimilator-z/7": {"requires": ["faction:firmament"], "reason": "The Firmament / Obsidian flip is not implemented yet."},
   "R_deals/notes/3.4": {"na": "User decision (2026-11-30): voting deals are not binding in this game - they stay verbal agreements (RULES.md 47.7)."},
   "R_deals/notes/3.3": {"na": "User decision (2026-11-29): RULES.md 47.4 stays - every component of a Trade deal, including trade goods given to the Trade holder for being chosen, waits until after replenishing and needs a second Ready (non-binding deal)."},
   "C_objectives/demonstrate-your-power/2": {"na": "Benediction uses the same battle engine; objective_events.on_combat_end checks Demonstrate Your Power for both sides of every space combat, whatever started it (as F_mahact/airo-shir-aur-benediction/12) - RULES.md 41.x."},

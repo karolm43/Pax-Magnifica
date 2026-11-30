@@ -538,7 +538,15 @@ export function ObjectiveRow({
               : "Requirements not met yet"
         }
       >
-        {can ? (option.spend ? `Pay & score +${points}` : `Score +${points}`) : "Not yet"}
+        {!can
+          ? "Not yet"
+          : points === 0
+            ? option.spend
+              ? "Pay & place a plot"
+              : "Score - place a plot"
+            : option.spend
+              ? `Pay & score +${points}`
+              : `Score +${points}`}
       </button>
       {can && paying && option.spend && (
         <ObjectiveSpendForm spend={option.spend} busy={busy} onConfirm={(pay) => onScore(pay)} />
@@ -560,7 +568,7 @@ function ScoreStep({
   objectivesByKey: Map<string, Objective>;
   busy: boolean;
   onScore: (
-    kind: "public" | "secret",
+    kind: "public" | "secret" | "plot",
     objectiveId: string,
     payment?: ObjectivePaymentBody,
   ) => void;
@@ -571,6 +579,7 @@ function ScoreStep({
     Number(b.ready) - Number(a.ready);
   const publics = [...(status.publicOptions[id] ?? [])].sort(byReady);
   const secrets = [...(status.secretOptions[id] ?? [])].sort(byReady);
+  const plotSecrets = [...(status.plotOptions?.[id] ?? [])].sort(byReady);
   const scoredPublic = status.scoredPublic.includes(id);
   const scoredSecret = status.scoredSecret.includes(id);
   const homeOk = status.homeControlled[id] !== false;
@@ -637,6 +646,31 @@ function ScoreStep({
           );
         })}
       </div>
+
+      {plotSecrets.length > 0 && (
+        <div className={styles.group}>
+          <h4>
+            Other players&apos; secret objectives
+            <small>Plots Within Plots: no victory point - place a plot card instead</small>
+          </h4>
+          {plotSecrets.map((option) => {
+            const data = getSecretObjectiveData(option.key);
+            return (
+              <ObjectiveRow
+                key={`plot-${option.key}`}
+                name={data?.name ?? option.key}
+                text={data?.text}
+                points={0}
+                option={option}
+                stage="red"
+                scored={false}
+                busy={busy}
+                onScore={(pay) => onScore("plot", option.key, pay)}
+              />
+            );
+          })}
+        </div>
+      )}
 
       <button type="button" className={styles.primary} disabled={busy} onClick={onFinish}>
         <IconCheck size={15} aria-hidden="true" />

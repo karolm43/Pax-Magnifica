@@ -46,6 +46,7 @@ _CLAUSE: dict[GameEvent, str] = {
     # taktyczna/strategiczna; zdarzenie nosi nazwę COMPONENT_ACTION z przyczyn historycznych.
     _E.COMPONENT_ACTION: "an action is performed",
     _E.COMMODITIES_REPLENISHED: "commodities are replenished",
+    _E.COMMODITIES_GAINED: "commodities are gained",
     _E.COMBAT_WON: "a combat is won",
     _E.COMBAT_ROLL: "combat dice are rolled",
     _E.AGENDA_REVEALED: "an agenda is revealed",

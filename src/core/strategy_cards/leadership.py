@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.core import economy, spend_scope
+from src.core import ability_notes, economy, rules_hooks, spend_scope
 from src.core.game_state import GameState
 from src.core.payment import (
     apply_payment,
@@ -72,13 +72,28 @@ def _primary(
     gain_tokens(state, owner_id, draft["pools"])
 
 
+def as_primary(state: GameState, player_id: str) -> bool:
+    """The player resolves the PRIMARY instead of the secondary (hook PERMIT
+    ``strategy.secondary_as_primary``; Enervate - RULES.md 62.30)."""
+    return rules_hooks.permits(
+        rules_hooks.POINT_STRATEGY_SECONDARY_AS_PRIMARY, state, player_id,
+        {"initiative": INITIATIVE, "owner": state.active_player_id},
+    )
+
+
 def _secondary(
     state: GameState, ctx: CardContext, player_id: str, payload: dict[str, Any]
 ) -> None:
     planets, tg = parse_payment(payload)
+    base = BASE_TOKENS if as_primary(state, player_id) else 0
+    if base:
+        ability_notes.note_point(
+            state, player_id, rules_hooks.POINT_STRATEGY_SECONDARY_AS_PRIMARY,
+            "resolved the Leadership primary ability instead of the secondary",
+        )
     with spend_scope.commodities_as_trade_goods(player_id, spend_scope.chosen(payload)):
         bought = _bought(state, ctx, player_id, planets, tg)
-        gain = gainable_tokens(state, player_id, bought)
+        gain = gainable_tokens(state, player_id, base + bought)
         pools = parse_pools(payload)
         check_distribution(pools, gain)
         apply_payment(state, player_id, planets, tg)
@@ -103,11 +118,14 @@ def _options(
         "commodities": economy.lendable_commodities(state, player_id),
         "trade_good_value": tg_value,
         "reinforcements": player.cc_reinf,
-        "base_gain": BASE_TOKENS if step == "spend_influence" else 0,
+        "base_gain": BASE_TOKENS if step == "spend_influence" or (
+            step is None and as_primary(state, player_id)
+        ) else 0,
         "per_token": INFLUENCE_PER_TOKEN,
         "needs_input": True,  # „follow" wymaga wyboru planet i rozkładu żetonów
     }
-    if step is None:  # secondary: „follow” bez szans na żeton to ślepa uliczka (RULES.md 30.7)
+    if step is None and not as_primary(state, player_id):
+        # secondary: „follow” bez szans na żeton to ślepa uliczka (RULES.md 30.7)
         options["follow_blocked"] = _follow_blocked(
             sum(planets.values())
             + economy.affordable_trade_goods(state, player_id) * tg_value,

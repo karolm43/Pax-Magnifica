@@ -25,16 +25,15 @@ Older, completed blocks (Phase 1 → B17 Nekro, 2026-11-28) are in `PROGRESS_ARC
 | H4 | Action cards: ACTION + window reactions + drag-from-hand | ✅ 143/143 |
 | — | Relics (23/23 active), general technologies (33/33), objectives (80/80 automatic) | ✅ |
 | E6 | Agenda phase (voting, tie-breaking, laws); agenda effects | ✅ full phase + official deck effects (50/50); ⬜ Absol (13+60) |
-| H5 | Factions: abilities, leaders, PNs, breakthroughs, faction techs | 🔧 **28/30 factions** (Waves 1–3 ✅, Wave 4: B22–B24 ✅; techs 92/102, leaders 91/102, abilities 66/73, PNs 36/40, breakthroughs 28/31, units 72/90); ⬜ Ral Nel, Firmament/Obsidian |
+| H5 | Factions: abilities, leaders, PNs, breakthroughs, faction techs | ✅ **all factions** (Waves 1–4 ✅ incl. Ral Nel and Firmament/Obsidian; techs 98/102, leaders 100/102, abilities 73/73, PNs 39/40, breakthroughs 31/31, units 78/90 - `POKRYCIE_HOOKOW.md`) |
 | — | Exploration cards & Galactic Events (0/20) | ✅ Exploration (77/80 + 3 manual); ⏸️ Galactic Events (0/20, deferred) |
 | N | Network: N0 `actor_id` ✅, N1 tokens ✅, N2 projection ✅, N3 saves ✅, N5 part 1 ✅, N4 per-game lock ✅ | ✅ |
 | QA | pytest-xdist/testmon, ruff, mypy --strict, E2E Playwright (solo + host/guest), ruling coverage guard | ✅ |
 
 **Next steps (order):**
-1. **Remaining factions:** Ral Nel, Firmament/Obsidian (Wave 4).
-2. **AI Bot (`docs/bot/PLAN.md`):** B4 (`arena`) → B5 (`legal_actions` for tactical action, combat, action cards) → B6 (`fast` state) → algorithms (evaluation, combat MC, RHEA).
-3. **Gaps & audit:** ruling debt (`tests/rulings_debt.json`); `rulings_status.json` has 0 `gap` entries and `OKNA_CZASOWE.md` 0 unemitted discrete events (2026-11-30).
-4. **Deferred (user decision 2026-11-27 — not doing for now):** Galactic Events (0/20), Absol agendas (13+60), general binding deals, hyperlanes, global `cannot` arbitration / interleaved `REACTION` offers.
+1. **AI Bot (`docs/bot/PLAN.md`):** B4 (`arena`) → B5 (`legal_actions` for tactical action, combat, action cards) → B6 (`fast` state) → algorithms (evaluation, combat MC, RHEA).
+2. **Gaps & audit:** ruling debt (`tests/rulings_debt.json`); `rulings_status.json` has 0 `gap` entries and `OKNA_CZASOWE.md` 0 unemitted discrete events (2026-11-30).
+3. **Deferred (user decision 2026-11-27 — not doing for now):** Galactic Events (0/20), Absol agendas (13+60), general binding deals, hyperlanes, global `cannot` arbitration / interleaved `REACTION` offers.
 
 > Full history of completed blocks with details: `PROGRESS_ARCHIWUM.md`.
 
@@ -334,3 +333,23 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
 - Pre-existing, not touched: `test_rulings_entropic_scar::test_deploy_cannot_place_in_scar` (message
   changed in B24) and `test_central_points` (keleres.py:590 from a parallel session).
 
+## B26–B27 Firmament / Obsidian (2026-11-30, RULES.md 62.30)
+
+- `hooks/factions/firmament.py` serves both ids (`faction_support.MODULE_VARIANTS`): every component of both sides,
+  `tests/factions/test_firmament.py` (38, every F_firmament ruling + card sentence) and `test_flows_firmament.py` (6, API).
+- New central points: `core/plots.py` (plot hand / seats / tokens / reveal / elimination), `core/faction_flip.py`
+  (purge + gain + flip, data-driven), `nexus.flip_tile` (double-sided tiles, reused by the Wormhole Nexus),
+  `technology.flip_technology` / `is_unresearchable`, `objectives.foreign_secret_owner` + status kind `plot` + claims,
+  `objective_progress.View(secret=True)` + FORBID `objectives.secret_planets`, MODIFY `combat.roll_vs_player`
+  (`rules_hooks.roll_vs` in combat / AFB / SPACE CANNON / BOMBARDMENT), event `COMMODITIES_GAINED`,
+  `STRATEGIC_ACTION/START`, `fracture.move_ingress`, `breakthrough.add_trade_goods` / `take_trade_goods`,
+  `promissory_notes.gain_into_hand` / `purge_everywhere`, Leadership `as_primary`, the `transporting` flag of
+  `movement.pass_foreign_ships`, reaction window `after_tactical_action` (Malevolency).
+- ⚠️ ASSUMPTIONS (R62.md 62.30): Franken "Mutated" plots excluded; Plots Within Plots only with a plot in hand;
+  plots resolve once per puppeted player; Seethe destroys every player's units; Myru Vos offered at activation and
+  a move group with cargo counts as transporting; Vos Hollow destroys a damaged copy first.
+- UI: plot chips show the owner their facedown plots; status panel "Other players' secret objectives"; option ref
+  `plot`; Activity facts `plot_placed` / `plot_token` / `plot_secret` / `plot_revealed` / `faction_flipped`;
+  board FX `coil` (Sharsiss), `orchestra` (the home flips under the flash, marionette strings to puppets),
+  `seethe`, `eternity` (Sharsiss Hollow) with sound cues.
+- Also fixed: a central-point violation in `keleres.py` (direct `active_effects` write from dc4bca00).

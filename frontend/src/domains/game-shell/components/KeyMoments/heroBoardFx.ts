@@ -8,7 +8,7 @@
 import { create } from "zustand";
 import type { Tile } from "@/entities/game/types";
 import type { SoundName, SoundOpts } from "@/domains/battle/battleSound";
-import type { CrimsonFx, HeroArea, RalNelFx, ReplacedTile } from "./keyMoments";
+import type { CrimsonFx, HeroArea, ObsidianFx, RalNelFx, ReplacedTile } from "./keyMoments";
 
 /** Gdzie na planszy dzieje się efekt. */
 export type FxTarget =
@@ -72,7 +72,11 @@ export type FxMark =
   | "signal" // Ral Nel (Director Nel): a corrupted carrier wave, packets hijack the turn order
   | "survival" // Ral Nel (Survival Instinct): an alarm ping, ships answer from the next system
   | "miniaturize" // Ral Nel (Miniaturization / Nano-Link): a structure unfolds from a nano-grid
-  | "dispatch"; // Ral Nel (Last Dispatch): a parting lance from the retreating flagship
+  | "dispatch" // Ral Nel (Last Dispatch): a parting lance from the retreating flagship
+  | "coil" // Firmament (Sharsiss): a shadow serpent coils around a home, a knife flashes in its back
+  | "orchestra" // Obsidian (The Blade's Orchestra): the home turns to black glass, strings to puppets
+  | "seethe" // Obsidian (Seethe): the planet boils over in violet fire
+  | "eternity"; // Obsidian (Sharsiss Hollow): an obsidian shell cracks, the planets burn awake
 
 export type HeroFxRecipe = {
   /** Przyciemnienie całej planszy (0–1). */
@@ -344,7 +348,104 @@ export const RALNEL_BOARD_FX: Record<RalNelFx, HeroFxRecipe> = {
   },
 };
 
+const OBSIDIAN_TONE = "176 92 255";
+
+/**
+ * The Obsidian (RULES.md 62.30) - board effects without a portrait:
+ * - **The Blade's Orchestra** (`orchestra`, areas = the flipped home first, then the puppeted
+ *   homes; the home tile flips under the flash): the board falls dark, the home tile cracks into
+ *   black glass and turns over, then marionette strings snap taut from it to every puppet's home -
+ *   a puppeteer's cross-bar jerks above each one.
+ * - **Seethe** (`seethe`): the puppet's planet boils - bubbling violet blisters, a pressure ring,
+ *   a burst that leaves nothing standing.
+ */
+export const OBSIDIAN_BOARD_FX: Record<ObsidianFx, HeroFxRecipe> = {
+  orchestra: {
+    dim: 0.55,
+    sweep: "mist",
+    target: "token",
+    mark: "orchestra",
+    tone: OBSIDIAN_TONE,
+    ms: 6200,
+    flashAt: 2600,
+    revealAt: 2600,
+    quake: [{ at: 2600, px: 5, ms: 600 }],
+    area: { self: true, kinds: ["gain"] },
+    sounds: [
+      { at: 0, name: "mechPowerDown", gain: 0.45, rate: 0.55, reverse: true },
+      { at: 900, name: "warSunEnter", gain: 0.4, rate: 0.6 },
+      { at: 2550, name: "armorHit", gain: 0.55, rate: 0.6 },
+      { at: 2600, name: "explosionHeavy", gain: 0.5, rate: 0.7 },
+      { at: 3600, name: "laser", gain: 0.3, rate: 0.5 },
+      { at: 3800, name: "laser", gain: 0.3, rate: 0.45 },
+      { at: 4000, name: "laser", gain: 0.3, rate: 0.4 },
+      { at: 4600, name: "mechStep", gain: 0.45, rate: 0.6 },
+    ],
+  },
+  seethe: {
+    dim: 0.3,
+    target: "token",
+    mark: "seethe",
+    tone: "214 64 255",
+    ms: 3200,
+    flashAt: 1900,
+    quake: [{ at: 1900, px: 4, ms: 450 }],
+    area: { self: true, kinds: ["gain"] },
+    sounds: [
+      { at: 0, name: "plasma", gain: 0.3, rate: 0.5 },
+      { at: 600, name: "groundBlast", gain: 0.3, rate: 1.5 },
+      { at: 1100, name: "groundBlast", gain: 0.3, rate: 1.3 },
+      { at: 1900, name: "explosionHeavy", gain: 0.55, rate: 0.8 },
+      { at: 2300, name: "infantryDeath", gain: 0.25, rate: 0.8 },
+    ],
+  },
+};
+
 export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
+  // Sharsiss - The Blade Beckons - Knife in the Back (RULES.md 62.30): the board dims to a starless
+  // void; around each home whose player now holds a control token on a plot a shadow serpent coils
+  // three times and tightens - at the flash a dagger glints and sinks into the tile's back, a plot
+  // card seal brands the system. Sound: a low reversed hiss, scales sliding, the stab.
+  firmamenthero: {
+    dim: 0.55,
+    sweep: "mist",
+    area: { self: true, kinds: ["firmament_coil"] },
+    target: "units",
+    mark: "coil",
+    tone: "120 132 255",
+    ms: 5200,
+    flashAt: 3200,
+    quake: [{ at: 3200, px: 3, ms: 380 }],
+    sounds: [
+      { at: 0, name: "mechPowerDown", gain: 0.35, rate: 0.7, reverse: true },
+      { at: 700, name: "retreat", gain: 0.3, rate: 0.5 },
+      { at: 1700, name: "retreat", gain: 0.25, rate: 0.6 },
+      { at: 3150, name: "rifleShot", gain: 0.35, rate: 0.6 },
+      { at: 3200, name: "armorHit", gain: 0.5, rate: 1.3 },
+    ],
+  },
+  // Sharsiss Hollow - The Blade Revealed - Eternity's End (RULES.md 62.30): every system with an
+  // Obsidian planet is sealed in a shell of black glass; at the flash the shells crack and the
+  // planets ignite violet - all of them readied at once. Sound: glass straining, the shatter, a
+  // rising roar.
+  obsidianhero: {
+    dim: 0.5,
+    sweep: "dawn",
+    area: { self: true, kinds: ["obsidian_eternity"] },
+    target: "units",
+    mark: "eternity",
+    tone: OBSIDIAN_TONE,
+    ms: 5000,
+    flashAt: 2400,
+    quake: [{ at: 2400, px: 4, ms: 500 }],
+    sounds: [
+      { at: 0, name: "sustain", gain: 0.3, rate: 0.5 },
+      { at: 900, name: "armorHit", gain: 0.3, rate: 0.7 },
+      { at: 2350, name: "armorHit", gain: 0.55, rate: 0.5 },
+      { at: 2400, name: "explosion", gain: 0.45, rate: 1.4 },
+      { at: 2800, name: "warSunEnter", gain: 0.4, rate: 1.1 },
+    ],
+  },
   // Void Transference: brak limitu floty — plansza ciemnieje pod cieniami okrętów, a nad
   // flotami Letnev zaciskają się czerwone celowniki baronii.
   letnevhero: {

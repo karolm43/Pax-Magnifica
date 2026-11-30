@@ -43,7 +43,13 @@ import {
 } from "../GameEventPanel/eventFormatting";
 import { getLeaderById } from "@/entities/lookup/leaders";
 import { promissoryNotes } from "@/entities/data/promissoryNotes";
-import { Named } from "./Named";
+import { Named, plotName } from "./Named";
+
+/** Faction names that can appear mid-game by a flip (RULES.md 62.30). */
+const FACTION_NAMES: Record<string, string> = {
+  firmament: "The Firmament",
+  obsidian: "The Obsidian",
+};
 import { isCreussWormholeToken, wormholeTokenName } from "@/entities/lookup/wormholeTokens";
 import { SEVER_TOKEN, tetherBorder } from "../KeyMoments/keyMoments";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
@@ -1527,6 +1533,68 @@ function describeFact(
         ),
       };
     }
+    case "plot_placed": {
+      // Firmament (RULES.md 62.30): a facedown plot card with a control token (identity hidden).
+      return {
+        key,
+        tone: "info",
+        text: (
+          <>
+            {prefix}placed facedown plot #{fact.value} with{" "}
+            {fact.detail ? name(ctx, fact.detail) : "a"}&apos;s control token
+          </>
+        ),
+      };
+    }
+    case "plot_token":
+      return {
+        key,
+        tone: "info",
+        text: (
+          <>
+            {prefix}placed {name(ctx, fact.detail ?? null)}&apos;s control token on plot #{fact.value}
+          </>
+        ),
+      };
+    case "plot_secret":
+      // Plots Within Plots: another player's secret scored - no victory point, a plot instead.
+      return {
+        key,
+        tone: "info",
+        text: (
+          <>
+            {prefix}scored{fact.detail ? <> {name(ctx, fact.detail)}&apos;s</> : null} secret objective{" "}
+            <Named kind="objective" id={fact.value ?? ""} name={resolveObjectiveName(fact.value ?? "")} /> with
+            Plots Within Plots (no victory point)
+          </>
+        ),
+      };
+    case "plot_revealed":
+      return {
+        key,
+        tone: "card",
+        text: (
+          <>
+            {prefix}revealed plot #{delta}: <Named kind="plot" id={fact.value ?? ""} name={plotName(fact.value ?? "")} />
+          </>
+        ),
+      };
+    case "faction_flipped": {
+      // Puppets of the Blade -> The Blade's Orchestra: the Firmament becomes the Obsidian.
+      const label = (id: string | null | undefined) => (id ? FACTION_NAMES[id] ?? prettifyId(id) : "");
+      return {
+        key,
+        tone: "good",
+        text: (
+          <>
+            {prefix}became <b>{label(fact.value)}</b>
+            {fact.detail ? <> (was {label(fact.detail)})</> : null} - the home system flipped
+          </>
+        ),
+      };
+    }
+    case "obsidian_fx":
+      return null; // board effect only (The Blade's Orchestra / Seethe - KeyMoments)
     case "planet_destroyed": {
       // Stellar Converter / The Silver Flame: the destroyed planet token lies there now.
       const planet = fact.value ?? "";

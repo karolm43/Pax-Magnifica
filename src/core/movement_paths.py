@@ -72,6 +72,7 @@ def _node_passable_intermediate(
     from_pos: str | None = None,
     ignore_anomalies: bool = False,
     base_type: str = "",
+    transporting: bool = False,
 ) -> bool:
     """Czy węzeł POŚREDNI trasy jest przejezdny dla gracza (R4 + R6).
 
@@ -96,7 +97,8 @@ def _node_passable_intermediate(
         rules_hooks.POINT_MOVEMENT_PASS_FOREIGN_SHIPS,
         state,
         player_id,
-        {"position": position, "from": from_pos, "base_type": base_type},
+        {"position": position, "from": from_pos, "base_type": base_type,
+         "transporting": transporting},
     ):
         return False
     return True
@@ -379,9 +381,13 @@ def route_through(
 
 
 def route_error(
-    state: GameState, grid: HexGrid, route: list[str], player_id: str, base_type: str = ""
+    state: GameState, grid: HexGrid, route: list[str], player_id: str, base_type: str = "",
+    *, transporting: bool = False,
 ) -> str | None:
-    """Powód nielegalności gotowej trasy (lista systemów od źródła do aktywnego) albo None."""
+    """Powód nielegalności gotowej trasy (lista systemów od źródła do aktywnego) albo None.
+
+    ``transporting`` = the moving group carries units (Myru Vos: only ships that transport
+    nothing pass through other players' ships - F_firmament myru-vos 1)."""
     active = state.active_system
     if active is None:
         return "No active system - movement is only allowed during a tactical action (R1)."
@@ -407,6 +413,7 @@ def route_error(
             from_pos=route[0],
             ignore_anomalies=ignore,
             base_type=base_type,
+            transporting=transporting,
         ):
             return f"The route passes through system {node}, which blocks movement (R4/R6)."
     if not _target_passable(

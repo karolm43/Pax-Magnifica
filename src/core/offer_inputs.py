@@ -43,7 +43,7 @@ def option(
 # Rodzaje odnośników zrozumiałe dla UI (``frontend/src/domains/offers/optionRefs.ts``).
 REF_KINDS = frozenset({
     "strategy", "relic", "tech", "breakthrough", "agenda", "objective", "actionCard",
-    "promissory", "leader", "planet", "explore",
+    "promissory", "leader", "planet", "explore", "plot",
 })
 
 

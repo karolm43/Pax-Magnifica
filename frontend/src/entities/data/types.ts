@@ -787,6 +787,8 @@ export type StatusPhaseData = {
   /** Cele do wyboru w kroku 1 per gracz: postęp względem karty (null = ręcznie). */
   publicOptions: Record<string, StatusObjectiveOption[]>;
   secretOptions: Record<string, StatusObjectiveOption[]>;
+  /** Plots Within Plots (RULES.md 62.30): other players' secrets the Firmament may score. */
+  plotOptions?: Record<string, StatusObjectiveOption[]>;
   /** Czy gracz kontroluje wszystkie planety domowe (warunek celów publicznych). */
   homeControlled: Record<string, boolean>;
   log: { step: number; label: string; [key: string]: unknown }[];
@@ -1044,9 +1046,12 @@ export type BreakthroughData = {
 };
 
 export type PlotCard = {
-  plotAlias?: string;
+  /** Plot card id: public once revealed; for a facedown plot only its owner gets it. */
+  plotAlias?: string | null;
   identifier: number;
   factions: string[];
+  /** Faceup (The Blade's Orchestra, RULES.md 62.30); absent in older viewer data. */
+  revealed?: boolean;
 };
 
 /** Karta zdolności legendarnej planety w strefie gracza (RULES.md 60). */
@@ -1062,6 +1067,8 @@ export type LegendaryAbility = {
 export type PlayerData = {
   breakthrough?: BreakthroughData;
   plotCards?: PlotCard[];
+  /** Plot cards still in the owner's hand (RULES.md 62.30) - empty for other viewers. */
+  plotHand?: string[];
   discordId: string;
   userName: string;
   faction: string;

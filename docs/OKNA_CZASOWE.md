@@ -67,6 +67,7 @@ Klasyfikacja to HEURYSTYKA po słowach kluczowych; wszystko, co nie dostało zda
 | `economy.trade_goods_gained` | Gracz zdobył trade goods. | 2 | after×1, when×1 | abilities×1, leaders×1 | `economy.gain_trade_goods` |
 | `economy.resources_spent` | Gracz wydał zasoby/wpływy. | 3 | when×3 | leaders×2, technologies×1 | `payment.apply_payment` |
 | `economy.commodities_replenished` | Commodities uzupełnione. | 3 | when×2, after×1 | promissory_notes×1, galactic_events×1, leaders×1 | `economy.replenish_commodities` |
+| `economy.commodities_gained` | Commodities gained (any gain, a replenish too). | 0 | — | — | `economy.gain_commodities, economy.replenish_commodities` |
 | `economy.commodities_given` | Commodities oddane innemu graczowi. | 0 | — | — | `economy.give_to_player` |
 | `tokens.gained` | Gracz zdobył żetony dowodzenia. | 0 | — | — | — |
 | `tokens.placed` | Żeton dowodzenia położony w systemie. | 1 | after×1 | leaders×1 | `command_tokens.place_token` |
@@ -89,7 +90,7 @@ Klasyfikacja to HEURYSTYKA po słowach kluczowych; wszystko, co nie dostało zda
 | `agenda.law_discarded` | Prawo zdjęte z gry. | 0 | — | — | `agenda_phase.remove_law` |
 | `any_time` | Dowolna chwila („at any time”). | 8 | any×8 | leaders×8 | — (okno bez zdarzenia: „at any time” = Boosts / „Available now” / akcje dostępne zawsze (``core/boosts``, ``timing_view``)) |
 
-Zdarzeń zdefiniowanych: **70**, emitowanych przez silnik: **65**. Potrzebne komponentom, a jeszcze nie emitowane: **0**.
+Zdarzeń zdefiniowanych: **71**, emitowanych przez silnik: **66**. Potrzebne komponentom, a jeszcze nie emitowane: **0**.
 
 Nieemitowane, ale potrzebne: —
 
@@ -113,20 +114,20 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 | `agenda.revealed` · after | 17 | 0 |  |
 | `combat.round` · start | 16 | 0 |  |
 | `combat` · start | 13 | 0 |  |
-| `turn` · start | 11 | 1 | Neural Parasite (Obsidian) |
+| `turn` · start | 12 | 0 |  |
 | `production.units_produced` · when | 11 | 0 |  |
 | `tactical.ships_moved` · after | 10 | 1 | Call of the Void |
 | `agenda.revealed` · when | 10 | 0 |  |
-| `component.gained` · when | 9 | 1 | Planesplitter (Firmament) |
-| `any_time` · any | 6 | 2 | Aroz Hollow, Captain Aroz |
+| `component.gained` · when | 10 | 0 |  |
+| `any_time` · any | 8 | 0 |  |
 | `combat.hits_assigned` · before | 8 | 0 |  |
 | `production.used` · when | 8 | 0 |  |
-| `unit.destroyed` · when | 4 | 3 | ???\_NULL\_REFERENCE\_???, F.S.S. Orlando, Vos Hollow |
+| `unit.destroyed` · when | 5 | 2 | ???\_NULL\_REFERENCE\_???, F.S.S. Orlando |
 | `tactical.system_activated` · when | 6 | 0 |  |
 | `combat.won` · after | 5 | 0 |  |
 | `combat` · end | 5 | 0 |  |
 | `phase` · during [phase=action] | 5 | 0 |  |
-| `phase` · start [phase=status] | 3 | 2 | Neural Parasite (Firmament), The Reaping |
+| `phase` · start [phase=status] | 5 | 0 |  |
 | `turn` · end | 5 | 0 |  |
 | `unit.sustain_damage` · after | 5 | 0 |  |
 | `cards.action_played` · when | 4 | 0 |  |
@@ -154,7 +155,7 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 | `component.action` · after | 2 | 0 |  |
 | `economy.commodities_replenished` · when | 1 | 1 | Age of Commerce |
 | `game.setup` · when | 2 | 0 |  |
-| `objective.scored` · when | 1 | 1 | Plots Within Plots |
+| `objective.scored` · when | 2 | 0 |  |
 | `phase` · end [phase=status] | 2 | 0 |  |
 | `phase` · start [phase=agenda] | 2 | 0 |  |
 | `planet.explored` · after | 2 | 0 |  |
@@ -191,12 +192,12 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 | `economy.trade_goods_gained` · after | 1 | 0 |  |
 | `economy.trade_goods_gained` · when | 1 | 0 |  |
 | `faction.ability_used` · after | 1 | 0 |  |
-| `game.faction_in_play` · when | 0 | 1 | The Blade's Orchestra |
+| `game.faction_in_play` · when | 1 | 0 |  |
 | `game.setup` · before | 0 | 1 | Minor Factions |
 | `invasion` · during | 1 | 0 |  |
 | `objective.revealed` · when | 1 | 0 |  |
 | `phase` · during [phase=agenda] | 1 | 0 |  |
-| `phase` · when [phase=status] | 0 | 1 | The Sowing |
+| `phase` · when [phase=status] | 1 | 0 |  |
 | `planet.exhausted` · when | 0 | 1 | Xxekir Grom |
 | `planet.explored` · when | 1 | 0 |  |
 | `player.last_passed` · after | 1 | 0 |  |
@@ -204,7 +205,7 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 | `production.used` · after | 1 | 0 |  |
 | `state.condition` · when | 1 | 0 |  |
 | `strategy.action` · after | 1 | 0 |  |
-| `strategy.action` · start | 0 | 1 | Planesplitter (Obsidian) |
+| `strategy.action` · start | 1 | 0 |  |
 | `strategy.action` · when | 1 | 0 |  |
 | `strategy.card_chosen` · when | 1 | 0 |  |
 | `strategy.cards_returned` · when [would] | 1 | 0 |  |
@@ -212,7 +213,7 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 | `strategy.token_spent` · when | 1 | 0 |  |
 | `tactical.ships_moved` · before | 1 | 0 |  |
 | `tactical.ships_moved` · end | 1 | 0 |  |
-| `tactical.ships_moved` · when | 0 | 1 | Myru Vos |
+| `tactical.ships_moved` · when | 1 | 0 |  |
 | `tactical.units_committed` · during | 1 | 0 |  |
 | `tactical.units_committed` · when | 1 | 0 |  |
 | `technology.gained` · after | 1 | 0 |  |

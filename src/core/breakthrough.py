@@ -44,6 +44,21 @@ def unlock_breakthrough(
     return breakthrough
 
 
+def add_trade_goods(state: GameState, player_id: str, amount: int) -> None:
+    """Trade goods onto the player's breakthrough card (The Sowing / The Reaping, RULES.md
+    62.30) - the caller takes them from the player or the supply. MUTATES ``state``."""
+    if amount < 0:
+        raise ValueError("The amount of trade goods cannot be negative.")
+    state.players[player_id].breakthrough_tg += amount
+
+
+def take_trade_goods(state: GameState, player_id: str) -> int:
+    """Removes every trade good from the breakthrough card and returns how many there were."""
+    player = state.players[player_id]
+    amount, player.breakthrough_tg = player.breakthrough_tg, 0
+    return amount
+
+
 def flip(state: GameState, player_id: str) -> None:
     """Odwraca kartę przełomu (Absolute Synergy: kładzie ją na karcie mecha). MUTUJE ``state``.
 

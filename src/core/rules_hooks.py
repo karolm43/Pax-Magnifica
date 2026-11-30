@@ -34,7 +34,8 @@ from src.core.game_state import GameState
 POINT_PRODUCTION_FORBIDS = "production.forbids"  # FORBID -> typy jednostek (ctx: producer_type)
 POINT_MOVEMENT_ENTER_ASTEROIDS = "movement.enter_asteroids"  # PERMIT -> bool
 POINT_MOVEMENT_MOVE_VALUE = "movement.move_value"  # MODIFY -> delta (ctx: base_type)
-# PERMIT (ctx: position, from, base_type = typ ruszającego statku albo "" gdy nieznany)
+# PERMIT (ctx: position, from, base_type = typ ruszającego statku albo "" gdy nieznany,
+# transporting = the moving group carries units - Myru Vos, RULES.md 62.30)
 POINT_MOVEMENT_PASS_FOREIGN_SHIPS = "movement.pass_foreign_ships"
 POINT_COMBAT_ROLL_MODIFIER = "combat.roll_modifier"  # MODIFY -> +N do wyniku rzutu
 # ctx: kind, position, planet, defender, base_type
@@ -516,6 +517,17 @@ POINT_SPACE_CANNON_BORROWED = "space_cannon.borrowed"
 # cards go onto that player's component instead of the discard pile (Data Skimmer, RULES.md
 # 62.29) - the ONE reader is ``card_draw``.
 POINT_ACTION_CARDS_SKIMMED = "action_cards.skimmed"
+# PERMIT -> the player may score secret objectives other players have scored, outside the secret
+# limit and the one-per-phase limit, without a victory point (Plots Within Plots, RULES.md 62.30)
+# - the ONE reader is ``objectives.foreign_secret_owner``.
+POINT_OBJECTIVES_FOREIGN_SECRETS = "objectives.foreign_secrets"
+# FORBID -> planets the player treats as controlled when a SECRET objective's requirements are
+# checked (Captain Aroz, RULES.md 62.30) - the ONE reader is ``objective_progress.View``.
+POINT_OBJECTIVES_SECRET_PLANETS = "objectives.secret_planets"
+# MODIFY -> +N to every die the player rolls against ``ctx["opponent"]`` (``ctx["kind"]`` =
+# combat / afb / space_cannon / bombardment; Assail, RULES.md 62.30) - asked of the ROLLER, unlike
+# the defender-side ``space_cannon.roll_modifier`` / ``bombardment.roll_modifier``.
+POINT_ROLL_VS_PLAYER = "combat.roll_vs_player"
 SOURCE_FACTION = "faction"
 SOURCE_TECHNOLOGY = "technology"
 SOURCE_AGENDA = "agenda"  # prawo w grze (decks.agenda_laws) - obowiązuje KAŻDEGO gracza
@@ -1418,6 +1430,16 @@ def run_persistent(
             hook.fn(state, player_id, context)
             count += 1
     return count
+
+
+def roll_vs(state: GameState, roller: str, opponent: str | None, kind: str) -> int:
+    """+N to each die ``roller`` rolls against ``opponent`` (``POINT_ROLL_VS_PLAYER``; Assail).
+
+    ``kind`` = combat / afb / space_cannon / bombardment. No opponent or the roller itself = 0.
+    """
+    if not opponent or opponent == roller or roller not in state.players:
+        return 0
+    return modify(POINT_ROLL_VS_PLAYER, state, roller, 0, {"kind": kind, "opponent": opponent})
 
 
 def modify[N: (int, float)](

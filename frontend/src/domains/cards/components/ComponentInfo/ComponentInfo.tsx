@@ -45,6 +45,7 @@ const KINDS = new Set<string>([
   "breakthrough",
   "ability",
   "legendary",
+  "plot",
 ]);
 
 /** Odnośnik z ``meta.ref`` opcji silnika (``offer_inputs.option(ref=...)``) albo ``null``. */

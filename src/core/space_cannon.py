@@ -554,7 +554,7 @@ def roll_cannon(
         modifier = rules_hooks.modify(
             rules_hooks.POINT_SPACE_CANNON_ROLL_MODIFIER, state, target_id, 0,
             {"shooter": shooter.player_id, "base_type": shooter.base_type},
-        )
+        ) + rules_hooks.roll_vs(state, shooter.player_id, target_id, "space_cannon")
         rolled, dice = roll_dice(rolled, shooter.total_dice + extra)
         hits = count_hits([d + modifier for d in dice], shooter.hits_on)
         total_hits += hits

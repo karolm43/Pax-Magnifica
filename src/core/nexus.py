@@ -30,6 +30,41 @@ def _rename_key[V](data: dict[str, V], old: str, new: str) -> None:
         data[new] = data.pop(old)
 
 
+def flip_tile(
+    state: GameState, position: str, system_id: str, planets: dict[str, str]
+) -> None:
+    """Flips a double-sided tile (MUTATES ``state``): the system shows ``system_id`` and each
+    planet ``old -> new`` of ``planets`` keeps its units, controller, exhausted state, damage,
+    attachments and coexistence on the new side (Wormhole Nexus; the Firmament home -> Obsidian,
+    RULES.md 62.30, F_firmament puppets-of-the-blade 1). The map follows the state (``sync_grid``
+    / ``tile_swap.sync_grid`` via ``replaced_tiles``)."""
+    system = state.systems[position]
+    system.system_id = system_id
+    if system_id != NEXUS_ACTIVE_ID:
+        state.replaced_tiles[position] = system_id
+    for old, new in planets.items():
+        _rename_key(system.planet_units, old, new)
+        _rename_key(system.planet_owners, old, new)
+        _rename_key(system.damaged_units, old, new)
+        _rename_key(system.galvanized_units, old, new)
+        _rename_key(system.galvanized_damaged, old, new)
+        _rename_key(system.coexisting, old, new)
+        _rename_key(system.faction_tokens, old, new)
+        _rename_key(state.planet_attachments, old, new)
+    for player in state.players.values():
+        player.controlled_planets = [planets.get(p, p) for p in player.controlled_planets]
+        player.exhausted_planets = [planets.get(p, p) for p in player.exhausted_planets]
+    inv = state.invasion
+    if inv is not None:
+        # Quantum Dissemination na Mallice przed odwróceniem (F_yin Ω): zaangażowana piechota
+        # zostaje przypisana do tej samej planety po flipie (Establish Control ją przejmie).
+        for old, new in planets.items():
+            for zone in (inv.committed, inv.last_commit, inv.combat_results):
+                _rename_key(zone, old, new)
+            for queued in inv.queue:
+                _rename_key(queued.get("committed", {}), old, new)
+
+
 def activate_nexus(state: GameState) -> GameState:
     """Zwraca stan, w którym zajęty Nexus 82a jest odwrócony na 82b (bez zmian, gdy nie trzeba)."""
     targets = [
@@ -48,29 +83,7 @@ def activate_nexus(state: GameState) -> GameState:
         return state
     new_state = state.clone()
     for pos in targets:
-        system = new_state.systems[pos]
-        system.system_id = NEXUS_ACTIVE_ID
-        _rename_key(system.planet_units, LOCKED_PLANET_ID, ACTIVE_PLANET_ID)
-        _rename_key(system.planet_owners, LOCKED_PLANET_ID, ACTIVE_PLANET_ID)
-        _rename_key(system.damaged_units, LOCKED_PLANET_ID, ACTIVE_PLANET_ID)
-        _rename_key(system.galvanized_units, LOCKED_PLANET_ID, ACTIVE_PLANET_ID)
-        _rename_key(system.galvanized_damaged, LOCKED_PLANET_ID, ACTIVE_PLANET_ID)
-    for player in new_state.players.values():
-        player.controlled_planets = [
-            ACTIVE_PLANET_ID if p == LOCKED_PLANET_ID else p for p in player.controlled_planets
-        ]
-        player.exhausted_planets = [
-            ACTIVE_PLANET_ID if p == LOCKED_PLANET_ID else p for p in player.exhausted_planets
-        ]
-    _rename_key(new_state.planet_attachments, LOCKED_PLANET_ID, ACTIVE_PLANET_ID)
-    inv = new_state.invasion
-    if inv is not None:
-        # Quantum Dissemination na Mallice przed odwróceniem (F_yin Ω): zaangażowana piechota
-        # zostaje przypisana do tej samej planety po flipie (Establish Control ją przejmie).
-        for zone in (inv.committed, inv.last_commit, inv.combat_results):
-            _rename_key(zone, LOCKED_PLANET_ID, ACTIVE_PLANET_ID)
-        for queued in inv.queue:
-            _rename_key(queued.get("committed", {}), LOCKED_PLANET_ID, ACTIVE_PLANET_ID)
+        flip_tile(new_state, pos, NEXUS_ACTIVE_ID, {LOCKED_PLANET_ID: ACTIVE_PLANET_ID})
     return new_state
 
 

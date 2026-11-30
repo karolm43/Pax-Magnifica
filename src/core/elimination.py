@@ -31,6 +31,7 @@ from src.core import (
     card_draw,
     command_tokens,
     exploration,
+    plots,
     promissory_notes,
     relic_fragments,
     relics,
@@ -184,6 +185,8 @@ def eliminate(state: GameState, registry: StaticDataRegistry, player_id: str) ->
     card_draw.discard_chosen_action_cards(state, player_id, list(player.private.action_cards))
     # Data Skimmer returns to the box; the cards on it are discarded (F_ral_nel data-skimmer/4).
     card_draw.take_skimmed(state, player_id, None)
+    # Plots (F_firmament plots-within-plots/2): their control tokens leave every plot card.
+    plots.remove_player_tokens(state, player_id)
     secrets = [
         *player.private.secret_objectives, *player.scored_secrets,
         *player.private.secret_candidates,

@@ -118,6 +118,7 @@ class GameEvent(StrEnum):
     TRADE_GOODS_GAINED = "economy.trade_goods_gained"
     RESOURCES_SPENT = "economy.resources_spent"
     COMMODITIES_REPLENISHED = "economy.commodities_replenished"
+    COMMODITIES_GAINED = "economy.commodities_gained"  # ctx: amount (any gain, replenish too)
     COMMODITIES_GIVEN = "economy.commodities_given"
     COMMAND_TOKENS_GAINED = "tokens.gained"
     COMMAND_TOKEN_PLACED = "tokens.placed"
@@ -319,6 +320,10 @@ EVENT_INFO: dict[GameEvent, EventInfo] = {
     ),
     GameEvent.COMMODITIES_REPLENISHED: EventInfo(
         "Commodities uzupełnione.", ("player",), "economy.replenish_commodities"
+    ),
+    GameEvent.COMMODITIES_GAINED: EventInfo(
+        "Commodities gained (any gain, a replenish too).", ("player", "amount"),
+        "economy.gain_commodities, economy.replenish_commodities",
     ),
     GameEvent.COMMODITIES_GIVEN: EventInfo(
         "Commodities oddane innemu graczowi.", ("player", "to"), "economy.give_to_player"

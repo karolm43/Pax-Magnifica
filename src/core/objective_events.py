@@ -123,9 +123,27 @@ def _still_holds(
     player = state.players.get(player_id)
     if player is None:
         return False
-    return objective_id in player.private.secret_objectives or _public_scorable(
-        state, registry, player_id, objective_id
+    from src.core import objectives  # lokalnie: unika cyklu importów
+
+    return (
+        objective_id in player.private.secret_objectives
+        or _public_scorable(state, registry, player_id, objective_id)
+        # Plots Within Plots: another player's scored secret (RULES.md 62.30).
+        or objectives.foreign_secret_owner(state, registry, player_id, objective_id) is not None
     )
+
+
+def _foreign(state: GameState, registry: StaticDataRegistry, player_id: str, objective_id: str
+             ) -> str | None:
+    """Owner of the foreign secret the claim is for (Plots Within Plots), else ``None``."""
+    from src.core import objectives  # lokalnie: unika cyklu importów
+
+    player = state.players[player_id]
+    if objective_id in player.private.secret_objectives or _public_scorable(
+        state, registry, player_id, objective_id
+    ):
+        return None
+    return objectives.foreign_secret_owner(state, registry, player_id, objective_id)
 
 
 def offer_secret_if_held(
@@ -143,11 +161,13 @@ def offer_secret_if_held(
     from src.core import objectives  # lokalnie: unika cyklu importów
 
     fight = combat if combat is not None else current_combat(state)
-    if combat_objective_used(fight, player_id):
-        return False
     registry = _registry()
     player = state.players.get(player_id)
     if registry is None or player is None or player_id == NEUTRAL_PLAYER_ID:
+        return False
+    if combat_objective_used(fight, player_id) and _foreign(
+        state, registry, player_id, objective_id
+    ) is None:
         return False
     if objectives.objective_def(registry, objective_id) is None:
         return False
@@ -174,12 +194,12 @@ def claimable(state: GameState, registry: StaticDataRegistry, player_id: str) ->
     player = state.players.get(player_id)
     if player is None:
         return []
-    if combat_objective_used(_scoring_combat(state, player_id), player_id):
-        return []
+    used = combat_objective_used(_scoring_combat(state, player_id), player_id)
     return [
         c.objective
         for c in player.private.claimable_objectives
         if _claim_open(state, c) and _still_holds(state, registry, player_id, c.objective)
+        and (not used or _foreign(state, registry, player_id, c.objective) is not None)
     ]
 
 
@@ -206,6 +226,16 @@ def claim(
     )
     if entry is None or not _still_holds(state, registry, player_id, objective_id):
         raise ValueError("That objective cannot be scored now.")
+    owner = _foreign(state, registry, player_id, objective_id)
+    if owner is not None:
+        # Plots Within Plots: no VP, outside every scoring limit (RULES.md 62.30).
+        new_state = state.clone()
+        objectives.record_foreign_secret(new_state, player_id, objective_id, owner)
+        private = new_state.players[player_id].private
+        private.claimable_objectives = [
+            c for c in private.claimable_objectives if c.objective != objective_id
+        ]
+        return new_state
     if combat_objective_used(_scoring_combat(state, player_id), player_id):
         raise ValueError("You already scored an objective during or after this combat.")
     definition = objectives.objective_def(registry, objective_id)

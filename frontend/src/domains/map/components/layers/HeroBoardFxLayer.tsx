@@ -34,6 +34,7 @@ import {
   type BreachStage,
 } from "./CrimsonFxMarks";
 import { DispatchMark, MiniaturizeMark, RalNelFxDefs, SignalMark, SurvivalMark } from "./RalNelFxMarks";
+import { CoilMark, EternityMark, FirmamentFxDefs, OrchestraMark, SeetheMark } from "./FirmamentFxMarks";
 import classes from "./HeroBoardFxLayer.module.css";
 
 /**
@@ -392,6 +393,11 @@ export function HeroBoardFxLayer({
           recipe.mark === "miniaturize" ||
           recipe.mark === "dispatch" ? (
           <RalNelFxDefs />
+        ) : recipe.mark === "coil" ||
+          recipe.mark === "orchestra" ||
+          recipe.mark === "seethe" ||
+          recipe.mark === "eternity" ? (
+          <FirmamentFxDefs />
         ) : (
           <MarkDefs />
         )}
@@ -414,6 +420,10 @@ export function HeroBoardFxLayer({
         {recipe.mark === "survival" && areaTiles.length >= 2 && (
           <SurvivalMark from={areaTiles[0]} to={areaTiles[1]} />
         )}
+        {/* The Blade's Orchestra: the flipped home first, then the puppeted homes. */}
+        {recipe.mark === "orchestra" && areaTiles.length >= 1 && (
+          <OrchestraMark home={areaTiles[0]} puppets={areaTiles.slice(1)} />
+        )}
         {recipe.mark === "rift" && <SingularityRiftMark targets={targets} replaced={run.replaced ?? []} />}
         {recipe.mark === "tether" && targets.length >= 2 && (
           <VoidTetherMark a={targets[0]} b={targets[1]} />
@@ -425,8 +435,14 @@ export function HeroBoardFxLayer({
           <WormholePortalMark key={`closing-${tile.position}`} tile={tile} token={run.heroId} closing />
         ))}
         {targets.map((tile, index) =>
-          recipe.mark === "rift" || recipe.mark === "tether" || recipe.mark === "benediction" || recipe.mark === "dive" || recipe.mark === "icon" || recipe.mark === "mirrorswap" || recipe.mark === "survival" ? null : recipe.mark === "signal" ? (
+          recipe.mark === "rift" || recipe.mark === "tether" || recipe.mark === "benediction" || recipe.mark === "dive" || recipe.mark === "icon" || recipe.mark === "mirrorswap" || recipe.mark === "survival" || recipe.mark === "orchestra" ? null : recipe.mark === "signal" ? (
             <SignalMark key={tile.position} tile={tile} index={index} />
+          ) : recipe.mark === "coil" ? (
+            <CoilMark key={tile.position} tile={tile} index={index} />
+          ) : recipe.mark === "eternity" ? (
+            <EternityMark key={tile.position} tile={tile} index={index} />
+          ) : recipe.mark === "seethe" ? (
+            <SeetheMark key={tile.position} tile={tile} />
           ) : recipe.mark === "miniaturize" ? (
             <MiniaturizeMark key={tile.position} tile={tile} />
           ) : recipe.mark === "dispatch" ? (

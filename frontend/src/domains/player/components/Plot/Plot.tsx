@@ -28,11 +28,12 @@ const MAX_PLOT_SLOTS = 4;
 export function Plot({ plotCard, faction, compact = false }: Props) {
   const { opened, setOpened, toggle } = useDisclosure(false);
 
-  /* Plot names are hidden while the faction is still Firmament; Obsidian (and
-     franken builds) see them. */
-  const isRevealed =
-    !!plotCard.plotAlias &&
-    (faction === "obsidian" || faction?.startsWith("franken"));
+  /* A plot's name is public once revealed (The Blade's Orchestra); while it is facedown only
+     its owner receives the id (RULES.md 62.30) - they see it, marked as hidden from others. */
+  const faceUp =
+    plotCard.revealed ?? (faction === "obsidian" || !!faction?.startsWith("franken"));
+  const isRevealed = !!plotCard.plotAlias;
+  const secretToOthers = isRevealed && !faceUp;
   const displayName = plotCard.plotAlias
     ? plotCard.plotAlias.charAt(0).toUpperCase() + plotCard.plotAlias.slice(1)
     : undefined;
@@ -193,6 +194,12 @@ export function Plot({ plotCard, faction, compact = false }: Props) {
               <Text size="sm" c="dimmed">
                 This plot card has not been revealed yet. The plot name will be
                 shown when the Firmament player becomes the Obsidian.
+              </Text>
+            )}
+            {secretToOthers && (
+              <Text size="sm" c="dimmed">
+                Facedown - only you can see which plot this is. It is revealed when you
+                become the Obsidian.
               </Text>
             )}
             {effectText && (

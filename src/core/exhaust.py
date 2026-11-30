@@ -172,6 +172,14 @@ def ready_technology(state: GameState, player_id: str, tech_id: str) -> None:
     player.exhausted_technologies = [t for t in player.exhausted_technologies if t not in cards]
 
 
+def flip_exhausted_technology(state: GameState, player_id: str, old: str, new: str) -> None:
+    """A flipped double-sided card keeps its exhausted state (``technology.flip_technology``)."""
+    player = _player(state, player_id)
+    player.exhausted_technologies = [
+        new if t == old else t for t in player.exhausted_technologies
+    ]
+
+
 def forget_technology(state: GameState, player_id: str, tech_id: str) -> None:
     """Removes ONE card from the exhausted list without touching its Valefar twin (a released
     copy leaves the play area; the assimilator keeps its own state - RULES.md 62.24)."""

@@ -410,6 +410,11 @@ def _dispose(
     """Po efekcie: strefa gry / purge / zwrot do właściciela (R_promissory_notes)."""
     card = note_def(registry, template)
     text = " ".join(card.texts.values())
+    player = state.players[holder]
+    if note_id not in player.private.promissory_notes and (
+        note_id not in player.promissory_notes_in_play
+    ):
+        return  # the effect itself moved the card on (Malevolency: given to a neighbor, 62.30)
     if any(template in cards for cards in state.planet_attachments.values()):
         # Notka przyczepiona do planety (Terraform): leży przy planecie, należy do jej kontrolera,
         # nie wraca do właściciela (F_ul terraform 1-2, RULES.md 62.18).

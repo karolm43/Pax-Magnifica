@@ -327,7 +327,7 @@ export function useBoardEditor() {
   const statusScore = useCallback(
     async (
       playerId: string,
-      kind: "public" | "secret",
+      kind: "public" | "secret" | "plot",
       objectiveId: string,
       payment?: ObjectivePaymentBody,
     ) => {

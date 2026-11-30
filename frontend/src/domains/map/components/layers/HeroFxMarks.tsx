@@ -458,9 +458,9 @@ export function MarkDefs() {
 }
 
 // Own components in the layer: Nova Seed, Stellar Converter, Creuss (`CreussFxMarks`), Empyrean
-// (`EmpyreanFxMarks`), Nomad (`NomadFxMarks`), Yssaril (`YssarilFxMarks`).
+// (`EmpyreanFxMarks`), Nomad (`NomadFxMarks`), Yssaril (`YssarilFxMarks`), Firmament (`FirmamentFxMarks`).
 const DRAW: Record<
-  Exclude<FxMark, "nova" | "maw" | "converter" | "rift" | "portal" | "voideye" | "tether" | "timewarp" | "keyhole" | "benediction" | "devour" | "overwing" | "covenant" | "archon" | "wavefunction" | "tide" | "dive" | "apollo" | "galvanize" | "icon" | "fragment" | "breach" | "mirrorswap" | "sundered" | "sever" | "signal" | "survival" | "miniaturize" | "dispatch">,
+  Exclude<FxMark, "nova" | "maw" | "converter" | "rift" | "portal" | "voideye" | "tether" | "timewarp" | "keyhole" | "benediction" | "devour" | "overwing" | "covenant" | "archon" | "wavefunction" | "tide" | "dive" | "apollo" | "galvanize" | "icon" | "fragment" | "breach" | "mirrorswap" | "sundered" | "sever" | "signal" | "survival" | "miniaturize" | "dispatch" | "coil" | "orchestra" | "seethe" | "eternity">,
   () => ReactNode
 > = {
   bloom: Bloom,
@@ -488,7 +488,7 @@ export function Mark({
   index,
   neighbors = [],
 }: {
-  mark: Exclude<FxMark, "nova" | "converter" | "rift" | "portal" | "voideye" | "tether" | "timewarp" | "keyhole" | "benediction" | "devour" | "overwing" | "covenant" | "archon" | "wavefunction" | "tide" | "dive" | "apollo" | "galvanize" | "icon" | "fragment" | "breach" | "mirrorswap" | "sundered" | "sever" | "signal" | "survival" | "miniaturize" | "dispatch">;
+  mark: Exclude<FxMark, "nova" | "converter" | "rift" | "portal" | "voideye" | "tether" | "timewarp" | "keyhole" | "benediction" | "devour" | "overwing" | "covenant" | "archon" | "wavefunction" | "tide" | "dive" | "apollo" | "galvanize" | "icon" | "fragment" | "breach" | "mirrorswap" | "sundered" | "sever" | "signal" | "survival" | "miniaturize" | "dispatch" | "coil" | "orchestra" | "seethe" | "eternity">;
   tile: Tile;
   index: number;
   /** Sąsiednie kafle (Cabal: macki sięgają do nich). */

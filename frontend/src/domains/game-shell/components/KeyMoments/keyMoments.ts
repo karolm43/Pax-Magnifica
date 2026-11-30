@@ -107,7 +107,24 @@ export type KeyMoment =
       position: string;
       from: string | null;
       count: number;
+    }
+  /**
+   * The Obsidian (RULES.md 62.30): The Blade's Orchestra over the flipped home (`position`) with
+   * marionette strings to the puppeted players' homes (`puppets`; `replaced` = the home tile
+   * flipping 96a -> 96b), and Seethe burning a puppeted planet's system.
+   */
+  | {
+      kind: "obsidian";
+      seq: number;
+      player: string | null;
+      fx: ObsidianFx;
+      position: string;
+      puppets: string[];
+      replaced?: ReplacedTile[];
     };
+
+/** Board effects of the Obsidian (`OBSIDIAN_BOARD_FX`). */
+export type ObsidianFx = "orchestra" | "seethe";
 
 /** Board effects of the Ral Nel Consortium (`RALNEL_BOARD_FX`). */
 export type RalNelFx = "survival" | "miniaturize" | "dispatch";
@@ -146,7 +163,8 @@ export type HeroArea = {
    * `bastion_apollo`: the system where Entity 4X41A "Apollo" rolls against rival units (62.27).
    * `crimson_fragment`: the space combat Fragment Reality brings its ships to (62.28).
    * `ralnel_signal`: the Ral Nel home and every system with their units under Signal Intrusion
-   * (62.29). */
+   * (62.29). `firmament_coil`: the homes of the players whose control tokens Sharsiss placed;
+   * `obsidian_eternity`: every system with a planet Sharsiss Hollow readied (62.30). */
   kind:
     | "gain"
     | "loss"
@@ -165,7 +183,9 @@ export type HeroArea = {
     | "deepwroughtwave"
     | "bastion_apollo"
     | "crimson_fragment"
-    | "ralnel_signal";
+    | "ralnel_signal"
+    | "firmament_coil"
+    | "obsidian_eternity";
 };
 
 /** Rozpoznanie typu lidera (wstrzykiwane — w aplikacji `getLeaderById`). */
@@ -329,6 +349,7 @@ export function momentsForEntry(entry: ActivityEntry, isHero: IsHero): KeyMoment
   }
   if (!godmode) out.push(...crimsonMoments(entry));
   if (!godmode) out.push(...ralnelMoments(entry));
+  if (!godmode) out.push(...obsidianMoments(entry));
   // Fracture otwiera scenę: jeśli w jednym wpisie jest kilka momentów (przełom -> rzut 1/10),
   // najpierw przełom, potem Fracture.
   return out.sort((x, y) => order(x) - order(y));
@@ -386,6 +407,36 @@ function ralnelMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
   return out;
 }
 
+/**
+ * Board moments of the Obsidian (RULES.md 62.30): one Blade's Orchestra per entry (the flipped home
+ * + the puppeted homes, the home tile flip as `replaced`) and one Seethe per burnt system.
+ */
+function obsidianMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
+  const fx = a.facts.filter((f) => f.type === "obsidian_fx" && f.value);
+  const out: KeyMoment[] = [];
+  const home = fx.find((f) => f.detail === "obsidian_orchestra");
+  if (home?.value) {
+    const replaced = a.facts
+      .filter((f) => f.type === "tile_replaced" && f.value === home.value && f.detail?.includes(">"))
+      .map((f) => ({ position: f.value ?? "", from: (f.detail ?? "").split(">")[0] }));
+    out.push({
+      kind: "obsidian",
+      seq,
+      player: home.player_id ?? a.actor_id,
+      fx: "orchestra",
+      position: home.value,
+      puppets: fx.filter((f) => f.detail === "obsidian_marionette").map((f) => f.value ?? ""),
+      ...(replaced.length > 0 ? { replaced } : {}),
+    });
+  }
+  for (const f of fx) {
+    if (f.detail === "obsidian_seethe" && f.value) {
+      out.push({ kind: "obsidian", seq, player: f.player_id ?? a.actor_id, fx: "seethe", position: f.value, puppets: [] });
+    }
+  }
+  return out;
+}
+
 const AREA_KINDS = new Set([
   "gain",
   "loss",
@@ -405,6 +456,8 @@ const AREA_KINDS = new Set([
   "bastion_apollo",
   "crimson_fragment",
   "ralnel_signal",
+  "firmament_coil",
+  "obsidian_eternity",
 ]);
 
 /** Void Tether token id (`assets/data/tokens`, backend `faction_tokens.VOID_TETHER`). */

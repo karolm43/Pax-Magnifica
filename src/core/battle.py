@@ -571,6 +571,10 @@ def resolve_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -
         all_units = side_units(new_state, grid, registry, pid)
         afb_units = [u for u in all_units if u.afb_hits_on]
         bonus = afb_extra_by_type(new_state, pid, afb_units)
+        # Assail (RULES.md 62.30): +1 to unit ability rolls against the puppeted player.
+        vs = rules_hooks.roll_vs(
+            new_state, pid, combat.defender if pid == combat.attacker else combat.attacker, "afb"
+        )
         for unit in afb_units:
             assert unit.afb_hits_on is not None
             extra = bonus.get(unit.base_type, 0)
@@ -579,10 +583,10 @@ def resolve_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -
             # Galvanized units roll 1 additional AFB die each (RULES.md 62.27).
             extra += min(unit.galvanized_dice, rolling)
             new_state, dice = roll_dice(new_state, rolling * unit.afb_dice + extra)
-            hits = count_hits(dice, unit.afb_hits_on)
+            hits = count_hits([d + vs for d in dice], unit.afb_hits_on)
             total += hits
             # Modyfikatory combat (Fragile) nie dotyczą AFB (F_jol_nar): przerzut liczy bez nich.
-            entry = _roll_entry(unit, dice, unit.afb_hits_on, hits, modifier=0)
+            entry = _roll_entry(unit, dice, unit.afb_hits_on, hits, modifier=vs)
             if extra:
                 entry["extraDice"] = extra
             entries.append(entry)
@@ -590,9 +594,9 @@ def resolve_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -
             if unit.champion_afb_hits_on is None or unit.count <= 0:
                 continue
             new_state, dice = roll_dice(new_state, unit.champion_afb_dice)
-            hits = count_hits(dice, unit.champion_afb_hits_on)
+            hits = count_hits([d + vs for d in dice], unit.champion_afb_hits_on)
             total += hits
-            entry = _roll_entry(unit, dice, unit.champion_afb_hits_on, hits, modifier=0)
+            entry = _roll_entry(unit, dice, unit.champion_afb_hits_on, hits, modifier=vs)
             entry["name"] = _champion_name(unit)
             entries.append(entry)
         # Quietus shuts down granted unit abilities too (R_abilities notes/12.1, 62.28).

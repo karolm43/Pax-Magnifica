@@ -147,8 +147,13 @@ def score_objective(
         )
         assert new_state.status is not None
         new_state.status.scored_secret.append(player_id)
+    elif kind == "plot":
+        # Plots Within Plots (RULES.md 62.30): another player's secret, outside both limits.
+        new_state = objectives.score_foreign_secret(
+            state, registry, grid, player_id, objective_id, payment
+        )
     else:
-        raise ValueError(f"Unknown objective kind: {kind!r} (expected public/secret).")
+        raise ValueError(f"Unknown objective kind: {kind!r} (expected public/secret/plot).")
     assert new_state.status is not None
     _log(
         new_state.status,

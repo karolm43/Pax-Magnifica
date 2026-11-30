@@ -121,6 +121,13 @@ class ActivityFact(BaseModel):
     # "structures_landed" (Miniaturization / Nano-Link: value = planet, position = system, detail =
     # "space" or the source system, delta = structures), "last_dispatch" (value = destroyed unit
     # type, detail = its owner, position = system).
+    # Firmament / Obsidian (RULES.md 62.30): "plot_placed" (player_id = Firmament, value = plot
+    # number, detail = player whose control token is on it), "plot_token" (another token on plot
+    # ``value``: detail = that player), "plot_secret" (Plots Within Plots: value = objective,
+    # detail = the player who scored it), "plot_revealed" (value = plot card id, delta = number),
+    # "faction_flipped" (value = new faction, detail = previous faction, position = home system),
+    # "obsidian_fx" (value = system, detail = "obsidian_orchestra" / "obsidian_marionette" /
+    # "obsidian_seethe" - board effects of The Blade's Orchestra and Seethe).
     # NOWY skutek gry => dopisz tu fakt i jego opis w ``describeActivity.tsx``.
     type: str
     # Czyj skutek; None dla zdarzeń talii/stołu bez jednego właściciela.
@@ -1002,6 +1009,63 @@ def _ralnel_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     return facts
 
 
+# Board effects of the Obsidian (``hooks/factions/firmament``, RULES.md 62.30): the effect's
+# ``areas`` = {position: "obsidian_orchestra" | "obsidian_marionette" | "obsidian_seethe"}.
+ORCHESTRA_EFFECT = "abilities:bladesorchestra"
+SEETHE_EFFECT = "plots:seethe"
+
+
+def _plot_facts(before: GameState, after: GameState) -> list[ActivityFact]:
+    """Plot cards placed / tokens added / revealed, Plots Within Plots scores and a faction flip
+    (Firmament -> Obsidian, RULES.md 62.30) - public parts only (a facedown plot has no id)."""
+    facts: list[ActivityFact] = []
+    for pid, player in after.players.items():
+        old_player = before.players.get(pid)
+        old_cards = {c.identifier: c for c in (old_player.plots if old_player else [])}
+        for card in player.plots:
+            old = old_cards.get(card.identifier)
+            if old is None:
+                facts.append(ActivityFact(type="plot_placed", player_id=pid,
+                                          value=str(card.identifier),
+                                          detail=card.tokens[0] if card.tokens else None))
+                extra = card.tokens[1:]
+            else:
+                extra = [t for t in card.tokens if t not in old.tokens]
+            facts.extend(
+                ActivityFact(type="plot_token", player_id=pid, value=str(card.identifier),
+                             detail=token)
+                for token in extra
+            )
+            if card.plot is not None and (old is None or old.plot is None):
+                facts.append(ActivityFact(type="plot_revealed", player_id=pid, value=card.plot,
+                                          delta=card.identifier))
+        if old_player is not None and old_player.faction and player.faction and (
+            old_player.faction != player.faction
+        ):
+            facts.append(ActivityFact(type="faction_flipped", player_id=pid,
+                                      value=player.faction, detail=old_player.faction,
+                                      position=player.home_position))
+    known = {effect.id for effect in before.active_effects}
+    for effect in after.active_effects:
+        if effect.id in known or effect.key not in (ORCHESTRA_EFFECT, SEETHE_EFFECT):
+            continue
+        facts.extend(
+            ActivityFact(type="obsidian_fx", player_id=effect.owner, value=str(position),
+                         detail=str(detail))
+            for position, detail in sorted(dict(effect.data.get("areas") or {}).items())
+        )
+    for objective, scorers in after.objectives.plot_scored.items():
+        old_scorers = before.objectives.plot_scored.get(objective, [])
+        for pid in scorers:
+            if pid in old_scorers:
+                continue
+            owner = next((o for o, p in after.players.items() if objective in p.scored_secrets),
+                         None)
+            facts.append(ActivityFact(type="plot_secret", player_id=pid, value=objective,
+                                      detail=owner))
+    return facts
+
+
 def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     """Skutki wspólne dla stołu: prawa, przyczepione karty, cele publiczne, żetony, mówca."""
     facts: list[ActivityFact] = []
@@ -1041,6 +1105,7 @@ def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     facts.extend(_galvanize_facts(before, after))
     facts.extend(_breach_facts(before, after))
     facts.extend(_ralnel_facts(before, after))
+    facts.extend(_plot_facts(before, after))
     for objective, scorers in after.objectives.scored.items():
         old_scorers = before.objectives.scored.get(objective, [])
         for pid in set(scorers):

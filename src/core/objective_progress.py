@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 from src.core import coexistence, command_tokens, payment, production, ship_roles
 from src.core.faction_setup import OFF_BOARD_HOME
@@ -86,6 +87,8 @@ class View:
     registry: StaticDataRegistry
     grid: HexGrid
     pid: str
+    # A SECRET objective is checked: Captain Aroz' planets count as controlled (RULES.md 62.30).
+    secret: bool = False
     player: PlayerState = field(init=False)
     homes: dict[str, str] = field(init=False)  # player_id -> pozycja systemu domowego
     # Planety punktowane (bez stacji kosmicznych): kontrolowane + te, na których gracz koegzystuje
@@ -136,6 +139,19 @@ class View:
                     self.controlled.append(planet_id)
                     self.owned.append(planet_id)
                 elif coexistence.is_coexisting(self.state, position, planet_id, self.pid):
+                    self.owned.append(planet_id)
+        if self.secret:
+            # Captain Aroz: planets treated as controlled - only for scoring secret objectives
+            # (F_firmament captain-aroz 1-3; the real controller still counts them too).
+            from src.core import rules_hooks  # local: a light module, avoids a cycle
+
+            extra = rules_hooks.forbidden(
+                rules_hooks.POINT_OBJECTIVES_SECRET_PLANETS, self.state, self.pid
+            )
+            for planet_id in sorted(extra):
+                if planet_id in self.planet_pos and planet_id not in self.owned and (
+                    self._counts_as_planet(planet_id)
+                ):
                     self.owned.append(planet_id)
         # Planet cards outside any system (Custodia Vigilia - F_keleres custodia-vigilia 5).
         for planet_id, owner in self.state.offboard_planets.items():
@@ -773,7 +789,16 @@ def progress(
         return None
     if player_id not in state.players:
         return 0
-    return _PROGRESS[objective_id](View(state, registry, grid, player_id))
+    secret = objective_id in _secret_ids(registry)
+    return _PROGRESS[objective_id](View(state, registry, grid, player_id, secret=secret))
+
+
+@lru_cache(maxsize=4)
+def _secret_ids(registry: StaticDataRegistry) -> frozenset[str]:
+    """Ids of the secret objective deck (data: ``DeckDef`` of type ``secret_objective``)."""
+    from src.core import objectives  # local: objectives imports this module
+
+    return frozenset(objectives.deck_card_ids(registry, "secret_objective"))
 
 
 def evaluate(

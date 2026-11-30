@@ -406,7 +406,7 @@ def researchable_techs(
     planets = specialty_planets(sim, registry, player_id)
     result: list[TechnologyDef] = []
     for tech in tech_pool(sim, registry, player_id).values():
-        if tech.id in owned:
+        if tech.id in owned or is_unresearchable(tech):
             continue
         missing = missing_prerequisites(sim, registry, player_id, tech)
         if not missing or _remaining_after_skips(sim, player_id, tech, missing, planets) <= 0:
@@ -552,6 +552,8 @@ def plan_research(
         raise ValueError(f"Unknown technology: {tech_id}")
     if tech_id in player.technologies and not research_replaced(state, player_id):
         raise ValueError(f"You already own {tech.name}.")
+    if is_unresearchable(tech):
+        raise ValueError(f"{tech.name} cannot be researched.")
     if len(set(skips)) != len(skips):
         raise ValueError("The same skip was selected twice.")
 
@@ -755,6 +757,23 @@ def replace_technology(state: GameState, player_id: str, old: str, new: str) -> 
         raise ValueError("That technology is not in your technology deck.")
     return_technology(state, player_id, old)
     player.technologies = [*player.technologies, new]
+
+
+def flip_technology(state: GameState, player_id: str, old: str, new: str) -> None:
+    """Flips a double-sided technology card (Planesplitter / Neural Parasite, RULES.md 62.30):
+    the same card, other side - neither gained nor researched (no ``TECHNOLOGY_GAINED``); the
+    exhausted state stays with the card. MUTATES ``state``; nothing when ``old`` is not owned."""
+    player = state.players[player_id]
+    if old not in player.technologies:
+        return
+    player.technologies = [new if t == old else t for t in player.technologies]
+    exhaust.flip_exhausted_technology(state, player_id, old, new)
+
+
+def is_unresearchable(tech: TechnologyDef) -> bool:
+    """The card text forbids researching it ("This technology cannot be researched." - only
+    "gain" effects give it, F_firmament x-neural-parasite 1, x-planesplitter 5)."""
+    return "cannot be researched" in (tech.text or "").lower()
 
 
 def purge_from_deck(state: GameState, player_id: str, tech_id: str) -> None:
@@ -1220,6 +1239,8 @@ def tree_view(
         missing = missing_prerequisites(state, registry, player_id, tech)
         if tech.id in player.technologies:
             status = "exhausted" if tech.id in player.exhausted_technologies else "owned"
+        elif is_unresearchable(tech):
+            status = "locked"  # only "gain" effects give it (RULES.md 62.30)
         elif not missing:
             status = "available"
         elif not (shown := _after_free_ignores(state, player_id, tech, missing, planets)):

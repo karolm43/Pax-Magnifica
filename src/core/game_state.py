@@ -351,6 +351,10 @@ class ObjectivesState(BaseModel):
     scored: dict[str, list[str]] = Field(default_factory=dict)
     custom_points: dict[str, int] = Field(default_factory=dict)
     point_sources: dict[str, dict[str, int]] = Field(default_factory=dict)
+    # Plots Within Plots (RULES.md 62.30): ``{secret objective: [players]}`` - the Firmament's
+    # control token on another player's scored secret (scored without a victory point; it cannot
+    # be scored again - C_agendas classified-document-leaks 8).
+    plot_scored: dict[str, list[str]] = Field(default_factory=dict)
 
 
 class DecksState(BaseModel):
@@ -478,6 +482,22 @@ class ReactionPrefs(BaseModel):
     watch: PassDeclaration | None = None
 
 
+class PlotCard(BaseModel):
+    """A Firmament plot card in the play area (RULES.md 62.30) - public part only.
+
+    ``identifier`` = the number on its back (placement order, 1..5); ``tokens`` = players whose
+    control tokens lie on it (the puppeted players of the Obsidian's Marionettes); ``plot`` = the
+    card id once it is revealed (The Blade's Orchestra). While it lies facedown its identity is
+    only in the owner's ``PlayerPrivateState.plot_identities``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    identifier: int
+    tokens: list[str] = Field(default_factory=list)
+    plot: str | None = None
+
+
 class ClaimableObjective(BaseModel):
     """An action/agenda-phase objective whose condition the player has just met (RULES.md 41.5).
 
@@ -533,6 +553,11 @@ class PlayerPrivateState(BaseModel):
     # nobody else learns that the holder met a condition until they score it. Not counted in
     # ``hidden_card_counts`` (``visibility``): even their number would reveal a held secret.
     claimable_objectives: list[ClaimableObjective] = Field(default_factory=list)
+    # The Firmament's plot cards (RULES.md 62.30): still in the hand, and the identity of each
+    # facedown plot in the play area (``{identifier: plot id}``) - hidden information
+    # (F_firmament plots-within-plots/4). Changed only by ``core/plots.py``.
+    plot_hand: list[str] = Field(default_factory=list)
+    plot_identities: dict[str, str] = Field(default_factory=dict)
 
 
 class SetupStage(StrEnum):
@@ -600,6 +625,9 @@ class PlayerState(BaseModel):
     # Action cards lying on Data Skimmer (RULES.md 62.29): public, NOT in the discard pile
     # (F_ral_nel data-skimmer/3), not in the hand. Only ``card_draw`` puts cards here.
     skimmed_action_cards: list[str] = Field(default_factory=list)
+    # Plot cards in the Firmament / Obsidian play area (RULES.md 62.30): public seats and control
+    # tokens; the identity of a facedown plot stays private. Changed only by ``core/plots.py``.
+    plots: list[PlotCard] = Field(default_factory=list)
 
     victory_points: int = 0
     trade_goods: int = 0

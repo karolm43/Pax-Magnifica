@@ -43,6 +43,31 @@ def transfer(state: GameState, giver_id: str, receiver_id: str, note_id: str) ->
     promissory_play.on_received(state, receiver_id, note_id)
 
 
+def gain_into_hand(state: GameState, player_id: str, note_id: str) -> None:
+    """A note enters the game into its owner's hand (a faction coming into play - the Obsidian's
+    Malevolency, RULES.md 62.30). Nothing when someone already holds it."""
+    held = any(
+        note_id in p.private.promissory_notes or note_id in p.promissory_notes_in_play
+        for p in state.players.values()
+    )
+    if not held:
+        state.players[player_id].private.promissory_notes.append(note_id)
+
+
+def purge_everywhere(state: GameState, note_id: str) -> None:
+    """The note leaves the game from any hand or play area (a faction purged - the Firmament's
+    Black Ops, RULES.md 62.30)."""
+    for player in state.players.values():
+        if note_id in player.private.promissory_notes:
+            player.private.promissory_notes.remove(note_id)
+        if note_id in player.promissory_notes_in_play:
+            player.promissory_notes_in_play = [
+                n for n in player.promissory_notes_in_play if n != note_id
+            ]
+    if note_id not in state.decks.purged:
+        state.decks.purged.append(note_id)
+
+
 def can_receive(state: GameState, receiver_id: str, note_id: str) -> bool:
     """Whether ``receiver_id`` may be given ``note_id`` - hook FORBID ``promissory.cannot_receive``
     (templates; Hubris forbids other players' Alliance notes, RULES.md 62.23)."""

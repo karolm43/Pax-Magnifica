@@ -59,6 +59,7 @@ PUBLIC_FIELDS: frozenset[str] = frozenset(
         "breakthrough_unlocked",
         "breakthrough_exhausted",
         "breakthrough_tg",
+        "plots",
         "promissory_notes_in_play",
         "scored_secrets",
         "relic_fragments",

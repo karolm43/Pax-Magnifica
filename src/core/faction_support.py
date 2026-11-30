@@ -16,6 +16,8 @@ from functools import cache
 # is the family, the ids are the variants (Council Keleres, RULES.md 62.25).
 MODULE_VARIANTS: dict[str, tuple[str, ...]] = {
     "keleres": ("keleresa", "keleresm", "keleresx"),
+    # The Firmament becomes the Obsidian mid-game (RULES.md 62.30).
+    "firmament": ("firmament", "obsidian"),
 }
 
 

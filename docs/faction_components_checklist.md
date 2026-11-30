@@ -526,7 +526,7 @@ Odfiltrowano jednostki bazowe i efekty wyłącznie na siebie. Zaznacz [x] przy w
 - [ ] **[flagship] D.W.S. Luminous** (deepwrought_flagship) — This ship can move through systems that contain your units, even if other players' units are present; if it would, apply +1 to its move value for each of those systems.
 - [ ] **[mech] Eanautic** (deepwrought_mech) — When another player activates this system, if this unit is coexisting, you may move it and any of your infantry on its planet to a planet you control in your home system.
 
-## The Firmament (firmament) [NIEZAIMPLEMENTOWANA]
+## The Firmament (firmament)
 
 ### Umiejętności (Abilities)
 - [ ] **Plots Within Plots** (plotsplots) — You can score secret objectives already scored by other players if you fulfill their requirements; this does not count against your secret objective limit or the number you can score in a round.
@@ -543,7 +543,7 @@ Odfiltrowano jednostki bazowe i efekty wyłącznie na siebie. Zaznacz [x] przy w
 - [ ] **[flagship] Heaven's Eye** (firmament_flagship) — If the active system contains units that belong to a player who has a control token on 1 of your plots, apply +1 to this ship's move value and repair it at the end of every combat round.
 - [ ] **[mech] Viper EX-23** (firmament_mech) — When ground forces are committed to this planet, you may choose for your units to coexist, if they were not already. Flip this card if your faction becomes the Obsidian.
 
-## The Obsidian (obsidian) [NIEZAIMPLEMENTOWANA]
+## The Obsidian (obsidian)
 
 ### Umiejętności (Abilities)
 - [ ] **Marionettes** (marionettes) — The player or players whose control tokens are on each plot card are the puppeted players for that plot.

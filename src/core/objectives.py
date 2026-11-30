@@ -226,6 +226,11 @@ def make_secret_public(state: GameState, objective_id: str) -> None:
         state.objectives.revealed.append(objective_id)
     if not has_scored_public(state, owner, objective_id):
         record_public_score(state, owner, objective_id)
+    # C_agendas classified-document-leaks 8: a Firmament control token on the secret means that
+    # player cannot score it again - recorded as a scorer, without a victory point.
+    for scorer in state.objectives.plot_scored.get(objective_id, []):
+        if not has_scored_public(state, scorer, objective_id):
+            record_public_score(state, scorer, objective_id)
     triggers.fire(
         state, GameEvent.OBJECTIVE_REVEALED, Moment.AFTER, ctx={"objective": objective_id}
     )
@@ -421,6 +426,109 @@ def scoreable_secret_objectives(
         ):
             result.append(objective_id)
     return result
+
+
+# --- Plots Within Plots (RULES.md 62.30) ------------------------------------------------------
+
+
+def foreign_secret_owner(
+    state: GameState, registry: StaticDataRegistry, player_id: str, objective_id: str
+) -> str | None:
+    """The OTHER player who scored ``objective_id`` as a secret, when ``player_id`` may score it
+    too (PERMIT ``objectives.foreign_secrets`` - Plots Within Plots) and has not yet (their
+    control token is not on it). ``None`` = not a foreign secret they may score."""
+    if objective_def(registry, objective_id) is None:
+        return None
+    if from_plots_scored(state, player_id, objective_id):
+        return None
+    owner = next(
+        (pid for pid, p in sorted(state.players.items())
+         if pid != player_id and objective_id in p.scored_secrets),
+        None,
+    )
+    if owner is None:
+        return None
+    if not rules_hooks.permits(
+        rules_hooks.POINT_OBJECTIVES_FOREIGN_SECRETS, state, player_id,
+        {"objective": objective_id, "owner": owner},
+    ):
+        return None
+    return owner
+
+
+def from_plots_scored(state: GameState, player_id: str, objective_id: str) -> bool:
+    return player_id in state.objectives.plot_scored.get(objective_id, [])
+
+
+def scoreable_foreign_secrets(
+    state: GameState, registry: StaticDataRegistry, grid: HexGrid, player_id: str
+) -> list[str]:
+    """Status-phase secrets of other players the player may score now (requirements met)."""
+    found: list[str] = []
+    for objective_id in foreign_secret_options(state, registry, player_id):
+        if evaluate(state, registry, grid, player_id, objective_id)[2]:
+            found.append(objective_id)
+    return found
+
+
+def foreign_secret_options(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[str]:
+    """Status-phase secrets of other players the player could score (requirements unchecked)."""
+    found: list[str] = []
+    for other_id, other in sorted(state.players.items()):
+        if other_id == player_id:
+            continue
+        for objective_id in other.scored_secrets:
+            definition = objective_def(registry, objective_id)
+            if definition is None or definition.phase != STATUS_PHASE_LABEL:
+                continue
+            if foreign_secret_owner(state, registry, player_id, objective_id) is not None:
+                found.append(objective_id)
+    return found
+
+
+def record_foreign_secret(
+    state: GameState, player_id: str, objective_id: str, owner_id: str
+) -> None:
+    """The player's control token goes onto another player's scored secret - no victory point;
+    "When you score another player's secret objective" fires (OBJECTIVE_SCORED, ``foreign``)."""
+    scorers = state.objectives.plot_scored.get(objective_id, [])
+    state.objectives.plot_scored = {
+        **state.objectives.plot_scored, objective_id: [*scorers, player_id]
+    }
+    triggers.fire(
+        state, GameEvent.OBJECTIVE_SCORED, Moment.AFTER, subject=player_id,
+        ctx={"player": player_id, "objective": objective_id, "secret": "true",
+             "foreign": owner_id},
+    )
+
+
+def score_foreign_secret(
+    state: GameState,
+    registry: StaticDataRegistry,
+    grid: HexGrid,
+    player_id: str,
+    objective_id: str,
+    payment: ObjectivePayment | None = None,
+) -> GameState:
+    """Plots Within Plots: score another player's status-phase secret (requirements, "Spend…"
+    costs paid; no VP, no secret limit, no per-phase limit). Returns a NEW state.
+
+    Raises:
+        ValueError: Not a foreign secret the player may score, not a status-phase objective, or
+            its requirements are not met.
+    """
+    owner = foreign_secret_owner(state, registry, player_id, objective_id)
+    if owner is None:
+        raise ValueError("You cannot score that secret objective.")
+    definition = objective_def(registry, objective_id)
+    if definition is None or definition.phase != STATUS_PHASE_LABEL:
+        raise ValueError("This secret objective is not scored in the status phase.")
+    _ensure_requirements(state, registry, grid, player_id, objective_id)
+    new_state = pay_for_objective(state, registry, grid, player_id, objective_id, payment)
+    record_foreign_secret(new_state, player_id, objective_id, owner)
+    return new_state
 
 
 def _name(registry: StaticDataRegistry, objective_id: str) -> str:

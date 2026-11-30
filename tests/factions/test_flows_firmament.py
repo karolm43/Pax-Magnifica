@@ -1,0 +1,248 @@
+"""The Firmament / The Obsidian through the real API (RULES.md 62.30): what the player sees.
+
+Harness: ``flow_harness.Flow`` (new game, God-Mode situation, real endpoints).
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from src.core import rules_hooks
+from src.core.registry import StaticDataRegistry
+from tests.factions.flow_harness import Flow, Json, covers
+
+WEB_DATA = "/api/public/game/g/web-data"
+
+
+@pytest.fixture(scope="module")
+def registry() -> StaticDataRegistry:
+    reg = StaticDataRegistry()
+    rules_hooks.bind_registry(reg)
+    return reg
+
+
+def _facts(flow: Flow) -> list[Json]:
+    feed = flow.client.get("/history/activity").json()
+    return [f for e in feed["entries"] for f in e["activity"]["facts"]]
+
+
+def _me(flow: Flow) -> Json:
+    return flow.state()["players"][flow.me]  # type: ignore[no-any-return]
+
+
+def _web_player(flow: Flow, faction: str, viewer: str | None = None) -> Json:
+    params = {"viewer": viewer} if viewer else None
+    players = flow.client.get(WEB_DATA, params=params).json()["playerData"]
+    return next(p for p in players if p["faction"] == faction)
+
+
+def _with_plot(flow: Flow, plot: str = "assail") -> None:
+    """A plot in the Firmament play area with the rival's token (God-Mode)."""
+    def put(p: Json) -> None:
+        p["private"]["plot_hand"] = [x for x in p["private"]["plot_hand"] if x != plot]
+        p["private"]["plot_identities"] = {"1": plot}
+        p["plots"] = [{"identifier": 1, "tokens": [flow.other], "plot": None}]
+
+    flow.player(put)
+
+
+def test_the_firmament_starts_with_hidden_plot_cards(registry: StaticDataRegistry) -> None:
+    flow = Flow(registry, "firmament")
+    assert sorted(_me(flow)["private"]["plot_hand"]) == [
+        "assail", "enervate", "extract", "seethe", "siphon"]
+    _with_plot(flow, "seethe")
+    mine = _web_player(flow, "firmament")
+    assert mine["plotCards"][0]["factions"] == ["sol"]
+
+
+@covers("leaders:firmamenthero")
+def test_sharsiss_places_a_plot(registry: StaticDataRegistry) -> None:
+    flow = Flow(registry, "firmament")
+    flow.player(lambda p: p["leader_states"].__setitem__("firmamenthero", "unlocked"))
+    flow.use("leader", "firmamenthero", {"plot": "siphon", "player": flow.other})
+    me = _me(flow)
+    assert me["plots"][0]["tokens"] == [flow.other]
+    assert me["leader_states"]["firmamenthero"] == "purged"
+    facts = _facts(flow)
+    assert any(f["type"] == "plot_placed" and f["detail"] == flow.other for f in facts)
+    assert any(f["type"] == "area" and f["detail"] == "firmament_coil" for f in facts)
+
+
+@covers("abilities:puppetsoftheblade")
+def test_puppets_of_the_blade_flips_to_the_obsidian(registry: StaticDataRegistry) -> None:
+    flow = Flow(registry, "firmament")
+    _with_plot(flow, "assail")
+    flow.use("ability", "puppetsoftheblade")
+    me = _me(flow)
+    assert me["faction"] == "obsidian"
+    assert me["plots"][0]["plot"] == "assail"
+    assert "malevolency" in me["private"]["promissory_notes"]
+    home = flow.state()["systems"][flow.home]
+    assert home["system_id"] == "96b"
+    assert set(home["planet_owners"]) == {"cronoshollow", "tallinhollow"}
+    facts = _facts(flow)
+    assert any(f["type"] == "faction_flipped" and f["value"] == "obsidian" for f in facts)
+    assert any(f["type"] == "plot_revealed" and f["value"] == "assail" for f in facts)
+    assert any(f["type"] == "obsidian_fx" and f["value"] == flow.home
+               and f["detail"] == "obsidian_orchestra" for f in facts)
+    assert any(f["type"] == "obsidian_fx" and f["value"] == flow.other_home
+               and f["detail"] == "obsidian_marionette" for f in facts)
+    assert not any(f["type"] == "leader" for f in facts)  # no hero cinematic at the flip
+    web = _web_player(flow, "obsidian")
+    assert web["plotCards"][0]["revealed"] and web["plotCards"][0]["plotAlias"] == "assail"
+
+
+@covers("leaders:obsidianhero")
+def test_sharsiss_hollow_readies_the_planets(registry: StaticDataRegistry) -> None:
+    flow = Flow(registry, "firmament")
+    _with_plot(flow)
+    flow.use("ability", "puppetsoftheblade")
+    flow.edit(active=flow.me)
+    flow.player(lambda p: p.update(
+        exhausted_planets=list(p["controlled_planets"]),
+        leader_states={**p["leader_states"], "obsidianhero": "unlocked"},
+        took_action_this_turn=False, actions_this_turn=0))
+    flow.use("leader", "obsidianhero")
+    me = _me(flow)
+    assert me["exhausted_planets"] == []
+    assert me["leader_states"]["obsidianhero"] == "purged"
+
+
+@covers("promissory_notes:blackops")
+def test_black_ops_given_in_a_transaction(registry: StaticDataRegistry) -> None:
+    flow = Flow(registry, "firmament")
+    flow.space(flow.other_home, flow.me, {"destroyer": 1})  # neighbours
+    tg = flow.state()["players"][flow.other]["trade_goods"]
+    flow.transact(give={"promissory_note": "blackops"})
+    flow.accept("Place a plot card", {"plot": "extract"})
+    flow.accept("Black Ops", {"pools": ["tactical", "fleet"]}, pid=flow.other)
+    state = flow.state()
+    assert state["players"][flow.other]["trade_goods"] == tg + 2
+    assert "blackops" not in state["players"][flow.other]["private"]["promissory_notes"]
+    assert state["players"][flow.me]["plots"][0]["tokens"] == [flow.other]
+
+
+@covers("promissory_notes:malevolency")
+def test_malevolency_at_the_end_of_a_tactical_action(registry: StaticDataRegistry) -> None:
+    flow = Flow(registry, "firmament")
+    _with_plot(flow)
+    flow.use("ability", "puppetsoftheblade")
+    target, _near = flow.plain_pair()
+    flow.edit(active=flow.other)
+    flow.player(lambda p: p.update(trade_goods=1), flow.other)
+    note = flow.give_note("malevolency", flow.other)
+    flow.space(target, flow.other, {"destroyer": 1})
+    flow.space(flow.other_home, flow.me, {"destroyer": 1})  # neighbours
+    flow.activate(target)
+    flow.post("/tactical/end")
+    row = flow.notes_playable(flow.other)[note]
+    assert row["playable"], str(row)[:600]
+    flow.play_note(flow.other, note, {"player": flow.me, "planets": [], "trade_goods": 1})
+    assert note in _me(flow)["private"]["promissory_notes"]
+
+
+def _values(offer: Json, key: str) -> list[str]:
+    return [o["value"] for i in offer["inputs"] if i["key"] == key for o in i["options"]]
+
+
+def _obsidian_flow(registry: StaticDataRegistry) -> Flow:
+    flow = Flow(registry, "firmament")
+    _with_plot(flow)
+    flow.use("ability", "puppetsoftheblade")
+    flow.decline_all()
+    flow.edit(active=flow.me)
+    flow.player(lambda p: p.update(took_action_this_turn=False, actions_this_turn=0))
+    return flow
+
+
+@covers("breakthroughs:firmamentbt", "technologies:parasite-firm")
+def test_sowing_and_neural_parasite_at_the_start_of_the_status_phase(
+    registry: StaticDataRegistry,
+) -> None:
+    flow = Flow(registry, "firmament")
+    flow.player(lambda p: p.update(breakthrough_unlocked=True, trade_goods=4,
+                                   technologies=[*p["technologies"], "parasite-firm"]))
+    flow.to_status()
+    flow.accept("The Sowing", {"amount": 3})
+    planet = _values(flow.offer("Neural Parasite"), "planet")[0]
+    before = flow.state()["systems"][flow.home]["planet_units"][planet][flow.me]["infantry"]
+    flow.accept("Neural Parasite", {"planet": planet})
+    state = flow.state()
+    assert state["players"][flow.me]["breakthrough_tg"] == 3
+    assert state["systems"][flow.home]["planet_units"][planet][flow.me]["infantry"] == before + 1
+
+
+@covers("leaders:firmamentagent")
+def test_myru_vos_when_a_rival_moves(registry: StaticDataRegistry) -> None:
+    flow = Flow(registry, "firmament")
+    target, near = flow.plain_pair()
+    flow.space(near, flow.other, {"cruiser": 1})
+    flow.edit(active=flow.other)
+    flow.activate(target)
+    flow.accept("Myru Vos")
+    state = flow.state()
+    assert state["players"][flow.me]["leader_states"].get("firmamentagent") == "exhausted"
+    assert any(e["key"] == "leaders:firmamentagent:moving" and e["owner"] == flow.other
+               for e in state["active_effects"])
+
+
+@covers("units:firmament_mech")
+def test_viper_lets_the_defender_coexist(registry: StaticDataRegistry) -> None:
+    flow = Flow(registry, "firmament")
+    target = flow.planets(flow.home)[0]
+
+    def setup(s: Json) -> None:
+        system = s["systems"][flow.home]
+        system["planet_units"][target] = {flow.me: {"mech": 1}}
+        system["space_units"] = {flow.other: {"carrier": 1, "infantry": 2}}
+
+    flow.edit(setup, active=flow.other)
+    flow.player(lambda p: p["leader_states"].__setitem__("firmamentagent", "exhausted"))
+    flow.activate(flow.home)
+    flow.to_step("INVASION")
+    for _ in range(6):
+        if (flow.state().get("invasion") or {}).get("phase") == "COMMIT":
+            break
+        flow.post("/tactical/invasion/next", ok=False)
+    flow.post("/tactical/invasion/commit", {"commits": [
+        {"planet": target, "baseType": "infantry", "count": 2}]})
+    flow.accept("Viper EX-23", {"choice": "coexist"})
+    assert flow.me in flow.state()["systems"][flow.home]["coexisting"].get(target, [])
+
+
+@covers("technologies:planesplitter-obs")
+def test_planesplitter_when_the_strategy_card_is_played(registry: StaticDataRegistry) -> None:
+    flow = _obsidian_flow(registry)
+    target, near = flow.plain_pair()
+    flow.player(lambda p: p.update(technologies=[*p["technologies"], "planesplitter-obs"]))
+    flow.space(near, flow.me, {"destroyer": 1})
+    flow.edit(lambda s: s["systems"][flow.other_home].__setitem__("ingress_token", True))
+    card = _me(flow)["strategy_cards"][0]
+    flow.post("/strategy/play", {"player_id": flow.me, "initiative": card}, ok=False)
+    flow.accept("Planesplitter", {"from": flow.other_home, "to": target})
+    assert flow.state()["systems"][target]["ingress_token"]
+
+
+@covers("technologies:parasite-obs")
+def test_obsidian_neural_parasite_at_the_start_of_the_turn(registry: StaticDataRegistry) -> None:
+    flow = _obsidian_flow(registry)
+    flow.player(lambda p: p.update(technologies=[*p["technologies"], "parasite-obs"]))
+    near = flow.neighbor_of(flow.home)
+    flow.space(near, flow.other, {"carrier": 1, "infantry": 2})
+    flow.edit(active=flow.other)
+    flow.player(lambda p: p.update(took_action_this_turn=True), flow.other)
+    flow.end_turn(flow.other)
+    offer = flow.offer("Neural Parasite")
+    flow.accept("Neural Parasite", {"unit": _values(offer, "unit")[0]})
+    assert flow.state()["systems"][near]["space_units"][flow.other]["infantry"] == 1
+
+
+@covers("leaders:obsidianagent")
+def test_vos_hollow_during_a_space_combat(registry: StaticDataRegistry) -> None:
+    flow = _obsidian_flow(registry)
+    flow.space_combat({"destroyer": 3}, {"destroyer": 3})
+    flow.fight(stop=lambda: flow.has_offer("Vos Hollow"))
+    if not flow.has_offer("Vos Hollow"):
+        pytest.skip("No ship was destroyed with this seed.")
+    flow.accept("Vos Hollow")
+    assert _me(flow)["leader_states"].get("obsidianagent") == "exhausted"

@@ -125,6 +125,18 @@ class CombatUnit:
         return round(self.total_dice * chance, 2)
 
 
+def _opponent(state: GameState, player_id: str) -> str | None:
+    """The other side of the ongoing combat (``None`` outside a combat)."""
+    combat = state.active_combat
+    if combat is None:
+        return None
+    if player_id == combat.attacker:
+        return combat.defender
+    if player_id == combat.defender:
+        return combat.attacker
+    return None
+
+
 def _zone(kind: str, planet: str | None) -> str:
     return "space" if kind == "space" else (planet or "")
 
@@ -231,7 +243,7 @@ def combat_units(
         }
         modifier = terrain_modifier + rules_hooks.modify(
             rules_hooks.POINT_COMBAT_ROLL_MODIFIER, state, player_id, 0, hook_ctx
-        )
+        ) + rules_hooks.roll_vs(state, player_id, _opponent(state, player_id), "combat")
         extra_dice = rules_hooks.modify(
             rules_hooks.POINT_COMBAT_EXTRA_DICE, state, player_id, 0, hook_ctx
         )

@@ -224,7 +224,17 @@ def gain_commodities(state: GameState, player_id: str, amount: int) -> int:
         raise ValueError("The amount of commodities to gain cannot be negative.")
     gained = min(amount, commodity_gap(state, player_id))
     _player(state, player_id).commodities += gained
+    _announce_gain(state, player_id, gained)
     return gained
+
+
+def _announce_gain(state: GameState, player_id: str, gained: int) -> None:
+    """"When <player> gains commodities" (Siphon, RULES.md 62.30) - only a real gain."""
+    if gained > 0:
+        triggers.fire(
+            state, GameEvent.COMMODITIES_GAINED, Moment.AFTER, subject=player_id,
+            ctx={"player": player_id, "amount": gained},
+        )
 
 
 def replenish_commodities(state: GameState, player_id: str, *, open_window: bool = True) -> None:
@@ -234,7 +244,9 @@ def replenish_commodities(state: GameState, player_id: str, *, open_window: bool
     własnego okna - czekają w oknie secondary karty strategii (primary Trade, RULES.md 62.9).
     """
     player = _player(state, player_id)
+    before = player.commodities
     player.commodities = max(player.commodities, commodity_value(state, player_id))
+    _announce_gain(state, player_id, player.commodities - before)
     state.replenish_seq = {
         **state.replenish_seq, player_id: state.replenish_seq.get(player_id, 0) + 1
     }

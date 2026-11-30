@@ -530,6 +530,20 @@ def _build_player_data(
                 "heroShips": {bt: n for bt, n in sorted(player.hero_ships.items()) if n > 0},
                 # Action cards on Data Skimmer (RULES.md 62.29) - public.
                 "skimmedActionCards": list(player.skimmed_action_cards),
+                # Plot cards (RULES.md 62.30): seats + control tokens (factions) are public; the
+                # card id only once revealed - or for the owner (projection keeps the identities).
+                "plotCards": [
+                    {
+                        "identifier": card.identifier,
+                        "factions": [entity_keys.get(t, t) for t in card.tokens],
+                        "plotAlias": card.plot
+                        or player.private.plot_identities.get(str(card.identifier)),
+                        "revealed": card.plot is not None,
+                    }
+                    for card in player.plots
+                ],
+                # Plot cards still in the owner's hand (hidden: empty for other viewers).
+                "plotHand": list(player.private.plot_hand),
                 "exhaustedRelics": [r for r in player.exhausted_relics if r in player.relics],
                 # Karty zdolności legendarnych planet gracza (RULES.md 60): tekst z assetów, rodzaj
                 # (ACTION = przycisk w akcji komponentu, reszta = oferty w oknie decyzji).

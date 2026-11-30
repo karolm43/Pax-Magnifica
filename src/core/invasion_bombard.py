@@ -117,7 +117,7 @@ def bombard_modifier(state: GameState, planet: str) -> int:
     return rules_hooks.modify(
         rules_hooks.POINT_BOMBARDMENT_ROLL_MODIFIER, state, owner, 0,
         {"planet": planet, "attacker": inv.attacker},
-    )
+    ) + rules_hooks.roll_vs(state, inv.attacker, owner, "bombardment")  # Assail (62.30)
 
 
 def bombard_groups(state: GameState, registry: StaticDataRegistry) -> list[BombardGroup]:

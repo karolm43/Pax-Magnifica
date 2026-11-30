@@ -181,6 +181,12 @@ def build_status_payload(
     return {
         "publicOptions": {pid: public_options(pid) for pid in state.players},
         "secretOptions": {pid: secret_options(pid) for pid in state.players},
+        # Plots Within Plots (RULES.md 62.30): other players' scored secrets the player may score
+        # (kind "plot" - no victory point, outside both limits).
+        "plotOptions": {
+            pid: [option(pid, oid) for oid in obj.foreign_secret_options(state, registry, pid)]
+            for pid in state.players
+        },
         "homeControlled": {
             pid: obj.controls_home_planets(state, registry, pid) for pid in state.players
         },

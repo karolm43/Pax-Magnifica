@@ -278,6 +278,7 @@ def can_move(
     route: list[str] | None = None,
     companions: Iterable[str] | None = None,
     single: bool = True,
+    transporting: bool = False,
 ) -> tuple[bool, str]:
     """Sprawdza, czy ruch stosu ``base_type`` ze ``from_pos`` do aktywnego jest legalny.
 
@@ -331,7 +332,7 @@ def can_move(
     if route is not None:
         if route[0] != from_pos:
             return False, "The route must start at the system the ships move from."
-        error = route_error(state, grid, route, player_id, base_type)
+        error = route_error(state, grid, route, player_id, base_type, transporting=transporting)
         if error is not None:
             return False, error
         # Każda szczelina, z której statek wychodzi lub przez którą przelatuje, daje +1 do ruchu.
@@ -842,7 +843,9 @@ def move_fleet(
     if route is not None:
         if not route or route[0] != from_pos:
             raise ValueError("The route must start at the system the ships move from.")
-        route_problem = route_error(state, grid, route, player_id, single_ship_type(ships))
+        route_problem = route_error(
+            state, grid, route, player_id, single_ship_type(ships), transporting=bool(cargo_items)
+        )
         if route_problem is not None:
             raise ValueError(route_problem)
 
@@ -873,7 +876,7 @@ def move_fleet(
     for base_type, count in ships.items():
         ok, reason = can_move(
             state, grid, registry, from_pos, base_type, player_id, route=plan_route,
-            companions=list(ships),
+            companions=list(ships), transporting=bool(cargo_items),
         )
         if not ok:
             # Najpierw pojedyncze premie, potem pary, na końcu wszystkie; zużywa się tylko to,
@@ -897,6 +900,7 @@ def move_fleet(
                         boost="boost" in combo, tempesta="tempesta" in combo,
                         imperator="imperator" in combo,
                         route=plan_route, companions=list(ships),
+                        transporting=bool(cargo_items),
                     )[0]
                 ),
                 None,
@@ -921,6 +925,7 @@ def move_fleet(
                 state, grid, registry, from_pos, base_type, player_id, route=plan_route,
                 companions=list(ships), single=False, boost=flags["boost"],
                 tempesta=flags["tempesta"], imperator=flags["imperator"],
+                transporting=bool(cargo_items),
             )
             if not ok_plain:
                 raise ValueError(

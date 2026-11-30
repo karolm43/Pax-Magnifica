@@ -15,6 +15,7 @@ import { getSecretObjectiveData } from "@/entities/lookup/secretObjectives";
 import { getStrategyCardByInitiative } from "@/entities/lookup/strategyCards";
 import { getTechData } from "@/entities/lookup/tech";
 import { prettifyId } from "../GameEventPanel/eventFormatting";
+import { plotCardDescription } from "@/domains/setup/factionComponents";
 import classes from "./Named.module.css";
 
 export type NamedKind =
@@ -31,9 +32,15 @@ export type NamedKind =
   | "breakthrough"
   | "ability"
   | "legendary"
+  | "plot"
   | "system";
 
 export type Hint = { name: string; meta?: string; lines: string[]; lore?: string };
+
+/** A plot card's name from its alias ("seethe" -> "Seethe"). */
+export function plotName(alias: string): string {
+  return alias ? alias.charAt(0).toUpperCase() + alias.slice(1) : alias;
+}
 
 const agendaByAlias = new Map(agendas.map((a) => [a.alias, a]));
 const promissoryByAlias = new Map(promissoryNotes.map((n) => [n.alias, n]));
@@ -92,6 +99,8 @@ export function hintFor(
       return withLore(hint, ["breakthrough", id]);
     case "ability":
       return withLore(hint, ["ability", id]);
+    case "plot":
+      return withLore(hint, ["plot", id]);
     default:
       return hint;
   }
@@ -228,6 +237,12 @@ function baseHint(
           a.windowEffect,
         ]),
       };
+    }
+    case "plot": {
+      // Firmament / Obsidian plot card (RULES.md 62.30): official text (``genericcards``).
+      const text = plotCardDescription(id, false);
+      if (!text) return null;
+      return { name: plotName(id), meta: "Plot card", lines: clean(text.split("\n")) };
     }
     case "legendary": {
       const p = getPlanetData(id);

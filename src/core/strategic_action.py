@@ -409,6 +409,12 @@ def play_strategy_card(
     exhaust.exhaust_strategy_card(new_state, player_id, initiative)
     action_budget.register_action(new_state, player_id, strategic=True)
     new_state.secondary_queue = {}  # a new strategic action: old queued decisions are stale
+    # "At the start of your strategic actions" (Planesplitter, RULES.md 62.30): before the
+    # declared-action window (Coup d'Etat - F_firmament x-planesplitter 4) and any secondary.
+    triggers.fire(
+        new_state, GameEvent.STRATEGIC_ACTION, Moment.START, subject=player_id,
+        ctx={"player": player_id, "initiative": initiative, "ability": "primary"},
+    )
 
     spec = _spec(initiative)
     if spec.primary_steps:

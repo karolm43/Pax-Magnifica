@@ -18,6 +18,7 @@ import {
   momentsForEntry,
   type CrimsonFx,
   type KeyMoment,
+  type ObsidianFx,
   type RalNelFx,
 } from "./keyMoments";
 import {
@@ -27,6 +28,7 @@ import {
   DIVE_BOARD_FX,
   GALVANIZE_BOARD_FX,
   ICON_BOARD_FX,
+  OBSIDIAN_BOARD_FX,
   RALNEL_BOARD_FX,
   TETHER_BOARD_FX,
   TIDE_BOARD_FX,
@@ -60,6 +62,7 @@ const DURATION: Record<KeyMoment["kind"], number> = {
   icon: 0, // The Icon: board effect only
   crimson: 0, // Crimson Rebellion (breaches, swap, Sundered, Sever): board effect only
   ralnel: 0, // Ral Nel (Survival Instinct, Miniaturization, Last Dispatch): board effect only
+  obsidian: 0, // The Obsidian (The Blade's Orchestra, Seethe): board effect only
 };
 /** Wygaszanie sceny (zgodne z CSS `.leaving`). */
 const LEAVE_MS = 450;
@@ -415,6 +418,48 @@ function RalNelCaption({
   );
 }
 
+const OBSIDIAN_CAPTION: Record<ObsidianFx, { eyebrow: string; title: string; text: string }> = {
+  orchestra: {
+    eyebrow: "The Blade's Orchestra",
+    title: "The Firmament becomes the Obsidian",
+    text: "The home system flips and every plot card is revealed",
+  },
+  seethe: {
+    eyebrow: "Seethe",
+    title: "A puppet's world burns",
+    text: "Every unit on the planet is destroyed",
+  },
+};
+
+/** The Obsidian (RULES.md 62.30): board effect with a small caption. */
+function ObsidianCaption({
+  moment,
+  player,
+}: {
+  moment: Extract<KeyMoment, { kind: "obsidian" }>;
+  player: ActivityPlayer | undefined;
+}) {
+  const caption = OBSIDIAN_CAPTION[moment.fx];
+  return (
+    <div
+      className={styles.boardCaption}
+      style={player?.color ? seatColorStyle(player.color) : undefined}
+      role="status"
+      aria-live="polite"
+    >
+      <span className={styles.eyebrow}>{caption.eyebrow}</span>
+      <h2 className={styles.captionTitle}>{caption.title}</h2>
+      <span className={styles.subline}>
+        {caption.text}
+        {moment.fx === "orchestra" && moment.puppets.length > 0
+          ? ` · ${moment.puppets.length} puppet${moment.puppets.length > 1 ? "s" : ""} on the strings`
+          : ""}
+      </span>
+      <Who player={player} id={moment.player} />
+    </div>
+  );
+}
+
 /** Deepwrought Oceanbound / Eanautic (RULES.md 62.26): board effect with a small caption. */
 function OceanCaption({ moment, player }: { moment: Extract<KeyMoment, { kind: "tide" | "dive" }>; player: ActivityPlayer | undefined }) {
   const tide = moment.kind === "tide";
@@ -507,6 +552,7 @@ export function KeyMomentStage() {
       } else {
         const boardOnly = [
           "converter", "wormhole", "tether", "tide", "dive", "galvanize", "icon", "crimson", "ralnel",
+          "obsidian",
         ].includes(current.kind);
         setShown(boardOnly ? "board" : "on");
       }
@@ -537,7 +583,9 @@ export function KeyMomentStage() {
                       ? CRIMSON_BOARD_FX[current.fx]
                       : current?.kind === "ralnel"
                         ? RALNEL_BOARD_FX[current.fx]
-                        : undefined;
+                        : current?.kind === "obsidian"
+                          ? OBSIDIAN_BOARD_FX[current.fx]
+                          : undefined;
   const owner = current?.player ? feed?.players[current.player] : undefined;
 
   useEffect(() => {
@@ -625,6 +673,20 @@ export function KeyMomentStage() {
           kind: "gain" as const,
         })),
       });
+    } else if (current.kind === "obsidian") {
+      // The Blade's Orchestra: the flipped home first, then the puppeted homes (the strings).
+      playFx({
+        heroId: `obsidian_${current.fx}`,
+        recipe,
+        faction: owner?.faction ?? null,
+        color: owner?.color ?? null,
+        replaced: current.replaced,
+        areas: [current.position, ...current.puppets].map((position) => ({
+          position,
+          self: true,
+          kind: "gain" as const,
+        })),
+      });
     } else if (current.kind === "ralnel") {
       // Survival Instinct flies from the adjacent system into the active one (areas in that order).
       const spots = current.from ? [current.from, current.position] : [current.position];
@@ -675,6 +737,7 @@ export function KeyMomentStage() {
         )}
         {current.kind === "crimson" && <CrimsonCaption moment={current} player={player} />}
         {current.kind === "ralnel" && <RalNelCaption moment={current} player={player} />}
+        {current.kind === "obsidian" && <ObsidianCaption moment={current} player={player} />}
         <button type="button" className={styles.skip} data-board onClick={skip}>
           Skip <IconPlayerTrackNext size={14} />
         </button>
@@ -704,6 +767,7 @@ export function KeyMomentStage() {
     case "icon":
     case "crimson":
     case "ralnel":
+    case "obsidian":
       return null; // od razu plansza (`board`)
   }
   return (

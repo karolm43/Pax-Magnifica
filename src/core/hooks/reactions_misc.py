@@ -161,6 +161,18 @@ def after_action(state: GameState) -> list[OpenWindow]:
 
 
 @window_provider
+def after_tactical_action(state: GameState) -> list[OpenWindow]:
+    """"At the end of one of your tactical actions" for cards held in the hand (Malevolency,
+    RULES.md 62.30): the active player's tactical action has ended (``turn_active_system`` keeps
+    the system it activated) and nothing else is resolving - the same moment as ``after_action``."""
+    if state.turn_active_system is None or not after_action(state):
+        return []
+    return [OpenWindow(GameEvent.TACTICAL_ACTION, Moment.END, {
+        "player": state.active_player_id, "position": state.turn_active_system,
+    })]
+
+
+@window_provider
 def transactions(state: GameState) -> list[OpenWindow]:
     """„When you are negotiating a transaction” (otwarty stół transakcji pary graczy - negocjacja,
     RULES.md 47.1b) i „after ... resolve” (ślad). Bez stołu nie ma negocjacji, więc nie ma okna
