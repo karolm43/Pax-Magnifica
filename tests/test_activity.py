@@ -763,3 +763,49 @@ def test_nekro_devour_world_obszar_planeta_i_notatki() -> None:
     assert [f.value for f in entry.facts if f.type == "hero_planet"] == ["wellon"]
     notes = [(f.value, f.detail) for f in entry.facts if f.type == "ability_used"]
     assert ("technologies:vax", "copies Advanced Carrier II (Sol)") in notes
+
+
+# ------------------------------------------------------------------ Council Keleres (62.25)
+
+
+def test_keleres_executive_agenda_i_puste_prawa() -> None:
+    """Executive Order opens an agenda in the action phase; Law's Order blanks every law;
+    Xander lets a player spend commodities - each has its own fact, not a generic "effect"."""
+    from src.core.game_state import ActiveEffect, AgendaPhaseState
+
+    before = _state()
+    after = _state()
+    after.agenda = AgendaPhaseState(executive="p1", agenda_id="mutiny")
+    after.active_effects = [
+        ActiveEffect(id="fx1", key="abilities:laws_order", scope="turn", owner=None,
+                     data={"laws_blank": True, "by": "p1"}),
+        ActiveEffect(id="fx2", key="leaders:keleresagent:commodities", scope="game",
+                     owner="p2", data={"commodities_as_trade_goods": True}),
+        ActiveEffect(id="fx3", key="technologies:asn:used", scope="turn", owner="p1",
+                     data={"silent": True}),
+    ]
+    entry = derive_activity("tactical:component-action", before, after)
+    assert entry is not None
+    facts = {(f.type, f.player_id, f.value) for f in entry.facts}
+    assert ("executive_agenda", "p1", "mutiny") in facts
+    assert ("laws_blanked", "p1", "abilities:laws_order") in facts
+    assert ("commodities_as_tg", "p2", "leaders:keleresagent:commodities") in facts
+    assert not [f for f in entry.facts if f.type == "effect"]  # all three are not generic
+
+
+def test_keleres_rider_jako_rider() -> None:
+    from src.core.game_state import ActiveEffect, AgendaPhaseState
+
+    before = _state()
+    before.phase = Phase.AGENDA
+    after = _state()
+    after.phase = Phase.AGENDA
+    after.agenda = AgendaPhaseState(agenda_id="regulations")
+    after.active_effects = [
+        ActiveEffect(id="fx1", key="promissory_notes:ridera:prediction", scope="agenda",
+                     owner="p2", data={"outcome": "for"}),
+    ]
+    entry = derive_activity("promissory:play:ridera", before, after)
+    assert entry is not None
+    riders = [(f.player_id, f.value, f.detail) for f in entry.facts if f.type == "rider"]
+    assert riders == [("p2", "ridera", "for")]

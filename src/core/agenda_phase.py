@@ -50,7 +50,7 @@ from src.core.game_state import (
     GameState,
     Phase,
 )
-from src.core.planet_stats import influence_of
+from src.core.planet_stats import influence_of, resources_of
 from src.core.registry import StaticDataRegistry
 
 # Liczba agend rozstrzyganych w jednej fazie agendy (R_agenda_phase, kroki 1-2).
@@ -216,14 +216,48 @@ def candidate_outcomes(state: GameState, registry: StaticDataRegistry, kind: str
 # --- Dostęp / walidacja -------------------------------------------------------------------
 
 
+def agenda_speaker(state: GameState) -> str | None:
+    """Who acts as the speaker for the agenda being voted on: the Executive Order player outside
+    the agenda phase (RULES.md 62.25), otherwise the speaker. The ONE place agenda rules read it."""
+    agenda = state.agenda
+    if agenda is not None and agenda.executive is not None:
+        return agenda.executive
+    return state.speaker_id
+
+
+def executive_player(state: GameState) -> str | None:
+    """The Executive Order player of the agenda being voted on (``None`` in the agenda phase)."""
+    return state.agenda.executive if state.agenda is not None else None
+
+
+def trade_goods_as_votes(state: GameState, player_id: str) -> int:
+    """How many trade goods ``player_id`` may spend as votes now: Executive Order lets its player
+    spend trade goods on its agenda as if they were votes (RULES.md 62.25); otherwise 0."""
+    if executive_player(state) != player_id:
+        return 0
+    return economy.spendable_trade_goods(state, player_id)
+
+
+def is_executive(state: GameState) -> bool:
+    """Whether the agenda being voted on is an Executive Order agenda (action phase)."""
+    return state.agenda is not None and state.agenda.executive is not None
+
+
+def voting_open(state: GameState) -> bool:
+    """Whether an agenda can be revealed / voted on now: the initialised agenda phase or an
+    Executive Order agenda in the action phase (RULES.md 62.25)."""
+    return state.agenda is not None and (state.phase is Phase.AGENDA or is_executive(state))
+
+
 def _require_agenda(state: GameState, *steps: AgendaStep) -> AgendaPhaseState:
     """Waliduje: gra trwa, faza AGENDA, stan zainicjowany i bieżący krok ∈ ``steps``."""
     if state.winner_id is not None:
         raise ValueError("The game has ended.")
-    if state.phase is not Phase.AGENDA:
-        raise ValueError("This action is only available in the agenda phase.")
-    if state.agenda is None:
+    if not voting_open(state):
+        if state.phase is not Phase.AGENDA:
+            raise ValueError("This action is only available in the agenda phase.")
         raise ValueError("The agenda phase has not been initialised.")
+    assert state.agenda is not None
     if state.agenda.step not in steps:
         wanted = "/".join(s.value for s in steps)
         raise ValueError(
@@ -262,19 +296,34 @@ def required_outcomes(state: GameState, player_id: str) -> frozenset[str]:
 
 
 def single_vote(state: GameState, player_id: str) -> bool:
-    """Representative Government: 1 głos bez wyczerpywania planet i bez dodatkowych głosów."""
+    """Representative Government: 1 głos bez wyczerpywania planet i bez dodatkowych głosów.
+
+    Only in the agenda phase: during Executive Order players exhaust planets (F_keleres
+    executive-order 5)."""
+    if is_executive(state):
+        return False
     return rules_hooks.permits(rules_hooks.POINT_AGENDA_SINGLE_VOTE, state, player_id)
 
 
 def _require_speaker(state: GameState, player_id: str) -> None:
-    if player_id != state.speaker_id:
-        raise ValueError(f"Only the speaker can do this (speaker: {state.speaker_id}).")
+    speaker = agenda_speaker(state)
+    if player_id != speaker:
+        raise ValueError(f"Only the speaker can do this (speaker: {speaker}).")
 
 
 def vote_order(state: GameState) -> list[str]:
-    """Kolejność głosowania: od gracza po LEWEJ mówcy zegarowo, mówca OSTATNI (R_agenda_phase)."""
+    """Kolejność głosowania: od gracza po LEWEJ mówcy zegarowo, mówca OSTATNI (R_agenda_phase).
+
+    Executive Order: the Keleres player is the speaker (votes last) and the Argent does not vote
+    first (F_keleres executive-order 10)."""
     order = strategy_phase.speaker_order(state)  # mówca pierwszy, zegarowo
+    speaker = agenda_speaker(state)
+    if speaker in order:
+        cut = order.index(speaker)
+        order = [*order[cut:], *order[:cut]]
     base = [*order[1:], *order[:1]] if order else []
+    if is_executive(state):
+        return base
     # Zeal (F_argent): gracz z hookiem głosuje zawsze pierwszy, także jako mówca; pozostali w
     # zwykłej kolejności (pomijając go).
     first = [p for p in base if rules_hooks.permits(rules_hooks.POINT_AGENDA_VOTE_FIRST, state, p)]
@@ -294,9 +343,14 @@ def current_voter(state: GameState) -> str | None:
 
 
 def _point_to_voter(state: GameState) -> None:
-    """Aktywny gracz = kto teraz głosuje; poza głosowaniem = mówca (zasada 31.4)."""
+    """Aktywny gracz = kto teraz głosuje; poza głosowaniem = mówca (zasada 31.4).
+
+    Executive Order is voted on during the Keleres' turn: they stay the active player."""
+    if is_executive(state):
+        state.active_player_id = agenda_speaker(state)
+        return
     voter = current_voter(state)
-    state.active_player_id = voter or state.speaker_id or state.active_player_id
+    state.active_player_id = voter or agenda_speaker(state) or state.active_player_id
 
 
 # --- Głosy ---------------------------------------------------------------------------------
@@ -370,10 +424,14 @@ def voting_planets(
         0, rules_hooks.modify(rules_hooks.POINT_AGENDA_VOTES_PER_PLANET, state, player_id, 0)
     )
     result: list[dict[str, Any]] = []
+    # Executive Order: its player spends resources as if they were votes (RULES.md 62.25).
+    as_resources = executive_player(state) == player_id
     for planet, owner in objectives.planet_owners(state).items():
         if owner != player_id:
             continue
         value = influence_of(state, registry, planet) + per_planet
+        if as_resources:
+            value = max(value, resources_of(state, registry, planet) + per_planet)
         if value > 0:
             result.append(
                 {"planet": planet, "influence": value, "exhausted": planet in exhausted}
@@ -463,7 +521,7 @@ def _conclude(
         agenda.pending_outcome = outcome
         agenda.pending_by_speaker = by_speaker
         agenda.step = AgendaStep.COUNTED
-        state.active_player_id = state.speaker_id or state.active_player_id
+        state.active_player_id = agenda_speaker(state) or state.active_player_id
         return state
     return _resolve(state, registry, outcome, by_speaker=by_speaker)
 
@@ -476,8 +534,11 @@ def cast_vote(
     planets: list[str],
     *,
     use_predictive: bool = False,
+    trade_goods: int = 0,
 ) -> GameState:
     """Gracz, którego kolej, wyczerpuje ``planets`` i oddaje głosy na ``outcome``.
+
+    ``trade_goods`` - Executive Order: its player spends trade goods as votes (RULES.md 62.25).
 
     ``use_predictive`` - Predictive Intelligence: +3 głosy (decyzja gracza, "may"). Karta
     wyczerpuje się dopiero, gdy wybrany wynik NIE zostanie rozstrzygnięty (``_resolve``).
@@ -497,6 +558,13 @@ def cast_vote(
         )
     if use_predictive and not predictive_ready(state, player_id):
         raise ValueError("Predictive Intelligence is not ready (not owned or exhausted).")
+    if trade_goods < 0:
+        raise ValueError("Trade goods spent as votes cannot be negative.")
+    if trade_goods > trade_goods_as_votes(state, player_id):
+        raise ValueError(
+            "Only the Executive Order player can spend trade goods as votes "
+            f"(at most {trade_goods_as_votes(state, player_id)})."
+        )
     if len(set(planets)) != len(planets):
         raise ValueError("The same planet was selected twice.")
     usable = {
@@ -509,7 +577,7 @@ def cast_vote(
             raise ValueError(
                 f"Planet {planet} cannot give votes (not yours, exhausted or 0 influence)."
             )
-    votes = sum(usable[p] for p in planets)
+    votes = sum(usable[p] for p in planets) + trade_goods
     if use_predictive:
         votes += PREDICTIVE_VOTES
     if lone_vote:
@@ -543,7 +611,10 @@ def cast_vote(
     )
     work.agenda.last_vote_by = player_id
     exhaust.exhaust_planets(work, player_id, planets)  # R_agenda_phase: wyczerpanie = głos
-    work.players[player_id].passed = True
+    if trade_goods:
+        economy.spend_as_trade_goods(work, player_id, trade_goods)
+    if not is_executive(work):
+        work.players[player_id].passed = True
     triggers.fire(work, GameEvent.AGENDA_VOTES_CAST, Moment.AFTER, subject=player_id, ctx=vote_ctx)
     return _after_vote(work, registry)
 
@@ -562,7 +633,8 @@ def abstain(state: GameState, registry: StaticDataRegistry, player_id: str) -> G
     work.agenda.abstained.append(player_id)
     _refund_vote_effects(work, player_id)
     work.agenda.last_vote_by = None  # okno „po głosach poprzednika" zamknięte
-    work.players[player_id].passed = True
+    if not is_executive(work):
+        work.players[player_id].passed = True
     return _after_vote(work, registry)
 
 
@@ -588,7 +660,7 @@ def _resolve(
     assert card is not None and shown is not None
     resolve_ctx = {
         "agenda": card, "outcome": outcome, "kind": agenda.kind,
-        "speaker": state.speaker_id or "",
+        "speaker": agenda_speaker(state) or "",
     }
     if is_player_election(state) and outcome in state.players:
         # Timing event "a player is elected" (Confusing/Confounding Legal Text, RULES.md 54).
@@ -639,7 +711,7 @@ def _resolve(
         }
     )
     chronicle_log.record_agenda(state, outcome, agenda.history[-1]["votes"])
-    state.active_player_id = state.speaker_id or state.active_player_id
+    state.active_player_id = agenda_speaker(state) or state.active_player_id
     agenda.resolving = card
     effect_ctx = {**resolve_ctx, "previous": previous or ""}
     triggers.fire(state, GameEvent.AGENDA_OUTCOME_RESOLVED, Moment.DURING, ctx=effect_ctx)
@@ -714,6 +786,8 @@ def _clear_round_of_voting(work: GameState) -> None:
     agenda.pending_by_speaker = False
     agenda.covert_card = None
     agenda.resolving = None
+    if is_executive(work):
+        return  # action phase: passes and this turn's transactions stay (RULES.md 62.25)
     for player in work.players.values():
         player.passed = False
         # Każda para graczy może zawrzeć jedną transakcję w trakcie każdej agendy.
@@ -731,7 +805,9 @@ def reveal_agenda(state: GameState, registry: StaticDataRegistry, player_id: str
     return _open_top_agenda(state.clone(), registry, player_id)
 
 
-def _open_top_agenda(work: GameState, registry: StaticDataRegistry, player_id: str) -> GameState:
+def _open_top_agenda(
+    work: GameState, registry: StaticDataRegistry, player_id: str, *, bottom: bool = False
+) -> GameState:
     """Ujawnia wierzchnią agendę z talii na KLONIE ``work`` i otwiera głosowanie (mutuje ``work``).
 
     Wspólne dla ``reveal_agenda`` i Veto (ponowne ujawnienie po odrzuceniu agendy). Karta
@@ -745,7 +821,8 @@ def _open_top_agenda(work: GameState, registry: StaticDataRegistry, player_id: s
     objective_events.on_laws_changed(work)  # 3 prawa już w grze na starcie agendy: dp
     assert work.agenda is not None
     while True:
-        card = card_draw.draw_agenda(work, registry)
+        card = card_draw.draw_agenda(work, registry, bottom=bottom)
+        bottom = False  # a replacement is revealed from the top (Executive Order: bottom first)
         if card is None:
             raise ValueError("The agenda deck is empty.")
         hidden: str | None = None
@@ -812,7 +889,6 @@ def discard_unresolvable(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> GameState:
     """Mówca odrzuca agendę bez możliwych wyników i ujawnia kolejną (numer agendy bez zmian)."""
-    del registry
     agenda = _require_agenda(state, AgendaStep.VOTE)
     _require_speaker(state, player_id)
     if not agenda.unresolvable:
@@ -832,7 +908,9 @@ def discard_unresolvable(
         )
     _clear_round_of_voting(work)
     work.agenda.step = AgendaStep.REVEAL
-    work.active_player_id = work.speaker_id or work.active_player_id
+    work.active_player_id = agenda_speaker(work) or work.active_player_id
+    if is_executive(work):  # Executive Order: the discarded card is replaced at once
+        return _open_top_agenda(work, registry, player_id)
     return work
 
 
@@ -874,6 +952,8 @@ def continue_agenda(state: GameState, registry: StaticDataRegistry, player_id: s
     if revote is not None and revote in work.decks.agenda_laws:
         # Miscount Disclosed: głosowanie nad prawem „jak gdyby ujawnionym" (numer agendy bez zmian).
         return _open_card(work, registry, player_id, revote)
+    if is_executive(work):
+        return _end_executive(work)
     if agenda.agenda_number < AGENDAS_PER_PHASE:
         work.agenda.agenda_number += 1
         _clear_round_of_voting(work)
@@ -884,7 +964,44 @@ def continue_agenda(state: GameState, registry: StaticDataRegistry, player_id: s
         work.agenda.step = AgendaStep.COMPLETE
         for player in work.players.values():
             player.passed = True
-    work.active_player_id = work.speaker_id or work.active_player_id
+    work.active_player_id = agenda_speaker(work) or work.active_player_id
+    return work
+
+
+# --- Executive Order (RULES.md 62.25) -------------------------------------------------------
+
+
+def open_executive_agenda(
+    work: GameState, registry: StaticDataRegistry, player_id: str, *, bottom: bool = False,
+    source: str = "",
+) -> GameState:
+    """Executive Order: draw the top or bottom agenda and vote on it now with ``player_id`` as the
+    speaker (MUTATES ``work`` - the effect's clone). The action phase goes on afterwards.
+
+    Raises:
+        ValueError: Another agenda is being resolved or the agenda deck is empty.
+    """
+    if work.agenda is not None:
+        raise ValueError("Another agenda is being resolved right now.")
+    work.agenda = AgendaPhaseState(
+        executive=player_id, executive_source=source,
+    )
+    return _open_top_agenda(work, registry, player_id, bottom=bottom)
+
+
+def _end_executive(work: GameState) -> GameState:
+    """The Executive Order agenda is resolved: the action phase resumes with its player active
+    (planets NOT readied); only now the component action is over (Suffi An)."""
+    agenda = work.agenda
+    assert agenda is not None and agenda.executive is not None
+    keleres = agenda.executive
+    active_effects.expire(work, Duration.AGENDA)
+    work.agenda = None
+    work.active_player_id = keleres
+    triggers.fire(
+        work, GameEvent.COMPONENT_ACTION, Moment.AFTER, subject=keleres,
+        ctx={"player": keleres, "component": agenda.executive_source},
+    )
     return work
 
 
@@ -1090,7 +1207,7 @@ def veto_agenda(state: GameState, registry: StaticDataRegistry) -> GameState:
             card_draw.discard_agenda(state, card)
         agenda.history.append({"number": agenda.agenda_number, "agenda": card, "vetoed": True})
     active_effects.expire(state, Duration.AGENDA)
-    return _open_top_agenda(state, registry, state.speaker_id or "")
+    return _open_top_agenda(state, registry, agenda_speaker(state) or "")
 
 
 def add_votes(
@@ -1169,6 +1286,8 @@ def void_agenda(state: GameState) -> GameState:
             },
         }
     )
+    for pid in list(state.players):  # Operation Archon pays even for a voided agenda (62.25)
+        rules_hooks.run_persistent(rules_hooks.POINT_AGENDA_VOIDED, state, pid, {"agenda": card})
     active_effects.expire(state, Duration.AGENDA)  # predykcje i zakazy tej agendy znikają
     agenda.resolved_outcome = None
     agenda.decided_by_speaker = False
@@ -1177,5 +1296,5 @@ def void_agenda(state: GameState) -> GameState:
     agenda.last_vote_by = None
     agenda.tied = []
     agenda.step = AgendaStep.RESOLVED
-    state.active_player_id = state.speaker_id or state.active_player_id
+    state.active_player_id = agenda_speaker(state) or state.active_player_id
     return state

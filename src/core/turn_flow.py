@@ -164,6 +164,8 @@ def can_advance_phase(state: GameState) -> bool:
         return state.agenda.step is AgendaStep.COMPLETE and state.winner_id is None
     if state.phase is Phase.ACTION and state.bonus_turn is not None:
         return False  # Puppets on a String: a passed player is still performing an action
+    if state.phase is Phase.ACTION and state.agenda is not None:
+        return False  # Executive Order: an agenda is being voted on (RULES.md 62.25)
     if state.phase in (Phase.ACTION, Phase.STATUS):
         return all_passed(state)
     # AGENDA bez stanu (God-Mode) i stany spoza głównej czwórki: mówca decyduje bez bramy.
@@ -191,6 +193,9 @@ def _require_action_turn(state: GameState, player_id: str | None) -> None:
         raise ValueError("A played card is waiting for a possible Sabotage - wait for it.")
     if state.active_player_id is None:
         raise ValueError("No active player in the action phase.")
+    if state.agenda is not None and state.agenda.executive is not None:
+        raise ValueError("Finish the Executive Order agenda first (RULES.md 62.25).")
+    triggers.require_tolls_paid(state)
     if player_id is not None and player_id != state.active_player_id:
         raise ValueError(
             f"It is not {player_id}'s turn (active: {state.active_player_id})."

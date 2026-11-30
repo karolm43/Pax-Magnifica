@@ -4,6 +4,7 @@ import type { AgendaPhaseData } from "@/entities/data/types";
 import { useMapTargets } from "@/domains/strategy/mapPick";
 import { MapPickStatus } from "@/domains/offers/MapPickStatus";
 import { PHASE_WINDOW } from "@/hooks/useDecisionZone";
+import { PlanetCard } from "@/domains/player/components/PlanetCard";
 import styles from "./AgendaOverlay.module.css";
 
 /*
@@ -49,7 +50,10 @@ export const useAgendaMapPick = create<PickState>((set, get) => ({
 /** Pasek wyboru planety na mapie (w miejscu okna Rady). */
 export function AgendaMapPickBar({ agenda }: { agenda: AgendaPhaseData }) {
   const finish = useAgendaMapPick((s) => s.finish);
-  const planets = pickablePlanets(agenda);
+  const pickable = pickablePlanets(agenda);
+  // Custodia Vigilia is in no system: its planet card is the click target (RULES.md 62.25).
+  const offboard = pickable.filter((p) => agenda.offboardPlanets?.includes(p));
+  const planets = pickable.filter((p) => !offboard.includes(p));
   const handle = useMapTargets({ planets }, (planet) => finish(planet));
   return (
     // Nadal okno fazy agendy (U3): Decisions czeka jako „+N”, dymki mapy nie wchodzą na pasek.
@@ -66,6 +70,9 @@ export function AgendaMapPickBar({ agenda }: { agenda: AgendaPhaseData }) {
         handle={handle}
         disabled={false}
       />
+      {offboard.map((planet) => (
+        <PlanetCard key={planet} planetId={planet} onPick={() => finish(planet)} />
+      ))}
       <button type="button" className={styles.ghostBtn} onClick={() => finish(null)}>
         <IconX size={14} aria-hidden="true" /> Back to the Council
       </button>

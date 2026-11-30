@@ -13,7 +13,15 @@ from src.core.unit_ops import UnitCause
 
 
 def controlled(state: GameState, player_id: str) -> list[str]:
-    """Planety kontrolowane przez gracza (w kolejności systemów na mapie)."""
+    """Planety NA PLANSZY kontrolowane przez gracza (w kolejności systemów na mapie).
+
+    Without planet cards outside any system (Custodia Vigilia): units are never placed there and
+    it has no position. Effects on every planet CARD use :func:`controlled_cards`."""
+    return [p for p in controlled_cards(state, player_id) if p not in state.offboard_planets]
+
+
+def controlled_cards(state: GameState, player_id: str) -> list[str]:
+    """Every controlled planet card, also Custodia Vigilia (RULES.md 62.25)."""
     owners = objectives.planet_owners(state)
     return [planet for planet, owner in owners.items() if owner == player_id]
 

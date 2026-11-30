@@ -1,0 +1,317 @@
+/*
+ * The Council Keleres board effects (RULES.md 62.25, 64.4). Tone from --tone (layer).
+ * Overwing Zeta (5.6 s): the seal unfolds 0-1.2 s, the wing dives in 0.9-2.3 s, the flash at
+ * 2.3 s = arrival (two shockwaves), everything fades by 5.4 s.
+ * Erwan's Covenant (5.4 s): the card ring fans out 0-1 s and spins, cards flip 0.8-2.6 s, three
+ * drawn cards rise to the centre 2.4-3.6 s, the rest dissolve; the seal closes at 3.6 s.
+ * Operation Archon (5.8 s): the senate rises 0-1.6 s, six vote pillars climb 1-2.6 s, the gavel
+ * slams at 3.3 s with a shockwave and the token burst, fade by 5.6 s.
+ */
+.overwing path,
+.overwing rect,
+.overwing circle,
+.covenant rect,
+.covenant path,
+.covenant circle,
+.archon rect,
+.archon path,
+.archon circle {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.glow {
+  opacity: 0;
+  animation: kelGlow 5400ms ease-in-out both;
+}
+
+/* ------------------------------------------------------------------ Tribunii seal */
+
+.seal {
+  animation:
+    kelSeal 5400ms cubic-bezier(0.2, 0.7, 0.2, 1) both,
+    kelSpin 9000ms linear infinite;
+  transform-box: view-box;
+  transform-origin: 0 0;
+}
+
+.sealRing,
+.sealRingThin {
+  fill: none;
+  stroke: rgb(var(--tone));
+  stroke-width: 4;
+  filter: drop-shadow(0 0 8px rgb(var(--tone)));
+}
+
+.sealRingThin {
+  stroke-width: 2;
+  stroke-dasharray: 10 8;
+}
+
+.sealStar {
+  fill: rgb(var(--tone) / 0.18);
+  stroke: rgb(255 240 200);
+  stroke-width: 3;
+  filter: drop-shadow(0 0 10px rgb(var(--tone)));
+}
+
+/* ------------------------------------------------------------------ Overwing Zeta */
+
+.ship {
+  opacity: 0;
+  animation: kelDive 2600ms cubic-bezier(0.3, 0, 0.1, 1) both;
+  animation-delay: calc(900ms + var(--lag));
+}
+
+.chevron {
+  fill: rgb(255 250 235);
+  stroke: rgb(var(--tone));
+  stroke-width: 3;
+  filter: drop-shadow(0 0 10px rgb(var(--tone)));
+}
+
+.trail {
+  animation: kelTrail 2600ms ease-out both;
+  animation-delay: inherit;
+}
+
+.wave {
+  fill: none;
+  stroke: rgb(var(--tone));
+  stroke-width: 6;
+  opacity: 0;
+  animation: kelWave 1400ms ease-out both;
+  animation-delay: 2300ms;
+}
+
+.waveLate {
+  animation-delay: 2550ms;
+}
+
+.archon .wave {
+  animation-delay: 3300ms;
+}
+
+/* ------------------------------------------------------------------ Erwan's Covenant */
+
+.cardRing {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  animation:
+    kelFan 5200ms ease-out both,
+    kelSpin 6000ms linear infinite;
+}
+
+.card {
+  fill: rgb(40 34 60);
+  stroke: rgb(var(--tone) / 0.7);
+  stroke-width: 2;
+  opacity: 0;
+  animation:
+    kelFlip 600ms ease-in-out both,
+    kelReturn 900ms ease-in both;
+  animation-delay: calc(800ms + var(--k) * 150ms), calc(2500ms + var(--k) * 40ms);
+}
+
+.cardDrawn {
+  animation:
+    kelFlipGold 600ms ease-in-out both,
+    kelDraw 1200ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation-delay: calc(800ms + var(--k) * 150ms), 2400ms;
+  filter: drop-shadow(0 0 10px rgb(var(--tone)));
+}
+
+.covenantSeal {
+  opacity: 0;
+  transform-box: view-box;
+  transform-origin: 0 0;
+  animation: kelCovenantSeal 1800ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  animation-delay: 3500ms;
+}
+
+.quill {
+  stroke: rgb(var(--tone));
+  stroke-width: 7;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 6px rgb(var(--tone)));
+}
+
+.eye {
+  fill: rgb(30 22 10 / 0.85);
+  stroke: rgb(255 240 200);
+  stroke-width: 4;
+}
+
+.pupil {
+  fill: rgb(var(--tone));
+  filter: drop-shadow(0 0 8px rgb(var(--tone)));
+}
+
+/* ------------------------------------------------------------------ Operation Archon */
+
+.senate {
+  animation: kelFade 5600ms ease-in-out both;
+}
+
+.pillar {
+  opacity: 0;
+  transform-origin: bottom;
+  animation: kelRise 900ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  animation-delay: calc(var(--k) * 70ms);
+}
+
+.pillarVote {
+  filter: drop-shadow(0 0 9px rgb(var(--tone)));
+  animation-delay: calc(1000ms + var(--k) * 260ms);
+}
+
+.gavel {
+  opacity: 0;
+  transform-box: view-box;
+  transform-origin: 0 0;
+  animation: kelGavel 2300ms cubic-bezier(0.6, 0, 0.9, 0.4) both;
+  animation-delay: 2600ms;
+}
+
+.gavelHex {
+  fill: rgb(var(--tone) / 0.2);
+  stroke: rgb(255 240 200);
+  stroke-width: 5;
+  filter: drop-shadow(0 0 12px rgb(var(--tone)));
+}
+
+.tokenTrade,
+.tokenCommand {
+  opacity: 0;
+  animation: kelBurst 1600ms cubic-bezier(0.1, 0.7, 0.3, 1) both;
+  animation-delay: calc(3300ms + var(--k) * 25ms);
+}
+
+.tokenTrade {
+  fill: rgb(255 214 90);
+  stroke: rgb(120 80 10);
+  stroke-width: 2;
+}
+
+.tokenCommand {
+  fill: rgb(var(--tone) / 0.4);
+  stroke: rgb(255 250 235);
+  stroke-width: 2.5;
+}
+
+/* ------------------------------------------------------------------ keyframes */
+
+@keyframes kelGlow {
+  0% { opacity: 0; }
+  20% { opacity: 0.7; }
+  80% { opacity: 0.5; }
+  100% { opacity: 0; }
+}
+
+@keyframes kelFade {
+  0%, 85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes kelSpin {
+  to { rotate: 360deg; }
+}
+
+@keyframes kelSeal {
+  0% { scale: 0.2; opacity: 0; }
+  22% { scale: 1; opacity: 1; }
+  80% { scale: 1.05; opacity: 0.9; }
+  100% { scale: 1.2; opacity: 0; }
+}
+
+@keyframes kelDive {
+  0% { translate: -420px -260px; scale: 0.4; opacity: 0; }
+  15% { opacity: 1; }
+  55% { translate: 0 0; scale: 1.08; opacity: 1; }
+  65% { scale: 1; }
+  88% { opacity: 1; }
+  100% { translate: 0 0; opacity: 0; }
+}
+
+@keyframes kelTrail {
+  0% { opacity: 0.95; scale: 1 1; }
+  55% { opacity: 0.9; scale: 1 1; }
+  70% { opacity: 0; scale: 0.2 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes kelWave {
+  0% { scale: 0.3; opacity: 0.9; }
+  100% { scale: 2.4; opacity: 0; }
+}
+
+@keyframes kelFan {
+  0% { scale: 0.1; opacity: 0; }
+  18% { scale: 1; opacity: 1; }
+  85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes kelFlip {
+  0% { opacity: 0; scale: 0 1; }
+  50% { opacity: 1; scale: 0 1; }
+  100% { opacity: 1; scale: 1 1; fill: rgb(90 84 120); }
+}
+
+@keyframes kelFlipGold {
+  0% { opacity: 0; scale: 0 1; }
+  50% { opacity: 1; scale: 0 1; }
+  100% { opacity: 1; scale: 1 1; fill: rgb(var(--tone)); }
+}
+
+@keyframes kelReturn {
+  to { opacity: 0; scale: 0.6; }
+}
+
+@keyframes kelDraw {
+  0% { translate: 0 0; opacity: 1; }
+  80% { translate: var(--dx) var(--dy); scale: 1.3; opacity: 1; }
+  100% { translate: var(--dx) var(--dy); scale: 0.6; opacity: 0; }
+}
+
+@keyframes kelCovenantSeal {
+  0% { scale: 1.8; opacity: 0; }
+  30% { scale: 1; opacity: 1; }
+  80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes kelRise {
+  0% { scale: 1 0; opacity: 0; }
+  100% { scale: 1 1; opacity: 1; }
+}
+
+@keyframes kelGavel {
+  0% { translate: 0 -260px; scale: 1.4; opacity: 0; }
+  30% { translate: 0 0; scale: 1; opacity: 1; }
+  38% { scale: 0.92; }
+  46% { scale: 1; }
+  85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes kelBurst {
+  0% { translate: 0 0; opacity: 0; }
+  15% { opacity: 1; }
+  100% { translate: var(--tx) var(--ty); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seal,
+  .cardRing,
+  .ship,
+  .card,
+  .cardDrawn,
+  .pillar,
+  .gavel,
+  .tokenTrade,
+  .tokenCommand,
+  .wave {
+    animation-duration: 1ms;
+  }
+}

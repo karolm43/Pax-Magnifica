@@ -10,7 +10,7 @@ from typing import Any
 
 from src.core import agenda_phase
 from src.core.components import ComponentCategory
-from src.core.game_state import AgendaStep, GameState, Phase
+from src.core.game_state import AgendaStep, GameState
 from src.core.objectives import deck_card_ids
 from src.core.registry import StaticDataRegistry
 
@@ -27,7 +27,7 @@ _WEB_PHASE_BY_STEP: dict[AgendaStep, str] = {
 
 def web_phase(state: GameState) -> str | None:
     """Podfaza agendy dla frontendu albo ``None`` poza zainicjowaną fazą agendy."""
-    if state.phase is not Phase.AGENDA or state.agenda is None:
+    if not agenda_phase.voting_open(state) or state.agenda is None:
         return None
     return _WEB_PHASE_BY_STEP[state.agenda.step]
 
@@ -111,7 +111,9 @@ def build_predictions(state: GameState, registry: StaticDataRegistry) -> list[di
     found: list[dict[str, Any]] = []
     for pid in state.players:
         for card, outcome in reactions_agenda.predictions(state, pid):
-            definition = registry.catalog.get(ComponentCategory.ACTION_CARD, card)
+            definition = registry.catalog.get(
+                ComponentCategory.ACTION_CARD, card
+            ) or registry.catalog.get(ComponentCategory.PROMISSORY_NOTE, card)  # Keleres Rider
             found.append(
                 {
                     "playerId": pid,
@@ -123,8 +125,8 @@ def build_predictions(state: GameState, registry: StaticDataRegistry) -> list[di
                     ),
                 }
             )
-    order = {e.key: i for i, e in enumerate(state.active_effects)}
-    return sorted(found, key=lambda f: order.get(f"action_cards:{f['card']}", 0))
+    order = {e.key.rsplit(":", 1)[-1]: i for i, e in enumerate(state.active_effects)}
+    return sorted(found, key=lambda f: order.get(str(f["card"]), 0))
 
 
 def covert_for_viewer(
@@ -132,7 +134,7 @@ def covert_for_viewer(
 ) -> dict[str, Any] | None:
     """Ukryta agenda Covert Legislation - widzi ją tylko mówca (C_agendas)."""
     agenda = state.agenda
-    if agenda is None or agenda.covert_card is None or viewer != state.speaker_id:
+    if agenda is None or agenda.covert_card is None or viewer != agenda_phase.agenda_speaker(state):
         return None
     return _card(registry, agenda.covert_card)
 
@@ -161,7 +163,7 @@ def with_revealed_secrets(
 def build_agenda_payload(state: GameState, registry: StaticDataRegistry) -> dict[str, Any] | None:
     """Stan fazy agendy dla panelu (``None`` poza zainicjowaną fazą agendy)."""
     agenda = state.agenda
-    if agenda is None or state.phase is not Phase.AGENDA:
+    if agenda is None or not agenda_phase.voting_open(state):
         return None
     voters: dict[str, dict[str, Any]] = {}
     for pid in state.players:
@@ -174,6 +176,7 @@ def build_agenda_payload(state: GameState, registry: StaticDataRegistry) -> dict
             "extra": agenda_phase.extra_votes(state, registry, pid),
             # Representative Government: dokładnie 1 głos, bez planet i dodatkowych głosów.
             "singleVote": agenda_phase.single_vote(state, pid),
+            "tradeGoodsVotes": agenda_phase.trade_goods_as_votes(state, pid),
             # Genetic Recombination (RULES.md 62.23): the outcome this voter must vote for.
             "requiredOutcome": next(iter(sorted(agenda_phase.required_outcomes(state, pid))), None),
             # Predictive Intelligence: posiadana / gotowa (opcjonalne +3 głosy, decyzja gracza).
@@ -199,7 +202,10 @@ def build_agenda_payload(state: GameState, registry: StaticDataRegistry) -> dict
         "kind": agenda.kind,
         "outcomes": list(agenda.outcomes),
         "unresolvable": agenda.unresolvable,
-        "speakerId": state.speaker_id,
+        "speakerId": agenda_phase.agenda_speaker(state),
+        # Executive Order (RULES.md 62.25): the agenda is voted on in the action phase with this
+        # player as the speaker; they may spend trade goods as votes (``tradeGoodsVotes``).
+        "executive": agenda.executive,
         # Przed ujawnieniem agendy kolejność jeszcze nie jest zapisana - pokaż podgląd, żeby
         # Senat od początku miał wszystkich (a nie samego mówcę).
         "voteOrder": list(agenda.vote_order) or agenda_phase.vote_order(state),
@@ -224,6 +230,8 @@ def build_agenda_payload(state: GameState, registry: StaticDataRegistry) -> dict
         "lastVoteBy": agenda.last_vote_by,
         "voters": voters,
         "history": list(agenda.history),
+        # Planet cards in no system (Custodia Vigilia): nothing to click on the map.
+        "offboardPlanets": sorted(state.offboard_planets),
         "lawsInPlay": dict(state.decks.agenda_laws),
         # Talia zasiewa się leniwie (pierwsza agenda) - do tego czasu liczymy jej przyszły skład.
         "deckSize": (

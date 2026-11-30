@@ -275,6 +275,9 @@ def can_move(
     waiting = production.foreign_grant_reason(state, player_id)
     if waiting is not None:
         return False, waiting
+    toll = triggers.unpaid_toll(state)
+    if toll is not None:  # Artemiris: the activation is paid before ships move (62.25)
+        return False, f"{toll.label}: pay first."
 
     move_value = _effective_move_value(
         state, grid, registry, from_pos, base_type, player_id,

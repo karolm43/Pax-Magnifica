@@ -1,10 +1,10 @@
 # Project Progress — Custodian Engine
 
 This file tracks work status between sessions. Updated at the end of every block.
-Older, completed blocks (Phase 1 → B20 Mahact, 2026-11-27) are in `PROGRESS_ARCHIWUM.md` (read selectively).
+Older, completed blocks (Phase 1 → B17 Nekro, 2026-11-28) are in `PROGRESS_ARCHIWUM.md` (read selectively).
 
 > **Current stage:** E8 (REFEREE engine) + hooks: action cards (143/143), relics (23/23 active), general technologies (33/33),
-> objectives (80/80), strategy cards (8/8), official agendas (50/50) ✅; **21/30 factions** done (Waves 1–2 ✅, Wave 3: I1 Capture + Cabal + Titans + I2 tokens 🔧 + I3 adjacency + Creuss + Empyrean + Nomad, Wave 4: I4 Coexistence ✅);
+> objectives (80/80), strategy cards (8/8), official agendas (50/50) ✅; **25/30 factions** done (Waves 1–2 ✅, Wave 3: I1 Capture + Cabal + Titans + I2 tokens 🔧 + I3 adjacency + Creuss + Empyrean + Nomad + Yssaril + Mahact + Nekro + Keleres, Wave 4: I4 Coexistence ✅);
 > **bot:** B0–B1, B3 ✅, B2 core, next B4 (arena) / B5 (`docs/bot/PLAN.md`).
 > Coverage status: `POKRYCIE_HOOKOW.md` (generated, **501 hooks**). Rules: `RULES.md` 29, 43, 53, 65.
 
@@ -38,34 +38,6 @@ Older, completed blocks (Phase 1 → B20 Mahact, 2026-11-27) are in `PROGRESS_AR
 
 > Full history of completed blocks with details: `PROGRESS_ARCHIWUM.md`.
 
-
-## B17: The Nekro Virus (RULES.md 62.24)
-
-- `core/hooks/factions/nekro.py`: every component (3 abilities, Valefar X/Y, Valefar Z, 3 leaders, Antivirus,
-  The Alastor, Mordred). ✅ User decision (2026-11-28): the Nekro starts owning `vax` + `vay` (data lists only
-  `dxa`); an idle assimilator does not count as a technology for objectives/effects.
-- Valefar X/Y copies: the copied tech id joins `technologies` + `PlayerState.assimilated`
-  (`technology.assimilate` / `release_assimilated` - not a "gain"); exhaust/ready mirrored to the assimilator
-  (`core/exhaust.py`); `resolve_unit_variant` accepts a copied faction unit upgrade (faction beats generic on a tie);
-  losing a war sun copy removes war suns; `technology.owned_cards` (copies are not owned - AIR "Against").
-- Valefar Z: `PlayerState.assimilated_flagships` + `rules_hooks.register_unit_source_provider` (other flagships'
-  text hooks work for The Alastor); web data `valefarZTargets` / `valefarCopies`.
-- Propagation: PERMIT `technology.research_replaced` in `apply_research` (WHEN fires, no tech, no AFTER/trace) +
-  mandatory decision: one pool choice per token (bot-safe first answer); research view `propagation` banner in the TechnologyOverlay; plan_research
-  allows an owned tech when replaced (Book of Latvinia: 6 tokens).
-- Galactic Threat: PERMIT `agenda.cannot_vote` (`_open_card` blocks, unless `vote_unblockable`); prediction offer
-  after reveal (once per agenda phase), correct -> mandatory gain from `voters_for`.
-- Technological Singularity: once per combat, opponent's destruction in that combat, not vs Antivirus in play;
-  shared gain form (TechnologyOverlay + X/Y/Z token). Commander Acidos skips card swaps (`grant_technology(replacement=True)`,
-  Genetic Memory). Hero Devour World: planet on the map + tech of its specialty; `hero_planet` activity fact.
-- The Alastor: `ActiveCombat.ground_as_ships` read by `ship_roles` / `combat_units` (space area only; ground forces
-  on planets = gap). Fixed along the way: Salai Sai Corian and Raid Formation count ground forces fighting as
-  ships; Develop Weaponry counts unit upgrades per unit type.
-- Frontend: `HERO_BOARD_FX.nekrohero` + `NekroFxMarks` (viral hex lattice, tendrils, planet implosion, tech core,
-  sigil; static sweep, flash/quake, 7 sound cues) aimed at the exact devoured planet; describeActivity tests.
-- Tests: `test_nekro.py` (41), `test_rulings_nekro.py` (22, incl. 18 cross-file rulings that waited for the Nekro),
-  `test_flows_nekro.py` (7), activity / hero-area feed, frontend `nekroFx`, `NekroFxMarks`, `describeActivity.nekro`.
-  Gaps recorded in `rulings_status.json` (Alastor on planets, same-window gains, Infantry II card transfers).
 
 ## Assumptions resolved by the user (2026-11-28)
 
@@ -452,3 +424,22 @@ Older, completed blocks (Phase 1 → B20 Mahact, 2026-11-27) are in `PROGRESS_AR
 - Tests: `test_objective_events.py` (+8, rewritten for claims), `test_status_api.py` (claim API), converted event
   assertions in `test_objective_rulings.py`, Nekro/Yin/Mentak rulings, agendas/riders/meta rulings,
   `test_elimination.py`, `test_web_data.py`; vitest `ClaimableObjectivesBanner` (+3), `ActivityToasts.auto`.
+
+## B21: Council Keleres (2026-11-30)
+
+- **All three variants** (`keleresa` / `keleresm` / `keleresx`) in `core/hooks/factions/keleres.py`; rules in
+  RULES.md 62.25. Setup: a variant never shares the table with its mentor faction (explicit clash = 422, random seats
+  avoid it), and the starting-technology decision of RULES.md 16a is implemented.
+- **New central points:** `rules_hooks.laws_blank`; Executive Order agendas in the action phase
+  (`agenda_phase.agenda_speaker` / `voting_open`, also for bots); off-board planet cards
+  (`GameState.offboard_planets`, `card_helpers.controlled` vs `controlled_cards`); tolls (`triggers.unpaid_toll`);
+  `neighbors.extra`, `invasion.commit_blocked`, `payment.trade_goods_spent`, `agenda.voided`,
+  `ProductionGrant.single_unit` / `restore_used`, `card_draw.reveal_and_draw_matching`.
+- **UI:** Council window for Executive Order (trade goods as votes), Custodia Vigilia as a clickable `PlanetCard` in
+  elect-planet votes, action cards in the reveal banner, Activity facts `executive_agenda` / `laws_blanked` /
+  `commodities_as_tg`, board FX `overwing` / `covenant` / `archon` with sounds (no visual check in a browser yet).
+- Every F_keleres ruling has a test. Not covered: Codex-only games (without Thunder's Edge) use the `iihq`
+  technology, which has no hooks.
+- New state fields and an `/agenda/vote` field - restart the backend.
+- Tests: `test_keleres.py`, `test_flows_keleres.py`, `test_setup_factions.py` (+1), `test_activity.py` (+2); vitest
+  `describeActivity.keleres`, `keleresFx`, `KeleresFxMarks`.

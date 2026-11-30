@@ -148,7 +148,8 @@ def activate_system(
     if blocked_by is not None:
         raise ValueError(
             "Another player's ability prevents you from activating this system "
-            "(an asteroid field that contains their ships)."
+            "(Chaos Mapping: an asteroid field with their ships; Artemiris: you cannot "
+            "spend 2 influence)."
         )
 
     # R: potrzebny żeton w puli taktycznej.
@@ -276,6 +277,7 @@ def _check_can_leave(
     gdy wykryto nadwyżkę (krok zostaje, gracz najpierw ją usuwa), a ``None``, gdy
     droga wolna. ``what`` — fraza do komunikatu („the next step" / „ending the action").
     """
+    triggers.require_tolls_paid(state)  # Artemiris / Omniopiares (RULES.md 62.25)
     # Produkcja innego gracza z grantu (Dirzuga Rophal) - najpierw ona (RULES.md 62.5).
     if state.active_player_id is not None:
         waiting = production.foreign_grant_reason(state, state.active_player_id)

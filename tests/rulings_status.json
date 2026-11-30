@@ -137,12 +137,6 @@
   "C_promissory_notes/support-for-the-throne/8.1": {
     "na": "Flavor text ('a betrayal most foul'); no mechanical effect. The mechanical half is covered by support-for-the-throne/8."
   },
-  "C_agendas/public-execution/2": {
-    "requires": [
-      "faction:keleres"
-    ],
-    "reason": "Public Execution during the action phase comes from Keleres' Executive Order technology. Keleres is not implemented, so the agenda cannot resolve in the action phase."
-  },
   "C_agendas/classified-document-leaks/8": {
     "requires": [
       "faction:firmament"
@@ -172,12 +166,6 @@
   },
   "C_action_cards/sabotage/3.2": {
     "na": "User decision (2026-11-26): the Sabotage window opens immediately when an action card is played, before deciding targets, technologies, or variable costs."
-  },
-  "C_action_cards/puppets-on-a-string/6.2": {
-    "requires": [
-      "faction:keleres"
-    ],
-    "reason": "Suffi An is the Keleres commander."
   },
   "C_action_cards/experimental-battlestation/3.2": {
     "na": "Ships cannot leave the active system in the Move Ships step (it holds the active player's command token), so the engine never moves a ship out and back in during one move step."

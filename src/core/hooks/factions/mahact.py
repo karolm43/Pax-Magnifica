@@ -42,7 +42,7 @@ from src.core import (
 )
 from src.core import offer_inputs as oi
 from src.core.game_events import Duration, GameEvent, Moment
-from src.core.game_state import GameState, Phase, SystemState
+from src.core.game_state import GameState, SystemState
 from src.core.hooks import agendas_directives, card_labels
 from src.core.hooks.promissory_generic import has_units
 from src.core.reaction_cards import OpenWindow
@@ -574,7 +574,7 @@ def gr_target(state: GameState, player_id: str) -> str | None:
 
 @faction_components.window_use("technology", GR)
 def _gr_window(state: GameState, _registry_: StaticDataRegistry, player_id: str) -> str | None:
-    if state.phase is not Phase.AGENDA or agenda_phase.current_voter(state) is None:
+    if not agenda_phase.voting_open(state) or agenda_phase.current_voter(state) is None:
         return "Use Genetic Recombination before a player casts votes."
     if gr_target(state, player_id) is None:
         return "The player about to vote cannot vote (or it is you)."

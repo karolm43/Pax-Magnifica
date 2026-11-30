@@ -7,6 +7,7 @@ tasuje się z własnego stosu odrzuconych (seedowalny RNG stanu — ``core/dice.
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 
 from src.core import triggers
 from src.core.dice import next_rng
@@ -56,6 +57,28 @@ def draw_action_cards(state: GameState, player_id: str, count: int) -> int:
             ctx={"player": player_id, "amount": drawn},
         )
     return drawn
+
+
+def reveal_and_draw_matching(
+    state: GameState, player_id: str, matches: Callable[[str], bool], count: int
+) -> tuple[list[str], list[str]]:
+    """Reveals action cards until ``count`` match, draws those (one draw) and shuffles the rest
+    back into the deck (Erwan's Covenant, RULES.md 62.25). Returns ``(drawn, returned)``."""
+    decks = state.decks
+    found: list[str] = []
+    rest: list[str] = []
+    reshuffle_action_deck_if_empty(state)
+    while len(found) < count and decks.action_card_deck:
+        card = decks.action_card_deck.pop(0)
+        (found if matches(card) else rest).append(card)
+        if len(found) < count:
+            reshuffle_action_deck_if_empty(state)
+    # Shuffled before the draw: an additional card (Scheming) comes from the shuffled deck.
+    remaining = [*decks.action_card_deck, *rest]
+    next_rng(state).shuffle(remaining)
+    decks.action_card_deck = [*found, *remaining]
+    draw_action_cards(state, player_id, len(found))
+    return found, rest
 
 
 def draw_without_event(state: GameState, player_id: str) -> bool:
@@ -385,7 +408,9 @@ def ensure_agenda_deck(state: GameState, registry: StaticDataRegistry) -> None:
     decks.agenda_deck_seeded = True
 
 
-def draw_agenda(state: GameState, registry: StaticDataRegistry) -> str | None:
+def draw_agenda(
+    state: GameState, registry: StaticDataRegistry, *, bottom: bool = False
+) -> str | None:
     """Ściąga wierzchnią agendę z talii (mutuje ``state``); ``None``, gdy brak kart.
 
     Pusta talia tasuje stos odrzuconych (⚠️ ZAŁOŻENIE jak dla kart akcji - RULES.md 51;
@@ -401,7 +426,7 @@ def draw_agenda(state: GameState, registry: StaticDataRegistry) -> str | None:
         _forget_agenda_deck(state)
     if not decks.agenda_deck:
         return None
-    card = decks.agenda_deck.pop(0)
+    card = decks.agenda_deck.pop(-1 if bottom else 0)  # bottom: Executive Order (RULES.md 62.25)
     _forget_drawn_agenda(state, card)
     return card
 

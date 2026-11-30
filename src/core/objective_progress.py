@@ -130,6 +130,11 @@ class View:
                     self.owned.append(planet_id)
                 elif coexistence.is_coexisting(self.state, position, planet_id, self.pid):
                     self.owned.append(planet_id)
+        # Planet cards outside any system (Custodia Vigilia - F_keleres custodia-vigilia 5).
+        for planet_id, owner in self.state.offboard_planets.items():
+            if owner == self.pid and self._counts_as_planet(planet_id):
+                self.controlled.append(planet_id)
+                self.owned.append(planet_id)
 
     def _counts_as_planet(self, planet_id: str) -> bool:
         # R_space_stations: stacje kosmiczne nie są planetami dla celów.

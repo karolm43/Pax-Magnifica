@@ -56,6 +56,8 @@ _ALPHA_BETA = frozenset({"ALPHA", "BETA"})
 
 
 def _law(state: GameState, card: str) -> str | None:
+    if rules_hooks.laws_blank(state):  # Law's Order: all laws blank this turn (RULES.md 62.25)
+        return None
     return state.decks.agenda_laws.get(card)
 
 
@@ -185,7 +187,17 @@ _CHECKS_READY = 3
 def _checks_against(state: GameState, pid: str, _ctx: Mapping[str, Any]) -> None:
     from src.core import active_effects
 
-    active_effects.add_effect(state, effect_key("checks", "against"), Duration.PHASE, owner=pid)
+    # From Executive Order it waits for the next agenda phase (F_keleres executive-order 8).
+    scope = Duration.GAME if agenda_phase.is_executive(state) else Duration.PHASE
+    active_effects.add_effect(state, effect_key("checks", "against"), scope, owner=pid)
+
+
+@on_event(GameEvent.PHASE, Moment.END, effect_source("checks", "against"),
+          where={"phase": "agenda"}, covers=covers("checks"), label="Checks and Balances")
+def _checks_over(state: GameState, pid: str, _ctx: Mapping[str, Any]) -> None:
+    from src.core import active_effects
+
+    active_effects.remove_by_key(state, effect_key("checks", "against"), owner=pid)
 
 
 @register(rules_hooks.POINT_PLANETS_READY_LIMIT, effect_source("checks", "against"),

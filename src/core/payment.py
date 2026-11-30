@@ -35,16 +35,17 @@ def ready_planet_values(
     flex = flex_spend(state, player_id)
     value_of = influence_of if kind == "influence" else resources_of
     values: dict[str, int] = {}
-    for system in state.systems.values():
-        for planet_id, owner in system.planet_owners.items():
-            if owner == player_id and planet_id not in exhausted:
-                value = value_of(state, registry, planet_id)
-                if flex:  # Archon's Gift: jedna albo druga wartość, nie obie (F_xxcha)
-                    value = max(
-                        resources_of(state, registry, planet_id),
-                        influence_of(state, registry, planet_id),
-                    )
-                values[planet_id] = value
+    owners = [(p, o) for system in state.systems.values() for p, o in system.planet_owners.items()]
+    owners += list(state.offboard_planets.items())  # Custodia Vigilia (RULES.md 62.25)
+    for planet_id, owner in owners:
+        if owner == player_id and planet_id not in exhausted:
+            value = value_of(state, registry, planet_id)
+            if flex:  # Archon's Gift: jedna albo druga wartość, nie obie (F_xxcha)
+                value = max(
+                    resources_of(state, registry, planet_id),
+                    influence_of(state, registry, planet_id),
+                )
+            values[planet_id] = value
     # Relikty działające jak karta planety (The Triad): zasoby i wpływ równe, gdy gotowe.
     for pseudo, value in relic_planets.values(state, registry, player_id).items():
         if relic_planets.relic_of(pseudo) not in player.exhausted_relics:

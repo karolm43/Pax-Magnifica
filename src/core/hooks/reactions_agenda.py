@@ -49,7 +49,6 @@ from src.core.game_state import (
     AgendaPhaseState,
     AgendaStep,
     GameState,
-    Phase,
     SystemState,
 )
 from src.core.hooks import card_targets_economy as targets
@@ -62,7 +61,7 @@ from src.core.hooks.action_card_inputs import (
     _player_label,
     _system_label,
 )
-from src.core.hooks.card_helpers import controlled, system_of_planet
+from src.core.hooks.card_helpers import controlled, controlled_cards, system_of_planet
 from src.core.reaction_cards import (
     OpenWindow,
     card_effect_source,
@@ -124,8 +123,8 @@ def _speaker_window_open(state: GameState, agenda: Any, speaker: str) -> bool:
 def agenda_windows(state: GameState) -> list[OpenWindow]:
     """Okna fazy agendy wyliczone z kroku ``AgendaPhaseState`` (bez mutacji)."""
     agenda = state.agenda
-    speaker = state.speaker_id
-    if state.phase is not Phase.AGENDA or agenda is None or speaker is None:
+    speaker = agenda_phase.agenda_speaker(state)  # Executive Order: its player (62.25)
+    if not agenda_phase.voting_open(state) or agenda is None or speaker is None:
         return []
     windows: list[OpenWindow] = []
     card = agenda.agenda_id
@@ -184,9 +183,10 @@ def agenda_windows(state: GameState) -> list[OpenWindow]:
 
 
 def _agenda_or_fail(state: GameState) -> AgendaPhaseState:
-    if state.phase is not Phase.AGENDA or state.agenda is None or state.agenda.agenda_id is None:
+    agenda = state.agenda
+    if not agenda_phase.voting_open(state) or agenda is None or agenda.agenda_id is None:
         raise ValueError("There is no agenda being resolved right now.")
-    return state.agenda
+    return agenda
 
 
 def _outcome_label(state: GameState, registry: StaticDataRegistry, outcome: str) -> str:
@@ -559,9 +559,20 @@ def _effect_key(card_id: str) -> str:
     return f"action_cards:{card_id}"
 
 
+# Predictions of other components than action-card riders (Keleres Rider PN, RULES.md 62.25):
+# {effect key: card id}. The effect has the same shape (owner, ``data.outcome``).
+_EXTRA_PREDICTIONS: dict[str, str] = {}
+
+
+def register_prediction(effect_key: str, card_id: str) -> None:
+    """A component's prediction effect shows up in the Council's public predictions list."""
+    _EXTRA_PREDICTIONS[effect_key] = card_id
+
+
 def predictions(state: GameState, player_id: str) -> list[tuple[str, str]]:
     """Przewidywania gracza w bieżącej agendzie: ``[(id karty, przewidywany wynik)]``."""
     keys = {_effect_key(card): card for card in _RIDERS}
+    keys.update(_EXTRA_PREDICTIONS)
     return [
         (keys[e.key], str(e.data.get("outcome")))
         for e in state.active_effects
@@ -965,7 +976,7 @@ def deadly_plot(
     ):
         raise ValueError("You did not vote for or predict another outcome.")
     agenda_phase.void_agenda(state)
-    exhaust.exhaust_planets(state, player_id, controlled(state, player_id))
+    exhaust.exhaust_planets(state, player_id, controlled_cards(state, player_id))
 
 
 # =========================================================================================

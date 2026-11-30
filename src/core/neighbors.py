@@ -26,7 +26,7 @@ Ograniczenia (świadome, zgodne z RULES.md 2 — adjacency zweryfikowane częśc
 
 from __future__ import annotations
 
-from src.core import action_adjacency, board_graph
+from src.core import action_adjacency, board_graph, rules_hooks
 from src.core.game_state import GameState
 from src.core.hex_grid import HexGrid
 
@@ -155,6 +155,16 @@ def neighbors_by_player(
                         result[owner].update(other)
                         for peer in other:
                             result[peer].add(owner)
+
+    # Extra neighbours from an ability (I.I.H.Q. Modernization, RULES.md 62.25) - symmetric
+    # ("if the Keleres player is neighbors with another player, that player is neighbors with
+    # the Keleres player", F_keleres iihq 1).
+    for pid in list(result):
+        extra_ctx = {"presence": presence, "grid": grid}
+        for peer in rules_hooks.forbidden(rules_hooks.POINT_NEIGHBORS_EXTRA, state, pid, extra_ctx):
+            if peer in result and peer != pid:
+                result[pid].add(peer)
+                result[peer].add(pid)
 
     # Gracz nie jest własnym sąsiadem.
     for pid, neigh in result.items():

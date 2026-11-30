@@ -112,7 +112,9 @@ def play_component_action(
             frontier_cards.run_action_effect(
                 new_state, registry, active_id, component_id, action_params
             )
-    if fire_after:
+    # Executive Order: the action ends with its agenda (``agenda_phase._end_executive``).
+    in_agenda = new_state.agenda is not None and new_state.agenda.executive is not None
+    if fire_after and not in_agenda:
         triggers.fire(
             new_state, GameEvent.COMPONENT_ACTION, Moment.AFTER, subject=active_id,
             ctx={"player": active_id, "component": component_id or ""},

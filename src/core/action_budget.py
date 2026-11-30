@@ -73,6 +73,8 @@ def require_free_action(state: GameState, player_id: str) -> None:
     player = state.players.get(player_id)
     if player is None:
         raise ValueError(f"Unknown player: {player_id}")
+    if state.agenda is not None and state.agenda.executive is not None:
+        raise ValueError("Finish the Executive Order agenda before performing an action.")
     if actions_left(state, player_id) <= 0:
         raise ValueError(
             "You already took an action this turn - end your turn before acting again."

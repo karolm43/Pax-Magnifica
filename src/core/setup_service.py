@@ -364,6 +364,8 @@ def _resolve_factions(
         used_families[family] = index
         assigned[index] = fid
 
+    _require_unused_mentors(assigned, player_ids, registry)
+
     # 2) Losowy dobór dla slotów bez jawnej frakcji (R8.5) spośród nieprzypisanych.
     #    Pula wyklucza całe zajęte rodziny i daje jednego przedstawiciela na rodzinę.
     pool = _playable_faction_pool(registry, exclude_families=set(used_families))
@@ -376,7 +378,10 @@ def _resolve_factions(
         if fid is not None:
             continue
         try:
-            picked = next(pool_iter)
+            picked = next(
+                fits for candidate in pool_iter
+                if (fits := _fitting_variant(candidate, assigned, registry)) is not None
+            )
         except StopIteration as exc:  # R8.6 — brak dostępnych frakcji
             raise ValueError(
                 f"No playable factions available for random assignment for "
@@ -385,6 +390,59 @@ def _resolve_factions(
         assigned[index] = picked
 
     return [f for f in assigned if f is not None]
+
+
+def variant_mentor(registry: StaticDataRegistry, faction_id: str) -> str | None:
+    """The faction a faction VARIANT corresponds to (The Tribunii, RULES.md 62.25), else ``None``.
+
+    Data, not memory: a family with several variants names each one "<family name> - <mentor>"
+    (``factionName`` "The Council Keleres - Mentak"); the mentor is the playable faction whose
+    ``shortName`` equals that suffix (``mentak``).
+    """
+    faction = registry.factions.get(faction_id)
+    if faction is None or " - " not in faction.name:
+        return None
+    family = registry.faction_family(faction)
+    if sum(registry.faction_family(f) == family for f in registry.factions.values()) < 2:
+        return None
+    suffix = faction.name.rsplit(" - ", 1)[1].strip().lower()
+    return next(
+        (fid for fid, f in sorted(registry.factions.items())
+         if f.is_playable and registry.faction_family(f) == suffix),
+        None,
+    )
+
+
+def _require_unused_mentors(
+    assigned: Sequence[str | None], player_ids: Sequence[str], registry: StaticDataRegistry
+) -> None:
+    """The Tribunii: an explicitly chosen variant must correspond to a faction NOT in the game."""
+    for index, fid in enumerate(assigned):
+        mentor = variant_mentor(registry, fid) if fid is not None else None
+        if mentor is not None and mentor in assigned:
+            raise ValueError(
+                f"Faction {fid!r} of player {player_ids[index]!r} corresponds to {mentor!r}, "
+                "which is in the game - choose the hero of an unused faction (The Tribunii)."
+            )
+
+
+def _fitting_variant(
+    candidate: str, assigned: Sequence[str | None], registry: StaticDataRegistry
+) -> str | None:
+    """The random pick ``candidate``, or a sibling variant whose mentor is unused; ``None`` when
+    it would clash with a seated faction (The Tribunii, RULES.md 62.25)."""
+    seated = [fid for fid in assigned if fid is not None]
+    if any(variant_mentor(registry, fid) == candidate for fid in seated):
+        return None  # the mentor of a seated variant
+    if variant_mentor(registry, candidate) is None:
+        return candidate
+    family = registry.faction_family(registry.factions[candidate])
+    return next(
+        (fid for fid, faction in sorted(registry.factions.items())
+         if faction.is_playable and registry.faction_family(faction) == family
+         and variant_mentor(registry, fid) not in seated),
+        None,
+    )
 
 
 def _playable_faction_pool(

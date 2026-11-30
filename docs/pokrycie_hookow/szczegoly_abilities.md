@@ -16,7 +16,7 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 | `blood_ties` | Blood Ties | winnu | — | — | economy and payments | ✔ | You do not have to spend influence to remove the custodians token from Mecatol Rex. |
 | `brilliant` | Brilliant | jolnar | when | TRIGGER (reaction window) | — | ✔ | You may resolve the primary ability instead. |
 | `coalescence` | Coalescence | titans | — | — | combat, planets and exploration | ✔ | If your flagship or your AWAKEN faction ability places your units into the same space area or onto the same planet as another player's unit… |
-| `council_patronage` | Council Patronage | keleres | at_start | — | economy and payments | — | Replenish your commodities, then gain 1 trade good. |
+| `council_patronage` | Council Patronage | keleres | at_start | — | economy and payments | ✔ | Replenish your commodities, then gain 1 trade good. |
 | `crafty` | Crafty | yssaril | — | FORBID (prohibition) | cards | ✔ | You can have any number of action cards in your hand. Game effects cannot prevent you from using this ability. |
 | `creuss_gate` | Creuss Gate | ghost | — | — | — | ✔ | When you create the game board, place the Creuss Gate (tile 17) where your home system would normally be placed. The Creuss Gate system is … |
 | `dark_whispers` | Dark Whispers | empyrean | — | MODIFY (number/roll) | cards | ✔ | During setup, take the additional Empyrean faction promissory note; you have 2 faction promissory notes |
@@ -37,7 +37,7 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 | `imperia` | Imperia | mahact | — | PERMIT (permission) | command tokens | ✔ | While another player's command token is in your fleet pool, you can use the ability of that player's commander, if it is unlocked. |
 | `incursion` | Incursion | crimson | — | PERMIT (permission) | movement, status and readying | — | When you activate a system that contains a breach, you may flip that breach; systems that contain active breaches are adjacent. At the end … |
 | `indoctrination` | Indoctrination | yin | at_start | PERMIT (permission) | production, economy and payments | ✔ | You may spend 2 influence to replace 1 of your opponent's participating infantry with 1 infantry from your reinforcements. |
-| `laws_order` | Law's Order | keleres | at_start | PERMIT (permission) | economy and payments | — | You may spend 1 trade good or 1 commodity to treat all laws as blank until the end of that turn. |
+| `laws_order` | Law's Order | keleres | at_start | PERMIT (permission) | economy and payments | ✔ | You may spend 1 trade good or 1 commodity to treat all laws as blank until the end of that turn. |
 | `liberate` | Liberate | bastion | when | TRIGGER (reaction window) | economy and payments, planets and exploration, status and readying | — | Ready that planet if it contains a number of your infantry equal to or greater than that planet's resource value; otherwise, place 1 infant… |
 | `marionettes` | Marionettes | obsidian | — | — | planets and exploration | — | The player or players whose control tokens are on each plot card are the puppeted players for that plot. |
 | `master_of_trade` | Masters of Trade | hacan | — | — | economy and payments, command tokens, strategy cards and initiative | ✔ | You do not have to spend a command token to resolve the secondary ability of the "Trade" strategy card. |
@@ -72,7 +72,7 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 | `telepathic` | Telepathic | naalu | at_end | — | strategy cards and initiative | ✔ | Place the Naalu "0" token on your strategy card; you are first in initiative order. |
 | `terragenesis` | Terragenesis | titans | after | TRIGGER (reaction window) | movement, planets and exploration | ✔ | You may place or move 1 sleeper token onto that planet. |
 | `the_company` | The Company | nomad | — | MODIFY (number/roll) | — | ✔ | During setup, take the 2 additional Nomad faction agents and place them next to your faction sheet; you have 3 agents |
-| `the_tribuni` | The Tribunii | keleres | — | — | command tokens, planets and exploration | — | During setup, choose a Keleres hero that corresponds to an unused faction; take that faction's home system, command tokens, and control tok… |
+| `the_tribuni` | The Tribunii | keleres | — | — | command tokens, planets and exploration | ✔ | During setup, choose a Keleres hero that corresponds to an unused faction; take that faction's home system, command tokens, and control tok… |
 | `unrelenting` | Unrelenting | sardakk | — | MODIFY (number/roll) | combat | ✔ | Apply +1 to the result of each of your unit's combat rolls. |
 | `versatile` | Versatile | sol | when | TRIGGER (reaction window) | command tokens | ✔ | Gain 1 additional command token. |
 | `voidborn` | Voidborn | empyrean | — | — | movement | ✔ | Nebulae do not affect your ships' movement |

@@ -37,7 +37,12 @@ from src.core.action_adjacency import neighbors
 from src.core.fleet_pool import unit_name
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState
-from src.core.hooks.card_helpers import controlled, place_from_reinforcements, system_of_planet
+from src.core.hooks.card_helpers import (
+    controlled,
+    controlled_cards,
+    place_from_reinforcements,
+    system_of_planet,
+)
 from src.core.map_string import is_mecatol_system
 from src.core.planet_stats import influence_of
 from src.core.production import reinforcements_left
@@ -486,7 +491,7 @@ def ggrocuto_rinn(
 @leaders.register_unlock(COMMANDER)
 def _commander_unlocked(state: GameState, registry: StaticDataRegistry, player_id: str) -> bool:
     """Unlock: Control planets that have a combined total of at least 12 influence."""
-    total = sum(influence_of(state, registry, p) for p in controlled(state, player_id))
+    total = sum(influence_of(state, registry, p) for p in controlled_cards(state, player_id))
     return total >= _COMMANDER_INFLUENCE
 
 

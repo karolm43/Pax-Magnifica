@@ -136,6 +136,27 @@ def set_planet_control(
         objective_events.on_planet_lost(state, previous, position)
 
 
+def gain_offboard_planet(
+    state: GameState, planet: str, owner: str, *, exhausted: bool = False
+) -> None:
+    """``owner`` gains a planet card that exists in no system (Custodia Vigilia, RULES.md 62.25).
+
+    The card is in ``state.offboard_planets`` and the owner's ``controlled_planets``; it can never
+    be lost (no system to invade). ``exhausted`` = the card is gained exhausted. MUTATES ``state``.
+    """
+    player = state.players[owner]
+    previous = state.offboard_planets.get(planet)
+    if previous == owner:
+        return
+    triggers.fire(state, GameEvent.PLANET_CONTROL_GAINED, Moment.WHEN, subject=owner,
+                  ctx={"planet": planet, "position": "", "previous": previous, "player": owner})
+    state.offboard_planets = {**state.offboard_planets, planet: owner}
+    if planet not in player.controlled_planets:
+        player.controlled_planets = [*player.controlled_planets, planet]
+    if exhausted:
+        exhaust.exhaust_planets(state, owner, [planet])
+
+
 def assign_home_planet(state: GameState, position: str, planet: str, owner: str) -> None:
     """Planeta domowa dana graczowi przy rozstawieniu (MUTUJE ``state``).
 

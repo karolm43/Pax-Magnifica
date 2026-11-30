@@ -29,7 +29,7 @@ import { AgendaMapPickBar, isPlanetAgenda, useAgendaMapPick } from "./AgendaMapP
 import { TransactionModal } from "@/domains/game-shell/components/TurnControls/TransactionModal";
 import { useAppStore } from "@/state/appStore";
 import { useGameData } from "@/state/useGameContext";
-import { Switch } from "@/ds";
+import { NumberInput, Switch } from "@/ds";
 import { ActiveTechs } from "@/shared/ui/ActiveTechs/ActiveTechs";
 import type {
   AgendaPhaseData,
@@ -846,6 +846,8 @@ function Ballot({
   const api = useBoardEditor();
   const [picked, setPicked] = useState<string[]>([]);
   const [usePredictive, setUsePredictive] = useState(false);
+  // Executive Order (RULES.md 62.25): trade goods spent as votes by the acting speaker.
+  const [tgVotes, setTgVotes] = useState(0);
   const speaker = agenda.speakerId ?? "";
   const voterId = agenda.currentVoter;
   const voter = voterId ? agenda.voters[voterId] : undefined;
@@ -854,16 +856,20 @@ function Ballot({
   const predictiveVotes = usePredictive && predictive?.ready ? predictive.votes : 0;
   const single = voter?.singleVote === true;
   const required = voter?.requiredOutcome ?? null;
+  const tgMax = voter?.tradeGoodsVotes ?? 0;
+  const tgSpent = Math.min(tgVotes, tgMax);
   const votes = single
     ? 1
     : planets.filter((p) => picked.includes(p.planet)).reduce((n, p) => n + p.influence, 0) +
       (voter?.extra ?? 0) +
-      predictiveVotes;
+      predictiveVotes +
+      tgSpent;
 
   // Nowy głosujący = czysta urna.
   useEffect(() => {
     setPicked([]);
     setUsePredictive(false);
+    setTgVotes(0);
   }, [voterId, agenda.agendaNumber, agenda.step]);
   // Genetic Recombination: the bound voter's outcome is preselected on the podium.
   useEffect(() => {
@@ -873,7 +879,8 @@ function Ballot({
   const speakerLook = lookOf(speaker);
   const head = (
     <div className={styles.ballotHead} style={{ "--seat-rgb": speakerLook.rgb } as CSSProperties}>
-      <IconCrown size={15} aria-hidden="true" /> Speaker: <b>{speakerLook.name}</b>
+      <IconCrown size={15} aria-hidden="true" />{" "}
+      {agenda.executive ? "Executive Order - acting speaker" : "Speaker"}: <b>{speakerLook.name}</b>
     </div>
   );
 
@@ -934,8 +941,18 @@ function Ballot({
             </>
           ) : (
             <>
-              Exhaust planets to cast votes equal to their influence. All votes go to{" "}
-              <b>one</b> outcome. Trade goods cannot buy votes.{" "}
+              {tgMax > 0 ? (
+                <>
+                  Executive Order: your planets give votes equal to their influence or resources
+                  (whichever is higher), and you may spend trade goods as votes. All votes go to{" "}
+                  <b>one</b> outcome.{" "}
+                </>
+              ) : (
+                <>
+                  Exhaust planets to cast votes equal to their influence. All votes go to{" "}
+                  <b>one</b> outcome. Trade goods cannot buy votes.{" "}
+                </>
+              )}
               {isPlanetAgenda(agenda.kind)
                 ? "Choose the planet on the map (button on the podium)."
                 : "Pick an outcome on the podium."}
@@ -951,7 +968,8 @@ function Ballot({
         <div className={styles.votesBig}>
           <b>{votes}</b>
           <span>
-            votes of {voter.available + voter.extra + (predictive?.ready ? predictive.votes : 0)}{" "}
+            votes of{" "}
+            {voter.available + voter.extra + (predictive?.ready ? predictive.votes : 0) + tgMax}{" "}
             available
             {selected ? (
               <>
@@ -1004,6 +1022,17 @@ function Ballot({
           </button>
         </div>
         <ActiveTechs context="agenda" faction={look.faction} />
+        {tgMax > 0 ? (
+          <NumberInput
+            label="Trade goods spent as votes (Executive Order)"
+            size="xs"
+            min={0}
+            max={tgMax}
+            disabled={busy}
+            value={tgSpent}
+            onChange={(v) => setTgVotes(typeof v === "number" ? v : 0)}
+          />
+        ) : null}
         {predictive?.owned ? (
           <Switch
             size="xs"
@@ -1023,7 +1052,7 @@ function Ballot({
           disabled={!canCast}
           onClick={() =>
             run(async () => {
-              await api.agendaVote(voterId, selected ?? "", picked, predictiveVotes > 0);
+              await api.agendaVote(voterId, selected ?? "", picked, predictiveVotes > 0, tgSpent);
               onSelect(null);
             })
           }
@@ -1104,7 +1133,8 @@ function Ballot({
   }
 
   if (agenda.step === "RESOLVED") {
-    const last = agenda.agendaNumber >= agenda.totalAgendas;
+    // Executive Order: "continue" ends the vote and the action phase goes on (RULES.md 62.25).
+    const last = agenda.executive ? false : agenda.agendaNumber >= agenda.totalAgendas;
     return (
       <>
         {head}
@@ -1126,9 +1156,11 @@ function Ballot({
         >
           {agenda.revoteLaw
             ? `Vote on ${getAgenda(agenda.revoteLaw)?.name ?? prettifyId(agenda.revoteLaw)}`
-            : last
-              ? "Ready planets and finish"
-              : "Next agenda"}
+            : agenda.executive
+              ? "Back to the action phase"
+              : last
+                ? "Ready planets and finish"
+                : "Next agenda"}
           <IconChevronsRight size={16} aria-hidden="true" />
         </button>
       </>
@@ -1242,7 +1274,9 @@ function CouncilWindow({
           <IconGavel size={20} aria-hidden="true" />
           Galactic Council
           <small>
-            Round {round ?? "?"} · Agenda {agenda.agendaNumber} of {agenda.totalAgendas}
+            {agenda.executive
+              ? `Round ${round ?? "?"} · Executive Order (action phase)`
+              : `Round ${round ?? "?"} · Agenda ${agenda.agendaNumber} of ${agenda.totalAgendas}`}
           </small>
         </div>
         <div className={styles.topStats}>

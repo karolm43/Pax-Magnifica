@@ -853,6 +853,8 @@ export type AgendaVoter = {
   singleVote?: boolean;
   /** Genetic Recombination (RULES.md 62.23): the outcome this voter must vote for. */
   requiredOutcome?: string | null;
+  /** Executive Order (RULES.md 62.25): trade goods its player may spend as votes (else 0). */
+  tradeGoodsVotes?: number;
 };
 
 /** Rider zagrany na bieżącą agendę: kto, jaką kartą i NA JAKI wynik (jawne). */
@@ -910,6 +912,9 @@ export type AgendaPhaseData = {
   /** Gracze bez prawa głosu do końca fazy (Public Execution). */
   phaseBlocked?: string[];
   speakerId: string | null;
+  /** Executive Order (RULES.md 62.25): the agenda is voted on in the action phase with this
+   * player acting as the speaker; `null` in the agenda phase. */
+  executive?: string | null;
   voteOrder: string[];
   currentVoter: string | null;
   votes: Record<string, { outcome: string; votes: number; planets: string[] }>;
@@ -925,6 +930,8 @@ export type AgendaPhaseData = {
   decidedBySpeaker: boolean;
   voters: Record<string, AgendaVoter>;
   history: AgendaHistoryEntry[];
+  /** Planet cards that are in no system (Custodia Vigilia, RULES.md 62.25). */
+  offboardPlanets?: string[];
   lawsInPlay: Record<string, string>;
   deckSize: number;
   deckSeeded: boolean;

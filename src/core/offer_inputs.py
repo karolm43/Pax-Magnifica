@@ -468,6 +468,8 @@ def minimal_params(
             params[key] = options[: max(minimum, 1 if group else 0)]
         elif kind == "number":
             params[key] = item.get("min", 0)
+    for item in inputs:  # a required payment is covered (the cheapest set of planets first)
+        params.update((item.get("payment") or {}).get("minimal", {}))
     return params
 
 
@@ -532,8 +534,12 @@ def payment_planets(
     trade_goods_key: str = "trade_goods",
     minimum: int = 0,
     hint: str = "",
+    required: bool = False,
 ) -> Input:
-    """Wejście „planety do wyczerpania” jako część płatności ``cost`` (planety + TG).
+    """``required``: the cost MUST be covered (a mandatory cost decision) - ``minimal_params``
+    then picks planets that pay it and fills the rest with trade goods.
+
+    Wejście „planety do wyczerpania” jako część płatności ``cost`` (planety + TG).
 
     ``planets`` = ``[(id, nazwa, wartość)]``. Pole ``payment`` mówi UI, że to płatność: ile
     trzeba zapłacić, czym (resources / influence) i które pole liczbowe to trade goods — UI
@@ -549,6 +555,15 @@ def payment_planets(
         hint or f"Pay {cost} {value_kind} with planets and/or trade goods.",
     )
     item["payment"] = {"cost": cost, "valueKind": value_kind, "tradeGoods": trade_goods_key}
+    if required:
+        values = {p: v for p, _name, v in planets if v > 0}
+        picked: list[str] = []
+        for planet in sorted(values, key=lambda p: (-values[p], p)):
+            if sum(values[p] for p in picked) >= cost:
+                break
+            picked.append(planet)
+        rest = max(0, cost - sum(values[p] for p in picked))
+        item["payment"]["minimal"] = {"planets": picked, trade_goods_key: rest}
     return item
 
 

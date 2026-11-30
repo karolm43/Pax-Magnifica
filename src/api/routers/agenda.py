@@ -35,7 +35,7 @@ def _speaker_of(request: TurnActionRequest | None, state: GameState) -> str:
     """Gracz wykonujący akcję mówcy (brak ``player_id`` = mówca, zgodność wsteczna)."""
     if request is not None and request.player_id is not None:
         return request.player_id
-    return state.speaker_id or ""
+    return agenda_phase.agenda_speaker(state) or ""
 
 
 @router.post("/reveal", response_model=StateEnvelope)
@@ -76,6 +76,7 @@ async def post_vote(
             request.outcome,
             request.planets,
             use_predictive=request.use_predictive,
+            trade_goods=request.trade_goods,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

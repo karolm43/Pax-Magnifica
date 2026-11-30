@@ -137,7 +137,12 @@ def turn_player(state: GameState) -> list[str | None]:
 
 
 def speaker(state: GameState) -> list[str | None]:
-    """Mówca (kroki faz prowadzone przez mówcę, np. ujawnianie agend)."""
+    """Mówca (kroki faz prowadzone przez mówcę, np. ujawnianie agend).
+
+    An Executive Order agenda is run by its player instead (RULES.md 62.25)."""
+    agenda = state.agenda
+    if agenda is not None and agenda.executive is not None:
+        return [agenda.executive]
     return [state.speaker_id]
 
 
@@ -447,7 +452,7 @@ def _invasion_waits(state: GameState, waits: _Waits) -> None:
 def _phase_waits(state: GameState, waits: _Waits) -> None:
     """Nothing special pending: whose move it is, named by phase (in status/agenda not a "turn")."""
     from src.core import turn_flow  # local: turn_flow / agenda_phase pull in the hooks
-    from src.core.agenda_phase import current_voter
+    from src.core.agenda_phase import agenda_speaker, current_voter, is_executive
 
     active = state.active_player_id
     if turn_flow.can_advance_phase(state):
@@ -474,7 +479,7 @@ def _phase_waits(state: GameState, waits: _Waits) -> None:
                 if player_id not in state.status.done:
                     waits.add(player_id, "redistribute", "placing command tokens")
         return
-    if state.phase is Phase.AGENDA:
+    if state.phase is Phase.AGENDA or is_executive(state):  # Executive Order: 62.25
         voter = current_voter(state)
         if voter is not None:
             waits.add(voter, "vote", "voting on the agenda")
@@ -487,7 +492,7 @@ def _phase_waits(state: GameState, waits: _Waits) -> None:
             AgendaStep.RESOLVED: "continuing past the resolved agenda",
         }
         text = texts.get(step, "running the agenda phase") if step else "running the agenda phase"
-        waits.add(state.speaker_id, "speaker", f"{text} (speaker)")
+        waits.add(agenda_speaker(state), "speaker", f"{text} (speaker)")
         return
     summary = "taking a turn"
     player = state.players.get(active) if active else None

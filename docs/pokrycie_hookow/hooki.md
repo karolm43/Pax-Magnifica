@@ -4,7 +4,7 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 
 ## 1. Registered hooks
 
-Total: **554**. Description = first line of the hook function's docstring.
+Total: **587**. Description = first line of the hook function's docstring.
 
 | Hook point | Kind | Source | Component | What it does |
 |---|---|---|---|---|
@@ -19,9 +19,14 @@ Total: **554**. Description = first line of the hook function's docstring.
 | `agenda.planets_ready_limit` | FORBID | effect:agendas:checks:against | agendas:checks | — |
 | `agenda.required_outcome` | FORBID | effect:technologies:gr:vote | — | — |
 | `agenda.single_vote` | PERMIT | agenda:rep_govt | agendas:rep_govt | — |
+| `agenda.voided` | PERSISTENT | effect:leaders:keleresheroodlynn:prediction | leaders:keleresheroodlynn | Deadly Plot discards the agenda: the Keleres still gains (odlynn 3). |
+| `agenda.voided` | PERSISTENT | promissory:ridera | promissory_notes:ridera | — |
+| `agenda.voided` | PERSISTENT | promissory:riderm | promissory_notes:riderm | — |
+| `agenda.voided` | PERSISTENT | promissory:riderx | promissory_notes:riderx | — |
 | `agenda.vote_first` | PERMIT | faction:argent | abilities:zeal | Zeal: You always vote first during the agenda phase (także jako mówca - F_argent). |
 | `agenda.vote_modifier` | MODIFY | faction:argent | abilities:zeal | Zeal: When you cast at least 1 vote: cast 1 additional vote for each player in the game |
 | `agenda.vote_modifier` | MODIFY | effect:leaders:hacancommander:votes | — | F_hacan: przy 0 zwykłych głosów (wstrzymanie się) dodatkowych głosów nie ma. |
+| `agenda.vote_modifier` | MODIFY | effect:leaders:keleresheroodlynn:prediction | leaders:keleresheroodlynn | The additional votes are cast together with the Keleres' normal votes (odlynn 1). |
 | `agenda.vote_unblockable` | PERMIT | leader:xxchacommander | leaders:xxchacommander | Elder Qanoj: Game effects cannot prevent you from voting on an agenda (F_xxcha: Political |
 | `agenda.votes_per_planet` | MODIFY | leader:xxchacommander | leaders:xxchacommander | Elder Qanoj: Each planet you exhaust to cast votes provides 1 additional vote (także planeta |
 | `board.linked_wormholes` | FORBID | agenda:wormhole_recon | agendas:wormhole_recon | — |
@@ -105,8 +110,12 @@ Total: **554**. Description = first line of the hook function's docstring.
 | `event:agenda.outcome_resolved:after` | TRIGGER | effect:agendas:redistribution:choose | agendas:redistribution | — |
 | `event:agenda.outcome_resolved:after` | TRIGGER | effect:agendas:secret:return | agendas:secret | — |
 | `event:agenda.outcome_resolved:after` | TRIGGER | effect:agendas:warrant:return | agendas:warrant | — |
+| `event:agenda.outcome_resolved:after` | TRIGGER | effect:leaders:keleresheroodlynn:prediction | leaders:keleresheroodlynn | — |
 | `event:agenda.outcome_resolved:after` | TRIGGER | faction:nekro | abilities:galactic_threat | If your prediction is correct, gain 1 technology that is owned by a player who voted how |
 | `event:agenda.outcome_resolved:after` | TRIGGER | faction:nomad | abilities:future_sight | Future Sight: During the Agenda phase, after an outcome that you voted for or predicted is |
+| `event:agenda.outcome_resolved:after` | TRIGGER | promissory:ridera | promissory_notes:ridera | — |
+| `event:agenda.outcome_resolved:after` | TRIGGER | promissory:riderm | promissory_notes:riderm | — |
+| `event:agenda.outcome_resolved:after` | TRIGGER | promissory:riderx | promissory_notes:riderx | — |
 | `event:agenda.outcome_resolved:after` | TRIGGER | agenda:wormhole_research | agendas:wormhole_research | — |
 | `event:agenda.outcome_resolved:during` | TRIGGER | agenda:abolishment | agendas:abolishment | — |
 | `event:agenda.outcome_resolved:during` | TRIGGER | agenda:arms_reduction | agendas:arms_reduction | — |
@@ -151,7 +160,11 @@ Total: **554**. Description = first line of the hook function's docstring.
 | `event:agenda.outcome_resolved:during` | TRIGGER | agenda:wormhole_research | agendas:wormhole_research | — |
 | `event:agenda.outcome_resolved:during` | TRIGGER | agenda:wormhole_research | agendas:wormhole_research | — |
 | `event:agenda.revealed:after` | TRIGGER | agenda:committee | agendas:committee | — |
+| `event:agenda.revealed:after` | TRIGGER | leader:keleresheroodlynn | leaders:keleresheroodlynn | Odlynn Myrr - Operation Archon: After an agenda is revealed: You may cast up to 6 |
 | `event:agenda.revealed:after` | TRIGGER | faction:nekro | abilities:galactic_threat | Galactic Threat: Once per agenda phase, after an agenda is revealed: You may predict aloud |
+| `event:agenda.revealed:when` | TRIGGER | promissory:ridera | promissory_notes:ridera | A new agenda is revealed (Veto) while the note still lies in play: it returns. |
+| `event:agenda.revealed:when` | TRIGGER | promissory:riderm | promissory_notes:riderm | A new agenda is revealed (Veto) while the note still lies in play: it returns. |
+| `event:agenda.revealed:when` | TRIGGER | promissory:riderx | promissory_notes:riderx | A new agenda is revealed (Veto) while the note still lies in play: it returns. |
 | `event:agenda.votes_cast:after` | TRIGGER | promissory:blood_pact | promissory_notes:blood_pact | Blood Pact: When you and the Empyrean player cast votes for the same outcome, cast 4 |
 | `event:agenda.votes_cast:before` | TRIGGER | faction:mahact | — | — |
 | `event:cards.action_drawn:after` | TRIGGER | faction:yssaril | abilities:scheming | Scheming: When you draw 1 or more action cards: Draw 1 additional action card. Then, choose |
@@ -164,6 +177,7 @@ Total: **554**. Description = first line of the hook function's docstring.
 | `event:combat.round:end` | TRIGGER | faction:l1z1x | abilities:harrow | Harrow: At the end of each round of ground combat: Your ships in the active system may use |
 | `event:combat.round:end` | TRIGGER | effect:leaders:mentakhero:sleeper | leaders:mentakhero | Po przypisaniu strat obu stron (F_mentak: „before the Mentak player places"). |
 | `event:combat.round:end` | TRIGGER | faction:yin | abilities:devotion | Devotion: After each space combat round: You may destroy 1 of your cruisers or destroyers in |
+| `event:combat.round:start` | TRIGGER | leader:keleresherokuuasi | leaders:keleresherokuuasi | Kuuasi Aun Jalatai - Overwing Zeta: At the start of a round of space combat in a system |
 | `event:combat.round:start` | TRIGGER | effect:leaders:mentakhero:sleeper | leaders:mentakhero | Straty z Ambush (przed 1. rundą) - statki przed rzutami rundy. |
 | `event:combat.round:start` | TRIGGER | faction:letnev | abilities:munitions | Munitions Reserves: At the start of each round of space combat: You may spend 2 trade goods |
 | `event:combat.round:start` | TRIGGER | unit:letnev_flagship | — | Arc Secundus: At the start of each space combat round, repair this ship. |
@@ -196,6 +210,8 @@ Total: **554**. Description = first line of the hook function's docstring.
 | `event:combat:start` | TRIGGER | unit:nekro_flagship | units:nekro_flagship | The Alastor: At the start of a space combat, choose any number of your ground forces in |
 | `event:combat:start` | TRIGGER | leader:solcommander | leaders:solcommander | Claire Gibson: At the start of a ground combat on a planet you control: You may place 1 |
 | `event:combat:start` | TRIGGER | faction:yin | abilities:indoctrination | Indoctrination: At the start of a ground combat: You may spend 2 influence to replace 1 of |
+| `event:component.action:after` | TRIGGER | faction:keleres | unlocks:kelerescommander | Unlock: Spend 1 trade good after you play an action card that has a component action |
+| `event:component.action:after` | TRIGGER | leader:kelerescommander | leaders:kelerescommander | Suffi An: After you perform a component action: You may perform an additional action |
 | `event:component.action:after` | TRIGGER | agenda:minister_war | agendas:minister_war | — |
 | `event:component.decision:after` | TRIGGER | rule:entropic_scar | — | Statki w drugiej bliźnie: druga technologia za drugi żeton (R_entropic_scars 5.3). |
 | `event:component.decision:after` | TRIGGER | rule:exploration_order | — | The player chooses which waiting frontier token is explored next (one card at a time). |
@@ -211,6 +227,7 @@ Total: **554**. Description = first line of the hook function's docstring.
 | `event:component.exhausted:after` | TRIGGER | technology:tcs | technologies:tcs | Temporal Command Suite: After any player's agent becomes exhausted, you may exhaust this |
 | `event:component.gained:when` | TRIGGER | relic:bookoflatvinia | — | Book of Latvinia: When you gain this card, research up to 2 technologies that have no |
 | `event:component.gained:when` | TRIGGER | breakthrough:cabalbt | breakthroughs:cabalbt | After this card enters play, move up to 2 ingress tokens into systems that contain gravity |
+| `event:component.gained:when` | TRIGGER | faction:keleres | breakthroughs:keleresbt | When you gain this card, gain the Custodia Vigilia planet card and its legendary planet |
 | `event:component.gained:when` | TRIGGER | breakthrough:muaatbt | breakthroughs:muaatbt | Stellar Genesis: When you gain this card, place the Avernus planet token into a non-home |
 | `event:component.gained:when` | TRIGGER | unit:naalu_mech_te | units:naalu_mech_te | Iconoclast TE: DEPLOY: When another player gains a relic, place 1 mech on any planet you |
 | `event:component.gained:when` | TRIGGER | leader:naalucommander | — | Talia agend powstaje leniwie - przy odblokowaniu M'aban zasiewamy ją, żeby podgląd |
@@ -231,6 +248,9 @@ Total: **554**. Description = first line of the hook function's docstring.
 | `event:faction.ability_used:after` | TRIGGER | faction:argent | abilities:raid_formation | Argent wybiera statki do uszkodzenia (wybrany uszkodzony statek - bez skutku, F_argent). |
 | `event:faction.ability_used:after` | TRIGGER | leader:argentagent | — | Gracz produkujący przenosi wyprodukowane siły naziemne na swoje planety (0 = zostają). |
 | `event:faction.ability_used:after` | TRIGGER | leader:jolnaragent | leaders:jolnaragent | — |
+| `event:faction.ability_used:after` | TRIGGER | faction:keleres | — | — |
+| `event:faction.ability_used:after` | TRIGGER | unit:keleres_flagship | units:keleres_flagship | — |
+| `event:faction.ability_used:after` | TRIGGER | unit:keleres_mech | units:keleres_mech | — |
 | `event:faction.ability_used:after` | TRIGGER | leader:l1z1xagent | — | Aktywny gracz wymienia 1 piechotę na mecha (mech zdjęty z planszy - nieuszkodzony, F_lizix |
 | `event:faction.ability_used:after` | TRIGGER | effect:leaders:naazagent:explore | — | Gracz, któremu Garv and Gunn pozwolili, eksploruje 1 swoją planetę z cechą. |
 | `event:faction.ability_used:after` | TRIGGER | effect:leaders:yinagent:dual | — | Właściciel zniszczonej jednostki-statku-i-siły-naziemnej stawia 2 myśliwce albo 2 piechotę. |
@@ -266,10 +286,12 @@ Total: **554**. Description = first line of the hook function's docstring.
 | `event:faction.ability_used:after` | TRIGGER | breakthrough:yssarilbt | — | The allowed player uses Scheming; when they do, they may make a transaction with the |
 | `event:faction.ability_used:after` | TRIGGER | leader:yssarilcommander | — | Looking changes nothing; the decision only shows the cards to the Yssaril. |
 | `event:fracture.ingress_placed:after` | TRIGGER | breakthrough:cabalbt | breakthroughs:cabalbt | Oferta zaraz po rozłożeniu ingressów (ruling 1.2) - wykonuje :func:`move_ingress`. |
+| `event:game.setup:during` | TRIGGER | faction:keleres | abilities:the_tribuni | The Tribunii (RULES.md 16a): after every other player gained their starting technologies, |
 | `event:game.setup:during` | TRIGGER | faction:mahact | abilities:hubris | Hubris: During setup, purge your "Alliance" promissory note. |
 | `event:game.setup:during` | TRIGGER | faction:nekro | — | User decision 2026-11-28 (RULES.md 62.24): the Nekro begins the game owning both Valefar |
 | `event:objective.revealed:after` | TRIGGER | relic:neuraloop | relics:neuraloop | Neuraloop: When a public objective is revealed, you may purge one of your relics to discard |
 | `event:objective.scored:after` | TRIGGER | breakthrough:yinbt | breakthroughs:yinbt | Yin Ascendant: ... or score a public objective, gain the alliance ability of a random, |
+| `event:phase:end` | TRIGGER | effect:agendas:checks:against | agendas:checks | — |
 | `event:phase:end` | TRIGGER | technology:bio | technologies:bio | Bioplasmosis: At the end of the status phase, you may remove any number of infantry from |
 | `event:phase:end` | TRIGGER | relic:emphidia | relics:emphidia | The Crown of Emphidia: At the end of the status phase, if you control the "Tomb of |
 | `event:phase:end` | TRIGGER | promissory:gift | promissory_notes:gift | Return this card to the Naalu player at the end of the status phase. |
@@ -287,6 +309,7 @@ Total: **554**. Description = first line of the hook function's docstring.
 | `event:phase:start` | TRIGGER | rule:entropic_scar | — | Statki w bliźnie: żeton z puli strategii -> technologia frakcyjna (R_entropic_scars 5). |
 | `event:phase:start` | TRIGGER | technology:inf2 | technologies:inf2 | Każda piechota z karty Infantry II trafia na wybraną planetę w systemie domowym. |
 | `event:phase:start` | TRIGGER | technology:inf2 | technologies:inf2 | Bez kontrolowanej planety w systemie domowym piechota z karty wraca do rezerwy |
+| `event:phase:start` | TRIGGER | faction:keleres | abilities:council_patronage | Council Patronage: At the start of the strategy phase: Replenish your commodities, then |
 | `event:phase:start` | TRIGGER | technology:lw2 | technologies:lw2 | Każda piechota z karty Infantry II trafia na wybraną planetę w systemie domowym. |
 | `event:phase:start` | TRIGGER | technology:lw2 | technologies:lw2 | Bez kontrolowanej planety w systemie domowym piechota z karty wraca do rezerwy |
 | `event:phase:start` | TRIGGER | relic:mawofworlds | relics:mawofworlds | Maw of Worlds: At the start of the agenda phase, you may purge this card and exhaust all of |
@@ -320,6 +343,7 @@ Total: **554**. Description = first line of the hook function's docstring.
 | `event:production.units_produced:after` | TRIGGER | faction:muaat | unlocks:muaatcommander | Unlock: Produce a war sun. |
 | `event:production.units_produced:after` | TRIGGER | leader:saarcommander | leaders:saarcommander | Rowl Sarrig: When you produce fighters or infantry: You may place each of those units at |
 | `event:production.units_produced:after` | TRIGGER | technology:yso | technologies:yso | Yin Spinner Ω: After you produce units, place up to 2 infantry from your reinforcements on |
+| `event:production.used:after` | TRIGGER | technology:asn | technologies:asn | Agency Supply Network: When you resolve a unit's PRODUCTION ability, you may resolve |
 | `event:production.used:after` | TRIGGER | agenda:prophecy | agendas:prophecy | — |
 | `event:production.used:after` | TRIGGER | technology:sar | technologies:sar | Self-Assembly Routines: po PRODUCTION wyczerp kartę, by postawić 1 mecha z rezerwy |
 | `event:strategy.action:after` | TRIGGER | agenda:minister_war | agendas:minister_war | — |
@@ -361,6 +385,7 @@ Total: **554**. Description = first line of the hook function's docstring.
 | `event:tactical.system_activated:after` | TRIGGER | technology:ers | technologies:ers | E-Res Siphons: After another player activates a system that contains 1 or more of your |
 | `event:tactical.system_activated:after` | TRIGGER | unit:ghost_mech | units:ghost_mech | Icarus Drive: After any player activates a system, you may remove this unit from the game |
 | `event:tactical.system_activated:after` | TRIGGER | leader:ghostagent | leaders:ghostagent | Emissary Taivra: After a player activates a system that contains a non-delta wormhole: You |
+| `event:tactical.system_activated:after` | TRIGGER | unit:keleres_flagship | units:keleres_flagship | Artemiris: Other players must spend 2 influence to activate the system that contains this |
 | `event:tactical.system_activated:after` | TRIGGER | leader:l1z1xagent | leaders:l1z1xagent | I48S: After a player activates a system: You may exhaust this card to allow that player to |
 | `event:tactical.system_activated:after` | TRIGGER | unit:mahact_mech | units:mahact_mech | Starlancer: After a player whose command token is in your fleet pool activates this |
 | `event:tactical.system_activated:after` | TRIGGER | agenda:minister_peace | agendas:minister_peace | — |
@@ -376,6 +401,7 @@ Total: **554**. Description = first line of the hook function's docstring.
 | `event:tactical.system_activated:after` | TRIGGER | leader:yssarilcommander | leaders:yssarilcommander | So Ata: After another player activates a system that contains your units: You may look at |
 | `event:tactical.system_activated:when` | TRIGGER | technology:md | technologies:md | Magen Defense Grid ΩΩ: aktywacja systemu z Twoimi strukturami → 1 piechota przy każdej. |
 | `event:tactical.system_activated:when` | TRIGGER | faction:titans | — | Migawka chwili aktywacji: żetony sleeper i PDS gracza w systemie. Awaken i Ouranos |
+| `event:tactical.units_committed:after` | TRIGGER | unit:keleres_mech | units:keleres_mech | Omniopiares: Other players must spend 1 influence to commit ground forces to the planet |
 | `event:tactical.units_committed:after` | TRIGGER | effect:leaders:sardakkhero | — | — |
 | `event:technology.gained:after` | TRIGGER | leader:nekrocommander | leaders:nekrocommander | Nekro Acidos: After you gain a technology: You may draw 1 action card. |
 | `event:technology.research:after` | TRIGGER | agenda:revolution | agendas:revolution | — |
@@ -402,6 +428,7 @@ Total: **554**. Description = first line of the hook function's docstring.
 | `event:turn:start` | TRIGGER | technology:cm | technologies:cm | Chaos Mapping: At the start of your turn during the action phase, you may produce 1 unit |
 | `event:turn:start` | TRIGGER | technology:inf2 | technologies:inf2 | Każda piechota z karty Infantry II trafia na wybraną planetę w systemie domowym. |
 | `event:turn:start` | TRIGGER | technology:inf2 | technologies:inf2 | Bez kontrolowanej planety w systemie domowym piechota z karty wraca do rezerwy |
+| `event:turn:start` | TRIGGER | faction:keleres | abilities:laws_order | Law's Order: At the start of any player's turn: You may spend 1 trade good or 1 commodity |
 | `event:turn:start` | TRIGGER | technology:lw2 | technologies:lw2 | Każda piechota z karty Infantry II trafia na wybraną planetę w systemie domowym. |
 | `event:turn:start` | TRIGGER | technology:lw2 | technologies:lw2 | Bez kontrolowanej planety w systemie domowym piechota z karty wraca do rezerwy |
 | `event:turn:start` | TRIGGER | breakthrough:nomadbt | breakthroughs:nomadbt | Thunder's Paradox: At the start of any player's turn, you may exhaust 1 of your agents to |
@@ -439,6 +466,7 @@ Total: **554**. Description = first line of the hook function's docstring.
 | `hand_limit.action_cards` | MODIFY | agenda:sanctions | agendas:sanctions | — |
 | `hand_limit.unlimited` | PERMIT | faction:yssaril | abilities:crafty | Crafty: You can have any number of action cards in your hand. Game effects cannot prevent |
 | `info.peek` | FORBID | leader:naalucommander | leaders:naalucommander | M'aban: At any time: You may look at your neighbors' hands of promissory notes and the top |
+| `invasion.commit_blocked` | PERMIT | unit:keleres_mech | units:keleres_mech | The committer must be able to pay for EVERY planet of this commit. |
 | `invasion.commit_from_planets` | PERMIT | leader:sardakkcommander | — | F_norr: G'hom Sek'kus działa także bez statków w aktywnym systemie - inwazja otwiera |
 | `invasion.ground_force_types` | FORBID | unit:naalu_flagship | units:naalu_flagship | Matriarch: During an invasion in this system, you may commit fighters to planets as if they |
 | `invasion.skip_bombardment` | PERMIT | effect:leaders:sardakkhero | — | — |
@@ -489,10 +517,13 @@ Total: **554**. Description = first line of the hook function's docstring.
 | `movement.wormhole_laws_immune` | PERMIT | faction:ghost | abilities:quantum_entanglement | Game effects cannot prevent you from using this ability (Enforced Travel Ban, Nexus |
 | `movement.wormholes_blocked` | FORBID | agenda:nexus | agendas:nexus | — |
 | `movement.wormholes_blocked` | FORBID | agenda:travel_ban | agendas:travel_ban | — |
+| `neighbors.extra` | FORBID | breakthrough:keleresbt | breakthroughs:keleresbt | You are neighbors with all players that have units or control planets in or adjacent to |
 | `objectives.ignore_home_control` | PERMIT | faction:saar | abilities:nomadic | Nomadic: You can score objectives even if you do not control the planets in your home |
 | `objectives.secret_limit` | MODIFY | relic:obsidian | relics:obsidian | The Obsidian: You can have 1 additional scored or unscored secret objective. |
+| `payment.commodities_as_trade_goods` | PERMIT | effect:leaders:keleresagent:commodities | leaders:keleresagent | — |
 | `payment.flex_spend` | PERMIT | breakthrough:xxchabt | breakthroughs:xxchabt | Archon's Gift: You can spend influence as if it were resources. You can spend resources as if |
 | `payment.trade_good_value` | MODIFY | technology:mc | technologies:mc | Mirror Computing: When you spend trade goods, each trade good is worth 2 resources or |
+| `payment.trade_goods_spent` | PERSISTENT | effect:leaders:keleresagent:commodities | leaders:keleresagent | A single instance of spending trade goods (xander 1): the permission ends. |
 | `planet.swap_values` | FORBID | effect:technologies:htp:swap | — | — |
 | `production.captured_free` | PERMIT | faction:cabal | abilities:amalgamation | Amalgamation: When you produce a unit: You may return 1 captured unit of that type to |
 | `production.cost` | MODIFY | effect:action_cards:war_machine | — | — |
@@ -533,6 +564,7 @@ Total: **554**. Description = first line of the hook function's docstring.
 | `system.action_wormholes` | FORBID | technology:lgf | technologies:lgf | "treat its system as if it has both an α and β wormhole" - the system counts as containing |
 | `tactical.activate_own_token` | PERMIT | leader:mahactcommander | leaders:mahactcommander | Il Na Viroset: During your tactical actions: you can activate systems that contain your |
 | `tactical.activation_blocked` | PERMIT | technology:cm | technologies:cm | Other players cannot activate asteroid fields that contain 1 or more of your ships. |
+| `tactical.activation_blocked` | PERMIT | unit:keleres_flagship | units:keleres_flagship | A player who cannot spend 2 influence cannot activate the system (artemiris 1). |
 | `technology.captured_skip` | PERMIT | faction:cabal | abilities:riftmeld | Riftmeld: When you research a unit upgrade technology: You may return 1 captured unit of |
 | `technology.free_prerequisite_ignores` | MODIFY | faction:jolnar | abilities:analytical | Analytical: When you research a technology that is not a unit upgrade technology: You may |
 | `technology.free_prerequisite_ignores` | MODIFY | agenda:schematics | agendas:schematics | — |
@@ -555,6 +587,7 @@ Total: **554**. Description = first line of the hook function's docstring.
 | `turn.actions` | MODIFY | effect:action_cards:master_plan | — | — |
 | `turn.actions` | MODIFY | effect:agendas:minister_war:action | agendas:minister_war | — |
 | `turn.actions` | MODIFY | technology:fl | technologies:fl | Fleet Logistics: w swojej turze fazy akcji gracz wykonuje 2 akcje zamiast 1. |
+| `turn.actions` | MODIFY | effect:leaders:kelerescommander:actions | leaders:kelerescommander | — |
 | `units.floating_structure` | PERMIT | unit:saar_spacedock | units:saar_spacedock | This unit is placed in the space area instead of on a planet. This unit can move and |
 | `units.floating_structure` | PERMIT | unit:saar_spacedock2 | technologies:ffac2 | This unit is placed in the space area instead of on a planet. This unit can move and |
 | `units.ground_moves_as_ship` | PERMIT | unit:naaz_voltron | — | Statek: rusza się sam (Move 3), liczy się do puli floty (eidolon-maximum 1). |
@@ -574,6 +607,7 @@ Available hook points (`POINT_*` constants in `core/rules_hooks.py`):
 - `agenda.cannot_vote`
 - `agenda.required_outcome`
 - `agenda.single_vote`
+- `agenda.voided`
 - `agenda.votes_per_planet`
 - `agenda.vote_first`
 - `agenda.vote_modifier`
@@ -626,6 +660,7 @@ Available hook points (`POINT_*` constants in `core/rules_hooks.py`):
 - `hand_limit.action_cards`
 - `hand_limit.unlimited`
 - `info.peek`
+- `invasion.commit_blocked`
 - `invasion.commit_from_planets`
 - `invasion.ground_force_types`
 - `invasion.skip_bombardment`
@@ -651,9 +686,11 @@ Available hook points (`POINT_*` constants in `core/rules_hooks.py`):
 - `movement.unit_extra_adjacent`
 - `movement.wormholes_blocked`
 - `movement.wormhole_laws_immune`
+- `neighbors.extra`
 - `objectives.ignore_home_control`
 - `payment.commodities_as_trade_goods`
 - `payment.flex_spend`
+- `payment.trade_goods_spent`
 - `payment.trade_good_value`
 - `space_cannon.pds_disabled`
 - `limits.pds_unlimited`

@@ -402,12 +402,20 @@ export function useBoardEditor() {
 
   // Gracz, którego kolej, wyczerpuje planety i oddaje głosy na jeden wynik.
   const agendaVote = useCallback(
-    async (playerId: string, outcome: string, planets: string[], usePredictive = false) => {
+    async (
+      playerId: string,
+      outcome: string,
+      planets: string[],
+      usePredictive = false,
+      tradeGoods = 0,
+    ) => {
       await post("/agenda/vote", {
         player_id: playerId,
         outcome,
         planets,
         use_predictive: usePredictive,
+        // Executive Order (RULES.md 62.25): its player spends trade goods as votes.
+        trade_goods: tradeGoods,
       });
       await refresh();
     },

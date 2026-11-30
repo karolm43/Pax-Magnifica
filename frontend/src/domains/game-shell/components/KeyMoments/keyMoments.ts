@@ -71,7 +71,9 @@ export type HeroArea = {
    * token under Time Warp (RULES.md 62.21). `kyver`: a rival's home system under Kyver's Guild of
    * Spies (RULES.md 62.22). `benediction_origin` / `benediction`: the system whose space area
    * Benediction moves / the system where its space combat is fought (RULES.md 62.23).
-   * `nekro_devour`: the system of the planet Devour World consumes (RULES.md 62.24). */
+   * `nekro_devour`: the system of the planet Devour World consumes (RULES.md 62.24).
+   * `keleres_overwing` / `keleres_covenant` / `keleres_archon`: the space combat Overwing Zeta
+   * joins / the Keleres home of Erwan's Covenant / Mecatol Rex of Operation Archon (62.25). */
   kind:
     | "gain"
     | "loss"
@@ -83,7 +85,10 @@ export type HeroArea = {
     | "kyver"
     | "benediction_origin"
     | "benediction"
-    | "nekro_devour";
+    | "nekro_devour"
+    | "keleres_overwing"
+    | "keleres_covenant"
+    | "keleres_archon";
 };
 
 /** Rozpoznanie typu lidera (wstrzykiwane — w aplikacji `getLeaderById`). */
@@ -232,6 +237,9 @@ const AREA_KINDS = new Set([
   "benediction_origin",
   "benediction",
   "nekro_devour",
+  "keleres_overwing",
+  "keleres_covenant",
+  "keleres_archon",
 ]);
 
 /** Void Tether token id (`assets/data/tokens`, backend `faction_tokens.VOID_TETHER`). */

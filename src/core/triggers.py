@@ -97,6 +97,21 @@ class FireResult:
     offers: list[PendingOffer] = field(default_factory=list)  # oferty opcjonalnych reakcji
 
 
+TOLL = "toll"  # offer ctx flag: a cost that must be paid before the game goes on
+
+
+def unpaid_toll(state: GameState) -> PendingOffer | None:
+    """A pending cost decision (Artemiris, Omniopiares - RULES.md 62.25) or None."""
+    return next((o for o in state.pending_offers if o.ctx.get(TOLL)), None)
+
+
+def require_tolls_paid(state: GameState) -> None:
+    """The cost of an activation / a commit is paid before anything else happens."""
+    toll = unpaid_toll(state)
+    if toll is not None:
+        raise ValueError(f"{toll.label}: {toll.player_id} must pay first.")
+
+
 def resolution_order(state: GameState) -> list[str]:
     """Kolejność rozstrzygania zdolności o tym samym czasie (R_abilities).
 
@@ -110,6 +125,8 @@ def resolution_order(state: GameState) -> list[str]:
         from src.core import turn_flow  # lokalnie: turn_flow importuje ten moduł
 
         base = turn_flow.turn_order(state)
+        if state.agenda is not None and state.agenda.resolving is not None:
+            return base  # Executive Order outcome: initiative order (F_keleres executive-order 4)
         start = base.index(state.active_player_id) if state.active_player_id in base else 0
         return base[start:] + base[:start]
     if state.phase is Phase.STATUS:

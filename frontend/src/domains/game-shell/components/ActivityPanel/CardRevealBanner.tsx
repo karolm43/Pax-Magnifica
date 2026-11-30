@@ -5,6 +5,7 @@ import { getExploration } from "@/entities/lookup/explorations";
 import { getActionCard } from "@/entities/lookup/actionCards";
 import { prettifyId } from "../GameEventPanel/eventFormatting";
 import { CardFace } from "@/domains/exploration/ExplorationOverlay";
+import { ActionCardDetailsCard } from "@/domains/cards/components/ActionCardDetailsCard";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { playerName, revealOutcomeText, type ActivityContext } from "./describeActivity";
 import { useActivityContext } from "./useActivityContext";
@@ -82,16 +83,20 @@ export function CardRevealPanel({
           const data = getExploration(card);
           return (
             <li key={`${card}-${i}`} className={classes.item} data-outcome={outcome ?? undefined}>
-              <CardFace
-                card={{
-                  cardId: card,
-                  name: data?.name ?? prettifyId(card),
-                  deck: data?.type ?? "",
-                  resolution: data?.resolution ?? "",
-                  text: data?.text ?? "",
-                  flavorText: data?.flavorText ?? "",
-                }}
-              />
+              {!data && getActionCard(card) ? (
+                <ActionCardDetailsCard actionCardId={card} /> // Erwan's Covenant (62.25)
+              ) : (
+                <CardFace
+                  card={{
+                    cardId: card,
+                    name: data?.name ?? prettifyId(card),
+                    deck: data?.type ?? "",
+                    resolution: data?.resolution ?? "",
+                    text: data?.text ?? "",
+                    flavorText: data?.flavorText ?? "",
+                  }}
+                />
+              )}
               <span className={classes.outcome}>{revealOutcomeText(outcome)}</span>
             </li>
           );

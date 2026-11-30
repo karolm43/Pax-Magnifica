@@ -21,6 +21,7 @@ import { NomadFxDefs, TimeWarpMark } from "./NomadFxMarks";
 import { KeyholeMark, YssarilFxDefs } from "./YssarilFxMarks";
 import { BenedictionMark, MahactFxDefs } from "./MahactFxMarks";
 import { DevourMark, NekroFxDefs } from "./NekroFxMarks";
+import { ArchonMark, CovenantMark, KeleresFxDefs, OverwingMark } from "./KeleresFxMarks";
 import classes from "./HeroBoardFxLayer.module.css";
 
 /**
@@ -359,6 +360,8 @@ export function HeroBoardFxLayer({
           <MahactFxDefs />
         ) : recipe.mark === "devour" ? (
           <NekroFxDefs />
+        ) : recipe.mark === "overwing" || recipe.mark === "covenant" || recipe.mark === "archon" ? (
+          <KeleresFxDefs />
         ) : (
           <MarkDefs />
         )}
@@ -386,6 +389,12 @@ export function HeroBoardFxLayer({
               tile={tile}
               planet={run.planets?.find((p) => p in tile.planets)}
             />
+          ) : recipe.mark === "overwing" ? (
+            <OverwingMark key={tile.position} tile={tile} />
+          ) : recipe.mark === "covenant" ? (
+            <CovenantMark key={tile.position} tile={tile} />
+          ) : recipe.mark === "archon" ? (
+            <ArchonMark key={tile.position} tile={tile} />
           ) : recipe.mark === "timewarp" ? (
             <TimeWarpMark
               key={tile.position}

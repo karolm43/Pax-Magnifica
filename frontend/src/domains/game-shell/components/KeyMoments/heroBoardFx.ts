@@ -54,7 +54,10 @@ export type FxMark =
   | "timewarp" // Nomad: a chronometer rewinds over the flagship, chrono-locks open on its tokens
   | "keyhole" // Yssaril: shadows creep over rival homes, a keyhole is slashed open, a card is lifted
   | "benediction" // Mahact: a gene-sigil seizes a fleet, a chain drags it, binding links lock the combat
-  | "devour"; // Nekro: a viral lattice infects the system, tendrils drain the planet, a tech core is extracted
+  | "devour" // Nekro: a viral lattice infects the system, tendrils drain the planet, a tech core is extracted
+  | "overwing" // Keleres (Kuuasi): a Tribunii seal opens, a wing of chevrons dives in, arrival shockwaves
+  | "covenant" // Keleres (Harka): a ring of cards fans out, three golden cards rise, the rest dissolve
+  | "archon"; // Keleres (Odlynn): a senate of vote pillars rises over Mecatol, the council seal slams down
 
 export type HeroFxRecipe = {
   /** Przyciemnienie całej planszy (0–1). */
@@ -512,6 +515,80 @@ export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
       { at: 2950, name: "explosionHeavy", gain: 0.7, rate: 0.75 },
       { at: 3300, name: "sunfire", gain: 0.5, rate: 0.5 },
       { at: 4200, name: "warSunEnter", gain: 0.4, rate: 0.45 },
+    ],
+  },
+  // Kuuasi Aun Jalatai - Overwing Zeta (RULES.md 62.25): the board darkens under the shadows of
+  // the Keleres flagship, a cruiser and a destroyer; over the space combat the Tribunii seal (a
+  // gold triple ring with the council's three-pointed star) unfolds, a wing of three chevrons -
+  // the flagship in front - dives in out of hyperspace along streak trails; at the flash they
+  // brake into the system and two arrival shockwaves roll out. Sound: engines spooling up, a
+  // war-sun-like hyperspace exit, the heavy arrival thud and a sustain chime as the shields lock.
+  keleresherokuuasi: {
+    dim: 0.45,
+    shadows: ["fs", "ca", "dd"],
+    area: { self: true, kinds: ["keleres_overwing"] },
+    target: "active",
+    mark: "overwing",
+    tone: "120 215 255",
+    ms: 5600,
+    flashAt: 2300,
+    quake: [{ at: 2300, px: 3, ms: 500 }],
+    sounds: [
+      { at: 0, name: "fleetEnter", gain: 0.6, rate: 0.85 },
+      { at: 1200, name: "warSunEnter", gain: 0.45, rate: 1.3 },
+      { at: 2300, name: "arriveHeavy", gain: 0.8, rate: 0.9 },
+      { at: 2350, name: "impact", gain: 0.45, rate: 0.7 },
+      { at: 2900, name: "sustain", gain: 0.4, rate: 1.2 },
+    ],
+  },
+  // Harka Leeds - Erwan's Covenant (RULES.md 62.25): a golden mist rolls over the board; above
+  // the Keleres home a ring of face-down action cards fans out and spins; one by one they flip,
+  // three of them (component actions) blaze gold and are drawn upward into the covenant seal while
+  // the others dim and dissolve back into the deck; at the flash the seal - an eye between two
+  // crossed quills - closes over the drawn cards. Sound: the shuffle (a handful of dice clicks
+  // played fast), three bright flicks for the drawn cards, a soft sustain chime at the seal.
+  keleresheroharka: {
+    dim: 0.4,
+    sweep: "mist",
+    area: { self: true, kinds: ["keleres_covenant"] },
+    target: "units",
+    mark: "covenant",
+    tone: "245 196 92",
+    ms: 5400,
+    flashAt: 3600,
+    sounds: [
+      { at: 0, name: "diceThrow", gain: 0.35, rate: 1.6 },
+      { at: 900, name: "diceClack", gain: 0.45, rate: 1.8 },
+      { at: 1500, name: "diceClack", gain: 0.45, rate: 2 },
+      { at: 2100, name: "diceClack", gain: 0.45, rate: 2.2 },
+      { at: 2400, name: "laser", gain: 0.25, rate: 2.4 },
+      { at: 3600, name: "sustain", gain: 0.5, rate: 0.9 },
+    ],
+  },
+  // Odlynn Myrr - Operation Archon (RULES.md 62.25): the board dawns gold over Mecatol Rex, where
+  // the Galactic Council's senate ring of voting pillars rises; six extra pillars (the six
+  // additional votes) climb higher and blaze; at the flash the council seal - a hexagonal gavel
+  // of the Tribunii - slams down, a shockwave rolls out and trade goods and command tokens ring
+  // outward from the chamber. Sound: a low council hum, six rising chimes, the gavel's heavy
+  // impact and the clatter of tokens.
+  keleresheroodlynn: {
+    dim: 0.4,
+    sweep: "dawn",
+    area: { self: true, kinds: ["keleres_archon"] },
+    target: "mecatol",
+    mark: "archon",
+    tone: "255 205 105",
+    ms: 5800,
+    flashAt: 3300,
+    quake: [{ at: 3300, px: 4, ms: 450 }],
+    sounds: [
+      { at: 0, name: "warSunEnter", gain: 0.3, rate: 0.6 },
+      { at: 900, name: "sustain", gain: 0.3, rate: 1.4 },
+      { at: 1300, name: "sustain", gain: 0.3, rate: 1.6 },
+      { at: 1700, name: "sustain", gain: 0.3, rate: 1.8 },
+      { at: 3300, name: "impact", gain: 0.7, rate: 0.55 },
+      { at: 3350, name: "armorHit", gain: 0.5, rate: 0.7 },
+      { at: 3900, name: "diceThrow", gain: 0.35, rate: 1.3 },
     ],
   },
 };

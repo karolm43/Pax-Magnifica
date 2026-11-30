@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from src.core import faction_components, rules_hooks
+from src.core import faction_components, faction_support, rules_hooks
 from src.core.hooks import factions as faction_pkg
 from src.core.registry import StaticDataRegistry
 from tests.factions.flow_harness import COVERS_ATTR
@@ -30,8 +30,11 @@ def registry() -> StaticDataRegistry:
 
 def implemented_factions() -> list[str]:
     """Frakcje z własnym modułem hooków (``core/hooks/factions/<frakcja>.py``)."""
+    # A module may serve several variant ids (Keleres - ``faction_support.MODULE_VARIANTS``).
     return sorted(
-        m.name for m in pkgutil.iter_modules(faction_pkg.__path__) if not m.name.startswith("_")
+        fid
+        for m in pkgutil.iter_modules(faction_pkg.__path__) if not m.name.startswith("_")
+        for fid in faction_support.faction_ids(m.name)
     )
 
 

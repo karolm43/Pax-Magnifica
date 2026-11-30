@@ -516,7 +516,11 @@ def on_last_pass(state: GameState, player_id: str) -> None:
 def on_agenda_resolving(
     state: GameState, kind: str, outcome: str
 ) -> None:
-    """Tuż przed rozstrzygnięciem wyboru agendy: wybrany gracz albo właściciel planety - dtd."""
+    """Tuż przed rozstrzygnięciem wyboru agendy: wybrany gracz albo właściciel planety - dtd.
+
+    Not while resolving Executive Order (F_keleres executive-order 7, RULES.md 62.25)."""
+    if state.agenda is not None and state.agenda.executive is not None:
+        return
     elected: str | None = None
     if kind in _ELECT_PLAYER_KINDS and outcome in state.players:
         elected = outcome
@@ -535,5 +539,7 @@ def on_laws_changed(state: GameState) -> None:
         return
     if state.agenda is not None and state.agenda.step is AgendaStep.COMPLETE:
         return
+    if state.agenda is not None and state.agenda.executive is not None:
+        return  # a third law from Executive Order: scored in the agenda phase (executive-order 6)
     for pid in list(state.players):
         offer_secret_if_held(state, pid, "dp")

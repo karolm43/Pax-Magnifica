@@ -445,6 +445,20 @@ POINT_TECHNOLOGY_RESEARCH_REPLACED = "technology.research_replaced"
 # PERMIT -> the player cannot vote on agendas (Galactic Threat) - ``agenda_phase._open_card``
 # puts them in ``agenda.blocked`` unless ``agenda.vote_unblockable``.
 POINT_AGENDA_CANNOT_VOTE = "agenda.cannot_vote"
+# --- Council Keleres (RULES.md 62.25) ---
+# FORBID -> extra neighbours of the hook's owner (player ids; ctx: presence = {position: player
+# ids present}, grid) - made symmetric in ``neighbors.neighbors_by_player`` (I.I.H.Q.).
+POINT_NEIGHBORS_EXTRA = "neighbors.extra"
+# PERMIT -> the hook's owner forbids ``ctx["committer"]`` to commit ground forces to
+# ``ctx["planets"]`` in one commit (Omniopiares: the committer cannot pay) -
+# ``invasion.require_commit_allowed``.
+POINT_INVASION_COMMIT_BLOCKED = "invasion.commit_blocked"
+# PERSISTENT -> the player just spent trade goods through ``economy.spend_as_trade_goods``
+# (ctx: amount, commodities) - single-instance effects end here (Xander Alexin Victori III).
+POINT_PAYMENT_TRADE_GOODS_SPENT = "payment.trade_goods_spent"
+# PERSISTENT -> the agenda is discarded without effect (Deadly Plot - ``agenda_phase.void_agenda``;
+# ctx: agenda) before its predictions expire (Operation Archon still pays, F_keleres odlynn 3).
+POINT_AGENDA_VOIDED = "agenda.voided"
 SOURCE_FACTION = "faction"
 SOURCE_TECHNOLOGY = "technology"
 SOURCE_AGENDA = "agenda"  # prawo w grze (decks.agenda_laws) - obowiązuje KAŻDEGO gracza
@@ -1188,6 +1202,17 @@ def _legendary_sources(player: Any) -> set[HookSource]:
     return sources
 
 
+# Effect data flag "treat all laws as blank" (Law's Order, RULES.md 62.25): while an effect with
+# ``data[LAWS_BLANK_FLAG]`` is in ``state.active_effects`` no law is a hook source and
+# ``agendas_laws`` reads no law outcome.
+LAWS_BLANK_FLAG = "laws_blank"
+
+
+def laws_blank(state: GameState) -> bool:
+    """Whether every law in play is currently treated as blank (the ONE check, RULES.md 62.25)."""
+    return any(e.data.get(LAWS_BLANK_FLAG) for e in state.active_effects)
+
+
 def owned_sources(state: GameState, player_id: str) -> frozenset[HookSource]:
     """Źródła wyjątków gracza (RULES.md 54).
 
@@ -1215,7 +1240,8 @@ def owned_sources(state: GameState, player_id: str) -> frozenset[HookSource]:
     )
     sources.update(HookSource(SOURCE_RELIC, r) for r in player.relics)
     sources.update(_legendary_sources(player))
-    sources.update(HookSource(SOURCE_AGENDA, law) for law in state.decks.agenda_laws)
+    if not laws_blank(state):  # Law's Order: every law is blank for everyone (RULES.md 62.25)
+        sources.update(HookSource(SOURCE_AGENDA, law) for law in state.decks.agenda_laws)
     if state.agenda is not None and state.agenda.resolving is not None:
         # Rozstrzygana agenda (także dyrektywa i „Against”) obowiązuje każdego gracza, dopóki
         # trwa jej efekt (decyzje graczy) - RULES.md 51.6.

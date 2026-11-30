@@ -27,7 +27,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.core import board_graph
+from src.core import board_graph, rules_hooks
 from src.core.game_state import ActiveCombat, GameState, Phase, SystemState
 
 # Kategorie wpisów (do filtrów w UI).
@@ -95,6 +95,11 @@ class ActivityFact(BaseModel):
     # "area" with detail = an effect's own word (``ActiveEffect.data["areas"]`` = {position:
     # detail} of a hero effect that moves nothing: Ahk-Syl Siven's "time_warp" on the flagship's
     # system and "time_warp_token" on systems with the Nomad's command tokens, RULES.md 62.21).
+    # "executive_agenda" (player_id = the Executive Order player, value = the agenda voted on in
+    # the action phase), "laws_blanked" (player_id = who used Law's Order; every law is blank
+    # until the end of the turn), "commodities_as_tg" (player_id = who may spend commodities as
+    # trade goods for one payment - Xander Alexin Victori III) - RULES.md 62.25. "rider" also
+    # for the Keleres Rider note (value = the note id).
     # "card_revealed" (``core.card_reveal``: a card the engine revealed face up and resolved itself:
     # player_id = who revealed, value = card id, detail = outcome "relic_fragment" / "discarded")
     # + "card_reveal_source" (value = "<kind>:<id>" of the component).
@@ -775,6 +780,41 @@ def _cannon_shot_facts(actor: str, after: GameState) -> list[ActivityFact]:
     ]
 
 
+def _rider_card(key: str) -> str | None:
+    """The card of a rider prediction effect: ``action_cards:<card>`` or the Keleres Rider note
+    ``promissory_notes:<note>:prediction`` (RULES.md 62.25); else ``None``."""
+    if key.startswith("action_cards:"):
+        return key.removeprefix("action_cards:")
+    parts = key.split(":")
+    if len(parts) == 3 and parts[0] == "promissory_notes" and parts[2] == "prediction":
+        return parts[1]
+    return None
+
+
+def _keleres_table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
+    """Executive Order agenda opened, laws blanked (Law's Order), commodities spendable as trade
+    goods (Xander Alexin Victori III) - RULES.md 62.25."""
+    facts: list[ActivityFact] = []
+    agenda = after.agenda
+    if agenda is not None and agenda.executive is not None and (
+        before.agenda is None or before.agenda.executive is None
+    ):
+        facts.append(ActivityFact(type="executive_agenda", player_id=agenda.executive,
+                                  value=agenda.agenda_id))
+    old_effects = {e.id for e in before.active_effects}
+    for effect in after.active_effects:
+        if effect.id in old_effects:
+            continue
+        if effect.data.get(rules_hooks.LAWS_BLANK_FLAG):
+            by = effect.data.get("by")
+            facts.append(ActivityFact(type="laws_blanked", player_id=str(by) if by else None,
+                                      value=effect.key))
+        elif effect.data.get("commodities_as_trade_goods"):
+            facts.append(ActivityFact(type="commodities_as_tg", player_id=effect.owner,
+                                      value=effect.key))
+    return facts
+
+
 def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     """Skutki wspólne dla stołu: prawa, przyczepione karty, cele publiczne, żetony, mówca."""
     facts: list[ActivityFact] = []
@@ -784,15 +824,16 @@ def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     for law in before.decks.agenda_laws:
         if law not in after.decks.agenda_laws:
             facts.append(ActivityFact(type="law_repealed", value=law))
-    # Rider zagrany: przewidywanie jest jawne („predict aloud") - na co gracz postawił.
+    # Rider zagrany: przewidywanie jest jawne („predict aloud") - na co gracz postawił. Also the
+    # Keleres Rider note (``promissory_notes:<note>:prediction``) and in an Executive Order agenda.
     old_effects = {e.id for e in before.active_effects}
     for effect in after.active_effects:
-        card = effect.key.removeprefix("action_cards:")
+        card = _rider_card(effect.key)
         if (
             effect.id not in old_effects
-            and effect.key.startswith("action_cards:")
+            and card is not None
             and "outcome" in effect.data
-            and after.phase is Phase.AGENDA
+            and (after.phase is Phase.AGENDA or after.agenda is not None)
         ):
             facts.append(
                 ActivityFact(
@@ -800,6 +841,7 @@ def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
                     detail=str(effect.data["outcome"]),
                 )
             )
+    facts.extend(_keleres_table_facts(before, after))
     for planet, cards in after.planet_attachments.items():
         old_cards = before.planet_attachments.get(planet, [])
         for card in cards:
@@ -822,7 +864,12 @@ def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
                 facts.append(ActivityFact(type="system_token", player_id=pid, value=position))
     known = {effect.id for effect in before.active_effects}
     for effect in after.active_effects:
-        if effect.id not in known:
+        # ``data.silent``: bookkeeping effects (once-per-action marks, board-FX areas) and effects
+        # with their own fact (Law's Order, Xander Alexin Victori III) - RULES.md 62.25.
+        quiet = effect.data.get("silent") or effect.data.get(rules_hooks.LAWS_BLANK_FLAG) or (
+            effect.data.get("commodities_as_trade_goods")
+        )
+        if effect.id not in known and not quiet:
             facts.append(
                 ActivityFact(
                     type="effect", player_id=effect.owner, value=effect.key, detail=effect.scope

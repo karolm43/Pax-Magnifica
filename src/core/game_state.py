@@ -321,6 +321,12 @@ class AgendaPhaseState(BaseModel):
     # Sanction...): okno „when revealed” (Veto, Diplomatic Pressure) jest wtedy zamknięte -
     # wszystkie „when” przed „after” (R_abilities, ruling Veto). Veto zmienia agendę = nowe okno.
     after_reveal_played: str | None = None
+    # Executive Order (RULES.md 62.25): an agenda voted on OUTSIDE the agenda phase - the player
+    # who acts as speaker for it (``agenda_phase.agenda_speaker``); ``None`` = the agenda phase.
+    executive: str | None = None
+    # The component whose action opened it: its "after a component action" window (Suffi An)
+    # opens only when the agenda is fully resolved.
+    executive_source: str = ""
 
 
 class ObjectivesState(BaseModel):
@@ -1004,6 +1010,11 @@ class ProductionGrant(BaseModel):
     # Kolejne systemy tej samej produkcji (bohater Arborec: „in any number of systems") - po
     # produkcji/rezygnacji grant przechodzi do następnej pozycji (``production.next_grant``).
     queue: list[str] = Field(default_factory=list)
+    # A standalone grant opened IN THE MIDDLE of another production (Agency Supply Network,
+    # RULES.md 62.25): the interrupted production's counter, restored when this grant ends.
+    restore_used: int | None = None
+    # Only ONE unit of the matching producers ("another of your unit's PRODUCTION abilities").
+    single_unit: bool = False
 
 
 class ExploreCurrent(BaseModel):
@@ -1634,6 +1645,10 @@ class GameState(BaseModel):
     # Karty eksploracji PRZYCZEPIONE do planet (attach): {planet_id: [card_id, ...]}. Zostają
     # przy planecie niezależnie od zmiany kontroli (R_attach).
     planet_attachments: dict[str, list[str]] = Field(default_factory=dict)
+    # Planet cards that exist in NO system (Custodia Vigilia, RULES.md 62.25): {planet: owner}.
+    # Readers of "planets a player controls" include them (``objectives.planet_owners``,
+    # ``payment.ready_planet_values``); units are never placed there and control is never lost.
+    offboard_planets: dict[str, str] = Field(default_factory=dict)
 
     # Kafle systemów WYMIENIONE w trakcie gry: {pozycja: nowy system_id} (Nova Seed Muaat ->
     # supernowa ``81``). Mapa (``HexGrid``) synchronizuje się z tego (``core/tile_swap``), więc

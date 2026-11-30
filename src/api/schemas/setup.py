@@ -441,6 +441,8 @@ class AgendaVoteRequest(BaseModel):
     planets: list[str] = Field(default_factory=list)
     # Predictive Intelligence: +3 głosy (decyzja gracza).
     use_predictive: bool = False
+    # Executive Order (RULES.md 62.25): its player spends trade goods as votes.
+    trade_goods: int = 0
 
 
 class AgendaOutcomeRequest(BaseModel):

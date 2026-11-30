@@ -287,6 +287,7 @@ def planet_owners(state: GameState) -> dict[str, str]:
     owners: dict[str, str] = {}
     for system in state.systems.values():
         owners.update(system.planet_owners)
+    owners.update(state.offboard_planets)  # planet cards outside any system (Custodia Vigilia)
     return owners
 
 

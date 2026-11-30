@@ -201,6 +201,24 @@ def clear_invasion(state: GameState) -> GameState:
 # ----------------------------------------------------------------------- commit ground
 
 
+def require_commit_allowed(
+    state: GameState, committer: str, position: str, planets: list[str]
+) -> None:
+    """Raises when a toll is still unpaid or another player's ability forbids ``committer`` to
+    commit ground forces to ``planets`` in one commit (PERMIT ``invasion.commit_blocked`` -
+    Omniopiares: they cannot pay, RULES.md 62.25). The ONE check for both commit paths."""
+    triggers.require_tolls_paid(state)
+    for pid in sorted(state.players):
+        if pid != committer and rules_hooks.permits(
+            rules_hooks.POINT_INVASION_COMMIT_BLOCKED, state, pid,
+            {"committer": committer, "planets": planets, "position": position},
+        ):
+            raise ValueError(
+                "Another player's ability prevents you from committing ground forces there "
+                "(you cannot pay its cost)."
+            )
+
+
 def commit_ground_forces(
     state: GameState,
     registry: StaticDataRegistry,
@@ -247,6 +265,9 @@ def commit_ground_forces(
             wanted[base_type] = wanted.get(base_type, 0) + count
     if not wanted:
         raise ValueError("Choose ground forces to commit.")
+    require_commit_allowed(
+        state, inv.attacker, inv.position, [p for p, by in commits.items() if any(by.values())]
+    )
     for base_type, count in wanted.items():
         if count > available.get(base_type, 0):
             raise ValueError(
@@ -315,6 +336,9 @@ def apply_commit_from_planets(
     sealed = custodians.landing_blocked(new_state, registry, inv.position)
     if not moves:
         raise ValueError("Choose ground forces to commit.")
+    require_commit_allowed(
+        new_state, inv.attacker, inv.position, sorted({dest for *_rest, dest in moves})
+    )
     new_inv = _inv(new_state)
     target_system = _system(new_state)
     wanted: dict[str, int] = {}
@@ -670,6 +694,7 @@ def advance(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -> Ga
         ValueError: Gdy bieżący podkrok jest nierozstrzygnięty (oczekujące straty, trwa walka,
             niewykorzystane Space Cannon Defense, planeta czeka na walkę).
     """
+    triggers.require_tolls_paid(state)  # Omniopiares (RULES.md 62.25)
     inv = _inv(state)
     if inv.phase is InvasionPhase.BOMBARDMENT:
         if inv.bombard_pending:

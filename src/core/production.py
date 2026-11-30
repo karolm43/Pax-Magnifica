@@ -468,6 +468,13 @@ def producers(
     ):
         # Karty strategii: tylko doki - nie Hel-Titan na tej samej planecie (F_ul hel-titan 1).
         result = [p for p in result if p.base_type in grant.producer_types]
+    if (
+        grant is not None
+        and grant.single_unit
+        and grant.player_id == player_id
+        and grant.position == position
+    ):
+        result = [replace(p, count=1, value=p.per_unit) for p in result[:1]]
     return result
 
 
@@ -1268,6 +1275,11 @@ def produce(
     # ``zones`` = gdzie stanęły jednostki tego zamówienia (agent Argent przenosi siły naziemne).
     produced_ctx = {"player": player_id, "position": active, "units": dict(wanted),
                     "zones": placed_zones}
+    outside = standalone_grant(state)
+    if outside is not None:  # which units produced (Agency Supply Network, RULES.md 62.25)
+        produced_ctx["producers"] = [
+            f"{p.zone}|{p.base_type}" for p in producers(state, registry, player_id, active)
+        ]
     # Granty z kart (Sling Relay, Integrated Economy, Freelancers) mówią „produce", a nie „use
     # PRODUCTION": nie odpalają zdarzenia PRODUCTION_USED (Self-Assembly, Sarween itd.).
     free_grant = active_grant(state, player_id)
@@ -1355,7 +1367,10 @@ def skip_grant(state: GameState) -> GameState:
             "a unit - produce one."
         )
     new_state = state.clone()
+    restore = state.production_grant.restore_used
     new_state.production_grant = next_grant(state.production_grant)
+    if restore is not None and new_state.production_grant is None:
+        new_state.production_used = restore  # the interrupted production resumes (ASN, 62.25)
     _grant_finished(new_state)
     return new_state
 

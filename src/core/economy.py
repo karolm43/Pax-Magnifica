@@ -136,6 +136,11 @@ def spend_as_trade_goods(state: GameState, player_id: str, amount: int) -> None:
     from_trade_goods = min(amount, _player(state, player_id).trade_goods)
     spend_trade_goods(state, player_id, from_trade_goods)
     spend_commodities(state, player_id, amount - from_trade_goods)
+    if amount > 0:  # single-instance "spend commodities as trade goods" ends (RULES.md 62.25)
+        rules_hooks.run_persistent(
+            rules_hooks.POINT_PAYMENT_TRADE_GOODS_SPENT, state, player_id,
+            {"amount": amount, "commodities": amount - from_trade_goods},
+        )
 
 
 def commodity_value(state: GameState, player_id: str) -> int:

@@ -29,7 +29,7 @@ from src.core import offer_inputs as oi
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState
 from src.core.hooks import card_labels
-from src.core.hooks.card_helpers import controlled
+from src.core.hooks.card_helpers import controlled_cards
 from src.core.planet_stats import is_legendary
 from src.core.rules_hooks import (
     POINT_COMMODITY_VALUE,
@@ -349,5 +349,5 @@ def maw_of_worlds(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> N
     if tech_id not in {o["value"] for o in _maw_options(state, registry, player_id)}:
         raise ValueError("Choose a technology you do not own ('technology').")
     relics.purge_relic(state, player_id, "mawofworlds")
-    exhaust.exhaust_planets(state, player_id, controlled(state, player_id))
+    exhaust.exhaust_planets(state, player_id, controlled_cards(state, player_id))
     technology.grant_technology(state, player_id, tech_id)

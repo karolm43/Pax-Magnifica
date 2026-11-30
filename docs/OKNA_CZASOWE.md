@@ -110,16 +110,16 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 | Okno | ✅ | ⛔ | Brakujące (⛔) |
 |---|---:|---:|---|
 | `tactical.system_activated` · after | 29 | 1 | Survival Instinct |
-| `agenda.revealed` · after | 16 | 1 | Odlynn Myrr |
-| `combat.round` · start | 14 | 2 | Kuuasi Aun Jalatai, Proxima Targeting VI |
+| `agenda.revealed` · after | 17 | 0 |  |
+| `combat.round` · start | 15 | 1 | Proxima Targeting VI |
 | `combat` · start | 13 | 0 |  |
-| `turn` · start | 10 | 2 | Law's Order, Neural Parasite (Obsidian) |
-| `production.units_produced` · when | 7 | 4 | "A Tall Stranger", Agency Supply Network, Homesick Phantom, The Icon |
+| `turn` · start | 11 | 1 | Neural Parasite (Obsidian) |
+| `production.units_produced` · when | 8 | 3 | "A Tall Stranger", Homesick Phantom, The Icon |
 | `tactical.ships_moved` · after | 10 | 1 | Call of the Void |
 | `agenda.revealed` · when | 10 | 0 |  |
-| `component.gained` · when | 8 | 2 | I.I.H.Q. Modernization, Planesplitter (Firmament) |
+| `component.gained` · when | 9 | 1 | Planesplitter (Firmament) |
 | `production.used` · when | 9 | 0 |  |
-| `any_time` · any | 4 | 4 | Aroz Hollow, Captain Aroz, Nip and Tuck, Xander Alexin Victori III |
+| `any_time` · any | 5 | 3 | Aroz Hollow, Captain Aroz, Nip and Tuck |
 | `combat.hits_assigned` · before | 8 | 0 |  |
 | `unit.destroyed` · when | 1 | 6 | ???\_NULL\_REFERENCE\_???, Dame Briar, F.S.S. Orlando, Lyra Keen, Subatomic Splicer, Vos Hollow |
 | `tactical.system_activated` · when | 5 | 1 | Incursion |
@@ -130,8 +130,8 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 | `turn` · end | 5 | 0 |  |
 | `unit.sustain_damage` · after | 5 | 0 |  |
 | `cards.action_played` · when | 4 | 0 |  |
-| `game.setup` · during | 3 | 1 | The Tribunii |
-| `phase` · start [phase=strategy] | 3 | 1 | Council Patronage |
+| `game.setup` · during | 4 | 0 |  |
+| `phase` · start [phase=strategy] | 4 | 0 |  |
 | `planet.control_gained` · after | 4 | 0 |  |
 | `planet.control_gained` · when | 3 | 1 | Liberate |
 | `unit.ability_used` · when [ability=roll] | 4 | 0 |  |
@@ -151,7 +151,7 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 | `agenda.elected` · when | 2 | 0 |  |
 | `agenda.votes_cast` · after | 2 | 0 |  |
 | `combat.roll` · before | 2 | 0 |  |
-| `component.action` · after | 1 | 1 | Suffi An |
+| `component.action` · after | 2 | 0 |  |
 | `economy.commodities_replenished` · when | 1 | 1 | Age of Commerce |
 | `game.setup` · when | 1 | 1 | The Sorrow |
 | `objective.scored` · when | 1 | 1 | Plots Within Plots |

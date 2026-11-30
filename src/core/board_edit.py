@@ -329,6 +329,9 @@ def sync_controlled_planets(
     spoza listy docelowej, nadaje własność planet z listy w ich systemach.
     """
     target_set = set(target)
+    state.offboard_planets = {
+        p: o for p, o in state.offboard_planets.items() if o != player_id or p in target_set
+    }
     for sys_state in state.systems.values():
         for planet_id, owner in list(sys_state.planet_owners.items()):
             if owner == player_id and planet_id not in target_set:

@@ -24,7 +24,7 @@ from src.core import (
     rules_hooks,
 )
 from src.core import offer_inputs as oi
-from src.core.agenda_phase import VOTE_REFUND_KEY, current_voter
+from src.core.agenda_phase import VOTE_REFUND_KEY, current_voter, voting_open
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, Phase, TacticalStep
 from src.core.hooks import card_labels
@@ -331,7 +331,7 @@ def _commander_unlocked(state: GameState, _registry: StaticDataRegistry, player_
 def _commander_window(
     state: GameState, _registry: StaticDataRegistry, player_id: str
 ) -> str | None:
-    if state.phase is not Phase.AGENDA or state.agenda is None:
+    if not voting_open(state):
         return "Gila the Silvertongue is used when you cast votes."
     try:
         voter = current_voter(state)

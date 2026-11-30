@@ -36,8 +36,8 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 | `hacan_mech` | Pride of Kenara | hacan | — | PERMIT (permission) | movement, planets and exploration | ✔ | This planet's planet card may be traded as part of a transaction; if you do, move all of your units from this planet to another planet you … |
 | `jolnar_flagship` | J.N.S. Hylarim | jolnar | — | MODIFY (number/roll) | combat, production | ✔ | When making a combat roll for this ship, each result of 9 or 10, before applying modifiers, produces 2 additional hits. |
 | `jolnar_mech` | Shield Paling | jolnar | — | — | planets and exploration | ✔ | Your infantry on this planet are not affected by your Fragile faction ability. |
-| `keleres_flagship` | Artemiris | keleresm | — | — | economy and payments | — | Other players must spend 2 influence to activate the system that contains this ship. |
-| `keleres_mech` | Omniopiares | keleresm | — | — | economy and payments, planets and exploration | — | Other players must spend 1 influence to commit ground forces to the planet that contains this unit. |
+| `keleres_flagship` | Artemiris | keleresm | — | — | economy and payments | ✔ | Other players must spend 2 influence to activate the system that contains this ship. |
+| `keleres_mech` | Omniopiares | keleresm | — | — | economy and payments, planets and exploration | ✔ | Other players must spend 1 influence to commit ground forces to the planet that contains this unit. |
 | `l1z1x_dreadnought2` | Super Dreadnought II | l1z1x | — | FORBID (prohibition) | combat, cards | ✔ | This unit cannot be destroyed by "Direct Hit" action cards. |
 | `l1z1x_flagship` | [0.0.1] | l1z1x | — | PERMIT (permission) | combat, production | ✔ | During a space combat, hits produced by this ship and by your dreadnoughts in this system must be assigned to non-fighter ships if able. |
 | `l1z1x_mech` | Annihilator | l1z1x | — | PERMIT (permission) | combat, planets and exploration | ✔ | While not participating in ground combat, this unit can use its BOMBARDMENT ability on planets in its system as if it were a ship. |

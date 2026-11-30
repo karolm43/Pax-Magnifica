@@ -1003,15 +1003,56 @@ function describeFact(
           </>
         ),
       };
-    case "rider":
+    case "rider": {
+      // Action-card riders and the Keleres Rider promissory note (RULES.md 62.25).
+      const id = fact.value ?? "";
+      const note = promissoryNotes.find((n) => n.alias === id);
       return {
         key,
         tone: "card",
         text: (
           <>
             {prefix}played{" "}
-            <Named kind="actionCard" id={fact.value ?? ""} name={resolveCardName("CARD_PLAY_ACTION_CARD", fact.value ?? "")} />{" "}
+            {note ? (
+              <Named kind="promissory" id={id} name={note.name} />
+            ) : (
+              <Named kind="actionCard" id={id} name={resolveCardName("CARD_PLAY_ACTION_CARD", id)} />
+            )}{" "}
             on {agendaOutcomeName(ctx, fact.detail ?? null)}
+          </>
+        ),
+      };
+    }
+    case "executive_agenda":
+      // Executive Order (RULES.md 62.25): an agenda voted on now, in the action phase.
+      return {
+        key,
+        tone: "card",
+        text: (
+          <>
+            {prefix}put <Named kind="agenda" id={fact.value ?? ""} name={resolveAgendaName(fact.value ?? "")} /> to an
+            immediate vote (<b>Executive Order</b>) and acts as the speaker
+          </>
+        ),
+      };
+    case "laws_blanked":
+      return {
+        key,
+        tone: "info",
+        text: (
+          <>
+            {prefix}used <b>{resolveEffectName(fact.value ?? "")}</b>: every law is blank until the end of this turn
+          </>
+        ),
+      };
+    case "commodities_as_tg":
+      return {
+        key,
+        tone: "good",
+        text: (
+          <>
+            {prefix}may spend commodities as if they were trade goods for one payment (
+            <b>{resolveEffectName(fact.value ?? "")}</b>)
           </>
         ),
       };

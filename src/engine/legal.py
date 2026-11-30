@@ -99,6 +99,8 @@ def legal_actions(obs: Observation, ctx: EngineContext) -> list[Action]:
     pending = s.pending_strategy
     if pending is not None:
         return _primary_step(obs, ctx, pid) if pending.owner_id == pid else []
+    if agenda_phase.is_executive(s):  # Executive Order, in the action phase (RULES.md 62.25)
+        return _agenda_phase(s, pid)
     if s.phase is Phase.STRATEGY:
         return _strategy_phase(s, ctx, pid)
     if s.phase is Phase.ACTION:
@@ -414,7 +416,7 @@ def _status_phase(s: GameState, pid: str) -> list[Action]:
 
 def _agenda_phase(s: GameState, pid: str) -> list[Action]:
     agenda = s.agenda
-    speaker = pid == s.speaker_id
+    speaker = pid == agenda_phase.agenda_speaker(s)
     if agenda is None:  # agenda bez kroków (God-Mode): UI ogłasza nową rundę
         return [act.RoundNext(player_id=pid)] if speaker else []
     step = agenda.step

@@ -624,6 +624,7 @@ def resolve_transaction(
     Raises:
         ValueError: Transakcja nielegalna (``validate_transaction``).
     """
+    triggers.require_tolls_paid(state)  # nobody trades away what a toll needs (62.25)
     give, receive = give.components(), receive.components()
     active_id = validate_transaction(state, grid, partner_id, give, receive, player_id)
     _require_no_replenish_pause(state, {active_id, partner_id})

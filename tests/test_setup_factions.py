@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import pytest
 
 from src.core.registry import StaticDataRegistry
-from src.core.setup_service import resolve_players
+from src.core.setup_service import resolve_players, variant_mentor
 
 _KELERES_VARIANTS = frozenset({"keleresm", "keleresx", "keleresa"})
 # Kolory i trudności wystarczające na pełny stół — dobór frakcji nas interesuje,
@@ -111,3 +111,15 @@ def test_duplicate_same_faction_id_still_rejected(
     ]
     with pytest.raises(ValueError, match="Duplicate faction"):
         _resolve(registry, players, seed=0)
+
+
+def test_random_never_seats_the_mentor_of_keleres(registry: StaticDataRegistry) -> None:
+    """The Tribunii (RULES.md 62.25): random seats never clash with a Keleres variant."""
+    for players in (
+        [_Player(faction_id="keleresm")] + [_Player() for _ in range(5)],
+        [_Player() for _ in range(len(_COLORS))],
+    ):
+        for seed in range(100):
+            factions = _resolve(registry, players, seed=seed)
+            for fid in factions:
+                assert variant_mentor(registry, fid) not in factions, (seed, factions)
