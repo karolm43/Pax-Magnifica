@@ -15,6 +15,8 @@ import { SmoothPopover } from "@/shared/ui/SmoothPopover";
 import { assetUrl } from "@/shared/assets/resolveAsset";
 import { getActionCard } from "@/entities/lookup/actionCards";
 import { getSecretObjectiveData } from "@/entities/lookup/secretObjectives";
+import { getPublicObjective } from "@/entities/lookup/publicObjectives";
+import { useGameData } from "@/state/useGameContext";
 import { getPromissoryNoteData } from "@/entities/lookup/promissoryNotes";
 import { getRelicData } from "@/entities/lookup/relics";
 import { CardLore } from "@/shared/ui/DetailsCard/CardLore";
@@ -23,6 +25,7 @@ import { getExploration } from "@/entities/lookup/explorations";
 import { RelicCard } from "@/domains/player/components/Relic/RelicCard";
 import { ActionCardDetailsCard } from "@/domains/cards/components/ActionCardDetailsCard";
 import { SecretObjectiveCard } from "@/domains/cards/components/SecretObjectiveCard";
+import { ObjectiveDetailsCard } from "@/domains/cards/components/ObjectiveDetailsCard/ObjectiveDetailsCard";
 import { PromissoryNoteCard } from "@/domains/cards/components/PromissoryNoteCard";
 import { getOwnerRgb } from "@/domains/player/components/PromissoryNote";
 import styles from "./BottomHandDock.module.css";
@@ -38,6 +41,12 @@ export type HandTab = "actions" | "secrets" | "notes" | "relics" | "techs";
 /** Zakładki z kartami w wachlarzu (technologie mają własny widok kafelków). */
 export type CardTab = Exclude<HandTab, "techs">;
 
+/**
+ * Kind of a tile in the fan: a hand category or a revealed public objective (stage I / II),
+ * shown beside the secret objectives in the "Objectives" tab.
+ */
+export type TileKind = CardTab | "public1" | "public2";
+
 /** Minimalny kształt decyzji silnika o zagrywalności (karta akcji albo relikt). */
 export type PlayInfo = { playable: boolean; reason: string | null };
 
@@ -48,24 +57,32 @@ export const TABS: {
   icon: typeof IconCards;
 }[] = [
   { key: "actions", label: "Action cards", tone: "239, 68, 68", icon: IconCards },
-  { key: "secrets", label: "Secrets", tone: "239, 68, 68", icon: IconTarget },
+  { key: "secrets", label: "Objectives", tone: "239, 68, 68", icon: IconTarget },
   { key: "notes", label: "Notes", tone: "6, 182, 212", icon: IconTicket },
   { key: "relics", label: "Relics", tone: "234, 179, 8", icon: IconDiamond },
   { key: "techs", label: "Techs", tone: "110, 168, 255", icon: IconCpu },
 ];
 
-export const BACKS: Record<CardTab, string> = {
+export const BACKS: Record<TileKind, string> = {
   actions: assetUrl("/player_area/cardback_action.jpg"),
   secrets: assetUrl("/player_area/cardback_secret.jpg"),
   notes: assetUrl("/player_area/pa_cardbacks_pn.png"),
   relics: assetUrl("/player_area/cardback_relic.jpg"),
+  public1: assetUrl("/player_area/cardback_public1.png"),
+  public2: assetUrl("/player_area/cardback_public2.png"),
+};
+
+/** Tile tone of a public objective (stage I orange, stage II blue). */
+const PUBLIC_TONE: Record<"public1" | "public2", string> = {
+  public1: "249, 115, 22",
+  public2: "59, 130, 246",
 };
 
 /** Karty, które można przeciągnąć na strefę zagrania (karta akcji albo relikt z ACTION). */
-export const PLAYABLE_TABS: ReadonlySet<HandTab> = new Set(["actions", "relics", "notes"]);
+export const PLAYABLE_TABS: ReadonlySet<TileKind> = new Set<TileKind>(["actions", "relics", "notes"]);
 
 /** Typ przeciąganego elementu w `dataTransfer` (strefa zagrania rozróżnia kartę i relikt). */
-export const DRAG_TYPE: Partial<Record<HandTab, string>> = {
+export const DRAG_TYPE: Partial<Record<HandTab | TileKind, string>> = {
   actions: "text/x-actioncard",
   relics: "text/x-relic",
   notes: "text/x-promissory",
@@ -76,7 +93,7 @@ export const FRONTIER_DRAG_TYPE = "text/x-frontier";
 
 /** Nazwa/etykieta karty wg kategorii (z wbudowanych danych AsyncTI4). */
 export function useCardLabel(
-  tab: CardTab,
+  tab: TileKind,
   id: string,
   /** Tylko relikty: znacznik z decyzji silnika (rodzaj + wyczerpanie). */
   relicTag?: string,
@@ -93,6 +110,13 @@ export function useCardLabel(
   }
   if (tab === "relics") {
     return { name: getRelicData(id)?.name ?? id, tag: relicTag };
+  }
+  if (tab === "public1" || tab === "public2") {
+    const objective = getPublicObjective(id);
+    return {
+      name: objective?.name ?? id,
+      tag: objective ? `${objective.points} VP` : undefined,
+    };
   }
   if (tab === "secrets") {
     const secret = getSecretObjectiveData(id);
@@ -118,10 +142,11 @@ export function CardDetails({
   id,
   frontier,
 }: {
-  tab: CardTab;
+  tab: TileKind;
   id: string;
   frontier?: boolean;
 }) {
+  if (tab === "public1" || tab === "public2") return <PublicObjectiveDetails id={id} stage={tab} />;
   if (tab === "actions" && frontier) {
     const card = getExploration(id);
     return (
@@ -137,6 +162,23 @@ export function CardDetails({
   if (tab === "secrets") return <SecretObjectiveCard secretId={id} />;
   if (tab === "relics") return <RelicCard relicId={id} />;
   return <PromissoryNoteCard promissoryNoteId={id} />;
+}
+
+/** Public objective quick view: the same card as on the objectives board (with progress). */
+function PublicObjectiveDetails({ id, stage }: { id: string; stage: "public1" | "public2" }) {
+  const gameData = useGameData();
+  const objective = gameData?.objectives?.allObjectives.find((o) => o.key === id);
+  return (
+    <ObjectiveDetailsCard
+      objectiveKey={id}
+      playerData={gameData?.playerData ?? []}
+      color={stage === "public1" ? "orange" : "blue"}
+      hasRedTape={objective?.hasRedTape}
+      scoredFactions={objective?.scoredFactions}
+      factionProgress={objective?.factionProgress}
+      progressThreshold={objective?.progressThreshold}
+    />
+  );
 }
 
 /** What a tile can do right now: one quiet glyph + tag line, no animation. */
@@ -175,7 +217,7 @@ export function HandCard({
   onPlay,
   onReveal,
 }: {
-  tab: CardTab;
+  tab: TileKind;
   id: string;
   /** Ręka ponad limitem (R_action_cards): kartę akcji przeciąga się na stos odrzuconych. */
   discardable?: boolean;
@@ -230,7 +272,10 @@ export function HandCard({
           ? `${name} - ${tag}`
           : name;
   const tone =
-    ownerRgb ?? TABS.find((t) => t.key === tab)?.tone ?? "148, 163, 184";
+    ownerRgb ??
+    (tab === "public1" || tab === "public2" ? PUBLIC_TONE[tab] : undefined) ??
+    TABS.find((t) => t.key === tab)?.tone ??
+    "148, 163, 184";
   const StateIcon = state ? STATE_ICON[state] : undefined;
   const tagText =
     state === "reaction" ? STATE_LABEL.reaction : (tag ?? (state ? STATE_LABEL[state] : undefined));

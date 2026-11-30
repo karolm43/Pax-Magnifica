@@ -470,3 +470,9 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
 - ⚠️ Assumptions to confirm (RULES.md 62.28): several breaches = the player picks which to flip; Ahk Ravin needs two
   different systems; neutral units count for the Ahk Siever unlock; a replaced / purged tile returns its breaches.
   New state and API fields - restart the backend.
+
+## Hand dock: "Objectives" tab with public objectives (2026-11-30)
+
+- The hand dock tab "Secrets" is now "Objectives": secret objectives in hand, then a vertical divider, then the
+  revealed public objectives (stage I / stage II card backs and tones; click = the same `ObjectiveDetailsCard`
+  as on the objectives board, with progress). The tab count includes both. Frontend only (`HandCard` `TileKind`).

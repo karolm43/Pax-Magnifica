@@ -257,6 +257,14 @@
   scrollbar-width: thin;
 }
 
+/* "Objectives" tab: divider between secret objectives in hand and revealed public ones. */
+.fanDivider {
+  flex: 0 0 1px;
+  align-self: stretch;
+  margin: 2px 4px;
+  background: var(--ds-h14);
+}
+
 /* Zakładka „Techs": kafelki technologii (jak w panelu gracza) w grupach. */
 .techFan {
   display: flex;

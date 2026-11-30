@@ -22,6 +22,7 @@ import {
   saveStoredChoice,
 } from "@/utils/localStorageSettings";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
+import { useGameData } from "@/state/useGameContext";
 import type { PlayerData } from "@/entities/data/types";
 import { HoldControls } from "./HoldControls";
 import { BoostsButton } from "./BoostsButton";
@@ -33,6 +34,7 @@ import {
   TABS,
   type CardTab,
   type HandTab,
+  type TileKind,
 } from "./HandCard";
 import { UndoControls } from "./UndoControls";
 import { ReactionPauseBanner } from "./ReactionPauseBanner";
@@ -78,7 +80,7 @@ import styles from "./BottomHandDock.module.css";
 
 const EMPTY_COPY: Record<HandTab, string> = {
   actions: "No action cards in hand",
-  secrets: "No secret objectives in hand",
+  secrets: "No objectives",
   notes: "No promissory notes in hand",
   relics: "No relics in play",
   techs: "No technologies",
@@ -263,15 +265,29 @@ export function BottomHandDock() {
     [active?.exhaustedRelics],
   );
 
+  // "Objectives" tab: secret objectives in hand, then (after a divider) the revealed public ones.
+  const objectives = useGameData()?.objectives;
+  const publicTiles = useMemo(
+    () => [
+      ...(objectives?.stage1Objectives ?? [])
+        .filter((o) => o.revealed)
+        .map((o) => ({ id: o.key, kind: "public1" as TileKind })),
+      ...(objectives?.stage2Objectives ?? [])
+        .filter((o) => o.revealed)
+        .map((o) => ({ id: o.key, kind: "public2" as TileKind })),
+    ],
+    [objectives],
+  );
+
   const counts = useMemo(
     () => ({
       actions: (hand?.actionCards.length ?? 0) + frontierIds.length,
-      secrets: hand?.secretObjectives.length ?? 0,
+      secrets: (hand?.secretObjectives.length ?? 0) + publicTiles.length,
       notes: hand?.promissoryNotes.length ?? 0,
       relics: relicIds.length,
       techs: active?.techs.length ?? 0,
     }),
-    [hand, relicIds, frontierIds, active?.techs.length],
+    [hand, relicIds, frontierIds, active?.techs.length, publicTiles.length],
   );
 
   const ids = useMemo(() => {
@@ -282,6 +298,7 @@ export function BottomHandDock() {
     if (tab === "secrets") return hand.secretObjectives;
     return hand.promissoryNotes;
   }, [hand, tab, relicIds, frontierIds]);
+  const shownPublics = tab === "secrets" ? publicTiles : [];
 
 
   // Mierzymy wysokość doku (zwinięty / rozwinięty) i wystawiamy ją jako zmienną CSS
@@ -394,7 +411,8 @@ export function BottomHandDock() {
         // Pusta zakładka (np. brak kart akcji na starcie) nie trzyma 176 px pustej tacy
         // nad planszą - ręka kurczy się do jednej linii komunikatu.
         data-empty={
-          (tab !== "techs" && tab !== "relics" && ids.length === 0) || undefined
+          (tab !== "techs" && tab !== "relics" && ids.length === 0 && shownPublics.length === 0) ||
+          undefined
         }
       >
 
@@ -408,7 +426,7 @@ export function BottomHandDock() {
 
       {tab !== "techs" && (
         <div className={styles.fan} role="tabpanel">
-          {ids.length === 0 ? (
+          {ids.length === 0 && shownPublics.length === 0 ? (
             <p className={styles.empty}>
               <IconLayoutGrid size={14} aria-hidden="true" />
               {EMPTY_COPY[tab]}
@@ -478,6 +496,12 @@ export function BottomHandDock() {
               );
             })
           )}
+          {shownPublics.length > 0 && ids.length > 0 && (
+            <span className={styles.fanDivider} role="separator" aria-orientation="vertical" />
+          )}
+          {shownPublics.map((o) => (
+            <HandCard key={`${o.kind}-${o.id}`} tab={o.kind} id={o.id} />
+          ))}
         </div>
       )}
       </div>
