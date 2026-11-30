@@ -610,6 +610,10 @@ def next_phase(state: GameState) -> GameState:
     # naprawa jednostek to krok 7 (``status_phase``), nie samo wejście w fazę. Poza statusem
     # stan kroków jest czyszczony.
     new_state.status = StatusPhaseState() if new_state.phase is Phase.STATUS else None
+    if new_state.status is not None:
+        # Status phase step 1 (Score Objectives) begins (``status_phase.announce_step``).
+        triggers.fire(new_state, GameEvent.STATUS_STEP, Moment.WHEN,
+                      ctx={"step": "score_objectives", "number": 1})
     # Faza agendy (RULES.md 51): wejście inicjuje kroki; poza nią stan jest czyszczony.
     new_state.agenda = AgendaPhaseState() if new_state.phase is Phase.AGENDA else None
     if new_state.phase is Phase.AGENDA:

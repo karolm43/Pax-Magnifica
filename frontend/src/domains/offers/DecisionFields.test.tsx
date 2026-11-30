@@ -398,5 +398,40 @@ describe("DecisionFields", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /Reinforcements/ })[0]);
     expect(screen.getByText("Infantry to replace")).toBeInTheDocument();
   });
+
+  it("count-dependent slots appear one per picked unit (Field Marshal Mercer)", () => {
+    const dest = [
+      { id: "x", value: "x", label: "Option x" },
+      { id: "y", value: "y", label: "Option y" },
+    ];
+    render(
+      <Harness
+        inputs={[
+          {
+            key: "forces",
+            kind: "multi",
+            label: "Ground forces",
+            hint: "",
+            min: 0,
+            max: 2,
+            options: [
+              { id: "a", value: "a", label: "Force A" },
+              { id: "b", value: "b", label: "Force B" },
+            ],
+          },
+          { key: "planet_1", kind: "choice", label: "Force 1 goes to", hint: "", merge: false,
+            options: dest, when: { key: "forces", min_count: 1 } },
+          { key: "planet_2", kind: "choice", label: "Force 2 goes to", hint: "", merge: false,
+            options: dest, when: { key: "forces", min_count: 2 } },
+        ]}
+      />,
+    );
+    expect(screen.queryByText("Force 1 goes to")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Force A/ }));
+    expect(screen.getByText("Force 1 goes to")).toBeInTheDocument();
+    expect(screen.queryByText("Force 2 goes to")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Force B/ }));
+    expect(screen.getByText("Force 2 goes to")).toBeInTheDocument();
+  });
 });
 

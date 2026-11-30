@@ -79,6 +79,26 @@ def _initiative(state: GameState) -> list[str]:
     return turn_flow.initiative_order(state)
 
 
+# LRR status phase steps (R_status_phase) - ``ctx["step"]`` of the ``STATUS_STEP`` event.
+STATUS_STEP_NAMES: dict[int, str] = {
+    1: "score_objectives",
+    2: "reveal_public_objective",
+    3: "draw_action_cards",
+    4: "remove_command_tokens",
+    5: "gain_command_tokens",
+    6: "ready_cards",
+    7: "repair_units",
+    8: "return_strategy_cards",
+}
+
+
+def announce_step(state: GameState, number: int) -> None:
+    """Timing event: status phase step ``number`` begins (``STATUS_STEP``/WHEN; Versatile,
+    Cybernetic Enhancements - RULES.md 54). MUTATES ``state``."""
+    triggers.fire(state, GameEvent.STATUS_STEP, Moment.WHEN,
+                  ctx={"step": STATUS_STEP_NAMES[number], "number": number})
+
+
 def _log(status: StatusPhaseState, step: int, label: str, **extra: object) -> None:
     status.log.append({"step": step, "label": label, **extra})
 
@@ -189,6 +209,7 @@ def _after_scoring(state: GameState, registry: StaticDataRegistry) -> GameState:
         return state
 
     # Krok 2 — odkrycie celu przez mówcę (albo koniec gry).
+    announce_step(state, 2)
     state, revealed = objectives.reveal_next_public(state)
     assert state.status is not None
     status = state.status
@@ -201,14 +222,17 @@ def _after_scoring(state: GameState, registry: StaticDataRegistry) -> GameState:
     _log(status, 2, "revealed", objective=revealed)
 
     # Krok 3 — dobór kart akcji.
+    announce_step(state, 3)
     drawn = _draw_action_cards(state, order)
     _log(status, 3, "drew_action_cards", drawn=drawn)
 
     # Krok 4 — zdjęcie żetonów dowodzenia z planszy.
+    announce_step(state, 4)
     returned = _remove_command_tokens(state)
     _log(status, 4, "removed_command_tokens", returned=returned)
 
     # Krok 5 (część automatyczna) — zdobycie dwóch żetonów z rezerwy.
+    announce_step(state, 5)
     for player_id in order:
         player = state.players[player_id]
         # Punkt zaczepienia: technologie/zdolności zmieniają liczbę żetonów (Hyper Metabolism: 3).
@@ -427,6 +451,7 @@ def finalize_status(state: GameState, registry: StaticDataRegistry) -> GameState
     """Kroki 6 (Ready Cards) i 7 (Repair Units); potem czeka na mówcę (krok 8)."""
     del registry
     assert state.status is not None
+    announce_step(state, 6)
     for player_id in state.players:
         exhaust.ready_all_planets(state, player_id)
         exhaust.ready_all_technologies(state, player_id)
@@ -436,6 +461,7 @@ def finalize_status(state: GameState, registry: StaticDataRegistry) -> GameState
         exhaust.ready_breakthrough(state, player_id)
         exhaust.ready_all_leaders(state, player_id)
     _log(state.status, 6, "readied_cards")
+    announce_step(state, 7)
     repair_all(state)
     _log(state.status, 7, "repaired_units")
     state.status.step = StatusStep.COMPLETE
@@ -468,6 +494,12 @@ def finish_status(state: GameState, registry: StaticDataRegistry) -> GameState:
         ended.end_reason = "round_limit"
         return ended
     new_state = strategy_phase.accumulate_unpicked_tg(state, registry)
+    announce_step(new_state, 8)
+    # Timing event "strategy cards would be returned" per holder (Political Stability, RULES.md 54).
+    for pid, player in new_state.players.items():
+        if player.strategy_cards:
+            triggers.fire(new_state, GameEvent.STRATEGY_CARDS_RETURNED, Moment.WHEN, subject=pid,
+                          ctx={"player": pid, "cards": list(player.strategy_cards)})
     new_state = strategy_phase.reset_strategy_cards(new_state)
     # Karty strategii wracają na stół - razem z nimi żeton „0” Naalu (RULES.md 62.16).
     initiative_zero.clear(new_state)

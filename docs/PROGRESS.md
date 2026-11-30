@@ -18,7 +18,7 @@ Older, completed blocks (Phase 1 → B20 Mahact, 2026-11-27) are in `PROGRESS_AR
 | E3 | Tactical action (activation, batched movement, flight replay, Space Cannon, combat, invasion, production) | ✅ completed |
 | E4 | Component control (exhaust/refresh) + RMB menu | ✅ completed |
 | S | Strategy cards 1–8: primary + secondary (`core/strategy_cards/`) | ✅ completed |
-| E8 | REFEREE engine: rule validation + timing windows (T1–T9 + reaction pacing, AFK decay, component mutes) | 🔧 in progress (closing ruling gaps & unemitted events) |
+| E8 | REFEREE engine: rule validation + timing windows (T1–T9 + reaction pacing, AFK decay, component mutes) | 🔧 in progress (0 open ruling gaps, 0 unemitted discrete events; `unit.galvanized` waits for B23) |
 | C | Central points C1–C9 (architecture guard) | ✅ completed |
 | H1–H3 | Hooks: registry, MODIFY/PERMIT/FORBID points, coverage report (454 hooks) | ✅ completed |
 | H1b | Reactions with rewind: hold-play (Sabotage) + hold-rewind (HOLD) | ✅ (RULES.md 53.6, 53.7) |
@@ -33,77 +33,11 @@ Older, completed blocks (Phase 1 → B20 Mahact, 2026-11-27) are in `PROGRESS_AR
 **Next steps (order):**
 1. **Remaining factions (7):** Nekro, Keleres (Wave 3) → Deepwrought, Last Bastion, Crimson Rebellion, Ral Nel, Firmament/Obsidian (Wave 4).
 2. **AI Bot (`docs/bot/PLAN.md`):** B4 (`arena`) → B5 (`legal_actions` for tactical action, combat, action cards) → B6 (`fast` state) → algorithms (evaluation, combat MC, RHEA).
-3. **Gaps & audit:** mechanical/ruling gaps (`rulings_status.json`), unemitted timing events (`OKNA_CZASOWE.md`), and ruling debt (`tests/rulings_debt.json`: 93 items).
+3. **Gaps & audit:** ruling debt (`tests/rulings_debt.json`); `rulings_status.json` has 0 `gap` entries and `OKNA_CZASOWE.md` 0 unemitted discrete events (2026-11-30).
 4. **Deferred (user decision 2026-11-27 — not doing for now):** Galactic Events (0/20), Absol agendas (13+60), general binding deals, hyperlanes, global `cannot` arbitration / interleaved `REACTION` offers.
 
 > Full history of completed blocks with details: `PROGRESS_ARCHIWUM.md`.
 
-
-## Fix: 3 pre-existing failing backend tests (RULES.md 44.7)
-
-- Undo vs presence: the identity middleware records "I'm back" (54.12 e) as its own history snapshot
-  (`reaction-settings:presence`) for ANY player's POST - even a rejected one - so another player's click
-  closed both player Undo (`/undo/mine`: "Another player has acted since") and `/tactical/undo-move` (422).
-  Presence snapshots are now transparent to both (`reaction_prefs.PRESENCE_LABEL`), and presence is carried
-  into the restored state like the clock (`reaction_prefs.carry_presence`); undo-move pops the presence
-  snapshots on top together with the move and re-records current presence.
-- `test_kazda_karta_frontier_da_sie_rozstrzygnac_w_oknie_eksploracji`: Mirage chains a cultural exploration
-  from an unpinned deck; Freelancers (intentional `production_grant`) then blocked `finish()`. The test now
-  pins the cultural deck to a relic fragment.
-- Tests: new `test_migawka_obecnosci_innego_gracza_jest_przezroczysta`; targeted undo / exploration /
-  reaction suites (585 passed), ruff, mypy. Full suite and frontend QA skipped (backend-only, targeted scope).
-
-## "Auto" only for spending and combat (user decision 2026-11-27)
-
-- Every non-spending, non-combat choice lost its "Auto": faction hooks (Empyrean, Creuss/Ghost, Mahact, Naalu
-  Foresight, Nomad, Titans, Yssaril), action cards (War Effort / Ghost Ship board source, Unstable Planet,
-  Refit Troops, Rescue cargo, Investments), agendas (Rearmament, Leadership Rider), Hil Colish move order and
-  token redistribution (status phase, Leadership, Warfare, Predictive Intelligence, capacity / fleet pool
-  removal windows - `autoAlloc.ts` deleted). Payments, trade goods and combat keep "Auto".
-- `offer_inputs`: `choice(..., optional=True)` (field may be skipped, e.g. Mercer's 2nd ground force); a
-  skipped `number` without "Auto" = its `min` (the stepper start); `cooperative` never adds an "Auto".
-- Fleet pool removal is now ONE point, `command_tokens.remove_fleet_tokens(state, pid, n, reason)`: with tokens
-  of several owners (Mahact Edict) the Mahact chooses which leave (`EDICT_REMOVE` decision, `own` count +
-  `foreign` owners) instead of "own first". Used by Exchange Program, Clandestine Operations, Research Grant
-  Reallocation, Fleet Regulations, Sanction, Genetic Recombination, Neuroglaive.
-- Docs: resolved `⚠️ ASSUMPTION` markers in RULES.md 5, 13, 30-65 (user decisions / verified against tirules).
-- Tests: updated `auto` asserts across faction and ruling tests; new `@ruling("F_mahact/edict/2")` choice test.
-
-## Sustain Damage once per timing window; Emergency Repairs only units with SUSTAIN DAMAGE
-
-- `ActiveCombat.sustain_spent` + `damage.repair_after_sustain` / `sustain_spent` / `forget_sustain_spent`: a unit
-  the Dynamo repaired after it sustained cannot SUSTAIN DAMAGE again until the next Roll Dice step
-  (`CombatUnit.spent`); destroyed undamaged units take the "spent" ones first; Direct Hit on a repaired ship
-  clears its record. Closes gaps F_empyrean dynamo 1 and C_action_cards reflective-shielding 1.1.
-- `battle_units.damaged_with_sustain`: Emergency Repairs repairs only damaged units that currently HAVE the
-  ability (own, not lost/denied; The Cavalry's champion only during that combat) - closes F_nomad the-cavalry 2.4.
-- Tests: `test_empyrean.py` (dynamo 1), `test_nomad.py` (cavalry 2.4), `test_reactions_combat.py` (reflective 1.1).
-
-## Mecatol Rex: Thunder's Edge tile 112 (RULES.md 2)
-
-- `map_string.is_mecatol_system` / `mecatol_system_id` and `legendary_planets.MECATOL_PLANETS` replace every
-  `== "18"` / `"mr"` check (Custodians, Diplomacy, Imperial, Xxcha Peace Accords, Titans Terraform, objectives,
-  Fracture ingress, web tiles, demo map, random map).
-- ⚠️ ASSUMPTION (RULES.md 2, to confirm): with Thunder's Edge active, new maps use tile 112 (legendary
-  *The Galactic Council*) and an explicit `18` is swapped for `112`.
-- Tests: `test_map_string.py` (3 new), Mecatol asserts in `test_web_data.py`, `test_demo_map.py`,
-  `test_random_map_new_game.py` follow the active tile.
-
-QA (all three blocks): full backend suite (10 failures, all stale asserts, fixed and re-run: 270 passed in
-those files), ruff, mypy; frontend `tsc`, eslint (changed files), vitest (62 files, 271 passed). Skipped:
-`npm run build` (no new modules/imports), e2e (no wizard/flow change).
-
-## Boosts: turn-end agents during your turn, debt-token payments, no Auto (RULES.md 54.15 f)
-
-- `cooperative._turn_end_previews`: another player's cooperative "at the end of a player's turn" effect
-  (Garv and Gunn, Field Marshal Mercer) is listed in the active player's Boosts panel once they have taken an
-  action on their own turn (id `te:<owner>:<seq>`, rebuilt on read); accepting resolves it at once with the
-  turn's `TURN END` context. ⚠️ ASSUMPTION: resolves on acceptance, not held until End turn.
-- Deals may be paid with debt tokens (`request(..., debt_tokens=)`, `POST /boosts/request` `debt_tokens`):
-  always possible (RULES.md 47.3), count towards a standing price, given on acceptance (`debt.give_debt_tokens`);
-  `deal_view.debtTokens`, `DealLine` / outgoing request text show them.
-- `BoostsButton`: no "Auto" (payment starts at 0), "Debt tokens" field always shown.
-- Tests: `tests/test_cooperative_turn_end.py` (5), `BoostsButton.test.tsx` (updated).
 
 ## B17: The Nekro Virus (RULES.md 62.24)
 
@@ -469,3 +403,31 @@ those files), ruff, mypy; frontend `tsc`, eslint (changed files), vitest (62 fil
   imports `httpx2 as httpx`. After pulling: `uv sync --extra dev`.
 - Not done (soft guideline, user decision): splitting `battle.py`, `game_state.py`, `production.py`,
   `rules_hooks.py`, `technology.py` (1,300-2,050 lines each).
+
+## Pre-faction cleanup: decision-moment deal terms, timing emissions, Mercer slots, Keleres `ca` (2026-11-30)
+
+- **Binding deal terms at the decision moment (RULES.md 47.7, R_deals notes 3.2 / 3.4):** new kinds in
+  `core/hooks/deal_terms.py` — `space_cannon` (`fire: false` = pass, `fire: true` + `target` = fire; only while the
+  giver is the current Space Cannon Offense responder) and `vote` (abstain / all votes for an outcome; only while the
+  giver is `current_voter`, bound to the agenda id + outcome kind). Dry run on a clone at placement and at Ready, then
+  performed before the exchange through the same central functions as the player's buttons. Editor offers only what
+  passes now (planet outcomes = map pick). `rulings_status.json`: 0 `gap` entries.
+  ⚠️ ASSUMPTIONS (R47.md 47.7): a deal shot uses no Plasma Scoring / GLS / extra-dice picks; a deal vote spends ALL
+  ready planets with influence (Auto = spending), no Predictive Intelligence.
+- UI: `dealTermText` reads the new terms in plain English (player names, outcomes named like the agenda window —
+  `outcomeLabel` moved to `domains/agenda/outcomeLabel.ts` and shared); `sameTerm` compares every term field (two
+  Space Cannon offers no longer toggle together).
+- **Timing emissions (RULES.md 54.6):** `triggers.fire(..., WHEN)` at the central points for `planet.exhausted`,
+  `economy.resources_spent`, `unit.coexist`, `combat.hits_produced`, `agenda.elected`, `game.faction_in_play`,
+  `status.step` (LRR step names 1–8) and `strategy.cards_returned`; `EVENT_INFO.emitted_by` updated.
+  `any_time` / `state.condition` = non-event windows (`timing_catalog.NON_EVENT_WINDOWS`); `unit.galvanized` deferred
+  to B23 (`DEFERRED_EMISSION`). `OKNA_CZASOWE.md` regenerated: 0 unemitted discrete events. The "ready planets step"
+  classifier filter now matches the emitted `ready_cards` step name.
+- **Offer inputs:** count condition `oi.when_count_gte(key, n)` (`{"key", "min_count"}`) in `condition_met` and
+  frontend `activeInputs`; Field Marshal Mercer `planet_N` appears (and is validated) only after N forces are picked.
+  `AUDIT_OFFER_INPUTS.md` regenerated (Mercer no longer flagged).
+- **Keleres cruiser code:** `FactionDef.starting_fleet` normalizes `ca` → `cr` at load
+  (`models.normalize_starting_fleet`); `FLEET_CODE_TO_BASE_TYPE` no longer accepts `ca` (R02.md).
+- Tests: `tests/test_timing_emissions.py`, `tests/test_keleres_fleet_codes.py`, `test_rulings_deals.py` (+4),
+  `test_offer_inputs_structure.py` (+2), `test_nomad.py` (+1); vitest `useActionCard`, `DecisionFields`,
+  `dealTerms` (+3).

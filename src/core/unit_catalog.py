@@ -56,10 +56,11 @@ BASE_TYPE_BY_ASYNC_ID: dict[str, str] = {
 
 # Kody używane w polu startingFleet frakcji (INNY zestaw niż asyncId!) -> baseType.
 # Patrz RULES.md 2c. Dane AsyncTI4 są miejscami niespójne: większość frakcji używa
-# "cr" dla cruisera, ale Keleres używa "ca" (asyncId cruisera) — akceptujemy oba.
+# "cr" dla cruisera, ale Keleres używa "ca" (asyncId cruisera). The alias is
+# normalized to "cr" when FactionDef is loaded (``models.normalize_starting_fleet``),
+# so "ca" is intentionally NOT accepted here.
 FLEET_CODE_TO_BASE_TYPE: dict[str, str] = {
     "cr": "cruiser",
-    "ca": "cruiser",  # alias (Keleres); normalnie "cr"
     "cv": "carrier",
     "dd": "destroyer",
     "dn": "dreadnought",

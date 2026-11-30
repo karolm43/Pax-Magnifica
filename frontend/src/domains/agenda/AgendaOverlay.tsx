@@ -24,6 +24,7 @@ import { useActivityFeed, useBoardEditor } from "@/api/useBoardEditor";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { humanHandOwners } from "@/domains/offers/handReactions";
 import { AgendaPassButtons } from "./AgendaPassButtons";
+import { outcomeLabel } from "./outcomeLabel";
 import { AgendaMapPickBar, isPlanetAgenda, useAgendaMapPick } from "./AgendaMapPick";
 import { TransactionModal } from "@/domains/game-shell/components/TurnControls/TransactionModal";
 import { useAppStore } from "@/state/appStore";
@@ -37,7 +38,6 @@ import type {
   PlayerData,
 } from "@/entities/data/types";
 import { getAgenda } from "@/entities/lookup/agendas";
-import { getStrategyCardByInitiative } from "@/entities/lookup/strategyCards";
 import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 import { resolvePrimaryRgb } from "@/entities/lookup/colors";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
@@ -81,34 +81,6 @@ type Look = { name: string; rgb: string; faction: string | null };
 function rgbOf(player: PlayerData | undefined): string {
   const rgb = player?.color ? resolvePrimaryRgb(player.color) : undefined;
   return rgb ? `${rgb.red} ${rgb.green} ${rgb.blue}` : "148 163 184";
-}
-
-function outcomeLabel(
-  agenda: AgendaPhaseData,
-  outcome: string,
-  lookOf: (id: string) => Look,
-): string {
-  switch (agenda.kind) {
-    case "for_against":
-      return outcome === "for" ? "For" : "Against";
-    case "player":
-    case "player_techs":
-      return lookOf(outcome).name;
-    case "player_or_against":
-      return outcome === "against" ? "Against" : lookOf(outcome).name;
-    case "planet":
-    case "planet_non_home":
-    case "planet_non_home_not_mecatol":
-      return resolvePlanetName(outcome);
-    case "strategy_card": {
-      const n = Number(outcome);
-      return getStrategyCardByInitiative(n)?.name ?? `Strategy ${outcome}`;
-    }
-    case "law":
-      return getAgenda(outcome)?.name ?? prettifyId(outcome);
-    default:
-      return prettifyId(outcome);
-  }
 }
 
 function usePlayers() {

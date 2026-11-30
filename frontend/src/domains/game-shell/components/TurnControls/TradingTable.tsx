@@ -24,6 +24,7 @@ import {
   TradeSummary,
   capturedCounts,
   dealTermText,
+  usePlayerNameById,
   termField,
   useTradeCardInfo,
   isEmptySide,
@@ -141,12 +142,14 @@ function UnitsDestination({
   );
 }
 
-/** Same term = same kind and the same note / planet. */
-const sameTerm = (a: DealTerm, b: DealTerm): boolean =>
-  a.kind === b.kind && a.note === b.note && a.planet === b.planet;
+/** Same term = the same fields (kind, note, planet, Space Cannon target, vote outcome ...). */
+const sameTerm = (a: DealTerm, b: DealTerm): boolean => {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...keys].every((k) => a[k] === b[k]);
+};
 
 /** One offered binding term: a toggle, or (``pick: "planet"``) a planet chosen on the map. */
-function DealTermOfferRow({
+export function DealTermOfferRow({
   offer,
   terms,
   disabled,
@@ -159,6 +162,7 @@ function DealTermOfferRow({
 }) {
   const [picking, setPicking] = useState(false);
   const noteName = useTradeCardInfo();
+  const playerName = usePlayerNameById();
   const mine = terms.filter((t) => t.kind === offer.kind);
   const picked = mine.map((t) => termField(t, "planet"));
   useMapPick(
@@ -203,7 +207,7 @@ function DealTermOfferRow({
       </button>
       {mine.map((term) => (
         <span key={termField(term, "planet")} className={styles.tradeCardText}>
-          {dealTermText(term, (id) => noteName("note", id).name)}{" "}
+          {dealTermText(term, (id) => noteName("note", id).name, playerName)}{" "}
           <button
             type="button"
             className={styles.mapPickButton}

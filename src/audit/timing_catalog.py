@@ -42,6 +42,36 @@ DOC_PATH = Path(__file__).resolve().parent.parent.parent / "docs" / "OKNA_CZASOW
 SNIPPET = 110
 _ACTION_BODY = re.compile(r"(?:^|\n|[.!?]\s)ACTION:|^\s*ACTION\b")
 
+# Pseudo-events: windows WITHOUT a discrete engine moment, so ``triggers.fire`` is never called
+# for them on purpose. Their components reach the player through other channels.
+NON_EVENT_WINDOWS: dict[GameEvent, str] = {
+    GameEvent.ANY_TIME: (
+        "okno bez zdarzenia: „at any time” = Boosts / „Available now” / akcje dostępne zawsze "
+        "(``core/boosts``, ``timing_view``)"
+    ),
+    GameEvent.STATE_CONDITION: (
+        "okno bez zdarzenia: ciągłe sprawdzanie stanu (hooki ``condition`` / limity sprawdzane "
+        "przy każdej zmianie stanu)"
+    ),
+}
+
+# Discrete events whose emission waits for the mechanic that produces them.
+DEFERRED_EMISSION: dict[GameEvent, str] = {
+    GameEvent.UNIT_GALVANIZED: "B23 Last Bastion (brak mechaniki galvanize w silniku)",
+}
+
+
+def _emission_cell(event: GameEvent) -> str:
+    info = EVENT_INFO.get(event)
+    if info and info.emitted_by:
+        return f"`{info.emitted_by}`"
+    if event in NON_EVENT_WINDOWS:
+        return f"— ({NON_EVENT_WINDOWS[event]})"
+    if event in DEFERRED_EMISSION:
+        return f"— (odroczone: {DEFERRED_EMISSION[event]})"
+    return "—"
+
+
 _KIND_LABEL = {
     "action": "akcja komponentu",
     "timed": "reakcja w oknie",
@@ -264,12 +294,15 @@ def _section_events(entries: list[Entry]) -> list[str]:
         cats = ", ".join(f"{c}×{n}" for c, n in usage[event].most_common())
         lines.append(
             f"| `{event.value}` | {_cell(info.summary) if info else '—'} | {total} | {mom or '—'} | "
-            f"{cats or '—'} | {('`' + info.emitted_by + '`') if info and info.emitted_by else '—'} |"
+            f"{cats or '—'} | {_emission_cell(event)} |"
         )
     wired = sum(1 for i in EVENT_INFO.values() if i.emitted_by)
     needed = {e.window.event for e in entries if e.window is not None}
+    unwired = [ev for ev in needed if not (EVENT_INFO.get(ev) and EVENT_INFO[ev].emitted_by)]
+    pseudo = sorted(ev.value for ev in unwired if ev in NON_EVENT_WINDOWS)
+    deferred = sorted(ev.value for ev in unwired if ev in DEFERRED_EMISSION)
     missing = sorted(
-        (ev.value for ev in needed if not (EVENT_INFO.get(ev) and EVENT_INFO[ev].emitted_by)),
+        ev.value for ev in unwired if ev not in NON_EVENT_WINDOWS and ev not in DEFERRED_EMISSION
     )
     lines += [
         "",
@@ -277,6 +310,11 @@ def _section_events(entries: list[Entry]) -> list[str]:
         f"Potrzebne komponentom, a jeszcze nie emitowane: **{len(missing)}**.",
         "",
         "Nieemitowane, ale potrzebne: " + (", ".join(f"`{m}`" for m in missing) or "—"),
+        "",
+        "Okna bez zdarzenia (celowo bez `triggers.fire`): "
+        + (", ".join(f"`{m}`" for m in pseudo) or "—"),
+        "",
+        "Odroczone (czekają na mechanikę): " + (", ".join(f"`{m}`" for m in deferred) or "—"),
         "",
     ]
     return lines

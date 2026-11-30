@@ -7,9 +7,10 @@ obrazów, układy planet), które są ignorowane dzięki ``extra="ignore"``.
 
 from __future__ import annotations
 
+import re
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class _StaticModel(BaseModel):
@@ -100,6 +101,19 @@ class PlanetDef(_StaticModel):
     aliases: list[str] = Field(default_factory=list)
 
 
+# ``startingFleet`` cruiser code anomaly: AsyncTI4 data for Keleres (keleresa/m/x)
+# and a few homebrew factions write the cruiser as ``ca`` (its asyncId) instead of the
+# fleet code ``cr``. Normalized at load time so the engine never sees ``ca`` (RULES.md 2c).
+_FLEET_CRUISER_ALIAS = re.compile(r"(?<![a-z])ca(?![a-z])", re.IGNORECASE)
+
+
+def normalize_starting_fleet(raw: str | None) -> str | None:
+    """Rewrites the ``ca`` cruiser alias to the canonical ``cr`` fleet code."""
+    if raw is None:
+        return None
+    return _FLEET_CRUISER_ALIAS.sub("cr", raw)
+
+
 # Zdolność oznaczająca „tej frakcji nie można wybrać przy setupie" (wchodzi do gry
 # tylko przez inną frakcję). Źródło: AsyncTI4 ``te_abilities.json`` — ``nocturne``
 # (Obsidian): permanentEffect „This faction cannot be chosen during setup.". Trzymamy
@@ -152,6 +166,11 @@ class FactionDef(_StaticModel):
     # AUTORYTATYWNA lista „co ta frakcja ma" — ważniejsza niż pole ``faction`` jednostki,
     # które bywa przypisane tylko do jednego wariantu (Keleres dzieli jednostki między 3).
     units: list[str] = Field(default_factory=list)
+
+    @field_validator("starting_fleet", mode="before")
+    @classmethod
+    def _normalize_fleet_codes(cls, value: object) -> object:
+        return normalize_starting_fleet(value) if isinstance(value, str) else value
 
     @property
     def is_playable(self) -> bool:

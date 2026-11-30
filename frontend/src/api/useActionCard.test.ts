@@ -174,6 +174,35 @@ describe("form structure: A-or-B branches and dependent fields", () => {
     });
   });
 
+  it("count condition: planet_N applies only after N picks (Field Marshal Mercer)", () => {
+    const forces: ActionCardInput = {
+      key: "forces",
+      kind: "multi",
+      label: "Ground forces",
+      hint: "",
+      min: 0,
+      max: 2,
+      options: [
+        { id: "a", value: "a", label: "Infantry" },
+        { id: "b", value: "b", label: "Mech" },
+      ],
+    };
+    const slots: ActionCardInput[] = [
+      forces,
+      { ...planet, key: "planet_1", when: { key: "forces", min_count: 1 } },
+      { ...planet, key: "planet_2", when: { key: "forces", min_count: 2 } },
+    ];
+    const keys = (v: Record<string, string[]>) => activeInputs(slots, v).map((i) => i.key);
+    expect(keys({})).toEqual(["forces"]);
+    expect(keys({ forces: [] })).toEqual(["forces"]);
+    expect(keys({ forces: ["a"] })).toEqual(["forces", "planet_1"]);
+    expect(keys({ forces: ["a", "b"] })).toEqual(["forces", "planet_1", "planet_2"]);
+    expect(buildActionCardParams(slots, { forces: ["a"], planet_1: "jord" })).toEqual({
+      params: { forces: ["a"], planet_1: "jord" },
+      ready: true,
+    });
+  });
+
   it("playability gate: one branch with options is enough, dependent fields don't block", () => {
     expect(hasNoLegalOption([branches[0], { ...planet, key: "player", exclusive: "g", options: [] }])).toBe(false);
     expect(hasNoLegalOption([dependent[0], { ...planet, options: [], when: dependent[1].when }])).toBe(false);

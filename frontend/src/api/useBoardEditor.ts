@@ -61,7 +61,11 @@ export type TransactionSide = {
   dealTerms?: DealTerm[];
 };
 
-/** One binding deal term: ``promissory`` (``note``) or ``sleeper`` (``planet``, ``source``). */
+/**
+ * One binding deal term: ``promissory`` (``note``), ``sleeper`` (``planet``, ``source``),
+ * ``space_cannon`` (``fire``, ``target``) or ``vote`` (``agenda``, ``outcome_kind``, ``outcome`` /
+ * ``planet``, or ``abstain``).
+ */
 export type DealTerm = { kind: string; [field: string]: unknown };
 
 /** A term the viewer could commit right now (``deals.term_offers``). */

@@ -23,7 +23,20 @@ export type ActionCardOption = {
  * ids) / with anything but ``not_in`` (``core/offer_inputs.when_in``). Hidden = not validated
  * and left out of the parameters.
  */
-export type InputCondition = { key: string; in?: unknown[]; not_in?: unknown[] };
+export type InputCondition = {
+  key: string;
+  in?: unknown[];
+  not_in?: unknown[];
+  /** At least N picks in the earlier field (``offer_inputs.when_count_gte``). */
+  min_count?: number;
+};
+
+/** How many picks an answer holds: list length, a number's value, 1 for any other answer. */
+function answerCount(value: unknown): number {
+  if (Array.isArray(value)) return value.length;
+  if (typeof value === "number") return value;
+  return value === undefined || value === null ? 0 : 1;
+}
 
 type InputBase = {
   key: string;
@@ -106,6 +119,7 @@ export function activeInputs(
       const v = seen.get(cond.key);
       if (cond.in && !cond.in.some((x) => x === v)) continue;
       if (cond.not_in && cond.not_in.some((x) => x === v)) continue;
+      if (cond.min_count !== undefined && answerCount(v) < cond.min_count) continue;
     }
     active.push(input);
     const v = answerValue(input, values[input.key]);

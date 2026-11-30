@@ -240,3 +240,131 @@ def test_edytor_umowy_proponuje_tylko_wykonalne_notki(monkeypatch: pytest.Monkey
     assert [o["term"] for o in offers] == [{"kind": deals.PROMISSORY, "note": "ok_note"}]
     assert offers[0]["label"].startswith("Play ") and offers[0]["ref"] == ["promissory", "ok_note"]
     assert deals.term_offers(state, "p1", "nobody") == []
+
+
+# ------------------------------------------------- decision-moment terms (notes 3.2, 3.4)
+
+
+def _cannon_state(registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch) -> GameState:
+    """Space Cannon Offense in 000: p2 (PDS) decides now; p1 (active, ships) is the target."""
+    from src.core import board_graph, space_cannon
+    from tests import test_space_cannon as sc
+
+    grid = sc._grid()
+    monkeypatch.setattr(board_graph, "bound_grid", lambda: grid)
+    state = sc._state(pds={"p2": 1}, ships={"p1": {"destroyer": 1}})
+    opened = space_cannon.open_offense(state, grid, registry)
+    assert opened.pending_window is not None and opened.pending_window.current_responder == "p2"
+    return opened
+
+
+def _agree_terms(state: GameState, giver: str, term: dict[str, Any], partner: str) -> GameState:
+    return _agree(state, giver, TransactionSide(deal_terms=(term,)), partner,
+                  TransactionSide(debt_tokens=0))
+
+
+@ruling("R_deals/notes/3.2")
+def test_space_cannon_deal_binding_at_the_decision(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not using Space Cannon, agreed at the moment the player decides, is binding: the engine
+    makes the decision for them on agreement."""
+    from src.core import space_cannon
+
+    state = _cannon_state(registry, monkeypatch)
+    offers = [o for o in deals.term_offers(state, "p2", "p1") if o["kind"] == "space_cannon"]
+    assert [o["term"] for o in offers] == [
+        {"kind": "space_cannon", "fire": False},
+        {"kind": "space_cannon", "fire": True, "target": "p1"},
+    ]
+    after = _agree(state, "p2", TransactionSide(deal_terms=({"kind": "space_cannon",
+                                                              "fire": False},)),
+                   "p1", TransactionSide(debt_tokens=1))
+    log = space_cannon.read_log(after)
+    assert log and log[-1]["roller"] == "p2" and log[-1]["passed"] is True
+    assert after.debt_tokens == {"p2": {"p1": 1}}  # the exchange happened after the term
+    # Firing at the agreed target is performed the same way (dice by the engine).
+    fired = _agree(state, "p2", TransactionSide(deal_terms=({"kind": "space_cannon", "fire": True,
+                                                              "target": "p1"},)),
+                   "p1", TransactionSide(debt_tokens=1))
+    entry = space_cannon.read_log(fired)[-1]
+    assert entry["roller"] == "p2" and entry["target"] == "p1" and entry["passed"] is False
+
+
+@ruling("R_deals/notes/2.2")
+def test_space_cannon_deal_before_the_decision_refused(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Before the decision (no Space Cannon step, or not the giver's turn in it) the same deal is
+    non-binding: the table refuses the term and the editor does not offer it."""
+    table = transaction_table.open_table(_state(), "p1", "p2")
+    with pytest.raises(ValueError, match="moment you decide"):
+        transaction_table.set_side(table, _grid(), "p2", "p1", TransactionSide(
+            deal_terms=({"kind": "space_cannon", "fire": False},)))
+    assert not [o for o in deals.term_offers(_state(), "p2", "p1") if o["kind"] == "space_cannon"]
+    state = _cannon_state(registry, monkeypatch)
+    # p1 is not deciding: only p2 is the current responder.
+    assert not [o for o in deals.term_offers(state, "p1", "p2") if o["kind"] == "space_cannon"]
+    with pytest.raises(ValueError, match="not your Space Cannon decision"):
+        deals.validate(state, "p1", "p2", [{"kind": "space_cannon", "fire": False}])
+    # Two contradictory decisions cannot both be performed (the second one is no longer "now").
+    with pytest.raises(ValueError, match="moment you decide|not your Space Cannon"):
+        deals.validate(state, "p2", "p1", [{"kind": "space_cannon", "fire": False},
+                                           {"kind": "space_cannon", "fire": True,
+                                            "target": "p1"}])
+
+
+def _vote_state(registry: StaticDataRegistry) -> tuple[GameState, str]:
+    """A "For/Against" agenda revealed; p3 votes first (speaker p2)."""
+    from src.core import agenda_phase
+    from src.core.components import ComponentCategory
+    from tests import test_agenda_phase as ag
+
+    card = next(
+        agenda_id
+        for agenda_id, a in sorted(registry.catalog.all(ComponentCategory.AGENDA).items())
+        if agenda_phase.classify_target(getattr(a, "target", None)) == "for_against"
+    )
+    state = agenda_phase.reveal_agenda(ag._state(registry, [card]), registry, "p2")
+    assert agenda_phase.current_voter(state) == "p3"
+    return state, card
+
+
+@ruling("R_deals/notes/3.4")
+def test_vote_deal_binding_when_about_to_vote(registry: StaticDataRegistry) -> None:
+    """A deal to vote a certain way, made when the player is about to cast their votes, is
+    binding: on agreement the engine casts them (all ready planets with influence)."""
+    from src.core import agenda_phase
+
+    state, card = _vote_state(registry)
+    offers = [o for o in deals.term_offers(state, "p3", "p1") if o["kind"] == "vote"]
+    labels = [o["label"] for o in offers]
+    assert labels == ["Abstain from voting now", "Cast all your votes now for For",
+                      "Cast all your votes now for Against"]
+    term = {"kind": "vote", "agenda": card, "outcome_kind": "for_against", "outcome": "against"}
+    assert term in [o["term"] for o in offers]
+    ready = [row["planet"] for row in agenda_phase.voting_planets(state, registry, "p3")
+             if not row["exhausted"] and int(row["influence"]) > 0]
+    after = _agree_terms(state, "p3", term, "p1")
+    assert after.agenda is not None
+    vote = after.agenda.votes["p3"]
+    assert vote.outcome == "against" and sorted(vote.planets) == sorted(ready)
+    assert agenda_phase.current_voter(after) == "p1"
+    # Abstaining is the same kind of decision.
+    abstained = _agree_terms(state, "p3", {"kind": "vote", "agenda": card, "abstain": True}, "p1")
+    assert abstained.agenda is not None and "p3" in abstained.agenda.abstained
+
+
+@ruling("R_deals/notes/2.4")
+def test_vote_deal_before_the_players_turn_refused(registry: StaticDataRegistry) -> None:
+    """Not yet that player's opportunity to vote = non-binding: refused, not offered; a deal
+    about another agenda never executes on this one."""
+    state, card = _vote_state(registry)
+    term = {"kind": "vote", "agenda": card, "outcome": "for"}
+    assert not [o for o in deals.term_offers(state, "p1", "p3") if o["kind"] == "vote"]
+    with pytest.raises(ValueError, match="about to cast them"):
+        deals.validate(state, "p1", "p3", [term])
+    with pytest.raises(ValueError, match="different agenda"):
+        deals.validate(state, "p3", "p1", [{**term, "agenda": "some_other_agenda"}])
+    with pytest.raises(ValueError, match="about to cast them"):
+        deals.validate(_state(), "p3", "p1", [term])  # not even the agenda phase

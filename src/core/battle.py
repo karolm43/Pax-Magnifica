@@ -1155,6 +1155,8 @@ def _open_assign(state: GameState, grid: HexGrid, registry: StaticDataRegistry) 
         for pid in (combat.defender, combat.attacker)
         if required_hits(state, grid, registry, pid) > 0
     ]
+    for pid in queue:
+        _hits_produced(state, combat, pid, required_hits(state, grid, registry, pid))
     if not queue:
         return _after_losses(state, grid, registry)
     combat.step = CombatStep.ASSIGN
@@ -1600,6 +1602,16 @@ def release_sustain_hold(state: GameState, registry: StaticDataRegistry) -> Game
     return _after_losses(new_state, grid_from_state(new_state, registry), registry)
 
 
+def _hits_produced(state: GameState, combat: ActiveCombat, against: str, amount: int) -> None:
+    """Timing event "each time hits are produced against" ``against`` (Metali Void Shielding,
+    RULES.md 54) - fired by the two central points where combat hits reach a player."""
+    triggers.fire(
+        state, GameEvent.COMBAT_HITS_PRODUCED, Moment.WHEN, subject=against,
+        ctx={"player": against, "amount": amount, "kind": combat.kind,
+             "position": combat.position},
+    )
+
+
 def add_combat_hits(state: GameState, against: str, amount: int) -> None:
     """Dodatkowe trafienia przeciw ``against`` w bieżącym kroku przypisywania (MUTUJE ``state``).
 
@@ -1613,6 +1625,7 @@ def add_combat_hits(state: GameState, against: str, amount: int) -> None:
         return
     _note_extra_hits(state, combat, against)
     combat.pending_hits[against] = combat.pending_hits.get(against, 0) + amount
+    _hits_produced(state, combat, against, amount)
     window = state.pending_window
     if window is None and combat.sustain_hold:
         combat.sustain_hold = False

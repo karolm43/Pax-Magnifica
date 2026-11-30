@@ -31,12 +31,21 @@ def exhaust_planets(state: GameState, player_id: str, planets: Iterable[str]) ->
     """Wyczerpuje planety gracza (kolejność zachowana; już wyczerpana nie dubluje się)."""
     player = _player(state, player_id)
     current = list(player.exhausted_planets)
+    newly: list[str] = []
     for planet in planets:
         if relic_planets.is_pseudo(planet):  # relikt działający jak planeta (The Triad)
             exhaust_relic(state, player_id, relic_planets.relic_of(planet))
         elif planet not in current:
             current.append(planet)
+            newly.append(planet)
     player.exhausted_planets = current
+    if newly:
+        from src.core import triggers  # local: triggers imports hooks that import this module
+        from src.core.game_events import GameEvent, Moment
+
+        # Timing event "when a planet is exhausted" (Xxekir Grom, RULES.md 54).
+        triggers.fire(state, GameEvent.PLANETS_EXHAUSTED, Moment.WHEN, subject=player_id,
+                      ctx={"player": player_id, "planets": newly})
 
 
 def ready_planets(state: GameState, player_id: str, planets: Iterable[str]) -> None:

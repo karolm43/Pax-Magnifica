@@ -29,6 +29,9 @@ from src.core import (
     transaction,
     triggers,
 )
+from src.core import (
+    offer_inputs as oi,
+)
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import (
     AgendaPhaseState,
@@ -406,6 +409,27 @@ def test_mercer_uszkodzony_mech_zostaje_uszkodzony(registry: StaticDataRegistry)
     state = triggers.accept_offer(state, "p2", decision.id,
                                   {"forces": [f"{TARMANN}|tarmann|mech|0"], "planet_1": "lodor"})
     assert damaged_count(state.systems[LODOR], "lodor", "p2", "mech") == 1
+
+
+def test_mercer_planet_slots_follow_force_count(registry: StaticDataRegistry) -> None:
+    """``planet_2`` is hidden and unvalidated unless 2 ground forces are picked."""
+    state = _state(registry)
+    state.systems[LODOR].planet_owners = {"lodor": "p2"}
+    state.systems[TARMANN].planet_units = {"tarmann": {"p2": {"mech": 1, "infantry": 1}}}
+    _end_turn(state, "p2", LODOR)
+    state = _accept(boosts.request(state, registry, "p2", "Field Marshal Mercer"), "p1",
+                    "Field Marshal Mercer")
+    decision = _offers(state, "p2", "Field Marshal Mercer")[0]
+    inputs = _inputs(state, registry, decision)
+    by_key = {i["key"]: i for i in inputs}
+    assert by_key["planet_1"]["when"] == {"key": "forces", "min_count": 1}
+    assert by_key["planet_2"]["when"] == {"key": "forces", "min_count": 2}
+    one = [f"{TARMANN}|tarmann|mech|0"]
+    assert [i["key"] for i in oi.active_inputs(inputs, {"forces": one})] == ["forces", "planet_1"]
+    # A stray planet_2 with one force is ignored, not rejected.
+    state = triggers.accept_offer(state, "p2", decision.id,
+                                  {"forces": one, "planet_1": "lodor", "planet_2": "bogus"})
+    assert state.systems[LODOR].planet_units["lodor"]["p2"] == {"mech": 1}
 
 
 def test_mercer_bez_aktywnego_systemu_brak_oferty(registry: StaticDataRegistry) -> None:

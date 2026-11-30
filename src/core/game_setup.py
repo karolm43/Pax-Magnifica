@@ -207,6 +207,12 @@ def reveal_objectives(state: GameState, player_id: str) -> GameState:
     # Koniec przygotowania gry: moment „during setup" / „when you create the game board".
     triggers.fire(new_state, GameEvent.SETUP, Moment.DURING)
     triggers.fire(new_state, GameEvent.SETUP, Moment.WHEN)
+    # Every seated faction is now in play (The Blade's Orchestra, RULES.md 54).
+    for pid in new_state.seating_order or list(new_state.players):
+        player = new_state.players.get(pid)
+        if player is not None and player.faction:
+            triggers.fire(new_state, GameEvent.FACTION_IN_PLAY, Moment.WHEN, subject=pid,
+                          ctx={"player": pid, "faction": player.faction})
     return new_state
 
 

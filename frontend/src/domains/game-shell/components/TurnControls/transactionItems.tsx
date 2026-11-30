@@ -19,6 +19,9 @@ import { getRelicData } from "@/entities/lookup/relics";
 import { Relic } from "@/domains/player/components/Relic/Relic";
 import { getPromissoryNoteData } from "@/entities/lookup/promissoryNotes";
 import { useFactionColors } from "@/hooks/useFactionColors";
+import { useGameData } from "@/state/useGameContext";
+import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
+import { outcomeLabel } from "@/domains/agenda/outcomeLabel";
 import type { DealTerm, TransactionSide } from "@/api/useBoardEditor";
 import { PromissoryNote } from "@/domains/player/components/PromissoryNote";
 import { ActionCardDetailsCard } from "@/domains/cards/components/ActionCardDetailsCard";
@@ -221,8 +224,21 @@ export const termField = (term: DealTerm, key: string): string => {
   return typeof value === "string" ? value : "";
 };
 
+/** Faction display name of a player id (``discordId``); the id itself when unknown. */
+export function usePlayerNameById(): (id: string) => string {
+  const gameData = useGameData();
+  return (id: string) => {
+    const player = gameData?.playerData?.find((p) => p.discordId === id);
+    return player ? getPlayerFactionDisplayName(player) : id;
+  };
+}
+
 /** Plain-English text of one binding deal term (RULES.md 47.7). */
-export function dealTermText(term: DealTerm, noteName: (id: string) => string): string {
+export function dealTermText(
+  term: DealTerm,
+  noteName: (id: string) => string,
+  playerName: (id: string) => string = (id) => id,
+): string {
   if (term.kind === "promissory") {
     return `Plays ${noteName(termField(term, "note"))} now (binding)`;
   }
@@ -230,15 +246,29 @@ export function dealTermText(term: DealTerm, noteName: (id: string) => string): 
     const planet = termField(term, "planet") ? planetName(termField(term, "planet")) : "—";
     return `Allows a sleeper token on ${planet} (binding)`;
   }
+  if (term.kind === "space_cannon") {
+    return term.fire
+      ? `Fires Space Cannon at ${playerName(termField(term, "target"))} now (binding)`
+      : "Does not fire Space Cannon now (binding)";
+  }
+  if (term.kind === "vote") {
+    if (term.abstain) return "Abstains from voting now (binding)";
+    const outcome = termField(term, "outcome") || termField(term, "planet");
+    const label = outcomeLabel({ kind: termField(term, "outcome_kind") }, outcome, (id) => ({
+      name: playerName(id),
+    }));
+    return `Casts all votes for ${outcome ? label : "—"} now (binding)`;
+  }
   return `Binding term: ${term.kind}`;
 }
 
 function DealTermLine({ term }: { term: DealTerm }) {
   const info = useTradeCardInfo();
+  const playerName = usePlayerNameById();
   return (
     <span className={styles.summaryGoods}>
       <IconCheck size={13} aria-hidden="true" />
-      {dealTermText(term, (id) => info("note", id).name)}
+      {dealTermText(term, (id) => info("note", id).name, playerName)}
     </span>
   );
 }

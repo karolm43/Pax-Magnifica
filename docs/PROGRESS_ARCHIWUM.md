@@ -7161,3 +7161,69 @@ PRESENTATION layer (nothing in rules). User writes texts themselves; I provided 
 - ⚠️ ASSUMPTIONS (remaining Benediction capacity choice = cheapest-first, Crimson Legionnaires stay on the
   card without a home planet): RULES.md 62.23. The "Auto" defaults and own-first fleet token removal were
   replaced later (block "Auto only for spending and combat" below).
+
+## Fix: 3 pre-existing failing backend tests (RULES.md 44.7)
+
+- Undo vs presence: the identity middleware records "I'm back" (54.12 e) as its own history snapshot
+  (`reaction-settings:presence`) for ANY player's POST - even a rejected one - so another player's click
+  closed both player Undo (`/undo/mine`: "Another player has acted since") and `/tactical/undo-move` (422).
+  Presence snapshots are now transparent to both (`reaction_prefs.PRESENCE_LABEL`), and presence is carried
+  into the restored state like the clock (`reaction_prefs.carry_presence`); undo-move pops the presence
+  snapshots on top together with the move and re-records current presence.
+- `test_kazda_karta_frontier_da_sie_rozstrzygnac_w_oknie_eksploracji`: Mirage chains a cultural exploration
+  from an unpinned deck; Freelancers (intentional `production_grant`) then blocked `finish()`. The test now
+  pins the cultural deck to a relic fragment.
+- Tests: new `test_migawka_obecnosci_innego_gracza_jest_przezroczysta`; targeted undo / exploration /
+  reaction suites (585 passed), ruff, mypy. Full suite and frontend QA skipped (backend-only, targeted scope).
+
+## "Auto" only for spending and combat (user decision 2026-11-27)
+
+- Every non-spending, non-combat choice lost its "Auto": faction hooks (Empyrean, Creuss/Ghost, Mahact, Naalu
+  Foresight, Nomad, Titans, Yssaril), action cards (War Effort / Ghost Ship board source, Unstable Planet,
+  Refit Troops, Rescue cargo, Investments), agendas (Rearmament, Leadership Rider), Hil Colish move order and
+  token redistribution (status phase, Leadership, Warfare, Predictive Intelligence, capacity / fleet pool
+  removal windows - `autoAlloc.ts` deleted). Payments, trade goods and combat keep "Auto".
+- `offer_inputs`: `choice(..., optional=True)` (field may be skipped, e.g. Mercer's 2nd ground force); a
+  skipped `number` without "Auto" = its `min` (the stepper start); `cooperative` never adds an "Auto".
+- Fleet pool removal is now ONE point, `command_tokens.remove_fleet_tokens(state, pid, n, reason)`: with tokens
+  of several owners (Mahact Edict) the Mahact chooses which leave (`EDICT_REMOVE` decision, `own` count +
+  `foreign` owners) instead of "own first". Used by Exchange Program, Clandestine Operations, Research Grant
+  Reallocation, Fleet Regulations, Sanction, Genetic Recombination, Neuroglaive.
+- Docs: resolved `⚠️ ASSUMPTION` markers in RULES.md 5, 13, 30-65 (user decisions / verified against tirules).
+- Tests: updated `auto` asserts across faction and ruling tests; new `@ruling("F_mahact/edict/2")` choice test.
+
+## Sustain Damage once per timing window; Emergency Repairs only units with SUSTAIN DAMAGE
+
+- `ActiveCombat.sustain_spent` + `damage.repair_after_sustain` / `sustain_spent` / `forget_sustain_spent`: a unit
+  the Dynamo repaired after it sustained cannot SUSTAIN DAMAGE again until the next Roll Dice step
+  (`CombatUnit.spent`); destroyed undamaged units take the "spent" ones first; Direct Hit on a repaired ship
+  clears its record. Closes gaps F_empyrean dynamo 1 and C_action_cards reflective-shielding 1.1.
+- `battle_units.damaged_with_sustain`: Emergency Repairs repairs only damaged units that currently HAVE the
+  ability (own, not lost/denied; The Cavalry's champion only during that combat) - closes F_nomad the-cavalry 2.4.
+- Tests: `test_empyrean.py` (dynamo 1), `test_nomad.py` (cavalry 2.4), `test_reactions_combat.py` (reflective 1.1).
+
+## Mecatol Rex: Thunder's Edge tile 112 (RULES.md 2)
+
+- `map_string.is_mecatol_system` / `mecatol_system_id` and `legendary_planets.MECATOL_PLANETS` replace every
+  `== "18"` / `"mr"` check (Custodians, Diplomacy, Imperial, Xxcha Peace Accords, Titans Terraform, objectives,
+  Fracture ingress, web tiles, demo map, random map).
+- ⚠️ ASSUMPTION (RULES.md 2, to confirm): with Thunder's Edge active, new maps use tile 112 (legendary
+  *The Galactic Council*) and an explicit `18` is swapped for `112`.
+- Tests: `test_map_string.py` (3 new), Mecatol asserts in `test_web_data.py`, `test_demo_map.py`,
+  `test_random_map_new_game.py` follow the active tile.
+
+QA (all three blocks): full backend suite (10 failures, all stale asserts, fixed and re-run: 270 passed in
+those files), ruff, mypy; frontend `tsc`, eslint (changed files), vitest (62 files, 271 passed). Skipped:
+`npm run build` (no new modules/imports), e2e (no wizard/flow change).
+
+## Boosts: turn-end agents during your turn, debt-token payments, no Auto (RULES.md 54.15 f)
+
+- `cooperative._turn_end_previews`: another player's cooperative "at the end of a player's turn" effect
+  (Garv and Gunn, Field Marshal Mercer) is listed in the active player's Boosts panel once they have taken an
+  action on their own turn (id `te:<owner>:<seq>`, rebuilt on read); accepting resolves it at once with the
+  turn's `TURN END` context. ⚠️ ASSUMPTION: resolves on acceptance, not held until End turn.
+- Deals may be paid with debt tokens (`request(..., debt_tokens=)`, `POST /boosts/request` `debt_tokens`):
+  always possible (RULES.md 47.3), count towards a standing price, given on acceptance (`debt.give_debt_tokens`);
+  `deal_view.debtTokens`, `DealLine` / outgoing request text show them.
+- `BoostsButton`: no "Auto" (payment starts at 0), "Debt tokens" field always shown.
+- Tests: `tests/test_cooperative_turn_end.py` (5), `BoostsButton.test.tsx` (updated).

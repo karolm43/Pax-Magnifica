@@ -77,6 +77,21 @@ def when_not_in(key: str, *values: Any) -> Condition:
     return {"key": key, "not_in": list(values)}
 
 
+def when_count_gte(key: str, count: int) -> Condition:
+    """Field applies only when the earlier field ``key`` holds at least ``count`` picks (a
+    ``multi`` answer's length, a ``number`` answer's value) - e.g. "planet for ground force 2"
+    only after 2 ground forces were selected."""
+    return {"key": key, "min_count": int(count)}
+
+
+def _answer_count(value: Any) -> int:
+    if isinstance(value, list):
+        return len(value)
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    return 1 if _answered(value) else 0
+
+
 def exclusive_group(name: str, *items: Input) -> list[Input]:
     """Marks ``items`` as the branches of one "A or B" decision: exactly one is answered, the
     others are omitted from the parameters (the UI clears them when a branch is picked).
@@ -115,6 +130,8 @@ def condition_met(item: Input, params: Mapping[str, Any]) -> bool:
         return bool(value in cond["in"])
     if "not_in" in cond:
         return bool(value not in cond["not_in"])
+    if "min_count" in cond:
+        return _answer_count(value) >= int(cond["min_count"])
     return _answered(value)
 
 

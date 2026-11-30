@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from src.core import economy, exhaust, relic_planets, rules_hooks
+from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState
 from src.core.planet_stats import influence_of, resources_of
 from src.core.registry import StaticDataRegistry
@@ -111,6 +112,15 @@ def validate_payment(
 
 
 def apply_payment(state: GameState, player_id: str, planets: list[str], trade_goods: int) -> None:
-    """Wyczerpuje planety i zabiera TG (mutuje klon; zakłada wcześniejszą walidację)."""
+    """Wyczerpuje planety i zabiera TG (mutuje klon; zakłada wcześniejszą walidację).
+
+    Central spend point (RULES.md 43.1a): emits ``RESOURCES_SPENT``/WHEN (Aello, Doctor Sucaban,
+    Mirror Computing - RULES.md 54)."""
+    if planets or trade_goods:
+        from src.core import triggers  # local: triggers imports hooks that import this module
+
+        triggers.fire(state, GameEvent.RESOURCES_SPENT, Moment.WHEN, subject=player_id,
+                      ctx={"player": player_id, "planets": list(planets),
+                           "trade_goods": trade_goods})
     exhaust.exhaust_planets(state, player_id, planets)
     economy.spend_as_trade_goods(state, player_id, trade_goods)

@@ -350,7 +350,9 @@ def mercer_inputs(
     return [
         oi.multi("forces", "Ground forces to place in the active system (up to 2)", options,
                  0, min(_MERCER_FORCES, len(options))),
-        *[oi.choice(f"planet_{n}", f"Ground force {n} goes to", planets, optional=True)
+        # "planet_N" applies only once N forces are picked (hidden + unvalidated otherwise).
+        *[oi.choice(f"planet_{n}", f"Ground force {n} goes to", planets,
+                    when=oi.when_count_gte("forces", n))
           for n in range(1, _MERCER_FORCES + 1)],
     ]
 

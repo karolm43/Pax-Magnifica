@@ -590,6 +590,10 @@ def _resolve(
         "agenda": card, "outcome": outcome, "kind": agenda.kind,
         "speaker": state.speaker_id or "",
     }
+    if is_player_election(state) and outcome in state.players:
+        # Timing event "a player is elected" (Confusing/Confounding Legal Text, RULES.md 54).
+        triggers.fire(state, GameEvent.AGENDA_ELECTED, Moment.WHEN, subject=outcome,
+                      ctx={**resolve_ctx, "player": outcome})
     triggers.fire(state, GameEvent.AGENDA_OUTCOME_RESOLVED, Moment.WHEN, ctx=resolve_ctx)
     objective_events.on_agenda_resolving(state, agenda.kind, outcome)  # Drive the Debate
     definition = agenda_def(registry, card)

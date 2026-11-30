@@ -109,6 +109,12 @@ def choose(state: GameState, position: str, planet: str, player_id: str) -> None
     if player_id not in listed:
         listed.append(player_id)
         listed.sort()
+        from src.core import triggers  # local: triggers imports hooks that import this module
+        from src.core.game_events import GameEvent, Moment
+
+        # Timing event "units coexist" (Oceanbound, RULES.md 54).
+        triggers.fire(state, GameEvent.UNITS_COEXIST, Moment.WHEN, subject=player_id,
+                      ctx={"player": player_id, "position": position, "planet": planet})
     if system.planet_owners.get(planet) == player_id:
         from src.core import control  # local: control imports this module
 

@@ -19,17 +19,17 @@ Klasyfikacja to HEURYSTYKA po słowach kluczowych; wszystko, co nie dostało zda
 | Zdarzenie | Znaczenie | Komponentów | Momenty | Kategorie | Emisja |
 |---|---|---:|---|---|---|
 | `game.setup` | Przygotowanie gry (tworzenie planszy, rozdanie kart). | 7 | during×4, when×2, before×1 | abilities×6, galactic_events×1 | `game_setup.reveal_objectives` |
-| `game.faction_in_play` | Frakcja wchodzi do gry (setup, flip Obsidian). | 1 | when×1 | abilities×1 | — |
-| `state.condition` | Warunek stanu spełniony (np. 4 mechy w systemie). | 1 | when×1 | breakthroughs×1 | — |
+| `game.faction_in_play` | Frakcja wchodzi do gry (setup, flip Obsidian). | 1 | when×1 | abilities×1 | `game_setup.reveal_objectives` |
+| `state.condition` | Warunek stanu spełniony (np. 4 mechy w systemie). | 1 | when×1 | breakthroughs×1 | — (okno bez zdarzenia: ciągłe sprawdzanie stanu (hooki ``condition`` / limity sprawdzane przy każdej zmianie stanu)) |
 | `round` | Początek/koniec rundy. | 0 | — | — | `turn_flow.next_round` |
 | `phase` | Początek/koniec fazy. | 26 | start×11, during×9, end×5, when×1 | technologies×8, breakthroughs×5, action_cards×3, abilities×3, leaders×3, promissory_notes×2, relics×1, explores×1 | `turn_flow.next_phase` |
-| `status.step` | Krok fazy statusu (1-8). | 2 | when×2 | promissory_notes×1, abilities×1 | — |
+| `status.step` | Krok fazy statusu (1-8). | 2 | when×2 | promissory_notes×1, abilities×1 | `status_phase.announce_step` |
 | `turn` | Początek/koniec tury gracza w fazie akcji. | 19 | start×12, end×5, during×2 | technologies×9, action_cards×3, promissory_notes×3, leaders×2, abilities×1, breakthroughs×1 | `turn_flow` |
 | `speaker.changed` | Żeton mówcy zmienił właściciela. | 0 | — | — | `strategy_phase.set_speaker` |
 | `player.passed` | Gracz spasował. | 0 | — | — | `turn_flow.pass_turn` |
 | `player.last_passed` | Ostatni gracz spasował. | 1 | after×1 | leaders×1 | `turn_flow.pass_turn` |
 | `strategy.card_chosen` | Gracz wybiera kartę strategii (faza strategii). | 1 | when×1 | action_cards×1 | `strategy_phase.pick_strategy_card` |
-| `strategy.cards_returned` | Karty strategii wracają na stół (status). | 1 | when×1 | action_cards×1 | — |
+| `strategy.cards_returned` | Karty strategii wracają na stół (status). | 1 | when×1 | action_cards×1 | `status_phase.finish_status` |
 | `strategy.action` | Akcja strategiczna / jej ability primary-secondary. | 5 | when×3, after×1, start×1 | action_cards×1, promissory_notes×1, abilities×1, technologies×1, breakthroughs×1 | `strategic_action` |
 | `strategy.token_spent` | Żeton z puli strategicznej wydany (secondary, cele, zdolności). | 4 | when×3, after×1 | leaders×2, relics×1, abilities×1 | `command_tokens.spend_strategy_token` |
 | `strategy.imperial_victory_point` | Punkt zwycięstwa z drugiej klauzuli Imperial (kontrola Mecatol Rex). | 0 | — | — | `strategy_cards.imperial` |
@@ -55,17 +55,17 @@ Klasyfikacja to HEURYSTYKA po słowach kluczowych; wszystko, co nie dostało zda
 | `unit.placed` | Struktura/jednostka postawiona. | 0 | — | — | `unit_ops.place_units` |
 | `component.readied` | Komponent odświeżony. | 0 | — | — | `agenda_phase._ready_all_planets, exhaust.ready_leader` |
 | `component.exhausted` | Komponent (np. agent) wyczerpany. | 1 | after×1 | technologies×1 | `faction_components.pay_cost, leaders.exhaust_announced` |
-| `combat.hits_produced` | Trafienia wyprodukowane przeciw graczowi. | 1 | when×1 | relics×1 | — |
-| `unit.galvanized` | Jednostka galvanize. | 1 | when×1 | abilities×1 | — |
-| `unit.coexist` | Jednostki zaczynają współistnieć na planecie. | 1 | when×1 | abilities×1 | — |
+| `combat.hits_produced` | Trafienia wyprodukowane przeciw graczowi. | 1 | when×1 | relics×1 | `battle._hits_produced` |
+| `unit.galvanized` | Jednostka galvanize. | 1 | when×1 | abilities×1 | — (odroczone: B23 Last Bastion (brak mechaniki galvanize w silniku)) |
+| `unit.coexist` | Jednostki zaczynają współistnieć na planecie. | 1 | when×1 | abilities×1 | `coexistence.choose` |
 | `production.used` | Jednostki użyły PRODUCTION. | 10 | when×9, after×1 | action_cards×5, leaders×3, technologies×2 | `production.produce` |
 | `production.units_produced` | Jednostki wyprodukowane. | 12 | when×11, after×1 | leaders×6, breakthroughs×3, technologies×2, abilities×1 | `production.produce` |
 | `planet.control_gained` | Gracz zdobył kontrolę nad planetą. | 8 | when×4, after×4 | abilities×3, action_cards×2, leaders×1, technologies×1, breakthroughs×1 | `control.set_planet_control` |
 | `planet.control_lost` | Gracz stracił kontrolę nad planetą. | 0 | — | — | `control.set_planet_control` |
 | `planet.explored` | Planeta zbadana (karta eksploracji rozstrzygnięta; frontier nie emituje). | 3 | after×2, when×1 | abilities×2, technologies×1 | `exploration.resolve` |
-| `planet.exhausted` | Planety wyczerpane (płatność). | 1 | when×1 | leaders×1 | — |
+| `planet.exhausted` | Planety wyczerpane (płatność). | 1 | when×1 | leaders×1 | `exhaust.exhaust_planets` |
 | `economy.trade_goods_gained` | Gracz zdobył trade goods. | 2 | after×1, when×1 | abilities×1, leaders×1 | `economy.gain_trade_goods` |
-| `economy.resources_spent` | Gracz wydał zasoby/wpływy. | 3 | when×3 | leaders×2, technologies×1 | — |
+| `economy.resources_spent` | Gracz wydał zasoby/wpływy. | 3 | when×3 | leaders×2, technologies×1 | `payment.apply_payment` |
 | `economy.commodities_replenished` | Commodities uzupełnione. | 3 | when×2, after×1 | promissory_notes×1, galactic_events×1, leaders×1 | `economy.replenish_commodities` |
 | `economy.commodities_given` | Commodities oddane innemu graczowi. | 0 | — | — | `economy.give_to_player` |
 | `tokens.gained` | Gracz zdobył żetony dowodzenia. | 0 | — | — | — |
@@ -85,13 +85,17 @@ Klasyfikacja to HEURYSTYKA po słowach kluczowych; wszystko, co nie dostało zda
 | `agenda.revealed` | Agenda ujawniona. | 28 | after×18, when×10 | action_cards×19, promissory_notes×6, abilities×2, leaders×1 | `agenda_phase.reveal_agenda` |
 | `agenda.votes_cast` | Głosy oddane. | 6 | after×3, when×3 | action_cards×2, leaders×2, galactic_events×1, abilities×1 | `agenda_phase.cast_vote` |
 | `agenda.outcome_resolved` | Wynik agendy rozstrzygany. | 65 | after×64, during×1 | agendas×63, action_cards×1, abilities×1 | `agenda_phase._resolve` |
-| `agenda.elected` | Gracz wybrany jako wynik agendy. | 2 | when×2 | action_cards×2 | — |
+| `agenda.elected` | Gracz wybrany jako wynik agendy. | 2 | when×2 | action_cards×2 | `agenda_phase._resolve` |
 | `agenda.law_discarded` | Prawo zdjęte z gry. | 0 | — | — | `agenda_phase.remove_law` |
-| `any_time` | Dowolna chwila („at any time”). | 8 | any×8 | leaders×8 | — |
+| `any_time` | Dowolna chwila („at any time”). | 8 | any×8 | leaders×8 | — (okno bez zdarzenia: „at any time” = Boosts / „Available now” / akcje dostępne zawsze (``core/boosts``, ``timing_view``)) |
 
-Zdarzeń zdefiniowanych: **70**, emitowanych przez silnik: **56**. Potrzebne komponentom, a jeszcze nie emitowane: **11**.
+Zdarzeń zdefiniowanych: **70**, emitowanych przez silnik: **64**. Potrzebne komponentom, a jeszcze nie emitowane: **0**.
 
-Nieemitowane, ale potrzebne: `agenda.elected`, `any_time`, `combat.hits_produced`, `economy.resources_spent`, `game.faction_in_play`, `planet.exhausted`, `state.condition`, `status.step`, `strategy.cards_returned`, `unit.coexist`, `unit.galvanized`
+Nieemitowane, ale potrzebne: —
+
+Okna bez zdarzenia (celowo bez `triggers.fire`): `any_time`, `state.condition`
+
+Odroczone (czekają na mechanikę): `unit.galvanized`
 
 ## 2a. Osiągalność: czy komponent wyskakuje graczowi
 

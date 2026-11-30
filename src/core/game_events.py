@@ -172,18 +172,22 @@ EVENT_INFO: dict[GameEvent, EventInfo] = {
         "faction_components.pay_cost, leaders.exhaust_announced",
     ),
     GameEvent.COMBAT_HITS_PRODUCED: EventInfo(
-        "Trafienia wyprodukowane przeciw graczowi.", ("player", "amount")
+        "Trafienia wyprodukowane przeciw graczowi.", ("player", "amount", "kind", "position"),
+        "battle._hits_produced",
     ),
     GameEvent.COMPONENT_READIED: EventInfo(
         "Komponent odświeżony.", ("player", "component"),
         "agenda_phase._ready_all_planets, exhaust.ready_leader",
     ),
     GameEvent.FACTION_IN_PLAY: EventInfo(
-        "Frakcja wchodzi do gry (setup, flip Obsidian).", ("faction",)
+        "Frakcja wchodzi do gry (setup, flip Obsidian).", ("player", "faction"),
+        "game_setup.reveal_objectives",
     ),
     GameEvent.ROUND: EventInfo("Początek/koniec rundy.", ("round",), "turn_flow.next_round"),
     GameEvent.PHASE: EventInfo("Początek/koniec fazy.", ("phase",), "turn_flow.next_phase"),
-    GameEvent.STATUS_STEP: EventInfo("Krok fazy statusu (1-8).", ("step",)),
+    GameEvent.STATUS_STEP: EventInfo(
+        "Krok fazy statusu (1-8).", ("step", "number"), "status_phase.announce_step"
+    ),
     GameEvent.TURN: EventInfo(
         "Początek/koniec tury gracza w fazie akcji.", ("player",), "turn_flow"
     ),
@@ -202,7 +206,8 @@ EVENT_INFO: dict[GameEvent, EventInfo] = {
         "strategy_cards.imperial",
     ),
     GameEvent.STRATEGY_CARDS_RETURNED: EventInfo(
-        "Karty strategii wracają na stół (status).", ("player",)
+        "Karty strategii wracają na stół (status).", ("player", "cards"),
+        "status_phase.finish_status",
     ),
     GameEvent.STRATEGIC_ACTION: EventInfo(
         "Akcja strategiczna / jej ability primary-secondary.",
@@ -278,7 +283,8 @@ EVENT_INFO: dict[GameEvent, EventInfo] = {
     ),
     GameEvent.UNIT_GALVANIZED: EventInfo("Jednostka galvanize.", ("player",)),
     GameEvent.UNITS_COEXIST: EventInfo(
-        "Jednostki zaczynają współistnieć na planecie.", ("planet",)
+        "Jednostki zaczynają współistnieć na planecie.", ("player", "position", "planet"),
+        "coexistence.choose",
     ),
     GameEvent.PRODUCTION_USED: EventInfo(
         "Jednostki użyły PRODUCTION.", ("player", "position"), "production.produce"
@@ -297,11 +303,16 @@ EVENT_INFO: dict[GameEvent, EventInfo] = {
         ("player", "planet", "deck", "card"),
         "exploration.resolve",
     ),
-    GameEvent.PLANETS_EXHAUSTED: EventInfo("Planety wyczerpane (płatność).", ("player",)),
+    GameEvent.PLANETS_EXHAUSTED: EventInfo(
+        "Planety wyczerpane (płatność).", ("player", "planets"), "exhaust.exhaust_planets"
+    ),
     GameEvent.TRADE_GOODS_GAINED: EventInfo(
         "Gracz zdobył trade goods.", ("player", "amount"), "economy.gain_trade_goods"
     ),
-    GameEvent.RESOURCES_SPENT: EventInfo("Gracz wydał zasoby/wpływy.", ("player", "purpose")),
+    GameEvent.RESOURCES_SPENT: EventInfo(
+        "Gracz wydał zasoby/wpływy.", ("player", "planets", "trade_goods"),
+        "payment.apply_payment",
+    ),
     GameEvent.COMMODITIES_REPLENISHED: EventInfo(
         "Commodities uzupełnione.", ("player",), "economy.replenish_commodities"
     ),
@@ -368,7 +379,9 @@ EVENT_INFO: dict[GameEvent, EventInfo] = {
     GameEvent.AGENDA_OUTCOME_RESOLVED: EventInfo(
         "Wynik agendy rozstrzygany.", ("agenda", "outcome"), "agenda_phase._resolve"
     ),
-    GameEvent.AGENDA_ELECTED: EventInfo("Gracz wybrany jako wynik agendy.", ("player", "agenda")),
+    GameEvent.AGENDA_ELECTED: EventInfo(
+        "Gracz wybrany jako wynik agendy.", ("player", "agenda"), "agenda_phase._resolve"
+    ),
     GameEvent.LAW_DISCARDED: EventInfo(
         "Prawo zdjęte z gry.", ("law", "outcome"), "agenda_phase.remove_law"
     ),
@@ -475,7 +488,7 @@ _RULES: tuple[tuple[re.Pattern[str], GameEvent, tuple[tuple[str, str], ...]], ..
         ),
         # status / fazy / tury
         (r"draw action cards step", _E.STATUS_STEP, (("step", "draw_action_cards"),)),
-        (r"ready planets step", _E.STATUS_STEP, (("step", "ready_planets"),)),
+        (r"ready planets step", _E.STATUS_STEP, (("step", "ready_cards"),)),
         (
             r"gain(?:s|ing)? (?:\d+ )?command tokens? during (?:the )?status phase|gain command tokens step",
             _E.STATUS_STEP,

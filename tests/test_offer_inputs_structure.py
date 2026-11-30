@@ -86,6 +86,46 @@ def test_when_in_filters_per_player_fields() -> None:
     assert oi.has_legal_answer(inputs)
 
 
+def _mercer_like() -> list[oi.Input]:
+    dest = [oi.option("p1", "P1"), oi.option("p2", "P2")]
+    return [
+        oi.multi("forces", "Forces", [oi.option("a", "A"), oi.option("b", "B")], 0, 2),
+        oi.choice("planet_1", "Force 1 to", dest, when=oi.when_count_gte("forces", 1)),
+        oi.choice("planet_2", "Force 2 to", dest, when=oi.when_count_gte("forces", 2)),
+    ]
+
+
+def test_when_count_gte_shows_one_slot_per_pick() -> None:
+    inputs = _mercer_like()
+
+    def keys(params: dict[str, list[str]]) -> list[str]:
+        return [str(i["key"]) for i in oi.active_inputs(inputs, params)]
+
+    assert keys({"forces": []}) == ["forces"]
+    assert keys({"forces": ["a"]}) == ["forces", "planet_1"]
+    assert keys({"forces": ["a", "b"]}) == ["forces", "planet_1", "planet_2"]
+    # Hidden slot = not validated and dropped from the cleaned parameters.
+    assert oi.validate_params(inputs, {"forces": ["a"], "planet_1": "p1", "planet_2": "zz"}) == {
+        "forces": ["a"], "planet_1": "p1",
+    }
+    # A visible slot is required.
+    with pytest.raises(ValueError, match="Force 2 to"):
+        oi.validate_params(inputs, {"forces": ["a", "b"], "planet_1": "p1"})
+    # Numbers count by value.
+    number_inputs = [oi.number("n", "N", 0, 3),
+                     oi.choice("x", "X", [oi.option("x", "X")], when=oi.when_count_gte("n", 2))]
+    assert [i["key"] for i in oi.active_inputs(number_inputs, {"n": 2})] == ["n", "x"]
+    assert [i["key"] for i in oi.active_inputs(number_inputs, {"n": 1})] == ["n"]
+
+
+def test_when_count_gte_bot_answers_are_valid() -> None:
+    inputs = _mercer_like()
+    assert oi.minimal_params(inputs) == {"forces": []}
+    assert oi.has_legal_answer(inputs)
+    for params in param_variants(inputs):
+        assert oi.validate_params(inputs, params) == params
+
+
 def test_single_params_respects_conditions() -> None:
     inputs = [
         oi.choice("source", "From", [oi.option(None, "Do not", "none")]),
@@ -118,3 +158,4 @@ def test_constructors_carry_structure_keys() -> None:
     cond = oi.when_in("x", 1)
     assert oi.number("n", "N", 0, 2, when=cond)["when"] == {"key": "x", "in": [1]}
     assert "when" not in oi.choice("c", "C", [])
+    assert oi.when_count_gte("forces", 2) == {"key": "forces", "min_count": 2}
