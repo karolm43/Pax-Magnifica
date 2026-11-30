@@ -79,8 +79,8 @@ def test_covers_tylko_z_rejestracji_w_bloku_nie_zostaje() -> None:
 
 def test_raport_zawiera_sekcje_i_policzone_hooki(registry: StaticDataRegistry) -> None:
     text = hook_coverage.render_markdown(registry)
-    for header in ("## 1. Zarejestrowane hooki", "## 2. Pokrycie per kategoria",
-                   "## 3. Rodzaj wyzwalacza", "## 4. Zapotrzebowanie"):
+    for header in ("## 1. Registered hooks", "## 2. Coverage per category",
+                   "## 3. Trigger kind", "## 4. Demand"):
         assert header in text
     assert "`movement.enter_asteroids`" in text
     assert "| technologies |" in text
@@ -91,14 +91,14 @@ def test_raport_jest_deterministyczny(registry: StaticDataRegistry) -> None:
 
 
 def test_areas_of_dopasowuje_slowa_kluczowe() -> None:
-    assert "produkcja (production.*)" in hook_coverage.areas_of("Produce 2 units")
+    assert "production (production.*)" in hook_coverage.areas_of("Produce 2 units")
     assert hook_coverage.areas_of("zzz") == []
 
 
 def test_kolejka_kart_action_zawiera_tylko_karty_bez_efektu(registry: StaticDataRegistry) -> None:
     text = hook_coverage.render_markdown(registry)
-    assert "## 6. Kolejka kart ACTION do zrobienia" in text
-    queue = text.split("## 6. Kolejka kart ACTION do zrobienia", 1)[1].split("## 7.", 1)[0]
+    assert "## 6. ACTION card queue" in text
+    queue = text.split("## 6. ACTION card queue", 1)[1].split("## 7.", 1)[0]
     assert "`meltdown`" not in queue  # Reactor Meltdown ma efekt (action_cards_economy)
     assert "`messiah`" not in queue  # ma efekt - zniknęła z kolejki
     assert "`disgrace`" not in queue  # karta reakcji, nie ACTION
@@ -108,9 +108,9 @@ def test_raport_podzielony_na_male_pliki(registry: StaticDataRegistry) -> None:
     """Podsumowanie jest krótkie, a szczegóły leżą w osobnych plikach (oszczędność kontekstu)."""
     files = hook_coverage.render_files(registry)
     summary = files["POKRYCIE_HOOKOW.md"]
-    assert "## 2. Pokrycie per kategoria" in summary
-    assert "## 6. Kolejka kart ACTION do zrobienia" in summary
-    assert "## 7. Frakcje" in summary
+    assert "## 2. Coverage per category" in summary
+    assert "## 6. ACTION card queue" in summary
+    assert "## 7. Factions" in summary
     assert "pokrycie_hookow/hooki.md" in summary
     assert "<details>" not in summary
     assert len(summary) < 30_000

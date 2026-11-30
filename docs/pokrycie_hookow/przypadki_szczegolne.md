@@ -1,12 +1,12 @@
-# Pokrycie hooków: przypadki szczególne
+# Hook coverage: special cases
 
-Generowany — nie edytuj. Podsumowanie: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.md).
+Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.md).
 
-## 5. Przypadki szczególne: bez dopasowania do obszaru (34)
+## 5. Special cases: no area match (34)
 
-Te komponenty nie trafiły w żadne słowo kluczowe — wymagają ręcznego przeglądu (często to unikalne mechaniki albo teksty zbyt ogólne).
+These components matched no keyword - they need manual review (often unique mechanics or overly generic texts).
 
-| Kategoria | Id | Nazwa | Źródło | Wyzwalacz | Tekst |
+| Category | Id | Name | Source | Trigger | Text |
 |---|---|---|---|---|---|
 | abilities | `brilliant` | Brilliant | base | when | You may resolve the primary ability instead. |
 | abilities | `creuss_gate` | Creuss Gate | base | — | When you create the game board, place the Creuss Gate (tile 17) where your home system would normally be placed. The Creuss Gate system is … |

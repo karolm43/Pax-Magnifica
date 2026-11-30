@@ -1,5 +1,5 @@
 {
-  "_opis": "Dług audytu rulingów C_/R_ z chwili wprowadzenia strażnika (2026-11-17, tests/test_ruling_coverage.py). Wpis 'R_<temat>' / 'C_<typ>' = cały plik, 'C_<typ>/<sekcja>' = sekcja karty. Lista może TYLKO maleć: po audycie usuń wpis i zmniejsz GENERAL_DEBT_LIMIT.",
+  "_opis": "C_/R_ ruling audit debt as of when the guard was introduced (2026-11-17, tests/test_ruling_coverage.py). Entry 'R_<topic>' / 'C_<type>' = whole file, 'C_<type>/<section>' = one card section. The list may ONLY shrink: after an audit remove the entry and lower GENERAL_DEBT_LIMIT.",
   "debt": [
     "R_action_phase",
     "R_active_player",

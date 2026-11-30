@@ -456,3 +456,16 @@ those files), ruff, mypy; frontend `tsc`, eslint (changed files), vitest (62 fil
   Playwright audit of every gallery window at 1280×720 and 1920×1080: no dead strip, no horizontal overflow,
   nothing off screen.
 - Tests: vitest `ds/overlays.test.tsx` (controls in custom header / fallback row / titled window); e2e 8/8.
+
+## Audit fixes: rulings CLI, English coverage report, httpx2 (2026-11-30)
+
+- `uv run python -m tests.rulings` no longer crashes with a raw `KeyError` on unknown input: `--help`/no args
+  prints usage, an unknown faction or `C_`/`R_` file prints the valid names (exit 2).
+- Hook coverage report (`src/audit/hook_coverage.py` -> `docs/POKRYCIE_HOOKOW.md`, `docs/pokrycie_hookow/*`)
+  now generated in English (headings, columns, area names); file paths unchanged. The `tests/rulings.py`
+  docstrings and the `rulings_debt.json` description are in English too. Hook descriptions in `hooki.md`
+  still come from (Polish) hook docstrings.
+- Dev dependency `httpx` -> `httpx2` (Starlette `TestClient` deprecation warning); `test_game_lock.py`
+  imports `httpx2 as httpx`. After pulling: `uv sync --extra dev`.
+- Not done (soft guideline, user decision): splitting `battle.py`, `game_state.py`, `production.py`,
+  `rules_hooks.py`, `technology.py` (1,300-2,050 lines each).

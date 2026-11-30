@@ -1,17 +1,18 @@
-# Pokrycie hooków: zarejestrowane hooki
+# Hook coverage: registered hooks
 
-Generowany — nie edytuj. Podsumowanie: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.md).
+Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.md).
 
-## 1. Zarejestrowane hooki
+## 1. Registered hooks
 
-Razem: **550**. Opis = pierwsza linia docstringu funkcji hooka.
+Total: **554**. Description = first line of the hook function's docstring.
 
-| Punkt zaczepienia | Rodzaj | Źródło | Komponent | Co robi |
+| Hook point | Kind | Source | Component | What it does |
 |---|---|---|---|---|
 | `action_cards.canceller` | PERMIT | unit:empyrean_mech | units:empyrean_mech | Public: a Watcher in / next to the card player's units - the hold window opens. |
 | `action_cards.canceller` | PERMIT | technology:it | technologies:it | Jawne: gotowa technologia i żeton w strategy pool - okno anulowania się otwiera. |
 | `action_cards.forbidden` | FORBID | agenda:censure | agendas:censure | — |
 | `action_cards.forbidden` | FORBID | rule:technologies:tp:passed_players | technologies:tp | Transparasteel Plating: During your turn of the action phase, players that have passed |
+| `action_cards.resolves` | FORBID | rule:action_card_text | action_cards:blackmarketdealing | Black Market Dealings: "This card cannot be canceled." (R_abilities rules-reference/6). |
 | `adjacency.cut_for_player` | FORBID | rule:breakthroughs:empyreanbt:cut | breakthroughs:empyreanbt | ...other players do not treat those systems as adjacent to each other unless you allow it |
 | `adjacency.extra_for_player` | FORBID | faction:ghost | abilities:quantum_entanglement | Quantum Entanglement: You treat all systems that contain either an alpha or beta wormhole as |
 | `agenda.cannot_vote` | PERMIT | faction:nekro | abilities:galactic_threat | Galactic Threat: You cannot vote on agendas (``agenda_phase._open_card``). |
@@ -74,6 +75,7 @@ Razem: **550**. Opis = pierwsza linia docstringu funkcji hooka.
 | `combat.roll_modifier` | MODIFY | effect:technologies:sc | — | +1 tylko do rzutów walki - AFB, bombardowanie i Space Cannon mają własne punkty (1). |
 | `combat.roll_modifier` | MODIFY | breakthrough:winnubt | breakthroughs:winnubt | Imperator: Apply +1 to the results of each of your unit's combat rolls for each "Support for |
 | `combat.roll_modifier` | MODIFY | leader:winnucommander | leaders:winnucommander | Rickar Rickani: Apply +2 to the result of each of your unit's combat rolls in the Mecatol Rex |
+| `combat.round_repairs` | MODIFY | technology:da | — | Duranium Armor repairs 1 unit per round of combat - for the stalemate check |
 | `combat.single_unit_bonus` | MODIFY | effect:breakthroughs:letnevbt:ship | — | — |
 | `combat.space_ground_variant` | FORBID | unit:naaz_mech | units:naaz_mech_space | Z-Grav Eidolon: If this unit is in the space area of the active system, it is also a ship |
 | `combat.space_ground_variant` | FORBID | unit:naaz_voltron | breakthroughs:naazbt | Eidolon Maximum: This unit is both a ship and ground force (w przestrzeni - statek). |
@@ -202,6 +204,7 @@ Razem: **550**. Opis = pierwsza linia docstringu funkcji hooka.
 | `event:component.decision:after` | TRIGGER | effect:research:enigmatic_device_relic | relics:enigmaticdevice | — |
 | `event:component.decision:after` | TRIGGER | effect:research:f_researched | action_cards:f_researched | — |
 | `event:component.decision:after` | TRIGGER | effect:research:reveal_prototype | action_cards:reveal_prototype | — |
+| `event:component.decision:after` | TRIGGER | effect:research:tech_rider | action_cards:tech_rider | — |
 | `event:component.exhausted:after` | TRIGGER | leader:empyreanagent | — | — |
 | `event:component.exhausted:after` | TRIGGER | leader:nomadagentmercer | — | The player Mercer helped moves up to 2 ground forces onto planets they control in the |
 | `event:component.exhausted:after` | TRIGGER | leader:sardakkagent | — | — |
@@ -247,6 +250,7 @@ Razem: **550**. Opis = pierwsza linia docstringu funkcji hooka.
 | `event:faction.ability_used:after` | TRIGGER | faction:naalu | — | — |
 | `event:faction.ability_used:after` | TRIGGER | faction:nekro | — | The tokens come from reinforcements (fewer there = fewer tokens - R_command_tokens). |
 | `event:faction.ability_used:after` | TRIGGER | faction:nekro | — | — |
+| `event:faction.ability_used:after` | TRIGGER | faction:nekro | — | Losing a copied Floating Factory II: "each space dock the Nekro player controls must be |
 | `event:faction.ability_used:after` | TRIGGER | leader:nekroagent | — | — |
 | `event:faction.ability_used:after` | TRIGGER | breakthrough:saarbt | — | Saar przypisuje trafienia; jednostki z Sustain Damage - decyzja ich właściciela (3). |
 | `event:faction.ability_used:after` | TRIGGER | breakthrough:saarbt | — | Właściciel trafionej jednostki decyduje o Sustain Damage (F_saar deorbit 3). |
@@ -559,10 +563,11 @@ Razem: **550**. Opis = pierwsza linia docstringu funkcji hooka.
 | `units.structure_ground_forces` | FORBID | unit:titans_pds2 | technologies:ht2 | Hel-Titan I/II: This unit is treated as both a structure and a ground force. It cannot be |
 | `units.sustain_lost` | FORBID | agenda:schematics | agendas:schematics | — |
 
-Dostępne punkty zaczepienia (stałe `POINT_*` w `core/rules_hooks.py`):
+Available hook points (`POINT_*` constants in `core/rules_hooks.py`):
 
 - `action_cards.forbidden`
 - `action_cards.canceller`
+- `action_cards.resolves`
 - `turn.action_started`
 - `adjacency.cut_for_player`
 - `adjacency.extra_for_player`
@@ -602,6 +607,7 @@ Dostępne punkty zaczepienia (stałe `POINT_*` w `core/rules_hooks.py`):
 - `combat.reroll_misses`
 - `combat.reroll_plus_one`
 - `combat.roll_modifier`
+- `combat.round_repairs`
 - `combat.single_unit_bonus`
 - `combat.space_ground_variant`
 - `combat.sustain_cancels`

@@ -1,19 +1,19 @@
-"""Raport pokrycia hooków (H3, RULES.md 43.2 pkt 2): co zrobiono, a co czeka i w jakiej kolejności.
+"""Hook coverage report (H3, RULES.md 43.2 item 2): what is done, what is pending, in what order.
 
-Generuje ``docs/POKRYCIE_HOOKOW.md`` (krótkie podsumowanie) oraz szczegóły w
-``docs/pokrycie_hookow/*.md`` (uruchom: ``uv run python -m src.audit.hook_coverage --write``).
-Raport jest GENEROWANY, nie ręczny — nie edytuj pliku wynikowego.
+Generates ``docs/POKRYCIE_HOOKOW.md`` (short summary) and details in
+``docs/pokrycie_hookow/*.md`` (run: ``uv run python -m src.audit.hook_coverage --write``).
+The report is GENERATED, not hand-written - do not edit the output files.
 
-Dane:
-* ``rules_hooks`` — zarejestrowane hooki i komponenty, które implementują (``covers``);
-* katalog + rejestr — komponenty wymagające hooków (karty akcji, agendy, relikty, promissory
-  notes, eksploracja, wydarzenia, technologie, zdolności frakcji, liderzy, przełomy);
-* ``timing_spec`` — rodzaj wyzwalacza (when/after/instead/action…) komponentów z oknem.
+Data:
+* ``rules_hooks`` - registered hooks and the components they implement (``covers``);
+* catalog + registry - components that need hooks (action cards, agendas, relics, promissory
+  notes, exploration, events, technologies, faction abilities, leaders, breakthroughs);
+* ``timing_spec`` - trigger kind (when/after/instead/action...) of components with a window.
 
-UWAGA: przypisanie komponentu do OBSZARU reguł (ruch, walka, ekonomia…) i szacowany TYP hooka
-(FORBID/PERMIT/MODIFY/REPLACE/TRIGGER) to HEURYSTYKI po słowach kluczowych w angielskim tekście
-komponentu. Służą do priorytetyzacji (który punkt zaczepienia obsłuży najwięcej komponentów) i do
-przeglądu, nie do decyzji o implementacji — treść zawsze czytamy z assetów i tirules2.
+NOTE: assigning a component to a rules AREA (movement, combat, economy...) and the estimated hook
+TYPE (FORBID/PERMIT/MODIFY/REPLACE/TRIGGER) are keyword HEURISTICS over the component's English
+text. They are for prioritisation (which hook point serves the most components) and review, not
+for implementation decisions - the text is always read from the assets and tirules2.
 """
 
 from __future__ import annotations
@@ -33,58 +33,61 @@ from src.core.timing_spec import TriggerKind, classify_trigger
 from src.core.variants import official_deck_ids
 
 DOC_PATH = Path(__file__).resolve().parent.parent.parent / "docs" / "POKRYCIE_HOOKOW.md"
-SNIPPET = 140  # długość fragmentu tekstu w tabelach szczegółowych
+SNIPPET = 140  # text snippet length in detail tables
 
-# Obszar reguł -> wzorzec słów kluczowych (heurystyka, patrz docstring modułu).
+# Rules area -> keyword pattern (heuristic, see the module docstring).
 AREAS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("ruch (movement.*)", re.compile(r"\bmov(e|es|ed|ement)\b|gravity|wormhole|adjacent", re.I)),
     (
-        "walka (combat.*, space_cannon, bombardment)",
+        "movement (movement.*)",
+        re.compile(r"\bmov(e|es|ed|ement)\b|gravity|wormhole|adjacent", re.I),
+    ),
+    (
+        "combat (combat.*, space_cannon, bombardment)",
         re.compile(
             r"combat|\broll|\bhits?\b|sustain damage|destroy|bombardment|space cannon|"
             r"anti-fighter|retreat",
             re.I,
         ),
     ),
-    ("produkcja (production.*)", re.compile(r"produc|space dock|reinforcements", re.I)),
+    ("production (production.*)", re.compile(r"produc|space dock|reinforcements", re.I)),
     (
-        "ekonomia i płatności (economy, payment)",
+        "economy and payments (economy, payment)",
         re.compile(r"trade goods?|commodit|\bspend|\bresources?\b|\binfluence\b", re.I),
     ),
     (
-        "żetony dowodzenia (command_tokens)",
+        "command tokens (command_tokens)",
         re.compile(r"command tokens?|fleet pool|strategy pool|tactical pool", re.I),
     ),
     (
-        "technologie (technology)",
+        "technology (technology)",
         re.compile(r"technolog|research|prerequisite|unit upgrade", re.I),
     ),
-    ("karty (card_draw, promissory)", re.compile(r"action cards?|\bdraw|discard|promissory", re.I)),
+    ("cards (card_draw, promissory)", re.compile(r"action cards?|\bdraw|discard|promissory", re.I)),
     (
-        "planety i eksploracja (control, exploration)",
+        "planets and exploration (control, exploration)",
         re.compile(r"\bplanets?\b|explor|relic|frontier|attach|\bcontrol", re.I),
     ),
     (
-        "agenda i głosowanie (agenda_phase)",
+        "agenda and voting (agenda_phase)",
         re.compile(r"agenda|\bvot(e|es|ing)\b|\bspeaker", re.I),
     ),
-    ("cele i punkty (objectives)", re.compile(r"victory points?|objective|\bscore", re.I)),
+    ("objectives and points (objectives)", re.compile(r"victory points?|objective|\bscore", re.I)),
     (
-        "status i odświeżanie (status_phase)",
+        "status and readying (status_phase)",
         re.compile(r"status phase|\bready\b|refresh|exhaust", re.I),
     ),
-    ("karty strategii i inicjatywa", re.compile(r"strategy card|initiative", re.I)),
+    ("strategy cards and initiative", re.compile(r"strategy card|initiative", re.I)),
 )
 
-# Szacowany TYP hooka (RULES.md 43.1 pkt 4) wg słów kluczowych; pierwszy pasujący wygrywa.
+# Estimated hook TYPE (RULES.md 43.1 item 4) by keywords; the first match wins.
 KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("REPLACE (instead of)", re.compile(r"\binstead\b", re.I)),
-    ("FORBID (zakaz)", re.compile(r"cannot|can't|may not|must not|is not able|unable", re.I)),
+    ("FORBID (prohibition)", re.compile(r"cannot|can't|may not|must not|is not able|unable", re.I)),
     (
-        "MODIFY (liczba/rzut)",
+        "MODIFY (number/roll)",
         re.compile(r"[+-]\s?\d|\badditional\b|\bextra\b|\breroll|\bre-roll|\bmore\b|\bfewer", re.I),
     ),
-    ("PERMIT (pozwolenie)", re.compile(r"\bmay\b|\bcan\b|\bable\b", re.I)),
+    ("PERMIT (permission)", re.compile(r"\bmay\b|\bcan\b|\bable\b", re.I)),
 )
 
 _CATALOG_CATEGORIES = (
@@ -99,7 +102,7 @@ _CATALOG_CATEGORIES = (
 
 @dataclass(frozen=True)
 class Row:
-    """Komponent wymagający (lub nie) hooka."""
+    """A component that may or may not need a hook."""
 
     category: ComponentCategory
     component_id: str
@@ -120,7 +123,7 @@ class Row:
 
 
 def collect_rows(registry: StaticDataRegistry) -> list[Row]:
-    """Zbiera komponenty wszystkich kategorii podlegających hookom."""
+    """Collects components of every category subject to hooks."""
     covered = rules_hooks.covered_components()
     rows: list[Row] = []
 
@@ -139,7 +142,7 @@ def collect_rows(registry: StaticDataRegistry) -> list[Row]:
                 key in covered)
         )
 
-    # Agendy z base usunięte w PoK (13 kart) nie wchodzą do aktywnej talii — pomijamy.
+    # Base agendas removed in PoK (13 cards) are not in the active deck - skipped.
     active_agendas = set(official_deck_ids(registry, "agenda"))
     for category in _CATALOG_CATEGORIES:
         for cid, component in registry.catalog.all(category).items():
@@ -160,8 +163,8 @@ def collect_rows(registry: StaticDataRegistry) -> list[Row]:
         window = ability.window
         add(ComponentCategory.ABILITY, aid, ability.name, ability.source, body, ability.faction,
             classify_trigger(window) if window else None)
-    # Lider zastąpiony nowszą wersją (``homebrewReplacesID``, np. Codex ``xxchahero`` →
-    # TE ``xxchahero-te``) nie występuje w grze - nie liczy się do pokrycia (RULES.md 62.9).
+    # A leader replaced by a newer version (``homebrewReplacesID``, e.g. Codex ``xxchahero`` ->
+    # TE ``xxchahero-te``) is not in the game - it does not count towards coverage (RULES.md 62.9).
     replaced = {leader.replaces_id for leader in registry.leaders.values() if leader.replaces_id}
     for lid, leader in registry.leaders.items():
         if lid in replaced:
@@ -185,14 +188,14 @@ def collect_rows(registry: StaticDataRegistry) -> list[Row]:
 
 
 def areas_of(text: str) -> list[str]:
-    """Obszary reguł wskazane przez słowa kluczowe tekstu (może być kilka lub żaden)."""
+    """Rules areas indicated by keywords in the text (several or none)."""
     return [name for name, pattern in AREAS if pattern.search(text)]
 
 
 def kind_of(row: Row) -> str:
-    """Szacowany typ hooka: wyzwalacz z okna (when/after/…) albo słowa kluczowe w tekście."""
+    """Estimated hook type: the window trigger (when/after/...) or keywords in the text."""
     if row.trigger in (TriggerKind.WHEN, TriggerKind.AFTER, TriggerKind.BEFORE):
-        return "TRIGGER (okno reakcji)"
+        return "TRIGGER (reaction window)"
     if row.trigger is TriggerKind.INSTEAD:
         return "REPLACE (instead of)"
     for name, pattern in KINDS:
@@ -227,9 +230,9 @@ def _faction_families(registry: StaticDataRegistry) -> dict[str, list[FactionDef
 def _section_hooks() -> list[str]:
     hooks = rules_hooks.all_hooks()
     lines = [
-        "## 1. Zarejestrowane hooki", "",
-        f"Razem: **{len(hooks)}**. Opis = pierwsza linia docstringu funkcji hooka.", "",
-        "| Punkt zaczepienia | Rodzaj | Źródło | Komponent | Co robi |",
+        "## 1. Registered hooks", "",
+        f"Total: **{len(hooks)}**. Description = first line of the hook function's docstring.", "",
+        "| Hook point | Kind | Source | Component | What it does |",
         "|---|---|---|---|---|",
     ]
     for hook in sorted(hooks, key=lambda h: (h.point, h.kind.value, h.source.component_id)):
@@ -237,7 +240,7 @@ def _section_hooks() -> list[str]:
             f"| `{hook.point}` | {hook.kind.name} | {hook.source.kind}:{hook.source.component_id} "
             f"| {hook.covers or '—'} | {_hook_description(hook.fn.__doc__)} |"
         )
-    lines += ["", "Dostępne punkty zaczepienia (stałe `POINT_*` w `core/rules_hooks.py`):", ""]
+    lines += ["", "Available hook points (`POINT_*` constants in `core/rules_hooks.py`):", ""]
     for name, value in sorted(vars(rules_hooks).items()):
         if name.startswith("POINT_"):
             lines.append(f"- `{value}`")
@@ -245,8 +248,8 @@ def _section_hooks() -> list[str]:
 
 
 def _section_categories(rows: list[Row]) -> list[str]:
-    lines = ["## 2. Pokrycie per kategoria", "",
-             "| Kategoria | Komponentów | Z hookiem | % |", "|---|---:|---:|---:|"]
+    lines = ["## 2. Coverage per category", "",
+             "| Category | Components | With hook | % |", "|---|---:|---:|---:|"]
     by_category: dict[ComponentCategory, list[Row]] = {}
     for row in rows:
         by_category.setdefault(row.category, []).append(row)
@@ -261,8 +264,8 @@ def _section_categories(rows: list[Row]) -> list[str]:
 
 
 def _section_triggers(rows: list[Row]) -> list[str]:
-    lines = ["## 3. Rodzaj wyzwalacza (komponenty z oknem czasowym)", "",
-             "| Wyzwalacz | Komponentów |", "|---|---:|"]
+    lines = ["## 3. Trigger kind (components with a timing window)", "",
+             "| Trigger | Components |", "|---|---:|"]
     triggers = Counter(r.trigger.value for r in rows if r.trigger is not None)
     for name, count in sorted(triggers.items(), key=lambda kv: (-kv[1], kv[0])):
         lines.append(f"| {name} | {count} |")
@@ -277,15 +280,15 @@ def _section_areas(rows: list[Row]) -> list[str]:
             need[area] += 1
             if not row.covered:
                 need_open[area] += 1
-    lines = ["## 4. Zapotrzebowanie na obszary reguł i typy hooków (priorytety)", "",
-             "Im więcej komponentów dotyka obszaru, tym bardziej opłaca się domknąć jego punkty "
-             "zaczepienia.", "",
-             "| Obszar | Komponentów | Bez hooka |", "|---|---:|---:|"]
+    lines = ["## 4. Demand per rules area and hook type (priorities)", "",
+             "The more components touch an area, the more it pays off to complete its hook "
+             "points.", "",
+             "| Area | Components | Without hook |", "|---|---:|---:|"]
     for area, count in sorted(need.items(), key=lambda kv: (-kv[1], kv[0])):
         lines.append(f"| {area} | {count} | {need_open[area]} |")
     kinds = Counter(kind_of(r) for r in rows)
-    lines += ["", "Szacowany typ hooka (RULES.md 43.1 pkt 4):", "",
-              "| Typ | Komponentów |", "|---|---:|"]
+    lines += ["", "Estimated hook type (RULES.md 43.1 item 4):", "",
+              "| Type | Components |", "|---|---:|"]
     for name, count in sorted(kinds.items(), key=lambda kv: (-kv[1], kv[0])):
         lines.append(f"| {name} | {count} |")
     return lines + [""]
@@ -293,10 +296,10 @@ def _section_areas(rows: list[Row]) -> list[str]:
 
 def _section_unmatched(rows: list[Row]) -> list[str]:
     unmatched = [r for r in rows if not areas_of(r.text)]
-    lines = [f"## 5. Przypadki szczególne: bez dopasowania do obszaru ({len(unmatched)})", "",
-             "Te komponenty nie trafiły w żadne słowo kluczowe — wymagają ręcznego przeglądu "
-             "(często to unikalne mechaniki albo teksty zbyt ogólne).", "",
-             "| Kategoria | Id | Nazwa | Źródło | Wyzwalacz | Tekst |", "|---|---|---|---|---|---|"]
+    lines = [f"## 5. Special cases: no area match ({len(unmatched)})", "",
+             "These components matched no keyword - they need manual review "
+             "(often unique mechanics or overly generic texts).", "",
+             "| Category | Id | Name | Source | Trigger | Text |", "|---|---|---|---|---|---|"]
     for r in sorted(unmatched, key=lambda x: (x.category.value, x.component_id)):
         trigger = r.trigger.value if r.trigger else "—"
         lines.append(
@@ -307,7 +310,7 @@ def _section_unmatched(rows: list[Row]) -> list[str]:
 
 
 def _section_action_queue(rows: list[Row]) -> list[str]:
-    """Kolejka: karty akcji z oknem ACTION, które nie mają jeszcze efektu (cel: komplet)."""
+    """Queue: action cards with an ACTION window that have no effect yet (goal: complete set)."""
     queue = [
         r for r in rows
         if r.category is ComponentCategory.ACTION_CARD
@@ -315,11 +318,11 @@ def _section_action_queue(rows: list[Row]) -> list[str]:
         and not r.covered
     ]
     lines = [
-        f"## 6. Kolejka kart ACTION do zrobienia ({len(queue)})", "",
-        "Karty zagrywane jako akcja komponentu, które silnik zagrywa tylko ręcznie "
-        "(odrzucenie bez efektu). "
-        "Po dodaniu efektu karta znika z tej listy.", "",
-        "| Id | Nazwa | Źródło | Typ (szac.) | Obszary | Tekst |", "|---|---|---|---|---|---|",
+        f"## 6. ACTION card queue (to do) ({len(queue)})", "",
+        "Cards played as a component action that the engine only plays manually "
+        "(discarded without effect). "
+        "Once an effect is added, the card drops off this list.", "",
+        "| Id | Name | Source | Type (est.) | Areas | Text |", "|---|---|---|---|---|---|",
     ]
     for r in sorted(queue, key=lambda x: x.component_id):
         areas = ", ".join(a.split(" (")[0] for a in areas_of(r.text)) or "—"
@@ -331,11 +334,11 @@ def _section_action_queue(rows: list[Row]) -> list[str]:
 
 
 def _section_factions(registry: StaticDataRegistry, rows: list[Row]) -> list[str]:
-    lines = ["## 7. Frakcje (komponenty frakcyjne i pokrycie)", "",
-             "Zdolności, technologie frakcyjne, liderzy, przełom i promissory notes przypisane "
-             "do frakcji. Keleres (3 warianty) liczony jako jedna rodzina.", "",
-             "| Frakcja | Zdolności | Tech. | Liderzy | Przełom | PN | Jedn. | Z hookiem / razem | "
-             "Obszary reguł |",
+    lines = ["## 7. Factions (faction components and coverage)", "",
+             "Abilities, faction technologies, leaders, breakthrough and promissory notes assigned "
+             "to the faction. Keleres (3 variants) counted as one family.", "",
+             "| Faction | Abilities | Tech | Leaders | Breakthrough | PN | Units | "
+             "With hook / total | Rules areas |",
              "|---|---:|---:|---:|---:|---:|---:|---:|---|"]
     for family, variants in sorted(_faction_families(registry).items()):
         ids = {f.id for f in variants} | {family}
@@ -354,8 +357,8 @@ def _section_factions(registry: StaticDataRegistry, rows: list[Row]) -> list[str
 
 
 def _category_table(group: list[Row]) -> list[str]:
-    """Tabela szczegółowa jednej kategorii komponentów."""
-    lines = ["| Id | Nazwa | Frakcja | Wyzwalacz | Typ | Obszary | Hook | Tekst |",
+    """Detail table of one component category."""
+    lines = ["| Id | Name | Faction | Trigger | Type | Areas | Hook | Text |",
              "|---|---|---|---|---|---|:---:|---|"]
     for r in sorted(group, key=lambda x: x.component_id):
         areas = ", ".join(a.split(" (")[0] for a in areas_of(r.text)) or "—"
@@ -375,8 +378,8 @@ def _rows_by_category(rows: list[Row]) -> dict[ComponentCategory, list[Row]]:
 
 
 def _section_details(rows: list[Row]) -> list[str]:
-    lines = ["## 8. Lista szczegółowa komponentów", "",
-             "Każda kategoria zwinięta; kolumna „Typ” to oszacowanie heurystyczne.", ""]
+    lines = ["## 8. Detailed component list", "",
+             "Each category collapsed; the \"Type\" column is a heuristic estimate.", ""]
     by_category = _rows_by_category(rows)
     for category in ComponentCategory:
         group = by_category.get(category)
@@ -388,15 +391,15 @@ def _section_details(rows: list[Row]) -> list[str]:
 
 
 _HEADER = [
-    "# Pokrycie hooków (generowany — nie edytuj ręcznie)", "",
-    "Wygenerowano: `uv run python -m src.audit.hook_coverage --write`. Zasady: `RULES.md` 43.",
-    "Obszary reguł i typ hooka to HEURYSTYKA po słowach kluczowych "
-    "(priorytetyzacja, nie decyzja).", "",
+    "# Hook coverage (generated - do not edit by hand)", "",
+    "Generated by: `uv run python -m src.audit.hook_coverage --write`. Rules: `RULES.md` 43.",
+    "Rules areas and hook type are a keyword HEURISTIC "
+    "(prioritisation, not a decision).", "",
 ]
 
 
 def render_markdown(registry: StaticDataRegistry) -> str:
-    """Składa PEŁNY raport w jednym Markdownie (``--print``; deterministyczny)."""
+    """Builds the FULL report as one Markdown document (``--print``; deterministic)."""
     rows = collect_rows(registry)
     lines: list[str] = list(_HEADER)
     for section in (
@@ -414,21 +417,21 @@ def render_markdown(registry: StaticDataRegistry) -> str:
 
 
 def render_files(registry: StaticDataRegistry) -> dict[str, str]:
-    """Raport podzielony na pliki (oszczędność kontekstu): nazwa względem ``docs/`` -> treść.
+    """Report split into files (saves context): name relative to ``docs/`` -> content.
 
-    ``POKRYCIE_HOOKOW.md`` to krótkie podsumowanie (sekcje 2, 3, 4, 6, 7 + spis);
-    ciężkie sekcje (lista hooków, przypadki szczególne, tabele per kategoria) trafiają do
+    ``POKRYCIE_HOOKOW.md`` is the short summary (sections 2, 3, 4, 6, 7 + index);
+    heavy sections (hook list, special cases, per-category tables) go to
     ``docs/pokrycie_hookow/``.
     """
     rows = collect_rows(registry)
     by_category = _rows_by_category(rows)
     files: dict[str, str] = {}
     toc = [
-        "## Spis plików szczegółowych (czytaj punktowo, tylko gdy potrzebne)", "",
-        "- [`pokrycie_hookow/hooki.md`](pokrycie_hookow/hooki.md) — sekcja 1: zarejestrowane "
-        "hooki i punkty zaczepienia.",
+        "## Detail files (read selectively, only when needed)", "",
+        "- [`pokrycie_hookow/hooki.md`](pokrycie_hookow/hooki.md) - section 1: registered "
+        "hooks and hook points.",
         "- [`pokrycie_hookow/przypadki_szczegolne.md`](pokrycie_hookow/przypadki_szczegolne.md)"
-        " — sekcja 5: komponenty bez dopasowania do obszaru.",
+        " - section 5: components with no area match.",
     ]
     for category in ComponentCategory:
         group = by_category.get(category)
@@ -437,28 +440,28 @@ def render_files(registry: StaticDataRegistry) -> dict[str, str]:
         name = f"pokrycie_hookow/szczegoly_{category.value}.md"
         done = sum(1 for r in group if r.covered)
         toc.append(
-            f"- [`{name}`]({name}) — sekcja 8: {category.value} ({done} / {len(group)} z hookiem)."
+            f"- [`{name}`]({name}) - section 8: {category.value} ({done} / {len(group)} with hook)."
         )
         files[name] = "\n".join([
-            f"# Pokrycie hooków: {category.value} ({len(group)})", "",
-            "Generowany — nie edytuj. Podsumowanie: [`../POKRYCIE_HOOKOW.md`]"
-            "(../POKRYCIE_HOOKOW.md). Kolumna „Typ” to oszacowanie heurystyczne.", "",
+            f"# Hook coverage: {category.value} ({len(group)})", "",
+            "Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`]"
+            "(../POKRYCIE_HOOKOW.md). The \"Type\" column is a heuristic estimate.", "",
             *_category_table(group), "",
         ])
     files["pokrycie_hookow/hooki.md"] = "\n".join([
-        "# Pokrycie hooków: zarejestrowane hooki", "",
-        "Generowany — nie edytuj. Podsumowanie: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.md).",
+        "# Hook coverage: registered hooks", "",
+        "Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.md).",
         "", *_section_hooks(),
     ])
     files["pokrycie_hookow/przypadki_szczegolne.md"] = "\n".join([
-        "# Pokrycie hooków: przypadki szczególne", "",
-        "Generowany — nie edytuj. Podsumowanie: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.md).",
+        "# Hook coverage: special cases", "",
+        "Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.md).",
         "", *_section_unmatched(rows),
     ])
     hooks_total = len(rules_hooks.all_hooks())
     summary = list(_HEADER)
     summary += [
-        f"Zarejestrowanych hooków: **{hooks_total}** (lista: `pokrycie_hookow/hooki.md`).", "",
+        f"Registered hooks: **{hooks_total}** (list: `pokrycie_hookow/hooki.md`).", "",
     ]
     for section in (
         _section_categories(rows),
@@ -474,7 +477,7 @@ def render_files(registry: StaticDataRegistry) -> dict[str, str]:
 
 
 def write_files(files: dict[str, str]) -> list[Path]:
-    """Zapisuje pliki raportu w ``docs/``; usuwa nieaktualne ``pokrycie_hookow/*.md``."""
+    """Writes the report files to ``docs/``; removes stale ``pokrycie_hookow/*.md``."""
     docs = DOC_PATH.parent
     parts_dir = docs / "pokrycie_hookow"
     parts_dir.mkdir(parents=True, exist_ok=True)
@@ -490,17 +493,17 @@ def write_files(files: dict[str, str]) -> list[Path]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI: wypisuje pełny raport albo zapisuje go podzielony na pliki (``--write``)."""
-    parser = argparse.ArgumentParser(description="Raport pokrycia hooków (H3).")
+    """CLI: print the full report, or write it split into files (``--write``)."""
+    parser = argparse.ArgumentParser(description="Hook coverage report (H3).")
     parser.add_argument(
         "--write", action="store_true",
-        help="zapisz do docs/POKRYCIE_HOOKOW.md + docs/pokrycie_hookow/*.md",
+        help="write to docs/POKRYCIE_HOOKOW.md + docs/pokrycie_hookow/*.md",
     )
     args = parser.parse_args(argv)
     registry = StaticDataRegistry()
     if args.write:
         for path in write_files(render_files(registry)):
-            print(f"Zapisano {path}")
+            print(f"Wrote {path}")
     else:
         print(render_markdown(registry))
     return 0

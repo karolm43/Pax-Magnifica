@@ -1,27 +1,27 @@
-"""Rulingi i zdania kart jako kontrakt testów (decyzja użytkownika 2026-11-16).
+"""Rulings and card clauses as a test contract (user decision 2026-11-16).
 
-Każdy punkt rulingu z ``docs/rules_tirules/F_<frakcja>.md`` i każde zdanie (klauzula) tekstu
-komponentu frakcji z assetów dostaje stałe ID. Test, który sprawdza dany ruling albo zdanie,
-oznacza się ``@ruling("<ID>", ...)``. Strażnik ``tests/test_ruling_coverage.py`` wymaga, by
-KAŻDE ID audytowanej frakcji miało test albo jawny status w ``tests/rulings_status.json``.
+Every ruling point in ``docs/rules_tirules/F_<faction>.md`` and every sentence (clause) of a
+faction component's asset text gets a stable ID. A test that checks a given ruling or clause is
+marked with ``@ruling("<ID>", ...)``. The guard ``tests/test_ruling_coverage.py`` requires that
+EVERY ID of an audited faction has a test or an explicit status in ``tests/rulings_status.json``.
 
-Format ID:
+ID format:
 
-- ruling: ``F_xxcha/quash/1.1`` - plik, sekcja (slug nagłówka bez nawiasu typu, ``Ω`` = ``omega``),
-  numer punktu (podpunkt po kropce);
-- zdanie karty: ``abilities:quash#2``, ``leaders:xxchacommander#unlock`` - klucz komponentu jak
-  w ``rules_hooks.covered_components``, numer zdania od 1 (zdania dzieli ``.``, ``;`` i nowa linia;
-  okno zdolności to początek zdania 1).
+- ruling: ``F_xxcha/quash/1.1`` - file, section (heading slug without the type parenthesis,
+  ``Ω`` = ``omega``), point number (sub-point after the dot);
+- card clause: ``abilities:quash#2``, ``leaders:xxchacommander#unlock`` - component key as in
+  ``rules_hooks.covered_components``, sentence number from 1 (sentences are split on ``.``, ``;``
+  and newline; an ability's timing window is the start of sentence 1).
 
-Kontrakt ogólny (decyzja użytkownika 2026-11-17): te same zasady dla rulingów kart i komponentów
-ogólnych (``C_<typ>.md``) i zasad ogólnych (``R_<temat>.md``), ID ``C_agendas/<karta>/1``,
-``R_movement/notes/2`` (sekcja „Related Topics” to linki - pomijana). W plikach kart
-(``CARD_FILES``) wymagane są tylko sekcje kart z zarejestrowanym hookiem (karta
-niezaimplementowana = wymaganie na przyszłość: strażnik zrobi się czerwony, gdy karta dostanie
-hook) oraz sekcje, których nie da się dopasować do żadnej karty. Dług audytu:
-``tests/rulings_debt.json`` (tylko maleje).
+General contract (user decision 2026-11-17): the same rules apply to rulings of generic cards
+and components (``C_<type>.md``) and general rules (``R_<topic>.md``), IDs ``C_agendas/<card>/1``,
+``R_movement/notes/2`` (the "Related Topics" section is links - skipped). In card files
+(``CARD_FILES``) only sections of cards with a registered hook are required (an unimplemented
+card = a future requirement: the guard turns red once the card gets a hook), plus sections that
+cannot be matched to any card. Audit debt: ``tests/rulings_debt.json`` (may only shrink).
 
-Podgląd listy: ``uv run python -m tests.rulings xxcha`` albo ``… tests.rulings C_relics``.
+Preview a checklist: ``uv run python -m tests.rulings xxcha`` or ``... tests.rulings C_relics``
+(``--help`` for usage).
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ from typing import Any
 RULINGS_DIR = Path(__file__).resolve().parent.parent / "docs" / "rules_tirules"
 RULING_ATTR = "__rulings__"
 
-# Moduł hooków frakcji -> plik rulingów, gdy nazwy się różnią.
+# Faction hook module -> rulings file, when the names differ.
 _RULINGS_FILE = {
     "jolnar": "F_jol_nar", "l1z1x": "F_lizix", "sardakk": "F_norr", "naaz": "F_naaz_rokha",
     "cabal": "F_vuilraith", "titans": "F_ul", "ghost": "F_creuss",
@@ -47,7 +47,7 @@ _SPLIT = re.compile(r"(?<=[.;!?])\s+|\n+")
 
 
 def ruling(*ids: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-    """Oznacza test: sprawdza te rulingi / zdania kart (ID jak w docstringu modułu)."""
+    """Marks a test: it checks these rulings / card clauses (IDs as in the module docstring)."""
 
     def decorate(fn: Callable[..., Any]) -> Callable[..., Any]:
         setattr(fn, RULING_ATTR, tuple(getattr(fn, RULING_ATTR, ())) + ids)
@@ -67,7 +67,7 @@ def _slug(heading: str) -> str:
 
 
 def parse_rulings(path: Path) -> dict[str, str]:
-    """``{ID: tekst}`` wszystkich punktów pliku rulingów (kolejność jak w pliku)."""
+    """``{ID: text}`` of every point in a rulings file (in file order)."""
     found: dict[str, str] = {}
     prefix = path.stem
     section = ""
@@ -99,7 +99,7 @@ def clauses(text: str) -> list[str]:
 
 
 def component_texts(registry: Any, faction: str) -> dict[str, str]:
-    """``{klucz komponentu: pełny tekst}`` komponentów frakcji (jak w ``completeness``)."""
+    """``{component key: full text}`` of a faction's components (as in ``completeness``)."""
     bundle = registry.catalog.faction_bundle(faction)
     texts: dict[str, str] = {}
     for ability in bundle.abilities:
@@ -125,7 +125,7 @@ def component_texts(registry: Any, faction: str) -> dict[str, str]:
 
 
 def component_clauses(registry: Any, faction: str) -> dict[str, str]:
-    """``{ID zdania: zdanie}``; liderzy z warunkiem odblokowania mają też ``#unlock``."""
+    """``{clause ID: clause}``; leaders with an unlock condition also get ``#unlock``."""
     found: dict[str, str] = {}
     for key, text in component_texts(registry, faction).items():
         for index, part in enumerate(clauses(text), start=1):
@@ -138,17 +138,17 @@ def component_clauses(registry: Any, faction: str) -> dict[str, str]:
 
 
 def faction_contract(registry: Any, faction: str) -> dict[str, str]:
-    """Pełna lista ID do pokrycia dla frakcji: rulingi + zdania kart."""
+    """Full list of IDs a faction must cover: rulings + card clauses."""
     contract = parse_rulings(rulings_file(faction)) if rulings_file(faction).exists() else {}
     contract.update(component_clauses(registry, faction))
     return contract
 
 
-# ============================================================== kontrakt ogólny (C_ i R_)
+# ============================================================== general contract (C_ and R_)
 
 SKIPPED_SECTIONS = frozenset({"related-topics"})
 
-# Pliki kart: plik -> kategorie komponentów, do których należą sekcje (nagłówek = nazwa karty).
+# Card files: file -> component categories its sections belong to (heading = card name).
 CARD_FILES: dict[str, tuple[str, ...]] = {
     "C_action_cards": ("action_cards",),
     "C_agendas": ("agendas",),
@@ -160,7 +160,7 @@ CARD_FILES: dict[str, tuple[str, ...]] = {
 
 
 def general_files() -> list[str]:
-    """Pliki kontraktu ogólnego: wszystkie ``C_*`` i ``R_*`` z ``docs/rules_tirules``."""
+    """General-contract files: every ``C_*`` and ``R_*`` in ``docs/rules_tirules``."""
     return sorted(p.stem for p in RULINGS_DIR.glob("[CR]_*.md"))
 
 
@@ -174,7 +174,7 @@ def general_rulings(stem: str) -> dict[str, str]:
 
 
 def name_key(name: str) -> str:
-    """Klucz dopasowania nazwy karty do nagłówka sekcji (bez interpunkcji, ``Ω`` = omega)."""
+    """Key matching a card name to a section heading (no punctuation, ``Ω`` = omega)."""
     text = unicodedata.normalize("NFKD", name.replace("Ω", " omega ")).encode("ascii", "ignore")
     return re.sub(r"[^a-z0-9]", "", text.decode().lower())
 
@@ -188,7 +188,7 @@ def _category_names(registry: Any, category: str) -> dict[str, str]:
 
 
 def section_components(registry: Any, stem: str) -> dict[str, list[str]]:
-    """``{sekcja: [klucze komponentów]}`` pliku kart (pusta lista = nie pasuje do żadnej karty)."""
+    """``{section: [component keys]}`` of a card file (empty list = matches no card)."""
     by_key: dict[str, list[str]] = {}
     for category in CARD_FILES[stem]:
         for component_id, name in _category_names(registry, category).items():
@@ -198,7 +198,7 @@ def section_components(registry: Any, stem: str) -> dict[str, list[str]]:
 
     def keys_of(section: str) -> list[str]:
         key = section.replace("-", "")
-        # Karty Codexu (Ω) mają w assetach nazwę bez „Ω” - sekcja „hack-election-omega”.
+        # Codex cards (Ω) are named without "Ω" in the assets - section "hack-election-omega".
         while key not in by_key and key.endswith("omega"):
             key = key[: -len("omega")]
         return sorted(by_key.get(key, []))
@@ -207,7 +207,7 @@ def section_components(registry: Any, stem: str) -> dict[str, list[str]]:
 
 
 def general_contract(registry: Any, stem: str, covered: frozenset[str]) -> dict[str, str]:
-    """ID wymagane TERAZ w pliku ``C_``/``R_`` (karty z hookiem + sekcje bez dopasowania)."""
+    """IDs required NOW in a ``C_``/``R_`` file (cards with a hook + unmatched sections)."""
     rulings = general_rulings(stem)
     if stem not in CARD_FILES:
         return rulings
@@ -216,17 +216,44 @@ def general_contract(registry: Any, stem: str, covered: frozenset[str]) -> dict[
     return {key: text for key, text in rulings.items() if key.split("/")[1] in required}
 
 
-if __name__ == "__main__":  # podgląd checklisty frakcji albo pliku C_/R_
+_USAGE = """\
+usage: uv run python -m tests.rulings <faction | C_<type> | R_<topic>>
+
+Prints the ruling/clause checklist (ID<TAB>text) a faction or a C_/R_ file must cover.
+  <faction>   faction id from the assets, e.g. xxcha, keleresm
+  C_<type>    card rulings file, e.g. C_relics
+  R_<topic>   general rules file, e.g. R_movement
+"""
+
+
+def main(argv: list[str]) -> int:
+    """CLI entry point: print one checklist, or usage / valid names on bad input."""
     from src.core import rules_hooks
     from src.core.registry import StaticDataRegistry
 
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
-    _registry = StaticDataRegistry()
-    rules_hooks.bind_registry(_registry)
-    _name = sys.argv[1]
-    if _name[:2] in ("C_", "R_"):
-        _items = general_contract(_registry, _name, rules_hooks.covered_components())
+    if len(argv) != 1 or argv[0] in ("-h", "--help"):
+        print(_USAGE, end="")
+        return 0 if argv[:1] in (["-h"], ["--help"]) else 2
+    name = argv[0]
+    registry = StaticDataRegistry()
+    rules_hooks.bind_registry(registry)
+    if name[:2] in ("C_", "R_"):
+        if name not in general_files():
+            valid = " ".join(general_files())
+            print(f"unknown rules file: {name}\nvalid: {valid}", file=sys.stderr)
+            return 2
+        items = general_contract(registry, name, rules_hooks.covered_components())
     else:
-        _items = faction_contract(_registry, _name)
-    for key, text in _items.items():
+        if name not in registry.factions:
+            valid = " ".join(sorted(registry.factions))
+            print(f"unknown faction: {name}\nvalid: {valid}", file=sys.stderr)
+            return 2
+        items = faction_contract(registry, name)
+    for key, text in items.items():
         print(f"{key}\t{text}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
