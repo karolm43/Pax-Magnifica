@@ -111,6 +111,7 @@ Every card goes through the same pipeline, so adding another is one entry per la
 | Rule | `docs/RULES.md` (+ `rules_tirules/`) | entry with source, ⚠ on assumptions |
 | Effect | `core/hooks/action_cards*.py` → `@register_effect("action_cards:<id>")` | mutates state only through central points |
 | Inputs | `core/hooks/action_card_inputs.py` → `@register_effect_inputs(...)` | form descriptor: `choice` / `multi` / `number`, options computed by engine |
+| Spending trade goods | `core/economy.py` (`spendable_trade_goods`, `spend_as_trade_goods`) | never read `player.trade_goods` for a cost; the "commodities as trade goods" toggle (Xander, RULES.md 62.25) is added to forms and offers automatically (`core/spend_forms.py`) - do not add your own. A cost paid LATER in its own window: check it with `affordable_trade_goods`. A new payment endpoint: a `commodities_as_trade_goods` field + `spend_scope.commodities_as_trade_goods(...)`, UI `CommoditiesSwitch` |
 | Playability | `core/action_cards.playability` | turn, phase, window, one action, legal targets |
 | API | `api/routers/action_cards.py` | `GET /action-card/playable`, `GET /action-card/{id}/inputs`, `POST /action-card/play` |
 | UI | `BottomHandDock` (drag), `ActionCardPlayModal` (form) | frontend doesn't know cards, renders descriptor from engine |

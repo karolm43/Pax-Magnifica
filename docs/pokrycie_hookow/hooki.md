@@ -555,10 +555,10 @@ Total: **626**. Description = first line of the hook function's docstring.
 | `neighbors.extra` | FORBID | breakthrough:keleresbt | breakthroughs:keleresbt | You are neighbors with all players that have units or control planets in or adjacent to |
 | `objectives.ignore_home_control` | PERMIT | faction:saar | abilities:nomadic | Nomadic: You can score objectives even if you do not control the planets in your home |
 | `objectives.secret_limit` | MODIFY | relic:obsidian | relics:obsidian | The Obsidian: You can have 1 additional scored or unscored secret objective. |
-| `payment.commodities_as_trade_goods` | PERMIT | effect:leaders:keleresagent:commodities | leaders:keleresagent | — |
+| `payment.commodities_as_trade_goods` | PERMIT | leader:keleresagent | leaders:keleresagent | Xander is ready and the spender is its owner or a player the owner approved. |
 | `payment.flex_spend` | PERMIT | breakthrough:xxchabt | breakthroughs:xxchabt | Archon's Gift: You can spend influence as if it were resources. You can spend resources as if |
 | `payment.trade_good_value` | MODIFY | technology:mc | technologies:mc | Mirror Computing: When you spend trade goods, each trade good is worth 2 resources or |
-| `payment.trade_goods_spent` | PERSISTENT | effect:leaders:keleresagent:commodities | leaders:keleresagent | A single instance of spending trade goods (xander 1): the permission ends. |
+| `payment.trade_goods_spent` | PERSISTENT | leader:keleresagent | leaders:keleresagent | Commodities were just spent as trade goods: Xander is exhausted NOW, for this single |
 | `planet.resource_bonus` | MODIFY | unit:bastion_spacedock | units:bastion_spacedock | 4X41C "Helios" V1: This unit's PRODUCTION value is equal to 2 more than the resource value of |
 | `planet.resource_bonus` | MODIFY | technology:helios2 | technologies:helios2 | 4X41C "Helios" V2: This unit's PRODUCTION value is equal to 4 more than the resource value of |
 | `planet.swap_values` | FORBID | effect:technologies:htp:swap | — | — |
