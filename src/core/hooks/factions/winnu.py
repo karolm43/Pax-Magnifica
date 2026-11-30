@@ -445,6 +445,13 @@ def agent_cut(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> in
     return -_AGENT_DISCOUNT
 
 
+@on_event(GameEvent.PRODUCTION_USED, Moment.AFTER, HookSource(SOURCE_EFFECT, AGENT_CUT),
+          label="Berekar Berekon ends")
+def _agent_cut_ends(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
+    """Applies to a single use of PRODUCTION."""
+    active_effects.remove_by_key(state, AGENT_CUT, owner=player_id)
+
+
 # ---------------------------------------------------------- Rickar Rickani (commander)
 
 

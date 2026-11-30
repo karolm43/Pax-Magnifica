@@ -883,6 +883,15 @@ register(POINT_PRODUCTION_COST, card_effect_source("war_machine"), HookKind.MODI
 )
 
 
+@rules_hooks.on_event(
+    GameEvent.PRODUCTION_USED, Moment.AFTER, card_effect_source("war_machine"),
+    label="War Machine ends",
+)
+def _war_machine_ends(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
+    """Applies to a single use of PRODUCTION."""
+    active_effects.remove_by_key(state, _WAR_MACHINE_KEY, owner=player_id)
+
+
 # --- Infiltrate / Reparations ---------------------------------------------------------------
 
 

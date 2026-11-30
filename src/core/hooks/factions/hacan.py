@@ -423,6 +423,13 @@ def hero_free(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> bo
     return True
 
 
+@on_event(GameEvent.PRODUCTION_USED, Moment.AFTER, HookSource(SOURCE_EFFECT, HERO_FREE),
+          label="Galactic Securities Net ends")
+def _hero_free_ends(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
+    """Applies to a single use of PRODUCTION."""
+    active_effects.remove_by_key(state, HERO_FREE, owner=player_id)
+
+
 # --------------------------------------------------------- Wrath of Kenara (flagowiec)
 
 

@@ -52,6 +52,7 @@ class Duration(StrEnum):
     COMBAT_ROUND = "combat_round"
     PHASE = "phase"
     ROUND = "round"
+    SINGLE_SPEND = "single_spend"  # jednorazowe wydanie zasobów/TG (Xander)
     GAME = "game"  # do końca gry albo do ręcznego zdjęcia
     WHILE_IN_PLAY = "while_in_play"  # dopóki komponent leży w grze (źródło hooka)
 

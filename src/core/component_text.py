@@ -39,6 +39,7 @@ SCOPE_LABELS = {
     "combat_round": "this combat round",
     "phase": "this phase",
     "round": "this game round",
+    "single_spend": "next spend",
     "game": "rest of the game",
     "while_in_play": "while in play",
 }

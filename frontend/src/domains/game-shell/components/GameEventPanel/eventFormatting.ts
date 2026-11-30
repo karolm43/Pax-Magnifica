@@ -101,6 +101,7 @@ const EFFECT_SCOPES: Record<string, string> = {
   combat_round: "this combat round",
   phase: "this phase",
   round: "this game round",
+  single_spend: "next spend",
   game: "the rest of the game",
   while_in_play: "while in play",
 };
