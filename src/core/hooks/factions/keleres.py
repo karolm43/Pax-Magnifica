@@ -50,6 +50,7 @@ from src.core.fleet_pool import unit_name
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import AgendaStep, GameState, Phase, ProductionGrant, RevealedCard
 from src.core.hooks import card_labels
+from src.core.hooks.factions import deepwrought
 from src.core.hooks.reactions_agenda import register_prediction
 from src.core.legendary_planets import CUSTODIAN_FAVOUR_PLANET, MECATOL_PLANETS
 from src.core.registry import StaticDataRegistry
@@ -254,6 +255,8 @@ def tribuni_options(state: GameState, registry: StaticDataRegistry, player_id: s
 
 
 def _tribuni_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
+    if deepwrought.starting_research_pending(state):  # their technologies come first (16a)
+        return False
     return bool(tribuni_options(state, _registry(), player_id))
 
 

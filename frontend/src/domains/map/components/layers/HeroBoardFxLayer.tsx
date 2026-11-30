@@ -22,6 +22,7 @@ import { KeyholeMark, YssarilFxDefs } from "./YssarilFxMarks";
 import { BenedictionMark, MahactFxDefs } from "./MahactFxMarks";
 import { DevourMark, NekroFxDefs } from "./NekroFxMarks";
 import { ArchonMark, CovenantMark, KeleresFxDefs, OverwingMark } from "./KeleresFxMarks";
+import { DeepwroughtFxDefs, DiveMark, TideMark, WaveCollapseMark } from "./DeepwroughtFxMarks";
 import classes from "./HeroBoardFxLayer.module.css";
 
 /**
@@ -292,6 +293,9 @@ export function HeroBoardFxLayer({
   const benedictionTo = areaTile("benediction");
   const benediction =
     benedictionFrom && benedictionTo ? { from: benedictionFrom, to: benedictionTo } : null;
+  const areaTiles = (run.areas ?? [])
+    .map((a) => byPosition.get(a.position))
+    .filter((t): t is Tile => !!t);
   // Time Warp: systems with a Nomad command token (the rest = the flagship's chronometer).
   const tokenWarps = new Set(
     (run.areas ?? []).filter((a) => a.kind === "time_warp_token").map((a) => a.position),
@@ -362,11 +366,17 @@ export function HeroBoardFxLayer({
           <NekroFxDefs />
         ) : recipe.mark === "overwing" || recipe.mark === "covenant" || recipe.mark === "archon" ? (
           <KeleresFxDefs />
+        ) : recipe.mark === "wavefunction" || recipe.mark === "tide" || recipe.mark === "dive" ? (
+          <DeepwroughtFxDefs />
         ) : (
           <MarkDefs />
         )}
         {recipe.mark === "benediction" && benediction && (
           <BenedictionMark from={benediction.from} to={benediction.to} />
+        )}
+        {/* Eanautic: the two systems in the order of the areas (left, home). */}
+        {recipe.mark === "dive" && areaTiles.length >= 2 && (
+          <DiveMark from={areaTiles[0]} to={areaTiles[1]} />
         )}
         {recipe.mark === "rift" && <SingularityRiftMark targets={targets} replaced={run.replaced ?? []} />}
         {recipe.mark === "tether" && targets.length >= 2 && (
@@ -379,7 +389,11 @@ export function HeroBoardFxLayer({
           <WormholePortalMark key={`closing-${tile.position}`} tile={tile} token={run.heroId} closing />
         ))}
         {targets.map((tile, index) =>
-          recipe.mark === "rift" || recipe.mark === "tether" || recipe.mark === "benediction" ? null : recipe.mark === "voideye" ? (
+          recipe.mark === "rift" || recipe.mark === "tether" || recipe.mark === "benediction" || recipe.mark === "dive" ? null : recipe.mark === "wavefunction" ? (
+            <WaveCollapseMark key={tile.position} tile={tile} index={index} />
+          ) : recipe.mark === "tide" ? (
+            <TideMark key={tile.position} tile={tile} />
+          ) : recipe.mark === "voideye" ? (
             <VoidEyeMark key={tile.position} tile={tile} index={index} explore={explored.has(tile.position)} />
           ) : recipe.mark === "keyhole" ? (
             <KeyholeMark key={tile.position} tile={tile} index={index} />

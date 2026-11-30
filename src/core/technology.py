@@ -331,6 +331,7 @@ def _remaining_after_skips(
         remaining -= 1
     # Reliktowe „ignore 1 prerequisite" (Prophet's Tears): każdy gotowy relikt pokrywa 1 symbol.
     remaining -= len(ignore_prerequisite_relics(state, player_id))
+    remaining -= len(granted_ignores(state, player_id))
     return remaining - free_prerequisite_ignores(state, player_id, tech)
 
 
@@ -432,6 +433,27 @@ def ignore_prerequisite_relics(state: GameState, player_id: str) -> list[str]:
     )
 
 
+# An "ignore 1 prerequisite" another player's component granted for ONE research (Doctor Carrina,
+# RULES.md 62.26): effect ``RESEARCH_GRANT`` on the researcher, ``data.source`` = component key.
+RESEARCH_GRANT = "technology:research_grant"
+GRANT_SKIP_PREFIX = "grant:"  # skip ``grant:<component key>``
+
+
+def granted_ignores(state: GameState, player_id: str) -> list[str]:
+    """Component keys that let this research ignore 1 prerequisite."""
+    return sorted({
+        str(e.data.get("source")) for e in state.active_effects
+        if e.key == RESEARCH_GRANT and e.owner == player_id
+    })
+
+
+def consume_research_grants(state: GameState, player_id: str) -> None:
+    """The research ends (done or given up): unused grants are gone (MUTATES ``state``)."""
+    from src.core import active_effects  # local: avoids an import cycle
+
+    active_effects.remove_by_key(state, RESEARCH_GRANT, owner=player_id)
+
+
 PAID_SKIP_PREFIX = "paid:"  # ``paid:<karta>|<planeta,planeta>|<tg>`` (Inheritance Systems)
 
 
@@ -492,6 +514,8 @@ class ResearchPlan:
     # Przechwycona jednostka zwracana za zignorowanie prerekwizytów ``(typ, właściciel)``
     # (Riftmeld, RULES.md 62.17).
     return_captured: tuple[str, str] | None = None
+    # Granted "ignore 1 prerequisite" the player chose to use (Doctor Carrina).
+    grants: tuple[str, ...] = ()
 
     @property
     def reserved_planets(self) -> tuple[str, ...]:
@@ -539,7 +563,21 @@ def plan_research(
     return_infantry: tuple[str, str] | None = None
     paid_ignore: tuple[str, tuple[str, ...], int] | None = None
     return_captured: tuple[str, str] | None = None
+    used_grants: list[str] = []
+    # Granted ignores apply LAST: they may ignore a symbol the player already has.
+    skips = sorted(skips, key=lambda s: s.startswith(GRANT_SKIP_PREFIX))
     for skip in skips:
+        if skip.startswith(GRANT_SKIP_PREFIX):
+            source = skip[len(GRANT_SKIP_PREFIX):]
+            if source not in granted_ignores(state, player_id):
+                raise ValueError("Nobody lets you ignore a prerequisite with that card.")
+            if not prerequisites(tech):
+                raise ValueError(f"{tech.name} has no prerequisite to ignore.")
+            color = max(missing, key=lambda c: missing[c], default=None)
+            if color is not None and missing[color] > 0:
+                missing[color] -= 1  # a fulfilled one may be ignored too (F_deepwrought)
+            used_grants.append(source)
+            continue
         if skip.startswith(CAPTURED_SKIP_PREFIX):
             owner = skip[len(CAPTURED_SKIP_PREFIX):]
             options = captured_skip_options(state, player_id, tech)
@@ -618,6 +656,7 @@ def plan_research(
     return ResearchPlan(
         tech_id, tuple(used_planets), use_aida, tuple(used_relics), free_ignores=ignored,
         return_infantry=return_infantry, paid_ignore=paid_ignore, return_captured=return_captured,
+        grants=tuple(used_grants),
     )
 
 
@@ -698,6 +737,31 @@ def return_technology(state: GameState, player_id: str, tech_id: str) -> None:
         raise ValueError(f"You do not own the technology {tech_id}.")
     player.technologies = [t for t in player.technologies if t != tech_id]
     exhaust.ready_technology(state, player_id, tech_id)
+
+
+def replace_technology(state: GameState, player_id: str, old: str, new: str) -> None:
+    """Swaps an owned technology for one from the deck (Radical Advancement, RULES.md 62.26).
+
+    Neither researching nor gaining: no ``TECHNOLOGY_GAINED`` (F_deepwrought radical 3). The old
+    card returns to the deck, the new one enters play ready (MUTATES ``state``).
+
+    Raises:
+        ValueError: The old card is not owned, or the new one is owned / purged.
+    """
+    player = state.players.get(player_id)
+    if player is None:
+        raise ValueError(f"Unknown player: {player_id}")
+    if new in player.technologies or new in player.purged_technologies:
+        raise ValueError("That technology is not in your technology deck.")
+    return_technology(state, player_id, old)
+    player.technologies = [*player.technologies, new]
+
+
+def purge_from_deck(state: GameState, player_id: str, tech_id: str) -> None:
+    """Purges a card still in the deck (Wave Function Collapse): never gained again."""
+    player = state.players[player_id]
+    if tech_id not in player.purged_technologies:
+        player.purged_technologies = [*player.purged_technologies, tech_id]
 
 
 def purge_technology(state: GameState, player_id: str, tech_id: str) -> None:
@@ -1022,11 +1086,18 @@ def _captured_skip_view(
 
 def apply_research(state: GameState, player_id: str, plan: ResearchPlan) -> None:
     """Dodaje technologię i wyczerpuje planety/AIDA z planu (mutuje KLON stanu)."""
-    research_ctx = {
+    research_ctx: dict[str, Any] = {
         "player": player_id,
         "technology": plan.tech_id,
         "unit_upgrade": _unit_upgrade_flag(plan.tech_id),
     }
+    granted_by = {
+        str(e.data.get("source")): str(e.data.get("by")) for e in state.active_effects
+        if e.key == RESEARCH_GRANT and e.owner == player_id
+    }
+    consume_research_grants(state, player_id)
+    if plan.grants:
+        research_ctx["granted_by"] = {s: granted_by.get(s) for s in plan.grants}
     triggers.fire(
         state,
         GameEvent.TECHNOLOGY_RESEARCH,
@@ -1256,6 +1327,36 @@ def validate_specialty_payment(
         raise ValueError("The same planet cannot both ignore a prerequisite and pay.")
 
 
+# ``FACTION_ABILITY_USED`` ability: a holder's -1 resource discount was used (``target``).
+DISCOUNT_USED = "technology:cost_discount_used"
+
+
+def cost_discounts(state: GameState, player_id: str) -> list[str]:
+    """Players whose "-1 resource" research discount ``player_id`` may use (Aello)."""
+    return sorted(
+        rules_hooks.forbidden(rules_hooks.POINT_TECHNOLOGY_COST_DISCOUNTS, state, player_id)
+    )
+
+
+def _apply_cost_discounts(
+    state: GameState, player_id: str, cost: int, discounts: tuple[str, ...] | list[str]
+) -> None:
+    """Validates the chosen discounts and tells each holder (MUTATES ``state``)."""
+    from src.core import triggers  # local: triggers imports hooks that import this module
+
+    available = cost_discounts(state, player_id)
+    if len(set(discounts)) != len(discounts) or any(d not in available for d in discounts):
+        raise ValueError("That research discount is not available to you.")
+    if len(discounts) > cost:
+        raise ValueError("The discounts cannot reduce the cost below 0.")
+    for holder in discounts:
+        triggers.fire(
+            state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER, subject=player_id,
+            ctx={"player": player_id, "ability": DISCOUNT_USED, "target": holder},
+            open_window=False,  # resolved inside a research step that opens its own window
+        )
+
+
 def pay_research(
     state: GameState,
     registry: StaticDataRegistry,
@@ -1266,6 +1367,7 @@ def pay_research(
     *,
     skip_planets: tuple[str, ...] = (),
     trade_goods_only: bool = False,
+    discounts: tuple[str, ...] | list[str] = (),
 ) -> int:
     """JEDYNE miejsce zapłaty zasobami za badanie (RULES.md 43.1a; karta Technology, Reveal
     Prototype, Enigmatic Device, Focused Research). MUTUJE klon. Zwraca koszt po zniżkach.
@@ -1285,6 +1387,9 @@ def pay_research(
 
     cost = max(0, cost - research_discount(state, player_id))
     consume_research_discount(state, player_id)
+    if discounts:
+        _apply_cost_discounts(state, player_id, cost, discounts)
+        cost -= len(discounts)
     if cost <= 0:
         return 0
     if trade_goods_only:

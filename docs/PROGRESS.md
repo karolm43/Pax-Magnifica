@@ -443,3 +443,22 @@ Older, completed blocks (Phase 1 → B17 Nekro, 2026-11-28) are in `PROGRESS_ARC
 - New state fields and an `/agenda/vote` field - restart the backend.
 - Tests: `test_keleres.py`, `test_flows_keleres.py`, `test_setup_factions.py` (+1), `test_activity.py` (+2); vitest
   `describeActivity.keleres`, `keleresFx`, `KeleresFxMarks`.
+
+## 2026-11-30 — B22: The Deepwrought Scholarate (RULES.md 62.26)
+
+- Every component in `core/hooks/factions/deepwrought.py`; both starting technologies are researched
+  at setup (the Keleres Tribunii choice waits for them).
+- **New central points:** `core/oceans.py` (ocean cards: spent / voted like planet cards, never
+  planets; synced after every step), `InvasionState.coexist_planets` + `invasion.HOLDS_INVASION`,
+  `technology.RESEARCH_GRANT` / `cost_discounts` / `replace_technology` / `purge_from_deck`,
+  `movement.route_bonus`, `promissory_play.stays_after_elimination`.
+- **General rule added (R_coexistence notes 3, 10-11):** an already coexisting attacker who commits
+  more forces now chooses: keep coexisting or start a ground combat (was: forced combat).
+- **UI:** "Coexisting" invasion outcome, Doctor Carrina skip and Aello discount toggles in
+  `TechnologyOverlay`, ocean cards in production payment, facts `ocean_card` / `coexisting` /
+  `eanautic_dive`, board FX `wavefunction` / `tide` / `dive` with sounds (checked in a headless
+  browser on a harness page, not in a full game).
+- Tests: `test_deepwrought.py`, `test_flows_deepwrought.py`, `test_activity.py` (+1); vitest
+  `deepwroughtFx`, `describeActivity.deepwrought`, `techModel` (+1). Every F_deepwrought ruling has a
+  test; R_exhausted / R_readied / F_nekro entries waiting for this faction are closed.
+- New state fields (`ocean_cards`, `ocean_planets`, `coexist_planets`) - restart the backend.

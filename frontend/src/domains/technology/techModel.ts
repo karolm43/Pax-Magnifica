@@ -60,6 +60,8 @@ export type GainMode = {
   note: string;
 };
 
+export type DiscountHolder = { player: string; faction: string | null; name: string };
+
 export type ResearchOptions = {
   tree: TechRow[];
   ownedColors: Partial<Record<TechColor, number>>;
@@ -68,6 +70,10 @@ export type ResearchOptions = {
   aida: boolean;
   /** Gotowe relikty ignorujące 1 prerekwizyt (Prophet's Tears); skip = `relic:<id>`. */
   relicSkips: string[];
+  /** Doctor Carrina (RULES.md 62.26): granted "ignore 1 prerequisite" (skip `grant:<key>`). */
+  grantSkips: { value: string; label: string }[];
+  /** Aello: holders of a -1 resource discount the researcher may use (payload `discounts`). */
+  costDiscounts: DiscountHolder[];
   /** Brother Omar: miejsca z piechotą do zwrotu (ignoruje prerekwizyty technologii innego gracza). */
   infantrySkips: InfantrySkip[];
   /** Inheritance Systems: wyczerpanie + osobna zapłata ignoruje wszystkie prerekwizyty. */
@@ -133,6 +139,12 @@ export function toResearchOptions(raw: Record<string, unknown>): ResearchOptions
     specialties: (raw.specialties ?? {}) as ResearchOptions["specialties"],
     aida: raw.aida === true,
     relicSkips: Array.isArray(raw.relic_skips) ? (raw.relic_skips as string[]) : [],
+    grantSkips: Array.isArray(raw.grant_skips)
+      ? (raw.grant_skips as ResearchOptions["grantSkips"])
+      : [],
+    costDiscounts: Array.isArray(raw.cost_discounts)
+      ? (raw.cost_discounts as DiscountHolder[])
+      : [],
     infantrySkips: Array.isArray(raw.infantry_skips)
       ? (raw.infantry_skips as InfantrySkip[])
       : [],
@@ -236,6 +248,7 @@ export function otherTechs(tree: TechRow[]): TechRow[] {
 }
 
 export const AIDA_SKIP = "aida";
+export const GRANT_SKIP_PREFIX = "grant:";
 
 /**
  * Automatyczny dobór skipów: dla każdego brakującego symbolu najtańsza (najmniej zasobów)
@@ -272,6 +285,13 @@ export function autoSkips(
     left[color] = (left[color] ?? 0) - 1;
     skips.push(`relic:${relic}`);
   }
+  // Granted ignore (Doctor Carrina): used when something is still missing.
+  for (const grant of options.grantSkips) {
+    const color = (Object.keys(left) as TechColor[]).find((c) => (left[c] ?? 0) > 0);
+    if (!color) break;
+    left[color] = (left[color] ?? 0) - 1;
+    skips.push(grant.value);
+  }
   // Brother Omar: gdy zwykłe skipy nie wystarczą, sama piechota ignoruje wszystko (bez planet).
   const rest = Object.values(left).reduce((s, n) => s + Math.max(0, n ?? 0), 0);
   if (rest > 0 && row.infantrySkip && options.infantrySkips.length > 0) {
@@ -302,7 +322,7 @@ export function remainingAfter(
   }
   const left: Partial<Record<TechColor, number>> = { ...row.missing };
   for (const skip of skips) {
-    if (skip === AIDA_SKIP || skip.startsWith("relic:")) {
+    if (skip === AIDA_SKIP || skip.startsWith("relic:") || skip.startsWith(GRANT_SKIP_PREFIX)) {
       const color = (Object.keys(left) as TechColor[]).find((c) => (left[c] ?? 0) > 0);
       if (color) left[color] = (left[color] ?? 0) - 1;
       continue;

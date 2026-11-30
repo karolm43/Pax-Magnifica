@@ -44,6 +44,7 @@ from src.core.movement_paths import can_enter_supernova as can_enter_supernova
 from src.core.movement_paths import can_pass_supernova as can_pass_supernova
 from src.core.movement_paths import legal_routes as legal_routes
 from src.core.movement_paths import passage_blocked as passage_blocked
+from src.core.movement_paths import range_bonus as range_bonus
 from src.core.movement_paths import rift_bonus as rift_bonus
 from src.core.movement_paths import rift_nodes as rift_nodes
 from src.core.movement_paths import rift_roll_nodes as rift_roll_nodes
@@ -309,7 +310,7 @@ def can_move(
         if error is not None:
             return False, error
         # Każda szczelina, z której statek wychodzi lub przez którą przelatuje, daje +1 do ruchu.
-        move_value += rift_bonus(state, grid, route, player_id)
+        move_value += range_bonus(state, grid, route, player_id, base_type)
         dist = len(route) - 1
     else:
         dist = _shortest_legal_distance(

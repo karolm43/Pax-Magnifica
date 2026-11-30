@@ -91,6 +91,19 @@ def action_blocker(template: str) -> Callable[[ActionBlocker], ActionBlocker]:
     return decorate
 
 
+# Notes that stay in play after their owner is eliminated and leave with their own effect
+# (Share Knowledge, RULES.md 62.26).
+_STAYS_AFTER_ELIMINATION: set[str] = set()
+
+
+def stays_after_elimination(template: str) -> None:
+    _STAYS_AFTER_ELIMINATION.add(template)
+
+
+def outlives_owner(template: str) -> bool:
+    return template in _STAYS_AFTER_ELIMINATION
+
+
 def silenced(state: GameState, player_id: str) -> bool:
     """Political Secret: gracz nie może grać kart akcji ani używać zdolności frakcji."""
     return any(

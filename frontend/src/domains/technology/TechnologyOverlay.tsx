@@ -79,6 +79,8 @@ export type ResearchPayload = {
   trade_goods: number;
   /** Specialist Compounds: planeta ze specjalnością płaci zamiast zasobów. */
   compound_planet?: string;
+  /** Aello: players whose -1 resource discount is used. */
+  discounts?: string[];
 };
 
 const STATUS_LABEL: Record<TechRow["status"], string> = {
@@ -196,6 +198,8 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
     tradeGoods: number;
   } | null>(null);
   const [compound, setCompound] = useState<string | null>(null);
+  // Aello: toggled by the researcher only - never by "Auto" (RULES.md 62.26).
+  const [discounts, setDiscounts] = useState<string[]>([]);
   // Inheritance Systems: karta + jej OSOBNA zapłata (null = „Auto”).
   const [paidCard, setPaidCard] = useState<string | null>(null);
   const [paidPayment, setPaidPayment] = useState<{
@@ -218,6 +222,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
     setSkips(nextSkips);
     setPayment(null); // płatność liczona automatycznie, dopóki gracz nie zmieni ręcznie
     setCompound(null);
+    setDiscounts([]);
     setPaidCard(null);
     setPaidPayment(null);
   };
@@ -241,6 +246,8 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
     ? [...skips, paidSkipValue(paidSkip.card, paidPay.planets, paidPay.tradeGoods)]
     : skips;
 
+  const used = discounts.filter((d) => options.costDiscounts.some((h) => h.player === d));
+  const cost = Math.max(0, options.cost - used.length);
   const left = selected ? remainingAfter(selected, allSkips, options) : {};
   const stillMissing = selected ? totalMissing(left) : 0;
   const pay =
@@ -249,7 +256,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
       options.planets,
       [...skips, ...paidPay.planets],
       options.tradeGoods - paidPay.tradeGoods,
-      options.cost,
+      cost,
       options.tradeGoodValue,
     );
   const paid =
@@ -257,7 +264,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
     pay.tradeGoods * options.tradeGoodValue;
   const compoundOptions = compoundChoices(selected, options, skips);
   const compoundUsed = compound != null && compoundOptions.includes(compound);
-  const short = compoundUsed ? 0 : Math.max(0, options.cost - paid);
+  const short = compoundUsed ? 0 : Math.max(0, cost - paid);
   // Focused Research: „Spend 4 trade goods” - płaci się tylko TG (bez planet).
   const costUnit = options.tradeGoodsOnly ? "trade goods" : "resources";
   const canResearch =
@@ -757,6 +764,57 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
                     </>
                   ) : null}
 
+                  {options.grantSkips.length > 0 && !gain && selected.prerequisites.length > 0
+                    ? options.grantSkips.map((grant) => (
+                        <button
+                          key={grant.value}
+                          type="button"
+                          className={styles.toggle}
+                          data-on={skips.includes(grant.value) || undefined}
+                          disabled={busy}
+                          onClick={() =>
+                            setSkips((cur) =>
+                              cur.includes(grant.value)
+                                ? cur.filter((s) => s !== grant.value)
+                                : [...cur, grant.value],
+                            )
+                          }
+                        >
+                          <IconSparkles size={14} aria-hidden="true" /> {grant.label}: ignore 1
+                          prerequisite
+                        </button>
+                      ))
+                    : null}
+
+                  {options.costDiscounts.length > 0 && !gain && !compoundUsed ? (
+                    <>
+                      <h4>Aello · pay 1 resource less</h4>
+                      {options.costDiscounts.map((holder) => (
+                        <button
+                          key={holder.player}
+                          type="button"
+                          className={styles.toggle}
+                          data-on={used.includes(holder.player) || undefined}
+                          aria-pressed={used.includes(holder.player)}
+                          disabled={busy || (!used.includes(holder.player) && cost <= 0)}
+                          onClick={() => {
+                            setDiscounts((cur) =>
+                              cur.includes(holder.player)
+                                ? cur.filter((d) => d !== holder.player)
+                                : [...cur, holder.player],
+                            );
+                            setPayment(null);
+                          }}
+                        >
+                          {holder.faction ? (
+                            <CircularFactionIcon faction={holder.faction} size={16} />
+                          ) : null}{" "}
+                          {holder.name}
+                        </button>
+                      ))}
+                    </>
+                  ) : null}
+
                   {options.cost > 0 && !compoundUsed ? (
                     <>
                       {options.discount > 0 ? (
@@ -765,7 +823,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
                         </p>
                       ) : null}
                       <h4>
-                        Pay {options.cost} {costUnit}
+                        Pay {cost} {costUnit}
                         <AutoButton onClick={() => setPayment(null)} pressed={payment == null} />
                       </h4>
                       <div className={styles.planets}>
@@ -823,11 +881,11 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
                         className={styles.payLine}
                         data-bad={short > 0 || undefined}
                       >
-                        Paying <b>{paid}</b> of <b>{options.cost}</b>
+                        Paying <b>{paid}</b> of <b>{cost}</b>
                         {short > 0
                           ? ` - ${short} short`
-                          : paid > options.cost
-                            ? ` (+${paid - options.cost} wasted)`
+                          : paid > cost
+                            ? ` (+${paid - cost} wasted)`
                             : ""}
                       </p>
                     </>
@@ -893,6 +951,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
                 planets: options.cost > 0 && !compoundUsed ? pay.planets : [],
                 trade_goods: options.cost > 0 && !compoundUsed ? pay.tradeGoods : 0,
                 ...(compoundUsed && compound ? { compound_planet: compound } : {}),
+                ...(used.length > 0 && !compoundUsed ? { discounts: used } : {}),
               })
             }
           >

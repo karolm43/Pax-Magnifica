@@ -112,6 +112,13 @@ def _clear_board(state: GameState, player_id: str) -> None:
             command_tokens.remove_from_board(state, system, player_id)
 
 
+def _outlives(state: GameState, registry: StaticDataRegistry, note: str) -> bool:
+    """A note whose own effect removes it later (Share Knowledge - F_deepwrought)."""
+    from src.core import promissory_play  # local: promissory_play imports component_action
+
+    return promissory_play.outlives_owner(promissory_play.resolve(state, registry, note)[0])
+
+
 def _settle_notes(state: GameState, registry: StaticDataRegistry, player_id: str) -> None:
     """R_elimination 4 / 4.1: cudze notki wracają do właścicieli, notki gracza do pudełka."""
     me = state.players[player_id]
@@ -134,7 +141,9 @@ def _settle_notes(state: GameState, registry: StaticDataRegistry, player_id: str
             if note_owner(state, registry, note) == player_id:
                 promissory_notes.discard_from_hand(state, other_id, note)
         for note in list(other.promissory_notes_in_play):
-            if note_owner(state, registry, note) == player_id:
+            if note_owner(state, registry, note) == player_id and not _outlives(
+                state, registry, note
+            ):
                 promissory_notes.remove_from_play(state, other_id, note)
 
 

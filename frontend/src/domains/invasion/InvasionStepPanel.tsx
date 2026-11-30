@@ -29,6 +29,7 @@ const OUTCOME: Record<string, string> = {
   retained: "kept by the defender",
   lost: "not taken",
   already_controlled: "already yours",
+  coexisting: "coexisting",
 };
 
 /**

@@ -247,7 +247,8 @@ class View:
     # -- ekonomia --
     def ready_planets(self) -> list[str]:
         exhausted = set(self.player.exhausted_planets)
-        return [p for p in self.controlled if p not in exhausted]
+        # Cards spent like planet cards: ocean cards pay, but are no planets (RULES.md 62.26).
+        return [p for p in (*self.controlled, *self.player.ocean_cards) if p not in exhausted]
 
     def planet_value(self, planet_id: str, kind: str) -> int:
         stats = planet_stats(self.state, self.registry, planet_id)

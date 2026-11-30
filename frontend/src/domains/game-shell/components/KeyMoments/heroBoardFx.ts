@@ -57,7 +57,10 @@ export type FxMark =
   | "devour" // Nekro: a viral lattice infects the system, tendrils drain the planet, a tech core is extracted
   | "overwing" // Keleres (Kuuasi): a Tribunii seal opens, a wing of chevrons dives in, arrival shockwaves
   | "covenant" // Keleres (Harka): a ring of cards fans out, three golden cards rise, the rest dissolve
-  | "archon"; // Keleres (Odlynn): a senate of vote pillars rises over Mecatol, the council seal slams down
+  | "archon" // Keleres (Odlynn): a senate of vote pillars rises over Mecatol, the council seal slams down
+  | "wavefunction" // Deepwrought: interfering waves collapse a technology card into shards
+  | "tide" // Deepwrought (Oceanbound): water ripples where coexistence begins
+  | "dive"; // Deepwrought (Eanautic): a mech dives and surfaces in its home system
 
 export type HeroFxRecipe = {
   /** Przyciemnienie całej planszy (0–1). */
@@ -85,6 +88,40 @@ export type HeroFxRecipe = {
    * `target` zostaje zapasem, gdy wpis takich faktów nie ma.
    */
   area?: { self: boolean; kinds: HeroArea["kind"][] };
+};
+
+/**
+ * Deepwrought Oceanbound (RULES.md 62.26) - no portrait: where their units begin coexisting the
+ * water rises (ripples, a swell, bubbles) as the ocean card enters play.
+ */
+export const TIDE_BOARD_FX: HeroFxRecipe = {
+  dim: 0.18,
+  target: "token",
+  mark: "tide",
+  tone: "70 220 215",
+  ms: 2800,
+  area: { self: true, kinds: ["gain"] },
+  sounds: [
+    { at: 0, name: "warSunEnter", gain: 0.3, rate: 0.5 },
+    { at: 500, name: "podLand", gain: 0.35, rate: 0.5 },
+    { at: 1100, name: "retreat", gain: 0.25, rate: 0.6 },
+  ],
+};
+
+/** Eanautic returns home: it dives where it coexisted and surfaces in the home system. */
+export const DIVE_BOARD_FX: HeroFxRecipe = {
+  dim: 0.22,
+  target: "border",
+  mark: "dive",
+  tone: "70 220 215",
+  ms: 3400,
+  area: { self: true, kinds: ["gain"] },
+  sounds: [
+    { at: 0, name: "mechPowerDown", gain: 0.4, rate: 0.9 },
+    { at: 500, name: "podLand", gain: 0.35, rate: 0.45 },
+    { at: 1900, name: "mechStep", gain: 0.55, rate: 0.7 },
+    { at: 2000, name: "podLand", gain: 0.4, rate: 0.6 },
+  ],
 };
 
 /** Bohaterowie zaimplementowani w silniku (`core/hooks/factions/*`). */
@@ -589,6 +626,29 @@ export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
       { at: 3300, name: "impact", gain: 0.7, rate: 0.55 },
       { at: 3350, name: "armorHit", gain: 0.5, rate: 0.7 },
       { at: 3900, name: "diceThrow", gain: 0.35, rate: 1.3 },
+    ],
+  },
+  // Ta Zern - Wave Function Collapse (RULES.md 62.26): the board sinks into deep water (mist); over
+  // every home that loses the technology two wave sources interfere, the card hovers in
+  // superposition, the rings collapse into it and at the flash it shatters - shards and bubbles.
+  // Sound: a deep sonar hum, a reversed rush as the waves fold, a glassy break, a low aftershock.
+  deepwroughthero: {
+    dim: 0.58,
+    sweep: "mist",
+    area: { self: true, kinds: ["deepwroughtwave"] },
+    target: "units",
+    mark: "wavefunction",
+    tone: "70 220 215",
+    ms: 6600,
+    flashAt: 3200,
+    quake: [{ at: 3200, px: 4, ms: 600 }],
+    sounds: [
+      { at: 0, name: "warSunEnter", gain: 0.5, rate: 0.4 },
+      { at: 900, name: "sustain", gain: 0.3, rate: 0.5 },
+      { at: 1700, name: "explosionHeavy", gain: 0.5, rate: 0.5, reverse: true, endIn: 1500 },
+      { at: 3200, name: "armorHit", gain: 0.55, rate: 1.6 },
+      { at: 3260, name: "explosionHeavy", gain: 0.5, rate: 0.55 },
+      { at: 4300, name: "warSunEnter", gain: 0.3, rate: 0.35 },
     ],
   },
 };

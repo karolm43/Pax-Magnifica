@@ -127,7 +127,11 @@ def start_combat(
     others = [pid for pid in participants if pid != attacker]
     if kind == "ground" and planet is not None:
         # Koegzystencja z wyboru (Slumberstate, RULES.md 40.1 I7b): ci gracze nie walczą.
-        committed = state.invasion is not None and planet in state.invasion.committed
+        committed = (
+            state.invasion is not None
+            and planet in state.invasion.committed
+            and planet not in state.invasion.coexist_planets
+        )
         others = coexistence.fighting(
             state, active, planet, attacker, others, committed=committed
         )

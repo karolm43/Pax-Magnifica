@@ -436,6 +436,11 @@ def voting_planets(
             result.append(
                 {"planet": planet, "influence": value, "exhausted": planet in exhausted}
             )
+    for card in player.ocean_cards:  # ocean cards vote like planets (R_agenda_phase)
+        value = influence_of(state, registry, card) + per_planet
+        if as_resources:
+            value = max(value, resources_of(state, registry, card) + per_planet)
+        result.append({"planet": card, "influence": value, "exhausted": card in exhausted})
     for pseudo, value in relic_planets.values(state, registry, player_id).items():
         if value > 0:  # relikt działający jak planeta (The Triad) daje głosy
             result.append(

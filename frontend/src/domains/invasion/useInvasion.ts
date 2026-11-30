@@ -117,7 +117,7 @@ export type InvasionLogEntry = {
 export type InvasionResult = {
   planet: string;
   previousOwner: string | null;
-  outcome: "captured" | "retained" | "lost" | "already_controlled";
+  outcome: "captured" | "retained" | "lost" | "already_controlled" | "coexisting";
   destroyedStructures: Record<string, Record<string, number>>;
   explore: boolean;
 };

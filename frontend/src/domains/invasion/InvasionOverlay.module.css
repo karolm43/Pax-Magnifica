@@ -585,7 +585,8 @@ button.token {
 }
 
 .outcome[data-outcome="retained"],
-.outcome[data-outcome="already_controlled"] {
+.outcome[data-outcome="already_controlled"],
+.outcome[data-outcome="coexisting"] {
   color: #93c5fd;
   border-color: rgba(147, 197, 253, 0.5);
 }

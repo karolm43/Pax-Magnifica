@@ -182,18 +182,6 @@
   "F_empyrean/watcher/7": {
     "na": "Only the play of a card opens the hold window (core/card_hold.begin); a rider resolving later is not a new play, so nothing can be cancelled then - the ruling holds by construction (RULES.md 62.20)."
   },
-  "R_exhausted/notes/1.1": {
-    "requires": [
-      "faction:deepwrought"
-    ],
-    "reason": "Space stations and The Triad are tested (test_rulings_exhaust_ready.py); Deepwrought ocean cards need the Deepwrought faction module."
-  },
-  "R_readied/notes/2.1": {
-    "requires": [
-      "faction:deepwrought"
-    ],
-    "reason": "Space stations and The Triad are tested (test_rulings_exhaust_ready.py); Deepwrought ocean cards need the Deepwrought faction module."
-  },
 
   "R_abilities/rules-reference/1": {"na": "The engine has one rules source, the LRR dump in docs/rules_tirules/. The Learn to Play booklet is not a source, so there is nothing to override."},
   "R_abilities/rules-reference/3": {"na": "Describes how abilities are written. Each hook is registered at the (event, moment) window its text names (rules_hooks.on_event, RULES.md 54.1)."},
@@ -216,7 +204,6 @@
   "F_nekro/valefar-assimilator/10": {"na": "Heading of rulings 10.1-10.6 (no rule of its own)."},
   "F_nekro/valefar-assimilator/10.3": {"na": "Both copies are hook sources of the Nekro (owned_sources reads technologies): movement.into_supernova (Magmus Reactor) and the floating space docks (Floating Factory II) combine through the generic movement checks (RULES.md 62.24)."},
   "F_nekro/valefar-assimilator/10.4": {"na": "A copied Floating Factory II makes the Nekro docks floating structures through the same hook source; the dock coexistence check is generic (floating_structures, RULES.md 62.14 / 62.24)."},
-  "F_nekro/valefar-assimilator/10.6": {"requires": ["faction:deepwrought"], "reason": "Radical Advancement belongs to the Deepwrought Scholarate (not implemented yet)."},
   "F_nekro/valefar-assimilator/11.3": {"na": "Losing a copied Magmus Reactor removes the hook source; units already in a supernova stay (no rule removes them) and later moves check movement.into_supernova again (RULES.md 62.24)."},
   "F_nekro/valefar-assimilator/11.4": {"na": "Dimensional Tear gravity rifts come from the dock variant (cabal._tear_positions / map.gravity_rifts): a released dt2 copy changes the variant back, so the systems stop being gravity rifts at once (RULES.md 62.24)."},
   "F_nekro/the-alastor/2": {"na": "Start-of-combat offers are prompted in order starting after the active player (RULES.md 43.4); each ability's condition is re-checked when it resolves (Assault Cannon reads ship_roles.space_ships at that moment), RULES.md 62.24."},

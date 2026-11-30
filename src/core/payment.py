@@ -37,6 +37,7 @@ def ready_planet_values(
     values: dict[str, int] = {}
     owners = [(p, o) for system in state.systems.values() for p, o in system.planet_owners.items()]
     owners += list(state.offboard_planets.items())  # Custodia Vigilia (RULES.md 62.25)
+    owners += [(card, player_id) for card in player.ocean_cards]  # ocean cards (62.26)
     for planet_id, owner in owners:
         if owner == player_id and planet_id not in exhausted:
             value = value_of(state, registry, planet_id)

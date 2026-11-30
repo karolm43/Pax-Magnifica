@@ -487,6 +487,17 @@ def rift_bonus(state: GameState, grid: HexGrid, route: list[str], player_id: str
     return len(nodes) + (1 if extra else 0)
 
 
+def range_bonus(
+    state: GameState, grid: HexGrid, route: list[str], player_id: str, base_type: str = ""
+) -> int:
+    """Everything the ROUTE adds to a ship's move value: gravity rifts and hooks MODIFY
+    ``movement.route_bonus`` (D.W.S. Luminous: +1 per own system passed, RULES.md 62.26)."""
+    return rift_bonus(state, grid, route, player_id) + int(rules_hooks.modify(
+        rules_hooks.POINT_MOVEMENT_ROUTE_BONUS, state, player_id, 0,
+        {"route": list(route), "base_type": base_type},
+    ))
+
+
 def rift_rolls(state: GameState, player_id: str) -> bool:
     """Czy statki gracza rzucają za szczeliny w tym ruchu (Nav Suite / Circlet / Crucible: nie)."""
     return not _ignores_anomalies(state, player_id) and not rules_hooks.permits(
@@ -520,7 +531,9 @@ def _rift_route_within(
     base_type: str = "",
 ) -> list[str] | None:
     """Trasa, na którą statek o ``move_value`` zdąży dzięki +1 za każdą szczelinę (albo None)."""
-    if not any(_GRAVITY_RIFT in grid.anomalies_at(p) for p in grid.positions):
+    if not any(_GRAVITY_RIFT in grid.anomalies_at(p) for p in grid.positions) and not (
+        rules_hooks.hooks_at(rules_hooks.POINT_MOVEMENT_ROUTE_BONUS, state, player_id)
+    ):
         return None
     candidates = legal_routes(
         state, grid, from_pos, player_id,
@@ -528,7 +541,8 @@ def _rift_route_within(
         base_type=base_type,
     )
     for candidate in candidates:
-        if len(candidate) - 1 <= move_value + rift_bonus(state, grid, candidate, player_id):
+        bonus = range_bonus(state, grid, candidate, player_id, base_type)
+        if len(candidate) - 1 <= move_value + bonus:
             return candidate
     return None
 

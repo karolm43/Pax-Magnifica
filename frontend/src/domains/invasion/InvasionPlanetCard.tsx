@@ -40,6 +40,7 @@ const OUTCOME_LABEL: Record<string, string> = {
   retained: "Defender keeps control",
   lost: "Landing failed",
   already_controlled: "Already controlled",
+  coexisting: "Coexisting - control unchanged",
 };
 
 export type PlanetActions = {

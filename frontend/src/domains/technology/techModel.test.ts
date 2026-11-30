@@ -34,6 +34,8 @@ const options = (over: Partial<ResearchOptions>): ResearchOptions => ({
   specialties: {},
   aida: false,
   relicSkips: [],
+  grantSkips: [],
+  costDiscounts: [],
   infantrySkips: [],
   paidSkips: [],
   planets: {},
@@ -154,5 +156,16 @@ describe("Propagation (RULES.md 62.24)", () => {
   it("the research view carries the Nekro's replacement flag", () => {
     expect(toResearchOptions({ propagation: true }).propagation).toBe(true);
     expect(toResearchOptions({}).propagation).toBe(false);
+  });
+});
+
+describe("Deepwrought research helpers (RULES.md 62.26)", () => {
+  it("reads the granted skip and the discount holders", () => {
+    const options = toResearchOptions({
+      grant_skips: [{ value: "grant:leaders:deepwroughtagent", label: "Doctor Carrina" }],
+      cost_discounts: [{ player: "p1", faction: "deepwrought", name: "The Deepwrought Scholarate" }],
+    });
+    expect(options.grantSkips[0].label).toBe("Doctor Carrina");
+    expect(options.costDiscounts[0].player).toBe("p1");
   });
 });

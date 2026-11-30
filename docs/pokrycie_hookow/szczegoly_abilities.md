@@ -46,7 +46,7 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 | `munitions` | Munitions Reserves | letnev | at_start | MODIFY (number/roll) | combat, economy and payments | ✔ | You may spend 2 trade goods to re-roll any number of your dice during that combat round. |
 | `nocturne` | Nocturne | obsidian | — | FORBID (prohibition) | — | — | This faction cannot be chosen during setup. |
 | `nomadic` | Nomadic | saar | — | PERMIT (permission) | planets and exploration, objectives and points | ✔ | You can score objectives even if you do not control the planets in your home system. |
-| `oceanbound` | Oceanbound | deepwrought | when | TRIGGER (reaction window) | cards, planets and exploration, status and readying | — | Any time you have more ocean cards than there are planets that contain your coexisting units, discard ocean cards until you do not. gain an… |
+| `oceanbound` | Oceanbound | deepwrought | when | TRIGGER (reaction window) | cards, planets and exploration, status and readying | ✔ | Any time you have more ocean cards than there are planets that contain your coexisting units, discard ocean cards until you do not. gain an… |
 | `orbital_drop` | Orbital Drop | sol | action | — | production, economy and payments, command tokens, planets and exploration | ✔ | Spend 1 token from your strategy pool to place 2 infantry from your reinforcements on 1 planet you control. |
 | `peace_accords` | Peace Accords | xxcha | after | TRIGGER (reaction window) | movement, planets and exploration | ✔ | You may gain control of 1 planet other than Mecatol Rex that does not contain any units and is in a system that is adjacent to a planet you… |
 | `phoenixstandard` | Phoenix Standard | bastion | at_end | PERMIT (permission) | — | — | You may galvanize 1 of your units that participated. |
@@ -58,7 +58,7 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 | `quash` | Quash | xxcha | when | TRIGGER (reaction window) | economy and payments, command tokens, cards, agenda and voting | ✔ | You may spend 1 token from your strategy pool to discard that agenda and reveal 1 agenda from the top of the deck. Players vote on this age… |
 | `raid_formation` | Raid Formation | argent | when | TRIGGER (reaction window) | combat, production | ✔ | for each hit produced in excess of your opponent's fighters, choose 1 of your opponent's ships that has SUSTAIN DAMAGE to become damaged. |
 | `reclamation` | Reclamation | winnu | after | TRIGGER (reaction window) | production | ✔ | You may place 1 PDS and 1 space dock from your reinforcements on Mecatol Rex. |
-| `researchteam` | Research Team | deepwrought | when | TRIGGER (reaction window) | technology, planets and exploration | — | If your units on that planet are not already coexisting, you may choose for your units to coexist. |
+| `researchteam` | Research Team | deepwrought | when | TRIGGER (reaction window) | technology, planets and exploration | ✔ | If your units on that planet are not already coexisting, you may choose for your units to coexist. |
 | `riftmeld` | Riftmeld | cabal | when | TRIGGER (reaction window) | technology | ✔ | You may return 1 captured unit of that type to ignore all of that technology's prerequisites. |
 | `scavenge` | Scavenge | saar | after | TRIGGER (reaction window) | economy and payments | ✔ | Gain 1 trade good. |
 | `scheming` | Scheming | yssaril | when | TRIGGER (reaction window) | cards | ✔ | Draw 1 additional action card. Then, choose and discard 1 action card from your hand. |

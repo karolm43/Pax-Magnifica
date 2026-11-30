@@ -4,7 +4,7 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 
 ## 1. Registered hooks
 
-Total: **587**. Description = first line of the hook function's docstring.
+Total: **609**. Description = first line of the hook function's docstring.
 
 | Hook point | Kind | Source | Component | What it does |
 |---|---|---|---|---|
@@ -44,6 +44,7 @@ Total: **587**. Description = first line of the hook function's docstring.
 | `capture.destroyed` | PERMIT | faction:cabal | abilities:devour | Devour: Capture your opponent's non-structure units that are destroyed during combat. |
 | `capture.destroyed` | PERMIT | unit:cabal_flagship | units:cabal_flagship | The Terror Between: Capture all other non-structure units that are destroyed in this |
 | `capture.destroyed` | PERMIT | unit:cabal_mech | units:cabal_mech | Reanimator: When your infantry on this planet are destroyed, place them on your faction |
+| `coexistence.ocean_cards` | PERMIT | faction:deepwrought | abilities:oceanbound | Oceanbound: When your units begin coexisting on a planet: gain an ocean card and ready it. |
 | `combat.ability_hit_immune` | FORBID | unit:naaz_voltron | — | It cannot be assigned hits from unit abilities (trafienia na inne jednostki - 2). |
 | `combat.afb_all_ships` | PERMIT | effect:action_cards:waylay | — | — |
 | `combat.afb_extra_dice` | MODIFY | leader:argentcommander | leaders:argentcommander | — |
@@ -247,6 +248,16 @@ Total: **587**. Description = first line of the hook function's docstring.
 | `event:faction.ability_used:after` | TRIGGER | leader:arborecagent | leaders:arborecagent | Zamieniany statek nie jest niszczony, nowy nie jest produkowany (F_arborec). |
 | `event:faction.ability_used:after` | TRIGGER | faction:argent | abilities:raid_formation | Argent wybiera statki do uszkodzenia (wybrany uszkodzony statek - bez skutku, F_argent). |
 | `event:faction.ability_used:after` | TRIGGER | leader:argentagent | — | Gracz produkujący przenosi wyprodukowane siły naziemne na swoje planety (0 = zostają). |
+| `event:faction.ability_used:after` | TRIGGER | faction:deepwrought | — | — |
+| `event:faction.ability_used:after` | TRIGGER | faction:deepwrought | abilities:researchteam | — |
+| `event:faction.ability_used:after` | TRIGGER | rule:deepwrought:any_player | — | — |
+| `event:faction.ability_used:after` | TRIGGER | rule:deepwrought:any_player | — | — |
+| `event:faction.ability_used:after` | TRIGGER | rule:deepwrought:any_player | leaders:deepwroughtagent | — |
+| `event:faction.ability_used:after` | TRIGGER | rule:deepwrought:any_player | — | — |
+| `event:faction.ability_used:after` | TRIGGER | rule:deepwrought:any_player | leaders:deepwroughtcommander | — |
+| `event:faction.ability_used:after` | TRIGGER | rule:deepwrought:any_player | leaders:deepwroughthero | — |
+| `event:faction.ability_used:after` | TRIGGER | rule:deepwrought:any_player | breakthroughs:deepwroughtbt | — |
+| `event:faction.ability_used:after` | TRIGGER | rule:deepwrought:any_player | — | — |
 | `event:faction.ability_used:after` | TRIGGER | leader:jolnaragent | leaders:jolnaragent | — |
 | `event:faction.ability_used:after` | TRIGGER | faction:keleres | — | — |
 | `event:faction.ability_used:after` | TRIGGER | unit:keleres_flagship | units:keleres_flagship | — |
@@ -286,6 +297,7 @@ Total: **587**. Description = first line of the hook function's docstring.
 | `event:faction.ability_used:after` | TRIGGER | breakthrough:yssarilbt | — | The allowed player uses Scheming; when they do, they may make a transaction with the |
 | `event:faction.ability_used:after` | TRIGGER | leader:yssarilcommander | — | Looking changes nothing; the decision only shows the cards to the Yssaril. |
 | `event:fracture.ingress_placed:after` | TRIGGER | breakthrough:cabalbt | breakthroughs:cabalbt | Oferta zaraz po rozłożeniu ingressów (ruling 1.2) - wykonuje :func:`move_ingress`. |
+| `event:game.setup:during` | TRIGGER | faction:deepwrought | — | Starting technologies (data: 2, no fixed list): researched one after the other at setup. |
 | `event:game.setup:during` | TRIGGER | faction:keleres | abilities:the_tribuni | The Tribunii (RULES.md 16a): after every other player gained their starting technologies, |
 | `event:game.setup:during` | TRIGGER | faction:mahact | abilities:hubris | Hubris: During setup, purge your "Alliance" promissory note. |
 | `event:game.setup:during` | TRIGGER | faction:nekro | — | User decision 2026-11-28 (RULES.md 62.24): the Nekro begins the game owning both Valefar |
@@ -299,6 +311,7 @@ Total: **587**. Description = first line of the hook function's docstring.
 | `event:phase:end` | TRIGGER | faction:naalu | abilities:telepathic | Telepathic: At the end of the strategy phase: Place the Naalu "0" token on your strategy |
 | `event:phase:end` | TRIGGER | leader:naaluhero | leaders:naaluhero | The Oracle — C-Radium Geometry: At the end of the status phase: You may force each other |
 | `event:phase:end` | TRIGGER | technology:qdn | technologies:qdn | Quantum Datahub Node: At the end of the strategy phase, you may spend 1 token from your |
+| `event:phase:end` | TRIGGER | promissory:shareknowledge | promissory_notes:shareknowledge | — |
 | `event:phase:end` | TRIGGER | unit:sol_flagship | units:sol_flagship | Genesis: At the end of the status phase, place 1 infantry from your reinforcements in this |
 | `event:phase:start` | TRIGGER | effect:agendas:arms_reduction:against | agendas:arms_reduction | — |
 | `event:phase:start` | TRIGGER | effect:agendas:constitution:for | agendas:constitution | — |
@@ -307,12 +320,14 @@ Total: **587**. Description = first line of the hook function's docstring.
 | `event:phase:start` | TRIGGER | faction:arborec | abilities:mitosis | Mitosis: At the start of the status phase: Place 1 infantry from your reinforcements on any |
 | `event:phase:start` | TRIGGER | technology:cm | — | Chaos Mapping: At the start of your turn during the action phase, you may produce 1 unit |
 | `event:phase:start` | TRIGGER | rule:entropic_scar | — | Statki w bliźnie: żeton z puli strategii -> technologia frakcyjna (R_entropic_scars 5). |
+| `event:phase:start` | TRIGGER | technology:hydrothermal | technologies:hydrothermal | Hydrothermal Mining: At the start of the status phase, gain 1 trade good for each ocean |
 | `event:phase:start` | TRIGGER | technology:inf2 | technologies:inf2 | Każda piechota z karty Infantry II trafia na wybraną planetę w systemie domowym. |
 | `event:phase:start` | TRIGGER | technology:inf2 | technologies:inf2 | Bez kontrolowanej planety w systemie domowym piechota z karty wraca do rezerwy |
 | `event:phase:start` | TRIGGER | faction:keleres | abilities:council_patronage | Council Patronage: At the start of the strategy phase: Replenish your commodities, then |
 | `event:phase:start` | TRIGGER | technology:lw2 | technologies:lw2 | Każda piechota z karty Infantry II trafia na wybraną planetę w systemie domowym. |
 | `event:phase:start` | TRIGGER | technology:lw2 | technologies:lw2 | Bez kontrolowanej planety w systemie domowym piechota z karty wraca do rezerwy |
 | `event:phase:start` | TRIGGER | relic:mawofworlds | relics:mawofworlds | Maw of Worlds: At the start of the agenda phase, you may purge this card and exhaust all of |
+| `event:phase:start` | TRIGGER | technology:radical | technologies:radical | Radical Advancement: At the start of the status phase, you may replace one of your non-unit |
 | `event:phase:start` | TRIGGER | technology:so2 | technologies:so2 | Każda piechota z karty Infantry II trafia na wybraną planetę w systemie domowym. |
 | `event:phase:start` | TRIGGER | technology:so2 | technologies:so2 | Bez kontrolowanej planety w systemie domowym piechota z karty wraca do rezerwy |
 | `event:phase:start` | TRIGGER | technology:td | technologies:td | Transit Diodes: na początku Twojej tury w fazie akcji wyczerp kartę i przenieś do 4 sił |
@@ -378,6 +393,7 @@ Total: **587**. Description = first line of the hook function's docstring.
 | `event:tactical.system_activated:after` | TRIGGER | promissory:blood_pact | promissory_notes:blood_pact | If you activate a system that contains 1 or more of the Empyrean player's units, return this |
 | `event:tactical.system_activated:after` | TRIGGER | promissory:convoys | promissory_notes:convoys | If you activate a system that contains 1 or more of the Hacan player's units, return this |
 | `event:tactical.system_activated:after` | TRIGGER | promissory:dark_pact | promissory_notes:dark_pact | If you activate a system that contains 1 or more of the Empyrean player's units, return this |
+| `event:tactical.system_activated:after` | TRIGGER | unit:deepwrought_mech | units:deepwrought_mech | Eanautic: When another player activates this system, if this unit is coexisting, you may |
 | `event:tactical.system_activated:after` | TRIGGER | relic:dominusorb | relics:dominusorb | Dominus Orb: Before you move units during a tactical action, you may purge this card to |
 | `event:tactical.system_activated:after` | TRIGGER | faction:empyrean | abilities:aetherpassage | Aetherpassage: After a player activates a system: You may allow that player to move their |
 | `event:tactical.system_activated:after` | TRIGGER | breakthrough:empyreanbt | breakthroughs:empyreanbt | Void Tether: When you activate a system that contains or is adjacent to a unit or planet you |
@@ -401,9 +417,12 @@ Total: **587**. Description = first line of the hook function's docstring.
 | `event:tactical.system_activated:after` | TRIGGER | leader:yssarilcommander | leaders:yssarilcommander | So Ata: After another player activates a system that contains your units: You may look at |
 | `event:tactical.system_activated:when` | TRIGGER | technology:md | technologies:md | Magen Defense Grid ΩΩ: aktywacja systemu z Twoimi strukturami → 1 piechota przy każdej. |
 | `event:tactical.system_activated:when` | TRIGGER | faction:titans | — | Migawka chwili aktywacji: żetony sleeper i PDS gracza w systemie. Awaken i Ouranos |
+| `event:tactical.units_committed:after` | TRIGGER | faction:deepwrought | — | Research Team: When ground forces are committed: If your units on that planet are not |
+| `event:tactical.units_committed:after` | TRIGGER | rule:deepwrought:any_player | — | R_coexistence notes 3, 10-11: units added to coexisting units coexist at once; the |
 | `event:tactical.units_committed:after` | TRIGGER | unit:keleres_mech | units:keleres_mech | Omniopiares: Other players must spend 1 influence to commit ground forces to the planet |
 | `event:tactical.units_committed:after` | TRIGGER | effect:leaders:sardakkhero | — | — |
 | `event:technology.gained:after` | TRIGGER | leader:nekrocommander | leaders:nekrocommander | Nekro Acidos: After you gain a technology: You may draw 1 action card. |
+| `event:technology.research:after` | TRIGGER | rule:deepwrought:any_player | — | — |
 | `event:technology.research:after` | TRIGGER | agenda:revolution | agendas:revolution | — |
 | `event:technology.research:when` | TRIGGER | relic:prophetstears | relics:prophetstears | The Prophet's Tears: When you research a technology, you may exhaust this card to ignore 1 |
 | `event:tokens.placed:after` | TRIGGER | leader:naaluagent-te | leaders:naaluagent-te | Z'eu: After any player's command token is placed in a system: You may exhaust this card to |
@@ -501,6 +520,7 @@ Total: **587**. Description = first line of the hook function's docstring.
 | `movement.nebula_ignored` | PERMIT | faction:empyrean | abilities:voidborn | Voidborn: a ship starting in a nebula keeps its move value (also outside the Movement step |
 | `movement.pass_foreign_ships` | PERMIT | effect:abilities:aetherpassage:allowed | — | Only the granting Empyrean player's ships may be flown through (another rival's still |
 | `movement.pass_foreign_ships` | PERMIT | effect:action_cards:silence_space | — | Przelot przez obce statki dotyczy tylko statków startujących z wybranego systemu. |
+| `movement.pass_foreign_ships` | PERMIT | unit:deepwrought_flagship | units:deepwrought_flagship | D.W.S. Luminous: This ship can move through systems that contain your units, even if other |
 | `movement.pass_foreign_ships` | PERMIT | technology:lwd | technologies:lwd | Light/Wave Deflector: statki mogą przechodzić przez systemy z cudzymi statkami. |
 | `movement.pass_foreign_ships` | PERMIT | unit:mentak_cruiser3 | units:mentak_cruiser3 | Corsair: If the active system contains another player's non-fighter ships, this unit can |
 | `movement.pass_foreign_ships` | PERMIT | unit:yssaril_flagship | units:yssaril_flagship | Y'sia Y'ssrila: This ship can move through systems that contain other player's ships |
@@ -508,6 +528,7 @@ Total: **587**. Description = first line of the hook function's docstring.
 | `movement.rift_extra_bonus` | PERMIT | effect:promissory_notes:crucible | — | — |
 | `movement.rift_no_roll` | FORBID | unit:cabal_spacedock | units:cabal_spacedock | Dimensional Tear: This system is a gravity rift; your ships do not roll for this gravity |
 | `movement.rift_no_roll` | FORBID | unit:cabal_spacedock2 | technologies:dt2 | Dimensional Tear: This system is a gravity rift; your ships do not roll for this gravity |
+| `movement.route_bonus` | MODIFY | unit:deepwrought_flagship | — | +1 per system the route passes THROUGH that contains your units (d-w-s-luminous 1). |
 | `movement.single_ship_value` | MODIFY | effect:leaders:saaragent | — | Wartość ruchu wybranego statku (punkt ``movement.single_ship_value``). |
 | `movement.through_nebula` | PERMIT | faction:empyrean | abilities:voidborn | Voidborn: Nebulae do not affect your ships' movement (a nebula may be crossed). |
 | `movement.through_nebula` | PERMIT | agenda:shared_research | agendas:shared_research | — |
@@ -566,6 +587,7 @@ Total: **587**. Description = first line of the hook function's docstring.
 | `tactical.activation_blocked` | PERMIT | technology:cm | technologies:cm | Other players cannot activate asteroid fields that contain 1 or more of your ships. |
 | `tactical.activation_blocked` | PERMIT | unit:keleres_flagship | units:keleres_flagship | A player who cannot spend 2 influence cannot activate the system (artemiris 1). |
 | `technology.captured_skip` | PERMIT | faction:cabal | abilities:riftmeld | Riftmeld: When you research a unit upgrade technology: You may return 1 captured unit of |
+| `technology.cost_discounts` | FORBID | rule:deepwrought:any_player | leaders:deepwroughtcommander | Aello: When another player spends resources to research a technology: That player may |
 | `technology.free_prerequisite_ignores` | MODIFY | faction:jolnar | abilities:analytical | Analytical: When you research a technology that is not a unit upgrade technology: You may |
 | `technology.free_prerequisite_ignores` | MODIFY | agenda:schematics | agendas:schematics | — |
 | `technology.ignore_prerequisite` | FORBID | relic:prophetstears | relics:prophetstears | — |
@@ -623,6 +645,7 @@ Available hook points (`POINT_*` constants in `core/rules_hooks.py`):
 - `bombardment.empty_planets`
 - `breakthrough.fracture_no_roll`
 - `capture.destroyed`
+- `coexistence.ocean_cards`
 - `combat.ability_hit_immune`
 - `combat.afb_all_ships`
 - `combat.afb_extra_dice`
@@ -680,6 +703,7 @@ Available hook points (`POINT_*` constants in `core/rules_hooks.py`):
 - `movement.pass_foreign_ships`
 - `movement.rift_extra_bonus`
 - `movement.rift_no_roll`
+- `movement.route_bonus`
 - `movement.single_ship_value`
 - `movement.through_nebula`
 - `movement.through_supernova`
@@ -729,6 +753,7 @@ Available hook points (`POINT_*` constants in `core/rules_hooks.py`):
 - `tactical.activate_own_token`
 - `tactical.activation_blocked`
 - `technology.captured_skip`
+- `technology.cost_discounts`
 - `technology.free_prerequisite_ignores`
 - `technology.ignore_prerequisite`
 - `technology.infantry_skip`

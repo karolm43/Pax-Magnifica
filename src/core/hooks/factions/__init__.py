@@ -10,6 +10,7 @@ from src.core.hooks.factions import (
     arborec,
     argent,
     cabal,
+    deepwrought,
     empyrean,
     ghost,
     hacan,
@@ -35,8 +36,8 @@ from src.core.hooks.factions import (
 )
 
 __all__ = [
-    "arborec", "argent", "cabal", "empyrean", "ghost", "hacan", "jolnar", "keleres", "l1z1x",
-    "letnev", "mahact", "mentak", "muaat",
+    "arborec", "argent", "cabal", "deepwrought", "empyrean", "ghost", "hacan", "jolnar",
+    "keleres", "l1z1x", "letnev", "mahact", "mentak", "muaat",
     "naalu", "naaz", "nekro", "nomad",
     "saar", "sardakk",
     "sol", "titans",

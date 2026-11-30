@@ -36,6 +36,8 @@ def _controlled_planets_from_systems(player_id: str, state: GameState) -> list[s
         if owner == player_id
     ]
     owned += [p for p, owner in state.offboard_planets.items() if owner == player_id]
+    player = state.players.get(player_id)
+    owned += list(player.ocean_cards) if player is not None else []  # ocean cards (62.26)
     return sorted(owned)
 
 

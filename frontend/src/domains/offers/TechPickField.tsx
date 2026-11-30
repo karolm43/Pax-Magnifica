@@ -65,6 +65,8 @@ export function pickTreeOptions(allowed: string[], owned: string[]): ResearchOpt
     specialties: {},
     aida: false,
     relicSkips: [],
+    grantSkips: [],
+    costDiscounts: [],
     infantrySkips: [],
     paidSkips: [],
     planets: {},

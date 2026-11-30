@@ -21,6 +21,7 @@ from src.core import (
     leaders,
     limits,
     nexus,
+    oceans,
     reaction_pause,
     reaction_prefs,
 )
@@ -73,6 +74,7 @@ def settle_step(
         after = limits.enforce_limits(after, registry)
         # Elimination is immediate in every phase (R_elimination 1, RULES.md 66.2).
         after = elimination.settle(after, registry)
+        oceans.sync(after)  # Oceanbound: coexisting planets vs ocean cards (RULES.md 62.26)
         leaders.refresh_unlocks(after, registry)
         reaction_pause.sync(after, registry, now)
         # Walka wstrzymana po Sustain Damage rusza, gdy nie ma pauzy (RULES.md 54.10); dalszy

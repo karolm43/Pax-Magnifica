@@ -103,6 +103,9 @@ class ActivityFact(BaseModel):
     # "card_revealed" (``core.card_reveal``: a card the engine revealed face up and resolved itself:
     # player_id = who revealed, value = card id, detail = outcome "relic_fragment" / "discarded")
     # + "card_reveal_source" (value = "<kind>:<id>" of the component).
+    # Deepwrought (RULES.md 62.26): "ocean_card" (value = card, detail "gained" / "discarded"),
+    # "coexisting" (player_id starts coexisting on planet ``value`` in system ``position``),
+    # "eanautic_dive" (value = system left, detail = home system reached).
     # NOWY skutek gry => dopisz tu fakt i jego opis w ``describeActivity.tsx``.
     type: str
     # Czyj skutek; None dla zdarzeń talii/stołu bez jednego właściciela.
@@ -815,6 +818,46 @@ def _keleres_table_facts(before: GameState, after: GameState) -> list[ActivityFa
     return facts
 
 
+def _ocean_facts(before: GameState, after: GameState) -> list[ActivityFact]:
+    """Oceanbound and Eanautic (RULES.md 62.26): public cards, where coexistence began (board
+    effect) and the mech's dive home."""
+    facts: list[ActivityFact] = []
+    for pid, new in after.players.items():
+        old = before.players.get(pid)
+        if old is None:
+            continue
+        for key in new.ocean_planets:
+            if key not in old.ocean_planets:
+                position, _, planet = key.partition(":")
+                facts.append(ActivityFact(
+                    type="coexisting", player_id=pid, value=planet, position=position
+                ))
+        for card in new.ocean_cards:
+            if card not in old.ocean_cards:
+                facts.append(ActivityFact(
+                    type="ocean_card", player_id=pid, value=card, detail="gained"
+                ))
+        for card in old.ocean_cards:
+            if card not in new.ocean_cards:
+                facts.append(ActivityFact(
+                    type="ocean_card", player_id=pid, value=card, detail="discarded"
+                ))
+    known = {effect.id for effect in before.active_effects}
+    for effect in after.active_effects:
+        if effect.id in known or effect.key != DIVE_EFFECT:
+            continue
+        areas = {str(v): str(k) for k, v in dict(effect.data.get("areas") or {}).items()}
+        facts.append(ActivityFact(
+            type="eanautic_dive", player_id=effect.owner,
+            value=areas.get("eanautic_from"), detail=areas.get("eanautic_to"),
+        ))
+    return facts
+
+
+# Effect the Eanautic leaves when it returns home (``hooks/factions/deepwrought.MECH_MOVE``).
+DIVE_EFFECT = "units:deepwrought_mech:move"
+
+
 def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     """Skutki wspólne dla stołu: prawa, przyczepione karty, cele publiczne, żetony, mówca."""
     facts: list[ActivityFact] = []
@@ -850,6 +893,7 @@ def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     facts.extend(_faction_token_facts(before, after))
     facts.extend(_frontier_token_facts(before, after))
     facts.extend(_unit_wormhole_facts(before, after))
+    facts.extend(_ocean_facts(before, after))
     for objective, scorers in after.objectives.scored.items():
         old_scorers = before.objectives.scored.get(objective, [])
         for pid in set(scorers):

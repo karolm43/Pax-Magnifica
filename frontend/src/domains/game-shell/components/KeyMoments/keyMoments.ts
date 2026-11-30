@@ -54,7 +54,18 @@ export type KeyMoment =
       a: string;
       b: string;
       from: [string, string] | null;
-    };
+    }
+  /** Deepwrought Oceanbound: coexistence begins in a system (`card` = ocean card gained). */
+  | {
+      kind: "tide";
+      seq: number;
+      player: string | null;
+      position: string;
+      planet: string;
+      card: string | null;
+    }
+  /** Eanautic returns to its home system (RULES.md 62.26). */
+  | { kind: "dive"; seq: number; player: string | null; from: string; to: string };
 
 /** Relic whose purge + `planet_destroyed` fact is the Stellar Converter moment. */
 export const STELLAR_CONVERTER = "stellarconverter";
@@ -88,7 +99,8 @@ export type HeroArea = {
     | "nekro_devour"
     | "keleres_overwing"
     | "keleres_covenant"
-    | "keleres_archon";
+    | "keleres_archon"
+    | "deepwroughtwave";
 };
 
 /** Rozpoznanie typu lidera (wstrzykiwane — w aplikacji `getLeaderById`). */
@@ -220,6 +232,19 @@ export function momentsForEntry(entry: ActivityEntry, isHero: IsHero): KeyMoment
       });
     }
   }
+  // Deepwrought (RULES.md 62.26): the water rises where coexistence begins; the mech dives home.
+  if (!godmode) {
+    const cards = a.facts.filter((f) => f.type === "ocean_card" && f.detail === "gained");
+    let next = 0;
+    for (const f of a.facts) {
+      if (f.type === "coexisting" && f.value && f.position) {
+        const card = cards[next++]?.value ?? null;
+        out.push({ kind: "tide", seq, player: f.player_id, position: f.position, planet: f.value, card });
+      } else if (f.type === "eanautic_dive" && f.value && f.detail) {
+        out.push({ kind: "dive", seq, player: f.player_id, from: f.value, to: f.detail });
+      }
+    }
+  }
   // Fracture otwiera scenę: jeśli w jednym wpisie jest kilka momentów (przełom -> rzut 1/10),
   // najpierw przełom, potem Fracture.
   return out.sort((x, y) => order(x) - order(y));
@@ -240,6 +265,7 @@ const AREA_KINDS = new Set([
   "keleres_overwing",
   "keleres_covenant",
   "keleres_archon",
+  "deepwroughtwave",
 ]);
 
 /** Void Tether token id (`assets/data/tokens`, backend `faction_tokens.VOID_TETHER`). */

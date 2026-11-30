@@ -452,9 +452,24 @@ def _contested(
         if _ground_in_zone(system, p, attacker, as_ground)
         and coexistence.fighting(
             state, position, p, attacker, _defenders(state, p, position, attacker),
-            committed=p in committed,
+            committed=p in committed and p not in _coexisting_landings(state),
         )
     ]
+
+
+def _coexisting_landings(state: GameState) -> list[str]:
+    """Planets where the attacker chose to coexist instead of fighting (RULES.md 62.26)."""
+    return state.invasion.coexist_planets if state.invasion is not None else []
+
+
+# ``PendingOffer.ctx`` marker of a decision the invasion waits for (coexist / fight, 62.26).
+HOLDS_INVASION = "holds_invasion"
+
+
+def _require_commit_decisions(state: GameState) -> None:
+    for offer in state.pending_offers:
+        if offer.ctx.get(HOLDS_INVASION):
+            raise ValueError(f"{offer.label}: waiting for that choice first.")
 
 
 def combat_planets(state: GameState, registry: StaticDataRegistry) -> list[str]:
@@ -500,8 +515,16 @@ def _establish_control(state: GameState, registry: StaticDataRegistry) -> None:
             "destroyedStructures": {},
             "explore": False,
         }
+        stays_coexisting = (
+            planet in inv.coexist_planets
+            and owner is not None
+            and owner != inv.attacker
+            and owner in coexistence.players_on(system, planet)
+        )
         if attacker_present and owner == inv.attacker:
             result["outcome"] = "already_controlled"
+        elif stays_coexisting:  # the controller keeps the planet (R_coexistence notes 2.1)
+            result["outcome"] = "coexisting"
         elif attacker_present:
             destroyed: dict[str, dict[str, int]] = {}
             # Assimilate (RULES.md 62.12): struktury wymienia hook „gain control” - nie niszczymy.
@@ -556,7 +579,8 @@ def _establish_control(state: GameState, registry: StaticDataRegistry) -> None:
         results.append(result)
     # R_coexistence 16: kto zaangażował siły albo walczył, nie koegzystuje już z wyboru.
     coexistence.end(
-        state, inv.position, set(inv.committed) | set(inv.combat_results), inv.attacker
+        state, inv.position,
+        (set(inv.committed) - set(inv.coexist_planets)) | set(inv.combat_results), inv.attacker,
     )
     for planet, combat_result in inv.combat_results.items():
         if combat_result.get("defender"):
@@ -695,6 +719,7 @@ def advance(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -> Ga
             niewykorzystane Space Cannon Defense, planeta czeka na walkę).
     """
     triggers.require_tolls_paid(state)  # Omniopiares (RULES.md 62.25)
+    _require_commit_decisions(state)
     inv = _inv(state)
     if inv.phase is InvasionPhase.BOMBARDMENT:
         if inv.bombard_pending:

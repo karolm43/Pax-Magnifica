@@ -126,7 +126,7 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 | `combat.won` · after | 5 | 0 |  |
 | `combat` · end | 1 | 4 | "Total Mystery", Ahk Siever, Exile II, Phoenix Standard |
 | `phase` · during [phase=action] | 4 | 1 | Data Skimmer |
-| `phase` · start [phase=status] | 1 | 4 | Hydrothermal Mining, Neural Parasite (Firmament), Radical Advancement, The Reaping |
+| `phase` · start [phase=status] | 3 | 2 | Neural Parasite (Firmament), The Reaping |
 | `turn` · end | 5 | 0 |  |
 | `unit.sustain_damage` · after | 5 | 0 |  |
 | `cards.action_played` · when | 4 | 0 |  |
@@ -138,7 +138,7 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 | `agenda.votes_cast` · when | 3 | 0 |  |
 | `combat.roll` · after | 3 | 0 |  |
 | `combat.round` · after | 3 | 0 |  |
-| `economy.resources_spent` · when | 2 | 1 | Aello |
+| `economy.resources_spent` · when | 3 | 0 |  |
 | `invasion` · start | 3 | 0 |  |
 | `phase` · during [phase=status] | 3 | 0 |  |
 | `phase` · end [phase=strategy] | 3 | 0 |  |
@@ -146,7 +146,7 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 | `tactical.action` · end | 2 | 1 | Miniaturization |
 | `tactical.units_committed` · after | 3 | 0 |  |
 | `technology.gained` · when [would] | 3 | 0 |  |
-| `technology.research` · when | 2 | 1 | Doctor Carrina |
+| `technology.research` · when | 3 | 0 |  |
 | `technology.research` · when [unit_upgrade=true] | 3 | 0 |  |
 | `agenda.elected` · when | 2 | 0 |  |
 | `agenda.votes_cast` · after | 2 | 0 |  |
@@ -214,7 +214,7 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 | `tactical.ships_moved` · end | 1 | 0 |  |
 | `tactical.ships_moved` · when | 0 | 1 | Myru Vos |
 | `tactical.units_committed` · during | 1 | 0 |  |
-| `tactical.units_committed` · when | 0 | 1 | Research Team |
+| `tactical.units_committed` · when | 1 | 0 |  |
 | `technology.gained` · after | 1 | 0 |  |
 | `technology.research` · after | 1 | 0 |  |
 | `technology.research` · when [would] | 1 | 0 |  |
@@ -222,7 +222,7 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 | `transaction` · after | 1 | 0 |  |
 | `unit.ability_used` · after [ability=afb] | 1 | 0 |  |
 | `unit.ability_used` · when [ability=afb] | 1 | 0 |  |
-| `unit.coexist` · when | 0 | 1 | Oceanbound |
+| `unit.coexist` · when | 1 | 0 |  |
 | `unit.destroyed` · after [1/combat] | 1 | 0 |  |
 | `unit.galvanized` · when | 0 | 1 | Galvanize |
 

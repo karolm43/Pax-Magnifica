@@ -16,7 +16,9 @@ import { STELLAR_CONVERTER, VOID_TETHER, momentsForEntry, type KeyMoment } from 
 import {
   HERO_BOARD_FX,
   RELIC_BOARD_FX,
+  DIVE_BOARD_FX,
   TETHER_BOARD_FX,
+  TIDE_BOARD_FX,
   TOKEN_BOARD_FX,
   coversForQueue,
   useHeroFx,
@@ -40,6 +42,8 @@ const DURATION: Record<KeyMoment["kind"], number> = {
   converter: 0, // bez sceny portretu: od razu efekt na planszy
   wormhole: 0, // Creuss wormhole token: board effect only
   tether: 0, // Empyrean Void Tether: board effect only
+  tide: 0, // Deepwrought Oceanbound: board effect only
+  dive: 0, // Eanautic: board effect only
 };
 /** Wygaszanie sceny (zgodne z CSS `.leaving`). */
 const LEAVE_MS = 450;
@@ -263,6 +267,28 @@ function TetherCaption({ moment, player }: { moment: Extract<KeyMoment, { kind: 
   );
 }
 
+/** Deepwrought Oceanbound / Eanautic (RULES.md 62.26): board effect with a small caption. */
+function OceanCaption({ moment, player }: { moment: Extract<KeyMoment, { kind: "tide" | "dive" }>; player: ActivityPlayer | undefined }) {
+  const tide = moment.kind === "tide";
+  const planet = tide ? (getPlanetData(moment.planet)?.name ?? moment.planet) : "";
+  const card = tide && moment.card ? (getPlanetData(moment.card)?.name ?? moment.card) : null;
+  return (
+    <div
+      className={styles.boardCaption}
+      style={player?.color ? seatColorStyle(player.color) : undefined}
+      role="status"
+      aria-live="polite"
+    >
+      <span className={styles.eyebrow}>{tide ? "Oceanbound" : "Eanautic"}</span>
+      <h2 className={styles.captionTitle}>{tide ? (card ?? "Coexistence") : "Returns home"}</h2>
+      <span className={styles.subline}>
+        {tide ? `Coexisting on ${planet}` : "The mech and its infantry dive back to their home system"}
+      </span>
+      <Who player={player} id={moment.player} />
+    </div>
+  );
+}
+
 /**
  * Kluczowe momenty gry (RULES.md 64): użycie bohatera, wejście The Fracture, zdobyty przełom,
  * zdjęcie żetonu Custodians. Każdy NOWY wpis feedu Activity z takim faktem odtwarza krótką
@@ -331,7 +357,7 @@ export function KeyMomentStage() {
       } else if (busy > 0 && waited < DICE_MAX_WAIT_MS) {
         timer = window.setTimeout(tryStart, Math.min(busy, 400));
       } else {
-        const boardOnly = current.kind === "converter" || current.kind === "wormhole" || current.kind === "tether";
+        const boardOnly = ["converter", "wormhole", "tether", "tide", "dive"].includes(current.kind);
         setShown(boardOnly ? "board" : "on");
       }
     };
@@ -349,7 +375,11 @@ export function KeyMomentStage() {
           ? TOKEN_BOARD_FX[current.token]
           : current?.kind === "tether"
             ? TETHER_BOARD_FX
-            : undefined;
+            : current?.kind === "tide"
+              ? TIDE_BOARD_FX
+              : current?.kind === "dive"
+                ? DIVE_BOARD_FX
+                : undefined;
   const owner = current?.player ? feed?.players[current.player] : undefined;
 
   useEffect(() => {
@@ -407,6 +437,15 @@ export function KeyMomentStage() {
           ...(current.from ?? []).map((position) => ({ position, self: true, kind: "loss" as const })),
         ],
       });
+    } else if (current.kind === "tide" || current.kind === "dive") {
+      const spots = current.kind === "tide" ? [current.position] : [current.from, current.to];
+      playFx({
+        heroId: current.kind,
+        recipe,
+        faction: owner?.faction ?? null,
+        color: owner?.color ?? null,
+        areas: spots.map((position) => ({ position, self: true, kind: "gain" as const })),
+      });
     } else return;
     return () => stopFx();
     // Zależności celowo tylko [shown, current]: jeden start na wejście w „board”.
@@ -439,6 +478,9 @@ export function KeyMomentStage() {
         )}
         {current.kind === "wormhole" && <WormholeCaption moment={current} player={player} />}
         {current.kind === "tether" && <TetherCaption moment={current} player={player} />}
+        {(current.kind === "tide" || current.kind === "dive") && (
+          <OceanCaption moment={current} player={player} />
+        )}
         <button type="button" className={styles.skip} data-board onClick={skip}>
           Skip <IconPlayerTrackNext size={14} />
         </button>
@@ -462,6 +504,8 @@ export function KeyMomentStage() {
     case "converter":
     case "wormhole":
     case "tether":
+    case "tide":
+    case "dive":
       return null; // od razu plansza (`board`)
   }
   return (

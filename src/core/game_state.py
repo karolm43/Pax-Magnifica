@@ -661,6 +661,10 @@ class PlayerState(BaseModel):
     # Technologie WYCZERPANE (exhausted) — np. część technologii jednostkowych/akcji.
     # Gotowe = posiadane, których tu nie ma. Odświeżane w fazie statusu.
     exhausted_technologies: list[str] = Field(default_factory=list)
+    # Ocean cards held (Oceanbound, RULES.md 62.26; exhausted ones in ``exhausted_planets``) and
+    # the coexisting planets ("position:planet") of the last step - ``core/oceans.sync``.
+    ocean_cards: list[str] = Field(default_factory=list)
+    ocean_planets: list[str] = Field(default_factory=list)
     # Stan liderów: {leader_id: "locked"|"unlocked"|"exhausted"}. Brak wpisu =
     # stan domyślny z danych frakcji (agent gotowy, commander/hero zablokowani).
     leader_states: dict[str, str] = Field(default_factory=dict)
@@ -956,6 +960,9 @@ class InvasionState(BaseModel):
     # Siły naziemne zwrócone do przestrzeni przez Parley: w tej akcji nie wolno ich zaangażować
     # na inną planetę (R_parley, Notes) - ``{base_type: n}`` odejmowane od puli do lądowania.
     parley_locked: dict[str, int] = Field(default_factory=dict)
+    # Planets where the attacker chose to coexist instead of fighting (Research Team, RULES.md
+    # 62.26): no combat, no control gain, the choice survives Establish Control.
+    coexist_planets: list[str] = Field(default_factory=list)
     # Inwazja komponentu poza akcją taktyczną (Quantum Dissemination, RULES.md 62.10): klucz
     # źródła (``leaders:yinhero``) i kolejne systemy ``[{"position", "committed"}]`` - po
     # zamknięciu tej inwazji otwiera się następna. Pusty ``source`` = zwykła inwazja taktyczna.

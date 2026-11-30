@@ -442,6 +442,13 @@ POINT_COMBAT_HIT_SHIELDS = "combat.hit_shields"
 # PERMIT -> the player's "research" is replaced by another effect (Propagation: "When you would
 # research a technology: Gain 3 command tokens instead") - ``technology.apply_research``.
 POINT_TECHNOLOGY_RESEARCH_REPLACED = "technology.research_replaced"
+# PERMIT: the player gains ocean cards for coexisting planets (Oceanbound, ``core/oceans``).
+POINT_COEXISTENCE_OCEAN_CARDS = "coexistence.ocean_cards"
+# FORBID (set of player ids): holders of a -1 resource research discount (Aello).
+POINT_TECHNOLOGY_COST_DISCOUNTS = "technology.cost_discounts"
+# MODIFY: extra move value a ship gets for the route it takes (D.W.S. Luminous); ctx
+# ``base_type``, ``route``.
+POINT_MOVEMENT_ROUTE_BONUS = "movement.route_bonus"
 # PERMIT -> the player cannot vote on agendas (Galactic Threat) - ``agenda_phase._open_card``
 # puts them in ``agenda.blocked`` unless ``agenda.vote_unblockable``.
 POINT_AGENDA_CANNOT_VOTE = "agenda.cannot_vote"

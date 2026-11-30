@@ -105,6 +105,22 @@ async def get_production_view(ctx: AppContext = Depends(get_ctx)) -> dict[str, A
                 }
             )
 
+    for card in player.ocean_cards:  # spent like planet cards (RULES.md 62.26); not on the map
+        info = registry.planets.get(card)
+        planets.append(
+            {
+                "planet": card,
+                "name": info.name if info is not None else card,
+                "position": "",
+                "resources": resources_of(state, registry, card),
+                "influence": influence_of(state, registry, card),
+                "payValue": production.pay_value(state, registry, card, player_id),
+                "planetType": None,
+                "exhausted": card in exhausted,
+                "inActiveSystem": False,
+            }
+        )
+
     units = []
     for u in tactical.production_help(state, registry, player_id).units:
         if u.base_type in production.STRUCTURES:

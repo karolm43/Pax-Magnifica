@@ -47,6 +47,7 @@ def _research_with_cost(
         technology.pay_research(
             state, ctx.registry, player_id, cost, planets, trade_goods,
             skip_planets=plan.reserved_planets,
+            discounts=str_list(payload, "discounts"),
         )
     technology.apply_research(state, player_id, plan)
     return tech_id
@@ -63,10 +64,12 @@ def _on_step(
     if step == STEP_FREE:
         if payload.get("tech") is None:
             draft["researched"] = []  # „can research" - wolno zrezygnować
+            technology.consume_research_grants(state, owner_id)
             return
         draft["researched"] = [_research_with_cost(state, ctx, owner_id, payload, 0)]
     elif step == STEP_PAID:
         if payload.get("tech") is None:
+            technology.consume_research_grants(state, owner_id)
             return  # druga technologia jest opcjonalna
         tech_id = _research_with_cost(state, ctx, owner_id, payload, SECOND_RESEARCH_COST)
         draft["researched"] = [*draft.get("researched", []), tech_id]
@@ -112,6 +115,22 @@ def research_options(
 ) -> dict[str, Any]:
     """Wszystko, czego okno badania potrzebuje (drzewo, specjalności, płatność, koszt)."""
     return research_view(state, ctx.registry, player_id, _card_cost(state, player_id, cost))
+
+
+def _source_name(registry: StaticDataRegistry, component: str) -> str:
+    """Name of the leader behind a granted skip (``leaders:<id>``)."""
+    leader = registry.leaders.get(component.partition(":")[2])
+    return leader.name if leader is not None else component
+
+
+def _holder(state: GameState, registry: StaticDataRegistry, player_id: str) -> dict[str, Any]:
+    """A holder of a research discount, for the toggle in the research window."""
+    faction = registry.factions.get(state.players[player_id].faction or "")
+    return {
+        "player": player_id,
+        "faction": state.players[player_id].faction,
+        "name": faction.name if faction is not None else player_id,
+    }
 
 
 def research_view(
@@ -170,6 +189,18 @@ def research_view(
         ),
         "cost": max(0, cost - discount),
         "needs_input": True,
+        # Granted "ignore 1 prerequisite" (Doctor Carrina) - skip ``grant:<component>``.
+        "grant_skips": [
+            {"value": f"{technology.GRANT_SKIP_PREFIX}{key}", "label": _source_name(registry, key)}
+            for key in technology.granted_ignores(state, player_id)
+        ],
+        # "-1 resource" holders (Aello) - payload ``discounts``; not for TG-only payments.
+        "cost_discounts": [
+            _holder(state, registry, holder)
+            for holder in (
+                technology.cost_discounts(state, player_id) if cost - discount > 0 else []
+            )
+        ],
         # Propagation (RULES.md 62.24): the pick is what the player "would research" - they gain
         # 3 command tokens instead (banner in the TechnologyOverlay).
         "propagation": technology.research_replaced(state, player_id),

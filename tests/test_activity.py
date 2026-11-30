@@ -8,7 +8,9 @@ from fastapi.testclient import TestClient
 from src.api.app import create_app
 from src.core.activity import derive_activity
 from src.core.event_store import EventStore
+from src.core.game_events import Duration
 from src.core.game_state import (
+    ActiveEffect,
     GameState,
     MoveCargo,
     MoveLoss,
@@ -809,3 +811,24 @@ def test_keleres_rider_jako_rider() -> None:
     assert entry is not None
     riders = [(f.player_id, f.value, f.detail) for f in entry.facts if f.type == "rider"]
     assert riders == [("p2", "ridera", "for")]
+
+
+def test_ocean_cards_coexistence_and_dive_are_public_facts() -> None:
+    """Deepwrought (RULES.md 62.26): new ocean cards, where coexistence began, the mech's dive."""
+    before, after = _state(), _state()
+    before.players["p1"].ocean_cards = ["ocean2"]
+    after.players["p1"].ocean_cards = ["ocean1"]
+    after.players["p1"].ocean_planets = ["102:wellon"]
+    after.active_effects = [ActiveEffect(
+        id="fx1", key="units:deepwrought_mech:move", owner="p1", scope=Duration.TURN,
+        data={"areas": {"102": "eanautic_from", "101": "eanautic_to"}, "silent": True},
+    )]
+    entry = derive_activity("offers:accept:p1", before, after)
+    assert entry is not None
+    facts = [(f.type, f.value, f.detail, f.position) for f in entry.facts if f.type != "effect"]
+    assert facts == [
+        ("coexisting", "wellon", None, "102"),
+        ("ocean_card", "ocean1", "gained", None),
+        ("ocean_card", "ocean2", "discarded", None),
+        ("eanautic_dive", "102", "101", None),
+    ]

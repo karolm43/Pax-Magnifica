@@ -1275,6 +1275,47 @@ function describeFact(
         ),
       };
     }
+    case "ocean_card": {
+      // Oceanbound (RULES.md 62.26): the ocean cards are public.
+      const card = fact.value ?? "";
+      const gained = fact.detail === "gained";
+      return {
+        key,
+        tone: gained ? "good" : "bad",
+        text: (
+          <>
+            {prefix}{gained ? "gained the ocean card " : "discarded the ocean card "}
+            <Named kind="planet" id={card} name={resolvePlanetName(card)} />
+          </>
+        ),
+      };
+    }
+    case "coexisting": {
+      const planet = fact.value ?? "";
+      return {
+        key,
+        tone: "info",
+        text: (
+          <>
+            {prefix}started coexisting on <Named kind="planet" id={planet} name={resolvePlanetName(planet)} />
+          </>
+        ),
+      };
+    }
+    case "eanautic_dive": {
+      const system = (position: string) => (
+        <Named kind="system" id={position} name={ctx.systemName(position)} systemText={ctx.systemHint(position)} />
+      );
+      return {
+        key,
+        tone: "info",
+        text: (
+          <>
+            {prefix}Eanautic dived from {system(fact.value ?? "")} home to {system(fact.detail ?? "")}
+          </>
+        ),
+      };
+    }
     case "planet_destroyed": {
       // Stellar Converter / The Silver Flame: the destroyed planet token lies there now.
       const planet = fact.value ?? "";

@@ -45,7 +45,7 @@ def potential_discount(state: GameState, registry: StaticDataRegistry, payer: st
     """Najwyższa możliwa zniżka badania płacącego: już przyznana + dostępne zdolności."""
     granted = technology.research_discount(state, payer)
     offered = max((fn(state, registry, payer) for fn in _discounts), default=0)
-    return granted + offered
+    return granted + offered + len(technology.cost_discounts(state, payer))
 
 
 def can_afford_trade_goods(
@@ -111,7 +111,7 @@ def gain_input(
     # Bez skipów i płatności: nic nie trzeba wyczerpywać.
     view.update(
         specialties={}, aida=False, relic_skips=[], infantry_skips=[], paid_skips=[], planets={},
-        compound_planets={},
+        compound_planets={}, grant_skips=[], cost_discounts=[],
     )
     view["gain"] = {
         "mandatory": True,
@@ -221,6 +221,7 @@ def resolve(
     tech_id = payload.get("tech")
     if tech_id is None:
         technology.consume_research_discount(state, player_id)  # niewykorzystana zniżka przepada
+        technology.consume_research_grants(state, player_id)
         return None
     if not isinstance(tech_id, str):
         raise ValueError("Choose a technology to research.")
@@ -237,6 +238,7 @@ def resolve(
     technology.pay_research(
         state, registry, player_id, int(ctx.get(COST_KEY, 0)), planets, trade_goods,
         skip_planets=plan.reserved_planets, trade_goods_only=trade_goods_only,
+        discounts=_str_list(payload.get("discounts")),
     )
     technology.apply_research(state, player_id, plan)
     return tech_id

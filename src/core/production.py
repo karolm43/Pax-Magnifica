@@ -599,6 +599,8 @@ def ready_planets(
         for planet_id, owner in system.planet_owners.items():
             if owner == player_id and planet_id not in exhausted:
                 result.append((planet_id, position))
+    if player is not None:  # ocean cards are spent like planet cards (RULES.md 62.26)
+        result += [(card, "") for card in player.ocean_cards if card not in exhausted]
     return result
 
 
@@ -621,6 +623,10 @@ def available_budget(
             if owner != player_id or planet_id in exhausted:
                 continue
             resources += pay_value(state, registry, planet_id, player_id)
+    resources += sum(
+        pay_value(state, registry, card, player_id)
+        for card in player.ocean_cards if card not in exhausted
+    )
     return resources + economy.spendable_trade_goods(state, player_id) * trade_good_value(
         state, player_id
     )

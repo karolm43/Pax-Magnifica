@@ -1,0 +1,223 @@
+/* The Deepwrought Scholarate board effects (RULES.md 62.26). `--tone` / `--fx-ms` come from the
+   hero layer, `--d` = per-system delay. */
+
+.pool,
+.tidePool {
+  opacity: 0;
+  animation: poolIn var(--fx-ms) ease var(--d, 0ms) both;
+}
+
+@keyframes poolIn {
+  0% { opacity: 0; scale: 0.3; }
+  18%, 70% { opacity: 1; scale: 1; }
+  100% { opacity: 0; scale: 1.15; }
+}
+
+.interfere,
+.collapse,
+.ripple,
+.surface {
+  fill: none;
+  stroke: rgb(var(--tone));
+  stroke-width: 2.5;
+  opacity: 0;
+}
+
+/* Two wave sources drift together and collapse into one point (3.2 s). */
+.interfere {
+  animation: interfere 3.2s ease-in calc(var(--d, 0ms) + var(--i) * 240ms) both;
+}
+
+@keyframes interfere {
+  0% { opacity: 0; scale: 0.2; translate: 0 0; }
+  30% { opacity: 0.95; }
+  75% { opacity: 0.7; scale: 2.4; translate: calc(var(--sx) * 0.5) 0; }
+  100% { opacity: 0; scale: 0.1; translate: var(--sx) 0; }
+}
+
+.standing,
+.swell {
+  fill: none;
+  stroke: rgb(var(--tone));
+  stroke-width: 2;
+  opacity: 0;
+  filter: drop-shadow(0 0 6px rgb(var(--tone)));
+}
+
+.standing {
+  animation: standing 3.2s ease-in-out calc(var(--d, 0ms) + var(--i) * 120ms) both;
+}
+
+@keyframes standing {
+  0% { opacity: 0; scale: 1 0.1; }
+  25% { opacity: 0.9; scale: 1 1; }
+  45% { scale: 1 -1; }
+  65% { scale: 1 1; }
+  85% { opacity: 0.8; scale: 1 -0.6; }
+  100% { opacity: 0; scale: 0.05 0.05; }
+}
+
+.superposed {
+  opacity: 0;
+  animation: superposed 3.2s ease-in-out var(--d, 0ms) both;
+}
+
+@keyframes superposed {
+  0% { opacity: 0; translate: 0 20px; }
+  30% { opacity: 0.45; translate: calc(var(--side) * 62px) 0; }
+  50% { opacity: 0.8; translate: calc(var(--side) * -40px) 0; }
+  70% { opacity: 0.55; translate: calc(var(--side) * 34px) 0; }
+  96% { opacity: 1; translate: 0 0; }
+  100% { opacity: 0; translate: 0 0; scale: 1.25; }
+}
+
+.card {
+  fill: rgb(6 30 52);
+  stroke: rgb(var(--tone));
+  stroke-width: 3;
+}
+
+.cardMark {
+  fill: rgb(var(--tone));
+}
+
+.collapse {
+  stroke: #fff;
+  stroke-width: 5;
+  animation: collapse 900ms ease-out calc(var(--d, 0ms) + 3.1s) both;
+}
+
+@keyframes collapse {
+  0% { opacity: 1; scale: 0.05; }
+  100% { opacity: 0; scale: 1.5; }
+}
+
+.shard {
+  fill: #dffcff;
+  stroke: rgb(var(--tone));
+  opacity: 0;
+  animation: shard 2.2s cubic-bezier(0.2, 0.7, 0.4, 1) calc(var(--d, 0ms) + 3.2s + var(--lag)) both;
+}
+
+@keyframes shard {
+  0% { opacity: 0; translate: 0 0; }
+  10% { opacity: 1; }
+  100% { opacity: 0; translate: 0 var(--dist); rotate: 220deg; }
+}
+
+.bubble {
+  fill: rgb(var(--tone) / 0.25);
+  stroke: #dffcff;
+  stroke-width: 1;
+  opacity: 0;
+  animation: bubble 1.8s ease-out calc(var(--d, 0ms) + 600ms + var(--lag)) both;
+}
+
+@keyframes bubble {
+  0% { opacity: 0; translate: 0 20px; }
+  25% { opacity: 0.95; }
+  100% { opacity: 0; translate: 0 -78px; scale: 1.5; }
+}
+
+.ripple {
+  animation: ripple 1.9s ease-out calc(var(--i) * 320ms) both;
+}
+
+@keyframes ripple {
+  0% { opacity: 0; scale: 0.1; }
+  20% { opacity: 1; }
+  100% { opacity: 0; scale: 1.25; }
+}
+
+.swell {
+  animation: swell 2.4s ease-in-out calc(300ms + var(--i) * 220ms) both;
+}
+
+@keyframes swell {
+  0% { opacity: 0; translate: -90px 0; }
+  40% { opacity: 0.9; }
+  100% { opacity: 0; translate: 90px 0; }
+}
+
+.whirl {
+  fill: none;
+  stroke: rgb(var(--tone));
+  stroke-width: 5;
+  stroke-linecap: round;
+  opacity: 0;
+  animation: whirl 1.7s ease-in both;
+}
+
+@keyframes whirl {
+  0% { opacity: 0; scale: 1.5; }
+  30% { opacity: 1; }
+  100% { opacity: 0; scale: 0.1; rotate: 460deg; }
+}
+
+.current {
+  fill: none;
+  stroke: rgb(var(--tone) / 0.8);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  filter: drop-shadow(0 0 8px rgb(var(--tone)));
+  animation: current 2.2s ease-in-out 700ms both;
+}
+
+@keyframes current {
+  0% { stroke-dashoffset: 100; opacity: 0; }
+  15% { opacity: 1; }
+  60% { stroke-dashoffset: 0; opacity: 0.9; }
+  100% { stroke-dashoffset: -100; opacity: 0; }
+}
+
+.traveller {
+  fill: #dffcff;
+  opacity: 0;
+  offset-rotate: 0deg;
+  animation: traveller 1.4s ease-in-out calc(800ms + var(--i) * 110ms) both;
+}
+
+@keyframes traveller {
+  0% { opacity: 0; offset-distance: 0%; }
+  20%, 80% { opacity: 1; }
+  100% { opacity: 0; offset-distance: 100%; }
+}
+
+.surface {
+  animation: ripple 1.4s ease-out calc(1.9s + var(--i) * 200ms) both;
+}
+
+.mechShape {
+  fill: rgb(var(--tone) / 0.85);
+  stroke: #fff;
+  stroke-width: 2;
+  opacity: 0;
+  animation: surfacing 1.5s ease-out 1.9s both;
+}
+
+@keyframes surfacing {
+  0% { opacity: 0; translate: 0 46px; scale: 0.6; }
+  45% { opacity: 1; translate: 0 -8px; scale: 1.1; }
+  80% { opacity: 1; translate: 0 0; scale: 1; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .interfere,
+  .standing,
+  .superposed,
+  .collapse,
+  .shard,
+  .bubble,
+  .ripple,
+  .swell,
+  .whirl,
+  .current,
+  .traveller,
+  .surface,
+  .mechShape {
+    animation: none;
+  }
+}
