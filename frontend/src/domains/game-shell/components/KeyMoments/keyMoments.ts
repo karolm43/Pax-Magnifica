@@ -121,6 +121,9 @@ export type KeyMoment =
       position: string;
       puppets: string[];
       replaced?: ReplacedTile[];
+      /** Orchestra only: the faction that flipped (`faction_flipped` detail -> value). */
+      from?: string;
+      to?: string;
     };
 
 /** Board effects of the Obsidian (`OBSIDIAN_BOARD_FX`). */
@@ -416,6 +419,7 @@ function obsidianMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
   const out: KeyMoment[] = [];
   const home = fx.find((f) => f.detail === "obsidian_orchestra");
   if (home?.value) {
+    const flip = a.facts.find((f) => f.type === "faction_flipped" && f.value);
     const replaced = a.facts
       .filter((f) => f.type === "tile_replaced" && f.value === home.value && f.detail?.includes(">"))
       .map((f) => ({ position: f.value ?? "", from: (f.detail ?? "").split(">")[0] }));
@@ -427,6 +431,9 @@ function obsidianMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
       position: home.value,
       puppets: fx.filter((f) => f.detail === "obsidian_marionette").map((f) => f.value ?? ""),
       ...(replaced.length > 0 ? { replaced } : {}),
+      // The portrait scene shows the old faction turning into the new one.
+      from: flip?.detail ?? "firmament",
+      to: flip?.value ?? "obsidian",
     });
   }
   for (const f of fx) {

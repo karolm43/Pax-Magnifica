@@ -14,7 +14,7 @@ const ctx: ActivityContext = {
 
 function renderFacts(facts: Activity["facts"]) {
   const activity = {
-    kind: "component",
+    kind: "misc",
     action: "faction-component.play",
     actor_id: "p1",
     target_id: null,

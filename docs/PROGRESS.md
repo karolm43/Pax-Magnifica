@@ -353,3 +353,17 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
   board FX `coil` (Sharsiss), `orchestra` (the home flips under the flash, marionette strings to puppets),
   `seethe`, `eternity` (Sharsiss Hollow) with sound cues.
 - Also fixed: a central-point violation in `keleres.py` (direct `active_effects` write from dc4bca00).
+
+## Firmament -> Obsidian: portrait scene (2026-12-01, RULES.md 62.30 / 64.4)
+
+- The Blade's Orchestra now opens with a full-screen scene like the hero moments: the Firmament's own
+  faction portrait (the violet galaxy behind the founders) holds the stage, then at the flash the image
+  cracks into black glass and the Obsidian portrait ignites underneath (the same figures before the burning
+  vortex). The copy flips with it - "The Firmament" -> "The Obsidian", the Puppets of the Blade ACTION ->
+  the orchestra's reveal, the faction quote swaps - and marionette strings drop onto the founders.
+- Then the existing `orchestra` board effect takes over unchanged (home tile flips under the flash, strings
+  to the puppeted homes). Seethe stays board-only. `firmamentFx` now carries `from` / `to` from the
+  `faction_flipped` fact (defaults `firmament` -> `obsidian`).
+- Tests: `firmamentFx.test.ts` (moment carries the portrait pair); also fixed the synthetic `ActivityKind`
+  in `describeActivity.firmament.test.tsx` (`"component"` -> `"misc"`, it was not a real backend kind and
+  broke `tsc`). Frontend only - no backend restart.

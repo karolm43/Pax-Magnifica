@@ -57,11 +57,21 @@ describe("Firmament / Obsidian board effects (RULES.md 62.30)", () => {
         position: "104",
         puppets: ["105", "106"],
         replaced: [{ position: "104", from: "96a" }],
+        from: "firmament",
+        to: "obsidian",
       },
     ]);
     // The home keeps showing the Firmament side until the flip under the flash.
     expect(coversForQueue(moments)).toEqual({ "104": "96a" });
     expect(OBSIDIAN_BOARD_FX.orchestra.revealAt).toBe(OBSIDIAN_BOARD_FX.orchestra.flashAt);
+  });
+
+  it("defaults to the Firmament -> Obsidian pair when the flip fact is missing", () => {
+    const [moment] = momentsForEntry(
+      entry([fact({ type: "obsidian_fx", player_id: "p1", value: "104", detail: "obsidian_orchestra" })]),
+      isHero,
+    );
+    expect(moment.kind === "obsidian" && [moment.from, moment.to]).toEqual(["firmament", "obsidian"]);
   });
 
   it("Seethe burns the chosen system", () => {

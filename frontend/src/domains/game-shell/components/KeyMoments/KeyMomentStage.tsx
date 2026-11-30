@@ -5,6 +5,8 @@ import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useDiceStage } from "@/domains/dice/diceStage";
 import { useSettingsStore } from "@/state/appStore";
 import { lookupCardLore } from "@/entities/lore/lookupLore";
+import { getFactionLore } from "@/entities/lore/factionLore";
+import { attribution, quoted } from "@/entities/lore/typography";
 import { getLeaderById } from "@/entities/lookup/leaders";
 import { breakthroughs } from "@/entities/data/breakthroughs";
 import { assetUrl } from "@/shared/assets/resolveAsset";
@@ -62,10 +64,14 @@ const DURATION: Record<KeyMoment["kind"], number> = {
   icon: 0, // The Icon: board effect only
   crimson: 0, // Crimson Rebellion (breaches, swap, Sundered, Sever): board effect only
   ralnel: 0, // Ral Nel (Survival Instinct, Miniaturization, Last Dispatch): board effect only
-  obsidian: 0, // The Obsidian (The Blade's Orchestra, Seethe): board effect only
+  obsidian: 0, // Seethe is board-only; The Blade's Orchestra sets its own length in `durationOf`
 };
 /** Wygaszanie sceny (zgodne z CSS `.leaving`). */
 const LEAVE_MS = 450;
+/** The Blade's Orchestra: the Firmament portrait ignites into the Obsidian one. */
+const OBSIDIAN_SCENE_MS = 5200;
+/** In that scene: the flash that cracks the Firmament and reveals the Obsidian. */
+const OBSIDIAN_FLASH_MS = 2400;
 /** Rzut d10 (np. na wejście Fracture) najpierw ląduje i chwilę widać wynik. */
 const DICE_READ_MS = 1400;
 /** Rzut z `gameState.tableRoll` startuje chwilę po wpisie feedu — dajemy mu czas pojawić się. */
@@ -140,6 +146,131 @@ function HeroScene({ moment, player }: { moment: Extract<KeyMoment, { kind: "her
       </div>
     </>
   );
+}
+
+/**
+ * Cracks of black glass over the Firmament portrait (viewBox 0 0 100 100, the vortex sits
+ * around 20 % / 38 % of the frame). Fixed — everybody sees the same shatter.
+ */
+const OBSIDIAN_CRACKS = [
+  "M 20 38 L 12 30 L 14 21",
+  "M 20 38 L 27 29 L 34 31",
+  "M 20 38 L 9 39 L 3 46",
+  "M 20 38 L 31 40 L 38 47",
+  "M 20 38 L 16 49 L 19 59",
+  "M 20 38 L 25 47 L 23 56",
+  "M 20 38 L 15 34 L 8 35",
+  "M 20 38 L 29 34 L 36 26",
+  "M 20 38 L 24 43 L 33 44",
+  "M 20 38 L 13 43 L 6 41",
+];
+
+/**
+ * The Blade's Orchestra (RULES.md 62.30): the Firmament's own portrait is on stage — the
+ * violet galaxy behind the cloaked founders — until the flash cracks it into black glass and
+ * the Obsidian portrait ignites underneath (the same figures before a burning vortex). The
+ * copy flips with it: "The Firmament" becomes "The Obsidian", the ACTION text becomes the
+ * orchestra's reveal, and marionette strings drop onto the founders. Then the board effect
+ * (home tile flip + strings to the puppeted homes) takes over.
+ */
+function ObsidianScene({
+  moment,
+  player,
+}: {
+  moment: Extract<KeyMoment, { kind: "obsidian" }>;
+  player: ActivityPlayer | undefined;
+}) {
+  const { data: factions } = useFactions();
+  const fromId = moment.from ?? "firmament";
+  const toId = moment.to ?? "obsidian";
+  const factionOf = (id: string) =>
+    factions?.find((f) => f.id === id) ?? ({ id, leaders: [] } as unknown as FactionInfo);
+  const [figureCx, setFigureCx] = useState<number | null>(null);
+  const [flipped, setFlipped] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setFlipped(true), OBSIDIAN_FLASH_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const lore = getFactionLore(flipped ? toId : fromId);
+  const quote = lore?.quote?.trim().replace(/^["“”„«»]+|["“”„«»]+$/g, "").trim();
+  const author = lore?.quoteAuthor?.trim().replace(/^[—–-]\s*/, "");
+  const frame = figureCx !== null ? ({ "--figure-cx": `${figureCx}px` } as CSSProperties) : undefined;
+  return (
+    <>
+      <div className={styles.obsidianGlow} />
+      <div className={styles.obsidianPortraitZone} style={frame}>
+        {/* The Obsidian waits underneath (measured for the copy's left edge), revealed at the flash. */}
+        <div className={styles.obsidianTo}>
+          <FactionPortraitLayer faction={factionOf(toId)} onFigureCenter={setFigureCx} softEdge />
+        </div>
+        <div className={styles.obsidianFrom}>
+          <FactionPortraitLayer faction={factionOf(fromId)} softEdge />
+        </div>
+        <div className={styles.obsidianFlash} />
+        <svg
+          className={styles.obsidianCracks}
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          {OBSIDIAN_CRACKS.map((d, i) => (
+            <path
+              key={i}
+              d={d}
+              pathLength={100}
+              vectorEffect="non-scaling-stroke"
+              style={{ "--i": i } as CSSProperties}
+            />
+          ))}
+        </svg>
+        <svg
+          className={styles.obsidianStrings}
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <line className={styles.obsidianBar} x1="7" y1="13" x2="37" y2="13" vectorEffect="non-scaling-stroke" />
+          <line x1="12" y1="13" x2="11" y2="64" vectorEffect="non-scaling-stroke" />
+          <line x1="20" y1="13" x2="19" y2="59" vectorEffect="non-scaling-stroke" />
+          <line x1="28" y1="13" x2="29" y2="62" vectorEffect="non-scaling-stroke" />
+          <line x1="34" y1="13" x2="35" y2="60" vectorEffect="non-scaling-stroke" />
+        </svg>
+      </div>
+      <div className={styles.heroCopy} style={frame}>
+        <div key={flipped ? "obsidian" : "firmament"} className={styles.obsidianCopySwap}>
+          <span className={styles.eyebrow}>
+            {flipped ? "The Blade's Orchestra" : "Puppets of the Blade"}
+          </span>
+          <h2 className={styles.heroName}>{flipped ? "The Obsidian" : "The Firmament"}</h2>
+          <span className={styles.heroTitle}>
+            {flipped ? "The Blade Revealed" : "No More Emperors"}
+          </span>
+          <span className={styles.rule} />
+          <span className={styles.ability}>
+            {flipped ? "Every puppet, revealed" : "Purge the Firmament"}
+          </span>
+          <p className={styles.abilityText}>
+            {flipped
+              ? "Every plot card in play is revealed. Each player with a token on a revealed plot is a puppet of the Obsidian."
+              : "Purge The Firmament's faction sheet, leaders, planet cards, and promissory note. Then, gain all of the faction components for The Obsidian."}
+          </p>
+          {quote && (
+            <p className={styles.heroLore}>
+              {quoted(quote)}
+              {author ? ` ${attribution(author)}` : ""}
+            </p>
+          )}
+        </div>
+        <Who player={player} id={moment.player} />
+      </div>
+    </>
+  );
+}
+
+/** Scena (ms) — the Obsidian flip has its own portrait scene, other board moments have none. */
+function durationOf(moment: KeyMoment): number {
+  if (moment.kind === "obsidian" && moment.fx === "orchestra") return OBSIDIAN_SCENE_MS;
+  return DURATION[moment.kind];
 }
 
 /** Szczelina przez cały ekran (łamana) — rysowana kreską, z poświatą. */
@@ -421,8 +552,8 @@ function RalNelCaption({
 const OBSIDIAN_CAPTION: Record<ObsidianFx, { eyebrow: string; title: string; text: string }> = {
   orchestra: {
     eyebrow: "The Blade's Orchestra",
-    title: "The Firmament becomes the Obsidian",
-    text: "The home system flips and every plot card is revealed",
+    title: "The puppets take the stage",
+    text: "Every plot is revealed · marionette strings to each puppeted home",
   },
   seethe: {
     eyebrow: "Seethe",
@@ -550,10 +681,12 @@ export function KeyMomentStage() {
       } else if (busy > 0 && waited < DICE_MAX_WAIT_MS) {
         timer = window.setTimeout(tryStart, Math.min(busy, 400));
       } else {
-        const boardOnly = [
-          "converter", "wormhole", "tether", "tide", "dive", "galvanize", "icon", "crimson", "ralnel",
-          "obsidian",
-        ].includes(current.kind);
+        const boardOnly =
+          current.kind === "obsidian"
+            ? current.fx !== "orchestra"
+            : [
+                "converter", "wormhole", "tether", "tide", "dive", "galvanize", "icon", "crimson", "ralnel",
+              ].includes(current.kind);
         setShown(boardOnly ? "board" : "on");
       }
     };
@@ -592,7 +725,7 @@ export function KeyMomentStage() {
     if (!current || shown === "wait") return;
     const next = () => setQueue((cur) => cur.slice(1));
     let timer: number;
-    if (shown === "on") timer = window.setTimeout(() => setShown("leaving"), DURATION[current.kind]);
+    if (shown === "on") timer = window.setTimeout(() => setShown("leaving"), durationOf(current));
     else if (shown === "leaving")
       timer = window.setTimeout(() => (recipe ? setShown("board") : next()), LEAVE_MS);
     else timer = window.setTimeout(next, recipe?.ms ?? 0);
@@ -767,8 +900,12 @@ export function KeyMomentStage() {
     case "icon":
     case "crimson":
     case "ralnel":
-    case "obsidian":
       return null; // od razu plansza (`board`)
+    case "obsidian":
+      // The Blade's Orchestra gets the faction portraits; Seethe stays board-only.
+      if (current.fx !== "orchestra") return null;
+      scene = <ObsidianScene moment={current} player={player} />;
+      break;
   }
   return (
     <div
