@@ -18,7 +18,7 @@ Older, completed blocks (Phase 1 → B17 Nekro, 2026-11-28) are in `PROGRESS_ARC
 | E3 | Tactical action (activation, batched movement, flight replay, Space Cannon, combat, invasion, production) | ✅ completed |
 | E4 | Component control (exhaust/refresh) + RMB menu | ✅ completed |
 | S | Strategy cards 1–8: primary + secondary (`core/strategy_cards/`) | ✅ completed |
-| E8 | REFEREE engine: rule validation + timing windows (T1–T9 + reaction pacing, AFK decay, component mutes) | 🔧 in progress (0 open ruling gaps, 0 unemitted discrete events; `unit.galvanized` waits for B23) |
+| E8 | REFEREE engine: rule validation + timing windows (T1–T9 + reaction pacing, AFK decay, component mutes) | 🔧 in progress (0 open ruling gaps, 0 unemitted discrete events) |
 | C | Central points C1–C9 (architecture guard) | ✅ completed |
 | H1–H3 | Hooks: registry, MODIFY/PERMIT/FORBID points, coverage report (454 hooks) | ✅ completed |
 | H1b | Reactions with rewind: hold-play (Sabotage) + hold-rewind (HOLD) | ✅ (RULES.md 53.6, 53.7) |
@@ -31,39 +31,13 @@ Older, completed blocks (Phase 1 → B17 Nekro, 2026-11-28) are in `PROGRESS_ARC
 | QA | pytest-xdist/testmon, ruff, mypy --strict, E2E Playwright (solo + host/guest), ruling coverage guard | ✅ |
 
 **Next steps (order):**
-1. **Remaining factions (7):** Nekro, Keleres (Wave 3) → Deepwrought, Last Bastion, Crimson Rebellion, Ral Nel, Firmament/Obsidian (Wave 4).
+1. **Remaining factions (4):** Crimson Rebellion, Ral Nel, Firmament/Obsidian (Wave 4).
 2. **AI Bot (`docs/bot/PLAN.md`):** B4 (`arena`) → B5 (`legal_actions` for tactical action, combat, action cards) → B6 (`fast` state) → algorithms (evaluation, combat MC, RHEA).
 3. **Gaps & audit:** ruling debt (`tests/rulings_debt.json`); `rulings_status.json` has 0 `gap` entries and `OKNA_CZASOWE.md` 0 unemitted discrete events (2026-11-30).
 4. **Deferred (user decision 2026-11-27 — not doing for now):** Galactic Events (0/20), Absol agendas (13+60), general binding deals, hyperlanes, global `cannot` arbitration / interleaved `REACTION` offers.
 
 > Full history of completed blocks with details: `PROGRESS_ARCHIWUM.md`.
 
-
-## UI: even decision-window option tiles
-
-- One tile grid (`DecisionFields.module.css` `.tiles`, also used by `PaymentTiles`): tiles fill the whole
-  row (`auto-fit`, min 180px), equal row height, min-height 56px.
-- The ⓘ / "show on map" buttons sit vertically centred at the right edge instead of the top corner.
-
-## Four more assumptions confirmed (2026-11-28)
-
-- Docs only: turn-end boost resolves on acceptance (R54 54.15 f), tile `112` as Mecatol with Thunder's Edge (R02),
-  Ion Storm and JR-XS455-O kept as implemented (R63 63.5, R59) marked as user decisions.
-
-## Contradictions with tirules, batch 1: cards, laws, traits (2026-11-28)
-
-- Stale entries removed: Ion Storm in an entropic scar (already discarded, R01) and Skilled Retreat token source (R53).
-- Book of Latvinia: the Nekro must take both picks (six command tokens, zero technologies — C_relics book-of-latvinia/3).
-- Signal Jamming may target a player who already has a token in the system; central
-  `command_tokens.place_on_board_from_reinforcements` leaves the token in reinforcements and returns `False`
-  (R_command_tokens rules-reference/6).
-- Neutral supply limits: central `board_reinforcements.place_neutral` (Pirate Contract, Pirate Fleet, Mercenary
-  Contract) places only what is left (R_neutral_units notes/11; ⚠️ ASSUMPTION: standard plastic limits).
-- Articles of War: central `rules_hooks.effective_unit` strips data abilities of mechs (Bombardment, Space Cannon,
-  PRODUCTION, AFB, Planetary Shield); cost and combat values stay (C_agendas articles-of-war/1).
-- Attachment traits (Terraform) now reach every trait reader: invasion explore flag, L1Z1X/Saar/Naaz/Xxcha hooks,
-  Crown of Emphidia, technology actions (F_ul terraform/4).
-- Tests: `test_action_cards_board.py`, `test_rulings_agendas.py`, `test_rulings_nekro.py`, `test_titans.py`.
 
 ## Contradictions with tirules, batch 2: exploration, combat, relics, elimination (2026-11-29)
 
@@ -442,3 +416,25 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
 - **Tests:** all 20 rulings in `tests/rulings_general/test_rulings_strategy_te.py`; `R_construction`
   and `R_warfare` removed from `rulings_debt.json` (`GENERAL_DEBT_LIMIT` 89 → 87).
 - New state field `turn_ended_early` — restart the backend.
+
+## B23 Last Bastion (2026-11-30, RULES.md 62.27)
+
+- **Galvanize (central, `core/galvanize.py`):** `SystemState.galvanized_units` (shape of `damaged_units`), supply
+  7 owned through the Galvanize ability (hook `galvanize.tokens`); tokens move with their units and return when the
+  unit leaves the board (`unit_ops`); +1 die for combat, AFB, SPACE CANNON and BOMBARDMENT groups; event
+  `unit.galvanized` emitted (last deferred event gone). `UNIT_DESTROYED` ctx carries `galvanized`.
+- **Faction module `hooks/factions/bastion.py`:** Liberate (now / after exploring choice; captured planets are
+  exhausted BEFORE "after you gain control" abilities - `control.set_planet_control(exhausted=)`), Phoenix Standard,
+  Proxima Targeting VI (`bombardment.cancel_hits`, `combat_bombardment.fixed_roll`, round-start hit assignment
+  `battle.add_round_start_hits`), Helios V1/V2 (`planet.resource_bonus` in `planet_stats`), The Egeiro, A3 Valiance,
+  Dame Briar (cooperative pull), Nip and Tuck (`action_cards.sabotage_immune`, `technology.assimilator_protected`),
+  Lyra Keen (table roll; waits for the opponent's assignment - ruling 5), Raise the Standard (new end-of-combat
+  reaction window), The Icon (map pick; limits wait while it is pending - `limits.defer_while_offered`).
+- **UI:** map galvanize badges from web-data `unitStates`, token supply `galvanizeTokensReinf`; Activity facts
+  `galvanized` / `icon_rally`; board FX `apollo` (hero), `galvanize`, `icon` (`BastionFxMarks.tsx`).
+- **Tests:** `tests/factions/test_bastion.py` (every F_bastion ruling + card sentence), `test_flows_bastion.py`
+  (8 interactive components), `test_activity.py`, `test_timing_emissions.py`, frontend `bastionFx.test.ts`,
+  `BastionFxMarks.test.tsx`, `describeActivity.bastion.test.tsx`.
+- ⚠️ Assumptions for the user (RULES.md 62.27): identical units are counts (plain units die first, galvanized move
+  first); Proxima "identical roll" = second independent roll; Apollo needs a printed combat value. Gap: Jol-Nar
+  commander rerolls are not offered for the Proxima roll. New state fields - restart the backend.

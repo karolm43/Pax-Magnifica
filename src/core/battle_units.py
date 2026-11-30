@@ -11,6 +11,7 @@ from typing import Any
 
 from src.core import (
     entropic_scar,
+    galvanize,
     rules_hooks,
     ship_roles,
 )
@@ -75,12 +76,23 @@ class CombatUnit:
     # One group spread over several zones (The Alastor: ground forces in space AND on planets
     # fighting as ships): ``((zone, count), ...)``; empty = all in ``zone`` / the combat zone.
     zones: tuple[tuple[str, int], ...] = ()
+    # Galvanized units of the group: each rolls 1 additional die for combat rolls and unit
+    # abilities (AFB) - RULES.md 62.27.
+    galvanized: int = 0
+
+    @property
+    def galvanized_dice(self) -> int:
+        """Additional dice of the group's galvanized units (never more than its units)."""
+        return max(0, min(self.galvanized, self.count))
 
     @property
     def total_dice(self) -> int:
         if self.champion_hits_on is not None and self.count > 0:
-            return (self.count - 1) * self.dice_per_unit + self.champion_dice + self.bonus_dice
-        return self.count * self.dice_per_unit + self.bonus_dice
+            return (
+                (self.count - 1) * self.dice_per_unit + self.champion_dice + self.bonus_dice
+                + self.galvanized_dice
+            )
+        return self.count * self.dice_per_unit + self.bonus_dice + self.galvanized_dice
 
     @property
     def sustainable(self) -> int:
@@ -227,6 +239,10 @@ def combat_units(
             sum(min(damaged_count(system, z, player_id, base_type), n) for z, n in zones)
             if zones else damaged_count(system, unit_zone, player_id, base_type)
         )
+        group_galvanized = (
+            sum(min(galvanize.count(system, z, player_id, base_type), n) for z, n in zones)
+            if zones else galvanize.count(system, unit_zone, player_id, base_type)
+        )
         # Repaired after SUSTAIN DAMAGE in this window (Dynamo): no second use (dynamo 1).
         spent = min(count - group_damaged,
                     sustain_spent(state, position, unit_zone, player_id, base_type))
@@ -263,6 +279,7 @@ def combat_units(
                 zone=unit_zone if unit_zone != zone else "",
                 spent=spent,
                 zones=zones if len(zones) > 1 or (zones and zones[0][0] != zone) else (),
+                galvanized=min(group_galvanized, count),
                 **_champion_fields(
                     champion, unit.sustain_damage, no_sustain, group_damaged + spent, scar
                 ),

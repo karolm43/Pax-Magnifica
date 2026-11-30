@@ -56,9 +56,9 @@ Klasyfikacja to HEURYSTYKA po słowach kluczowych; wszystko, co nie dostało zda
 | `component.readied` | Komponent odświeżony. | 0 | — | — | `agenda_phase._ready_all_planets, exhaust.ready_leader` |
 | `component.exhausted` | Komponent (np. agent) wyczerpany. | 1 | after×1 | technologies×1 | `faction_components.pay_cost, leaders.exhaust_announced` |
 | `combat.hits_produced` | Trafienia wyprodukowane przeciw graczowi. | 1 | when×1 | relics×1 | `battle._hits_produced` |
-| `unit.galvanized` | Jednostka galvanize. | 1 | when×1 | abilities×1 | — (odroczone: B23 Last Bastion (brak mechaniki galvanize w silniku)) |
+| `unit.galvanized` | Jednostka galvanize. | 1 | when×1 | abilities×1 | `galvanize.galvanize` |
 | `unit.coexist` | Jednostki zaczynają współistnieć na planecie. | 1 | when×1 | abilities×1 | `coexistence.choose` |
-| `production.used` | Jednostki użyły PRODUCTION. | 10 | when×9, after×1 | action_cards×5, leaders×3, technologies×2 | `production.produce` |
+| `production.used` | Jednostki użyły PRODUCTION. | 9 | when×8, after×1 | action_cards×4, leaders×3, technologies×2 | `production.produce` |
 | `production.units_produced` | Jednostki wyprodukowane. | 12 | when×11, after×1 | leaders×6, breakthroughs×3, technologies×2, abilities×1 | `production.produce` |
 | `planet.control_gained` | Gracz zdobył kontrolę nad planetą. | 8 | when×4, after×4 | abilities×3, action_cards×2, leaders×1, technologies×1, breakthroughs×1 | `control.set_planet_control` |
 | `planet.control_lost` | Gracz stracił kontrolę nad planetą. | 0 | — | — | `control.set_planet_control` |
@@ -89,13 +89,13 @@ Klasyfikacja to HEURYSTYKA po słowach kluczowych; wszystko, co nie dostało zda
 | `agenda.law_discarded` | Prawo zdjęte z gry. | 0 | — | — | `agenda_phase.remove_law` |
 | `any_time` | Dowolna chwila („at any time”). | 8 | any×8 | leaders×8 | — (okno bez zdarzenia: „at any time” = Boosts / „Available now” / akcje dostępne zawsze (``core/boosts``, ``timing_view``)) |
 
-Zdarzeń zdefiniowanych: **70**, emitowanych przez silnik: **64**. Potrzebne komponentom, a jeszcze nie emitowane: **0**.
+Zdarzeń zdefiniowanych: **70**, emitowanych przez silnik: **65**. Potrzebne komponentom, a jeszcze nie emitowane: **0**.
 
 Nieemitowane, ale potrzebne: —
 
 Okna bez zdarzenia (celowo bez `triggers.fire`): `any_time`, `state.condition`
 
-Odroczone (czekają na mechanikę): `unit.galvanized`
+Odroczone (czekają na mechanikę): —
 
 ## 2a. Osiągalność: czy komponent wyskakuje graczowi
 
@@ -111,20 +111,20 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 |---|---:|---:|---|
 | `tactical.system_activated` · after | 29 | 1 | Survival Instinct |
 | `agenda.revealed` · after | 17 | 0 |  |
-| `combat.round` · start | 15 | 1 | Proxima Targeting VI |
+| `combat.round` · start | 16 | 0 |  |
 | `combat` · start | 13 | 0 |  |
 | `turn` · start | 11 | 1 | Neural Parasite (Obsidian) |
-| `production.units_produced` · when | 8 | 3 | "A Tall Stranger", Homesick Phantom, The Icon |
+| `production.units_produced` · when | 9 | 2 | "A Tall Stranger", Homesick Phantom |
 | `tactical.ships_moved` · after | 10 | 1 | Call of the Void |
 | `agenda.revealed` · when | 10 | 0 |  |
 | `component.gained` · when | 9 | 1 | Planesplitter (Firmament) |
-| `production.used` · when | 9 | 0 |  |
-| `any_time` · any | 5 | 3 | Aroz Hollow, Captain Aroz, Nip and Tuck |
+| `any_time` · any | 6 | 2 | Aroz Hollow, Captain Aroz |
 | `combat.hits_assigned` · before | 8 | 0 |  |
-| `unit.destroyed` · when | 1 | 6 | ???\_NULL\_REFERENCE\_???, Dame Briar, F.S.S. Orlando, Lyra Keen, Subatomic Splicer, Vos Hollow |
+| `production.used` · when | 8 | 0 |  |
+| `unit.destroyed` · when | 3 | 4 | ???\_NULL\_REFERENCE\_???, F.S.S. Orlando, Subatomic Splicer, Vos Hollow |
 | `tactical.system_activated` · when | 5 | 1 | Incursion |
 | `combat.won` · after | 5 | 0 |  |
-| `combat` · end | 1 | 4 | "Total Mystery", Ahk Siever, Exile II, Phoenix Standard |
+| `combat` · end | 2 | 3 | "Total Mystery", Ahk Siever, Exile II |
 | `phase` · during [phase=action] | 4 | 1 | Data Skimmer |
 | `phase` · start [phase=status] | 3 | 2 | Neural Parasite (Firmament), The Reaping |
 | `turn` · end | 5 | 0 |  |
@@ -133,7 +133,7 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 | `game.setup` · during | 4 | 0 |  |
 | `phase` · start [phase=strategy] | 4 | 0 |  |
 | `planet.control_gained` · after | 4 | 0 |  |
-| `planet.control_gained` · when | 3 | 1 | Liberate |
+| `planet.control_gained` · when | 4 | 0 |  |
 | `unit.ability_used` · when [ability=roll] | 4 | 0 |  |
 | `agenda.votes_cast` · when | 3 | 0 |  |
 | `combat.roll` · after | 3 | 0 |  |
@@ -224,14 +224,14 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 | `unit.ability_used` · when [ability=afb] | 1 | 0 |  |
 | `unit.coexist` · when | 1 | 0 |  |
 | `unit.destroyed` · after [1/combat] | 1 | 0 |  |
-| `unit.galvanized` · when | 0 | 1 | Galvanize |
+| `unit.galvanized` · when | 1 | 0 |  |
 
 ## 3. Rodzaje komponentów wg kategorii
 
 | Kategoria | akcja komponentu | reakcja w oknie | przy zdobyciu | efekt trwały | efekt ciągły | wynik agendy | razem |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | abilities | 5 | 51 | 0 | 0 | 17 | 0 | 73 |
-| action_cards | 42 | 101 | 0 | 0 | 0 | 0 | 143 |
+| action_cards | 42 | 100 | 0 | 0 | 0 | 0 | 142 |
 | agendas | 0 | 0 | 0 | 0 | 0 | 63 | 63 |
 | breakthroughs | 5 | 20 | 3 | 0 | 3 | 0 | 31 |
 | explores | 23 | 2 | 0 | 0 | 55 | 0 | 80 |
@@ -1037,7 +1037,7 @@ Dla każdej frakcji komponenty z oknem (reakcja/akcja/przy zdobyciu) i efekty ci
 | `action_cards:infiltrate` | Infiltrate | `planet.control_gained` · when | base | Replace each PDS and space dock that is on that planet with a matching unit from your reinforcements. |
 | `action_cards:reparations` | Reparations | `planet.control_gained` · after | base | Exhaust 1 planet that player controls and ready 1 planet you control. |
 
-### `production.used` (5)
+### `production.used` (4)
 
 | Komponent | Nazwa | Okno | Źródło | Tekst |
 |---|---|---|---|---|
@@ -1045,7 +1045,6 @@ Dla każdej frakcji komponenty z oknem (reakcja/akcja/przy zdobyciu) i efekty ci
 | `action_cards:war_machine2` | War Machine | `production.used` · when | codex1 | Apply +4 to the total PRODUCTION value of your units and reduce the combined cost of the produced units by 1. |
 | `action_cards:war_machine3` | War Machine | `production.used` · when | codex1 | Apply +4 to the total PRODUCTION value of your units and reduce the combined cost of the produced units by 1. |
 | `action_cards:war_machine4` | War Machine | `production.used` · when | codex1 | Apply +4 to the total PRODUCTION value of your units and reduce the combined cost of the produced units by 1. |
-| `action_cards:war_machinell` | War Machine | `production.used` · when | codex1 | Apply +4 to the total PRODUCTION value of your units and reduce the combined cost of the produced units by 1. |
 
 ### `strategy.action` (1)
 

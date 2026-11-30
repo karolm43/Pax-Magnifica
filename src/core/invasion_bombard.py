@@ -14,6 +14,7 @@ from src.core import (
     entropic_scar,
     exploration,
     extra_dice,
+    galvanize,
     rules_hooks,
     triggers,
 )
@@ -156,6 +157,7 @@ def bombard_groups(state: GameState, registry: StaticDataRegistry) -> list[Bomba
                 count=count,
                 hits_on=unit.bombard_hits_on,
                 dice_per_unit=unit.bombard_die_count or 1,
+                galvanized=galvanize.of_type(system, invasion.attacker, bt),
             )
         )
     return groups
@@ -188,6 +190,21 @@ def ground_bombarders(
             if units.get(bt, 0) > 0:
                 found[bt] = found.get(bt, 0) + units[bt]
     return found
+
+
+def cancelled_hits(
+    state: GameState, planet: str, defender: str | None, position: str, hits: int
+) -> int:
+    """BOMBARDMENT hits against ``defender``'s ground forces on ``planet`` cancelled by the
+    defender's abilities (hook ``bombardment.cancel_hits`` - Proxima Targeting VI: 1 per galvanized
+    unit present). Applied AFTER hit multipliers (F_bastion proxima-targeting-vi/1)."""
+    if not defender or defender not in state.players or hits <= 0:
+        return 0
+    cancel = rules_hooks.modify(
+        rules_hooks.POINT_BOMBARDMENT_CANCEL_HITS, state, defender, 0,
+        {"planet": planet, "position": position},
+    )
+    return max(0, min(hits, cancel))
 
 
 def plasma_bombard_dice(state: GameState) -> int:
@@ -278,12 +295,17 @@ def bombard(
     else:
         picks = dict(extra_picks or {})
     extra_by_item = extra_dice.assign(sources, live, picks)
+    # Galvanized units roll 1 additional die (RULES.md 62.27): they go with the first assignments
+    # of their type (identical units are counts).
+    galvanized_left = {bt: min(g.galvanized, g.count) for bt, g in groups.items()}
     for item in assignments:
         if item.count <= 0:
             continue
         group = groups[item.base_type]
         bonus = extra_by_item.pop(item.key, 0)
-        rolled, dice = roll_dice(rolled, item.count * group.dice_per_unit + bonus)
+        charged = min(item.count, galvanized_left.get(item.base_type, 0))
+        galvanized_left[item.base_type] = galvanized_left.get(item.base_type, 0) - charged
+        rolled, dice = roll_dice(rolled, item.count * group.dice_per_unit + bonus + charged)
         modifier = bombard_modifier(state, item.planet)
         # Hook MODIFY: mnożnik trafień bombardowania (X-89 ΩΩ: podwójne trafienia).
         hits = count_hits([d + modifier for d in dice], group.hits_on) * rules_hooks.modify(
@@ -321,6 +343,9 @@ def bombard(
     for key, entry in by_planet.items():
         planet = str(entry["planet"])
         defender = entry["target"]
+        cancelled = cancelled_hits(new_state, planet, defender, inv.position, entry["hits"])
+        if cancelled:
+            entry["hits"] -= cancelled
         inv.log.append(
             {
                 "phase": "BOMBARDMENT",
@@ -331,6 +356,7 @@ def bombard(
                 "hits": entry["hits"],
                 "losses": {},
                 "sustained": {},
+                **({"cancelled": cancelled} if cancelled else {}),
             }
         )
         if defender is not None and entry["hits"] > 0:

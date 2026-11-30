@@ -1342,6 +1342,45 @@ function describeFact(
         ),
       };
     }
+    case "galvanized": {
+      // Galvanize (Last Bastion, RULES.md 62.27): tokens beneath units - they roll 1 more die.
+      const zone = fact.detail ?? "space";
+      const where = fact.position ?? "";
+      return {
+        key,
+        tone: "good",
+        text: (
+          <>
+            {prefix}
+            {delta || 1} {resolveUnitName(fact.value ?? "")} galvanized{" "}
+            {zone === "space" ? (
+              <>
+                in <Named kind="system" id={where} name={ctx.systemName(where)} systemText={ctx.systemHint(where)} />
+              </>
+            ) : (
+              <>
+                on <Named kind="planet" id={zone} name={resolvePlanetName(zone)} />
+              </>
+            )}
+          </>
+        ),
+      };
+    }
+    case "icon_rally": {
+      // The Icon (Last Bastion breakthrough): the produced ships were placed in another system.
+      const system = (position: string) => (
+        <Named kind="system" id={position} name={ctx.systemName(position)} systemText={ctx.systemHint(position)} />
+      );
+      return {
+        key,
+        tone: "info",
+        text: (
+          <>
+            {prefix}rallied the ships produced in {system(fact.value ?? "")} to {system(fact.detail ?? "")}
+          </>
+        ),
+      };
+    }
     case "planet_destroyed": {
       // Stellar Converter / The Silver Flame: the destroyed planet token lies there now.
       const planet = fact.value ?? "";

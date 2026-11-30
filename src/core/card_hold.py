@@ -83,6 +83,16 @@ def cannot_be_canceled(state: GameState, player_id: str, card_id: str) -> bool:
     return rules_hooks.cannot_verdict(rules_hooks.POINT_ACTION_CARD_RESOLVES, state, ctx) is True
 
 
+def sabotage_immune(state: GameState, player_id: str, card_id: str) -> bool:
+    """Whether "Sabotage" cannot cancel ``player_id``'s action card (Nip and Tuck - PERMIT
+    ``action_cards.sabotage_immune``, RULES.md 62.27); other cancels still work (F_bastion
+    nip-and-tuck/1)."""
+    return player_id in state.players and rules_hooks.permits(
+        rules_hooks.POINT_ACTION_CARD_SABOTAGE_IMMUNE, state, player_id,
+        {"player": player_id, "card": card_id},
+    )
+
+
 def eligible_players(state: GameState, player_id: str, card_id: str) -> list[str]:
     """Inni gracze z >=1 kartą akcji w ręce (kolejność przy stole), gdy okno hold ma sens, oraz
     gracze anulujący bez karty (:func:`cancellers`).
@@ -95,6 +105,8 @@ def eligible_players(state: GameState, player_id: str, card_id: str) -> list[str
     free = cancellers(state, player_id, card_id)
     if is_sabotage(card_id) or not sabotage_possible(state):
         return free
+    if sabotage_immune(state, player_id, card_id):
+        return free  # only cancels that are not "Sabotage" (Instinct Training, Watcher)
     return [
         pid
         for pid in _seating(state)

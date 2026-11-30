@@ -7325,3 +7325,29 @@ those files), ruff, mypy; frontend `tsc`, eslint (changed files), vitest (62 fil
 - The follow-up conditions now require the exhauster (`ctx["player"] == player_id`): T'ro (Sardakk),
   Acamar (Empyrean), Field Marshal Mercer (Nomad).
 - Test: `tests/factions/test_flows_yssaril.py::test_ssruu_copy_of_tro_places_infantry_once`.
+
+## UI: even decision-window option tiles
+
+- One tile grid (`DecisionFields.module.css` `.tiles`, also used by `PaymentTiles`): tiles fill the whole
+  row (`auto-fit`, min 180px), equal row height, min-height 56px.
+- The ⓘ / "show on map" buttons sit vertically centred at the right edge instead of the top corner.
+
+## Four more assumptions confirmed (2026-11-28)
+
+- Docs only: turn-end boost resolves on acceptance (R54 54.15 f), tile `112` as Mecatol with Thunder's Edge (R02),
+  Ion Storm and JR-XS455-O kept as implemented (R63 63.5, R59) marked as user decisions.
+
+## Contradictions with tirules, batch 1: cards, laws, traits (2026-11-28)
+
+- Stale entries removed: Ion Storm in an entropic scar (already discarded, R01) and Skilled Retreat token source (R53).
+- Book of Latvinia: the Nekro must take both picks (six command tokens, zero technologies — C_relics book-of-latvinia/3).
+- Signal Jamming may target a player who already has a token in the system; central
+  `command_tokens.place_on_board_from_reinforcements` leaves the token in reinforcements and returns `False`
+  (R_command_tokens rules-reference/6).
+- Neutral supply limits: central `board_reinforcements.place_neutral` (Pirate Contract, Pirate Fleet, Mercenary
+  Contract) places only what is left (R_neutral_units notes/11; ⚠️ ASSUMPTION: standard plastic limits).
+- Articles of War: central `rules_hooks.effective_unit` strips data abilities of mechs (Bombardment, Space Cannon,
+  PRODUCTION, AFB, Planetary Shield); cost and combat values stay (C_agendas articles-of-war/1).
+- Attachment traits (Terraform) now reach every trait reader: invasion explore flag, L1Z1X/Saar/Naaz/Xxcha hooks,
+  Crown of Emphidia, technology actions (F_ul terraform/4).
+- Tests: `test_action_cards_board.py`, `test_rulings_agendas.py`, `test_rulings_nekro.py`, `test_titans.py`.

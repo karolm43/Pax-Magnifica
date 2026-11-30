@@ -65,7 +65,21 @@ export type KeyMoment =
       card: string | null;
     }
   /** Eanautic returns to its home system (RULES.md 62.26). */
-  | { kind: "dive"; seq: number; player: string | null; from: string; to: string };
+  | { kind: "dive"; seq: number; player: string | null; from: string; to: string }
+  /**
+   * Galvanize tokens placed beneath units (Last Bastion, RULES.md 62.27): `player` = the units'
+   * owner, `unit` = unit type, `count` = how many, `position` = system.
+   */
+  | {
+      kind: "galvanize";
+      seq: number;
+      player: string | null;
+      position: string;
+      unit: string;
+      count: number;
+    }
+  /** The Icon: the produced ships rally from `from` to `to` (RULES.md 62.27). */
+  | { kind: "icon"; seq: number; player: string | null; from: string; to: string };
 
 /** Relic whose purge + `planet_destroyed` fact is the Stellar Converter moment. */
 export const STELLAR_CONVERTER = "stellarconverter";
@@ -84,7 +98,8 @@ export type HeroArea = {
    * Benediction moves / the system where its space combat is fought (RULES.md 62.23).
    * `nekro_devour`: the system of the planet Devour World consumes (RULES.md 62.24).
    * `keleres_overwing` / `keleres_covenant` / `keleres_archon`: the space combat Overwing Zeta
-   * joins / the Keleres home of Erwan's Covenant / Mecatol Rex of Operation Archon (62.25). */
+   * joins / the Keleres home of Erwan's Covenant / Mecatol Rex of Operation Archon (62.25).
+   * `bastion_apollo`: the system where Entity 4X41A "Apollo" rolls against rival units (62.27). */
   kind:
     | "gain"
     | "loss"
@@ -100,7 +115,8 @@ export type HeroArea = {
     | "keleres_overwing"
     | "keleres_covenant"
     | "keleres_archon"
-    | "deepwroughtwave";
+    | "deepwroughtwave"
+    | "bastion_apollo";
 };
 
 /** Rozpoznanie typu lidera (wstrzykiwane — w aplikacji `getLeaderById`). */
@@ -245,6 +261,23 @@ export function momentsForEntry(entry: ActivityEntry, isHero: IsHero): KeyMoment
       }
     }
   }
+  // Last Bastion (RULES.md 62.27): an electric charge where units are galvanized; The Icon's rally.
+  if (!godmode) {
+    for (const f of a.facts) {
+      if (f.type === "galvanized" && f.value && f.position) {
+        out.push({
+          kind: "galvanize",
+          seq,
+          player: f.player_id,
+          position: f.position,
+          unit: f.value,
+          count: f.delta ?? 1,
+        });
+      } else if (f.type === "icon_rally" && f.value && f.detail) {
+        out.push({ kind: "icon", seq, player: f.player_id, from: f.value, to: f.detail });
+      }
+    }
+  }
   // Fracture otwiera scenę: jeśli w jednym wpisie jest kilka momentów (przełom -> rzut 1/10),
   // najpierw przełom, potem Fracture.
   return out.sort((x, y) => order(x) - order(y));
@@ -266,6 +299,7 @@ const AREA_KINDS = new Set([
   "keleres_covenant",
   "keleres_archon",
   "deepwroughtwave",
+  "bastion_apollo",
 ]);
 
 /** Void Tether token id (`assets/data/tokens`, backend `faction_tokens.VOID_TETHER`). */

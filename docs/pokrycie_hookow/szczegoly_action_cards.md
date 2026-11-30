@@ -1,4 +1,4 @@
-# Hook coverage: action_cards (143)
+# Hook coverage: action_cards (142)
 
 Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.md). The "Type" column is a heuristic estimate.
 
@@ -144,6 +144,5 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 | `war_machine2` | War Machine | — | when | TRIGGER (reaction window) | production | ✔ | Apply +4 to the total PRODUCTION value of your units and reduce the combined cost of the produced units by 1. |
 | `war_machine3` | War Machine | — | when | TRIGGER (reaction window) | production | ✔ | Apply +4 to the total PRODUCTION value of your units and reduce the combined cost of the produced units by 1. |
 | `war_machine4` | War Machine | — | when | TRIGGER (reaction window) | production | ✔ | Apply +4 to the total PRODUCTION value of your units and reduce the combined cost of the produced units by 1. |
-| `war_machinell` | War Machine | — | when | TRIGGER (reaction window) | production | ✔ | Apply +4 to the total PRODUCTION value of your units and reduce the combined cost of the produced units by 1. |
 | `war_rider` | Warfare Rider | — | after | TRIGGER (reaction window) | production, agenda and voting | ✔ | You cannot vote on this agenda. Predict aloud an outcome of this agenda. If your prediction is correct, place 1 dreadnought from your reinf… |
 | `waylay` | Waylay | — | before | TRIGGER (reaction window) | combat, production | ✔ | Hits from this roll are produced against all ships (not just fighters). |

@@ -585,6 +585,16 @@ def _take_offer(state: GameState, player_id: str, offer_id: str) -> PendingOffer
     return offer
 
 
+# Components whose rulings let their owner resolve a "when you gain control" ability BEFORE the
+# planet is explored (F_bastion liberate/1 - the player chooses the order, RULES.md 62.27).
+_BEFORE_EXPLORATION: set[str] = set()
+
+
+def allow_before_exploration(covers: str) -> None:
+    """The component's "gain control" offer may be answered before the planet is explored."""
+    _BEFORE_EXPLORATION.add(covers)
+
+
 def _require_explored_before_control_abilities(state: GameState, offer_id: str) -> None:
     """R_exploration notes 1: planeta bez poprzedniego kontrolera jest EKSPLOROWANA przed
     zdolnościami „after you gain control of a planet” (np. Integrated Economy)."""
@@ -595,6 +605,9 @@ def _require_explored_before_control_abilities(state: GameState, offer_id: str) 
         or (offer.event, offer.moment)
         != (GameEvent.PLANET_CONTROL_GAINED.value, Moment.AFTER.value)
     ):
+        return
+    hook = rules_hooks.hook_by_seq(offer.hook_seq)
+    if hook is not None and hook.covers in _BEFORE_EXPLORATION:
         return
     planet = offer.ctx.get("planet")
     current = exploration.current

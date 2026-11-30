@@ -64,6 +64,26 @@ def fleet_pool_excess(state: GameState) -> tuple[str, list[str]] | None:
     return None
 
 
+# Components whose pending offer still decides WHERE just-placed units end up (The Icon places the
+# produced ships in another system - RULES.md 62.27): limits wait until it is answered.
+_DEFERRING: set[str] = set()
+
+
+def defer_while_offered(covers: str) -> None:
+    """Limit checks wait while an offer of this component is pending (it may move the units)."""
+    _DEFERRING.add(covers)
+
+
+def _deferred(state: GameState) -> bool:
+    from src.core import rules_hooks  # local: rules_hooks loads hook modules importing this one
+
+    for offer in state.pending_offers:
+        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        if hook is not None and hook.covers in _DEFERRING:
+            return True
+    return False
+
+
 def enforce_limits(state: GameState, registry: StaticDataRegistry | None) -> GameState:
     """Otwiera okno usunięcia nadwyżki dla pierwszego systemu ponad limit; inaczej bez zmian.
 
@@ -72,6 +92,8 @@ def enforce_limits(state: GameState, registry: StaticDataRegistry | None) -> Gam
     strategii 1. rundy (``_enforced_phase``).
     """
     if registry is None or state.status is not None or not _enforced_phase(state):
+        return state
+    if _deferred(state):
         return state
     window = state.pending_window
     if window is None or window.window_type not in timing.LIMIT_WINDOWS:

@@ -49,10 +49,12 @@ class BombardGroup:
     count: int
     hits_on: int
     dice_per_unit: int
+    # Galvanized units of the group: 1 additional die each (RULES.md 62.27).
+    galvanized: int = 0
 
     @property
     def total_dice(self) -> int:
-        return self.count * self.dice_per_unit
+        return self.count * self.dice_per_unit + min(self.galvanized, self.count)
 
     @property
     def expected_hits(self) -> float:

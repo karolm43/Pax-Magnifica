@@ -86,6 +86,22 @@ POINT_BOMBARDMENT_EXTRA_DICE = "bombardment.extra_dice"
 
 # Bombardment: statki niefighterowe BEZ własnego Bombardment zyskują go (Blitz: BOMBARDMENT 6).
 # Hook FORBID użyty jako „zbiór wartości": zwraca napisy z progiem trafienia (np. {"6"}); silnik
+# MODIFY -> galvanize tokens the hook owner owns (Galvanize: the Last Bastion's 7 tokens - they are
+# placed from its reinforcements, RULES.md 62.27; ``core/galvanize.supply_left``).
+POINT_GALVANIZE_TOKENS = "galvanize.tokens"
+# MODIFY -> BOMBARDMENT hits against the hook owner's ground forces on a planet that the owner
+# cancels (asked of the TARGET; ctx: planet, position) - Proxima Targeting VI (RULES.md 62.27).
+POINT_BOMBARDMENT_CANCEL_HITS = "bombardment.cancel_hits"
+# MODIFY -> resource value bonus of a planet (asked of its CONTROLLER; ctx: planet) - 4X41C
+# "Helios" (RULES.md 62.27). Read in ``planet_stats``, so every reader of planet values sees it.
+POINT_PLANET_RESOURCE_BONUS = "planet.resource_bonus"
+# PERMIT -> "Sabotage" cannot cancel the hook owner's action cards (Nip and Tuck, RULES.md 62.27);
+# other cancels still work. ctx: player (who plays), card.
+POINT_ACTION_CARD_SABOTAGE_IMMUNE = "action_cards.sabotage_immune"
+# PERMIT -> the Nekro Virus cannot place assimilator tokens on the hook owner's components (Nip
+# and Tuck, RULES.md 62.27): faction technologies (X/Y) and the faction sheet (Z).
+POINT_TECHNOLOGY_ASSIMILATOR_PROTECTED = "technology.assimilator_protected"
+
 # bierze najniższy próg (pytamy atakującego).
 POINT_BOMBARDMENT_GRANTED = "bombardment.granted_hits_on"
 

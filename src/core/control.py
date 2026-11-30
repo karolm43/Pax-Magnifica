@@ -37,8 +37,14 @@ def set_planet_control(
     planet: str,
     new_owner: str | None,
     registry: StaticDataRegistry | None = None,
+    *,
+    exhausted: bool = False,
 ) -> None:
     """Ustawia kontrolera planety ``planet`` w systemie ``position`` (``None`` = nikt).
+
+    ``exhausted=True``: the planet is gained exhausted (invasion, hand-over) - the card is
+    exhausted BEFORE "after you gain control" abilities resolve (Liberate readies it - RULES.md
+    62.27), not after them.
 
     Dotychczasowy kontroler traci planetę: znika z jego ``controlled_planets`` i przestaje być
     wyczerpana (znacznik wyczerpania należy do kontrolującego). Nowy kontroler dostaje ją
@@ -102,6 +108,8 @@ def set_planet_control(
             new_player.controlled_planets = [*new_player.controlled_planets, planet]
         if legendary_exhausted:
             exhaust.exhaust_legendary(state, new_owner, planet)
+        if exhausted:
+            exhaust.exhaust_planets(state, new_owner, [planet])
         # HOOK-CANDIDATE (RULES.md 50): relikt za pierwszą kontrolę planety w The Fracture
         # ("frac*"). Rejestr bierzemy z powiązania globalnego, gdy wołający go nie podał
         # (lądowanie, produkcja, ręczne przejęcie), żeby relikt nie przepadał.
@@ -241,9 +249,7 @@ def settle_planet(
             coexistence.drop(system, planet, owner)
         return None
     heir = successor(state, others)
-    set_planet_control(state, position, planet, heir)
-    if heir in state.players:
-        exhaust.exhaust_planets(state, heir, [planet])
+    set_planet_control(state, position, planet, heir, exhausted=heir in state.players)
     return heir
 
 

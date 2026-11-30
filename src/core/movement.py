@@ -17,7 +17,15 @@ from dataclasses import dataclass, replace
 from itertools import combinations as _combinations
 from typing import Any
 
-from src.core import floating_structures, ion_storm, rules_hooks, timing, triggers, unit_ops
+from src.core import (
+    floating_structures,
+    galvanize,
+    ion_storm,
+    rules_hooks,
+    timing,
+    triggers,
+    unit_ops,
+)
 from src.core.combat import player_variant, resolve_unit_variant
 from src.core.dice import DIE_SIDES, next_rng, record_table_roll
 from src.core.game_events import GameEvent, Moment
@@ -388,8 +396,10 @@ def move_ships(
         new_state.systems[active] = dest
     moved_ctx = {"player": player_id, "position": active, "from": from_pos, "base_type": base_type}
     triggers.fire(new_state, GameEvent.SHIPS_MOVED, Moment.WHEN, subject=player_id, ctx=moved_ctx)
+    galvanized = galvanize.count(src, "space", player_id, base_type)
     unit_ops.take_units(new_state, src, "space", player_id, base_type, count, UnitCause.MOVED)
     unit_ops.place_units(new_state, dest, "space", player_id, base_type, count, UnitCause.MOVED)
+    galvanize.move_tokens(src, "space", dest, "space", player_id, base_type, count, galvanized)
     new_state.tactical_moved = True
     new_state.tactical_none_arrived = False
     new_state.last_move = build_move_record(

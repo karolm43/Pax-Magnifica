@@ -23,6 +23,7 @@ import { BenedictionMark, MahactFxDefs } from "./MahactFxMarks";
 import { DevourMark, NekroFxDefs } from "./NekroFxMarks";
 import { ArchonMark, CovenantMark, KeleresFxDefs, OverwingMark } from "./KeleresFxMarks";
 import { DeepwroughtFxDefs, DiveMark, TideMark, WaveCollapseMark } from "./DeepwroughtFxMarks";
+import { ApolloMark, BastionFxDefs, GalvanizeMark, IconMark } from "./BastionFxMarks";
 import classes from "./HeroBoardFxLayer.module.css";
 
 /**
@@ -368,6 +369,8 @@ export function HeroBoardFxLayer({
           <KeleresFxDefs />
         ) : recipe.mark === "wavefunction" || recipe.mark === "tide" || recipe.mark === "dive" ? (
           <DeepwroughtFxDefs />
+        ) : recipe.mark === "apollo" || recipe.mark === "galvanize" || recipe.mark === "icon" ? (
+          <BastionFxDefs />
         ) : (
           <MarkDefs />
         )}
@@ -377,6 +380,10 @@ export function HeroBoardFxLayer({
         {/* Eanautic: the two systems in the order of the areas (left, home). */}
         {recipe.mark === "dive" && areaTiles.length >= 2 && (
           <DiveMark from={areaTiles[0]} to={areaTiles[1]} />
+        )}
+        {/* The Icon: the producing system, then the rally system (order of the areas). */}
+        {recipe.mark === "icon" && areaTiles.length >= 2 && (
+          <IconMark from={areaTiles[0]} to={areaTiles[1]} />
         )}
         {recipe.mark === "rift" && <SingularityRiftMark targets={targets} replaced={run.replaced ?? []} />}
         {recipe.mark === "tether" && targets.length >= 2 && (
@@ -389,7 +396,11 @@ export function HeroBoardFxLayer({
           <WormholePortalMark key={`closing-${tile.position}`} tile={tile} token={run.heroId} closing />
         ))}
         {targets.map((tile, index) =>
-          recipe.mark === "rift" || recipe.mark === "tether" || recipe.mark === "benediction" || recipe.mark === "dive" ? null : recipe.mark === "wavefunction" ? (
+          recipe.mark === "rift" || recipe.mark === "tether" || recipe.mark === "benediction" || recipe.mark === "dive" || recipe.mark === "icon" ? null : recipe.mark === "apollo" ? (
+            <ApolloMark key={tile.position} tile={tile} />
+          ) : recipe.mark === "galvanize" ? (
+            <GalvanizeMark key={tile.position} tile={tile} />
+          ) : recipe.mark === "wavefunction" ? (
             <WaveCollapseMark key={tile.position} tile={tile} index={index} />
           ) : recipe.mark === "tide" ? (
             <TideMark key={tile.position} tile={tile} />

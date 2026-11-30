@@ -245,6 +245,10 @@ def combat_windows(state: GameState) -> list[OpenWindow]:
         out.append(
             OpenWindow(GameEvent.COMBAT_ROUND, Moment.START, _ctx(combat, combat.attacker))
         )
+    if step is CombatStep.DONE:
+        # "At the end of a combat" (Raise the Standard, RULES.md 62.27): while the finished combat
+        # is still on the table.
+        out.append(OpenWindow(GameEvent.COMBAT, Moment.END, _ctx(combat, combat.attacker)))
     window = state.pending_window
     if (
         space

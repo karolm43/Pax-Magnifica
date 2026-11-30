@@ -670,7 +670,12 @@ def _establish_control(state: GameState, registry: StaticDataRegistry) -> None:
             # Several new planets to explore: each is gained right before its exploration, in
             # the order the player picks (R_exploration, RULES.md 46) - not here.
             if planet not in deferred:
-                control.set_planet_control(state, inv.position, planet, inv.attacker, registry)
+                # Zdobyta planeta zostaje wyczerpana (RULES.md 21/40) - before "after you gain
+                # control" abilities (Liberate readies it, RULES.md 62.27).
+                control.set_planet_control(
+                    state, inv.position, planet, inv.attacker, registry,
+                    exhausted=attacker is not None,
+                )
             if destroyed:
                 # Ślad dla Infiltrate („when you gain control”): struktury zniszczone w tej
                 # samej chwili wymienia karta zagrana w oknie zdobycia (RULES.md 53).
@@ -678,8 +683,8 @@ def _establish_control(state: GameState, registry: StaticDataRegistry) -> None:
                     if change.get("planet") == planet:
                         change["destroyed"] = {pid: dict(v) for pid, v in destroyed.items()}
                         break
-            if attacker is not None and planet not in deferred:
-                # Zdobyta planeta zostaje wyczerpana (zachowanie bez zmian, RULES.md 21/40).
+            if attacker is not None and planet not in deferred and owner == inv.attacker:
+                # Already the attacker's planet (no control change): exhausted as before.
                 exhaust.exhaust_planets(state, inv.attacker, [planet])
             result["outcome"] = "captured"
             if owner is not None and owner in state.players:

@@ -20,7 +20,15 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from src.core import entropic_scar, extra_dice, invasion, rules_hooks, triggers
+from src.core import (
+    entropic_scar,
+    extra_dice,
+    galvanize,
+    invasion,
+    invasion_bombard,
+    rules_hooks,
+    triggers,
+)
 from src.core.dice import DIE_SIDES, count_hits, next_rng
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import ActiveCombat, GameState
@@ -78,6 +86,7 @@ def groups(state: GameState, registry: StaticDataRegistry, player_id: str) -> li
         found.append(BombardGroup(
             base_type=bt, unit_id=unit.id, name=unit.name, count=count,
             hits_on=unit.bombard_hits_on, dice_per_unit=unit.bombard_die_count or 1,
+            galvanized=galvanize.of_type(system, player_id, bt, skip_zone=combat.planet),
         ))
     return found
 
@@ -157,15 +166,63 @@ def roll(
             entry["extraDice"] = extra
         entries.append(entry)
     opponent = combat.defender if combat.attacker == player_id else combat.attacker
+    cancelled = invasion_bombard.cancelled_hits(state, planet, opponent, combat.position, hits)
+    hits -= cancelled
     combat.log = [*combat.log, {
         "round": combat.round, "phase": LOG_PHASE, "label": label,
         "rolls": {player_id: entries, opponent: []},
         "hits": {player_id: hits, opponent: 0},
         "losses": {}, "sustained": {},
+        **({"cancelled": cancelled} if cancelled else {}),
     }]
     triggers.fire(
         state, GameEvent.UNIT_ABILITY_USED, Moment.AFTER, subject=player_id,
         ctx={"ability": ABILITY, "player": player_id, "position": combat.position,
              "planets": [planet]},
     )
+    return hits
+
+
+def fixed_roll(
+    state: GameState,
+    player_id: str,
+    against: str,
+    hits_on: int,
+    dice_count: int,
+    *,
+    label: str,
+) -> int:
+    """A component's own BOMBARDMENT roll in the ground combat (Proxima Targeting VI: "BOMBARDMENT
+    8 (x3)", RULES.md 62.27) against ``against``'s ground forces on the combat planet - MUTATES.
+
+    Bombardment modifiers of the planet's controller (Bunker), hit multipliers of the roller
+    (X-89) and cancels of the target (``bombardment.cancel_hits``) apply as to any BOMBARDMENT
+    roll; ``against`` may be the roller itself. Logged like Harrow (physical dice in the battle
+    window). Returns the hits that ``against`` must assign.
+    """
+    combat = ground_combat(state)
+    if combat is None or not combat.planet:
+        raise ValueError("This BOMBARDMENT roll needs an ongoing ground combat.")
+    planet = combat.planet
+    modifier = invasion.bombard_modifier(state, planet) if against != player_id else 0
+    multiplier = rules_hooks.modify(
+        rules_hooks.POINT_COMBAT_HIT_MULTIPLIER, state, player_id, 1, {"kind": ABILITY},
+    )
+    rng = next_rng(state)
+    dice = [rng.randint(1, DIE_SIDES) for _ in range(max(0, dice_count))]
+    produced = count_hits([d + modifier for d in dice], hits_on) * multiplier
+    cancelled = invasion_bombard.cancelled_hits(state, planet, against, combat.position, produced)
+    hits = produced - cancelled
+    other = combat.defender if combat.attacker == player_id else combat.attacker
+    entry: dict[str, Any] = {
+        "baseType": "", "name": label, "hitsOn": hits_on, "modifier": modifier, "dice": dice,
+        "hits": hits,
+    }
+    combat.log = [*combat.log, {
+        "round": combat.round, "phase": LOG_PHASE, "label": label, "target": against,
+        "rolls": {player_id: [entry], other: []},
+        "hits": {player_id: hits, other: 0},
+        "losses": {}, "sustained": {},
+        **({"cancelled": cancelled} if cancelled else {}),
+    }]
     return hits

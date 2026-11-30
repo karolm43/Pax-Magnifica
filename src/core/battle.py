@@ -264,6 +264,24 @@ def add_start_hits(
             )
 
 
+def add_round_start_hits(
+    state: GameState, against: str, amount: int, *, bombardment: bool = False
+) -> None:
+    """Hits produced at the start of a round of combat (Proxima Targeting VI: BOMBARDMENT at the
+    start of a round of ground combat, RULES.md 62.27) - MUTATES ``state``.
+
+    Assigned by ``against`` in a regular ASSIGN step (Sustain Damage, reaction cards) once the
+    round's start decisions are answered, before the Roll Dice step (``_open_round``).
+    """
+    combat = _combat(state)
+    if amount <= 0:
+        return
+    _note_extra_hits(state, combat, against)
+    combat.start_hits = {**combat.start_hits, against: combat.start_hits.get(against, 0) + amount}
+    if bombardment and against not in combat.round_end_bombardment:
+        combat.round_end_bombardment = [*combat.round_end_bombardment, against]
+
+
 def add_round_end_hits(
     state: GameState,
     against: str,
@@ -545,6 +563,8 @@ def resolve_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -
             extra = bonus.get(unit.base_type, 0)
             # The champion rolls its own AFB below (The Cavalry, RULES.md 62.21).
             rolling = unit.count - (1 if unit.champion_afb_hits_on is not None else 0)
+            # Galvanized units roll 1 additional AFB die each (RULES.md 62.27).
+            extra += min(unit.galvanized_dice, rolling)
             new_state, dice = roll_dice(new_state, rolling * unit.afb_dice + extra)
             hits = count_hits(dice, unit.afb_hits_on)
             total += hits
@@ -1672,6 +1692,20 @@ def _after_losses(state: GameState, grid: HexGrid, registry: StaticDataRegistry)
         combat.hit_targets = {}
         combat.step = CombatStep.ROLL
         return _after_start(new_state, grid, registry)
+    if combat.round_start_assign:
+        # Round-start hits assigned (Proxima Targeting VI): the round goes on to Roll Dice, or the
+        # combat ends when a side has no units left (no round-end events - no roll was made).
+        combat.round_start_assign = False
+        combat.round_end_bombardment = []
+        combat.pending_hits = {}
+        combat.hit_targets = {}
+        if any(
+            not side_units(new_state, grid, registry, pid)
+            for pid in (combat.attacker, combat.defender)
+        ):
+            return _finish_round(new_state, grid, registry)
+        _open_round(new_state, grid)
+        return new_state
     if combat.round_end_assign:
         # Straty z trafień po rundzie (Devotion) przypisane - koniec rundy bez ponownych zdarzeń
         # końca rundy; decyzje z nich (np. agent Yin po zniszczeniu) czekają w TRIGGERS.
@@ -1904,8 +1938,12 @@ def begin_round_in_place(state: GameState, grid: HexGrid) -> None:
 
 
 def _open_round(state: GameState, grid: HexGrid) -> None:
-    """Announce Retreats (walka kosmiczna, gdy ktoś ma dokąd) albo od razu rzuty (MUTUJE)."""
+    """Announce Retreats (walka kosmiczna, gdy ktoś ma dokąd) albo od razu rzuty (MUTUJE).
+
+    Hits produced at the start of the round (``add_round_start_hits``) are assigned first."""
     combat = _combat(state)
+    if any(n > 0 for n in combat.start_hits.values()) and _open_round_start_assign(state, grid):
+        return
     queue = (
         [
             pid
@@ -1927,6 +1965,36 @@ def _open_round(state: GameState, grid: HexGrid) -> None:
         context={"position": combat.position, "round": combat.round},
     )
     state.pending_window = opened.pending_window
+
+
+def _open_round_start_assign(state: GameState, grid: HexGrid) -> bool:
+    """ASSIGN step for round-start hits (MUTATES); False = nobody has to assign anything."""
+    registry = rules_hooks.bound_registry()
+    combat = _combat(state)
+    combat.pending_hits = dict(combat.start_hits)
+    combat.start_hits = {}
+    if registry is None:
+        combat.pending_hits = {}
+        return False
+    combat.round_start_assign = True
+    for pid in list(combat.pending_hits):
+        if pid == NEUTRAL_PLAYER_ID:
+            _auto_assign_neutral(state, grid, registry, pid)
+    queue = [
+        pid
+        for pid in (combat.defender, combat.attacker)
+        if required_hits(state, grid, registry, pid) > 0
+    ]
+    if not queue:
+        combat.round_start_assign = False
+        combat.round_end_bombardment = []
+        combat.pending_hits = {}
+        return False
+    combat.step = CombatStep.ASSIGN
+    state.pending_window = timing.open_window(
+        state, WindowType.COMBAT_ASSIGN_HITS, queue, context={"position": combat.position}
+    ).pending_window
+    return True
 
 
 def announce_retreat(

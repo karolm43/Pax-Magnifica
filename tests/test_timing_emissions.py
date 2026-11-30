@@ -96,6 +96,23 @@ def test_unit_coexist_fires_when_a_player_starts_coexisting(fired: Fired) -> Non
     ]
 
 
+def test_unit_galvanized_fires_when_a_token_is_placed(
+    registry: StaticDataRegistry, fired: Fired
+) -> None:
+    from src.core import galvanize, rules_hooks
+    from src.core.game_state import SystemState
+
+    rules_hooks.bind_registry(registry)
+    state = _two_players()
+    state.players["p1"].faction = "bastion"
+    state.systems = {"102": SystemState(position="102", system_id="19",
+                                        space_units={"p2": {"cruiser": 1}})}
+    galvanize.galvanize(state, "102", "space", "p2", "cruiser")
+    assert _of(fired, GameEvent.UNIT_GALVANIZED) == [
+        {"player": "p2", "position": "102", "zone": "space", "base_type": "cruiser", "count": 1}
+    ]
+
+
 def test_combat_hits_produced_fires_for_each_side_hit(
     registry: StaticDataRegistry, fired: Fired
 ) -> None:
@@ -172,4 +189,4 @@ def test_catalog_has_no_unemitted_discrete_events(registry: StaticDataRegistry) 
     unwired = {ev for ev in needed if not EVENT_INFO[ev].emitted_by}
     assert unwired <= set(timing_catalog.NON_EVENT_WINDOWS) | set(timing_catalog.DEFERRED_EMISSION)
     assert set(timing_catalog.NON_EVENT_WINDOWS) == {GameEvent.ANY_TIME, GameEvent.STATE_CONDITION}
-    assert set(timing_catalog.DEFERRED_EMISSION) == {GameEvent.UNIT_GALVANIZED}
+    assert set(timing_catalog.DEFERRED_EMISSION) == set()  # B23 wired unit.galvanized

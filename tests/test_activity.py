@@ -834,6 +834,55 @@ def test_ocean_cards_coexistence_and_dive_are_public_facts() -> None:
     ]
 
 
+def test_galvanize_tokens_and_icon_rally_are_public_facts() -> None:
+    """Last Bastion (RULES.md 62.27): new galvanize tokens (not moved ones) and The Icon's rally;
+    Apollo names its system for the hero board FX."""
+    from src.core.game_state import SystemState
+
+    before, after = _state(), _state()
+    before.systems = {"102": SystemState(position="102", system_id="19",
+                                         space_units={"p2": {"cruiser": 2}}),
+                      "103": SystemState(position="103", system_id="27")}
+    after.systems = {k: v.model_copy(deep=True) for k, v in before.systems.items()}
+    after.systems["102"].galvanized_units = {"space": {"p2": {"cruiser": 1}}}
+    after.active_effects = [ActiveEffect(
+        id="fx1", key="breakthroughs:bastionbt:rally", owner="p1", scope=Duration.TURN,
+        data={"areas": {"101": "icon_from", "103": "icon_to"}, "silent": True},
+    )]
+    entry = derive_activity("offers:accept:p1", before, after)
+    assert entry is not None
+    facts = [(f.type, f.player_id, f.value, f.detail, f.position, f.delta)
+             for f in entry.facts if f.type in ("galvanized", "icon_rally")]
+    assert facts == [
+        ("galvanized", "p2", "cruiser", "space", "102", 1),
+        ("icon_rally", "p1", "101", "103", None, None),
+    ]
+    # The token moves with its unit: no new "galvanized" fact.
+    moved = after.model_copy(deep=True)
+    moved.active_effects = []
+    moved.systems["102"].space_units["p2"]["cruiser"] = 1
+    moved.systems["103"].space_units = {"p2": {"cruiser": 1}}
+    moved.systems["102"].galvanized_units = {}
+    moved.systems["103"].galvanized_units = {"space": {"p2": {"cruiser": 1}}}
+    entry = derive_activity("tactical:move", after, moved)
+    assert entry is None or not [f for f in entry.facts if f.type == "galvanized"]
+
+
+def test_apollo_names_its_system() -> None:
+    from src.core import active_effects
+
+    before = _state()
+    before.players["p1"].leader_states["bastionhero"] = "unlocked"
+    after = _state()
+    after.players["p1"].leader_states["bastionhero"] = "purged"
+    active_effects.add_effect(after, "leaders:bastionhero", Duration.TURN, owner="p1",
+                              data={"areas": {"102": "bastion_apollo"}, "silent": True})
+    entry = derive_activity("offers:accept:p1", before, after)
+    assert entry is not None
+    areas = {(f.player_id, f.value, f.detail) for f in entry.facts if f.type == "area"}
+    assert ("p1", "102", "bastion_apollo") in areas
+
+
 def test_deck_reshuffle_is_reported() -> None:
     """Every effect is visible (RULES.md 34): the discard pile going back into the deck."""
     before = GameState()

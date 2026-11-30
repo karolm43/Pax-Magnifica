@@ -56,9 +56,7 @@ NON_EVENT_WINDOWS: dict[GameEvent, str] = {
 }
 
 # Discrete events whose emission waits for the mechanic that produces them.
-DEFERRED_EMISSION: dict[GameEvent, str] = {
-    GameEvent.UNIT_GALVANIZED: "B23 Last Bastion (brak mechaniki galvanize w silniku)",
-}
+DEFERRED_EMISSION: dict[GameEvent, str] = {}
 
 
 def _emission_cell(event: GameEvent) -> str:

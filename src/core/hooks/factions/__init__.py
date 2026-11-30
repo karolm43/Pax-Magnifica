@@ -9,6 +9,7 @@ nowy moduł + import poniżej + ``tests/factions/test_<frakcja>.py``.
 from src.core.hooks.factions import (
     arborec,
     argent,
+    bastion,
     cabal,
     deepwrought,
     empyrean,
@@ -36,7 +37,7 @@ from src.core.hooks.factions import (
 )
 
 __all__ = [
-    "arborec", "argent", "cabal", "deepwrought", "empyrean", "ghost", "hacan", "jolnar",
+    "arborec", "argent", "bastion", "cabal", "deepwrought", "empyrean", "ghost", "hacan", "jolnar",
     "keleres", "l1z1x", "letnev", "mahact", "mentak", "muaat",
     "naalu", "naaz", "nekro", "nomad",
     "saar", "sardakk",

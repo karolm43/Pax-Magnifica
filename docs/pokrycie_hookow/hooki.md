@@ -4,7 +4,7 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 
 ## 1. Registered hooks
 
-Total: **609**. Description = first line of the hook function's docstring.
+Total: **626**. Description = first line of the hook function's docstring.
 
 | Hook point | Kind | Source | Component | What it does |
 |---|---|---|---|---|
@@ -13,6 +13,7 @@ Total: **609**. Description = first line of the hook function's docstring.
 | `action_cards.forbidden` | FORBID | agenda:censure | agendas:censure | — |
 | `action_cards.forbidden` | FORBID | rule:technologies:tp:passed_players | technologies:tp | Transparasteel Plating: During your turn of the action phase, players that have passed |
 | `action_cards.resolves` | FORBID | rule:action_card_text | action_cards:blackmarketdealing | Black Market Dealings: "This card cannot be canceled." (R_abilities rules-reference/6). |
+| `action_cards.sabotage_immune` | PERMIT | leader:bastioncommander | leaders:bastioncommander | Nip and Tuck: Your action cards cannot be canceled by "Sabotage" action cards (other cancels |
 | `adjacency.cut_for_player` | FORBID | rule:breakthroughs:empyreanbt:cut | breakthroughs:empyreanbt | ...other players do not treat those systems as adjacent to each other unless you allow it |
 | `adjacency.extra_for_player` | FORBID | faction:ghost | abilities:quantum_entanglement | Quantum Entanglement: You treat all systems that contain either an alpha or beta wormhole as |
 | `agenda.cannot_vote` | PERMIT | faction:nekro | abilities:galactic_threat | Galactic Threat: You cannot vote on agendas (``agenda_phase._open_card``). |
@@ -31,6 +32,7 @@ Total: **609**. Description = first line of the hook function's docstring.
 | `agenda.votes_per_planet` | MODIFY | leader:xxchacommander | leaders:xxchacommander | Elder Qanoj: Each planet you exhaust to cast votes provides 1 additional vote (także planeta |
 | `board.linked_wormholes` | FORBID | agenda:wormhole_recon | agendas:wormhole_recon | — |
 | `board.unit_wormholes` | FORBID | unit:ghost_flagship | units:ghost_flagship | Hil Colish: This ship's system contains a delta wormhole. (Not a token - an entropic scar |
+| `bombardment.cancel_hits` | MODIFY | technology:proxima | technologies:proxima | Proxima Targeting VI: Cancel 1 hit produced by BOMBARDMENT rolls made against your ground |
 | `bombardment.empty_planets` | PERMIT | technology:x89c4 | technologies:x89c4 | X-89 ΩΩ: wolno bombardować planetę bez sił naziemnych (C_technology). |
 | `bombardment.extra_dice` | MODIFY | leader:argentcommander | leaders:argentcommander | — |
 | `bombardment.extra_dice` | MODIFY | effect:promissory_notes:ambuscade:die | — | — |
@@ -69,6 +71,7 @@ Total: **609**. Description = first line of the hook function's docstring.
 | `combat.roll_modifier` | MODIFY | effect:action_cards:mb2 | — | — |
 | `combat.roll_modifier` | MODIFY | effect:action_cards:mb3 | — | — |
 | `combat.roll_modifier` | MODIFY | effect:action_cards:mb4 | — | — |
+| `combat.roll_modifier` | MODIFY | unit:bastion_flagship | units:bastion_flagship | The Egeiro: Apply +1 to the result of each of this unit's combat rolls for each non-home |
 | `combat.roll_modifier` | MODIFY | faction:jolnar | abilities:fragile | Fragile: Apply -1 to the result of each of your unit's combat rolls (obowiązkowo). |
 | `combat.roll_modifier` | MODIFY | unit:jolnar_mech | units:jolnar_mech | Shield Paling: Your infantry on this planet are not affected by your Fragile faction |
 | `combat.roll_modifier` | MODIFY | unit:mahact_flagship | units:mahact_flagship | Arvicon Rex: During combat against an opponent whose command token is not in your fleet |
@@ -170,6 +173,7 @@ Total: **609**. Description = first line of the hook function's docstring.
 | `event:agenda.votes_cast:before` | TRIGGER | faction:mahact | — | — |
 | `event:cards.action_drawn:after` | TRIGGER | faction:yssaril | abilities:scheming | Scheming: When you draw 1 or more action cards: Draw 1 additional action card. Then, choose |
 | `event:cards.action_drawn:after` | TRIGGER | breakthrough:yssarilbt | breakthroughs:yssarilbt | Deepgloom Executable: You can allow other players to use your ... SCHEMING faction |
+| `event:cards.action_played:after` | TRIGGER | effect:action_cards:courageous_pick | — | — |
 | `event:cards.action_played:after` | TRIGGER | effect:action_cards:dp_give | — | — |
 | `event:cards.action_played:when` | TRIGGER | effect:leaders:mentakhero:sleeper | leaders:mentakhero | Mentak zagrywa Direct Hit: statek zniszczony tą kartą zastępuje się OD RAZU, zanim inne |
 | `event:combat.roll:after` | TRIGGER | unit:hacan_flagship | units:hacan_flagship | Wrath of Kenara: After you roll a die during a space combat in this system, you may spend 1 |
@@ -186,6 +190,7 @@ Total: **609**. Description = first line of the hook function's docstring.
 | `event:combat.round:start` | TRIGGER | leader:letnevagent | leaders:letnevagent | Viscount Unlenn: At the start of a space combat round: You may exhaust this card to choose 1 |
 | `event:combat.round:start` | TRIGGER | breakthrough:letnevbt | breakthroughs:letnevbt | Gravleash Maneuvers: Before you roll dice during space combat, apply +X to the results of 1 |
 | `event:combat.round:start` | TRIGGER | unit:naaz_voltron | — | Repair it at the start of every combat round. |
+| `event:combat.round:start` | TRIGGER | technology:proxima | technologies:proxima | Proxima Targeting VI: At the start of a round of ground combat you may resolve BOMBARDMENT |
 | `event:combat.round:start` | TRIGGER | technology:sc | technologies:sc | Supercharge: At the start of a combat round, you may exhaust this card to apply +1 to the |
 | `event:combat.round:start` | TRIGGER | leader:solagent | leaders:solagent | Evelyn DeLouis: At the start of a ground combat round: You may exhaust this card to choose 1 |
 | `event:combat.step:start` | TRIGGER | effect:breakthroughs:letnevbt:ship | — | F_letnev gravleash-maneuvers 8: after The Thundarian the Letnev player may assign the bonus |
@@ -194,6 +199,7 @@ Total: **609**. Description = first line of the hook function's docstring.
 | `event:combat.won:after` | TRIGGER | leader:mentakcommander | leaders:mentakcommander | S'ula Mentarion: After you win a space combat: You may force your opponent to give you 1 |
 | `event:combat.won:after` | TRIGGER | breakthrough:sardakkbt | breakthroughs:sardakkbt | N'orr Supremacy: After you win a combat, either gain 1 command token or research a unit |
 | `event:combat.won:after` | TRIGGER | technology:so | technologies:so | Salvage Operations: ... if you won the combat, you may also produce 1 ship in that system of |
+| `event:combat:end` | TRIGGER | faction:bastion | abilities:phoenixstandard | Phoenix Standard: At the end of combat: You may galvanize 1 of your units that |
 | `event:combat:end` | TRIGGER | unit:naalu_flagship | — | After combat, return those units to the space area (tylko z planety tej walki; reszta - |
 | `event:combat:end` | TRIGGER | unit:naaz_mech | units:naaz_mech_space | Z-Grav Eidolon: At the end of a space battle in the active system, flip this card (mechy |
 | `event:combat:end` | TRIGGER | effect:promissory_notes:cavalry:ship | — | Return this card to the Nomad player at the end of the combat (also after a retreat). |
@@ -214,6 +220,7 @@ Total: **609**. Description = first line of the hook function's docstring.
 | `event:component.action:after` | TRIGGER | faction:keleres | unlocks:kelerescommander | Unlock: Spend 1 trade good after you play an action card that has a component action |
 | `event:component.action:after` | TRIGGER | leader:kelerescommander | leaders:kelerescommander | Suffi An: After you perform a component action: You may perform an additional action |
 | `event:component.action:after` | TRIGGER | agenda:minister_war | agendas:minister_war | — |
+| `event:component.decision:after` | TRIGGER | rule:diplomacy_token | — | — |
 | `event:component.decision:after` | TRIGGER | rule:entropic_scar | — | Statki w drugiej bliźnie: druga technologia za drugi żeton (R_entropic_scars 5.3). |
 | `event:component.decision:after` | TRIGGER | rule:exploration_order | — | The player chooses which waiting frontier token is explored next (one card at a time). |
 | `event:component.decision:after` | TRIGGER | effect:research:divert_funding | action_cards:divert_funding | — |
@@ -331,6 +338,7 @@ Total: **609**. Description = first line of the hook function's docstring.
 | `event:phase:start` | TRIGGER | technology:so2 | technologies:so2 | Każda piechota z karty Infantry II trafia na wybraną planetę w systemie domowym. |
 | `event:phase:start` | TRIGGER | technology:so2 | technologies:so2 | Bez kontrolowanej planety w systemie domowym piechota z karty wraca do rezerwy |
 | `event:phase:start` | TRIGGER | technology:td | technologies:td | Transit Diodes: na początku Twojej tury w fazie akcji wyczerp kartę i przenieś do 4 sił |
+| `event:planet.control_gained:after` | TRIGGER | faction:bastion | abilities:liberate | Liberate: When you gain control of a planet: Ready that planet if it contains a number of |
 | `event:planet.control_gained:after` | TRIGGER | technology:ie | technologies:ie | Integrated Economy: po zdobyciu planety możesz wyprodukować dowolną liczbę jednostek |
 | `event:planet.control_gained:after` | TRIGGER | faction:l1z1x | abilities:assimilate | Assimilate: When you gain control of a planet: Replace each PDS and space dock that is on |
 | `event:planet.control_gained:after` | TRIGGER | breakthrough:l1z1xbt | breakthroughs:l1z1xbt | Fealty Uplink: When you gain control of a planet, place infantry from your reinforcements |
@@ -344,6 +352,7 @@ Total: **609**. Description = first line of the hook function's docstring.
 | `event:planet.control_gained:after` | TRIGGER | planet:thundersedge | planets:thundersedge | Jupiter Brain: Gain your breakthrough when you gain this card if you do not already have |
 | `event:planet.control_lost:when` | TRIGGER | planet:styx | planets:styx | A Song Like Marrow: When you lose this card, lose 1 victory point. |
 | `event:planet.explored:after` | TRIGGER | effect:abilities:scavenge:after_explore | — | TG ze Scavenge po eksploracji zdobytej planety (F_saar scavenge 2). |
+| `event:planet.explored:after` | TRIGGER | faction:bastion | abilities:liberate | Liberate resolved after exploring the planet - with the new values (liberate/1.1). |
 | `event:planet.explored:after` | TRIGGER | effect:breakthroughs:l1z1xbt:after_explore | — | Piechota Fealty Uplink postawiona po eksploracji planety (wybór gracza, F_lizix 1). |
 | `event:planet.explored:after` | TRIGGER | technology:pfa | technologies:pfa | Pre-Fab Arcologies: After you explore a planet, ready that planet (po produkcji |
 | `event:planet.explored:after` | TRIGGER | faction:titans | abilities:terragenesis | Terragenesis: After you explore a planet that does not have a sleeper token: You may place |
@@ -354,6 +363,7 @@ Total: **609**. Description = first line of the hook function's docstring.
 | `event:player.passed:when` | TRIGGER | planet:ordinian | planets:ordinian | Hyperion: You may exhaust this card when you pass to draw 1 action card and gain 1 command token. |
 | `event:player.passed:when` | TRIGGER | planet:ordinianc4 | planets:ordinianc4 | Hyperion: You may exhaust this card when you pass to draw 1 action card and gain 1 command token. |
 | `event:production.units_produced:after` | TRIGGER | leader:argentagent | leaders:argentagent | Trilossa Aun Mirik: When a player produces ground forces in a system: You may exhaust this |
+| `event:production.units_produced:after` | TRIGGER | breakthrough:bastionbt | breakthroughs:bastionbt | The Icon: When you produce ships, you may exhaust this card to place those ships in a system |
 | `event:production.units_produced:after` | TRIGGER | breakthrough:hacanbt | breakthroughs:hacanbt | Auto-Factories: When you produce 3 or more non-fighter ships, place 1 command token from your |
 | `event:production.units_produced:after` | TRIGGER | faction:muaat | unlocks:muaatcommander | Unlock: Produce a war sun. |
 | `event:production.units_produced:after` | TRIGGER | leader:saarcommander | leaders:saarcommander | Rowl Sarrig: When you produce fighters or infantry: You may place each of those units at |
@@ -457,6 +467,9 @@ Total: **609**. Description = first line of the hook function's docstring.
 | `event:unit.ability_used:after` | TRIGGER | leader:jolnarcommander | — | Agnlan Oln (AFB): walka czeka po rzucie AFB na tę ofertę (``battle.resolve_afb``). |
 | `event:unit.ability_used:after` | TRIGGER | effect:promissory_notes:ambuscade:die | — | Po rzucie zdolności jednostki premia z notki przepada (jedna kość, jeden rzut). |
 | `event:unit.ability_used:after` | TRIGGER | technology:x89c4 | technologies:x89c4 | X-89 ΩΩ: każda planeta, przeciw której użyto BOMBARDMENT, zostaje wyczerpana. |
+| `event:unit.destroyed:after` | TRIGGER | unit:bastion_mech | units:bastion_mech | A3 Valiance: When this unit is destroyed, if it was galvanized, galvanize up to 3 of your |
+| `event:unit.destroyed:after` | TRIGGER | leader:bastionagent | leaders:bastionagent | Dame Briar: When a player's unit is destroyed: You may exhaust this card to galvanize |
+| `event:unit.destroyed:after` | TRIGGER | leader:bastionhero | leaders:bastionhero | Lyra Keen - Entity 4X41A "Apollo" - Intelligence Unshackled: When one of your galvanized |
 | `event:unit.destroyed:after` | TRIGGER | technology:inf2 | technologies:inf2 | Infantry II / Spec Ops II: po zniszczeniu piechoty rzuć kością; przy progu+ jednostka |
 | `event:unit.destroyed:after` | TRIGGER | effect:leaders:mentakhero:sleeper | leaders:mentakhero | F_mentak 7.1: po Direct Hit Mentaka statek tego typu staje od razu (może jeszcze w tej |
 | `event:unit.destroyed:after` | TRIGGER | technology:lw2 | technologies:lw2 | Infantry II / Spec Ops II: po zniszczeniu piechoty rzuć kością; przy progu+ jednostka |
@@ -482,6 +495,7 @@ Total: **609**. Description = first line of the hook function's docstring.
 | `fleet_pool.fighters_per_ship` | MODIFY | technology:hcf2 | units:naalu_fighter2 | „count as 1/2 of a ship” - 2 myśliwce ponad pojemność = 1 statek puli floty. |
 | `fleet_pool.token_cap` | MODIFY | agenda:regulations | agendas:regulations | — |
 | `fleet_pool.unlimited` | PERMIT | effect:leaders:letnevhero | — | — |
+| `galvanize.tokens` | MODIFY | faction:bastion | abilities:galvanize | Galvanize: When a game effect instructs a player to galvanize a unit: They place a galvanize |
 | `hand_limit.action_cards` | MODIFY | agenda:sanctions | agendas:sanctions | — |
 | `hand_limit.unlimited` | PERMIT | faction:yssaril | abilities:crafty | Crafty: You can have any number of action cards in your hand. Game effects cannot prevent |
 | `info.peek` | FORBID | leader:naalucommander | leaders:naalucommander | M'aban: At any time: You may look at your neighbors' hands of promissory notes and the top |
@@ -545,6 +559,8 @@ Total: **609**. Description = first line of the hook function's docstring.
 | `payment.flex_spend` | PERMIT | breakthrough:xxchabt | breakthroughs:xxchabt | Archon's Gift: You can spend influence as if it were resources. You can spend resources as if |
 | `payment.trade_good_value` | MODIFY | technology:mc | technologies:mc | Mirror Computing: When you spend trade goods, each trade good is worth 2 resources or |
 | `payment.trade_goods_spent` | PERSISTENT | effect:leaders:keleresagent:commodities | leaders:keleresagent | A single instance of spending trade goods (xander 1): the permission ends. |
+| `planet.resource_bonus` | MODIFY | unit:bastion_spacedock | units:bastion_spacedock | 4X41C "Helios" V1: This unit's PRODUCTION value is equal to 2 more than the resource value of |
+| `planet.resource_bonus` | MODIFY | technology:helios2 | technologies:helios2 | 4X41C "Helios" V2: This unit's PRODUCTION value is equal to 4 more than the resource value of |
 | `planet.swap_values` | FORBID | effect:technologies:htp:swap | — | — |
 | `production.captured_free` | PERMIT | faction:cabal | abilities:amalgamation | Amalgamation: When you produce a unit: You may return 1 captured unit of that type to |
 | `production.cost` | MODIFY | effect:action_cards:war_machine | — | — |
@@ -586,6 +602,7 @@ Total: **609**. Description = first line of the hook function's docstring.
 | `tactical.activate_own_token` | PERMIT | leader:mahactcommander | leaders:mahactcommander | Il Na Viroset: During your tactical actions: you can activate systems that contain your |
 | `tactical.activation_blocked` | PERMIT | technology:cm | technologies:cm | Other players cannot activate asteroid fields that contain 1 or more of your ships. |
 | `tactical.activation_blocked` | PERMIT | unit:keleres_flagship | units:keleres_flagship | A player who cannot spend 2 influence cannot activate the system (artemiris 1). |
+| `technology.assimilator_protected` | PERMIT | leader:bastioncommander | leaders:bastioncommander | Nip and Tuck: The Nekro Virus cannot place assimilator tokens on your components (tokens |
 | `technology.captured_skip` | PERMIT | faction:cabal | abilities:riftmeld | Riftmeld: When you research a unit upgrade technology: You may return 1 captured unit of |
 | `technology.cost_discounts` | FORBID | rule:deepwrought:any_player | leaders:deepwroughtcommander | Aello: When another player spends resources to research a technology: That player may |
 | `technology.free_prerequisite_ignores` | MODIFY | faction:jolnar | abilities:analytical | Analytical: When you research a technology that is not a unit upgrade technology: You may |
@@ -623,6 +640,7 @@ Available hook points (`POINT_*` constants in `core/rules_hooks.py`):
 - `action_cards.forbidden`
 - `action_cards.canceller`
 - `action_cards.resolves`
+- `action_cards.sabotage_immune`
 - `turn.action_started`
 - `adjacency.cut_for_player`
 - `adjacency.extra_for_player`
@@ -636,6 +654,7 @@ Available hook points (`POINT_*` constants in `core/rules_hooks.py`):
 - `agenda.vote_unblockable`
 - `board.linked_wormholes`
 - `board.unit_wormholes`
+- `bombardment.cancel_hits`
 - `bombardment.extra_dice`
 - `bombardment.forbidden_traits`
 - `bombardment.granted_hits_on`
@@ -680,6 +699,7 @@ Available hook points (`POINT_*` constants in `core/rules_hooks.py`):
 - `fleet_pool.fighters_per_ship`
 - `fleet_pool.token_cap`
 - `fleet_pool.unlimited`
+- `galvanize.tokens`
 - `hand_limit.action_cards`
 - `hand_limit.unlimited`
 - `info.peek`
@@ -719,6 +739,7 @@ Available hook points (`POINT_*` constants in `core/rules_hooks.py`):
 - `space_cannon.pds_disabled`
 - `limits.pds_unlimited`
 - `agenda.planets_ready_limit`
+- `planet.resource_bonus`
 - `planet.swap_values`
 - `production.captured_free`
 - `production.cost`
@@ -752,6 +773,7 @@ Available hook points (`POINT_*` constants in `core/rules_hooks.py`):
 - `system.action_wormholes`
 - `tactical.activate_own_token`
 - `tactical.activation_blocked`
+- `technology.assimilator_protected`
 - `technology.captured_skip`
 - `technology.cost_discounts`
 - `technology.free_prerequisite_ignores`

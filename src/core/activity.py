@@ -27,7 +27,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.core import board_graph, rules_hooks
+from src.core import board_graph, galvanize, rules_hooks
 from src.core.game_state import ActiveCombat, GameState, Phase, SystemState
 
 # Kategorie wpisów (do filtrów w UI).
@@ -108,6 +108,9 @@ class ActivityFact(BaseModel):
     # Deepwrought (RULES.md 62.26): "ocean_card" (value = card, detail "gained" / "discarded"),
     # "coexisting" (player_id starts coexisting on planet ``value`` in system ``position``),
     # "eanautic_dive" (value = system left, detail = home system reached).
+    # Last Bastion (RULES.md 62.27): "galvanized" (galvanize tokens placed: player_id = unit
+    # owner, value = unit type, detail = zone "space" / planet id, position = system, delta =
+    # count), "icon_rally" (The Icon: value = producing system, detail = system the ships went to).
     # NOWY skutek gry => dopisz tu fakt i jego opis w ``describeActivity.tsx``.
     type: str
     # Czyj skutek; None dla zdarzeń talii/stołu bez jednego właściciela.
@@ -868,6 +871,41 @@ def _ocean_facts(before: GameState, after: GameState) -> list[ActivityFact]:
 
 # Effect the Eanautic leaves when it returns home (``hooks/factions/deepwrought.MECH_MOVE``).
 DIVE_EFFECT = "units:deepwrought_mech:move"
+# Effect The Icon leaves when produced ships rally elsewhere (``hooks/factions/bastion``).
+ICON_EFFECT = "breakthroughs:bastionbt:rally"
+
+
+def _galvanize_facts(before: GameState, after: GameState) -> list[ActivityFact]:
+    """Galvanize tokens placed (RULES.md 62.27): one fact per group that gained tokens, only when
+    the number of tokens on the board grew (a token moving with its unit is not a new one)."""
+    facts: list[ActivityFact] = []
+    new_tokens = galvanize.on_board(after) - galvanize.on_board(before)
+    for position, system in sorted(after.systems.items()):
+        if new_tokens <= 0:
+            break
+        old = before.systems.get(position)
+        for zone, by_player in sorted(system.galvanized_units.items()):
+            for pid, by_type in sorted(by_player.items()):
+                for base_type in sorted(by_type):
+                    gained = min(new_tokens, galvanize.count(system, zone, pid, base_type) - (
+                        galvanize.count(old, zone, pid, base_type) if old else 0
+                    ))
+                    if gained > 0:
+                        new_tokens -= gained
+                        facts.append(ActivityFact(
+                            type="galvanized", player_id=pid, value=base_type, detail=zone,
+                            position=position, delta=gained,
+                        ))
+    known = {effect.id for effect in before.active_effects}
+    for effect in after.active_effects:
+        if effect.id in known or effect.key != ICON_EFFECT:
+            continue
+        areas = {str(v): str(k) for k, v in dict(effect.data.get("areas") or {}).items()}
+        facts.append(ActivityFact(
+            type="icon_rally", player_id=effect.owner,
+            value=areas.get("icon_from"), detail=areas.get("icon_to"),
+        ))
+    return facts
 
 
 def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
@@ -906,6 +944,7 @@ def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     facts.extend(_frontier_token_facts(before, after))
     facts.extend(_unit_wormhole_facts(before, after))
     facts.extend(_ocean_facts(before, after))
+    facts.extend(_galvanize_facts(before, after))
     for objective, scorers in after.objectives.scored.items():
         old_scorers = before.objectives.scored.get(objective, [])
         for pid in set(scorers):

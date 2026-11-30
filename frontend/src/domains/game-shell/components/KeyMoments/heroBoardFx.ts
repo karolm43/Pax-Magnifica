@@ -60,7 +60,10 @@ export type FxMark =
   | "archon" // Keleres (Odlynn): a senate of vote pillars rises over Mecatol, the council seal slams down
   | "wavefunction" // Deepwrought: interfering waves collapse a technology card into shards
   | "tide" // Deepwrought (Oceanbound): water ripples where coexistence begins
-  | "dive"; // Deepwrought (Eanautic): a mech dives and surfaces in its home system
+  | "dive" // Deepwrought (Eanautic): a mech dives and surfaces in its home system
+  | "apollo" // Last Bastion (Lyra Keen): a solar AI eye opens, sun-lances strike every rival unit
+  | "galvanize" // Last Bastion: arcs of charge converge, a galvanize token is struck into place
+  | "icon"; // Last Bastion (The Icon): a phoenix standard rises, produced ships rally along its trail
 
 export type HeroFxRecipe = {
   /** Przyciemnienie całej planszy (0–1). */
@@ -121,6 +124,44 @@ export const DIVE_BOARD_FX: HeroFxRecipe = {
     { at: 500, name: "podLand", gain: 0.35, rate: 0.45 },
     { at: 1900, name: "mechStep", gain: 0.55, rate: 0.7 },
     { at: 2000, name: "podLand", gain: 0.4, rate: 0.6 },
+  ],
+};
+
+/**
+ * Last Bastion Galvanize (RULES.md 62.27) - no portrait: in the system of the galvanized units arcs
+ * of amber charge leap inward, a spark strikes and the galvanize token is hammered into place.
+ */
+export const GALVANIZE_BOARD_FX: HeroFxRecipe = {
+  dim: 0.14,
+  target: "token",
+  mark: "galvanize",
+  tone: "255 196 84",
+  ms: 2300,
+  area: { self: true, kinds: ["gain"] },
+  sounds: [
+    { at: 0, name: "laser", gain: 0.25, rate: 2.6 },
+    { at: 380, name: "laser", gain: 0.25, rate: 3.1 },
+    { at: 760, name: "armorHit", gain: 0.45, rate: 1.5 },
+    { at: 800, name: "sustain", gain: 0.35, rate: 1.7 },
+  ],
+};
+
+/**
+ * The Icon (RULES.md 62.27): in the system the ships rally to a phoenix standard rises in a column
+ * of light; a golden trail runs from the producing system and ship chevrons follow it.
+ */
+export const ICON_BOARD_FX: HeroFxRecipe = {
+  dim: 0.22,
+  target: "border",
+  mark: "icon",
+  tone: "255 196 84",
+  ms: 3400,
+  area: { self: true, kinds: ["gain"] },
+  sounds: [
+    { at: 0, name: "warSunEnter", gain: 0.3, rate: 1.2 },
+    { at: 500, name: "fleetEnter", gain: 0.45, rate: 1.1 },
+    { at: 1900, name: "arriveHeavy", gain: 0.45, rate: 1.0 },
+    { at: 2000, name: "sustain", gain: 0.3, rate: 1.3 },
   ],
 };
 
@@ -626,6 +667,33 @@ export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
       { at: 3300, name: "impact", gain: 0.7, rate: 0.55 },
       { at: 3350, name: "armorHit", gain: 0.5, rate: 0.7 },
       { at: 3900, name: "diceThrow", gain: 0.35, rate: 1.3 },
+    ],
+  },
+  // Lyra Keen - Entity 4X41A "Apollo" (RULES.md 62.27): the board dawns gold; over the system where
+  // the galvanized unit fell an artificial sun opens - an iris of targeting rings locks, then
+  // sun-lances fire outward one by one at every rival unit (each its own die), each striking a
+  // burst; at the flash a phoenix halo flares and the light burns down. Sound: a rising solar hum,
+  // a lock-on chirp, staccato lances, a heavy impact and a low aftershock.
+  bastionhero: {
+    dim: 0.55,
+    sweep: "dawn",
+    area: { self: true, kinds: ["bastion_apollo"] },
+    target: "active",
+    mark: "apollo",
+    tone: "255 196 84",
+    ms: 6000,
+    flashAt: 3000,
+    quake: [{ at: 3000, px: 6, ms: 700 }],
+    sounds: [
+      { at: 0, name: "warSunEnter", gain: 0.5, rate: 0.8 },
+      { at: 900, name: "diceClack", gain: 0.4, rate: 2.4 },
+      { at: 1500, name: "laser", gain: 0.45, rate: 1.4 },
+      { at: 1800, name: "laser", gain: 0.45, rate: 1.6 },
+      { at: 2100, name: "laser", gain: 0.45, rate: 1.8 },
+      { at: 2400, name: "laser", gain: 0.45, rate: 2.0 },
+      { at: 3000, name: "explosionHeavy", gain: 0.8, rate: 0.75 },
+      { at: 3060, name: "impact", gain: 0.6, rate: 0.6 },
+      { at: 4300, name: "warSunEnter", gain: 0.3, rate: 0.5 },
     ],
   },
   // Ta Zern - Wave Function Collapse (RULES.md 62.26): the board sinks into deep water (mist); over

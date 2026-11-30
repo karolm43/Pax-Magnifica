@@ -17,6 +17,8 @@ import {
   HERO_BOARD_FX,
   RELIC_BOARD_FX,
   DIVE_BOARD_FX,
+  GALVANIZE_BOARD_FX,
+  ICON_BOARD_FX,
   TETHER_BOARD_FX,
   TIDE_BOARD_FX,
   TOKEN_BOARD_FX,
@@ -25,6 +27,7 @@ import {
   veiledPlanetsForQueue,
 } from "./heroBoardFx";
 import { getPlanetData } from "@/entities/lookup/planets";
+import { resolveUnitName } from "../GameEventPanel/eventFormatting";
 import { getRelicData } from "@/entities/lookup/relics";
 import {
   isCreussWormholeToken,
@@ -44,6 +47,8 @@ const DURATION: Record<KeyMoment["kind"], number> = {
   tether: 0, // Empyrean Void Tether: board effect only
   tide: 0, // Deepwrought Oceanbound: board effect only
   dive: 0, // Eanautic: board effect only
+  galvanize: 0, // Last Bastion Galvanize: board effect only
+  icon: 0, // The Icon: board effect only
 };
 /** Wygaszanie sceny (zgodne z CSS `.leaving`). */
 const LEAVE_MS = 450;
@@ -267,6 +272,37 @@ function TetherCaption({ moment, player }: { moment: Extract<KeyMoment, { kind: 
   );
 }
 
+/** Last Bastion Galvanize / The Icon (RULES.md 62.27): board effect with a small caption. */
+function BastionCaption({
+  moment,
+  player,
+}: {
+  moment: Extract<KeyMoment, { kind: "galvanize" | "icon" }>;
+  player: ActivityPlayer | undefined;
+}) {
+  const galvanize = moment.kind === "galvanize";
+  const unit = galvanize ? resolveUnitName(moment.unit) : "";
+  return (
+    <div
+      className={styles.boardCaption}
+      style={player?.color ? seatColorStyle(player.color) : undefined}
+      role="status"
+      aria-live="polite"
+    >
+      <span className={styles.eyebrow}>{galvanize ? "Galvanize" : "The Icon"}</span>
+      <h2 className={styles.captionTitle}>
+        {galvanize ? `${moment.count > 1 ? `${moment.count} × ` : ""}${unit}` : "Rally to the standard"}
+      </h2>
+      <span className={styles.subline}>
+        {galvanize
+          ? "Galvanized units roll 1 additional die for combat rolls and unit abilities"
+          : "The ships just produced are placed in another system"}
+      </span>
+      <Who player={player} id={moment.player} />
+    </div>
+  );
+}
+
 /** Deepwrought Oceanbound / Eanautic (RULES.md 62.26): board effect with a small caption. */
 function OceanCaption({ moment, player }: { moment: Extract<KeyMoment, { kind: "tide" | "dive" }>; player: ActivityPlayer | undefined }) {
   const tide = moment.kind === "tide";
@@ -357,7 +393,9 @@ export function KeyMomentStage() {
       } else if (busy > 0 && waited < DICE_MAX_WAIT_MS) {
         timer = window.setTimeout(tryStart, Math.min(busy, 400));
       } else {
-        const boardOnly = ["converter", "wormhole", "tether", "tide", "dive"].includes(current.kind);
+        const boardOnly = ["converter", "wormhole", "tether", "tide", "dive", "galvanize", "icon"].includes(
+          current.kind,
+        );
         setShown(boardOnly ? "board" : "on");
       }
     };
@@ -379,7 +417,11 @@ export function KeyMomentStage() {
               ? TIDE_BOARD_FX
               : current?.kind === "dive"
                 ? DIVE_BOARD_FX
-                : undefined;
+                : current?.kind === "galvanize"
+                  ? GALVANIZE_BOARD_FX
+                  : current?.kind === "icon"
+                    ? ICON_BOARD_FX
+                    : undefined;
   const owner = current?.player ? feed?.players[current.player] : undefined;
 
   useEffect(() => {
@@ -437,8 +479,16 @@ export function KeyMomentStage() {
           ...(current.from ?? []).map((position) => ({ position, self: true, kind: "loss" as const })),
         ],
       });
-    } else if (current.kind === "tide" || current.kind === "dive") {
-      const spots = current.kind === "tide" ? [current.position] : [current.from, current.to];
+    } else if (
+      current.kind === "tide" ||
+      current.kind === "dive" ||
+      current.kind === "galvanize" ||
+      current.kind === "icon"
+    ) {
+      const spots =
+        current.kind === "tide" || current.kind === "galvanize"
+          ? [current.position]
+          : [current.from, current.to];
       playFx({
         heroId: current.kind,
         recipe,
@@ -481,6 +531,9 @@ export function KeyMomentStage() {
         {(current.kind === "tide" || current.kind === "dive") && (
           <OceanCaption moment={current} player={player} />
         )}
+        {(current.kind === "galvanize" || current.kind === "icon") && (
+          <BastionCaption moment={current} player={player} />
+        )}
         <button type="button" className={styles.skip} data-board onClick={skip}>
           Skip <IconPlayerTrackNext size={14} />
         </button>
@@ -506,6 +559,8 @@ export function KeyMomentStage() {
     case "tether":
     case "tide":
     case "dive":
+    case "galvanize":
+    case "icon":
       return null; // od razu plansza (`board`)
   }
   return (

@@ -203,7 +203,7 @@ def assimilable_techs(
     found: dict[str, str] = {}
     for owner in owners:
         other = state.players.get(owner)
-        if other is None or owner == nekro:
+        if other is None or owner == nekro or assimilator_protected(state, owner):
             continue
         copies = set(other.assimilated.values())
         for tech_id in other.technologies:
@@ -214,6 +214,13 @@ def assimilable_techs(
                 continue
             found.setdefault(tech_id, owner)
     return found
+
+
+def assimilator_protected(state: GameState, owner: str) -> bool:
+    """The Nekro cannot place assimilator tokens on ``owner``'s components (Nip and Tuck - PERMIT
+    ``technology.assimilator_protected``, RULES.md 62.27); tokens already placed stay
+    (F_bastion nip-and-tuck/2)."""
+    return rules_hooks.permits(rules_hooks.POINT_TECHNOLOGY_ASSIMILATOR_PROTECTED, state, owner)
 
 
 def z_targets(state: GameState, nekro: str, owners: list[str]) -> list[str]:
@@ -228,6 +235,8 @@ def z_targets(state: GameState, nekro: str, owners: list[str]) -> list[str]:
         if other is None or owner == nekro or other.faction is None:
             continue
         if other.faction in player.assimilated_flagships or _is_nekro(state, owner):
+            continue
+        if assimilator_protected(state, owner):
             continue
         if owner not in found:
             found.append(owner)

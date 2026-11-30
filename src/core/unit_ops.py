@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from src.core import floating_structures, rules_hooks, triggers
+from src.core import floating_structures, galvanize, rules_hooks, triggers
 from src.core.damage import damaged_count, move_damage, set_damaged
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, Phase, SystemState, WindowType
@@ -151,12 +151,15 @@ def take_units(
         raise ValueError("The number of units cannot be negative.")
     units = _bucket(system, zone, player_id)
     before = units.get(base_type, 0)
+    galvanized = galvanize.count(system, zone, player_id, base_type)
     left = before - count
     if left > 0:
         units[base_type] = left
     else:
         units.pop(base_type, None)
     _prune(system, zone, player_id)
+    if galvanized:  # plain units leave first; a mover re-places the tokens (``transfer_units``)
+        galvanize.after_removal(system, zone, player_id, base_type, galvanized)
     if settle and zone != "space" and before > 0 and state.systems.get(system.position) is system:
         # The controller's last units left a planet in coexistence: control passes on
         # (R_coexistence notes 7-7.4; deferred to Establish Control during an invasion).
@@ -185,9 +188,14 @@ def remove_units(
     Returns:
         Liczba jednostek tego typu w strefie PRZED usunięciem.
     """
+    galvanized_before = galvanize.count(system, zone, player_id, base_type)
     before = take_units(state, system, zone, player_id, base_type, count, cause, settle=settle)
     remaining = damaged_count(system, zone, player_id, base_type)
     set_damaged(system, zone, player_id, base_type, remaining)
+    # Galvanized units among the removed ones (their tokens return to the Bastion supply).
+    galvanized_lost = max(
+        0, galvanized_before - galvanize.count(system, zone, player_id, base_type)
+    )
     if cause is UnitCause.DESTROYED and min(count, before) > 0:
         _note_combat_loss(state, system.position, zone, player_id, base_type, min(count, before))
         if zone == "space" and is_space_unit(base_type):
@@ -201,7 +209,9 @@ def remove_units(
             ctx={"player": player_id, "base_type": base_type, "zone": zone,
                  "position": system.position, "count": min(count, before),
                  # destroyed by the owner's own hit assignment (simultaneous losses)
-                 "assigned": combat is not None and combat.assigning_losses == player_id},
+                 "assigned": combat is not None and combat.assigning_losses == player_id,
+                 # galvanized units among them (A3 Valiance, Lyra Keen - RULES.md 62.27)
+                 "galvanized": galvanized_lost},
         )
         from src.core import objective_events  # lokalnie: unika cyklu importów
 
@@ -283,9 +293,13 @@ def transfer_units(
     """Przenosi ``count`` jednostek między strefami (także tego samego systemu) z uszkodzeniami.
 
     ``settle`` - see ``take_units``."""
+    galvanized = galvanize.count(src, src_zone, player_id, base_type)
     before = take_units(state, src, src_zone, player_id, base_type, count, cause, settle=settle)
     place_units(state, dest, dest_zone, player_id, base_type, count, cause)
     move_damage(src, src_zone, dest, dest_zone, player_id, base_type, count, before)
+    galvanize.move_tokens(
+        src, src_zone, dest, dest_zone, player_id, base_type, min(count, before), galvanized
+    )
 
 
 def clear_planet(system: SystemState, planet: str) -> None:

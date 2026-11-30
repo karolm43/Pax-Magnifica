@@ -24,6 +24,7 @@ from src.core import (
     capture,
     economy,
     faction_tokens,
+    galvanize,
     hand_limit,
     legendary_planets,
     planet_abilities,
@@ -521,6 +522,8 @@ def _build_player_data(
                 "nombox": capture.nombox(state, player.player_id),
                 # Żetony sleeper w puli (Titans of Ul, RULES.md 61.6) - pasek żetonów gracza.
                 "sleeperTokensReinf": _sleeper_supply(state, registry, player.player_id),
+                # Galvanize tokens left in reinforcements (Last Bastion, RULES.md 62.27).
+                "galvanizeTokensReinf": _galvanize_supply(state, registry, player.player_id),
                 "exhaustedRelics": [r for r in player.exhausted_relics if r in player.relics],
                 # Karty zdolności legendarnych planet gracza (RULES.md 60): tekst z assetów, rodzaj
                 # (ACTION = przycisk w akcji komponentu, reszta = oferty w oknie decyzji).
@@ -624,6 +627,14 @@ def _build_player_data(
             }
         )
     return players
+
+
+def _galvanize_supply(state: GameState, registry: StaticDataRegistry, player_id: str) -> int:
+    """Galvanize tokens in reinforcements (only the faction with the Galvanize ability)."""
+    faction = registry.factions.get(state.players[player_id].faction or "")
+    if faction is None or "galvanize" not in faction.abilities:
+        return 0
+    return galvanize.supply_left(state)
 
 
 def _sleeper_supply(state: GameState, registry: StaticDataRegistry, player_id: str) -> int:

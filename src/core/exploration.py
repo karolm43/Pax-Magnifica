@@ -860,9 +860,9 @@ def _gain_pending(state: GameState, registry: StaticDataRegistry, planet: str) -
     if planet not in ex.pending_gain:
         return
     exhausted = ex.pending_gain.pop(planet)
-    control.set_planet_control(state, ex.position, planet, ex.player_id, registry)
-    if exhausted:
-        exhaust.exhaust_planets(state, ex.player_id, [planet])
+    control.set_planet_control(
+        state, ex.position, planet, ex.player_id, registry, exhausted=exhausted
+    )
 
 
 def draw(

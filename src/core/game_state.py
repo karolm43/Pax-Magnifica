@@ -751,6 +751,9 @@ class SystemState(BaseModel):
     # {base_type: liczba}}}, strefa = "space" albo id planety. Liczba ≤ liczba jednostek
     # (odczyt przycinany w ``core/damage.py``). Naprawa w fazie statusu (W10).
     damaged_units: dict[str, dict[str, dict[str, int]]] = Field(default_factory=dict)
+    # GALVANIZED units (galvanize tokens beneath them, RULES.md 62.27): same shape as
+    # ``damaged_units``; read clipped to the unit count. Mutated only via ``core/galvanize.py``.
+    galvanized_units: dict[str, dict[str, dict[str, int]]] = Field(default_factory=dict)
     # Żeton frontier w przestrzeni systemu (R_frontier_tokens): kładziony w setupie na każdym
     # systemie bez planet; max jeden na system. Zdejmowany przez eksplorację (poza zakresem).
     frontier_token: bool = False
@@ -876,6 +879,9 @@ class ActiveCombat(BaseModel):
     # ``{gracz: liczba}`` — przypisuje je zwykły krok ASSIGN przed AFB (``start_assign``).
     start_hits: dict[str, int] = Field(default_factory=dict)
     start_assign: bool = False
+    # Hits produced at the START OF A ROUND (Proxima Targeting VI, RULES.md 62.27) are assigned in
+    # an ASSIGN step before that round's Roll Dice (``battle.add_round_start_hits``).
+    round_start_assign: bool = False
     # Ground forces in the space area that participate in this space combat as if they were ships
     # (The Alastor, RULES.md 62.24): ``{player: {base type: count}}`` - read by ``ship_roles``.
     ground_as_ships: dict[str, dict[str, int]] = Field(default_factory=dict)

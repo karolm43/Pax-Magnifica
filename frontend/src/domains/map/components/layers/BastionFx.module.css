@@ -1,0 +1,297 @@
+/* The Last Bastion board effects (RULES.md 62.27). `--tone` / `--fx-ms` come from the hero
+   layer; per-element delays in `--i` / `--lag`. Timings match the recipes in `heroBoardFx.ts`:
+   Apollo 6 s (flash 3 s), Galvanize 2.3 s (strike 0.76 s), The Icon 3.4 s. */
+
+/* ---------------------------------------------------------------- Apollo */
+
+.sun {
+  opacity: 0;
+  animation: sunRise var(--fx-ms) ease both;
+}
+
+@keyframes sunRise {
+  0% { opacity: 0; scale: 0.2; }
+  20% { opacity: 0.9; scale: 0.8; }
+  48% { opacity: 1; scale: 1; }
+  52% { opacity: 1; scale: 1.6; }
+  80% { opacity: 0.5; scale: 1.3; }
+  100% { opacity: 0; scale: 1.1; }
+}
+
+.iris {
+  fill: none;
+  stroke: rgb(var(--tone));
+  stroke-width: 3;
+  stroke-dasharray: 18 10 4 10;
+  opacity: 0;
+  filter: drop-shadow(0 0 6px rgb(var(--tone)));
+  animation: irisLock 3s ease-in-out calc(200ms + var(--i) * 160ms) both;
+}
+
+@keyframes irisLock {
+  0% { opacity: 0; scale: 1.6; rotate: 0deg; }
+  35% { opacity: 0.95; scale: 1; rotate: calc(90deg - var(--i) * 70deg); }
+  70% { opacity: 0.9; scale: 0.85; rotate: calc(120deg - var(--i) * 90deg); }
+  100% { opacity: 0; scale: 0.3; rotate: calc(140deg - var(--i) * 100deg); }
+}
+
+.pupil {
+  fill: rgb(20 10 0);
+  stroke: rgb(255 250 230);
+  stroke-width: 3;
+  opacity: 0;
+  animation: pupil 3s ease 400ms both;
+}
+
+@keyframes pupil {
+  0% { opacity: 0; scale: 2; }
+  25% { opacity: 1; scale: 1; }
+  45% { scale: 0.45; }
+  90% { opacity: 1; scale: 0.45; }
+  100% { opacity: 0; scale: 0; }
+}
+
+.lance {
+  stroke: rgb(255 250 230);
+  stroke-width: 5;
+  stroke-linecap: round;
+  opacity: 0;
+  filter: drop-shadow(0 0 8px rgb(var(--tone)));
+  animation: lance 520ms ease-out var(--lag) both;
+}
+
+@keyframes lance {
+  0% { opacity: 0; scale: 1 0.1; }
+  25% { opacity: 1; scale: 1 1; }
+  100% { opacity: 0; scale: 1 1; stroke-width: 1; }
+}
+
+.burst {
+  fill: rgb(var(--tone));
+  opacity: 0;
+  animation: burst 600ms ease-out var(--lag) both;
+}
+
+@keyframes burst {
+  0% { opacity: 0; scale: 0.2; }
+  20% { opacity: 1; scale: 1; }
+  100% { opacity: 0; scale: 2.4; }
+}
+
+.phoenix {
+  fill: rgb(var(--tone) / 0.25);
+  stroke: rgb(255 250 230);
+  stroke-width: 3;
+  opacity: 0;
+  filter: drop-shadow(0 0 14px rgb(var(--tone)));
+  animation: phoenix var(--fx-ms) ease both;
+}
+
+@keyframes phoenix {
+  0%, 48% { opacity: 0; scale: 0.4; translate: 0 30px; }
+  54% { opacity: 1; scale: 1.25; translate: 0 0; }
+  80% { opacity: 0.8; scale: 1.15; translate: 0 -20px; }
+  100% { opacity: 0; scale: 1.3; translate: 0 -40px; }
+}
+
+.ember {
+  fill: rgb(var(--tone));
+  opacity: 0;
+  animation: ember 1.8s ease-out var(--lag) both;
+}
+
+@keyframes ember {
+  0% { opacity: 0; translate: 0 0; }
+  20% { opacity: 1; }
+  100% { opacity: 0; translate: 0 -150px; }
+}
+
+/* ------------------------------------------------------------- Galvanize */
+
+.charge {
+  opacity: 0;
+  animation: charge var(--fx-ms) ease both;
+}
+
+@keyframes charge {
+  0% { opacity: 0; scale: 0.4; }
+  30% { opacity: 0.55; scale: 0.9; }
+  36% { opacity: 1; scale: 0.7; }
+  100% { opacity: 0; scale: 1.2; }
+}
+
+.arc {
+  fill: none;
+  stroke: rgb(255 250 230);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  opacity: 0;
+  filter: drop-shadow(0 0 6px rgb(var(--tone)));
+  animation: arc 700ms ease-in var(--lag) both;
+}
+
+@keyframes arc {
+  0% { opacity: 0; stroke-dashoffset: 100; }
+  15% { opacity: 1; }
+  70% { opacity: 1; stroke-dashoffset: 0; }
+  100% { opacity: 0; stroke-dashoffset: -100; }
+}
+
+.spark {
+  fill: rgb(255 250 230);
+  opacity: 0;
+  animation: spark 500ms ease-out 760ms both;
+}
+
+@keyframes spark {
+  0% { opacity: 0; scale: 0.2; }
+  30% { opacity: 1; scale: 1.2; }
+  100% { opacity: 0; scale: 2.2; }
+}
+
+.shock {
+  fill: none;
+  stroke: rgb(var(--tone));
+  stroke-width: 4;
+  opacity: 0;
+  animation: shock 900ms ease-out 760ms both;
+}
+
+@keyframes shock {
+  0% { opacity: 1; scale: 0.4; }
+  100% { opacity: 0; scale: 3.2; stroke-width: 1; }
+}
+
+.token {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: token 1.5s cubic-bezier(0.2, 1.6, 0.4, 1) 760ms both;
+}
+
+@keyframes token {
+  0% { opacity: 0; scale: 2.4; }
+  25% { opacity: 1; scale: 0.9; }
+  40% { scale: 1.05; }
+  80% { opacity: 1; scale: 1; }
+  100% { opacity: 0; scale: 1; }
+}
+
+/* -------------------------------------------------------------- The Icon */
+
+.launch {
+  fill: none;
+  stroke: rgb(var(--tone));
+  stroke-width: 3;
+  opacity: 0;
+  animation: launch 900ms ease-out both;
+}
+
+@keyframes launch {
+  0% { opacity: 1; scale: 0.3; }
+  100% { opacity: 0; scale: 1.8; }
+}
+
+.trail {
+  fill: none;
+  stroke: rgb(var(--tone));
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  filter: drop-shadow(0 0 6px rgb(var(--tone)));
+  animation: trail var(--fx-ms) ease both;
+}
+
+@keyframes trail {
+  0% { stroke-dashoffset: 100; opacity: 1; }
+  45% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+.chevron {
+  fill: rgb(255 250 230);
+  stroke: rgb(var(--tone));
+  stroke-width: 1.5;
+  offset-rotate: auto 90deg;
+  offset-distance: 0%;
+  opacity: 0;
+  animation: chevron 1.6s ease-in-out calc(300ms + var(--i) * 140ms) both;
+}
+
+@keyframes chevron {
+  0% { offset-distance: 0%; opacity: 0; }
+  10% { opacity: 1; }
+  90% { opacity: 1; }
+  100% { offset-distance: 100%; opacity: 0; }
+}
+
+.column {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: column var(--fx-ms) ease both;
+}
+
+@keyframes column {
+  0%, 45% { opacity: 0; scale: 1 0; }
+  60% { opacity: 1; scale: 1 1; }
+  100% { opacity: 0; scale: 1 1; }
+}
+
+.standard {
+  opacity: 0;
+  animation: standard var(--fx-ms) cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+@keyframes standard {
+  0%, 50% { opacity: 0; translate: 0 60px; }
+  65% { opacity: 1; translate: 0 0; }
+  88% { opacity: 1; translate: 0 0; }
+  100% { opacity: 0; translate: 0 -10px; }
+}
+
+.pole {
+  stroke: rgb(255 250 230);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.banner {
+  fill: rgb(var(--tone));
+  stroke: rgb(255 250 230);
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: left;
+  animation: wave 900ms ease-in-out infinite alternate;
+}
+
+@keyframes wave {
+  0% { skew: 0deg 0deg; }
+  100% { skew: 0deg 6deg; }
+}
+
+.bannerBird {
+  fill: rgb(80 30 0);
+}
+
+.rally {
+  fill: none;
+  stroke: rgb(var(--tone));
+  stroke-width: 3;
+  opacity: 0;
+  animation: rally 1.2s ease-out calc(1900ms + var(--i) * 220ms) both;
+}
+
+@keyframes rally {
+  0% { opacity: 1; scale: 0.3; }
+  100% { opacity: 0; scale: 2.2; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iris, .lance, .burst, .ember, .arc, .chevron, .banner, .rally {
+    animation-duration: 1ms;
+  }
+}

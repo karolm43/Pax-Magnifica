@@ -281,7 +281,10 @@ EVENT_INFO: dict[GameEvent, EventInfo] = {
         "Zdolność frakcji użyta (np. Pillage przeciw graczowi).", ("player", "ability", "target"),
         "faction_components.ability_used",
     ),
-    GameEvent.UNIT_GALVANIZED: EventInfo("Jednostka galvanize.", ("player",)),
+    GameEvent.UNIT_GALVANIZED: EventInfo(
+        "Jednostka galvanize.", ("player", "position", "zone", "base_type", "count"),
+        "galvanize.galvanize",
+    ),
     GameEvent.UNITS_COEXIST: EventInfo(
         "Jednostki zaczynają współistnieć na planecie.", ("player", "position", "planet"),
         "coexistence.choose",

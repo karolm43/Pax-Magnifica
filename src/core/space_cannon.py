@@ -31,6 +31,7 @@ from src.core import (
     entropic_scar,
     exhaust,
     extra_dice,
+    galvanize,
     legendary_planets,
     planet_stats,
     rules_hooks,
@@ -71,6 +72,7 @@ class SpaceCannonShooter:
     zone: str  # "space" albo id planety
     deep: bool  # wariant ma deepSpaceCannon (może strzelać z systemu sąsiedniego)
     remote: bool = False  # strzela z systemu SĄSIEDNIEGO do aktywnego
+    galvanized: int = 0  # galvanized units: 1 additional die each (RULES.md 62.27)
 
     @property
     def key(self) -> str:
@@ -79,7 +81,7 @@ class SpaceCannonShooter:
 
     @property
     def total_dice(self) -> int:
-        return self.count * self.dice_per_unit
+        return self.count * self.dice_per_unit + max(0, min(self.galvanized, self.count))
 
     @property
     def expected_hits(self) -> float:
@@ -193,6 +195,7 @@ def _system_shooters(
                     position=position,
                     zone=zone,
                     deep=deep,
+                    galvanized=galvanize.count(system, zone, player_id, base_type),
                 )
             )
     # Attachment z SPACE CANNON „as if it were a unit” (Geoform Titans, RULES.md 62.18): strzela

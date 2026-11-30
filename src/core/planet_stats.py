@@ -158,9 +158,31 @@ def planet_stats(
             influence += 1
         else:
             specialties.extend(s.lower() for s in attachment.tech_speciality)
+    resources += resource_bonus(state, planet_id)
     if state.active_effects and _swapped(state, planet_id):
         resources, influence = influence, resources  # Hegemonic Trade Policy (RULES.md 62.7)
     return PlanetStats(resources, influence, tuple(specialties))
+
+
+def _controller(state: GameState, planet_id: str) -> str | None:
+    return next(
+        (s.planet_owners[planet_id] for s in state.systems.values()
+         if planet_id in s.planet_owners),
+        None,
+    )
+
+
+def resource_bonus(state: GameState, planet_id: str) -> int:
+    """Resource value bonus of the planet from its controller's abilities (hook
+    ``planet.resource_bonus`` - 4X41C "Helios": +1 / +2, RULES.md 62.27)."""
+    from src.core import rules_hooks  # lokalnie: rules_hooks ładuje hooki korzystające z modułu
+
+    owner = _controller(state, planet_id)
+    if owner is None or owner not in state.players:
+        return 0
+    return rules_hooks.modify(
+        rules_hooks.POINT_PLANET_RESOURCE_BONUS, state, owner, 0, {"planet": planet_id}
+    )
 
 
 def _swapped(state: GameState, planet_id: str) -> bool:
@@ -200,7 +222,11 @@ def influence_of(state: GameState, registry: StaticDataRegistry, planet_id: str)
 def effective_planets(state: GameState, registry: StaticDataRegistry) -> EffectivePlanets:
     """Mapa planet jak ``registry.planets``, ale z wartościami po attachmentach."""
     planets: dict[str, PlanetDef] = dict(registry.planets)
-    for planet_id in state.planet_attachments:
+    bonus = {  # planets whose controller raises their values (Helios, RULES.md 62.27)
+        p for system in state.systems.values() for p in system.planet_owners
+        if p in registry.planets and resource_bonus(state, p)
+    }
+    for planet_id in sorted(set(state.planet_attachments) | bonus):
         stats = planet_stats(state, registry, planet_id)
         if stats is None:
             continue
