@@ -3,6 +3,7 @@ import { IconArrowBackUp } from "@tabler/icons-react";
 import type { RetreatLoad, RetreatOption } from "@/api/boardQueries";
 import { BASE_TYPE_BY_ASYNC } from "@/domains/map/components/UnitStack/cargo";
 import { lookupUnit } from "@/entities/lookup/units";
+import { baseTypeOf, mergeGalvanized, splitGalvanized } from "@/entities/units/galvanized";
 import { Stepper } from "@/shared/ui/Stepper/Stepper";
 import { Unit } from "@/shared/ui/Unit";
 import { cargoKey, initialPicks, loadProblem, loadUsed } from "./retreatLoad";
@@ -19,7 +20,12 @@ const POOL_LABEL: Record<string, string> = {
   strategy: "Strategy pool",
 };
 
-export type RetreatCargoPick = { baseType: string; fromZone: string; count: number };
+export type RetreatCargoPick = {
+  baseType: string;
+  fromZone: string;
+  count: number;
+  galvanized?: number;
+};
 
 /**
  * Retreat step (RULES.md 39.5): the player loads the cargo, picks the command-sheet pool when the
@@ -30,7 +36,7 @@ export function RetreatCard({
   name,
   faction,
   colorAlias,
-  load,
+  load: rawLoad,
   options,
   busy,
   systemLabel,
@@ -50,17 +56,26 @@ export function RetreatCard({
     tokenPool: string | undefined,
   ) => void;
 }) {
+  // Galvanized units have their own rows: the owner chooses which are carried (RULES.md 62.27).
+  const load = rawLoad && { ...rawLoad, cargo: splitGalvanized(rawLoad.cargo) };
   const [picks, setPicks] = useState<Record<string, number>>(() =>
     load ? initialPicks(load) : {},
   );
   const [pool, setPool] = useState<string | null>(null);
   const problem = load ? loadProblem(load, picks) : null;
   const pools = options.find((o) => (o.tokenPools?.length ?? 0) > 1)?.tokenPools ?? [];
-  const cargo = load?.cargo.map((c) => ({
-    baseType: c.baseType,
-    fromZone: c.fromZone,
-    count: picks[cargoKey(c)] ?? 0,
-  }));
+  const zones = [...new Set(load?.cargo.map((c) => c.fromZone))];
+  const cargo = load
+    ? zones.flatMap((fromZone) =>
+        mergeGalvanized(
+          Object.fromEntries(
+            load.cargo
+              .filter((c) => c.fromZone === fromZone)
+              .map((c) => [c.baseType, picks[cargoKey(c)] ?? 0]),
+          ),
+        ).map((item) => ({ ...item, fromZone })),
+      )
+    : undefined;
 
   return (
     <div className={styles.actionCard} data-retreat>
@@ -75,8 +90,11 @@ export function RetreatCard({
             Cargo: {loadUsed(load, picks)} / {load.capacity} capacity
           </p>
           {load.cargo.map((c) => {
-            const asyncId = ASYNC_BY_BASE[c.baseType] ?? c.baseType;
-            const unit = lookupUnit(asyncId, faction)?.name ?? c.baseType;
+            const baseType = baseTypeOf(c.baseType);
+            const asyncId = ASYNC_BY_BASE[baseType] ?? baseType;
+            const unit = `${lookupUnit(asyncId, faction)?.name ?? baseType}${
+              baseType === c.baseType ? "" : " (galvanized)"
+            }`;
             return (
               <div key={cargoKey(c)} className={styles.cargoRow}>
                 <span className={styles.cargoSprite}>

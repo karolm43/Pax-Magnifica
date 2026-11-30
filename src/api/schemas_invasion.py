@@ -19,6 +19,8 @@ class InvasionUnitView(BaseModel):
     name: str
     count: int
     damaged: int = 0
+    galvanized: int = 0  # galvanized units of the group (RULES.md 62.27)
+    galvanized_damaged: int = Field(default=0, serialization_alias="galvanizedDamaged")
     # Zdolność Sustain Damage wariantu (mech) i próg combat — do klikanego przypisania strat.
     sustain: bool = False
     base_hits_on: int = Field(default=0, serialization_alias="baseHitsOn")
@@ -230,6 +232,8 @@ class InvasionCommitItem(BaseModel):
     planet: str
     base_type: str = Field(alias="baseType")
     count: int = 1
+    # How many of them are galvanized - the owner's choice (RULES.md 62.27); None = no choice.
+    galvanized: int | None = Field(default=None, ge=0)
 
 
 class InvasionCommitRequest(BaseModel):

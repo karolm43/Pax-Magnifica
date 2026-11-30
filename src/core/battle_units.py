@@ -11,9 +11,9 @@ from typing import Any
 
 from src.core import (
     entropic_scar,
-    galvanize,
     rules_hooks,
     ship_roles,
+    unit_states,
 )
 from src.core.combat import resolve_unit_variant
 from src.core.damage import damaged_count, sustain_spent
@@ -79,6 +79,16 @@ class CombatUnit:
     # Galvanized units of the group: each rolls 1 additional die for combat rolls and unit
     # abilities (AFB) - RULES.md 62.27.
     galvanized: int = 0
+    galvanized_damaged: int = 0  # how many of them are damaged
+
+    @property
+    def states(self) -> unit_states.States:
+        """The group's units by state (``core/unit_states``)."""
+        both = self.galvanized_damaged
+        return unit_states.States(
+            self.count - self.damaged - self.galvanized + both, self.damaged - both,
+            self.galvanized - both, both,
+        )
 
     @property
     def galvanized_dice(self) -> int:
@@ -235,14 +245,12 @@ def combat_units(
             if kind == "space" and base_type != _FIGHTER else None
         )
         zones = tuple(spread.get(base_type, []))
-        group_damaged = (
-            sum(min(damaged_count(system, z, player_id, base_type), n) for z, n in zones)
-            if zones else damaged_count(system, unit_zone, player_id, base_type)
-        )
-        group_galvanized = (
-            sum(min(galvanize.count(system, z, player_id, base_type), n) for z, n in zones)
-            if zones else galvanize.count(system, unit_zone, player_id, base_type)
-        )
+        states = unit_states.States()
+        for z, n in zones or ((unit_zone, count),):
+            states += unit_states.participating(
+                unit_states.read(system, z, player_id, base_type), n
+            )
+        group_damaged = states.all_damaged
         # Repaired after SUSTAIN DAMAGE in this window (Dynamo): no second use (dynamo 1).
         spent = min(count - group_damaged,
                     sustain_spent(state, position, unit_zone, player_id, base_type))
@@ -279,7 +287,8 @@ def combat_units(
                 zone=unit_zone if unit_zone != zone else "",
                 spent=spent,
                 zones=zones if len(zones) > 1 or (zones and zones[0][0] != zone) else (),
-                galvanized=min(group_galvanized, count),
+                galvanized=states.all_galvanized,
+                galvanized_damaged=states.both,
                 **_champion_fields(
                     champion, unit.sustain_damage, no_sustain, group_damaged + spent, scar
                 ),
@@ -394,10 +403,11 @@ def hit_shields(
         unit = resolve_unit_variant(registry, faction, techs, base_type, breakthrough, flipped)
         if unit is None or not unit.sustain_damage:
             continue
-        damaged = damaged_count(system, "space", player_id, base_type)
+        states = unit_states.read(system, "space", player_id, base_type)
+        damaged = states.all_damaged
         shields.append(CombatUnit(
             base_type=base_type, unit_id=unit.id, name=unit.name, count=count,
-            damaged=damaged,
+            damaged=damaged, galvanized=states.all_galvanized, galvanized_damaged=states.both,
             hits_on=DIE_SIDES + 1, base_hits_on=DIE_SIDES + 1, modifier=0, dice_per_unit=0,
             sustain=True, afb_hits_on=None, afb_dice=0, shield=True,
             spent=min(count - damaged,

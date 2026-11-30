@@ -1,3 +1,4 @@
+import { GalvanizedIcon } from "@/shared/ui/GalvanizedIcon/GalvanizedIcon";
 import { type CSSProperties } from "react";
 import { IconShieldHalfFilled, IconSkull } from "@tabler/icons-react";
 import { useGameData } from "@/state/useGameContext";
@@ -39,6 +40,8 @@ export function expandForces(
     name: u.name,
     count: u.count,
     damaged: u.damaged,
+    galvanized: u.galvanized,
+    galvanizedDamaged: u.galvanizedDamaged,
     hitsOn: u.baseHitsOn,
     baseHitsOn: u.baseHitsOn,
     modifier: 0,
@@ -87,6 +90,7 @@ export function GroundToken({
           scaleSprite
         />
       </span>
+      {ship.galvanized && <GalvanizedIcon size={12} className={styles.tokenGalvanized} />}
       {ship.unit.sustain && (
         <span
           className={styles.tokenHp}
@@ -104,7 +108,7 @@ export function GroundToken({
       )}
     </>
   );
-  const title = `${ship.name}${ship.damaged ? " (damaged)" : ""}`;
+  const title = `${ship.name}${ship.galvanized ? " (galvanized)" : ""}${ship.damaged ? " (damaged)" : ""}`;
   if (onClick) {
     return (
       <button

@@ -15,6 +15,7 @@ import { useGameData } from "@/state/useGameContext";
 import { getPlanetData } from "@/entities/lookup/planets";
 import { getTileById } from "@/entities/lookup/systems";
 import { RouteUnitChip } from "./RouteUnitChip";
+import { DraftGalvanized } from "./DraftGalvanized";
 import { useLegEditor } from "./useLegEditor";
 import {
   asyncOfBase,
@@ -489,6 +490,7 @@ export function MoveRouteBox({
         ))}
       </div>
 
+      <DraftGalvanized unitName={unitName} />
       {problems.map((problem) => (
         <p key={problem} className={styles.warn} role="alert">
           {problem}

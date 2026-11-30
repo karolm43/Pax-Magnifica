@@ -1623,3 +1623,11 @@ button.token {
   border: 1px dashed rgb(var(--att-rgb) / 0.55);
   background: rgb(var(--att-rgb) / 0.1);
 }
+
+/* Galvanize token of a clickable unit (RULES.md 62.27). */
+.tokenGalvanized {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  pointer-events: none;
+}

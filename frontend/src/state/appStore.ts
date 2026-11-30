@@ -375,6 +375,8 @@ type AppStore = {
   /** Ion Storm wormhole choice of the open leg (shared by the map picker and the leg editor). */
   setMoveDraftStorm: (token: boolean) => void;
   bumpDraftPick: (target: PickTarget, delta: number) => void;
+  /** How many units of a pick (``pickKey``) are galvanized (RULES.md 62.27). */
+  setDraftGalvanized: (key: string, galvanized: number) => void;
   clearDraftPicks: () => void;
   routePick: { targets: string[]; selected: string[]; hue?: string; onPick: (position: string) => void } | null;
   setRoutePick: (pick: AppStore["routePick"]) => void;
@@ -637,9 +639,18 @@ export const useAppStore = create<AppStore>((set) => {
         const count = Math.min(Math.max(have + delta, 0), Math.max(room, have));
         if (count === have) return {};
         const picks = { ...draft.picks };
-        if (count > 0) picks[key] = { ...target, count };
+        if (count > 0) {
+          picks[key] = { ...target, count, galvanized: draft.picks[key]?.galvanized };
+        }
         else delete picks[key];
         return { moveDraft: { ...draft, picks } };
+      }),
+    setDraftGalvanized: (key, galvanized) =>
+      set((s) => {
+        const pick = s.moveDraft?.picks[key];
+        if (!s.moveDraft || !pick) return {};
+        const picks = { ...s.moveDraft.picks, [key]: { ...pick, galvanized } };
+        return { moveDraft: { ...s.moveDraft, picks } };
       }),
     clearDraftPicks: () =>
       set((s) => (s.moveDraft ? { moveDraft: { ...s.moveDraft, picks: {} } } : {})),

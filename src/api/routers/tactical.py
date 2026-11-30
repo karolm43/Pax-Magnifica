@@ -51,6 +51,7 @@ from src.core import (
     reaction_prefs,
     spend_scope,
     tactical,
+    unit_states,
 )
 from src.core.combat import PlayerCombat
 from src.core.game_state import GameState, TacticalStep
@@ -91,17 +92,21 @@ def _leg_of(request: MoveShipsRequest) -> movement_batch.MoveLeg:
     ``ships`` list (full fleet from the UI); cargo keeps its source zone and position.
     """
     ships: dict[str, int] = {}
+    galvanized: dict[str, int] = {}
     if request.base_type is not None and request.count > 0:
         ships[request.base_type] = request.count
     for item in request.ships:
         if item.count > 0:
             ships[item.base_type] = ships.get(item.base_type, 0) + item.count
+            if item.galvanized is not None:
+                galvanized[item.base_type] = galvanized.get(item.base_type, 0) + item.galvanized
     cargo = [
         movement.CargoPickup(
             base_type=item.base_type,
             count=item.count,
             from_zone=item.from_zone,
             from_position=item.from_position,
+            galvanized=item.galvanized,
         )
         for item in request.cargo
         if item.count > 0
@@ -115,6 +120,7 @@ def _leg_of(request: MoveShipsRequest) -> movement_batch.MoveLeg:
         imperator=request.imperator,
         route=request.route,
         ion_storm_token=request.ion_storm_token,
+        galvanized=galvanized,
     )
 
 
@@ -148,6 +154,7 @@ async def post_tactical_move(
             imperator=leg.imperator,
             route=leg.route,
             ion_storm_token=leg.ion_storm_token,
+            galvanized=leg.galvanized,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -574,6 +581,9 @@ async def get_move_route(
             MoveRouteShip(
                 baseType=s.base_type,
                 count=s.count,
+                galvanized=unit_states.read(
+                    state.systems.get(from_position), "space", player_id, s.base_type
+                ).all_galvanized,
                 capacity=s.capacity,
                 reachable=s.reachable,
                 alone=s.alone,
@@ -595,6 +605,9 @@ async def get_move_route(
                 zone=c.zone,
                 baseType=c.base_type,
                 count=c.count,
+                galvanized=unit_states.read(
+                    state.systems.get(c.position), c.zone, player_id, c.base_type
+                ).all_galvanized,
                 capacityUsed=c.capacity_used,
             )
             for c in report.cargo

@@ -11,6 +11,7 @@ Funkcje CZYSTE (``state -> state`` przez klon). Walidacja twarda: ``ValueError``
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from src.core import floating_structures, timing, unit_ops
@@ -305,8 +306,11 @@ def resolve_capacity(
     registry: StaticDataRegistry,
     player_id: str,
     remove: dict[str, int],
+    galvanized: Mapping[str, int] | None = None,
 ) -> GameState:
     """Gracz usuwa nadwyżkę ładunku z przestrzeni systemu z okna ``CAPACITY`` (C2).
+
+    ``galvanized`` = how many of the removed units of a type are galvanized (the owner's choice).
 
     Raises:
         ValueError: Brak okna, nie kolej gracza, zły wybór (za mało / za dużo / zły typ).
@@ -327,7 +331,8 @@ def resolve_capacity(
     for base_type, count in remove.items():
         if count > 0:
             unit_ops.remove_units(
-                new_state, system, "space", player_id, base_type, count, UnitCause.REMOVED
+                new_state, system, "space", player_id, base_type, count, UnitCause.REMOVED,
+                galvanized=(galvanized or {}).get(base_type),
             )
     new_state = timing.respond_current(new_state, player_id)
     if timing.is_window_complete(new_state):

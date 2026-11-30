@@ -5,6 +5,7 @@ import { Unit } from "@/shared/ui/Unit";
 import { getPlanetData } from "@/entities/lookup/planets";
 import { TILE_HEIGHT, TILE_WIDTH } from "@/entities/geometry/tilePositioning";
 import type { Tile } from "@/entities/game/types";
+import { DraftGalvanized } from "./DraftGalvanized";
 import { useLegEditor } from "./useLegEditor";
 import { asyncOfBase, pickKey, shipMax, type PickTarget } from "./routeTypes";
 import styles from "./MoveUnitPicker.module.css";
@@ -192,6 +193,7 @@ export function MoveUnitPicker({
           <IconX size={16} />
         </button>
       </div>
+      <DraftGalvanized unitName={leg.unitName} />
       {hint && total > 0 && (
         <p className={styles.hint} role="alert">
           {hint}

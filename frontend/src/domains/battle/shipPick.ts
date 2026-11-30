@@ -42,10 +42,11 @@ function isUnitInput(input: Input, playerIds: string[]): input is UnitInput {
   );
 }
 
-/** Czy opcja opisuje ten egzemplarz: typ i — gdy silnik go podał — stan uszkodzenia. */
+/** Czy opcja opisuje ten egzemplarz: typ i — gdy silnik je podał — uszkodzenie / galvanize. */
 export function optionMatchesShip(option: ChoiceOption, ship: ShipEntity): boolean {
   if (String(option.meta?.unit) !== ship.baseType) return false;
-  const damaged = option.meta?.damaged;
+  const { damaged, galvanized } = option.meta ?? {};
+  if (typeof galvanized === "boolean" && galvanized !== !!ship.galvanized) return false;
   return typeof damaged !== "boolean" || damaged === ship.damaged;
 }
 

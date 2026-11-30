@@ -1,5 +1,6 @@
 import {
   asyncOfBase,
+  pickGalvanized,
   pickKey,
   shipMax,
   type DraftPick,
@@ -40,8 +41,14 @@ export type StagedLeg = {
 export type MoveLegRequest = {
   faction: string;
   fromPosition: string;
-  ships: { baseType: string; count: number }[];
-  cargo: { baseType: string; count: number; fromZone: string; fromPosition: string }[];
+  ships: { baseType: string; count: number; galvanized?: number }[];
+  cargo: {
+    baseType: string;
+    count: number;
+    fromZone: string;
+    fromPosition: string;
+    galvanized?: number;
+  }[];
   route: string[] | null;
   ionStormToken: boolean | null;
   gravityDrive: boolean;
@@ -127,12 +134,17 @@ export function boostConflicts(legs: StagedLeg[]): { boost: MoveBoost; froms: st
 export function legRequest(leg: StagedLeg): MoveLegRequest {
   const boosts = neededBoosts(leg.route, leg.picks);
   const picks = Object.values(leg.picks).filter((p) => p.count > 0);
+  // Sent only for stacks with galvanized units (RULES.md 62.27).
+  const token = (p: DraftPick) => {
+    const { max, value } = pickGalvanized(leg.route, p);
+    return max > 0 ? { galvanized: value } : {};
+  };
   return {
     faction: leg.faction,
     fromPosition: leg.from,
     ships: picks
       .filter((p) => p.kind === "ship")
-      .map((p) => ({ baseType: p.baseType, count: p.count })),
+      .map((p) => ({ baseType: p.baseType, count: p.count, ...token(p) })),
     cargo: picks
       .filter((p) => p.kind === "cargo")
       .map((p) => ({
@@ -140,6 +152,7 @@ export function legRequest(leg: StagedLeg): MoveLegRequest {
         count: p.count,
         fromZone: p.zone,
         fromPosition: p.position,
+        ...token(p),
       })),
     route: leg.route.route,
     ionStormToken: leg.route.ionStormChoice ? (leg.ionStormToken ?? null) : null,

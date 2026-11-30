@@ -79,7 +79,7 @@ def _window_ctx(params: Mapping[str, Any]) -> Mapping[str, Any]:
 
 def _adopt(dst: GameState, src: GameState) -> None:
     """Przenosi zawartość ``src`` do ``dst`` w miejscu (efekt zwrócony jako nowy stan)."""
-    dst.__dict__.update(src.__dict__)
+    dst.adopt(src)
 
 
 # ------------------------------------------------------------------ Public Disgrace

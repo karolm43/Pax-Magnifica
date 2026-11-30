@@ -335,6 +335,17 @@ def test_phoenix_standard_galvanizes_a_participant(registry: StaticDataRegistry)
     assert galvanize.count(work.systems[ARENA], "space", "p1", "cruiser") == 1
 
 
+@ruling("abilities:phoenixstandard#1", "promissory_notes:raisethestandard#1")
+def test_structures_did_not_participate_in_a_ground_combat(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _ground_combat(_state())
+    state.systems[ARENA].planet_units[WELLON]["p1"].update({"pds": 1, "spacedock": 1, "mech": 1})
+    assert bastion.participants(state, "p1")[1] == [
+        (WELLON, "infantry", 2), (WELLON, "mech", 1),
+    ]
+
+
 # ============================================================================ Proxima
 
 
@@ -741,8 +752,35 @@ def test_web_data_shows_galvanize_tokens(registry: StaticDataRegistry) -> None:
     by_id = {e["entityId"]: e for e in entities}
     assert by_id["ca"]["unitStates"] == [2, 0, 1, 0]
     assert by_id["dn"]["unitStates"] == [0, 0, 1, 1]
+    overlap = web_tiles._entities_from_counts(
+        {"p1": {"dreadnought": 3}}, {"p1": "red"}, {"p1": {"dreadnought": 1}},
+        {"p1": {"dreadnought": 1}}, {"p1": {"dreadnought": 1}},
+    )["red"]
+    assert overlap[0]["unitStates"] == [2, 0, 0, 1]  # the same ship, not two different ones
     state = _state()
     state.systems[ARENA].space_units = {"p2": {"cruiser": 1}}
     _galv(state, ARENA, "space", "p2", "cruiser", 1)
     assert web_players._galvanize_supply(state, registry, "p1") == galvanize.SUPPLY - 1
     assert web_players._galvanize_supply(state, registry, "p2") == 0
+
+
+@ruling("abilities:phoenixstandard#1")
+def test_phoenix_standard_asks_damaged_or_undamaged(registry: StaticDataRegistry) -> None:
+    from src.core import unit_states
+
+    state = _ended_combat(_state())
+    system = state.systems[ARENA]
+    system.space_units["p1"] = {"dreadnought": 3}
+    unit_states.write(system, "space", "p1", "dreadnought", unit_states.States(1, 1, 1, 0))
+    triggers.fire(state, GameEvent.COMBAT, Moment.END, ctx={
+        "kind": "space", "position": ARENA, "attacker": "p1", "defender": "p2",
+        "winner": "p1", "planet": ""})
+    options = _inputs(state, _offers(state, "p1", "Phoenix Standard")[0])[0]["options"]
+    base = f"{ARENA}|space|dreadnought"
+    assert [o["value"] for o in options] == [base, f"{base}|damaged"]
+    assert [o["meta"]["damaged"] for o in options] == [False, True]
+    assert not any(o["meta"]["galvanized"] for o in options)
+    work = _accept(state, "p1", "Phoenix Standard", {"unit": f"{base}|damaged"})
+    assert unit_states.read(
+        work.systems[ARENA], "space", "p1", "dreadnought"
+    ) == unit_states.States(1, 0, 1, 1)

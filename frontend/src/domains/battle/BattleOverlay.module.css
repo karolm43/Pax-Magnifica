@@ -3986,3 +3986,13 @@
   place-items: center;
   height: 28px;
 }
+
+/* Galvanize token beneath a ship / ground force (RULES.md 62.27). */
+.galvanizedMark {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  translate: -50% 0;
+  pointer-events: none;
+  filter: drop-shadow(0 0 4px rgb(255 196 84 / 0.8));
+}

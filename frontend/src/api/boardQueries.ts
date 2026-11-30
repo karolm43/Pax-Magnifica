@@ -37,6 +37,9 @@ export type BattleUnit = {
   name: string;
   count: number;
   damaged: number;
+  /** Galvanized units of the group and how many of them are damaged (RULES.md 62.27). */
+  galvanized?: number;
+  galvanizedDamaged?: number;
   /** Próg trafienia PO modyfikatorze (np. mgławica obrońcy). */
   hitsOn: number;
   baseHitsOn: number;
@@ -125,7 +128,15 @@ export type RetreatOption = {
 export type RetreatLoad = {
   faction: string;
   capacity: number;
-  cargo: { baseType: string; fromZone: string; zoneName: string; count: number; cost: number }[];
+  cargo: {
+    baseType: string;
+    fromZone: string;
+    zoneName: string;
+    count: number;
+    cost: number;
+    /** Galvanized units of the group (RULES.md 62.27). */
+    galvanized?: number;
+  }[];
 };
 
 export type BattleView = {
@@ -210,7 +221,26 @@ export type BattleAssignPlan = {
   sustain: Record<string, number>;
   destroy: Record<string, number>;
   destroyDamaged: Record<string, number>;
+  /** How many of the units in each part are galvanized (only types that have such units). */
+  galvanized?: {
+    sustain: Record<string, number>;
+    destroy: Record<string, number>;
+    destroyDamaged: Record<string, number>;
+  };
 };
+
+/** One part of the plan as request items. */
+export function planItems(
+  plan: BattleAssignPlan,
+  part: "sustain" | "destroy" | "destroyDamaged",
+): { baseType: string; count: number; galvanized?: number }[] {
+  return Object.entries(plan[part])
+    .filter(([, count]) => count > 0)
+    .map(([baseType, count]) => {
+      const galvanized = plan.galvanized?.[part][baseType];
+      return galvanized === undefined ? { baseType, count } : { baseType, count, galvanized };
+    });
+}
 
 /** Stan okna pola bitwy (strony, jednostki, rzuty, straty, historia). */
 export function useBattle(enabled: boolean) {
@@ -230,6 +260,8 @@ export type CapacityCargo = {
   asyncId: string;
   name: string;
   count: number;
+  /** Galvanized units of the type (RULES.md 62.27). */
+  galvanized?: number;
   /** Ile pojemności zajmuje jedna sztuka (capacityUsed). */
   cost: number;
 };
@@ -272,6 +304,8 @@ export type FleetShip = {
   asyncId: string;
   name: string;
   count: number;
+  /** Galvanized units of the type (RULES.md 62.27). */
+  galvanized?: number;
 };
 
 export type FleetPoolView = {
@@ -391,6 +425,9 @@ export type SpaceCannonShip = {
   count: number;
   /** Ile już uszkodzonych. */
   damaged?: number;
+  /** Galvanized units of the group and how many of them are damaged (RULES.md 62.27). */
+  galvanized?: number;
+  galvanizedDamaged?: number;
   /** Czy typ może jeszcze użyć Sustain Damage. */
   sustain?: boolean;
 };

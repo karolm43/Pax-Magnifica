@@ -1,3 +1,4 @@
+import { GalvanizedIcon } from "@/shared/ui/GalvanizedIcon/GalvanizedIcon";
 import {
   useEffect,
   useLayoutEffect,
@@ -394,7 +395,7 @@ function ShipToken({
   const { ship, dying, leaving, justSustained, dieDelay } = view;
   const size = Math.round(shipSize(ship.asyncId) * fit);
   const pips = hpPips(ship);
-  const label = `${ship.name}${ship.damaged ? " (damaged)" : ""}`;
+  const label = `${ship.name}${ship.galvanized ? " (galvanized)" : ""}${ship.damaged ? " (damaged)" : ""}`;
   // Szyk-klin: okręty skrajne szeregu cofnięte względem środkowych (łuk ku wrogowi).
   // Szachownica i klucz eskadry mają własny układ (bez łuku).
   const spread = Math.abs(index - (count - 1) / 2);
@@ -545,6 +546,9 @@ function ShipToken({
           {tag.kind === "flagship" && <b>Flagship</b>}
           {tag.name}
         </span>
+      )}
+      {ship.galvanized && !dying && (
+        <GalvanizedIcon size={16} className={styles.galvanizedMark} />
       )}
       <span
         className={styles.pips}
@@ -1009,6 +1013,11 @@ export function BattleFleet({
                 <b>{u.count}×</b> {u.name}
                 {u.damaged > 0 && (
                   <span className={styles.dmgTag}>{u.damaged} dmg</span>
+                )}
+                {(u.galvanized ?? 0) > 0 && (
+                  <span className={styles.modTag} title="Each rolls 1 additional die">
+                    {u.galvanized} galvanized
+                  </span>
                 )}
                 {u.shield && (
                   <span className={styles.modTag} title="Cancels hits against your ships with Sustain Damage - it does not fight">

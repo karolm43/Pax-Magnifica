@@ -20,6 +20,7 @@ from src.core import (
     ion_storm,
     rules_hooks,
     unit_ops,
+    unit_states,
 )
 from src.core.combat import player_variant, resolve_unit_variant
 from src.core.game_state import GameState, SystemState
@@ -180,6 +181,7 @@ class CargoCandidate:
     from_zone: str
     count: int
     cost: int
+    galvanized: int = 0  # galvanized units among them (RULES.md 62.27)
 
 
 @dataclass(frozen=True)
@@ -191,9 +193,13 @@ class RetreatLoad:
 
     @property
     def space_forced(self) -> bool:
-        """Only one legal load of the space area: everything fits, or only one unit type."""
+        """Only one legal load of the space area: everything fits, or only one unit type (of
+        identical units - with some of them galvanized the owner chooses which are left)."""
         space = [i for i in self.items if i.from_zone == "space" and i.cost > 0]
-        return sum(i.cost * i.count for i in space) <= self.capacity or len(space) <= 1
+        mixed = any(0 < i.galvanized < i.count for i in space)
+        return sum(i.cost * i.count for i in space) <= self.capacity or (
+            len(space) <= 1 and not mixed
+        )
 
 
 def retreat_load(
@@ -227,7 +233,8 @@ def retreat_load(
 
     def item(base_type: str, zone: str, count: int) -> CargoCandidate:
         return CargoCandidate(
-            base_type, zone, count, _capacity_used(registry, faction, techs, base_type)
+            base_type, zone, count, _capacity_used(registry, faction, techs, base_type),
+            unit_states.read(system, zone, player_id, base_type).all_galvanized,
         )
 
     items = [item(bt, "space", n) for bt, n in space.items()]
@@ -477,7 +484,8 @@ def retreat_in_place(
         result.moved[base_type] = result.moved.get(base_type, 0) + count
     for item in chosen:
         unit_ops.transfer_units(
-            new_state, src, item.from_zone, dest, "space", player_id, item.base_type, item.count
+            new_state, src, item.from_zone, dest, "space", player_id, item.base_type, item.count,
+            galvanized=item.galvanized,
         )
         result.moved[item.base_type] = result.moved.get(item.base_type, 0) + item.count
     # O5: ładunek z przestrzeni, którego nie dało się zabrać, jest usuwany.

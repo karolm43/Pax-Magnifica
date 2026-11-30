@@ -186,3 +186,63 @@ def test_the_icon_places_produced_ships_in_another_system(registry: StaticDataRe
     assert state["systems"][rally]["space_units"][flow.me]["cruiser"] == 1
     assert state["systems"][flow.home]["space_units"][flow.me].get("cruiser", 0) == before - 1
     assert state["players"][flow.me]["breakthrough_exhausted"]
+
+
+def test_the_owner_chooses_galvanized_ships_through_the_api(registry: StaticDataRegistry) -> None:
+    """Route preview, move and fleet pool removal: the request names the galvanized ships."""
+    flow = Flow(registry, "bastion")
+    source, target = flow.plain_pair()
+    flow.space(source, flow.me, {"cruiser": 3})
+    _set_galvanized(flow, source, "space", flow.me, "cruiser", 1)
+    flow.activate(target)
+    preview = flow.client.get("/tactical/move-route", params={
+        "faction": "bastion", "from_position": source}).json()
+    cruiser = next(s for s in preview["ships"] if s["baseType"] == "cruiser")
+    assert (cruiser["count"], cruiser["galvanized"]) == (3, 1)
+
+    def move(galvanized: int, ok: bool = True) -> int:
+        return int(flow.post("/tactical/move", {
+            "faction": "bastion", "fromPosition": source, "route": [source, target],
+            "ships": [{"baseType": "cruiser", "count": 2, "galvanized": galvanized}],
+        }, ok=ok).status_code)
+
+    assert move(2, ok=False) == 422  # only one of them is galvanized
+    move(0)
+    assert _galvanized(flow, source, "space", flow.me, "cruiser") == 1  # it stayed
+    assert _galvanized(flow, target, "space", flow.me, "cruiser") == 0
+
+    flow = Flow(registry, "bastion")
+    position, _ = flow.plain_pair()
+    flow.space(position, flow.me, {"cruiser": 4})
+    _set_galvanized(flow, position, "space", flow.me, "cruiser", 1)
+    flow.activate(position)  # any action: the fleet pool (3) is enforced at once
+    view = flow.client.get("/tactical/fleet-pool").json()
+    assert view["active"]
+    assert [(s["count"], s["galvanized"]) for s in view["ships"]] == [(4, 1)]
+    flow.post("/tactical/fleet-pool/resolve", {"faction": view["player"], "remove": [
+        {"baseType": "cruiser", "count": 1, "galvanized": 1}]})
+    assert _galvanized(flow, position, "space", flow.me, "cruiser") == 0
+
+
+def test_the_owner_chooses_the_destroyed_ship_through_the_api(
+    registry: StaticDataRegistry,
+) -> None:
+    flow = Flow(registry, "bastion")
+    position, _ = flow.plain_pair()
+    _set_galvanized(flow, position, "space", flow.me, "cruiser", 1)
+    flow.space_combat({"cruiser": 3}, {"dreadnought": 3})
+
+    def my_turn() -> bool:
+        view = flow.battle()
+        return view.get("step") == "ASSIGN" and view["assigning"] == view["attacker"]["faction"]
+
+    flow.fight(stop=my_turn)
+    view = flow.battle()
+    unit = view["attacker"]["units"][0]
+    assert (unit["count"], unit["galvanized"], unit["galvanizedDamaged"]) == (3, 1, 0)
+    hits = int(view["required"][view["assigning"]])
+    flow.post("/tactical/battle/assign", {
+        "faction": view["assigning"],
+        "destroy": [{"baseType": "cruiser", "count": hits, "galvanized": 1}],
+    })
+    assert _galvanized(flow, position, "space", flow.me, "cruiser") == 0

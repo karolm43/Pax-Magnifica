@@ -10,7 +10,8 @@ rozróżnia zniszczenie od usunięcia i od ruchu, więc np. „gdy twój statek 
 nie odpali przy odwrocie ani przy usunięciu nadwyżki floty.
 
 Strefa (``zone``) to ``"space"`` (przestrzeń systemu) albo id planety. Uszkodzenia (Sustain Damage)
-trzyma ``core/damage.py`` — ten moduł tylko z nim współpracuje (przycina albo przenosi uszkodzenia).
+trzyma ``core/damage.py``, żetony galvanize ``core/galvanize.py``; KTÓRY z jednakowych egzemplarzy
+odchodzi albo rusza, liczy ``core/unit_states.py``.
 
 Funkcje operują na przekazanym ``state`` i ``system`` (KLON roboczy wołającego) i same go nie
 klonują. ``state`` jest parametrem dla przyszłych hooków (RULES.md 43); dziś nie jest używany.
@@ -20,8 +21,12 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from src.core import floating_structures, galvanize, rules_hooks, triggers
-from src.core.damage import damaged_count, move_damage, set_damaged
+from src.core import (
+    floating_structures,
+    rules_hooks,
+    triggers,
+    unit_states,
+)
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, Phase, SystemState, WindowType
 from src.core.unit_catalog import is_space_unit
@@ -137,8 +142,8 @@ def take_units(
 ) -> int:
     """Zdejmuje do ``count`` jednostek ze strefy BEZ dotykania uszkodzeń.
 
-    Dla przeniesień: wołający sam przenosi uszkodzenia (``move_damage``) na podstawie zwróconej
-    liczby sprzed zdjęcia. Zdejmuje tyle, ile jest (nigdy poniżej zera).
+    Zdejmuje tyle, ile jest (nigdy poniżej zera). Które egzemplarze odchodzą, wybierają
+    ``remove_units`` / ``transfer_units`` (``core/unit_states``).
 
     ``settle=False``: the caller moves several unit types off the planet in one step and calls
     ``control.settle_planet`` itself afterwards (no hand-off on a half-moved planet).
@@ -151,15 +156,16 @@ def take_units(
         raise ValueError("The number of units cannot be negative.")
     units = _bucket(system, zone, player_id)
     before = units.get(base_type, 0)
-    galvanized = galvanize.count(system, zone, player_id, base_type)
     left = before - count
     if left > 0:
         units[base_type] = left
     else:
         units.pop(base_type, None)
     _prune(system, zone, player_id)
-    if galvanized:  # plain units leave first; a mover re-places the tokens (``transfer_units``)
-        galvanize.after_removal(system, zone, player_id, base_type, galvanized)
+    # No stale token may come back with a later unit (damage is clipped by its readers).
+    tokens = unit_states.read(system, zone, player_id, base_type).all_galvanized
+    unit_states.store_count(system.galvanized_units, zone, player_id, base_type, tokens)
+    unit_states.normalize(system, zone, player_id, base_type)
     if settle and zone != "space" and before > 0 and state.systems.get(system.position) is system:
         # The controller's last units left a planet in coexistence: control passes on
         # (R_coexistence notes 7-7.4; deferred to Establish Control during an invasion).
@@ -179,23 +185,28 @@ def remove_units(
     cause: UnitCause = UnitCause.REMOVED,
     *,
     settle: bool = True,
+    galvanized: int | None = None,
+    damaged: bool | None = None,
+    picked: unit_states.States | None = None,
 ) -> int:
     """Usuwa ``count`` jednostek ze strefy (zniszczone/usunięte) i przycina uszkodzenia.
 
     Uszkodzonych nie może być więcej niż jednostek (Sustain Damage, RULES.md 39).
-    ``settle`` - see ``take_units``.
+    ``settle`` - see ``take_units``. Which of the identical units leave (``unit_states.pick``):
+    ``galvanized`` = how many of them are galvanized (the owner's choice), ``damaged`` = the
+    effect destroys a damaged / undamaged one, ``picked`` = the exact units (hit assignment).
 
     Returns:
         Liczba jednostek tego typu w strefie PRZED usunięciem.
     """
-    galvanized_before = galvanize.count(system, zone, player_id, base_type)
+    states = unit_states.read(system, zone, player_id, base_type)
+    if picked is None:
+        picked = unit_states.pick(states, count, galvanized, damaged=damaged)
+    # Stored BEFORE the units leave: settling planet control may already run effects.
+    unit_states.write(system, zone, player_id, base_type, states - picked)
     before = take_units(state, system, zone, player_id, base_type, count, cause, settle=settle)
-    remaining = damaged_count(system, zone, player_id, base_type)
-    set_damaged(system, zone, player_id, base_type, remaining)
     # Galvanized units among the removed ones (their tokens return to the Bastion supply).
-    galvanized_lost = max(
-        0, galvanized_before - galvanize.count(system, zone, player_id, base_type)
-    )
+    galvanized_lost = picked.all_galvanized
     if cause is UnitCause.DESTROYED and min(count, before) > 0:
         _note_combat_loss(state, system.position, zone, player_id, base_type, min(count, before))
         if zone == "space" and is_space_unit(base_type):
@@ -289,17 +300,22 @@ def transfer_units(
     cause: UnitCause = UnitCause.MOVED,
     *,
     settle: bool = True,
+    galvanized: int | None = None,
 ) -> None:
-    """Przenosi ``count`` jednostek między strefami (także tego samego systemu) z uszkodzeniami.
+    """Przenosi ``count`` jednostek między strefami (także tego samego systemu) z uszkodzeniami
+    i żetonami galvanize.
 
-    ``settle`` - see ``take_units``."""
-    galvanized = galvanize.count(src, src_zone, player_id, base_type)
-    before = take_units(state, src, src_zone, player_id, base_type, count, cause, settle=settle)
+    ``settle`` - see ``take_units``; ``galvanized`` = how many of them are galvanized (the
+    owner's choice, ``unit_states.pick``)."""
+    states = unit_states.read(src, src_zone, player_id, base_type)
+    moved = unit_states.pick(states, count, galvanized, galvanized_first=True)
+    unit_states.write(src, src_zone, player_id, base_type, states - moved)
+    take_units(state, src, src_zone, player_id, base_type, count, cause, settle=settle)
+    landing = floating_structures.landing_zone(state, player_id, base_type, dest_zone)
+    there = unit_states.read(dest, landing, player_id, base_type)
+    # Stored BEFORE the units arrive: an effect may already destroy them on arrival.
+    unit_states.write(dest, landing, player_id, base_type, there + moved)
     place_units(state, dest, dest_zone, player_id, base_type, count, cause)
-    move_damage(src, src_zone, dest, dest_zone, player_id, base_type, count, before)
-    galvanize.move_tokens(
-        src, src_zone, dest, dest_zone, player_id, base_type, min(count, before), galvanized
-    )
 
 
 def clear_planet(system: SystemState, planet: str) -> None:

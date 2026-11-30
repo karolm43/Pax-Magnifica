@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from src.api.actor import ActorId
 from src.api.context import AppContext, get_ctx
-from src.api.schemas import BattleLossItem, ExtraDieView, StateEnvelope
+from src.api.schemas import BattleLossItem, ExtraDieView, StateEnvelope, galvanized_of
 from src.api.schemas_invasion import (
     BombardGroupView,
     BombardPendingView,
@@ -43,8 +43,8 @@ from src.core import (
     rules_hooks,
     space_cannon,
     tactical,
+    unit_states,
 )
-from src.core.damage import damaged_count
 from src.core.game_state import GameState, InvasionPhase, SystemState
 from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE
 
@@ -85,13 +85,16 @@ def _units_view(
         if count <= 0 or is_ground != ground:
             continue
         variant = invasion.unit_variant(state, ctx.registry, player_id, base_type)
+        states = unit_states.read(system, zone, player_id, base_type)
         views.append(
             InvasionUnitView(
                 base_type=base_type,
                 async_id=ASYNC_ID_BY_BASE_TYPE.get(base_type, base_type),
                 name=variant.name if variant is not None else base_type,
                 count=count,
-                damaged=damaged_count(system, zone, player_id, base_type),
+                damaged=states.all_damaged,
+                galvanized=states.all_galvanized,
+                galvanized_damaged=states.both,
                 sustain=variant.sustain_damage if variant is not None else False,
                 base_hits_on=(variant.combat_hits_on or 0) if variant is not None else 0,
             )
@@ -406,6 +409,10 @@ async def post_bombard_assign(
             sustain=_items(request.sustain),
             destroy=_items(request.destroy),
             destroy_damaged=_items(request.destroy_damaged),
+            galvanized=battle.GalvanizedLosses(
+                galvanized_of(request.sustain), galvanized_of(request.destroy),
+                galvanized_of(request.destroy_damaged),
+            ),
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -426,13 +433,17 @@ async def post_commit(
         "Commit ground forces",
     )
     commits: dict[str, dict[str, int]] = {}
+    galvanized: dict[str, dict[str, int]] = {}
     for item in request.commits:
         if item.count > 0:
             by_type = commits.setdefault(item.planet, {})
             by_type[item.base_type] = by_type.get(item.base_type, 0) + item.count
+            if item.galvanized is not None:
+                tokens = galvanized.setdefault(item.planet, {})
+                tokens[item.base_type] = tokens.get(item.base_type, 0) + item.galvanized
     try:
         new_state = invasion.commit_ground_forces(
-            ctx.service.current_state(), ctx.registry, commits
+            ctx.service.current_state(), ctx.registry, commits, galvanized
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -541,6 +552,10 @@ async def post_defense_assign(
             sustain=_items(request.sustain),
             destroy=_items(request.destroy),
             destroy_damaged=_items(request.destroy_damaged),
+            galvanized=battle.GalvanizedLosses(
+                galvanized_of(request.sustain), galvanized_of(request.destroy),
+                galvanized_of(request.destroy_damaged),
+            ),
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

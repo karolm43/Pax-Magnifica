@@ -1,9 +1,10 @@
+import { mergeGalvanized } from "@/entities/units/galvanized";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { parseErrorDetail } from "@/api/apiError";
 import type { ObjectivePaymentBody } from "@/entities/data/types";
 import { useAppStore } from "@/state/appStore";
-import type { BattleAssignPlan } from "@/api/boardQueries";
+import { planItems, type BattleAssignPlan } from "@/api/boardQueries";
 import type { MoveLegRequest } from "@/domains/movement/flightPlan";
 
 export * from "@/api/boardQueries";
@@ -819,8 +820,9 @@ export function useBoardEditor() {
         destroyDamaged: { baseType: string; count: number }[];
       },
     ) => {
+      // Rows are split into galvanized / not galvanized ships (RULES.md 62.27).
       const clean = (items: { baseType: string; count: number }[]) =>
-        items.filter((l) => l.count > 0);
+        mergeGalvanized(Object.fromEntries(items.map((l) => [l.baseType, l.count])));
       await post("/tactical/space-cannon/assign", {
         faction,
         losses: clean(plan.destroy),
@@ -891,15 +893,11 @@ export function useBoardEditor() {
 
   const battleAssign = useCallback(
     async (faction: string, plan: BattleAssignPlan) => {
-      const items = (m: Record<string, number>) =>
-        Object.entries(m)
-          .filter(([, count]) => count > 0)
-          .map(([baseType, count]) => ({ baseType, count }));
       await post("/tactical/battle/assign", {
         faction,
-        sustain: items(plan.sustain),
-        destroy: items(plan.destroy),
-        destroyDamaged: items(plan.destroyDamaged),
+        sustain: planItems(plan, "sustain"),
+        destroy: planItems(plan, "destroy"),
+        destroyDamaged: planItems(plan, "destroyDamaged"),
       });
       await refresh();
     },
@@ -908,8 +906,12 @@ export function useBoardEditor() {
 
   // Step-by-step Sustain Damage (C_action_cards/direct-hit/3): one ship now, the rest later.
   const battleSustain = useCallback(
-    async (faction: string, baseType: string) => {
-      await post("/tactical/battle/sustain", { faction, baseType });
+    async (faction: string, baseType: string, galvanized?: boolean) => {
+      await post("/tactical/battle/sustain", {
+        faction,
+        baseType,
+        galvanized: galvanized ?? null,
+      });
       await refresh();
     },
     [refresh],
@@ -926,9 +928,7 @@ export function useBoardEditor() {
     async (faction: string, remove: Record<string, number>) => {
       await post("/tactical/fleet-pool/resolve", {
         faction,
-        remove: Object.entries(remove)
-          .filter(([, count]) => count > 0)
-          .map(([baseType, count]) => ({ baseType, count })),
+        remove: mergeGalvanized(remove),
       });
       await refresh();
     },
@@ -946,9 +946,7 @@ export function useBoardEditor() {
     async (faction: string, remove: Record<string, number>) => {
       await post("/tactical/capacity/resolve", {
         faction,
-        remove: Object.entries(remove)
-          .filter(([, count]) => count > 0)
-          .map(([baseType, count]) => ({ baseType, count })),
+        remove: mergeGalvanized(remove),
       });
       await refresh();
     },
@@ -969,7 +967,7 @@ export function useBoardEditor() {
       faction: string,
       destination: string,
       ionStormToken?: boolean,
-      cargo?: { baseType: string; fromZone: string; count: number }[],
+      cargo?: { baseType: string; fromZone: string; count: number; galvanized?: number }[],
       tokenPool?: string,
     ) => {
       await post("/tactical/battle/retreat", {

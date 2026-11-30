@@ -75,7 +75,15 @@ export function reconcileShips(
       take((s) => intent.prefer.has(s.id));
       const extraDamaged = () =>
         kept.filter((s) => s.damaged && !gone.has(s.id)).length - targetDamaged;
+      const spare = (s: ShipEntity) =>
+        kept.filter(
+          (o) =>
+            !gone.has(o.id) && o.damaged === s.damaged && !!o.galvanized === !!s.galvanized,
+        ).length >
+        want.filter((o) => o.damaged === s.damaged && !!o.galvanized === !!s.galvanized).length;
+      take((s) => s.damaged && extraDamaged() > 0 && spare(s));
       take((s) => s.damaged && extraDamaged() > 0);
+      take(spare);
       take(() => true);
       kept = kept.filter((s) => !gone.has(s.id));
     }
@@ -89,7 +97,13 @@ export function reconcileShips(
     }
 
     // 3. Uszkodzenia: Sustain trafia we wskazane egzemplarze; naprawa zdejmuje od końca.
+    const wanted = (isDamaged: boolean, token: boolean) =>
+      want.filter((s) => s.damaged === isDamaged && !!s.galvanized === token).length;
     let damaged = ships.filter((s) => s.damaged).length;
+    // Without an intent: a ship whose new state (damaged / galvanized) is still missing.
+    const missing = (s: ShipEntity, to: boolean) =>
+      ships.filter((o) => o.damaged === to && !!o.galvanized === !!s.galvanized).length <
+      wanted(to, !!s.galvanized);
     const flip = (pred: (s: ShipEntity) => boolean, to: boolean) => {
       const order = to ? ships : [...ships].reverse();
       for (const s of order) {
@@ -103,10 +117,25 @@ export function reconcileShips(
     if (damaged < targetDamaged) {
       flip((s) => intent.sustain.has(s.id), true);
       flip((s) => intent.prefer.has(s.id), true);
+      flip((s) => missing(s, true), true);
       flip(() => true, true);
     } else if (damaged > targetDamaged) {
       flip((s) => intent.prefer.has(s.id), false);
+      flip((s) => missing(s, false), false);
       flip(() => true, false);
+    }
+
+    // 3b. Galvanize tokens: ships keep theirs; a new token goes to the first ship without one.
+    for (const state of [true, false]) {
+      const group = ships.filter((s) => s.damaged === state);
+      const ordered = [
+        ...group.filter((s) => s.galvanized),
+        ...group.filter((s) => !s.galvanized),
+      ];
+      const tokens = wanted(state, true);
+      ordered.forEach((s, index) => {
+        s.galvanized = index < tokens;
+      });
     }
 
     // 4. Pola wyliczane jak w ``expandShips`` (Sustain tylko dla ``sustainable`` całych sztuk).
@@ -132,7 +161,7 @@ export function useStableShips(
   consume: () => void,
 ): ShipEntity[] {
   const fresh = expandShips(side);
-  const signature = fresh.map((s) => `${s.id}:${s.damaged ? 1 : 0}`).join(",");
+  const signature = fresh.map((s) => `${s.id}:${s.damaged ? 1 : 0}${s.galvanized ? "g" : ""}`).join(",");
   const memo = useRef<{ signature: string; ships: ShipEntity[] } | null>(null);
   if (!memo.current) {
     memo.current = { signature, ships: fresh };

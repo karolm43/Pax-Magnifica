@@ -12,6 +12,7 @@ jednostki gracza (``combat.resolve_unit_variant``).
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from src.core import (
@@ -229,12 +230,14 @@ def commit_ground_forces(
     state: GameState,
     registry: StaticDataRegistry,
     commits: dict[str, dict[str, int]],
+    galvanized: Mapping[str, Mapping[str, int]] | None = None,
 ) -> GameState:
     """Ląduje siły naziemne z przestrzeni na planety: ``{planeta: {base_type: liczba}}`` (I2).
 
     Jednostki od tej chwili stoją NA planecie (liczą się dla efektów gry). Można wołać wiele
     razy; razem nie można zlądować więcej, niż stoi w przestrzeni. Uszkodzenia jadą z
-    jednostkami. Kontrolę planety ustala dopiero Establish Control.
+    jednostkami. Kontrolę planety ustala dopiero Establish Control. ``galvanized`` = how many of
+    them are galvanized, ``{planet: {type: n}}`` (the owner's choice, RULES.md 62.27).
 
     Raises:
         ValueError: Zły podkrok, planeta spoza systemu, to nie siła naziemna, brak jednostek.
@@ -297,6 +300,7 @@ def commit_ground_forces(
             unit_ops.transfer_units(
                 new_state, new_system, "space", new_system, planet, new_inv.attacker,
                 base_type, count,
+                galvanized=(galvanized or {}).get(planet, {}).get(base_type),
             )
             landed = new_inv.committed.setdefault(planet, {})
             landed[base_type] = landed.get(base_type, 0) + count

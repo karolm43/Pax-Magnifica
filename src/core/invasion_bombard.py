@@ -444,6 +444,7 @@ def assign_bombard_hits(
     sustain: dict[str, int],
     destroy: dict[str, int],
     destroy_damaged: dict[str, int],
+    galvanized: battle.GalvanizedLosses | None = None,
 ) -> GameState:
     """Obrońca planety niszczy własne siły naziemne za trafienia bombardowania (I3 Step 2).
 
@@ -467,7 +468,10 @@ def assign_bombard_hits(
 
     new_state = state.clone()
     new_inv = _inv(new_state)
-    battle.apply_losses(new_state, new_inv.position, planet, defender, units, plan)
+    battle.apply_losses(
+        new_state, new_inv.position, planet, defender, units, plan,
+        battle.LossParts(sustain, destroy, destroy_damaged, galvanized),
+    )
     entry = bombard_log_entry(new_inv, key)
     entry["losses"] = battle.losses_of(units, plan)
     entry["sustained"] = battle.sustained_of(plan, sustain)

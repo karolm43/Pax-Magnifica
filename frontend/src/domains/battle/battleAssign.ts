@@ -21,6 +21,8 @@ export type ShipEntity = {
   asyncId: string;
   name: string;
   damaged: boolean;
+  /** Has a galvanize token beneath it (RULES.md 62.27). */
+  galvanized?: boolean;
   /** Może jeszcze użyć Sustain Damage (ma zdolność i nie jest uszkodzony). */
   canSustain: boolean;
   /** Hit shield (Quantum Manipulator): it may only cancel a hit with Sustain Damage. */
@@ -39,14 +41,22 @@ export function markWeight(mark: Mark, cancels = 1): number {
   return mark === "sustain" ? cancels : cancels + 1;
 }
 
-/** Rozwija jednostki strony w egzemplarze; pierwsze ``damaged`` sztuk danego typu są uszkodzone. */
+/**
+ * Rozwija jednostki strony w egzemplarze; pierwsze ``damaged`` sztuk danego typu są uszkodzone.
+ * Galvanized ships come first among the damaged and first among the undamaged ones.
+ */
 export function expandShips(side: BattleSide | null): ShipEntity[] {
   if (!side) return [];
   const ships: ShipEntity[] = [];
   for (const unit of side.units) {
     for (let i = 0; i < unit.count; i += 1) {
       const damaged = i < unit.damaged;
+      const both = unit.galvanizedDamaged ?? 0;
+      const galvanized = damaged
+        ? i < both
+        : i - unit.damaged < (unit.galvanized ?? 0) - both;
       ships.push({
+        ...(galvanized ? { galvanized } : {}),
         id: `${unit.baseType}-${i}`,
         baseType: unit.baseType,
         asyncId: unit.asyncId,
@@ -156,17 +166,27 @@ export function planFromMarks(
     destroy: {},
     destroyDamaged: {},
   };
-  const add = (bucket: Record<string, number>, baseType: string) => {
-    bucket[baseType] = (bucket[baseType] ?? 0) + 1;
+  type Part = "sustain" | "destroy" | "destroyDamaged";
+  const chosen = { sustain: {}, destroy: {}, destroyDamaged: {} } as Record<
+    Part,
+    Record<string, number>
+  >;
+  // Types with galvanized ships also say how many of the marked ones are galvanized.
+  const add = (part: Part, ship: ShipEntity) => {
+    const type = ship.baseType;
+    plan[part][type] = (plan[part][type] ?? 0) + 1;
+    if (!ship.unit.galvanized) return;
+    chosen[part][type] = (chosen[part][type] ?? 0) + (ship.galvanized ? 1 : 0);
+    plan.galvanized = chosen;
   };
   for (const ship of ships) {
     const mark = marks[ship.id];
     if (!mark) continue;
-    if (mark === "sustain" || mark === "both") add(plan.sustain, ship.baseType);
+    if (mark === "sustain" || mark === "both") add("sustain", ship);
     if (mark === "both" || (mark === "destroy" && ship.damaged)) {
-      add(plan.destroyDamaged, ship.baseType);
+      add("destroyDamaged", ship);
     } else if (mark === "destroy") {
-      add(plan.destroy, ship.baseType);
+      add("destroy", ship);
     }
   }
   return plan;
@@ -185,7 +205,12 @@ export function autoMarks(
   const marks: Record<string, Mark> = {};
   let left = required;
   // Hit shields cancel first: they are never lost to a hit (Quantum Manipulator).
-  const shieldsFirst = [...ships].sort((a, b) => Number(!!b.shield) - Number(!!a.shield));
+  // Galvanized ships are kept longest (RULES.md 62.27).
+  const tokenLast = (a: ShipEntity, b: ShipEntity) =>
+    Number(!!a.galvanized) - Number(!!b.galvanized);
+  const shieldsFirst = [...ships].sort(
+    (a, b) => Number(!!b.shield) - Number(!!a.shield) || tokenLast(a, b),
+  );
   for (const ship of shieldsFirst) {
     if (left <= 0) break;
     if (ship.canSustain) {
@@ -196,6 +221,7 @@ export function autoMarks(
   const weakestFirst = [...ships].filter((s) => !s.shield).sort(
     (a, b) =>
       b.unit.baseHitsOn - a.unit.baseHitsOn ||
+      (a.baseType === b.baseType ? tokenLast(a, b) : 0) ||
       Number(b.damaged) - Number(a.damaged),
   );
   for (const ship of weakestFirst) {

@@ -661,6 +661,8 @@ def test_eidolon_maximum_na_planecie_walczy_w_kosmosie(registry: StaticDataRegis
     plan = {"mech": (1, 1)}
     battle.apply_losses(state, PLAIN, "space", "p1", units, plan)
     assert damage_of(state, VEFUTII) == 1 and damage_of(state, "space") == 0
+    units = {u.base_type: u for u in battle.combat_units(
+        state, None, registry, kind="space", position=PLAIN, planet=None, player_id="p1")}
     battle.apply_losses(state, PLAIN, "space", "p1", units, {"mech": (0, 0)})
     assert not state.systems[PLAIN].planet_units[VEFUTII].get("p1")
     # Zwykły (niewyrzucony) mech na planecie nie walczy w kosmosie.

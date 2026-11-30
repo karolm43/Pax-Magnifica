@@ -754,6 +754,9 @@ class SystemState(BaseModel):
     # GALVANIZED units (galvanize tokens beneath them, RULES.md 62.27): same shape as
     # ``damaged_units``; read clipped to the unit count. Mutated only via ``core/galvanize.py``.
     galvanized_units: dict[str, dict[str, dict[str, int]]] = Field(default_factory=dict)
+    # How many units of a group are BOTH damaged and galvanized (same shape) - with the two counts
+    # above this gives the four states of identical units (``core/unit_states.py``).
+    galvanized_damaged: dict[str, dict[str, dict[str, int]]] = Field(default_factory=dict)
     # Żeton frontier w przestrzeni systemu (R_frontier_tokens): kładziony w setupie na każdym
     # systemie bez planet; max jeden na system. Zdejmowany przez eksplorację (poza zakresem).
     frontier_token: bool = False
@@ -1758,3 +1761,9 @@ class GameState(BaseModel):
     def clone(self) -> GameState:
         """Zwraca głęboką kopię stanu (przez walidowaną serializację)."""
         return GameState.model_validate(self.model_dump())
+
+    def adopt(self, other: GameState) -> None:
+        """Takes over every field of ``other`` IN PLACE - for an effect that works on the caller's
+        clone and calls a pure ``state -> state`` function (``vars`` is typed as a mutable dict;
+        ``__dict__.update`` is a Pylance error)."""
+        vars(self).update(vars(other))

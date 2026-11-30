@@ -37,6 +37,8 @@ class MoveLeg:
     imperator: bool = False
     route: list[str] | None = None
     ion_storm_token: bool | None = None
+    # Galvanized ships among the moving ones per type (the owner's choice, RULES.md 62.27).
+    galvanized: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -106,6 +108,7 @@ def move_batch(
                 imperator=leg.imperator,
                 route=leg.route,
                 ion_storm_token=leg.ion_storm_token,
+                galvanized=leg.galvanized,
             )
         except ValueError as exc:
             raise ValueError(f"{where}: {exc}") from exc

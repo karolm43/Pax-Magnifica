@@ -19,12 +19,12 @@ from typing import Any
 
 from src.core import (
     floating_structures,
-    galvanize,
     ion_storm,
     rules_hooks,
     timing,
     triggers,
     unit_ops,
+    unit_states,
 )
 from src.core.combat import player_variant, resolve_unit_variant
 from src.core.dice import DIE_SIDES, next_rng, record_table_roll
@@ -90,6 +90,8 @@ class CargoPickup:
     # System, z którego zabieramy ładunek: None = system startu ruchu. Inny system musi
     # leżeć NA TRASIE (R_transport: „each system it moves through").
     from_position: str | None = None
+    # How many of them are galvanized (the owner's choice, RULES.md 62.27); None = no choice.
+    galvanized: int | None = None
 
 @dataclass(frozen=True)
 class RouteCargo:
@@ -388,7 +390,7 @@ def move_ships(
 
     src = new_state.systems[from_pos]
 
-    # Cel: aktywny system (utwórz, gdy trzeba). Ta ścieżka nie przenosi uszkodzeń (jak dotąd).
+    # Cel: aktywny system (utwórz, gdy trzeba). Uszkodzenia i żetony galvanize jadą ze statkami.
     dest = new_state.systems.get(active)
     if dest is None:
         system_id = grid.system_id_at(active) if active in grid.positions else ""
@@ -396,10 +398,7 @@ def move_ships(
         new_state.systems[active] = dest
     moved_ctx = {"player": player_id, "position": active, "from": from_pos, "base_type": base_type}
     triggers.fire(new_state, GameEvent.SHIPS_MOVED, Moment.WHEN, subject=player_id, ctx=moved_ctx)
-    galvanized = galvanize.count(src, "space", player_id, base_type)
-    unit_ops.take_units(new_state, src, "space", player_id, base_type, count, UnitCause.MOVED)
-    unit_ops.place_units(new_state, dest, "space", player_id, base_type, count, UnitCause.MOVED)
-    galvanize.move_tokens(src, "space", dest, "space", player_id, base_type, count, galvanized)
+    unit_ops.transfer_units(new_state, src, "space", dest, "space", player_id, base_type, count)
     new_state.tactical_moved = True
     new_state.tactical_none_arrived = False
     new_state.last_move = build_move_record(
@@ -620,6 +619,7 @@ def _resolve_rift_losses(
     cargo: list[CargoPickup],
     from_pos: str,
     player_id: str,
+    tokens: dict[str, int],
 ) -> tuple[dict[str, int], list[CargoPickup], list[MoveLoss]]:
     """Rzuty gravity rift dla ruchu wzdłuż ``route`` (R_gravity_rift) — MUTUJE ``state`` (klon).
 
@@ -628,6 +628,8 @@ def _resolve_rift_losses(
     zabierany po drodze w kolejności systemów: statki usunięte przez szczelinę zabierają ze sobą
     ładunek, który ponad ich pojemność już załadowano (najpóźniej załadowany znika pierwszy),
     a ładunek z dalszych systemów, na który zabrakło pojemności, zostaje na miejscu.
+    ``tokens`` = how many moving ships of each type are galvanized: each ship has its own die (the
+    first dice of a type are the galvanized ships'); MUTATED to the survivors (RULES.md 62.27).
     Zwraca (statki, ładunek), które faktycznie docierają do celu, oraz straty z systemem
     szczeliny, w którym przepadły (``MoveLoss``; tylko prezentacja - animacja pochłonięcia).
 
@@ -643,6 +645,7 @@ def _resolve_rift_losses(
     technologies = player.technologies if player is not None else []
     survivors = dict(ships)
     lost_ships: dict[str, int] = {}
+    lost_tokens: dict[str, int] = {}
     loaded: list[CargoPickup] = []
     removed_cargo: list[CargoPickup] = []
     losses: list[MoveLoss] = []
@@ -669,13 +672,19 @@ def _resolve_rift_losses(
             room = max(provided() - used(), 0)
             take = item.count if unit <= 0 else min(item.count, room // unit)
             if take > 0:
-                loaded.append(replace(item, count=take, from_position=node))
+                kept = None if item.galvanized is None else min(item.galvanized, take)
+                loaded.append(replace(item, count=take, from_position=node, galvanized=kept))
         if node not in rifts:
             continue
         for base_type in sorted(survivors):
             results = [rng.randint(1, DIE_SIDES) for _ in range(survivors[base_type])]
             rolls.extend(results)
             gone = sum(1 for r in results if r <= _RIFT_REMOVED_ON)
+            charged = tokens.get(base_type, 0)
+            dead = sum(1 for r in results[:charged] if r <= _RIFT_REMOVED_ON)
+            if dead:
+                tokens[base_type] = charged - dead
+                lost_tokens[base_type] = lost_tokens.get(base_type, 0) + dead
             if gone:
                 survivors[base_type] -= gone
                 lost_ships[base_type] = lost_ships.get(base_type, 0) + gone
@@ -685,13 +694,17 @@ def _resolve_rift_losses(
             last = loaded[-1]
             unit = max(per_unit(last.base_type), 1)
             drop = min(last.count, -(-excess // unit))
-            removed_cargo.append(replace(last, count=drop))
+            gone_g = unit_states.split(last.count, last.galvanized, drop)
+            left_g = (
+                None if last.galvanized is None or gone_g is None else last.galvanized - gone_g
+            )
+            removed_cargo.append(replace(last, count=drop, galvanized=gone_g))
             losses.append(MoveLoss(base_type=last.base_type, count=drop, at=node))
             excess -= drop * unit
             if drop == last.count:
                 loaded.pop()
             else:
-                loaded[-1] = replace(last, count=last.count - drop)
+                loaded[-1] = replace(last, count=last.count - drop, galvanized=left_g)
 
     record_table_roll(
         state, player_id, "gravity_rift", "Gravity Rift", rolls,
@@ -704,7 +717,8 @@ def _resolve_rift_losses(
     )
     origin = state.systems[from_pos]
     for base_type, n in lost_ships.items():
-        unit_ops.remove_units(state, origin, "space", player_id, base_type, n, UnitCause.REMOVED)
+        unit_ops.remove_units(state, origin, "space", player_id, base_type, n, UnitCause.REMOVED,
+                              galvanized=lost_tokens.get(base_type, 0))
     for item in removed_cargo:
         unit_ops.remove_units(
             state,
@@ -714,6 +728,7 @@ def _resolve_rift_losses(
             item.base_type,
             item.count,
             UnitCause.REMOVED,
+            galvanized=item.galvanized,
         )
     return {bt: n for bt, n in survivors.items() if n > 0}, loaded, losses
 
@@ -732,11 +747,15 @@ def move_fleet(
     imperator: bool = False,
     route: list[str] | None = None,
     ion_storm_token: bool | None = None,
+    galvanized: Mapping[str, int] | None = None,
 ) -> GameState:
     """Ruch FLOTY (statki + ładunek) ze źródła do aktywnego systemu — RULES.md 32.3.
 
     ``ion_storm_token`` = wybór gracza, którego wormholu używa przy Ion Storm w systemie
     z własnym wormholem tego typu (``ion_storm.choice_needed``; C_exploration_cards).
+
+    ``galvanized`` = how many of the moving ships of a type are galvanized (the owner's choice,
+    RULES.md 62.27; cargo: ``CargoPickup.galvanized``).
 
     ``route`` = trasa wybrana przez gracza (systemy od źródła do aktywnego). Bez niej statki
     jadą najkrótszą legalną trasą, a ładunek wolno zabrać tylko ze źródła. Z trasą ładunek
@@ -989,15 +1008,24 @@ def move_fleet(
 
     # Gravity rift na trasie: rzuty usuwają część statków (i przewożony nimi ładunek).
     losses: list[MoveLoss] = []
+    tokens = {
+        bt: unit_states.pick(
+            unit_states.read(src, "space", player_id, bt), n, (galvanized or {}).get(bt),
+            galvanized_first=True,
+        ).all_galvanized
+        for bt, n in ships.items()
+    }
     if plan_route is not None:
         ships, cargo_items, losses = _resolve_rift_losses(
-            new_state, grid, registry, plan_route, ships, cargo_items, from_pos, player_id
+            new_state, grid, registry, plan_route, ships, cargo_items, from_pos, player_id,
+            tokens,
         )
 
     # Statki (zawsze z przestrzeni) — uszkodzenia jadą razem z nimi (RULES.md 39.3).
     for base_type, count in ships.items():
         unit_ops.transfer_units(
-            new_state, src, "space", dest, "space", player_id, base_type, count
+            new_state, src, "space", dest, "space", player_id, base_type, count,
+            galvanized=tokens[base_type],
         )
     # Ładunek z jego strefy źródłowej (przestrzeń lub planeta) trafia do przestrzeni celu.
     for item in cargo_items:
@@ -1011,6 +1039,7 @@ def move_fleet(
             player_id,
             item.base_type,
             item.count,
+            galvanized=item.galvanized,
         )
     # Pierwszy ruch w akcji zamyka okno „po aktywacji systemu" kart reakcji i otwiera okno
     # „po ruchu do systemu" (Rescue) - patrz ``core/hooks/reactions_tactical.py``. A move whose
@@ -1081,9 +1110,10 @@ def _load_in_active_system(
         raise ValueError("Capacity exceeded: the ships in the active system cannot carry that.")
     new_state = state.clone()
     dest = new_state.systems[active]
-    for (zone, base_type), count in wanted.items():
+    for item in cargo:
         unit_ops.transfer_units(
-            new_state, dest, zone, dest, "space", player_id, base_type, count
+            new_state, dest, item.from_zone, dest, "space", player_id, item.base_type,
+            item.count, galvanized=item.galvanized,
         )
     return new_state
 

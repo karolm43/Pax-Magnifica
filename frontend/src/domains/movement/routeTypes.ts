@@ -1,3 +1,4 @@
+import { galvanizedRange, galvanizedValue } from "@/entities/units/galvanized";
 import { BASE_TYPE_BY_ASYNC } from "@/domains/map/components/UnitStack/cargo";
 
 /**
@@ -8,6 +9,8 @@ import { BASE_TYPE_BY_ASYNC } from "@/domains/map/components/UnitStack/cargo";
 export type MoveRouteShip = {
   baseType: string;
   count: number;
+  /** Galvanized units of the type (RULES.md 62.27). */
+  galvanized?: number;
   capacity: number;
   reachable: boolean;
   /** Dolatuje sam, bez premii i bez towarzyszy. */
@@ -62,6 +65,8 @@ export type MoveRouteCargo = {
   zone: string;
   baseType: string;
   count: number;
+  /** Galvanized units of the type (RULES.md 62.27). */
+  galvanized?: number;
   capacityUsed: number;
 };
 
@@ -91,6 +96,8 @@ export type DraftPick = {
   baseType: string;
   count: number;
   max: number;
+  /** How many of them are galvanized (the owner's choice, RULES.md 62.27). */
+  galvanized?: number;
 };
 
 export type MoveDraft = {
@@ -118,6 +125,22 @@ const ASYNC_BY_BASE_TYPE: Record<string, string> = Object.fromEntries(
 /** asyncId (klucz sprite'a) dla baseType z API. */
 export function asyncOfBase(baseType: string): string {
   return ASYNC_BY_BASE_TYPE[baseType] ?? baseType;
+}
+
+/** Legal galvanized numbers of a pick on this route and the current one (`min < max` = choice). */
+export function pickGalvanized(
+  route: MoveRouteData,
+  pick: Pick<DraftPick, "kind" | "position" | "zone" | "baseType" | "count" | "galvanized">,
+): { min: number; max: number; value: number } {
+  const group =
+    pick.kind === "ship"
+      ? route.ships.find((s) => s.baseType === pick.baseType)
+      : route.cargo.find(
+          (c) =>
+            c.position === pick.position && c.zone === pick.zone && c.baseType === pick.baseType,
+        );
+  const range = galvanizedRange(group?.count ?? pick.count, group?.galvanized ?? 0, pick.count);
+  return { ...range, value: galvanizedValue(range, pick.galvanized) };
 }
 
 /** Maksymalna liczba sztuk dla ładunku/statku wg aktualnej trasy (0 = brak na trasie). */

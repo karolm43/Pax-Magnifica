@@ -537,7 +537,7 @@ def _peace(state: GameState, _pid: str, _ctx: Mapping[str, Any]) -> None:
         # (its cost), yet the extra action is still performed.
         return
     ended = tactical.end_tactical_action(state)
-    state.__dict__.update(ended.__dict__)
+    state.adopt(ended)
     # The turn is over: no further action; a Warfare tactical action ended this way still lets
     # the rest of Warfare resolve (R_warfare/notes/2) - the player ends the turn afterwards.
     action_budget.mark_turn_ended(state)

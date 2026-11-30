@@ -37,6 +37,7 @@ def _entities_from_counts(
     entity_keys: dict[str, str],
     damaged_by_player: dict[str, dict[str, int]] | None = None,
     galvanized_by_player: dict[str, dict[str, int]] | None = None,
+    both_by_player: dict[str, dict[str, int]] | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     """Buduje ``FactionUnits`` (``{klucz: [EntityData]}``) z liczników stanu.
 
@@ -71,13 +72,13 @@ def _entities_from_counts(
             if damaged > 0:
                 entity["sustained"] = damaged
             # Galvanize tokens (RULES.md 62.27): the viewer's ``unitStates`` = [healthy, damaged,
-            # galvanized, galvanized + damaged]; identical units are counts, so the overlap of
-            # damaged and galvanized is the smallest possible.
+            # galvanized, galvanized + damaged] (``core/unit_states``).
             galvanized = min(
                 count, (galvanized_by_player or {}).get(player_id, {}).get(base_type, 0)
             )
             if galvanized > 0:
-                both = max(0, damaged + galvanized - count)
+                stored = (both_by_player or {}).get(player_id, {}).get(base_type, 0)
+                both = min(damaged, galvanized, max(stored, damaged + galvanized - count))
                 entity["unitStates"] = [
                     count - damaged - galvanized + both, damaged - both, galvanized - both, both,
                 ]
@@ -189,6 +190,7 @@ def _build_tile_unit_data(
                 entity_keys,
                 sys_state.damaged_units.get("space"),
                 sys_state.galvanized_units.get("space"),
+                sys_state.galvanized_damaged.get("space"),
             )
             for planet_id, by_player in sys_state.planet_units.items():
                 owner_id = sys_state.planet_owners.get(planet_id)
@@ -201,6 +203,7 @@ def _build_tile_unit_data(
                     _planet_is_exhausted(planet_id, owner_id, state),
                     sys_state.damaged_units.get(planet_id),
                     sys_state.galvanized_units.get(planet_id),
+                    sys_state.galvanized_damaged.get(planet_id),
                 )
                 # Planetary Shield: jednostka z tarczą, której nikt nie odebrał (Arc Secundus).
                 planets[planet_id]["planetaryShield"] = invasion_core.planet_shield(
@@ -360,6 +363,7 @@ def _build_planet_entry(
     exhausted: bool = False,
     damaged_by_player: dict[str, dict[str, int]] | None = None,
     galvanized_by_player: dict[str, dict[str, int]] | None = None,
+    both_by_player: dict[str, dict[str, int]] | None = None,
 ) -> dict[str, Any]:
     """Buduje ``PlanetEntityData`` dla planety z jednostkami naziemnymi.
 
@@ -369,7 +373,7 @@ def _build_planet_entry(
     """
     entry = _planet_base(planet_id, owner_id, entity_keys, exhausted)
     entry["entities"] = _entities_from_counts(
-        units_by_player, entity_keys, damaged_by_player, galvanized_by_player
+        units_by_player, entity_keys, damaged_by_player, galvanized_by_player, both_by_player
     )
     _fill_planet_stats(entry, registry, planet_id)
     return entry

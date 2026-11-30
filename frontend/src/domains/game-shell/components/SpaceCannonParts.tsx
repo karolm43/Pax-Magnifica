@@ -1,3 +1,4 @@
+import { splitGalvanized } from "@/entities/units/galvanized";
 import { useState, type CSSProperties } from "react";
 import { IconMinus, IconPlus, IconSkull, IconWand } from "@tabler/icons-react";
 import { useGameData } from "@/state/useGameContext";
@@ -139,7 +140,10 @@ export function autoAssignHits(
   const sustain: Record<string, number> = {};
   const destroyed: Record<string, number> = {};
   let left = required;
-  const byCost = [...ships].sort((a, b) => costOf(b) - costOf(a));
+  // Galvanized ships are destroyed last among ships of the same cost.
+  const byCost = [...ships].sort(
+    (a, b) => costOf(b) - costOf(a) || (b.galvanized ?? 0) - (a.galvanized ?? 0),
+  );
   for (const ship of byCost) {
     const free = ship.sustain ? ship.count - (ship.damaged ?? 0) : 0;
     const use = Math.min(free, Math.ceil(Math.max(left, 0) / Math.max(cancels, 1)));
@@ -209,7 +213,7 @@ function StepPair({
  */
 export function AssignHits({
   pending,
-  ships,
+  ships: allShips,
   targetName,
   colorAlias,
   faction,
@@ -224,6 +228,8 @@ export function AssignHits({
   busy: boolean;
   onConfirm: (plan: SpaceCannonAssignPlan) => void;
 }) {
+  // Galvanized ships have their own rows: the owner chooses which are hit (RULES.md 62.27).
+  const ships = splitGalvanized(allShips);
   const [sustain, setSustain] = useState<Record<string, number>>({});
   const [destroyed, setDestroyed] = useState<Record<string, number>>({});
   const sum = (r: Record<string, number>) =>

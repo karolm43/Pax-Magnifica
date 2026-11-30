@@ -13,14 +13,13 @@ token cannot be moved from elsewhere on the board (F_bastion galvanize/1).
 The extra die is a property of the token, not of the Bastion's faction sheet: every player's
 galvanized units roll it, also after the Bastion is eliminated (galvanize/4).
 
-⚠️ ASSUMPTION (RULES.md 62.27 - identical units are counts): when some units of one type in one
-zone leave the board the NOT galvanized ones go first; when some of them move, the galvanized ones
-move first. Functions MUTATE the passed state / system (the caller's working clone).
+Which of several identical units is galvanized / damaged / both: ``core/unit_states``. Functions
+MUTATE the passed state / system (the caller's working clone).
 """
 
 from __future__ import annotations
 
-from src.core import triggers
+from src.core import triggers, unit_states
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, SystemState
 
@@ -109,24 +108,19 @@ def set_count(
     """Sets the galvanized count of a group (clipped to its units; zero drops the entry)."""
     limit = _units_in(system, zone, player_id).get(base_type, 0)
     value = max(0, min(value, limit))
-    by_player = system.galvanized_units.setdefault(zone, {}).setdefault(player_id, {})
-    if value > 0:
-        by_player[base_type] = value
-    else:
-        by_player.pop(base_type, None)
-    if not by_player:
-        system.galvanized_units[zone].pop(player_id, None)
-    if not system.galvanized_units.get(zone):
-        system.galvanized_units.pop(zone, None)
+    unit_states.store_count(system.galvanized_units, zone, player_id, base_type, value)
+    unit_states.normalize(system, zone, player_id, base_type)
 
 
 def galvanize(
-    state: GameState, position: str, zone: str, player_id: str, base_type: str, amount: int = 1
+    state: GameState, position: str, zone: str, player_id: str, base_type: str, amount: int = 1,
+    *, damaged: bool = False,
 ) -> int:
     """Galvanizes ``amount`` units of ``player_id``'s group - THE point that places tokens.
 
     Only units without a token, only while the supply lasts (F_bastion galvanize/1). Fires
-    ``unit.galvanized`` (WHEN + AFTER). Returns how many units got a token.
+    ``unit.galvanized`` (WHEN + AFTER). ``damaged`` = the player chose a damaged unit (otherwise
+    undamaged ones get the tokens first). Returns how many units got a token.
 
     Raises:
         ValueError: The group has no unit without a token, or the supply is empty.
@@ -138,47 +132,18 @@ def galvanize(
     placed = min(amount, free, supply_left(state))
     if placed <= 0:
         raise ValueError("There are no galvanize tokens left in the Last Bastion's reinforcements.")
+    states = unit_states.read(system, zone, player_id, base_type)
+    if damaged and states.damaged < placed:
+        raise ValueError("That damaged unit is already galvanized (or is not there).")
     ctx = {"player": player_id, "position": position, "zone": zone, "base_type": base_type,
            "count": placed}
     triggers.fire(state, GameEvent.UNIT_GALVANIZED, Moment.WHEN, subject=player_id, ctx=ctx)
-    now = count(system, zone, player_id, base_type)
-    set_count(system, zone, player_id, base_type, now + placed)
+    bare = unit_states.States(states.plain, states.damaged)
+    chosen = unit_states.pick(bare, placed, damaged=damaged)
+    token = unit_states.States(galvanized=chosen.plain, both=chosen.damaged)
+    unit_states.write(system, zone, player_id, base_type, states - chosen + token)
     triggers.fire(state, GameEvent.UNIT_GALVANIZED, Moment.AFTER, subject=player_id, ctx=ctx)
     return placed
-
-
-def after_removal(
-    system: SystemState, zone: str, player_id: str, base_type: str, before: int
-) -> int:
-    """Units of a group left the zone (destroyed / removed): plain units went first, so the
-    tokens are clipped to what is left. ``before`` = galvanized count before the removal. Returns
-    how many galvanized units left the board (their tokens return to the supply)."""
-    left = count(system, zone, player_id, base_type)
-    set_count(system, zone, player_id, base_type, left)
-    return max(0, before - left)
-
-
-def move_tokens(
-    source: SystemState,
-    source_zone: str,
-    dest: SystemState,
-    dest_zone: str,
-    player_id: str,
-    base_type: str,
-    moved: int,
-    galvanized_before: int,
-) -> None:
-    """Moves tokens with ``moved`` units (galvanized move first - module ⚠️ ASSUMPTION).
-
-    Called AFTER the unit counts changed; ``galvanized_before`` = galvanized units of the source
-    group before the move (``count`` read before ``unit_ops.take_units``).
-    """
-    if galvanized_before <= 0 or moved <= 0:
-        return
-    moving = min(moved, galvanized_before)
-    set_count(source, source_zone, player_id, base_type, galvanized_before - moving)
-    current = dest.galvanized_units.get(dest_zone, {}).get(player_id, {}).get(base_type, 0)
-    set_count(dest, dest_zone, player_id, base_type, current + moving)
 
 
 def groups(state: GameState, position: str, player_id: str) -> list[tuple[str, str, int]]:

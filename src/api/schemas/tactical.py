@@ -24,6 +24,8 @@ class MoveCargoItem(BaseModel):
     # System, z którego statki zabierają ładunek (pickup po drodze, RULES.md 32.3 T3).
     # Brak = system startu ruchu; inny musi leżeć na ``route`` żądania.
     from_position: str | None = Field(default=None, alias="fromPosition")
+    # How many of them are galvanized - the owner's choice (RULES.md 62.27); None = no choice.
+    galvanized: int | None = Field(default=None, ge=0)
 
 
 class MoveShipsRequest(BaseModel):
@@ -81,6 +83,7 @@ class MoveRouteShip(BaseModel):
 
     base_type: str = Field(alias="baseType")
     count: int
+    galvanized: int = 0  # galvanized units of the stack (RULES.md 62.27)
     capacity: int
     reachable: bool
     # Dolatuje sam, bez premii i bez towarzyszy.
@@ -105,6 +108,7 @@ class MoveRouteCargo(BaseModel):
     zone: str
     base_type: str = Field(alias="baseType")
     count: int
+    galvanized: int = 0  # galvanized units of the stack (RULES.md 62.27)
     capacity_used: int = Field(alias="capacityUsed")
 
 

@@ -53,6 +53,8 @@ def activate_nexus(state: GameState) -> GameState:
         _rename_key(system.planet_units, LOCKED_PLANET_ID, ACTIVE_PLANET_ID)
         _rename_key(system.planet_owners, LOCKED_PLANET_ID, ACTIVE_PLANET_ID)
         _rename_key(system.damaged_units, LOCKED_PLANET_ID, ACTIVE_PLANET_ID)
+        _rename_key(system.galvanized_units, LOCKED_PLANET_ID, ACTIVE_PLANET_ID)
+        _rename_key(system.galvanized_damaged, LOCKED_PLANET_ID, ACTIVE_PLANET_ID)
     for player in new_state.players.values():
         player.controlled_planets = [
             ACTIVE_PLANET_ID if p == LOCKED_PLANET_ID else p for p in player.controlled_planets

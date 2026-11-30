@@ -797,6 +797,7 @@ def assign_hits(
     *,
     sustain: dict[str, int] | None = None,
     destroy_damaged: dict[str, int] | None = None,
+    galvanized: battle.GalvanizedLosses | None = None,
     registry: StaticDataRegistry | None = None,
 ) -> GameState:
     """Gracz-cel pokrywa trafienia (S7): Sustain Damage albo zniszczenie, okno idzie dalej.
@@ -842,7 +843,10 @@ def assign_hits(
 
     new_state = state.clone()
     assert new_state.active_system is not None
-    battle.apply_losses(new_state, new_state.active_system, "space", target_id, units, plan)
+    states = battle.apply_losses(
+        new_state, new_state.active_system, "space", target_id, units, plan,
+        battle.LossParts(sustained, destroy, destroyed_damaged, galvanized),
+    )
     used = battle.sustained_of(plan, sustained)
     for base_type, count in used.items():
         triggers.fire(
@@ -853,11 +857,13 @@ def assign_hits(
     # Ślad dla Direct Hit („after another player's ship uses SUSTAIN DAMAGE to cancel a hit
     # produced by your units” - także poza walką, ruling C_action_cards; RULES.md 53.5.c).
     new_state.sustain_trace = [
-        {
-            "player": target_id, "base_type": base_type, "count": count,
-            "by": pending.roller, "position": new_state.active_system,
-        }
+        record
         for base_type, count in used.items()
+        for record in battle.sustain_records(
+            {"player": target_id, "base_type": base_type, "by": pending.roller,
+             "position": new_state.active_system},
+            count, states.get(base_type),
+        )
         if count > 0
     ]
 

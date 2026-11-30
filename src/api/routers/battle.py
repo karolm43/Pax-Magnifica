@@ -41,6 +41,7 @@ from src.api.schemas import (
     RetreatLoadView,
     RetreatOptionView,
     StateEnvelope,
+    galvanized_of,
 )
 from src.api.web_data import entity_key_map
 from src.core import actor as actor_rules
@@ -97,6 +98,8 @@ def _side(
                 name=u.name,
                 count=u.count,
                 damaged=u.damaged,
+                galvanized=u.galvanized,
+                galvanized_damaged=u.galvanized_damaged,
                 hits_on=u.hits_on,
                 base_hits_on=u.base_hits_on,
                 modifier=u.modifier,
@@ -186,6 +189,7 @@ def _build(ctx: AppContext, state: GameState) -> BattleResponse:
                     zone_name="Space area" if i.from_zone == "space"
                     else getattr(planets.get(i.from_zone), "name", None) or i.from_zone,
                     count=i.count,
+                    galvanized=i.galvanized,
                     cost=i.cost,
                 )
                 for i in load.items
@@ -411,6 +415,10 @@ async def post_battle_assign(
             sustain=_items(request.sustain),
             destroy=_items(request.destroy),
             destroy_damaged=_items(request.destroy_damaged),
+            galvanized=battle.GalvanizedLosses(
+                galvanized_of(request.sustain), galvanized_of(request.destroy),
+                galvanized_of(request.destroy_damaged),
+            ),
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -431,7 +439,8 @@ async def post_battle_sustain(
     try:
         player_id = board_edit.resolve_player_id(request.faction, state)
         new_state = battle.sustain_one(
-            state, ctx.current_grid, ctx.registry, player_id, request.base_type
+            state, ctx.current_grid, ctx.registry, player_id, request.base_type,
+            galvanized=request.galvanized,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -528,7 +537,8 @@ async def post_battle_retreat(
     state = ctx.service.current_state()
     cargo = (
         [
-            CargoPickup(base_type=c.base_type, count=c.count, from_zone=c.from_zone)
+            CargoPickup(base_type=c.base_type, count=c.count, from_zone=c.from_zone,
+                        galvanized=c.galvanized)
             for c in request.cargo
         ]
         if request.cargo is not None

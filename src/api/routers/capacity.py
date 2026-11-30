@@ -11,10 +11,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from src.api.actor import ActorId
 from src.api.context import AppContext, get_ctx
-from src.api.schemas import BattleLossItem, StateEnvelope
+from src.api.schemas import BattleLossItem, StateEnvelope, galvanized_of
 from src.api.web_data import entity_key_map
 from src.core import actor as actor_rules
-from src.core import board_edit, capacity
+from src.core import board_edit, capacity, unit_states
 from src.core.game_state import WindowType
 from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE
 
@@ -30,6 +30,7 @@ class CapacityCargoView(BaseModel):
     async_id: str = Field(serialization_alias="asyncId")
     name: str
     count: int
+    galvanized: int = 0  # galvanized units of the type (RULES.md 62.27)
     cost: int  # capacityUsed na sztukę
 
 
@@ -92,6 +93,9 @@ async def get_capacity(ctx: AppContext = Depends(get_ctx)) -> CapacityView:
                 async_id=ASYNC_ID_BY_BASE_TYPE.get(bt, bt),
                 name=report.names.get(bt, bt),
                 count=report.cargo[bt],
+                galvanized=unit_states.read(
+                    state.systems.get(position or ""), "space", pid, bt
+                ).all_galvanized,
                 cost=report.cost.get(bt, 1),
             )
             for bt in capacity.CARGO_TYPES
@@ -118,7 +122,9 @@ async def post_capacity_resolve(
             remove[item.base_type] = remove.get(item.base_type, 0) + item.count
     try:
         player_id = board_edit.resolve_player_id(request.faction, state)
-        new_state = capacity.resolve_capacity(state, ctx.registry, player_id, remove)
+        new_state = capacity.resolve_capacity(
+            state, ctx.registry, player_id, remove, galvanized_of(request.remove)
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     ctx.service.replace_state(new_state, label=f"capacity:{player_id}")

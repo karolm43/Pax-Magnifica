@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -96,6 +97,8 @@ class SpaceCannonShipHelp(BaseModel):
     count: int
     # Ile już uszkodzonych i czy typ może użyć Sustain Damage (R_sustain_damage).
     damaged: int = 0
+    galvanized: int = 0  # galvanized units of the group (RULES.md 62.27)
+    galvanized_damaged: int = Field(default=0, serialization_alias="galvanizedDamaged")
     sustain: bool = False
 
 
@@ -158,6 +161,8 @@ class SpaceCannonLossItem(BaseModel):
 
     base_type: str = Field(alias="baseType")
     count: int = 1
+    # How many of them are galvanized - the owner's choice (RULES.md 62.27); None = no choice.
+    galvanized: int | None = Field(default=None, ge=0)
 
 
 class SpaceCannonAssignRequest(BaseModel):
@@ -188,6 +193,8 @@ class BattleUnitView(BaseModel):
     name: str
     count: int
     damaged: int
+    galvanized: int = 0  # galvanized units of the group (RULES.md 62.27)
+    galvanized_damaged: int = Field(default=0, serialization_alias="galvanizedDamaged")
     hits_on: int = Field(serialization_alias="hitsOn")
     base_hits_on: int = Field(serialization_alias="baseHitsOn")
     modifier: int
@@ -289,6 +296,7 @@ class RetreatCargoView(BaseModel):
     from_zone: str = Field(serialization_alias="fromZone")
     zone_name: str = Field(serialization_alias="zoneName")
     count: int
+    galvanized: int = 0  # galvanized units of the group (RULES.md 62.27)
     cost: int
 
 
@@ -425,6 +433,8 @@ class RetreatCargoItem(BaseModel):
     base_type: str = Field(alias="baseType")
     count: int = 1
     from_zone: str = Field(default="space", alias="fromZone")
+    # How many of them are galvanized - the owner's choice (RULES.md 62.27); None = no choice.
+    galvanized: int | None = Field(default=None, ge=0)
 
 
 class BattleRetreatRequest(BaseModel):
@@ -455,6 +465,19 @@ class BattleLossItem(BaseModel):
 
     base_type: str = Field(alias="baseType")
     count: int = 1
+    # How many of them are galvanized - the owner's choice (RULES.md 62.27); None = no choice.
+    galvanized: int | None = Field(default=None, ge=0)
+
+
+def galvanized_of(
+    items: Sequence[BattleLossItem | SpaceCannonLossItem],
+) -> dict[str, int]:
+    """The owner's galvanized choice per type (types without a choice are left out)."""
+    result: dict[str, int] = {}
+    for item in items:
+        if item.count > 0 and item.galvanized is not None:
+            result[item.base_type] = result.get(item.base_type, 0) + item.galvanized
+    return result
 
 
 class BattleSustainRequest(BaseModel):
@@ -464,6 +487,8 @@ class BattleSustainRequest(BaseModel):
 
     faction: str
     base_type: str = Field(alias="baseType")
+    # A galvanized / not galvanized ship of that type (None = no choice, RULES.md 62.27).
+    galvanized: bool | None = None
 
 
 class BattleAssignRequest(BaseModel):
@@ -530,6 +555,7 @@ __all__ = [
     "BattleSideView",
     "BattleStartRequest",
     "BattleUnitView",
+    "galvanized_of",
     "ExtraDieView",
     "RetreatCargoItem",
     "RetreatCargoView",

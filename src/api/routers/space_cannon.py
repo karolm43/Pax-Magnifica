@@ -27,6 +27,7 @@ from src.api.schemas import (
     SpaceCannonShooterHelp,
     SpaceCannonSideHelp,
     StateEnvelope,
+    galvanized_of,
 )
 from src.api.web_data import entity_key_map
 from src.core import actor as actor_rules
@@ -86,6 +87,10 @@ def _ship_names(
                 name=unit.name if unit is not None else base_type,
                 count=count,
                 damaged=unit_view.damaged if unit_view is not None else 0,
+                galvanized=unit_view.galvanized if unit_view is not None else 0,
+                galvanized_damaged=(
+                    unit_view.galvanized_damaged if unit_view is not None else 0
+                ),
                 sustain=unit_view is not None and unit_view.sustainable > 0,
             )
         )
@@ -270,6 +275,10 @@ async def post_space_cannon_assign(
             items(request.losses),
             sustain=items(request.sustain),
             destroy_damaged=items(request.destroy_damaged),
+            galvanized=battle.GalvanizedLosses(
+                galvanized_of(request.sustain), galvanized_of(request.losses),
+                galvanized_of(request.destroy_damaged),
+            ),
             registry=ctx.registry,
         )
     except ValueError as exc:

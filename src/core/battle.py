@@ -10,6 +10,8 @@ Funkcje CZYSTE (``state -> state``). Walidacja twarda: ``ValueError`` → HTTP 4
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Any
 
 from src.core import (
@@ -28,6 +30,7 @@ from src.core import (
     timing,
     triggers,
     unit_ops,
+    unit_states,
 )
 from src.core.battle_units import _FIGHTER, _combat, _units_map, _zone
 from src.core.battle_units import CombatUnit as CombatUnit
@@ -1335,6 +1338,49 @@ def plan_losses(
     return plan
 
 
+@dataclass(frozen=True)
+class GalvanizedLosses:
+    """The owner's choice which of the identical units are galvanized (RULES.md 62.27):
+    ``{type: how many}`` of the units in each part of the assignment; no entry = "Auto"."""
+
+    sustain: Mapping[str, int] = field(default_factory=dict)
+    destroy: Mapping[str, int] = field(default_factory=dict)
+    destroy_damaged: Mapping[str, int] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class LossParts:
+    """The hit assignment a plan came from (``plan_losses`` arguments + galvanized choice)."""
+
+    sustain: Mapping[str, int]
+    destroy: Mapping[str, int]
+    destroy_damaged: Mapping[str, int]
+    galvanized: GalvanizedLosses | None = None
+
+
+def _parts_of(
+    unit: CombatUnit, count: int, damaged: int, parts: LossParts | None
+) -> tuple[unit_states.States, unit_states.States]:
+    """``(sustained, destroyed)`` units of one group for the planned ``(count, damaged)``."""
+    base_type = unit.base_type
+    chosen = (parts.galvanized if parts is not None else None) or GalvanizedLosses()
+    if parts is not None:
+        numbers = tuple(
+            max(0, part.get(base_type, 0))
+            for part in (parts.sustain, parts.destroy, parts.destroy_damaged)
+        )
+    else:  # only the result is known: damaged units are destroyed first
+        lost = unit.count - count
+        hurt = max(0, min(lost, unit.damaged - damaged))
+        numbers = (damaged - (unit.damaged - hurt), lost - hurt, hurt)
+    sustain, destroy, destroy_damaged = numbers
+    return unit_states.assign_hits(
+        unit.states, sustain, destroy, destroy_damaged,
+        (chosen.sustain.get(base_type), chosen.destroy.get(base_type),
+         chosen.destroy_damaged.get(base_type)),
+    )
+
+
 def apply_losses(
     state: GameState,
     position: str,
@@ -1342,58 +1388,44 @@ def apply_losses(
     player_id: str,
     units: dict[str, CombatUnit],
     plan: dict[str, tuple[int, int]],
-) -> None:
-    """Stosuje plan strat w strefie ``zone`` systemu ``position`` (MUTUJE ``state`` — klon)."""
-    system = state.systems[position]
-    for base_type, (count, damaged) in plan.items():
-        if units[base_type].zones:
-            _apply_spread_losses(state, position, player_id, units[base_type], count, damaged)
-            continue
-        unit_zone = units[base_type].zone or zone
-        lost = units[base_type].count - count
-        if lost:
-            remove_units_in_zone(state, position, unit_zone, player_id, base_type, lost)
-        set_damaged(system, unit_zone, player_id, base_type, damaged)
+    parts: LossParts | None = None,
+) -> dict[str, unit_states.States]:
+    """Stosuje plan strat w strefie ``zone`` systemu ``position`` (MUTUJE ``state`` — klon).
 
+    ``parts`` = the assignment behind the plan, with the owner's galvanized choice; without it
+    galvanized units are lost last. A group spread over several zones (The Alastor, RULES.md
+    62.24) loses / damages its units in zone order: space area first, then planets by id (user
+    decision 2026-11-30). Returns the units (by state) that used SUSTAIN DAMAGE per type.
 
-def _apply_spread_losses(
-    state: GameState, position: str, player_id: str, unit: CombatUnit, count: int, damaged: int
-) -> None:
-    """Losses of a group spread over several zones (The Alastor, RULES.md 62.24) - MUTATES.
-
-    User decision 2026-11-30 (combat hit assignment, "Auto" allowed): the player assigns hits per
-    unit type; damaged units are destroyed first, then undamaged ones, and new SUSTAIN DAMAGE
-    marks go to undamaged ones - each in zone order (space area first, then planets by id).
+    Raises:
+        ValueError: The galvanized choice does not fit a group.
     """
     system = state.systems[position]
-    base_type = unit.base_type
-    # [zone, chosen count, chosen damaged, damaged units of the zone that are not chosen]
-    rows: list[list[Any]] = []
-    for zone, n in unit.zones:
-        in_zone = damaged_count(system, zone, player_id, base_type)
-        mine = min(in_zone, n)
-        rows.append([zone, n, mine, in_zone - mine])
-    lost = unit.count - count
-    kill_damaged = max(0, min(lost, unit.damaged - damaged))
-    new_marks = damaged - (unit.damaged - kill_damaged)
-    kill_undamaged = lost - kill_damaged
-    for row in rows:
-        take = min(kill_damaged, row[2])
-        row[1] -= take
-        row[2] -= take
-        kill_damaged -= take
-    for row in rows:
-        take = min(kill_undamaged, row[1] - row[2])
-        row[1] -= take
-        kill_undamaged -= take
-    for row in rows:
-        mark = min(max(0, new_marks), row[1] - row[2])
-        row[2] += mark
-        new_marks -= mark
-    for (zone, before), row in zip(unit.zones, rows, strict=True):
-        if before - row[1]:
-            remove_units_in_zone(state, position, zone, player_id, base_type, before - row[1])
-        set_damaged(system, zone, player_id, base_type, row[2] + row[3])
+    resolved = {
+        bt: _parts_of(units[bt], count, damaged, parts) for bt, (count, damaged) in plan.items()
+    }
+    for base_type, (sustained, destroyed) in resolved.items():
+        unit = units[base_type]
+        rows: list[tuple[str, unit_states.States]] = []
+        to_sustain, to_destroy = sustained, destroyed
+        for unit_zone, n in unit.zones or ((unit.zone or zone, unit.count),):
+            here = unit_states.read(system, unit_zone, player_id, base_type)
+            mine = unit_states.participating(here, n)
+            hurt_now = unit_states.overlap(mine, to_sustain)
+            to_sustain -= hurt_now
+            unit_states.write(
+                system, unit_zone, player_id, base_type, unit_states.after_sustain(here, hurt_now)
+            )
+            lost = unit_states.overlap(unit_states.after_sustain(mine, hurt_now), to_destroy)
+            to_destroy -= lost
+            rows.append((unit_zone, lost))
+        for unit_zone, lost in rows:
+            if lost.total:
+                unit_ops.remove_units(
+                    state, system, unit_zone, player_id, base_type, lost.total,
+                    UnitCause.DESTROYED, picked=lost,
+                )
+    return {bt: sustained for bt, (sustained, _) in resolved.items() if sustained.total}
 
 
 def losses_of(
@@ -1417,8 +1449,11 @@ def assign_combat_hits(
     sustain: dict[str, int],
     destroy: dict[str, int],
     destroy_damaged: dict[str, int],
+    galvanized: GalvanizedLosses | None = None,
 ) -> GameState:
     """Gracz pokrywa trafienia: Sustain Damage, potem niszczenie (W7/W8).
+
+    ``galvanized`` = which of the identical units are galvanized (RULES.md 62.27).
 
     Semantyka: najpierw ``sustain`` (nieuszkodzone ze zdolnością stają się uszkodzone), potem
     ``destroy`` (nieuszkodzone) i ``destroy_damaged`` (uszkodzone — także te właśnie uszkodzone).
@@ -1463,7 +1498,10 @@ def assign_combat_hits(
             ctx={"player": player_id, "kind": combat.kind, "hits": required},
         )
     combat.assigning_losses = player_id  # simultaneous losses of this step (the-alastor 10)
-    apply_losses(new_state, combat.position, zone, player_id, units, plan)
+    used = apply_losses(
+        new_state, combat.position, zone, player_id, units, plan,
+        LossParts(sustain, destroy, destroy_damaged, galvanized),
+    )
     combat.assigning_losses = ""
     for base_type, lost in destroy.items():  # undamaged losses: repaired-after-sustain go first
         if base_type in units:
@@ -1471,7 +1509,7 @@ def assign_combat_hits(
                                  player_id, base_type, lost)
     for base_type, lost in losses_of(units, plan).items():
         note_destroyed(combat, player_id, base_type, lost, units[base_type].base_hits_on)
-    _note_sustains(new_state, combat, player_id, units, zone, sustained_of(plan, sustain))
+    _note_sustains(new_state, combat, player_id, units, zone, sustained_of(plan, sustain), used)
 
     entry = combat.log[-1] if combat.log else None
     if entry is not None:
@@ -1498,8 +1536,12 @@ def _note_sustains(
     units: dict[str, CombatUnit],
     zone: str,
     used_by_type: dict[str, int],
+    states: Mapping[str, unit_states.States],
 ) -> None:
     """Records Sustain Damage uses for reaction cards (Direct Hit) and fires its AFTER event.
+
+    Galvanized units that used it (``states``) get their own record: Direct Hit destroys exactly
+    the ship that used SUSTAIN DAMAGE.
 
     MUTATES ``state`` (the caller's clone).
     """
@@ -1514,8 +1556,11 @@ def _note_sustains(
             where = units[base_type].zone or zone
             combat.sustained_ships = [
                 *combat.sustained_ships,
-                {"player": player_id, "base_type": base_type, "count": used,
-                 **({"zone": where} if where != "space" else {})},
+                *sustain_records(
+                    {"player": player_id, "base_type": base_type,
+                     **({"zone": where} if where != "space" else {})},
+                    used, states.get(base_type),
+                ),
             ]
         if used > 0:
             triggers.fire(
@@ -1523,6 +1568,17 @@ def _note_sustains(
                 ctx={"player": player_id, "base_type": base_type, "count": used,
                      "position": combat.position, "zone": units[base_type].zone or zone},
             )
+
+
+def sustain_records(
+    record: dict[str, Any], used: int, states: unit_states.States | None
+) -> list[dict[str, Any]]:
+    """Records of ``used`` SUSTAIN DAMAGE uses: galvanized ships separately (``galvanized``)."""
+    tokens = min(used, states.all_galvanized) if states is not None else 0
+    return [
+        *([{**record, "count": used - tokens}] if used > tokens else []),
+        *([{**record, "count": tokens, "galvanized": True}] if tokens else []),
+    ]
 
 
 def _merged(old: dict[str, int], new: dict[str, int]) -> dict[str, int]:
@@ -1536,8 +1592,12 @@ def sustain_one(
     registry: StaticDataRegistry,
     player_id: str,
     base_type: str,
+    *,
+    galvanized: bool | None = None,
 ) -> GameState:
     """Step-by-step hit assignment: ONE ship uses SUSTAIN DAMAGE now; the other hits wait.
+
+    ``galvanized`` = the owner chose a galvanized / not galvanized ship of that type.
 
     C_action_cards/direct-hit/3: "When a player uses the Sustain Damage ability of one of their
     ships, they do not have to decide if another of their ships in the same combat will use its
@@ -1586,8 +1646,12 @@ def sustain_one(
             ctx={"player": player_id, "kind": combat.kind, "hits": required},
         )
         combat.stepwise_assign = [*combat.stepwise_assign, player_id]
-    apply_losses(new_state, combat.position, zone, player_id, units, plan)
-    _note_sustains(new_state, combat, player_id, units, zone, {base_type: 1})
+    choice = {} if galvanized is None else {base_type: int(galvanized)}
+    states = apply_losses(
+        new_state, combat.position, zone, player_id, units, plan,
+        LossParts({base_type: 1}, {}, {}, GalvanizedLosses(sustain=choice)),
+    )
+    _note_sustains(new_state, combat, player_id, units, zone, {base_type: 1}, states)
     entry = combat.log[-1] if combat.log else None
     if entry is not None:
         entry["sustained"][player_id] = _merged(

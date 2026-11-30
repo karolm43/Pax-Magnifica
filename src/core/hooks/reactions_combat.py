@@ -42,6 +42,7 @@ from src.core import (
     timing,
     triggers,
     unit_ops,
+    unit_states,
 )
 from src.core import offer_inputs as oi
 from src.core.battle_units import damaged_with_sustain
@@ -549,7 +550,7 @@ def _register_skilled_retreat(card_id: str) -> None:
         # Pojemność w systemie docelowym (wymuszone usunięcie od razu, wybór w oknie CAPACITY).
         checked = capacity.open_capacity_check(state, registry, destination)
         if checked is not state:
-            state.__dict__.update(checked.__dict__)
+            state.adopt(checked)
 
     register_effect(f"action_cards:{card_id}")(effect)
 
@@ -893,21 +894,27 @@ def _courageous_options(
     state: GameState, registry: StaticDataRegistry, owner_id: str, position: str
 ) -> list[dict[str, Any]]:
     """One option per ship in the space area, cheapest first (damaged before undamaged), so the
-    first N options are the "Auto" pick. Value: ``<type>[!]#<n>`` (``!`` = damaged)."""
+    first N options are the "Auto" pick (galvanized ships last within a type). Value:
+    ``<type>[*][!]#<n>`` (``!`` = damaged, ``*`` = galvanized - RULES.md 62.27)."""
     system = state.systems.get(position)
     ships = _ships(state, owner_id, position)
     player = state.players[owner_id]
     options: list[dict[str, Any]] = []
     for ship in sorted(ships, key=lambda bt: (unit_cost(state, registry, owner_id, bt), bt)):
-        damaged = damage.damaged_count(system, "space", owner_id, ship)
+        states = unit_states.read(system, "space", owner_id, ship)
         name = unit_name(state, registry, owner_id, ship)
-        for index in range(ships[ship]):
-            hurt = index < damaged
+        kinds = [(False, True)] * states.damaged + [(False, False)] * states.plain
+        kinds += [(True, True)] * states.both + [(True, False)] * states.galvanized
+        for index, (token, hurt) in enumerate(kinds[: ships[ship]]):
+            marks = [w for w, on in (("galvanized", token), ("damaged", hurt)) if on]
+            meta = oi.unit_meta(ship, owner_id, player.faction, player.color)
+            if states.all_galvanized:
+                meta = {**meta, "galvanized": token, "damaged": hurt}
             options.append(
                 oi.option(
-                    f"{ship}{'!' if hurt else ''}#{index}",
-                    f"{name} (damaged)" if hurt else name,
-                    meta=oi.unit_meta(ship, owner_id, player.faction, player.color),
+                    f"{ship}{'*' if token else ''}{'!' if hurt else ''}#{index}",
+                    f"{name} ({', '.join(marks)})" if marks else name,
+                    meta=meta,
                 )
             )
     return options
@@ -918,11 +925,13 @@ def _courageous_destroy(state: GameState, owner_id: str, picked: list[str]) -> N
     system = state.systems[_combat(state).position]
     for value in picked:
         key = value.split("#")[0]
-        ship = key.rstrip("!")
-        if key.endswith("!"):
-            hurt = damage.damaged_count(system, "space", owner_id, ship)
-            damage.set_damaged(system, "space", owner_id, ship, hurt - 1)
-        unit_ops.remove_units(state, system, "space", owner_id, ship, 1, UnitCause.DESTROYED)
+        ship = key.rstrip("!*")
+        one = unit_states.exact(
+            unit_states.read(system, "space", owner_id, ship),
+            galvanized="*" in key, damaged=key.endswith("!"),
+        )
+        unit_ops.remove_units(state, system, "space", owner_id, ship, 1, UnitCause.DESTROYED,
+                              picked=one)
 
 
 def _courageous_pick_inputs(
@@ -1093,6 +1102,50 @@ def _direct_hit_condition(
     )
 
 
+# Direct Hit: option of a GALVANIZED ship that used SUSTAIN DAMAGE (``<type>+galvanized``).
+_GALVANIZED_SHIP = "+galvanized"
+
+
+def _hit_options(
+    state: GameState, registry: StaticDataRegistry, target: str, types: list[str],
+    records: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Ships Direct Hit may destroy: a galvanized one is its own option (RULES.md 62.27)."""
+    options: list[dict[str, Any]] = []
+    for base_type in types:
+        name = unit_name(state, registry, target, base_type)
+        tokens = {
+            bool(e.get("galvanized")) for e in records
+            if e["player"] == target and e["base_type"] == base_type
+        }
+        options += [
+            _option(f"{base_type}{_GALVANIZED_SHIP}" if token else base_type,
+                    f"{name} (galvanized)" if token else name)
+            for token in sorted(tokens)
+        ]
+    return options
+
+
+def _consume_record(
+    records: list[dict[str, Any]], player_id: str, base_type: str, galvanized: bool
+) -> list[dict[str, Any]]:
+    """The SUSTAIN DAMAGE records without one use by that ship.
+
+    Raises:
+        ValueError: No such ship used SUSTAIN DAMAGE.
+    """
+    for index, entry in enumerate(records):
+        if (entry["player"], entry["base_type"]) == (player_id, base_type) and (
+            bool(entry.get("galvanized")) == galvanized
+        ):
+            left = int(entry["count"]) - 1
+            return [
+                *records[:index], *([{**entry, "count": left}] if left > 0 else []),
+                *records[index + 1:],
+            ]
+    raise ValueError("That ship did not use SUSTAIN DAMAGE.")
+
+
 def _consume_sustain(combat: ActiveCombat, player_id: str, base_type: str) -> None:
     """Zdejmuje jedno użycie Sustain Damage ze śladu walki (karta je „zużywa")."""
     updated: list[dict[str, Any]] = []
@@ -1119,9 +1172,10 @@ def _register_direct_hit(card_id: str) -> None:
     def effect(
         state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
     ) -> None:
-        base_type = _text(params, "ship", "Choose the ship that used SUSTAIN DAMAGE ('ship').")
+        ship = _text(params, "ship", "Choose the ship that used SUSTAIN DAMAGE ('ship').")
+        base_type, token = ship.removesuffix(_GALVANIZED_SHIP), ship.endswith(_GALVANIZED_SHIP)
         if state.active_combat is None:
-            _direct_hit_outside_combat(state, registry, player_id, params, base_type)
+            _direct_hit_outside_combat(state, registry, player_id, params, base_type, token)
             return
         combat = _combat(state)
         target = _opponent(combat, player_id)
@@ -1130,11 +1184,18 @@ def _register_direct_hit(card_id: str) -> None:
         system = state.systems[combat.position]
         zone = _sustained_zone(combat, target, base_type)
         damaged_before = damage.damaged_count(system, zone, target, base_type)
-        _consume_sustain(combat, target, base_type)
-        unit_ops.remove_units(state, system, zone, target, base_type, 1, UnitCause.DESTROYED)
-        # Niszczymy właśnie ten, uszkodzony egzemplarz - uszkodzeń ma być o jedno mniej (a gdy
-        # Dynamo już go naprawił - ginie nieuszkodzony, F_empyrean dynamo 3).
-        damage.set_damaged(system, zone, target, base_type, max(0, damaged_before - 1))
+        combat.sustained_ships = _consume_record(
+            combat.sustained_ships, target, base_type, token
+        )
+        # Niszczymy właśnie ten, uszkodzony egzemplarz (a gdy Dynamo już go naprawił - ginie
+        # nieuszkodzony, F_empyrean dynamo 3).
+        unit_ops.remove_units(
+            state, system, zone, target, base_type, 1, UnitCause.DESTROYED,
+            picked=unit_states.exact(
+                unit_states.read(system, zone, target, base_type),
+                galvanized=token, damaged=damaged_before > 0,
+            ),
+        )
         if damaged_before == 0:  # the repaired ship leaves its "already sustained" record
             damage.forget_sustain_spent(state, combat.position, zone, target, base_type, 1)
 
@@ -1145,11 +1206,13 @@ def _register_direct_hit(card_id: str) -> None:
         if combat is not None:
             target = _opponent(combat, player_id)
             types = list(dict.fromkeys(_sustained_of(combat, state, target)))
+            records = combat.sustained_ships
         else:  # Space Cannon: statki, które anulowały Twoje trafienia
             targets = [str(e["player"]) for e in state.sustain_trace if e["by"] == player_id]
             target = targets[0] if targets else ""
             types = list(dict.fromkeys(_trace_types(state, target, player_id)))
-        options = [_option(bt, unit_name(state, registry, target, bt)) for bt in types]
+            records = [e for e in state.sustain_trace if e["by"] == player_id]
+        options = _hit_options(state, registry, target, types, records)
         return [_choice("ship", "Ship that used SUSTAIN DAMAGE", options)]
 
     register_effect_inputs(f"action_cards:{card_id}")(inputs)
@@ -1161,6 +1224,7 @@ def _direct_hit_outside_combat(
     player_id: str,
     params: Mapping[str, Any],
     base_type: str,
+    galvanized: bool = False,
 ) -> None:
     """Direct Hit po Sustain Damage przeciw Twoim trafieniom Space Cannon (poza walką).
 
@@ -1174,25 +1238,20 @@ def _direct_hit_outside_combat(
     if base_type not in _trace_types(state, target, player_id):
         raise ValueError("That ship did not use SUSTAIN DAMAGE against your hits.")
     system = state.systems[state.active_system or ""]
-    damaged_before = damage.damaged_count(system, "space", target, base_type)
-    trace: list[dict[str, Any]] = []
-    done = False
-    for entry in state.sustain_trace:
-        if not done and entry["player"] == target and entry["base_type"] == base_type:
-            done = True
-            if int(entry["count"]) > 1:
-                trace.append({**entry, "count": int(entry["count"]) - 1})
-            continue
-        trace.append(entry)
-    state.sustain_trace = trace
+    state.sustain_trace = _consume_record(state.sustain_trace, target, base_type, galvanized)
     # The card's player destroys the ship (Turn Their Fleets to Dust Ω may be scored with Direct
     # Hit - C_objectives turn-their-fleets-to-dust-omega 3).
     previous, state.destroyed_by = state.destroyed_by, player_id
     try:
-        unit_ops.remove_units(state, system, "space", target, base_type, 1, UnitCause.DESTROYED)
+        unit_ops.remove_units(
+            state, system, "space", target, base_type, 1, UnitCause.DESTROYED,
+            picked=unit_states.exact(
+                unit_states.read(system, "space", target, base_type),
+                galvanized=galvanized, damaged=True,
+            ),
+        )
     finally:
         state.destroyed_by = previous
-    damage.set_damaged(system, "space", target, base_type, damaged_before - 1)
     _enforce_capacity_now(state, registry, system.position)
 
 
@@ -1200,11 +1259,11 @@ def _enforce_capacity_now(state: GameState, registry: StaticDataRegistry, positi
     """Usuwa nadwyżkę pojemności w systemie natychmiast (MUTUJE ``state``)."""
     forced = capacity.remove_forced_excess(state, registry, position)
     if forced is not state:
-        state.__dict__.update(forced.__dict__)
+        state.adopt(forced)
     queue = capacity.players_with_excess(state, registry, position)
     if queue:
         opened = timing.interrupt(state, WindowType.CAPACITY, queue, context={"position": position})
-        state.__dict__.update(opened.__dict__)
+        state.adopt(opened)
 
 
 for _card in DIRECT_HIT:

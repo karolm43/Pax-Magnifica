@@ -588,7 +588,10 @@ function Battlefield({
           canSustainNow={sustainNow !== null}
           onSustainNow={() => {
             if (!view.assigning || !sustainNow) return;
-            void run(() => battleSustain(view.assigning!, sustainNow));
+            // Exactly the marked ship (galvanized or not - RULES.md 62.27).
+            const ship = assigningShips.find((s) => marks[s.id] === "sustain");
+            const token = ship?.unit.galvanized ? !!ship.galvanized : undefined;
+            void run(() => battleSustain(view.assigning!, sustainNow, token));
           }}
           onConfirmAssign={() => {
             if (!view.assigning) return;

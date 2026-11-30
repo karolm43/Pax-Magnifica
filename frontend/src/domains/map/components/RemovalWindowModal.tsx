@@ -6,6 +6,7 @@ import {
   IconRotate,
 } from "@tabler/icons-react";
 import { AppModal } from "@/shared/ui/AppModal";
+import { mergeGalvanized, splitGalvanized } from "@/entities/units/galvanized";
 import { Stepper } from "@/shared/ui/Stepper/Stepper";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { Unit } from "@/shared/ui/Unit";
@@ -21,6 +22,8 @@ export type RemovalItem = {
   asyncId: string;
   name: string;
   count: number;
+  /** Galvanized units of the type (RULES.md 62.27). */
+  galvanized?: number;
 };
 
 export type RemovalStatus = "over" | "tooMany" | "exact";
@@ -55,6 +58,7 @@ type Props = {
   /** Ilu graczy jeszcze sprawdza limit (łącznie z bieżącym) + nazwa limitu do stopki. */
   remaining: number;
   checkNoun: string;
+  /** Row counts (`<type>+galvanized` = galvanized units - `mergeGalvanized` joins them). */
   onConfirm: (remove: Record<string, number>) => Promise<void>;
 };
 
@@ -99,7 +103,10 @@ export function RemovalWindowModal({
   const name = player ? getPlayerFactionDisplayName(player) : fallbackName;
   const colorAlias = getColorAlias(player?.color);
   const removedTotal = Object.values(remove).reduce((a, b) => a + b, 0);
-  const verdict = evaluate(remove);
+  // Galvanized units have their own rows; the limit itself counts unit types (RULES.md 62.27).
+  const rows = splitGalvanized(items);
+  const byType = Object.fromEntries(mergeGalvanized(remove).map((i) => [i.baseType, i.count]));
+  const verdict = evaluate(byType);
   const plural = (n: number) => (n === 1 ? "" : "s");
 
   const step = (bt: string, max: number, delta: number) =>
@@ -145,10 +152,10 @@ export function RemovalWindowModal({
         </Group>
 
         <Text size="sm">{intro}</Text>
-        {extra?.(remove)}
+        {extra?.(byType)}
 
         <Stack gap={8}>
-          {items.map((c) => {
+          {rows.map((c) => {
             const n = remove[c.baseType] ?? 0;
             return (
               <div key={c.baseType} className={styles.row}>

@@ -3,7 +3,8 @@ import { useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchJson } from "@/api/fetchJson";
 import { useAppStore } from "@/state/appStore";
-import type { BattleAssignPlan } from "@/api/useBoardEditor";
+import { planItems, type BattleAssignPlan } from "@/api/useBoardEditor";
+import { mergeGalvanized, splitGalvanized } from "@/entities/units/galvanized";
 
 /*
  * Okno INWAZJI (RULES.md 40): odczyt stanu (`GET /tactical/invasion`) i akcje podkroków.
@@ -24,6 +25,9 @@ export type InvasionUnit = {
   name: string;
   count: number;
   damaged: number;
+  /** Galvanized units of the group and how many of them are damaged (RULES.md 62.27). */
+  galvanized?: number;
+  galvanizedDamaged?: number;
   sustain: boolean;
   baseHitsOn: number;
 };
@@ -192,8 +196,11 @@ export function useInvasion(enabled: boolean) {
   return useQuery<InvasionView>({
     queryKey: ["invasion"],
     enabled,
-    queryFn: async () =>
-      fetchJson<InvasionView>("/bot/tactical/invasion", "invasion"),
+    queryFn: async () => {
+      const view = await fetchJson<InvasionView>("/bot/tactical/invasion", "invasion");
+      // Galvanized units land from their own row: the owner chooses (RULES.md 62.27).
+      return { ...view, cargo: splitGalvanized(view.cargo ?? []) };
+    },
     staleTime: 0,
   });
 }
@@ -217,11 +224,6 @@ async function post(path: string, body: unknown): Promise<void> {
     throw new Error(message);
   }
 }
-
-const items = (m: Record<string, number>) =>
-  Object.entries(m)
-    .filter(([, count]) => count > 0)
-    .map(([baseType, count]) => ({ baseType, count }));
 
 /** Akcje podkroków inwazji; po sukcesie oznaczają zapytania jako nieświeże. */
 export function useInvasionActions() {
@@ -266,9 +268,9 @@ export function useInvasionActions() {
       await post("/tactical/invasion/bombard/assign", {
         planet,
         faction,
-        sustain: items(plan.sustain),
-        destroy: items(plan.destroy),
-        destroyDamaged: items(plan.destroyDamaged),
+        sustain: planItems(plan, "sustain"),
+        destroy: planItems(plan, "destroy"),
+        destroyDamaged: planItems(plan, "destroyDamaged"),
       });
       refresh();
     },
@@ -278,7 +280,14 @@ export function useInvasionActions() {
   const commit = useCallback(
     async (commits: { planet: string; baseType: string; count: number }[]) => {
       await post("/tactical/invasion/commit", {
-        commits: commits.filter((c) => c.count > 0),
+        // Cargo rows are split into galvanized / not galvanized units (RULES.md 62.27).
+        commits: [...new Set(commits.map((c) => c.planet))].flatMap((planet) =>
+          mergeGalvanized(
+            Object.fromEntries(
+              commits.filter((c) => c.planet === planet).map((c) => [c.baseType, c.count]),
+            ),
+          ).map((item) => ({ planet, ...item })),
+        ),
       });
       refresh();
     },
@@ -306,9 +315,9 @@ export function useInvasionActions() {
       await post("/tactical/invasion/defense/assign", {
         planet,
         faction,
-        sustain: items(plan.sustain),
-        destroy: items(plan.destroy),
-        destroyDamaged: items(plan.destroyDamaged),
+        sustain: planItems(plan, "sustain"),
+        destroy: planItems(plan, "destroy"),
+        destroyDamaged: planItems(plan, "destroyDamaged"),
       });
       refresh();
     },

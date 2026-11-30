@@ -19,6 +19,7 @@ Statki przewożone w ruchu i jednostki na planetach też nie. Funkcje CZYSTE (``
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from src.core import capacity, command_tokens, timing, unit_ops
@@ -287,8 +288,11 @@ def resolve_fleet_pool(
     registry: StaticDataRegistry,
     player_id: str,
     remove: dict[str, int],
+    galvanized: Mapping[str, int] | None = None,
 ) -> GameState:
     """Gracz zwraca nadwyżkę statków do rezerwy z okna ``FLEET_POOL``.
+
+    ``galvanized`` = how many of the removed units of a type are galvanized (the owner's choice).
 
     Raises:
         ValueError: Brak okna, nie kolej gracza, zły wybór.
@@ -309,7 +313,8 @@ def resolve_fleet_pool(
     for base_type, count in remove.items():
         if count > 0:
             unit_ops.remove_units(
-                new_state, system, "space", player_id, base_type, count, UnitCause.REMOVED
+                new_state, system, "space", player_id, base_type, count, UnitCause.REMOVED,
+                galvanized=(galvanized or {}).get(base_type),
             )
     new_state = timing.respond_current(new_state, player_id)
     if timing.is_window_complete(new_state):

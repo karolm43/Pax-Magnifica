@@ -209,6 +209,7 @@ def assign_defense_hits(
     sustain: dict[str, int],
     destroy: dict[str, int],
     destroy_damaged: dict[str, int],
+    galvanized: battle.GalvanizedLosses | None = None,
 ) -> GameState:
     """Atakujący pokrywa trafienia Space Cannon Defense na zlądowanych siłach (I3)."""
     inv = _phase(state, InvasionPhase.SPACE_CANNON_DEFENSE, "Space Cannon Defense")
@@ -223,7 +224,10 @@ def assign_defense_hits(
 
     new_state = state.clone()
     new_inv = _inv(new_state)
-    battle.apply_losses(new_state, new_inv.position, planet, new_inv.attacker, units, plan)
+    battle.apply_losses(
+        new_state, new_inv.position, planet, new_inv.attacker, units, plan,
+        battle.LossParts(sustain, destroy, destroy_damaged, galvanized),
+    )
     for entry in reversed(new_inv.log):
         if entry.get("phase") == "DEFENSE" and entry.get("planet") == planet:
             entry["losses"] = battle.losses_of(units, plan)

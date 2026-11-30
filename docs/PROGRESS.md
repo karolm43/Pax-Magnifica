@@ -435,9 +435,26 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
 - **Tests:** `tests/factions/test_bastion.py` (every F_bastion ruling + card sentence), `test_flows_bastion.py`
   (8 interactive components), `test_activity.py`, `test_timing_emissions.py`, frontend `bastionFx.test.ts`,
   `BastionFxMarks.test.tsx`, `describeActivity.bastion.test.tsx`.
-- ⚠️ Assumptions for the user (RULES.md 62.27): identical units are counts (plain units die first, galvanized move
-  first); Proxima "identical roll" = second independent roll; Apollo needs a printed combat value. Gap: Jol-Nar
-  commander rerolls are not offered for the Proxima roll. New state fields - restart the backend.
+- ⚠️ Assumption left (RULES.md 62.27): Apollo needs a printed combat value. Gap: Jol-Nar commander rerolls are not
+  offered for the Proxima roll. New state fields - restart the backend.
+
+## Galvanized units: four states, the owner chooses (2026-11-30, RULES.md 62.27)
+
+- **User decisions:** identical units are distinguished by damaged / galvanized; Proxima = a new second roll against
+  your own forces; Dame Briar may galvanize structures.
+- **`core/unit_states.py`:** `States` (plain / damaged / galvanized / both), new field
+  `SystemState.galvanized_damaged`; `unit_ops.remove_units` / `transfer_units` take the choice and own every change
+  (`damage.move_damage`, `galvanize.move_tokens` removed). Optional `galvanized` in the move, move-batch, retreat,
+  landing, hit assignment (combat, Space Cannon, bombardment, defense, step-by-step Sustain), fleet pool and
+  capacity requests. `battle.LossParts` / `GalvanizedLosses`; Direct Hit hits the ship that sustained.
+- **UI:** `entities/units/galvanized.ts` (split / merge rows, legal range), `DraftGalvanized`, `GalvanizedIcon`;
+  battle ships keep their token (`shipIdentity`). Requests of games without galvanized units behave as before.
+- **Fixes:** Phoenix Standard / Raise the Standard no longer offer a PDS or space dock after a ground combat
+  (`battle.side_units`); the Wormhole Nexus flip keeps galvanize tokens; `GameState.adopt()` replaces
+  `__dict__.update` (Pylance error).
+- **Tests:** `tests/test_unit_states.py` (incl. brute force of every hit assignment), `test_bastion.py`,
+  `test_flows_bastion.py` (API), frontend `galvanized.test.ts`, `battleAssign.galvanized.test.ts`,
+  `DraftGalvanized.test.tsx`. New state field - restart the backend.
 
 ## Xander Alexin Victori III: inline opt-in (2026-11-30, RULES.md 62.25)
 

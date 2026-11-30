@@ -131,7 +131,7 @@ def _fire(state: GameState, player_id: str, ctx: dict[str, Any]) -> None:
 
 
 def _adopt(dst: GameState, src: GameState) -> None:
-    dst.__dict__.update(src.__dict__)
+    dst.adopt(src)
 
 
 def _is_mahact(state: GameState, player_id: str) -> bool:

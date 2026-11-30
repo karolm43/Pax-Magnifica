@@ -363,7 +363,7 @@ def _nullification_ready(state: GameState, player_id: str, ctx: Mapping[str, Any
 
 
 def _adopt(dst: GameState, src: GameState) -> None:
-    dst.__dict__.update(src.__dict__)
+    dst.adopt(src)
 
 
 @on_event(

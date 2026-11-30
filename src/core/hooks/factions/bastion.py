@@ -38,6 +38,7 @@ from src.core import (
     rules_hooks,
     triggers,
     unit_ops,
+    unit_states,
 )
 from src.core import offer_inputs as oi
 from src.core.combat import resolve_unit_variant
@@ -66,6 +67,7 @@ from src.core.rules_hooks import (
     register_effect,
     register_effect_inputs,
 )
+from src.core.state_grid import grid_from_state
 from src.core.unit_catalog import is_space_unit
 from src.core.unit_ops import UnitCause
 
@@ -89,6 +91,7 @@ APOLLO_AREAS = f"leaders:{HERO}"  # KeyMoment areas (``bastion_apollo``)
 ICON_RALLY = f"breakthroughs:{BREAKTHROUGH}:rally"  # board FX: from / to systems
 _NOW, _LATER = "now", "after_explore"
 _SPACE = "space"
+_DAMAGED = "damaged"
 _INFANTRY = "infantry"
 _GROUND = ("infantry", "mech")
 _COMMANDER_GALVANIZED = 3  # "There are 3 galvanized units on the game board"
@@ -110,7 +113,7 @@ def _planet(planet: str) -> str:
 
 
 def _adopt(dst: GameState, src: GameState) -> None:
-    dst.__dict__.update(src.__dict__)
+    dst.adopt(src)
 
 
 def _where(zone: str) -> str:
@@ -120,33 +123,43 @@ def _where(zone: str) -> str:
 def unit_options(
     state: GameState, owner: str, position: str, units: list[tuple[str, str, int]]
 ) -> list[dict[str, Any]]:
-    """Unit chips ``position|zone|type`` (unit sprite + place, no "X #n" list)."""
+    """Unit chips ``position|zone|type`` (unit sprite + place, no "X #n" list); a damaged unit is
+    its own chip (``...|damaged``) - the player chooses which of the identical units it is."""
     registry = _registry()
-    return [
-        oi.option(
-            f"{position}|{zone}|{base_type}",
-            f"{unit_name(state, registry, owner, base_type)} - {_where(zone)}",
-            meta=oi.unit_at(state, owner, base_type, position=position,
-                            planet=None if zone == _SPACE else zone),
-        )
-        for zone, base_type, _free in units
-    ]
+    options: list[dict[str, Any]] = []
+    for zone, base_type, _free in units:
+        states = unit_states.read(state.systems.get(position), zone, owner, base_type)
+        name = f"{unit_name(state, registry, owner, base_type)} - {_where(zone)}"
+        meta = oi.unit_at(state, owner, base_type, position=position,
+                          planet=None if zone == _SPACE else zone)
+        value = f"{position}|{zone}|{base_type}"
+        if states.plain:
+            options.append(oi.option(
+                value, name, meta={**meta, "damaged": False, "galvanized": False}))
+        if states.damaged:
+            options.append(oi.option(
+                f"{value}|{_DAMAGED}", f"{name} (damaged)",
+                meta={**meta, "damaged": True, "galvanized": False}))
+    return options
 
 
-def _parse_unit(value: Any) -> tuple[str, str, str]:
+def _parse_unit(value: Any) -> tuple[str, str, str, bool]:
     parts = str(value or "").split("|")
-    if len(parts) != 3:
+    if len(parts) not in (3, 4) or (len(parts) == 4 and parts[3] != _DAMAGED):
         raise ValueError("Choose a unit.")
-    return parts[0], parts[1], parts[2]
+    return parts[0], parts[1], parts[2], len(parts) == 4
 
 
 def _galvanize_chosen(
     state: GameState, owner: str, value: Any, allowed: list[tuple[str, str, int]], position: str,
 ) -> tuple[str, str]:
-    where, zone, base_type = _parse_unit(value)
+    where, zone, base_type, damaged = _parse_unit(value)
     if where != position or not any(z == zone and bt == base_type for z, bt, _ in allowed):
         raise ValueError("Choose one of the units that can be galvanized.")
-    galvanize.galvanize(state, position, zone, owner, base_type)
+    states = unit_states.read(state.systems.get(position), zone, owner, base_type)
+    if not (states.damaged if damaged else states.plain):
+        raise ValueError("Choose one of the units that can be galvanized.")
+    galvanize.galvanize(state, position, zone, owner, base_type, damaged=damaged)
     return zone, base_type
 
 
@@ -283,14 +296,23 @@ def _combat_zone(kind: str, planet: str) -> str:
 
 def participants(state: GameState, player_id: str) -> tuple[str, list[tuple[str, str, int]]]:
     """``(position, [(zone, type, units without a token)])`` of the player's units that
-    participated in the finished combat (still in its zone; ships in a space combat)."""
+    participated in the finished combat and are still there. The battle engine says who fights
+    (``battle.side_units``), so a PDS or space dock on the planet did not participate, while e.g.
+    a Hel-Titan did."""
     combat = state.active_combat
     if combat is None or player_id not in (combat.attacker, combat.defender):
         return "", []
+    registry = _registry()
+    grid = board_graph.bound_grid() or grid_from_state(state, registry)
     zone = _combat_zone(combat.kind, combat.planet or "")
+    fought = {
+        (z, unit.base_type)
+        for unit in battle.side_units(state, grid, registry, player_id) if not unit.shield
+        for z in ([z for z, _ in unit.zones] or [unit.zone or zone])
+    }
     found = [
         (z, bt, n) for z, bt, n in galvanize.groups(state, combat.position, player_id)
-        if z == zone and (combat.kind != _SPACE or is_space_unit(bt))
+        if (z, bt) in fought
     ]
     return combat.position, found
 

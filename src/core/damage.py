@@ -9,6 +9,7 @@ Funkcje mutujące działają na PRZEKAZANYM ``SystemState`` (wołający pracuje 
 
 from __future__ import annotations
 
+from src.core import unit_states
 from src.core.game_state import GameState, SystemState
 
 
@@ -34,56 +35,21 @@ def set_damaged(
     """Ustawia liczbę uszkodzonych (przycina do jednostek; zero usuwa wpis)."""
     limit = _units_in(system, zone, player_id).get(base_type, 0)
     value = max(0, min(count, limit))
-    by_player = system.damaged_units.setdefault(zone, {}).setdefault(player_id, {})
-    if value > 0:
-        by_player[base_type] = value
-    else:
-        by_player.pop(base_type, None)
-    if not by_player:
-        system.damaged_units[zone].pop(player_id, None)
-    if not system.damaged_units.get(zone):
-        system.damaged_units.pop(zone, None)
-
-
-def move_damage(
-    source: SystemState,
-    source_zone: str,
-    dest: SystemState,
-    dest_zone: str,
-    player_id: str,
-    base_type: str,
-    moved: int,
-    source_before: int,
-) -> None:
-    """Przenosi uszkodzenia razem z ``moved`` jednostkami (RULES.md 39.3).
-
-    ⚠️ ZAŁOŻENIE: najpierw ruszają NIEuszkodzone egzemplarze — uszkodzone wyjeżdżają
-    dopiero, gdy nieuszkodzonych zabraknie (wybór egzemplarza nie jest modelowany).
-    Woła się PO zmianie liczników jednostek; ``source_before`` = liczba w źródle przed ruchem.
-    """
-    raw = source.damaged_units.get(source_zone, {}).get(player_id, {}).get(base_type, 0)
-    damaged_src = max(0, min(raw, source_before))
-    undamaged_src = source_before - damaged_src
-    damaged_moving = max(0, moved - undamaged_src)
-    if damaged_src == 0:
-        return
-    set_damaged(source, source_zone, player_id, base_type, damaged_src - damaged_moving)
-    if damaged_moving > 0:
-        current = (
-            dest.damaged_units.get(dest_zone, {}).get(player_id, {}).get(base_type, 0)
-        )
-        set_damaged(dest, dest_zone, player_id, base_type, current + damaged_moving)
+    unit_states.store_count(system.damaged_units, zone, player_id, base_type, value)
+    unit_states.normalize(system, zone, player_id, base_type)
 
 
 def clear_zone_damage(system: SystemState, zone: str) -> None:
     """Zdejmuje WSZYSTKIE uszkodzenia ze strefy (np. po wyczyszczeniu planety kartą)."""
     system.damaged_units.pop(zone, None)
+    system.galvanized_damaged.pop(zone, None)
 
 
 def repair_all(state: GameState) -> None:
     """Naprawia wszystkie uszkodzone jednostki (faza statusu, krok 7 — W10). Mutuje ``state``."""
     for system in state.systems.values():
         system.damaged_units = {}
+        system.galvanized_damaged = {}
 
 
 def _spent_key(player_id: str, zone: str, base_type: str) -> str:
