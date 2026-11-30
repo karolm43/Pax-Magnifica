@@ -43,6 +43,7 @@ from src.core import (
     triggers,
     unit_abilities,
     unit_ops,
+    unit_states,
 )
 from src.core import offer_inputs as oi
 from src.core.combat import resolve_unit_variant
@@ -106,6 +107,8 @@ SPLICER_SOURCE = "Subatomic Splicer"
 
 _SPACE = "space"
 _NONE = "none"
+_GALVANIZED, _PLAIN = "galvanized", "plain"  # Ahk Ravin: which identical ship (RULES.md 62.27)
+_GALVANIZED_CARGO = "galvanized:"  # Ahk Ravin cargo input key prefix + ``position|zone|type``
 _GAIN, _CONVERT = "gain", "convert"
 _DESTROYER, _FLAGSHIP, _MECH = "destroyer", "flagship", "mech"
 _EPSILON = "EPSILON"
@@ -373,6 +376,7 @@ def _splicer_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
         unit is not None and unit.cost is not None
         and splicer_dock(state, player_id) is not None
         and board_reinforcements.can_place(state, player_id, base_type)
+        and _splicer_mergeable(state, player_id)
     )
 
 
@@ -632,19 +636,41 @@ def ahk_ravin(
     faction_components.ability_used(state, player_id, SWAP_FIRST, target)
 
 
+def _mixed(state: GameState, player_id: str, position: str, zone: str, base_type: str) -> int:
+    """Galvanized units of a group that also has units without the token (0 = no choice)."""
+    states = unit_states.read(state.systems.get(position), zone, player_id, base_type)
+    return states.all_galvanized if states.all_galvanized < states.total else 0
+
+
 def _ship_options(
     state: GameState, player_id: str, ships: list[tuple[str, str]]
 ) -> list[dict[str, Any]]:
-    return [
-        oi.option(f"{position}|{bt}", unit_name(state, _registry(), player_id, bt),
-                  meta=oi.unit_at(state, player_id, bt, position=position, planet=None))
-        for position, bt in ships
-    ]
+    """One option per ship type in a system; a group with and without galvanize tokens gets one
+    option per variant - the owner chooses which identical ship is swapped (RULES.md 62.27)."""
+    options: list[dict[str, Any]] = []
+    for position, bt in ships:
+        name = unit_name(state, _registry(), player_id, bt)
+        meta = oi.unit_at(state, player_id, bt, position=position, planet=None)
+        if not _mixed(state, player_id, position, _SPACE, bt):
+            options.append(oi.option(f"{position}|{bt}", name, meta=meta))
+            continue
+        options += [
+            oi.option(f"{position}|{bt}|{_PLAIN}", name, meta={**meta, "galvanized": False}),
+            oi.option(f"{position}|{bt}|{_GALVANIZED}", f"{name} (galvanized)",
+                      meta={**meta, "galvanized": True}),
+        ]
+    return options
 
 
 def _ship(value: Any) -> tuple[str, str]:
-    position, _, base_type = str(value or "").partition("|")
-    return position, base_type
+    position, _, rest = str(value or "").partition("|")
+    return position, rest.partition("|")[0]
+
+
+def _ship_galvanized(value: Any) -> int | None:
+    """The owner's galvanized choice for a swapped ship (None = the group has no choice)."""
+    mark = str(value or "").split("|")[2:3]
+    return {_GALVANIZED: 1, _PLAIN: 0}.get(mark[0]) if mark else None
 
 
 def _mine(_state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
@@ -733,26 +759,41 @@ def swap_second(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> Non
     if any(cargo_units(state, target, _ship(s)) for s in (first, second)):
         _next_swap_step(state, player_id, SWAP_CARGO, step)
     else:
-        resolve_swap(state, player_id, target, _ship(first), _ship(second), [])
+        resolve_swap(state, player_id, target, _ship(first), _ship(second), [],
+                     galvanized=(_ship_galvanized(first), _ship_galvanized(second)))
 
 
 def cargo_inputs(
     state: GameState, _registry_: Any, decider: str, ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
-    """Transported units: dragged on the MAP from one system to the other."""
+    """Transported units: dragged on the MAP from one system to the other; for a group with and
+    without galvanize tokens also how many of the transported ones are galvanized (RULES.md
+    62.27 - the owner's choice, never automatic)."""
+    registry = _registry()
     first, second = _ship(ctx.get("first")), _ship(ctx.get("second"))
     units: list[dict[str, Any]] = []
+    counts: list[dict[str, Any]] = []
     for ship in (first, second):
         for key, n in cargo_units(state, decider, ship):
             zone, _, bt = key.partition("|")
+            name = unit_name(state, registry, decider, bt)
             units += [
-                oi.option(f"{ship[0]}|{zone}|{bt}|{i}", unit_name(state, _registry(), decider, bt),
+                oi.option(f"{ship[0]}|{zone}|{bt}|{i}", name,
                           meta=oi.unit_at(state, decider, bt, position=ship[0],
                                           planet=None if zone == _SPACE else zone))
                 for i in range(n)
             ]
+            tokens = _mixed(state, decider, ship[0], zone, bt)
+            if tokens:
+                where = card_labels.describe_system(state, registry, ship[0])
+                if zone != _SPACE:
+                    where = card_labels.planet_name(registry, zone)
+                counts.append(oi.number(
+                    f"{_GALVANIZED_CARGO}{ship[0]}|{key}",
+                    f"Galvanized {name} among those transported from {where}", 0, tokens,
+                ))
     return [oi.unit_moves("cargo", "Units the swapped ships transport", units,
-                          [first[0], second[0]])]
+                          [first[0], second[0]]), *counts]
 
 
 @on_event(
@@ -761,19 +802,30 @@ def cargo_inputs(
     inputs=cargo_inputs, label="Ahk Ravin: transport units",
 )
 def swap_cargo(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
-    moves = [oi.split_move(str(v))[0] for v in _params(ctx).get("cargo") or ()]
+    params = _params(ctx)
+    moves = [oi.split_move(str(v))[0] for v in params.get("cargo") or ()]
+    tokens = {
+        str(k)[len(_GALVANIZED_CARGO):]: int(v) for k, v in params.items()
+        if str(k).startswith(_GALVANIZED_CARGO) and v is not None
+    }
     resolve_swap(state, player_id, str(ctx["target"]), _ship(ctx["first"]),
-                 _ship(ctx["second"]), moves)
+                 _ship(ctx["second"]), moves,
+                 galvanized=(_ship_galvanized(ctx["first"]), _ship_galvanized(ctx["second"])),
+                 cargo_galvanized=tokens)
 
 
 def resolve_swap(
     state: GameState, player_id: str, target: str, first: tuple[str, str],
-    second: tuple[str, str], cargo: list[str],
+    second: tuple[str, str], cargo: list[str], *,
+    galvanized: tuple[int | None, int | None] = (None, None),
+    cargo_galvanized: Mapping[str, int] | None = None,
 ) -> None:
     """Swaps the two ships of ``target`` and the units each transports (``position|zone|type|n``).
 
     A swap is not a move: no rift rolls, no movement rules, no SHIPS_MOVED (ravin/1). Transported
-    ground forces stay in the space area (ravin/2)."""
+    ground forces stay in the space area (ravin/2). ``galvanized`` = whether each swapped ship is
+    a galvanized one, ``cargo_galvanized`` = how many transported units of a ``position|zone|type``
+    group are galvanized (the owner's choice, RULES.md 62.27; None / missing = no choice)."""
     registry = _registry()
     if len(set(cargo)) != len(cargo):
         raise ValueError("Each unit can be transported only once.")
@@ -804,14 +856,16 @@ def resolve_swap(
                 f"{unit_name(state, registry, target, ship[1])} cannot transport that many units."
             )
     systems = {ship[0]: state.systems[ship[0]] for ship in (first, second)}
-    for ship, dest in ((first, second[0]), (second, first[0])):
+    picks = _swap_picks(state, target, (first, second), galvanized, loads, cargo_galvanized or {})
+    for (ship, dest), tokens in zip(((first, second[0]), (second, first[0])), galvanized,
+                                    strict=True):
         unit_ops.transfer_units(state, systems[ship[0]], _SPACE, systems[dest], _SPACE, target,
-                                ship[1], 1, settle=False)
+                                ship[1], 1, settle=False, galvanized=tokens)
     for ship, dest in ((first, second[0]), (second, first[0])):
         for key, n in sorted(loads[ship[0]].items()):
             zone, _, bt = key.partition("|")
             unit_ops.transfer_units(state, systems[ship[0]], zone, systems[dest], _SPACE, target,
-                                    bt, n)
+                                    bt, n, galvanized=picks.get(f"{ship[0]}|{key}"))
     active_effects.add_effect(
         state, SWAP_AREAS, Duration.TURN, owner=target,
         data={"areas": {first[0]: "crimson_swap_a", second[0]: "crimson_swap_b"},
@@ -822,6 +876,39 @@ def resolve_swap(
         f"swaps {unit_name(state, registry, target, first[1])} (system {first[0]}) and "
         f"{unit_name(state, registry, target, second[1])} (system {second[0]})",
     )
+
+
+def _swap_picks(
+    state: GameState, target: str, ships: tuple[tuple[str, str], tuple[str, str]],
+    galvanized: tuple[int | None, int | None], loads: Mapping[str, Mapping[str, int]],
+    chosen: Mapping[str, int],
+) -> dict[str, int | None]:
+    """Validates the galvanized choices BEFORE anything moves; returns them per cargo group.
+
+    Raises:
+        ValueError: A choice names galvanized units that are not there (also after the swapped
+            ship of the same group left).
+    """
+    left: dict[tuple[str, str, str], unit_states.States] = {}
+
+    def take(position: str, zone: str, bt: str, count: int, tokens: int | None) -> None:
+        group = (position, zone, bt)
+        here = left.get(group) or unit_states.read(state.systems[position], zone, target, bt)
+        left[group] = here - unit_states.pick(here, count, tokens, galvanized_first=True)
+
+    for ship, tokens in zip(ships, galvanized, strict=True):
+        take(ship[0], _SPACE, ship[1], 1, tokens)
+    picks: dict[str, int | None] = {}
+    for ship in ships:
+        for key, n in sorted(loads[ship[0]].items()):
+            zone, _, bt = key.partition("|")
+            group_key = f"{ship[0]}|{key}"
+            tokens = chosen.get(group_key)
+            if tokens is not None:
+                tokens = min(tokens, n)  # the field is set before the units are counted
+            take(ship[0], zone, bt, n, tokens)
+            picks[group_key] = tokens
+    return picks
 
 
 # ======================================================================= Ahk Siever (commander)

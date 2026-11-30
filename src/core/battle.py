@@ -220,7 +220,10 @@ def _after_start(state: GameState, grid: HexGrid, registry: StaticDataRegistry) 
     has_afb = combat.kind == "space" and not entropic_scar.unit_abilities_blocked(
         state, combat.position, registry
     ) and (
-        bool(combat.afb_extra)
+        any(
+            pid in combat.afb_extra and not unit_abilities.lost(state, pid, combat.position)
+            for pid in (attacker, defender)
+        )
         or any(
             u.has_afb
             for pid in (attacker, defender)

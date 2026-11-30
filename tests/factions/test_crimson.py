@@ -49,6 +49,7 @@ from src.core.game_state import (
     InvasionState,
     Phase,
     PlayerState,
+    ProductionGrant,
     SystemState,
     TacticalStep,
 )
@@ -509,6 +510,24 @@ def test_splicer_merges_with_a_limit_per_type(registry: StaticDataRegistry) -> N
         _accept(blocked, "p1", "Subatomic Splicer")
 
 
+def test_splicer_not_offered_while_another_production_is_open(
+    registry: StaticDataRegistry,
+) -> None:
+    """Regression: an offer that could only fail on acceptance is never made."""
+    state = _splicer(_state())
+    state.production_grant = ProductionGrant(
+        player_id="p1", position=HOME, units=1, source="Salvage Operations",
+    )
+    _destroy(state, "cruiser")
+    assert not _offers(state, "p1", "Subatomic Splicer")
+    rival = _splicer(_state())
+    rival.production_grant = ProductionGrant(
+        player_id="p2", position=HOME, units=1, source=crimson.SPLICER_SOURCE,
+    )
+    _destroy(rival, "cruiser")
+    assert not _offers(rival, "p1", "Subatomic Splicer")  # another player's Splicer production
+
+
 @ruling("F_rebellion/subatomic-splicer/1")
 def test_splicer_needs_a_free_home_with_a_dock(registry: StaticDataRegistry) -> None:
     blockaded = _splicer(_state())
@@ -718,6 +737,14 @@ def test_quietus_stops_abilities_an_effect_uses(registry: StaticDataRegistry) ->
     freed = state.clone()
     breaches.remove(freed, FAR, breaches.ACTIVE)
     assert len(relic_rolls(freed)) == 1
+    # Only a granted AFB, shut down by Quietus: no empty AFB step at the start of the combat.
+    start = state.clone()
+    start_combat = start.active_combat
+    assert start_combat is not None
+    start_combat.step = CombatStep.ROLL
+    assert battle._after_start(start, grid, registry).active_combat.step != CombatStep.AFB  # type: ignore[union-attr]
+    breaches.remove(start, FAR, breaches.ACTIVE)
+    assert battle._after_start(start, grid, registry).active_combat.step == CombatStep.AFB  # type: ignore[union-attr]
 
     ground = _quietus(_state("bastion"))
     ground.systems[VEFUT].planet_units = {
@@ -831,6 +858,45 @@ def test_each_swapped_ship_has_its_own_capacity(registry: StaticDataRegistry) ->
     with pytest.raises(ValueError, match="not that many"):
         crimson.resolve_swap(state.clone(), "p1", "p2", first, second,
                              [f"{VEFUT}|space|fighter|{i}" for i in range(2)])
+
+
+def test_ahk_ravin_owner_chooses_which_identical_units_are_galvanized(
+    registry: StaticDataRegistry,
+) -> None:
+    """RULES.md 62.27: with and without galvanize tokens in a group, the owner picks the variant
+    of the swapped ship and how many transported units are galvanized."""
+    state = _swap_state()
+    state.systems[FAR].galvanized_units = {"space": {"p2": {"fighter": 1}}}
+    state.systems[VEFUT].galvanized_units = {"vefutii": {"p2": {"infantry": 1}}}
+    work = _ravin(state, registry)
+    first = _options(_inputs(work, _offers(work, "p2", "Ahk Ravin")[0]), "ship")
+    assert f"{VEFUT}|carrier" in first  # no tokens there: a single option
+    work = _accept(work, "p2", "Ahk Ravin", {"ship": f"{VEFUT}|carrier"})
+    second = _options(_inputs(work, _offers(work, "p2", "second ship")[0]), "ship")
+    assert second == [f"{FAR}|cruiser", f"{FAR}|fighter|plain", f"{FAR}|fighter|galvanized"]
+    work = _accept(work, "p2", "second ship", {"ship": f"{FAR}|fighter|galvanized"})
+    cargo_offer = _offers(work, "p2", "transport units")[0]
+    counts = [i for i in _inputs(work, cargo_offer) if i["key"].startswith("galvanized:")]
+    assert [(i["key"], i["min"], i["max"]) for i in counts] == [
+        (f"galvanized:{VEFUT}|vefutii|infantry", 0, 1),
+    ]
+    cargo = [f"{VEFUT}|vefutii|infantry|{i}>{FAR}" for i in range(2)]
+    done = _accept(work, "p2", "transport units",
+                   {"cargo": cargo, f"galvanized:{VEFUT}|vefutii|infantry": 1})
+    assert done.systems[VEFUT].galvanized_units == {"space": {"p2": {"fighter": 1}}}
+    assert done.systems[FAR].galvanized_units == {"space": {"p2": {"infantry": 1}}}
+    kept = _accept(work, "p2", "transport units",
+                   {"cargo": cargo[:1], f"galvanized:{VEFUT}|vefutii|infantry": 0})
+    assert kept.systems[VEFUT].galvanized_units["vefutii"] == {"p2": {"infantry": 1}}
+    assert kept.systems[FAR].galvanized_units == {}  # the plain infantry moved
+    # Choices naming galvanized units that are not there fail before anything moves.
+    with pytest.raises(ValueError, match="galvanized"):
+        crimson.resolve_swap(state.clone(), "p1", "p2", (VEFUT, "carrier"), (FAR, "cruiser"),
+                             [], galvanized=(1, None))
+    with pytest.raises(ValueError, match="galvanized"):
+        crimson.resolve_swap(state.clone(), "p1", "p2", (VEFUT, "carrier"), (FAR, "cruiser"),
+                             [f"{VEFUT}|vefutii|infantry|{i}" for i in range(3)],
+                             cargo_galvanized={f"{VEFUT}|vefutii|infantry": 0})
 
 
 @ruling("F_rebellion/ahk-ravin/1", "F_rebellion/ahk-ravin/3")

@@ -476,3 +476,15 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
 - The hand dock tab "Secrets" is now "Objectives": secret objectives in hand, then a vertical divider, then the
   revealed public objectives (stage I / stage II card backs and tones; click = the same `ObjectiveDetailsCard`
   as on the objectives board, with progress). The tab count includes both. Frontend only (`HandCard` `TileKind`).
+
+## Review fixes: Splicer, Ahk Ravin galvanized choice, Quietus AFB, Xander approvals (2026-11-30)
+
+- **Subatomic Splicer:** not offered while another production is open (offer could only fail on acceptance).
+- **Ahk Ravin:** a swapped ship from a group with and without galvanize tokens gets one option per variant;
+  for each such cargo group a "Galvanized <unit> among those transported" number field (RULES.md 62.27).
+  Choices are validated before anything moves.
+- **Quietus:** a side with only a granted AFB (`combat.afb_extra`) that lost its abilities no longer opens an
+  empty AFB step.
+- **Xander Alexin Victori III:** spending it also drops the owner's unused approvals for other players.
+- Hacan hero label fixed ("Harrugh Gefhara ends"); R62.md 62.27: Jol-Nar commander rerolls are NOT offered for
+  the Proxima Targeting VI roll (user decision).

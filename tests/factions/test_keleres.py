@@ -686,6 +686,20 @@ def test_xander_zgoda_dla_innego_gracza(registry: StaticDataRegistry) -> None:
         assert economy.spendable_trade_goods(paid, "p2") == 0
 
 
+def test_xander_own_spend_drops_the_approval(registry: StaticDataRegistry) -> None:
+    """The owner spends Xander themselves: an unused approval for another player is gone too, so
+    readying Xander later in the same phase does not revive it."""
+    state = _state(registry)
+    state.players["p1"].commodities = 3
+    state.players["p1"].trade_goods = 0
+    work = _use(state, registry, "p1", "leader", keleres.AGENT, {"target": "p2"})
+    assert any(e.key == keleres.AGENT_GRANT for e in work.active_effects)
+    with spend_scope.commodities_as_trade_goods("p1"):
+        economy.spend_as_trade_goods(work, "p1", 2)
+    assert _xander(work) == "exhausted"
+    assert not any(e.key == keleres.AGENT_GRANT for e in work.active_effects)
+
+
 def test_xander_wlasciciel_nie_jest_celem(registry: StaticDataRegistry) -> None:
     """The owner uses the payment toggle; the approval form offers only the other players."""
     state = _state(registry)

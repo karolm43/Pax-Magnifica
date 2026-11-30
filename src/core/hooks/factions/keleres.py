@@ -585,7 +585,12 @@ def _agent_spent(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> No
     spender = str(ctx.get("spender") or player_id)
     faction_components.pay_cost(state, _registry(), player_id, "leader", AGENT,
                                 {"target": spender})
-    active_effects.remove_by_key(state, AGENT_GRANT, owner=spender)
+    # Every approval this Xander gave is used up with the card - also another player's, when the
+    # owner spent it themselves (a readied Xander must not revive a stale approval).
+    state.active_effects = [
+        e for e in state.active_effects
+        if not (e.key == AGENT_GRANT and (e.owner == spender or e.data.get("by") == player_id))
+    ]
     who = "" if spender == player_id else f"{_name(state, spender)} "
     ability_notes.note(state, player_id, f"leaders:{AGENT}",
                        f"{who}spent {ctx.get('commodities', 0)} commodities as trade goods")
