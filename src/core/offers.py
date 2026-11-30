@@ -32,6 +32,7 @@ def offer_view(
     source = hook.covers if hook is not None and hook.covers else ""
     if hook is not None:
         name, text, kind = describe_component(registry, hook.covers)
+        name = _proxy_name(state, registry, offer, hook.covers or "", name)
         if hook.inputs is not None:
             # A deal answers the OWNER's form, even when the requester picks (54.15).
             who = str(deal["owner"]) if deal is not None else offer.player_id
@@ -40,6 +41,7 @@ def offer_view(
         # Requested window-use component (RULES.md 54.15): the component's own form.
         source = str(offer.ctx[cooperative.DEAL]["source"])
         name, text, kind = describe_component(registry, source)
+        name = _proxy_name(state, registry, offer, source, name)
         inputs_fn = rules_hooks.inputs_for(source)
         if inputs_fn is not None:
             inputs = inputs_fn(state, registry, deal["owner"])
@@ -59,6 +61,24 @@ def offer_view(
         # Requested cooperative effect (RULES.md 54.15): who asks and what they pay.
         "deal": deal,
     }
+
+
+def _proxy_name(
+    state: GameState, registry: StaticDataRegistry, offer: PendingOffer, covers: str, name: str
+) -> str:
+    """A borrowed agent's offer names the leader that is used (RULES.md 62.22): Yssaril's copy
+    of another player's agent reads "Ssruu (as Captain Mendosa)" - never the owner's own agent,
+    so it is not mistaken for a requested deal on the owner's agent (54.15)."""
+    category, _, leader_id = covers.partition(":")
+    if category != "leaders" or not leader_id:
+        return name
+    deal = cooperative.deal_view(offer)
+    user = str(deal["owner"]) if deal is not None else offer.owner_id or offer.player_id
+    proxy = rules_hooks.leader_proxy(state, user, leader_id)
+    leader = registry.leaders.get(proxy) if proxy != leader_id else None
+    if leader is None:
+        return name
+    return f"{leader.name} (as {name or leader_id})"
 
 
 def offers_view(

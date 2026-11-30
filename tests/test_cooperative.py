@@ -356,3 +356,82 @@ def test_api_unanswered_request_lapses_on_the_next_post(registry: StaticDataRegi
                 headers={"X-Actor-Id": "p1"})
     current = service.current_state()
     assert cooperative.deals(current) == [] and current.players["p2"].trade_goods == 5
+
+
+# --- 54.15 g: a requested agent is the owner's, even for the Yssaril (Ssruu, RULES.md 62.22) ------
+
+
+def _yssaril_activated(registry: StaticDataRegistry, **owner: Any) -> GameState:
+    """p2 is the Yssaril with Ssruu ready: on its activation it has its OWN copy of Mendosa."""
+    state = _neighbours(_mendosa_state())
+    state.players["p2"].faction = "yssaril"
+    state.players["p2"].leader_states = {"yssarilagent": "unlocked"}
+    if owner:
+        state = cooperative.configure(state, "p1", MENDOSA, **owner)
+    return _activate(state, registry, FAR, pid="p2")
+
+
+def _ssruu_copy(state: GameState) -> Any:
+    found = [o for o in triggers.offers_for(state, "p2") if not cooperative.is_deal(o)]
+    assert len(found) == 1
+    return found[0]
+
+
+def _leaders(state: GameState) -> tuple[str, str]:
+    return (state.players["p1"].leader_states["saaragent"],
+            state.players["p2"].leader_states["yssarilagent"])
+
+
+@ruling("R_deals/rules-reference/3")
+def test_yssaril_copy_offer_is_named_after_ssruu(registry: StaticDataRegistry) -> None:
+    state = _yssaril_activated(registry)
+    view = offers.offer_view(state, registry, _ssruu_copy(state))
+    assert view["name"] == "Ssruu (as Captain Mendosa)"
+
+
+def test_yssaril_ask_request_exhausts_the_owners_agent(registry: StaticDataRegistry) -> None:
+    state = _request(_yssaril_activated(registry), registry)
+    # The Ssruu copy is set aside: the owner can answer the deal right away (54.15 g).
+    assert [o for o in triggers.offers_for(state, "p2")] == []
+    assert state.pending_window is not None and state.pending_window.current_responder == "p1"
+    after = _accept(state, registry, "p1")
+    assert _leaders(after) == ("exhausted", "unlocked")
+
+
+def test_yssaril_standing_request_exhausts_the_owners_agent(registry: StaticDataRegistry) -> None:
+    state = _request(_yssaril_activated(registry, mode=cooperative.STANDING, price=0), registry)
+    offer = _deal(state)
+    assert offer.player_id == "p2" and offer.owner_id == "p1"
+    assert [o.id for o in triggers.offers_for(state, "p2")] == [offer.id]  # only the deal
+    assert offers.offer_view(state, registry, offer)["name"] == "Captain Mendosa"
+    after = _accept(state, registry, "p2")
+    assert _leaders(after) == ("exhausted", "unlocked")
+
+
+@ruling("leaders:yssarilagent#1")
+def test_yssaril_using_ssruu_itself_still_exhausts_ssruu(registry: StaticDataRegistry) -> None:
+    state = _yssaril_activated(registry)
+    grid = grid_from_state(state, registry)
+    after = offers.accept(state, grid, registry, "p2", _ssruu_copy(state).id,
+                          {"ship": f"{RIVAL}|dreadnought"})
+    assert _leaders(after) == ("unlocked", "exhausted")
+
+
+@pytest.mark.parametrize("standing", [False, True])
+def test_yssaril_buying_a_component_agent_exhausts_the_owners(
+    registry: StaticDataRegistry, standing: bool
+) -> None:
+    """Carth of Golden Sands (window-use component): the deal plays the Hacan's agent."""
+    from tests.factions.flow_harness import Flow
+
+    flow = Flow(registry, "hacan", other="yssaril")
+    if standing:
+        flow.post("/boosts/settings", {"player_id": flow.me, "source": "leaders:hacanagent",
+                                       "mode": "standing", "price": 0})
+    flow.request_boost("Carth of Golden Sands", flow.other)
+    decider = flow.other if standing else flow.me
+    assert flow.offer("Carth of Golden Sands", decider)["name"] == "Carth of Golden Sands"
+    flow.accept("Carth of Golden Sands", {"target": flow.other}, pid=decider)
+    players = flow.state()["players"]
+    assert players[flow.me]["leader_states"]["hacanagent"] == "exhausted"
+    assert players[flow.other]["leader_states"].get("yssarilagent", "unlocked") == "unlocked"

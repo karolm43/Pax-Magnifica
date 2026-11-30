@@ -500,3 +500,16 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
 - **Visionaria Select** (Deepwrought breakthrough, ticked in the checklist) registered as a mutual cooperative
   `ACTION:` component. Jae Mir Kan stays a core rule (no requestable effect); Firmament / Obsidian / Ral Nel
   agents wait for their factions. RULES.md 54.15 e updated.
+
+## Boosts: a requested agent is the owner's, also for the Yssaril (2026-11-30)
+
+- **Bug:** a Yssaril requesting another player's pull agent (e.g. Captain Mendosa) on its own activation also
+  had Ssruu's copy of that agent as its own offer, with the same name. Under `ask` the copy kept the REACTION
+  window on the Yssaril (the owner could not answer the deal), so the Yssaril accepted the copy and Ssruu was
+  exhausted instead of the owner's agent. The deal itself always resolved as the owner (verified).
+- **Fix (RULES.md 54.15 g):** requesting a boost sets aside the requester's own pending offers of the same
+  component (`cooperative._set_aside_own_copies` -> `triggers.set_aside_offer`), so the owner decides at once
+  and only the deal remains. A copied agent's offer is named after the leader used ("Ssruu (as Captain
+  Mendosa)", `offers._proxy_name`; also on a deal sold by the Yssaril).
+- Tests (`tests/test_cooperative.py`): `ask` / `standing` hook agent (Mendosa), window-use component agent
+  (Carth, both modes), Ssruu used directly still exhausts Ssruu, offer naming.

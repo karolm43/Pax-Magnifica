@@ -556,6 +556,20 @@ def add_offer(state: GameState, offer: PendingOffer) -> None:
         )
 
 
+def set_aside_offer(state: GameState, player_id: str, offer_id: str) -> GameState:
+    """The player gives up their optional offer without answering it in turn (new state) - their
+    copy of an effect they requested from its owner (RULES.md 54.15 g).
+
+    Declined as usual while it is their turn to respond; otherwise just removed (the REACTION
+    queue skips a player with no offers left)."""
+    window = state.pending_window
+    if window is None or window.current_responder == player_id:
+        return decline_offer(state, player_id, offer_id)
+    work = state.clone()
+    work.pending_offers = [o for o in work.pending_offers if o.id != offer_id]
+    return work
+
+
 def take_offer(state: GameState, player_id: str, offer_id: str) -> PendingOffer:
     """Removes the player's offer (MUTATES) - checks as for an answer (deals, 54.15)."""
     return _take_offer(state, player_id, offer_id)

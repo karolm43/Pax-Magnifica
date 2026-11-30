@@ -737,6 +737,24 @@ def _check_payment(
         )
 
 
+def _set_aside_own_copies(state: GameState, requester: str, source: str) -> GameState:
+    """The requester's own offers of the SAME effect - their copy of the owner's agent through a
+    proxy (Ssruu, RULES.md 62.22) - are declined when they request the owner's (54.15 g).
+
+    Asking for the owner's agent means not using one's own copy on this event: the copy would
+    otherwise keep the REACTION window on the requester (the owner could not answer the deal) and
+    could be taken for the requested deal - exhausting Ssruu instead of the owner's agent.
+    """
+    from src.core import triggers  # local: triggers imports this module
+
+    for offer in [o for o in state.pending_offers if o.player_id == requester]:
+        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        if offer.mandatory or _deal(offer) is not None or hook is None or hook.covers != source:
+            continue
+        state = triggers.set_aside_offer(state, requester, offer.id)
+    return state
+
+
 def request(
     state: GameState,
     registry: StaticDataRegistry,
@@ -778,7 +796,7 @@ def request(
         accepted = True
     spec = spec_for(str(row["source"]), component=boost is None)
     decider = requester if accepted and not (spec is not None and spec.owner_picks) else owner
-    new_state = state.clone()
+    new_state = _set_aside_own_copies(state.clone(), requester, str(row["source"]))
     from src.core import active_effects
 
     deal = {
