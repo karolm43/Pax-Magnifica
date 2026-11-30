@@ -24,6 +24,7 @@ import { ActiveTechs } from "@/shared/ui/ActiveTechs/ActiveTechs";
 import { Unit } from "@/shared/ui/Unit";
 import { getColorAlias } from "@/entities/lookup/colors";
 import { units as unitData } from "@/entities/data/units";
+import { CommoditiesSwitch } from "@/domains/offers/CommoditiesSwitch";
 import { PaymentPicker, paymentTotal } from "@/domains/strategy/PromptParts";
 import {
   AIDA_SKIP,
@@ -77,6 +78,7 @@ export type ResearchPayload = {
   skips: string[];
   planets: string[];
   trade_goods: number;
+  commodities_as_trade_goods?: boolean;
   /** Specialist Compounds: planeta ze specjalnością płaci zamiast zasobów. */
   compound_planet?: string;
   /** Aello: players whose -1 resource discount is used. */
@@ -198,6 +200,10 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
     tradeGoods: number;
   } | null>(null);
   const [compound, setCompound] = useState<string | null>(null);
+  // Xander (RULES.md 62.25): for the research cost only, never preselected.
+  const [useCommodities, setUseCommodities] = useState(false);
+  const lendable = options.commodities ?? 0;
+  const tgForCost = options.tradeGoods + (useCommodities ? lendable : 0);
   // Aello: toggled by the researcher only - never by "Auto" (RULES.md 62.26).
   const [discounts, setDiscounts] = useState<string[]>([]);
   // Inheritance Systems: karta + jej OSOBNA zapłata (null = „Auto”).
@@ -222,6 +228,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
     setSkips(nextSkips);
     setPayment(null); // płatność liczona automatycznie, dopóki gracz nie zmieni ręcznie
     setCompound(null);
+    setUseCommodities(false);
     setDiscounts([]);
     setPaidCard(null);
     setPaidPayment(null);
@@ -255,7 +262,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
     autoPay(
       options.planets,
       [...skips, ...paidPay.planets],
-      options.tradeGoods - paidPay.tradeGoods,
+      tgForCost - paidPay.tradeGoods,
       cost,
       options.tradeGoodValue,
     );
@@ -288,7 +295,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
       ...pay,
       tradeGoods: Math.max(
         0,
-        Math.min(options.tradeGoods, pay.tradeGoods + delta),
+        Math.min(tgForCost, pay.tradeGoods + delta),
       ),
     });
 
@@ -868,15 +875,24 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
                           type="button"
                           className={styles.stepBtn}
                           disabled={
-                            busy || pay.tradeGoods >= options.tradeGoods
+                            busy || pay.tradeGoods >= tgForCost
                           }
                           onClick={() => stepTg(1)}
                           aria-label="Spend more trade goods"
                         >
                           <IconPlus size={16} />
                         </button>
-                        <small>of {options.tradeGoods}</small>
+                        <small>of {tgForCost}</small>
                       </div>
+                      <CommoditiesSwitch
+                        available={lendable}
+                        checked={useCommodities}
+                        disabled={busy}
+                        onChange={(next) => {
+                          setUseCommodities(next);
+                          setPayment(null);
+                        }}
+                      />
                       <p
                         className={styles.payLine}
                         data-bad={short > 0 || undefined}
@@ -950,6 +966,9 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
                 skips: allSkips,
                 planets: options.cost > 0 && !compoundUsed ? pay.planets : [],
                 trade_goods: options.cost > 0 && !compoundUsed ? pay.tradeGoods : 0,
+                ...(useCommodities && !compoundUsed
+                  ? { commodities_as_trade_goods: true }
+                  : {}),
                 ...(compoundUsed && compound ? { compound_planet: compound } : {}),
                 ...(used.length > 0 && !compoundUsed ? { discounts: used } : {}),
               })

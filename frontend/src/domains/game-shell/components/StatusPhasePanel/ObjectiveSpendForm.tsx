@@ -4,6 +4,7 @@ import { Switch } from "@/ds";
 import type { ObjectivePaymentBody, ObjectiveSpend } from "@/entities/data/types";
 import { getActionCard } from "@/entities/lookup/actionCards";
 import { getPlanetData } from "@/entities/lookup/planets";
+import { CommoditiesSwitch } from "@/domains/offers/CommoditiesSwitch";
 import { PaymentPicker, paymentTotal } from "@/domains/strategy/PromptParts";
 import { AutoButton } from "@/shared/ui/AutoButton/AutoButton";
 import { Stepper } from "@/shared/ui/Stepper/Stepper";
@@ -88,15 +89,31 @@ export function ObjectiveSpendForm({
   const [cards, setCards] = useState<string[]>(start.cards ?? []);
   const [fragments, setFragments] = useState<string[]>(start.fragments ?? []);
 
+  const [commodities, setCommodities] = useState(false);
+
   const { goal, kind } = spend;
+  const lendable = spend.commodities ?? 0;
+  const tgMax = spend.tradeGoods + (commodities ? lendable : 0);
+  const commoditiesSwitch = (
+    <CommoditiesSwitch
+      available={lendable}
+      checked={commodities}
+      disabled={busy}
+      onChange={(next) => {
+        setCommodities(next);
+        if (!next) setTradeGoods(Math.min(tradeGoods, spend.tradeGoods));
+      }}
+    />
+  );
   let body: ObjectivePaymentBody = {};
   let ok = false;
   let summary = "";
   let controls: React.ReactNode = null;
 
   if (kind === "trade_goods") {
-    body = { trade_goods: goal };
-    ok = spend.tradeGoods >= goal;
+    body = { trade_goods: goal, commodities_as_trade_goods: commodities };
+    ok = tgMax >= goal;
+    controls = commoditiesSwitch;
     summary = `Spend ${goal} trade goods (you have ${spend.tradeGoods}).`;
   } else if (kind === "tokens") {
     const pools = spend.pools ?? {};
@@ -151,7 +168,7 @@ export function ObjectiveSpendForm({
   } else if (kind === "resources" || kind === "influence") {
     const values = spend.planets ?? {};
     const total = paymentTotal(values, { planets, tradeGoods }, spend.tradeGoodValue ?? 1);
-    body = { planets, trade_goods: tradeGoods };
+    body = { planets, trade_goods: tradeGoods, commodities_as_trade_goods: commodities };
     ok = total >= goal;
     summary = `Spend ${goal} ${kind}: ${total}/${goal}.`;
     controls = (
@@ -159,10 +176,12 @@ export function ObjectiveSpendForm({
         values={values}
         tradeGoodsAvailable={spend.tradeGoods}
         tradeGoodValue={spend.tradeGoodValue ?? 1}
-        value={{ planets, tradeGoods }}
+        commoditiesAvailable={lendable}
+        value={{ planets, tradeGoods, commodities }}
         onChange={(next) => {
           setPlanets(next.planets);
           setTradeGoods(next.tradeGoods);
+          setCommodities(next.commodities === true);
         }}
         unit={kind}
         busy={busy}
@@ -178,7 +197,12 @@ export function ObjectiveSpendForm({
     const worth = spend.tradeGoodValue ?? 1;
     const neededTg =
       goal + Math.ceil(Math.max(0, goal - res) / worth) + Math.ceil(Math.max(0, goal - inf) / worth);
-    body = { resource_planets: resPlanets, influence_planets: infPlanets, trade_goods: tradeGoods };
+    body = {
+      resource_planets: resPlanets,
+      influence_planets: infPlanets,
+      trade_goods: tradeGoods,
+      commodities_as_trade_goods: commodities,
+    };
     ok = tradeGoods >= neededTg;
     summary =
       `Spend ${goal} resources (${res}), ${goal} influence (${inf}) and ${goal} trade goods. ` +
@@ -237,12 +261,13 @@ export function ObjectiveSpendForm({
           <Stepper
             bare
             value={tradeGoods}
-            max={spend.tradeGoods}
+            max={tgMax}
             onChange={setTradeGoods}
             disabled={busy}
             label="trade goods"
           />
         </div>
+        {commoditiesSwitch}
       </>
     );
   } else if (kind === "cards") {

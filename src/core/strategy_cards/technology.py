@@ -10,7 +10,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.core import ability_notes, exhaust, payment, rules_hooks, technology
+from src.core import (
+    ability_notes,
+    economy,
+    exhaust,
+    payment,
+    rules_hooks,
+    spend_scope,
+    technology,
+)
 from src.core.game_state import GameState
 from src.core.payment import parse_payment, ready_planet_values
 from src.core.registry import StaticDataRegistry
@@ -44,11 +52,12 @@ def _research_with_cost(
     elif cost > 0:
         # Centralna zapłata (zniżka Doctor Sucaban, ślad dla okien po zapłacie - RULES.md 62.3).
         planets, trade_goods = parse_payment(payload)
-        technology.pay_research(
-            state, ctx.registry, player_id, cost, planets, trade_goods,
-            skip_planets=plan.reserved_planets,
-            discounts=str_list(payload, "discounts"),
-        )
+        with spend_scope.commodities_as_trade_goods(player_id, spend_scope.chosen(payload)):
+            technology.pay_research(
+                state, ctx.registry, player_id, cost, planets, trade_goods,
+                skip_planets=plan.reserved_planets,
+                discounts=str_list(payload, "discounts"),
+            )
     technology.apply_research(state, player_id, plan)
     return tech_id
 
@@ -179,6 +188,7 @@ def research_view(
             else ready_planet_values(state, registry, player_id, "resources")
         ),
         "trade_goods": player.trade_goods,
+        "commodities": economy.lendable_commodities(state, player_id),
         "trade_good_value": payment.trade_good_value(state, player_id),
         "trade_goods_only": trade_goods_only,
         # Zniżka z Doctor Sucaban (już odjęta od ``cost``) i planety płacące specjalnością.

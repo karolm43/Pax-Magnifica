@@ -127,6 +127,7 @@ def _custodians_view(ctx: AppContext, state: GameState) -> CustodiansView | None
         cost=custodians.removal_cost(state, inv.attacker),
         influence=custodians.influence_options(state, registry, inv.attacker),
         trade_goods=economy.spendable_trade_goods(state, inv.attacker),
+        commodities=economy.lendable_commodities(state, inv.attacker),
         trade_good_value=payment.trade_good_value(state, inv.attacker),
         blocked_planets=sorted(custodians.landing_blocked(state, registry, inv.position)),
     )
@@ -449,7 +450,8 @@ async def post_custodians(
     )
     try:
         new_state = invasion.claim_custodians(
-            ctx.service.current_state(), ctx.registry, request.planets, request.trade_goods
+            ctx.service.current_state(), ctx.registry, request.planets, request.trade_goods,
+            commodities_as_trade_goods=request.commodities_as_trade_goods,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

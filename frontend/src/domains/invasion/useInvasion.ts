@@ -136,6 +136,8 @@ export type CustodiansView = {
   /** Gotowe planety atakującego -> wpływ. */
   influence: Record<string, number>;
   tradeGoods: number;
+  /** Commodities that may be spent as trade goods with the opt-in (RULES.md 62.25). */
+  commodities?: number;
   /** Wartość 1 TG w płatności (Mirror Computing: 2). */
   tradeGoodValue?: number;
   /** Planety zablokowane dla lądowania, dopóki żeton leży. */
@@ -314,8 +316,12 @@ export function useInvasionActions() {
   );
 
   const claimCustodians = useCallback(
-    async (planets: string[], tradeGoods: number) => {
-      await post("/tactical/invasion/custodians", { planets, tradeGoods });
+    async (planets: string[], tradeGoods: number, commodities = false) => {
+      await post("/tactical/invasion/custodians", {
+        planets,
+        tradeGoods,
+        commoditiesAsTradeGoods: commodities,
+      });
       refresh();
     },
     [refresh],

@@ -24,7 +24,12 @@ from src.core import (
     rules_hooks,
 )
 from src.core import offer_inputs as oi
-from src.core.agenda_phase import VOTE_REFUND_KEY, current_voter, voting_open
+from src.core.agenda_phase import (
+    VOTE_REFUND_COMMODITIES,
+    VOTE_REFUND_KEY,
+    current_voter,
+    voting_open,
+)
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, Phase, TacticalStep
 from src.core.hooks import card_labels
@@ -349,7 +354,7 @@ def commander_inputs(
     state: GameState, _registry: StaticDataRegistry, player_id: str
 ) -> list[dict[str, Any]]:
     most = economy.spendable_trade_goods(state, player_id)
-    return [oi.number("trade_goods", "Trade goods to spend (2 votes each)", 1, max(1, most))]
+    return [oi.number("trade_goods", "Trade goods to spend (2 votes each)", 1, most)]
 
 
 @register_effect(f"leaders:{COMMANDER}")
@@ -361,10 +366,11 @@ def gila_the_silvertongue(
     spent = int(params.get("trade_goods") or 0)
     if spent < 1:
         raise ValueError("Spend at least 1 trade good.")
-    economy.spend_trade_goods(state, player_id, spent)
+    commodities = economy.spend_as_trade_goods(state, player_id, spent)
     active_effects.add_effect(
         state, GILA_VOTES, Duration.AGENDA, owner=player_id,
-        data={"votes": spent * _VOTES_PER_TG, VOTE_REFUND_KEY: spent},
+        data={"votes": spent * _VOTES_PER_TG, VOTE_REFUND_KEY: spent,
+              VOTE_REFUND_COMMODITIES: commodities},
     )
 
 
@@ -471,7 +477,7 @@ def wrath_of_kenara(state: GameState, player_id: str, ctx: Mapping[str, Any]) ->
         chosen.add((int(index), int(die)))
     if not chosen:
         raise ValueError("Choose at least one die.")
-    economy.spend_trade_goods(state, player_id, len(chosen))
+    economy.spend_as_trade_goods(state, player_id, len(chosen))
     battle_rerolls.boost_combat_dice(state, player_id, chosen, FLAGSHIP)
 
 

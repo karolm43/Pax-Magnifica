@@ -1,3 +1,4 @@
+import { CommoditiesSwitch } from "@/domains/offers/CommoditiesSwitch";
 import { AutoButton } from "@/shared/ui/AutoButton/AutoButton";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
@@ -110,7 +111,10 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
   // „Auto” = włączone; gracz może wyłączyć przełącznikiem.
   const [useCommanderTg, setUseCommanderTg] = useState(true);
   const commanderTg = useCommanderTg && !!view.commanderTradeGood && queued > 0 ? 1 : 0;
-  const tradeGoods = view.tradeGoods + commanderTg;
+  // Xander (RULES.md 62.25): never preselected; the opt-in is for this one payment.
+  const [useCommodities, setUseCommodities] = useState(false);
+  const lendable = view.commodities ?? 0;
+  const tradeGoods = view.tradeGoods + commanderTg + (useCommodities ? lendable : 0);
   const amalgam = trimPicks(picks, cart);
   const rawCost = cartCost(view.units, paidCart(cart, amalgam));
   // Units produced without spending resources (Navarch Feng): their cost leaves the total.
@@ -203,7 +207,11 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
               ? (boardPicks[l.baseType] ?? [])
               : [],
         })),
-        { planets: payment.planets, tradeGoods: payment.tradeGoods },
+        {
+          planets: payment.planets,
+          tradeGoods: payment.tradeGoods,
+          commoditiesAsTradeGoods: useCommodities,
+        },
         aidaOn,
         amalgam,
         commanderTg > 0,
@@ -213,6 +221,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
       setBoardPicks({});
       setManual(null);
       setUseAida(false);
+      setUseCommodities(false);
     });
 
   const sorted = [...view.planets].sort(
@@ -631,6 +640,15 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
             </span>
             <small>of {tradeGoods}</small>
           </div>
+          <CommoditiesSwitch
+            available={lendable}
+            checked={useCommodities}
+            disabled={busy}
+            onChange={(next) => {
+              setUseCommodities(next);
+              setManual(null);
+            }}
+          />
 
           <p className={styles.payLine} data-bad={short > 0 || undefined}>
             Paying <b>{paid}</b> of <b>{fmt(cost)}</b> needed

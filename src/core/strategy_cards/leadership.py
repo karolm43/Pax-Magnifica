@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from src.core import economy, spend_scope
 from src.core.game_state import GameState
 from src.core.payment import (
     apply_payment,
@@ -47,7 +48,10 @@ def _on_step(
 ) -> None:
     if step == "spend_influence":
         planets, tg = parse_payment(payload)
-        bought = _bought(state, ctx, owner_id, planets, tg)
+        opted = spend_scope.chosen(payload)
+        with spend_scope.commodities_as_trade_goods(owner_id, opted):
+            bought = _bought(state, ctx, owner_id, planets, tg)
+        draft[spend_scope.FLAG] = opted
         draft["planets"] = planets
         draft["trade_goods"] = tg
         draft["gain"] = gainable_tokens(state, owner_id, BASE_TOKENS + bought)
@@ -61,7 +65,10 @@ def _on_step(
 def _primary(
     state: GameState, _ctx: CardContext, owner_id: str, draft: Draft
 ) -> None:
-    apply_payment(state, owner_id, draft.get("planets", []), int(draft.get("trade_goods", 0)))
+    with spend_scope.commodities_as_trade_goods(owner_id, spend_scope.chosen(draft)):
+        apply_payment(
+            state, owner_id, draft.get("planets", []), int(draft.get("trade_goods", 0))
+        )
     gain_tokens(state, owner_id, draft["pools"])
 
 
@@ -69,11 +76,12 @@ def _secondary(
     state: GameState, ctx: CardContext, player_id: str, payload: dict[str, Any]
 ) -> None:
     planets, tg = parse_payment(payload)
-    bought = _bought(state, ctx, player_id, planets, tg)
-    gain = gainable_tokens(state, player_id, bought)
-    pools = parse_pools(payload)
-    check_distribution(pools, gain)
-    apply_payment(state, player_id, planets, tg)
+    with spend_scope.commodities_as_trade_goods(player_id, spend_scope.chosen(payload)):
+        bought = _bought(state, ctx, player_id, planets, tg)
+        gain = gainable_tokens(state, player_id, bought)
+        pools = parse_pools(payload)
+        check_distribution(pools, gain)
+        apply_payment(state, player_id, planets, tg)
     gain_tokens(state, player_id, pools)
 
 
@@ -92,6 +100,7 @@ def _options(
     options: dict[str, Any] = {
         "planets": planets,
         "trade_goods": player.trade_goods,
+        "commodities": economy.lendable_commodities(state, player_id),
         "trade_good_value": tg_value,
         "reinforcements": player.cc_reinf,
         "base_gain": BASE_TOKENS if step == "spend_influence" else 0,
@@ -100,7 +109,9 @@ def _options(
     }
     if step is None:  # secondary: „follow” bez szans na żeton to ślepa uliczka (RULES.md 30.7)
         options["follow_blocked"] = _follow_blocked(
-            sum(planets.values()) + player.trade_goods * tg_value, player.cc_reinf
+            sum(planets.values())
+            + economy.affordable_trade_goods(state, player_id) * tg_value,
+            player.cc_reinf,
         )
     return options
 

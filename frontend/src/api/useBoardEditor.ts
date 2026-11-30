@@ -408,6 +408,7 @@ export function useBoardEditor() {
       planets: string[],
       usePredictive = false,
       tradeGoods = 0,
+      commodities = false,
     ) => {
       await post("/agenda/vote", {
         player_id: playerId,
@@ -416,6 +417,7 @@ export function useBoardEditor() {
         use_predictive: usePredictive,
         // Executive Order (RULES.md 62.25): its player spends trade goods as votes.
         trade_goods: tradeGoods,
+        commodities_as_trade_goods: commodities,
       });
       await refresh();
     },
@@ -756,7 +758,11 @@ export function useBoardEditor() {
     async (
       faction: string,
       orders: { baseType: string; count: number; zone?: string; sources?: string[] }[],
-      spend?: { planets: string[]; tradeGoods: number },
+      spend?: {
+        planets: string[];
+        tradeGoods: number;
+        commoditiesAsTradeGoods?: boolean;
+      },
       exhaustAida = false,
       // Amalgamation (RULES.md 62.17): {typ: {właściciel | "token": sztuki}} zamiast zasobów.
       captured: Record<string, Record<string, number>> = {},

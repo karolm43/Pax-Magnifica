@@ -49,6 +49,7 @@ from src.core import (
     player_undo,
     production,
     reaction_prefs,
+    spend_scope,
     tactical,
 )
 from src.core.combat import PlayerCombat
@@ -271,11 +272,15 @@ async def post_tactical_produce(
         else None
     )
     try:
-        new_state = production.produce(
-            state, ctx.current_grid, ctx.registry, player_id, orders, spend,
-            exhaust_aida=request.exhaust_aida, captured=request.captured,
-            commander_trade_good=request.commander_trade_good,
-        )
+        with spend_scope.commodities_as_trade_goods(
+            player_id,
+            request.spend is not None and request.spend.commodities_as_trade_goods,
+        ):
+            new_state = production.produce(
+                state, ctx.current_grid, ctx.registry, player_id, orders, spend,
+                exhaust_aida=request.exhaust_aida, captured=request.captured,
+                commander_trade_good=request.commander_trade_good,
+            )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return await _commit_flow(

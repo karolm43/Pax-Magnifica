@@ -24,6 +24,7 @@ from src.core import (
     planet_stats,
     rules_hooks,
     space_cannon,
+    spend_scope,
     triggers,
     unit_ops,
 )
@@ -432,6 +433,8 @@ def claim_custodians(
     registry: StaticDataRegistry,
     planets: list[str],
     trade_goods: int,
+    *,
+    commodities_as_trade_goods: bool = False,
 ) -> GameState:
     """Aktywny gracz zdejmuje żeton Custodians za 6 wpływu (+1 VP, faza agendy w grze).
 
@@ -445,7 +448,10 @@ def claim_custodians(
     reason = custodians_block_reason(state, registry)
     if reason is not None:
         raise ValueError(reason)
-    new_state = custodians.remove_token(state, registry, inv.attacker, planets, trade_goods)
+    with spend_scope.commodities_as_trade_goods(inv.attacker, commodities_as_trade_goods):
+        new_state = custodians.remove_token(
+            state, registry, inv.attacker, planets, trade_goods
+        )
     # "If a player cannot commit ground forces ... they cannot remove the token": checked on the
     # state AFTER the payment (a toll may have become unaffordable, RULES.md 62.25).
     mecatol = custodians.mecatol_planets(state, registry, inv.position)

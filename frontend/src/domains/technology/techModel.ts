@@ -81,6 +81,8 @@ export type ResearchOptions = {
   /** Gotowe planety → zasoby (płatność). */
   planets: Record<string, number>;
   tradeGoods: number;
+  /** Commodities that may be spent as trade goods with the opt-in (RULES.md 62.25). */
+  commodities?: number;
   /** Wartość 1 TG w płatności (Mirror Computing: 2). */
   tradeGoodValue: number;
   cost: number;
@@ -151,6 +153,7 @@ export function toResearchOptions(raw: Record<string, unknown>): ResearchOptions
     paidSkips: Array.isArray(raw.paid_skips) ? (raw.paid_skips as PaidSkip[]) : [],
     planets: (raw.planets ?? {}) as Record<string, number>,
     tradeGoods: typeof raw.trade_goods === "number" ? raw.trade_goods : 0,
+    commodities: typeof raw.commodities === "number" ? raw.commodities : 0,
     // Karta „Spend N trade goods” liczy sztuki TG, nie ich wartość (Mirror Computing nie działa).
     tradeGoodValue:
       raw.trade_goods_only !== true && typeof raw.trade_good_value === "number"

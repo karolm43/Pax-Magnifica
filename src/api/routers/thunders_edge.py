@@ -23,7 +23,7 @@ from src.api.schemas_thunders_edge import (
 )
 from src.api.web_data import entity_key_map
 from src.core import actor as actor_rules
-from src.core import economy, expeditions, fracture, payment
+from src.core import economy, expeditions, fracture, payment, spend_scope
 from src.core import technology as tech
 from src.core.expedition_state import EXPEDITION_SLICES
 from src.core.game_state import GameState
@@ -48,6 +48,7 @@ def _payment_options(ctx: AppContext, state: GameState) -> PaymentOptions:
         resources=payment.ready_planet_values(state, registry, active, "resources"),
         influence=payment.ready_planet_values(state, registry, active, "influence"),
         trade_goods=economy.spendable_trade_goods(state, active),
+        commodities=economy.lendable_commodities(state, active),
         specialty_planets=sorted(tech.specialty_planets(state, registry, active)),
     )
 
@@ -119,9 +120,12 @@ async def post_perform_expedition(
         tech_planet=request.payment.tech_planet,
     )
     try:
-        new_state = expeditions.perform_expedition(
-            state, ctx.registry, ctx.current_grid, actor, request.slice, pay
-        )
+        with spend_scope.commodities_as_trade_goods(
+            actor, request.payment.commodities_as_trade_goods
+        ):
+            new_state = expeditions.perform_expedition(
+                state, ctx.registry, ctx.current_grid, actor, request.slice, pay
+            )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return await _commit(ctx, new_state, f"expedition:{actor}:{request.slice}")

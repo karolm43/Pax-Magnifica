@@ -177,6 +177,8 @@ def build_agenda_payload(state: GameState, registry: StaticDataRegistry) -> dict
             # Representative Government: dokładnie 1 głos, bez planet i dodatkowych głosów.
             "singleVote": agenda_phase.single_vote(state, pid),
             "tradeGoodsVotes": agenda_phase.trade_goods_as_votes(state, pid),
+            # ... plus commodities with the opt-in (Xander, RULES.md 62.25).
+            "commoditiesVotes": agenda_phase.commodities_as_votes(state, pid),
             # Genetic Recombination (RULES.md 62.23): the outcome this voter must vote for.
             "requiredOutcome": next(iter(sorted(agenda_phase.required_outcomes(state, pid))), None),
             # Predictive Intelligence: posiadana / gotowa (opcjonalne +3 głosy, decyzja gracza).

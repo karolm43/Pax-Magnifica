@@ -16,6 +16,7 @@ import {
   IconScale,
   IconSparkles,
 } from "@tabler/icons-react";
+import { CommoditiesSwitch } from "@/domains/offers/CommoditiesSwitch";
 import { DEFAULT_GAME_ID } from "@/config";
 import { lookupCardLore } from "@/entities/lore/lookupLore";
 import { useGameState } from "@/api/useGameState";
@@ -856,7 +857,9 @@ function Ballot({
   const predictiveVotes = usePredictive && predictive?.ready ? predictive.votes : 0;
   const single = voter?.singleVote === true;
   const required = voter?.requiredOutcome ?? null;
-  const tgMax = voter?.tradeGoodsVotes ?? 0;
+  const [useCommodities, setUseCommodities] = useState(false); // Xander (RULES.md 62.25)
+  const lendable = voter?.commoditiesVotes ?? 0;
+  const tgMax = (voter?.tradeGoodsVotes ?? 0) + (useCommodities ? lendable : 0);
   const tgSpent = Math.min(tgVotes, tgMax);
   const votes = single
     ? 1
@@ -870,6 +873,7 @@ function Ballot({
     setPicked([]);
     setUsePredictive(false);
     setTgVotes(0);
+    setUseCommodities(false);
   }, [voterId, agenda.agendaNumber, agenda.step]);
   // Genetic Recombination: the bound voter's outcome is preselected on the podium.
   useEffect(() => {
@@ -1033,6 +1037,12 @@ function Ballot({
             onChange={(v) => setTgVotes(typeof v === "number" ? v : 0)}
           />
         ) : null}
+        <CommoditiesSwitch
+          available={lendable}
+          checked={useCommodities}
+          onChange={setUseCommodities}
+          disabled={busy}
+        />
         {predictive?.owned ? (
           <Switch
             size="xs"
@@ -1052,7 +1062,14 @@ function Ballot({
           disabled={!canCast}
           onClick={() =>
             run(async () => {
-              await api.agendaVote(voterId, selected ?? "", picked, predictiveVotes > 0, tgSpent);
+              await api.agendaVote(
+                voterId,
+                selected ?? "",
+                picked,
+                predictiveVotes > 0,
+                tgSpent,
+                useCommodities,
+              );
               onSelect(null);
             })
           }

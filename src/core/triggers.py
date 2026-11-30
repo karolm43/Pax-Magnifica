@@ -38,6 +38,7 @@ from src.core import (
     offer_inputs,
     reaction_prefs,
     rules_hooks,
+    spend_forms,
     timing,
 )
 from src.core.game_events import Duration, GameEvent, Moment, event_point
@@ -247,10 +248,10 @@ def _run_visible(state: GameState, pid: str, hook: Hook, context: dict[str, Any]
     zagranych kart widać już przy ich zagraniu.
     """
     if hook.covers is None:
-        with _resolving(hook, pid):
+        with _resolving(hook, pid), spend_forms.answer_scope(pid, context):
             return hook.fn(state, pid, context)
     before = state.model_dump_json()
-    with _resolving(hook, pid):
+    with _resolving(hook, pid), spend_forms.answer_scope(pid, context):
         outcome = hook.fn(state, pid, context)
     if state.model_dump_json() != before:
         ability_notes.note(state, pid, hook.covers)
@@ -669,7 +670,7 @@ def accept_offer(
     )
     cleaned = offer_inputs.validate_params(inputs, dict(params or {}))
     context = {**offer.ctx, "decider": player_id, "params": cleaned, "accepted": True}
-    with _resolving(hook, owner):
+    with _resolving(hook, owner), spend_forms.answer_scope(owner, context):
         hook.fn(work, owner, context)
     _drop_stale_offers(work, offer)
     _reopen_for_decliners(work, offer, player_id)

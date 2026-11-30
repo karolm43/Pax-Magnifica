@@ -26,7 +26,7 @@ export function CustodiansClaim({
 }: {
   view: CustodiansView;
   busy: boolean;
-  onClaim: (planets: string[], tradeGoods: number) => Promise<void>;
+  onClaim: (planets: string[], tradeGoods: number, commodities: boolean) => Promise<void>;
   /** Abandon the landing: the token goes back and the payment is refunded. */
   onReturn: () => Promise<void>;
 }) {
@@ -70,7 +70,7 @@ export function CustodiansClaim({
     if (working) return;
     setWorking(true);
     try {
-      await onClaim(payment.planets, payment.tradeGoods);
+      await onClaim(payment.planets, payment.tradeGoods, payment.commodities === true);
       setOpened(false);
       setPayment({ planets: [], tradeGoods: 0 });
     } catch {
@@ -135,6 +135,7 @@ export function CustodiansClaim({
           <PaymentPicker
             values={view.influence}
             tradeGoodsAvailable={view.tradeGoods}
+            commoditiesAvailable={view.commodities}
             tradeGoodValue={view.tradeGoodValue ?? 1}
             value={payment}
             onChange={setPayment}

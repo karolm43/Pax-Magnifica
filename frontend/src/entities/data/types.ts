@@ -725,6 +725,7 @@ export type EpilogueData = {
 export type ObjectivePaymentBody = {
   planets?: string[];
   trade_goods?: number;
+  commodities_as_trade_goods?: boolean;
   resource_planets?: string[];
   influence_planets?: string[];
   tokens?: Record<string, number>;
@@ -739,6 +740,8 @@ export type ObjectiveSpend = {
   kind: "trade_goods" | "tokens" | "resources" | "influence" | "mixed" | "cards" | "fragments";
   goal: number;
   tradeGoods: number;
+  /** Commodities that may be spent as trade goods with the opt-in (RULES.md 62.25). */
+  commodities?: number;
   /** Wartość 1 TG w płatności wpływem/zasobami (Mirror Computing: 2). */
   tradeGoodValue?: number;
   planets?: Record<string, number>;
@@ -859,6 +862,8 @@ export type AgendaVoter = {
   requiredOutcome?: string | null;
   /** Executive Order (RULES.md 62.25): trade goods its player may spend as votes (else 0). */
   tradeGoodsVotes?: number;
+  /** ... plus commodities with the opt-in (RULES.md 62.25). */
+  commoditiesVotes?: number;
 };
 
 /** Rider zagrany na bieżącą agendę: kto, jaką kartą i NA JAKI wynik (jawne). */

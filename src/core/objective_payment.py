@@ -13,7 +13,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.core import card_draw, command_tokens, economy, relic_fragments
+from src.core import card_draw, command_tokens, economy, relic_fragments, spend_scope
 from src.core.game_state import GameState
 from src.core.hex_grid import HexGrid
 from src.core.objective_progress import (
@@ -53,6 +53,8 @@ class ObjectivePayment(BaseModel):
     tokens: dict[str, int] = Field(default_factory=dict)
     # Scepter of Emelpar (C_relics): 1 żeton „strategic" schodzi z rezerwy zamiast z puli.
     scepter: bool = False
+    # Opt-in: commodities spent as trade goods for this payment (Xander, RULES.md 62.25).
+    commodities_as_trade_goods: bool = False
     # Fire Shield Network: odrzucane karty akcji; Destroy Heretical Works: purgowane fragmenty.
     cards: list[str] = Field(default_factory=list)
     fragments: list[str] = Field(default_factory=list)
@@ -253,6 +255,21 @@ def pay_for_objective(
     Raises:
         ValueError: Gdy gracza nie stać albo wskazana płatność jest nielegalna.
     """
+    opted = spend_scope.opted_in(player_id) or (
+        payment is not None and payment.commodities_as_trade_goods
+    )
+    with spend_scope.commodities_as_trade_goods(player_id, opted):
+        return _pay_for_objective(state, registry, grid, player_id, objective_id, payment)
+
+
+def _pay_for_objective(
+    state: GameState,
+    registry: StaticDataRegistry,
+    grid: HexGrid,
+    player_id: str,
+    objective_id: str,
+    payment: ObjectivePayment | None,
+) -> GameState:
     new_state = state.clone()
     kind = spend_kind(objective_id)
     if kind is None:
@@ -266,7 +283,7 @@ def pay_for_objective(
         _validate(new_state, registry, player_id, objective_id, kind, pay)
     goal = spend_goal(objective_id, new_state)
     if kind == "trade_goods":
-        economy.spend_trade_goods(new_state, player_id, goal)
+        economy.spend_as_trade_goods(new_state, player_id, goal)
     elif kind == "tokens":
         # Żetony z wybranych pul wracają do rezerwy; „strategic" przez centralny punkt
         # (Scepter of Emelpar: jeden z nich może zejść z rezerwy - C_relics).
@@ -313,6 +330,7 @@ def spend_spec(
         "kind": kind,
         "goal": spend_goal(objective_id, state),
         "tradeGoods": economy.spendable_trade_goods(state, player_id),
+        "commodities": economy.lendable_commodities(state, player_id),
         "tradeGoodValue": trade_good_value(state, player_id),
     }
     if kind in ("resources", "influence"):

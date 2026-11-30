@@ -12,6 +12,8 @@ class SlicePayment(BaseModel):
 
     planets: list[str] = Field(default_factory=list)
     trade_goods: int = 0
+    # Opt-in: commodities spent as trade goods for this payment (RULES.md 62.25).
+    commodities_as_trade_goods: bool = False
     action_cards: list[str] = Field(default_factory=list)
     secret: str | None = None
     tech_planet: str | None = None
@@ -73,6 +75,8 @@ class PaymentOptions(BaseModel):
     resources: dict[str, int] = Field(default_factory=dict)
     influence: dict[str, int] = Field(default_factory=dict)
     trade_goods: int = Field(default=0, serialization_alias="tradeGoods")
+    # Commodities the player may opt in to spend as trade goods (RULES.md 62.25).
+    commodities: int = 0
     specialty_planets: list[str] = Field(
         default_factory=list, serialization_alias="specialtyPlanets"
     )

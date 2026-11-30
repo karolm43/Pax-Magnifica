@@ -100,7 +100,7 @@ BREAKTHROUGH = "keleresbt"
 
 # Active effects (keys "<category>:<component>[:<what>]" so the Activity feed names the card).
 LAWS_BLANK = f"abilities:{LAWS_ORDER}"  # data: laws_blank, by (global, until the turn ends)
-AGENT_GRANT = f"leaders:{AGENT}:commodities"  # owner = the player who may spend commodities
+AGENT_GRANT = f"leaders:{AGENT}:commodities"  # owner = player approved to use Xander (data: by)
 SUFFI = f"leaders:{COMMANDER}:actions"  # data: count (additional actions this turn)
 ASN_USED = f"technologies:{ASN}:used"  # data: action (the action number it was used in)
 ARCHON = f"leaders:{ODLYNN}:prediction"  # data: votes, outcome, agenda, done
@@ -508,16 +508,20 @@ def agency_supply_network(state: GameState, player_id: str, ctx: Mapping[str, An
 # ============================================================ Xander Alexin Victori III (agent)
 
 
-@faction_components.window_use("leader", AGENT, standing=True)
-def _agent_window(state: GameState, _registry_: StaticDataRegistry, _player_id: str
+@faction_components.window_use("leader", AGENT, standing=True, deferred_cost=True)
+def _agent_window(state: GameState, registry: StaticDataRegistry, player_id: str
                   ) -> str | None:
+    """Approving another player (RULES.md 62.25): the owner itself just ticks the toggle in its
+    payment - the card is exhausted at the spend, not here (F_keleres xander 1)."""
     if state.setup is not None:
         return "Xander Alexin Victori III is used once the game has started."
+    if not leaders.is_ready(state, registry, player_id, AGENT):
+        return "Xander Alexin Victori III is exhausted."
     return None  # "At any time"
 
 
-def _everyone(state: GameState, _owner: str) -> list[str]:
-    return list(state.players)
+def _everyone(state: GameState, owner: str) -> list[str]:
+    return [p for p in state.players if p != owner]
 
 
 cooperative.register_pull_component("leader", AGENT, _everyone, target="target")
@@ -525,12 +529,14 @@ cooperative.register_pull_component("leader", AGENT, _everyone, target="target")
 
 @register_effect_inputs(f"leaders:{AGENT}")
 def agent_inputs(
-    state: GameState, _registry_: StaticDataRegistry, _player_id: str
+    state: GameState, _registry_: StaticDataRegistry, player_id: str
 ) -> list[dict[str, Any]]:
-    """The player as a chip - no "Auto" (user decision 2026-11-27)."""
+    """The player as a chip - no "Auto" (user decision 2026-11-27). The owner is not an option:
+    its own payments offer the toggle directly."""
     order = [p for p in state.seating_order if p in state.players] or sorted(state.players)
     return [oi.choice("target", "Player who may spend commodities as trade goods",
-                      [oi.option(p, _name(state, p)) for p in order], always=True)]
+                      [oi.option(p, _name(state, p)) for p in order if p != player_id],
+                      always=True)]
 
 
 @register_effect(f"leaders:{AGENT}")
@@ -538,28 +544,51 @@ def xander_alexin_victori(
     state: GameState, _registry_: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
 ) -> None:
     """Xander Alexin Victori III: At any time: You may exhaust this card to allow any player to
-    spend commodities as if they were trade goods (one instance of spending - xander 1)."""
+    spend commodities as if they were trade goods.
+
+    Agreeing to another player's request (boost) only APPROVES that player: Xander stays ready,
+    their next payment shows the toggle, and the card is exhausted at the moment they actually
+    spend commodities as trade goods - for that single spend only (xander 1, RULES.md 62.25).
+    """
     target = str(params.get("target") or "")
-    if target not in state.players:
-        raise ValueError("Choose a player.")
+    if target not in state.players or target == player_id:
+        raise ValueError("Choose another player.")
     active_effects.remove_by_key(state, AGENT_GRANT, owner=target)
-    active_effects.add_effect(state, AGENT_GRANT, Duration.GAME, owner=target,
+    # ⚠️ ASSUMPTION (RULES.md 62.25): an unused approval lapses at the end of the phase.
+    active_effects.add_effect(state, AGENT_GRANT, Duration.PHASE, owner=target,
                               data={"by": player_id, "commodities_as_trade_goods": True})
     ability_notes.note(state, player_id, f"leaders:{AGENT}",
-                       f"{_name(state, target)} may spend commodities as trade goods")
+                       f"{_name(state, target)} may spend commodities as trade goods "
+                       "in their next payment")
 
 
-@register(POINT_PAYMENT_COMMODITIES_AS_TG, HookSource(SOURCE_EFFECT, AGENT_GRANT),
+def _approved(state: GameState, owner: str, spender: str) -> bool:
+    return any(e.key == AGENT_GRANT and e.owner == spender and e.data.get("by") == owner
+               for e in state.active_effects)
+
+
+@register(POINT_PAYMENT_COMMODITIES_AS_TG, HookSource(SOURCE_LEADER, AGENT),
           HookKind.PERMIT, covers=f"leaders:{AGENT}")
-def _agent_commodities(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> bool:
-    return True
+def _agent_lends(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """Xander is ready and the spender is its owner or a player the owner approved."""
+    spender = str(ctx.get("spender") or "")
+    if state.setup is not None or not leaders.is_ready(state, _registry(), player_id, AGENT):
+        return False
+    return spender == player_id or _approved(state, player_id, spender)
 
 
-@register(POINT_PAYMENT_TRADE_GOODS_SPENT, HookSource(SOURCE_EFFECT, AGENT_GRANT),
+@register(POINT_PAYMENT_TRADE_GOODS_SPENT, HookSource(SOURCE_LEADER, AGENT),
           HookKind.PERSISTENT, covers=f"leaders:{AGENT}")
-def _agent_spent(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
-    """A single instance of spending trade goods (xander 1): the permission ends."""
-    active_effects.remove_by_key(state, AGENT_GRANT, owner=player_id)
+def _agent_spent(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """Commodities were just spent as trade goods: Xander is exhausted NOW, for this single
+    instance of spending (xander 1); the approval is used up."""
+    spender = str(ctx.get("spender") or player_id)
+    faction_components.pay_cost(state, _registry(), player_id, "leader", AGENT,
+                                {"target": spender})
+    active_effects.remove_by_key(state, AGENT_GRANT, owner=spender)
+    who = "" if spender == player_id else f"{_name(state, spender)} "
+    ability_notes.note(state, player_id, f"leaders:{AGENT}",
+                       f"{who}spent {ctx.get('commodities', 0)} commodities as trade goods")
 
 
 # ======================================================================= Suffi An (commander)

@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   IconBox,
   IconCards,
@@ -8,12 +9,14 @@ import {
   IconLock,
   IconMessageCircle,
 } from "@tabler/icons-react";
+import { useGameState } from "@/api/useGameState";
 import { AppModal } from "@/shared/ui/AppModal";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { usePlayerHand } from "@/domains/game-shell/components/SecretHand/usePlayerHand";
 import { getActionCard } from "@/entities/lookup/actionCards";
 import { getSecretObjectiveData } from "@/entities/lookup/secretObjectives";
 import { getPlanetData } from "@/entities/lookup/planets";
+import { CommoditiesSwitch } from "@/domains/offers/CommoditiesSwitch";
 import { ConfirmButton, Hint, PaymentPicker, Section } from "@/domains/strategy/PromptParts";
 import { usePlayerLook } from "@/domains/invasion/invasionUi";
 import {
@@ -69,12 +72,19 @@ type Props = {
  */
 export function ExpeditionModal({ opened, onClose, gameId, playerId }: Props) {
   const { data: view } = useThundersEdge(opened);
+  const { data: gameState } = useGameState(gameId);
+  const queryClient = useQueryClient();
+  // A boost approved while the window is open (Xander) changes what can pay.
+  useEffect(() => {
+    if (opened) void queryClient.invalidateQueries({ queryKey: ["thundersEdge"] });
+  }, [gameState, opened, queryClient]);
   const { data: hand } = usePlayerHand(gameId, { ignoreAuthGate: true, player: playerId });
   const actions = useThundersEdgeActions();
   const look = usePlayerLook();
   const [slice, setSlice] = useState<SliceId | null>(null);
   const [planets, setPlanets] = useState<string[]>([]);
   const [tradeGoods, setTradeGoods] = useState(0);
+  const [commodities, setCommodities] = useState(false);
   const [cards, setCards] = useState<string[]>([]);
   const [secret, setSecret] = useState<string | null>(null);
   const [techPlanet, setTechPlanet] = useState<string | null>(null);
@@ -84,6 +94,7 @@ export function ExpeditionModal({ opened, onClose, gameId, playerId }: Props) {
     setSlice(id);
     setPlanets([]);
     setTradeGoods(0);
+    setCommodities(false);
     setCards([]);
     setSecret(null);
     setTechPlanet(null);
@@ -95,7 +106,13 @@ export function ExpeditionModal({ opened, onClose, gameId, playerId }: Props) {
     switch (slice) {
       case "fiveRes":
       case "fiveInf":
-        return { planets, trade_goods: tradeGoods };
+        return {
+          planets,
+          trade_goods: tradeGoods,
+          commodities_as_trade_goods: commodities,
+        };
+      case "tradeGoods":
+        return { commodities_as_trade_goods: commodities };
       case "actionCards":
         return { action_cards: cardIds };
       case "secret":
@@ -125,7 +142,11 @@ export function ExpeditionModal({ opened, onClose, gameId, playerId }: Props) {
       case "techSkip":
         return techPlanet != null;
       case "tradeGoods":
-        return (view?.payment.tradeGoods ?? 0) >= 3;
+        return (
+          (view?.payment.tradeGoods ?? 0) +
+            (commodities ? (view?.payment.commodities ?? 0) : 0) >=
+          3
+        );
       default:
         return false;
     }
@@ -202,10 +223,12 @@ export function ExpeditionModal({ opened, onClose, gameId, playerId }: Props) {
             <PaymentPicker
               values={values}
               tradeGoodsAvailable={view.payment.tradeGoods}
-              value={{ planets, tradeGoods }}
+              commoditiesAvailable={view.payment.commodities}
+              value={{ planets, tradeGoods, commodities }}
               onChange={(next) => {
                 setPlanets(next.planets);
                 setTradeGoods(next.tradeGoods);
+                setCommodities(next.commodities === true);
               }}
               unit={slice === "fiveInf" ? "influence" : "resources"}
               busy={busy}
@@ -218,9 +241,17 @@ export function ExpeditionModal({ opened, onClose, gameId, playerId }: Props) {
         )}
 
         {view && slice === "tradeGoods" && (
-          <Hint>
-            Spend <b>3 trade goods</b> - you have <b>{view.payment.tradeGoods}</b>.
-          </Hint>
+          <>
+            <Hint>
+              Spend <b>3 trade goods</b> - you have <b>{view.payment.tradeGoods}</b>.
+            </Hint>
+            <CommoditiesSwitch
+              available={view.payment.commodities ?? 0}
+              checked={commodities}
+              onChange={setCommodities}
+              disabled={busy}
+            />
+          </>
         )}
 
         {slice === "actionCards" && (

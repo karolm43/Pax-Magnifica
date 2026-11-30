@@ -616,7 +616,8 @@ def _prototype_options(
 
 def _can_pay(state: GameState, registry: StaticDataRegistry, player_id: str) -> bool:
     ready = payment.ready_planet_values(state, registry, player_id, "resources")
-    return sum(ready.values()) + economy.spendable_trade_goods(state, player_id) >= _REVEAL_COST
+    # The research window asks for the payment (and its opt-in) later.
+    return sum(ready.values()) + economy.affordable_trade_goods(state, player_id) >= _REVEAL_COST
 
 
 def _reveal_condition(

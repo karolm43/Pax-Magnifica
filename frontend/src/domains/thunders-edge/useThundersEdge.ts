@@ -37,6 +37,7 @@ export type ThundersEdgeView = {
     resources: Record<string, number>;
     influence: Record<string, number>;
     tradeGoods: number;
+    commodities?: number;
     specialtyPlanets: string[];
   };
   /** ID silnika gracza → klucz tożsamości z web-data (faction/kolor). */
@@ -47,6 +48,7 @@ export type ThundersEdgeView = {
 export type SlicePayment = {
   planets?: string[];
   trade_goods?: number;
+  commodities_as_trade_goods?: boolean;
   action_cards?: string[];
   secret?: string | null;
   tech_planet?: string | null;

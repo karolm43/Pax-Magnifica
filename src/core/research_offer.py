@@ -18,7 +18,15 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from src.core import active_effects, economy, offer_inputs, rules_hooks, technology, triggers
+from src.core import (
+    active_effects,
+    economy,
+    offer_inputs,
+    rules_hooks,
+    spend_scope,
+    technology,
+    triggers,
+)
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState
 from src.core.registry import StaticDataRegistry
@@ -53,7 +61,7 @@ def can_afford_trade_goods(
 ) -> bool:
     """Czy gracz pokryje koszt w TG (Focused Research), licząc możliwą zniżkę przed zapłatą."""
     need = max(0, cost - potential_discount(state, registry, player_id))
-    return economy.spendable_trade_goods(state, player_id) >= need
+    return economy.affordable_trade_goods(state, player_id) >= need
 
 
 def research_input(
@@ -235,11 +243,12 @@ def resolve(
     trade_goods = payload.get("trade_goods", 0)
     if not isinstance(trade_goods, int) or isinstance(trade_goods, bool):
         raise ValueError("'trade_goods' must be a number.")
-    technology.pay_research(
-        state, registry, player_id, int(ctx.get(COST_KEY, 0)), planets, trade_goods,
-        skip_planets=plan.reserved_planets, trade_goods_only=trade_goods_only,
-        discounts=_str_list(payload.get("discounts")),
-    )
+    with spend_scope.commodities_as_trade_goods(player_id, spend_scope.chosen(payload)):
+        technology.pay_research(
+            state, registry, player_id, int(ctx.get(COST_KEY, 0)), planets, trade_goods,
+            skip_planets=plan.reserved_planets, trade_goods_only=trade_goods_only,
+            discounts=_str_list(payload.get("discounts")),
+        )
     technology.apply_research(state, player_id, plan)
     return tech_id
 

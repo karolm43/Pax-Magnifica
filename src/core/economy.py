@@ -16,9 +16,9 @@ KLON roboczy — tak samo jak ``payment.apply_payment``); nie klonują go same.
 
 from __future__ import annotations
 
-from src.core import rules_hooks, triggers
+from src.core import rules_hooks, spend_scope, triggers
 from src.core.game_events import GameEvent, Moment
-from src.core.game_state import GameState, PlayerState
+from src.core.game_state import ControlType, GameState, PlayerState
 
 
 def _player(state: GameState, player_id: str) -> PlayerState:
@@ -109,19 +109,63 @@ def refund_trade_goods(state: GameState, player_id: str, amount: int) -> None:
     _player(state, player_id).trade_goods += amount
 
 
-def spendable_trade_goods(state: GameState, player_id: str) -> int:
-    """Ile TG-ekwiwalentów gracz może wydać: trade goods (+ commodities, gdy hook zezwala).
+def refund_spent(
+    state: GameState, player_id: str, amount: int, *, spent: int, commodities: int
+) -> None:
+    """Refunds ``amount`` of a payment of ``spent`` trade goods, ``commodities`` of which were
+    commodities (RULES.md 62.25): trade goods come back first, a commodity never comes back as a
+    trade good."""
+    back = min(amount, spent - commodities)
+    refund_trade_goods(state, player_id, back)
+    _player(state, player_id).commodities += amount - back
 
-    Punkt zaczepienia ``payment.commodities_as_trade_goods`` (PERMIT): efekt typu „wydawaj
-    commodities jak trade goods" dopisujemy jako hook, a nie w każdej płatności osobno.
+
+def commodity_lender(state: GameState, player_id: str) -> str | None:
+    """The player whose component lets ``player_id`` spend commodities as trade goods in ONE spend
+    (PERMIT hook of ``payment.commodities_as_trade_goods``, ctx ``spender``) - the spender's own
+    first, then in seat id order; ``None`` = nobody (Xander Alexin Victori III, RULES.md 62.25).
+
+    Availability only - nothing is exhausted here; the spend itself is opt-in (``spend_scope``).
+    """
+    if player_id not in state.players:
+        return None
+    ctx = {"spender": player_id}
+    for owner in [player_id, *sorted(p for p in state.players if p != player_id)]:
+        if rules_hooks.permits(rules_hooks.POINT_PAYMENT_COMMODITIES_AS_TG, state, owner, ctx):
+            return owner
+    return None
+
+
+def lendable_commodities(state: GameState, player_id: str) -> int:
+    """Commodities the player could add to a payment by opting in (0 = no lender / none held)."""
+    player = _player(state, player_id)
+    # ⚠️ ASSUMPTION (RULES.md 62.25): bots never opt in, so nothing is offered to them.
+    if player.commodities <= 0 or player.control_type is ControlType.BOT:
+        return 0
+    return player.commodities if commodity_lender(state, player_id) is not None else 0
+
+
+def affordable_trade_goods(state: GameState, player_id: str) -> int:
+    """What the player could spend as trade goods WITH the opt-in (views, "can you afford it?")."""
+    return _player(state, player_id).trade_goods + lendable_commodities(state, player_id)
+
+
+def spendable_trade_goods(state: GameState, player_id: str) -> int:
+    """Ile TG-ekwiwalentów gracz może wydać: trade goods (+ commodities w ramach opt-in).
+
+    Commodities liczą się tylko w zakresie ``spend_scope.commodities_as_trade_goods`` (gracz
+    zaznaczył w płatności „spend commodities as trade goods") i gdy hook PERMIT punktu
+    ``payment.commodities_as_trade_goods`` któregoś gracza na to pozwala (Xander - RULES.md 62.25).
     """
     player = _player(state, player_id)
-    if rules_hooks.permits(rules_hooks.POINT_PAYMENT_COMMODITIES_AS_TG, state, player_id):
+    if spend_scope.opted_in(player_id) and commodity_lender(state, player_id) is not None:
         return player.trade_goods + player.commodities
+    if spend_scope.is_potential():  # "could they pay?" - never a payment itself
+        return affordable_trade_goods(state, player_id)
     return player.trade_goods
 
 
-def spend_as_trade_goods(state: GameState, player_id: str, amount: int) -> None:
+def spend_as_trade_goods(state: GameState, player_id: str, amount: int) -> int:
     """Wydaje ``amount`` TG-ekwiwalentów: najpierw trade goods, resztę commodities (hook).
 
     Raises:
@@ -129,18 +173,23 @@ def spend_as_trade_goods(state: GameState, player_id: str, amount: int) -> None:
     """
     if amount < 0:
         raise ValueError("The amount of trade goods to spend cannot be negative.")
-    if amount > spendable_trade_goods(state, player_id):
-        raise ValueError(
-            f"Not enough trade goods: {amount} > {spendable_trade_goods(state, player_id)}."
-        )
+    with spend_scope.potential(False):
+        spendable = spendable_trade_goods(state, player_id)
+    if amount > spendable:
+        raise ValueError(f"Not enough trade goods: {amount} > {spendable}.")
     from_trade_goods = min(amount, _player(state, player_id).trade_goods)
+    from_commodities = amount - from_trade_goods
+    # The lender pays its cost NOW - when commodities are actually spent as trade goods, for this
+    # single instance only (Xander exhausts here - F_keleres xander 1, RULES.md 62.25).
+    lender = commodity_lender(state, player_id) if from_commodities > 0 else None
     spend_trade_goods(state, player_id, from_trade_goods)
-    spend_commodities(state, player_id, amount - from_trade_goods)
-    if amount > 0:  # single-instance "spend commodities as trade goods" ends (RULES.md 62.25)
+    spend_commodities(state, player_id, from_commodities)
+    if lender is not None:
         rules_hooks.run_persistent(
-            rules_hooks.POINT_PAYMENT_TRADE_GOODS_SPENT, state, player_id,
-            {"amount": amount, "commodities": amount - from_trade_goods},
+            rules_hooks.POINT_PAYMENT_TRADE_GOODS_SPENT, state, lender,
+            {"spender": player_id, "amount": amount, "commodities": from_commodities},
         )
+    return from_commodities
 
 
 def commodity_value(state: GameState, player_id: str) -> int:

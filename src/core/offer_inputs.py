@@ -13,6 +13,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from src.core import spend_scope
+
 Input = dict[str, Any]
 
 
@@ -380,7 +382,7 @@ def validate_params(inputs: list[Input], params: Mapping[str, Any]) -> dict[str,
             allowed = [o["value"] for o in item.get("options", [])]
             if any(value not in allowed for value in raw):
                 raise ValueError(f"Invalid selection for: {label}.")
-            if not int(item.get("min", 0)) <= len(raw) <= int(item.get("max", len(allowed))):
+            if not int(item.get("min", 0)) <= len(raw) <= _maximum(item, cleaned, len(allowed)):
                 raise ValueError(f"Wrong number of choices for: {label}.")
             cleaned[key] = raw
         elif kind == "research":
@@ -394,10 +396,18 @@ def validate_params(inputs: list[Input], params: Mapping[str, Any]) -> dict[str,
             value = params.get(key, item.get("auto", item.get("min", 0)))
             if not isinstance(value, int) or isinstance(value, bool):
                 raise ValueError(f"Enter a number for: {label}.")
-            if not int(item.get("min", 0)) <= value <= int(item.get("max", 0)):
+            if not int(item.get("min", 0)) <= value <= _maximum(item, cleaned, 0):
                 raise ValueError(f"The number for {label} is out of range.")
             cleaned[key] = value
     return cleaned
+
+
+def _maximum(item: Input, cleaned: Mapping[str, Any], default: int) -> int:
+    """``max`` of an input; ``baseMax`` while the player has not opted in to spend commodities as
+    trade goods (``spend_forms``, RULES.md 62.25)."""
+    if "baseMax" in item and not spend_scope.chosen(cleaned):
+        return int(item["baseMax"])
+    return int(item.get("max", default))
 
 
 def _exclusive_answers(inputs: list[Input], params: Mapping[str, Any]) -> dict[str, str]:

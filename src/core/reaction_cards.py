@@ -31,6 +31,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
+from src.core import spend_scope
 from src.core.components import ActionCardDef, ComponentCategory, ComponentRef
 from src.core.game_events import GameEvent, Moment, classify_window
 from src.core.game_state import GameState
@@ -270,7 +271,9 @@ def matching_windows(
         window = _with_hindsight(state, card_id, window)
         if not _subject_ok(spec, player_id, window):
             continue
-        if spec.condition is not None and not spec.condition(state, registry, player_id, window):
+        with spend_scope.potential():  # the card's form asks for the opt-in (RULES.md 62.25)
+            met = spec.condition is None or spec.condition(state, registry, player_id, window)
+        if not met:
             continue
         found.append(window)
     return found

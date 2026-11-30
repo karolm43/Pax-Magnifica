@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Button, WindowControls } from "@/ds";
 import { getPlanetData } from "@/entities/lookup/planets";
+import { CommoditiesSwitch } from "@/domains/offers/CommoditiesSwitch";
 import { PaymentTiles } from "@/domains/offers/PaymentTiles";
 import { CommandPools } from "@/shared/ui/CommandPools/CommandPools";
 import { autoPay } from "@/domains/technology/techModel";
@@ -61,7 +62,12 @@ export function Hint({ children }: { children: ReactNode }) {
   return <p className={styles.hint}>{children}</p>;
 }
 
-export type Payment = { planets: string[]; tradeGoods: number };
+export type Payment = {
+  planets: string[];
+  tradeGoods: number;
+  /** Opt-in: commodities spent as trade goods for this payment (RULES.md 62.25). */
+  commodities?: boolean;
+};
 
 /**
  * Wybór płatności planetami (wyczerpanie karty) i trade goods — wspólny dla kart, które
@@ -72,6 +78,7 @@ export type Payment = { planets: string[]; tradeGoods: number };
 export function PaymentPicker({
   values,
   tradeGoodsAvailable,
+  commoditiesAvailable = 0,
   value,
   onChange,
   unit,
@@ -81,6 +88,8 @@ export function PaymentPicker({
 }: {
   values: Record<string, number>;
   tradeGoodsAvailable: number;
+  /** Commodities the player may opt in to spend as trade goods (0 = no toggle). */
+  commoditiesAvailable?: number;
   tradeGoodValue?: number;
   value: Payment;
   onChange: (next: Payment) => void;
@@ -96,6 +105,7 @@ export function PaymentPicker({
     label: getPlanetData(id)?.name ?? id,
     meta: { planet: id, value: values[id], valueKind: unit },
   }));
+  const tgMax = tradeGoodsAvailable + (value.commodities ? commoditiesAvailable : 0);
   const toggle = (id: string) =>
     onChange({
       ...value,
@@ -104,22 +114,38 @@ export function PaymentPicker({
         : [...value.planets, id],
     });
   return (
+    <>
     <PaymentTiles
       unit={unit}
       planets={planets}
       picked={value.planets}
       onTogglePlanet={toggle}
       tradeGoods={value.tradeGoods}
-      tradeGoodsMax={tradeGoodsAvailable}
+      tradeGoodsMax={tgMax}
       tradeGoodValue={tradeGoodValue}
       onTradeGoods={(tradeGoods) => onChange({ ...value, tradeGoods })}
       onAuto={
         target !== undefined && target > 0
-          ? () => onChange(autoPay(values, [], tradeGoodsAvailable, target, tradeGoodValue))
+          ? () => onChange({ ...value, ...autoPay(values, [], tgMax, target, tradeGoodValue) })
           : undefined
       }
       disabled={busy}
     />
+    <CommoditiesSwitch
+      available={commoditiesAvailable}
+      checked={value.commodities === true}
+      disabled={busy}
+      onChange={(commodities) =>
+        onChange({
+          ...value,
+          commodities,
+          tradeGoods: commodities
+            ? value.tradeGoods
+            : Math.min(value.tradeGoods, tradeGoodsAvailable),
+        })
+      }
+    />
+    </>
   );
 }
 

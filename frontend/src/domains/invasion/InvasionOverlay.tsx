@@ -395,8 +395,8 @@ function InvasionWindow({ view }: { view: InvasionView }) {
             <CustodiansClaim
               view={view.custodians}
               busy={busy}
-              onClaim={(planets, tradeGoods) =>
-                actions.claimCustodians(planets, tradeGoods)
+              onClaim={(planets, tradeGoods, commodities) =>
+                actions.claimCustodians(planets, tradeGoods, commodities)
               }
               onReturn={() => actions.returnCustodians()}
             />

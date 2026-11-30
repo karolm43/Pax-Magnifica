@@ -499,7 +499,10 @@ def _refund(state: GameState, registry: Any, target: str, removed: int,
             f"You must still spend at least {need} resources - refund less."
         )
     exhaust.ready_planets(state, target, planets)
-    economy.refund_trade_goods(state, target, trade_goods)
+    economy.refund_spent(
+        state, target, trade_goods, spent=int(trace.get("trade_goods", 0)),
+        commodities=int(trace.get("commodities", 0)),
+    )
 
 
 @on_event(

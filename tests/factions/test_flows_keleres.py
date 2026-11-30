@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from src.core import economy, spend_scope
 from src.core.registry import StaticDataRegistry
 from tests.factions.flow_harness import Flow, Json, covers
 
@@ -142,13 +143,50 @@ def test_asn_druga_produkcja_w_innym_systemie(registry: StaticDataRegistry) -> N
 # ================================================================================= leaders
 
 
+def _produce(flow: Flow, pid: str, home: str, opt_in: bool, ok: bool = True) -> Any:
+    """``pid`` builds 2 infantry (cost 1) and pays with 1 trade good."""
+    return flow.post("/tactical/produce", {
+        "faction": pid,
+        "orders": [{"baseType": "infantry", "count": 2, "zone": flow.planets(home)[0]}],
+        "spend": {"planets": [], "tradeGoods": 1, "commoditiesAsTradeGoods": opt_in},
+    }, ok=ok)
+
+
 @covers("leaders:keleresagent")
-def test_xander_commodities_jak_trade_goods(registry: StaticDataRegistry) -> None:
+def test_xander_w_platnosci_za_produkcje(registry: StaticDataRegistry) -> None:
+    """The Keleres player opts in inside the PRODUCTION payment itself."""
     flow = Flow(registry, "keleresa")
-    assert flow.playable()["keleresagent"]["playable"]
-    flow.use("leader", "keleresagent", {"target": flow.other})
+    flow.player(lambda p: p.update(trade_goods=0, commodities=2))
+    flow.ground(flow.home, flow.planets(flow.home)[0], flow.me, {"spacedock": 1})
+    flow.activate(flow.home)
+    flow.to_step("PRODUCTION")
+    _produce(flow, flow.me, flow.home, opt_in=False, ok=False)
+    assert _me(flow)["commodities"] == 2
+    assert _me(flow)["leader_states"].get("keleresagent") != "exhausted"
+    _produce(flow, flow.me, flow.home, opt_in=True)
+    assert _me(flow)["commodities"] == 1
     assert _me(flow)["leader_states"]["keleresagent"] == "exhausted"
-    assert "leaders:keleresagent:commodities" in _effects(flow)
+    assert "leaders:keleresagent:commodities" not in _effects(flow)
+    _produce(flow, flow.me, flow.home, opt_in=True, ok=False)  # a single instance
+
+
+def test_xander_na_prosbe_innego_gracza(registry: StaticDataRegistry) -> None:
+    """Boost button -> the Keleres agrees -> the requester's own payment exhausts Xander."""
+    flow = Flow(registry, "keleresa")
+    flow.player(lambda p: p.update(trade_goods=0, commodities=2), flow.other)
+    flow.request_boost("Xander", flow.other)
+    flow.accept("Xander", {"target": flow.other})
+    assert "leaders:keleresagent:commodities" in _effects(flow)  # approved, nothing exhausted
+    assert _me(flow)["leader_states"].get("keleresagent") != "exhausted"
+    _patch_state(flow, lambda s: _spend(s, flow.other))
+    assert _me(flow, flow.other)["commodities"] == 1
+    assert _me(flow)["leader_states"]["keleresagent"] == "exhausted"
+    assert "leaders:keleresagent:commodities" not in _effects(flow)
+
+
+def _spend(state: Any, pid: str) -> None:
+    with spend_scope.commodities_as_trade_goods(pid):
+        economy.spend_as_trade_goods(state, pid, 1)
 
 
 @covers("leaders:kelerescommander", "leaders:keleresheroharka")

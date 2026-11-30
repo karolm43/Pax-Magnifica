@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, cast
 
+from src.core import spend_forms
 from src.core.game_events import GameEvent, Moment, event_point
 from src.core.game_state import GameState
 
@@ -75,7 +76,9 @@ POINT_MOVEMENT_IGNORE_ANOMALIES = "movement.ignore_anomalies"  # PERMIT (Nav Sui
 POINT_MOVEMENT_IGNORE_ANOMALIES_KEEP_RIFT = "movement.ignore_anomalies_keep_rift"
 POINT_SPACE_CANNON_OFFENSE_IMMUNE = "space_cannon.offense_immune"  # PERMIT (Solar Flare)
 POINT_PRODUCTION_COST = "production.cost"  # MODIFY -> delta łącznego kosztu zamówienia
-POINT_PAYMENT_COMMODITIES_AS_TG = "payment.commodities_as_trade_goods"  # PERMIT -> bool
+# PERMIT -> bool: the hook's OWNER lends ``ctx["spender"]`` the right to spend commodities as trade
+# goods in one spend (opt-in per request - ``spend_scope``; ``economy.commodity_lender``).
+POINT_PAYMENT_COMMODITIES_AS_TG = "payment.commodities_as_trade_goods"
 # Space Cannon: modyfikator wyniku rzutów PRZECIWKO właścicielowi hooka (pytamy właściciela CELU;
 # ctx: shooter) - np. Antimass Deflectors: -1 do wyniku każdej kości.
 POINT_SPACE_CANNON_ROLL_MODIFIER = "space_cannon.roll_modifier"
@@ -476,8 +479,9 @@ POINT_NEIGHBORS_EXTRA = "neighbors.extra"
 # ``ctx["planets"]`` in one commit (Omniopiares: the committer cannot pay) -
 # ``invasion.require_commit_allowed``.
 POINT_INVASION_COMMIT_BLOCKED = "invasion.commit_blocked"
-# PERSISTENT -> the player just spent trade goods through ``economy.spend_as_trade_goods``
-# (ctx: amount, commodities) - single-instance effects end here (Xander Alexin Victori III).
+# PERSISTENT -> run for the LENDER (``economy.commodity_lender``) when ``ctx["spender"]`` just spent
+# commodities as trade goods through ``economy.spend_as_trade_goods`` (ctx: spender, amount,
+# commodities) - the lender pays its cost at that moment (Xander Alexin Victori III exhausts).
 POINT_PAYMENT_TRADE_GOODS_SPENT = "payment.trade_goods_spent"
 # PERSISTENT -> the agenda is discarded without effect (Deadly Plot - ``agenda_phase.void_agenda``;
 # ctx: agenda) before its predictions expire (Operation Archon still pays, F_keleres odlynn 3).
@@ -692,8 +696,10 @@ def on_event(
     def decorate(fn: HookFn) -> HookFn:
         _REGISTRY.append(
             Hook(
-                event_point(event, moment), source, kind, fn, len(_REGISTRY), covers,
-                optional, where_items, condition, label, inputs, decide, decider,
+                event_point(event, moment), source, kind, fn,
+                len(_REGISTRY), covers, optional, where_items,
+                spend_forms.wrap_condition(condition), label,
+                spend_forms.wrap_offer_inputs(inputs, condition), decide, decider,
                 variant,
             )
         )
@@ -713,11 +719,13 @@ def register_effect(
 
     def decorate(fn: EffectFn) -> EffectFn:
         if variant is not None:
-            _register_variant(_VARIANT_EFFECTS, variant, component_key, fn)
+            _register_variant(
+                _VARIANT_EFFECTS, variant, component_key, spend_forms.wrap_effect(fn)
+            )
             return fn
         if component_key in _EFFECTS:
             raise ValueError(f"Effect already registered for {component_key}.")
-        _EFFECTS[component_key] = fn
+        _EFFECTS[component_key] = spend_forms.wrap_effect(fn)
         return fn
 
     return decorate
@@ -730,11 +738,13 @@ def register_effect_inputs(
 
     def decorate(fn: InputsFn) -> InputsFn:
         if variant is not None:
-            _register_variant(_VARIANT_INPUTS, variant, component_key, fn)
+            _register_variant(
+                _VARIANT_INPUTS, variant, component_key, spend_forms.wrap_inputs(fn)
+            )
             return fn
         if component_key in _INPUTS:
             raise ValueError(f"Inputs already registered for {component_key}.")
-        _INPUTS[component_key] = fn
+        _INPUTS[component_key] = spend_forms.wrap_inputs(fn)
         return fn
 
     return decorate

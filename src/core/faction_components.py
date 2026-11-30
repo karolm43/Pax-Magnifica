@@ -26,6 +26,7 @@ from src.core import (
     offer_inputs,
     reaction_prefs,
     rules_hooks,
+    spend_forms,
     triggers,
 )
 from src.core.components import ComponentCategory
@@ -62,6 +63,9 @@ _WINDOW_USES: dict[str, BlockerFn] = {}
 _STANDING_WINDOWS: set[str] = set()
 """Okna ``window_use`` trwające całą fazę (``standing=True``) - UI: znacznik, nie karta."""
 _HOLD_RESPONSES: set[str] = set()
+# Window uses whose cost (exhausting the card) is NOT paid on use - the effect pays it later, at
+# the moment it actually takes effect (Xander Alexin Victori III: at the spend - RULES.md 62.25).
+_DEFERRED_COST: set[str] = set()
 """Okna ``window_use`` odpowiadające na kartę czekającą w ``held_play`` (``holds=True``)."""
 
 
@@ -99,7 +103,8 @@ def blocker(kind: str, component: str) -> Callable[[BlockerFn], BlockerFn]:
 
 
 def window_use(
-    kind: str, component: str, *, standing: bool = False, holds: bool = False
+    kind: str, component: str, *, standing: bool = False, holds: bool = False,
+    deferred_cost: bool = False,
 ) -> Callable[[BlockerFn], BlockerFn]:
     """Rejestruje komponent bez ``ACTION:`` używany przez gracza w danym kroku (RULES.md 62.0).
 
@@ -112,17 +117,22 @@ def window_use(
 
     ``holds=True``: komponent odpowiada na kartę akcji czekającą w oknie hold (Instinct Training,
     RULES.md 62.9) - jedyne użycie dozwolone w trakcie tego okna.
+
+    ``deferred_cost=True``: using the window does not pay the cost; the effect calls ``pay_cost``
+    itself when it actually takes effect (RULES.md 62.25, Xander Alexin Victori III).
     """
     key = effect_key(kind, component)
 
     def decorate(fn: BlockerFn) -> BlockerFn:
         if key in _WINDOW_USES:
             raise ValueError(f"Window use already registered for {key}.")
-        _WINDOW_USES[key] = fn
+        _WINDOW_USES[key] = spend_forms.wrap_blocker(fn)
         if standing:
             _STANDING_WINDOWS.add(key)
         if holds:
             _HOLD_RESPONSES.add(key)
+        if deferred_cost:
+            _DEFERRED_COST.add(key)
         return fn
 
     return decorate
@@ -627,7 +637,8 @@ def _use_in_window(
         inputs_fn = rules_hooks.inputs_for(key)
         inputs = inputs_fn(state, registry, player_id) if inputs_fn is not None else []
         effect(new_state, registry, player_id, offer_inputs.validate_params(inputs, params or {}))
-    pay_cost(new_state, registry, player_id, kind, component)
+    if key not in _DEFERRED_COST:
+        pay_cost(new_state, registry, player_id, kind, component)
     return new_state, bool(info["implemented"])
 
 

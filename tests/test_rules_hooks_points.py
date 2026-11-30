@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from src.core import battle, economy, movement, payment, production, rules_hooks
+from src.core import battle, economy, movement, payment, production, rules_hooks, spend_scope
 from src.core.game_state import (
     GameState,
     Phase,
@@ -174,13 +174,15 @@ def test_commodities_as_trade_goods_hook_in_payment_and_budget(
         rules_hooks.register(rules_hooks.POINT_PAYMENT_COMMODITIES_AS_TG, SOL, HookKind.PERMIT)(
             lambda _s, _p, _c: True
         )
-        assert economy.spendable_trade_goods(state, "p1") == 3
-        assert production.available_budget(state, registry, "p1") == budget_base + 2
-        assert payment.validate_payment(state, registry, "p1", "resources", [], 3) == 3
-        spent = state.clone()
-        payment.apply_payment(spent, "p1", [], 3)  # najpierw 1 TG, potem 2 commodities
-        assert spent.players["p1"].trade_goods == 0
-        assert spent.players["p1"].commodities == 0
+        assert economy.spendable_trade_goods(state, "p1") == 1  # no opt-in for this spend
+        with spend_scope.commodities_as_trade_goods("p1"):
+            assert economy.spendable_trade_goods(state, "p1") == 3
+            assert production.available_budget(state, registry, "p1") == budget_base + 2
+            assert payment.validate_payment(state, registry, "p1", "resources", [], 3) == 3
+            spent = state.clone()
+            payment.apply_payment(spent, "p1", [], 3)  # najpierw 1 TG, potem 2 commodities
+            assert spent.players["p1"].trade_goods == 0
+            assert spent.players["p1"].commodities == 0
 
 
 # --------------------------------------------------------------------------- agenda, kości, źródła

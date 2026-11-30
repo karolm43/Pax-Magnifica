@@ -48,7 +48,8 @@ def can_pay(state: GameState, registry: StaticDataRegistry, player_id: str) -> b
     przed zapłatą - ``research_offer.potential_discount``) - wymóg zagrania."""
     ready = payment.ready_planet_values(state, registry, player_id, "resources")
     need = max(0, _COST - research_offer.potential_discount(state, registry, player_id))
-    return sum(ready.values()) + economy.spendable_trade_goods(state, player_id) >= need
+    # The research window asks for the payment (and its opt-in) later.
+    return sum(ready.values()) + economy.affordable_trade_goods(state, player_id) >= need
 
 
 def _inputs(state: GameState, registry: StaticDataRegistry, player_id: str) -> list[Input]:

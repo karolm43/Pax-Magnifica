@@ -443,6 +443,8 @@ class AgendaVoteRequest(BaseModel):
     use_predictive: bool = False
     # Executive Order (RULES.md 62.25): its player spends trade goods as votes.
     trade_goods: int = 0
+    # Opt-in: commodities spent as trade goods for this payment (RULES.md 62.25).
+    commodities_as_trade_goods: bool = False
 
 
 class AgendaOutcomeRequest(BaseModel):

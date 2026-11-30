@@ -263,6 +263,10 @@ class ProduceSpend(BaseModel):
 
     planets: list[str] = Field(default_factory=list)
     trade_goods: int = Field(default=0, alias="tradeGoods")
+    # Opt-in: commodities spent as trade goods for this payment (RULES.md 62.25).
+    commodities_as_trade_goods: bool = Field(
+        default=False, alias="commoditiesAsTradeGoods"
+    )
 
 
 class ProduceRequest(BaseModel):

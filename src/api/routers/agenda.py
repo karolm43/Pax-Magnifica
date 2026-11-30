@@ -18,7 +18,7 @@ from src.api.schemas import (
     TurnActionRequest,
 )
 from src.core import actor as actor_rules
-from src.core import agenda_phase
+from src.core import agenda_phase, spend_scope
 from src.core.game_state import GameState
 
 router = APIRouter(prefix="/agenda", tags=["agenda"])
@@ -69,15 +69,18 @@ async def post_vote(
         ctx.service.current_state(), actor, request.player_id, None, "Vote"
     )
     try:
-        new_state = agenda_phase.cast_vote(
-            ctx.service.current_state(),
-            ctx.registry,
-            request.player_id,
-            request.outcome,
-            request.planets,
-            use_predictive=request.use_predictive,
-            trade_goods=request.trade_goods,
-        )
+        with spend_scope.commodities_as_trade_goods(
+            request.player_id, request.commodities_as_trade_goods
+        ):
+            new_state = agenda_phase.cast_vote(
+                ctx.service.current_state(),
+                ctx.registry,
+                request.player_id,
+                request.outcome,
+                request.planets,
+                use_predictive=request.use_predictive,
+                trade_goods=request.trade_goods,
+            )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return await _commit(ctx, new_state, f"agenda:vote:{request.player_id}")

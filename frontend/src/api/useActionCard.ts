@@ -64,6 +64,8 @@ export type ActionCardInput =
       kind: "multi";
       min: number;
       max: number;
+      /** Limit while commodities are not spent as trade goods (`COMMODITIES_KEY`). */
+      baseMax?: number;
       options: ActionCardOption[];
       /** Wejście jest płatnością: koszt, czym się płaci i które pole liczbowe to TG. */
       payment?: { cost: number; valueKind: string; tradeGoods: string };
@@ -74,6 +76,8 @@ export type ActionCardInput =
       kind: "number";
       min: number;
       max: number;
+      /** Limit while commodities are not spent as trade goods (`COMMODITIES_KEY`). */
+      baseMax?: number;
       /** Wartość „Auto” - tylko walka i wydawanie (przycisk „Auto” w polu); bez niej start = ``min``. */
       auto?: number;
       /** ``{from, to, unit}`` = ile jednostek przenieść z planety na planetę (``RouteNumbersField``). */
@@ -88,6 +92,9 @@ export type ActionCardInput =
     })
   /** „Zbadaj technologię”: pełne okno badania (``TechnologyOverlay``) z opisem ``research``. */
   | (InputBase & { kind: "research"; research: Record<string, unknown> });
+
+/** Form toggle "spend commodities as trade goods" (`spend_scope.FLAG`, RULES.md 62.25). */
+export const COMMODITIES_KEY = "commodities_as_trade_goods";
 
 /** Option VALUE an answer stands for (choice id -> value; numbers as they are). */
 function answerValue(input: ActionCardInput, value: FormValue | undefined): unknown {
@@ -123,7 +130,11 @@ export function activeInputs(
       if (cond.not_in && cond.not_in.some((x) => x === v)) continue;
       if (cond.min_count !== undefined && answerCount(v) < cond.min_count) continue;
     }
-    active.push(input);
+    const limited =
+      (input.kind === "number" || input.kind === "multi") &&
+      input.baseMax !== undefined &&
+      seen.get(COMMODITIES_KEY) !== "yes";
+    active.push(limited ? { ...input, max: input.baseMax as number } : input);
     const v = answerValue(input, values[input.key]);
     if (v !== undefined || (input.kind === "choice" && answered(values[input.key]))) {
       seen.set(input.key, v ?? null);

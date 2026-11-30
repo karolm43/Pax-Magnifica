@@ -473,12 +473,12 @@ def paid_ignore_cards(state: GameState, player_id: str) -> dict[str, int]:
 
 
 def _can_afford(state: GameState, registry: StaticDataRegistry, player_id: str, cost: int) -> bool:
-    from src.core import payment  # lokalnie: payment -> relic_planets -> ... (bez cyklu)
+    from src.core import economy, payment  # lokalnie: payment -> relic_planets -> ... (bez cyklu)
 
     values = payment.ready_planet_values(state, registry, player_id, "resources")
-    total = sum(values.values()) + state.players[player_id].trade_goods * payment.trade_good_value(
+    total = sum(values.values()) + economy.affordable_trade_goods(
         state, player_id
-    )
+    ) * payment.trade_good_value(state, player_id)
     return total >= cost
 
 
@@ -1403,9 +1403,12 @@ def pay_research(
     paid = payment.validate_payment(state, registry, player_id, "resources", planets, trade_goods)
     if paid < cost:
         raise ValueError(f"Spend at least {cost} resources (you chose {paid}).")
+    before = state.players[player_id].commodities
     payment.apply_payment(state, player_id, planets, trade_goods)
     state.last_research_payment = {
         "player": player_id, "cost": cost, "planets": list(planets),
         "trade_goods": trade_goods, "reduced": False,
+        # The part of ``trade_goods`` paid with commodities (RULES.md 62.25).
+        "commodities": max(0, before - state.players[player_id].commodities),
     }
     return cost

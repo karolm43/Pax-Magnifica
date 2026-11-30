@@ -118,6 +118,8 @@ export type ProductionBody = {
   groundZones: string[];
   planets: ProductionPlanet[];
   tradeGoods: number;
+  /** Commodities that may be spent as trade goods with the opt-in (RULES.md 62.25). */
+  commodities?: number;
   /** Wartość 1 TG w płatności (Mirror Computing: 2); brak = 1. */
   tradeGoodValue?: number;
   units: ProductionUnit[];

@@ -16,6 +16,7 @@ from src.api.schemas import StateEnvelope
 from src.core import actor as actor_rules
 from src.core import (
     board_reinforcements,
+    economy,
     invasion,
     payment,
     production,
@@ -213,6 +214,7 @@ async def get_production_view(ctx: AppContext = Depends(get_ctx)) -> dict[str, A
         ),
         "planets": planets,
         "tradeGoods": player.trade_goods,
+        "commodities": economy.lendable_commodities(state, player_id),
         "tradeGoodValue": payment.trade_good_value(state, player_id),
         "units": units,
     }

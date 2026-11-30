@@ -34,7 +34,8 @@ function useInfluencePlan(options: Record<string, unknown>, baseGain: number) {
   const leftover = paid - bought * perToken;
   // „Auto”: kup tyle żetonów, ile da się opłacić (limit: pula zapasów), najtańszą płatnością.
   // ⚠️ ZAŁOŻENIE (R30.7): Auto = maksimum stać-i-mieści-się, nie „bez wydatku”.
-  const tgAvailable = num(options.trade_goods);
+  const tgAvailable =
+    num(options.trade_goods) + (payment.commodities ? num(options.commodities) : 0);
   const affordable = Math.floor(
     (Object.values(values).reduce((s, v) => s + v, 0) + tgAvailable * tgValue) / perToken,
   );
@@ -76,7 +77,11 @@ function SpendStep({
           disabled={busy}
           icon={<IconCheck size={16} />}
           onClick={() =>
-            submit({ planets: plan.payment.planets, trade_goods: plan.payment.tradeGoods })
+            submit({
+              planets: plan.payment.planets,
+              trade_goods: plan.payment.tradeGoods,
+              commodities_as_trade_goods: plan.payment.commodities === true,
+            })
           }
         >
           {plan.paid === 0 ? "Continue without spending" : `Spend ${plan.paid} influence`}
@@ -90,6 +95,7 @@ function SpendStep({
       <PaymentPicker
         values={plan.values}
         tradeGoodsAvailable={num(o.trade_goods)}
+        commoditiesAvailable={num(o.commodities)}
         tradeGoodValue={num(o.trade_good_value) || 1}
         value={plan.payment}
         onChange={plan.setPayment}
@@ -200,6 +206,7 @@ export function LeadershipSecondary({
               submit({
                 planets: plan.payment.planets,
                 trade_goods: plan.payment.tradeGoods,
+                commodities_as_trade_goods: plan.payment.commodities === true,
                 ...safeSplit,
               })
             }
@@ -217,6 +224,7 @@ export function LeadershipSecondary({
       <PaymentPicker
         values={plan.values}
         tradeGoodsAvailable={num(o.trade_goods)}
+        commoditiesAvailable={num(o.commodities)}
         tradeGoodValue={num(o.trade_good_value) || 1}
         value={plan.payment}
         onChange={(next) => {

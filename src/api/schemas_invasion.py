@@ -168,6 +168,8 @@ class CustodiansView(BaseModel):
     # Gotowe planety atakującego → wpływ oraz trade goods do wydania.
     influence: dict[str, int] = Field(default_factory=dict)
     trade_goods: int = Field(default=0, serialization_alias="tradeGoods")
+    # Commodities the player may opt in to spend as trade goods (RULES.md 62.25).
+    commodities: int = 0
     # Wartość 1 TG w płatności (Mirror Computing: 2, RULES.md 62.8).
     trade_good_value: int = Field(default=1, serialization_alias="tradeGoodValue")
     # Planety, na które nie wolno lądować, dopóki żeton leży.
@@ -181,6 +183,10 @@ class InvasionCustodiansRequest(BaseModel):
 
     planets: list[str] = Field(default_factory=list)
     trade_goods: int = Field(default=0, alias="tradeGoods")
+    # Opt-in: commodities spent as trade goods for this payment (RULES.md 62.25).
+    commodities_as_trade_goods: bool = Field(
+        default=False, alias="commoditiesAsTradeGoods"
+    )
 
 
 class InvasionBombardItem(BaseModel):

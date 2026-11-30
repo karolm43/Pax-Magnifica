@@ -438,3 +438,15 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
 - ⚠️ Assumptions for the user (RULES.md 62.27): identical units are counts (plain units die first, galvanized move
   first); Proxima "identical roll" = second independent roll; Apollo needs a printed combat value. Gap: Jol-Nar
   commander rerolls are not offered for the Proxima roll. New state fields - restart the backend.
+
+## Xander Alexin Victori III: inline opt-in (2026-11-30, RULES.md 62.25)
+
+- **No pre-activation:** the opt-in travels with the payment's answer; Xander is exhausted inside
+  `economy.spend_as_trade_goods` when commodities are spent. New: `core/spend_scope.py` (scope + read-only
+  `potential()`), `core/spend_forms.py` (toggle added to forms automatically, `baseMax`). `Hook.fn` stays unwrapped
+  (hooks are selected by identity) - `triggers` opens the scope. `window_use(deferred_cost=True)`.
+- **Other players:** boost button -> the owner agrees -> approval only; their own payment exhausts Xander.
+- **Fixed on the way:** Gila / Doctor Sucaban refunds turned spent commodities into trade goods.
+- **UI:** one `CommoditiesSwitch` in every payment window; forms use the declared choice.
+- **Tests:** `test_keleres.py`, `test_flows_keleres.py` (API), `PaymentPicker.commodities.test.tsx`. New API fields -
+  restart the backend.

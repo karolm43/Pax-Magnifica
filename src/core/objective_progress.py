@@ -94,6 +94,13 @@ class View:
     controlled: list[str] = field(init=False)  # tylko kontrolowane (wydawanie - cele „Spend…”)
     planet_pos: dict[str, str] = field(init=False)
 
+    def payable_trade_goods(self) -> int:
+        """Trade goods for "Spend..." objectives, with commodities the player may opt in to spend
+        as trade goods (the payment itself asks - RULES.md 62.25)."""
+        from src.core import economy  # local: avoids an import cycle
+
+        return economy.affordable_trade_goods(self.state, self.pid)
+
     def __post_init__(self) -> None:
         self.player = self.state.players[self.pid]
         from src.core import board_graph  # lokalnie: lekki moduł, unikamy cyklu
@@ -376,7 +383,7 @@ def _p_command_tokens(v: View) -> int:
 
 
 def _p_trade_goods(v: View) -> int:
-    return v.player.trade_goods
+    return v.payable_trade_goods()
 
 
 def _p_spend_both(goal: int) -> Callable[[View], int]:
@@ -389,12 +396,12 @@ def _p_spend_both(goal: int) -> Callable[[View], int]:
 def threshold_progress_for_mixed(v: View, goal: int) -> int:
     """Postęp celów „X influence + X resources + X trade goods" (amass/vast)."""
     values = spend_planets(v.state, v.registry, v.pid)
-    plan = mixed_spend_plan(v.ready_planets(), values, v.player.trade_goods, goal)
+    plan = mixed_spend_plan(v.ready_planets(), values, v.payable_trade_goods(), goal)
     if plan is not None:
         return goal * 3
     best = 0
     for res, inf in _reachable_pairs(v.ready_planets(), values, goal):
-        total = min(res, goal) + min(inf, goal) + min(v.player.trade_goods, goal)
+        total = min(res, goal) + min(inf, goal) + min(v.payable_trade_goods(), goal)
         best = max(best, total)
     return min(best, goal * 3 - 1)
 
@@ -475,11 +482,11 @@ def mixed_spend_plan(
 
 
 def _p_resources(v: View) -> int:
-    return v.available("res") + v.player.trade_goods
+    return v.available("res") + v.payable_trade_goods()
 
 
 def _p_influence(v: View) -> int:
-    return v.available("inf") + v.player.trade_goods
+    return v.available("inf") + v.payable_trade_goods()
 
 
 def _p_structures(v: View) -> int:

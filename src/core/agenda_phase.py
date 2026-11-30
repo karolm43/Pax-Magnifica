@@ -238,6 +238,13 @@ def trade_goods_as_votes(state: GameState, player_id: str) -> int:
     return economy.spendable_trade_goods(state, player_id)
 
 
+def commodities_as_votes(state: GameState, player_id: str) -> int:
+    """Commodities the Executive Order player may add to those votes by opting in."""
+    if executive_player(state) != player_id:
+        return 0
+    return economy.lendable_commodities(state, player_id)
+
+
 def is_executive(state: GameState) -> bool:
     """Whether the agenda being voted on is an Executive Order agenda (action phase)."""
     return state.agenda is not None and state.agenda.executive is not None
@@ -375,6 +382,8 @@ def extra_votes(
     )
 
 
+# The part of that spend paid with commodities (RULES.md 62.25) - refunded as commodities.
+VOTE_REFUND_COMMODITIES = "refund_commodities_on_abstain"
 VOTE_REFUND_KEY = "refund_trade_goods_on_abstain"  # data efektu: TG zwracane przy wstrzymaniu
 
 
@@ -388,7 +397,10 @@ def _refund_vote_effects(state: GameState, player_id: str) -> None:
         spent = int(effect.data.get(VOTE_REFUND_KEY, 0) or 0)
         if spent <= 0:
             continue
-        economy.refund_trade_goods(state, player_id, spent)
+        economy.refund_spent(
+            state, player_id, spent, spent=spent,
+            commodities=int(effect.data.get(VOTE_REFUND_COMMODITIES, 0) or 0),
+        )
         active_effects.remove_effect(state, effect.id)
 
 

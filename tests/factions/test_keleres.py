@@ -36,6 +36,7 @@ from src.core import (
     reaction_cards,
     rules_hooks,
     setup_service,
+    spend_scope,
     tactical,
     triggers,
     turn_flow,
@@ -608,18 +609,225 @@ def test_asn_mecatol_z_custodia_vigilia(registry: StaticDataRegistry) -> None:
 # ============================================================ Xander Alexin Victori III
 
 
+def _xander(state: GameState, pid: str = "p1") -> str:
+    return str(state.players[pid].leader_states.get(keleres.AGENT, "unlocked"))
+
+
 @ruling("leaders:keleresagent#1", "F_keleres/xander-alexin-victori-iii/1")
 def test_xander_jedno_wydanie(registry: StaticDataRegistry) -> None:
+    """Exhausted at the moment commodities are spent as trade goods, only for that spend."""
     state = _state(registry)
-    state.players["p2"].commodities = 3
-    state.players["p2"].trade_goods = 0
-    assert economy.spendable_trade_goods(state, "p2") == 0
+    state.players["p1"].commodities = 3
+    state.players["p1"].trade_goods = 0
+    work = state.clone()
+    assert economy.spendable_trade_goods(work, "p1") == 0  # no opt-in: nothing pre-activated
+    assert economy.lendable_commodities(work, "p1") == 3
+    with spend_scope.commodities_as_trade_goods("p1"):
+        assert economy.spendable_trade_goods(work, "p1") == 3
+        economy.spend_as_trade_goods(work, "p1", 2)
+        assert _xander(work) == "exhausted"
+        assert economy.spendable_trade_goods(work, "p1") == 0  # a single instance
+        with pytest.raises(ValueError, match="Not enough trade goods"):
+            economy.spend_as_trade_goods(work, "p1", 1)
+    assert work.players["p1"].commodities == 1
+    assert not any(e.key.startswith(f"leaders:{keleres.AGENT}") for e in work.active_effects)
+
+
+def test_xander_tylko_trade_goods_nie_wyczerpuje(registry: StaticDataRegistry) -> None:
+    """Opting in but paying with trade goods only: no commodities spent, Xander stays ready."""
+    state = _state(registry)
+    state.players["p1"].commodities = 3
+    state.players["p1"].trade_goods = 2
+    work = state.clone()
+    with spend_scope.commodities_as_trade_goods("p1"):
+        economy.spend_as_trade_goods(work, "p1", 2)
+    assert _xander(work) != "exhausted"
+    assert work.players["p1"].commodities == 3
+
+
+def test_xander_cala_platnosc_produkcji(registry: StaticDataRegistry) -> None:
+    """One payment (PRODUCTION: planets + trade goods) is one instance of spending."""
+    state = _state(registry)
+    state.players["p1"].commodities = 2
+    state.players["p1"].trade_goods = 1
+    assert payment.validate_payment(state, registry, "p1", "resources", [], 1) == 1
+    with pytest.raises(ValueError, match="Not enough trade goods"):
+        payment.validate_payment(state, registry, "p1", "resources", [], 3)
+    work = state.clone()
+    with spend_scope.commodities_as_trade_goods("p1"):
+        assert payment.validate_payment(work, registry, "p1", "resources", [], 3) == 3
+        payment.apply_payment(work, "p1", [], 3)
+    assert (work.players["p1"].trade_goods, work.players["p1"].commodities) == (0, 0)
+    assert _xander(work) == "exhausted"
+
+
+def test_xander_zgoda_dla_innego_gracza(registry: StaticDataRegistry) -> None:
+    """Agreeing to another player's request only approves them: the card is exhausted when they
+    spend commodities (objective "spend trade goods"), and nothing lingers afterwards."""
+    from src.core import hex_grid, objective_payment
+
+    state = _state(registry)
+    state.players["p2"].trade_goods = 2
+    state.players["p2"].commodities = 4
+    with spend_scope.commodities_as_trade_goods("p2"):
+        assert economy.spendable_trade_goods(state, "p2") == 2  # not approved
     work = _use(state, registry, "p1", "leader", keleres.AGENT, {"target": "p2"})
-    assert work.players["p1"].leader_states[keleres.AGENT] == "exhausted"
-    assert economy.spendable_trade_goods(work, "p2") == 3
-    economy.spend_as_trade_goods(work, "p2", 2)
-    assert work.players["p2"].commodities == 1
-    assert economy.spendable_trade_goods(work, "p2") == 0  # a single instance
+    assert _xander(work) != "exhausted"  # approval only - exhausted at the spend
+    assert economy.spendable_trade_goods(work, "p2") == 2  # p2 has not opted in
+    with spend_scope.commodities_as_trade_goods("p2"):
+        paid = objective_payment.pay_for_objective(
+            work, registry, hex_grid.HexGrid(), "p2", "trade_routes"
+        )
+    assert paid.players["p2"].trade_goods == 0
+    assert paid.players["p2"].commodities == 1
+    assert _xander(paid) == "exhausted"
+    assert not any(e.key == keleres.AGENT_GRANT for e in paid.active_effects)
+    with spend_scope.commodities_as_trade_goods("p2"):
+        assert economy.spendable_trade_goods(paid, "p2") == 0
+
+
+def test_xander_wlasciciel_nie_jest_celem(registry: StaticDataRegistry) -> None:
+    """The owner uses the payment toggle; the approval form offers only the other players."""
+    state = _state(registry)
+    inputs = keleres.agent_inputs(state, registry, "p1")
+    assert [o["value"] for o in inputs[0]["options"]] == ["p2"]
+    with pytest.raises(ValueError):
+        _use(state, registry, "p1", "leader", keleres.AGENT, {"target": "p1"})
+
+
+def test_xander_karta_czekajaca_na_sabotage(registry: StaticDataRegistry) -> None:
+    """The opt-in is part of the card's answer: it still holds when the held card resolves in a
+    later request, and nothing is paid before that."""
+    from src.core import card_hold
+    from src.core.hooks.action_cards_board import mercenary_targets
+
+    state = _state(registry)
+    state.players["p1"].commodities, state.players["p1"].trade_goods = 2, 0
+    state.players["p1"].private.action_cards = ["mercenarycontract"]
+    state.players["p2"].private.action_cards = ["sabo1"]
+    state.decks.action_card_deck = ["sabo2"]  # a Sabotage is still possible
+    with spend_scope.potential():
+        position, planet = mercenary_targets(state, registry, "p1")[0]
+    _ok, inputs = action_cards.card_inputs(state, registry, "p1", "mercenarycontract")
+    assert inputs[0]["key"] == spend_scope.FLAG
+    assert [o["value"] for o in inputs[0]["options"]] == [spend_scope.YES]  # no other way to pay
+    target = {"position": position, "planet": planet}
+    with pytest.raises(ValueError):  # not opted in: refused when played, not when it resolves
+        action_cards.play_action_card(
+            state, registry, "p1", "mercenarycontract", target, now=100.0
+        )
+    held, _ = action_cards.play_action_card(
+        state, registry, "p1", "mercenarycontract",
+        {**target, spend_scope.FLAG: spend_scope.YES}, now=100.0,
+    )
+    assert held.held_play is not None
+    assert held.players["p1"].commodities == 2 and _xander(held) != "exhausted"
+    done = card_hold.resolve(GameState.model_validate(held.model_dump()), registry)
+    assert done.players["p1"].commodities == 0 and _xander(done) == "exhausted"
+
+
+def test_xander_oferta_o_stalym_koszcie(registry: StaticDataRegistry) -> None:
+    """A fixed cost payable only with commodities is offered, with the toggle as its one answer."""
+    state = _state(registry, other="letnev")
+    state.players["p2"].commodities, state.players["p2"].trade_goods = 2, 0
+    ctx = {"kind": "space", "attacker": "p1", "defender": "p2", "player": "p1", "position": EMPTY}
+    hook = next(h for h in rules_hooks._REGISTRY
+                if h.covers == "abilities:munitions" and h.optional)
+    assert hook.condition is not None and hook.inputs is not None
+    assert not hook.condition(state, "p2", ctx)  # not approved
+    state = _use(state, registry, "p1", "leader", keleres.AGENT, {"target": "p2"})
+    assert hook.condition(state, "p2", ctx)
+    inputs = hook.inputs(state, registry, "p2", ctx)
+    assert [o["value"] for i in inputs for o in i["options"]] == [spend_scope.YES]
+    with pytest.raises(ValueError):
+        offer_inputs.validate_params(inputs, {})
+    state.players["p2"].trade_goods = 2  # trade goods cover it: nothing to ask
+    assert hook.inputs(state, registry, "p2", ctx) == []
+
+
+def test_xander_limit_formularza_bez_zgody(registry: StaticDataRegistry) -> None:
+    """Without the toggle the form keeps its old limit and "Auto"; with it, commodities count."""
+    from src.core import spend_forms
+
+    state = _state(registry)
+    state.players["p1"].commodities, state.players["p1"].trade_goods = 3, 1
+
+    def make() -> list[dict[str, Any]]:
+        most = economy.spendable_trade_goods(state, "p1")
+        return [offer_inputs.number("trade_goods", "Trade goods", 0, most, auto=most)]
+
+    inputs = spend_forms.build(state, "p1", make)
+    assert (inputs[1]["max"], inputs[1]["baseMax"], inputs[1]["auto"]) == (4, 1, 1)
+    with pytest.raises(ValueError, match="out of range"):
+        offer_inputs.validate_params(inputs, {"trade_goods": 2})
+    assert offer_inputs.validate_params(inputs, {}) == {"trade_goods": 1}
+    answer = {spend_scope.FLAG: spend_scope.YES, "trade_goods": 4}
+    assert offer_inputs.validate_params(inputs, answer) == answer
+    state.players["p1"].leader_states[keleres.AGENT] = "exhausted"
+    assert len(spend_forms.build(state, "p1", make)) == 1  # no toggle
+
+
+def test_xander_podglad_nigdy_nie_placi(registry: StaticDataRegistry) -> None:
+    """``potential()`` only answers "could they pay?" - it never pays."""
+    state = _state(registry)
+    state.players["p1"].commodities, state.players["p1"].trade_goods = 3, 0
+    with spend_scope.potential():
+        assert economy.spendable_trade_goods(state, "p1") == 3
+        with pytest.raises(ValueError, match="Not enough trade goods"):
+            economy.spend_as_trade_goods(state, "p1", 1)
+    assert state.players["p1"].commodities == 3 and _xander(state) != "exhausted"
+
+
+def test_xander_leadership_szkic(registry: StaticDataRegistry) -> None:
+    """Leadership pays at the end of the primary: its draft keeps the opt-in."""
+    from src.core.strategy_cards import leadership
+    from src.core.strategy_cards.base import CardContext
+
+    state = _state(registry)
+    state.players["p1"].commodities, state.players["p1"].trade_goods = 3, 0
+    ctx = CardContext(registry, None)
+    payload = {"planets": [], "trade_goods": 3}
+    with pytest.raises(ValueError, match="Not enough trade goods"):
+        leadership._on_step(state, ctx, "p1", "spend_influence", {}, payload)
+    draft: dict[str, Any] = {}
+    leadership._on_step(
+        state, ctx, "p1", "spend_influence", draft, {**payload, spend_scope.FLAG: True}
+    )
+    assert _xander(state) != "exhausted"  # nothing is spent yet
+    draft["pools"] = {"tactical": draft["gain"]}
+    leadership._primary(state, ctx, "p1", draft)
+    assert state.players["p1"].commodities == 0 and _xander(state) == "exhausted"
+
+
+def test_xander_zwrot_oddaje_commodities(registry: StaticDataRegistry) -> None:
+    """A refund never turns a spent commodity into a trade good."""
+    state = _state(registry)
+    state.players["p1"].commodities, state.players["p1"].trade_goods = 2, 1
+    with spend_scope.commodities_as_trade_goods("p1"):
+        commodities = economy.spend_as_trade_goods(state, "p1", 3)
+    assert commodities == 2
+    economy.refund_spent(state, "p1", 3, spent=3, commodities=commodities)
+    assert (state.players["p1"].trade_goods, state.players["p1"].commodities) == (1, 2)
+
+
+def test_xander_cel_punktowania_widzi_commodities(registry: StaticDataRegistry) -> None:
+    """A "spend" objective affordable only with commodities can be scored, with the opt-in."""
+    from src.core import objective_payment
+
+    state = _state(registry)
+    state.players["p1"].commodities, state.players["p1"].trade_goods = 3, 2
+    grid = grid_from_state(state, registry)
+    spec = objective_payment.spend_spec(state, registry, grid, "p1", "trade_routes")
+    assert spec is not None and (spec["tradeGoods"], spec["commodities"]) == (2, 3)
+    assert View(state, registry, grid, "p1").payable_trade_goods() == 5
+    plain = objective_payment.ObjectivePayment(trade_goods=5)
+    with pytest.raises(ValueError, match="Not enough trade goods"):
+        objective_payment.pay_for_objective(state, registry, grid, "p1", "trade_routes", plain)
+    paid = objective_payment.pay_for_objective(
+        state, registry, grid, "p1", "trade_routes",
+        plain.model_copy(update={"commodities_as_trade_goods": True}),
+    )
+    assert paid.players["p1"].commodities == 0 and _xander(paid) == "exhausted"
 
 
 def test_xander_poza_tura_i_faza(registry: StaticDataRegistry) -> None:
