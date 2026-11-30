@@ -1053,6 +1053,17 @@ def can_join(state: GameState, owner: str, player_id: str) -> bool:
     )
 
 
+def _select_helps(state: GameState, owner: str) -> list[str]:
+    """Other players able to take part (3 trade goods and a note to give) may ask for it."""
+    return [p for p in state.players if p != owner and can_join(state, owner, p)]
+
+
+# Cooperative ACTION (RULES.md 54.15 e): another player may ask / pay the Deepwrought to play it
+# on the Deepwrought's turn; mutual - the Deepwrought gains the researched technologies too. Every
+# other player still decides on their own whether to take part (select_join).
+cooperative.register_pull_component("breakthrough", BREAKTHROUGH, _select_helps, mutual=True)
+
+
 @faction_components.blocker("breakthrough", BREAKTHROUGH)
 def _select_blocker(state: GameState, _registry_: StaticDataRegistry, player_id: str
                     ) -> str | None:

@@ -488,3 +488,15 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
 - **Xander Alexin Victori III:** spending it also drops the owner's unused approvals for other players.
 - Hacan hero label fixed ("Harrugh Gefhara ends"); R62.md 62.27: Jol-Nar commander rerolls are NOT offered for
   the Proxima Targeting VI roll (user decision).
+
+## Boosts audit: Letani Ospha, owner panel gaps, Visionaria Select (2026-11-30)
+
+- **Letani Ospha** was not broken: it is an `ACTION:`, so other players see it in Boosts only during the
+  Arborec's turn (RULES.md 31.8, 54.15 e); verified end to end (request -> deal limited to the requester's
+  ships -> the ship's owner picks the replacement) in `tests/test_cooperative_specs.py`.
+- **Owner's settings panel** (`cooperative.owned`) now also lists pull technologies and faction units that are
+  not playable right now: Aetherstream, Dynamo, Watcher and Icarus Drive were missing, so their terms
+  (ask / standing / self) could not be set.
+- **Visionaria Select** (Deepwrought breakthrough, ticked in the checklist) registered as a mutual cooperative
+  `ACTION:` component. Jae Mir Kan stays a core rule (no requestable effect); Firmament / Obsidian / Ral Nel
+  agents wait for their factions. RULES.md 54.15 e updated.

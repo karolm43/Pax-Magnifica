@@ -125,6 +125,74 @@ def test_ssruu_copy_of_a_pull_agent_is_requestable(registry: StaticDataRegistry)
     assert flow.has_offer("Captain Mendosa", flow.other)
 
 
+# --- Letani Ospha end to end: listed on the Arborec's turn, a deal, the ship owner decides -------
+
+
+def _owned(flow: Flow, pid: str | None = None) -> set[str]:
+    data = flow.client.get("/boosts", params={"player_id": pid or flow.me}).json()
+    return {row["source"] for row in data["owned"]}
+
+
+def test_letani_ospha_is_requestable_on_the_arborecs_turn(registry: StaticDataRegistry) -> None:
+    flow = Flow(registry, "arborec")
+    assert "leaders:arborecagent" in _owned(flow)  # the Arborec sets its terms
+    rows = [b for b in flow.boosts(flow.other) if b["source"] == "leaders:arborecagent"]
+    assert [(r["owner"], r["name"]) for r in rows] == [(flow.me, "Letani Ospha")]
+    flow.request_boost("Letani Ospha", flow.other)
+    ships = _offer_inputs(flow, "Letani Ospha")["ship"]
+    assert ships and all(s.startswith(f"{flow.other}|") for s in ships)  # target: the requester
+    flow.accept("Letani Ospha", {"ship": ships[0]})
+    assert flow.has_offer("replace a ship", flow.other)  # the ship's owner picks the replacement
+    assert not flow.has_boost("Letani Ospha", flow.other)  # exhausted / action used
+
+
+def test_letani_ospha_is_not_requestable_on_another_turn(registry: StaticDataRegistry) -> None:
+    flow = Flow(registry, "arborec")
+    flow.other_turn()
+    assert not flow.has_boost("Letani Ospha", flow.other)  # ACTION: the Arborec's turn only
+    assert "leaders:arborecagent" in _owned(flow)  # the owner's panel still lists it
+
+
+# --- Owner's panel: hook pulls on technologies and units, units not on the board ----------------
+
+
+def test_owner_panel_lists_pull_technologies_and_faction_units(
+    registry: StaticDataRegistry,
+) -> None:
+    flow = Flow(registry, "empyrean")
+    flow.player(lambda p: p["technologies"].append("as"))
+    owned = _owned(flow)
+    assert {"technologies:as", "units:empyrean_flagship", "units:empyrean_mech"} <= owned
+    ghost = Flow(registry, "ghost")
+    assert "units:ghost_mech" in _owned(ghost)  # Icarus Drive, before any mech is built
+
+
+def test_owner_panel_skips_technologies_the_player_lacks(registry: StaticDataRegistry) -> None:
+    flow = Flow(registry, "empyrean")
+    flow.player(lambda p: p.update(technologies=[t for t in p["technologies"] if t != "as"]))
+    assert "technologies:as" not in _owned(flow)
+    assert not {s for s in _owned(Flow(registry, "sol")) if s.startswith("units:")}
+
+
+# --- Visionaria Select: an ACTION breakthrough other players may ask for -------------------------
+
+
+def test_visionaria_select_is_requestable(registry: StaticDataRegistry) -> None:
+    flow = Flow(registry, "deepwrought")
+    for _ in range(2):
+        offer = flow.offer("starting research")
+        flow.accept("starting research", {"technology": offer["inputs"][0]["options"][0]["value"]})
+    flow.player(lambda p: p.update(breakthrough_unlocked=True, breakthrough_exhausted=False))
+    flow.player(lambda p: p.update(trade_goods=0), flow.other)
+    assert not flow.has_boost("Visionaria Select", flow.other)  # cannot take part
+    flow.player(lambda p: p.update(trade_goods=3), flow.other)
+    assert "breakthroughs:deepwroughtbt" in _owned(flow)
+    flow.request_boost("Visionaria Select", flow.other)
+    flow.accept("Visionaria Select", {})
+    assert flow.state()["players"][flow.me]["breakthrough_exhausted"]
+    assert flow.has_offer("take part", flow.other)  # the requester still decides to take part
+
+
 # --- Guard: every ticked component of an implemented faction is registered ----------------------
 
 _TICKED = (  # docs/faction_components_checklist.md, [x] rows of implemented factions
@@ -139,6 +207,7 @@ _TICKED = (  # docs/faction_components_checklist.md, [x] rows of implemented fac
     "breakthroughs:nomadbt", "leaders:saaragent", "leaders:sardakkagent", "leaders:solagent",
     "leaders:titansagent", "breakthroughs:titansbt", "leaders:winnuagent", "leaders:winnuhero",
     "leaders:xxchaagent", "leaders:yinagent", "breakthroughs:yssarilbt",
+    "leaders:deepwroughtagent", "breakthroughs:deepwroughtbt",
 )
 
 

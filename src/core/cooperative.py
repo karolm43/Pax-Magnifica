@@ -641,6 +641,34 @@ def available(
     return rows
 
 
+def _owned_unit_and_tech_keys(state: GameState, player_id: str) -> list[str]:
+    """The player's cooperative technologies and faction units, whatever the board shows.
+
+    ``_owner_components`` lists only window-use / ``ACTION:`` ones that could be played (a unit on
+    the board): a hook-based pull (Aetherstream, Dynamo, Icarus Drive) or a unit not yet built
+    (Watcher) would otherwise be missing from the owner's settings panel, so its terms could not
+    be set before the moment comes.
+    """
+    from src.core import faction_components
+
+    player = state.players.get(player_id)
+    if player is None:
+        return []
+    keys = [
+        key for tech in player.technologies
+        if is_pull(key := faction_components.effect_key(faction_components.TECHNOLOGY, tech))
+    ]
+    units = sorted(
+        source.component_id for source in rules_hooks.owned_sources(state, player_id)
+        if source.kind == rules_hooks.SOURCE_UNIT
+    )
+    keys += [
+        key for unit in units
+        if is_pull(key := faction_components.effect_key(faction_components.UNIT, unit))
+    ]
+    return keys
+
+
 def owned(state: GameState, registry: StaticDataRegistry, player_id: str) -> list[dict[str, Any]]:
     """The player's cooperative effects with their terms (owner's settings panel)."""
     from src.core import faction_components, leaders
@@ -654,6 +682,7 @@ def owned(state: GameState, registry: StaticDataRegistry, player_id: str) -> lis
         faction_components.effect_key(kind, component)
         for kind, component in _owner_components(state, registry, player_id)
     ]
+    keys += _owned_unit_and_tech_keys(state, player_id)
     rows: list[dict[str, Any]] = []
     for key in dict.fromkeys(keys):
         if not is_pull(key):

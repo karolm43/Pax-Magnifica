@@ -15,7 +15,9 @@ vi.mock("@/api/useBoosts", () => ({
 vi.mock("@/shared/ui/PlayerTag", () => ({
   PlayerTag: ({ playerId }: { playerId: string }) => <span>{playerId}</span>,
 }));
-vi.mock("@/domains/player/components/Leader/LeaderChip", () => ({ LeaderChip: () => null }));
+vi.mock("@/domains/player/components/Leader/LeaderChip", () => ({
+  LeaderChip: ({ id }: { id: string }) => <span data-testid="leader-chip">{id}</span>,
+}));
 
 const me = { discordId: "p2", tg: 5, commodities: 1 } as PlayerData;
 const row = {
@@ -70,6 +72,35 @@ describe("BoostsButton (RULES.md 54.15)", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Ask, paying 3" }));
     expect(request).toHaveBeenCalledWith("p2", "bo1", 0, 0, 3);
+  });
+
+  it("lists ACTION components on request: agent, breakthrough and unit rows", () => {
+    // Window-use / ACTION components come as ``w:<owner>:<key>`` rows (Letani Ospha on the
+    // Arborec's turn, Visionaria Select, Watcher) - every row is shown, none filtered out.
+    const component = (source: string, name: string) => ({
+      ...row, id: `w:p1:${source}`, source, name,
+    });
+    data = {
+      ...data,
+      available: [
+        component("leaders:arborecagent", "Letani Ospha"),
+        component("breakthroughs:deepwroughtbt", "Visionaria Select"),
+        component("units:empyrean_mech", "Watcher"),
+      ],
+    };
+    render(<BoostsButton player={me} />);
+    fireEvent.click(screen.getByRole("button", { name: "Boosts: 3 available" }));
+    const list = screen.getByRole("list", { name: "Boosts you can ask for" });
+    expect(list.querySelectorAll("li")).toHaveLength(3);
+    for (const name of ["Letani Ospha", "Visionaria Select", "Watcher"]) {
+      expect(screen.getByText(name)).toBeTruthy();
+    }
+    // Only the agent row carries a leader chip.
+    expect(screen.getAllByTestId("leader-chip").map((el) => el.textContent)).toEqual([
+      "arborecagent",
+    ]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Ask for free" })[0]);
+    expect(request).toHaveBeenCalledWith("p2", "w:p1:leaders:arborecagent", 0, 0, 0);
   });
 
   it("an open request can be withdrawn", () => {
