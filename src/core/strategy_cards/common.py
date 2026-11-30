@@ -297,12 +297,20 @@ def _place_mech_instead(
 
 
 def start_standalone_production(
-    state: GameState, player_id: str, position: str, source: str, zone: str | None = None
+    state: GameState,
+    player_id: str,
+    position: str,
+    source: str,
+    zone: str | None = None,
+    producer_types: list[str] | None = None,
 ) -> None:
     """Otwiera produkcję POZA akcją taktyczną (mutuje klon): zwykłe reguły, system ``position``.
 
-    ``zone`` zawęża do jednego doku (Construction). Licznik produkcji startuje od zera.
-    Kończy ją ``production.skip_grant`` („Finish production") - patrz hook w strategic_action.
+    ``zone`` zawęża do jednego doku (Construction). ``producer_types`` zawęża producentów do
+    typów bazowych (Construction: „PRODUCTION ability of 1 of your space docks”); ``None`` =
+    wszystkie jednostki z PRODUCTION w systemie (Warfare TE: „units in your home system”).
+    Licznik produkcji startuje od zera. Kończy ją ``production.skip_grant`` („Finish
+    production") - patrz hook w strategic_action.
     """
     from src.core.game_state import ProductionGrant
 
@@ -312,8 +320,7 @@ def start_standalone_production(
         standalone=True,
         zone=zone,
         source=source,
-        # Construction / Warfare: „PRODUCTION ability of 1 of your space docks” (F_ul hel-titan 1).
-        producer_types=["spacedock"],
+        producer_types=list(producer_types or []),
     )
     state.production_used = 0
     state.production_placed = {}

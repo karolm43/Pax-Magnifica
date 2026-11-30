@@ -467,7 +467,7 @@ def producers(
         and grant.player_id == player_id
         and grant.position == position
     ):
-        # Karty strategii: tylko doki - nie Hel-Titan na tej samej planecie (F_ul hel-titan 1).
+        # Construction: tylko doki („1 of your space docks”) - nie Hel-Titan na tej samej planecie.
         result = [p for p in result if p.base_type in grant.producer_types]
     if (
         grant is not None

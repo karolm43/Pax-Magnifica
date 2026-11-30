@@ -19,7 +19,6 @@
     "R_commodities",
     "R_component_action",
     "R_component_limitations",
-    "R_construction",
     "R_cost",
     "R_custodians_token",
     "R_defender",
@@ -87,7 +86,6 @@
     "R_unit_upgrades",
     "R_units",
     "R_victory_points",
-    "R_warfare",
     "R_wormhole_nexus",
     "R_wormholes"
   ]

@@ -39,33 +39,6 @@ Older, completed blocks (Phase 1 → B17 Nekro, 2026-11-28) are in `PROGRESS_ARC
 > Full history of completed blocks with details: `PROGRESS_ARCHIWUM.md`.
 
 
-## Intelligent Tutorial & Presentation Tour (UI only, 2026-11-28)
-
-- Target registry: stable `data-tutorial-id` on key HUD regions (`domains/tutorial/targets.ts`):
-  map, phase panel, economy/command pools, turn controls, strategy cards, tactical action, hand, map
-  toolbar/lenses, board HUD/objectives/players, secondary decision, battle, production.
-- Guided UI Tour (`TutorialTour`, `TutorialSpotlight`, `tourSteps.ts`): offered once per game on the first
-  visit (Start tour / Not now / Skip all); 8 spotlighted steps with an auto-positioned callout, keyboard
-  navigation (←/→/Esc), steps whose region is not mounted are skipped. "Restart tour" in the map toolbar
-  help area and in How to play re-enables tips and replays the tour (for live presentations).
-- "What now?" coach: every hint names its UI region (`CoachHint.targetId`); "Show me" pulses it.
-- First-time milestone tips (`MilestoneTips`, `milestones.ts`): strategy pick, first tactical action,
-  secondary, combat, production; "Got it" or the moment passing dismisses them; "Skip all" turns them off.
-- Contextual `?` micro-helps (`HelpPopover`, `microHelps.ts`): command pools and trade goods
-  (ResourceBar), tactical action panel, secondary decision, battle window.
-- State persisted in `localStorage` (`tutorialStore.ts`); `--z-tutorial` z-index token.
-- Tests: `tutorialStore.test.ts`, `coachHint.test.ts`, `tourSteps.test.ts`, `TutorialTour.test.tsx`,
-  `milestones.test.ts`, `MilestoneTips.test.tsx`, `CoachSection.test.tsx`, `HelpPopover.test.tsx`,
-  `HowToPlayModal.test.tsx`.
-
-## Fix: Ssruu copy of T'ro placed infantry twice (RULES.md 62.22)
-
-- With Ssruu copying another player's agent, both the Yssaril and the agent's owner hold its text, so
-  the `COMPONENT_EXHAUSTED/AFTER` follow-up hook fired once per holder (two "place 2 infantry" decisions).
-- The follow-up conditions now require the exhauster (`ctx["player"] == player_id`): T'ro (Sardakk),
-  Acamar (Empyrean), Field Marshal Mercer (Nomad).
-- Test: `tests/factions/test_flows_yssaril.py::test_ssruu_copy_of_tro_places_infantry_once`.
-
 ## UI: even decision-window option tiles
 
 - One tile grid (`DecisionFields.module.css` `.tiles`, also used by `PaymentTiles`): tiles fill the whole
@@ -454,3 +427,18 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
   `/game/new` (`agenda_top` puts chosen cards on top); `bots_6p_agenda` uses Redistribution for `agenda_discard`.
 - New routes and state fields (`custodians_payment`, `last_strategy_pick`, `crash_site`, optional
   coexistence combats) — restart the backend. Bots do not yet use the new cancel/declare routes.
+
+## Construction & Warfare: upstream TE rulings, audit and fixes (2026-11-30)
+
+- **Rules source:** `rules_tirules/R_construction.md` / `R_warfare.md` (+ their `tirules.json` entries)
+  replaced 1:1 with the official Thunder's Edge text from upstream `tirules` (`015e4a9`), using the
+  `scripts/scrape_tirules.py` parser on just these two topics; local TE adaptations and
+  `local_adaptation` are gone (`SOURCE.md`, RULES.md 30.4/30.11/30.12).
+- **Fixes:** Construction primary placements are optional ("may": `planet: null`, UI "Skip");
+  Warfare secondary produces with EVERY unit with PRODUCTION in the home system (not only docks);
+  a turn ended during the Warfare tactical action (Nullification Field, Minister of Peace, forced
+  Coalescence combat) no longer crashes — the rest of Warfare resolves and the turn is marked ended
+  (`GameState.turn_ended_early`, `action_budget.mark_turn_ended`: no further action, only End turn).
+- **Tests:** all 20 rulings in `tests/rulings_general/test_rulings_strategy_te.py`; `R_construction`
+  and `R_warfare` removed from `rulings_debt.json` (`GENERAL_DEBT_LIMIT` 89 → 87).
+- New state field `turn_ended_early` — restart the backend.

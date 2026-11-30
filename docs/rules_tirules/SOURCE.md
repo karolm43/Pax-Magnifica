@@ -31,17 +31,13 @@ Treść/parametry konkretnej karty czy zdolności frakcji → z assetów JSON. D
 - Data zrzutu: 2026-11-24 (upstream HEAD `015e4a9` z 2026-11-22; poprzedni zrzut 2026-10-30). Różnice: `ZMIANY_2026-11-24.md`. Źródło odzwierciedla **Living Rules Reference 2.0** (PoK),
   z notami do **Codexów I–IV** (06/2025) i wstępnymi notami do **Thunder's Edge** (10/2025).
 
-## Lokalne adaptacje (NIE pochodzą z tirules2.com)
+## Construction i Warfare (Thunder's Edge)
 
-tirules2.com nie ma jeszcze wersji Thunder's Edge dwóch kart strategii, a gra używa zestawu
-`te` (patrz `docs/PROJEKT_KARTY_STRATEGII.md`). Dlatego ręcznie przepisano pod TE:
-- `R_construction.md` (karta `te4construction`),
-- `R_warfare.md` (karta `te6warfare`),
-oraz odpowiadające im wpisy w `tirules.json` (pole `local_adaptation: "thunders_edge"`).
-Źródła: `assets/data/strategy_cards/te.json`, TI Wiki, komunikat BGA o rulingu wydawcy.
-**Ponowne uruchomienie `scripts/scrape_tirules.py` NADPISZE te pliki wersją PoK — po
-odświeżeniu przywróć je z git (`git checkout -- docs/rules_tirules/R_construction.md R_warfare.md`)
-i zsynchronizuj JSON, albo sprawdź, czy tirules2.com ma już wersję TE.**
+`R_construction.md` i `R_warfare.md` (oraz ich wpisy w `tirules.json`) pochodzą BEZPOŚREDNIO
+z upstream `tirules` — oficjalna treść Thunder's Edge (odświeżone 2026-11-30, upstream `015e4a9`).
+Wcześniejsze lokalne adaptacje TE (pole `local_adaptation`) zostały usunięte. Pojedyncze tematy
+można odświeżyć bez nadpisywania reszty zrzutu, parsując je funkcjami `scripts/scrape_tirules.py`
+(`TiruleParser`, `render_md`, `sekcje_na_json`) i podmieniając tylko ich wpisy w `tirules.json`.
 
 ## Licencja i prawa
 

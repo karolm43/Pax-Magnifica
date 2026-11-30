@@ -820,10 +820,15 @@ def _finish_forced_end(
     state: GameState, registry: StaticDataRegistry, attacker: str
 ) -> GameState:
     """Po walce wymuszonej końcem tury: kończy akcję taktyczną i turę gracza (MUTUJE klon)."""
-    from src.core import tactical, turn_flow
+    from src.core import action_budget, tactical, turn_flow
 
     ended = tactical.end_tactical_action(state)
-    if ended.pending_window is not None or ended.pending_offers:
+    action_budget.mark_turn_ended(ended)
+    if (
+        ended.pending_window is not None
+        or ended.pending_offers
+        or ended.pending_strategy is not None  # rest of Warfare resolves first (R_warfare/notes/2)
+    ):
         return ended  # reakcje „po akcji taktycznej" rozstrzygają się przed końcem tury
     return turn_flow.end_turn(ended, attacker, registry=registry, forced=True)
 

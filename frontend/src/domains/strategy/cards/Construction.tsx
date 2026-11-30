@@ -235,18 +235,26 @@ export function ConstructionPrimary({ prompt, shell, busy, submit }: PrimaryView
     <PromptShell
       {...shellProps(shell, "Primary", second ? "Place your second structure" : "Place a structure")}
       footer={
-        <ConfirmButton
-          disabled={busy || (!none && !pickReady(pick, boardSources))}
-          icon={<IconCheck size={16} />}
-          onClick={() => submit(none ? { planet: null } : { ...pick })}
-        >
-          {none ? "Continue (no legal place)" : "Place structure"}
-        </ConfirmButton>
+        <>
+          {!none && (
+            // R_construction/rules-reference/2: each placement of the primary is optional ("may").
+            <Button variant="default" disabled={busy} onClick={() => submit({ planet: null })}>
+              Skip
+            </Button>
+          )}
+          <ConfirmButton
+            disabled={busy || (!none && !pickReady(pick, boardSources))}
+            icon={<IconCheck size={16} />}
+            onClick={() => submit(none ? { planet: null } : { ...pick })}
+          >
+            {none ? "Continue (no legal place)" : "Place structure"}
+          </ConfirmButton>
+        </>
       }
     >
       <Hint>
-        Place <b>1 structure</b> (PDS or space dock) on a planet you control. Limits: 1 space
-        dock and 2 PDS per planet, none on the Demilitarized Zone.
+        You may place <b>1 structure</b> (PDS or space dock) on a planet you control. Limits: 1
+        space dock and 2 PDS per planet, none on the Demilitarized Zone.
       </Hint>
       <StructurePicker
         placeable={placeable}

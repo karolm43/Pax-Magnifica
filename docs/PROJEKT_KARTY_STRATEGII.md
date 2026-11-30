@@ -23,9 +23,9 @@ order). Version of each card = latest errata:
 | 8 | Imperial | `pok8imperial` | base |
 
 Conclusion: old Construction (PDS/dock) and Warfare (remove token + redistribute) texts from
-`pok.json` do NOT apply — we implement texts from `te.json`. tirules2.com lacks TE versions,
-so `rules_tirules/R_construction.md` and `R_warfare.md` were rewritten locally for TE
-(see `SOURCE.md`, "Local adaptations"); their `⚠️ ASSUMPTION`s await your confirmation.
+`pok.json` do NOT apply — we implement texts from `te.json`. `rules_tirules/R_construction.md`
+and `R_warfare.md` come directly from upstream `tirules` (official TE text, refreshed 2026-11-30;
+the earlier local TE adaptations are gone — see `SOURCE.md`).
 Warfare secondary in TE: PRODUCTION of ALL units in home system (not only docks).
 
 ## 1. Why the Current Skeleton Is Not Enough

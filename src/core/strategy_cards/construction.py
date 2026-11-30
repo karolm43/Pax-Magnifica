@@ -1,9 +1,10 @@
 """Construction (inicjatywa 4, Thunder's Edge: ``te4construction``) — RULES.md 30.12.
 
 Primary: albo połóż 1 strukturę na swojej planecie, albo użyj PRODUKCJI jednego ze swoich
-doków; potem połóż 1 strukturę na swojej planecie. Secondary (1 żeton ze strategy pool):
-połóż 1 strukturę na swojej planecie. Struktura = PDS albo dok (limity: 1 dok i 2 PDS na
-planetę, brak na Demilitarized Zone). Wersję TE opisuje ``rules_tirules/R_construction.md``.
+doków; potem połóż 1 strukturę na swojej planecie - każde położenie jest opcjonalne („may”).
+Secondary (1 żeton ze strategy pool, nie trafia do żadnego systemu): połóż 1 strukturę na swojej
+planecie. Struktura = PDS albo dok (limity: 1 dok i 2 PDS na planetę, brak na Demilitarized
+Zone). Źródło: ``rules_tirules/R_construction.md`` (upstream tirules, wersja TE).
 
 Produkcja doku to zwykła produkcja (``production.py``) w systemie doku, zawężona do tego
 jednego doku (``ProductionGrant.zone``); primary czeka w kroku ``production`` aż gracz ją
@@ -58,13 +59,17 @@ def _placeable(state: GameState, player_id: str) -> dict[str, list[str]]:
     return placeable_structures(state, player_id, allow_board=True)
 
 
-def _place(state: GameState, owner_id: str, payload: dict[str, Any]) -> None:
-    """Krok położenia struktury; brak legalnego miejsca pozwala pominąć krok (``planet: null``).
+def _place(
+    state: GameState, owner_id: str, payload: dict[str, Any], *, optional: bool = False
+) -> None:
+    """Krok położenia struktury; ``planet: null`` pomija krok.
 
+    ``optional`` (primary: „the active player MAY ... place", R_construction/rules-reference/2) -
+    pominięcie zawsze wolno; inaczej (secondary) tylko gdy nie ma legalnego miejsca.
     ``source`` - planeta, z której gracz zdejmuje strukturę, gdy w rezerwie jej nie ma.
     """
     planet = payload.get("planet")
-    if planet is None and not _placeable(state, owner_id):
+    if planet is None and (optional or not _placeable(state, owner_id)):
         return
     structure = payload.get("structure")
     if not isinstance(planet, str) or not isinstance(structure, str):
@@ -91,14 +96,15 @@ def _on_step(
             raise ValueError("Choose to place a structure or to use a space dock's PRODUCTION.")
         draft["option"] = option
     elif step in (STEP_PLACE, STEP_PLACE_2):
-        _place(state, owner_id, payload)
+        _place(state, owner_id, payload, optional=True)
     elif step == STEP_DOCK:
         planet = payload.get("planet")
         chosen = next((d for d in docks(state, ctx, owner_id) if d["planet"] == planet), None)
         if chosen is None:
             raise ValueError("Choose one of your space docks.")
         start_standalone_production(
-            state, owner_id, chosen["position"], "Construction", zone=chosen["planet"]
+            state, owner_id, chosen["position"], "Construction", zone=chosen["planet"],
+            producer_types=["spacedock"],
         )
         draft["resume_step"] = STEP_PLACE_2
     elif step == STEP_PRODUCTION:

@@ -34,6 +34,7 @@ Rozstrzygnięte wcześniej pozycje (27) znajdują się w [ASSUMPTIONS_DO_DECYZJI
    - **Decyzja:** tak 
 10. **[R30.md:L54-L57](rules/R30.md#L54-L57)** — Lokalne adaptacje `rules_tirules/R_construction.md` i `R_warfare.md` pod zestaw `te` (Thunder's Edge) — czy akceptujesz je jako docelowe?
     - **Decyzja:** tak
+    - **2026-11-30:** nieaktualne — upstream `tirules` ma już oficjalne wersje TE; pliki podmienione 1:1.
 11. **[R30.md:L109-L112](rules/R30.md#L109-L112)** — Leadership „Auto” (primary/secondary): kupuje MAKSYMALNĄ liczbę żetonów, na którą gracza stać i która mieści się w rezerwach, najtańszą płatnością (największe planety bez nadmiaru, potem TG).
     - **Decyzja:** tak
 12. **[R30.md:L128-L131](rules/R30.md#L128-L131)** — Diplomacy przy pustych rezerwach: żeton brany automatycznie w kolejności `tactic → fleet → strategy`, zamiast pytania gracza o pulę.

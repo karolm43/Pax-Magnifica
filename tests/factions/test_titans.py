@@ -384,12 +384,23 @@ def test_hel_titan_ii_strzela_do_sasiedniego_systemu(registry: StaticDataRegistr
     assert [(s.position, s.hits_on) for s in remote] == [(ARENA, 5)]
 
 
-def test_karty_strategii_produkuja_tylko_dokiem(registry: StaticDataRegistry) -> None:
+def test_karty_strategii_hel_titany_warfare_tak_construction_nie(
+    registry: StaticDataRegistry,
+) -> None:
+    """Warfare (TE): PRODUCTION of all units in the home system - Hel-Titans included
+    (R_warfare/rules-reference/3); Construction: only the chosen space dock."""
     state = _state()
     state.systems[HOME].planet_units[ELYSIUM]["p1"]["pds"] = 2
     types = {p.base_type for p in production.producers(state, registry, "p1", HOME)}
     assert types == {"spacedock", "pds"}
-    sc_common.start_standalone_production(state, "p1", HOME, "Warfare")
+    warfare = state.clone()
+    sc_common.start_standalone_production(warfare, "p1", HOME, "Warfare")
+    assert {p.base_type for p in production.producers(warfare, registry, "p1", HOME)} == {
+        "spacedock", "pds"
+    }
+    sc_common.start_standalone_production(
+        state, "p1", HOME, "Construction", zone=ELYSIUM, producer_types=["spacedock"]
+    )
     assert {p.base_type for p in production.producers(state, registry, "p1", HOME)} == {
         "spacedock"
     }

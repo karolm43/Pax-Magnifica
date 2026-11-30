@@ -1570,6 +1570,10 @@ class GameState(BaseModel):
     ability_notes: list[dict[str, str]] = Field(default_factory=list)
     ability_note_seq: int = 0
     bonus_turn: BonusTurn | None = None
+    # An effect ended the active player's turn (Nullification Field, Minister of Peace) while
+    # something still had to resolve - e.g. the rest of Warfare (R_warfare/notes/2): no further
+    # action is allowed, only End turn. Managed by ``action_budget`` (reset at a new turn).
+    turn_ended_early: bool = False
     # Ślad zmian kontroli planet w TEJ akcji taktycznej (karty reakcji Infiltrate / Reparations):
     # wpisy ``{"planet", "position", "player" (nowy kontroler), "previous" (poprzedni | None)}``,
     # przy inwazji także ``"destroyed": {gracz: {typ: n}}`` - cudze struktury zniszczone przy

@@ -3,8 +3,8 @@
 Primary: wykonaj akcję taktyczną w DOWOLNYM systemie BEZ kładzenia żetonu (także gdy leży tam
 już twój żeton) - system i tak liczy się jako aktywowany; przed i po akcji możesz zmienić
 rozkład żetonów dowodzenia po pulach. Secondary (1 żeton ze strategy pool): użyj zdolności
-PRODUCTION jednostek w swoim home system (żeton nie ląduje w systemie). Wersję TE opisuje
-``rules_tirules/R_warfare.md``.
+PRODUCTION wszystkich jednostek w swoim home system (żeton nie ląduje w systemie, system nie jest
+aktywowany). Źródło: ``rules_tirules/R_warfare.md`` (upstream tirules, wersja TE).
 
 Akcja taktyczna toczy się w istniejącym przepływie (ruch, walka, inwazja, produkcja); primary
 czeka w kroku ``tactical_action``, a ``tactical.end_tactical_action`` wznawia je od
@@ -105,15 +105,14 @@ def home_position(state: GameState, ctx: CardContext, player_id: str) -> str | N
 def _secondary(
     state: GameState, ctx: CardContext, player_id: str, _payload: dict[str, Any]
 ) -> None:
+    # TE: „use the PRODUCTION abilities of units in your home system” - every unit with
+    # PRODUCTION (Hel-Titan, Letani Warrior, ...), not only space docks
+    # (R_warfare/rules-reference/3).
+    # The home system is not activated and may already hold this player's token
+    # (R_warfare/notes/1); the spent token goes to no system (/3.1).
     position = home_position(state, ctx, player_id)
-    docks = [
-        p for p in (
-            production.producers(state, ctx.registry, player_id, position) if position else []
-        )
-        if p.base_type == "spacedock"  # „1 of your space docks” - nie Hel-Titan (F_ul hel-titan 1)
-    ]
-    if position is None or not docks:
-        raise ValueError("You have no space dock with PRODUCTION in your home system.")
+    if position is None or not production.producers(state, ctx.registry, player_id, position):
+        raise ValueError("You have no unit with PRODUCTION in your home system.")
     start_standalone_production(state, player_id, position, "Warfare")
 
 

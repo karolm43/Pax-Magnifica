@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from src.core import (
+    action_budget,
     agenda_phase,
     card_hold,
     command_tokens,
@@ -394,7 +395,14 @@ def nullification_field(state: GameState, player_id: str, ctx: Mapping[str, Any]
         _adopt(state, forced)
         return
     _adopt(state, tactical.end_tactical_action(state))
-    if state.pending_window is None and not state.pending_offers:
+    # R_warfare/notes/2: when this cut the Warfare tactical action short, the rest of Warfare still
+    # resolves (redistribution, secondaries) - the turn is only marked as ended until then.
+    action_budget.mark_turn_ended(state)
+    if (
+        state.pending_window is None
+        and not state.pending_offers
+        and state.pending_strategy is None
+    ):
         _adopt(state, turn_flow.end_turn(state, active, registry=_registry(), forced=True))
 
 

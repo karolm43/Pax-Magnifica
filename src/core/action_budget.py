@@ -58,6 +58,8 @@ def actions_left(state: GameState, player_id: str) -> int:
     player = state.players.get(player_id)
     if player is None or blocked_by_pass(state, player_id):
         return 0
+    if state.turn_ended_early and state.active_player_id == player_id:
+        return 0  # an effect ended the turn (``mark_turn_ended``)
     # Flaga ``took_action_this_turn`` jest nadrzędna (God-Mode i stare zapisy ustawiają ją ręcznie):
     # False = żadna akcja, True bez licznika = jedna akcja.
     used = max(1, player.actions_this_turn) if player.took_action_this_turn else 0
@@ -75,6 +77,8 @@ def require_free_action(state: GameState, player_id: str) -> None:
         raise ValueError(f"Unknown player: {player_id}")
     if state.agenda is not None and state.agenda.executive is not None:
         raise ValueError("Finish the Executive Order agenda before performing an action.")
+    if state.turn_ended_early and state.active_player_id == player_id:
+        raise ValueError("Your turn was ended by an effect - end your turn.")
     if actions_left(state, player_id) <= 0:
         raise ValueError(
             "You already took an action this turn - end your turn before acting again."
@@ -131,11 +135,21 @@ def unregister_action(state: GameState, player_id: str) -> None:
     player.took_action_this_turn = player.actions_this_turn > 0
 
 
+def mark_turn_ended(state: GameState) -> None:
+    """An effect ended the active player's turn (MUTATES ``state``): no further action this turn.
+
+    Used when the turn cannot be closed at once because something still resolves - the rest of
+    the Warfare strategy card (R_warfare/notes/2), pending reactions - the player then ends it.
+    """
+    state.turn_ended_early = True
+
+
 def reset_turn(state: GameState, player_id: str) -> None:
     """Nowa tura gracza: zeruje znacznik i licznik akcji (MUTUJE ``state``)."""
     player = state.players[player_id]
     player.took_action_this_turn = False
     player.actions_this_turn = 0
+    state.turn_ended_early = False
     clear_reaction_traces(state)
     # Stoły transakcji i umowy Trade żyją tylko w bieżącej turze (RULES.md 47.1b, 47.4).
     state.transaction_tables = []
