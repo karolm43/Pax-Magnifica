@@ -20,6 +20,7 @@ import {
 } from "@/domains/network/LobbyScreens";
 import { useSaves, type SaveEntry } from "@/domains/network/useLobby";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
+import { AudioSettingsButton } from "@/shared/audio/AudioSettingsButton";
 import startStyles from "./StartScreen.module.css";
 import styles from "./MainMenu.module.css";
 
@@ -190,7 +191,13 @@ export default function MainMenu({
 
   return (
     <div className={styles.layout}>
-      {!isGuest && <ProfileChip />}
+      {isGuest ? (
+        <div className={styles.guestAudio}>
+          <AudioSettingsButton />
+        </div>
+      ) : (
+        <ProfileChip />
+      )}
 
       <div className={styles.left}>
         <div className={styles.brand}>
