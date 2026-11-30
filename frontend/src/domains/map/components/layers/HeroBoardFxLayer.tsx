@@ -33,6 +33,7 @@ import {
   SunderedMark,
   type BreachStage,
 } from "./CrimsonFxMarks";
+import { DispatchMark, MiniaturizeMark, RalNelFxDefs, SignalMark, SurvivalMark } from "./RalNelFxMarks";
 import classes from "./HeroBoardFxLayer.module.css";
 
 /**
@@ -386,6 +387,11 @@ export function HeroBoardFxLayer({
           recipe.mark === "sundered" ||
           recipe.mark === "sever" ? (
           <CrimsonFxDefs />
+        ) : recipe.mark === "signal" ||
+          recipe.mark === "survival" ||
+          recipe.mark === "miniaturize" ||
+          recipe.mark === "dispatch" ? (
+          <RalNelFxDefs />
         ) : (
           <MarkDefs />
         )}
@@ -404,6 +410,10 @@ export function HeroBoardFxLayer({
         {recipe.mark === "mirrorswap" && areaTiles.length >= 2 && (
           <MirrorSwapMark a={areaTiles[0]} b={areaTiles[1]} />
         )}
+        {/* Survival Instinct: the adjacent system, then the active one (order of the areas). */}
+        {recipe.mark === "survival" && areaTiles.length >= 2 && (
+          <SurvivalMark from={areaTiles[0]} to={areaTiles[1]} />
+        )}
         {recipe.mark === "rift" && <SingularityRiftMark targets={targets} replaced={run.replaced ?? []} />}
         {recipe.mark === "tether" && targets.length >= 2 && (
           <VoidTetherMark a={targets[0]} b={targets[1]} />
@@ -415,7 +425,13 @@ export function HeroBoardFxLayer({
           <WormholePortalMark key={`closing-${tile.position}`} tile={tile} token={run.heroId} closing />
         ))}
         {targets.map((tile, index) =>
-          recipe.mark === "rift" || recipe.mark === "tether" || recipe.mark === "benediction" || recipe.mark === "dive" || recipe.mark === "icon" || recipe.mark === "mirrorswap" ? null : recipe.mark === "fragment" ? (
+          recipe.mark === "rift" || recipe.mark === "tether" || recipe.mark === "benediction" || recipe.mark === "dive" || recipe.mark === "icon" || recipe.mark === "mirrorswap" || recipe.mark === "survival" ? null : recipe.mark === "signal" ? (
+            <SignalMark key={tile.position} tile={tile} index={index} />
+          ) : recipe.mark === "miniaturize" ? (
+            <MiniaturizeMark key={tile.position} tile={tile} />
+          ) : recipe.mark === "dispatch" ? (
+            <DispatchMark key={tile.position} tile={tile} />
+          ) : recipe.mark === "fragment" ? (
             <FragmentMark key={tile.position} tile={tile} />
           ) : recipe.mark === "breach" ? (
             <BreachMark

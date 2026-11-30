@@ -7,6 +7,7 @@ import { NeedsToFollow } from "@/domains/player/components/NeedsToFollow";
 import { Neighbors } from "@/domains/player/components/Neighbors";
 import { StatusIndicator } from "@/domains/player/components/StatusIndicator";
 import { Breakthrough } from "@/domains/player/components/Breakthrough/Breakthrough";
+import { resolveCardName } from "@/domains/game-shell/components/GameEventPanel/eventFormatting";
 import breakthroughStyles from "@/domains/player/components/Breakthrough/Breakthrough.module.css";
 import { playerName, playerRgb } from "@/domains/strategy/PlayerChip";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
@@ -164,6 +165,20 @@ export function TableBadges({
             strong={false}
             chipClassName={breakthroughStyles.headerChip}
           />
+        </span>
+      )}
+      {(player.skimmedActionCards?.length ?? 0) > 0 && (
+        // Data Skimmer (Ral Nel, RULES.md 62.29): public action cards lying on the breakthrough.
+        <span className={styles.skimmed} aria-label="Action cards on Data Skimmer">
+          <small>On Data Skimmer</small>
+          {player.skimmedActionCards?.map((card, i) => (
+            <Named
+              key={`${card}-${i}`}
+              kind="actionCard"
+              id={card}
+              name={resolveCardName("CARD_PLAY_ACTION_CARD", card)}
+            />
+          ))}
         </span>
       )}
       {votes !== null && (

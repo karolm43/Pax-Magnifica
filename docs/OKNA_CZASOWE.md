@@ -109,7 +109,7 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 
 | Okno | ✅ | ⛔ | Brakujące (⛔) |
 |---|---:|---:|---|
-| `tactical.system_activated` · after | 29 | 1 | Survival Instinct |
+| `tactical.system_activated` · after | 30 | 0 |  |
 | `agenda.revealed` · after | 17 | 0 |  |
 | `combat.round` · start | 16 | 0 |  |
 | `combat` · start | 13 | 0 |  |
@@ -125,7 +125,7 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 | `tactical.system_activated` · when | 6 | 0 |  |
 | `combat.won` · after | 5 | 0 |  |
 | `combat` · end | 5 | 0 |  |
-| `phase` · during [phase=action] | 4 | 1 | Data Skimmer |
+| `phase` · during [phase=action] | 5 | 0 |  |
 | `phase` · start [phase=status] | 3 | 2 | Neural Parasite (Firmament), The Reaping |
 | `turn` · end | 5 | 0 |  |
 | `unit.sustain_damage` · after | 5 | 0 |  |
@@ -143,7 +143,7 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 | `phase` · during [phase=status] | 3 | 0 |  |
 | `phase` · end [phase=strategy] | 3 | 0 |  |
 | `tactical.action` · after | 3 | 0 |  |
-| `tactical.action` · end | 2 | 1 | Miniaturization |
+| `tactical.action` · end | 3 | 0 |  |
 | `tactical.units_committed` · after | 3 | 0 |  |
 | `technology.gained` · when [would] | 3 | 0 |  |
 | `technology.research` · when | 3 | 0 |  |
@@ -177,7 +177,7 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 | `combat.hits_assigned` · before [would] | 1 | 0 |  |
 | `combat.hits_produced` · when | 1 | 0 |  |
 | `combat.retreat` · after | 1 | 0 |  |
-| `combat.retreat` · when | 0 | 1 | Watchful Ojz |
+| `combat.retreat` · when | 1 | 0 |  |
 | `combat.round` · during | 1 | 0 |  |
 | `combat.round` · end | 1 | 0 |  |
 | `combat.step` · after [step=roll_dice] | 1 | 0 |  |
@@ -199,7 +199,7 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 | `phase` · when [phase=status] | 0 | 1 | The Sowing |
 | `planet.exhausted` · when | 0 | 1 | Xxekir Grom |
 | `planet.explored` · when | 1 | 0 |  |
-| `player.last_passed` · after | 0 | 1 | Director Nel |
+| `player.last_passed` · after | 1 | 0 |  |
 | `production.units_produced` · after | 1 | 0 |  |
 | `production.used` · after | 1 | 0 |  |
 | `state.condition` · when | 1 | 0 |  |

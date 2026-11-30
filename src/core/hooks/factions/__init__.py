@@ -27,6 +27,7 @@ from src.core.hooks.factions import (
     naaz,
     nekro,
     nomad,
+    ralnel,
     saar,
     sardakk,
     sol,
@@ -40,7 +41,7 @@ from src.core.hooks.factions import (
 __all__ = [
     "arborec", "argent", "bastion", "cabal", "crimson", "deepwrought", "empyrean", "ghost",
     "hacan", "jolnar", "keleres", "l1z1x", "letnev", "mahact", "mentak", "muaat",
-    "naalu", "naaz", "nekro", "nomad",
+    "naalu", "naaz", "nekro", "nomad", "ralnel",
     "saar", "sardakk",
     "sol", "titans",
     "winnu", "xxcha", "yin", "yssaril",

@@ -597,6 +597,9 @@ class PlayerState(BaseModel):
     # Ships on Homesick Phantom's card (RULES.md 62.28): {base_type: count}, public; they are not
     # in the player's reinforcements.
     hero_ships: dict[str, int] = Field(default_factory=dict)
+    # Action cards lying on Data Skimmer (RULES.md 62.29): public, NOT in the discard pile
+    # (F_ral_nel data-skimmer/3), not in the hand. Only ``card_draw`` puts cards here.
+    skimmed_action_cards: list[str] = Field(default_factory=list)
 
     victory_points: int = 0
     trade_goods: int = 0

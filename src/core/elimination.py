@@ -182,6 +182,8 @@ def eliminate(state: GameState, registry: StaticDataRegistry, player_id: str) ->
     _settle_notes(state, registry, player_id)
     _discard_agendas(state, player_id)
     card_draw.discard_chosen_action_cards(state, player_id, list(player.private.action_cards))
+    # Data Skimmer returns to the box; the cards on it are discarded (F_ral_nel data-skimmer/4).
+    card_draw.take_skimmed(state, player_id, None)
     secrets = [
         *player.private.secret_objectives, *player.scored_secrets,
         *player.private.secret_candidates,

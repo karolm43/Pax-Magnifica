@@ -1456,6 +1456,77 @@ function describeFact(
         ),
       };
     }
+    case "skimmed": {
+      // Data Skimmer (Ral Nel, RULES.md 62.29): a discarded card went onto the breakthrough.
+      const card = <Named kind="actionCard" id={fact.value ?? ""} name={resolveCardName("CARD_PLAY_ACTION_CARD", fact.value ?? "")} />;
+      return {
+        key,
+        tone: "card",
+        text: (
+          <>
+            {card}
+            {fact.detail ? <> of {name(ctx, fact.detail)}</> : null} went onto Data Skimmer of{" "}
+            {name(ctx, fact.player_id ?? null)} instead of the discard pile
+          </>
+        ),
+      };
+    }
+    case "survival_instinct": {
+      // Survival Instinct: ships moved into the active system from an adjacent one.
+      const system = (position: string) => (
+        <Named kind="system" id={position} name={ctx.systemName(position)} systemText={ctx.systemHint(position)} />
+      );
+      const count = delta || 1;
+      return {
+        key,
+        tone: "info",
+        text: (
+          <>
+            {prefix}Survival Instinct: {count} {count === 1 ? "ship" : "ships"} moved from{" "}
+            {system(fact.detail ?? "")} into {system(fact.value ?? "")}
+          </>
+        ),
+      };
+    }
+    case "structures_landed": {
+      // Miniaturization (from the space area) / Nano-Link Permit (from an adjacent system).
+      const count = delta || 1;
+      const from = fact.detail && fact.detail !== "space" ? fact.detail : null;
+      return {
+        key,
+        tone: "info",
+        text: (
+          <>
+            {prefix}
+            {count} {count === 1 ? "structure" : "structures"} placed onto{" "}
+            <Named kind="planet" id={fact.value ?? ""} name={resolvePlanetName(fact.value ?? "")} />
+            {from ? (
+              <>
+                {" "}from{" "}
+                <Named kind="system" id={from} name={ctx.systemName(from)} systemText={ctx.systemHint(from)} />
+              </>
+            ) : (
+              " from its space area"
+            )}
+          </>
+        ),
+      };
+    }
+    case "last_dispatch": {
+      // Last Dispatch: the retreating flagship destroyed a ship without SUSTAIN DAMAGE.
+      const where = fact.position ?? "";
+      return {
+        key,
+        tone: "bad",
+        text: (
+          <>
+            {prefix}Last Dispatch destroyed {resolveUnitName(fact.value ?? "")}
+            {fact.detail ? <> of {name(ctx, fact.detail)}</> : null} in{" "}
+            <Named kind="system" id={where} name={ctx.systemName(where)} systemText={ctx.systemHint(where)} />
+          </>
+        ),
+      };
+    }
     case "planet_destroyed": {
       // Stellar Converter / The Silver Flame: the destroyed planet token lies there now.
       const planet = fact.value ?? "";

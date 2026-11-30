@@ -944,3 +944,44 @@ def test_crimson_facts_breaches_sundered_swap() -> None:
     from src.core.hooks.factions import crimson
 
     assert crimson.SWAP_AREAS == activity.SWAP_EFFECT
+
+
+def test_ralnel_facts_survival_landings_dispatch_skimmer() -> None:
+    """Ral Nel (RULES.md 62.29): Survival Instinct moves, structures landed, Last Dispatch and a
+    card that went onto Data Skimmer instead of the discard pile (played by its owner)."""
+    from src.core import active_effects, activity
+    from src.core.game_events import Duration
+    from src.core.game_state import GameState, PlayerState
+
+    before = GameState(players={
+        "p1": PlayerState(player_id="p1", faction="ralnel"), "p2": PlayerState(player_id="p2"),
+    })
+    before.players["p2"].private.action_cards = ["sabo1"]
+    after = before.clone()
+    active_effects.add_effect(after, activity.SURVIVAL_EFFECT, Duration.TURN, owner="p1",
+                              data={"moves": [["103", "102", 2]], "silent": True})
+    active_effects.add_effect(after, activity.LANDED_EFFECT, Duration.TURN, owner="p1",
+                              data={"landings": [["space", "vefutii", "102", 1]], "silent": True})
+    active_effects.add_effect(after, activity.DISPATCH_EFFECT, Duration.TURN, owner="p1",
+                              data={"unit": "cruiser", "victim": "p2", "position": "104",
+                                    "silent": True})
+    found = {f.type: f for f in activity._ralnel_facts(before, after)}
+    survival = found["survival_instinct"]
+    assert (survival.value, survival.detail, survival.delta) == ("102", "103", 2)
+    landed = found["structures_landed"]
+    assert (landed.value, landed.position, landed.detail, landed.delta) == (
+        "vefutii", "102", "space", 1,
+    )
+    dispatch = found["last_dispatch"]
+    assert (dispatch.value, dispatch.detail, dispatch.position) == ("cruiser", "p2", "104")
+    played = before.clone()
+    played.players["p2"].private.action_cards = []
+    played.players["p1"].skimmed_action_cards = ["sabo1"]
+    cards = [(f.type, f.player_id, f.value, f.detail) for f in public_card_facts(before, played)]
+    assert ("action_card", "p2", "sabo1", None) in cards
+    assert ("skimmed", "p1", "sabo1", "p2") in cards
+    # The faction module records its moves under the key ``activity`` reads.
+    from src.core.hooks.factions import ralnel
+
+    assert ralnel.ALARUM_USES != activity.SURVIVAL_EFFECT  # distinct effect keys
+    assert "SURVIVAL_EFFECT" in vars(ralnel)

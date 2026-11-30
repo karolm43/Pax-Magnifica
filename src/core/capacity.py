@@ -14,7 +14,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from src.core import floating_structures, timing, unit_ops
+from src.core import floating_structures, timing, unit_abilities, unit_ops
 from src.core.combat import resolve_unit_variant
 from src.core.game_state import CombatStep, GameState, WindowType
 from src.core.neutral import NEUTRAL_PLAYER_ID
@@ -131,6 +131,8 @@ def capacity_report(
         capacity, used, cost, name = _variant_value(registry, faction, techs, base_type)
         if floating_structures.ground_ship_in_fleet_pool(state, player_id, base_type):
             continue  # Eidolon Maximum w puli floty (wybór gracza, RULES.md 62.15)
+        if unit_abilities.zone_lost(state, player_id, base_type, "space"):
+            continue  # Miniaturization: a space dock in a space area gives no room (62.29)
         if base_type in CARGO_TYPES:
             report.cargo[base_type] = count
             report.cost[base_type] = used

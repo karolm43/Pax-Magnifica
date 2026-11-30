@@ -341,6 +341,8 @@ def _hooked_production_value(
     """Wartość PRODUCTION jednostki po hookach MODIFY (tylko jednostki, które produkują)."""
     if value <= 0 or rules_hooks.unit_abilities_lost(state, player_id, base_type):
         return 0 if value > 0 else value  # Articles of War: a mech loses PRODUCTION (51.6)
+    if unit_abilities.zone_lost(state, player_id, base_type, zone):
+        return 0  # Miniaturization: a structure in a space area (RULES.md 62.29)
     return max(
         0,
         rules_hooks.modify(

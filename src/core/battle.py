@@ -472,6 +472,12 @@ def resume_after_triggers(
         return _open_assign(new_state, grid, registry)
     if resume == _RESUME_ROLL:
         combat.step = CombatStep.ROLL  # back at the Roll Dice step (The Thundarian)
+        if any(
+            not side_units(new_state, grid, registry, pid)
+            for pid in (combat.attacker, combat.defender)
+        ):
+            # A side moved all its ships away before the roll (Watchful Ojz - RULES.md 62.29).
+            return _finish_round(new_state, grid, registry)
         return new_state
     if resume == _RESUME_RETREAT:
         # Straty rundy przypisane: ponownie oceń krok Retreat (strona mogła stracić statki).
@@ -2107,6 +2113,10 @@ def announce_retreat(
     if defender_retreats or timing.is_window_complete(new_state):
         new_state = timing.close_window(new_state)
         _combat(new_state).step = CombatStep.ROLL
+        if any(o.event == GameEvent.RETREAT_DECLARED.value for o in new_state.pending_offers):
+            # "When you declare a retreat" decisions (Watchful Ojz, RULES.md 62.29) come first.
+            _combat(new_state).resume = _RESUME_ROLL
+            _combat(new_state).step = CombatStep.TRIGGERS
     return new_state
 
 

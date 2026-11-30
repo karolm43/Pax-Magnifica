@@ -223,6 +223,5 @@
   "C_objectives/turn-their-fleets-to-dust/1": {"na": "Omega rule (RULES.md 41.x, Codex errata): only the Omega version applies - its rulings are tested (test_objective_events / test_objective_rulings)."},
   "C_objectives/turn-their-fleets-to-dust/2": {"na": "Superseded by the Omega version: Direct Hit may score it (turn-their-fleets-to-dust-omega/3, tested) - RULES.md 41.x."},
   "C_objectives/turn-their-fleets-to-dust/3": {"na": "Superseded by the Omega version: fighters left over do not prevent it (turn-their-fleets-to-dust-omega/4, tested) - RULES.md 41.x."},
-  "C_objectives/prove-endurance/2": {"requires": ["faction:ralnel"], "reason": "Unpassing (Ral Nel hero, Director Nel) needs the Ral Nel faction module."},
   "C_objectives/spark-a-rebellion/3": {"na": "The Shard of the Throne law is not in the active agenda deck (Prophecy of Kings replaces it with the relic, which passes on planet control, not on winning a combat) - RULES.md 41.x."}
 }

@@ -52,6 +52,20 @@ def repair_all(state: GameState) -> None:
         system.galvanized_damaged = {}
 
 
+def repair_player(state: GameState, player_id: str) -> int:
+    """Repairs every damaged unit of ONE player (Nanomachines, RULES.md 62.29). Mutates
+    ``state``; returns how many units were repaired."""
+    repaired = 0
+    for system in state.systems.values():
+        for zone in list(system.damaged_units):
+            for base_type in list(system.damaged_units.get(zone, {}).get(player_id, {})):
+                hurt = damaged_count(system, zone, player_id, base_type)
+                if hurt:
+                    repaired += hurt
+                set_damaged(system, zone, player_id, base_type, 0)
+    return repaired
+
+
 def _spent_key(player_id: str, zone: str, base_type: str) -> str:
     return f"{player_id}|{zone}|{base_type}"
 

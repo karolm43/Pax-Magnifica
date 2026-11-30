@@ -94,7 +94,23 @@ export type KeyMoment =
       to: string | null;
       side: "active" | "inactive" | null;
       count: number;
+    }
+  /**
+   * Ral Nel Consortium (RULES.md 62.29): Survival Instinct ships flying in (`from` = the adjacent
+   * system they left), structures landing (Miniaturization / Nano-Link Permit) and Last Dispatch.
+   */
+  | {
+      kind: "ralnel";
+      seq: number;
+      player: string | null;
+      fx: RalNelFx;
+      position: string;
+      from: string | null;
+      count: number;
     };
+
+/** Board effects of the Ral Nel Consortium (`RALNEL_BOARD_FX`). */
+export type RalNelFx = "survival" | "miniaturize" | "dispatch";
 
 /** Board effects of the Crimson Rebellion (`CRIMSON_BOARD_FX`). */
 export type CrimsonFx =
@@ -128,7 +144,9 @@ export type HeroArea = {
    * `keleres_overwing` / `keleres_covenant` / `keleres_archon`: the space combat Overwing Zeta
    * joins / the Keleres home of Erwan's Covenant / Mecatol Rex of Operation Archon (62.25).
    * `bastion_apollo`: the system where Entity 4X41A "Apollo" rolls against rival units (62.27).
-   * `crimson_fragment`: the space combat Fragment Reality brings its ships to (62.28). */
+   * `crimson_fragment`: the space combat Fragment Reality brings its ships to (62.28).
+   * `ralnel_signal`: the Ral Nel home and every system with their units under Signal Intrusion
+   * (62.29). */
   kind:
     | "gain"
     | "loss"
@@ -146,7 +164,8 @@ export type HeroArea = {
     | "keleres_archon"
     | "deepwroughtwave"
     | "bastion_apollo"
-    | "crimson_fragment";
+    | "crimson_fragment"
+    | "ralnel_signal";
 };
 
 /** Rozpoznanie typu lidera (wstrzykiwane — w aplikacji `getLeaderById`). */
@@ -309,6 +328,7 @@ export function momentsForEntry(entry: ActivityEntry, isHero: IsHero): KeyMoment
     }
   }
   if (!godmode) out.push(...crimsonMoments(entry));
+  if (!godmode) out.push(...ralnelMoments(entry));
   // Fracture otwiera scenę: jeśli w jednym wpisie jest kilka momentów (przełom -> rzut 1/10),
   // najpierw przełom, potem Fracture.
   return out.sort((x, y) => order(x) - order(y));
@@ -350,6 +370,22 @@ function crimsonMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
   return out;
 }
 
+/** Board moments of the Ral Nel Consortium (RULES.md 62.29), one per fact. */
+function ralnelMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
+  const out: KeyMoment[] = [];
+  for (const f of a.facts) {
+    const base = { kind: "ralnel" as const, seq, player: f.player_id ?? a.actor_id };
+    if (f.type === "survival_instinct" && f.value) {
+      out.push({ ...base, fx: "survival", position: f.value, from: f.detail ?? null, count: f.delta ?? 1 });
+    } else if (f.type === "structures_landed" && f.position) {
+      out.push({ ...base, fx: "miniaturize", position: f.position, from: null, count: f.delta ?? 1 });
+    } else if (f.type === "last_dispatch" && f.position) {
+      out.push({ ...base, fx: "dispatch", position: f.position, from: null, count: 1 });
+    }
+  }
+  return out;
+}
+
 const AREA_KINDS = new Set([
   "gain",
   "loss",
@@ -368,6 +404,7 @@ const AREA_KINDS = new Set([
   "deepwroughtwave",
   "bastion_apollo",
   "crimson_fragment",
+  "ralnel_signal",
 ]);
 
 /** Void Tether token id (`assets/data/tokens`, backend `faction_tokens.VOID_TETHER`). */

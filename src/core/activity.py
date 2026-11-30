@@ -115,6 +115,12 @@ class ActivityFact(BaseModel):
     # position = system, delta = count), "breach_flipped" (value = the NEW side), "sundered"
     # (player_id = owner of the destroyed units, position = Ahk Creuxx, delta = units),
     # "crimson_swap" (player_id = whose ships, value / detail = the two systems).
+    # Ral Nel (RULES.md 62.29): "skimmed" (an action card went onto Data Skimmer: player_id =
+    # its holder, value = card, detail = the discarding player), "survival_instinct" (ships moved
+    # in: player_id = Ral Nel, value = active system, detail = source system, delta = ships),
+    # "structures_landed" (Miniaturization / Nano-Link: value = planet, position = system, detail =
+    # "space" or the source system, delta = structures), "last_dispatch" (value = destroyed unit
+    # type, detail = its owner, position = system).
     # NOWY skutek gry => dopisz tu fakt i jego opis w ``describeActivity.tsx``.
     type: str
     # Czyj skutek; None dla zdarzeń talii/stołu bez jednego właściciela.
@@ -960,6 +966,42 @@ def _breach_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     return facts
 
 
+# Effects the Ral Nel components leave (``hooks/factions/ralnel``, RULES.md 62.29).
+SURVIVAL_EFFECT = "abilities:survivalinstinct:moves"
+LANDED_EFFECT = "abilities:miniaturization:landed"
+DISPATCH_EFFECT = "units:ralnel_flagship:dispatch"
+
+
+def _ralnel_facts(before: GameState, after: GameState) -> list[ActivityFact]:
+    """Survival Instinct ships flying in, structures landed by Miniaturization / Nano-Link Permit
+    and Last Dispatch's destroyed ship (RULES.md 62.29) - one fact per new effect entry."""
+    facts: list[ActivityFact] = []
+    known = {effect.id for effect in before.active_effects}
+    for effect in after.active_effects:
+        if effect.id in known:
+            continue
+        if effect.key == SURVIVAL_EFFECT:
+            facts.extend(
+                ActivityFact(type="survival_instinct", player_id=effect.owner,
+                             value=str(move[1]), detail=str(move[0]), delta=int(move[2]))
+                for move in effect.data.get("moves") or ()
+            )
+        elif effect.key == LANDED_EFFECT:
+            facts.extend(
+                ActivityFact(type="structures_landed", player_id=effect.owner,
+                             value=str(item[1]), detail=str(item[0]),
+                             position=str(item[2]), delta=int(item[3]))
+                for item in effect.data.get("landings") or ()
+            )
+        elif effect.key == DISPATCH_EFFECT:
+            facts.append(ActivityFact(
+                type="last_dispatch", player_id=effect.owner,
+                value=str(effect.data.get("unit")), detail=str(effect.data.get("victim")),
+                position=str(effect.data.get("position")),
+            ))
+    return facts
+
+
 def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     """Skutki wspólne dla stołu: prawa, przyczepione karty, cele publiczne, żetony, mówca."""
     facts: list[ActivityFact] = []
@@ -998,6 +1040,7 @@ def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     facts.extend(_ocean_facts(before, after))
     facts.extend(_galvanize_facts(before, after))
     facts.extend(_breach_facts(before, after))
+    facts.extend(_ralnel_facts(before, after))
     for objective, scorers in after.objectives.scored.items():
         old_scorers = before.objectives.scored.get(objective, [])
         for pid in set(scorers):
@@ -1190,6 +1233,37 @@ def _reshuffle_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     ]
 
 
+def _skimmed_facts(before: GameState, after: GameState) -> list[ActivityFact]:
+    """Action cards that went onto Data Skimmer instead of the discard pile (RULES.md 62.29):
+    the same "played" / "discarded" fact as the discard pile gives, plus "skimmed" (player_id =
+    the card's holder, value = card, detail = whose card it was)."""
+    facts: list[ActivityFact] = []
+    trace = after.last_action_discard
+    for holder, player in sorted(after.players.items()):
+        old_player = before.players.get(holder)
+        old = list(old_player.skimmed_action_cards) if old_player is not None else []
+        new = list(player.skimmed_action_cards)
+        if len(new) <= len(old) or new[: len(old)] != old:
+            continue
+        added = new[len(old):]
+        discarded = (
+            trace is not None and trace != before.last_action_discard and trace.card in added
+        )
+        for card in added:
+            owner = next(
+                (
+                    pid for pid, was in before.players.items()
+                    if pid in after.players and card in was.private.action_cards
+                    and card not in after.players[pid].private.action_cards
+                ),
+                None,
+            )
+            kind = "action_card_discarded" if discarded else "action_card"
+            facts.append(ActivityFact(type=kind, player_id=owner, value=card))
+            facts.append(ActivityFact(type="skimmed", player_id=holder, value=card, detail=owner))
+    return facts
+
+
 def public_card_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     """Karty i cele JAWNE, które zmieniły się między migawkami.
 
@@ -1226,6 +1300,7 @@ def public_card_facts(before: GameState, after: GameState) -> list[ActivityFact]
             kind = "action_card_discarded" if discarded else "action_card"
             facts.append(ActivityFact(type=kind, player_id=owner, value=card))
     facts.extend(taken)
+    facts.extend(_skimmed_facts(before, after))
 
     # Action cards a player chose to reveal from their hand (public: R_action_cards/notes/3).
     reveal = after.action_card_reveal

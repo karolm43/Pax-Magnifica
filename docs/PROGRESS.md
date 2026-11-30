@@ -39,215 +39,6 @@ Older, completed blocks (Phase 1 → B17 Nekro, 2026-11-28) are in `PROGRESS_ARC
 > Full history of completed blocks with details: `PROGRESS_ARCHIWUM.md`.
 
 
-## Contradictions with tirules, batch 4: reaction timing (2026-11-29)
-
-- Reflective Shielding: playable after any Sustain Damage in combat, also once the opponent already assigned — the
-  hits are assigned immediately (C_action_cards reflective-shielding/2; R53).
-- Assault Cannon: a player facing it may use ONE start-of-combat ability before it; their other start-of-combat
-  offers are parked and offered again after the Assault Cannon stage (`core/combat_start_offers.py`; R56).
-- Trade Agreement: "when ... replenishes" happens at the moment — each replenishment gets a protective pause and the
-  window ends with it; the replenished player cannot trade during that pause (R61, R54.10).
-- REACTION window interleaving: after resolving an ability a player with more optional offers goes to the back of the
-  queue (`triggers._advance_window(resolved=True)`; R54.7a, R_abilities notes/8.1).
-- `docs/ASSUMPTIONS_SPRZECZNOSCI.md`: no open contradictions left.
-
-## Move Ships: unit picker beside the source system (2026-11-29)
-
-- Clicking a glowing source system opens a compact bar right next to the hex (`domains/movement/MoveUnitPicker.tsx`,
-  mounted in `MapRenderLayer`, counter-scaled to constant screen size): one square card per ship type and per
-  fighter / ground force stack in that system (planet name under planet units), `selected/available` counter,
-  click +1 (wraps), right-click -1, Shift = all, inline × clears. Nothing is selected on open.
-- "Add" stages the leg into the flight plan (route + count on the map); ×, Escape or a click away (not a map pan,
-  glowing target or window) drops the unstaged leg — the flight plan is untouched.
-- The picker and the tactical window's leg editor (`MoveRouteBox`) edit the same draft through `useLegEditor`; the
-  Ion Storm wormhole choice moved into `MoveDraft.ionStormToken` (kept when a staged leg is reopened).
-- Tests: `MoveUnitPicker.test.tsx`. Frontend only.
-
-## Reaction windows: bluff auto-pass actually closes early (2026-11-29)
-
-- Bug: with Quick windows + bluff range (default for UI games) the server set a private early close
-  (`closes_after`), but clients asked for `release` only when the full public countdown hit zero, so every window
-  ran its full 20 s. `useWindowCountdown` now takes `probe` and asks once per second while `bluffProbe(state)`
-  (both banners: protective pause and Sabotage window); the server still decides (`expired`). Not while frozen.
-- Auto-passed players now read "You've passed (the engine passes for you when no card in your hand can react
-  here)" instead of a bare "not reacting" — the Pass button is shown only to players who hold a playable card (54.11).
-- Tests: `useWindowCountdown.test.ts`, `ReactionPauseBanner.test.tsx`. Frontend only (R54.13 note).
-
-## Decision forms: "A or B" branches, dependent fields; decluttered hand + DecisionCenter (2026-11-29)
-
-- Schema (`core/offer_inputs`, R56.5b): `exclusive_group` (one decision, exactly one branch answered, no
-  "Do not ..." options) and `when_in` / `when_not_in` (field hidden, unvalidated and unsent until an earlier answer
-  matches). Playability gate (`has_legal_answer`, also action cards), bots (`minimal_params`, `param_variants`) and
-  the UI (`activeInputs` / `exclusiveSiblings`, "or" divider in `DecisionFields`) read the same structure.
-- Audit: `scripts/audit_offer_inputs.py` -> `docs/AUDIT_OFFER_INPUTS.md` (293 input functions, 288 executed on
-  synthetic games). Fixed: Brilliance (exclusive), I48S, Rearmament Agreement, Awaken, N'orr Supremacy (`when`),
-  JR-XS455-O (per chosen player placement + payment widget), Al'raith Ix Ianovar (two map picks instead of
-  4 from/to fields; ✅ User decision (2026-11-30): identical tokens -> two separate map picks, pairing irrelevant), Reparations (field per taker),
-  Rescue (`unit_at`), Military Support (planet `ref`).
-- UI: hand cards = compact chips (2-line name, category edge, playable / locked / reaction state, no pulse),
-  quick-play popover without lore (behind "Phase & lore"); DecisionCenter hidden when idle, "Required" on top,
-  "Optional" (reactions, available now) collapsible (`DecisionColumn`); DecisionFrame clamps text over 160 chars
-  to 2 lines, notes collapsed. `describeOption` no longer turns a plain value ("reinforcements") into a card.
-- Tests: `test_offer_inputs_structure.py`, per-form tests next to each component, `useActionCard.test.ts`,
-  `DecisionFields.test.tsx`, `DecisionFrame.test.tsx`, `DecisionColumn.test.tsx`, `HandCard.test.tsx`; `/dev/ui`
-  section "Decision Center & Hand".
-
-## Binding deals: deal terms on the transaction table (RULES.md 47.7, 2026-11-29)
-
-- `core/deals.py`: `TransactionSide.deal_terms` = what a side commits to do RIGHT NOW (R_deals: only terms that
-  can be resolved immediately are binding). Validated by a dry run on a clone when placed; performed atomically,
-  before the component exchange, when both sides are Ready (failure aborts everything). Terms-only tables need no
-  neighbors / turn / phase (R_deals 1). Kinds via `deals.register_term`: `promissory` (core: play a note already in
-  hand with agreed params, e.g. Creuss IFF token placement) and `sleeper` (Titans hook: Slumberstate permission
-  on a named planet). `NON_BINDING` kinds (action card, Pillage waiver, passage, future) are rejected with the
-  ruling as reason. ⏸ Deferred to the AI bot stage (user decision 2026-11-30, `docs/bot/PLAN.md` B10): bots never commit to a term (`bot_accepts`).
-- API: `deal_terms` on `TransactionSideRequest` / `dealTerms` on the side view. No UI editor yet (API only).
-- Rulings: R_deals audited (removed from `rulings_debt.json`, `GENERAL_DEBT_LIMIT` 91); resolved
-  `F_ul/slumberstate-computing/3.1`, `F_creuss/creuss-iff/2`, `F_jol_nar/research-agreement/3`,
-  `F_mentak/pillage/6.1`, `R_movement/notes/7`; `C_action_cards/lie-in-wait/1` stays `na` (new reason). Gaps:
-  R_deals notes 3.2 / 3.4 (no Space Cannon / vote terms), 3.3 (conflicts with the 47.4 user decision - open).
-- Tests: `rulings_general/test_rulings_deals.py`, `test_titans.py` (deal sleeper), `test_flows_ghost.py` (IFF via API).
-
-## Coexistence control hand-off (RULES.md 40.1 I7b, 23, 2026-11-29)
-
-- `control.settle_planet` (called from `unit_ops.take_units` whenever units leave a planet): a controller with no
-  ground forces/structures left on a planet where other players have units loses it to the first of them in
-  ability-resolution order (`control.successor` = `triggers.resolution_order`), planet gained exhausted. Immediate
-  outside an invasion; during an invasion of that system deferred to the end of Establish Control
-  (`control.settle_system`, skipping planets pending an exploration gain) and re-checked in `clear_invasion`.
-  `settle=False` on `take_units`/`remove_units`/`transfer_units` for multi-type moves (Pride of Kenara settles once).
-- `coexistence.choose` on the controller's own planet (notes 2.2 / 7.3): control passes to another player with units
-  (deferred to Establish Control during an invasion; alone again = retains control, stops coexisting).
-  `peaceful` now includes such a pending controller; `set_planet_control` drops the new owner from the list.
-- Behaviour change: Pride of Kenara on a planet with coexisting units - after the Hacan units leave, the receiver
-  (no units there) loses the planet to the coexisting player (F_hacan pride-of-kenara 4 "before coexistence would
-  end"; test updated). ✅ User decision (2026-11-30): "next coexisting player" = first candidate in resolution order.
-- Rulings: R_coexistence notes 2.2, 7, 7.1, 7.3, 7.4 closed; R_control audited (removed from `rulings_debt.json`,
-  `GENERAL_DEBT_LIMIT` 90; rules-reference/7 and notes/1 `na` - control tokens are derived from `planet_owners`).
-- Tests: `rulings_general/test_rulings_r_control.py`, `test_coexistence.py`, `factions/test_rulings_hacan.py`,
-  `factions/test_hacan.py`.
-
-## Objectives: only ships count as ships (RULES.md 41.4, 2026-11-29)
-
-- Bug: `objective_progress.View.ships_in` / `non_fighter_ships_in` summed everything in `space_units`, so
-  ground forces carried in the space area and a Saar Floating Factory were counted as ships (Raise a Fleet showed
-  e.g. 8/5). Now both go through `ship_roles.space_ships` (also counts Eidolon Maximum on a planet,
-  F_naaz_rokha eidolon-maximum 2.2). Affects Raise a Fleet, Command an Armada, Intimidate Council, Control the
-  Region, Threaten Enemies, Learn the Secrets of the Cosmos, Become the Gatekeeper, Occupy the Seat of the Empire,
-  Cut Supply Lines.
-- Cut Supply Lines also counts another player's Floating Factory (space dock in the space area).
-- Audit of the remaining evaluators against card texts + C_objectives: no other mismatch found.
-- Tests: `test_objective_progress.py` (C_objectives control-the-region 1-2, intimidate-council 2,
-  become-the-gatekeeper 2).
-
-## Enigmatic Device relic + C_objectives audit (RULES.md 41.x, 59, 2026-11-29)
-
-- Relic `enigmaticdevice` (AsyncTI4 fake relic, same text as exploration `ed1/ed2`): ACTION from the Relics tab -
-  purge, then the shared research window (6 resources, technology in `TechnologyOverlay`; `research_offer`
-  decision `enigmatic_device_relic`), blocked below 6 available resources. `relic_actions._ACTION_HEADER` now also
-  matches `ACTION:` after a sentence. Hook coverage: relics 24/24.
-- C_objectives audited (removed from `rulings_debt.json`, `GENERAL_DEBT_LIMIT` 89); fixes:
-  objective home systems via `board_graph.home_positions*` (Creuss Gate is not a home, Creuss tile is) in
-  `objective_progress.View`, Darken the Skies and Become a Martyr; Become a Martyr in an eliminated player's home
-  and not when the loss eliminates the player; Terraform attached to a planet = note in that planet owner's play
-  area (Betray a Friend, Strengthen Bonds); Make an Example via Harrow (`ActiveCombat.round_end_bombardment`,
-  new field - restart the backend); Van Hauge / Direct Hit vs Space Cannon credit their owner (`destroyed_by`)
-  for Turn Their Fleets to Dust Ω.
-- Statuses: 7/8-player "Ring 3" edge (gap), Prove Endurance unpass (requires Ral Nel), Ω-superseded and
-  timing-by-construction points (`na`).
-- Tests: `test_objective_rulings.py` (new), `test_frontier_cards.py`, marks in `test_objective_events.py`,
-  `test_objective_progress.py`, `factions/test_{nekro,naaz,ghost,saar}.py`.
-
-## Nekro engine gaps: The Alastor, Singularity mid-window, Valefar edge cases (RULES.md 62.24, 66.2, 2026-11-29)
-
-- The Alastor: structures that are ground forces (copied Hel Titan II PDS) can fight from their planets;
-  chosen ground forces (space area or planet) blockade floating docks and capturers' docks
-  (`ship_roles.has_chosen_ground_ships`; F_saar floating-factory 14.1).
-- Immediate elimination after a player's own hit assignment in a space combat (`battle.eliminate_in_combat`,
-  shared with Strike Wing Alpha II); kill objectives of the same simultaneous Assign Hits step are deferred
-  for a player still to assign (`ActiveCombat.assigning_losses` / `deferred_scores`, `assigned` in the
-  UNIT_DESTROYED context); Direct Hit kills score at once and a win beats the elimination.
-- REACTION windows keep their event context (`TimingWindow.event_ctx`); `triggers.offer_new_source` offers a
-  technology / Valefar copy gained inside the open window (Singularity -> Dimensional Splicer).
-- Infantry upgrade cards: only the card in effect rolls/returns (`technologies_passive.card_in_effect`), one
-  on-card pool per player (Crimson Legionnaire II moved onto `PlayerState.infantry_ii_on_card`), settled on
-  copy/loss (`technology.settle_card_infantry`); Singularity Infantry II: no roll for same-step losses, a
-  retroactive roll after a Direct Hit trigger.
-- Floating Factory II + Vortex: captured units return before the blockaded dock dies
-  (`capture.release_to_blockaders`); losing a copied FF II lands docks (`technology.land_stranded_docks`, map
-  decision `nekro_docks_land` when ambiguous).
-- Stalemate (`core/battle_stalemate.py`, new MODIFY point `combat.round_repairs` for Duranium Armor): the
-  attacker must retreat or destroys its units - detection confirmed as implemented, ✅ User decision (2026-11-30) (RULES.md 62.24).
-- New state fields (`TimingWindow.event_ctx`, `ActiveCombat.assigning_losses` / `deferred_scores`) - restart
-  the backend. Tests: `factions/test_rulings_nekro.py` (14 rulings, statuses removed from `rulings_status.json`).
-
-## Nothing silent: public card reveals, automatic scores, deal-term editor, status step 3 (RULES.md 41, 47.7, 53, 2026-11-29)
-
-- Public card reveals resolved by the engine: new `core/card_reveal.py` + `GameState.card_reveal`
-  (`CardReveal`/`RevealedCard`: card, deck, outcome, `<kind>:<id>` source). Archaeological Expedition records the
-  3 revealed cards and the fate of each (relic fragment gained / discarded). Activity: `card_revealed` facts (+
-  `card_reveal_source`); a fragment gained that way is not told twice. UI: `CardRevealBanner` (in
-  `NotificationArea`, for every player incl. the one who revealed) shows the cards face up (`CardFace` from
-  `ExplorationOverlay`) with their fate in English; feed text "revealed X — gained as a relic fragment".
-- Automatic secret objectives (`objective_events`): Activity `secret_scored` carries detail `auto`; the feed says
-  "scored secret X automatically (its condition was just met)" and the toast reaches everyone incl. the scorer
-  (`ActivityToasts.shouldToast`, also for `card_revealed`). Turning it into a Score / Not now decision is OPEN
-  (RULES.md 41.5 - such a prompt would reveal the hand, 43.4).
-- Status step 3 (R_status_phase notes/2): when the deck runs short and a player dealt its last cards is over the
-  hand limit, the reshuffle waits (`StatusPhaseState.deferred_draws`, `status_phase.resume_draws` from
-  `hand_limit.discard_excess`); steps 6–7 wait too. Panel notice "Action card deck ran out"; the fleet-pool notice
-  names systems instead of positions. Fleet pool in step 5 and the hand limit were already enforced - R41 updated.
-- Binding deal terms UI (RULES.md 47.7): `deals.term_offers` / `register_term_offers` (promissory notes that pass
-  the dry run; Slumberstate sleeper with map targets) → `TransactionTableView.dealTermOffers`; `TradingTable`
-  "Binding deal terms" editor (toggle / planet picked on the map), `TradeSummary` shows each term in English.
-  Fix: the table API now carries `relics` / `secret_objectives` (relics picked in the UI were silently dropped).
-- Rulings: `R_adjacency/rules-reference/4` closed (hyperlane tests), `R_deals/notes/3.3` = user decision (47.4
-  stays, `na`), `R_status_phase/notes/2` tested.
-- New state fields (`card_reveal`, `status.deferred_draws`) and view fields - restart the backend.
-- Tests: `test_action_cards_economy.py`, `test_objective_events.py`, `test_status_phase.py`, `test_transaction.py`,
-  `rulings_general/test_rulings_{deals,hyperlanes}.py`, `factions/test_titans.py`; vitest `CardRevealBanner`,
-  `ActivityToasts.auto`, `dealTerms`.
-
-## 2026-11-29 — R_abilities windows & "cannot", Ring 3 board edge, Watcher research (RULES.md 2, 41.4, 53, 54.16)
-
-- "Cannot" arbiter (R_abilities rules-reference/6, 6.1): `rules_hooks.register_cannot` + `cannot_verdict` /
-  `cannot_allows` — claims of every player, absolute over PERMIT, persistent > one-time, enabling > cancel. First
-  point `action_cards.resolves`: Black Market Dealings "cannot be canceled" → no hold window (`card_hold`).
-- REACTION window: declined offers wait in `GameState.declined_offers` and come back when another player resolves
-  an ability in the same window (notes/8.4); Alice/Bob/Cheng interleaving tested (8.2); an ability still resolving
-  is skipped by nested `fire` (`triggers._RESOLVING`, notes/7). "A player" audit over all card forms (notes/5) —
-  fixed Confusing Legal Text (may choose yourself).
-- Board edge designation (R_hyperlanes notes/1.2): `GameState.board_edge_ring` (`/game/new` `board_edge_ring`) →
-  `core/board_edge` → `HexGrid.is_edge`; closes Control the Borderlands / Populate the Outer Rim 6.2.
-- Technology Rider picks the technology in the research window after a correct prediction (F_empyrean watcher/6;
-  the other Research cards already deferred).
-- Rulings closed: R_abilities rules-reference/6, 6.1, notes/5, 7, 8.2, 8.4; R_hyperlanes notes/1.2; F_empyrean
-  watcher/6; C_objectives control-the-borderlands/6.2, populate-the-outer-rim/6.2.
-- New state/request fields (`declined_offers`, `board_edge_ring`) — restart the backend.
-- Tests: `rulings_general/test_rulings_r_abilities_windows.py`, `rulings_general/test_rulings_board_edge.py`,
-  updated `test_triggers.py`, `test_rulings_r_abilities_coex.py`, `test_rulings_ac_agenda_riders.py`,
-  `test_reactions_agenda.py`, `factions/test_empyrean.py`.
-
-## 2026-11-29 — Window frame audit: controls in custom headers, no dead side strip (frontend)
-
-- Root cause (Leadership and every strategy-card window): an untitled `ds/Modal` with window controls
-  (`AppModal minimizable` + `withCloseButton={false}`) floated "−" in the corner and reserved
-  `padding + 58px` down the WHOLE right side of the body, while the card view (`PromptShell`) drew its own
-  header — a dead strip beside the content and a "−" detached from the header row.
-- Fix: `ds/overlays` `WindowControlsHost` + `<WindowControls />`. A custom header (`PromptShell`, embedded
-  `DecisionFrame`) hosts the window's "−"/"×" in its row; without a host the window shows a slim controls row
-  above the body (never a side strip). Untitled floating windows drag by the body (now also `ComponentUseModal`).
-- `PromptDock` uses the same host (no extra bar above the card header) and the shared `MinimizeButton` from
-  `AppModal` (was an unstyled native button).
-- Same bug in: `StrategyPrimaryStepModal` (all modal-mode primaries: Leadership, Diplomacy, Politics,
-  Construction, Trade, Warfare, Imperial), `SecondaryDecisionModal` with a card view (Leadership, Diplomacy,
-  Imperial secondaries); `PromptDock` (Diplomacy/Construction/Warfare dock steps, Construction secondary) had
-  the extra "−" bar.
-- `/dev/ui` gallery: "Strategy primary — Leadership", "Strategy dock — PromptDock", "Embedded + minimizable".
-  Playwright audit of every gallery window at 1280×720 and 1920×1080: no dead strip, no horizontal overflow,
-  nothing off screen.
-- Tests: vitest `ds/overlays.test.tsx` (controls in custom header / fallback row / titled window); e2e 8/8.
-
 ## Audit fixes: rulings CLI, English coverage report, httpx2 (2026-11-30)
 
 - `uv run python -m tests.rulings` no longer crashes with a raw `KeyError` on unknown input: `--help`/no args
@@ -513,3 +304,33 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
   Mendosa)", `offers._proxy_name`; also on a deal sold by the Yssaril).
 - Tests (`tests/test_cooperative.py`): `ask` / `standing` hook agent (Mendosa), window-use component agent
   (Carth, both modes), Ssruu used directly still exhausts Ssruu, offer naming.
+
+## B25 Ral Nel Consortium (2026-11-30, RULES.md 62.29)
+
+- **hooks/factions/ralnel.py**: every component. Survival Instinct (another player's activation:
+  up to 2 ships from adjacent systems without the Ral Nel's token, `core/direct_move`), Miniaturization
+  (end-of-tactical-action landing on a planet on the map), Nanomachines (3 modes, PDS from the board
+  when reinforcements are empty), Linkship I/II, Last Dispatch, Alarum (per mech, arrivals cannot
+  use it that round), Kan Kip Rel (cooperative pull: the receiver may be named up front or chosen
+  after the draw), Watchful Ojz (+ "last to pass" unlock), Director Nel, Nano-Link Permit, Data Skimmer.
+- **New central points**: PERMIT `movement.structures_transported` (structures ride any ship at 0
+  capacity in `move_fleet` / `route_cargo`; a rift that kills every ship drops them too), PERMIT
+  `units.zone_abilities_lost` (`unit_abilities.zone_lost`: SPACE CANNON, PRODUCTION, dock capacity),
+  FORBID `space_cannon.borrowed` (`space_cannon.borrowed_shooters` in Space Cannon Offense and the range
+  lens; `SpaceCannonShooter.borrowed`), PERMIT `action_cards.skimmed` (`card_draw._to_discard` - the ONE
+  landing place of discarded action cards; `give_action_card`, `take_skimmed`),
+  `PlayerState.skimmed_action_cards` (web-data `skimmedActionCards`, chips beside the breakthrough),
+  `damage.repair_player`, `floating_structures.space_structures` (blockaded structures in space die).
+- **Combat**: after a retreat announcement with pending decisions the combat waits in `TRIGGERS`
+  (resume ROLL); a side left without ships before the roll ends the combat.
+- **Fix**: Director Nel on the Ral Nel's own pass keeps that pass as the turn's action (End turn works).
+- **Activity / FX**: facts `survival_instinct`, `structures_landed`, `last_dispatch`, `skimmed` (also
+  "played"/"discarded" for skimmed cards; hold-rewind sees them); board FX `signal` (hero, area
+  `ralnel_signal`), `survival`, `miniaturize`, `dispatch` (`RalNelFxMarks.tsx`, captions, sounds).
+- **Rulings contract**: `ralnel` -> `F_ral_nel.md` added to `tests/rulings.py` (33 rulings were skipped);
+  `C_objectives/prove-endurance/2` now tested.
+- Tests: `test_ralnel.py` (35), `test_flows_ralnel.py` (12), `test_activity.py`, frontend `ralnelFx`,
+  `RalNelFxMarks`, `describeActivity.ralnel`. Open ⚠️ ASSUMPTIONS listed in R62.md 62.29.
+- Pre-existing, not touched: `test_rulings_entropic_scar::test_deploy_cannot_place_in_scar` (message
+  changed in B24) and `test_central_points` (keleres.py:590 from a parallel session).
+

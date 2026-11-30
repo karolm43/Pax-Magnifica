@@ -500,6 +500,22 @@ POINT_UNIT_ABILITIES_LOST = "units.abilities_lost"
 # PERMIT -> the player can DEPLOY units straight from reinforcements in the Commit Ground Forces
 # step, so the invasion opens even with nothing to land (Revenant; ctx: ``position``).
 POINT_INVASION_DEPLOY_COMMIT = "invasion.deploy_commit"
+# PERMIT -> any of the player's moving ships may transport the player's structures (PDS, space
+# dock), needing and using no capacity (Miniaturization, RULES.md 62.29) - ``movement.move_fleet``.
+POINT_MOVEMENT_STRUCTURES_TRANSPORTED = "movement.structures_transported"
+# PERMIT -> the player's units of ``ctx["base_type"]`` in zone ``ctx["zone"]`` ("space" / planet)
+# have no unit abilities there (Miniaturization: structures in a space area) - the ONE reader is
+# ``core/unit_abilities.zone_lost``.
+POINT_UNIT_ZONE_ABILITIES_LOST = "units.zone_abilities_lost"
+# FORBID -> ``"<base_type>:<once|each>"``: the player's ships of that type in the active system use
+# the SPACE CANNON of the player's structures in their space area in Space Cannon Offense; "once" =
+# each structure is triggered by one ship, "each" = every ship may use the same structure
+# (Linkship I / II, RULES.md 62.29) - the ONE reader is ``space_cannon.borrowed_shooters``.
+POINT_SPACE_CANNON_BORROWED = "space_cannon.borrowed"
+# PERMIT -> asked of every OTHER player when ``ctx["discarder"]`` would discard action cards: the
+# cards go onto that player's component instead of the discard pile (Data Skimmer, RULES.md
+# 62.29) - the ONE reader is ``card_draw``.
+POINT_ACTION_CARDS_SKIMMED = "action_cards.skimmed"
 SOURCE_FACTION = "faction"
 SOURCE_TECHNOLOGY = "technology"
 SOURCE_AGENDA = "agenda"  # prawo w grze (decks.agenda_laws) - obowiązuje KAŻDEGO gracza

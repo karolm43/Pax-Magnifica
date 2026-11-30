@@ -135,3 +135,16 @@
   display: inline-flex;
   max-width: 220px;
 }
+
+/* Data Skimmer (Ral Nel): the cards lying on the breakthrough. */
+.skimmed {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  max-width: 320px;
+}
+
+.skimmed small {
+  opacity: 0.7;
+}

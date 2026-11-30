@@ -74,11 +74,14 @@ class SpaceCannonShooter:
     deep: bool  # wariant ma deepSpaceCannon (może strzelać z systemu sąsiedniego)
     remote: bool = False  # strzela z systemu SĄSIEDNIEGO do aktywnego
     galvanized: int = 0  # galvanized units: 1 additional die each (RULES.md 62.27)
+    # Ships using the SPACE CANNON of a structure (Linkship, RULES.md 62.29): that structure's type.
+    borrowed: str = ""
 
     @property
     def key(self) -> str:
         """Identyfikator grupy (właściciel|system|strefa|typ) - wybór jednostki Plasma Scoring."""
-        return f"{self.player_id}|{self.position}|{self.zone}|{self.base_type}"
+        key = f"{self.player_id}|{self.position}|{self.zone}|{self.base_type}"
+        return f"{key}@{self.borrowed}" if self.borrowed else key
 
     @property
     def total_dice(self) -> int:
@@ -158,6 +161,8 @@ def _system_shooters(
             count = by_type[base_type]
             if count <= 0:
                 continue
+            if unit_abilities.zone_lost(state, player_id, base_type, zone):
+                continue  # Miniaturization: a structure in a space area (RULES.md 62.29)
             if base_type == "pds":
                 if pds_off is None:
                     pds_off = pds_disabled(state, player_id)
@@ -285,8 +290,106 @@ def offense_shooters(
             for s in _system_shooters(state, registry, player_id, neighbor)
             if s.deep
         )
-    result.extend(deferred_dock_shooters(state, registry, player_id))
+    deferred = deferred_dock_shooters(state, registry, player_id)
+    result.extend(
+        s for s in deferred if not unit_abilities.zone_lost(state, player_id, s.base_type, s.zone)
+    )
+    result.extend(borrowed_shooters(state, registry, player_id, active, deferred))
     return result
+
+
+def _structure_cannons(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    position: str,
+    deferred: list[SpaceCannonShooter],
+) -> list[tuple[int, int, str, str]]:
+    """``(hit value, dice, structure type, name)`` of each of the player's structures in the space
+    area of ``position`` that has a SPACE CANNON ability a ship may use (Linkship, RULES.md 62.29):
+    the unit's own (data / Articles of War), a granted one (Lightrail Ordnance) or an Experimental
+    Battlestation choice there (F_ral_nel linkship/2). A disabled PDS gives none (Disable)."""
+    system = state.systems.get(position)
+    player = state.players.get(player_id)
+    if system is None or player is None:
+        return []
+    found: list[tuple[int, int, str, str]] = []
+    chosen = {s.base_type: s for s in deferred if s.position == position and s.zone == "space"}
+    for base_type, count in sorted(system.space_units.get(player_id, {}).items()):
+        if count <= 0 or is_space_unit(base_type):
+            continue
+        if base_type == "pds" and pds_disabled(state, player_id):
+            continue
+        unit = rules_hooks.effective_unit(state, player_id, resolve_unit_variant(
+            registry, player.faction, player.technologies, base_type,
+            player.breakthrough_unlocked, player.breakthrough_flipped,
+        ))
+        if unit is None:
+            continue
+        cannon: tuple[int, int] | None = None
+        if unit.space_cannon_hits_on is not None:
+            cannon = (unit.space_cannon_hits_on, unit.space_cannon_die_count or 1)
+        else:
+            cannon = granted_space_cannon(state, player_id, base_type)
+        battlestation = chosen.get(base_type)
+        if battlestation is not None:
+            dock = (battlestation.hits_on, battlestation.dice_per_unit)
+            cannon = dock if cannon is None or dock[0] < cannon[0] else cannon
+        if cannon is not None:
+            found += [(cannon[0], cannon[1], base_type, unit.name)] * count
+    return sorted(found, key=lambda c: (c[0], -c[1]))
+
+
+def borrowed_shooters(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    position: str,
+    deferred: list[SpaceCannonShooter] | None = None,
+) -> list[SpaceCannonShooter]:
+    """Ships in the active system that use the SPACE CANNON of the player's structures in its space
+    area (FORBID ``space_cannon.borrowed`` = ``"<ship type>:<once|each>"`` - Linkship I / II,
+    RULES.md 62.29). Only in their own system (never adjacent - F_ral_nel linkship/1); each ship
+    rolls the structure's dice (linkship/3). "once": each structure serves one ship; "each": every
+    ship may use the same structure. ⚠️ ASSUMPTION: each ship uses the best structure left (lowest
+    hit value, then more dice) - a combat roll set-up, no choice asked."""
+    system = state.systems.get(position)
+    player = state.players.get(player_id)
+    if system is None or player is None or unit_abilities.blocked(
+        state, player_id, position, registry
+    ):
+        return []
+    modes = rules_hooks.forbidden(rules_hooks.POINT_SPACE_CANNON_BORROWED, state, player_id)
+    if not modes:
+        return []
+    cannons = _structure_cannons(state, registry, player_id, position, deferred or [])
+    shooters: list[SpaceCannonShooter] = []
+    for item in sorted(modes):
+        base_type, _, mode = item.partition(":")
+        ships = system.space_units.get(player_id, {}).get(base_type, 0)
+        if ships <= 0 or not cannons:
+            continue
+        uses = cannons[:ships] if mode == "once" else [cannons[0]] * ships
+        unit = resolve_unit_variant(
+            registry, player.faction, player.technologies, base_type,
+            player.breakthrough_unlocked, player.breakthrough_flipped,
+        )
+        if unit is None:
+            continue
+        groups: dict[tuple[int, int, str, str], int] = {}
+        for cannon in uses:
+            groups[cannon] = groups.get(cannon, 0) + 1
+        tokens = galvanize.count(system, "space", player_id, base_type)
+        for (hits_on, dice, structure, name), count in sorted(groups.items()):
+            galvanized = min(tokens, count)
+            tokens -= galvanized
+            shooters.append(SpaceCannonShooter(
+                player_id=player_id, base_type=base_type, unit_id=unit.id,
+                name=f"{unit.name} ({name})", count=count, hits_on=hits_on,
+                dice_per_unit=dice, position=position, zone="space", deep=False,
+                galvanized=galvanized, borrowed=structure,
+            ))
+    return shooters
 
 
 def defer_dock_shot(state: GameState, shooter: SpaceCannonShooter) -> None:
@@ -344,6 +447,7 @@ def coverage(
     for player_id in state.players:
         for position in state.systems:
             found = _system_shooters(state, registry, player_id, position)
+            found += borrowed_shooters(state, registry, player_id, position)  # Linkship
             if found:
                 by_player_pos.setdefault(player_id, {})[position] = found
 

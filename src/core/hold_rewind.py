@@ -80,7 +80,12 @@ def is_irreversible_step(prev: GameState, nxt: GameState) -> str | None:
         ]
         if gained:
             return "A player drew a card"
-    if prev_decks[discard] != next_decks[discard]:
+    skimmed = any(  # Data Skimmer takes discards instead of the pile (RULES.md 62.29)
+        player.skimmed_action_cards
+        != (prev.players[pid].skimmed_action_cards if pid in prev.players else [])
+        for pid, player in nxt.players.items()
+    )
+    if prev_decks[discard] != next_decks[discard] or skimmed:
         return "An action card was played"
     if prev.held_play != nxt.held_play:
         return "A played card is waiting for a response"

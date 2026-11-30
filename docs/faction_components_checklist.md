@@ -561,7 +561,7 @@ Odfiltrowano jednostki bazowe i efekty wyłącznie na siebie. Zaznacz [x] przy w
 ### Jednostki frakcyjne (Flagship / Mech / Unikalne)
 - [ ] **[mech] Viper Hollow** (obsidian_mech) — If this unit was coexisting when this card flipped to this side, gain control of its planet; the other player's units are now coexisting.
 
-## The Ral Nel Consortium (ralnel) [NIEZAIMPLEMENTOWANA]
+## The Ral Nel Consortium (ralnel)
 
 ### Liderzy (Agent / Commander / Hero)
 - [x] **[AGENT] Kan Kip Rel** (ralnelagent) *(propozycja)* — Exhaust this card to draw 2 action cards; give 1 of those cards to another player.

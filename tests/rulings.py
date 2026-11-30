@@ -40,6 +40,7 @@ RULING_ATTR = "__rulings__"
 _RULINGS_FILE = {
     "jolnar": "F_jol_nar", "l1z1x": "F_lizix", "sardakk": "F_norr", "naaz": "F_naaz_rokha",
     "cabal": "F_vuilraith", "titans": "F_ul", "ghost": "F_creuss", "crimson": "F_rebellion",
+    "ralnel": "F_ral_nel",
     "keleresa": "F_keleres", "keleresm": "F_keleres", "keleresx": "F_keleres",
 }
 

@@ -528,6 +528,8 @@ def _build_player_data(
                 "breachTokensReinf": _breach_supply(state, registry, player.player_id),
                 # Ships on Homesick Phantom's card (RULES.md 62.28).
                 "heroShips": {bt: n for bt, n in sorted(player.hero_ships.items()) if n > 0},
+                # Action cards on Data Skimmer (RULES.md 62.29) - public.
+                "skimmedActionCards": list(player.skimmed_action_cards),
                 "exhaustedRelics": [r for r in player.exhausted_relics if r in player.relics],
                 # Karty zdolności legendarnych planet gracza (RULES.md 60): tekst z assetów, rodzaj
                 # (ACTION = przycisk w akcji komponentu, reszta = oferty w oknie decyzji).

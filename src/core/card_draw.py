@@ -93,6 +93,65 @@ def draw_without_event(state: GameState, player_id: str) -> bool:
     return True
 
 
+def skimmer_of(state: GameState, player_id: str) -> str | None:
+    """The player whose component takes ``player_id``'s discarded action cards instead of the
+    discard pile (PERMIT ``action_cards.skimmed`` asked of every OTHER player - Data Skimmer,
+    RULES.md 62.29), or None."""
+    from src.core import rules_hooks  # lokalnie: rules_hooks ładuje moduły hooków
+
+    for other in sorted(state.players):
+        if other != player_id and rules_hooks.permits(
+            rules_hooks.POINT_ACTION_CARDS_SKIMMED, state, other, {"discarder": player_id}
+        ):
+            return other
+    return None
+
+
+def _to_discard(state: GameState, player_id: str, cards: list[str]) -> None:
+    """THE place where discarded action cards land (MUTATES): the discard pile, or a component
+    that takes them instead (Data Skimmer - F_ral_nel data-skimmer/1: played, cancelled, hand
+    limit or any other effect). The discard event fires either way - the cards were discarded."""
+    skimmer = skimmer_of(state, player_id) if cards else None
+    if skimmer is None:
+        state.decks.action_card_discard.extend(cards)
+    else:
+        holder = state.players[skimmer]
+        holder.skimmed_action_cards = [*holder.skimmed_action_cards, *cards]
+
+
+def give_action_card(state: GameState, from_id: str, to_id: str, card_id: str) -> None:
+    """Moves a CHOSEN action card from one hand to another (Kan Kip Rel, RULES.md 62.29).
+
+    Raises:
+        ValueError: The card is not in ``from_id``'s hand.
+    """
+    hand = state.players[from_id].private.action_cards
+    if card_id not in hand:
+        raise ValueError(f"You do not have the action card {card_id}.")
+    hand.remove(card_id)
+    state.players[to_id].private.action_cards.append(card_id)
+
+
+def take_skimmed(state: GameState, player_id: str, card_id: str | None) -> list[str]:
+    """Data Skimmer (RULES.md 62.29): ``card_id`` from the card into the hand, the rest of the
+    cards on it to the discard pile (``None`` = all discarded - elimination, F_ral_nel
+    data-skimmer/4). Returns the discarded cards.
+
+    Raises:
+        ValueError: ``card_id`` is not on the card.
+    """
+    player = state.players[player_id]
+    rest = list(player.skimmed_action_cards)
+    if card_id is not None:
+        if card_id not in rest:
+            raise ValueError(f"The action card {card_id} is not on Data Skimmer.")
+        rest.remove(card_id)
+        player.private.action_cards.append(card_id)
+    player.skimmed_action_cards = []
+    state.decks.action_card_discard.extend(rest)
+    return rest
+
+
 def discard_action_cards(state: GameState, player_id: str, count: int) -> list[str]:
     """Odrzuca ``count`` pierwszych kart akcji z ręki gracza na stos odrzuconych (mutuje).
 
@@ -102,7 +161,7 @@ def discard_action_cards(state: GameState, player_id: str, count: int) -> list[s
     hand = state.players[player_id].private.action_cards
     discarded = hand[:count]
     state.players[player_id].private.action_cards = hand[count:]
-    state.decks.action_card_discard.extend(discarded)
+    _to_discard(state, player_id, discarded)
     _record_discards(state, player_id, discarded)
     return discarded
 
@@ -119,7 +178,7 @@ def discard_chosen_action_cards(state: GameState, player_id: str, card_ids: list
             raise ValueError(f"You do not have the action card '{card_id}' in hand.")
         hand.remove(card_id)
     state.players[player_id].private.action_cards = hand
-    state.decks.action_card_discard.extend(card_ids)
+    _to_discard(state, player_id, list(card_ids))
     _record_discards(state, player_id, list(card_ids))
 
 
@@ -283,7 +342,7 @@ def discard_specific_action_cards(
         state.salvage_yard_borrowed[player_id] = borrowed
     else:
         state.salvage_yard_borrowed.pop(player_id, None)
-    state.decks.action_card_discard.extend(discarded)
+    _to_discard(state, player_id, discarded)
     _record_discards(state, player_id, discarded)
 
 

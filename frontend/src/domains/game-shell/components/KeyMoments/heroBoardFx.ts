@@ -8,7 +8,7 @@
 import { create } from "zustand";
 import type { Tile } from "@/entities/game/types";
 import type { SoundName, SoundOpts } from "@/domains/battle/battleSound";
-import type { CrimsonFx, HeroArea, ReplacedTile } from "./keyMoments";
+import type { CrimsonFx, HeroArea, RalNelFx, ReplacedTile } from "./keyMoments";
 
 /** Gdzie na planszy dzieje się efekt. */
 export type FxTarget =
@@ -68,7 +68,11 @@ export type FxMark =
   | "breach" // Crimson: a rift in space is torn open, set ablaze, quenched or stitched shut
   | "mirrorswap" // Crimson (Ahk Ravin): two ships trade places across a mirror plane
   | "sundered" // Crimson: claws rake Ahk Creuxx, the intruders burn to ash
-  | "sever"; // Crimson (Sever): a blade splits a wormhole swirl in two
+  | "sever" // Crimson (Sever): a blade splits a wormhole swirl in two
+  | "signal" // Ral Nel (Director Nel): a corrupted carrier wave, packets hijack the turn order
+  | "survival" // Ral Nel (Survival Instinct): an alarm ping, ships answer from the next system
+  | "miniaturize" // Ral Nel (Miniaturization / Nano-Link): a structure unfolds from a nano-grid
+  | "dispatch"; // Ral Nel (Last Dispatch): a parting lance from the retreating flagship
 
 export type HeroFxRecipe = {
   /** Przyciemnienie całej planszy (0–1). */
@@ -284,6 +288,62 @@ export const CRIMSON_BOARD_FX: Record<CrimsonFx, HeroFxRecipe> = {
 };
 
 /** Bohaterowie zaimplementowani w silniku (`core/hooks/factions/*`). */
+const RALNEL_TONE = "120 236 196";
+const RALNEL_AREA: HeroFxRecipe["area"] = { self: true, kinds: ["gain"] };
+
+/**
+ * The Ral Nel Consortium (RULES.md 62.29) - no portrait, each effect plays over its own system(s):
+ * Survival Instinct (an alarm ping in the active system, the ships answer from the adjacent one -
+ * a sonar blip, then engines and an arrival), Miniaturization / Nano-Link Permit (a structure
+ * re-assembles from a nano-grid onto the planet - quick fabrication ticks and a settling thud) and
+ * Last Dispatch (the retreating flagship's parting lance - a charge, the shot, the kill).
+ */
+export const RALNEL_BOARD_FX: Record<RalNelFx, HeroFxRecipe> = {
+  survival: {
+    dim: 0.2,
+    target: "border",
+    mark: "survival",
+    tone: RALNEL_TONE,
+    ms: 3000,
+    area: RALNEL_AREA,
+    sounds: [
+      { at: 0, name: "sustain", gain: 0.3, rate: 1.9 },
+      { at: 380, name: "sustain", gain: 0.25, rate: 1.9 },
+      { at: 900, name: "fleetEnter", gain: 0.45, rate: 1.25 },
+      { at: 2200, name: "arrive", gain: 0.4, rate: 1.1 },
+    ],
+  },
+  miniaturize: {
+    dim: 0.16,
+    target: "token",
+    mark: "miniaturize",
+    tone: RALNEL_TONE,
+    ms: 2600,
+    area: RALNEL_AREA,
+    sounds: [
+      { at: 0, name: "mechPowerDown", gain: 0.3, rate: 1.6, reverse: true },
+      { at: 500, name: "diceClack", gain: 0.25, rate: 2.2 },
+      { at: 640, name: "diceClack", gain: 0.25, rate: 2.4 },
+      { at: 780, name: "diceClack", gain: 0.25, rate: 2.6 },
+      { at: 1500, name: "podLand", gain: 0.4, rate: 1.2 },
+    ],
+  },
+  dispatch: {
+    dim: 0.3,
+    target: "token",
+    mark: "dispatch",
+    tone: "255 196 92",
+    ms: 2600,
+    quake: [{ at: 1150, px: 4, ms: 400 }],
+    area: RALNEL_AREA,
+    sounds: [
+      { at: 0, name: "retreatHorn", gain: 0.35, rate: 1.1 },
+      { at: 600, name: "assaultCannon", gain: 0.45, rate: 1.2 },
+      { at: 1100, name: "explosion", gain: 0.55, rate: 0.9 },
+    ],
+  },
+};
+
 export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
   // Void Transference: brak limitu floty — plansza ciemnieje pod cieniami okrętów, a nad
   // flotami Letnev zaciskają się czerwone celowniki baronii.
@@ -841,6 +901,32 @@ export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
       { at: 3100, name: "explosionHeavy", gain: 0.7, rate: 0.85 },
       { at: 3250, name: "arriveHeavy", gain: 0.6, rate: 0.9 },
       { at: 3600, name: "fleetEnter", gain: 0.5, rate: 1.0 },
+    ],
+  },
+  // Director Nel - Signal Intrusion (RULES.md 62.29): the whole board fills with static, a
+  // corrupted carrier wave rolls across; over the Ral Nel home and every system with their units
+  // signal bars spike, glitch slices tear the tile and data packets stream back in - at the flash
+  // the "PASSED" lock shatters and the turn is theirs again. Sound: modem-like chirps (reversed
+  // power-down + sustain blips), a rising hum, the lock breaking.
+  ralnelhero: {
+    dim: 0.5,
+    sweep: "static",
+    area: { self: true, kinds: ["ralnel_signal"] },
+    target: "units",
+    mark: "signal",
+    tone: RALNEL_TONE,
+    ms: 5600,
+    flashAt: 3000,
+    quake: [{ at: 3000, px: 3, ms: 450 }],
+    sounds: [
+      { at: 0, name: "mechPowerDown", gain: 0.4, rate: 1.4, reverse: true },
+      { at: 420, name: "sustain", gain: 0.3, rate: 2.4 },
+      { at: 560, name: "sustain", gain: 0.3, rate: 1.7 },
+      { at: 700, name: "sustain", gain: 0.3, rate: 2.8 },
+      { at: 1200, name: "warSunEnter", gain: 0.35, rate: 1.6 },
+      { at: 3000, name: "armorHit", gain: 0.5, rate: 1.4 },
+      { at: 3050, name: "explosion", gain: 0.45, rate: 1.3 },
+      { at: 3500, name: "fleetEnter", gain: 0.35, rate: 1.5 },
     ],
   },
   // Ta Zern - Wave Function Collapse (RULES.md 62.26): the board sinks into deep water (mist); over

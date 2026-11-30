@@ -1,0 +1,308 @@
+/* The Ral Nel Consortium board effects (RULES.md 62.29). `--tone` / `--fx-ms` come from the hero
+   layer; per-element delays in `--i` / `--lag`. Timings match the recipes in `heroBoardFx.ts`:
+   Signal Intrusion 5.6 s (flash 3 s), Survival Instinct 3 s, Miniaturization 2.6 s, Last Dispatch
+   2.6 s (shot at 1.1 s). */
+
+/* -------------------------------------------------------- Signal Intrusion */
+
+.carrierGlow {
+  opacity: 0;
+  animation: carrierGlow var(--fx-ms) ease both;
+}
+
+@keyframes carrierGlow {
+  0% { opacity: 0; scale: 0.4; }
+  20% { opacity: 0.35; scale: 0.8; }
+  52% { opacity: 0.5; scale: 0.9; }
+  55% { opacity: 1; scale: 1.4; }
+  100% { opacity: 0; scale: 1.2; }
+}
+
+.slice {
+  fill: rgb(var(--tone) / 0.35);
+  mix-blend-mode: screen;
+  opacity: 0;
+  animation: slice 520ms steps(4, jump-none) var(--lag) both;
+}
+
+@keyframes slice {
+  0% { opacity: 0; translate: 0 0; }
+  25% { opacity: 0.9; translate: var(--shift) 0; }
+  50% { opacity: 0.5; translate: calc(var(--shift) * -0.6) 0; }
+  75% { opacity: 0.85; translate: calc(var(--shift) * 0.3) 0; }
+  100% { opacity: 0; translate: 0 0; }
+}
+
+.packet {
+  fill: rgb(235 255 248);
+  filter: drop-shadow(0 0 4px rgb(var(--tone)));
+  opacity: 0;
+  animation: packet 700ms cubic-bezier(0.5, 0, 0.9, 0.6) var(--lag) both;
+}
+
+@keyframes packet {
+  0% { opacity: 0; translate: var(--x) var(--y); }
+  15% { opacity: 1; }
+  100% { opacity: 0; translate: 0 0; scale: 0.4; }
+}
+
+.bar {
+  fill: rgb(var(--tone));
+  transform-box: fill-box;
+  transform-origin: bottom;
+  opacity: 0;
+  animation: bar 2600ms ease calc(400ms + var(--i) * 140ms) both;
+}
+
+@keyframes bar {
+  0% { opacity: 0; scale: 1 0.1; }
+  20% { opacity: 1; scale: 1 1; }
+  35% { scale: 1 0.35; }
+  50% { scale: 1 1.1; }
+  65% { scale: 1 0.5; }
+  85% { opacity: 1; scale: 1 1; }
+  100% { opacity: 0; scale: 1 1; }
+}
+
+.lock {
+  opacity: 0;
+  animation: lock 3000ms ease 200ms both;
+}
+
+@keyframes lock {
+  0% { opacity: 0; scale: 1.6; }
+  15% { opacity: 1; scale: 1; }
+  80% { opacity: 1; translate: 0 0; }
+  85% { translate: -3px 0; }
+  90% { translate: 3px 0; }
+  95% { translate: -2px 0; opacity: 1; }
+  100% { opacity: 0; translate: 0 0; }
+}
+
+.lockShackle {
+  fill: none;
+  stroke: rgb(255 120 110);
+  stroke-width: 6;
+}
+
+.lockBody {
+  fill: rgb(255 120 110 / 0.85);
+  stroke: rgb(255 226 220);
+  stroke-width: 2;
+}
+
+.lockShard {
+  fill: rgb(255 150 140);
+  opacity: 0;
+  animation: lockShard 900ms ease-out 3000ms both;
+}
+
+@keyframes lockShard {
+  0% { opacity: 1; translate: 0 0; rotate: 0deg; }
+  100% { opacity: 0; translate: var(--dx) var(--dy); rotate: var(--spin); }
+}
+
+.carrierRing {
+  fill: none;
+  stroke: rgb(var(--tone));
+  stroke-width: 5;
+  opacity: 0;
+  animation: carrierRing 1400ms ease-out 3000ms both;
+}
+
+@keyframes carrierRing {
+  0% { opacity: 1; scale: 0.3; }
+  100% { opacity: 0; scale: 3; stroke-width: 1; }
+}
+
+/* ------------------------------------------------------- Survival Instinct */
+
+.ping {
+  fill: none;
+  stroke: rgb(var(--tone));
+  stroke-width: 4;
+  opacity: 0;
+  animation: ping 900ms ease-out calc(var(--i) * 380ms) both;
+}
+
+@keyframes ping {
+  0% { opacity: 1; scale: 0.2; }
+  100% { opacity: 0; scale: 2.4; stroke-width: 1; }
+}
+
+.beacon {
+  fill: none;
+  stroke: rgb(var(--tone) / 0.8);
+  stroke-width: 3;
+  stroke-dasharray: 6 4;
+  stroke-dashoffset: 100;
+  opacity: 0;
+  animation: beacon 2400ms ease 500ms both;
+}
+
+@keyframes beacon {
+  0% { opacity: 1; stroke-dasharray: 0 100; }
+  30% { opacity: 1; stroke-dasharray: 100 0; }
+  85% { opacity: 0.8; }
+  100% { opacity: 0; stroke-dasharray: 100 0; }
+}
+
+.answer {
+  offset-rotate: auto 90deg;
+  offset-distance: 0%;
+  opacity: 0;
+  animation: answer 1300ms cubic-bezier(0.45, 0, 0.3, 1) calc(900ms + var(--i) * 220ms) both;
+}
+
+@keyframes answer {
+  0% { opacity: 0; offset-distance: 0%; }
+  12% { opacity: 1; }
+  90% { opacity: 1; offset-distance: 100%; }
+  100% { opacity: 0; offset-distance: 100%; }
+}
+
+.answerShip {
+  fill: rgb(235 255 248 / 0.9);
+  filter: drop-shadow(0 0 8px rgb(var(--tone)));
+}
+
+.arrival {
+  fill: none;
+  stroke: rgb(235 255 248);
+  stroke-width: 4;
+  opacity: 0;
+  animation: ping 800ms ease-out 2200ms both;
+}
+
+/* ---------------------------------------------------------- Miniaturization */
+
+.gridDot {
+  fill: rgb(var(--tone));
+  opacity: 0;
+  animation: gridDot 1200ms ease-in var(--lag) both;
+}
+
+@keyframes gridDot {
+  0% { opacity: 0; translate: 0 0; }
+  20% { opacity: 1; }
+  100% { opacity: 0; translate: var(--x) var(--y); scale: 0.3; }
+}
+
+.print {
+  opacity: 0;
+  clip-path: inset(100% 0 0 0);
+  animation: print 1100ms steps(6, end) 600ms both;
+}
+
+@keyframes print {
+  0% { opacity: 1; clip-path: inset(100% 0 0 0); }
+  100% { opacity: 1; clip-path: inset(0 0 0 0); }
+}
+
+.tower {
+  fill: rgb(var(--tone) / 0.55);
+  stroke: rgb(235 255 248);
+  stroke-width: 2;
+}
+
+.dish {
+  fill: none;
+  stroke: rgb(235 255 248);
+  stroke-width: 3;
+}
+
+.scan {
+  stroke: rgb(235 255 248);
+  stroke-width: 2;
+  opacity: 0;
+  animation: scan 1100ms linear 600ms both;
+}
+
+@keyframes scan {
+  0% { opacity: 1; translate: 0 28px; }
+  100% { opacity: 0.4; translate: 0 -34px; }
+}
+
+.settle {
+  fill: none;
+  stroke: rgb(var(--tone));
+  stroke-width: 4;
+  opacity: 0;
+  animation: ping 800ms ease-out 1500ms both;
+}
+
+/* ------------------------------------------------------------ Last Dispatch */
+
+.leaving {
+  animation: leaving var(--fx-ms) ease-in both;
+}
+
+@keyframes leaving {
+  0% { opacity: 0; translate: 0 0; }
+  12% { opacity: 1; translate: 0 0; }
+  40% { opacity: 1; translate: 120px -30px; }
+  60% { opacity: 1; translate: 130px -32px; }
+  100% { opacity: 0; translate: 220px -60px; }
+}
+
+.flagship {
+  fill: rgb(235 255 248 / 0.85);
+  filter: drop-shadow(0 0 10px rgb(var(--tone)));
+}
+
+.charge {
+  opacity: 0;
+  animation: charge 600ms ease-in 550ms both;
+}
+
+@keyframes charge {
+  0% { opacity: 0; scale: 0.2; }
+  90% { opacity: 1; scale: 1.6; }
+  100% { opacity: 0; scale: 0.5; }
+}
+
+.lance {
+  stroke-width: 7;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 8px rgb(var(--tone)));
+  opacity: 0;
+  animation: lance 500ms ease-out 1100ms both;
+}
+
+@keyframes lance {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.burst {
+  opacity: 0;
+  animation: burst 900ms ease-out 1150ms both;
+}
+
+@keyframes burst {
+  0% { opacity: 1; scale: 0.2; }
+  100% { opacity: 0; scale: 1.8; }
+}
+
+.debris {
+  fill: rgb(255 200 140);
+  opacity: 0;
+  animation: debris 1000ms ease-out 1150ms both;
+}
+
+@keyframes debris {
+  0% { opacity: 1; translate: 0 0; }
+  100% { opacity: 0; translate: var(--x) var(--y); rotate: 120deg; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slice,
+  .packet,
+  .answer,
+  .gridDot,
+  .scan,
+  .debris {
+    animation: none;
+    opacity: 0;
+  }
+}

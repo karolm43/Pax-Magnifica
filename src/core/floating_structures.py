@@ -127,8 +127,21 @@ def floating_in(state: GameState, player_id: str, position: str) -> dict[str, in
     }
 
 
+def space_structures(state: GameState, player_id: str, position: str) -> dict[str, int]:
+    """EVERY structure of the player in the space area ``{base_type: count}``: floating ones and
+    structures transported there (Miniaturization, RULES.md 62.29) - both die when blockaded."""
+    system = state.systems.get(position)
+    if system is None:
+        return {}
+    return {
+        bt: n for bt, n in system.space_units.get(player_id, {}).items()
+        if n > 0 and bt in _STRUCTURES
+    }
+
+
 def destroy_blockaded(state: GameState, position: str) -> dict[str, dict[str, int]]:
-    """Niszczy zablokowane struktury pływające w systemie (MUTUJE ``state``).
+    """Niszczy zablokowane struktury w przestrzeni systemu (MUTUJE ``state``) - pływające i
+    przetransportowane (Miniaturization: F_ral_nel miniaturization/2, ⚠️ ASSUMPTION RULES.md 62.29).
 
     Zwraca ``{gracz: {typ: sztuki}}`` zniszczonych. Wołane w chwilach, w których blokada może
     powstać: wlot statków, koniec walki kosmicznej, zniszczenie statku poza przypisywaniem strat.
@@ -142,13 +155,13 @@ def destroy_blockaded(state: GameState, position: str) -> dict[str, dict[str, in
     for owner in sorted(system.space_units):
         if not is_blockaded(state, owner, position):
             continue
-        if floating_in(state, owner, position).get("spacedock", 0) > 0:
+        if space_structures(state, owner, position).get("spacedock", 0) > 0:
             from src.core import capture  # lokalnie: capture importuje ship_roles -> ten moduł
 
             # A blockaded space dock returns captured units first, then it is destroyed
             # (F_nekro valefar-assimilator 10.1, R_blockaded).
             capture.release_to_blockaders(state, owner, position)
-        for base_type, count in sorted(floating_in(state, owner, position).items()):
+        for base_type, count in sorted(space_structures(state, owner, position).items()):
             unit_ops.remove_units(
                 state, system, SPACE, owner, base_type, count, unit_ops.UnitCause.DESTROYED
             )

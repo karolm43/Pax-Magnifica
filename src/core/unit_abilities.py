@@ -37,3 +37,16 @@ def blocked(
     return entropic_scar.unit_abilities_blocked(state, position, registry) or lost(
         state, owner, position
     )
+
+
+def zone_lost(state: GameState, owner: str, base_type: str, zone: str) -> bool:
+    """Whether ``owner``'s units of ``base_type`` have no unit abilities in ``zone`` ("space" or a
+    planet id) - PERMIT ``units.zone_abilities_lost`` asked of the owner (Miniaturization: "While
+    your structures are in the space area, they cannot use their unit abilities", RULES.md 62.29).
+    """
+    if owner not in state.players:
+        return False
+    return rules_hooks.permits(
+        rules_hooks.POINT_UNIT_ZONE_ABILITIES_LOST, state, owner,
+        {"base_type": base_type, "zone": zone},
+    )

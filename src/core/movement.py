@@ -72,6 +72,7 @@ from src.core.unit_ops import UnitCause
 _CARGO_BASE_TYPES = frozenset({"fighter", "infantry", "mech"})
 CARGO_BASE_TYPES = _CARGO_BASE_TYPES  # publiczny alias (podgląd trasy)
 _FIGHTER = "fighter"  # Gravleash: „non-fighter ships”
+_STRUCTURES = frozenset({"pds", "spacedock"})
 _FLAGSHIP = "flagship"  # Ahk-Syl Siven: the flagship and what it transports (RULES.md 62.21)
 
 
@@ -92,6 +93,19 @@ class CargoPickup:
     from_position: str | None = None
     # How many of them are galvanized (the owner's choice, RULES.md 62.27); None = no choice.
     galvanized: int | None = None
+
+def structures_transported(state: GameState, player_id: str) -> bool:
+    """Any moving ship of the player may transport their structures, needing and using no
+    capacity (PERMIT ``movement.structures_transported`` - Miniaturization, RULES.md 62.29)."""
+    return player_id in state.players and rules_hooks.permits(
+        rules_hooks.POINT_MOVEMENT_STRUCTURES_TRANSPORTED, state, player_id
+    )
+
+
+def is_free_cargo(state: GameState, player_id: str, base_type: str) -> bool:
+    """Cargo that needs and uses no capacity: a transported structure (Miniaturization)."""
+    return base_type in _STRUCTURES and structures_transported(state, player_id)
+
 
 @dataclass(frozen=True)
 class RouteCargo:
@@ -149,7 +163,8 @@ def route_cargo(
         ]
         for zone, units in zones:
             for base_type, count in sorted(units.items()):
-                if count <= 0 or base_type not in _CARGO_BASE_TYPES:
+                free = is_free_cargo(state, player_id, base_type)
+                if count <= 0 or (base_type not in _CARGO_BASE_TYPES and not free):
                     continue
                 if base_type == "fighter" and zone != "space":
                     continue
@@ -159,7 +174,7 @@ def route_cargo(
                         zone=zone,
                         base_type=base_type,
                         count=count,
-                        capacity_used=_capacity_used(
+                        capacity_used=0 if free else _capacity_used(
                             registry, faction_id, technologies, base_type
                         ),
                     )
@@ -673,6 +688,8 @@ def _resolve_rift_losses(
         )
 
     def per_unit(base_type: str) -> int:
+        if is_free_cargo(state, player_id, base_type):
+            return 0  # Miniaturization (RULES.md 62.29)
         return _capacity_used(registry, faction_id, technologies, base_type)
 
     def used() -> int:
@@ -703,6 +720,12 @@ def _resolve_rift_losses(
                 survivors[base_type] -= gone
                 lost_ships[base_type] = lost_ships.get(base_type, 0) + gone
                 losses.append(MoveLoss(base_type=base_type, count=gone, at=node))
+        if loaded and not any(n > 0 for n in survivors.values()):
+            # No ship left to carry anything - also capacity-free structures (RULES.md 62.29).
+            for item in loaded:
+                removed_cargo.append(item)
+                losses.append(MoveLoss(base_type=item.base_type, count=item.count, at=node))
+            loaded.clear()
         excess = used() - provided()
         while excess > 0 and loaded:
             last = loaded[-1]
@@ -919,7 +942,9 @@ def move_fleet(
         # Zsumuj żądania po (system, typ, strefa) — i waliduj dostępność w tej strefie.
         needed_by_key: dict[tuple[str, str, str], int] = {}
         for item in cargo_items:
-            if item.base_type not in _CARGO_BASE_TYPES:
+            if item.base_type not in _CARGO_BASE_TYPES and not is_free_cargo(
+                state, player_id, item.base_type
+            ):
                 raise ValueError(
                     f"Unit {item.base_type} cannot be transported "
                     "(only fighters and ground forces)."
@@ -991,14 +1016,16 @@ def move_fleet(
             _capacity_provided(registry, faction_id, technologies, bt) * c
             for bt, c in ships.items()
         )
-        if cargo_items and provided <= 0:
+        # Structures under Miniaturization ride any ship and use no capacity (RULES.md 62.29).
+        boxed = [c for c in cargo_items if not is_free_cargo(state, player_id, c.base_type)]
+        if boxed and provided <= 0:
             # Ładunek o zerowym capacityUsed (Aerie Sentinel) nadal wymaga statku z pojemnością
             # (F_argent: „cannot be transported by a ship without a capacity value”).
             raise ValueError("Only ships with a capacity value can transport units.")
         needed = sum(
             _capacity_used(registry, faction_id, technologies, item.base_type)
             * item.count
-            for item in cargo_items
+            for item in boxed
         )
         if needed > provided:
             raise ValueError(

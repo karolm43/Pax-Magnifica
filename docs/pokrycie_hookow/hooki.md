@@ -4,7 +4,7 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 
 ## 1. Registered hooks
 
-Total: **650**. Description = first line of the hook function's docstring.
+Total: **667**. Description = first line of the hook function's docstring.
 
 | Hook point | Kind | Source | Component | What it does |
 |---|---|---|---|---|
@@ -14,6 +14,7 @@ Total: **650**. Description = first line of the hook function's docstring.
 | `action_cards.forbidden` | FORBID | rule:technologies:tp:passed_players | technologies:tp | Transparasteel Plating: During your turn of the action phase, players that have passed |
 | `action_cards.resolves` | FORBID | rule:action_card_text | action_cards:blackmarketdealing | Black Market Dealings: "This card cannot be canceled." (R_abilities rules-reference/6). |
 | `action_cards.sabotage_immune` | PERMIT | leader:bastioncommander | leaders:bastioncommander | Nip and Tuck: Your action cards cannot be canceled by "Sabotage" action cards (other cancels |
+| `action_cards.skimmed` | PERMIT | breakthrough:ralnelbt | breakthroughs:ralnelbt | Data Skimmer: During the action phase, if you have not passed, when other players would |
 | `adjacency.cut_for_player` | FORBID | rule:breakthroughs:empyreanbt:cut | breakthroughs:empyreanbt | ...other players do not treat those systems as adjacent to each other unless you allow it |
 | `adjacency.extra_for_player` | FORBID | faction:ghost | abilities:quantum_entanglement | Quantum Entanglement: You treat all systems that contain either an alpha or beta wormhole as |
 | `agenda.cannot_vote` | PERMIT | faction:nekro | abilities:galactic_threat | Galactic Threat: You cannot vote on agendas (``agenda_phase._open_card``). |
@@ -177,11 +178,13 @@ Total: **650**. Description = first line of the hook function's docstring.
 | `event:cards.action_played:after` | TRIGGER | effect:action_cards:courageous_pick | — | — |
 | `event:cards.action_played:after` | TRIGGER | effect:action_cards:dp_give | — | — |
 | `event:cards.action_played:when` | TRIGGER | effect:leaders:mentakhero:sleeper | leaders:mentakhero | Mentak zagrywa Direct Hit: statek zniszczony tą kartą zastępuje się OD RAZU, zanim inne |
+| `event:combat.retreat:after` | TRIGGER | leader:ralnelcommander | leaders:ralnelcommander | Watchful Ojz: When you declare a retreat Immediately retreat up to 2 of your ships from the |
 | `event:combat.roll:after` | TRIGGER | unit:hacan_flagship | units:hacan_flagship | Wrath of Kenara: After you roll a die during a space combat in this system, you may spend 1 |
 | `event:combat.round:end` | TRIGGER | technology:da | technologies:da | Duranium Armor: w każdej rundzie walki po przypisaniu strat naprawia 1 uszkodzoną jednostkę. |
 | `event:combat.round:end` | TRIGGER | technology:exo2 | technologies:exo2 | Exotrireme II: After a round of space combat, you may destroy this unit to destroy up to 2 |
 | `event:combat.round:end` | TRIGGER | faction:l1z1x | abilities:harrow | Harrow: At the end of each round of ground combat: Your ships in the active system may use |
 | `event:combat.round:end` | TRIGGER | effect:leaders:mentakhero:sleeper | leaders:mentakhero | Po przypisaniu strat obu stron (F_mentak: „before the Mentak player places"). |
+| `event:combat.round:end` | TRIGGER | unit:ralnel_mech | units:ralnel_mech | Alarum: At the end of a round of combat on this planet, you may move up to 2 of your ground |
 | `event:combat.round:end` | TRIGGER | faction:yin | abilities:devotion | Devotion: After each space combat round: You may destroy 1 of your cruisers or destroyers in |
 | `event:combat.round:start` | TRIGGER | leader:keleresherokuuasi | leaders:keleresherokuuasi | Kuuasi Aun Jalatai - Overwing Zeta: At the start of a round of space combat in a system |
 | `event:combat.round:start` | TRIGGER | effect:leaders:mentakhero:sleeper | leaders:mentakhero | Straty z Ambush (przed 1. rundą) - statki przed rzutami rundy. |
@@ -207,6 +210,7 @@ Total: **650**. Description = first line of the hook function's docstring.
 | `event:combat:end` | TRIGGER | unit:naalu_flagship | — | After combat, return those units to the space area (tylko z planety tej walki; reszta - |
 | `event:combat:end` | TRIGGER | unit:naaz_mech | units:naaz_mech_space | Z-Grav Eidolon: At the end of a space battle in the active system, flip this card (mechy |
 | `event:combat:end` | TRIGGER | effect:promissory_notes:cavalry:ship | — | Return this card to the Nomad player at the end of the combat (also after a retreat). |
+| `event:combat:end` | TRIGGER | faction:ralnel | — | Miniaturization ruling 2: structures in a space area stay "until they are blockaded" - |
 | `event:combat:end` | TRIGGER | unit:saar_spacedock | — | If this unit is blockaded, it is destroyed. |
 | `event:combat:end` | TRIGGER | unit:saar_spacedock2 | — | If this unit is blockaded, it is destroyed. |
 | `event:combat:end` | TRIGGER | technology:so | technologies:so | Salvage Operations: After you win or lose a space combat, gain 1 trade good (remis = nic, |
@@ -274,6 +278,7 @@ Total: **650**. Description = first line of the hook function's docstring.
 | `event:faction.ability_used:after` | TRIGGER | rule:deepwrought:any_player | breakthroughs:deepwroughtbt | — |
 | `event:faction.ability_used:after` | TRIGGER | rule:deepwrought:any_player | — | — |
 | `event:faction.ability_used:after` | TRIGGER | leader:jolnaragent | leaders:jolnaragent | — |
+| `event:faction.ability_used:after` | TRIGGER | rule:kan_kip_rel_give | leaders:ralnelagent | — |
 | `event:faction.ability_used:after` | TRIGGER | faction:keleres | — | — |
 | `event:faction.ability_used:after` | TRIGGER | unit:keleres_flagship | units:keleres_flagship | — |
 | `event:faction.ability_used:after` | TRIGGER | unit:keleres_mech | units:keleres_mech | — |
@@ -369,6 +374,9 @@ Total: **650**. Description = first line of the hook function's docstring.
 | `event:planet.explored:after` | TRIGGER | technology:pfa | technologies:pfa | Pre-Fab Arcologies: After you explore a planet, ready that planet (po produkcji |
 | `event:planet.explored:after` | TRIGGER | faction:titans | abilities:terragenesis | Terragenesis: After you explore a planet that does not have a sleeper token: You may place |
 | `event:planet.explored:after` | TRIGGER | effect:units:saar_mech:after_explore | — | — |
+| `event:player.last_passed:after` | TRIGGER | faction:ralnel | — | — |
+| `event:player.last_passed:after` | TRIGGER | leader:ralnelhero | leaders:ralnelhero | Director Nel - Signal Intrusion: After the last player passes You may choose to no longer |
+| `event:player.passed:after` | TRIGGER | breakthrough:ralnelbt | breakthroughs:ralnelbt | Data Skimmer: When you pass, take 1 action card from this card and discard the rest. |
 | `event:player.passed:when` | TRIGGER | planet:faunus | planets:faunus | Maxis Central Control: You may exhaust this card when you pass to gain control of a non-home, non-legendary planet that contains no units and has no attachments. |
 | `event:player.passed:when` | TRIGGER | planet:garbozia | planets:garbozia | Dok 'N Pic's Salvage Yard: You may exhaust this card when you pass to place 1 action card from the discard pile faceup on this card. |
 | `event:player.passed:when` | TRIGGER | planet:industrex | planets:industrex | Aeurex Mechanica: You may exhaust this card when you pass to place 1 ship that matches a unit upgrade technology you own from your reinforcements into a system that contains your ships. |
@@ -396,6 +404,7 @@ Total: **650**. Description = first line of the hook function's docstring.
 | `event:tactical.action:end` | TRIGGER | technology:det | technologies:det | Dark Energy Tap: po akcji taktycznej w systemie z żetonem frontier i Twoim statkiem |
 | `event:tactical.action:end` | TRIGGER | relic:emphidia | relics:emphidia | The Crown of Emphidia: After you perform a tactical action, you may exhaust this card to |
 | `event:tactical.action:end` | TRIGGER | agenda:minister_war | agendas:minister_war | — |
+| `event:tactical.action:end` | TRIGGER | faction:ralnel | abilities:miniaturization | Miniaturization: At the end of your tactical actions: You may place your structures that |
 | `event:tactical.action:end` | TRIGGER | leader:sardakkagent | leaders:sardakkagent | T'ro: At the end of a player's tactical action: You may exhaust this card: if you do, that |
 | `event:tactical.action:end` | TRIGGER | faction:winnu | abilities:reclamation | Reclamation: After you resolve a tactical action during which you gained control of Mecatol |
 | `event:tactical.action:end` | TRIGGER | unit:winnu_mech | units:winnu_mech | Reclaimer: After you resolve a tactical action where you gained control of this planet, you |
@@ -406,6 +415,8 @@ Total: **650**. Description = first line of the hook function's docstring.
 | `event:tactical.ships_moved:after` | TRIGGER | breakthrough:muaatbt | breakthroughs:muaatbt | After you move one of your war suns out of or through Avernus's system and into a non-home |
 | `event:tactical.ships_moved:after` | TRIGGER | leader:muaathero | leaders:muaathero | Adjudicator Ba'al — Nova Seed: After you move a war sun into a non-home system other than |
 | `event:tactical.ships_moved:after` | TRIGGER | faction:naalu | abilities:foresight | Foresight: After another player moves ships into a system that contains 1 or more of your |
+| `event:tactical.ships_moved:after` | TRIGGER | faction:ralnel | — | Miniaturization ruling 2: structures in a space area stay "until they are blockaded" - |
+| `event:tactical.ships_moved:after` | TRIGGER | unit:ralnel_flagship | units:ralnel_flagship | Last Dispatch: When this unit retreats, you may destroy 1 ship in the active system that |
 | `event:tactical.ships_moved:after` | TRIGGER | unit:saar_spacedock | — | If this unit is blockaded, it is destroyed. |
 | `event:tactical.ships_moved:after` | TRIGGER | unit:saar_spacedock2 | — | If this unit is blockaded, it is destroyed. |
 | `event:tactical.ships_moved:after` | TRIGGER | technology:vw | technologies:vw | Voidwatch: After a player moves ships into a system that contains 1 or more of your units, |
@@ -435,6 +446,7 @@ Total: **650**. Description = first line of the hook function's docstring.
 | `event:tactical.system_activated:after` | TRIGGER | technology:nf | technologies:nf | Nullification Field: After another player activates a system that contains 1 or more of your |
 | `event:tactical.system_activated:after` | TRIGGER | technology:ng | technologies:ng | Neuroglaive: After another player activates a system that contains 1 or more of your ships, |
 | `event:tactical.system_activated:after` | TRIGGER | promissory:pop | promissory_notes:pop | If you activate a system that contains 1 or more of the Mentak player's units, return this |
+| `event:tactical.system_activated:after` | TRIGGER | faction:ralnel | abilities:survivalinstinct | Survival Instinct: After another player activates a system that contains your ships: You |
 | `event:tactical.system_activated:after` | TRIGGER | leader:saaragent | leaders:saaragent | Captain Mendosa: When a player activates a system: You may exhaust this card to increase |
 | `event:tactical.system_activated:after` | TRIGGER | technology:scc | technologies:scc | Spatial Conduit Cylinder: You may exhaust this card after you activate a system that |
 | `event:tactical.system_activated:after` | TRIGGER | technology:sdn | technologies:sdn | Scanlink Drone Network: przy aktywacji systemu możesz zbadać 1 planetę z Twoimi |
@@ -494,6 +506,7 @@ Total: **650**. Description = first line of the hook function's docstring.
 | `event:unit.destroyed:after` | TRIGGER | unit:mahact_infantry2 | units:mahact_infantry2 | Crimson Legionnaire II: After this unit is destroyed, gain 1 commodity or convert 1 of |
 | `event:unit.destroyed:after` | TRIGGER | unit:naaz_voltron | — | When this unit is destroyed or removed, flip this card and return it to your play area. |
 | `event:unit.destroyed:after` | TRIGGER | faction:nekro | abilities:technological_singularity | Technological Singularity: Once per combat, after 1 of your opponent's units is destroyed: |
+| `event:unit.destroyed:after` | TRIGGER | faction:ralnel | — | Miniaturization ruling 2: structures in a space area stay "until they are blockaded" - |
 | `event:unit.destroyed:after` | TRIGGER | unit:saar_spacedock | — | If this unit is blockaded, it is destroyed. |
 | `event:unit.destroyed:after` | TRIGGER | unit:saar_spacedock2 | — | If this unit is blockaded, it is destroyed. |
 | `event:unit.destroyed:after` | TRIGGER | technology:sar | — | Self-Assembly Routines: po zniszczeniu Twojego mecha zdobywasz 1 TG (za każdego mecha; |
@@ -564,6 +577,7 @@ Total: **650**. Description = first line of the hook function's docstring.
 | `movement.rift_no_roll` | FORBID | unit:cabal_spacedock2 | technologies:dt2 | Dimensional Tear: This system is a gravity rift; your ships do not roll for this gravity |
 | `movement.route_bonus` | MODIFY | unit:deepwrought_flagship | — | +1 per system the route passes THROUGH that contains your units (d-w-s-luminous 1). |
 | `movement.single_ship_value` | MODIFY | effect:leaders:saaragent | — | Wartość ruchu wybranego statku (punkt ``movement.single_ship_value``). |
+| `movement.structures_transported` | PERMIT | faction:ralnel | abilities:miniaturization | Miniaturization: Your structures can be transported by any ship; this does not require or |
 | `movement.through_nebula` | PERMIT | faction:empyrean | abilities:voidborn | Voidborn: Nebulae do not affect your ships' movement (a nebula may be crossed). |
 | `movement.through_nebula` | PERMIT | agenda:shared_research | agendas:shared_research | — |
 | `movement.through_supernova` | PERMIT | faction:muaat | abilities:gashlai_physiology | Gashlai Physiology: Your ships can move through supernovas (węzeł pośredni trasy). |
@@ -603,6 +617,8 @@ Total: **650**. Description = first line of the hook function's docstring.
 | `production.units_per_cost` | MODIFY | agenda:conscription | agendas:conscription | — |
 | `promissory.cannot_receive` | FORBID | faction:mahact | — | Hubris: Other players cannot give you their "Alliance" promissory notes. |
 | `retreat.anywhere` | PERMIT | technology:det | — | Dark Energy Tap: statki mogą wycofać się do sąsiedniego systemu bez cudzych jednostek. |
+| `space_cannon.borrowed` | FORBID | unit:ralnel_destroyer | units:ralnel_destroyer | Linkship I: This unit can use the SPACE CANNON ability of one of your structures in its |
+| `space_cannon.borrowed` | FORBID | unit:ralnel_destroyer2 | technologies:linkship2 | Linkship II: This unit can use the SPACE CANNON ability of one of your structures in its |
 | `space_cannon.defense_immune` | PERMIT | technology:l4 | technologies:l4 | L4 Disruptors: During an invasion, units cannot use SPACE CANNON against your units. |
 | `space_cannon.extra_dice` | MODIFY | leader:argentcommander | leaders:argentcommander | — |
 | `space_cannon.extra_dice` | MODIFY | effect:promissory_notes:ambuscade:die | — | — |
@@ -658,10 +674,12 @@ Total: **650**. Description = first line of the hook function's docstring.
 | `units.structure_ground_forces` | FORBID | unit:titans_pds | units:titans_pds | Hel-Titan I/II: This unit is treated as both a structure and a ground force. It cannot be |
 | `units.structure_ground_forces` | FORBID | unit:titans_pds2 | technologies:ht2 | Hel-Titan I/II: This unit is treated as both a structure and a ground force. It cannot be |
 | `units.sustain_lost` | FORBID | agenda:schematics | agendas:schematics | — |
+| `units.zone_abilities_lost` | PERMIT | faction:ralnel | abilities:miniaturization | Miniaturization: While your structures are in the space area, they cannot use their unit |
 
 Available hook points (`POINT_*` constants in `core/rules_hooks.py`):
 
 - `action_cards.forbidden`
+- `action_cards.skimmed`
 - `action_cards.canceller`
 - `action_cards.resolves`
 - `action_cards.sabotage_immune`
@@ -751,6 +769,7 @@ Available hook points (`POINT_*` constants in `core/rules_hooks.py`):
 - `movement.rift_no_roll`
 - `movement.route_bonus`
 - `movement.single_ship_value`
+- `movement.structures_transported`
 - `movement.through_nebula`
 - `movement.through_supernova`
 - `movement.unit_extra_adjacent`
@@ -784,6 +803,7 @@ Available hook points (`POINT_*` constants in `core/rules_hooks.py`):
 - `promissory.cannot_receive`
 - `retreat.anywhere`
 - `objectives.secret_limit`
+- `space_cannon.borrowed`
 - `space_cannon.defense_immune`
 - `space_cannon.extra_dice`
 - `space_cannon.granted`
@@ -826,3 +846,4 @@ Available hook points (`POINT_*` constants in `core/rules_hooks.py`):
 - `units.place_forbidden`
 - `units.structure_ground_forces`
 - `units.sustain_lost`
+- `units.zone_abilities_lost`

@@ -18,6 +18,7 @@ import {
   momentsForEntry,
   type CrimsonFx,
   type KeyMoment,
+  type RalNelFx,
 } from "./keyMoments";
 import {
   CRIMSON_BOARD_FX,
@@ -26,6 +27,7 @@ import {
   DIVE_BOARD_FX,
   GALVANIZE_BOARD_FX,
   ICON_BOARD_FX,
+  RALNEL_BOARD_FX,
   TETHER_BOARD_FX,
   TIDE_BOARD_FX,
   TOKEN_BOARD_FX,
@@ -57,6 +59,7 @@ const DURATION: Record<KeyMoment["kind"], number> = {
   galvanize: 0, // Last Bastion Galvanize: board effect only
   icon: 0, // The Icon: board effect only
   crimson: 0, // Crimson Rebellion (breaches, swap, Sundered, Sever): board effect only
+  ralnel: 0, // Ral Nel (Survival Instinct, Miniaturization, Last Dispatch): board effect only
 };
 /** Wygaszanie sceny (zgodne z CSS `.leaving`). */
 const LEAVE_MS = 450;
@@ -367,6 +370,51 @@ function CrimsonCaption({
   );
 }
 
+const RALNEL_CAPTION: Record<RalNelFx, { eyebrow: string; title: string; text: string }> = {
+  survival: {
+    eyebrow: "Survival Instinct",
+    title: "Ships answer the alarm",
+    text: "Moved in from an adjacent system",
+  },
+  miniaturize: {
+    eyebrow: "Miniaturization",
+    title: "Structures land",
+    text: "Placed onto a planet they control",
+  },
+  dispatch: {
+    eyebrow: "Last Dispatch",
+    title: "A parting shot",
+    text: "The retreating flagship destroys a ship without SUSTAIN DAMAGE",
+  },
+};
+
+/** Ral Nel Consortium (RULES.md 62.29): board effect with a small caption. */
+function RalNelCaption({
+  moment,
+  player,
+}: {
+  moment: Extract<KeyMoment, { kind: "ralnel" }>;
+  player: ActivityPlayer | undefined;
+}) {
+  const caption = RALNEL_CAPTION[moment.fx];
+  return (
+    <div
+      className={styles.boardCaption}
+      style={player?.color ? seatColorStyle(player.color) : undefined}
+      role="status"
+      aria-live="polite"
+    >
+      <span className={styles.eyebrow}>{caption.eyebrow}</span>
+      <h2 className={styles.captionTitle}>
+        {caption.title}
+        {moment.count > 1 ? ` × ${moment.count}` : ""}
+      </h2>
+      <span className={styles.subline}>{caption.text}</span>
+      <Who player={player} id={moment.player} />
+    </div>
+  );
+}
+
 /** Deepwrought Oceanbound / Eanautic (RULES.md 62.26): board effect with a small caption. */
 function OceanCaption({ moment, player }: { moment: Extract<KeyMoment, { kind: "tide" | "dive" }>; player: ActivityPlayer | undefined }) {
   const tide = moment.kind === "tide";
@@ -458,7 +506,7 @@ export function KeyMomentStage() {
         timer = window.setTimeout(tryStart, Math.min(busy, 400));
       } else {
         const boardOnly = [
-          "converter", "wormhole", "tether", "tide", "dive", "galvanize", "icon", "crimson",
+          "converter", "wormhole", "tether", "tide", "dive", "galvanize", "icon", "crimson", "ralnel",
         ].includes(current.kind);
         setShown(boardOnly ? "board" : "on");
       }
@@ -487,7 +535,9 @@ export function KeyMomentStage() {
                     ? ICON_BOARD_FX
                     : current?.kind === "crimson"
                       ? CRIMSON_BOARD_FX[current.fx]
-                      : undefined;
+                      : current?.kind === "ralnel"
+                        ? RALNEL_BOARD_FX[current.fx]
+                        : undefined;
   const owner = current?.player ? feed?.players[current.player] : undefined;
 
   useEffect(() => {
@@ -575,6 +625,16 @@ export function KeyMomentStage() {
           kind: "gain" as const,
         })),
       });
+    } else if (current.kind === "ralnel") {
+      // Survival Instinct flies from the adjacent system into the active one (areas in that order).
+      const spots = current.from ? [current.from, current.position] : [current.position];
+      playFx({
+        heroId: current.fx,
+        recipe,
+        faction: owner?.faction ?? null,
+        color: owner?.color ?? null,
+        areas: spots.map((position) => ({ position, self: true, kind: "gain" as const })),
+      });
     } else return;
     return () => stopFx();
     // Zależności celowo tylko [shown, current]: jeden start na wejście w „board”.
@@ -614,6 +674,7 @@ export function KeyMomentStage() {
           <BastionCaption moment={current} player={player} />
         )}
         {current.kind === "crimson" && <CrimsonCaption moment={current} player={player} />}
+        {current.kind === "ralnel" && <RalNelCaption moment={current} player={player} />}
         <button type="button" className={styles.skip} data-board onClick={skip}>
           Skip <IconPlayerTrackNext size={14} />
         </button>
@@ -642,6 +703,7 @@ export function KeyMomentStage() {
     case "galvanize":
     case "icon":
     case "crimson":
+    case "ralnel":
       return null; // od razu plansza (`board`)
   }
   return (
