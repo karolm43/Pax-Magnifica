@@ -19,7 +19,6 @@ import { TransactionOfferPrompt } from "./TransactionOfferPrompt";
 import { humanHandOwners } from "./handReactions";
 import { OfferCard, useDecisionOffers } from "./OffersModal";
 import { isResearchOffer } from "./ResearchOfferOverlay";
-import { TimingWindowChips } from "./TimingWindowChips";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
 import { DraggablePill } from "@/shared/ui/DraggablePill";
 import { useAfterDice } from "@/domains/dice/diceGate";
@@ -251,11 +250,6 @@ export function DecisionCenter() {
                     collapsible
                   />
                 ))}
-                <TimingWindowChips
-                  windows={openWindows}
-                  onDragStart={drag.onHandlePointerDown}
-                  onDragReset={drag.reset}
-                />
                 {standing.map((row) => (
                   <StandingChip
                     key={promptKey(row)}
