@@ -569,9 +569,9 @@ def test_plasma_scoring_one_die_against_coexisting_players(registry: StaticDataR
         done, grid, registry, _PL1, "p2", sustain={}, destroy={"infantry": 1}, destroy_damaged={},
     )
     assert after.systems["000"].planet_units[_PL1]["p3"] == {"infantry": 2}
-    # Without a choice, "Auto" bombards the planet's controller.
-    auto = invasion.bombard(base, grid, registry, [BombardAssignment("dreadnought", _PL1, 3)])
-    assert {e["defender"] for e in _bombard_log(auto)} == {"p2"}
+    # No "Auto": the target must be chosen (user decision 2026-11-30).
+    with pytest.raises(ValueError, match="Choose whose units"):
+        invasion.bombard(base, grid, registry, [BombardAssignment("dreadnought", _PL1, 3)])
     with pytest.raises(ValueError, match="no ground forces"):
         invasion.bombard(base, grid, registry, [BombardAssignment("dreadnought", _PL1, 3, "p1")])
 

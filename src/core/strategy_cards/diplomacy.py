@@ -37,19 +37,6 @@ def eligible_systems(state: GameState, player_id: str) -> dict[str, list[str]]:
     return result
 
 
-def _take_token_from_sheet(state: GameState, player_id: str) -> bool:
-    """Zdejmuje żeton z arkusza gracza, gdy rezerwa pusta.
-
-    ⚠️ ZAŁOŻENIE: reguła daje wybór puli GRACZOWI; silnik wybiera automatycznie
-    (taktyczna → floty → strategiczna), bo nie pytamy innych graczy w trakcie primary.
-    """
-    for pool in command_tokens.POOLS:
-        if command_tokens.pool_count(state, player_id, pool) > 0:
-            command_tokens.spend_from_pool(state, player_id, pool)
-            return True
-    return False
-
-
 def _on_step(
     state: GameState,
     _ctx: CardContext,
@@ -81,6 +68,8 @@ def _on_step(
 def _primary(
     state: GameState, _ctx: CardContext, owner_id: str, draft: Draft
 ) -> None:
+    from src.core.hooks import diplomacy_tokens  # local: hooks import the strategy cards
+
     position = draft.get("system")
     if position is not None:
         system = state.systems[position]
@@ -92,9 +81,10 @@ def _primary(
                 continue
             if command_tokens.reinforcements(state, pid) > 0:
                 command_tokens.take_from_reinforcements(state, pid)
-            elif not _take_token_from_sheet(state, pid):
-                continue  # brak jakiegokolwiek żetonu - nic do położenia
-            command_tokens.place_token(state, system, pid)
+                command_tokens.place_token(state, system, pid)
+            else:
+                # Empty reinforcements: the player picks the sheet pool (RULES.md 30.8).
+                diplomacy_tokens.ask_pool(state, pid, str(position))
     ready_planets_by_choice(state, owner_id, list(draft.get("planets", [])), READY_LIMIT)
 
 

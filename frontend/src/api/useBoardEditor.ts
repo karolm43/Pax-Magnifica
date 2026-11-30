@@ -959,11 +959,19 @@ export function useBoardEditor() {
   );
 
   const battleRetreat = useCallback(
-    async (faction: string, destination: string, ionStormToken?: boolean) => {
+    async (
+      faction: string,
+      destination: string,
+      ionStormToken?: boolean,
+      cargo?: { baseType: string; fromZone: string; count: number }[],
+      tokenPool?: string,
+    ) => {
       await post("/tactical/battle/retreat", {
         faction,
         destination,
         ionStormToken: ionStormToken ?? null,
+        cargo: cargo ? cargo.filter((c) => c.count > 0) : null,
+        tokenPool: tokenPool ?? null,
       });
       await refresh();
     },

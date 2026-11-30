@@ -30,6 +30,13 @@ from src.core.registry import StaticDataRegistry
 from src.core.strategy_cards.common import structure_problem
 
 
+@pytest.fixture(autouse=True)
+def _no_uniform_pause(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests check card effects; the always-on COUNTED pause (user decision 2026-11-30)
+    is covered in ``tests/test_reactions_agenda.py``."""
+    monkeypatch.setattr(agenda_phase, "PAUSE_BEFORE_RESOLUTION_ALWAYS", False)
+
+
 @pytest.fixture(scope="module")
 def registry() -> StaticDataRegistry:
     return StaticDataRegistry()

@@ -417,7 +417,7 @@ def awaken(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     Slumberstate Computing (zdanie 1): When COALESCENCE results in a ground combat, if you commit
     no other units, you may choose for your units to coexist instead. Wybór pada w tym oknie
     (pole ``coexist:<planeta>``); zaangażowanie sił na tę planetę w kroku Commit go unieważnia
-    (``coexistence.fighting``, RULES.md 40.1 I7b)."""
+    (``coexistence.void_on_commit``, RULES.md 40.1 I7b)."""
     position = str(ctx["position"])
     params = ctx.get("params", {})
     for planet in awaken_sleepers(state, player_id, position):
@@ -437,6 +437,10 @@ def awaken(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
             and _slumber_coexist_possible(state, player_id, position, planet)
         ):
             coexistence.choose(state, position, planet, player_id)
+            active_effects.add_effect(
+                state, coexistence.UNLESS_COMMIT, Duration.TACTICAL_ACTION, owner=player_id,
+                data={"position": position, "planet": planet},
+            )
 
 
 def _ouranos_pds(state: GameState, player_id: str, position: str) -> list[str]:

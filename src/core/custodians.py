@@ -11,7 +11,7 @@ przez ``objectives.award_points``, wydatek przez ``payment`` (punkty centralne, 
 
 from __future__ import annotations
 
-from src.core import objectives, payment, rules_hooks
+from src.core import economy, exhaust, objectives, payment, rules_hooks
 from src.core.game_state import GameState
 from src.core.map_string import is_mecatol_system
 from src.core.registry import StaticDataRegistry
@@ -104,3 +104,29 @@ def remove_token(
         source=objectives.SOURCE_CUSTODIANS,
     )
     return new_state
+
+
+def return_token(state: GameState) -> None:
+    """The landing was abandoned: the token goes back, the VP is lost and the payment is
+    refunded (user decision 2026-11-30, RULES.md 52). No-op when no landing is owed.
+    Mutates ``state``."""
+    inv = state.invasion
+    if inv is None or inv.custodians_payment is None:
+        return
+    paid, player_id = inv.custodians_payment, inv.attacker
+    inv.custodians_payment = None
+    inv.custodians_claimed = False
+    state.custodians_removed = False
+    scorers = state.objectives.scored.get(SCORE_KEY, [])
+    if player_id in scorers:
+        scorers.remove(player_id)
+    if not scorers:
+        state.objectives.scored.pop(SCORE_KEY, None)
+    objectives.award_points(
+        state, player_id, -state.objectives.custom_points.get(SCORE_KEY, 1),
+        source=objectives.SOURCE_CUSTODIANS,
+    )
+    exhaust.ready_planets(state, player_id, paid.get("planets", []))
+    # A refund, not a "gain" - no "when you gain trade goods" triggers.
+    economy.refund_trade_goods(state, player_id, int(paid.get("trade_goods", 0)))
+    economy.gain_commodities(state, player_id, int(paid.get("commodities", 0)))

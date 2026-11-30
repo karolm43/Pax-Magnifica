@@ -38,9 +38,10 @@ def card_waiting(state: GameState) -> list[OpenWindow]:
 def _can_respond(
     state: GameState, _registry: StaticDataRegistry, player_id: str, _window: OpenWindow
 ) -> bool:
-    """Sabotage zagra tylko uprawniony (z kartą w ręce przy zagraniu), który nie spasował."""
+    """Sabotage zagra tylko uprawniony (z kartą w ręce przy zagraniu) - także po pasie w tym
+    oknie (user decision 2026-11-30)."""
     held = state.held_play
-    return held is not None and card_hold.can_respond(held, player_id)
+    return held is not None and card_hold.may_cancel(held, player_id)
 
 
 declare_reaction(

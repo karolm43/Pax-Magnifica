@@ -79,10 +79,10 @@ _TARGET_KINDS: tuple[tuple[str, str, bool], ...] = (
 )
 
 # Pauza przed rozstrzygnięciem wyniku (krok ``COUNTED``) - miejsce na karty reakcji grane PO
-# głosach, a PRZED wynikiem (RULES.md 53.5.a, 43.4). Pauza powstaje, gdy ktokolwiek ma w ręce
-# jakąkolwiek kartę akcji (liczba kart jest jawna), więc nie zdradza posiadacza konkretnej karty.
-# ``True`` = pauza zawsze (np. do testów jednolitego rytmu).
-PAUSE_BEFORE_RESOLUTION_ALWAYS = False
+# głosach, a PRZED wynikiem (RULES.md 53.5.a, 43.4). User decision 2026-11-30: ``True`` - the
+# pause is ALWAYS there (uniform rhythm), so it never says anything about anybody's hand.
+# ``False`` = only when somebody holds any action card (a public fact).
+PAUSE_BEFORE_RESOLUTION_ALWAYS = True
 
 # Wartości wyborów bez własnych danych w assetach (grupy technologii i pule żetonów to
 # nazwy z reguł, nie liczby). Cechy planet: R_planets.
@@ -518,7 +518,7 @@ def _close_count(state: GameState, registry: StaticDataRegistry) -> GameState:
 def _conclude(
     state: GameState, registry: StaticDataRegistry, outcome: str, *, by_speaker: bool
 ) -> GameState:
-    """Wynik ustalony: pauza na reakcje (``COUNTED``), gdy ktoś może zareagować, inaczej od razu."""
+    """Wynik ustalony: pauza na reakcje (``COUNTED``) przed rozstrzygnięciem wyniku."""
     assert state.agenda is not None
     agenda = state.agenda
     if agenda.step is AgendaStep.COUNTED or _count_reaction_held(state, registry):

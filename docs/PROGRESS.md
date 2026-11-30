@@ -39,48 +39,6 @@ Older, completed blocks (Phase 1 → B17 Nekro, 2026-11-28) are in `PROGRESS_ARC
 > Full history of completed blocks with details: `PROGRESS_ARCHIWUM.md`.
 
 
-## Assumptions resolved by the user (2026-11-28)
-
-- 27 open `⚠️ ASSUMPTION`s answered (`docs/ASSUMPTIONS_DO_DECYZJI.md`); entries in `R01/R39/R40/R41/R45/R50/R51/
-  R53/R57/R60/R62` marked "✅ User decision (2026-11-28)", others re-checked against tirules ("✅ VERIFIED").
-  Open contradictions with tirules were listed in `docs/ASSUMPTIONS_SPRZECZNOSCI.md` (19; being resolved — see "Contradictions with tirules" below).
-- Code changes: Wormhole Reconstruction "For" links alpha↔beta on the map graph for every "adjacent" effect
-  (FORBID `board.linked_wormholes` → `board_graph.linked_wormhole_types` → `HexGrid.sync_linked_wormholes`;
-  web data `linkedWormholes` → `WormholeLinkLayer` hover helper). Refit Troops also takes infantry in space
-  (`space:<position>`); Scuttle rejects fighters. Strategize must be resolved (`must_resolve`,
-  `pass_forbidden` in `SecondaryDecisionModal`, bot legal actions) unless the secondary cannot be resolved.
-  Neutrals use upgraded stats without upgrade text abilities (test).
-- Tests: `test_action_cards*.py`, `test_thunders_edge.py`, `rulings_general/test_rulings_agendas_2.py`,
-  `WormholeLinkLayer.test.tsx`, `wormholeLinks.test.ts`.
-
-## Cross-file rulings sweep (2026-11-28)
-
-- `rulings_status.json` statuses replaced with `@ruling` tests: Mahact Benediction (the mover, not the owner,
-  for Voidwatch / Acamar / Xuange / Foresight; Stellar Genesis only for the owner's move), Pillage takes TG
-  even with a pending Pillage (`economy.spend_trade_goods(taken=True)`), Ssruu copies another player's
-  agent relic (JR-XS455-O, `relic_actions.register_relic_proxy`, Relics tab `copied_by`), Integrated Economy
-  compares printed costs (`production.printed_order_cost`), Vuil'raith Amalgamation / Dimensional Tear,
-  Empyrean Watcher, Muaat Magmus.
-- Tests: `test_cabal.py`, `test_empyrean.py`, `test_mahact.py`, `test_muaat.py`, `test_yssaril.py`,
-  `test_flows_yssaril.py`, `rulings_general/test_rulings_technology.py`.
-
-## Playtest fixes: Artuno, Boosts, secondary queue, combat pacing, flight speed (2026-11-28)
-
-- Artuno the Betrayer: "place an equal number of trade goods on this card" now takes them from the supply -
-  the Nomad keeps the trade goods they gained, and the card pays the same amount again when readied
-  (`economy.stash_on_leader`; RULES.md 62.21).
-- Boosts button is always visible; greyed out (`aria-disabled`) while nothing is available or open.
-- Secondary queue chip no longer flashes: its query keeps the previous answer between game-state polls
-  (`placeholderData: keepPreviousData`), so it stays mounted and clickable.
-- Combat: bots pace new rounds (`BotConfig.combat_round_gap_s`, RULES.md 65); the battle window queues a
-  volley of another round until the previous one has finished and animates every new log entry
-  (`useVolley`); dice fly faster (`DIE_MS` 1800, `READ_MS` 500). Players who are not fighting get a
-  "Battle in progress — join" pill instead of the full-screen window.
-- Map flights: faster (≈1.7 s per system, quicker ignition/settle, wormhole/portal, cargo pack/unpack) and
-  steadier (shorter come-about / park swing, longer look-ahead, lower path tension - no S-bends).
-- Tests: `test_nomad.py`, `test_flows_nomad.py`, `test_bot_runner.py`, `useVolley.test.ts`,
-  `BoostsButton.test.tsx`.
-
 ## Intelligent Tutorial & Presentation Tour (UI only, 2026-11-28)
 
 - Target registry: stable `data-tutorial-id` on key HUD regions (`domains/tutorial/targets.ts`):
@@ -462,3 +420,37 @@ Older, completed blocks (Phase 1 → B17 Nekro, 2026-11-28) are in `PROGRESS_ARC
   `deepwroughtFx`, `describeActivity.deepwrought`, `techModel` (+1). Every F_deepwrought ruling has a
   test; R_exhausted / R_readied / F_nekro entries waiting for this faction are closed.
 - New state fields (`ocean_cards`, `ocean_planets`, `coexist_planets`) - restart the backend.
+
+## User decisions on open assumptions, implemented (2026-11-30)
+
+Source: `docs/ASSUMPTIONS_OTWARTE.md` (A–G); bot AI (R36, R65) and lobby/network (R44) deferred.
+Visibility principle (R34): every fired trigger/effect shows an Activity entry, banner or notice.
+
+- **Data, setup and decks (R30, R37, R46, R47, R52):** the `codex1` War Machine copy in `theodisi.json`
+  is no longer loaded (37.3). Setup shuffles every deck including agenda and relic; deck and discard
+  piles appear in the card pool and reshuffles in Activity (`deck_reshuffled`; `tests/test_deck_setup.py`).
+  Diplomacy with empty reinforcements asks for the command-sheet pool, with Auto (`hooks/diplomacy_tokens.py`).
+  A queued Follow only announces intent; the secondary window opens normally on that player's turn.
+  The Custodians removal checks that a landing is possible; an abandoned landing returns the token,
+  the VP and the payment (`POST /tactical/invasion/custodians/cancel`, fact `custodians_returned`).
+  Voting deals are never binding (the `vote` deal term is gone).
+- **Combat, retreat, coexistence (R38, R39, R40):** retreating players choose cargo and, with empty
+  reinforcements, the pool (`RetreatCard`; engine defaults only for bots). Bombardment on a planet
+  with several defenders requires a target per unit (player chips on the planet card). Coexistence
+  ground combats are explicit (`invasion.declare_combat`, `POST /tactical/invasion/declare`): controller,
+  coexisting player and follow-up combats after a win; committing alone no longer starts one, except
+  under Slumberstate Computing. Space Cannon Auto, Dimensional Tear 6/12 fighters and Annihilator
+  Bombardment were already implemented — marked ✅.
+- **Official cards and STOP (R43, R51, R53):** all 140 official action cards and 50 `agendas_pok`
+  agendas are engine-resolved (guard `tests/test_official_cards_engine.py`; `manual` only for fan
+  variants). Agenda `COUNTED` pause always on. Courageous to the End: the ship owner chooses (Auto =
+  cheapest; generic `auto` for multi-picks). Sabotage playable after passing. Public Disgrace also in a
+  normal window right after a pick (`strategy_card_returned`). Crash Landing on Space Cannon and card
+  kills (`crash_site`). Refit Troops always places a mech per chosen infantry.
+- **Factions (R62):** Tungstantus announces its +1 TG; Omniopiares tolls only on a regular Commit Ground
+  Forces; Ta Zern strips a Valefar Assimilator copy (token stays); Doctor Carrina's "non-home planet" =
+  on-board planet outside every home system. Dimensional Splicer, The Cavalry and The Tribunii verified.
+- **Engine tests:** `tests/engine/driver.py` reshuffles agenda/relic decks from the test seed after
+  `/game/new` (`agenda_top` puts chosen cards on top); `bots_6p_agenda` uses Redistribution for `agenda_discard`.
+- New routes and state fields (`custodians_payment`, `last_strategy_pick`, `crash_site`, optional
+  coexistence combats) — restart the backend. Bots do not yet use the new cancel/declare routes.

@@ -40,7 +40,7 @@ export function AgendaDeckCardBack({ count }: BackProps) {
       alt="agenda cards"
       title="Agendas"
       deckId="agenda"
-      count={count || totalCount(groups)}
+      count={count ?? totalCount(groups)}
       modalSize={880}
     >
       <CardPoolBrowser groups={groups} deckId="agenda" />
@@ -57,7 +57,7 @@ export function ActionCardDeckCardBack({ count }: BackProps) {
       alt="action cards"
       title="Action cards"
       deckId="action"
-      count={count || totalCount(groups)}
+      count={count ?? totalCount(groups)}
       modalSize={880}
     >
       <CardPoolBrowser groups={groups} deckId="action" />
@@ -81,7 +81,7 @@ export function PublicObjectiveDeckCardBack({ stage, count }: ObjectiveBackProps
       alt={`public stage ${stage} objectives`}
       title={title}
       deckId={`stage${stage}`}
-      count={count || totalCount(groups)}
+      count={count ?? totalCount(groups)}
       modalSize={880}
     >
       <CardPoolBrowser groups={groups} deckId={`stage${stage}`} />
@@ -98,7 +98,7 @@ export function SecretObjectiveDeckCardBack({ count }: BackProps) {
       alt="secret objectives"
       title="Secret objectives"
       deckId="secret"
-      count={count || totalCount(groups)}
+      count={count ?? totalCount(groups)}
       modalSize={880}
     >
       <CardPoolBrowser groups={groups} deckId="secret" />
@@ -115,7 +115,7 @@ export function RelicDeckCardBack({ count }: BackProps) {
       alt="relics"
       title="Relics"
       deckId="relic"
-      count={count || totalCount(groups)}
+      count={count ?? totalCount(groups)}
       modalSize={880}
     >
       <CardPoolBrowser groups={groups} deckId="relic" />
@@ -138,7 +138,7 @@ export function ExplorationDeckCardBack({ type, count }: ExploreBackProps) {
       alt={`${type} explore`}
       title={`${type} exploration`}
       deckId={type.toLowerCase()}
-      count={count || totalCount(groups)}
+      count={count ?? totalCount(groups)}
       modalSize={880}
     >
       <CardPoolBrowser groups={groups} deckId={type.toLowerCase()} />

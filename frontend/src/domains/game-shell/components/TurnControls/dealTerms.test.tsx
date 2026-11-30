@@ -17,7 +17,7 @@ describe("binding deal terms on the trading table (RULES.md 47.7)", () => {
     );
   });
 
-  it("decision-moment terms: Space Cannon and votes (R_deals notes 3.2, 3.4)", () => {
+  it("decision-moment terms: Space Cannon (R_deals notes 3.2)", () => {
     const name = (id: string) => (id === "p1" ? "The Federation of Sol" : id);
     expect(dealTermText({ kind: "space_cannon", fire: false }, (id) => id, name)).toBe(
       "Does not fire Space Cannon now (binding)",
@@ -25,23 +25,6 @@ describe("binding deal terms on the trading table (RULES.md 47.7)", () => {
     expect(
       dealTermText({ kind: "space_cannon", fire: true, target: "p1" }, (id) => id, name),
     ).toBe("Fires Space Cannon at The Federation of Sol now (binding)");
-    expect(dealTermText({ kind: "vote", agenda: "a", abstain: true }, (id) => id, name)).toBe(
-      "Abstains from voting now (binding)",
-    );
-    expect(
-      dealTermText(
-        { kind: "vote", agenda: "a", outcome_kind: "for_against", outcome: "against" },
-        (id) => id,
-        name,
-      ),
-    ).toBe("Casts all votes for Against now (binding)");
-    expect(
-      dealTermText({ kind: "vote", agenda: "a", outcome_kind: "player", outcome: "p1" }, (id) => id, name),
-    ).toBe("Casts all votes for The Federation of Sol now (binding)");
-    const planet = getPlanetData("mr")?.name ?? "";
-    expect(
-      dealTermText({ kind: "vote", agenda: "a", outcome_kind: "planet", planet: "mr" }, (id) => id),
-    ).toBe(`Casts all votes for ${planet} now (binding)`);
   });
 
   it("a side with only a deal term is not empty and shows the term", () => {

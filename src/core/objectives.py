@@ -159,6 +159,12 @@ def setup_objectives(
     actions = deck_card_ids(registry, _ACTION_DECK, new_state)
     chooser.shuffle(actions)
     card_draw.seed_action_deck(new_state, actions)
+
+    # Agenda and relic decks are shuffled in the setup too (RULES.md 46.4).
+    from src.core import relics  # local: relics imports this module
+
+    card_draw.ensure_agenda_deck(new_state, registry, chooser)
+    relics.ensure_relic_deck(new_state, registry, chooser)
     return new_state
 
 

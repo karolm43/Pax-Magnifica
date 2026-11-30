@@ -424,12 +424,36 @@ def test_trade_goods_follow_the_player_who_ends_with_the_card(
     before = rewind._strategy_state(["disgrace"])
     before.strategy_card_tg = {3: 2}
     after = strategy_phase.pick_strategy_card(before, registry, "p1", 3)
-    assert after.players["p1"].trade_goods == 2
+    # User decision 2026-11-30: collected only once the choice is final ("after another player
+    # chooses"), so a choice replaced by Public Disgrace never gains them.
+    assert after.players["p1"].trade_goods == 0 and after.strategy_card_tg[3] == 2
     undone, _ = hold_rewind.play_at(rewind._chain(before, after), registry, "p2", "disgrace", 1)
     picked = strategy_phase.pick_strategy_card(undone, registry, "p1", 4)
     assert picked.players["p1"].trade_goods == 0
     taken = strategy_phase.pick_strategy_card(picked, registry, "p2", 3)
+    strategy_phase.collect_pick_trade_goods(taken)
     assert taken.players["p2"].trade_goods == 2
+
+
+@ruling("C_action_cards/public-disgrace/1")
+def test_disgrace_in_normal_play_leaves_the_trade_goods_on_the_card(
+    registry: StaticDataRegistry,
+) -> None:
+    """Normal play (window right after the pick): the replaced choice gains nothing."""
+    before = rewind._strategy_state(["disgrace"])
+    before.strategy_card_tg = {3: 2}
+    after = strategy_phase.pick_strategy_card(before, registry, "p1", 3)
+    after, implemented = hold_rewind.play_at(  # seq 2 = the window open now (no rewind)
+        rewind._chain(before, after), registry, "p2", "disgrace", 2
+    )
+    assert implemented
+    assert 3 not in after.players["p1"].strategy_cards
+    assert after.players["p1"].trade_goods == 0 and after.strategy_card_tg[3] == 2
+    assert after.active_player_id == "p1"
+    picked = strategy_phase.pick_strategy_card(after, registry, "p1", 4)
+    taken = strategy_phase.pick_strategy_card(picked, registry, "p2", 3)
+    strategy_phase.collect_pick_trade_goods(taken)
+    assert taken.players["p1"].trade_goods == 0 and taken.players["p2"].trade_goods == 2
 
 
 @ruling("C_action_cards/public-disgrace/2")

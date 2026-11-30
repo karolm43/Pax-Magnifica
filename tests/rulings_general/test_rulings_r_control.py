@@ -174,7 +174,7 @@ def test_controller_coexisting_during_an_invasion_keeps_control_until_establish(
     assert alone.systems["000"].planet_owners[_PL1] == "p2"
     assert coexistence.peaceful(alone, "000", _PL1) == set()
     # The ground forces survive instead: p1 gains the planet, p2 (and its PDS) keep coexisting.
-    assert coexistence.fighting(state, "000", _PL1, "p1", ["p2"], committed=True) == []
+    assert coexistence.fighting(state, "000", _PL1, "p1", ["p2"]) == []
     assert state.invasion is not None
     invasion._establish_control(state, registry)
     assert system.planet_owners[_PL1] == "p1"

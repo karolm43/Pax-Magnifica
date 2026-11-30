@@ -124,7 +124,9 @@ def test_agenda_elected_fires_before_the_outcome_resolves(
     state = agenda_phase.reveal_agenda(agenda_t._state(registry, [elect_law]), registry, "p2")
     state = agenda_phase.cast_vote(state, registry, "p3", "p1", [agenda_t._planet_of(state, "p3")])
     state = agenda_phase.abstain(state, registry, "p1")
-    agenda_phase.abstain(state, registry, "p2")
+    state = agenda_phase.abstain(state, registry, "p2")
+    # The counted result always waits for the speaker (uniform STOP pause, RULES.md 53).
+    agenda_phase.confirm_outcome(state, registry, str(state.speaker_id))
     elected = _of(fired, GameEvent.AGENDA_ELECTED)
     assert [(c["player"], c["agenda"]) for c in elected] == [("p1", elect_law)]
     order = [ev for ev, _m, _c in fired]

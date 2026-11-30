@@ -49,7 +49,8 @@ export function HeldPlayBanner({
   const me = useGameData()?.playerData?.find((p) => p.discordId === viewerId);
 
   // Przeciąganie / formularz Sabotage zatrzymuje zegar także na serwerze (i u pozostałych).
-  const freezing = Boolean(key && deciding && playing && viewerId);
+  // A player who passed may still play Sabotage while the window is open.
+  const freezing = Boolean(key && eligible && playing && viewerId);
   useEffect(() => {
     if (!freezing || !viewerId) return;
     void postHeld("freeze", viewerId);

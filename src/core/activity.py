@@ -60,6 +60,8 @@ class ActivityFact(BaseModel):
     # "relic", "frontier_card", "leader", "breakthrough_unlocked", "strategy_card_gained".
     # Plansza: "units" (value = typ, delta = zmiana liczby), "system_token", "law_enacted",
     # "law_repealed", "attached", "objective_scored", "effect", "speaker", "custodians_removed",
+    # "custodians_returned" (landing abandoned),
+    # "deck_reshuffled" (value = deck name),
     # "fracture_entered" (player_id = kto wprowadził The Fracture),
     # "eliminated" (player_id = wyeliminowany, value = frakcja, detail = nazwa gracza),
     # "winner", "battle_result" (player_id = zwycięzca walki, detail = "winner"/"draw",
@@ -318,6 +320,9 @@ def _parse_combat(
         return "combat", "invasion.begin", active, None, after.active_system, None
     if label == "invasion:commit":
         return "combat", "invasion.commit", active, None, after.active_system, None
+    if parts[:2] == ["invasion", "declare"] and len(parts) > 3:
+        # R_coexistence 12-15: a chosen ground combat (target, planet, system).
+        return "combat", "invasion.declare", active, parts[3], parts[2], after.active_system
     if head == "space-cannon" and len(parts) > 2 and parts[1] == "fire":
         return "combat", "spacecannon.fire", parts[2], None, None, None
     return None
@@ -661,6 +666,13 @@ def _resource_facts(before: GameState, after: GameState) -> list[ActivityFact]:
                 facts.append(
                     ActivityFact(type="strategy_card_gained", player_id=pid, value=str(number))
                 )
+        # A card taken back during the strategy phase (Public Disgrace).
+        if before.phase is Phase.STRATEGY and after.phase is Phase.STRATEGY:
+            facts.extend(
+                ActivityFact(type="strategy_card_returned", player_id=pid, value=str(number))
+                for number in old.strategy_cards
+                if number not in new.strategy_cards
+            )
     return facts
 
 
@@ -931,6 +943,8 @@ def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
         facts.append(ActivityFact(type="speaker", player_id=after.speaker_id))
     if after.custodians_removed and not before.custodians_removed:
         facts.append(ActivityFact(type="custodians_removed"))
+    if before.custodians_removed and not after.custodians_removed:
+        facts.append(ActivityFact(type="custodians_returned"))
     if after.fracture.in_play and not before.fracture.in_play:
         # The Fracture weszła do gry (rzut po przełomie, efekt karty, God-Mode) — RULES.md 64.
         facts.append(ActivityFact(type="fracture_entered", player_id=after.fracture.entered_by))
@@ -1060,6 +1074,30 @@ def _taken_from_discard(before: GameState, after: GameState) -> list[ActivityFac
     return facts
 
 
+def _reshuffle_facts(before: GameState, after: GameState) -> list[ActivityFact]:
+    """A discard pile was shuffled back into its deck (every effect is visible, RULES.md 34)."""
+    old, new = before.decks, after.decks
+    piles = [
+        ("action card", old.action_card_deck, old.action_card_discard,
+         new.action_card_deck, new.action_card_discard),
+        ("agenda", old.agenda_deck, old.agenda_discard, new.agenda_deck, new.agenda_discard),
+        ("relic", old.relic_deck, old.relic_discard, new.relic_deck, new.relic_discard),
+        *(
+            (f"{key} exploration", old.exploration_deck.get(key, []),
+             old.exploration_discard.get(key, []), new.exploration_deck.get(key, []),
+             new.exploration_discard.get(key, []))
+            for key in sorted(new.exploration_deck)
+        ),
+    ]
+    return [
+        ActivityFact(type="deck_reshuffled", value=name)
+        for name, old_deck, old_discard, new_deck, new_discard in piles
+        # The whole old discard pile left it and (at least partly) ended up in the deck.
+        if not set(old_discard) & set(new_discard)
+        and (set(old_discard) & set(new_deck)) - set(old_deck)
+    ]
+
+
 def public_card_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     """Karty i cele JAWNE, które zmieniły się między migawkami.
 
@@ -1105,6 +1143,8 @@ def public_card_facts(before: GameState, after: GameState) -> list[ActivityFact]
             ActivityFact(type="action_card_revealed", player_id=reveal.player, value=card)
             for card in reveal.cards
         )
+
+    facts.extend(_reshuffle_facts(before, after))
 
     # Agendy zużyte (ujawnione na stole).
     for card in after.decks.agenda_discard[len(before.decks.agenda_discard) :]:

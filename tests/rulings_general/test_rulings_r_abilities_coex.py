@@ -600,7 +600,8 @@ def test_shield_and_space_cannon_defense_include_coexisting_pds(
 def test_starting_a_ground_combat_ends_coexistence_even_when_losing(
     registry: StaticDataRegistry,
 ) -> None:
-    # p1 (active) coexists by choice on p2's planet with infantry and a PDS, then commits.
+    # p1 (active) coexists by choice on p2's planet with infantry and a PDS, commits and then
+    # chooses to start the ground combat (notes 13, "Coexisting forces" prompt).
     state = inv_state(
         {"p1": {"carrier": 1, "infantry": 1}},
         {_PL1: {"p1": {"infantry": 1, "pds": 1}, "p2": {"infantry": 2}}},
@@ -609,6 +610,8 @@ def test_starting_a_ground_combat_ends_coexistence_even_when_losing(
     coexistence.choose(state, "000", _PL1, "p1")
     state = invasion.begin_invasion(state, inv_grid(), registry)
     state = invasion.commit_ground_forces(state, registry, {_PL1: {"infantry": 1}})
+    offer = next(o for o in state.pending_offers if o.label == "Coexisting forces")
+    state = triggers.accept_offer(state, "p1", offer.id, {"choice": "fight"})
     assert invasion.combat_planets(state, registry) == [_PL1]
     # p2 wins; p1's PDS stays on the planet but no longer coexists by choice.
     system = state.systems["000"]

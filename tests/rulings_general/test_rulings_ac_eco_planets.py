@@ -665,10 +665,10 @@ def test_refit_takes_mechs_from_the_board_when_reinforcements_are_empty(
     source = next(i for i in inputs if i["key"] == "sources")["options"][0]
     assert source["meta"]["unit"] == "mech" and source["meta"]["position"] == "101"  # map pick
     params: dict[str, Any] = {"planets": ["wellon"]}
-    # Auto (no source picked) = "Do not place": no mech leaves the board, infantry stays.
-    kept = eco._play(state, registry, "refit", params)
-    assert kept.systems["000"].planet_units["wellon"]["p1"] == {"infantry": 2}
-    assert kept.systems["101"].space_units["p1"] == {"mech": 4}
+    # User decision 2026-11-30: no "Do not place" - the chosen infantry must get a mech.
+    assert next(i for i in inputs if i["key"] == "sources")["min"] == 1
+    with pytest.raises(ValueError, match="every chosen"):
+        action_cards.play_action_card(state, registry, "p1", "refit", params)
     with pytest.raises(ValueError, match="sources"):
         action_cards.play_action_card(
             state, registry, "p1", "refit", {**params, "sources": ["101|space", "101|space"]}

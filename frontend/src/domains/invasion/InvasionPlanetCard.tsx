@@ -31,7 +31,13 @@ import {
 } from "./InvasionFx";
 import { Unit } from "@/shared/ui/Unit";
 import { DiceRow, GroundToken, expandForces, usePlayerLook } from "./invasionUi";
-import { remainingOf, type BombardPlan, type Stage } from "./invasionStage";
+import {
+  remainingOf,
+  targetKey,
+  type BombardPlan,
+  type BombardTargets,
+  type Stage,
+} from "./invasionStage";
 import type { InvasionPlanet, InvasionView } from "./useInvasion";
 import styles from "./InvasionOverlay.module.css";
 
@@ -47,9 +53,14 @@ export type PlanetActions = {
   busy: boolean;
   stage: Stage;
   bombardPlan: BombardPlan;
+  /** Coexisting planet: the player each bombarding unit targets. */
+  bombardTargets: BombardTargets;
+  onPickTarget: (key: string, faction: string) => void;
   onBump: (planet: string, baseType: string, delta: number) => void;
   onLandAll: (planet: string) => void;
   onFight: (planet: string) => void;
+  /** Coexistence: start an optional ground combat against ``faction``. */
+  onDeclare: (planet: string, faction: string) => void;
   /** Space Cannon Defense: strzał; ``extraDice`` = przypisanie dodatkowych kości per źródło. */
   onDefenseFire: (planet: string, extraDice: ExtraDicePicks | null) => void;
   /** Trwa przeciąganie (jednostki do lądowania / statki do bombardowania) - podświetla cele. */
@@ -474,6 +485,42 @@ export function InvasionPlanetCard({
                 : "No ship assigned"}
             </span>
           )}
+          {!view.bombard.done &&
+            Object.entries(actions.bombardPlan).flatMap(([bt, row]) => {
+              const players = view.bombard.defenders?.[info.planet] ?? [];
+              const group = view.bombard.groups.find((g) => g.baseType === bt);
+              const count = players.length > 0 ? (row[info.planet] ?? 0) : 0;
+              return Array.from({ length: count }, (_, i) => {
+                const key = targetKey(bt, info.planet, i);
+                const label = `${group?.name ?? bt}${count > 1 ? ` ${i + 1}` : ""}`;
+                return (
+                  <div
+                    className={styles.row}
+                    key={key}
+                    role="group"
+                    aria-label={`${label}: whose units to bombard`}
+                  >
+                    <span className={styles.note}>{label} targets</span>
+                    {players.map((faction) => (
+                      <button
+                        key={faction}
+                        type="button"
+                        className={
+                          actions.bombardTargets[key] === faction
+                            ? styles.primaryBtn
+                            : styles.ghostBtn
+                        }
+                        aria-pressed={actions.bombardTargets[key] === faction}
+                        disabled={actions.busy}
+                        onClick={() => actions.onPickTarget(key, faction)}
+                      >
+                        <CircularFactionIcon faction={faction} size={18} /> {look(faction).name}
+                      </button>
+                    ))}
+                  </div>
+                );
+              });
+            })}
           {bombardLog && (
             <div
               className={styles.rolls}
@@ -695,6 +742,24 @@ export function InvasionPlanetCard({
             >
               <IconSwords size={14} /> Fight for {data?.name ?? info.planet}
             </button>
+          )}
+          {!view.inCombat &&
+            (view.optionalCombats?.[info.planet] ?? []).map((faction) => (
+              <button
+                key={faction}
+                type="button"
+                className={styles.ghostBtn}
+                disabled={actions.busy}
+                onClick={() => actions.onDeclare(info.planet, faction)}
+              >
+                <CircularFactionIcon faction={faction} size={18} /> Start combat vs{" "}
+                {look(faction).name}
+              </button>
+            ))}
+          {(view.optionalCombats?.[info.planet] ?? []).length > 0 && (
+            <span className={styles.note}>
+              Optional: you may stay in coexistence and continue.
+            </span>
           )}
           {combat && (
             <span className={styles.note} data-done>

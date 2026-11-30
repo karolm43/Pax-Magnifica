@@ -270,14 +270,14 @@ def expired(held: HeldPlay, now: float) -> bool:
 def freeze(state: GameState, actor_id: str, now: float) -> GameState:
     """Zatrzymuje zegar okna, gdy uprawniony gracz zagrywa Sabotage (nowy stan).
 
-    Nie sprawdza zawartości ręki (43.4) - wystarczy być uprawnionym i nie spasować. Już
+    Nie sprawdza zawartości ręki (43.4) - wystarczy być uprawnionym (także po pasie). Już
     zatrzymane okno zostaje bez zmian (pierwszy zatrzymujący go wznawia).
 
     Raises:
         ValueError: Brak okna albo gracz nie może odpowiedzieć na tę kartę.
     """
     held = _held(state)
-    if not can_respond(held, actor_id):
+    if not may_cancel(held, actor_id):
         raise ValueError(f"{actor_id} cannot respond to this card.")
     if held.frozen_at is not None:
         return state
@@ -311,6 +311,12 @@ def unfreeze(state: GameState, actor_id: str, now: float) -> GameState:
 def can_respond(held: HeldPlay, player_id: str) -> bool:
     """Czy gracz może jeszcze zagrać Sabotage (uprawniony i nie spasował)."""
     return player_id in held.eligible and player_id not in held.passed
+
+
+def may_cancel(held: HeldPlay, player_id: str) -> bool:
+    """Whether the player may still cancel with Sabotage: eligible, even after passing in this
+    window (user decision 2026-11-30 - a pass only says "I am not holding the window")."""
+    return player_id in held.eligible
 
 
 def pass_hold(state: GameState, registry: StaticDataRegistry, actor_id: str) -> GameState:

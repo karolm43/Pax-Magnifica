@@ -434,12 +434,11 @@ def refit_inputs(state: GameState, registry: StaticDataRegistry, player_id: str)
                 "sources",
                 "Mechs short in reinforcements - take them from the board",
                 sources,
-                0,
+                # Mechs missing even for a single infantry; the effect wants one per missing mech.
+                refit_shortfall(state, player_id, 1),
                 min(short, len(sources)),
-                # Nothing picked = "Do not place" (an optional pick, not an "Auto").
-                "Click your mechs on the map (systems without your command token). None "
-                "picked: no mech leaves the board - only as many infantry as you have mechs "
-                "in reinforcements are replaced.",
+                "Click your mechs on the map (systems without your command token): one for "
+                "every chosen infantry that your reinforcements cannot cover.",
             )
         )
     return inputs

@@ -117,6 +117,15 @@ export type RetreatOption = {
   systemId: string;
   /** Odwrót przez Ion Storm w systemie z własnym wormholem tego typu: gracz wybiera wormhole. */
   ionStormChoice?: boolean;
+  /** Empty reinforcements and no token of mine in the target: command-sheet pools to pick. */
+  tokenPools?: string[];
+};
+
+/** Cargo the retreating side may load (RULES.md 39.5 O5). */
+export type RetreatLoad = {
+  faction: string;
+  capacity: number;
+  cargo: { baseType: string; fromZone: string; zoneName: string; count: number; cost: number }[];
 };
 
 export type BattleView = {
@@ -165,6 +174,8 @@ export type BattleView = {
   retreated: Record<string, string>;
   /** Dozwolone cele odwrotu per strona (pusta lista = nie może się wycofać). */
   retreatOptions: Record<string, RetreatOption[]>;
+  /** Set during the Retreat step: what the retreating side can carry. */
+  retreatLoad?: RetreatLoad | null;
   /** Relikty zmieniające kości po rzucie, przed przypisaniem strat (RULES.md 59). */
   relicTools?: { faction: string; tool: "reroll" | "adjust" }[];
   /**
@@ -607,7 +618,7 @@ export type ActivityFact = {
   /** vp, tech, planet_gained/lost, tg + jawne karty: action_card, agenda,
    *  explore_card, relic_fragment, promissory_in_play, objective_revealed,
    *  secret_scored + zasoby/plansza: commodities, cc, hand, units, system_token,
-   *  relic, frontier_card, leader, breakthrough_unlocked, strategy_card_gained,
+   *  relic, frontier_card, leader, breakthrough_unlocked, strategy_card_gained, strategy_card_returned,
    *  law_enacted, law_repealed, attached, objective_scored, effect, speaker,
    *  custodians_removed, fracture_entered, winner. Pełna lista: `core/activity.py`. */
   type: string;

@@ -558,14 +558,15 @@ def doctor_carrina(
 def carrina_planets(
     state: GameState, registry: StaticDataRegistry, player_id: str, researcher: str
 ) -> list[tuple[str, str]]:
-    """``(position, planet)``: non-home planets ``researcher`` controls with their units."""
-    homes = {
-        pos for found in board_graph.home_positions_by_player(state, registry).values()
-        for pos in found
-    }
+    """``(position, planet)``: non-home planets ``researcher`` controls with their units.
+
+    "Non-home" = a planet on the board outside every home system; off-board planet cards
+    (Custodia Vigilia - ``state.offboard_planets``) are in no system, so they never qualify
+    (user decision 2026-11-30)."""
     return [
         (position, planet)
-        for position, system in sorted(state.systems.items()) if position not in homes
+        for position, system in sorted(state.systems.items())
+        if not board_graph.is_home_system(state, registry, position)
         for planet, owner in sorted(system.planet_owners.items())
         if owner == researcher and researcher in coexistence.players_on(system, planet)
     ]
@@ -767,6 +768,15 @@ def wave_function_collapse(
             losers.add(pid)
         for tech_id in _same_name(registry, deck, name):
             technology.purge_from_deck(state, pid, tech_id)
+    # A Valefar Assimilator copying the purged card is not a card of that name: the token stays,
+    # but loses the copy until the Nekro places it again (user decision 2026-11-30). Not an
+    # owned technology, so no replacement research / tokens for it.
+    for pid, player in state.players.items():
+        for token, copied in list(player.assimilated.items()):
+            if _same_name(registry, [copied], name):
+                technology.release_assimilated(state, pid, token)
+                ability_notes.note(state, pid, f"technologies:{token}",
+                                   f"loses its copy of {name}")
     ability_notes.note(
         state, player_id, f"leaders:{HERO}",
         f"purges {name} from every deck; "

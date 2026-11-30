@@ -14,9 +14,9 @@ import { ToolHint } from "./ToolHint";
 
 /*
  * Queue a strategy card secondary decision ahead of your turn (RULES.md 30.13): while the primary
- * resolves or players before you answer, decide now; the game applies it in clockwise order when
- * your turn in the window comes (and asks you normally if it no longer fits). Only decisions
- * without extra choices are queued here - the rest you answer in the usual window.
+ * resolves or players before you answer, decide now. "Don't follow" passes when your turn in the
+ * window comes; "Follow" only shows you are ready - the window opens normally on your turn. Only
+ * decisions without extra choices are queued here.
  */
 
 type QueueOptions = {
@@ -82,8 +82,8 @@ export function SecondaryQueueChip({ playerId }: { playerId: string }) {
         disabled={open}
         label={
           <ToolHint title="Queue secondary" status={queued ? "Your answer is queued." : "Not queued yet."}>
-            Decide on the {card} secondary now; the game applies it when your turn in the window
-            comes.
+            Decide on the {card} secondary now: a pass is applied on your turn; if you follow,
+            the window still opens for you then.
           </ToolHint>
         }
       >

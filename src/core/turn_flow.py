@@ -23,7 +23,11 @@ from src.core.game_state import (
     TurnEndWindow,
 )
 from src.core.registry import StaticDataRegistry
-from src.core.strategy_phase import ensure_strategy_complete, next_strategy_picker
+from src.core.strategy_phase import (
+    collect_pick_trade_goods,
+    ensure_strategy_complete,
+    next_strategy_picker,
+)
 
 # Kolejność faz rundy TI4.
 _PHASE_SEQUENCE: list[Phase] = [
@@ -591,6 +595,9 @@ def next_phase(state: GameState) -> GameState:
     if state.phase is Phase.STRATEGY:
         ensure_strategy_complete(state)
     new_state = state.clone()
+    if new_state.phase is Phase.STRATEGY:
+        # The last choice of the phase is final: its trade goods are gained (RULES.md 53.7).
+        collect_pick_trade_goods(new_state)
     triggers.fire(
         new_state, GameEvent.PHASE, Moment.END,
         ctx={"phase": new_state.phase.name.lower()},

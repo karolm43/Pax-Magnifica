@@ -3970,3 +3970,19 @@
 .topActions > .help {
   align-self: center;
 }
+
+.cargoRow {
+  display: grid;
+  grid-template-columns: 34px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ds-ink);
+}
+
+.cargoSprite {
+  --unit-fit: 28px;
+  display: grid;
+  place-items: center;
+  height: 28px;
+}

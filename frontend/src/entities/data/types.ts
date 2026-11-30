@@ -258,6 +258,8 @@ export type StrategyCard = {
 
 export type CardPoolData = {
   secretObjectiveDeckSize: number;
+  publicStage1DeckSize?: number;
+  publicStage2DeckSize?: number;
   secretObjectiveFullDeckSize: number;
   secretObjectiveDeck: string[];
   secretObjectiveDiscard: string[];
@@ -287,6 +289,8 @@ export type CardPoolData = {
   agendaDeckSize: number;
   agendaFullDeckSize: number;
   agendaDiscardSize: number;
+  agendaDeck?: string[];
+  agendaDiscard?: string[];
   /** Talia agend gry: "standard" albo źródło modułu talii agend (np. "absol"). */
   agendaVariant?: string;
   /** Moduły wariantów gry (`assets/config/variants.json`), np. ["absol_relics"]. */

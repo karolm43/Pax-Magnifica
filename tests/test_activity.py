@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
-from src.core.activity import derive_activity
+from src.core.activity import derive_activity, public_card_facts
 from src.core.event_store import EventStore
 from src.core.game_events import Duration
 from src.core.game_state import (
@@ -831,4 +831,17 @@ def test_ocean_cards_coexistence_and_dive_are_public_facts() -> None:
         ("ocean_card", "ocean1", "gained", None),
         ("ocean_card", "ocean2", "discarded", None),
         ("eanautic_dive", "102", "101", None),
+    ]
+
+
+def test_deck_reshuffle_is_reported() -> None:
+    """Every effect is visible (RULES.md 34): the discard pile going back into the deck."""
+    before = GameState()
+    before.decks.relic_discard = ["r1", "r2"]
+    after = before.clone()
+    after.decks.relic_discard = []
+    after.decks.relic_deck = ["r2"]  # r1 was drawn right away
+    facts = public_card_facts(before, after)
+    assert [(f.type, f.value) for f in facts if f.type == "deck_reshuffled"] == [
+        ("deck_reshuffled", "relic")
     ]

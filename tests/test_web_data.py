@@ -637,6 +637,8 @@ def test_strategy_pick_transfers_trade_goods(client: TestClient) -> None:
         p for p in data_before["playerData"] if p["faction"] == "sol"
     )["tg"]
     client.post("/strategy/pick", json={"player_id": "p1", "initiative": 5})
+    # Gained once the choice is final (C_action_cards, Public Disgrace): the next player chooses.
+    client.post("/strategy/pick", json={"player_id": "p2", "initiative": 1})
     data_after = _web_data(client)
     sol_tg_after = next(
         p for p in data_after["playerData"] if p["faction"] == "sol"

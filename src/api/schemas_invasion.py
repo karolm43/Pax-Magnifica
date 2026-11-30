@@ -79,6 +79,8 @@ class BombardView(BaseModel):
     extra_dice: list[ExtraDieView] = Field(default_factory=list, serialization_alias="extraDice")
     groups: list[BombardGroupView] = Field(default_factory=list)
     targets: list[str] = Field(default_factory=list)
+    # Planeta w koegzystencji -> gracze, z których każda bombardująca jednostka wybiera cel.
+    defenders: dict[str, list[str]] = Field(default_factory=dict)
     done: bool = False
     pending: list[BombardPendingView] = Field(default_factory=list)
 
@@ -137,6 +139,10 @@ class InvasionResponse(BaseModel):
     bombard: BombardView = Field(default_factory=BombardView)
     defense: list[DefensePlanetView] = Field(default_factory=list)
     combat_planets: list[str] = Field(default_factory=list, serialization_alias="combatPlanets")
+    # Koegzystencja: walki, które gracz MOŻE rozpocząć {planeta: [frakcje]}.
+    optional_combats: dict[str, list[str]] = Field(
+        default_factory=dict, serialization_alias="optionalCombats"
+    )
     in_combat: bool = Field(default=False, serialization_alias="inCombat")
     results: list[dict[str, Any]] = Field(default_factory=list)
     log: list[dict[str, Any]] = Field(default_factory=list)
@@ -154,6 +160,8 @@ class CustodiansView(BaseModel):
     on_board: bool = Field(serialization_alias="onBoard")
     # Aktywny gracz zdjął żeton w tej inwazji (musi zlądować na Mecatol Rex).
     claimed: bool = False
+    # The landing is still owed: the token may be returned for a full refund (RULES.md 52).
+    can_return: bool = Field(default=False, serialization_alias="canReturn")
     can_claim: bool = Field(default=False, serialization_alias="canClaim")
     reason: str | None = None
     cost: int
@@ -197,6 +205,15 @@ class InvasionBombardRequest(BaseModel):
     plasma_unit: str | None = Field(default=None, alias="plasmaUnit")
     # Każde źródło dodatkowych kości osobno: ``{źródło: przydział | auto | none}``.
     extra_dice: dict[str, str] | None = Field(default=None, alias="extraDice")
+
+
+class InvasionDeclareRequest(BaseModel):
+    """Rozpoczęcie walki naziemnej z wyboru (R_coexistence 12, 13, 15)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    planet: str
+    target: str
 
 
 class InvasionCommitItem(BaseModel):

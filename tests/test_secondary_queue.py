@@ -75,15 +75,25 @@ def test_queue_again_replaces_and_unqueue_withdraws(registry: StaticDataRegistry
     assert strategic_action.cancel_queued_secondary(withdrawn, "p2") is withdrawn
 
 
-def test_illegal_queued_decision_falls_back_to_asking(registry: StaticDataRegistry) -> None:
-    """A queued Follow that no longer fits (3 tokens without the influence to pay for them) is
-    dropped when the window reaches the player, who is then asked normally."""
-    state = _played(registry)
-    state = strategic_action.queue_secondary(state, "p2", execute=True, payload={"tactical": 3})
+def test_queued_follow_opens_the_window_normally(registry: StaticDataRegistry) -> None:
+    """User decision 2026-11-30 (RULES.md 30.13): a queued Follow resolves nothing by itself -
+    the player gets the ordinary secondary window on their turn, no token is spent before."""
+    state = strategic_action.queue_secondary(_played(registry), "p2", execute=True)
+    tokens = state.players["p2"].strategic_cc
     state = _finish_primary(state, registry)
     window = state.pending_window
     assert window is not None and window.current_responder == "p2"
+    assert state.players["p2"].strategic_cc == tokens
     assert "p2" not in state.secondary_queue
+    passed = strategic_action.resolve_secondary(state, registry, "p2", execute=False)
+    assert passed.pending_window is not None
+
+
+def test_decisions_with_choices_cannot_be_queued(registry: StaticDataRegistry) -> None:
+    with pytest.raises(ValueError, match="on your turn"):
+        strategic_action.queue_secondary(
+            _played(registry), "p2", execute=True, payload={"tactical": 3}
+        )
 
 
 def test_queue_is_private_until_it_resolves(registry: StaticDataRegistry) -> None:

@@ -235,6 +235,18 @@ def card_pool_counts(state: GameState, registry: StaticDataRegistry) -> dict[str
             variants.game_module_ids(state.decks.variants, state.decks.agenda_variant)
         ),
     }
+    # Agenda and relic decks: sorted contents (no order leak) + discard piles. Objective decks:
+    # only sizes - listing the secret deck would give away other players' hands.
+    for prefix, piles in (
+        ("agenda", deck_piles.agenda_piles(state, registry)),
+        ("relic", deck_piles.relic_piles(state, registry)),
+    ):
+        pool[f"{prefix}DeckSize"] = len(piles.deck)
+        pool[f"{prefix}Deck"] = sorted(piles.deck)
+        pool[f"{prefix}Discard"] = list(piles.discard)
+        pool[f"{prefix}DiscardSize"] = len(piles.discard)
+    pool["publicStage1DeckSize"] = len(state.objectives.stage1_deck)
+    pool["publicStage2DeckSize"] = len(state.objectives.stage2_deck)
     top: dict[str, str] = {}
     for deck, prefix in explore_keys.items():
         piles = deck_piles.explore_piles(state, registry, deck)

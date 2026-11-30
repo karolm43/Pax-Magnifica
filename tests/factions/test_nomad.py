@@ -584,6 +584,7 @@ def test_artuno_nie_z_karty_strategii_ani_zamiany(registry: StaticDataRegistry) 
     pick.active_player_id = "p1"
     pick.strategy_card_tg = {1: 2}
     picked = strategy_phase.pick_strategy_card(pick, registry, "p1", 1)
+    strategy_phase.collect_pick_trade_goods(picked)  # the choice became final
     assert picked.players["p1"].trade_goods == 2
     assert not _offers(picked, "p1", "Artuno")
 
@@ -699,6 +700,31 @@ def test_cavalry_statek_z_wartosciami_flagowca(registry: StaticDataRegistry) -> 
     cr2 = next(u for u in battle.side_units(upgraded, grid2, registry, "p2")
                if u.base_type == "cruiser")
     assert (cr2.champion_hits_on, cr2.champion_afb_hits_on) == (5, 5)  # Memoria II
+
+
+def test_cavalry_gracz_wybiera_grupe_i_ma_auto(registry: StaticDataRegistry) -> None:
+    """The holder picks the non-fighter ship group; "Auto" (the worst combat value) is only the
+    suggested option (user decision 2026-11-30)."""
+    from src.core import promissory_play
+
+    state = _state(registry)
+    state.players["p3"] = PlayerState(player_id="p3", color="green", faction="letnev")
+    state.seating_order = ["p1", "p2", "p3"]
+    state.active_player_id = "p2"
+    state.players["p2"].private.promissory_notes = ["cavalry"]
+    state.systems[TARMANN].space_units = {"p2": {"cruiser": 1, "destroyer": 1},
+                                          "p3": {"destroyer": 1}}
+    state.active_system = TARMANN
+    state.tactical_step = TacticalStep.SPACE_COMBAT
+    grid = _bind(state, registry)
+    started = battle.start_combat(state, grid, registry)
+    field = nomad.cavalry_inputs(started, registry, "p2")[0]
+    assert {o["value"] for o in field["options"]} == {"cruiser", "destroyer"}
+    assert field["auto"] == "destroyer"
+    played, _ = promissory_play.play(started, registry, "p2", "cavalry", {"ship": "cruiser"})
+    champions = {u.base_type for u in battle.side_units(played, grid, registry, "p2")
+                 if u.champion_hits_on is not None}
+    assert champions == {"cruiser"}
 
 
 @ruling("promissory_notes:cavalry#2")

@@ -142,7 +142,7 @@ function UnitsDestination({
   );
 }
 
-/** Same term = the same fields (kind, note, planet, Space Cannon target, vote outcome ...). */
+/** Same term = the same fields (kind, note, planet, Space Cannon target ...). */
 const sameTerm = (a: DealTerm, b: DealTerm): boolean => {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   return [...keys].every((k) => a[k] === b[k]);

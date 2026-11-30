@@ -261,6 +261,15 @@ def test_token_not_duplicated_and_pool_used_when_reinforcements_empty(
     tactic = rolled.players["p2"].tactical_cc
     done = battle.retreat_from_combat(rolled, grid, registry, "p2", "101", token_pool="tactic")
     assert done.players["p2"].tactical_cc == tactic - 1
+    # User decision 2026-11-30: manual pick or "Auto" (tactic -> fleet -> strategy).
+    fleet = rolled.players["p2"].fleet_cc
+    picked = battle.retreat_from_combat(rolled, grid, registry, "p2", "101", token_pool="fleet")
+    assert picked.players["p2"].fleet_cc == fleet - 1
+    auto = battle.retreat_from_combat(
+        rolled, grid, registry, "p2", "101", token_pool=retreat.AUTO_POOL
+    )
+    assert auto.players["p2"].tactical_cc == tactic - 1
+    retreat.require_choices(rolled, registry, "000", "p2", "101", None, retreat.AUTO_POOL)
     # Żeton już leży w 101 — drugi odwrót tam nie kładzie kolejnego.
     state2 = _state(
         {"p1": {"cruiser": 2}, "p2": {"cruiser": 1}},
@@ -341,3 +350,83 @@ def test_api_retreat_flow(registry: StaticDataRegistry) -> None:
     assert client.post(
         "/tactical/battle/retreat", json={"faction": "p2", "destination": "101"}
     ).status_code == 422  # jeszcze nie krok Retreat
+
+
+def _full_load_state() -> GameState:
+    """p2: one carrier (capacity 4) with 3 fighters and 3 infantry in space, empty reserve."""
+    return _state(
+        {"p1": {"cruiser": 2}, "p2": {"carrier": 1, "fighter": 3, "infantry": 3}},
+        presence={"101": {"p2": {"destroyer": 1}}},
+    )
+
+
+@ruling("R_space_combat/notes/5.10", "R_space_combat/notes/5.11")
+def test_api_retreat_requires_a_cargo_choice(registry: StaticDataRegistry) -> None:
+    """User decision 2026-11-30: no auto-picked cargo when there is a real choice."""
+    grid = _grid()
+    rolled = _announced_and_rolled(registry, _full_load_state(), grid, "p2")
+    with pytest.raises(ValueError, match="Choose which units"):
+        retreat.require_choices(rolled, registry, "000", "p2", "101", None, None)
+    load = retreat.retreat_load(rolled, registry, "000", "p2")
+    assert load.capacity == 4 and not load.space_forced
+    assert {i.base_type: i.count for i in load.items} == {"fighter": 3, "infantry": 3}
+    chosen = [CargoPickup("infantry", 3), CargoPickup("fighter", 1)]
+    retreat.require_choices(rolled, registry, "000", "p2", "101", chosen, None)
+    done = battle.retreat_from_combat(rolled, grid, registry, "p2", "101", cargo=chosen)
+    moved = done.systems["101"].space_units["p2"]
+    assert moved["infantry"] == 3 and moved["fighter"] == 1
+
+
+def test_forced_cargo_needs_no_choice(registry: StaticDataRegistry) -> None:
+    state = _state(
+        {"p1": {"cruiser": 2}, "p2": {"carrier": 1, "fighter": 3}},
+        presence={"101": {"p2": {"destroyer": 1}}},
+    )
+    retreat.require_choices(state, registry, "000", "p2", "101", None, None)
+
+
+@ruling("R_space_combat/rules-reference/7.4")
+def test_empty_reinforcements_player_chooses_the_pool(registry: StaticDataRegistry) -> None:
+    state = _state(
+        {"p1": {"cruiser": 2}, "p2": {"cruiser": 1}},
+        presence={"101": {"p2": {"destroyer": 1}}},
+    )
+    state.players["p2"].cc_reinf = 0
+    assert len(retreat.token_pool_choices(state, "101", "p2")) > 1
+    with pytest.raises(ValueError, match="choose the pool"):
+        retreat.require_choices(state, registry, "000", "p2", "101", None, None)
+    retreat.require_choices(state, registry, "000", "p2", "101", None, "fleet")
+    # The destination already holds the token: nothing to choose.
+    state.systems["101"].command_tokens = ["p2"]
+    assert retreat.token_pool_choices(state, "101", "p2") == []
+
+
+def test_api_retreat_rejects_a_missing_pool_choice(registry: StaticDataRegistry) -> None:
+    for seed in range(1, 60):
+        state = _state(
+            {"p1": {"cruiser": 1}, "p2": {"carrier": 1}},
+            presence={"101": {"p2": {"destroyer": 1}}},
+        )
+        state.players["p2"].cc_reinf = 0
+        state.rng_seed = seed
+        app = create_app(registry=registry, store=EventStore(":memory:"), initial_state=state)
+        client = TestClient(app)
+        assert client.post("/tactical/battle/start", json={}).status_code == 200
+        assert client.post(
+            "/tactical/battle/announce-retreat", json={"faction": "p2"}
+        ).status_code == 200
+        view: dict[str, Any] = client.get("/tactical/battle").json()
+        assert view["retreatOptions"]["p2"][0]["tokenPools"] == ["tactic", "fleet", "strategy"]
+        for side in ("p1", "p2"):
+            client.post("/tactical/battle/roll", json={"faction": side})
+        view = client.get("/tactical/battle").json()
+        if view["step"] == "RETREAT":
+            break
+    else:
+        raise AssertionError("no seed without hits")
+    assert view["retreatLoad"]["faction"] == "p2"
+    body = {"faction": "p2", "destination": "101"}
+    refused = client.post("/tactical/battle/retreat", json=body)
+    assert refused.status_code == 422 and "choose the pool" in refused.text
+    ok = client.post("/tactical/battle/retreat", json={**body, "tokenPool": "fleet"})
+    assert ok.status_code == 200

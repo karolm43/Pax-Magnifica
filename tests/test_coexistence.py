@@ -3,9 +3,19 @@
 from __future__ import annotations
 
 import pytest
+from fastapi.testclient import TestClient
 
+from src.api.app import create_app
 from src.core import battle, coexistence, invasion
-from src.core.game_state import GameState, InvasionPhase, PlayerState
+from src.core.event_store import EventStore
+from src.core.game_state import (
+    GameState,
+    InvasionPhase,
+    InvasionState,
+    PlayerState,
+    TacticalStep,
+)
+from src.core.invasion import BombardAssignment
 from src.core.registry import StaticDataRegistry
 from tests.rulings import ruling
 from tests.test_invasion import _PL1
@@ -67,16 +77,117 @@ def test_invader_fights_the_controller_and_the_coexisting_player_remains(
     assert coexistence.peaceful(won, "000", _PL1) == {"p3"}
 
 
-@ruling("R_coexistence/notes/12")
-def test_controller_committing_forces_starts_combat_against_coexisting_player() -> None:
-    state = _three_players()
-    calm = coexistence.fighting(state, "000", _PL1, "p2", ["p3"], committed=False)
-    assert calm == []  # the controller does not have to fight
-    assert coexistence.fighting(state, "000", _PL1, "p2", ["p3"], committed=True) == ["p3"]
+def _in_ground_combat_step(state: GameState, attacker: str) -> GameState:
+    state.invasion = InvasionState(
+        position="000", attacker=attacker, phase=InvasionPhase.GROUND_COMBAT
+    )
+    state.active_system = "000"
+    state.active_player_id = attacker
+    state.tactical_step = TacticalStep.INVASION
+    return state
+
+
+@ruling("R_coexistence/notes/12", "R_coexistence/notes/16")
+def test_controller_may_start_a_combat_against_the_coexisting_player(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _in_ground_combat_step(_three_players(), "p2")
+    assert invasion.combat_planets(state, registry) == []  # nothing is forced
+    assert invasion.optional_combats(state, registry) == {_PL1: ["p3"]}
+    declared = invasion.declare_combat(state, registry, _PL1, "p3")
+    assert invasion.combat_planets(declared, registry) == [_PL1]
+    assert coexistence.peaceful(declared, "000", _PL1) == set()
+    started = battle.start_combat(declared, inv_grid(), registry, _PL1)
+    assert started.active_combat is not None and started.active_combat.defender == "p3"
 
 
 @ruling("R_coexistence/notes/13")
-def test_coexisting_player_starts_combat_by_committing() -> None:
+def test_coexisting_player_may_start_a_combat_against_the_controller(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _in_ground_combat_step(_three_players(), "p3")
+    assert invasion.combat_planets(state, registry) == []
+    assert invasion.optional_combats(state, registry) == {_PL1: ["p2"]}
+    with pytest.raises(ValueError, match="may not start"):
+        invasion.declare_combat(state, registry, _PL1, "p1")
+    declared = invasion.declare_combat(state, registry, _PL1, "p2")
+    assert invasion.combat_planets(declared, registry) == [_PL1]
+
+
+@ruling("R_coexistence/notes/4")
+def test_committing_to_a_coexisting_planet_starts_no_combat(
+    registry: StaticDataRegistry,
+) -> None:
     state = _three_players()
-    assert coexistence.fighting(state, "000", _PL1, "p3", ["p2"], committed=False) == []
-    assert coexistence.fighting(state, "000", _PL1, "p3", ["p2"], committed=True) == ["p2"]
+    assert coexistence.fighting(state, "000", _PL1, "p3", ["p2"]) == []
+    state = _in_ground_combat_step(state, "p3")
+    assert state.invasion is not None
+    state.invasion.committed = {_PL1: {"infantry": 1}}
+    assert invasion.combat_planets(state, registry) == []
+    invasion._establish_control(state, registry)
+    assert state.systems["000"].planet_owners[_PL1] == "p2"
+    assert coexistence.peaceful(state, "000", _PL1) == {"p3"}
+
+
+@ruling("R_coexistence/notes/15")
+def test_invader_may_start_an_additional_combat_after_winning(
+    registry: StaticDataRegistry,
+) -> None:
+    grid = inv_grid()
+    state = invasion.begin_invasion(_three_players(), grid, registry)
+    state = invasion.commit_ground_forces(state, registry, {_PL1: {"infantry": 2}})
+    state = invasion.advance(state, grid, registry)  # -> Space Cannon Defense (p3's PDS)
+    state = invasion.defense_pass(state, registry, _PL1)
+    if state.invasion is not None and state.invasion.phase is InvasionPhase.SPACE_CANNON_DEFENSE:
+        state = invasion.advance(state, grid, registry)
+    assert invasion.optional_combats(state, registry) == {}  # not before winning
+    assert state.invasion is not None
+    del state.systems["000"].planet_units[_PL1]["p2"]
+    state.invasion.combat_results = {_PL1: {"attacker": "p1", "defender": "p2", "winner": "p1"}}
+    assert invasion.optional_combats(state, registry) == {_PL1: ["p3"]}
+    # Declining is just moving on: the coexisting player stays.
+    done = invasion.advance(state, grid, registry)
+    assert done.systems["000"].planet_units[_PL1]["p3"] == {"infantry": 1, "pds": 1}
+    declared = invasion.declare_combat(state, registry, _PL1, "p3")
+    assert invasion.combat_planets(declared, registry) == [_PL1]
+    assert declared.invasion is not None and declared.invasion.conquered == [_PL1]
+
+
+@ruling("R_coexistence/notes/11", "R_coexistence/notes/11.1")
+def test_bombardment_on_a_coexisting_planet_requires_the_target(
+    registry: StaticDataRegistry,
+) -> None:
+    """User decision 2026-11-30: no "Auto" - the bombarding player names whose units are hit."""
+    grid = inv_grid()
+    state = _three_players()
+    state.systems["000"].space_units["p1"]["dreadnought"] = 2
+    del state.systems["000"].planet_units[_PL1]["p3"]["pds"]
+    state = invasion.begin_invasion(state, grid, registry)
+    with pytest.raises(ValueError, match="Choose whose units"):
+        invasion.bombard(state, grid, registry, [BombardAssignment("dreadnought", _PL1, 2)])
+    done = invasion.bombard(
+        state,
+        grid,
+        registry,
+        [
+            BombardAssignment("dreadnought", _PL1, 1, "p2"),
+            BombardAssignment("dreadnought", _PL1, 1, "p3"),
+        ],
+    )
+    assert done.invasion is not None
+    assert {e["defender"] for e in done.invasion.log if e["phase"] == "BOMBARDMENT"} == {"p2", "p3"}
+
+
+@ruling("R_coexistence/notes/12")
+def test_api_controller_declares_the_combat(registry: StaticDataRegistry) -> None:
+    state = _in_ground_combat_step(_three_players(), "p2")
+    client = TestClient(
+        create_app(registry=registry, store=EventStore(":memory:"), initial_state=state)
+    )
+    view = client.get("/tactical/invasion").json()
+    assert list(view["optionalCombats"]) == [_PL1] and view["combatPlanets"] == []
+    bad = client.post("/tactical/invasion/declare", json={"planet": _PL1, "target": "p1"})
+    assert bad.status_code == 422
+    ok = client.post("/tactical/invasion/declare", json={"planet": _PL1, "target": "p3"})
+    assert ok.status_code == 200, ok.text
+    assert client.get("/tactical/invasion").json()["combatPlanets"] == [_PL1]

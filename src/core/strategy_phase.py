@@ -295,18 +295,17 @@ def pick_strategy_card(
     )
     if fired.replaced:  # „instead of”: wybór nie następuje, gracz wybiera ponownie
         return new_state
+    # The previous choice is final now that another player chooses: its trade goods are gained.
+    collect_pick_trade_goods(new_state)
     player = new_state.players[holder]
     new_state.strategy_choices[player_id] = new_state.strategy_choices.get(player_id, 0) + 1
-    # Transfer trade goods z karty do gracza (WYBIERAJĄCEGO - C_agendas), zerowanie licznika.
-    tg_on_card = new_state.strategy_card_tg.get(initiative, 0)
-    if tg_on_card:
-        # Trade goods taken from a strategy card are not gained from the supply (F_nomad artuno 2).
-        economy.gain_trade_goods(
-            new_state, player_id, tg_on_card, cause="strategy_card", from_supply=False
-        )
-    new_state.strategy_card_tg[initiative] = 0
     # Lista kart utrzymywana rosnąco (R5.1) — ustala poprawną inicjatywę tur.
     player.strategy_cards = sorted([*player.strategy_cards, initiative])
+    # The trade goods stay on the card until the choice is final (``collect_pick_trade_goods``).
+    new_state.last_strategy_pick = {
+        "round": new_state.round_number, "picker": player_id, "holder": holder,
+        "initiative": initiative,
+    }
     active_effects.remove_by_key(new_state, DISGRACE_KEY, owner=player_id)  # zakaz spełniony
     # Przekaż turę wyboru następnemu graczowi w speaker order. Gdy wszyscy już
     # wybrali (picker = None), faza jest gotowa do przejścia w akcję, ale aktywny
@@ -320,6 +319,52 @@ def pick_strategy_card(
         ctx={"player": player_id, "initiative": initiative},
     )
     return new_state
+
+
+def collect_pick_trade_goods(state: GameState) -> None:
+    """The latest regular choice became final (the next player chooses, or the strategy phase
+    ends): its picker gains the trade goods on the card (MUTATES).
+
+    C_action_cards (Public Disgrace): "Trade goods on a strategy card are gained by the player who
+    ends up with that strategy card", so they are collected only once the choice can no longer be
+    replaced - a choice undone by Public Disgrace never gains them. The PICKER gains them under
+    Checks and Balances (C_agendas); none are gained from the supply (F_nomad artuno 2).
+    """
+    pick = state.last_strategy_pick
+    if pick is None or pick.get("collected"):
+        return
+    initiative, picker = int(pick["initiative"]), str(pick["picker"])
+    holder = state.players.get(str(pick["holder"]))
+    state.last_strategy_pick = {**pick, "collected": True}
+    if holder is None or initiative not in holder.strategy_cards or picker not in state.players:
+        return
+    amount = state.strategy_card_tg.get(initiative, 0)
+    state.strategy_card_tg[initiative] = 0
+    if amount:
+        economy.gain_trade_goods(
+            state, picker, amount, cause="strategy_card", from_supply=False
+        )
+
+
+def undo_last_pick(state: GameState) -> None:
+    """Takes back the latest regular pick (Public Disgrace; MUTATES): the card is free again and
+    the same player picks again. The trade goods were never collected (still on the card -
+    ``collect_pick_trade_goods``), so whoever ends up with the card gains them.
+    """
+    pick = state.last_strategy_pick
+    if pick is None:
+        raise ValueError("There is no strategy card choice to undo.")
+    picker, holder = str(pick["picker"]), str(pick["holder"])
+    initiative = int(pick["initiative"])
+    cards = state.players[holder].strategy_cards
+    if initiative not in cards:
+        raise ValueError("That strategy card choice can no longer be undone.")
+    if pick.get("collected"):
+        raise ValueError("That strategy card choice is already final.")
+    state.players[holder].strategy_cards = [i for i in cards if i != initiative]
+    state.strategy_choices[picker] = max(0, state.strategy_choices.get(picker, 0) - 1)
+    state.last_strategy_pick = None
+    state.active_player_id = picker
 
 
 def play_strategy_card(

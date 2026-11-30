@@ -512,9 +512,7 @@ def test_shields_holding_tylko_przed_przypisaniem(
 # ------------------------------------------------------------------------- Courageous to the End
 
 
-def test_courageous_niszczy_najtansze_statki_przeciwnika(
-    grid: HexGrid, registry: StaticDataRegistry
-) -> None:
+def _courageous_played(grid: HexGrid, registry: StaticDataRegistry) -> GameState:
     state = _start(
         _state(
             {"cruiser": 1},
@@ -523,19 +521,42 @@ def test_courageous_niszczy_najtansze_statki_przeciwnika(
         ),
         grid, registry,
     )
-    assert not _can(state, registry, "p1", "courageous")  # żaden statek p1 nie został zniszczony
+    assert not _can(state, registry, "p1", "courageous")  # none of p1's ships was destroyed
     combat = state.active_combat
     assert combat is not None
     combat.destroyed_ships = [{"player": "p1", "base_type": "cruiser", "hits_on": 1}]
     assert _can(state, registry, "p1", "courageous")
     implemented, inputs = action_cards.card_inputs(state, registry, "p1", "courageous")
     assert implemented and [o["value"] for o in inputs[0]["options"]] == ["cruiser"]
-    new = _play(state, registry, "p1", "courageous", {"ship": "cruiser"})
-    # Wartość bojowa 1: obie kości trafiają - giną krążownik i lotniskowiec (najtańsze).
-    assert new.systems["000"].space_units["p2"] == {"dreadnought": 1}
-    assert new.active_combat is not None and new.active_combat.destroyed_ships == []
+    return _play(state, registry, "p1", "courageous", {"ship": "cruiser"})
+
+
+def test_courageous_przeciwnik_wybiera_niszczone_statki(
+    grid: HexGrid, registry: StaticDataRegistry
+) -> None:
+    new = _courageous_played(grid, registry)  # combat value 1: both dice hit
     assert new.table_roll is not None and new.table_roll["kind"] == "courageous"
     assert len(new.table_roll["dice"]) == 2
+    assert new.active_combat is not None and new.active_combat.destroyed_ships == []
+    # Nothing is destroyed yet: the opponent has a mandatory choice and combat waits for it.
+    assert new.systems["000"].space_units["p2"] == {"cruiser": 1, "carrier": 1, "dreadnought": 1}
+    offer = next(o for o in new.pending_offers if o.player_id == "p2")
+    assert offer.mandatory and offer.ctx["hits"] == 2
+    with pytest.raises(ValueError):
+        battle.roll_round(new, grid, registry)
+    done = triggers.accept_offer(new, "p2", offer.id, {"ships": ["dreadnought#0", "cruiser#0"]})
+    assert done.systems["000"].space_units["p2"] == {"carrier": 1}
+    resumed = battle.resume_after_triggers(done, grid, registry)
+    assert resumed.active_combat is not None and resumed.active_combat.step is CombatStep.ROLL
+
+
+def test_courageous_auto_niszczy_najtansze_statki(
+    grid: HexGrid, registry: StaticDataRegistry
+) -> None:
+    new = _courageous_played(grid, registry)
+    offer = next(o for o in new.pending_offers if o.player_id == "p2")
+    done = triggers.accept_offer(new, "p2", offer.id, {})  # omitted = "Auto"
+    assert done.systems["000"].space_units["p2"] == {"dreadnought": 1}
 
 
 def test_courageous_slad_zniszczenia_powstaje_w_prawdziwej_rundzie(

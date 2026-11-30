@@ -4,12 +4,13 @@ Public Disgrace, Coup d'Etat, Political Stability, Crash Landing.
 
 Wzorzec jak ``reactions_tactical``, ale okna są WYLICZANE ze stanu MIGAWKI sprzed kroku (``core/
 hold_rewind.py`` ocenia je na stanie z przeszłości). Każdą kartę da się też zagrać zwykłym
-przeciągnięciem, gdy jej okno jest otwarte TERAZ (poza Public Disgrace - patrz niżej).
+przeciągnięciem, gdy jej okno jest otwarte TERAZ.
 
 * **Public Disgrace** (``disgrace``) - „When another player chooses a strategy card during the
-  strategy phase": okno = wybierający jeszcze nie wybrał. Efekt zakazuje mu karty, którą wybrał w
-  cofniętym kroku (wiedza z "hindsight": ``register_hindsight``), więc w zwykłej ścieżce (bez
-  przyszłości) karta NIE jest oferowana. ``strategy_phase.pick_strategy_card`` egzekwuje zakaz.
+  strategy phase": two windows. Normal play (user decision 2026-11-30): right AFTER a pick, until
+  the next pick - the effect takes that pick back (``strategy_phase.undo_last_pick``). HOLD
+  rewind: the snapshot before a pick, with the choice known from "hindsight"
+  (``register_hindsight``). Both forbid the card; ``strategy_phase.pick_strategy_card`` enforces.
 * **Coup d'Etat** (``coup``) - „When another player would perform a strategic action": okno =
   inny gracz OGŁOSIŁ akcję strategiczną (zagrał kartę strategii), a primary jeszcze się nie
   rozstrzyga (pierwszy krok, pusty szkic). Efekt anuluje primary, odświeża kartę strategii i kończy
@@ -18,7 +19,9 @@ przeciągnięciem, gdy jej okno jest otwarte TERAZ (poza Public Disgrace - patrz
   the status phase": okno = status, krok 8 (przed zwrotem). Efekt trwały do końca rundy; egzekwuje
   go ``strategy_phase.reset_strategy_cards``.
 * **Crash Landing** (``crashlanding``) - „When your last ship in the active system is destroyed":
-  okno = walka kosmiczna, krok przypisania strat, trafienia zniszczą wszystkie Twoje statki.
+  windows (user decision 2026-11-30: not only space combat): (a) pending space combat hits or
+  Space Cannon hits will destroy all your ships; (b) your last ship was just destroyed another way,
+  e.g. by a card (``GameState.crash_site``, until the tactical step changes).
   Efekt stawia 1 siłę naziemną z przestrzeni na planetę systemu (nie Mecatol Rex).
 """
 
@@ -37,6 +40,7 @@ from src.core import (
     fleet_pool,
     reaction_cards,
     rules_hooks,
+    space_cannon,
     strategic_action,
     strategy_phase,
     turn_flow,
@@ -111,12 +115,30 @@ def _disgrace_hindsight(
 register_hindsight("disgrace", _disgrace_hindsight)
 
 
+@window_provider
+def strategy_picked_window(state: GameState) -> list[OpenWindow]:
+    """The latest pick can still be answered (normal play): until the next pick or phase."""
+    pick = state.last_strategy_pick
+    if (
+        pick is None
+        or pick.get("collected")
+        or state.phase is not Phase.STRATEGY
+        or state.winner_id
+        or pick["round"] != state.round_number
+        or pick["initiative"] not in state.players[pick["holder"]].strategy_cards
+    ):
+        return []
+    ctx = {"player": pick["picker"], "chosen": pick["initiative"], "made": True}
+    return [OpenWindow(GameEvent.STRATEGY_CARD_CHOSEN, Moment.WHEN, ctx)]
+
+
 def _cond_disgrace(
     state: GameState, registry: StaticDataRegistry, _player: str, window: OpenWindow
 ) -> bool:
     """Znany jest cofany wybór, a wybierający ma inną dostępną kartę (zakaz „if able")."""
     chosen = window.ctx.get("chosen")
-    if chosen is None:
+    # While rewinding (HOLD) only the choice being rewound counts, not the one before it.
+    if chosen is None or (window.ctx.get("made") and reaction_cards.in_hindsight()):
         return False
     taken = strategy_phase.picked_initiatives(state)
     return any(
@@ -133,6 +155,8 @@ def public_disgrace(
 ) -> None:
     """Public Disgrace: That player must choose a different strategy card, if able.
 
+    Normal play (``made``) first takes the just-made pick back.
+
     ⚠ ZAŁOŻENIE: „cofnięty wybór" to karta, którą gracz wziął w kroku tuż po oknie; zakaz trwa do
     jego następnego wyboru albo końca fazy strategii (druga karta z rundy wyboru jest wolna).
     """
@@ -140,6 +164,8 @@ def public_disgrace(
     picker, chosen = ctx.get("player"), ctx.get("chosen")
     if not isinstance(picker, str) or chosen is None:
         raise ValueError("Public Disgrace needs a strategy card choice to undo.")
+    if ctx.get("made"):
+        strategy_phase.undo_last_pick(state)
     active_effects.add_effect(
         state, strategy_phase.DISGRACE_KEY, Duration.PHASE, owner=picker,
         data={"forbidden": [int(chosen)]},
@@ -299,7 +325,9 @@ def _landing_planets(registry: StaticDataRegistry, system: SystemState) -> list[
     return [p for p in planets if not _is_mecatol(registry, p)]
 
 
-def _all_ships_hit(state: GameState, registry: StaticDataRegistry, player_id: str) -> bool:
+def _all_ships_hit(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> bool:
     """Czy oczekujące trafienia zniszczą WSZYSTKIE statki gracza (z Sustain Damage włącznie)."""
     combat = state.active_combat
     if combat is None:
@@ -309,20 +337,56 @@ def _all_ships_hit(state: GameState, registry: StaticDataRegistry, player_id: st
     return absorbable > 0 and combat.pending_hits.get(player_id, 0) >= absorbable
 
 
+def _cannon_window(state: GameState, registry: StaticDataRegistry) -> list[OpenWindow]:
+    """Pending Space Cannon hits that will destroy all the target's ships."""
+    pending = space_cannon.pending_hits(state)
+    if pending is None or state.active_system is None or pending.target not in state.players:
+        return []
+    units = space_cannon.combat_view(state, pending.target, registry).values()
+    absorbable = sum(u.count + u.sustainable for u in units)
+    if not absorbable or pending.hits < absorbable:
+        return []
+    ctx = {"player": pending.target, "position": state.active_system, "round": state.round_number}
+    return [OpenWindow(GameEvent.UNIT_DESTROYED, Moment.WHEN, ctx)]
+
+
+def _destroyed_window(state: GameState) -> list[OpenWindow]:
+    """The last ship is already gone (a card etc.): ``GameState.crash_site``."""
+    site = state.crash_site
+    if (
+        site is None
+        or site["round"] != state.round_number
+        or site["position"] != state.active_system
+        or site["step"] != str(state.tactical_step or "")
+        or site["player"] not in state.players
+    ):
+        return []
+    system = state.systems.get(str(site["position"]))
+    units = system.space_units.get(str(site["player"]), {}) if system is not None else {}
+    if system is None or any(n > 0 and is_space_unit(bt) for bt, n in units.items()):
+        return []
+    ctx = {
+        "player": site["player"], "position": site["position"], "round": site["round"],
+        "forces": dict(site["forces"]),
+    }
+    return [OpenWindow(GameEvent.UNIT_DESTROYED, Moment.WHEN, ctx)]
+
+
 @window_provider
 def last_ship_destroyed(state: GameState) -> list[OpenWindow]:
     """Okno „Twój ostatni statek w aktywnym systemie zostanie zniszczony" (przypisanie strat)."""
     combat = state.active_combat
     registry = rules_hooks.bound_registry()
+    if registry is None:
+        return []
+    windows = _cannon_window(state, registry) + _destroyed_window(state)
     if (
         combat is None
-        or registry is None
         or combat.kind != "space"
         or combat.step is not CombatStep.ASSIGN
         or combat.position != state.active_system
     ):
-        return []
-    windows: list[OpenWindow] = []
+        return windows
     for pid in (combat.defender, combat.attacker):
         if pid == NEUTRAL_PLAYER_ID or pid not in state.players:
             continue
@@ -336,6 +400,18 @@ def last_ship_destroyed(state: GameState) -> list[OpenWindow]:
     return windows
 
 
+def _crash_forces(
+    system: SystemState, player_id: str, ctx: Mapping[str, Any]
+) -> dict[str, int]:
+    """Ground forces that may land: those in orbit, or those there when the last ship died
+    (a capacity removal may already have taken them)."""
+    forces = _ground_in_orbit(system, player_id)
+    if forces:
+        return forces
+    recorded = ctx.get("forces") or {}
+    return {bt: n for bt, n in recorded.items() if n > 0 and not is_space_unit(bt)}
+
+
 def _cond_crash(
     state: GameState, registry: StaticDataRegistry, player: str, window: OpenWindow
 ) -> bool:
@@ -343,7 +419,7 @@ def _cond_crash(
     system = state.systems.get(str(window.ctx.get("position", "")))
     return (
         system is not None
-        and bool(_ground_in_orbit(system, player))
+        and bool(_crash_forces(system, player, window.ctx))
         and bool(_landing_planets(registry, system))
     )
 
@@ -373,15 +449,22 @@ def crash_landing(
     and the units do not trigger a ground combat (R_invasion, R_coexistence) - the active player
     may engage them only with ground forces committed to that planet (``coexistence.fighting``).
     """
-    system = state.systems.get(str(_window_ctx(params).get("position", "")))
+    ctx = _window_ctx(params)
+    system = state.systems.get(str(ctx.get("position", "")))
     if system is None:
         raise ValueError("There is no active system.")
     base_type, planet = params.get("unit"), params.get("planet")
-    if not isinstance(base_type, str) or base_type not in _ground_in_orbit(system, player_id):
+    if not isinstance(base_type, str) or base_type not in _crash_forces(system, player_id, ctx):
         raise ValueError("Choose one of your ground forces in the space area ('unit').")
     if not isinstance(planet, str) or planet not in _landing_planets(registry, system):
         raise ValueError("Choose a planet in the active system other than Mecatol Rex ('planet').")
-    unit_ops.transfer_units(state, system, "space", system, planet, player_id, base_type, 1)
+    if base_type in _ground_in_orbit(system, player_id):
+        unit_ops.transfer_units(state, system, "space", system, planet, player_id, base_type, 1)
+    else:  # already removed for capacity: it comes back from the reinforcements onto the planet
+        unit_ops.place_units(
+            state, system, planet, player_id, base_type, 1, unit_ops.UnitCause.MOVED
+        )
+    state.crash_site = None
     if any(
         pid != player_id and any(n > 0 for n in units.values())
         for pid, units in system.planet_units.get(planet, {}).items()
@@ -398,12 +481,13 @@ def crash_landing_inputs(
     if system is None:
         return [_choice("unit", "Ground force in orbit", []), _choice("planet", "Planet", [])]
     where = _system_label(registry, system)
+    forces = _crash_forces(system, player_id, window.ctx if window is not None else {})
     units = [
         _option(
             bt,
             f"{fleet_pool.unit_name(state, registry, player_id, bt)} ×{n} in orbit · {where}",
         )
-        for bt, n in sorted(_ground_in_orbit(system, player_id).items())
+        for bt, n in sorted(forces.items())
     ]
     planets = [
         _option(

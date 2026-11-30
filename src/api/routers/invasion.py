@@ -24,6 +24,7 @@ from src.api.schemas_invasion import (
     InvasionBombardRequest,
     InvasionCommitRequest,
     InvasionCustodiansRequest,
+    InvasionDeclareRequest,
     InvasionPlanetRequest,
     InvasionPlanetView,
     InvasionResponse,
@@ -44,7 +45,7 @@ from src.core import (
     tactical,
 )
 from src.core.damage import damaged_count
-from src.core.game_state import GameState, SystemState
+from src.core.game_state import GameState, InvasionPhase, SystemState
 from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE
 
 router = APIRouter()
@@ -120,6 +121,7 @@ def _custodians_view(ctx: AppContext, state: GameState) -> CustodiansView | None
     return CustodiansView(
         on_board=custodians.on_board(state),
         claimed=inv.custodians_claimed,
+        can_return=inv.custodians_payment is not None,
         can_claim=reason is None,
         reason=reason,
         cost=custodians.removal_cost(state, inv.attacker),
@@ -199,6 +201,12 @@ def _build(ctx: AppContext, state: GameState) -> InvasionResponse:
             for g in groups
         ],
         targets=sorted(targets),
+        # Planety w koegzystencji: gracz musi wskazać cel każdej jednostki (R_coexistence 11).
+        defenders={
+            i.planet: [key(pid) for pid in i.defenders]
+            for i in infos
+            if i.planet in targets and len(i.defenders) > 1
+        },
         done=inv.bombarded,
         pending=[
             BombardPendingView(
@@ -287,6 +295,10 @@ def _build(ctx: AppContext, state: GameState) -> InvasionResponse:
         bombard=bombard,
         defense=defense,
         combat_planets=combat_planets,
+        optional_combats={
+            planet: [key(pid) for pid in players]
+            for planet, players in invasion.optional_combats(state, registry).items()
+        } if inv.phase is InvasionPhase.GROUND_COMBAT else {},
         in_combat=state.active_combat is not None,
         results=[
             {
@@ -343,6 +355,13 @@ async def post_bombard(
     actor_rules.check(
         ctx.service.current_state(), actor, None, actor_rules.invasion_attacker, "Bombardment"
     )
+    def assignment_key(raw: str) -> str:
+        """``typ|planeta|frakcja`` z UI -> ``typ|planeta|id gracza`` (klucz silnika)."""
+        head, sep, target = raw.rpartition("|")
+        if not sep or head.count("|") != 1:
+            return raw
+        return f"{head}|{board_edit.resolve_player_id(target, ctx.service.current_state())}"
+
     try:
         new_state = invasion.bombard(
             ctx.service.current_state(),
@@ -356,8 +375,9 @@ async def post_bombard(
                 )
                 for a in request.assignments
             ],
-            request.plasma_unit,
-            request.extra_dice,
+            assignment_key(request.plasma_unit) if request.plasma_unit else None,
+            {k: assignment_key(v) for k, v in request.extra_dice.items()}
+            if request.extra_dice is not None else None,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -436,6 +456,22 @@ async def post_custodians(
     return await _commit(ctx, new_state, "invasion:custodians")
 
 
+@router.post("/tactical/invasion/custodians/cancel", response_model=StateEnvelope)
+async def post_custodians_cancel(
+    actor: ActorId, ctx: AppContext = Depends(get_ctx)
+) -> StateEnvelope:
+    """Abandons the Mecatol Rex landing: the token goes back and the payment is refunded."""
+    actor_rules.check(
+        ctx.service.current_state(), actor, None, actor_rules.invasion_attacker,
+        "Return Custodians",
+    )
+    try:
+        new_state = invasion.cancel_custodians(ctx.service.current_state())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await _commit(ctx, new_state, "invasion:custodians-return")
+
+
 @router.post("/tactical/invasion/defense/fire", response_model=StateEnvelope)
 async def post_defense_fire(
     actor: ActorId,
@@ -507,6 +543,25 @@ async def post_defense_assign(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return await _commit(ctx, new_state, f"invasion:defense-assign:{request.planet}")
+
+
+@router.post("/tactical/invasion/declare", response_model=StateEnvelope)
+async def post_invasion_declare(
+    actor: ActorId,
+    request: InvasionDeclareRequest, ctx: AppContext = Depends(get_ctx)
+) -> StateEnvelope:
+    """Aktywny gracz rozpoczyna walkę z wyboru (koegzystencja, R_coexistence 12-15)."""
+    actor_rules.check(
+        ctx.service.current_state(), actor, None, actor_rules.invasion_attacker,
+        "Start a ground combat",
+    )
+    state = ctx.service.current_state()
+    try:
+        target = board_edit.resolve_player_id(request.target, state)
+        new_state = invasion.declare_combat(state, ctx.registry, request.planet, target)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await _commit(ctx, new_state, f"invasion:declare:{request.planet}:{target}")
 
 
 @router.post("/tactical/invasion/next", response_model=StateEnvelope)

@@ -64,6 +64,13 @@ RIDER_SECTIONS = {
 }
 
 
+@pytest.fixture(autouse=True)
+def _no_uniform_pause(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests check card effects; the always-on COUNTED pause (user decision 2026-11-30)
+    is covered in ``tests/test_reactions_agenda.py``."""
+    monkeypatch.setattr(agenda_phase, "PAUSE_BEFORE_RESOLUTION_ALWAYS", False)
+
+
 def _ids(point: str) -> list[str]:
     return [f"C_action_cards/{section}/{point}" for section in RIDER_SECTIONS.values()]
 

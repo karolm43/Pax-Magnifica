@@ -620,6 +620,11 @@ def test_tungstantus_trade_good_przed_zaplata(registry: StaticDataRegistry) -> N
                                commander_trade_good=True)
     assert after.players["p1"].trade_goods == 0  # zdobyty i od razu wydany
     assert _units(after, HOME, "space")["fighter"] == 2
+    # Visible even though the TG was spent at once (the net TG delta is 0).
+    note = after.ability_notes[-1]
+    assert (note["player"], note["component"], note["detail"]) == (
+        "p1", f"leaders:{titans.COMMANDER}", "+1 trade good"
+    )
     with pytest.raises(ValueError, match="already gained"):
         production.produce(after, grid, registry, "p1", orders, commander_trade_good=True)
 

@@ -10,6 +10,7 @@ To NIE jest jeszcze runner bota (B3) ani arena (B4): sterownik żyje w testach.
 
 from __future__ import annotations
 
+import random
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -19,6 +20,7 @@ from fastapi.testclient import TestClient
 
 from src.api.app import create_app
 from src.api.bot_http import request_for
+from src.core import card_draw, relics
 from src.core.actor import ActorError
 from src.core.event_store import EventStore
 from src.core.game_state import GameState
@@ -68,6 +70,7 @@ class BotTable:
         seat_order: SeatOrder | None = None,
         after_step: AfterStep | None = None,
         map_string: str | None = None,
+        agenda_top: tuple[str, ...] = (),
     ) -> None:
         self.registry = registry
         self.policy: Policy = policy or (lambda candidates: candidates)
@@ -93,6 +96,16 @@ class BotTable:
         # Sytuacja startowa z God-Mode (np. zdjęty żeton Custodians => faza agendy).
         resp = self.client.post("/god-mode/patch", json={"rng_seed": seed, **(patch or {})})
         assert resp.status_code == 200, resp.text
+        # ``/game/new`` shuffles every deck before the test seed exists (RULES.md 46.4): shuffle the
+        # agenda and relic decks again from ``seed``; ``agenda_top`` cards go on top, in order.
+        state = self.state
+        state.decks.agenda_deck_seeded = False
+        state.decks.relic_deck_seeded = False
+        card_draw.ensure_agenda_deck(state, registry, random.Random(seed))
+        relics.ensure_relic_deck(state, registry, random.Random(seed))
+        rest = [c for c in state.decks.agenda_deck if c not in agenda_top]
+        state.decks.agenda_deck = [*agenda_top, *rest]
+        self.app.state.ctx.service.replace_state(state, label="test deck seed")
 
     @property
     def state(self) -> GameState:

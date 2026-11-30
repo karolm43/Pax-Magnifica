@@ -109,6 +109,8 @@ def test_slumberstate_committing_other_units_brings_the_combat_back(
         registry, {f"sleeper:{ALBION}": "pds", f"coexist:{ALBION}": "coexist"}
     )
     assert _fights(after, registry) == []
+    coexistence.void_on_commit(after, EAST, [ALBION], "p1")
+    assert coexistence.peaceful(after, EAST, ALBION) == set()
     assert _fights(after, registry, {ALBION: {"infantry": 1}}) == [ALBION]
 
 

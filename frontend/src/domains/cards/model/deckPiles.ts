@@ -1,8 +1,11 @@
 import { actionCards } from "@/entities/data/actionCards";
 import { explorations } from "@/entities/data/explorations";
+import { agendas } from "@/entities/data/agendas";
+import { relics } from "@/entities/data/relics";
+import { withVariantList } from "@/entities/lookup/variantData";
 import { isInActiveDeck, isOfficialSource } from "@/entities/data/officialSources";
 import type { CardPoolData } from "@/entities/data/types";
-import { actionCardPool, type PoolEntry, type PoolGroup } from "./cardPoolBrowser";
+import { agendaPool, relicPool, type PoolEntry, type PoolGroup } from "./cardPoolBrowser";
 import { lookupLoreOr } from "@/entities/lore/lookupLore";
 
 /*
@@ -11,11 +14,11 @@ import { lookupLoreOr } from "@/entities/lore/lookupLore";
  * (nazwa, treść) ze statycznych danych frontendu po id.
  */
 
-export type DeckKind = "explore" | "action";
+export type DeckKind = "explore" | "action" | "agenda" | "relic";
 export type PileTab = "deck" | "discard" | "purged";
 
 export type DeckSpec = {
-  /** Klucz talii: cultural / hazardous / industrial / frontier / action. */
+  /** Klucz talii: cultural / hazardous / industrial / frontier / action / agenda / relic. */
   key: string;
   label: string;
   kind: DeckKind;
@@ -40,14 +43,43 @@ const TONE: Record<string, string> = {
   industrial: "var(--ds-sig-bio)",
   frontier: "var(--ds-sig-pn)",
   action: "var(--ds-sig-war)",
+  agenda: "var(--ds-sig-stage2)",
+  relic: "var(--ds-sig-relic)",
 };
+
+/** Card data of a deck kind by id (variant errata included). */
+function cardOf(kind: DeckKind, id: string) {
+  if (kind === "explore") {
+    const card = exploreById.get(id);
+    return card && { name: card.name, text: card.text, source: card.source,
+      meta: (card as { resolution?: string }).resolution, flavor: card.flavorText };
+  }
+  if (kind === "action") {
+    const card = actionByAlias.get(id);
+    return card && { name: card.name, text: card.text, source: card.source,
+      meta: (card as { window?: string }).window, flavor: card.flavorText };
+  }
+  // Agenda / relic text comes from the same pool builders as their full card backs.
+  const pool = kind === "agenda" ? agendaPool() : relicPool();
+  const entry = pool.flatMap((g) => g.entries).find((e) => e.alias === id);
+  if (entry) return { ...entry, source: entry.source ?? "", flavor: entry.flavor ?? undefined };
+  const list =
+    kind === "agenda"
+      ? withVariantList("agendas", agendas, (c) => c.alias)
+      : withVariantList("relics", relics, (c) => c.alias);
+  const card = list.find((c) => c.alias === id);
+  return card && { name: card.name, text: (card as { text?: string }).text ?? "",
+    source: card.source, meta: undefined, flavor: undefined };
+}
 
 /** Id kart z `purged` należące do danej talii. */
 function purgedOf(kind: DeckKind, key: string, purged: string[]): string[] {
   return purged.filter((id) =>
     kind === "explore"
       ? exploreById.get(id)?.type?.toLowerCase() === key
-      : actionByAlias.has(id),
+      : kind === "action"
+        ? actionByAlias.has(id)
+        : cardOf(kind, id) !== undefined,
   );
 }
 
@@ -68,8 +100,10 @@ export function entriesFromIds(
 ): PoolEntry[] {
   const byCard = new Map<string, PoolEntry>();
   for (const id of ids) {
-    const card = kind === "explore" ? exploreById.get(id) : actionByAlias.get(id);
-    if (!card || !isOfficialSource(card.source)) continue;
+    const card = cardOf(kind, id);
+    if (!card) continue;
+    // Agenda / relic ids come from the game's own deck (variant modules included).
+    if ((kind === "explore" || kind === "action") && !isOfficialSource(card.source)) continue;
     if (kind === "action" && !isInActiveDeck("actionCard", id)) continue;
     const key = `${card.name}\u0000${card.text}`;
     const existing = byCard.get(key);
@@ -77,16 +111,19 @@ export function entriesFromIds(
       existing.copies = (existing.copies ?? 1) + 1;
       existing.ids = [...(existing.ids ?? []), id];
     } else {
+      const lore =
+        kind === "explore"
+          ? "exploration"
+          : kind === "action"
+            ? "actionCard"
+            : kind;
       byCard.set(key, {
         alias: id,
         name: card.name,
         text: card.text,
-        meta:
-          kind === "explore"
-            ? (card as { resolution?: string }).resolution
-            : (card as { window?: string }).window,
+        meta: card.meta,
         copies: 1,
-        flavor: lookupLoreOr(kind === "explore" ? "exploration" : "actionCard", id, card.flavorText),
+        flavor: lookupLoreOr(lore, id, card.flavor),
         ids: [id],
       });
     }
@@ -139,6 +176,26 @@ export function deckSpecs(pool: CardPoolData): DeckSpec[] {
       discard: actionDiscard,
       purged: actionPurged,
     },
+    {
+      key: "agenda",
+      label: "Agenda",
+      kind: "agenda",
+      back: "cardback_agenda.png",
+      tone: TONE.agenda,
+      deck: pool.agendaDeck ?? [],
+      discard: pool.agendaDiscard ?? [],
+      purged: purgedOf("agenda", "agenda", purged),
+    },
+    {
+      key: "relic",
+      label: "Relic",
+      kind: "relic",
+      back: "cardback_relic.jpg",
+      tone: TONE.relic,
+      deck: pool.relicDeck ?? [],
+      discard: pool.relicDiscard ?? [],
+      purged: purgedOf("relic", "relic", purged),
+    },
   ];
 }
 
@@ -151,8 +208,8 @@ export function poolTotal(groups: PoolGroup[]): number {
 }
 
 /**
- * Grupy do przeglądarki dla jednej zakładki. Talia, której stan gry jeszcze nie śledzi
- * (np. karty akcji przed setupem), pokazuje całą pulę - tak jak dotąd.
+ * Grupy do przeglądarki dla jednej zakładki - zawsze rzeczywisty stan stosu (decks are fully
+ * set up with the game, RULES.md 46.4).
  */
 export function groupsForTab(
   spec: DeckSpec,
@@ -161,12 +218,6 @@ export function groupsForTab(
 ): PoolGroup[] {
   const ids =
     tab === "deck" ? spec.deck : tab === "discard" ? spec.discard : spec.purged;
-  const untracked =
-    spec.kind === "action" &&
-    spec.deck.length + spec.discard.length + spec.purged.length === 0;
-  if (tab === "deck" && untracked) {
-    return actionCardPool().map((g) => ({ ...g, title: `${spec.label} deck` }));
-  }
   const title =
     tab === "deck" ? `${spec.label} deck` : tab === "discard" ? `${spec.label} discard` : `${spec.label} purged`;
   const entries = entriesFromIds(
@@ -180,11 +231,6 @@ export function groupsForTab(
 
 /** Ile kart jest w danym stosie (do plakietek). */
 export function pileCount(spec: DeckSpec, tab: PileTab): number {
-  if (tab === "deck") {
-    const untracked =
-      spec.kind === "action" &&
-      spec.deck.length + spec.discard.length + spec.purged.length === 0;
-    return untracked ? poolTotal(actionCardPool()) : spec.deck.length;
-  }
+  if (tab === "deck") return spec.deck.length;
   return tab === "discard" ? spec.discard.length : spec.purged.length;
 }

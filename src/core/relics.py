@@ -10,6 +10,7 @@ Talia powstaje leniwie z największej talii typu ``relic`` aktywnych źródeł (
 
 from __future__ import annotations
 
+import random
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -38,7 +39,9 @@ def on_lost(relic_id: str) -> Callable[[LostFn], LostFn]:
     return decorate
 
 
-def ensure_relic_deck(state: GameState, registry: StaticDataRegistry) -> None:
+def ensure_relic_deck(
+    state: GameState, registry: StaticDataRegistry, rng: random.Random | None = None
+) -> None:
     """Leniwie zasiewa talię reliktów (potasowana, seedowalnie). Mutuje ``state``."""
     from src.core.objectives import deck_card_ids  # lokalnie: objectives importuje card_draw
 
@@ -48,7 +51,7 @@ def ensure_relic_deck(state: GameState, registry: StaticDataRegistry) -> None:
     # Relikty już leżące u graczy nie wracają do talii (np. stan z God-Mode).
     held = {relic for player in state.players.values() for relic in player.relics}
     cards = [c for c in deck_card_ids(registry, _RELIC_DECK, state) if c not in held]
-    next_rng(state).shuffle(cards)
+    (rng or next_rng(state)).shuffle(cards)
     decks.relic_deck = cards
     decks.relic_discard = []
     decks.relic_deck_seeded = True

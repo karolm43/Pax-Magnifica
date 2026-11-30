@@ -55,11 +55,15 @@ def test_pick_assigns_card_and_sets_initiative(
 def test_pick_transfers_trade_goods_from_card(
     registry: StaticDataRegistry,
 ) -> None:
-    # Na karcie inicjatywy 5 leżą 2 TG — po wyborze gracz je dostaje, karta → 0.
+    # 2 TG on initiative 5: they stay on the card until the choice is final - the next player
+    # chooses (C_action_cards, Public Disgrace) - then the picker gains them.
     base = _state()
     base.strategy_card_tg = {5: 2}
     base.players["p1"].trade_goods = 1
     state = strategy_phase.pick_strategy_card(base, registry, "p1", 5)
+    assert state.players["p1"].trade_goods == 1
+    assert state.strategy_card_tg[5] == 2
+    state = strategy_phase.pick_strategy_card(state, registry, str(state.active_player_id), 1)
     assert state.players["p1"].trade_goods == 3  # 1 + 2 z karty
     assert state.strategy_card_tg[5] == 0
 

@@ -350,6 +350,8 @@ def test_executive_order_trade_goods_i_zasoby_jako_glosy(registry: StaticDataReg
     state = agenda_phase.abstain(state, registry, "p2")
     state = agenda_phase.cast_vote(state, registry, "p1", "for", ["valkk"], trade_goods=2)
     assert state.players["p1"].trade_goods == 1
+    assert state.agenda is not None and state.agenda.step is AgendaStep.COUNTED
+    state = agenda_phase.confirm_outcome(state, registry, "p1")
     assert state.agenda is not None
     votes = state.agenda.history[-1]["votes"]["p1"]["votes"] if state.agenda.history else 0
     assert votes == rows["valkk"] + 2
@@ -1059,6 +1061,22 @@ def test_omniopiares_koszt_calego_zaangazowania(registry: StaticDataRegistry) ->
     with pytest.raises(ValueError, match="cannot pay"):
         invasion.commit_ground_forces(state, registry, both)
     assert invasion.commit_ground_forces(state, registry, {"valkk": {"infantry": 1}})
+
+
+def test_omniopiares_tylko_zwykly_commit(registry: StaticDataRegistry) -> None:
+    """Units a component places without the Commit Ground Forces step pay no toll (user
+    decision 2026-11-30)."""
+    state = _mech_invasion(registry, {"valkk": 2})
+    state.invasion = None
+    state.players["p2"].trade_goods = 3
+    state.systems[HOME].planet_units["valkk"]["p2"] = {"infantry": 1}
+    _bind(state, registry)
+    invasion.start_component_invasion(
+        state, "p2", "leaders:yinhero", {HOME: {"valkk": {"infantry": 1}}}
+    )
+    assert state.invasion is not None and state.invasion.source
+    assert not _offers(state, "p2", "Omniopiares")
+    assert triggers.unpaid_toll(state) is None
 
 
 # ================================================== I.I.H.Q. Modernization / Custodia Vigilia

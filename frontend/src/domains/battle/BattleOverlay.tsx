@@ -619,9 +619,11 @@ function Battlefield({
             view.announcing &&
             void run(() => battleAnnounceRetreat(view.announcing!, announce))
           }
-          onRetreat={(destination, ionStormToken) =>
+          onRetreat={(destination, ionStormToken, cargo, tokenPool) =>
             view.retreating[0] &&
-            void run(() => battleRetreat(view.retreating[0], destination, ionStormToken))
+            void run(() =>
+              battleRetreat(view.retreating[0], destination, ionStormToken, cargo, tokenPool),
+            )
           }
         />
         <BattleFleet

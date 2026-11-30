@@ -276,6 +276,28 @@ class RetreatOptionView(BaseModel):
     system_id: str = Field(serialization_alias="systemId")
     # Odwrót przez Ion Storm w systemie z własnym wormholem tego typu: gracz wybiera wormhole.
     ion_storm_choice: bool = Field(default=False, serialization_alias="ionStormChoice")
+    # Pusta rezerwa i brak mojego żetonu w celu: pule arkusza do wyboru (39.5 O6).
+    token_pools: list[str] = Field(default_factory=list, serialization_alias="tokenPools")
+
+
+class RetreatCargoView(BaseModel):
+    """Jednostki, które odwracający może załadować (``space`` albo kontrolowana planeta)."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    base_type: str = Field(serialization_alias="baseType")
+    from_zone: str = Field(serialization_alias="fromZone")
+    zone_name: str = Field(serialization_alias="zoneName")
+    count: int
+    cost: int
+
+
+class RetreatLoadView(BaseModel):
+    """Ładownia strony, która wykonuje odwrót (krok Retreat, RULES.md 39.5 O5)."""
+
+    faction: str
+    capacity: int
+    cargo: list[RetreatCargoView] = Field(default_factory=list)
 
 
 class BattleRelicToolView(BaseModel):
@@ -372,6 +394,7 @@ class BattleResponse(BaseModel):
     retreat_options: dict[str, list[RetreatOptionView]] = Field(
         default_factory=dict, serialization_alias="retreatOptions"
     )
+    retreat_load: RetreatLoadView | None = Field(default=None, serialization_alias="retreatLoad")
     # Relikty zmieniające kości po rzucie, przed przypisaniem strat (RULES.md 59).
     relic_tools: list[BattleRelicToolView] = Field(
         default_factory=list, serialization_alias="relicTools"
@@ -509,6 +532,8 @@ __all__ = [
     "BattleUnitView",
     "ExtraDieView",
     "RetreatCargoItem",
+    "RetreatCargoView",
+    "RetreatLoadView",
     "RetreatOptionView",
     "SpaceCannonAssignRequest",
     "SpaceCannonFireRequest",

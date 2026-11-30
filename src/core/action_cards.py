@@ -146,7 +146,7 @@ def playability(
             entry["implemented"] = implemented
             if state.held_play is not None and not card_hold.is_sabotage(card_id):
                 entry["reason"] = "A played card is waiting for a possible Sabotage."
-            elif state.held_play is not None and not card_hold.can_respond(
+            elif state.held_play is not None and not card_hold.may_cancel(
                 state.held_play, player_id
             ):
                 entry["reason"] = "You can no longer respond to this card."

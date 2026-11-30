@@ -7,6 +7,8 @@ Plik wejściowy ma kształt listy obiektów albo pojedynczego obiektu.
 Reguły wyboru (design D9, RULES.md 14):
 - wpis bez ``source`` (albo ze ``source`` nie będącym napisem) → ``sourceless``;
 - ``source`` spoza aktywnych → licznik ``skipped`` i indeks ``skipped_index``;
+- canonical ``source`` inside a fan set's own file (``theodisi.json`` carrying a ``codex1``
+  card) is a homebrew leak: skipped under the file's name (RULES.md 37.3);
 - aktywny wpis bez poprawnego ``id`` → ``invalid_id``;
 - kolizja ``id`` → wygrywa niższy ``source_rank``; remis rangi rozstrzyga
   wcześniejszy ``(file, index)``, więc wynik nie zależy od kolejności wejścia.
@@ -28,7 +30,7 @@ from src.core.components import (
     ComponentCategory,
     build_component,
 )
-from src.core.sources import source_rank
+from src.core.sources import SOURCE_PRIORITY, known_source_ids, source_rank
 from src.core.variants import VariantLoadPlan
 
 RawEntry = dict[str, object]
@@ -149,6 +151,7 @@ def select_entries(
     entries: Iterable[tuple[EntryOrigin, Mapping[str, object]]],
     enabled: Collection[str],
     id_field: str,
+    fan_sources: Collection[str] = (),
 ) -> SelectionResult:
     """Czysty wybór wpisów: filtr po ``source`` i rozstrzyganie kolizji ``id``."""
     result = SelectionResult()
@@ -158,6 +161,10 @@ def select_entries(
         entry_id = entry.get(id_field)
         if not isinstance(source, str):
             result.sourceless.append(SourcelessEntry(origin, entry_id))
+            continue
+        stem = origin.file.stem
+        if source in SOURCE_PRIORITY and stem in fan_sources and stem not in enabled:
+            result.skipped[stem] = result.skipped.get(stem, 0) + 1
             continue
         if source not in enabled:
             result.skipped[source] = result.skipped.get(source, 0) + 1
@@ -208,6 +215,7 @@ def load_components(
     active_specs = CATEGORY_SPECS if specs is None else specs
     tables: dict[ComponentCategory, dict[str, ComponentBase]] = {}
     report = LoadReport()
+    fan_sources = known_source_ids() - set(SOURCE_PRIORITY)
     for category, spec in active_specs.items():
         category_enabled: Collection[str] = enabled
         entries: Iterable[tuple[EntryOrigin, Mapping[str, object]]] = (
@@ -220,7 +228,7 @@ def load_components(
             entries = variant_plan.overlay(
                 category, entries, enabled, report.variant_replaced, report.variant_entries
             )
-        selection = select_entries(entries, category_enabled, spec.id_field)
+        selection = select_entries(entries, category_enabled, spec.id_field, fan_sources)
         table: dict[str, ComponentBase] = {}
         per_source: dict[str, int] = {}
         for entry_id in sorted(selection.selected):

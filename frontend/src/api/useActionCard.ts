@@ -67,6 +67,8 @@ export type ActionCardInput =
       options: ActionCardOption[];
       /** Wejście jest płatnością: koszt, czym się płaci i które pole liczbowe to TG. */
       payment?: { cost: number; valueKind: string; tradeGoods: string };
+      /** Option values picked by the "Auto" button - combat and spending only. */
+      auto?: unknown[];
     })
   | (InputBase & {
       kind: "number";

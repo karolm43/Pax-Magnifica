@@ -6,6 +6,7 @@ tasuje się z własnego stosu odrzuconych (seedowalny RNG stanu — ``core/dice.
 
 from __future__ import annotations
 
+import random
 from collections import Counter
 from collections.abc import Callable
 
@@ -388,7 +389,9 @@ def _forget_agenda_deck(state: GameState) -> None:
         player.private.agenda_peek_bottom = []
 
 
-def ensure_agenda_deck(state: GameState, registry: StaticDataRegistry) -> None:
+def ensure_agenda_deck(
+    state: GameState, registry: StaticDataRegistry, rng: random.Random | None = None
+) -> None:
     """Leniwie zasiewa talię agend (talia wybranego wariantu, potasowana).
 
     Skład talii zależy od modułów wariantów gry (``core/variants``, np. talia Absol):
@@ -402,7 +405,7 @@ def ensure_agenda_deck(state: GameState, registry: StaticDataRegistry) -> None:
     if decks.agenda_deck_seeded:
         return
     cards = deck_card_ids(registry, "agenda", state)
-    next_rng(state).shuffle(cards)
+    (rng or next_rng(state)).shuffle(cards)
     decks.agenda_deck = cards
     decks.agenda_discard = []
     decks.agenda_deck_seeded = True

@@ -7255,3 +7255,46 @@ those files), ruff, mypy; frontend `tsc`, eslint (changed files), vitest (62 fil
 - Tests: `test_nekro.py` (41), `test_rulings_nekro.py` (22, incl. 18 cross-file rulings that waited for the Nekro),
   `test_flows_nekro.py` (7), activity / hero-area feed, frontend `nekroFx`, `NekroFxMarks`, `describeActivity.nekro`.
   Gaps recorded in `rulings_status.json` (Alastor on planets, same-window gains, Infantry II card transfers).
+
+
+## Assumptions resolved by the user (2026-11-28)
+
+- 27 open `⚠️ ASSUMPTION`s answered (`docs/ASSUMPTIONS_DO_DECYZJI.md`); entries in `R01/R39/R40/R41/R45/R50/R51/
+  R53/R57/R60/R62` marked "✅ User decision (2026-11-28)", others re-checked against tirules ("✅ VERIFIED").
+  Open contradictions with tirules were listed in `docs/ASSUMPTIONS_SPRZECZNOSCI.md` (19; being resolved — see "Contradictions with tirules" below).
+- Code changes: Wormhole Reconstruction "For" links alpha↔beta on the map graph for every "adjacent" effect
+  (FORBID `board.linked_wormholes` → `board_graph.linked_wormhole_types` → `HexGrid.sync_linked_wormholes`;
+  web data `linkedWormholes` → `WormholeLinkLayer` hover helper). Refit Troops also takes infantry in space
+  (`space:<position>`); Scuttle rejects fighters. Strategize must be resolved (`must_resolve`,
+  `pass_forbidden` in `SecondaryDecisionModal`, bot legal actions) unless the secondary cannot be resolved.
+  Neutrals use upgraded stats without upgrade text abilities (test).
+- Tests: `test_action_cards*.py`, `test_thunders_edge.py`, `rulings_general/test_rulings_agendas_2.py`,
+  `WormholeLinkLayer.test.tsx`, `wormholeLinks.test.ts`.
+
+## Cross-file rulings sweep (2026-11-28)
+
+- `rulings_status.json` statuses replaced with `@ruling` tests: Mahact Benediction (the mover, not the owner,
+  for Voidwatch / Acamar / Xuange / Foresight; Stellar Genesis only for the owner's move), Pillage takes TG
+  even with a pending Pillage (`economy.spend_trade_goods(taken=True)`), Ssruu copies another player's
+  agent relic (JR-XS455-O, `relic_actions.register_relic_proxy`, Relics tab `copied_by`), Integrated Economy
+  compares printed costs (`production.printed_order_cost`), Vuil'raith Amalgamation / Dimensional Tear,
+  Empyrean Watcher, Muaat Magmus.
+- Tests: `test_cabal.py`, `test_empyrean.py`, `test_mahact.py`, `test_muaat.py`, `test_yssaril.py`,
+  `test_flows_yssaril.py`, `rulings_general/test_rulings_technology.py`.
+
+## Playtest fixes: Artuno, Boosts, secondary queue, combat pacing, flight speed (2026-11-28)
+
+- Artuno the Betrayer: "place an equal number of trade goods on this card" now takes them from the supply -
+  the Nomad keeps the trade goods they gained, and the card pays the same amount again when readied
+  (`economy.stash_on_leader`; RULES.md 62.21).
+- Boosts button is always visible; greyed out (`aria-disabled`) while nothing is available or open.
+- Secondary queue chip no longer flashes: its query keeps the previous answer between game-state polls
+  (`placeholderData: keepPreviousData`), so it stays mounted and clickable.
+- Combat: bots pace new rounds (`BotConfig.combat_round_gap_s`, RULES.md 65); the battle window queues a
+  volley of another round until the previous one has finished and animates every new log entry
+  (`useVolley`); dice fly faster (`DIE_MS` 1800, `READ_MS` 500). Players who are not fighting get a
+  "Battle in progress — join" pill instead of the full-screen window.
+- Map flights: faster (≈1.7 s per system, quicker ignition/settle, wormhole/portal, cargo pack/unpack) and
+  steadier (shorter come-about / park swing, longer look-ahead, lower path tension - no S-bends).
+- Tests: `test_nomad.py`, `test_flows_nomad.py`, `test_bot_runner.py`, `useVolley.test.ts`,
+  `BoostsButton.test.tsx`.

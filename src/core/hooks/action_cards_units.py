@@ -161,18 +161,19 @@ def refit_troops(
         have = unit_ops.count_in_zone(system, zone, player_id, "infantry")
         if have < planets.count(entry):
             raise ValueError(f"You do not have that many infantry in {entry}.")
-    # C_action_cards: gdy mechów w rezerwie brak, zdejmuje się mecha z systemu bez własnego
-    # żetonu i stawia go (nieuszkodzonego) w miejsce piechoty. R_component_limitations: zdolność
-    # nie może do tego zmusić - bez wskazanego źródła (nic nie wybrane = „Do not place”, ⚠️ ZAŁOŻENIE
-    # RULES.md 53) zastępowane jest tylko tyle piechoty, ile mechów jest w rezerwie.
+    # C_action_cards: with no mech left in the reinforcements, one is removed from a system
+    # without your command token and placed (undamaged). User decision 2026-11-30: EVERY chosen
+    # infantry gets a mech - one board source per mech missing, never "Do not place".
     short = refit_shortfall(state, player_id, len(planets))
     sources = params.get("sources") or []
-    if not isinstance(sources, list) or len(sources) > short:
-        raise ValueError(f"Choose at most {short} of your mechs on the board ('sources').")
+    if not isinstance(sources, list) or len(sources) != short:
+        raise ValueError(
+            f"Choose exactly {short} of your mechs on the board ('sources'): every chosen "
+            "infantry must be replaced with a mech."
+        )
     for source in sources:
         board_reinforcements.take_from_board(state, player_id, "mech", str(source))
-    replaced = len(planets) - short + len(sources)
-    for entry in planets[:replaced]:
+    for entry in planets:
         system, zone = _refit_zone(state, entry)
         unit_ops.take_units(state, system, zone, player_id, "infantry", 1, UnitCause.REMOVED)
         place_from_reinforcements(state, system, zone, player_id, "mech", 1)

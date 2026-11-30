@@ -314,7 +314,7 @@ def test_space_cannon_deal_before_the_decision_refused(
                                             "target": "p1"}])
 
 
-def _vote_state(registry: StaticDataRegistry) -> tuple[GameState, str]:
+def _vote_state(registry: StaticDataRegistry) -> GameState:
     """A "For/Against" agenda revealed; p3 votes first (speaker p2)."""
     from src.core import agenda_phase
     from src.core.components import ComponentCategory
@@ -327,44 +327,16 @@ def _vote_state(registry: StaticDataRegistry) -> tuple[GameState, str]:
     )
     state = agenda_phase.reveal_agenda(ag._state(registry, [card]), registry, "p2")
     assert agenda_phase.current_voter(state) == "p3"
-    return state, card
-
-
-@ruling("R_deals/notes/3.4")
-def test_vote_deal_binding_when_about_to_vote(registry: StaticDataRegistry) -> None:
-    """A deal to vote a certain way, made when the player is about to cast their votes, is
-    binding: on agreement the engine casts them (all ready planets with influence)."""
-    from src.core import agenda_phase
-
-    state, card = _vote_state(registry)
-    offers = [o for o in deals.term_offers(state, "p3", "p1") if o["kind"] == "vote"]
-    labels = [o["label"] for o in offers]
-    assert labels == ["Abstain from voting now", "Cast all your votes now for For",
-                      "Cast all your votes now for Against"]
-    term = {"kind": "vote", "agenda": card, "outcome_kind": "for_against", "outcome": "against"}
-    assert term in [o["term"] for o in offers]
-    ready = [row["planet"] for row in agenda_phase.voting_planets(state, registry, "p3")
-             if not row["exhausted"] and int(row["influence"]) > 0]
-    after = _agree_terms(state, "p3", term, "p1")
-    assert after.agenda is not None
-    vote = after.agenda.votes["p3"]
-    assert vote.outcome == "against" and sorted(vote.planets) == sorted(ready)
-    assert agenda_phase.current_voter(after) == "p1"
-    # Abstaining is the same kind of decision.
-    abstained = _agree_terms(state, "p3", {"kind": "vote", "agenda": card, "abstain": True}, "p1")
-    assert abstained.agenda is not None and "p3" in abstained.agenda.abstained
+    return state
 
 
 @ruling("R_deals/notes/2.4")
-def test_vote_deal_before_the_players_turn_refused(registry: StaticDataRegistry) -> None:
-    """Not yet that player's opportunity to vote = non-binding: refused, not offered; a deal
-    about another agenda never executes on this one."""
-    state, card = _vote_state(registry)
-    term = {"kind": "vote", "agenda": card, "outcome": "for"}
-    assert not [o for o in deals.term_offers(state, "p1", "p3") if o["kind"] == "vote"]
-    with pytest.raises(ValueError, match="about to cast them"):
-        deals.validate(state, "p1", "p3", [term])
-    with pytest.raises(ValueError, match="different agenda"):
-        deals.validate(state, "p3", "p1", [{**term, "agenda": "some_other_agenda"}])
-    with pytest.raises(ValueError, match="about to cast them"):
-        deals.validate(_state(), "p3", "p1", [term])  # not even the agenda phase
+def test_voting_deals_are_never_binding(registry: StaticDataRegistry) -> None:
+    """User decision 2026-11-30: voting deals stay verbal agreements - never offered as a term
+    and refused by the table, even when the player is about to vote."""
+    state = _vote_state(registry)
+    assert "vote" not in deals.term_kinds()
+    for giver, partner in (("p3", "p1"), ("p1", "p3")):
+        assert not [o for o in deals.term_offers(state, giver, partner) if o["kind"] == "vote"]
+        with pytest.raises(ValueError, match="never binding"):
+            deals.validate(state, giver, partner, [{"kind": "vote", "outcome": "for"}])

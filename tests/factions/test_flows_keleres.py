@@ -96,6 +96,8 @@ def test_executive_order_glosowanie_w_fazie_akcji(registry: StaticDataRegistry) 
                                        "trade_goods": 2})
         else:
             flow.post("/agenda/abstain", {"player_id": pid})
+    assert flow.state()["agenda"]["step"] == "COUNTED"  # always paused (user decision)
+    flow.post("/agenda/confirm", {"player_id": flow.me})
     state = flow.state()
     assert state["agenda"]["step"] == "RESOLVED"
     assert _me(flow)["trade_goods"] == 1

@@ -22,10 +22,13 @@ export function CustodiansClaim({
   view,
   busy,
   onClaim,
+  onReturn,
 }: {
   view: CustodiansView;
   busy: boolean;
   onClaim: (planets: string[], tradeGoods: number) => Promise<void>;
+  /** Abandon the landing: the token goes back and the payment is refunded. */
+  onReturn: () => Promise<void>;
 }) {
   const [opened, setOpened] = useState(false);
   const [payment, setPayment] = useState<Payment>({ planets: [], tradeGoods: 0 });
@@ -44,6 +47,17 @@ export function CustodiansClaim({
           <b>Custodians token taken (+1 VP)</b>
           <small>Land at least one ground force on Mecatol Rex.</small>
         </span>
+        {view.canReturn && (
+          <button
+            type="button"
+            className={styles.btn}
+            disabled={busy}
+            title="Abandon the landing: the token goes back and your payment is refunded."
+            onClick={() => void onReturn().catch(() => {})}
+          >
+            Return token
+          </button>
+        )}
       </div>
     );
   }

@@ -127,13 +127,9 @@ def start_combat(
     others = [pid for pid in participants if pid != attacker]
     if kind == "ground" and planet is not None:
         # Koegzystencja z wyboru (Slumberstate, RULES.md 40.1 I7b): ci gracze nie walczą.
-        committed = (
-            state.invasion is not None
-            and planet in state.invasion.committed
-            and planet not in state.invasion.coexist_planets
-        )
+        declared = state.invasion.declared.get(planet, []) if state.invasion else []
         others = coexistence.fighting(
-            state, active, planet, attacker, others, committed=committed
+            state, active, planet, attacker, others, declared=declared
         )
     if attacker not in participants or not others:
         raise ValueError("There is no combat here: both sides need units able to fight.")
@@ -400,6 +396,23 @@ def _open_start_assign(
     return timing.open_window(
         state, WindowType.COMBAT_ASSIGN_HITS, queue, context={"position": combat.position}
     )
+
+
+# Courageous to the End: the hook/effect id of the opponent's mandatory pick (RULES.md 53).
+COURAGEOUS_PICK = "courageous_pick"
+
+
+def park_for_decision(state: GameState) -> None:
+    """Holds the Roll Dice step until a decision made during it is answered (MUTATES)."""
+    combat = _combat(state)
+    combat.step = CombatStep.TRIGGERS
+    combat.resume = _RESUME_ROLL
+
+
+def _require_ships_picked(state: GameState) -> None:
+    """The ships destroyed by Courageous to the End are chosen before combat goes on."""
+    if any(o.ctx.get("card") == COURAGEOUS_PICK for o in state.pending_offers):
+        raise ValueError("Courageous to the End: the destroyed ships must be chosen first.")
 
 
 def resume_after_triggers(
@@ -910,6 +923,7 @@ def roll_round(
     """
     timing.require_no_reaction_pause(state)  # pauza ochronna (RULES.md 54.10)
     timing.require_no_limit_window(state)  # nadwyżka puli floty najpierw (RULES.md 42.1)
+    _require_ships_picked(state)
     combat = _combat(state)
     if combat.step is not CombatStep.ROLL:
         raise ValueError("Combat dice are not the current combat step.")
@@ -1395,6 +1409,7 @@ def assign_combat_hits(
     """
     timing.require_no_reaction_pause(state)  # pauza ochronna (RULES.md 54.10)
     timing.require_no_limit_window(state)  # nadwyżka puli floty najpierw (RULES.md 42.1)
+    _require_ships_picked(state)
     combat = _combat(state)
     window = state.pending_window
     if (

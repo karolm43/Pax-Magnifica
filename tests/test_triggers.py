@@ -471,7 +471,10 @@ def test_wybor_karty_strategii_mozna_zastapic() -> None:
     )
     state.strategy_card_tg = {1: 2}
     plain = strategy_phase.pick_strategy_card(state, registry, "p1", 1)
-    assert plain.players["p1"].strategy_cards == [1] and plain.players["p1"].trade_goods == 2
+    assert plain.players["p1"].strategy_cards == [1]
+    # The trade goods are gained once the choice is final: the next player chooses.
+    final = strategy_phase.pick_strategy_card(plain, registry, "p2", 2)
+    assert final.players["p1"].trade_goods == 2
     state.decks.agenda_laws["spy_law"] = "for"
     with rules_hooks.temporary_hooks():
         rules_hooks.on_event(
@@ -512,6 +515,7 @@ def test_agenda_ujawnienie_glosy_wynik_i_prawo() -> None:
         work = agenda_phase.cast_vote(work, registry, "p3", "for", [_planet_of(work, "p3")])
         work = agenda_phase.abstain(work, registry, "p1")
         work = agenda_phase.abstain(work, registry, "p2")
+        work = agenda_phase.confirm_outcome(work, registry, "p2")  # always paused (R53)
         names = [e[:2] for e in log]
         assert names[:2] == [("agenda.votes_cast", "when"), ("agenda.votes_cast", "after")]
         assert names[2:] == [

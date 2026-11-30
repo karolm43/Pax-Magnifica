@@ -8,8 +8,8 @@ Okna WYLICZANE z ``GameState.agenda`` (krok ``AgendaStep``):
 * po głosach gracza         - ``agenda.last_vote_by`` (Distinguished Councilor) oraz „mówca już
   głosował / wstrzymał się" (Bribery);
 * wynik ma być rozstrzygnięty / wybrany gracz - krok ``COUNTED`` (Deadly Plot, Confounding/
-  Confusing Legal Text). Krok ``COUNTED`` powstaje, gdy ktoś trzyma kartę na ten moment
-  (``agenda_phase.PAUSE_BEFORE_RESOLUTION_ALWAYS``).
+  Confusing Legal Text). Krok ``COUNTED`` powstaje zawsze
+  (``agenda_phase.PAUSE_BEFORE_RESOLUTION_ALWAYS``, user decision 2026-11-30).
 
 Zmiany stanu agendy WYŁĄCZNIE przez funkcje ``agenda_phase`` (``block_voter``,
 ``vote_last``, ``veto_agenda``, ``add_votes``, ``replace_elected``, ``void_agenda``).

@@ -39,6 +39,17 @@ ALL_RIDERS = (
 )
 
 
+# The shipped value, read before any test patches it.
+_DEFAULT_PAUSE = agenda_phase.PAUSE_BEFORE_RESOLUTION_ALWAYS
+
+
+@pytest.fixture(autouse=True)
+def _no_uniform_pause(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests check card effects; the always-on COUNTED pause (user decision 2026-11-30)
+    is covered in ``tests/test_reactions_agenda.py``."""
+    monkeypatch.setattr(agenda_phase, "PAUSE_BEFORE_RESOLUTION_ALWAYS", False)
+
+
 @pytest.fixture(scope="module")
 def registry() -> StaticDataRegistry:
     return StaticDataRegistry()
@@ -545,7 +556,7 @@ def test_diplomatic_pressure_bez_celu_niezagrywalne(registry: StaticDataRegistry
 # --- Pauza przed wynikiem, Bribery, Distinguished Councilor ---------------------------------
 
 
-def test_bez_kart_reakcji_wynik_rozstrzyga_sie_od_razu(registry: StaticDataRegistry) -> None:
+def test_bez_filtra_jednolitego_i_bez_kart_wynik_od_razu(registry: StaticDataRegistry) -> None:
     state = _revealed(registry, [LAW], {})
     state = _resolve_for(state, registry)
     assert state.agenda is not None and state.agenda.step is AgendaStep.RESOLVED
@@ -566,12 +577,15 @@ def test_karta_w_rece_tworzy_pauze_i_mowca_potwierdza(registry: StaticDataRegist
         agenda_phase.confirm_outcome(done, registry, "p2")
 
 
-def test_pauza_jednolita_gdy_wlaczona(
-    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(agenda_phase, "PAUSE_BEFORE_RESOLUTION_ALWAYS", True)
-    state = _resolve_for(_revealed(registry, [LAW], {}), registry)
-    assert state.agenda is not None and state.agenda.step is AgendaStep.COUNTED
+def test_pauza_jednolita_domyslnie_wlaczona(registry: StaticDataRegistry) -> None:
+    """No action card anywhere - the outcome still waits for the speaker (R53, 2026-11-30)."""
+    default = _DEFAULT_PAUSE
+    assert default is True
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(agenda_phase, "PAUSE_BEFORE_RESOLUTION_ALWAYS", default)
+        state = _resolve_for(_revealed(registry, [LAW], {}), registry)
+        assert state.agenda is not None and state.agenda.step is AgendaStep.COUNTED
+        assert state.agenda.pending_outcome == "for" and not state.decks.agenda_laws
 
 
 def test_bribery_po_glosie_mowcy_dodaje_glosy_i_zmienia_wynik(

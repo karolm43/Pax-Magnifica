@@ -244,7 +244,7 @@ class AgendaStep(StrEnum):
     - ``COUNTED`` — głosy policzone, wynik (``pending_outcome``) jeszcze NIE rozstrzygnięty:
       pauza na reakcje (Bribery, Distinguished Councilor, Confounding/Confusing Legal Text,
       Deadly Plot - RULES.md 53.5.a); mówca potwierdza (``confirm_outcome``). Pauza powstaje
-      tylko wtedy, gdy któryś gracz trzyma kartę reakcji na ten moment (⚠ ZAŁOŻENIE);
+      zawsze, więc nie zdradza zawartości rąk (user decision 2026-11-30);
     - ``RESOLVED`` — wynik ustalony i widoczny, czeka na „dalej" mówcy;
     - ``COMPLETE`` — obie agendy rozstrzygnięte, planety odświeżone (krok 3);
       czeka na „Next phase" mówcy.
@@ -953,6 +953,10 @@ class InvasionState(BaseModel):
     # Aktywny gracz zdjął w tej inwazji żeton Custodians => MUSI zlądować na Mecatol Rex
     # (R_custodians_token); bez tego nie przejdzie z kroku Commit Ground Forces.
     custodians_claimed: bool = False
+    # What was spent on the token while the landing is still owed ({"planets", "trade_goods",
+    # "commodities"}); None once a ground force lands on Mecatol Rex. Abandoning the landing
+    # gives it all back (RULES.md 52, ``custodians.return_token``).
+    custodians_payment: dict[str, Any] | None = None
     # Ostatnie zaangażowanie sił naziemnych ``{planeta: {base_type: n}}`` w kroku COMMIT - okno
     # kart reakcji „po zaangażowaniu jednostek” (Ghost Squad, Parley). Zerowane przy wejściu w
     # inny podkrok inwazji.
@@ -963,6 +967,10 @@ class InvasionState(BaseModel):
     # Planets where the attacker chose to coexist instead of fighting (Research Team, RULES.md
     # 62.26): no combat, no control gain, the choice survives Establish Control.
     coexist_planets: list[str] = Field(default_factory=list)
+    # Coexistence (R_coexistence 12, 13, 15): ground combats the attacker CHOSE to start,
+    # ``{planet: [opponents]}``, and planets it already won a combat on before another one.
+    declared: dict[str, list[str]] = Field(default_factory=dict)
+    conquered: list[str] = Field(default_factory=list)
     # Inwazja komponentu poza akcją taktyczną (Quantum Dissemination, RULES.md 62.10): klucz
     # źródła (``leaders:yinhero``) i kolejne systemy ``[{"position", "committed"}]`` - po
     # zamknięciu tej inwazji otwiera się następna. Pusty ``source`` = zwykła inwazja taktyczna.
@@ -1684,6 +1692,13 @@ class GameState(BaseModel):
     # Ile kart strategii WYBRAŁ każdy gracz w tej fazie strategii (Checks and Balances: wybrana
     # karta trafia do innego gracza, więc wybory ≠ posiadane karty - RULES.md 51.6).
     strategy_choices: dict[str, int] = Field(default_factory=dict)
+    # The latest regular strategy card pick (``round``, ``picker``, ``holder``, ``initiative``,
+    # ``trade_goods`` taken from the card): Public Disgrace's normal window (RULES.md 53.7).
+    last_strategy_pick: dict[str, Any] | None = None
+    # A player's last ship in the active system was destroyed outside their own combat hit
+    # assignment (Space Cannon, a card...): ``player``, ``position``, ``round``, ``step`` and the
+    # ``forces`` then in the space area (Crash Landing, RULES.md 53.7).
+    crash_site: dict[str, Any] | None = None
     # Gracze, którzy w tej fazie strategii NIE wybierają, bo zachowali karty przez Political
     # Stability (ustawiane w ``strategy_phase.reset_strategy_cards``; także przy Checks and
     # Balances, gdzie liczą się wybory, a nie posiadane karty - C_action_cards).

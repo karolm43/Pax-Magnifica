@@ -275,14 +275,18 @@ def queue_secondary(
 ) -> GameState:
     """Queues a Follow / Don't follow decision ahead of the player's turn (new state; 30.13).
 
-    The decision is applied in the legal clockwise order as soon as the window reaches the
-    player (``_auto_resolve_free``). It is validated only then - if it is no longer legal
-    ("unless something changes": the token is gone, the payload no longer fits), it is dropped
-    and the player is asked normally. Queueing again replaces the previous decision.
+    A queued "Don't follow" passes as soon as the window reaches the player in the legal
+    clockwise order. A queued "Follow" only announces the intent: on the player's turn the
+    secondary window opens normally and nothing is resolved for them (user decision
+    2026-11-30). Only decisions without extra input are queued; queueing again replaces the
+    previous decision.
 
     Raises:
-        ValueError: Nothing to queue for, or the player is not waiting for this secondary.
+        ValueError: Nothing to queue for, the player is not waiting for this secondary, or the
+            decision carries choices.
     """
+    if payload:
+        raise ValueError("Make your choices in the secondary window on your turn.")
     order = queue_order(state)
     if order is None:
         raise ValueError("No strategy card secondary is coming up to queue for.")
@@ -292,9 +296,7 @@ def queue_secondary(
     new_state = state.clone()
     new_state.secondary_queue = {
         **new_state.secondary_queue,
-        player_id: QueuedSecondary(
-            initiative=initiative, execute=bool(execute), payload=dict(payload or {})
-        ),
+        player_id: QueuedSecondary(initiative=initiative, execute=bool(execute)),
     }
     return new_state
 
@@ -336,19 +338,19 @@ def _auto_resolve_free(state: GameState, ctx: CardContext) -> GameState:
             return current
         initiative = int(window.context.get("initiative", 0))
         if responder in current.secondary_queue and not window.context.get(_AWAIT_PRODUCTION_KEY):
-            # Queued decision (RULES.md 30.13): resolved now, in the legal order.
+            # Queued decision (RULES.md 30.13), reached in the legal order. Only "Don't follow"
+            # is applied; "Follow" opens the window normally for the player.
             current = current.clone()
             queued = _take_queued(current, responder, initiative)
             if queued is None:
                 continue
-            if queued.execute or responder not in _free_players(window.context):
+            if not queued.execute and responder not in _free_players(window.context):
                 try:
                     return resolve_secondary(
-                        current, ctx.registry, responder, execute=queued.execute,
-                        payload=queued.payload, grid=ctx.grid,
+                        current, ctx.registry, responder, execute=False, grid=ctx.grid
                     )
                 except ValueError:
-                    return current  # no longer legal - the player is asked normally
+                    return current  # passing is not allowed - the player is asked normally
         if responder not in _free_players(window.context):
             return current
         spec = _spec(initiative)

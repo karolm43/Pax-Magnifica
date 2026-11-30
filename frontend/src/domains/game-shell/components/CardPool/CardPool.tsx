@@ -52,18 +52,19 @@ function CardPool({ cardPool }: Props) {
   const bySpec = (key: string) => specs.find((s) => s.key === key);
   const action = bySpec("action");
   const explore = specs.filter((s) => s.kind === "explore");
+  const agendaAndRelics = specs.filter((s) => s.kind === "agenda" || s.kind === "relic");
 
   return (
     <Box className={styles.pool}>
       <Group title="Objectives">
         <Slot label="Stage I">
-          <PublicObjectiveDeckCardBack stage={1} />
+          <PublicObjectiveDeckCardBack stage={1} count={cardPool.publicStage1DeckSize} />
         </Slot>
         <Slot label="Stage II">
-          <PublicObjectiveDeckCardBack stage={2} />
+          <PublicObjectiveDeckCardBack stage={2} count={cardPool.publicStage2DeckSize} />
         </Slot>
         <Slot label="Secrets">
-          <SecretObjectiveDeckCardBack />
+          <SecretObjectiveDeckCardBack count={cardPool.secretObjectiveDeckSize} />
         </Slot>
       </Group>
 
@@ -95,7 +96,7 @@ function CardPool({ cardPool }: Props) {
             <PileSlot spec={action} tab="discard" />
           </Slot>
         )}
-        {explore.map((spec) => (
+        {[...agendaAndRelics, ...explore].map((spec) => (
           <Slot key={spec.key} label={spec.label}>
             <PileSlot spec={spec} tab="discard" />
           </Slot>

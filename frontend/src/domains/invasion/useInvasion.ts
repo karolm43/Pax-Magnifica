@@ -127,6 +127,8 @@ export type CustodiansView = {
   onBoard: boolean;
   /** Atakujący zdjął żeton w tej inwazji - musi zlądować na Mecatol Rex. */
   claimed: boolean;
+  /** The landing is still owed: the token may be returned for a full refund. */
+  canReturn?: boolean;
   canClaim: boolean;
   /** Powód, dla którego teraz nie można zdjąć żetonu. */
   reason: string | null;
@@ -159,11 +161,15 @@ export type InvasionView = {
     extraDice?: ExtraDie[];
     groups: BombardGroup[];
     targets: string[];
+    /** Coexisting planets: each bombarding unit picks one of these players (R_coexistence 11). */
+    defenders?: Record<string, string[]>;
     done: boolean;
     pending: BombardPending[];
   };
   defense: DefensePlanet[];
   combatPlanets: string[];
+  /** Coexistence: combats the active player MAY start ``{planet: [factions]}``. */
+  optionalCombats?: Record<string, string[]>;
   inCombat: boolean;
   results: InvasionResult[];
   log: InvasionLogEntry[];
@@ -233,13 +239,21 @@ export function useInvasionActions() {
 
   const bombard = useCallback(
     async (
-      assignments: { baseType: string; planet: string; count: number }[],
+      assignments: { baseType: string; planet: string; count: number; target?: string }[],
       extraDice: Record<string, string> | null = null,
     ) => {
       await post("/tactical/invasion/bombard", {
         assignments: assignments.filter((a) => a.count > 0),
         extraDice,
       });
+      refresh();
+    },
+    [refresh],
+  );
+
+  const declareCombat = useCallback(
+    async (planet: string, target: string) => {
+      await post("/tactical/invasion/declare", { planet, target });
       refresh();
     },
     [refresh],
@@ -307,6 +321,11 @@ export function useInvasionActions() {
     [refresh],
   );
 
+  const returnCustodians = useCallback(async () => {
+    await post("/tactical/invasion/custodians/cancel", {});
+    refresh();
+  }, [refresh]);
+
   const begin = useCallback(async () => {
     await post("/tactical/invasion/begin", {});
     refresh();
@@ -326,9 +345,11 @@ export function useInvasionActions() {
   return {
     begin,
     bombard,
+    declareCombat,
     assignBombard,
     commit,
     claimCustodians,
+    returnCustodians,
     defenseFire,
     defensePass,
     assignDefense,

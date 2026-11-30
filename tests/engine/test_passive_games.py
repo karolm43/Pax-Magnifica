@@ -61,7 +61,10 @@ def test_passive_bots_play_two_full_rounds(
     kinds: set[str],
 ) -> None:
     patch = {"custodians_removed": True} if agenda else None
-    table = BotTable(registry, factions, patch=patch, control=control)
+    # ``agenda_discard`` needs an agenda with no valid outcome: Redistribution has none while
+    # nobody controls a non-home planet.
+    top = ("redistribution",) if agenda else ()
+    table = BotTable(registry, factions, patch=patch, control=control, agenda_top=top)
 
     report = table.run(until_round=3)
 

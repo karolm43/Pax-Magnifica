@@ -16,6 +16,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
 from src.core import (
+    ability_notes,
     active_effects,
     capture,
     coexistence,
@@ -1221,6 +1222,11 @@ def produce(
         # F_ul tungstantus 1.1: TG zdobyty od razu (zdarzenie TG) - można nim zapłacić; bez
         # jednostek nic (1.2).
         economy.gain_trade_goods(state, player_id, 1)
+        # RULES.md 34 (visibility): the TG is often spent in the same action, so the plain TG
+        # delta would hide it - an explicit Activity note with a notice.
+        ability_notes.note_point(
+            state, player_id, rules_hooks.POINT_PRODUCTION_GAIN_TRADE_GOOD, "+1 trade good"
+        )
         active_effects.add_effect(state, COMMANDER_TG_USED, Duration.TURN, owner=player_id)
     validate_production(
         state, grid, registry, player_id, orders, exhaust_aida=exhaust_aida, captured=captured

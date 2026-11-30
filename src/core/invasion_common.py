@@ -79,7 +79,7 @@ class BombardAssignment:
     """Przydział ``count`` statków typu ``base_type`` do bombardowania ``planet``.
 
     ``target`` = gracz, którego jednostki dostają trafienia na planecie w koegzystencji
-    (R_coexistence 11; ``None`` = jedyny obrońca albo „Auto”)."""
+    (R_coexistence 11; ``None`` = jedyny obrońca - przy kilku obrońcach cel jest obowiązkowy)."""
 
     base_type: str
     planet: str

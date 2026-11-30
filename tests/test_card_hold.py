@@ -310,11 +310,22 @@ def test_sabotage_tylko_inny_gracz_i_tylko_uprawniony(registry: StaticDataRegist
     held = _play(state, registry, card)
     with pytest.raises(ValueError, match="no open window"):
         action_cards.play_action_card(held, registry, "p1", "sabo3", now=NOW)  # własna karta
+
+
+def test_sabotage_gra_takze_po_pasie(registry: StaticDataRegistry) -> None:
+    """User decision 2026-11-30: passing (in the window or in the round) does not forbid it."""
     passed = card_hold.pass_hold(_two_eligible(registry), registry, "p2")
-    assert passed.held_play is not None
+    assert passed.held_play is not None and "p2" in passed.held_play.passed
+    passed.players["p2"].passed = True  # also passed in the action phase
     passed.players["p2"].private.action_cards.append("sabo1")
-    with pytest.raises(ValueError, match="no open window"):
-        action_cards.play_action_card(passed, registry, "p2", "sabo1", now=NOW)  # już spasował
+    row = next(
+        r for r in action_cards.playability(passed, registry, "p2") if r["card_id"] == "sabo1"
+    )
+    assert row["playable"]
+    done = action_cards.play_action_card(passed, registry, "p2", "sabo1", now=NOW)[0]
+    before = passed.players["p2"].private.action_cards.count("sabo1")
+    assert done.players["p2"].private.action_cards.count("sabo1") == before - 1
+    assert done.held_play is None  # the played card was cancelled
 
 
 # --- API ---------------------------------------------------------------------------------------

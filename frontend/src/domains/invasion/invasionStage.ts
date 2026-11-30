@@ -167,13 +167,48 @@ export function moveBombard(
   return { ...plan, [baseType]: row };
 }
 
-/** Płaska lista przydziałów do żądania `POST /tactical/invasion/bombard`. */
-export function bombardList(
+/** Target picks on coexisting planets: key = ``targetKey`` of one bombarding unit. */
+export type BombardTargets = Record<string, string>;
+
+export const targetKey = (baseType: string, planet: string, index: number) =>
+  `${baseType}|${planet}|${index}`;
+
+export type BombardItem = {
+  baseType: string;
+  planet: string;
+  count: number;
+  target?: string;
+};
+
+/**
+ * Płaska lista przydziałów do żądania `POST /tactical/invasion/bombard`: one item per
+ * (type, planet), split per chosen player on a coexisting planet. ``null`` while any unit there
+ * has no target yet (R_coexistence 11.1: the player chooses for each unit).
+ */
+export function bombardItems(
   plan: BombardPlan,
-): { baseType: string; planet: string; count: number }[] {
-  return Object.entries(plan).flatMap(([baseType, row]) =>
-    Object.entries(row)
-      .filter(([, count]) => count > 0)
-      .map(([planet, count]) => ({ baseType, planet, count })),
-  );
+  defenders: Record<string, string[]>,
+  targets: BombardTargets,
+): BombardItem[] | null {
+  const items: BombardItem[] = [];
+  for (const [baseType, row] of Object.entries(plan)) {
+    for (const [planet, count] of Object.entries(row)) {
+      if (count <= 0) continue;
+      const players = defenders[planet];
+      if (!players) {
+        items.push({ baseType, planet, count });
+        continue;
+      }
+      const split: Record<string, number> = {};
+      for (let i = 0; i < count; i += 1) {
+        const target = targets[targetKey(baseType, planet, i)];
+        if (!target || !players.includes(target)) return null;
+        split[target] = (split[target] ?? 0) + 1;
+      }
+      for (const [target, n] of Object.entries(split)) {
+        items.push({ baseType, planet, count: n, target });
+      }
+    }
+  }
+  return items;
 }

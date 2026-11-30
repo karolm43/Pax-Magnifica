@@ -258,6 +258,7 @@ def test_checks_trade_goods_go_to_the_chooser(registry: StaticDataRegistry) -> N
     state = _strategy_with_checks(registry)
     state.strategy_card_tg = {1: 2}
     out = strategy_phase.pick_strategy_card(state, registry, "p2", 1, recipient="p3")
+    strategy_phase.collect_pick_trade_goods(out)  # the choice became final
     assert out.players["p2"].trade_goods == 2 and out.players["p3"].trade_goods == 0
     assert out.players["p3"].strategy_cards == [1]
 

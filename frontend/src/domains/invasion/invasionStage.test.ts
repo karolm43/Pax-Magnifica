@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  bombardList,
+  bombardItems,
+  targetKey,
   bumpStage,
   defaultBombardPlan,
   landAll,
@@ -90,7 +91,7 @@ describe("bombardowanie", () => {
     expect(plan.dreadnought).toEqual({ a: 1, b: 2 });
     plan = shiftBombard(plan, dread, targets, "b", -1);
     expect(plan.dreadnought).toEqual({ a: 2, b: 1 });
-    expect(bombardList(plan)).toEqual([
+    expect(bombardItems(plan, {}, {})).toEqual([
       { baseType: "dreadnought", planet: "a", count: 2 },
       { baseType: "dreadnought", planet: "b", count: 1 },
     ]);
@@ -109,5 +110,29 @@ describe("bombardowanie", () => {
     expect(all.dreadnought).toEqual({ a: 0, b: 3 });
     // Z konkretnej planety bez statków nic się nie dzieje.
     expect(moveBombard(all, "dreadnought", targets, "a", "a", false)).toBe(all);
+  });
+});
+
+describe("bombarding a coexisting planet (R_coexistence 11.1)", () => {
+  const plan = { dreadnought: { mr: 2 } };
+  const defenders = { mr: ["hacan", "sol"] };
+
+  it("is not ready until every unit has a chosen player", () => {
+    expect(bombardItems(plan, defenders, {})).toBeNull();
+    expect(
+      bombardItems(plan, defenders, { [targetKey("dreadnought", "mr", 0)]: "sol" }),
+    ).toBeNull();
+  });
+
+  it("splits the assignment by chosen player", () => {
+    expect(
+      bombardItems(plan, defenders, {
+        [targetKey("dreadnought", "mr", 0)]: "sol",
+        [targetKey("dreadnought", "mr", 1)]: "hacan",
+      }),
+    ).toEqual([
+      { baseType: "dreadnought", planet: "mr", count: 1, target: "sol" },
+      { baseType: "dreadnought", planet: "mr", count: 1, target: "hacan" },
+    ]);
   });
 });

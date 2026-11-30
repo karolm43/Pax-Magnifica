@@ -270,6 +270,14 @@ function ChoiceField({
           note={head.note}
           done={head.done}
         />
+        {input.auto && (
+          <AutoButton
+            disabled={disabled}
+            onClick={() =>
+              onChange(options.filter((o) => input.auto?.includes(o.value)).map((o) => o.id))
+            }
+          />
+        )}
         {filter.many && (
           <TileFilter
             label={input.label}

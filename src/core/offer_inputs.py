@@ -195,14 +195,20 @@ def multi(
     maximum: int,
     hint: str = "",
     *,
+    auto: list[Any] | None = None,
     exclusive: str | None = None,
     when: Condition | None = None,
 ) -> Input:
-    """Wejście „wybierz od ``minimum`` do ``maximum`` opcji”."""
+    """Wejście „wybierz od ``minimum`` do ``maximum`` opcji”.
+
+    ``auto`` = option values the "Auto" button picks - ONLY for spending and combat decisions;
+    an omitted field means the same."""
     item: Input = {
         "key": key, "kind": "multi", "label": label, "options": options,
         "min": minimum, "max": maximum, "hint": hint,
     }
+    if auto is not None:
+        item["auto"] = list(auto)
     return _scoped(item, exclusive, when)
 
 
@@ -365,6 +371,8 @@ def validate_params(inputs: list[Input], params: Mapping[str, Any]) -> dict[str,
             cleaned[key] = params[key]
         elif kind == "multi":
             raw = params.get(key)
+            if raw is None and "auto" in item:
+                raw = list(item["auto"])  # an omitted field = "Auto"
             if raw is None and int(item.get("min", 0)) == 0:
                 raw = []  # wybór opcjonalny pominięty = pusta lista
             if not isinstance(raw, list):

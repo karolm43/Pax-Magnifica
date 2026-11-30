@@ -207,6 +207,7 @@ export function InvasionStepPanel() {
           onClaim={(planets, tradeGoods) =>
             actions.claimCustodians(planets, tradeGoods)
           }
+          onReturn={() => actions.returnCustodians()}
         />
       )}
       {view.cargo.length === 0 && (

@@ -37,6 +37,8 @@ from src.api.schemas import (
     BattleSustainRequest,
     BattleUnitView,
     ExtraDieView,
+    RetreatCargoView,
+    RetreatLoadView,
     RetreatOptionView,
     StateEnvelope,
 )
@@ -45,7 +47,12 @@ from src.core import actor as actor_rules
 from src.core import battle, battle_rerolls, board_edit, faction_components, ion_storm
 from src.core.game_state import CombatStep, GameState, WindowType
 from src.core.movement import CargoPickup
-from src.core.retreat import retreat_destinations
+from src.core.retreat import (
+    require_choices,
+    retreat_destinations,
+    retreat_load,
+    token_pool_choices,
+)
 from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE
 
 router = APIRouter()
@@ -155,6 +162,7 @@ def _build(ctx: AppContext, state: GameState) -> BattleResponse:
                         state, grid, ctx.registry, combat.position, pos
                     )
                     is not None,
+                    token_pools=token_pool_choices(state, pos, pid),
                 )
                 for pos in retreat_destinations(state, grid, combat.position, pid)
             ]
@@ -163,6 +171,26 @@ def _build(ctx: AppContext, state: GameState) -> BattleResponse:
         if combat.kind == "space" and combat.step is not CombatStep.DONE
         else {}
     )
+    load_view: RetreatLoadView | None = None
+    if combat.kind == "space" and combat.step is CombatStep.RETREAT and combat.retreating:
+        retreater = combat.retreating[0]
+        load = retreat_load(state, ctx.registry, combat.position, retreater)
+        planets = ctx.registry.planets
+        load_view = RetreatLoadView(
+            faction=key(retreater),
+            capacity=load.capacity,
+            cargo=[
+                RetreatCargoView(
+                    base_type=i.base_type,
+                    from_zone=i.from_zone,
+                    zone_name="Space area" if i.from_zone == "space"
+                    else getattr(planets.get(i.from_zone), "name", None) or i.from_zone,
+                    count=i.count,
+                    cost=i.cost,
+                )
+                for i in load.items
+            ],
+        )
     required = {
         key(pid): battle.required_hits(state, ctx.current_grid, ctx.registry, pid)
         for pid in (combat.attacker, combat.defender)
@@ -245,6 +273,7 @@ def _build(ctx: AppContext, state: GameState) -> BattleResponse:
         retreating=[key(pid) for pid in combat.retreating],
         retreated={key(pid): pos for pid, pos in combat.retreated.items()},
         retreat_options=retreat_options,
+        retreat_load=load_view,
         relic_tools=[
             BattleRelicToolView(faction=key(t["player"]), tool=t["tool"])
             for t in battle_rerolls.dice_relic_tools(state)
@@ -507,6 +536,12 @@ async def post_battle_retreat(
     )
     try:
         player_id = board_edit.resolve_player_id(request.faction, state)
+        combat = state.active_combat
+        if combat is not None and player_id in combat.retreating:
+            require_choices(
+                state, ctx.registry, combat.position, player_id,
+                request.destination, cargo, request.token_pool,
+            )
         new_state = battle.retreat_from_combat(
             state,
             ctx.current_grid,

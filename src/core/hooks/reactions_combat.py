@@ -76,6 +76,7 @@ from src.core.retreat import (
 )
 from src.core.rules_hooks import (
     HookKind,
+    on_event,
     register,
     register_effect,
     register_effect_inputs,
@@ -831,9 +832,10 @@ def courageous(
     """Courageous to the End: Roll 2 dice. For each result equal to or greater than that ship's
     combat value, your opponent must choose and destroy 1 of their ships.
 
-    Modyfikatory rzutów nie dotyczą tych kości (C_action_cards). ⚠ ZAŁOŻENIE: wyboru statków
-    przeciwnika nie da się zapytać w trakcie cudzej karty - silnik niszczy jego NAJTAŃSZE statki
-    (od najtańszych). ⚠ Karta jest zagrywalna tylko, gdy walka jeszcze trwa po stracie statku.
+    Modyfikatory rzutów nie dotyczą tych kości (C_action_cards). The OPPONENT picks the ships
+    (card text) in a mandatory decision with "Auto" = their cheapest ships (RULES.md 53); no
+    decision when there is nothing to pick. ⚠ Karta jest zagrywalna tylko, gdy walka jeszcze
+    trwa po stracie statku.
     """
     combat = _combat(state)
     base_type = _text(params, "ship", "Choose the destroyed ship ('ship').")
@@ -859,15 +861,103 @@ def courageous(
         state, player_id, "courageous", "Courageous to the End", results, hits_on=hits_on,
         summary=f"{hits} of the opponent's ships destroyed.",
     )
+    if hits <= 0:
+        return
     opponent = _opponent(combat, player_id)
-    system = state.systems[combat.position]
-    ships = _ships(state, opponent, combat.position)
-    for ship in sorted(ships, key=lambda bt: (unit_cost(state, registry, opponent, bt), bt)):
-        if hits <= 0:
-            break
-        kill = min(hits, ships[ship])
-        unit_ops.remove_units(state, system, "space", opponent, ship, kill, UnitCause.DESTROYED)
-        hits -= kill
+    options = _courageous_options(state, registry, opponent, combat.position)
+    kinds = {str(o["value"]).split("#")[0] for o in options}
+    if hits >= len(options) or len(kinds) == 1:  # nothing to choose
+        _courageous_destroy(state, opponent, [str(o["value"]) for o in options[:hits]])
+        return
+    key = f"action_cards:{battle.COURAGEOUS_PICK}"
+    pending = active_effects.add_effect(
+        state, key, Duration.COMBAT, owner=player_id, data={"target": opponent}
+    )
+    result = triggers.fire(
+        state, GameEvent.ACTION_CARD_PLAYED, Moment.AFTER, subject=player_id,
+        ctx={"player": player_id, "card": battle.COURAGEOUS_PICK, "target": opponent,
+             "hits": hits},
+    )
+    if not result.offers:
+        active_effects.remove_effect(state, pending.id)
+    elif combat.step is CombatStep.ROLL:
+        battle.park_for_decision(state)
+
+
+def _courageous_options(
+    state: GameState, registry: StaticDataRegistry, owner_id: str, position: str
+) -> list[dict[str, Any]]:
+    """One option per ship in the space area, cheapest first (damaged before undamaged), so the
+    first N options are the "Auto" pick. Value: ``<type>[!]#<n>`` (``!`` = damaged)."""
+    system = state.systems.get(position)
+    ships = _ships(state, owner_id, position)
+    player = state.players[owner_id]
+    options: list[dict[str, Any]] = []
+    for ship in sorted(ships, key=lambda bt: (unit_cost(state, registry, owner_id, bt), bt)):
+        damaged = damage.damaged_count(system, "space", owner_id, ship)
+        name = unit_name(state, registry, owner_id, ship)
+        for index in range(ships[ship]):
+            hurt = index < damaged
+            options.append(
+                oi.option(
+                    f"{ship}{'!' if hurt else ''}#{index}",
+                    f"{name} (damaged)" if hurt else name,
+                    meta=oi.unit_meta(ship, owner_id, player.faction, player.color),
+                )
+            )
+    return options
+
+
+def _courageous_destroy(state: GameState, owner_id: str, picked: list[str]) -> None:
+    """Destroys the picked ships (Sustain Damage cannot save them - C_action_cards)."""
+    system = state.systems[_combat(state).position]
+    for value in picked:
+        key = value.split("#")[0]
+        ship = key.rstrip("!")
+        if key.endswith("!"):
+            hurt = damage.damaged_count(system, "space", owner_id, ship)
+            damage.set_damaged(system, "space", owner_id, ship, hurt - 1)
+        unit_ops.remove_units(state, system, "space", owner_id, ship, 1, UnitCause.DESTROYED)
+
+
+def _courageous_pick_inputs(
+    state: GameState, registry: StaticDataRegistry, decider: str, ctx: Mapping[str, Any]
+) -> list[Input]:
+    combat = state.active_combat
+    if combat is None:
+        return []
+    options = _courageous_options(state, registry, decider, combat.position)
+    count = min(int(ctx.get("hits") or 0), len(options))
+    return [
+        oi.multi(
+            "ships", "Destroy your ships", options, count, count,
+            "Courageous to the End: choose which of your ships are destroyed.",
+            auto=[o["value"] for o in options[:count]],
+        )
+    ]
+
+
+def _courageous_decider(_state: GameState, _owner: str, ctx: Mapping[str, Any]) -> str:
+    return str(ctx["target"])
+
+
+@on_event(
+    GameEvent.ACTION_CARD_PLAYED,
+    Moment.AFTER,
+    card_effect_source(battle.COURAGEOUS_PICK),
+    where={"card": battle.COURAGEOUS_PICK},
+    inputs=_courageous_pick_inputs,
+    decide=True,
+    decider=_courageous_decider,
+    label="Courageous to the End: destroy your ships",
+)
+def _courageous_pick(state: GameState, owner_id: str, ctx: Mapping[str, Any]) -> None:
+    if state.active_combat is not None:
+        picked = (ctx.get("params") or {}).get("ships") or []
+        _courageous_destroy(state, str(ctx["target"]), [str(v) for v in picked])
+    key = f"action_cards:{battle.COURAGEOUS_PICK}"
+    for found in [e for e in state.active_effects if e.key == key and e.owner == owner_id]:
+        active_effects.remove_effect(state, found.id)
 
 
 @register_effect_inputs("action_cards:courageous")

@@ -137,7 +137,7 @@ declare_reaction(*_FLANK_SPEED, condition=_cond_flank_speed)
 
 _STRUCTURES = ("pds", "spacedock")  # „each PDS and space dock" (Infiltrate), „structures" (Decoy)
 _GROUND_FORCES = ("infantry", "mech")
-_WAR_MACHINE = ("war_machine1", "war_machine2", "war_machine3", "war_machine4", "war_machinell")
+_WAR_MACHINE = ("war_machine1", "war_machine2", "war_machine3", "war_machine4")
 _WAR_MACHINE_KEY = "action_cards:war_machine"  # wspólny efekt: druga kopia nie sumuje (ruling)
 _WAR_MACHINE_TOTAL_BONUS = 4  # „Apply +4 to the total PRODUCTION value of your units"
 _WAR_MACHINE_COST_CUT = 1  # „reduce the combined cost of the produced units by 1"

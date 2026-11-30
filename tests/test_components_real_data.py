@@ -65,18 +65,11 @@ def test_wszystkie_source_naleza_do_aktywnych(registry: StaticDataRegistry) -> N
     assert offending == {}, f"Komponenty ze źródeł nieaktywnych: {offending}"
 
 
-def test_wpis_codex1_w_theodisi_jest_zaladowany(registry: StaticDataRegistry) -> None:
-    """Wpis ``codex1`` w homebrew ``theodisi.json`` jest ładowany (D6, R4.5).
-
-    Plik ``assets/data/action_cards/theodisi.json`` zawiera karty homebrew
-    (``source == "theodisi"``), ale karta „War Machine" (alias ``war_machinell``)
-    ma ``source == "codex1"``. Filtr źródeł działa po POLU ``source``, nie po nazwie
-    pliku, więc ta karta MUSI się załadować, a reszta pliku — nie.
-
-    _Requirements: 4.5, 5.1_
+def test_codex1_entry_in_a_fan_file_is_excluded(registry: StaticDataRegistry) -> None:
+    """A ``codex1`` entry inside the fan file ``theodisi.json`` is homebrew (RULES.md 37.3,
+    user decision 2026-11-30): it is not loaded, the official War Machine copies are.
     """
-    card = registry.catalog.get(ComponentCategory.ACTION_CARD, "war_machinell")
-    assert card is not None, "Wpis codex1 'war_machinell' z theodisi.json nie załadowany"
-    assert card.source == "codex1"
-    # Karty homebrew z tego samego pliku (source == 'theodisi') są odfiltrowane.
+    assert registry.catalog.get(ComponentCategory.ACTION_CARD, "war_machinell") is None
+    for alias in ("war_machine1", "war_machine2", "war_machine3", "war_machine4"):
+        assert registry.catalog.get(ComponentCategory.ACTION_CARD, alias) is not None
     assert registry.catalog.get(ComponentCategory.ACTION_CARD, "unchart_space") is None

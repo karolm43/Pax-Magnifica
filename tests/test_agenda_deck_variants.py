@@ -11,6 +11,15 @@ from src.core.objectives import agenda_deck_ids, deck_card_ids
 from src.core.registry import StaticDataRegistry
 
 
+@pytest.fixture(autouse=True)
+def _no_uniform_pause(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests check card effects; the always-on COUNTED pause (user decision 2026-11-30)
+    is covered in ``tests/test_reactions_agenda.py``."""
+    from src.core import agenda_phase
+
+    monkeypatch.setattr(agenda_phase, "PAUSE_BEFORE_RESOLUTION_ALWAYS", False)
+
+
 @pytest.fixture(scope="module")
 def registry() -> StaticDataRegistry:
     """Rejestr gry z modułem talii agend Absol (moduły nakłada rejestr gry)."""

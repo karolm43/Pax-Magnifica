@@ -294,6 +294,8 @@ def test_investments_tg_trafiaja_do_wybierajacego(registry: StaticDataRegistry) 
         {"tg_1": 2, "tg_2": 2, "tg_3": 1},
     )
     state = strategy_phase.pick_strategy_card(state, registry, "p1", 1)
+    # Gained once the choice is final (C_action_cards, Public Disgrace): the next player chooses.
+    state = strategy_phase.pick_strategy_card(state, registry, str(state.active_player_id), 2)
     assert state.players["p1"].trade_goods == 2
 
 

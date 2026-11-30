@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from src.core import custodians, invasion
+from src.core import custodians, invasion, tactical
 from src.core.game_state import (
     GameState,
     InvasionPhase,
@@ -111,3 +111,48 @@ def test_cannot_claim_after_landing_started_or_twice(registry: StaticDataRegistr
     claimed = invasion.claim_custodians(_begin(_state(trade_goods=12), registry), registry, [], 6)
     with pytest.raises(ValueError, match="already been removed"):
         invasion.claim_custodians(claimed, registry, [], 6)
+
+
+def _assert_returned(state: GameState) -> None:
+    """Token back on Mecatol Rex, the VP gone, the 6 trade goods refunded."""
+    assert not state.custodians_removed and custodians.on_board(state)
+    assert state.players["p1"].victory_points == 0
+    assert state.players["p1"].trade_goods == 6
+    assert not state.objectives.scored.get("custodians")
+
+
+def test_abandoned_landing_returns_the_token_and_refunds(
+    registry: StaticDataRegistry,
+) -> None:
+    """User decision 2026-11-30 (RULES.md 52): aborting the landing gives the influence back."""
+    claimed = invasion.claim_custodians(_begin(_state(), registry), registry, [], 6)
+    assert claimed.players["p1"].victory_points == 1
+    cancelled = invasion.cancel_custodians(claimed)
+    _assert_returned(cancelled)
+    assert cancelled.invasion is not None and not cancelled.invasion.custodians_claimed
+    # Every path that drops the invasion without a landing refunds too.
+    _assert_returned(tactical.end_tactical_action(claimed))
+    _assert_returned(tactical.set_step(claimed, TacticalStep.PRODUCTION))
+    _assert_returned(tactical.decline_invasion(claimed, _grid(), registry))
+
+
+def test_landing_makes_the_removal_final(registry: StaticDataRegistry) -> None:
+    claimed = invasion.claim_custodians(_begin(_state(), registry), registry, [], 6)
+    landed = invasion.commit_ground_forces(claimed, registry, {_PLANET: {"infantry": 1}})
+    with pytest.raises(ValueError, match="cannot be returned"):
+        invasion.cancel_custodians(landed)
+    ended = tactical.end_tactical_action(landed)
+    assert ended.custodians_removed and ended.players["p1"].victory_points == 1
+
+
+def test_token_not_removable_when_the_planet_cannot_be_landed_on(
+    registry: StaticDataRegistry,
+) -> None:
+    """The commitment requirement is checked when the token is removed, not only on leaving the
+    step (R_custodians_token: no commit possible => no removal)."""
+    state = _begin(_state(), registry)
+    assert state.invasion is not None
+    state.invasion.parley_locked = {"infantry": 2}  # the forces in orbit may not land
+    with pytest.raises(ValueError, match="ground forces in orbit"):
+        invasion.claim_custodians(state, registry, [], 6)
+    assert state.players["p1"].trade_goods == 6

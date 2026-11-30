@@ -1128,8 +1128,10 @@ def omniopiares_blocks(state: GameState, player_id: str, ctx: Mapping[str, Any])
 
 
 def _toll_due(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
+    # Only a regular Commit Ground Forces: a component invasion (``inv.source``) places its
+    # units without that step, so no toll (RULES.md 62.25, user decision 2026-11-30).
     inv = state.invasion
-    return inv is not None and inv.attacker != player_id and bool(
+    return inv is not None and not inv.source and inv.attacker != player_id and bool(
         _mech_payments(state, player_id, inv.attacker, inv.position, inv.last_commit)
     )
 
@@ -1141,8 +1143,8 @@ def _toll_due(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool
 def omniopiares(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
     """Omniopiares: Other players must spend 1 influence to commit ground forces to the planet
     that contains this unit - one separate payment per mech (omniopiares 1), once per planet and
-    invasion. ⚠️ ASSUMPTION: units a component already placed (no regular commit, so no check
-    beforehand) cost only what their owner can still pay."""
+    invasion. Units a component places without the Commit Ground Forces step pay nothing
+    (``_toll_due``)."""
     inv = state.invasion
     if inv is None:
         return

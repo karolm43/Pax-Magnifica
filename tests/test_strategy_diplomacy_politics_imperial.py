@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from src.core import strategic_action
+from src.core import strategic_action, triggers
 from src.core.game_state import GameState, Phase, PlayerState, SystemState
 from src.core.registry import StaticDataRegistry
 
@@ -65,14 +65,33 @@ def test_diplomacy_places_tokens_from_reinforcements_and_readies(
     assert state.pending_window is not None  # secondary otwarte
 
 
-def test_diplomacy_empty_reinforcements_takes_from_sheet(registry: StaticDataRegistry) -> None:
+def _empty_reinforcements_diplomacy(registry: StaticDataRegistry) -> GameState:
     state = _state(2)
     state.players["p2"].cc_reinf = 0
     state = strategic_action.play_strategy_card(state, registry, "p1", 2)
     state = strategic_action.submit_primary_step(state, registry, "p1", {"system": "101"})
-    state = strategic_action.submit_primary_step(state, registry, "p1", {})
-    assert "p2" in state.systems["101"].command_tokens
-    assert state.players["p2"].tactical_cc == 2  # ⚠️ założenie: najpierw pula taktyczna
+    return strategic_action.submit_primary_step(state, registry, "p1", {})
+
+
+def test_diplomacy_empty_reinforcements_asks_the_player_for_the_pool(
+    registry: StaticDataRegistry,
+) -> None:
+    """User decision 2026-11-30 (RULES.md 30.8): the player picks the command-sheet pool."""
+    state = _empty_reinforcements_diplomacy(registry)
+    assert "p2" not in state.systems["101"].command_tokens
+    [offer] = [o for o in state.pending_offers if o.player_id == "p2"]
+    assert offer.mandatory
+    with pytest.raises(ValueError):
+        triggers.decline_offer(state, "p2", offer.id)
+    with pytest.raises(ValueError):
+        triggers.accept_offer(state, "p2", offer.id, {"pool": "nope"})
+    before = (state.players["p2"].tactical_cc, state.players["p2"].strategic_cc)
+    chosen = triggers.accept_offer(state, "p2", offer.id, {"pool": "strategic"})
+    assert "p2" in chosen.systems["101"].command_tokens
+    assert chosen.players["p2"].strategic_cc == before[1] - 1
+    assert chosen.players["p2"].tactical_cc == before[0]
+    auto = triggers.accept_offer(state, "p2", offer.id, {"pool": "auto"})
+    assert auto.players["p2"].tactical_cc == before[0] - 1  # "Auto": tactic first
 
 
 def test_diplomacy_ready_limit_and_exhausted_only(registry: StaticDataRegistry) -> None:

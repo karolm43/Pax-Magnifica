@@ -62,8 +62,8 @@ def pending_key(inv: InvasionState, planet: str, defender: str | None = None) ->
 def bombard_target(state: GameState, planet: str, wanted: str | None) -> str | None:
     """Gracz, którego jednostki na ``planet`` dostają trafienia (R_coexistence 11).
 
-    ⚠️ ZAŁOŻENIE (RULES.md 52, wybór + „Auto”): bez wskazania - kontroler planety, gdy ma tam
-    siły naziemne, inaczej pierwszy obrońca. Wskazany gracz musi mieć siły naziemne na planecie.
+    With several defenders the bombarding player MUST name one (user decision 2026-11-30, no
+    "Auto"); a single defender needs no choice. The named player must have ground forces there.
     """
     inv = _inv(state)
     defenders = _defenders(state, planet, inv.position, inv.attacker)
@@ -71,10 +71,9 @@ def bombard_target(state: GameState, planet: str, wanted: str | None) -> str | N
         if wanted not in defenders:
             raise ValueError(f"That player has no ground forces on {planet} to bombard.")
         return wanted
-    if not defenders:
-        return None
-    owner = _system(state).planet_owners.get(planet)
-    return owner if owner in defenders else defenders[0]
+    if len(defenders) > 1:
+        raise ValueError(f"Choose whose units each bombarding unit on {planet} targets.")
+    return defenders[0] if defenders else None
 
 
 def bombard_targets(state: GameState, registry: StaticDataRegistry) -> list[str]:

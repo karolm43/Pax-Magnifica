@@ -13,6 +13,7 @@ from src.core import (
     status_phase,
     strategic_action,
     strategy_phase,
+    unit_ops,
 )
 from src.core.event_store import EventStore
 from src.core.game_state import (
@@ -24,6 +25,9 @@ from src.core.game_state import (
     StatusPhaseState,
     StatusStep,
     SystemState,
+    TacticalStep,
+    TimingWindow,
+    WindowType,
 )
 from src.core.hold_rewind import Snapshot
 from src.core.registry import StaticDataRegistry
@@ -137,9 +141,9 @@ def test_disgrace_zakazuje_cofnietej_karty(registry: StaticDataRegistry) -> None
     after = strategy_phase.pick_strategy_card(before, registry, "p1", 3)
     chain = _chain(before, after)
     steps, _limit = hold_rewind.candidates(chain, registry, "p2")
-    assert [s["seq"] for s in steps] == [1]  # w teraźniejszości nie ma czego cofać
+    assert [s["seq"] for s in steps] == [2, 1]  # now (normal window) or rewound
     assert steps[0]["cards"][0]["card_id"] == "disgrace"
-    assert steps[0]["stepsBack"] == 1
+    assert [s["stepsBack"] for s in steps] == [0, 1]
 
     new_state, implemented = hold_rewind.play_at(chain, registry, "p2", "disgrace", 1)
     assert implemented
@@ -182,8 +186,8 @@ def test_zakaz_oszustwa_blokuje_play_at(registry: StaticDataRegistry) -> None:
     chain = _chain(before, picked, rolled)
     with pytest.raises(ValueError, match="Dice were rolled"):
         hold_rewind.play_at(chain, registry, "p2", "disgrace", 1)
-    # ... a z migawki za rzutem nadal wolno (ale tam już nie ma okna Disgrace)
-    assert hold_rewind.candidates(chain, registry, "p2")[0] == []
+    # ... the present snapshot is still reachable: only the normal window, no rewind
+    assert [s["stepsBack"] for s in hold_rewind.candidates(chain, registry, "p2")[0]] == [0]
 
 
 # ------------------------------------------------------------------ Coup d'Etat
@@ -337,7 +341,7 @@ def test_crashlanding_coexists_without_triggering_ground_combat(
     registry: StaticDataRegistry,
 ) -> None:
     """Crash-landed units coexist: no automatic ground combat (I7a), the active player engages
-    them only with ground forces committed to that planet."""
+    them only by choosing to (``invasion.declare_combat``, R_coexistence 12)."""
     from src.core import coexistence
 
     state, planets = _crash_state(registry)
@@ -351,8 +355,8 @@ def test_crashlanding_coexists_without_triggering_ground_combat(
     assert "p1" in coexistence.peaceful(new_state, "101", planet)
     assert new_state.systems["101"].planet_owners[planet] == "p2"  # control unchanged
     fight = coexistence.fighting
-    assert fight(new_state, "101", planet, "p2", ["p1"], committed=False) == []
-    assert fight(new_state, "101", planet, "p2", ["p1"], committed=True) == ["p1"]
+    assert fight(new_state, "101", planet, "p2", ["p1"]) == []
+    assert fight(new_state, "101", planet, "p2", ["p1"], declared=["p1"]) == ["p1"]
 
 
 def test_crashlanding_wymaga_zniszczenia_wszystkich_statkow(registry: StaticDataRegistry) -> None:
@@ -444,27 +448,29 @@ def test_endpoint_candidates_422_dla_nieznanego_gracza(registry: StaticDataRegis
     assert client.get("/hold/candidates?player_id=zzz").status_code == 422
 
 
-def test_disgrace_po_wyborze_rywala_jest_grywalna_z_reki(registry: StaticDataRegistry) -> None:
-    """Okno Disgrace minęło wyborem rywala: dok podnosi kartę (``hold_seq``), zagranie cofa krok."""
-    client = _client(registry, _strategy_state(["disgrace"]))
+def test_disgrace_po_wyborze_rywala_gra_sie_normalnie(registry: StaticDataRegistry) -> None:
+    """User decision 2026-11-30: right after a rival picks, the card is played in the normal
+    reaction window (no rewind): the pick is taken back and that card is forbidden."""
+    state = _strategy_state(["disgrace"])
+    state.strategy_card_tg = {3: 2}
+    client = _client(registry, state)
     service = client.app.state.service  # type: ignore[attr-defined]
-    before = client.get("/action-card/playable?player_id=p2").json()["cards"]
-    assert before[0]["playable"] is False and before[0]["hold_seq"] is None
-
-    seq_before = service.recent_chain(1)[0][0]
+    assert client.get("/action-card/playable?player_id=p2").json()["cards"][0]["playable"] is False
     picked = client.post("/strategy/pick", json={"player_id": "p1", "initiative": 3})
     assert picked.status_code == 200
     row = client.get("/action-card/playable?player_id=p2").json()["cards"][0]
     assert row["playable"] is True and row["reaction"] is True
-    assert row["hold_seq"] == seq_before
+    assert row.get("hold_seq") is None
 
     ok = client.post(
-        "/hold/play",
-        json={"actor_id": "p2", "player_id": "p2", "card_id": "disgrace", "seq": row["hold_seq"]},
+        "/action-card/play",
+        json={"actor_id": "p2", "player_id": "p2", "card_id": "disgrace"},
     )
-    assert ok.status_code == 200
-    assert service.current_state().players["p1"].strategy_cards == []
-    # po zagraniu karta zniknęła z ręki - nic do podniesienia
+    assert ok.status_code == 200, ok.text
+    now = service.current_state()
+    assert now.players["p1"].strategy_cards == [] and now.players["p1"].trade_goods == 0
+    assert now.strategy_card_tg[3] == 2 and now.active_player_id == "p1"
+    assert strategy_phase.forbidden_picks(now, "p1") == {3}
     assert client.get("/action-card/playable?player_id=p2").json()["cards"] == []
 
 
@@ -517,3 +523,57 @@ def test_counterstroke_po_ruchu_rywala_przez_hold(registry: StaticDataRegistry) 
     assert not new_state.tactical_moved  # cofnięty ruch
     assert new_state.systems["101"].command_tokens == ["p1"]
     assert new_state.players["p2"].tactical_cc == before + 1
+
+
+@pytest.mark.parametrize("cargo_removed", [False, True])
+def test_crashlanding_po_zniszczeniu_ostatniego_statku_karta(
+    registry: StaticDataRegistry, cargo_removed: bool
+) -> None:
+    """User decision 2026-11-30: also after a card (or anything else) destroys the last ship -
+    even when the capacity removal has already taken the ground forces out of orbit."""
+    state, planets = _crash_state(registry, hits=0)
+    state.active_combat = None
+    state.pending_window = None
+    system = state.systems["101"]
+    unit_ops.remove_units(state, system, "space", "p1", "cruiser", 1, unit_ops.UnitCause.DESTROYED)
+    assert state.crash_site is not None and state.crash_site["player"] == "p1"
+    if cargo_removed:
+        system.space_units["p1"].pop("infantry")
+    assert reaction_cards.available(state, registry, "p1", "crashlanding")[0]
+    new, _ = action_cards.play_action_card(
+        state, registry, "p1", "crashlanding", {"unit": "infantry", "planet": planets[0]}
+    )
+    assert new.systems["101"].planet_units[planets[0]]["p1"]["infantry"] == 1
+    assert new.crash_site is None
+
+
+def test_crashlanding_przed_przypisaniem_trafien_space_cannon(
+    registry: StaticDataRegistry,
+) -> None:
+    state, _planets = _crash_state(registry, hits=0)
+    state.active_combat = None
+    state.tactical_step = TacticalStep.SPACE_CANNON
+    state.pending_window = TimingWindow(
+        window_type=WindowType.SPACE_CANNON, queue=["p2"],
+        context={"roller": "p2", "target": "p1", "hits": 1, "rolls": "[]"},
+    )
+    assert reaction_cards.available(state, registry, "p1", "crashlanding")[0]
+    state.pending_window.context["hits"] = 0
+    assert not reaction_cards.available(state, registry, "p1", "crashlanding")[0]
+
+
+def test_crashlanding_space_cannon_losses_are_not_offered_twice(
+    registry: StaticDataRegistry,
+) -> None:
+    """The window BEFORE the Space Cannon losses is the only one: the destruction itself does
+    not open a second "last ship destroyed" window."""
+    state, _planets = _crash_state(registry, hits=0)
+    state.active_combat = None
+    state.tactical_step = TacticalStep.SPACE_CANNON
+    state.pending_window = TimingWindow(
+        window_type=WindowType.SPACE_CANNON, queue=["p2"],
+        context={"roller": "p2", "target": "p1", "hits": 1, "rolls": "[]"},
+    )
+    system = state.systems["101"]
+    unit_ops.remove_units(state, system, "space", "p1", "cruiser", 1, unit_ops.UnitCause.DESTROYED)
+    assert state.crash_site is None

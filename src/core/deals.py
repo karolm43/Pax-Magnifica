@@ -50,6 +50,9 @@ NON_BINDING: dict[str, str] = {
         "Pillage is decided only after the transaction is resolved - a deal not to use it is "
         "non-binding."
     ),
+    "vote": (
+        "Voting deals are never binding - agree on your votes out loud."
+    ),
     "passage": (
         "A deal cannot allow ships to move through a system that contains another player's ships."
     ),

@@ -23,7 +23,7 @@ from enum import StrEnum
 from src.core import floating_structures, rules_hooks, triggers
 from src.core.damage import damaged_count, move_damage, set_damaged
 from src.core.game_events import GameEvent, Moment
-from src.core.game_state import GameState, SystemState
+from src.core.game_state import GameState, Phase, SystemState, WindowType
 from src.core.unit_catalog import is_space_unit
 
 
@@ -190,6 +190,8 @@ def remove_units(
     set_damaged(system, zone, player_id, base_type, remaining)
     if cause is UnitCause.DESTROYED and min(count, before) > 0:
         _note_combat_loss(state, system.position, zone, player_id, base_type, min(count, before))
+        if zone == "space" and is_space_unit(base_type):
+            _note_crash_site(state, system, player_id)
         from src.core import capture  # lokalnie: capture woła ten moduł (from_board)
 
         capture.on_destroyed(state, system.position, zone, player_id, base_type, min(count, before))
@@ -211,6 +213,36 @@ def remove_units(
                  "position": system.position, "count": min(count, before)},
         )
     return before
+
+
+def _note_crash_site(state: GameState, system: SystemState, player_id: str) -> None:
+    """Remembers that ``player_id`` has just lost their last ship in the active system while
+    ground forces were in its space area (Crash Landing, MUTATES). Losses the player assigns
+    in a space combat or to Space Cannon hits have their own window BEFORE the destruction
+    (``reactions_stop.last_ship_destroyed``), so they are not offered a second time."""
+    combat = state.active_combat
+    window = state.pending_window
+    if (
+        state.phase is not Phase.ACTION
+        or system.position != state.active_system
+        or (combat is not None and combat.assigning_losses == player_id)
+        or (
+            window is not None
+            and window.window_type is WindowType.SPACE_CANNON
+            and window.context.get("target") == player_id
+            and int(window.context.get("hits", 0) or 0) > 0
+        )
+    ):
+        return
+    units = system.space_units.get(player_id, {})
+    if any(n > 0 and is_space_unit(bt) for bt, n in units.items()):
+        return
+    forces = {bt: n for bt, n in units.items() if n > 0}
+    if forces:
+        state.crash_site = {
+            "player": player_id, "position": system.position, "round": state.round_number,
+            "step": str(state.tactical_step or ""), "forces": forces,
+        }
 
 
 def _note_combat_loss(

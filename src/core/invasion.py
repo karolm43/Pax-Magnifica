@@ -92,7 +92,9 @@ def _enter(
     inv.last_commit = {}  # okno „po zaangażowaniu” (Ghost Squad, Parley) żyje tylko w COMMIT
     if phase is InvasionPhase.SPACE_CANNON_DEFENSE and not defense_planets(new_state, registry):
         return _enter(new_state, grid, registry, InvasionPhase.GROUND_COMBAT)
-    if phase is InvasionPhase.GROUND_COMBAT and not combat_planets(new_state, registry):
+    if phase is InvasionPhase.GROUND_COMBAT and not (
+        combat_planets(new_state, registry) or optional_combats(new_state, registry)
+    ):
         return _enter(new_state, grid, registry, InvasionPhase.ESTABLISH)
     if phase is InvasionPhase.ESTABLISH:
         return_ships_to_space(new_state)  # Matriarch: myśliwce nie dają kontroli (F_naalu 1)
@@ -156,6 +158,8 @@ def begin_invasion(
     # RULES.md 40.1 I7a: sporna planeta (siły aktywnego obok cudzych, np. po Crash Landing) też
     # otwiera inwazję - walka naziemna wybucha bez lądowania.
     landable = landable or bool(_contested(new_state, registry, active, attacker))
+    # R_coexistence 12-13: the controller or a coexisting player may choose to start a combat.
+    landable = landable or bool(optional_combats(new_state, registry))
     # Lądowanie prosto z planet (G'hom Sek'kus) - także bez statków i sił w przestrzeni (F_norr).
     landable = landable or rules_hooks.permits(
         rules_hooks.POINT_INVASION_COMMIT_FROM_PLANETS, new_state, attacker
@@ -186,6 +190,7 @@ def clear_invasion(state: GameState) -> GameState:
     Emituje ``INVASION`` / ``END``: wygasają efekty „do końca inwazji” (Blitz, Bunker, Disable).
     """
     new_state = state.clone()
+    custodians.return_token(new_state)  # abandoned landing (RULES.md 52)
     position = new_state.invasion.position if new_state.invasion is not None else None
     if new_state.invasion is not None:
         triggers.fire(
@@ -296,6 +301,10 @@ def commit_ground_forces(
             landed[base_type] = landed.get(base_type, 0) + count
             latest = new_inv.last_commit.setdefault(planet, {})
             latest[base_type] = latest.get(base_type, 0) + count
+    _note_custodians_landing(new_state, registry)
+    coexistence.void_on_commit(
+        new_state, new_inv.position, new_inv.last_commit, new_inv.attacker
+    )
     triggers.fire(
         new_state, GameEvent.UNITS_COMMITTED, Moment.AFTER, subject=new_inv.attacker,
         ctx=commit_ctx,
@@ -379,6 +388,10 @@ def apply_commit_from_planets(
         landed[base_type] = landed.get(base_type, 0) + 1
         latest = new_inv.last_commit.setdefault(dest, {})
         latest[base_type] = latest.get(base_type, 0) + 1
+    _note_custodians_landing(new_state, registry)
+    coexistence.void_on_commit(
+        new_state, new_inv.position, new_inv.last_commit, new_inv.attacker
+    )
     triggers.fire(
         new_state, GameEvent.UNITS_COMMITTED, Moment.AFTER, subject=new_inv.attacker,
         ctx=commit_ctx,
@@ -401,8 +414,16 @@ def custodians_block_reason(state: GameState, registry: StaticDataRegistry) -> s
         return "The Custodians token has already been removed."
     if inv.phase not in (InvasionPhase.BOMBARDMENT, InvasionPhase.COMMIT) or inv.committed:
         return "The token can be removed only before the Commit Ground Forces step."
-    if not _ground_in_zone(_system(state), "space", inv.attacker):
+    in_space = _ground_in_zone(
+        _system(state), "space", inv.attacker, attacker_ground_types(state)
+    )
+    if not any(n > inv.parley_locked.get(bt, 0) for bt, n in in_space.items()):
         return "You need ground forces in orbit to land on Mecatol Rex."
+    if all(
+        planet_stats.is_demilitarized(state, p)
+        for p in custodians.mecatol_planets(state, registry, inv.position)
+    ):
+        return _DMZ_REASON
     return None
 
 
@@ -425,8 +446,41 @@ def claim_custodians(
     if reason is not None:
         raise ValueError(reason)
     new_state = custodians.remove_token(state, registry, inv.attacker, planets, trade_goods)
-    _inv(new_state).custodians_claimed = True
+    # "If a player cannot commit ground forces ... they cannot remove the token": checked on the
+    # state AFTER the payment (a toll may have become unaffordable, RULES.md 62.25).
+    mecatol = custodians.mecatol_planets(state, registry, inv.position)
+    require_commit_allowed(new_state, inv.attacker, inv.position, mecatol)
+    before, after = state.players[inv.attacker], new_state.players[inv.attacker]
+    claimed = _inv(new_state)
+    claimed.custodians_claimed = True
+    claimed.custodians_payment = {
+        "planets": list(planets),
+        "trade_goods": before.trade_goods - after.trade_goods,
+        "commodities": before.commodities - after.commodities,
+    }
     return new_state
+
+
+def cancel_custodians(state: GameState) -> GameState:
+    """The active player abandons the landing: token back, VP lost, payment refunded.
+
+    Raises:
+        ValueError: No landing is owed (token not removed here, or already landed).
+    """
+    if _inv(state).custodians_payment is None:
+        raise ValueError("The Custodians token cannot be returned now.")
+    new_state = state.clone()
+    custodians.return_token(new_state)
+    return new_state
+
+
+def _note_custodians_landing(state: GameState, registry: StaticDataRegistry) -> None:
+    """A ground force landed on Mecatol Rex: the removal is final (mutates)."""
+    inv = _inv(state)
+    if inv.custodians_payment is not None and any(
+        p in inv.committed for p in custodians.mecatol_planets(state, registry, inv.position)
+    ):
+        inv.custodians_payment = None
 
 
 # ------------------------------------------------------------------------- ground combat
@@ -445,21 +499,78 @@ def _contested(
     if system is None:
         return []
     as_ground = attacker_ground_types(state)  # Matriarch: same myśliwce też walczą (62.16)
-    committed = state.invasion.committed if state.invasion is not None else {}
+    declared = state.invasion.declared if state.invasion is not None else {}
     return [
         p
         for p in system_planets(state, registry, position)
         if _ground_in_zone(system, p, attacker, as_ground)
         and coexistence.fighting(
             state, position, p, attacker, _defenders(state, p, position, attacker),
-            committed=p in committed and p not in _coexisting_landings(state),
+            declared=declared.get(p, []),
         )
     ]
 
 
-def _coexisting_landings(state: GameState) -> list[str]:
-    """Planets where the attacker chose to coexist instead of fighting (RULES.md 62.26)."""
-    return state.invasion.coexist_planets if state.invasion is not None else []
+def optional_combats(state: GameState, registry: StaticDataRegistry) -> dict[str, list[str]]:
+    """Ground combats the active player MAY start: ``{planet: [opponents]}`` (R_coexistence).
+
+    The controller against a coexisting player (notes 12), a coexisting player against the
+    controller (notes 13), and whoever won a combat there against the next coexisting player
+    (notes 15). Planets with a combat still to be fought, or where the attacker just chose to
+    coexist instead (``coexist_planets``), offer nothing.
+    """
+    inv = state.invasion
+    system = state.systems.get(inv.position) if inv is not None else None
+    if inv is None or system is None:
+        return {}
+    as_ground = attacker_ground_types(state)
+    pending = set(_contested(state, registry, inv.position, inv.attacker))
+    found: dict[str, list[str]] = {}
+    for planet in system_planets(state, registry, inv.position):
+        if planet in pending or planet in inv.coexist_planets:
+            continue
+        if not _ground_in_zone(system, planet, inv.attacker, as_ground):
+            continue
+        defenders = _defenders(state, planet, inv.position, inv.attacker)
+        owner = system.planet_owners.get(planet)
+        calm = coexistence.peaceful(state, inv.position, planet)
+        won = (inv.combat_results.get(planet) or {}).get("winner") == inv.attacker
+        if won or (owner == inv.attacker and inv.attacker not in calm):
+            options = [pid for pid in defenders if pid in calm]
+        elif inv.attacker in calm and owner != inv.attacker:
+            options = [pid for pid in defenders if pid == owner]
+        else:
+            options = []
+        if options:
+            found[planet] = options
+    return found
+
+
+def declare_combat(
+    state: GameState, registry: StaticDataRegistry, planet: str, opponent: str
+) -> GameState:
+    """The active player starts a ground combat against a coexisting player or the controller
+    (R_coexistence notes 12, 13, 15); the combat is then fought like any other (``combat_planets``).
+
+    Both sides stop coexisting by choice on the planet (notes 16).
+
+    Raises:
+        ValueError: Not the Ground Combat step, or that combat may not be started.
+    """
+    inv = _phase(state, InvasionPhase.GROUND_COMBAT, "Start a ground combat")
+    if state.active_combat is not None:
+        raise ValueError("A combat is already in progress.")
+    if opponent not in optional_combats(state, registry).get(planet, []):
+        raise ValueError(f"You may not start a ground combat against that player on {planet}.")
+    new_state = state.clone()
+    new_inv = _inv(new_state)
+    if (inv.combat_results.get(planet) or {}).get("winner") == inv.attacker:
+        new_inv.conquered = sorted({*new_inv.conquered, planet})  # notes 15: already gained
+    new_inv.declared[planet] = [opponent]
+    system = _system(new_state)
+    for pid in (new_inv.attacker, opponent):
+        coexistence.drop(system, planet, pid)
+    return new_state
 
 
 # ``PendingOffer.ctx`` marker of a decision the invasion waits for (coexist / fight, 62.26).
@@ -515,8 +626,14 @@ def _establish_control(state: GameState, registry: StaticDataRegistry) -> None:
             "destroyedStructures": {},
             "explore": False,
         }
+        # Coexisting by choice (Research Team, or earlier effects) and not fought for: the
+        # committed units coexist too (R_coexistence notes 4).
+        still_calm = (
+            combat_result is None
+            and inv.attacker in coexistence.peaceful(state, inv.position, planet)
+        )
         stays_coexisting = (
-            planet in inv.coexist_planets
+            (planet in inv.coexist_planets or still_calm)
             and owner is not None
             and owner != inv.attacker
             and owner in coexistence.players_on(system, planet)
@@ -574,14 +691,14 @@ def _establish_control(state: GameState, registry: StaticDataRegistry) -> None:
         elif combat_result is not None and combat_result.get("outcome") == "draw":
             defender = str(combat_result["defender"])
             result["outcome"] = "retained"
-            if owner != defender:
+            if planet in inv.conquered:  # gained when it won the first combat (notes 15)
+                result["outcome"] = "captured"
+                control.set_planet_control(state, inv.position, planet, inv.attacker, registry)
+            elif owner != defender and defender not in inv.declared.get(planet, []):
                 control.set_planet_control(state, inv.position, planet, defender)
         results.append(result)
-    # R_coexistence 16: kto zaangażował siły albo walczył, nie koegzystuje już z wyboru.
-    coexistence.end(
-        state, inv.position,
-        (set(inv.committed) - set(inv.coexist_planets)) | set(inv.combat_results), inv.attacker,
-    )
+    # R_coexistence 16: kto walczył, nie koegzystuje już z wyboru (samo lądowanie - notes 4).
+    coexistence.end(state, inv.position, set(inv.combat_results), inv.attacker)
     for planet, combat_result in inv.combat_results.items():
         if combat_result.get("defender"):
             coexistence.end(state, inv.position, [planet], str(combat_result["defender"]))
@@ -726,12 +843,10 @@ def advance(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -> Ga
             raise ValueError("Assign the bombardment hits first.")
         return _enter(state, grid, registry, InvasionPhase.COMMIT)
     if inv.phase is InvasionPhase.COMMIT:
-        if inv.custodians_claimed and not any(
-            p in inv.committed for p in custodians.mecatol_planets(state, registry, inv.position)
-        ):
+        if inv.custodians_payment is not None:
             raise ValueError(
                 "You removed the Custodians token - commit at least one ground force "
-                "to Mecatol Rex."
+                "to Mecatol Rex (or return the token to get your payment back)."
             )
         if not inv.committed and not combat_planets(state, registry):
             # Brak lądowania i spornych planet: od razu do Establish Control — I2 / I7a.

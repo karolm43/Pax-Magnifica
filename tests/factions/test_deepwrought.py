@@ -365,6 +365,14 @@ def test_doctor_carrina(registry: StaticDataRegistry) -> None:
     with pytest.raises(ValueError):
         technology.plan_research(work, registry, "p2", "amd", [AGENT_GRANT])
     assert [p for _pos, p in deepwrought.carrina_planets(work, registry, "p1", "p2")] == [WELLON]
+    # Off-board planet cards are no "non-home planet": only planets on the board (user decision
+    # 2026-11-30); the home planet Thibah (with units) is excluded above too.
+    offboard = work.clone()
+    offboard.offboard_planets = {"custodiavigilia": "p2"}
+    offboard.players["p2"].controlled_planets.append("custodiavigilia")
+    assert [p for _pos, p in deepwrought.carrina_planets(offboard, registry, "p1", "p2")] == [
+        WELLON
+    ]
     # Not used: no infantry.
     unused = work.clone()
     technology.apply_research(unused, "p2", technology.plan_research(
@@ -462,6 +470,24 @@ def test_wave_function_collapse_nekro_gains_tokens(registry: StaticDataRegistry)
     state = _accept(state, "p2", "Wave Function Collapse", {"research": {"tech": "amd"}})
     assert "amd" not in state.players["p2"].technologies
     assert _offers(state, "p2", "Propagation")
+
+
+def test_wave_function_collapse_valefar_loses_copy(registry: StaticDataRegistry) -> None:
+    """The Valefar Assimilator token is not purged, but when the card it copies is purged it
+    loses the copy until the Nekro places it again (user decision 2026-11-30); a copy is not an
+    owned technology, so nothing is researched or gained for it."""
+    state = _state("nekro")
+    state.players["p1"].technologies = ["radical"]
+    state.players["p2"].technologies = ["vax", "vay", "radical"]
+    state.players["p2"].assimilated = {"vax": "radical"}
+    deepwrought.wave_function_collapse(state, registry, "p1", {"technology": "radical"})
+    nekro_player = state.players["p2"]
+    assert nekro_player.technologies == ["vax", "vay"]
+    assert nekro_player.assimilated == {}
+    assert "vax" not in nekro_player.purged_technologies
+    assert not _offers(state, "p2", "Wave Function Collapse")
+    assert any(n["player"] == "p2" and n["component"] == "technologies:vax"
+               and n["detail"].startswith("loses its copy") for n in state.ability_notes)
 
 
 # ------------------------------------------------------------------------------------ units

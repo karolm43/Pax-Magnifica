@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from src.core import active_effects
 from src.core.game_state import GameState, SystemState
 from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.unit_catalog import is_space_unit
@@ -59,6 +60,26 @@ def partners(state: GameState, player_id: str) -> set[str]:
                 if owner != player_id or other in coexisting_players(state, position, planet):
                     found.add(other)
     return {pid for pid in found if pid in state.players}
+
+
+# Persistent effect (tactical action, owner = coexisting player, data ``planet``): the choice to
+# coexist holds only while it commits no other units there (Slumberstate Computing).
+UNLESS_COMMIT = "coexistence:unless_commit"
+
+
+def void_on_commit(state: GameState, position: str, planets: Iterable[str], player_id: str) -> None:
+    """``player_id`` committed ground forces to ``planets``: choices made "if you commit no other
+    units" end (MUTATES ``state``)."""
+    system = state.systems.get(position)
+    if system is None:
+        return
+    conditional = {
+        str(effect.data.get("planet"))
+        for effect in active_effects.effects_for(state, player_id, UNLESS_COMMIT)
+        if effect.owner == player_id and effect.data.get("position") == position
+    }
+    for planet in set(planets) & conditional:
+        drop(system, planet, player_id)
 
 
 def peaceful(state: GameState, position: str, planet: str) -> set[str]:
@@ -145,23 +166,21 @@ def fighting(
     attacker: str,
     candidates: Iterable[str],
     *,
-    committed: bool,
+    declared: Iterable[str] = (),
 ) -> list[str]:
     """Which of ``candidates`` (other players with ground forces on ``planet``) the attacker
     fights in the Invasion step (RULES.md 40.1 I7b).
 
-    - The attacker coexists by choice and committed nothing to the planet: no combat at all.
-    - The attacker controls the planet and committed ground forces to it: it starts a combat
-      against every coexisting player (notes 12; ⚠️ ASSUMPTION: committing = starting it).
+    - An attacker coexisting by choice does not have to fight anyone, committed forces or not
+      (R_coexistence notes 4: units added to coexisting ones coexist too).
     - Otherwise players coexisting by choice stay out of the combat and remain coexisting
-      (notes 14-15: an invader fights the controller; ⚠️ ASSUMPTION "Auto": no further combat).
+      (notes 14: an invader fights the controller).
+    - ``declared``: players the attacker CHOSE to start a ground combat against (notes 12, 13,
+      15; ``invasion.declare_combat``) - they fight in either case.
     """
     others = sorted(set(candidates) - {attacker})
+    chosen = set(declared)
     calm = peaceful(state, position, planet)
-    if attacker in calm and not committed:
-        return []
-    system = state.systems.get(position)
-    owner = system.planet_owners.get(planet) if system is not None else None
-    if committed and owner == attacker:
-        return others
-    return [pid for pid in others if pid not in calm]
+    if attacker in calm:
+        return [pid for pid in others if pid in chosen]
+    return [pid for pid in others if pid not in calm or pid in chosen]

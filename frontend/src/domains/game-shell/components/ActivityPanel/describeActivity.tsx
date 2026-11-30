@@ -106,6 +106,7 @@ const ACTION_GLYPH: Record<string, Glyph> = {
   "invasion.bombard": IconFlame,
   "invasion.defense": IconFlame,
   "invasion.establish": IconFlag,
+  "invasion.declare": IconSwords,
   "combat.end": IconFlag,
   "setup.faction": IconUser,
 };
@@ -465,6 +466,17 @@ function headlineFor(a: Activity, ctx: ActivityContext): ReactNode {
         <>
           {actor} retreated
           {a.subject && <> to <Named kind="system" id={a.subject} name={ctx.systemName(a.subject)} systemText={ctx.systemHint(a.subject)} /></>}
+        </>
+      );
+    case "invasion.declare":
+      return (
+        <>
+          {actor} chose to start a ground combat against {target}
+          {a.subject && (
+            <>
+              {" "}on <Named kind="planet" id={a.subject} name={resolvePlanetName(a.subject)} />
+            </>
+          )}
         </>
       );
     case "invasion.begin":
@@ -992,6 +1004,16 @@ function describeFact(
           </>
         ),
       };
+    case "strategy_card_returned":
+      return {
+        key,
+        tone: "info",
+        text: (
+          <>
+            {prefix}had to put back <Named kind="strategy" id={fact.value ?? ""} idMap={ctx.strategyCardIdMap} name={strategyCardName(ctx, fact.value)} />
+          </>
+        ),
+      };
     case "law_enacted":
       return {
         key,
@@ -1244,6 +1266,10 @@ function describeFact(
       return { key, tone: "info", text: <>{who ?? <b>{playerName(ctx, fact.player_id)}</b>} became Speaker</> };
     case "custodians_removed":
       return { key, tone: "good", text: <>The Custodians token was removed from Mecatol Rex</> };
+    case "deck_reshuffled":
+      return { key, tone: "info", text: <>The {fact.value} discard pile was shuffled into a new deck</> };
+    case "custodians_returned":
+      return { key, tone: "info", text: <>The Custodians token returned to Mecatol Rex - the landing was abandoned and the influence refunded</> };
     case "eliminated": {
       // Wyeliminowany gracz znika z listy graczy - nazwa z faktu (gracz albo frakcja).
       const label =

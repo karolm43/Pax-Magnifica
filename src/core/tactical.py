@@ -23,6 +23,7 @@ from src.core import (
     action_budget,
     command_tokens,
     control,
+    custodians,
     ion_storm,
     objective_events,
     production,
@@ -45,7 +46,7 @@ from src.core.game_state import (
 )
 from src.core.hex_grid import HexGrid
 from src.core.invasion import advance as advance_invasion
-from src.core.invasion import begin_invasion
+from src.core.invasion import begin_invasion, combat_planets
 from src.core.planet_stats import resources_of
 from src.core.production import active_grant, dual_production, producers
 from src.core.registry import StaticDataRegistry
@@ -505,16 +506,26 @@ def decline_invasion(
     inv = state.invasion
     if inv is None or inv.source:
         raise ValueError("There is no invasion to skip.")
-    if inv.committed or inv.phase not in (
+    # GROUND_COMBAT with nothing mandatory = only optional combats (coexistence): skippable.
+    optional_only = (
+        inv.phase is InvasionPhase.GROUND_COMBAT and not combat_planets(state, registry)
+    )
+    if inv.committed or not (optional_only or inv.phase in (
         InvasionPhase.BOMBARDMENT, InvasionPhase.COMMIT, InvasionPhase.ESTABLISH
-    ):
+    )):
         raise ValueError("Ground forces are already committed - finish the invasion.")
     current = state
+    if inv.custodians_payment is not None:  # abandoned landing: refund (RULES.md 52)
+        current = state.clone()
+        custodians.return_token(current)
     for _ in range(len(InvasionPhase) + 1):
         if current.invasion is None:
             return current
         if current.invasion.phase not in (
             InvasionPhase.BOMBARDMENT, InvasionPhase.COMMIT, InvasionPhase.ESTABLISH
+        ) and not (
+            current.invasion.phase is InvasionPhase.GROUND_COMBAT
+            and not combat_planets(current, registry)
         ):
             raise ValueError(
                 "Ground combat must still be fought on a contested planet - "
@@ -533,6 +544,7 @@ def set_step(state: GameState, step: TacticalStep) -> GameState:
     if state.tactical_step is TacticalStep.MOVEMENT and step is not TacticalStep.MOVEMENT:
         ion_storm.flip_used(new_state)
     new_state.tactical_step = step
+    custodians.return_token(new_state)
     new_state.invasion = None
     new_state.exploration = None
     return new_state
@@ -569,6 +581,7 @@ def end_tactical_action(state: GameState) -> GameState:
             new_state, GameEvent.INVASION, Moment.END, subject=new_state.invasion.attacker,
             ctx={"position": new_state.invasion.position, "player": new_state.invasion.attacker},
         )
+    custodians.return_token(new_state)
     new_state.invasion = None
     new_state.exploration = None
     # Produkcja z karty strategii (standalone) jest niezależna od akcji taktycznej - zostaje.

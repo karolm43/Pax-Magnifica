@@ -46,8 +46,8 @@ _ASTEROID = "ASTEROID_FIELD"
 
 _GROUND_FORCES = frozenset({"infantry", "mech"})
 
-# ⚠️ ZAŁOŻENIE (RULES.md 39.5): domyślna kolejność ładunku z przestrzeni, gdy gracz go nie
-# wskaże — mechy, piechota, myśliwce.
+# Domyślna kolejność ładunku tylko dla botów i przypadków wymuszonych - gracz wybiera sam
+# (RULES.md 39.5, ``require_choices``; decyzja użytkownika 2026-11-30).
 _AUTO_CARGO_ORDER = ("mech", "infantry", "fighter")
 
 # Pule żetonów na arkuszu dowodzenia (gdy rezerwa pusta — O6). Kolejność = domyślna
@@ -57,6 +57,9 @@ TOKEN_POOLS: dict[str, str] = {
     "fleet": "fleet",
     "strategy": "strategic",
 }
+# The player may pick a pool or "Auto" = the order of ``TOKEN_POOLS`` (user decision 2026-11-30:
+# a command-sheet pool choice is always a manual pick plus "Auto" - Diplomacy, Skilled Retreat).
+AUTO_POOL = "auto"
 
 
 @dataclass
@@ -169,6 +172,118 @@ def _auto_cargo(
     return picked
 
 
+@dataclass(frozen=True)
+class CargoCandidate:
+    """Units a retreating fleet may load: ``zone`` is ``"space"`` or a controlled planet id."""
+
+    base_type: str
+    from_zone: str
+    count: int
+    cost: int
+
+
+@dataclass(frozen=True)
+class RetreatLoad:
+    """What the retreating ships can carry and what is there to be carried (O5)."""
+
+    capacity: int
+    items: tuple[CargoCandidate, ...]
+
+    @property
+    def space_forced(self) -> bool:
+        """Only one legal load of the space area: everything fits, or only one unit type."""
+        space = [i for i in self.items if i.from_zone == "space" and i.cost > 0]
+        return sum(i.cost * i.count for i in space) <= self.capacity or len(space) <= 1
+
+
+def retreat_load(
+    state: GameState, registry: StaticDataRegistry, position: str, player_id: str
+) -> RetreatLoad:
+    """Cargo options of ``player_id``'s retreat from ``position`` (read-only, 39.5 O5)."""
+    player = state.players.get(player_id)
+    faction = player.faction if player is not None else None
+    techs = player.technologies if player is not None else []
+    system = state.systems.get(position)
+    if system is None:
+        return RetreatLoad(0, ())
+    capacity = 0
+    movers = False
+    space: dict[str, int] = {}
+    for base_type, count in sorted(system.space_units.get(player_id, {}).items()):
+        if count <= 0:
+            continue
+        unit = (
+            player_variant(registry, player, base_type) if player is not None
+            else resolve_unit_variant(registry, faction, techs, base_type)
+        )
+        mover = floating_structures.moves_as_ship(state, player_id, base_type)
+        if mover and unit is not None and (unit.move_value or 0) > 0:
+            movers = True
+            capacity += _capacity_provided(registry, faction, techs, base_type) * count
+        elif base_type in _CARGO_BASE_TYPES:
+            space[base_type] = count
+    if not movers:
+        return RetreatLoad(0, ())
+
+    def item(base_type: str, zone: str, count: int) -> CargoCandidate:
+        return CargoCandidate(
+            base_type, zone, count, _capacity_used(registry, faction, techs, base_type)
+        )
+
+    items = [item(bt, "space", n) for bt, n in space.items()]
+    for planet, by_player in sorted(system.planet_units.items()):
+        if system.planet_owners.get(planet) != player_id:
+            continue
+        for base_type, count in sorted(by_player.get(player_id, {}).items()):
+            if base_type in _GROUND_FORCES and count > 0:
+                items.append(item(base_type, planet, count))
+    return RetreatLoad(capacity, tuple(items))
+
+
+def token_pool_choices(
+    state: GameState, position: str, player_id: str
+) -> list[str]:
+    """Command-sheet pools to choose from for a retreat to ``position`` (O6).
+
+    Empty = no choice is needed: the reinforcements have a token, the destination already
+    holds one, or no pool has any.
+    """
+    system = state.systems.get(position)
+    if system is not None and player_id in system.command_tokens:
+        return []
+    player = state.players.get(player_id)
+    if player is None or command_tokens.reinforcements(state, player_id) > 0:
+        return []
+    return [
+        name for name, sheet in TOKEN_POOLS.items()
+        if command_tokens.pool_count(state, player_id, sheet) > 0
+    ]
+
+
+def require_choices(
+    state: GameState,
+    registry: StaticDataRegistry,
+    position: str,
+    player_id: str,
+    destination: str,
+    cargo: list[CargoPickup] | None,
+    token_pool: str | None,
+) -> None:
+    """A player's retreat must name every real choice (user decision 2026-11-30).
+
+    The engine defaults of ``retreat_in_place`` stay for bots and forced cases only.
+
+    Raises:
+        ValueError: The cargo or the command-sheet pool is a real choice and was not given.
+    """
+    if cargo is None and not retreat_load(state, registry, position, player_id).space_forced:
+        raise ValueError("Choose which units your retreating ships carry.")
+    if token_pool is None and len(token_pool_choices(state, destination, player_id)) > 1:
+        raise ValueError(
+            "No command token in your reinforcements - choose the pool to take it from."
+        )
+
+
 def perform_retreat(
     state: GameState,
     grid: HexGrid,
@@ -264,6 +379,8 @@ def retreat_in_place(
     )
     if destination not in allowed:
         raise ValueError(f"Your ships cannot retreat to system {destination}.")
+    if token_pool == AUTO_POOL:
+        token_pool = None  # "Auto": tactic -> fleet -> strategy (user decision 2026-11-30)
     if token_pool is not None and token_pool not in TOKEN_POOLS:
         raise ValueError(f"Unknown command token pool: {token_pool}.")
 

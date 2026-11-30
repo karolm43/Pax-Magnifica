@@ -21,7 +21,6 @@ import { getPromissoryNoteData } from "@/entities/lookup/promissoryNotes";
 import { useFactionColors } from "@/hooks/useFactionColors";
 import { useGameData } from "@/state/useGameContext";
 import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
-import { outcomeLabel } from "@/domains/agenda/outcomeLabel";
 import type { DealTerm, TransactionSide } from "@/api/useBoardEditor";
 import { PromissoryNote } from "@/domains/player/components/PromissoryNote";
 import { ActionCardDetailsCard } from "@/domains/cards/components/ActionCardDetailsCard";
@@ -250,14 +249,6 @@ export function dealTermText(
     return term.fire
       ? `Fires Space Cannon at ${playerName(termField(term, "target"))} now (binding)`
       : "Does not fire Space Cannon now (binding)";
-  }
-  if (term.kind === "vote") {
-    if (term.abstain) return "Abstains from voting now (binding)";
-    const outcome = termField(term, "outcome") || termField(term, "planet");
-    const label = outcomeLabel({ kind: termField(term, "outcome_kind") }, outcome, (id) => ({
-      name: playerName(id),
-    }));
-    return `Casts all votes for ${outcome ? label : "—"} now (binding)`;
   }
   return `Binding term: ${term.kind}`;
 }

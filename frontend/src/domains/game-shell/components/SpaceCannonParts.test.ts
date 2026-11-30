@@ -37,3 +37,15 @@ describe("Auto hit assignment (RULES.md 38.4)", () => {
     expect(plan).toEqual({ sustain: { dreadnought: 1 }, destroyed: {} });
   });
 });
+
+describe("Auto hit assignment order", () => {
+  it("spends every available Sustain Damage before any fighter is destroyed", () => {
+    const plan = autoAssignHits(
+      [ship("fighter", 3), ship("dreadnought", 2, { sustain: true }), ship("destroyer", 1)],
+      4,
+      1,
+      costOf,
+    );
+    expect(plan).toEqual({ sustain: { dreadnought: 2 }, destroyed: { fighter: 2 } });
+  });
+});

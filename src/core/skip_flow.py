@@ -11,7 +11,15 @@ zawsze. Nowa funkcja nie zmienia semantyki żadnej istniejącej reguły ani test
 
 from __future__ import annotations
 
-from src.core import action_budget, agenda_phase, status_phase, strategy_phase, triggers, turn_flow
+from src.core import (
+    action_budget,
+    agenda_phase,
+    custodians,
+    status_phase,
+    strategy_phase,
+    triggers,
+    turn_flow,
+)
 from src.core.game_state import GameState, Phase
 from src.core.registry import StaticDataRegistry
 
@@ -23,6 +31,7 @@ def _clear_blockers(state: GameState) -> None:
     triggers.drop_all_offers(state)  # decyzje graczy też blokują przejście fazy (RULES.md 54.8)
     state.pending_strategy = None
     state.active_combat = None
+    custodians.return_token(state)
     state.invasion = None
     state.active_system = None
     state.tactical_step = None

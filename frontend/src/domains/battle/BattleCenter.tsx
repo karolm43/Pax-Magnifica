@@ -25,6 +25,7 @@ import type {
 import { HoldRollButton, type HoldState } from "@/domains/dice/HoldRollButton";
 import { BattleRelicTools } from "./BattleRelicTools";
 import { BattleSummary } from "./BattleSummary";
+import { RetreatCard, type RetreatCargoPick } from "./RetreatCard";
 import { getPlanetData } from "@/entities/lookup/planets";
 import styles from "./BattleOverlay.module.css";
 
@@ -304,7 +305,12 @@ export function BattleCenter({
   onClose: () => void;
   onAnnounce: (announce: boolean) => void;
   /** ``ionStormToken`` = wybór wormholu przy Ion Storm (tylko gdy opcja ma ``ionStormChoice``). */
-  onRetreat: (destination: string, ionStormToken?: boolean) => void;
+  onRetreat: (
+    destination: string,
+    ionStormToken?: boolean,
+    cargo?: RetreatCargoPick[],
+    tokenPool?: string,
+  ) => void;
   systemLabel: (position: string) => string;
 }) {
   const attacker = view.attacker?.faction ?? "";
@@ -488,33 +494,17 @@ export function BattleCenter({
       )}
 
       {step === "RETREAT" && retreater && (
-        <div className={styles.actionCard} data-retreat>
-          <p>
-            <b>{nameOf(retreater)}</b> retreats. All ships with movement
-            withdraw to one adjacent system and place a command token there.
-            Fighters and ground forces in space that cannot be carried are lost.
-          </p>
-          <div className={styles.retreatDest}>
-            {retreatOptions.flatMap((o) =>
-              // Ion Storm z własnym wormholem systemu: osobny przycisk dla każdego wormholu
-              // (żeton obraca się tylko, gdy statki go użyją - C_exploration_cards).
-              (o.ionStormChoice ? [true, false] : [undefined]).map((token) => (
-                <button
-                  key={`${o.position}:${String(token)}`}
-                  type="button"
-                  className={styles.retreatBtn}
-                  disabled={busy}
-                  onClick={() => onRetreat(o.position, token)}
-                >
-                  <IconArrowBackUp size={16} aria-hidden="true" />{" "}
-                  {systemLabel(o.position)}
-                  {token === true && " · via the Ion Storm token"}
-                  {token === false && " · via the system's own wormhole"}
-                </button>
-              )),
-            )}
-          </div>
-        </div>
+        <RetreatCard
+          key={`${retreater}:${view.round}`}
+          name={nameOf(retreater)}
+          faction={retreater}
+          colorAlias={colorOf(retreater)}
+          load={view.retreatLoad?.faction === retreater ? view.retreatLoad : null}
+          options={retreatOptions}
+          busy={busy}
+          systemLabel={systemLabel}
+          onRetreat={onRetreat}
+        />
       )}
 
       {step === "ROLL" && view.retreating.length > 0 && (

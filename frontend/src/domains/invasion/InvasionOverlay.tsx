@@ -42,7 +42,8 @@ import { useHeroFx } from "@/domains/game-shell/components/KeyMoments/heroBoardF
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
 import { useCanActAsFaction } from "@/domains/network/useNetworkMe";
 import {
-  bombardList,
+  bombardItems,
+  targetKey,
   bumpStage,
   defaultBombardPlan,
   landAll,
@@ -52,6 +53,7 @@ import {
   stageList,
   stageTotal,
   type BombardPlan,
+  type BombardTargets,
   type Stage,
 } from "./invasionStage";
 import {
@@ -107,6 +109,7 @@ function InvasionWindow({ view }: { view: InvasionView }) {
   const [dragging, setDragging] = useState(false);
   // Dodatkowe kości („may”): wybór per źródło; brak wpisu = „Auto” (najcelniejszy przydział).
   const [extraPicks, setExtraPicks] = useState<ExtraDicePicks>({});
+  const [targetPicks, setTargetPicks] = useState<BombardTargets>({});
 
   const phase = view.phase ?? "BOMBARDMENT";
   const attacker = view.attacker ? look(view.attacker) : null;
@@ -176,18 +179,31 @@ function InvasionWindow({ view }: { view: InvasionView }) {
   const bombard = view.bombard;
   const plan = userPlan ?? defaultBombardPlan(bombard.groups, bombard.targets);
   const canBombard = bombard.groups.length > 0 && !bombard.done;
+  // Coexisting planets: every unit needs a chosen player - nothing is preselected.
+  const items = bombardItems(plan, bombard.defenders ?? {}, targetPicks);
   // Przydziały z co najmniej jednym statkiem - kandydaci na jednostkę z dodatkową kością.
   const plasmaOptions = bombard.groups.flatMap((g) =>
     Object.entries(plan[g.baseType] ?? {})
       .filter(([, n]) => n > 0)
-      .map(([planet]) => ({ key: `${g.baseType}|${planet}`, group: g, planet })),
+      .flatMap(([planet, n]) => {
+        const base = `${g.baseType}|${planet}`;
+        if (!bombard.defenders?.[planet]) {
+          return [{ key: base, group: g, planet, target: "" }];
+        }
+        const chosen = new Set(
+          Array.from({ length: n }, (_, i) => targetPicks[targetKey(g.baseType, planet, i)]),
+        );
+        return [...chosen]
+          .filter(Boolean)
+          .map((target) => ({ key: `${base}|${target}`, group: g, planet, target }));
+      }),
   );
   const extraSources = bombard.extraDice ?? [];
   const extraGroups: ExtraDiceGroup[] = plasmaOptions.map((o) => ({
     key: o.key,
     label: o.group.name,
     hitsOn: o.group.hitsOn,
-    sub: planetName(o.planet),
+    sub: o.target ? `${planetName(o.planet)} · ${look(o.target).name}` : planetName(o.planet),
   }));
   const picks: ExtraDicePicks = { ...defaultPicks(extraSources), ...extraPicks };
   const extraRolled = Object.values(extraByGroup(extraSources, extraGroups, picks)).reduce(
@@ -212,6 +228,9 @@ function InvasionWindow({ view }: { view: InvasionView }) {
     stage,
     rollBatch,
     bombardPlan: canBombard ? plan : {},
+    bombardTargets: targetPicks,
+    onPickTarget: (key: string, faction: string) =>
+      setTargetPicks((prev) => ({ ...prev, [key]: faction })),
     dragging,
     onDrag: setDragging,
     bombardEditable: canBombard && bombard.targets.length > 1,
@@ -228,6 +247,12 @@ function InvasionWindow({ view }: { view: InvasionView }) {
       setStage((s) => landAll(s, view.cargo, planet)),
     onFight: (planet: string) =>
       void run(async () => {
+        setBattleHidden(false);
+        await battleStart(planet);
+      }),
+    onDeclare: (planet: string, faction: string) =>
+      void run(async () => {
+        await actions.declareCombat(planet, faction);
         setBattleHidden(false);
         await battleStart(planet);
       }),
@@ -373,6 +398,7 @@ function InvasionWindow({ view }: { view: InvasionView }) {
               onClaim={(planets, tradeGoods) =>
                 actions.claimCustodians(planets, tradeGoods)
               }
+              onReturn={() => actions.returnCustodians()}
             />
           </div>
         )}
@@ -530,9 +556,10 @@ function InvasionWindow({ view }: { view: InvasionView }) {
           {phase === "BOMBARDMENT" && canBombard && (
             <HoldRollButton
               className={styles.primaryBtn}
-              disabled={busy}
+              disabled={busy || items === null}
+              title="Roll bombardment (hold to shake the dice, release to throw)"
               onFire={() =>
-                void run(() => actions.bombard(bombardList(plan), extraSources.length ? picks : null))
+                void run(() => actions.bombard(items ?? [], extraSources.length ? picks : null))
               }
               onHold={soloHold(
                 bombard.groups.reduce(
@@ -548,7 +575,6 @@ function InvasionWindow({ view }: { view: InvasionView }) {
                 attacker?.rgb ?? "148 163 184",
               )}
               hint={false}
-              title="Roll bombardment (hold to shake the dice, release to throw)"
             >
               <IconRocket size={14} /> Roll bombardment
             </HoldRollButton>
@@ -646,6 +672,7 @@ export function InvasionOverlay() {
     !!view.source &&
     !view.inCombat &&
     view.combatPlanets.length === 0 &&
+    Object.keys(view.optionalCombats ?? {}).length === 0 &&
     view.defense.length === 0 &&
     view.bombard.pending.length === 0 &&
     (view.phase === "COMMIT" || view.phase === "ESTABLISH");
