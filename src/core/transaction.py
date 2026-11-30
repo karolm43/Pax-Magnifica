@@ -685,5 +685,5 @@ def bot_accepts(give: TransactionSide, receive: TransactionSide) -> bool:
     Placeholder do czasu warstwy AI — deterministyczny, bez losowania.
     """
     if receive.deal_terms:
-        return False  # ⚠️ ZAŁOŻENIE (RULES.md 47.7): bot nie zobowiązuje się do warunków umowy
+        return False  # RULES.md 47.7: no binding terms for bots - deferred to the AI stage (B10)
     return _value(give) >= _value(receive)

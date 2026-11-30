@@ -473,26 +473,28 @@ def test_alastor_last_ground_force_eliminates_at_once(registry: StaticDataRegist
     state = _assign(_assign_state(registry, ["p2", "p1"]), registry, "p2", "flagship")
     assert state.active_combat is not None
     assert state.active_combat.deferred_scores == [{"player": "p1", "objective": "dtgs"}]
-    assert "dtgs" not in state.players["p1"].scored_secrets
+    assert state.players["p1"].private.claimable_objectives == []
     out = _assign(state, registry, "p1", "infantry")
     assert "p1" not in out.players
     assert out.eliminated_players[-1].player_id == "p1"
-    # Pair: a Nekro that survives the step scores it right after assigning.
+    # Pair: a Nekro that survives the step may score it right after assigning.
     alive = _assign_state(registry, ["p2", "p1"])
     alive.players["p1"].controlled_planets = ["mordaiii"]
     scored = _assign(_assign(alive, registry, "p2", "flagship"), registry, "p1", "infantry")
-    assert "p1" in scored.players and "dtgs" in scored.players["p1"].scored_secrets
+    assert "p1" in scored.players
+    assert "dtgs" in [c.objective for c in scored.players["p1"].private.claimable_objectives]
 
 
 @ruling("F_nekro/the-alastor/10.1")
 def test_alastor_direct_hit_flagship_scores_and_wins_first(registry: StaticDataRegistry) -> None:
-    from src.core import unit_ops
+    from src.core import objective_events, unit_ops
 
     state = _assign_state(registry, ["p2", "p1"])
     state.players["p1"].victory_points = state.vps_to_win - 1
-    # Direct Hit: a reaction, not the simultaneous assignment - scored at once.
+    # Direct Hit: a reaction, not the simultaneous assignment - claimable at once.
     unit_ops.remove_units(state, state.systems[EMPTY], "space", "p2", "flagship", 1,
                           unit_ops.UnitCause.DESTROYED)
+    state = objective_events.claim(state, registry, "p1", "dtgs")
     assert "dtgs" in state.players["p1"].scored_secrets and state.winner_id == "p1"
     out = _assign(_assign(state, registry, "p2", "cruiser"), registry, "p1", "infantry")
     assert "p1" in out.players  # won the game before the elimination

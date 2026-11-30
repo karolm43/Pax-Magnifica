@@ -398,6 +398,7 @@ def create_app(
     app.include_router(flow.router)
     app.include_router(setup.router)
     app.include_router(status.router)
+    app.include_router(status.objectives_router)
     app.include_router(agenda.router)
     app.include_router(epilogue.router)
     app.include_router(clock.router)

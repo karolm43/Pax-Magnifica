@@ -145,7 +145,8 @@ def test_eliminated_home_system_stays_a_home_system(registry: StaticDataRegistry
         kind="space", position="101", attacker="p2", defender="p3", step=CombatStep.DONE
     )
     objective_events.on_combat_end(state, HexGrid(), combat, "p2")
-    assert state.players["p2"].scored_secrets == ["dts"]  # Darken the Skies w domu p1
+    claims = state.players["p2"].private.claimable_objectives
+    assert [c.objective for c in claims] == ["dts"]  # Darken the Skies w domu p1
 
 
 def test_end_turn_eliminates_and_passes_the_turn_on(registry: StaticDataRegistry) -> None:

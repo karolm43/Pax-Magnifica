@@ -195,3 +195,30 @@ def test_status_endpoints_reject_outside_status_phase(client: TestClient) -> Non
     resp = client.post("/status/finish-scoring", json={"player_id": "p1"})
     assert resp.status_code == 422
     assert "status phase" in resp.json()["detail"].lower()
+
+
+def test_claim_event_objective_via_api(client: TestClient) -> None:
+    """RULES.md 41.5: an event objective is offered privately (``/hand``) and scored only when
+    its holder claims it (``/objectives/claim``) - also off-turn; a closed claim is a 422."""
+    client.post("/game/new", json={"players": [{"faction_id": "sol"}, {"faction_id": "hacan"}]})
+    finish_setup(client)
+    state = client.get("/state").json()["state"]
+    p2 = state["players"]["p2"]
+    claim = {"objective": "bam", "phase": "ACTION", "round": state["round_number"]}
+    private = {**p2["private"], "secret_objectives": ["bam"], "claimable_objectives": [claim]}
+    client.post(
+        "/god-mode/patch",
+        json={"phase": "ACTION", "players": {"p2": {**p2, "private": private}}},
+    )
+    hand = client.get("/api/game/g/hand", params={"player": "p2"}).json()
+    assert hand["claimableObjectives"] == ["bam"]
+    assert client.get("/api/game/g/hand", params={"player": "p1"}).json()[
+        "claimableObjectives"
+    ] == []
+
+    resp = client.post("/objectives/claim", json={"player_id": "p2", "objective_id": "bam"})
+    assert resp.status_code == 200, resp.text
+    scored = client.get("/state").json()["state"]["players"]["p2"]
+    assert scored["scored_secrets"] == ["bam"] and scored["victory_points"] == 1
+    again = client.post("/objectives/claim", json={"player_id": "p2", "objective_id": "bam"})
+    assert again.status_code == 422

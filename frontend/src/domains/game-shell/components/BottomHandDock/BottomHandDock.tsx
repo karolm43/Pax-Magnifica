@@ -37,6 +37,7 @@ import {
 import { UndoControls } from "./UndoControls";
 import { ReactionPauseBanner } from "./ReactionPauseBanner";
 import { HeldPlayBanner } from "./HeldPlayBanner";
+import { ClaimableObjectivesBanner } from "./ClaimableObjectivesBanner";
 import { useDockCovered } from "./useDockCovered";
 import { ActionCardPlayModal } from "@/domains/game-shell/components/TurnControls/ActionCardPlayModal";
 import {
@@ -501,6 +502,10 @@ export function BottomHandDock() {
         setOpen(true);
         setTab("actions");
       }}
+    />
+    <ClaimableObjectivesBanner
+      viewerId={active.discordId ?? null}
+      objectives={hand?.claimableObjectives ?? []}
     />
     <ReactionPauseBanner
       viewerId={active.discordId ?? null}

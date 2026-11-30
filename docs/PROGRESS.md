@@ -225,7 +225,7 @@ Older, completed blocks (Phase 1 → B20 Mahact, 2026-11-27) are in `PROGRESS_AR
 - Audit: `scripts/audit_offer_inputs.py` -> `docs/AUDIT_OFFER_INPUTS.md` (293 input functions, 288 executed on
   synthetic games). Fixed: Brilliance (exclusive), I48S, Rearmament Agreement, Awaken, N'orr Supremacy (`when`),
   JR-XS455-O (per chosen player placement + payment widget), Al'raith Ix Ianovar (two map picks instead of
-  4 from/to fields; ⚠️ ASSUMPTION identical tokens -> pairing irrelevant), Reparations (field per taker),
+  4 from/to fields; ✅ User decision (2026-11-30): identical tokens -> two separate map picks, pairing irrelevant), Reparations (field per taker),
   Rescue (`unit_at`), Military Support (planet `ref`).
 - UI: hand cards = compact chips (2-line name, category edge, playable / locked / reaction state, no pulse),
   quick-play popover without lore (behind "Phase & lore"); DecisionCenter hidden when idle, "Required" on top,
@@ -243,7 +243,7 @@ Older, completed blocks (Phase 1 → B20 Mahact, 2026-11-27) are in `PROGRESS_AR
   neighbors / turn / phase (R_deals 1). Kinds via `deals.register_term`: `promissory` (core: play a note already in
   hand with agreed params, e.g. Creuss IFF token placement) and `sleeper` (Titans hook: Slumberstate permission
   on a named planet). `NON_BINDING` kinds (action card, Pillage waiver, passage, future) are rejected with the
-  ruling as reason. ⚠️ ASSUMPTION: bots never commit to a term (`bot_accepts`).
+  ruling as reason. ⏸ Deferred to the AI bot stage (user decision 2026-11-30, `docs/bot/PLAN.md` B10): bots never commit to a term (`bot_accepts`).
 - API: `deal_terms` on `TransactionSideRequest` / `dealTerms` on the side view. No UI editor yet (API only).
 - Rulings: R_deals audited (removed from `rulings_debt.json`, `GENERAL_DEBT_LIMIT` 91); resolved
   `F_ul/slumberstate-computing/3.1`, `F_creuss/creuss-iff/2`, `F_jol_nar/research-agreement/3`,
@@ -264,7 +264,7 @@ Older, completed blocks (Phase 1 → B20 Mahact, 2026-11-27) are in `PROGRESS_AR
   `peaceful` now includes such a pending controller; `set_planet_control` drops the new owner from the list.
 - Behaviour change: Pride of Kenara on a planet with coexisting units - after the Hacan units leave, the receiver
   (no units there) loses the planet to the coexisting player (F_hacan pride-of-kenara 4 "before coexistence would
-  end"; test updated). ⚠️ ASSUMPTION: "next coexisting player" = first candidate in resolution order.
+  end"; test updated). ✅ User decision (2026-11-30): "next coexisting player" = first candidate in resolution order.
 - Rulings: R_coexistence notes 2.2, 7, 7.1, 7.3, 7.4 closed; R_control audited (removed from `rulings_debt.json`,
   `GENERAL_DEBT_LIMIT` 90; rules-reference/7 and notes/1 `na` - control tokens are derived from `planet_owners`).
 - Tests: `rulings_general/test_rulings_r_control.py`, `test_coexistence.py`, `factions/test_rulings_hacan.py`,
@@ -320,7 +320,7 @@ Older, completed blocks (Phase 1 → B20 Mahact, 2026-11-27) are in `PROGRESS_AR
   (`capture.release_to_blockaders`); losing a copied FF II lands docks (`technology.land_stranded_docks`, map
   decision `nekro_docks_land` when ambiguous).
 - Stalemate (`core/battle_stalemate.py`, new MODIFY point `combat.round_repairs` for Duranium Armor): the
-  attacker must retreat or destroys its units - detection is an `⚠️ ASSUMPTION` (RULES.md 62.24).
+  attacker must retreat or destroys its units - detection confirmed as implemented, ✅ User decision (2026-11-30) (RULES.md 62.24).
 - New state fields (`TimingWindow.event_ctx`, `ActiveCombat.assigning_losses` / `deferred_scores`) - restart
   the backend. Tests: `factions/test_rulings_nekro.py` (14 rulings, statuses removed from `rulings_status.json`).
 
@@ -431,3 +431,24 @@ Older, completed blocks (Phase 1 → B20 Mahact, 2026-11-27) are in `PROGRESS_AR
 - Tests: `tests/test_timing_emissions.py`, `tests/test_keleres_fleet_codes.py`, `test_rulings_deals.py` (+4),
   `test_offer_inputs_structure.py` (+2), `test_nomad.py` (+1); vitest `useActionCard`, `DecisionFields`,
   `dealTerms` (+3).
+
+## User decisions on open assumptions: private objective claims (2026-11-30)
+
+- **Action/agenda secret objectives are no longer auto-scored (RULES.md 41.5, ✅ User decision 2026-11-30):**
+  `objective_events.offer_secret_if_held` (was `score_secret_if_held`) records a private `ClaimableObjective` in
+  `PlayerPrivateState.claimable_objectives`; the holder scores it with `POST /objectives/claim`
+  (`objective_events.claim`) or lets it lapse — no public prompt, no auto-score, nothing in Activity until scored.
+  Combat claims are bound to that combat (`combat_key`; dropped at the next `battle.start_combat`) and must be scored
+  while its window is open; other claims last for the phase (also off-turn). One objective per combat checked at
+  claim time. Not counted in `hidden_card_counts`. Removed `GameState.auto_scored` and the `secret_scored`/`auto`
+  Activity detail + "scored automatically" toast. Hand endpoint: `claimableObjectives`.
+- UI: `ClaimableObjectivesBanner` beside the hand dock (above the combat window), reusing the status panel's
+  `ObjectiveRow`; `useBoardEditor.claimObjective`.
+- Confirmed as implemented (⚠️ ASSUMPTION → ✅ User decision 2026-11-30): Alastor / Nekro stalemate detection and
+  spread-group hit order (R62.md 62.24), coexistence hand-off = first candidate in resolution order (R40.md),
+  Al'raith Ix Ianovar two map picks (R62.md). Deferred to the bot stage: bots and `deal_terms` (R47.md 47.7,
+  `docs/bot/PLAN.md` B10); bots claiming objectives (`objective_events.claimable`, PLAN B5).
+- New state field (`claimable_objectives`) and route (`/objectives/claim`) — restart the backend.
+- Tests: `test_objective_events.py` (+8, rewritten for claims), `test_status_api.py` (claim API), converted event
+  assertions in `test_objective_rulings.py`, Nekro/Yin/Mentak rulings, agendas/riders/meta rulings,
+  `test_elimination.py`, `test_web_data.py`; vitest `ClaimableObjectivesBanner` (+3), `ActivityToasts.auto`.

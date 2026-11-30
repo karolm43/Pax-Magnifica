@@ -354,12 +354,14 @@ def test_classified_secret_becomes_public_for_good(registry: StaticDataRegistry)
 
 
 @ruling("C_agendas/classified-document-leaks/7")
-def test_classified_elected_and_own_secret_objective_share_the_combat_limit() -> None:
+def test_classified_elected_and_own_secret_objective_share_the_combat_limit(
+    registry: StaticDataRegistry,
+) -> None:
     """One objective per combat: the elected (public) objective and the player's own secret
     objective cannot both be scored from the same combat."""
     from src.core import objective_events
     from src.core.game_state import CombatStep
-    from tests.test_objective_events import _combat, _scored
+    from tests.test_objective_events import _combat, _offered
     from tests.test_objective_events import _state as events_state
 
     grid = HexGrid()
@@ -368,9 +370,13 @@ def test_classified_elected_and_own_secret_objective_share_the_combat_limit() ->
     state.decks.agenda_laws = {"classified": "dyp"}
     state.objectives.revealed = ["dyp"]  # the elected objective, now public
     state.systems["000"].space_units["p1"] = {"cruiser": 3}
-    objective_events.on_combat_end(state, grid, _combat(step=CombatStep.DONE), "p1")
+    state.active_combat = _combat(step=CombatStep.DONE)
+    objective_events.on_combat_end(state, grid, state.active_combat, "p1")
+    assert sorted(_offered(state)) == ["btv", "dyp"]
+    state = objective_events.claim(state, registry, "p1", "dyp")
     assert state.objectives.scored.get("dyp") == ["p1"]
-    assert _scored(state) == []  # the secret objective must wait for another combat
+    # the secret objective must wait for another combat
+    assert objective_events.claimable(state, registry, "p1") == []
 
 
 @ruling("C_agendas/classified-document-leaks/6")

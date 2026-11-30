@@ -30,6 +30,7 @@ from src.core import actor as actor_rules
 from src.core import (
     faction_support,
     game_clock,
+    objective_events,
     reaction_window,
     rules_hooks,
     strategy_phase,
@@ -178,6 +179,7 @@ def get_player_hand(
         agendaPeek=list(target.private.agenda_peek),
         agendaPeekBottom=list(target.private.agenda_peek_bottom),
         revealedSecrets={k: list(v) for k, v in target.private.revealed_secrets.items()},
+        claimableObjectives=objective_events.claimable(state, ctx.registry, target.player_id),
     )
 
 

@@ -342,6 +342,15 @@ export function useBoardEditor() {
     [refresh],
   );
 
+  // Action/agenda-phase objective whose condition was met: the holder scores it (RULES.md 41.5).
+  const claimObjective = useCallback(
+    async (playerId: string, objectiveId: string) => {
+      await post("/objectives/claim", { player_id: playerId, objective_id: objectiveId });
+      await refresh();
+    },
+    [refresh],
+  );
+
   // Krok 1: gracz kończy punktowanie; ostatni uruchamia kroki 2–4.
   const statusFinishScoring = useCallback(
     async (playerId?: string) => {
@@ -1177,6 +1186,7 @@ export function useBoardEditor() {
     nextPlayer,
     phaseStep,
     statusScore,
+    claimObjective,
     statusFinishScoring,
     agendaReveal,
     agendaVote,

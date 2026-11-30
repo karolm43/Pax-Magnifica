@@ -719,7 +719,7 @@ def test_legal_text_precedes_covert_reveal_and_drive_the_debate(
     assert "dtd" in state.players[elected].private.secret_objectives  # not scored yet
     done = _confirm(state, registry)
     assert done.agenda is not None and done.agenda.history[-1]["agenda"] == DIRECTIVE
-    assert "dtd" in done.players[elected].scored_secrets
+    assert "dtd" in [c.objective for c in done.players[elected].private.claimable_objectives]
 
 
 @ruling("C_action_cards/confounding-legal-text/4")

@@ -44,6 +44,8 @@ class PlayerHandResponse(BaseModel):
     agendaPeek: list[str] = Field(default_factory=list)  # noqa: N815
     agendaPeekBottom: list[str] = Field(default_factory=list)  # noqa: N815
     revealedSecrets: dict[str, list[str]] = Field(default_factory=dict)  # noqa: N815
+    # Action/agenda-phase objectives the holder may score right now (RULES.md 41.5) - private.
+    claimableObjectives: list[str] = Field(default_factory=list)  # noqa: N815
 
 
 class StartingUnit(BaseModel):
@@ -471,6 +473,15 @@ class StatusScoreRequest(BaseModel):
     payment: ObjectivePayment | None = None
 
 
+class ObjectiveClaimRequest(BaseModel):
+    """Score an action/agenda-phase objective whose condition was met (RULES.md 41.5)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    player_id: str
+    objective_id: str
+
+
 class StatusRedistributeRequest(BaseModel):
     """Rozdział żetonów dowodzenia w kroku 5 fazy statusu (suma = dostępne żetony)."""
 
@@ -508,6 +519,7 @@ class SetSpeakerRequest(BaseModel):
 
 
 __all__ = [
+    "ObjectiveClaimRequest",
     "AgendaOutcomeRequest",
     "AgendaVoteRequest",
     "ChessClockConfig",

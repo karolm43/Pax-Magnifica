@@ -465,7 +465,8 @@ def test_milor_turn_their_fleets_to_dust_przed_mysliwcami(registry: StaticDataRe
     system = state.systems["102"]
     system.space_units = {"p2": {"destroyer": 1}}
     unit_ops.remove_units(state, system, "space", "p2", "destroyer", 1, UnitCause.DESTROYED)
-    assert "ttfd" in state.players["p1"].scored_secrets  # przed postawieniem myśliwców
+    claims = state.players["p1"].private.claimable_objectives
+    assert "ttfd" in [c.objective for c in claims]  # przed postawieniem myśliwców
     assert yin._milor_ready(state, "p1", {
         "player": "p2", "base_type": "destroyer", "zone": "space", "position": "102",
     })
@@ -483,7 +484,7 @@ def test_milor_make_an_example_przed_piechota(registry: StaticDataRegistry) -> N
     system = state.systems["102"]
     system.planet_units = {planet: {"p2": {"infantry": 1}}}
     unit_ops.remove_units(state, system, planet, "p2", "infantry", 1, UnitCause.DESTROYED)
-    assert "mew" in state.players["p1"].scored_secrets
+    assert "mew" in [c.objective for c in state.players["p1"].private.claimable_objectives]
     assert yin._milor_ready(state, "p1", {
         "player": "p2", "base_type": "infantry", "zone": planet, "position": "102",
     })

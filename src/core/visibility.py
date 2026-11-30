@@ -47,6 +47,11 @@ class VisibilityError(ValueError):
     """
 
 
+# Private lists whose SIZE is a secret too: how many objectives a player may score right now
+# would tell the table they hold a matching secret (RULES.md 41.5, 43.4).
+_UNCOUNTED_FIELDS: frozenset[str] = frozenset({"claimable_objectives"})
+
+
 def project_counts(private: PlayerPrivateState) -> dict[str, int]:
     """Zwraca mapę liczebności prywatnych list: nazwa pola → długość listy.
 
@@ -56,7 +61,9 @@ def project_counts(private: PlayerPrivateState) -> dict[str, int]:
     (R5.3), bez błędu.
     """
     return {
-        field: len(getattr(private, field)) for field in _PRIVATE_LIST_FIELDS
+        field: len(getattr(private, field))
+        for field in _PRIVATE_LIST_FIELDS
+        if field not in _UNCOUNTED_FIELDS
     }
 
 

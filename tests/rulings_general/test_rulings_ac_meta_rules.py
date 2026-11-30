@@ -606,14 +606,15 @@ def test_puppets_action_does_not_score_prove_endurance(registry: StaticDataRegis
     state.players["p3"].private.secret_objectives = ["pe"]
     back = turn_flow.end_turn(component_action.play_component_action(state, "p3"), "p3")
     assert back.players["p3"].passed
-    assert back.players["p3"].private.secret_objectives == ["pe"]
-    # Control: a real last pass of the round does score it.
+    assert back.players["p3"].private.claimable_objectives == []
+    # Control: a real last pass of the round does offer it.
     normal = misc._state()
     normal.players["p1"].passed = normal.players["p2"].passed = True
     normal.players["p3"].exhausted_strategy_cards = [3]
     normal.players["p3"].private.secret_objectives = ["pe"]
     normal.active_player_id = "p3"
-    assert turn_flow.pass_turn(normal, "p3").players["p3"].private.secret_objectives == []
+    passed = turn_flow.pass_turn(normal, "p3").players["p3"].private
+    assert [c.objective for c in passed.claimable_objectives] == ["pe"]
 
 
 # ================================================================== Strategize / Brilliance

@@ -82,7 +82,9 @@ def _progress(
 
 
 def _scored(state: GameState, player: str = "p1") -> list[str]:
-    return state.players[player].scored_secrets
+    """Event objectives OFFERED to the player (private claims - RULES.md 41.5: the engine never
+    scores them; the holder clicks ``objective_events.claim``)."""
+    return [c.objective for c in state.players[player].private.claimable_objectives]
 
 
 def _hold(state: GameState, player: str, *secrets: str) -> None:
@@ -525,14 +527,16 @@ def test_become_a_martyr_not_when_the_loss_eliminates_the_player() -> None:
 
 
 @ruling("C_objectives/become-a-martyr/3")
-def test_shard_of_the_throne_passes_before_become_a_martyr() -> None:
+def test_shard_of_the_throne_passes_before_become_a_martyr(registry: StaticDataRegistry) -> None:
     state = _martyr_state()
     state.players["p1"].relics = ["shard"]
     state.players["p1"].victory_points = 1
     control.set_planet_control(state, "101", "mr", "p2")
     assert state.players["p2"].relics == ["shard"]
-    assert state.players["p1"].victory_points == 1  # -1 (Shard), then +1 (Become a Martyr)
+    assert state.players["p1"].victory_points == 0  # -1 (Shard) first...
     assert _scored(state) == ["bam"]
+    scored = objective_events.claim(state, registry, "p1", "bam")  # ...then +1 (Become a Martyr)
+    assert scored.players["p1"].victory_points == 1
 
 
 @ruling("C_objectives/become-a-martyr/4")
@@ -558,7 +562,7 @@ def test_attacker_scores_before_the_defender_becomes_a_martyr() -> None:
     combat = _combat("101", kind="ground", attacker="p2", defender="p1")
     objective_events.on_combat_end(state, None, combat, "p2")
     control.set_planet_control(state, "101", "mr", "p2")
-    assert [e["objective"] for e in state.auto_scored] == ["dts", "bam"]
+    assert _scored(state, "p2") == ["dts"] and _scored(state) == ["bam"]
 
 
 # ------------------------------------------------------------------ events: combat
@@ -641,7 +645,9 @@ def test_make_an_example_not_for_neutral_infantry() -> None:
 
 @ruling("C_objectives/make-an-example-of-their-world/4",
         "C_objectives/make-an-example-of-their-world/4.1")
-def test_harrow_scores_make_an_example_as_the_combat_objective() -> None:
+def test_harrow_scores_make_an_example_as_the_combat_objective(
+    registry: StaticDataRegistry,
+) -> None:
     from src.core import battle
 
     state = _state(**{"000": _system("000", planet_units={"pl": {"p2": {"infantry": 1},
@@ -659,12 +665,15 @@ def test_harrow_scores_make_an_example_as_the_combat_objective() -> None:
     system = state.systems["000"]
     unit_ops.remove_units(state, system, "pl", "p2", "infantry", 1, UnitCause.DESTROYED)
     assert _scored(state) == ["mew"]
+    state = objective_events.claim(state, registry, "p1", "mew")
     # It was this combat's one objective (4.1).
     grid = HexGrid()
     grid.place_system("000", "41", anomalies={"GRAVITY_RIFT"})
-    combat.step = CombatStep.DONE
-    objective_events.on_combat_end(state, grid, combat, "p1")
-    assert _scored(state) == ["mew"]
+    after = state.active_combat
+    assert after is not None
+    after.step = CombatStep.DONE
+    objective_events.on_combat_end(state, grid, after, "p1")
+    assert _scored(state) == [] and objective_events.claimable(state, registry, "p1") == []
 
 
 def _space_cannon(state: GameState, roller: str = "p2") -> None:

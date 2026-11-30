@@ -145,6 +145,7 @@ def start_combat(
         source=source, no_retreat=no_retreat,
     )
     new_state.active_combat = combat
+    objective_events.forget_combat_claims(new_state)  # RULES.md 41.5
     if source:
         new_state.active_system = active  # the active system during that combat (F_mahact 8)
         # Not a tactical action: no "Betray a Friend" snapshot of an earlier action (F_mahact 12.2).
@@ -691,7 +692,7 @@ def eliminate_in_combat(
 def _settle_assigned(state: GameState, registry: StaticDataRegistry, player_id: str) -> None:
     """After a player's own hit assignment in a space combat (MUTATES): the last ground force
     lost there eliminates them at once (F_nekro the-alastor 10); then objectives deferred for
-    them from the same simultaneous losses are scored - or dropped when they are gone."""
+    them from the same simultaneous losses are offered - or dropped when they are gone."""
     from src.core import objective_events  # lokalnie: unika cyklu importów
 
     combat = _combat(state)
@@ -704,7 +705,7 @@ def _settle_assigned(state: GameState, registry: StaticDataRegistry, player_id: 
     combat.deferred_scores = [e for e in combat.deferred_scores if e.get("player") != player_id]
     if player_id in state.players:
         for entry in mine:
-            objective_events.score_secret_if_held(state, player_id, entry["objective"])
+            objective_events.offer_secret_if_held(state, player_id, entry["objective"])
 
 
 def raid_targets(
@@ -1322,7 +1323,7 @@ def _apply_spread_losses(
 ) -> None:
     """Losses of a group spread over several zones (The Alastor, RULES.md 62.24) - MUTATES.
 
-    ASSUMPTION (combat hit assignment, where "Auto" is allowed): the player assigns hits per
+    User decision 2026-11-30 (combat hit assignment, "Auto" allowed): the player assigns hits per
     unit type; damaged units are destroyed first, then undamaged ones, and new SUSTAIN DAMAGE
     marks go to undamaged ones - each in zone order (space area first, then planets by id).
     """

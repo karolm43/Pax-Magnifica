@@ -95,8 +95,6 @@ class ActivityFact(BaseModel):
     # "area" with detail = an effect's own word (``ActiveEffect.data["areas"]`` = {position:
     # detail} of a hero effect that moves nothing: Ahk-Syl Siven's "time_warp" on the flagship's
     # system and "time_warp_token" on systems with the Nomad's command tokens, RULES.md 62.21).
-    # "secret_scored" with detail "auto": scored by the engine when its condition was met
-    # (``objective_events.score_secret_if_held``) - no click of the scorer.
     # "card_revealed" (``core.card_reveal``: a card the engine revealed face up and resolved itself:
     # player_id = who revealed, value = card id, detail = outcome "relic_fragment" / "discarded")
     # + "card_reveal_source" (value = "<kind>:<id>" of the component).
@@ -971,12 +969,6 @@ def _taken_from_discard(before: GameState, after: GameState) -> list[ActivityFac
     return facts
 
 
-def _auto_scored(before: GameState, after: GameState, player_id: str, objective: str) -> bool:
-    """The objective was scored automatically between the snapshots (``state.auto_scored``)."""
-    fresh = after.auto_scored[len(before.auto_scored) :]
-    return any(e.get("player") == player_id and e.get("objective") == objective for e in fresh)
-
-
 def public_card_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     """Karty i cele JAWNE, które zmieniły się między migawkami.
 
@@ -1074,15 +1066,7 @@ def public_card_facts(before: GameState, after: GameState) -> list[ActivityFact]
                 facts.append(ActivityFact(type="promissory_in_play", player_id=pid, value=card))
         for card in new.scored_secrets:
             if card not in old.scored_secrets:
-                # Scored by the engine the moment its condition was met (``objective_events``) -
-                # detail "auto", so the UI tells it to everyone, the scorer included.
-                auto = _auto_scored(before, after, pid, card)
-                facts.append(
-                    ActivityFact(
-                        type="secret_scored", player_id=pid, value=card,
-                        detail="auto" if auto else None,
-                    )
-                )
+                facts.append(ActivityFact(type="secret_scored", player_id=pid, value=card))
 
     for objective in after.objectives.revealed:
         if objective not in before.objectives.revealed:

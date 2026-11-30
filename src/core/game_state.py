@@ -472,6 +472,23 @@ class ReactionPrefs(BaseModel):
     watch: PassDeclaration | None = None
 
 
+class ClaimableObjective(BaseModel):
+    """An action/agenda-phase objective whose condition the player has just met (RULES.md 41.5).
+
+    Private to its holder: the engine never scores it and never asks publicly - the owner scores
+    it from their own UI (``objective_events.claim``) or lets it lapse. ``combat`` = key of the
+    combat it arose in (``objective_events.combat_key``): it can be scored only while that
+    combat's window is open. Otherwise it lasts for the rest of ``phase`` in ``round``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    objective: str
+    phase: str
+    round: int
+    combat: str = ""
+
+
 class PlayerPrivateState(BaseModel):
     """Prywatne (tajne) komponenty gracza — widoczne tylko właścicielowi (R2.3).
 
@@ -506,6 +523,10 @@ class PlayerPrivateState(BaseModel):
     auto_pass_reactions: bool = False
     # Deklaracje pasu, „tylko gdy dotyczy mnie”, wyciszenia (RULES.md 54.12) - TAJNE.
     reaction_prefs: ReactionPrefs = Field(default_factory=ReactionPrefs)
+    # Action/agenda-phase objectives the player may score right now (RULES.md 41.5) - SECRET:
+    # nobody else learns that the holder met a condition until they score it. Not counted in
+    # ``hidden_card_counts`` (``visibility``): even their number would reveal a held secret.
+    claimable_objectives: list[ClaimableObjective] = Field(default_factory=list)
 
 
 class SetupStage(StrEnum):
@@ -1495,8 +1516,6 @@ class GameState(BaseModel):
     # (tajny cel Betray a Friend, ``core/objective_events.py``). Zerowane z akcją taktyczną.
     tactical_pn_owners: list[str] = Field(default_factory=list)
 
-    # Tajne cele zdobyte AUTOMATYCZNIE zdarzeniem (faza Action/Agenda): gracz, cel, runda.
-    auto_scored: list[dict[str, Any]] = Field(default_factory=list)
     # Trwałe ślady dla okien kart reakcji (RULES.md 53.5.e): pauza po końcu tury, strony ostatniej
     # transakcji, ostatnio odrzucona karta akcji i dodatkowa tura spasowanego gracza. Zerowane
     # przy kolejnej akcji dowolnego gracza (``action_budget.register_action``) i nowej turze.

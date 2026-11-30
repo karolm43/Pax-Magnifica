@@ -6,8 +6,9 @@ Letnev player in certain circumstances may result in neither player being able t
 happens, the attacker must declare a retreat. If the attacker cannot do so, they destroy all their
 units in that combat." The consequence is resolved by ``battle._finish_round``.
 
-⚠️ ASSUMPTION (no source for the detection, RULES.md 62.24): a side is INVULNERABLE when the
-opponent's maximum hits per round ``H`` (every die hits, its own extra/bonus dice included) is 0,
+User decision 2026-11-30 (no tirules source for the detection, RULES.md 62.24): a side is
+INVULNERABLE when the opponent's maximum hits per round ``H`` (every die hits, its own
+extra/bonus dice included) is 0,
 or when ``k = ceil(H / hits cancelled by one SUSTAIN DAMAGE)`` is at most the side's repairs per
 round (``combat.round_repairs``: Duranium Armor 1) and the side has at least ``k`` units able to
 use SUSTAIN DAMAGE now and at least ``2k`` units with SUSTAIN DAMAGE (the ones that sustained

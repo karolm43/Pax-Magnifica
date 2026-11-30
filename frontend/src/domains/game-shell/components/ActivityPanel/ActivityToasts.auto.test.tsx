@@ -28,24 +28,23 @@ const entry = (facts: Activity["facts"], actor: string | null = "p1"): ActivityE
     },
   }) as unknown as ActivityEntry;
 
-const auto = { type: "secret_scored", player_id: "p1", value: "dyp", detail: "auto" };
+const secret = { type: "secret_scored", player_id: "p1", value: "dyp", detail: null };
 
 describe("effects the engine resolved itself are told to everyone", () => {
-  it("toasts an automatic secret objective and a card reveal also for the player concerned", () => {
+  it("toasts a card reveal also for the player concerned", () => {
     const notBot = () => false;
-    expect(shouldToast(entry([auto] as Activity["facts"]), "p1", notBot, true)).toBe(true);
     const reveal = [{ type: "card_revealed", player_id: "p1", value: "crf1", detail: "discarded" }];
     expect(shouldToast(entry(reveal as Activity["facts"]), "p1", notBot, true)).toBe(true);
-    // A secret scored by the player's own click stays out of their own toasts.
-    const manual = [{ ...auto, detail: null }];
-    expect(shouldToast(entry(manual as Activity["facts"]), "p1", notBot, true)).toBe(false);
   });
 
-  it("the feed says the secret was scored automatically, by its full name", () => {
-    const view = describeActivity(entry([auto] as Activity["facts"]).activity, ctx);
+  it("a secret is only ever scored by its holder's click: no toast for the scorer", () => {
+    // RULES.md 41.5: the engine never scores action/agenda secrets itself.
+    const notBot = () => false;
+    expect(shouldToast(entry([secret] as Activity["facts"]), "p1", notBot, true)).toBe(false);
+    const view = describeActivity(entry([secret] as Activity["facts"]).activity, ctx);
     render(<div>{view.facts.map((f) => <p key={f.key}>{f.text}</p>)}</div>);
     const line = screen.getByText(/scored secret/);
-    expect(line).toHaveTextContent(/automatically \(its condition was just met\)/);
+    expect(line).not.toHaveTextContent(/automatically/);
     expect(line).not.toHaveTextContent(/\bdyp\b/);
   });
 });

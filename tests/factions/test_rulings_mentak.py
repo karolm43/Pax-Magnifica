@@ -730,7 +730,7 @@ def test_sleeper_fourth_moon_postawiony_w_walce_daje_unveil(
     unit_ops.remove_units(state, system, "space", "p2", "flagship", 1, UnitCause.DESTROYED)
     mentak._place_sleepers(state, "p1")
     objective_events.on_combat_end(state, _grid(), combat, "p1")
-    assert "uf" in state.players["p1"].scored_secrets
+    assert "uf" in [c.objective for c in state.players["p1"].private.claimable_objectives]
 
 
 @ruling("F_mentak/ipswitch-loose-cannon-sleeper-cell/12")

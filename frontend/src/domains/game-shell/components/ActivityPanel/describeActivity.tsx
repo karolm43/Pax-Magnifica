@@ -825,7 +825,6 @@ function describeFact(
         text: (
           <>
             {prefix}scored secret <Named kind="objective" id={fact.value ?? ""} name={resolveObjectiveName(fact.value ?? "")} />
-            {fact.detail === "auto" && <> automatically (its condition was just met)</>}
           </>
         ),
       };

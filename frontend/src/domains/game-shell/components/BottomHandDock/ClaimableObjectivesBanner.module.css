@@ -1,0 +1,28 @@
+/* Private "objective achieved" card (RULES.md 41.5): right of the hand, above full-screen windows
+   (combat), since a combat objective must be scored while that combat window is open. */
+.banner {
+  position: fixed;
+  right: 16px;
+  bottom: calc(var(--hand-dock-clear, 54px) + 16px);
+  z-index: var(--z-hold-banner, 3070);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(420px, calc(100vw - 32px));
+  padding: 10px 12px;
+  border: 1px solid var(--gd-red, rgba(255, 90, 90, 0.6));
+  border-radius: 12px;
+  background: rgba(24, 12, 16, 0.96);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+  font-size: 13px;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.head small {
+  opacity: 0.75;
+}

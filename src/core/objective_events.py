@@ -1,15 +1,21 @@
-"""Automatyczne zdobywanie tajnych celów odpalanych ZDARZENIAMI (faza Action / Agenda).
+"""Event-triggered secret objectives (action / agenda phase): offered privately, never auto-scored.
 
-Cele fazy statusu liczy ``objective_progress`` (stan planszy). Pozostałe tajne cele opisują
-moment w grze („wygraj walkę w anomalii", „zniszcz ostatnie myśliwce w kroku AFB"...). Te hooki
-są wołane z punktów centralnych (koniec walki, ``unit_ops.remove_units``, pas, utrata planety,
-wynik agendy) i zdobywają cel od razu, gdy gracz trzyma go w ręce (⚠ ZAŁOŻENIE: cel jest zawsze
-ujawniany - nie ma decyzji „nie punktuję"). Limit „jeden cel na walkę" (R_objective_cards) pilnuje
-``score_secret_if_held``: trwająca walka (albo walka właśnie zakończona) zapamiętuje, kto już
-w niej zdobył cel (``ActiveCombat.objective_scorers``).
+Status-phase objectives are computed by ``objective_progress`` (board state). The remaining secret
+objectives describe a moment in the game ("win a combat in an anomaly", "destroy the last fighters
+in the AFB step"...). These hooks are called from central points (combat end,
+``unit_ops.remove_units``, pass, planet lost, agenda outcome) and, when the player holds the
+objective, record it as CLAIMABLE in their private state
+(``PlayerPrivateState.claimable_objectives``). The player scores it themselves (``claim``) or lets
+it lapse - the engine never scores it and never opens a public prompt that would reveal the hand
+(user decision 2026-11-30, RULES.md 41.5, 43.4).
 
-Źródło reguł: ``docs/rules_tirules/C_objectives.md``. Funkcje MUTUJĄ przekazany stan (klon).
-Pokryte cele: baf, bam, btv, dtd, dtgs, dts, dyp, fwp, mew, pe, sar, ttfd, uf (+ dp w agendzie).
+A claim made in a combat window is bound to that combat (``combat_key``): it can be scored only
+while that combat's window is open, and at most one objective per combat (R_objective_cards,
+checked at claim time via ``ActiveCombat.objective_scorers``). Other claims last for the rest of
+the phase in which the condition was met ("they can do so at any time during that phase").
+
+Rules source: ``docs/rules_tirules/C_objectives.md``. Hook functions MUTATE the (cloned) state.
+Covered: baf, bam, btv, dtd, dtgs, dts, dyp, fwp, mew, pe, sar, ttfd, uf (+ dp in agenda).
 """
 
 from __future__ import annotations
@@ -20,6 +26,7 @@ from src.core import board_graph, rules_hooks, ship_roles
 from src.core.components import ComponentCategory, PromissoryNoteDef
 from src.core.game_state import (
     AgendaStep,
+    ClaimableObjective,
     CombatStep,
     GameState,
     InvasionPhase,
@@ -74,46 +81,150 @@ def note_combat_objective(combat: ActiveCombat | None, player_id: str) -> None:
         combat.objective_scorers = [*combat.objective_scorers, player_id]
 
 
-def score_secret_if_held(
+def combat_key(combat: ActiveCombat) -> str:
+    """Identity of a combat for the claims it produced (one per side pair and zone at once)."""
+    return ":".join(
+        (combat.kind, combat.position, combat.planet or "", combat.attacker, combat.defender)
+    )
+
+
+def forget_combat_claims(state: GameState) -> None:
+    """A new combat starts: claims bound to an earlier combat are gone for good (MUTATES)."""
+    for player in state.players.values():
+        private = player.private
+        if any(c.combat for c in private.claimable_objectives):
+            private.claimable_objectives = [c for c in private.claimable_objectives if not c.combat]
+
+
+def _claim_open(state: GameState, claim: ClaimableObjective) -> bool:
+    """The claim's window is still open: its combat is on the table, or its phase still runs."""
+    if claim.combat:
+        combat = state.active_combat
+        return combat is not None and combat_key(combat) == claim.combat
+    return claim.round == state.round_number and claim.phase == state.phase.value
+
+
+def _scoring_combat(state: GameState, player_id: str) -> ActiveCombat | None:
+    """The combat in which (or right after which) a score by this player would happen.
+
+    "During or after each combat" (R_objective_cards): the open combat window - also a finished
+    one not yet closed - when the player fights in it.
+    """
+    combat = state.active_combat
+    if combat is None or player_id not in (combat.attacker, combat.defender):
+        return None
+    return combat
+
+
+def _still_holds(
+    state: GameState, registry: StaticDataRegistry, player_id: str, objective_id: str
+) -> bool:
+    """The player still holds the secret (or it lies revealed as a public one they can score)."""
+    player = state.players.get(player_id)
+    if player is None:
+        return False
+    return objective_id in player.private.secret_objectives or _public_scorable(
+        state, registry, player_id, objective_id
+    )
+
+
+def offer_secret_if_held(
     state: GameState,
     player_id: str,
     objective_id: str,
     combat: ActiveCombat | None = None,
 ) -> bool:
-    """Gracz trzyma tajny cel w ręce -> zdobywa go (punkty + wpis do ``auto_scored``).
+    """The player met an event objective's condition: record it as claimable (MUTATES).
 
-    ``combat`` = walka, PO której punktuje (koniec walki); bez niej liczy się trwająca walka.
-    W trakcie albo po jednej walce gracz zdobywa najwyżej jeden cel dowolnego typu
-    (R_objective_cards; C_objectives: Fight with Precision liczy się jako ten jeden).
+    ``combat`` = the combat AFTER which the condition was met (combat end); without it the ongoing
+    combat counts. Nothing is scored and nothing is announced - only the holder sees the claim.
+    Returns whether a claim is open for the player afterwards.
     """
-    from src.core import objectives, secret_objectives  # lokalnie: unika cyklu importów
+    from src.core import objectives  # lokalnie: unika cyklu importów
 
     fight = combat if combat is not None else current_combat(state)
     if combat_objective_used(fight, player_id):
         return False
-
     registry = _registry()
     player = state.players.get(player_id)
     if registry is None or player is None or player_id == NEUTRAL_PLAYER_ID:
         return False
+    if objectives.objective_def(registry, objective_id) is None:
+        return False
+    # A secret revealed by Neuraloop is a PUBLIC objective (C_relics): anyone meeting the
+    # condition may score it - still within the one-objective-per-combat limit.
+    if not _still_holds(state, registry, player_id, objective_id):
+        return False
+    entry = ClaimableObjective(
+        objective=objective_id,
+        phase=state.phase.value,
+        round=state.round_number,
+        combat=combat_key(fight) if fight is not None else "",
+    )
+    kept = [
+        c for c in player.private.claimable_objectives
+        if _claim_open(state, c) and c.objective != objective_id
+    ]
+    player.private.claimable_objectives = [*kept, entry]
+    return True
+
+
+def claimable(state: GameState, registry: StaticDataRegistry, player_id: str) -> list[str]:
+    """Objectives the player may score right now (private: only the holder's own UI asks)."""
+    player = state.players.get(player_id)
+    if player is None:
+        return []
+    if combat_objective_used(_scoring_combat(state, player_id), player_id):
+        return []
+    return [
+        c.objective
+        for c in player.private.claimable_objectives
+        if _claim_open(state, c) and _still_holds(state, registry, player_id, c.objective)
+    ]
+
+
+def claim(
+    state: GameState, registry: StaticDataRegistry, player_id: str, objective_id: str
+) -> GameState:
+    """The player scores a claimable objective (reveal + VP, RULES.md 41.5). Returns a NEW state.
+
+    Raises:
+        ValueError: The objective is not claimable now (window closed, already scored, card gone)
+            or the player already scored an objective during or after this combat.
+    """
+    from src.core import objectives, secret_objectives  # lokalnie: unika cyklu importów
+
+    player = state.players.get(player_id)
+    if player is None:
+        raise ValueError(f"Unknown player: {player_id}.")
+    entry = next(
+        (
+            c for c in player.private.claimable_objectives
+            if c.objective == objective_id and _claim_open(state, c)
+        ),
+        None,
+    )
+    if entry is None or not _still_holds(state, registry, player_id, objective_id):
+        raise ValueError("That objective cannot be scored now.")
+    if combat_objective_used(_scoring_combat(state, player_id), player_id):
+        raise ValueError("You already scored an objective during or after this combat.")
     definition = objectives.objective_def(registry, objective_id)
     if definition is None:
-        return False
-    if objective_id in player.private.secret_objectives:
-        secret_objectives.score(state, player_id, objective_id)
-    elif _public_scorable(state, registry, player_id, objective_id):
-        # Tajny cel odkryty przez Neuraloop jest celem PUBLICZNYM (C_relics): zdobywa go każdy,
-        # kto spełni warunek, ale nadal w limicie jednego celu na walkę.
-        objectives.record_public_score(state, player_id, objective_id)
+        raise ValueError(f"Unknown objective: {objective_id}.")
+
+    new_state = state.clone()
+    if objective_id in new_state.players[player_id].private.secret_objectives:
+        secret_objectives.score(new_state, player_id, objective_id)
     else:
-        return False
-    note_combat_objective(fight, player_id)
-    objectives.award_points(state, player_id, definition.points or 1)
-    state.auto_scored = [
-        *state.auto_scored,
-        {"player": player_id, "objective": objective_id, "round": state.round_number},
+        objectives.record_public_score(new_state, player_id, objective_id)
+    note_combat_objective(_scoring_combat(new_state, player_id), player_id)
+    objectives.award_points(new_state, player_id, definition.points or 1)
+    private = new_state.players[player_id].private
+    private.claimable_objectives = [
+        c for c in private.claimable_objectives
+        if c.objective != objective_id and _claim_open(new_state, c)
     ]
-    return True
+    return new_state
 
 
 def _public_scorable(
@@ -266,19 +377,19 @@ def on_combat_end(
     if combat.kind == "space":
         for pid in sides:
             if _dyp_ships(state, combat.position, pid) >= _DYP_SHIPS:
-                score_secret_if_held(state, pid, "dyp", combat)  # nie trzeba wygrywać
+                offer_secret_if_held(state, pid, "dyp", combat)  # nie trzeba wygrywać
     if winner is None:
         return
     loser = combat.defender if winner == combat.attacker else combat.attacker
     if grid is not None and grid.anomalies_at(combat.position):
-        score_secret_if_held(state, winner, "btv", combat)
+        offer_secret_if_held(state, winner, "btv", combat)
     if combat.position in _other_homes(state, winner):
-        score_secret_if_held(state, winner, "dts", combat)
+        offer_secret_if_held(state, winner, "dts", combat)
     if winner == combat.attacker and loser in state.tactical_pn_owners:
-        score_secret_if_held(state, winner, "baf", combat)  # obrońca nie może zdobyć tego celu
+        offer_secret_if_held(state, winner, "baf", combat)  # obrońca nie może zdobyć tego celu
     vps = {pid: p.victory_points for pid, p in state.players.items()}
     if loser in vps and vps[loser] == max(vps.values()) and loser != winner:
-        score_secret_if_held(state, winner, "sar", combat)
+        offer_secret_if_held(state, winner, "sar", combat)
     system = state.systems.get(combat.position)
     if (
         combat.kind == "space"
@@ -286,7 +397,7 @@ def on_combat_end(
         and system.space_units.get(winner, {}).get("flagship", 0) > 0
         and winner not in combat.flagships_destroyed
     ):
-        score_secret_if_held(state, winner, "uf", combat)
+        offer_secret_if_held(state, winner, "uf", combat)
 
 
 # --- zniszczenie jednostek ----------------------------------------------------------------
@@ -328,7 +439,7 @@ def _score_kill(state: GameState, killer: str, owner: str, objective_id: str) ->
             *combat.deferred_scores, {"player": killer, "objective": objective_id}
         ]
         return
-    score_secret_if_held(state, killer, objective_id)
+    offer_secret_if_held(state, killer, objective_id)
 
 
 def on_unit_destroyed(
@@ -360,7 +471,7 @@ def on_unit_destroyed(
         and state.invasion is None
         and _non_fighter_ships(state, position, owner) == 0
     ):
-        score_secret_if_held(state, killer, "ttfd")
+        offer_secret_if_held(state, killer, "ttfd")
     invasion = state.invasion
     bombardment_step = invasion is not None and invasion.phase is InvasionPhase.BOMBARDMENT
     # Harrow (L1Z1X): BOMBARDMENT at the end of a ground combat round also counts; it is then
@@ -374,7 +485,7 @@ def on_unit_destroyed(
     if zone != "space" and base_type in _GROUND and (bombardment_step or harrowed):
         left = system.planet_units.get(zone, {}).get(owner, {})
         if sum(left.get(bt, 0) for bt in _GROUND) == 0:
-            score_secret_if_held(state, killer, "mew")
+            offer_secret_if_held(state, killer, "mew")
 
 
 # --- pozostałe zdarzenia ------------------------------------------------------------------
@@ -394,12 +505,12 @@ def on_planet_lost(state: GameState, player_id: str, position: str) -> None:
 
     if elimination.meets_conditions(state, registry, player_id):
         return
-    score_secret_if_held(state, player_id, "bam")
+    offer_secret_if_held(state, player_id, "bam")
 
 
 def on_last_pass(state: GameState, player_id: str) -> None:
     """Ostatni gracz, który spasował w rundzie: pe."""
-    score_secret_if_held(state, player_id, "pe")
+    offer_secret_if_held(state, player_id, "pe")
 
 
 def on_agenda_resolving(
@@ -415,7 +526,7 @@ def on_agenda_resolving(
                 elected = system.planet_owners[outcome]
                 break
     if elected is not None:
-        score_secret_if_held(state, elected, "dtd")
+        offer_secret_if_held(state, elected, "dtd")
 
 
 def on_laws_changed(state: GameState) -> None:
@@ -425,4 +536,4 @@ def on_laws_changed(state: GameState) -> None:
     if state.agenda is not None and state.agenda.step is AgendaStep.COMPLETE:
         return
     for pid in list(state.players):
-        score_secret_if_held(state, pid, "dp")
+        offer_secret_if_held(state, pid, "dp")

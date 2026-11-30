@@ -12,16 +12,19 @@ from fastapi import APIRouter, Depends, HTTPException
 from src.api.actor import ActorId
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import (
+    ObjectiveClaimRequest,
     StateEnvelope,
     StatusRedistributeRequest,
     StatusScoreRequest,
     TurnActionRequest,
 )
 from src.core import actor as actor_rules
-from src.core import status_phase
+from src.core import objective_events, status_phase
 from src.core.game_state import GameState
 
 router = APIRouter(prefix="/status", tags=["status"])
+# Action/agenda-phase objectives scored by their holder (RULES.md 41.5).
+objectives_router = APIRouter(prefix="/objectives", tags=["objectives"])
 
 
 async def _commit(ctx: AppContext, new_state: GameState, label: str) -> StateEnvelope:
@@ -99,3 +102,21 @@ async def post_redistribute(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return await _commit(ctx, new_state, f"status:redistribute:{request.player_id}")
+
+
+@objectives_router.post("/claim", response_model=StateEnvelope)
+async def post_claim_objective(
+    actor: ActorId,
+    request: ObjectiveClaimRequest, ctx: AppContext = Depends(get_ctx)
+) -> StateEnvelope:
+    """The holder scores an objective whose condition was met (also off-turn). Closed → 422."""
+    actor_rules.check(
+        ctx.service.current_state(), actor, request.player_id, None, "Score objective"
+    )
+    try:
+        new_state = objective_events.claim(
+            ctx.service.current_state(), ctx.registry, request.player_id, request.objective_id
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await _commit(ctx, new_state, f"objective:claim:{request.objective_id}")

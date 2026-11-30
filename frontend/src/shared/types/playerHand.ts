@@ -10,4 +10,9 @@ export type PlayerHandData = {
   agendaPeekBottom?: string[];
   /** Tajne cele pokazane przez Extreme Duress: {właściciel: [cele]}. */
   revealedSecrets?: Record<string, string[]>;
+  /**
+   * Action/agenda-phase objectives whose condition the holder just met (RULES.md 41.5):
+   * private - scored only by the holder's click (`/objectives/claim`), never automatically.
+   */
+  claimableObjectives?: string[];
 };
