@@ -24,6 +24,7 @@ from src.core import (
     oceans,
     reaction_pause,
     reaction_prefs,
+    unit_ops,
 )
 from src.core.game_state import GameState
 from src.core.registry import StaticDataRegistry
@@ -68,6 +69,7 @@ def settle_step(
     # Cooperative boosts last only until the game moves on (RULES.md 54.15).
     cooperative.prune(before, after, label)
     if not label.startswith(LIMITS_EXEMPT_LABELS):
+        unit_ops.sweep_intruders(after)  # Sundered: Ahk Creuxx (RULES.md 62.28)
         # Blokada doku przechwytującego oddaje właścicielowi jego jednostki od razu (RULES.md 61.5).
         after = capture.release_blockaded(after)
         # Nadwyżka po DOWOLNYM efekcie otwiera okno usunięcia (RULES.md 42).

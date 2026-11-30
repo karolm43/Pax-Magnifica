@@ -409,7 +409,7 @@ Odfiltrowano jednostki bazowe i efekty wyłącznie na siebie. Zaznacz [x] przy w
 - [ ] **[infantry] Crimson Legionnaire I** (mahact_infantry) — After this unit is destroyed, gain 1 commodity or convert 1 of your commodities to a trade good.
 - [ ] **[mech] Starlancer** (mahact_mech) — After a player whose command token is in your fleet pool activates this system, you may spend their token from your fleet pool to end their turn; they gain that token.
 
-## The Council Keleres - Argent (keleresa) [NIEZAIMPLEMENTOWANA]
+## The Council Keleres - Argent (keleresa)
 
 ### Umiejętności (Abilities)
 - [ ] **Council Patronage** (council_patronage) — Replenish your commodities, then gain 1 trade good.
@@ -429,7 +429,7 @@ Odfiltrowano jednostki bazowe i efekty wyłącznie na siebie. Zaznacz [x] przy w
 - [ ] **[flagship] Artemiris** (keleres_flagship) — Other players must spend 2 influence to activate the system that contains this ship.
 - [ ] **[mech] Omniopiares** (keleres_mech) — Other players must spend 1 influence to commit ground forces to the planet that contains this unit.
 
-## The Council Keleres - Mentak (keleresm) [NIEZAIMPLEMENTOWANA]
+## The Council Keleres - Mentak (keleresm)
 
 ### Umiejętności (Abilities)
 - [ ] **Council Patronage** (council_patronage) — Replenish your commodities, then gain 1 trade good.
@@ -449,7 +449,7 @@ Odfiltrowano jednostki bazowe i efekty wyłącznie na siebie. Zaznacz [x] przy w
 - [ ] **[flagship] Artemiris** (keleres_flagship) — Other players must spend 2 influence to activate the system that contains this ship.
 - [ ] **[mech] Omniopiares** (keleres_mech) — Other players must spend 1 influence to commit ground forces to the planet that contains this unit.
 
-## The Council Keleres - Xxcha (keleresx) [NIEZAIMPLEMENTOWANA]
+## The Council Keleres - Xxcha (keleresx)
 
 ### Umiejętności (Abilities)
 - [ ] **Council Patronage** (council_patronage) — Replenish your commodities, then gain 1 trade good.
@@ -470,7 +470,7 @@ Odfiltrowano jednostki bazowe i efekty wyłącznie na siebie. Zaznacz [x] przy w
 - [ ] **[flagship] Artemiris** (keleres_flagship) — Other players must spend 2 influence to activate the system that contains this ship.
 - [ ] **[mech] Omniopiares** (keleres_mech) — Other players must spend 1 influence to commit ground forces to the planet that contains this unit.
 
-## Last Bastion (bastion) [NIEZAIMPLEMENTOWANA]
+## Last Bastion (bastion)
 
 ### Liderzy (Agent / Commander / Hero)
 - [x] **[AGENT] Dame Briar** (bastionagent) *(propozycja)* — You may exhaust this card to galvanize another of that player's units in the destroyed unit's system.
@@ -486,7 +486,7 @@ Odfiltrowano jednostki bazowe i efekty wyłącznie na siebie. Zaznacz [x] przy w
 ### Jednostki frakcyjne (Flagship / Mech / Unikalne)
 - [ ] **[flagship] The Egeiro** (bastion_flagship) — Apply +1 to the result of each of this unit's combat rolls for each non-home system that contains a planet you control.
 
-## The Crimson Rebellion (crimson) [NIEZAIMPLEMENTOWANA]
+## The Crimson Rebellion (crimson)
 
 ### Umiejętności (Abilities)
 - [ ] **Sundered** (sundered) — You cannot use wormholes other than epsilon wormholes. Other players' units that move or are placed into your home system are destroyed.
@@ -506,7 +506,7 @@ Odfiltrowano jednostki bazowe i efekty wyłącznie na siebie. Zaznacz [x] przy w
 - [ ] **[destroyer] Exile I** (crimson_destroyer) — At the end of any player's combat in this unit's system or an adjacent system, you may place 1 inactive breach in that system.
 - [ ] **[flagship] Quietus** (crimson_flagship) — While this unit is in a system that contains an active breach, other players' units in systems with active breaches lose all of their unit abilities.
 
-## The Deepwrought Scholarate (deepwrought) [NIEZAIMPLEMENTOWANA]
+## The Deepwrought Scholarate (deepwrought)
 
 ### Umiejętności (Abilities)
 - [ ] **Research Team** (researchteam) — If your units on that planet are not already coexisting, you may choose for your units to coexist.

@@ -147,6 +147,11 @@ class HexGrid:
         # Każdy ingress sąsiaduje z każdym egressem (ingress–ingress i egress–egress NIE).
         self._ingress: set[str] = set()
         self._egress: set[str] = set()
+        # Systems with an active breach (RULES.md 62.28): all adjacent to each other, for
+        # everyone; synchronized from state on every read. Not wormholes.
+        self._breaches: frozenset[str] = frozenset()
+        # Pairs adjacent without any wormhole (shared edge, hyperlane) - ``build_edges``.
+        self._plain_links: set[frozenset[str]] = set()
         # Kafle wymienione w trakcie gry (Nova Seed, ``core/tile_swap``): pozycja -> kafel z
         # układu mapy sprzed wymiany - powrót przy Undo.
         self.tile_originals: dict[str, str] = {}
@@ -259,6 +264,8 @@ class HexGrid:
                 if not self._graph.has_edge(a, b):
                     self._graph.add_edge(a, b, kind="hyperlane")
 
+        self._plain_links = {frozenset(edge) for edge in self._graph.edges}
+
         # Krawędzie wormhole (ten sam typ łączy wszystkie zawierające go systemy —
         # wbudowane w kafelek ORAZ z żetonów położonych w grze).
         combined: dict[str, set[str]] = {}
@@ -287,6 +294,13 @@ class HexGrid:
             for egress in sorted(p for p in self._egress if p in self._systems):
                 if ingress != egress and not self._graph.has_edge(ingress, egress):
                     self._graph.add_edge(ingress, egress, kind="portal")
+
+        # Active breaches: every system with one is adjacent to every other (F_rebellion).
+        linked_breaches = sorted(p for p in self._breaches if p in self._systems)
+        for i, a in enumerate(linked_breaches):
+            for b in linked_breaches[i + 1 :]:
+                if not self._graph.has_edge(a, b):
+                    self._graph.add_edge(a, b, kind="breach")
 
     def _hyperlane_links(
         self, hex_to_pos: dict[Hex, str], lanes: set[str]
@@ -333,6 +347,23 @@ class HexGrid:
             self._ingress = set(ingress)
             self._egress = set(egress)
             self.build_edges()
+
+    def sync_breaches(self, positions: set[str]) -> None:
+        """Sets the systems with an active breach and rebuilds the edges when they changed."""
+        wanted = frozenset(positions)
+        if wanted != self._breaches:
+            self._breaches = wanted
+            self.build_edges()
+
+    def linked_without_wormhole(self, pos_a: str, pos_b: str) -> bool:
+        """Whether the systems are adjacent also WITHOUT wormholes: shared edge, hyperlane,
+        Fracture portal or active breaches. ``link_kind`` names only one link of a pair."""
+        return (
+            frozenset((pos_a, pos_b)) in self._plain_links
+            or (pos_a in self._breaches and pos_b in self._breaches)
+            or (pos_a in self._ingress and pos_b in self._egress)
+            or (pos_b in self._ingress and pos_a in self._egress)
+        )
 
     def sync_token_wormholes(self, tokens: dict[str, list[str]]) -> None:
         """Ustawia wormhole z żetonów (pozycja → typy) i przebudowuje krawędzie, gdy się zmieniły.

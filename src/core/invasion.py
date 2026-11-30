@@ -166,6 +166,10 @@ def begin_invasion(
     landable = landable or rules_hooks.permits(
         rules_hooks.POINT_INVASION_COMMIT_FROM_PLANETS, new_state, attacker
     )
+    # Revenant (RULES.md 62.28): DEPLOY from reinforcements needs no units in the system.
+    landable = landable or (has_planet and rules_hooks.permits(
+        rules_hooks.POINT_INVASION_DEPLOY_COMMIT, new_state, attacker, {"position": active}
+    ))
     # Tekklar Conditioning (RULES.md 62.1): prosto do Commit Ground Forces, bez Bombardment.
     skip_bombard = rules_hooks.permits(
         rules_hooks.POINT_INVASION_SKIP_BOMBARDMENT, new_state, attacker
@@ -400,6 +404,46 @@ def apply_commit_from_planets(
     triggers.fire(
         new_state, GameEvent.UNITS_COMMITTED, Moment.AFTER, subject=new_inv.attacker,
         ctx=commit_ctx,
+    )
+
+
+def deploy_planets(state: GameState, registry: StaticDataRegistry) -> list[str]:
+    """Planets of the active system a unit can be committed to straight from reinforcements."""
+    inv = state.invasion
+    if inv is None or inv.phase is not InvasionPhase.COMMIT or inv.source:
+        return []
+    sealed = custodians.landing_blocked(state, registry, inv.position)
+    return [
+        p for p in sorted(system_planets(state, registry, inv.position))
+        if p not in sealed and not planet_stats.is_space_station(registry, p)
+        and not planet_stats.is_demilitarized(state, p)
+    ]
+
+
+def apply_deploy_commit(
+    state: GameState, registry: StaticDataRegistry, planet: str, base_type: str
+) -> None:
+    """Commits 1 ``base_type`` from reinforcements to ``planet`` (DEPLOY - Revenant, RULES.md
+    62.28): the third commit path, with the same events and checks (MUTATES ``state``)."""
+    if planet not in deploy_planets(state, registry):
+        raise ValueError("Choose a planet of the active system you can commit ground forces to.")
+    inv = _inv(state)
+    require_commit_allowed(state, inv.attacker, inv.position, [planet])
+    ctx = {"player": inv.attacker, "position": inv.position, "units": {base_type: 1}}
+    inv.last_commit = {}
+    triggers.fire(
+        state, GameEvent.UNITS_COMMITTED, Moment.WHEN, subject=inv.attacker, ctx=ctx,
+    )
+    unit_ops.place_units(
+        state, _system(state), planet, inv.attacker, base_type, 1, UnitCause.PLACED
+    )
+    landed = inv.committed.setdefault(planet, {})
+    landed[base_type] = landed.get(base_type, 0) + 1
+    inv.last_commit = {planet: {base_type: 1}}
+    _note_custodians_landing(state, registry)
+    coexistence.void_on_commit(state, inv.position, inv.last_commit, inv.attacker)
+    triggers.fire(
+        state, GameEvent.UNITS_COMMITTED, Moment.AFTER, subject=inv.attacker, ctx=ctx,
     )
 
 

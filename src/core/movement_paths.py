@@ -128,6 +128,8 @@ def _target_passable(
 
 _WORMHOLE_TYPES = ("ALPHA", "BETA", "GAMMA", "DELTA", "EPSILON", "ZETA", "ETA", "IOTA", "THETA")
 
+WORMHOLE_TYPES = _WORMHOLE_TYPES  # public alias (Sundered, Sever - RULES.md 62.28)
+
 
 def wormhole_link_blocked(
     grid: HexGrid, state: GameState, player_id: str, a: str, b: str
@@ -138,23 +140,39 @@ def wormhole_link_blocked(
     RULES.md 51.6) zwraca typy wormholi bez efektu dla tej krawędzi. Sąsiedztwo geometryczne
     i portale zostają. Dotyczy ruchu i odwrotu (C_agendas), nie efektów „adjacent".
     """
-    if grid.link_kind(a, b) != "wormhole":
+    if grid.link_kind(a, b) != "wormhole" or grid.linked_without_wormhole(a, b):
         return False
     # Creuss Quantum Entanglement: "Game effects cannot prevent you from using this ability"
     # (F_creuss: Enforced Travel Ban / Nexus Sovereignty do not affect Creuss) - RULES.md 62.19.
-    if rules_hooks.permits(rules_hooks.POINT_MOVEMENT_WORMHOLE_LAWS_IMMUNE, state, player_id):
-        return False
-    blocked = rules_hooks.forbidden(
-        rules_hooks.POINT_MOVEMENT_WORMHOLES_BLOCKED, state, player_id,
-        {"position": a, "neighbor": b},
-    )
+    ctx = {"position": a, "neighbor": b}
+    blocked = {t.upper() for t in rules_hooks.forbidden(
+        rules_hooks.POINT_MOVEMENT_WORMHOLES_BLOCKED, state, player_id, ctx
+    )}
+    # ... which covers alpha and beta only: Sever still stops its other wormholes (62.28).
+    if blocked and rules_hooks.permits(
+        rules_hooks.POINT_MOVEMENT_WORMHOLE_LAWS_IMMUNE, state, player_id
+    ):
+        blocked -= {"ALPHA", "BETA"}
+    # Sundered (RULES.md 62.28): types the player's own ships cannot move through.
+    blocked |= {t.upper() for t in rules_hooks.forbidden(
+        rules_hooks.POINT_MOVEMENT_WORMHOLES_UNUSABLE, state, player_id, ctx
+    )}
     if not blocked:
         return False
     shared = {
         t for t in _WORMHOLE_TYPES
         if a in grid.wormhole_positions(t) and b in grid.wormhole_positions(t)
     }
-    return bool(shared) and shared <= {t.upper() for t in blocked}
+    if not shared or not shared <= blocked:
+        return False
+    # Systems also adjacent through linked types (Wormhole Reconstruction), not through the
+    # shared wormhole: that link is an effect, not a wormhole (F_rebellion sundered 4).
+    return not any(
+        not shared & group
+        and any(a in grid.wormhole_positions(t) for t in group)
+        and any(b in grid.wormhole_positions(t) for t in group)
+        for group in grid.linked_wormholes
+    )
 
 
 def _neighbors_for_move(

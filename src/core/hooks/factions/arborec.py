@@ -15,13 +15,13 @@ from src.core import (
     board_graph,
     command_tokens,
     cooperative,
-    entropic_scar,
     faction_components,
     faction_units,
     leaders,
     production,
     promissory_play,
     rules_hooks,
+    unit_abilities,
     unit_ops,
 )
 from src.core import offer_inputs as oi
@@ -136,7 +136,7 @@ def mitosis_inputs(
     if _has_mech_option(state, player_id):
         for position, system in sorted(state.systems.items()):
             # „replace 1 of your infantry” - każda piechota: na planecie albo w przestrzeni.
-            if entropic_scar.unit_abilities_blocked(state, position, registry):
+            if unit_abilities.blocked(state, player_id, position, registry):
                 continue  # DEPLOY nie działa w bliźnie entropicznej (RULES.md 1.5)
             for zone in [_SPACE, *sorted(system.planet_units)]:
                 if unit_ops.count_in_zone(system, zone, player_id, "infantry") <= 0:
@@ -166,8 +166,8 @@ def mitosis(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     if system is None or not planet:
         raise ValueError("Choose where Mitosis places the unit.")
     if kind == "mech":
-        if entropic_scar.unit_abilities_blocked(state, position):
-            raise ValueError("DEPLOY cannot be used in an entropic scar.")
+        if unit_abilities.blocked(state, player_id, position):
+            raise ValueError("DEPLOY cannot be used in that system.")
         if unit_ops.count_in_zone(system, planet, player_id, "infantry") <= 0:
             raise ValueError("Choose your infantry (on a planet or in a space area).")
         unit_ops.remove_units(state, system, planet, player_id, "infantry", 1, UnitCause.REMOVED)

@@ -114,17 +114,17 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 | `combat.round` · start | 16 | 0 |  |
 | `combat` · start | 13 | 0 |  |
 | `turn` · start | 11 | 1 | Neural Parasite (Obsidian) |
-| `production.units_produced` · when | 9 | 2 | "A Tall Stranger", Homesick Phantom |
+| `production.units_produced` · when | 11 | 0 |  |
 | `tactical.ships_moved` · after | 10 | 1 | Call of the Void |
 | `agenda.revealed` · when | 10 | 0 |  |
 | `component.gained` · when | 9 | 1 | Planesplitter (Firmament) |
 | `any_time` · any | 6 | 2 | Aroz Hollow, Captain Aroz |
 | `combat.hits_assigned` · before | 8 | 0 |  |
 | `production.used` · when | 8 | 0 |  |
-| `unit.destroyed` · when | 3 | 4 | ???\_NULL\_REFERENCE\_???, F.S.S. Orlando, Subatomic Splicer, Vos Hollow |
-| `tactical.system_activated` · when | 5 | 1 | Incursion |
+| `unit.destroyed` · when | 4 | 3 | ???\_NULL\_REFERENCE\_???, F.S.S. Orlando, Vos Hollow |
+| `tactical.system_activated` · when | 6 | 0 |  |
 | `combat.won` · after | 5 | 0 |  |
-| `combat` · end | 2 | 3 | "Total Mystery", Ahk Siever, Exile II |
+| `combat` · end | 5 | 0 |  |
 | `phase` · during [phase=action] | 4 | 1 | Data Skimmer |
 | `phase` · start [phase=status] | 3 | 2 | Neural Parasite (Firmament), The Reaping |
 | `turn` · end | 5 | 0 |  |
@@ -153,7 +153,7 @@ Komponenty z oknem (reakcja / przy zdobyciu) wg okna: ✅ = ma kanał do gracza,
 | `combat.roll` · before | 2 | 0 |  |
 | `component.action` · after | 2 | 0 |  |
 | `economy.commodities_replenished` · when | 1 | 1 | Age of Commerce |
-| `game.setup` · when | 1 | 1 | The Sorrow |
+| `game.setup` · when | 2 | 0 |  |
 | `objective.scored` · when | 1 | 1 | Plots Within Plots |
 | `phase` · end [phase=status] | 2 | 0 |  |
 | `phase` · start [phase=agenda] | 2 | 0 |  |

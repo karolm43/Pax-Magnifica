@@ -341,6 +341,98 @@
   }
 }
 
+/* Breach (Crimson Rebellion, RULES.md 62.28): a tall burning rift with a black core that gapes
+   around the ship, spits embers and slams shut - redder and wider than a Fracture tear. */
+.breachIn,
+.breachOut {
+  width: 150px;
+  height: 190px;
+  margin: -95px 0 0 -75px;
+  border-radius: 0;
+}
+
+.breachIn::before,
+.breachOut::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse,
+    rgba(255, 226, 210, 0.75),
+    rgba(226, 46, 62, 0.6) 35%,
+    rgba(120, 10, 30, 0.25) 60%,
+    transparent 72%
+  );
+  filter: blur(6px);
+}
+
+.breachIn::after,
+.breachOut::after {
+  content: "";
+  position: absolute;
+  inset: 4% 22%;
+  background: radial-gradient(
+    ellipse,
+    rgba(10, 0, 6, 1) 0 30%,
+    rgba(226, 46, 62, 1) 52%,
+    rgba(255, 226, 210, 1) 68%
+  );
+  clip-path: polygon(
+    50% 0%, 60% 18%, 74% 24%, 68% 42%, 86% 52%, 66% 64%, 70% 82%, 50% 100%,
+    38% 84%, 26% 78%, 34% 60%, 14% 48%, 32% 38%, 28% 20%
+  );
+}
+
+.breachIn {
+  animation-name: breachIn;
+  animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+.breachOut {
+  animation-name: breachOut;
+  animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+@keyframes breachIn {
+  0% {
+    opacity: 0;
+    transform: rotate(8deg) scale(0.05, 0.5);
+  }
+  30%,
+  55% {
+    opacity: 1;
+    transform: rotate(0deg) scale(1.1, 1);
+  }
+  70% {
+    opacity: 1;
+    transform: rotate(-4deg) scale(1.4, 1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(-8deg) scale(0.02, 1);
+  }
+}
+
+@keyframes breachOut {
+  0% {
+    opacity: 0;
+    transform: rotate(-8deg) scale(0.05, 0.5);
+  }
+  25% {
+    opacity: 1;
+    transform: rotate(0deg) scale(1.5, 1.1);
+  }
+  60% {
+    opacity: 0.9;
+    transform: rotate(3deg) scale(0.9, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(8deg) scale(0.02, 1);
+  }
+}
+
 /* Asteroid field: rocks tumble in, strike the ship's Antimass Deflectors and are flung away
    from the hull - a ring of rocks drifting outward under a cyan ripple of the field. */
 .asteroidDust {

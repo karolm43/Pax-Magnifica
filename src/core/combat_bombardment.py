@@ -21,13 +21,13 @@ from collections.abc import Mapping
 from typing import Any
 
 from src.core import (
-    entropic_scar,
     extra_dice,
     galvanize,
     invasion,
     invasion_bombard,
     rules_hooks,
     triggers,
+    unit_abilities,
 )
 from src.core.dice import DIE_SIDES, count_hits, next_rng
 from src.core.game_events import GameEvent, Moment
@@ -69,7 +69,7 @@ def groups(state: GameState, registry: StaticDataRegistry, player_id: str) -> li
     """Jednostki gracza z Bombardment w aktywnym systemie walki: statki + siły naziemne
     bombardujące „jak statek”, które nie walczą na planecie tej walki."""
     combat = ground_combat(state)
-    if combat is None or entropic_scar.unit_abilities_blocked(state, combat.position, registry):
+    if combat is None or unit_abilities.blocked(state, player_id, combat.position, registry):
         return []  # Entropic Scar: brak BOMBARDMENT w bliźnie (RULES.md 1.5)
     system = state.systems[combat.position]
     units = {

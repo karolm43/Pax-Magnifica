@@ -144,6 +144,22 @@ describe("buildMapReplayPlan with a live move", () => {
     expect(kinds).not.toContain("wormholeIn");
   });
 
+  it("crosses active breaches through their own rift, never a wormhole gate", () => {
+    const plan = buildMapReplayPlan(
+      line({ "202": [unit("ca", 1)] }),
+      line({ "000": [unit("ca", 1)] }),
+      {
+        liveMove: move({ route: ["202", "000"], hops: ["breach"] }),
+        activeFaction: "sol",
+      },
+    );
+    expect(moved(plan)?.flightPath?.some((leg) => leg.kind === "breach")).toBe(true);
+    const kinds = plan.flightEffects.map((e) => e.kind);
+    expect(kinds).toEqual(expect.arrayContaining(["breachIn", "breachOut"]));
+    expect(kinds).not.toContain("wormholeIn");
+    expect(kinds).not.toContain("portalIn");
+  });
+
   it("marks asteroid fields and supernovas on the route", () => {
     const plan = buildMapReplayPlan(
       line({ "202": [unit("ca", 1)] }),

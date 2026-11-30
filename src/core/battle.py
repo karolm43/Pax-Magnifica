@@ -29,6 +29,7 @@ from src.core import (
     ship_roles,
     timing,
     triggers,
+    unit_abilities,
     unit_ops,
     unit_states,
 )
@@ -585,7 +586,10 @@ def resolve_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -
             entry = _roll_entry(unit, dice, unit.champion_afb_hits_on, hits, modifier=0)
             entry["name"] = _champion_name(unit)
             entries.append(entry)
-        if pid in combat.afb_extra:
+        # Quietus shuts down granted unit abilities too (R_abilities notes/12.1, 62.28).
+        if pid in combat.afb_extra and not unit_abilities.lost(
+            new_state, pid, combat.position
+        ):
             # AFB nadany komponentem (Metali Void Armaments): gracz zgodził się go użyć w ofercie
             # na starcie walki; hook podaje próg i liczbę kości.
             grants = rules_hooks.forbidden(rules_hooks.POINT_COMBAT_AFB_GRANTED, state, pid)

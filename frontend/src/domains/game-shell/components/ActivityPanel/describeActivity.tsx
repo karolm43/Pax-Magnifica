@@ -45,7 +45,7 @@ import { getLeaderById } from "@/entities/lookup/leaders";
 import { promissoryNotes } from "@/entities/data/promissoryNotes";
 import { Named } from "./Named";
 import { isCreussWormholeToken, wormholeTokenName } from "@/entities/lookup/wormholeTokens";
-import { tetherBorder } from "../KeyMoments/keyMoments";
+import { SEVER_TOKEN, tetherBorder } from "../KeyMoments/keyMoments";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
 import { getStrategyCardByInitiative } from "@/entities/lookup/strategyCards";
 
@@ -1181,6 +1181,23 @@ function describeFact(
           ),
         };
       }
+      // Sever (Crimson Rebellion note, RULES.md 62.28): the token lies in a system.
+      if (fact.value === SEVER_TOKEN && fact.position) {
+        const where = fact.position;
+        const system = (
+          <Named kind="system" id={where} name={ctx.systemName(where)} systemText={ctx.systemHint(where)} />
+        );
+        return {
+          key,
+          tone: "info",
+          text:
+            fact.type === "faction_token" ? (
+              <>Sever token placed in {system}: its wormholes have no effect during movement</>
+            ) : (
+              <>Sever token removed from {system}</>
+            ),
+        };
+      }
       // Żetony frakcji na mapie (sleeper Titans, RULES.md 61.6): detail = planeta albo "space".
       const where = fact.detail ?? "";
       const kind = prettifyId(fact.value ?? "token");
@@ -1381,6 +1398,64 @@ function describeFact(
         ),
       };
     }
+    case "breach_placed":
+    case "breach_flipped":
+    case "breach_removed": {
+      // Crimson Rebellion (RULES.md 62.28): `value` = the side (after a flip: the new one).
+      const where = fact.position ?? "";
+      const count = delta || 1;
+      const active = fact.value === "active";
+      const breach = count > 1 ? "breaches" : "breach";
+      const system = (
+        <Named kind="system" id={where} name={ctx.systemName(where)} systemText={ctx.systemHint(where)} />
+      );
+      return {
+        key,
+        tone: "info",
+        text:
+          fact.type === "breach_flipped" ? (
+            <>
+              {count} {breach} in {system} became {active ? "active" : "inactive"}
+            </>
+          ) : (
+            <>
+              {count} {active ? "active" : "inactive"} {breach}{" "}
+              {fact.type === "breach_placed" ? "placed in" : "removed from"} {system}
+            </>
+          ),
+      };
+    }
+    case "sundered": {
+      // Sundered: units that moved or were placed into Ahk Creuxx were destroyed at once.
+      const where = fact.position ?? "";
+      const count = delta || 1;
+      return {
+        key,
+        tone: "bad",
+        text: (
+          <>
+            {prefix}
+            {count} {count === 1 ? "unit" : "units"} destroyed by Sundered in{" "}
+            <Named kind="system" id={where} name={ctx.systemName(where)} systemText={ctx.systemHint(where)} />
+          </>
+        ),
+      };
+    }
+    case "crimson_swap": {
+      // Ahk Ravin: two ships of this player traded places (a swap, not a move).
+      const system = (position: string) => (
+        <Named kind="system" id={position} name={ctx.systemName(position)} systemText={ctx.systemHint(position)} />
+      );
+      return {
+        key,
+        tone: "info",
+        text: (
+          <>
+            {prefix}swapped ships between {system(fact.value ?? "")} and {system(fact.detail ?? "")}
+          </>
+        ),
+      };
+    }
     case "planet_destroyed": {
       // Stellar Converter / The Silver Flame: the destroyed planet token lies there now.
       const planet = fact.value ?? "";
@@ -1451,6 +1526,8 @@ function describeFact(
       const route = fact.route ?? [];
       const via = route.slice(1, -1);
       const jumped = (fact.hops ?? []).some((hop) => hop !== "lane");
+      // Breaches are not wormholes (F_rebellion incursion/1).
+      const breached = (fact.hops ?? []).some((hop) => hop === "breach");
       if (via.length === 0 && !jumped) return null;
       return {
         key,
@@ -1468,7 +1545,7 @@ function describeFact(
                 ))}
               </>
             )}
-            {jumped && <>{via.length > 0 ? ", " : ""}through a wormhole</>}
+            {jumped && <>{via.length > 0 ? ", " : ""}{breached ? "through a breach" : "through a wormhole"}</>}
           </>
         ),
       };

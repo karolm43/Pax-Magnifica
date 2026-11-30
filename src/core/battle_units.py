@@ -10,9 +10,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from src.core import (
-    entropic_scar,
     rules_hooks,
     ship_roles,
+    unit_abilities,
     unit_states,
 )
 from src.core.combat import resolve_unit_variant
@@ -165,7 +165,8 @@ def combat_units(
         else 0
     )
     # Entropic Scar (RULES.md 1.5): w bliźnie żadna zdolność jednostek (tu AFB) nie działa.
-    scar = entropic_scar.unit_abilities_blocked(state, position, registry)
+    # Quietus (RULES.md 62.28): other players' units may have lost theirs - no AFB either.
+    scar = unit_abilities.blocked(state, player_id, position, registry)
     as_ships = (
         ship_roles.space_ground_variants(state, registry, player_id, position)
         if kind == "space" else {}
@@ -390,7 +391,7 @@ def hit_shields(
     types = rules_hooks.forbidden(
         rules_hooks.POINT_COMBAT_HIT_SHIELDS, state, player_id, {"position": combat.position}
     )
-    if not types or entropic_scar.unit_abilities_blocked(state, combat.position, registry):
+    if not types or unit_abilities.blocked(state, player_id, combat.position, registry):
         return []
     system = state.systems.get(combat.position)
     own = system.space_units.get(player_id, {}) if system is not None else {}
@@ -440,8 +441,8 @@ def sustain_denied(state: GameState, player_id: str, position: str, zone: str) -
     systemie, Moll Terminus: siły naziemne na planecie — RULES.md 62.8). Jedno miejsce dla walki,
     Space Cannon i inwazji (wszystkie biorą jednostki z ``combat_units``).
     """
-    if entropic_scar.unit_abilities_blocked(state, position):
-        return True  # Entropic Scar: SUSTAIN DAMAGE to zdolność jednostki (RULES.md 1.5)
+    if unit_abilities.blocked(state, player_id, position):
+        return True  # Entropic Scar (RULES.md 1.5) or Quietus (62.28): SUSTAIN DAMAGE is lost
     ctx = {"victim": player_id, "position": position, "zone": zone}
     return any(
         rules_hooks.permits(rules_hooks.POINT_COMBAT_SUSTAIN_DENIED, state, other, ctx)

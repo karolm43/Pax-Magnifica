@@ -87,8 +87,6 @@ POINT_SPACE_CANNON_EXTRA_DICE = "space_cannon.extra_dice"
 # Bombardment: dodatkowe kości dla JEDNEJ jednostki przy jednym użyciu (Plasma Scoring).
 POINT_BOMBARDMENT_EXTRA_DICE = "bombardment.extra_dice"
 
-# Bombardment: statki niefighterowe BEZ własnego Bombardment zyskują go (Blitz: BOMBARDMENT 6).
-# Hook FORBID użyty jako „zbiór wartości": zwraca napisy z progiem trafienia (np. {"6"}); silnik
 # MODIFY -> galvanize tokens the hook owner owns (Galvanize: the Last Bastion's 7 tokens - they are
 # placed from its reinforcements, RULES.md 62.27; ``core/galvanize.supply_left``).
 POINT_GALVANIZE_TOKENS = "galvanize.tokens"
@@ -105,6 +103,8 @@ POINT_ACTION_CARD_SABOTAGE_IMMUNE = "action_cards.sabotage_immune"
 # and Tuck, RULES.md 62.27): faction technologies (X/Y) and the faction sheet (Z).
 POINT_TECHNOLOGY_ASSIMILATOR_PROTECTED = "technology.assimilator_protected"
 
+# Bombardment: statki niefighterowe BEZ własnego Bombardment zyskują go (Blitz: BOMBARDMENT 6).
+# Hook FORBID użyty jako „zbiór wartości": zwraca napisy z progiem trafienia (np. {"6"}); silnik
 # bierze najniższy próg (pytamy atakującego).
 POINT_BOMBARDMENT_GRANTED = "bombardment.granted_hits_on"
 
@@ -486,6 +486,20 @@ POINT_PAYMENT_TRADE_GOODS_SPENT = "payment.trade_goods_spent"
 # PERSISTENT -> the agenda is discarded without effect (Deadly Plot - ``agenda_phase.void_agenda``;
 # ctx: agenda) before its predictions expire (Operation Archon still pays, F_keleres odlynn 3).
 POINT_AGENDA_VOIDED = "agenda.voided"
+# MODIFY -> breach tokens the player owns (Incursion - ``core/breaches.tokens_owned``, 62.28).
+POINT_BREACH_TOKENS = "breaches.tokens"
+# FORBID -> wormhole types the player's own ships cannot move or retreat THROUGH (Sundered: all but
+# epsilon). Unlike ``movement.wormholes_blocked`` the wormholes themselves keep working.
+POINT_MOVEMENT_WORMHOLES_UNUSABLE = "movement.wormholes_unusable"
+# FORBID -> systems where units of ``ctx["owner"]`` are destroyed as soon as they move or are
+# placed there (Sundered: Ahk Creuxx) - the ONE reader is ``unit_ops.destroy_intruders``.
+POINT_UNITS_DESTROYED_IN = "units.destroyed_in"
+# PERMIT -> the units of ``ctx["victim"]`` in ``ctx["position"]`` lose all their unit abilities;
+# asked about every OTHER player (Quietus) - the ONE reader is ``core/unit_abilities.lost``.
+POINT_UNIT_ABILITIES_LOST = "units.abilities_lost"
+# PERMIT -> the player can DEPLOY units straight from reinforcements in the Commit Ground Forces
+# step, so the invasion opens even with nothing to land (Revenant; ctx: ``position``).
+POINT_INVASION_DEPLOY_COMMIT = "invasion.deploy_commit"
 SOURCE_FACTION = "faction"
 SOURCE_TECHNOLOGY = "technology"
 SOURCE_AGENDA = "agenda"  # prawo w grze (decks.agenda_laws) - obowiązuje KAŻDEGO gracza

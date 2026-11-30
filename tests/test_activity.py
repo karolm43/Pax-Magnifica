@@ -894,3 +894,53 @@ def test_deck_reshuffle_is_reported() -> None:
     assert [(f.type, f.value) for f in facts if f.type == "deck_reshuffled"] == [
         ("deck_reshuffled", "relic")
     ]
+
+
+def test_crimson_facts_breaches_sundered_swap() -> None:
+    """Crimson Rebellion (RULES.md 62.28): breach placed / flipped / removed, destroyed
+    intruders and Ahk Ravin's swap - each with the systems the board effects aim at."""
+    from src.core import active_effects, activity, breaches, unit_ops
+    from src.core.game_events import Duration
+    from src.core.game_state import GameState, PlayerState, SystemState
+
+    before = GameState(
+        players={"p1": PlayerState(player_id="p1"), "p2": PlayerState(player_id="p2")},
+        systems={
+            "101": SystemState(position="101", system_id="26", breaches_inactive=1),
+            "102": SystemState(position="102", system_id="20", breaches_active=1),
+        },
+    )
+
+    def facts(after: GameState) -> list[tuple[str, str | None, str | None, int | None]]:
+        return [
+            (f.type, f.value, f.position, f.delta)
+            for f in activity._breach_facts(before, after)
+        ]
+
+    flipped = before.clone()
+    breaches.flip(flipped, "101", breaches.INACTIVE)
+    assert facts(flipped) == [("breach_flipped", "active", "101", 1)]
+    changed = before.clone()
+    breaches.remove(changed, "102", breaches.ACTIVE)
+    changed.systems["103"] = SystemState(position="103", system_id="22", breaches_inactive=2)
+    assert facts(changed) == [
+        ("breach_removed", "active", "102", 1), ("breach_placed", "inactive", "103", 2),
+    ]
+    assert facts(before.clone()) == []
+    effects = before.clone()
+    active_effects.add_effect(
+        effects, unit_ops.INTRUDERS_DESTROYED, Duration.TURN,
+        data={"position": "101", "victim": "p2", "count": 3, "silent": True},
+    )
+    active_effects.add_effect(
+        effects, activity.SWAP_EFFECT, Duration.TURN, owner="p2",
+        data={"areas": {"101": "crimson_swap_a", "102": "crimson_swap_b"}, "silent": True},
+    )
+    found = {f.type: f for f in activity._breach_facts(before, effects)}
+    assert (found["sundered"].player_id, found["sundered"].position) == ("p2", "101")
+    assert found["sundered"].delta == 3
+    assert (found["crimson_swap"].value, found["crimson_swap"].detail) == ("101", "102")
+    # The effect keys in ``activity`` and the faction module are the same.
+    from src.core.hooks.factions import crimson
+
+    assert crimson.SWAP_AREAS == activity.SWAP_EFFECT

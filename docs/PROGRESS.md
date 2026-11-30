@@ -4,9 +4,9 @@ This file tracks work status between sessions. Updated at the end of every block
 Older, completed blocks (Phase 1 → B17 Nekro, 2026-11-28) are in `PROGRESS_ARCHIWUM.md` (read selectively).
 
 > **Current stage:** E8 (REFEREE engine) + hooks: action cards (143/143), relics (23/23 active), general technologies (33/33),
-> objectives (80/80), strategy cards (8/8), official agendas (50/50) ✅; **25/30 factions** done (Waves 1–2 ✅, Wave 3: I1 Capture + Cabal + Titans + I2 tokens 🔧 + I3 adjacency + Creuss + Empyrean + Nomad + Yssaril + Mahact + Nekro + Keleres, Wave 4: I4 Coexistence ✅);
+> objectives (80/80), strategy cards (8/8), official agendas (50/50) ✅; **28/30 factions** done (Waves 1–2 ✅, Wave 3: I1 Capture + Cabal + Titans + I2 tokens 🔧 + I3 adjacency + Creuss + Empyrean + Nomad + Yssaril + Mahact + Nekro + Keleres, Wave 4: I4 Coexistence + Deepwrought + Last Bastion + Crimson Rebellion ✅);
 > **bot:** B0–B1, B3 ✅, B2 core, next B4 (arena) / B5 (`docs/bot/PLAN.md`).
-> Coverage status: `POKRYCIE_HOOKOW.md` (generated, **501 hooks**). Rules: `RULES.md` 29, 43, 53, 65.
+> Coverage status: `POKRYCIE_HOOKOW.md` (generated, **650 hooks**). Rules: `RULES.md` 29, 43, 53, 65.
 
 ## Engine Stage Status
 
@@ -20,44 +20,24 @@ Older, completed blocks (Phase 1 → B17 Nekro, 2026-11-28) are in `PROGRESS_ARC
 | S | Strategy cards 1–8: primary + secondary (`core/strategy_cards/`) | ✅ completed |
 | E8 | REFEREE engine: rule validation + timing windows (T1–T9 + reaction pacing, AFK decay, component mutes) | 🔧 in progress (0 open ruling gaps, 0 unemitted discrete events) |
 | C | Central points C1–C9 (architecture guard) | ✅ completed |
-| H1–H3 | Hooks: registry, MODIFY/PERMIT/FORBID points, coverage report (454 hooks) | ✅ completed |
+| H1–H3 | Hooks: registry, MODIFY/PERMIT/FORBID points, coverage report (650 hooks) | ✅ completed |
 | H1b | Reactions with rewind: hold-play (Sabotage) + hold-rewind (HOLD) | ✅ (RULES.md 53.6, 53.7) |
 | H4 | Action cards: ACTION + window reactions + drag-from-hand | ✅ 143/143 |
 | — | Relics (23/23 active), general technologies (33/33), objectives (80/80 automatic) | ✅ |
 | E6 | Agenda phase (voting, tie-breaking, laws); agenda effects | ✅ full phase + official deck effects (50/50); ⬜ Absol (13+60) |
-| H5 | Factions: abilities, leaders, PNs, breakthroughs, faction techs | 🔧 **18/30 factions** (Waves 1–2 ✅, Cabal, Titans; techs 72/102, leaders 54/102, abilities 38/73, PNs 23/40, breakthroughs 18/31, units 46/90); ⬜ 12 factions |
+| H5 | Factions: abilities, leaders, PNs, breakthroughs, faction techs | 🔧 **28/30 factions** (Waves 1–3 ✅, Wave 4: B22–B24 ✅; techs 92/102, leaders 91/102, abilities 66/73, PNs 36/40, breakthroughs 28/31, units 72/90); ⬜ Ral Nel, Firmament/Obsidian |
 | — | Exploration cards & Galactic Events (0/20) | ✅ Exploration (77/80 + 3 manual); ⏸️ Galactic Events (0/20, deferred) |
 | N | Network: N0 `actor_id` ✅, N1 tokens ✅, N2 projection ✅, N3 saves ✅, N5 part 1 ✅, N4 per-game lock ✅ | ✅ |
 | QA | pytest-xdist/testmon, ruff, mypy --strict, E2E Playwright (solo + host/guest), ruling coverage guard | ✅ |
 
 **Next steps (order):**
-1. **Remaining factions (4):** Crimson Rebellion, Ral Nel, Firmament/Obsidian (Wave 4).
+1. **Remaining factions:** Ral Nel, Firmament/Obsidian (Wave 4).
 2. **AI Bot (`docs/bot/PLAN.md`):** B4 (`arena`) → B5 (`legal_actions` for tactical action, combat, action cards) → B6 (`fast` state) → algorithms (evaluation, combat MC, RHEA).
 3. **Gaps & audit:** ruling debt (`tests/rulings_debt.json`); `rulings_status.json` has 0 `gap` entries and `OKNA_CZASOWE.md` 0 unemitted discrete events (2026-11-30).
 4. **Deferred (user decision 2026-11-27 — not doing for now):** Galactic Events (0/20), Absol agendas (13+60), general binding deals, hyperlanes, global `cannot` arbitration / interleaved `REACTION` offers.
 
 > Full history of completed blocks with details: `PROGRESS_ARCHIWUM.md`.
 
-
-## Contradictions with tirules, batch 2: exploration, combat, relics, elimination (2026-11-29)
-
-- Several planets gained in one Establish Control: gained ONE AT A TIME in the player's order, each explored before the
-  next (`ExplorationState.pending_gain`, R_exploration rules-reference; R46).
-- Multiverse Shift: the player picks the order of frontier explorations on the map (`frontier_order` decision; R62).
-- Classified Document Leaks: R51 entry updated (scoring path landed in batch 1).
-- Crash Landing: the landed ground force coexists by choice — no automatic ground combat (`coexistence.choose`; R53).
-- The Silver Flame: the home system TILE is purged (`tile_swap.purge_tile`, `GameState.purged_systems`; R59).
-- The Alastor: ground forces on planets may participate and stay on their planets
-  (`ActiveCombat.ground_on_planets_as_ships`, spread combat groups; R62).
-- Elimination is checked after every game step in every phase (`step_settle` → `elimination.settle`; R66).
-- Benediction: fixed `target` used before assignment in the capacity check (Mahact hero).
-
-## Contradictions with tirules, batch 3: hyperlanes (2026-11-29)
-
-- `HexGrid.build_edges` follows hyperlane lanes (AsyncTI4 `hyperlanes.properties`, `core/hyperlanes.py`): systems
-  joined across one or more hyperlane tiles are adjacent for all purposes (edge kind `hyperlane`); hyperlane tiles have
-  no edges of their own, and a side touching one is not the board edge (R02, R_hyperlanes). `R_hyperlanes` left the rulings debt.
-- Tests: `tests/rulings_general/test_rulings_hyperlanes.py`.
 
 ## Contradictions with tirules, batch 4: reaction timing (2026-11-29)
 
@@ -467,3 +447,26 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
 - **UI:** one `CommoditiesSwitch` in every payment window; forms use the declared choice.
 - **Tests:** `test_keleres.py`, `test_flows_keleres.py` (API), `PaymentPicker.commodities.test.tsx`. New API fields -
   restart the backend.
+
+## B24 Crimson Rebellion (2026-11-30, RULES.md 62.28)
+
+- **Breaches (central, `core/breaches.py`):** `SystemState.breaches_active` / `breaches_inactive` (several per
+  system), supply 7; an empty supply takes an inactive one. Active breaches are edges of the map graph for everyone
+  (`HexGrid.sync_breaches`, kind `breach`) and outlive the Rebellion.
+- **New points:** `breaches.tokens`, `movement.wormholes_unusable` + `units.destroyed_in` (Sundered: units are
+  destroyed inside `unit_ops`, before any control change; sweep in `step_settle`), `units.abilities_lost`
+  (Quietus, one reader `core/unit_abilities.py`), `invasion.deploy_commit` + `invasion.apply_deploy_commit`
+  (Revenant, `window_use(reserve=True)`), `ProductionGrant.type_limits` (Subatomic Splicer),
+  `PlayerState.hero_ships` (Homesick Phantom). The Rebellion starts with its breakthrough and the Fracture roll.
+- **Fixes on the way:** `tests/rulings.py` had no file for `crimson`, so its contract silently skipped all 34
+  rulings. R_abilities notes 12 / 12.1 (status entries removed, now tests): granted or used unit abilities are shut
+  down too (Void Armaments, Lightrail Ordnance, Geoform Titans, Custodian's Favour, planet PRODUCTION, Proxima).
+  Touching systems that share a wormhole were blocked by wormhole laws (`HexGrid.linked_without_wormhole`).
+- **UI:** breach / sever tokens on the map, `breachTokensReinf`, ships on the hero card (`heroShips`); Activity
+  facts `breach_placed` / `breach_flipped` / `breach_removed` / `sundered` / `crimson_swap`; board FX `fragment`
+  (hero), `breach` (4 stages), `mirrorswap`, `sundered`, `sever` (`CrimsonFxMarks.tsx`); flight leg `breach`.
+- **Tests:** `test_crimson.py` (every F_rebellion ruling + card sentence), `test_flows_crimson.py`,
+  `test_activity.py`, frontend `crimsonFx`, `CrimsonFxMarks`, `describeActivity.crimson`, flight tests.
+- ⚠️ Assumptions to confirm (RULES.md 62.28): several breaches = the player picks which to flip; Ahk Ravin needs two
+  different systems; neutral units count for the Ahk Siever unlock; a replaced / purged tile returns its breaches.
+  New state and API fields - restart the backend.

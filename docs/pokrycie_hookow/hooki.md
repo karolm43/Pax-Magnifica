@@ -4,7 +4,7 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 
 ## 1. Registered hooks
 
-Total: **626**. Description = first line of the hook function's docstring.
+Total: **650**. Description = first line of the hook function's docstring.
 
 | Hook point | Kind | Source | Component | What it does |
 |---|---|---|---|---|
@@ -42,6 +42,7 @@ Total: **626**. Description = first line of the hook function's docstring.
 | `bombardment.ground_units` | FORBID | unit:l1z1x_mech | units:l1z1x_mech | Annihilator: While not participating in ground combat, this unit can use its BOMBARDMENT |
 | `bombardment.ignores_planetary_shield` | PERMIT | leader:l1z1xcommander | leaders:l1z1xcommander | 2RAM: At any time: Units that have PLANETARY SHIELD do not prevent you from using |
 | `bombardment.roll_modifier` | MODIFY | effect:action_cards:bunker | — | — |
+| `breaches.tokens` | MODIFY | faction:crimson | abilities:incursion | The breach tokens come from the Rebellion's reinforcements (``core/breaches``); systems |
 | `breakthrough.fracture_no_roll` | PERMIT | breakthrough:cabalbt | breakthroughs:cabalbt | Al'raith Ix Ianovar: This breakthrough causes The Fracture to enter play without a roll, |
 | `capture.destroyed` | PERMIT | faction:cabal | abilities:devour | Devour: Capture your opponent's non-structure units that are destroyed during combat. |
 | `capture.destroyed` | PERMIT | unit:cabal_flagship | units:cabal_flagship | The Terror Between: Capture all other non-structure units that are destroyed in this |
@@ -200,6 +201,9 @@ Total: **626**. Description = first line of the hook function's docstring.
 | `event:combat.won:after` | TRIGGER | breakthrough:sardakkbt | breakthroughs:sardakkbt | N'orr Supremacy: After you win a combat, either gain 1 command token or research a unit |
 | `event:combat.won:after` | TRIGGER | technology:so | technologies:so | Salvage Operations: ... if you won the combat, you may also produce 1 ship in that system of |
 | `event:combat:end` | TRIGGER | faction:bastion | abilities:phoenixstandard | Phoenix Standard: At the end of combat: You may galvanize 1 of your units that |
+| `event:combat:end` | TRIGGER | unit:crimson_destroyer | units:crimson_destroyer | Exile I: At the end of any player's combat in this unit's system or an adjacent system, you |
+| `event:combat:end` | TRIGGER | unit:crimson_destroyer2 | technologies:exile2 | Exile II: At the end of any player's combat in this unit's system or up to 2 systems away, |
+| `event:combat:end` | TRIGGER | leader:crimsoncommander | leaders:crimsoncommander | Ahk Siever: At the end of a combat between any players: Gain 1 commodity or convert 1 of |
 | `event:combat:end` | TRIGGER | unit:naalu_flagship | — | After combat, return those units to the space area (tylko z planety tej walki; reszta - |
 | `event:combat:end` | TRIGGER | unit:naaz_mech | units:naaz_mech_space | Z-Grav Eidolon: At the end of a space battle in the active system, flip this card (mechy |
 | `event:combat:end` | TRIGGER | effect:promissory_notes:cavalry:ship | — | Return this card to the Nomad player at the end of the combat (also after a retreat). |
@@ -207,6 +211,7 @@ Total: **626**. Description = first line of the hook function's docstring.
 | `event:combat:end` | TRIGGER | unit:saar_spacedock2 | — | If this unit is blockaded, it is destroyed. |
 | `event:combat:end` | TRIGGER | technology:so | technologies:so | Salvage Operations: After you win or lose a space combat, gain 1 trade good (remis = nic, |
 | `event:combat:start` | TRIGGER | technology:asc | technologies:asc | Assault Cannon: na początku walki kosmicznej przeciwnik niszczy 1 swój statek niemyśliwski. |
+| `event:combat:start` | TRIGGER | leader:crimsonhero | leaders:crimsonhero | Homesick Phantom - Fragment Reality: At the start of a space combat, you may purge this |
 | `event:combat:start` | TRIGGER | technology:ds | technologies:ds | Dimensional Splicer: At the start of space combat in a system that contains a wormhole and 1 |
 | `event:combat:start` | TRIGGER | technology:ic | technologies:ic | Impulse Core: At the start of a space combat, you may destroy 1 of your cruisers or |
 | `event:combat:start` | TRIGGER | technology:md | technologies:md | Magen Defense Grid ΩΩ: na początku walki naziemnej na planecie z Twoją strukturą |
@@ -255,6 +260,9 @@ Total: **626**. Description = first line of the hook function's docstring.
 | `event:faction.ability_used:after` | TRIGGER | leader:arborecagent | leaders:arborecagent | Zamieniany statek nie jest niszczony, nowy nie jest produkowany (F_arborec). |
 | `event:faction.ability_used:after` | TRIGGER | faction:argent | abilities:raid_formation | Argent wybiera statki do uszkodzenia (wybrany uszkodzony statek - bez skutku, F_argent). |
 | `event:faction.ability_used:after` | TRIGGER | leader:argentagent | — | Gracz produkujący przenosi wyprodukowane siły naziemne na swoje planety (0 = zostają). |
+| `event:faction.ability_used:after` | TRIGGER | leader:crimsonagent | — | — |
+| `event:faction.ability_used:after` | TRIGGER | leader:crimsonagent | — | — |
+| `event:faction.ability_used:after` | TRIGGER | leader:crimsonagent | — | — |
 | `event:faction.ability_used:after` | TRIGGER | faction:deepwrought | — | — |
 | `event:faction.ability_used:after` | TRIGGER | faction:deepwrought | abilities:researchteam | — |
 | `event:faction.ability_used:after` | TRIGGER | rule:deepwrought:any_player | — | — |
@@ -304,20 +312,24 @@ Total: **626**. Description = first line of the hook function's docstring.
 | `event:faction.ability_used:after` | TRIGGER | breakthrough:yssarilbt | — | The allowed player uses Scheming; when they do, they may make a transaction with the |
 | `event:faction.ability_used:after` | TRIGGER | leader:yssarilcommander | — | Looking changes nothing; the decision only shows the cards to the Yssaril. |
 | `event:fracture.ingress_placed:after` | TRIGGER | breakthrough:cabalbt | breakthroughs:cabalbt | Oferta zaraz po rozłożeniu ingressów (ruling 1.2) - wykonuje :func:`move_ingress`. |
+| `event:game.setup:during` | TRIGGER | faction:crimson | — | The Rebellion gains its breakthrough as a starting component, which triggers a |
 | `event:game.setup:during` | TRIGGER | faction:deepwrought | — | Starting technologies (data: 2, no fixed list): researched one after the other at setup. |
 | `event:game.setup:during` | TRIGGER | faction:keleres | abilities:the_tribuni | The Tribunii (RULES.md 16a): after every other player gained their starting technologies, |
 | `event:game.setup:during` | TRIGGER | faction:mahact | abilities:hubris | Hubris: During setup, purge your "Alliance" promissory note. |
 | `event:game.setup:during` | TRIGGER | faction:nekro | — | User decision 2026-11-28 (RULES.md 62.24): the Nekro begins the game owning both Valefar |
+| `event:game.setup:when` | TRIGGER | faction:crimson | abilities:sorrow | The Sorrow: When you create the game board, place The Sorrow (tile 94) where your home |
 | `event:objective.revealed:after` | TRIGGER | relic:neuraloop | relics:neuraloop | Neuraloop: When a public objective is revealed, you may purge one of your relics to discard |
 | `event:objective.scored:after` | TRIGGER | breakthrough:yinbt | breakthroughs:yinbt | Yin Ascendant: ... or score a public objective, gain the alliance ability of a random, |
 | `event:phase:end` | TRIGGER | effect:agendas:checks:against | agendas:checks | — |
 | `event:phase:end` | TRIGGER | technology:bio | technologies:bio | Bioplasmosis: At the end of the status phase, you may remove any number of infantry from |
+| `event:phase:end` | TRIGGER | rule:breach_removal | abilities:incursion | Incursion: At the end of the status phase, any player with ships in a system that contains |
 | `event:phase:end` | TRIGGER | relic:emphidia | relics:emphidia | The Crown of Emphidia: At the end of the status phase, if you control the "Tomb of |
 | `event:phase:end` | TRIGGER | promissory:gift | promissory_notes:gift | Return this card to the Naalu player at the end of the status phase. |
 | `event:phase:end` | TRIGGER | agenda:minister_policy | agendas:minister_policy | — |
 | `event:phase:end` | TRIGGER | faction:naalu | abilities:telepathic | Telepathic: At the end of the strategy phase: Place the Naalu "0" token on your strategy |
 | `event:phase:end` | TRIGGER | leader:naaluhero | leaders:naaluhero | The Oracle — C-Radium Geometry: At the end of the status phase: You may force each other |
 | `event:phase:end` | TRIGGER | technology:qdn | technologies:qdn | Quantum Datahub Node: At the end of the strategy phase, you may spend 1 token from your |
+| `event:phase:end` | TRIGGER | promissory:sever | promissory_notes:sever | Remove the sever token and return this card to the Rebellion player at the end of the |
 | `event:phase:end` | TRIGGER | promissory:shareknowledge | promissory_notes:shareknowledge | — |
 | `event:phase:end` | TRIGGER | unit:sol_flagship | units:sol_flagship | Genesis: At the end of the status phase, place 1 infantry from your reinforcements in this |
 | `event:phase:start` | TRIGGER | effect:agendas:arms_reduction:against | agendas:arms_reduction | — |
@@ -364,11 +376,15 @@ Total: **626**. Description = first line of the hook function's docstring.
 | `event:player.passed:when` | TRIGGER | planet:ordinianc4 | planets:ordinianc4 | Hyperion: You may exhaust this card when you pass to draw 1 action card and gain 1 command token. |
 | `event:production.units_produced:after` | TRIGGER | leader:argentagent | leaders:argentagent | Trilossa Aun Mirik: When a player produces ground forces in a system: You may exhaust this |
 | `event:production.units_produced:after` | TRIGGER | breakthrough:bastionbt | breakthroughs:bastionbt | The Icon: When you produce ships, you may exhaust this card to place those ships in a system |
+| `event:production.units_produced:after` | TRIGGER | leader:crimsonhero | leaders:crimsonhero | Homesick Phantom: When you produce ships You may place any of those ships onto this card |
 | `event:production.units_produced:after` | TRIGGER | breakthrough:hacanbt | breakthroughs:hacanbt | Auto-Factories: When you produce 3 or more non-fighter ships, place 1 command token from your |
 | `event:production.units_produced:after` | TRIGGER | faction:muaat | unlocks:muaatcommander | Unlock: Produce a war sun. |
 | `event:production.units_produced:after` | TRIGGER | leader:saarcommander | leaders:saarcommander | Rowl Sarrig: When you produce fighters or infantry: You may place each of those units at |
 | `event:production.units_produced:after` | TRIGGER | technology:yso | technologies:yso | Yin Spinner Ω: After you produce units, place up to 2 infantry from your reinforcements on |
+| `event:production.used:after` | TRIGGER | effect:action_cards:war_machine | — | Applies to a single use of PRODUCTION. |
 | `event:production.used:after` | TRIGGER | technology:asn | technologies:asn | Agency Supply Network: When you resolve a unit's PRODUCTION ability, you may resolve |
+| `event:production.used:after` | TRIGGER | effect:leaders:hacanhero:free | — | Applies to a single use of PRODUCTION. |
+| `event:production.used:after` | TRIGGER | effect:leaders:winnuagent:cut | — | Applies to a single use of PRODUCTION. |
 | `event:production.used:after` | TRIGGER | agenda:prophecy | agendas:prophecy | — |
 | `event:production.used:after` | TRIGGER | technology:sar | technologies:sar | Self-Assembly Routines: po PRODUCTION wyczerp kartę, by postawić 1 mecha z rezerwy |
 | `event:strategy.action:after` | TRIGGER | agenda:minister_war | agendas:minister_war | — |
@@ -402,6 +418,7 @@ Total: **626**. Description = first line of the hook function's docstring.
 | `event:tactical.system_activated:after` | TRIGGER | technology:as | technologies:as | Aetherstream: After you or one of your neighbors activates a system that is adjacent to an |
 | `event:tactical.system_activated:after` | TRIGGER | promissory:blood_pact | promissory_notes:blood_pact | If you activate a system that contains 1 or more of the Empyrean player's units, return this |
 | `event:tactical.system_activated:after` | TRIGGER | promissory:convoys | promissory_notes:convoys | If you activate a system that contains 1 or more of the Hacan player's units, return this |
+| `event:tactical.system_activated:after` | TRIGGER | faction:crimson | abilities:incursion | Incursion: When you activate a system that contains a breach, you may flip that breach. |
 | `event:tactical.system_activated:after` | TRIGGER | promissory:dark_pact | promissory_notes:dark_pact | If you activate a system that contains 1 or more of the Empyrean player's units, return this |
 | `event:tactical.system_activated:after` | TRIGGER | unit:deepwrought_mech | units:deepwrought_mech | Eanautic: When another player activates this system, if this unit is coexisting, you may |
 | `event:tactical.system_activated:after` | TRIGGER | relic:dominusorb | relics:dominusorb | Dominus Orb: Before you move units during a tactical action, you may purge this card to |
@@ -481,6 +498,7 @@ Total: **626**. Description = first line of the hook function's docstring.
 | `event:unit.destroyed:after` | TRIGGER | unit:saar_spacedock2 | — | If this unit is blockaded, it is destroyed. |
 | `event:unit.destroyed:after` | TRIGGER | technology:sar | — | Self-Assembly Routines: po zniszczeniu Twojego mecha zdobywasz 1 TG (za każdego mecha; |
 | `event:unit.destroyed:after` | TRIGGER | technology:so2 | technologies:so2 | Infantry II / Spec Ops II: po zniszczeniu piechoty rzuć kością; przy progu+ jednostka |
+| `event:unit.destroyed:after` | TRIGGER | technology:subatomic | technologies:subatomic | Subatomic Splicer: When one of your ships is destroyed, you may produce a ship of the same |
 | `event:unit.destroyed:after` | TRIGGER | unit:yin_flagship | units:yin_flagship | Van Hauge: When this ship is destroyed, destroy all ships in this system. |
 | `event:unit.destroyed:after` | TRIGGER | leader:yinagent | leaders:yinagent | Brother Milor Ω: After a player's unit is destroyed during combat: You may exhaust this card |
 | `event:unit.placed:after` | TRIGGER | agenda:minister_industry | agendas:minister_industry | — |
@@ -501,6 +519,7 @@ Total: **626**. Description = first line of the hook function's docstring.
 | `info.peek` | FORBID | leader:naalucommander | leaders:naalucommander | M'aban: At any time: You may look at your neighbors' hands of promissory notes and the top |
 | `invasion.commit_blocked` | PERMIT | unit:keleres_mech | units:keleres_mech | The committer must be able to pay for EVERY planet of this commit. |
 | `invasion.commit_from_planets` | PERMIT | leader:sardakkcommander | — | F_norr: G'hom Sek'kus działa także bez statków w aktywnym systemie - inwazja otwiera |
+| `invasion.deploy_commit` | PERMIT | unit:crimson_mech | units:crimson_mech | ... even if you have no units in the system: the Commit Ground Forces step opens. |
 | `invasion.ground_force_types` | FORBID | unit:naalu_flagship | units:naalu_flagship | Matriarch: During an invasion in this system, you may commit fighters to planets as if they |
 | `invasion.skip_bombardment` | PERMIT | effect:leaders:sardakkhero | — | — |
 | `invasion.strips_planetary_shield` | PERMIT | unit:letnev_flagship | units:letnev_flagship | Arc Secundus: Other player's units in this system lose PLANETARY SHIELD. |
@@ -525,6 +544,7 @@ Total: **626**. Description = first line of the hook function's docstring.
 | `movement.move_value` | MODIFY | effect:action_cards:fs3 | — | — |
 | `movement.move_value` | MODIFY | effect:action_cards:fs4 | — | — |
 | `movement.move_value` | MODIFY | breakthrough:cabalbt | breakthroughs:cabalbt | Apply +1 to the MOVE value of each of your ships that start their movement in The |
+| `movement.move_value` | MODIFY | breakthrough:crimsonbt | breakthroughs:crimsonbt | Resonance Generator: During your tactical actions, apply +1 to the move value of each of |
 | `movement.move_value` | MODIFY | technology:gd | technologies:gd | Gravity Drive: po aktywacji +1 do wartości ruchu JEDNEGO statku w tej akcji. |
 | `movement.move_value` | MODIFY | faction:ghost | abilities:slipstream | Slipstream: During your tactical actions: Apply +1 to the move value of each of your ships |
 | `movement.move_value` | MODIFY | effect:planets:tempesta | planets:tempesta | Ionian Fuel Refinery: +1 do wartości ruchu JEDNEGO statku w tej akcji taktycznej. |
@@ -551,7 +571,9 @@ Total: **626**. Description = first line of the hook function's docstring.
 | `movement.unit_extra_adjacent` | FORBID | unit:nomad_flagship2 | units:nomad_flagship2 | You may treat this unit as if it were adjacent to systems that contain 1 or more of your |
 | `movement.wormhole_laws_immune` | PERMIT | faction:ghost | abilities:quantum_entanglement | Game effects cannot prevent you from using this ability (Enforced Travel Ban, Nexus |
 | `movement.wormholes_blocked` | FORBID | agenda:nexus | agendas:nexus | — |
+| `movement.wormholes_blocked` | FORBID | rule:sever_token | promissory_notes:sever | Wormholes in the sever token's system - all of them (sever/2) - have no effect during |
 | `movement.wormholes_blocked` | FORBID | agenda:travel_ban | agendas:travel_ban | — |
+| `movement.wormholes_unusable` | FORBID | faction:crimson | abilities:sundered | Sundered: You cannot use wormholes other than epsilon wormholes. |
 | `neighbors.extra` | FORBID | breakthrough:keleresbt | breakthroughs:keleresbt | You are neighbors with all players that have units or control planets in or adjacent to |
 | `objectives.ignore_home_control` | PERMIT | faction:saar | abilities:nomadic | Nomadic: You can score objectives even if you do not control the planets in your home |
 | `objectives.secret_limit` | MODIFY | relic:obsidian | relics:obsidian | The Obsidian: You can have 1 additional scored or unscored secret objective. |
@@ -627,6 +649,8 @@ Total: **626**. Description = first line of the hook function's docstring.
 | `turn.actions` | MODIFY | effect:agendas:minister_war:action | agendas:minister_war | — |
 | `turn.actions` | MODIFY | technology:fl | technologies:fl | Fleet Logistics: w swojej turze fazy akcji gracz wykonuje 2 akcje zamiast 1. |
 | `turn.actions` | MODIFY | effect:leaders:kelerescommander:actions | leaders:kelerescommander | — |
+| `units.abilities_lost` | PERMIT | unit:crimson_flagship | units:crimson_flagship | Quietus: While this unit is in a system that contains an active breach, other players' |
+| `units.destroyed_in` | FORBID | rule:sundered_home | abilities:sundered | Sundered: Other players' units that move or are placed into your home system are destroyed. |
 | `units.floating_structure` | PERMIT | unit:saar_spacedock | units:saar_spacedock | This unit is placed in the space area instead of on a planet. This unit can move and |
 | `units.floating_structure` | PERMIT | unit:saar_spacedock2 | technologies:ffac2 | This unit is placed in the space area instead of on a planet. This unit can move and |
 | `units.ground_moves_as_ship` | PERMIT | unit:naaz_voltron | — | Statek: rusza się sam (Move 3), liczy się do puli floty (eidolon-maximum 1). |
@@ -662,6 +686,7 @@ Available hook points (`POINT_*` constants in `core/rules_hooks.py`):
 - `bombardment.ignores_planetary_shield`
 - `bombardment.roll_modifier`
 - `bombardment.empty_planets`
+- `breaches.tokens`
 - `breakthrough.fracture_no_roll`
 - `capture.destroyed`
 - `coexistence.ocean_cards`
@@ -705,6 +730,7 @@ Available hook points (`POINT_*` constants in `core/rules_hooks.py`):
 - `info.peek`
 - `invasion.commit_blocked`
 - `invasion.commit_from_planets`
+- `invasion.deploy_commit`
 - `invasion.ground_force_types`
 - `invasion.skip_bombardment`
 - `map.gravity_rifts`
@@ -729,6 +755,7 @@ Available hook points (`POINT_*` constants in `core/rules_hooks.py`):
 - `movement.through_supernova`
 - `movement.unit_extra_adjacent`
 - `movement.wormholes_blocked`
+- `movement.wormholes_unusable`
 - `movement.wormhole_laws_immune`
 - `neighbors.extra`
 - `objectives.ignore_home_control`
@@ -792,6 +819,8 @@ Available hook points (`POINT_*` constants in `core/rules_hooks.py`):
 - `transaction.planets`
 - `transaction.tradable_relics`
 - `turn.actions`
+- `units.destroyed_in`
+- `units.abilities_lost`
 - `units.floating_structure`
 - `units.ground_moves_as_ship`
 - `units.place_forbidden`

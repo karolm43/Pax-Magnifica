@@ -14,7 +14,7 @@ nie ma w stanie, więc ta siatka ich nie zna (siatka aplikacji - tak, RULES.md 2
 
 from __future__ import annotations
 
-from src.core import fracture, map_anomalies, nexus, tile_swap
+from src.core import breaches, fracture, map_anomalies, nexus, tile_swap
 from src.core.game_state import GameState
 from src.core.hex_grid import HexGrid
 from src.core.positions import load_positions
@@ -41,6 +41,7 @@ def grid_from_state(state: GameState, registry: StaticDataRegistry) -> HexGrid:
     from src.core import board_edge, board_graph  # lokalnie: board_graph -> rules_hooks -> hooki
 
     grid.sync_token_wormholes(board_graph.placed_wormholes(state))
+    grid.sync_breaches(set(breaches.positions(state, breaches.ACTIVE)))
     grid.sync_linked_wormholes(board_graph.linked_wormhole_types(state))
     fracture.sync_grid(grid, state, registry)
     nexus.sync_grid(grid, state, registry)

@@ -22,9 +22,14 @@ CREUSS_WORMHOLES: dict[str, str] = {
 # ``border:<other position>`` of the lower position of the pair (``border_zone``).
 VOID_TETHER = "voidtether"
 BORDER_PREFIX = "border:"
+# Sever token (Rebellion promissory note, RULES.md 62.28): wormholes of the system have no
+# effect during movement.
+SEVER = "severed"
 # Liczba żetonów frakcji (AsyncTI4 WebPlayerArea / PlayerAreaGenerator: Sleepers 5; Void Tether 2
 # - VoidTetherService).
-SUPPLY: dict[str, int] = {SLEEPER: 5, VOID_TETHER: 2, **dict.fromkeys(CREUSS_WORMHOLES, 1)}
+SUPPLY: dict[str, int] = {
+    SLEEPER: 5, VOID_TETHER: 2, SEVER: 1, **dict.fromkeys(CREUSS_WORMHOLES, 1),
+}
 
 
 def border_zone(a: str, b: str) -> tuple[str, str]:

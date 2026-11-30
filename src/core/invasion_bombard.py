@@ -11,12 +11,12 @@ from typing import Any
 from src.core import (
     battle,
     chronicle_log,
-    entropic_scar,
     exploration,
     extra_dice,
     galvanize,
     rules_hooks,
     triggers,
+    unit_abilities,
 )
 from src.core.dice import count_hits, roll_dice
 from src.core.game_events import GameEvent, Moment
@@ -126,8 +126,10 @@ def bombard_groups(state: GameState, registry: StaticDataRegistry) -> list[Bomba
     system = _system(state)
     if not bombard_targets(state, registry):
         return []
-    if entropic_scar.unit_abilities_blocked(state, invasion.position, registry):
-        return []  # Entropic Scar: BOMBARDMENT ani przez, ani w jednostki w bliźnie (RULES.md 1.5)
+    if unit_abilities.blocked(state, invasion.attacker, invasion.position, registry):
+        # Entropic Scar: BOMBARDMENT ani przez, ani w jednostki w bliźnie (RULES.md 1.5);
+        # Quietus: the attacker's units lost it (62.28).
+        return []
     groups: list[BombardGroup] = []
     granted = granted_bombard_hits_on(state)
     units = dict(system.space_units.get(invasion.attacker, {}))

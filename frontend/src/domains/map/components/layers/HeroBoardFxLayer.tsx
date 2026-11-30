@@ -24,6 +24,15 @@ import { DevourMark, NekroFxDefs } from "./NekroFxMarks";
 import { ArchonMark, CovenantMark, KeleresFxDefs, OverwingMark } from "./KeleresFxMarks";
 import { DeepwroughtFxDefs, DiveMark, TideMark, WaveCollapseMark } from "./DeepwroughtFxMarks";
 import { ApolloMark, BastionFxDefs, GalvanizeMark, IconMark } from "./BastionFxMarks";
+import {
+  BreachMark,
+  CrimsonFxDefs,
+  FragmentMark,
+  MirrorSwapMark,
+  SeverMark,
+  SunderedMark,
+  type BreachStage,
+} from "./CrimsonFxMarks";
 import classes from "./HeroBoardFxLayer.module.css";
 
 /**
@@ -371,6 +380,12 @@ export function HeroBoardFxLayer({
           <DeepwroughtFxDefs />
         ) : recipe.mark === "apollo" || recipe.mark === "galvanize" || recipe.mark === "icon" ? (
           <BastionFxDefs />
+        ) : recipe.mark === "fragment" ||
+          recipe.mark === "breach" ||
+          recipe.mark === "mirrorswap" ||
+          recipe.mark === "sundered" ||
+          recipe.mark === "sever" ? (
+          <CrimsonFxDefs />
         ) : (
           <MarkDefs />
         )}
@@ -385,6 +400,10 @@ export function HeroBoardFxLayer({
         {recipe.mark === "icon" && areaTiles.length >= 2 && (
           <IconMark from={areaTiles[0]} to={areaTiles[1]} />
         )}
+        {/* Ahk Ravin: the systems of the two swapped ships. */}
+        {recipe.mark === "mirrorswap" && areaTiles.length >= 2 && (
+          <MirrorSwapMark a={areaTiles[0]} b={areaTiles[1]} />
+        )}
         {recipe.mark === "rift" && <SingularityRiftMark targets={targets} replaced={run.replaced ?? []} />}
         {recipe.mark === "tether" && targets.length >= 2 && (
           <VoidTetherMark a={targets[0]} b={targets[1]} />
@@ -396,7 +415,20 @@ export function HeroBoardFxLayer({
           <WormholePortalMark key={`closing-${tile.position}`} tile={tile} token={run.heroId} closing />
         ))}
         {targets.map((tile, index) =>
-          recipe.mark === "rift" || recipe.mark === "tether" || recipe.mark === "benediction" || recipe.mark === "dive" || recipe.mark === "icon" ? null : recipe.mark === "apollo" ? (
+          recipe.mark === "rift" || recipe.mark === "tether" || recipe.mark === "benediction" || recipe.mark === "dive" || recipe.mark === "icon" || recipe.mark === "mirrorswap" ? null : recipe.mark === "fragment" ? (
+            <FragmentMark key={tile.position} tile={tile} />
+          ) : recipe.mark === "breach" ? (
+            <BreachMark
+              key={tile.position}
+              tile={tile}
+              stage={run.heroId.split(":")[0] as BreachStage}
+              active={run.heroId.endsWith(":active")}
+            />
+          ) : recipe.mark === "sundered" ? (
+            <SunderedMark key={tile.position} tile={tile} />
+          ) : recipe.mark === "sever" ? (
+            <SeverMark key={tile.position} tile={tile} />
+          ) : recipe.mark === "apollo" ? (
             <ApolloMark key={tile.position} tile={tile} />
           ) : recipe.mark === "galvanize" ? (
             <GalvanizeMark key={tile.position} tile={tile} />

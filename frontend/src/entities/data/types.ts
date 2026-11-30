@@ -1198,6 +1198,8 @@ export type PlayerData = {
   ghostWormholesReinf?: string[];
   breachTokensReinf?: number;
   galvanizeTokensReinf?: number;
+  /** Ships on Homesick Phantom's card, base type -> count (RULES.md 62.28). */
+  heroShips?: Record<string, number>;
 
   // mahact-specific properties
   mahactEdict?: string[];

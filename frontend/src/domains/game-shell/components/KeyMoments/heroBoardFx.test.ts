@@ -157,7 +157,7 @@ describe("fxTargets (RULES.md 64.4)", () => {
   });
 
   it("każdy bohater z silnika ma przepis", () => {
-    const engineHeroes = ["arborechero", "argenthero", "bastionhero", "cabalhero", "deepwroughthero", "empyreanhero", "ghosthero", "hacanhero", "jolnarhero", "keleresheroharka", "keleresherokuuasi", "keleresheroodlynn", "l1z1xhero", "letnevhero", "mahacthero", "mentakhero", "muaathero", "naaluhero", "naazhero", "nekrohero", "nomadhero", "saarhero", "sardakkhero", "solhero", "titanshero", "winnuhero", "xxchahero-te", "yinhero", "yssarilhero"];
+    const engineHeroes = ["arborechero", "argenthero", "bastionhero", "cabalhero", "crimsonhero", "deepwroughthero", "empyreanhero", "ghosthero", "hacanhero", "jolnarhero", "keleresheroharka", "keleresherokuuasi", "keleresheroodlynn", "l1z1xhero", "letnevhero", "mahacthero", "mentakhero", "muaathero", "naaluhero", "naazhero", "nekrohero", "nomadhero", "saarhero", "sardakkhero", "solhero", "titanshero", "winnuhero", "xxchahero-te", "yinhero", "yssarilhero"];
     expect(Object.keys(HERO_BOARD_FX).sort()).toEqual(engineHeroes);
   });
 });

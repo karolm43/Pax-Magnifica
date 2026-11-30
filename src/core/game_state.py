@@ -594,6 +594,9 @@ class PlayerState(BaseModel):
     # infantry upgrade card in effect (Spec Ops II, Letani Warrior II, Crimson Legionnaire II;
     # a Nekro copy - F_nekro valefar-assimilator 6.2, 11.5; ``technology.settle_card_infantry``).
     infantry_ii_on_card: int = 0
+    # Ships on Homesick Phantom's card (RULES.md 62.28): {base_type: count}, public; they are not
+    # in the player's reinforcements.
+    hero_ships: dict[str, int] = Field(default_factory=dict)
 
     victory_points: int = 0
     trade_goods: int = 0
@@ -757,6 +760,10 @@ class SystemState(BaseModel):
     # How many units of a group are BOTH damaged and galvanized (same shape) - with the two counts
     # above this gives the four states of identical units (``core/unit_states.py``).
     galvanized_damaged: dict[str, dict[str, dict[str, int]]] = Field(default_factory=dict)
+    # Breach tokens in the space area, by side (Crimson Rebellion, RULES.md 62.28); a system may
+    # hold several. Mutated only via ``core/breaches.py``; active ones link systems on the map.
+    breaches_active: int = 0
+    breaches_inactive: int = 0
     # Żeton frontier w przestrzeni systemu (R_frontier_tokens): kładziony w setupie na każdym
     # systemie bez planet; max jeden na system. Zdejmowany przez eksplorację (poza zakresem).
     frontier_token: bool = False
@@ -1031,6 +1038,9 @@ class ProductionGrant(BaseModel):
     # Dozwolone typy jednostek (``base_type``); pusta lista = bez ograniczenia. Salvage Operations:
     # typy statków zniszczonych w walce (RULES.md 62.8).
     allowed_types: list[str] = Field(default_factory=list)
+    # Most units of each type (``base_type -> count``); empty = no limit per type. Subatomic
+    # Splicer: one ship per destroyed ship of that type (RULES.md 62.28).
+    type_limits: dict[str, int] = Field(default_factory=dict)
     # Kolejne systemy tej samej produkcji (bohater Arborec: „in any number of systems") - po
     # produkcji/rezygnacji grant przechodzi do następnej pozycji (``production.next_grant``).
     queue: list[str] = Field(default_factory=list)

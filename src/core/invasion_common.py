@@ -10,10 +10,10 @@ from dataclasses import dataclass
 
 from src.core import (
     battle,
-    entropic_scar,
     rules_hooks,
     space_cannon,
     triggers,
+    unit_abilities,
 )
 from src.core.combat import resolve_unit_variant
 from src.core.dice import DIE_SIDES
@@ -242,8 +242,8 @@ def planet_shield(
             if unit is None or not unit.planetary_shield:
                 continue
             present = True
-            if entropic_scar.unit_abilities_blocked(state, position, registry):
-                continue  # Entropic Scar: PLANETARY SHIELD nie działa w bliźnie (RULES.md 1.5)
+            if unit_abilities.blocked(state, pid, position, registry):
+                continue  # no PLANETARY SHIELD: Entropic Scar (1.5) or Quietus (62.28)
             if bt == "pds" and space_cannon.pds_disabled(state, pid):
                 continue  # Disable: PDS przeciwnika traci Planetary Shield na czas inwazji
             if _shield_stripped(state, position, pid):

@@ -21,6 +21,7 @@ from src.core import (
     action_budget,
     agenda_phase,
     board_graph,
+    breaches,
     capture,
     economy,
     faction_tokens,
@@ -524,6 +525,9 @@ def _build_player_data(
                 "sleeperTokensReinf": _sleeper_supply(state, registry, player.player_id),
                 # Galvanize tokens left in reinforcements (Last Bastion, RULES.md 62.27).
                 "galvanizeTokensReinf": _galvanize_supply(state, registry, player.player_id),
+                "breachTokensReinf": _breach_supply(state, registry, player.player_id),
+                # Ships on Homesick Phantom's card (RULES.md 62.28).
+                "heroShips": {bt: n for bt, n in sorted(player.hero_ships.items()) if n > 0},
                 "exhaustedRelics": [r for r in player.exhausted_relics if r in player.relics],
                 # Karty zdolności legendarnych planet gracza (RULES.md 60): tekst z assetów, rodzaj
                 # (ACTION = przycisk w akcji komponentu, reszta = oferty w oknie decyzji).
@@ -627,6 +631,14 @@ def _build_player_data(
             }
         )
     return players
+
+
+def _breach_supply(state: GameState, registry: StaticDataRegistry, player_id: str) -> int:
+    """Breach tokens left in the Crimson Rebellion's reinforcements (0 = not their player)."""
+    faction = registry.factions.get(state.players[player_id].faction or "")
+    if faction is None or "incursion" not in faction.abilities:
+        return 0
+    return breaches.supply_left(state)
 
 
 def _galvanize_supply(state: GameState, registry: StaticDataRegistry, player_id: str) -> int:

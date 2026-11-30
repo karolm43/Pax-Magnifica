@@ -8,6 +8,7 @@ from src.api import web_setup
 from src.api.web_game import _color_of
 from src.core import (
     board_graph,
+    breaches,
     production,
     space_cannon,
 )
@@ -304,6 +305,12 @@ def _build_tile_unit_data(
                         planets[zone].setdefault("entities", {}).setdefault(
                             "neutral", []
                         ).append(token)
+        # Breach tokens (Crimson Rebellion, RULES.md 62.28): AsyncTI4 token ids, one per side.
+        for side in breaches.SIDES:
+            if (held := breaches.count(sys_state, side)) > 0:
+                space.setdefault("neutral", []).append(
+                    {"entityId": f"breach{side}", "entityType": "token", "count": held}
+                )
         # Attachmenty z eksploracji (RULES.md 46): żeton przy planecie, rysowany przez front
         # jak inne wpisy `entityType: "attachment"` (id = `attachmentId` karty, np. "dysonsphere").
         for planet_id, entry in planets.items():

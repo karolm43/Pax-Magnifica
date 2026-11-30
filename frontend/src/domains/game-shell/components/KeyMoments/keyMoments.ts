@@ -79,7 +79,35 @@ export type KeyMoment =
       count: number;
     }
   /** The Icon: the produced ships rally from `from` to `to` (RULES.md 62.27). */
-  | { kind: "icon"; seq: number; player: string | null; from: string; to: string };
+  | { kind: "icon"; seq: number; player: string | null; from: string; to: string }
+  /**
+   * Crimson Rebellion (RULES.md 62.28): a breach placed / flipped / removed (`side` = the side it
+   * shows now, or showed when it was removed), Ahk Ravin's swap (`to` = the second system), units
+   * destroyed in Ahk Creuxx (`count`), the sever token.
+   */
+  | {
+      kind: "crimson";
+      seq: number;
+      player: string | null;
+      fx: CrimsonFx;
+      position: string;
+      to: string | null;
+      side: "active" | "inactive" | null;
+      count: number;
+    };
+
+/** Board effects of the Crimson Rebellion (`CRIMSON_BOARD_FX`). */
+export type CrimsonFx =
+  | "breachopen"
+  | "breachignite"
+  | "breachquiet"
+  | "breachseal"
+  | "mirrorswap"
+  | "sundered"
+  | "sever";
+
+/** Sever token id (`assets/data/tokens`, backend `faction_tokens.SEVER`). */
+export const SEVER_TOKEN = "severed";
 
 /** Relic whose purge + `planet_destroyed` fact is the Stellar Converter moment. */
 export const STELLAR_CONVERTER = "stellarconverter";
@@ -99,7 +127,8 @@ export type HeroArea = {
    * `nekro_devour`: the system of the planet Devour World consumes (RULES.md 62.24).
    * `keleres_overwing` / `keleres_covenant` / `keleres_archon`: the space combat Overwing Zeta
    * joins / the Keleres home of Erwan's Covenant / Mecatol Rex of Operation Archon (62.25).
-   * `bastion_apollo`: the system where Entity 4X41A "Apollo" rolls against rival units (62.27). */
+   * `bastion_apollo`: the system where Entity 4X41A "Apollo" rolls against rival units (62.27).
+   * `crimson_fragment`: the space combat Fragment Reality brings its ships to (62.28). */
   kind:
     | "gain"
     | "loss"
@@ -116,7 +145,8 @@ export type HeroArea = {
     | "keleres_covenant"
     | "keleres_archon"
     | "deepwroughtwave"
-    | "bastion_apollo";
+    | "bastion_apollo"
+    | "crimson_fragment";
 };
 
 /** Rozpoznanie typu lidera (wstrzykiwane — w aplikacji `getLeaderById`). */
@@ -278,9 +308,46 @@ export function momentsForEntry(entry: ActivityEntry, isHero: IsHero): KeyMoment
       }
     }
   }
+  if (!godmode) out.push(...crimsonMoments(entry));
   // Fracture otwiera scenę: jeśli w jednym wpisie jest kilka momentów (przełom -> rzut 1/10),
   // najpierw przełom, potem Fracture.
   return out.sort((x, y) => order(x) - order(y));
+}
+
+/** Board moments of the Crimson Rebellion (RULES.md 62.28), one per fact. */
+function crimsonMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
+  // A hero swap carries breaches and tokens along with their tile: nothing opened or closed.
+  const swapped = a.facts.some((f) => f.type === "tile_replaced");
+  const out: KeyMoment[] = [];
+  for (const f of a.facts) {
+    const base = { kind: "crimson" as const, seq, player: f.player_id ?? a.actor_id, to: null, side: null };
+    const count = f.delta ?? 1;
+    if (f.type === "crimson_swap" && f.value && f.detail) {
+      out.push({ ...base, fx: "mirrorswap", position: f.value, to: f.detail, count: 1 });
+      continue;
+    }
+    const position = f.position;
+    if (!position) continue;
+    if (f.type === "sundered") {
+      out.push({ ...base, fx: "sundered", position, count });
+    } else if (swapped) {
+      continue;
+    } else if (f.type === "breach_placed" || f.type === "breach_removed" || f.type === "breach_flipped") {
+      const side = f.value === "active" ? "active" : "inactive";
+      const fx: CrimsonFx =
+        f.type === "breach_placed"
+          ? "breachopen"
+          : f.type === "breach_removed"
+            ? "breachseal"
+            : side === "active"
+              ? "breachignite"
+              : "breachquiet";
+      out.push({ ...base, fx, position, side, count });
+    } else if (f.type === "faction_token" && f.value === SEVER_TOKEN) {
+      out.push({ ...base, player: a.actor_id, fx: "sever", position, count: 1 });
+    }
+  }
+  return out;
 }
 
 const AREA_KINDS = new Set([
@@ -300,6 +367,7 @@ const AREA_KINDS = new Set([
   "keleres_archon",
   "deepwroughtwave",
   "bastion_apollo",
+  "crimson_fragment",
 ]);
 
 /** Void Tether token id (`assets/data/tokens`, backend `faction_tokens.VOID_TETHER`). */

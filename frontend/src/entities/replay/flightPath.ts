@@ -7,6 +7,8 @@ import type { Point } from "@/entities/data/types";
  * `jump` leg crosses a wormhole: the ship shrinks into a swirl at the entry point and emerges
  * at the leg's point. A `portal` leg crosses a Fracture ingress/egress instead: the ship
  * streaks into a tear in space and shoots out of the linked one (unlike a wormhole swirl).
+ * A `breach` leg crosses two active breaches (Crimson Rebellion, RULES.md 62.28): the same
+ * violent dive, but through a burning crimson rift at the centre of each system.
  * Consecutive lane legs form one smooth chain (Catmull-Rom through the waypoints) with
  * launch/braking easing at the chain ends only, so a ship cruises through the systems it
  * passes. Anomalies change the flight: leaving a gravity rift slingshots the ship (faster,
@@ -23,7 +25,7 @@ import type { Point } from "@/entities/data/types";
  * `swallow`: the ship failed its gravity rift roll - the leg's point is the rift's center,
  * where it spirals into a black hole and is gone (always the last leg).
  */
-export type FlightLegKind = "lane" | "jump" | "portal" | "swallow";
+export type FlightLegKind = "lane" | "jump" | "portal" | "breach" | "swallow";
 export type FlightAnomaly = "rift" | "nebula" | "asteroid" | "supernova";
 
 export type FlightLeg = Point & {
@@ -37,6 +39,8 @@ export type FlightEffectKind =
   | "wormholeOut"
   | "portalIn"
   | "portalOut"
+  | "breachIn"
+  | "breachOut"
   | "riftWarp"
   | "nebulaDamp"
   | "asteroidDust"
@@ -109,6 +113,8 @@ export const EFFECT_DURATION_MS: Record<FlightEffectKind, number> = {
   wormholeOut: 1100,
   portalIn: 1000,
   portalOut: 1000,
+  breachIn: 1150,
+  breachOut: 1150,
   riftWarp: 1100,
   nebulaDamp: 1500,
   asteroidDust: 1600,
@@ -151,7 +157,16 @@ type Chain = {
   anomalies: (FlightAnomaly | undefined)[];
   durationMs: number;
 };
-type Jump = { kind: "jump"; from: Point; to: Point; durationMs: number; portal: boolean };
+type Jump = {
+  kind: "jump";
+  from: Point;
+  to: Point;
+  durationMs: number;
+  /** The violent dive through a tear (Fracture portal or breach) instead of a swirl. */
+  portal: boolean;
+  /** The tear is a burning breach (RULES.md 62.28). */
+  breach?: boolean;
+};
 type Swallow = { kind: "swallow"; center: Point; durationMs: number };
 export type FlightSegment = Chain | Jump | Swallow;
 
@@ -187,13 +202,15 @@ export function flightSegments(start: Point, legs: FlightLeg[]): FlightSegment[]
       segments.push({ kind: "swallow", center: to, durationMs: SWALLOW_MS });
     } else if (leg.kind !== "lane") {
       chain = undefined;
-      const portal = leg.kind === "portal";
+      const breach = leg.kind === "breach";
+      const portal = leg.kind === "portal" || breach;
       segments.push({
         kind: "jump",
         from: cursor,
         to,
         durationMs: portal ? PORTAL_MS : JUMP_MS,
         portal,
+        ...(breach ? { breach } : {}),
       });
     } else {
       if (!chain) {
@@ -749,8 +766,8 @@ export function flightEffects(
       push("blackHole", segment.center, clock - 400);
     } else if (segment.kind === "jump" && segment.portal) {
       // The tear opens before the ship reaches it and snaps shut behind it.
-      push("portalIn", segment.from, clock);
-      push("portalOut", segment.to, clock + segment.durationMs * PORTAL_EMERGE - 300);
+      push(segment.breach ? "breachIn" : "portalIn", segment.from, clock);
+      push(segment.breach ? "breachOut" : "portalOut", segment.to, clock + segment.durationMs * PORTAL_EMERGE - 300);
     } else if (segment.kind === "jump") {
       push("wormholeIn", segment.from, clock);
       push("wormholeOut", segment.to, clock + segment.durationMs * (JUMP_SHRINK + JUMP_HIDDEN) - 250);

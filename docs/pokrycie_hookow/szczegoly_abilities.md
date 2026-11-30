@@ -35,7 +35,7 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 | `harrow` | Harrow | l1z1x | at_end | PERMIT (permission) | combat, planets and exploration | ✔ | Your ships in the active system may use their BOMBARDMENT abilities against your opponent's ground forces on the planet. |
 | `hubris` | Hubris | mahact | — | FORBID (prohibition) | cards | ✔ | During setup, purge your "Alliance" promissory note. Other players cannot give you their "Alliance" promissory notes. |
 | `imperia` | Imperia | mahact | — | PERMIT (permission) | command tokens | ✔ | While another player's command token is in your fleet pool, you can use the ability of that player's commander, if it is unlocked. |
-| `incursion` | Incursion | crimson | — | PERMIT (permission) | movement, status and readying | — | When you activate a system that contains a breach, you may flip that breach; systems that contain active breaches are adjacent. At the end … |
+| `incursion` | Incursion | crimson | — | PERMIT (permission) | movement, status and readying | ✔ | When you activate a system that contains a breach, you may flip that breach; systems that contain active breaches are adjacent. At the end … |
 | `indoctrination` | Indoctrination | yin | at_start | PERMIT (permission) | production, economy and payments | ✔ | You may spend 2 influence to replace 1 of your opponent's participating infantry with 1 infantry from your reinforcements. |
 | `laws_order` | Law's Order | keleres | at_start | PERMIT (permission) | economy and payments | ✔ | You may spend 1 trade good or 1 commodity to treat all laws as blank until the end of that turn. |
 | `liberate` | Liberate | bastion | when | TRIGGER (reaction window) | economy and payments, planets and exploration, status and readying | ✔ | Ready that planet if it contains a number of your infantry equal to or greater than that planet's resource value; otherwise, place 1 infant… |
@@ -63,10 +63,10 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 | `scavenge` | Scavenge | saar | after | TRIGGER (reaction window) | economy and payments | ✔ | Gain 1 trade good. |
 | `scheming` | Scheming | yssaril | when | TRIGGER (reaction window) | cards | ✔ | Draw 1 additional action card. Then, choose and discard 1 action card from your hand. |
 | `slipstream` | Slipstream | ghost | during | MODIFY (number/roll) | movement | ✔ | Apply +1 to the move value of each of your ships that starts its movement in your home system or in a system that contains either an alpha … |
-| `sorrow` | The Sorrow | crimson | — | — | — | — | When you create the game board, place The Sorrow (tile 94) where your home system would be placed, and place an inactive breach in it. The … |
+| `sorrow` | The Sorrow | crimson | — | — | — | ✔ | When you create the game board, place The Sorrow (tile 94) where your home system would be placed, and place an inactive breach in it. The … |
 | `stall_tactics` | Stall Tactics | yssaril | action | — | cards | ✔ | Discard 1 action card from your hand. |
 | `star_forge` | Star Forge | muaat | action | MODIFY (number/roll) | combat, production, economy and payments, command tokens | ✔ | Spend 1 token from your strategy pool to place either 2 fighters or 1 destroyer from your reinforcements in a system that contains 1 or mor… |
-| `sundered` | Sundered | crimson | — | FORBID (prohibition) | movement, combat | — | You cannot use wormholes other than epsilon wormholes. Other players' units that move or are placed into your home system are destroyed. |
+| `sundered` | Sundered | crimson | — | FORBID (prohibition) | movement, combat | ✔ | You cannot use wormholes other than epsilon wormholes. Other players' units that move or are placed into your home system are destroyed. |
 | `survivalinstinct` | Survival Instinct | ralnel | after | TRIGGER (reaction window) | movement, command tokens | — | You may move up to 2 of your ships into the active system from adjacent systems that do not contain your command tokens. |
 | `technological_singularity` | Technological Singularity | nekro | unclassified | PERMIT (permission) | technology | ✔ | You may gain 1 technology that is owned by that player. |
 | `telepathic` | Telepathic | naalu | at_end | — | strategy cards and initiative | ✔ | Place the Naalu "0" token on your strategy card; you are first in initiative order. |

@@ -33,6 +33,7 @@ from src.core import (
     invasion,
     rules_hooks,
     space_cannon,
+    unit_abilities,
     unit_ops,
 )
 from src.core import offer_inputs as oi
@@ -407,8 +408,8 @@ def docks_for_experimental(
     docks: list[tuple[str, str]] = []
     for position in sorted(near):
         system = state.systems.get(position)
-        if system is None or entropic_scar.unit_abilities_blocked(state, position, registry):
-            continue  # dok w bliźnie nie używa SPACE CANNON
+        if system is None or unit_abilities.blocked(state, player_id, position, registry):
+            continue  # Quietus (62.28) / dok w bliźnie nie używa SPACE CANNON
         if system.space_units.get(player_id, {}).get("spacedock", 0) > 0:
             docks.append((position, "space"))
         for planet, by_player in sorted(system.planet_units.items()):

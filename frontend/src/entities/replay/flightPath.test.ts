@@ -217,6 +217,20 @@ describe("Fracture portal and hazards", () => {
     expect(kinds).toEqual(["portalIn", "portalOut"]);
   });
 
+  it("dives through a burning breach (Crimson Rebellion, RULES.md 62.28)", () => {
+    const breach: FlightLeg[] = [
+      { x: 900, y: 900, kind: "breach" },
+      { x: 950, y: 920, kind: "lane" },
+    ];
+    expect(flightSegments(start, breach)[0]).toMatchObject({
+      kind: "jump",
+      portal: true,
+      breach: true,
+      durationMs: PORTAL_MS,
+    });
+    expect(flightEffects(start, breach).map((e) => e.kind)).toEqual(["breachIn", "breachOut"]);
+  });
+
   it("holds its line through an asteroid field behind a glowing deflector field", () => {
     const legs: FlightLeg[] = [
       { x: 300, y: 0, kind: "lane", anomaly: "asteroid" },

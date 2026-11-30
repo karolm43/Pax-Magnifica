@@ -23,7 +23,6 @@ from src.core import (
     card_draw,
     command_tokens,
     cooperative,
-    entropic_scar,
     faction_components,
     initiative_zero,
     invasion,
@@ -34,6 +33,7 @@ from src.core import (
     promissory_play,
     rules_hooks,
     strategic_action,
+    unit_abilities,
     unit_ops,
 )
 from src.core import offer_inputs as oi
@@ -416,7 +416,7 @@ def _mech_planets(state: GameState, player_id: str) -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
     for planet in sorted(state.players[player_id].controlled_planets):
         position = card_labels.system_position_of_planet(state, planet)
-        if position is None or entropic_scar.unit_abilities_blocked(state, position, registry):
+        if position is None or unit_abilities.blocked(state, player_id, position, registry):
             continue
         found.append((position, planet))
     return found

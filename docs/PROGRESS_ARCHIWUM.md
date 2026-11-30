@@ -7351,3 +7351,23 @@ those files), ruff, mypy; frontend `tsc`, eslint (changed files), vitest (62 fil
 - Attachment traits (Terraform) now reach every trait reader: invasion explore flag, L1Z1X/Saar/Naaz/Xxcha hooks,
   Crown of Emphidia, technology actions (F_ul terraform/4).
 - Tests: `test_action_cards_board.py`, `test_rulings_agendas.py`, `test_rulings_nekro.py`, `test_titans.py`.
+
+## Contradictions with tirules, batch 2: exploration, combat, relics, elimination (2026-11-29)
+
+- Several planets gained in one Establish Control: gained ONE AT A TIME in the player's order, each explored before the
+  next (`ExplorationState.pending_gain`, R_exploration rules-reference; R46).
+- Multiverse Shift: the player picks the order of frontier explorations on the map (`frontier_order` decision; R62).
+- Classified Document Leaks: R51 entry updated (scoring path landed in batch 1).
+- Crash Landing: the landed ground force coexists by choice — no automatic ground combat (`coexistence.choose`; R53).
+- The Silver Flame: the home system TILE is purged (`tile_swap.purge_tile`, `GameState.purged_systems`; R59).
+- The Alastor: ground forces on planets may participate and stay on their planets
+  (`ActiveCombat.ground_on_planets_as_ships`, spread combat groups; R62).
+- Elimination is checked after every game step in every phase (`step_settle` → `elimination.settle`; R66).
+- Benediction: fixed `target` used before assignment in the capacity check (Mahact hero).
+
+## Contradictions with tirules, batch 3: hyperlanes (2026-11-29)
+
+- `HexGrid.build_edges` follows hyperlane lanes (AsyncTI4 `hyperlanes.properties`, `core/hyperlanes.py`): systems
+  joined across one or more hyperlane tiles are adjacent for all purposes (edge kind `hyperlane`); hyperlane tiles have
+  no edges of their own, and a side touching one is not the board edge (R02, R_hyperlanes). `R_hyperlanes` left the rulings debt.
+- Tests: `tests/rulings_general/test_rulings_hyperlanes.py`.

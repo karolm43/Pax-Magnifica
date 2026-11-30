@@ -33,6 +33,8 @@ const EFFECT_CLASS = {
   wormholeOut: classes.wormholeOut,
   portalIn: classes.portalIn,
   portalOut: classes.portalOut,
+  breachIn: classes.breachIn,
+  breachOut: classes.breachOut,
   riftWarp: classes.riftWarp,
   nebulaDamp: classes.nebulaDamp,
   asteroidDust: classes.asteroidDust,

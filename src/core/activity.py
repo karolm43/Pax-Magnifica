@@ -27,7 +27,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.core import board_graph, galvanize, rules_hooks
+from src.core import board_graph, breaches, galvanize, rules_hooks, unit_ops
 from src.core.game_state import ActiveCombat, GameState, Phase, SystemState
 
 # Kategorie wpisów (do filtrów w UI).
@@ -111,6 +111,10 @@ class ActivityFact(BaseModel):
     # Last Bastion (RULES.md 62.27): "galvanized" (galvanize tokens placed: player_id = unit
     # owner, value = unit type, detail = zone "space" / planet id, position = system, delta =
     # count), "icon_rally" (The Icon: value = producing system, detail = system the ships went to).
+    # Crimson Rebellion (RULES.md 62.28): "breach_placed" / "breach_removed" (value = side,
+    # position = system, delta = count), "breach_flipped" (value = the NEW side), "sundered"
+    # (player_id = owner of the destroyed units, position = Ahk Creuxx, delta = units),
+    # "crimson_swap" (player_id = whose ships, value / detail = the two systems).
     # NOWY skutek gry => dopisz tu fakt i jego opis w ``describeActivity.tsx``.
     type: str
     # Czyj skutek; None dla zdarzeń talii/stołu bez jednego właściciela.
@@ -908,6 +912,54 @@ def _galvanize_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     return facts
 
 
+# Effect Ahk Ravin's swap leaves (``hooks/factions/crimson.SWAP_AREAS``).
+SWAP_EFFECT = "leaders:crimsonagent:swap"
+
+
+def _breach_facts(before: GameState, after: GameState) -> list[ActivityFact]:
+    """Breaches placed / flipped / removed (a flip = one side down, the other up in the same
+    system), units destroyed in Ahk Creuxx and ships swapped by Ahk Ravin (RULES.md 62.28)."""
+    facts: list[ActivityFact] = []
+    for position in sorted({*before.systems, *after.systems}):
+        old, new = before.systems.get(position), after.systems.get(position)
+        delta = {
+            side: breaches.count(new, side) - breaches.count(old, side)
+            for side in breaches.SIDES
+        }
+        for side in breaches.SIDES:
+            other = breaches.other_side(side)
+            flipped = min(delta[side], -delta[other])
+            if flipped > 0:
+                facts.append(ActivityFact(
+                    type="breach_flipped", value=side, position=position, delta=flipped,
+                ))
+                delta[side] -= flipped
+                delta[other] += flipped
+        facts.extend(
+            ActivityFact(
+                type="breach_placed" if n > 0 else "breach_removed", value=side,
+                position=position, delta=abs(n),
+            )
+            for side, n in delta.items() if n
+        )
+    known = {effect.id for effect in before.active_effects}
+    for effect in after.active_effects:
+        if effect.id in known:
+            continue
+        if effect.key == unit_ops.INTRUDERS_DESTROYED:
+            facts.append(ActivityFact(
+                type="sundered", player_id=str(effect.data["victim"]),
+                position=str(effect.data["position"]), delta=int(effect.data["count"]),
+            ))
+        elif effect.key == SWAP_EFFECT:
+            areas = {str(v): str(k) for k, v in dict(effect.data.get("areas") or {}).items()}
+            facts.append(ActivityFact(
+                type="crimson_swap", player_id=effect.owner,
+                value=areas.get("crimson_swap_a"), detail=areas.get("crimson_swap_b"),
+            ))
+    return facts
+
+
 def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     """Skutki wspólne dla stołu: prawa, przyczepione karty, cele publiczne, żetony, mówca."""
     facts: list[ActivityFact] = []
@@ -945,6 +997,7 @@ def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     facts.extend(_unit_wormhole_facts(before, after))
     facts.extend(_ocean_facts(before, after))
     facts.extend(_galvanize_facts(before, after))
+    facts.extend(_breach_facts(before, after))
     for objective, scorers in after.objectives.scored.items():
         old_scorers = before.objectives.scored.get(objective, [])
         for pid in set(scorers):

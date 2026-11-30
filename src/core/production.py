@@ -30,6 +30,7 @@ from src.core import (
     ship_roles,
     timing,
     triggers,
+    unit_abilities,
     unit_ops,
 )
 from src.core.combat import resolve_unit_variant
@@ -366,7 +367,9 @@ def producers(
     (doki) — modyfikator względny ("+N") liczony od zasobów planety, na której stoją.
     """
     system = state.systems.get(position)
-    if system is None:
+    if system is None or unit_abilities.lost(state, player_id, position):
+        # Quietus (RULES.md 62.28): no PRODUCTION at all - also the PRODUCTION an effect uses
+        # or grants (planets, Magmus Reactor - R_abilities notes/12, 12.1).
         return []
     player = state.players.get(player_id)
     faction_id = player.faction if player is not None else None
@@ -586,7 +589,10 @@ def reinforcements_left(
         return None
     # R_reinforcements: przechwycone jednostki nie są w niczyjej rezerwie (RULES.md 61.5).
     captured = capture.captured_from(state, player_id, base_type)
-    return max(0, cap - deployed_count(state, player_id, base_type) - captured)
+    # Ships on Homesick Phantom's card are not in the reinforcements (RULES.md 62.28).
+    owner = state.players.get(player_id)
+    on_card = owner.hero_ships.get(base_type, 0) if owner is not None else 0
+    return max(0, cap - deployed_count(state, player_id, base_type) - captured - on_card)
 
 
 def ready_planets(
@@ -896,6 +902,12 @@ def validate_production(
                 f"{free_grant.source or "This ability"} can produce only: "
                 f"{", ".join(sorted(allowed))}."
             )
+        for base_type, most in sorted(free_grant.type_limits.items()):
+            if sum(o.count for o in orders if o.base_type == base_type) > most:
+                raise ValueError(
+                    f"{free_grant.source or "This ability"} can produce at most {most} "
+                    f"{base_type}."
+                )
         if free_grant.max_unit_cost is not None:
             player = state.players[player_id]
             for o in orders:

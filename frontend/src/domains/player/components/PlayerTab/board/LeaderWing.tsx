@@ -9,6 +9,7 @@ import { searchKey, searchTarget } from "@/domains/search/searchKeys";
 import { getLeaderById } from "@/entities/lookup/leaders";
 import { showLeader } from "@/entities/lookup/showLeader";
 import type { Leader, PlayerData } from "@/entities/data/types";
+import { resolveUnitName } from "@/domains/game-shell/components/GameEventPanel/eventFormatting";
 import type { EmpireStats } from "../empireStats";
 import { unitProductionTip } from "./productionTips";
 import { RulesText } from "./RulesText";
@@ -37,7 +38,15 @@ function leaderState(leader: Leader): LeaderState {
   return leader.exhausted ? "exhausted" : "ready";
 }
 
-function LeaderSlotCard({ leader }: { leader: Leader }) {
+/** "1 Cruiser, 2 Fighter" - the ships on Homesick Phantom's card (RULES.md 62.28). */
+export function shipsOnCard(ships: PlayerData["heroShips"]): string {
+  return Object.entries(ships ?? {})
+    .filter(([, count]) => count > 0)
+    .map(([type, count]) => `${count} ${resolveUnitName(type)}`)
+    .join(", ");
+}
+
+function LeaderSlotCard({ leader, ships = "" }: { leader: Leader; ships?: string }) {
   const { opened, setOpened, toggle } = useDisclosure(false);
   const twilightsFall = useIsTwilightsFallMode();
   const data = getLeaderById(leader.id);
@@ -82,6 +91,7 @@ function LeaderSlotCard({ leader }: { leader: Leader }) {
               {STATE_LABEL[state]}
               {leader.alliance && " · alliance"}
               {leader.tgCount > 0 && ` · ${leader.tgCount} TG`}
+              {ships && ` · on this card: ${ships}`}
             </span>
             {state === "locked" ? (
               <RulesText className={styles.rules} timing="Unlock:" text={data.unlockCondition} />
@@ -126,7 +136,13 @@ export function LeaderWing({
             {cards.length === 0 ? (
               <span className={styles.empty}>Empty</span>
             ) : (
-              cards.map((leader, i) => <LeaderSlotCard key={`${leader.id}-${i}`} leader={leader} />)
+              cards.map((leader, i) => (
+                <LeaderSlotCard
+                  key={`${leader.id}-${i}`}
+                  leader={leader}
+                  ships={leader.type === "hero" ? shipsOnCard(player.heroShips) : ""}
+                />
+              ))
             )}
           </div>
         </div>

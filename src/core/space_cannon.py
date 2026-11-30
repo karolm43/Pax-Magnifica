@@ -37,6 +37,7 @@ from src.core import (
     rules_hooks,
     timing,
     triggers,
+    unit_abilities,
 )
 from src.core.combat import resolve_unit_variant
 from src.core.dice import DIE_SIDES, count_hits, next_rng, record_table_roll, roll_dice
@@ -150,8 +151,8 @@ def _system_shooters(
 
     shooters: list[SpaceCannonShooter] = []
     pds_off: bool | None = None  # liczone leniwie: tylko gdy gracz w ogóle ma PDS
-    if entropic_scar.unit_abilities_blocked(state, position, registry):
-        groups = []  # Entropic Scar: jednostki w bliźnie nie używają SPACE CANNON (RULES.md 1.5)
+    if unit_abilities.blocked(state, player_id, position, registry):
+        groups = []  # Entropic Scar (RULES.md 1.5) or Quietus (62.28): no SPACE CANNON
     for zone, by_type in groups:
         for base_type in sorted(by_type):
             count = by_type[base_type]
@@ -200,7 +201,7 @@ def _system_shooters(
             )
     # Attachment z SPACE CANNON „as if it were a unit” (Geoform Titans, RULES.md 62.18): strzela
     # kontroler planety (F_ul geoform 1); grupa jak Custodian's Favour - id attachmentu w roli typu.
-    if not entropic_scar.unit_abilities_blocked(state, position, registry):
+    if not unit_abilities.blocked(state, player_id, position, registry):
         for planet_id, owner in sorted(system.planet_owners.items()):
             if owner != player_id:
                 continue
@@ -225,7 +226,10 @@ def _system_shooters(
     # To nie jednostka, więc strzelec to „grupa" z id planety w roli typu i strefy.
     mecatol = legendary_planets.mecatol_grants_planet(state, player_id, position)
     cannon = legendary_planets.favour_space_cannon(registry)
-    if mecatol is not None and cannon is not None:
+    # An effect that USES a unit ability is shut down like a unit's (R_abilities notes/12.1).
+    if mecatol is not None and cannon is not None and not unit_abilities.lost(
+        state, player_id, position
+    ):
         favour = registry.planets[legendary_planets.CUSTODIAN_FAVOUR_PLANET]
         shooters.append(
             SpaceCannonShooter(
@@ -312,8 +316,8 @@ def deferred_dock_shooters(
             continue
         shooter = SpaceCannonShooter(**effect.data)
         system = state.systems.get(shooter.position)
-        if system is None or entropic_scar.unit_abilities_blocked(
-            state, shooter.position, registry
+        if system is None or unit_abilities.blocked(
+            state, player_id, shooter.position, registry
         ):
             continue
         if shooter.zone == "space":

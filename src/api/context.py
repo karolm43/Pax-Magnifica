@@ -28,6 +28,7 @@ from src.api.state_service import StateService
 from src.core import (
     board_edge,
     board_graph,
+    breaches,
     fracture,
     map_anomalies,
     nexus,
@@ -119,6 +120,7 @@ class AppContext:
         state = self.service.current_state()
         # Tokens, Ion Storm and unit wormholes (Hil Colish delta, RULES.md 62.19).
         self._grid.sync_token_wormholes(board_graph.placed_wormholes(state))
+        self._grid.sync_breaches(set(breaches.positions(state, breaches.ACTIVE)))
         # Wormhole Reconstruction: alpha <-> beta for everyone (RULES.md 51.6).
         self._grid.sync_linked_wormholes(board_graph.linked_wormhole_types(state))
         # The Fracture (kafle frac1..7) i portale ingress/egress - też ze stanu (Undo/Redo).

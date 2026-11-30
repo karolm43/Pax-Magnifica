@@ -22,7 +22,6 @@ from src.core import (
     board_reinforcements,
     cooperative,
     economy,
-    entropic_scar,
     exploration,
     faction_components,
     floating_structures,
@@ -32,6 +31,7 @@ from src.core import (
     promissory_play,
     rules_hooks,
     triggers,
+    unit_abilities,
     unit_ops,
 )
 from src.core import offer_inputs as oi
@@ -662,7 +662,7 @@ def _zeta_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> boo
     if ctx.get("player") != player_id:
         return False
     scar = any(
-        entropic_scar.unit_abilities_blocked(state, position)
+        unit_abilities.blocked(state, player_id, position)
         for position, system in state.systems.items()
         if ctx.get("planet") in system.planet_owners or ctx.get("planet") in system.planet_units
     )
@@ -692,7 +692,7 @@ def _deploy_zeta(state: GameState, player_id: str, planet: str, params: Mapping[
         raise ValueError("Scavenger Zeta: you need 1 trade good to DEPLOY.")
     system = system_of_planet(state, planet)
     source = params.get("source")
-    economy.spend_trade_goods(state, player_id, 1)
+    economy.spend_as_trade_goods(state, player_id, 1)
     board_reinforcements.place_unit(state, system, planet, player_id, "mech",
                                     source=str(source) if source else None)
     ability_notes.note(state, player_id, f"units:{MECH}", f"DEPLOY on {planet}")

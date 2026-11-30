@@ -37,6 +37,7 @@ from src.core import (
     promissory_play,
     rules_hooks,
     triggers,
+    unit_abilities,
     unit_ops,
     unit_states,
 )
@@ -423,11 +424,17 @@ def _own_ground(state: GameState, player_id: str) -> int:
     return sum(n for bt, n in units.items() if bt in _GROUND)
 
 
+def _combat_position(state: GameState) -> str | None:
+    return state.active_combat.position if state.active_combat is not None else None
+
+
 def _proxima_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
     return (
         ctx.get("kind") == "ground"
         and player_id in (ctx.get("attacker"), ctx.get("defender"))
         and combat_bombardment.ground_combat(state) is not None
+        # Quietus: an effect that uses BOMBARDMENT is shut down too (R_abilities notes/12.1).
+        and not unit_abilities.lost(state, player_id, _combat_position(state))
         and combat_bombardment.target_open(state, _registry(), player_id)
     )
 

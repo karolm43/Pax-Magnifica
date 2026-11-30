@@ -22,14 +22,18 @@ from __future__ import annotations
 from enum import StrEnum
 
 from src.core import (
+    active_effects,
     floating_structures,
     rules_hooks,
     triggers,
     unit_states,
 )
-from src.core.game_events import GameEvent, Moment
+from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, Phase, SystemState, WindowType
 from src.core.unit_catalog import is_space_unit
+
+# Trace of ``destroy_intruders``: data = position, victim, count (read by ``core/activity``).
+INTRUDERS_DESTROYED = "units.destroyed_in:trace"
 
 
 class UnitCause(StrEnum):
@@ -94,6 +98,43 @@ def place_units(
             ctx={"player": player_id, "base_type": base_type, "zone": zone,
                  "position": system.position, "count": count},
         )
+        destroy_intruders(state, system, player_id)
+
+
+def destroy_intruders(state: GameState, system: SystemState, owner: str) -> int:
+    """Destroys every unit of ``owner`` in a system that destroys units moved or placed into it
+    (FORBID ``units.destroyed_in`` - Sundered, RULES.md 62.28). Returns how many were destroyed.
+
+    State-based (F_rebellion sundered 5): it runs where units arrive, BEFORE anybody could gain
+    control of a planet there; ``sweep_intruders`` repeats it after every step."""
+    asker = owner if owner in state.players else next(iter(sorted(state.players)), None)
+    if asker is None or system.position not in rules_hooks.forbidden(
+        rules_hooks.POINT_UNITS_DESTROYED_IN, state, asker, {"owner": owner}
+    ):
+        return 0
+    destroyed = 0
+    for zone in ["space", *sorted(system.planet_units)]:
+        for base_type, count in sorted(_bucket(system, zone, owner).items()):
+            if count > 0:
+                remove_units(state, system, zone, owner, base_type, count, UnitCause.DESTROYED)
+                destroyed += count
+    if destroyed:  # Activity fact "sundered" (``core/activity``)
+        active_effects.add_effect(
+            state, INTRUDERS_DESTROYED, Duration.TURN,
+            data={"position": system.position, "victim": owner, "count": destroyed,
+                  "silent": True},
+        )
+    return destroyed
+
+
+def sweep_intruders(state: GameState) -> None:
+    """``destroy_intruders`` for every owner with units in any system (after each step)."""
+    for position in sorted(state.systems):
+        system = state.systems[position]
+        owners = set(system.space_units)
+        owners.update(pid for by_player in system.planet_units.values() for pid in by_player)
+        for owner in sorted(owners):
+            destroy_intruders(state, system, owner)
 
 
 def place_forbidden(state: GameState, player_id: str, base_type: str) -> bool:
@@ -316,6 +357,7 @@ def transfer_units(
     # Stored BEFORE the units arrive: an effect may already destroy them on arrival.
     unit_states.write(dest, landing, player_id, base_type, there + moved)
     place_units(state, dest, dest_zone, player_id, base_type, count, cause)
+    destroy_intruders(state, dest, player_id)
 
 
 def clear_planet(system: SystemState, planet: str) -> None:

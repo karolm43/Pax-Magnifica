@@ -39,7 +39,7 @@ RULING_ATTR = "__rulings__"
 # Faction hook module -> rulings file, when the names differ.
 _RULINGS_FILE = {
     "jolnar": "F_jol_nar", "l1z1x": "F_lizix", "sardakk": "F_norr", "naaz": "F_naaz_rokha",
-    "cabal": "F_vuilraith", "titans": "F_ul", "ghost": "F_creuss",
+    "cabal": "F_vuilraith", "titans": "F_ul", "ghost": "F_creuss", "crimson": "F_rebellion",
     "keleresa": "F_keleres", "keleresm": "F_keleres", "keleresx": "F_keleres",
 }
 

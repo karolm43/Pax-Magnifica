@@ -14,7 +14,7 @@ jego struktury z tych planet wracają do rezerwy.
 
 from __future__ import annotations
 
-from src.core import control, exploration, faction_tokens, unit_ops
+from src.core import breaches, control, exploration, faction_tokens, unit_ops
 from src.core.game_state import GameState
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
@@ -62,6 +62,7 @@ def replace_tile(
         # F_muaat: żetony sleeper wracają do Ul (RULES.md 61.6).
         faction_tokens.clear_zone(state, position, planet)
     faction_tokens.clear_zone(state, position, "space")
+    breaches.clear(system)  # back to the Rebellion's supply, as faction tokens (62.28)
     system.added_planets = []
     system.destroyed_planets = []
     system.wormhole_tokens = []

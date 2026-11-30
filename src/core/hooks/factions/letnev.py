@@ -14,13 +14,13 @@ from src.core import (
     battle_rerolls,
     cooperative,
     economy,
-    entropic_scar,
     faction_components,
     faction_units,
     leaders,
     payment,
     promissory_play,
     rules_hooks,
+    unit_abilities,
     unit_ops,
 )
 from src.core import offer_inputs as oi
@@ -259,7 +259,7 @@ def arc_secundus_repair(state: GameState, player_id: str, ctx: Mapping[str, Any]
 def _deploy_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
     if ctx.get("kind") != "ground" or not _participant(state, player_id, ctx):
         return False
-    if entropic_scar.unit_abilities_blocked(state, str(ctx.get("position"))):
+    if unit_abilities.blocked(state, player_id, str(ctx.get("position"))):
         return False  # DEPLOY nie działa w bliźnie entropicznej (RULES.md 1.5)
     if faction_units.variant_of(state, _registry(), player_id, "mech") != MECH:
         return False

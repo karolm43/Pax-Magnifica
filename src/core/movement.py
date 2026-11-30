@@ -445,6 +445,20 @@ def _capacity_used(
     return 1 if base_type in _CARGO_BASE_TYPES else 0
 
 
+def ship_capacity(
+    registry: StaticDataRegistry, faction_id: str | None, technologies: list[str], base_type: str
+) -> int:
+    """Transport capacity of one ship of the player (public: Ahk Ravin, RULES.md 62.28)."""
+    return _capacity_provided(registry, faction_id, technologies, base_type)
+
+
+def cargo_capacity_used(
+    registry: StaticDataRegistry, faction_id: str | None, technologies: list[str], base_type: str
+) -> int:
+    """Capacity one transported unit uses (public: Ahk Ravin, RULES.md 62.28)."""
+    return _capacity_used(registry, faction_id, technologies, base_type)
+
+
 def legal_move_sources(
     state: GameState,
     grid: HexGrid,

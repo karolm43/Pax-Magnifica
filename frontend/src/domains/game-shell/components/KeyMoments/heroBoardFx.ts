@@ -8,7 +8,7 @@
 import { create } from "zustand";
 import type { Tile } from "@/entities/game/types";
 import type { SoundName, SoundOpts } from "@/domains/battle/battleSound";
-import type { HeroArea, ReplacedTile } from "./keyMoments";
+import type { CrimsonFx, HeroArea, ReplacedTile } from "./keyMoments";
 
 /** Gdzie na planszy dzieje się efekt. */
 export type FxTarget =
@@ -63,7 +63,12 @@ export type FxMark =
   | "dive" // Deepwrought (Eanautic): a mech dives and surfaces in its home system
   | "apollo" // Last Bastion (Lyra Keen): a solar AI eye opens, sun-lances strike every rival unit
   | "galvanize" // Last Bastion: arcs of charge converge, a galvanize token is struck into place
-  | "icon"; // Last Bastion (The Icon): a phoenix standard rises, produced ships rally along its trail
+  | "icon" // Last Bastion (The Icon): a phoenix standard rises, produced ships rally along its trail
+  | "fragment" // Crimson (Homesick Phantom): reality breaks like a mirror, a phantom fleet steps out
+  | "breach" // Crimson: a rift in space is torn open, set ablaze, quenched or stitched shut
+  | "mirrorswap" // Crimson (Ahk Ravin): two ships trade places across a mirror plane
+  | "sundered" // Crimson: claws rake Ahk Creuxx, the intruders burn to ash
+  | "sever"; // Crimson (Sever): a blade splits a wormhole swirl in two
 
 export type HeroFxRecipe = {
   /** Przyciemnienie całej planszy (0–1). */
@@ -163,6 +168,119 @@ export const ICON_BOARD_FX: HeroFxRecipe = {
     { at: 1900, name: "arriveHeavy", gain: 0.45, rate: 1.0 },
     { at: 2000, name: "sustain", gain: 0.3, rate: 1.3 },
   ],
+};
+
+const CRIMSON_TONE = "226 46 62";
+const CRIMSON_AREA: HeroFxRecipe["area"] = { self: true, kinds: ["gain"] };
+
+/**
+ * Crimson Rebellion (RULES.md 62.28) - no portrait, each effect plays over its own system(s):
+ * a breach torn open (a ripping crack, the token drops), set ablaze (a rising hiss, an eruption),
+ * quenched (a falling tone) or stitched shut (five quick ticks and a thud); Ahk Ravin's mirror
+ * swap (two matching chimes, then both ships land at once - no engines, it is not a move);
+ * Ahk Creuxx raking its intruders; and the Sever blade.
+ */
+export const CRIMSON_BOARD_FX: Record<CrimsonFx, HeroFxRecipe> = {
+  breachopen: {
+    dim: 0.2,
+    target: "token",
+    mark: "breach",
+    tone: CRIMSON_TONE,
+    ms: 2400,
+    area: CRIMSON_AREA,
+    sounds: [
+      { at: 0, name: "plasma", gain: 0.35, rate: 0.6 },
+      { at: 260, name: "armorHit", gain: 0.4, rate: 0.7 },
+      { at: 1000, name: "impact", gain: 0.35, rate: 0.9 },
+    ],
+  },
+  breachignite: {
+    dim: 0.28,
+    target: "token",
+    mark: "breach",
+    tone: CRIMSON_TONE,
+    ms: 2800,
+    quake: [{ at: 1250, px: 3, ms: 350 }],
+    area: CRIMSON_AREA,
+    sounds: [
+      { at: 0, name: "missile", gain: 0.35, rate: 1.4 },
+      { at: 1200, name: "explosion", gain: 0.5, rate: 0.75 },
+      { at: 1350, name: "warSunEnter", gain: 0.3, rate: 1.5 },
+    ],
+  },
+  breachquiet: {
+    dim: 0.16,
+    target: "token",
+    mark: "breach",
+    tone: "150 74 92",
+    ms: 2400,
+    area: CRIMSON_AREA,
+    sounds: [
+      { at: 0, name: "mechPowerDown", gain: 0.4, rate: 0.8 },
+      { at: 1250, name: "diceClack", gain: 0.35, rate: 0.7 },
+    ],
+  },
+  breachseal: {
+    dim: 0.16,
+    target: "token",
+    mark: "breach",
+    tone: CRIMSON_TONE,
+    ms: 2400,
+    area: CRIMSON_AREA,
+    sounds: [
+      { at: 300, name: "diceClack", gain: 0.3, rate: 1.6 },
+      { at: 450, name: "diceClack", gain: 0.3, rate: 1.7 },
+      { at: 600, name: "diceClack", gain: 0.3, rate: 1.8 },
+      { at: 750, name: "diceClack", gain: 0.3, rate: 1.9 },
+      { at: 900, name: "diceClack", gain: 0.3, rate: 2.0 },
+      { at: 1750, name: "podLand", gain: 0.35, rate: 0.8 },
+    ],
+  },
+  mirrorswap: {
+    dim: 0.26,
+    target: "border",
+    mark: "mirrorswap",
+    tone: "240 96 120",
+    ms: 3200,
+    area: CRIMSON_AREA,
+    sounds: [
+      { at: 0, name: "sustain", gain: 0.35, rate: 0.8 },
+      { at: 200, name: "sustain", gain: 0.35, rate: 1.2 },
+      { at: 800, name: "warSunEnter", gain: 0.3, rate: 1.8 },
+      { at: 2450, name: "arrive", gain: 0.4, rate: 1.2 },
+      { at: 2450, name: "arrive", gain: 0.4, rate: 0.8 },
+    ],
+  },
+  sundered: {
+    dim: 0.36,
+    target: "border",
+    mark: "sundered",
+    tone: "255 34 48",
+    ms: 2800,
+    quake: [{ at: 650, px: 5, ms: 500 }],
+    area: CRIMSON_AREA,
+    sounds: [
+      { at: 350, name: "armorHit", gain: 0.45, rate: 0.6 },
+      { at: 460, name: "armorHit", gain: 0.45, rate: 0.65 },
+      { at: 570, name: "armorHit", gain: 0.45, rate: 0.7 },
+      { at: 680, name: "explosionHeavy", gain: 0.65, rate: 0.7 },
+      { at: 1300, name: "explosion", gain: 0.35, rate: 0.6 },
+    ],
+  },
+  sever: {
+    dim: 0.28,
+    target: "token",
+    mark: "sever",
+    tone: CRIMSON_TONE,
+    ms: 2800,
+    area: CRIMSON_AREA,
+    sounds: [
+      { at: 0, name: "warSunEnter", gain: 0.3, rate: 1.3 },
+      { at: 900, name: "laser", gain: 0.5, rate: 0.5 },
+      { at: 980, name: "impact", gain: 0.45, rate: 1.2 },
+      { at: 1500, name: "mechPowerDown", gain: 0.35, rate: 1.1 },
+    ],
+  },
 };
 
 /** Bohaterowie zaimplementowani w silniku (`core/hooks/factions/*`). */
@@ -694,6 +812,35 @@ export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
       { at: 3000, name: "explosionHeavy", gain: 0.8, rate: 0.75 },
       { at: 3060, name: "impact", gain: 0.6, rate: 0.6 },
       { at: 4300, name: "warSunEnter", gain: 0.3, rate: 0.5 },
+    ],
+  },
+  // Homesick Phantom - Fragment Reality (RULES.md 62.28): shadows of the phantom fleet cross the
+  // darkened board; over the combat's system reality cracks like a mirror, its shards drift apart
+  // (some show ships of another reality), then slam together at the flash and the phantom fleet
+  // steps out. Sound: glass-like cracks, a swelling void hum, the slam, heavy arrivals.
+  crimsonhero: {
+    dim: 0.58,
+    shadows: ["dreadnought", "cruiser", "destroyer"],
+    area: { self: true, kinds: ["crimson_fragment"] },
+    target: "active",
+    mark: "fragment",
+    tone: CRIMSON_TONE,
+    ms: 6000,
+    flashAt: 3100,
+    revealAt: 3100,
+    quake: [
+      { at: 550, px: 2, ms: 300 },
+      { at: 3100, px: 7, ms: 700 },
+    ],
+    sounds: [
+      { at: 0, name: "warSunEnter", gain: 0.4, rate: 0.5 },
+      { at: 500, name: "armorHit", gain: 0.4, rate: 2.2 },
+      { at: 650, name: "armorHit", gain: 0.35, rate: 2.6 },
+      { at: 820, name: "diceThrow", gain: 0.4, rate: 1.6 },
+      { at: 1600, name: "plasma", gain: 0.3, rate: 0.5 },
+      { at: 3100, name: "explosionHeavy", gain: 0.7, rate: 0.85 },
+      { at: 3250, name: "arriveHeavy", gain: 0.6, rate: 0.9 },
+      { at: 3600, name: "fleetEnter", gain: 0.5, rate: 1.0 },
     ],
   },
   // Ta Zern - Wave Function Collapse (RULES.md 62.26): the board sinks into deep water (mist); over

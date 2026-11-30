@@ -12,8 +12,15 @@ import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { seatColorStyle } from "@/domains/game-shell/components/FactionsInGame/seatColor";
 import { useFactions, type FactionInfo } from "@/api/useNewGame";
 import { FactionPortraitLayer } from "@/domains/setup/FactionBackdrop";
-import { STELLAR_CONVERTER, VOID_TETHER, momentsForEntry, type KeyMoment } from "./keyMoments";
 import {
+  STELLAR_CONVERTER,
+  VOID_TETHER,
+  momentsForEntry,
+  type CrimsonFx,
+  type KeyMoment,
+} from "./keyMoments";
+import {
+  CRIMSON_BOARD_FX,
   HERO_BOARD_FX,
   RELIC_BOARD_FX,
   DIVE_BOARD_FX,
@@ -49,6 +56,7 @@ const DURATION: Record<KeyMoment["kind"], number> = {
   dive: 0, // Eanautic: board effect only
   galvanize: 0, // Last Bastion Galvanize: board effect only
   icon: 0, // The Icon: board effect only
+  crimson: 0, // Crimson Rebellion (breaches, swap, Sundered, Sever): board effect only
 };
 /** Wygaszanie sceny (zgodne z CSS `.leaving`). */
 const LEAVE_MS = 450;
@@ -303,6 +311,62 @@ function BastionCaption({
   );
 }
 
+const CRIMSON_CAPTION: Record<CrimsonFx, { eyebrow: string; title: string; text: string }> = {
+  breachopen: { eyebrow: "Breach", title: "A breach opens", text: "" },
+  breachignite: {
+    eyebrow: "Incursion",
+    title: "The breach is active",
+    text: "All systems that contain active breaches are adjacent",
+  },
+  breachquiet: { eyebrow: "Incursion", title: "The breach falls silent", text: "It no longer links systems" },
+  breachseal: { eyebrow: "Incursion", title: "The breach is sealed", text: "It returns to the reinforcements" },
+  mirrorswap: {
+    eyebrow: "Ahk Ravin",
+    title: "Ships trade places",
+    text: "A swap is not a move - anomalies and wormholes do not matter",
+  },
+  sundered: {
+    eyebrow: "Sundered",
+    title: "Ahk Creuxx takes no visitors",
+    text: "Other players' units that move or are placed there are destroyed",
+  },
+  sever: {
+    eyebrow: "Sever",
+    title: "The wormholes are cut",
+    text: "Wormholes in this system have no effect during movement",
+  },
+};
+
+/** Crimson Rebellion (RULES.md 62.28): board effect with a small caption. */
+function CrimsonCaption({
+  moment,
+  player,
+}: {
+  moment: Extract<KeyMoment, { kind: "crimson" }>;
+  player: ActivityPlayer | undefined;
+}) {
+  const caption = CRIMSON_CAPTION[moment.fx];
+  const placed =
+    moment.side === "active" ? CRIMSON_CAPTION.breachignite.text : "Inactive: it does not link systems yet";
+  const text = moment.fx === "breachopen" ? placed : caption.text;
+  return (
+    <div
+      className={styles.boardCaption}
+      style={player?.color ? seatColorStyle(player.color) : undefined}
+      role="status"
+      aria-live="polite"
+    >
+      <span className={styles.eyebrow}>{caption.eyebrow}</span>
+      <h2 className={styles.captionTitle}>
+        {caption.title}
+        {moment.count > 1 ? ` × ${moment.count}` : ""}
+      </h2>
+      <span className={styles.subline}>{text}</span>
+      <Who player={player} id={moment.player} />
+    </div>
+  );
+}
+
 /** Deepwrought Oceanbound / Eanautic (RULES.md 62.26): board effect with a small caption. */
 function OceanCaption({ moment, player }: { moment: Extract<KeyMoment, { kind: "tide" | "dive" }>; player: ActivityPlayer | undefined }) {
   const tide = moment.kind === "tide";
@@ -393,9 +457,9 @@ export function KeyMomentStage() {
       } else if (busy > 0 && waited < DICE_MAX_WAIT_MS) {
         timer = window.setTimeout(tryStart, Math.min(busy, 400));
       } else {
-        const boardOnly = ["converter", "wormhole", "tether", "tide", "dive", "galvanize", "icon"].includes(
-          current.kind,
-        );
+        const boardOnly = [
+          "converter", "wormhole", "tether", "tide", "dive", "galvanize", "icon", "crimson",
+        ].includes(current.kind);
         setShown(boardOnly ? "board" : "on");
       }
     };
@@ -421,7 +485,9 @@ export function KeyMomentStage() {
                   ? GALVANIZE_BOARD_FX
                   : current?.kind === "icon"
                     ? ICON_BOARD_FX
-                    : undefined;
+                    : current?.kind === "crimson"
+                      ? CRIMSON_BOARD_FX[current.fx]
+                      : undefined;
   const owner = current?.player ? feed?.players[current.player] : undefined;
 
   useEffect(() => {
@@ -496,6 +562,19 @@ export function KeyMomentStage() {
         color: owner?.color ?? null,
         areas: spots.map((position) => ({ position, self: true, kind: "gain" as const })),
       });
+    } else if (current.kind === "crimson") {
+      playFx({
+        // The layer reads the breach's stage and side from the run's id.
+        heroId: `${current.fx}:${current.side ?? ""}`,
+        recipe,
+        faction: owner?.faction ?? null,
+        color: owner?.color ?? null,
+        areas: [current.position, ...(current.to ? [current.to] : [])].map((position) => ({
+          position,
+          self: true,
+          kind: "gain" as const,
+        })),
+      });
     } else return;
     return () => stopFx();
     // Zależności celowo tylko [shown, current]: jeden start na wejście w „board”.
@@ -534,6 +613,7 @@ export function KeyMomentStage() {
         {(current.kind === "galvanize" || current.kind === "icon") && (
           <BastionCaption moment={current} player={player} />
         )}
+        {current.kind === "crimson" && <CrimsonCaption moment={current} player={player} />}
         <button type="button" className={styles.skip} data-board onClick={skip}>
           Skip <IconPlayerTrackNext size={14} />
         </button>
@@ -561,6 +641,7 @@ export function KeyMomentStage() {
     case "dive":
     case "galvanize":
     case "icon":
+    case "crimson":
       return null; // od razu plansza (`board`)
   }
   return (

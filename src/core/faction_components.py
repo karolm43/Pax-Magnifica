@@ -102,9 +102,13 @@ def blocker(kind: str, component: str) -> Callable[[BlockerFn], BlockerFn]:
     return decorate
 
 
+# Units whose window use works from the reinforcements (``window_use(reserve=True)``).
+_RESERVE_UNITS: set[str] = set()
+
+
 def window_use(
     kind: str, component: str, *, standing: bool = False, holds: bool = False,
-    deferred_cost: bool = False,
+    deferred_cost: bool = False, reserve: bool = False,
 ) -> Callable[[BlockerFn], BlockerFn]:
     """Rejestruje komponent bez ``ACTION:`` używany przez gracza w danym kroku (RULES.md 62.0).
 
@@ -120,6 +124,9 @@ def window_use(
 
     ``deferred_cost=True``: using the window does not pay the cost; the effect calls ``pay_cost``
     itself when it actually takes effect (RULES.md 62.25, Xander Alexin Victori III).
+
+    ``reserve=True``: a unit used from the reinforcements (DEPLOY - Revenant, RULES.md 62.28),
+    so it need not be on the board.
     """
     key = effect_key(kind, component)
 
@@ -133,6 +140,8 @@ def window_use(
             _HOLD_RESPONSES.add(key)
         if deferred_cost:
             _DEFERRED_COST.add(key)
+        if reserve:
+            _RESERVE_UNITS.add(key)
         return fn
 
     return decorate
@@ -280,6 +289,15 @@ def action_units(state: GameState, registry: StaticDataRegistry, player_id: str)
         if unit is not None and unit.faction and (
             _ACTION.search(unit.ability or "") or _has_window_use(UNIT, unit.id)
         ):  # window use of a unit on the board: Watcher cancels an action card (RULES.md 62.20)
+            found.append(unit.id)
+    for key in sorted(_RESERVE_UNITS):  # DEPLOY straight from the reinforcements (62.28)
+        reserve = registry.units.get(key.partition(":")[2])
+        if reserve is None or reserve.id in found:
+            continue
+        unit = resolve_unit_variant(
+            registry, player.faction, player.technologies, reserve.base_type
+        )
+        if unit is not None and unit.id == reserve.id:
             found.append(unit.id)
     return found
 

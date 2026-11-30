@@ -317,7 +317,8 @@ export function routeLegs(
     }
     // Wormhole / ingress-egress: fly to the gate on the board, vanish, emerge at the linked
     // gate. Adjacency without a visible gate (Lost Star Chart, Conduit) jumps between centers.
-    const gates = wormholeGates(data, from, to);
+    // Breaches are not wormholes: the ship dives in and out at the centre of each system.
+    const gates = hop === "breach" ? undefined : wormholeGates(data, from, to);
     const gate = gates?.entry ?? waypoint(from);
     const exit = gates?.exit ?? waypoint(to);
     if (!gate || !exit) return undefined;
@@ -327,7 +328,7 @@ export function routeLegs(
       Math.hypot(atGate.worldX - gate.x, atGate.worldY - gate.y) < 1;
     if (!alreadyThere) legs.push({ ...gate, kind: "lane" });
     // Fracture ingress -> egress tears differ from a wormhole swirl.
-    legs.push({ ...exit, kind: hop === "portal" ? "portal" : "jump" });
+    legs.push({ ...exit, kind: hop === "portal" || hop === "breach" ? hop : "jump" });
     if (last) legs.push({ ...arrival, kind: "lane", anomaly });
   }
   return legs.length > 0 ? legs : undefined;
