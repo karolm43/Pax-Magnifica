@@ -12,6 +12,34 @@
    "scenario": "random",
    "rounds": 4,
    "note": "Construction secondary payload in a Strategize window - stalled in round 2 (fixed)"
+  },
+  {
+   "seed": 3,
+   "scenario": "mixed",
+   "rounds": 4,
+   "note": "station commodity value: effective value vs raw sheet field (fixed)",
+   "params": {"faction": "bastion"}
+  },
+  {
+   "seed": 11,
+   "scenario": "mixed",
+   "rounds": 4,
+   "note": "retreat with mandatory cargo: catalog lacked cargo/tokenPool (fixed)",
+   "params": {"faction": "jolnar"}
+  },
+  {
+   "seed": 16,
+   "scenario": "mixed",
+   "rounds": 4,
+   "note": "Keleres variant seated with its mentor - mentor-safe lineup (fixed)",
+   "params": {"faction": "letnev"}
+  },
+  {
+   "seed": 33,
+   "scenario": "mixed",
+   "rounds": 4,
+   "note": "station commodity value: effective value vs raw sheet field (fixed)",
+   "params": {"faction": "arborec"}
   }
  ]
 }

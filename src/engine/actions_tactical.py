@@ -109,9 +109,22 @@ class BattleAnnounceRetreat(ActionBase):
     announce: bool = False
 
 
+class RetreatCargoItem(_Item):
+    """Cargo declared for a retreat: type, count, source zone and galvanized count."""
+
+    base_type: str
+    count: int
+    from_zone: str = "space"
+    galvanized: int | None = None
+
+
 class BattleRetreat(ActionBase):
     kind: Literal["battle_retreat"] = "battle_retreat"
     destination: str
+    # None = no cargo choice; the bot's generator always sends the engine's default explicitly
+    # when the route requires the decision.
+    cargo: tuple[RetreatCargoItem, ...] | None = None
+    token_pool: str | None = None
 
 
 # --- Space Cannon Offense (RULES.md 38) ------------------------------------------------------
@@ -360,7 +373,19 @@ HANDLERS: dict[str, tuple[Guard | None, Apply]] = {
     "battle_retreat": (
         claimed("Retreat"),
         lambda s, c, a: battle.retreat_from_combat(
-            s, c.grid, c.registry, a.player_id, a.destination
+            s, c.grid, c.registry, a.player_id, a.destination,
+            cargo=(
+                [
+                    movement.CargoPickup(
+                        base_type=item.base_type, count=item.count,
+                        from_zone=item.from_zone, galvanized=item.galvanized,
+                    )
+                    for item in a.cargo
+                ]
+                if a.cargo is not None
+                else None
+            ),
+            token_pool=a.token_pool,
         ),
     ),
     "space_cannon_fire": (claimed("Space Cannon fire"), _sc_fire),

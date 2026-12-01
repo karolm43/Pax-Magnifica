@@ -21,9 +21,10 @@ from pathlib import Path
 
 import pytest
 
-from src.core import agenda_phase, offer_inputs, strategic_action
+from src.core import agenda_phase, offer_inputs, planet_stats, strategic_action
 from src.core.game_state import AgendaStep, GameState, Phase
 from src.core.registry import StaticDataRegistry
+from src.core.setup_service import variant_mentor
 from src.engine import actions as act
 from src.engine.legal import legal_actions, offer_param_variants
 from src.engine.legal_tactical import param_variants
@@ -33,6 +34,7 @@ from tests.engine.fuzz import (
     FUZZ_NOT_YET_COVERED,
     GameResult,
     Invariants,
+    _mentor_safe,
     _mutants,
     _siege_state,
     check_invariants,
@@ -40,6 +42,7 @@ from tests.engine.fuzz import (
     coverage_gaps,
     load_corpus,
     missing_kinds,
+    playable_factions,
     probe_illegal,
     record_failures,
     run_game,
@@ -108,6 +111,26 @@ def test_invariants_catch_token_inflation_and_card_duplication(
 
     assert any("command tokens" in p and pid in p for p in problems), problems
     assert any(f"action card {card} x2" in p for p in problems), problems
+
+
+def test_invariants_use_the_effective_commodity_value(registry: StaticDataRegistry) -> None:
+    """A space station is a MODIFY hook on ``economy.commodity_value`` (R_space_stations 7)."""
+    table = BotTable(registry, ["sol", "hacan", "xxcha"])
+    state = table.state.clone()
+    pid = next(iter(state.players))
+    station = next(
+        planet for planet in sorted(registry.planets)
+        if planet_stats.is_space_station(registry, planet)
+    )
+    position = next(iter(state.systems))
+    state.systems[position].planet_owners[station] = pid
+    state.players[pid].commodities = state.players[pid].commodity_value + 1
+
+    assert not any("commodities" in p for p in check_invariants(state))
+
+    broken = state.clone()
+    del broken.systems[position].planet_owners[station]
+    assert any("commodities" in p for p in check_invariants(broken))
 
 
 def test_stronger_invariants_catch_lost_cards_supply_vp_and_leaks(
@@ -342,3 +365,15 @@ def test_faction_is_forced_into_one_seat(registry: StaticDataRegistry) -> None:
 
     assert result.failure is None, result.failure
     assert "sol" in result.factions
+
+
+def test_mentor_safe_lineup_avoids_keleres_conflict(registry: StaticDataRegistry) -> None:
+    """A Keleres variant may not sit with its mentor (The Tribunii, RULES.md 62.25)."""
+    pool = playable_factions(registry)
+    lineup = _mentor_safe(registry, ["keleresm", "mentak", "sol", "hacan"], pool)
+
+    assert len(lineup) == 4
+    assert not ({"keleresm", "mentak"} <= set(lineup))
+    for faction in lineup:
+        mentor = variant_mentor(registry, faction)
+        assert mentor is None or mentor not in lineup

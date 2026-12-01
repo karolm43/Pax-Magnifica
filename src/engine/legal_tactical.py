@@ -384,10 +384,26 @@ def combat(obs: Observation, ctx: EngineContext) -> list[Action]:
     if fight.step is CombatStep.RETREAT:
         if pid not in fight.retreating:
             return []
-        return [
-            tac.BattleRetreat(player_id=pid, destination=d)
-            for d in retreat.retreat_destinations(s, ctx.grid, fight.position, pid)
-        ]
+        # The route demands the cargo/pool choice when it is real (``require_choices``); send the
+        # engine's default load explicitly instead of ``cargo=None``.
+        cargo = tuple(
+            tac.RetreatCargoItem(
+                base_type=item.base_type, count=item.count, from_zone=item.from_zone
+            )
+            for item in retreat.default_cargo(s, ctx.registry, fight.position, pid)
+        )
+        result: list[Action] = []
+        for destination in retreat.retreat_destinations(
+            s, ctx.grid, fight.position, pid
+        ):
+            pools = retreat.token_pool_choices(s, destination, pid)
+            result.append(
+                tac.BattleRetreat(
+                    player_id=pid, destination=destination, cargo=cargo,
+                    token_pool=pools[0] if len(pools) > 1 else None,
+                )
+            )
+        return result
     sides = (fight.attacker, fight.defender)
     if pid not in sides:
         return []

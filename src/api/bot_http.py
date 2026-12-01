@@ -157,7 +157,24 @@ HTTP: dict[str, tuple[str, Callable[[Any], Body]]] = {
     ),
     "battle_retreat": (
         "/tactical/battle/retreat",
-        lambda a: {"faction": a.player_id, "destination": a.destination},
+        lambda a: {
+            "faction": a.player_id,
+            "destination": a.destination,
+            "cargo": (
+                [
+                    {
+                        "baseType": item.base_type,
+                        "count": item.count,
+                        "fromZone": item.from_zone,
+                        "galvanized": item.galvanized,
+                    }
+                    for item in a.cargo
+                ]
+                if a.cargo is not None
+                else None
+            ),
+            "tokenPool": a.token_pool,
+        },
     ),
     "space_cannon_fire": (
         "/tactical/space-cannon/fire", lambda a: {"faction": a.player_id, "target": a.target}

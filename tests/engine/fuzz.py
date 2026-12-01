@@ -50,6 +50,7 @@ from src.core import (
     actor,
     capture,
     command_tokens,
+    economy,
     faction_support,
     limits,
     objectives,
@@ -63,6 +64,7 @@ from src.core.custodians import SCORE_KEY as CUSTODIANS_KEY
 from src.core.game_state import GameState, Phase, PlayerPrivateState
 from src.core.map_string import random_map_string
 from src.core.registry import StaticDataRegistry
+from src.core.setup_service import variant_mentor
 from src.core.unit_catalog import (
     ASYNC_ID_BY_BASE_TYPE,
     UNIT_CAP_BY_ASYNC_ID,
@@ -340,6 +342,65 @@ def playable_factions(registry: StaticDataRegistry) -> list[str]:
     return sorted(fid for fid, f in registry.factions.items() if f.is_playable)
 
 
+def _mentor_safe(
+    registry: StaticDataRegistry, factions: list[str], pool: list[str]
+) -> list[str]:
+    """Swap Keleres variants whose mentor (Mentak/Xxcha/Argent) is also seated.
+
+    The setup rejects such a lineup (The Tribunii, RULES.md 62.25); the fuzzer builds its own
+    faction list, so it has to apply the same rule. A sibling Keleres variant with an unused
+    mentor is preferred; otherwise the seat gets a faction from a new family.
+    """
+    result = list(factions)
+    for _ in range(len(result) * 2 + 1):
+        used = set(result)
+        conflict = next(
+            (
+                (index, fid)
+                for index, fid in enumerate(result)
+                if (variant_mentor(registry, fid) or "") in used
+            ),
+            None,
+        )
+        if conflict is None:
+            return result
+        index, fid = conflict
+        family = registry.faction_family(registry.factions[fid])
+        others = used - {fid}
+        sibling = next(
+            (
+                candidate
+                for candidate in sorted(pool)
+                if candidate not in used
+                and registry.faction_family(registry.factions[candidate]) == family
+                and (variant_mentor(registry, candidate) or "") not in others
+            ),
+            None,
+        )
+        if sibling is not None:
+            result[index] = sibling
+            continue
+        used_families = {
+            registry.faction_family(registry.factions[member])
+            for member in used
+            if member != fid
+        }
+        replacement = next(
+            (
+                candidate
+                for candidate in sorted(pool)
+                if candidate not in used
+                and registry.faction_family(registry.factions[candidate]) not in used_families
+                and (variant_mentor(registry, candidate) or "") not in others
+            ),
+            None,
+        )
+        if replacement is None:
+            raise ValueError("No mentor-safe faction left for the fuzzer lineup.")
+        result[index] = replacement
+    raise ValueError("Could not build a mentor-safe faction lineup.")
+
+
 def sample_factions(
     registry: StaticDataRegistry, rng: random.Random, count: int, *, implemented: bool = True
 ) -> list[str]:
@@ -348,13 +409,16 @@ def sample_factions(
     ``implemented=True`` = tylko frakcje zrobione (``core/faction_support``) - te testujemy.
     """
     families: dict[str, list[str]] = {}
+    pool: list[str] = []
     for fid in playable_factions(registry):
         if implemented and not faction_support.is_implemented(fid):
             continue
+        pool.append(fid)
         family = registry.faction_family(registry.factions[fid])
         families.setdefault(family, []).append(fid)
     chosen = rng.sample(sorted(families), count)
-    return [rng.choice(families[family]) for family in chosen]
+    picked = [rng.choice(families[family]) for family in chosen]
+    return _mentor_safe(registry, picked, pool)
 
 
 # --- Niezmienniki ----------------------------------------------------------------------------
@@ -381,8 +445,11 @@ def check_invariants(state: GameState, *, round_trip: bool = True) -> list[str]:
             value = getattr(p, name)
             if value < 0:
                 problems.append(f"{pid}.{name} = {value} < 0")
-        if p.commodity_value > 0 and p.commodities > p.commodity_value:
-            problems.append(f"{pid}.commodities {p.commodities} > value {p.commodity_value}")
+        # The effective value, not the raw sheet field: space stations (and Dynamis Core) are
+        # MODIFY hooks on ``economy.commodity_value`` - the field alone is the base value.
+        value = economy.commodity_value(state, pid)
+        if p.commodities > value:
+            problems.append(f"{pid}.commodities {p.commodities} > value {value}")
     if state.setup is None and state.phase == Phase.ACTION and state.active_player_id is None:
         problems.append("action phase without active player")
     if state.active_player_id is not None and state.active_player_id not in state.players:
@@ -834,8 +901,37 @@ def run_game(
     if faction is not None:
         family = registry.faction_family(registry.factions[faction])
         count = len(factions)
-        rest = [f for f in factions if registry.faction_family(registry.factions[f]) != family]
-        factions = [faction, *rest][:count]
+        # The forced seat must not clash with a Keleres variant or its mentor (The Tribunii).
+        mentor = variant_mentor(registry, faction)
+        forbidden = {faction, *([mentor] if mentor else [])}
+        forbidden.update(
+            fid for fid in playable_factions(registry) if variant_mentor(registry, fid) == faction
+        )
+        rest = [
+            fid
+            for fid in factions
+            if registry.faction_family(registry.factions[fid]) != family
+            and fid not in forbidden
+        ]
+        used_families = {family, *(registry.faction_family(registry.factions[f]) for f in rest)}
+        pool = [
+            fid
+            for fid in playable_factions(registry)
+            if all_factions or faction_support.is_implemented(fid)
+        ]
+        for candidate in sorted(pool):
+            if len(rest) >= count - 1:
+                break
+            candidate_family = registry.faction_family(registry.factions[candidate])
+            if (
+                candidate in rest
+                or candidate in forbidden
+                or candidate_family in used_families
+            ):
+                continue
+            rest.append(candidate)
+            used_families.add(candidate_family)
+        factions = _mentor_safe(registry, [faction, *rest][:count], pool)
     if components:
         install_usage_counters()
     used_before = set(_USAGE)

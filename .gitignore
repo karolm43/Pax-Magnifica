@@ -109,6 +109,7 @@ bug_reports/
 
 # Raporty fuzzera partii botów (tests/engine/fuzz.py)
 fuzz_reports/
+fuzz_factions/
 
 # ---- Paczka do rozesłania (packaging/build_release.py) ----
 release/

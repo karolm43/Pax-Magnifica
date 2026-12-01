@@ -28,6 +28,7 @@ from src.core import (
     strategy_phase,
     turn_flow,
 )
+from src.core import offer_inputs as oi
 from src.core.components import ComponentCategory, ComponentRef
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import (
@@ -305,10 +306,14 @@ def investments_inputs(
         f"{_INVESTMENTS_MIN_CARDS} different cards."
     )
     # No "Auto" (user decision 2026-11-27): placing trade goods is not a payment.
-    return [
-        _number(f"tg_{initiative}", f"{initiative}. {name}", 0, _INVESTMENTS_TOTAL, hint)
-        for initiative, name in _strategy_cards(registry)
-    ]
+    return oi.sum_group(
+        "investments",
+        _INVESTMENTS_TOTAL,
+        [
+            _number(f"tg_{initiative}", f"{initiative}. {name}", 0, _INVESTMENTS_TOTAL, hint)
+            for initiative, name in _strategy_cards(registry)
+        ],
+    )
 
 
 @register_effect(_key("investments"))

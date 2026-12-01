@@ -377,6 +377,19 @@ def test_api_retreat_requires_a_cargo_choice(registry: StaticDataRegistry) -> No
     assert moved["infantry"] == 3 and moved["fighter"] == 1
 
 
+def test_default_cargo_is_a_legal_explicit_answer(registry: StaticDataRegistry) -> None:
+    """The bot catalog sends the engine default as an explicit cargo list (HTTP parity)."""
+    grid = _grid()
+    rolled = _announced_and_rolled(registry, _full_load_state(), grid, "p2")
+    cargo = retreat.default_cargo(rolled, registry, "000", "p2")
+
+    assert {item.base_type: item.count for item in cargo} == {"infantry": 3, "fighter": 1}
+    retreat.require_choices(rolled, registry, "000", "p2", "101", list(cargo), None)
+    done = battle.retreat_from_combat(rolled, grid, registry, "p2", "101", cargo=list(cargo))
+    moved = done.systems["101"].space_units["p2"]
+    assert moved["infantry"] == 3 and moved["fighter"] == 1
+
+
 def test_forced_cargo_needs_no_choice(registry: StaticDataRegistry) -> None:
     state = _state(
         {"p1": {"cruiser": 2}, "p2": {"carrier": 1, "fighter": 3}},

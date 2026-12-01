@@ -10,6 +10,7 @@ from src.core import (
     action_budget,
     action_cards,
     component_action,
+    offer_inputs,
     reaction_cards,
     transaction,
     turn_flow,
@@ -24,6 +25,7 @@ from src.core.game_state import (
     TransactionTable,
 )
 from src.core.hex_grid import HexGrid
+from src.core.hooks.reactions_misc import investments_inputs
 from src.core.registry import StaticDataRegistry
 from src.core.transaction import TransactionSide
 
@@ -271,6 +273,19 @@ def test_investments_rozklada_5_tg_na_3_kartach(registry: StaticDataRegistry) ->
     new = _play(state, registry, "p2", "investments", {"tg_1": 2, "tg_4": 2, "tg_7": 1})
     assert (new.strategy_card_tg[1], new.strategy_card_tg[4], new.strategy_card_tg[7]) == (2, 2, 1)
     assert new.players["p2"].trade_goods == 0  # TG z zasobów ogólnych, nie z puli gracza
+
+
+def test_investments_bot_default_is_a_legal_distribution(
+    registry: StaticDataRegistry,
+) -> None:
+    """The first bot answer spreads 5 trade goods over at least 3 strategy cards."""
+    state = _strategy_state({"p2": ["investments"]})
+    params = offer_inputs.minimal_params(investments_inputs(state, registry, "p2"))
+
+    assert sum(params.values()) == 5
+    assert sum(1 for value in params.values() if value) >= 3
+    new = _play(state, registry, "p2", "investments", params)
+    assert sum(new.strategy_card_tg.values()) == 5
 
 
 def test_investments_walidacja(registry: StaticDataRegistry) -> None:

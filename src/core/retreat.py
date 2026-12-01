@@ -274,6 +274,21 @@ def retreat_load(
     return RetreatLoad(capacity, tuple(items), fighters if capacity > 0 else 0)
 
 
+def default_cargo(
+    state: GameState, registry: StaticDataRegistry, position: str, player_id: str
+) -> tuple[CargoPickup, ...]:
+    """The cargo ``retreat_in_place`` would take with ``cargo=None`` (bots and forced cases).
+
+    The HTTP route rejects a missing cargo when the player has a real choice (``require_choices``,
+    user decision 2026-11-30), so the bot action carries this default explicitly. Ground forces on
+    controlled planets stay behind, exactly like the engine's own default.
+    """
+    load = retreat_load(state, registry, position, player_id)
+    space = {item.base_type: item.count for item in load.items if item.from_zone == "space"}
+    cost = {item.base_type: item.cost for item in load.items if item.from_zone == "space"}
+    return tuple(_auto_cargo(space, load.capacity, cost))
+
+
 def token_pool_choices(
     state: GameState, position: str, player_id: str
 ) -> list[str]:

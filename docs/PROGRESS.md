@@ -38,6 +38,29 @@ Older, completed blocks (Phase 1 → B17 Nekro, 2026-11-28) are in `PROGRESS_ARC
 > Full history of completed blocks with details: `PROGRESS_ARCHIWUM.md`.
 
 
+## Faction sweep: 33/33 implemented factions, four regressions fixed (2026-12-02)
+
+- Ran `uv run python -m tests.engine.fuzz --faction all --games 33 --rounds 4 --jobs 8
+  --web-data-every 10 --components`: one 4-round mixed game per implemented faction, 14,530
+  steps. 29 games OK, 4 failed; 267/740 components fired (216 hooks).
+- Fixed the four failures:
+  - `check_invariants` compared commodities with the raw sheet field; a space station raises the
+    effective value through `economy.commodity_value` (seeds 3/33 false positives).
+  - `battle_retreat` had no `cargo`/`token_pool` in the action catalog; the HTTP route rejects a
+    missing cargo when it is a real choice (seed 11). Added `RetreatCargoItem`,
+    `retreat.default_cargo`, the generator sends the engine's default load, and the bot HTTP body
+    carries cargo/tokenPool.
+  - `--faction all` could seat a Keleres variant with its mentor (seed 16). `_mentor_safe` plus
+    forced-seat exclusions now build a legal lineup (The Tribunii, RULES.md 62.25).
+  - `investments` offered an all-zeros default ("Place exactly 5 trade goods"); `sum_group` now
+    spreads 5 TG over at least 3 strategy cards.
+- Regressions: seeds 3/11/16/33 added to `tests/engine/fuzz_seeds.json`; all four replay clean
+  (485/686/557/538 steps). `test_fuzz_games` 10/10, fuzzer probes + reaction tests 57 passed.
+- Open generator-quality (not failures): `agenda_continue` can be offered while another player is
+  over the hand limit, and `tactical_end` while another player has a pending production grant;
+  core rejects both and the fuzzer tries another candidate.
+
+
 ## Technology sweep: all 86 official technologies owned and used (2026-12-02)
 
 - New `tests/test_technologies_smoke.py`: one rich action-phase state (four players, home and
