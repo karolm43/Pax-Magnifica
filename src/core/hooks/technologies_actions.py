@@ -532,11 +532,15 @@ def predictive_intelligence_inputs(
         f"Distribute exactly {total} tokens (now: tactic {player.tactical_cc}, "
         f"fleet {player.fleet_cc}, strategy {player.strategic_cc})."
     )
-    return [
-        oi.number("tactical", "Tactic pool", 0, total, hint),
-        oi.number("fleet", "Fleet pool", 0, total),
-        oi.number("strategic", "Strategy pool", 0, total),
-    ]
+    return oi.sum_group(
+        "command_tokens",
+        total,
+        [
+            oi.number("tactical", "Tactic pool", 0, total, hint),
+            oi.number("fleet", "Fleet pool", 0, total),
+            oi.number("strategic", "Strategy pool", 0, total),
+        ],
+    )
 
 
 @on_event(

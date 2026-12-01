@@ -497,17 +497,23 @@ def apply_and_settle(state: GameState, ctx: EngineContext, action: Action) -> Ga
     To jest pełny skutek ruchu, który zobaczy serwer: koniec gry, limity, pauza reakcji,
     odblokowania liderów, zegar. Symulacje bota używają TEJ funkcji, nie samego ``apply``.
     """
-    # „I'm back” (54.12 e): jak middleware HTTP - akcja gracza odnotowuje jego obecność w oknie.
-    # Zwolnienie okna po czasie to zegar klienta, nie akcja gracza (jak w middleware).
-    present = (
-        state
-        if action.kind == "reaction_pause_release"
-        else reaction_prefs.with_presence(state, action.player_id)
+    before = _before_request(state, ctx, action)
+    after = step_settle.settle_step(
+        apply_action(before, ctx, action), ctx.registry, ctx.now, step_label(action),
+        before=before,
     )
-    present = _before_request(present, ctx, action)
+    # „I'm back” (54.12 e): the HTTP middleware records presence AFTER the handler commits (a
+    # successful action is "doing something in the UI"), so a window the action opened does not
+    # leave the actor marked absent. The presence snapshot is settled like a step of its own
+    # (``StateService.replace_state``), hence the second ``settle_step``.
+    # The release route is excluded in the middleware too (the clock is not a player action).
+    if action.kind == "reaction_pause_release":
+        return after
+    present = reaction_prefs.with_presence(after, action.player_id)
+    if present is after:
+        return after
     return step_settle.settle_step(
-        apply_action(present, ctx, action), ctx.registry, ctx.now, step_label(action),
-        before=present,
+        present, ctx.registry, ctx.now, reaction_prefs.PRESENCE_LABEL, before=after
     )
 
 

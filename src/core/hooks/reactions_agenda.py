@@ -413,16 +413,20 @@ def _imperial_reward(
 
 # Leadership Rider - gain 3 command tokens (rozkład na pule wybiera gracz przy zagraniu karty).
 def _lead_inputs(_s: GameState, _r: StaticDataRegistry, _p: str) -> list[Input]:
-    return [
-        _number(
-            pool,
-            f"Tokens to the {pool} pool",
-            0,
-            _LEADERSHIP_RIDER_TOKENS,
-            f"The three pools must add up to {_LEADERSHIP_RIDER_TOKENS}.",
-        )
-        for pool in command_tokens.POOLS
-    ]
+    return oi.sum_group(
+        "command_tokens",
+        _LEADERSHIP_RIDER_TOKENS,
+        [
+            _number(
+                pool,
+                f"Tokens to the {pool} pool",
+                0,
+                _LEADERSHIP_RIDER_TOKENS,
+                f"The three pools must add up to {_LEADERSHIP_RIDER_TOKENS}.",
+            )
+            for pool in command_tokens.POOLS
+        ],
+    )
 
 
 def _lead_validate(

@@ -38,6 +38,24 @@ Older, completed blocks (Phase 1 → B17 Nekro, 2026-11-28) are in `PROGRESS_ARC
 > Full history of completed blocks with details: `PROGRESS_ARCHIWUM.md`.
 
 
+## Fuzzer parity: presence after the action, legal rider defaults (2026-12-01)
+
+- `apply_and_settle` recorded "I'm back" presence BEFORE the action, while the HTTP middleware
+  records it AFTER the handler commits. An action that opens a reaction window and asks the actor
+  reset `responded` in the catalog only, so the fuzzer smoke failed on seeds 2/11/125
+  (`strategy_play` / `agenda_reveal`: fields differ `['players']`). Presence is now applied after
+  the step and settled as its own snapshot (`reaction_prefs.PRESENCE_LABEL`), exactly like
+  `StateService.replace_state`.
+- `probe_illegal` still expected a presence snapshot from a REJECTED request; H10 forbids it.
+  A rejected probe now requires the state and `state_seq` to stay untouched.
+- Generator: `lead_rider`'s all-zeros token distribution was the first candidate and always
+  rejected ("Distribute exactly 3 command tokens"). `offer_inputs.sum_group` marks number inputs
+  that must add up to a total; `minimal_params` spreads the total round-robin (1/1/1, not 3/0/0).
+  Predictive Intelligence uses the same form.
+- Tests: `test_offer_inputs_structure.py::test_sum_group_minimal_answer_is_a_legal_distribution`;
+  fuzzer seeds 1/2/11/125 replay clean (0 failures, 0 rejected default candidates).
+
+
 ## Versioned saves: old game files load again (2026-12-01)
 
 - Every snapshot carries `schema_version` now (new column in `snapshots`, added idempotently by

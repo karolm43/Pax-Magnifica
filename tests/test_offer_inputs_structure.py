@@ -126,6 +126,33 @@ def test_when_count_gte_bot_answers_are_valid() -> None:
         assert oi.validate_params(inputs, params) == params
 
 
+def _pool_like(total: int) -> list[oi.Input]:
+    return oi.sum_group(
+        "command_tokens",
+        total,
+        [
+            oi.number("tactical", "Tactic pool", 0, total),
+            oi.number("fleet", "Fleet pool", 0, total),
+            oi.number("strategic", "Strategy pool", 0, total),
+        ],
+    )
+
+
+def test_sum_group_minimal_answer_is_a_legal_distribution() -> None:
+    """Leadership Rider / Predictive Intelligence: all-zeros was rejected by the effect."""
+    inputs = _pool_like(3)
+    assert oi.minimal_params(inputs) == {"tactical": 1, "fleet": 1, "strategic": 1}
+    big = oi.minimal_params(_pool_like(16))
+    assert sum(big.values()) == 16
+    assert max(big.values()) - min(big.values()) <= 1  # spread, not all in one pool
+    # Fixed values win; the rest is raised only as far as the total needs.
+    assert oi.minimal_params(inputs, {"tactical": 3}) == {
+        "tactical": 3, "fleet": 0, "strategic": 0,
+    }
+    for params in param_variants(inputs):
+        assert sum(params.values()) == 3
+
+
 def test_single_params_respects_conditions() -> None:
     inputs = [
         oi.choice("source", "From", [oi.option(None, "Do not", "none")]),

@@ -54,7 +54,6 @@ from src.core import (
     limits,
     objectives,
     production,
-    reaction_prefs,
     rules_hooks,
     timing,
     visibility,
@@ -700,10 +699,8 @@ def probe_illegal(table: BotTable, rng: random.Random, stats: Counter[str]) -> l
         return []
     if state.model_dump(mode="json") != before:
         return [f"illegal {name} ({mutant.kind}): core mutated its input state"]
-    # "I'm back" (RULES.md 54.12 e): any POST of a human seat notes their presence, even a
-    # rejected one - that is the only change a rejected request may commit.
-    present = reaction_prefs.with_presence(state, mutant.player_id)
-    expected = present.model_dump(mode="json")
+    # A rejected request commits nothing at all (H10): no presence snapshot, no state change.
+    expected = before
     seq = table.app.state.ctx.service.current_seq()
     resp = table._post(mutant)
     problems: list[str] = []
@@ -714,10 +711,9 @@ def probe_illegal(table: BotTable, rng: random.Random, stats: Counter[str]) -> l
         )
     after = table.state.model_dump(mode="json")
     seq_moved = table.app.state.ctx.service.current_seq() != seq
-    if after != expected or (seq_moved and present is state):
-        before = expected
+    if after != expected or seq_moved:
         problems.append(
-            f"illegal {name} ({mutant.kind}): rejected request changed {_paths(before, after)}"
+            f"illegal {name} ({mutant.kind}): rejected request changed {_paths(expected, after)}"
         )
     stats[f"rejected_{resp.status_code}"] += 1
     stats[f"mutation_{name.split('_')[0]}"] += 1

@@ -107,6 +107,20 @@ def exclusive_group(name: str, *items: Input) -> list[Input]:
     return present or list(items[:1])
 
 
+def sum_group(name: str, total: int, items: list[Input]) -> list[Input]:
+    """Marks ``number`` inputs that must add up to ``total`` (e.g. redistributing command tokens).
+
+    The form itself cannot express "the three pools add up to 3" with per-field ``min``/``max``
+    alone, so ``minimal_params`` fills such a group evenly after the first pass. Without this the
+    bots tried an all-zeros distribution, which the effect rejects (``lead_rider``,
+    Predictive Intelligence).
+    """
+    for item in items:
+        item["sum"] = name
+        item["sum_total"] = int(total)
+    return items
+
+
 def _scoped(item: Input, exclusive: str | None, when: Condition | None) -> Input:
     if exclusive:
         item["exclusive"] = exclusive
@@ -488,7 +502,53 @@ def minimal_params(
             params[key] = item.get("min", 0)
     for item in inputs:  # a required payment is covered (the cheapest set of planets first)
         params.update((item.get("payment") or {}).get("minimal", {}))
+    _fill_sum_groups(inputs, params)
     return params
+
+
+def _fill_sum_groups(inputs: list[Input], params: dict[str, Any]) -> None:
+    """Raises/lowers the active fields of each ``sum_group`` to its ``sum_total`` (MUTATES).
+
+    Values are spread round-robin between the fields, each within its own ``min``/``max``, so the
+    first bot answer is a legal distribution (even all-in-one-pool would be legal, but balanced is
+    a safer default). An impossible total (outside the fields' range) is left for the effect to
+    reject - a broken form is a card bug, not the generator's.
+    """
+    groups: dict[str, list[Input]] = {}
+    for item in inputs:
+        name = item.get("sum")
+        key = str(item.get("key", ""))
+        if name and item.get("kind") == "number" and key in params:
+            groups.setdefault(str(name), []).append(item)
+    for items in groups.values():
+        total = int(items[0].get("sum_total", 0))
+        values = {str(item["key"]): int(params[str(item["key"])]) for item in items}
+        current = sum(values.values())
+        while current < total:
+            changed = False
+            for item in items:
+                key = str(item["key"])
+                if values[key] < int(item.get("max", values[key])):
+                    values[key] += 1
+                    current += 1
+                    changed = True
+                    if current == total:
+                        break
+            if not changed:
+                break  # every field is at its maximum - the form cannot reach the total
+        while current > total:
+            changed = False
+            for item in reversed(items):
+                key = str(item["key"])
+                if values[key] > int(item.get("min", 0)):
+                    values[key] -= 1
+                    current -= 1
+                    changed = True
+                    if current == total:
+                        break
+            if not changed:
+                break
+        params.update(values)
 
 
 # --- Metadane opcji dla graficznych formularzy ------------------------------------------------
