@@ -38,6 +38,23 @@ Older, completed blocks (Phase 1 → B17 Nekro, 2026-11-28) are in `PROGRESS_ARC
 > Full history of completed blocks with details: `PROGRESS_ARCHIWUM.md`.
 
 
+## Versioned saves: old game files load again (2026-12-01)
+
+- Every snapshot carries `schema_version` now (new column in `snapshots`, added idempotently by
+  `EventStore._migrate_snapshots`; legacy rows keep `NULL` = version 0). Reads go through
+  `core/save_migrations.load_state`: migrate first, validate after.
+- Version 0→1 is `prune_unknown` — it recursively drops fields today's model no longer has
+  (guided by field annotations), so removing a field no longer breaks every older file. A
+  missing *required* field is still a validation error, and a save from a newer build is
+  refused with an explicit message (RULES.md 44.4).
+- Verified on the real files: `saves/game-20261129-195716.db` (previously failed with
+  `auto_scored: Extra inputs are not permitted`) and the `.broken-…` copy now load (round 1,
+  six players).
+- Tests: `tests/test_save_migrations.py` — legacy top-level and nested fields, current payload
+  left untouched, newer version refused, `EventStore` reads a legacy row and writes new rows
+  with the current version.
+
+
 ## WebSocket identities are revalidated when seats change (2026-12-01)
 
 - `ConnectionManager` stores the seat token and origin of every socket and re-resolves it after

@@ -16,6 +16,7 @@ import threading
 import time
 from pathlib import Path
 
+from src.core import save_migrations
 from src.core.game_state import GameState
 
 
@@ -72,6 +73,8 @@ class EventStore:
             self._conn.execute("ALTER TABLE snapshots ADD COLUMN activity_json TEXT")
         if "author" not in columns:  # kto wykonał krok (Undo gracza, RULES.md 44.7)
             self._conn.execute("ALTER TABLE snapshots ADD COLUMN author TEXT")
+        if "schema_version" not in columns:  # wersja modelu zapisu (migracje, save_migrations)
+            self._conn.execute("ALTER TABLE snapshots ADD COLUMN schema_version INTEGER")
 
     # --- Zapis / historia ----------------------------------------------
 
@@ -114,9 +117,17 @@ class EventStore:
                 self._conn.execute("DELETE FROM snapshots WHERE seq > ?", (current,))
 
             cursor = self._conn.execute(
-                "INSERT INTO snapshots (label, state_json, created_at, activity_json, author)"
-                " VALUES (?, ?, ?, ?, ?)",
-                (label, state.model_dump_json(), time.time(), activity_json, author),
+                "INSERT INTO snapshots"
+                " (label, state_json, created_at, activity_json, author, schema_version)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    label,
+                    state.model_dump_json(),
+                    time.time(),
+                    activity_json,
+                    author,
+                    save_migrations.CURRENT_SAVE_VERSION,
+                ),
             )
             new_seq = int(cursor.lastrowid or 0)
             self._set_current(new_seq)
@@ -258,12 +269,16 @@ class EventStore:
             if current is None:
                 return []
             rows = self._conn.execute(
-                "SELECT seq, label, state_json FROM snapshots WHERE seq <= ?"
+                "SELECT seq, label, state_json, schema_version FROM snapshots WHERE seq <= ?"
                 " ORDER BY seq DESC LIMIT ?",
                 (current, max(1, limit)),
             ).fetchall()
             return [
-                (int(r["seq"]), str(r["label"]), GameState.model_validate_json(r["state_json"]))
+                (
+                    int(r["seq"]),
+                    str(r["label"]),
+                    self._parse(r["state_json"], r["schema_version"]),
+                )
                 for r in reversed(rows)
             ]
 
@@ -274,8 +289,8 @@ class EventStore:
             if current is None:
                 return []
             rows = self._conn.execute(
-                "SELECT seq, label, author, state_json FROM snapshots WHERE seq <= ?"
-                " ORDER BY seq DESC LIMIT ?",
+                "SELECT seq, label, author, state_json, schema_version FROM snapshots"
+                " WHERE seq <= ? ORDER BY seq DESC LIMIT ?",
                 (current, max(1, limit)),
             ).fetchall()
             return [
@@ -283,7 +298,7 @@ class EventStore:
                     int(r["seq"]),
                     str(r["label"]),
                     None if r["author"] is None else str(r["author"]),
-                    GameState.model_validate_json(r["state_json"]),
+                    self._parse(r["state_json"], r["schema_version"]),
                 )
                 for r in reversed(rows)
             ]
@@ -337,8 +352,13 @@ class EventStore:
 
     def _load(self, seq: int) -> GameState:
         row = self._conn.execute(
-            "SELECT state_json FROM snapshots WHERE seq = ?", (seq,)
+            "SELECT state_json, schema_version FROM snapshots WHERE seq = ?", (seq,)
         ).fetchone()
         if row is None:
             raise KeyError(f"No snapshot with seq={seq}")
-        return GameState.model_validate_json(row["state_json"])
+        return self._parse(row["state_json"], row["schema_version"])
+
+    @staticmethod
+    def _parse(state_json: str, version: int | None) -> GameState:
+        """Czyta migawkę przez migracje schematu (``None`` = zapis sprzed wersjonowania)."""
+        return save_migrations.load_state(state_json, version)
