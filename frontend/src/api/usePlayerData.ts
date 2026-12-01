@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { PlayerDataResponse } from "@/entities/data/types";
 import { config } from "@/config";
 import { gameVariantIds } from "@/entities/data/officialSources";
@@ -82,4 +82,33 @@ export function useGameDocument(gameId: string) {
   const variantState = useVariantData(gameId, data);
   const isLoading = dataLoading || variantState.loading;
   return { data, isLoading, isError, error, refetch };
+}
+
+/**
+ * Prefetches `web-data` (and `variant-data` when active) into the React Query cache so
+ * navigating to `/game` after the intro renders the map immediately without a fetch stall.
+ */
+export async function prefetchGameDocument(
+  queryClient: QueryClient,
+  gameId: string,
+): Promise<void> {
+  try {
+    const data = await queryClient.fetchQuery({
+      queryKey: ["playerData", gameId],
+      queryFn: () => fetchPlayerData(gameId),
+      staleTime: Infinity,
+    });
+    const ids = gameVariantIds(data.cardPool);
+    if (ids.length > 0) {
+      await queryClient.prefetchQuery({
+        queryKey: ["variantData", gameId, ids.join(",")],
+        queryFn: () => fetchVariantData(gameId),
+        staleTime: Infinity,
+      });
+    } else {
+      setVariantData(null);
+    }
+  } catch {
+    // Non-fatal: `useGameDocument` will fetch normally on `/game` mount.
+  }
 }

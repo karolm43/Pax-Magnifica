@@ -5,6 +5,7 @@ import { parseErrorDetail } from "@/api/apiError";
 import type { ObjectivePaymentBody } from "@/entities/data/types";
 import { useAppStore } from "@/state/appStore";
 import { planItems, type BattleAssignPlan } from "@/api/boardQueries";
+import { noteLocalRefresh } from "@/api/pushStatus";
 import type { MoveLegRequest } from "@/domains/movement/flightPlan";
 
 export * from "@/api/boardQueries";
@@ -182,6 +183,7 @@ export function useBoardEditor() {
   const queryClient = useQueryClient();
 
   const refresh = useCallback((): Promise<void> => {
+    noteLocalRefresh();
     // Busy states must not clear before the new state is on screen (a double click would
     // hit a 422, and a picked card would look unpicked for one round trip). So we await
     // the web-data document and the strategy cards (the gates read those); every other query

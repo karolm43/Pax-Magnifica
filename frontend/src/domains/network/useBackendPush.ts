@@ -10,12 +10,25 @@
  * `usePlayerData` polls every FALLBACK_POLL_MS (see `api/pushStatus`).
  */
 import { useEffect } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type Query } from "@tanstack/react-query";
 import { backendSocketUrl } from "@/api/actorIdentity";
-import { setPushStatus as setStatus } from "@/api/pushStatus";
+import { getLastLocalRefreshAt, setPushStatus as setStatus } from "@/api/pushStatus";
 
-const DEBOUNCE_MS = 200;
+const DEBOUNCE_MS = 25;
 const RECONNECT_MS = 2000;
+const STATIC_QUERY_KEYS = new Set([
+  "factions",
+  "faction",
+  "engineConfig",
+  "variantData",
+  "rules",
+  "mapSeats",
+]);
+
+export function isDynamicGameQuery(query: Query): boolean {
+  const root = query.queryKey[0];
+  return typeof root !== "string" || !STATIC_QUERY_KEYS.has(root);
+}
 
 export function useBackendPush(enabled: boolean): void {
   const queryClient = useQueryClient();
@@ -26,6 +39,7 @@ export function useBackendPush(enabled: boolean): void {
     let closed = false;
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+    let batchStartAt = 0;
 
     const refresh = (event: MessageEvent) => {
       // Chat (RULES.md 47.6) does not change game state: refresh only the chat log.
@@ -33,10 +47,20 @@ export function useBackendPush(enabled: boolean): void {
         void queryClient.invalidateQueries({ queryKey: ["chat"] });
         return;
       }
-      clearTimeout(refreshTimer);
+      if (refreshTimer === undefined) {
+        batchStartAt = performance.now();
+      } else {
+        clearTimeout(refreshTimer);
+      }
       // One action sends several messages (state + map): one refresh per burst.
       refreshTimer = setTimeout(() => {
-        void queryClient.invalidateQueries({ refetchType: "active" });
+        refreshTimer = undefined;
+        // Skip redundant refetch if this tab already invalidated queries for this burst.
+        if (getLastLocalRefreshAt() >= batchStartAt) return;
+        void queryClient.invalidateQueries({
+          refetchType: "active",
+          predicate: isDynamicGameQuery,
+        });
       }, DEBOUNCE_MS);
     };
 

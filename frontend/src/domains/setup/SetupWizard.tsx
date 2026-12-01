@@ -22,6 +22,8 @@ import { stopMenuTheme } from "@/shared/audio/music";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSettingsStore } from "@/state/appStore";
+import { DEFAULT_GAME_ID } from "@/config";
+import { prefetchGameDocument } from "@/api/usePlayerData";
 import {
   useFactions,
   useEngineConfig,
@@ -140,6 +142,7 @@ export default function SetupWizard({
   const [guestStarted, setGuestStarted] = useState(false);
   useSetupSync(networkLobby, () => {
     queryClient.removeQueries({ queryKey: ["playerData"] }); // same as the host's submit
+    void prefetchGameDocument(queryClient, DEFAULT_GAME_ID);
     setGuestStarted(true);
   });
   // `newGame` keeps the setup backdrop up while the game page loads (no board flash).
@@ -205,6 +208,7 @@ export default function SetupWizard({
       // New game = new state: drop the cached web-data (staleTime: Infinity), otherwise the
       // game page would show the previous game's board until the refetch lands.
       queryClient.removeQueries({ queryKey: ["playerData"] });
+      void prefetchGameDocument(queryClient, DEFAULT_GAME_ID);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unknown error while creating the game.");
       setSubmitting(false);

@@ -24,3 +24,14 @@ function subscribe(listener: () => void): () => void {
 export function usePushStatus(): PushStatus {
   return useSyncExternalStore(subscribe, () => status);
 }
+
+let lastLocalRefreshAt = 0;
+
+/** Records that this tab just invalidated game queries after a local mutation. */
+export function noteLocalRefresh(): void {
+  lastLocalRefreshAt = performance.now();
+}
+
+export function getLastLocalRefreshAt(): number {
+  return lastLocalRefreshAt;
+}
