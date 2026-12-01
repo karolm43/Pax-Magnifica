@@ -3,7 +3,7 @@
  * - globalne dźwięki interfejsu (klik/zakładka/przełącznik),
  * - muzyka tła (jedna wspólna playlista) startuje po pierwszym geście gracza,
  * - kwestie frakcji i transmisje wg NOWYCH wpisów feedu Activity (`voiceCues.ts`).
- * Wpisy obecne przy otwarciu strony nie są nowością (jak w `ActivityToasts`).
+ * Wpisy obecne przy otwarciu strony nie są nowością (jak w panelu wydarzeń).
  */
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";

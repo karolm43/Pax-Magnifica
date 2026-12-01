@@ -1,7 +1,8 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Loader, Text, Tooltip } from "@/ds";
 import cx from "clsx";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
+import { useViewerSeat } from "@/hooks/useViewerSeat";
 import {
   useActivityFeed,
   type ActivityEntry,
@@ -14,6 +15,7 @@ import {
   prettifyId,
 } from "../GameEventPanel/eventFormatting";
 import { describeActivity, type ActivityContext } from "./describeActivity";
+import { activityDigest, isSinceOwnAction } from "./activityDigest";
 import { useActivityContext } from "./useActivityContext";
 import classes from "./ActivityPanel.module.css";
 
@@ -85,12 +87,15 @@ function Row({
   ctx,
   now,
   undone,
+  since,
 }: {
   entry: ActivityEntry;
   ctx: ActivityContext;
   now: number;
   /** Cofnięte przez Undo — wciąż w historii, ale nie w bieżącym stanie. */
   undone: boolean;
+  /** Younger than the viewer's last own action ("since your last turn"). */
+  since: boolean;
 }) {
   const a = entry.activity;
   const view = describeActivity(a, ctx);
@@ -101,6 +106,7 @@ function Row({
     <div
       className={classes.row}
       data-undone={undone || undefined}
+      data-since={since || undefined}
       style={toneStyle(view.tone)}
     >
       <span className={classes.mark}>
@@ -159,14 +165,24 @@ function phaseName(phase: string): string {
  */
 export function ActivityPanel() {
   const { data, isLoading, isError } = useActivityFeed();
+  const seat = useViewerSeat();
   const [filter, setFilter] = useState<FilterKey>("all");
   const [playerFilter, setPlayerFilter] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const myId = seat?.discordId ?? null;
+  const currentSeq = data?.current_seq ?? null;
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(id);
   }, []);
+
+  /* Everything after the viewer's own most recent action: the "since your last
+     turn" digest that replaced the old top-of-screen toasts. */
+  const since = useMemo(
+    () => (data ? activityDigest(data, myId) : null),
+    [data, myId],
+  );
 
   const ctx = useActivityContext(data?.players);
 
@@ -199,6 +215,25 @@ export function ActivityPanel() {
 
   return (
     <div className={classes.root}>
+      {since && (
+        <div className={classes.since} data-idle={since.entries.length === 0 || undefined}>
+          <b>
+            {since.entries.length === 0
+              ? "Nothing since your last action"
+              : `${since.entries.length} ${since.entries.length === 1 ? "entry" : "entries"} since your last action`}
+          </b>
+          {since.actors.length > 0 && (
+            <span className={classes.sinceActors}>
+              {since.actors.slice(0, 8).map((id) => {
+                const faction = data.players[id]?.faction;
+                return faction ? (
+                  <CircularFactionIcon key={id} faction={faction} size={18} />
+                ) : null;
+              })}
+            </span>
+          )}
+        </div>
+      )}
       <div className={classes.filters} role="toolbar" aria-label="Filter activity">
         {FILTERS.filter((f) => f.key !== "admin" || counts.admin > 0).map((f) => (
           <button
@@ -256,6 +291,7 @@ export function ActivityPanel() {
                 ctx={ctx}
                 now={now}
                 undone={data.current_seq !== null && entry.seq > data.current_seq}
+                since={isSinceOwnAction(entry, since, currentSeq)}
               />
             ))}
           </section>

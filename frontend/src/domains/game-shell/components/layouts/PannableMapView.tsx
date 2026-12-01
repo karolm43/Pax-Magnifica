@@ -22,6 +22,8 @@ import { useWheelZoom } from "@/domains/map/components/hooks/useWheelZoom";
 import { useTryDecalsToggle } from "@/domains/map/components/hooks/useTryDecalsToggle";
 import { useScrollToReplayHighlight } from "@/hooks/useScrollToReplayHighlight";
 import { useScrollToPlanet } from "@/hooks/useScrollToPlanet";
+import { useBoardRotation } from "@/domains/map/useBoardRotation";
+import { rotatedBounds } from "@/domains/map/boardRotation";
 import { TryUnitDecalsSidebar } from "../TryUnitDecalsSidebar/TryUnitDecalsSidebar";
 import { BottomHandDock } from "@/domains/game-shell/components/BottomHandDock";
 import { TurnControls } from "@/domains/game-shell/components/TurnControls";
@@ -51,12 +53,13 @@ export function boardGeometry(
   contentSize: ContentSize,
   unscaledWidth: number,
   zoom: number,
+  painted: ContentSize["bounds"] = contentSize.bounds,
 ) {
-  const { bleed, bounds } = contentSize;
+  const { bleed } = contentSize;
   const width = unscaledWidth * zoom;
-  const paintedLeft = bounds.left * zoom;
-  const paintedRight = bounds.right * zoom;
-  const paintedSpan = bounds.right - bounds.left;
+  const paintedLeft = painted.left * zoom;
+  const paintedRight = painted.right * zoom;
+  const paintedSpan = painted.right - painted.left;
   return {
     unscaledWidth,
     unscaledHeight: contentSize.height,
@@ -67,7 +70,10 @@ export function boardGeometry(
     paintedWidth:
       paintedSpan > 0 ? paintedSpan : unscaledWidth + bleed.left + bleed.right,
     margins: {
-      marginTop: bleed.top * zoom + BOARD_CLEARANCE,
+      /* A rotated board reaches above the scroll origin, where scrolling cannot
+         follow; that overflow becomes margin above the board. */
+      marginTop:
+        Math.max(bleed.top, -painted.top) * zoom + BOARD_CLEARANCE,
       marginLeft: `max(${BOARD_CLEARANCE - paintedLeft}px, calc((100% - ${paintedLeft + paintedRight}px) / 2))`,
       marginRight: "auto",
     },
@@ -117,10 +123,17 @@ export function PannableMapView({ gameId }: { gameId: string }) {
   const mapLayout = getMapLayoutConfig("pannable");
   const contentSize = useMapContentSize("pannable");
   const zoom = computeMapZoom(storeZoom, contentSize.width + 150);
+  /* Viewer-board rotation (Display settings): the painted board is turned as one
+     piece, so the box reserved for scrolling is the rotated one. */
+  const rotation = useBoardRotation(contentSize.bounds);
+  const paintedBounds = rotation
+    ? rotatedBounds(contentSize.bounds, rotation.center, rotation.angleDeg)
+    : contentSize.bounds;
   const board = boardGeometry(
     contentSize,
     contentSize.width + mapLayout.mapWidthExtra,
     zoom,
+    paintedBounds,
   );
   const hideZoomControls = shouldHideZoomControls();
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -254,6 +267,7 @@ export function PannableMapView({ gameId }: { gameId: string }) {
             onPlanetMouseLeave={handlePlanetMouseLeave}
             tooltipUnit={tooltipUnit}
             tooltipPlanet={tooltipPlanet}
+            boardRotation={rotation}
           />
         )}
 

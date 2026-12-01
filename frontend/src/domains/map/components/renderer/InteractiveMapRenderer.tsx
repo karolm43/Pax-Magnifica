@@ -12,11 +12,28 @@ import {
   getMapScaleStyle,
   type MapLayoutConfig,
 } from "../mapLayout";
+import { boardTransform, type BoardRotation } from "@/domains/map/boardRotation";
 
 type Dimensions = {
   width: number;
   height: number;
 };
+
+/**
+ * Board transform with the viewer's seat at the chosen screen edge. Rotation is
+ * about the board centre in unscaled coordinates, so the pivot stays put while
+ * the scale keeps the same origin the unrotated board uses (top left).
+ */
+function rotationStyle(
+  rotation: BoardRotation,
+  zoom: number,
+  isFirefox: boolean,
+): CSSProperties {
+  const transform = boardTransform(rotation.center, rotation.angleDeg, zoom);
+  return isFirefox
+    ? { MozTransform: transform, MozTransformOrigin: "0 0" }
+    : { transform, transformOrigin: "0 0" };
+}
 
 const recordInteractiveMapRender: ProfilerOnRenderCallback = (
   id,
@@ -65,6 +82,7 @@ type InteractiveMapRendererProps = {
   onPlanetMouseLeave: () => void;
   tooltipUnit: ComponentProps<typeof MapRenderLayer>["tooltipUnit"];
   tooltipPlanet: ComponentProps<typeof MapRenderLayer>["tooltipPlanet"];
+  boardRotation?: ComponentProps<typeof MapRenderLayer>["boardRotation"];
 };
 
 export function InteractiveMapRenderer({
@@ -86,13 +104,21 @@ export function InteractiveMapRenderer({
   onPlanetMouseLeave,
   tooltipUnit,
   tooltipPlanet,
+  boardRotation,
 }: InteractiveMapRendererProps) {
   const { layout } = mapLayoutConfig;
   const hasLayoutOverride =
     typeof layoutWidthOverride === "number" ||
     typeof layoutHeightOverride === "number";
+  /* One transform for the whole painted board: the viewer's seat lands at the
+     requested screen edge (Display settings), and every layer — tiles, units,
+     routes, player areas — turns with it. Without rotation the scale style is
+     unchanged. */
+  const scaleStyle = boardRotation
+    ? rotationStyle(boardRotation, zoom, isFirefox)
+    : getMapScaleStyle(mapLayoutConfig, zoom, isFirefox);
   const tileContainerStyle: CSSProperties = {
-    ...getMapScaleStyle(mapLayoutConfig, zoom, isFirefox),
+    ...scaleStyle,
     ...getMapContainerOffset(mapLayoutConfig, zoom),
     width: widthOverride ?? contentSize.width,
     height: heightOverride ?? contentSize.height,
@@ -112,6 +138,7 @@ export function InteractiveMapRenderer({
       onPlanetMouseLeave={onPlanetMouseLeave}
       tooltipUnit={tooltipUnit}
       tooltipPlanet={tooltipPlanet}
+      boardRotation={boardRotation}
       mapLayout={layout}
       mapPadding={mapLayoutConfig.mapPadding}
       mapZoom={zoom}

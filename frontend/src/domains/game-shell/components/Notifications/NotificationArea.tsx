@@ -1,24 +1,26 @@
 import { createPortal } from "react-dom";
 import { PhaseNoticePanel } from "@/domains/game-shell/components/PhaseNoticePanel";
-import { ActivityToasts, CardRevealBanner } from "@/domains/game-shell/components/ActivityPanel";
+import { CardRevealBanner } from "@/domains/game-shell/components/ActivityPanel";
 import classes from "./NotificationArea.module.css";
 
 /**
- * JEDNO miejsce na wszystkie wyskakujące komunikaty gry: odrzucone akcje (422/403,
- * ``PhaseNoticePanel``) nad powiadomieniami „kto co zrobił" (``ActivityToasts``).
+ * ONE place for the game's top messages: rejected actions (422/403,
+ * ``PhaseNoticePanel``) above the reveal banner for cards shown to everyone.
  *
- * Kolumna u góry, na środku mapy — pod nagłówkiem i paskiem zakładek, między panelem stanu
- * gry (lewa) a paskiem narzędzi mapy i zdarzeniami (prawa), więc niczego z nich nie zasłania.
- * Przy oknie pełnoekranowym (walka, inwazja, agenda…) kolumna wjeżdża na środek jego nagłówka
- * i leży NAD oknem — okna nie mają już własnych pasków komunikatów (migały: komunikat żyje
- * w store tylko chwilę, panel trzyma go sam). Montowana raz na stronie gry.
+ * Player actions are no longer toasted here — the tester asked for the board to
+ * stay uncovered, so opponents' moves are read in the Events panel (unread
+ * badge + "since your last action" digest).
+ *
+ * Top-centre column, under the header/tab strip, between the game state panel
+ * (left) and the map toolbar (right), so it covers neither. A full-screen window
+ * (battle, invasion, agenda…) has no notice bar of its own; this column rides
+ * over its header instead. Mounted once on the game page.
  */
 export function NotificationArea() {
   return createPortal(
     <div className={classes.area} aria-label="Notifications">
       <PhaseNoticePanel />
       <CardRevealBanner />
-      <ActivityToasts />
     </div>,
     document.body,
   );

@@ -105,6 +105,33 @@
   box-shadow: 0 0 0 2px var(--ds-accent);
 }
 
+/* "Since your last action" digest — what replaced the old top-screen toasts. */
+.since {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--ds-h14);
+  background: color-mix(in srgb, var(--gd-cyan) 12%, transparent);
+  font-size: var(--text-data);
+  color: var(--ds-ink-hi);
+}
+
+.since[data-idle] {
+  background: transparent;
+  color: var(--ds-ink-lo);
+}
+
+.since b {
+  font-weight: var(--weight-title);
+}
+
+.sinceActors {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
 /* List ------------------------------------------------------------------ */
 .list {
   flex: 1;
@@ -173,6 +200,11 @@ section:first-child > .band {
 /* Undone by Undo / history jump: still listed, but visibly not in effect. */
 .row[data-undone] {
   opacity: 0.4;
+}
+
+/* Newer than the viewer's own last action. */
+.row[data-since] {
+  box-shadow: inset 3px 0 0 var(--gd-cyan);
 }
 
 .mark {

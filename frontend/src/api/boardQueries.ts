@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { fetchJson } from "@/api/fetchJson";
+import { usePushStatus } from "@/api/pushStatus";
 import type { ExtraDie } from "@/shared/ui/ExtraDicePicker";
 import type { MoveRouteData } from "@/domains/movement/routeTypes";
 import type { TransactionStateView } from "@/api/useBoardEditor";
@@ -727,13 +728,19 @@ export type ActivityFeed = {
 /**
  * Feed „kto co zrobił" (powiadomienia o akcjach graczy). Klucz zaczyna się od
  * ``history``, więc każda mutacja, która unieważnia historię, odświeża też feed.
+ *
+ * Push unieważnia go po każdej zmianie. Gdy socket nie jest otwarty (boty, timery,
+ * zerwane połączenie) feed odświeża się sam, żeby panel wydarzeń i plakietka
+ * nie zamarzały — rzadziej niż web-data, bo historia bywa długa.
  */
 export function useActivityFeed() {
+  const push = usePushStatus();
   return useQuery<ActivityFeed>({
     queryKey: ["history", "activity"],
     queryFn: () =>
       fetchJson<ActivityFeed>("/bot/history/activity", "activity feed"),
     staleTime: 0,
+    refetchInterval: push === "open" ? false : 10_000,
   });
 }
 

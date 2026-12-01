@@ -19,6 +19,7 @@ import {
   type PickTarget,
 } from "@/domains/movement/routeTypes";
 import type { SeparateOrder, StagedLeg } from "@/domains/movement/flightPlan";
+import type { SeatSide } from "@/domains/map/boardRotation";
 
 const STORAGE_KEY = "ti4_settings";
 const THEME_STORAGE_KEY = "ti4_theme";
@@ -77,6 +78,8 @@ const DEFAULT_SETTINGS: Settings = {
   freeUnitDrag: false,
   browseDecks: false,
   skipPhases: false,
+  rotateBoardToSeat: false,
+  seatRotationSide: "top",
   chessClockEnabled: false,
   chessClockMinutes: 120,
   chessClockIncrementSeconds: 30,
@@ -115,6 +118,7 @@ function loadSettingsFromStorage(): Settings {
     ...mergeStoredSettings(stored, DEFAULT_SETTINGS),
     controlTokenDisplayMode: resolveControlTokenDisplayMode(stored),
     gameVariants: resolveGameVariants(stored),
+    seatRotationSide: stored?.seatRotationSide === "bottom" ? "bottom" : "top",
     // Old defaults saved in the browser (4 s, 5 s) -> the new default 20 s (RULES.md 54.11,
     // user decision 2026-11-27).
     ...(stored?.reactionWindowSeconds === 4 || stored?.reactionWindowSeconds === 5
@@ -791,6 +795,16 @@ export type Settings = {
    * Wyłączone (domyślnie): zwykły, walidowany przepływ.
    */
   skipPhases: boolean;
+  /*
+   * Perspektywa planszy (tylko ten komputer). Włączone: cała pomalowana plansza obraca się
+   * wokół własnego środka tak, by MOJE pole gracza wypadło przy wybranej krawędzi ekranu
+   * (`seatRotationSide`). Nie zmienia stanu gry ani współrzędnych kafli — to obrót rysunku,
+   * więc sztuka planet i pola graczy też się przekręcają. Wyłączone (domyślnie): mapa jak
+   * w danych gry.
+   */
+  rotateBoardToSeat: boolean;
+  /** Krawędź ekranu, przy której ląduje moje pole, gdy `rotateBoardToSeat` jest włączone. */
+  seatRotationSide: SeatSide;
   /*
    * Zegar szachowy (RULES.md 58): pula minut na gracza + dodatek (s) za zakończoną turę.
    * Czytany przy tworzeniu NOWEJ gry (`createNewGame` wysyła `chess_clock`); gra w toku

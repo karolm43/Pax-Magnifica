@@ -14,7 +14,7 @@ const selectTilePositions = (data: PlayerDataResponse) => data.tilePositions;
 
 /**
  * Kontekst do opisu wpisów feedu (nazwy systemów, podpowiedzi planet, mapa kart strategii).
- * Wspólny dla panelu Activity i wyskakujących powiadomień (ActivityToasts).
+ * Wspólny dla panelu Activity i innych miejsc opisujących wpisy feedu.
  */
 export function useActivityContext(
   players: Record<string, ActivityPlayer> | undefined,

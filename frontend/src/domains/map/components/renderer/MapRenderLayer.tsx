@@ -5,6 +5,8 @@ import { MapTilesRenderer } from "./MapTilesRenderer";
 import { MapUnitDetailsCard } from "@/domains/map/components/tooltips/MapUnitDetailsCard";
 import { MapSystemDetailsCard } from "@/domains/map/components/tooltips/MapSystemDetailsCard";
 import { MapPlanetDetailsCard } from "@/domains/map/components/tooltips/MapPlanetDetailsCard";
+import { BoardRotationProvider } from "@/domains/map/BoardRotationContext";
+import type { BoardRotation } from "@/domains/map/boardRotation";
 import type { GameData, Tile } from "@/entities/game/types";
 import classes from "@/shared/ui/map/MapUI.module.css";
 import type { MapLayout } from "../mapLayout";
@@ -32,6 +34,7 @@ type Props = {
   mapLayout: MapLayout;
   mapPadding: number;
   mapZoom: number;
+  boardRotation?: BoardRotation | null;
 };
 
 export function MapRenderLayer({
@@ -49,12 +52,13 @@ export function MapRenderLayer({
   mapLayout,
   mapPadding,
   mapZoom,
+  boardRotation = null,
 }: Props) {
   if (!gameData) return null;
   const replayAnimationsEnabled = !isMobileDevice();
 
   return (
-    <>
+    <BoardRotationProvider rotation={boardRotation}>
       <Box className={classes.tileRenderingContainer} style={tileContainerStyle}>
         <MapTilesRenderer
           tiles={tilesList}
@@ -89,12 +93,14 @@ export function MapRenderLayer({
         mapPadding={mapPadding}
         mapZoom={mapZoom}
         mapLayout={mapLayout}
+        boardRotation={boardRotation}
       />
       {!tooltipPlanet && !tooltipUnit && (
         <MapSystemDetailsCard
           mapPadding={mapPadding}
           mapZoom={mapZoom}
           mapLayout={mapLayout}
+          boardRotation={boardRotation}
         />
       )}
       <MapPlanetDetailsCard
@@ -102,7 +108,8 @@ export function MapRenderLayer({
         mapPadding={mapPadding}
         mapZoom={mapZoom}
         mapLayout={mapLayout}
+        boardRotation={boardRotation}
       />
-    </>
+    </BoardRotationProvider>
   );
 }

@@ -337,6 +337,33 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
               onToggle={() => handlers.toggleShowExhaustedPlanets()}
             />
             <SwitchRow
+              label="Seat on my side"
+              description="Turn the whole board so your own seat sits at the screen edge chosen below, like sitting at a real table. Planet art and player areas turn with it. Only your browser is affected."
+              checked={settings.rotateBoardToSeat}
+              onToggle={(checked) =>
+                handlers.updateSettings({ rotateBoardToSeat: checked })
+              }
+            />
+            <SettingRow
+              label="Seat side"
+              description="Which screen edge your seat lands on while the board is turned."
+            >
+              <SegmentedControl
+                aria-label="Seat side"
+                disabled={!settings.rotateBoardToSeat}
+                value={settings.seatRotationSide}
+                onChange={(value) =>
+                  handlers.updateSettings({
+                    seatRotationSide: value === "bottom" ? "bottom" : "top",
+                  })
+                }
+                data={[
+                  { label: "Top", value: "top" },
+                  { label: "Bottom", value: "bottom" },
+                ]}
+              />
+            </SettingRow>
+            <SwitchRow
               label="Colour-blind friendly colours"
               description="Swap player colours for an easy-to-tell set (blue, green, purple, yellow, red, pink, black, light grey) in seat order. Players beyond eight keep their own colours."
               checked={settings.accessibleColors}

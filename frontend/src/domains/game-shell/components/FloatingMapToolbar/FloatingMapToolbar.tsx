@@ -160,7 +160,10 @@ export function FloatingMapToolbar({
   const [lastPanel, setLastPanel] = useState<FloatingPanel>("events");
   const { canViewSecretHand } = useSecretHandAccess();
   const { data: handData, isLoading, error } = usePlayerHand(gameId);
-  const panelId = useId();
+  /* One id per panel: `aria-controls` must point at the panel it opens, and the
+     hand and the log share one animated panel node. */
+  const eventsPanelId = useId();
+  const handPanelId = useId();
 
   const togglePanel = (panel: FloatingPanel) => {
     setOpenPanel((current) => (current === panel ? null : panel));
@@ -186,7 +189,7 @@ export function FloatingMapToolbar({
     <>
       <EventsButton
         open={openPanel === "events"}
-        panelId={panelId}
+        panelId={eventsPanelId}
         onClick={() => togglePanel("events")}
       />
       <ChronicleButton />
@@ -214,7 +217,7 @@ export function FloatingMapToolbar({
         <HandButton
           hand={handData}
           open={openPanel === "cards"}
-          panelId={panelId}
+          panelId={handPanelId}
           onClick={() => togglePanel("cards")}
           style={{ right: rightOffset }}
         />
@@ -228,7 +231,7 @@ export function FloatingMapToolbar({
       >
         {(transitionStyles) => (
           <div
-            id={panelId}
+            id={renderedPanel === "cards" ? handPanelId : eventsPanelId}
             className={cx(
               classes.panel,
               renderedPanel === "cards"

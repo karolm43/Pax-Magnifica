@@ -20,6 +20,7 @@ import {
 import InfluenceIcon from "@/shared/ui/InfluenceIcon";
 import { FactionVoice, FactionVoiceBubble } from "@/domains/chat/FactionVoice";
 import { CommandTokenStack } from "./CommandTokenStack";
+import { useBoardCounterRotation } from "@/domains/map/BoardRotationContext";
 import { PlayerStatsHex, buildStatHexagons } from "./PlayerStatsHex";
 import styles from "./PlayerStatsArea.module.css";
 import type { PlayerData } from "@/entities/data/types";
@@ -113,6 +114,12 @@ export const PlayerStatsArea = memo(function PlayerStatsArea({
   const enhancedData = useGameContext();
   const factionUrl = useFactionImageUrl(faction);
   const factionColorMap = useFactionColors();
+  /* The board may be turned to the viewer's seat; the player area rides along
+     with its hexes but its text stays upright. */
+  const counterRotateDeg = useBoardCounterRotation();
+  const counterRotate = counterRotateDeg
+    ? { transform: `rotate(${counterRotateDeg}deg)` }
+    : undefined;
 
   if (!enhancedData || !statTilePositions?.length) return null;
 
@@ -166,6 +173,7 @@ export const PlayerStatsArea = memo(function PlayerStatsArea({
           style={{
             left: firstHex.cx - 140,
             top: firstHex.cy - 140,
+            ...counterRotate,
           }}
         >
           <div
@@ -294,6 +302,9 @@ export const PlayerStatsArea = memo(function PlayerStatsArea({
             style={{
               left: secondHex.cx - 50,
               top: secondHex.cy,
+              ...(counterRotateDeg
+                ? { transform: `translate(-50%, -50%) rotate(${counterRotateDeg}deg)` }
+                : {}),
             }}
           >
             <Stack gap={0}>
@@ -327,6 +338,9 @@ export const PlayerStatsArea = memo(function PlayerStatsArea({
           style={{
             left: thirdHex.cx,
             top: thirdHex.cy,
+            ...(counterRotateDeg
+              ? { transform: `translate(-50%, -50%) rotate(${counterRotateDeg}deg)` }
+              : {}),
           }}
         >
           {(playerData.active || playerData.passed) && (

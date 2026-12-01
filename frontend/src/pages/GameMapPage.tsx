@@ -113,8 +113,12 @@ function GameMapContent() {
   const openEvents = () => setEventsOpened(true);
   const mobileOpenHand = isMobile ? openHand : undefined;
   const mobileOpenEvents = isMobile ? openEvents : undefined;
-  const desktopOpenHand = !isMobile && !onMapTab ? openHand : undefined;
-  const desktopOpenEvents = !isMobile && !onMapTab ? openEvents : undefined;
+  /* The desktop rail drops these on the map tab because the floating map toolbar
+     carries them — but a touch device at desktop width has no floating toolbar,
+     so it must keep the rail entry points or events become unreachable. */
+  const railOwnsEvents = !isMobile && onMapTab;
+  const desktopOpenHand = railOwnsEvents ? undefined : openHand;
+  const desktopOpenEvents = railOwnsEvents ? undefined : openEvents;
   // Tabs mount on first visit and then stay mounted (hidden), so switching back
   // to the map doesn't rebuild ~10k components every time.
   const [visitedTabs, setVisitedTabs] = useState(() => new Set(["map"]));

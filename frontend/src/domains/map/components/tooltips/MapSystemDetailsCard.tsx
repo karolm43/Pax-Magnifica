@@ -4,15 +4,22 @@ import { type MapLayout } from "@/domains/map/components/mapLayout";
 import { MapTooltipPositioner } from "@/domains/map/components/MapTooltipPositioner";
 import { useAppStore } from "@/state/appStore";
 import { useGameData } from "@/state/useGameContext";
+import type { BoardRotation } from "@/domains/map/boardRotation";
 
 type Props = {
   mapPadding?: number;
   mapZoom?: number;
   mapLayout?: MapLayout;
+  boardRotation?: BoardRotation | null;
 };
 
 /** Dymek najechanego systemu (kafla); chowa go MapRenderLayer, gdy widać planetę/jednostkę. */
-export function MapSystemDetailsCard({ mapPadding, mapZoom, mapLayout = "panels" }: Props) {
+export function MapSystemDetailsCard({
+  mapPadding,
+  mapZoom,
+  mapLayout = "panels",
+  boardRotation = null,
+}: Props) {
   const hovered = useAppStore((state) => state.hoveredSystem);
   const setHovered = useAppStore((state) => state.setHoveredSystem);
   const gameData = useGameData();
@@ -48,6 +55,7 @@ export function MapSystemDetailsCard({ mapPadding, mapZoom, mapLayout = "panels"
       mapPadding={mapPadding}
       mapZoom={mapZoom}
       mapLayout={mapLayout}
+      boardRotation={boardRotation}
       zIndexVar="var(--z-map-planet-details)"
       applyBrowserScale
     >

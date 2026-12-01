@@ -620,3 +620,40 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
   "no open window for this card right now" (seed 21/mixed, round 3); the HTTP middleware
   (`api/app.py::_block_during_held_play`) can adopt `resolve_expired_or_block` (app.py is another
   area).
+
+## UI block: readable refusals, quiet board, Events digest, seat-on-top rotation (2026-12-01)
+
+- **Rejected actions documented end to end.** New `ARCHITEKTURA_KODU.md` §4b: `core` `ValueError`
+  /`ActorError` → router `HTTPException(422)` or the global handlers in `api/app.py` →
+  `error_text.humanize` (ids → "Faction (color)") → contract "a player-triggerable 4xx body is
+  `{"detail": "<one English sentence>"}`" → frontend `postRaw` → `parseErrorDetail` →
+  `appStore.notice` → `PhaseNoticePanel`. The section also lists the debt that must not be copied
+  (nine hand-rolled body parsers, `fetchJson` dropping `detail`, the production/removal double box).
+- **Top pop-ups for player actions removed.** `ActivityToasts` (stack, `MAX_VISIBLE`, dice gate)
+  and its two tests/helpers are deleted; `NotificationArea` now holds only `PhaseNoticePanel` and
+  `CardRevealBanner`, so the board is never covered by "X played Y" lines.
+- **Events panel answers "what did the opponents do".** `ActivityPanel` opens with a
+  "since your last action" digest (count + distinct actors, row accent) computed by the pure
+  `activityDigest.ts`; undone entries (past `current_seq`) and God-Mode rows are excluded.
+  `useActivityUnread` now bounds by `current_seq` (no badge for rewound branches) and persists the
+  read mark in `sessionStorage` (`ti4.activitySeenSeq`) so switching tabs no longer clears the
+  badge; a rewound log snaps the mark instead of freezing it. `useActivityFeed` polls every 10 s
+  while the push socket is not open, so bots/timers still reach the panel and the badge.
+- **Events entry points.** The desktop rail no longer drops the log/hand lenses on the map tab for
+  touch devices (they had no floating toolbar at all, so events were unreachable); the floating
+  map toolbar gives the events panel and the hand their own `useId` (`aria-controls` no longer had
+  both buttons pointing at one node).
+- **Board rotation to your own seat (Display settings).** New `rotateBoardToSeat` +
+  `seatRotationSide` (`top`/`bottom`) settings. `domains/map/boardRotation.ts` holds the pure
+  geometry (angle to a side, rotation about the painted centre, rotated AABB, CSS transform);
+  `useBoardRotation` resolves the viewer's seat (`useViewerSeat`: network seat → Discord seat →
+  first human seat) and its stat area, so the whole painted board turns rigidly as one piece — cut
+  tiles stay on the lattice, positions and API keys are untouched. Tooltips rotate their anchor;
+  player-area text and the unit picker counter-rotate to stay upright; `boardGeometry` reserves the
+  rotated bounds as margins so nothing is clipped above/left of the scroll origin.
+- Tests: `frontend/src/domains/map/boardRotation.test.ts` (12 cases: wrapping, angle to side, seat
+  anchor, pivot, transform == `zoom · (centre + R·(p − centre))`, rotated bounds) and
+  `ActivityPanel/activityDigest.test.ts` (8 cases: own mark, undone branch, God-Mode, actors).
+- QA: `npx tsc --noEmit -p tsconfig.app.json`, `npx eslint <changed>`, full `npx vitest --run`
+  (166 files / 816 tests before the two new files) and `npm run build`. Backend untouched, so no
+  pytest/ruff/mypy run.

@@ -237,12 +237,59 @@ the same rule as the rest: logic is pure functions, I/O is thin, zero rules from
 
 ---
 
+## 4b. Error surfacing: core → HTTP → notice → screen
+
+How a refused action reaches the player, and why every 4xx must carry a readable sentence.
+
+**Backend (one contract).**
+
+1. A pure rule function in `core/` raises `ValueError` (rule violated) or `ActorError`
+   (`core/actor.py` — wrong actor / not the host / no seat).
+2. Routers that catch it re-raise `HTTPException(422, detail=str(exc))`; routers that don't are
+   covered by the global handlers in `api/app.py` (`ValueError → 422`, `ActorError → 403`).
+   Pydantic request errors become 422 through `error_text.flatten_validation_errors`.
+3. `api/app.py` runs a humanizing middleware over 403/422 JSON: `core/error_text.humanize`
+   replaces raw player ids (`p1`, `p10`) with "Faction (color)". Player-facing strings are
+   English; comments/docs may be Polish.
+4. **Contract: a 4xx body that a player can trigger is `{"detail": "<one English sentence>"}`.**
+   Never a list, never a traceback, never a raw id. Tests: `tests/test_error_text.py`,
+   `tests/test_api.py` (422 paths), `tests/test_actor_guard.py` (every mutating route declares
+   `ActorId`/`HostOnly`).
+
+**Frontend (one pipe).**
+
+1. `api/useBoardEditor.ts::postRaw` — the shared mutation wrapper — reads the failed body,
+   `api/apiError.ts::parseErrorDetail` extracts the sentence (string `detail` → array `detail`
+   flattened → raw text → status fallback), then `appStore.setNotice(text, "error")`, and only
+   then throws.
+2. `GameMapPage` mounts `game-shell/components/Notifications/NotificationArea.tsx` once: a fixed
+   top-centre portal holding `PhaseNoticePanel` (the red "Action not allowed" box: 6 s auto-dismiss,
+   320 ms fade, clears the store 80 ms after copying the text so the same message can fire again
+   immediately) and `CardRevealBanner`. Full-screen windows (battle, invasion, agenda, production)
+   have **no notice bar of their own**; the column rides over their header.
+3. Local-only surfaces (`PlayerDataErrorAlert`, setup wizard, lobby) keep their own alert, but
+   their text still comes from the same `detail` string.
+
+**Known debt (do not copy the pattern).** Nine hand-rolled `post()` copies re-parse the body
+without `parseErrorDetail` (`useTechnology`, `useOffers`, `useInvasion`, `useExploration`,
+`useThundersEdge`, `useProduction`, `useMoveCard`, `useClockActions`, `useLobby`); `fetchJson`
+throws `Failed to fetch <label>: <status>` and drops `detail`; `ProductionOverlay` and
+`RemovalWindowModal` still read `appStore.notice` themselves (double box + 80 ms flicker).
+New code uses `postRaw` / `parseErrorDetail` only.
+
+**Player actions never pop up on the board.** `ActivityToasts` was removed (user decision
+2026-12-01): opponents' moves are read in the Events panel, whose button carries an unread badge
+and whose list opens with a "since your last action" digest.
+
+---
+
 ## 5. Checklist for Every New Feature (stick to it)
 
 - [ ] TI4 rule? → first an entry in `RULES.md` with a source, then code.
 - [ ] Game logic goes into `core/` as a pure function (testable without HTTP).
 - [ ] Endpoint in `api/` only calls `core/` + commit/broadcast + maps errors.
-- [ ] Domain exception (`ValueError`/custom) in `core/`, mapped to HTTP in `api/`.
+- [ ] Domain exception (`ValueError`/custom) in `core/`, mapped to HTTP in `api/`; the player
+      must see a refusal as one English sentence in `detail` (see §4b), never a bare status.
 - [ ] Faction/tech/card modifier = hook, not `if` in the base rule.
 - [ ] New card = full pipeline from section 3a (effect + form + playability + test + coverage report).
 - [ ] New VISIBLE effect (new resource/component/player or table state)? → add it to the

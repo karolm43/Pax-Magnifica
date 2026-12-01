@@ -5,6 +5,7 @@ import { Unit } from "@/shared/ui/Unit";
 import { getPlanetData } from "@/entities/lookup/planets";
 import { TILE_HEIGHT, TILE_WIDTH } from "@/entities/geometry/tilePositioning";
 import type { Tile } from "@/entities/game/types";
+import { useBoardCounterRotation } from "@/domains/map/BoardRotationContext";
 import { DraftGalvanized } from "./DraftGalvanized";
 import { useLegEditor } from "./useLegEditor";
 import { asyncOfBase, pickKey, shipMax, type PickTarget } from "./routeTypes";
@@ -134,10 +135,12 @@ export function MoveUnitPicker({
   // on the right part of the map get the bar on their left so it stays on screen.
   const onLeft = tile.properties.x + TILE_WIDTH > contentSize.width * 0.7;
   const scale = 1 / (mapZoom > 0 ? mapZoom : 1);
+  const counterRotateDeg = useBoardCounterRotation();
+  const upright = counterRotateDeg ? ` rotate(${counterRotateDeg}deg)` : "";
   const style: CSSProperties = {
     left: onLeft ? tile.properties.x - 8 : tile.properties.x + TILE_WIDTH + 8,
     top: tile.properties.y + TILE_HEIGHT / 2,
-    transform: `translate(${onLeft ? "-100%" : "0"}, -50%) scale(${scale})`,
+    transform: `translate(${onLeft ? "-100%" : "0"}, -50%)${upright} scale(${scale})`,
     transformOrigin: onLeft ? "right center" : "left center",
   };
   const total = leg.shipCount + leg.cargoCount;
