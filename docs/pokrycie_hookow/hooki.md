@@ -4,7 +4,7 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 
 ## 1. Registered hooks
 
-Total: **703**. Description = first line of the hook function's docstring.
+Total: **694**. Description = first line of the hook function's docstring.
 
 | Hook point | Kind | Source | Component | What it does |
 |---|---|---|---|---|
@@ -100,19 +100,11 @@ Total: **703**. Description = first line of the hook function's docstring.
 | `custodians.free` | PERMIT | faction:winnu | abilities:blood_ties | Blood Ties: You do not have to spend influence to remove the custodians token from Mecatol |
 | `dice.adjust_result` | FORBID | relic:heartofixth | relics:heartofixth | — |
 | `economy.commodity_value` | MODIFY | relic:dynamiscore | relics:dynamiscore | Dynamis Core: While this card is in your play area, your commodity value is +2. |
+| `economy.commodity_value` | MODIFY | rule:space_stations | — | +1 commodity value for each space station the player controls (notes/7, R_commodities 3). |
 | `elimination.has_production` | PERMIT | technology:mr | technologies:mr | F_muaat Magmus Reactor Ω 1: jednostka w supernowej = PRODUCTION, gracz nie odpada. |
 | `event:agenda.law_discarded:when` | TRIGGER | agenda:censure | agendas:censure | — |
 | `event:agenda.law_discarded:when` | TRIGGER | agenda:classified | agendas:classified | — |
 | `event:agenda.law_discarded:when` | TRIGGER | agenda:defense_act | agendas:defense_act | — |
-| `event:agenda.outcome_resolved:after` | TRIGGER | effect:action_cards:const_rider | — | — |
-| `event:agenda.outcome_resolved:after` | TRIGGER | effect:action_cards:diplo_rider | — | — |
-| `event:agenda.outcome_resolved:after` | TRIGGER | effect:action_cards:imp_rider | — | — |
-| `event:agenda.outcome_resolved:after` | TRIGGER | effect:action_cards:lead_rider | — | — |
-| `event:agenda.outcome_resolved:after` | TRIGGER | effect:action_cards:politic_rider | — | — |
-| `event:agenda.outcome_resolved:after` | TRIGGER | effect:action_cards:sanction | — | — |
-| `event:agenda.outcome_resolved:after` | TRIGGER | effect:action_cards:tech_rider | — | — |
-| `event:agenda.outcome_resolved:after` | TRIGGER | effect:action_cards:trade_rider | — | — |
-| `event:agenda.outcome_resolved:after` | TRIGGER | effect:action_cards:war_rider | — | — |
 | `event:agenda.outcome_resolved:after` | TRIGGER | effect:agendas:artifact:losses | agendas:artifact | — |
 | `event:agenda.outcome_resolved:after` | TRIGGER | effect:agendas:artifact:research | agendas:artifact | — |
 | `event:agenda.outcome_resolved:after` | TRIGGER | effect:agendas:redistribution:choose | agendas:redistribution | — |
@@ -121,9 +113,6 @@ Total: **703**. Description = first line of the hook function's docstring.
 | `event:agenda.outcome_resolved:after` | TRIGGER | effect:leaders:keleresheroodlynn:prediction | leaders:keleresheroodlynn | — |
 | `event:agenda.outcome_resolved:after` | TRIGGER | faction:nekro | abilities:galactic_threat | If your prediction is correct, gain 1 technology that is owned by a player who voted how |
 | `event:agenda.outcome_resolved:after` | TRIGGER | faction:nomad | abilities:future_sight | Future Sight: During the Agenda phase, after an outcome that you voted for or predicted is |
-| `event:agenda.outcome_resolved:after` | TRIGGER | promissory:ridera | promissory_notes:ridera | — |
-| `event:agenda.outcome_resolved:after` | TRIGGER | promissory:riderm | promissory_notes:riderm | — |
-| `event:agenda.outcome_resolved:after` | TRIGGER | promissory:riderx | promissory_notes:riderx | — |
 | `event:agenda.outcome_resolved:after` | TRIGGER | agenda:wormhole_research | agendas:wormhole_research | — |
 | `event:agenda.outcome_resolved:during` | TRIGGER | agenda:abolishment | agendas:abolishment | — |
 | `event:agenda.outcome_resolved:during` | TRIGGER | agenda:arms_reduction | agendas:arms_reduction | — |
@@ -622,6 +611,7 @@ Total: **703**. Description = first line of the hook function's docstring.
 | `neighbors.extra` | FORBID | breakthrough:keleresbt | breakthroughs:keleresbt | You are neighbors with all players that have units or control planets in or adjacent to |
 | `objectives.foreign_secrets` | PERMIT | faction:firmament | abilities:plotsplots | Plots Within Plots: You can score secret objectives already scored by other players if you |
 | `objectives.ignore_home_control` | PERMIT | faction:saar | abilities:nomadic | Nomadic: You can score objectives even if you do not control the planets in your home |
+| `objectives.ignore_home_control` | PERMIT | event:wild_wild_galaxy | galactic_events:wild_wild_galaxy | Wild, Wild Galaxy: public objectives need no home-system planets (R_status_phase 1.2). |
 | `objectives.secret_limit` | MODIFY | relic:obsidian | relics:obsidian | The Obsidian: You can have 1 additional scored or unscored secret objective. |
 | `objectives.secret_planets` | FORBID | leader:firmamentcommander | leaders:firmamentcommander | Captain Aroz: You may treat planets in systems that contain your ships as if you |
 | `payment.commodities_as_trade_goods` | PERMIT | leader:keleresagent | leaders:keleresagent | Xander is ready and the spender is its owner or a player the owner approved. |
@@ -693,6 +683,7 @@ Total: **703**. Description = first line of the hook function's docstring.
 | `transaction.action_cards` | PERMIT | faction:hacan | abilities:arbiters | Arbiters: When you are negotiating a transaction, action cards can be exchanged as part of |
 | `transaction.any_player` | PERMIT | promissory:convoys | — | While this card is in your play area, you may negotiate transactions with players who are |
 | `transaction.any_player` | PERMIT | faction:hacan | abilities:guild_ships | Guild Ships: You can negotiate transactions with players who are not your neighbor. |
+| `transaction.any_player` | PERMIT | rule:space_stations | — | Two station controllers trade without being neighbours (notes/8, 8.1). |
 | `transaction.extra_items` | PERMIT | effect:action_cards:blackmarketdealing | — | — |
 | `transaction.planets` | FORBID | unit:hacan_mech | units:hacan_mech | Pride of Kenara: This planet's card may be traded as part of a transaction; if you do, move |
 | `transaction.tradable_relics` | FORBID | relic:thesilverflame | relics:thesilverflame | „The Silver Flame may be exchanged as part of a transaction” - bez Black Market Dealings. |
