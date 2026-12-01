@@ -1,0 +1,18 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "opencode-go/kimi-k3.1-pro",
+  "agents": {
+    "general": {
+      "model": "opencode-go/kimi-k3.1-pro#high"
+    },
+    "title": {
+      "model": "opencode-go/claude-haiku-5-5#low"
+    },
+    "summary": {
+      "model": "opencode-go/claude-haiku-5-5#low"
+    },
+    "compaction": {
+      "model": "opencode-go/claude-haiku-5-5#medium"
+    }
+  }
+}

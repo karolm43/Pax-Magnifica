@@ -1,7 +1,7 @@
 ---
 description: Plans one work block for the Custodian Engine. Reads AGENTS.md, docs/PROGRESS.md and only the relevant rules files, then returns a step plan with tests, risks and open questions. Never edits code.
 mode: primary
-model: opencode/claude-opus-5-5#high
+model: claude-agent/opus#high
 color: "#7c9ef0"
 permissions:
   - action: edit

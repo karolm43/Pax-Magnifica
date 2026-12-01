@@ -1,7 +1,7 @@
 ---
 description: Fast read-only codebase search — file patterns, keywords, endpoints, "where is X". Runs on a cheap model so broad greps do not burn a premium one.
 mode: subagent
-model: opencode/gemini-3.8-flash#medium
+model: opencode-go/qwen3.8-flash#none
 color: "#a8b8c0"
 permissions:
   - action: edit

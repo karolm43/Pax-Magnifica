@@ -1,7 +1,7 @@
 ---
 description: Reviews a diff against this repo's own rules (AGENTS.md) — central points, actor guard, hardcoded card data, HOOK-CANDIDATE asymmetry, missing tests. Reports findings, does not fix them.
 mode: subagent
-model: opencode/gpt-6.2-sol#high
+model: claude-agent/sonnet#high
 color: "#8fd6a0"
 permissions:
   - action: edit

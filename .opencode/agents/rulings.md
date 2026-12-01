@@ -1,7 +1,7 @@
 ---
 description: Checks consistency between RULES sections, the rulings in docs/rules_tirules and tests/rulings_status.json for one faction or mechanic. Reports gaps; never guesses rules from memory.
 mode: subagent
-model: opencode/kimi-k3.1-pro#high
+model: opencode-go/kimi-k3.1-pro#high
 color: "#c99ef0"
 permissions:
   - action: edit

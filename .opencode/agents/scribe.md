@@ -1,7 +1,7 @@
 ---
 description: Communication agent. Writes docs/PROGRESS.md entries, English commit messages, English docstrings and comments, PL↔EN translations and PR descriptions. Never changes executable logic.
 mode: subagent
-model: opencode/claude-sonnet-5-5#medium
+model: claude-agent/sonnet#medium
 color: "#f0c07c"
 permissions:
   - action: edit
