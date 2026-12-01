@@ -310,7 +310,13 @@ def place_plot(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None
     if plot == _SKIP and ctx.get("optional"):
         ability_notes.note(state, player_id, str(ctx.get("source")), "places no plot card")
         return
-    plots.place(state, player_id, plot, str(ctx.get("token")))
+    token = str(ctx.get("token"))
+    plots.place(state, player_id, plot, token)
+    # Public note for the faction signature (RULES.md 64.5): which plot stays hidden - only the
+    # pinned player's home is named (where the rival's control token comes from).
+    pinned = state.players.get(token)
+    ability_notes.note(state, player_id, str(ctx.get("source")), "places a plot card",
+                       position=pinned.home_position if pinned is not None else None)
 
 
 # ===================================================================== Puppets of the Blade
@@ -804,7 +810,8 @@ def neural_parasite_obsidian(state: GameState, player_id: str, ctx: Mapping[str,
     allowed = [(p, z) for o, p, z in parasite_targets(state, player_id) if o == owner]
     _destroy_infantry(state, owner, rest, allowed)
     ability_notes.note(state, player_id, f"technologies:{PARASITE_O}",
-                       f"destroys 1 of {_player_name(state, owner)}'s infantry")
+                       f"destroys 1 of {_player_name(state, owner)}'s infantry",
+                       position=rest.partition("|")[0] or None)
 
 
 # ===================================================================== Myru Vos (agent)

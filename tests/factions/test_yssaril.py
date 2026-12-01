@@ -354,6 +354,9 @@ def test_mageon_implants_patrzy_i_bierze(registry: StaticDataRegistry) -> None:
     assert "auto" not in inputs[0]
     work = state.clone()
     yssaril.mageon_implants(work, registry, "p1", {"player": "p2"})
+    # RULES.md 64.5: the note names the victim's home, never the card.
+    assert work.ability_notes[-1]["component"] == "technologies:mi"
+    assert work.ability_notes[-1]["position"] == RIVAL
     assert yssaril.MAGEON in work.players["p1"].exhausted_technologies
     offer = _offers(work, "p1", "Mageon")[0]
     assert offer.mandatory
@@ -539,7 +542,7 @@ def test_so_ata_patrzy_po_aktywacji(registry: StaticDataRegistry) -> None:
     assert "auto" not in done
     state = triggers.accept_offer(state, "p1", look.id, {"done": "done"})
     assert _hand(state, "p2") == theirs  # looking changes nothing
-    assert any("looks at" in n["detail"] for n in state.ability_notes)
+    assert any("looks at" in (n["detail"] or "") for n in state.ability_notes)
 
 
 def test_so_ata_nie_bez_jednostek_ani_wlasnej_aktywacji(registry: StaticDataRegistry) -> None:

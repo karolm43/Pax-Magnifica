@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from src.core import (
+    ability_notes,
     active_effects,
     battle_rerolls,
     command_tokens,
@@ -272,6 +273,10 @@ def production_biomes(
     command_tokens.spend_strategy_token(state, player_id, source=params.get("token_source"))
     economy.gain_trade_goods(state, player_id, _BIOMES_GAIN)
     economy.gain_trade_goods(state, other, _BIOMES_OTHER)
+    # Public note for the faction signature (RULES.md 64.5): the harvest rises over the home.
+    ability_notes.note(state, player_id, f"technologies:{BIOMES}",
+                       f"gains {_BIOMES_GAIN} trade goods, another player gains {_BIOMES_OTHER}",
+                       position=player.home_position)
 
 
 # --------------------------------------------------------- Carth of Golden Sands (agent)

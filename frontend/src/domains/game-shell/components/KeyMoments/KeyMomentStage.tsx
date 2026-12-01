@@ -93,12 +93,18 @@ const MICRO_MS = 1200;
  * Works for both surfaces (map recipes and in-battle ones, RULES.md 64.5).
  */
 function microRecipe<T extends HeroFxRecipe | BattleFxRecipe>(recipe: T): T {
+  const ms = Math.min(recipe.ms, MICRO_MS);
+  // The glyphs run on a clock scaled to `ms` (shared/ui/SignatureMarks), so the sounds follow
+  // the same compression and still land on their beats.
+  const scale = recipe.ms > 0 ? ms / recipe.ms : 1;
   return {
     ...recipe,
     dim: undefined,
     sweep: undefined,
     shadows: undefined,
-    ms: Math.min(recipe.ms, MICRO_MS),
+    quake: undefined,
+    sounds: recipe.sounds?.map((sound) => ({ ...sound, at: Math.round(sound.at * scale) })),
+    ms,
   } as T;
 }
 

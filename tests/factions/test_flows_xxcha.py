@@ -67,6 +67,10 @@ def test_peace_accords_po_diplomacy(registry: StaticDataRegistry) -> None:
     state = flow.state()
     assert state["systems"][position]["planet_owners"][planet] == flow.me
     assert planet in state["players"][flow.me]["exhausted_planets"]
+    # RULES.md 64.5: the note names the system, so the signature can find its tile.
+    notes = [n for n in flow.state()["ability_notes"]
+             if n["component"] == "abilities:peace_accords"]
+    assert notes and notes[-1]["position"] == position
 
 
 @covers("abilities:quash")

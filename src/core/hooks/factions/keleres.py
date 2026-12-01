@@ -1113,7 +1113,8 @@ def _own_fire(_state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool
 def _pay_toll(state: GameState, ctx: Mapping[str, Any], component: str) -> None:
     payer, cost = str(ctx["target"]), int(ctx["cost"])
     _pay_influence(state, _registry(), payer, cost, _params(ctx))
-    ability_notes.note(state, payer, component, f"pays {cost} influence")
+    ability_notes.note(state, payer, component, f"pays {cost} influence",
+                       position=state.active_system)
 
 
 @on_event(

@@ -1085,3 +1085,44 @@ tile *positions* instead — visible behaviour is unchanged, `boardTurns` is alw
 - New `domains/setup/SetupToolbar.tsx`: Settings + Sound as one frosted plate (map-toolbar skin)
   at the far right of the top bar, separated from the Start button — used by all three setup steps.
 - QA: `tsc` (app), eslint on changed files, `vitest --run src/domains/setup`. No visual check (dev server down).
+
+## Faction signatures: one visual language (S1) and the remaining 12 factions (2026-12-01, RULES.md 64.5)
+
+- **Why**: the 19 signatures from F1-F3 were drawn one by one - fixed millisecond timings (the
+  "Short" setting and tier B cut them off mid-move), colours hard-coded next to `--tone`, glows from
+  6 to 44 px, stroke widths from 1 to 9, a different easing per mark, and the battle marks in their
+  own coordinate space with their own CSS.
+- **One glyph module for both surfaces** (`frontend/src/shared/ui/SignatureMarks/`): every
+  signature - map and battle window - is a glyph around (0, 0) built from one grammar:
+  - a **12-beat clock** `--beat = --fx-ms / 12`; elements set `--at` / `--len` in beats, so tier B
+    is the same choreography played faster, never a truncated one;
+  - a shared **frame** (charge halo -> impact ring -> settle) under every glyph;
+  - one **palette** from `--tone` (`--hot` white-hot core, `--deep` bodies), stroke tokens
+    (1.75 / 3 / 5 px), two glows, four easings, and shared silhouettes (ship, infantry, PDS, dock,
+    card, die);
+  - **motion primitives** (`pop`, `ring`, `implode`, `stamp`, `flash`, `spin`, `draw`, `drawOut`,
+    `rise`, `arrive`, `fall`, `depart`, `swallow`, `wither`, `glitch`, `fadeIn`, `fadeOut`).
+  All 19 existing signatures were redrawn on it; their old drawings and CSS left `HeroFxMarks` and
+  `BattleSignatureFx` (the battle layer keeps only placement, dim and life; battle glyphs face +x
+  and are mirrored for the other side).
+- **One rhythm**: every tier-A signature runs 2.8 s with the same light dim; `microRecipe` now also
+  compresses the sounds with the picture and drops the quake ("Short" = the same moment, faster).
+- **12 more factions** (all 33 now have a signature): Hacan Production Biomes (A, `technologies:pm`),
+  Xxcha Peace Accords (A), Keleres Artemiris toll (B), Firmament plot placed (B,
+  `abilities:plotsplots` - the plot never shows, only the pinned rival's home), Obsidian Neural
+  Parasite (B), Empyrean Watcher (B), Last Bastion Liberate (B), Deepwrought Visionaria Select (B),
+  Crimson Subatomic Splicer (B), Ral Nel Nanomachines PDS (B), Naaz-Rokha Eidolon (B, battle
+  window) and Yssaril Mageon Implants (B, the plan's secondary - a face-down card; the flagship's
+  flight translucency stays open as F3c).
+- **Positions in the notes**: Hacan / Xxcha / Crimson write their own note (ACTION or accepted
+  offer); Keleres, Obsidian, Empyrean, Bastion, Deepwrought, Ral Nel, Yssaril and the Firmament plot
+  note now name their system; Naaz already had it through `triggers._run_visible`.
+- Docs: twelve rows and a "one visual language" bullet in `docs/rules/R64.md` 64.5;
+  `docs/ANIMATIONS.md` status, handoff recipe (step 4 now = the shared glyph module) and next blocks.
+- Tests: `SignatureMarks.test.tsx` (every glyph paints, every moving part is on the clock and has no
+  own transform, mirroring, every recipe names a glyph); flow/unit tests assert the new note
+  positions (`test_flows_xxcha`, `_keleres`, `_firmament`, `_empyrean`, `_bastion`, `_deepwrought`,
+  `_crimson`, `test_hacan`, `test_yssaril`, `test_ralnel`, `test_firmament`).
+- QA: `ruff` (src, tests) + `mypy` on the touched modules, full `pytest -n auto --ignore=tests/engine`
+  (6045 passed, 112 skipped), `tsc`, eslint, full `vitest --run` (184 files / 1086 tests),
+  `npm run build`. No visual check in a live game yet. The new notes need a server restart.

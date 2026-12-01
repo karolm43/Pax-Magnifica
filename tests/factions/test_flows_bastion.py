@@ -57,6 +57,9 @@ def test_liberate_readies_the_conquered_planet(registry: StaticDataRegistry) -> 
         f.get("value") == "abilities:liberate"
         for e in feed.get("entries", []) for f in e["activity"]["facts"]
     )
+    # RULES.md 64.5: the note names the system, so the signature can find its tile.
+    notes = [n for n in flow.state()["ability_notes"] if n["component"] == "abilities:liberate"]
+    assert notes and notes[-1]["position"] == flow.home
 
 
 @covers("abilities:phoenixstandard")

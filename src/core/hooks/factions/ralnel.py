@@ -468,7 +468,8 @@ def nanomachines(
             state, state.systems[position], planet, player_id, "pds",
             source=str(source) if source else None,
         )
-        ability_notes.note(state, player_id, covers, f"places 1 PDS on {_planet_name(planet)}")
+        ability_notes.note(state, player_id, covers, f"places 1 PDS on {_planet_name(planet)}",
+                           position=position)
     elif mode == _MODE_REPAIR:
         repaired = damage.repair_player(state, player_id)
         ability_notes.note(state, player_id, covers, f"repairs {repaired} damaged unit(s)")

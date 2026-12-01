@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from src.core import (
+    ability_notes,
     action_budget,
     agenda_phase,
     card_hold,
@@ -218,6 +219,9 @@ def peace_accords(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> N
     registry = _registry()
     previous = state.systems[position].planet_owners.get(planet)
     control.set_planet_control(state, position, planet, player_id, registry, exhausted=True)
+    # Public note for the faction signature (RULES.md 64.5): an accepted offer leaves none.
+    ability_notes.note(state, player_id, f"abilities:{PEACE_ACCORDS}", "annexes a planet",
+                       position=position)
     if previous is None and exploration.explorable(registry, planet, state):
         exploration.start_exploration(state, registry, player_id, position, [planet])
 

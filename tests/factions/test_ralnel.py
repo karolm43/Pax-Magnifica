@@ -296,6 +296,7 @@ def test_nanomachines_places_a_pds(registry: StaticDataRegistry) -> None:
     done = _effect("technologies:nanomachines", state, registry, "p1",
                    {"mode": "pds", "planet": "mez"})
     assert done.systems[HOME].planet_units["mez"]["p1"] == {"pds": 1}
+    assert done.ability_notes[-1]["position"] == HOME  # RULES.md 64.5
     assert "nanomachines" in done.players["p1"].exhausted_technologies
     with pytest.raises(ValueError, match="exhausted"):
         _effect("technologies:nanomachines", done, registry, "p1", {"mode": "repair"})

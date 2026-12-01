@@ -378,8 +378,10 @@ def mageon_implants(
     if MAGEON in state.players[player_id].exhausted_technologies:
         raise ValueError("Mageon Implants is exhausted.")
     exhaust.exhaust_technology(state, player_id, MAGEON)
+    # The victim's home is public; the card taken never is (RULES.md 64.1).
     ability_notes.note(state, player_id, f"technologies:{MAGEON}",
-                       f"looks at {_name(state, target)}'s action cards")
+                       f"looks at {_name(state, target)}'s action cards",
+                       position=state.players[target].home_position)
     _fire(state, player_id, {"ability": MAGEON_PICK, "target": target})
 
 

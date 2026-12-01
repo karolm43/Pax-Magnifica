@@ -199,6 +199,10 @@ def test_visionaria_select_participant_pays_and_researches(registry: StaticDataR
     offer = flow.offer("take part", flow.other)
     note = next(o["value"] for o in offer["inputs"][0]["options"] if o["value"] != "decline")
     flow.accept("take part", {"note": note}, flow.other)
+    # RULES.md 64.5: the note names the system, so the signature can find its tile.
+    notes = [n for n in flow.state()["ability_notes"]
+             if n["component"] == "breakthroughs:deepwroughtbt"]
+    assert notes and notes[-1]["position"] == flow.state()["players"][flow.other]["home_position"]
     assert _player(flow, flow.other)["trade_goods"] == 0
     mine = _player(flow)
     assert note in mine["private"]["promissory_notes"] + mine["promissory_notes_in_play"]

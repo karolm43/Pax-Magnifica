@@ -44,7 +44,7 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
       target: "token",
       mark: "starforge",
       tone: "255 170 70",
-      ms: 3000,
+      ms: 2800,
       area: { self: true, kinds: ["gain"] },
       sounds: [
         { at: 0, name: "warSunEnter", gain: 0.55, rate: 1.15 },
@@ -59,11 +59,11 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
   "abilities:orbital_drop": {
     tier: "A",
     recipe: {
-      dim: 0.2,
+      dim: 0.22,
       target: "token",
       mark: "orbitaldrop",
       tone: "255 205 90",
-      ms: 2600,
+      ms: 2800,
       area: { self: true, kinds: ["gain"] },
       sounds: [
         { at: 150, name: "dropPod", gain: 0.55, rate: 1.1 },
@@ -79,7 +79,7 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
   "abilities:assimilate": {
     tier: "A",
     recipe: {
-      dim: 0.24,
+      dim: 0.22,
       target: "token",
       mark: "assimilate",
       tone: "235 45 45",
@@ -103,7 +103,7 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
       target: "token",
       mark: "indoctrinate",
       tone: "235 235 245",
-      ms: 2600,
+      ms: 2800,
       area: { self: true, kinds: ["gain"] },
       sounds: [
         { at: 0, name: "sustain", gain: 0.4, rate: 0.6 },
@@ -117,7 +117,7 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
   "abilities:edict": {
     tier: "A",
     recipe: {
-      dim: 0.26,
+      dim: 0.22,
       target: "token",
       mark: "edict",
       tone: "230 50 70",
@@ -136,11 +136,11 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
   "abilities:awaken": {
     tier: "A",
     recipe: {
-      dim: 0.24,
+      dim: 0.22,
       target: "token",
       mark: "sleeper",
       tone: "255 110 170",
-      ms: 3000,
+      ms: 2800,
       area: { self: true, kinds: ["gain"] },
       sounds: [
         { at: 0, name: "mechStep", gain: 0.5, rate: 0.55 },
@@ -159,7 +159,7 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
       dim: 0.22,
       mark: "ambush",
       tone: "255 140 60",
-      ms: 2600,
+      ms: 2800,
       sounds: [
         { at: 0, name: "mechPowerDown", gain: 0.4, rate: 0.55, reverse: true },
         { at: 380, name: "fleetEnter", gain: 0.4, rate: 1.4 },
@@ -191,10 +191,10 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
     tier: "A",
     recipe: {
       battle: { anchor: "foe" },
-      dim: 0.24,
+      dim: 0.22,
       mark: "exotrireme",
       tone: "255 60 50",
-      ms: 2600,
+      ms: 2800,
       sounds: [
         { at: 0, name: "warSunEnter", gain: 0.3, rate: 1.5 },
         { at: 520, name: "armorHit", gain: 0.45, rate: 0.9 },
@@ -260,10 +260,10 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
     tier: "A",
     recipe: {
       battle: { anchor: "center" },
-      dim: 0.2,
+      dim: 0.22,
       mark: "rewind",
       tone: "110 225 255",
-      ms: 2600,
+      ms: 2800,
       sounds: [
         { at: 0, name: "mechPowerDown", gain: 0.4, rate: 0.9, reverse: true },
         { at: 480, name: "diceThrow", gain: 0.4, rate: 0.8, reverse: true },
@@ -328,11 +328,11 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
   "abilities:reclamation": {
     tier: "A",
     recipe: {
-      dim: 0.24,
+      dim: 0.22,
       target: "token",
       mark: "reclamation",
       tone: "255 210 90",
-      ms: 3000,
+      ms: 2800,
       area: { self: true, kinds: ["gain"] },
       sounds: [
         { at: 0, name: "arriveHeavy", gain: 0.45, rate: 1.1 },
@@ -347,11 +347,11 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
   "breakthroughs:saarbt": {
     tier: "A",
     recipe: {
-      dim: 0.24,
+      dim: 0.22,
       target: "token",
       mark: "deorbit",
       tone: "230 150 60",
-      ms: 3000,
+      ms: 2800,
       quake: [{ at: 1700, px: 4, ms: 420 }],
       area: { self: true, kinds: ["gain"] },
       sounds: [
@@ -375,6 +375,206 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
         { at: 0, name: "warSunEnter", gain: 0.3, rate: 0.6 },
         { at: 420, name: "laser", gain: 0.4, rate: 1.5 },
         { at: 620, name: "armorHit", gain: 0.4, rate: 1.1 },
+      ],
+    },
+  },
+  // Naaz-Rokha - Eidolon (a mech in the active system's space area at the start of a space combat
+  // flips to Z-Grav Eidolon). Tier B in the battle window: the mech folds into its space form.
+  "units:naaz_mech": {
+    tier: "B",
+    recipe: {
+      battle: { anchor: "self" },
+      mark: "eidolon",
+      tone: "110 220 160",
+      ms: 1200,
+      sounds: [
+        { at: 0, name: "mechPowerDown", gain: 0.35, rate: 1.2 },
+        { at: 500, name: "fleetEnter", gain: 0.3, rate: 1.6 },
+      ],
+    },
+  },
+  // Hacan - Production Biomes (ACTION: 4 trade goods, 2 for another player). Tier A over the
+  // Hacan home: golden stalks grow and coins fountain up.
+  "technologies:pm": {
+    tier: "A",
+    recipe: {
+      dim: 0.22,
+      target: "token",
+      mark: "biomes",
+      tone: "255 200 70",
+      ms: 2800,
+      area: { self: true, kinds: ["gain"] },
+      sounds: [
+        { at: 200, name: "sustain", gain: 0.3, rate: 1.3 },
+        { at: 700, name: "diceThrow", gain: 0.45, rate: 1.4 },
+        { at: 1200, name: "diceClack", gain: 0.35, rate: 1.6 },
+      ],
+    },
+  },
+  // Xxcha - Peace Accords (after Diplomacy: annex an empty planet next to yours). Tier A: a shell
+  // seal settles softly over the planet and olive branches unfold.
+  "abilities:peace_accords": {
+    tier: "A",
+    recipe: {
+      dim: 0.22,
+      target: "token",
+      mark: "peace",
+      tone: "110 230 190",
+      ms: 2800,
+      area: { self: true, kinds: ["gain"] },
+      sounds: [
+        { at: 0, name: "sustain", gain: 0.35, rate: 0.8 },
+        { at: 560, name: "armorHit", gain: 0.3, rate: 0.6 },
+        { at: 1200, name: "sustain", gain: 0.3, rate: 1.2 },
+      ],
+    },
+  },
+  // Keleres - Artemiris (another player activates its system: 2 influence). Tier B: the Tribunii
+  // seal flashes on the system and two influence chips fly away to the Keleres.
+  "units:keleres_flagship": {
+    tier: "B",
+    recipe: {
+      target: "token",
+      mark: "toll",
+      tone: "120 215 255",
+      ms: 1200,
+      area: { self: true, kinds: ["gain"] },
+      sounds: [
+        { at: 0, name: "sustain", gain: 0.3, rate: 1.4 },
+        { at: 500, name: "diceClack", gain: 0.35, rate: 2 },
+        { at: 600, name: "diceClack", gain: 0.3, rate: 2.2 },
+      ],
+    },
+  },
+  // Firmament - a plot placed (Plots Within Plots). Tier B over the pinned rival's home: a
+  // face-down card slides in under a shadow and their control token is pinned on it. Which plot
+  // never shows (RULES.md 64.1).
+  "abilities:plotsplots": {
+    tier: "B",
+    recipe: {
+      target: "token",
+      mark: "plot",
+      tone: "120 132 255",
+      ms: 1200,
+      area: { self: true, kinds: ["gain"] },
+      sounds: [
+        { at: 0, name: "retreat", gain: 0.25, rate: 0.6 },
+        { at: 650, name: "diceClack", gain: 0.4, rate: 0.6 },
+      ],
+    },
+  },
+  // Obsidian - Neural Parasite (start of turn: destroy 1 rival infantry nearby). Tier B: a violet
+  // needle drops and the infantry withers.
+  "technologies:parasite-obs": {
+    tier: "B",
+    recipe: {
+      target: "token",
+      mark: "parasite",
+      tone: "176 92 255",
+      ms: 1200,
+      area: { self: true, kinds: ["gain"] },
+      sounds: [
+        { at: 0, name: "laser", gain: 0.3, rate: 0.5 },
+        { at: 320, name: "infantryDeath", gain: 0.25, rate: 0.8 },
+      ],
+    },
+  },
+  // Empyrean - Watcher (remove the mech to cancel a rival's action card). Tier B: an eye opens over
+  // the mech and the cancelled card shatters.
+  "units:empyrean_mech": {
+    tier: "B",
+    recipe: {
+      target: "token",
+      mark: "watcher",
+      tone: "170 110 255",
+      ms: 1200,
+      area: { self: true, kinds: ["gain"] },
+      sounds: [
+        { at: 0, name: "sustain", gain: 0.3, rate: 0.6 },
+        { at: 420, name: "armorHit", gain: 0.35, rate: 1.6 },
+      ],
+    },
+  },
+  // Last Bastion - Liberate (gaining a planet: ready it, or place 1 infantry). Tier B: a rally
+  // flag is planted and an infantry drops in.
+  "abilities:liberate": {
+    tier: "B",
+    recipe: {
+      target: "token",
+      mark: "liberate",
+      tone: "255 196 84",
+      ms: 1200,
+      area: { self: true, kinds: ["gain"] },
+      sounds: [
+        { at: 60, name: "mechStep", gain: 0.3, rate: 1.3 },
+        { at: 420, name: "dropPod", gain: 0.3, rate: 1.3 },
+        { at: 640, name: "podLand", gain: 0.3, rate: 1.2 },
+      ],
+    },
+  },
+  // Deepwrought - Visionaria Select (a player pays to take part in the research). Tier B over the
+  // participant's home: a research beam rises and a tech chip surfaces.
+  "breakthroughs:deepwroughtbt": {
+    tier: "B",
+    recipe: {
+      target: "token",
+      mark: "visionaria",
+      tone: "70 220 215",
+      ms: 1200,
+      area: { self: true, kinds: ["gain"] },
+      sounds: [
+        { at: 0, name: "sustain", gain: 0.3, rate: 0.6 },
+        { at: 400, name: "laser", gain: 0.25, rate: 0.5 },
+      ],
+    },
+  },
+  // Crimson - Subatomic Splicer (a ship is destroyed: produce the same type at the home dock).
+  // Tier B: fragments converge and the ship re-forms.
+  "technologies:subatomic": {
+    tier: "B",
+    recipe: {
+      target: "token",
+      mark: "resplice",
+      tone: "226 46 62",
+      ms: 1200,
+      area: { self: true, kinds: ["gain"] },
+      sounds: [
+        { at: 0, name: "plasma", gain: 0.3, rate: 0.8 },
+        { at: 520, name: "arrive", gain: 0.3, rate: 1.2 },
+      ],
+    },
+  },
+  // Ral Nel - Nanomachines (ACTION: place 1 PDS on a planet you control; the other two modes have
+  // no system and draw nothing). Tier B: a nano-grid knits and a PDS assembles.
+  "technologies:nanomachines": {
+    tier: "B",
+    recipe: {
+      target: "token",
+      mark: "nanoforge",
+      tone: "120 236 196",
+      ms: 1200,
+      area: { self: true, kinds: ["gain"] },
+      sounds: [
+        { at: 100, name: "diceClack", gain: 0.25, rate: 2.2 },
+        { at: 200, name: "diceClack", gain: 0.25, rate: 2.4 },
+        { at: 300, name: "diceClack", gain: 0.25, rate: 2.6 },
+        { at: 650, name: "podLand", gain: 0.3, rate: 1.2 },
+      ],
+    },
+  },
+  // Yssaril - Mageon Implants (ACTION: look at a rival's action cards and take 1). Tier B over the
+  // victim's home: a shadow claw lifts a FACE-DOWN card - which card never shows (RULES.md 64.1).
+  "technologies:mi": {
+    tier: "B",
+    recipe: {
+      target: "token",
+      mark: "mageon",
+      tone: "120 235 150",
+      ms: 1200,
+      area: { self: true, kinds: ["gain"] },
+      sounds: [
+        { at: 0, name: "mechStep", gain: 0.25, rate: 1.7 },
+        { at: 520, name: "retreat", gain: 0.25, rate: 1.4 },
       ],
     },
   },

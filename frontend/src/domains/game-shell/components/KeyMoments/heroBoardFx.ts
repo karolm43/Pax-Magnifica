@@ -86,7 +86,18 @@ export type FxMark =
   | "foresight" // Naalu Foresight: violet after-images blink out, the strategy token clicks down
   | "mitosis" // Arborec Mitosis: a spore puff, a vine curls up and an infantry sprouts
   | "reclamation" // Winnu Reclamation: the imperial sigil stamps Mecatol, structures rise
-  | "deorbit"; // Saar Deorbit Barrage: asteroid chunks rain out of the field onto the planet
+  | "deorbit" // Saar Deorbit Barrage: asteroid chunks rain out of the field onto the planet
+  | "biomes" // Hacan Production Biomes: golden stalks grow, coins fountain over the home
+  | "peace" // Xxcha Peace Accords: a shell seal settles, olive branches unfold
+  | "toll" // Keleres Artemiris: the Tribunii seal flashes, two influence chips fly away
+  | "plot" // Firmament: a face-down plot card slides in, a rival's control token is pinned
+  | "parasite" // Obsidian Neural Parasite: a violet needle, the rival infantry withers
+  | "watcher" // Empyrean Watcher: an eye opens, the cancelled action card shatters
+  | "liberate" // Last Bastion Liberate: a rally flag is planted, an infantry drops in
+  | "visionaria" // Deepwrought Visionaria Select: a research beam rises, a tech chip surfaces
+  | "resplice" // Crimson Subatomic Splicer: fragments converge into a ship at the home dock
+  | "nanoforge" // Ral Nel Nanomachines: a nano-grid knits, a PDS assembles
+  | "mageon"; // Yssaril Mageon Implants: a shadow claw lifts a face-down card from a rival's home
 
 export type HeroFxRecipe = {
   /** Przyciemnienie całej planszy (0–1). */

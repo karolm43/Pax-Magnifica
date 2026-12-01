@@ -74,8 +74,15 @@ sweep, "Your turn"; all 33 heroes already have a board recipe.
 `abilities:ambush`, `abilities:munitions`, `technologies:exo2`, `units:jolnar_flagship`,
 `abilities:technological_singularity`, `abilities:devour`, `leaders:nomadagentthundarian`,
 `abilities:raid_formation`; F3a done - `abilities:foresight`, `abilities:mitosis`,
-`abilities:reclamation`; F3b done - `breakthroughs:saarbt`, `technologies:ds` (see `PROGRESS.md`).
-F3c (Yssaril) still planned: it needs per-unit flight opacity, not a note.
+`abilities:reclamation`; F3b done - `breakthroughs:saarbt`, `technologies:ds`; S1 + F4/F5 done - one
+shared visual language for every glyph, and `technologies:pm` (Hacan), `abilities:peace_accords`
+(Xxcha), `units:keleres_flagship` (Keleres), `abilities:plotsplots` (Firmament),
+`technologies:parasite-obs` (Obsidian), `units:empyrean_mech` (Empyrean), `abilities:liberate`
+(Bastion), `breakthroughs:deepwroughtbt` (Deepwrought), `technologies:subatomic` (Crimson),
+`technologies:nanomachines` (Ral Nel), `units:naaz_mech` (Naaz, battle window) and
+`technologies:mi` (Yssaril: Mageon Implants, the plan's secondary) - see `PROGRESS.md`. Every
+faction now has a signature. Still open: Yssaril's flagship translucency in flight (per-unit flight
+opacity, not a note) and the plan's remaining secondaries.
 
 ## 2. App-wide animation audit
 
@@ -131,7 +138,7 @@ Rows marked "?" need a look before deciding.
 
 ## 4. Handoff — start here in a new session
 
-**State (2026-12-01).** Blocks A1, F0, F1a, F1b, F2a, F2b, F3a and F3b are in `main`:
+**State (2026-12-01).** Blocks A1, F0, F1a, F1b, F2a, F2b, F3a, F3b and S1 + F4/F5 are in `main`:
 
 | Commit | Block | What it added |
 |---|---|---|
@@ -143,8 +150,9 @@ Rows marked "?" need a look before deciding.
 | `a40b0b95` | F2b | four more battle marks (`singularity`, `devourmaw`, `rewind`, `raid`), `abilities:technological_singularity`, `abilities:devour`, `leaders:nomadagentthundarian`, `abilities:raid_formation` |
 | `ca4156b2` | F3a | map marks `foresight`, `mitosis`, `reclamation` (`HeroFxMarks`), `abilities:foresight`, `abilities:mitosis`, `abilities:reclamation` |
 | `c2a51916` | F3b | `breakthroughs:saarbt` (map mark `deorbit`), `technologies:ds` (battle mark `splicer`) |
+| _(see `git log`)_ | S1 + F4/F5 | `shared/ui/SignatureMarks` (one glyph module for map and battle), 12 more factions |
 
-19 of 33 factions have a signature; the rest of the game already had its own animations and did not
+All 33 factions have a signature; the rest of the game already had its own animations and did not
 change. Every block that touches the backend needs a **server restart** (state lives in memory).
 
 **Read first**, in this order: `AGENTS.md`, this file (section 1 = the plan), `docs/rules/R64.md`
@@ -164,11 +172,15 @@ change. Every block that touches the backend needs a **server restart** (state l
    most rounds. Two surfaces: a map recipe (`HeroFxRecipe`: `target`, `mark`, `area`...) and — since
    F2 — a battle recipe (`BattleFxRecipe`: `battle: { anchor }`, `mark` from `BATTLE_MARKS`), drawn by
    `battle/BattleSignatureFx` over the battle field. `isBattleRecipe()` decides the routing.
-4. **Draw the mark**: map marks — the name in `FxMark` (`KeyMoments/heroBoardFx.ts`), a component +
-   `DRAW` entry in `layers/HeroFxMarks.tsx`, styles in `HeroFxMarks.module.css`, and the name to
-   `layers/signatureMarks.test.tsx`. Battle marks — the name in `BATTLE_MARKS`
-   (`battle/battleSignatureStore.ts`), a component + `DRAW` entry in `battle/BattleSignatureFx.tsx`,
-   styles in `BattleSignatureFx.module.css` (with the reduced-motion block).
+4. **Draw the glyph** — ONE place for both surfaces: a component in
+   `shared/ui/SignatureMarks/SignatureMarks.tsx` (+ its `GLYPHS` entry), built only from the shared
+   grammar in `SignatureMarks.module.css`: looks (`stroke`, `strokeHot`, `fillTone`, `body`, `halo`,
+   ...) x motions (`pop`, `ring`, `draw`, `fall`, `depart`, ...) timed with `t(atBeat, lenBeats)` on
+   the 12-beat clock, the shared `Frame` (charge halo + impact ring) and the shared silhouettes. No
+   new colours (only `--tone`), no fixed milliseconds. Then: map glyph -> name in `FxMark`
+   (`heroBoardFx.ts`) and `glyph("name")` in the `DRAW` table of `layers/HeroFxMarks.tsx`; battle
+   glyph -> name in `BATTLE_MARKS` (`battle/battleSignatureStore.ts`), drawn facing +x (the layer
+   mirrors it). `SignatureMarks.test.tsx` checks every glyph is on the clock.
 5. **Test**: the faction flow test asserts the note names the system (`tests/factions/test_flows_*`);
    `signatureFx.test.ts` (tier, duration, micro rules, surface) and `test_signature_fx_guard.py`
    (table ↔ registry) cover the rest; `BattleSignatureFx.test.tsx` renders every battle mark.
@@ -195,19 +207,18 @@ change. Every block that touches the backend needs a **server restart** (state l
 
 ```bash
 uv run ruff check <changed> && uv run mypy <changed>
-uv run pytest -q -n auto --ignore=tests/engine        # ~105 s, 6044 passed at F2a
+uv run pytest -q -n auto --ignore=tests/engine        # ~110 s, 6045 passed at S1 + F4/F5
 cd frontend && npx tsc --noEmit -p tsconfig.app.json
 npx eslint <changed>
-npx vitest --run                                      # ~41 s, 966 passed at F2b
+npx vitest --run                                      # ~40 s, 1086 passed at S1 + F4/F5
 ```
 
-**Next blocks** (details in section 1): **F3c** — Yssaril: the flagship becomes translucent while its
-move passes systems with other players' ships. This is a per-unit flight feature, not a note: the
-flight path is built per move (`resolveLiveMovement`/`flightPath`), so it needs a per-leg "foreign
-ships" flag and per-unit opacity keyframes, plus a visual check. **F4** economy/politics — Hacan,
-Xxcha, Keleres, Firmament; needs new fact handlers (`promissory_traded`, `plot_placed`, `laws_blanked`).
-**F5** extras for factions that already have board effects. **A2/A3** gaps and ugly animations —
-blocked until the audit table in this file gets the user's marks.
+**Next blocks** (details in section 1): **F3c** — Yssaril flagship translucency in flight (per-unit
+flight opacity: a per-leg "foreign ships" flag in `resolveLiveMovement`/`flightPath` and opacity
+keyframes, plus a visual check). **Secondaries** from section 1 (Pillage, Arc Secundus, Telepathic,
+Duha Menaimon, Quash, Hacan caravan on transactions...) - each one glyph + one recipe in the shared
+module. **A2/A3** gaps and ugly animations — blocked until the audit table in this file gets the
+user's marks.
 
 **Open decisions**
 
@@ -216,5 +227,5 @@ blocked until the audit table in this file gets the user's marks.
    anchored to the fleet panels. Implemented in F2a; F2b reuses it.
 2. Repeated abilities (Ambush, Munitions, Raid Formation, Mitosis, Pillage…): **decided** — keep the
    plan's tiers (Ambush A, Munitions/Raid Formation B).
-3. Manual look at F1a/F1b (and now F2a) in a real game is still owed (duration and strength).
+3. Manual look in a real game is still owed for all 33 signatures (after the S1 restyle).
 4. Section 2 (app-wide audit) still needs the user's OK / ugly / missing marks.

@@ -10,6 +10,7 @@ import { HEX_PATH, TILE_HEIGHT, TILE_WIDTH } from "@/entities/geometry/tilePosit
 import type { FxMark } from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
 import base from "./HeroBoardFxLayer.module.css";
 import fx from "./HeroFxMarks.module.css";
+import { SignatureGlyph, type SignatureGlyphName } from "@/shared/ui/SignatureMarks/SignatureMarks";
 
 /** Stałe pseudolosowe (bez `Math.random` w renderze — ten sam wygląd u wszystkich graczy). */
 const seq = <T,>(n: number, f: (i: number) => T): T[] => Array.from({ length: n }, (_, i) => f(i));
@@ -431,247 +432,6 @@ const CRACKS = seq(8, (i) => {
   return `M ${pts.join(" L ")}`;
 });
 
-/** Muaat — Star Forge: jądro war suna bieleje, rozżarzony pierścień ucieka na zewnątrz, a z kuźni
- * wylatują trzy iskry z szewronami (2 myśliwce / 1 niszczyciel odlane w gwieździe). */
-function StarForge() {
-  return (
-    <>
-      <circle className={fx.forgeCore} r={22} />
-      {seq(2, (i) => (
-        <circle key={i} className={fx.forgeRing} r={52} style={vars({ "--i": i })} />
-      ))}
-      {seq(3, (i) => (
-        <g key={i} transform={`rotate(${i * 120 + 30})`} style={vars({ "--i": i })}>
-          <path className={fx.forgeTrail} d="M 0 -34 L 0 -96" pathLength={100} />
-          <path className={fx.forgeShip} d="M -7 -88 L 0 -100 L 7 -88 Z" />
-        </g>
-      ))}
-    </>
-  );
-}
-
-/** Sol — Orbital Drop: dwie ciężkie kapsuły z płomieniem lądują i biją w pył, a na planecie
- * stają dwa szewrony piechoty (inaczej niż rój małych kapsuł Yin). */
-function OrbitalDrop() {
-  return (
-    <>
-      {[-34, 28].map((x, i) => (
-        <g key={x} transform={`translate(${x} 0)`} style={vars({ "--i": i })}>
-          <g className={fx.orbPod}>
-            <line className={fx.orbFlame} x1={0} y1={-150} x2={0} y2={-18} />
-            <path className={fx.orbBody} d="M 0 -26 L 13 -4 L 0 14 L -13 -4 Z" />
-          </g>
-          <ellipse className={fx.orbDust} rx={42} ry={13} />
-        </g>
-      ))}
-      {[-20, 20].map((x, i) => (
-        <g key={x} className={fx.orbTroop} transform={`translate(${x} 8)`} style={vars({ "--i": i })}>
-          <path d="M 0 -28 L 17 10 L 0 0 L -17 10 Z" />
-        </g>
-      ))}
-    </>
-  );
-}
-
-/** L1Z1X — Assimilate: czerwone ścieżki obwodu pełzną po planecie, obraz trzeszczy pasmami
- * zakłóceń, a na końcu skan obejmuje kafel w kolor Mindnetu. */
-function Assimilate() {
-  return (
-    <>
-      {CIRCUITS.map((d, i) => (
-        <path
-          key={i}
-          className={fx.circuit}
-          d={d}
-          pathLength={100}
-          transform={`rotate(${(i * 360) / CIRCUITS.length})`}
-          style={vars({ "--i": i })}
-        />
-      ))}
-      {seq(5, (i) => (
-        <rect
-          key={i}
-          className={fx.splice}
-          x={-140}
-          y={-96 + i * 44}
-          width={280}
-          height={3 + (i % 3) * 3}
-          style={vars({ "--i": i })}
-        />
-      ))}
-      <circle className={fx.assimCore} r={13} />
-      <circle className={fx.assimScan} r={94} />
-    </>
-  );
-}
-const CIRCUITS = seq(7, (i) => {
-  const r = 34 + ((i * 13) % 26);
-  return `M 0 0 L ${r} 0 L ${r + 22} ${i % 2 ? 16 : -16} L ${r + 52} ${i % 2 ? 16 : -16}`;
-});
-
-/** Titans — Awaken: uśpiona runa pęka, a z rozpadliny w planecie podnosi się opancerzona wieża
- * (PDS z żetonu sleepera) w różowym świetle magmy. */
-function Sleeper() {
-  return (
-    <>
-      <path className={fx.sleeperRune} d="M 0 -30 L 26 -15 L 26 15 L 0 30 L -26 15 L -26 -15 Z" />
-      <path
-        className={fx.sleeperRune}
-        d="M 0 -12 L 10 -6 L 10 6 L 0 12 L -10 6 L -10 -6 Z"
-        style={vars({ "--i": 1 })}
-      />
-      {SLEEPER_CRACKS.map(([x, y], i) => (
-        <path
-          key={i}
-          className={fx.sleeperCrack}
-          d={`M 0 0 L ${x} ${y}`}
-          pathLength={100}
-          style={vars({ "--i": i })}
-        />
-      ))}
-      <g className={fx.sleeperTower}>
-        <path className={fx.sleeperHull} d="M -16 26 L -22 -18 L 0 -40 L 22 -18 L 16 26 Z" />
-        <path className={fx.sleeperGlow} d="M 0 -30 L 8 -12 L 0 6 L -8 -12 Z" />
-      </g>
-    </>
-  );
-}
-const SLEEPER_CRACKS = [
-  [26, 18],
-  [-22, 24],
-  [30, -16],
-  [-28, -10],
-  [18, -26],
-];
-
-/** Mahact — Edict: karmazynowa helisa genów sięga po żeton dowodzenia rywala i wciąga go do
- * floty Mahact; związana pieczęć pulsuje. */
-function Edict() {
-  return (
-    <>
-      {[0, Math.PI].map((phase, i) => (
-        <path key={i} className={fx.edictHelix} d={helix(phase)} pathLength={100} />
-      ))}
-      <circle className={fx.edictRing} r={70} />
-      <g className={fx.edictToken}>
-        <path className={fx.edictChip} d="M 0 -9 L 8 -4 L 8 5 L 0 10 L -8 5 L -8 -4 Z" />
-      </g>
-    </>
-  );
-}
-const helix = (phase: number) =>
-  seq(13, (i) => {
-    const t = i / 12;
-    const x = -70 + t * 140;
-    const y = Math.sin(t * Math.PI * 3 + phase) * 16 * (1 - t * 0.4);
-    return `${i ? "L" : "M"} ${x.toFixed(1)} ${y.toFixed(1)}`;
-  }).join(" ");
-
-/** Yin — Indoctrination: nad piechotą rywala otwiera się białe halo i fale myśli; szewron
- * przesiąka kolorem Yin (z szarości wroga w biel bractwa). */
-function Indoctrinate() {
-  return (
-    <>
-      {seq(2, (i) => (
-        <circle key={i} className={fx.haloRing} r={64} style={vars({ "--i": i })} />
-      ))}
-      {seq(10, (i) => (
-        <path key={i} className={fx.mindRay} d="M 0 -74 L 0 -60" transform={`rotate(${i * 36})`} style={vars({ "--i": i })} />
-      ))}
-      <g className={fx.convertTroop}>
-        <path className={fx.convertBody} d="M 0 -30 L 18 12 L 0 2 L -18 12 Z" />
-      </g>
-    </>
-  );
-}
-
-/** Naalu — Foresight: the fleet blinks out of the rival's system as violet after-images and the
- * strategy token clicks down in the adjacent one. */
-function Foresight() {
-  return (
-    <>
-      {seq(3, (i) => (
-        <path
-          key={i}
-          className={fx.fsGhost}
-          d="M -34 0 L 0 -20 L 34 0 L 0 20 Z"
-          transform={`translate(${i * 26} ${-i * 12})`}
-          style={vars({ "--i": i })}
-        />
-      ))}
-      {seq(2, (i) => (
-        <circle key={i} className={fx.fsRipple} r={48} style={vars({ "--i": i })} />
-      ))}
-      <g className={fx.fsToken}>
-        <path className={fx.fsTokenBody} d="M -18 -22 L 18 -22 L 24 0 L 18 22 L -18 22 L -24 0 Z" />
-        <path className={fx.fsTokenMark} d="M -8 0 L 0 -11 L 8 0 L 0 11 Z" />
-      </g>
-    </>
-  );
-}
-
-/** Arborec — Mitosis: a spore puff over the planet, a vine curls up and an infantry sprouts. */
-function Mitosis() {
-  return (
-    <>
-      {seq(8, (i) => (
-        <circle
-          key={i}
-          className={fx.mitSpore}
-          r={3.5}
-          transform={`rotate(${i * 45}) translate(0 -30)`}
-          style={vars({ "--i": i })}
-        />
-      ))}
-      <path
-        className={fx.mitVine}
-        d="M 0 40 C -16 18 -8 -2 4 -16 C 14 -28 12 -38 4 -46"
-        pathLength={100}
-      />
-      <path className={fx.mitSprout} d="M 4 -54 L 21 -37 L 4 -43 L -13 -37 Z" />
-    </>
-  );
-}
-
-/** Winnu — Reclamation: the golden imperial sigil stamps Mecatol Rex and a PDS and a space dock
- * rise out of the planet under a crown halo. */
-function Reclamation() {  return (
-    <>
-      {seq(2, (i) => (
-        <circle key={i} className={fx.recHalo} r={64} style={vars({ "--i": i })} />
-      ))}
-      <path className={fx.recSigil} d={hex(34)} />
-      <path className={fx.recCrown} d="M -26 -46 L -14 -30 L 0 -52 L 14 -30 L 26 -46 L 20 -18 L -20 -18 Z" />
-      <g className={fx.recPds}>
-        <path d="M 34 18 L 47 42 L 21 42 Z" />
-        <rect x="29" y="42" width="18" height="6" rx="2" />
-      </g>
-      <g className={fx.recDock}>
-        <path d="M -54 42 L -54 20 L -43 20 L -43 33 L -23 33 L -23 20 L -12 20 L -12 42 Z" />
-      </g>
-    </>
-  );
-}
-
-/** Saar — Deorbit Barrage: asteroid chunks break off the field, arc across and rain onto the
- * planet, leaving a dust ring and a crater. */
-function Deorbit() {
-  return (
-    <>
-      {seq(4, (i) => (
-        <g key={i} className={fx.deoRock} style={vars({ "--i": i })}>
-          <line className={fx.deoTrail} x1="0" y1="-34" x2="0" y2="-12" />
-          <path d="M -10 -8 L 6 -15 L 17 -3 L 8 12 L -7 10 L -15 0 Z" />
-        </g>
-      ))}
-      <circle className={fx.deoImpact} r={28} />
-      {seq(2, (i) => (
-        <circle key={i} className={fx.deoDust} r={50} style={vars({ "--i": i })} />
-      ))}
-    </>
-  );
-}
-
 /** Gradienty znaczników (kolor z `--tone` warstwy). */
 export function MarkDefs() {
   const c = (color: string, opacity = 1) => ({ stopColor: color, stopOpacity: opacity });
@@ -698,6 +458,10 @@ export function MarkDefs() {
   );
 }
 
+/** Faction signatures (RULES.md 64.5) are drawn by the shared glyphs - one style for the
+ * map and the battle window (`shared/ui/SignatureMarks`). */
+const glyph = (name: SignatureGlyphName) => () => <SignatureGlyph name={name} />;
+
 // Own components in the layer: Nova Seed, Stellar Converter, Creuss (`CreussFxMarks`), Empyrean
 // (`EmpyreanFxMarks`), Nomad (`NomadFxMarks`), Yssaril (`YssarilFxMarks`), Firmament (`FirmamentFxMarks`).
 const DRAW: Record<
@@ -720,16 +484,27 @@ const DRAW: Record<
   blast: Blast,
   psi: Psi,
   awaken: Awaken,
-  starforge: StarForge,
-  orbitaldrop: OrbitalDrop,
-  assimilate: Assimilate,
-  sleeper: Sleeper,
-  edict: Edict,
-  indoctrinate: Indoctrinate,
-  foresight: Foresight,
-  mitosis: Mitosis,
-  reclamation: Reclamation,
-  deorbit: Deorbit,
+  starforge: glyph("starforge"),
+  orbitaldrop: glyph("orbitaldrop"),
+  assimilate: glyph("assimilate"),
+  sleeper: glyph("sleeper"),
+  edict: glyph("edict"),
+  indoctrinate: glyph("indoctrinate"),
+  foresight: glyph("foresight"),
+  mitosis: glyph("mitosis"),
+  reclamation: glyph("reclamation"),
+  deorbit: glyph("deorbit"),
+  biomes: glyph("biomes"),
+  peace: glyph("peace"),
+  toll: glyph("toll"),
+  plot: glyph("plot"),
+  parasite: glyph("parasite"),
+  watcher: glyph("watcher"),
+  liberate: glyph("liberate"),
+  visionaria: glyph("visionaria"),
+  resplice: glyph("resplice"),
+  nanoforge: glyph("nanoforge"),
+  mageon: glyph("mageon"),
 };
 
 /** Znacznik bohatera w jednym systemie: poświata heksu + rysunek frakcji. */

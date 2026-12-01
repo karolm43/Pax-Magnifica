@@ -849,7 +849,8 @@ def watcher(
     unit_ops.remove_units(state, state.systems[position], zone, player_id, "mech", 1,
                           UnitCause.REMOVED)
     card_hold.cancel_by_component(state)
-    ability_notes.note(state, player_id, f"units:{MECH}", "action card cancelled")
+    ability_notes.note(state, player_id, f"units:{MECH}", "action card cancelled",
+                       position=position)
 
 
 # ======================================================================= Void Tether (breakthrough)

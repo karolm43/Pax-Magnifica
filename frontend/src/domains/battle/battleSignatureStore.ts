@@ -28,6 +28,7 @@ export const BATTLE_MARKS = [
   "rewind",
   "raid",
   "splicer",
+  "eidolon",
 ] as const;
 export type BattleFxMark = (typeof BATTLE_MARKS)[number];
 

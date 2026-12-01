@@ -224,6 +224,9 @@ def test_watcher_anuluje_karte_rywala(registry: StaticDataRegistry) -> None:
     assert state["held_play"] is None
     assert "industrial_initiative" in state["decks"]["action_card_discard"]
     assert "mech" not in state["systems"][flow.home]["planet_units"]["thedark"].get(flow.me, {})
+    # RULES.md 64.5: the note names the system, so the signature can find its tile.
+    notes = [n for n in flow.state()["ability_notes"] if n["component"] == "units:empyrean_mech"]
+    assert notes and notes[-1]["position"] == flow.home
 
 
 @covers("breakthroughs:empyreanbt")

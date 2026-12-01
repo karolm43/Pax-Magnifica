@@ -307,6 +307,9 @@ def test_artemiris_aktywacja_za_2_wplywu(registry: StaticDataRegistry) -> None:
     planets = [o["value"] for o in offer["inputs"][0]["options"]]
     flow.accept("Artemiris", {"planets": planets, "trade_goods": 0}, pid=flow.other)
     assert set(planets) <= set(_me(flow, flow.other)["exhausted_planets"])
+    # RULES.md 64.5: the note names the system, so the signature can find its tile.
+    notes = [n for n in flow.state()["ability_notes"] if n["component"] == "units:keleres_flagship"]
+    assert notes and notes[-1]["position"] == position
 
 
 @covers("units:keleres_mech")

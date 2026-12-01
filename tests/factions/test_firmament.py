@@ -240,6 +240,9 @@ def test_plots_within_plots_scores_another_players_secret(
     work = _accept(work, "p1", "Place a plot card", {"plot": fm.EXTRACT})  # #2
     card = work.players["p1"].plots[0]
     assert card.tokens == ["p2"] and card.plot is None
+    # RULES.md 64.5: the note names the pinned player's home, never the plot.
+    placed = [n for n in work.ability_notes if n["detail"] == "places a plot card"]
+    assert placed and placed[-1]["position"] == JORD
     assert work.players["p1"].private.plot_identities == {"1": fm.EXTRACT}
     with pytest.raises(ValueError, match="cannot score"):
         status_phase.score_objective(work, registry, grid, "p1", "plot", "mrm")

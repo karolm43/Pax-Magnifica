@@ -1,0 +1,259 @@
+/*
+ * Faction signature glyphs (RULES.md 64.5) - ONE visual language for the map and the battle window.
+ *
+ * Timeline: every glyph lives on 12 beats, `--beat = --fx-ms / 12`, so a tier-B mark (1.2 s) is
+ * the same choreography played faster - never a cut-off one. Beats 0-3 charge, the impact beat
+ * (frame ring) strikes, the rest settles; the host layer fades the whole glyph out at the end.
+ * Elements set `--at` (start beat) and `--len` (length in beats) inline; `--d` is the host's
+ * stagger between systems (map) and defaults to 0.
+ *
+ * Palette: only `--tone` (rgb triplet from the recipe) and two mixes of it - `--hot` (white-hot
+ * core) and `--deep` (unit / structure bodies). Strokes, glows and easings are tokens below, so
+ * every faction reads as the same hand drawing.
+ */
+
+.sig {
+  --beat: calc(var(--fx-ms, 2600ms) / 12);
+  --hot: color-mix(in srgb, rgb(var(--tone, 255 255 255)) 30%, white);
+  --deep: color-mix(in srgb, rgb(var(--tone, 255 255 255)) 22%, rgb(8 10 18));
+  --sw-thin: 1.75px;
+  --sw: 3px;
+  --sw-bold: 5px;
+  --glow: drop-shadow(0 0 5px rgb(var(--tone) / 0.85));
+  --glow-hot: drop-shadow(0 0 3px var(--hot)) drop-shadow(0 0 12px rgb(var(--tone) / 0.9));
+  --e-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --e-in: cubic-bezier(0.55, 0, 1, 0.45);
+  --e-io: cubic-bezier(0.65, 0, 0.35, 1);
+  --e-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  pointer-events: none;
+}
+
+/* --- Looks ---------------------------------------------------------------------------------- */
+
+.stroke,
+.strokeHot,
+.strokeBold,
+.strokeDash {
+  fill: none;
+  stroke: rgb(var(--tone));
+  stroke-width: var(--sw);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: var(--glow);
+}
+
+.strokeHot {
+  stroke: var(--hot);
+  stroke-width: var(--sw-thin);
+  filter: var(--glow-hot);
+}
+
+.strokeBold {
+  stroke-width: var(--sw-bold);
+}
+
+.strokeDash {
+  stroke: rgb(var(--tone) / 0.75);
+  stroke-width: var(--sw-thin);
+  stroke-dasharray: 10 8;
+}
+
+.fillTone {
+  fill: rgb(var(--tone) / 0.9);
+  stroke: var(--hot);
+  stroke-width: var(--sw-thin);
+  stroke-linejoin: round;
+  filter: var(--glow);
+}
+
+.fillSoft {
+  fill: rgb(var(--tone) / 0.16);
+  stroke: rgb(var(--tone) / 0.9);
+  stroke-width: var(--sw-thin);
+  stroke-linejoin: round;
+}
+
+.fillHot {
+  fill: var(--hot);
+  filter: var(--glow-hot);
+}
+
+/* Units, structures, cards and tokens: one silhouette style for everything physical. */
+.body {
+  fill: var(--deep);
+  stroke: rgb(var(--tone));
+  stroke-width: var(--sw);
+  stroke-linejoin: round;
+  filter: var(--glow);
+}
+
+.halo {
+  fill: rgb(var(--tone) / 0.22);
+  filter: blur(10px);
+}
+
+.shade {
+  fill: rgb(0 0 0 / 0.6);
+  filter: blur(12px);
+}
+
+/* --- Motion primitives ------------------------------------------------------------------------- */
+
+.bloom,
+.ring,
+.implode,
+.pop,
+.stamp,
+.flash,
+.spin,
+.swallow,
+.wither,
+.rise,
+.arrive,
+.fall,
+.depart,
+.draw,
+.drawOut,
+.fadeIn,
+.fadeOut,
+.glitch {
+  animation-delay: calc(var(--d, 0ms) + var(--beat) * var(--at, 0));
+  animation-duration: calc(var(--beat) * var(--len, 3));
+  animation-fill-mode: both;
+  animation-timing-function: var(--e, var(--e-out));
+}
+
+/* Scale / rotate around the element's own centre. */
+.bloom,
+.ring,
+.implode,
+.pop,
+.stamp,
+.flash,
+.spin,
+.swallow,
+.wither,
+.rise {
+  transform-box: fill-box;
+  transform-origin: var(--origin, center);
+}
+
+.bloom { animation-name: sigBloom; }
+.ring { animation-name: sigRing; }
+.implode { animation-name: sigImplode; }
+.pop { animation-name: sigPop; }
+.stamp { animation-name: sigStamp; --e: var(--e-in); }
+.flash { animation-name: sigFlash; }
+.spin { animation-name: sigSpin; --e: var(--e-io); }
+.swallow { animation-name: sigSwallow; --e: var(--e-in); }
+.wither { animation-name: sigWither; --e: var(--e-io); }
+.rise { animation-name: sigRise; }
+.arrive { animation-name: sigArrive; }
+.fall { animation-name: sigArrive; --e: var(--e-in); }
+.depart { animation-name: sigDepart; }
+.fadeIn { animation-name: sigFadeIn; }
+.fadeOut { animation-name: sigFadeOut; }
+.glitch { animation-name: sigGlitch; animation-timing-function: steps(5, end); }
+
+/* Strokes drawn on: the element sets `pathLength="100"`. */
+.draw,
+.drawOut {
+  stroke-dasharray: 100;
+}
+.draw { animation-name: sigDraw; }
+.drawOut { animation-name: sigDrawOut; }
+
+@keyframes sigBloom {
+  0% { opacity: 0; scale: 0.3; }
+  40% { opacity: var(--o, 1); scale: 1; }
+  100% { opacity: 0; scale: 1.35; }
+}
+@keyframes sigRing {
+  0% { opacity: 0; scale: 0.35; }
+  15% { opacity: 1; }
+  100% { opacity: 0; scale: var(--s1, 1.6); }
+}
+@keyframes sigImplode {
+  0% { opacity: 0; scale: 1.7; }
+  30% { opacity: 0.9; }
+  100% { opacity: 0; scale: 0.35; }
+}
+@keyframes sigPop {
+  0% { opacity: 0; scale: 0.3; }
+  65% { opacity: 1; scale: 1.08; }
+  100% { opacity: 1; scale: 1; }
+}
+@keyframes sigStamp {
+  0% { opacity: 0; scale: 2.3; }
+  70% { opacity: 1; scale: 0.94; }
+  100% { opacity: 1; scale: 1; }
+}
+@keyframes sigFlash {
+  0% { opacity: 0; scale: 0.5; }
+  25% { opacity: 1; scale: 1.1; }
+  100% { opacity: 0; scale: 1.6; }
+}
+@keyframes sigSpin {
+  0% { opacity: 0; rotate: 0deg; }
+  20% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { opacity: 0; rotate: var(--rot, 180deg); }
+}
+@keyframes sigSwallow {
+  0% { opacity: 1; scale: 1; translate: 0 0; }
+  100% { opacity: 0; scale: 0.1; translate: var(--tx, 0px) var(--ty, 0px); }
+}
+@keyframes sigWither {
+  0% { opacity: 1; scale: 1 1; }
+  100% { opacity: 0; scale: var(--sx, 0.35) var(--sy, 0.35); }
+}
+@keyframes sigRise {
+  0% { opacity: 0; translate: 0 var(--ty, 26px); scale: 0.85; }
+  100% { opacity: 1; translate: 0 0; scale: 1; }
+}
+@keyframes sigArrive {
+  0% { opacity: 0; translate: var(--tx, 0px) var(--ty, 0px); }
+  25% { opacity: 1; }
+  100% { opacity: 1; translate: 0 0; }
+}
+@keyframes sigDepart {
+  0% { opacity: 0; translate: 0 0; rotate: 0deg; }
+  20% { opacity: 1; }
+  100% { opacity: 0; translate: var(--tx, 0px) var(--ty, 0px); rotate: var(--rot, 0deg); }
+}
+@keyframes sigFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes sigFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes sigGlitch {
+  0% { opacity: 0; translate: 0 0; }
+  20% { opacity: 0.9; translate: -6px 0; }
+  40% { opacity: 0.3; translate: 5px 0; }
+  60% { opacity: 0.8; translate: -3px 0; }
+  80% { opacity: 0.2; translate: 2px 0; }
+  100% { opacity: 0; translate: 0 0; }
+}
+@keyframes sigDraw {
+  0% { opacity: 0; stroke-dashoffset: 100; }
+  10% { opacity: 1; }
+  100% { opacity: 1; stroke-dashoffset: 0; }
+}
+@keyframes sigDrawOut {
+  0% { opacity: 0; stroke-dashoffset: 100; }
+  10% { opacity: 1; }
+  55% { opacity: 1; stroke-dashoffset: 0; }
+  100% { opacity: 0; stroke-dashoffset: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sig,
+  .sig * {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

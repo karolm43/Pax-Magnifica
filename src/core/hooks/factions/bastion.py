@@ -221,11 +221,12 @@ def resolve_liberate(state: GameState, player_id: str, position: str, planet: st
         ability_notes.note(
             state, player_id, f"abilities:{LIBERATE}",
             f"readies {_planet(planet)} ({infantry} infantry, {resources} resources)",
+            position=position,
         )
         return
     unit_ops.place_units(state, system, planet, player_id, _INFANTRY, 1, UnitCause.PLACED)
     ability_notes.note(state, player_id, f"abilities:{LIBERATE}",
-                       f"places 1 infantry on {_planet(planet)}")
+                       f"places 1 infantry on {_planet(planet)}", position=position)
 
 
 def _gained_on_board(_state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:

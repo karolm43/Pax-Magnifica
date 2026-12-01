@@ -1132,7 +1132,8 @@ def select_join(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> Non
     economy.spend_as_trade_goods(state, player_id, _SELECT_COST)
     promissory_notes.transfer(state, player_id, owner, note)  # no transaction (select 3)
     ability_notes.note(state, player_id, f"breakthroughs:{BREAKTHROUGH}",
-                       f"spends {_SELECT_COST} trade goods and gives a promissory note")
+                       f"spends {_SELECT_COST} trade goods and gives a promissory note",
+                       position=state.players[player_id].home_position)
     if select_researchable(state, _registry(), player_id):
         _fire(state, player_id, {"ability": SELECT_RESEARCH, "target": player_id,
                                  "owner": owner, **research_offer.offer_ctx(0)})

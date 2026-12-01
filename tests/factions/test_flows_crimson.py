@@ -123,6 +123,9 @@ def test_splicer_opens_the_production_window(registry: StaticDataRegistry) -> No
     flow.accept("Subatomic Splicer")
     grant = flow.state()["production_grant"]
     assert grant["position"] == home and "cruiser" in grant["type_limits"]
+    # RULES.md 64.5: the note names the system, so the signature can find its tile.
+    notes = [n for n in flow.state()["ability_notes"] if n["component"] == "technologies:subatomic"]
+    assert notes and notes[-1]["position"] == home
     flow.post("/tactical/produce", {"faction": "crimson", "orders": [
         {"baseType": "cruiser", "count": 1},
     ]})

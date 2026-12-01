@@ -53,6 +53,17 @@ def _state(faction: str = "hacan") -> GameState:
     )
 
 
+def test_production_biomes_notatka_z_domem(registry: StaticDataRegistry) -> None:
+    """RULES.md 64.5: the Production Biomes note names the Hacan home system."""
+    state = _state()
+    state.players["p1"].home_position = "000"
+    state.players["p1"].technologies = [hacan.BIOMES]
+    hacan.production_biomes(state, registry, "p1", {"player": "p2"})
+    note = state.ability_notes[-1]
+    assert note["component"] == "technologies:pm" and note["position"] == "000"
+    assert state.players["p1"].trade_goods == 7 and state.players["p2"].trade_goods == 3
+
+
 def test_kompletnosc_hacan(registry: StaticDataRegistry) -> None:
     assert missing_components(registry, "hacan") == []
 

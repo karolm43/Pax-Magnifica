@@ -235,6 +235,10 @@ def test_obsidian_neural_parasite_at_the_start_of_the_turn(registry: StaticDataR
     offer = flow.offer("Neural Parasite")
     flow.accept("Neural Parasite", {"unit": _values(offer, "unit")[0]})
     assert flow.state()["systems"][near]["space_units"][flow.other]["infantry"] == 1
+    # RULES.md 64.5: the note names the system, so the signature can find its tile.
+    notes = [n for n in flow.state()["ability_notes"]
+             if n["component"] == "technologies:parasite-obs"]
+    assert notes and notes[-1]["position"] == near
 
 
 @covers("leaders:obsidianagent")

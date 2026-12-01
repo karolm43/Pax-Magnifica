@@ -402,6 +402,9 @@ def subatomic_splicer(state: GameState, player_id: str, ctx: Mapping[str, Any]) 
         ships_only=True, allowed_types=sorted(type_limits), type_limits=type_limits,
         source=SPLICER_SOURCE,
     )
+    # Public note for the faction signature (RULES.md 64.5): the ship re-forms at the home dock.
+    ability_notes.note(state, player_id, f"technologies:{SPLICER}",
+                       f"produces a {base_type} at the home dock", position=position)
 
 
 # ============================================================================ Exile I / II
