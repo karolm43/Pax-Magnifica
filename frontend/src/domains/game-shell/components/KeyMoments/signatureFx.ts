@@ -21,8 +21,8 @@ export type SignatureFx = {
 };
 
 /**
- * Faction signature effects by component id. Empty until the faction blocks land (F1-F5);
- * the guard test compares this map with the table in RULES.md 64.5 in both directions.
+ * Faction signature effects by component id. The guard test compares this map with the table in
+ * RULES.md 64.5 in both directions. Blocks F1a/F1b are in; F2-F5 add their factions here.
  */
 export const SIGNATURE_FX: Record<string, SignatureFx> = {
   // Muaat - Star Forge (ACTION: 2 fighters or 1 destroyer in a system with a war sun). The war
@@ -81,6 +81,62 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
         { at: 600, name: "laser", gain: 0.25, rate: 2.4 },
         { at: 900, name: "laser", gain: 0.25, rate: 2.8 },
         { at: 1600, name: "armorHit", gain: 0.45, rate: 1.6 },
+      ],
+    },
+  },
+  // Yin - Indoctrination (ground combat: one enemy infantry becomes Yin's). A white halo opens
+  // over the rival infantry, rays of thought rise, and the chevron bleeds from enemy grey to Yin
+  // white. Moyin's Ashes (the mech variant) plays the same mark - the halo becomes a mech.
+  "abilities:indoctrination": {
+    tier: "A",
+    recipe: {
+      dim: 0.22,
+      target: "token",
+      mark: "indoctrinate",
+      tone: "235 235 245",
+      ms: 2600,
+      area: { self: true, kinds: ["gain"] },
+      sounds: [
+        { at: 0, name: "sustain", gain: 0.4, rate: 0.6 },
+        { at: 900, name: "mechStep", gain: 0.35, rate: 0.9 },
+      ],
+    },
+  },
+  // Mahact - Edict (win a combat: a rival's command token joins the Mahact fleet pool). A crimson
+  // gene helix reaches across the system, its ring turns, and a command chip is dragged out of it
+  // towards the Mahact sheet.
+  "abilities:edict": {
+    tier: "A",
+    recipe: {
+      dim: 0.26,
+      target: "token",
+      mark: "edict",
+      tone: "230 50 70",
+      ms: 2800,
+      area: { self: true, kinds: ["gain"] },
+      sounds: [
+        { at: 0, name: "warSunEnter", gain: 0.35, rate: 0.7 },
+        { at: 900, name: "diceClack", gain: 0.4, rate: 0.5 },
+        { at: 1500, name: "armorHit", gain: 0.4, rate: 0.9 },
+      ],
+    },
+  },
+  // Titans - Awaken (after activating a system with sleeper tokens, each becomes a PDS). The
+  // dormant rune on the planet cracks, the ground heaves, and an armoured tower rises out of the
+  // fissure in pink magma light.
+  "abilities:awaken": {
+    tier: "A",
+    recipe: {
+      dim: 0.24,
+      target: "token",
+      mark: "sleeper",
+      tone: "255 110 170",
+      ms: 3000,
+      area: { self: true, kinds: ["gain"] },
+      sounds: [
+        { at: 0, name: "mechStep", gain: 0.5, rate: 0.55 },
+        { at: 700, name: "explosionHeavy", gain: 0.45, rate: 0.55 },
+        { at: 1600, name: "armorHit", gain: 0.4, rate: 0.7 },
       ],
     },
   },

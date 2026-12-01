@@ -17,7 +17,7 @@ const tile = (position: string): Tile =>
  * recipes live in `signatureFx.ts`; this test only proves each mark exists and paints.
  */
 describe("faction signature marks", () => {
-  it.each(["starforge", "orbitaldrop", "assimilate"] as const)(
+  it.each(["starforge", "orbitaldrop", "assimilate", "sleeper", "edict", "indoctrinate"] as const)(
     "%s draws inside its system",
     (mark) => {
       const { container } = render(

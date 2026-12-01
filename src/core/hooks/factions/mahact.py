@@ -199,21 +199,25 @@ def edict(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     reinforcements gives a token of their sheet (their decision - edict 4); none anywhere ->
     nothing (4.1)."""
     opponent = _opponent(ctx, player_id)
+    position = ctx.get("position")
     if command_tokens.reinforcements(state, opponent) > 0:
         command_tokens.take_from_reinforcements(state, opponent, 1)
-        _gain_foreign(state, player_id, opponent)
+        _gain_foreign(state, player_id, opponent, position=position)
     elif command_tokens.sheet_total(state, opponent) > 0:
-        _fire(state, player_id, {"ability": EDICT_GIVE, "target": opponent})
+        _fire(state, player_id, {"ability": EDICT_GIVE, "target": opponent, "position": position})
 
 
-def _gain_foreign(state: GameState, player_id: str, owner: str) -> None:
+def _gain_foreign(
+    state: GameState, player_id: str, owner: str, position: str | None = None
+) -> None:
     """``owner``'s token (already taken) joins the Mahact fleet pool + Fleet Regulations check."""
     command_tokens.add_foreign_fleet_token(state, player_id, owner)
     if state.active_combat is not None:  # edict 6: no Imperia commander from this combat
         active_effects.add_effect(state, EDICT_FRESH, Duration.COMBAT, owner=player_id,
                                   data={"owner": owner})
     ability_notes.note(state, player_id, f"abilities:{EDICT}",
-                       f"{_name(state, owner)}'s command token joins the fleet pool")
+                       f"{_name(state, owner)}'s command token joins the fleet pool",
+                       position=position)
     cap = command_tokens.fleet_token_cap(state, player_id)
     if cap is not None and command_tokens.fleet_pool_count(state, player_id) > cap:
         _fire(state, player_id, {"ability": EDICT_CAP, "target": player_id, "gained": owner})
@@ -238,7 +242,7 @@ def edict_give(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None
     if pool not in _POOLS or command_tokens.pool_count(state, giver, pool) <= 0:
         raise ValueError("Choose a pool of your command sheet that holds a token.")
     command_tokens.spend_from_pool(state, giver, pool)
-    _gain_foreign(state, player_id, giver)
+    _gain_foreign(state, player_id, giver, position=ctx.get("position"))
 
 
 def edict_cap_inputs(

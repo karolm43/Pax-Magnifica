@@ -952,3 +952,23 @@ tile *positions* instead — visible behaviour is unchanged, `boardTurns` is alw
 - QA: `ruff` + `mypy` on the touched modules, full `pytest -n auto --ignore=tests/engine`
   (6043 passed, 112 skipped), `tsc`, eslint, full `vitest --run` (179 files / 900 tests). The new fact
   field needs a server restart.
+
+## F1b faction signatures: Titans, Mahact, Yin (2026-12-01, RULES.md 64.5)
+
+- **Positions in the notes**: Indoctrination passes `combat.position`; Edict threads the combat
+  system from its ctx through `_gain_foreign` on both paths (token from reinforcements, and the
+  `EDICT_GIVE` follow-up where the opponent hands over a command-sheet token). Awaken is an accepted
+  offer, so it writes its own note now. `triggers.accept_offer` deliberately stays unchanged:
+  accepted offers do not go through `_run_visible`, and routing them there would alter a core
+  trigger path inside a presentation block (and could duplicate notes of hooks that write their
+  own).
+- **Three recipes** (tier A): Awaken - the dormant rune cracks and an armoured tower rises out of
+  the planet in pink magma light (`sleeper`); Edict - a crimson gene helix turns and drags a rival's
+  command chip away (`edict`); Indoctrination - a white halo opens over rival infantry and the
+  chevron bleeds to Yin white (`indoctrinate`). New drawings in `HeroFxMarks.tsx` + CSS.
+- Docs: three rows in `docs/rules/R64.md` 64.5, status line in `docs/ANIMATIONS.md`.
+- Tests: the flow tests assert the note names the system (`test_flows_titans`,
+  `test_flows_mahact`, `test_flows_yin`); `signatureMarks.test.tsx` now renders all six marks.
+- QA: `ruff` + `mypy` on the touched modules, full `pytest -n auto --ignore=tests/engine`
+  (6043 passed, 112 skipped), `tsc`, eslint, full `vitest --run` (179 files / 912 tests). The new
+  fact field needs a server restart.

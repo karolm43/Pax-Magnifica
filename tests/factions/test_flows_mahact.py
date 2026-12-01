@@ -36,8 +36,12 @@ def _to_vote(flow: Flow, deck: list[str]) -> None:
 def test_edict_po_wygranej_walce(registry: StaticDataRegistry) -> None:
     flow = Flow(registry, "mahact")
     reinf = _me(flow, flow.other)["cc_reinf"]
-    flow.space_combat({"dreadnought": 3}, {"destroyer": 1})
+    position = flow.space_combat({"dreadnought": 3}, {"destroyer": 1})
     flow.fight()
+    state = flow.state()
+    # RULES.md 64.5: the note names the system, so the signature can find its tile.
+    notes = [n for n in state["ability_notes"] if n["component"] == "abilities:edict"]
+    assert notes and notes[-1]["position"] == position
     assert _me(flow)["foreign_fleet_tokens"] == [flow.other]
     assert _me(flow, flow.other)["cc_reinf"] == reinf - 1
 

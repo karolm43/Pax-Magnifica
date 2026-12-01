@@ -79,7 +79,10 @@ export type FxMark =
   | "eternity" // Obsidian (Sharsiss Hollow): an obsidian shell cracks, the planets burn awake
   | "starforge" // Muaat Star Forge: the war sun's core swells, ships are forged out along ember trails
   | "orbitaldrop" // Sol Orbital Drop: two heavy capsules land in dust, infantry chevrons stand up
-  | "assimilate"; // L1Z1X Assimilate: red circuits crawl over the planet, glitch bands, scan flip
+  | "assimilate" // L1Z1X Assimilate: red circuits crawl over the planet, glitch bands, scan flip
+  | "sleeper" // Titans Awaken: the sleeper rune cracks, an armoured PDS tower rises out of the planet
+  | "edict" // Mahact Edict: a crimson gene helix drags a rival's command token into the fleet pool
+  | "indoctrinate"; // Yin Indoctrination: a white halo over rival infantry, the chevron turns Yin
 export type HeroFxRecipe = {
   /** Przyciemnienie całej planszy (0–1). */
   dim?: number;

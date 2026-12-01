@@ -77,7 +77,11 @@ def test_indoctrination_zastepuje_piechote(registry: StaticDataRegistry) -> None
     flow.accept("Indoctrination", {
         "unit": "mech", "planets": _influence_planets(flow, flow.me, 3), "trade_goods": 0,
     })
-    here = flow.state()["systems"][position]["planet_units"][target]
+    state = flow.state()
+    # RULES.md 64.5: the note names the system, so the signature can find its tile.
+    notes = [n for n in state["ability_notes"] if n["component"] == "abilities:indoctrination"]
+    assert notes and notes[-1]["position"] == position
+    here = state["systems"][position]["planet_units"][target]
     assert here[flow.other] == {"infantry": 1}
     assert here[flow.me].get("mech") == 1
     assert flow.state()["players"][flow.me]["leader_states"]["yincommander"] == "unlocked"

@@ -231,6 +231,7 @@ def indoctrination(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
     ability_notes.note(
         state, player_id, f"abilities:{INDOCTRINATION}",
         "replaced 1 infantry with a mech" if unit == "mech" else "replaced 1 infantry",
+        position=combat.position,
     )
     faction_components.ability_used(state, player_id, INDOCTRINATION, victim)
 

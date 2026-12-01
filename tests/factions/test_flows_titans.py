@@ -56,7 +56,11 @@ def test_awaken_po_aktywacji_i_zeton_na_mapie(registry: StaticDataRegistry) -> N
     assert _web_player(flow)["sleeperTokensReinf"] == 4
     flow.activate(position)
     flow.accept("Awaken", {f"sleeper:{planet}": "pds"})
-    system = flow.state()["systems"][position]
+    state = flow.state()
+    # RULES.md 64.5: Awaken's own note names the system it woke in.
+    notes = [n for n in state["ability_notes"] if n["component"] == "abilities:awaken"]
+    assert notes and notes[-1]["position"] == position
+    system = state["systems"][position]
     assert system["planet_units"][planet][flow.me]["pds"] == 1
     assert system["faction_tokens"] == {}
     assert _web_player(flow)["sleeperTokensReinf"] == 5

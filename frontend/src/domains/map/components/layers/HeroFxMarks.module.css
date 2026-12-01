@@ -1058,3 +1058,146 @@ g:nth-child(3n) > .vineArm {
   40% { opacity: 1; }
   100% { opacity: 0; scale: 1.05; stroke-width: 1; }
 }
+
+/* --- Titans: Awaken ----------------------------------------------------------------------- */
+.sleeperRune {
+  fill: none;
+  stroke: rgb(255 150 195);
+  stroke-width: 3;
+  stroke-dasharray: 26 10;
+  filter: drop-shadow(0 0 8px rgb(var(--tone)));
+  opacity: 0;
+  animation: sleeperRune 1400ms ease-out calc(var(--d) + var(--i) * 200ms) both;
+}
+.sleeperCrack {
+  fill: none;
+  stroke: rgb(255 200 150);
+  stroke-width: 2;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: sleeperCrack 700ms ease-out calc(var(--d) + 700ms + var(--i) * 60ms) both;
+}
+.sleeperTower {
+  opacity: 0;
+  animation: sleeperRise 1600ms cubic-bezier(0.2, 0.9, 0.3, 1) calc(var(--d) + 900ms) both;
+}
+.sleeperHull {
+  fill: rgb(60 22 42);
+  stroke: rgb(var(--tone));
+  stroke-width: 3;
+  filter: drop-shadow(0 0 14px rgb(var(--tone)));
+}
+.sleeperGlow {
+  fill: rgb(255 220 235);
+  filter: drop-shadow(0 0 12px rgb(var(--tone)));
+  animation: sleeperGlow 1200ms ease-in-out calc(var(--d) + 1800ms) infinite alternate;
+}
+@keyframes sleeperRune {
+  0% { opacity: 0; stroke-dashoffset: 60; }
+  100% { opacity: 0.9; stroke-dashoffset: 0; }
+}
+@keyframes sleeperCrack {
+  0% { opacity: 0; stroke-dashoffset: 100; }
+  100% { opacity: 1; stroke-dashoffset: 0; }
+}
+@keyframes sleeperRise {
+  0% { opacity: 0; translate: 0 46px; scale: 0.7; }
+  60% { opacity: 1; }
+  100% { opacity: 1; translate: 0 0; scale: 1; }
+}
+@keyframes sleeperGlow {
+  from { opacity: 0.5; }
+  to { opacity: 1; }
+}
+
+/* --- Mahact: Edict ------------------------------------------------------------------------ */
+.edictHelix {
+  fill: none;
+  stroke: rgb(255 80 105);
+  stroke-width: 3;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  filter: drop-shadow(0 0 8px rgb(var(--tone)));
+  animation: edictHelix 900ms ease-out calc(var(--d) + 150ms) both;
+}
+.edictRing {
+  fill: none;
+  stroke: rgb(var(--tone));
+  stroke-width: 2;
+  stroke-dasharray: 14 10;
+  opacity: 0;
+  animation: edictRing 1800ms linear calc(var(--d) + 600ms) both;
+}
+.edictToken {
+  opacity: 0;
+  animation: edictToken 1200ms cubic-bezier(0.3, 0, 0.2, 1) calc(var(--d) + 900ms) both;
+}
+.edictChip {
+  fill: rgb(255 200 205);
+  stroke: rgb(var(--tone));
+  stroke-width: 2;
+  filter: drop-shadow(0 0 10px rgb(var(--tone)));
+}
+@keyframes edictHelix {
+  0% { opacity: 0; stroke-dashoffset: 100; }
+  30% { opacity: 1; }
+  100% { opacity: 1; stroke-dashoffset: 0; }
+}
+@keyframes edictRing {
+  0% { opacity: 0; rotate: 0deg; }
+  30% { opacity: 0.5; }
+  100% { opacity: 0; rotate: 220deg; }
+}
+@keyframes edictToken {
+  0% { opacity: 0; translate: 66px 0; }
+  25% { opacity: 1; }
+  100% { opacity: 0; translate: -20px 0; }
+}
+
+/* --- Yin: Indoctrination ------------------------------------------------------------------ */
+.haloRing {
+  fill: none;
+  stroke: rgb(255 255 255);
+  stroke-width: 3;
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: haloRing 1500ms ease-out calc(var(--d) + 200ms + var(--i) * 320ms) both;
+}
+.mindRay {
+  stroke: rgb(255 255 255 / 0.85);
+  stroke-width: 3;
+  stroke-linecap: round;
+  opacity: 0;
+  animation: mindRay 900ms ease-out calc(var(--d) + 500ms + var(--i) * 45ms) both;
+}
+.convertTroop {
+  opacity: 0;
+  animation: convertTroop 1400ms ease-out calc(var(--d) + 700ms) both;
+}
+.convertBody {
+  fill: rgb(150 150 160);
+  stroke: rgb(var(--tone));
+  stroke-width: 3;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 10px rgb(var(--tone)));
+  animation: convertFill 1400ms ease-out calc(var(--d) + 1100ms) both;
+}
+@keyframes haloRing {
+  0% { opacity: 0; scale: 0.3; }
+  25% { opacity: 0.9; }
+  100% { opacity: 0; scale: 1.25; }
+}
+@keyframes mindRay {
+  0% { opacity: 0; translate: 0 10px; }
+  40% { opacity: 0.9; }
+  100% { opacity: 0; translate: 0 -10px; }
+}
+@keyframes convertTroop {
+  0% { opacity: 0; translate: 0 12px; }
+  100% { opacity: 1; translate: 0 0; }
+}
+@keyframes convertFill {
+  from { fill: rgb(150 150 160); }
+  to { fill: rgb(255 255 255); }
+}

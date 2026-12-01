@@ -509,6 +509,82 @@ const CIRCUITS = seq(7, (i) => {
   return `M 0 0 L ${r} 0 L ${r + 22} ${i % 2 ? 16 : -16} L ${r + 52} ${i % 2 ? 16 : -16}`;
 });
 
+/** Titans — Awaken: uśpiona runa pęka, a z rozpadliny w planecie podnosi się opancerzona wieża
+ * (PDS z żetonu sleepera) w różowym świetle magmy. */
+function Sleeper() {
+  return (
+    <>
+      <path className={fx.sleeperRune} d="M 0 -30 L 26 -15 L 26 15 L 0 30 L -26 15 L -26 -15 Z" />
+      <path
+        className={fx.sleeperRune}
+        d="M 0 -12 L 10 -6 L 10 6 L 0 12 L -10 6 L -10 -6 Z"
+        style={vars({ "--i": 1 })}
+      />
+      {SLEEPER_CRACKS.map(([x, y], i) => (
+        <path
+          key={i}
+          className={fx.sleeperCrack}
+          d={`M 0 0 L ${x} ${y}`}
+          pathLength={100}
+          style={vars({ "--i": i })}
+        />
+      ))}
+      <g className={fx.sleeperTower}>
+        <path className={fx.sleeperHull} d="M -16 26 L -22 -18 L 0 -40 L 22 -18 L 16 26 Z" />
+        <path className={fx.sleeperGlow} d="M 0 -30 L 8 -12 L 0 6 L -8 -12 Z" />
+      </g>
+    </>
+  );
+}
+const SLEEPER_CRACKS = [
+  [26, 18],
+  [-22, 24],
+  [30, -16],
+  [-28, -10],
+  [18, -26],
+];
+
+/** Mahact — Edict: karmazynowa helisa genów sięga po żeton dowodzenia rywala i wciąga go do
+ * floty Mahact; związana pieczęć pulsuje. */
+function Edict() {
+  return (
+    <>
+      {[0, Math.PI].map((phase, i) => (
+        <path key={i} className={fx.edictHelix} d={helix(phase)} pathLength={100} />
+      ))}
+      <circle className={fx.edictRing} r={70} />
+      <g className={fx.edictToken}>
+        <path className={fx.edictChip} d="M 0 -9 L 8 -4 L 8 5 L 0 10 L -8 5 L -8 -4 Z" />
+      </g>
+    </>
+  );
+}
+const helix = (phase: number) =>
+  seq(13, (i) => {
+    const t = i / 12;
+    const x = -70 + t * 140;
+    const y = Math.sin(t * Math.PI * 3 + phase) * 16 * (1 - t * 0.4);
+    return `${i ? "L" : "M"} ${x.toFixed(1)} ${y.toFixed(1)}`;
+  }).join(" ");
+
+/** Yin — Indoctrination: nad piechotą rywala otwiera się białe halo i fale myśli; szewron
+ * przesiąka kolorem Yin (z szarości wroga w biel bractwa). */
+function Indoctrinate() {
+  return (
+    <>
+      {seq(2, (i) => (
+        <circle key={i} className={fx.haloRing} r={64} style={vars({ "--i": i })} />
+      ))}
+      {seq(10, (i) => (
+        <path key={i} className={fx.mindRay} d="M 0 -74 L 0 -60" transform={`rotate(${i * 36})`} style={vars({ "--i": i })} />
+      ))}
+      <g className={fx.convertTroop}>
+        <path className={fx.convertBody} d="M 0 -30 L 18 12 L 0 2 L -18 12 Z" />
+      </g>
+    </>
+  );
+}
+
 /** Gradienty znaczników (kolor z `--tone` warstwy). */
 export function MarkDefs() {
   const c = (color: string, opacity = 1) => ({ stopColor: color, stopOpacity: opacity });
@@ -560,6 +636,9 @@ const DRAW: Record<
   starforge: StarForge,
   orbitaldrop: OrbitalDrop,
   assimilate: Assimilate,
+  sleeper: Sleeper,
+  edict: Edict,
+  indoctrinate: Indoctrinate,
 };
 
 /** Znacznik bohatera w jednym systemie: poświata heksu + rysunek frakcji. */
