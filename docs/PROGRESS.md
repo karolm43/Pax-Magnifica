@@ -38,6 +38,29 @@ Older, completed blocks (Phase 1 → B17 Nekro, 2026-11-28) are in `PROGRESS_ARC
 > Full history of completed blocks with details: `PROGRESS_ARCHIWUM.md`.
 
 
+## Technology sweep: all 86 official technologies owned and used (2026-12-02)
+
+- New `tests/test_technologies_smoke.py`: one rich action-phase state (four players, home and
+  non-home planets of every trait, ships, structures, ground forces, trade goods, command tokens,
+  action cards, a held play, scored secrets) and, for every card of the active technology deck:
+  - `ACTION` technologies: build the form (`technology_abilities.form`) and execute the effect
+    (`run_action_effect`) with the first/last valid answers,
+  - free abilities: `use_free_ability`,
+  - unit upgrades: `combat.resolve_unit_variant` must return the required variant,
+  - every other technology: a registered `technologies:<id>` hook.
+- Context fallbacks: Genetic Recombination is retried on an agenda state, Instinct Training uses
+  the held-play window, Hegemonic Trade Policy during a PRODUCTION step. I.I.H.Q. Modernization is
+  data-checked as granting the same-named Keleres breakthrough (its effect lives there).
+- Result (87 tests, 2.7 s): 86/86 technologies, 0 FAIL/CRASH. 34 OK (9 ACTION + 2 free abilities
+  + 23 unit upgrades) and 52 `OK_PASSIVE` (hook registered, not triggered at this step). Checks:
+  resolved path, JSON round-trip, stateless invariants, VP ledger, plastic supply, command-token
+  conservation and input immutability. Report: `.pytest_cache/technologie_smoke.md`.
+- Scope: this is the effect/form layer, not the component-action gate (one action per turn) -
+  that stays in `test_technologies_actions.py` / `test_component_action.py`. Passive tech correctness
+  stays in the targeted technology/rulings tests; the sweep shows which hooks the test state did
+  not trigger.
+
+
 ## Agenda sweep: all 50 agendas reveal, vote and resolve (2026-12-01)
 
 - New `tests/test_agendas_smoke.py`: one rich four-player agenda state (home + non-home planets
