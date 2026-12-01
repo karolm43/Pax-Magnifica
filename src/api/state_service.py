@@ -19,6 +19,9 @@ from src.core.event_store import EventStore
 from src.core.game_state import GameState
 from src.core.visibility import project_strict
 
+# Jeden wpis feedu aktywności: ``(seq, label, is_current, created_at, wpis)``.
+_ActivityEntry = tuple[int, str, bool, float | None, activity.Activity | None]
+
 
 class StateService:
     """Fasada operacji na stanie gry z historią i rozsyłaniem."""
@@ -36,6 +39,11 @@ class StateService:
         self._now = now
         # Słuchacze rozesłania stanu (runner bota budzi się po każdej zmianie widocznej dla graczy).
         self._listeners: list[Callable[[], None]] = []
+        # Zlecone rozesłanie sygnału zmiany, odroczone do zwolnienia locka gry (H10).
+        self._pending_broadcast = False
+        # Cache feedu aktywności: ``(seq, wpisy)`` — unika ponownego parsowania JSON
+        # każdego wpisu przy każdym odczycie ``/history/activity`` (H10).
+        self._activity_cache: tuple[int | None, tuple[_ActivityEntry, ...]] | None = None
         # Zapewnij, że historia ma co najmniej jedną migawkę (stan bazowy).
         if self._store.current() is None:
             self._store.commit(initial_state or GameState(), label="initial")
@@ -82,22 +90,35 @@ class StateService:
         return self._store.recent_steps(limit)
 
     def replace_state(
-        self, state: GameState, label: str = "replace", *, branch_from: int | None = None
+        self,
+        state: GameState,
+        label: str = "replace",
+        *,
+        branch_from: int | None = None,
+        settle: bool = True,
     ) -> StateEnvelope:
         """Nadpisuje cały stan (God-Mode) i commituje nową migawkę.
 
         ``branch_from`` (hold-rewind, RULES.md 53.7): migawka, od której historia się rozgałęzia
         (późniejsze kroki są odrzucane jednym atomowym zapisem, jak przy Undo + nowa akcja).
+
+        ``settle=False`` commits the snapshot RAW, skipping the post-step rules
+        (``step_settle``). Used by ``/tactical/move-batch`` for the intermediate legs of a flight
+        plan: limits are settled on the FINAL state only (H10), while every leg still gets its own
+        snapshot (Activity feed + flight replay per leg).
         """
         # Koniec gry po progu VP z DOWOLNEGO źródła (nie tylko punktowania celów).
         before = (
             self._store.load(branch_from) if branch_from is not None else self._store.current()
         )
-        # Reguły „po każdym kroku” (koniec gry, Nexus, limity, liderzy, pauza reakcji, zegar
-        # szachowy) leżą w core - ta sama ścieżka dla bota (RULES.md 65.1).
-        after = step_settle.settle_step(
-            state, rules_hooks.bound_registry(), self._now(), label, before=before
-        )
+        if settle:
+            # Reguły „po każdym kroku” (koniec gry, Nexus, limity, liderzy, pauza reakcji, zegar
+            # szachowy) leżą w core - ta sama ścieżka dla bota (RULES.md 65.1).
+            after = step_settle.settle_step(
+                state, rules_hooks.bound_registry(), self._now(), label, before=before
+            )
+        else:
+            after = state
         entry = activity.derive_activity(label, before, after)
         self._store.commit(
             after,
@@ -135,10 +156,17 @@ class StateService:
         """Numer bieżącej migawki historii."""
         return self._store.current_seq()
 
-    def activity_feed(self) -> list[tuple[int, str, bool, float | None, activity.Activity | None]]:
-        """Feed aktywności: ``(seq, label, is_current, created_at, wpis)`` chronologicznie."""
+    def activity_feed(self) -> list[_ActivityEntry]:
+        """Feed aktywności: ``(seq, label, is_current, created_at, wpis)`` chronologicznie.
+
+        Parsowanie JSON wpisów jest cache'owane per ``current_seq`` (H10): wpisy historii
+        są niezmienne, więc ponowne ``model_validate_json`` przy każdym odczycie to czysty
+        koszt (``/history/activity`` ma ``staleTime: 0`` i jest odpytywane po każdej akcji).
+        """
         current = self._store.current_seq()
-        return [
+        if self._activity_cache is not None and self._activity_cache[0] == current:
+            return list(self._activity_cache[1])
+        parsed = tuple(
             (
                 seq,
                 label,
@@ -147,7 +175,9 @@ class StateService:
                 activity.Activity.model_validate_json(raw) if raw else None,
             )
             for seq, label, created_at, raw in self._store.activity_rows()
-        ]
+        )
+        self._activity_cache = (current, parsed)
+        return list(parsed)
 
     def apply_patch(self, patch: GodModePatch) -> StateEnvelope:
         """Nakłada częściowy patch God-Mode na bieżący stan.
@@ -195,9 +225,24 @@ class StateService:
         self._listeners.append(listener)
 
     async def broadcast(self) -> None:
-        """Rozsyła kopertę stanu — każdemu klientowi WebSocket jego własną projekcję."""
+        """Zleca rozesłanie sygnału zmiany stanu (H10).
+
+        Rzeczywiste wysłanie jest odroczone do :meth:`flush_broadcast`, które middleware
+        ``_game_lock`` woła PO zwolnieniu blokady gry — broadcast nie trzyma wtedy globalnego
+        locka. Ładunek to tani sygnał ``{"type": "changed", "seq": N}`` zamiast pełnej
+        projekcji stanu: frontend traktuje wiadomość jako „coś się zmieniło" i refetchuje
+        web-data (``useBackendPush``), więc per-widzowa projekcja była zbędnym kosztem
+        (~150 ms × liczba klientów na każdą akcję).
+        """
+        self._pending_broadcast = True
+
+    async def flush_broadcast(self) -> None:
+        """Wysyła sygnał zmiany, jeśli został zlecony (idempotentne; poza lockiem gry)."""
+        if not self._pending_broadcast:
+            return
+        self._pending_broadcast = False
         for listener in self._listeners:
             listener()
-        await self._manager.broadcast_each(
-            lambda identity: self.envelope(identity).model_dump(mode="json")
+        await self._manager.broadcast_json(
+            {"type": "changed", "seq": self.current_seq()}
         )

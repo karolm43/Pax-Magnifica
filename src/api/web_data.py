@@ -41,6 +41,7 @@ from src.core import (
     initiative_zero,
     peek,
     positions,
+    rules_hooks,
     strategy_phase,
 )
 from src.core.expedition_state import EXPEDITION_SLICES
@@ -209,7 +210,7 @@ def _build_wait_reasons(state: GameState, registry: StaticDataRegistry) -> list[
     ]
 
 
-def build_web_data(
+def _build_web_data_uncached(
     grid: HexGrid,
     registry: StaticDataRegistry,
     state: GameState,
@@ -252,21 +253,26 @@ def build_web_data(
       jest błąd — po prostu nikt nie ma w tym momencie wglądu w pełną rękę, więc
       pokazujemy same liczniki. Dokument buduje się normalnie.
     """
-    # R6.6: brak jawnego viewera → aktywny gracz jako perspektywa domyślna.
-    viewer = viewing_player or state.active_player_id
+    # R6.6: brak jawnego viewera → aktywny gracz jako perspektywa domyślna (tylko tryb lokalny).
+    # W trybie ścisłym (sieć) NIE ma fallbacku do aktywnego gracza: ``viewing_player=None`` to
+    # obserwator i nie może zobaczyć ukrytej agendy Covert Legislation nawet, gdy mówcą jest
+    # aktywny gracz (H10/observer leak, RULES.md 44.3).
     if strict:
+        viewer = viewing_player
         projected = project_strict(state, viewing_player)
-    # RULES.md 44.3: w sieci tylko projekcja ścisła (powyżej); poniżej tryb lokalny.
-    # R6.1: projekcja PRZED serializacją. Gdy znamy viewera → jego perspektywa.
-    # Gdy viewera brak (jawnego i aktywnego), a stan niepusty → redagujemy ręce
-    # wszystkich (perspektywa „nikt nie patrzy"), zamiast rzucać — ``None`` to
-    # poprawny stan gry. Pusty stan serializujemy wprost (brak rąk do redakcji).
-    elif viewer is not None:
-        projected = project_for_viewer(state, viewer)
-    elif state.players:
-        projected = project_all_redacted(state)
     else:
-        projected = state
+        viewer = viewing_player or state.active_player_id
+        # RULES.md 44.3: w sieci tylko projekcja ścisła (powyżej); poniżej tryb lokalny.
+        # R6.1: projekcja PRZED serializacją. Gdy znamy viewera → jego perspektywa.
+        # Gdy viewera brak (jawnego i aktywnego), a stan niepusty → redagujemy ręce
+        # wszystkich (perspektywa „nikt nie patrzy"), zamiast rzucać — ``None`` to
+        # poprawny stan gry. Pusty stan serializujemy wprost (brak rąk do redakcji).
+        if viewer is not None:
+            projected = project_for_viewer(state, viewer)
+        elif state.players:
+            projected = project_all_redacted(state)
+        else:
+            projected = state
 
     # Jedna mapa klucz-tożsamości dla CAŁEGO dokumentu (jednostki, planety, heksy,
     # playerData). Spójny klucz eliminuje desync panel↔mapa (Bug 1/2).
@@ -333,6 +339,37 @@ def build_web_data(
             projected, entity_keys, time.time() if now is None else now
         ),
     }
+
+
+def build_web_data(
+    grid: HexGrid,
+    registry: StaticDataRegistry,
+    state: GameState,
+    *,
+    game_name: str,
+    vps_to_win: int | None = None,
+    viewing_player: str | None = None,
+    now: float | None = None,
+    strict: bool = False,
+) -> dict[str, Any]:
+    """Serializuje stan gry do dokumentu ``PlayerDataResponse`` dla frontendu ti4_web.
+
+    The build is a READ-ONLY serialization over an immutable projected state, so the hook
+    hot path (``owned_sources``/``hooks_at``, dominated by ``space_cannon.coverage``) is
+    memoized for the duration of this single call via ``rules_hooks.memoize_hooks`` — safe
+    here, unlike normal rules evaluation where ``GameState`` is mutated in place (H10).
+    """
+    with rules_hooks.memoize_hooks():
+        return _build_web_data_uncached(
+            grid,
+            registry,
+            state,
+            game_name=game_name,
+            vps_to_win=vps_to_win,
+            viewing_player=viewing_player,
+            now=now,
+            strict=strict,
+        )
 
 
 def entity_key_map(state: GameState) -> dict[str, str]:

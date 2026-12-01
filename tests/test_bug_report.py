@@ -86,7 +86,7 @@ def test_network_guest_report_lands_on_host_disk(
     registry: StaticDataRegistry, tmp_path: Path
 ) -> None:
     client = _app(registry, tmp_path, network=True)
-    seats = client.get("/network/seats", headers={SEAT_TOKEN_HEADER: HOST}).json()["seats"]
+    seats = client.post("/network/seats", headers={SEAT_TOKEN_HEADER: HOST}).json()["seats"]
     token = next(s["token"] for s in seats if s["player_id"] == "p2")
     res = client.post(
         "/bug-report",

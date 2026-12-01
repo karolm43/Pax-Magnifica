@@ -546,3 +546,35 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
 - Mediums: `ds/ToggleChip` (aria-pressed chip) replaces the switches in MovementStepPanel, SecondaryDecisionModal, SpaceCannonStepPanel, ObjectiveSpendForm, ProductionOverlay, AgendaOverlay and `CommoditiesSwitch`; AgendaOverlay's TG `NumberInput` is the shared `Stepper`; TradingTable's planet checkbox is a chip. 11px font floor (47 stylesheets, guard `styles/minFontSize.test.ts`). One `SC_TONE` in `shared/ui/scTone.ts`. `canViewSecretHand` is true in local play (`useSecretHandAccess.isLocalPlay`; the hand query then uses a plain fetch). `officialSources.contract.test.ts` compares `OFFICIAL_SOURCES` with `assets/enabled_sources.json`.
 - Not done here: strategy pickers merge (Checks & Balances in `GameStatePanel`), bundle splitting, dependency removal, `redcreusshero` board FX. Needs a live check: a solo-vs-bot game now updates without mouse input (H4), and the Tab order around the fullscreen windows (H7).
 - QA: `tsc -p tsconfig.app.json`, `eslint` on changed folders, full `vitest --run` (167 files / 811 tests before the last two small test files), `npm run build`.
+
+## HTTP layer + H10 broadcast/memoization (2026-12-01)
+
+- H10 (cheaper web-data): `rules_hooks.owned_sources`/`hooks_at` are memoized for the duration of
+  one read-only build via `rules_hooks.memoize_hooks()` (a ContextVar scope). `build_web_data`
+  opens the scope. A GLOBAL cache keyed by `id(state)` was rejected: the engine mutates
+  `GameState` in place (`state.decks.agenda_laws = …`, `player.technologies = …`), so it goes
+  stale — reproduced with `tests/test_agenda_effects.py` and `test_movement.py` before the fix.
+  Measured on a 6-player round-1 save: `space_cannon.coverage` 76→3.7 ms (≈21×),
+  `build_web_data` 90→12.5 ms (≈7×).
+- H10 (cheaper push): `StateService.broadcast` only queues a signal `{"type":"changed","seq":N}`;
+  the send happens in `flush_broadcast`, called by the `_game_lock` middleware AFTER the game
+  lock is released. The per-viewer full-state envelope is gone — the frontend already treats the
+  push as a "something changed" signal and refetches (`useBackendPush.ts`), so no frontend change
+  is required. The initial `/ws` envelope is unchanged.
+- Observer leak: in strict mode `build_web_data` no longer falls back to `active_player_id` for
+  the Covert Legislation peek — an unseated observer (`viewing_player=None`) sees nothing even
+  when the active player is the speaker.
+- `GET /network/seats` is read-only now (`SeatRegistry.existing_seat_tokens`); a new
+  `POST /network/seats` creates missing tokens. Frontend `NetworkPanel` must call that POST when
+  the invites modal opens (reported, frontend not edited).
+- Held-play no longer blocks non-game POSTs: `/chat`, `/bug-report`, `/lobby/*`, `/network/*`,
+  `/saves*` are exempt from the Sabotage-window gate.
+- Move-batch: intermediate legs commit via `replace_state(..., settle=False)`, so limits/…
+  settle on the final leg only (matches the route docstring); the H3 label guard still sees the
+  `tactical:move:` labels.
+- `/history/activity` caches parsed entries per `current_seq` (no re-parse of every row).
+- Tests: `tests/test_http_audit.py` (one per fix) + updated push-payload assertions in
+  `tests/test_api.py` / `tests/test_network_game.py`; token-creation tests use the new POST.
+- Skipped (out of this area / other agents): immutable `HexGrid` per `current_seq` (needs
+  `core/hex_grid.py`), atomic multi-commit in `EventStore`, `/game/new` + `/setup/player` grid
+  reorder (tied to the grid work), the ~20 `_commit` helper copies.

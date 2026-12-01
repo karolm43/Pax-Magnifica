@@ -304,6 +304,14 @@ class SeatRegistry:
             self._save()
         return dict(self._seat_tokens)
 
+    def existing_seat_tokens(self, player_ids: list[str]) -> dict[str, str]:
+        """Tokeny istniejących miejsc (brakujące = ``""``; NIE tworzy ani nie zapisuje).
+
+        Dla GET ``/network/seats`` — odczyt bez skutków ubocznych (H10). Tworzenie
+        tokenów należy do POST ``/network/seats``, ``rotate`` i ``bind``.
+        """
+        return {pid: self._seat_tokens.get(pid, "") for pid in player_ids}
+
     def rotate(self, player_id: str) -> str:
         """Nowy token miejsca (stary link przestaje działać — np. wyciekł)."""
         self._seat_tokens[player_id] = _new_token()

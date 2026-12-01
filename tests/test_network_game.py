@@ -78,7 +78,7 @@ def client(registry: StaticDataRegistry) -> TestClient:
 
 
 def _tokens(client: TestClient) -> dict[str, str]:
-    res = client.get("/network/seats", headers={SEAT_TOKEN_HEADER: HOST})
+    res = client.post("/network/seats", headers={SEAT_TOKEN_HEADER: HOST})
     assert res.status_code == 200
     return {s["player_id"]: s["token"] for s in res.json()["seats"]}
 
@@ -196,9 +196,13 @@ def test_websocket_requires_token_and_sends_own_projection(client: TestClient) -
         players = first["state"]["players"]
         assert players["p1"]["private"]["action_cards"] == ["zz_p1_card"]
         assert players["p2"]["private"]["action_cards"] == []
-        # Broadcast po akcji też idzie w projekcji tego połączenia.
+        # Broadcast po akcji to tani sygnał zmiany (H10), bez stanu — nic nie wycieka;
+        # projekcja per widz nadal dotyczy odpowiedzi HTTP i pierwszej koperty socketu.
+        # Po akcji idą dwa sygnały: mapa (natychmiast) i zmiana stanu (po zwolnieniu locka).
         client.post("/turn/pass", headers=_as(token))
+        assert ws.receive_json()["type"] == "map"
         pushed = ws.receive_json()
+        assert pushed["type"] == "changed"
         assert P2_SECRET not in str(pushed)
 
 

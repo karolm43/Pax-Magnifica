@@ -22,6 +22,7 @@ from __future__ import annotations
 import functools
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any, cast
@@ -1288,6 +1289,44 @@ def laws_blank(state: GameState) -> bool:
     return any(e.data.get(LAWS_BLANK_FLAG) for e in state.active_effects)
 
 
+# --- Memoization of the hook hot path (H10) ---------------------------------
+
+# ``owned_sources`` and ``hooks_at`` are the dominant cost of ``build_web_data``
+# (``space_cannon.coverage`` calls them thousands of times per build). They are pure
+# functions of ``(state, player)`` ONLY while the state is not mutated. A GLOBAL cache keyed
+# by ``id(state)`` is unsafe: the engine mutates ``GameState`` in place between calls
+# (``state.decks.agenda_laws = …``, ``player.technologies = …``), so a cached result would go
+# stale. Instead ``memoize_hooks`` opens a scoped cache (a ContextVar) for exactly one
+# read-only build (``build_web_data``): inside it the projected state is immutable, so
+# ``id(state)`` is a safe key and the thousands of calls collapse. Outside the scope there is
+# no caching at all.
+_hook_memo: ContextVar[dict[tuple[object, ...], object] | None] = ContextVar(
+    "hook_memo", default=None
+)
+
+
+@contextmanager
+def memoize_hooks() -> Iterator[None]:
+    """Opens a per-build memo scope for ``owned_sources``/``hooks_at`` (see ``_hook_memo``)."""
+    token = _hook_memo.set({})
+    try:
+        yield
+    finally:
+        _hook_memo.reset(token)
+
+
+def _memo_get(key: tuple[object, ...]) -> object | None:
+    """Returns the scoped cache entry for ``key`` (``None`` = not cached / no scope)."""
+    memo = _hook_memo.get()
+    return None if memo is None else memo.get(key)
+
+
+def _memo_put(key: tuple[object, ...], value: object) -> None:
+    memo = _hook_memo.get()
+    if memo is not None:
+        memo[key] = value
+
+
 def owned_sources(state: GameState, player_id: str) -> frozenset[HookSource]:
     """Źródła wyjątków gracza (RULES.md 54).
 
@@ -1300,6 +1339,17 @@ def owned_sources(state: GameState, player_id: str) -> frozenset[HookSource]:
     (RULES.md 43.4), żeby pytanie nie zdradzało ręki. Liderzy i przełom wymagają
     ``bind_registry`` (dane statyczne); bez niego są pomijani.
     """
+    key = ("s", id(state), player_id)
+    cached = _memo_get(key)
+    if cached is not None:
+        return cast("frozenset[HookSource]", cached)
+    result = _owned_sources_uncached(state, player_id)
+    _memo_put(key, result)
+    return result
+
+
+def _owned_sources_uncached(state: GameState, player_id: str) -> frozenset[HookSource]:
+    """Uncached body of :func:`owned_sources` (see the memoization wrapper above)."""
     player = state.players.get(player_id)
     if player is None:
         return frozenset()
@@ -1335,6 +1385,17 @@ def owned_sources(state: GameState, player_id: str) -> frozenset[HookSource]:
 
 def hooks_at(point: str, state: GameState, player_id: str) -> list[Hook]:
     """Hooki punktu ``point`` należące do gracza, w deterministycznej kolejności."""
+    key = ("h", id(state), player_id, point)
+    cached = _memo_get(key)
+    if cached is not None:
+        return cast("list[Hook]", cached)
+    result = _hooks_at_uncached(point, state, player_id)
+    _memo_put(key, result)
+    return result
+
+
+def _hooks_at_uncached(point: str, state: GameState, player_id: str) -> list[Hook]:
+    """Uncached body of :func:`hooks_at` (see the memoization wrapper above)."""
     _ensure_loaded()
     owned = owned_sources(state, player_id)
     found = [

@@ -248,12 +248,22 @@ def create_app(
         r"(^|/)(action-card|reaction-settings|god-mode|undo|redo|history|game/new|map/load|state|pause"
         r"|resume|faction-component/play|boosts/settings|boosts/watch)(/|$)"
     )
+    # Route'y, które NIE zmieniają stanu gry (czat, zgłoszenie błędu, lobby, miejsca, zapisy):
+    # nigdy nie są blokowane przez okno hold-play (H10 — allowlista dotąd je odcinała na cały
+    # czas Sabotage). To jawna lista nie-growych ścieżek; resztę nadal gate'uje ``_held_allowed``.
+    _never_blocked = re.compile(
+        r"^/(chat|bug-report|lobby|network|saves)(/|$)"
+    )
 
     @app.middleware("http")
     async def _block_during_held_play(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        if request.method == "POST" and not _held_allowed.search(request.url.path):
+        if (
+            request.method == "POST"
+            and not _never_blocked.search(request.url.path)
+            and not _held_allowed.search(request.url.path)
+        ):
             ctx = request.app.state.ctx
             held = ctx.service.current_state().held_play
             # Stały czas okna minął (RULES.md 54.11): efekt karty wykonuje się przy dowolnym
@@ -357,7 +367,10 @@ def create_app(
         if request.method in _mutating_methods:
             ctx = request.app.state.ctx
             async with ctx.game_lock:
-                return await call_next(request)
+                response = await call_next(request)
+            # Broadcast dopiero po zwolnieniu locka (H10): nie trzymamy blokady przez wysyłkę.
+            await ctx.service.flush_broadcast()
+            return response
         return await call_next(request)
 
     # CORS: dev-serwer Vite (5173) łączy się z backendem (8000).

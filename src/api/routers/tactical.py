@@ -192,8 +192,14 @@ async def post_tactical_move_batch(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     tag = f"{BATCH_TAG_PREFIX}{ctx.service.current_seq() or 0}"
-    for leg, leg_state in zip(result.legs, result.states, strict=True):
-        ctx.service.replace_state(leg_state, label=f"{MOVE_LABEL_PREFIX}{leg.from_pos}:{tag}")
+    last_index = len(result.legs) - 1
+    for index, (leg, leg_state) in enumerate(zip(result.legs, result.states, strict=True)):
+        # Limits are settled on the FINAL leg only (H10): intermediate snapshots are raw.
+        ctx.service.replace_state(
+            leg_state,
+            label=f"{MOVE_LABEL_PREFIX}{leg.from_pos}:{tag}",
+            settle=index == last_index,
+        )
     await ctx.service.broadcast()
     await ctx.broadcast_map()
     return ctx.service.envelope()

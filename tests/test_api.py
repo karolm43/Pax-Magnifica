@@ -326,8 +326,8 @@ def test_ws_receives_broadcast_on_mutation(client: TestClient) -> None:
         _ = ws.receive_json()  # początkowy stan
         client.put("/state", json=GameState(round_number=42).model_dump(mode="json"))
         pushed = ws.receive_json()
-        assert pushed["type"] == "state"
-        assert pushed["state"]["round_number"] == 42
+        assert pushed["type"] == "changed"
+        assert pushed["seq"] == 2
 
 
 # --- Edytor God-Mode (edit-units / move) --------------------------------

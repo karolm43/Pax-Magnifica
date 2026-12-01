@@ -265,9 +265,15 @@ class HostSeatRequest(BaseModel):
     player_id: str | None = None
 
 
-def _seats(ctx: AppContext) -> SeatsResponse:
+def _seats(ctx: AppContext, *, create: bool = True) -> SeatsResponse:
     state = ctx.service.current_state()
-    tokens = ctx.seats.seat_tokens(list(state.players)) if ctx.seats.network else {}
+    tokens: dict[str, str] = {}
+    if ctx.seats.network:
+        tokens = (
+            ctx.seats.seat_tokens(list(state.players))
+            if create
+            else ctx.seats.existing_seat_tokens(list(state.players))
+        )
     seats = [
         SeatInvite(
             player_id=pid,
@@ -289,8 +295,17 @@ def _seats(ctx: AppContext) -> SeatsResponse:
 
 @router.get("/network/seats", dependencies=[HostOnly], response_model=SeatsResponse)
 def get_seats(ctx: AppContext = Depends(get_ctx)) -> SeatsResponse:
-    """Zaproszenia: token każdego miejsca (brakujące tworzone przy pierwszym odczycie)."""
-    return _seats(ctx)
+    """Zaproszenia: token każdego miejsca (odczyt bez skutków ubocznych — H10).
+
+    Brakujące tokeny NIE są tu tworzone; utwórz je jawnie ``POST /network/seats``.
+    """
+    return _seats(ctx, create=False)
+
+
+@router.post("/network/seats", dependencies=[HostOnly], response_model=SeatsResponse)
+def post_seats(ctx: AppContext = Depends(get_ctx)) -> SeatsResponse:
+    """Tworzy brakujące tokeny miejsc (jawne, idempotentne) i zwraca zaproszenia."""
+    return _seats(ctx, create=True)
 
 
 @router.post(

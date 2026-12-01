@@ -56,7 +56,7 @@ def test_restart_resumes_state_map_and_invites(
     assert res.status_code == 200, res.text
     tokens = {
         s["player_id"]: s["token"]
-        for s in first.get("/network/seats", headers={SEAT_TOKEN_HEADER: HOST}).json()["seats"]
+        for s in first.post("/network/seats", headers={SEAT_TOKEN_HEADER: HOST}).json()["seats"]
     }
     before_state = first.get("/state", headers={SEAT_TOKEN_HEADER: HOST}).json()["state"]
     before_map = _positions(first, host)
