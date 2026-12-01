@@ -23,8 +23,14 @@ TARGETED_KINDS = {
     "discard_excess", "phase_step", "round_next", "agenda_vote", "production_skip",
     "fleet_pool_resolve",
     "status_score", "objective_claim",  # tests/engine/test_scoring_actions.py
+    # Rare invasion / exploration / window kinds: tests/engine/test_parity_invasion.py and
+    # tests/engine/test_parity_rare.py (crafted states through God-Mode ``table.inject``).
+    "invasion_begin", "invasion_defense_fire", "invasion_defense_assign",
+    "invasion_defense_pass", "invasion_custodians",
+    "exploration_draw", "exploration_choose", "held_pass", "space_cannon_pass",
+    "capacity_resolve", "agenda_discard", "battle_start",
 }
-"""Rodzaje sprawdzane celowanymi testami (w tym pliku i w ``test_scoring_actions``)."""
+"""Rodzaje sprawdzane celowanymi testami (ten plik, ``test_scoring_actions``, ``test_parity_*``)."""
 
 _B5_FUZZ_ONLY = (
     "B5: brak celowanego scenariusza zgodności - trafiane tylko przez losowe partie fuzzera "
@@ -33,8 +39,7 @@ _B5_FUZZ_ONLY = (
 
 NOT_YET_COVERED: dict[str, str] = {
     "battle_assign": "walka powstaje dopiero z ruchu i aktywacji - scenariusz w B5",
-    "held_pass": "okno hold-play otwiera zagranie karty akcji - bot zagrywa karty od B5",
-    "held_release": "jak held_pass",
+    "held_release": "okno hold-play zamyka zegar; celowany scenariusz w B5",
     "offer_decline": "oferty opcjonalne wypadają dopiero w 4. rundzie gry ludzi (za wolno na "
     "szybki zestaw); celowany scenariusz w B5",
     # B5 (akcja taktyczna): dziś tylko losowe partie fuzzera (``test_fuzz_games``, duża próba
@@ -45,24 +50,14 @@ NOT_YET_COVERED: dict[str, str] = {
     "battle_close": _B5_FUZZ_ONLY,
     "battle_retreat": _B5_FUZZ_ONLY,
     "battle_roll": _B5_FUZZ_ONLY,
-    "battle_start": _B5_FUZZ_ONLY,
-    "capacity_resolve": _B5_FUZZ_ONLY,
-    "exploration_choose": _B5_FUZZ_ONLY,
-    "exploration_draw": _B5_FUZZ_ONLY,
     "exploration_finish": _B5_FUZZ_ONLY,
     "exploration_resolve": _B5_FUZZ_ONLY,
-    "invasion_begin": _B5_FUZZ_ONLY,
     "invasion_bombard": _B5_FUZZ_ONLY,
     "invasion_bombard_assign": _B5_FUZZ_ONLY,
     "invasion_commit": _B5_FUZZ_ONLY,
-    "invasion_custodians": _B5_FUZZ_ONLY,
-    "invasion_defense_assign": _B5_FUZZ_ONLY,
-    "invasion_defense_fire": _B5_FUZZ_ONLY,
-    "invasion_defense_pass": _B5_FUZZ_ONLY,
     "invasion_next": _B5_FUZZ_ONLY,
     "space_cannon_assign": _B5_FUZZ_ONLY,
     "space_cannon_fire": _B5_FUZZ_ONLY,
-    "space_cannon_pass": _B5_FUZZ_ONLY,
     "tactical_activate": _B5_FUZZ_ONLY,
     "tactical_move": _B5_FUZZ_ONLY,
     "tactical_next": _B5_FUZZ_ONLY,

@@ -471,6 +471,20 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
 - Docs: `docs/bot/FUZZER.md` - siege scenario, `--faction`/`--components`, measured coverage and
   the open rules corner.
 
+## Fuzzer closure: targeted parity for every rare action kind (2026-12-01, PLAN B5)
+
+- Two new targeted parity files (crafted states through `table.inject`, catalog vs HTTP):
+  `tests/engine/test_parity_invasion.py` (`invasion_begin`, `invasion_defense_fire/assign/pass`,
+  `invasion_custodians`) and `tests/engine/test_parity_rare.py` (`exploration_draw/choose`,
+  `held_pass`, `space_cannon_pass`, `capacity_resolve`, `agenda_discard`, `battle_start`) -
+  12 tests, all green.
+- `test_actions_parity.py`: the 12 kinds moved from `NOT_YET_COVERED` to `TARGETED_KINDS`; the
+  coverage guard stays satisfied. `FUZZ_NOT_YET_COVERED` keeps them as sample-rarity documentation
+  (a random run can still miss them), with `invasion_bombard(_assign)` reached only by `siege`.
+- Puppets on a String pass (user decision) is in `fff65789`; the fuzzer sample (7 games / 3352
+  steps) and the `seed=2/siege` replay are clean.
+- Tests: `test_parity_invasion` (5), `test_parity_rare` (7), `test_turn_flow` (42), guards green.
+
 ## Audit fixes (2026-12-01)
 
 - H2: `production.ready_planets` now delegates to `payment.ready_planet_values` (off-board planets, ocean cards, Triad relic); `pay_value` handles relic pseudo-planets.

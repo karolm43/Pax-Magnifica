@@ -188,14 +188,16 @@ Current state (2026-12-01):
 - `--scenario siege`, 2 games × 6 rounds, 966 steps: `invasion_bombard` 1,
   `invasion_bombard_assign` 1, `space_cannon_fire` 10, `space_cannon_assign` 7,
   `capacity_resolve` 2, `battle_start` 2 - the bombardment/PDS paths random play rarely reaches.
-- 18 documented gaps: 4 covered by targeted parity tests (`setup_custodians`, `phase_step`,
-  `round_next`, `discard_excess`) and 14 rare kinds: `battle_start`, `invasion_begin`
-  (manual openers; `core.tactical.auto_open_step` normally opens the step), `exploration_draw`,
-  `exploration_choose`, `invasion_bombard`, `invasion_bombard_assign`,
-  `invasion_defense_fire/assign/pass`, `invasion_custodians`, `space_cannon_pass`, `held_pass`,
-  `agenda_discard`, `capacity_resolve`. Several of them are reached by some samples (siege, a long
-  `late` game) but stay listed because a random sample can miss them; the list is the debt
-  register for targeted scenarios.
+- 18 fuzz-sample gaps, now all closed for correctness: 4 covered in `test_actions_parity.py`
+  (`setup_custodians`, `phase_step`, `round_next`, `discard_excess`) and the other 14 by two
+  targeted parity files built on crafted states (`table.inject`):
+  - `tests/engine/test_parity_invasion.py` - `invasion_begin`, `invasion_defense_fire/assign/pass`,
+    `invasion_custodians`;
+  - `tests/engine/test_parity_rare.py` - `exploration_draw/choose`, `held_pass`,
+    `space_cannon_pass`, `capacity_resolve`, `agenda_discard`, `battle_start`.
+  `invasion_bombard` / `invasion_bombard_assign` stay listed in `FUZZ_NOT_YET_COVERED` because only
+  the `siege` scenario reaches them. The fuzzer list stays too: a random sample can still miss these
+  kinds, so `--coverage-gate` treats them as documented rather than failing a short run.
 
 Before this block a 2-round sample produced **zero** `battle_*`, `agenda_*` and
 `action_card_play`, so those paths were effectively untested by the fuzzer.
