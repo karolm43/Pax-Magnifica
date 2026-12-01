@@ -271,6 +271,17 @@ export function wormholeGates(
   return undefined;
 }
 
+/** Whether `position`'s space holds ships of a faction other than `faction`. */
+export function holdsRivalShips(data: GameData, position: string, faction: string): boolean {
+  return (data.tiles[position]?.entityPlacements ?? []).some(
+    (stack) =>
+      stack.entityType === "unit" &&
+      stack.faction !== faction &&
+      stackHolder(stack) === "space" &&
+      getGenericUnitDataByAsyncId(stack.entityId)?.isShip === true,
+  );
+}
+
 function anomalyAt(move: LiveFleetMove, position: string): FlightAnomaly | undefined {
   const names = move.anomalies[position] ?? [];
   if (names.includes("GRAVITY_RIFT")) return "rift";
@@ -303,6 +314,12 @@ export function routeLegs(
     return center && { x: center.x + offset.x, y: center.y + offset.y };
   };
   const legs: FlightLeg[] = [];
+  const target = move.route.at(-1);
+  // Systems passed THROUGH that hold another player's ships: only a pass-through permit
+  // (Y'sia Y'ssrila, Light/Wave Deflector...) makes that move legal, so the ship slips
+  // through them translucent. The destination is not passed through.
+  const cloakIn = (position: string): { cloak?: true } =>
+    position !== target && holdsRivalShips(data, position, move.faction) ? { cloak: true } : {};
   for (let index = startIndex; index < move.route.length - 1; index += 1) {
     const from = move.route[index];
     const to = move.route[index + 1];
@@ -312,7 +329,7 @@ export function routeLegs(
     if (hop === "lane") {
       const point = last ? arrival : waypoint(to);
       if (!point) return undefined;
-      legs.push({ ...point, kind: "lane", anomaly });
+      legs.push({ ...point, kind: "lane", anomaly, ...cloakIn(to) });
       continue;
     }
     // Wormhole / ingress-egress: fly to the gate on the board, vanish, emerge at the linked
@@ -326,9 +343,13 @@ export function routeLegs(
     const alreadyThere =
       atGate !== undefined &&
       Math.hypot(atGate.worldX - gate.x, atGate.worldY - gate.y) < 1;
-    if (!alreadyThere) legs.push({ ...gate, kind: "lane" });
+    if (!alreadyThere) legs.push({ ...gate, kind: "lane", ...(index > startIndex ? cloakIn(from) : {}) });
     // Fracture ingress -> egress tears differ from a wormhole swirl.
-    legs.push({ ...exit, kind: hop === "portal" || hop === "breach" ? hop : "jump" });
+    legs.push({
+      ...exit,
+      kind: hop === "portal" || hop === "breach" ? hop : "jump",
+      ...cloakIn(to),
+    });
     if (last) legs.push({ ...arrival, kind: "lane", anomaly });
   }
   return legs.length > 0 ? legs : undefined;

@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { IconArrowRight, IconCheck, IconCompass } from "@tabler/icons-react";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
+import { useAfterDice } from "@/domains/dice/diceGate";
 import { useGameData } from "@/state/useGameContext";
 import { useCanActAsFaction } from "@/domains/network/useNetworkMe";
 import { getTileById } from "@/entities/lookup/systems";
@@ -331,7 +332,10 @@ export function ExplorationOverlay() {
     if (active) void queryClient.invalidateQueries({ queryKey: ["exploration"] });
   }, [gameState, active, queryClient]);
 
-  if (!active || !view?.active || !canActAsFaction(view.player)) return null;
+  // Waits until a key moment (hero, Fracture...) has played (``diceGate``).
+  const ready = useAfterDice(active && view?.active ? `${view.player}@${view.position}` : "");
+
+  if (!active || !view?.active || !canActAsFaction(view.player) || !ready) return null;
   return <ExplorationWindow key={view.position} view={view} />;
 }
 

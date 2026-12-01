@@ -32,6 +32,12 @@ export type FlightLeg = Point & {
   kind: FlightLegKind;
   /** Anomaly of the system this leg ENDS in (where the ship arrives or passes through). */
   anomaly?: FlightAnomaly;
+  /**
+   * The system this leg ENDS in holds another player's ships and the ship only passes
+   * through it (legal only with a pass-through permit, e.g. Y'sia Y'ssrila): it slips
+   * through translucent, like a chameleon (RULES.md 64.5).
+   */
+  cloak?: boolean;
 };
 
 export type FlightEffectKind =
@@ -108,6 +114,13 @@ const SHIELD_FULL_PX = 70;
 const SHIELD_RAMP_PX = 70;
 /** Supernova buffeting (px). */
 const SHAKE_PX = 2.4;
+/**
+ * Slipping through rival ships: fully translucent within CLOAK_FULL_PX of the system's
+ * waypoint, fading in / out over the next CLOAK_RAMP_PX; CLOAK_FADE of the opacity goes.
+ */
+const CLOAK_FULL_PX = 60;
+const CLOAK_RAMP_PX = 90;
+const CLOAK_FADE = 0.72;
 export const EFFECT_DURATION_MS: Record<FlightEffectKind, number> = {
   wormholeIn: 1100,
   wormholeOut: 1100,
@@ -155,12 +168,17 @@ type Chain = {
   /** Pace of each leg of the chain (1 = cruise). */
   speeds: number[];
   anomalies: (FlightAnomaly | undefined)[];
+  /** Per point (the start included): the ship slips through rival ships there. */
+  cloaks: boolean[];
   durationMs: number;
 };
 type Jump = {
   kind: "jump";
   from: Point;
   to: Point;
+  /** Translucent at the entry / exit gate (both inside systems with rival ships). */
+  cloakFrom?: boolean;
+  cloakTo?: boolean;
   durationMs: number;
   /** The violent dive through a tear (Fracture portal or breach) instead of a swirl. */
   portal: boolean;
@@ -195,8 +213,10 @@ export function flightSegments(start: Point, legs: FlightLeg[]): FlightSegment[]
   let chain: Chain | undefined;
   let cursor: Point = start;
   let cursorAnomaly: FlightAnomaly | undefined;
+  let cursorCloak = false;
   for (const leg of legs) {
     const to = { x: leg.x, y: leg.y };
+    const cloak = leg.cloak === true;
     if (leg.kind === "swallow") {
       chain = undefined;
       segments.push({ kind: "swallow", center: to, durationMs: SWALLOW_MS });
@@ -211,20 +231,31 @@ export function flightSegments(start: Point, legs: FlightLeg[]): FlightSegment[]
         durationMs: portal ? PORTAL_MS : JUMP_MS,
         portal,
         ...(breach ? { breach } : {}),
+        ...(cursorCloak ? { cloakFrom: true } : {}),
+        ...(cloak ? { cloakTo: true } : {}),
       });
     } else {
       if (!chain) {
-        chain = { kind: "chain", points: [cursor], speeds: [], anomalies: [], durationMs: 0 };
+        chain = {
+          kind: "chain",
+          points: [cursor],
+          speeds: [],
+          anomalies: [],
+          cloaks: [cursorCloak],
+          durationMs: 0,
+        };
         segments.push(chain);
       }
       const speed = legSpeed(cursorAnomaly, leg.anomaly);
       chain.points.push(to);
       chain.speeds.push(speed);
       chain.anomalies.push(leg.anomaly);
+      chain.cloaks.push(cloak);
       chain.durationMs += legBaseMs(Math.hypot(to.x - cursor.x, to.y - cursor.y)) / speed;
     }
     cursor = to;
     cursorAnomaly = leg.anomaly;
+    cursorCloak = cloak;
   }
   for (const segment of segments) segment.durationMs = Math.round(segment.durationMs);
   return segments;
@@ -361,6 +392,8 @@ type Frame = {
   stretch?: number;
   /** Antimass Deflector field strength (0..1) while crossing an asteroid field. */
   shield?: number;
+  /** How translucent (0..1) while slipping through a system with rival ships. */
+  cloak?: number;
 };
 
 const NO_GLOW = "drop-shadow(0px 0px 0px rgba(0, 0, 0, 0))";
@@ -408,10 +441,24 @@ function hazardStrength(hazard: Hazard, dist: number, length: number): number {
   return bell * clamp01(dist / 50) * clamp01((length - dist) / 50);
 }
 
+/** 1 within `full` px of `at` (along the chain), easing to 0 over the next `ramp` px. */
+function plateau(at: number, dist: number, full: number, ramp: number): number {
+  return smoothstep(clamp01((full + ramp - Math.abs(dist - at)) / ramp));
+}
+
 /** Deflector field strength at `dist` along the chain: a plateau around the asteroid field. */
 function shieldStrength(hazard: Hazard, dist: number): number {
-  const away = Math.abs(dist - hazard.dist);
-  return smoothstep(clamp01((SHIELD_FULL_PX + SHIELD_RAMP_PX - away) / SHIELD_RAMP_PX));
+  return plateau(hazard.dist, dist, SHIELD_FULL_PX, SHIELD_RAMP_PX);
+}
+
+/** Distances along the chain of the points where the ship slips through rival ships. */
+function chainCloaks(chain: Chain, dense: DenseSample[]): number[] {
+  return chain.cloaks.flatMap((cloak, point) => {
+    if (!cloak) return [];
+    if (point === 0) return [0];
+    const sample = lastSampleOfLeg(dense, point - 1);
+    return sample ? [sample.dist] : [];
+  });
 }
 
 type ChainTurns = {
@@ -433,6 +480,7 @@ function chainFrames(
   const count = Math.min(60, Math.max(12, Math.round(chain.durationMs / KEYFRAME_EVERY_MS)));
   const window = Math.min(TURN_WINDOW_SHARE, TURN_WINDOW_MS / Math.max(1, chain.durationMs));
   const hazards = chainHazards(chain, dense);
+  const cloaks = chainCloaks(chain, dense);
   const length = dense[dense.length - 1].dist;
   const frames: Frame[] = [];
   let previousHeading = entryRotation;
@@ -477,6 +525,7 @@ function chainFrames(
         y: point.y + SHAKE_PX * Math.cos(i * 4.3) * strength,
       };
     }
+    const cloak = cloaks.reduce((most, at) => Math.max(most, plateau(at, dist, CLOAK_FULL_PX, CLOAK_RAMP_PX)), 0);
     const rotation = options.rotateToTrajectory ? heading : 0;
     frames.push({
       timeMs: startMs + u * chain.durationMs,
@@ -486,6 +535,7 @@ function chainFrames(
       lift: 1,
       glow,
       shield,
+      cloak,
     });
   }
   return frames;
@@ -497,7 +547,17 @@ function chainFrames(
  */
 function jumpFrames(jump: Jump, startMs: number, rotation: number, exitRotation: number): Frame[] {
   const exit = unwrapAngle(rotation, exitRotation);
-  if (jump.portal) return portalFrames(jump, startMs, rotation, exit);
+  const frames = jump.portal
+    ? portalFrames(jump, startMs, rotation, exit)
+    : wormholeFrames(jump, startMs, rotation, exit);
+  // Translucent on the side of the gate that lies among rival ships.
+  return frames.map((frame) => {
+    const cloak = frame.timeMs - startMs < jump.durationMs / 2 ? jump.cloakFrom : jump.cloakTo;
+    return cloak ? { ...frame, cloak: 1 } : frame;
+  });
+}
+
+function wormholeFrames(jump: Jump, startMs: number, rotation: number, exit: number): Frame[] {
   const shrinkEnd = startMs + jump.durationMs * JUMP_SHRINK;
   const emergeStart = shrinkEnd + jump.durationMs * JUMP_HIDDEN;
   const end = startMs + jump.durationMs;
@@ -676,10 +736,13 @@ export function buildPathKeyframes(options: PathKeyframeOptions): {
     // frame carries the same function list, so frames interpolate component-wise.
     const stretch = frame.stretch ?? 1;
     const squeeze = (1 / Math.sqrt(stretch)).toFixed(3);
+    // Slipping through rival ships: see-through, washed out and a little bright, like a
+    // chameleon taking the colour of the space around it.
+    const cloak = frame.cloak ?? 0;
     return {
       offset: offsetOf(frame),
-      opacity: 1,
-      filter: `${shadow(frame.lift)} ${frame.glow ? GLOW[frame.glow] : NO_GLOW}`,
+      opacity: Number((1 - CLOAK_FADE * cloak).toFixed(3)),
+      filter: `${shadow(frame.lift)} ${frame.glow ? GLOW[frame.glow] : NO_GLOW} saturate(${(1 - 0.7 * cloak).toFixed(3)}) brightness(${(1 + 0.3 * cloak).toFixed(3)})`,
       transform: `translate(-50%, -50%) translate(${frame.point.x}px, ${frame.point.y}px) rotate(${frame.rotation}deg) scale(${scale}) rotate(45deg) scale(${stretch}, ${squeeze}) rotate(-45deg)`,
     };
   });

@@ -6,12 +6,20 @@ import { create } from "zustand";
  * kości), nic poza nimi nie może zdradzić wyniku - okna decyzji (np. „po wygranej walce”),
  * limit pojemności / puli floty, powiadomienia Activity, ekran zwycięstwa czekają, aż kości
  * wylądują. Rzut ogłaszają ``useDiceHold`` (bitwa, inwazja) i ``useDiceStage.throwDice``.
+ * The same gate holds new windows while a blocking key moment plays (``scene``).
  */
 type Gate = {
   /** Do kiedy (``Date.now()``) trwa rzut. */
   until: number;
   /** Rzut trwa jeszcze ``ms`` od teraz (dłuższy wygrywa). */
   hold: (ms: number) => void;
+  /**
+   * A blocking key moment (hero scene and its board effect, Fracture, tier-A signature -
+   * RULES.md 64) is playing: new decision windows wait until it ends, so the player who used
+   * the hero sees the animation before its window covers it. Set by ``KeyMomentStage``.
+   */
+  scene: boolean;
+  setScene: (scene: boolean) => void;
 };
 
 export const useDiceGate = create<Gate>((set, get) => ({
@@ -19,6 +27,10 @@ export const useDiceGate = create<Gate>((set, get) => ({
   hold: (ms) => {
     const until = Date.now() + Math.max(0, ms);
     if (until > get().until) set({ until });
+  },
+  scene: false,
+  setScene: (scene) => {
+    if (get().scene !== scene) set({ scene });
   },
 }));
 
@@ -35,6 +47,7 @@ export const DICE_GRACE_MS = 350;
  */
 export function useAfterDice(contentKey: string, graceMs = DICE_GRACE_MS): boolean {
   const until = useDiceGate((s) => s.until);
+  const scene = useDiceGate((s) => s.scene);
   const [seen, setSeen] = useState<{ key: string; at: number; shown: boolean }>({
     key: contentKey,
     at: 0,
@@ -55,7 +68,8 @@ export function useAfterDice(contentKey: string, graceMs = DICE_GRACE_MS): boole
     const t = window.setTimeout(() => tick((n) => n + 1), ms);
     return () => window.clearTimeout(t);
   }, [openAt]);
-  const open = contentKey === "" || left <= 0;
+  // New content also waits out a key moment; content already shown stays (no blinking).
+  const open = contentKey === "" || current.shown || (left <= 0 && !scene);
   useEffect(() => {
     if (open && !current.shown && contentKey !== "") {
       setSeen((s) => (s.key === contentKey ? { ...s, shown: true } : s));

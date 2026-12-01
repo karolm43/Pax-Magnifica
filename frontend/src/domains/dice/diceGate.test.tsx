@@ -12,7 +12,7 @@ const probe = () => screen.getByTestId("probe").textContent;
 describe("diceGate - nic nie wyprzedza kości", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    useDiceGate.setState({ until: 0 });
+    useDiceGate.setState({ until: 0, scene: false });
   });
   afterEach(() => vi.useRealTimers());
 
@@ -40,6 +40,21 @@ describe("diceGate - nic nie wyprzedza kości", () => {
     });
     expect(probe()).toBe("open");
     act(() => useDiceGate.getState().hold(3000));
+    expect(probe()).toBe("open");
+  });
+
+  it("a new window waits for a key moment (hero scene) to end; an open one stays", () => {
+    useDiceGate.setState({ scene: true });
+    const { rerender } = render(<Probe k="" />);
+    rerender(<Probe k="production" />);
+    act(() => {
+      vi.advanceTimersByTime(DICE_GRACE_MS + 5000);
+    });
+    expect(probe()).toBe("held");
+    act(() => useDiceGate.getState().setScene(false));
+    expect(probe()).toBe("open");
+    // Already on screen: another hero's scene does not pull it away.
+    act(() => useDiceGate.getState().setScene(true));
     expect(probe()).toBe("open");
   });
 });

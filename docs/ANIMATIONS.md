@@ -43,7 +43,7 @@ What lives here:
 | **argent** | flocking wing navy | **Raid Formation** (excess AFB hits damage sustain ships) · B in battle | AFB salvo streaks in a V-formation strafing run; spill-over hits crack the sustain ships' armour. | Strike Wing Alpha flights: V-formation trails on the map (B, flight) | ability note | F2b |
 | **ghost (Creuss)** | beings of the wormholes | **Dimensional Splicer** (tech: 1 hit at combat start) · B in battle | A wormhole tear opens over the battle field and spits a hit into the enemy fleet. The planned primary — ships fading into a wormhole and re-emerging — is already the generic flight for every faction (`jump` legs + `wormholeIn`/`wormholeOut` swirls), so it needed no new work; Quantum Entanglement / Slipstream stay passive modifiers. | Existing: token portals, Hil Colish delta, hero rift | ability note | F3b |
 | **naalu** | telepaths who see you coming | **Foresight** (ships slip away when a rival moves in) · A | Violet after-images: the Naalu ships blink out and reappear in the adjacent system, a strategy token clicks into place there. | Telepathic: a psionic ripple across the strategy-card bar as the "0" token lands (B, once per round); Neuroglaive: violet spike over the activated system, fleet token drops (B) | ability note | F3a |
-| **yssaril** | spies and thieves | **Y'sia Y'ssrila** flagship (moves through rival ships) · B in flight | The flagship goes chameleon-translucent while passing occupied systems. Needs per-unit flight opacity (the flight layer is per move, not per ship) - block F3c. | Mageon Implants: a shadow claw dips into the victim's hand chip and pulls out a face-down card (B, nothing revealed); Stall Tactics: a slit-eye blink on the Yssaril panel (B) | ability note | F3c |
+| **yssaril** | spies and thieves | **Y'sia Y'ssrila** flagship (moves through rival ships) · B in flight | The flagship goes chameleon-translucent while passing occupied systems. Done in F3c as a flight effect: any ship passing through a system with rival ships (only legal with a pass-through permit) slips through translucent (`FlightLeg.cloak`). | Mageon Implants: a shadow claw dips into the victim's hand chip and pulls out a face-down card (B, nothing revealed); Stall Tactics: a slit-eye blink on the Yssaril panel (B) | ability note | F3c |
 | **saar** | homeless scavenger clan | **Deorbit Barrage** (breakthrough, ACTION) · A | Asteroid chunks break off the asteroid field, arc across and rain onto the target planet (dust, quake). | Floating Factory: heavy flight with smoke and debris trails (B, flight); Scavenge: scrap claw +1 TG on planet gain (B) | ACTION | F3b |
 | **arborec** | fungal hive symphony | **Mitosis** (ability, status phase) · B | A spore puff over the chosen planet, a vine curls up and an infantry sprouts. Letani Behemoth deploy = bigger bloom. | Duha Menaimon production: spore cloud over the system (B); Letani Warrior II regrowth from the card (B) | ability note | F3a |
 | **winnu** | heirs of the Lazax throne | **Reclamation** (PDS + dock on Mecatol) · A | Golden imperial sigil stamps Mecatol, structures rise under a crown halo. | Lazax Gate Folding: α/β wormhole glyphs flicker over Mecatol (B); Blood Ties: the Custodians moment gets a Winnu-gold tint (B) | ability note | F3a |
@@ -80,9 +80,11 @@ shared visual language for every glyph, and `technologies:pm` (Hacan), `abilitie
 `technologies:parasite-obs` (Obsidian), `units:empyrean_mech` (Empyrean), `abilities:liberate`
 (Bastion), `breakthroughs:deepwroughtbt` (Deepwrought), `technologies:subatomic` (Crimson),
 `technologies:nanomachines` (Ral Nel), `units:naaz_mech` (Naaz, battle window) and
-`technologies:mi` (Yssaril: Mageon Implants, the plan's secondary) - see `PROGRESS.md`. Every
-faction now has a signature. Still open: Yssaril's flagship translucency in flight (per-unit flight
-opacity, not a note) and the plan's remaining secondaries.
+`technologies:mi` (Yssaril: Mageon Implants, the plan's secondary); F3c done - Yssaril's
+flagship translucency in flight (`FlightLeg.cloak`, R64 §64.5 "Flight, not a note") - see
+`PROGRESS.md`. Every faction now has a signature. Still open: the plan's remaining secondaries.
+Hero timing (R64 §64.4): new decision windows wait for a blocking moment to end; the Arborec hero
+plays after its production (`HeroFxRecipe.after`).
 
 ## 2. App-wide animation audit
 
@@ -138,7 +140,7 @@ Rows marked "?" need a look before deciding.
 
 ## 4. Handoff — start here in a new session
 
-**State (2026-12-01).** Blocks A1, F0, F1a, F1b, F2a, F2b, F3a, F3b and S1 + F4/F5 are in `main`:
+**State (2026-12-01).** Blocks A1, F0, F1a, F1b, F2a, F2b, F3a, F3b, S1 + F4/F5 and F3c are in `main`:
 
 | Commit | Block | What it added |
 |---|---|---|
@@ -150,7 +152,8 @@ Rows marked "?" need a look before deciding.
 | `a40b0b95` | F2b | four more battle marks (`singularity`, `devourmaw`, `rewind`, `raid`), `abilities:technological_singularity`, `abilities:devour`, `leaders:nomadagentthundarian`, `abilities:raid_formation` |
 | `ca4156b2` | F3a | map marks `foresight`, `mitosis`, `reclamation` (`HeroFxMarks`), `abilities:foresight`, `abilities:mitosis`, `abilities:reclamation` |
 | `c2a51916` | F3b | `breakthroughs:saarbt` (map mark `deorbit`), `technologies:ds` (battle mark `splicer`) |
-| _(see `git log`)_ | S1 + F4/F5 | `shared/ui/SignatureMarks` (one glyph module for map and battle), 12 more factions |
+| `783ea6d5` | S1 + F4/F5 | `shared/ui/SignatureMarks` (one glyph module for map and battle), 12 more factions |
+| _(see `git log`)_ | F3c | Yssaril flagship translucency in flight (`FlightLeg.cloak`); hero timing: windows wait for the scene (`diceGate` `scene`), Arborec hero after its production (`HeroFxRecipe.after`) |
 
 All 33 factions have a signature; the rest of the game already had its own animations and did not
 change. Every block that touches the backend needs a **server restart** (state lives in memory).
@@ -213,9 +216,8 @@ npx eslint <changed>
 npx vitest --run                                      # ~40 s, 1086 passed at S1 + F4/F5
 ```
 
-**Next blocks** (details in section 1): **F3c** — Yssaril flagship translucency in flight (per-unit
-flight opacity: a per-leg "foreign ships" flag in `resolveLiveMovement`/`flightPath` and opacity
-keyframes, plus a visual check). **Secondaries** from section 1 (Pillage, Arc Secundus, Telepathic,
+**Next blocks** (details in section 1): ~~F3c~~ done (see the F3c section of `PROGRESS.md`; a
+live visual check is still owed). **Secondaries** from section 1 (Pillage, Arc Secundus, Telepathic,
 Duha Menaimon, Quash, Hacan caravan on transactions...) - each one glyph + one recipe in the shared
 module. **A2/A3** gaps and ugly animations — blocked until the audit table in this file gets the
 user's marks.

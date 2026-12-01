@@ -110,6 +110,25 @@ describe("buildMapReplayPlan with a live move", () => {
     expect(moved(plan)?.flightPath).toHaveLength(1);
   });
 
+  it("flags the systems it slips through past rival ships, not the destination", () => {
+    const rival = (entityId: string) => ({ ...unit(entityId, 1), faction: "jolnar" });
+    const plan = buildMapReplayPlan(
+      line({ "202": [unit("fs", 1)], "101": [rival("dd")] }),
+      line({ "000": [unit("fs", 1)], "101": [rival("dd")] }),
+      { liveMove: move(), activeFaction: "sol" },
+    );
+    const [via, landing] = moved(plan, "fs")!.flightPath!;
+    expect(via.cloak).toBe(true);
+    expect(landing.cloak).toBeUndefined();
+    // Rival ground forces on a planet are no fleet to slip through.
+    const quiet = buildMapReplayPlan(
+      line({ "202": [unit("fs", 1)], "101": [{ ...rival("gf"), planetName: "p" }] }),
+      line({ "000": [unit("fs", 1)], "101": [{ ...rival("gf"), planetName: "p" }] }),
+      { liveMove: move(), activeFaction: "sol" },
+    );
+    expect(moved(quiet, "fs")!.flightPath![0].cloak).toBeUndefined();
+  });
+
   it("jumps through a wormhole with swirls at both ends", () => {
     const plan = buildMapReplayPlan(
       line({ "202": [unit("ca", 1)] }),

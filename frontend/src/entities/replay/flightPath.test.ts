@@ -287,6 +287,39 @@ describe("Fracture portal and hazards", () => {
     expect(Math.max(...keyframes.map((k) => Math.abs(translate(k).y)))).toBeGreaterThan(0.5);
     expect(translate(keyframes.at(-1)!)).toEqual({ x: 600, y: 0 });
   });
+
+  it("slips translucent through a system with rival ships (Y'sia Y'ssrila, RULES.md 64.5)", () => {
+    const legs: FlightLeg[] = [
+      { x: 300, y: 0, kind: "lane", cloak: true },
+      { x: 600, y: 0, kind: "lane" },
+    ];
+    const { keyframes, durationMs } = buildPathKeyframes(options(legs));
+    const opacities = keyframes.map((k) => Number(k.opacity));
+    // Solid at launch and landing, see-through while passing the rival fleet.
+    expect(opacities[0]).toBe(1);
+    expect(opacities.at(-1)).toBe(1);
+    expect(Math.min(...opacities)).toBeCloseTo(0.28, 2);
+    expect(keyframes.some((k) => String(k.filter).includes("saturate(0.300)"))).toBe(true);
+    // Every frame carries the same filter list, so they interpolate.
+    expect(keyframes.every((k) => /saturate\(.*brightness\(/.test(String(k.filter)))).toBe(true);
+    // Pure presentation: the pace does not change.
+    expect(durationMs).toBe(flightPathDuration(start, legs));
+    const plain = buildPathKeyframes(options(legs.map(({ cloak: _drop, ...leg }) => leg)));
+    expect(plain.keyframes.every((k) => k.opacity === 1)).toBe(true);
+  });
+
+  it("stays translucent at a wormhole gate among rival ships", () => {
+    const legs: FlightLeg[] = [
+      { x: 300, y: 0, kind: "lane" },
+      { x: 900, y: 0, kind: "jump", cloak: true },
+      { x: 1000, y: 0, kind: "lane" },
+    ];
+    expect(flightSegments(start, legs)[1]).toMatchObject({ kind: "jump", cloakTo: true });
+    const { keyframes } = buildPathKeyframes(options(legs));
+    const at900 = keyframes.filter((k) => String(k.transform).includes("translate(900px, 0px)"));
+    expect(at900.length).toBeGreaterThan(0);
+    expect(at900.every((k) => Number(k.opacity) < 0.5)).toBe(true);
+  });
 });
 
 describe("swallowed by a gravity rift", () => {

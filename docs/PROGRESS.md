@@ -1194,3 +1194,33 @@ tile *positions* instead — visible behaviour is unchanged, `boardTurns` is alw
   tests/test_action_cards_economy.py` (113 passed), `tsc`, eslint on changed files, vitest
   (BottomHandDock, ActivityPanel). Skipped: `npm run build`, live visual check. Backend change
   needs a server restart.
+
+## F3c Yssaril flagship translucency in flight; hero animation before / after its window (2026-12-01, RULES.md 64.4, 64.5)
+
+- **F3c, flight translucency**: a ship passing THROUGH a system (not its destination) whose
+  space holds another player's ships slips through translucent (opacity 0.28, washed out,
+  slightly bright), solid again before and after. `liveMovement.routeLegs` flags the leg
+  (`FlightLeg.cloak`, also on a wormhole/portal exit and the lane to a gate inside such a
+  system); `flightPath` carries it per chain point / jump end and fades it like the deflector
+  field (plateau around the waypoint). Pure presentation: the pace and duration do not change.
+  Only a pass-through permit (Y'sia Y'ssrila, Light/Wave Deflector, ...) makes such a move
+  legal, so it is read from the board - no faction check, no engine note.
+- **Animation before the window**: `diceGate` got a `scene` flag set by `KeyMomentStage` while
+  a blocking moment plays (hero scene + board effect, Fracture, breakthrough, Custodians,
+  tier-A signature). Every window that already waited for dice (`useAfterDice`: decision
+  center, capacity, fleet pool, victory) now also waits for the scene, and production and
+  exploration joined the gate. A window already on screen stays; tier-B / "Short" hold nothing.
+- **Animation after the decision**: new recipe field `HeroFxRecipe.after`; only
+  `arborechero: after "production"` - the Arborec hero's scene and bloom wait (for everyone)
+  until its production grant closes, and the bloom lands in the systems the production went
+  through. While it waits it holds no windows (`stageBusy` / `scene` stay off).
+- Docs: R64 §64.4 (two bullets), §64.5 ("Flight, not a note"), `docs/ANIMATIONS.md` status,
+  Yssaril row and handoff.
+- Tests: `flightPath.test.ts` (translucent through rival ships, same duration; translucent at a
+  wormhole gate), `liveMovement.test.ts` (flag on the passed system, not the destination, not
+  for rival ground forces), `diceGate.test.tsx` (a new window waits for the scene, an open one
+  stays), `heroBoardFx.test.ts` (only Letani Miasmiala plays after its production).
+- QA: `tsc`, eslint on changed files, full `vitest --run` (185 files / 1098 tests),
+  `npm run build`, backend guards `test_signature_fx_guard` + `test_hero_board_fx_guard`.
+  Frontend only - no server restart needed. Skipped: full backend pytest (no backend change),
+  live visual check in a game (translucency look, Arborec timing).

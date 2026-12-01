@@ -19,6 +19,7 @@ import {
 } from "@tabler/icons-react";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
+import { useAfterDice } from "@/domains/dice/diceGate";
 import { ToggleChip } from "@/ds";
 import { ActiveTechs } from "@/shared/ui/ActiveTechs/ActiveTechs";
 import { useBoardEditor } from "@/api/useBoardEditor";
@@ -864,7 +865,10 @@ export function ProductionOverlay() {
     if (!active && !hidden) setHidden(true);
   }, [active, hidden, setHidden]);
 
-  if (!active || !view?.active || !canActAs(view.playerId)) return null;
+  // A production opened by a hero / card waits until its key moment has played (``diceGate``).
+  const ready = useAfterDice(active && view?.active ? `${view.playerId}@${view.position}` : "");
+
+  if (!active || !view?.active || !canActAs(view.playerId) || !ready) return null;
   if (hidden) {
     return createPortal(
       <button

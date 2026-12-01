@@ -15,6 +15,10 @@ import { seatColorStyle } from "@/domains/game-shell/components/FactionsInGame/s
 import { useFactions, type FactionInfo } from "@/api/useNewGame";
 import { FactionPortraitLayer } from "@/domains/setup/FactionBackdrop";
 import { useMotionPolicy } from "@/shared/motion/motionPolicy";
+import { useParams } from "react-router-dom";
+import { DEFAULT_GAME_ID } from "@/config";
+import { useGameState } from "@/api/useGameState";
+import { useDiceGate } from "@/domains/dice/diceGate";
 import {
   STELLAR_CONVERTER,
   VOID_TETHER,
@@ -86,6 +90,14 @@ const DICE_GRACE_MS = 600;
 const DICE_MAX_WAIT_MS = 7000;
 /** Tier B (and the "Short" setting) never holds the board longer than this. */
 const MICRO_MS = 1200;
+/**
+ * A hero that plays AFTER its decision (`HeroFxRecipe.after`): the game state with the opened
+ * production may arrive a moment after the feed entry - this long we look for it before
+ * deciding there is none and playing at once.
+ */
+const DEFER_GRACE_MS = 900;
+/** While deferred, how often the stage checks whether the decision has closed. */
+const DEFER_POLL_MS = 250;
 
 /**
  * Tier B and "Short": the mark stays, the scene around it goes - no dim, no sweep, no shadows,
@@ -663,6 +675,14 @@ export function KeyMomentStage() {
   // Signatures that resolve in a battle are drawn inside the battle window, not on the map (F2).
   const playBattleFx = useBattleSignatureFx((s) => s.play);
   const stopBattleFx = useBattleSignatureFx((s) => s.stop);
+  // A hero whose effect is a production it opens plays once that production has closed.
+  const params = useParams<{ mapid: string }>();
+  const { data: gameState } = useGameState(params.mapid ?? DEFAULT_GAME_ID);
+  const grantRef = useRef<string | null>(null);
+  grantRef.current = gameState?.productionGrant?.system ?? null;
+  const [deferring, setDeferring] = useState(false);
+  /** Systems the deferred hero's production went through - where its board effect lands. */
+  const [produced, setProduced] = useState<string[]>([]);
 
   useEffect(() => {
     if (!feed || me === undefined) return;
@@ -696,18 +716,40 @@ export function KeyMomentStage() {
   }, [queue, setVeiledPlanets]);
   useEffect(() => () => setVeiledPlanets({}), [setVeiledPlanets]);
   // Scena reliktu (RelicRevealWatcher) czeka, aż kolejka momentów się opróżni.
+  // A hero waiting for its own decision is not on stage yet: nothing waits for it.
   const setStageBusy = useHeroFx((s) => s.setStageBusy);
   useEffect(() => {
-    setStageBusy(queue.length > 0);
-  }, [queue, setStageBusy]);
+    setStageBusy(queue.length > 0 && !deferring);
+  }, [queue, deferring, setStageBusy]);
   useEffect(() => () => setStageBusy(false), [setStageBusy]);
 
   // Start sceny: najpierw niech wyląduje kość (rzut d10 na Fracture), potem scena.
   useEffect(() => {
     if (!current) return;
     setShown("wait");
-    const began = Date.now();
+    const after = current.kind === "hero" ? HERO_BOARD_FX[current.leaderId]?.after : undefined;
+    setDeferring(after !== undefined);
+    setProduced([]);
+    let began = Date.now();
     let timer = 0;
+    let sawGrant = false;
+    const visited: string[] = [];
+    // Deferred hero: play once the production it opened has closed (everyone sees the result).
+    const awaitDecision = () => {
+      const system = grantRef.current;
+      if (system) {
+        sawGrant = true;
+        if (!visited.includes(system)) visited.push(system);
+        timer = window.setTimeout(awaitDecision, DEFER_POLL_MS);
+      } else if (!sawGrant && Date.now() - began < DEFER_GRACE_MS) {
+        timer = window.setTimeout(awaitDecision, DEFER_POLL_MS);
+      } else {
+        setProduced(visited);
+        setDeferring(false);
+        began = Date.now();
+        tryStart();
+      }
+    };
     const tryStart = () => {
       const waited = Date.now() - began;
       const busy = diceBusyUntil() - Date.now();
@@ -726,7 +768,8 @@ export function KeyMomentStage() {
         setShown(boardOnly ? "board" : "on");
       }
     };
-    tryStart();
+    if (after === "production") awaitDecision();
+    else tryStart();
     return () => window.clearTimeout(timer);
   }, [current]);
 
@@ -767,6 +810,16 @@ export function KeyMomentStage() {
   const blocks = current?.kind !== "signature" || signature?.tier !== "B";
   const owner = current?.player ? feed?.players[current.player] : undefined;
 
+  // New decision windows wait while a blocking moment plays (``diceGate``): the player who used
+  // the hero sees its animation first, then its window. A tier-B mark, and a hero still waiting
+  // for its own decision, hold nothing.
+  const setScene = useDiceGate((s) => s.setScene);
+  const sceneOn = Boolean(current) && blocks && !micro && !deferring;
+  useEffect(() => {
+    setScene(sceneOn);
+  }, [sceneOn, setScene]);
+  useEffect(() => () => setScene(false), [setScene]);
+
   useEffect(() => {
     if (!current || shown === "wait") return;
     const next = () => setQueue((cur) => cur.slice(1));
@@ -802,7 +855,11 @@ export function KeyMomentStage() {
         color: owner?.color ?? null,
         replaced: current.replaced,
         planets: current.planets,
-        areas: current.areas,
+        // A deferred hero (Arborec production) lands where its production happened.
+        areas: [
+          ...(current.areas ?? []),
+          ...produced.map((position) => ({ position, self: true, kind: "gain" as const })),
+        ],
       });
     } else if (current.kind === "converter") {
       playFx({

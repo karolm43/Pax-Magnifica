@@ -160,4 +160,13 @@ describe("fxTargets (RULES.md 64.4)", () => {
     const engineHeroes = ["arborechero", "argenthero", "bastionhero", "cabalhero", "crimsonhero", "deepwroughthero", "empyreanhero", "firmamenthero", "ghosthero", "hacanhero", "jolnarhero", "keleresheroharka", "keleresherokuuasi", "keleresheroodlynn", "l1z1xhero", "letnevhero", "mahacthero", "mentakhero", "muaathero", "naaluhero", "naazhero", "nekrohero", "nomadhero", "obsidianhero", "ralnelhero", "redcreusshero", "saarhero", "sardakkhero", "solhero", "titanshero", "winnuhero", "xxchahero-te", "yinhero", "yssarilhero"];
     expect(Object.keys(HERO_BOARD_FX).sort()).toEqual(engineHeroes);
   });
+
+  it("only a hero whose effect is the production it opens plays after it (Letani Miasmiala)", () => {
+    const deferred = Object.entries(HERO_BOARD_FX)
+      .filter(([, recipe]) => recipe.after !== undefined)
+      .map(([id, recipe]) => [id, recipe.after]);
+    expect(deferred).toEqual([["arborechero", "production"]]);
+    // It lands where the production went (areas "gain"), with the ground forces as the fallback.
+    expect(HERO_BOARD_FX.arborechero.area).toEqual({ self: true, kinds: ["gain"] });
+  });
 });

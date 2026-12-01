@@ -125,6 +125,13 @@ export type HeroFxRecipe = {
    * `target` zostaje zapasem, gdy wpis takich faktów nie ma.
    */
   area?: { self: boolean; kinds: HeroArea["kind"][] };
+  /**
+   * The hero's effect IS a decision it opens (`production`: Letani Miasmiala's production grant):
+   * the whole moment - scene and board effect - plays once that decision has closed, for every
+   * player, and the board effect lands in the systems it went through. Without it the moment
+   * plays at once and the hero's windows wait for it (``diceGate`` scene).
+   */
+  after?: "production";
 };
 
 /**
@@ -512,7 +519,9 @@ export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
     ],
   },
   // Overgrowth: produkcja wszędzie, gdzie są siły naziemne — zieleń i zarodniki wyrastają z planet.
+  // Plays after the production (user decision 2026-12-01): the bloom shows what grew.
   arborechero: {
+    after: "production",
     dim: 0.25,
     area: { self: true, kinds: ["gain"] },
     target: "ground",
