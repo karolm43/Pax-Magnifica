@@ -861,8 +861,12 @@ tile *positions* instead — visible behaviour is unchanged, `boardTurns` is alw
   turns with the lattice through `--tile-turn` (inside the existing seamless transform).
   Wormholes, planets, tokens and frontier marks are tile-local and need no turn.
 - Settings copy (`SettingsModal`, `appStore`) now says the tiles stay upright.
+- End-to-end: `e2e/board-rotation.e2e.ts` (own backend :8100 / frontend :5273) starts a
+  six-player game with `seatRotationSide: "bottom"`, checks that the northern neighbour (101) lands
+  straight south of the home system, that no transform on the tile or any ancestor adds rotation,
+  then turns the setting off through Settings → Display and checks it flips back and stays upright.
 - Tests: full `npx vitest --run` (174 files / 875 tests), `npx tsc --noEmit -p tsconfig.app.json`,
-  eslint on changed folders, `npm run build`.
+  eslint on changed folders, `npm run build`, `npm run e2e` (the `tools` shortcut spec flaked once
+  on the dialog close; it and the new spec pass together).
 - Manual check still owed: a 6p save, each seat, top and bottom (movement, PDS volley, replay,
   hyperlanes, control borders, trays, a hero effect with neighbours, Mallice next to The Fracture).
-
