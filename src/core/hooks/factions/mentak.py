@@ -199,7 +199,9 @@ def ambush(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
         "losses": {}, "sustained": {},
     }]
     battle.add_start_hits(state, opponent, total)
-    ability_notes.note(state, player_id, "abilities:ambush", f"{total} hit(s)")
+    ability_notes.note(
+        state, player_id, "abilities:ambush", f"{total} hit(s)", position=combat.position
+    )
 
 
 # ----------------------------------------------------------------------------------- Pillage

@@ -972,3 +972,37 @@ tile *positions* instead — visible behaviour is unchanged, `boardTurns` is alw
 - QA: `ruff` + `mypy` on the touched modules, full `pytest -n auto --ignore=tests/engine`
   (6043 passed, 112 skipped), `tsc`, eslint, full `vitest --run` (179 files / 912 tests). The new
   fact field needs a server restart.
+
+## F2a faction signatures: Mentak, Letnev, Sardakk, Jol-Nar (2026-12-01, RULES.md 64.5)
+
+- **In-battle surface** (`battle/BattleSignatureFx.tsx` + `.module.css`, `battle/battleSignatureStore.ts`,
+  `BattleOverlay`): the battle window is a full-screen opaque layer (`--z-battle-overlay: 2900`), so a mark
+  drawn in map space would be invisible during a combat. User decision (2026-12-01): draw INSIDE the
+  window. The new layer is an absolute sibling in `.field` at `z-index: 4` (above the fleet panels and the
+  centre panel, below the dice/round stamps at 6) and anchors a mark to `self` (the signature owner's
+  panel), `foe` (the opponent's) or `center`. The attacker is the left panel and the defender the right
+  one; an owner that is neither side falls back to the middle. Tier B never dims; a tier-A dim covers the
+  battle field.
+- **Routing** (`KeyMoments/signatureFx.ts`, `KeyMomentStage.tsx`): a recipe is either a map recipe
+  (`HeroFxRecipe`) or a battle recipe (`BattleFxRecipe` with `battle: { anchor }` and a mark from
+  `BATTLE_MARKS`); `isBattleRecipe()` decides whether the stage calls `useHeroFx` or
+  `useBattleSignatureFx`. Both are stopped by the stage. Tiers, the "Faction animations" setting and the
+  same-component collapse work unchanged.
+- **Positions in the notes**: Ambush passes `combat.position`; Munitions writes its own note in
+  `munitions_reroll` (accepted offers leave none); Exotrireme II notes `technologies:exo2` with
+  `ctx["position"]`; Hylarim is a MODIFY hook, so `battle.natural_extra_hits` notes generically through
+  `ability_notes.note_point` (no component id hardcoded in the engine) only when the extra hits are > 0.
+- **Four recipes**: Ambush (A) - cruisers uncloak out of an asteroid shadow at the field edge and fire
+  first; Munitions Reserves (B) - casings eject, the chosen dice are reloaded and re-thrown; Exotrireme II
+  (A, on the opponent's fleet) - claws rake the enemy line and the ships crumple; J.N.S. Hylarim (B) - a
+  natural 9/10 flares blue and splits into three lances. New SVG drawings in `BattleSignatureFx.tsx` + CSS;
+  no new image or sound assets.
+- Docs: four rows in `docs/rules/R64.md` 64.5 plus the battle-window bullet there, `docs/ANIMATIONS.md`
+  (F2 split into F2a/F2b, the decision recorded, the recipe updated for both surfaces).
+- Tests: the flow tests assert the note names the system (`test_flows_mentak`, `test_flows_letnev`,
+  `test_flows_sardakk`), `test_jolnar.py::test_hylarim_notatka_z_systemem`; `battleSignatureStore.test.ts`
+  (anchors, store), `BattleSignatureFx.test.tsx` (every mark paints, panel per anchor, no run), and
+  `signatureFx.test.ts` now also checks the surface of every recipe.
+- QA: `ruff` + `mypy` on the touched modules, full `pytest -n auto --ignore=tests/engine`
+  (6044 passed, 112 skipped), `tsc`, eslint, full `vitest --run` (182 files / 946 tests). The new notes
+  need a server restart.

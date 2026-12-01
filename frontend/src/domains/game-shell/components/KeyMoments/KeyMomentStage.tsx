@@ -41,8 +41,10 @@ import {
   veiledPlanetsForQueue,
 } from "./heroBoardFx";
 import { getPlanetData } from "@/entities/lookup/planets";
-import { signatureRecipe, type SignatureFx } from "./signatureFx";
+import { signatureRecipe, isBattleRecipe, type SignatureFx } from "./signatureFx";
 import type { HeroFxRecipe } from "./heroBoardFx";
+import type { BattleFxRecipe } from "@/domains/battle/battleSignatureStore";
+import { useBattleSignatureFx } from "@/domains/battle/battleSignatureStore";
 import { resolveUnitName } from "../GameEventPanel/eventFormatting";
 import { getRelicData } from "@/entities/lookup/relics";
 import {
@@ -88,15 +90,16 @@ const MICRO_MS = 1200;
 /**
  * Tier B and "Short": the mark stays, the scene around it goes - no dim, no sweep, no shadows,
  * at most {@link MICRO_MS}. Nothing here blocks input; the moment is a notification, not a cut.
+ * Works for both surfaces (map recipes and in-battle ones, RULES.md 64.5).
  */
-function microRecipe(recipe: HeroFxRecipe): HeroFxRecipe {
+function microRecipe<T extends HeroFxRecipe | BattleFxRecipe>(recipe: T): T {
   return {
     ...recipe,
     dim: undefined,
     sweep: undefined,
     shadows: undefined,
     ms: Math.min(recipe.ms, MICRO_MS),
-  };
+  } as T;
 }
 
 const isHero = (id: string) => getLeaderById(id)?.type === "hero";
@@ -651,6 +654,9 @@ export function KeyMomentStage() {
   const [shown, setShown] = useState<"wait" | "on" | "leaving" | "board">("wait");
   const playFx = useHeroFx((s) => s.play);
   const stopFx = useHeroFx((s) => s.stop);
+  // Signatures that resolve in a battle are drawn inside the battle window, not on the map (F2).
+  const playBattleFx = useBattleSignatureFx((s) => s.play);
+  const stopBattleFx = useBattleSignatureFx((s) => s.stop);
 
   useEffect(() => {
     if (!feed || me === undefined) return;
@@ -769,6 +775,19 @@ export function KeyMomentStage() {
   // Efekt na mapie trwa tylko w stanie „board”; zdjęcie (koniec / Skip / nowa gra) czyści warstwę.
   useEffect(() => {
     if (shown !== "board" || !current || !recipe) return;
+    // In-battle signature (F2): the battle window draws it over its own field, not the map.
+    if (isBattleRecipe(recipe)) {
+      playBattleFx({
+        component: current.kind === "signature" ? current.ability : current.kind,
+        recipe,
+        faction: owner?.faction ?? null,
+        color: owner?.color ?? null,
+      });
+      return () => {
+        stopFx();
+        stopBattleFx();
+      };
+    }
     if (current.kind === "hero") {
       playFx({
         heroId: current.leaderId,
@@ -878,7 +897,10 @@ export function KeyMomentStage() {
         })),
       });
     } else return;
-    return () => stopFx();
+    return () => {
+      stopFx();
+      stopBattleFx();
+    };
     // Zależności celowo tylko [shown, current]: jeden start na wejście w „board”.
   }, [shown, current]);
 

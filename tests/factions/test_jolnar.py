@@ -23,6 +23,7 @@ from src.core import (
 )
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
+    ActiveCombat,
     GameState,
     Phase,
     PlayerState,
@@ -131,6 +132,18 @@ def test_hylarim_dodatkowe_trafienia_z_naturalnego_wyniku() -> None:
     assert battle.natural_extra_hits(state, "p1", "space", "flagship", [9, 10, 8]) == 4
     assert battle.natural_extra_hits(state, "p1", "space", "cruiser", [9, 10]) == 0
     assert battle.natural_extra_hits(state, "p2", "space", "flagship", [10]) == 0
+
+
+def test_hylarim_notatka_z_systemem() -> None:
+    """RULES.md 64.5: the extra hits leave a public note naming the combat system."""
+    state = _state()
+    state.active_combat = ActiveCombat(
+        kind="space", position="102", attacker="p1", defender="p2",
+    )
+    assert battle.natural_extra_hits(state, "p1", "space", "flagship", [9]) == 2
+    note = state.ability_notes[-1]
+    assert note["component"] == "units:jolnar_flagship"
+    assert note["position"] == "102"
 
 
 # ------------------------------------------------------------------- Analytical, Brilliant

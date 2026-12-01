@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { getLeaderById } from "@/entities/lookup/leaders";
-import { SIGNATURE_FX, signatureRecipe } from "./signatureFx";
+import { BATTLE_MARKS } from "@/domains/battle/battleSignatureStore";
+import { SIGNATURE_FX, isBattleRecipe, signatureRecipe } from "./signatureFx";
 
 /** A signature must name a real component: `abilities:`, `units:`, `technologies:`, `breakthroughs:`,
  * `promissory_notes:` or a non-hero `leaders:` id. */
@@ -30,7 +31,13 @@ describe("signature FX registry (RULES.md 64.5)", () => {
         if (fx.tier !== "B") return;
         expect(fx.recipe.ms).toBeLessThanOrEqual(MICRO_MAX_MS);
         expect(fx.recipe.dim ?? 0).toBe(0);
-        expect(fx.recipe.sweep).toBeUndefined();
+        expect("sweep" in fx.recipe ? fx.recipe.sweep : undefined).toBeUndefined();
+      });
+
+      it("names a real surface (map tile or battle panel)", () => {
+        if (!isBattleRecipe(fx.recipe)) return;
+        expect(BATTLE_MARKS).toContain(fx.recipe.mark);
+        expect(["self", "foe", "center"]).toContain(fx.recipe.battle.anchor);
       });
     });
   }

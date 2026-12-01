@@ -77,6 +77,11 @@ def test_exotrireme_oferta_po_rundzie(registry: StaticDataRegistry) -> None:
     flow.start_space_combat()
     flow.fight(stop=lambda: flow.has_offer("Exotrireme"))
     assert flow.has_offer("Exotrireme")
+    ships = flow.offer("Exotrireme")["inputs"][0]["options"][:1]
+    flow.accept("Exotrireme", {"ships": [o["value"] for o in ships]})
+    # RULES.md 64.5: the note names the system the ram happened in.
+    notes = [n for n in flow.state()["ability_notes"] if n["component"] == "technologies:exo2"]
+    assert notes and notes[-1]["position"] == source
 
 
 @covers("breakthroughs:sardakkbt")

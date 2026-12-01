@@ -502,13 +502,22 @@ def natural_extra_hits(
     """
     if not rules_hooks.hooks_at(rules_hooks.POINT_COMBAT_NATURAL_EXTRA_HITS, state, player_id):
         return 0
-    return sum(
+    extra = sum(
         rules_hooks.modify(
             rules_hooks.POINT_COMBAT_NATURAL_EXTRA_HITS, state, player_id, 0,
             {"kind": kind, "base_type": base_type, "natural": int(d)},
         )
         for d in dice
     )
+    if extra:
+        # Public note for the faction signature (RULES.md 64.5) - the component that produced the
+        # extra hits (J.N.S. Hylarim) names the combat system. No component id is hardcoded here.
+        combat = state.active_combat
+        ability_notes.note_point(
+            state, player_id, rules_hooks.POINT_COMBAT_NATURAL_EXTRA_HITS,
+            f"{extra} extra hit(s)", position=combat.position if combat else None,
+        )
+    return extra
 
 
 def _roll_entry(

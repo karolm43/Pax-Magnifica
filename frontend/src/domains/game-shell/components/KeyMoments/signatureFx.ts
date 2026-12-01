@@ -12,13 +12,22 @@
  * anything that can fire most rounds. `short` in the settings plays A as B.
  */
 import type { HeroFxRecipe } from "./heroBoardFx";
+import type { BattleFxRecipe } from "@/domains/battle/battleSignatureStore";
 
 export type SignatureTier = "A" | "B";
 
+/** A signature draws either on the map (`HeroFxRecipe`) or over the battle field (F2). */
+export type SignatureRecipe = HeroFxRecipe | BattleFxRecipe;
+
 export type SignatureFx = {
   tier: SignatureTier;
-  recipe: HeroFxRecipe;
+  recipe: SignatureRecipe;
 };
+
+/** True for a recipe that belongs inside the battle window (KeyMomentStage routes it there). */
+export function isBattleRecipe(recipe: SignatureRecipe): recipe is BattleFxRecipe {
+  return "battle" in recipe;
+}
 
 /**
  * Faction signature effects by component id. The guard test compares this map with the table in
@@ -137,6 +146,78 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
         { at: 0, name: "mechStep", gain: 0.5, rate: 0.55 },
         { at: 700, name: "explosionHeavy", gain: 0.45, rate: 0.55 },
         { at: 1600, name: "armorHit", gain: 0.4, rate: 0.7 },
+      ],
+    },
+  },
+  // Mentak - Ambush (start of a space combat: up to 2 cruisers/destroyers roll before the first
+  // round). Played INSIDE the battle window (block F2): cruisers decloak out of an asteroid
+  // shadow at the screen edge and fire first.
+  "abilities:ambush": {
+    tier: "A",
+    recipe: {
+      battle: { anchor: "self" },
+      dim: 0.22,
+      mark: "ambush",
+      tone: "255 140 60",
+      ms: 2600,
+      sounds: [
+        { at: 0, name: "mechPowerDown", gain: 0.4, rate: 0.55, reverse: true },
+        { at: 380, name: "fleetEnter", gain: 0.4, rate: 1.4 },
+        { at: 640, name: "laser", gain: 0.45, rate: 1.3 },
+        { at: 760, name: "laser", gain: 0.4, rate: 1.5 },
+        { at: 900, name: "impact", gain: 0.4, rate: 1.1 },
+      ],
+    },
+  },
+  // Letnev - Munitions Reserves (spend 2 TG at the start of a combat round to re-roll dice). Tier
+  // B: shell casings eject, the chosen dice are reloaded with a mechanical clack and re-thrown.
+  "abilities:munitions": {
+    tier: "B",
+    recipe: {
+      battle: { anchor: "self" },
+      mark: "munitions",
+      tone: "255 190 90",
+      ms: 1200,
+      sounds: [
+        { at: 0, name: "diceClack", gain: 0.45, rate: 1.25 },
+        { at: 260, name: "diceClack", gain: 0.4, rate: 0.95 },
+        { at: 700, name: "diceThrow", gain: 0.4, rate: 1.15 },
+      ],
+    },
+  },
+  // Sardakk N'orr - Exotrireme II (after a combat round: destroy this unit to destroy up to 2
+  // ships). The Exotrireme rams - claws rake the enemy ships and they crumple.
+  "technologies:exo2": {
+    tier: "A",
+    recipe: {
+      battle: { anchor: "foe" },
+      dim: 0.24,
+      mark: "exotrireme",
+      tone: "255 60 50",
+      ms: 2600,
+      sounds: [
+        { at: 0, name: "warSunEnter", gain: 0.3, rate: 1.5 },
+        { at: 520, name: "armorHit", gain: 0.45, rate: 0.9 },
+        { at: 640, name: "armorHit", gain: 0.4, rate: 1.0 },
+        { at: 900, name: "explosion", gain: 0.5, rate: 0.8 },
+        { at: 1120, name: "explosionHeavy", gain: 0.45, rate: 0.7 },
+      ],
+    },
+  },
+  // Jol-Nar - J.N.S. Hylarim (each natural 9/10 on this ship's combat roll produces 2 extra
+  // hits). Tier B: the die flares blue and splits into three lances over Jol-Nar's own fleet.
+  "units:jolnar_flagship": {
+    tier: "B",
+    recipe: {
+      battle: { anchor: "self" },
+      mark: "hylarim",
+      tone: "90 180 255",
+      ms: 1200,
+      sounds: [
+        { at: 0, name: "diceClack", gain: 0.4, rate: 1.1 },
+        { at: 240, name: "sustain", gain: 0.3, rate: 1.7 },
+        { at: 340, name: "laser", gain: 0.3, rate: 1.9 },
+        { at: 420, name: "laser", gain: 0.25, rate: 2.1 },
       ],
     },
   },

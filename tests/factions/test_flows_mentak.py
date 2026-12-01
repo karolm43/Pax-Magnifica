@@ -32,11 +32,14 @@ def _pillage_by_transaction(flow: Flow) -> None:
 @covers("abilities:ambush")
 def test_ambush_na_starcie_walki(registry: StaticDataRegistry) -> None:
     flow = Flow(registry, "mentak")
-    flow.space_combat({"cruiser": 2}, {"destroyer": 2})
+    position = flow.space_combat({"cruiser": 2}, {"destroyer": 2})
     offer = flow.offer("Ambush")
     ships = [o["value"] for o in offer["inputs"][0]["options"]]
     assert len(ships) == 2
     flow.accept("Ambush", {"ships": ships})
+    # RULES.md 64.5: the note names the system, so the signature can find its tile.
+    notes = [n for n in flow.state()["ability_notes"] if n["component"] == "abilities:ambush"]
+    assert notes and notes[-1]["position"] == position
     view = flow.battle()
     assert view["log"][0]["phase"] == "AMBUSH"
     rolled = view["log"][0]["rolls"][view["attacker"]["faction"]]

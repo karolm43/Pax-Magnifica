@@ -81,6 +81,7 @@ import styles from "./BattleOverlay.module.css";
 import { BATTLE_BACKGROUND } from "./BattleVolley";
 import { VolleyLayer } from "./BattleVolley";
 import { AssaultCannonLayer } from "./BattleAssaultCannon";
+import { BattleSignatureFx } from "./BattleSignatureFx";
 
 /** Po starcie strzałów: odpowiedź obrońcy (1,5 s) + lot pocisków, zanim pokażemy straty. */
 const HOLD_TAIL_MS = 3200;
@@ -131,6 +132,11 @@ function Battlefield({
   const { data: me } = useNetworkMe();
   const canAct = (playerId: string) =>
     !me?.network || !me.player_id || me.player_id === playerId;
+  /** ``canAct`` for a combat side named by its faction key (``view.assigning`` etc.). */
+  const canActSide = (side: string) => {
+    const playerId = [view.attacker, view.defender].find((s) => s?.faction === side)?.playerId;
+    return !!playerId && canAct(playerId);
+  };
   const offerActions = useOfferActions();
   const [muted, setMuted] = useState(isBattleMuted);
   useEffect(() => preloadBattleSounds(), []);
@@ -547,7 +553,9 @@ function Battlefield({
           skipEntry={skipEntry}
           retreat={retreatOf(attacker.faction)}
           assigning={
-            view.step === "ASSIGN" && view.assigning === attacker.faction
+            view.step === "ASSIGN" &&
+            view.assigning === attacker.faction &&
+            canActSide(attacker.faction)
           }
           marks={view.assigning === attacker.faction ? marks : {}}
           assignable={(ship) => allowedIds.has(ship.id)}
@@ -577,10 +585,8 @@ function Battlefield({
             return !!playerId && canAct(playerId);
           }}
           onRoll={(side) => void run(() => battleRoll(side))}
-          rollEditable={(side) => {
-            const playerId = [view.attacker, view.defender].find((s) => s?.faction === side)?.playerId;
-            return !!playerId && canAct(playerId);
-          }}
+          rollEditable={canActSide}
+          canDecide={canActSide}
           onAuto={() => setMarks(autoMarks(allowedShips, required, cancels))}
           targetNote={targetNote}
           onClearMarks={() => setMarks({})}
@@ -639,7 +645,9 @@ function Battlefield({
           skipEntry={skipEntry}
           retreat={retreatOf(defender.faction)}
           assigning={
-            view.step === "ASSIGN" && view.assigning === defender.faction
+            view.step === "ASSIGN" &&
+            view.assigning === defender.faction &&
+            canActSide(defender.faction)
           }
           marks={view.assigning === defender.faction ? marks : {}}
           assignable={(ship) => allowedIds.has(ship.id)}
@@ -677,6 +685,11 @@ function Battlefield({
               pool={{ left: pool.left, right: pool.right }}
             />
           ))}
+        {/* Faction signatures that resolve in a battle (RULES.md 64.5, F2). */}
+        <BattleSignatureFx
+          attackerFaction={attacker.faction}
+          defenderFaction={defender.faction}
+        />
       </div>
     </FullscreenWindow>
   );

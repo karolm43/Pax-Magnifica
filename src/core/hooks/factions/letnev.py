@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from src.core import (
+    ability_notes,
     active_effects,
     battle_rerolls,
     cooperative,
@@ -196,8 +197,16 @@ def munitions_reroll(
     state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
 ) -> None:
     reassign_gravleash(state, registry, player_id, str(params.get("gravleash_ship") or ""))
+    dice = _chosen(params.get("dice"))
     battle_rerolls.reroll_combat_dice(
-        state, player_id, _chosen(params.get("dice")), "munitions", "Munitions Reserves"
+        state, player_id, dice, "munitions", "Munitions Reserves"
+    )
+    # Public note for the faction signature (RULES.md 64.5): the re-thrown dice happen in the
+    # combat system the player is fighting in.
+    combat = state.active_combat
+    ability_notes.note(
+        state, player_id, MUNITIONS_PAID, f"{len(dice)} dice re-rolled",
+        position=combat.position if combat else None,
     )
     active_effects.remove_by_key(state, MUNITIONS_PAID, owner=player_id)  # raz na rundę
 

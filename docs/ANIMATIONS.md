@@ -33,10 +33,10 @@ What lives here:
 | **titans** | sleeping giants under planets | **Awaken** (ability) · A | Sleeper rune on the planet cracks, the ground heaves (small quake), a Hel-Titan PDS rises out of a fissure with pink magma light. | Terragenesis: a dormant rune is etched into the planet (B); Ouranos replacing a PDS (A, bigger rise) | ability note | F1b |
 | **mahact** | gene-sorcerers who steal will | **Edict** (ability: take a rival command token after winning combat) · A | A crimson gene-helix whips from the combat system to the loser's command sheet, rips one token out and drags it into the Mahact fleet pool. | Starlancer mech ends a rival's turn: chain links lock the activated system (A); Imperia commander use: faint crown glyph (B) | ability note | F1b |
 | **yin** | zealot clone brotherhood | **Indoctrination** (ability, ground combat) · A | In the ground combat the chosen enemy infantry is bathed in a white halo, its colour bleeds to Yin, a soft choral hum. Moyin's Ashes variant = halo turns into a mech. | Devotion: a cruiser/destroyer sacrifices itself, white lance to the target (B); Van Hauge destroyed → white implosion wipes the system (A, rare) | ability note | F1b |
-| **mentak** | pirates and raiders | **Ambush** (ability, start of space combat) · A in battle | Cruisers/destroyers decloak from an asteroid-shadow shimmer at the screen edge and fire first. | Pillage: a grappling hook snatches a coin from the victim's panel to Mentak's (B, HUD); Salvage Operations: wreck re-floated as a Mentak ship (B) | ability note | F2 |
-| **letnev** | heavy armoured baronial navy | **Munitions Reserves** (spend 2 TG, re-roll) · B in battle | Shell casings eject, the chosen dice are reloaded with a mechanical clack and re-thrown. | Arc Secundus: welding-spark repair at each round start (B); its arrival shatters planetary shields in the system (B) | ability note | F2 |
-| **sardakk** | relentless insectoid warriors | **Exotrireme II** (sacrifice after a combat round, destroy up to 2 ships) · A in battle | The Exotrireme rams: claw-slash streak, both targets crumple, heavy quake. | Valkyrie Exoskeleton: after sustaining, a counter-claw hits a ground force (B); Unrelenting stays passive (no FX) | ability note | F2 |
-| **jolnar** | arrogant genius scientists | **J.N.S. Hylarim** (9–10 → 2 extra hits) · B in battle | A natural 9/10 die flashes blue, splits into a triple lance. | E-Res Siphons: a blue data stream from the activated system to the Jol-Nar home with "+4" (B); Brilliant/Analytical research: holo-lattice ring on the tech (B) | ability note | F2 |
+| **mentak** | pirates and raiders | **Ambush** (ability, start of space combat) · A in battle | Cruisers/destroyers decloak from an asteroid-shadow shimmer at the screen edge and fire first. | Pillage: a grappling hook snatches a coin from the victim's panel to Mentak's (B, HUD); Salvage Operations: wreck re-floated as a Mentak ship (B) | ability note | F2a |
+| **letnev** | heavy armoured baronial navy | **Munitions Reserves** (spend 2 TG, re-roll) · B in battle | Shell casings eject, the chosen dice are reloaded with a mechanical clack and re-thrown. | Arc Secundus: welding-spark repair at each round start (B); its arrival shatters planetary shields in the system (B) | ability note | F2a |
+| **sardakk** | relentless insectoid warriors | **Exotrireme II** (sacrifice after a combat round, destroy up to 2 ships) · A in battle | The Exotrireme rams: claw-slash streak, both targets crumple, heavy quake. | Valkyrie Exoskeleton: after sustaining, a counter-claw hits a ground force (B); Unrelenting stays passive (no FX) | ability note | F2a |
+| **jolnar** | arrogant genius scientists | **J.N.S. Hylarim** (9–10 → 2 extra hits) · B in battle | A natural 9/10 die flashes blue, splits into a triple lance. | E-Res Siphons: a blue data stream from the activated system to the Jol-Nar home with "+4" (B); Brilliant/Analytical research: holo-lattice ring on the tech (B) | ability note | F2a |
 | **nekro** | virus that steals technology | **Technological Singularity** (gain tech when an opponent's unit dies) · B in battle | The destroyed unit dissolves into a red data stream that flows to the Nekro panel; the tech chip glitches in. | Valefar Assimilator X/Y: an X/Y glyph is branded onto the victim's faction tech (A-short); Propagation: glitchy "+3 CC" (B) | ability note | F2 |
 | **cabal** | ravenous rift devourers | **Devour** (capture destroyed units) · B in battle | Destroyed enemy units are pulled into a red maw instead of exploding, shrink and vanish towards the Cabal sheet. | Vortex (ACTION, capture an adjacent unit): a tendril reaches from the dock system and snatches it (A); Dimensional Tear: permanent slow rift swirl under the dock (ambient) | ability note | F2 |
 | **nomad** | wandering station, many agents | **The Thundarian** (agent: rewind the combat round) · A in battle | Time-ripple over the combat, dice fly back up into the hands, the round counter spins back. | Field Marshal Mercer relocates ground forces (B); Memoria flagship adjacency link to its mechs (hover-only) | ability note | F2 |
@@ -59,15 +59,17 @@ What lives here:
 | **ralnel** | paranoid corporate consortium | existing Survival Instinct, Miniaturization, Last Dispatch | — | Nanomachines repair: nano-sparks on damaged units (B) | ability note | F5 |
 | **naaz** | mech-loving archaeologist alliance | **Eidolon flip** (mech becomes a ship in space combat) · B in battle | The mech folds into its Z-Grav space form with a mechanical unfold and thruster ignition. | Fabrication (ACTION): two relic fragments fuse in a forge glow before the relic reveal (A) | ability note / ACTION | F5 |
 
-Order of blocks: **F1a** Muaat, Sol, L1Z1X · **F1b** Titans, Mahact, Yin · **F2** combat (Mentak,
-Letnev, Sardakk, Jol-Nar, Nekro, Cabal, Nomad, Argent) · **F3** movement/board (Creuss, Naalu, Yssaril,
-Saar, Arborec, Winnu) · **F4** economy/politics (Hacan, Xxcha, Keleres, Firmament) · **F5** extras for
-factions that already have board effects (Obsidian, Empyrean, Bastion, Deepwrought, Crimson, Ral Nel,
-Naaz). Existing generic moments (not faction): The Fracture, breakthrough, Custodians removed, Stellar
-Converter, phase/round sweep, "Your turn"; all 33 heroes already have a board recipe.
+Order of blocks: **F1a** Muaat, Sol, L1Z1X · **F1b** Titans, Mahact, Yin · **F2a** Mentak, Letnev,
+Sardakk, Jol-Nar · **F2b** Nekro, Cabal, Nomad, Argent (all eight combat signatures are drawn inside
+the battle window) · **F3** movement/board (Creuss, Naalu, Yssaril, Saar, Arborec, Winnu) ·
+**F4** economy/politics (Hacan, Xxcha, Keleres, Firmament) · **F5** extras for factions that already
+have board effects (Obsidian, Empyrean, Bastion, Deepwrought, Crimson, Ral Nel, Naaz). Existing generic
+moments (not faction): The Fracture, breakthrough, Custodians removed, Stellar Converter, phase/round
+sweep, "Your turn"; all 33 heroes already have a board recipe.
 
 **Status**: F1a and F1b done - `abilities:star_forge`, `abilities:orbital_drop`,
-`abilities:assimilate`, `abilities:awaken`, `abilities:edict`, `abilities:indoctrination`
+`abilities:assimilate`, `abilities:awaken`, `abilities:edict`, `abilities:indoctrination`; F2a done -
+`abilities:ambush`, `abilities:munitions`, `technologies:exo2`, `units:jolnar_flagship`
 (see `PROGRESS.md`). Everything below still planned.
 
 ## 2. App-wide animation audit
@@ -124,7 +126,7 @@ Rows marked "?" need a look before deciding.
 
 ## 4. Handoff — start here in a new session
 
-**State (2026-12-01).** Blocks A1, F0, F1a and F1b are in `main`:
+**State (2026-12-01).** Blocks A1, F0, F1a, F1b and F2a are in `main`:
 
 | Commit | Block | What it added |
 |---|---|---|
@@ -132,8 +134,9 @@ Rows marked "?" need a look before deciding.
 | `8a29b2d2` | F0 | `MOMENT_HANDLERS` table in `KeyMoments/keyMoments.ts`, `SIGNATURE_FX` registry (`KeyMoments/signatureFx.ts`), optional `position` on `ability_used` notes, RULES.md 64.5, guard `tests/test_signature_fx_guard.py` |
 | `7ef2295a` | F1a | `abilities:star_forge`, `abilities:orbital_drop`, `abilities:assimilate` |
 | `e46cb00f` | F1b | `abilities:awaken`, `abilities:edict`, `abilities:indoctrination` |
+| _(see `git log`)_ | F2a | in-battle layer (`battle/BattleSignatureFx` + `battleSignatureStore.ts`, mounted in `BattleOverlay`), `abilities:ambush`, `abilities:munitions`, `technologies:exo2`, `units:jolnar_flagship` |
 
-6 of 33 factions have a signature; the rest of the game already had its own animations and did not
+10 of 33 factions have a signature; the rest of the game already had its own animations and did not
 change. Every block that touches the backend needs a **server restart** (state lives in memory).
 
 **Read first**, in this order: `AGENTS.md`, this file (section 1 = the plan), `docs/rules/R64.md`
@@ -148,27 +151,35 @@ change. Every block that touches the backend needs a **server restart** (state l
    accepted offers do NOT write a note, so they add their own — see `titans.awaken`,
    `muaat.resolve_star_forge`, `sol.orbital_drop`.
 2. **Row in RULES.md 64.5**: component id, faction, tier, one-line effect.
-3. **Entry in `SIGNATURE_FX`**: `tier` + a `HeroFxRecipe` (`dim`/`sweep` only for tier A). Tier B is
+3. **Entry in `SIGNATURE_FX`**: `tier` + a recipe (`dim`/`sweep` only for tier A). Tier B is
    ≤ 1200 ms, no dim, never blocks (the stage strips those anyway); use it for anything that can fire
-   most rounds.
-4. **Draw the mark**: add the name to `FxMark` (`KeyMoments/heroBoardFx.ts`), a component + `DRAW`
-   entry in `layers/HeroFxMarks.tsx`, styles in `HeroFxMarks.module.css`, and the name to
-   `layers/signatureMarks.test.tsx`.
+   most rounds. Two surfaces: a map recipe (`HeroFxRecipe`: `target`, `mark`, `area`...) and — since
+   F2 — a battle recipe (`BattleFxRecipe`: `battle: { anchor }`, `mark` from `BATTLE_MARKS`), drawn by
+   `battle/BattleSignatureFx` over the battle field. `isBattleRecipe()` decides the routing.
+4. **Draw the mark**: map marks — the name in `FxMark` (`KeyMoments/heroBoardFx.ts`), a component +
+   `DRAW` entry in `layers/HeroFxMarks.tsx`, styles in `HeroFxMarks.module.css`, and the name to
+   `layers/signatureMarks.test.tsx`. Battle marks — the name in `BATTLE_MARKS`
+   (`battle/battleSignatureStore.ts`), a component + `DRAW` entry in `battle/BattleSignatureFx.tsx`,
+   styles in `BattleSignatureFx.module.css` (with the reduced-motion block).
 5. **Test**: the faction flow test asserts the note names the system (`tests/factions/test_flows_*`);
-   `signatureFx.test.ts` (tier, duration, micro rules) and `test_signature_fx_guard.py` (table ↔
-   registry) cover the rest.
+   `signatureFx.test.ts` (tier, duration, micro rules, surface) and `test_signature_fx_guard.py`
+   (table ↔ registry) cover the rest; `BattleSignatureFx.test.tsx` renders every battle mark.
 6. **QA + docs + commit** (below).
 
-**Hard rules learned in F1:**
+**Hard rules learned in F1/F2:**
 
 - Do **not** route accepted offers through `_run_visible` in `triggers.py`. It looks tempting (those
   offers leave no note), but it changes a core trigger path inside a presentation block and can
-  duplicate notes of hooks that write their own. An effect that needs a note writes one itself.
+  duplicate notes of hooks that write their own. An effect that needs a note writes one itself
+  (`munitions_reroll`, `exotrireme`) or a central point notes generically (`battle.natural_extra_hits`
+  calls `ability_notes.note_point`, so no component id is hardcoded in the engine).
 - No new image or sound assets (user decision): only `HeroFxRecipe`, unit sprites, `battleSound`
   samples and CSS/SVG drawings.
 - Hidden information never triggers a signature (RULES.md 64.1). A note may say "took a card", never
   which card.
 - A board effect must be checked on a rotated board (`rotateBoardToSeat`): positions come from tiles.
+- A battle signature never anchors to a tile: `BattleOverlay` is opaque and covers the map, so the
+  mark goes to a fleet panel (`self`/`foe`) or the middle (`center`).
 - One block = code + tests + a `docs/PROGRESS.md` section + commit. Specific files only, no
   `git add .`, no push.
 
@@ -176,24 +187,26 @@ change. Every block that touches the backend needs a **server restart** (state l
 
 ```bash
 uv run ruff check <changed> && uv run mypy <changed>
-uv run pytest -q -n auto --ignore=tests/engine        # ~100 s, 6043 passed at F1b
+uv run pytest -q -n auto --ignore=tests/engine        # ~105 s, 6044 passed at F2a
 cd frontend && npx tsc --noEmit -p tsconfig.app.json
 npx eslint <changed>
-npx vitest --run                                      # ~40 s, 912 passed at F1b
+npx vitest --run                                      # ~40 s, 946 passed at F2a
 ```
 
-**Next blocks** (details in section 1): **F2** combat — 8 factions, split in two; a marker would be
-hidden behind `BattleOverlay`, so decide first whether to raise the FX layer above the overlay
-(recommended, cheap) or draw inside the battle window. **F3** movement/board — Creuss is the heavy one
-(it touches `useMapFlightAnimation`). **F4** economy/politics — needs new fact handlers
-(`promissory_traded`, `plot_placed`, `laws_blanked`). **F5** extras for factions that already have
-board effects. **A2/A3** gaps and ugly animations — blocked until the audit table in this file gets the
-user's marks.
+**Next blocks** (details in section 1): **F2b** combat, second half — Nekro (`abilities:technological_singularity`),
+Cabal (`abilities:devour`), Nomad (`leaders:nomadagentthundarian`), Argent (`abilities:raid_formation`);
+all four already write a note, three of them lack `position=` (see `PROGRESS.md` F2a for the pattern) and
+their marks go into `BATTLE_MARKS`. **F3** movement/board — Creuss is the heavy one (it touches
+`useMapFlightAnimation`). **F4** economy/politics — needs new fact handlers (`promissory_traded`,
+`plot_placed`, `laws_blanked`). **F5** extras for factions that already have board effects. **A2/A3**
+gaps and ugly animations — blocked until the audit table in this file gets the user's marks.
 
 **Open decisions**
 
-1. F2: raise the signature layer above the battle overlay (recommended) or render inside it?
-2. Repeated abilities (Ambush, Munitions, Raid Formation, Mitosis, Pillage…): tier A as planned, or
-   drop to tier B if they feel noisy?
-3. Manual look at F1a/F1b in a real game is still owed (duration and strength of the six effects).
+1. ~~F2: raise the signature layer above the battle overlay or render inside it?~~ **Decided
+   (2026-12-01): inside the battle window** — `BattleSignatureFx` inside `BattleOverlay`'s `.field`,
+   anchored to the fleet panels. Implemented in F2a; F2b reuses it.
+2. Repeated abilities (Ambush, Munitions, Raid Formation, Mitosis, Pillage…): **decided** — keep the
+   plan's tiers (Ambush A, Munitions/Raid Formation B).
+3. Manual look at F1a/F1b (and now F2a) in a real game is still owed (duration and strength).
 4. Section 2 (app-wide audit) still needs the user's OK / ugly / missing marks.

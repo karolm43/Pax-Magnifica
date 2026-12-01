@@ -17,12 +17,16 @@ def registry() -> StaticDataRegistry:
 def test_munitions_oferta_i_przerzut_sam_wyskakuje(registry: StaticDataRegistry) -> None:
     flow = Flow(registry, "letnev")
     flow.player(lambda p: p.update(trade_goods=4))
-    flow.space_combat({"dreadnought": 2}, {"cruiser": 2})
+    position = flow.space_combat({"dreadnought": 2}, {"cruiser": 2})
     assert flow.has_offer("Munitions")
     flow.accept("Munitions")
     flow.decline_all()
     flow.fight(stop=lambda: f"{flow.me}:munitions" in flow.available())
     assert f"{flow.me}:munitions" in flow.available()
+    flow.use("ability", "munitions", {"dice": ["0:0"]})
+    # RULES.md 64.5: the note names the system, so the signature can find its tile.
+    notes = [n for n in flow.state()["ability_notes"] if n["component"] == "abilities:munitions"]
+    assert notes and notes[-1]["position"] == position
 
 
 @covers("leaders:letnevagent")
