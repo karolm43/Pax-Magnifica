@@ -136,7 +136,7 @@ Rows marked "?" need a look before deciding.
 | `7ef2295a` | F1a | `abilities:star_forge`, `abilities:orbital_drop`, `abilities:assimilate` |
 | `e46cb00f` | F1b | `abilities:awaken`, `abilities:edict`, `abilities:indoctrination` |
 | `873d431b` | F2a | in-battle layer (`battle/BattleSignatureFx` + `battleSignatureStore.ts`, mounted in `BattleOverlay`), `abilities:ambush`, `abilities:munitions`, `technologies:exo2`, `units:jolnar_flagship` |
-| _(see `git log`)_ | F2b | four more battle marks (`singularity`, `devourmaw`, `rewind`, `raid`), `abilities:technological_singularity`, `abilities:devour`, `leaders:nomadagentthundarian`, `abilities:raid_formation` |
+| `a40b0b95` | F2b | four more battle marks (`singularity`, `devourmaw`, `rewind`, `raid`), `abilities:technological_singularity`, `abilities:devour`, `leaders:nomadagentthundarian`, `abilities:raid_formation` |
 
 14 of 33 factions have a signature; the rest of the game already had its own animations and did not
 change. Every block that touches the backend needs a **server restart** (state lives in memory).
