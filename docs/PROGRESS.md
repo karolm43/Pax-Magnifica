@@ -461,10 +461,11 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
   list: 42/739 in the siege sample, 23/739 in a 2-round mixed game. This measures which faction
   abilities/techs/leaders/PNs random play actually executes; correctness stays with the faction
   and flow tests.
-- New finding (open ⚠️ ASSUMPTION): `seed=2/siege` stalls in a Puppets on a String bonus action when
-  the player has no legal action; the only candidate is `turn_pass`, which `core` rejects ("you
-  cannot pass during it"). Needs a rules decision (auto-skip the bonus action or allow a pass when
-  nothing is legal) - no `core` change made.
+- New finding, fixed (user decision 2026-12-01): `seed=2/siege` stalled in a Puppets on a String
+  bonus action with no legal action. A puppeteered player who has played their strategy card may now
+  pass as the bonus action: `turn_flow.pass_turn` closes the window without a second `PLAYER_PASSED`
+  event and marks the pass as the bonus action, so `end_turn` finishes the bonus
+  (`tests/test_turn_flow.py`, R31.md 31.2). The siege replay now runs.
 - Tests: `test_siege_state_adds_a_bombardment_fleet`, `test_faction_is_forced_into_one_seat`
   (`test_fuzz_probes.py`, 12 tests).
 - Docs: `docs/bot/FUZZER.md` - siege scenario, `--faction`/`--components`, measured coverage and
@@ -488,6 +489,17 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
   duplicated canonical source list (a `["base", "pok", …]` / `new Set([…])` literal outside
   `officialSources.ts`) and pins `OFFICIAL_SOURCES` to `assets/enabled_sources.json`, so a
   new Codex is picked up in one place.
+
+## QA ratchets: actor floor + sweep, ruling assertions & per-ruling debt (2026-12-01)
+
+- `tests/test_actor_guard.py`: the mutating-route floor is now the real 157 (was a stale 95),
+  and a black-box sweep posts to every `get_actor` route as a non-seated `intruder` and fails
+  on any 2xx success or 500 — an outsider can never mutate state or crash the server.
+- `tests/test_ruling_coverage.py`: `@ruling` tests must contain a direct assertion (two
+  delegating wrappers grandfathered in `tests/rulings_assert_baseline.json`); `na` statuses
+  must carry a non-empty reason and any `test` ref must resolve; the general debt is now
+  tracked per ruling (`rulings_debt.json` gains `pending_rulings: 947`), so auditing part of a
+  file finally moves the needle instead of whole-file counting.
 
 ## Audit section 4 - rules engine hardening (2026-12-01)
 

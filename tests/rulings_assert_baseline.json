@@ -1,0 +1,7 @@
+{
+  "_opis": "Known @ruling tests that contain no direct assertion and instead delegate to an aliased helper test (grandfathered as of 2026-12-01). New @ruling tests must assert directly (tests/test_ruling_coverage.py).",
+  "delegates": [
+    "tests.rulings_general.test_rulings_r_move_fracture::test_ground_forces_land_during_the_invasion_step",
+    "tests.rulings_general.test_rulings_r_move_fracture::test_alraith_ix_ianovar_places_ingress_as_if_rolled"
+  ]
+}

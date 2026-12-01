@@ -15,9 +15,13 @@ from typing import Any
 import pytest
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
 
-from src.api.actor import get_actor, public_join, require_host, require_lobby_party
+from src.api.actor import ACTOR_HEADER, get_actor, public_join, require_host, require_lobby_party
 from src.api.app import create_app
+from src.core.event_store import EventStore
+from src.core.game_state import GameState, Phase, PlayerState
+from src.core.registry import StaticDataRegistry
 
 _MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
 
@@ -84,4 +88,41 @@ def test_actor_parameter_is_used(route: APIRoute) -> None:
 
 
 def test_guard_sees_many_routes() -> None:
-    assert len(_ROUTES) >= 95
+    assert len(_ROUTES) >= 157
+
+
+def test_no_route_lets_an_outsider_mutate(registry: StaticDataRegistry) -> None:
+    """Black-box sweep: a non-seated actor never succeeds nor crashes a mutating route.
+
+    Every mutating route guarded by ``get_actor`` is hit once with ``X-Actor-Id: intruder``
+    (a player id that has no seat) and an empty JSON body, on a real two-player game. The
+    actor check must reject the outsider (403); a route may also 422 on the empty body
+    before it reaches the check. What it may NEVER do is return a 2xx success (an
+    unguarded mutation) or a 500 (a crash) — those are the holes this test exists to catch.
+    """
+    state = GameState(
+        round_number=2,
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        speaker_id="p2",
+        players={
+            "p1": PlayerState(player_id="p1", faction="arborec", color="green"),
+            "p2": PlayerState(player_id="p2", faction="sol", color="blue"),
+        },
+    )
+    app = create_app(registry=registry, store=EventStore(":memory:"), initial_state=state)
+    client = TestClient(app)
+    offenders: list[str] = []
+    for route in _ROUTES:
+        if get_actor not in list(_calls(route.dependant)):
+            continue
+        method = sorted(route.methods or ())[0]
+        # Path params become a literal segment (e.g. "/lobby/kick/{member_id}" ->
+        # "/lobby/kick/X_member_id"), so the request still matches the route.
+        path = route.path.replace("{", "X_").replace("}", "")
+        response = client.request(method, path, headers={ACTOR_HEADER: "intruder"}, json={})
+        if 200 <= response.status_code < 300 or response.status_code == 500:
+            offenders.append(f"{method} {route.path} -> {response.status_code}")
+    assert not offenders, (
+        "Outsider (non-seated actor) reached a mutating route:\n" + "\n".join(offenders)
+    )

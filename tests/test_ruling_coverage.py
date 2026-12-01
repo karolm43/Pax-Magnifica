@@ -21,9 +21,13 @@ po wprowadzeniu strażnika, od razu wymaga testów rulingów swojej sekcji. Stat
 
 from __future__ import annotations
 
+import ast
 import importlib
+import inspect
 import json
 import pkgutil
+import textwrap
+from collections.abc import Callable
 from pathlib import Path
 
 from src.core import faction_support, rules_hooks
@@ -40,6 +44,7 @@ from tests.rulings import (
 TESTS_DIR = Path(__file__).resolve().parent
 STATUS_FILE = TESTS_DIR / "rulings_status.json"
 DEBT_FILE = TESTS_DIR / "rulings_debt.json"
+ASSERT_BASELINE_FILE = TESTS_DIR / "rulings_assert_baseline.json"
 
 # Rozmiar długu ogólnego przy wprowadzeniu strażnika (2026-11-17): zmniejszaj przy każdym audycie.
 GENERAL_DEBT_LIMIT = 87
@@ -210,3 +215,117 @@ def test_dlug_ogolny_bez_przeaudytowanych_wpisow(registry: StaticDataRegistry) -
         "Przeaudytowane - usuń z tests/rulings_debt.json i zmniejsz GENERAL_DEBT_LIMIT:\n"
         + "\n".join(done)
     )
+
+
+# ============================================ ratchets: per-ruling pending, assertions, `na`
+
+
+def pending_rulings_limit() -> int:
+    """Baseline of still-uncovered rulings inside the debt entries (may only shrink)."""
+    raw = json.loads(DEBT_FILE.read_text(encoding="utf-8"))
+    return int(raw["pending_rulings"])
+
+
+def _pending_rulings(
+    registry: StaticDataRegistry, marks: dict[str, list[str]], table: dict[str, dict[str, object]]
+) -> int:
+    """Number of rulings in debt entries that have neither a test nor a status."""
+    debt = frozenset(general_debt())
+    covered = rules_hooks.covered_components()
+    pending = 0
+    for stem in general_files():
+        for ruling_id in general_contract(registry, stem, covered):
+            if ruling_id in marks or _status_for(ruling_id, table):
+                continue
+            if not _in_debt(ruling_id, debt):
+                continue
+            pending += 1
+    return pending
+
+
+def test_dlug_ogolny_pending_tylko_maleje(registry: StaticDataRegistry) -> None:
+    """Per-ruling pending count (not whole files): auditing part of a file moves the needle."""
+    pending = _pending_rulings(registry, marked_ids(), statuses())
+    assert pending <= pending_rulings_limit(), (
+        f"Pending rulings grew: {pending} > {pending_rulings_limit()} "
+        "(auditing rulings must lower the total, not raise it)"
+    )
+
+
+def assertion_baseline() -> frozenset[str]:
+    """Known ``@ruling`` tests that delegate their assertions to an aliased helper."""
+    raw = json.loads(ASSERT_BASELINE_FILE.read_text(encoding="utf-8"))
+    return frozenset(raw["delegates"])
+
+
+def ruling_tests() -> dict[str, Callable[..., object]]:
+    """``{module::name: function}`` of every pytest test marked with ``@ruling``."""
+    found: dict[str, Callable[..., object]] = {}
+    for path in sorted(TESTS_DIR.rglob("test_*.py")):
+        if "@ruling(" not in path.read_text(encoding="utf-8"):
+            continue
+        module_name = ".".join(path.relative_to(TESTS_DIR.parent).with_suffix("").parts)
+        module = importlib.import_module(module_name)
+        for name, value in vars(module).items():
+            if not name.startswith("test") or not getattr(value, RULING_ATTR, ()):
+                continue
+            if inspect.isfunction(value):
+                found[f"{module_name}::{name}"] = value
+    return found
+
+
+def _has_assertion(fn: Callable[..., object]) -> bool:
+    """Whether a test function asserts directly (``assert`` or ``pytest.raises``)."""
+    try:
+        tree = ast.parse(textwrap.dedent(inspect.getsource(fn)))
+    except (OSError, TypeError):
+        return True  # source not available (compiled/builtin) — give it the benefit of the doubt
+    body = tree.body[0]
+    for node in ast.walk(body):
+        if isinstance(node, ast.Assert):
+            return True
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            if node.func.attr == "raises":
+                return True
+    return False
+
+
+def test_ruling_ma_assertion() -> None:
+    """A ``@ruling`` tag is not proof: the test must assert something directly."""
+    baseline = assertion_baseline()
+    offenders = [
+        name for name, fn in ruling_tests().items()
+        if name not in baseline and not _has_assertion(fn)
+    ]
+    assert not offenders, (
+        "@ruling tests without a direct assertion (add an assert/pytest.raises, or move the "
+        "test to tests/rulings_assert_baseline.json only if it delegates):\n" + "\n".join(offenders)
+    )
+
+
+def _test_ref_exists(ref: str) -> bool:
+    """Whether ``"module::name"`` resolves to an actual test function."""
+    module_name, _, name = ref.partition("::")
+    if not module_name or not name:
+        return False
+    try:
+        module = importlib.import_module(module_name)
+    except ImportError:
+        return False
+    return callable(getattr(module, name, None))
+
+
+def test_na_statusy_maja_powod() -> None:
+    """Every ``na`` status carries a non-empty reason; an optional ``test`` ref must resolve."""
+    problems: list[str] = []
+    for key, entry in statuses().items():
+        if "na" not in entry:
+            continue
+        reason = entry.get("na")
+        if not isinstance(reason, str) or not reason.strip():
+            problems.append(f"{key}: 'na' must be a non-empty reason string")
+            continue
+        test_ref = entry.get("test")
+        if test_ref is not None and not _test_ref_exists(str(test_ref)):
+            problems.append(f"{key}: test ref {test_ref!r} does not resolve to a test function")
+    assert not problems, "\n".join(problems)

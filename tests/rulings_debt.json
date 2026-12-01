@@ -1,5 +1,5 @@
 {
-  "_opis": "C_/R_ ruling audit debt as of when the guard was introduced (2026-11-17, tests/test_ruling_coverage.py). Entry 'R_<topic>' / 'C_<type>' = whole file, 'C_<type>/<section>' = one card section. The list may ONLY shrink: after an audit remove the entry and lower GENERAL_DEBT_LIMIT.",
+  "_opis": "C_/R_ ruling audit debt as of when the guard was introduced (2026-11-17, tests/test_ruling_coverage.py). Entry 'R_<topic>' / 'C_<type>' = whole file, 'C_<type>/<section>' = one card section. The list may ONLY shrink: after an audit remove the entry and lower GENERAL_DEBT_LIMIT. 'pending_rulings' = the number of still-uncovered rulings inside the debt entries (per-ruling ratchet, may only shrink).",
   "debt": [
     "R_action_phase",
     "R_active_player",
@@ -88,5 +88,6 @@
     "R_victory_points",
     "R_wormhole_nexus",
     "R_wormholes"
-  ]
+  ],
+  "pending_rulings": 947
 }
