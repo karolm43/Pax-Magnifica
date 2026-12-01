@@ -46,11 +46,20 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from src.core import actor, faction_support, limits, reaction_prefs, timing
+from src.core import (
+    actor,
+    command_tokens,
+    faction_support,
+    limits,
+    reaction_prefs,
+    rules_hooks,
+    timing,
+)
 from src.core.actor import ActorError
 from src.core.game_state import GameState, Phase
 from src.core.map_string import random_map_string
 from src.core.registry import StaticDataRegistry
+from src.core.unit_catalog import is_space_unit
 from src.engine import actions as act
 from src.engine import actions_tactical as tac
 from src.engine.actions import ACTION_KINDS, Action, apply_and_settle
@@ -68,14 +77,14 @@ FUZZ_NOT_YET_COVERED: dict[str, str] = {
     "round_next": "only an agenda without steps (God-Mode state) - test_actions_parity",
     "discard_excess": "hand limit 7 is rarely exceeded in a few rounds - test_actions_parity",
     # Manual openers of a step: core's ``auto_open_step`` opens it on ``TacticalNext``.
-    "battle_start": "combat opens on TacticalNext; the manual opener is for a blocked step",
+    "battle_start": "seen in --scenario siege; auto_open_step normally opens combat",
     "invasion_begin": "invasion opens on TacticalNext; the manual opener is for a blocked step",
     "exploration_draw": "the first card is drawn automatically; the action is the manual fallback",
     "exploration_choose": "needs several candidate cards (extra draw or a multi-trait planet)",
     # Rare board situations - a targeted scenario (units on the board) has to force them.
-    "invasion_bombard": "needs BOMBARDMENT ships over a defended planet - rare in a random sample",
-    "invasion_bombard_assign": "as invasion_bombard",
-    "invasion_defense_fire": "needs a PDS on the invaded planet",
+    "invasion_bombard": "seen in --scenario siege; needs BOMBARDMENT ships over a defended planet",
+    "invasion_bombard_assign": "seen in --scenario siege (assignment after bombardment hits)",
+    "invasion_defense_fire": "needs a PDS on the invaded planet (siege defends only home)",
     "invasion_defense_assign": "as invasion_defense_fire",
     "invasion_defense_pass": "as invasion_defense_fire",
     "invasion_custodians": "needs the Custodians token and a landing on Mecatol Rex",
@@ -113,6 +122,7 @@ class Scenario:
     humans: float = 0.0  # probability that a seat has control_type HUMAN
     favor: frozenset[str] = frozenset()  # kinds tried before others (with randomness)
     disfavor: frozenset[str] = frozenset()  # kinds tried last (with randomness)
+    siege: bool = False  # give every player a bombardment fleet + a defended home planet
 
 
 SCENARIOS: dict[str, Scenario] = {
@@ -125,6 +135,9 @@ SCENARIOS: dict[str, Scenario] = {
         "agenda", custodians_removed=1.0, favor=_AGENDA | _COMBAT, disfavor=_PASSIVE
     ),
     "cards": Scenario("cards", favor=_CARDS | _COMBAT, disfavor=frozenset({"turn_pass"})),
+    "siege": Scenario(
+        "siege", rounds=6, custodians_removed=0.0, favor=_COMBAT, disfavor=_PASSIVE, siege=True
+    ),
     "late": Scenario(
         "late", rounds=12, until_vp=10, custodians_removed=1.0, favor=_COMBAT | _AGENDA | _CARDS,
         disfavor=_PASSIVE,
@@ -193,6 +206,94 @@ def scenario_policy(
     return policy
 
 
+# --- Siege scenario / component usage counters -----------------------------------------------
+
+_SIEGE_SPACE = {"dreadnought": 1, "carrier": 1, "fighter": 2}
+_SIEGE_GROUND = {"infantry": 2, "pds": 1}
+
+
+def _siege_state(state: GameState) -> GameState:
+    """``--scenario siege``: every player gets a bombardment fleet and a defended home planet.
+
+    Adds a dreadnought, a carrier and fighters to the home system plus infantry and a PDS on the
+    home planet, and moves command tokens from reinforcements into the fleet pool so the home
+    system stays legal. Bots then activate each other's systems and bombard/invade them.
+    """
+    for pid, player in state.players.items():
+        home = player.home_position
+        system = state.systems.get(home or "")
+        if system is None:
+            continue
+        space = system.space_units.setdefault(pid, {})
+        for base_type, count in _SIEGE_SPACE.items():
+            space[base_type] = space.get(base_type, 0) + count
+        planets = sorted(planet for planet, owner in system.planet_owners.items() if owner == pid)
+        if planets:
+            ground = system.planet_units.setdefault(planets[0], {}).setdefault(pid, {})
+            for base_type, count in _SIEGE_GROUND.items():
+                ground[base_type] = ground.get(base_type, 0) + count
+        ships = sum(
+            count
+            for base_type, count in space.items()
+            if base_type != "fighter" and is_space_unit(base_type)
+        )
+        deficit = max(0, ships - player.fleet_cc)
+        if deficit:
+            available = command_tokens.reinforcements(state, pid)
+            if available:
+                command_tokens.gain_from_reinforcements(
+                    state, pid, {"fleet": min(deficit, available)}
+                )
+    return state
+
+
+_USAGE: Counter[str] = Counter()
+_USAGE_INSTALLED = False
+
+
+def install_usage_counters() -> None:
+    """``--components``: count every executed effect and every fired hook (test-only).
+
+    ``effect_for`` returns a counting wrapper (callers that only compare with ``None`` stay
+    free), and every ``Hook.fn`` is wrapped in place. Installed once per process.
+    """
+    global _USAGE_INSTALLED
+    if _USAGE_INSTALLED:
+        return
+    _USAGE_INSTALLED = True
+    original = rules_hooks.effect_for
+
+    def counted_effect(component_key: str) -> Any:
+        fn = original(component_key)
+        if fn is None:
+            return None
+
+        def wrapper(
+            state: GameState, registry: Any, player_id: str, params: Any
+        ) -> Any:
+            _USAGE[f"effect:{component_key}"] += 1
+            return fn(state, registry, player_id, params)
+
+        return wrapper
+
+    rules_hooks.effect_for = counted_effect
+    for hook in rules_hooks.all_hooks():
+        fn = hook.fn
+        key = hook.covers or f"{hook.source.kind}:{hook.source.component_id}"
+
+        def wrapped(state: GameState, *args: Any, _fn: Any = fn, _key: str = key) -> Any:
+            _USAGE[f"hook:{_key}"] += 1
+            return _fn(state, *args)
+
+        object.__setattr__(hook, "fn", wrapped)  # frozen dataclass; test-only instrumentation
+
+
+def implemented_components() -> list[str]:
+    """Every component with an effect or a hook (``--components`` denominator)."""
+    rules_hooks.ensure_loaded()
+    return sorted(set(rules_hooks.all_input_keys()) | set(rules_hooks.covered_components()))
+
+
 # --- Wynik -----------------------------------------------------------------------------------
 
 
@@ -208,6 +309,7 @@ class GameResult:
     rounds: int = 0
     kinds: Counter[str] = field(default_factory=Counter)
     illegal: Counter[str] = field(default_factory=Counter)
+    usage: list[str] = field(default_factory=list)  # components used in this game (--components)
     failure: str | None = None
     failure_file: str | None = None
     seconds: float = 0.0
@@ -558,8 +660,13 @@ def run_game(
     until_vp: int | None = None,
     web_data_every: int = 1,
     illegal: float = 0.0,
+    faction: str | None = None,
+    components: bool = False,
 ) -> GameResult:
-    """One random game; every exception/mismatch/stall is stored as ``failure``."""
+    """One random game; every exception/mismatch/stall is stored as ``failure``.
+
+    ``faction`` forces one seat (faction fuzzing), ``components`` counts which registered effects
+    and hooks fired (``--components``)."""
     preset = SCENARIOS[scenario]
     rounds = rounds if rounds is not None else preset.rounds
     until_vp = until_vp if until_vp is not None else preset.until_vp
@@ -569,6 +676,14 @@ def run_game(
         factions = sample_factions(
             registry, rng, rng.randint(3, 6), implemented=not all_factions
         )
+    if faction is not None:
+        family = registry.faction_family(registry.factions[faction])
+        count = len(factions)
+        rest = [f for f in factions if registry.faction_family(registry.factions[f]) != family]
+        factions = [faction, *rest][:count]
+    if components:
+        install_usage_counters()
+    used_before = set(_USAGE)
     map_str = random_map_string(registry, rng)
     result = GameResult(
         seed=seed, factions=factions, scenario=scenario, map_string=map_str
@@ -608,6 +723,15 @@ def run_game(
         )
         table_ref.append(table)
         probe.start(table.state)
+        if preset.siege:
+            # Play setup first (starting fleets, tokens, objectives), then place the siege board.
+            table.run(
+                until_round=rounds,
+                max_steps=max_steps,
+                stop=lambda s: s.setup is None,
+                report=report,
+            )
+            table.inject(_siege_state(table.state.clone()))
         table.run(until_round=rounds, max_steps=max_steps, stop=stop, report=report)
         if report.mismatches:
             result.failure = "mismatch: " + " | ".join(report.mismatches[:3])
@@ -618,6 +742,7 @@ def run_game(
     result.steps = report.steps
     result.kinds = report.kinds
     result.illegal = probe.illegal_stats
+    result.usage = sorted(set(_USAGE) - used_before)
     if table_ref:
         result.rounds = table_ref[0].state.round_number
         if result.failure is not None:
@@ -731,18 +856,33 @@ def _jobs(args: argparse.Namespace) -> list[tuple[int, dict[str, Any]]]:
     common: dict[str, Any] = {
         "out_dir": args.out, "all_factions": args.all_factions,
         "web_data_every": args.web_data_every, "illegal": args.illegal,
-        "until_vp": args.until_vp,
+        "until_vp": args.until_vp, "components": args.components,
     }
     if args.corpus:
         return [
             (int(e["seed"]), {**common, "scenario": e.get("scenario", "mixed"),
-                              "rounds": e.get("rounds", args.rounds)})
+                              "rounds": e.get("rounds", args.rounds), "faction": None})
             for e in load_corpus()
         ]
     seeds = [args.replay] if args.replay is not None else range(args.seed, args.seed + args.games)
     scenarios = list(SCENARIOS) if args.scenario == "all" else [args.scenario]
+    implemented: list[str] = []
+    if args.faction == "all":
+        registry = StaticDataRegistry()
+        implemented = sorted(
+            fid
+            for fid in faction_support.implemented_factions()
+            if fid in registry.factions and registry.factions[fid].is_playable
+        )
+
+    def faction_for(index: int) -> str | None:
+        if args.faction == "all":
+            return implemented[index % len(implemented)] if implemented else None
+        return args.faction or None
+
     return [
-        (seed, {**common, "scenario": scenarios[i % len(scenarios)], "rounds": args.rounds})
+        (seed, {**common, "scenario": scenarios[i % len(scenarios)], "rounds": args.rounds,
+                "faction": faction_for(i)})
         for i, seed in enumerate(seeds)
     ]
 
@@ -780,6 +920,14 @@ def main(argv: list[str] | None = None) -> int:
         "--all-factions", action="store_true", help="every playable faction, not only implemented"
     )
     parser.add_argument(
+        "--faction", default="",
+        help="force one seat to this faction ('all' = rotate every implemented faction)",
+    )
+    parser.add_argument(
+        "--components", action="store_true",
+        help="count executed effects and fired hooks; report components never used",
+    )
+    parser.add_argument(
         "--web-data-every", type=int, default=1,
         help="every N steps: web-data + JSON round-trip (large runs: 5-10)",
     )
@@ -797,6 +945,13 @@ def main(argv: list[str] | None = None) -> int:
         help="every ACTION_KINDS must appear or be listed in FUZZ_NOT_YET_COVERED",
     )
     args = parser.parse_args(argv)
+    if args.faction and args.faction != "all":
+        if args.faction not in faction_support.implemented_factions():
+            parser.error(f"unknown or unimplemented faction: {args.faction}")
+        registry = StaticDataRegistry()
+        known = registry.factions.get(args.faction)
+        if known is None or not known.is_playable:
+            parser.error(f"faction is not playable: {args.faction}")
 
     jobs = _jobs(args)
     failures: dict[str, list[GameResult]] = {}
@@ -826,6 +981,19 @@ def main(argv: list[str] | None = None) -> int:
     print("never seen:", sorted(ACTION_KINDS - set(kinds)))
     if illegal:
         print("illegal probes:", dict(illegal.most_common()))
+    if args.components:
+        used = set().union(*(set(r.usage) for r in results)) if results else set()
+        seen = {key.split(":", 1)[-1] for key in used}
+        components = implemented_components()
+        never = [key for key in components if key not in seen]
+        print(
+            f"\ncomponents fired: {len(components) - len(never)}/{len(components)} "
+            f"(hooks fired: {sum(1 for key in used if key.startswith('hook:'))})"
+        )
+        if never:
+            shown = ", ".join(never[:40])
+            more = f" ... (+{len(never) - 40})" if len(never) > 40 else ""
+            print(f"never fired ({len(never)}): {shown}{more}")
     for sig, items in sorted(failures.items(), key=lambda kv: -len(kv[1])):
         seeds_txt = ", ".join(f"{r.seed}/{r.scenario}" for r in items[:8])
         print(f"\n[{len(items)}x] {sig}\n   seeds: {seeds_txt}\n   file: {items[0].failure_file}")

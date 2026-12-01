@@ -28,6 +28,10 @@ uv run python -m tests.engine.fuzz --games 10 --rounds 6 `
 # replay one game / replay every recorded failure
 uv run python -m tests.engine.fuzz --replay 4 --scenario agenda
 uv run python -m tests.engine.fuzz --corpus
+
+# invasion/PDS scenario and a per-faction sweep with component counters
+uv run python -m tests.engine.fuzz --scenario siege --games 4 --rounds 6 --jobs 4
+uv run python -m tests.engine.fuzz --faction all --games 60 --rounds 4 --jobs 6 --components
 ```
 
 Exit code is non-zero when any game fails **or** a gate fails. Each failure also writes a JSON
@@ -79,6 +83,7 @@ broken invariant at once.
 | `combat` | 6 rounds | favors activations/moves/battles, avoids pass | battles, invasions, Space Cannon |
 | `agenda` | Custodians removed | favors votes/combat | voting, laws, riders |
 | `cards` | reaction cards on | favors action cards + offers | ACTION cards, Sabotage/hold-play, offers |
+| `siege` | 6 rounds, Custodians kept, every player gets a bombardment fleet (dreadnought, carrier, fighters) and a defended home planet (infantry, PDS) | favors combat | bombardment, invasion, defense fire, PDS |
 | `late` | up to 10 VP / 12 rounds | favors combat + agenda + cards | late game, scoring, elimination |
 | `random` | 4 rounds | uniform random | the old fuzzer; regression baseline |
 | `all` | — | seeds rotate through the six scenarios | `--scenario all` |
@@ -103,11 +108,48 @@ disfavored ×5. The combat scenarios additionally prefer hostile activations and
 | `--record` | — | append seeds of new failures to the corpus (deduplicated) |
 | `--out DIR` | `fuzz_reports` | failure dumps |
 | `--all-factions` | off | draw from all playable factions, not only implemented ones |
+| `--faction X` | — | force one seat to faction `X`; `all` rotates every implemented faction across games |
+| `--components` | off | count executed effects and fired hooks; report components that never fired |
 | `--web-data-every N` | 1 | web-data + JSON round-trip every N steps (large runs: 5–10) |
 | `--illegal P` | 0 | probability of an illegal-action probe after a step |
 | `--jobs N` | 1 | worker processes (`ProcessPoolExecutor`) |
 | `--require-kinds a,b` | — | fail unless every listed kind appears; `all` = coverage gate |
 | `--coverage-gate` | off | fail on any `ACTION_KINDS` neither seen nor documented |
+
+### 5a. Faction and component fuzzing
+
+`--faction X` forces a seat, so a run can target one faction's abilities, leaders, mechs, faction
+techs, promissory notes and breakthroughs. `--faction all` rotates through every implemented
+faction (`src/core/faction_support.py`), which gives a cheap "every faction survives N games"
+sweep:
+
+```powershell
+# every implemented faction gets ~2 games (60 / number of factions), 3 processes
+uv run python -m tests.engine.fuzz --faction all --games 60 --rounds 4 --jobs 3 --out fuzz_factions
+
+# one faction, with component usage counters
+uv run python -m tests.engine.fuzz --faction arborec --games 5 --rounds 4 --components
+```
+
+`--components` instruments the hook registry for the test process only: `rules_hooks.effect_for`
+returns a counting wrapper (lookups that only compare with `None` cost nothing) and every
+`Hook.fn` is wrapped in place. At the end the run prints:
+
+- `components fired: N/M` — `M` = every component with a registered effect or hook
+  (`rules_hooks.all_input_keys() | covered_components()`),
+- `never fired: [...]` — the debt list: components the games never touched (they still have their
+  own unit/flow tests; this only shows they were not exercised *in a random game*),
+- the number of distinct hooks fired.
+
+What this proves and what it does not:
+
+- ✅ the component's code path runs in a real game without crashes, invariants or state loss,
+- ✅ which components random play never reaches (a signal where to add scenarios or targeted tests),
+- ❌ it does **not** prove the effect is correct — that is what `tests/factions/test_*.py`,
+  `test_flows_*.py` and the rulings tests are for.
+
+Component usage is aggregated per game in `GameResult.usage`, so `--jobs` works; the counters live
+in each worker process and are only installed when the flag is passed.
 
 ---
 
@@ -136,17 +178,21 @@ with a reason. `--coverage-gate` fails when a kind is neither seen nor listed, a
 `tests/engine/test_actions_parity.py::test_fuzzer_documented_gaps_are_known_here` keeps this list
 consistent with the parity guard's `NOT_YET_COVERED` / `SCENARIO_KINDS` / `TARGETED_KINDS`.
 
-Current state (2026-12-01, 8 games × 4 rounds, 3530 steps, `--scenario all`):
+Current state (2026-12-01):
 
-- 46 of 59 `ACTION_KINDS` seen, including `battle_roll` 66, `battle_assign` 40, `agenda_vote` 44,
-  `action_card_play` 64, `held_release` 54, `invasion_commit` 14, `exploration_resolve` 11,
-  `space_cannon_fire` 3, `invasion_bombard` 2.
+- `--scenario all`, 8 games × 4 rounds, 3530 steps: 46 of 59 `ACTION_KINDS` seen, including
+  `battle_roll` 66, `battle_assign` 40, `agenda_vote` 44, `action_card_play` 64, `held_release` 54,
+  `invasion_commit` 14, `exploration_resolve` 11, `space_cannon_fire` 3, `invasion_bombard` 2.
+- `--scenario siege`, 2 games × 6 rounds, 966 steps: `invasion_bombard` 1,
+  `invasion_bombard_assign` 1, `space_cannon_fire` 10, `space_cannon_assign` 7,
+  `capacity_resolve` 2, `battle_start` 2 - the bombardment/PDS paths random play rarely reaches.
 - 16 documented gaps: 4 covered by targeted parity tests (`setup_custodians`, `phase_step`,
-  `round_next`, `discard_excess`) and 12 rare kinds that need a board scenario:
-  `battle_start`, `invasion_begin` (manual openers; `core.tactical.auto_open_step` normally opens
-  the step), `exploration_draw`, `exploration_choose`, `invasion_bombard`,
-  `invasion_bombard_assign`, `invasion_defense_fire/assign/pass`, `invasion_custodians`,
-  `space_cannon_pass`, `held_pass`.
+  `round_next`, `discard_excess`) and 12 rare kinds: `battle_start`, `invasion_begin`
+  (manual openers; `core.tactical.auto_open_step` normally opens the step), `exploration_draw`,
+  `exploration_choose`, `invasion_bombard`, `invasion_bombard_assign`,
+  `invasion_defense_fire/assign/pass`, `invasion_custodians`, `space_cannon_pass`, `held_pass`.
+  `battle_start` and `invasion_bombard(_assign)` are reached by `--scenario siege` but stay listed,
+  because the other scenarios do not reach them.
 
 Before this block a 2-round sample produced **zero** `battle_*`, `agenda_*` and
 `action_card_play`, so those paths were effectively untested by the fuzzer.
@@ -163,8 +209,11 @@ Before this block a 2-round sample produced **zero** `battle_*`, `agenda_*` and
 | Seed 4/agenda stalled (round 3, 511 steps) | `merge=True` cards (Reactor Meltdown) were sent `{"target": {...}}`; the effect reads `planet`/`owner` | `legal_tactical._merged_params` spreads the object value like the UI |
 | Seed 7/random stalled (round 2, 202 steps) | Construction secondary had an empty payload in a Strategize window (`must_resolve`) | `legal._window` builds `{planet, structure}` payloads |
 | Zero-vote candidates spammed rejections | empty-planet vote without Predictive Intelligence | skipped unless `single_vote` or Predictive adds votes |
+| Seed 2/siege stalled (round 1, 94 steps) | Puppets on a String ("Perform 1 action") when the player has no legal action - `core` forbids passing and ending the turn | **open** ⚠️ ASSUMPTION: needs a rules decision (auto-skip the bonus action or allow pass when nothing is legal); no core change yet |
 
-Both stalled seeds now replay clean (588 and 444 steps, 0 failures).
+Both stalled seeds now replay clean (588 and 444 steps, 0 failures). Seed 2/siege is an open
+rules question, not a generator gap: the only legal candidate is `TurnPass`, which the referee
+rejects inside a bonus action.
 
 ---
 

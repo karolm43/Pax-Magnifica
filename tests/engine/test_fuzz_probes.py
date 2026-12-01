@@ -34,12 +34,15 @@ from tests.engine.fuzz import (
     GameResult,
     Invariants,
     _mutants,
+    _siege_state,
     check_invariants,
+    command_token_totals,
     coverage_gaps,
     load_corpus,
     missing_kinds,
     probe_illegal,
     record_failures,
+    run_game,
 )
 from tests.engine.test_passive_games import FOUR
 
@@ -212,3 +215,29 @@ def test_illegal_probe_is_rejected_without_state_change(registry: StaticDataRegi
     assert problems == []
     # Either the referee rejected the mutation (403/422) or it turned out legal - one of the two.
     assert any(key.startswith("rejected_") for key in stats) or stats["mutant_legal"] == 1
+
+
+def test_siege_state_adds_a_bombardment_fleet(registry: StaticDataRegistry) -> None:
+    table = BotTable(registry, FOUR)
+    state = table.state.clone()
+    pid = next(iter(state.players))
+    home = state.players[pid].home_position
+    assert home is not None
+    tokens = command_token_totals(state)
+
+    _siege_state(state)
+
+    space = state.systems[home].space_units[pid]
+    planet = sorted(p for p, owner in state.systems[home].planet_owners.items() if owner == pid)[0]
+    ground = state.systems[home].planet_units[planet][pid]
+    assert space["dreadnought"] >= 1 and space["carrier"] >= 1
+    assert ground["pds"] >= 1 and ground["infantry"] >= 2
+    # Fleet tokens come from reinforcements, so the command token total does not change.
+    assert command_token_totals(state) == tokens
+
+
+def test_faction_is_forced_into_one_seat(registry: StaticDataRegistry) -> None:
+    result = run_game(registry, 3, rounds=1, faction="sol")
+
+    assert result.failure is None, result.failure
+    assert "sol" in result.factions
