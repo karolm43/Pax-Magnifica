@@ -1660,7 +1660,8 @@ class GameState(BaseModel):
     # ``reduced`` - okno Doctor Sucaban / commandera Deepwrought po zapłacie (RULES.md 62.3).
     last_research_payment: dict[str, Any] | None = None
     # Notatki o zdolnościach stosowanych automatycznie (feed + powiadomienia, ``ability_notes``).
-    ability_notes: list[dict[str, str]] = Field(default_factory=list)
+    # `position` (RULES.md 64.5) = system, w którym efekt dzieje się na planszy; jawne.
+    ability_notes: list[dict[str, str | None]] = Field(default_factory=list)
     ability_note_seq: int = 0
     bonus_turn: BonusTurn | None = None
     # An effect ended the active player's turn (Nullification Field, Minister of Peace) while

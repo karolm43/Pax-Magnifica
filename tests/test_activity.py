@@ -103,6 +103,22 @@ def test_ability_note_becomes_fact() -> None:
     }
 
 
+def test_ability_note_carries_public_system() -> None:
+    """RULES.md 64.5: a signature needs the system; a note without one stays position-less."""
+    from src.core import ability_notes
+
+    before = _state()
+    after = _state()
+    ability_notes.note(after, "p1", "abilities:star_forge", "2 fighters", position="105")
+    ability_notes.note(after, "p1", "abilities:mitosis", "1 infantry")
+    entry = derive_activity("component.use:star_forge:p1", before, after)
+    assert entry is not None
+    spots = {
+        f.value: f.position for f in entry.facts if f.type == "ability_used"
+    }
+    assert spots == {"abilities:star_forge": "105", "abilities:mitosis": None}
+
+
 def test_pillage_widoczny_w_feedzie() -> None:
     """Pillage (RULES.md 62.8): fakt ``ability_used`` z celem i przepływ TG obu graczy."""
     from src.core.game_state import SystemState

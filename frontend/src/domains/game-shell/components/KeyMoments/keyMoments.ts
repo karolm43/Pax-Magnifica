@@ -5,6 +5,7 @@
  */
 import type { ActivityEntry } from "@/api/useBoardEditor";
 import { isCreussWormholeToken } from "@/entities/lookup/wormholeTokens";
+import { signatureRecipe } from "./signatureFx";
 
 export type KeyMoment =
   /** Bohater frakcji użyty (purge po rozpatrzeniu — R_leaders). */
@@ -124,7 +125,13 @@ export type KeyMoment =
       /** Orchestra only: the faction that flipped (`faction_flipped` detail -> value). */
       from?: string;
       to?: string;
-    };
+    }
+  /**
+   * Faction signature (RULES.md 64.5): a public `ability_used` note whose component has a
+   * recipe in `SIGNATURE_FX`; `positions` = the systems the note named (may be empty, then the
+   * recipe's fallback target decides).
+   */
+  | { kind: "signature"; seq: number; player: string; ability: string; positions: string[] };
 
 /** Board effects of the Obsidian (`OBSIDIAN_BOARD_FX`). */
 export type ObsidianFx = "orchestra" | "seethe";
@@ -194,19 +201,62 @@ export type HeroArea = {
 /** Rozpoznanie typu lidera (wstrzykiwane — w aplikacji `getLeaderById`). */
 export type IsHero = (leaderId: string) => boolean;
 
+/** Kontekst wpisu dla tabeli handlerów. */
+type MomentContext = { isHero: IsHero };
+
+type MomentHandler = (entry: ActivityEntry, ctx: MomentContext) => KeyMoment[];
+
+/**
+ * Tabela momentów: każdy handler czyta JEDEN rodzaj faktów i zwraca `[]`, gdy go nie ma.
+ * Nowy moment = nowy handler w tabeli; animacja komponentu frakcji = jeden wpis w `SIGNATURE_FX`
+ * (RULES.md 64.5). Bez rozrastania łańcucha `if`/`else`.
+ */
+const MOMENT_HANDLERS: MomentHandler[] = [
+  fractureMoments,
+  playerMoments,
+  converterMoments,
+  wormholeMoments,
+  tetherMoments,
+  deepwroughtMoments,
+  bastionMoments,
+  crimsonMoments,
+  ralnelMoments,
+  obsidianMoments,
+  signatureMoments,
+];
+
+/** God-Mode: tylko wejście Fracture jest pokazywane (reszta to edycja stanu, RULES.md 64.2). */
+const GOD_MODE_HANDLERS: MomentHandler[] = [fractureMoments];
+
 /** Momenty jednego NOWEGO wpisu feedu (kolejność = kolejność animacji). */
 export function momentsForEntry(entry: ActivityEntry, isHero: IsHero): KeyMoment[] {
+  const ctx: MomentContext = { isHero };
+  const handlers =
+    entry.activity.kind === "godmode" ? GOD_MODE_HANDLERS : MOMENT_HANDLERS;
+  const out = handlers.flatMap((handler) => handler(entry, ctx));
+  // Fracture otwiera scenę: jeśli w jednym wpisie jest kilka momentów (przełom -> rzut 1/10),
+  // najpierw przełom, potem Fracture.
+  return out.sort((x, y) => order(x) - order(y));
+}
+
+/** The Fracture weszła do gry (`player` = kto ją wprowadził). */
+function fractureMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
+  return a.facts
+    .filter((f) => f.type === "fracture_entered")
+    .map((f) => ({ kind: "fracture", seq, player: f.player_id ?? a.actor_id }));
+}
+
+/**
+ * bohater / przełom / Custodians — w kolejności faktów, bo jeden wpis może zawierać kilka.
+ * Bohater: purge po użyciu (R_leaders) albo efekt trwający `leaders:<bohater>` (np. Letnev
+ * „place this card near the game board”) — jeden moment na bohatera we wpisie.
+ */
+function playerMoments(entry: ActivityEntry, { isHero }: MomentContext): KeyMoment[] {
   const a = entry.activity;
   const seq = entry.seq;
-  // Korekty God-Mode to edycja stanu, nie zagranie — wyjątek: wejście Fracture (RULES.md 64.2).
-  const godmode = a.kind === "godmode";
   const out: KeyMoment[] = [];
+
   for (const f of a.facts) {
-    if (f.type === "fracture_entered") {
-      out.push({ kind: "fracture", seq, player: f.player_id ?? a.actor_id });
-      continue;
-    }
-    if (godmode) continue;
     // Bohater: purge po użyciu (R_leaders) albo efekt trwający `leaders:<bohater>` (np. Letnev
     // „place this card near the game board”) — jeden moment na bohatera we wpisie.
     const heroId =
@@ -253,22 +303,36 @@ export function momentsForEntry(entry: ActivityEntry, isHero: IsHero): KeyMoment
   if (hero?.kind === "hero" && heroPlanets.length > 0) {
     hero.planets = [...(hero.planets ?? []), ...heroPlanets];
   }
-  // Stellar Converter: zniszczona planeta we wpisie, w którym relikt zszedł z gry (The Silver
-  // Flame też niszczy planety — dom gracza — ale to nie ten moment).
-  const converterUsed =
-    !godmode &&
-    a.facts.some((f) => f.type === "relic" && f.value === STELLAR_CONVERTER && f.detail === "lost");
-  if (converterUsed) {
-    for (const f of a.facts) {
-      if (f.type === "planet_destroyed" && f.value) {
-        out.push({ kind: "converter", seq, player: a.actor_id, planet: f.value, position: f.detail ?? "" });
-      }
+  return out;
+}
+
+/**
+ * Stellar Converter (RULES.md 64.4a): zniszczona planeta we wpisie, w którym relikt zszedł
+ * z gry (The Silver Flame też niszczy planety — dom gracza — ale to nie ten moment).
+ */
+function converterMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
+  const out: KeyMoment[] = [];
+  const converterUsed = a.facts.some(
+    (f) => f.type === "relic" && f.value === STELLAR_CONVERTER && f.detail === "lost",
+  );
+  if (!converterUsed) return out;
+  for (const f of a.facts) {
+    if (f.type === "planet_destroyed" && f.value) {
+      out.push({ kind: "converter", seq, player: a.actor_id, planet: f.value, position: f.detail ?? "" });
     }
   }
-  // Creuss wormhole token placed / moved — but not when a hero swap carried it with its tile
-  // (the tokens "move" there only because the systems traded places).
+  return out;
+}
+
+/**
+ * Creuss wormhole token placed / moved (Wormhole Generator, Creuss IFF, Icarus Drive) or the
+ * Hil Colish carrying its delta wormhole — but not when a hero swap carried the token with its
+ * tile (the tokens "move" there only because the systems traded places).
+ */
+function wormholeMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
+  const out: KeyMoment[] = [];
   const swapped = a.facts.some((f) => f.type === "tile_replaced");
-  if (!godmode && !swapped) {
+  if (!swapped) {
     for (const f of a.facts) {
       if (f.type !== "faction_token" || !isCreussWormholeToken(f.value) || !f.position) continue;
       const left = a.facts.find(
@@ -287,7 +351,7 @@ export function momentsForEntry(entry: ActivityEntry, isHero: IsHero): KeyMoment
   // A wormhole carried by a unit moved with it (Hil Colish's delta, RULES.md 62.19): the same
   // portal - a vortex opens where it arrived and collapses where it left. Token id of that
   // wormhole type in the token data (`wh<type>`) = its image and its recipe.
-  if (!godmode && !swapped) {
+  if (!swapped) {
     for (const f of a.facts) {
       if (f.type !== "unit_wormhole" || !f.value || !f.position) continue;
       const left = a.facts.find(
@@ -303,59 +367,95 @@ export function momentsForEntry(entry: ActivityEntry, isHero: IsHero): KeyMoment
       });
     }
   }
-  // Empyrean Void Tether (RULES.md 62.20): a faction token kept in a BORDER zone
-  // (`border:<other system>` of the lower position) - a border effect, not a system one.
-  if (!godmode) {
-    for (const f of a.facts) {
-      const pair = tetherBorder(f);
-      if (f.type !== "faction_token" || !pair) continue;
-      const left = a.facts.find((x) => x.type === "faction_token_removed" && tetherBorder(x));
+  return out;
+}
+
+/**
+ * Empyrean Void Tether (RULES.md 62.20): a faction token kept in a BORDER zone
+ * (`border:<other system>` of the lower position) - a border effect, not a system one.
+ */
+function tetherMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
+  const out: KeyMoment[] = [];
+  for (const f of a.facts) {
+    const pair = tetherBorder(f);
+    if (f.type !== "faction_token" || !pair) continue;
+    const left = a.facts.find((x) => x.type === "faction_token_removed" && tetherBorder(x));
+    out.push({
+      kind: "tether",
+      seq,
+      player: f.player_id ?? a.actor_id,
+      a: pair[0],
+      b: pair[1],
+      from: left ? tetherBorder(left) : null,
+    });
+  }
+  return out;
+}
+
+/**
+ * Deepwrought (RULES.md 62.26): the water rises where coexistence begins; the mech dives home.
+ */
+function deepwroughtMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
+  const out: KeyMoment[] = [];
+  const cards = a.facts.filter((f) => f.type === "ocean_card" && f.detail === "gained");
+  let next = 0;
+  for (const f of a.facts) {
+    if (f.type === "coexisting" && f.value && f.position) {
+      const card = cards[next++]?.value ?? null;
+      out.push({ kind: "tide", seq, player: f.player_id, position: f.position, planet: f.value, card });
+    } else if (f.type === "eanautic_dive" && f.value && f.detail) {
+      out.push({ kind: "dive", seq, player: f.player_id, from: f.value, to: f.detail });
+    }
+  }
+  return out;
+}
+
+/** Last Bastion (RULES.md 62.27): an electric charge where units are galvanized; The Icon's rally. */
+function bastionMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
+  const out: KeyMoment[] = [];
+  for (const f of a.facts) {
+    if (f.type === "galvanized" && f.value && f.position) {
       out.push({
-        kind: "tether",
+        kind: "galvanize",
         seq,
-        player: f.player_id ?? a.actor_id,
-        a: pair[0],
-        b: pair[1],
-        from: left ? tetherBorder(left) : null,
+        player: f.player_id,
+        position: f.position,
+        unit: f.value,
+        count: f.delta ?? 1,
       });
+    } else if (f.type === "icon_rally" && f.value && f.detail) {
+      out.push({ kind: "icon", seq, player: f.player_id, from: f.value, to: f.detail });
     }
   }
-  // Deepwrought (RULES.md 62.26): the water rises where coexistence begins; the mech dives home.
-  if (!godmode) {
-    const cards = a.facts.filter((f) => f.type === "ocean_card" && f.detail === "gained");
-    let next = 0;
-    for (const f of a.facts) {
-      if (f.type === "coexisting" && f.value && f.position) {
-        const card = cards[next++]?.value ?? null;
-        out.push({ kind: "tide", seq, player: f.player_id, position: f.position, planet: f.value, card });
-      } else if (f.type === "eanautic_dive" && f.value && f.detail) {
-        out.push({ kind: "dive", seq, player: f.player_id, from: f.value, to: f.detail });
-      }
-    }
+  return out;
+}
+
+/**
+ * Faction signature moments (RULES.md 64.5): a PUBLIC `ability_used` note whose component has a
+ * recipe in `SIGNATURE_FX`. Hero notes are skipped (the hero scene owns them), and several notes
+ * of one component in a single entry collapse into one moment with all their systems - one
+ * animation, not five.
+ */
+function signatureMoments(
+  { seq, activity: a }: ActivityEntry,
+  { isHero }: MomentContext,
+): KeyMoment[] {
+  const byComponent = new Map<string, { player: string; positions: string[] }>();
+  for (const f of a.facts) {
+    if (f.type !== "ability_used" || !f.value || !f.player_id) continue;
+    if (f.value.startsWith("leaders:") && isHero(f.value.slice("leaders:".length))) continue;
+    if (!signatureRecipe(f.value)) continue;
+    const slot = byComponent.get(f.value) ?? { player: f.player_id, positions: [] };
+    if (f.position && !slot.positions.includes(f.position)) slot.positions.push(f.position);
+    byComponent.set(f.value, slot);
   }
-  // Last Bastion (RULES.md 62.27): an electric charge where units are galvanized; The Icon's rally.
-  if (!godmode) {
-    for (const f of a.facts) {
-      if (f.type === "galvanized" && f.value && f.position) {
-        out.push({
-          kind: "galvanize",
-          seq,
-          player: f.player_id,
-          position: f.position,
-          unit: f.value,
-          count: f.delta ?? 1,
-        });
-      } else if (f.type === "icon_rally" && f.value && f.detail) {
-        out.push({ kind: "icon", seq, player: f.player_id, from: f.value, to: f.detail });
-      }
-    }
-  }
-  if (!godmode) out.push(...crimsonMoments(entry));
-  if (!godmode) out.push(...ralnelMoments(entry));
-  if (!godmode) out.push(...obsidianMoments(entry));
-  // Fracture otwiera scenę: jeśli w jednym wpisie jest kilka momentów (przełom -> rzut 1/10),
-  // najpierw przełom, potem Fracture.
-  return out.sort((x, y) => order(x) - order(y));
+  return [...byComponent].map(([ability, slot]) => ({
+    kind: "signature" as const,
+    seq,
+    player: slot.player,
+    ability,
+    positions: slot.positions,
+  }));
 }
 
 /** Board moments of the Crimson Rebellion (RULES.md 62.28), one per fact. */

@@ -1217,11 +1217,12 @@ def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
                 )
             )
     for entry in after.ability_notes:  # zdolności zastosowane automatycznie (ability_notes)
-        if int(entry.get("seq", 0)) > before.ability_note_seq:
+        if int(entry.get("seq") or 0) > before.ability_note_seq:
             facts.append(
                 ActivityFact(
                     type="ability_used", player_id=entry.get("player"),
                     value=entry.get("component"), detail=entry.get("detail") or None,
+                    position=entry.get("position") or None,
                 )
             )
     if after.speaker_id != before.speaker_id and after.speaker_id:

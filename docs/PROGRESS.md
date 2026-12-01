@@ -898,3 +898,34 @@ tile *positions* instead — visible behaviour is unchanged, `boardTurns` is alw
   src/domains/map/components/layers src/domains/victory src/domains/tutorial src/domains/search
   src/entities/replay src/state src/shared/ui/Unit` (250 + 7 tests). Backend untouched, so backend
   QA was skipped.
+
+## Key moments: fact-handler table and faction signature registry (2026-12-01, RULES.md 64.5)
+
+- **Fact-handler table** (`KeyMoments/keyMoments.ts`): `momentsForEntry` stops growing a chain of
+  `if`s. A `MOMENT_HANDLERS` list (fracture, player, converter, wormhole, tether, deepwrought,
+  bastion, crimson, ralnel, obsidian, signature) and a two-entry `GOD_MODE_HANDLERS` list decide what
+  an entry produces; `momentsForEntry` only concatenates and sorts. Behaviour unchanged: the hero /
+  breakthrough / Custodians facts keep their interleaved order inside one entry, and all 74 existing
+  KeyMoments tests pass untouched.
+- **Public position on ability notes** (`core/ability_notes.py`, `core/activity.py`,
+  `core/game_state.py`): `note(..., position=...)` (and `note_point`) puts the SYSTEM into the
+  `ability_used` fact, so a signature can find its tile. Public data only - hidden information still
+  never leaves the engine (64.1). The field is optional, so old saves load.
+- **Signature moments** (`signatureFx.ts`, `keyMoments.ts`, `KeyMomentStage.tsx`): the new `signature`
+  moment starts from an `ability_used` note whose component has a recipe in `SIGNATURE_FX` (empty for
+  now - F1 adds the first). Hero notes are skipped (the hero scene owns them), several notes of one
+  component collapse into one moment carrying all its systems, God-Mode never triggers one.
+- **Tiers**: `A` = board effect with a dim/sweep; `B` = micro mark. `microRecipe()` strips dim, sweep
+  and shadows and caps the run at 1.2 s; a B moment renders no Skip button and registers no Escape
+  layer, so it never blocks. The "Faction animations" setting is consumed here: `off` drops signatures
+  before they queue, `short` (and the OS reduced-motion setting) plays tier A as tier B.
+- Docs: `docs/rules/R64.md` 64.5 (mechanism, tiers, setting, queue, guard) and `docs/ANIMATIONS.md`
+  (the per-faction plan in block order F1a-F5 plus the app-wide animation audit).
+- Guards/tests: `tests/test_signature_fx_guard.py` (the 64.5 table and `SIGNATURE_FX`, both
+  directions), `tests/test_activity.py::test_ability_note_carries_public_system`, `signatureFx.test.ts`
+  (tier, duration, micro rules, no hero ids), `signatureMoments.test.ts` (stubbed registry: positions,
+  collapse, hero skip, God-Mode, ordering).
+- QA: `ruff` + `mypy` on the touched modules and tests, `pytest -n auto tests/test_activity.py
+  tests/test_signature_fx_guard.py tests/test_hero_board_fx_guard.py tests/test_actor_guard.py`
+  (384 tests), `npx tsc --noEmit -p tsconfig.app.json`, eslint on `KeyMoments/`, full
+  `vitest --run` (178 files / 888 tests). The new fact field needs a server restart.

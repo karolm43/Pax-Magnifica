@@ -4,7 +4,6 @@ import { ESCAPE_PRIORITY, useEscapeLayer } from "@/ds";
 import { useActivityFeed, type ActivityPlayer } from "@/api/useBoardEditor";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useDiceStage } from "@/domains/dice/diceStage";
-import { useSettingsStore } from "@/state/appStore";
 import { lookupCardLore } from "@/entities/lore/lookupLore";
 import { getFactionLore } from "@/entities/lore/factionLore";
 import { attribution, quoted } from "@/entities/lore/typography";
@@ -15,6 +14,7 @@ import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { seatColorStyle } from "@/domains/game-shell/components/FactionsInGame/seatColor";
 import { useFactions, type FactionInfo } from "@/api/useNewGame";
 import { FactionPortraitLayer } from "@/domains/setup/FactionBackdrop";
+import { useMotionPolicy } from "@/shared/motion/motionPolicy";
 import {
   STELLAR_CONVERTER,
   VOID_TETHER,
@@ -41,6 +41,8 @@ import {
   veiledPlanetsForQueue,
 } from "./heroBoardFx";
 import { getPlanetData } from "@/entities/lookup/planets";
+import { signatureRecipe, type SignatureFx } from "./signatureFx";
+import type { HeroFxRecipe } from "./heroBoardFx";
 import { resolveUnitName } from "../GameEventPanel/eventFormatting";
 import { getRelicData } from "@/entities/lookup/relics";
 import {
@@ -66,6 +68,7 @@ const DURATION: Record<KeyMoment["kind"], number> = {
   crimson: 0, // Crimson Rebellion (breaches, swap, Sundered, Sever): board effect only
   ralnel: 0, // Ral Nel (Survival Instinct, Miniaturization, Last Dispatch): board effect only
   obsidian: 0, // Seethe is board-only; The Blade's Orchestra sets its own length in `durationOf`
+  signature: 0, // Faction signature (RULES.md 64.5): board effect only, no scene
 };
 /** Wygaszanie sceny (zgodne z CSS `.leaving`). */
 const LEAVE_MS = 450;
@@ -79,6 +82,22 @@ const DICE_READ_MS = 1400;
 const DICE_GRACE_MS = 600;
 /** Nie czekamy na kości dłużej niż tyle. */
 const DICE_MAX_WAIT_MS = 7000;
+/** Tier B (and the "Short" setting) never holds the board longer than this. */
+const MICRO_MS = 1200;
+
+/**
+ * Tier B and "Short": the mark stays, the scene around it goes - no dim, no sweep, no shadows,
+ * at most {@link MICRO_MS}. Nothing here blocks input; the moment is a notification, not a cut.
+ */
+function microRecipe(recipe: HeroFxRecipe): HeroFxRecipe {
+  return {
+    ...recipe,
+    dim: undefined,
+    sweep: undefined,
+    shadows: undefined,
+    ms: Math.min(recipe.ms, MICRO_MS),
+  };
+}
 
 const isHero = (id: string) => getLeaderById(id)?.type === "hero";
 
@@ -623,7 +642,9 @@ function OceanCaption({ moment, player }: { moment: Extract<KeyMoment, { kind: "
 export function KeyMomentStage() {
   const { data: feed } = useActivityFeed();
   const { data: me } = useNetworkMe();
-  const adminFastMode = useSettingsStore((s) => s.settings.adminFastMode);
+  // Setting "Faction animations" (RULES.md 64.5): `off` drops signatures, `short` plays them
+  // as tier-B marks. Fast mode already forces `off`; OS reduced motion does the same as `short`.
+  const { reduced, fast: adminFastMode, factionFx } = useMotionPolicy();
   const seen = useRef<number | null>(null);
   const [queue, setQueue] = useState<KeyMoment[]>([]);
   // wait -> on (scena) -> leaving (wygaszanie) -> [board: efekt bohatera na mapie] -> następny.
@@ -643,9 +664,10 @@ export function KeyMomentStage() {
     if (adminFastMode) return;
     const fresh = feed.entries
       .filter((e) => e.seq > since && (feed.current_seq === null || e.seq <= feed.current_seq))
-      .flatMap((e) => momentsForEntry(e, isHero));
+      .flatMap((e) => momentsForEntry(e, isHero))
+      .filter((m) => m.kind !== "signature" || factionFx !== "off");
     if (fresh.length > 0) setQueue((cur) => [...cur, ...fresh]);
-  }, [feed, me, adminFastMode]);
+  }, [feed, me, adminFastMode, factionFx]);
 
   const current = queue[0];
 
@@ -687,6 +709,7 @@ export function KeyMomentStage() {
             ? current.fx !== "orchestra"
             : [
                 "converter", "wormhole", "tether", "tide", "dive", "galvanize", "icon", "crimson", "ralnel",
+                "signature",
               ].includes(current.kind);
         setShown(boardOnly ? "board" : "on");
       }
@@ -696,7 +719,7 @@ export function KeyMomentStage() {
   }, [current]);
 
   // Przepis efektu na planszy (bohaterowie z wpisem w HERO_BOARD_FX, relikty z RELIC_BOARD_FX).
-  const recipe =
+  const baseRecipe =
     current?.kind === "hero"
       ? HERO_BOARD_FX[current.leaderId]
       : current?.kind === "converter"
@@ -719,7 +742,17 @@ export function KeyMomentStage() {
                         ? RALNEL_BOARD_FX[current.fx]
                         : current?.kind === "obsidian"
                           ? OBSIDIAN_BOARD_FX[current.fx]
-                          : undefined;
+                          : current?.kind === "signature"
+                            ? signatureRecipe(current.ability)?.recipe
+                            : undefined;
+  const signature: SignatureFx | undefined =
+    current?.kind === "signature" ? signatureRecipe(current.ability) : undefined;
+  // Tier B never dims and never blocks; "Short" / reduced motion play tier A the same way.
+  const micro =
+    signature !== undefined && (signature.tier === "B" || reduced || factionFx === "short");
+  const recipe = baseRecipe && micro ? microRecipe(baseRecipe) : baseRecipe;
+  /** A tier-A signature dims the board like any effect; a tier-B mark must not interrupt play. */
+  const blocks = current?.kind !== "signature" || signature?.tier !== "B";
   const owner = current?.player ? feed?.players[current.player] : undefined;
 
   useEffect(() => {
@@ -831,6 +864,19 @@ export function KeyMomentStage() {
         color: owner?.color ?? null,
         areas: spots.map((position) => ({ position, self: true, kind: "gain" as const })),
       });
+    } else if (current.kind === "signature") {
+      // The note names the systems (RULES.md 64.5); with none, the recipe's own target decides.
+      playFx({
+        heroId: current.ability,
+        recipe,
+        faction: owner?.faction ?? null,
+        color: owner?.color ?? null,
+        areas: current.positions.map((position) => ({
+          position,
+          self: true,
+          kind: "gain" as const,
+        })),
+      });
     } else return;
     return () => stopFx();
     // Zależności celowo tylko [shown, current]: jeden start na wejście w „board”.
@@ -846,7 +892,7 @@ export function KeyMomentStage() {
   useEscapeLayer(
     ESCAPE_PRIORITY.cinematic,
     () => skipRef.current(),
-    Boolean(current) && (shown === "on" || shown === "board"),
+    Boolean(current) && (shown === "on" || (shown === "board" && blocks)),
   );
 
   if (!current || shown === "wait") return null;
@@ -869,9 +915,11 @@ export function KeyMomentStage() {
         {current.kind === "crimson" && <CrimsonCaption moment={current} player={player} />}
         {current.kind === "ralnel" && <RalNelCaption moment={current} player={player} />}
         {current.kind === "obsidian" && <ObsidianCaption moment={current} player={player} />}
-        <button type="button" className={styles.skip} data-board onClick={skip}>
-          Skip <IconPlayerTrackNext size={14} />
-        </button>
+        {blocks && (
+          <button type="button" className={styles.skip} data-board onClick={skip}>
+            Skip <IconPlayerTrackNext size={14} />
+          </button>
+        )}
       </>
     );
   }
@@ -898,6 +946,7 @@ export function KeyMomentStage() {
     case "icon":
     case "crimson":
     case "ralnel":
+    case "signature":
       return null; // od razu plansza (`board`)
     case "obsidian":
       // The Blade's Orchestra gets the faction portraits; Seethe stays board-only.

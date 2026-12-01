@@ -1,0 +1,117 @@
+# Animations — faction signatures and the app audit
+
+Two things live here:
+
+1. **Faction signatures** (this page, section 1) — one defining moment per faction, as agreed with the
+   user on 2026-12-01. The mechanism and its rules are in `docs/rules/R64.md` §64.5; the recipes are
+   code in `frontend/src/domains/game-shell/components/KeyMoments/signatureFx.ts`.
+2. **App-wide animation audit** (section 2) — every animated surface from the menu to the victory
+   screen, waiting for the user's OK / ugly / missing marks. It does not block the faction blocks.
+
+## How a signature is built
+
+- The engine writes a public `ability_used` note whenever a component resolves; the note may name the
+  system (`position`). Hidden information never triggers a signature.
+- **Tier A** = board effect with a light dim/sweep (1.8–3 s). **Tier B** = micro mark (≤ 1.2 s, no dim,
+  never blocks: no Skip, no Escape, the queue moves on at once). Anything that can fire most rounds is
+  B; ACTION and rare components are A. Setting "Faction animations" (Full / Short / Off) plays A as B
+  under *Short*; heroes keep their scenes.
+- Only existing building blocks: the hero recipe type (`HeroFxRecipe`: dim, sweep, quake, flash, tone),
+  unit sprites, `battleSound` samples, CSS/SVG marks. No new image or sound assets (user decision).
+- Blocks F1–F5 below are implemented one per commit; each adds its rows to R64 §64.5 and its entries to
+  `SIGNATURE_FX`, plus one `*FxMarks.tsx` component when the mark is new.
+
+## 1. Faction signatures
+
+| Faction | Core identity | Primary signature (component · tier) | Animation idea | Secondary (tier) | Trigger | Block |
+|---|---|---|---|---|---|---|
+| **muaat** | forge-smiths inside living stars | **Star Forge** (ability, ACTION) · A | The war sun's core swells white-hot, a molten ring spins out, then 2 fighters / 1 destroyer are "poured" out of the sun along ember trails; heat-haze ripple over the tile. The Inferno flagship (place 1 cruiser) = same recipe, smaller. | Magmus Reactor: supernova flares when it produces (B); ships entering a supernova glow orange (B, flight) | ACTION | F1a |
+| **sol** | disciplined human military | **Orbital Drop** (ability, ACTION) · A | Two pods streak down from the top edge with retro-thruster flares, punch into the planet, dust ring, infantry chevrons pop up. Mech deploy (ZS Thunderbolt) = a third, heavier pod. Must look different from the Yin hero "drop" mark (pods, not clones). | Genesis flagship: infantry blinks into the space area at status phase (B) | ACTION | F1a |
+| **l1z1x** | machine mindnet that converts what it conquers | **Assimilate** (ability) · A | On the captured planet the rival PDS / space dock gets crawling red circuit lines, glitches (static slices), then flips to L1Z1X colour with a scan-line sweep. | Harrow: ships fire bombardment down into the ground combat each round (B, invasion overlay) | ability note | F1a |
+| **titans** | sleeping giants under planets | **Awaken** (ability) · A | Sleeper rune on the planet cracks, the ground heaves (small quake), a Hel-Titan PDS rises out of a fissure with pink magma light. | Terragenesis: a dormant rune is etched into the planet (B); Ouranos replacing a PDS (A, bigger rise) | ability note | F1b |
+| **mahact** | gene-sorcerers who steal will | **Edict** (ability: take a rival command token after winning combat) · A | A crimson gene-helix whips from the combat system to the loser's command sheet, rips one token out and drags it into the Mahact fleet pool. | Starlancer mech ends a rival's turn: chain links lock the activated system (A); Imperia commander use: faint crown glyph (B) | ability note | F1b |
+| **yin** | zealot clone brotherhood | **Indoctrination** (ability, ground combat) · A | In the ground combat the chosen enemy infantry is bathed in a white halo, its colour bleeds to Yin, a soft choral hum. Moyin's Ashes variant = halo turns into a mech. | Devotion: a cruiser/destroyer sacrifices itself, white lance to the target (B); Van Hauge destroyed → white implosion wipes the system (A, rare) | ability note | F1b |
+| **mentak** | pirates and raiders | **Ambush** (ability, start of space combat) · A in battle | Cruisers/destroyers decloak from an asteroid-shadow shimmer at the screen edge and fire first. | Pillage: a grappling hook snatches a coin from the victim's panel to Mentak's (B, HUD); Salvage Operations: wreck re-floated as a Mentak ship (B) | ability note | F2 |
+| **letnev** | heavy armoured baronial navy | **Munitions Reserves** (spend 2 TG, re-roll) · B in battle | Shell casings eject, the chosen dice are reloaded with a mechanical clack and re-thrown. | Arc Secundus: welding-spark repair at each round start (B); its arrival shatters planetary shields in the system (B) | ability note | F2 |
+| **sardakk** | relentless insectoid warriors | **Exotrireme II** (sacrifice after a combat round, destroy up to 2 ships) · A in battle | The Exotrireme rams: claw-slash streak, both targets crumple, heavy quake. | Valkyrie Exoskeleton: after sustaining, a counter-claw hits a ground force (B); Unrelenting stays passive (no FX) | ability note | F2 |
+| **jolnar** | arrogant genius scientists | **J.N.S. Hylarim** (9–10 → 2 extra hits) · B in battle | A natural 9/10 die flashes blue, splits into a triple lance. | E-Res Siphons: a blue data stream from the activated system to the Jol-Nar home with "+4" (B); Brilliant/Analytical research: holo-lattice ring on the tech (B) | ability note | F2 |
+| **nekro** | virus that steals technology | **Technological Singularity** (gain tech when an opponent's unit dies) · B in battle | The destroyed unit dissolves into a red data stream that flows to the Nekro panel; the tech chip glitches in. | Valefar Assimilator X/Y: an X/Y glyph is branded onto the victim's faction tech (A-short); Propagation: glitchy "+3 CC" (B) | ability note | F2 |
+| **cabal** | ravenous rift devourers | **Devour** (capture destroyed units) · B in battle | Destroyed enemy units are pulled into a red maw instead of exploding, shrink and vanish towards the Cabal sheet. | Vortex (ACTION, capture an adjacent unit): a tendril reaches from the dock system and snatches it (A); Dimensional Tear: permanent slow rift swirl under the dock (ambient) | ability note | F2 |
+| **nomad** | wandering station, many agents | **The Thundarian** (agent: rewind the combat round) · A in battle | Time-ripple over the combat, dice fly back up into the hands, the round counter spins back. | Field Marshal Mercer relocates ground forces (B); Memoria flagship adjacency link to its mechs (hover-only) | ability note | F2 |
+| **argent** | flocking wing navy | **Raid Formation** (excess AFB hits damage sustain ships) · B in battle | AFB salvo streaks in a V-formation strafing run; spill-over hits crack the sustain ships' armour. | Strike Wing Alpha flights: V-formation trails on the map (B, flight) | ability note | F2 |
+| **ghost (Creuss)** | beings of the wormholes | **Wormhole jump** (Quantum Entanglement / Slipstream movement) · B in flight | Ships moving through a wormhole fade into the portal and re-emerge on the other side (no straight-line flight). | Dimensional Splicer: the wormhole spits a hit at combat start (B). Existing: token portals, Hil Colish delta, hero rift | ability note | F3 |
+| **naalu** | telepaths who see you coming | **Foresight** (ships slip away when a rival moves in) · A | Violet after-images: the Naalu ships blink out and reappear in the adjacent system, a strategy token clicks into place there. | Telepathic: a psionic ripple across the strategy-card bar as the "0" token lands (B, once per round); Neuroglaive: violet spike over the activated system, fleet token drops (B) | ability note | F3 |
+| **yssaril** | spies and thieves | **Y'sia Y'ssrila** flagship (moves through rival ships) · B in flight | The flagship goes chameleon-translucent while passing occupied systems. | Mageon Implants: a shadow claw dips into the victim's hand chip and pulls out a face-down card (B, nothing revealed); Stall Tactics: a slit-eye blink on the Yssaril panel (B) | ability note | F3 |
+| **saar** | homeless scavenger clan | **Deorbit Barrage** (breakthrough, ACTION) · A | Asteroid chunks break off the asteroid field, arc across and rain onto the target planet (dust, quake). | Floating Factory: heavy flight with smoke and debris trails (B, flight); Scavenge: scrap claw +1 TG on planet gain (B) | ACTION | F3 |
+| **arborec** | fungal hive symphony | **Mitosis** (ability, status phase) · B | A spore puff over the chosen planet, a vine curls up and an infantry sprouts. Letani Behemoth deploy = bigger bloom. | Duha Menaimon production: spore cloud over the system (B); Letani Warrior II regrowth from the card (B) | ability note | F3 |
+| **winnu** | heirs of the Lazax throne | **Reclamation** (PDS + dock on Mecatol) · A | Golden imperial sigil stamps Mecatol, structures rise under a crown halo. | Lazax Gate Folding: α/β wormhole glyphs flicker over Mecatol (B); Blood Ties: the Custodians moment gets a Winnu-gold tint (B) | ability note | F3 |
+| **hacan** | merchant emirate | **Trade caravan** (any transaction — Guild Ships, Arbiters) · B | A golden caravan arc runs between the two players' home systems with coins along it (reuse the `caravan` keyframe from the hero FX). | Production Biomes (ACTION, +4 TG): coin fountain over the Hacan home (A); Wrath of Kenara: a coin flicks onto the die (+1) in battle (B) | `promissory_traded` / ACTION | F4 |
+| **xxcha** | diplomats and turtles | **Peace Accords** (annex a planet after Diplomacy) · A | Olive-green diplomatic seal blooms over the planet, the control token settles in softly. | Quash: the agenda card is stamped and slides away in the agenda overlay (B); Instinct Training: a shell shield blocks the played action card (B); flagship/mech SPACE CANNON at adjacent systems: long arc shot (B) | ability note | F4 |
+| **keleres (m/x/a)** | Mecatol's secret police council | **Artemiris toll** (activating its system costs 2 influence) · B | A Tribunii seal flashes on the activated system and two influence chips fly to the Keleres panel. | Law's Order: laws dim with a gavel tap for the turn (B); Omniopiares toll on ground commit (B) | `laws_blanked` / ability note | F4 |
+| **firmament** | hidden conspirators | **Plot placed** (Plots / Black Ops) · B | A face-down plot card slides into the play area under a shadow, a rival's control token is pinned onto it. | Heaven's Eye repair (B). Existing: Sharsiss coil hero, Blade's Orchestra flip | `plot_placed` / `plot_token` | F4 |
+| **obsidian** | the revealed blade | **Neural Parasite (O)** (kills 1 rival infantry each turn) · B | A violet needle drops onto the infantry, it withers. | Planesplitter (O) moves an ingress token (B). Existing: Orchestra, Seethe, Eternity hero | ability note | F5 |
+| **empyrean** | silent watchers of the void | existing Void Tether (A) | — | Watcher mech cancels an action card: eye closes, card shatters (B); Aetherpassage: violet corridor through their ships (B) | ability note | F5 |
+| **bastion** | last stand, galvanized defenders | existing Galvanize, The Icon | — | Liberate: rally flag on the planet, it readies / an infantry drops (B) | ability note | F5 |
+| **deepwrought** | ocean scholars | existing Tide, Dive | — | Visionaria Select: research beams to each paying player (B) | ability note | F5 |
+| **crimson** | broken-dimension rebels | existing breaches, mirror swap, Sundered, Sever | — | Subatomic Splicer: a ship re-forms at the home dock (B) | ability note | F5 |
+| **ralnel** | paranoid corporate consortium | existing Survival Instinct, Miniaturization, Last Dispatch | — | Nanomachines repair: nano-sparks on damaged units (B) | ability note | F5 |
+| **naaz** | mech-loving archaeologist alliance | **Eidolon flip** (mech becomes a ship in space combat) · B in battle | The mech folds into its Z-Grav space form with a mechanical unfold and thruster ignition. | Fabrication (ACTION): two relic fragments fuse in a forge glow before the relic reveal (A) | ability note / ACTION | F5 |
+
+Order of blocks: **F1a** Muaat, Sol, L1Z1X · **F1b** Titans, Mahact, Yin · **F2** combat (Mentak,
+Letnev, Sardakk, Jol-Nar, Nekro, Cabal, Nomad, Argent) · **F3** movement/board (Creuss, Naalu, Yssaril,
+Saar, Arborec, Winnu) · **F4** economy/politics (Hacan, Xxcha, Keleres, Firmament) · **F5** extras for
+factions that already have board effects (Obsidian, Empyrean, Bastion, Deepwrought, Crimson, Ral Nel,
+Naaz). Existing generic moments (not faction): The Fracture, breakthrough, Custodians removed, Stellar
+Converter, phase/round sweep, "Your turn"; all 33 heroes already have a board recipe.
+
+## 2. App-wide animation audit
+
+Pre-filled with what exists in code; the user marks each row OK / ugly / missing and adds rows.
+Rows marked "?" need a look before deciding.
+
+| Area | Where (files) | What exists | Status | Notes |
+|---|---|---|---|---|
+| Start screen / boot | `pages/StartScreen.module.css` | warp bloom, warp ring, menu rise, boot pulse, progress slide | | |
+| Main menu | `pages/MainMenu.module.css` | rise, fade-in | | |
+| Lobby / settings / header menu | `tabs/HeaderMenu`, `settings/` | ? | | |
+| Setup: players / seats | `setup/steps/Step_Players`, `SeatBoard` | stage-in, card-in, start/owner pulse, ring pulse | | |
+| Setup: faction pick | `setup/steps/Step_Faction`, `FactionBackdrop`, `FactionSummary`, `GlyphText` | portrait glow/unblur/idle, glitch, scan band, lore-in, glyph text | | |
+| Game intro | `setup/GameIntro` | title, crawl, cards, begin | | |
+| Map loading | `MapSurveyLoader`, `MapViewportLoader` | survey sweep/core/bloom | | |
+| Phase / turn transitions | `KeyMoments/PhaseSweep`, `PhaseNoticePanel`, `GameStatePanel` | sweep bar, phase pulse, slide-down | | |
+| Strategy card pick | `shared/ui/StrategyCardPicker` | fade, header-in, card-in, next-phase pulse | | |
+| Turn controls / end turn | `TurnControls`, `TurnStatusChip`, `ChessClockPanel` | activate pulse, end-turn nudge, card deal, beacon, clock blink | | |
+| Tactical action window | `TacticalActionWindow`, `MapTile` | window rise, move source/range/drop pulses | | |
+| Ship flight / unit add-remove | `UnitStack`, `FlightEngines`, `MapUnitTransitionLayer`, `MoveRouteLayer` | flight burn, engines, unit appear/removed/added, count change | | |
+| Command token placed / activation | `CommandCounterLayer` | ? | | |
+| Planet control change | `ControlTokensLayer`, `PlanetOwnerBadge` | ? | | |
+| Space combat | `battle/BattleOverlay` (81 keyframes), `BattleAmbience`, `useBattleFx` | beams, missiles, shields, sustain, retreat, explosions, victor | | |
+| Space cannon / AFB / bombardment | `SpaceCannonStepPanel`, `BattleOverlay` | beam shot, die pop, AC charge/beam/impact | | |
+| Ground combat / invasion | `battle/GroundCombat`, `invasion/InvasionOverlay` | drop, dust, shells, mech blast | | |
+| Dice | `dice/` 3D stage, `DiceTray`, `TableRoll` | physical d10, toast | | |
+| Production | `production/ProductionOverlay` | prod-in | | |
+| Technology research | `technology/TechnologyOverlay` | tech-in, can-research pulse | | |
+| Exploration | `exploration/ExplorationOverlay` | exp-in, card-in | | |
+| Relic reveal | `relics/RelicReveal` | converge, tear, flash, materialize, flip, shine | | |
+| Action card play (drag from hand) | `BottomHandDock`, `SecretHand` | hand dock has NO keyframes (a test asserts it) | | |
+| Promissory note given / played | `PromissoryNote` chip | ? | | |
+| Objectives / scoring VP | `objectives/ObjectiveTable`, `PlayerDeck` gauge | gauge rise, ? on scoring | | |
+| Agenda / voting | `agenda/AgendaOverlay` | council-in, seat-in | | |
+| Laws in play | `objectives/LawsInPlay/LawCard` | ? | | |
+| Leaders (agent/commander unlock) | `player/components/Leader` | ? | | |
+| Hero use | `KeyMomentStage` + `HeroBoardFxLayer` + `*FxMarks` | portrait scene + board recipe | | |
+| Thunder's Edge / Fracture | `thunders-edge/`, `KeyMomentStage` | die roll, fracture scene | | |
+| Chat / faction voice | `chat/ChatPanel`, `FactionVoice` | pulse, bubble-in | | |
+| Chronicle | `chronicle/` | page turn, alarm, ping, write | | |
+| Tutorial | `tutorial/` | spotlight pulse, tip-in | | |
+| Elimination / speaker change | ? | ? | | |
+| Victory | `victory/VictoryScreen`, `Podium`, `AchievementCard` | stage, portrait, crawl, podium rise, card-in | | |
+
+## 3. Foundation already in place (block A1, commit `baad2d83`)
+
+- One motion scale (`ds/tokens.css`: `--ds-dur-enter/exit/emphasis`, `--ds-ease-out`; reduced motion
+  zeroes them) and one place that answers "may this play?" (`shared/motion/motionPolicy.ts`:
+  `prefersReducedMotion()`, `useReducedMotion()`, `useMotionPolicy()`).
+- Setting "Faction animations" (`settings.factionFx`, Settings → Display).
+- Guard `styles/reducedMotion.test.ts`: every stylesheet with `@keyframes` handles reduced motion or is
+  allow-listed with a reason.
