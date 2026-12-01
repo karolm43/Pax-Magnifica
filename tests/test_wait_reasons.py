@@ -450,7 +450,7 @@ def test_format_wait_reasons() -> None:
 def test_fuzz_failure_reports_wait_reasons(
     registry: StaticDataRegistry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(fuzz, "check_invariants", lambda state: ["forced failure"])
+    monkeypatch.setattr(fuzz, "check_invariants", lambda state, **_kw: ["forced failure"])
 
     result = fuzz.run_game(registry, 1, rounds=2, out_dir=tmp_path)
 

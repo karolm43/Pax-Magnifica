@@ -43,7 +43,6 @@ LIMITS_EXEMPT_LABELS = (
     "edit:",
     "move-units",
     "cc:",
-    "capture:",
 )
 
 

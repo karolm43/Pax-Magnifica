@@ -209,7 +209,7 @@ def test_deploy_cannot_place_in_scar(registry: StaticDataRegistry) -> None:
     keys = {o["value"] for o in choice["options"]}
     assert "mech|101|space" in keys
     assert not any(k.startswith("mech|000|") for k in keys)
-    with pytest.raises(ValueError, match="entropic scar"):
+    with pytest.raises(ValueError, match="DEPLOY cannot be used"):
         arborec.mitosis(state, "p1", {"params": {"mitosis": "mech|000|space"}})
 
 

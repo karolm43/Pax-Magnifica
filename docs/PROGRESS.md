@@ -447,3 +447,9 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
   `test_legal_windows.py` (10); the stalled seeds replay clean.
 - Docs: `docs/bot/FUZZER.md` (usage, checks, scenarios, flags, gates, failure dumps, bugs found,
   checklist for a new action kind), linked from `docs/README.md` and `docs/bot/PLAN.md`.
+
+## Audit fixes (2026-12-01)
+
+- H2: `production.ready_planets` now delegates to `payment.ready_planet_values` (off-board planets, ocean cards, Triad relic); `pay_value` handles relic pseudo-planets.
+- H3: removed the `capture:` prefix from `LIMITS_EXEMPT_LABELS` so planet capture gets full settlement.
+- Repaired four stale tests (Keleres bot agenda, entropic scar message, fuzz invariants lambda). Open: `redcreusshero` has no board FX recipe in `heroBoardFx.ts` (`test_hero_board_fx_guard` still fails).

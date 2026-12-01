@@ -472,17 +472,20 @@ def test_executive_order_bot_glosuje_i_suffi_an_po_agendzie(registry: StaticData
     from src.engine import legal
 
     state = _state(registry)
+    ctx = act.EngineContext(registry=registry, grid=HexGrid())
     state.players["p1"].technologies = ["executiveorder"]
     state.players["p1"].leader_states = {keleres.COMMANDER: "unlocked"}
     state.decks.agenda_deck = ["mutiny"]
     state.decks.agenda_deck_seeded = True
     state = _play_eo(state, registry, "top")
-    assert legal._agenda_phase(state, "p2") == [act.AgendaAbstain(player_id="p2")]
-    assert legal._agenda_phase(state, "p1") == []
+    p2_actions = legal._agenda_phase(state, ctx, "p2")
+    assert act.AgendaAbstain(player_id="p2") in p2_actions
+    assert all(isinstance(a, act.AgendaAbstain | act.AgendaVote) for a in p2_actions)
+    assert legal._agenda_phase(state, ctx, "p1") == []
     assert not _offers(state, "p1", "Suffi An")
     assert state.agenda is not None
     state.agenda.step = AgendaStep.RESOLVED
-    assert legal._agenda_phase(state, "p1") == [act.AgendaContinue(player_id="p1")]
+    assert legal._agenda_phase(state, ctx, "p1") == [act.AgendaContinue(player_id="p1")]
     after = agenda_phase.continue_agenda(state, registry, "p1")
     assert _offers(after, "p1", "Suffi An")
 

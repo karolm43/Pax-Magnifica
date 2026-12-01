@@ -25,7 +25,9 @@ from src.core import (
     entropic_scar,
     exhaust,
     legendary_planets,
+    payment,
     planet_stats,
+    relic_planets,
     rules_hooks,
     ship_roles,
     timing,
@@ -256,6 +258,8 @@ def pay_value(
     liczy się jak zasoby — planetę wyczerpuje się na zasoby ALBO wpływ, nie oba (nota
     Freelancers), więc wartość to większa z dwóch.
     """
+    if relic_planets.is_pseudo(planet_id):  # The Triad: resources and influence are equal
+        return relic_planets.values(state, registry, player_id).get(planet_id, 0)
     resources = resources_of(state, registry, planet_id)
     grant = active_grant(state, player_id)
     if (grant is not None and grant.influence_as_resources) or flex_spend(
@@ -601,16 +605,15 @@ def ready_planets(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[tuple[str, str]]:
     """Planety gracza gotowe do wydania (id, pozycja systemu) — kontrolowane, nie wyczerpane."""
-    player = state.players.get(player_id)
-    exhausted = set(player.exhausted_planets) if player is not None else set()
-    result: list[tuple[str, str]] = []
-    for position, system in state.systems.items():
-        for planet_id, owner in system.planet_owners.items():
-            if owner == player_id and planet_id not in exhausted:
-                result.append((planet_id, position))
-    if player is not None:  # ocean cards are spent like planet cards (RULES.md 62.26)
-        result += [(card, "") for card in player.ocean_cards if card not in exhausted]
-    return result
+    # One enumeration of spendable planets (RULES.md 43.1a): payment.ready_planet_values also
+    # covers off-board planets (Custodia Vigilia), ocean cards and relic pseudo-planets (Triad).
+    ready = payment.ready_planet_values(state, registry, player_id, "resources")
+    position_of = {
+        planet_id: position
+        for position, system in state.systems.items()
+        for planet_id in system.planet_owners
+    }
+    return [(planet_id, position_of.get(planet_id, "")) for planet_id in ready]
 
 
 def available_budget(
