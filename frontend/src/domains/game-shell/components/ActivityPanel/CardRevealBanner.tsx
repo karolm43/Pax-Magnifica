@@ -3,6 +3,7 @@ import { IconCards, IconX } from "@tabler/icons-react";
 import { useActivityFeed, type ActivityEntry } from "@/api/useBoardEditor";
 import { getExploration } from "@/entities/lookup/explorations";
 import { getActionCard } from "@/entities/lookup/actionCards";
+import { getLeaderById } from "@/entities/lookup/leaders";
 import { prettifyId } from "../GameEventPanel/eventFormatting";
 import { CardFace } from "@/domains/exploration/ExplorationOverlay";
 import { ActionCardDetailsCard } from "@/domains/cards/components/ActionCardDetailsCard";
@@ -24,6 +25,7 @@ function sourceName(value: string | null | undefined): string | null {
   if (!value) return null;
   const [kind, id = ""] = value.split(":");
   if (kind === "action_card") return getActionCard(id)?.name ?? prettifyId(id);
+  if (kind === "leaders") return getLeaderById(id)?.name ?? prettifyId(id);
   return prettifyId(id || kind);
 }
 

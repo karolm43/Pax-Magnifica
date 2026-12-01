@@ -224,8 +224,7 @@ const UPDATE_VERB: Record<string, string> = {
 const REVEAL_OUTCOME: Record<string, string> = {
   relic_fragment: "gained as a relic fragment",
   discarded: "discarded",
-  kept: "kept",
-  returned: "returned to the deck",
+  drawn: "drawn",
 };
 
 /** English text of a reveal outcome (unknown keys prettified, never raw). */

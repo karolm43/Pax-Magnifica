@@ -42,6 +42,20 @@ describe("card reveals resolved by the engine (core.card_reveal)", () => {
     expect(revealFrom({ ...entry, activity: { ...activity, facts: [] } })).toBeNull();
   });
 
+  it("Erwan's Covenant: only the drawn cards, and the source is the hero's name", () => {
+    const heroActivity = {
+      ...activity,
+      subject: "keleresheroharka",
+      facts: [
+        { type: "card_revealed", player_id: "p1", value: "sabo1", detail: "drawn" },
+        { type: "card_reveal_source", player_id: "p1", value: "leaders:keleresheroharka" },
+      ],
+    } as unknown as Activity;
+    const reveal = revealFrom({ ...entry, activity: heroActivity });
+    expect(reveal?.cards).toEqual([{ card: "sabo1", outcome: "drawn" }]);
+    expect(reveal?.source).toBe("Harka Leeds");
+  });
+
   it("the panel shows each card face up with what happened to it, in English", () => {
     const onClose = vi.fn();
     render(<CardRevealPanel reveal={revealFrom(entry)!} ctx={ctx} onClose={onClose} />);
@@ -73,6 +87,6 @@ describe("card reveals resolved by the engine (core.card_reveal)", () => {
     expect(lines.some((l) => /— discarded$/.test(l))).toBe(true);
     expect(lines).toContain("Revealed by Archaeological Expedition");
     expect(lines.join(" ")).not.toMatch(/crf1|arch_expedition|relic_fragment/);
-    expect(revealOutcomeText("returned")).toBe("returned to the deck");
+    expect(revealOutcomeText("drawn")).toBe("drawn");
   });
 });

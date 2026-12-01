@@ -1171,3 +1171,26 @@ tile *positions* instead — visible behaviour is unchanged, `boardTurns` is alw
 - QA: ruff + mypy on the touched modules, `pytest tests/factions` + `tests/rulings_general` +
   `test_ruling_coverage.py` (2957 passed), flow tests for Mahact/Naalu, `test_reactions_combat`.
   Skipped: `tests/engine`, frontend (no frontend change). Backend change needs a server restart.
+
+## Hand dock cards: lore up front, drag hint instead of Reveal (2026-12-01)
+
+- **Action card quick view** (hand dock popover): the "Phase & lore" expander is gone - the
+  phase (`meta`) and the flavour are always shown, so the card looks complete on the first
+  click. `ActionCardDetailsCard.module.css` deleted (nothing else used it).
+- **Playability footer**: the "Reveal to all players" button is removed from the card popover as
+  requested; a quiet hint above the button now says how the card actually goes on the table
+  ("Drag this card onto the play zone - or use the button below", discard pile when over the
+  hand limit). The `/action-card/reveal` endpoint and the activity fact stay in the engine; only
+  the hand-dock button is gone.
+- **Erwan's Covenant (Harka Leeds)**: only the 3 DRAWN cards are recorded in `card_reveal`
+  (`outcome` = new `card_reveal.DRAWN`) and listed in the Activity feed + reveal banner; the
+  cards shuffled back into the deck are no longer listed there. Other engine reveals
+  (Archaeological Expedition) still show what was discarded. The banner names a `leaders:<id>`
+  source after the leader ("Harka Leeds"), not the raw id.
+- Tests: `test_keleres.py::test_erwans_covenant_trzy_karty_z_akcja` (3 cards, outcome `drawn`),
+  `HandCard.test.tsx` (phase + lore up front, drag hint, no Reveal button),
+  `CardRevealBanner.test.tsx` (hero source name, `drawn` outcome).
+- QA: ruff + mypy on touched modules, `pytest tests/factions/test_keleres.py
+  tests/test_action_cards_economy.py` (113 passed), `tsc`, eslint on changed files, vitest
+  (BottomHandDock, ActivityPanel). Skipped: `npm run build`, live visual check. Backend change
+  needs a server restart.

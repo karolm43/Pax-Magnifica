@@ -75,7 +75,7 @@ describe("HandCard (hand dock card tile)", () => {
     expect(dockCss).not.toMatch(/@keyframes/);
   });
 
-  it("quick view: name, window and text up front; phase and lore only on demand", () => {
+  it("quick view: phase, lore, window and text up front; how to play; no reveal button", () => {
     const data = getActionCard(CARD)!;
     const flavor = lookupLoreOr("actionCard", data.alias, data.flavorText);
     const onPlay = vi.fn();
@@ -86,19 +86,15 @@ describe("HandCard (hand dock card tile)", () => {
         play={{ playable: true, reason: null }}
         onDragChange={() => {}}
         onPlay={onPlay}
-        onReveal={() => {}}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Sabotage" }));
     expect(screen.getByText("Cancel that action card.")).toBeInTheDocument();
-    expect(screen.queryByText("Any phase")).toBeNull();
-    if (flavor) expect(screen.queryByText(flavor)).toBeNull();
-
-    const more = screen.getByRole("button", { name: "Phase & lore" });
-    expect(more).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(more);
     expect(screen.getByText("Any phase")).toBeInTheDocument();
     if (flavor) expect(screen.getByText(flavor)).toBeInTheDocument();
+    expect(screen.getByText(/Drag this card onto the play zone/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Phase & lore" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Reveal to all players/ })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Play Sabotage" }));
     expect(onPlay).toHaveBeenCalledTimes(1);

@@ -819,13 +819,17 @@ def erwans_covenant(
     """Harka Leeds - Erwan's Covenant: ACTION: Reveal cards from the action card deck until you
     reveal 3 action cards that have component actions. Draw those cards and shuffle the rest
     back into the action card deck. Then, purge this card (purge = the leader's cost)."""
-    found, rest = card_draw.reveal_and_draw_matching(
+    found, _rest = card_draw.reveal_and_draw_matching(
         state, player_id, lambda card: _action_card(registry, card), HARKA_CARDS
     )
-    card_reveal.record(state, player_id, [
-        *(RevealedCard(card=c, deck="action", outcome="kept") for c in found),
-        *(RevealedCard(card=c, deck="action", outcome="returned") for c in rest),
-    ], source=f"leaders:{HARKA}")
+    # Only the cards that were DRAWN are public knowledge worth showing; the others go back into
+    # the shuffled deck, so listing them in the reveal banner would be noise (user decision
+    # 2026-12-01). Other reveals (e.g. Archaeological Expedition) still list what was discarded.
+    card_reveal.record(
+        state, player_id,
+        [RevealedCard(card=c, deck="action", outcome=card_reveal.DRAWN) for c in found],
+        source=f"leaders:{HARKA}",
+    )
     home = state.players[player_id].home_position
     if home:
         active_effects.add_effect(state, COVENANT, Duration.TURN, owner=player_id,

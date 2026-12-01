@@ -1240,7 +1240,6 @@ export function DevUiPage() {
                   play={{ playable: true, reason: null }}
                   onDragChange={() => {}}
                   onPlay={() => alert("Play")}
-                  onReveal={() => {}}
                 />
                 <HandCard
                   tab="actions"
@@ -1248,7 +1247,6 @@ export function DevUiPage() {
                   play={{ playable: true, reason: null }}
                   onDragChange={() => {}}
                   onPlay={() => alert("Play")}
-                  onReveal={() => {}}
                 />
                 <HandCard
                   tab="actions"
@@ -1256,14 +1254,12 @@ export function DevUiPage() {
                   play={{ playable: false, reason: "It is not your turn" }}
                   onDragChange={() => {}}
                   onPlay={() => {}}
-                  onReveal={() => {}}
                 />
                 <HandCard
                   tab="actions"
                   id="insub"
                   play={{ playable: false, reason: "Only at the start of the agenda phase" }}
                   onDragChange={() => {}}
-                  onReveal={() => {}}
                 />
                 <HandCard tab="secrets" id="dhw" />
               </div>

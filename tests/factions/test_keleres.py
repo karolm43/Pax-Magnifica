@@ -1069,8 +1069,11 @@ def test_erwans_covenant_trzy_karty_z_akcja(registry: StaticDataRegistry) -> Non
     assert sorted(after.decks.action_card_deck) == sorted([reactions[0], reactions[1],
                                                             actions[3]])
     assert after.players["p1"].leader_states[keleres.HARKA] == "purged"
+    # Only the 3 drawn cards are public: the rest went back into the shuffled deck (user decision
+    # 2026-12-01), so the reveal banner must not list them.
     reveal = after.card_reveal
-    assert reveal is not None and {c.card for c in reveal.cards} == set(deck[:5])
+    assert reveal is not None and {c.card for c in reveal.cards} == set(actions[:3])
+    assert {c.outcome for c in reveal.cards} == {"drawn"}
 
 
 def action_cards_ids(registry: StaticDataRegistry) -> list[str]:

@@ -19,6 +19,7 @@ from src.core.game_state import CardReveal, GameState, RevealedCard
 # Outcomes (``RevealedCard.outcome``) - the frontend renders each as English text.
 RELIC_FRAGMENT = "relic_fragment"
 DISCARDED = "discarded"
+DRAWN = "drawn"
 
 
 def record(
