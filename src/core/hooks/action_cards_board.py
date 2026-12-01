@@ -26,6 +26,7 @@ from src.core import (
     payment,
     strategic_action,
     strategy_phase,
+    timing,
 )
 from src.core.game_state import GameState, SystemState
 from src.core.hooks.card_helpers import (
@@ -156,7 +157,7 @@ def fighter_conscription(
     for position in chosen:
         checked = capacity.open_capacity_check(state, registry, position)
         if checked.pending_window is not None:
-            state.pending_window = checked.pending_window
+            timing.set_pending_window(state, checked.pending_window)
             break
 
 

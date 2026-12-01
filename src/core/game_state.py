@@ -8,6 +8,7 @@ zapisywać go jako lekkie migawki (Snapshot Stack) w ``EventStore``.
 
 from __future__ import annotations
 
+import copy
 from enum import StrEnum
 from typing import Any
 
@@ -1806,5 +1807,11 @@ class GameState(BaseModel):
     def adopt(self, other: GameState) -> None:
         """Takes over every field of ``other`` IN PLACE - for an effect that works on the caller's
         clone and calls a pure ``state -> state`` function (``vars`` is typed as a mutable dict;
-        ``__dict__.update`` is a Pylance error)."""
-        vars(self).update(vars(other))
+        ``__dict__.update`` is a Pylance error).
+
+        Mutable containers (dicts, lists, sets, nested models) are deep-copied so ``self`` and
+        ``other`` never alias each other's state; immutable values are shared as they are."""
+        immutable = (str, int, float, bool, bytes, type(None), tuple, frozenset)
+        vars(self).update(
+            {k: v if isinstance(v, immutable) else copy.deepcopy(v) for k, v in vars(other).items()}
+        )

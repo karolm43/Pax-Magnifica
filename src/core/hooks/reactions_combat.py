@@ -545,7 +545,7 @@ def _register_skilled_retreat(card_id: str) -> None:
         )
         combat.retreated = {**combat.retreated, player_id: destination}
         # Karta kończy walkę REMISEM (nawet gdy przeciwnikowi zostały statki).
-        state.pending_window = None
+        timing.set_pending_window(state, None)
         battle.end_combat_as_draw(state)
         # Pojemność w systemie docelowym (wymuszone usunięcie od razu, wybór w oknie CAPACITY).
         checked = capacity.open_capacity_check(state, registry, destination)
@@ -704,7 +704,7 @@ def rout(
     ):
         raise ValueError("Your opponent has no eligible system to retreat to.")
     combat.retreating = [attacker]
-    state.pending_window = None
+    timing.set_pending_window(state, None)
     combat.step = CombatStep.ROLL
     triggers.fire(
         state, GameEvent.RETREAT_DECLARED, Moment.AFTER, subject=attacker,

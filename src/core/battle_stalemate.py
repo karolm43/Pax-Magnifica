@@ -21,9 +21,8 @@ from collections.abc import Iterable
 
 from src.core import rules_hooks
 from src.core.battle_units import CombatUnit, sustain_cancels
+from src.core.dice import DIE_SIDES
 from src.core.game_state import GameState
-
-_DIE_SIDES = 10
 
 
 def _max_hits(units: Iterable[CombatUnit]) -> int:
@@ -32,9 +31,9 @@ def _max_hits(units: Iterable[CombatUnit]) -> int:
     for unit in units:
         if unit.shield or unit.count <= 0:
             continue
-        if unit.hits_on - unit.single_bonus <= _DIE_SIDES:
+        if unit.hits_on - unit.single_bonus <= DIE_SIDES:
             total += unit.count * unit.dice_per_unit + unit.bonus_dice
-        if unit.champion_hits_on is not None and unit.champion_hits_on <= _DIE_SIDES:
+        if unit.champion_hits_on is not None and unit.champion_hits_on <= DIE_SIDES:
             total += unit.champion_dice - unit.dice_per_unit
     return max(0, total)
 

@@ -289,6 +289,15 @@ def give_to_player(
     R_commodities: commodity oddana innemu graczowi staje się u odbiorcy trade good.
     ``taken=True``: the receiver takes them (Pillage - see ``spend_trade_goods``).
     """
+    # Validate BOTH amounts before mutating anything: a failed transfer must not burn TG.
+    giver = _player(state, giver_id)
+    _player(state, receiver_id)
+    if trade_goods < 0 or commodities < 0:
+        raise ValueError("The amount to give cannot be negative.")
+    if trade_goods > giver.trade_goods:
+        raise ValueError(f"Not enough trade goods: {trade_goods} > {giver.trade_goods}.")
+    if commodities > giver.commodities:
+        raise ValueError(f"Not enough commodities: {commodities} > {giver.commodities}.")
     spend_trade_goods(state, giver_id, trade_goods, taken=taken)
     spend_commodities(state, giver_id, commodities)
     gain_trade_goods(

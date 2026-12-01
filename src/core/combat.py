@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from src.core.game_state import GameState
+from src.core.hex_grid import HexGrid
 from src.core.models import UnitDef
 from src.core.registry import StaticDataRegistry
 from src.core.unit_catalog import is_space_unit
@@ -161,109 +162,112 @@ def player_variant(
     )
 
 
-def _unit_combat(
-    registry: StaticDataRegistry,
-    faction_id: str | None,
-    technologies: list[str],
-    base_type: str,
-    count: int,
-) -> UnitCombat | None:
-    """Buduje pomoc liczbową dla grupy jednostek (lub None, gdy nie walczy w space combat).
-
-    Jednostki bez ``combat_hits_on``/``combat_die_count`` (np. PDS, dok — brak wartości
-    walki kosmicznej) są pomijane (zwrot None). Space cannon PDS to osobna mechanika.
-    """
-    unit = resolve_unit_variant(registry, faction_id, technologies, base_type)
-    if unit is None:
-        return None
-    hits_on = unit.combat_hits_on
-    dice = unit.combat_die_count
-    if hits_on is None or dice is None:
-        return None
-    expected = count * dice * (11 - hits_on) / 10
-    return UnitCombat(
-        base_type=base_type,
-        unit_id=unit.id,
-        name=unit.name,
-        count=count,
-        combat_hits_on=hits_on,
-        combat_die_count=dice,
-        expected_hits=round(expected, 2),
-    )
-
-
 def _player_combat(
     registry: StaticDataRegistry,
     state: GameState,
+    grid: HexGrid | None,
+    *,
+    kind: str,
+    position: str,
+    planet: str | None,
     player_id: str,
-    units_by_type: dict[str, int],
+    defender: bool,
 ) -> PlayerCombat:
-    """Buduje ``PlayerCombat`` z liczników jednostek gracza (``{base_type: count}``)."""
-    player = state.players.get(player_id)
-    faction_id = player.faction if player is not None else None
-    technologies = player.technologies if player is not None else []
+    """The help numbers of one side, taken from ``battle_units.combat_units`` - the SAME groups
+    (variant, hooks, terrain, extra dice) the real fight rolls (audit 2026-12-01, section 4)."""
+    from src.core import battle_units  # local: battle_units imports this module
 
-    units: list[UnitCombat] = []
-    total_dice = 0
-    total_expected = 0.0
-    for base_type, count in sorted(units_by_type.items()):
-        if count <= 0:
-            continue
-        uc = _unit_combat(registry, faction_id, technologies, base_type, count)
-        if uc is None:
-            continue
-        units.append(uc)
-        total_dice += uc.count * uc.combat_die_count
-        total_expected += uc.expected_hits
+    groups = battle_units.combat_units(
+        state, grid, registry, kind=kind, position=position, planet=planet,
+        player_id=player_id, defender=defender,
+    )
+    units = [
+        UnitCombat(
+            base_type=g.base_type,
+            unit_id=g.unit_id,
+            name=g.name,
+            count=g.count,
+            combat_hits_on=g.hits_on,
+            combat_die_count=g.dice_per_unit,
+            expected_hits=g.expected_hits,
+        )
+        for g in groups
+        if g.count > 0 and not g.shield
+    ]
     return PlayerCombat(
         player_id=player_id,
         units=units,
-        total_dice=total_dice,
-        expected_hits=round(total_expected, 2),
+        total_dice=sum(g.total_dice for g in groups if not g.shield),
+        expected_hits=round(sum(g.expected_hits for g in groups if not g.shield), 2),
     )
 
 
-def space_combat_participants(
-    registry: StaticDataRegistry, state: GameState, position: str
+def _participants(
+    registry: StaticDataRegistry,
+    state: GameState,
+    grid: HexGrid | None,
+    position: str,
+    *,
+    kind: str,
+    planet: str | None,
+    present: list[str],
 ) -> list[PlayerCombat]:
-    """Uczestnicy walki KOSMICZNEJ w systemie: gracze mający statki w przestrzeni.
+    from src.core import combat_odds  # local: combat_odds imports battle_units -> this module
 
-    Zwraca listę ``PlayerCombat`` (po jednym na gracza obecnego statkami), tylko gdy
-    walczących jest ≥2 (inaczej pusta lista — nie ma walki). Uwzględnia wyłącznie
-    jednostki kosmiczne (``is_space_unit``); naziemne/struktury pomija.
+    if len(present) < 2:
+        return []
+    attacker = combat_odds.pick_attacker(state, position, planet or "space", present)
+    result = [
+        _player_combat(
+            registry, state, grid, kind=kind, position=position, planet=planet,
+            player_id=pid, defender=pid != attacker,
+        )
+        for pid in present
+    ]
+    result = [r for r in result if r.units]
+    return result if len(result) >= 2 else []
+
+
+def space_combat_participants(
+    registry: StaticDataRegistry, state: GameState, position: str,
+    grid: HexGrid | None = None,
+) -> list[PlayerCombat]:
+    """Uczestnicy walki KOSMICZNEJ w systemie: gracze maj?cy statki w przestrzeni.
+
+    Zwraca list? ``PlayerCombat`` (po jednym na gracza obecnego statkami), tylko gdy
+    walcz?cych jest ?2 (inaczej pusta lista ? nie ma walki). Liczby pochodz? z
+    ``battle_units.combat_units`` (te same ko?ci co w prawdziwej walce); ``grid`` w??cza
+    modyfikator terenu (mg?awica).
     """
     system = state.systems.get(position)
     if system is None:
         return []
-    result: list[PlayerCombat] = []
-    for player_id, by_type in sorted(system.space_units.items()):
-        ships = {bt: c for bt, c in by_type.items() if is_space_unit(bt) and c > 0}
-        if not ships:
-            continue
-        result.append(_player_combat(registry, state, player_id, ships))
-    if len(result) < 2:
-        return []
-    return result
+    present = [
+        pid for pid, by_type in sorted(system.space_units.items())
+        if any(is_space_unit(bt) and c > 0 for bt, c in by_type.items())
+    ]
+    return _participants(
+        registry, state, grid, position, kind="space", planet=None, present=present
+    )
 
 
 def ground_combat_participants(
-    registry: StaticDataRegistry, state: GameState, position: str, planet: str
+    registry: StaticDataRegistry, state: GameState, position: str, planet: str,
+    grid: HexGrid | None = None,
 ) -> list[PlayerCombat]:
-    """Uczestnicy walki NAZIEMNEJ na planecie: gracze mający tam jednostki naziemne.
+    """Uczestnicy walki NAZIEMNEJ na planecie: gracze maj?cy tam jednostki naziemne.
 
     Analogicznie do ``space_combat_participants``, ale dla jednostek na planecie
-    (piechota, mechy). Zwraca listę tylko gdy walczących ≥2.
+    (piechota, mechy). Zwraca list? tylko gdy walcz?cych ?2.
     """
     system = state.systems.get(position)
     if system is None:
         return []
     by_player = system.planet_units.get(planet, {})
-    result: list[PlayerCombat] = []
-    for player_id, by_type in sorted(by_player.items()):
-        ground = {bt: c for bt, c in by_type.items() if not is_space_unit(bt) and c > 0}
-        if not ground:
-            continue
-        result.append(_player_combat(registry, state, player_id, ground))
-    if len(result) < 2:
-        return []
-    return result
+    present = [
+        pid for pid, by_type in sorted(by_player.items())
+        if any(not is_space_unit(bt) and c > 0 for bt, c in by_type.items())
+    ]
+    return _participants(
+        registry, state, grid, position, kind="ground", planet=planet, present=present
+    )

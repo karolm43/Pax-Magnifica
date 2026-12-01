@@ -697,7 +697,7 @@ def _advance(state: GameState) -> GameState:
 def _advance_in_place(state: GameState) -> None:
     """To samo co ``_advance``, ale MUTUJE ``state`` (dla efektów kart pracujących na klonie)."""
     advanced = _advance(state)
-    state.pending_window = advanced.pending_window
+    timing.set_pending_window(state, advanced.pending_window)
     state.space_cannon_log = advanced.space_cannon_log
 
 

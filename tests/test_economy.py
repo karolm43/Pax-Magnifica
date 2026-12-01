@@ -70,3 +70,13 @@ def test_oddanie_commodities_innemu_graczowi_daje_mu_trade_goods() -> None:
     p1, p2 = state.players["p1"], state.players["p2"]
     assert (p1.trade_goods, p1.commodities) == (1, 0)
     assert (p2.trade_goods, p2.commodities) == (3, 0)
+
+
+def test_failed_give_to_player_does_not_burn_trade_goods() -> None:
+    """Audit 4: the commodity shortfall used to be found AFTER the TG were already spent."""
+    state = _state(trade_goods=5, commodities=1)
+    with pytest.raises(ValueError, match="Not enough commodities"):
+        economy.give_to_player(state, "p1", "p2", trade_goods=5, commodities=2)
+    p1, p2 = state.players["p1"], state.players["p2"]
+    assert (p1.trade_goods, p1.commodities) == (5, 1)
+    assert (p2.trade_goods, p2.commodities) == (0, 0)

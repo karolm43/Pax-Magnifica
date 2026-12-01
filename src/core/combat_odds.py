@@ -170,7 +170,7 @@ def _sides(
     return result
 
 
-def _pick_attacker(
+def pick_attacker(
     state: GameState, position: str, zone: str, present: list[str]
 ) -> str:
     """Active player when this is their activated system, else the one with a command token."""
@@ -204,7 +204,7 @@ def system_odds(
         ]
         if len(present) != 2:
             continue
-        attacker = _pick_attacker(state, position, zone, sorted(present))
+        attacker = pick_attacker(state, position, zone, sorted(present))
         sides = _sides(state, grid, registry, position, zone, attacker)
         if len(sides) != 2:
             continue

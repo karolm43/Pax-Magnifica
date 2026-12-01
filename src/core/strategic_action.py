@@ -521,9 +521,7 @@ def begin_hero_primary(
             HERO_KEY: 1,
         },
     )
-    state.pending_window = opened.pending_window
-
-
+    timing.set_pending_window(state, opened.pending_window)
 def begin_overrule_primary(
     state: GameState,
     registry: StaticDataRegistry,
@@ -582,9 +580,7 @@ def begin_strategize_secondary(
     if must_resolve:
         context[MUST_RESOLVE_KEY] = player_id
     opened = timing.open_window(state, WindowType.STRATEGY_SECONDARY, [player_id], context=context)
-    state.pending_window = opened.pending_window
-
-
+    timing.set_pending_window(state, opened.pending_window)
 def _can_pay_secondary(state: GameState, player_id: str, initiative: int) -> bool:
     """Whether the player can pay the command token of the open secondary in any way (strategy
     pool, Scepter of Emelpar, an alternative such as Jae Mir Kan, Perfect Synthesis' sheet

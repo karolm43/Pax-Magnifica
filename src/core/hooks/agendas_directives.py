@@ -32,6 +32,7 @@ from src.core import (
     strategic_action,
     strategy_phase,
     technology,
+    timing,
     unit_ops,
     wormhole_research,
 )
@@ -438,7 +439,7 @@ def _crisis(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> None:
     queue = strategy_phase.speaker_order(state)  # C_agendas: w kolejności od mówcy
     if not initiative or not queue or state.pending_window is not None:
         return
-    state.pending_window = TimingWindow(
+    timing.set_pending_window(state, TimingWindow(
         window_type=WindowType.STRATEGY_SECONDARY,
         queue=queue,
         context={
@@ -449,7 +450,7 @@ def _crisis(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> None:
             strategic_action.NO_COST_WHY_KEY: ";".join(f"{p}=agendas:crisis" for p in queue),
             "agenda": "crisis",
         },
-    )
+    ))
 
 
 # Compensated Disarmament - destroy each ground force on the planet; controller gains 1 TG each.

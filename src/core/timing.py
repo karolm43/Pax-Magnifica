@@ -124,6 +124,42 @@ def interrupt(
     return open_window(held, window_type, queue, context=context)
 
 
+def set_pending_window(state: GameState, window: TimingWindow | None) -> None:
+    """The single writer of ``state.pending_window`` (audit 4: it used to be written directly in
+    11 modules). Keeps the invariant "one open window, at most one suspended window, and a
+    suspended window only waits behind a limit window":
+
+    - ``None`` closes the current window; a window suspended by ``interrupt`` returns in its
+      place (never orphaned);
+    - a non-limit window cannot be written while another one is suspended.
+    """
+    if window is None:
+        state.pending_window = state.suspended_window
+        state.suspended_window = None
+        return
+    if state.suspended_window is not None and window.window_type not in LIMIT_WINDOWS:
+        raise ValueError("A window is suspended behind a limit window - resolve the limit first.")
+    state.pending_window = window
+
+
+def clear_windows(state: GameState) -> None:
+    """Drops BOTH the open and the suspended window (full flow reset: skip, status phase)."""
+    state.pending_window = None
+    state.suspended_window = None
+
+
+def window_invariant_violations(state: GameState) -> list[str]:
+    """Human-readable breaches of the window invariant (empty = healthy)."""
+    if state.suspended_window is None:
+        return []
+    current = state.pending_window
+    if current is None or current.window_type not in LIMIT_WINDOWS:
+        return ["suspended_window is set but pending_window is not a limit window"]
+    if state.suspended_window.window_type in LIMIT_WINDOWS:
+        return ["a limit window is suspended behind another limit window"]
+    return []
+
+
 def require_no_limit_window(state: GameState) -> None:
     """Blokuje akcję, dopóki trwa okno usunięcia nadwyżki (RULES.md 42.1).
 

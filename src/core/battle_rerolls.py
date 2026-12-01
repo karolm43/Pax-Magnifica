@@ -10,6 +10,7 @@ from typing import Any
 from src.core import (
     exhaust,
     rules_hooks,
+    timing,
 )
 from src.core.battle import (
     _RESUME_ASSIGN,
@@ -108,7 +109,7 @@ def _refresh_after_dice_change(
         window.cursor = 0
         window.responded = []
         return state
-    state.pending_window = None
+    timing.set_pending_window(state, None)
     return _after_losses(state, grid, registry)
 
 

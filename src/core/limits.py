@@ -66,6 +66,9 @@ def fleet_pool_excess(state: GameState) -> tuple[str, list[str]] | None:
 
 # Components whose pending offer still decides WHERE just-placed units end up (The Icon places the
 # produced ships in another system - RULES.md 62.27): limits wait until it is answered.
+# Audit 4 (hidden globals): this is a process-wide REGISTRATION table filled once at hook import
+# (like ``rules_hooks`` registries), never per-game data, so it stays a module global; making it
+# a per-game parameter would only move the same constant through every ``enforce_limits`` caller.
 _DEFERRING: set[str] = set()
 
 

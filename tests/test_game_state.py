@@ -111,3 +111,14 @@ def test_undo_at_start_returns_none() -> None:
     store.commit(_state_with_vp(0), "start")
     assert store.undo() is None  # brak wcześniejszej migawki
     store.close()
+
+
+def test_adopt_does_not_alias_mutable_containers() -> None:
+    """Audit 4: ``adopt`` used to share dicts with ``other`` (``n.players is s3.players``)."""
+    donor = GameState(players={"p1": PlayerState(player_id="p1", color="red")})
+    target = GameState()
+    target.adopt(donor)
+    assert target.players is not donor.players
+    assert target.players["p1"] is not donor.players["p1"]
+    donor.players["p1"].trade_goods = 9
+    assert target.players["p1"].trade_goods == 0

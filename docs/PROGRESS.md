@@ -448,6 +448,28 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
 - Docs: `docs/bot/FUZZER.md` (usage, checks, scenarios, flags, gates, failure dumps, bugs found,
   checklist for a new action kind), linked from `docs/README.md` and `docs/bot/PLAN.md`.
 
+## Fuzzer: siege scenario, faction sweep, component counters (2026-12-01, PLAN B5)
+
+- `--scenario siege`: after setup every player gets a bombardment fleet (dreadnought, carrier,
+  fighters) and a defended home planet (infantry, PDS); fleet tokens come from reinforcements, so
+  the state stays legal. Custodians stay on Mecatol. In 2 games x 6 rounds the fuzzer reached
+  `invasion_bombard`, `invasion_bombard_assign`, `space_cannon_fire/assign`, `capacity_resolve`
+  and `battle_start` - paths random play never touched.
+- `--faction X` forces a seat; `--faction all` rotates every implemented, playable faction (33 ids;
+  `obsidian` excluded - it is a mid-game flip). `--components` wraps `rules_hooks.effect_for` and
+  every `Hook.fn` (test process only) and reports `components fired: N/M` plus the never-fired
+  list: 42/739 in the siege sample, 23/739 in a 2-round mixed game. This measures which faction
+  abilities/techs/leaders/PNs random play actually executes; correctness stays with the faction
+  and flow tests.
+- New finding (open ⚠️ ASSUMPTION): `seed=2/siege` stalls in a Puppets on a String bonus action when
+  the player has no legal action; the only candidate is `turn_pass`, which `core` rejects ("you
+  cannot pass during it"). Needs a rules decision (auto-skip the bonus action or allow a pass when
+  nothing is legal) - no `core` change made.
+- Tests: `test_siege_state_adds_a_bombardment_fleet`, `test_faction_is_forced_into_one_seat`
+  (`test_fuzz_probes.py`, 12 tests).
+- Docs: `docs/bot/FUZZER.md` - siege scenario, `--faction`/`--components`, measured coverage and
+  the open rules corner.
+
 ## Audit fixes (2026-12-01)
 
 - H2: `production.ready_planets` now delegates to `payment.ready_planet_values` (off-board planets, ocean cards, Triad relic); `pay_value` handles relic pseudo-planets.
@@ -466,3 +488,23 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
   duplicated canonical source list (a `["base", "pok", …]` / `new Set([…])` literal outside
   `officialSources.ts`) and pins `OFFICIAL_SOURCES` to `assets/enabled_sources.json`, so a
   new Codex is picked up in one place.
+
+## Audit section 4 - rules engine hardening (2026-12-01)
+
+- `economy.give_to_player` validates TG and commodities before mutating (a failed transfer used to
+  burn the TG). `GameState.adopt` deep-copies mutable containers, so two live states never alias.
+- `timing.set_pending_window` / `clear_windows` are the single writer of `pending_window`
+  (closing a limit window restores the suspended one; a non-limit window cannot be written over a
+  suspended one); the 11 direct writers use it and `tests/test_state_invariants.py` guards it.
+- New `core/invariants.py` (`state_violations`): planet mirrors (`planet_owners` /
+  `offboard_planets` vs `controlled_planets`), window invariant, non-negative TG/commodities.
+- `/tactical/combat` help (`combat.space/ground_combat_participants`) now reads
+  `battle_units.combat_units` (same dice as the real fight; optional `grid` for the nebula);
+  `combat_odds.pick_attacker` is public. `web_player_units._units_owned_for_faction` uses
+  `combat.resolve_unit_variant` (Nekro-assimilated upgrades no longer diverge).
+- `DIE_SIDES` single definition (`battle_stalemate`), `tactical_cc` reads go through
+  `command_tokens`; `limits._DEFERRING` documented as a registration table (kept as is).
+- `tests/test_settle_label_classification.py`: every literal `replace_state(label=...)` in
+  `src/api` must be in an EXEMPT or SETTLED table (H3 follow-up).
+- Skipped: `rules_hooks._BOUND_REGISTRY` (other agent edits `rules_hooks.py`), router passing the
+  grid to the combat help (router outside this block's area).

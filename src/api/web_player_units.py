@@ -5,13 +5,7 @@ Wydzielone z ``web_data.py``.
 
 from __future__ import annotations
 
-from typing import Any
-
-from src.core.combat import (
-    BREAKTHROUGH_UNIT_IDS,
-    FLIP_SIDE_UNIT_IDS,
-    FLIPPED_BREAKTHROUGH_UNIT_IDS,
-)
+from src.core.combat import resolve_unit_variant
 from src.core.game_state import GameState
 from src.core.planet_stats import planet_stats
 from src.core.registry import StaticDataRegistry
@@ -95,86 +89,19 @@ def _units_owned_for_faction(
     - Pomija placeholdery (``nowarsun``) i niestandardowe asyncId (cavalry itd.).
     """
     standard_async = set(ASYNC_ID_BY_BASE_TYPE.values())
-    techs = {t.lower() for t in technologies}
-    faction = registry.factions.get(faction_id) if faction_id else None
-    faction_unit_ids = set(faction.units) if faction is not None else set()
-
-    def has_tech(unit: Any) -> bool:
-        """Czy gracz spełnia wymóg technologiczny jednostki (brak wymogu = tak)."""
-        req = unit.required_tech_id
-        return req is None or req.lower() in techs
-
-    def is_faction_unit(unit: Any) -> bool:
-        """Czy jednostka należy do frakcji gracza (lista units frakcji lub pole faction).
-
-        Ulepszenie dziedziczy przynależność po bazie (``upgrades_from_unit_id``), bo
-        lista ``units`` frakcji wymienia tylko warianty bazowe (np. ``keleres_flagship``),
-        nie ulepszone.
-        """
-        if unit.id in faction_unit_ids:
-            return True
-        if unit.upgrades_from_unit_id in faction_unit_ids:
-            return True
-        return unit.faction is not None and unit.faction == faction_id
-
-    # Dla każdego asyncId zbieramy kandydatów w 4 kubełkach wg (frakcja?, ulepszenie?).
-    # Wybór: frakcyjny-ulepszony > generyczny-ulepszony > frakcyjny-bazowy >
-    # generyczny-bazowy. Ulepszenie liczy się tylko, gdy gracz ma wymaganą technologię
-    # (God-Mode może dać generyczne ulepszenie także frakcji z własnym wariantem bazowym).
-    faction_upgraded: dict[str, str] = {}
-    faction_base: dict[str, str] = {}
-    generic_upgraded: dict[str, str] = {}
-    generic_base: dict[str, str] = {}
-    for unit in registry.units.values():
-        if unit.async_id is None or unit.async_id not in standard_async:
-            continue  # pomija cavalry/placeholdery/nietypowe asyncId
-        if unit.id == "nowarsun":
-            continue
-        if unit.id in BREAKTHROUGH_UNIT_IDS and not breakthrough_unlocked:
-            continue  # Corsair/Eidolon Maximum dopiero po odblokowaniu przełomu
-        if unit.id in FLIP_SIDE_UNIT_IDS or (
-            unit.id in FLIPPED_BREAKTHROUGH_UNIT_IDS and not breakthrough_flipped
-        ):
-            continue  # rewers karty (Z-Grav) / Eidolon Maximum przed odwróceniem przełomu
-        is_upgrade = unit.upgrades_from_unit_id is not None
-        if not has_tech(unit):
-            continue  # jednostka/ulepszenie za technologią, której gracz nie ma
-        is_faction = unit.faction is not None
-        belongs = is_faction_unit(unit)
-        if is_faction and not belongs:
-            continue  # cudzy wariant frakcyjny — pomijamy
-        if unit.id in FLIPPED_BREAKTHROUGH_UNIT_IDS:
-            faction_upgraded[unit.async_id] = unit.id  # leży NA karcie mecha (RULES.md 62.15)
-        elif unit.id in BREAKTHROUGH_UNIT_IDS and is_upgrade:
-            # Corsair leży NA Cruiser II (RULES.md 62.8): tylko z jego technologią, wtedy wygrywa
-            # (jak ``combat.resolve_unit_variant``).
-            below = registry.units.get(unit.upgrades_from_unit_id or "")
-            if below is not None and not has_tech(below):
-                continue
-            faction_upgraded[unit.async_id] = unit.id
-        elif belongs and is_upgrade:
-            faction_upgraded.setdefault(unit.async_id, unit.id)
-        elif belongs and unit.id in faction_unit_ids:
-            # Wariant z listy frakcji wygrywa z innym wariantem tej frakcji (Iconoclast TE
-            # zamiast Iconoclast) - jak remis w ``combat.resolve_unit_variant``.
-            faction_base[unit.async_id] = unit.id
-        elif belongs:
-            faction_base.setdefault(unit.async_id, unit.id)
-        elif is_upgrade:
-            generic_upgraded.setdefault(unit.async_id, unit.id)
-        else:
-            generic_base.setdefault(unit.async_id, unit.id)
-
-    owned: list[str] = []
-    for async_id in standard_async:
-        chosen = (
-            faction_upgraded.get(async_id)
-            or generic_upgraded.get(async_id)
-            or faction_base.get(async_id)
-            or generic_base.get(async_id)
+    owned: set[str] = set()
+    for base_type in ASYNC_ID_BY_BASE_TYPE:
+        # The ONE variant resolver (``core/combat``): same pick as the real fight, including
+        # Nekro-assimilated upgrades and the breakthrough units (audit 2026-12-01, section 4).
+        unit = resolve_unit_variant(
+            registry, faction_id, technologies, base_type, breakthrough_unlocked,
+            breakthrough_flipped,
         )
-        if chosen is not None:
-            owned.append(chosen)
+        if unit is None or unit.id == "nowarsun":
+            continue  # no unit, or the stat-less placeholder of a War Sun not yet researched
+        if unit.async_id is None or unit.async_id not in standard_async:
+            continue  # cavalry / odd asyncIds
+        owned.add(unit.id)
     return sorted(owned)
 
 

@@ -395,7 +395,11 @@ def _p_command_tokens(v: View) -> int:
     scepter = command_tokens.SOURCE_SCEPTER in command_tokens.strategy_token_sources(
         v.state, v.pid
     )
-    return v.player.tactical_cc + v.player.strategic_cc + (1 if scepter else 0)
+    return (
+        command_tokens.pool_count(v.state, v.pid, "tactical")
+        + command_tokens.pool_count(v.state, v.pid, "strategic")
+        + (1 if scepter else 0)
+    )
 
 
 def _p_trade_goods(v: View) -> int:

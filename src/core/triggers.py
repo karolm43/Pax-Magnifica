@@ -339,7 +339,7 @@ def _publish_offers(
 def _open_reaction_window(state: GameState, window: TimingWindow) -> None:
     """Opens a new REACTION window (MUTATES); offers declined in an earlier one are gone."""
     state.declined_offers = []
-    state.pending_window = window
+    timing.set_pending_window(state, window)
 
 
 def _reaction_window(
@@ -451,7 +451,7 @@ def drop_offers(state: GameState, event: GameEvent, moment: Moment) -> None:
         and window.window_type is WindowType.REACTION
         and (window.context.get("event"), window.context.get("moment")) == key
     ):
-        state.pending_window = None
+        timing.set_pending_window(state, None)
 
 
 def repeat_offer(state: GameState, player_id: str, covers: str, ctx: Mapping[str, Any]) -> bool:
@@ -542,7 +542,7 @@ def _advance_window(state: GameState, player_id: str, *, resolved: bool = False)
         window.responded = [*window.responded, window.current_responder]
         window.cursor += 1
     if window.is_complete:
-        state.pending_window = None
+        timing.set_pending_window(state, None)
         state.declined_offers = []  # everybody declined in a row: the window is over (8.3)
 
 

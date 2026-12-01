@@ -148,7 +148,9 @@ def activate_system(
 
     # R: potrzebny żeton w puli taktycznej.
     player0 = state.players.get(active_id)
-    if player0 is None or (not free and player0.tactical_cc <= 0):
+    if player0 is None or (
+        not free and command_tokens.pool_count(state, active_id, "tactical") <= 0
+    ):
         raise ValueError("No token in the tactical pool - cannot activate a system.")
     if not free and action_budget.blocked_by_pass(state, active_id):
         raise ValueError("You have passed - you cannot perform a tactical action.")
@@ -220,8 +222,7 @@ def _activate_own_token(state: GameState, position: str) -> GameState:
     from src.core import turn_flow  # local: turn_flow imports tactical
 
     active_id = str(state.active_player_id)
-    player0 = state.players[active_id]
-    if player0.tactical_cc <= 0:
+    if command_tokens.pool_count(state, active_id, "tactical") <= 0:
         raise ValueError("No token in the tactical pool - cannot activate a system.")
     if action_budget.blocked_by_pass(state, active_id):
         raise ValueError("You have passed - you cannot perform a tactical action.")
@@ -595,8 +596,7 @@ def end_tactical_action(state: GameState) -> GameState:
         WindowType.CAPACITY,
         WindowType.FLEET_POOL,
     ):
-        new_state.pending_window = None
-        new_state.suspended_window = None
+        timing.clear_windows(new_state)
     # Reakcje „po akcji taktycznej” (np. Dark Energy Tap: eksploracja żetonu frontier) idą na
     # końcu, żeby stan, który otwierają (eksploracja, oferty), nie został wyczyszczony powyżej.
     if state.active_system is not None:

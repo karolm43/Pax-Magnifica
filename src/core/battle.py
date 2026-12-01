@@ -1136,7 +1136,7 @@ def rewind_roll_step(state: GameState) -> None:
     combat.sustain_spent = {}
     combat.destroyed_ships = []
     triggers.drop_offers(state, GameEvent.COMBAT_ROLL, Moment.AFTER)
-    state.pending_window = None
+    timing.set_pending_window(state, None)
     combat.step = CombatStep.ROLL
     # "Return to the start of this combat round's Roll Dice step": the step starts again, so
     # "before you roll dice" choices are made again (Gravleash Maneuvers - F_letnev gravleash 8).
@@ -1750,10 +1750,10 @@ def add_combat_hits(state: GameState, against: str, amount: int) -> None:
     window = state.pending_window
     if window is None and combat.sustain_hold:
         combat.sustain_hold = False
-        state.pending_window = timing.open_window(
+        timing.set_pending_window(state, timing.open_window(
             state, WindowType.COMBAT_ASSIGN_HITS, [against],
             context={"position": combat.position},
-        ).pending_window
+        ).pending_window)
         return
     if window is None or window.window_type is not WindowType.COMBAT_ASSIGN_HITS:
         return
@@ -2045,9 +2045,7 @@ def _open_round(state: GameState, grid: HexGrid) -> None:
         queue,
         context={"position": combat.position, "round": combat.round},
     )
-    state.pending_window = opened.pending_window
-
-
+    timing.set_pending_window(state, opened.pending_window)
 def _open_round_start_assign(state: GameState, grid: HexGrid) -> bool:
     """ASSIGN step for round-start hits (MUTATES); False = nobody has to assign anything."""
     registry = rules_hooks.bound_registry()
@@ -2072,9 +2070,9 @@ def _open_round_start_assign(state: GameState, grid: HexGrid) -> bool:
         combat.pending_hits = {}
         return False
     combat.step = CombatStep.ASSIGN
-    state.pending_window = timing.open_window(
+    timing.set_pending_window(state, timing.open_window(
         state, WindowType.COMBAT_ASSIGN_HITS, queue, context={"position": combat.position}
-    ).pending_window
+    ).pending_window)
     return True
 
 
