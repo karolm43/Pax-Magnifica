@@ -22,8 +22,6 @@ import { useWheelZoom } from "@/domains/map/components/hooks/useWheelZoom";
 import { useTryDecalsToggle } from "@/domains/map/components/hooks/useTryDecalsToggle";
 import { useScrollToReplayHighlight } from "@/hooks/useScrollToReplayHighlight";
 import { useScrollToPlanet } from "@/hooks/useScrollToPlanet";
-import { useBoardRotation } from "@/domains/map/useBoardRotation";
-import { rotatedBounds } from "@/domains/map/boardRotation";
 import { TryUnitDecalsSidebar } from "../TryUnitDecalsSidebar/TryUnitDecalsSidebar";
 import { BottomHandDock } from "@/domains/game-shell/components/BottomHandDock";
 import { TurnControls } from "@/domains/game-shell/components/TurnControls";
@@ -70,7 +68,7 @@ export function boardGeometry(
     paintedWidth:
       paintedSpan > 0 ? paintedSpan : unscaledWidth + bleed.left + bleed.right,
     margins: {
-      /* A rotated board reaches above the scroll origin, where scrolling cannot
+      /* A turned board can reach above the scroll origin, where scrolling cannot
          follow; that overflow becomes margin above the board. */
       marginTop:
         Math.max(bleed.top, -painted.top) * zoom + BOARD_CLEARANCE,
@@ -123,17 +121,14 @@ export function PannableMapView({ gameId }: { gameId: string }) {
   const mapLayout = getMapLayoutConfig("pannable");
   const contentSize = useMapContentSize("pannable");
   const zoom = computeMapZoom(storeZoom, contentSize.width + 150);
-  /* Viewer-board rotation (Display settings): the painted board is turned as one
-     piece, so the box reserved for scrolling is the rotated one. */
-  const rotation = useBoardRotation(contentSize.bounds);
-  const paintedBounds = rotation
-    ? rotatedBounds(contentSize.bounds, rotation.center, rotation.angleDeg)
-    : contentSize.bounds;
+  /* The board is painted upright; a viewer-specific turn only moves tile
+     positions inside it (Display settings → `GameData.boardTurns`), so the box
+     reserved for scrolling is the painted one. */
   const board = boardGeometry(
     contentSize,
     contentSize.width + mapLayout.mapWidthExtra,
     zoom,
-    paintedBounds,
+    contentSize.bounds,
   );
   const hideZoomControls = shouldHideZoomControls();
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -267,7 +262,6 @@ export function PannableMapView({ gameId }: { gameId: string }) {
             onPlanetMouseLeave={handlePlanetMouseLeave}
             tooltipUnit={tooltipUnit}
             tooltipPlanet={tooltipPlanet}
-            boardRotation={rotation}
           />
         )}
 

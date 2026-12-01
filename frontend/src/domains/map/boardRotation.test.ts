@@ -6,13 +6,9 @@ import {
   latticePivot,
   turnTileTopLeft,
 } from "@/entities/geometry/tilePositioning";
+import { rotatePoint } from "@/entities/geometry/latticeRotation";
 import {
-  boardCenter,
-  boardTransform,
-  rotatePoint,
-  rotatedBounds,
   rotationAngleToSide,
-  rotationTranslate,
   seatAnchorFromTiles,
   seatTurns,
 } from "./boardRotation";
@@ -67,68 +63,6 @@ describe("seatAnchorFromTiles", () => {
 
   it("has no anchor without stat tiles", () => {
     expect(seatAnchorFromTiles([])).toBeNull();
-  });
-});
-
-describe("boardTransform", () => {
-  it("maps every point to zoom * (center + R * (p - center))", () => {
-    const center = { x: 300, y: 200 };
-    const zoom = 0.4;
-    const angle = 60;
-    const translate = rotationTranslate(center, angle, zoom);
-
-    for (const point of [
-      { x: 0, y: 0 },
-      { x: 300, y: 200 },
-      { x: 100, y: 700 },
-    ]) {
-      const clockwise = rotatePoint(point, center, angle);
-      const expected = {
-        x: zoom * clockwise.x,
-        y: zoom * clockwise.y,
-      };
-      const actual = {
-        x: translate.x + zoom * rotatePoint(point, { x: 0, y: 0 }, angle).x,
-        y: translate.y + zoom * rotatePoint(point, { x: 0, y: 0 }, angle).y,
-      };
-      expect(actual.x).toBeCloseTo(expected.x);
-      expect(actual.y).toBeCloseTo(expected.y);
-    }
-  });
-
-  it("renders a CSS transform that keeps the scale", () => {
-    expect(boardTransform({ x: 10, y: 20 }, 30, 0.5)).toContain("rotate(30deg)");
-    expect(boardTransform({ x: 10, y: 20 }, 30, 0.5)).toContain("scale(0.5)");
-  });
-});
-
-describe("rotatedBounds", () => {
-  const bounds = { left: 100, right: 500, top: 100, bottom: 300 };
-
-  it("is the original box when nothing is rotated", () => {
-    expect(rotatedBounds(bounds, boardCenter(bounds), 0)).toEqual(bounds);
-  });
-
-  it("covers every rotated corner", () => {
-    const center = boardCenter(bounds);
-    const angle = 45;
-    const rotated = rotatedBounds(bounds, center, angle);
-    const corners = [
-      { x: bounds.left, y: bounds.top },
-      { x: bounds.right, y: bounds.top },
-      { x: bounds.right, y: bounds.bottom },
-      { x: bounds.left, y: bounds.bottom },
-    ];
-    for (const corner of corners) {
-      const point = rotatePoint(corner, center, angle);
-      expect(point.x).toBeGreaterThanOrEqual(rotated.left - 1e-6);
-      expect(point.x).toBeLessThanOrEqual(rotated.right + 1e-6);
-      expect(point.y).toBeGreaterThanOrEqual(rotated.top - 1e-6);
-      expect(point.y).toBeLessThanOrEqual(rotated.bottom + 1e-6);
-    }
-    expect(rotated.right - rotated.left).toBeGreaterThan(
-      bounds.right - bounds.left,
-    );
   });
 });
 

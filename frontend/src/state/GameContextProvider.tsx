@@ -22,6 +22,7 @@ import { isMobileDevice } from "@/utils/isTouchDevice";
 import { storeFactionImagesForGame } from "@/entities/game/factionImageCache";
 import { useLiveMoveReplay } from "@/state/useLiveMoveReplay";
 import { livePositions } from "@/state/liveMoveReplay";
+import { useBoardTurns } from "@/domains/map/useBoardTurns";
 
 const MAX_CACHED_MAP_PREVIEWS = 16;
 
@@ -207,10 +208,25 @@ export function GameContextProvider({ children, gameId }: Props) {
   // Keep the live map independently memoized while a historical preview is
   // active. Leaving an event row can then swap back to this already-built
   // context instead of rebuilding every tile and unit placement synchronously.
+  //
+  // The board turn is computed from the raw seats, since the built context is
+  // what the turn moves.
+  const boardTurns = useBoardTurns(
+    data?.playerData,
+    data?.statTilePositions,
+    data?.ringCount,
+    data?.tilePositions,
+  );
+
   const liveEnhancedData = useMemo(() => {
     if (!data) return undefined;
-    return buildGameContext(data, accessibleColors, decalOverrides);
-  }, [data, accessibleColors, decalOverrides]);
+    return buildGameContext(
+      data,
+      accessibleColors,
+      decalOverrides,
+      boardTurns,
+    );
+  }, [data, accessibleColors, decalOverrides, boardTurns]);
 
   useEffect(() => {
     if (!liveEnhancedData) return;
@@ -222,7 +238,7 @@ export function GameContextProvider({ children, gameId }: Props) {
   // unit placement work when the pointer returns to a previously viewed frame.
   const previewContextCache = useMemo(
     () => new Map<string, GameData>(),
-    [data, accessibleColors, decalOverrides],
+    [data, accessibleColors, decalOverrides, boardTurns],
   );
 
   const getPreviewContext = useCallback(
@@ -238,11 +254,12 @@ export function GameContextProvider({ children, gameId }: Props) {
         { ...data, tileUnitData },
         accessibleColors,
         decalOverrides,
+        boardTurns,
       );
       lruSet(previewContextCache, serialized, context);
       return context;
     },
-    [data, accessibleColors, decalOverrides, previewContextCache],
+    [data, accessibleColors, decalOverrides, boardTurns, previewContextCache],
   );
 
   const previewEnhancedData = useMemo(() => {

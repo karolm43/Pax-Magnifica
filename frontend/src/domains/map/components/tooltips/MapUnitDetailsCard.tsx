@@ -4,14 +4,12 @@ import { useGameData } from "@/state/useGameContext";
 import { type MapLayout } from "@/domains/map/components/mapLayout";
 import { MapTooltipPositioner } from "@/domains/map/components/MapTooltipPositioner";
 import type { TooltipUnit } from "@/hooks/useTabsAndTooltips";
-import type { BoardRotation } from "@/domains/map/boardRotation";
 
 type Props = {
   tooltipUnit: TooltipUnit | null;
   mapPadding?: number;
   mapZoom?: number;
   mapLayout?: MapLayout;
-  boardRotation?: BoardRotation | null;
 };
 
 export function MapUnitDetailsCard({
@@ -19,7 +17,6 @@ export function MapUnitDetailsCard({
   mapPadding,
   mapZoom,
   mapLayout = "panels",
-  boardRotation = null,
 }: Props) {
   const gameData = useGameData();
   if (!tooltipUnit || !tooltipUnit.unitId || !tooltipUnit.faction) return null;
@@ -40,7 +37,6 @@ export function MapUnitDetailsCard({
       mapPadding={mapPadding}
       mapZoom={mapZoom}
       mapLayout={mapLayout}
-      boardRotation={boardRotation}
       zIndexVar="var(--z-map-unit-details)"
       applyBrowserScale
     >

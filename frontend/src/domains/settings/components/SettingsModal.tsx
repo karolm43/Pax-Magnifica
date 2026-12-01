@@ -338,7 +338,7 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
             />
             <SwitchRow
               label="Seat on my side"
-              description="Turn the whole board so your own seat sits at the screen edge chosen below, like sitting at a real table. Planet art and player areas turn with it. Only your browser is affected."
+              description="Turn the board in 60° steps so your own seat sits at the screen edge chosen below, like sitting at a real table. Tiles, planet names and units stay upright. Only your browser is affected."
               checked={settings.rotateBoardToSeat}
               onToggle={(checked) =>
                 handlers.updateSettings({ rotateBoardToSeat: checked })

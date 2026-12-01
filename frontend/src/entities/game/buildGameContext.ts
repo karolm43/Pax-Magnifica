@@ -1,8 +1,7 @@
 import {
-  FRACTURE_Y_BUMP,
   calculateSingleTilePosition,
   calculateTilePositions,
-  isFractureInPlay,
+  fractureYOffset,
 } from "@/entities/geometry/tilePositioning";
 import {
   ACCESSIBLE_COLOR_ORDER,
@@ -366,10 +365,7 @@ export function buildGameContext(
 
   const tileContext: TileBuildContext = {
     ringCount: data.ringCount,
-    fractureYOffset:
-      data.tilePositions && isFractureInPlay(data.tilePositions)
-        ? FRACTURE_Y_BUMP
-        : 0,
+    fractureYOffset: fractureYOffset(data.tilePositions),
     boardTurns,
     playerData,
     exhaustedPlanets: allExhaustedPlanets,

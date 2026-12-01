@@ -843,6 +843,26 @@ tile *positions* instead — visible behaviour is unchanged, `boardTurns` is alw
 - QA: `npx tsc --noEmit -p tsconfig.app.json`, eslint on changed files,
   `vitest --run src/domains/map src/entities src/domains/effects src/domains/movement
   src/domains/game-shell/components/KeyMoments src/state` (306 tests). Backend untouched.
-- Next (block 2): compute `boardTurns` in `GameContextProvider` from the raw seats, drop the CSS
-  board rotation and the per-overlay counter-rotation, keep hyperlane art turned with the lattice.
+- Block 2 followed in the same session (see the next section).
+
+## Board rotation, block 2: the board turns tile positions, not the painting (2026-12-01)
+
+- **Turn computed from the raw seats** (`domains/map/useBoardTurns.ts`): `GameContextProvider`
+  resolves the viewer's seat, its stat area and the home-system pivot from the response, then
+  passes `boardTurns` into `buildGameContext` (live map and historical previews; the preview cache
+  is keyed on it too). `hooks/useViewerSeat.ts` grew `selectViewerSeat`/`useViewerSeatFor(players)`
+  so the turn can be read before a `GameData` exists.
+- **No CSS rotation left** (`InteractiveMapRenderer`, `MapRenderLayer`, `PannableMapView`): the
+  board is painted with `getMapScaleStyle` only. `BoardRotationContext`,
+  `useBoardCounterRotation`, `rotatedBounds`/`boardTransform`/`rotationTranslate`/`boardCenter`
+  and the per-overlay counter-rotation (player areas, unit picker, tooltip anchors) are gone —
+  everything is upright by construction.
+- **Hyperlane art** (`MapTile`, `MapTile.module.css`): lanes are printed per edge, so the image
+  turns with the lattice through `--tile-turn` (inside the existing seamless transform).
+  Wormholes, planets, tokens and frontier marks are tile-local and need no turn.
+- Settings copy (`SettingsModal`, `appStore`) now says the tiles stay upright.
+- Tests: full `npx vitest --run` (174 files / 875 tests), `npx tsc --noEmit -p tsconfig.app.json`,
+  eslint on changed folders, `npm run build`.
+- Manual check still owed: a 6p save, each seat, top and bottom (movement, PDS volley, replay,
+  hyperlanes, control borders, trays, a hero effect with neighbours, Mallice next to The Fracture).
 

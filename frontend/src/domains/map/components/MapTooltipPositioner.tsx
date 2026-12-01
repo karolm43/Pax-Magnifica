@@ -14,7 +14,6 @@ import {
   mapCoordsToScreen,
   type MapLayout,
 } from "./mapLayout";
-import { rotatePoint, type BoardRotation } from "@/domains/map/boardRotation";
 
 type Coords = { x: number; y: number };
 type TooltipPlacement = "top" | "bottom";
@@ -62,8 +61,6 @@ type MapTooltipPositionerProps = {
   mapPadding?: number;
   mapZoom?: number;
   mapLayout?: MapLayout;
-  /** Viewer-board rotation: the anchor turns with the painted board. */
-  boardRotation?: BoardRotation | null;
   offsetY?: number;
   zIndexVar?: string;
   applyBrowserScale?: boolean;
@@ -81,7 +78,6 @@ export function MapTooltipPositioner({
   mapPadding,
   mapZoom,
   mapLayout = "panels",
-  boardRotation = null,
   offsetY = 25,
   zIndexVar = "var(--z-map-tooltip)",
   applyBrowserScale = false,
@@ -100,12 +96,10 @@ export function MapTooltipPositioner({
 
   const resolvedPadding =
     mapPadding ?? getMapLayoutConfig(mapLayout).mapPadding;
-  const anchor =
-    coords && boardRotation
-      ? rotatePoint(coords, boardRotation.center, boardRotation.angleDeg)
-      : coords;
-  const screen = anchor
-    ? mapCoordsToScreen(anchor, zoom, resolvedPadding)
+  /* Board coordinates are already the ones the map paints at (a viewer turn
+     moves tile positions, not the picture), so the anchor needs no extra turn. */
+  const screen = coords
+    ? mapCoordsToScreen(coords, zoom, resolvedPadding)
     : null;
   const screenX = screen?.x ?? null;
   const screenY = screen?.y ?? null;

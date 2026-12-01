@@ -257,6 +257,16 @@ function getFractureYBump(tilePositions: string[] | undefined): number {
 }
 
 /**
+ * How far The Fracture pushes the whole painted board (tiles and seat areas)
+ * down. Shared by every caller that has to reproduce the board pivot.
+ */
+export function fractureYOffset(
+  tilePositions: string[] | undefined,
+): number {
+  return getFractureYBump(tilePositions);
+}
+
+/**
  * Positions a player's stat tiles, shifted the same way as the map's tiles
  * when the fracture is in play, and turned with the same lattice rotation.
  */

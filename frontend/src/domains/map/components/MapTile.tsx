@@ -136,6 +136,13 @@ export const MapTile = React.memo<Props>(
        tile never re-renders under a moving cursor. */
     const tileData = getTileById(mapTile.systemId);
     const isHyperlane = !!tileData?.isHyperlane;
+    /* Hyperlane art prints which edges its lanes reach; the lattice turn moves
+       those neighbours to other screen edges, so the art turns with them. */
+    const boardTurns = gameData?.boardTurns ?? 0;
+    const tileTurnStyle: CSSProperties | undefined =
+      isHyperlane && boardTurns
+        ? ({ "--tile-turn": `${boardTurns * 60}deg` } as CSSProperties)
+        : undefined;
     // Nadruk wormhole/egress: najechanie pokazuje, dokąd prowadzi (WormholeLinkLayer).
     const hasPrintedLink = !!tileData?.wormholes?.some(Boolean) || !!tileData?.hasEgress;
     const dossierEligible = !embedded && !isHyperlane;
@@ -304,7 +311,7 @@ export const MapTile = React.memo<Props>(
           <Tile
             systemId={coverSystemId ?? systemId}
             className={`${classes.tile} ${outline.irregular ? "" : classes.tileSeamless}`}
-            style={tileBrightnessStyle}
+            style={{ ...tileBrightnessStyle, ...tileTurnStyle }}
             data-map-tile-visual="true"
             {...(!embedded &&
               searchTarget(searchKey("system", ringPosition), "map-tile"))}

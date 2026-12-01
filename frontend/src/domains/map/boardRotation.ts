@@ -2,51 +2,22 @@ import {
   TILE_HEIGHT,
   TILE_WIDTH,
 } from "@/entities/geometry/tilePositioning";
-import {
-  normalizeDegrees,
-  rotatePoint,
-  snapTurns,
-} from "@/entities/geometry/latticeRotation";
-
-export { normalizeDegrees, rotatePoint };
+import { normalizeDegrees, snapTurns } from "@/entities/geometry/latticeRotation";
+import type { Point } from "@/entities/data/types";
 
 /**
  * Board perspective rotation.
  *
  * In a network game every player sits at their own edge of the table. The map is
- * one rigid hex lattice, so instead of re-laying the tiles out (which would move
- * systems and break every position-keyed API call) the whole painted board is
- * turned about its centre. A tile that is `60°` away from the viewer's seat ends
- * up on the requested side of the screen.
+ * one rigid hex lattice, so a turn by a whole 60° step about the home system
+ * maps the board onto itself. The viewer's seat is moved to the requested screen
+ * edge by turning tile *positions* (`GameData.boardTurns`), which is what lets
+ * the painted tiles stay upright.
  *
  * Angles use the CSS convention: degrees, clockwise positive, screen Y grows
  * downwards.
  */
 export type SeatSide = "top" | "bottom";
-
-export type Point = { x: number; y: number };
-
-export type BoardRotation = {
-  /** Clockwise rotation applied to the painted board, in degrees. */
-  angleDeg: number;
-  /** Rotation pivot in unscaled board coordinates. */
-  center: Point;
-};
-
-export type BoardBounds = {
-  left: number;
-  right: number;
-  top: number;
-  bottom: number;
-};
-
-/** Pivot of the painted board (tiles plus stat areas), in unscaled coordinates. */
-export function boardCenter(bounds: BoardBounds): Point {
-  return {
-    x: (bounds.left + bounds.right) / 2,
-    y: (bounds.top + bounds.bottom) / 2,
-  };
-}
 
 /**
  * Angle that turns `seat` to `side` of `center`.
@@ -69,9 +40,8 @@ export function rotationAngleToSide(
 /**
  * Lattice turns (0…5) that bring `seat` to `side` of `center`.
  *
- * Only whole 60° turns are possible: the hex lattice maps onto itself at that
- * step, which is what lets the tiles stay upright instead of being drawn
- * sideways.
+ * A seat that is not exactly on a lattice direction snaps to the nearest one,
+ * so it can be off the requested edge by at most 30°.
  */
 export function seatTurns(
   center: Point,
@@ -100,64 +70,4 @@ export function seatAnchorFromTiles(
     { x: 0, y: 0 },
   );
   return { x: sum.x / tiles.length, y: sum.y / tiles.length };
-}
-
-/**
- * Axis-aligned box of the painted extents after rotation.
- *
- * The painted corners are turned about `center`; the scrollable board needs the
- * resulting box because a rotated board reaches outside the unrotated one. The
- * wrapper reserves the negative part (above/left of the scroll origin) as
- * margin, since scrolling cannot reach content dragged above or left of it.
- */
-export function rotatedBounds(
-  bounds: BoardBounds,
-  center: Point,
-  angleDeg: number,
-): BoardBounds {
-  if (angleDeg === 0) return { ...bounds };
-  const corners = [
-    { x: bounds.left, y: bounds.top },
-    { x: bounds.right, y: bounds.top },
-    { x: bounds.right, y: bounds.bottom },
-    { x: bounds.left, y: bounds.bottom },
-  ].map((corner) => rotatePoint(corner, center, angleDeg));
-  const xs = corners.map((corner) => corner.x);
-  const ys = corners.map((corner) => corner.y);
-  return {
-    left: Math.min(...xs),
-    right: Math.max(...xs),
-    top: Math.min(...ys),
-    bottom: Math.max(...ys),
-  };
-}
-
-/**
- * CSS translate that keeps the pivot at `center` under `rotate(...) scale(zoom)`.
- *
- * With `transform-origin: 0 0` the transform maps a local point `p` to
- * `translate + zoom · R · p`, while the board must become
- * `zoom · (center + R · (p − center))`. Subtracting gives
- * `translate = zoom · (center − R · center)`, with `R` about the origin.
- */
-export function rotationTranslate(
-  center: Point,
-  angleDeg: number,
-  zoom: number,
-): Point {
-  const rotatedCenter = rotatePoint(center, { x: 0, y: 0 }, angleDeg);
-  return {
-    x: (center.x - rotatedCenter.x) * zoom,
-    y: (center.y - rotatedCenter.y) * zoom,
-  };
-}
-
-/** Full CSS transform for a board scaled by `zoom` and turned about `center`. */
-export function boardTransform(
-  center: Point,
-  angleDeg: number,
-  zoom: number,
-): string {
-  const offset = rotationTranslate(center, angleDeg, zoom);
-  return `translate(${offset.x}px, ${offset.y}px) rotate(${angleDeg}deg) scale(${zoom})`;
 }

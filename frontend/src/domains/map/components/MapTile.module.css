@@ -66,7 +66,9 @@
     25.49% 99.03%,
     0.97% 50%
   );
-  transform: scale(1.03);
+  /* Hyperlane art prints which edges its lanes reach, so it turns with the
+     lattice (`--tile-turn`); every other tile ignores the variable. */
+  transform: rotate(var(--tile-turn, 0deg)) scale(1.03);
   transform-origin: 50% 50%;
 }
 

@@ -796,14 +796,15 @@ export type Settings = {
    */
   skipPhases: boolean;
   /*
-   * Perspektywa planszy (tylko ten komputer). Włączone: cała pomalowana plansza obraca się
-   * wokół własnego środka tak, by MOJE pole gracza wypadło przy wybranej krawędzi ekranu
-   * (`seatRotationSide`). Nie zmienia stanu gry ani współrzędnych kafli — to obrót rysunku,
-   * więc sztuka planet i pola graczy też się przekręcają. Wyłączone (domyślnie): mapa jak
-   * w danych gry.
+   * Board perspective (this computer only). On: tile POSITIONS turn in 60° steps
+   * about the home system so MY seat lands on the chosen screen edge
+   * (`seatRotationSide`); the painted tiles stay upright, so planet art, printed
+   * values and units stay readable. Game state and position keys are untouched
+   * (the lattice maps onto itself at 60°). Off (default): the map as the game
+   * data lays it out.
    */
   rotateBoardToSeat: boolean;
-  /** Krawędź ekranu, przy której ląduje moje pole, gdy `rotateBoardToSeat` jest włączone. */
+  /** Screen edge my seat lands on while `rotateBoardToSeat` is on. */
   seatRotationSide: SeatSide;
   /*
    * Zegar szachowy (RULES.md 58): pula minut na gracza + dodatek (s) za zakończoną turę.
