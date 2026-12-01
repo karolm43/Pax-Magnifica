@@ -180,19 +180,22 @@ consistent with the parity guard's `NOT_YET_COVERED` / `SCENARIO_KINDS` / `TARGE
 
 Current state (2026-12-01):
 
-- `--scenario all`, 8 games × 4 rounds, 3530 steps: 46 of 59 `ACTION_KINDS` seen, including
-  `battle_roll` 66, `battle_assign` 40, `agenda_vote` 44, `action_card_play` 64, `held_release` 54,
-  `invasion_commit` 14, `exploration_resolve` 11, `space_cannon_fire` 3, `invasion_bombard` 2.
+- `--scenario all`, 7 games × 4 rounds, 3352 steps, 0 failures: 50 of 61 `ACTION_KINDS` seen,
+  including `battle_roll` 80, `battle_assign` 55, `agenda_vote` 44, `action_card_play` 64,
+  `held_release` 56, `invasion_commit` 15, `exploration_resolve` 15, `status_score` 8,
+  `space_cannon_fire` 3, `battle_start` 2, `invasion_bombard` 1, `invasion_defense_fire` 1,
+  `space_cannon_pass` 1, `objective_claim` 1.
 - `--scenario siege`, 2 games × 6 rounds, 966 steps: `invasion_bombard` 1,
   `invasion_bombard_assign` 1, `space_cannon_fire` 10, `space_cannon_assign` 7,
   `capacity_resolve` 2, `battle_start` 2 - the bombardment/PDS paths random play rarely reaches.
-- 16 documented gaps: 4 covered by targeted parity tests (`setup_custodians`, `phase_step`,
-  `round_next`, `discard_excess`) and 12 rare kinds: `battle_start`, `invasion_begin`
+- 18 documented gaps: 4 covered by targeted parity tests (`setup_custodians`, `phase_step`,
+  `round_next`, `discard_excess`) and 14 rare kinds: `battle_start`, `invasion_begin`
   (manual openers; `core.tactical.auto_open_step` normally opens the step), `exploration_draw`,
   `exploration_choose`, `invasion_bombard`, `invasion_bombard_assign`,
-  `invasion_defense_fire/assign/pass`, `invasion_custodians`, `space_cannon_pass`, `held_pass`.
-  `battle_start` and `invasion_bombard(_assign)` are reached by `--scenario siege` but stay listed,
-  because the other scenarios do not reach them.
+  `invasion_defense_fire/assign/pass`, `invasion_custodians`, `space_cannon_pass`, `held_pass`,
+  `agenda_discard`, `capacity_resolve`. Several of them are reached by some samples (siege, a long
+  `late` game) but stay listed because a random sample can miss them; the list is the debt
+  register for targeted scenarios.
 
 Before this block a 2-round sample produced **zero** `battle_*`, `agenda_*` and
 `action_card_play`, so those paths were effectively untested by the fuzzer.
@@ -209,11 +212,10 @@ Before this block a 2-round sample produced **zero** `battle_*`, `agenda_*` and
 | Seed 4/agenda stalled (round 3, 511 steps) | `merge=True` cards (Reactor Meltdown) were sent `{"target": {...}}`; the effect reads `planet`/`owner` | `legal_tactical._merged_params` spreads the object value like the UI |
 | Seed 7/random stalled (round 2, 202 steps) | Construction secondary had an empty payload in a Strategize window (`must_resolve`) | `legal._window` builds `{planet, structure}` payloads |
 | Zero-vote candidates spammed rejections | empty-planet vote without Predictive Intelligence | skipped unless `single_vote` or Predictive adds votes |
-| Seed 2/siege stalled (round 1, 94 steps) | Puppets on a String ("Perform 1 action") when the player has no legal action - `core` forbids passing and ending the turn | **open** ⚠️ ASSUMPTION: needs a rules decision (auto-skip the bonus action or allow pass when nothing is legal); no core change yet |
+| Seed 2/siege stalled (round 1, 94 steps) | Puppets on a String ("Perform 1 action") when the player has no legal action - `core` forbade passing and ending the turn | **fixed** (user decision 2026-12-01): a puppeteered player who played their strategy card may pass as the bonus action; `pass_turn` closes the window without a second PASS event and `end_turn` finishes the bonus |
 
-Both stalled seeds now replay clean (588 and 444 steps, 0 failures). Seed 2/siege is an open
-rules question, not a generator gap: the only legal candidate is `TurnPass`, which the referee
-rejects inside a bonus action.
+Both stalled seeds now replay clean (588 and 444 steps, 0 failures); the siege seed 2 replay is
+part of `tests/test_turn_flow.py::test_puppets_bonus_action_allows_pass_after_strategy_card`.
 
 ---
 

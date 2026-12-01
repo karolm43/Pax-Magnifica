@@ -456,10 +456,6 @@ def pass_turn(state: GameState, player_id: str | None = None) -> GameState:
     current = state.active_player_id
     assert current is not None  # zagwarantowane przez _require_action_turn
     player = state.players.get(current)
-    if action_budget.in_bonus_action(state, current):
-        # Puppets on a String: "Perform 1 action" - passing is not an action, and the player
-        # does not pass at the end of it (C_action_cards/puppets-on-a-string/7).
-        raise ValueError("Perform your extra action - you cannot pass during it.")
     # Pas dopiero po akcji strategicznej: gracz z kartą strategii musi ją zagrać.
     if (
         player is not None
@@ -469,6 +465,16 @@ def pass_turn(state: GameState, player_id: str | None = None) -> GameState:
         raise ValueError(
             "Cannot pass before performing the strategic action (play a strategy card)."
         )
+    # Puppets on a String ("Perform 1 action") - user decision 2026-12-01: the puppeteered player
+    # MAY pass instead of the extra action once the strategy card is played. They are already
+    # passed, so this only closes the window - no second PLAYER_PASSED event
+    # (C_action_cards/puppets-on-a-string/7: no pass at the END of the extra action).
+    if action_budget.outside_turn(state, current) and player is not None and player.passed:
+        new_state = state.clone()
+        new_state.turn_end_window = None
+        # The pass IS the bonus action (the player is already passed), so ``end_turn`` accepts it.
+        new_state.players[current].took_action_this_turn = True
+        return new_state
     # Nie można pasować PO wykonaniu akcji w tej turze — pas zastępuje akcję, nie
     # następuje po niej. Wyjątek: gracz już spasowany (idempotentny powtórny pas).
     if (

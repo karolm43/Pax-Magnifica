@@ -13,6 +13,7 @@ from src.core.game_state import (
     PlayerState,
     SystemState,
     TacticalStep,
+    TurnEndWindow,
     WindowType,
 )
 from src.core.registry import StaticDataRegistry
@@ -113,6 +114,43 @@ def test_pass_then_end_turn_skips_self() -> None:
     nxt = turn_flow.end_turn(passed)  # p1 oddaje turę
     assert nxt.active_player_id == "p2"
     assert nxt.players["p1"].passed is True
+
+
+def _bonus_state(*, played: bool = True) -> GameState:
+    """Puppets on a String: p1 (already passed) performs one extra action."""
+    state = _state_with_players()
+    state.players["p1"].passed = True
+    if not played:
+        state.players["p1"].exhausted_strategy_cards = []
+    state.turn_end_window = TurnEndWindow(
+        ended_player="p3", ended_passed=False, next_player="p2"
+    )
+    turn_flow.begin_bonus_action(state, "p1")
+    assert state.bonus_turn is not None
+    # The Puppets handler marks the bonus as "not a turn"; Jupiter Brain does not.
+    state.bonus_turn = state.bonus_turn.model_copy(update={"not_a_turn": True})
+    return state
+
+
+def test_puppets_bonus_action_allows_pass_after_strategy_card() -> None:
+    # User decision 2026-12-01: a puppeteered player may pass instead of the extra action
+    # once their strategy card is played; the pass alone does not close the bonus turn.
+    state = _bonus_state()
+
+    passed = turn_flow.pass_turn(state, "p1")
+
+    assert passed.players["p1"].passed is True
+    assert passed.bonus_turn is not None
+    after = turn_flow.end_turn(passed)
+    assert after.bonus_turn is None
+    assert after.active_player_id == "p2"
+
+
+def test_puppets_bonus_action_cannot_pass_before_strategy_card() -> None:
+    state = _bonus_state(played=False)
+
+    with pytest.raises(ValueError, match="strategic action"):
+        turn_flow.pass_turn(state, "p1")
 
 
 def test_next_phase_cycles_and_sets_active_on_action() -> None:
