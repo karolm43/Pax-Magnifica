@@ -682,7 +682,7 @@
 .ctlBtnGhost {
   flex: 1 1 auto;
   padding: 4px 8px;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--ds-ink-lo, #94a3b8);

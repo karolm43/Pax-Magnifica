@@ -109,7 +109,7 @@
 .intel {
   margin-left: 6px;
   padding: 0 6px;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   border: 1px solid var(--pc);

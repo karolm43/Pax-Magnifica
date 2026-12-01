@@ -20,7 +20,7 @@
 }
 
 .label {
-  font-size: 9px;
+  font-size: 11px;
   font-weight: var(--weight-title);
   letter-spacing: var(--track-label);
   text-transform: uppercase;
@@ -35,5 +35,5 @@
 }
 
 .sm .label {
-  font-size: 10px;
+  font-size: 11px;
 }

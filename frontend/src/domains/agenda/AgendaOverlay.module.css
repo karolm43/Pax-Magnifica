@@ -443,7 +443,7 @@
 }
 
 .rosterName small {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--ds-ink-lo);
 }
 
@@ -546,7 +546,7 @@
 }
 
 .agendaType {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;

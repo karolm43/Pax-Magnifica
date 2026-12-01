@@ -42,16 +42,13 @@ export const usePlayerHand = (
   gameId: string,
   { ignoreAuthGate = false, player = null }: UsePlayerHandOptions = {},
 ) => {
-  const { userId, canViewSecretHand } = useSecretHandAccess();
+  const { userId, canViewSecretHand, isLocalPlay } = useSecretHandAccess();
+  // Local play has no Discord token either: plain fetch, same key as the ignoreAuthGate path.
+  const plain = ignoreAuthGate || isLocalPlay;
 
   return useQuery({
-    queryKey: [
-      "playerHand",
-      gameId,
-      ignoreAuthGate ? "local" : userId,
-      player ?? "active",
-    ],
-    queryFn: () => fetchPlayerHand(gameId, player, ignoreAuthGate),
+    queryKey: ["playerHand", gameId, plain ? "local" : userId, player ?? "active"],
+    queryFn: () => fetchPlayerHand(gameId, player, plain),
     enabled: ignoreAuthGate || canViewSecretHand,
     staleTime: 0,
   });

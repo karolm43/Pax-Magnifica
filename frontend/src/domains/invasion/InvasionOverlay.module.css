@@ -118,7 +118,7 @@
   place-items: center;
   width: 16px;
   height: 16px;
-  font-size: 10px;
+  font-size: 11px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.08);
 }
@@ -310,7 +310,7 @@
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   border-radius: 999px;
   color: var(--ds-ink-lo);
@@ -353,7 +353,7 @@
 .side h4,
 .orbit h4 {
   margin: 0 0 6px;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--ds-ink-lo);
@@ -1566,7 +1566,7 @@ button.token {
   display: inline-block;
   margin-left: 6px;
   padding: 1px 6px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   border-radius: 999px;
   color: var(--ds-ink);
@@ -1584,7 +1584,7 @@ button.token {
 }
 
 .dieMod {
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
   opacity: 0.9;
 }

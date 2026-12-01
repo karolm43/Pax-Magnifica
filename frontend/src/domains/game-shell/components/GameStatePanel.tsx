@@ -52,6 +52,7 @@ import { CoachSection } from "@/domains/tutorial";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import { AgendaRow } from "./GameStateAgenda";
 import { getPlayerDisplayName, playerNameForColor } from "./gameStatePlayers";
+import { SC_TONE } from "@/shared/ui/scTone";
 import styles from "./GameStatePanel.module.css";
 
 type PhaseStep = "strategy" | "action" | "status" | "agenda";
@@ -123,18 +124,6 @@ const PHASE_STEPS: { step: PhaseStep; label: string }[] = [
   { step: "status", label: "Status" },
   { step: "agenda", label: "Agenda" },
 ];
-
-/* Strategy card initiative → its signal triplet (comma-separated). */
-const SC_TONE: Record<number, string> = {
-  1: "var(--gd-red)",
-  2: "var(--gd-orange)",
-  3: "var(--gd-yellow)",
-  4: "var(--gd-green)",
-  5: "var(--gd-teal)",
-  6: "var(--gd-cyan)",
-  7: "var(--gd-blue)",
-  8: "var(--gd-purple)",
-};
 
 type SeatStatus = "acting" | "passed" | "waiting" | "picked" | "picking";
 

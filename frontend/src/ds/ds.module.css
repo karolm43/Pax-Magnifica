@@ -70,7 +70,7 @@
 :where(.buttonCompact) { height: auto; min-height: 22px; padding: 2px 8px; }
 :where(.buttonLabel) { overflow: hidden; text-overflow: ellipsis; }
 :where(.buttonSection) { display: inline-flex; flex: none; }
-:where(.control_xs) { height: var(--ds-control-h-xs); font-size: 9.5px; padding-inline: 8px; }
+:where(.control_xs) { height: var(--ds-control-h-xs); font-size: 11px; padding-inline: 8px; }
 :where(.control_sm) { height: var(--ds-control-h-sm); }
 :where(.control_md) { height: var(--ds-control-h); }
 :where(.control_lg) { height: 36px; font-size: 11px; padding-inline: 16px; }

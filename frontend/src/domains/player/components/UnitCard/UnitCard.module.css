@@ -259,7 +259,7 @@
 .maxCountText {
   color: var(--ds-gray-6);
   font-weight: var(--weight-data);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }

@@ -30,19 +30,8 @@ import type { PlayerData } from "@/entities/data/types";
 import { clampDragDelta } from "@/utils/keepOnScreen";
 import { resolvePrimaryRgb } from "@/entities/lookup/colors";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
+import { SC_TONE } from "@/shared/ui/scTone";
 import styles from "./StrategyCardTable.module.css";
-
-/* Initiative → sygnał koloru dysku (spójnie z pickerem w GameStatePanel). */
-const SC_TONE: Record<number, string> = {
-  1: "var(--gd-red)",
-  2: "var(--gd-orange)",
-  3: "var(--gd-yellow)",
-  4: "var(--gd-green)",
-  5: "var(--gd-teal)",
-  6: "var(--gd-cyan)",
-  7: "var(--gd-blue)",
-  8: "var(--gd-purple)",
-};
 
 /*
  * KOLOR KARTY dla poświaty (hover-glow) — initiative → HEX koloru karty. Glow karty
