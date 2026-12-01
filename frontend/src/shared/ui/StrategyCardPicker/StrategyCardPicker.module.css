@@ -1,0 +1,781 @@
+/*
+ * Shared strategy-card picker (fan overlay + player-tab panel).
+ *
+ * Per-card variables:
+ *   --scc        full colour value of the card (Initiative signal) — disc/ring;
+ *   --sc-hue     card's own colour HEX (hover glow);
+ *   --rot        arc rotation (fan layout);
+ *   --lift       vertical drop in the arc (fan layout);
+ *   --scale      edge-card scale compensation (fan layout);
+ *   --pc         player colour as "r g b" (owner chips, picker banner);
+ *   --owner-rgb  card owner colour as "r g b" (owner badge).
+ */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-sm);
+  width: 100%;
+  color: var(--ds-ink);
+}
+
+.root[data-layout="panel"] {
+  align-items: stretch;
+  gap: 6px;
+}
+
+/* Entrance: one fade for the panel root, banner and cascading cards follow. */
+.root[data-intro] {
+  animation: fadeIn 0.3s var(--ds-ease) both;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---------------------------------------------------------------- banner -- */
+
+.header {
+  --cut: 14px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  width: max-content;
+  /* Sits between the phase plate (top left) and the decision centre (top right). */
+  max-width: min(92vw, 1100px, max(560px, calc(100vw - 2 * 460px)));
+  margin-bottom: var(--ds-space-md);
+  /* Wider right padding reserves room for the collapse button passed in as chrome. */
+  padding: clamp(8px, 1.4vh, 16px) clamp(44px, 4vw, 70px)
+    clamp(8px, 1.4vh, 16px) clamp(22px, 3vw, 54px);
+  background:
+    linear-gradient(180deg, rgb(var(--ti-gold-rgb) / 0.1), transparent 60%),
+    linear-gradient(180deg, rgb(10 11 14 / 0.94), rgb(10 11 14 / 0.86));
+  clip-path: polygon(
+    var(--cut) 0,
+    calc(100% - var(--cut)) 0,
+    100% var(--cut),
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    var(--cut) 100%,
+    0 calc(100% - var(--cut)),
+    0 var(--cut)
+  );
+  box-shadow: var(--ds-shadow-md);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.header::before,
+.header::after {
+  content: "";
+  position: absolute;
+  left: clamp(18px, 2.5vw, 44px);
+  right: clamp(18px, 2.5vw, 44px);
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(var(--ti-gold-rgb) / 0.6) 25%,
+    rgb(var(--ti-gold-rgb) / 0.6) 75%,
+    transparent
+  );
+}
+
+.header::before {
+  top: 4px;
+}
+
+.header::after {
+  bottom: 4px;
+}
+
+.header:active {
+  cursor: grabbing;
+}
+
+.root[data-intro] .header {
+  animation: headerIn 0.4s var(--ds-ease) 0.05s both;
+}
+
+@keyframes headerIn {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.heading {
+  margin: 0;
+  font-family: var(--ti-font-title);
+  font-size: clamp(var(--ds-h5), 2vw, var(--ds-h2));
+  line-height: var(--ds-lh-sm);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--ti-gold-hi) 18%, var(--ds-ink-hi));
+  text-shadow:
+    0 1px 3px rgb(0 0 0 / 0.8),
+    0 0 18px rgb(var(--ti-gold-rgb) / 0.35);
+}
+
+/* --------------------------------------------------- banner: flow + CTA --- */
+
+.meta {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--ds-space-md);
+}
+
+.metaItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-xs);
+  font-size: clamp(var(--ds-fz-sm), 1.3vw, var(--ds-fz-xl));
+  line-height: var(--ds-lh-sm);
+}
+
+/* Speaker call to action once every card is picked. */
+.metaItem[data-speaker-cta] {
+  padding: 6px 14px;
+  border-radius: var(--ds-radius-md);
+  background: rgb(var(--ti-gold-rgb) / 0.14);
+  border: 1px solid rgb(var(--ti-gold-rgb) / 0.6);
+  box-shadow: 0 0 18px rgb(var(--ti-gold-rgb) / 0.25);
+}
+
+.metaLabel {
+  color: var(--ds-ink-lo);
+  text-shadow: 0 1px 4px rgb(0 0 0 / 0.8);
+}
+
+.metaName {
+  font-family: var(--ds-font-display);
+  color: var(--ds-ink-hi);
+  font-weight: 600;
+  text-shadow: 0 1px 5px rgb(0 0 0 / 0.85);
+}
+
+/* -------------------------------------------------- banner: pick order ---- */
+
+.pickOrder {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pickSeat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px 4px 4px;
+  border: 2px solid rgb(var(--pc) / 0.6);
+  border-radius: 999px;
+  background: rgb(14 16 22 / 0.85);
+  font-size: var(--ds-fz-sm);
+  font-weight: 600;
+  color: var(--ds-ink-hi);
+  opacity: 0.75;
+}
+
+.pickSeat[data-done] {
+  opacity: 1;
+}
+
+.pickSeat[data-now] {
+  opacity: 1;
+  background: rgb(var(--pc) / 0.32);
+  border-color: rgb(var(--pc));
+  box-shadow: 0 0 10px rgb(var(--pc) / 0.55);
+}
+
+.pickSeatName {
+  white-space: nowrap;
+}
+
+.pickSeatCard {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--scc);
+  background: color-mix(in srgb, var(--scc) 45%, rgb(10 12 16));
+  color: #fff;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.9);
+  font-family: var(--ds-font-data);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* Speaker marker — crown plus the word, so the chip says who starts the pick. */
+.speakerTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: var(--ds-fz-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ti-gold-hi);
+  background: rgb(var(--ti-gold-rgb) / 0.16);
+}
+
+.speakerCrown {
+  flex: none;
+  color: var(--ti-gold-hi);
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.8));
+}
+
+.pickSeatNow {
+  font-style: italic;
+  opacity: 0.85;
+}
+
+.nextPhaseBtn {
+  margin-left: var(--ds-space-sm);
+  padding: clamp(6px, 0.9vw, 11px) clamp(16px, 2vw, 28px);
+  font-family: var(--ti-font-serif);
+  font-size: clamp(var(--ds-fz-sm), 1.2vw, var(--ds-fz-lg));
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ti-cta-ink);
+  background: var(--ti-cta);
+  border: 1px solid rgb(255 211 74 / 0.75);
+  border-radius: var(--ds-radius-md);
+  cursor: pointer;
+  box-shadow:
+    0 2px 12px rgb(246 121 42 / 0.45),
+    inset 0 1px 0 rgb(255 255 255 / 0.45);
+  transition:
+    filter var(--ds-dur-fast) var(--ds-ease),
+    transform var(--ds-dur-fast) var(--ds-ease),
+    box-shadow var(--ds-dur-fast) var(--ds-ease);
+  animation: nextPhasePulse 2.4s ease-in-out infinite;
+}
+
+.nextPhaseBtn:hover:not(:disabled) {
+  filter: brightness(1.15);
+  transform: translateY(-1px);
+  box-shadow:
+    0 4px 20px rgb(246 121 42 / 0.65),
+    inset 0 1px 0 rgb(255 255 255 / 0.55);
+}
+
+.nextPhaseBtn:focus-visible {
+  outline: 2px solid var(--ds-accent-ink);
+  outline-offset: 2px;
+}
+
+.nextPhaseBtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+  animation: none;
+  box-shadow: none;
+}
+
+@keyframes nextPhasePulse {
+  0%,
+  100% {
+    box-shadow:
+      0 2px 10px rgb(246 121 42 / 0.4),
+      inset 0 1px 0 rgb(255 255 255 / 0.45);
+  }
+  50% {
+    box-shadow:
+      0 2px 20px rgb(246 121 42 / 0.75),
+      inset 0 1px 0 rgb(255 255 255 / 0.5);
+  }
+}
+
+/* Collapsed table: compact bar, smaller title and flow row. */
+.root[data-collapsed] .header {
+  padding: 6px clamp(16px, 2vw, 32px);
+  gap: 2px;
+  margin-bottom: 0;
+}
+
+.root[data-collapsed] .header::before,
+.root[data-collapsed] .header::after {
+  display: none;
+}
+
+.root[data-collapsed] .heading {
+  font-size: clamp(var(--ds-fz-md), 1.3vw, var(--ds-h5));
+}
+
+.root[data-collapsed] .meta {
+  gap: var(--ds-space-sm);
+}
+
+.root[data-collapsed] .metaItem {
+  font-size: clamp(var(--ds-fz-xs), 1vw, var(--ds-fz-sm));
+}
+
+/* -------------------------------------------------- panel: picking now ---- */
+
+.pickerNow {
+  --pc: 148 163 184;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: var(--ds-radius-sm);
+  background: linear-gradient(90deg, rgb(var(--pc) / 0.14), transparent 75%);
+  box-shadow: inset 3px 0 0 rgb(var(--pc) / 0.8);
+}
+
+.pickerText {
+  display: grid;
+  min-width: 0;
+}
+
+.pickerLabel {
+  font-size: var(--ds-fz-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ds-ink-lo);
+}
+
+.pickerName {
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-fz-md);
+  font-weight: 600;
+  color: var(--ds-ink-hi);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pickerStatus {
+  font-size: var(--ds-fz-sm);
+  color: var(--ds-ink-lo);
+}
+
+/* ------------------------------------------------- Checks and Balances ---- */
+
+.recipients {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  font-size: 12px;
+}
+
+.recipientsLabel {
+  color: var(--ds-ink-lo);
+}
+
+.recipientBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  background: rgb(0 0 0 / 0.3);
+  color: inherit;
+  font-size: var(--ds-fz-xs);
+  cursor: pointer;
+}
+
+.recipientBtn:hover {
+  border-color: rgb(255 255 255 / 0.45);
+}
+
+.recipientBtn:focus-visible {
+  outline: 2px solid var(--ds-accent-ink);
+  outline-offset: 2px;
+}
+
+.recipientBtn[aria-pressed="true"] {
+  border-color: rgb(214 178 94 / 0.9);
+  background: rgb(214 178 94 / 0.2);
+}
+
+/* ------------------------------------------------------ speaker override -- */
+
+.speakerRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.speakerRowLabel {
+  font-size: var(--ds-fz-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ds-ink-lo);
+}
+
+.speakerChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.speakerBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 9px 3px 3px;
+  border-radius: 999px;
+  border: 1px solid var(--ds-h14);
+  background: rgb(255 255 255 / 0.05);
+  color: var(--ds-ink);
+  font-size: var(--ds-fz-xs);
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+}
+
+.speakerBtn:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.14);
+  border-color: var(--ds-accent);
+}
+
+.speakerBtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.speakerBtn[aria-pressed="true"] {
+  border-color: rgb(var(--ds-sig-relic));
+  box-shadow: 0 0 0 1px rgb(var(--ds-sig-relic) / 0.5);
+  background: rgb(var(--ds-sig-relic) / 0.14);
+}
+
+.speakerName {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---------------------------------------------------------------- cards --- */
+
+.cards {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  justify-content: center;
+  align-items: flex-end;
+  width: 100%;
+  max-width: 100%;
+  gap: clamp(4px, 0.6vw, 12px);
+  overflow: visible;
+  /* Room for the owner badge above a picked card. */
+  padding-top: calc(var(--ds-space-xl) + 26px);
+}
+
+/* Panel layout: the same cards, wrapped in rows inside the player tab. */
+.cards[data-layout="panel"] {
+  justify-content: flex-start;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.cardsPlaceholder {
+  width: 100%;
+  height: clamp(180px, 20vw, 320px);
+  pointer-events: none;
+}
+
+.card {
+  --scc: var(--gd-gray);
+  --rot: 0deg;
+  --lift: 0px;
+  --scale: 1;
+  position: relative;
+  flex: 0 0 auto;
+  /* Eight cards + arc spread fit the viewport (budget ≈ 8.5 cards + gaps). */
+  width: clamp(96px, min(10.4vw, 24vh), 230px);
+  /* Fixed card ratio (source art ≈ 400x499) so every card renders the same size. */
+  aspect-ratio: 400 / 499;
+  display: block;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin-inline: 0;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  --sc-hue: var(--ds-h35);
+  --hover-lift: 0px;
+  --hover-scale: 1.04;
+  transform: rotate(var(--rot)) translateY(var(--lift)) scale(var(--scale));
+  transform-origin: bottom center;
+  transition:
+    filter var(--ds-dur-fast) var(--ds-ease),
+    transform var(--ds-dur-fast) var(--ds-ease),
+    opacity var(--ds-dur-fast) var(--ds-ease);
+}
+
+.cards[data-layout="panel"] .card {
+  width: 92px;
+}
+
+/* Cascade in: only during the entrance (``data-intro``), then the rule is gone. */
+.root[data-intro] .card {
+  animation: cardIn 0.46s var(--ds-ease) both;
+  animation-delay: calc(var(--i, 0) * 0.055s);
+}
+
+@keyframes cardIn {
+  from {
+    opacity: 0;
+    transform: rotate(calc(var(--rot) * 0.3))
+      translateY(calc(var(--lift) + 40px)) scale(calc(var(--scale) * 0.9));
+  }
+  to {
+    opacity: 1;
+    transform: rotate(var(--rot)) translateY(var(--lift)) scale(var(--scale));
+  }
+}
+
+/*
+ * Glow in the card's own colour. Every state keeps the SAME two filter layers
+ * and only changes the strength, so the transition interpolates smoothly.
+ */
+.card {
+  --glow-blur: 10px;
+  --glow-strength: 50%;
+  --depth-blur: 0px;
+  --depth-alpha: 0;
+  filter:
+    drop-shadow(0 0 var(--glow-blur)
+      color-mix(in srgb, var(--sc-hue) var(--glow-strength), transparent))
+    drop-shadow(0 var(--depth-blur) calc(var(--depth-blur) * 1.4)
+      rgb(0 0 0 / var(--depth-alpha)));
+}
+
+/* Free card while somebody is picking — stronger signal. */
+.card.pickable {
+  --glow-blur: 14px;
+  --glow-strength: 70%;
+}
+
+.card:hover,
+.card:focus-visible {
+  z-index: 5;
+  transform: rotate(var(--rot)) translateY(calc(var(--lift) + var(--hover-lift)))
+    scale(calc(var(--scale) * var(--hover-scale)));
+  --glow-blur: 20px;
+  --glow-strength: 85%;
+  --depth-blur: 6px;
+  --depth-alpha: 0.45;
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+/* Not pickable (taken / nobody up): dimmed, but hover/focus still works. */
+.card[data-disabled] {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.cardImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--ds-radius-sm);
+  object-fit: cover;
+  object-position: center;
+}
+
+/* Text fallback when a card has no art or the image failed (R8.8). */
+.cardFallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-xs);
+  width: 100%;
+  height: 100%;
+  padding: var(--ds-space-xs) var(--ds-space-sm);
+  background: var(--ds-tex-rail);
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-md);
+}
+
+.disc {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-family: var(--ds-font-data);
+  font-size: var(--ds-fz-md);
+  font-weight: 700;
+  color: var(--ds-ink-hi);
+  background: var(--ds-socket);
+  box-shadow: inset 0 0 0 2px var(--scc);
+}
+
+.name {
+  font-size: var(--ds-fz-sm);
+  color: var(--ds-ink-hi);
+  text-align: center;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* Trade goods parked on the card — pill at the bottom edge. */
+.tg {
+  position: absolute;
+  bottom: clamp(8px, 1vw, 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--ds-font-data);
+  color: rgb(var(--ds-sig-tg));
+  background: rgb(0 0 0 / 0.78);
+  padding: 4px 10px 4px 7px;
+  border-radius: 999px;
+  box-shadow:
+    var(--ds-shadow-sm),
+    inset 0 0 0 1px rgb(var(--ds-sig-tg) / 0.4);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tgIcon {
+  display: block;
+  width: clamp(14px, 1.4vw, 20px);
+  height: clamp(14px, 1.4vw, 20px);
+  object-fit: contain;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.6));
+}
+
+.tgCount {
+  font-size: clamp(var(--ds-fz-xs), 1.1vw, var(--ds-fz-md));
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ds-ink-hi);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.8);
+}
+
+/* Owner badge above the card (player colour) — never covers the card art. */
+.ownerTag {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  z-index: 2;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: max-content;
+  max-width: calc(100% + 28px);
+  padding: 3px 10px 3px 4px;
+  border: 2px solid rgb(var(--owner-rgb));
+  border-radius: 14px;
+  background: rgb(14 16 22 / 0.95);
+  box-shadow:
+    0 0 12px rgb(var(--owner-rgb) / 0.7),
+    0 2px 6px rgb(0 0 0 / 0.6);
+  pointer-events: none;
+}
+
+.ownerTagName {
+  min-width: 0;
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-fz-xs);
+  font-weight: 700;
+  line-height: 1.15;
+  color: #fff;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Picked card: grey art, no glow — instantly reads as taken. */
+.card[data-picked],
+.card[data-picked][data-disabled] {
+  opacity: 1;
+  --glow-strength: 0%;
+  --glow-blur: 0px;
+}
+
+.card[data-picked] .cardImage,
+.card[data-picked] .cardFallback {
+  filter: grayscale(1) brightness(0.7) contrast(1.05);
+}
+
+@media (max-width: 1400px) {
+  .card {
+    --hover-scale: 1.035;
+  }
+}
+
+@media (max-width: 1100px) {
+  .card {
+    --hover-scale: 1.03;
+  }
+}
+
+@media (max-width: 860px) {
+  .card {
+    --hover-scale: 1.025;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+    animation: none;
+  }
+
+  .card:hover,
+  .card:focus-visible {
+    z-index: 5;
+    transform: rotate(var(--rot)) translateY(var(--lift)) scale(var(--scale));
+  }
+
+  .root[data-intro],
+  .root[data-intro] .header,
+  .root[data-intro] .card {
+    animation: none;
+  }
+
+  .nextPhaseBtn {
+    animation: none;
+  }
+}

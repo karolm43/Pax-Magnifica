@@ -882,6 +882,40 @@
   font-size: 11.5px;
 }
 
+/* R_agenda_phase notes/9: a player orders their successful riders - large clickable chips. */
+.riderOrder {
+  display: grid;
+  gap: 8px;
+}
+
+.riderChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip.riderPick {
+  padding: 8px 14px;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--ds-ink);
+  cursor: pointer;
+}
+
+.chip.riderPick:hover:not(:disabled) {
+  background: rgb(var(--seat-rgb) / 0.35);
+}
+
+.chip.riderPick:focus-visible {
+  outline: 2px solid #fcd34d;
+  outline-offset: 2px;
+}
+
+.chip.riderPick:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .covertBox {
   display: grid;
   gap: 6px;

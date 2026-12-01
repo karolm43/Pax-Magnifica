@@ -14,6 +14,7 @@ from src.core import (
     capture,
     chronicle_log,
     combat_auto_assign,
+    control,
     cooperative,
     elimination,
     game_clock,
@@ -69,6 +70,9 @@ def settle_step(
     cooperative.prune(before, after, label)
     if not label.startswith(LIMITS_EXEMPT_LABELS):
         unit_ops.sweep_intruders(after)  # Sundered: Ahk Creuxx (RULES.md 62.28)
+        # Space stations: ships are what controls a station, and a station is granted AFTER the
+        # intruders of a step are gone (R_space_stations notes 2-4, RULES.md 23).
+        control.sync_station_control(after, registry)
         # Blokada doku przechwytującego oddaje właścicielowi jego jednostki od razu (RULES.md 61.5).
         after = capture.release_blockaded(after)
         # Nadwyżka po DOWOLNYM efekcie otwiera okno usunięcia (RULES.md 42).

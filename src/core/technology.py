@@ -6,7 +6,8 @@ Reguły (tirules R_technology, C_technology):
 - Prerekwizyty: za każdy symbol koloru trzeba POSIADAĆ jedną technologię tego koloru.
   Ulepszenia jednostek nie mają koloru i nie spełniają prerekwizytów.
 - Specjalność technologiczna planety: wyczerpanie GOTOWEJ, własnej planety ze specjalnością
-  ignoruje JEDEN symbol pasującego koloru (jedna planeta = jeden symbol).
+  ignoruje symbole pasujących kolorów - po jednym na KAŻDĄ specjalność planety (R_planets 4.1,
+  R_technology 12.1: two specialties -> both prerequisites at once).
 - AI Development Algorithm (``aida``, tekst z assetów): przy badaniu ulepszenia jednostki można
   wyczerpać kartę, by zignorować dowolny 1 prerekwizyt. ⚠️ Pierwszy „hook" technologii -
   docelowo przeniesiony do ``core/rules_hooks.py`` (E7).
@@ -149,13 +150,6 @@ def synergy(
     return colors[0], colors[1]
 
 
-def _with_synergy(colors: list[str], pair: tuple[str, ...] | None) -> list[str]:
-    """Kolory, jakie może „udawać" technologia / specjalność przy synergii (R_synergy)."""
-    if pair is None or not any(c in pair for c in colors):
-        return colors
-    return list(dict.fromkeys([*colors, *pair]))
-
-
 def missing_prerequisites(
     state: GameState, registry: StaticDataRegistry, player_id: str, tech: TechnologyDef
 ) -> Counter[str]:
@@ -255,13 +249,22 @@ def captured_skip_options(
     return capture.held(state, player_id, base_type)
 
 
-def specialty_planets(
-    state: GameState, registry: StaticDataRegistry, player_id: str
-) -> dict[str, list[str]]:
-    """Gotowe planety gracza ze specjalnością → kolory, które mogą pominąć (np. ``BIOTIC``).
+def _specialty_options(color: str, pair: tuple[str, ...] | None) -> tuple[str, ...]:
+    """Kolory, którymi JEDNA specjalność może pominąć symbol: własny (+ para synergii)."""
+    if pair is None or color not in pair:
+        return (color,)
+    return (color, *(c for c in pair if c != color))
 
-    Z synergią specjalność jednego koloru pary może pominąć symbol dowolnego koloru pary
-    (R_synergy: „each technology speciality … as any color of that synergy").
+
+def specialty_skip_options(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> dict[str, list[tuple[str, ...]]]:
+    """Gotowe planety gracza ze specjalnością → JEDNA opcja kolorów na każdą specjalność.
+
+    Długość listy = ile symboli planeta może pominąć przy JEDNYM wyczerpaniu. Planeta z dwiema
+    specjalnościami pomija oba pasujące symbole naraz (R_planets 4.1, R_technology 12.1), także
+    gdy obie mają ten sam kolor (Tiamat: CYBERNETIC ×2). Z synergią każda specjalność z osobna
+    może liczyć się jako dowolny kolor pary (R_synergy notes/2, 4-5 - „only one color at a time").
     """
     player = state.players[player_id]
     # Hook PERMIT (Psychoarchaeology): specjalności działają także na wyczerpanych planetach.
@@ -271,17 +274,51 @@ def specialty_planets(
         else set(player.exhausted_planets)
     )
     pair = synergy(state, registry, player_id)
-    result: dict[str, list[str]] = {}
+    result: dict[str, list[tuple[str, ...]]] = {}
     for system in state.systems.values():
         for planet_id, owner in system.planet_owners.items():
             if owner != player_id or planet_id in exhausted:
                 continue
             stats = planet_stats(state, registry, planet_id)
             if stats is not None and stats.tech_specialties:
-                result[planet_id] = _with_synergy(
-                    [s.upper() for s in stats.tech_specialties], pair
-                )
+                result[planet_id] = [
+                    _specialty_options(s.upper(), pair) for s in stats.tech_specialties
+                ]
     return result
+
+
+def specialty_planets(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> dict[str, list[str]]:
+    """Gotowe planety gracza ze specjalnością → kolory do wyświetlenia (np. ``BIOTIC``).
+
+    Lista jest BEZ POWTÓRZEŃ - to podpowiedź dla UI i podstawa płatności specjalnością
+    (``specialty_payment_planets``), nie liczba symboli. Do pokrywania prerekwizytów służy
+    ``specialty_skip_options``.
+    """
+    options = specialty_skip_options(state, registry, player_id)
+    result: dict[str, list[str]] = {}
+    for planet_id, sets in options.items():
+        colors: list[str] = []
+        for choices in sets:
+            colors.extend(choices)
+        result[planet_id] = list(dict.fromkeys(colors))
+    return result
+
+
+def _covered_by(options: list[tuple[str, ...]], missing: Counter[str]) -> Counter[str]:
+    """Ile brakujących symboli pokryje JEDNO wyczerpanie planety o tych ``options``.
+
+    Każda specjalność pokrywa najwyżej jeden brakujący symbol (kolejność: własny kolor, potem
+    para synergii); specjalność bez brakującego koloru przepada - „either or both" (R_planets 4.1).
+    """
+    covered: Counter[str] = Counter()
+    for choices in options:
+        for color in choices:
+            if missing[color] - covered[color] > 0:
+                covered[color] += 1
+                break
+    return covered
 
 
 def breakthrough_view(
@@ -308,7 +345,7 @@ def _remaining_after_skips(
     player_id: str,
     tech: TechnologyDef,
     missing: Counter[str],
-    planets: dict[str, list[str]],
+    planets: dict[str, list[tuple[str, ...]]],
 ) -> int:
     """Ile symboli prerekwizytów zostanie po zachłannym użyciu skipów (planety + AIDA)."""
     if _infantry_skip_ready(state, player_id, tech):
@@ -322,10 +359,8 @@ def _remaining_after_skips(
     ):
         return 0  # Inheritance Systems: wyczerpanie + osobna zapłata ignoruje wszystko
     left = Counter(missing)
-    for colors in planets.values():
-        color = next((c for c in colors if left[c] > 0), None)
-        if color is not None:
-            left[color] -= 1
+    for options in planets.values():
+        left -= _covered_by(options, left)
     remaining = sum(n for n in left.values() if n > 0)
     if UNIT_UPGRADE in tech.types and aida_ready(state, player_id):
         remaining -= 1
@@ -340,7 +375,7 @@ def _after_free_ignores(
     player_id: str,
     tech: TechnologyDef,
     missing: Counter[str],
-    planets: dict[str, list[str]],
+    planets: dict[str, list[tuple[str, ...]]],
 ) -> Counter[str]:
     """Brakujące symbole po darmowym ignorowaniu (Analytical) - dla UI drzewa.
 
@@ -352,15 +387,18 @@ def _after_free_ignores(
     if free <= 0:
         return left
     uncovered = Counter(left)
-    for colors in planets.values():
-        color = next((c for c in colors if uncovered[c] > 0), None)
-        if color is not None:
-            uncovered[color] -= 1
-    order = [c for c in uncovered if uncovered[c] > 0] + list(left)
-    for color in order:
+    for options in planets.values():
+        uncovered -= _covered_by(options, uncovered)
+    for color in [c for c in uncovered if uncovered[c] > 0]:
         if free <= 0:
             break
-        take = min(free, left[color], uncovered[color] if uncovered[color] > 0 else left[color])
+        take = min(free, left[color], uncovered[color])
+        left[color] -= take
+        free -= take
+    for color in list(left):
+        if free <= 0:
+            break
+        take = min(free, left[color])
         left[color] -= take
         free -= take
     return Counter({c: n for c, n in left.items() if n > 0})
@@ -403,7 +441,7 @@ def researchable_techs(
         )
         sim = state.model_copy(update={"players": {**state.players, player_id: trimmed}})
     owned = set(sim.players[player_id].technologies)
-    planets = specialty_planets(sim, registry, player_id)
+    planets = specialty_skip_options(sim, registry, player_id)
     result: list[TechnologyDef] = []
     for tech in tech_pool(sim, registry, player_id).values():
         if tech.id in owned or is_unresearchable(tech):
@@ -558,7 +596,7 @@ def plan_research(
         raise ValueError("The same skip was selected twice.")
 
     missing = missing_prerequisites(state, registry, player_id, tech)
-    planets = specialty_planets(state, registry, player_id)
+    planets = specialty_skip_options(state, registry, player_id)
     used_planets: list[str] = []
     used_relics: list[str] = []
     use_aida = False
@@ -633,12 +671,12 @@ def plan_research(
             raise ValueError(
                 f"{skip} is not a ready planet of yours with a technology specialty."
             )
-        color = next((c for c in planets[skip] if missing[c] > 0), None)
-        if color is None:
+        covered = _covered_by(planets[skip], missing)
+        if not +covered:
             raise ValueError(
                 f"{skip}'s technology specialty does not match a missing prerequisite."
             )
-        missing[color] -= 1
+        missing -= covered
         used_planets.append(skip)
     left = {c: n for c, n in missing.items() if n > 0}
     ignored = 0
@@ -1233,7 +1271,7 @@ def tree_view(
     specjalnością lub AIDA) / ``locked``. ``missing`` = brakujące kolory przed skipami.
     """
     player = state.players[player_id]
-    planets = specialty_planets(state, registry, player_id)
+    planets = specialty_skip_options(state, registry, player_id)
     rows: list[dict[str, Any]] = []
     for tech in tech_pool(state, registry, player_id).values():
         missing = missing_prerequisites(state, registry, player_id, tech)
@@ -1247,7 +1285,7 @@ def tree_view(
             status = "available"  # darmowe ignorowanie pokrywa wszystko (Analytical)
             missing = shown
         else:
-            # Każda planeta pokrywa najwyżej 1 symbol (zachłannie po kolorach planety).
+            # Jedno wyczerpanie planety pokrywa po jednym symbolu na każdą jej specjalność.
             remaining = _remaining_after_skips(state, player_id, tech, missing, planets)
             status = "skippable" if remaining <= 0 else "locked"
             missing = shown

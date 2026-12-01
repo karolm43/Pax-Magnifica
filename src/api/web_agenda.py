@@ -129,6 +129,33 @@ def build_predictions(state: GameState, registry: StaticDataRegistry) -> list[di
     return sorted(found, key=lambda f: order.get(str(f["card"]), 0))
 
 
+def build_rider_choice(
+    state: GameState, registry: StaticDataRegistry
+) -> dict[str, Any] | None:
+    """A player's 2+ successful riders: which one resolves next (R_agenda_phase notes/9).
+
+    The options are public (the predictions were played aloud), so the whole table sees the
+    order window; only the chooser's client can answer it (``/agenda/rider``).
+    """
+    chooser = agenda_phase.rider_chooser(state)
+    if chooser is None:
+        return None
+    options = [
+        {
+            "card": rider.card,
+            "cardName": getattr(
+                registry.catalog.get(ComponentCategory.ACTION_CARD, rider.card)
+                or registry.catalog.get(ComponentCategory.PROMISSORY_NOTE, rider.card),
+                "name",
+                None,
+            )
+            or rider.card,
+        }
+        for rider in agenda_phase.rider_options(state)
+    ]
+    return {"player": chooser, "cards": options}
+
+
 def covert_for_viewer(
     state: GameState, registry: StaticDataRegistry, viewer: str | None
 ) -> dict[str, Any] | None:
@@ -197,6 +224,8 @@ def build_agenda_payload(state: GameState, registry: StaticDataRegistry) -> dict
         "covert": agenda.covert_card is not None,
         # Riders zagrane na tę agendę (kto, czym i na jaki wynik) - jawne.
         "predictions": build_predictions(state, registry),
+        # R_agenda_phase notes/9: a player's 2+ successful riders - which resolves next.
+        "riderChoice": build_rider_choice(state, registry),
         # Miscount Disclosed: prawo, nad którym głosuje się ponownie po „dalej".
         "revoteLaw": agenda.revote_law,
         # Gracze bez prawa głosu do końca fazy (Public Execution).

@@ -538,6 +538,16 @@ def _agenda_phase(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
         if agenda_phase.current_voter(s) != pid:
             return []
         return _votes(s, ctx, pid)
+    chooser = agenda_phase.rider_chooser(s)
+    if chooser is not None:
+        # R_agenda_phase notes/9: only the chooser orders their own successful riders; the
+        # candidates keep the played order, so the default move (first candidate) is that order.
+        if chooser != pid:
+            return []
+        return [
+            act.AgendaRider(player_id=pid, card=rider.card)
+            for rider in agenda_phase.rider_options(s)
+        ]
     if not speaker:
         return []
     if step is AgendaStep.REVEAL:

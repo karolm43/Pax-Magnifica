@@ -118,8 +118,8 @@ def gain_input(
             row["tokenCost"] = len(row["prerequisites"])
     # Bez skipów i płatności: nic nie trzeba wyczerpywać.
     view.update(
-        specialties={}, aida=False, relic_skips=[], infantry_skips=[], paid_skips=[], planets={},
-        compound_planets={}, grant_skips=[], cost_discounts=[],
+        specialties={}, specialty_options={}, aida=False, relic_skips=[], infantry_skips=[],
+        paid_skips=[], planets={}, compound_planets={}, grant_skips=[], cost_discounts=[],
     )
     view["gain"] = {
         "mandatory": True,

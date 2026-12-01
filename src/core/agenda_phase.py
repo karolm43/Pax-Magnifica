@@ -26,12 +26,14 @@ from typing import Any
 
 from src.core import (
     active_effects,
+    agenda_riders,
     card_draw,
     chronicle_log,
     economy,
     exhaust,
     objective_events,
     objectives,
+    planet_stats,
     relic_planets,
     rules_hooks,
     strategy_phase,
@@ -48,6 +50,7 @@ from src.core.game_state import (
     AgendaStep,
     AgendaVote,
     GameState,
+    PendingRider,
     Phase,
 )
 from src.core.planet_stats import influence_of, resources_of
@@ -193,7 +196,10 @@ def candidate_outcomes(state: GameState, registry: StaticDataRegistry, kind: str
         return sorted(
             planet
             for planet in owned
-            if planet not in homes
+            # R_space_stations notes/9 + R_agenda_phase 10.2: a station's influence votes, but
+            # a station is not a planet and can never be the elected planet.
+            if not planet_stats.is_space_station(registry, planet)
+            and planet not in homes
             and not (kind.endswith("not_mecatol") and _is_mecatol(registry, planet))
         )
     if kind == "planet_trait":
@@ -668,7 +674,8 @@ def _resolve(
     w zdarzeniu ``AGENDA_OUTCOME_RESOLVED``/DURING (RULES.md 51.6): karta ``agenda.resolving``
     obowiązuje każdego gracza aż do „dalej" mówcy (decyzje graczy z jej efektu). Riders - AFTER
     (C_action_cards: „effect of a successful rider will be resolved after the effect of the
-    agenda").
+    agenda"), in speaker order; a player with 2+ successful predictions picks their order one at
+    a time (R_agenda_phase notes/8-9, ``core.agenda_riders``).
     """
     assert state.agenda is not None
     agenda = state.agenda
@@ -732,7 +739,14 @@ def _resolve(
     agenda.resolving = card
     effect_ctx = {**resolve_ctx, "previous": previous or ""}
     triggers.fire(state, GameEvent.AGENDA_OUTCOME_RESOLVED, Moment.DURING, ctx=effect_ctx)
+    # Riders resolve after the agenda effect; keep their predictions past the AFTER pass (it
+    # expires every AGENDA effect), then queue and settle them (R_agenda_phase notes/8-9).
+    held = agenda_riders.withhold(state)
     triggers.fire(state, GameEvent.AGENDA_OUTCOME_RESOLVED, Moment.AFTER, ctx=resolve_ctx)
+    if held:
+        agenda_riders.restore(state, held)
+        agenda_riders.collect(state)
+        agenda_riders.settle_available(state, registry)
     return state
 
 
@@ -780,6 +794,31 @@ def confirm_outcome(state: GameState, registry: StaticDataRegistry, player_id: s
     )
 
 
+# --- Riders: kolejność rozstrzygania (R_agenda_phase notes/8-9) -----------------------------
+
+
+def rider_chooser(state: GameState) -> str | None:
+    """Gracz, który wybiera, który z jego udanych riderów rozstrzyga się teraz (``None`` = brak)."""
+    return agenda_riders.chooser(state)
+
+
+def rider_options(state: GameState) -> list[PendingRider]:
+    """Ridery do wyboru: 2+ udane predykcje wybierającego (pusta lista = nie ma wyboru)."""
+    return agenda_riders.options(state)
+
+
+def choose_rider(
+    state: GameState, registry: StaticDataRegistry, player_id: str, card: str
+) -> GameState:
+    """Gracz wybiera, który z jego udanych riderów rozstrzyga się następny (po jednym naraz).
+
+    Raises:
+        ValueError: Zły krok, brak wyboru, wybór innego gracza albo karta spoza jego riderów.
+    """
+    _require_agenda(state, AgendaStep.RESOLVED)
+    return agenda_riders.choose(state, registry, player_id, card)
+
+
 # --- Przebieg fazy -------------------------------------------------------------------------
 
 
@@ -801,6 +840,7 @@ def _clear_round_of_voting(work: GameState) -> None:
     agenda.last_vote_by = None
     agenda.pending_outcome = None
     agenda.pending_by_speaker = False
+    agenda.pending_riders = []
     agenda.covert_card = None
     agenda.resolving = None
     if is_executive(work):
@@ -957,6 +997,11 @@ def continue_agenda(state: GameState, registry: StaticDataRegistry, player_id: s
     agenda = _require_agenda(state, AgendaStep.RESOLVED)
     _require_speaker(state, player_id)
     turn_flow.require_no_open_decisions(state)
+    chooser = agenda_riders.chooser(state)
+    if chooser is not None:
+        raise ValueError(f"{chooser} must choose the order of their successful riders first.")
+    if agenda.pending_riders:
+        raise ValueError("Resolve the remaining successful riders first.")
     # Wormhole Research: ships are destroyed only after research / Anti-Intellectual Revolution /
     # capacity choices are done (C_agendas). A capacity window may keep the speaker here.
     work = wormhole_research.settle(state, registry)

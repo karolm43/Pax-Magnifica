@@ -30,6 +30,7 @@ from src.core.planet_stats import (
     PlanetLookup,
     effective_planets,
     is_legendary,
+    is_space_station,
     planet_stats,
 )
 from src.core.planet_stats import (
@@ -160,9 +161,9 @@ class View:
                 self.owned.append(planet_id)
 
     def _counts_as_planet(self, planet_id: str) -> bool:
-        # R_space_stations: stacje kosmiczne nie są planetami dla celów.
-        planet = self.registry.planets.get(planet_id)
-        return planet is None or planet.planet_type != "SPACESTATION"
+        # R_space_stations: space stations are not planets for objectives. The shared predicate
+        # covers both data shapes: ``planet_type`` (PoK) and ``planet_types`` (Thunder's Edge).
+        return not is_space_station(self.registry, planet_id)
 
     # -- mapa --
     def my_home(self) -> str | None:

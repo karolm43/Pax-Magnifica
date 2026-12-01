@@ -639,13 +639,17 @@ def geoform(
 
 
 def terraform_targets(state: GameState, player_id: str) -> list[str]:
-    """Planety gracza: nie domowe (dowolnego gracza), nie Mecatol Rex."""
-    from src.core.hooks.card_targets_economy import home_planet_ids  # lokalnie: moduł kart
+    """Player's planets: non-home (of any player), not Mecatol Rex, not space stations."""
+    from src.core.hooks.card_targets_economy import home_planet_ids  # local: card module
 
-    homes = home_planet_ids(state, _registry())
+    registry = _registry()
+    homes = home_planet_ids(state, registry)
     return sorted(
         planet for planet in state.players[player_id].controlled_planets
-        if planet not in homes and planet not in MECATOL_PLANETS
+        if planet not in homes
+        and planet not in MECATOL_PLANETS
+        # R_space_stations notes/10: a station is not a planet, so no attachments.
+        and not planet_stats.is_space_station(registry, planet)
     )
 
 

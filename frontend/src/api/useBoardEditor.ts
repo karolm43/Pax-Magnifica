@@ -468,6 +468,15 @@ export function useBoardEditor() {
     [refresh],
   );
 
+  // R_agenda_phase notes/9: gracz z 2+ udanymi riderami wybiera, który rozstrzyga się następny.
+  const agendaRiderOrder = useCallback(
+    async (playerId: string, card: string) => {
+      await post("/agenda/rider", { player_id: playerId, card });
+      await refresh();
+    },
+    [refresh],
+  );
+
   const skipPhase = useCallback(async () => {
     await post("/phase/skip", {});
     await refresh();
@@ -1213,6 +1222,7 @@ export function useBoardEditor() {
     agendaDiscard,
     agendaContinue,
     agendaConfirm,
+    agendaRiderOrder,
     epilogueOpen,
     epilogueVote,
     statusRedistribute,

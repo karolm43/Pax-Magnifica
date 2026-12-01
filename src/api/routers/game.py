@@ -694,7 +694,11 @@ async def post_new_game(
         seating,
         {pid: p.home_position for pid, p in new_state.players.items() if p.home_position},
     )
-    strategy_phase.set_speaker(new_state, seating[0] if seating else None)
+    # A random player gains the speaker token during setup (R_speaker/rules-reference/5).
+    # The draw uses the setup RNG, so a seeded game keeps the same speaker on replay.
+    strategy_phase.set_speaker(
+        new_state, strategy_phase.draw_speaker(new_state.seating_order, setup_rng)
+    )
     new_state.active_player_id = strategy_phase.next_strategy_picker(new_state)
     # Cele i talie (RULES.md 41.1): 5+5 celów publicznych, dwa cele I etapu odkryte,
     # po jednym tajnym celu na gracza, potasowana talia kart akcji.

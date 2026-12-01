@@ -466,9 +466,12 @@ def _disarmament(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> None:
         for base_type in (*GROUND_FORCES, *structure_gf):
             count = unit_ops.count_in_zone(system, planet, player, base_type)
             if count:
+                # One atomic effect: settle control once, after EVERY ground force is gone
+                # (settling mid-way would destroy exposed structures, R_pds/4, R_space_dock/4).
                 unit_ops.remove_units(state, system, planet, player, base_type, count,
-                                      UnitCause.DESTROYED)
+                                      UnitCause.DESTROYED, settle=False)
                 destroyed += count
+    control.settle_planet(state, system.position, planet)
     if owner in state.players and destroyed:
         economy.gain_trade_goods(state, owner, destroyed, cause="agenda")
 

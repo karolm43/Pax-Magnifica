@@ -515,7 +515,10 @@ def test_the_traded_note_itself_stays_hidden_from_the_table() -> None:
         state, tx_grid(), "p2", TransactionSide(), TransactionSide(promissory_note="blue_ps")
     )
     assert done.last_transaction == ["p1", "p2"]  # players only, no note id
-    assert set(done.chronicle.deals[-1]) == {"round", "a", "b", "a_gave", "b_gave"}
+    # The trade itself is public (notes/3.1); the note's id never enters the chronicle.
+    assert set(done.chronicle.deals[-1]) == {
+        "round", "a", "b", "a_gave", "b_gave", "note"
+    }
     projected = visibility.project_for_viewer(done, "p3")
     assert projected.players["p1"].private.promissory_notes == []
     assert projected.players["p1"].hidden_card_counts["promissory_notes"] == 1

@@ -199,6 +199,9 @@ class GodModePatch(BaseModel):
     # Żeton Custodians zdjęty z Mecatol Rex (dodaje fazę agendy do każdej rundy). Do czasu
     # pełnej obsługi inwazji na Mecatol Rex ustawiany ręcznie (RULES.md 41.6).
     custodians_removed: bool | None = None
+    # Active galactic event (catalog alias, ``assets/data/galactic_events``; R_status_phase
+    # notes/1.2). Omitted = unchanged (the patch skips None values).
+    galactic_event: str | None = None
     # Wyłączenie limitu ręki kart akcji (testy; RULES.md 53.8).
     action_card_limit_disabled: bool | None = None
     # Cele publiczne (talie, odkryte, zdobyte) — nadpisuje CAŁY podstan celów.

@@ -28,9 +28,12 @@ Funkcje MUTUJĄ przekazany stan (klon wołającego).
 from __future__ import annotations
 
 from src.core import (
+    capture,
     card_draw,
     command_tokens,
     exploration,
+    leaders,
+    planet_stats,
     plots,
     promissory_notes,
     relic_fragments,
@@ -82,10 +85,16 @@ def meets_conditions(state: GameState, registry: StaticDataRegistry, player_id: 
     # A home system purged by The Silver Flame (``purged_systems``) still counts as deployed.
     if home is None or (home not in state.systems and home not in state.purged_systems):
         return False
-    owners = (owner for s in state.systems.values() for owner in s.planet_owners.values())
-    if player_id in owners:
-        return False
-    if state.players[player_id].controlled_planets:
+    controlled = [
+        planet
+        for system in state.systems.values()
+        for planet, owner in system.planet_owners.items()
+        if owner == player_id
+    ]
+    controlled.extend(state.players[player_id].controlled_planets)
+    # R_elimination notes/1 + R_space_stations notes/11: a station is not a planet, so holding
+    # only a station does not keep the player in the game.
+    if any(not planet_stats.is_space_station(registry, p) for p in controlled):
         return False
     types = _unit_types_on_board(state, player_id)
     if any(bt in _GROUND_FORCES for bt in types):
@@ -111,6 +120,37 @@ def _clear_board(state: GameState, player_id: str) -> None:
                     )
         while player_id in system.command_tokens:
             command_tokens.remove_from_board(state, system, player_id)
+
+
+def _return_foreign_tokens(state: GameState, player_id: str) -> None:
+    """R_elimination 10.5: other players' command tokens on the eliminated player's faction sheet
+    go back to their owners' reinforcements. A token whose owner was eliminated earlier stays in
+    play (10.6) and now leaves the game with the holder - nothing is left to return it to."""
+    for owner in list(state.players[player_id].foreign_fleet_tokens):
+        command_tokens.return_foreign_fleet_token(state, player_id, owner)
+
+
+def _return_captured(state: GameState, player_id: str) -> None:
+    """R_elimination 11: units captured by the eliminated player return to their original owners'
+    reinforcements (``capture.return_all`` - a pool is derived from the sheets, so dropping the
+    capturer's record puts the pieces back)."""
+    capture.return_all(state, player_id)
+
+
+def _unlocked_commanders(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[str]:
+    """R_elimination 10.6: a faction that holds the eliminated player's command token keeps the
+    use of their commander if it was unlocked, so the unlock survives in ``EliminatedPlayer``."""
+    player = state.players[player_id]
+    found: list[str] = []
+    for leader_id in leaders.leaders_of(registry, player):
+        leader = registry.leaders.get(leader_id)
+        if leader is None or leader.type != "commander":
+            continue
+        if player.leader_states.get(leader_id) == leaders.UNLOCKED:
+            found.append(leader_id)
+    return found
 
 
 def _outlives(state: GameState, registry: StaticDataRegistry, note: str) -> bool:
@@ -180,6 +220,8 @@ def eliminate(state: GameState, registry: StaticDataRegistry, player_id: str) ->
     """Eliminuje gracza: wszystkie skutki R_elimination i usunięcie z gry (mutuje)."""
     player = state.players[player_id]
     _clear_board(state, player_id)
+    _return_foreign_tokens(state, player_id)
+    _return_captured(state, player_id)
     _settle_notes(state, registry, player_id)
     _discard_agendas(state, player_id)
     card_draw.discard_chosen_action_cards(state, player_id, list(player.private.action_cards))
@@ -207,6 +249,7 @@ def eliminate(state: GameState, registry: StaticDataRegistry, player_id: str) ->
             player_id=player_id, faction=player.faction, color=player.color,
             display_name=player.display_name, home_position=player.home_position,
             round_number=state.round_number,
+            unlocked_commanders=_unlocked_commanders(state, registry, player_id),
         ),
     ]
     del state.players[player_id]

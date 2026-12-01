@@ -14,9 +14,10 @@ Okna WYLICZANE z ``GameState.agenda`` (krok ``AgendaStep``):
 Zmiany stanu agendy WYŁĄCZNIE przez funkcje ``agenda_phase`` (``block_voter``,
 ``vote_last``, ``veto_agenda``, ``add_votes``, ``replace_elected``, ``void_agenda``).
 Predykcje riderów to efekty trwałe (``active_effects``, zakres ``AGENDA``) z danymi
-``{outcome, ...nagroda}``; rozstrzyga je hook zdarzenia ``AGENDA_OUTCOME_RESOLVED`` / AFTER
-(efekt agendy jest już zapisany - C_action_cards:
-„effect of a successful rider will be resolved after the effect of the agenda").
+``{outcome, ...nagroda}``; kolejność rozstrzygania ustala ``core.agenda_riders`` (po efekcie
+agendy, w kolejności mówcy; gracz z kilkoma trafnymi riderami sam wybiera kolejność - R_agenda_phase
+notes/8-9; C_action_cards: „effect of a successful rider will be resolved after the effect of the
+agenda").
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from typing import Any
 from src.core import (
     active_effects,
     agenda_phase,
+    agenda_riders,
     board_reinforcements,
     card_draw,
     command_tokens,
@@ -37,7 +39,6 @@ from src.core import (
     objectives,
     promissory_notes,
     research_offer,
-    rules_hooks,
     strategy_phase,
     technology,
     triggers,
@@ -565,7 +566,11 @@ _EXTRA_PREDICTIONS: dict[str, str] = {}
 
 
 def register_prediction(effect_key: str, card_id: str) -> None:
-    """A component's prediction effect shows up in the Council's public predictions list."""
+    """A component's prediction effect shows up in the Council's public predictions list.
+
+    The reward itself is registered with ``core.agenda_riders.register`` (the settling order
+    is chosen there) - this only fills the panel's list of played predictions.
+    """
     _EXTRA_PREDICTIONS[effect_key] = card_id
 
 
@@ -609,30 +614,31 @@ def _register_rider(card_id: str, rider: _Rider) -> None:
         )
         agenda_phase.block_voter(state, registry, player_id)
 
-    def settle(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
-        registry = rules_hooks.bound_registry()
-        resolved = str(ctx.get("outcome"))
-        for found in [e for e in state.active_effects if e.key == key and e.owner == player_id]:
-            predicted = str(found.data.get("outcome"))
-            note: dict[str, Any] = {
-                "player": player_id, "card": card_id, "predicted": predicted,
-                "correct": predicted == resolved,
-            }
-            if predicted == resolved:
-                try:
-                    rider.reward(state, registry, player_id, found.data, resolved)
-                except ValueError as exc:  # nagroda niewykonalna (np. brak w rezerwie)
-                    note["skipped"] = str(exc)
-            _log_rider(state, note)
+    def settle(
+        state: GameState,
+        registry: StaticDataRegistry,
+        player_id: str,
+        data: Mapping[str, Any],
+        resolved: str,
+    ) -> None:
+        """Payout of a successful prediction; queued and ordered by ``core.agenda_riders``."""
+        predicted = str(data.get("outcome"))
+        note: dict[str, Any] = {
+            "player": player_id, "card": card_id, "predicted": predicted,
+            "correct": predicted == resolved,
+        }
+        if predicted == resolved:
+            try:
+                rider.reward(state, registry, player_id, data, resolved)
+            except ValueError as exc:  # nagroda niewykonalna (np. brak w rezerwie)
+                note["skipped"] = str(exc)
+        _log_rider(state, note)
 
     register_effect(key)(effect)
     register_effect_inputs(key)(inputs)
-    on_event(
-        GameEvent.AGENDA_OUTCOME_RESOLVED,
-        Moment.AFTER,
-        card_effect_source(card_id),
-        label=f"Prediction ({card_id})",
-    )(settle)
+    # R_agenda_phase notes/8-9: riders settle after the agenda effect in speaker order, and a
+    # player with several successful riders picks their order (``core.agenda_riders``).
+    agenda_riders.register(key, card_id, settle)
 
 
 for _card_id, _rider in _RIDERS.items():

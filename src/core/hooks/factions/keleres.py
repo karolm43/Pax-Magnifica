@@ -25,6 +25,7 @@ from src.core import (
     ability_notes,
     active_effects,
     agenda_phase,
+    agenda_riders,
     board_reinforcements,
     card_draw,
     card_reveal,
@@ -1012,13 +1013,19 @@ def _make_rider(template: str) -> None:
         promissory_notes.place_in_play(state, player_id, note)  # until the payout
         agenda_phase.block_voter(state, registry, player_id)
 
-    def settle(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
-        effect = _effect(state, player_id, key)
-        if effect is not None and str(effect.data.get("outcome")) == str(ctx.get("outcome")):
+    def settle(
+        state: GameState,
+        registry: StaticDataRegistry,
+        player_id: str,
+        data: Mapping[str, Any],
+        resolved: str,
+    ) -> None:
+        del registry  # the reward needs no registry lookup
+        if str(data.get("outcome")) == resolved:
             card_draw.draw_action_cards(state, player_id, RIDER_ACTION_CARDS)
             economy.gain_trade_goods(state, player_id, RIDER_TRADE_GOODS, cause=template)
             ability_notes.note(state, player_id, effect_name, "the prediction is correct")
-        elif effect is not None:
+        else:
             ability_notes.note(state, player_id, effect_name, "the prediction is wrong")
         _return_rider(state, player_id, template)
 
@@ -1033,9 +1040,10 @@ def _make_rider(template: str) -> None:
     register_effect_inputs(effect_name)(rider_inputs)
     register_effect(effect_name)(rider)
     register_prediction(key, template)
+    # R_agenda_phase notes/8-9: the rider settles after the agenda effect, in speaker order; a
+    # player with several successful riders picks their order (``core.agenda_riders``).
+    agenda_riders.register(key, template, settle)
     source = HookSource(SOURCE_PROMISSORY, template)
-    on_event(GameEvent.AGENDA_OUTCOME_RESOLVED, Moment.AFTER, source, covers=effect_name,
-             label="Keleres Rider: prediction")(settle)
     register(POINT_AGENDA_VOIDED, source, HookKind.PERSISTENT, covers=effect_name)(voided)
     on_event(GameEvent.AGENDA_REVEALED, Moment.WHEN, source, covers=effect_name,
              label="Keleres Rider: returned")(stale)

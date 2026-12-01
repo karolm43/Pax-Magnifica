@@ -48,7 +48,7 @@ from src.core.hooks import card_labels
 from src.core.hooks import card_targets_economy as targets
 from src.core.hooks.card_helpers import controlled
 from src.core.legendary_planets import MECATOL_PLANETS
-from src.core.planet_stats import is_legendary, planet_stats
+from src.core.planet_stats import is_legendary, is_space_station, planet_stats
 from src.core.registry import StaticDataRegistry
 from src.core.relic_actions import blocker
 from src.core.rules_hooks import (
@@ -257,12 +257,14 @@ def circlet_of_the_void(
 
 
 def _nanoforge_planets(state: GameState, registry: StaticDataRegistry, player_id: str) -> list[str]:
-    """Własne planety nielegendarne i nie-domowe."""
+    """Own non-legendary, non-home planets a card can be attached to."""
     homes = targets.home_planet_ids(state, registry)
     return [
         planet
         for planet in controlled(state, player_id)
-        if planet not in homes and not is_legendary(state, registry, planet)
+        if planet not in homes
+        and not is_space_station(registry, planet)  # R_space_stations notes/10
+        and not is_legendary(state, registry, planet)
     ]
 
 

@@ -31,9 +31,10 @@ from src.api.schemas import (
 )
 from src.api.web_data import entity_key_map
 from src.core import actor as actor_rules
-from src.core import battle, board_edit, extra_dice, rules_hooks, space_cannon
+from src.core import battle, board_edit, extra_dice, neutral, rules_hooks, space_cannon
 from src.core.combat import resolve_unit_variant
 from src.core.game_state import GameState
+from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE
 
 router = APIRouter()
@@ -66,19 +67,14 @@ def _roll_help(raw: dict[str, Any]) -> SpaceCannonRollHelp:
 def _ship_names(
     ctx: AppContext, state: GameState, player_id: str, ships: dict[str, int]
 ) -> list[SpaceCannonShipHelp]:
-    """Statki gracza z nazwą WARIANTU (np. „Carrier II") — do listy przypisania strat."""
-    player = state.players.get(player_id)
+    """``player_id``'s ships with their VARIANT name (e.g. "Carrier II") - the loss list."""
     combat = space_cannon.combat_view(state, player_id, ctx.registry)
+    faction, techs, breakthrough, flipped = neutral.variant_key(state, ctx.registry, player_id)
     result: list[SpaceCannonShipHelp] = []
     for base_type, count in ships.items():
         unit_view = combat.get(base_type)
         unit = resolve_unit_variant(
-            ctx.registry,
-            player.faction if player is not None else None,
-            player.technologies if player is not None else [],
-            base_type,
-            player.breakthrough_unlocked if player is not None else False,
-        player.breakthrough_flipped if player is not None else False,
+            ctx.registry, faction, techs, base_type, breakthrough, flipped
         )
         result.append(
             SpaceCannonShipHelp(
@@ -256,11 +252,27 @@ async def post_space_cannon_assign(
     actor: ActorId,
     request: SpaceCannonAssignRequest, ctx: AppContext = Depends(get_ctx)
 ) -> StateEnvelope:
-    """Gracz-cel niszczy własne statki za trafienia Space Cannon."""
-    actor_rules.check(
-        ctx.service.current_state(), actor, request.faction, None, "Assign Space Cannon hits"
-    )
+    """The targeted player destroys their own ships for the Space Cannon hits.
+
+    Neutral ships have no owner: the SPEAKER sends this request (``faction`` = ``neutral`` or
+    their own faction) and decides which neutral ships are hit (R_neutral_units notes/10.1).
+    """
     state = ctx.service.current_state()
+    pending = space_cannon.pending_hits(state)
+    claimed = board_edit.resolve_player_id(request.faction, state)
+    # Neutral ships have no owner: the SPEAKER decides which of them are hit outside combat
+    # (R_neutral_units notes/10.1). The client names the hit group ("neutral") or its own faction.
+    speaker_decides = pending is not None and pending.target == NEUTRAL_PLAYER_ID
+    if speaker_decides:
+        owner, decider = NEUTRAL_PLAYER_ID, actor
+        actor_rules.require(
+            state, actor, [neutral.decision_maker(state, NEUTRAL_PLAYER_ID)],
+            "Assign neutral Space Cannon hits",
+        )
+    else:
+        owner, decider = claimed, claimed
+        actor_rules.check(state, actor, request.faction, None, "Assign Space Cannon hits")
+
     def items(raw: list[SpaceCannonLossItem]) -> dict[str, int]:
         result: dict[str, int] = {}
         for item in raw:
@@ -268,10 +280,9 @@ async def post_space_cannon_assign(
         return result
 
     try:
-        target_id = board_edit.resolve_player_id(request.faction, state)
         new_state = space_cannon.assign_hits(
             state,
-            target_id,
+            owner,
             items(request.losses),
             sustain=items(request.sustain),
             destroy_damaged=items(request.destroy_damaged),
@@ -280,7 +291,8 @@ async def post_space_cannon_assign(
                 galvanized_of(request.destroy_damaged),
             ),
             registry=ctx.registry,
+            decider=decider,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"space-cannon:assign:{target_id}")
+    return await _commit(ctx, new_state, f"space-cannon:assign:{owner}")

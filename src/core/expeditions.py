@@ -218,27 +218,50 @@ def perform_expedition(
 # ------------------------------------------------------------------------------ Thunder's Edge
 
 
-def thunders_edge_targets(
+def _thunders_edge_tiers(
     state: GameState, registry: StaticDataRegistry, grid: HexGrid
-) -> list[str]:
-    """Systemy, w których wolno położyć Thunder's Edge.
+) -> tuple[list[str], list[str], list[str]]:
+    """``(preferred, wormhole, supernova)`` placement systems (R_expedition notes/6.2-6.3).
 
-    R_expedition: system bez planety, bez supernovy i bez wydrukowanego wormhole, poza The
-    Fracture. Żeton frontier nie przeszkadza (zostaje w systemie).
+    All tiers are outside The Fracture and hold no planet; the preferred tier has no printed
+    wormhole either, the second tier is a printed-wormhole system, the last one a supernova.
     """
-    result: list[str] = []
+    preferred: list[str] = []
+    wormhole: list[str] = []
+    supernova: list[str] = []
     for position in sorted(grid.positions):
         if fracture.is_fracture_position(position):
             continue
         definition = registry.systems.get(grid.system_id_at(position))
         if definition is None or "hyperlane" in (definition.name or "").lower():
             continue
-        if definition.wormholes or "SUPERNOVA" in definition.anomalies:
-            continue
         if planets_of_system(state, registry, position, grid):
             continue
-        result.append(position)
-    return result
+        if "SUPERNOVA" in definition.anomalies:
+            supernova.append(position)
+        elif definition.wormholes:
+            wormhole.append(position)
+        else:
+            preferred.append(position)
+    return preferred, wormhole, supernova
+
+
+def thunders_edge_targets(
+    state: GameState, registry: StaticDataRegistry, grid: HexGrid
+) -> list[str]:
+    """Systemy, w których wolno położyć Thunder's Edge (w kolejności pierwszeństwa).
+
+    R_expedition notes/6.2: system bez planety, bez supernowy i bez wydrukowanego wormhole, poza
+    The Fracture. Notes/6.3: gdy takich nie ma - system z wydrukowanym wormhole (bez planety,
+    poza The Fracture), a gdy i to niemożliwe - supernowa. Żeton frontier nie przeszkadza
+    (zostaje w systemie). Zwracana jest tylko najwyższa dostępna grupa.
+    """
+    preferred, wormhole, supernova = _thunders_edge_tiers(state, registry, grid)
+    if preferred:
+        return preferred
+    if wormhole:
+        return wormhole
+    return supernova
 
 
 def place_thunders_edge(
@@ -265,8 +288,9 @@ def place_thunders_edge(
         raise ValueError(f"Only {placement.player_id} places Thunder's Edge.")
     if position not in thunders_edge_targets(state, registry, grid):
         raise ValueError(
-            f"System {position} cannot hold Thunder's Edge (it needs an empty system with no "
-            "planet, supernova or printed wormhole, outside The Fracture)."
+            f"System {position} cannot hold Thunder's Edge (it needs a system with no planet "
+            "outside The Fracture: first one without a printed wormhole or supernova, then a "
+            "printed-wormhole system, then a supernova - R_expedition notes/6.2-6.3)."
         )
     if len(placement.leaders) == 1:
         infantry_player = placement.leaders[0]

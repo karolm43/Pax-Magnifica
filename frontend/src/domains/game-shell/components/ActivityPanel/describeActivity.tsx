@@ -216,6 +216,8 @@ const UPDATE_VERB: Record<string, string> = {
   law_enacted: "enacted a law",
   explore_card: "explored",
   card_revealed: "revealed cards",
+  agenda_placement: "placed agenda cards",
+  promissory_traded: "traded a promissory note",
 };
 
 /** Fate of a card the engine revealed and resolved itself (``core.card_reveal``). */
@@ -545,6 +547,14 @@ function headlineFor(a: Activity, ctx: ActivityContext): ReactNode {
           {actor} returned captured {a.detail} to reinforcements
         </>
       );
+    case "station.convert":
+      return (
+        <>
+          {actor} exhausted{" "}
+          {a.subject ? <Named kind="planet" id={a.subject} name={resolvePlanetName(a.subject)} /> : <i>a space station</i>}{" "}
+          to convert commodities into trade goods
+        </>
+      );
     case "debt.return":
       return (
         <>
@@ -581,6 +591,9 @@ function headlineFor(a: Activity, ctx: ActivityContext): ReactNode {
       );
     case "agenda.discard":
       return <>{actor} discarded an unresolvable agenda</>;
+    case "agenda.rider":
+      // R_agenda_phase notes/9: only the player with 2+ successful riders chooses their order.
+      return <>{actor} chose which successful rider resolves first</>;
     case "agenda.next":
       return a.subject === "COMPLETE" ? (
         <>Agendas resolved - planets readied</>
@@ -776,6 +789,21 @@ function describeFact(
         tone: "card",
         text: <>Agenda: <Named kind="agenda" id={fact.value ?? ""} name={resolveAgendaName(fact.value ?? "")} /></>,
       };
+    case "agenda_placement": {
+      // Politics (R_politics notes/2.1): the piles are public, the cards stay face down.
+      const pile = fact.value === "bottom" ? "bottom" : "top";
+      const count = delta || 1;
+      return {
+        key,
+        tone: "info",
+        text: (
+          <>
+            {prefix}placed {count} agenda card{count === 1 ? "" : "s"} on the {pile} of the deck
+            (faces hidden)
+          </>
+        ),
+      };
+    }
     case "explore_card":
       return {
         key,
@@ -820,6 +848,11 @@ function describeFact(
         ),
       };
     case "promissory_in_play":
+      // A traded note that must be played at once (Alliance / Support for the Throne,
+      // R_promissory_notes notes/3.2) is described by the trade line below, chip included.
+      if (a.facts.some((f) => f.type === "promissory_traded" && f.value === fact.value)) {
+        return null;
+      }
       return {
         key,
         tone: "card",
@@ -828,6 +861,21 @@ function describeFact(
             {prefix}played note{" "}
             <Named kind="promissory" id={fact.value ?? ""} name={resolveCardName("CARD_PLAY_PROMISSORY_NOTE", fact.value ?? "")} />
           </>
+        ),
+      };
+    case "promissory_traded":
+      // R_promissory_notes notes/3.1: the trade itself is public; a hidden note has no id,
+      // so it shows a face-down note instead of a named chip (notes/3).
+      return {
+        key,
+        tone: "card",
+        text: fact.value ? (
+          <>
+            {prefix}traded note{" "}
+            <Named kind="promissory" id={fact.value} name={resolveCardName("CARD_PLAY_PROMISSORY_NOTE", fact.value)} />
+          </>
+        ) : (
+          <>{prefix}a promissory note changed hands (kept face down)</>
         ),
       };
     case "objective_revealed":
@@ -1047,6 +1095,27 @@ function describeFact(
               <Named kind="actionCard" id={id} name={resolveCardName("CARD_PLAY_ACTION_CARD", id)} />
             )}{" "}
             on {agendaOutcomeName(ctx, fact.detail ?? null)}
+          </>
+        ),
+      };
+    }
+    case "rider_settled": {
+      // R_agenda_phase notes/8-9: the rider resolved after the outcome (delta 1 = correct).
+      const id = fact.value ?? "";
+      const note = promissoryNotes.find((n) => n.alias === id);
+      return {
+        key,
+        tone: delta > 0 ? "good" : "bad",
+        text: (
+          <>
+            {prefix}resolved{" "}
+            {note ? (
+              <Named kind="promissory" id={id} name={note.name} />
+            ) : (
+              <Named kind="actionCard" id={id} name={resolveCardName("CARD_PLAY_ACTION_CARD", id)} />
+            )}{" "}
+            - prediction on {agendaOutcomeName(ctx, fact.detail ?? null)}{" "}
+            {delta > 0 ? "was correct" : "missed"}
           </>
         ),
       };

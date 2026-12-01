@@ -273,36 +273,13 @@
   box-shadow: 0 0 26px rgb(var(--att-rgb) / 0.55);
 }
 
+/* Header row of the card: the planet and its state come from the shared
+   `shared/ui/PlanetCard` core; this module only owns the row's layout. */
 .planetHead {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
-}
-
-.planetTitle {
-  display: flex;
-  flex-direction: column;
-}
-
-.planetTitle b {
-  font-family: var(--font-display);
-  font-size: 17px;
-  letter-spacing: 0.04em;
-  color: var(--ds-ink-hi);
-}
-
-.planetTitle small {
-  font-size: 11px;
-  text-transform: capitalize;
-  color: var(--ds-ink-lo);
-}
-
-.badges {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 5px;
 }
 
 .badge {

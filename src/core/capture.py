@@ -278,6 +278,29 @@ def return_own(state: GameState, player_id: str, base_type: str, count: int = 1)
     return new_state
 
 
+def return_all(state: GameState, capturer: str) -> dict[str, dict[str, int]]:
+    """R_elimination 11: when a player is eliminated, every unit they captured goes back to its
+    original owner's reinforcements. Pieces whose owner is already gone (an eliminated owner
+    keeps nothing in reinforcements - R_elimination 10.6 only keeps the token and the commander)
+    and the capturer's own pieces go to the game box; captured fighter/infantry tokens are no
+    one's and leave play with the sheet.
+
+    Returns:
+        ``{owner: {base_type: count}}`` - the pieces returned to living owners.
+    """
+    player = state.players.get(capturer)
+    if player is None:
+        return {}
+    back = {
+        owner: dict(units)
+        for owner, units in player.captured_units.items()
+        if owner in state.players and owner != capturer
+    }
+    player.captured_units = {}
+    player.captured_tokens = {}
+    return back
+
+
 def spend_captured(state: GameState, capturer: str, base_type: str, owner: str) -> None:
     """Koszt komponentu „return 1 captured unit of that type” (Amalgamation, Riftmeld)."""
     return_unit(state, capturer, TOKEN if is_token(base_type) else owner, base_type, 1)

@@ -653,6 +653,9 @@ def resolve_transaction(
         partner_id,
         give.trade_goods + give.commodities,
         receive.trade_goods + receive.commodities,
+        # A traded promissory note is public knowledge (R_promissory_notes/notes/3.1);
+        # which note it was may stay hidden (notes/3), so only the fact is recorded.
+        note=give.promissory_note is not None or receive.promissory_note is not None,
     )
     triggers.fire(
         new_state, GameEvent.TRANSACTION, Moment.AFTER, subject=active_id,

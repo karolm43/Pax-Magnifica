@@ -46,6 +46,20 @@ def add_effect(
     return effect
 
 
+def take_by_keys(state: GameState, keys: frozenset[str] | set[str]) -> list[ActiveEffect]:
+    """Removes and returns every effect whose key is in ``keys`` (MUTATES)."""
+    held = [e for e in state.active_effects if e.key in keys]
+    if held:
+        gone = {e.id for e in held}
+        state.active_effects = [e for e in state.active_effects if e.id not in gone]
+    return held
+
+
+def put_back(state: GameState, effects: list[ActiveEffect]) -> None:
+    """Re-appends effects previously taken with :func:`take_by_keys` (MUTATES)."""
+    state.active_effects = [*state.active_effects, *effects]
+
+
 def remove_effect(state: GameState, effect_id: str) -> bool:
     """Zdejmuje efekt po id; ``False``, gdy takiego nie było."""
     kept = [e for e in state.active_effects if e.id != effect_id]

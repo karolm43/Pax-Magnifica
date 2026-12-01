@@ -243,6 +243,13 @@ class AgendaConfirm(_Base):
     kind: Literal["agenda_confirm"] = "agenda_confirm"
 
 
+class AgendaRider(_Base):
+    """R_agenda_phase notes/9: a player with 2+ successful riders picks which resolves next."""
+
+    kind: Literal["agenda_rider"] = "agenda_rider"
+    card: str
+
+
 class AgendaDiscard(_Base):
     kind: Literal["agenda_discard"] = "agenda_discard"
 
@@ -283,6 +290,7 @@ Action = Annotated[
     | AgendaAbstain
     | AgendaDecide
     | AgendaConfirm
+    | AgendaRider
     | AgendaDiscard
     | AgendaContinue
     | tac.TacticalAction,
@@ -441,6 +449,10 @@ _HANDLERS: dict[str, tuple[Guard | None, Apply]] = {
     "agenda_confirm": (
         _claimed("Confirm outcome"),
         lambda s, c, a: agenda_phase.confirm_outcome(s, c.registry, a.player_id),
+    ),
+    "agenda_rider": (
+        _claimed("Choose rider order"),
+        lambda s, c, a: agenda_phase.choose_rider(s, c.registry, a.player_id, a.card),
     ),
     "agenda_discard": (
         _claimed("Discard agenda"),

@@ -259,9 +259,14 @@ def take_foreign_fleet_token(state: GameState, holder_id: str, owner_id: str) ->
 
 
 def return_foreign_fleet_token(state: GameState, holder_id: str, owner_id: str) -> None:
-    """Returns ``owner_id``'s token from the fleet pool to the OWNER's reinforcements."""
+    """Returns ``owner_id``'s token from the fleet pool to the OWNER's reinforcements.
+
+    An eliminated owner keeps its token in play (R_elimination 10.6) but has no reinforcements
+    left, so the token goes to the game box instead.
+    """
     take_foreign_fleet_token(state, holder_id, owner_id)
-    return_to_reinforcements(state, owner_id, 1)
+    if owner_id in state.players:
+        return_to_reinforcements(state, owner_id, 1)
 
 
 # Chooser for a fleet pool that holds tokens of SEVERAL owners (own + other players' - Edict):

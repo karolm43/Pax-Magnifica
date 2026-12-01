@@ -38,7 +38,7 @@ from src.core.invasion_common import (
     planet_infos,
     unit_variant,
 )
-from src.core.neutral import NEUTRAL_PLAYER_ID
+from src.core.neutral import NEUTRAL_PLAYER_ID, decision_maker
 from src.core.registry import StaticDataRegistry
 from src.core.unit_catalog import is_space_unit
 
@@ -365,36 +365,10 @@ def bombard(
             units = _ground_units(new_state, grid, registry, planet, defender)
             if sum(u.count + u.sustainable for u in units.values()) > 0:
                 # R_coexistence 11.2: nadwyżka nie przechodzi na jednostki innego gracza.
+                # Neutral units cannot decide: the speaker assigns them (R_neutral_units
+                # notes/10.1), so the hits wait exactly like a player's (``assign_bombard_hits``).
                 inv.bombard_pending[key] = entry["hits"]
-                if defender == NEUTRAL_PLAYER_ID:
-                    _auto_assign_neutral_bombard(new_state, grid, registry, key)
     return new_state
-
-
-def _auto_assign_neutral_bombard(
-    state: GameState, grid: HexGrid, registry: StaticDataRegistry, key: str
-) -> None:
-    """Straty neutralnych po bombardowaniu przypisuje silnik (R_neutral_units); MUTUJE state."""
-    inv = _inv(state)
-    planet, _ = split_bombard_key(key)
-    units = _ground_units(state, grid, registry, planet, NEUTRAL_PLAYER_ID)
-    required = required_bombard_hits(state, grid, registry, key)
-    costs = {
-        bt: (registry.units[u.unit_id].cost or 0.0)
-        for bt, u in units.items()
-        if u.unit_id in registry.units
-    }
-    sustain, destroy, destroy_damaged = battle.neutral_loss_choice(
-        list(units.values()), costs, required
-    )
-    plan = battle.plan_losses(units, sustain, destroy, destroy_damaged, required)
-    battle.apply_losses(state, inv.position, planet, NEUTRAL_PLAYER_ID, units, plan)
-    entry = bombard_log_entry(inv, key)
-    entry["losses"] = battle.losses_of(units, plan)
-    entry["sustained"] = battle.sustained_of(plan, sustain)
-    del inv.bombard_pending[key]
-
-
 
 
 def required_bombard_hits(
@@ -447,11 +421,16 @@ def assign_bombard_hits(
     destroy: dict[str, int],
     destroy_damaged: dict[str, int],
     galvanized: battle.GalvanizedLosses | None = None,
+    decider: str | None = None,
 ) -> GameState:
-    """Obrońca planety niszczy własne siły naziemne za trafienia bombardowania (I3 Step 2).
+    """The defender destroys their own ground forces for the bombardment hits (I3 Step 2).
+
+    ``player_id`` = owner of the units. Neutral ground forces have no owner to decide: the
+    SPEAKER chooses which neutral units are hit outside combat (R_neutral_units notes/10.1), so
+    ``decider`` (the acting player) may be the speaker. ``None`` = trusted mode, no check.
 
     Raises:
-        ValueError: Brak oczekujących trafień na planecie, zły gracz, zła liczba/typ strat.
+        ValueError: No waiting hits on the planet, wrong player, wrong number/type of losses.
     """
     inv = _phase(state, InvasionPhase.BOMBARDMENT, "Bombardment")
     key = pending_key(inv, planet, player_id)
@@ -461,6 +440,14 @@ def assign_bombard_hits(
     defender = bombard_defender(inv, key)
     if player_id != defender:
         raise ValueError("Only the player controlling the planet assigns the hits.")
+    if decider is not None:
+        allowed = decision_maker(state, defender)
+        if allowed is not None and decider != allowed:
+            raise ValueError(
+                f"Only {allowed} decides for the neutral units bombarded on {planet}."
+                if defender == NEUTRAL_PLAYER_ID
+                else "Only the player controlling the planet assigns the hits."
+            )
     units = _ground_units(state, grid, registry, planet, defender)
     required = required_bombard_hits(state, grid, registry, key)
     plan = battle.plan_losses(

@@ -13,6 +13,7 @@ from src.api.actor import ActorId
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import (
     AgendaOutcomeRequest,
+    AgendaRiderRequest,
     AgendaVoteRequest,
     StateEnvelope,
     TurnActionRequest,
@@ -120,6 +121,24 @@ async def post_decide(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return await _commit(ctx, new_state, f"agenda:decide:{request.player_id}")
+
+
+@router.post("/rider", response_model=StateEnvelope)
+async def post_rider(
+    actor: ActorId,
+    request: AgendaRiderRequest, ctx: AppContext = Depends(get_ctx)
+) -> StateEnvelope:
+    """Gracz z kilkoma udanymi riderami wybiera, który rozstrzyga się następny (po jednym naraz)."""
+    actor_rules.check(
+        ctx.service.current_state(), actor, request.player_id, None, "Choose rider order"
+    )
+    try:
+        new_state = agenda_phase.choose_rider(
+            ctx.service.current_state(), ctx.registry, request.player_id, request.card
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await _commit(ctx, new_state, f"agenda:rider:{request.player_id}")
 
 
 @router.post("/confirm", response_model=StateEnvelope)

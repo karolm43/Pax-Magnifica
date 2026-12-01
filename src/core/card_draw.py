@@ -13,7 +13,12 @@ from collections.abc import Callable
 from src.core import triggers
 from src.core.dice import next_rng
 from src.core.game_events import GameEvent, Moment
-from src.core.game_state import ActionCardReveal, ActionDiscardTrace, GameState
+from src.core.game_state import (
+    ActionCardReveal,
+    ActionDiscardTrace,
+    AgendaPlacement,
+    GameState,
+)
 from src.core.registry import StaticDataRegistry
 
 
@@ -395,10 +400,21 @@ def rearrange_agenda_top(
 
     Wiedza o talii (RULES.md 53.5.a1): inni gracze tracą pewność (nie wiedzą, gdzie trafiły
     karty), ``owner_id`` zna nową górę (``top`` + to, co znał dalej) i nowy spód.
+
+    R_politics/notes/2.1: the placement itself is PUBLIC (which pile each viewed card went to)
+    even though the identities stay hidden (notes/2). ``state.agenda_placement`` records the
+    public shape for the web-data projection and the Activity feed.
     """
     decks = state.decks
     rest = decks.agenda_deck[peeked:]
     decks.agenda_deck = [*top, *rest, *bottom]
+    if owner_id is not None:
+        previous = state.agenda_placement
+        state.agenda_placement = AgendaPlacement(
+            seq=(previous.seq + 1 if previous is not None else 1),
+            owner_id=owner_id,
+            piles=[*(["top"] * len(top)), *(["bottom"] * len(bottom))],
+        )
     for pid, player in state.players.items():
         private = player.private
         if pid == owner_id:

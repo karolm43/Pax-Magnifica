@@ -150,7 +150,8 @@ def test_status_flow_via_endpoints(client: TestClient) -> None:
         "/status/redistribute",
         json={"player_id": "p1", "tactical": 1, "fleet": 1, "strategic": 1},
     ).status_code == 422
-    assert client.post("/phase/next", json={"player_id": "p1"}).status_code == 422
+    speaker = client.get("/state").json()["state"]["speaker_id"]
+    assert client.post("/phase/next", json={"player_id": speaker}).status_code == 422
     for pid in ("p1", "p2", "p3"):
         resp = client.post(
             "/status/redistribute",
@@ -162,7 +163,7 @@ def test_status_flow_via_endpoints(client: TestClient) -> None:
     assert _web(client)["gameState"]["canAdvancePhase"] is True
 
     # Krok 8: karty wracają, bez Custodians — nowa runda od fazy strategii.
-    resp = client.post("/phase/next", json={"player_id": "p1"})
+    resp = client.post("/phase/next", json={"player_id": speaker})
     assert resp.status_code == 200
     state = resp.json()["state"]
     assert state["phase"] == "STRATEGY" and state["round_number"] == 2
@@ -181,7 +182,8 @@ def test_status_goes_to_agenda_when_custodians_removed(client: TestClient) -> No
             json={"player_id": pid, "tactical": 4, "fleet": 3,
                   "strategic": 4 if pid == "p1" else 3},
         )
-    state = client.post("/phase/next", json={"player_id": "p1"}).json()["state"]
+    speaker = client.get("/state").json()["state"]["speaker_id"]
+    state = client.post("/phase/next", json={"player_id": speaker}).json()["state"]
     assert state["phase"] == "AGENDA" and state["round_number"] == 1
     # Karty strategii wróciły do puli, a koniec agendy nie psuje nowej rundy.
     assert client.post("/round/next").status_code == 200

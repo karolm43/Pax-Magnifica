@@ -2,41 +2,10 @@
   display: none;
 }
 
-/* Planet color variables */
-:root {
-  --cultural-background: rgba(59, 130, 246, 0.14);
-  --cultural-border: rgba(59, 130, 246, 0.35);
-
-  --hazardous-background: rgba(239, 68, 68, 0.14);
-  --hazardous-border: rgba(239, 68, 68, 0.35);
-
-  --industrial-background: rgba(34, 197, 94, 0.14);
-  --industrial-border: rgba(34, 197, 94, 0.35);
-
-  --default-background: rgba(107, 114, 128, 0.14);
-  --default-border: rgba(107, 114, 128, 0.35);
-
-  --faction-background: var(--default-background);
-  --faction-border: var(--default-border);
-
-  --mr-background: var(--default-background);
-  --mr-border: var(--default-border);
-
-  /* Ocean (Deep Abyss) - deep greyish cyan distinct from cultural */
-  --ocean-background: rgba(64, 112, 128, 0.16);
-  --ocean-border: rgba(64, 160, 176, 0.38);
-
-  /* The printed card's own colours: resources gold, influence blue. */
-  --planet-resource-color: #f4c84a;
-  --planet-influence-color: #7cb2ff;
-
-  /* Legendary planets are framed in gold, the colour of the card's own seal. */
-  --legendary-border: rgba(232, 186, 72, 0.6);
-  --legendary-text: rgba(240, 206, 120, 0.85);
-}
-
 /* Main stack styling: a tall rounded card cut from the planet's own tile art,
-   framed in its trait colour. Flat at rest; hover lifts the frame only. */
+   framed in its trait colour. Flat at rest; hover lifts the frame only.
+   Planet content (values, skips, attachment corner) comes from the shared
+   `shared/ui/PlanetCard` core; this file only places it inside the rack tile. */
 .mainStack {
   cursor: pointer;
   box-sizing: border-box;
@@ -154,14 +123,12 @@
   display: none;
 }
 
-.mainStack.exhausted::before,
-.exhausted .iconsStack {
+.mainStack.exhausted::before {
   opacity: 0.45;
   filter: grayscale(0.5);
 }
 
-.exhausted .planetName,
-.exhausted .planetValue {
+.exhausted .planetName {
   color: var(--ds-gray-5);
 }
 
@@ -179,6 +146,8 @@
   z-index: 1;
 }
 
+/* Placement of the shared values stack inside the tile; the figures themselves
+   are styled by the PlanetCard core. */
 .planetName,
 .planetValues {
   position: absolute;
@@ -202,111 +171,16 @@
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
 }
 
-/* Values: resources over influence, each figure in the printed card's gold or
-   blue, set on its own symbol drawn as a faint outline so the figure leads and
-   the symbol confirms which value it is. */
 .planetValues {
   left: 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  align-items: center;
 }
 
-.planetValue {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  color: white;
-  font-size: 12px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
-}
-
-.planetValue::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: contain;
-  opacity: 0.55;
-}
-
-.resourceValue {
-  color: var(--planet-resource-color);
-}
-
-.resourceValue::before {
-  inset: 1px;
-  background-image: url("/pa_resources.png");
-}
-
-.influenceValue {
-  color: var(--planet-influence-color);
-}
-
-.influenceValue::before {
-  background-image: url("data:image/svg+xml,%3Csvg width='18' height='18' viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpolygon points='6,2 18,2 22,12 18,22 6,22 2,12' fill='transparent' stroke='%233b82f6' stroke-width='2'/%3E%3C/svg%3E");
-}
-
-.exhausted .planetValue::before {
-  opacity: 0.25;
-  filter: grayscale(1);
-}
-
-/* Tech specialties, stacked above the values. */
-.iconsStack {
-  display: block;
-  margin-bottom: 2px;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
-}
-
-/* Attachments: a folded corner at the top right, like a slip clipped to the
-   card. The details popover lists what is attached. */
-.attachmentCorner {
-  position: absolute;
-  top: 0;
-  right: 0;
-  z-index: 2;
-  width: 10px;
-  height: 10px;
-  background: linear-gradient(225deg, #f59e0b 0 50%, transparent 50%);
-  filter: drop-shadow(-1px 1px 1px rgba(0, 0, 0, 0.5));
-  pointer-events: auto;
-}
-
-.exhausted .attachmentCorner {
-  opacity: 0.45;
-  filter: grayscale(0.6);
-}
-
-/* Panele wydawania: karta + żetony attachmentów pod nią (``PlanetAttachmentStrip``). */
+/* Panele wydawania: karta + żetony attachmentów pod nią (``PlanetCardCore.Attachments``). */
 .pickColumn {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
   gap: 3px;
-}
-
-.attachmentStrip {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px;
-  max-width: 100%;
-}
-
-.attachmentStrip img {
-  width: 40px;
-  height: 40px;
-  object-fit: contain;
-  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.6));
 }
 
 /* Popover dropdown */

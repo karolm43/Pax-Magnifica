@@ -55,6 +55,17 @@ def _web_data(
     return data
 
 
+def _pick_in_speaker_order(client: TestClient, initiatives: list[int]) -> None:
+    """Picks the cards in speaker order (the speaker is random at setup, R_speaker/5)."""
+    for initiative in initiatives:
+        state = client.get("/state").json()["state"]
+        resp = client.post(
+            "/strategy/pick",
+            json={"player_id": state["active_player_id"], "initiative": initiative},
+        )
+        assert resp.status_code == 200, resp.text
+
+
 def test_web_data_has_required_top_level_keys(client: TestClient) -> None:
     client.post("/map/load", json={"map_string": SAMPLE_MAP_STRING})
     data = _web_data(client)
@@ -310,8 +321,8 @@ def test_web_data_stat_tile_positions(client: TestClient) -> None:
 
 def test_web_data_has_game_state(client: TestClient) -> None:
     # Panel faz we froncie wymaga obiektu gameState z poprawnym (małe litery) phase.
-    # 3 graczy → reguła Pick_Count obowiązuje (RULES.md 13), a picker (mówca/pierwszy
-    # gracz = red) jest deterministyczny, więc activePlayer jest wskazany.
+    # 3 graczy → reguła Pick_Count obowiązuje (RULES.md 13); mówca jest losowy przy
+    # setupie (R_speaker/5), więc oczekiwany kolor bierzemy z aktywnego gracza w stanie.
     client.post(
         "/game/new",
         json={
@@ -322,11 +333,13 @@ def test_web_data_has_game_state(client: TestClient) -> None:
             ]
         },
     )
+    state = client.get("/state").json()["state"]
     data = _web_data(client)
     gs = data["gameState"]
     assert gs["phase"] == "strategy"  # domyślna faza, format frontendu
     # Aktywny gracz podawany jako KOLOR (frontend dopasowuje po kolorze).
-    assert gs["activePlayer"] == "red"  # pierwszy gracz = red (mówca, pierwszy picker)
+    active = state["active_player_id"]
+    assert gs["activePlayer"] == state["players"][active]["color"]
     assert gs["activeSystem"] is None
 
 
@@ -574,7 +587,7 @@ def test_strategy_cards_pool_endpoint(client: TestClient) -> None:
 
 
 def test_strategy_pick_assigns_and_appears_in_web_data(client: TestClient) -> None:
-    # 3 graczy → Pick_Count obowiązuje; p1 (sol, mówca) jest pierwszym pickerem.
+    # 3 graczy → Pick_Count obowiązuje; mówca (losowy przy setupie) wybiera pierwszy.
     client.post(
         "/game/new",
         json={
@@ -586,18 +599,21 @@ def test_strategy_pick_assigns_and_appears_in_web_data(client: TestClient) -> No
         },
     )
     finish_setup(client)
-    client.post("/strategy/pick", json={"player_id": "p1", "initiative": 3})
-    # Pula: karta 3 ma właściciela p1.
+    state = client.get("/state").json()["state"]
+    speaker = state["speaker_id"]
+    faction = state["players"][speaker]["faction"]
+    client.post("/strategy/pick", json={"player_id": speaker, "initiative": 3})
+    # Pula: karta 3 ma właściciela mówcę.
     cards = client.get("/strategy/cards").json()
     politics = next(c for c in cards if c["initiative"] == 3)
-    assert politics["picked_by"] == "p1"
+    assert politics["picked_by"] == speaker
     # web-data: strategyCards + playerData.scs odzwierciedlają wybór.
     data = _web_data(client)
     sc3 = next(c for c in data["strategyCards"] if c["initiative"] == 3)
     assert sc3["picked"] is True
-    assert sc3["pickedByFaction"] == "sol"  # klucz tożsamości = frakcja
-    sol = next(p for p in data["playerData"] if p["faction"] == "sol")
-    assert 3 in sol["scs"]
+    assert sc3["pickedByFaction"] == faction  # klucz tożsamości = frakcja
+    picked = next(p for p in data["playerData"] if p["faction"] == faction)
+    assert 3 in picked["scs"]
 
 
 def test_strategy_pick_transfers_trade_goods(client: TestClient) -> None:
@@ -616,40 +632,36 @@ def test_strategy_pick_transfers_trade_goods(client: TestClient) -> None:
     )
     finish_setup(client)
     # Wybór RUNDOWY (tirules „Strategy Phase", Step 1): najpierw każdy bierze
-    # pierwszą kartę w speaker order (p1, p2, p3), potem drugą. Docelowo:
-    # p1: 1,2 · p2: 3,4 · p3: 6,7. Karty 5 i 8 zostają niewybrane.
-    for player_id, initiative in (
-        ("p1", 1), ("p2", 3), ("p3", 6),  # runda 1
-        ("p1", 2), ("p2", 4), ("p3", 7),  # runda 2
-    ):
-        client.post(
-            "/strategy/pick",
-            json={"player_id": player_id, "initiative": initiative},
-        )
+    # pierwszą kartę w speaker order, potem drugą. Karty 5 i 8 zostają niewybrane.
+    _pick_in_speaker_order(client, [1, 3, 6, 2, 4, 7])
     # Nowa runda: akumulacja +1 TG na kartach 5 i 8 (niewybrane), reset puli.
     client.post("/round/next")
     cards = client.get("/strategy/cards").json()
     card5 = next(c for c in cards if c["initiative"] == 5)
     assert card5["trade_goods"] == 1  # +1 z akumulacji
-    # Po resecie wybór zaczyna od nowa mówca p1 (sol) — bierze kartę 5 z 1 TG.
+    # Po resecie wybór zaczyna od nowa mówca — bierze kartę 5 z 1 TG.
+    state = client.get("/state").json()["state"]
+    speaker = state["speaker_id"]
+    faction = state["players"][speaker]["faction"]
     data_before = _web_data(client)
-    sol_tg_before = next(
-        p for p in data_before["playerData"] if p["faction"] == "sol"
+    tg_before = next(
+        p for p in data_before["playerData"] if p["faction"] == faction
     )["tg"]
-    client.post("/strategy/pick", json={"player_id": "p1", "initiative": 5})
+    client.post("/strategy/pick", json={"player_id": speaker, "initiative": 5})
     # Gained once the choice is final (C_action_cards, Public Disgrace): the next player chooses.
-    client.post("/strategy/pick", json={"player_id": "p2", "initiative": 1})
+    next_picker = client.get("/state").json()["state"]["active_player_id"]
+    client.post("/strategy/pick", json={"player_id": next_picker, "initiative": 1})
     data_after = _web_data(client)
-    sol_tg_after = next(
-        p for p in data_after["playerData"] if p["faction"] == "sol"
+    tg_after = next(
+        p for p in data_after["playerData"] if p["faction"] == faction
     )["tg"]
-    assert sol_tg_after == sol_tg_before + 1
+    assert tg_after == tg_before + 1
     sc5 = next(c for c in data_after["strategyCards"] if c["initiative"] == 5)
     assert sc5["tradeGoods"] == 0
 
 
 def test_strategy_play_marks_exhausted_in_web_data(client: TestClient) -> None:
-    # 3 graczy → Pick_Count obowiązuje; p1 (sol, mówca) jest pierwszym pickerem.
+    # 3 graczy → Pick_Count obowiązuje; mówca (losowy przy setupie) wybiera pierwszy.
     client.post(
         "/game/new",
         json={
@@ -661,15 +673,18 @@ def test_strategy_play_marks_exhausted_in_web_data(client: TestClient) -> None:
         },
     )
     finish_setup(client)
-    client.post("/strategy/pick", json={"player_id": "p1", "initiative": 6})
+    speaker = client.get("/state").json()["state"]["speaker_id"]
+    client.post("/strategy/pick", json={"player_id": speaker, "initiative": 6})
     # Akcja strategiczna jest legalna tylko w fazie akcji, w turze gracza.
-    client.post("/god-mode/patch", json={"phase": "ACTION", "active_player_id": "p1"})
-    client.post("/strategy/play", json={"player_id": "p1", "initiative": 6})
+    client.post(
+        "/god-mode/patch", json={"phase": "ACTION", "active_player_id": speaker}
+    )
+    client.post("/strategy/play", json={"player_id": speaker, "initiative": 6})
     data = _web_data(client)
     sc6 = next(c for c in data["strategyCards"] if c["initiative"] == 6)
     assert sc6["exhausted"] is True and sc6["played"] is True
-    sol = next(p for p in data["playerData"] if p["faction"] == "sol")
-    assert 6 in sol["exhaustedSCs"]
+    owner = next(p for p in data["playerData"] if p["discordId"] == speaker)
+    assert 6 in owner["exhaustedSCs"]
 
 
 def test_strategy_pick_rejects_taken_card(client: TestClient) -> None:
@@ -677,8 +692,11 @@ def test_strategy_pick_rejects_taken_card(client: TestClient) -> None:
         "/game/new",
         json={"players": [{"faction_id": "sol"}, {"faction_id": "hacan"}]},
     )
-    client.post("/strategy/pick", json={"player_id": "p1", "initiative": 2})
-    resp = client.post("/strategy/pick", json={"player_id": "p2", "initiative": 2})
+    state = client.get("/state").json()["state"]
+    speaker = state["speaker_id"]
+    other = next(pid for pid in state["seating_order"] if pid != speaker)
+    client.post("/strategy/pick", json={"player_id": speaker, "initiative": 2})
+    resp = client.post("/strategy/pick", json={"player_id": other, "initiative": 2})
     assert resp.status_code == 422
 
 
@@ -696,22 +714,19 @@ def test_strategy_pick_sets_action_phase_initiative(client: TestClient) -> None:
         },
     )
     finish_setup(client)
-    # Wybór RUNDOWY (speaker p1 pierwszy): runda 1 = p1:6, p2:1, p3:3; runda 2 =
-    # p1:7, p2:2, p3:4. Docelowo p1 (sol): 6,7 · p2 (hacan): 1,2 · p3 (mentak): 3,4.
-    # Najniższa karta (1) należy do p2 → p2 aktywny w fazie akcji.
-    for player_id, initiative in (
-        ("p1", 6), ("p2", 1), ("p3", 3),  # runda 1
-        ("p1", 7), ("p2", 2), ("p3", 4),  # runda 2
-    ):
-        client.post(
-            "/strategy/pick",
-            json={"player_id": player_id, "initiative": initiative},
-        )
-    # Przejdź do fazy akcji — aktywny powinien być p2 (hacan), bo ma kartę 1.
+    # Wybór RUNDOWY w speaker order (losowy mówca): karty 6,1,3,7,2,4. Najniższa
+    # karta (1) należy do gracza, który wybrał ją w pierwszej rundzie.
+    _pick_in_speaker_order(client, [6, 1, 3, 7, 2, 4])
+    owner_of_one = next(
+        c["picked_by"]
+        for c in client.get("/strategy/cards").json()
+        if c["initiative"] == 1
+    )
+    # Przejdź do fazy akcji — aktywny powinien być właściciel karty 1 (najniższa inicjatywa).
     client.post("/phase/next")  # strategy -> action
     data = _web_data(client)
-    hacan = next(p for p in data["playerData"] if p["faction"] == "hacan")
-    assert hacan["active"] is True
+    active = next(p for p in data["playerData"] if p["discordId"] == owner_of_one)
+    assert active["active"] is True
 
 
 # --- Setup: liderzy Keleres, wybór tech, home off-board (Ghost/Crimson) --------

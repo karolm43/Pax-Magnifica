@@ -38,7 +38,7 @@ vi.mock("@/api/useBoardEditor", () => ({
   useStrategyCards: () => ({
     data: [card(1, "Leadership", "p-red"), card(2, "Diplomacy", null)],
   }),
-  useBoardEditor: () => ({ pickStrategyCard: vi.fn(), nextPhase: vi.fn(), skipPhase: vi.fn() }),
+  useBoardEditor: () => ({ pickStrategyCard: vi.fn(), nextPhase: vi.fn(), skipPhase: vi.fn(), setSpeaker: vi.fn() }),
 }));
 vi.mock("@/state/useGameContext", () => ({
   useGameData: () => ({
@@ -73,14 +73,15 @@ describe("StrategyCardTable - kto wybrał jaką kartę", () => {
     const order = screen.getByRole("list", { name: "Pick order" });
     const seats = within(order).getAllByRole("listitem");
     expect(seats.map((s) => s.textContent)).toEqual([
-      expect.stringContaining("Federation of Sol1 Leadership"),
+      expect.stringContaining("Federation of SolSpeaker1 Leadership"),
       expect.stringContaining("picking"),
     ]);
     expect(seats[1]).toHaveAttribute("data-now");
 
-    // Mówca = korona na jego chipie (bez osobnego wiersza „Now picking / Speaker”).
-    expect(within(seats[0]).getByRole("img", { name: "Speaker" })).toBeInTheDocument();
-    expect(within(seats[1]).queryByRole("img", { name: "Speaker" })).toBeNull();
+    // Mówca = korona + słowo „Speaker” na jego chipie (bez osobnego wiersza
+    // „Now picking / Speaker”).
+    expect(within(seats[0]).getByText("Speaker")).toBeInTheDocument();
+    expect(within(seats[1]).queryByText("Speaker")).toBeNull();
     expect(screen.queryByText("Now picking:")).toBeNull();
   });
 

@@ -19,6 +19,19 @@ NEUTRAL_PLAYER_ID = "neutral"
 NEUTRAL_FACTION_ID = "neutral"  # „frakcja” z assets/data/factions/other.json (lista jednostek)
 
 
+def decision_maker(state: GameState, player_id: str) -> str | None:
+    """Who decides for ``player_id``'s units (R_neutral_units notes/10).
+
+    "Neutral units cannot make decisions. If a decision must be made for a neutral unit, the
+    speaker makes it." A player decides for their own units; for neutral units the SPEAKER does -
+    outside combat that includes which units take hits (notes/10.1). ``None`` when no speaker is
+    set yet (setup / God-Mode state): the caller then answers for the units itself.
+    """
+    if player_id == NEUTRAL_PLAYER_ID:
+        return state.speaker_id
+    return player_id
+
+
 def neutral_technologies(registry: StaticDataRegistry) -> list[str]:
     """Technologie ulepszeń jednostek, których „używają” neutralni (RULES.md 50.3).
 

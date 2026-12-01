@@ -39,6 +39,8 @@ _B5_FUZZ_ONLY = (
 
 NOT_YET_COVERED: dict[str, str] = {
     "battle_assign": "walka powstaje dopiero z ruchu i aktywacji - scenariusz w B5",
+    "agenda_rider": "kolejność riderów wymaga 2 trafnych predykcji jednego gracza; celowany "
+    "scenariusz zgodności w B5",
     "held_release": "okno hold-play zamyka zegar; celowany scenariusz w B5",
     "offer_decline": "oferty opcjonalne wypadają dopiero w 4. rundzie gry ludzi (za wolno na "
     "szybki zestaw); celowany scenariusz w B5",

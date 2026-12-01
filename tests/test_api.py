@@ -717,14 +717,13 @@ def _complete_strategy_three_players(client: TestClient) -> None:
         },
     )
     finish_setup(client)
-    # Speaker = p1; wybór rundowy. p1:1,2 · p2:3,4 · p3:5,6.
-    for player_id, initiative in (
-        ("p1", 1), ("p2", 3), ("p3", 5),
-        ("p1", 2), ("p2", 4), ("p3", 6),
-    ):
+    # The speaker is drawn randomly at setup (R_speaker/rules-reference/5), so pick in
+    # speaker order: the engine exposes the next picker as ``active_player_id``.
+    for initiative in (1, 3, 5, 2, 4, 6):
+        state = client.get("/state").json()["state"]
         client.post(
             "/strategy/pick",
-            json={"player_id": player_id, "initiative": initiative},
+            json={"player_id": state["active_player_id"], "initiative": initiative},
         )
 
 
@@ -732,20 +731,24 @@ def test_phase_next_rejects_non_speaker(client: TestClient) -> None:
     """RULES.md 31.4: przejście fazy ogłasza MÓWCA. /phase/next z player_id != speaker
     jest odrzucane (422), a faza zostaje bez zmian — kolejne wywołanie przez mówcę
     nadal przechodzi STRATEGY→ACTION (dowód, że stan nie został zmieniony)."""
-    _complete_strategy_three_players(client)  # speaker = p1
-    resp = client.post("/phase/next", json={"player_id": "p2"})
+    _complete_strategy_three_players(client)
+    state = client.get("/state").json()["state"]
+    speaker = state["speaker_id"]
+    other = next(pid for pid in state["seating_order"] if pid != speaker)
+    resp = client.post("/phase/next", json={"player_id": other})
     assert resp.status_code == 422
     assert "speaker" in resp.json()["detail"].lower()
     # Faza nie zmieniona: prawidłowe wywołanie mówcy wciąż przechodzi do akcji.
-    ok = client.post("/phase/next", json={"player_id": "p1"})
+    ok = client.post("/phase/next", json={"player_id": speaker})
     assert ok.status_code == 200
     assert ok.json()["state"]["phase"] == "ACTION"
 
 
 def test_phase_next_accepts_speaker(client: TestClient) -> None:
     """RULES.md 31.4: /phase/next z player_id == speaker przechodzi STRATEGY→ACTION."""
-    _complete_strategy_three_players(client)  # speaker = p1
-    resp = client.post("/phase/next", json={"player_id": "p1"})
+    _complete_strategy_three_players(client)
+    speaker = client.get("/state").json()["state"]["speaker_id"]
+    resp = client.post("/phase/next", json={"player_id": speaker})
     assert resp.status_code == 200
     assert resp.json()["state"]["phase"] == "ACTION"
 
@@ -776,16 +779,17 @@ def test_phase_step_marks_player_and_advances_in_status(client: TestClient) -> N
 def test_phase_next_blocks_status_until_all_steps(client: TestClient) -> None:
     """Brama „wszyscy skończyli": w STATUSIE /phase/next (mówca) jest odrzucane (422),
     dopóki każdy gracz nie zrobi swojego kroku (DECYZJA 2026-11)."""
-    _complete_strategy_three_players(client)  # speaker = p1
+    _complete_strategy_three_players(client)
+    speaker = client.get("/state").json()["state"]["speaker_id"]
     client.post("/god-mode/patch", json={"phase": "STATUS", "active_player_id": "p1"})
     # Nikt jeszcze nie zrobił kroku → mówca nie może przejść dalej.
-    blocked = client.post("/phase/next", json={"player_id": "p1"})
+    blocked = client.post("/phase/next", json={"player_id": speaker})
     assert blocked.status_code == 422
     assert "status" in blocked.json()["detail"].lower()
     # Każdy gracz robi swój krok.
     for player_id in ("p1", "p2", "p3"):
         client.post("/turn/phase-step", json={"player_id": player_id})
-    ok = client.post("/phase/next", json={"player_id": "p1"})
+    ok = client.post("/phase/next", json={"player_id": speaker})
     assert ok.status_code == 200
     assert ok.json()["state"]["phase"] == "AGENDA"
 

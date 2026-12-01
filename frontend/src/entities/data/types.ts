@@ -642,6 +642,18 @@ export type GameState = {
   status?: StatusPhaseData | null;
   /** Faza agendy (RULES.md 51): ujawnienie, głosowanie, wynik — null poza nią. */
   agendaPhase?: AgendaPhaseData | null;
+  /**
+   * Politics peek-and-place: which pile each viewed agenda card went to (public, no card
+   * identities — R_politics notes/2.1). Null until the first placement.
+   */
+  agendaPlacement?: {
+    seq: number;
+    ownerId: string;
+    ownerColor: string | null;
+    piles: ("top" | "bottom")[];
+    top: number;
+    bottom: number;
+  } | null;
   /** Covert Legislation: ukryta agenda - tylko dla mówcy (null dla pozostałych). */
   agendaCovertCard?: AgendaPhaseData["card"];
   /** Search Warrant: jawne tajne cele właściciela ({player_id: [cele]}). */
@@ -877,6 +889,15 @@ export type AgendaPrediction = {
   outcomeLabel: string;
 };
 
+/**
+ * R_agenda_phase notes/9: a player who predicted 2+ riders correctly picks which one resolves
+ * next. Public (the predictions were played aloud); only the chooser answers.
+ */
+export type AgendaRiderChoice = {
+  player: string;
+  cards: { card: string; cardName: string }[];
+};
+
 export type AgendaHistoryEntry = {
   number: number;
   agenda: string;
@@ -918,6 +939,11 @@ export type AgendaPhaseData = {
   covert?: boolean;
   /** Riders zagrane na tę agendę (kto, czym, na jaki wynik). */
   predictions?: AgendaPrediction[];
+  /**
+   * R_agenda_phase notes/9: a player's 2+ successful riders - which one resolves next; null
+   * when nobody has an order to choose.
+   */
+  riderChoice?: AgendaRiderChoice | null;
   /** Miscount Disclosed: prawo, nad którym głosuje się ponownie po „dalej". */
   revoteLaw?: string | null;
   /** Gracze bez prawa głosu do końca fazy (Public Execution). */

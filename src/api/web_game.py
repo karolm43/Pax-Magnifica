@@ -158,6 +158,25 @@ def _pending_window(state: GameState) -> dict[str, Any] | None:
         "isComplete": window.is_complete,
     }
 
+def _agenda_placement(state: GameState) -> dict[str, Any] | None:
+    """Public shape of the last Politics placement (R_politics/notes/2.1).
+
+    Which pile each viewed agenda card went to is public; the card identities are not
+    (notes/2), so this payload never carries card ids.
+    """
+    placement = state.agenda_placement
+    if placement is None:
+        return None
+    return {
+        "seq": placement.seq,
+        "ownerId": placement.owner_id,
+        "ownerColor": _color_of(state, placement.owner_id),
+        "piles": list(placement.piles),
+        "top": placement.piles.count("top"),
+        "bottom": placement.piles.count("bottom"),
+    }
+
+
 def _pending_strategy(state: GameState) -> dict[str, Any] | None:
     """Reprezentacja trwającego wieloetapowego primary karty strategii (lub None).
 
@@ -447,6 +466,8 @@ def _build_game_state(
         # Stan fazy agendy (RULES.md 51: ujawnienie, głosowanie, wynik) - None poza zainicjowaną
         # fazą agendy. Nasze rozszerzenie kontraktu (kontraktowe ``agenda`` AsyncTI4 zostaje None).
         "agendaPhase": web_agenda.build_agenda_payload(state, registry),
+        # Last Politics peek-and-place: which pile each viewed card went to (no identities).
+        "agendaPlacement": _agenda_placement(state),
         # Stan kroków fazy statusu (RULES.md 41) — None poza zainicjowaną fazą statusu.
         "status": web_objectives.build_status_payload(state, registry, grid),
         "activeSystem": state.active_system,

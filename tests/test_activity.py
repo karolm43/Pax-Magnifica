@@ -145,6 +145,21 @@ def test_return_own_captured_units_in_feed() -> None:
     assert entry.detail == "1 Cruiser (Arborec)"
 
 
+def test_station_commodity_conversion_in_feed() -> None:
+    """Exhausting a space station to convert commodities (R_space_stations notes/6)."""
+    before = _state()
+    before.players["p1"].commodities = 3
+    after = _state()
+    after.players["p1"].trade_goods = 3
+    entry = derive_activity("station:convert:p1:oluzstation:3", before, after)
+    assert entry is not None and entry.kind == "economy"
+    assert entry.action == "station.convert"
+    assert (entry.actor_id, entry.subject) == ("p1", "oluzstation")
+    facts = {(f.type, f.player_id): f.delta for f in entry.facts}
+    assert facts[("tg", "p1")] == 3
+    assert facts[("commodities", "p1")] == -3
+
+
 def test_godmode_without_effect_is_hidden() -> None:
     assert derive_activity("god-mode-patch", _state(), _state()) is None
 
@@ -400,6 +415,41 @@ def test_rider_pokazuje_przewidziany_wynik() -> None:
     assert riders == [("p1", "trade_rider", "for")]
 
 
+def test_rider_settled_pokazuje_kolejnosc_i_trafienie() -> None:
+    """R_agenda_phase notes/8-9: rozstrzygnięty rider to linia feedu (delta 1 = trafiony)."""
+    from src.core.game_state import AgendaPhaseState
+
+    def agenda(*riders: dict[str, object]) -> AgendaPhaseState:
+        return AgendaPhaseState(
+            agenda_id="regulations",
+            resolved_outcome="for",
+            history=[
+                {"number": 1, "agenda": "regulations", "outcome": "for", "riders": list(riders)}
+            ],
+        )
+
+    before = _state()
+    before.phase = Phase.AGENDA
+    before.agenda = agenda()
+    after = _state()
+    after.phase = Phase.AGENDA
+    after.agenda = agenda(
+        {"player": "p1", "card": "trade_rider", "predicted": "for", "correct": True},
+        {"player": "p2", "card": "imp_rider", "predicted": "against", "correct": False},
+    )
+    entry = derive_activity("agenda:rider:p1", before, after)
+    assert entry is not None
+    assert (entry.kind, entry.action, entry.actor_id) == ("scoring", "agenda.rider", "p1")
+    settled = [
+        (f.player_id, f.value, f.detail, f.delta) for f in entry.facts
+        if f.type == "rider_settled"
+    ]
+    assert settled == [
+        ("p1", "trade_rider", "for", 1),
+        ("p2", "imp_rider", "against", 0),
+    ]
+
+
 def test_wejscie_fracture_jako_fakt() -> None:
     """RULES.md 64: wejście The Fracture do gry to fakt feedu (kluczowy moment dla wszystkich)."""
     before = _state()
@@ -610,6 +660,28 @@ def test_strzal_space_cannon_niesie_grupy_rzutow_do_odtworzenia() -> None:
     passed = derive_activity("space-cannon:fire:p1", before, after)
     assert passed is not None
     assert not [f for f in passed.facts if f.type == "cannon_shot"]
+
+
+def test_straty_neutralnych_w_feedzie_maja_fakty_jednostek() -> None:
+    """Neutral units have no ``state.players`` entry, yet losses of neutral ships/ground forces
+    are visible effects (Space Cannon and Bombardment outside combat, R_neutral_units notes/10.1):
+    the ``units`` fact names the ``neutral`` owner, so the feed shows what the speaker destroyed."""
+    before = _state()
+    before.systems["000"] = SystemState(
+        position="000", system_id="18",
+        space_units={"neutral": {"destroyer": 1, "cruiser": 1}},
+    )
+    after = _state()
+    after.systems["000"] = SystemState(
+        position="000", system_id="18", space_units={"neutral": {"destroyer": 1}}
+    )
+    after.active_system = "000"
+    entry = derive_activity("space-cannon:assign:neutral", before, after)
+    assert entry is not None
+    assert (entry.kind, entry.action) == ("combat", "spacecannon.losses")
+    assert [
+        (f.type, f.player_id, f.value, f.delta) for f in entry.facts if f.type == "units"
+    ] == [("units", "neutral", "cruiser", -1)]
 
 
 def test_creuss_wormhole_token_facts_carry_the_system() -> None:
@@ -985,3 +1057,40 @@ def test_ralnel_facts_survival_landings_dispatch_skimmer() -> None:
 
     assert ralnel.ALARUM_USES != activity.SURVIVAL_EFFECT  # distinct effect keys
     assert "SURVIVAL_EFFECT" in vars(ralnel)
+
+
+def test_politics_agenda_placement_is_public_without_card_ids() -> None:
+    """R_politics/notes/2.1: the feed shows which pile each viewed card went to."""
+    from src.core.activity import derive_activity
+    from src.core.game_state import AgendaPlacement
+
+    before = _state()
+    after = before.clone()
+    after.agenda_placement = AgendaPlacement(
+        seq=1, owner_id="p1", piles=["top", "bottom"]
+    )
+    entry = derive_activity("strategy:primary-step:p1", before, after)
+    assert entry is not None
+    assert [
+        (f.type, f.player_id, f.value, f.delta)
+        for f in entry.facts
+        if f.type == "agenda_placement"
+    ] == [
+        ("agenda_placement", "p1", "top", 1),
+        ("agenda_placement", "p1", "bottom", 1),
+    ]
+
+
+def test_a_traded_promissory_note_is_public_but_not_by_name() -> None:
+    """R_promissory_notes/notes/3.1: the trade itself is public; the note may stay hidden."""
+    from src.core.activity import derive_activity
+
+    before = _state()
+    after = before.clone()
+    after.chronicle.deals.append(
+        {"round": 2, "a": "p1", "b": "p2", "a_gave": 0, "b_gave": 0, "note": True}
+    )
+    entry = derive_activity("transaction:p2:p1", before, after)
+    assert entry is not None and entry.action == "transaction"
+    fact = next(f for f in entry.facts if f.type == "promissory_traded")
+    assert (fact.player_id, fact.detail, fact.value) == ("p1", "p2", None)

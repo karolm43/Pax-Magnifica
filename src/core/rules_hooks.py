@@ -537,6 +537,9 @@ SOURCE_RELIC = "relic"  # relikt przed graczem (PlayerState.relics)
 SOURCE_LEADER = "leader"  # lider odblokowany lub gotowy (stan domyślny z danych frakcji)
 SOURCE_BREAKTHROUGH = "breakthrough"  # odblokowany przełom frakcji
 SOURCE_EFFECT = "effect"  # efekt trwały z magazynu (GameState.active_effects)
+# Wydarzenie galaktyczne AKTYWNE w grze (``GameState.galactic_event``, R_status_phase notes/1.2):
+# źródło globalne - obowiązuje KAŻDEGO gracza, dopóki wydarzenie jest w grze.
+SOURCE_EVENT = "event"
 # Legendarna planeta kontrolowana przez gracza (karta zdolności legendarnej, RULES.md 60).
 SOURCE_PLANET = "planet"
 # Jednostka frakcyjna z polem ``ability`` (flagowiec, mech, ulepszenie frakcyjne) — id WARIANTU,
@@ -883,6 +886,7 @@ _SOURCE_CATEGORY: dict[str, str] = {
     SOURCE_AGENDA: "agendas",
     SOURCE_UNIT: "units",
     SOURCE_PLANET: "planets",
+    SOURCE_EVENT: "galactic_events",
 }
 
 
@@ -1365,6 +1369,8 @@ def _owned_sources_uncached(state: GameState, player_id: str) -> frozenset[HookS
     )
     sources.update(HookSource(SOURCE_RELIC, r) for r in player.relics)
     sources.update(_legendary_sources(player))
+    if state.galactic_event is not None:  # global: the active event is everyone's source
+        sources.add(HookSource(SOURCE_EVENT, state.galactic_event))
     if not laws_blank(state):  # Law's Order: every law is blank for everyone (RULES.md 62.25)
         sources.update(HookSource(SOURCE_AGENDA, law) for law in state.decks.agenda_laws)
     if state.agenda is not None and state.agenda.resolving is not None:

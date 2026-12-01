@@ -182,6 +182,7 @@ def _build(ctx: AppContext, state: GameState) -> BattleResponse:
         load_view = RetreatLoadView(
             faction=key(retreater),
             capacity=load.capacity,
+            fighter_choices=load.fighter_choices,
             cargo=[
                 RetreatCargoView(
                     base_type=i.base_type,

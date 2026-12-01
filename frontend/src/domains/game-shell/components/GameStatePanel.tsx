@@ -51,6 +51,7 @@ import {
 import { CoachSection } from "@/domains/tutorial";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import { AgendaRow } from "./GameStateAgenda";
+import { StrategyCardPicker } from "@/shared/ui/StrategyCardPicker";
 import { getPlayerDisplayName, playerNameForColor } from "./gameStatePlayers";
 import { SC_TONE } from "@/shared/ui/scTone";
 import styles from "./GameStatePanel.module.css";
@@ -609,12 +610,13 @@ function PlateBody({
       {showOrder && (
         <TurnOrder seats={seats} activeColor={activePlayer} phase={phase} />
       )}
+      {/* Strategy phase: the same picker component as the card table over the
+          map, so both offer the Checks & Balances recipient and the labelled
+          Speaker chips. */}
       {phase === "strategy" && !isInfo && (
-        <StrategyCardPicker
-          seats={seats}
-          activeColor={activePlayer}
-          pickCount={gameState.strategyPickCount ?? null}
-        />
+        <div className={styles.section}>
+          <StrategyCardPicker layout="panel" />
+        </div>
       )}
       {/* Faza akcji = same klikalne akcje → tylko w trybie pełnym (osobne miejsce). */}
       {phase === "action" && !isInfo && (
@@ -799,146 +801,6 @@ function WindowSection({
           )}
         </>
       )}
-    </div>
-  );
-}
-
-/**
- * Wybór kart strategii (faza strategii, Etap E2/przebudowa tur). Planszówkowy
- * przepływ (RULES.md 24): wybór idzie w SPEAKER ORDER (od mówcy, zegarowo), jeden
- * gracz naraz. Panel pokazuje wyraźnie, KTO teraz wybiera, a karty są dużymi,
- * klikalnymi wierszami — kliknięcie przydziela kartę aktywnemu graczowi i tura
- * wyboru przechodzi sama do następnego. Operator może nadpisać mówcę (asystent,
- * nie sędzia); już wybrane karty pokazują właściciela.
- */
-function StrategyCardPicker({
-  seats,
-  activeColor,
-  pickCount,
-}: {
-  seats: Seat[];
-  activeColor: string | null;
-  /**
-   * Liczba kart strategii na gracza (``Pick_Count``) z ``gameState``; ``null``, gdy
-   * nieznana (liczba graczy spoza 3..8). Decyduje, kiedy wybór jest kompletny.
-   */
-  pickCount: number | null;
-}) {
-  const { data: cards } = useStrategyCards();
-  const { pickStrategyCard, setSpeaker } = useBoardEditor();
-  const [busy, setBusy] = useState(false);
-
-  if (!cards || cards.length === 0) return null;
-
-  const run = async (fn: () => Promise<void>) => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await fn();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // Gracz, którego teraz kolej wybierać (aktywny w fazie strategii).
-  const picker = seats.find((s) => s.player.color === activeColor);
-  // Wybór kompletny dopiero, gdy KAŻDY gracz ma Pick_Count kart (druga runda przy
-  // 3–4 graczach). Gdy pickCount nieznane (liczba graczy spoza 3..8), nie twierdzimy
-  // błędnie „wszyscy wybrali" — bezpieczny fallback do false. RULES.md 13.
-  const allPicked =
-    pickCount !== null &&
-    seats.every((s) => (s.player.scs?.length ?? 0) >= pickCount);
-
-  return (
-    <div className={styles.section}>
-      {/* Kto teraz wybiera — wyraźny baner planszówkowy. */}
-      {picker ? (
-        <div
-          className={styles.pickerNow}
-          style={toneStyle({ "--pc": playerTone(picker.player.color) })}
-        >
-          <FactionMark player={picker.player} size={22} />
-          <span className={styles.pickerText}>
-            <small className={styles.pickerLabel}>Picking a card</small>
-            <b className={styles.pickerName}>{picker.name}</b>
-          </span>
-        </div>
-      ) : allPicked ? (
-        <span className={styles.label}>
-          Everyone has picked — move on to the Action Phase
-        </span>
-      ) : (
-        <span className={styles.label}>Strategy Card selection</span>
-      )}
-
-      <div className={styles.scList}>
-        {cards.map((card) => {
-          const owner = seats.find(
-            (s) => s.player.discordId === card.picked_by,
-          );
-          const canPick = !owner && !!picker;
-          return (
-            <button
-              key={card.initiative}
-              type="button"
-              className={styles.scCard}
-              data-picked={!!owner || undefined}
-              disabled={busy || !canPick}
-              onClick={() =>
-                canPick &&
-                void run(() =>
-                  pickStrategyCard(picker.player.discordId, card.initiative),
-                )
-              }
-              title={
-                owner
-                  ? `Picked by: ${getPlayerDisplayName(owner.player, owner.player.color)}`
-                  : picker
-                    ? `Pick for: ${picker.name}`
-                    : card.name
-              }
-            >
-              <span
-                className={styles.disc}
-                style={toneStyle({ "--scc": SC_TONE[card.initiative] })}
-              >
-                {card.initiative}
-              </span>
-              <span className={styles.scName}>{card.name}</span>
-              {card.trade_goods > 0 && (
-                <span className={styles.scTg} title="Trade Goods on the card">
-                  +{card.trade_goods} TG
-                </span>
-              )}
-              <span className={styles.scActions}>
-                {owner && <FactionMark player={owner.player} size={18} />}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Zmiana mówcy (kto zaczyna wybór) - tylko w pełnym wariancie (zakładka gracza). */}
-      <div className={styles.speakerRow}>
-        <span className={styles.label}>Speaker</span>
-        <div className={styles.speakerChips}>
-          {seats.map((seat) => (
-            <button
-              key={seat.player.discordId}
-              type="button"
-              className={styles.scPickBtn}
-              data-active={seat.player.isSpeaker || undefined}
-              disabled={busy}
-              onClick={() =>
-                void run(() => setSpeaker(seat.player.discordId))
-              }
-              title={`Set Speaker: ${seat.name}`}
-            >
-              <FactionMark player={seat.player} size={16} />
-            </button>
-          ))}
-        </div>
-      </div>
     </div>
   );
 }

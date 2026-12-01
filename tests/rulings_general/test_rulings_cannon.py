@@ -850,7 +850,8 @@ def test_a_pds_only_player_keeps_the_planet() -> None:
     heir = control.settle_planet(state, "000", _PL1)
     assert heir is None
     assert state.systems["000"].planet_owners[_PL1] == "p2"
-    assert state.systems["000"].planet_units[_PL1]["p2"] == {"pds": 1}
+    # R_pds/4: the PDS itself is still destroyed (no ground forces of p2 next to p1's infantry).
+    assert state.systems["000"].planet_units[_PL1].get("p2", {}) == {}
 
 
 # =========================================================================== Planetary Shield
@@ -1420,20 +1421,34 @@ def test_neutral_units_are_not_a_player(registry: StaticDataRegistry) -> None:
 
 @ruling("R_neutral_units/notes/7")
 def test_neutral_hits_go_to_the_lowest_unit(registry: StaticDataRegistry) -> None:
+    plain = battle_state({"neutral": {"destroyer": 1, "cruiser": 1}})
+    plain_units = battle.combat_units(
+        plain, battle_grid(), registry, kind="space", position="000",
+        planet=None, player_id="neutral",
+    )
+    # No SUSTAIN DAMAGE: the unit lowest on the reference card (cheapest) takes the hit.
+    sustain, destroy, destroyed_damaged = battle.neutral_loss_choice(
+        plain_units, {"destroyer": 1.0, "cruiser": 2.0}, 1
+    )
+    assert destroy == {"destroyer": 1}
+    assert sustain == {} and destroyed_damaged == {}
+
+    # With SUSTAIN DAMAGE the first hit cancels (notes/9); the NEXT hit still takes the cheapest
+    # unit, never the dreadnought.
     state = battle_state({"neutral": {"destroyer": 1, "dreadnought": 1}})
     units = battle.combat_units(
         state, battle_grid(), registry, kind="space", position="000",
         planet=None, player_id="neutral",
     )
     sustain, destroy, destroyed_damaged = battle.neutral_loss_choice(
-        units, {"destroyer": 1.0, "dreadnought": 4.0}, 1
+        units, {"destroyer": 1.0, "dreadnought": 4.0}, 2
     )
-    assert destroy == {"destroyer": 1}
-    assert sustain == {} and destroyed_damaged == {}
+    assert sustain == {"dreadnought": 1}
+    assert destroy == {"destroyer": 1} and destroyed_damaged == {}
 
 
 @ruling("R_neutral_units/notes/10")
-def test_neutral_bombardment_losses_are_resolved_by_the_engine(
+def test_neutral_bombardment_losses_wait_for_the_speaker(
     registry: StaticDataRegistry,
 ) -> None:
     from src.core.invasion import BombardAssignment
@@ -1443,6 +1458,7 @@ def test_neutral_bombardment_losses_are_resolved_by_the_engine(
         {_PL1: {"neutral": {"infantry": 3}}},
         {_PL1: "neutral"},
     )
+    state.speaker_id = "p2"
     state = invasion.begin_invasion(state, battle_grid(), registry)
     rolled = None
     for seed in range(1, 600):
@@ -1452,15 +1468,23 @@ def test_neutral_bombardment_losses_are_resolved_by_the_engine(
             candidate, battle_grid(), registry, [BombardAssignment("dreadnought", _PL1, 2)]
         )
         assert shot.invasion is not None
-        assert not shot.invasion.bombard_pending  # nobody decides for the neutral units
         if shot.invasion.log[-1]["hits"] > 0:
             rolled = shot
             break
     assert rolled is not None, "no seed produced bombardment hits"
     assert rolled.invasion is not None
-    hits = rolled.invasion.log[-1]["hits"]
+    # Nobody decides for the neutral units: the hits wait for the speaker (notes/10.1).
+    assert rolled.invasion.bombard_pending
     left = rolled.systems["000"].planet_units.get(_PL1, {}).get("neutral", {}).get("infantry", 0)
-    assert left == 3 - hits
+    assert left == 3
+    required = invasion.required_bombard_hits(rolled, battle_grid(), registry, _PL1)
+    after = invasion.assign_bombard_hits(
+        rolled, battle_grid(), registry, _PL1, "neutral",
+        sustain={}, destroy={"infantry": required}, destroy_damaged={}, decider="p2",
+    )
+    assert after.invasion is not None and not after.invasion.bombard_pending
+    left = after.systems["000"].planet_units.get(_PL1, {}).get("neutral", {}).get("infantry", 0)
+    assert left == 3 - required
 
 
 @ruling("R_space_cannon/notes/2")

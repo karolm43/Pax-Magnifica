@@ -153,7 +153,7 @@ def structure_problem(
     ``allow_board`` — przy pustej rezerwie wolno wziąć strukturę z planszy
     (``board_structure_sources``); wołający musi wtedy podać źródło w ``place_structure``.
     """
-    from src.core import production  # lokalnie: unika cyklu importów przy starcie pakietu
+    from src.core import planet_stats, production  # local: avoids a package-startup cycle
 
     if structure == MECH_INSTEAD:
         return _mech_instead_problem(state, player_id, planet_id, allow_board=allow_board)
@@ -162,6 +162,9 @@ def structure_problem(
     position = planet_position(state, planet_id)
     if position is None or state.systems[position].planet_owners.get(planet_id) != player_id:
         return f"You do not control {planet_id}."
+    # R_space_stations notes/12: structures and ground forces cannot be placed on a station.
+    if planet_stats.is_space_station(rules_hooks.bound_registry(), planet_id):
+        return "Structures cannot be placed on a space station."
     if DMZ_ATTACHMENT in state.planet_attachments.get(planet_id, []):
         return "Structures cannot be placed on a planet with the Demilitarized Zone."
     unlimited = structure == "pds" and rules_hooks.permits(

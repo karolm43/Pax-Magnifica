@@ -44,6 +44,7 @@ from src.core.dice import DIE_SIDES, count_hits, next_rng, record_table_roll, ro
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, TimingWindow, WindowType
 from src.core.hex_grid import HexGrid
+from src.core.neutral import NEUTRAL_PLAYER_ID, decision_maker
 from src.core.registry import StaticDataRegistry
 from src.core.unit_catalog import is_space_unit
 
@@ -585,16 +586,24 @@ def target_ships(state: GameState, player_id: str) -> dict[str, int]:
 
 
 def offense_targets(state: GameState, player_id: str) -> list[str]:
-    """Gracze, w których ``player_id`` może wycelować Space Cannon (S3)."""
+    """Players ``player_id`` may aim Space Cannon at (S3).
+
+    The ACTIVE player chooses any player with ships in the active system; the neutral group is
+    one of them ("Neutral units are considered to be another player's ships", R_neutral_units
+    notes/8) and is listed last (it is not seated).
+    """
     active_id = state.active_player_id
     if active_id is None:
         return []
     if player_id == active_id:
-        return [
+        targets = [
             pid
             for pid in _table_order(state)
             if pid != active_id and target_ships(state, pid)
         ]
+        if target_ships(state, NEUTRAL_PLAYER_ID):
+            targets.append(NEUTRAL_PLAYER_ID)
+        return targets
     # Solar Flare: inni gracze nie mogą używać Space Cannon Offense przeciw statkom właściciela
     # hooka (aktywnego gracza). Space Cannon Defense (inwazja) tego nie dotyczy.
     if rules_hooks.permits(
@@ -907,16 +916,22 @@ def assign_hits(
     destroy_damaged: dict[str, int] | None = None,
     galvanized: battle.GalvanizedLosses | None = None,
     registry: StaticDataRegistry | None = None,
+    decider: str | None = None,
 ) -> GameState:
-    """Gracz-cel pokrywa trafienia (S7): Sustain Damage albo zniszczenie, okno idzie dalej.
+    """The targeted player covers the hits (S7): SUSTAIN DAMAGE or destruction, then next shooter.
 
-    ``losses`` = niszczone NIEUSZKODZONE statki ``{base_type: liczba}``, ``sustain`` = użycia
-    Sustain Damage (statek staje się uszkodzony), ``destroy_damaged`` = niszczone uszkodzone.
-    Walidacja planu wspólna z walką i Space Cannon Defense (``battle.plan_losses``); suma musi
-    pokryć ``required_hits``.
+    ``losses`` = destroyed UNDAMAGED ships ``{base_type: count}``, ``sustain`` = SUSTAIN DAMAGE uses
+    (the ship becomes damaged), ``destroy_damaged`` = destroyed damaged ships. The plan is validated
+    by ``battle.plan_losses``, shared with combat and Space Cannon Defense; it must cover
+    ``required_hits``.
+
+    ``target_id`` = owner of the ships taking the hits (``pending.target``). Neutral ships have no
+    owner to make the decision: the SPEAKER chooses which neutral units are hit outside combat
+    (R_neutral_units notes/10.1), so ``decider`` (the acting player) may be the speaker instead of
+    the owner. ``None`` = trusted mode, no check.
 
     Raises:
-        ValueError: Brak trafień do przypisania, zły gracz, zła liczba/typ strat.
+        ValueError: No hits to assign, wrong player, wrong number/type of losses.
     """
     timing.require_no_reaction_pause(state)  # pauza ochronna (RULES.md 54.10)
     pending = pending_hits(state)
@@ -924,6 +939,14 @@ def assign_hits(
         raise ValueError("There are no Space Cannon hits to assign.")
     if target_id != pending.target:
         raise ValueError("Only the targeted player assigns the hits.")
+    if decider is not None:
+        allowed = decision_maker(state, pending.target)
+        if allowed is not None and decider != allowed:
+            raise ValueError(
+                f"Only {allowed} decides for the neutral units hit by Space Cannon."
+                if pending.target == NEUTRAL_PLAYER_ID
+                else "Only the targeted player assigns the hits."
+            )
     ships = target_ships(state, target_id)
     destroy = {bt: c for bt, c in (losses or {}).items() if c > 0}
     sustained = {bt: c for bt, c in (sustain or {}).items() if c > 0}

@@ -272,6 +272,23 @@ class AgendaVote(BaseModel):
     techs: list[str] = Field(default_factory=list)
 
 
+class PendingRider(BaseModel):
+    """A rider waiting to resolve after an agenda outcome (R_agenda_phase notes/8-9).
+
+    Riders of the resolved agenda resolve after its effect, in speaker order; when one player
+    predicted SEVERAL riders successfully, THAT player picks which one goes first, one at a
+    time (notes/9). A missed prediction is queued too: it resolves with no reward and leaves
+    its public "missed" note in the history.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    effect_id: str  # the prediction's ``ActiveEffect`` (owner + reward data)
+    player: str
+    card: str
+    predicted: str  # the outcome this player predicted
+
+
 class AgendaPhaseState(BaseModel):
     """Stan trwającej fazy agendy (``None`` poza nią) — RULES.md 51.
 
@@ -316,6 +333,9 @@ class AgendaPhaseState(BaseModel):
     # Karta, której efekt właśnie się rozstrzyga (krok RESOLVED) - źródło hooków agendy dla
     # KAŻDEGO gracza, dopóki decyzje graczy z jej efektu nie zostaną podjęte.
     resolving: str | None = None
+    # R_agenda_phase notes/8-9: successful riders still to resolve (speaker order). A player with
+    # 2+ of them picks the order one at a time (``agenda_riders.options`` / ``choose_rider``).
+    pending_riders: list[PendingRider] = Field(default_factory=list)
     # Miscount Disclosed: prawo, nad którym głosuje się ponownie po „dalej” mówcy.
     revote_law: str | None = None
     # Agenda, przy której ktoś już zagrał kartę w oknie „after an agenda is revealed” (ridery,
@@ -1270,6 +1290,22 @@ class CardReveal(BaseModel):
     cards: list[RevealedCard] = Field(default_factory=list)
 
 
+class AgendaPlacement(BaseModel):
+    """Public record of a Politics peek-and-place (R_politics/notes/2.1).
+
+    Everyone sees which pile each viewed agenda card went to, but NOT the cards' identities
+    (R_politics/notes/2): ``piles`` holds one ``"top"`` / ``"bottom"`` entry per viewed card,
+    in the placement order, never a card id. ``seq`` grows with every placement so two
+    placements of the same shape are two events (Activity feed).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    seq: int
+    owner_id: str
+    piles: list[str] = Field(default_factory=list)
+
+
 class TransactionTable(BaseModel):
     """Stół transakcji pary graczy (RULES.md 47.1b).
 
@@ -1461,6 +1497,8 @@ class EliminatedPlayer(BaseModel):
     """Gracz wyeliminowany (R_elimination): nie jest już częścią gry, zostaje tylko ślad.
 
     Jego system domowy nadal jest systemem domowym (R_elimination, Notes) - ``home_position``.
+    ``unlocked_commanders`` = commanders that were unlocked when the player left: they stay in
+    play for a faction that holds the player's command token (Imperia, R_elimination 10.6).
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -1471,6 +1509,7 @@ class EliminatedPlayer(BaseModel):
     display_name: str = ""
     home_position: str | None = None
     round_number: int = 0
+    unlocked_commanders: list[str] = Field(default_factory=list)
 
 
 class MoveCargo(BaseModel):
@@ -1598,6 +1637,9 @@ class GameState(BaseModel):
     # przy kolejnej akcji dowolnego gracza (``action_budget.register_action``) i nowej turze.
     turn_end_window: TurnEndWindow | None = None
     last_transaction: list[str] = Field(default_factory=list)
+    # Public placement of the two agenda cards viewed by Politics (R_politics/notes/2.1):
+    # which pile each went to, with no card identities (``AgendaPlacement``).
+    agenda_placement: AgendaPlacement | None = None
     # Stoły transakcji (RULES.md 47.1b) — najwyżej jeden na parę graczy.
     transaction_tables: list[TransactionTable] = Field(default_factory=list)
     # Umowy Trade czekające na uzupełnienie commodities wskazanego: {gracz: umowa} (RULES.md 47.4).
@@ -1778,6 +1820,12 @@ class GameState(BaseModel):
     # Żeton Custodians zdjęty z Mecatol Rex => faza agendy dodana do KAŻDEJ rundy
     # (R_custodians_token). Do czasu zdjęcia status kończy rundę bez fazy agendy.
     custodians_removed: bool = False
+    # Active galactic event (``assets/data/galactic_events``; R_status_phase notes/1.2): alias of
+    # the ONE event in play (``None`` = no galactic events in this game). Its rules come from
+    # hooks owned through ``rules_hooks.SOURCE_EVENT`` for every player, e.g. "Wild, Wild Galaxy"
+    # lifts the home-system requirement for public objectives. Drawing/replacing the event at
+    # setup and at the start of the status phase is not automated yet (host/God-Mode).
+    galactic_event: str | None = None
     # God-Mode (testy): wyłączony limit ręki kart akcji (RULES.md 53.8) - ``hand_limit``
     # zwraca wtedy „bez limitu”. Domyślnie limit obowiązuje.
     action_card_limit_disabled: bool = False

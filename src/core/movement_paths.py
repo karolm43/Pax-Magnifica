@@ -177,6 +177,25 @@ def wormhole_link_blocked(
     )
 
 
+def _wormhole_oscillation(
+    grid: HexGrid, state: GameState, player_id: str, a: str, b: str
+) -> bool:
+    """Czy ``a``-``b`` to krawędź wormholu, przez którą gracz może przejść tam i z powrotem.
+
+    R_wormholes notes/4.3: a ship may go back and forth through a wormhole between two systems
+    any number of times, as long as its movement value is high enough. R_wormholes notes/4.1:
+    when the systems are also adjacent for another reason the player chooses the wormhole, so
+    the shared type is what counts - not ``link_kind``. Wormholes shut down by a law
+    (``wormhole_link_blocked``) cannot be used at all.
+    """
+    if wormhole_link_blocked(grid, state, player_id, a, b):
+        return False
+    return any(
+        a in grid.wormhole_positions(kind) and b in grid.wormhole_positions(kind)
+        for kind in _WORMHOLE_TYPES
+    )
+
+
 def _neighbors_for_move(
     grid: HexGrid, state: GameState, position: str, player_id: str, base_type: str = ""
 ) -> set[str]:
@@ -393,9 +412,17 @@ def route_error(
         return "No active system - movement is only allowed during a tactical action (R1)."
     if len(route) < 2 or route[-1] != active:
         return "The route must end at the active system."
-    # R_movement 2.5: a ship may move out of the ACTIVE system and back into it - the only
-    # system a route may visit twice (as its start and its end).
-    visited = route[1:] if route[0] == active else route
+    # R_wormholes notes/4.3: a ship may go back and forth through a wormhole between two systems
+    # any number of times while its move value suffices - such an oscillation is not a "visit".
+    # Every other system may be visited once; the ACTIVE system also as both ends (R_movement 2.5).
+    oscillation = {
+        index for index in range(2, len(route))
+        if route[index] == route[index - 2]
+        and _wormhole_oscillation(grid, state, player_id, route[index - 1], route[index])
+    }
+    visited = [pos for index, pos in enumerate(route) if index not in oscillation]
+    if route[0] == active:
+        visited = visited[1:]
     if len(set(visited)) != len(visited):
         return "The route cannot visit the same system twice."
     ast = _can_enter_asteroids(state, player_id)

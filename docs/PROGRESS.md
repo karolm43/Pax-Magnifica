@@ -677,3 +677,84 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
 - Removed unused deps: echarts(-for-react), remotion + @remotion/*, @widgetbot/react-embed, @stomp/stompjs. Bundle splitting is still open (main chunk ~5.4 MB).
 - **Ruling debt cleared**: all 87 general debt entries audited (`rulings_debt.json` is empty, `GENERAL_DEBT_LIMIT = 0`, `pending_rulings = 0`). New files `tests/rulings_general/test_rulings_{combat,cannon,tech,objectives,politics,map,economy,leaders}*.py`.
 - Engine gaps found by the audit are recorded as `gap` in `tests/rulings_status.json`; notable: neutral hit assignment ignores Sustain Damage (`R_neutral_units/notes/9`), retreat never rolls a gravity-rift exit, space-station rules (control, commodities, election, attachments, elimination), two-specialty planets cover one prerequisite only, no random speaker, Thunder's Edge placement fallback, unimplemented PDS/space-dock destruction without ground forces, galactic events.
+
+## Ruling gaps: random speaker, public agenda placement, public note trade (2026-12-01)
+
+- `R_speaker/rules-reference/5`: `/game/new` draws the starting speaker from the seats with
+  `strategy_phase.draw_speaker(..., setup_rng)`; the same `seed` now reproduces the speaker.
+  Tests that picked strategy cards as "the speaker is p1" follow the engine's next picker instead.
+- `R_politics/notes/2.1`: `card_draw.rearrange_agenda_top` records a public `AgendaPlacement`
+  (`seq`, owner, one `top`/`bottom` entry per viewed card) without card ids. Web-data exposes
+  `gameState.agendaPlacement`; the Activity feed adds one `agenda_placement` fact per pile and the
+  game-state plate shows "N on top / N on the bottom (faces hidden)".
+- `R_promissory_notes/notes/3.1`: `chronicle.record_deal` gets `note=True` when a note changed
+  hands; Activity adds `promissory_traded` (identity left out per notes/3). A note that must be
+  played at once (notes/3.2) is public in play, so the same fact carries its id and the feed shows
+  the regular promissory-note chip (the duplicate `promissory_in_play` line is folded into it).
+- Tests: `tests/rulings_general/test_rulings_fix_speaker_peek_pn.py` (3 rulings), two feed tests in
+  `tests/test_activity.py`, updated setup/API/web-data/save expectations. Gap lines removed from
+  `tests/rulings_status.json`.
+
+
+## Frontend: one strategy-card picker (2026-12-01)
+
+- `shared/ui/StrategyCardPicker` is now the only strategy picker: `useStrategyPicker` owns the
+  picker / pick count / Speaker / Checks & Balances logic, and one card button renders in both
+  layouts. The map overlay (`StrategyCardTable`) keeps only window chrome (drag, collapse,
+  placement) and renders `layout="fan"`; the player tab (`GameStatePanel` full variant) renders
+  `layout="panel"`.
+- Checks & Balances recipient (RULES.md 51.6) is offered in both layouts, with an explicit
+  "Keep it (yourself)" option. Speaker chips are named (visible faction name plus `aria-label` and
+  `aria-pressed`), and the pick-order speaker marker now reads crown + "Speaker".
+- `SC_TONE` has one definition (`shared/ui/scTone.ts`); the picker imports it like the event chips.
+- Tests: new `shared/ui/StrategyCardPicker/StrategyCardPicker.test.tsx` (recipient per layout,
+  labelled Speaker chips, no-picker guard); `StrategyCardTable.test.tsx` updated for the speaker tag.
+
+## R_agenda_phase notes/9: a player orders their own successful riders (2026-12-01)
+
+- A player who predicted 2+ riders correctly now chooses the resolution order, one rider at a time
+  (`R_agenda_phase` notes/8-9). New `core/agenda_riders.py` queues the successful predictions
+  after the agenda effect (speaker order), settles the ones whose order needs no choice, and leaves
+  `AgendaPhaseState.pending_riders` waiting for the chooser. The prediction effects are withheld
+  from the `AGENDA_OUTCOME_RESOLVED/AFTER` expiry pass and removed one by one as they resolve.
+- `agenda_phase.choose_rider` (`POST /agenda/rider`, `actor` checked) settles exactly one
+  rider; a timing window opened by the previous rider blocks the choice
+  (`timing.require_no_open_window`), so other players resolve abilities between riders. The
+  speaker's `/agenda/continue` is refused while a player still orders their riders.
+  Bot: `AgendaRider` action (first candidate = played order), `agenda_rider` HTTP parity map.
+- Web: `agendaPhase.riderChoice` = `{player, cards}` (public - predictions were played aloud);
+  the ballot shows large clickable rider chips and disables "continue" while the choice is open.
+  Wait reason: the chooser is "choosing the order of their successful riders".
+- Activity: `rider_settled` fact (card, predicted outcome, delta 1 = correct / 0 = missed) and the
+  `agenda.rider` action line.
+- Tests: `tests/rulings_general/test_rulings_fix_riders.py` (order choice, hit+miss, single
+  rider), API scenario in `tests/test_flows_agenda.py`, `tests/test_activity.py`. The
+  `R_agenda_phase/notes/9` gap line is gone from `tests/rulings_status.json`; the Sanction
+  rider ruling test drives the new order window.
+- QA: pytest (agenda/reactions/keleres/activity/ruling coverage/flow), ruff, mypy, frontend tsc +
+  eslint + vitest for the agenda folder.
+
+## R_neutral_units notes/9 + 10.1: neutral losses and the speaker's decisions (2026-12-01)
+
+- `battle.neutral_loss_choice` (combat, engine-resolved) now applies SUSTAIN DAMAGE BEFORE any hit is
+  assigned: one hit on a neutral destroyer + dreadnought damages the dreadnought instead of destroying
+  the destroyer (rule example). Only the hits left destroy the unit lowest on the reference card
+  (unit cost); among several sustainable groups the most expensive uses it first (ASSUMPTION, the rule
+  fixes the use, not the order). The old plan (cheapest first, then sustain) is gone.
+- Outside combat the SPEAKER decides for the neutral units (notes/10, 10.1): new
+  `neutral.decision_maker` and the `decider` argument of `space_cannon.assign_hits` /
+  `invasion.assign_bombard_hits` enforce it. `space_cannon.offense_targets` lists the neutral ships of
+  the active system for the active player, so Space Cannon Offense can hit them, and neutral
+  bombardment hits are no longer auto-assigned (`invasion_bombard._auto_assign_neutral_bombard`
+  removed) - they wait for the speaker exactly like a player's. `actor.describe_wait_reasons` names
+  the speaker; the routers accept `faction` = `neutral` (or the speaker's own faction) with the
+  speaker's actor header, and `_ship_names` shows the neutral (upgraded) variant.
+- Activity: `_unit_facts` also reports the `neutral` group, so neutral losses (combat, Space Cannon,
+  Bombardment) reach the feed.
+- Docs: R50.3 rewritten, R38.1 S3 (neutral targets) and R40 I3 (speaker assigns) extended; the two gap
+  lines are gone from `tests/rulings_status.json`.
+- Tests: new `tests/rulings_general/test_rulings_fix_neutral.py` (sustain example, speaker-only Space
+  Cannon + Bombardment assignment in core and through the API), updated
+  `tests/rulings_general/test_rulings_cannon.py`, `tests/test_invasion.py`, `tests/test_activity.py`.
+- QA: pytest (space cannon / battle / invasion / invasion API / activity / actor / rulings_general),
+  ruff, mypy, ruling-coverage guard (only the unrelated `C_events/wild-wild-galaxy` entries fail).

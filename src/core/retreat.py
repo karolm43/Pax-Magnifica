@@ -6,6 +6,10 @@ Moduł nie zna przebiegu walki (kroki, okna) — to robi ``core/battle.py``. Tu 
 - ``perform_retreat`` — przeniesienie statków z ruchem + ładunku, usunięcie tego, czego nie da
   się zabrać, i położenie żetonu dowodzenia w systemie docelowym (O5/O6).
 
+Retreating OUT of a gravity rift rolls for removal like any other move (``R_gravity_rift``
+notes/8): every non-fighter ship and every Fighter II that moves on its own rolls, a transported
+unit leaves the board with its ship, and when the whole fleet is lost no command token is placed.
+
 Funkcje CZYSTE (``state -> state`` przez klon). Walidacja twarda: ``ValueError`` → HTTP 422.
 """
 
@@ -23,7 +27,7 @@ from src.core import (
     unit_states,
 )
 from src.core.combat import player_variant, resolve_unit_variant
-from src.core.game_state import GameState, SystemState
+from src.core.game_state import GameState, MoveLoss, SystemState
 from src.core.hex_grid import HexGrid
 from src.core.movement import (
     _CARGO_BASE_TYPES,
@@ -33,6 +37,7 @@ from src.core.movement import (
     _capacity_used,
     can_enter_supernova,
     fire_ships_moved,
+    rift_exit_losses,
     wormhole_link_blocked,
 )
 from src.core.registry import StaticDataRegistry
@@ -71,6 +76,8 @@ class RetreatResult:
     removed: dict[str, int] = field(default_factory=dict)
     token_placed: bool = False
     token_from: str | None = None  # "reinforcements" albo nazwa puli z ``TOKEN_POOLS``
+    # Units a gravity rift took on the way out, with the rift system (presentation only).
+    lost: list[MoveLoss] = field(default_factory=list)
 
 
 def _other_ships(system: SystemState, player_id: str) -> bool:
@@ -190,6 +197,10 @@ class RetreatLoad:
 
     capacity: int
     items: tuple[CargoCandidate, ...]
+    # Fighters that move on their own (Fighter II) and may instead be declared as transported -
+    # the owner chooses for each fighter (R_gravity_rift notes/8.1). A real choice only when a
+    # ship provides capacity; otherwise every fighter has to move itself.
+    fighter_choices: int = 0
 
     @property
     def space_forced(self) -> bool:
@@ -214,6 +225,7 @@ def retreat_load(
         return RetreatLoad(0, ())
     capacity = 0
     movers = False
+    fighters = 0  # fighters with their own move value (Fighter II) - see ``fighter_choices``
     space: dict[str, int] = {}
     for base_type, count in sorted(system.space_units.get(player_id, {}).items()):
         if count <= 0:
@@ -226,6 +238,8 @@ def retreat_load(
         if mover and unit is not None and (unit.move_value or 0) > 0:
             movers = True
             capacity += _capacity_provided(registry, faction, techs, base_type) * count
+            if base_type == "fighter":
+                fighters += count
         elif base_type in _CARGO_BASE_TYPES:
             space[base_type] = count
     if not movers:
@@ -244,7 +258,7 @@ def retreat_load(
         for base_type, count in sorted(by_player.get(player_id, {}).items()):
             if base_type in _GROUND_FORCES and count > 0:
                 items.append(item(base_type, planet, count))
-    return RetreatLoad(capacity, tuple(items))
+    return RetreatLoad(capacity, tuple(items), fighters if capacity > 0 else 0)
 
 
 def token_pool_choices(
@@ -283,7 +297,10 @@ def require_choices(
     Raises:
         ValueError: The cargo or the command-sheet pool is a real choice and was not given.
     """
-    if cargo is None and not retreat_load(state, registry, position, player_id).space_forced:
+    load = retreat_load(state, registry, position, player_id)
+    if cargo is None and (not load.space_forced or load.fighter_choices > 0):
+        # Fighter II: each fighter must be declared as moving itself or as transported
+        # (R_gravity_rift notes/8.1) - an empty list means "all of them move themselves".
         raise ValueError("Choose which units your retreating ships carry.")
     if token_pool is None and len(token_pool_choices(state, destination, player_id)) > 1:
         raise ValueError(
@@ -397,7 +414,8 @@ def retreat_in_place(
     src0 = state.systems[position]
 
     # O5: statki z wartością ruchu wycofują się same; myśliwce bez ruchu i siły naziemne
-    # w przestrzeni to ładunek; statki bez ruchu zostają w systemie.
+    # w przestrzeni to ładunek; statki bez ruchu zostają w systemie. Myśliwiec z własnym ruchem
+    # (Fighter II) może zamiast tego jechać jako ładunek - wybór gracza (R_gravity_rift notes/8.1).
     movers: dict[str, int] = {}
     space_cargo: dict[str, int] = {}
     for base_type, count in sorted(src0.space_units.get(player_id, {}).items()):
@@ -414,9 +432,13 @@ def retreat_in_place(
         elif base_type in _CARGO_BASE_TYPES:
             space_cargo[base_type] = count
 
-    capacity = sum(
-        _capacity_provided(registry, faction, techs, bt) * n for bt, n in movers.items()
-    )
+    def capacity_of(ships_of: dict[str, int]) -> int:
+        return sum(
+            _capacity_provided(registry, faction, techs, bt) * n
+            for bt, n in ships_of.items()
+        )
+
+    capacity = capacity_of(movers)
     cost = {bt: _capacity_used(registry, faction, techs, bt) for bt in _CARGO_BASE_TYPES}
 
     if carry_all:
@@ -443,11 +465,20 @@ def retreat_in_place(
             need[key] = need.get(key, 0) + item.count
         for (base_type, zone), count in need.items():
             if zone == "space":
-                have = space_cargo.get(base_type, 0)
+                # A Fighter II declared as cargo is taken from the fighters that would move
+                # on their own (notes/8.1).
+                have = space_cargo.get(base_type, 0) + movers.get(base_type, 0)
             else:
                 have = src0.planet_units.get(zone, {}).get(player_id, {}).get(base_type, 0)
             if count > have:
                 raise ValueError(f"Not enough {base_type} in {zone} to transport.")
+        # Fighters that now ride a ship do not move on their own any more: their capacity goes.
+        carried_fighters = need.get(("fighter", "space"), 0) - space_cargo.get("fighter", 0)
+        if carried_fighters > 0:
+            movers["fighter"] -= carried_fighters
+            if movers["fighter"] <= 0:
+                del movers["fighter"]
+            capacity = capacity_of(movers)
 
     used = sum(cost.get(c.base_type, 1) * c.count for c in chosen)
     if used > capacity and not carry_all:
@@ -472,15 +503,28 @@ def retreat_in_place(
 
     new_state = state  # mutacja w miejscu: walidacja powyżej poprzedza każdą zmianę
     src = new_state.systems[position]
+    result = RetreatResult()
+    # R_gravity_rift notes/8: retreating OUT of a gravity rift rolls for removal - one die for
+    # every non-fighter ship and every Fighter II moving itself; a transported unit leaves the
+    # board with its ship. The dice come before anything arrives (notes/5).
+    galvanized: dict[str, int] = {}
+    if movers:
+        movers, chosen, result.lost, galvanized = rift_exit_losses(
+            new_state, grid, registry, position, destination, movers, chosen, player_id
+        )
+        for loss in result.lost:
+            result.removed[loss.base_type] = result.removed.get(loss.base_type, 0) + loss.count
     dest = new_state.systems.get(destination)
     if dest is None:  # pusty system (Dark Energy Tap) - jeszcze bez wpisu w stanie
         system_id = grid.system_id_at(destination) if destination in grid.positions else ""
         dest = SystemState(position=destination, system_id=system_id)
         new_state.systems[destination] = dest
-    result = RetreatResult()
     # Uszkodzenia jadą razem z jednostkami do PRZESTRZENI systemu docelowego.
     for base_type, count in movers.items():
-        unit_ops.transfer_units(new_state, src, "space", dest, "space", player_id, base_type, count)
+        unit_ops.transfer_units(
+            new_state, src, "space", dest, "space", player_id, base_type, count,
+            galvanized=galvanized.get(base_type),
+        )
         result.moved[base_type] = result.moved.get(base_type, 0) + count
     for item in chosen:
         unit_ops.transfer_units(
@@ -493,7 +537,7 @@ def retreat_in_place(
         unit_ops.remove_units(
             new_state, src, "space", player_id, base_type, count, UnitCause.REMOVED
         )
-        result.removed[base_type] = count
+        result.removed[base_type] = result.removed.get(base_type, 0) + count
 
     # O6: żeton dowodzenia w systemie docelowym (tylko gdy coś się wycofało, bez duplikatu).
     if result.moved and player_id not in dest.command_tokens:

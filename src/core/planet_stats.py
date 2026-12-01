@@ -143,8 +143,9 @@ def planet_stats(
     if planet is None:
         return None
     resources, influence = planet.resources, planet.influence
-    # Dane potrafią powtarzać specjalność (np. tiamat) — liczy się jedna.
-    specialties = list(dict.fromkeys(s.lower() for s in (planet.tech_specialties or [])))
+    # Two technology specialties may share one colour (Tiamat: CYBERNETIC ×2) - each is a real
+    # specialty and can ignore its own prerequisite symbol (R_technology 12.1, R_planets 4.1).
+    specialties = [s.lower() for s in (planet.tech_specialties or [])]
     for attachment in attachment_defs(state, registry, planet_id):
         resources += attachment.resources_modifier
         influence += attachment.influence_modifier

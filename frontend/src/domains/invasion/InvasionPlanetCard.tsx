@@ -17,9 +17,9 @@ import {
   IconSwords,
   IconTargetArrow,
 } from "@tabler/icons-react";
-import { getPlanetData } from "@/entities/lookup/planets";
 import { getPlanetTileArt } from "@/entities/lookup/planetTileArt";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
+import { PlanetCardCore, usePlanetCardModel } from "@/shared/ui/PlanetCard";
 import type { BattleAssignPlan } from "@/api/useBoardEditor";
 import { AssignPanel } from "./AssignPanel";
 import {
@@ -94,6 +94,41 @@ export type PlanetActions = {
 };
 
 /**
+ * Invasion-only state badges: what can be shot and what is being fought over.
+ * The planet's own identity (owner, exhausted, legendary) comes from
+ * `PlanetCardCore`; these are the state flags only the invasion window knows.
+ */
+function PlanetStateBadges({ info }: { info: InvasionPlanet }) {
+  return (
+    <>
+      {info.shielded && (
+        <span
+          className={styles.badge}
+          data-tone="shield"
+          title="Planetary Shield: cannot be bombarded (a war sun ignores it)"
+        >
+          <IconShield size={12} /> Shield
+        </span>
+      )}
+      {info.hasSpaceCannon && (
+        <span
+          className={styles.badge}
+          data-tone="cannon"
+          title="Space Cannon on this planet can fire at landing forces"
+        >
+          <IconCrosshair size={12} /> Space Cannon
+        </span>
+      )}
+      {info.contested && (
+        <span className={styles.badge} data-tone="war">
+          <IconSwords size={12} /> Contested
+        </span>
+      )}
+    </>
+  );
+}
+
+/**
  * Karta planety okna inwazji: kto ją trzyma, siły obrońców, siły zlądowane i działania bieżącego
  * podkroku (cel bombardowania, lądowanie, Space Cannon Defense, walka, wynik).
  */
@@ -110,13 +145,13 @@ export function InvasionPlanetCard({
   const [over, setOver] = useState(false);
   // Dodatkowe kości w Space Cannon Defense („may”): wybór per źródło; brak wpisu = „Auto”.
   const [extraPicks, setExtraPicks] = useState<ExtraDicePicks>({});
-  const data = getPlanetData(info.planet);
+  const model = usePlanetCardModel(info.planet);
+  const data = model?.data;
   const art = data ? getPlanetTileArt(data) : null;
   const globeR = globeRadiusOf(art);
   const attacker = view.attacker ?? "";
   const phase = view.phase;
   const defenders = Object.keys(info.forces).filter((k) => k !== attacker);
-  const owner = info.owner ? look(info.owner) : null;
 
   const logFor = (kind: "BOMBARDMENT" | "DEFENSE") =>
     [...view.log]
@@ -342,7 +377,7 @@ export function InvasionPlanetCard({
       aria-label={`Planet ${data?.name ?? info.planet}`}
     >
       <PlanetStage
-        surface={surfaceOf(data?.planetType)}
+        surface={surfaceOf(model?.planetType)}
         art={art}
         globeR={globeR}
         shielded={info.shielded}
@@ -379,45 +414,21 @@ export function InvasionPlanetCard({
         }
       />
       <header className={styles.planetHead}>
-        <div className={styles.planetTitle}>
-          <b>{data?.name ?? info.planet}</b>
-          <small>
-            {data ? `${data.resources} res · ${data.influence} inf` : ""}
-            {data?.planetType ? ` · ${data.planetType.toLowerCase()}` : ""}
-          </small>
-        </div>
-        <div className={styles.badges}>
-          {owner && info.owner && (
-            <span className={styles.ownerBadge} title={`Controlled by ${owner.name}`}>
-              <CircularFactionIcon faction={info.owner} size={20} />
-            </span>
-          )}
-          {!info.owner && <span className={styles.badge}>Uncontrolled</span>}
-          {info.shielded && (
-            <span
-              className={styles.badge}
-              data-tone="shield"
-              title="Planetary Shield: cannot be bombarded (a war sun ignores it)"
-            >
-              <IconShield size={12} /> Shield
-            </span>
-          )}
-          {info.hasSpaceCannon && (
-            <span
-              className={styles.badge}
-              data-tone="cannon"
-              title="Space Cannon on this planet can fire at landing forces"
-            >
-              <IconCrosshair size={12} /> Space Cannon
-            </span>
-          )}
-          {info.contested && (
-            <span className={styles.badge} data-tone="war">
-              <IconSwords size={12} /> Contested
-            </span>
-          )}
-        </div>
+        {model ? (
+          <PlanetCardCore
+            model={model}
+            owner={info.owner}
+            badgeClassName={styles.badge}
+            ownerClassName={styles.ownerBadge}
+            aside={<PlanetStateBadges info={info} />}
+          />
+        ) : (
+          <b>{info.planet}</b>
+        )}
       </header>
+      {model && model.attachments.length > 0 && (
+        <PlanetCardCore.Attachments model={model} size="sm" />
+      )}
 
       <div className={styles.sides}>
         <section className={styles.side} aria-label="Defending forces">

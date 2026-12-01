@@ -13,6 +13,8 @@ akumulacja +1 TG na niewybranych kartach na koniec fazy, oznaczenie karty jako z
 
 from __future__ import annotations
 
+import random
+
 from src.core import active_effects, economy, exhaust, rules_hooks, triggers
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState
@@ -473,6 +475,15 @@ def set_speaker(state: GameState, player_id: str | None) -> None:
             subject=player_id,
             ctx={"player": player_id},
         )
+
+
+def draw_speaker(seating_order: list[str], rng: random.Random) -> str | None:
+    """Draws the starting speaker from the seats (R_speaker/rules-reference/5).
+
+    Setup gives the token to a RANDOM player; the draw uses the game's setup RNG, so a seeded
+    ``/game/new`` reproduces the same speaker. ``None`` for an empty table.
+    """
+    return rng.choice(seating_order) if seating_order else None
 
 
 def reset_strategy_cards(state: GameState) -> GameState:

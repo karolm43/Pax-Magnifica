@@ -340,10 +340,11 @@ def test_neutral_hits_go_to_cheapest_unit_first(registry: StaticDataRegistry) ->
     costs = {u.base_type: registry.units[u.unit_id].cost or 0.0 for u in units}
     assert {u.base_type for u in units} == {"dreadnought", "destroyer"}
     sustain, destroy, destroy_damaged = battle.neutral_loss_choice(units, costs, 1)
-    assert destroy == {"destroyer": 1} and not sustain and not destroy_damaged
+    # R_neutral_units/notes/9: Sustain Damage is used before any unit is destroyed.
+    assert sustain == {"dreadnought": 1} and not destroy and not destroy_damaged
     # Drugie trafienie: dreadnought używa Sustain Damage zamiast zginąć.
     sustain, destroy, _ = battle.neutral_loss_choice(units, costs, 2)
-    assert destroy == {"destroyer": 1} and sustain == {"dreadnought": 1}
+    assert (sustain, destroy) == ({"dreadnought": 2}, {}), (sustain, destroy)
 
 
 def test_neutralni_uzywaja_ulepszonych_jednostek(registry: StaticDataRegistry) -> None:

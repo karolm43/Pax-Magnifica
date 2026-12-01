@@ -20,6 +20,7 @@ import random
 
 from src.core import (
     objectives,
+    planet_stats,
     promissory_notes,
     secret_objectives,
     strategy_phase,
@@ -79,17 +80,20 @@ def deal_promissory_notes(state: GameState, registry: StaticDataRegistry) -> Gam
 def place_frontier_tokens(
     state: GameState, grid: HexGrid, registry: StaticDataRegistry
 ) -> GameState:
-    """Kładzie żeton frontier w każdym systemie bez planet (R_frontier_tokens).
+    """Puts a frontier token in every system without planets (R_frontier_tokens).
 
-    Dotyczy pustej przestrzeni, anomalii bez planet, wormholi oraz bram Creuss Gate i The
-    Sorrow (systemy bez planet). Pomija kafelki hyperlane i puste sloty domowe. Idempotentne:
-    max jeden żeton na system.
+    Applies to empty space, planet-less anomalies, wormholes and the Creuss Gate and The
+    Sorrow systems. A space station is not a planet (R_space_stations notes/14), so a
+    station-only tile - e.g. The Watchtower - also gets a frontier token. Hyperlane tiles
+    and empty home slots are skipped. Idempotent: at most one token per system.
     """
     new_state = state.clone()
     for position in grid.positions:
         system_id = grid.system_id_at(position)
         system = registry.systems.get(system_id)
-        if system is None or system.planets or _is_hyperlane(system.name):
+        if system is None or _is_hyperlane(system.name):
+            continue
+        if any(not planet_stats.is_space_station(registry, p) for p in system.planets):
             continue
         sys_state = new_state.systems.get(position)
         if sys_state is None:

@@ -640,6 +640,40 @@ def roll_rift_exit(
     return lost
 
 
+def rift_exit_losses(
+    state: GameState,
+    grid: HexGrid,
+    registry: StaticDataRegistry,
+    position: str,
+    destination: str,
+    ships: dict[str, int],
+    cargo: list[CargoPickup],
+    player_id: str,
+) -> tuple[dict[str, int], list[CargoPickup], list[MoveLoss], dict[str, int]]:
+    """Gravity rift rolls for ships leaving ``position`` in ONE hop (R_gravity_rift notes/8).
+
+    A retreat (and Skilled Retreat) is a single hop out of the source system, so only a rift at
+    ``position`` rolls: one die per declared ship - every non-fighter ship and every Fighter II
+    that moves on its own (notes/8.2). A transported unit leaves the board with the ship carrying
+    it: capacity is checked again after the dice. Returns the survivors, the cargo that still
+    fits, the losses (with the rift they happened in) and the galvanized count among the
+    survivors. A rift loss is ``UnitCause.REMOVED``, never a destruction (R_destroyed notes/1).
+    """
+    source = state.systems.get(position)
+    if source is None:
+        return ships, cargo, [], {}
+    tokens = {
+        bt: unit_states.pick(
+            unit_states.read(source, "space", player_id, bt), n, galvanized_first=True
+        ).all_galvanized
+        for bt, n in ships.items()
+    }
+    survivors, kept, losses = _resolve_rift_losses(
+        state, grid, registry, [position, destination], ships, cargo, position, player_id, tokens
+    )
+    return survivors, kept, losses, tokens
+
+
 def _resolve_rift_losses(
     state: GameState,
     grid: HexGrid,

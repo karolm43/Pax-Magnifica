@@ -35,7 +35,6 @@ import ReactDOM from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import StartScreen from "./pages/StartScreen";
-import GameMapPage from "./pages/GameMapPage";
 import { isMobileDevice } from "./utils/isTouchDevice";
 import { getPortalRoot } from "./ds";
 import { playUi } from "./shared/audio/uiSounds";
@@ -68,12 +67,13 @@ const router = createBrowserRouter([
       import("./pages/DevUiPage").then((m) => ({ Component: m.DevUiPage })),
   },
   {
+    // The whole table (map, panels, 3D dice, card data) loads only once a game is opened.
     path: "/game",
-    element: <GameMapPage />,
+    lazy: () => import("./pages/GameMapPage").then((m) => ({ Component: m.default })),
   },
   {
     path: "/game/:mapid",
-    element: <GameMapPage />,
+    lazy: () => import("./pages/GameMapPage").then((m) => ({ Component: m.default })),
   },
   {
     path: "/system/:systemId",

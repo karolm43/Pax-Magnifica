@@ -306,6 +306,9 @@ class RetreatLoadView(BaseModel):
     faction: str
     capacity: int
     cargo: list[RetreatCargoView] = Field(default_factory=list)
+    # Fighter II: how many fighters may instead be declared as transported ("cargo" with
+    # from_zone "space"); the rest move on their own (R_gravity_rift notes/8.1).
+    fighter_choices: int = Field(default=0, serialization_alias="fighterChoices")
 
 
 class BattleRelicToolView(BaseModel):

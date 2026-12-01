@@ -163,6 +163,15 @@ def research_view(
         # Przełom frakcji: synergia dwóch kolorów, aktywna tylko gdy przełom odblokowany.
         "breakthrough": technology.breakthrough_view(state, registry, player_id),
         "specialties": technology.specialty_planets(state, registry, player_id),
+        # Per-specialty colours: ONE entry per technology specialty of the planet, so the window
+        # can cover as many symbols as the planet has (two specialties -> both, R_planets 4.1 /
+        # R_technology 12.1). ``specialties`` above stays the unique-colour hint.
+        "specialty_options": {
+            planet: [list(choices) for choices in sets]
+            for planet, sets in technology.specialty_skip_options(
+                state, registry, player_id
+            ).items()
+        },
         "aida": technology.aida_ready(state, player_id),
         # Gotowe relikty ignorujące 1 prerekwizyt (Prophet's Tears) - skip ``relic:<id>``.
         "relic_skips": technology.ignore_prerequisite_relics(state, player_id),

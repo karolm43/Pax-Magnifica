@@ -367,6 +367,17 @@ def _resolve_for(state: GameState, registry: StaticDataRegistry) -> GameState:
     return state
 
 
+def _settle_riders(state: GameState, registry: StaticDataRegistry) -> GameState:
+    """A player with 2+ successful riders picks the order (R_agenda_phase notes/9): the played
+    order is the default, so the tests take the first option until nothing is pending."""
+    while (chooser := agenda_phase.rider_chooser(state)) is not None:
+        options = agenda_phase.rider_options(state)
+        assert options, chooser
+        state = agenda_phase.choose_rider(state, registry, chooser, options[0].card)
+    assert state.agenda is not None and not state.agenda.pending_riders
+    return state
+
+
 def test_rider_blokuje_glos_i_zapisuje_predykcje(registry: StaticDataRegistry) -> None:
     state = _revealed(registry, [LAW], {"p1": ["imp_rider"]})
     new = _play(state, registry, "p1", "imp_rider", outcome="for")

@@ -1,0 +1,181 @@
+"""Successful agenda riders: who resolves first, and settling them one at a time.
+
+``R_agenda_phase`` notes/8-9: riders resolve AFTER the agenda is fully resolved, in speaker
+order; if one player predicted several riders correctly, that player chooses the order in which
+they resolve, one at a time, and every other player has the opportunity to resolve an ability
+between each of them.
+
+The prediction itself is a persistent effect (``ActiveEffect`` with ``data["outcome"]``) created
+by the rider's component (``core/hooks/reactions_agenda.py`` for action cards and the Keleres
+Rider promissory note). This module:
+
+* keeps the ``effect key -> settle callback`` registry (the hook layer registers, the agenda
+  phase calls - the same direction as ``reactions_agenda.register_prediction``);
+* queues the predictions of the resolved agenda (``collect``);
+* settles the ones whose order needs no choice (``settle_available``) and leaves the state
+  waiting for the chooser when a player has 2+ successful riders left (``options`` / ``choose``).
+
+The module is pure (``state -> state``) and knows nothing about HTTP or specific cards; the
+reward (the card text) stays in the hook modules.
+
+Between two riders the game holds a committed state (one rider per call), so any ability that
+reacts to a rider's effect is resolved before the chooser picks the next one: the choice is
+blocked while a timing window is open (``timing.require_no_open_window``).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from typing import TYPE_CHECKING, Any
+
+from src.core import active_effects, timing, triggers
+from src.core.game_state import ActiveEffect, GameState, PendingRider
+
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    from src.core.registry import StaticDataRegistry
+
+# Resolves ONE rider: ``(state, registry, player_id, effect data, resolved outcome)``.
+SettleFn = Callable[
+    [GameState, "StaticDataRegistry", str, Mapping[str, Any], str], None
+]
+
+# effect key -> card id (``action_cards:imp_rider`` -> ``imp_rider``; the Keleres Rider note
+# ``promissory_notes:ridera:prediction`` -> ``ridera``).
+_CARDS: dict[str, str] = {}
+_SETTLERS: dict[str, SettleFn] = {}
+
+
+def register(effect_key: str, card_id: str, settle: SettleFn) -> None:
+    """Registers a prediction component: its public card id and how its reward is settled."""
+    _CARDS[effect_key] = card_id
+    _SETTLERS[effect_key] = settle
+
+
+def withhold(state: GameState) -> list[ActiveEffect]:
+    """Takes the prediction effects out of ``active_effects`` (MUTATES).
+
+    ``AGENDA_OUTCOME_RESOLVED``/AFTER expires every ``AGENDA`` effect, and riders are settled
+    after that pass - the caller holds them with :func:`restore` so the successful predictions
+    survive until their settlement step (and a player may still pick their order).
+    """
+    return active_effects.take_by_keys(state, set(_CARDS))
+
+
+def restore(state: GameState, held: list[ActiveEffect]) -> None:
+    """Puts the withheld prediction effects back into the state (MUTATES)."""
+    active_effects.put_back(state, held)
+
+
+def collect(state: GameState) -> None:
+    """Queues every prediction of the resolved agenda in speaker order (MUTATES).
+
+    Within one player the played order is the default order (the player may change it with
+    :func:`choose`); the queue keeps the speaker order of R_agenda_phase notes/8. Missed
+    predictions are queued too: they resolve with no reward and leave their public note.
+    """
+    agenda = state.agenda
+    if agenda is None:
+        return
+    order = triggers.resolution_order(state)
+    by_player: dict[str, list[PendingRider]] = {}
+    for effect in state.active_effects:
+        if effect.owner is None or effect.key not in _CARDS:
+            continue
+        by_player.setdefault(effect.owner, []).append(
+            PendingRider(
+                effect_id=effect.id,
+                player=effect.owner,
+                card=_CARDS[effect.key],
+                predicted=str(effect.data.get("outcome")),
+            )
+        )
+    queued = [rider for pid in order for rider in by_player.pop(pid, [])]
+    # A player missing from the order (hand-built state) still gets their riders resolved.
+    for riders in by_player.values():
+        queued.extend(riders)
+    agenda.pending_riders = queued
+
+
+def options(state: GameState) -> list[PendingRider]:
+    """The SUCCESSFUL riders of the player whose order is being chosen (else empty).
+
+    Only a player with 2+ successful riders has a choice (R_agenda_phase notes/9); a missed
+    prediction has no order to choose.
+    """
+    agenda = state.agenda
+    if agenda is None or not agenda.pending_riders:
+        return []
+    head = agenda.pending_riders[0].player
+    mine = [
+        rider
+        for rider in agenda.pending_riders
+        if rider.player == head and rider.predicted == agenda.resolved_outcome
+    ]
+    return mine if len(mine) > 1 else []
+
+
+def chooser(state: GameState) -> str | None:
+    """The player who must say which of their riders resolves next (``None`` = no choice)."""
+    pending = options(state)
+    return pending[0].player if pending else None
+
+
+def settle(state: GameState, registry: StaticDataRegistry, rider: PendingRider) -> None:
+    """Resolves ONE rider: its effect (reward, history note) and its prediction effect (MUTATES)."""
+    agenda = state.agenda
+    if agenda is None:
+        return
+    agenda.pending_riders = [
+        queued for queued in agenda.pending_riders if queued.effect_id != rider.effect_id
+    ]
+    effect = next((e for e in state.active_effects if e.id == rider.effect_id), None)
+    if effect is None:  # the effect is gone (state edited): nothing can pay out
+        return
+    settle_fn = _SETTLERS.get(effect.key)
+    if settle_fn is not None:
+        settle_fn(
+            state, registry, rider.player, dict(effect.data),
+            str(agenda.resolved_outcome or ""),
+        )
+    active_effects.remove_effect(state, effect.id)
+
+
+def settle_available(state: GameState, registry: StaticDataRegistry) -> None:
+    """Settles every rider whose order needs no choice, until one player must choose (MUTATES)."""
+    while not options(state):
+        agenda = state.agenda
+        if agenda is None or not agenda.pending_riders:
+            return
+        settle(state, registry, agenda.pending_riders[0])
+
+
+def choose(
+    state: GameState, registry: StaticDataRegistry, player_id: str, card: str
+) -> GameState:
+    """The chooser picks which of their riders resolves next (new state).
+
+    Raises:
+        ValueError: No order to choose now, it is another player's choice, a reaction window is
+            still open (players act between riders), or ``card`` is not one of the chooser's
+            pending riders.
+    """
+    # Players resolve abilities between two riders: a window opened by the previous rider (or a
+    # card still waiting for reactions) goes first. ``pending_strategy`` is NOT checked - an
+    # Executive Order agenda runs inside a strategy card resolution.
+    if state.pending_window is not None or state.held_play is not None:
+        raise ValueError(
+            "Resolve the open reaction window first - players may react between two riders."
+        )
+    timing.require_no_reaction_pause(state)
+    pending = options(state)
+    if not pending:
+        raise ValueError("No rider order to choose right now.")
+    if player_id != pending[0].player:
+        raise ValueError(f"It is {pending[0].player}'s choice which rider resolves next.")
+    rider = next((r for r in pending if r.card == card), None)
+    if rider is None:
+        raise ValueError("Choose one of your successful riders ('card').")
+    work = state.clone()
+    settle(work, registry, rider)
+    settle_available(work, registry)
+    return work

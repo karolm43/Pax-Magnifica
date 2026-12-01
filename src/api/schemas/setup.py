@@ -459,6 +459,15 @@ class AgendaOutcomeRequest(BaseModel):
     outcome: str
 
 
+class AgendaRiderRequest(BaseModel):
+    """Kolejność własnych udanych riderów (R_agenda_phase notes/9): one card at a time."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    player_id: str
+    card: str
+
+
 class EpilogueVoteRequest(BaseModel):
     """Głos w epilogu: ``choice`` = ``honorable`` albo ``dishonorable`` (walidacja w core)."""
 
@@ -528,6 +537,7 @@ class SetSpeakerRequest(BaseModel):
 __all__ = [
     "ObjectiveClaimRequest",
     "AgendaOutcomeRequest",
+    "AgendaRiderRequest",
     "AgendaVoteRequest",
     "ChessClockConfig",
     "EngineConfigInfo",

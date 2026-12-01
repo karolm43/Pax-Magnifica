@@ -45,6 +45,7 @@ from tests.test_reactions_agenda import (
     _playable,
     _resolve_for,
     _revealed,
+    _settle_riders,
     _state,
 )
 
@@ -209,7 +210,9 @@ def test_riders_may_follow_a_sanction(registry: StaticDataRegistry) -> None:
     state = _play(state, registry, "p1", "sanction", outcome="for")
     assert _playable(state, registry, "p1", "imp_rider")
     state = _play(state, registry, "p1", "imp_rider", outcome="for")
-    assert _resolve_for(state, registry).players["p1"].victory_points == 1
+    # Both riders are successful: p1 picks their order (R_agenda_phase notes/9).
+    state = _settle_riders(_resolve_for(state, registry), registry)
+    assert state.players["p1"].victory_points == 1
 
 
 @ruling("C_action_cards/assassinate-representative/1")

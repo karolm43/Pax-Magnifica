@@ -52,6 +52,7 @@ SETTLED: set[str] = {
     "reaction-pause:release",
     "relic:",
     "relic:forge:",
+    "station:convert:",
     "technology:ability:",
     MOVE_LABEL_PREFIX,
     PRESENCE_LABEL,

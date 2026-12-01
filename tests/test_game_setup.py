@@ -124,6 +124,7 @@ def test_bots_choose_secret_automatically(client: TestClient) -> None:
     state = _state(client)
     assert len(state["players"]["p2"]["private"]["secret_objectives"]) == 1
     assert state["setup"]["secrets_chosen"] == ["p2"]
+    # The human seat still has to choose; the speaker is drawn separately (R_speaker/5).
     assert state["active_player_id"] == "p1"
 
 
@@ -142,18 +143,20 @@ def test_full_setup_flow_ends_with_strategy_phase(client: TestClient) -> None:
     state = _state(client)
     assert state["setup"]["stage"] == "CUSTODIANS"
     assert state["active_player_id"] == state["speaker_id"]
+    speaker = state["speaker_id"]
+    other = next(pid for pid in state["seating_order"] if pid != speaker)
 
     # Tylko mówca kładzie żeton.
-    assert client.post("/setup/custodians", json={"player_id": "p2"}).status_code == 422
-    assert client.post("/setup/custodians", json={"player_id": "p1"}).status_code == 200
+    assert client.post("/setup/custodians", json={"player_id": other}).status_code == 422
+    assert client.post("/setup/custodians", json={"player_id": speaker}).status_code == 200
     assert _state(client)["setup"]["stage"] == "OBJECTIVES"
 
     # Cele odkrywa tylko mówca; po tym setup się kończy.
     assert client.post(
-        "/setup/reveal-objectives", json={"player_id": "p2"}
+        "/setup/reveal-objectives", json={"player_id": other}
     ).status_code == 422
     assert client.post(
-        "/setup/reveal-objectives", json={"player_id": "p1"}
+        "/setup/reveal-objectives", json={"player_id": speaker}
     ).status_code == 200
     state = _state(client)
     assert state["setup"] is None
@@ -161,7 +164,7 @@ def test_full_setup_flow_ends_with_strategy_phase(client: TestClient) -> None:
     assert len(state["objectives"]["stage1_deck"]) == 3
     assert state["phase"] == "STRATEGY"
     assert client.post(
-        "/strategy/pick", json={"player_id": "p1", "initiative": 1}
+        "/strategy/pick", json={"player_id": state["speaker_id"], "initiative": 1}
     ).status_code == 200
 
 
@@ -183,7 +186,10 @@ def test_custodian_token_appears_on_mecatol_after_placement(client: TestClient) 
     for pid in ("p1", "p2"):
         card = _state(client)["players"][pid]["private"]["secret_candidates"][0]
         client.post("/setup/secret", json={"player_id": pid, "objective_id": card})
-    client.post("/setup/custodians", json={"player_id": "p1"})
+    client.post(
+        "/setup/custodians",
+        json={"player_id": _state(client)["speaker_id"]},
+    )
     tokens = _mecatol_tokens(_web(client))
     assert [t["entityId"] for t in tokens] == ["custodian"]
 

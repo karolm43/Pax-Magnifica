@@ -1089,12 +1089,21 @@ def finish(state: GameState) -> GameState:
 
 
 def attach_to_planet(state: GameState, planet: str, card_id: str) -> None:
-    """Przyczepia kartę (eksploracji, relikt Nano-Forge, notkę Terraform, bohatera Geoform) do
-    planety - mutuje ``state``.
+    """Attaches a card (exploration card, the Nano-Forge relic, the Terraform note, the
+    Geoform hero) to a planet - mutates ``state``.
 
-    Karta zostaje przy planecie niezależnie od zmiany kontroli (R_attach); wartości liczy
-    ``planet_stats`` z attachmentu o tym samym id.
+    The card stays with the planet regardless of a change of control (R_attach); values come
+    from ``planet_stats`` reading the attachment with the same id. A space station is not a
+    planet, so it accepts no attachments (R_space_stations notes/10).
+
+    Raises:
+        ValueError: The planet is a space station.
     """
+    registry = rules_hooks.bound_registry()
+    from src.core import planet_stats  # local: planet_stats is a leaf, no cycle
+
+    if registry is not None and planet_stats.is_space_station(registry, planet):
+        raise ValueError(f"{planet} is a space station and cannot have attachments.")
     state.planet_attachments.setdefault(planet, []).append(card_id)
 
 

@@ -128,7 +128,9 @@ def apply_moves(
             for bt, n in by_type.items():
                 unit_ops.transfer_units(state, origin, SPACE, target, SPACE, player_id, bt, n)
             for bt, n in lost.items():
-                unit_ops.remove_units(state, target, SPACE, player_id, bt, n, UnitCause.DESTROYED)
+                # A gravity rift removes, it never destroys (R_destroyed notes/1): no
+                # UNIT_DESTROYED events, no "when destroyed" windows.
+                unit_ops.remove_units(state, target, SPACE, player_id, bt, n, UnitCause.REMOVED)
             arrived = {bt: n - lost.get(bt, 0) for bt, n in ships.items()}
             movement.fire_ships_moved(state, player_id, dest, source, arrived, kind="direct",
                                       mover=mover, open_window=open_window)

@@ -35,6 +35,69 @@ def players_on(system: SystemState | None, planet: str) -> set[str]:
     }
 
 
+# Structures that R_pds/4 and R_space_dock/4 destroy when left without ground forces
+# (``capture.STRUCTURES`` holds the same set for its own purposes).
+STRUCTURES: frozenset[str] = frozenset({"pds", "spacedock"})
+
+
+def _has_ground_forces(units: dict[str, int]) -> bool:
+    """Any infantry/mech on the planet (everything planet-bound that is not a structure)."""
+    return any(n > 0 and bt not in STRUCTURES for bt, n in units.items())
+
+
+def exposed_structures(
+    system: SystemState | None, planet: str, player_id: str
+) -> dict[str, int]:
+    """Structures of ``player_id`` that must be destroyed on ``planet`` (R_pds/4, R_space_dock/4).
+
+    A structure is destroyed as soon as it is on a planet that has none of its owner's ground
+    forces and at least one unit of another player (neutral units are nobody's - RULES.md 50).
+    Empty when the owner still has ground forces there.
+    """
+    if system is None:
+        return {}
+    on_planet = system.planet_units.get(planet, {})
+    own = on_planet.get(player_id, {})
+    if _has_ground_forces(own):
+        return {}
+    others = [
+        pid for pid, units in on_planet.items()
+        if pid != player_id and pid != NEUTRAL_PLAYER_ID and any(n > 0 for n in units.values())
+    ]
+    if not others:
+        return {}
+    return {bt: n for bt, n in own.items() if n > 0 and bt in STRUCTURES}
+
+
+def destroy_exposed_structures(
+    state: GameState, position: str, planet: str
+) -> dict[str, dict[str, int]]:
+    """Destroys every structure left without ground forces next to another player's units.
+
+    R_pds/4 and R_space_dock/4: such a structure is destroyed "ever" it is on that planet.
+    Thunder's Edge 4.1/4.2 keep the CONTROL question separate (``control.settle_planet`` takes
+    the players present BEFORE this call, so a structure-only controller keeps the planet).
+    MUTATES ``state``; returns ``{player: {base_type: count}}``.
+    """
+    system = state.systems.get(position)
+    if system is None:
+        return {}
+    destroyed: dict[str, dict[str, int]] = {}
+    for player_id in sorted(system.planet_units.get(planet, {})):
+        removed = exposed_structures(system, planet, player_id)
+        if not removed:
+            continue
+        from src.core import unit_ops  # lokalnie: unit_ops importuje ten moduł
+
+        for base_type, count in sorted(removed.items()):
+            unit_ops.remove_units(
+                state, system, planet, player_id, base_type, count,
+                unit_ops.UnitCause.DESTROYED, settle=False,
+            )
+            destroyed.setdefault(player_id, {})[base_type] = count
+    return destroyed
+
+
 def coexisting_players(state: GameState, position: str, planet: str) -> list[str]:
     """Players coexisting on ``planet``: units on it, but not its controller (notes 2)."""
     system = state.systems.get(position)

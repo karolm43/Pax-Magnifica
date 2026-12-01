@@ -6,6 +6,7 @@ Cienka warstwa nad ``core.invasion``: odczyt stanu → core → commit → broad
 
 from __future__ import annotations
 
+import contextlib
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -46,6 +47,7 @@ from src.core import (
     unit_states,
 )
 from src.core.game_state import GameState, InvasionPhase, SystemState
+from src.core.neutral import NEUTRAL_PLAYER_ID, decision_maker
 from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE
 
 router = APIRouter()
@@ -393,19 +395,37 @@ async def post_bombard_assign(
     actor: ActorId,
     request: InvasionAssignRequest, ctx: AppContext = Depends(get_ctx)
 ) -> StateEnvelope:
-    """Obrońca planety pokrywa trafienia bombardowania."""
-    actor_rules.check(
-        ctx.service.current_state(), actor, request.faction, None, "Assign bombardment hits"
-    )
+    """The planet's defender covers the bombardment hits.
+
+    Neutral ground forces have no owner: the SPEAKER sends this request (``faction`` =
+    ``neutral`` or their own faction) and decides which neutral units are hit
+    (R_neutral_units notes/10.1).
+    """
     state = ctx.service.current_state()
+    claimed = board_edit.resolve_player_id(request.faction, state)
+    # Neutral ground forces have no owner: the SPEAKER decides which are hit outside combat
+    # (R_neutral_units notes/10.1). The client names the hit group ("neutral") or its own faction.
+    inv = state.invasion
+    neutral_owner = False
+    if inv is not None:
+        with contextlib.suppress(ValueError):  # no such pending key: the core raises below
+            neutral_owner = invasion.bombard_defender(inv, request.planet) == NEUTRAL_PLAYER_ID
+    if neutral_owner:
+        owner, decider = NEUTRAL_PLAYER_ID, actor
+        actor_rules.require(
+            state, actor, [decision_maker(state, NEUTRAL_PLAYER_ID)],
+            "Assign neutral bombardment hits",
+        )
+    else:
+        owner, decider = claimed, claimed
+        actor_rules.check(state, actor, request.faction, None, "Assign bombardment hits")
     try:
-        player_id = board_edit.resolve_player_id(request.faction, state)
         new_state = invasion.assign_bombard_hits(
             state,
             ctx.current_grid,
             ctx.registry,
             request.planet,
-            player_id,
+            owner,
             sustain=_items(request.sustain),
             destroy=_items(request.destroy),
             destroy_damaged=_items(request.destroy_damaged),
@@ -413,6 +433,7 @@ async def post_bombard_assign(
                 galvanized_of(request.sustain), galvanized_of(request.destroy),
                 galvanized_of(request.destroy_damaged),
             ),
+            decider=decider,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

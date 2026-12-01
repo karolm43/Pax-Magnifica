@@ -15,7 +15,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import overload
 
-from src.core import game_setup
+from src.core import game_setup, neutral
 from src.core.game_state import (
     AgendaStep,
     CombatStep,
@@ -353,7 +353,12 @@ def _timing_window_waits(state: GameState, waits: _Waits) -> None:
         pending = space_cannon.pending_hits(state)
         if pending is not None:  # the target assigns, not the window's current shooter
             hits = space_cannon.required_hits(state, pending.target, waits.registry)
-            waits.add(pending.target, "assign_hits", _hits(hits, "Space Cannon"))
+            # Neutral ships have no owner to ask: the speaker assigns (R_neutral_units notes/10.1).
+            waits.add(
+                neutral.decision_maker(state, pending.target),
+                "assign_hits",
+                _hits(hits, "Space Cannon"),
+            )
         else:
             waits.add(responder, "space_cannon", "deciding on Space Cannon Offense")
     elif kind is WindowType.COMBAT_ASSIGN_HITS:
@@ -424,7 +429,9 @@ def _invasion_waits(state: GameState, waits: _Waits) -> None:
         if count > 0:
             with contextlib.suppress(ValueError):  # God-Mode state without the bombardment log
                 defender = invasion.bombard_defender(inv, key)
-                waits.add(defender, "assign_hits", _hits(count, "bombardment"))
+                # Neutral ground forces: the speaker assigns (R_neutral_units notes/10.1).
+                waits.add(neutral.decision_maker(state, defender), "assign_hits",
+                          _hits(count, "bombardment"))
     if waits.blocked:
         return
     if inv.phase is InvasionPhase.SPACE_CANNON_DEFENSE:
@@ -452,7 +459,12 @@ def _invasion_waits(state: GameState, waits: _Waits) -> None:
 def _phase_waits(state: GameState, waits: _Waits) -> None:
     """Nothing special pending: whose move it is, named by phase (in status/agenda not a "turn")."""
     from src.core import turn_flow  # local: turn_flow / agenda_phase pull in the hooks
-    from src.core.agenda_phase import agenda_speaker, current_voter, is_executive
+    from src.core.agenda_phase import (
+        agenda_speaker,
+        current_voter,
+        is_executive,
+        rider_chooser,
+    )
 
     active = state.active_player_id
     if turn_flow.can_advance_phase(state):
@@ -483,6 +495,11 @@ def _phase_waits(state: GameState, waits: _Waits) -> None:
         voter = current_voter(state)
         if voter is not None:
             waits.add(voter, "vote", "voting on the agenda")
+            return
+        chooser = rider_chooser(state)
+        if chooser is not None:
+            # R_agenda_phase notes/9: that player orders their own successful riders.
+            waits.add(chooser, "rider", "choosing the order of their successful riders")
             return
         step = state.agenda.step if state.agenda is not None else None
         texts = {

@@ -1152,6 +1152,9 @@ function Ballot({
   if (agenda.step === "RESOLVED") {
     // Executive Order: "continue" ends the vote and the action phase goes on (RULES.md 62.25).
     const last = agenda.executive ? false : agenda.agendaNumber >= agenda.totalAgendas;
+    // R_agenda_phase notes/9: a player with 2+ successful riders picks their order, one at a time.
+    const choice = agenda.riderChoice ?? null;
+    const chooserLook = choice ? lookOf(choice.player) : null;
     return (
       <>
         {head}
@@ -1160,15 +1163,38 @@ function Ballot({
           <b>{outcomeLabel(agenda, agenda.resolvedOutcome ?? "", lookOf)}</b>
           {agenda.decidedBySpeaker ? <small>chosen by the speaker</small> : null}
         </div>
-        <p className={styles.note}>
-          The agenda&apos;s effect has been applied. Players with a choice to make (units, planets,
-          technologies) get a decision window - the speaker continues once they are done. Laws
-          with a For or Elect outcome stay in play; everything else is discarded.
-        </p>
+        {choice && chooserLook ? (
+          <div className={styles.riderOrder} role="group" aria-label="Resolve riders in order">
+            <p className={styles.note}>
+              <b>{chooserLook.name}</b> predicted {choice.cards.length} riders correctly: pick the
+              one that resolves next. They resolve one at a time - click again after each.
+            </p>
+            <div className={styles.riderChoices}>
+              {choice.cards.map((option) => (
+                <button
+                  key={option.card}
+                  type="button"
+                  className={`${styles.chip} ${styles.riderPick}`}
+                  style={{ "--seat-rgb": chooserLook.rgb } as CSSProperties}
+                  disabled={busy}
+                  onClick={() => run(() => api.agendaRiderOrder(choice.player, option.card))}
+                >
+                  <Named kind="actionCard" id={option.card} name={option.cardName} />
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <p className={styles.note}>
+            The agenda&apos;s effect has been applied. Players with a choice to make (units,
+            planets, technologies) get a decision window - the speaker continues once they are
+            done. Laws with a For or Elect outcome stay in play; everything else is discarded.
+          </p>
+        )}
         <button
           type="button"
           className={styles.primaryBtn}
-          disabled={busy}
+          disabled={busy || choice != null}
           onClick={() => run(() => api.agendaContinue(speaker))}
         >
           {agenda.revoteLaw

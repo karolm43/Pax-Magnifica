@@ -67,6 +67,7 @@ from src.api.routers import (
     rules,
     setup,
     space_cannon,
+    stations,
     status,
     strategy,
     tactical,
@@ -426,6 +427,7 @@ def create_app(
     app.include_router(battle.router)
     app.include_router(capacity.router)
     app.include_router(capture.router)
+    app.include_router(stations.router)
     app.include_router(fleet_pool.router)
     app.include_router(invasion.router)
     app.include_router(exploration.router)

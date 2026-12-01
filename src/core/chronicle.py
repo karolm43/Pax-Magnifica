@@ -51,11 +51,27 @@ def pact_between(state: GameState, a: str, b: str) -> str | None:
     return None
 
 
-def record_deal(state: GameState, a: str, b: str, a_gave: int = 0, b_gave: int = 0) -> None:
-    """Zapisuje transakcję: ``a_gave`` / ``b_gave`` = trade goods + commodities od strony."""
-    state.chronicle.deals.append(
-        {"round": state.round_number, "a": a, "b": b, "a_gave": a_gave, "b_gave": b_gave}
-    )
+def record_deal(
+    state: GameState,
+    a: str,
+    b: str,
+    a_gave: int = 0,
+    b_gave: int = 0,
+    *,
+    note: bool = False,
+) -> None:
+    """Zapisuje transakcję: ``a_gave`` / ``b_gave`` = trade goods + commodities od strony.
+
+    ``note`` = a promissory note changed hands. That fact is public
+    (R_promissory_notes/notes/3.1) even when the note's identity stays hidden (notes/3),
+    so the chronicle records only that a note was traded, never which one.
+    """
+    entry: dict[str, object] = {
+        "round": state.round_number, "a": a, "b": b, "a_gave": a_gave, "b_gave": b_gave,
+    }
+    if note:
+        entry["note"] = True
+    state.chronicle.deals.append(entry)
 
 
 def snapshot_round(state: GameState) -> None:

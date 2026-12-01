@@ -368,11 +368,28 @@ def edict_standardize(state: GameState, player_id: str, ctx: Mapping[str, Any]) 
 # ======================================================================================= Imperia
 
 
+def _owner_commanders(state: GameState, registry: StaticDataRegistry, owner: str) -> list[str]:
+    """The commander of the token's owner if it is unlocked. An eliminated owner keeps the
+    commander in play (``EliminatedPlayer.unlocked_commanders``, R_elimination 10.6)."""
+    other = state.players.get(owner)
+    if other is None:
+        gone = next((e for e in state.eliminated_players if e.player_id == owner), None)
+        return list(gone.unlocked_commanders) if gone is not None else []
+    found: list[str] = []
+    for leader_id in leaders.leaders_of(registry, other):
+        leader = registry.leaders.get(leader_id)
+        if leader is not None and leader.type == "commander" and (
+            other.leader_states.get(leader_id, leaders.LOCKED) == leaders.UNLOCKED
+        ):
+            found.append(leader_id)
+    return found
+
+
 @rules_hooks.register_commander_provider
 def imperia_commanders(state: GameState, player_id: str) -> list[str]:
     """Imperia: While another player's command token is in your fleet pool, you can use the
     ability of that player's commander, if it is unlocked (not from the combat that gained the
-    token - edict 6)."""
+    token - edict 6). An eliminated owner's token stays in the pool (R_elimination 10.6)."""
     registry = rules_hooks.bound_registry()
     player = state.players.get(player_id)
     if registry is None or player is None or not player.foreign_fleet_tokens:
@@ -385,15 +402,9 @@ def imperia_commanders(state: GameState, player_id: str) -> list[str]:
     }
     found: list[str] = []
     for owner in player.foreign_fleet_tokens:
-        other = state.players.get(owner)
-        if other is None or owner in fresh:
+        if owner in fresh:
             continue
-        for leader_id in leaders.leaders_of(registry, other):
-            leader = registry.leaders.get(leader_id)
-            if leader is not None and leader.type == "commander" and (
-                other.leader_states.get(leader_id, "locked") == leaders.UNLOCKED
-            ):
-                found.append(leader_id)
+        found.extend(_owner_commanders(state, registry, owner))
     return found
 
 

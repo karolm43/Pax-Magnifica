@@ -23,12 +23,13 @@ etykieta „krok".
 from __future__ import annotations
 
 from collections import Counter
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.core import board_graph, breaches, galvanize, rules_hooks, unit_ops
 from src.core.game_state import ActiveCombat, GameState, Phase, SystemState
+from src.core.neutral import NEUTRAL_PLAYER_ID
 
 # Kategorie wpisów (do filtrów w UI).
 ActivityKind = Literal[
@@ -55,17 +56,23 @@ class ActivityFact(BaseModel):
     # "action_card_taken" (wzięta ze stosu odrzuconych do ręki - Reverse Engineer, The Codex),
     # "action_card_revealed" (shown from the hand by choice - R_action_cards/notes/3),
     # "agenda" (zużyta), "explore_card" (ujawniona),
-    # "relic_fragment", "promissory_in_play", "objective_revealed", "secret_scored".
+    # "relic_fragment", "promissory_in_play", "promissory_traded" (a note changed hands;
+    # value = the note id only once it is public in play, else None - R_promissory_notes
+    # notes/3.1), "objective_revealed", "secret_scored".
     # Zasoby/komponenty: "commodities", "cc" (value = pula), "hand" (value = ręka, tylko liczba),
     # "relic", "frontier_card", "leader", "breakthrough_unlocked", "strategy_card_gained".
     # Plansza: "units" (value = typ, delta = zmiana liczby), "system_token", "law_enacted",
-    # "law_repealed", "attached", "objective_scored", "effect", "speaker", "custodians_removed",
+    # "law_repealed", "attached", "objective_scored", "effect", "speaker", "agenda_placement"
+    # (Politics: value = "top"/"bottom", delta = how many viewed cards went there; no ids -
+    # R_politics notes/2.1), "custodians_removed",
     # "custodians_returned" (landing abandoned),
     # "deck_reshuffled" (value = deck name),
     # "fracture_entered" (player_id = kto wprowadził The Fracture),
     # "eliminated" (player_id = wyeliminowany, value = frakcja, detail = nazwa gracza),
     # "winner", "battle_result" (player_id = zwycięzca walki, detail = "winner"/"draw",
     # delta = liczba rund), "rider" (value = karta, detail = przewidziany wynik agendy),
+    # "rider_settled" (a rider resolved after the outcome: value = card, detail = predicted
+    # outcome, delta = 1 correct / 0 missed - R_agenda_phase notes/8-9),
     # "tile_replaced" (value = pozycja, detail = "<stary kafel>><nowy kafel>"; Nova Seed),
     # "planet_destroyed" (value = planet id, detail = system position; Stellar Converter,
     # The Silver Flame - the destroyed planet token lies there now),
@@ -455,6 +462,10 @@ def _parse_economy_scoring(parts: list[str], active: str | None) -> _Parsed | No
     if label_is(parts, "captured", "return-own") and len(parts) > 3:
         # ``captured:return-own:<gracz>:<etykieta jednostek>`` (R_capture notes/5).
         return "economy", "capture.return_own", parts[2], None, None, parts[3]
+    if label_is(parts, "station", "convert") and len(parts) > 3:
+        # ``station:convert:<gracz>:<stacja>[:<ile>]`` - wyczerpanie stacji kosmicznej na trade
+        # goods (R_space_stations notes/6, R_commodities notes/4).
+        return "economy", "station.convert", parts[2], None, parts[3], None
     if label_is(parts, "status", "score") and len(parts) > 2:
         return "scoring", "objective.score", active, None, parts[2], None
     if label_is(parts, "status", "finish-scoring"):
@@ -492,6 +503,11 @@ def _parse_agenda(parts: list[str], before: GameState | None, after: GameState) 
     if verb == "continue":
         step = after.agenda.step.value if after.agenda is not None else ""
         return "scoring", "agenda.next", after.speaker_id, None, step, None
+    if verb == "rider" and pid is not None:
+        # R_agenda_phase notes/9: which of the player's successful riders resolved first.
+        fresh = _new_rider_notes(before, after) if before is not None else []
+        card = fresh[0][2] if fresh else None
+        return "scoring", "agenda.rider", pid, None, card, None
     del before
     return None
 
@@ -553,8 +569,59 @@ def _facts(before: GameState | None, after: GameState) -> list[ActivityFact]:
     facts.extend(_resource_facts(before, after))
     facts.extend(_unit_facts(before, after))
     facts.extend(_table_facts(before, after))
+    facts.extend(_rider_result_facts(before, after))
     facts.extend(_hero_area_facts(before, after, facts))
     return facts
+
+
+def _rider_notes(state: GameState) -> list[tuple[Any, str, str, str, bool]]:
+    """Settled riders of the phase so far: ``(agenda number, player, card, predicted, correct)``.
+
+    The agenda history records every rider after its settlement (public: "predict aloud"), so a
+    difference between two snapshots is exactly the riders just resolved.
+    """
+    agenda = state.agenda
+    found: list[tuple[Any, str, str, str, bool]] = []
+    for entry in agenda.history if agenda is not None else []:
+        for rider in entry.get("riders", []):
+            found.append(
+                (
+                    entry.get("number"),
+                    str(rider.get("player")),
+                    str(rider.get("card")),
+                    str(rider.get("predicted")),
+                    bool(rider.get("correct")),
+                )
+            )
+    return found
+
+
+def _new_rider_notes(
+    before: GameState, after: GameState
+) -> list[tuple[Any, str, str, str, bool]]:
+    """Riders resolved between the two snapshots (unchanged notes are matched away)."""
+    seen = Counter(_rider_notes(before))
+    fresh: list[tuple[Any, str, str, str, bool]] = []
+    for note in _rider_notes(after):
+        if seen[note] > 0:
+            seen[note] -= 1
+            continue
+        fresh.append(note)
+    return fresh
+
+
+def _rider_result_facts(before: GameState, after: GameState) -> list[ActivityFact]:
+    """Riders resolved after an agenda outcome (R_agenda_phase notes/8-9).
+
+    ``delta`` is 1 for a correct prediction, 0 for a miss; ``detail`` is the predicted outcome.
+    """
+    return [
+        ActivityFact(
+            type="rider_settled", player_id=player, value=card,
+            detail=predicted, delta=1 if correct else 0,
+        )
+        for _number, player, card, predicted, correct in _new_rider_notes(before, after)
+    ]
 
 
 def _is_hero_card(card: str | None) -> bool:
@@ -709,10 +776,14 @@ def _totals(state: GameState, pid: str) -> dict[str, int]:
 
 
 def _unit_facts(before: GameState, after: GameState) -> list[ActivityFact]:
-    """Zmiana liczby jednostek gracza na planszy (produkcja, straty). Ruch sam się znosi."""
+    """Change in the number of units an owner has on the board (production, losses).
+
+    The neutral group is listed too (R_neutral_units): it has no ``state.players`` entry, yet its
+    losses and placements are visible effects (combat, Space Cannon, Bombardment, effects).
+    """
     facts: list[ActivityFact] = []
-    for pid in after.players:
-        if pid not in before.players:
+    for pid in [*after.players, NEUTRAL_PLAYER_ID]:
+        if pid != NEUTRAL_PLAYER_ID and pid not in before.players:
             continue
         old, new = _totals(before, pid), _totals(after, pid)
         for unit in sorted(set(old) | set(new)):
@@ -1093,11 +1164,25 @@ def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
                 )
             )
     facts.extend(_keleres_table_facts(before, after))
+    placement = after.agenda_placement
+    if placement is not None and (
+        before.agenda_placement is None or placement.seq > before.agenda_placement.seq
+    ):
+        # R_politics/notes/2.1: the table sees which pile each viewed agenda card went to,
+        # never the card identities (notes/2) - one fact per pile keeps it that way.
+        for pile in ("top", "bottom"):
+            count = placement.piles.count(pile)
+            if count:
+                facts.append(ActivityFact(
+                    type="agenda_placement", player_id=placement.owner_id,
+                    value=pile, delta=count,
+                ))
     for planet, cards in after.planet_attachments.items():
         old_cards = before.planet_attachments.get(planet, [])
         for card in cards:
             if card not in old_cards:
                 facts.append(ActivityFact(type="attached", value=card, detail=planet))
+    facts.extend(_promissory_trade_facts(before, after))
     facts.extend(_faction_token_facts(before, after))
     facts.extend(_frontier_token_facts(before, after))
     facts.extend(_unit_wormhole_facts(before, after))
@@ -1172,6 +1257,35 @@ def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
                     detail=gone.display_name or None,
                 )
             )
+    return facts
+
+
+def _promissory_trade_facts(
+    before: GameState, after: GameState
+) -> list[ActivityFact]:
+    """R_promissory_notes/notes/3.1: "a promissory note was traded" is public.
+
+    The note's identity may stay hidden (notes/3), so the fact carries no card id - EXCEPT when
+    the traded note must be played immediately (Alliance, Support for the Throne: notes/3.2):
+    it is then already in the play area (public), and the existing chip describes it.
+    """
+    new_deals = after.chronicle.deals[len(before.chronicle.deals):]
+    facts: list[ActivityFact] = []
+    for deal in new_deals:
+        if not deal.get("note"):
+            continue
+        parties = (str(deal.get("a", "")), str(deal.get("b", "")))
+        new_in_play = [
+            note
+            for pid in parties
+            if pid in after.players and pid in before.players
+            for note in after.players[pid].promissory_notes_in_play
+            if note not in before.players[pid].promissory_notes_in_play
+        ]
+        facts.append(ActivityFact(
+            type="promissory_traded", player_id=parties[0], detail=parties[1],
+            value=new_in_play[0] if len(new_in_play) == 1 else None,
+        ))
     return facts
 
 

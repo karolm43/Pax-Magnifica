@@ -16,9 +16,10 @@ KLON roboczy — tak samo jak ``payment.apply_payment``); nie klonują go same.
 
 from __future__ import annotations
 
-from src.core import rules_hooks, spend_scope, triggers
+from src.core import exhaust, planet_stats, rules_hooks, spend_scope, triggers
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import ControlType, GameState, PlayerState
+from src.core.registry import StaticDataRegistry
 
 
 def _player(state: GameState, player_id: str) -> PlayerState:
@@ -272,6 +273,42 @@ def convert_commodities_to_trade_goods(state: GameState, player_id: str, amount:
     """Zamienia ``amount`` własnych commodities na tyle samo trade goods (R_commodities)."""
     spend_commodities(state, player_id, amount)
     gain_trade_goods(state, player_id, amount, cause="convert")
+
+
+def convert_station_commodities(
+    state: GameState, registry: StaticDataRegistry, player_id: str, station: str
+) -> int:
+    """Exhausts a controlled READY space station to convert ALL commodities into trade goods.
+
+    ``R_space_stations`` notes/6, ``R_commodities`` notes/4: "A player may exhaust a space station
+    at any time to convert any commodities that they have into trade goods." The station is a
+    planet card for exhaustion (notes 5), but not a planet, so the conversion is a plain
+    "convert" (``R_commodities`` rules-reference/5.3: those trade goods are not gained for the
+    purpose of triggering other abilities). Player-initiated at any time - ``POST
+    /stations/convert-commodities``.
+
+    Returns:
+        The number of commodities converted.
+
+    Raises:
+        ValueError: Unknown player, not a space station, not controlled by that player, the
+            station is exhausted, or the player has no commodities to convert.
+    """
+    player = _player(state, player_id)
+    if not planet_stats.is_space_station(registry, station):
+        raise ValueError(f"{station} is not a space station.")
+    if not any(
+        system.planet_owners.get(station) == player_id for system in state.systems.values()
+    ):
+        raise ValueError("You do not control that space station.")
+    if station in player.exhausted_planets:
+        raise ValueError("That space station is already exhausted.")
+    if player.commodities <= 0:
+        raise ValueError("You have no commodities to convert.")
+    exhaust.exhaust_planets(state, player_id, [station])
+    amount = player.commodities
+    convert_commodities_to_trade_goods(state, player_id, amount)
+    return amount
 
 
 def give_to_player(

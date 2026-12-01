@@ -11,13 +11,19 @@ nad planetą" dopisujemy tu raz.
 RULES.md 21/23. Funkcja jest czystą mutacją przekazanego ``state`` (KLON roboczy wołającego);
 nie ocenia legalności zdobycia — to robi wołający (inwazja, karta, eksploracja). Nie rusza
 też wyczerpania zdobywanej planety: to decyzja wołającego (``core/exhaust.py``).
+
+**Space stations** (``R_space_stations`` notes 2-4, RULES.md 23): a station is NOT a planet,
+but it has a planet card and its control lives in ``planet_owners`` too. A station is
+controlled by the ONLY player with ships in its system (``sync_station_control``, state-based,
+run after every step); control is sticky while the system is empty or contested. Station
+control changes never fire "gain/lose control of a planet" abilities (``set_station_control``).
 """
 
 from __future__ import annotations
 
-from src.core import coexistence, exhaust, relics, triggers
+from src.core import coexistence, exhaust, planet_stats, relics, system_planets, triggers
 from src.core.game_events import GameEvent, Moment
-from src.core.game_state import GameState
+from src.core.game_state import GameState, SystemState
 from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.registry import StaticDataRegistry
 from src.core.unit_catalog import is_space_unit
@@ -39,12 +45,19 @@ def set_planet_control(
     registry: StaticDataRegistry | None = None,
     *,
     exhausted: bool = False,
+    station: bool = False,
 ) -> None:
     """Ustawia kontrolera planety ``planet`` w systemie ``position`` (``None`` = nikt).
 
     ``exhausted=True``: the planet is gained exhausted (invasion, hand-over) - the card is
     exhausted BEFORE "after you gain control" abilities resolve (Liberate readies it - RULES.md
     62.27), not after them.
+
+    ``station=True``: the card is a SPACE STATION, not a planet (R_space_stations notes 10-13):
+    control moves (and the card's exhaustion follows the card), but no "when/after you gain or
+    lose control of a planet" ability fires, the takeover is not recorded in
+    ``GameState.control_changes`` (Infiltrate / Reparations) and the player does not "lose a
+    planet" for Become a Martyr. ``core/control.set_station_control`` is the caller.
 
     Dotychczasowy kontroler traci planetę: znika z jego ``controlled_planets`` i przestaje być
     wyczerpana (znacznik wyczerpania należy do kontrolującego). Nowy kontroler dostaje ją
@@ -66,7 +79,7 @@ def set_planet_control(
     if previous == new_owner:
         return
     control_ctx = {"planet": planet, "position": position, "previous": previous}
-    if previous is not None and previous in state.players:
+    if previous is not None and previous in state.players and not station:
         triggers.fire(
             state,
             GameEvent.PLANET_CONTROL_LOST,
@@ -74,7 +87,7 @@ def set_planet_control(
             subject=previous,
             ctx={**control_ctx, "player": previous},
         )
-    if new_owner is not None and new_owner in state.players:
+    if new_owner is not None and new_owner in state.players and not station:
         triggers.fire(
             state,
             GameEvent.PLANET_CONTROL_GAINED,
@@ -88,7 +101,7 @@ def set_planet_control(
         system.planet_owners[planet] = new_owner
         # A controller does not coexist by choice on its own planet (R_coexistence notes 2).
         coexistence.drop(system, planet, new_owner)
-        if state.active_system is not None:
+        if state.active_system is not None and not station:
             # Ślad dla kart reakcji (Infiltrate / Reparations): kto przejął planetę w tej akcji.
             state.control_changes.append(
                 {"planet": planet, "position": position, "player": new_owner, "previous": previous}
@@ -120,7 +133,7 @@ def set_planet_control(
                     state, deck_registry, new_owner,
                     source="fracture", detail={"planet": planet},
                 )
-    if previous is not None and previous in state.players:
+    if previous is not None and previous in state.players and not station:
         triggers.fire(
             state,
             GameEvent.PLANET_CONTROL_LOST,
@@ -128,7 +141,7 @@ def set_planet_control(
             subject=previous,
             ctx={**control_ctx, "player": previous},
         )
-    if new_owner is not None and new_owner in state.players:
+    if new_owner is not None and new_owner in state.players and not station:
         triggers.fire(
             state,
             GameEvent.PLANET_CONTROL_GAINED,
@@ -136,7 +149,7 @@ def set_planet_control(
             subject=new_owner,
             ctx={**control_ctx, "player": new_owner},
         )
-    if previous is not None and previous in state.players:
+    if previous is not None and previous in state.players and not station:
         # Become a Martyr PO skutkach przejęcia: Shard of the Throne przechodzi (z punktem), a
         # atakujący zdobywa swoje cele pierwszy (C_objectives, become-a-martyr/3, /4).
         from src.core import objective_events  # lokalnie: unika cyklu importów
@@ -201,6 +214,108 @@ def recompute_from_units(state: GameState, position: str, planet: str) -> None:
         set_planet_control(state, position, planet, next(iter(present)))
 
 
+# =============================================================== space stations (R_space_stations)
+
+
+def system_ship_controller(state: GameState, system: SystemState) -> str | None:
+    """The only player with ships in ``system`` (``R_space_stations`` notes 2-4).
+
+    Neutral units are nobody's (there is no neutral player), so they are skipped: a player whose
+    ships are there with only neutral units is the only player with ships. ``None`` = nobody or
+    more than one player - control of a station in the system then stays as it is.
+    """
+    present = {
+        player_id
+        for player_id, by_type in system.space_units.items()
+        if player_id != NEUTRAL_PLAYER_ID
+        and player_id in state.players
+        and any(count > 0 and is_space_unit(base_type) for base_type, count in by_type.items())
+    }
+    return next(iter(present)) if len(present) == 1 else None
+
+
+def controlled_stations(
+    state: GameState, player_id: str, registry: StaticDataRegistry | None = None
+) -> list[str]:
+    """Space stations ``player_id`` controls (``R_space_stations`` notes 2, 7, 8).
+
+    Station control lives in ``planet_owners`` - a station has a planet card - so a station is
+    "owned" and is filtered out of the planets by ``planet_stats.is_space_station``. Needs the
+    static data; without a bound registry nothing counts as a station.
+    """
+    reg = registry if registry is not None else _bound_registry()
+    if reg is None:
+        return []
+    owners = {
+        planet: owner
+        for system in state.systems.values()
+        for planet, owner in system.planet_owners.items()
+    }
+    return sorted(
+        planet for planet, owner in owners.items()
+        if owner == player_id and planet_stats.is_space_station(reg, planet)
+    )
+
+
+def set_station_control(
+    state: GameState, position: str, station: str, new_owner: str | None
+) -> None:
+    """Gives control of the space station ``station`` to ``new_owner`` (``None`` = nobody).
+
+    ``R_space_stations`` notes 2-4: no planet abilities fire (a station is not a planet, notes
+    10-13), so this goes through ``set_planet_control(station=True)``. The card is gained
+    exhausted, like a planet card (``⚠️ ASSUMPTION``: the rulings do not cover the state of a
+    station card when its control changes; a planet card is always gained exhausted -
+    ``R_control`` rules-reference/1). Losing a station lowers the previous controller's commodity
+    value by one, so commodities over the new value return to the supply (notes 7). MUTATES.
+
+    Raises:
+        ValueError: Unknown system.
+    """
+    system = state.systems.get(position)
+    if system is None:
+        raise ValueError(f"Unknown system position: {position}")
+    previous = system.planet_owners.get(station)
+    if previous == new_owner:
+        return
+    set_planet_control(
+        state, position, station, new_owner, exhausted=new_owner is not None, station=True
+    )
+    if previous is not None and previous in state.players:
+        from src.core import economy  # local: economy asks the hooks that load this module
+
+        economy.cap_commodities(state, previous)
+
+
+def sync_station_control(
+    state: GameState, registry: StaticDataRegistry, position: str | None = None
+) -> None:
+    """State-based station control (``R_space_stations`` notes 2-4): in every system holding a
+    space station, the ONLY player with ships in that system controls the station.
+
+    Both directions are sticky: with two players' ships in the system (a space combat in
+    progress) nothing changes - the winner gains the station only once it is alone there
+    (notes 2.1); with nobody's ships nothing changes either - the controller that moved away
+    keeps the station (notes 2.2). Neutral units are nobody's, so they neither gain nor take
+    control (notes 3, 4). Runs after every step (``core/step_settle``).
+    """
+    positions = [position] if position is not None else sorted(state.systems)
+    for spot in positions:
+        system = state.systems.get(spot)
+        if system is None:
+            continue
+        controller = system_ship_controller(state, system)
+        if controller is None:
+            continue
+        planets = set(system_planets.planets_of_system(state, registry, spot))
+        planets.update(system.planet_owners)  # a card may already be owned before any unit came
+        for station in sorted(planets):
+            if not planet_stats.is_space_station(registry, station):
+                continue
+            if system.planet_owners.get(station) != controller:
+                set_station_control(state, spot, station, controller)
+
+
 def successor(state: GameState, candidates: set[str]) -> str:
     """Who of ``candidates`` gains control first: the order used to resolve abilities in the
     current phase (R_coexistence notes 7.4: initiative order in the action phase, otherwise
@@ -228,6 +343,9 @@ def settle_planet(
     - The controller chose to coexist on its own planet (R_coexistence notes 2.2, 7.3,
       R_control rules-reference/5.3): control passes the same way; if it is the only player
       left with units, it keeps control and no longer coexists.
+    - Structures without ground forces next to another player's units are destroyed on the way
+      (R_pds/4, R_space_dock/4; ``coexistence.destroy_exposed_structures``), while the
+      structure-only controller keeps control (Thunder's Edge 4.1/4.2).
 
     The planet card is gained exhausted (R_control rules-reference/1). During an invasion of
     the planet's system nothing happens until ``establish=True`` (the Establish Control step).
@@ -241,6 +359,10 @@ def settle_planet(
         return None
     present = coexistence.players_on(system, planet)
     pending = coexistence.pending_controller(system, planet) == owner
+    # R_pds/4, R_space_dock/4: a structure whose owner has no ground forces left on a planet
+    # holding another player's unit is destroyed. ``present`` above is taken BEFORE that, so a
+    # structure-only controller still keeps control (Thunder's Edge 4.1/4.2, tested).
+    coexistence.destroy_exposed_structures(state, position, planet)
     if owner in present and not pending:
         return None
     others = present - {owner}

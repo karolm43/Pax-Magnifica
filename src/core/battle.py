@@ -1233,33 +1233,52 @@ def _open_assign(state: GameState, grid: HexGrid, registry: StaticDataRegistry) 
 def neutral_loss_choice(
     units: list[CombatUnit], costs: dict[str, float], hits: int
 ) -> tuple[dict[str, int], dict[str, int], dict[str, int]]:
-    """Straty jednostek neutralnych (R_neutral_units): każde trafienie w NAJTAŃSZĄ jednostkę.
+    """Neutral losses (R_neutral_units notes/7 + notes/9): SUSTAIN DAMAGE first, then cheapest.
 
-    „When a hit is assigned against a group of neutral units, it is assigned to the unit that is
-    lowest on the neutral unit reference card; generally ... the lowest cost." Neutralni zawsze
-    używają każdej zdolności, więc Sustain Damage (jeśli jednostka go ma i jest nieuszkodzona)
-    pochłania trafienie zamiast zniszczenia. Zwraca ``(sustain, destroy, destroy_damaged)``.
+    notes/7: "When a hit is assigned against a group of neutral units, it is assigned to the unit
+    that is lowest on the neutral unit reference card; generally ... the lowest cost."
+    notes/9: "Neutral units with SUSTAIN DAMAGE use it to cancel hits before any remaining hits are
+    assigned. For example, if a neutral destroyer and a neutral dreadnought take one hit, the
+    dreadnought uses SUSTAIN DAMAGE to cancel it." So sustain PRE-EMPTS the order: one hit with a
+    destroyer + dreadnought damages the dreadnought instead of destroying the destroyer. Neutral
+    units always use every ability they can (notes/5), so every undamaged sustainable unit
+    cancels a hit while hits remain (the most expensive group first - only equal-cost groups are
+    interchangeable and keeping the valuable one intact loses least), and only the hits left over
+    destroy units cheapest-first. Returns ``(sustain, destroy, destroy_damaged)``.
+
+    Outside combat there is no such order: the speaker chooses the plan (notes/10.1), see
+    ``space_cannon.assign_hits`` / ``invasion.assign_bombard_hits`` with ``decider``.
     """
-    state = {u.base_type: [u.count, u.damaged, u.sustain] for u in units}
+    state = {
+        u.base_type: [u.count, u.damaged, min(u.sustainable, u.count - u.damaged)] for u in units
+    }
     sustain: dict[str, int] = {}
     destroy: dict[str, int] = {}
     destroy_damaged: dict[str, int] = {}
-    for _ in range(hits):
+    left = hits
+    # 1. SUSTAIN DAMAGE cancels hits before any hit is assigned (notes/9).
+    for base_type in sorted(
+        (bt for bt, (count, _, usable) in state.items() if count > 0 and usable > 0),
+        key=lambda bt: (-costs.get(bt, 0.0), bt),
+    ):
+        while left > 0 and state[base_type][2] > 0:
+            sustain[base_type] = sustain.get(base_type, 0) + 1
+            state[base_type][1] += 1
+            state[base_type][2] -= 1
+            left -= 1
+    # 2. Remaining hits: the unit lowest on the reference card (cost) takes them.
+    for _ in range(left):
         alive = [bt for bt, (count, _, _) in state.items() if count > 0]
         if not alive:
             break
         base_type = min(alive, key=lambda bt: (costs.get(bt, 0.0), bt))
-        count, damaged, can_sustain = state[base_type]
-        if can_sustain and count - damaged > 0:
-            sustain[base_type] = sustain.get(base_type, 0) + 1
-            state[base_type][1] = damaged + 1
-        elif damaged > 0:
+        count, damaged, _ = state[base_type]
+        if damaged > 0:
             destroy_damaged[base_type] = destroy_damaged.get(base_type, 0) + 1
-            state[base_type][0] = count - 1
-            state[base_type][1] = damaged - 1
+            state[base_type] = [count - 1, damaged - 1, state[base_type][2]]
         else:
             destroy[base_type] = destroy.get(base_type, 0) + 1
-            state[base_type][0] = count - 1
+            state[base_type] = [count - 1, damaged, state[base_type][2]]
     return sustain, destroy, destroy_damaged
 
 
