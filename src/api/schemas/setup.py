@@ -234,6 +234,9 @@ class NewGameRequest(BaseModel):
     # Seven-/eight-player alternate setups: the ring designated as the board edge ("Ring 3",
     # R_hyperlanes notes/1.2, RULES.md 2) - None = geometric edge.
     board_edge_ring: int | None = Field(default=None, ge=1, le=9)
+    # Optional seed for the setup randomness (random map, factions, objectives, secret deal);
+    # None = system entropy. Makes bot/fuzzer games reproducible from a seed.
+    seed: int | None = None
 
 
 class UnitChange(BaseModel):

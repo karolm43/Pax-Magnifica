@@ -46,52 +46,101 @@ from src.engine.actions import Action, EngineContext
 from src.engine.observation import Observation
 
 _CARGO = ("infantry", "mech", "fighter")
-_MAX_CARD_VARIANTS = 4
+_MAX_CARD_VARIANTS = 4  # options tried per choice input
+_MAX_VARIANTS = 16  # answers per form (card play / offer)
 
 
 # --- Straty: wspólny plan dla walki, Space Cannon, bombardowania i obrony ----------------------
 
 
-def loss_plans(
-    units: Iterable[battle.CombatUnit], required: int, cancels: int, targets: set[str] | None = None
-) -> list[tuple[dict[str, int], dict[str, int], dict[str, int]]]:
-    """Plany ``(sustain, destroy, destroy_damaged)`` pokrywające ``required`` trafień.
+LossPlan = tuple[dict[str, int], dict[str, int], dict[str, int]]
+"""``(sustain, destroy, destroy_damaged)`` - unit counts per base type."""
 
-    Dwa warianty: najpierw Sustain Damage, potem bez niego; giną najsłabsze jednostki (najwyższy
-    próg trafienia). ``targets`` = typy, które muszą przyjąć trafienia pierwsze (RULES.md 62.10).
-    """
+
+def loss_plans(
+    units: Iterable[battle.CombatUnit],
+    required: int,
+    cancels: int,
+    targets: set[str] | None = None,
+    target_count: int | None = None,
+) -> list[LossPlan]:
+    """The one hit-assignment planner (combat, Space Cannon, bombardment, planet defense).
+
+    Two variants: Sustain Damage first, then without it (hit shields - Quantum Manipulator,
+    RULES.md 62.21 - always cancel first, are never destroyed). The weakest units die first (the
+    highest hit threshold). ``targets`` + ``target_count`` = directed hits (RULES.md 62.10: Impulse
+    Core, Devotion, Anti-Fighter Barrage): that many hits go to those types ONLY ("if able"),
+    the rest to anyone."""
+    pool = list(units)
     wanted = targets or set()
-    ordered = sorted(units, key=lambda u: (u.base_type not in wanted, -u.hits_on, u.base_type))
-    plans: list[tuple[dict[str, int], dict[str, int], dict[str, int]]] = []
+    plans: list[LossPlan] = []
     for use_sustain in (True, False):
-        left = required
-        sustain: dict[str, int] = {}
-        destroy: dict[str, int] = {}
-        destroy_damaged: dict[str, int] = {}
-        if use_sustain and cancels > 0:
-            for unit in ordered:
-                if left <= 0:
-                    break
-                if unit.sustain and unit.sustainable > 0:
-                    uses = min(unit.sustainable, -(-left // cancels))
-                    sustain[unit.base_type] = uses
-                    left -= uses * cancels
-        for unit in ordered:
-            if left <= 0:
-                break
-            damaged = unit.damaged + sustain.get(unit.base_type, 0)
-            take = min(unit.count - damaged, left)
-            if take > 0:
-                destroy[unit.base_type] = take
-                left -= take
-            take = min(damaged, left)
-            if take > 0:
-                destroy_damaged[unit.base_type] = take
-                left -= take
-        plan = (sustain, destroy, destroy_damaged)
+        plan = _loss_plan(pool, required, cancels, wanted, target_count, use_sustain)
         if plan not in plans:
             plans.append(plan)
     return plans
+
+
+def _loss_plan(
+    units: list[battle.CombatUnit],
+    required: int,
+    cancels: int,
+    wanted: set[str],
+    target_count: int | None,
+    use_sustain: bool,
+) -> LossPlan:
+    sustain: dict[str, int] = {}
+    destroy: dict[str, int] = {}
+    destroy_damaged: dict[str, int] = {}
+    left = required
+
+    def cancel_with_sustain(group: list[battle.CombatUnit], stop_at: int) -> None:
+        nonlocal left
+        for unit in group:
+            if left <= stop_at:
+                return
+            can = unit.sustain or unit.champion_sustain
+            room = unit.sustainable - sustain.get(unit.base_type, 0)
+            if can and room > 0 and cancels > 0:
+                uses = min(room, -(-(left - stop_at) // cancels))
+                sustain[unit.base_type] = sustain.get(unit.base_type, 0) + uses
+                left -= uses * cancels
+
+    def destroy_units(group: list[battle.CombatUnit], stop_at: int) -> None:
+        nonlocal left
+        for unit in group:
+            if left <= stop_at:
+                return
+            if unit.shield:
+                continue
+            bt = unit.base_type
+            damaged = unit.damaged + sustain.get(bt, 0)
+            take = min(unit.count - damaged - destroy.get(bt, 0), left - stop_at)
+            if take > 0:
+                destroy[bt] = destroy.get(bt, 0) + take
+                left -= take
+            take = min(damaged - destroy_damaged.get(bt, 0), left - stop_at)
+            if take > 0:
+                destroy_damaged[bt] = destroy_damaged.get(bt, 0) + take
+                left -= take
+
+    # 1. Hit shields cancel hits without being assigned to anything.
+    cancel_with_sustain([u for u in units if u.shield], 0)
+    weakest = sorted(units, key=lambda u: (u.base_type not in wanted, -u.hits_on, u.base_type))
+    # 2. Directed hits: only the required types, up to the directed count (shields count too).
+    if wanted:
+        directed = min(left, max(0, (target_count if target_count is not None else left)
+                                 - (required - left)))
+        group = [u for u in weakest if u.base_type in wanted]
+        stop_at = left - directed
+        if use_sustain:
+            cancel_with_sustain(group, stop_at)
+        destroy_units(group, stop_at)
+    # 3. The rest: anyone, Sustain Damage first when allowed.
+    if use_sustain:
+        cancel_with_sustain(weakest, 0)
+    destroy_units(weakest, 0)
+    return sustain, destroy, destroy_damaged
 
 
 # --- Faza akcji: aktywacje i karty akcji -----------------------------------------------------
@@ -174,25 +223,53 @@ def _card_plays(obs: Observation, ctx: EngineContext, *, reaction: bool) -> list
 def param_variants(
     inputs: list[dict[str, Any]], limit: int = _MAX_CARD_VARIANTS
 ) -> list[dict[str, Any]]:
-    """Several valid form answers: every option of the first choice, the rest minimal
+    """Several valid form answers, the minimal one first: each choice input varied on its own
+    (up to ``limit`` options spread over its list), the rest minimal
     (``offer_inputs.minimal_params``: one branch of an "A or B" group, dependent fields only
-    when they apply). A ``merge=True`` choice spreads its object value into the parameters,
-    exactly like the UI (``useActionCard.ts``) - without it cards such as Reactor Meltdown get
-    no ``planet``/``owner`` and are always rejected."""
+    when they apply), number maxima, one all-last-options answer. A ``merge=True`` choice
+    spreads its object value into the parameters, exactly like the UI (``useActionCard.ts``) -
+    without it cards such as Reactor Meltdown get no ``planet``/``owner`` and are always
+    rejected."""
     base = offer_inputs.minimal_params(inputs)
-    first = next(
-        (s for s in inputs
-         if s.get("kind") == "choice" and s.get("options") and s.get("key") in base),
-        None,
-    )
-    if first is None:
-        return [_merged_params(inputs, base)]
-    key = str(first["key"])
-    values = [o["value"] for o in first["options"]][:limit]
-    return [
-        _merged_params(inputs, offer_inputs.minimal_params(inputs, {key: value}))
-        for value in values
+    variants: list[dict[str, Any]] = [_merged_params(inputs, base)]
+
+    def add(fixed: dict[str, Any]) -> None:
+        if len(variants) >= _MAX_VARIANTS:
+            return
+        variant = _merged_params(inputs, offer_inputs.minimal_params(inputs, fixed))
+        if variant not in variants:
+            variants.append(variant)
+
+    choices = [
+        s for s in inputs
+        if s.get("kind") == "choice" and s.get("options") and s.get("key") in base
     ]
+    # EVERY choice input varies (one at a time, the rest minimal): up to ``limit`` options spread
+    # over the whole list, first and last included - not just the first input's first options.
+    for spec in choices:
+        key = str(spec["key"])
+        for value in _spread([o["value"] for o in spec["options"]], limit):
+            add({key: value})
+    # Number inputs: also their maximum (the minimal answer only ever tries the minimum).
+    for spec in inputs:
+        if spec.get("kind") == "number" and spec.get("key") in base:
+            top = spec.get("max")
+            if top is not None and top != base[spec["key"]]:
+                add({str(spec["key"]): top})
+    if len(choices) > 1:  # one combined answer: the last option of every choice
+        add({str(s["key"]): s["options"][-1]["value"] for s in choices})
+    return variants
+
+
+def _spread(values: list[Any], limit: int) -> list[Any]:
+    """At most ``limit`` values spread evenly over ``values`` (first and last always in)."""
+    if len(values) <= limit:
+        return values
+    if limit <= 1:
+        return values[:1]
+    last = len(values) - 1
+    indices = sorted({round(i * last / (limit - 1)) for i in range(limit)})
+    return [values[i] for i in indices]
 
 
 def _merged_params(
@@ -223,7 +300,10 @@ def tactical_step(obs: Observation, ctx: EngineContext) -> list[Action]:
     end = act.TacticalEnd(player_id=pid)
     nxt = tac.TacticalNext(player_id=pid)
     if step is TacticalStep.MOVEMENT:
-        return [end, nxt, *_moves(s, ctx, pid)]
+        # Ending the action is refused while two players' ships share the active system
+        # (the space combat is mandatory) - then the safe default is the next step.
+        head: list[Action] = [nxt] if battle.space_combat_required(s) else [end, nxt]
+        return [*head, *_moves(s, ctx, pid)]
     if step is TacticalStep.SPACE_COMBAT and battle.space_combat_required(s):
         return [tac.BattleStart(player_id=pid)]
     if step is TacticalStep.INVASION and s.invasion is None:

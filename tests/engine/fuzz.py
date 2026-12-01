@@ -48,18 +48,27 @@ from typing import Any
 
 from src.core import (
     actor,
+    capture,
     command_tokens,
     faction_support,
     limits,
+    objectives,
+    production,
     reaction_prefs,
     rules_hooks,
     timing,
+    visibility,
 )
 from src.core.actor import ActorError
-from src.core.game_state import GameState, Phase
+from src.core.custodians import SCORE_KEY as CUSTODIANS_KEY
+from src.core.game_state import GameState, Phase, PlayerPrivateState
 from src.core.map_string import random_map_string
 from src.core.registry import StaticDataRegistry
-from src.core.unit_catalog import is_space_unit
+from src.core.unit_catalog import (
+    ASYNC_ID_BY_BASE_TYPE,
+    UNIT_CAP_BY_ASYNC_ID,
+    is_space_unit,
+)
 from src.engine import actions as act
 from src.engine import actions_tactical as tac
 from src.engine.actions import ACTION_KINDS, Action, apply_and_settle
@@ -68,6 +77,7 @@ from src.engine.observation import observe
 from tests.engine.driver import BotTable, Report
 
 _HISTORY = 30
+_TOKEN_UNITS = frozenset({"fighter", "infantry"})  # replacement tokens: no plastic limit
 SEED_CORPUS = Path(__file__).with_name("fuzz_seeds.json")
 
 FUZZ_NOT_YET_COVERED: dict[str, str] = {
@@ -88,8 +98,9 @@ FUZZ_NOT_YET_COVERED: dict[str, str] = {
     "invasion_defense_assign": "as invasion_defense_fire",
     "invasion_defense_pass": "as invasion_defense_fire",
     "invasion_custodians": "needs the Custodians token and a landing on Mecatol Rex",
-    "space_cannon_pass": "the shooter passes instead of firing - rare in a random sample",
+    "space_cannon_pass": "the shooter passes instead of firing - rare (seen once in a 7-game run)",
     "held_pass": "nobody holds Sabotage, so the hold-play window usually lapses (held_release)",
+    "agenda_discard": "speaker discards an unresolvable agenda (no legal outcome) - rare",
 }
 """Kinds a random game practically never reaches - with a reason (``--coverage-gate``).
 
@@ -309,6 +320,15 @@ class GameResult:
     rounds: int = 0
     kinds: Counter[str] = field(default_factory=Counter)
     illegal: Counter[str] = field(default_factory=Counter)
+    # Kinds whose DEFAULT candidate (generator order, first = "safe move") the referee rejected:
+    # the generator offered something core always refuses (generator quality, audit H9).
+    first_rejected: Counter[str] = field(default_factory=Counter)
+    first_rejected_examples: list[str] = field(default_factory=list)
+    rejections: int = 0  # every rejected candidate (the random policy tries several per step)
+    # How to replay the game: the arguments exactly as passed (``params``) and what they resolved
+    # to (``resolved``: rounds, VP target, step budget, Custodians, seat control).
+    params: dict[str, Any] = field(default_factory=dict)
+    resolved: dict[str, Any] = field(default_factory=dict)
     usage: list[str] = field(default_factory=list)  # components used in this game (--components)
     failure: str | None = None
     failure_file: str | None = None
@@ -443,27 +463,155 @@ def action_card_counts(state: GameState) -> Counter[str]:
         counts.update(p.skimmed_action_cards)
     for cards in state.legendary_cards.values():
         counts.update(cards)
+    held = state.held_play
+    if held is not None:  # a played card waiting for a possible Sabotage is on the table
+        counts[held.card_id] += 1
+        if held.counter is not None:
+            counts[held.counter.card_id] += 1
     return counts
+
+
+def supply_problems(state: GameState) -> list[str]:
+    """Plastic unit supply: units on the board + captured + on a hero card never exceed the
+    component limit (``production.reinforcements_left`` clamps at 0, so it cannot show this)."""
+    problems: list[str] = []
+    for pid, player in state.players.items():
+        for base_type, async_id in ASYNC_ID_BY_BASE_TYPE.items():
+            cap = UNIT_CAP_BY_ASYNC_ID.get(async_id)
+            if cap is None or base_type in _TOKEN_UNITS:
+                continue
+            used = (
+                production.deployed_count(state, pid, base_type)
+                + capture.captured_from(state, pid, base_type)
+                + player.hero_ships.get(base_type, 0)
+            )
+            if used > cap:
+                problems.append(f"{pid} has {used} {base_type} in play, limit {cap}")
+    return problems
+
+
+def recomputed_vp(state: GameState, registry: StaticDataRegistry) -> dict[str, int]:
+    """Victory points rebuilt from the recorded sources only: public objectives (``scored``),
+    secrets (``scored_secrets``), the Custodians token and the non-card ledger
+    (``point_sources``). ``award_points`` is the single writer of ``victory_points``."""
+    totals = dict.fromkeys(state.players, 0)
+    objs = state.objectives
+    for objective_id, scorers in objs.scored.items():
+        if objective_id == CUSTODIANS_KEY:
+            worth = objs.custom_points.get(CUSTODIANS_KEY, 1)
+        else:
+            definition = objectives.objective_def(registry, objective_id)
+            worth = (definition.points if definition is not None else 0) or 1
+        for pid in scorers:
+            if pid in totals:
+                totals[pid] += worth
+    for pid, player in state.players.items():
+        for objective_id in player.scored_secrets:
+            definition = objectives.objective_def(registry, objective_id)
+            totals[pid] += (definition.points if definition is not None else 0) or 1
+    for ledger in objs.point_sources.values():
+        for pid, net in ledger.items():
+            if pid in totals:
+                totals[pid] += net
+    return totals
+
+
+def vp_problems(state: GameState, registry: StaticDataRegistry) -> list[str]:
+    totals = recomputed_vp(state, registry)
+    return [
+        f"{pid}.victory_points {player.victory_points} != recomputed {totals[pid]}"
+        for pid, player in state.players.items()
+        if player.victory_points != totals[pid]
+    ]
+
+
+def _leaves(node: Any, found: set[str]) -> None:
+    """Every string in a JSON document, dict keys included."""
+    if isinstance(node, str):
+        found.add(node)
+    elif isinstance(node, dict):
+        for key, value in node.items():
+            found.add(str(key))
+            _leaves(value, found)
+    elif isinstance(node, list):
+        for item in node:
+            _leaves(item, found)
+
+
+def projection_problems(state: GameState) -> list[str]:
+    """What ``visibility.project_strict`` shows each seat (the only view a bot decides on):
+    no foreign private data, hidden decks, no RNG seed. A leak here is a fairness bug."""
+    problems: list[str] = []
+    empty_private = PlayerPrivateState().model_dump(mode="json")
+    for viewer in state.players:
+        try:
+            view = visibility.project_strict(state, viewer)
+            # Baseline: the same state with every foreign secret removed. A secret id that shows
+            # up in the real view but not in the baseline was leaked (ids shared with other
+            # namespaces - a technology "sar" - are in both and do not count).
+            stripped = state.clone()
+            for other, player in stripped.players.items():
+                if other != viewer:
+                    player.private.secret_objectives = []
+            baseline = visibility.project_strict(stripped, viewer)
+        except Exception as exc:  # noqa: BLE001
+            problems.append(f"project_strict({viewer}) raised {type(exc).__name__}: {exc}")
+            continue
+        base_seen: set[str] = set()
+        _leaves(baseline.model_dump(mode="json"), base_seen)
+        if view.rng_seed != 0:
+            problems.append(f"projection for {viewer} exposes rng_seed")
+        for name in ("action_card_deck", "secret_objective_deck", "agenda_deck", "relic_deck"):
+            if any(card != visibility.HIDDEN_CARD for card in getattr(view.decks, name)):
+                problems.append(f"projection for {viewer} shows cards of decks.{name}")
+        seen: set[str] = set()
+        _leaves(view.model_dump(mode="json"), seen)
+        for other, player in state.players.items():
+            if other == viewer:
+                continue
+            if view.players[other].private.model_dump(mode="json") != empty_private:
+                problems.append(f"projection for {viewer} shows private data of {other}")
+            leaked = sorted(set(player.private.secret_objectives) & (seen - base_seen))
+            if leaked:
+                problems.append(f"projection for {viewer} leaks {other}'s secrets {leaked}")
+    return problems
 
 
 class Invariants:
     """Invariants relative to the starting state: each player's command tokens are conserved
-    (counted from the start, not a hard-coded 16), and no action card exists in more copies than
-    at the start (cards may be purged, never duplicated)."""
+    (counted from the start, not a hard-coded 16), no action card exists in more copies than at
+    the start and none disappears (nothing purges action cards), the plastic supply limits hold,
+    ``victory_points`` equals its recorded sources and the strict projection leaks nothing."""
 
-    def __init__(self, start: GameState) -> None:
+    def __init__(self, start: GameState, registry: StaticDataRegistry | None = None) -> None:
+        self.registry = registry
         self.tokens = command_token_totals(start)
         self.cards = action_card_counts(start)
+        # Cards that sat on Dok 'N Pic's Salvage Yard: playing one PURGES it by rule
+        # (``card_draw.discard_specific_action_cards``), so it may leave the piles for good.
+        self.purgeable: set[str] = set()
 
-    def check(self, state: GameState) -> list[str]:
+    def check(self, state: GameState, *, heavy: bool = True) -> list[str]:
         problems: list[str] = []
         for pid, total in command_token_totals(state).items():
             if pid in self.tokens and total != self.tokens[pid]:
                 problems.append(f"{pid} command tokens {total} != {self.tokens[pid]} at start")
-        for card, n in action_card_counts(state).items():
-            start = self.cards.get(card, 0)
-            if start and n > start:
+        for cards in state.legendary_cards.values():
+            self.purgeable.update(cards)
+        for cards in state.salvage_yard_borrowed.values():
+            self.purgeable.update(cards)
+        now = action_card_counts(state)
+        for card, start in self.cards.items():
+            n = now.get(card, 0)
+            if n > start:
                 problems.append(f"action card {card} x{n} (start x{start})")
+            elif n < start and card not in self.purgeable:
+                problems.append(f"action card {card} lost (x{n}, start x{start})")
+        problems.extend(supply_problems(state))
+        if self.registry is not None:
+            problems.extend(vp_problems(state, self.registry))
+        if heavy:
+            problems.extend(projection_problems(state))
         return problems
 
 
@@ -597,9 +745,11 @@ class _Probe:
         self.steps = 0
         self.invariants: Invariants | None = None
         self.illegal_stats: Counter[str] = Counter()
+        self.start_state: GameState | None = None
 
     def start(self, state: GameState) -> None:
-        self.invariants = Invariants(state)
+        self.start_state = state
+        self.invariants = Invariants(state, self.table_ref[0].registry)
 
     def __call__(self, action: Action) -> None:
         table = self.table_ref[0]
@@ -609,7 +759,7 @@ class _Probe:
         state = table.state
         problems = check_invariants(state, round_trip=heavy)
         if self.invariants is not None:
-            problems.extend(self.invariants.check(state))
+            problems.extend(self.invariants.check(state, heavy=heavy))
         if heavy:
             for pid in state.players:
                 resp = table.client.get(
@@ -668,6 +818,14 @@ def run_game(
     ``faction`` forces one seat (faction fuzzing), ``components`` counts which registered effects
     and hooks fired (``--components``)."""
     preset = SCENARIOS[scenario]
+    # The arguments as passed: replaying with them (same seed) draws the same random stream.
+    params: dict[str, Any] = {
+        "scenario": scenario, "rounds": rounds, "until_vp": until_vp, "max_steps": max_steps,
+        "factions": factions, "all_factions": all_factions, "web_data_every": web_data_every,
+        "illegal": illegal, "faction": faction, "components": components,
+    }
+    if rounds is not None and rounds < 1:
+        raise ValueError(f"rounds must be >= 1 (got {rounds}): 0 would end the game instantly")
     rounds = rounds if rounds is not None else preset.rounds
     until_vp = until_vp if until_vp is not None else preset.until_vp
     max_steps = max_steps if max_steps is not None else 1000 * max(rounds, 4)
@@ -686,7 +844,8 @@ def run_game(
     used_before = set(_USAGE)
     map_str = random_map_string(registry, rng)
     result = GameResult(
-        seed=seed, factions=factions, scenario=scenario, map_string=map_str
+        seed=seed, factions=factions, scenario=scenario, map_string=map_str,
+        params=params or {},
     )
     started = time.perf_counter()
     table_ref: list[BotTable] = []
@@ -707,6 +866,10 @@ def run_game(
 
     custodians = rng.random() < preset.custodians_removed
     controls = ["HUMAN" if rng.random() < preset.humans else "BOT" for _ in factions]
+    result.resolved = {
+        "rounds": rounds, "until_vp": until_vp, "max_steps": max_steps,
+        "custodians_removed": custodians, "controls": controls,
+    }
     report = Report()
     try:
         table = BotTable(
@@ -742,6 +905,9 @@ def run_game(
     result.steps = report.steps
     result.kinds = report.kinds
     result.illegal = probe.illegal_stats
+    result.first_rejected = report.first_rejected
+    result.first_rejected_examples = report.first_rejected_examples
+    result.rejections = len(report.rejections)
     result.usage = sorted(set(_USAGE) - used_before)
     if table_ref:
         result.rounds = table_ref[0].state.round_number
@@ -774,6 +940,8 @@ def _dump_failure(
 ) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"fuzz_{result.scenario}_seed{result.seed}.json"
+    table = table_ref[0] if table_ref else None
+    attempt = table.attempt if table is not None else None
     doc = {
         "seed": result.seed,
         "scenario": result.scenario,
@@ -781,9 +949,24 @@ def _dump_failure(
         "map": result.map_string,
         "steps": result.steps,
         "failure": result.failure,
-        "wait_reasons": _wait_entries(table_ref[0].state) if table_ref else [],
+        # Replay: ``--replay-file THIS.json`` re-runs the game from ``params`` and the seed.
+        "params": result.params,
+        "resolved": result.resolved,
+        "first_rejected": dict(result.first_rejected),
+        "first_rejected_examples": result.first_rejected_examples,
+        "wait_reasons": _wait_entries(table.state) if table is not None else [],
         "last_actions": list(probe.history),
-        "state": table_ref[0].state.model_dump(mode="json") if table_ref else None,
+        # One-step repro: ``BotTable.inject(pre_state)`` then apply ``attempt`` (the action under
+        # attempt when the step raised, or the last accepted one when an invariant failed).
+        "attempt": attempt.model_dump(mode="json") if attempt is not None else None,
+        "pre_state": (
+            table.pre_state.model_dump(mode="json")
+            if table is not None and table.pre_state is not None else None
+        ),
+        "start_state": (
+            probe.start_state.model_dump(mode="json") if probe.start_state is not None else None
+        ),
+        "state": table.state.model_dump(mode="json") if table is not None else None,
     }
     path.write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
     return path
@@ -815,18 +998,31 @@ def load_corpus(path: Path = SEED_CORPUS) -> list[dict[str, Any]]:
     return list(data.get("seeds", []))
 
 
-def record_failures(results: list[GameResult], rounds: int, path: Path = SEED_CORPUS) -> int:
-    """Appends the seeds of new failures to the corpus (no duplicate seed+scenario)."""
+def record_failures(
+    results: list[GameResult], rounds: int | None = None, path: Path = SEED_CORPUS
+) -> int:
+    """Appends the seeds of new failures to the corpus (no duplicate seed+scenario).
+
+    The entry keeps the RESOLVED round count (a game run without ``--rounds`` used to be stored
+    as 0, so every corpus replay ended instantly as "OK") and the replay arguments."""
     entries = load_corpus(path)
     known = {(e["seed"], e.get("scenario", "mixed")) for e in entries}
     added = 0
     for res in results:
         if res.failure is None or (res.seed, res.scenario) in known:
             continue
-        entries.append({
-            "seed": res.seed, "scenario": res.scenario, "rounds": rounds,
+        entry: dict[str, Any] = {
+            "seed": res.seed, "scenario": res.scenario,
+            "rounds": res.resolved.get("rounds") or rounds or SCENARIOS[res.scenario].rounds,
             "note": _signature(res.failure),
-        })
+        }
+        replay = {
+            k: v for k, v in res.params.items()
+            if k in _REPLAY_KEYS and v not in (None, False, 0, 0.0)
+        }
+        if replay:
+            entry["params"] = replay
+        entries.append(entry)
         known.add((res.seed, res.scenario))
         added += 1
     if added:
@@ -839,6 +1035,9 @@ def record_failures(results: list[GameResult], rounds: int, path: Path = SEED_CO
 # --- Uruchomienie ----------------------------------------------------------------------------
 
 _WORKER_REGISTRY: StaticDataRegistry | None = None
+# ``run_game`` arguments that change the random stream or the rules of a game (stored in the
+# corpus and in failure bundles; ``rounds`` is stored separately, resolved).
+_REPLAY_KEYS = ("until_vp", "all_factions", "faction", "illegal", "max_steps")
 
 
 def _worker_init() -> None:
@@ -858,10 +1057,21 @@ def _jobs(args: argparse.Namespace) -> list[tuple[int, dict[str, Any]]]:
         "web_data_every": args.web_data_every, "illegal": args.illegal,
         "until_vp": args.until_vp, "components": args.components,
     }
+    if args.replay_file is not None:
+        doc = json.loads(args.replay_file.read_text(encoding="utf-8"))
+        params = dict(doc.get("params") or {})
+        # The bundle stores the arguments as passed; the resolved round count makes a bundle
+        # written without --rounds replay for as long as the original game ran.
+        rounds = (doc.get("resolved") or {}).get("rounds") or params.get("rounds")
+        return [(int(doc["seed"]), {**common, **params, "rounds": rounds,
+                                    "scenario": doc.get("scenario", "mixed")})]
     if args.corpus:
+        # A corpus entry without a usable round count (old entries stored 0) falls back to the
+        # scenario default instead of ending the game at once.
         return [
             (int(e["seed"]), {**common, "scenario": e.get("scenario", "mixed"),
-                              "rounds": e.get("rounds", args.rounds), "faction": None})
+                              "rounds": e.get("rounds") or args.rounds, "faction": None,
+                              **(e.get("params") or {})})
             for e in load_corpus()
         ]
     seeds = [args.replay] if args.replay is not None else range(args.seed, args.seed + args.games)
@@ -913,6 +1123,15 @@ def main(argv: list[str] | None = None) -> int:
         help="game preset; 'all' = consecutive seeds rotate through the scenarios",
     )
     parser.add_argument("--replay", type=int, default=None, help="only the game with this seed")
+    parser.add_argument(
+        "--replay-file", type=Path, default=None,
+        help="re-run the game of a failure bundle (seed + arguments stored in the JSON)",
+    )
+    parser.add_argument(
+        "--max-first-rejected", type=int, default=None,
+        help="fail when the generator's default candidate was rejected more often than this "
+             "(0 = the generator must never offer something core refuses as its first move)",
+    )
     parser.add_argument("--corpus", action="store_true", help="seeds from fuzz_seeds.json")
     parser.add_argument("--record", action="store_true", help="append failure seeds to the corpus")
     parser.add_argument("--out", type=Path, default=Path("fuzz_reports"))
@@ -972,7 +1191,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         if res.failure is not None:
             failures.setdefault(_signature(res.failure), []).append(res)
-            if args.replay is not None:
+            if args.replay is not None or args.replay_file is not None:
                 print(res.failure)
 
     failed = sum(map(len, failures.values()))
@@ -981,6 +1200,16 @@ def main(argv: list[str] | None = None) -> int:
     print("never seen:", sorted(ACTION_KINDS - set(kinds)))
     if illegal:
         print("illegal probes:", dict(illegal.most_common()))
+    first_rejected: Counter[str] = Counter()
+    for res in results:
+        first_rejected.update(res.first_rejected)
+    print(
+        f"rejected candidates: {sum(r.rejections for r in results)} "
+        f"(default candidate rejected: {dict(first_rejected.most_common())})"
+    )
+    for res in results:
+        for example in res.first_rejected_examples[:3]:
+            print(f"   seed {res.seed}/{res.scenario}: {example[:300]}")
     if args.components:
         used = set().union(*(set(r.usage) for r in results)) if results else set()
         seen = {key.split(":", 1)[-1] for key in used}
@@ -999,10 +1228,17 @@ def main(argv: list[str] | None = None) -> int:
         print(f"\n[{len(items)}x] {sig}\n   seeds: {seeds_txt}\n   file: {items[0].failure_file}")
         print(f"   first: {items[0].failure.splitlines()[-1] if items[0].failure else ''}")
     if args.record:
-        added = record_failures(results, args.rounds or 0)
+        added = record_failures(results, args.rounds)
         print(f"\nrecorded {added} new seed(s) in {SEED_CORPUS}")
 
     gate_failed = False
+    rejected_total = sum(first_rejected.values())
+    if args.max_first_rejected is not None and rejected_total > args.max_first_rejected:
+        gate_failed = True
+        print(
+            f"\nFIRST-REJECTED GATE FAILED - {rejected_total} default candidates "
+            f"rejected (limit {args.max_first_rejected}): {dict(first_rejected.most_common())}"
+        )
     required = [k.strip() for k in args.require_kinds.split(",") if k.strip()]
     if required == ["all"] or args.coverage_gate:
         gaps = coverage_gaps(kinds)

@@ -110,7 +110,7 @@ HTTP: dict[str, tuple[str, Callable[[Any], Body]]] = {
         "/agenda/vote",
         lambda a: {
             "player_id": a.player_id, "outcome": a.outcome, "planets": a.planets,
-            "use_predictive": a.use_predictive,
+            "use_predictive": a.use_predictive, "trade_goods": a.trade_goods,
         },
     ),
     "agenda_abstain": ("/agenda/abstain", _pid),

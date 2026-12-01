@@ -47,6 +47,8 @@ file (default `fuzz_reports/`, gitignored).
    (`core.map_string.random_map_string`) and per-seat `BOT` / `HUMAN` control.
 2. Optional God-Mode patch (e.g. `custodians_removed`), then the agenda and relic decks are
    re-seeded from the game seed (`test deck seed`), so a seed reproduces the same game.
+   `/game/new` takes the seed too (`NewGameRequest.seed`: objectives, the secret deal,
+   random factions/map), so the setup itself is reproducible, not only the play.
 3. A step: for every player (random order), `observe` → `legal_actions` → scenario policy picks a
    candidate → the move is applied **twice**: through the action catalog (`apply_and_settle`) and
    through HTTP (`POST` with `X-Actor-Id`). The resulting states must match.
@@ -65,7 +67,10 @@ Without that, catalog and HTTP would commit different states.
 |---|---|---|
 | Catalog ↔ HTTP parity | `BotTable._compare` | same resulting state (all fields except commit-only), so a divergence is a real bug |
 | State invariants | `fuzz.check_invariants` | non-negative TG/commodities/VP/command tokens, commodities ≤ value, active player valid, no negative units, one command token per player per system, fleet pool excess only with an open window |
-| Conservation from the start | `fuzz.Invariants` | command tokens (`sheet + reinforcements + board + foreign fleet pool + status unassigned`) and action cards (deck + discard + hands + Data Skimmer + legendary planets) never grow |
+| Conservation from the start | `fuzz.Invariants` | command tokens (`sheet + reinforcements + board + foreign fleet pool + status unassigned`) are conserved; action cards (deck + discard + hands + Data Skimmer + legendary planets + the held-play card) never grow **and never vanish** (except cards that sat on the Salvage Yard - playing them purges them) |
+| Plastic supply | `fuzz.supply_problems` | units on the board + captured + on a hero card never exceed the component limit (`UNIT_CAP_BY_ASYNC_ID`) |
+| VP recomputation | `fuzz.vp_problems` | `victory_points` == public objectives + secrets + Custodians + the `point_sources` ledger (`award_points` is the only writer) |
+| Projection leaks | `fuzz.projection_problems` | `visibility.project_strict` per seat: no foreign private data, hidden decks, no RNG seed, no foreign secret id that is absent from a baseline projection (the bot decides only on this view) |
 | JSON round-trip | `check_invariants(round_trip=True)` | `GameState.model_dump` → `model_validate` → identical dump (save/load and worker transport) |
 | web-data document | `_Probe` | `GET /api/public/game/fuzz/web-data?viewing_player=…` returns 200 for every player (throttled by `--web-data-every`) |
 | Illegal actions | `--illegal P` | mutates a legal action (wrong actor, bogus target, underpayment, negative numbers, over-counted units) and requires 403/422 **and** no state change; `core` must not mutate its input |
@@ -105,7 +110,9 @@ disfavored ×5. The combat scenarios additionally prefer hostile activations and
 | `--scenario` | `mixed` | see above; `all` rotates |
 | `--replay S` | — | a single game with seed `S` |
 | `--corpus` | — | replay every seed from `tests/engine/fuzz_seeds.json` |
-| `--record` | — | append seeds of new failures to the corpus (deduplicated) |
+| `--record` | — | append seeds of new failures to the corpus (deduplicated; the entry keeps the resolved round count and replay arguments) |
+| `--replay-file F` | — | re-run the game of a failure bundle `F` (seed + stored arguments) |
+| `--max-first-rejected N` | — | fail when the generator's default candidate was rejected by core more than `N` times in total (`0` = never) |
 | `--out DIR` | `fuzz_reports` | failure dumps |
 | `--all-factions` | off | draw from all playable factions, not only implemented ones |
 | `--faction X` | — | force one seat to faction `X`; `all` rotates every implemented faction across games |
@@ -161,7 +168,10 @@ in each worker process and are only installed when the flag is passed.
 - `failure` (exception/mismatch/stall + `actor.format_wait_reasons`),
 - `wait_reasons` (who is blocking and why),
 - `last_actions` (last 30 actions, JSON),
-- `state` (full snapshot, for `BotTable.inject` or God-Mode analysis).
+- `params` (the `run_game` arguments as passed) and `resolved` (rounds, VP target, step budget, Custodians, seat control) - `--replay-file` uses them,
+- `first_rejected` / `first_rejected_examples` (default candidates core refused),
+- `pre_state` + `attempt`: the state the failing step started from and the action under attempt - a one-step repro (`BotTable.inject(pre_state)`, then `table.check(attempt)`),
+- `start_state` (the state before the first step) and `state` (full snapshot, for `BotTable.inject` or God-Mode analysis).
 
 A seed reproduces the game exactly (factions, map, decks, seats) as long as the code matches the
 run; the map string is stored so an old failure can still be rebuilt on a changed generator.
@@ -240,6 +250,7 @@ part of `tests/test_turn_flow.py::test_puppets_bonus_action_allows_pass_after_st
 
 - State cloning is ~0.4 ms; a 4-round game is 350–600 steps and 1–4 minutes. `--jobs` scales
   linearly; `--web-data-every 5–10` removes most of the HTTP document work from big runs.
-- Everything is seeded: factions, map, decks, policy, illegal probes (`seed * 7919 + 1`) and the
-  server clock (only advanced on purpose). The same seed + flags = the same game, bit for bit.
+- Everything is seeded: factions, map, setup (`/game/new` seed), decks, policy, illegal probes (`seed * 7919 + 1`) and the
+  server clock (only advanced on purpose). The same seed + flags = the same game. Caveat: string-set iteration order depends on `PYTHONHASHSEED`, so a replay in another process can diverge - `pre_state` + `attempt` in the bundle are the reliable repro.
+- `--rounds` is never stored as 0 (it used to be, so every corpus replay ended instantly as OK); `run_game` rejects `rounds < 1`.
 - No `time.time()`/`secrets` in `src/engine` — enforced by `tests/engine/test_layer_guard.py`.

@@ -110,6 +110,89 @@ def test_invariants_catch_token_inflation_and_card_duplication(
     assert any(f"action card {card} x2" in p for p in problems), problems
 
 
+def test_stronger_invariants_catch_lost_cards_supply_vp_and_leaks(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Audit H9: lost action cards, supply limits, VP recomputation and projection leaks."""
+    table = BotTable(registry, ["sol", "hacan", "xxcha"])
+    start = table.state.clone()
+    invariants = Invariants(start, registry)
+    assert invariants.check(start) == []
+    pid = next(iter(start.players))
+    other = [p for p in start.players if p != pid][0]
+
+    lost = start.clone()
+    card = lost.decks.action_card_deck.pop(0)
+    assert any(f"action card {card} lost" in p for p in invariants.check(lost))
+
+    points = start.clone()
+    points.players[pid].victory_points += 1  # a point with no recorded source
+    assert any("recomputed" in p and pid in p for p in invariants.check(points))
+
+    crowded = start.clone()
+    home = crowded.players[pid].home_position
+    assert home is not None
+    crowded.systems[home].space_units.setdefault(pid, {})["dreadnought"] = 99
+    assert any("dreadnought" in p and "limit" in p for p in invariants.check(crowded))
+
+    leaky = start.clone()
+    leaky.players[other].private.secret_objectives = ["pe"]
+    assert invariants.check(leaky) == []  # the real projection hides it
+    monkeypatch.setattr(
+        "tests.engine.fuzz.visibility.project_strict", lambda state, viewer: state.clone()
+    )
+    assert any("projection" in p for p in invariants.check(leaky))
+
+
+def test_default_hit_assignment_covers_directed_afb_hits() -> None:
+    """One planner (audit 'two hit-assignment planners'): directed hits (AFB: fighters only) must
+    not be spent on a Sustain Damage of another unit, and hit shields cancel first."""
+    from src.core.battle_units import CombatUnit
+    from src.engine.legal_tactical import loss_plans
+
+    def unit(base: str, *, count: int, sustain: bool = False, shield: bool = False,
+             hits_on: int = 8) -> CombatUnit:
+        return CombatUnit(
+            base_type=base, unit_id=base, name=base, count=count, damaged=0, hits_on=hits_on,
+            base_hits_on=hits_on, modifier=0, dice_per_unit=1, sustain=sustain,
+            afb_hits_on=None, afb_dice=0, shield=shield,
+        )
+
+    fighters = unit("fighter", count=2, hits_on=9)
+    dreadnought = unit("dreadnought", count=1, sustain=True, hits_on=5)
+
+    plans = loss_plans([dreadnought, fighters], 2, 1, {"fighter"}, 2)
+
+    for sustain, destroy, _damaged in plans:
+        assert "dreadnought" not in sustain and "dreadnought" not in destroy
+        assert destroy == {"fighter": 2}
+
+    shield = unit("quantum", count=1, sustain=True, shield=True)
+    sustain, destroy, _damaged = loss_plans([fighters, shield], 2, 1)[-1]
+    assert sustain == {"quantum": 1}  # the shield cancels even without Sustain Damage
+    assert destroy == {"fighter": 1}
+
+
+def test_agenda_generator_never_offers_a_refused_abstain(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An effect that forces a vote (Genetic Recombination): abstaining is always refused, so it
+    is not offered; every outcome stays reachable (no cap on the first outcomes)."""
+    table = BotTable(registry, FOUR, patch=_AGENDA_PATCH)
+    table.run(until_round=9, stop=_voting)
+    state = table.state.clone()
+    voter = agenda_phase.current_voter(state)
+    assert voter is not None and state.agenda is not None
+    ctx = table.ctx()
+    forced = frozenset(state.agenda.outcomes)
+    monkeypatch.setattr(agenda_phase, "required_outcomes", lambda s, p: forced)
+
+    candidates = legal_actions(observe(state, ctx, voter), ctx)
+
+    assert not any(isinstance(a, act.AgendaAbstain) for a in candidates)
+    assert {a.outcome for a in candidates if isinstance(a, act.AgendaVote)} <= forced
+
+
 def test_agenda_generator_offers_votes(registry: StaticDataRegistry) -> None:
     """The VOTE step: ``AgendaVote`` (every outcome) + ``AgendaAbstain``.
 
@@ -143,7 +226,25 @@ def test_offer_variants_cover_every_option_of_first_choice() -> None:
     variants = offer_param_variants(inputs)
 
     assert variants[0] == offer_inputs.minimal_params(inputs)
-    assert [v["mode"] for v in variants] == ["a", "b"]
+    assert {v["mode"] for v in variants} == {"a", "b"}
+    assert {v["n"] for v in variants} == {0, 2}  # the number's maximum is tried too
+
+
+def test_offer_variants_vary_every_choice_and_spread_long_option_lists() -> None:
+    """Audit H9: variants used to vary only the first input and its first four options."""
+    inputs = [
+        offer_inputs.choice("first", "First", [offer_inputs.option("x", "X")]),
+        offer_inputs.choice(
+            "second", "Second", [offer_inputs.option(str(i), str(i)) for i in range(10)]
+        ),
+    ]
+
+    variants = offer_param_variants(inputs)
+
+    seconds = [v["second"] for v in variants]
+    assert seconds[0] == "0"
+    assert "9" in seconds  # the LAST option of a long list is reached, not only the first four
+    assert len(set(seconds)) >= 4
 
 
 def test_card_variants_merge_object_choice_like_the_ui() -> None:

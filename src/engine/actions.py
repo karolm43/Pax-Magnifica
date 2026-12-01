@@ -227,6 +227,7 @@ class AgendaVote(_Base):
     outcome: str
     planets: list[str]
     use_predictive: bool = False
+    trade_goods: int = 0  # Executive Order: trade goods spent as votes (RULES.md 62.25)
 
 
 class AgendaAbstain(_Base):
@@ -426,7 +427,7 @@ _HANDLERS: dict[str, tuple[Guard | None, Apply]] = {
         _claimed("Vote"),
         lambda s, c, a: agenda_phase.cast_vote(
             s, c.registry, a.player_id, a.outcome, list(a.planets),
-            use_predictive=a.use_predictive,
+            use_predictive=a.use_predictive, trade_goods=a.trade_goods,
         ),
     ),
     "agenda_abstain": (
@@ -525,11 +526,9 @@ def _before_request(state: GameState, ctx: EngineContext, action: Action) -> Gam
         if lapsed is not state:
             state = _settled(lapsed, state, ctx, "boost:expire")
     if action.kind not in _HELD_ALLOWED_KINDS and state.held_play is not None:
-        if not card_hold.expired(state.held_play, ctx.now):
-            raise ValueError(
-                "A played card is waiting for a possible Sabotage - wait until the window closes."
-            )
+        # The rule lives in core (``card_hold``); only the kind -> route allowlist is here.
         state = _settled(
-            card_hold.resolve(state, ctx.registry), state, ctx, "action-card:held-release"
+            card_hold.resolve_expired_or_block(state, ctx.registry, ctx.now),
+            state, ctx, "action-card:held-release",
         )
     return state

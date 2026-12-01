@@ -610,9 +610,11 @@ async def post_new_game(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     rules_hooks.bind_registry(registry)
 
+    # One setup RNG: seeded when the request carries a seed (reproducible games), else entropy.
+    setup_rng = random.Random(request.seed)
     map_string = request.map_string or DEFAULT_MAP_STRING
     if request.random_map:
-        map_string = random_map_string(registry, random.Random())
+        map_string = random_map_string(registry, setup_rng)
     try:
         grid = build_grid_from_map_string(
             map_string, registry, include_center=request.include_center
@@ -647,6 +649,7 @@ async def post_new_game(
             max_players=len(AUTO_SLOT_ORDER),
             valid_difficulties=registry.valid_difficulties(),
             valid_personalities=registry.valid_personalities(),
+            rng=setup_rng,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -697,7 +700,7 @@ async def post_new_game(
     # po jednym tajnym celu na gracza, potasowana talia kart akcji.
     # Gracze, mówca i żeton Custodians kończą setup w UI (``/setup/*``); do tego czasu
     # karty strategii są zablokowane (RULES.md 45).
-    new_state = begin_setup(new_state, registry)
+    new_state = begin_setup(new_state, registry, setup_rng)
     # Żetony frontier na systemach bez planet (w tym bramy Creuss Gate / The Sorrow).
     new_state = place_frontier_tokens(new_state, grid, registry)
     if request.chess_clock is not None:

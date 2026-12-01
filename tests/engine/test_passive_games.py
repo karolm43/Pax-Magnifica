@@ -77,6 +77,16 @@ def test_passive_bots_play_two_full_rounds(
     assert not missing, f"scenario did not exercise: {sorted(missing)}"
 
 
+def test_seed_alone_reproduces_the_start(registry: StaticDataRegistry) -> None:
+    """``/game/new`` takes a seed: two tables with the same seed start identically (H9)."""
+    first = BotTable(registry, FOUR, seed=5)
+    second = BotTable(registry, FOUR, seed=5)
+    other = BotTable(registry, FOUR, seed=6)
+
+    assert first.state.model_dump(mode="json") == second.state.model_dump(mode="json")
+    assert first.state.model_dump(mode="json") != other.state.model_dump(mode="json")
+
+
 def test_same_start_and_seed_give_same_game(registry: StaticDataRegistry) -> None:
     """Determinizm (RULES.md 65.5): ten sam stan startowy + ziarno => ta sama partia.
 

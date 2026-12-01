@@ -50,6 +50,7 @@ class Report:
     steps: int = 0
     kinds: Counter[str] = field(default_factory=Counter)
     first_rejected: Counter[str] = field(default_factory=Counter)
+    first_rejected_examples: list[str] = field(default_factory=list)  # first few, with the reason
     rejections: list[str] = field(default_factory=list)
     mismatches: list[str] = field(default_factory=list)
     stalled: str | None = None
@@ -80,6 +81,8 @@ class BotTable:
         self.policy: Policy = policy or (lambda candidates: candidates)
         self.seat_order: SeatOrder = seat_order or (lambda seats: seats)
         self.after_step = after_step
+        self.pre_state: GameState | None = None
+        self.attempt: Action | None = None
         self.clock = [1_000_000.0]
         self.app = create_app(
             registry=registry, store=EventStore(":memory:"), now=lambda: self.clock[0]
@@ -94,7 +97,8 @@ class BotTable:
             | ({"difficulty": "EASY"} if c == "BOT" else {})
             for f, c in zip(factions, seat_controls, strict=True)
         ]
-        body: dict[str, Any] = {"players": players}
+        # The seed also drives setup (objectives, decks, secret deal), so a seed reproduces a game.
+        body: dict[str, Any] = {"players": players, "seed": seed}
         if map_string is not None:
             body["map_string"] = map_string
         resp = self.client.post("/game/new", json=body)
@@ -134,6 +138,10 @@ class BotTable:
         """Jeden ruch pierwszego gracza (kolejność miejsc), który ma coś do zrobienia."""
         state = self.state
         ctx = self.ctx()
+        # The state this step starts from and the action under attempt: when a step raises or an
+        # invariant fails afterwards, the failure bundle holds a one-step repro (H9).
+        self.pre_state = state
+        self.attempt = None
         for pid in self.seat_order(list(state.seating_order)):
             candidates = legal_actions(observe(state, ctx, pid), ctx, reactions=self.reactions)
             if candidates:
@@ -141,11 +149,17 @@ class BotTable:
                 default = candidates[0]
                 candidates = self.policy(candidates)
             for action in candidates:
+                self.attempt = action
                 try:
                     expected = apply_and_settle(state, ctx, action)
                 except (ValueError, ActorError) as exc:
                     if action is default:
                         report.first_rejected[action.kind] += 1
+                        if len(report.first_rejected_examples) < 10:
+                            report.first_rejected_examples.append(
+                                f"round {state.round_number} {state.phase.value}: "
+                                f"{action.model_dump(mode='json')} -> {exc}"
+                            )
                     report.rejections.append(f"{action.kind}: {exc}")
                     continue
                 resp = self._post(action)

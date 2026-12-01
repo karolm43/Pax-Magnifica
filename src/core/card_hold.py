@@ -405,6 +405,30 @@ def resolve(state: GameState, registry: StaticDataRegistry) -> GameState:
     return new_state
 
 
+HELD_BLOCK_MESSAGE = (
+    "A played card is waiting for a possible Sabotage - wait until the window closes."
+)
+
+
+def resolve_expired_or_block(
+    state: GameState, registry: StaticDataRegistry, now: float
+) -> GameState:
+    """The hold-play gate before a player action that is not an action-card route (RULES.md 53.6).
+
+    No window: the state unchanged. Window expired (fixed length, 54.11): its card resolves and
+    the new state is returned. Window still open: the action is refused.
+
+    Raises:
+        ValueError: A played card is still waiting for a possible Sabotage (HTTP 422).
+    """
+    held = state.held_play
+    if held is None:
+        return state
+    if not expired(held, now):
+        raise ValueError(HELD_BLOCK_MESSAGE)
+    return resolve(state, registry)
+
+
 def cancel_in_place(state: GameState) -> None:
     """Anuluje czekającą kartę (Sabotage): idzie na odrzucone, efekt się nie wykonuje (mutuje).
 

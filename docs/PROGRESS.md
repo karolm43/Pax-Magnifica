@@ -592,3 +592,31 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
 - Skipped (out of this area / other agents): immutable `HexGrid` per `current_seq` (needs
   `core/hex_grid.py`), atomic multi-commit in `EventStore`, `/game/new` + `/setup/player` grid
   reorder (tied to the grid work), the ~20 `_commit` helper copies.
+
+## Audit H9 + bot/fuzzer mediums - seeded, stricter fuzzer (2026-12-01)
+
+- `NewGameRequest.seed` (optional): `/game/new` draws map, factions, objectives and the secret
+  deal from `random.Random(seed)`; `BotTable` passes its seed, so a seed reproduces setup AND play
+  (`test_a_seed_reproduces_the_whole_game`, `test_seed_alone_reproduces_the_start`).
+- Fuzzer: `GameResult` keeps `params` (arguments as passed) and `resolved` (rounds, VP target,
+  Custodians, seat control); `run_game(rounds=0)` raises (it used to be stored as 0, so corpus
+  replays ended instantly as OK); corpus entries keep the resolved round count + replay arguments.
+  Rejection stats (`first_rejected`, examples, total) are reported, `--max-first-rejected N` gates
+  them and the pytest smoke asserts none. `--replay-file BUNDLE.json`; bundles now hold
+  `pre_state`, `attempt`, `start_state`, `params`, `resolved`.
+- New invariants: lost action cards (Salvage Yard purges excepted), plastic supply limits, VP
+  recomputed from recorded sources, `project_strict` leaks (differential baseline, so ids shared
+  with other namespaces do not false-positive). Clean over 14 games / 6859 steps with `--illegal`.
+- Generator fixes found by the stats: default `tactical_end` while a space combat is mandatory;
+  directed hits (Anti-Fighter Barrage) spent on another unit's Sustain Damage. ONE hit planner now
+  (`legal_tactical.loss_plans`, shared by combat, Space Cannon, bombardment, planet defense).
+- Agenda candidates: no abstain when a vote is forced, no 8-outcome cap, Executive Order trade
+  goods (`AgendaVote.trade_goods`). Offer/card variants vary EVERY choice input (spread over the
+  option list) plus number maxima.
+- Held-play gate rule moved to `core/card_hold.resolve_expired_or_block` (engine keeps only the
+  kind allowlist). `test_layer_guard`: forbids `board_edit`, `datetime`, `uuid`, `os`, unseeded
+  `random.Random()` and module-level `random.*`.
+- Open (core, not fixed): `action_cards.playability` marks `coup` playable while the referee says
+  "no open window for this card right now" (seed 21/mixed, round 3); the HTTP middleware
+  (`api/app.py::_block_during_held_play`) can adopt `resolve_expired_or_block` (app.py is another
+  area).

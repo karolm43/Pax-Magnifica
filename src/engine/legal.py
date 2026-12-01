@@ -222,7 +222,7 @@ def _offers(obs: Observation, pid: str) -> list[Action]:
 
 
 def offer_param_variants(inputs: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Answers of an offer form: the minimal one first, then every option of the first choice
+    """Answers of an offer form: the minimal one first, then variants of every choice input
     (``legal_tactical.param_variants``); ``research`` inputs as in ``_minimal_params``."""
     minimal = _minimal_params(inputs)
     result = [minimal]
@@ -292,47 +292,21 @@ def _assign_hits(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
     units = battle.assign_units(s, ctx.grid, ctx.registry, pid)
     required = battle.required_hits(s, ctx.grid, ctx.registry, pid)
     cancels = battle.sustain_cancels(s, pid)
-    # Wymagany cel trafień (Impulse Core, Devotion - RULES.md 62.10): te typy przyjmują pierwsze.
+    # Directed hits (Impulse Core, Devotion, AFB - RULES.md 62.10): ONE planner shared with Space
+    # Cannon, bombardment and planet defense (``legal_tactical.loss_plans``).
     combat = s.active_combat
-    targets = set((combat.hit_targets.get(pid) or {}).get("types", [])) if combat else set()
-    units = sorted(units, key=lambda u: (not u.shield, u.base_type not in targets))
-    candidates: list[Action] = []
-    for use_sustain in (True, False):
-        left = required
-        sustain: dict[str, int] = {}
-        destroy: dict[str, int] = {}
-        destroy_damaged: dict[str, int] = {}
-        for unit in units:
-            if left <= 0:
-                break
-            if (use_sustain or unit.shield) and unit.sustainable > 0 and (
-                unit.sustain or unit.champion_sustain
-            ):
-                uses = min(unit.sustainable, -(-left // cancels))
-                sustain[unit.base_type] = uses
-                left -= uses * cancels
-        # Najgorszy próg trafienia (wyższa liczba) ginie pierwszy.
-        for unit in sorted(units, key=lambda u: (u.base_type not in targets, -u.hits_on)):
-            if left <= 0:
-                break
-            if unit.shield:
-                continue
-            damaged = unit.damaged + sustain.get(unit.base_type, 0)
-            healthy = unit.count - damaged
-            take = min(healthy, left)
-            if take:
-                destroy[unit.base_type] = take
-                left -= take
-            take = min(damaged, left)
-            if take:
-                destroy_damaged[unit.base_type] = take
-                left -= take
-        candidates.append(
-            act.BattleAssign(
-                player_id=pid, sustain=sustain, destroy=destroy, destroy_damaged=destroy_damaged
-            )
+    target = (combat.hit_targets.get(pid) or {}) if combat else {}
+    count = target.get("count")
+    plans = lt.loss_plans(
+        units, required, cancels, set(target.get("types", [])),
+        int(count) if count is not None else None,
+    )
+    return [
+        act.BattleAssign(
+            player_id=pid, sustain=sustain, destroy=destroy, destroy_damaged=destroy_damaged
         )
-    return candidates
+        for sustain, destroy, destroy_damaged in plans
+    ]
 
 
 # --- Karta strategii: kroki primary (minimalny wybór) -----------------------------------------
@@ -506,14 +480,13 @@ def _status_phase(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
     return []
 
 
-_MAX_VOTE_OUTCOMES = 8
-
-
 def _votes(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
-    """Abstain first (unless an effect forces a vote), then votes for up to ``_MAX_VOTE_OUTCOMES``
-    outcomes: all ready voting planets, the single strongest one, Predictive Intelligence on top
-    (``agenda_phase.voting_planets`` / ``single_vote`` / ``predictive_ready``; the referee checks
-    the rest - e.g. zero votes)."""
+    """Abstain first, then votes for EVERY outcome with each spend variant (all ready voting
+    planets, the single strongest one, Predictive Intelligence on top, Executive Order trade
+    goods; ``agenda_phase.voting_planets`` / ``single_vote`` / ``predictive_ready`` /
+    ``trade_goods_as_votes``). Never a candidate core always refuses: no abstaining when an
+    effect forces a vote (Genetic Recombination), no spend that adds up to zero votes. The
+    referee still checks the rest (hook-added votes are not modelled)."""
     agenda = s.agenda
     assert agenda is not None
     required = agenda_phase.required_outcomes(s, pid)
@@ -523,24 +496,34 @@ def _votes(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
         for row in agenda_phase.voting_planets(s, ctx.registry, pid)
         if not row["exhausted"]
     ]
+    tg = agenda_phase.trade_goods_as_votes(s, pid)
+    spends: list[tuple[list[str], bool, int]]
     if agenda_phase.single_vote(s, pid):  # Representative Government: exactly 1 vote
-        spends: list[tuple[list[str], bool]] = [([], False)]
+        spends = [([], False, 0)]
     else:
         spends = []
         if ready:
-            spends.append((ready, False))
+            spends.append((ready, False, 0))
             if len(ready) > 1:
-                spends.append((ready[:1], False))
+                spends.append((ready[:1], False, 0))
         if agenda_phase.predictive_ready(s, pid):
             # Predictive Intelligence adds 3 votes, so this one is legal without planets.
-            spends.append((ready, True))
+            spends.append((ready, True, 0))
+        if tg > 0:
+            # Executive Order (RULES.md 62.25): trade goods count as votes, alone or on top.
+            spends.append(([], False, tg))
+            if ready:
+                spends.append((ready, False, tg))
     votes: list[Action] = [
-        act.AgendaVote(player_id=pid, outcome=o, planets=list(planets), use_predictive=pi)
-        for o in outcomes[:_MAX_VOTE_OUTCOMES]
-        for planets, pi in spends
+        act.AgendaVote(
+            player_id=pid, outcome=o, planets=list(planets), use_predictive=pi, trade_goods=goods
+        )
+        for o in outcomes
+        for planets, pi, goods in spends
     ]
-    abstain: list[Action] = [act.AgendaAbstain(player_id=pid)]
-    return [*votes, *abstain] if required else [*abstain, *votes]
+    if required:
+        return votes
+    return [act.AgendaAbstain(player_id=pid), *votes]
 
 
 def _agenda_phase(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
