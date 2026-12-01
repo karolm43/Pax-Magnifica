@@ -9,6 +9,8 @@ import { RulesText } from "@/domains/player/components/PlayerTab/board/RulesText
 import { ESCAPE_PRIORITY, useEscapeLayer, WindowControls } from "@/ds";
 import styles from "./DecisionFrame.module.css";
 import { DECISION_ZONE } from "@/hooks/useDecisionZone";
+import { useAppStore } from "@/state/appStore";
+import { focusFirstPickTarget } from "@/domains/map/components/layers/PickTargetsLayer";
 
 /**
  * Standard widths of every decision box (DecisionCenter cards, decision modals, prompt dock).
@@ -130,6 +132,8 @@ export function DecisionFrame({
   const [showText, setShowText] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
   const [collapsed, setCollapsed] = useState(collapsible);
+  // While a map pick is active the keyboard path (PickTargetsLayer) is one click away.
+  const mapPickActive = useAppStore((s) => s.mapPick !== null) && !embedded;
   const textId = useId();
   // Skróty czytają najnowszy stan bez ponownego podpinania nasłuchu.
   const latest = useRef({ onUse, canUse, onSkip, busy });
@@ -315,6 +319,16 @@ export function DecisionFrame({
 
       {hasActions && (
         <footer className={styles.actions}>
+          {mapPickActive && (
+            <button
+              type="button"
+              className={styles.skip}
+              onClick={() => focusFirstPickTarget()}
+              title="Keyboard: jump to the first map target, then use the arrow keys and Enter"
+            >
+              Focus map targets
+            </button>
+          )}
           {onNeverAsk && (
             <button
               type="button"

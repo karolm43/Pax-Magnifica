@@ -12,6 +12,7 @@ import { MapUnitTransitionLayer } from "../layers/MapUnitTransitionLayer";
 import { EffectMoveLayer, FlightPlanLayer, MoveRouteLayer } from "../layers/MoveRouteLayer";
 import { MoveUnitPicker } from "@/domains/movement/MoveUnitPicker";
 import { WormholeLinkLayer } from "../layers/WormholeLinkLayer";
+import { PickTargetsLayer } from "../layers/PickTargetsLayer";
 import { HeroBoardFxLayer } from "../layers/HeroBoardFxLayer";
 import { BoardEffectsZone, BoardLawsZone } from "@/domains/effects/BoardEffectsZone";
 import { isMobileDevice } from "@/utils/isTouchDevice";
@@ -65,6 +66,8 @@ export function MapRenderLayer({
           onPlanetMouseEnter={onPlanetMouseEnter}
           onPlanetMouseLeave={onPlanetMouseLeave}
         />
+        {/* Keyboard path for planet/system picks (audit H6). */}
+        <PickTargetsLayer tiles={tilesList} />
         <WormholeLinkLayer tiles={tilesList} contentSize={contentSize} />
         <FlightPlanLayer tiles={tilesList} contentSize={contentSize} />
         <MoveRouteLayer tiles={tilesList} contentSize={contentSize} />

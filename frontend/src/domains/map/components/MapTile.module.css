@@ -34,6 +34,11 @@
   pointer-events: none;
 }
 
+/* Keyboard focus on a pick target (PickTargetsLayer sets the attribute on the tile). */
+.mapTile[data-kb-focus] {
+  filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 16px #fff);
+}
+
 .tile {
   /*
    * Tile PNGs are rectangular even though the visible systems are hexes.
