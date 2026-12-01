@@ -38,6 +38,24 @@ Older, completed blocks (Phase 1 → B17 Nekro, 2026-11-28) are in `PROGRESS_ARC
 > Full history of completed blocks with details: `PROGRESS_ARCHIWUM.md`.
 
 
+## Agenda sweep: all 50 agendas reveal, vote and resolve (2026-12-01)
+
+- New `tests/test_agendas_smoke.py`: one rich four-player agenda state (home + non-home planets
+  of every trait, laws in play, generic techs, scored secrets, action cards, units, demo grid),
+  then for every card of the active agenda deck: reveal (COUNTED pause included), every player
+  votes for each tested outcome, the speaker breaks a tie, `confirm_outcome` resolves it.
+- Outcomes per agenda: all for For/Against laws, player elections, laws, strategy cards, secrets
+  and objectives; first/middle/last for long planet lists. Checks: resolved outcome, JSON
+  round-trip, `check_invariants`, VP recomputation, plastic supply, command-token conservation,
+  input immutability. Report: `.pytest_cache/agendy_smoke.md`.
+- Result (51 tests, 3.5 s): 50/50 agendas, 138 outcome cases, 0 FAIL/CRASH. 75 cases fire a
+  resolution-time hook; 63 are `OK_PASSIVE` - a passive law (Minister of Commerce) or an optional
+  owner effect (Committee Formation, Research Grant Reallocation) that needs its own trigger/offer.
+- This is a smoke, not a correctness oracle for a passive law's later effect (those stay in the
+  targeted/rulings tests): it proves every agenda can be revealed, voted and resolved without
+  crashes, state loss or invariant breaks.
+
+
 ## Fuzzer parity: presence after the action, legal rider defaults (2026-12-01)
 
 - `apply_and_settle` recorded "I'm back" presence BEFORE the action, while the HTTP middleware
