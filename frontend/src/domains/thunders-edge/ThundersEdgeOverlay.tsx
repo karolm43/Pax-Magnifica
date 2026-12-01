@@ -8,6 +8,7 @@ import { PromptDock } from "@/domains/strategy/PromptDock";
 import { Hint } from "@/domains/strategy/PromptParts";
 import { useMapPick } from "@/domains/strategy/mapPick";
 import { usePlayerLook } from "@/domains/invasion/invasionUi";
+import { useCanActAs } from "@/domains/network/useNetworkMe";
 import {
   useThundersEdge,
   useThundersEdgeActions,
@@ -153,11 +154,18 @@ export function ThundersEdgeOverlay() {
   const signal = gameState?.thundersEdge;
   const active = Boolean(signal && (signal.pendingIngress || signal.pendingPlacement));
   const { data: view } = useThundersEdge(active);
+  // Each dock (and its map highlight) belongs to one deciding player; watchers get the
+  // "Waiting for X" status from `TurnStatusChip` instead.
+  const canActAs = useCanActAs();
 
   return (
     <>
-      {active && view && view.pendingIngress.length > 0 && <IngressDock view={view} />}
-      {active && view && view.placementPlayer !== null && <PlacementDock view={view} />}
+      {active && view && view.pendingIngress.length > 0 && canActAs(view.fractureEnteredBy) && (
+        <IngressDock view={view} />
+      )}
+      {active && view && view.placementPlayer !== null && canActAs(view.placementPlayer) && (
+        <PlacementDock view={view} />
+      )}
     </>
   );
 }

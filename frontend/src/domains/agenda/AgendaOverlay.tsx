@@ -22,7 +22,7 @@ import { lookupCardLore } from "@/entities/lore/lookupLore";
 import { useGameState } from "@/api/useGameState";
 import { usePlayerData } from "@/api/usePlayerData";
 import { useActivityFeed, useBoardEditor } from "@/api/useBoardEditor";
-import { useNetworkMe } from "@/domains/network/useNetworkMe";
+import { useCanActAs, useNetworkMe } from "@/domains/network/useNetworkMe";
 import { humanHandOwners } from "@/domains/offers/handReactions";
 import { AgendaPassButtons } from "./AgendaPassButtons";
 import { outcomeLabel } from "./outcomeLabel";
@@ -846,6 +846,7 @@ function Ballot({
   run: (fn: () => Promise<void>) => void;
 }) {
   const api = useBoardEditor();
+  const canActAs = useCanActAs();
   const [picked, setPicked] = useState<string[]>([]);
   const [usePredictive, setUsePredictive] = useState(false);
   // Executive Order (RULES.md 62.25): trade goods spent as votes by the acting speaker.
@@ -882,6 +883,14 @@ function Ballot({
   }, [required, onSelect]);
 
   const speakerLook = lookOf(speaker);
+  // The Council is a shared table: everyone sees it, but only the deciding player gets the
+  // controls of the current step; the others see whom the table is waiting for.
+  const speakerMine = canActAs(speaker);
+  const waiting = (id: string, what: string) => (
+    <p className={styles.note} role="status">
+      Waiting for <b>{lookOf(id).name}</b> {what}.
+    </p>
+  );
   const head = (
     <div className={styles.ballotHead} style={{ "--seat-rgb": speakerLook.rgb } as CSSProperties}>
       <IconCrown size={15} aria-hidden="true" />{" "}
@@ -899,14 +908,18 @@ function Ballot({
           {agenda.deckSeeded ? "" : " (deck not shuffled yet)"}, {agenda.discardSize} discarded,{" "}
           {Object.keys(agenda.lawsInPlay).length} laws in play.
         </p>
-        <button
-          type="button"
-          className={styles.primaryBtn}
-          disabled={busy}
-          onClick={() => run(() => api.agendaReveal(speaker))}
-        >
-          <IconSparkles size={16} aria-hidden="true" /> Reveal agenda {agenda.agendaNumber}
-        </button>
+        {speakerMine ? (
+          <button
+            type="button"
+            className={styles.primaryBtn}
+            disabled={busy}
+            onClick={() => run(() => api.agendaReveal(speaker))}
+          >
+            <IconSparkles size={16} aria-hidden="true" /> Reveal agenda {agenda.agendaNumber}
+          </button>
+        ) : (
+          waiting(speaker, "to reveal the agenda")
+        )}
       </>
     );
   }
@@ -915,14 +928,27 @@ function Ballot({
     return (
       <>
         {head}
-        <button
-          type="button"
-          className={styles.primaryBtn}
-          disabled={busy}
-          onClick={() => run(() => api.agendaDiscard(speaker))}
-        >
-          Discard and reveal another
-        </button>
+        {speakerMine ? (
+          <button
+            type="button"
+            className={styles.primaryBtn}
+            disabled={busy}
+            onClick={() => run(() => api.agendaDiscard(speaker))}
+          >
+            Discard and reveal another
+          </button>
+        ) : (
+          waiting(speaker, "to discard the agenda")
+        )}
+      </>
+    );
+  }
+
+  if (agenda.step === "VOTE" && voterId && voter && !canActAs(voterId)) {
+    return (
+      <>
+        {head}
+        {waiting(voterId, "to vote")}
       </>
     );
   }
@@ -1103,10 +1129,11 @@ function Ballot({
             : "No votes were cast."}{" "}
           The speaker decides which outcome resolves. This is not a vote.
         </p>
-        {agenda.kind !== "manual" ? (
+        {!speakerMine ? waiting(speaker, "to break the tie") : null}
+        {speakerMine && agenda.kind !== "manual" ? (
           <p className={styles.hint}>Click the winning outcome on the podium.</p>
         ) : null}
-        {agenda.kind === "manual" ? (
+        {speakerMine && agenda.kind === "manual" ? (
           <>
             <p className={styles.hint}>
               Describe (or pick) the outcome on the podium, then confirm.
@@ -1137,14 +1164,18 @@ function Ballot({
           Players may still play action cards that react to this moment: drag them from your hand.
           When everyone is done, the speaker confirms and the outcome is resolved.
         </p>
-        <button
-          type="button"
-          className={styles.primaryBtn}
-          disabled={busy}
-          onClick={() => run(() => api.agendaConfirm(speaker))}
-        >
-          Resolve the outcome <IconChevronsRight size={16} aria-hidden="true" />
-        </button>
+        {speakerMine ? (
+          <button
+            type="button"
+            className={styles.primaryBtn}
+            disabled={busy}
+            onClick={() => run(() => api.agendaConfirm(speaker))}
+          >
+            Resolve the outcome <IconChevronsRight size={16} aria-hidden="true" />
+          </button>
+        ) : (
+          waiting(speaker, "to resolve the outcome")
+        )}
       </>
     );
   }
@@ -1163,7 +1194,9 @@ function Ballot({
           <b>{outcomeLabel(agenda, agenda.resolvedOutcome ?? "", lookOf)}</b>
           {agenda.decidedBySpeaker ? <small>chosen by the speaker</small> : null}
         </div>
-        {choice && chooserLook ? (
+        {choice && chooserLook && !canActAs(choice.player) ? (
+          waiting(choice.player, "to order their riders")
+        ) : choice && chooserLook ? (
           <div className={styles.riderOrder} role="group" aria-label="Resolve riders in order">
             <p className={styles.note}>
               <b>{chooserLook.name}</b> predicted {choice.cards.length} riders correctly: pick the
@@ -1191,21 +1224,25 @@ function Ballot({
             done. Laws with a For or Elect outcome stay in play; everything else is discarded.
           </p>
         )}
-        <button
-          type="button"
-          className={styles.primaryBtn}
-          disabled={busy || choice != null}
-          onClick={() => run(() => api.agendaContinue(speaker))}
-        >
-          {agenda.revoteLaw
-            ? `Vote on ${getAgenda(agenda.revoteLaw)?.name ?? prettifyId(agenda.revoteLaw)}`
-            : agenda.executive
-              ? "Back to the action phase"
-              : last
-                ? "Ready planets and finish"
-                : "Next agenda"}
-          <IconChevronsRight size={16} aria-hidden="true" />
-        </button>
+        {speakerMine ? (
+          <button
+            type="button"
+            className={styles.primaryBtn}
+            disabled={busy || choice != null}
+            onClick={() => run(() => api.agendaContinue(speaker))}
+          >
+            {agenda.revoteLaw
+              ? `Vote on ${getAgenda(agenda.revoteLaw)?.name ?? prettifyId(agenda.revoteLaw)}`
+              : agenda.executive
+                ? "Back to the action phase"
+                : last
+                  ? "Ready planets and finish"
+                  : "Next agenda"}
+            <IconChevronsRight size={16} aria-hidden="true" />
+          </button>
+        ) : choice == null ? (
+          waiting(speaker, "to continue")
+        ) : null}
       </>
     );
   }
@@ -1217,14 +1254,18 @@ function Ballot({
         Both agendas are resolved and every planet has been readied. The speaker ends the phase and
         a new round begins with the strategy phase.
       </p>
-      <button
-        type="button"
-        className={styles.primaryBtn}
-        disabled={busy || !canAdvance}
-        onClick={() => run(() => api.nextPhase())}
-      >
-        End agenda phase <IconChevronsRight size={16} aria-hidden="true" />
-      </button>
+      {speakerMine ? (
+        <button
+          type="button"
+          className={styles.primaryBtn}
+          disabled={busy || !canAdvance}
+          onClick={() => run(() => api.nextPhase())}
+        >
+          End agenda phase <IconChevronsRight size={16} aria-hidden="true" />
+        </button>
+      ) : (
+        waiting(speaker, "to end the agenda phase")
+      )}
     </>
   );
 }
@@ -1282,11 +1323,17 @@ function CouncilWindow({
   };
   // Remis (U4): speaker rozstrzyga KLIKIEM wyniku na podium (bez osobnej listy przycisków).
   const tiebreakClick = agenda.step === "TIEBREAK" && agenda.kind !== "manual";
+  // Only the voter (VOTE) or the speaker (TIEBREAK) picks on the podium / map; the other
+  // seats only watch, so their podium stays inert and no map highlight is offered to them.
+  const canActAs = useCanActAs();
   const canPick =
     !busy &&
-    ((agenda.step === "VOTE" && agenda.currentVoter != null && !agenda.unresolvable) ||
-      (agenda.step === "TIEBREAK" && agenda.kind === "manual") ||
-      tiebreakClick);
+    ((agenda.step === "VOTE" &&
+      agenda.currentVoter != null &&
+      !agenda.unresolvable &&
+      canActAs(agenda.currentVoter)) ||
+      (agenda.step === "TIEBREAK" && agenda.kind === "manual" && canActAs(agenda.speakerId)) ||
+      (tiebreakClick && canActAs(agenda.speakerId)));
   const pickOutcome = (outcome: string) => {
     if (tiebreakClick) run(() => api.agendaDecide(agenda.speakerId ?? "", outcome));
     else setSelected(outcome);

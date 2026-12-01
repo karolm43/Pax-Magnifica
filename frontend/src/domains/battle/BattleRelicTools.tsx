@@ -143,16 +143,19 @@ export function BattleRelicTools({
   view,
   nameOf,
   busy,
+  canDecide = () => true,
 }: {
   view: BattleView;
   nameOf: (key: string) => string;
   busy: boolean;
+  /** Whether this client acts for the side (network game: only its own tools are shown). */
+  canDecide?: (side: string) => boolean;
 }) {
   const { battleRelicReroll, battleRelicAdjust } = useBoardEditor();
   const thalnos = useDicePicker();
   const [working, setWorking] = useState(false);
-  const tools = view.relicTools ?? [];
-  const abilities = view.abilityTools ?? [];
+  const tools = (view.relicTools ?? []).filter((t) => canDecide(t.faction));
+  const abilities = (view.abilityTools ?? []).filter((t) => canDecide(t.faction));
   if (view.step !== "ASSIGN" || (tools.length === 0 && abilities.length === 0)) return null;
 
   const rerollers = tools.filter((t) => t.tool === "reroll").map((t) => t.faction);

@@ -1,7 +1,7 @@
 ---
 description: Communication agent. Writes docs/PROGRESS.md entries, English commit messages, English docstrings and comments, PL↔EN translations and PR descriptions. Never changes executable logic.
 mode: subagent
-model: claude-agent/sonnet#medium
+model: opencode-go/deepseek-v4.1-flash#low
 color: "#f0c07c"
 permissions:
   - action: edit

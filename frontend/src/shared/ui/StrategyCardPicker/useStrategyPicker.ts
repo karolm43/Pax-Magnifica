@@ -37,6 +37,11 @@ export type StrategyPicker = {
   pickerPlayer: PlayerData | undefined;
   /** ``discordId`` the pick is sent for (``null`` when no picker is up). */
   pickerId: string | null;
+  /**
+   * This client picks for ``pickerId`` (network game: only the picker's own seat; local mode
+   * or a host without a seat: always). Watchers see the table but cannot pick for others.
+   */
+  mayPick: boolean;
   speakerPlayer: PlayerData | undefined;
   /** Cards per player (``null`` when unknown — 3..8 players expected). */
   pickCount: number | null;
@@ -100,6 +105,7 @@ export function useStrategyPicker(): StrategyPicker {
     ? players.find((p) => p.color === pickerColor)
     : undefined;
   const pickerId = pickerPlayer?.discordId ?? null;
+  const mayPick = pickerId !== null && canActAs(pickerId);
 
   const speakerColor = gameState?.speaker ?? null;
   const speakerPlayer = speakerColor
@@ -136,7 +142,7 @@ export function useStrategyPicker(): StrategyPicker {
     : [];
 
   const pick = (initiative: number) => {
-    if (pickerId === null || busy) return;
+    if (pickerId === null || !mayPick || busy) return;
     void run(() =>
       pickStrategyCard(pickerId, initiative, recipient ?? undefined),
     );
@@ -150,6 +156,7 @@ export function useStrategyPicker(): StrategyPicker {
     players,
     pickerPlayer,
     pickerId,
+    mayPick,
     speakerPlayer,
     pickCount,
     allPicked,

@@ -251,6 +251,7 @@ export function BattleCenter({
   afbEditable = () => true,
   onRoll,
   rollEditable = () => true,
+  canDecide = () => true,
   onAuto,
   onClearMarks,
   canSustainNow = false,
@@ -296,6 +297,11 @@ export function BattleCenter({
   onRoll: (side: string) => void;
   /** Czy ten klient może rzucić za stronę (gra sieciowa: tylko własną). */
   rollEditable?: (side: string) => boolean;
+  /**
+   * Whether this client decides for the side (network game: only its own). Announce, retreat
+   * and hit-assignment controls are shown only to that side; the other one sees a waiting note.
+   */
+  canDecide?: (side: string) => boolean;
   onAuto: () => void;
   onClearMarks: () => void;
   /** Exactly one shield marked, hits not directed: that ship sustains now (Direct Hit window). */
@@ -365,7 +371,7 @@ export function BattleCenter({
       )}
 
       {!view.resolving && (
-        <BattleRelicTools view={view} nameOf={nameOf} busy={busy} />
+        <BattleRelicTools view={view} nameOf={nameOf} busy={busy} canDecide={canDecide} />
       )}
 
       {view.resolving && (
@@ -472,6 +478,11 @@ export function BattleCenter({
             Can withdraw to:{" "}
             {announceOptions.map((o) => systemLabel(o.position)).join(", ")}
           </p>
+          {!canDecide(announcing) ? (
+            <p className={styles.rollWaiting} role="status">
+              Waiting for {nameOf(announcing)} to decide…
+            </p>
+          ) : (
           <div className={styles.retreatBtns}>
             <button
               type="button"
@@ -490,10 +501,19 @@ export function BattleCenter({
               <IconRun size={16} aria-hidden="true" /> Announce retreat
             </button>
           </div>
+          )}
         </div>
       )}
 
-      {step === "RETREAT" && retreater && (
+      {step === "RETREAT" && retreater && !canDecide(retreater) && (
+        <div className={styles.actionCard} data-retreat>
+          <p className={styles.rollWaiting} role="status">
+            Waiting for {nameOf(retreater)} to choose where to retreat…
+          </p>
+        </div>
+      )}
+
+      {step === "RETREAT" && retreater && canDecide(retreater) && (
         <RetreatCard
           key={`${retreater}:${view.round}`}
           name={nameOf(retreater)}
@@ -550,7 +570,15 @@ export function BattleCenter({
         </p>
       )}
 
-      {step === "ASSIGN" && assigning && (
+      {step === "ASSIGN" && assigning && !canDecide(assigning) && (
+        <div className={styles.actionCard} data-assign>
+          <p className={styles.rollWaiting} role="status">
+            Waiting for {nameOf(assigning)} to assign {required} hit{required === 1 ? "" : "s"}…
+          </p>
+        </div>
+      )}
+
+      {step === "ASSIGN" && assigning && canDecide(assigning) && (
         <div className={styles.actionCard} data-assign>
           <p>
             <b>{nameOf(assigning)}</b> covers <b>{required}</b> hit

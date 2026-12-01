@@ -1,18 +1,18 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "opencode-go/kimi-k3.1-pro",
+  "model": "opencode-go/deepseek-v4.1-flash#high",
   "agents": {
     "general": {
-      "model": "opencode-go/kimi-k3.1-pro#high"
+      "model": "opencode-go/deepseek-v4.1-flash#high"
     },
     "title": {
-      "model": "opencode-go/claude-haiku-5-5#low"
+      "model": "opencode-go/deepseek-v4.1-flash#low"
     },
     "summary": {
-      "model": "opencode-go/claude-haiku-5-5#low"
+      "model": "opencode-go/deepseek-v4.1-flash#low"
     },
     "compaction": {
-      "model": "opencode-go/claude-haiku-5-5#medium"
+      "model": "opencode-go/deepseek-v4.1-flash#high"
     }
   }
 }

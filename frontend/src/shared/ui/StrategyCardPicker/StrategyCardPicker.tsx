@@ -182,7 +182,7 @@ export function StrategyCardPicker({
         <PickingBanner picker={picker} />
       )}
 
-      {!collapsed && picker.needsRecipient && (
+      {!collapsed && picker.needsRecipient && picker.mayPick && (
         <RecipientRow picker={picker} />
       )}
 
@@ -460,7 +460,7 @@ function StrategyCardButton({
   const isPicked = card.picked_by != null;
   // Free card AND somebody is up to pick (R8.6). The click guard below is the
   // actual lock — the button keeps hover/focus so the tooltip still works.
-  const canPick = !isPicked && picker.pickerId !== null;
+  const canPick = !isPicked && picker.mayPick;
 
   const { rot, lift, scale } = fanGeometry(index, count, layout);
   const tooltipOpen = hovered === card.initiative;
