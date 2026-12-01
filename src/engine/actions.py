@@ -25,6 +25,7 @@ from src.core import (
     agenda_phase,
     battle,
     card_hold,
+    cooperative,
     fleet_pool,
     game_setup,
     hand_limit,
@@ -458,7 +459,45 @@ def apply_and_settle(state: GameState, ctx: EngineContext, action: Action) -> Ga
         if action.kind == "reaction_pause_release"
         else reaction_prefs.with_presence(state, action.player_id)
     )
+    present = _before_request(present, ctx, action)
     return step_settle.settle_step(
         apply_action(present, ctx, action), ctx.registry, ctx.now, step_label(action),
         before=present,
     )
+
+
+# Kinds whose HTTP route passes the hold-play gate (``api/app._held_allowed``: action-card/*).
+_HELD_ALLOWED_KINDS = frozenset({"held_pass", "held_release", "discard_excess", "action_card_play"})
+
+
+def _settled(after: GameState, before: GameState, ctx: EngineContext, label: str) -> GameState:
+    return step_settle.settle_step(after, ctx.registry, ctx.now, label, before=before)
+
+
+def _before_request(state: GameState, ctx: EngineContext, action: Action) -> GameState:
+    """What the HTTP middleware commits before ANY player POST, in the same order (RULES.md 65.1).
+
+    1. An expired reaction pause is released (54.10-54.11) - except by its own release route;
+       unanswered boost requests lapse (54.15).
+    2. An expired hold-play window resolves (53.6); while it is still open, only the action-card
+       routes go through - any other action is rejected (HTTP 422).
+    Each middleware commit is settled like a step of its own (``StateService.replace_state``).
+    """
+    if action.kind != "reaction_pause_release":
+        pause = state.reaction_pause
+        if pause is not None and reaction_pause.expired(pause, ctx.now):
+            state = _settled(
+                reaction_pause.release(state, ctx.now), state, ctx, "reaction-pause:release"
+            )
+        lapsed = cooperative.expire(state, ctx.now)
+        if lapsed is not state:
+            state = _settled(lapsed, state, ctx, "boost:expire")
+    if action.kind not in _HELD_ALLOWED_KINDS and state.held_play is not None:
+        if not card_hold.expired(state.held_play, ctx.now):
+            raise ValueError(
+                "A played card is waiting for a possible Sabotage - wait until the window closes."
+            )
+        state = _settled(
+            card_hold.resolve(state, ctx.registry), state, ctx, "action-card:held-release"
+        )
+    return state

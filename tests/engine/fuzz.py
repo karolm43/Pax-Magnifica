@@ -1,27 +1,34 @@
-"""Fuzzer partii botów: setki losowych gier przez prawdziwe API, szukanie wysypek (plan B4/B5).
+"""Bot game fuzzer: hundreds of random games through the real API, hunting for crashes (B4/B5).
 
-Każda partia: losowe frakcje (3-6 graczy z puli grywalnych), losowe ziarno, bot losowy (kandydaci
-``legal_actions`` w losowej kolejności, losowa kolejność pytanych graczy - jak w sieci). Po KAŻDEJ
-przyjętej akcji sprawdzamy:
+Every game: random factions (3-6 from the playable pool), random seed, random bot (``legal_actions``
+candidates in the scenario policy's order, random order of the players asked - like the network).
+After EVERY accepted action we check:
 
-- zgodność katalog vs HTTP (sterownik ``BotTable``),
-- niezmienniki stanu (``check_invariants``),
-- czy stan przechodzi przez JSON bez zmian (to samo, co zapis/odczyt i wysyłka do UI),
-- czy dokument web-data, który czyta front, buduje się dla każdego gracza (HTTP 200).
+- the action catalog against HTTP (the ``BotTable`` driver),
+- state invariants (``check_invariants`` + ``Invariants``: command token conservation, no negative
+  units, a fleet pool excess only with an open window, action cards never multiply),
+- every ``--web-data-every`` steps: the JSON round-trip and the web-data document for every player,
+- with ``--illegal P``: with probability P we mutate a legal action (wrong actor, bad target, too
+  small a payment, negative numbers). When the ``core`` referee rejects it, HTTP must answer 403/422
+  and NOT change the state (and ``core`` must not mutate its input).
 
-Błąd = plik JSON w katalogu raportu: ziarno, frakcje, ostatnie akcje, traceback i migawka stanu
-(do odtworzenia przez ``BotTable.inject`` albo God-Mode).
+A failure = a JSON file in the report directory: seed, scenario, factions, last actions, traceback
+and a state snapshot (to replay with ``BotTable.inject`` or God-Mode).
 
-Uruchomienie ręczne (duża próba)::
+Scenarios (``--scenario``): ``mixed`` (default: bots and "humans", reaction cards, 50% agenda),
+``combat`` (aggressive policy: activations, movement, fights, invasions), ``agenda`` (Custodians
+removed, voting), ``cards`` (action cards and reactions, offers accepted), ``late`` (up to 10 VP /
+12 rounds), ``random`` (the old fuzzer: random, no reaction cards).
 
-    uv run python -m tests.engine.fuzz --games 300 --rounds 4
-    uv run python -m tests.engine.fuzz --replay 1234   # jedna partia z ziarna
+Manual runs (large sample)::
 
-Mały zestaw w pytest: ``tests/engine/test_fuzz_games.py``.
+    uv run python -m tests.engine.fuzz --games 300 --rounds 4 --web-data-every 10 --jobs 8
+    uv run python -m tests.engine.fuzz --games 10 --rounds 6 --require-kinds battle_roll,agenda_vote
+    uv run python -m tests.engine.fuzz --games 40 --coverage-gate   # every ACTION_KINDS or a reason
+    uv run python -m tests.engine.fuzz --replay 1234 --scenario combat   # one game from a seed
+    uv run python -m tests.engine.fuzz --corpus      # every seed from fuzz_seeds.json
 
-Zakres: cały generator ruchów - szkielet rundy (strategia, karty strategii, pas, status, agenda,
-okna) i B5: aktywacje, ruch z ładunkiem, produkcja, walka, Space Cannon, odwrót, inwazja,
-eksploracja, karty akcji. Domyślnie frakcje zrobione (``--all-factions`` = wszystkie grywalne).
+Small set in pytest: ``tests/engine/test_fuzz_games.py``.
 """
 
 from __future__ import annotations
@@ -33,29 +40,174 @@ import sys
 import time
 import traceback
 from collections import Counter, deque
+from collections.abc import Callable, Iterable
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from src.core import actor, faction_support
+from src.core import actor, faction_support, limits, reaction_prefs, timing
+from src.core.actor import ActorError
 from src.core.game_state import GameState, Phase
 from src.core.map_string import random_map_string
 from src.core.registry import StaticDataRegistry
-from src.engine.actions import Action
+from src.engine import actions as act
+from src.engine import actions_tactical as tac
+from src.engine.actions import ACTION_KINDS, Action, apply_and_settle
+from src.engine.legal import legal_actions
+from src.engine.observation import observe
 from tests.engine.driver import BotTable, Report
 
 _HISTORY = 30
+SEED_CORPUS = Path(__file__).with_name("fuzz_seeds.json")
+
+FUZZ_NOT_YET_COVERED: dict[str, str] = {
+    # Covered by targeted tests in ``test_actions_parity`` (God-Mode states, hand limit).
+    "setup_custodians": "setup runs before the first fuzzer step: /game/new places it right away",
+    "phase_step": "only a status phase without steps (God-Mode state) - test_actions_parity",
+    "round_next": "only an agenda without steps (God-Mode state) - test_actions_parity",
+    "discard_excess": "hand limit 7 is rarely exceeded in a few rounds - test_actions_parity",
+    # Manual openers of a step: core's ``auto_open_step`` opens it on ``TacticalNext``.
+    "battle_start": "combat opens on TacticalNext; the manual opener is for a blocked step",
+    "invasion_begin": "invasion opens on TacticalNext; the manual opener is for a blocked step",
+    "exploration_draw": "the first card is drawn automatically; the action is the manual fallback",
+    "exploration_choose": "needs several candidate cards (extra draw or a multi-trait planet)",
+    # Rare board situations - a targeted scenario (units on the board) has to force them.
+    "invasion_bombard": "needs BOMBARDMENT ships over a defended planet - rare in a random sample",
+    "invasion_bombard_assign": "as invasion_bombard",
+    "invasion_defense_fire": "needs a PDS on the invaded planet",
+    "invasion_defense_assign": "as invasion_defense_fire",
+    "invasion_defense_pass": "as invasion_defense_fire",
+    "invasion_custodians": "needs the Custodians token and a landing on Mecatol Rex",
+    "space_cannon_pass": "the shooter passes instead of firing - rare in a random sample",
+    "held_pass": "nobody holds Sabotage, so the hold-play window usually lapses (held_release)",
+}
+"""Kinds a random game practically never reaches - with a reason (``--coverage-gate``).
+
+Covered by targeted tests in ``test_actions_parity``; the rest needs a targeted board scenario.
+The list is meant to shrink."""
+
+
+# --- Scenariusze -----------------------------------------------------------------------------
+
+_COMBAT = frozenset({
+    "tactical_activate", "tactical_move", "tactical_produce", "battle_start", "battle_roll",
+    "battle_afb", "battle_assign", "battle_retreat", "space_cannon_fire", "space_cannon_assign",
+    "invasion_begin", "invasion_bombard", "invasion_commit", "invasion_defense_fire",
+    "invasion_custodians", "exploration_draw", "exploration_resolve",
+})
+_PASSIVE = frozenset({"turn_pass", "tactical_end", "space_cannon_pass", "invasion_defense_pass"})
+_AGENDA = frozenset({"agenda_vote", "invasion_custodians", "agenda_decide"})
+_CARDS = frozenset({"action_card_play", "offer_accept"})
+
+
+@dataclass(frozen=True)
+class Scenario:
+    """Game preset: length, Custodians, reaction cards, "humans", policy preferences."""
+
+    name: str
+    rounds: int = 4
+    until_vp: int | None = None
+    custodians_removed: float = 0.5  # probability that the token is removed (agenda phase)
+    reactions: bool = True
+    humans: float = 0.0  # probability that a seat has control_type HUMAN
+    favor: frozenset[str] = frozenset()  # kinds tried before others (with randomness)
+    disfavor: frozenset[str] = frozenset()  # kinds tried last (with randomness)
+
+
+SCENARIOS: dict[str, Scenario] = {
+    "random": Scenario("random", reactions=False),
+    "mixed": Scenario(
+        "mixed", humans=0.5, favor=_COMBAT | _AGENDA | _CARDS, disfavor=frozenset({"turn_pass"})
+    ),
+    "combat": Scenario("combat", rounds=6, favor=_COMBAT, disfavor=_PASSIVE),
+    "agenda": Scenario(
+        "agenda", custodians_removed=1.0, favor=_AGENDA | _COMBAT, disfavor=_PASSIVE
+    ),
+    "cards": Scenario("cards", favor=_CARDS | _COMBAT, disfavor=frozenset({"turn_pass"})),
+    "late": Scenario(
+        "late", rounds=12, until_vp=10, custodians_removed=1.0, favor=_COMBAT | _AGENDA | _CARDS,
+        disfavor=_PASSIVE,
+    ),
+}
+
+
+def _hostile(state: GameState, position: str, pid: str) -> bool:
+    """Whether a system holds another player's units or planets (a fight or an invasion target).
+
+    Test-side policy only (the fuzzer sees the full state; the bot itself never does)."""
+    system = state.systems.get(position)
+    if system is None:
+        return False
+    if any(owner != pid for owner in system.planet_owners.values() if owner):
+        return True
+    zones = [system.space_units, *system.planet_units.values()]
+    return any(
+        other != pid and any(n > 0 for n in units.values())
+        for zone in zones
+        for other, units in zone.items()
+    )
+
+
+def _aggression(state: GameState | None, a: Action) -> float:
+    """Extra weight for moves towards a fight: hostile activations, moves with cargo, landings on
+    planets of other players (1.0 = neutral, lower = tried earlier)."""
+    if state is None:
+        return 1.0
+    if isinstance(a, tac.TacticalActivate) and _hostile(state, a.position, a.player_id):
+        return 0.1
+    if isinstance(a, tac.TacticalMove) and a.cargo:
+        return 0.5
+    if isinstance(a, tac.InvasionCommit):
+        position = state.invasion.position if state.invasion is not None else None
+        system = state.systems.get(position or "")
+        if system is not None and any(
+            system.planet_owners.get(planet) not in (None, a.player_id) for planet in a.commits
+        ):
+            return 0.1
+    return 1.0
+
+
+def scenario_policy(
+    scenario: Scenario,
+    rng: random.Random,
+    state_of: Callable[[], GameState | None] = lambda: None,
+) -> Callable[[list[Action]], list[Action]]:
+    """Random order with weights: ``favor`` usually first, ``disfavor`` usually last; scenarios
+    that favor combat also prefer hostile targets (``_aggression``, needs ``state_of``)."""
+    aggressive = "tactical_activate" in scenario.favor
+
+    def weight(a: Action, state: GameState | None) -> float:
+        base = 1.0
+        if a.kind in scenario.favor:
+            base = 0.2
+        elif a.kind in scenario.disfavor:
+            base = 5.0
+        return base * (_aggression(state, a) if aggressive else 1.0)
+
+    def policy(candidates: list[Action]) -> list[Action]:
+        state = state_of() if aggressive else None
+        keyed = [(rng.random() * weight(a, state), i, a) for i, a in enumerate(candidates)]
+        return [a for _k, _i, a in sorted(keyed, key=lambda t: (t[0], t[1]))]
+
+    return policy
+
+
+# --- Wynik -----------------------------------------------------------------------------------
 
 
 @dataclass
 class GameResult:
-    """Wynik jednej partii fuzzera."""
+    """Result of one fuzzer game."""
 
     seed: int
     factions: list[str]
+    scenario: str = "mixed"
+    map_string: str | None = None
     steps: int = 0
     rounds: int = 0
     kinds: Counter[str] = field(default_factory=Counter)
+    illegal: Counter[str] = field(default_factory=Counter)
     failure: str | None = None
     failure_file: str | None = None
     seconds: float = 0.0
@@ -83,8 +235,16 @@ def sample_factions(
     return [rng.choice(families[family]) for family in chosen]
 
 
-def check_invariants(state: GameState) -> list[str]:
-    """Własności, które muszą zachodzić w KAŻDYM stanie gry (naruszenie = błąd silnika)."""
+# --- Niezmienniki ----------------------------------------------------------------------------
+
+
+def check_invariants(state: GameState, *, round_trip: bool = True) -> list[str]:
+    """Properties that must hold in EVERY game state (a violation = an engine bug).
+
+    Stateless: non-negative numbers, units, the active player, a fleet pool excess without a
+    window, the JSON round-trip (``round_trip``). Token and card conservation need the starting
+    state: ``Invariants``.
+    """
     problems: list[str] = []
     for pid, p in state.players.items():
         for name in (
@@ -105,89 +265,359 @@ def check_invariants(state: GameState) -> list[str]:
         problems.append("action phase without active player")
     if state.active_player_id is not None and state.active_player_id not in state.players:
         problems.append(f"active player {state.active_player_id!r} is not a player")
-    dumped = state.model_dump(mode="json")
-    again = GameState.model_validate(dumped).model_dump(mode="json")
-    if again != dumped:
-        diff = sorted(k for k in set(dumped) | set(again) if dumped.get(k) != again.get(k))
-        problems.append(f"JSON round-trip changes fields {diff}")
+    problems.extend(_unit_problems(state))
+    problems.extend(_fleet_pool_problems(state))
+    if round_trip:
+        dumped = state.model_dump(mode="json")
+        again = GameState.model_validate(dumped).model_dump(mode="json")
+        if again != dumped:
+            diff = sorted(k for k in set(dumped) | set(again) if dumped.get(k) != again.get(k))
+            problems.append(f"JSON round-trip changes fields {diff}")
     return problems
 
 
-class _Probe:
-    """Hook po kroku: niezmienniki + web-data dla każdego gracza; zapamiętuje historię akcji."""
+def _unit_problems(state: GameState) -> list[str]:
+    problems: list[str] = []
+    for position, system in state.systems.items():
+        zones = [("space", system.space_units)]
+        zones += [(planet, units) for planet, units in system.planet_units.items()]
+        for zone, by_player in zones:
+            for pid, units in by_player.items():
+                for bt, n in units.items():
+                    if not isinstance(n, int) or n < 0:
+                        problems.append(f"{position}/{zone}: {pid}.{bt} = {n!r}")
+        tokens = Counter(system.command_tokens)
+        doubled = sorted(pid for pid, n in tokens.items() if n > 1)
+        if doubled:
+            problems.append(f"{position}: more than one command token of {doubled}")
+    return problems
 
-    def __init__(self, table_ref: list[BotTable]) -> None:
+
+def _fleet_pool_problems(state: GameState) -> list[str]:
+    """A fleet pool excess must have an open window (``core/limits.enforce_limits`` after commit).
+
+    The same conditions as ``enforce_limits``: phases with limits, no status phase, no deferring
+    offers (we only check states without pending offers), the limit window is not open.
+    """
+    if state.setup is not None or state.status is not None or state.pending_offers:
+        return []
+    enforced = state.phase in (Phase.ACTION, Phase.AGENDA) or (
+        state.phase is Phase.STRATEGY and state.round_number > 1
+    )
+    if not enforced:
+        return []
+    window = state.pending_window
+    if window is not None and window.window_type in timing.LIMIT_WINDOWS:
+        return []
+    excess = limits.fleet_pool_excess(state)
+    if excess is None:
+        return []
+    position, players = excess
+    return [f"fleet pool excess in {position} for {players} without a FLEET_POOL window"]
+
+
+def command_token_totals(state: GameState) -> dict[str, int]:
+    """A player's command tokens everywhere: sheet + reinforcements + board + foreign fleet pool
+    (Edict)."""
+    totals: dict[str, int] = {}
+    # Status phase: tokens gained in "gain and redistribute" wait here until placed.
+    unassigned = state.status.unassigned_cc if state.status is not None else {}
+    for pid, p in state.players.items():
+        on_board = sum(1 for s in state.systems.values() if pid in s.command_tokens)
+        foreign = sum(o.foreign_fleet_tokens.count(pid) for o in state.players.values())
+        sheet = p.tactical_cc + p.fleet_cc + p.strategic_cc
+        totals[pid] = sheet + p.cc_reinf + on_board + foreign + unassigned.get(pid, 0)
+    return totals
+
+
+def action_card_counts(state: GameState) -> Counter[str]:
+    """Copies of every card id in the action card piles: deck, discard, hands, Data Skimmer and
+    the cards lying on legendary planet cards (Salvage Yard; other ids there are ignored by
+    ``Invariants``, which only compares ids present in the starting deck)."""
+    counts: Counter[str] = Counter(state.decks.action_card_deck)
+    counts.update(state.decks.action_card_discard)
+    for p in state.players.values():
+        counts.update(p.private.action_cards)
+        counts.update(p.skimmed_action_cards)
+    for cards in state.legendary_cards.values():
+        counts.update(cards)
+    return counts
+
+
+class Invariants:
+    """Invariants relative to the starting state: each player's command tokens are conserved
+    (counted from the start, not a hard-coded 16), and no action card exists in more copies than
+    at the start (cards may be purged, never duplicated)."""
+
+    def __init__(self, start: GameState) -> None:
+        self.tokens = command_token_totals(start)
+        self.cards = action_card_counts(start)
+
+    def check(self, state: GameState) -> list[str]:
+        problems: list[str] = []
+        for pid, total in command_token_totals(state).items():
+            if pid in self.tokens and total != self.tokens[pid]:
+                problems.append(f"{pid} command tokens {total} != {self.tokens[pid]} at start")
+        for card, n in action_card_counts(state).items():
+            start = self.cards.get(card, 0)
+            if start and n > start:
+                problems.append(f"action card {card} x{n} (start x{start})")
+        return problems
+
+
+# --- Nielegalne akcje ------------------------------------------------------------------------
+
+_BOGUS = "__fuzz_bogus__"
+_TARGET_FIELDS = (
+    "position", "from_position", "destination", "planet", "card_id", "offer_id",
+    "objective_id", "outcome", "target", "card", "option",
+)
+_REJECTED = frozenset({403, 422})
+
+
+def _mutants(action: Action, players: list[str]) -> list[tuple[str, Action]]:
+    """Mutations that are USUALLY illegal (the referee still decides: legal = skipped)."""
+    result: list[tuple[str, Action]] = []
+    others = [p for p in players if p != action.player_id]
+    if others:
+        result.append(("wrong_actor", action.model_copy(update={"player_id": others[0]})))
+    for name in _TARGET_FIELDS:
+        if isinstance(getattr(action, name, None), str):
+            result.append((f"bad_{name}", action.model_copy(update={name: _BOGUS})))
+    if isinstance(action, act.AgendaVote):
+        result.append(("bad_vote_planet", action.model_copy(update={"planets": [_BOGUS]})))
+    payload = getattr(action, "payload", None)
+    if isinstance(payload, dict) and ("trade_goods" in payload or "planets" in payload):
+        cheap = {**payload, "trade_goods": 0, "planets": []}
+        result.append(("underpay", action.model_copy(update={"payload": cheap})))
+    if isinstance(action, act.StatusRedistribute):
+        result.append(("negative_tokens", action.model_copy(update={"tactical": -1})))
+    for name in ("ships", "destroy", "sustain", "remove"):
+        units = getattr(action, name, None)
+        if isinstance(units, dict) and units:
+            bt = sorted(units)[0]
+            result.append((f"overcount_{name}", action.model_copy(update={name: {bt: 99}})))
+            result.append((f"negative_{name}", action.model_copy(update={name: {bt: -1}})))
+    if isinstance(action, tac.TacticalProduce) and action.orders:
+        big = tuple(o.model_copy(update={"count": 99}) for o in action.orders)
+        result.append(("overproduce", action.model_copy(update={"orders": big})))
+    return result
+
+
+def _paths(before: Any, after: Any, prefix: str = "", depth: int = 3) -> list[str]:
+    """Dotted paths where two JSON documents differ (at most ``depth`` levels, 8 paths)."""
+    if before == after:
+        return []
+    if depth == 0 or not isinstance(before, dict) or not isinstance(after, dict):
+        return [prefix or "<root>"]
+    result: list[str] = []
+    for key in sorted(set(before) | set(after), key=str):
+        result.extend(_paths(before.get(key), after.get(key), f"{prefix}{key}.", depth - 1))
+    return [p.rstrip(".") for p in result][:8]
+
+
+def probe_illegal(table: BotTable, rng: random.Random, stats: Counter[str]) -> list[str]:
+    """One illegal action attempt on the current state; returns violations (empty = OK)."""
+    state = table.state
+    ctx = table.ctx()
+    players = list(state.seating_order)
+    rng.shuffle(players)
+    # Only the player who has a move has candidates (active player, offer owner, window), so try
+    # the shuffled players instead of wasting the probe on a random one with nothing to do.
+    candidates: list[Action] = []
+    for pid in players:
+        candidates = legal_actions(observe(state, ctx, pid), ctx, reactions=table.reactions)
+        if candidates:
+            break
+    if not candidates:
+        stats["no_candidate"] += 1
+        return []
+    mutants = _mutants(rng.choice(candidates), players)
+    if not mutants:
+        stats["no_mutation"] += 1
+        return []
+    name, mutant = rng.choice(mutants)
+    before = state.model_dump(mode="json")
+    try:
+        apply_and_settle(state, ctx, mutant)
+    except (ValueError, ActorError):
+        pass
+    except Exception as exc:  # noqa: BLE001 - an illegal move must raise ValueError, not crash
+        return [f"illegal {name} ({mutant.kind}): core raised {type(exc).__name__}: {exc}"]
+    else:
+        stats["mutant_legal"] += 1
+        return []
+    if state.model_dump(mode="json") != before:
+        return [f"illegal {name} ({mutant.kind}): core mutated its input state"]
+    # "I'm back" (RULES.md 54.12 e): any POST of a human seat notes their presence, even a
+    # rejected one - that is the only change a rejected request may commit.
+    present = reaction_prefs.with_presence(state, mutant.player_id)
+    expected = present.model_dump(mode="json")
+    seq = table.app.state.ctx.service.current_seq()
+    resp = table._post(mutant)
+    problems: list[str] = []
+    if resp.status_code not in _REJECTED:
+        problems.append(
+            f"illegal {name} ({mutant.kind}): core rejected, HTTP {resp.status_code} "
+            f"{resp.text[:200]}"
+        )
+    after = table.state.model_dump(mode="json")
+    seq_moved = table.app.state.ctx.service.current_seq() != seq
+    if after != expected or (seq_moved and present is state):
+        before = expected
+        problems.append(
+            f"illegal {name} ({mutant.kind}): rejected request changed {_paths(before, after)}"
+        )
+    stats[f"rejected_{resp.status_code}"] += 1
+    stats[f"mutation_{name.split('_')[0]}"] += 1
+    return problems
+
+
+# --- Sonda po kroku --------------------------------------------------------------------------
+
+
+class _Probe:
+    """After-step hook: invariants (+ the round-trip and web-data every N steps), illegal probes."""
+
+    def __init__(
+        self,
+        table_ref: list[BotTable],
+        *,
+        heavy_every: int = 1,
+        illegal: float = 0.0,
+        rng: random.Random | None = None,
+    ) -> None:
         self.table_ref = table_ref
         self.history: deque[dict[str, Any]] = deque(maxlen=_HISTORY)
+        self.heavy_every = max(1, heavy_every)
+        self.illegal = illegal
+        self.rng = rng or random.Random(0)
+        self.steps = 0
+        self.invariants: Invariants | None = None
+        self.illegal_stats: Counter[str] = Counter()
+
+    def start(self, state: GameState) -> None:
+        self.invariants = Invariants(state)
 
     def __call__(self, action: Action) -> None:
         table = self.table_ref[0]
         self.history.append(action.model_dump(mode="json"))
+        self.steps += 1
+        heavy = self.steps % self.heavy_every == 0
         state = table.state
-        problems = check_invariants(state)
-        for pid in state.players:
-            resp = table.client.get(
-                "/api/public/game/fuzz/web-data", params={"viewing_player": pid}
-            )
-            if resp.status_code != 200:
-                problems.append(f"web-data[{pid}] HTTP {resp.status_code}: {resp.text[:300]}")
+        problems = check_invariants(state, round_trip=heavy)
+        if self.invariants is not None:
+            problems.extend(self.invariants.check(state))
+        if heavy:
+            for pid in state.players:
+                resp = table.client.get(
+                    "/api/public/game/fuzz/web-data", params={"viewing_player": pid}
+                )
+                if resp.status_code != 200:
+                    problems.append(
+                        f"web-data[{pid}] HTTP {resp.status_code}: {resp.text[:300]}"
+                    )
+        if self.illegal > 0 and self.rng.random() < self.illegal:
+            problems.extend(probe_illegal(table, self.rng, self.illegal_stats))
         if problems:
             raise AssertionError("; ".join(problems))
+
+
+# --- Partia ----------------------------------------------------------------------------------
+
+
+class _StateCache:
+    """Server state for the policy, parsed once per committed step (``table.state`` re-reads the
+    snapshot JSON on every access)."""
+
+    def __init__(self, table_ref: list[BotTable]) -> None:
+        self.table_ref = table_ref
+        self.seq: int | None = None
+        self.state: GameState | None = None
+
+    def __call__(self) -> GameState | None:
+        if not self.table_ref:
+            return None
+        table = self.table_ref[0]
+        seq = table.app.state.ctx.service.current_seq()
+        if self.state is None or seq != self.seq:
+            self.seq, self.state = seq, table.state
+        return self.state
 
 
 def run_game(
     registry: StaticDataRegistry,
     seed: int,
     *,
-    rounds: int = 4,
-    max_steps: int = 4000,
+    rounds: int | None = None,
+    max_steps: int | None = None,
     out_dir: Path | None = None,
     factions: list[str] | None = None,
     all_factions: bool = False,
+    scenario: str = "mixed",
+    until_vp: int | None = None,
+    web_data_every: int = 1,
+    illegal: float = 0.0,
 ) -> GameResult:
-    """Jedna losowa partia; każdy wyjątek/rozjazd/zawieszenie zapisuje się jako ``failure``."""
+    """One random game; every exception/mismatch/stall is stored as ``failure``."""
+    preset = SCENARIOS[scenario]
+    rounds = rounds if rounds is not None else preset.rounds
+    until_vp = until_vp if until_vp is not None else preset.until_vp
+    max_steps = max_steps if max_steps is not None else 1000 * max(rounds, 4)
     rng = random.Random(seed)
     if factions is None:
         factions = sample_factions(
             registry, rng, rng.randint(3, 6), implemented=not all_factions
         )
-    result = GameResult(seed=seed, factions=factions)
+    map_str = random_map_string(registry, rng)
+    result = GameResult(
+        seed=seed, factions=factions, scenario=scenario, map_string=map_str
+    )
     started = time.perf_counter()
     table_ref: list[BotTable] = []
-    probe = _Probe(table_ref)
-
-    def policy(candidates: list[Action]) -> list[Action]:
-        shuffled = list(candidates)
-        rng.shuffle(shuffled)
-        return shuffled
+    probe = _Probe(
+        table_ref, heavy_every=web_data_every, illegal=illegal,
+        rng=random.Random(seed * 7919 + 1),
+    )
+    policy = scenario_policy(preset, rng, _StateCache(table_ref))
 
     def seats(order: list[str]) -> list[str]:
         rng.shuffle(order)
         return order
 
-    map_str = random_map_string(registry, rng)
+    def stop(state: GameState) -> bool:
+        if until_vp is None:
+            return False
+        return any(p.victory_points >= until_vp for p in state.players.values())
+
+    custodians = rng.random() < preset.custodians_removed
+    controls = ["HUMAN" if rng.random() < preset.humans else "BOT" for _ in factions]
     report = Report()
     try:
         table = BotTable(
             registry,
             factions,
             seed=seed,
-            patch={"custodians_removed": True} if rng.random() < 0.5 else None,
+            patch={"custodians_removed": True} if custodians else None,
             policy=policy,
             seat_order=seats,
             after_step=probe,
             map_string=map_str,
+            controls=controls,
+            reactions=preset.reactions,
         )
         table_ref.append(table)
-        report = table.run(until_round=rounds, max_steps=max_steps)
+        probe.start(table.state)
+        table.run(until_round=rounds, max_steps=max_steps, stop=stop, report=report)
         if report.mismatches:
             result.failure = "mismatch: " + " | ".join(report.mismatches[:3])
         elif report.stalled is not None:
             result.failure = "stalled: " + report.stalled
-    except Exception as exc:  # noqa: BLE001 - fuzzer zbiera KAŻDĄ wysypkę
+    except Exception as exc:  # noqa: BLE001 - the fuzzer collects EVERY crash
         result.failure = f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}"
     result.steps = report.steps
     result.kinds = report.kinds
+    result.illegal = probe.illegal_stats
     if table_ref:
         result.rounds = table_ref[0].state.round_number
         if result.failure is not None:
@@ -218,10 +648,12 @@ def _dump_failure(
     out_dir: Path, result: GameResult, probe: _Probe, table_ref: list[BotTable]
 ) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / f"fuzz_seed{result.seed}.json"
+    path = out_dir / f"fuzz_{result.scenario}_seed{result.seed}.json"
     doc = {
         "seed": result.seed,
+        "scenario": result.scenario,
         "factions": result.factions,
+        "map": result.map_string,
         "steps": result.steps,
         "failure": result.failure,
         "wait_reasons": _wait_entries(table_ref[0].state) if table_ref else [],
@@ -238,33 +670,149 @@ def _signature(failure: str) -> str:
     return first[:160]
 
 
+# --- Bramki pokrycia i korpus ziaren ---------------------------------------------------------
+
+
+def missing_kinds(kinds: Counter[str], required: Iterable[str]) -> list[str]:
+    """Required action kinds that never appeared (an unknown kind counts as missing too)."""
+    return sorted(k for k in set(required) if kinds.get(k, 0) == 0)
+
+
+def coverage_gaps(kinds: Counter[str]) -> list[str]:
+    """``ACTION_KINDS`` never seen and without a reason in ``FUZZ_NOT_YET_COVERED``."""
+    return sorted(ACTION_KINDS - set(FUZZ_NOT_YET_COVERED) - {k for k, n in kinds.items() if n})
+
+
+def load_corpus(path: Path = SEED_CORPUS) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return list(data.get("seeds", []))
+
+
+def record_failures(results: list[GameResult], rounds: int, path: Path = SEED_CORPUS) -> int:
+    """Appends the seeds of new failures to the corpus (no duplicate seed+scenario)."""
+    entries = load_corpus(path)
+    known = {(e["seed"], e.get("scenario", "mixed")) for e in entries}
+    added = 0
+    for res in results:
+        if res.failure is None or (res.seed, res.scenario) in known:
+            continue
+        entries.append({
+            "seed": res.seed, "scenario": res.scenario, "rounds": rounds,
+            "note": _signature(res.failure),
+        })
+        known.add((res.seed, res.scenario))
+        added += 1
+    if added:
+        doc = {"_comment": "Fuzzer seeds to replay: python -m tests.engine.fuzz --corpus",
+               "seeds": entries}
+        path.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return added
+
+
+# --- Uruchomienie ----------------------------------------------------------------------------
+
+_WORKER_REGISTRY: StaticDataRegistry | None = None
+
+
+def _worker_init() -> None:
+    global _WORKER_REGISTRY
+    _WORKER_REGISTRY = StaticDataRegistry()
+
+
+def _worker_run(job: tuple[int, dict[str, Any]]) -> GameResult:
+    seed, kwargs = job
+    assert _WORKER_REGISTRY is not None
+    return run_game(_WORKER_REGISTRY, seed, **kwargs)
+
+
+def _jobs(args: argparse.Namespace) -> list[tuple[int, dict[str, Any]]]:
+    common: dict[str, Any] = {
+        "out_dir": args.out, "all_factions": args.all_factions,
+        "web_data_every": args.web_data_every, "illegal": args.illegal,
+        "until_vp": args.until_vp,
+    }
+    if args.corpus:
+        return [
+            (int(e["seed"]), {**common, "scenario": e.get("scenario", "mixed"),
+                              "rounds": e.get("rounds", args.rounds)})
+            for e in load_corpus()
+        ]
+    seeds = [args.replay] if args.replay is not None else range(args.seed, args.seed + args.games)
+    scenarios = list(SCENARIOS) if args.scenario == "all" else [args.scenario]
+    return [
+        (seed, {**common, "scenario": scenarios[i % len(scenarios)], "rounds": args.rounds})
+        for i, seed in enumerate(seeds)
+    ]
+
+
+def _run_all(
+    args: argparse.Namespace, jobs: list[tuple[int, dict[str, Any]]]
+) -> Iterable[GameResult]:
+    if args.jobs > 1 and len(jobs) > 1:
+        with ProcessPoolExecutor(max_workers=args.jobs, initializer=_worker_init) as pool:
+            yield from pool.map(_worker_run, jobs)
+        return
+    registry = StaticDataRegistry()
+    for seed, kwargs in jobs:
+        yield run_game(registry, seed, **kwargs)
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Fuzzer partii botów (losowe gry przez API).")
+    parser = argparse.ArgumentParser(description="Bot game fuzzer (random games through the API).")
     parser.add_argument("--games", type=int, default=50)
-    parser.add_argument("--seed", type=int, default=1, help="pierwsze ziarno (kolejne +1)")
-    parser.add_argument("--rounds", type=int, default=4, help="gra do początku tej rundy")
-    parser.add_argument("--replay", type=int, default=None, help="tylko partia z tym ziarnem")
+    parser.add_argument("--seed", type=int, default=1, help="first seed (next ones +1)")
+    parser.add_argument(
+        "--rounds", "--max-rounds", type=int, default=None,
+        help="play until the start of this round (default: from the scenario)",
+    )
+    parser.add_argument("--until-vp", type=int, default=None, help="stop when someone has this VP")
+    parser.add_argument(
+        "--scenario", choices=[*SCENARIOS, "all"], default="mixed",
+        help="game preset; 'all' = consecutive seeds rotate through the scenarios",
+    )
+    parser.add_argument("--replay", type=int, default=None, help="only the game with this seed")
+    parser.add_argument("--corpus", action="store_true", help="seeds from fuzz_seeds.json")
+    parser.add_argument("--record", action="store_true", help="append failure seeds to the corpus")
     parser.add_argument("--out", type=Path, default=Path("fuzz_reports"))
     parser.add_argument(
-        "--all-factions", action="store_true", help="wszystkie grywalne, nie tylko zrobione"
+        "--all-factions", action="store_true", help="every playable faction, not only implemented"
+    )
+    parser.add_argument(
+        "--web-data-every", type=int, default=1,
+        help="every N steps: web-data + JSON round-trip (large runs: 5-10)",
+    )
+    parser.add_argument(
+        "--illegal", type=float, default=0.0,
+        help="probability of an illegal action attempt after a step (e.g. 0.2)",
+    )
+    parser.add_argument("--jobs", type=int, default=1, help="parallel processes")
+    parser.add_argument(
+        "--require-kinds", default="",
+        help="comma-separated action kinds that must appear; 'all' = the coverage gate",
+    )
+    parser.add_argument(
+        "--coverage-gate", action="store_true",
+        help="every ACTION_KINDS must appear or be listed in FUZZ_NOT_YET_COVERED",
     )
     args = parser.parse_args(argv)
 
-    registry = StaticDataRegistry()
-    seeds = [args.replay] if args.replay is not None else range(args.seed, args.seed + args.games)
+    jobs = _jobs(args)
     failures: dict[str, list[GameResult]] = {}
+    results: list[GameResult] = []
     kinds: Counter[str] = Counter()
+    illegal: Counter[str] = Counter()
     total_steps = 0
-    for seed in seeds:
-        res = run_game(
-            registry, seed, rounds=args.rounds, out_dir=args.out, all_factions=args.all_factions
-        )
+    for res in _run_all(args, jobs):
+        results.append(res)
         kinds.update(res.kinds)
+        illegal.update(res.illegal)
         total_steps += res.steps
         mark = "OK " if res.failure is None else "ERR"
         print(
-            f"{mark} seed={seed:<6} players={len(res.factions)} round={res.rounds} "
-            f"steps={res.steps:<5} {res.seconds:5.1f}s",
+            f"{mark} seed={res.seed:<6} {res.scenario:<7} players={len(res.factions)} "
+            f"round={res.rounds} steps={res.steps:<5} {res.seconds:5.1f}s",
             flush=True,
         )
         if res.failure is not None:
@@ -273,13 +821,34 @@ def main(argv: list[str] | None = None) -> int:
                 print(res.failure)
 
     failed = sum(map(len, failures.values()))
-    print(f"\n{len(list(seeds))} games, {total_steps} steps, {failed} failed")
+    print(f"\n{len(jobs)} games, {total_steps} steps, {failed} failed")
     print("action kinds:", dict(kinds.most_common()))
+    print("never seen:", sorted(ACTION_KINDS - set(kinds)))
+    if illegal:
+        print("illegal probes:", dict(illegal.most_common()))
     for sig, items in sorted(failures.items(), key=lambda kv: -len(kv[1])):
-        seeds_txt = ", ".join(str(r.seed) for r in items[:8])
+        seeds_txt = ", ".join(f"{r.seed}/{r.scenario}" for r in items[:8])
         print(f"\n[{len(items)}x] {sig}\n   seeds: {seeds_txt}\n   file: {items[0].failure_file}")
         print(f"   first: {items[0].failure.splitlines()[-1] if items[0].failure else ''}")
-    return 1 if failures else 0
+    if args.record:
+        added = record_failures(results, args.rounds or 0)
+        print(f"\nrecorded {added} new seed(s) in {SEED_CORPUS}")
+
+    gate_failed = False
+    required = [k.strip() for k in args.require_kinds.split(",") if k.strip()]
+    if required == ["all"] or args.coverage_gate:
+        gaps = coverage_gaps(kinds)
+        if gaps:
+            gate_failed = True
+            print(f"\nCOVERAGE GATE FAILED - never seen and not listed: {gaps}")
+        required = [k for k in required if k != "all"]
+    if required:
+        unknown = sorted(set(required) - ACTION_KINDS)
+        missing = missing_kinds(kinds, required)
+        if unknown or missing:
+            gate_failed = True
+            print(f"\nREQUIRED KINDS FAILED - missing: {missing}, unknown: {unknown}")
+    return 1 if failures or gate_failed else 0
 
 
 if __name__ == "__main__":

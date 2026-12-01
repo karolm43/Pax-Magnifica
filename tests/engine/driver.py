@@ -71,8 +71,12 @@ class BotTable:
         after_step: AfterStep | None = None,
         map_string: str | None = None,
         agenda_top: tuple[str, ...] = (),
+        controls: list[str] | None = None,
+        reactions: bool = False,
     ) -> None:
         self.registry = registry
+        # Reaction cards in the generator (``legal_actions(reactions=True)``) - the fuzzer.
+        self.reactions = reactions
         self.policy: Policy = policy or (lambda candidates: candidates)
         self.seat_order: SeatOrder = seat_order or (lambda seats: seats)
         self.after_step = after_step
@@ -83,10 +87,12 @@ class BotTable:
         self.client = TestClient(self.app)
         # ``control="HUMAN"``: miejsca ludzi, za których gra sterownik (silnik nie decyduje za nich,
         # np. tajne cele w setupie) - pokrywa akcje, które za boty dziś rozstrzyga core.
+        # ``controls`` = per-seat control (mixed BOT / HUMAN); defaults to ``control``.
+        seat_controls = controls or [control] * len(factions)
         players = [
-            {"faction_id": f, "control_type": control}
-            | ({"difficulty": "EASY"} if control == "BOT" else {})
-            for f in factions
+            {"faction_id": f, "control_type": c}
+            | ({"difficulty": "EASY"} if c == "BOT" else {})
+            for f, c in zip(factions, seat_controls, strict=True)
         ]
         body: dict[str, Any] = {"players": players}
         if map_string is not None:
@@ -129,7 +135,7 @@ class BotTable:
         state = self.state
         ctx = self.ctx()
         for pid in self.seat_order(list(state.seating_order)):
-            candidates = legal_actions(observe(state, ctx, pid), ctx)
+            candidates = legal_actions(observe(state, ctx, pid), ctx, reactions=self.reactions)
             if candidates:
                 # Indeks 0 = ruch domyślny generatora (statystyka first_rejected).
                 default = candidates[0]
@@ -186,9 +192,12 @@ class BotTable:
         until_round: int,
         max_steps: int = 2000,
         stop: Callable[[GameState], bool] | None = None,
+        report: Report | None = None,
     ) -> Report:
-        """Gra do początku rundy ``until_round`` / warunku ``stop`` (albo końca, zawieszenia)."""
-        report = Report()
+        """Gra do początku rundy ``until_round`` / warunku ``stop`` (albo końca, zawieszenia).
+
+        ``report`` lets the caller keep the statistics when a step raises (fuzzer)."""
+        report = report if report is not None else Report()
         for _ in range(max_steps):
             state = self.state
             if state.round_number >= until_round or state.winner_id is not None:

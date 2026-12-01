@@ -25,7 +25,10 @@ TARGETED_KINDS = {
 }
 """Rodzaje sprawdzane celowanymi testami w tym pliku."""
 
-_B5_FUZZ_ONLY = "B5: pokrywa tylko fuzzer losowych partii, brak celowanego scenariusza"
+_B5_FUZZ_ONLY = (
+    "B5: brak celowanego scenariusza zgodności - trafiane tylko przez losowe partie fuzzera "
+    "(rzadkie rodzaje: ``tests/engine/fuzz.py::FUZZ_NOT_YET_COVERED``)"
+)
 
 NOT_YET_COVERED: dict[str, str] = {
     "battle_assign": "walka powstaje dopiero z ruchu i aktywacji - scenariusz w B5",
@@ -80,6 +83,15 @@ def test_every_action_kind_is_covered_or_listed() -> None:
     listed = set(NOT_YET_COVERED)
     assert not covered & listed, f"covered now - remove from NOT_YET_COVERED: {covered & listed}"
     assert covered | listed == act.ACTION_KINDS, sorted(act.ACTION_KINDS - covered - listed)
+
+
+def test_fuzzer_documented_gaps_are_known_here() -> None:
+    """The two "not yet covered" lists must agree: a kind the fuzzer cannot reach has to be
+    classified here too (a scenario, a targeted test or an explicit reason)."""
+    from tests.engine.fuzz import FUZZ_NOT_YET_COVERED
+
+    known = SCENARIO_KINDS | TARGETED_KINDS | set(NOT_YET_COVERED)
+    assert set(FUZZ_NOT_YET_COVERED) <= known, sorted(set(FUZZ_NOT_YET_COVERED) - known)
 
 
 def _first_for(table: BotTable, pid: str) -> act.Action:

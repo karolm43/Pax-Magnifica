@@ -1,0 +1,17 @@
+{
+ "_comment": "Fuzzer seeds to replay: python -m tests.engine.fuzz --corpus",
+ "seeds": [
+  {
+   "seed": 4,
+   "scenario": "agenda",
+   "rounds": 4,
+   "note": "Reactor Meltdown merge=True params - stalled in round 3 (fixed)"
+  },
+  {
+   "seed": 7,
+   "scenario": "random",
+   "rounds": 4,
+   "note": "Construction secondary payload in a Strategize window - stalled in round 2 (fixed)"
+  }
+ ]
+}

@@ -138,6 +138,17 @@ def _targets(s: GameState, ctx: EngineContext, pid: str) -> list[str]:
 
 def action_card_plays(obs: Observation, ctx: EngineContext) -> list[Action]:
     """Zagrywalne TERAZ karty akcji z oknem ACTION, z silnikowym efektem (warianty wyborów)."""
+    return _card_plays(obs, ctx, reaction=False)
+
+
+def reaction_card_plays(obs: Observation, ctx: EngineContext) -> list[Action]:
+    """REACTION cards playable RIGHT NOW (an open matching window, Sabotage in the hold-play
+    window) with the engine effect - ``action_cards.playability`` decides, variants as for ACTION
+    cards."""
+    return _card_plays(obs, ctx, reaction=True)
+
+
+def _card_plays(obs: Observation, ctx: EngineContext, *, reaction: bool) -> list[Action]:
     s = obs.view
     pid = obs.player_id
     try:
@@ -146,7 +157,7 @@ def action_card_plays(obs: Observation, ctx: EngineContext) -> list[Action]:
         return []
     result: list[Action] = []
     for row in rows:
-        if not row["playable"] or row["reaction"] or not row["implemented"]:
+        if not row["playable"] or bool(row["reaction"]) is not reaction or not row["implemented"]:
             continue
         card_id = str(row["card_id"])
         try:
@@ -163,9 +174,11 @@ def action_card_plays(obs: Observation, ctx: EngineContext) -> list[Action]:
 def param_variants(
     inputs: list[dict[str, Any]], limit: int = _MAX_CARD_VARIANTS
 ) -> list[dict[str, Any]]:
-    """Kilka poprawnych odpowiedzi formularza: każda opcja pierwszego wyboru, reszta minimalna
+    """Several valid form answers: every option of the first choice, the rest minimal
     (``offer_inputs.minimal_params``: one branch of an "A or B" group, dependent fields only
-    when they apply)."""
+    when they apply). A ``merge=True`` choice spreads its object value into the parameters,
+    exactly like the UI (``useActionCard.ts``) - without it cards such as Reactor Meltdown get
+    no ``planet``/``owner`` and are always rejected."""
     base = offer_inputs.minimal_params(inputs)
     first = next(
         (s for s in inputs
@@ -173,10 +186,30 @@ def param_variants(
         None,
     )
     if first is None:
-        return [base]
+        return [_merged_params(inputs, base)]
     key = str(first["key"])
     values = [o["value"] for o in first["options"]][:limit]
-    return [offer_inputs.minimal_params(inputs, {key: value}) for value in values]
+    return [
+        _merged_params(inputs, offer_inputs.minimal_params(inputs, {key: value}))
+        for value in values
+    ]
+
+
+def _merged_params(
+    inputs: list[dict[str, Any]], params: dict[str, Any]
+) -> dict[str, Any]:
+    """``merge=True``: the chosen object value becomes top-level parameters (UI semantics)."""
+    result = dict(params)
+    for item in inputs:
+        if not item.get("merge") or item.get("kind") != "choice":
+            continue
+        key = str(item.get("key"))
+        if key not in result:
+            continue
+        value = result.pop(key)
+        if isinstance(value, dict):
+            result.update(value)
+    return result
 
 
 # --- Kroki akcji taktycznej ------------------------------------------------------------------

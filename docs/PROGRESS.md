@@ -422,3 +422,28 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
 - Tests: `firmamentFx.test.ts` (moment carries the portrait pair); also fixed the synthetic `ActivityKind`
   in `describeActivity.firmament.test.tsx` (`"component"` -> `"misc"`, it was not a real backend kind and
   broke `tsc`). Frontend only - no backend restart.
+
+## Bot fuzzer v2: real coverage, illegal probes, agenda votes (2026-12-01, RULES.md 65.8, PLAN B5)
+
+- Generator: `legal_actions(..., reactions=True)` appends reaction card plays (Sabotage in the hold-play
+  window); `_votes` emits `AgendaVote` for every outcome (all ready planets / the strongest one /
+  Predictive Intelligence), `AgendaAbstain` stays the safe default; `offer_param_variants` covers every
+  option of the first choice; `param_variants` spreads `merge=True` object choices into the parameters
+  like the UI (`useActionCard.ts`) - Reactor Meltdown & co. were always rejected; the Construction
+  secondary now gets planet+structure payloads - a Strategize window (`must_resolve`) stalled without them.
+- `apply_and_settle` mirrors the HTTP middleware (expired reaction pause, lapsed boosts, held-play gate),
+  so the action catalog and HTTP commit the same state.
+- Fuzzer: scenarios `random|mixed|combat|agenda|cards|late` (mixed BOT/HUMAN seats), `--until-vp`,
+  `--jobs`, `--web-data-every`, `--illegal` (mutations must give 403/422 with no state change),
+  `--require-kinds` / `--coverage-gate`, `--record`/`--corpus` (`fuzz_seeds.json`), map in the failure
+  dump. `Invariants`: command token conservation, action card conservation, fleet pool excess, units.
+- Coverage (8 games x 4 rounds, 3 jobs, 3530 steps): `battle_roll` 66, `battle_assign` 40, `agenda_vote`
+  44, `action_card_play` 64, `held_release` 54, `invasion_commit` 14, `exploration_resolve` 11,
+  `space_cannon_fire` 3, `invasion_bombard` 2. Before: 0 battle/agenda/card actions in a 2-round sample.
+- Open: `FUZZ_NOT_YET_COVERED` (16) - 4 covered by `test_actions_parity`, 12 rare kinds that need a
+  targeted board scenario (bombardment / invasion defence / PDS / Custodians, manual openers, exploration
+  draw/choose, `held_pass`, `space_cannon_pass`). Guard: `test_fuzzer_documented_gaps_are_known_here`.
+- Tests: `test_fuzz_probes.py` (10), `test_fuzz_games.py` (6), `test_actions_parity.py` (9),
+  `test_legal_windows.py` (10); the stalled seeds replay clean.
+- Docs: `docs/bot/FUZZER.md` (usage, checks, scenarios, flags, gates, failure dumps, bugs found,
+  checklist for a new action kind), linked from `docs/README.md` and `docs/bot/PLAN.md`.

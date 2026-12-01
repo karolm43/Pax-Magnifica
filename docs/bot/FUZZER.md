@@ -1,0 +1,192 @@
+# Bot Game Fuzzer (`tests/engine/fuzz.py`)
+
+Random games played by bots through the **real API**, hunting for crashes, illegal-move gaps and
+"silent" state corruption. Part of the bot plan (`docs/bot/PLAN.md`), stage B4/B5, rules contract
+`RULES.md` 65 (bot layer) and 65.8 (reaction cards).
+
+The fuzzer is a test tool: it may read the full state (the policy needs it) and it may use
+`/god-mode/patch` to set up a starting situation. The bot itself never does either.
+
+---
+
+## 1. Quick start
+
+```powershell
+# pytest smoke (4 seeds x 2 rounds, part of the normal suite)
+uv run pytest -q tests/engine/test_fuzz_games.py tests/engine/test_fuzz_probes.py
+
+# a real sample: 8 games x 4 rounds, scenarios rotate, 3 worker processes
+uv run python -m tests.engine.fuzz --games 8 --rounds 4 --scenario all --jobs 3 --web-data-every 5
+
+# coverage gate: every ACTION_KINDS must appear or be listed in FUZZ_NOT_YET_COVERED
+uv run python -m tests.engine.fuzz --games 40 --rounds 4 --jobs 6 --coverage-gate
+
+# hard requirement for chosen kinds (fails the run if one never appears)
+uv run python -m tests.engine.fuzz --games 10 --rounds 6 `
+  --require-kinds battle_roll,battle_assign,agenda_vote,action_card_play,space_cannon_fire
+
+# replay one game / replay every recorded failure
+uv run python -m tests.engine.fuzz --replay 4 --scenario agenda
+uv run python -m tests.engine.fuzz --corpus
+```
+
+Exit code is non-zero when any game fails **or** a gate fails. Each failure also writes a JSON
+file (default `fuzz_reports/`, gitignored).
+
+---
+
+## 2. What a game is
+
+`run_game(registry, seed, ...)` builds a `BotTable` (`tests/engine/driver.py`):
+
+1. `/game/new` with random factions (3–6, one variant per family), a random map
+   (`core.map_string.random_map_string`) and per-seat `BOT` / `HUMAN` control.
+2. Optional God-Mode patch (e.g. `custodians_removed`), then the agenda and relic decks are
+   re-seeded from the game seed (`test deck seed`), so a seed reproduces the same game.
+3. A step: for every player (random order), `observe` → `legal_actions` → scenario policy picks a
+   candidate → the move is applied **twice**: through the action catalog (`apply_and_settle`) and
+   through HTTP (`POST` with `X-Actor-Id`). The resulting states must match.
+4. The driver advances the server clock only when the game waits on a fixed-length window
+   (reaction pause, hold-play), so tests never depend on wall time.
+
+`apply_and_settle` (`src/engine/actions.py`) reproduces the HTTP middleware: it releases an expired
+reaction pause, lapses unanswered boosts and enforces the held-play gate (`action-card/*` only).
+Without that, catalog and HTTP would commit different states.
+
+---
+
+## 3. What is checked after every accepted action
+
+| Check | Where | Notes |
+|---|---|---|
+| Catalog ↔ HTTP parity | `BotTable._compare` | same resulting state (all fields except commit-only), so a divergence is a real bug |
+| State invariants | `fuzz.check_invariants` | non-negative TG/commodities/VP/command tokens, commodities ≤ value, active player valid, no negative units, one command token per player per system, fleet pool excess only with an open window |
+| Conservation from the start | `fuzz.Invariants` | command tokens (`sheet + reinforcements + board + foreign fleet pool + status unassigned`) and action cards (deck + discard + hands + Data Skimmer + legendary planets) never grow |
+| JSON round-trip | `check_invariants(round_trip=True)` | `GameState.model_dump` → `model_validate` → identical dump (save/load and worker transport) |
+| web-data document | `_Probe` | `GET /api/public/game/fuzz/web-data?viewing_player=…` returns 200 for every player (throttled by `--web-data-every`) |
+| Illegal actions | `--illegal P` | mutates a legal action (wrong actor, bogus target, underpayment, negative numbers, over-counted units) and requires 403/422 **and** no state change; `core` must not mutate its input |
+
+All problems are collected into one `AssertionError` per step, so a failure message names every
+broken invariant at once.
+
+---
+
+## 4. Scenarios (`--scenario`)
+
+| Scenario | Line-up | Policy | Purpose |
+|---|---|---|---|
+| `mixed` (default) | 50% HUMAN seats, reaction cards, 50% agenda | favors combat + agenda + cards | the realistic network mix; humans make `core` resolve what bots do not |
+| `combat` | 6 rounds | favors activations/moves/battles, avoids pass | battles, invasions, Space Cannon |
+| `agenda` | Custodians removed | favors votes/combat | voting, laws, riders |
+| `cards` | reaction cards on | favors action cards + offers | ACTION cards, Sabotage/hold-play, offers |
+| `late` | up to 10 VP / 12 rounds | favors combat + agenda + cards | late game, scoring, elimination |
+| `random` | 4 rounds | uniform random | the old fuzzer; regression baseline |
+| `all` | — | seeds rotate through the six scenarios | `--scenario all` |
+
+The policy is a weighted random shuffle (`scenario_policy`): favored kinds get ×0.2 weight,
+disfavored ×5. The combat scenarios additionally prefer hostile activations and invasions
+(`_aggression`), which is what actually produces battles.
+
+---
+
+## 5. Flags
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--games N` | 50 | number of games |
+| `--seed S` | 1 | first seed, next games use `S+1…` |
+| `--rounds` / `--max-rounds` | from scenario | play until the start of this round |
+| `--until-vp` | from scenario | stop when someone reaches this many VP |
+| `--scenario` | `mixed` | see above; `all` rotates |
+| `--replay S` | — | a single game with seed `S` |
+| `--corpus` | — | replay every seed from `tests/engine/fuzz_seeds.json` |
+| `--record` | — | append seeds of new failures to the corpus (deduplicated) |
+| `--out DIR` | `fuzz_reports` | failure dumps |
+| `--all-factions` | off | draw from all playable factions, not only implemented ones |
+| `--web-data-every N` | 1 | web-data + JSON round-trip every N steps (large runs: 5–10) |
+| `--illegal P` | 0 | probability of an illegal-action probe after a step |
+| `--jobs N` | 1 | worker processes (`ProcessPoolExecutor`) |
+| `--require-kinds a,b` | — | fail unless every listed kind appears; `all` = coverage gate |
+| `--coverage-gate` | off | fail on any `ACTION_KINDS` neither seen nor documented |
+
+---
+
+## 6. Failure dump and replay
+
+`fuzz_report_<scenario>_seed<N>.json` contains:
+
+- `seed`, `scenario`, `factions`, `map` (the AsyncTI4 map string), `steps`,
+- `failure` (exception/mismatch/stall + `actor.format_wait_reasons`),
+- `wait_reasons` (who is blocking and why),
+- `last_actions` (last 30 actions, JSON),
+- `state` (full snapshot, for `BotTable.inject` or God-Mode analysis).
+
+A seed reproduces the game exactly (factions, map, decks, seats) as long as the code matches the
+run; the map string is stored so an old failure can still be rebuilt on a changed generator.
+
+`--record` adds failing `(seed, scenario, rounds)` triples to `tests/engine/fuzz_seeds.json`; the
+file is committed, so `--corpus` replays every historical bug in CI-sized chunks.
+
+---
+
+## 7. Coverage gates
+
+`FUZZ_NOT_YET_COVERED` (top of `tests/engine/fuzz.py`) lists kinds a random game cannot reach,
+with a reason. `--coverage-gate` fails when a kind is neither seen nor listed, and
+`tests/engine/test_actions_parity.py::test_fuzzer_documented_gaps_are_known_here` keeps this list
+consistent with the parity guard's `NOT_YET_COVERED` / `SCENARIO_KINDS` / `TARGETED_KINDS`.
+
+Current state (2026-12-01, 8 games × 4 rounds, 3530 steps, `--scenario all`):
+
+- 46 of 59 `ACTION_KINDS` seen, including `battle_roll` 66, `battle_assign` 40, `agenda_vote` 44,
+  `action_card_play` 64, `held_release` 54, `invasion_commit` 14, `exploration_resolve` 11,
+  `space_cannon_fire` 3, `invasion_bombard` 2.
+- 16 documented gaps: 4 covered by targeted parity tests (`setup_custodians`, `phase_step`,
+  `round_next`, `discard_excess`) and 12 rare kinds that need a board scenario:
+  `battle_start`, `invasion_begin` (manual openers; `core.tactical.auto_open_step` normally opens
+  the step), `exploration_draw`, `exploration_choose`, `invasion_bombard`,
+  `invasion_bombard_assign`, `invasion_defense_fire/assign/pass`, `invasion_custodians`,
+  `space_cannon_pass`, `held_pass`.
+
+Before this block a 2-round sample produced **zero** `battle_*`, `agenda_*` and
+`action_card_play`, so those paths were effectively untested by the fuzzer.
+
+---
+
+## 8. Bugs this fuzzer already found
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Bots never voted (`agenda_phase` always ended with abstains) | generator returned only `AgendaAbstain` | `legal._votes` emits `AgendaVote` for every outcome |
+| Reaction cards never played | `action_card_plays` filtered `row["reaction"]` | `reaction_card_plays` + `legal_actions(reactions=True)` |
+| Offers always answered minimally | `_offers` used `_minimal_params` | `offer_param_variants` covers every option of the first choice |
+| Seed 4/agenda stalled (round 3, 511 steps) | `merge=True` cards (Reactor Meltdown) were sent `{"target": {...}}`; the effect reads `planet`/`owner` | `legal_tactical._merged_params` spreads the object value like the UI |
+| Seed 7/random stalled (round 2, 202 steps) | Construction secondary had an empty payload in a Strategize window (`must_resolve`) | `legal._window` builds `{planet, structure}` payloads |
+| Zero-vote candidates spammed rejections | empty-planet vote without Predictive Intelligence | skipped unless `single_vote` or Predictive adds votes |
+
+Both stalled seeds now replay clean (588 and 444 steps, 0 failures).
+
+---
+
+## 9. Adding a new action kind (checklist)
+
+1. Add the `Action` model + handler in `src/engine/actions.py` (and `HTTP` mapping in
+   `src/api/bot_http.py`).
+2. Add a generator branch in `src/engine/legal.py` / `legal_tactical.py`; first candidate must be
+   the safe default.
+3. Add a targeted parity test in `tests/engine/test_actions_parity.py` (catalog vs HTTP on a
+   crafted state) — B5 kinds still rely on the fuzzer, so this list is the debt register.
+4. If random games cannot reach it, either extend a scenario (preferred) or document it in
+   `FUZZ_NOT_YET_COVERED` with a concrete reason.
+5. `uv run pytest -q tests/engine/test_fuzz_probes.py tests/engine/test_actions_parity.py`
+   and one `--replay` of a seed that exercises the new kind.
+
+---
+
+## 10. Performance and determinism
+
+- State cloning is ~0.4 ms; a 4-round game is 350–600 steps and 1–4 minutes. `--jobs` scales
+  linearly; `--web-data-every 5–10` removes most of the HTTP document work from big runs.
+- Everything is seeded: factions, map, decks, policy, illegal probes (`seed * 7919 + 1`) and the
+  server clock (only advanced on purpose). The same seed + flags = the same game, bit for bit.
+- No `time.time()`/`secrets` in `src/engine` — enforced by `tests/engine/test_layer_guard.py`.

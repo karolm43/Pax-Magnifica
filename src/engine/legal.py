@@ -45,8 +45,23 @@ from src.engine.actions import Action, EngineContext
 from src.engine.observation import Observation
 
 
-def legal_actions(obs: Observation, ctx: EngineContext) -> list[Action]:
-    """Kandydaci dla ``obs.player_id``; pierwszy = bezpieczny ruch domyślny."""
+def legal_actions(
+    obs: Observation, ctx: EngineContext, *, reactions: bool = False
+) -> list[Action]:
+    """Candidates for ``obs.player_id``; the first one is the safe default move.
+
+    ``reactions=True`` APPENDS reaction card plays (when/after, Sabotage in the hold-play window)
+    that ``action_cards.playability`` allows right now (RULES.md 65.8: a plain bot never plays
+    them - an option for the fuzzer and future algorithms).
+    """
+    base = _legal_actions(obs, ctx)
+    if not reactions or obs.view.setup is not None:
+        return base
+    extra = [a for a in lt.reaction_card_plays(obs, ctx) if a not in base]
+    return [*base, *extra]
+
+
+def _legal_actions(obs: Observation, ctx: EngineContext) -> list[Action]:
     s = obs.view
     pid = obs.player_id
     if pid not in s.players:
@@ -100,7 +115,7 @@ def legal_actions(obs: Observation, ctx: EngineContext) -> list[Action]:
     if pending is not None:
         return _primary_step(obs, ctx, pid) if pending.owner_id == pid else []
     if agenda_phase.is_executive(s):  # Executive Order, in the action phase (RULES.md 62.25)
-        return _agenda_phase(s, pid)
+        return _agenda_phase(s, ctx, pid)
     if s.phase is Phase.STRATEGY:
         return _strategy_phase(s, ctx, pid)
     if s.phase is Phase.ACTION:
@@ -108,7 +123,7 @@ def legal_actions(obs: Observation, ctx: EngineContext) -> list[Action]:
     if s.phase is Phase.STATUS:
         return _status_phase(s, pid)
     if s.phase is Phase.AGENDA:
-        return _agenda_phase(s, pid)
+        return _agenda_phase(s, ctx, pid)
     return []
 
 
@@ -138,9 +153,10 @@ def _window(obs: Observation, ctx: EngineContext, pid: str) -> list[Action]:
     assert window is not None
     if window.window_type is WindowType.STRATEGY_SECONDARY:
         # Pas pierwszy; gracz „free” (Trade) i Strategize (must resolve) nie mogą spasować.
-        options = (obs.strategy_prompt or {}).get("options", {})
+        prompt = obs.strategy_prompt or {}
+        options = prompt.get("options", {})
         passes: list[Action] = (
-            [] if (obs.strategy_prompt or {}).get("pass_forbidden")
+            [] if prompt.get("pass_forbidden")
             else [act.StrategySecondary(player_id=pid, execute=False)]
         )
         if "tree" in options:
@@ -151,6 +167,22 @@ def _window(obs: Observation, ctx: EngineContext, pid: str) -> list[Action]:
                 for p in research_payloads(options)
             )
             return variants
+        # Construction: the secondary places a structure, so it needs a planet + structure -
+        # without them "follow" is always rejected (the fuzzer stalled on a Strategize window).
+        placeable = options.get("placeable") or {}
+        placements = [
+            {"planet": planet, "structure": structure}
+            for planet, structures in placeable.items()
+            for structure in structures
+        ]
+        if placements:
+            return [
+                *passes,
+                *(
+                    act.StrategySecondary(player_id=pid, execute=True, payload=p)
+                    for p in placements
+                ),
+            ]
         return [*passes, act.StrategySecondary(player_id=pid, execute=True)]
     if window.window_type is WindowType.COMBAT_ASSIGN_HITS:
         return _assign_hits(obs.view, ctx, pid)
@@ -169,16 +201,34 @@ def _window(obs: Observation, ctx: EngineContext, pid: str) -> list[Action]:
 
 
 def _offers(obs: Observation, pid: str) -> list[Action]:
+    """Per offer: decline first (unless mandatory), then the minimal answer, then variants."""
     result: list[Action] = []
     for offer in obs.offers:
-        accept = act.OfferAccept(
-            player_id=pid, offer_id=offer["id"], params=_minimal_params(offer["inputs"])
-        )
-        if offer.get("mandatory"):
-            result.append(accept)
-        else:
-            result.extend([act.OfferDecline(player_id=pid, offer_id=offer["id"]), accept])
+        accepts = [
+            act.OfferAccept(player_id=pid, offer_id=offer["id"], params=params)
+            for params in offer_param_variants(offer["inputs"])
+        ]
+        if not offer.get("mandatory"):
+            result.append(act.OfferDecline(player_id=pid, offer_id=offer["id"]))
+        result.extend(accepts)
     return result
+
+
+def offer_param_variants(inputs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Answers of an offer form: the minimal one first, then every option of the first choice
+    (``legal_tactical.param_variants``); ``research`` inputs as in ``_minimal_params``."""
+    minimal = _minimal_params(inputs)
+    result = [minimal]
+    research = {k: v for k, v in minimal.items() if _is_research(inputs, k)}
+    for params in lt.param_variants(inputs):
+        variant = {**params, **research}
+        if variant not in result:
+            result.append(variant)
+    return result
+
+
+def _is_research(inputs: list[dict[str, Any]], key: str) -> bool:
+    return any(spec.get("kind") == "research" and spec.get("key") == key for spec in inputs)
 
 
 def _minimal_params(inputs: list[dict[str, Any]]) -> dict[str, Any]:
@@ -414,7 +464,44 @@ def _status_phase(s: GameState, pid: str) -> list[Action]:
     return []
 
 
-def _agenda_phase(s: GameState, pid: str) -> list[Action]:
+_MAX_VOTE_OUTCOMES = 8
+
+
+def _votes(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
+    """Abstain first (unless an effect forces a vote), then votes for up to ``_MAX_VOTE_OUTCOMES``
+    outcomes: all ready voting planets, the single strongest one, Predictive Intelligence on top
+    (``agenda_phase.voting_planets`` / ``single_vote`` / ``predictive_ready``; the referee checks
+    the rest - e.g. zero votes)."""
+    agenda = s.agenda
+    assert agenda is not None
+    required = agenda_phase.required_outcomes(s, pid)
+    outcomes = [o for o in agenda.outcomes if not required or o in required]
+    ready = [
+        str(row["planet"])
+        for row in agenda_phase.voting_planets(s, ctx.registry, pid)
+        if not row["exhausted"]
+    ]
+    if agenda_phase.single_vote(s, pid):  # Representative Government: exactly 1 vote
+        spends: list[tuple[list[str], bool]] = [([], False)]
+    else:
+        spends = []
+        if ready:
+            spends.append((ready, False))
+            if len(ready) > 1:
+                spends.append((ready[:1], False))
+        if agenda_phase.predictive_ready(s, pid):
+            # Predictive Intelligence adds 3 votes, so this one is legal without planets.
+            spends.append((ready, True))
+    votes: list[Action] = [
+        act.AgendaVote(player_id=pid, outcome=o, planets=list(planets), use_predictive=pi)
+        for o in outcomes[:_MAX_VOTE_OUTCOMES]
+        for planets, pi in spends
+    ]
+    abstain: list[Action] = [act.AgendaAbstain(player_id=pid)]
+    return [*votes, *abstain] if required else [*abstain, *votes]
+
+
+def _agenda_phase(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
     agenda = s.agenda
     speaker = pid == agenda_phase.agenda_speaker(s)
     if agenda is None:  # agenda bez kroków (God-Mode): UI ogłasza nową rundę
@@ -423,7 +510,9 @@ def _agenda_phase(s: GameState, pid: str) -> list[Action]:
     if step is AgendaStep.VOTE:
         if speaker and agenda.unresolvable:
             return [act.AgendaDiscard(player_id=pid)]
-        return [act.AgendaAbstain(player_id=pid)] if agenda_phase.current_voter(s) == pid else []
+        if agenda_phase.current_voter(s) != pid:
+            return []
+        return _votes(s, ctx, pid)
     if not speaker:
         return []
     if step is AgendaStep.REVEAL:
