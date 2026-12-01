@@ -37,10 +37,10 @@ What lives here:
 | **letnev** | heavy armoured baronial navy | **Munitions Reserves** (spend 2 TG, re-roll) · B in battle | Shell casings eject, the chosen dice are reloaded with a mechanical clack and re-thrown. | Arc Secundus: welding-spark repair at each round start (B); its arrival shatters planetary shields in the system (B) | ability note | F2a |
 | **sardakk** | relentless insectoid warriors | **Exotrireme II** (sacrifice after a combat round, destroy up to 2 ships) · A in battle | The Exotrireme rams: claw-slash streak, both targets crumple, heavy quake. | Valkyrie Exoskeleton: after sustaining, a counter-claw hits a ground force (B); Unrelenting stays passive (no FX) | ability note | F2a |
 | **jolnar** | arrogant genius scientists | **J.N.S. Hylarim** (9–10 → 2 extra hits) · B in battle | A natural 9/10 die flashes blue, splits into a triple lance. | E-Res Siphons: a blue data stream from the activated system to the Jol-Nar home with "+4" (B); Brilliant/Analytical research: holo-lattice ring on the tech (B) | ability note | F2a |
-| **nekro** | virus that steals technology | **Technological Singularity** (gain tech when an opponent's unit dies) · B in battle | The destroyed unit dissolves into a red data stream that flows to the Nekro panel; the tech chip glitches in. | Valefar Assimilator X/Y: an X/Y glyph is branded onto the victim's faction tech (A-short); Propagation: glitchy "+3 CC" (B) | ability note | F2 |
-| **cabal** | ravenous rift devourers | **Devour** (capture destroyed units) · B in battle | Destroyed enemy units are pulled into a red maw instead of exploding, shrink and vanish towards the Cabal sheet. | Vortex (ACTION, capture an adjacent unit): a tendril reaches from the dock system and snatches it (A); Dimensional Tear: permanent slow rift swirl under the dock (ambient) | ability note | F2 |
-| **nomad** | wandering station, many agents | **The Thundarian** (agent: rewind the combat round) · A in battle | Time-ripple over the combat, dice fly back up into the hands, the round counter spins back. | Field Marshal Mercer relocates ground forces (B); Memoria flagship adjacency link to its mechs (hover-only) | ability note | F2 |
-| **argent** | flocking wing navy | **Raid Formation** (excess AFB hits damage sustain ships) · B in battle | AFB salvo streaks in a V-formation strafing run; spill-over hits crack the sustain ships' armour. | Strike Wing Alpha flights: V-formation trails on the map (B, flight) | ability note | F2 |
+| **nekro** | virus that steals technology | **Technological Singularity** (gain tech when an opponent's unit dies) · B in battle | The destroyed unit dissolves into a red data stream that flows to the Nekro panel; the tech chip glitches in. | Valefar Assimilator X/Y: an X/Y glyph is branded onto the victim's faction tech (A-short); Propagation: glitchy "+3 CC" (B) | ability note | F2b |
+| **cabal** | ravenous rift devourers | **Devour** (capture destroyed units) · B in battle | Destroyed enemy units are pulled into a red maw instead of exploding, shrink and vanish towards the Cabal sheet. | Vortex (ACTION, capture an adjacent unit): a tendril reaches from the dock system and snatches it (A); Dimensional Tear: permanent slow rift swirl under the dock (ambient) | ability note | F2b |
+| **nomad** | wandering station, many agents | **The Thundarian** (agent: rewind the combat round) · A in battle | Time-ripple over the combat, dice fly back up into the hands, the round counter spins back. | Field Marshal Mercer relocates ground forces (B); Memoria flagship adjacency link to its mechs (hover-only) | ability note | F2b |
+| **argent** | flocking wing navy | **Raid Formation** (excess AFB hits damage sustain ships) · B in battle | AFB salvo streaks in a V-formation strafing run; spill-over hits crack the sustain ships' armour. | Strike Wing Alpha flights: V-formation trails on the map (B, flight) | ability note | F2b |
 | **ghost (Creuss)** | beings of the wormholes | **Wormhole jump** (Quantum Entanglement / Slipstream movement) · B in flight | Ships moving through a wormhole fade into the portal and re-emerge on the other side (no straight-line flight). | Dimensional Splicer: the wormhole spits a hit at combat start (B). Existing: token portals, Hil Colish delta, hero rift | ability note | F3 |
 | **naalu** | telepaths who see you coming | **Foresight** (ships slip away when a rival moves in) · A | Violet after-images: the Naalu ships blink out and reappear in the adjacent system, a strategy token clicks into place there. | Telepathic: a psionic ripple across the strategy-card bar as the "0" token lands (B, once per round); Neuroglaive: violet spike over the activated system, fleet token drops (B) | ability note | F3 |
 | **yssaril** | spies and thieves | **Y'sia Y'ssrila** flagship (moves through rival ships) · B in flight | The flagship goes chameleon-translucent while passing occupied systems. | Mageon Implants: a shadow claw dips into the victim's hand chip and pulls out a face-down card (B, nothing revealed); Stall Tactics: a slit-eye blink on the Yssaril panel (B) | ability note | F3 |
@@ -68,9 +68,10 @@ moments (not faction): The Fracture, breakthrough, Custodians removed, Stellar C
 sweep, "Your turn"; all 33 heroes already have a board recipe.
 
 **Status**: F1a and F1b done - `abilities:star_forge`, `abilities:orbital_drop`,
-`abilities:assimilate`, `abilities:awaken`, `abilities:edict`, `abilities:indoctrination`; F2a done -
-`abilities:ambush`, `abilities:munitions`, `technologies:exo2`, `units:jolnar_flagship`
-(see `PROGRESS.md`). Everything below still planned.
+`abilities:assimilate`, `abilities:awaken`, `abilities:edict`, `abilities:indoctrination`; F2 done -
+`abilities:ambush`, `abilities:munitions`, `technologies:exo2`, `units:jolnar_flagship`,
+`abilities:technological_singularity`, `abilities:devour`, `leaders:nomadagentthundarian`,
+`abilities:raid_formation` (see `PROGRESS.md`). Everything below still planned.
 
 ## 2. App-wide animation audit
 
@@ -126,7 +127,7 @@ Rows marked "?" need a look before deciding.
 
 ## 4. Handoff — start here in a new session
 
-**State (2026-12-01).** Blocks A1, F0, F1a, F1b and F2a are in `main`:
+**State (2026-12-01).** Blocks A1, F0, F1a, F1b, F2a and F2b are in `main`:
 
 | Commit | Block | What it added |
 |---|---|---|
@@ -134,9 +135,10 @@ Rows marked "?" need a look before deciding.
 | `8a29b2d2` | F0 | `MOMENT_HANDLERS` table in `KeyMoments/keyMoments.ts`, `SIGNATURE_FX` registry (`KeyMoments/signatureFx.ts`), optional `position` on `ability_used` notes, RULES.md 64.5, guard `tests/test_signature_fx_guard.py` |
 | `7ef2295a` | F1a | `abilities:star_forge`, `abilities:orbital_drop`, `abilities:assimilate` |
 | `e46cb00f` | F1b | `abilities:awaken`, `abilities:edict`, `abilities:indoctrination` |
-| _(see `git log`)_ | F2a | in-battle layer (`battle/BattleSignatureFx` + `battleSignatureStore.ts`, mounted in `BattleOverlay`), `abilities:ambush`, `abilities:munitions`, `technologies:exo2`, `units:jolnar_flagship` |
+| `873d431b` | F2a | in-battle layer (`battle/BattleSignatureFx` + `battleSignatureStore.ts`, mounted in `BattleOverlay`), `abilities:ambush`, `abilities:munitions`, `technologies:exo2`, `units:jolnar_flagship` |
+| _(see `git log`)_ | F2b | four more battle marks (`singularity`, `devourmaw`, `rewind`, `raid`), `abilities:technological_singularity`, `abilities:devour`, `leaders:nomadagentthundarian`, `abilities:raid_formation` |
 
-10 of 33 factions have a signature; the rest of the game already had its own animations and did not
+14 of 33 factions have a signature; the rest of the game already had its own animations and did not
 change. Every block that touches the backend needs a **server restart** (state lives in memory).
 
 **Read first**, in this order: `AGENTS.md`, this file (section 1 = the plan), `docs/rules/R64.md`
@@ -190,16 +192,14 @@ uv run ruff check <changed> && uv run mypy <changed>
 uv run pytest -q -n auto --ignore=tests/engine        # ~105 s, 6044 passed at F2a
 cd frontend && npx tsc --noEmit -p tsconfig.app.json
 npx eslint <changed>
-npx vitest --run                                      # ~40 s, 946 passed at F2a
+npx vitest --run                                      # ~41 s, 966 passed at F2b
 ```
 
-**Next blocks** (details in section 1): **F2b** combat, second half — Nekro (`abilities:technological_singularity`),
-Cabal (`abilities:devour`), Nomad (`leaders:nomadagentthundarian`), Argent (`abilities:raid_formation`);
-all four already write a note, three of them lack `position=` (see `PROGRESS.md` F2a for the pattern) and
-their marks go into `BATTLE_MARKS`. **F3** movement/board — Creuss is the heavy one (it touches
-`useMapFlightAnimation`). **F4** economy/politics — needs new fact handlers (`promissory_traded`,
-`plot_placed`, `laws_blanked`). **F5** extras for factions that already have board effects. **A2/A3**
-gaps and ugly animations — blocked until the audit table in this file gets the user's marks.
+**Next blocks** (details in section 1): **F3** movement/board — Creuss, Naalu, Yssaril, Saar, Arborec,
+Winnu; Creuss is the heavy one (it touches `useMapFlightAnimation`). **F4** economy/politics — Hacan,
+Xxcha, Keleres, Firmament; needs new fact handlers (`promissory_traded`, `plot_placed`, `laws_blanked`).
+**F5** extras for factions that already have board effects. **A2/A3** gaps and ugly animations —
+blocked until the audit table in this file gets the user's marks.
 
 **Open decisions**
 

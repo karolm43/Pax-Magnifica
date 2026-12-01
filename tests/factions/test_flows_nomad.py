@@ -108,12 +108,17 @@ def test_thundarian_i_temporal_command_suite_w_walce(registry: StaticDataRegistr
     flow.player(setup)
     flow.player(lambda p: p.__setitem__("fleet_cc", 6), flow.other)
     flow.space_combat({"dreadnought": 3, "cruiser": 2}, {"dreadnought": 3, "cruiser": 2})
+    position = flow.battle()["position"]
     flow.fight(stop=lambda: flow.battle().get("step") == "ASSIGN")
     view = flow.battle()
     assert view["step"] == "ASSIGN"
     assert f"{flow.me}:nomadagentthundarian" in flow.available()
     flow.use("leader", "nomadagentthundarian")
     assert flow.battle()["step"] == "ROLL"
+    # RULES.md 64.5: the note names the combat system.
+    notes = [n for n in flow.state()["ability_notes"]
+             if n["component"] == "leaders:nomadagentthundarian"]
+    assert notes and notes[-1]["position"] == position
     # The agent became exhausted: Temporal Command Suite readies it.
     flow.accept("Temporal Command Suite")
     me = _me(flow)

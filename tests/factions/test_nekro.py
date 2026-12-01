@@ -252,6 +252,10 @@ def test_singularity_po_zniszczeniu_w_walce(registry: StaticDataRegistry) -> Non
     assert all("auto" not in f for f in fields)
     done = _accept(after, "p1", "Technological Singularity", {"technology": "nm"})
     assert "nm" in done.players["p1"].technologies
+    # RULES.md 64.5: the note names the combat system, so the signature can find its tile.
+    gain = [n for n in done.ability_notes
+            if n["component"] == "abilities:technological_singularity"]
+    assert gain and gain[-1]["position"] == EMPTY
     # Once per combat: a second destroyed unit offers nothing.
     again = _destroy(done, "p2", "fighter")
     assert not _offers(again, "p1", "Technological Singularity")

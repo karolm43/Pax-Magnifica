@@ -1006,3 +1006,27 @@ tile *positions* instead — visible behaviour is unchanged, `boardTurns` is alw
 - QA: `ruff` + `mypy` on the touched modules, full `pytest -n auto --ignore=tests/engine`
   (6044 passed, 112 skipped), `tsc`, eslint, full `vitest --run` (182 files / 946 tests). The new notes
   need a server restart.
+
+## F2b faction signatures: Nekro, Cabal, Nomad, Argent (2026-12-01, RULES.md 64.5)
+
+- **Positions in the notes**: Technological Singularity threads `position` through `apply_gain` (the
+  shared note writer of its Valefar branches too) and `technological_singularity` passes
+  `ctx["position"]`; `capture.note_capture` takes an optional `position` - Devour passes the system of
+  the destroyed unit and the Cabal Vortex / hero call sites pass theirs as well (the agent captures from
+  reinforcements, so it has none); The Thundarian passes `combat.position`; Raid Formation passes the
+  combat system in both notes (the forced branch in `battle._apply_afb` and the player-choice branch in
+  `argent.raid_formation_choice`).
+- **Four recipes, all in the battle window** (the F2a layer, no new plumbing): Technological Singularity
+  (B, opponent's side) - the wreck dissolves into a red data stream and a technology chip glitches in;
+  Devour (B, opponent's side) - a red maw opens instead of the explosion and drags the destroyed ship
+  in; The Thundarian (A, centre) - time ripples inward, the dice fly back up and the round counter
+  unwinds; Raid Formation (B, opponent's side) - the AFB salvo strafes in a V-formation and the
+  spill-over hits crack sustain armour. New drawings in `BattleSignatureFx.tsx` + CSS; no assets.
+- Docs: four rows in `docs/rules/R64.md` 64.5, F2 marked complete in `docs/ANIMATIONS.md` (plan,
+  status, handoff).
+- Tests: `test_flows_nomad` asserts the note names the system, `test_nekro`, `test_cabal` and
+  `test_argent` assert the note position; `BattleSignatureFx.test.tsx` now renders all eight battle
+  marks and `signatureFx.test.ts` checks their surface and tier rules.
+- QA: `ruff` + `mypy` on the touched modules, full `pytest -n auto --ignore=tests/engine`
+  (6044 passed, 112 skipped), `tsc`, eslint, full `vitest --run` (182 files / 966 tests). The new notes
+  need a server restart.

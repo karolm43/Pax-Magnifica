@@ -428,7 +428,8 @@ def thundarian(
     battle.rewind_roll_step(state)
     where = f" in system {combat.position}" if combat is not None else ""
     ability_notes.note(state, player_id, f"leaders:{THUNDARIAN}",
-                       f"combat dice rolled again{where}")
+                       f"combat dice rolled again{where}",
+                       position=combat.position if combat is not None else None)
 
 
 # ============================================================================ Artuno the Betrayer

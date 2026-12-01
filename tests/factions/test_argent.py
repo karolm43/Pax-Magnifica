@@ -184,6 +184,7 @@ def test_raid_formation_bez_mysliwcow_uszkadza_statki(registry: StaticDataRegist
     assert out.active_combat is not None
     assert out.active_combat.log[-1]["raidDamaged"] == {"p2": {"dreadnought": 1}}
     assert out.ability_notes[-1]["component"] == "abilities:raid_formation"  # feed Activity
+    assert out.ability_notes[-1]["position"] == "102"  # RULES.md 64.5
 
 
 @ruling("F_argent/raid-formation/2", "F_argent/raid-formation/4")

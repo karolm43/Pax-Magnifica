@@ -159,7 +159,8 @@ def unit_label(state: GameState, owner: str, base_type: str, count: int) -> str:
 
 
 def note_capture(
-    state: GameState, capturer: str, component: str, owner: str, base_type: str, count: int
+    state: GameState, capturer: str, component: str, owner: str, base_type: str, count: int,
+    position: str | None = None,
 ) -> None:
     """Widoczny skutek w feedzie Activity (``ability_notes``): kto, czym, co przechwycił."""
     if count <= 0:
@@ -167,7 +168,8 @@ def note_capture(
     from src.core import ability_notes  # lokalnie: unika cyklu importów
 
     ability_notes.note(
-        state, capturer, component, f"captured {unit_label(state, owner, base_type, count)}"
+        state, capturer, component, f"captured {unit_label(state, owner, base_type, count)}",
+        position=position,
     )
 
 
@@ -187,7 +189,8 @@ def on_destroyed(
             if hook.kind is not rules_hooks.HookKind.PERMIT or not hook.fn(state, capturer, ctx):
                 continue
             taken = capture_removed(state, capturer, owner, base_type, count)
-            note_capture(state, capturer, hook.covers or "", owner, base_type, taken)
+            note_capture(state, capturer, hook.covers or "", owner, base_type, taken,
+                         position=position)
             return
 
 

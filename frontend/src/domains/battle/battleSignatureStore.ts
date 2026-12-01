@@ -18,7 +18,16 @@ import { create } from "zustand";
 import type { SoundName, SoundOpts } from "./battleSound";
 
 /** Drawings available to an in-battle signature (`BattleSignatureMarks`). */
-export const BATTLE_MARKS = ["ambush", "munitions", "exotrireme", "hylarim"] as const;
+export const BATTLE_MARKS = [
+  "ambush",
+  "munitions",
+  "exotrireme",
+  "hylarim",
+  "singularity",
+  "devourmaw",
+  "rewind",
+  "raid",
+] as const;
 export type BattleFxMark = (typeof BATTLE_MARKS)[number];
 
 /**

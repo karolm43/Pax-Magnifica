@@ -836,7 +836,8 @@ def _raid_formation(
             entry["damaged"] = dict(fresh)
             if fresh:
                 ability_notes.note_point(state, pid, rules_hooks.POINT_COMBAT_AFB_RAID,
-                                         f"{sum(fresh.values())} ship(s) damaged")
+                                         f"{sum(fresh.values())} ship(s) damaged",
+                                         position=combat.position)
             continue
         entry["pending"] = True
         from src.core import faction_components  # lokalnie: unika cyklu przy ładowaniu

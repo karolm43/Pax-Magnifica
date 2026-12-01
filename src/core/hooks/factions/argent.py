@@ -219,7 +219,8 @@ def raid_formation_choice(state: GameState, player_id: str, ctx: Mapping[str, An
     entry["pending"] = False
     entry["damaged"] = damage
     ability_notes.note(state, player_id, f"abilities:{RAID_FORMATION}",
-                       f"{sum(damage.values())} ship(s) damaged")
+                       f"{sum(damage.values())} ship(s) damaged",
+                       position=state.active_combat.position if state.active_combat else None)
 
 
 # ---------------------------------------------------------------- Aerie Hololattice (tech)

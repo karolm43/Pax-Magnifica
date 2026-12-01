@@ -309,7 +309,7 @@ def _same_type_token(
 
 def apply_gain(
     state: GameState, registry: StaticDataRegistry, nekro: str, owners: list[str],
-    params: Mapping[str, Any], component: str,
+    params: Mapping[str, Any], component: str, position: str | None = None,
 ) -> None:
     """Resolves "gain 1 technology owned by that player" with the Valefar alternatives."""
     token = str(params.get("token") or "")
@@ -323,14 +323,14 @@ def apply_gain(
         player.assimilated_flagships = [*player.assimilated_flagships, faction]
         ability_notes.note(state, nekro, f"breakthroughs:{BREAKTHROUGH}",
                            f"places a Z token on {_name(state, owner)}'s faction sheet: the "
-                           "flagship gains that faction's flagship abilities")
+                           "flagship gains that faction's flagship abilities", position=position)
         return
     gain = gainable_techs(state, registry, nekro, owners)
     if tech_id in gain:
         technology.grant_technology(state, nekro, tech_id)
         ability_notes.note(state, nekro, component,
                            f"gains {_tech_name(registry, tech_id)} from "
-                           f"{_name(state, gain[tech_id][0])}")
+                           f"{_name(state, gain[tech_id][0])}", position=position)
         _after_gain(state, nekro, tech_id)
         return
     assim = assimilable_techs(state, registry, nekro, owners)
@@ -344,7 +344,8 @@ def apply_gain(
                          f"{_TOKEN_NAMES[forced]}.")
     technology.assimilate(state, nekro, token, tech_id)
     ability_notes.note(state, nekro, f"technologies:{token}",
-                       f"copies {_tech_name(registry, tech_id)} ({_name(state, assim[tech_id])})")
+                       f"copies {_tech_name(registry, tech_id)} ({_name(state, assim[tech_id])})",
+                       position=position)
     _after_gain(state, nekro, tech_id)
 
 
@@ -500,7 +501,8 @@ def technological_singularity(state: GameState, player_id: str, ctx: Mapping[str
     active_effects.add_effect(state, SINGULARITY_USED, Duration.COMBAT, owner=player_id)
     registry = _registry()
     before = _infantry_card(state, registry, player_id)
-    apply_gain(state, registry, player_id, [victim], _params(ctx), f"abilities:{SINGULARITY}")
+    apply_gain(state, registry, player_id, [victim], _params(ctx), f"abilities:{SINGULARITY}",
+               position=str(ctx["position"]))
     card = _infantry_card(state, registry, player_id)
     if card is not None and card != before:
         _infantry_upgrade_mid_assign(state, player_id, card, bool(ctx.get("assigned")))

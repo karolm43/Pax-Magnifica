@@ -215,6 +215,140 @@
   animation: echoRing 640ms ease calc(240ms + var(--i) * 160ms) both;
 }
 
+/* --- Nekro Technological Singularity: the wreck dissolves into a data stream ----------------- */
+
+.dissolveHull {
+  fill: rgb(var(--tone) / 0.35);
+  stroke: rgb(255 200 200 / 0.7);
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: dissolveHull 640ms ease both;
+}
+
+.mote {
+  fill: rgb(var(--tone));
+  animation: moteRise 720ms cubic-bezier(0.2, 0.7, 0.3, 1) calc(var(--i) * 60ms) both;
+}
+
+.techChip rect {
+  fill: rgb(10 6 10 / 0.9);
+  stroke: rgb(var(--tone));
+  stroke-width: 2.5;
+}
+
+.techChip line {
+  stroke: rgb(var(--tone) / 0.8);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.techChip {
+  animation: chipGlitch 520ms steps(4) 520ms both;
+}
+
+.glitchBand {
+  fill: rgb(255 210 210 / 0.65);
+  opacity: 0;
+  animation: glitchSweep 420ms steps(3) 560ms both;
+}
+
+/* --- Cabal Devour: a red maw swallows the destroyed ship ------------------------------------- */
+
+.mawHalo {
+  fill: rgb(var(--tone) / 0.16);
+  animation: mawOpen 520ms ease both;
+}
+
+.mawCore {
+  fill: rgb(4 0 6 / 0.96);
+  stroke: rgb(var(--tone));
+  stroke-width: 3;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: mawPulse 640ms ease 120ms both;
+}
+
+.mawTendril {
+  fill: none;
+  stroke: rgb(var(--tone) / 0.85);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 120;
+  stroke-dashoffset: 120;
+  animation: drawLine 420ms ease calc(var(--i) * 70ms) forwards;
+}
+
+.prey {
+  fill: rgb(var(--tone) / 0.45);
+  stroke: rgb(255 190 200 / 0.8);
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: 100% 100%;
+  animation: preyPull 760ms cubic-bezier(0.5, 0, 0.7, 1) 160ms both;
+}
+
+/* --- Nomad The Thundarian: time ripples and the dice fly back up ----------------------------- */
+
+.timeRing {
+  fill: none;
+  stroke: rgb(var(--tone) / 0.5);
+  stroke-width: 2.5;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: timeIn 720ms ease calc(var(--i) * 140ms) both;
+}
+
+.counterArc {
+  fill: none;
+  stroke: rgb(var(--tone) / 0.8);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 220;
+  stroke-dashoffset: 220;
+  animation: drawLine 520ms ease 120ms forwards;
+}
+
+.counterArrow {
+  fill: none;
+  stroke: rgb(var(--tone));
+  stroke-width: 4;
+  stroke-linecap: round;
+  opacity: 0;
+  animation: fadeIn 200ms ease 520ms both;
+}
+
+.rewindDie {
+  fill: rgb(8 20 30 / 0.95);
+  stroke: rgb(var(--tone));
+  stroke-width: 2.5;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: dieRewind 700ms cubic-bezier(0.3, 0.1, 0.4, 1) calc(360ms + var(--i) * 90ms) both;
+}
+
+/* --- Argent Raid Formation: a V-formation strafing run, spill-over cracks armour -------------- */
+
+.raidTrail {
+  stroke: rgb(var(--tone) / 0.6);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 40;
+  stroke-dashoffset: 40;
+  animation: drawLine 260ms ease both;
+}
+
+.armourCrack {
+  fill: none;
+  stroke: rgb(255 226 210 / 0.9);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 90;
+  stroke-dashoffset: 90;
+  animation: drawLine 240ms cubic-bezier(0.6, 0, 0.3, 1) calc(520ms + var(--i) * 120ms) forwards;
+}
+
 /* --- Keyframes ------------------------------------------------------------------------------- */
 
 @keyframes markLife {
@@ -314,6 +448,68 @@
   0% { opacity: 0; transform: scale(0.5); transform-origin: 190px 150px; }
   25% { opacity: 0.7; }
   100% { opacity: 0; transform: scale(1.8); transform-origin: 190px 150px; }
+}
+
+@keyframes dissolveHull {
+  0% { opacity: 1; transform: scale(1); filter: none; }
+  60% { opacity: 0.5; transform: scale(0.94); filter: blur(1px); }
+  100% { opacity: 0; transform: scale(0.72); filter: blur(4px); }
+}
+
+@keyframes moteRise {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.4); }
+  25% { opacity: 1; }
+  100% {
+    opacity: 0;
+    transform: translate(calc((var(--i) - 3) * 15px), calc(-70px - var(--i) * 9px)) scale(0.2);
+  }
+}
+
+@keyframes chipGlitch {
+  0% { opacity: 0; transform: translate(0, 0); }
+  20% { opacity: 1; transform: translate(-4px, 0); }
+  40% { opacity: 0.7; transform: translate(4px, 0); }
+  60% { opacity: 1; transform: translate(-2px, 0); }
+  100% { opacity: 1; transform: translate(0, 0); }
+}
+
+@keyframes glitchSweep {
+  0% { opacity: 0; transform: translateY(0); }
+  40% { opacity: 0.9; transform: translateY(14px); }
+  100% { opacity: 0; transform: translateY(34px); }
+}
+
+@keyframes mawOpen {
+  0% { opacity: 0; transform: scale(0.4); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes mawPulse {
+  0% { opacity: 0; transform: scale(0.2) rotate(0); }
+  40% { opacity: 1; transform: scale(1.15) rotate(40deg); }
+  100% { opacity: 1; transform: scale(1) rotate(90deg); }
+}
+
+@keyframes preyPull {
+  0% { opacity: 0; transform: translateX(0) scale(1); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(78px) scale(0.15); }
+}
+
+@keyframes timeIn {
+  0% { opacity: 0; transform: scale(1.6); }
+  35% { opacity: 0.75; }
+  100% { opacity: 0; transform: scale(0.45); }
+}
+
+@keyframes dieRewind {
+  0% { opacity: 1; transform: translateY(0) rotate(0); }
+  100% { opacity: 0; transform: translateY(-120px) rotate(-220deg) scale(0.6); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

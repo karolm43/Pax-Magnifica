@@ -219,6 +219,7 @@ def test_devour_przechwytuje_przeciwnika_w_walce() -> None:
     _destroy(state, ARENA, "space", "p1", "cruiser")  # własny - nie (bez flagowca)
     assert state.players["p1"].captured_units == {"p2": {"destroyer": 1}}
     assert state.ability_notes[-1]["component"] == "abilities:devour"
+    assert state.ability_notes[-1]["position"] == ARENA  # RULES.md 64.5
     state.active_combat = None
     _destroy(state, ARENA, "space", "p2", "destroyer")  # poza walką - nie
     assert state.players["p1"].captured_units == {"p2": {"destroyer": 1}}

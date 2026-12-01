@@ -288,7 +288,8 @@ def vortex(
         raise ValueError("Vortex is exhausted.")
     exhaust.exhaust_technology(state, player_id, VORTEX)
     capture.from_reinforcements(state, player_id, owner, base_type)
-    capture.note_capture(state, player_id, f"technologies:{VORTEX}", owner, base_type, 1)
+    capture.note_capture(state, player_id, f"technologies:{VORTEX}", owner, base_type, 1,
+                         position=position)
 
 
 # -------------------------------------------------------------- The Stillness of Stars
@@ -429,7 +430,8 @@ def dimensional_anchor(
                 hit = sum(1 for r in rolls if r <= _RIFT_CAPTURE_ON)
                 taken = capture.from_board(state, player_id, owner, position, "space", base_type,
                                            hit)
-                capture.note_capture(state, player_id, f"leaders:{HERO}", owner, base_type, taken)
+                capture.note_capture(state, player_id, f"leaders:{HERO}", owner, base_type, taken,
+                                     position=position)
                 if taken and position not in touched:
                     touched.append(position)
         if results:
@@ -460,7 +462,8 @@ def anchor_capture(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
     """Dimensional Anchor: usunięte siły naziemne / myśliwce (nadwyżka ładunku) są przechwycone."""
     owner, base_type = str(ctx["player"]), str(ctx["base_type"])
     taken = capture.capture_removed(state, player_id, owner, base_type, int(ctx.get("count", 1)))
-    capture.note_capture(state, player_id, f"leaders:{HERO}", owner, base_type, taken)
+    capture.note_capture(state, player_id, f"leaders:{HERO}", owner, base_type, taken,
+                         position=str(ctx["position"]))
 
 
 # --------------------------------------------------------------------------- Crucible

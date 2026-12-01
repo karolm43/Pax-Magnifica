@@ -221,6 +221,72 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
       ],
     },
   },
+  // Nekro - Technological Singularity (once per combat, after an opponent's unit is destroyed:
+  // gain 1 technology they own). Tier B on the opponent's side: the wreck dissolves into a red
+  // data stream and a technology chip glitches into existence over it.
+  "abilities:technological_singularity": {
+    tier: "B",
+    recipe: {
+      battle: { anchor: "foe" },
+      mark: "singularity",
+      tone: "235 30 45",
+      ms: 1200,
+      sounds: [
+        { at: 0, name: "mechPowerDown", gain: 0.35, rate: 1.35 },
+        { at: 480, name: "sustain", gain: 0.3, rate: 2.1 },
+        { at: 880, name: "diceClack", gain: 0.3, rate: 2.3 },
+      ],
+    },
+  },
+  // Cabal - Devour (capture destroyed units). Tier B: a red maw opens instead of the explosion
+  // and drags the destroyed ship in.
+  "abilities:devour": {
+    tier: "B",
+    recipe: {
+      battle: { anchor: "foe" },
+      mark: "devourmaw",
+      tone: "200 30 70",
+      ms: 1200,
+      sounds: [
+        { at: 0, name: "plasma", gain: 0.3, rate: 0.5 },
+        { at: 260, name: "explosionHeavy", gain: 0.3, rate: 0.5, reverse: true, endIn: 800 },
+        { at: 860, name: "arriveHeavy", gain: 0.25, rate: 0.6 },
+      ],
+    },
+  },
+  // Nomad - The Thundarian (agent: rewind the combat round, any combat). Tier A over the whole
+  // field: time ripples inward, the dice fly back up and the round counter unwinds.
+  "leaders:nomadagentthundarian": {
+    tier: "A",
+    recipe: {
+      battle: { anchor: "center" },
+      dim: 0.2,
+      mark: "rewind",
+      tone: "110 225 255",
+      ms: 2600,
+      sounds: [
+        { at: 0, name: "mechPowerDown", gain: 0.4, rate: 0.9, reverse: true },
+        { at: 480, name: "diceThrow", gain: 0.4, rate: 0.8, reverse: true },
+        { at: 1500, name: "diceClack", gain: 0.35, rate: 1.25 },
+      ],
+    },
+  },
+  // Argent - Raid Formation (excess AFB hits damage ships with SUSTAIN DAMAGE). Tier B on the
+  // target's side: the salvo strafes in a V-formation and the spill-over cracks armour.
+  "abilities:raid_formation": {
+    tier: "B",
+    recipe: {
+      battle: { anchor: "foe" },
+      mark: "raid",
+      tone: "255 150 60",
+      ms: 1200,
+      sounds: [
+        { at: 0, name: "flak", gain: 0.4, rate: 1.2 },
+        { at: 280, name: "flak", gain: 0.35, rate: 1.4 },
+        { at: 640, name: "armorHit", gain: 0.35, rate: 1.1 },
+      ],
+    },
+  },
 };
 
 /** The recipe for a component id, or `undefined` when that component has no animation. */
