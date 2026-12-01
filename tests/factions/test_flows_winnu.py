@@ -43,10 +43,17 @@ def _take_mecatol(flow: Flow, ground: dict[str, int]) -> str:
 @covers("abilities:reclamation", "units:winnu_mech")
 def test_reclamation_i_reclaimer_po_zdobyciu_mecatol(registry: StaticDataRegistry) -> None:
     flow = Flow(registry, "winnu")
-    _take_mecatol(flow, {"infantry": 1, "mech": 1})
+    planet = _take_mecatol(flow, {"infantry": 1, "mech": 1})
+    mecatol = next(
+        p for p, system in flow.state()["systems"].items()
+        if system["planet_owners"].get(planet) == flow.me
+    )
     assert flow.has_offer("Reclamation")
     assert flow.has_offer("Reclaimer")
     flow.accept("Reclamation", {"place": "pds+spacedock"})
+    # RULES.md 64.5: the note names the system Reclamation built in (Mecatol's).
+    notes = [n for n in flow.state()["ability_notes"] if n["component"] == "abilities:reclamation"]
+    assert notes and notes[-1]["position"] == mecatol
 
 
 @covers("leaders:winnuagent")

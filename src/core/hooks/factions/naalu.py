@@ -315,7 +315,8 @@ def foresight(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     for base_type, count in moved.items():
         unit_ops.transfer_units(state, origin, _SPACE, target, _SPACE, player_id, base_type, count)
     ability_notes.note(state, player_id, f"abilities:{FORESIGHT}",
-                       f"ships moved from system {position} to {destination}")
+                       f"ships moved from system {position} to {destination}",
+                       position=destination)
     movement.fire_ships_moved(
         state, player_id, destination, position,
         {bt: n for bt, n in moved.items() if bt not in _GROUND_FORCES}, kind="direct",

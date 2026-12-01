@@ -287,6 +287,61 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
       ],
     },
   },
+  // Naalu - Foresight (another player moves into a system with only your ships: they slip to an
+  // adjacent one). The note names the DESTINATION system; violet after-images blink out there and
+  // the strategy token clicks into place.
+  "abilities:foresight": {
+    tier: "A",
+    recipe: {
+      dim: 0.22,
+      target: "token",
+      mark: "foresight",
+      tone: "185 120 255",
+      ms: 2800,
+      area: { self: true, kinds: ["gain"] },
+      sounds: [
+        { at: 0, name: "mechPowerDown", gain: 0.35, rate: 1.5, reverse: true },
+        { at: 480, name: "sustain", gain: 0.3, rate: 1.4 },
+        { at: 1100, name: "diceClack", gain: 0.45, rate: 0.8 },
+      ],
+    },
+  },
+  // Arborec - Mitosis (status phase: 1 infantry on a controlled planet). Tier B: a spore puff,
+  // a vine curls up and an infantry sprouts where the note points.
+  "abilities:mitosis": {
+    tier: "B",
+    recipe: {
+      target: "token",
+      mark: "mitosis",
+      tone: "120 230 110",
+      ms: 1200,
+      area: { self: true, kinds: ["gain"] },
+      sounds: [
+        { at: 0, name: "plasma", gain: 0.25, rate: 1.8 },
+        { at: 200, name: "podLand", gain: 0.3, rate: 1.4 },
+        { at: 700, name: "mechStep", gain: 0.25, rate: 1.6 },
+      ],
+    },
+  },
+  // Winnu - Reclamation (after gaining Mecatol Rex: 1 PDS and 1 space dock there). Tier A: the
+  // golden imperial sigil stamps the planet and the structures rise under a crown halo.
+  "abilities:reclamation": {
+    tier: "A",
+    recipe: {
+      dim: 0.24,
+      target: "token",
+      mark: "reclamation",
+      tone: "255 210 90",
+      ms: 3000,
+      area: { self: true, kinds: ["gain"] },
+      sounds: [
+        { at: 0, name: "arriveHeavy", gain: 0.45, rate: 1.1 },
+        { at: 480, name: "sustain", gain: 0.3, rate: 1.2 },
+        { at: 1100, name: "mechStep", gain: 0.4, rate: 0.8 },
+        { at: 1700, name: "armorHit", gain: 0.35, rate: 0.9 },
+      ],
+    },
+  },
 };
 
 /** The recipe for a component id, or `undefined` when that component has no animation. */

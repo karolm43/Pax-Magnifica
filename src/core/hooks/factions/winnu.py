@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from src.core import (
+    ability_notes,
     active_effects,
     board_graph,
     cooperative,
@@ -225,6 +226,12 @@ def reclamation(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> Non
     planet = next(p for p in ctx.get("gained") or [] if p in MECATOL_PLANETS)
     value = str(ctx.get("params", {}).get("place") or f"{_STRUCTURES[0]}+{_STRUCTURES[1]}")
     _place_parts(state, player_id, planet, value)
+    mecatol = _mecatol(state)
+    ability_notes.note(
+        state, player_id, "abilities:reclamation",
+        f"structures placed on {_planet_name(_registry(), planet)}",
+        position=mecatol[0] if mecatol is not None else None,
+    )
 
 
 def _reclaimers_on(state: GameState, player_id: str, planet: str) -> int:

@@ -82,7 +82,10 @@ export type FxMark =
   | "assimilate" // L1Z1X Assimilate: red circuits crawl over the planet, glitch bands, scan flip
   | "sleeper" // Titans Awaken: the sleeper rune cracks, an armoured PDS tower rises out of the planet
   | "edict" // Mahact Edict: a crimson gene helix drags a rival's command token into the fleet pool
-  | "indoctrinate"; // Yin Indoctrination: a white halo over rival infantry, the chevron turns Yin
+  | "indoctrinate" // Yin Indoctrination: a white halo over rival infantry, the chevron turns Yin
+  | "foresight" // Naalu Foresight: violet after-images blink out, the strategy token clicks down
+  | "mitosis" // Arborec Mitosis: a spore puff, a vine curls up and an infantry sprouts
+  | "reclamation"; // Winnu Reclamation: the imperial sigil stamps Mecatol, structures rise
 export type HeroFxRecipe = {
   /** Przyciemnienie całej planszy (0–1). */
   dim?: number;

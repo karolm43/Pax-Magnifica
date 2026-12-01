@@ -585,6 +585,75 @@ function Indoctrinate() {
   );
 }
 
+/** Naalu — Foresight: the fleet blinks out of the rival's system as violet after-images and the
+ * strategy token clicks down in the adjacent one. */
+function Foresight() {
+  return (
+    <>
+      {seq(3, (i) => (
+        <path
+          key={i}
+          className={fx.fsGhost}
+          d="M -34 0 L 0 -20 L 34 0 L 0 20 Z"
+          transform={`translate(${i * 26} ${-i * 12})`}
+          style={vars({ "--i": i })}
+        />
+      ))}
+      {seq(2, (i) => (
+        <circle key={i} className={fx.fsRipple} r={48} style={vars({ "--i": i })} />
+      ))}
+      <g className={fx.fsToken}>
+        <path className={fx.fsTokenBody} d="M -18 -22 L 18 -22 L 24 0 L 18 22 L -18 22 L -24 0 Z" />
+        <path className={fx.fsTokenMark} d="M -8 0 L 0 -11 L 8 0 L 0 11 Z" />
+      </g>
+    </>
+  );
+}
+
+/** Arborec — Mitosis: a spore puff over the planet, a vine curls up and an infantry sprouts. */
+function Mitosis() {
+  return (
+    <>
+      {seq(8, (i) => (
+        <circle
+          key={i}
+          className={fx.mitSpore}
+          r={3.5}
+          transform={`rotate(${i * 45}) translate(0 -30)`}
+          style={vars({ "--i": i })}
+        />
+      ))}
+      <path
+        className={fx.mitVine}
+        d="M 0 40 C -16 18 -8 -2 4 -16 C 14 -28 12 -38 4 -46"
+        pathLength={100}
+      />
+      <path className={fx.mitSprout} d="M 4 -54 L 21 -37 L 4 -43 L -13 -37 Z" />
+    </>
+  );
+}
+
+/** Winnu — Reclamation: the golden imperial sigil stamps Mecatol Rex and a PDS and a space dock
+ * rise out of the planet under a crown halo. */
+function Reclamation() {
+  return (
+    <>
+      {seq(2, (i) => (
+        <circle key={i} className={fx.recHalo} r={64} style={vars({ "--i": i })} />
+      ))}
+      <path className={fx.recSigil} d={hex(34)} />
+      <path className={fx.recCrown} d="M -26 -46 L -14 -30 L 0 -52 L 14 -30 L 26 -46 L 20 -18 L -20 -18 Z" />
+      <g className={fx.recPds}>
+        <path d="M 34 18 L 47 42 L 21 42 Z" />
+        <rect x="29" y="42" width="18" height="6" rx="2" />
+      </g>
+      <g className={fx.recDock}>
+        <path d="M -54 42 L -54 20 L -43 20 L -43 33 L -23 33 L -23 20 L -12 20 L -12 42 Z" />
+      </g>
+    </>
+  );
+}
+
 /** Gradienty znaczników (kolor z `--tone` warstwy). */
 export function MarkDefs() {
   const c = (color: string, opacity = 1) => ({ stopColor: color, stopOpacity: opacity });
@@ -639,6 +708,9 @@ const DRAW: Record<
   sleeper: Sleeper,
   edict: Edict,
   indoctrinate: Indoctrinate,
+  foresight: Foresight,
+  mitosis: Mitosis,
+  reclamation: Reclamation,
 };
 
 /** Znacznik bohatera w jednym systemie: poświata heksu + rysunek frakcji. */

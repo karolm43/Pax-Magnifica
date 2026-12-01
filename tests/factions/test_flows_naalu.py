@@ -46,6 +46,9 @@ def test_foresight_po_wlocie_rywala(registry: StaticDataRegistry) -> None:
     flow.accept("Foresight", {"destination": destination})
     systems = _state(flow)["systems"]
     assert systems[destination]["space_units"][flow.me] == {"cruiser": 1, "fighter": 2}
+    # RULES.md 64.5: the note names the destination system (where the ships reappear).
+    notes = [n for n in _state(flow)["ability_notes"] if n["component"] == "abilities:foresight"]
+    assert notes and notes[-1]["position"] == destination
     assert flow.me in systems[destination]["command_tokens"]
     assert not any(systems[arena]["space_units"].get(flow.me, {}).values())
 

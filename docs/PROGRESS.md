@@ -1030,3 +1030,24 @@ tile *positions* instead — visible behaviour is unchanged, `boardTurns` is alw
 - QA: `ruff` + `mypy` on the touched modules, full `pytest -n auto --ignore=tests/engine`
   (6044 passed, 112 skipped), `tsc`, eslint, full `vitest --run` (182 files / 966 tests). The new notes
   need a server restart.
+
+## F3a faction signatures: Naalu Foresight, Arborec Mitosis, Winnu Reclamation (2026-12-01, RULES.md 64.5)
+
+- **Positions in the notes**: Foresight now names the DESTINATION system (where the ships reappear and
+  the strategy token lands; the flight itself is already animated); Mitosis is an accepted offer, so it
+  writes its own note in both branches (infantry and Letani Behemoth), naming the chosen system;
+  Reclamation is an accepted offer too and notes the system found through `winnu._mecatol` (Mecatol's
+  own position may be the pseudo-tile "mr", so the system is looked up, not derived from the planet id).
+- **Three map recipes** (the existing `HeroFxRecipe` path, no new surface): Foresight (A) - violet
+  after-images blink out and the strategy token clicks down; Mitosis (B) - a spore puff, a vine curls up
+  and an infantry sprouts; Reclamation (A) - the golden imperial sigil stamps the planet and a PDS and a
+  space dock rise under a crown halo. Drawings in `HeroFxMarks.tsx` + `HeroFxMarks.module.css`; the map
+  layer is already on the reduced-motion allow list.
+- Docs: three rows in `docs/rules/R64.md` 64.5; `docs/ANIMATIONS.md` splits F3 into F3a (these three,
+  map notes) and F3b (Creuss/Yssaril flight, Saar ACTION).
+- Tests: the flow tests assert the note names the system (`test_flows_naalu`, `test_flows_arborec`,
+  `test_flows_winnu`), `signatureMarks.test.tsx` renders the three new marks, `signatureFx.test.ts`
+  checks tier/duration/surface, the guard keeps the table and the registry in step.
+- QA: `ruff` + `mypy` on the touched modules, full `pytest -n auto --ignore=tests/engine`
+  (6044 passed, 112 skipped), `tsc`, eslint, full `vitest --run` (182 files / 981 tests). The new notes
+  need a server restart.

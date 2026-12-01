@@ -42,11 +42,11 @@ What lives here:
 | **nomad** | wandering station, many agents | **The Thundarian** (agent: rewind the combat round) · A in battle | Time-ripple over the combat, dice fly back up into the hands, the round counter spins back. | Field Marshal Mercer relocates ground forces (B); Memoria flagship adjacency link to its mechs (hover-only) | ability note | F2b |
 | **argent** | flocking wing navy | **Raid Formation** (excess AFB hits damage sustain ships) · B in battle | AFB salvo streaks in a V-formation strafing run; spill-over hits crack the sustain ships' armour. | Strike Wing Alpha flights: V-formation trails on the map (B, flight) | ability note | F2b |
 | **ghost (Creuss)** | beings of the wormholes | **Wormhole jump** (Quantum Entanglement / Slipstream movement) · B in flight | Ships moving through a wormhole fade into the portal and re-emerge on the other side (no straight-line flight). | Dimensional Splicer: the wormhole spits a hit at combat start (B). Existing: token portals, Hil Colish delta, hero rift | ability note | F3 |
-| **naalu** | telepaths who see you coming | **Foresight** (ships slip away when a rival moves in) · A | Violet after-images: the Naalu ships blink out and reappear in the adjacent system, a strategy token clicks into place there. | Telepathic: a psionic ripple across the strategy-card bar as the "0" token lands (B, once per round); Neuroglaive: violet spike over the activated system, fleet token drops (B) | ability note | F3 |
+| **naalu** | telepaths who see you coming | **Foresight** (ships slip away when a rival moves in) · A | Violet after-images: the Naalu ships blink out and reappear in the adjacent system, a strategy token clicks into place there. | Telepathic: a psionic ripple across the strategy-card bar as the "0" token lands (B, once per round); Neuroglaive: violet spike over the activated system, fleet token drops (B) | ability note | F3a |
 | **yssaril** | spies and thieves | **Y'sia Y'ssrila** flagship (moves through rival ships) · B in flight | The flagship goes chameleon-translucent while passing occupied systems. | Mageon Implants: a shadow claw dips into the victim's hand chip and pulls out a face-down card (B, nothing revealed); Stall Tactics: a slit-eye blink on the Yssaril panel (B) | ability note | F3 |
 | **saar** | homeless scavenger clan | **Deorbit Barrage** (breakthrough, ACTION) · A | Asteroid chunks break off the asteroid field, arc across and rain onto the target planet (dust, quake). | Floating Factory: heavy flight with smoke and debris trails (B, flight); Scavenge: scrap claw +1 TG on planet gain (B) | ACTION | F3 |
-| **arborec** | fungal hive symphony | **Mitosis** (ability, status phase) · B | A spore puff over the chosen planet, a vine curls up and an infantry sprouts. Letani Behemoth deploy = bigger bloom. | Duha Menaimon production: spore cloud over the system (B); Letani Warrior II regrowth from the card (B) | ability note | F3 |
-| **winnu** | heirs of the Lazax throne | **Reclamation** (PDS + dock on Mecatol) · A | Golden imperial sigil stamps Mecatol, structures rise under a crown halo. | Lazax Gate Folding: α/β wormhole glyphs flicker over Mecatol (B); Blood Ties: the Custodians moment gets a Winnu-gold tint (B) | ability note | F3 |
+| **arborec** | fungal hive symphony | **Mitosis** (ability, status phase) · B | A spore puff over the chosen planet, a vine curls up and an infantry sprouts. Letani Behemoth deploy = bigger bloom. | Duha Menaimon production: spore cloud over the system (B); Letani Warrior II regrowth from the card (B) | ability note | F3a |
+| **winnu** | heirs of the Lazax throne | **Reclamation** (PDS + dock on Mecatol) · A | Golden imperial sigil stamps Mecatol, structures rise under a crown halo. | Lazax Gate Folding: α/β wormhole glyphs flicker over Mecatol (B); Blood Ties: the Custodians moment gets a Winnu-gold tint (B) | ability note | F3a |
 | **hacan** | merchant emirate | **Trade caravan** (any transaction — Guild Ships, Arbiters) · B | A golden caravan arc runs between the two players' home systems with coins along it (reuse the `caravan` keyframe from the hero FX). | Production Biomes (ACTION, +4 TG): coin fountain over the Hacan home (A); Wrath of Kenara: a coin flicks onto the die (+1) in battle (B) | `promissory_traded` / ACTION | F4 |
 | **xxcha** | diplomats and turtles | **Peace Accords** (annex a planet after Diplomacy) · A | Olive-green diplomatic seal blooms over the planet, the control token settles in softly. | Quash: the agenda card is stamped and slides away in the agenda overlay (B); Instinct Training: a shell shield blocks the played action card (B); flagship/mech SPACE CANNON at adjacent systems: long arc shot (B) | ability note | F4 |
 | **keleres (m/x/a)** | Mecatol's secret police council | **Artemiris toll** (activating its system costs 2 influence) · B | A Tribunii seal flashes on the activated system and two influence chips fly to the Keleres panel. | Law's Order: laws dim with a gavel tap for the turn (B); Omniopiares toll on ground commit (B) | `laws_blanked` / ability note | F4 |
@@ -61,9 +61,10 @@ What lives here:
 
 Order of blocks: **F1a** Muaat, Sol, L1Z1X · **F1b** Titans, Mahact, Yin · **F2a** Mentak, Letnev,
 Sardakk, Jol-Nar · **F2b** Nekro, Cabal, Nomad, Argent (all eight combat signatures are drawn inside
-the battle window) · **F3** movement/board (Creuss, Naalu, Yssaril, Saar, Arborec, Winnu) ·
-**F4** economy/politics (Hacan, Xxcha, Keleres, Firmament) · **F5** extras for factions that already
-have board effects (Obsidian, Empyrean, Bastion, Deepwrought, Crimson, Ral Nel, Naaz). Existing generic
+the battle window) · **F3a** Naalu, Arborec, Winnu (map notes) · **F3b** Creuss, Yssaril, Saar
+(flight / ACTION) · **F4** economy/politics (Hacan, Xxcha, Keleres, Firmament) ·
+**F5** extras for factions that already have board effects (Obsidian, Empyrean, Bastion, Deepwrought,
+Crimson, Ral Nel, Naaz). Existing generic
 moments (not faction): The Fracture, breakthrough, Custodians removed, Stellar Converter, phase/round
 sweep, "Your turn"; all 33 heroes already have a board recipe.
 
@@ -71,7 +72,8 @@ sweep, "Your turn"; all 33 heroes already have a board recipe.
 `abilities:assimilate`, `abilities:awaken`, `abilities:edict`, `abilities:indoctrination`; F2 done -
 `abilities:ambush`, `abilities:munitions`, `technologies:exo2`, `units:jolnar_flagship`,
 `abilities:technological_singularity`, `abilities:devour`, `leaders:nomadagentthundarian`,
-`abilities:raid_formation` (see `PROGRESS.md`). Everything below still planned.
+`abilities:raid_formation`; F3a done - `abilities:foresight`, `abilities:mitosis`,
+`abilities:reclamation` (see `PROGRESS.md`). Everything below still planned.
 
 ## 2. App-wide animation audit
 
@@ -127,7 +129,7 @@ Rows marked "?" need a look before deciding.
 
 ## 4. Handoff — start here in a new session
 
-**State (2026-12-01).** Blocks A1, F0, F1a, F1b, F2a and F2b are in `main`:
+**State (2026-12-01).** Blocks A1, F0, F1a, F1b, F2a, F2b and F3a are in `main`:
 
 | Commit | Block | What it added |
 |---|---|---|
@@ -137,8 +139,9 @@ Rows marked "?" need a look before deciding.
 | `e46cb00f` | F1b | `abilities:awaken`, `abilities:edict`, `abilities:indoctrination` |
 | `873d431b` | F2a | in-battle layer (`battle/BattleSignatureFx` + `battleSignatureStore.ts`, mounted in `BattleOverlay`), `abilities:ambush`, `abilities:munitions`, `technologies:exo2`, `units:jolnar_flagship` |
 | `a40b0b95` | F2b | four more battle marks (`singularity`, `devourmaw`, `rewind`, `raid`), `abilities:technological_singularity`, `abilities:devour`, `leaders:nomadagentthundarian`, `abilities:raid_formation` |
+| _(see `git log`)_ | F3a | map marks `foresight`, `mitosis`, `reclamation` (`HeroFxMarks`), `abilities:foresight`, `abilities:mitosis`, `abilities:reclamation` |
 
-14 of 33 factions have a signature; the rest of the game already had its own animations and did not
+17 of 33 factions have a signature; the rest of the game already had its own animations and did not
 change. Every block that touches the backend needs a **server restart** (state lives in memory).
 
 **Read first**, in this order: `AGENTS.md`, this file (section 1 = the plan), `docs/rules/R64.md`
@@ -195,8 +198,10 @@ npx eslint <changed>
 npx vitest --run                                      # ~41 s, 966 passed at F2b
 ```
 
-**Next blocks** (details in section 1): **F3** movement/board — Creuss, Naalu, Yssaril, Saar, Arborec,
-Winnu; Creuss is the heavy one (it touches `useMapFlightAnimation`). **F4** economy/politics — Hacan,
+**Next blocks** (details in section 1): **F3b** — Creuss (Quantum Entanglement / Slipstream: ships fade
+into a wormhole and re-emerge; the heavy one, it touches `useMapFlightAnimation`), Yssaril (`units:yssaril_flagship`
+goes translucent while passing occupied systems — a flight mark), Saar (`breakthroughs:saar_bt` Deorbit
+Barrage, an ACTION, map mark). **F4** economy/politics — Hacan,
 Xxcha, Keleres, Firmament; needs new fact handlers (`promissory_traded`, `plot_placed`, `laws_blanked`).
 **F5** extras for factions that already have board effects. **A2/A3** gaps and ugly animations —
 blocked until the audit table in this file gets the user's marks.
