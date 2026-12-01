@@ -894,9 +894,11 @@ def _benediction_move(
         unit_ops.transfer_units(state, origin, planet, origin, _SPACE, owner, bt, n)
     moving = {bt: n for bt, n in origin.space_units.get(owner, {}).items() if n > 0}
     # "After ships move" offers (Sai Seravus - F_creuss 2.2) wait for the combat's start-trigger
-    # step instead of opening a window of their own that would block the combat.
+    # step instead of opening a window of their own that would block the combat. ``ships_locked``
+    # tells abilities that would move the ships (Foresight) to stay silent: the combat does not
+    # exist yet, so their condition cannot see ``no_retreat`` (RULES.md 62.23).
     direct_move.apply_moves(state, registry, owner, {dest: {source: moving}}, fighters_free=True,
-                            mover=player_id, open_window=False)
+                            mover=player_id, open_window=False, ships_locked=True)
     ability_notes.note(state, player_id, f"leaders:{HERO}",
                        f"moves {_name(state, owner)}'s space area from {source} to {dest}")
     if taken and capacity.capacity_report(state, registry, dest, owner).excess:

@@ -202,6 +202,10 @@ def _foresight_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -
     # "After another player moves ships": the mover (the Mahact with Benediction - F_mahact
     # airo-shir-aur-benediction 2.1), not the ships' owner.
     mover = ctx.get("mover") or ctx.get("player")
+    # Benediction: abilities that move the combatants' ships are forbidden (RULES.md 62.23); the
+    # move that opens that combat is flagged before the combat itself exists.
+    if ctx.get("ships_locked"):
+        return False
     return (
         mover is not None and mover != player_id
         and state.players[player_id].strategic_cc > 0

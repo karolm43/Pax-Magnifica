@@ -1048,3 +1048,49 @@ def test_benediction_sai_seravus_dla_creuss(registry: StaticDataRegistry) -> Non
     assert _offers(after, "p2", "Sai Seravus")
     assert after.active_combat is not None
     assert after.active_combat.step is CombatStep.TRIGGERS  # waits for the offer
+
+
+@ruling("leaders:mahacthero#3")
+def test_benediction_blokuje_foresight(registry: StaticDataRegistry) -> None:
+    """Benediction: "neither player can retreat or resolve abilities that would move their
+    ships" - Naalu Foresight gets no offer (RULES.md 62.23)."""
+    from src.core.hooks.factions import naalu
+
+    state = _benediction_state(registry)
+    state.players["p2"].faction = "naalu"
+    state.systems[EMPTY].space_units = {"p2": {"cruiser": 1}}  # the moved player = Naalu
+    state.systems[EMPTY_B].space_units = {"p1": {"cruiser": 1}}  # the Mahact's ship
+    state.players["p2"].strategic_cc = 2
+    _bind(state, registry)
+    assert naalu.foresight_destinations(state, "p2", EMPTY)  # the ability could move them out
+    after = _use(state, registry, "p1", "leader", mahact.HERO,
+                 {"source": EMPTY, "destination": EMPTY_B})
+    combat = after.active_combat
+    assert combat is not None and combat.no_retreat
+    assert not _offers(after, "p2", "Foresight")  # nothing to decide: the combat is not parked
+    assert naalu.foresight_destinations(after, "p2", EMPTY_B) == []
+    assert combat.step is CombatStep.ROLL
+
+
+@ruling("leaders:mahacthero#3")
+def test_benediction_blokuje_skilled_retreat(registry: StaticDataRegistry) -> None:
+    """The same lock closes Skilled Retreat: no destination leaves the Benediction combat."""
+    from src.core import action_cards
+
+    state = _benediction_state(registry)
+    state.players["p2"].private.action_cards = ["s_retreat1"]
+    state.systems[EMPTY].space_units = {"p2": {"cruiser": 1}}
+    state.systems[EMPTY_B].space_units = {"p1": {"cruiser": 1}}
+    grid = _bind(state, registry)
+    assert retreat.ships_move_destinations(state, grid, EMPTY, "p2")
+    after = _use(state, registry, "p1", "leader", mahact.HERO,
+                 {"source": EMPTY, "destination": EMPTY_B})
+    combat = after.active_combat
+    assert combat is not None and combat.no_retreat
+    moved = grid_from_state(after, registry)
+    assert retreat.ships_move_destinations(after, moved, EMPTY_B, "p1") == []
+    assert retreat.ships_move_destinations(after, moved, EMPTY_B, "p2") == []
+    row = next(
+        r for r in action_cards.playability(after, registry, "p2") if r["card_id"] == "s_retreat1"
+    )
+    assert not row["playable"]

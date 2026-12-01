@@ -1150,3 +1150,24 @@ tile *positions* instead — visible behaviour is unchanged, `boardTurns` is alw
   failure in the untracked `tests/factions/test_scratch_benediction.py`, not part of this block),
   `tsc`, eslint on changed files, vitest (battle, technology, strategy, offers). Skipped:
   `tests/engine`, `npm run build`, live visual check. Backend change needs a server restart.
+
+## Benediction locks every ship-moving ability (2026-12-01, RULES.md 62.23)
+
+- Bug: the Mahact hero blocks retreats (`ActiveCombat.no_retreat`) but Naalu **Foresight** and
+  **Skilled Retreat** still moved ships out of that space combat ("neither player can retreat or
+  resolve abilities that would move their ships").
+- New single gate `retreat.ship_movement_locked(state, position, player)` = `no_retreat` combat in
+  that system + the player is one of its two sides. `retreat_destinations` and
+  `ships_move_destinations` both go through it, so Skilled Retreat loses its destinations.
+- Foresight needed more: its offer is created while `SHIPS_MOVED/AFTER` fires, i.e. before
+  `battle.start_combat` exists, so a destination check alone would not stop the offer. The
+  Benediction move now fires with `ships_locked=True`
+  (`movement.fire_ships_moved` / `direct_move.apply_moves` → `ctx["ships_locked"]`) and Naalu's
+  condition declines. `ships_locked` is a property of the move, not of the faction - any future
+  "after ships move" ability that would move them can read it.
+- Tests: `test_mahact.py` `test_benediction_blokuje_foresight` (no offer, no destination, the
+  combat is not parked in TRIGGERS) and `test_benediction_blokuje_skilled_retreat` (no destination
+  for either side, the card is not playable). Both tagged `leaders:mahacthero#3`.
+- QA: ruff + mypy on the touched modules, `pytest tests/factions` + `tests/rulings_general` +
+  `test_ruling_coverage.py` (2957 passed), flow tests for Mahact/Naalu, `test_reactions_combat`.
+  Skipped: `tests/engine`, frontend (no frontend change). Backend change needs a server restart.

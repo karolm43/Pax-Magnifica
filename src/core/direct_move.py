@@ -93,13 +93,17 @@ def apply_moves(
     carriers: tuple[str, ...] | None = None,
     mover: str | None = None,
     open_window: bool = True,
+    ships_locked: bool = False,
 ) -> None:
     """Przenosi jednostki (MUTUJE): rzut szczeliny grawitacyjnej przy wyjściu.
 
     ``fighters_free`` - myśliwce lecą bez transportu (Helix Protocol); ``carriers`` - typy
     statków, które mogą ruszyć i zabrać ładunek (``None`` = każdy statek). Ładunek (siły naziemne,
     myśliwce bez ``fighters_free``) leci tylko ze statkiem z tego samego systemu źródłowego
-    (F_argent, F_lizix: „They may only transport units from their origin system”)."""
+    (F_argent, F_lizix: „They may only transport units from their origin system”).
+
+    ``ships_locked`` - the move opens a space combat that forbids ship-moving abilities
+    (Benediction, RULES.md 62.23); passed to ``movement.fire_ships_moved``."""
     grid = grid_from_state(state, registry)
     carried = GROUND_FORCES if fighters_free else (*GROUND_FORCES, "fighter")
     for dest, by_source in sorted(moves.items()):
@@ -133,4 +137,5 @@ def apply_moves(
                 unit_ops.remove_units(state, target, SPACE, player_id, bt, n, UnitCause.REMOVED)
             arrived = {bt: n - lost.get(bt, 0) for bt, n in ships.items()}
             movement.fire_ships_moved(state, player_id, dest, source, arrived, kind="direct",
-                                      mover=mover, open_window=open_window)
+                                      mover=mover, open_window=open_window,
+                                      ships_locked=ships_locked)

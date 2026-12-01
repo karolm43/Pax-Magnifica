@@ -121,6 +121,20 @@ def _has_presence(system: SystemState, player_id: str) -> bool:
     return player_id in system.planet_owners.values()
 
 
+def ship_movement_locked(state: GameState, position: str, player_id: str) -> bool:
+    """Benediction (RULES.md 62.23): "neither player can retreat or resolve abilities that would
+    move their ships" - the space combat in ``position`` forbids every ship-moving effect of its
+    two participants (retreats, Skilled Retreat, Foresight). ``retreat_destinations`` and
+    ``ships_move_destinations`` are the single gate for those, so each ability checks itself.
+    """
+    combat = state.active_combat
+    return (
+        combat is not None and combat.no_retreat
+        and combat.position == position
+        and player_id in (combat.attacker, combat.defender)
+    )
+
+
 def retreat_destinations(
     state: GameState, grid: HexGrid, position: str, player_id: str
 ) -> list[str]:
@@ -130,9 +144,8 @@ def retreat_destinations(
     wycofać się do sąsiedniego systemu, w którym nie ma jednostek żadnego innego gracza
     (statków, sił naziemnych ani struktur).
     """
-    combat = state.active_combat
-    if combat is not None and combat.no_retreat and combat.position == position:
-        return []  # Benediction: "neither player can retreat" (RULES.md 62.23)
+    if ship_movement_locked(state, position, player_id):
+        return []  # Benediction: no ship-moving effect of a combatant (RULES.md 62.23)
     can_enter_asteroids = _can_enter_asteroids(state, player_id)
     anywhere = rules_hooks.permits(rules_hooks.POINT_RETREAT_ANYWHERE, state, player_id)
     result: list[str] = []
@@ -345,8 +358,11 @@ def ships_move_destinations(
 
     To NIE odwrót (O4 bez wymogu własnej obecności): wystarczy, że w celu nie ma statków
     innego gracza; nadal odpadają supernowa i pole asteroid bez Antimass Deflectors (mgławica
-    dozwolona - R_nebula notes/2).
+    dozwolona - R_nebula notes/2). Benediction: a combatant cannot move its ships out
+    (``ship_movement_locked`` - RULES.md 62.23).
     """
+    if ship_movement_locked(state, position, player_id):
+        return []
     can_enter_asteroids = _can_enter_asteroids(state, player_id)
     result: list[str] = []
     own = board_graph.extra_adjacent_for_player(state, player_id, position, grid)

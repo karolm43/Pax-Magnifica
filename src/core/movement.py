@@ -1237,6 +1237,7 @@ def fire_ships_moved(
     kind: str = "tactical",
     mover: str | None = None,
     open_window: bool = True,
+    ships_locked: bool = False,
 ) -> None:
     """JEDYNE miejsce emisji ``SHIPS_MOVED/AFTER`` (MUTUJE ``state``): statki gracza weszły do
     systemu ``position``.
@@ -1245,6 +1246,10 @@ def fire_ships_moved(
     celu, gdy znana), ``kind`` = ``tactical`` (ruch akcji taktycznej) | ``retreat`` (odwrót) |
     ``direct`` (ruch komponentem: Helix Protocol, Dark Space Navigation). F_muaat Nova Seed 1:
     „any method of movement”.
+
+    ``ships_locked``: the move opens a space combat in which no ability may move the combatants'
+    ships (Benediction - RULES.md 62.23). ``ctx["ships_locked"]`` lets such abilities decline
+    before the combat itself exists (``retreat.ship_movement_locked`` then keeps them closed).
     """
     moved = {bt: n for bt, n in ships.items() if n > 0}
     if not moved:
@@ -1257,5 +1262,7 @@ def fire_ships_moved(
         # "after you move ..." abilities of the owner do not trigger then (F_mahact 2.3, 7).
         "mover": mover or player_id,
     }
+    if ships_locked:
+        ctx["ships_locked"] = True
     triggers.fire(state, GameEvent.SHIPS_MOVED, Moment.AFTER, subject=player_id, ctx=ctx,
                   open_window=open_window)
