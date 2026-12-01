@@ -508,3 +508,18 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
   `src/api` must be in an EXEMPT or SETTLED table (H3 follow-up).
 - Skipped: `rules_hooks._BOUND_REGISTRY` (other agent edits `rules_hooks.py`), router passing the
   grid to the combat help (router outside this block's area).
+
+## Audit B2 - the bot can score objectives (2026-12-01)
+
+- New engine actions `status_score` (public / secret / plot, engine-chosen payment) and
+  `objective_claim` (action/agenda-phase objectives, legal off-turn). `legal.py` offers scoring
+  candidates before `status_finish_scoring` and claims first (not while a hold-play window is
+  open - the HTTP gate rejects them there). `api/bot_http.py` maps both to `/status/score` and
+  `/objectives/claim`.
+- `tests/engine/test_scoring_actions.py`: catalog vs HTTP parity for both kinds.
+- `tests/engine/test_route_coverage.py`: every actor-bearing POST route (OpenAPI `X-Actor-Id`)
+  is mapped in `bot_http.HTTP` or listed in `EXEMPT` with a reason (meta / manual variant /
+  GAP); the list is checked for staleness both ways.
+- Fuzz sample (4 `late` games) now shows `status_score` and `objective_claim`; 3 of 4 games
+  stalled on unrelated generator gaps (Construction `place_structure_2`, secondary without a
+  command token) - tracked for the H9 block, seeds were not reproducible yet.

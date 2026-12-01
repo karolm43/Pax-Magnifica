@@ -22,8 +22,9 @@ from tests.engine.test_passive_games import FOUR, SCENARIO_KINDS
 TARGETED_KINDS = {
     "discard_excess", "phase_step", "round_next", "agenda_vote", "production_skip",
     "fleet_pool_resolve",
+    "status_score", "objective_claim",  # tests/engine/test_scoring_actions.py
 }
-"""Rodzaje sprawdzane celowanymi testami w tym pliku."""
+"""Rodzaje sprawdzane celowanymi testami (w tym pliku i w ``test_scoring_actions``)."""
 
 _B5_FUZZ_ONLY = (
     "B5: brak celowanego scenariusza zgodności - trafiane tylko przez losowe partie fuzzera "

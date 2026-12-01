@@ -29,6 +29,7 @@ from src.core import (
     fleet_pool,
     game_setup,
     hand_limit,
+    objective_events,
     offers,
     phase_flow,
     production,
@@ -42,6 +43,7 @@ from src.core import (
     turn_flow,
 )
 from src.core.game_state import GameState
+from src.core.objective_payment import ObjectivePayment
 from src.engine import actions_tactical as tac
 from src.engine.action_base import (
     ActionBase,
@@ -195,6 +197,24 @@ class StatusRedistribute(_Base):
     strategic: int
 
 
+class StatusScore(_Base):
+    """Status phase step 1: score a public / secret / foreign secret (``plot``) objective.
+
+    ``payment=None`` lets the engine pick the cost of "Spend..." objectives (``auto_payment``)."""
+
+    kind: Literal["status_score"] = "status_score"
+    objective_kind: Literal["public", "secret", "plot"]
+    objective_id: str
+    payment: ObjectivePayment | None = None
+
+
+class ObjectiveClaim(_Base):
+    """Score an action/agenda-phase objective whose condition was met (RULES.md 41.5)."""
+
+    kind: Literal["objective_claim"] = "objective_claim"
+    objective_id: str
+
+
 # --- Faza agendy (RULES.md 51) ---------------------------------------------------------------
 
 
@@ -255,6 +275,8 @@ Action = Annotated[
     | FleetPoolResolve
     | StatusFinishScoring
     | StatusRedistribute
+    | StatusScore
+    | ObjectiveClaim
     | AgendaReveal
     | AgendaVote
     | AgendaAbstain
@@ -385,6 +407,16 @@ _HANDLERS: dict[str, tuple[Guard | None, Apply]] = {
         lambda s, c, a: status_phase.redistribute(
             s, c.registry, a.player_id, a.tactical, a.fleet, a.strategic
         ),
+    ),
+    "status_score": (
+        _claimed("Score objective"),
+        lambda s, c, a: status_phase.score_objective(
+            s, c.registry, c.grid, a.player_id, a.objective_kind, a.objective_id, a.payment
+        ),
+    ),
+    "objective_claim": (
+        _claimed("Score objective"),
+        lambda s, c, a: objective_events.claim(s, c.registry, a.player_id, a.objective_id),
     ),
     "agenda_reveal": (
         _claimed("Reveal agenda"),

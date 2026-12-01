@@ -26,6 +26,8 @@ from src.core import (
     card_hold,
     fleet_pool,
     hand_limit,
+    objective_events,
+    objectives,
     offer_inputs,
     reaction_pause,
     strategy_phase,
@@ -55,7 +57,12 @@ def legal_actions(
     them - an option for the fuzzer and future algorithms).
     """
     base = _legal_actions(obs, ctx)
-    if not reactions or obs.view.setup is not None:
+    s = obs.view
+    if s.setup is None and s.held_play is None and obs.player_id in s.players:
+        # Claims are legal off-turn too and always first: a met objective is worth VP now
+        # (the HTTP gate for an open hold-play window rejects them, so none are offered then).
+        base = [*_claims(s, ctx, obs.player_id), *base]
+    if not reactions or s.setup is not None:
         return base
     extra = [a for a in lt.reaction_card_plays(obs, ctx) if a not in base]
     return [*base, *extra]
@@ -121,7 +128,7 @@ def _legal_actions(obs: Observation, ctx: EngineContext) -> list[Action]:
     if s.phase is Phase.ACTION:
         return _action_phase(obs, ctx)
     if s.phase is Phase.STATUS:
-        return _status_phase(s, pid)
+        return _status_phase(s, ctx, pid)
     if s.phase is Phase.AGENDA:
         return _agenda_phase(s, ctx, pid)
     return []
@@ -436,7 +443,42 @@ def _action_phase(obs: Observation, ctx: EngineContext) -> list[Action]:
     return [*first, *lt.action_phase_extras(obs, ctx)]
 
 
-def _status_phase(s: GameState, pid: str) -> list[Action]:
+def _status_scores(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
+    """Step 1 scoring candidates: public, then secret, then foreign secrets (Plots Within Plots).
+
+    The per-phase limits (one public, one secret) are mirrored from ``StatusPhaseState`` so the
+    generator never offers a second one; requirements come from ``core/objectives`` and the
+    referee still has the last word (⚠️ ASSUMPTION: the bot scores everything it can, with
+    engine-chosen payment)."""
+    status = s.status
+    assert status is not None
+    result: list[Action] = []
+    if pid not in status.scored_public:
+        result.extend(
+            act.StatusScore(player_id=pid, objective_kind="public", objective_id=o)
+            for o in objectives.scoreable_public_objectives(s, ctx.registry, ctx.grid, pid)
+        )
+    if pid not in status.scored_secret:
+        result.extend(
+            act.StatusScore(player_id=pid, objective_kind="secret", objective_id=o)
+            for o in objectives.scoreable_secret_objectives(s, ctx.registry, ctx.grid, pid)
+        )
+    result.extend(
+        act.StatusScore(player_id=pid, objective_kind="plot", objective_id=o)
+        for o in objectives.scoreable_foreign_secrets(s, ctx.registry, ctx.grid, pid)
+    )
+    return result
+
+
+def _claims(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
+    """Action/agenda-phase objectives the player may score right now (any time, RULES.md 41.5)."""
+    return [
+        act.ObjectiveClaim(player_id=pid, objective_id=o)
+        for o in objective_events.claimable(s, ctx.registry, pid)
+    ]
+
+
+def _status_phase(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
     status = s.status
     if status is None:  # faza statusu bez kroków (stan z God-Mode)
         if pid == s.speaker_id and turn_flow.can_advance_phase(s):
@@ -444,7 +486,7 @@ def _status_phase(s: GameState, pid: str) -> list[Action]:
         return [act.PhaseStep(player_id=pid)] if s.active_player_id == pid else []
     if status.step is StatusStep.SCORE_OBJECTIVES:
         if s.active_player_id == pid and pid not in status.done:
-            return [act.StatusFinishScoring(player_id=pid)]
+            return [*_status_scores(s, ctx, pid), act.StatusFinishScoring(player_id=pid)]
         return []
     if status.step is StatusStep.REDISTRIBUTE:
         if pid in status.done:

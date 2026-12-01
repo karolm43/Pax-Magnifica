@@ -95,6 +95,16 @@ HTTP: dict[str, tuple[str, Callable[[Any], Body]]] = {
             "strategic": a.strategic,
         },
     ),
+    "status_score": (
+        "/status/score",
+        lambda a: {
+            "player_id": a.player_id, "kind": a.objective_kind, "objective_id": a.objective_id,
+            "payment": a.payment.model_dump() if a.payment is not None else None,
+        },
+    ),
+    "objective_claim": (
+        "/objectives/claim", lambda a: {"player_id": a.player_id, "objective_id": a.objective_id}
+    ),
     "agenda_reveal": ("/agenda/reveal", _pid),
     "agenda_vote": (
         "/agenda/vote",
