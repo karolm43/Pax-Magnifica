@@ -15,6 +15,7 @@ import { canEditSlot, useLobbyRole } from "@/domains/network/setupSync";
 import { IconDice5, IconStar } from "@tabler/icons-react";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { AudioSettingsButton } from "@/shared/audio/AudioSettingsButton";
+import { SettingsIconButton } from "@/shared/ui/SettingsIconButton";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon/CircularFactionIcon";
 import { SpriteUnitImage } from "@/shared/ui/Unit/components/SpriteUnitImage";
 import { getUnitSprite } from "@/shared/ui/Unit/unitSprites";
@@ -177,6 +178,9 @@ export default function Step_SeatColor({ factions, factionById, stage }: SetupSt
               →
             </span>
           </button>
+          {stage?.onSettings && (
+            <SettingsIconButton onClick={stage.onSettings} />
+          )}
           <AudioSettingsButton />
         </div>
       </div>

@@ -72,6 +72,11 @@ export interface StageActions {
   canSubmit: boolean;
   /** Komunikat walidacji / błąd wysyłki (albo `null`). */
   message: string | null;
+  /**
+   * Otwiera wspólne okno Ustawień. Gość w lobby nie widzi menu głównego ani
+   * paska narzędzi mapy, więc bez tego nie miał gdzie włączyć np. obrotu planszy.
+   */
+  onSettings?: () => void;
 }
 
 /** Kroki rysowane na całym ekranie, poza ramką kreatora (sceny) — dziś wszystkie. */
@@ -96,8 +101,15 @@ const STEP_COMPONENTS: Record<SetupStepId, ComponentType<SetupStepProps>> = {
  * kroku — wysyła konfigurację do backendu, po czym przechodzi do widoku planszy.
  *
  * @param onExit wywoływane przez „Wstecz" na pierwszym kroku (powrót do menu głównego).
+ * @param onSettings otwiera wspólne okno Ustawień z paska górnego każdego kroku.
  */
-export default function SetupWizard({ onExit }: { onExit?: () => void } = {}) {
+export default function SetupWizard({
+  onExit,
+  onSettings,
+}: {
+  onExit?: () => void;
+  onSettings?: () => void;
+} = {}) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data: factions } = useFactions();
@@ -258,6 +270,7 @@ export default function SetupWizard({ onExit }: { onExit?: () => void } = {}) {
                 isLastStep,
                 canSubmit: false,
                 message: "The host moves everyone to the next step.",
+                onSettings,
               }
             : {
                 // Pierwszy krok nie ma „poprzedniego" — wraca do menu głównego.
@@ -268,6 +281,7 @@ export default function SetupWizard({ onExit }: { onExit?: () => void } = {}) {
                 isLastStep,
                 canSubmit: validationError === null && !!factions,
                 message: error ?? validationError,
+                onSettings,
               }
         }
       />

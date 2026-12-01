@@ -21,6 +21,7 @@ import {
 import { useSaves, type SaveEntry } from "@/domains/network/useLobby";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { AudioSettingsButton } from "@/shared/audio/AudioSettingsButton";
+import { SettingsIconButton } from "@/shared/ui/SettingsIconButton";
 import startStyles from "./StartScreen.module.css";
 import styles from "./MainMenu.module.css";
 
@@ -193,6 +194,9 @@ export default function MainMenu({
     <div className={styles.layout}>
       {isGuest ? (
         <div className={styles.guestAudio}>
+          {/* A guest never sees the menu below: settings belong next to the sound
+              toggle, before they even take a seat. */}
+          <SettingsIconButton onClick={onSettings} />
           <AudioSettingsButton />
         </div>
       ) : (

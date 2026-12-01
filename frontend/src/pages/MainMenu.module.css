@@ -428,6 +428,9 @@
   z-index: 2;
   top: clamp(14px, 2.6vh, 28px);
   right: clamp(16px, 2.4vw, 40px);
+  display: flex;
+  align-items: center;
+  gap: 6px;
   padding: 3px;
   border: 1px solid var(--ds-h14);
   border-radius: var(--ds-radius-md);

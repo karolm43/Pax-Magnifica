@@ -23,6 +23,7 @@ import { IconDice5 } from "@tabler/icons-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { TextInput } from "@/ds";
 import { AudioSettingsButton } from "@/shared/audio/AudioSettingsButton";
+import { SettingsIconButton } from "@/shared/ui/SettingsIconButton";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon/CircularFactionIcon";
 import type { SetupStepProps } from "../SetupWizard";
 import { RANDOM_FACTION, useSetupStore } from "../useSetupStore";
@@ -372,6 +373,9 @@ export default function Step_Faction({ factions, factionById, stage }: SetupStep
               →
             </span>
           </button>
+          {stage?.onSettings && (
+            <SettingsIconButton onClick={stage.onSettings} />
+          )}
           <AudioSettingsButton />
         </div>
       </div>

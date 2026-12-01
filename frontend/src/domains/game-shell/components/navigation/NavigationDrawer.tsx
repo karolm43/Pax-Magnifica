@@ -11,6 +11,7 @@ import {
   IconCards,
   IconHistory,
   IconPencil,
+  IconSettings,
   IconX,
 } from "@tabler/icons-react";
 import Logo from "@/shared/ui/Logo";
@@ -20,6 +21,7 @@ import { generateColorGradient } from "@/entities/lookup/colors";
 import { useTabLabelEditing } from "@/domains/tabs/hooks/useTabLabelEditing";
 import type { EnrichedTab } from "@/domains/tabs/hooks/useTabManagement";
 import { MAIN_TAB_CONFIGS } from "@/domains/game-shell/components/mainTabs";
+import { useSettingsStore } from "@/state/appStore";
 
 type NavigationDrawerProps = {
   opened: boolean;
@@ -50,6 +52,9 @@ export function NavigationDrawer({
 }: NavigationDrawerProps) {
   const tabLabelEditing = useTabLabelEditing();
   const { editingTabId, toggleEditing } = tabLabelEditing;
+  const setSettingsModalOpened = useSettingsStore(
+    (state) => state.handlers.setSettingsModalOpened,
+  );
 
   const handleTabClick = (tab: string) => {
     onTabChange(tab);
@@ -105,6 +110,16 @@ export function NavigationDrawer({
               }}
             />
           )}
+          {/* Phones hide the desktop lens toolbar, so the drawer is the only way
+              into Settings (board rotation, display, sound) while in a game. */}
+          <NavLink
+            label="Settings"
+            leftSection={<IconSettings size={20} />}
+            onClick={() => {
+              setSettingsModalOpened(true);
+              onClose();
+            }}
+          />
           {MAIN_TAB_CONFIGS.map((tab) => {
             const Icon = tab.Icon;
             return (

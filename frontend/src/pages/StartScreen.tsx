@@ -210,7 +210,10 @@ export default function StartScreen() {
            * żyje w `SetupWizard`. Każdy krok to pełnoekranowa scena z własnym paskiem
            * górnym; „Wstecz" na pierwszym kroku wraca do menu głównego (`onExit`).
            */}
-          <SetupWizard onExit={isGuest ? () => setView("menu") : leaveLobby} />
+          <SetupWizard
+            onExit={isGuest ? () => setView("menu") : leaveLobby}
+            onSettings={() => setSettingsOpen(true)}
+          />
         </div>
       </div>
 

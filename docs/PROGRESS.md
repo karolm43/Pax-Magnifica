@@ -657,3 +657,13 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
 - QA: `npx tsc --noEmit -p tsconfig.app.json`, `npx eslint <changed>`, full `npx vitest --run`
   (166 files / 816 tests before the two new files) and `npm run build`. Backend untouched, so no
   pytest/ruff/mypy run.
+
+## Settings reachable from the lobby and on phones (2026-12-01)
+
+- Guests joining a network lobby never see the main menu, so Display settings (including the new
+  board rotation) had no entry point before the game started. New `shared/ui/SettingsIconButton`
+  is now in the guest pill of `MainMenu` (next to sound) and in the top bar of every setup step
+  (`StageActions.onSettings`, passed by `StartScreen`), for hosts and guests alike.
+- Phones hid the lens toolbar's Settings in game (`showSettingsButton={false}`) and the drawer had
+  no entry: `NavigationDrawer` now lists **Settings** and opens the same store-driven modal.
+- QA: tsc, eslint, full vitest, `npm run build`.
