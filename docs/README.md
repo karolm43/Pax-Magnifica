@@ -67,55 +67,14 @@ Pax Magnifica/
 ├── README.md                     # install/run instructions (for humans)
 ├── docs/                         # DOCUMENTATION (this directory) — see table above
 ├── src/                          # BACKEND (Python / FastAPI) — source of truth for state
-│   ├── core/                     #   core: state, data registry, map, rules engine
-│   │   ├── registry.py           #     StaticDataRegistry — loads data from assets/ by `source` (+ catalog)
-│   │   ├── models.py             #     static models (UnitDef, PlanetDef, FactionDef, ...)
-│   │   ├── sources.py            #     canonical source priority and validation (SOURCE_PRIORITY)
-│   │   ├── components.py         #     ComponentCatalog: category models + CATEGORY_SPECS + ComponentCatalog
-│   │   ├── component_loader.py   #     loading/selecting entries by `source` (select_entries, LoadReport)
-│   │   ├── references.py         #     reference integrity (factions, decks, attachments)
-│   │   ├── timing_spec.py        #     TimingSpec: parse_timing + TRIGGER_WINDOW_MAP (D10)
-│   │   ├── effects_registry.py   #     EffectRegistry: component id -> status (not/impl/manual)
-│   │   ├── rules_links.py        #     linking components to RulesDump topics (INDEX)
-│   │   ├── game_state.py         #     GameState / PlayerState / SystemState (+ clone)
-│   │   ├── hex_grid.py           #     hex grid (q,r,s), adjacency, wormholes, anomalies
-│   │   ├── map_string.py         #     AsyncTI4 map string parser -> HexGrid
-│   │   ├── positions.py          #     RPP positions (101, 201, ...) -> coordinates
-│   │   ├── unit_catalog.py       #     explicit unit rule tables (placement, asyncId, limits)
-│   │   ├── faction_setup.py      #     faction setup (startingFleet parser, placement)
-│   │   ├── turn_flow.py          #     E1: phases + turn order (pure functions)
-│   │   ├── strategy_phase.py     #     E2: strategy phase (card selection, trade goods)
-│   │   ├── timing.py             #     timing windows (respondent queue) — RULES.md 29.2
-│   │   ├── event_store.py        #     EventStore (SQLite) — Undo/Redo/God-Mode
-│   │   ├── economy.py, command_tokens.py, exhaust.py, control.py, unit_ops.py  # central points (RULES.md 43.1a)
-│   │   ├── secret_objectives.py, promissory_notes.py, relic_fragments.py, card_draw.py  # cards/resources (C9)
-│   │   ├── rules_hooks.py        #     hook registry, card effects, and choice descriptors (RULES.md 43)
-│   │   ├── hooks/                #     exceptions by topic: factions, technologies, action card effects + forms
-│   │   ├── action_cards.py       #     playing action cards: form, playability, effect (RULES.md 53)
-│   │   ├── reaction_cards.py, card_hold.py, hold_rewind.py  # window reactions, Sabotage, HOLD (53.5–53.7)
-│   │   ├── strategy_cards/       #     strategy cards 1–8: module per card (CardSpec)
-│   │   ├── tactical.py, movement.py, combat.py, battle.py, invasion.py, production.py  # tactical action
-│   │   ├── relics.py, relic_*.py, exploration*.py, frontier_cards.py, objectives*.py  # relics, exploration, objectives
-│   │   ├── game_events.py, triggers.py, active_effects.py  # events and timing windows (RULES.md 54)
-│   │   ├── actor.py              #     who can perform an action (actor_id, RULES.md 44.1a)
-│   │   ├── game_clock.py         #     chess clock (RULES.md 58)
-│   │   └── agenda_phase.py       #     agenda phase: voting, tie-breaking, laws (RULES.md 51)
+│   ├── core/                     #   pure state -> state rules referee (zero HTTP). The authoritative
+│   │                             #   code map and layering rules are in `ARCHITEKTURA_KODU.md`; the
+│   │                             #   central points (payment, TG, tokens, exhaust, control, units, tech,
+│   │                             #   VP) and the data funnel (registry → catalog → load_components) live here.
+│   │   └── hooks/                #     asymmetry by topic: factions, technologies, action card effects + forms
+│   ├── engine/                   #   the AI bot (never imports api/; drives the same core/ functions)
 │   ├── audit/                    #   DATA AUDITOR (CLI: `uv run python -m src.audit`)
-│   │   ├── locality.py           #     LocalityGuard: reference paths, reads outside repo, URLs
-│   │   ├── assets_manifest.py    #     image/font manifest (path+size+sha256), disk diff
-│   │   ├── frontend_data.py      #     diff of bundled frontend data IDs vs Catalog (R11.5)
-│   │   ├── diffs.py              #     count/set diffs, canonical source gaps (expected_gaps)
-│   │   ├── report.py             #     AuditReport / build_report / render_text / exit_code
-│   │   └── sync_assets.py        #     copying missing graphics from manifest (`--from <dir>`)
-│   └── api/                      #   HTTP/WS layer
-│       ├── app.py                #     FastAPI factory (router mounting) + WebSocket
-│       ├── routers/              #     thin topic endpoints (game, board, components, ...)
-│       │   └── components.py     #       /components, /components/{cat}/{id}, /timing-specs, faction bundle
-│       ├── web_data.py           #     build_web_data: GameState -> document for frontend (UI CONTRACT); parts web_*.py
-│       ├── schemas/              #     request/response DTOs (Pydantic), topic package
-│       ├── seats.py, actor.py    #     networked multiplayer: lobby, seat tokens, identity (RULES.md 44)
-│       ├── saves.py              #     saving games to file (saves/*.db), resume after restart
-│       └── state_service.py      #     sole place mutating state (commit + broadcast)
+│   └── api/                      #   HTTP/WS layer: thin routers, web_data (UI contract), seats, saves, state_service
 ├── frontend/                     # FRONTEND (React/Vite) — board viewer (based on ti4_web)
 │   └── src/
 │       ├── api/                  #   data hooks (useBoardEditor, useNewGame, ...)
@@ -147,9 +106,12 @@ Pax Magnifica/
   Mechanical rules go into `RULES.md` first with a source (LRR / AsyncTI4 bot), then code.
 - **Work in blocks.** One block = one coherent, testable step = commit in English.
 - **QA after every change — all green before commit:**
-  - backend: `uv run pytest -q -n auto` ; `uv run ruff check src tests` ; `uv run mypy src tests`
-  - during work: `uv run pytest -q --testmon` (only tests affected by changes; `.testmondata` db,
-    gitignored). `-n auto` = parallel on all cores (full suite ~20 s instead of ~70 s).
+  - backend, targeted: `uv run pytest -q tests/<file>.py` ; `uv run ruff check <files>` ;
+    `uv run mypy <files>`
+  - backend, full: `uv run pytest -q -n auto --dist worksteal` ; `uv run ruff check src tests` ;
+    `uv run mypy src tests` (strict, includes tests). Never run `pytest --testmon` on the whole
+    suite (single-threaded, ~35 min); `tests/engine/` is slow multi-round simulation, so if it is
+    untouched use `uv run pytest -q -n auto --ignore=tests/engine`.
   - frontend (in `frontend/`): `npx tsc --noEmit -p tsconfig.app.json` (NOTE: `npm run type-check` does NOT
     check `src/`) ; `npm run lint` ; `npm run build` ; `npx vitest --run`
   - E2E (Playwright, in `frontend/`): `npm run e2e` (headless) / `npm run e2e:ui` (step viewer).

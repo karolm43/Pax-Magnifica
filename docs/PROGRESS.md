@@ -22,7 +22,7 @@ Older, completed blocks (Phase 1 → B17 Nekro, 2026-11-28) are in `PROGRESS_ARC
 | C | Central points C1–C9 (architecture guard) | ✅ completed |
 | H1–H3 | Hooks: registry, MODIFY/PERMIT/FORBID points, coverage report (703 hooks) | ✅ completed |
 | H1b | Reactions with rewind: hold-play (Sabotage) + hold-rewind (HOLD) | ✅ (RULES.md 53.6, 53.7) |
-| H4 | Action cards: ACTION + window reactions + drag-from-hand | ✅ 143/143 |
+| H4 | Action cards: ACTION + window reactions + drag-from-hand | ✅ 142/142 |
 | — | Relics (23/23 active), general technologies (33/33), objectives (80/80 automatic) | ✅ |
 | E6 | Agenda phase (voting, tie-breaking, laws); agenda effects | ✅ full phase + official deck effects (50/50); ⬜ Absol (13+60) |
 | H5 | Factions: abilities, leaders, PNs, breakthroughs, faction techs | ✅ **all factions** (Waves 1–4 ✅ incl. Ral Nel and Firmament/Obsidian; techs 98/102, leaders 100/102, abilities 73/73, PNs 39/40, breakthroughs 31/31, units 78/90 - `POKRYCIE_HOOKOW.md`) |
