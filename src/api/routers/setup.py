@@ -10,20 +10,13 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from src.api.actor import ActorId, HostOnly
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import SetupActorRequest, SetupSecretRequest, StateEnvelope
 from src.core import actor as actor_rules
 from src.core import game_setup
-from src.core.game_state import GameState
 
 router = APIRouter(prefix="/setup", tags=["setup"])
-
-
-async def _commit(ctx: AppContext, new_state: GameState, label: str) -> StateEnvelope:
-    ctx.service.replace_state(new_state, label=label)
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
 
 
 @router.post("/secret", response_model=StateEnvelope)
@@ -41,7 +34,7 @@ async def post_secret(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"setup:secret:{request.player_id}")
+    return await commit_state(ctx, new_state, f"setup:secret:{request.player_id}")
 
 
 @router.post("/custodians", response_model=StateEnvelope)
@@ -59,7 +52,7 @@ async def post_custodians(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "setup:custodians")
+    return await commit_state(ctx, new_state, "setup:custodians")
 
 
 @router.post("/skip", dependencies=[HostOnly], response_model=StateEnvelope)
@@ -69,7 +62,7 @@ async def post_skip(ctx: AppContext = Depends(get_ctx)) -> StateEnvelope:
         new_state = game_setup.skip_setup(ctx.service.current_state())
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "setup:skip")
+    return await commit_state(ctx, new_state, "setup:skip")
 
 
 @router.post("/reveal-objectives", response_model=StateEnvelope)
@@ -87,4 +80,4 @@ async def post_reveal_objectives(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "setup:reveal-objectives")
+    return await commit_state(ctx, new_state, "setup:reveal-objectives")

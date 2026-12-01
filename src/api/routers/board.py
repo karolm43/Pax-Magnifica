@@ -9,6 +9,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from src.api.actor import HostOnly
+from src.api.commits import commit_map
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import (
     MapView,
@@ -17,18 +18,9 @@ from src.api.schemas import (
     UnitEditRequest,
     UnitMoveRequest,
 )
-from src.api.serializers import build_map_view
 from src.core import board_edit
 
 router = APIRouter()
-
-
-async def _commit_map(ctx: AppContext, new_state, label: str) -> MapView:  # type: ignore[no-untyped-def]
-    """Commit stanu + broadcast + zwrot świeżego widoku mapy (wspólny ogon endpointów)."""
-    ctx.service.replace_state(new_state, label=label)
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return build_map_view(ctx.current_grid, ctx.registry, ctx.service.current_state())
 
 
 @router.post("/system/{position}/space", dependencies=[HostOnly], response_model=MapView)
@@ -42,7 +34,7 @@ async def post_space_units(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit_map(ctx, new_state, f"space:{position}")
+    return await commit_map(ctx, new_state, f"space:{position}")
 
 
 @router.post("/system/{position}/planet/{planet}", dependencies=[HostOnly], response_model=MapView)
@@ -64,7 +56,7 @@ async def post_planet_units(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit_map(ctx, new_state, f"planet:{position}:{planet}")
+    return await commit_map(ctx, new_state, f"planet:{position}:{planet}")
 
 
 @router.post("/system/{position}/edit-units", dependencies=[HostOnly], response_model=MapView)
@@ -84,7 +76,7 @@ async def post_edit_units(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit_map(ctx, new_state, f"edit:{position}:{request.zone}")
+    return await commit_map(ctx, new_state, f"edit:{position}:{request.zone}")
 
 
 @router.post("/units/move", dependencies=[HostOnly], response_model=MapView)
@@ -106,4 +98,4 @@ async def post_move_units(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit_map(ctx, new_state, "move-units")
+    return await commit_map(ctx, new_state, "move-units")

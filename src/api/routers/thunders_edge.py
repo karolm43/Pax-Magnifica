@@ -9,6 +9,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from src.api.actor import ActorId, HostOnly
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import StateEnvelope
 from src.api.schemas_thunders_edge import (
@@ -29,13 +30,6 @@ from src.core.expedition_state import EXPEDITION_SLICES
 from src.core.game_state import GameState
 
 router = APIRouter()
-
-
-async def _commit(ctx: AppContext, new_state: GameState, label: str) -> StateEnvelope:
-    ctx.service.replace_state(new_state, label=label)
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
 
 
 def _payment_options(ctx: AppContext, state: GameState) -> PaymentOptions:
@@ -128,7 +122,7 @@ async def post_perform_expedition(
             )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"expedition:{actor}:{request.slice}")
+    return await commit_state(ctx, new_state, f"expedition:{actor}:{request.slice}")
 
 
 @router.post("/fracture/ingress", response_model=StateEnvelope)
@@ -149,7 +143,7 @@ async def post_fracture_ingress(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"fracture:ingress:{request.position}")
+    return await commit_state(ctx, new_state, f"fracture:ingress:{request.position}")
 
 
 @router.post("/thunders-edge/place", response_model=StateEnvelope)
@@ -176,7 +170,7 @@ async def post_place_thunders_edge(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"thunders-edge:place:{request.position}")
+    return await commit_state(ctx, new_state, f"thunders-edge:place:{request.position}")
 
 
 @router.post("/god-mode/fracture", dependencies=[HostOnly], response_model=StateEnvelope)
@@ -192,4 +186,4 @@ async def post_god_mode_fracture(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"god-mode-patch:fracture:{actor}")
+    return await commit_state(ctx, new_state, f"god-mode-patch:fracture:{actor}")

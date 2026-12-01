@@ -32,6 +32,7 @@ const options = (over: Partial<ResearchOptions>): ResearchOptions => ({
   tree: [],
   ownedColors: {},
   specialties: {},
+  specialtyOptions: {},
   aida: false,
   relicSkips: [],
   grantSkips: [],
@@ -149,6 +150,71 @@ describe("Riftmeld (RULES.md 62.17)", () => {
     const auto = autoSkips(tech, opts);
     expect(auto.skips).toEqual(["captured:p2"]);
     expect(totalMissing(remainingAfter(tech, auto.skips, opts))).toBe(0);
+  });
+});
+
+describe("Multi-specialty planets (R_planets 4.1, R_technology 12.1)", () => {
+  it("Olergodt (WARFARE + CYBERNETIC) covers both symbols of a two-prerequisite upgrade alone", () => {
+    // PDS II: one CYBERNETIC and one WARFARE prerequisite.
+    const pds2 = row({
+      id: "pds2",
+      color: null,
+      unitUpgrade: true,
+      prerequisites: ["CYBERNETIC", "WARFARE"],
+      missing: { CYBERNETIC: 1, WARFARE: 1 },
+      status: "skippable",
+    });
+    const opts = options({
+      specialties: { olergodt: ["WARFARE", "CYBERNETIC"], tiamat: ["CYBERNETIC"] },
+      specialtyOptions: {
+        olergodt: [["WARFARE"], ["CYBERNETIC"]],
+        tiamat: [["CYBERNETIC"]],
+      },
+      planets: { olergodt: 2, tiamat: 1 },
+    });
+    const auto = autoSkips(pds2, opts);
+    expect(auto.skips).toEqual(["tiamat", "olergodt"]);
+    expect(totalMissing(auto.left)).toBe(0);
+    // The expensive planet alone is enough: one exhaustion, two symbols.
+    const onlyOlergodt = autoSkips(pds2, {
+      ...opts,
+      specialties: { olergodt: ["WARFARE", "CYBERNETIC"] },
+      specialtyOptions: { olergodt: [["WARFARE"], ["CYBERNETIC"]] },
+    });
+    expect(onlyOlergodt.skips).toEqual(["olergodt"]);
+    expect(totalMissing(remainingAfter(pds2, ["olergodt"], opts))).toBe(0);
+  });
+
+  it("counts one symbol per specialty, not one per planet colour", () => {
+    // Tiamat has CYBERNETIC twice: it covers two CYBERNETIC symbols, not one.
+    const twice = row({ missing: { CYBERNETIC: 2 } });
+    const opts = options({
+      specialties: { tiamat: ["CYBERNETIC"] },
+      specialtyOptions: { tiamat: [["CYBERNETIC"], ["CYBERNETIC"]] },
+    });
+    expect(autoSkips(twice, opts).skips).toEqual(["tiamat"]);
+    expect(totalMissing(remainingAfter(twice, ["tiamat"], opts))).toBe(0);
+  });
+
+  it("a specialty with no missing colour of its own is wasted (either or both)", () => {
+    const tech = row({ missing: { CYBERNETIC: 1 } });
+    const opts = options({
+      specialties: { olergodt: ["WARFARE", "CYBERNETIC"] },
+      specialtyOptions: { olergodt: [["WARFARE"], ["CYBERNETIC"]] },
+    });
+    expect(totalMissing(remainingAfter(tech, ["olergodt"], opts))).toBe(0);
+    // One WARFARE symbol only: the CYBERNETIC specialty cannot help and stays unused.
+    const warfare = row({ missing: { WARFARE: 2 } });
+    expect(remainingAfter(warfare, ["olergodt"], opts)).toEqual({ WARFARE: 1 });
+  });
+
+  it("synergy lets each specialty count as either colour of the pair", () => {
+    const tech = row({ missing: { PROPULSION: 1, BIOTIC: 1 } });
+    const opts = options({
+      specialties: { olergodt: ["WARFARE", "CYBERNETIC"] },
+      specialtyOptions: { olergodt: [["WARFARE", "PROPULSION"], ["CYBERNETIC", "BIOTIC"]] },
+    });
+    expect(totalMissing(remainingAfter(tech, ["olergodt"], opts))).toBe(0);
   });
 });
 

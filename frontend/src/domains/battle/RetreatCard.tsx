@@ -6,7 +6,7 @@ import { lookupUnit } from "@/entities/lookup/units";
 import { baseTypeOf, mergeGalvanized, splitGalvanized } from "@/entities/units/galvanized";
 import { Stepper } from "@/shared/ui/Stepper/Stepper";
 import { Unit } from "@/shared/ui/Unit";
-import { cargoKey, initialPicks, loadProblem, loadUsed } from "./retreatLoad";
+import { cargoKey, fighterCargo, initialPicks, loadProblem, loadUsed } from "./retreatLoad";
 import styles from "./BattleOverlay.module.css";
 
 const ASYNC_BY_BASE: Record<string, string> = Object.fromEntries(
@@ -62,19 +62,26 @@ export function RetreatCard({
     load ? initialPicks(load) : {},
   );
   const [pool, setPool] = useState<string | null>(null);
+  // Fighter II: how many fighters ride a ship instead of moving on their own (0 = all of them
+  // move themselves) - `R_gravity_rift` notes/8.1.
+  const [carriedFighters, setCarriedFighters] = useState(0);
+  const fighterChoices = load?.fighterChoices ?? 0;
   const problem = load ? loadProblem(load, picks) : null;
   const pools = options.find((o) => (o.tokenPools?.length ?? 0) > 1)?.tokenPools ?? [];
   const zones = [...new Set(load?.cargo.map((c) => c.fromZone))];
   const cargo = load
-    ? zones.flatMap((fromZone) =>
-        mergeGalvanized(
-          Object.fromEntries(
-            load.cargo
-              .filter((c) => c.fromZone === fromZone)
-              .map((c) => [c.baseType, picks[cargoKey(c)] ?? 0]),
-          ),
-        ).map((item) => ({ ...item, fromZone })),
-      )
+    ? [
+        ...zones.flatMap((fromZone) =>
+          mergeGalvanized(
+            Object.fromEntries(
+              load.cargo
+                .filter((c) => c.fromZone === fromZone)
+                .map((c) => [c.baseType, picks[cargoKey(c)] ?? 0]),
+            ),
+          ).map((item) => ({ ...item, fromZone })),
+        ),
+        ...fighterCargo(carriedFighters),
+      ]
     : undefined;
 
   return (
@@ -84,7 +91,7 @@ export function RetreatCard({
         command token there. Fighters and ground forces in space that are not carried are lost.
       </p>
 
-      {load && load.cargo.length > 0 && (
+      {load && (load.cargo.length > 0 || fighterChoices > 0) && (
         <div role="group" aria-label="Retreat cargo">
           <p>
             Cargo: {loadUsed(load, picks)} / {load.capacity} capacity
@@ -119,6 +126,37 @@ export function RetreatCard({
               </div>
             );
           })}
+          {fighterChoices > 0 && (
+            <div className={styles.cargoRow}>
+              <span className={styles.cargoSprite}>
+                <Unit
+                  unitType={ASYNC_BY_BASE["fighter"] ?? "fighter"}
+                  colorAlias={colorAlias}
+                  faction={faction}
+                  scaleSprite
+                />
+              </span>
+              <span>
+                Fighter II <small>transported</small>
+              </span>
+              <Stepper
+                bare
+                label="Fighter II - transported"
+                value={carriedFighters}
+                max={fighterChoices}
+                disabled={busy}
+                onChange={setCarriedFighters}
+              />
+            </div>
+          )}
+          {fighterChoices > 0 && (
+            <p>
+              <small>
+                Fighters that are not transported move on their own (a transported one does not
+                roll for the gravity rift).
+              </small>
+            </p>
+          )}
           {problem && <p role="status">{problem}</p>}
         </div>
       )}

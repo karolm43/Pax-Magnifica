@@ -9,6 +9,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from src.api.actor import ActorId
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import (
     PlayRelicRequest,
@@ -65,7 +66,7 @@ async def post_play_frontier_card(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    ctx.service.replace_state(new_state, label=f"frontier-card:{request.relic_id}")
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return PlayRelicResponse(envelope=ctx.service.envelope(), implemented=implemented)
+    envelope = await commit_state(
+        ctx, new_state, f"frontier-card:{request.relic_id}"
+    )
+    return PlayRelicResponse(envelope=envelope, implemented=implemented)

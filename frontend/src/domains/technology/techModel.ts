@@ -65,8 +65,15 @@ export type DiscountHolder = { player: string; faction: string | null; name: str
 export type ResearchOptions = {
   tree: TechRow[];
   ownedColors: Partial<Record<TechColor, number>>;
-  /** Gotowe planety ze specjalnością → kolory. */
+  /** Gotowe planety ze specjalnością → kolory (bez powtórzeń; podpowiedź UI). */
   specialties: Record<string, TechColor[]>;
+  /**
+   * Per-specialty colours of every ready planet (`specialty_options`): ONE entry per technology
+   * specialty, so one exhaustion covers that many symbols (R_planets 4.1, R_technology 12.1).
+   * A two-specialty planet (Olergodt: WARFARE + CYBERNETIC) covers two prerequisites at once.
+   * With an active synergy pair each specialty may count as either colour of the pair.
+   */
+  specialtyOptions: Record<string, TechColor[][]>;
   aida: boolean;
   /** Gotowe relikty ignorujące 1 prerekwizyt (Prophet's Tears); skip = `relic:<id>`. */
   relicSkips: string[];
@@ -139,6 +146,7 @@ export function toResearchOptions(raw: Record<string, unknown>): ResearchOptions
     tree: Array.isArray(raw.tree) ? (raw.tree as TechRow[]) : [],
     ownedColors: (raw.owned_colors ?? {}) as ResearchOptions["ownedColors"],
     specialties: (raw.specialties ?? {}) as ResearchOptions["specialties"],
+    specialtyOptions: (raw.specialty_options ?? {}) as ResearchOptions["specialtyOptions"],
     aida: raw.aida === true,
     relicSkips: Array.isArray(raw.relic_skips) ? (raw.relic_skips as string[]) : [],
     grantSkips: Array.isArray(raw.grant_skips)
@@ -254,30 +262,74 @@ export const AIDA_SKIP = "aida";
 export const GRANT_SKIP_PREFIX = "grant:";
 
 /**
+ * Colours each technology specialty of the planet can ignore, one option per specialty
+ * (engine: `technology.specialty_skip_options`). Falls back to the unique-colour hint for
+ * payloads from before the per-specialty list existed.
+ */
+export function specialtyChoices(options: ResearchOptions, planet: string): TechColor[][] {
+  const perSpecialty = options.specialtyOptions[planet];
+  if (perSpecialty && perSpecialty.length > 0) return perSpecialty;
+  return (options.specialties[planet] ?? []).map((color) => [color]);
+}
+
+/**
+ * How many missing symbols ONE exhaustion of a specialty planet covers - mirror of the engine's
+ * `technology._covered_by`: every specialty covers at most ONE symbol, its own colour first and
+ * the synergy pair after that; a specialty with no missing colour of its own is wasted
+ * ("either or both", R_planets 4.1). Returns the symbols to subtract.
+ */
+export function coveredBy(
+  choices: TechColor[][],
+  missing: Partial<Record<TechColor, number>>,
+): Partial<Record<TechColor, number>> {
+  const covered: Partial<Record<TechColor, number>> = {};
+  for (const colors of choices) {
+    const color = colors.find((c) => (missing[c] ?? 0) - (covered[c] ?? 0) > 0);
+    if (color) covered[color] = (covered[color] ?? 0) + 1;
+  }
+  return covered;
+}
+
+/** `left` minus `covered` (never below 0), without empty entries. */
+function withoutCovered(
+  left: Partial<Record<TechColor, number>>,
+  covered: Partial<Record<TechColor, number>>,
+): Partial<Record<TechColor, number>> {
+  const next: Partial<Record<TechColor, number>> = { ...left };
+  for (const [color, count] of Object.entries(covered) as [TechColor, number][]) {
+    const rest = (next[color] ?? 0) - count;
+    if (rest > 0) next[color] = rest;
+    else delete next[color];
+  }
+  return next;
+}
+
+/**
  * Automatyczny dobór skipów: dla każdego brakującego symbolu najtańsza (najmniej zasobów)
  * gotowa planeta ze specjalnością tego koloru; brak planety → AIDA (tylko ulepszenia).
+ * Planeta z dwiema specjalnościami pomija OBA pasujące symbole jednym wyczerpaniem.
  * Zwraca listę skipów i resztę brakujących symboli (pusta = da się zbadać).
  */
 export function autoSkips(
   row: TechRow,
   options: ResearchOptions,
 ): { skips: string[]; left: Partial<Record<TechColor, number>> } {
-  const left: Partial<Record<TechColor, number>> = { ...row.missing };
+  let left: Partial<Record<TechColor, number>> = { ...row.missing };
   const skips: string[] = [];
   const planets = Object.entries(options.specialties).sort(
     ([a], [b]) => (options.planets[a] ?? 0) - (options.planets[b] ?? 0) || a.localeCompare(b),
   );
-  for (const [planet, colors] of planets) {
-    const color = colors.find((c) => (left[c] ?? 0) > 0);
-    if (!color) continue;
-    left[color] = (left[color] ?? 0) - 1;
+  for (const [planet] of planets) {
+    const covered = coveredBy(specialtyChoices(options, planet), left);
+    if (Object.keys(covered).length === 0) continue;
+    left = withoutCovered(left, covered);
     skips.push(planet);
   }
   const remaining = Object.values(left).reduce((s, n) => s + (n ?? 0), 0);
   if (remaining > 0 && row.unitUpgrade && options.aida) {
     const color = (Object.keys(left) as TechColor[]).find((c) => (left[c] ?? 0) > 0);
     if (color) {
-      left[color] = (left[color] ?? 0) - 1;
+      left = withoutCovered(left, { [color]: 1 });
       skips.push(AIDA_SKIP);
     }
   }
@@ -285,14 +337,14 @@ export function autoSkips(
   for (const relic of options.relicSkips) {
     const color = (Object.keys(left) as TechColor[]).find((c) => (left[c] ?? 0) > 0);
     if (!color) break;
-    left[color] = (left[color] ?? 0) - 1;
+    left = withoutCovered(left, { [color]: 1 });
     skips.push(`relic:${relic}`);
   }
   // Granted ignore (Doctor Carrina): used when something is still missing.
   for (const grant of options.grantSkips) {
     const color = (Object.keys(left) as TechColor[]).find((c) => (left[c] ?? 0) > 0);
     if (!color) break;
-    left[color] = (left[color] ?? 0) - 1;
+    left = withoutCovered(left, { [color]: 1 });
     skips.push(grant.value);
   }
   // Brother Omar: gdy zwykłe skipy nie wystarczą, sama piechota ignoruje wszystko (bez planet).
@@ -323,15 +375,15 @@ export function remainingAfter(
   ) {
     return {};
   }
-  const left: Partial<Record<TechColor, number>> = { ...row.missing };
+  let left: Partial<Record<TechColor, number>> = { ...row.missing };
   for (const skip of skips) {
     if (skip === AIDA_SKIP || skip.startsWith("relic:") || skip.startsWith(GRANT_SKIP_PREFIX)) {
       const color = (Object.keys(left) as TechColor[]).find((c) => (left[c] ?? 0) > 0);
-      if (color) left[color] = (left[color] ?? 0) - 1;
+      if (color) left = withoutCovered(left, { [color]: 1 });
       continue;
     }
-    const color = (options.specialties[skip] ?? []).find((c) => (left[c] ?? 0) > 0);
-    if (color) left[color] = (left[color] ?? 0) - 1;
+    // One exhaustion of a specialty planet covers one symbol PER specialty (R_planets 4.1).
+    left = withoutCovered(left, coveredBy(specialtyChoices(options, skip), left));
   }
   return left;
 }

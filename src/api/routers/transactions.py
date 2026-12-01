@@ -12,6 +12,7 @@ from collections.abc import Callable
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from src.api.actor import ActorId, viewer_player
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import (
     DebtTokensRequest,
@@ -31,14 +32,6 @@ from src.core.game_state import GameState, TransactionTable
 from src.core.hex_grid import HexGrid
 
 router = APIRouter()
-
-
-async def _commit(ctx: AppContext, new_state: GameState, label: str) -> StateEnvelope:
-    """Commit stanu + rozesłanie (ten sam wzorzec co pozostałe routery)."""
-    ctx.service.replace_state(new_state, label=label)
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
 
 
 def _side(req: TransactionSideRequest) -> transaction.TransactionSide:
@@ -137,7 +130,7 @@ async def _table_action(
         new_state = fn(state, ctx.current_grid)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(
+    return await commit_state(
         ctx, new_state, _label(state, new_state, request.player_id, request.partner_id, what)
     )
 
@@ -241,7 +234,7 @@ async def post_give_debt_tokens(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(
+    return await commit_state(
         ctx, new_state, f"debt:give:{request.issuer_id}->{request.holder_id}"
     )
 
@@ -261,6 +254,6 @@ async def post_return_debt_tokens(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(
+    return await commit_state(
         ctx, new_state, f"debt:return:{request.holder_id}->{request.issuer_id}"
     )

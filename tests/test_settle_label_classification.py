@@ -1,4 +1,4 @@
-"""Every literal ``replace_state(label=...)`` in ``src/api`` is classified for rules settlement.
+"""Every literal history label in ``src/api`` is classified for rules settlement.
 
 H3 (audit 2026-12-01): ``step_settle.settle_step`` switches the whole post-step rule set by label
 PREFIX (``LIMITS_EXEMPT_LABELS``). A new route used to inherit whichever classification someone
@@ -9,8 +9,11 @@ remembered. This guard walks every literal label and makes the author decide:
 - ``SETTLED`` - the label gets the full settlement.
 
 A label in neither table (or one whose f-string prefix is too short to decide) fails the test.
-Labels passed through a variable (``label=label``) are decided by the caller's own literal, which
-is also walked when it is a ``replace_state`` / commit call in ``src/api``.
+Labels passed through a variable (``label=label``) are decided by the caller's own literal.
+
+Walked calls: ``replace_state`` / ``start_new_save`` (label keyword), the shared router helpers
+``commit_state`` / ``commit_map`` (third positional argument) and ``commit_many`` /
+``replace_store_with`` (``(state, label)`` pairs of the committed step list).
 """
 
 from __future__ import annotations
@@ -26,39 +29,163 @@ API = Path(__file__).resolve().parents[1] / "src" / "api"
 
 # Literal label (or f-string prefix) -> reason it skips settlement.
 EXEMPT: dict[str, str] = {
+    # Board / God-Mode edits bypass validation on purpose (``LIMITS_EXEMPT_LABELS``).
+    "cc:add:": "command token placed by hand",
+    "cc:remove:": "command token removed by hand",
+    "edit:": "unit edit by hand",
+    "god-mode-patch": "God-Mode bypasses validation on purpose",
+    "god-mode-patch:fracture:": "God-Mode edit of The Fracture",
+    "move-units": "unit move by hand",
+    "planet:": "planet units edited by hand",
+    "space:": "space units edited by hand",
+    # Clock bookkeeping never changes board state.
     "clock:configure": "clock bookkeeping",
     "clock:disable": "clock bookkeeping",
     "clock:pause": "clock bookkeeping",
     "clock:pause-restart": "clock bookkeeping on server start",
     "clock:resume": "clock bookkeeping",
-    "god-mode-patch": "God-Mode bypasses validation on purpose",
+    # Setup steps run before limits/leaders exist.
     "setup:": "game setup",
+    "setup:custodians": "setup step",
+    "setup:reveal-objectives": "setup step",
+    "setup:secret:": "setup step",
+    "setup:skip": "setup step",
 }
 
 # Literal label (or f-string prefix) -> full settlement applies.
 SETTLED: set[str] = {
+    # Shared tails and service-level bookkeeping.
     "action-card:held-release",
     "boost:expire",
+    "game:new",
+    "reaction-pause:release",
+    PRESENCE_LABEL,
+    # Action cards / held-play window.
+    "action-card:discard-excess:",
+    "action-card:held-pass",
+    "action-card:reveal",
+    "reaction-freeze",
+    "reaction-unfreeze",
+    "reaction-wait",
+    # Board edits that DO settle (units/CC slots changed through a legal core call).
     "capacity:",
     "captured:return-own:",
-    "decks:move:",
+    "capture:",
     "fleet-pool:",
-    "frontier-card:",
-    "game:new",
     "ground-ship-pool:",
+    "station:convert:",
+    "tactical:activate:",
+    "tactical:produce:",
+    MOVE_LABEL_PREFIX,
+    # Agenda phase.
+    "agenda:abstain:",
+    "agenda:confirm",
+    "agenda:continue",
+    "agenda:decide:",
+    "agenda:discard",
+    "agenda:reveal",
+    "agenda:rider:",
+    "agenda:vote:",
+    # Combat / invasion.
+    "battle:afb",
+    "battle:afb-extra-dice",
+    "battle:assign:",
+    "battle:assign:sustain:",
+    "battle:close",
+    "battle:relic-adjust:",
+    "battle:relic-reroll:",
+    "battle:retreat-",
+    "battle:retreat:",
+    "battle:roll",
+    "battle:start:",
+    "invasion:begin",
+    "invasion:bombard",
+    "invasion:bombard-assign:",
+    "invasion:commit",
+    "invasion:custodians",
+    "invasion:custodians-return",
+    "invasion:declare:",
+    "invasion:defense-assign:",
+    "invasion:defense-fire:",
+    "invasion:defense-pass:",
+    "invasion:next",
+    "invasion:skip",
+    "space-cannon:assign:",
+    "space-cannon:fire:",
+    "space-cannon:pass:",
+    # Turn / phase flow.
+    "phase:next",
+    "phase:skip",
+    "round:next",
+    "speaker:",
+    "turn:next-player",
+    "turn:pass",
+    "turn:phase-step",
+    "turn:skip-player",
+    "window:close",
+    "window:open:",
+    # Player bookkeeping (God-Mode edits go through the label prefix above).
+    "hand:",
+    "planet-exhaust:",
+    "tech-exhaust:",
+    # Exploration / The Fracture / Thunder's Edge.
+    "expedition:",
+    "exploration:choose:",
+    "exploration:draw:",
+    "exploration:finish",
+    "exploration:resolve:",
+    "fracture:ingress:",
+    "thunders-edge:place:",
+    # Strategy cards.
+    "strategy:pick:",
+    "strategy:play:",
+    "strategy:primary-step:",
+    "strategy:queue:",
+    "strategy:secondary:",
+    "strategy:unqueue:",
+    # Status phase / objectives.
+    "objective:claim:",
+    "status:finish-scoring",
+    "status:redistribute:",
+    "status:score:",
+    # Offers, deals, components and reaction settings.
+    "boost:request:",
+    "boost:withdraw:",
+    "debt:give:",
+    "debt:return:",
+    "offer:accept:",
+    "offer:decline:",
+    "decks:move:",
+    "epilogue:open",
+    "epilogue:vote:",
+    "frontier-card:",
     "leader:",
     "player:",
+    "promissory:",
     "production:skip-grant",
-    "reaction-pause:release",
+    "reaction-pause:pass:",
+    "reaction-settings:auto-pass",
+    "reaction-settings:boosts",
+    "reaction-settings:jitter",
+    "reaction-settings:prefs",
+    "reaction-settings:quick:",
+    "reaction-settings:watch",
+    "reaction-settings:window:",
     "relic:",
     "relic:forge:",
-    "station:convert:",
+    "tactical:end",
+    "tactical:set-step",
     "technology:ability:",
-    MOVE_LABEL_PREFIX,
-    PRESENCE_LABEL,
 }
 
 _NAMES = {"MOVE_LABEL_PREFIX": MOVE_LABEL_PREFIX, "reaction_prefs.PRESENCE_LABEL": PRESENCE_LABEL}
+
+# Calls whose ``label`` keyword names a history step (single-snapshot commits).
+_LABEL_CALLS = {"replace_state", "start_new_save"}
+# Calls that commit a LIST of ``(state, label)`` steps in one transaction.
+_STEP_CALLS = {"commit_many", "replace_store_with"}
+# Shared router helpers: ``commit_state(ctx, state, label)`` / ``commit_map(...)``.
+_POSITIONAL_LABEL_CALLS = {"commit_state", "commit_map"}
 
 
 def _literal_labels() -> set[tuple[str, bool, str]]:
@@ -69,25 +196,61 @@ def _literal_labels() -> set[tuple[str, bool, str]]:
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
-            if getattr(node.func, "attr", "") != "replace_state":
+            name = getattr(node.func, "attr", "") or getattr(node.func, "id", "")
+            if name in _POSITIONAL_LABEL_CALLS and len(node.args) >= 3:
+                classified = _classify(node.args[2], path, node.lineno)
+                if classified is not None:
+                    found.add(classified)
+                continue
+            if name in _STEP_CALLS:
+                # ``commit_many([(state, label), ...])`` / ``replace_store_with(store, [...])``
+                for arg in node.args:
+                    for label in _step_labels(arg):
+                        classified = _classify(label, path, node.lineno)
+                        if classified is not None:
+                            found.add(classified)
+                continue
+            if name not in _LABEL_CALLS:
                 continue
             for kw in node.keywords:
-                if kw.arg != "label":
-                    continue
-                where = f"{path.name}:{node.lineno}"
-                value = kw.value
-                if isinstance(value, ast.Constant) and isinstance(value.value, str):
-                    found.add((value.value, False, where))
-                elif isinstance(value, ast.JoinedStr):
-                    head = value.values[0]
-                    if isinstance(head, ast.Constant):
-                        found.add((str(head.value), True, where))
-                    elif isinstance(head, ast.FormattedValue):
-                        rest = ast.unparse(head.value)
-                        found.add((_NAMES.get(rest, f"<{rest}>"), True, where))
-                elif ast.unparse(value) in _NAMES:
-                    found.add((_NAMES[ast.unparse(value)], False, where))
+                if kw.arg == "label":
+                    classified = _classify(kw.value, path, node.lineno)
+                    if classified is not None:
+                        found.add(classified)
     return found
+
+
+def _step_labels(arg: ast.expr) -> list[ast.expr]:
+    """Label expressions of one ``(state, label)`` step list (literal or comprehension)."""
+    if isinstance(arg, (ast.List, ast.Tuple)):
+        items: list[ast.expr] = list(arg.elts)
+    elif isinstance(arg, (ast.ListComp, ast.GeneratorExp)):
+        items = [arg.elt]
+    else:
+        return []
+    return [
+        item.elts[1]
+        for item in items
+        if isinstance(item, ast.Tuple) and len(item.elts) == 2
+    ]
+
+
+def _classify(value: ast.expr, path: Path, lineno: int) -> tuple[str, bool, str] | None:
+    """``(text, is_prefix, where)`` for one literal label; ``None`` for a variable."""
+    where = f"{path.name}:{lineno}"
+    if isinstance(value, ast.Constant) and isinstance(value.value, str):
+        return (value.value, False, where)
+    if isinstance(value, ast.JoinedStr):
+        head = value.values[0] if value.values else None
+        if isinstance(head, ast.Constant):
+            return (str(head.value), True, where)
+        if isinstance(head, ast.FormattedValue):
+            text = _NAMES.get(ast.unparse(head.value), f"<{ast.unparse(head.value)}>")
+            return (text, True, where)
+        return None
+    # A label passed through a variable: decided by the caller's own literal (walked too).
+    named = _NAMES.get(ast.unparse(value))
+    return (named, False, where) if named is not None else None
 
 
 def test_every_literal_label_is_classified() -> None:

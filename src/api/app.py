@@ -88,8 +88,6 @@ from src.api.seats import (
 )
 from src.api.state_service import StateService
 from src.core import card_hold, error_text, reaction_prefs
-from src.core import cooperative as cooperative_rules
-from src.core import reaction_pause as reaction_pause_rules
 from src.core.actor import ActorError
 from src.core.event_store import EventStore
 from src.core.game_state import GameState
@@ -266,42 +264,17 @@ def create_app(
             and not _held_allowed.search(request.url.path)
         ):
             ctx = request.app.state.ctx
-            held = ctx.service.current_state().held_play
-            # Stały czas okna minął (RULES.md 54.11): efekt karty wykonuje się przy dowolnym
-            # kolejnym POST - gra nie zależy od odliczania w przeglądarce.
-            if held is not None and card_hold.expired(held, ctx.service.now()):
-                released = card_hold.resolve(ctx.service.current_state(), ctx.registry)
-                ctx.service.replace_state(released, label="action-card:held-release")
-                held = None
-            if held is not None:
+            # A window whose fixed time is up was already resolved by ``settle_due`` inside the
+            # game lock (RULES.md 54.11): what is left here is a live window -> refuse the action.
+            if ctx.service.current_state().held_play is not None:
                 return JSONResponse(
-                    status_code=422,
-                    content={
-                        "detail": "A played card is waiting for a possible Sabotage - "
-                        "wait until the window closes."
-                    },
+                    status_code=422, content={"detail": card_hold.HELD_BLOCK_MESSAGE}
                 )
         return await call_next(request)
 
-    # Pauza ochronna w kluczowych oknach reakcji (RULES.md 54.10): gdy minął jej czas wg zegara
-    # serwera, KAŻDY kolejny POST najpierw ją zwalnia - gra nie zależy od zegara klienta. Samo
-    # blokowanie kroków robią bramki w ``core`` (``reaction_pause.require_clear``).
-    @app.middleware("http")
-    async def _expire_reaction_pause(
-        request: Request, call_next: Callable[[Request], Awaitable[Response]]
-    ) -> Response:
-        if request.method == "POST" and not request.url.path.endswith("/reaction-pause/release"):
-            service = request.app.state.ctx.service
-            pause = service.current_state().reaction_pause
-            if pause is not None and reaction_pause_rules.expired(pause, service.now()):
-                released = reaction_pause_rules.release(service.current_state(), service.now())
-                service.replace_state(released, label="reaction-pause:release")
-            # Unanswered boost requests lapse like a reaction window (RULES.md 54.15).
-            current = service.current_state()
-            lapsed = cooperative_rules.expire(current, service.now())
-            if lapsed is not current:
-                service.replace_state(lapsed, label="boost:expire")
-        return await call_next(request)
+    # Pauza ochronna, hold-play i wygasłe boosty (RULES.md 54.10-54.15): zegar serwera dosiada je
+    # RAZ (``StateService.settle_due``), wewnątrz locka gry i PRZED walidacją żądania - patrz
+    # ``_game_lock``. Dzięki temu 403/422/404 nie tworzą migawek, a niespójny stan nie daje 500.
 
     # Tożsamość (RULES.md 44.2): token miejsca → ``request.state.identity`` + ``current_identity``
     # (z niej ``StateService.envelope`` rzutuje stan). Middleware dodany PO hold-play, więc działa
@@ -335,21 +308,24 @@ def create_app(
             author = identity.player_id
         else:
             author = (request.headers.get(ACTOR_HEADER) or "").strip() or None
-        # „I'm back” (RULES.md 54.12 e): każda akcja gracza w UI zeruje jego strajki AFK. Zwolnienie
-        # okna po czasie to zegar klienta, nie akcja gracza; zapis tylko, gdy coś się zmieniło.
-        if (
-            request.method == "POST"
-            and author
-            and not identity.bot
-            and not request.url.path.endswith("/reaction-pause/release")
-        ):
-            current = service.current_state()
-            active = reaction_prefs.with_presence(current, author)
-            if active is not current:
-                service.replace_state(active, label=reaction_prefs.PRESENCE_LABEL)
         reset_author = current_author.set(author)
         try:
-            return await call_next(request)
+            response = await call_next(request)
+            # „I'm back” (RULES.md 54.12 e): akcja gracza w UI zeruje jego strajki AFK. Dopiero po
+            # UDANEJ akcji - żądanie odrzucone (403/422/404) nie zostawia już migawki obecności
+            # (H10; undo-move nie musi jej omijać). Zwolnienie okna po czasie to zegar klienta.
+            if (
+                request.method == "POST"
+                and author
+                and not identity.bot
+                and not request.url.path.endswith("/reaction-pause/release")
+                and response.status_code < 400
+            ):
+                current = service.current_state()
+                active = reaction_prefs.with_presence(current, author)
+                if active is not current:
+                    service.replace_state(active, label=reaction_prefs.PRESENCE_LABEL)
+            return response
         finally:
             current_author.reset(reset_author)
             current_identity.reset(reset)
@@ -367,7 +343,19 @@ def create_app(
     ) -> Response:
         if request.method in _mutating_methods:
             ctx = request.app.state.ctx
+            path = request.url.path
+            # Zegar serwera: hold-play, pauza ochronna i boosty po czasie (RULES.md 54.10-54.15)
+            # dosiadają TERAZ, raz, pod lockiem i przed walidacją żądania. ``settle_due`` sam
+            # pomija niespójny stan, więc błąd dosiedzenia nie zamienia żądania w HTTP 500.
+            # Trasy obsługujące okno same (release/pas/Sabotage) dostają okno jeszcze otwarte.
+            settles_window = not _held_allowed.search(path) and not _never_blocked.search(path)
             async with ctx.game_lock:
+                ctx.service.settle_due(
+                    ctx.service.now(),
+                    ctx.registry,
+                    hold=settles_window,
+                    pause=not path.endswith("/reaction-pause/release"),
+                )
                 response = await call_next(request)
             # Broadcast dopiero po zwolnieniu locka (H10): nie trzymamy blokady przez wysyłkę.
             await ctx.service.flush_broadcast()

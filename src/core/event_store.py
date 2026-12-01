@@ -14,10 +14,22 @@ from __future__ import annotations
 import sqlite3
 import threading
 import time
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from src.core import save_migrations
 from src.core.game_state import GameState
+
+
+@dataclass(frozen=True)
+class SnapshotDraft:
+    """One snapshot of a :meth:`EventStore.commit_many` transaction (not yet written)."""
+
+    state: GameState
+    label: str
+    activity_json: str | None = None
+    author: str | None = None
 
 
 class EventStore:
@@ -107,32 +119,68 @@ class EventStore:
         Raises:
             KeyError: ``branch_from`` nie istnieje.
         """
-        with self._lock:
-            current = self._current_seq()
-            if branch_from is not None:
-                if not self._exists(branch_from):
-                    raise KeyError(f"No snapshot with seq={branch_from}")
-                current = branch_from
-            if current is not None:
-                self._conn.execute("DELETE FROM snapshots WHERE seq > ?", (current,))
+        return self.commit_many(
+            [SnapshotDraft(state, label, activity_json, author)], branch_from=branch_from
+        )[0]
 
-            cursor = self._conn.execute(
-                "INSERT INTO snapshots"
-                " (label, state_json, created_at, activity_json, author, schema_version)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (
-                    label,
-                    state.model_dump_json(),
-                    time.time(),
-                    activity_json,
-                    author,
-                    save_migrations.CURRENT_SAVE_VERSION,
-                ),
-            )
-            new_seq = int(cursor.lastrowid or 0)
-            self._set_current(new_seq)
-            self._conn.commit()
-            return new_seq
+    def commit_many(
+        self,
+        drafts: Sequence[SnapshotDraft],
+        *,
+        branch_from: int | None = None,
+        meta: Mapping[str, str] | None = None,
+    ) -> list[int]:
+        """Zapisuje KILKA migawek (i opcjonalne metadane) w JEDNEJ transakcji SQLite.
+
+        Wszystko albo nic: jeśli którykolwiek ``state.model_dump_json()`` / zapis się nie uda,
+        baza wraca do stanu sprzed wywołania (historia, wskaźnik ``current`` i metadane bez
+        zmian). Używane przez ścieżki wielo-migawkowe (flight plan) i przez nową grę, gdzie
+        stan i mapa muszą wejść razem.
+
+        ``branch_from``: jak w :meth:`commit` — obcięcie historii przed zapisem. ``meta``:
+        metadane partii zapisane w tej samej transakcji (mapa, miejsca).
+
+        Returns:
+            Numery sekwencyjne zapisanych migawek, w kolejności.
+        """
+        with self._lock:
+            try:
+                current = self._current_seq()
+                if branch_from is not None:
+                    if not self._exists(branch_from):
+                        raise KeyError(f"No snapshot with seq={branch_from}")
+                    current = branch_from
+                if current is not None:
+                    self._conn.execute("DELETE FROM snapshots WHERE seq > ?", (current,))
+                seqs: list[int] = []
+                for draft in drafts:
+                    cursor = self._conn.execute(
+                        "INSERT INTO snapshots"
+                        " (label, state_json, created_at, activity_json, author, schema_version)"
+                        " VALUES (?, ?, ?, ?, ?, ?)",
+                        (
+                            draft.label,
+                            draft.state.model_dump_json(),
+                            time.time(),
+                            draft.activity_json,
+                            draft.author,
+                            save_migrations.CURRENT_SAVE_VERSION,
+                        ),
+                    )
+                    seqs.append(int(cursor.lastrowid or 0))
+                if seqs:
+                    self._set_current(seqs[-1])
+                for key, value in (meta or {}).items():
+                    self._conn.execute(
+                        "INSERT INTO meta (key, value) VALUES (?, ?) "
+                        "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                        (key, value),
+                    )
+                self._conn.commit()
+            except BaseException:
+                self._conn.rollback()
+                raise
+            return seqs
 
     def current(self) -> GameState | None:
         """Zwraca stan na bieżącej pozycji wskaźnika (lub None, gdy pusty)."""

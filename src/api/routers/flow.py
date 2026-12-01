@@ -5,23 +5,14 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from src.api.actor import ActorId, HostOnly
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import SetSpeakerRequest, StateEnvelope, TurnActionRequest
 from src.core import actor as actor_rules
 from src.core import phase_flow, skip_flow, strategy_phase, turn_flow
-from src.core.game_state import GameState, Phase
+from src.core.game_state import Phase
 
 router = APIRouter()
-
-
-async def _commit_flow(
-    ctx: AppContext, new_state: GameState, label: str
-) -> StateEnvelope:
-    """Commit wyniku funkcji przepływu + rozesłanie stanu i mapy."""
-    ctx.service.replace_state(new_state, label=label)
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
 
 
 @router.post("/turn/end", response_model=StateEnvelope)
@@ -45,7 +36,7 @@ async def post_end_turn(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     label = "turn:end" if new_state.pending_window is None else "turn:end-blocked"
-    return await _commit_flow(ctx, new_state, label)
+    return await commit_state(ctx, new_state, label)
 
 
 @router.post("/turn/pass", response_model=StateEnvelope)
@@ -62,7 +53,7 @@ async def post_pass_turn(
         new_state = turn_flow.pass_turn(ctx.service.current_state(), player_id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit_flow(ctx, new_state, "turn:pass")
+    return await commit_state(ctx, new_state, "turn:pass")
 
 
 @router.post("/turn/next-player", response_model=StateEnvelope)
@@ -86,7 +77,7 @@ async def post_next_player(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit_flow(ctx, new_state, "turn:next-player")
+    return await commit_state(ctx, new_state, "turn:next-player")
 
 
 @router.post("/turn/phase-step", response_model=StateEnvelope)
@@ -112,7 +103,7 @@ async def post_phase_step(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit_flow(ctx, new_state, "turn:phase-step")
+    return await commit_state(ctx, new_state, "turn:phase-step")
 
 
 @router.post("/phase/next", response_model=StateEnvelope)
@@ -137,7 +128,7 @@ async def post_next_phase(
         new_state = phase_flow.announce_next_phase(state, ctx.registry, player_id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit_flow(ctx, new_state, "phase:next")
+    return await commit_state(ctx, new_state, "phase:next")
 
 
 @router.post("/phase/skip", dependencies=[HostOnly], response_model=StateEnvelope)
@@ -150,7 +141,7 @@ async def post_skip_phase(ctx: AppContext = Depends(get_ctx)) -> StateEnvelope:
         new_state = skip_flow.skip_phase(ctx.service.current_state(), ctx.registry)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit_flow(ctx, new_state, "phase:skip")
+    return await commit_state(ctx, new_state, "phase:skip")
 
 
 @router.post("/turn/skip-player", dependencies=[HostOnly], response_model=StateEnvelope)
@@ -163,7 +154,7 @@ async def post_skip_player(ctx: AppContext = Depends(get_ctx)) -> StateEnvelope:
         new_state = skip_flow.skip_player(ctx.service.current_state())
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit_flow(ctx, new_state, "turn:skip-player")
+    return await commit_state(ctx, new_state, "turn:skip-player")
 
 
 @router.post("/round/next", response_model=StateEnvelope)
@@ -181,7 +172,7 @@ async def post_next_round(actor: ActorId, ctx: AppContext = Depends(get_ctx)) ->
         state = phase_flow.announce_next_round(state, ctx.registry)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit_flow(ctx, state, "round:next")
+    return await commit_state(ctx, state, "round:next")
 
 
 @router.post("/speaker/set", dependencies=[HostOnly], response_model=StateEnvelope)
@@ -210,4 +201,4 @@ async def post_set_speaker(
         new_state.active_player_id = (
             strategy_phase.next_strategy_picker(new_state) or new_state.speaker_id
         )
-    return await _commit_flow(ctx, new_state, f"speaker:{request.player_id}")
+    return await commit_state(ctx, new_state, f"speaker:{request.player_id}")

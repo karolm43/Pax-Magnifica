@@ -758,3 +758,59 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
   `tests/rulings_general/test_rulings_cannon.py`, `tests/test_invasion.py`, `tests/test_activity.py`.
 - QA: pytest (space cannon / battle / invasion / invasion API / activity / actor / rulings_general),
   ruff, mypy, ruling-coverage guard (only the unrelated `C_events/wild-wild-galaxy` entries fail).
+
+## Frontend for the new backend features: retreat Fighter II, neutral decisions, station conversion, two-specialty planets, galactic event (2026-12-01)
+
+- Retreat (RULES.md 39.5, `R_gravity_rift` notes/8.1): `RetreatLoad.fighterChoices` is read into
+  `boardQueries.ts`. `RetreatCard` shows the "Fighter II - transported" stepper (0..fighterChoices)
+  inside the cargo group and appends `{baseType: "fighter", fromZone: "space", count: n}` to the
+  retreat `cargo` payload (0 = every fighter moves itself; sending `cargo: []` also satisfies the
+  engine's `require_choices`). Payload builder + tests: `domains/battle/retreatLoad.ts`.
+- Neutral hit assignment (R_neutral_units notes/10.1): new `domains/invasion/hitDecider.ts`
+  (`hitDecider`, `NEUTRAL_KEY/LABEL/COLOR`) and `useHitDecider` / `useSpeakerKey` in `invasionUi.tsx`.
+  `SpaceCannonStepPanel` and `InvasionPlanetCard` (bombardment + Space Cannon Defense) show the
+  AssignHits panel only to the owner's seat - the SPEAKER for neutral units - and the waiting banner
+  names the Speaker instead. The POST keeps `faction: "neutral"`. `usePlayerLookup`/`usePlayerLook`
+  label the group "Neutral units" in grey.
+- Space station (R_space_stations notes/6): the rack `PlanetCard` got its right-click menu back -
+  "Exhaust / Ready" (host) and "Exhaust station: convert commodities to trade goods"
+  (`POST /stations/convert-commodities {faction, station}` through `useBoardEditor.stationConvertCommodities`).
+  `stationConvert.ts` decides visibility/disabled state (exhausted station, no commodities).
+- Research (R_planets 4.1, R_technology 12.1): `ResearchOptions.specialtyOptions` reads
+  `specialty_options`; `autoSkips`/`remainingAfter` use the new `coveredBy`/`specialtyChoices`
+  (one symbol per specialty, engine `_covered_by` order), so Olergodt (WARFARE + CYBERNETIC) covers
+  both PDS II symbols with one exhaustion. The skip chips show one pip per specialty.
+- Galactic event (`R_status_phase` notes/1.2): `gameState.galacticEvent` + a labelled chip in
+  `GameStatePanel` (name from the alias via `prettifyId`). ⚠️ `web_game._build_game_state` does not
+  send the field yet, so the chip stays hidden until the backend exposes it.
+- Docs: the R47.6 "no button yet" UI TODO is resolved.
+- QA: `npx tsc --noEmit -p tsconfig.app.json`, eslint on every changed file, `vitest --run`
+  for battle / technology / invasion / PlanetCard / game-shell / offers.
+
+## HTTP leftovers from the 2026-12-01 audit: per-seq map, settle_due, commit_many, one commit helper (2026-12-01)
+
+- **Map per `current_seq`** (`api/context.py`, `core/hex_grid.py`): `current_grid` no longer re-syncs one
+  shared `HexGrid` on every read. The state-driven layers (token wormholes, breaches, The Fracture,
+  Nexus/tile swaps, extra anomalies, designated edge) are applied to a `HexGrid.copy()` cached per
+  `current_seq`, so a concurrent reader cannot see a grid whose edges are being rebuilt and an old
+  snapshot (hold-rewind, Undo) is not evaluated against today's wormholes. `/setup/player` works on a
+  copy and publishes it after a successful commit.
+- **`StateService.settle_due(now, registry)`** (`api/app.py`): hold-play expiry, reaction-pause expiry and
+  lapsed boost requests are settled once, inside the game lock, by the server clock. Routes that handle a
+  window themselves (release/pass/Sabotage, `/reaction-pause/release`) get it still open. A rejected
+  request (403/422/404) no longer writes a snapshot, and an inconsistent God-Mode window is skipped
+  instead of becoming HTTP 500. "I'm back" presence is recorded only after a successful request.
+- **`commit_many` / `EventStore.commit_many`** (`api/state_service.py`, `core/event_store.py`): several
+  snapshots (and optional save metadata: map, seats) are written in ONE SQLite transaction. Used by
+  `/tactical/move-batch` (one flight plan) and `/setup/player` (state + map); `/game/new` writes the new
+  save file first and only then makes it current, so a failure leaves the running game untouched. Rules
+  settlement runs before the first write.
+- **One commit tail** (`api/commits.py`): `commit_state` / `commit_steps` / `commit_map` replace the ~20
+  local `_commit` copies and the inline `replace_state + broadcast` blocks in the routers
+  (`broadcast_map=False` where the board cannot change).
+- Tests: new cases in `tests/test_http_audit.py` (per-seq grid + copy-on-sync, rejected-request
+  snapshot/presence, settle_due, commit_many rollback, setup/new-game rollback, no local `_commit`);
+  `tests/test_settle_label_classification.py` now walks `commit_state`/`commit_map`/step lists and
+  classifies every router label; updated `tests/test_move_batch.py` (presence lands after the action) and
+  `tests/test_reaction_pacing.py` (presence only on a successful request).
+- QA: `pytest -q -n auto --dist worksteal --ignore=tests/engine`, ruff, mypy.

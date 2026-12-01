@@ -10,20 +10,13 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from src.api.actor import ActorId
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import HeldActionRequest, StateEnvelope
 from src.core import actor as actor_rules
 from src.core import reaction_pause
-from src.core.game_state import GameState
 
 router = APIRouter()
-
-
-async def _commit(ctx: AppContext, new_state: GameState, label: str) -> StateEnvelope:
-    ctx.service.replace_state(new_state, label=label)
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
 
 
 @router.post("/reaction-pause/pass", response_model=StateEnvelope)
@@ -37,7 +30,7 @@ async def post_pause_pass(
         new_state = reaction_pause.pass_pause(ctx.service.current_state(), player)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"reaction-pause:pass:{player}")
+    return await commit_state(ctx, new_state, f"reaction-pause:pass:{player}")
 
 
 @router.post("/reaction-pause/wait", response_model=StateEnvelope)
@@ -51,7 +44,7 @@ async def post_pause_wait(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     # Etykieta bez gracza: kto prosi o czas, jest prywatne (prośba nic nie mówi o ręce).
-    return await _commit(ctx, new_state, "reaction-wait")
+    return await commit_state(ctx, new_state, "reaction-wait")
 
 
 @router.post("/reaction-pause/release", response_model=StateEnvelope)
@@ -67,4 +60,4 @@ async def post_pause_release(
         new_state = reaction_pause.release(ctx.service.current_state(), ctx.service.now())
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "reaction-pause:release")
+    return await commit_state(ctx, new_state, "reaction-pause:release")

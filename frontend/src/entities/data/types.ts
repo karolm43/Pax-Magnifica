@@ -543,6 +543,11 @@ export type GameState = {
   activeTurnPlayer?: string | null;
   /** Mówca (kolor) — otwiera wybór kart w fazie strategii (speaker order). */
   speaker?: string | null;
+  /**
+   * Active galactic event (alias of a card in ``assets/data/galactic_events``,
+   * ``R_status_phase`` notes/1.2). Its rules apply to every player through the engine's hooks.
+   */
+  galacticEvent?: string | null;
   /** Kolejność miejsc przy stole jako kolory (speaker order rotuje od mówcy). */
   seatingOrder?: string[];
   turnStartedAt: number | null;

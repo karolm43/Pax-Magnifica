@@ -10,6 +10,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from src.api.actor import ActorId
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import (
     ObjectiveClaimRequest,
@@ -20,18 +21,10 @@ from src.api.schemas import (
 )
 from src.core import actor as actor_rules
 from src.core import objective_events, status_phase
-from src.core.game_state import GameState
 
 router = APIRouter(prefix="/status", tags=["status"])
 # Action/agenda-phase objectives scored by their holder (RULES.md 41.5).
 objectives_router = APIRouter(prefix="/objectives", tags=["objectives"])
-
-
-async def _commit(ctx: AppContext, new_state: GameState, label: str) -> StateEnvelope:
-    ctx.service.replace_state(new_state, label=label)
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
 
 
 @router.post("/score", response_model=StateEnvelope)
@@ -55,7 +48,7 @@ async def post_score(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"status:score:{request.objective_id}")
+    return await commit_state(ctx, new_state, f"status:score:{request.objective_id}")
 
 
 @router.post("/finish-scoring", response_model=StateEnvelope)
@@ -78,7 +71,7 @@ async def post_finish_scoring(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "status:finish-scoring")
+    return await commit_state(ctx, new_state, "status:finish-scoring")
 
 
 @router.post("/redistribute", response_model=StateEnvelope)
@@ -101,7 +94,7 @@ async def post_redistribute(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"status:redistribute:{request.player_id}")
+    return await commit_state(ctx, new_state, f"status:redistribute:{request.player_id}")
 
 
 @objectives_router.post("/claim", response_model=StateEnvelope)
@@ -119,4 +112,4 @@ async def post_claim_objective(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"objective:claim:{request.objective_id}")
+    return await commit_state(ctx, new_state, f"objective:claim:{request.objective_id}")

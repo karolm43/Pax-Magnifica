@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 
 from src.api.actor import ActorId
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import StateEnvelope
 from src.core import actor as actor_rules
@@ -232,6 +233,6 @@ async def post_skip_grant(actor: ActorId, ctx: AppContext = Depends(get_ctx)) ->
         new_state = strategic_action.after_standalone_production(new_state)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    ctx.service.replace_state(new_state, label="production:skip-grant")
-    await ctx.service.broadcast()
-    return ctx.service.envelope()
+    return await commit_state(
+        ctx, new_state, "production:skip-grant", broadcast_map=False
+    )

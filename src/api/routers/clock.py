@@ -10,6 +10,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from src.api.actor import ActorId
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import ChessClockConfig, StateEnvelope
 from src.core import actor as actor_rules
@@ -33,9 +34,7 @@ async def post_configure(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    ctx.service.replace_state(new_state, label="clock:configure")
-    await ctx.service.broadcast()
-    return ctx.service.envelope()
+    return await commit_state(ctx, new_state, "clock:configure", broadcast_map=False)
 
 
 @router.post("/disable", response_model=StateEnvelope)
@@ -43,9 +42,7 @@ async def post_disable(actor: ActorId, ctx: AppContext = Depends(get_ctx)) -> St
     """Wyłącza zegar w trwającej grze."""
     actor_rules.require_seated(ctx.service.current_state(), actor)  # akcja stołu (44.1a)
     new_state = game_clock.disable(ctx.service.current_state())
-    ctx.service.replace_state(new_state, label="clock:disable")
-    await ctx.service.broadcast()
-    return ctx.service.envelope()
+    return await commit_state(ctx, new_state, "clock:disable", broadcast_map=False)
 
 
 @router.post("/pause", response_model=StateEnvelope)
@@ -56,9 +53,7 @@ async def post_pause(actor: ActorId, ctx: AppContext = Depends(get_ctx)) -> Stat
         new_state = game_clock.pause(ctx.service.current_state(), ctx.service.now())
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    ctx.service.replace_state(new_state, label="clock:pause")
-    await ctx.service.broadcast()
-    return ctx.service.envelope()
+    return await commit_state(ctx, new_state, "clock:pause", broadcast_map=False)
 
 
 @router.post("/resume", response_model=StateEnvelope)
@@ -69,6 +64,4 @@ async def post_resume(actor: ActorId, ctx: AppContext = Depends(get_ctx)) -> Sta
         new_state = game_clock.resume(ctx.service.current_state(), ctx.service.now())
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    ctx.service.replace_state(new_state, label="clock:resume")
-    await ctx.service.broadcast()
-    return ctx.service.envelope()
+    return await commit_state(ctx, new_state, "clock:resume", broadcast_map=False)

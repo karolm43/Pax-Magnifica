@@ -1047,6 +1047,18 @@ export function useBoardEditor() {
     [refresh],
   );
 
+  /**
+   * Space station (`R_space_stations` notes/6): exhaust a controlled, ready station to turn ALL
+   * of the player's commodities into trade goods. Player-initiated, so it is a normal route.
+   */
+  const stationConvertCommodities = useCallback(
+    async (faction: string, station: string) => {
+      await post("/stations/convert-commodities", { faction, station });
+      await refresh();
+    },
+    [refresh],
+  );
+
   // Komponenty frakcji (RULES.md 61.3): ACTION lidera / zdolności / przełomu jako akcja tury.
   const playFactionComponent = useCallback(
     async (
@@ -1275,6 +1287,7 @@ export function useBoardEditor() {
     capturePlanet,
     togglePlanetExhaust,
     toggleTechExhaust,
+    stationConvertCommodities,
     setLeaderState,
     setPlayerHand,
     strategySecondary,

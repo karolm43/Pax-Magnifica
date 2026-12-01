@@ -12,11 +12,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from src.api.actor import ActorId, viewer_player
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import StateEnvelope
 from src.core import actor as actor_rules
 from src.core import offers
-from src.core.game_state import GameState
 
 router = APIRouter()
 
@@ -55,13 +55,6 @@ class OfferDeclineRequest(BaseModel):
     offer_id: str
 
 
-async def _commit(ctx: AppContext, new_state: GameState, label: str) -> StateEnvelope:
-    ctx.service.replace_state(new_state, label=label)
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
-
-
 @router.get("/offers", response_model=OffersResponse)
 async def get_offers(
     request: Request,
@@ -90,7 +83,7 @@ async def post_offer_accept(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"offer:accept:{request.offer_id}")
+    return await commit_state(ctx, new_state, f"offer:accept:{request.offer_id}")
 
 
 @router.post("/offers/decline", response_model=StateEnvelope)
@@ -108,4 +101,4 @@ async def post_offer_decline(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"offer:decline:{request.offer_id}")
+    return await commit_state(ctx, new_state, f"offer:decline:{request.offer_id}")

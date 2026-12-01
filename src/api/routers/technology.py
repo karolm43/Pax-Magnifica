@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from src.api.actor import ActorId, require_view
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import StateEnvelope
 from src.core import actor as actor_rules
@@ -93,7 +94,6 @@ async def post_use_ability(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    ctx.service.replace_state(new_state, label=f"technology:ability:{request.tech_id}")
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
+    return await commit_state(
+        ctx, new_state, f"technology:ability:{request.tech_id}"
+    )

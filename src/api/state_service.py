@@ -9,14 +9,15 @@ prawdy, a frontend tylko odzwierciedla rozesłany stan.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 
 from src.api.connection_manager import ConnectionManager
 from src.api.schemas import GodModePatch, HistoryInfo, StateEnvelope
 from src.api.seats import Identity, current_author, current_identity
-from src.core import activity, rules_hooks, step_settle
-from src.core.event_store import EventStore
+from src.core import activity, card_hold, cooperative, reaction_pause, rules_hooks, step_settle
+from src.core.event_store import EventStore, SnapshotDraft
 from src.core.game_state import GameState
+from src.core.registry import StaticDataRegistry
 from src.core.visibility import project_strict
 
 # Jeden wpis feedu aktywności: ``(seq, label, is_current, created_at, wpis)``.
@@ -111,6 +112,19 @@ class StateService:
         before = (
             self._store.load(branch_from) if branch_from is not None else self._store.current()
         )
+        draft, _after = self._draft(state, label, settle=settle, before=before)
+        self._store.commit_many([draft], branch_from=branch_from)
+        return self.envelope()
+
+    def _draft(
+        self, state: GameState, label: str, *, settle: bool, before: GameState | None
+    ) -> tuple[SnapshotDraft, GameState]:
+        """Stan po regułach „po każdym kroku" + gotowa migawka do zapisu (bez zapisu).
+
+        Wspólne dla pojedynczego ``replace_state`` i dla transakcji ``commit_many``: wszystkie
+        reguły (i ich ``ValueError``) biegną PRZED pierwszym zapisem, więc nieudany krok nie
+        zostawia połowy historii.
+        """
         if settle:
             # Reguły „po każdym kroku” (koniec gry, Nexus, limity, liderzy, pauza reakcji, zegar
             # szachowy) leżą w core - ta sama ścieżka dla bota (RULES.md 65.1).
@@ -120,20 +134,80 @@ class StateService:
         else:
             after = state
         entry = activity.derive_activity(label, before, after)
-        self._store.commit(
-            after,
+        draft = SnapshotDraft(
+            state=after,
             label=label,
             activity_json=entry.model_dump_json() if entry else None,
-            branch_from=branch_from,
             author=current_author.get(),
         )
+        return draft, after
+
+    def commit_many(
+        self,
+        steps: Sequence[tuple[GameState, str]],
+        *,
+        settle: bool | Sequence[bool] = True,
+        meta: Mapping[str, str] | None = None,
+    ) -> StateEnvelope:
+        """Commituje KILKA migawek w jednej transakcji (wszystko albo nic).
+
+        ``steps`` = ``(stan, etykieta)`` w kolejności. ``settle`` = czy dosiedzieć dany krok:
+        bool dla wszystkich albo lista per krok (flight plan: limity liczone tylko na ostatnim
+        odcinku). Każdy krok widzi jako ``before`` stan po poprzednim kroku.
+
+        Reguły kroków biegną PRZED zapisem: ``ValueError`` któregoś kroku zostawia historię
+        (i ``meta``, np. mapę) bez zmian.
+
+        Raises:
+            ValueError: Krok nielegalny wg reguł „po każdym kroku".
+        """
+        before = self._store.current()
+        drafts: list[SnapshotDraft] = []
+        for index, (state, label) in enumerate(steps):
+            do_settle = settle if isinstance(settle, bool) else settle[index]
+            draft, before = self._draft(state, label, settle=do_settle, before=before)
+            drafts.append(draft)
+        self._store.commit_many(drafts, meta=meta)
         return self.envelope()
+
+    def replace_store_with(
+        self,
+        store: EventStore,
+        steps: Sequence[tuple[GameState, str]] = (),
+        *,
+        settle: bool | Sequence[bool] = True,
+        meta: Mapping[str, str] | None = None,
+    ) -> EventStore:
+        """Przełącza bieżący plik partii ATOMOWO: najpierw zapis do ``store``, potem podmiana.
+
+        Nowa gra zapisuje stan, mapę i miejsca do NOWEGO pliku jedną transakcją; dopiero po
+        jej powodzeniu plik staje się bieżący. Nieudany zapis zostawia bieżącą partię
+        nietkniętą (wołający zamyka nieużywany ``store``). Pusty magazyn dostaje migawkę
+        ``initial``, jak dotąd.
+
+        Returns:
+            Poprzedni magazyn (wołający go zamyka).
+        """
+        before = store.current()
+        drafts: list[SnapshotDraft] = []
+        if before is None:
+            before = GameState()
+            drafts.append(SnapshotDraft(before, "initial"))
+        for index, (state, label) in enumerate(steps):
+            do_settle = settle if isinstance(settle, bool) else settle[index]
+            draft, before = self._draft(state, label, settle=do_settle, before=before)
+            drafts.append(draft)
+        store.commit_many(drafts, meta=meta)
+        return self.swap_store(store)
 
     def swap_store(self, store: EventStore) -> EventStore:
         """Przełącza bieżący plik partii (nowa gra / „Load game"); zwraca poprzedni magazyn."""
         previous, self._store = self._store, store
         if self._store.current() is None:
             self._store.commit(GameState(), label="initial")
+        # Feed aktywności jest cache'owany per ``seq`` - numery nowego pliku zaczynają się od
+        # nowa, więc stary wpis cache mógłby podmienić wpisy innej partii.
+        self._activity_cache = None
         return previous
 
     def close(self) -> None:
@@ -151,6 +225,56 @@ class StateService:
     def now(self) -> float:
         """Bieżący czas (s UNIX) ze źródła serwisu — dla zegara szachowego."""
         return self._now()
+
+    def settle_due(
+        self,
+        now: float,
+        registry: StaticDataRegistry,
+        *,
+        hold: bool = True,
+        pause: bool = True,
+    ) -> StateEnvelope | None:
+        """Dosiada skutki, których czas minął wg zegara SERWERA (hold-play, pauza, boosty).
+
+        Wołane przez warstwę HTTP RAZ, wewnątrz locka gry, przed walidacją żądania: upływ
+        czasu nie zależy od tego, kto (i czy w ogóle skutecznie) wysłał żądanie. Żądanie
+        odrzucone (403/422/404) nie tworzy więc własnej migawki, a niespójny stan po God-Mode
+        nie zamienia żądania w HTTP 500 — nieudane dosiedzenie po prostu czeka na następne.
+
+        ``hold`` / ``pause``: trasy, które SAME obsługują dane okno (zwolnienie, pas,
+        Sabotage; ``/reaction-pause/release``) wyłączają jego automatyczne dosiedzenie,
+        żeby okno było jeszcze otwarte, gdy endpoint je czyta.
+
+        Returns:
+            Kopertę ostatniej nowej migawki, gdy coś dosiadło; ``None``, gdy nic nie było due.
+        """
+        state = self.current_state()
+        envelope: StateEnvelope | None = None
+        if hold and state.held_play is not None and card_hold.expired(state.held_play, now):
+            try:
+                released = card_hold.resolve(state, registry)
+            except ValueError:
+                pass  # spójność przywróci gracz / God-Mode; nie wywracamy żądania
+            else:
+                envelope = self.replace_state(released, label="action-card:held-release")
+                state = self.current_state()
+        if pause and state.reaction_pause is not None and reaction_pause.expired(
+            state.reaction_pause, now
+        ):
+            try:
+                resumed = reaction_pause.release(state, now)
+            except ValueError:
+                pass
+            else:
+                envelope = self.replace_state(resumed, label="reaction-pause:release")
+                state = self.current_state()
+        try:
+            lapsed = cooperative.expire(state, now)
+        except ValueError:
+            lapsed = state
+        if lapsed is not state:
+            envelope = self.replace_state(lapsed, label="boost:expire")
+        return envelope
 
     def current_seq(self) -> int | None:
         """Numer bieżącej migawki historii."""

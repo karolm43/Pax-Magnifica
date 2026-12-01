@@ -4,6 +4,18 @@ import type { RetreatLoad } from "@/api/boardQueries";
 export const cargoKey = (item: { baseType: string; fromZone: string }) =>
   `${item.baseType}@${item.fromZone}`;
 
+/**
+ * Fighter II declared as CARGO instead of moving on its own (`R_gravity_rift` notes/8.1). The
+ * request names the fighters that ride a ship; the rest still withdraw by themselves, so 0 adds
+ * no row at all. A player who may declare such a cargo never has Fighter IIs in the cargo rows,
+ * because their move value puts them among the moving ships.
+ */
+export function fighterCargo(
+  count: number,
+): { baseType: string; fromZone: string; count: number }[] {
+  return count > 0 ? [{ baseType: "fighter", fromZone: "space", count }] : [];
+}
+
 /** Capacity used by the picked cargo. */
 export function loadUsed(load: RetreatLoad, picks: Record<string, number>): number {
   return load.cargo.reduce((sum, c) => sum + c.cost * (picks[cargoKey(c)] ?? 0), 0);

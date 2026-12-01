@@ -252,12 +252,16 @@ def test_afk_state_is_private() -> None:
     assert _strikes(seen, "p2") == 0
 
 
-def test_api_any_post_resets_afk() -> None:
+def test_api_successful_post_resets_afk() -> None:
+    """A player's successful UI request is "I'm back"; a rejected one is not (audit 2026-12-01)."""
     state = _state([], [])
     state.players["p2"].private.reaction_prefs.afk_strikes = reaction_prefs.AFK_STRIKES
     app = create_app(store=EventStore(), initial_state=state, now=lambda: NOW)
     client = TestClient(app)
-    client.post("/turn/end", json={"player_id": "p2"}, headers={"X-Actor-Id": "p2"})
+    res = client.post(
+        "/chat/send", json={"player_id": "p2", "text": "hi"}, headers={"X-Actor-Id": "p2"}
+    )
+    assert res.status_code == 200
     assert _strikes(app.state.service.current_state(), "p2") == 0
 
 

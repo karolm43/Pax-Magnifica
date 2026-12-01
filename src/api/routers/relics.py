@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from src.api.actor import ActorId
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import (
     PlayRelicRequest,
@@ -72,10 +73,8 @@ async def post_play_relic(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    ctx.service.replace_state(new_state, label=f"relic:{request.relic_id}")
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return PlayRelicResponse(envelope=ctx.service.envelope(), implemented=implemented)
+    envelope = await commit_state(ctx, new_state, f"relic:{request.relic_id}")
+    return PlayRelicResponse(envelope=envelope, implemented=implemented)
 
 
 @router.get("/relic/forge/options", response_model=ForgeOptionsResponse)
@@ -108,7 +107,7 @@ async def post_forge_relic(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     reveal = new_state.relic_reveal or {}
-    ctx.service.replace_state(new_state, label=f"relic:forge:{reveal.get('kind', '')}")
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ForgeRelicResponse(envelope=ctx.service.envelope(), relic_id=reveal.get("relicId"))
+    envelope = await commit_state(
+        ctx, new_state, f"relic:forge:{reveal.get('kind', '')}"
+    )
+    return ForgeRelicResponse(envelope=envelope, relic_id=reveal.get("relicId"))

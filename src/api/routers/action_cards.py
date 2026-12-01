@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from src.api.actor import ActorId, require_view
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import (
     ActionCardInputsResponse,
@@ -20,7 +21,6 @@ from src.api.schemas import (
 from src.core import action_cards, card_draw, card_hold, hand_limit, hold_rewind
 from src.core import actor as actor_rules
 from src.core.components import ComponentCategory
-from src.core.game_state import GameState
 
 router = APIRouter()
 
@@ -68,7 +68,7 @@ async def post_discard_excess(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit_held(ctx, new_state, f"action-card:discard-excess:{request.card_id}")
+    return await commit_state(ctx, new_state, f"action-card:discard-excess:{request.card_id}")
 
 
 @router.post("/action-card/reveal", response_model=StateEnvelope)
@@ -84,7 +84,7 @@ async def post_reveal_action_cards(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit_held(ctx, new_state, "action-card:reveal")
+    return await commit_state(ctx, new_state, "action-card:reveal")
 
 
 @router.get("/action-card/{card_id}/inputs", response_model=ActionCardInputsResponse)
@@ -140,19 +140,8 @@ async def post_play_action_card(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     held = new_state.held_play is not None
     label = f"action-card:{request.card_id}" + (":held" if held else "")
-    ctx.service.replace_state(new_state, label=label)
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return PlayActionCardResponse(
-        envelope=ctx.service.envelope(), implemented=implemented, held=held
-    )
-
-
-async def _commit_held(ctx: AppContext, new_state: GameState, label: str) -> StateEnvelope:
-    ctx.service.replace_state(new_state, label=label)
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
+    envelope = await commit_state(ctx, new_state, label)
+    return PlayActionCardResponse(envelope=envelope, implemented=implemented, held=held)
 
 
 @router.post("/action-card/held/pass", response_model=StateEnvelope)
@@ -169,7 +158,7 @@ async def post_held_pass(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit_held(ctx, new_state, "action-card:held-pass")
+    return await commit_state(ctx, new_state, "action-card:held-pass")
 
 
 @router.post("/action-card/held/wait", response_model=StateEnvelope)
@@ -183,7 +172,7 @@ async def post_held_wait(
         new_state = card_hold.ask_for_time(ctx.service.current_state(), request.actor_id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit_held(ctx, new_state, "reaction-wait")
+    return await commit_state(ctx, new_state, "reaction-wait")
 
 
 @router.post("/action-card/held/freeze", response_model=StateEnvelope)
@@ -199,7 +188,7 @@ async def post_held_freeze(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit_held(ctx, new_state, "reaction-freeze")
+    return await commit_state(ctx, new_state, "reaction-freeze")
 
 
 @router.post("/action-card/held/unfreeze", response_model=StateEnvelope)
@@ -212,7 +201,7 @@ async def post_held_unfreeze(
     new_state = card_hold.unfreeze(
         ctx.service.current_state(), request.actor_id, ctx.service.now()
     )
-    return await _commit_held(ctx, new_state, "reaction-unfreeze")
+    return await commit_state(ctx, new_state, "reaction-unfreeze")
 
 
 @router.post("/action-card/held/release", response_model=StateEnvelope)
@@ -229,4 +218,4 @@ async def post_held_release(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit_held(ctx, new_state, "action-card:held-release")
+    return await commit_state(ctx, new_state, "action-card:held-release")

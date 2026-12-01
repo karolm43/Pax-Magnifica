@@ -13,6 +13,7 @@ import {
   IconChevronDown,
   IconGripVertical,
   IconLayoutGrid,
+  IconSparkles,
   IconSwords,
   IconTarget,
   IconTrophy,
@@ -535,6 +536,30 @@ function WinnerCallout({
 type Locations = { system: string | null; combat: string | null };
 
 /**
+ * Active galactic event (`R_status_phase` notes/1.2): the one event in play applies to EVERY
+ * player, so the panel names it regardless of whose turn or phase it is. The state carries the
+ * card's catalog alias - the readable name comes from it (`prettifyId`), never from a card list
+ * duplicated in the frontend.
+ */
+export function GalacticEventChip({ event }: { event: string }) {
+  const name = prettifyId(event);
+  return (
+    <div className={styles.section}>
+      <span
+        className={styles.eventChip}
+        role="note"
+        aria-label={`Active galactic event: ${name}`}
+        title="Its rules apply to every player while the event is in play"
+      >
+        <IconSparkles size={12} aria-hidden="true" />
+        <span className={styles.label}>Galactic event</span>
+        <b>{name}</b>
+      </span>
+    </div>
+  );
+}
+
+/**
  * Tryb renderowania wnętrza panelu stanu:
  * - ``"info"`` — pływający panel „Game state": TYLKO warstwa informacyjna (kto gra,
  *   faza, kolejka, pomoc przy wyborze kart jako PODGLĄD). Zero klikalnych akcji —
@@ -592,6 +617,9 @@ function PlateBody({
           window={gameState.pendingWindow}
           variant={variant}
         />
+      )}
+      {gameState.galacticEvent && (
+        <GalacticEventChip event={gameState.galacticEvent} />
       )}
       {activePlayer && (
         <NowCallout

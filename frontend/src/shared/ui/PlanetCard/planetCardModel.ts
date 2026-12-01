@@ -107,6 +107,11 @@ export function effectivePlanetType(planet: Planet): string {
   return planet.planetType ?? planet.planetTypes?.[0] ?? "";
 }
 
+/** A space station (`R_space_stations`): a planet card that ships control, not ground forces. */
+export function isSpaceStation(planet: Planet): boolean {
+  return planet.planetType === "SPACESTATION" || planet.planetTypes?.includes("SPACESTATION") === true;
+}
+
 export function isOceanicPlanet(planetId: string, planet: Planet): boolean {
   return (
     planetId.startsWith("ocean") ||

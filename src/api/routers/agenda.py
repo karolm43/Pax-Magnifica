@@ -10,6 +10,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from src.api.actor import ActorId
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import (
     AgendaOutcomeRequest,
@@ -23,13 +24,6 @@ from src.core import agenda_phase, spend_scope
 from src.core.game_state import GameState
 
 router = APIRouter(prefix="/agenda", tags=["agenda"])
-
-
-async def _commit(ctx: AppContext, new_state: GameState, label: str) -> StateEnvelope:
-    ctx.service.replace_state(new_state, label=label)
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
 
 
 def _speaker_of(request: TurnActionRequest | None, state: GameState) -> str:
@@ -57,7 +51,7 @@ async def post_reveal(
         new_state = agenda_phase.reveal_agenda(state, ctx.registry, _speaker_of(request, state))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "agenda:reveal")
+    return await commit_state(ctx, new_state, "agenda:reveal")
 
 
 @router.post("/vote", response_model=StateEnvelope)
@@ -84,7 +78,7 @@ async def post_vote(
             )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"agenda:vote:{request.player_id}")
+    return await commit_state(ctx, new_state, f"agenda:vote:{request.player_id}")
 
 
 @router.post("/abstain", response_model=StateEnvelope)
@@ -102,7 +96,7 @@ async def post_abstain(
         new_state = agenda_phase.abstain(state, ctx.registry, player_id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"agenda:abstain:{player_id}")
+    return await commit_state(ctx, new_state, f"agenda:abstain:{player_id}")
 
 
 @router.post("/decide", response_model=StateEnvelope)
@@ -120,7 +114,7 @@ async def post_decide(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"agenda:decide:{request.player_id}")
+    return await commit_state(ctx, new_state, f"agenda:decide:{request.player_id}")
 
 
 @router.post("/rider", response_model=StateEnvelope)
@@ -138,7 +132,7 @@ async def post_rider(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"agenda:rider:{request.player_id}")
+    return await commit_state(ctx, new_state, f"agenda:rider:{request.player_id}")
 
 
 @router.post("/confirm", response_model=StateEnvelope)
@@ -159,7 +153,7 @@ async def post_confirm(
         new_state = agenda_phase.confirm_outcome(state, ctx.registry, _speaker_of(request, state))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "agenda:confirm")
+    return await commit_state(ctx, new_state, "agenda:confirm")
 
 
 @router.post("/discard", response_model=StateEnvelope)
@@ -182,7 +176,7 @@ async def post_discard(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "agenda:discard")
+    return await commit_state(ctx, new_state, "agenda:discard")
 
 
 @router.post("/continue", response_model=StateEnvelope)
@@ -205,4 +199,4 @@ async def post_continue(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "agenda:continue")
+    return await commit_state(ctx, new_state, "agenda:continue")

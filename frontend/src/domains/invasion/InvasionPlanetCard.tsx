@@ -10,6 +10,7 @@ import { HoldRollButton } from "@/domains/dice/HoldRollButton";
 import { soloHold } from "@/domains/dice/diceStage";
 import {
   IconCrosshair,
+  IconHourglass,
   IconLock,
   IconMinus,
   IconPlus,
@@ -30,7 +31,8 @@ import {
   type OrbitItem,
 } from "./InvasionFx";
 import { Unit } from "@/shared/ui/Unit";
-import { DiceRow, GroundToken, expandForces, usePlayerLook } from "./invasionUi";
+import { DiceRow, GroundToken, expandForces, useHitDecider, usePlayerLook } from "./invasionUi";
+import { decidesForNeutral } from "./hitDecider";
 import {
   remainingOf,
   targetKey,
@@ -142,6 +144,7 @@ export function InvasionPlanetCard({
   actions: PlanetActions;
 }) {
   const look = usePlayerLook();
+  const decideHits = useHitDecider();
   const [over, setOver] = useState(false);
   // Dodatkowe kości w Space Cannon Defense („may”): wybór per źródło; brak wpisu = „Auto”.
   const [extraPicks, setExtraPicks] = useState<ExtraDicePicks>({});
@@ -176,7 +179,13 @@ export function InvasionPlanetCard({
   const pendingBombard = view.bombard.pending.find(
     (p) => p.planet === info.planet,
   );
+  // Bombardment hits are planned by the planet's defender - the SPEAKER for neutral ground
+  // forces (R_neutral_units notes/10.1); the others wait.
+  const bombardOwner = pendingBombard ? decideHits(pendingBombard.defender) : null;
   const defense = view.defense.find((d) => d.planet === info.planet);
+  // Space Cannon Defense hits fall on the landing forces: the attacker plans them.
+  const defenseOwner =
+    defense?.status === "pending" ? decideHits(attacker) : null;
   const extraSources = defense?.extraDice ?? [];
   const extraGroups: ExtraDiceGroup[] = (defense?.shooters ?? []).map((s) => ({
     key: s.key,
@@ -551,28 +560,39 @@ export function InvasionPlanetCard({
               </p>
             </div>
           )}
-          {pendingBombard && (
+          {pendingBombard && bombardOwner && (
             <div
               data-wait={waitFor("BOMBARDMENT") ? "" : undefined}
               style={waitFor("BOMBARDMENT")}
               className={styles.waitReveal}
             >
-            <AssignPanel
-              title="Bombardment"
-              ships={expandForces(
-                pendingBombard.defender,
-                info.forces[pendingBombard.defender] ?? [],
-              )}
-              required={pendingBombard.required}
-              hits={pendingBombard.hits}
-              cancels={pendingBombard.cancels}
-              colorAlias={look(pendingBombard.defender).colorAlias}
-              faction={pendingBombard.defender}
-              busy={actions.busy}
-              onConfirm={(plan) =>
-                actions.onAssignBombard(info.planet, pendingBombard.defender, plan)
-              }
-            />
+            {bombardOwner.mine ? (
+              <AssignPanel
+                title="Bombardment"
+                ships={expandForces(
+                  pendingBombard.defender,
+                  info.forces[pendingBombard.defender] ?? [],
+                )}
+                required={pendingBombard.required}
+                hits={pendingBombard.hits}
+                cancels={pendingBombard.cancels}
+                colorAlias={look(pendingBombard.defender).colorAlias}
+                faction={pendingBombard.defender}
+                busy={actions.busy}
+                onConfirm={(plan) =>
+                  actions.onAssignBombard(info.planet, pendingBombard.defender, plan)
+                }
+              />
+            ) : (
+              <p className={styles.note} role="status">
+                <IconHourglass size={13} /> Waiting for{" "}
+                {look(bombardOwner.decider).name}
+                {decidesForNeutral(pendingBombard.defender, bombardOwner.decider) &&
+                  " (Speaker, deciding for the neutral units)"}{" "}
+                to assign {pendingBombard.required} hit
+                {pendingBombard.required === 1 ? "" : "s"}
+              </p>
+            )}
             </div>
           )}
         </div>
@@ -713,25 +733,33 @@ export function InvasionPlanetCard({
               ))}
             </div>
           )}
-          {defense.status === "pending" && (
+          {defense.status === "pending" && defenseOwner && (
             <div
               data-wait={waitFor("DEFENSE") ? "" : undefined}
               style={waitFor("DEFENSE")}
               className={styles.waitReveal}
             >
-            <AssignPanel
-              title="Space Cannon"
-              ships={expandForces(attacker, info.forces[attacker] ?? [])}
-              required={defense.required}
-              hits={defense.hits}
-              cancels={defense.cancels}
-              colorAlias={look(attacker).colorAlias}
-              faction={attacker}
-              busy={actions.busy}
-              onConfirm={(plan) =>
-                actions.onAssignDefense(info.planet, attacker, plan)
-              }
-            />
+            {defenseOwner.mine ? (
+              <AssignPanel
+                title="Space Cannon"
+                ships={expandForces(attacker, info.forces[attacker] ?? [])}
+                required={defense.required}
+                hits={defense.hits}
+                cancels={defense.cancels}
+                colorAlias={look(attacker).colorAlias}
+                faction={attacker}
+                busy={actions.busy}
+                onConfirm={(plan) =>
+                  actions.onAssignDefense(info.planet, attacker, plan)
+                }
+              />
+            ) : (
+              <p className={styles.note} role="status">
+                <IconHourglass size={13} /> Waiting for {look(defenseOwner.decider).name} to
+                assign {defense.required} hit
+                {defense.required === 1 ? "" : "s"}
+              </p>
+            )}
             </div>
           )}
           {defense.status === "resolved" && (

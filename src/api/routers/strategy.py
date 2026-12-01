@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from src.api.actor import ActorId, require_view
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import (
     StateEnvelope,
@@ -79,13 +80,6 @@ def get_strategy_options(
     return strategic_action.step_options(state, ctx.registry, player_id, ctx.current_grid)
 
 
-async def _commit(ctx: AppContext, new_state, label: str) -> StateEnvelope:  # type: ignore[no-untyped-def]
-    ctx.service.replace_state(new_state, label=label)
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
-
-
 @router.post("/strategy/pick", response_model=StateEnvelope)
 async def post_strategy_pick(
     actor: ActorId,
@@ -105,7 +99,7 @@ async def post_strategy_pick(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(
+    return await commit_state(
         ctx, new_state, f"strategy:pick:{request.player_id}:{request.initiative}"
     )
 
@@ -134,7 +128,7 @@ async def post_strategy_play(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(
+    return await commit_state(
         ctx, new_state, f"strategy:play:{request.player_id}:{request.initiative}"
     )
 
@@ -162,7 +156,7 @@ async def post_strategy_primary_step(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"strategy:primary-step:{request.player_id}")
+    return await commit_state(ctx, new_state, f"strategy:primary-step:{request.player_id}")
 
 
 @router.post("/strategy/secondary", response_model=StateEnvelope)
@@ -190,7 +184,7 @@ async def post_strategy_secondary(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     decision = "exec" if request.execute else "pass"
-    return await _commit(
+    return await commit_state(
         ctx, new_state, f"strategy:secondary:{request.player_id}:{decision}"
     )
 
@@ -229,7 +223,7 @@ async def post_strategy_secondary_queue(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"strategy:queue:{request.player_id}")
+    return await commit_state(ctx, new_state, f"strategy:queue:{request.player_id}")
 
 
 @router.post("/strategy/secondary/unqueue", response_model=StateEnvelope)
@@ -244,4 +238,4 @@ async def post_strategy_secondary_unqueue(
     new_state = strategic_action.cancel_queued_secondary(
         ctx.service.current_state(), request.player_id
     )
-    return await _commit(ctx, new_state, f"strategy:unqueue:{request.player_id}")
+    return await commit_state(ctx, new_state, f"strategy:unqueue:{request.player_id}")

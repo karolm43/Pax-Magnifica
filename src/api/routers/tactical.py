@@ -11,6 +11,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from src.api.actor import ActorId, HostOnly
+from src.api.commits import commit_map, commit_state, commit_steps
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import (
     ActivateSystemRequest,
@@ -35,7 +36,6 @@ from src.api.schemas import (
     TacticalStepRequest,
     ZoneOddsView,
 )
-from src.api.serializers import build_map_view
 from src.api.web_data import entity_key_map
 from src.core import actor as actor_rules
 from src.core import (
@@ -54,7 +54,7 @@ from src.core import (
     unit_states,
 )
 from src.core.combat import PlayerCombat
-from src.core.game_state import GameState, TacticalStep
+from src.core.game_state import TacticalStep
 from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE
 
 router = APIRouter()
@@ -65,24 +65,6 @@ MOVE_LABEL_PREFIX = "tactical:move:"
 ACTIVATE_LABEL_PREFIX = "tactical:activate:"
 # Tag of the snapshots of one flight plan (``/tactical/move-batch``): one Undo reverts them all.
 BATCH_TAG_PREFIX = "b"
-
-
-async def _commit_flow(
-    ctx: AppContext, new_state: GameState, label: str
-) -> StateEnvelope:
-    """Commit wyniku funkcji taktycznej + rozesłanie stanu i mapy."""
-    ctx.service.replace_state(new_state, label=label)
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
-
-
-async def _commit_map(ctx: AppContext, new_state: GameState, label: str) -> MapView:
-    """Commit + rozesłanie, zwraca świeży widok mapy (dla edycji God-Mode CC)."""
-    ctx.service.replace_state(new_state, label=label)
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return build_map_view(ctx.current_grid, ctx.registry, ctx.service.current_state())
 
 
 def _leg_of(request: MoveShipsRequest) -> movement_batch.MoveLeg:
@@ -158,7 +140,7 @@ async def post_tactical_move(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit_flow(
+    return await commit_state(
         ctx, new_state, f"{MOVE_LABEL_PREFIX}{request.from_position}"
     )
 
@@ -193,16 +175,17 @@ async def post_tactical_move_batch(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     tag = f"{BATCH_TAG_PREFIX}{ctx.service.current_seq() or 0}"
     last_index = len(result.legs) - 1
-    for index, (leg, leg_state) in enumerate(zip(result.legs, result.states, strict=True)):
-        # Limits are settled on the FINAL leg only (H10): intermediate snapshots are raw.
-        ctx.service.replace_state(
-            leg_state,
-            label=f"{MOVE_LABEL_PREFIX}{leg.from_pos}:{tag}",
-            settle=index == last_index,
-        )
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
+    # One transaction for the whole flight plan (commit_steps): every leg is its own snapshot
+    # (Activity feed + flight replay per leg), but a failing settlement on the final leg leaves
+    # history untouched. Limits are settled on the FINAL leg only (H10): intermediate legs raw.
+    return await commit_steps(
+        ctx,
+        [
+            (leg_state, f"{MOVE_LABEL_PREFIX}{leg.from_pos}:{tag}")
+            for leg, leg_state in zip(result.legs, result.states, strict=True)
+        ],
+        settle=[index == last_index for index in range(last_index + 1)],
+    )
 
 
 @router.post("/tactical/undo-move", response_model=StateEnvelope)
@@ -296,7 +279,7 @@ async def post_tactical_produce(
             )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit_flow(
+    return await commit_state(
         ctx, new_state, f"tactical:produce:{state.active_system}"
     )
 
@@ -316,7 +299,7 @@ async def post_activate_system(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit_flow(ctx, new_state, f"tactical:activate:{request.position}")
+    return await commit_state(ctx, new_state, f"tactical:activate:{request.position}")
 
 
 @router.post("/tactical/component-action", response_model=StateEnvelope)
@@ -347,7 +330,7 @@ async def post_component_action(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     label = f"component-action:{request.component_id or 'other'}"
-    return await _commit_flow(ctx, new_state, label)
+    return await commit_state(ctx, new_state, label)
 
 
 @router.post("/tactical/step/next", response_model=StateEnvelope)
@@ -369,7 +352,7 @@ async def post_next_step(actor: ActorId, ctx: AppContext = Depends(get_ctx)) -> 
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     # RULES.md 19.1: the entered step's window (space combat / invasion) opens right away.
-    return await _commit_flow(ctx, new_state, label)
+    return await commit_state(ctx, new_state, label)
 
 
 @router.post("/tactical/step/set", dependencies=[HostOnly], response_model=StateEnvelope)
@@ -381,7 +364,7 @@ async def post_set_step(
         step = TacticalStep(request.step)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=f"Unknown step: {request.step}") from exc
-    return await _commit_flow(
+    return await commit_state(
         ctx, tactical.set_step(ctx.service.current_state(), step), "tactical:set-step"
     )
 
@@ -392,7 +375,7 @@ async def post_end_tactical(actor: ActorId, ctx: AppContext = Depends(get_ctx)) 
     actor_rules.check(
         ctx.service.current_state(), actor, None, actor_rules.turn_player, "End tactical action"
     )
-    return await _commit_flow(
+    return await commit_state(
         ctx,
         tactical.end_action(ctx.service.current_state(), ctx.registry),
         "tactical:end",
@@ -407,7 +390,7 @@ async def post_place_command_token(
     new_state = board_edit.place_command_token(
         ctx.service.current_state(), ctx.current_grid, position, request.faction
     )
-    return await _commit_map(ctx, new_state, f"cc:add:{position}")
+    return await commit_map(ctx, new_state, f"cc:add:{position}")
 
 
 @router.delete("/system/{position}/command-token", dependencies=[HostOnly], response_model=MapView)
@@ -418,7 +401,7 @@ async def delete_command_token(
     new_state = board_edit.remove_command_token(
         ctx.service.current_state(), ctx.current_grid, position, request.faction
     )
-    return await _commit_map(ctx, new_state, f"cc:remove:{position}")
+    return await commit_map(ctx, new_state, f"cc:remove:{position}")
 
 
 def _to_side(side: PlayerCombat, keys: dict[str, str]) -> CombatSideHelp:
@@ -521,7 +504,7 @@ async def post_capture_planet(
         request.planet,
         request.faction,
     )
-    return await _commit_map(ctx, new_state, f"capture:{position}:{request.planet}")
+    return await commit_map(ctx, new_state, f"capture:{position}:{request.planet}")
 
 
 @router.get(

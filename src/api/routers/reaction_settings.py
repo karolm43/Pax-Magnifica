@@ -10,6 +10,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from src.api.actor import ActorId, HostOnly
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import (
     AutoPassRequest,
@@ -21,15 +22,8 @@ from src.api.schemas import (
 )
 from src.core import actor as actor_rules
 from src.core import reaction_prefs, reaction_window
-from src.core.game_state import GameState
 
 router = APIRouter(prefix="/reaction-settings", tags=["reactions"])
-
-
-async def _commit(ctx: AppContext, new_state: GameState, label: str) -> StateEnvelope:
-    ctx.service.replace_state(new_state, label=label)
-    await ctx.service.broadcast()
-    return ctx.service.envelope()
 
 
 @router.post("/window", dependencies=[HostOnly], response_model=StateEnvelope)
@@ -41,7 +35,9 @@ async def post_window(
         new_state = reaction_window.configure(ctx.service.current_state(), request.seconds)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"reaction-settings:window:{request.seconds}")
+    return await commit_state(
+        ctx, new_state, f"reaction-settings:window:{request.seconds}", broadcast_map=False
+    )
 
 
 @router.post("/auto-pass", response_model=StateEnvelope)
@@ -59,7 +55,7 @@ async def post_auto_pass(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     # Etykieta bez nazwy gracza i bez stanu: ustawienie jest prywatne (feed go nie pokazuje).
-    return await _commit(ctx, new_state, "reaction-settings:auto-pass")
+    return await commit_state(ctx, new_state, "reaction-settings:auto-pass", broadcast_map=False)
 
 
 @router.post("/quick", dependencies=[HostOnly], response_model=StateEnvelope)
@@ -69,7 +65,10 @@ async def post_quick(
     """Host włącza/wyłącza „Quick windows”: okno kończy się, gdy wszyscy spasowali (54.12)."""
     new_state = reaction_window.configure_quick(ctx.service.current_state(), request.enabled)
     new_state = reaction_window.settle_quick(new_state, ctx.registry)
-    return await _commit(ctx, new_state, f"reaction-settings:quick:{int(request.enabled)}")
+    return await commit_state(
+        ctx, new_state, f"reaction-settings:quick:{int(request.enabled)}",
+        broadcast_map=False,
+    )
 
 
 @router.post("/jitter", dependencies=[HostOnly], response_model=StateEnvelope)
@@ -82,7 +81,7 @@ async def post_jitter(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     new_state = reaction_window.settle_quick(new_state, ctx.registry)
-    return await _commit(ctx, new_state, "reaction-settings:jitter")
+    return await commit_state(ctx, new_state, "reaction-settings:jitter", broadcast_map=False)
 
 
 @router.post("/prefs", response_model=StateEnvelope)
@@ -109,5 +108,5 @@ async def post_prefs(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     # Etykieta bez nazwy gracza i bez treści: ustawienie jest prywatne (feed go nie pokazuje).
-    return await _commit(ctx, new_state, "reaction-settings:prefs")
+    return await commit_state(ctx, new_state, "reaction-settings:prefs", broadcast_map=False)
 

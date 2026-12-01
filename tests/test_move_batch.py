@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from src.api.actor import ACTOR_HEADER
 from src.api.app import create_app
 from src.api.demo_map import build_demo_grid
-from src.core import invasion, movement_batch, tactical
+from src.core import invasion, movement_batch, reaction_prefs, tactical
 from src.core.event_store import EventStore
 from src.core.game_state import (
     GameState,
@@ -100,7 +100,11 @@ def test_flight_plan_moves_all_legs_and_one_undo_reverts_it(
                       headers=P1)
     assert res.status_code == 200, res.text
     assert _space(client, "000") == {"carrier": 1, "infantry": 2, "cruiser": 1}
-    labels = [e["label"] for e in client.get("/history").json()["entries"]][-2:]
+    labels = [
+        e["label"]
+        for e in client.get("/history").json()["entries"]
+        if e["label"].startswith("tactical:move:")
+    ][-2:]
     assert [lbl.split(":")[2] for lbl in labels] == [a, b]
     assert len({lbl.split(":")[3] for lbl in labels}) == 1  # one shared flight-plan tag
     # One "Undo movement" reverts the whole plan.
@@ -175,7 +179,10 @@ def test_entering_space_combat_starts_it(registry: StaticDataRegistry) -> None:
     assert after["tactical_step"] == TacticalStep.SPACE_COMBAT.value
     assert after["active_combat"] is not None
     # One step, labelled with the opened event (Activity feed: "space combat started").
-    assert client.get("/history").json()["entries"][-1]["label"] == "battle:start:space"
+    # ("I'm back" presence is written after the successful action, so it may be the last row.)
+    labels = [e["label"] for e in client.get("/history").json()["entries"]]
+    assert labels[-1] == reaction_prefs.PRESENCE_LABEL
+    assert labels[-2] == "battle:start:space"
 
 
 def test_entering_invasion_begins_it_and_it_can_be_skipped(

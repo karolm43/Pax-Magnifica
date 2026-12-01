@@ -12,6 +12,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 
 from src.api.actor import ActorId
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import (
     ExtraDieView,
@@ -38,14 +39,6 @@ from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE
 
 router = APIRouter()
-
-
-async def _commit(ctx: AppContext, new_state: GameState, label: str) -> StateEnvelope:
-    """Commit wyniku funkcji Space Cannon + rozesłanie stanu i mapy."""
-    ctx.service.replace_state(new_state, label=label)
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
 
 
 def _roll_help(raw: dict[str, Any]) -> SpaceCannonRollHelp:
@@ -226,7 +219,7 @@ async def post_space_cannon_fire(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"space-cannon:fire:{player_id}")
+    return await commit_state(ctx, new_state, f"space-cannon:fire:{player_id}")
 
 
 @router.post("/tactical/space-cannon/pass", response_model=StateEnvelope)
@@ -244,7 +237,7 @@ async def post_space_cannon_pass(
         new_state = space_cannon.pass_offense(state, player_id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"space-cannon:pass:{player_id}")
+    return await commit_state(ctx, new_state, f"space-cannon:pass:{player_id}")
 
 
 @router.post("/tactical/space-cannon/assign", response_model=StateEnvelope)
@@ -295,4 +288,4 @@ async def post_space_cannon_assign(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"space-cannon:assign:{owner}")
+    return await commit_state(ctx, new_state, f"space-cannon:assign:{owner}")

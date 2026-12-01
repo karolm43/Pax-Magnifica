@@ -227,6 +227,31 @@ class HexGrid:
         )
         self.build_edges()
 
+    def copy(self) -> HexGrid:
+        """Independent copy of the grid (structure AND state-synced layers).
+
+        ``AppContext.current_grid`` caches one copy per ``current_seq`` and applies the
+        state-driven layers (token wormholes, breaches, Fracture portals, tile swaps...) to the
+        copy. Readers therefore never see a grid whose edges are being rebuilt
+        (``build_edges`` clears every edge first).
+        """
+        other = HexGrid()
+        other._graph = self._graph.copy()
+        # ``_PlacedSystem`` and ``Hex`` are frozen: the dicts can share the values.
+        other._systems = dict(self._systems)
+        other._wormholes = {wh: set(where) for wh, where in self._wormholes.items()}
+        other._token_wormholes = {wh: set(where) for wh, where in self._token_wormholes.items()}
+        other._linked_wormholes = self._linked_wormholes
+        other._extra_anomalies = dict(self._extra_anomalies)
+        other._ingress = set(self._ingress)
+        other._egress = set(self._egress)
+        other._breaches = self._breaches
+        other._plain_links = set(self._plain_links)
+        other.tile_originals = dict(self.tile_originals)
+        other.purged_originals = dict(self.purged_originals)
+        other._designated_edge = self._designated_edge
+        return other
+
     def build_edges(self) -> None:
         """Buduje krawędzie grafu: geometryczne sąsiedztwo + wormhole.
 

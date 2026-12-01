@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.api.actor import HostOnly
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import StateEnvelope
 from src.core import deck_piles
@@ -38,6 +39,6 @@ async def post_move_card(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    ctx.service.replace_state(new_state, label=f"decks:move:{request.card_id}:{request.to}")
-    await ctx.service.broadcast()
-    return ctx.service.envelope()
+    return await commit_state(
+        ctx, new_state, f"decks:move:{request.card_id}:{request.to}", broadcast_map=False
+    )

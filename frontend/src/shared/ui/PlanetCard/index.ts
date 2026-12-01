@@ -27,6 +27,7 @@ export {
 export {
   buildPlanetCardModel,
   getPlanetCssVariables,
+  isSpaceStation,
   usePlanetCardModel,
   type PlanetCardModel,
 } from "./planetCardModel";

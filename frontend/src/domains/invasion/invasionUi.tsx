@@ -1,6 +1,9 @@
 import { GalvanizedIcon } from "@/shared/ui/GalvanizedIcon/GalvanizedIcon";
 import { type CSSProperties } from "react";
+import { useParams } from "react-router-dom";
 import { IconShieldHalfFilled, IconSkull } from "@tabler/icons-react";
+import { DEFAULT_GAME_ID } from "@/config";
+import { useGameState } from "@/api/useGameState";
 import { useGameData } from "@/state/useGameContext";
 import { getColorAlias, resolvePrimaryRgb } from "@/entities/lookup/colors";
 import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
@@ -11,7 +14,10 @@ import {
   type Mark,
   type ShipEntity,
 } from "@/domains/battle/battleAssign";
+import { useNetworkMe } from "@/domains/network/useNetworkMe";
+import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
 import type { InvasionRoll, InvasionUnit } from "./useInvasion";
+import { NEUTRAL_COLOR, NEUTRAL_KEY, NEUTRAL_LABEL, hitDecider } from "./hitDecider";
 import styles from "./InvasionOverlay.module.css";
 
 /** Wygląd gracza po kluczu tożsamości: nazwa, alias koloru i składowe RGB (spacje!). */
@@ -19,13 +25,50 @@ export function usePlayerLook() {
   const gameData = useGameData();
   return (key: string) => {
     const player = gameData?.playerData?.find((p) => p.faction === key);
-    const rgb = player?.color ? resolvePrimaryRgb(player.color) : undefined;
+    // Neutral units are nobody's - they get their own label and the grey neutral plastic.
+    const neutral = key === NEUTRAL_KEY && player === undefined;
+    const rgb = neutral
+      ? resolvePrimaryRgb(NEUTRAL_COLOR)
+      : player?.color
+        ? resolvePrimaryRgb(player.color)
+        : undefined;
     return {
-      name: player ? getPlayerFactionDisplayName(player) : key,
-      colorAlias: getColorAlias(player?.color),
+      name: neutral
+        ? NEUTRAL_LABEL
+        : player
+          ? getPlayerFactionDisplayName(player)
+          : key,
+      colorAlias: getColorAlias(neutral ? NEUTRAL_COLOR : player?.color),
       // `rgb(var(--x) / a)` wymaga składowych oddzielonych SPACJAMI.
       rgb: rgb ? `${rgb.red} ${rgb.green} ${rgb.blue}` : "148 163 184",
     };
+  };
+}
+
+/** Identity key of the Speaker's seat: ``gameState.speaker`` carries their COLOUR (RULES.md 24). */
+export function useSpeakerKey(): string | null {
+  const params = useParams<{ mapid: string }>();
+  const { data: gameState } = useGameState(params.mapid ?? DEFAULT_GAME_ID);
+  const gameData = useGameData();
+  const color = gameState?.speaker ?? null;
+  if (!color) return null;
+  return gameData?.playerData?.find((p) => p.color === color)?.faction ?? null;
+}
+
+/**
+ * Who answers for the units of a hit group and whether this browser is that decider.
+ *
+ * The owner of the units plans their losses; NEUTRAL units have no owner, so the SPEAKER does
+ * (``R_neutral_units`` notes/10.1). A local game is played from one browser, so every seat is
+ * "mine" there; a network client only acts for its own seat.
+ */
+export function useHitDecider(): (key: string) => { decider: string; mine: boolean } {
+  const { data: me } = useNetworkMe();
+  const desk = useDeskPlayer();
+  const speaker = useSpeakerKey();
+  return (key: string) => {
+    const decider = hitDecider(key, speaker);
+    return { decider, mine: !me?.network || desk?.faction === decider };
   };
 }
 

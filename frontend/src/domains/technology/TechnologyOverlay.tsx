@@ -38,6 +38,7 @@ import {
   paidSkipValue,
   otherTechs,
   remainingAfter,
+  specialtyChoices,
   tier,
   totalMissing,
   unitUpgrades,
@@ -583,7 +584,8 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
                       <h4>Ignore prerequisites</h4>
                       <p className={styles.small}>
                         Exhaust a ready planet with a technology specialty to
-                        ignore one matching symbol.
+                        ignore one matching symbol per specialty (a planet with two
+                        specialties covers both of them at once).
                       </p>
                       <div className={styles.planets}>
                         {specialtyPlanets.map((id) => {
@@ -605,7 +607,9 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
                               />
                               <small>
                                 <Pips
-                                  colors={options.specialties[id] ?? []}
+                                  colors={specialtyChoices(options, id)
+                                    .map((choices) => choices[0])
+                                    .filter((c): c is TechColor => Boolean(c))}
                                   size={12}
                                 />
                               </small>

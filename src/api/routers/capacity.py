@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.api.actor import ActorId
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import BattleLossItem, StateEnvelope, galvanized_of
 from src.api.web_data import entity_key_map
@@ -127,7 +128,4 @@ async def post_capacity_resolve(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    ctx.service.replace_state(new_state, label=f"capacity:{player_id}")
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
+    return await commit_state(ctx, new_state, f"capacity:{player_id}")

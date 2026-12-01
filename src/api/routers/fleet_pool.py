@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.api.actor import ActorId
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import BattleLossItem, StateEnvelope, galvanized_of
 from src.api.web_data import entity_key_map
@@ -173,10 +174,7 @@ async def post_fleet_pool_resolve(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    ctx.service.replace_state(new_state, label=f"fleet-pool:{player_id}")
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
+    return await commit_state(ctx, new_state, f"fleet-pool:{player_id}")
 
 
 class GroundShipPoolRequest(BaseModel):
@@ -203,6 +201,6 @@ async def post_ground_ship_pool(
         new_state = floating_structures.choose_ground_ship_pool(state, player_id, request.pool)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    ctx.service.replace_state(new_state, label=f"ground-ship-pool:{player_id}")
-    await ctx.service.broadcast()
-    return ctx.service.envelope()
+    return await commit_state(
+        ctx, new_state, f"ground-ship-pool:{player_id}", broadcast_map=False
+    )

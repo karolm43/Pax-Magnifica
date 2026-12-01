@@ -138,6 +138,11 @@ export type RetreatLoad = {
     /** Galvanized units of the group (RULES.md 62.27). */
     galvanized?: number;
   }[];
+  /**
+   * Fighter II: how many fighters may instead be declared as transported (`cargo` with
+   * fromZone "space"); the rest move on their own (`R_gravity_rift` notes/8.1). 0 = no choice.
+   */
+  fighterChoices?: number;
 };
 
 export type BattleView = {

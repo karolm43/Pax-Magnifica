@@ -17,6 +17,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from src.api.actor import HostOnly
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import (
     OpenTimingWindow,
@@ -25,7 +26,7 @@ from src.api.schemas import (
     WindowOpenRequest,
 )
 from src.core import timing, timing_view
-from src.core.game_state import GameState, WindowType
+from src.core.game_state import WindowType
 
 router = APIRouter()
 
@@ -35,14 +36,6 @@ async def get_open_windows(ctx: AppContext = Depends(get_ctx)) -> OpenTimingWind
     """Okna czasowe otwarte TERAZ — jawne dla wszystkich, bez informacji o rękach (43.4)."""
     rows = timing_view.describe_open_windows(ctx.service.current_state(), ctx.registry)
     return OpenTimingWindowsResponse(windows=[OpenTimingWindow(**row) for row in rows])
-
-
-async def _commit(ctx: AppContext, new_state: GameState, label: str) -> StateEnvelope:
-    """Commit wyniku funkcji okna + rozesłanie stanu i mapy."""
-    ctx.service.replace_state(new_state, label=label)
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
 
 
 @router.post("/window/open", dependencies=[HostOnly], response_model=StateEnvelope)
@@ -78,12 +71,12 @@ async def post_window_open(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"window:open:{window_type.value}")
+    return await commit_state(ctx, new_state, f"window:open:{window_type.value}")
 
 
 @router.post("/window/close", dependencies=[HostOnly], response_model=StateEnvelope)
 async def post_window_close(ctx: AppContext = Depends(get_ctx)) -> StateEnvelope:
     """Zamyka bieżące okno czasowe (wentyl operatora / po zastosowaniu efektów)."""
-    return await _commit(
+    return await commit_state(
         ctx, timing.close_window(ctx.service.current_state()), "window:close"
     )

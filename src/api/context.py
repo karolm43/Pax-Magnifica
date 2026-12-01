@@ -3,12 +3,16 @@
 Routery (``api/routers/*``) nie mają dostępu do zmiennych domknięcia fabryki
 ``create_app``. Zamiast tego trzymamy współdzielone obiekty w jednym ``AppContext``
 na ``app.state.ctx``; router pobiera go zależnością ``get_ctx``. ``current_grid`` to
-bieżąca mapa (mutowalna — podmieniana przy ``/map/load`` i ``/game/new``), więc jest
-własnością kontekstu, nie wartością kopiowaną.
+bieżąca mapa (podmieniana przy ``/map/load`` i ``/game/new``), więc jest własnością
+kontekstu.
 
-Odczyt ``current_grid`` synchronizuje wormhole z ŻETONÓW położonych w grze (np. Gamma
-Wormhole z eksploracji, ``SystemState.wormhole_tokens``) ze stanem — dzięki temu mapa
-jest zawsze spójna ze stanem, także po Undo/Redo.
+Odczyt ``current_grid`` synchronizuje warstwy zależne od stanu (wormhole z żetonów,
+breaches, The Fracture, zamienione kafle...) ze stanem — dzięki temu mapa jest zawsze
+spójna ze stanem, także po Undo/Redo. Każdy ``current_seq`` dostaje WŁASNĄ kopię siatki
+(cache per seq): ``build_edges`` najpierw czyści wszystkie krawędzie, więc wspólna,
+mutowalna siatka mogłaby pokazać współbieżnemu czytelnikowi graf bez krawędzi (H10).
+Aby zmienić samą mapę (np. dołożenie kafelka domowego), router pracuje na kopii
+(``current_grid.copy()``) i podmienia ją przez ``set_map`` po udanym commicie.
 """
 
 from __future__ import annotations
@@ -37,6 +41,7 @@ from src.core import (
     variants,
 )
 from src.core.event_store import EventStore
+from src.core.game_state import GameState
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 
@@ -84,6 +89,9 @@ class AppContext:
             registry.variant_ids: registry
         }
         self._grid = current_grid
+        # Cache siatki zsynchronizowanej ze stanem: ``(seq, grid)``. Nowy wpis na każdy
+        # ``current_seq`` — czytelnicy nigdy nie widzą grafu w trakcie ``build_edges`` (H10).
+        self._grid_cache: tuple[int | None, HexGrid] | None = None
         # Efekty kart akcji (core) patrzą na całą planszę, ale nie dostają siatki w parametrach.
         board_graph.bind_grid_provider(lambda: self.current_grid)
 
@@ -116,40 +124,90 @@ class AppContext:
 
     @property
     def current_grid(self) -> HexGrid:
-        """Bieżąca mapa, zsynchronizowana z żetonami wormhole ze stanu gry."""
+        """Bieżąca mapa, zsynchronizowana z żetonami wormhole ze stanu gry.
+
+        Zwraca NIEMUTOWALNĄ DLA CZYTELNIKA kopię per ``current_seq``: synchronizacja warstw
+        stanu przebiega na kopii, więc równoległy odczyt nigdy nie trafi na graf z wyczyszczonymi
+        krawędziami (``HexGrid.build_edges``), a trzymana stara migawka nie zależy od
+        dzisiejszych wormholi (hold-rewind). Ta sama kopia wraca dla tego samego ``seq``.
+        """
         state = self.service.current_state()
+        seq = self.service.current_seq()
+        if self._grid_cache is not None and self._grid_cache[0] == seq:
+            return self._grid_cache[1]
+        grid = self._grid.copy()
         # Tokens, Ion Storm and unit wormholes (Hil Colish delta, RULES.md 62.19).
-        self._grid.sync_token_wormholes(board_graph.placed_wormholes(state))
-        self._grid.sync_breaches(set(breaches.positions(state, breaches.ACTIVE)))
+        grid.sync_token_wormholes(board_graph.placed_wormholes(state))
+        grid.sync_breaches(set(breaches.positions(state, breaches.ACTIVE)))
         # Wormhole Reconstruction: alpha <-> beta for everyone (RULES.md 51.6).
-        self._grid.sync_linked_wormholes(board_graph.linked_wormhole_types(state))
+        grid.sync_linked_wormholes(board_graph.linked_wormhole_types(state))
         # The Fracture (kafle frac1..7) i portale ingress/egress - też ze stanu (Undo/Redo).
-        fracture.sync_grid(self._grid, state, self.registry)
+        fracture.sync_grid(grid, state, self.registry)
         # Wormhole Nexus: strona kafelka (82a nieaktywna / 82b aktywna) wg stanu.
-        nexus.sync_grid(self._grid, state, self.registry)
+        nexus.sync_grid(grid, state, self.registry)
         # Kafle wymienione w trakcie gry (Nova Seed -> supernowa) - wg stanu (Undo/Redo).
-        tile_swap.sync_grid(self._grid, state, self.registry)
+        tile_swap.sync_grid(grid, state, self.registry)
         # Anomalie z jednostek (Dimensional Tear = gravity rift, RULES.md 62.17) - wg stanu.
-        map_anomalies.sync_grid(self._grid, state)
+        map_anomalies.sync_grid(grid, state)
         # Setup-designated board edge (7/8-player alternate setups, R_hyperlanes notes/1.2).
-        board_edge.sync_grid(self._grid, state, self.registry)
-        return self._grid
+        board_edge.sync_grid(grid, state, self.registry)
+        self._grid_cache = (seq, grid)
+        return grid
 
     @current_grid.setter
     def current_grid(self, grid: HexGrid) -> None:
         self._grid = grid
+        self._grid_cache = None
 
-    def start_new_save(self) -> None:
-        """Nowa gra = nowy plik zapisu (stare partie zostają do wczytania). Bez katalogu — nic.
+    def start_new_save(
+        self,
+        state: GameState | None = None,
+        *,
+        label: str = "game:new",
+        grid: HexGrid | None = None,
+    ) -> None:
+        """Nowa gra = nowy plik zapisu (stare partie zostają do wczytania).
 
-        Lobby (członkowie, tryb sieciowy) przechodzi do nowego pliku: zapis rejestru miejsc.
+        Stan, mapa i rejestr miejsc wchodzą do NOWEGO pliku JEDNĄ transakcją; dopiero po jej
+        udanym zapisie plik staje się bieżący. Nieudany start zostawia bieżącą partię (w pamięci
+        i na dysku) nietkniętą. Bez katalogu zapisów zostaje jeden magazyn w pamięci.
         """
+        meta = self.map_meta(grid)
         if self.saves is None:
+            if state is not None:
+                self.service.commit_many([(state, label)], meta=meta)
+            if grid is not None:
+                self._grid = grid
+                self._grid_cache = None
             return
         path = self.saves.new_path()
-        self.service.swap_store(EventStore(path)).close()
+        store = EventStore(path)
+        try:
+            previous = self.service.replace_store_with(
+                store, [(state, label)] if state is not None else [], meta=meta
+            )
+        except BaseException:
+            store.close()
+            path.unlink(missing_ok=True)  # porzucony, niedokończony plik nie trafia do listy
+            raise
+        previous.close()
         self.save_name = path.name
+        # Lobby już jest w nowym pliku (meta w tej samej transakcji); ponowny zapis tylko ogłasza
+        # zmianę (``on_change`` → rewalidacja socketów, RULES.md 44.2), tak jak przed refaktorem.
         self.seats.persist_now()
+        if grid is not None:
+            self._grid = grid
+            self._grid_cache = None
+
+    def map_meta(self, grid: HexGrid | None = None) -> dict[str, str]:
+        """Metadane partii do zapisania RAZEM ze stanem (miejsca i — gdy podana — mapa).
+
+        Podawane jako ``meta=`` do ``StateService.commit_many``: mapa i stan wchodzą w jednej
+        transakcji, więc nieudany commit nie zostawia nowej mapy przy starym stanie.
+        """
+        meta = {SEATS_META_KEY: self.seats.to_json()}
+        meta[MAP_META_KEY] = json.dumps((grid if grid is not None else self._grid).to_placements())
+        return meta
 
     def load_save(self, name: str) -> None:
         """„Load game": przełącza na wskazany plik — stan, historia, mapa i miejsca graczy.
@@ -170,6 +228,7 @@ class AppContext:
         self.save_name = name
         if self._restore_grid is not None:
             self._grid = self._restore_grid(store)
+            self._grid_cache = None
         self.seats.load(store.get_meta(SEATS_META_KEY))
         if self.seats.network != network:
             self.seats.set_network(network)
@@ -177,6 +236,7 @@ class AppContext:
     def set_map(self, grid: HexGrid) -> None:
         """Podmienia mapę i zapisuje ją w pliku partii (wznowienie po restarcie)."""
         self._grid = grid
+        self._grid_cache = None
         self.save_map()
 
     def save_map(self) -> None:
@@ -184,7 +244,7 @@ class AppContext:
 
         Siatka heksów nie jest częścią ``GameState`` — bez tego zapisu restart serwera
         przywróciłby stan gry na mapie demonstracyjnej. Wołać po każdej zmianie siatki
-        w miejscu (np. kafelek domowy dokładanego gracza).
+        (np. kafelek domowy dokładanego gracza), najlepiej przez ``set_map``.
         """
         self.service.set_meta(MAP_META_KEY, json.dumps(self._grid.to_placements()))
 

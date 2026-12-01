@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from src.api.actor import HostOnly
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import (
     LeaderStateRequest,
@@ -35,18 +36,7 @@ async def post_edit_player(
         player_id,
         updates,
     )
-    ctx.service.replace_state(new_state, label=f"player:{player_id}")
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
-
-
-async def _commit(ctx: AppContext, new_state: object, label: str) -> StateEnvelope:
-    """Commit stanu + broadcast (ten sam wzorzec co edycja gracza)."""
-    ctx.service.replace_state(new_state, label=label)  # type: ignore[arg-type]
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
+    return await commit_state(ctx, new_state, f"player:{player_id}")
 
 
 @router.post("/player/planet/toggle-exhaust", dependencies=[HostOnly], response_model=StateEnvelope)
@@ -57,7 +47,7 @@ async def post_toggle_planet_exhaust(
     new_state = board_edit.toggle_planet_exhaust(
         ctx.service.current_state(), request.player_id, request.component_id
     )
-    return await _commit(ctx, new_state, f"planet-exhaust:{request.component_id}")
+    return await commit_state(ctx, new_state, f"planet-exhaust:{request.component_id}")
 
 
 @router.post("/player/tech/toggle-exhaust", dependencies=[HostOnly], response_model=StateEnvelope)
@@ -68,7 +58,7 @@ async def post_toggle_tech_exhaust(
     new_state = board_edit.toggle_tech_exhaust(
         ctx.service.current_state(), request.player_id, request.component_id
     )
-    return await _commit(ctx, new_state, f"tech-exhaust:{request.component_id}")
+    return await commit_state(ctx, new_state, f"tech-exhaust:{request.component_id}")
 
 
 @router.post("/player/leader/set-state", dependencies=[HostOnly], response_model=StateEnvelope)
@@ -85,7 +75,7 @@ async def post_set_leader_state(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"leader:{request.leader_id}:{request.state}")
+    return await commit_state(ctx, new_state, f"leader:{request.leader_id}:{request.state}")
 
 
 @router.post("/player/hand/set", dependencies=[HostOnly], response_model=StateEnvelope)
@@ -104,4 +94,4 @@ async def post_set_player_hand(
         secret_objectives=request.secret_objectives,
         promissory_notes=request.promissory_notes,
     )
-    return await _commit(ctx, new_state, f"hand:{request.player_id}")
+    return await commit_state(ctx, new_state, f"hand:{request.player_id}")

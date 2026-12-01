@@ -468,6 +468,7 @@ def _build_game_state(
         "agendaPhase": web_agenda.build_agenda_payload(state, registry),
         # Last Politics peek-and-place: which pile each viewed card went to (no identities).
         "agendaPlacement": _agenda_placement(state),
+        "galacticEvent": state.galactic_event or None,
         # Stan kroków fazy statusu (RULES.md 41) — None poza zainicjowaną fazą statusu.
         "status": web_objectives.build_status_payload(state, registry, grid),
         "activeSystem": state.active_system,

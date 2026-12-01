@@ -1,9 +1,19 @@
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { Stack, Box, Text } from "@/ds";
 import cx from "clsx";
+import { IconFlame, IconSparkles } from "@tabler/icons-react";
 import { PlanetAbilityCard } from "../PlanetAbilityCard";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
 import { PlanetDetailsCard } from "@/domains/cards/components/PlanetDetailsCard";
+import {
+  ContextMenu,
+  useContextMenu,
+  type ContextMenuItem,
+} from "@/shared/ui/ContextMenu/ContextMenu";
+import { useBoardEditor } from "@/api/useBoardEditor";
+import { useIsHost } from "@/domains/network/useNetworkMe";
+import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
+import { useGameData } from "@/state/useGameContext";
 import styles from "./PlanetCard.module.css";
 import { PlanetCardCore, usePlanetCardModel } from "@/shared/ui/PlanetCard";
 import { useAppStore } from "@/state/appStore";
@@ -12,6 +22,7 @@ import { isMobileDevice } from "@/utils/isTouchDevice";
 import { getPlanetTileBackground } from "./planetTileBackground";
 import { lowPriorityImageProps } from "@/shared/ui/imageLoading";
 import { searchKey, searchTarget } from "@/domains/search/searchKeys";
+import { stationConvertView } from "./stationConvert";
 
 type Props = {
   planetId: string;
@@ -22,7 +33,10 @@ type Props = {
   onPick?: () => void;
   /** Zaznaczenie w trybie wyboru (złota ramka). */
   picked?: boolean;
-  /** Właściciel — przyjmowany dla zgodności; menu prawego klawisza usunięte (stan obsługuje gra). */
+  /**
+   * Właściciel karty (``discordId``) - przyjmowany dla zgodności wywołań. The right-click menu
+   * ("Exhaust / Ready" + the space station's commodity conversion) acts for the desk player.
+   */
   playerId?: string;
 };
 
@@ -68,6 +82,11 @@ export function PlanetCard({
   const model = usePlanetCardModel(planetId, { isExhausted: isExhaustedProp });
   const setHoveredPlanetId = useAppStore((state) => state.setHoveredPlanetId);
   const setScrollToPlanetId = useAppStore((state) => state.setScrollToPlanetId);
+  const gameData = useGameData();
+  const desk = useDeskPlayer();
+  const isHost = useIsHost();
+  const { togglePlanetExhaust, stationConvertCommodities } = useBoardEditor();
+  const menu = useContextMenu();
 
   if (!model) return null;
 
@@ -76,58 +95,107 @@ export function PlanetCard({
     : getPlanetTileBackground(model.data);
   const searchAttributes = searchTarget(searchKey("planet", planetId));
 
+  // Right-click menu (the "Exhaust / Ready" menu of the player panel): the host may flip a
+  // planet's exhausted state, and a controlled space station may be exhausted to convert the
+  // player's commodities (R_space_stations notes/6). Pick mode (spending) has no menu - the
+  // click belongs to the picker there.
+  const commodities =
+    gameData?.playerData?.find((p) => p.faction === desk?.faction)?.commodities ?? 0;
+  const station = stationConvertView({
+    planet: model.data,
+    controlledBy: model.controlledBy,
+    viewerFaction: desk?.faction ?? null,
+    exhausted: model.isExhausted,
+    commodities,
+  });
+  const menuItems: ContextMenuItem[] =
+    onPick
+      ? []
+      : [
+          ...(isHost && desk?.discordId
+            ? [
+                {
+                  label: model.isExhausted ? "Ready (refresh)" : "Exhaust",
+                  icon: <IconFlame size={14} />,
+                  onSelect: () => void togglePlanetExhaust(desk.discordId, planetId),
+                },
+              ]
+            : []),
+          ...(station.show && desk?.faction
+            ? [
+                {
+                  label: "Exhaust station: convert commodities to trade goods",
+                  icon: <IconSparkles size={14} />,
+                  disabled: station.disabled,
+                  onSelect: () => void stationConvertCommodities(desk.faction, planetId),
+                },
+              ]
+            : []),
+        ];
+
   const planetCardContent = (
-    <SmoothPopover opened={opened} onChange={setOpened}>
-      <SmoothPopover.Target>
-        <Stack
-          onClick={() => {
-            if (onPick) {
-              onPick();
-              return;
-            }
-            toggle();
-            setScrollToPlanetId(planetId);
-          }}
-          role={onPick ? "button" : undefined}
-          tabIndex={onPick ? 0 : undefined}
-          aria-pressed={onPick ? picked : undefined}
-          onKeyDown={
-            onPick
-              ? (event: ReactKeyboardEvent) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    onPick();
+    <>
+      <SmoothPopover opened={opened} onChange={setOpened}>
+        <SmoothPopover.Target>
+          <Stack
+            onClick={() => {
+              if (onPick) {
+                onPick();
+                return;
+              }
+              toggle();
+              setScrollToPlanetId(planetId);
+            }}
+            role={onPick ? "button" : undefined}
+            tabIndex={onPick ? 0 : undefined}
+            aria-pressed={onPick ? picked : undefined}
+            onKeyDown={
+              onPick
+                ? (event: ReactKeyboardEvent) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      onPick();
+                    }
                   }
-                }
-              : undefined
-          }
-          onMouseEnter={() => setHoveredPlanetId(planetId)}
-          onMouseLeave={() => setHoveredPlanetId(null)}
-          {...(!model.hasLegendaryAbility && searchAttributes)}
-          className={cx(
-            styles.mainStack,
-            model.isLegendary && styles.legendary,
-            model.hasLegendaryAbility && styles.noRightRadius,
-            model.isExhausted && styles.exhausted,
-            model.planetIconSrc && styles.hasPlanetIcon,
-            picked && styles.picked,
-          )}
-          style={{ ...model.cssVariables, ...model.planetIconStyle }}
-        >
-          <PlanetDecorations background={tileBackground} />
-          <PlanetCardCore.AttachmentCorner model={model} />
-          <Text className={styles.planetName}>{model.shortName}</Text>
-          <PlanetCardCore.Values
-            model={model}
-            layout="stack"
-            className={styles.planetValues}
-          />
-        </Stack>
-      </SmoothPopover.Target>
-      <SmoothPopover.Dropdown className={styles.popoverDropdown}>
-        <PlanetDetailsCard planetId={planetId} planetTile={model.tile} />
-      </SmoothPopover.Dropdown>
-    </SmoothPopover>
+                : undefined
+            }
+            onMouseEnter={() => setHoveredPlanetId(planetId)}
+            onMouseLeave={() => setHoveredPlanetId(null)}
+            onContextMenu={menuItems.length > 0 ? menu.onContextMenu : undefined}
+            {...(!model.hasLegendaryAbility && searchAttributes)}
+            className={cx(
+              styles.mainStack,
+              model.isLegendary && styles.legendary,
+              model.hasLegendaryAbility && styles.noRightRadius,
+              model.isExhausted && styles.exhausted,
+              model.planetIconSrc && styles.hasPlanetIcon,
+              picked && styles.picked,
+            )}
+            style={{ ...model.cssVariables, ...model.planetIconStyle }}
+          >
+            <PlanetDecorations background={tileBackground} />
+            <PlanetCardCore.AttachmentCorner model={model} />
+            <Text className={styles.planetName}>{model.shortName}</Text>
+            <PlanetCardCore.Values
+              model={model}
+              layout="stack"
+              className={styles.planetValues}
+            />
+          </Stack>
+        </SmoothPopover.Target>
+        <SmoothPopover.Dropdown className={styles.popoverDropdown}>
+          <PlanetDetailsCard planetId={planetId} planetTile={model.tile} />
+        </SmoothPopover.Dropdown>
+      </SmoothPopover>
+      {menuItems.length > 0 && (
+        <ContextMenu
+          position={menu.position}
+          items={menuItems}
+          onClose={menu.close}
+          title={model.name}
+        />
+      )}
+    </>
   );
 
   // Panele wydawania (tryb wyboru): attachmenty widoczne pod kartą, bo klik nie otwiera szczegółów.

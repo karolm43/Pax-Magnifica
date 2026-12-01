@@ -543,7 +543,9 @@ async def post_setup_player(
     resolved = resolved_list[0]
     faction = ctx.registry.factions[resolved.faction_id]
 
-    grid = ctx.current_grid
+    # Pracujemy na KOPII siatki: `current_grid` jest cache'owaną kopią per seq, a zmiana mapy
+    # wolno wejść tylko razem z udanym commitem stanu (H10).
+    grid = ctx.current_grid.copy()
     # R14.4: pozycja domowa musi istnieć na mapie i nie może być zajęta przez
     # innego już rozstawionego gracza (home_position z ich PlayerState).
     taken_homes = {
@@ -560,7 +562,6 @@ async def post_setup_player(
         grid, faction, request.home_position, ctx.registry, taken_corners
     )
     grid.build_edges()
-    ctx.save_map()  # kafelek domowy zmienił siatkę w miejscu — zapis partii (RULES.md 44.4)
     new_state = _apply_resolved_player(
         current,
         resolved,
@@ -579,7 +580,12 @@ async def post_setup_player(
         strategy_phase.set_speaker(new_state, new_state.seating_order[0])
     if new_state.phase is Phase.STRATEGY:
         new_state.active_player_id = strategy_phase.next_strategy_picker(new_state)
-    ctx.service.replace_state(new_state, label=f"setup:{resolved.faction_id}")
+    ctx.service.commit_many(
+        [(new_state, f"setup:{resolved.faction_id}")], meta=ctx.map_meta(grid)
+    )
+    # Mapa wchodzi razem ze stanem (jedna transakcja): nieudany setup nie zmienia ani stanu,
+    # ani mapy; dopiero teraz siatka staje się bieżąca.
+    ctx.current_grid = grid
 
     await ctx.service.broadcast()
     await ctx.broadcast_map()
@@ -725,9 +731,9 @@ async def post_new_game(
         new_state = reaction_window.configure_quick(new_state, request.quick_reaction_windows)
     if request.reaction_bluff_seconds is not None:
         new_state = reaction_window.configure_jitter(new_state, request.reaction_bluff_seconds)
-    ctx.start_new_save()  # nowa gra = nowy plik zapisu; poprzednia partia zostaje (RULES.md 44.4)
-    ctx.set_map(grid)
-    ctx.service.replace_state(new_state, label="game:new")
+    # Nowa gra = nowy plik zapisu (poprzednia partia zostaje, RULES.md 44.4), a stan i mapa
+    # wchodzą do niego w jednej transakcji — nieudany start nie psuje bieżącej partii.
+    ctx.start_new_save(new_state, label="game:new", grid=grid)
     await ctx.service.broadcast()
     await ctx.broadcast_map()
     return build_map_view(grid, ctx.registry, ctx.service.current_state())

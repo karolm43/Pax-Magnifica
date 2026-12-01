@@ -63,6 +63,7 @@ export function pickTreeOptions(allowed: string[], owned: string[]): ResearchOpt
     tree,
     ownedColors: {},
     specialties: {},
+    specialtyOptions: {},
     aida: false,
     relicSkips: [],
     grantSkips: [],

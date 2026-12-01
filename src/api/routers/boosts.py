@@ -13,11 +13,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.api.actor import ActorId, require_view
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import StateEnvelope
 from src.core import actor as actor_rules
 from src.core import cooperative
-from src.core.game_state import GameState
 
 router = APIRouter(prefix="/boosts", tags=["boosts"])
 
@@ -56,12 +56,6 @@ class WatchBody(BaseModel):
     player_id: str
     # ``combat`` / ``turn``; ``None`` = stop watching.
     until: str | None = None
-
-
-async def _commit(ctx: AppContext, new_state: GameState, label: str) -> StateEnvelope:
-    ctx.service.replace_state(new_state, label=label)
-    await ctx.service.broadcast()
-    return ctx.service.envelope()
 
 
 @router.get("")
@@ -105,7 +99,10 @@ async def post_request(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     paid = body.trade_goods + body.commodities + body.debt_tokens
-    return await _commit(ctx, new_state, f"boost:request:{body.player_id}:{body.boost_id}:{paid}")
+    return await commit_state(
+        ctx, new_state, f"boost:request:{body.player_id}:{body.boost_id}:{paid}",
+        broadcast_map=False,
+    )
 
 
 @router.post("/withdraw", response_model=StateEnvelope)
@@ -119,7 +116,9 @@ async def post_withdraw(
         new_state = cooperative.decline(state, body.player_id, body.offer_id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"boost:withdraw:{body.player_id}")
+    return await commit_state(
+        ctx, new_state, f"boost:withdraw:{body.player_id}", broadcast_map=False
+    )
 
 
 @router.post("/settings", response_model=StateEnvelope)
@@ -136,7 +135,7 @@ async def post_settings(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "reaction-settings:boosts")
+    return await commit_state(ctx, new_state, "reaction-settings:boosts", broadcast_map=False)
 
 
 @router.post("/watch", response_model=StateEnvelope)
@@ -150,4 +149,4 @@ async def post_watch(
         new_state = cooperative.set_watch(state, body.player_id, body.until)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "reaction-settings:watch")
+    return await commit_state(ctx, new_state, "reaction-settings:watch", broadcast_map=False)

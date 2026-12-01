@@ -12,7 +12,8 @@ import {
 } from "@/shared/ui/ExtraDicePicker";
 import { HoldRollButton } from "@/domains/dice/HoldRollButton";
 import { soloHold, useDiceStage } from "@/domains/dice/diceStage";
-import { usePlayerLook } from "@/domains/invasion/invasionUi";
+import { useHitDecider, usePlayerLook } from "@/domains/invasion/invasionUi";
+import { decidesForNeutral } from "@/domains/invasion/hitDecider";
 import {
   IconBolt,
   IconEye,
@@ -304,6 +305,9 @@ export function SpaceCannonStepPanel() {
   const throwDice = useDiceStage((s) => s.throwDice);
   const { data: me } = useNetworkMe();
   const desk = useDeskPlayer();
+  // Who plans the losses of a targeted hit group: its owner, or the SPEAKER for neutral ships
+  // (R_neutral_units notes/10.1). Network game: only that seat sees the panel; others wait.
+  const decideHits = useHitDecider();
   const params = useParams<{ mapid: string }>();
   const { data: gameState } = useGameState(params.mapid ?? DEFAULT_GAME_ID);
   // Another seat's shot / hit assignment only reaches this browser as a game-state patch; the
@@ -411,9 +415,8 @@ export function SpaceCannonStepPanel() {
     (shooter?.techs ?? []).includes("gls") &&
     !(shooter?.exhaustedTechs ?? []).includes("gls");
   const pending = panel.pending;
-  // Network game: only the targeted seat covers the hits; the others watch and wait.
-  const myHits =
-    pending !== null && (!me?.network || desk?.faction === pending.target);
+  const hitsOwner = pending ? decideHits(pending.target) : null;
+  const myHits = hitsOwner?.mine === true;
   const pendingKey = pending
     ? `${pending.roller}>${pending.target}:${pending.hits}:${panel.log.length}`
     : "";
@@ -516,11 +519,15 @@ export function SpaceCannonStepPanel() {
               }
             />
           ) : (
-            pending.required > 0 && (
+            pending.required > 0 &&
+            hitsOwner && (
               <p className={styles.banner} role="status">
                 <IconHourglass size={15} aria-hidden="true" /> Waiting for{" "}
-                {factionTag(pending.target, nameOf(pending.target))} to assign{" "}
-                {pending.required} hit{pending.required === 1 ? "" : "s"}
+                {factionTag(hitsOwner.decider, nameOf(hitsOwner.decider))}
+                {decidesForNeutral(pending.target, hitsOwner.decider) &&
+                  " (Speaker, deciding for the neutral units)"}{" "}
+                to assign {pending.required} hit
+                {pending.required === 1 ? "" : "s"}
               </p>
             )
           )}

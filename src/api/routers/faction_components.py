@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from src.api.actor import ActorId, require_view
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import StateEnvelope
 from src.core import actor as actor_rules
@@ -163,10 +164,8 @@ async def post_play(
     # Gracz w etykiecie: komponenty z oknem użycia (Quash, Instinct Training) używa też gracz
     # nieaktywny (feed Activity, RULES.md 62.9).
     label = f"component-use:{request.kind}:{request.component_id}:{request.player_id}"
-    ctx.service.replace_state(new_state, label=label)
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return PlayFactionComponentResponse(envelope=ctx.service.envelope(), implemented=implemented)
+    envelope = await commit_state(ctx, new_state, label)
+    return PlayFactionComponentResponse(envelope=envelope, implemented=implemented)
 
 
 @router.post("/leader/claim-unlock", response_model=StateEnvelope)
@@ -183,7 +182,6 @@ async def post_claim_unlock(
         new_state = leaders.claim_unlock(state, ctx.registry, request.player_id, request.leader_id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    ctx.service.replace_state(new_state, label=f"leader:{request.leader_id}:unlocked")
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
+    return await commit_state(
+        ctx, new_state, f"leader:{request.leader_id}:unlocked"
+    )

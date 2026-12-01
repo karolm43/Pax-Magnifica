@@ -12,6 +12,7 @@ import type {
   SpaceCannonRoll,
   SpaceCannonShip,
 } from "@/api/useBoardEditor";
+import { NEUTRAL_COLOR, NEUTRAL_KEY, NEUTRAL_LABEL } from "@/domains/invasion/hitDecider";
 import styles from "./SpaceCannonStepPanel.module.css";
 
 /** Nazwa wyświetlana i alias koloru gracza o danym kluczu tożsamości (web-data `faction`). */
@@ -19,6 +20,9 @@ export function usePlayerLookup() {
   const gameData = useGameData();
   return (key: string) => {
     const player = gameData?.playerData?.find((p) => p.faction === key);
+    if (key === NEUTRAL_KEY) {
+      return { name: NEUTRAL_LABEL, colorAlias: getColorAlias(NEUTRAL_COLOR) };
+    }
     return {
       name: player ? getPlayerFactionDisplayName(player) : key,
       colorAlias: getColorAlias(player?.color),

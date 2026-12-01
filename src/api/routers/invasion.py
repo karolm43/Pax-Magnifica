@@ -12,6 +12,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 
 from src.api.actor import ActorId
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import BattleLossItem, ExtraDieView, StateEnvelope, galvanized_of
 from src.api.schemas_invasion import (
@@ -51,14 +52,6 @@ from src.core.neutral import NEUTRAL_PLAYER_ID, decision_maker
 from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE
 
 router = APIRouter()
-
-
-async def _commit(ctx: AppContext, new_state: GameState, label: str) -> StateEnvelope:
-    """Commit wyniku funkcji inwazji + rozesłanie stanu i mapy."""
-    ctx.service.replace_state(new_state, label=label)
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
 
 
 def _items(items: list[BattleLossItem]) -> dict[str, int]:
@@ -349,7 +342,7 @@ async def post_invasion_begin(actor: ActorId, ctx: AppContext = Depends(get_ctx)
             raise ValueError("Nothing to bombard or land - no ground forces in orbit.")
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "invasion:begin")
+    return await commit_state(ctx, new_state, "invasion:begin")
 
 
 @router.post("/tactical/invasion/bombard", response_model=StateEnvelope)
@@ -387,7 +380,7 @@ async def post_bombard(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "invasion:bombard")
+    return await commit_state(ctx, new_state, "invasion:bombard")
 
 
 @router.post("/tactical/invasion/bombard/assign", response_model=StateEnvelope)
@@ -437,11 +430,11 @@ async def post_bombard_assign(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"invasion:bombard-assign:{request.planet}")
+    return await commit_state(ctx, new_state, f"invasion:bombard-assign:{request.planet}")
 
 
 @router.post("/tactical/invasion/commit", response_model=StateEnvelope)
-async def post_commit(
+async def postcommit_state(
     actor: ActorId,
     request: InvasionCommitRequest, ctx: AppContext = Depends(get_ctx)
 ) -> StateEnvelope:
@@ -468,7 +461,7 @@ async def post_commit(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "invasion:commit")
+    return await commit_state(ctx, new_state, "invasion:commit")
 
 
 @router.post("/tactical/invasion/custodians", response_model=StateEnvelope)
@@ -487,7 +480,7 @@ async def post_custodians(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "invasion:custodians")
+    return await commit_state(ctx, new_state, "invasion:custodians")
 
 
 @router.post("/tactical/invasion/custodians/cancel", response_model=StateEnvelope)
@@ -503,7 +496,7 @@ async def post_custodians_cancel(
         new_state = invasion.cancel_custodians(ctx.service.current_state())
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "invasion:custodians-return")
+    return await commit_state(ctx, new_state, "invasion:custodians-return")
 
 
 @router.post("/tactical/invasion/defense/fire", response_model=StateEnvelope)
@@ -530,7 +523,7 @@ async def post_defense_fire(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"invasion:defense-fire:{request.planet}")
+    return await commit_state(ctx, new_state, f"invasion:defense-fire:{request.planet}")
 
 
 @router.post("/tactical/invasion/defense/pass", response_model=StateEnvelope)
@@ -552,7 +545,7 @@ async def post_defense_pass(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"invasion:defense-pass:{request.planet}")
+    return await commit_state(ctx, new_state, f"invasion:defense-pass:{request.planet}")
 
 
 @router.post("/tactical/invasion/defense/assign", response_model=StateEnvelope)
@@ -580,7 +573,7 @@ async def post_defense_assign(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"invasion:defense-assign:{request.planet}")
+    return await commit_state(ctx, new_state, f"invasion:defense-assign:{request.planet}")
 
 
 @router.post("/tactical/invasion/declare", response_model=StateEnvelope)
@@ -599,7 +592,7 @@ async def post_invasion_declare(
         new_state = invasion.declare_combat(state, ctx.registry, request.planet, target)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"invasion:declare:{request.planet}:{target}")
+    return await commit_state(ctx, new_state, f"invasion:declare:{request.planet}:{target}")
 
 
 @router.post("/tactical/invasion/next", response_model=StateEnvelope)
@@ -618,7 +611,7 @@ async def post_invasion_next(actor: ActorId, ctx: AppContext = Depends(get_ctx))
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "invasion:next")
+    return await commit_state(ctx, new_state, "invasion:next")
 
 
 @router.post("/tactical/invasion/skip", response_model=StateEnvelope)
@@ -633,4 +626,4 @@ async def post_invasion_skip(actor: ActorId, ctx: AppContext = Depends(get_ctx))
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "invasion:skip")
+    return await commit_state(ctx, new_state, "invasion:skip")

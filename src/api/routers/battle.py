@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from src import config
 from src.api.actor import ActorId
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.routers.audio import audio_files as _audio_files
 from src.api.schemas import (
@@ -59,14 +60,6 @@ from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE
 router = APIRouter()
 
 _NEBULA = "NEBULA"
-
-
-async def _commit(ctx: AppContext, new_state: GameState, label: str) -> StateEnvelope:
-    """Commit wyniku funkcji walki + rozesłanie stanu i mapy."""
-    ctx.service.replace_state(new_state, label=label)
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
 
 
 def _roll(raw: dict[str, Any]) -> BattleRollView:
@@ -339,7 +332,7 @@ async def post_battle_start(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"battle:start:{request.planet or 'space'}")
+    return await commit_state(ctx, new_state, f"battle:start:{request.planet or 'space'}")
 
 
 @router.post("/tactical/battle/afb/extra-dice", response_model=StateEnvelope)
@@ -359,7 +352,7 @@ async def post_battle_afb_extra_dice(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "battle:afb-extra-dice")
+    return await commit_state(ctx, new_state, "battle:afb-extra-dice")
 
 
 @router.post("/tactical/battle/afb", response_model=StateEnvelope)
@@ -374,7 +367,7 @@ async def post_battle_afb(actor: ActorId, ctx: AppContext = Depends(get_ctx)) ->
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "battle:afb")
+    return await commit_state(ctx, new_state, "battle:afb")
 
 
 @router.post("/tactical/battle/roll", response_model=StateEnvelope)
@@ -393,7 +386,7 @@ async def post_battle_roll(
         new_state = battle.roll_round(state, ctx.current_grid, ctx.registry, side)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "battle:roll")
+    return await commit_state(ctx, new_state, "battle:roll")
 
 
 @router.post("/tactical/battle/assign", response_model=StateEnvelope)
@@ -423,7 +416,7 @@ async def post_battle_assign(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"battle:assign:{player_id}")
+    return await commit_state(ctx, new_state, f"battle:assign:{player_id}")
 
 
 @router.post("/tactical/battle/sustain", response_model=StateEnvelope)
@@ -445,7 +438,7 @@ async def post_battle_sustain(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"battle:assign:sustain:{player_id}")
+    return await commit_state(ctx, new_state, f"battle:assign:sustain:{player_id}")
 
 
 @router.post("/tactical/battle/relic-reroll", response_model=StateEnvelope)
@@ -466,7 +459,7 @@ async def post_battle_relic_reroll(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"battle:relic-reroll:{player_id}")
+    return await commit_state(ctx, new_state, f"battle:relic-reroll:{player_id}")
 
 
 @router.post("/tactical/battle/relic-adjust", response_model=StateEnvelope)
@@ -489,7 +482,7 @@ async def post_battle_relic_adjust(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"battle:relic-adjust:{player_id}")
+    return await commit_state(ctx, new_state, f"battle:relic-adjust:{player_id}")
 
 
 @router.post("/tactical/battle/close", response_model=StateEnvelope)
@@ -502,7 +495,7 @@ async def post_battle_close(actor: ActorId, ctx: AppContext = Depends(get_ctx)) 
         new_state = battle.close_combat(ctx.service.current_state())
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "battle:close")
+    return await commit_state(ctx, new_state, "battle:close")
 
 
 @router.post("/tactical/battle/announce-retreat", response_model=StateEnvelope)
@@ -523,7 +516,7 @@ async def post_battle_announce_retreat(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     verb = "announce" if request.announce else "stay"
-    return await _commit(ctx, new_state, f"battle:retreat-{verb}:{player_id}")
+    return await commit_state(ctx, new_state, f"battle:retreat-{verb}:{player_id}")
 
 
 @router.post("/tactical/battle/retreat", response_model=StateEnvelope)
@@ -565,4 +558,4 @@ async def post_battle_retreat(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"battle:retreat:{player_id}:{request.destination}")
+    return await commit_state(ctx, new_state, f"battle:retreat:{player_id}:{request.destination}")

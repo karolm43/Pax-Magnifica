@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.api.actor import ActorId
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import StateEnvelope
 from src.core import actor as actor_rules
@@ -45,8 +46,7 @@ async def post_convert_commodities(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    ctx.service.replace_state(
-        new_state, label=f"station:convert:{player_id}:{request.station}:{converted}"
+    return await commit_state(
+        ctx, new_state, f"station:convert:{player_id}:{request.station}:{converted}",
+        broadcast_map=False,
     )
-    await ctx.service.broadcast()
-    return ctx.service.envelope()

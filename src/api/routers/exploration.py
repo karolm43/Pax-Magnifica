@@ -9,6 +9,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from src.api.actor import ActorId
+from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import StateEnvelope
 from src.api.schemas_exploration import (
@@ -30,13 +31,6 @@ from src.core.game_state import GameState
 from src.core.registry import StaticDataRegistry
 
 router = APIRouter()
-
-
-async def _commit(ctx: AppContext, new_state: GameState, label: str) -> StateEnvelope:
-    ctx.service.replace_state(new_state, label=label)
-    await ctx.service.broadcast()
-    await ctx.broadcast_map()
-    return ctx.service.envelope()
 
 
 def _card_view(
@@ -129,7 +123,7 @@ async def post_exploration_draw(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"exploration:draw:{request.planet}")
+    return await commit_state(ctx, new_state, f"exploration:draw:{request.planet}")
 
 
 @router.post("/exploration/choose", response_model=StateEnvelope)
@@ -146,7 +140,7 @@ async def post_exploration_choose(
         new_state = exploration.choose(ctx.service.current_state(), request.card)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"exploration:choose:{request.card}")
+    return await commit_state(ctx, new_state, f"exploration:choose:{request.card}")
 
 
 @router.post("/exploration/resolve", response_model=StateEnvelope)
@@ -168,7 +162,7 @@ async def post_exploration_resolve(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, f"exploration:resolve:{request.option}")
+    return await commit_state(ctx, new_state, f"exploration:resolve:{request.option}")
 
 
 @router.post("/exploration/finish", response_model=StateEnvelope)
@@ -183,4 +177,4 @@ async def post_exploration_finish(
         new_state = exploration.finish(ctx.service.current_state())
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await _commit(ctx, new_state, "exploration:finish")
+    return await commit_state(ctx, new_state, "exploration:finish")
