@@ -15,6 +15,14 @@ const card = (initiative: number, name: string, pickedBy: string | null) => ({
   exhausted: false,
 });
 
+const mockState = {
+  players: [
+    { discordId: "p-red", color: "red", faction: "sol", displayName: "Federation of Sol", scs: [1] },
+    { discordId: "p-blue", color: "blue", faction: "hacan", displayName: "Emirates of Hacan", scs: [] as number[] },
+  ],
+  canActAsPlayerId: "p-red" as string | null,
+};
+
 vi.mock("@/api/useGameState", () => ({
   useGameState: () => ({
     data: {
@@ -34,11 +42,12 @@ vi.mock("@/api/useBoardEditor", () => ({
 }));
 vi.mock("@/state/useGameContext", () => ({
   useGameData: () => ({
-    playerData: [
-      { discordId: "p-red", color: "red", faction: "sol", displayName: "Federation of Sol", scs: [1] },
-      { discordId: "p-blue", color: "blue", faction: "hacan", displayName: "Emirates of Hacan", scs: [] },
-    ],
+    playerData: mockState.players,
   }),
+}));
+vi.mock("@/domains/network/useNetworkMe", () => ({
+  useCanActAs: () => (playerId: string | null | undefined) =>
+    mockState.canActAsPlayerId === null || mockState.canActAsPlayerId === playerId,
 }));
 
 describe("StrategyCardTable - kto wybrał jaką kartę", () => {
@@ -73,5 +82,32 @@ describe("StrategyCardTable - kto wybrał jaką kartę", () => {
     expect(within(seats[0]).getByRole("img", { name: "Speaker" })).toBeInTheDocument();
     expect(within(seats[1]).queryByRole("img", { name: "Speaker" })).toBeNull();
     expect(screen.queryByText("Now picking:")).toBeNull();
+  });
+
+  it("shows Next phase only to the Speaker when all cards are picked", () => {
+    mockState.players = [
+      { discordId: "p-red", color: "red", faction: "sol", displayName: "Federation of Sol", scs: [1] },
+      { discordId: "p-blue", color: "blue", faction: "hacan", displayName: "Emirates of Hacan", scs: [2] },
+    ];
+    mockState.canActAsPlayerId = "p-red";
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <StrategyCardTable />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("button", { name: "Next phase" })).toBeInTheDocument();
+    expect(screen.getByText(/click Next phase to begin the Action Phase/i)).toBeInTheDocument();
+
+    mockState.canActAsPlayerId = "p-blue";
+    rerender(
+      <MemoryRouter>
+        <StrategyCardTable />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByRole("button", { name: "Next phase" })).toBeNull();
+    expect(screen.getByText(/waiting for/i)).toBeInTheDocument();
   });
 });

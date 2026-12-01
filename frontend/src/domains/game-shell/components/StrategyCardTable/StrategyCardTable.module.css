@@ -273,6 +273,15 @@
   line-height: var(--ds-lh-sm);
 }
 
+/* Highlighted Speaker call-to-action pill when all strategy cards are picked. */
+.metaItem[data-speaker-cta] {
+  padding: 6px 14px;
+  border-radius: var(--ds-radius-md);
+  background: rgb(var(--ti-gold-rgb) / 0.14);
+  border: 1px solid rgb(var(--ti-gold-rgb) / 0.6);
+  box-shadow: 0 0 18px rgb(var(--ti-gold-rgb) / 0.25);
+}
+
 /* Etykieta („Teraz wybiera:", „Mówca:") — stonowana, czytelna na scrimie. */
 .metaLabel {
   color: var(--ds-ink-lo);

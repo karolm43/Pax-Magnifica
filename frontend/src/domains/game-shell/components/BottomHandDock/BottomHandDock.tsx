@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { useParams } from "react-router-dom";
 import cx from "clsx";
 import {
-  IconChevronDown,
+  IconChevronUp,
   IconLayoutGrid,
   IconPlayerPlayFilled,
   IconTrash,
@@ -394,7 +394,7 @@ export function BottomHandDock() {
           title={open ? "Collapse hand" : "Expand hand"}
           onClick={() => setOpen(!open)}
         >
-          <IconChevronDown
+          <IconChevronUp
             size={16}
             className={cx(styles.chevron, open && styles.chevronOpen)}
             aria-hidden="true"

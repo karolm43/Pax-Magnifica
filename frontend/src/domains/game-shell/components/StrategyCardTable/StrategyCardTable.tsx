@@ -30,6 +30,7 @@ import type { PlayerData } from "@/entities/data/types";
 import { clampDragDelta } from "@/utils/keepOnScreen";
 import { resolvePrimaryRgb } from "@/entities/lookup/colors";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
+import { useCanActAs } from "@/domains/network/useNetworkMe";
 import { SC_TONE } from "@/shared/ui/scTone";
 import styles from "./StrategyCardTable.module.css";
 
@@ -144,6 +145,7 @@ export function StrategyCardTable(): ReactElement | null {
   // (``/phase/next``) — przycisk aktywny po skompletowaniu wyboru przez wszystkich.
   const { pickStrategyCard, nextPhase, skipPhase } = useBoardEditor();
   const skipPhasesEnabled = useSettingsStore((s) => s.settings.skipPhases);
+  const canActAs = useCanActAs();
 
   // Karty, których grafika nie wczytała się (``onError``) — przełączamy je na
   // fallback tekstowy (R8.8). Klucz = initiative.
@@ -321,6 +323,10 @@ export function StrategyCardTable(): ReactElement | null {
     pickCount !== null &&
     players.length > 0 &&
     players.every((p) => (p.scs?.length ?? 0) >= pickCount);
+  // Only the Speaker (or host without a seat / local mode) advances from Strategy to Action.
+  const canAdvanceAsSpeaker = speakerPlayer?.discordId
+    ? canActAs(speakerPlayer.discordId)
+    : false;
 
   return (
     // Nakładka-wrapper: pełnoekranowy kontener, który WYŚRODKOWUJE panel kart w
@@ -378,9 +384,16 @@ export function StrategyCardTable(): ReactElement | null {
          */}
         {(allPicked || skipPhasesEnabled) && (
           <div className={styles.meta}>
-            {allPicked && (
-              <span className={styles.metaItem}>
-                <b className={styles.metaName}>Everyone has picked a card</b>
+            {allPicked && canAdvanceAsSpeaker && (
+              <span className={styles.metaItem} data-speaker-cta="true">
+                <IconCrown
+                  size={16}
+                  className={styles.pickSeatSpeaker}
+                  aria-hidden="true"
+                />
+                <b className={styles.metaName}>
+                  All cards picked — click Next phase to begin the Action Phase
+                </b>
                 <button
                   type="button"
                   className={styles.nextPhaseBtn}
@@ -389,6 +402,24 @@ export function StrategyCardTable(): ReactElement | null {
                 >
                   Next phase
                 </button>
+              </span>
+            )}
+            {allPicked && !canAdvanceAsSpeaker && (
+              <span className={styles.metaItem}>
+                <IconCrown
+                  size={15}
+                  className={styles.pickSeatSpeaker}
+                  aria-hidden="true"
+                />
+                <span className={styles.metaLabel}>
+                  All cards picked — waiting for{" "}
+                  <b className={styles.metaName}>
+                    {speakerPlayer
+                      ? getPlayerFactionDisplayName(speakerPlayer)
+                      : "Speaker"}
+                  </b>{" "}
+                  (Speaker) to start the Action Phase
+                </span>
               </span>
             )}
             {/* God-Mode (testy): przeskok fazy — auto-wybiera brakujące karty. */}

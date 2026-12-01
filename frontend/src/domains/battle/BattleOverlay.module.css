@@ -2399,8 +2399,9 @@
 .returnPill {
   position: fixed;
   left: 50%;
-  bottom: 110px;
-  z-index: var(--z-battle-overlay, 2900);
+  /* Sit above the hand dock even when expanded (--hand-dock-clear is set by BottomHandDock). */
+  bottom: calc(var(--hand-dock-clear, 54px) + 12px);
+  z-index: var(--z-minimized-pill, 3490);
   display: inline-flex;
   align-items: center;
   gap: 8px;

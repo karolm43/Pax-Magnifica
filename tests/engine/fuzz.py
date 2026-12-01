@@ -101,6 +101,7 @@ FUZZ_NOT_YET_COVERED: dict[str, str] = {
     "space_cannon_pass": "the shooter passes instead of firing - rare (seen once in a 7-game run)",
     "held_pass": "nobody holds Sabotage, so the hold-play window usually lapses (held_release)",
     "agenda_discard": "speaker discards an unresolvable agenda (no legal outcome) - rare",
+    "capacity_resolve": "capacity excess after a carrier dies / Space Cannon - rare in a sample",
 }
 """Kinds a random game practically never reaches - with a reason (``--coverage-gate``).
 
