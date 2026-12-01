@@ -7,7 +7,7 @@ import {
   IconRoute,
   IconX,
 } from "@tabler/icons-react";
-import { getPortalRoot } from "@/ds";
+import { ESCAPE_PRIORITY, getPortalRoot, useEscapeLayer } from "@/ds";
 import { useMoveRoute } from "@/api/useBoardEditor";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
 import { useAppStore } from "@/state/appStore";
@@ -197,14 +197,7 @@ export function MoveRouteBox({
     [],
   );
 
-  useEffect(() => {
-    if (!draft) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeMoveDraft();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [draft, closeMoveDraft]);
+  useEscapeLayer(ESCAPE_PRIORITY.transient, () => closeMoveDraft(), Boolean(draft));
 
   const portalRoot = getPortalRoot();
   if (!draft || (!embedded && !portalRoot)) return null;

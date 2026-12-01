@@ -6,7 +6,7 @@ import {
   type ComponentRef,
 } from "@/domains/cards/components/ComponentInfo";
 import { RulesText } from "@/domains/player/components/PlayerTab/board/RulesText";
-import { WindowControls } from "@/ds";
+import { ESCAPE_PRIORITY, useEscapeLayer, WindowControls } from "@/ds";
 import styles from "./DecisionFrame.module.css";
 import { DECISION_ZONE } from "@/hooks/useDecisionZone";
 
@@ -143,14 +143,25 @@ export function DecisionFrame({
       if (event.key === "Enter" && cur.onUse && cur.canUse && !cur.busy) {
         event.preventDefault();
         cur.onUse();
-      } else if (event.key === "Escape" && !embedded && cur.onSkip && !cur.busy) {
-        event.preventDefault();
-        cur.onSkip();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [embedded, shortcuts, collapsed]);
+  }, [shortcuts, collapsed]);
+  // Esc = Skip, on the LOWEST escape layer: a menu, HUD or cinematic above the offer takes
+  // the key first, so closing it never declines a "may" ability (audit H5).
+  useEscapeLayer(
+    ESCAPE_PRIORITY.decision,
+    (event) => {
+      const cur = latest.current;
+      if (event.ctrlKey || event.metaKey || event.altKey) return false;
+      if (isInteractiveTarget(event.target) || !cur.onSkip || cur.busy) return false;
+      // A modal dialog open above the offer owns Esc.
+      if (document.querySelector('[role="dialog"][aria-modal="true"], dialog[open]')) return false;
+      cur.onSkip();
+    },
+    shortcuts && !collapsed && !embedded,
+  );
 
   const long = (text?.length ?? 0) > LONG_TEXT;
   // A collapsed row's frame has no Enter/Esc (its buttons are not even shown).

@@ -7,7 +7,7 @@ import {
   useRef,
 } from "react";
 import { useSettingsStore } from "@/state/appStore";
-import { usePlayerDataSocket } from "@/api/usePlayerData";
+import { useGameDocument } from "@/api/usePlayerData";
 import { buildGameContext } from "@/entities/game/buildGameContext";
 import type { GameData, MapStatePreview, CombatReplayEvent, RetreatSubEvent } from "@/entities/game/types";
 import type { GameContext, Props } from "@/state/gameContextTypes";
@@ -103,16 +103,7 @@ function changedMapPositions(
 
 export function GameContextProvider({ children, gameId }: Props) {
   const replayAnimationsEnabled = !isMobileDevice();
-  const {
-    data,
-    isLoading,
-    isError,
-    error,
-    refetch,
-    isReconnecting,
-    readyState,
-    reconnect,
-  } = usePlayerDataSocket(gameId);
+  const { data, isLoading, isError, error, refetch } = useGameDocument(gameId);
 
   /* Consumers just want "try again"; the query's promise is not theirs to await. */
   const retryGameData = useCallback(() => {
@@ -397,9 +388,6 @@ export function GameContextProvider({ children, gameId }: Props) {
       isError,
       error: error ?? null,
       refetch: retryGameData,
-      isReconnecting,
-      readyState,
-      reconnect,
     },
     decalOverrides,
     setDecalOverride,

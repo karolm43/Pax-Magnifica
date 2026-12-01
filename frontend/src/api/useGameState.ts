@@ -3,7 +3,7 @@ import { usePlayerData } from "./usePlayerData";
 
 /**
  * The game-state slice of the full web-data document. Streamed merge patches
- * land on the shared ["playerData"] query (see useWebDataPatcher), so this
+ * land on the shared ["playerData"] query (kept fresh by push / polling), so this
  * selector re-renders on every gameState change without its own endpoint or
  * subscription.
  */

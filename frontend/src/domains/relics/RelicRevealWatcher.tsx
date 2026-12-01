@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useParams } from "react-router-dom";
+import { ESCAPE_PRIORITY, useEscapeLayer } from "@/ds";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
 import { useGameData } from "@/state/useGameContext";
@@ -72,15 +73,9 @@ export function RelicRevealWatcher() {
       () => setShown((s) => (s?.seq === shown.seq ? null : s)),
       AUTO_CLOSE_MS,
     );
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setShown(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("keydown", onKey);
-    };
+    return () => window.clearTimeout(timer);
   }, [shown]);
+  useEscapeLayer(ESCAPE_PRIORITY.takeover, () => setShown(null), shown !== null);
 
   if (!shown) return null;
   const faction =

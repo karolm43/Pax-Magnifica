@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { IconPlayerTrackNext } from "@tabler/icons-react";
+import { ESCAPE_PRIORITY, useEscapeLayer } from "@/ds";
 import { useActivityFeed, type ActivityPlayer } from "@/api/useBoardEditor";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useDiceStage } from "@/domains/dice/diceStage";
@@ -842,14 +843,11 @@ export function KeyMomentStage() {
   };
   const skipRef = useRef(skip);
   skipRef.current = skip;
-  useEffect(() => {
-    if (!current || (shown !== "on" && shown !== "board")) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") skipRef.current();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [current, shown]);
+  useEscapeLayer(
+    ESCAPE_PRIORITY.cinematic,
+    () => skipRef.current(),
+    Boolean(current) && (shown === "on" || shown === "board"),
+  );
 
   if (!current || shown === "wait") return null;
   const player = owner;

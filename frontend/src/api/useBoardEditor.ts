@@ -182,18 +182,12 @@ export function useBoardEditor() {
   const queryClient = useQueryClient();
 
   const refresh = useCallback((): Promise<void> => {
-    // WAŻNE (UX): NIE czekamy na zakończenie refetchy. `invalidateQueries`
-    // zwraca Promise rozwiązywany dopiero, gdy wszystkie zapytania się
-    // przeładują — wcześniej `await refresh()` trzymał przycisk w stanie
-    // `disabled` na czas pełnego round-tripu („cooldown" po kliknięciu). Teraz
-    // tylko OZNACZAMY zapytania jako nieświeże (react-query przeładuje je w tle)
-    // i od razu zwracamy rozwiązany Promise, więc akcja kończy się tuż po
-    // sukcesie POST. Klucze: stan gracza, historia, karty strategii, walka,
-    // produkcja i ręka gracza (pasek ręki = ręka AKTYWNEGO gracza, po zmianie tury).
+    // Busy states must not clear before the new state is on screen (a double click would
+    // hit a 422, and a picked card would look unpicked for one round trip). So we await
+    // the web-data document and the strategy cards (the gates read those); every other query
+    // is marked stale and reloads in the background, so the action does not wait for all.
     for (const key of [
-      "playerData",
       "history",
-      "strategyCards",
       "combat",
       "production",
       "moveRange",
@@ -209,7 +203,11 @@ export function useBoardEditor() {
     ]) {
       void queryClient.invalidateQueries({ queryKey: [key] });
     }
-    return Promise.resolve();
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["playerData"] }),
+      // Separate fetch that gates the strategy-card pickers (picked_by / exhausted).
+      queryClient.invalidateQueries({ queryKey: ["strategyCards"] }),
+    ]).then(() => undefined);
   }, [queryClient]);
 
   const editUnit = useCallback(

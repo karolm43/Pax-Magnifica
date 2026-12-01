@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useParams } from "react-router-dom";
+import { ESCAPE_PRIORITY, useEscapeLayer } from "@/ds";
 import { useAppStore } from "@/state/appStore";
 import { useGameState } from "@/api/useGameState";
 import { useGameData } from "@/state/useGameContext";
@@ -26,16 +27,10 @@ export function MultiSelectHud() {
   useEffect(() => {
     if (!active) return;
     const onMove = (e: PointerEvent) => setPos({ x: e.clientX, y: e.clientY });
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") clear();
-    };
     window.addEventListener("pointermove", onMove);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [active, clear]);
+    return () => window.removeEventListener("pointermove", onMove);
+  }, [active]);
+  useEscapeLayer(ESCAPE_PRIORITY.hud, () => clear(), active);
 
   // Koniec akcji taktycznej (brak aktywnego systemu) unieważnia zaznaczenie.
   // Wyjątek: ruch z efektu (bohater, przełom, karta) zaznacza jednostki bez aktywnego systemu.

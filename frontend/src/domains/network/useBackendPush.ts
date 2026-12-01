@@ -1,15 +1,18 @@
 /*
- * Push stanu w grze sieciowej (RULES.md 44.3): WebSocket `/bot/ws?token=…`.
+ * State push (RULES.md 44.3): WebSocket `/bot/ws?token=...`.
  *
- * Backend po każdej zmianie wysyła TEJ karcie jej własną projekcję stanu. Nie składamy UI
- * z tej wiadomości — traktujemy ją jako sygnał „coś się zmieniło" i odświeżamy aktywne
- * zapytania (web-data, oferty, walka…), które serwer i tak rzutuje z perspektywy tokenu.
- * Dzięki temu widać ruchy INNYCH graczy bez klikania. Tryb lokalny: hook nic nie robi
- * (zachowanie jak dotąd: odświeżanie po własnych akcjach).
+ * After every change the backend sends this client its own projection of the state. We do not
+ * build UI from that message; it is a "something changed" signal, so we refetch the active
+ * queries (web-data, offers, combat...), which the server projects from the seat's perspective.
+ *
+ * Local play uses it too: the middleware resolves local clients to LOCAL, so bot moves and
+ * timed-window expiries arrive without a click. While the socket is not open,
+ * `usePlayerData` polls every FALLBACK_POLL_MS (see `api/pushStatus`).
  */
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { backendSocketUrl } from "@/api/actorIdentity";
+import { setPushStatus as setStatus } from "@/api/pushStatus";
 
 const DEBOUNCE_MS = 200;
 const RECONNECT_MS = 2000;
@@ -25,23 +28,32 @@ export function useBackendPush(enabled: boolean): void {
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
     const refresh = (event: MessageEvent) => {
-      // Czat (RULES.md 47.6) nie zmienia stanu gry - odświeżamy tylko dziennik czatu.
+      // Chat (RULES.md 47.6) does not change game state: refresh only the chat log.
       if (typeof event.data === "string" && event.data.startsWith('{"type":"chat"')) {
         void queryClient.invalidateQueries({ queryKey: ["chat"] });
         return;
       }
       clearTimeout(refreshTimer);
-      // Akcja wysyła kilka wiadomości (stan + mapa) — jedno odświeżenie na serię.
+      // One action sends several messages (state + map): one refresh per burst.
       refreshTimer = setTimeout(() => {
         void queryClient.invalidateQueries({ refetchType: "active" });
       }, DEBOUNCE_MS);
     };
 
     const connect = () => {
-      socket = new WebSocket(backendSocketUrl());
-      socket.onmessage = refresh;
-      socket.onclose = () => {
-        if (!closed) reconnectTimer = setTimeout(connect, RECONNECT_MS);
+      setStatus("connecting");
+      const current = new WebSocket(backendSocketUrl());
+      socket = current;
+      current.onopen = () => {
+        setStatus("open");
+        // Anything that changed while we were disconnected.
+        void queryClient.invalidateQueries({ refetchType: "active" });
+      };
+      current.onmessage = refresh;
+      current.onclose = () => {
+        if (closed) return;
+        setStatus("closed");
+        reconnectTimer = setTimeout(connect, RECONNECT_MS);
       };
     };
     connect();
@@ -51,6 +63,7 @@ export function useBackendPush(enabled: boolean): void {
       clearTimeout(refreshTimer);
       clearTimeout(reconnectTimer);
       socket?.close();
+      setStatus("off");
     };
   }, [enabled, queryClient]);
 }

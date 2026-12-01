@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { getPortalRoot } from "@/ds";
+import { ESCAPE_PRIORITY, getPortalRoot, useEscapeLayer } from "@/ds";
 import styles from "./ContextMenu.module.css";
 
 /**
@@ -85,18 +85,14 @@ export function ContextMenu({
   // Zamknięcie na Escape, scroll i resize (klik-poza obsługuje overlay niżej).
   useEffect(() => {
     if (!position) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
     window.addEventListener("resize", onClose);
     window.addEventListener("scroll", onClose, true);
     return () => {
-      window.removeEventListener("keydown", onKey);
       window.removeEventListener("resize", onClose);
       window.removeEventListener("scroll", onClose, true);
     };
   }, [position, onClose]);
+  useEscapeLayer(ESCAPE_PRIORITY.transient, () => onClose(), Boolean(position));
 
   const root = getPortalRoot();
   if (!position || !root) return null;

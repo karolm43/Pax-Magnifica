@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { AppHeader } from "@/shared/ui/AppHeader";
 import { GamesBar } from "@/layout/GamesBar";
 import { WhoAmIBadge } from "@/domains/network/WhoAmIBadge";
+import { LiveBadge } from "@/domains/network/LiveBadge";
 import { TurnStatusChip } from "@/domains/network/TurnStatusChip";
 import mapClasses from "@/shared/ui/map/MapUI.module.css";
 
@@ -18,6 +19,7 @@ export function SiteHeader({ currentMapId, children }: SiteHeaderProps) {
       <WhoAmIBadge />
       {/* Status tury gry sieciowej (Your move / Waiting for…) — element nagłówka, nie nakładka. */}
       <TurnStatusChip />
+      <LiveBadge />
       {children}
     </AppHeader>
   );

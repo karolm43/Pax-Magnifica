@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { CloseButton, Transition } from "@/ds";
+import { CloseButton, ESCAPE_PRIORITY, Transition, useEscapeLayer } from "@/ds";
 import { IconHistory } from "@tabler/icons-react";
 import cx from "clsx";
 import { EventsHub, useActivityUnread } from "@/domains/game-shell/components/ActivityPanel";
@@ -167,14 +167,7 @@ export function FloatingMapToolbar({
     setLastPanel(panel);
   };
 
-  useEffect(() => {
-    if (!openPanel) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpenPanel(null);
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [openPanel]);
+  useEscapeLayer(ESCAPE_PRIORITY.hud, () => setOpenPanel(null), openPanel !== null);
 
   useEffect(() => {
     if (canViewSecretHand) return;

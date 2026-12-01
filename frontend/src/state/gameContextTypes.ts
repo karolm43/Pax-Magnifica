@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import type { SocketReadyState } from "@/api/useGameSocket";
 import type { MapReplayPlan } from "@/entities/replay/types";
 import type { GameData, MapStatePreview } from "@/entities/game/types";
 
@@ -28,11 +27,8 @@ export type GameDataState = {
   isError: boolean;
   /** The failed web-data fetch, for surfaces that report why the link is down. */
   error: Error | null;
-  /** Retries the web-data fetch. Distinct from reconnect(), which is the socket. */
+  /** Retries the web-data fetch. */
   refetch: () => void;
-  readyState: SocketReadyState;
-  reconnect: () => void;
-  isReconnecting: boolean;
 };
 
 export type Props = {

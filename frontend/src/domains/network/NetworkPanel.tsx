@@ -206,7 +206,9 @@ export function InvitesButton({
 export function NetworkPanel() {
   const me = useNetworkMe();
   const network = me.data?.network === true;
-  useBackendPush(network && me.data?.authenticated === true);
+  // Local play pushes too (the backend resolves local clients to LOCAL); a network game
+  // needs an authenticated seat first.
+  useBackendPush(me.data !== undefined && (!network || me.data.authenticated === true));
 
   if (!network || !me.data) return null;
 
