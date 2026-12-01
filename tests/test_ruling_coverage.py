@@ -47,7 +47,7 @@ DEBT_FILE = TESTS_DIR / "rulings_debt.json"
 ASSERT_BASELINE_FILE = TESTS_DIR / "rulings_assert_baseline.json"
 
 # Rozmiar długu ogólnego przy wprowadzeniu strażnika (2026-11-17): zmniejszaj przy każdym audycie.
-GENERAL_DEBT_LIMIT = 87
+GENERAL_DEBT_LIMIT = 0
 
 # Frakcje zaimplementowane przed strażnikiem, jeszcze nie przeaudytowane (tylko USUWAĆ).
 UNAUDITED: frozenset[str] = frozenset()

@@ -667,3 +667,13 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
 - Phones hid the lens toolbar's Settings in game (`showSettingsButton={false}`) and the drawer had
   no entry: `NavigationDrawer` now lists **Settings** and opens the same store-driven modal.
 - QA: tsc, eslint, full vitest, `npm run build`.
+
+## Open items sweep: hero FX, invites, combat help, coup, ruling debt (2026-12-01)
+
+- `redcreusshero` (Codex IV twin of `crimsonhero`, same text) shares one `FRAGMENT_REALITY` board FX recipe; `test_hero_board_fx_guard` is green.
+- `NetworkPanel` invites modal now `POST`s `/network/seats` (GET is read-only since H10), so missing invite tokens get created.
+- `/tactical/combat/{position}` passes `ctx.current_grid` (nebula modifier in the help panel).
+- `coup` playability: `project_strict` wiped `pending_strategy.draft` for non-owners including the public `_when_fired` marker, so bots saw a closed Coup window as open. The marker is now kept (`visibility.WHEN_FIRED_MARKER`); fuzz seed 21/mixed has no rejected default candidates.
+- Removed unused deps: echarts(-for-react), remotion + @remotion/*, @widgetbot/react-embed, @stomp/stompjs. Bundle splitting is still open (main chunk ~5.4 MB).
+- **Ruling debt cleared**: all 87 general debt entries audited (`rulings_debt.json` is empty, `GENERAL_DEBT_LIMIT = 0`, `pending_rulings = 0`). New files `tests/rulings_general/test_rulings_{combat,cannon,tech,objectives,politics,map,economy,leaders}*.py`.
+- Engine gaps found by the audit are recorded as `gap` in `tests/rulings_status.json`; notable: neutral hit assignment ignores Sustain Damage (`R_neutral_units/notes/9`), retreat never rolls a gravity-rift exit, space-station rules (control, commodities, election, attachments, elimination), two-specialty planets cover one prerequisite only, no random speaker, Thunder's Edge placement fallback, unimplemented PDS/space-dock destruction without ground forces, galactic events.
