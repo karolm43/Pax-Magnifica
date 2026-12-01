@@ -26,8 +26,6 @@ import json
 import pkgutil
 from pathlib import Path
 
-import pytest
-
 from src.core import faction_support, rules_hooks
 from src.core.hooks import factions as faction_pkg
 from src.core.registry import StaticDataRegistry
@@ -48,13 +46,6 @@ GENERAL_DEBT_LIMIT = 87
 
 # Frakcje zaimplementowane przed strażnikiem, jeszcze nie przeaudytowane (tylko USUWAĆ).
 UNAUDITED: frozenset[str] = frozenset()
-
-
-@pytest.fixture(scope="module")
-def registry() -> StaticDataRegistry:
-    reg = StaticDataRegistry()
-    rules_hooks.bind_registry(reg)
-    return reg
 
 
 def implemented_factions() -> list[str]:

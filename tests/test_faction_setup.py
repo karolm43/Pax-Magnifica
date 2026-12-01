@@ -13,12 +13,6 @@ from src.core.game_state import GameState
 from src.core.registry import StaticDataRegistry
 from src.core.unit_catalog import Placement, placement_of
 
-
-@pytest.fixture(scope="module")
-def registry() -> StaticDataRegistry:
-    return StaticDataRegistry()
-
-
 # --- Klasyfikacja umiejscowienia (RULES.md 2b) ---------------------------
 
 

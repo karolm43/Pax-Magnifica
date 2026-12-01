@@ -453,3 +453,16 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
 - H2: `production.ready_planets` now delegates to `payment.ready_planet_values` (off-board planets, ocean cards, Triad relic); `pay_value` handles relic pseudo-planets.
 - H3: removed the `capture:` prefix from `LIMITS_EXEMPT_LABELS` so planet capture gets full settlement.
 - Repaired four stale tests (Keleres bot agenda, entropic scar message, fuzz invariants lambda). Open: `redcreusshero` has no board FX recipe in `heroBoardFx.ts` (`test_hero_board_fx_guard` still fails).
+
+## QA ratchets: root conftest + frontend source-list guard (2026-12-01)
+
+- Root `conftest.py` now provides a session-scoped `registry` fixture (one immutable
+  `StaticDataRegistry` bound to `rules_hooks` per worker). Migrated six simple modules
+  (`test_api`, `test_actor_rules`, `test_faction_setup`, `test_components_api`,
+  `test_ruling_coverage`, `test_rulings_audit`) off their copy-pasted module-scoped
+  fixtures; the remaining ~200 modules still shadow the session fixture and can migrate
+  one at a time.
+- `tests/test_no_hardcoded_data_guard.py` now also scans `frontend/src/entities/data` for a
+  duplicated canonical source list (a `["base", "pok", …]` / `new Set([…])` literal outside
+  `officialSources.ts`) and pins `OFFICIAL_SOURCES` to `assets/enabled_sources.json`, so a
+  new Codex is picked up in one place.

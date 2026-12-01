@@ -30,12 +30,6 @@ from src.core.event_store import EventStore
 from src.core.registry import StaticDataRegistry
 
 
-@pytest.fixture(scope="module")
-def registry() -> StaticDataRegistry:
-    """Rejestr ładowany raz na moduł (odczyt assetów jest kosztowny)."""
-    return StaticDataRegistry()
-
-
 @pytest.fixture
 def client(registry: StaticDataRegistry) -> TestClient:
     """Klient testowy z osobnym magazynem w pamięci na każdy test."""

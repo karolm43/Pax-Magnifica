@@ -72,11 +72,6 @@ def test_actor_error_is_not_a_rules_error() -> None:
 # --- API: nagłówek X-Actor-Id ---------------------------------------------------------------
 
 
-@pytest.fixture(scope="module")
-def registry() -> StaticDataRegistry:
-    return StaticDataRegistry()
-
-
 @pytest.fixture
 def client(registry: StaticDataRegistry) -> TestClient:
     app = create_app(registry=registry, store=EventStore(":memory:"), initial_state=_state())

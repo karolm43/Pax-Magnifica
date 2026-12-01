@@ -32,6 +32,7 @@ odczytu), więc są odporne na fałszywe alarmy z komentarzy i docstringów.
 from __future__ import annotations
 
 import ast
+import re
 from pathlib import Path
 
 from src import config
@@ -89,6 +90,25 @@ _COMPONENT_DATA_DIR_CONSTS: frozenset[str] = frozenset(
 # Metody/funkcje uznawane za „odczyt z dysku".
 _READ_CALL_NAMES: frozenset[str] = frozenset(
     {"glob", "iterdir", "rglob", "read_text", "read_bytes", "open"}
+)
+
+# Frontend bundled data (bundled static game data, the frontend mirror of the backend
+# registry). The one file allowed to define the OFFICIAL_SOURCES list — the frontend
+# equivalent of ``src/core/sources.py`` — is ``officialSources.ts``.
+_FRONTEND_SRC = config.FRONTEND_DIR / "src"
+_FRONTEND_DATA_PATTERNS = ("entities/data/**/*.ts", "entities/data/**/*.tsx")
+_FRONTEND_SOURCES_FILE = "entities/data/officialSources.ts"
+
+# A single TS string literal (no newlines, no nested escapes beyond a backslash).
+_TS_STRING = r"""(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")"""
+_TS_STRING_VALUE = re.compile(r"""^['"](.*)['"]$""", re.S)
+
+# A bracket literal whose elements are ONLY string literals (comma-separated, optional
+# trailing comma). This is the frontend shape of a source list: ``["base", "pok", …]``
+# or the inner array of ``new Set([…])``. Per-card ``source: "pok"`` fields live inside
+# object literals and are deliberately NOT matched here.
+_TS_STRING_LIST_RE = re.compile(
+    r"\[(?P<body>\s*" + _TS_STRING + r"(?:\s*,\s*" + _TS_STRING + r")*\s*,?\s*)\]"
 )
 
 
@@ -238,4 +258,85 @@ def test_dane_gry_czytane_tylko_przez_rejestr_i_loader() -> None:
     assert offenders == [], (
         "Bezpośredni odczyt danych kategorii z pominięciem rejestru/loadera "
         "(czytaj przez registry.catalog / load_components): " + ", ".join(offenders)
+    )
+
+
+# --- Frontend: lista źródeł kanonicznych --------------------------------
+#
+# The frontend bundles its own copy of the game data (``entities/data/*.ts``) and the
+# canonical source list (``officialSources.ts``). These tests keep that mirror honest:
+# the list may live in exactly one frontend file, and it must match the backend's
+# ``assets/enabled_sources.json``.
+
+
+def _frontend_data_sources() -> dict[str, str]:
+    """Reads the bundled frontend data files (``entities/data/**/*.ts(x)``)."""
+    return collect_sources(_FRONTEND_SRC, _FRONTEND_DATA_PATTERNS)
+
+
+def _ts_string_list_values(text: str) -> list[tuple[int, list[str]]]:
+    """``(line, [values])`` for every ``[ "a", "b", … ]`` string-only literal in ``text``."""
+    found: list[tuple[int, list[str]]] = []
+    for match in _TS_STRING_LIST_RE.finditer(text):
+        line = text[: match.start()].count("\n") + 1
+        body = match["body"]
+        values = [
+            _TS_STRING_VALUE.match(lit).group(1)  # type: ignore[union-attr]
+            for lit in re.findall(_TS_STRING, body)
+        ]
+        found.append((line, values))
+    return found
+
+
+def _official_sources_from_file(text: str) -> set[str] | None:
+    """The strings inside the ``OFFICIAL_SOURCES`` Set literal, or ``None`` if absent."""
+    match = re.search(
+        r"OFFICIAL_SOURCES[^=]*=\s*new\s+Set\s*\(\s*\[(?P<body>.*?)\]", text, re.S
+    )
+    if match is None:
+        return None
+    return {
+        _TS_STRING_VALUE.match(lit).group(1)  # type: ignore[union-attr]
+        for lit in re.findall(_TS_STRING, match["body"])
+    }
+
+
+def test_frontend_zrodla_kanoniczne_tylko_w_official_sources() -> None:
+    """The canonical source list lives in exactly one frontend file.
+
+    A pasted list (``["base", "pok", "codex1", …]`` or ``new Set([…])``) outside
+    ``officialSources.ts`` is an offender — import ``isOfficialSource`` / ``OFFICIAL_SOURCES``
+    instead of re-declaring the list.
+    """
+    offenders: list[str] = []
+    for path, text in sorted(_frontend_data_sources().items()):
+        if path == _FRONTEND_SOURCES_FILE or re.search(r"\.test\.tsx?$", path):
+            continue
+        for line, values in _ts_string_list_values(text):
+            names = [v for v in values if v in CANONICAL_SOURCE_NAMES]
+            if len(names) >= _DUPLICATE_LIST_THRESHOLD:
+                offenders.append(f"{path}:{line} (lista {sorted(set(names))} źródeł)")
+    assert offenders == [], (
+        "Zduplikowana lista źródeł kanonicznych poza entities/data/officialSources.ts "
+        "(importuj OFFICIAL_SOURCES / isOfficialSource zamiast przepisywać listę): "
+        + ", ".join(offenders)
+    )
+
+
+def test_frontend_official_sources_zgodne_z_manifestem() -> None:
+    """``OFFICIAL_SOURCES`` in the frontend equals ``assets/enabled_sources.json``.
+
+    The frontend list is generated/curated by hand and can drift from the backend
+    manifest; this pins them together so a new Codex is picked up in one place.
+    """
+    path = _FRONTEND_SRC / _FRONTEND_SOURCES_FILE
+    text = path.read_text(encoding="utf-8-sig", errors="replace")
+    declared = _official_sources_from_file(text)
+    assert declared is not None, (
+        f"{_FRONTEND_SOURCES_FILE}: nie znaleziono deklaracji OFFICIAL_SOURCES = new Set([...])"
+    )
+    canonical = frozenset(config.load_enabled_sources())
+    assert declared == canonical, (
+        f"{_FRONTEND_SOURCES_FILE}: OFFICIAL_SOURCES = {sorted(declared)} nie zgadza się z "
+        f"assets/enabled_sources.json = {sorted(canonical)}"
     )

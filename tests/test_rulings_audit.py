@@ -41,11 +41,6 @@ from tests.test_agenda_effects import _state as _agenda_state
 from tests.test_reactions_tactical import ACTIVE, _capture_state, _play
 
 
-@pytest.fixture(scope="module")
-def registry() -> StaticDataRegistry:
-    return StaticDataRegistry()
-
-
 def _offer(state: GameState, player: str, label: str) -> Any:
     return next(o for o in state.pending_offers if o.player_id == player and label in o.label)
 
