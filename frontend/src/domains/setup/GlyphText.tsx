@@ -9,6 +9,7 @@
 // (hash z numeru klatki) — render pozostaje czystą funkcją propsów.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 import styles from "./GlyphText.module.css";
 
 export type GlyphMode = "glyph" | "plain";
@@ -52,7 +53,7 @@ export function useDecode(durationMs = 3600) {
     if (busy) return;
     const next: GlyphMode = mode === "glyph" ? "plain" : "glyph";
     setMode(next);
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (prefersReducedMotion()) {
       setProgress(1);
       return;
     }

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { getPortalRoot } from "@/ds";
+import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 import { findTutorialTarget, type TutorialTargetId } from "./targets";
 import styles from "./TutorialSpotlight.module.css";
 
@@ -73,11 +74,6 @@ function viewportSize(): Size {
   return { width: window.innerWidth, height: window.innerHeight };
 }
 
-function reducedMotion(): boolean {
-  return typeof window.matchMedia === "function"
-    && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
 /**
  * Live rect of the element: ResizeObserver, window resize/scroll (capture: every scroller,
  * incl. the map's drag-scroll) and a light periodic re-measure for panning/animations.
@@ -145,7 +141,7 @@ export function TutorialSpotlight({
     const r = el.getBoundingClientRect();
     const visible = r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth;
     if (!visible && typeof el.scrollIntoView === "function") {
-      el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+      el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
     }
   }, [el, variant]);
 

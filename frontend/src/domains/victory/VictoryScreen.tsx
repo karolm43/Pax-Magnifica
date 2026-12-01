@@ -23,6 +23,7 @@ import { createPortal } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
 import { IconCheck, IconCrown, IconTrophy } from "@tabler/icons-react";
 import { attribution, quoted } from "@/entities/lore/typography";
+import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useBoardEditor } from "@/api/useBoardEditor";
 import { useGameState } from "@/api/useGameState";
@@ -67,13 +68,6 @@ const CHOICE_LABEL: Record<EpilogueChoice, string> = {
   honorable: "Honorable",
   dishonorable: "Dishonorable",
 };
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
 
 function playerName(player: PlayerData): string {
   return player.playerName?.trim() || player.userName;

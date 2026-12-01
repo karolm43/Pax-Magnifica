@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef } from "react";
 import { assetUrl } from "@/shared/assets/resolveAsset";
+import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 
 type DamageMarkerProps = {
   show: boolean | undefined;
@@ -16,7 +17,7 @@ export function DamageMarker(
   useLayoutEffect(() => {
     const marker = markerRef.current;
     if (!marker || delayMs === undefined) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (prefersReducedMotion()) {
       marker.style.opacity = "1";
       return;
     }

@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 import type { SearchKey } from "./searchKeys";
 
 const MATCH_ATTR = "data-search-match";
@@ -62,9 +63,7 @@ export function focusSearchHit(hit: HTMLElement) {
   hit.setAttribute(CURRENT_ATTR, "");
 
   const rect = hit.getBoundingClientRect();
-  const reduceMotion = window.matchMedia(
-    "(prefers-reduced-motion: reduce)",
-  ).matches;
+  const reduceMotion = prefersReducedMotion();
   hit.scrollIntoView({
     behavior: reduceMotion ? "auto" : "smooth",
     block: rect.height > window.innerHeight * OVERSIZED_SHARE ? "start" : "center",

@@ -23,6 +23,7 @@ import { portraitCandidates, useFactionAccent } from "./FactionBackdrop";
 import { getFactionLore } from "@/entities/lore/factionLore";
 import { attribution, quoted } from "@/entities/lore/typography";
 import type { IntroPlayer } from "./introPlayers";
+import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 import styles from "./GameIntro.module.css";
 
 /** Kolory graczy → CSS (tylko prezentacja; spójne z krokiem „Gracze"). */
@@ -64,13 +65,6 @@ const CHRONICLE: string[] = [
 
 const CHRONICLE_AUTHOR =
   "Mahthom Iq Seerva, Winnaran keeper of the Custodian Chronicle";
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
 
 export interface GameIntroProps {
   players: IntroPlayer[];

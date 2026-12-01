@@ -15,6 +15,7 @@ import {
   type LoreBlock,
 } from "@/entities/lore/factionLore";
 import { attribution, quoted } from "@/entities/lore/typography";
+import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 import { DecodedText, useDecode } from "./GlyphText";
 import styles from "./FactionBackdrop.module.css";
 
@@ -462,7 +463,7 @@ export function FactionLore({ faction }: { faction: FactionInfo }) {
   useEffect(() => {
     const article = articleRef.current;
     if (!isGlyph || decode.busy || !article) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (prefersReducedMotion()) return;
     const phrases = getFactionLore(faction.id)?.glitchPhrases ?? [];
     const timers: number[] = [];
 

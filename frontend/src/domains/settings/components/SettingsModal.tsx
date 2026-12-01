@@ -11,6 +11,7 @@ import {
   CurrentGameReactionWindow,
 } from "./CurrentGameReactionWindow";
 import { AudioSettingsPanel } from "@/shared/audio/AudioSettingsPanel";
+import { FACTION_FX_LEVELS, type FactionFxLevel } from "@/shared/motion/factionFx";
 import styles from "./SettingsModal.module.css";
 
 /*
@@ -369,6 +370,30 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
               checked={settings.accessibleColors}
               onToggle={() => handlers.toggleAccessibleColors()}
             />
+          </SettingGroup>
+
+          <SettingGroup label="Animations">
+            <SettingRow
+              label="Faction animations"
+              description="Board and combat effects of faction abilities, units and relics. Short plays the bigger ones as quick marks without dimming the board. Hero scenes always play in full."
+            >
+              <SegmentedControl
+                aria-label="Faction animations"
+                value={settings.factionFx}
+                onChange={(value) =>
+                  handlers.updateSettings({
+                    factionFx: FACTION_FX_LEVELS.includes(value as FactionFxLevel)
+                      ? (value as FactionFxLevel)
+                      : "full",
+                  })
+                }
+                data={[
+                  { label: "Full", value: "full" },
+                  { label: "Short", value: "short" },
+                  { label: "Off", value: "off" },
+                ]}
+              />
+            </SettingRow>
           </SettingGroup>
 
           <SettingGroup label="Player cards">

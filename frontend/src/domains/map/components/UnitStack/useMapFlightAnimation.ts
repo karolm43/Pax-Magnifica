@@ -6,6 +6,7 @@ import {
   type FlightLeg,
 } from "@/entities/replay/flightPath";
 import type { CargoRide } from "@/entities/replay/types";
+import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 import { DRIVE_SELECTOR, SHIELD_SELECTOR, THRUST_SELECTOR } from "./FlightEngines";
 
 type Options = {
@@ -189,7 +190,7 @@ export function useMapFlightAnimation({
   useLayoutEffect(() => {
     const element = elementRef.current;
     if (!enabled || !element) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (prefersReducedMotion()) return;
 
     const legs = pathKey ? (JSON.parse(pathKey) as FlightLeg[]) : undefined;
     const ride = cargoKey ? (JSON.parse(cargoKey) as CargoRide) : undefined;

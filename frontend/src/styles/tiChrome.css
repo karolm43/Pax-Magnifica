@@ -48,17 +48,13 @@
   --ti-cut-sm: 7px;
 
   /* ── Ruch ─────────────────────────────────────────────────────────── */
-  --ti-dur-in: 0.26s;
-  --ti-ease-in: cubic-bezier(0.22, 0.61, 0.36, 1);
+  /* Aliases of the shared DS scale - one set of timings for the whole app. */
+  --ti-dur-in: var(--ds-dur-enter);
+  --ti-ease-in: var(--ds-ease-out);
 }
 
 /*
  * Klatki animacji NIE są tu definiowane: Vite lokalizuje nazwy `@keyframes` w modułach CSS,
  * więc każdy moduł deklaruje własne (krótkie) klatki, a stąd bierze tylko tokeny czasu.
+ * Reduced motion: `--ds-*` (a więc i te aliasy) zeruje się w `ds/tokens.css`.
  */
-
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --ti-dur-in: 0.01s;
-  }
-}

@@ -6,6 +6,7 @@ import {
   type CSSProperties,
 } from "react";
 import { playBattleSound } from "./battleSound";
+import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 import {
   CONTACTS,
   DIE_MS,
@@ -27,10 +28,6 @@ import styles from "./BattleOverlay.module.css";
  * trzy razy od blatu (coraz niżej, z cieniem) i układa ścianką z wynikiem do góry. Salwa
  * rusza dopiero po wylądowaniu ostatniej kostki (``Volley.diceMs``).
  */
-
-const reducedMotion = () =>
-  typeof window !== "undefined" &&
-  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /** Rzut do pokazania na stole: kości obu stron i moment, w którym wszystkie już leżą. */
 export type DiceRollSpec = {
@@ -97,7 +94,7 @@ export function DiceTray({
       }
       return st.settled;
     };
-    if (reducedMotion()) {
+    if (prefersReducedMotion()) {
       dice.forEach((_, i) => pose(i, DIE_MS + 5000));
       return;
     }

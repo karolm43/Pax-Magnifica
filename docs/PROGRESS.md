@@ -870,3 +870,31 @@ tile *positions* instead — visible behaviour is unchanged, `boardTurns` is alw
   on the dialog close; it and the new spec pass together).
 - Manual check still owed: a 6p save, each seat, top and bottom (movement, PDS volley, replay,
   hyperlanes, control borders, trays, a hero effect with neighbours, Mallice next to The Fracture).
+
+## Animation foundation: one motion scale, motion policy, faction animation setting (2026-12-01)
+
+- **One scale** (`ds/tokens.css` section 9): added `--ds-dur-enter` / `--ds-dur-exit` /
+  `--ds-dur-emphasis` and `--ds-ease-out`; the `prefers-reduced-motion` block now zeroes all six
+  durations. `styles/tiChrome.css` no longer owns timings: `--ti-dur-in` / `--ti-ease-in` are
+  aliases of `--ds-dur-enter` / `--ds-ease-out`, and its own reduced-motion block is gone (the DS
+  one covers it).
+- **One question** (`shared/motion/motionPolicy.ts`): `prefersReducedMotion()` for effects and
+  handlers, `useReducedMotion()` (`useSyncExternalStore` on the media query) and
+  `useMotionPolicy()` = `{ reduced, fast, factionFx }` for components. All eleven inline
+  `matchMedia("(prefers-reduced-motion: reduce)")` checks now go through it - `GameContextProvider`,
+  `DiceTray`, `TutorialSpotlight`, `VictoryScreen`, `GameIntro`, `FactionBackdrop`, `GlyphText`,
+  `DamageMarker`, `useMapFlightAnimation`, `HeroBoardFxLayer`, `searchHits`. Behaviour unchanged.
+- **Setting** (`shared/motion/factionFx.ts`, `state/appStore.ts`, Settings -> Display -> Animations):
+  `factionFx: "full" | "short" | "off"`, default `full`, this browser only, sanitised on load; fast
+  mode forces `off`. Consumed by the faction signature moments in the next block (RULES.md 64.5).
+- **Guard** (`styles/reducedMotion.test.ts`): every stylesheet with `@keyframes` handles
+  `prefers-reduced-motion` or is on the allow list with a reason, and a stale allow entry fails the
+  suite. The only two entries are `HeroFxMarks` and `CrimsonFx`, both rendered inside
+  `HeroBoardFxLayer`, whose `.layer *` rule neutralises their animations.
+  `SystemForces.module.css` got its own block: the loading bar keeps its dimmed look, only the
+  pulse is dropped.
+- QA: `npx tsc --noEmit -p tsconfig.app.json`, eslint on every changed file, `vitest --run`
+  over `src/shared/motion src/styles src/domains/settings src/domains/battle src/domains/setup
+  src/domains/map/components/layers src/domains/victory src/domains/tutorial src/domains/search
+  src/entities/replay src/state src/shared/ui/Unit` (250 + 7 tests). Backend untouched, so backend
+  QA was skipped.

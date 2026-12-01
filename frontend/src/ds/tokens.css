@@ -172,11 +172,18 @@
   --ds-backdrop: rgb(0 0 0 / 0.6);
 
   /* ── 9. Motion ──────────────────────────────────────────────────────── */
+  /* One scale for the whole app: hover/press, overlays, and one-off emphasis. */
   --ds-dur-fast: 0.12s;
   --ds-dur: 0.2s;
   --ds-dur-slow: 0.3s;
+  /* Overlay and scene entrances/exits: a touch longer than a hover, still under 0.3 s. */
+  --ds-dur-enter: 0.26s;
+  --ds-dur-exit: 0.18s;
+  /* A single emphasis stroke (stamp, reveal): the long end of the scale, never a loop. */
+  --ds-dur-emphasis: 0.6s;
   --ds-ease: cubic-bezier(0.16, 1, 0.3, 1);
   --ds-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ds-ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -184,5 +191,8 @@
     --ds-dur-fast: 0s;
     --ds-dur: 0s;
     --ds-dur-slow: 0s;
+    --ds-dur-enter: 0s;
+    --ds-dur-exit: 0s;
+    --ds-dur-emphasis: 0s;
   }
 }

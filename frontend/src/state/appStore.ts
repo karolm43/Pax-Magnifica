@@ -20,6 +20,7 @@ import {
 } from "@/domains/movement/routeTypes";
 import type { SeparateOrder, StagedLeg } from "@/domains/movement/flightPlan";
 import type { SeatSide } from "@/domains/map/boardRotation";
+import { FACTION_FX_LEVELS, type FactionFxLevel } from "@/shared/motion/factionFx";
 
 const STORAGE_KEY = "ti4_settings";
 const THEME_STORAGE_KEY = "ti4_theme";
@@ -74,6 +75,7 @@ const DEFAULT_SETTINGS: Settings = {
   showPlayerAreaFactionAbilities: true,
   showPlayerAreaNeighborship: true,
   adminFastMode: false,
+  factionFx: "full",
   gameVariants: defaultVariantIds(),
   freeUnitDrag: false,
   browseDecks: false,
@@ -119,6 +121,9 @@ function loadSettingsFromStorage(): Settings {
     controlTokenDisplayMode: resolveControlTokenDisplayMode(stored),
     gameVariants: resolveGameVariants(stored),
     seatRotationSide: stored?.seatRotationSide === "bottom" ? "bottom" : "top",
+    factionFx: FACTION_FX_LEVELS.includes(stored?.factionFx as FactionFxLevel)
+      ? (stored?.factionFx as FactionFxLevel)
+      : "full",
     // Old defaults saved in the browser (4 s, 5 s) -> the new default 20 s (RULES.md 54.11,
     // user decision 2026-11-27).
     ...(stored?.reactionWindowSeconds === 4 || stored?.reactionWindowSeconds === 5
@@ -771,6 +776,12 @@ export type Settings = {
    * to wyłącznie przyspieszenie przejść dla dewelopera.
    */
   adminFastMode: boolean;
+  /*
+   * Faction signature animations (RULES.md 64.5, this browser only): `full` plays every
+   * signature as designed, `short` plays the bigger ones as quick marks without dimming
+   * the board, `off` skips them. Hero scenes are not affected.
+   */
+  factionFx: FactionFxLevel;
   /*
    * Moduły wariantów gry (fanowskie talie, erraty, własne komponenty) z
    * `assets/config/variants.json` - id modułów. Czytane przy tworzeniu NOWEJ gry

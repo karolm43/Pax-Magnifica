@@ -7,6 +7,7 @@ import { HEX_PATH, TILE_HEIGHT, TILE_WIDTH } from "@/entities/geometry/tilePosit
 import { resolvePrimaryRgb } from "@/entities/lookup/colors";
 import { Unit } from "@/shared/ui/Unit";
 import { playBattleSound, preloadBattleSounds } from "@/domains/battle/battleSound";
+import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 import {
   fxTargets,
   neighborTiles,
@@ -49,7 +50,7 @@ function useQuake(
   useEffect(() => {
     const board = ref.current?.parentElement;
     if (!board || !quake?.length || typeof board.animate !== "function") return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (prefersReducedMotion()) return;
     const shakes = quake.map(({ at, px, ms }) => {
       // Stała sekwencja drgań (bez losowania - ten sam obraz u wszystkich), wygasająca.
       const frames = Array.from({ length: 11 }, (_, k) => {

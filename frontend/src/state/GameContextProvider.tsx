@@ -23,6 +23,7 @@ import { storeFactionImagesForGame } from "@/entities/game/factionImageCache";
 import { useLiveMoveReplay } from "@/state/useLiveMoveReplay";
 import { livePositions } from "@/state/liveMoveReplay";
 import { useBoardTurns } from "@/domains/map/useBoardTurns";
+import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 
 const MAX_CACHED_MAP_PREVIEWS = 16;
 
@@ -361,8 +362,7 @@ export function GameContextProvider({ children, gameId }: Props) {
     if (!replayActive) return;
     const runMs = replayRunDuration(mapReplayPlan, {
       adminFastMode,
-      reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)")
-        .matches,
+      reducedMotion: prefersReducedMotion(),
     });
     if (runMs === 0) {
       stopAnyReplay();
