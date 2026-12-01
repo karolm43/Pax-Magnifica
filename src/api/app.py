@@ -380,6 +380,10 @@ def create_app(
         bug_reports_dir=bug_reports_dir,
     )
     app.state.ctx = ctx
+    # Zmiana miejsc (obrót linku, kick, nowe lobby, start gry, wczytanie zapisu) unieważnia
+    # tożsamości otwartych socketów; ``revalidate`` zamyka je 4401 (RULES.md 44.2).
+    manager.set_resolver(seats.resolve)
+    seats.on_change = manager.mark_stale
     # Zgodność ze starszymi testami/diagnostyką odwołującymi się do app.state.*.
     app.state.service = service
     app.state.manager = manager
@@ -437,15 +441,29 @@ def create_app(
     app.include_router(bug_report.router)
     app.include_router(audio.router)
 
+    # Rewalidacja socketów po zmianie rejestru miejsc (RULES.md 44.2). Ten middleware jest
+    # dodany jako ostatni, więc działa już PO zapisaniu tokenów przez route — obrócony link,
+    # wyrzucony członek i wczytany zapis zamykają stare sockety kodem 4401.
+    @app.middleware("http")
+    async def _revalidate_sockets(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        response = await call_next(request)
+        await manager.revalidate_if_stale()
+        return response
+
     @app.websocket("/ws")
     async def ws_state(websocket: WebSocket) -> None:
         # Gra sieciowa: token w ``?token=`` (przeglądarka nie ustawi nagłówka WebSocketu).
+        token = websocket.query_params.get(TOKEN_QUERY)
         local = _is_local(websocket.headers.get("x-forwarded-for"), websocket.client)
-        identity = seats.resolve(websocket.query_params.get(TOKEN_QUERY), local=local)
+        identity = seats.resolve(token, local=local)
         if identity is None:
             await websocket.close(code=4401)
             return
-        await manager.connect(websocket, identity)
+        await manager.connect(
+            websocket, identity, token=token if identity.network else None, local=local
+        )
         try:
             await websocket.send_json(service.envelope(identity).model_dump(mode="json"))
             while True:

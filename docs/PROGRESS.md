@@ -38,6 +38,20 @@ Older, completed blocks (Phase 1 → B17 Nekro, 2026-11-28) are in `PROGRESS_ARC
 > Full history of completed blocks with details: `PROGRESS_ARCHIWUM.md`.
 
 
+## WebSocket identities are revalidated when seats change (2026-12-01)
+
+- `ConnectionManager` stores the seat token and origin of every socket and re-resolves it after
+  any `SeatRegistry` change (`seats.on_change` → `mark_stale`). A token that no longer resolves
+  closes the socket with **4401 before the next payload**: `revalidate_if_stale` runs at the
+  start of both broadcasts and in an outermost HTTP middleware (covers changes with no broadcast,
+  e.g. a rotation).
+- Rotating a link, kicking a member, a new lobby, starting a game and loading a save no longer
+  keep feeding a kicked or outdated client that seat's own projection (hand, secret objectives).
+  A seat that merely moves keeps the socket and receives the new projection.
+- Tests: `tests/test_ws_revalidate.py` (rotate, kick, stale-before-broadcast, seat moved, local
+  mode survives, end-to-end rotation over `/ws`).
+
+
 ## Action gate: production and movement respect the step and open windows (2026-12-01)
 
 - **One temporal gate** (`core/timing.py`): `require_no_open_window` + `require_ready_for_action`

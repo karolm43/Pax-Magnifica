@@ -89,6 +89,8 @@ class SeatRegistry:
     ) -> None:
         """``saved`` = JSON z ``to_json`` (wznowienie); jawny ``host_token`` ma pierwszeństwo."""
         self._persist = persist
+        self.on_change: Callable[[], None] | None = None
+        """Wołane po każdym ``_save`` (app ustawia tu ``manager.mark_stale``, RULES.md 44.2)."""
         # Token runnera bota: tylko w pamięci procesu, nigdy nie wysyłany ani zapisywany.
         self.bot_token = _new_token()
         self._explicit_network = network
@@ -138,6 +140,8 @@ class SeatRegistry:
     def _save(self) -> None:
         if self._persist is not None:
             self._persist(self.to_json())
+        if self.on_change is not None:
+            self.on_change()
 
     # --- Odczyt tożsamości -------------------------------------------------------------
 
