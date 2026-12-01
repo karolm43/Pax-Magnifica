@@ -142,7 +142,7 @@ Rows marked "?" need a look before deciding.
 | `873d431b` | F2a | in-battle layer (`battle/BattleSignatureFx` + `battleSignatureStore.ts`, mounted in `BattleOverlay`), `abilities:ambush`, `abilities:munitions`, `technologies:exo2`, `units:jolnar_flagship` |
 | `a40b0b95` | F2b | four more battle marks (`singularity`, `devourmaw`, `rewind`, `raid`), `abilities:technological_singularity`, `abilities:devour`, `leaders:nomadagentthundarian`, `abilities:raid_formation` |
 | `ca4156b2` | F3a | map marks `foresight`, `mitosis`, `reclamation` (`HeroFxMarks`), `abilities:foresight`, `abilities:mitosis`, `abilities:reclamation` |
-| _(see `git log`)_ | F3b | `breakthroughs:saarbt` (map mark `deorbit`), `technologies:ds` (battle mark `splicer`) |
+| `c2a51916` | F3b | `breakthroughs:saarbt` (map mark `deorbit`), `technologies:ds` (battle mark `splicer`) |
 
 19 of 33 factions have a signature; the rest of the game already had its own animations and did not
 change. Every block that touches the backend needs a **server restart** (state lives in memory).
