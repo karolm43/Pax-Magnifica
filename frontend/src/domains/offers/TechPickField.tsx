@@ -118,7 +118,11 @@ export function TechPickField({
     .filter(([optionId]) => !picked.includes(optionId))
     .map(([, techId]) => techId);
   const allowedKey = allowed.join(",");
-  const ownedKey = (me?.techs ?? []).join(",");
+  // Picks made in this window show as owned (checked) in the tree while it stays open.
+  const pickedTechs = pickedOptions
+    .map((o) => classified.targets.get(o.id))
+    .filter((t): t is string => t != null);
+  const ownedKey = [...(me?.techs ?? []), ...pickedTechs].join(",");
   const options = useMemo(
     () => pickTreeOptions(allowedKey ? allowedKey.split(",") : [], ownedKey ? ownedKey.split(",") : []),
     [allowedKey, ownedKey],
@@ -129,7 +133,11 @@ export function TechPickField({
     if (!optionId) return;
     if (!multi) onChange(optionId);
     else if (input.max === 1) onChange([optionId]);
-    else if (picked.length < input.max) onChange([...picked, optionId]);
+    else if (picked.length < input.max) {
+      onChange([...picked, optionId]);
+      // Several technologies (The Tribunii: 2): the same window stays open until all are picked.
+      if (picked.length + 1 < input.max) return;
+    }
     setOpen(false);
   };
   const drop = (option: ActionCardOption) =>
@@ -196,13 +204,20 @@ export function TechPickField({
       {open && (
         <TechnologyOverlay
           options={options}
+          stage={String(picked.length)}
           title={input.label}
-          subtitle={input.hint || "Pick a highlighted technology."}
+          subtitle={
+            multi && input.max > 1
+              ? `Pick ${input.max} technologies · ${picked.length} of ${input.max} picked${
+                  input.hint ? ` · ${input.hint}` : ""
+                }`
+              : input.hint || "Pick a highlighted technology."
+          }
           playerRgb={rgb ? `${rgb.red} ${rgb.green} ${rgb.blue}` : "110 168 255"}
           playerName={me?.flexibleDisplayName || me?.faction || ""}
           faction={me?.faction}
           busy={false}
-          declineLabel="Close"
+          declineLabel={multi && picked.length > 0 ? "Done" : "Close"}
           onDecline={() => setOpen(false)}
           onResearch={(payload) => take(payload.tech)}
         />

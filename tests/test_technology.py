@@ -172,6 +172,39 @@ def test_card_primary_free_then_paid_second(registry: StaticDataRegistry) -> Non
     assert state.pending_window is not None  # secondary otwarte
 
 
+def test_card_primary_both_in_one_window(registry: StaticDataRegistry) -> None:
+    """The free step carries the paid research as ``second`` (one window, one request)."""
+    tier0 = _first(registry, "BIOTIC", 0)
+    tier1 = _first(registry, "BIOTIC", 1)
+    state = strategic_action.play_strategy_card(_state(registry, [], []), registry, "p1", 7)
+    prompt = strategic_action.step_options(state, registry, "p1")
+    assert prompt is not None and prompt["options"]["second"]["cost"] == 6
+    with pytest.raises(ValueError, match="at least 6"):
+        strategic_action.submit_primary_step(
+            state, registry, "p1",
+            {"tech": tier0, "second": {"tech": tier1, "trade_goods": 5}},
+        )
+    state = strategic_action.submit_primary_step(
+        state, registry, "p1", {"tech": tier0, "second": {"tech": tier1, "trade_goods": 6}}
+    )
+    p1 = state.players["p1"]
+    assert {tier0, tier1} <= set(p1.technologies) and p1.trade_goods == 4
+    assert state.pending_strategy is None and state.pending_window is not None
+    # Declining the second in the same window also finishes the primary.
+    state = strategic_action.play_strategy_card(_state(registry, [], []), registry, "p1", 7)
+    state = strategic_action.submit_primary_step(
+        state, registry, "p1", {"tech": tier0, "second": {"tech": None}}
+    )
+    assert state.pending_strategy is None
+    assert state.players["p1"].technologies == [tier0]
+    # "Don't research" declines both at once.
+    state = strategic_action.play_strategy_card(_state(registry, [], []), registry, "p1", 7)
+    state = strategic_action.submit_primary_step(
+        state, registry, "p1", {"tech": None, "second": {"tech": None}}
+    )
+    assert state.pending_strategy is None and state.players["p1"].technologies == []
+
+
 def test_card_primary_both_optional(registry: StaticDataRegistry) -> None:
     state = strategic_action.play_strategy_card(_state(registry, [], []), registry, "p1", 7)
     state = strategic_action.submit_primary_step(state, registry, "p1", {"tech": None})
@@ -210,6 +243,20 @@ def test_card_secondary_costs_token_and_four(registry: StaticDataRegistry) -> No
     )
     p2 = state.players["p2"]
     assert tier0 in p2.technologies and p2.trade_goods == 6 and p2.strategic_cc == 1
+
+
+def test_card_secondary_blocked_without_four_resources(registry: StaticDataRegistry) -> None:
+    """Follow the player cannot pay 4 resources for is flagged (UI disables "Follow")."""
+    state = strategic_action.play_strategy_card(_state(registry, [], []), registry, "p1", 7)
+    state = strategic_action.submit_primary_step(state, registry, "p1", {"tech": None})
+    state = strategic_action.submit_primary_step(state, registry, "p1", {"tech": None})
+    state.players["p2"].trade_goods = 3
+    prompt = strategic_action.step_options(state, registry, "p2")
+    assert prompt is not None and prompt["kind"] == "secondary"
+    assert "need 4 resources" in prompt["options"]["follow_blocked"]
+    state.players["p2"].trade_goods = 4
+    prompt = strategic_action.step_options(state, registry, "p2")
+    assert prompt is not None and prompt["options"]["follow_blocked"] is None
 
 
 # --- Synergia przełomu (R_synergy) -----------------------------------------------------------

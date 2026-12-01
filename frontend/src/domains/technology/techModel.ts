@@ -201,10 +201,19 @@ export function compoundChoices(
 }
 
 /**
- * Brilliant: opcje drugiego badania po pierwszym (lokalnie) - pierwsza technologia jako
- * posiadana, jej kolor liczy się do prerekwizytów. Backend i tak waliduje całość.
+ * Options of the second research after the first one (computed locally - Technology primary and
+ * Brilliant pick both in one window): the first technology counts as owned (its colour helps the
+ * prerequisites), and whatever the first research exhausted (`spent`: specialty planets, paying
+ * planets, AIDA, relics, grants) is no longer offered. The engine still validates everything.
  */
-export function afterFirstResearch(second: ResearchOptions, firstId: string): ResearchOptions {
+export function afterFirstResearch(
+  second: ResearchOptions,
+  firstId: string,
+  spent: { skips?: string[]; planets?: string[] } = {},
+): ResearchOptions {
+  const gone = new Set([...(spent.skips ?? []), ...(spent.planets ?? [])]);
+  const keep = <V,>(record: Record<string, V>) =>
+    Object.fromEntries(Object.entries(record).filter(([id]) => !gone.has(id)));
   const first = second.tree.find((r) => r.id === firstId);
   const color = first?.color ?? null;
   const tree = second.tree.map((r) => {
@@ -220,7 +229,19 @@ export function afterFirstResearch(second: ResearchOptions, firstId: string): Re
   const ownedColors = color
     ? { ...second.ownedColors, [color]: (second.ownedColors[color] ?? 0) + 1 }
     : second.ownedColors;
-  return { ...second, tree, ownedColors };
+  return {
+    ...second,
+    tree,
+    ownedColors,
+    planets: keep(second.planets),
+    specialties: keep(second.specialties),
+    specialtyOptions: keep(second.specialtyOptions),
+    compoundPlanets: keep(second.compoundPlanets),
+    aida: second.aida && !(spent.skips ?? []).includes(AIDA_SKIP),
+    relicSkips: second.relicSkips.filter((s) => !gone.has(s)),
+    grantSkips: second.grantSkips.filter((s) => !gone.has(s.value)),
+    researched: [...second.researched, firstId],
+  };
 }
 
 /** Liczba symboli prerekwizytów = „poziom" w kolumnie (0..3). */

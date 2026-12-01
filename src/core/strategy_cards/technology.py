@@ -31,6 +31,13 @@ SECONDARY_COST = 4  # secondary: „one command token … and four resources"
 
 STEP_FREE = "research"
 STEP_PAID = "research_paid"
+_SECOND_DONE = "second_done"  # draft: the paid research came with the free one (one window)
+
+
+def _next_step(step: str, draft: Draft) -> str | None:
+    if step == STEP_FREE and not draft.get(_SECOND_DONE):
+        return STEP_PAID
+    return None
 
 
 def _research_with_cost(
@@ -71,11 +78,18 @@ def _on_step(
     payload: dict[str, Any],
 ) -> None:
     if step == STEP_FREE:
+        second = payload.get("second")
         if payload.get("tech") is None:
             draft["researched"] = []  # „can research" - wolno zrezygnować
             technology.consume_research_grants(state, owner_id)
+            if isinstance(second, dict) and second.get("tech") is None:
+                draft[_SECOND_DONE] = True  # "Don't research" in the one window: both declined
             return
         draft["researched"] = [_research_with_cost(state, ctx, owner_id, payload, 0)]
+        if isinstance(second, dict):
+            # Both researches chosen in one window: the paid step resolves right here.
+            draft[_SECOND_DONE] = True
+            _on_step(state, ctx, owner_id, STEP_PAID, draft, second)
     elif step == STEP_PAID:
         if payload.get("tech") is None:
             technology.consume_research_grants(state, owner_id)
@@ -238,16 +252,39 @@ def _options(
     cost = {STEP_FREE: 0, STEP_PAID: SECOND_RESEARCH_COST}.get(step or "", default)
     result = research_options(state, ctx, player_id, cost)
     result["researched"] = list(draft.get("researched", []))
-    if brilliant:
-        # Brilliant: secondary jak primary - druga technologia za 6 zasobów w tym samym oknie.
-        result["as_primary"] = True
+    if brilliant or step == STEP_FREE:
+        # The second technology for 6 resources is chosen in the same window (primary, and
+        # Brilliant: secondary as primary); the free step accepts it as ``second``.
+        result["as_primary"] = brilliant
         result["second_cost"] = SECOND_RESEARCH_COST
         result["second"] = research_options(state, ctx, player_id, SECOND_RESEARCH_COST)
+    elif step is None:
+        # Secondary: "follow" the player cannot pay for is a dead end (RULES.md 49.2).
+        result["follow_blocked"] = _follow_blocked(state, player_id, result)
     return result
+
+
+def _follow_blocked(state: GameState, player_id: str, view: dict[str, Any]) -> str | None:
+    """Why the secondary cannot be paid (None = it can): the cost after discounts (Doctor
+    Sucaban, Minister of Sciences) against ready planets' resources, spendable trade goods and
+    "-1 resource" holders (Aello). A planet paying with its specialty (Specialist Compounds)
+    covers any cost. A UI hint - the payment itself still validates."""
+    cost = int(view["cost"])
+    if cost <= 0 or view["compound_planets"]:
+        return None
+    available = (
+        sum(view["planets"].values())
+        + economy.affordable_trade_goods(state, player_id) * int(view["trade_good_value"])
+        + len(view["cost_discounts"])
+    )
+    if available >= cost:
+        return None
+    return f"You need {cost} resources to follow Technology (you have {available})."
 
 
 SPEC = CardSpec(
     primary_steps=(STEP_FREE, STEP_PAID),
+    next_step=_next_step,
     on_step=_on_step,
     secondary=_secondary,
     secondary_costs_token=True,

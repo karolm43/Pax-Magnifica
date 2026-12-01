@@ -1911,6 +1911,12 @@
   animation: resultIn 0.18s ease-out both;
 }
 
+/* Scaled down (no room beside the fleet) from the top-left corner the placement measured. */
+.unitHoverCard {
+  width: max-content;
+  transform-origin: top left;
+}
+
 /* ---- WAR SUN: słoneczny ogień ----
    Kula żaru z długim warkoczem, ładowanie przed strzałem (narastający żar u wylotu)
    i pożoga na celu z pierścieniem fali. */

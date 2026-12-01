@@ -124,6 +124,21 @@ describe("techModel", () => {
     expect(after.tree.find((r) => r.id === "first")?.status).toBe("owned");
     expect(after.tree.find((r) => r.id === "next")?.status).toBe("available");
     expect(after.ownedColors.BIOTIC).toBe(1);
+    expect(after.researched).toEqual(["first"]);
+  });
+
+  it("the second research does not offer what the first one exhausted", () => {
+    const second = options({
+      cost: 6,
+      tree: [row({ id: "first", color: "BIOTIC" })],
+      planets: { skip: 2, paid: 3, free: 4 },
+      specialties: { skip: ["BIOTIC"], other: ["WARFARE"] },
+      aida: true,
+    });
+    const after = afterFirstResearch(second, "first", { skips: ["skip", "aida"], planets: ["paid"] });
+    expect(after.planets).toEqual({ free: 4 });
+    expect(Object.keys(after.specialties)).toEqual(["other"]);
+    expect(after.aida).toBe(false);
   });
 });
 

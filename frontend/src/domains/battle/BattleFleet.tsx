@@ -6,9 +6,8 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { createPortal } from "react-dom";
 import { useGameData } from "@/state/useGameContext";
-import { UnitDetailsCard } from "@/domains/cards/components/UnitDetailsCard";
+import { BattleUnitHover } from "./BattleUnitHover";
 import { lookupUnit } from "@/entities/lookup/units";
 import { protoWarSunLevel } from "./protoWarSun";
 import { playBattleSound, preloadBattleSounds } from "./battleSound";
@@ -843,20 +842,31 @@ export function BattleFleet({
     const data = lookupUnit(asyncId, side.faction, player);
     return data?.faction ? { kind: "faction", name } : null;
   };
-  // Karta opisu jednostki przy najechaniu (ten sam UnitDetailsCard co na planszy). Portal do
-  // body: pole bitwy drży przy salwach (`translate`), co psułoby pozycję `fixed` w środku.
+  // Unit description card on hover - beside the fleet panel, never over its ships
+  // (`BattleUnitHover`).
+  const fleetRef = useRef<HTMLElement>(null);
   const [hover, setHover] = useState<{
     ship: ShipEntity;
     rect: DOMRect;
+    panel: DOMRect;
   } | null>(null);
   const onHover = (ship: ShipEntity | null, el?: HTMLElement) =>
-    setHover(ship && el ? { ship, rect: el.getBoundingClientRect() } : null);
+    setHover(
+      ship && el
+        ? {
+            ship,
+            rect: el.getBoundingClientRect(),
+            panel: (fleetRef.current ?? el).getBoundingClientRect(),
+          }
+        : null,
+    );
   const hoverUnitId = hover
     ? lookupUnit(hover.ship.asyncId, side.faction, player)?.id
     : undefined;
   const hpRatio = maxHp > 0 ? Math.max(0, side.hp / maxHp) : 0;
   return (
     <section
+      ref={fleetRef}
       className={styles.fleet}
       data-align={align}
       data-assigning={assigning || undefined}
@@ -973,29 +983,15 @@ export function BattleFleet({
         })}
       </div>
 
-      {hover &&
-        hoverUnitId &&
-        createPortal(
-          <div
-            className={styles.unitHover}
-            style={{
-              left:
-                align === "left" ? hover.rect.right + 14 : hover.rect.left - 14,
-              top: Math.max(
-                12,
-                Math.min(
-                  hover.rect.top + hover.rect.height / 2 - 190,
-                  window.innerHeight - 400,
-                ),
-              ),
-              transform: align === "left" ? undefined : "translateX(-100%)",
-            }}
-            role="tooltip"
-          >
-            <UnitDetailsCard unitId={hoverUnitId} color={player?.color} />
-          </div>,
-          document.body,
-        )}
+      {hover && hoverUnitId && (
+        <BattleUnitHover
+          unitId={hoverUnitId}
+          color={player?.color}
+          anchor={hover.rect}
+          avoid={hover.panel}
+          side={align}
+        />
+      )}
 
       <table className={styles.roster}>
         <thead>

@@ -1126,3 +1126,27 @@ tile *positions* instead — visible behaviour is unchanged, `boardTurns` is alw
 - QA: `ruff` (src, tests) + `mypy` on the touched modules, full `pytest -n auto --ignore=tests/engine`
   (6045 passed, 112 skipped), `tsc`, eslint, full `vitest --run` (184 files / 1086 tests),
   `npm run build`. No visual check in a live game yet. The new notes need a server restart.
+
+## Research in one window, Technology follow gate, battle hover card beside the fleet (2026-12-01, RULES.md 49.2)
+
+- **Technology primary in one window**: the free and the paid (6 resources) research are picked
+  in the same `TechnologyOverlay` (no close / "Loading..." / reopen between them) and go in one
+  request: the free step accepts `second` (`{tech: null}` = decline; "Don't research" declines
+  both), `CardSpec.next_step` skips `research_paid` then. The old two-request flow still works
+  (bots). Brilliant uses the same `TwoResearchOverlay`. `TechnologyOverlay` got a `stage` prop
+  (resets the selection without remounting); `afterFirstResearch` drops what the first research
+  exhausted (specialty / paying planets, AIDA, relics, grants) and lists it as researched.
+- **Multi technology picks** (`TechPickField`, The Tribunii: 2): the tree window stays open until
+  all are picked; picks show as owned, the subtitle counts them, "Done" closes early.
+- **Technology follow gate**: secondary options carry `follow_blocked` when the cost after
+  discounts cannot be paid (ready resources + spendable TG + Aello holders, Specialist Compounds
+  pays anything) - "Follow" is disabled with the reason, as for Leadership (R49.md 49.2).
+- **Battle hover card**: `BattleUnitHover` + pure `hoverPlacement.placeHoverCard` put the unit
+  card beside the hovered fleet's panel (outer side, inner side, below, above) and scale it down
+  (min 0.5) when nothing fits, so it never covers the ships being clicked.
+- Tests: `test_technology.py` (one-window primary, decline both, follow gate),
+  `hoverPlacement.test.ts`, `techModel.test.ts` (spent planets).
+- QA: ruff + mypy on touched modules, `pytest -n auto --ignore=tests/engine` (6048 passed; 1
+  failure in the untracked `tests/factions/test_scratch_benediction.py`, not part of this block),
+  `tsc`, eslint on changed files, vitest (battle, technology, strategy, offers). Skipped:
+  `tests/engine`, `npm run build`, live visual check. Backend change needs a server restart.

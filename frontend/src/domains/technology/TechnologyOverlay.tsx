@@ -72,6 +72,11 @@ export type TechnologyOverlayProps = {
   onDecline?: () => void;
   onBack?: () => void;
   onResearch: (payload: ResearchPayload) => void;
+  /**
+   * Stage of a multi-pick in the SAME window (first / second research, picked count): when it
+   * changes, the selection and payment reset while the window stays open (no close-and-reopen).
+   */
+  stage?: string;
 };
 
 export type ResearchPayload = {
@@ -213,6 +218,19 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
     planets: string[];
     tradeGoods: number;
   } | null>(null);
+  // A new stage in the same window: start from a clean selection (React "reset on prop change").
+  const [stage, setStage] = useState(props.stage);
+  if (stage !== props.stage) {
+    setStage(props.stage);
+    setSelectedId(null);
+    setSkips([]);
+    setPayment(null);
+    setCompound(null);
+    setUseCommodities(false);
+    setDiscounts([]);
+    setPaidCard(null);
+    setPaidPayment(null);
+  }
 
   const grid = useMemo(() => layoutColumns(options.tree), [options.tree]);
   const upgrades = useMemo(() => unitUpgrades(options.tree), [options.tree]);
