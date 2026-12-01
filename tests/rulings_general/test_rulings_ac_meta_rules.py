@@ -598,8 +598,10 @@ def test_puppets_player_stays_passed_and_does_not_pass_again(registry: StaticDat
     state = _puppets(registry)
     assert state.players["p3"].passed  # still passed during the action
     assert action_budget.actions_left(state, "p3") == 1
-    with pytest.raises(ValueError, match="cannot pass"):
-        turn_flow.pass_turn(state, "p3")
+    # User decision 2026-12-01 (RULES.md 31.2): passing may replace the extra action, but it
+    # never records a second pass (pass_turn returns a new state; `state` stays untouched).
+    passed = turn_flow.pass_turn(state, "p3")
+    assert passed.players["p3"].passed
     with pytest.raises(ValueError, match="must take an action"):
         turn_flow.end_turn(state, "p3")  # "Perform 1 action"
     state.players["p1"].passed = state.players["p2"].passed = True
