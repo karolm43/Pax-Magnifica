@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from src.core import production
-from src.core.game_state import GameState, Phase, PlayerState, SystemState
+from src.core.game_state import GameState, Phase, PlayerState, SystemState, TacticalStep
 from src.core.hex_grid import HexGrid
 from src.core.production import ProductionOrder
 from src.core.registry import StaticDataRegistry
@@ -31,6 +31,7 @@ def _state_with_dock_on_jord(
         phase=Phase.ACTION,
         active_player_id="p1",
         active_system="000",
+        tactical_step=TacticalStep.PRODUCTION,
         players={
             "p1": PlayerState(
                 player_id="p1",

@@ -38,6 +38,30 @@ Older, completed blocks (Phase 1 → B17 Nekro, 2026-11-28) are in `PROGRESS_ARC
 > Full history of completed blocks with details: `PROGRESS_ARCHIWUM.md`.
 
 
+## Action gate: production and movement respect the step and open windows (2026-12-01)
+
+- **One temporal gate** (`core/timing.py`): `require_no_open_window` + `require_ready_for_action`
+  (limit window, open timing window, card held for reactions, unresolved strategy primary,
+  reaction pause — RULES.md 29.2, 42.1, 54.10) and `require_tactical_step`. `activate_system`
+  already did three of these checks by hand; it now calls the shared gate (adds limit windows
+  and the reaction pause).
+- **`production.produce` was legal in every tactical step**, including Space Cannon and Space
+  Combat and while a reaction window was open. It now refuses anything but the `PRODUCTION`
+  step (RULES.md 33.2). Production that carries a `production_grant` (action card, technology,
+  agenda, strategy secondary) has its own window and stays exempt.
+- **`movement.move_fleet`** is refused outside the `MOVEMENT` step and while the table waits on
+  a window/pause (RULES.md 29.2, 38). Card-driven moves (`core/direct_move.py`) do not use it.
+- Tests: `tests/test_action_gate.py` (production per step, window, held card, reaction pause;
+  movement per step and with an open window; the shared gate). `tests/test_production.py`
+  fixture now runs in the real `PRODUCTION` step; Saar's Chaos Mapping test declines the
+  "after you activate" window before moving.
+- QA: `pytest -n auto --ignore=tests/engine` → 5,273 passed. Four failures remain and are not
+  from this block: `test_deploy_cannot_place_in_scar` and `test_hero_board_fx_guard`
+  (`redcreusshero`) are red on `a842916c`; `test_wait_reasons` and the Keleres bot-voting test
+  follow the uncommitted engine WIP (`fuzz.check_invariants(round_trip=…)`,
+  `legal._agenda_phase(s, ctx, pid)`).
+
+
 ## Audit fixes: rulings CLI, English coverage report, httpx2 (2026-11-30)
 
 - `uv run python -m tests.rulings` no longer crashes with a raw `KeyError` on unknown input: `--help`/no args

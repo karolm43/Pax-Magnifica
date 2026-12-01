@@ -29,7 +29,7 @@ from src.core import (
 from src.core.combat import player_variant, resolve_unit_variant
 from src.core.dice import DIE_SIDES, next_rng, record_table_roll
 from src.core.game_events import GameEvent, Moment
-from src.core.game_state import GameState, MoveLoss, SystemState
+from src.core.game_state import GameState, MoveLoss, SystemState, TacticalStep
 from src.core.hex_grid import HexGrid
 from src.core.movement_paths import (
     _GRAVITY_RIFT,
@@ -827,6 +827,10 @@ def move_fleet(
         cargo_items = [c for c in cargo if c.count > 0]
     if not ships and not cargo_items:
         raise ValueError("Nothing to move (no ships and no cargo).")
+
+    # Stół musi na nas czekać, a ruch należy do kroku MOVEMENT akcji taktycznej (RULES.md 29.2, 38).
+    timing.require_ready_for_action(state)
+    timing.require_tactical_step(state, TacticalStep.MOVEMENT, what="A movement")
 
     active = state.active_system
     if active is None:

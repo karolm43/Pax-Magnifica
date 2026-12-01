@@ -28,6 +28,7 @@ from src.core import (
     objective_events,
     production,
     rules_hooks,
+    timing,
     triggers,
 )
 from src.core.battle import space_combat_required, start_combat
@@ -115,15 +116,7 @@ def activate_system(
             raise ValueError(
                 "A tactical action can only be performed during the action phase."
             )
-        if state.pending_window is not None or state.held_play is not None:
-            raise ValueError(
-                "Cannot activate a system while a timing window is open - resolve it first."
-            )
-        if state.pending_strategy is not None:
-            raise ValueError(
-                "Finish resolving the strategy card's primary ability before activating "
-                "a system."
-            )
+        timing.require_ready_for_action(state)
 
     # R: nie można aktywować systemu z własnym żetonem dowodzenia - chyba że hook na to pozwala
     # (Il Na Viroset, RULES.md 62.23: oba żetony wracają do rezerwy, tura się kończy).

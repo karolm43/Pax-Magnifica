@@ -526,6 +526,11 @@ def test_chaos_mapping_w_turze_pasu_i_ruch_po_produkcji(registry: StaticDataRegi
     state = _state()
     state.systems[HOME].space_units["p1"]["cruiser"] = 1  # jednostka z Chaos Mapping
     after = _activate(state, registry, PLAIN)
+    # Aktywacja otwiera okno „after you activate" (Captain Mendosa, RULES.md 29.2) — gracz
+    # pasuje, zanim ruszy statki; bez tego ruch byłby poza kolejnością okien.
+    for offer in list(after.pending_offers):
+        after = triggers.decline_offer(after, offer.player_id, offer.id)
+    assert after.pending_window is None
     moved = movement.move_fleet(after, grid_from_state(after, registry), registry, HOME,
                                 {"cruiser": 1}, {}, "p1")
     assert moved.systems[PLAIN].space_units["p1"] == {"cruiser": 1}

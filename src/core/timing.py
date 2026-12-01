@@ -14,7 +14,7 @@ inicjator domyślnie pomijany. ``build_response_queue`` wylicza tę kolejność 
 
 from __future__ import annotations
 
-from src.core.game_state import GameState, TimingWindow, WindowType
+from src.core.game_state import GameState, TacticalStep, TimingWindow, WindowType
 
 
 def build_response_queue(
@@ -149,6 +149,63 @@ def require_no_reaction_pause(state: GameState) -> None:
             f"Players may react now ({pause.label}) - wait until the reaction window "
             f"closes ({pause.seconds:g} s)."
         )
+
+
+def require_no_open_window(state: GameState) -> None:
+    """Brama czasowa: żadna inna akcja, dopóki stół na kogoś czeka (RULES.md 29.2, 31.7, 53.5).
+
+    Zakrywa otwarte okno reakcji (np. „when a system is activated"), kartę czekającą na
+    Sabotage (``held_play``) i nierozstrzygnięte primary karty strategii (``pending_strategy``).
+
+    Raises:
+        ValueError: Gdy któreś z tych oczekiwań jest otwarte.
+    """
+    if state.pending_window is not None:
+        raise ValueError("A timing window is open - resolve it before any other action.")
+    if state.held_play is not None:
+        raise ValueError(
+            "A timing window is open - a played card is waiting for reactions; "
+            "resolve it before any other action."
+        )
+    if state.pending_strategy is not None:
+        raise ValueError(
+            "Finish resolving the strategy card's primary ability before any other action."
+        )
+
+
+def require_ready_for_action(state: GameState) -> None:
+    """Brama czasowa każdej zwykłej akcji gracza (RULES.md 29.2, 42.1, 54.10).
+
+    Nadwyżka puli floty / pojemności, otwarte okno, karta czekająca na reakcje, nierozstrzygnięte
+    primary karty strategii i pauza reakcji — dopóki któreś trwa, żadna zwykła akcja nie jest
+    legalna. Jedna funkcja dla produkcji, ruchu i aktywacji systemu (RULES.md 43.1a).
+    """
+    require_no_limit_window(state)
+    require_no_open_window(state)
+    require_no_reaction_pause(state)
+
+
+def require_tactical_step(state: GameState, step: TacticalStep, *, what: str) -> None:
+    """Brama kroku akcji taktycznej: ``what`` wolno wykonać tylko w kroku ``step``.
+
+    ``tactical_step is None`` = brak maszyny kroków (grant poza akcją, stan z God-Mode) — wtedy
+    nic nie sprawdzamy. Żywa aktywacja zawsze ustawia krok, więc prawdziwa akcja jest chroniona
+    (RULES.md 33.2: produkcja dopiero po inwazji; RULES.md 38: ruch tylko w kroku ruchu).
+
+    Raises:
+        ValueError: Gdy akcja taktyczna jest już w innym kroku.
+    """
+    current = state.tactical_step
+    if current is None or current is step:
+        return
+    raise ValueError(
+        f"{what} is only possible during the {_step_label(step)} step, not the "
+        f"{_step_label(current)} step."
+    )
+
+
+def _step_label(step: TacticalStep) -> str:
+    return step.value.replace("_", " ").lower()
 
 
 def current_responder(state: GameState) -> str | None:

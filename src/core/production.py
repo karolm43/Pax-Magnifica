@@ -35,7 +35,7 @@ from src.core import (
 )
 from src.core.combat import resolve_unit_variant
 from src.core.game_events import Duration, GameEvent, Moment
-from src.core.game_state import GameState, ProductionGrant
+from src.core.game_state import GameState, ProductionGrant, TacticalStep
 from src.core.hex_grid import HexGrid
 from src.core.payment import apply_payment, flex_spend, trade_good_value
 from src.core.planet_stats import influence_of, resources_of
@@ -1226,6 +1226,13 @@ def produce(
         ValueError: Przy złamaniu którejkolwiek reguły (stan wejściowy bez zmian).
     """
     timing.require_no_limit_window(state)  # nadwyżka puli floty najpierw (RULES.md 42.1)
+    # Produkcja z grantu (karta, technologia, agenda) ma własne okno — może trwać w oknie
+    # secondary karty strategii albo poza akcją. Zwykła produkcja należy do kroku PRODUCTION
+    # akcji taktycznej i wymaga, by stół na gracza czekał (RULES.md 29.2, 33.2).
+    if state.production_grant is None:
+        timing.require_no_open_window(state)
+        timing.require_tactical_step(state, TacticalStep.PRODUCTION, what="Production")
+    timing.require_no_reaction_pause(state)  # pauza ochronna (RULES.md 54.10)
     active = production_system(state)
     orders = [o for o in orders if o.count > 0]
     if commander_trade_good and active is not None and orders:
