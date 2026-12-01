@@ -1051,3 +1051,28 @@ tile *positions* instead — visible behaviour is unchanged, `boardTurns` is alw
 - QA: `ruff` + `mypy` on the touched modules, full `pytest -n auto --ignore=tests/engine`
   (6044 passed, 112 skipped), `tsc`, eslint, full `vitest --run` (182 files / 981 tests). The new notes
   need a server restart.
+
+## F3b faction signatures: Saar Deorbit Barrage, Creuss Dimensional Splicer (2026-12-01, RULES.md 64.5)
+
+- **Positions in the notes**: Deorbit Barrage names the system of the bombarded planet (looked up with
+  `system_of_planet` - the target is up to 2 systems from the asteroid field, not the active system);
+  Dimensional Splicer names the combat system (`combat.position`).
+- **Two recipes on the existing surfaces**: Saar (A) on the map - chunks break off the asteroid field,
+  arc across and rain onto the planet (quake, dust ring, crater); Creuss (B) in the battle window - a
+  wormhole tear opens over the field and spits the hit into the enemy fleet. Drawings in `HeroFxMarks`
+  (map) and `BattleSignatureFx` (battle); no new assets.
+- **Scope note recorded in `docs/ANIMATIONS.md`**: the planned Creuss primary (ships fading into a
+  wormhole and re-emerging) is already the generic flight for every faction - `jump` legs plus
+  `wormholeIn`/`wormholeOut` swirls in `entities/replay/flightPath` - so it needed no new work and the
+  Creuss signature is their Dimensional Splicer. Yssaril's flagship translucency is not a note-driven
+  effect: the flight path is built per move, so it needs a per-leg "foreign ships" flag and per-unit
+  opacity keyframes. It moves to **F3c**.
+- Docs: two rows in `docs/rules/R64.md` 64.5; `docs/ANIMATIONS.md` F3 split into F3a/F3b/F3c, the
+  Creuss row rewritten.
+- Tests: `test_flows_saar` asserts the note names the planet's system, `test_ghost` asserts the Splicer
+  note names the combat system; `signatureMarks.test.tsx` renders `deorbit`, and
+  `BattleSignatureFx.test.tsx` renders `splicer` (it iterates `BATTLE_MARKS`); the guard keeps the table
+  and the registry in step.
+- QA: `ruff` + `mypy` on the touched modules, full `pytest -n auto --ignore=tests/engine`
+  (6044 passed, 112 skipped), `tsc`, eslint, full `vitest --run` (182 files / 991 tests). The new notes
+  need a server restart.

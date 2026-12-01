@@ -176,6 +176,10 @@ def test_deorbit_barrage_przez_api(registry: StaticDataRegistry) -> None:
     state = flow.state()
     assert state["players"][flow.me]["trade_goods"] == 0
     assert state["players"][flow.me]["breakthrough_exhausted"]
+    # RULES.md 64.5: the note names the system of the bombarded planet.
+    notes = [n for n in state["ability_notes"]
+             if n["component"] == "breakthroughs:saarbt"]
+    assert notes and notes[-1]["position"] == flow.home
     if flow.has_offer("Deorbit Barrage: assign hits"):
         hits = sum(1 for k in flow.offer("Deorbit Barrage: assign hits")["inputs"]
                    if k["key"].startswith("hit"))

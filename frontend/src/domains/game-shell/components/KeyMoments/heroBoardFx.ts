@@ -85,7 +85,9 @@ export type FxMark =
   | "indoctrinate" // Yin Indoctrination: a white halo over rival infantry, the chevron turns Yin
   | "foresight" // Naalu Foresight: violet after-images blink out, the strategy token clicks down
   | "mitosis" // Arborec Mitosis: a spore puff, a vine curls up and an infantry sprouts
-  | "reclamation"; // Winnu Reclamation: the imperial sigil stamps Mecatol, structures rise
+  | "reclamation" // Winnu Reclamation: the imperial sigil stamps Mecatol, structures rise
+  | "deorbit"; // Saar Deorbit Barrage: asteroid chunks rain out of the field onto the planet
+
 export type HeroFxRecipe = {
   /** Przyciemnienie całej planszy (0–1). */
   dim?: number;

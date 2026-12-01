@@ -342,6 +342,42 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
       ],
     },
   },
+  // Saar - Deorbit Barrage (breakthrough ACTION: spend resources to bombard a planet near an
+  // asteroid field). Tier A: chunks break off the field, arc across and rain onto the planet.
+  "breakthroughs:saarbt": {
+    tier: "A",
+    recipe: {
+      dim: 0.24,
+      target: "token",
+      mark: "deorbit",
+      tone: "230 150 60",
+      ms: 3000,
+      quake: [{ at: 1700, px: 4, ms: 420 }],
+      area: { self: true, kinds: ["gain"] },
+      sounds: [
+        { at: 0, name: "missile", gain: 0.45, rate: 0.8 },
+        { at: 1600, name: "groundBlast", gain: 0.6, rate: 0.9 },
+        { at: 1740, name: "explosionHeavy", gain: 0.5, rate: 0.75 },
+        { at: 2100, name: "impact", gain: 0.35, rate: 0.7 },
+      ],
+    },
+  },
+  // Creuss - Dimensional Splicer (start of a space combat in a wormhole system: 1 hit). Tier B in
+  // the battle window, on the opponent's side: a wormhole tear opens and spits the hit across.
+  "technologies:ds": {
+    tier: "B",
+    recipe: {
+      battle: { anchor: "foe" },
+      mark: "splicer",
+      tone: "110 190 255",
+      ms: 1200,
+      sounds: [
+        { at: 0, name: "warSunEnter", gain: 0.3, rate: 0.6 },
+        { at: 420, name: "laser", gain: 0.4, rate: 1.5 },
+        { at: 620, name: "armorHit", gain: 0.4, rate: 1.1 },
+      ],
+    },
+  },
 };
 
 /** The recipe for a component id, or `undefined` when that component has no animation. */

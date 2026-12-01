@@ -922,7 +922,8 @@ def deorbit_barrage(
         record_table_roll(state, player_id, "deorbit_barrage", "Deorbit Barrage", results,
                           hits_on=_DEORBIT_HITS_ON, summary=f"{hits} hit(s) on {planet}.")
     ability_notes.note(state, player_id, f"breakthroughs:{BREAKTHROUGH}",
-                       f"spent {amount}, {hits} hit(s) on {planet}")
+                       f"spent {amount}, {hits} hit(s) on {planet}",
+                       position=system_of_planet(state, planet).position)
     if hits <= 0:
         return
     active_effects.add_effect(state, DEORBIT_KEY, Duration.TURN, owner=player_id,

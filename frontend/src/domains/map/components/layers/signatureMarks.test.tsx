@@ -18,7 +18,7 @@ const tile = (position: string): Tile =>
  */
 describe("faction signature marks", () => {
   it.each(["starforge", "orbitaldrop", "assimilate", "sleeper", "edict", "indoctrinate",
-    "foresight", "mitosis", "reclamation"] as const)(
+    "foresight", "mitosis", "reclamation", "deorbit"] as const)(
     "%s draws inside its system",
     (mark) => {
       const { container } = render(

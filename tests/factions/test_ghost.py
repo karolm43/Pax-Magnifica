@@ -298,6 +298,9 @@ def test_splicer_jedno_trafienie_w_wybrany_statek(registry: StaticDataRegistry) 
     target = combat.hit_targets["p2"]
     assert target["types"] == ["dreadnought"] and target["chooser"] == "p1"
     assert target["damaged"] is False
+    # RULES.md 64.5: the note names the combat system.
+    assert state.ability_notes[-1]["component"] == "technologies:ds"
+    assert state.ability_notes[-1]["position"] == LODOR
 
 
 @ruling("F_creuss/dimensional-splicer/1")

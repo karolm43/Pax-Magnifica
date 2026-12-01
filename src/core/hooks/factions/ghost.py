@@ -406,7 +406,8 @@ def dimensional_splicer(state: GameState, player_id: str, ctx: Mapping[str, Any]
         state, _opponent(combat, player_id), 1, only=[target], damaged=hurt, chooser=player_id,
         label="Dimensional Splicer",
     )
-    ability_notes.note(state, player_id, f"technologies:{SPLICER}", "1 hit")
+    ability_notes.note(state, player_id, f"technologies:{SPLICER}", "1 hit",
+                       position=combat.position)
 
 
 # ============================================================================= Wormhole Generator

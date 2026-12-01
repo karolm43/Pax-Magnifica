@@ -24,6 +24,8 @@ function vars(v: Record<string, string | number>): CSSProperties {
   return v as CSSProperties;
 }
 
+const seq = <T,>(n: number, f: (i: number) => T): T[] => Array.from({ length: n }, (_, i) => f(i));
+
 const RAIDERS = 3;
 const CASINGS = 3;
 const LANCES = 3;
@@ -233,6 +235,27 @@ function Raid() {
   );
 }
 
+function Splicer() {
+  return (
+    <>
+      <ellipse className={fx.spTear} cx="118" cy="150" rx="26" ry="78" />
+      {seq(2, (i) => (
+        <ellipse
+          key={i}
+          className={fx.spRift}
+          cx="118"
+          cy="150"
+          rx="17"
+          ry="54"
+          style={vars({ "--i": i })}
+        />
+      ))}
+      <line className={fx.spBolt} x1="142" y1="150" x2="330" y2="150" />
+      <circle className={fx.spImpact} cx="330" cy="150" r="15" />
+    </>
+  );
+}
+
 const DRAW: Record<BattleFxMark, () => React.ReactElement> = {
   ambush: Ambush,
   munitions: Munitions,
@@ -242,6 +265,7 @@ const DRAW: Record<BattleFxMark, () => React.ReactElement> = {
   devourmaw: DevourMaw,
   rewind: Rewind,
   raid: Raid,
+  splicer: Splicer,
 };
 
 /** Mark names for guards/tests: every recipe's `mark` must be here. */

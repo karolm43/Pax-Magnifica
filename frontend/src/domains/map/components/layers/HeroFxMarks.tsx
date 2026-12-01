@@ -635,8 +635,7 @@ function Mitosis() {
 
 /** Winnu — Reclamation: the golden imperial sigil stamps Mecatol Rex and a PDS and a space dock
  * rise out of the planet under a crown halo. */
-function Reclamation() {
-  return (
+function Reclamation() {  return (
     <>
       {seq(2, (i) => (
         <circle key={i} className={fx.recHalo} r={64} style={vars({ "--i": i })} />
@@ -650,6 +649,25 @@ function Reclamation() {
       <g className={fx.recDock}>
         <path d="M -54 42 L -54 20 L -43 20 L -43 33 L -23 33 L -23 20 L -12 20 L -12 42 Z" />
       </g>
+    </>
+  );
+}
+
+/** Saar — Deorbit Barrage: asteroid chunks break off the field, arc across and rain onto the
+ * planet, leaving a dust ring and a crater. */
+function Deorbit() {
+  return (
+    <>
+      {seq(4, (i) => (
+        <g key={i} className={fx.deoRock} style={vars({ "--i": i })}>
+          <line className={fx.deoTrail} x1="0" y1="-34" x2="0" y2="-12" />
+          <path d="M -10 -8 L 6 -15 L 17 -3 L 8 12 L -7 10 L -15 0 Z" />
+        </g>
+      ))}
+      <circle className={fx.deoImpact} r={28} />
+      {seq(2, (i) => (
+        <circle key={i} className={fx.deoDust} r={50} style={vars({ "--i": i })} />
+      ))}
     </>
   );
 }
@@ -711,6 +729,7 @@ const DRAW: Record<
   foresight: Foresight,
   mitosis: Mitosis,
   reclamation: Reclamation,
+  deorbit: Deorbit,
 };
 
 /** Znacznik bohatera w jednym systemie: poświata heksu + rysunek frakcji. */
