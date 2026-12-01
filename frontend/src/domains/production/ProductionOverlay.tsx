@@ -2,6 +2,7 @@ import { CommoditiesSwitch } from "@/domains/offers/CommoditiesSwitch";
 import { AutoButton } from "@/shared/ui/AutoButton/AutoButton";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import { FullscreenWindow } from "@/ds";
 import { useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -341,15 +342,13 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
     );
   };
 
-  return createPortal(
-    <div
+  return (
+    <FullscreenWindow
       className={styles.overlay}
       {...tutorialTarget("production")}
       // Okno pełnoekranowe: dok ręki zwija się do paska, a okno rezerwuje pod nim miejsce.
       data-fullscreen-overlay=""
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Production in ${systemName}`}
+      label={`Production in ${systemName}`}
       style={{ "--att-rgb": player?.rgb ?? "148 163 184" } as CSSProperties}
     >
       <div className={styles.backdrop} style={{ backgroundImage: BACKDROP }} aria-hidden="true" />
@@ -823,8 +822,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
           )}
         </div>
       </footer>
-    </div>,
-    document.body,
+    </FullscreenWindow>
   );
 }
 

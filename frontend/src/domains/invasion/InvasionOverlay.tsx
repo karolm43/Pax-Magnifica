@@ -7,6 +7,7 @@ import {
   type ExtraDicePicks,
 } from "@/shared/ui/ExtraDicePicker";
 import { createPortal } from "react-dom";
+import { FullscreenWindow } from "@/ds";
 import { useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -320,14 +321,12 @@ function InvasionWindow({ view }: { view: InvasionView }) {
   }
 
   const currentIndex = PHASES.findIndex((p) => p.key === phase);
-  return createPortal(
-    <div
+  return (
+    <FullscreenWindow
       className={styles.overlay}
       // Okno pełnoekranowe: dok ręki zwija się do paska, a okno rezerwuje pod nim miejsce.
       data-fullscreen-overlay=""
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Invasion of ${systemName ?? ""}`}
+      label={`Invasion of ${systemName ?? ""}`}
       style={{ "--att-rgb": attacker?.rgb ?? "148 163 184" } as CSSProperties}
     >
       <div
@@ -608,8 +607,7 @@ function InvasionWindow({ view }: { view: InvasionView }) {
           </button>
         </div>
       </footer>
-    </div>,
-    document.body,
+    </FullscreenWindow>
   );
 }
 

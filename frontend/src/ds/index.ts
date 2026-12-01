@@ -60,6 +60,7 @@ export {
   type TooltipProps,
   type FloatingPosition,
 } from "./overlays";
+export { FullscreenWindow, type FullscreenWindowProps } from "./FullscreenWindow";
 export { ESCAPE_PRIORITY, useEscapeLayer, type EscapeHandler } from "./escapeLayer";
 export {
   Tabs,

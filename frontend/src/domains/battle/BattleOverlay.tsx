@@ -5,6 +5,7 @@ import {
   type CSSProperties,
   } from "react";
 import { createPortal } from "react-dom";
+import { FullscreenWindow } from "@/ds";
 import { useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -439,16 +440,14 @@ function Battlefield({
       : (systemName ?? "");
 
   return (
-    <div
+    <FullscreenWindow
       className={styles.overlay}
       {...tutorialTarget("battle")}
       // Okno pełnoekranowe: dok ręki zwija się do paska, a okno rezerwuje pod nim miejsce.
       data-fullscreen-overlay=""
       data-kind={view.kind ?? undefined}
       data-nebula={view.nebula || undefined}
-      role="dialog"
-      aria-modal="true"
-      aria-label={`${view.kind === "ground" ? "Ground" : "Space"} combat: ${a.name} vs ${d.name}`}
+      label={`${view.kind === "ground" ? "Ground" : "Space"} combat: ${a.name} vs ${d.name}`}
       style={{ "--left-rgb": a.rgb, "--right-rgb": d.rgb } as CSSProperties}
     >
       {/* Miejsce na grafikę tła (assets/extra/battle_background.jpg / battle_ground.jpg)
@@ -679,7 +678,7 @@ function Battlefield({
             />
           ))}
       </div>
-    </div>
+    </FullscreenWindow>
   );
 }
 
@@ -800,13 +799,12 @@ export function BattleOverlay() {
       document.body,
     );
   }
-  return createPortal(
+  return (
     <Battlefield
       view={view}
       offersPending={offersPending}
       reactionLabel={gameState?.reactionPause?.label ?? null}
-    />,
-    document.body,
+    />
   );
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import { FullscreenWindow } from "@/ds";
 import { useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { IconArrowRight, IconCheck, IconCompass } from "@tabler/icons-react";
@@ -109,14 +110,12 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
     else void run(() => actions.resolve(option.id));
   };
 
-  return createPortal(
-    <div
+  return (
+    <FullscreenWindow
       className={styles.overlay}
       // Okno pełnoekranowe: dok ręki zwija się do paska, a okno rezerwuje pod nim miejsce.
       data-fullscreen-overlay=""
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Exploration of ${systemName ?? ""}`}
+      label={`Exploration of ${systemName ?? ""}`}
       style={{ "--att-rgb": player?.rgb ?? "148 163 184" } as CSSProperties}
     >
       <div className={styles.panel}>
@@ -305,8 +304,7 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
           </footer>
         )}
       </div>
-    </div>,
-    document.body,
+    </FullscreenWindow>
   );
 }
 

@@ -15,6 +15,7 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import { FullscreenWindow } from "@/ds";
 import { useLocation, useParams } from "react-router-dom";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
@@ -218,13 +219,8 @@ export function GameSetupOverlay() {
     );
   })();
 
-  return createPortal(
-    <div
-      className={styles.overlay}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Game setup"
-    >
+  return (
+    <FullscreenWindow className={styles.overlay} label="Game setup">
       <div className={styles.panel}>
         <header className={styles.header}>
           <p className={styles.kicker}>Game setup</p>
@@ -302,8 +298,7 @@ export function GameSetupOverlay() {
           </footer>
         )}
       </div>
-    </div>,
-    document.body,
+    </FullscreenWindow>
   );
 }
 
