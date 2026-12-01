@@ -1,12 +1,14 @@
 # Animations — faction signatures and the app audit
 
-Two things live here:
+What lives here:
 
-1. **Faction signatures** (this page, section 1) — one defining moment per faction, as agreed with the
-   user on 2026-12-01. The mechanism and its rules are in `docs/rules/R64.md` §64.5; the recipes are
-   code in `frontend/src/domains/game-shell/components/KeyMoments/signatureFx.ts`.
+1. **Faction signatures** (section 1) — one defining moment per faction, as agreed with the user on
+   2026-12-01. The mechanism and its rules are in `docs/rules/R64.md` §64.5; the recipes are code in
+   `frontend/src/domains/game-shell/components/KeyMoments/signatureFx.ts`.
 2. **App-wide animation audit** (section 2) — every animated surface from the menu to the victory
    screen, waiting for the user's OK / ugly / missing marks. It does not block the faction blocks.
+3. **Foundation** already in place (section 3) and **handoff** for a new session (section 4) — read
+   the handoff first, it says what is done, how to add one faction and what comes next.
 
 ## How a signature is built
 
@@ -119,3 +121,79 @@ Rows marked "?" need a look before deciding.
 - Setting "Faction animations" (`settings.factionFx`, Settings → Display).
 - Guard `styles/reducedMotion.test.ts`: every stylesheet with `@keyframes` handles reduced motion or is
   allow-listed with a reason.
+
+## 4. Handoff — start here in a new session
+
+**State (2026-12-01).** Blocks A1, F0, F1a and F1b are in `main`:
+
+| Commit | Block | What it added |
+|---|---|---|
+| `baad2d83` | A1 | one motion scale (`ds/tokens.css`), `useMotionPolicy`/`prefersReducedMotion` (`shared/motion/`), setting `factionFx` (Settings → Display → Animations), guard `styles/reducedMotion.test.ts` |
+| `8a29b2d2` | F0 | `MOMENT_HANDLERS` table in `KeyMoments/keyMoments.ts`, `SIGNATURE_FX` registry (`KeyMoments/signatureFx.ts`), optional `position` on `ability_used` notes, RULES.md 64.5, guard `tests/test_signature_fx_guard.py` |
+| `7ef2295a` | F1a | `abilities:star_forge`, `abilities:orbital_drop`, `abilities:assimilate` |
+| `e46cb00f` | F1b | `abilities:awaken`, `abilities:edict`, `abilities:indoctrination` |
+
+6 of 33 factions have a signature; the rest of the game already had its own animations and did not
+change. Every block that touches the backend needs a **server restart** (state lives in memory).
+
+**Read first**, in this order: `AGENTS.md`, this file (section 1 = the plan), `docs/rules/R64.md`
+§64.5 (the contract), then `KeyMoments/signatureFx.ts` and `KeyMoments/keyMoments.ts`.
+
+**Recipe for ONE faction** — do not skip a step:
+
+1. **Engine note with the system.** The animation starts from a public `ability_used` note:
+   `ability_notes.note(state, player, "<component key>", detail, position=<system>)`. Trigger hooks
+   registered with `covers=` get the position automatically (`triggers._run_visible` →
+   `_note_position`: `ctx["position"]`, else the system of `ctx["planet"]`). ACTION effects and
+   accepted offers do NOT write a note, so they add their own — see `titans.awaken`,
+   `muaat.resolve_star_forge`, `sol.orbital_drop`.
+2. **Row in RULES.md 64.5**: component id, faction, tier, one-line effect.
+3. **Entry in `SIGNATURE_FX`**: `tier` + a `HeroFxRecipe` (`dim`/`sweep` only for tier A). Tier B is
+   ≤ 1200 ms, no dim, never blocks (the stage strips those anyway); use it for anything that can fire
+   most rounds.
+4. **Draw the mark**: add the name to `FxMark` (`KeyMoments/heroBoardFx.ts`), a component + `DRAW`
+   entry in `layers/HeroFxMarks.tsx`, styles in `HeroFxMarks.module.css`, and the name to
+   `layers/signatureMarks.test.tsx`.
+5. **Test**: the faction flow test asserts the note names the system (`tests/factions/test_flows_*`);
+   `signatureFx.test.ts` (tier, duration, micro rules) and `test_signature_fx_guard.py` (table ↔
+   registry) cover the rest.
+6. **QA + docs + commit** (below).
+
+**Hard rules learned in F1:**
+
+- Do **not** route accepted offers through `_run_visible` in `triggers.py`. It looks tempting (those
+  offers leave no note), but it changes a core trigger path inside a presentation block and can
+  duplicate notes of hooks that write their own. An effect that needs a note writes one itself.
+- No new image or sound assets (user decision): only `HeroFxRecipe`, unit sprites, `battleSound`
+  samples and CSS/SVG drawings.
+- Hidden information never triggers a signature (RULES.md 64.1). A note may say "took a card", never
+  which card.
+- A board effect must be checked on a rotated board (`rotateBoardToSeat`): positions come from tiles.
+- One block = code + tests + a `docs/PROGRESS.md` section + commit. Specific files only, no
+  `git add .`, no push.
+
+**QA**
+
+```bash
+uv run ruff check <changed> && uv run mypy <changed>
+uv run pytest -q -n auto --ignore=tests/engine        # ~100 s, 6043 passed at F1b
+cd frontend && npx tsc --noEmit -p tsconfig.app.json
+npx eslint <changed>
+npx vitest --run                                      # ~40 s, 912 passed at F1b
+```
+
+**Next blocks** (details in section 1): **F2** combat — 8 factions, split in two; a marker would be
+hidden behind `BattleOverlay`, so decide first whether to raise the FX layer above the overlay
+(recommended, cheap) or draw inside the battle window. **F3** movement/board — Creuss is the heavy one
+(it touches `useMapFlightAnimation`). **F4** economy/politics — needs new fact handlers
+(`promissory_traded`, `plot_placed`, `laws_blanked`). **F5** extras for factions that already have
+board effects. **A2/A3** gaps and ugly animations — blocked until the audit table in this file gets the
+user's marks.
+
+**Open decisions**
+
+1. F2: raise the signature layer above the battle overlay (recommended) or render inside it?
+2. Repeated abilities (Ambush, Munitions, Raid Formation, Mitosis, Pillage…): tier A as planned, or
+   drop to tier B if they feel noisy?
+3. Manual look at F1a/F1b in a real game is still owed (duration and strength of the six effects).
+4. Section 2 (app-wide audit) still needs the user's OK / ugly / missing marks.
