@@ -1,5 +1,7 @@
 import { TILE_COORDINATES } from "@/entities/data/tileCoordinates";
 import { HEX_VERTICES } from "@/entities/positioning/constants";
+import type { Point } from "@/entities/data/types";
+import { rotatePoint } from "./latticeRotation";
 
 type TilePosition = {
   systemId: string;
@@ -18,6 +20,8 @@ const EXTRA_Y = 300;
 const TILE_PADDING = 100;
 const RING_MAX_COUNT = 8;
 const RING_MIN_COUNT = 3;
+/** Ring position of the home system: the middle of the lattice. */
+const HOME_POSITION = "000";
 /**
  * O ile przesuwamy PLANSZĘ (kafle i pola graczy) w dół, gdy The Fracture jest w grze.
  *
@@ -151,10 +155,58 @@ function applyFinalPadding(x: number, y: number): { x: number; y: number } {
   };
 }
 
+/**
+ * Pivot of a 60° lattice turn: the centre of the home system (`000`).
+ *
+ * Turning about a tile centre keeps every tile centre on the lattice, so tiles
+ * stay aligned with each other and the home system does not move.
+ */
+export function latticePivot(
+  ringCount: number | undefined,
+  fractureYbump: number = 0,
+): Point {
+  const { x, y } = calculateSingleTilePosition(
+    HOME_POSITION,
+    ringCount,
+    fractureYbump,
+  );
+  return { x: x + TILE_WIDTH / 2, y: y + TILE_HEIGHT / 2 };
+}
+
+/** Sub-pixel noise from `cos 60°` is never meaningful on a tile grid. */
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/**
+ * A tile top-left corner after `turns` 60° clockwise lattice turns about `pivot`.
+ *
+ * The painted hex is symmetric, so its own outline does not turn; only its
+ * place on the board does. Returning a corner keeps every consumer on the same
+ * convention it already uses (`properties`, `left`/`top` styles).
+ */
+export function turnTileTopLeft(
+  topLeft: Point,
+  pivot: Point,
+  turns: number,
+): Point {
+  if (turns === 0) return { ...topLeft };
+  const turned = rotatePoint(
+    { x: topLeft.x + TILE_WIDTH / 2, y: topLeft.y + TILE_HEIGHT / 2 },
+    pivot,
+    turns * 60,
+  );
+  return {
+    x: round2(turned.x - TILE_WIDTH / 2),
+    y: round2(turned.y - TILE_HEIGHT / 2),
+  };
+}
+
 function calculateSingleTilePosition(
   position: string,
   ringCount: number = 3,
-  fractureYbump: number = 0
+  fractureYbump: number = 0,
+  turns: number = 0
 ): { x: number; y: number } {
   const baseCoords = getBaseCoordinates(position);
   const adjustedCoords = applyRingAdjustments(
@@ -164,7 +216,9 @@ function calculateSingleTilePosition(
     ringCount,
     fractureYbump
   );
-  return applyFinalPadding(adjustedCoords.x, adjustedCoords.y);
+  const padded = applyFinalPadding(adjustedCoords.x, adjustedCoords.y);
+  if (turns === 0) return padded;
+  return turnTileTopLeft(padded, latticePivot(ringCount, fractureYbump), turns);
 }
 
 /**
@@ -174,7 +228,9 @@ function calculateSingleTilePosition(
 const calculateTilePositions = (
   inputData: string[],
   ringCount: number = 3,
-  fractureYbump?: number
+  fractureYbump?: number,
+  /** 60° clockwise lattice turns that bring the viewer's seat to the top. */
+  turns: number = 0
 ): TilePosition[] => {
   const finalFractureYbump = fractureYbump ?? getFractureYBump(inputData);
 
@@ -183,7 +239,8 @@ const calculateTilePositions = (
     const coordinates = calculateSingleTilePosition(
       position,
       ringCount,
-      finalFractureYbump
+      finalFractureYbump,
+      turns
     );
 
     return {
@@ -201,17 +258,19 @@ function getFractureYBump(tilePositions: string[] | undefined): number {
 
 /**
  * Positions a player's stat tiles, shifted the same way as the map's tiles
- * when the fracture is in play.
+ * when the fracture is in play, and turned with the same lattice rotation.
  */
 function calculateStatTilePositions(
   statPositions: string[],
   ringCount: number | undefined,
   gameTilePositions: string[] | undefined,
+  turns: number = 0,
 ): TilePosition[] {
   return calculateTilePositions(
     statPositions.map((position) => `${position}:stat_${position}`),
     ringCount,
     getFractureYBump(gameTilePositions),
+    turns,
   );
 }
 

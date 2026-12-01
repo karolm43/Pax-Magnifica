@@ -127,6 +127,7 @@ export const PlayerStatsArea = memo(function PlayerStatsArea({
     vpsToWin = 10,
     ringCount = 3,
     tilePositions: gameTilePositions,
+    boardTurns = 0,
   } = enhancedData;
   const color = factionColorMap[faction]?.color || playerData.color;
   const colorAlias = getColorAlias(color);
@@ -135,11 +136,12 @@ export const PlayerStatsArea = memo(function PlayerStatsArea({
     statTilePositions,
     ringCount,
     gameTilePositions,
+    boardTurns,
   );
   const { hexagons, svgBounds } = buildStatHexagons(
     tilePositions,
     faction,
-    determineOpenSides(statTilePositions),
+    determineOpenSides(statTilePositions, boardTurns),
   );
   const borderColor = getPrimaryColorWithOpacity(color, 0.8);
   const factionDisplayName = getPlayerFactionDisplayName(playerData).toUpperCase();

@@ -9,6 +9,8 @@ type Props = {
   tiles: Tile[];
   playerData: PlayerData[] | undefined;
   statTilePositions: Record<string, string[]> | undefined;
+  /** 60° turns of the board (see `GameData.boardTurns`). */
+  boardTurns?: number;
   onUnitMouseOver: (
     faction: string,
     unitId: string,
@@ -25,13 +27,14 @@ export const MapTilesRenderer = memo(function MapTilesRenderer({
   tiles,
   playerData,
   statTilePositions,
+  boardTurns = 0,
   onUnitMouseOver,
   onUnitMouseLeave,
   onUnitSelect,
   onPlanetMouseEnter,
   onPlanetMouseLeave,
 }: Props) {
-  const controlOpenSides = computeControlOpenSides(tiles);
+  const controlOpenSides = computeControlOpenSides(tiles, boardTurns);
 
   return (
     <>

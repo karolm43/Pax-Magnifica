@@ -2,6 +2,13 @@ import {
   TILE_HEIGHT,
   TILE_WIDTH,
 } from "@/entities/geometry/tilePositioning";
+import {
+  normalizeDegrees,
+  rotatePoint,
+  snapTurns,
+} from "@/entities/geometry/latticeRotation";
+
+export { normalizeDegrees, rotatePoint };
 
 /**
  * Board perspective rotation.
@@ -33,12 +40,6 @@ export type BoardBounds = {
   bottom: number;
 };
 
-/** Wraps any angle into `(-180, 180]`, the range CSS rotate accepts cleanly. */
-export function normalizeDegrees(deg: number): number {
-  const wrapped = ((deg % 360) + 360) % 360;
-  return wrapped > 180 ? wrapped - 360 : wrapped;
-}
-
 /** Pivot of the painted board (tiles plus stat areas), in unscaled coordinates. */
 export function boardCenter(bounds: BoardBounds): Point {
   return {
@@ -65,21 +66,19 @@ export function rotationAngleToSide(
   return normalizeDegrees(target - phi);
 }
 
-/** Rotates a point clockwise around `center` by `angleDeg`. */
-export function rotatePoint(
-  point: Point,
+/**
+ * Lattice turns (0…5) that bring `seat` to `side` of `center`.
+ *
+ * Only whole 60° turns are possible: the hex lattice maps onto itself at that
+ * step, which is what lets the tiles stay upright instead of being drawn
+ * sideways.
+ */
+export function seatTurns(
   center: Point,
-  angleDeg: number,
-): Point {
-  const radians = (angleDeg * Math.PI) / 180;
-  const cos = Math.cos(radians);
-  const sin = Math.sin(radians);
-  const dx = point.x - center.x;
-  const dy = point.y - center.y;
-  return {
-    x: center.x + dx * cos - dy * sin,
-    y: center.y + dx * sin + dy * cos,
-  };
+  seat: Point,
+  side: SeatSide,
+): number {
+  return snapTurns(rotationAngleToSide(center, seat, side));
 }
 
 /**

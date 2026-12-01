@@ -814,3 +814,35 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
   classifies every router label; updated `tests/test_move_batch.py` (presence lands after the action) and
   `tests/test_reaction_pacing.py` (presence only on a successful request).
 - QA: `pytest -q -n auto --dist worksteal --ignore=tests/engine`, ruff, mypy.
+
+## Board rotation, block 1: lattice re-lay behind `boardTurns` (2026-12-01)
+
+Tiles used to turn with the whole painted board (one CSS `rotate`), so planet names, printed
+values, units and position numbers ended up sideways. Block 1 prepares the switch to turning
+tile *positions* instead — visible behaviour is unchanged, `boardTurns` is always 0 for now.
+
+- **`boardTurns`** (`entities/game/types.ts`, `entities/game/buildGameContext.ts`): number of 60°
+  clockwise lattice turns (0…5) that put the viewer's seat on top. `buildGameContext(...,
+  boardTurns = 0)` turns every tile position about the home system and stores the value so
+  per-direction overlays can shift with it.
+- **Turn math** (`entities/geometry/latticeRotation.ts`): `rotatePoint`/`normalizeDegrees` moved out
+  of `domains/map/boardRotation.ts` (still re-exported) plus `snapTurns` (angle → 0…5) and
+  `rotateHexSide` (board direction → screen edge). `boardRotation.seatTurns` wraps them per seat.
+- **Tile positions** (`entities/geometry/tilePositioning.ts`): `latticePivot` = centre of `000`;
+  `turns` on `calculateTilePositions` / `calculateSingleTilePosition` /
+  `calculateStatTilePositions`, and `turnTileTopLeft` for the top-left corner convention.
+- **Edge overlays** (`entities/game/controlBorders.ts`, `tileAdjacency.determineOpenSides`,
+  `layers/BorderAnomalyLayer.tsx`): a board direction is painted on `(direction + turns) % 6`, so
+  control borders, border anomalies and stat-area borders keep facing the same neighbour.
+- **Callers** (`useMapContentSize`, `PlayerStatsArea`, `effectsZoneAnchor`, `MapTilesRenderer`)
+  read `boardTurns` from `GameData` and pass it down.
+- Tests: `latticeRotation.test.ts` (snap/shift), `tilePositioning.test.ts` (turns 1…5 are a rigid
+  rotation of the 6p board with Fracture + Mallice, `000` stays put, seat areas turn with the
+  board), `boardRotation.test.ts` (all six seats land on top/bottom within a degree, distinct
+  turns).
+- QA: `npx tsc --noEmit -p tsconfig.app.json`, eslint on changed files,
+  `vitest --run src/domains/map src/entities src/domains/effects src/domains/movement
+  src/domains/game-shell/components/KeyMoments src/state` (306 tests). Backend untouched.
+- Next (block 2): compute `boardTurns` in `GameContextProvider` from the raw seats, drop the CSS
+  board rotation and the per-overlay counter-rotation, keep hyperlane art turned with the lattice.
+

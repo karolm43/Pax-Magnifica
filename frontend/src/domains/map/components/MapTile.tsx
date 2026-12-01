@@ -317,7 +317,10 @@ export const MapTile = React.memo<Props>(
             width={TILE_WIDTH}
             height={TILE_HEIGHT}
           />
-          <BorderAnomalyLayer mapTile={mapTile} />
+          <BorderAnomalyLayer
+            mapTile={mapTile}
+            boardTurns={gameData?.boardTurns ?? 0}
+          />
           {showSystemHighlight && (
             <svg
               key={`${mapReplay.key}-system-highlight`}

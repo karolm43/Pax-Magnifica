@@ -201,11 +201,13 @@ function tileProperties(
   position: string,
   ringCount: number,
   fractureYOffset: number,
+  boardTurns: number,
 ): Tile["properties"] {
   const coordinates = calculateSingleTilePosition(
     position,
     ringCount,
     fractureYOffset,
+    boardTurns,
   );
   const points = generateHexagonPoints(coordinates.x, coordinates.y, RADIUS);
   return {
@@ -222,6 +224,7 @@ function tileProperties(
 type TileBuildContext = {
   ringCount: number;
   fractureYOffset: number;
+  boardTurns: number;
   playerData: PlayerData[];
   exhaustedPlanets: Set<string>;
   borderAnomaliesByTile: Record<string, BorderAnomalyInfo[]>;
@@ -256,6 +259,7 @@ function buildPrePlacementTile(
       position,
       context.ringCount,
       context.fractureYOffset,
+      context.boardTurns,
     ),
     position,
     systemId,
@@ -300,6 +304,11 @@ export function buildGameContext(
   data: PlayerDataResponse,
   accessibleColors: boolean,
   decalOverrides: Record<string, string> = {},
+  /**
+   * 60° lattice turns that bring the viewer's own seat to the top or bottom of
+   * the screen. Only tile positions turn; the painted tiles stay upright.
+   */
+  boardTurns: number = 0,
 ): GameData {
   const endBuildGameContextMeasure = startPerformanceSpan(
     "ti4.buildGameContext",
@@ -332,7 +341,7 @@ export function buildGameContext(
   const { tilesWithPds, pdsByTile } = computePdsData(data, factionToColor);
   const allExhaustedPlanets = new Set(computeAllExhaustedPlanets(data));
   const calculatedTilePositions = data.tilePositions
-    ? calculateTilePositions(data.tilePositions, data.ringCount)
+    ? calculateTilePositions(data.tilePositions, data.ringCount, undefined, boardTurns)
     : [];
 
   const armyRankings = calculateArmyRankings(playerData);
@@ -361,6 +370,7 @@ export function buildGameContext(
       data.tilePositions && isFractureInPlay(data.tilePositions)
         ? FRACTURE_Y_BUMP
         : 0,
+    boardTurns,
     playerData,
     exhaustedPlanets: allExhaustedPlanets,
     borderAnomaliesByTile,
@@ -419,6 +429,7 @@ export function buildGameContext(
     gameCustomName: data.gameCustomName,
     statTilePositions: data.statTilePositions,
     calculatedTilePositions,
+    boardTurns,
     tableTalkJumpLink: data.tableTalkJumpLink,
     actionsJumpLink: data.actionsJumpLink,
     playerScoreBreakdowns: data.scoreBreakdowns,

@@ -64,6 +64,7 @@ export function MapRenderLayer({
           tiles={tilesList}
           playerData={gameData.playerData}
           statTilePositions={gameData.statTilePositions}
+          boardTurns={gameData.boardTurns}
           onUnitMouseOver={onUnitMouseOver}
           onUnitMouseLeave={onUnitMouseLeave}
           onUnitSelect={onUnitSelect}

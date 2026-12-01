@@ -72,6 +72,8 @@ export type GameData = {
   gameCustomName?: PlayerDataResponse["gameCustomName"];
   statTilePositions: PlayerDataResponse["statTilePositions"];
   calculatedTilePositions: ReturnType<typeof calculateTilePositions>;
+  /** 60° lattice turns applied to the board so the viewer's seat sits on top. */
+  boardTurns: number;
   tableTalkJumpLink?: PlayerDataResponse["tableTalkJumpLink"];
   actionsJumpLink?: PlayerDataResponse["actionsJumpLink"];
   playerScoreBreakdowns?: Record<string, WebScoreBreakdown>;

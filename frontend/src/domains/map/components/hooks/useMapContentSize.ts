@@ -38,6 +38,7 @@ export function useMapContentSize(layout: MapLayout) {
     statPositionIds,
     gameData?.ringCount,
     gameData?.tilePositions,
+    gameData?.boardTurns ?? 0,
   );
   const paintedPositions = [
     ...tiles.map((tile) => tile.properties),

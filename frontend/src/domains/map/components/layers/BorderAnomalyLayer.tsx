@@ -1,10 +1,13 @@
 import { assetUrl } from "@/shared/assets/resolveAsset";
 import type { Tile } from "@/entities/game/types";
 import { HEXAGON_EDGE_MIDPOINTS } from "@/entities/geometry/tilePositioning";
+import { rotateHexSide } from "@/entities/geometry/latticeRotation";
 import classes from "./BorderAnomalyLayer.module.css";
 
 type Props = {
   mapTile: Tile;
+  /** 60° lattice turns of the board; board directions move to other screen edges. */
+  boardTurns?: number;
 };
 
 const BORDER_IMAGES: Record<string, string> = {
@@ -24,7 +27,7 @@ function getBorderAnomalyImagePath(type: string): string {
   return BORDER_IMAGES[type.toLowerCase()] || "/borders/void_tether.png";
 }
 
-export function BorderAnomalyLayer({ mapTile }: Props) {
+export function BorderAnomalyLayer({ mapTile, boardTurns = 0 }: Props) {
   const borderAnomalies = mapTile.borderAnomalies;
 
   if (!borderAnomalies?.length) return null;
@@ -32,10 +35,10 @@ export function BorderAnomalyLayer({ mapTile }: Props) {
   return (
     <>
       {borderAnomalies.map((anomaly, index) => {
-        const direction = anomaly.direction;
-        if (direction < 0 || direction > 5) return null;
+        if (anomaly.direction < 0 || anomaly.direction > 5) return null;
 
         // Directions run clockwise from N: 0=N, 1=NE, 2=SE, 3=S, 4=SW, 5=NW.
+        const direction = rotateHexSide(anomaly.direction, boardTurns);
         const midpoint = HEXAGON_EDGE_MIDPOINTS[direction];
         const rotation = direction * 60;
         const imagePath = getBorderAnomalyImagePath(anomaly.type);

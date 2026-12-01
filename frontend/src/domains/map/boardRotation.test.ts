@@ -1,26 +1,39 @@
 import { describe, expect, it } from "vitest";
 import { TILE_HEIGHT, TILE_WIDTH } from "@/entities/geometry/tilePositioning";
 import {
+  calculateStatTilePositions,
+  calculateTilePositions,
+  latticePivot,
+  turnTileTopLeft,
+} from "@/entities/geometry/tilePositioning";
+import {
   boardCenter,
   boardTransform,
-  normalizeDegrees,
   rotatePoint,
   rotatedBounds,
   rotationAngleToSide,
   rotationTranslate,
   seatAnchorFromTiles,
+  seatTurns,
 } from "./boardRotation";
 
-describe("normalizeDegrees", () => {
-  it("wraps into (-180, 180]", () => {
-    expect(normalizeDegrees(0)).toBe(0);
-    expect(normalizeDegrees(90)).toBe(90);
-    expect(normalizeDegrees(180)).toBe(180);
-    expect(normalizeDegrees(270)).toBe(-90);
-    expect(normalizeDegrees(-270)).toBe(90);
-    expect(normalizeDegrees(540)).toBe(180);
-  });
-});
+/** Mapa 6p (3 pierścienie) z gry testowej: plansza, Creuss w rogu. */
+const BOARD = [
+  "000:18", "101:29", "102:33", "103:72", "104:117", "105:46", "106:76",
+  "201:49", "202:115", "203:59", "204:116", "205:35", "206:80", "207:69", "208:25",
+  "209:110", "210:105", "211:36", "212:79", "301:08", "302:39", "303:45", "304:54",
+  "305:64", "306:60", "307:53", "308:47", "309:100", "310:17", "311:43", "312:24",
+  "313:96a", "314:78", "315:67", "316:95", "317:23", "318:102", "br:51", "tl:82a",
+];
+/** Stat areas of players 1..6, in seat order from player 1 at the top. */
+const SEATS = [
+  ["401", "402", "424"],
+  ["405", "404", "406"],
+  ["409", "408", "410"],
+  ["413", "412", "414"],
+  ["417", "416", "418"],
+  ["421", "420", "422"],
+];
 
 describe("rotationAngleToSide", () => {
   const center = { x: 0, y: 0 };
@@ -54,21 +67,6 @@ describe("seatAnchorFromTiles", () => {
 
   it("has no anchor without stat tiles", () => {
     expect(seatAnchorFromTiles([])).toBeNull();
-  });
-});
-
-describe("rotatePoint", () => {
-  it("turns clockwise around the pivot", () => {
-    const rotated = rotatePoint({ x: 10, y: 0 }, { x: 0, y: 0 }, 90);
-    expect(rotated.x).toBeCloseTo(0);
-    expect(rotated.y).toBeCloseTo(10);
-  });
-
-  it("keeps the pivot in place", () => {
-    const pivot = { x: 40, y: 70 };
-    const rotated = rotatePoint(pivot, pivot, 123);
-    expect(rotated.x).toBeCloseTo(pivot.x);
-    expect(rotated.y).toBeCloseTo(pivot.y);
   });
 });
 
@@ -131,5 +129,81 @@ describe("rotatedBounds", () => {
     expect(rotated.right - rotated.left).toBeGreaterThan(
       bounds.right - bounds.left,
     );
+  });
+});
+
+describe("seatTurns", () => {
+  const pivot = latticePivot(3, 0);
+
+  const anchorOf = (seat: string[]) =>
+    seatAnchorFromTiles(calculateStatTilePositions(seat, 3, BOARD))!;
+
+  it("pivots on the centre of the home system", () => {
+    const home = calculateTilePositions(BOARD, 3).find(
+      (tile) => tile.ringPosition === "000",
+    )!;
+    expect(pivot.x).toBeCloseTo(home.x + TILE_WIDTH / 2, 6);
+    expect(pivot.y).toBeCloseTo(home.y + TILE_HEIGHT / 2, 6);
+  });
+
+  it.each(SEATS.map((seat, index) => [index + 1, seat] as const))(
+    "brings seat %i to the top and to the bottom of the screen",
+    (_seatNumber, seat) => {
+      // The seat anchors of the six-player layout sit on lattice directions,
+      // so the snapped turn leaves them within a fraction of a degree.
+      const tolerance = Math.tan((1 * Math.PI) / 180);
+      const anchor = anchorOf(seat);
+      const toTop = seatTurns(pivot, anchor, "top");
+      const up = rotatePoint(anchor, pivot, toTop * 60);
+      expect(up.y - pivot.y).toBeLessThan(0);
+      expect(Math.abs(up.x - pivot.x)).toBeLessThanOrEqual(
+        Math.abs(up.y - pivot.y) * tolerance,
+      );
+
+      const toBottom = seatTurns(pivot, anchor, "bottom");
+      const down = rotatePoint(anchor, pivot, toBottom * 60);
+      expect(down.y - pivot.y).toBeGreaterThan(0);
+      expect(Math.abs(down.x - pivot.x)).toBeLessThanOrEqual(
+        Math.abs(down.y - pivot.y) * tolerance,
+      );
+    },
+  );
+
+  it("snaps every seat of the six-player layout to its own turn", () => {
+    const turns = SEATS.map((seat) => seatTurns(pivot, anchorOf(seat), "top"));
+    expect(new Set(turns).size).toBe(SEATS.length);
+  });
+});
+
+describe("turnTileTopLeft", () => {
+  const pivot = { x: 1000, y: 800 };
+
+  it("keeps the top-left corner of a tile without turns", () => {
+    expect(turnTileTopLeft({ x: 40, y: 60 }, pivot, 0)).toEqual({ x: 40, y: 60 });
+  });
+
+  it("keeps a tile whose centre is the pivot in place", () => {
+    const topLeft = {
+      x: pivot.x - TILE_WIDTH / 2,
+      y: pivot.y - TILE_HEIGHT / 2,
+    };
+    const turned = turnTileTopLeft(topLeft, pivot, 3);
+    expect(turned.x).toBeCloseTo(topLeft.x, 2);
+    expect(turned.y).toBeCloseTo(topLeft.y, 2);
+  });
+
+  it("moves the northern neighbour one cell clockwise", () => {
+    const topLeft = {
+      x: pivot.x - TILE_WIDTH / 2,
+      y: pivot.y - TILE_HEIGHT / 2 - 300,
+    };
+    const turned = turnTileTopLeft(topLeft, pivot, 1);
+    const centre = {
+      x: turned.x + TILE_WIDTH / 2 - pivot.x,
+      y: turned.y + TILE_HEIGHT / 2 - pivot.y,
+    };
+    // A turn of 60° clockwise sends north (0, -300) to (300·sin 60°, -150).
+    expect(centre.x).toBeCloseTo((300 * Math.sqrt(3)) / 2, 1);
+    expect(centre.y).toBeCloseTo(-150, 1);
   });
 });

@@ -1,10 +1,21 @@
 import { tileAdjacencies } from "@/entities/data/tileAdjacencies";
 import type { Tile } from "@/entities/game/types";
 import { getHyperlaneActiveSides, isHyperlane } from "@/entities/game/hyperlaneUtils";
+import { rotateHexSide } from "@/entities/geometry/latticeRotation";
 
 type ControlOpenSides = Record<string, number[]>;
 
-export function computeControlOpenSides(tiles: Tile[]): ControlOpenSides {
+/**
+ * Sides of each controlled tile that touch another tile of the same faction.
+ *
+ * Directions are board directions (0=N … 5=NW). When the board is turned to the
+ * viewer, `boardTurns` shifts them to the screen edges they are painted on;
+ * a direction still points at the same neighbour either way.
+ */
+export function computeControlOpenSides(
+  tiles: Tile[],
+  boardTurns: number = 0,
+): ControlOpenSides {
   const tilesByPosition = new Map(tiles.map((tile) => [tile.position, tile]));
   const hyperlaneSidesByPosition = new Map<string, Set<number>>();
   const openSidesByPosition: ControlOpenSides = {};
@@ -61,7 +72,7 @@ export function computeControlOpenSides(tiles: Tile[]): ControlOpenSides {
         if (!activeSides.has(neighborSide)) continue;
       }
 
-      openSides.push(direction);
+      openSides.push(rotateHexSide(direction, boardTurns));
     }
 
     openSidesByPosition[tile.position] = openSides;

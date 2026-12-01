@@ -34,11 +34,18 @@ export function effectsZoneAnchor(
   occupied: Point[] = [],
   /** Strona planszy: efekty po prawej, prawa (lustrzanie) po lewej. */
   side: ZoneSide = "right",
+  /** 60° turns of the board: the seat areas are laid out turned with it. */
+  boardTurns: number = 0,
 ): ZoneAnchor | null {
   const areas: Box[] = [];
   for (const positions of Object.values(statTilePositions)) {
     if (positions.length === 0) continue;
-    const tiles = calculateStatTilePositions(positions, ringCount, tilePositions);
+    const tiles = calculateStatTilePositions(
+      positions,
+      ringCount,
+      tilePositions,
+      boardTurns,
+    );
     areas.push({
       left: Math.min(...tiles.map((t) => t.x)),
       top: Math.min(...tiles.map((t) => t.y)),

@@ -206,6 +206,7 @@ function BoardTray({
     gameData.tilePositions,
     tiles.map((t) => ({ x: t.properties.x, y: t.properties.y })),
     side,
+    gameData.boardTurns ?? 0,
   );
   if (!anchor) return null;
   const raw = zoneCells(items.length, side);
