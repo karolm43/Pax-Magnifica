@@ -7,7 +7,7 @@ import {
   IconDoorExit,
   IconRefresh,
 } from "@tabler/icons-react";
-import { Button, Group } from "@/ds";
+import { Button, Group, ToggleChip } from "@/ds";
 import { usePlayerHand } from "@/domains/game-shell/components/SecretHand/usePlayerHand";
 import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 import type { PlayerData } from "@/entities/data/types";
@@ -500,15 +500,14 @@ export function TradingTable({ gameId, me, partner, table, myPlanets }: Props) {
                         className={styles.tradeCard}
                         data-selected={entry ? true : undefined}
                       >
-                        <label className={styles.tradeCardHead}>
-                          <input
-                            type="checkbox"
+                        <div className={styles.tradeCardHead}>
+                          <ToggleChip
                             checked={Boolean(entry)}
                             disabled={busy || others.length === 0}
                             onChange={() => togglePlanet(planet)}
+                            label={<b>{planetName(planet)}</b>}
                           />
-                          <b>{planetName(planet)}</b>
-                        </label>
+                        </div>
                         {entry && (
                           <UnitsDestination
                             current={entry.split(">")[1] ?? ""}

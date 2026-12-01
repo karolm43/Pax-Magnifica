@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useParams } from "react-router-dom";
 import { IconClick, IconRoute } from "@tabler/icons-react";
-import { SegmentedControl, Switch } from "@/ds";
+import { SegmentedControl, ToggleChip } from "@/ds";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
 import { useGameData } from "@/state/useGameContext";
@@ -119,7 +119,7 @@ export function MovementStepPanel({
       <ActiveTechs context="movement" color={activePlayerColor} />
 
       {gravityDriveReady && (
-        <Switch
+        <ToggleChip
           label="Use Gravity Drive"
           description="+1 move for ONE ship this action - the flight plan shows which leg uses it."
           checked={gravityDrive}
@@ -127,7 +127,7 @@ export function MovementStepPanel({
         />
       )}
       {tempestaReady && (
-        <Switch
+        <ToggleChip
           label="Use Ionian Fuel Refinery"
           description="+1 move for ONE ship this action - the flight plan shows which leg uses it."
           checked={tempesta}
@@ -135,7 +135,7 @@ export function MovementStepPanel({
         />
       )}
       {imperatorReady && (
-        <Switch
+        <ToggleChip
           label="Use Imperator"
           description="+1 move for ONE ship this action (can be a different ship than Gravity Drive)."
           checked={imperator}

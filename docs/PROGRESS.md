@@ -3,10 +3,10 @@
 This file tracks work status between sessions. Updated at the end of every block.
 Older, completed blocks (Phase 1 → B17 Nekro, 2026-11-28) are in `PROGRESS_ARCHIWUM.md` (read selectively).
 
-> **Current stage:** E8 (REFEREE engine) + hooks: action cards (143/143), relics (23/23 active), general technologies (33/33),
-> objectives (80/80), strategy cards (8/8), official agendas (50/50) ✅; **28/30 factions** done (Waves 1–2 ✅, Wave 3: I1 Capture + Cabal + Titans + I2 tokens 🔧 + I3 adjacency + Creuss + Empyrean + Nomad + Yssaril + Mahact + Nekro + Keleres, Wave 4: I4 Coexistence + Deepwrought + Last Bastion + Crimson Rebellion ✅);
+> **Current stage:** E8 (REFEREE engine) + hooks: action cards (142/142), relics (23/23 active), general technologies (33/33),
+> objectives (80/80), strategy cards (8/8), official agendas (50/50) ✅; **30/30 factions** done (Waves 1–2 ✅, Wave 3: I1 Capture + Cabal + Titans + I2 tokens 🔧 + I3 adjacency + Creuss + Empyrean + Nomad + Yssaril + Mahact + Nekro + Keleres, Wave 4: I4 Coexistence + Deepwrought + Last Bastion + Crimson Rebellion ✅);
 > **bot:** B0–B1, B3 ✅, B2 core, next B4 (arena) / B5 (`docs/bot/PLAN.md`).
-> Coverage status: `POKRYCIE_HOOKOW.md` (generated, **650 hooks**). Rules: `RULES.md` 29, 43, 53, 65.
+> Coverage status: `POKRYCIE_HOOKOW.md` (generated, **703 hooks**). Rules: `RULES.md` 29, 43, 53, 65.
 
 ## Engine Stage Status
 
@@ -20,7 +20,7 @@ Older, completed blocks (Phase 1 → B17 Nekro, 2026-11-28) are in `PROGRESS_ARC
 | S | Strategy cards 1–8: primary + secondary (`core/strategy_cards/`) | ✅ completed |
 | E8 | REFEREE engine: rule validation + timing windows (T1–T9 + reaction pacing, AFK decay, component mutes) | 🔧 in progress (0 open ruling gaps, 0 unemitted discrete events) |
 | C | Central points C1–C9 (architecture guard) | ✅ completed |
-| H1–H3 | Hooks: registry, MODIFY/PERMIT/FORBID points, coverage report (650 hooks) | ✅ completed |
+| H1–H3 | Hooks: registry, MODIFY/PERMIT/FORBID points, coverage report (703 hooks) | ✅ completed |
 | H1b | Reactions with rewind: hold-play (Sabotage) + hold-rewind (HOLD) | ✅ (RULES.md 53.6, 53.7) |
 | H4 | Action cards: ACTION + window reactions + drag-from-hand | ✅ 143/143 |
 | — | Relics (23/23 active), general technologies (33/33), objectives (80/80 automatic) | ✅ |
@@ -535,3 +535,14 @@ Visibility principle (R34): every fired trigger/effect shows an Activity entry, 
 - Fuzz sample (4 `late` games) now shows `status_score` and `objective_claim`; 3 of 4 games
   stalled on unrelated generator gaps (Construction `place_structure_2`, secondary without a
   command token) - tracked for the H9 block, seeds were not reproducible yet.
+
+## Frontend audit fixes (2026-12-01)
+
+- H4: `useBackendPush` now runs for local play too (`/network/me` loaded and not a network game, or an authenticated seat); status lives in `api/pushStatus.ts`. While the socket is not open, `["playerData"]` polls every 2 s. `LiveBadge` (header) shows Live / Reconnecting. The dead STOMP `useGameSocket` and the delta patcher are deleted; `GameDataState` lost `readyState/reconnect/isReconnecting`. `@stomp/stompjs` is still in `package.json` (dependency removal is a later block).
+- H8: `useBoardEditor.refresh()` awaits `["playerData"]` and `["strategyCards"]` (the gates); every other query is still invalidated in the background. TurnControls and GameStatePanel already await their mutations, so busy now clears after the new state is in the cache.
+- H5: `ds/escapeLayer.ts` (`useEscapeLayer(priority, handler, enabled)`, `ESCAPE_PRIORITY`). One capture-phase listener; the highest layer consumes Esc, handlers returning `false` pass it down. Migrated: DecisionFrame (lowest, and it yields to any open modal dialog), ContextMenu, MoveRouteBox, MultiSelectHud, FloatingMapToolbar, KeyMomentStage, RelicRevealWatcher. Still on their own listeners (not in the H5 list): BoardSearch, ChatPanel, TutorialTour, GameIntro, VictoryScreen, MapUnitTransitionLayer.
+- H7: `ds/FullscreenWindow` (base-ui `Dialog` modal: focus trap, aria-hidden behind, focus restored on unmount; outside click / Esc never close it). ProductionOverlay, BattleOverlay, InvasionOverlay, ExplorationOverlay and GameSetupOverlay use it. Side effect to watch: while one of them is open, Tab no longer reaches the DecisionCenter or hand dock behind it (mouse still works).
+- H6: `PickTargetsLayer` (in `MapRenderLayer`) exposes the active `mapPick` as hidden real buttons `Pick <name> (system <pos>)`: one tab stop, arrow keys walk to the nearest target (`domains/map/pickTargets.ts`), Enter picks, a polite live region reads `Target n of m`; the focused tile glows (`data-kb-focus`). DecisionFrame shows "Focus map targets" while a pick is active.
+- Mediums: `ds/ToggleChip` (aria-pressed chip) replaces the switches in MovementStepPanel, SecondaryDecisionModal, SpaceCannonStepPanel, ObjectiveSpendForm, ProductionOverlay, AgendaOverlay and `CommoditiesSwitch`; AgendaOverlay's TG `NumberInput` is the shared `Stepper`; TradingTable's planet checkbox is a chip. 11px font floor (47 stylesheets, guard `styles/minFontSize.test.ts`). One `SC_TONE` in `shared/ui/scTone.ts`. `canViewSecretHand` is true in local play (`useSecretHandAccess.isLocalPlay`; the hand query then uses a plain fetch). `officialSources.contract.test.ts` compares `OFFICIAL_SOURCES` with `assets/enabled_sources.json`.
+- Not done here: strategy pickers merge (Checks & Balances in `GameStatePanel`), bundle splitting, dependency removal, `redcreusshero` board FX. Needs a live check: a solo-vs-bot game now updates without mouse input (H4), and the Tab order around the fullscreen windows (H7).
+- QA: `tsc -p tsconfig.app.json`, `eslint` on changed folders, full `vitest --run` (167 files / 811 tests before the last two small test files), `npm run build`.

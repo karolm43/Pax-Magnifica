@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import { useParams } from "react-router-dom";
-import { Button, Group, Stack, Switch, Text } from "@/ds";
+import { Button, Group, Stack, Text, ToggleChip } from "@/ds";
 import { IconAlertTriangle, IconBolt, IconCoin, IconHandStop } from "@tabler/icons-react";
 import { AppModal } from "@/shared/ui/AppModal";
 import { DEFAULT_GAME_ID } from "@/config";
@@ -439,7 +439,7 @@ export function SecondaryDecisionModal() {
         )}
 
         {scepterReady && (
-          <Switch
+          <ToggleChip
             checked={useScepter}
             onChange={(e) => setUseScepter(e.currentTarget.checked)}
             label="Exhaust Scepter of Emelpar to spend a token from your reinforcements instead"

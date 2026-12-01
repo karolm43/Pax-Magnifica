@@ -29,7 +29,7 @@ import { useSettingsStore } from "@/state/appStore";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
 import { useGameData } from "@/state/useGameContext";
-import { Switch } from "@/ds";
+import { ToggleChip } from "@/ds";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { ActiveTechs } from "@/shared/ui/ActiveTechs/ActiveTechs";
 import { Unit } from "@/shared/ui/Unit";
@@ -530,7 +530,7 @@ export function SpaceCannonStepPanel() {
         mine && (
           <>
             {glsReady && (
-              <Switch
+              <ToggleChip
                 size="xs"
                 label="Exhaust Graviton Laser System (hits must go to non-fighter ships)"
                 checked={useGls}

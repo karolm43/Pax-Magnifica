@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { IconCheck } from "@tabler/icons-react";
-import { Switch } from "@/ds";
+import { ToggleChip } from "@/ds";
 import type { ObjectivePaymentBody, ObjectiveSpend } from "@/entities/data/types";
 import { getActionCard } from "@/entities/lookup/actionCards";
 import { getPlanetData } from "@/entities/lookup/planets";
@@ -138,7 +138,7 @@ export function ObjectiveSpendForm({
           />
         )}
         {spend.scepter && (
-          <Switch
+          <ToggleChip
             checked={scepter}
             onChange={(e) => setScepter(e.currentTarget.checked)}
             disabled={busy}

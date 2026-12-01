@@ -241,6 +241,14 @@
 :where(.switchDescription) { font-size: var(--text-meta, 11px); color: var(--ds-ink-lo); line-height: 1.45; }
 
 /* ── Segmented control ─────────────────────────────────────────────────── */
+/* Toggle chip: an on/off choice drawn as a large clickable chip (decision windows use chips, not switches). */
+:where(.toggleChip) { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 12px; border: 0; border-radius: var(--ds-radius-md); background: var(--ds-socket); box-shadow: inset 0 0 0 1px var(--ds-h14); color: var(--ds-ink-lo); font-family: var(--ds-font-text); font-size: var(--text-data, 12px); font-weight: 500; line-height: 1.3; text-align: left; cursor: pointer; transition: color var(--ds-dur) var(--ds-ease), background-color var(--ds-dur) var(--ds-ease); }
+:where(.toggleChip:hover:not(:disabled)) { color: var(--ds-ink-hi); }
+:where(.toggleChip[aria-pressed="true"]) { color: var(--ds-ink-hi); background: var(--ds-ground); box-shadow: inset 0 0 0 2px var(--ds-accent); }
+:where(.toggleChip:disabled) { opacity: 0.45; cursor: not-allowed; }
+:where(.toggleChip:focus-visible) { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
+:where(.toggleChipMark) { flex: none; width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px currentColor; display: inline-grid; place-items: center; font-size: 11px; line-height: 1; }
+:where(.toggleChipDesc) { display: block; font-size: 11px; color: var(--ds-ink-lo); font-weight: 400; }
 :where(.segmented) { display: inline-flex; padding: 2px; gap: 2px; background: var(--ds-socket); border-radius: var(--ds-radius-md); box-shadow: inset 0 0 0 1px var(--ds-h14); height: auto !important; }
 :where(.segmentedFull) { display: flex; width: 100%; }
 :where(.segmentedFull > .segment) { flex: 1; }

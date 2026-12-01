@@ -30,14 +30,14 @@ function Harness({ available, spy }: { available: number; spy: (next: Payment) =
 describe("PaymentPicker: commodities as trade goods (RULES.md 62.25)", () => {
   it("has no toggle when nothing can be lent", () => {
     render(<Harness available={0} spy={() => {}} />);
-    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Xander Alexin Victori III/ })).toBeNull();
   });
 
   it("is off by default; Auto counts commodities only after the opt-in; off clamps again", () => {
     const spy = vi.fn();
     render(<Harness available={2} spy={spy} />);
-    const toggle = screen.getByRole("switch", { name: /Xander Alexin Victori III/ });
-    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    const toggle = screen.getByRole("button", { name: /Xander Alexin Victori III/ });
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(screen.getByRole("button", { name: /auto/i }));
     expect(spy).toHaveBeenLastCalledWith({ planets: [], tradeGoods: 1 });
     fireEvent.click(toggle);

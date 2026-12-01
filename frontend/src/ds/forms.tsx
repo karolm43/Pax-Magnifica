@@ -135,6 +135,46 @@ export function Switch({ checked, defaultChecked, onChange, label, description, 
   );
 }
 
+/* ── ToggleChip ───────────────────────────────────────────────────────── */
+
+export type ToggleChipProps = {
+  checked: boolean;
+  /** Same event-like shape as `Switch`, so a switch can be swapped for a chip in place. */
+  onChange?: (event: { currentTarget: { checked: boolean }; target: { checked: boolean } }) => void;
+  label: ReactNode;
+  description?: ReactNode;
+  disabled?: boolean;
+  className?: string;
+  style?: CSSProperties;
+  /** Accepted for call-site parity with `Switch`; a chip has one size. */
+  size?: SizeKey;
+  "aria-label"?: string;
+};
+
+/**
+ * An on/off choice as a large chip (`aria-pressed`): decision windows use chips, not switches.
+ * The check mark in the chip is redundant with the colour, so state never rides on colour alone.
+ */
+export function ToggleChip({ checked, onChange, label, description, disabled, className, style, ...aria }: ToggleChipProps) {
+  return (
+    <button
+      type="button"
+      className={cx(classes.toggleChip, className)}
+      style={style}
+      aria-pressed={checked}
+      aria-label={aria["aria-label"]}
+      disabled={disabled}
+      onClick={() => onChange?.({ currentTarget: { checked: !checked }, target: { checked: !checked } })}
+    >
+      <span className={classes.toggleChipMark} aria-hidden="true">{checked ? "✓" : ""}</span>
+      <span>
+        {label}
+        {description ? <span className={classes.toggleChipDesc}>{description}</span> : null}
+      </span>
+    </button>
+  );
+}
+
 /* ── SegmentedControl ─────────────────────────────────────────────────── */
 
 type SegItem = string | { label: ReactNode; value: string; disabled?: boolean };

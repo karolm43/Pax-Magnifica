@@ -30,7 +30,8 @@ import { AgendaMapPickBar, isPlanetAgenda, useAgendaMapPick } from "./AgendaMapP
 import { TransactionModal } from "@/domains/game-shell/components/TurnControls/TransactionModal";
 import { useAppStore } from "@/state/appStore";
 import { useGameData } from "@/state/useGameContext";
-import { NumberInput, Switch } from "@/ds";
+import { ToggleChip } from "@/ds";
+import { Stepper } from "@/shared/ui/Stepper/Stepper";
 import { ActiveTechs } from "@/shared/ui/ActiveTechs/ActiveTechs";
 import type {
   AgendaPhaseData,
@@ -1027,14 +1028,13 @@ function Ballot({
         </div>
         <ActiveTechs context="agenda" faction={look.faction} />
         {tgMax > 0 ? (
-          <NumberInput
+          <Stepper
             label="Trade goods spent as votes (Executive Order)"
-            size="xs"
             min={0}
             max={tgMax}
             disabled={busy}
             value={tgSpent}
-            onChange={(v) => setTgVotes(typeof v === "number" ? v : 0)}
+            onChange={setTgVotes}
           />
         ) : null}
         <CommoditiesSwitch
@@ -1044,7 +1044,7 @@ function Ballot({
           disabled={busy}
         />
         {predictive?.owned ? (
-          <Switch
+          <ToggleChip
             size="xs"
             label={
               predictive.ready

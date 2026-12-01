@@ -19,7 +19,7 @@ import {
 } from "@tabler/icons-react";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
-import { Switch } from "@/ds";
+import { ToggleChip } from "@/ds";
 import { ActiveTechs } from "@/shared/ui/ActiveTechs/ActiveTechs";
 import { useBoardEditor } from "@/api/useBoardEditor";
 import { useAppStore } from "@/state/appStore";
@@ -761,7 +761,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
             <IconTrash size={14} aria-hidden="true" /> Clear
           </button>
           {view.commanderTradeGood && (
-            <Switch
+            <ToggleChip
               size="xs"
               label={`${view.commanderTradeGood}: gain 1 trade good`}
               checked={useCommanderTg}
@@ -770,7 +770,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
             />
           )}
           {view.aida?.ready && !grant && (
-            <Switch
+            <ToggleChip
               size="xs"
               label={`Exhaust AI Development Algorithm (-${view.aida.discount} cost)`}
               checked={useAida}
