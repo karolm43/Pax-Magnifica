@@ -1,0 +1,12 @@
+/* Utility plate in the setup top bar (settings + sound); mirrors the map float. */
+.toolbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  margin-left: var(--ds-space-sm);
+  background: color-mix(in oklab, var(--ds-ground) 88%, transparent);
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-md);
+  box-shadow: inset 0 1px 0 var(--ds-edge-accent);
+}

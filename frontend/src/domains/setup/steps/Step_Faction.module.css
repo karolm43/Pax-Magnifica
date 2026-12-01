@@ -297,7 +297,7 @@
   --pick-h: 96px;
   /* Szerokości bocznych paneli (detail + lista) — wspólne dla nich i paska wyboru. */
   --detail-w: clamp(280px, 18.5vw, 350px);
-  --gallery-w: clamp(200px, 13vw, 250px);
+  --gallery-w: clamp(230px, 15vw, 290px);
   position: relative;
   flex: 1;
   min-height: 0;
@@ -409,9 +409,10 @@
 .item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
-  padding: 6px 8px;
+  min-height: 36px;
+  padding: 6px 10px;
   border: 1px solid var(--ds-h10);
   border-radius: var(--ds-radius-md);
   background: var(--ds-socket);
@@ -453,9 +454,10 @@
 .itemName {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* Full names, never truncated: long ones (e.g. "The Mentak Coalition") wrap to a
+     second line instead of ending in an ellipsis. */
+  overflow-wrap: break-word;
+  line-height: 1.25;
   font-size: var(--ds-fz-sm);
 }
 
@@ -499,20 +501,6 @@
   font-size: 11px;
   font-weight: 700;
   line-height: 1;
-}
-
-/* TYMCZASOWY znacznik „frakcja zrobiona” (do usunięcia po komplecie frakcji). */
-.badgeImplemented {
-  flex-shrink: 0;
-  padding: 1px 5px;
-  border: 1px solid rgb(64 192 87 / 0.5);
-  border-radius: 9px;
-  color: rgb(105 219 124);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  line-height: 1.4;
-  text-transform: uppercase;
 }
 
 .badgeSelected {

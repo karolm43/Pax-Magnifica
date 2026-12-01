@@ -22,8 +22,7 @@
 import { canEditSlot, swapPlayers, useLobbyRole } from "@/domains/network/setupSync";
 import { useState, type CSSProperties } from "react";
 import { useEngineConfig } from "@/api/useNewGame";
-import { AudioSettingsButton } from "@/shared/audio/AudioSettingsButton";
-import { SettingsIconButton } from "@/shared/ui/SettingsIconButton";
+import { SetupToolbar } from "../SetupToolbar";
 import type { SetupStepProps } from "../SetupWizard";
 import {
   MAX_NAME_LENGTH,
@@ -391,11 +390,8 @@ export default function Step_Players({ stage, factionById }: SetupStepProps) {
               →
             </span>
           </button>
-          {stage?.onSettings && (
-            <SettingsIconButton onClick={stage.onSettings} />
-          )}
-          <AudioSettingsButton />
         </div>
+        <SetupToolbar onSettings={stage?.onSettings} />
       </div>
 
       <div className={styles.content}>

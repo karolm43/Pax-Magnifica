@@ -1076,3 +1076,12 @@ tile *positions* instead — visible behaviour is unchanged, `boardTurns` is alw
 - QA: `ruff` + `mypy` on the touched modules, full `pytest -n auto --ignore=tests/engine`
   (6044 passed, 112 skipped), `tsc`, eslint, full `vitest --run` (182 files / 991 tests). The new notes
   need a server restart.
+
+## Faction picker polish (2026-12-01)
+
+- `Step_Faction`: removed the temporary green "Ready" (implemented) badge from the faction list;
+  list rows no longer truncate names (wrap to a second line), the list is a bit wider
+  (`--gallery-w: clamp(230px, 15vw, 290px)`).
+- New `domains/setup/SetupToolbar.tsx`: Settings + Sound as one frosted plate (map-toolbar skin)
+  at the far right of the top bar, separated from the Start button — used by all three setup steps.
+- QA: `tsc` (app), eslint on changed files, `vitest --run src/domains/setup`. No visual check (dev server down).
