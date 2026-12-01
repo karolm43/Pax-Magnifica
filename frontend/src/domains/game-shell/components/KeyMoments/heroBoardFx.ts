@@ -401,6 +401,36 @@ export const OBSIDIAN_BOARD_FX: Record<ObsidianFx, HeroFxRecipe> = {
   },
 };
 
+// Homesick Phantom - Fragment Reality (RULES.md 62.28): shadows of the phantom fleet cross the
+// darkened board; over the combat's system reality cracks like a mirror, its shards drift apart
+// (some show ships of another reality), then slam together at the flash and the phantom fleet
+// steps out. Sound: glass-like cracks, a swelling void hum, the slam, heavy arrivals.
+const FRAGMENT_REALITY: HeroFxRecipe = {
+  dim: 0.58,
+  shadows: ["dreadnought", "cruiser", "destroyer"],
+  area: { self: true, kinds: ["crimson_fragment"] },
+  target: "active",
+  mark: "fragment",
+  tone: CRIMSON_TONE,
+  ms: 6000,
+  flashAt: 3100,
+  revealAt: 3100,
+  quake: [
+    { at: 550, px: 2, ms: 300 },
+    { at: 3100, px: 7, ms: 700 },
+  ],
+  sounds: [
+    { at: 0, name: "warSunEnter", gain: 0.4, rate: 0.5 },
+    { at: 500, name: "armorHit", gain: 0.4, rate: 2.2 },
+    { at: 650, name: "armorHit", gain: 0.35, rate: 2.6 },
+    { at: 820, name: "diceThrow", gain: 0.4, rate: 1.6 },
+    { at: 1600, name: "plasma", gain: 0.3, rate: 0.5 },
+    { at: 3100, name: "explosionHeavy", gain: 0.7, rate: 0.85 },
+    { at: 3250, name: "arriveHeavy", gain: 0.6, rate: 0.9 },
+    { at: 3600, name: "fleetEnter", gain: 0.5, rate: 1.0 },
+  ],
+};
+
 export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
   // Sharsiss - The Blade Beckons - Knife in the Back (RULES.md 62.30): the board dims to a starless
   // void; around each home whose player now holds a control token on a plot a shadow serpent coils
@@ -975,35 +1005,9 @@ export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
       { at: 4300, name: "warSunEnter", gain: 0.3, rate: 0.5 },
     ],
   },
-  // Homesick Phantom - Fragment Reality (RULES.md 62.28): shadows of the phantom fleet cross the
-  // darkened board; over the combat's system reality cracks like a mirror, its shards drift apart
-  // (some show ships of another reality), then slam together at the flash and the phantom fleet
-  // steps out. Sound: glass-like cracks, a swelling void hum, the slam, heavy arrivals.
-  crimsonhero: {
-    dim: 0.58,
-    shadows: ["dreadnought", "cruiser", "destroyer"],
-    area: { self: true, kinds: ["crimson_fragment"] },
-    target: "active",
-    mark: "fragment",
-    tone: CRIMSON_TONE,
-    ms: 6000,
-    flashAt: 3100,
-    revealAt: 3100,
-    quake: [
-      { at: 550, px: 2, ms: 300 },
-      { at: 3100, px: 7, ms: 700 },
-    ],
-    sounds: [
-      { at: 0, name: "warSunEnter", gain: 0.4, rate: 0.5 },
-      { at: 500, name: "armorHit", gain: 0.4, rate: 2.2 },
-      { at: 650, name: "armorHit", gain: 0.35, rate: 2.6 },
-      { at: 820, name: "diceThrow", gain: 0.4, rate: 1.6 },
-      { at: 1600, name: "plasma", gain: 0.3, rate: 0.5 },
-      { at: 3100, name: "explosionHeavy", gain: 0.7, rate: 0.85 },
-      { at: 3250, name: "arriveHeavy", gain: 0.6, rate: 0.9 },
-      { at: 3600, name: "fleetEnter", gain: 0.5, rate: 1.0 },
-    ],
-  },
+  // Homesick Phantom and its Codex IV twin "A Tall Stranger" share one effect (identical text).
+  crimsonhero: { ...FRAGMENT_REALITY },
+  redcreusshero: { ...FRAGMENT_REALITY },
   // Director Nel - Signal Intrusion (RULES.md 62.29): the whole board fills with static, a
   // corrupted carrier wave rolls across; over the Ral Nel home and every system with their units
   // signal bars spike, glitch slices tear the tile and data packets stream back in - at the flash

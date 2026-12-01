@@ -52,6 +52,29 @@ def test_project_strict_hides_hands_decks_and_seed() -> None:
     assert view.rng_seed == 0
 
 
+def test_project_strict_keeps_public_when_marker_but_hides_draft() -> None:
+    """The "when" marker of a pending strategy card is table state; the owner's draft is not.
+
+    Dropping the marker made ``action_cards.playability`` offer Coup d'Etat to a non-owner after
+    its window had closed (fuzz seed 21/mixed, round 3).
+    """
+    from src.core import strategic_action
+    from src.core.game_state import StrategyResolution
+    from src.core.visibility import WHEN_FIRED_MARKER
+
+    assert WHEN_FIRED_MARKER == strategic_action._WHEN_FIRED
+    state = _state()
+    pending = StrategyResolution(
+        initiative=5, owner_id="p1", step="choose_free_players",
+        draft={WHEN_FIRED_MARKER: True, "secret_choice": "x"},
+    )
+    state.pending_strategy = pending
+    other = project_strict(state, "p2").pending_strategy
+    assert other is not None and other.draft == {WHEN_FIRED_MARKER: True}
+    owner = project_strict(state, "p1").pending_strategy
+    assert owner is not None and owner.draft == pending.draft
+
+
 def test_project_strict_observer_sees_no_hand() -> None:
     view = project_strict(_state(), None)
     assert all(not p.private.action_cards for p in view.players.values())

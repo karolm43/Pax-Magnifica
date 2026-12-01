@@ -25,6 +25,9 @@ from __future__ import annotations
 from .game_state import GameState, PlayerPrivateState, PlayerState, QueuedSecondary
 from .player_fields import PRIVATE_FIELDS
 
+# Must equal ``strategic_action._WHEN_FIRED`` (guarded in tests/test_visibility.py).
+WHEN_FIRED_MARKER = "_when_fired"
+
 # Nazwy prywatnych list w ``PlayerPrivateState`` — odczytane z modelu, nie
 # hardkodowane, żeby dołożenie kolejnej prywatnej listy nie wymagało zmian tutaj.
 _PRIVATE_LIST_FIELDS: tuple[str, ...] = tuple(
@@ -260,5 +263,7 @@ def project_strict(state: GameState, viewing_player_id: str | None) -> GameState
             offer.ctx = {}
     pending = projected.pending_strategy
     if pending is not None and pending.owner_id != viewing_player_id:
-        pending.draft = {}
+        # The "when" marker is public table state (the window already passed), not a hidden
+        # choice: dropping it made playability offer Coup d'Etat after its window had closed.
+        pending.draft = {k: v for k, v in pending.draft.items() if k == WHEN_FIRED_MARKER}
     return projected

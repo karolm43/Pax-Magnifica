@@ -464,11 +464,13 @@ async def get_combat_help(
     keys = entity_key_map(state)
     if planet is not None:
         sides = combat.ground_combat_participants(
-            ctx.registry, state, position, planet
+            ctx.registry, state, position, planet, grid=ctx.current_grid
         )
         kind = "ground"
     else:
-        sides = combat.space_combat_participants(ctx.registry, state, position)
+        sides = combat.space_combat_participants(
+            ctx.registry, state, position, grid=ctx.current_grid
+        )
         kind = "space"
     return CombatHelpResponse(
         position=position,

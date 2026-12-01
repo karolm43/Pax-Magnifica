@@ -65,7 +65,7 @@ describe("Crimson Rebellion board effects (RULES.md 62.28)", () => {
     );
     const recipe = HERO_BOARD_FX.crimsonhero;
     expect(recipe.mark).toBe("fragment");
-    const others = Object.entries(HERO_BOARD_FX).filter(([id]) => id !== "crimsonhero");
+    const others = Object.entries(HERO_BOARD_FX).filter(([id]) => id !== "crimsonhero" && id !== "redcreusshero");
     expect(others.some(([, r]) => r.mark === "fragment")).toBe(false);
     const owner = { faction: "crimson", color: null, areas: hero.kind === "hero" ? hero.areas : [] };
     expect(fxTargets(recipe, [tile("101"), tile("102")], owner, null)).toEqual(["102"]);

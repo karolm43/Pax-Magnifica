@@ -67,7 +67,8 @@ function InvitesModal({ opened, onClose }: { opened: boolean; onClose: () => voi
   const [copied, setCopied] = useState<string | null>(null);
   const seats = useQuery({
     queryKey: SEATS_KEY,
-    queryFn: () => call<SeatsResponse>("/network/seats"),
+    // POST (not GET): GET is read-only since H10, so only POST creates the missing invite tokens.
+    queryFn: () => call<SeatsResponse>("/network/seats", { method: "POST" }),
     enabled: opened,
   });
   // Adres w linkach: zamiast „localhost” adres tego komputera w sieci (LAN / ZeroTier).
