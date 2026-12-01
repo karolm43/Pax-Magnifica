@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from src.core import (
+    ability_notes,
     active_effects,
     command_tokens,
     cooperative,
@@ -145,6 +146,10 @@ def orbital_drop(
         raise ValueError("Choose a planet you control.")
     command_tokens.spend_strategy_token(state, player_id, source=params.get("token_source"))
     _place_infantry(state, player_id, position, planet, _DROP_INFANTRY)
+    ability_notes.note(
+        state, player_id, f"abilities:{ORBITAL_DROP}",
+        f"{_DROP_INFANTRY} infantry on {planet}", position=position,
+    )
     triggers.fire(
         state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER, subject=player_id,
         ctx={"player": player_id, "ability": f"abilities:{ORBITAL_DROP}",

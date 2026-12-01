@@ -431,6 +431,84 @@ const CRACKS = seq(8, (i) => {
   return `M ${pts.join(" L ")}`;
 });
 
+/** Muaat — Star Forge: jądro war suna bieleje, rozżarzony pierścień ucieka na zewnątrz, a z kuźni
+ * wylatują trzy iskry z szewronami (2 myśliwce / 1 niszczyciel odlane w gwieździe). */
+function StarForge() {
+  return (
+    <>
+      <circle className={fx.forgeCore} r={22} />
+      {seq(2, (i) => (
+        <circle key={i} className={fx.forgeRing} r={52} style={vars({ "--i": i })} />
+      ))}
+      {seq(3, (i) => (
+        <g key={i} transform={`rotate(${i * 120 + 30})`} style={vars({ "--i": i })}>
+          <path className={fx.forgeTrail} d="M 0 -34 L 0 -96" pathLength={100} />
+          <path className={fx.forgeShip} d="M -7 -88 L 0 -100 L 7 -88 Z" />
+        </g>
+      ))}
+    </>
+  );
+}
+
+/** Sol — Orbital Drop: dwie ciężkie kapsuły z płomieniem lądują i biją w pył, a na planecie
+ * stają dwa szewrony piechoty (inaczej niż rój małych kapsuł Yin). */
+function OrbitalDrop() {
+  return (
+    <>
+      {[-34, 28].map((x, i) => (
+        <g key={x} transform={`translate(${x} 0)`} style={vars({ "--i": i })}>
+          <g className={fx.orbPod}>
+            <line className={fx.orbFlame} x1={0} y1={-150} x2={0} y2={-18} />
+            <path className={fx.orbBody} d="M 0 -26 L 13 -4 L 0 14 L -13 -4 Z" />
+          </g>
+          <ellipse className={fx.orbDust} rx={42} ry={13} />
+        </g>
+      ))}
+      {[-20, 20].map((x, i) => (
+        <g key={x} className={fx.orbTroop} transform={`translate(${x} 8)`} style={vars({ "--i": i })}>
+          <path d="M 0 -28 L 17 10 L 0 0 L -17 10 Z" />
+        </g>
+      ))}
+    </>
+  );
+}
+
+/** L1Z1X — Assimilate: czerwone ścieżki obwodu pełzną po planecie, obraz trzeszczy pasmami
+ * zakłóceń, a na końcu skan obejmuje kafel w kolor Mindnetu. */
+function Assimilate() {
+  return (
+    <>
+      {CIRCUITS.map((d, i) => (
+        <path
+          key={i}
+          className={fx.circuit}
+          d={d}
+          pathLength={100}
+          transform={`rotate(${(i * 360) / CIRCUITS.length})`}
+          style={vars({ "--i": i })}
+        />
+      ))}
+      {seq(5, (i) => (
+        <rect
+          key={i}
+          className={fx.splice}
+          x={-140}
+          y={-96 + i * 44}
+          width={280}
+          height={3 + (i % 3) * 3}
+          style={vars({ "--i": i })}
+        />
+      ))}
+      <circle className={fx.assimCore} r={13} />
+      <circle className={fx.assimScan} r={94} />
+    </>
+  );
+}
+const CIRCUITS = seq(7, (i) => {
+  const r = 34 + ((i * 13) % 26);
+  return `M 0 0 L ${r} 0 L ${r + 22} ${i % 2 ? 16 : -16} L ${r + 52} ${i % 2 ? 16 : -16}`;
+});
+
 /** Gradienty znaczników (kolor z `--tone` warstwy). */
 export function MarkDefs() {
   const c = (color: string, opacity = 1) => ({ stopColor: color, stopOpacity: opacity });
@@ -479,6 +557,9 @@ const DRAW: Record<
   blast: Blast,
   psi: Psi,
   awaken: Awaken,
+  starforge: StarForge,
+  orbitaldrop: OrbitalDrop,
+  assimilate: Assimilate,
 };
 
 /** Znacznik bohatera w jednym systemie: poświata heksu + rysunek frakcji. */

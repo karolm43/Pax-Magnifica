@@ -30,6 +30,10 @@ def test_star_forge_i_ember_colossus(registry: StaticDataRegistry) -> None:
     flow.use("ability", "star_forge", {"position": flow.home, "unit": "destroyer"})
     assert _space(flow, flow.home)["destroyer"] == before + 1
     assert flow.state()["players"][flow.me]["strategic_cc"] == 1
+    # RULES.md 64.5: the note names the system, so the signature can find its tile.
+    notes = flow.state()["ability_notes"]
+    forge = [n for n in notes if n["component"] == "abilities:star_forge"]
+    assert forge and forge[-1]["position"] == flow.home
     offer = flow.offer("Ember Colossus")
     mech = offer["inputs"][0]["options"][0]["value"]
     flow.accept("Ember Colossus", {"mechs": [mech]})

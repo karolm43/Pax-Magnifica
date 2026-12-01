@@ -171,6 +171,9 @@ def test_assimilate_i_fealty_uplink_po_inwazji(registry: StaticDataRegistry) -> 
     _win_ground_combat(flow)
     state = flow.state()
     assert state["systems"][position]["planet_owners"][target] == flow.me
+    # RULES.md 64.5: the note names the system of the planet (the hook knows the planet only).
+    assimilate = [n for n in state["ability_notes"] if n["component"] == "abilities:assimilate"]
+    assert assimilate and assimilate[-1]["position"] == position
     mine = _planet_units(flow, position, target, flow.me)
     assert mine.get("pds") == 1
     assert not _planet_units(flow, position, target, flow.other).get("pds")

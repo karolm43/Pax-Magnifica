@@ -239,6 +239,27 @@ def fire(
     return result
 
 
+def _note_position(state: GameState, context: Mapping[str, Any]) -> str | None:
+    """System a visible ability note names (RULES.md 64.5).
+
+    The hook's ``position`` (activation, action, ability) wins; otherwise the system of its
+    ``planet`` (a planet event such as Assimilate). Public board data only - a note never names
+    anything from a hidden hand (64.1). Unknown or off-board names give ``None``.
+    """
+    position = context.get("position")
+    if isinstance(position, str) and position:
+        return position
+    planet = context.get("planet")
+    if isinstance(planet, str) and planet:
+        from src.core.hooks.card_helpers import system_of_planet  # lokalnie: cykl importów
+
+        try:
+            return system_of_planet(state, planet).position
+        except ValueError:
+            return None
+    return None
+
+
 def _run_visible(state: GameState, pid: str, hook: Hook, context: dict[str, Any]) -> Any:
     """Uruchamia hook bez pytania gracza i zostawia ślad w feedzie, gdy coś zmienił (RULES.md 54.8).
 
@@ -254,7 +275,7 @@ def _run_visible(state: GameState, pid: str, hook: Hook, context: dict[str, Any]
     with _resolving(hook, pid), spend_forms.answer_scope(pid, context):
         outcome = hook.fn(state, pid, context)
     if state.model_dump_json() != before:
-        ability_notes.note(state, pid, hook.covers)
+        ability_notes.note(state, pid, hook.covers, position=_note_position(state, context))
     return outcome
 
 

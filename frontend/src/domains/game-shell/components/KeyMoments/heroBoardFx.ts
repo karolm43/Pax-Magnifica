@@ -76,8 +76,10 @@ export type FxMark =
   | "coil" // Firmament (Sharsiss): a shadow serpent coils around a home, a knife flashes in its back
   | "orchestra" // Obsidian (The Blade's Orchestra): the home turns to black glass, strings to puppets
   | "seethe" // Obsidian (Seethe): the planet boils over in violet fire
-  | "eternity"; // Obsidian (Sharsiss Hollow): an obsidian shell cracks, the planets burn awake
-
+  | "eternity" // Obsidian (Sharsiss Hollow): an obsidian shell cracks, the planets burn awake
+  | "starforge" // Muaat Star Forge: the war sun's core swells, ships are forged out along ember trails
+  | "orbitaldrop" // Sol Orbital Drop: two heavy capsules land in dust, infantry chevrons stand up
+  | "assimilate"; // L1Z1X Assimilate: red circuits crawl over the planet, glitch bands, scan flip
 export type HeroFxRecipe = {
   /** Przyciemnienie całej planszy (0–1). */
   dim?: number;

@@ -32,6 +32,10 @@ def test_orbital_drop_i_mech_deploy(registry: StaticDataRegistry) -> None:
     assert flow.playable()["orbital_drop"]["playable"], flow.playable()["orbital_drop"]["reason"]
     planet = flow.planets(flow.home)[0]
     flow.use("ability", "orbital_drop", {"planet": f"{flow.home}|{planet}"})
+    # RULES.md 64.5: the note names the system, so the signature can find its tile.
+    notes = flow.state()["ability_notes"]
+    drop = [n for n in notes if n["component"] == "abilities:orbital_drop"]
+    assert drop and drop[-1]["position"] == flow.home
     assert flow.has_offer("Thunderbolt")  # DEPLOY mecha sam wyskakuje po Orbital Drop
     flow.accept("Thunderbolt", {"planets": [], "trade_goods": 3})
     units = flow.state()["systems"][flow.home]["planet_units"][planet][flow.me]

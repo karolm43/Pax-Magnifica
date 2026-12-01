@@ -191,6 +191,11 @@ def resolve_star_forge(
         place_from_reinforcements(state, system, _SPACE, player_id, _DESTROYER, 1)
     else:
         raise ValueError("Choose 2 fighters or 1 destroyer ('unit').")
+    ability_notes.note(
+        state, player_id, STAR_FORGE_KEY,
+        f"{_FORGE_FIGHTERS} fighters" if unit == _FIGHTERS else _DESTROYER,
+        position=position,
+    )
     triggers.fire(
         state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER, subject=player_id,
         ctx={"player": player_id, "ability": STAR_FORGE_KEY, "position": position,

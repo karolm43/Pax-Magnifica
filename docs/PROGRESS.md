@@ -929,3 +929,26 @@ tile *positions* instead — visible behaviour is unchanged, `boardTurns` is alw
   tests/test_signature_fx_guard.py tests/test_hero_board_fx_guard.py tests/test_actor_guard.py`
   (384 tests), `npx tsc --noEmit -p tsconfig.app.json`, eslint on `KeyMoments/`, full
   `vitest --run` (178 files / 888 tests). The new fact field needs a server restart.
+
+## F1a faction signatures: Muaat, Sol, L1Z1X (2026-12-01, RULES.md 64.5)
+
+- **Public position in the notes** (`triggers._run_visible`): a visible hook now names the system of
+  its `position` (activation / action / ability) or, when it only knows a planet (Assimilate), that
+  planet's system. One helper covers every component with `covers`; hidden information is untouched.
+- **Explicit notes for ACTION abilities** (`muaat.resolve_star_forge`, `sol.orbital_drop`): these are
+  effects, not trigger hooks, so they had no note at all. They now write `abilities:star_forge` /
+  `abilities:orbital_drop` with the chosen system before firing `FACTION_ABILITY_USED`.
+- **Three recipes** (`signatureFx.ts`, tier A): Star Forge - the war sun's core swells white-hot, a
+  molten ring spins out and ember trails carry the forged ships away (`starforge`); Orbital Drop - two
+  heavy capsules land in rings of dust and two infantry chevrons stand up (`orbitaldrop`); Assimilate
+  - red circuit paths crawl over the planet, glitch bands tear the image and a scan ring flips it to
+  the Mindnet colour (`assimilate`). New drawings in `HeroFxMarks.tsx` + CSS; no new image or sound
+  assets.
+- Docs: three rows in `docs/rules/R64.md` 64.5, status line in `docs/ANIMATIONS.md`.
+- Tests: `signatureFx.test.ts` covers the three recipes (tier, duration, micro rules), the guard
+  `tests/test_signature_fx_guard.py` keeps the table and the registry in step, `signatureMarks.test.tsx`
+  renders each mark, and each flow test asserts the note names the system (`test_flows_muaat`,
+  `test_flows_sol`, `test_flows_l1z1x`).
+- QA: `ruff` + `mypy` on the touched modules, full `pytest -n auto --ignore=tests/engine`
+  (6043 passed, 112 skipped), `tsc`, eslint, full `vitest --run` (179 files / 900 tests). The new fact
+  field needs a server restart.

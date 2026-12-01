@@ -679,7 +679,8 @@ export type ActivityFact = {
   /** Only `cannon_shot` (`delta` = hits): dice the roll group threw; `value` = target player,
    *  `detail` = shooter zone (`space` / planet id), `route` = [shooter system, active system]. */
   dice?: number | null;
-  /** Only `faction_token(_removed)` / `unit_wormhole(_removed)`: the system (Creuss wormholes). */
+  /** Only `faction_token(_removed)` / `unit_wormhole(_removed)`: the system (Creuss wormholes).
+   *  `ability_used`: the system a signature moment happens in (RULES.md 64.5, may be null). */
   position?: string | null;
 };
 

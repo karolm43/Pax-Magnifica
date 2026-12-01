@@ -64,6 +64,9 @@ factions that already have board effects (Obsidian, Empyrean, Bastion, Deepwroug
 Naaz). Existing generic moments (not faction): The Fracture, breakthrough, Custodians removed, Stellar
 Converter, phase/round sweep, "Your turn"; all 33 heroes already have a board recipe.
 
+**Status**: F1a done - `abilities:star_forge`, `abilities:orbital_drop`, `abilities:assimilate`
+(see `PROGRESS.md`). Everything below still planned.
+
 ## 2. App-wide animation audit
 
 Pre-filled with what exists in code; the user marks each row OK / ugly / missing and adds rows.
