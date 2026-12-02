@@ -258,9 +258,10 @@ def test_capacity_resolve_matches_http(
     state = _prepare(table)
     position, _planet = _system_with_planet(table, registry)
     pid = _player(state)
-    # One carrier (capacity 4) with 3 fighters + 2 infantry: one unit over, two legal removals.
+    # One carrier (capacity 4, or 6 for a faction carrier like Sol's Advanced Carrier I) with
+    # 7 fighters + 2 infantry: always over the limit, with several legal removals.
     state.systems[position].space_units = {
-        pid: {"carrier": 1, "fighter": 3, "infantry": 2}
+        pid: {"carrier": 1, "fighter": 7, "infantry": 2}
     }
     state.active_player_id = pid
     state.active_system = position

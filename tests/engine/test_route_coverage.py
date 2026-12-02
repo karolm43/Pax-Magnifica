@@ -67,6 +67,7 @@ EXEMPT: dict[str, str] = {
     "/promissory/play": _GAP,
     "/relic/forge": _GAP,
     "/relic/play": _GAP,
+    "/stations/convert-commodities": _GAP,
     "/tactical/battle/afb/extra-dice": _GAP,
     "/tactical/battle/relic-adjust": _GAP,
     "/tactical/battle/relic-reroll": _GAP,

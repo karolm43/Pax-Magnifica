@@ -65,7 +65,8 @@ Without that, catalog and HTTP would commit different states.
 
 | Check | Where | Notes |
 |---|---|---|
-| Catalog ↔ HTTP parity | `BotTable._compare` | same resulting state (all fields except commit-only), so a divergence is a real bug |
+| Catalog ↔ HTTP parity | `BotTable._compare` | same resulting state (all fields except commit-only), so a divergence is a real bug. A mismatch prints the first four differing leaf paths (e.g. `players.p2.commodities: 3 != 4`), not only top-level fields |
+| Catalog does not mutate its input | `BotTable.step` | the server state is snapshotted before `apply_and_settle`; a mutation (also while a candidate is rejected) fails the step, because the HTTP request below is applied to the same server state |
 | State invariants | `fuzz.check_invariants` | non-negative TG/commodities/VP/command tokens, commodities ≤ value, active player valid, no negative units, one command token per player per system, fleet pool excess only with an open window |
 | Conservation from the start | `fuzz.Invariants` | command tokens (`sheet + reinforcements + board + foreign fleet pool + status unassigned`) are conserved; action cards (deck + discard + hands + Data Skimmer + legendary planets + the held-play card) never grow **and never vanish** (except cards that sat on the Salvage Yard - playing them purges them) |
 | Plastic supply | `fuzz.supply_problems` | units on the board + captured + on a hero card never exceed the component limit (`UNIT_CAP_BY_ASYNC_ID`) |

@@ -28,7 +28,10 @@ from src.engine.observation import observe
 from tests.engine.driver import BotTable
 from tests.engine.test_passive_games import FOUR
 
-ATTACKER = "p1"  # first seat of a four-player game with the default bot policy
+# The scenario is laid out in God-Mode style below, so the seats are fixed here. The active
+# player at the start of the action phase is NOT p1 any more (the speaker is drawn from the
+# game seed), which is why ``_table`` only checks the phase, not the active seat.
+ATTACKER = "p1"
 DEFENDER = "p2"
 
 # The default test map: 304 is the second seat's home system (two planets, tiles in the registry).
@@ -52,7 +55,6 @@ def _table(registry: StaticDataRegistry) -> BotTable:
         stop=lambda s: s.phase is Phase.ACTION and s.tactical_step is None,
     )
     assert table.state.phase is Phase.ACTION, f"stalled in phase {table.state.phase}"
-    assert table.state.active_player_id == ATTACKER
     return table
 
 

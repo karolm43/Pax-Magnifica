@@ -43,6 +43,40 @@ AfterStep = Callable[[Action], None]
 """Wywoływane po każdej przyjętej akcji (fuzzer: niezmienniki, web-data)."""
 
 
+def _leaf_diffs(
+    actual: Any, wanted: Any, path: str, out: list[str], limit: int = 4
+) -> None:
+    """Adds the first few leaf differences to ``out`` (test diagnostics, never raises).
+
+    A top-level field like ``players`` is a big nested dict; a message that only says
+    "players differ" sends the next session hunting. The diff stops at ``limit`` entries so a
+    failure stays readable.
+    """
+    if len(out) >= limit:
+        return
+    if type(actual) is not type(wanted):
+        out.append(f"{path}: {actual!r:.80} != {wanted!r:.80}")
+        return
+    if isinstance(actual, dict):
+        for key in sorted(set(actual) | set(wanted), key=str):
+            _leaf_diffs(actual.get(key), wanted.get(key), f"{path}.{key}", out, limit)
+            if len(out) >= limit:
+                return
+        return
+    if isinstance(actual, list):
+        if len(actual) != len(wanted):
+            out.append(f"{path}.len: {len(actual)} != {len(wanted)}")
+            return
+        for index, (left, right) in enumerate(zip(actual, wanted, strict=True)):
+            _leaf_diffs(left, right, f"{path}[{index}]", out, limit)
+            if len(out) >= limit:
+                return
+        return
+    if actual != wanted:
+        out.append(f"{path}: {actual!r:.80} != {wanted!r:.80}")
+
+
+
 @dataclass
 class Report:
     """Wynik przebiegu: kroki, rodzaje akcji, odrzucenia pierwszego kandydata, rozjazdy."""
@@ -150,9 +184,18 @@ class BotTable:
                 candidates = self.policy(candidates)
             for action in candidates:
                 self.attempt = action
+                # The input state must stay untouched: the HTTP request below is applied to the
+                # SERVER state, so a handler that mutates while validating would make the two
+                # paths diverge (and only in the game that happens to reach that action).
+                snapshot = self.state.model_dump(mode="json")
                 try:
                     expected = apply_and_settle(state, ctx, action)
                 except (ValueError, ActorError) as exc:
+                    if self.state.model_dump(mode="json") != snapshot:
+                        report.mismatches.append(
+                            f"{action.kind}: catalog mutated the server state on a rejected action"
+                        )
+                        return False
                     if action is default:
                         report.first_rejected[action.kind] += 1
                         if len(report.first_rejected_examples) < 10:
@@ -162,6 +205,11 @@ class BotTable:
                             )
                     report.rejections.append(f"{action.kind}: {exc}")
                     continue
+                if self.state.model_dump(mode="json") != snapshot:
+                    report.mismatches.append(
+                        f"{action.kind}: catalog mutated the server state"
+                    )
+                    return False
                 resp = self._post(action)
                 if resp.status_code != 200:
                     report.mismatches.append(
@@ -184,7 +232,13 @@ class BotTable:
             if key not in _COMMIT_ONLY_FIELDS and actual.get(key) != wanted.get(key)
         )
         if diff:
-            report.mismatches.append(f"{action.kind}: fields differ {diff}")
+            details: list[str] = []
+            for key in diff:
+                _leaf_diffs(actual.get(key), wanted.get(key), key, details)
+                if len(details) >= 4:
+                    break
+            suffix = f" :: {'; '.join(details)}" if details else ""
+            report.mismatches.append(f"{action.kind}: fields differ {diff}{suffix}")
 
     def inject(self, state: GameState) -> None:
         """Podmienia stan serwera (sytuacja testowa ułożona w ``core``, jak God-Mode)."""
