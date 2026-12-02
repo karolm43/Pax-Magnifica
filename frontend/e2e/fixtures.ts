@@ -38,6 +38,15 @@ export const test = base.extend<{ errors: string[] }>({
 export { expect };
 
 /*
+ * One backend serves the whole run: a lobby left open by an interrupted scenario would hide
+ * "Create lobby" in the next one (the Play screen offers "Return to lobby" instead).
+ */
+export async function closeLeftoverLobby(page: Page): Promise<void> {
+  const response = await page.request.post("/bot/lobby/close");
+  expect(response.ok()).toBe(true);
+}
+
+/*
  * Włącza w ustawieniach (localStorage `ti4_settings`) opcję „Skip buttons” (Settings → Testing),
  * bez której ekran setupu nie pokazuje „Skip setup (random)”. Wołać PRZED `page.goto`.
  */
@@ -54,9 +63,11 @@ export async function enableSkipShortcuts(page: Page): Promise<void> {
  * Kończy na planszy po pominięciu intro (okno setupu z tajnymi celami jest otwarte).
  */
 export async function startSoloGame(page: Page, faction = "The Federation of Sol"): Promise<void> {
+  await closeLeftoverLobby(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  await page.getByRole("button", { name: "Me vs. bots" }).click();
+  await page.getByRole("textbox", { name: "Your name" }).fill("Tester");
+  await page.getByRole("button", { name: "Solo vs bots" }).click();
   await page.getByRole("button", { name: "Choose factions" }).click();
   // Kliknięcie w listę to tylko podgląd frakcji — wybór zatwierdza osobny przycisk.
   await page.getByRole("option", { name: faction }).click();

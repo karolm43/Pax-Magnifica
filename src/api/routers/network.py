@@ -10,7 +10,6 @@ Tokeny żyją w ``AppContext.seats`` i w metadanych pliku partii, nigdy w ``Game
 
 from __future__ import annotations
 
-import socket
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -18,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from src.api.actor import HostOnly, LobbyParty, PublicJoin, identity_of
 from src.api.context import AppContext, get_ctx
+from src.api.lobby_discovery import LobbyAd, build_ad, display_name, local_addresses
 from src.api.lobby_draft import DraftPermissionError
 from src.core.actor import ActorError
 
@@ -71,6 +71,10 @@ class LobbyView(BaseModel):
     """Stan lobby: czy otwarte, kto dołączył, czy gra już ma graczy (adresy — tylko host)."""
 
     open: bool
+    name: str
+    """Advertised lobby name (RULES.md 44.5b): fallback ``"<host>'s lobby"`` / ``"Open lobby"``."""
+    host_name: str
+    listed: bool
     members: list[LobbyMember]
     game_started: bool
     addresses: list[str] = Field(default_factory=list)
@@ -81,22 +85,14 @@ class LobbyView(BaseModel):
     """Kim jest pytający w szkicu: ``"host"`` albo ``member_id`` (gość)."""
 
 
-def _local_addresses() -> list[str]:
-    """Adresy IPv4 tego komputera (LAN, ZeroTier, Tailscale…) do linku „dołącz"."""
-    found: set[str] = set()
-    try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            found.add(str(info[4][0]))
-    except OSError:
-        pass
-    return sorted(a for a in found if not a.startswith("127."))
-
-
 def _lobby(request: Request, ctx: AppContext) -> LobbyView:
     identity = identity_of(request)
     seats = ctx.seats
     return LobbyView(
         open=seats.network,
+        name=display_name(seats.lobby_name, seats.host_name),
+        host_name=seats.host_name or "",
+        listed=seats.listed,
         members=[
             LobbyMember(
                 member_id=m.member_id, name=m.name, player_id=seats.member_seat(m.member_id)
@@ -104,7 +100,7 @@ def _lobby(request: Request, ctx: AppContext) -> LobbyView:
             for m in seats.members()
         ],
         game_started=bool(ctx.service.current_state().players),
-        addresses=_local_addresses() if identity.host or not identity.network else [],
+        addresses=local_addresses() if identity.host or not identity.network else [],
         save_name=ctx.save_name,
         draft=seats.draft_view(),
         you="host" if identity.host or not identity.network else identity.member_id,
@@ -122,6 +118,12 @@ class OpenRequest(BaseModel):
 
     reset: bool = False
     """``True`` = nowe lobby („Play"): bez starych gości, miejsc i szkicu."""
+    name: str | None = None
+    """Lobby name (``null`` keeps the stored one; whitespace-normalised, cut to ``MAX_NAME``)."""
+    host_name: str | None = None
+    """Host's display name in the lobby browser (``null`` keeps the stored one)."""
+    listed: bool | None = None
+    """Advertise the lobby over UDP discovery (``null`` keeps the stored value)."""
 
 
 @router.post("/lobby/open", dependencies=[HostOnly], response_model=LobbyView)
@@ -131,6 +133,10 @@ async def post_lobby_open(
     """Host otwiera grę sieciową: inni mogą dołączyć z adresu tego komputera."""
     if body is not None and body.reset:
         ctx.seats.reset_lobby()
+    if body is not None:
+        ctx.seats.set_lobby_info(
+            name=body.name, host_name=body.host_name, listed=body.listed
+        )
     ctx.seats.set_network(True)
     return _lobby(request, ctx)
 
@@ -211,6 +217,88 @@ async def post_lobby_kick(
     """Usuwa gracza z lobby (jego link/token przestaje działać)."""
     ctx.seats.kick(member_id)
     return _lobby(request, ctx)
+
+
+class LeaveResponse(BaseModel):
+    left: bool = True
+
+
+@router.post("/lobby/leave", dependencies=[LobbyParty], response_model=LeaveResponse)
+async def post_lobby_leave(
+    request: Request, ctx: AppContext = Depends(get_ctx)
+) -> LeaveResponse:
+    """A guest leaves the lobby: their seat and name are freed (RULES.md 44.5b)."""
+    try:
+        ctx.seats.leave(identity_of(request))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return LeaveResponse(left=True)
+
+
+# --- Lobby browser (LAN / ZeroTier discovery, RULES.md 44.5b) -----------------------------
+
+
+class LobbyListing(BaseModel):
+    """One lobby in the browser: public facts plus where it lives."""
+
+    id: str
+    name: str
+    host_name: str
+    players: int
+    capacity: int | None = None
+    bots: int = 0
+    status: str
+    url: str | None = None
+    """``http://<ip>:<port>`` of another server; ``None`` for this server's own lobby."""
+    own: bool = False
+
+
+class LobbiesResponse(BaseModel):
+    scanned: bool
+    """Did this request scan the network? Only the host / local mode ever does."""
+    lobbies: list[LobbyListing] = Field(default_factory=list)
+
+
+def _listing(ad: LobbyAd, *, url: str | None, own: bool) -> LobbyListing:
+    return LobbyListing(
+        id=ad.id,
+        name=ad.name,
+        host_name=ad.host_name,
+        players=ad.players,
+        capacity=ad.capacity,
+        bots=ad.bots,
+        status=ad.status,
+        url=url,
+        own=own,
+    )
+
+
+@router.get("/lobbies", response_model=LobbiesResponse)
+def get_lobbies(request: Request, ctx: AppContext = Depends(get_ctx)) -> LobbiesResponse:
+    """Lobby browser: this server's lobby first, then the lobbies of the local network.
+
+    Public (also with the lobby closed): a remote caller never triggers a UDP scan and
+    gets ``[]``; only the host / local mode scans (RULES.md 44.5b).
+    """
+    identity = identity_of(request)
+    own_ad = build_ad(ctx.seats, ctx.server_id)
+    lobbies: list[LobbyListing] = []
+    if own_ad is not None:
+        lobbies.append(_listing(own_ad, url=None, own=True))
+    scanned = False
+    if not identity.network or identity.host:
+        discovery = ctx.discovery
+        if discovery is not None:
+            scanned = True
+            for reply in discovery.scan():
+                lobbies.append(
+                    _listing(
+                        reply.ad,
+                        url=f"http://{reply.address}:{reply.port}",
+                        own=False,
+                    )
+                )
+    return LobbiesResponse(scanned=scanned, lobbies=lobbies)
 
 
 class AssignRequest(BaseModel):

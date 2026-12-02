@@ -5,23 +5,19 @@
  *   - lewa kolumna na przyciemnionym szkle: logo + nawigacja (duże pozycje z podpisem),
  *     główna akcja w złotym gradiencie TI4;
  *   - prawa kolumna: „Recent games" (zapisy z serwera, wczytanie jednym kliknięciem);
- *   - prawy górny róg: profil (dziś „Guest" — konta i historia gier to następny etap);
+ *   - prawy górny róg: profil (imię z tego komputera — konta i historia gier to następny etap);
  *   - stopka: status serwera (lokalny / lobby sieciowe).
  *
- * Gość sieciowy (inny komputer, RULES.md 44.5a) zamiast nawigacji widzi `JoinScreen`.
+ * A guest on another player's server gets the SAME menu (RULES.md 44.5b) without the host-only
+ * entries (Continue, Load game, saves), plus the way back to their lobby, game or own copy.
  * Logika przycisków (otwarcie lobby, okna) zostaje w `StartScreen` — tu tylko widok.
  */
 import { useId, type ReactNode } from "react";
-import {
-  describeSave,
-  JoinScreen,
-  LoadGameModal,
-  useLoadSave,
-} from "@/domains/network/LobbyScreens";
+import { describeSave, LoadGameModal, useLoadSave } from "@/domains/network/LobbyScreens";
+import { homeLobbiesUrl, readHome } from "@/domains/network/lobbyNavigation";
+import { cleanName, usePlayerName } from "@/domains/network/playerName";
 import { useSaves, type SaveEntry } from "@/domains/network/useLobby";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
-import { AudioSettingsButton } from "@/shared/audio/AudioSettingsButton";
-import { SettingsIconButton } from "@/shared/ui/SettingsIconButton";
 import startStyles from "./StartScreen.module.css";
 import styles from "./MainMenu.module.css";
 
@@ -30,7 +26,10 @@ const RECENT_LIMIT = 4;
 
 export interface MainMenuProps {
   isGuest: boolean;
+  /** Opens the lobby browser (create a lobby, join, solo). */
   onPlay: () => void;
+  /** Guest who already joined: back into the lobby room. */
+  onReturnToLobby: () => void;
   onLoad: () => void;
   onSettings: () => void;
   onGuide: () => void;
@@ -39,7 +38,6 @@ export interface MainMenuProps {
   onComponents: () => void;
   /** „Continue" — bieżąca partia jest już wczytana w backendzie, więc tylko wejście do gry. */
   onContinue: () => void;
-  lobbyError: string | null;
   loadOpen: boolean;
   onLoadClose: () => void;
 }
@@ -146,18 +144,19 @@ function RecentGames({ saves, onShowAll }: { saves: SaveEntry[]; onShowAll: () =
 }
 
 /**
- * Profil w prawym górnym rogu. Konta (logowanie, historia gier, statystyki) to następny
- * etap — dziś gracz jest „Guest", a przycisk logowania jest nieaktywny z powodem.
+ * Profile in the top right corner: the name remembered on this computer. Accounts (sign in,
+ * game history, statistics) are the next stage, so the button is disabled with a reason.
  */
-function ProfileChip() {
+function ProfileChip({ isGuest }: { isGuest: boolean }) {
+  const name = cleanName(usePlayerName((s) => s.name));
   return (
     <div className={styles.profile}>
       <span className={styles.avatar} aria-hidden>
-        G
+        {(name || "Guest").charAt(0).toUpperCase()}
       </span>
       <span className={styles.profileText}>
-        <span className={styles.profileName}>Guest</span>
-        <span className={styles.profileSub}>Local profile</span>
+        <span className={styles.profileName}>{name || "Guest"}</span>
+        <span className={styles.profileSub}>{isGuest ? "Visiting a friend" : "Local profile"}</span>
       </span>
       <button
         type="button"
@@ -174,13 +173,13 @@ function ProfileChip() {
 export default function MainMenu({
   isGuest,
   onPlay,
+  onReturnToLobby,
   onLoad,
   onSettings,
   onGuide,
   onRules,
   onComponents,
   onContinue,
-  lobbyError,
   loadOpen,
   onLoadClose,
 }: MainMenuProps) {
@@ -189,19 +188,13 @@ export default function MainMenu({
   const { data: saves } = useSaves(!isGuest);
   const current = saves?.saves.find((s) => s.current && !s.broken && s.players.length > 0);
   const lobbyOpen = me?.network === true;
+  const seated = isGuest && me?.player_id != null;
+  const inLobby = isGuest && !seated && me?.authenticated === true;
+  const home = isGuest ? readHome() : null;
 
   return (
     <div className={styles.layout}>
-      {isGuest ? (
-        <div className={styles.guestAudio}>
-          {/* A guest never sees the menu below: settings belong next to the sound
-              toggle, before they even take a seat. */}
-          <SettingsIconButton onClick={onSettings} />
-          <AudioSettingsButton />
-        </div>
-      ) : (
-        <ProfileChip />
-      )}
+      <ProfileChip isGuest={isGuest} />
 
       <div className={styles.left}>
         <div className={styles.brand}>
@@ -212,49 +205,67 @@ export default function MainMenu({
           <p className={styles.tagline}>Twilight Imperium 4, web edition</p>
         </div>
 
-        {isGuest ? (
-          <div className={styles.join}>
-            <JoinScreen />
-          </div>
-        ) : (
-          <nav className={styles.nav} aria-label="Main menu">
-            {current && (
-              <NavItem
-                label="Continue"
-                caption={`${describeSave(current)} · ${current.players.join(", ")}`}
-                primary
-                onClick={onContinue}
-              />
-            )}
+        <nav className={styles.nav} aria-label="Main menu">
+          {current && (
             <NavItem
-              label="Play"
-              caption="New game: open a lobby, invite friends, or add bots"
-              primary={!current}
-              onClick={onPlay}
+              label="Continue"
+              caption={`${describeSave(current)} · ${current.players.join(", ")}`}
+              primary
+              onClick={onContinue}
             />
+          )}
+          {seated && (
+            <NavItem
+              label="Return to game"
+              caption="Your seat at the table is waiting"
+              primary
+              onClick={onContinue}
+            />
+          )}
+          {inLobby && (
+            <NavItem
+              label="Return to lobby"
+              caption={`You are in the lobby as ${me?.name ?? "a player"}`}
+              primary
+              onClick={onReturnToLobby}
+            />
+          )}
+          <NavItem
+            label="Play"
+            caption="Create a lobby, join friends, or face the bots"
+            primary={!current && !seated && !inLobby}
+            onClick={onPlay}
+          />
+          {!isGuest && (
             <NavItem label="Load game" caption="Resume a saved game" onClick={onLoad} />
+          )}
+          {home && (
             <NavItem
-              label="Game history"
-              caption="Your past games and statistics (requires an account)"
-              badge="Soon"
-              disabled
+              label="Back to my game"
+              caption="Leave this server and open your own copy"
+              onClick={() => window.location.assign(homeLobbiesUrl(home))}
             />
-            <span className={styles.navDivider} aria-hidden />
-            <NavItem label="How to play" caption="Interactive guide to the game" onClick={onGuide} />
-            <NavItem label="Rules" caption="Living Rules Reference and rulings" onClick={onRules} />
-            <NavItem
-              label="Components"
-              caption="Every faction, deck, technology and unit"
-              onClick={onComponents}
-            />
-            <NavItem label="Settings" caption="Game rules, clocks, map display and sound" onClick={onSettings} />
-            {lobbyError && (
-              <p className={styles.error} role="alert">
-                {lobbyError}
-              </p>
-            )}
-          </nav>
-        )}
+          )}
+          <NavItem
+            label="Game history"
+            caption="Your past games and statistics (requires an account)"
+            badge="Soon"
+            disabled
+          />
+          <span className={styles.navDivider} aria-hidden />
+          <NavItem label="How to play" caption="Interactive guide to the game" onClick={onGuide} />
+          <NavItem label="Rules" caption="Living Rules Reference and rulings" onClick={onRules} />
+          <NavItem
+            label="Components"
+            caption="Every faction, deck, technology and unit"
+            onClick={onComponents}
+          />
+          <NavItem
+            label="Settings"
+            caption="Game rules, clocks, map display and sound"
+            onClick={onSettings}
+          />
+        </nav>
       </div>
 
       {!isGuest && (

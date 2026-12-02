@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { Box, Button } from "@/ds";
 import { useFactions } from "@/api/useNewGame";
 import SetupWizard from "@/domains/setup/SetupWizard";
@@ -8,8 +9,17 @@ import { usePageThemeClass } from "@/hooks/usePageThemeClass";
 import styles from "./StartScreen.module.css";
 import MainMenu from "./MainMenu";
 import { useSetupStore } from "@/domains/setup/useSetupStore";
-import { useLobbyActions } from "@/domains/network/useLobby";
-import { useNetworkMe } from "@/domains/network/useNetworkMe";
+import LobbyBrowser, { type CreateLobbyRequest } from "@/domains/network/LobbyBrowser";
+import {
+  homeLobbiesUrl,
+  readHome,
+  readStartEntry,
+  rememberHome,
+  stripStartEntry,
+} from "@/domains/network/lobbyNavigation";
+import { cleanName, usePlayerName } from "@/domains/network/playerName";
+import { useLobby, useLobbyActions } from "@/domains/network/useLobby";
+import { NETWORK_ME_KEY, useNetworkMe } from "@/domains/network/useNetworkMe";
 import { MenuMusic } from "@/shared/audio/MenuMusic";
 import { HowToPlayModal, useTutorialStore } from "@/domains/tutorial";
 import { ComponentsLibrary } from "@/domains/library/ComponentsLibrary";
@@ -75,15 +85,16 @@ function BootScreen({
   );
 }
 
+/** Start screens from the title to the table; a later one waits "ahead" of the camera. */
+const VIEWS = ["menu", "lobbies", "setup"] as const;
+type View = (typeof VIEWS)[number];
+
 /**
- * Ekran startowy Custodian Engine. Menu główne (Graj / Ustawienia / Zasady), a po
- * kliknięciu „Graj" — kreator nowej gry (`Setup_Wizard`): liczba graczy, nazwy,
- * kolory, frakcje, technologie startowe oraz człowiek/bot + trudność, zakończony
- * utworzeniem gry i przejściem do planszy.
+ * Start screen of Custodian Engine: main menu -> Play (lobby browser) -> lobby and setup wizard.
+ * Everybody begins in the main menu, also a friend who opened the host's link (RULES.md 44.5b).
  *
- * Konfigurację i wysyłkę `/game/new` obsługuje w całości `SetupWizard` (jedno źródło
- * prawdy w `useSetupStore`). Ten ekran odpowiada już tylko za rozruch (ładowanie
- * frakcji), menu i przełączanie widoku menu ↔ setup.
+ * The new game itself (slots, validation, `/game/new`) lives in `SetupWizard` / `useSetupStore`.
+ * This screen owns the boot, the view changes and entering / leaving a lobby.
  */
 export default function StartScreen() {
   const themeClassName = usePageThemeClass();
@@ -118,46 +129,121 @@ export default function StartScreen() {
     return () => window.clearTimeout(t);
   }, [bootDataReady, bootGone]);
 
-  // Start screen view: "menu" (title screen) or "setup" (new game wizard). Both stay
-  // mounted on top of each other; changing the view plays the "warp jump" transition.
-  const [view, setView] = useState<"menu" | "setup">("menu");
+  // All views stay mounted on top of each other; moving forward plays the "warp jump".
+  const [entry] = useState(() => readStartEntry(window.location.search));
+  const [view, setView] = useState<View>(entry.join || entry.lobbies ? "lobbies" : "menu");
+  const [warp, setWarp] = useState(0);
+  const go = (next: View) => {
+    if (VIEWS.indexOf(next) > VIEWS.indexOf(view)) setWarp((n) => n + 1);
+    setView(next);
+  };
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Biblioteka komponentów (frakcje, talie, technologie, jednostki).
   const [componentsOpen, setComponentsOpen] = useState(false);
-  // Gra sieciowa (RULES.md 44.6): host = ten komputer; gość (inny komputer) widzi tylko
-  // dołączenie do lobby. „Load game" — lista zapisanych partii (tylko host).
+  const [loadOpen, setLoadOpen] = useState(false);
+
+  // Host = the computer running the server; guest = a visitor on somebody else's server.
+  const queryClient = useQueryClient();
   const { data: me } = useNetworkMe();
   const isGuest = me != null && !me.host;
+  const joined = isGuest && me.authenticated;
   const lobbyActions = useLobbyActions();
-  const [loadOpen, setLoadOpen] = useState(false);
-  const [lobbyError, setLobbyError] = useState<string | null>(null);
-  // „Play" = świeże lobby: kreator od zera (krok „Players & map" jest lobby — link dla znajomych,
-  // dołączający pojawiają się w slotach na żywo), potem frakcje, kolory i gra.
-  const play = async () => {
-    setLobbyError(null);
-    try {
-      useSetupStore.getState().reset();
-      await lobbyActions.open(true);
-      setView("setup");
-    } catch (e) {
-      setLobbyError(e instanceof Error ? e.message : String(e));
-    }
+  /** Why the player is back in the lobby browser (shown above the list). */
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const createLobby = async ({ hostName, lobbyName, listed, solo }: CreateLobbyRequest) => {
+    const setup = useSetupStore.getState();
+    setup.reset();
+    setup.updateSlot(0, { name: hostName });
+    if (solo) setup.applyControlPreset("BOT");
+    await lobbyActions.open({ reset: true, name: lobbyName, host_name: hostName, listed });
+    setNotice(null);
+    go("setup");
   };
-  // Gość po dołączeniu od razu widzi wspólny kreator (host prowadzi kroki).
-  const guestJoined = isGuest && me?.authenticated === true;
-  useEffect(() => {
-    if (guestJoined) setView("setup");
-  }, [guestJoined]);
+
+  // The cached identity may be older than the seat (the host started while I was in the menu);
+  // with it the board would treat me as a spectator for up to a minute.
+  const enterGame = async () => {
+    await queryClient.invalidateQueries({ queryKey: NETWORK_ME_KEY });
+    navigate("/game");
+  };
+
   const leaveLobby = () => {
-    setView("menu");
-    void lobbyActions.close().catch(() => undefined);
+    setNotice(null);
+    setView("lobbies");
+    if (!isGuest) {
+      void lobbyActions.close().catch(() => undefined);
+      return;
+    }
+    const home = readHome();
+    void lobbyActions
+      .leave()
+      .catch(() => undefined)
+      .then(() => {
+        if (home) window.location.assign(homeLobbiesUrl(home));
+      });
   };
+
+  // Came from a lobby list on another computer: join this server's lobby by the name sent along.
+  useEffect(() => {
+    if (entry.home) rememberHome(entry.home);
+    if (cleanName(entry.name)) usePlayerName.getState().setName(cleanName(entry.name));
+    stripStartEntry();
+  }, [entry]);
+  const entryHandled = useRef(false);
+  useEffect(() => {
+    if (!entry.join || !me || entryHandled.current) return;
+    entryHandled.current = true;
+    if (me.host) return; // my own server - the list offers "Return to lobby"
+    if (me.authenticated) {
+      setView("setup");
+      return;
+    }
+    if (!me.network) {
+      setNotice("That lobby has just been closed.");
+      return;
+    }
+    lobbyActions
+      .join(cleanName(entry.name))
+      .then(() => {
+        setWarp((n) => n + 1);
+        setView("setup");
+      })
+      .catch((e: unknown) => setNotice(e instanceof Error ? e.message : String(e)));
+    // One-time entry: `entryHandled` keeps later renders out.
+  }, [entry, me, lobbyActions]);
+
+  // A guest in the lobby: the host closed it, removed them or went offline -> back to the list.
+  const lobby = useLobby(joined);
+  const lostSeat = joined && lobby.data != null && lobby.data.you == null;
+  const lostLobby = joined && lobby.failureCount > 0;
+  useEffect(() => {
+    if (lostSeat || lostLobby) void queryClient.invalidateQueries({ queryKey: NETWORK_ME_KEY });
+  }, [lostSeat, lostLobby, queryClient]);
+  const wasJoined = useRef(false);
+  useEffect(() => {
+    if (wasJoined.current && !joined && view === "setup") {
+      setNotice("You are no longer in that lobby: the host closed it or removed you.");
+      setView("lobbies");
+    }
+    wasJoined.current = joined;
+  }, [joined, view]);
+  useEffect(() => {
+    if (!joined || !lobby.isError || view !== "setup") return;
+    setNotice("The connection to the host was lost.");
+    setView("lobbies");
+  }, [joined, lobby.isError, view]);
 
   // Dopóki ładujemy frakcje (lub gdy się nie powiodło) — pełnoekranowy rozruch,
   // zamiast migać pustym menu bez danych. Boot utrzymujemy też przez minimalne
   // okno czasu, żeby przy błyskawicznym backendzie nie „mignął".
   if (isError) return <BootScreen state="error" onRetry={() => void refetch()} />;
   if (!bootDataReady) return <BootScreen state="loading" />;
+
+  const screenClass = (screen: View) => {
+    if (screen === view) return styles.screenActive;
+    return VIEWS.indexOf(screen) < VIEWS.indexOf(view) ? styles.screenPassed : styles.screenAhead;
+  };
 
   return (
     <Box className={`${themeClassName} ${styles.root}`}>
@@ -174,50 +260,70 @@ export default function StartScreen() {
         </div>
       )}
       <div className={styles.deck}>
-        {/* ── Ekran tytułowy (menu główne) ──────────────────────────────── */}
+        {/* ── Title screen (main menu) ───────────────────────────────────── */}
         <div
-          className={`${styles.menuScreen} ${styles.screen} ${
-            view === "menu" ? styles.screenActive : styles.screenPassed
-          }`}
-          aria-hidden={view === "setup"}
-          inert={view === "setup"}
+          className={`${styles.menuScreen} ${styles.screen} ${screenClass("menu")}`}
+          aria-hidden={view !== "menu"}
+          inert={view !== "menu"}
         >
           <MainMenu
             isGuest={isGuest}
-            onPlay={() => void play()}
-            onContinue={() => navigate("/game")}
+            onPlay={() => go("lobbies")}
+            onReturnToLobby={() => go("setup")}
+            onContinue={() => void enterGame()}
             onLoad={() => setLoadOpen(true)}
             onSettings={() => setSettingsOpen(true)}
             onGuide={() => openGuide()}
             onRules={() => navigate("/rules")}
             onComponents={() => setComponentsOpen(true)}
-            lobbyError={lobbyError}
             loadOpen={loadOpen}
             onLoadClose={() => setLoadOpen(false)}
           />
         </div>
 
-        {/* ── Ekran konfiguracji nowej gry (Setup_Wizard) ───────────────── */}
+        {/* ── Play: create a lobby / lobby list ──────────────────────────── */}
         <div
-          className={`${styles.setupScreen} ${styles.setupScreenStage} ${styles.screen} ${
-            view === "setup" ? styles.screenActive : styles.screenAhead
-          }`}
-          aria-hidden={view === "menu"}
-          inert={view === "menu"}
+          className={`${styles.menuScreen} ${styles.screen} ${screenClass("lobbies")}`}
+          aria-hidden={view !== "lobbies"}
+          inert={view !== "lobbies"}
+        >
+          <LobbyBrowser
+            active={view === "lobbies"}
+            notice={notice}
+            onBack={() => {
+              setNotice(null);
+              go("menu");
+            }}
+            onSettings={() => setSettingsOpen(true)}
+            onCreate={createLobby}
+            onEnterLobby={() => {
+              setNotice(null);
+              go("setup");
+            }}
+            onEnterGame={() => void enterGame()}
+          />
+        </div>
+
+        {/* ── Lobby and new game setup (Setup_Wizard) ────────────────────── */}
+        <div
+          className={`${styles.setupScreen} ${styles.setupScreenStage} ${styles.screen} ${screenClass("setup")}`}
+          aria-hidden={view !== "setup"}
+          inert={view !== "setup"}
         >
           {/*
            * Cały kreator (kroki, walidacja, wysyłka /game/new i nawigacja do /game)
            * żyje w `SetupWizard`. Każdy krok to pełnoekranowa scena z własnym paskiem
-           * górnym; „Wstecz" na pierwszym kroku wraca do menu głównego (`onExit`).
+           * górnym; „Wstecz" na pierwszym kroku = wyjście z lobby (`onExit`).
            */}
           <SetupWizard
-            onExit={isGuest ? () => setView("menu") : leaveLobby}
+            live={view === "setup"}
+            onExit={leaveLobby}
             onSettings={() => setSettingsOpen(true)}
           />
         </div>
       </div>
 
-      {view === "setup" && <div className={styles.warp} aria-hidden />}
+      {warp > 0 && <div key={warp} className={styles.warp} aria-hidden />}
 
       {/* Ustawienia — ten sam panel co w grze (`SettingsModal`), żeby np. tryb
           administratora (szybkie testy) dało się włączyć JESZCZE przed startem gry,

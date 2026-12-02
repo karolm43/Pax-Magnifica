@@ -31,6 +31,7 @@ from src.api.bot_runner import BotRunner
 from src.api.connection_manager import ConnectionManager
 from src.api.context import MAP_META_KEY, SEATS_META_KEY, AppContext
 from src.api.demo_map import build_demo_grid
+from src.api.lobby_discovery import LobbyDiscovery, build_ad
 from src.api.routers import (
     action_cards,
     agenda,
@@ -134,6 +135,8 @@ def create_app(
     saves_dir: Path | None = None,
     bug_reports_dir: Path | None = None,
     bots: bool = False,
+    discovery_port: int | None = None,
+    public_port: int = 8000,
 ) -> FastAPI:
     """Fabryka aplikacji FastAPI (wstrzykiwalna dla testów).
 
@@ -147,6 +150,9 @@ def create_app(
         saves_dir: Katalog zapisów (nowa gra = nowy plik, „Load game"); ``None`` = wyłączone.
         bug_reports_dir: Katalog zgłoszeń „Report bug" (na dysku hosta); ``None`` = wyłączone.
         bots: Boty grają same (``api/bot_runner``, RULES.md 65.7); testy sterują botami ręcznie.
+        discovery_port: UDP port lobby discovery (RULES.md 44.5b); ``None`` (default,
+            every test) = no UDP at all.
+        public_port: HTTP port advertised in discovery replies (the address guests use).
     """
     reg = registry if registry is not None else StaticDataRegistry()
     event_store = store if store is not None else EventStore()
@@ -167,11 +173,17 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         runner = app.state.bot_runner
+        discovery = app.state.ctx.discovery
         if runner is not None:
             await runner.start()
+        # Lobby browser (RULES.md 44.5b): answer UDP queries while the server runs.
+        if discovery is not None:
+            discovery.start()
         try:
             yield
         finally:
+            if discovery is not None:
+                discovery.stop()
             if runner is not None:
                 await runner.stop()
             service.close()
@@ -236,7 +248,7 @@ def create_app(
     _lobby_paths = re.compile(r"^/lobby(/join)?$")
     _public_paths = re.compile(
         r"^/(static|components|rules|factions|engine/config|timing-specs|network/me|audio/manifest"
-        r"|docs|redoc|openapi\.json)(/|$)"
+        r"|lobbies|docs|redoc|openapi\.json)(/|$)"
     )
 
     # Okno hold-play (RULES.md 53.6): gdy zagrana karta czeka na Sabotage, reszta gry stoi - akcje
@@ -382,6 +394,16 @@ def create_app(
         bug_reports_dir=bug_reports_dir,
     )
     app.state.ctx = ctx
+    # UDP lobby discovery (RULES.md 44.5b): only when a port was given (never in tests).
+    # ``build_ad`` reads the seat registry lazily, so replies always describe the live lobby.
+    if discovery_port is not None:
+        ctx.discovery = LobbyDiscovery(
+            server_id=ctx.server_id,
+            http_port=public_port,
+            ad=lambda: build_ad(seats, ctx.server_id),
+            listed=lambda: seats.listed,
+            port=discovery_port,
+        )
     # Zmiana miejsc (obrót linku, kick, nowe lobby, start gry, wczytanie zapisu) unieważnia
     # tożsamości otwartych socketów; ``revalidate`` zamyka je 4401 (RULES.md 44.2).
     manager.set_resolver(seats.resolve)

@@ -6,13 +6,44 @@
  * jest wspólny na żywo — synchronizację robi `setupSync.ts`.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { storeSeatToken } from "@/api/actorIdentity";
+import { clearSeatToken, storeSeatToken } from "@/api/actorIdentity";
 import { NETWORK_ME_KEY } from "./useNetworkMe";
 
 export type LobbyMember = { member_id: string; name: string; player_id: string | null };
 
+export type LobbyStatus = "open" | "full" | "in_game";
+
+/** One row of the lobby browser (`GET /lobbies`, RULES.md 44.5b). */
+export type LobbyListing = {
+  id: string;
+  name: string;
+  host_name: string;
+  players: number;
+  /** Human seats; `null` until the host's setup reaches the server. */
+  capacity: number | null;
+  bots: number;
+  status: LobbyStatus;
+  /** Address of that player's game; `null` = the server this page comes from. */
+  url: string | null;
+  own: boolean;
+};
+
+export type LobbiesResponse = { scanned: boolean; lobbies: LobbyListing[] };
+
+export type OpenLobbyOptions = {
+  /** New lobby: old guests, seats and the draft are dropped. */
+  reset?: boolean;
+  name?: string;
+  host_name?: string;
+  listed?: boolean;
+};
+
 export type LobbyView = {
   open: boolean;
+  name: string;
+  host_name: string;
+  /** Visible in the friends' lobby list (otherwise only by link). */
+  listed: boolean;
   members: LobbyMember[];
   game_started: boolean;
   addresses: string[];
@@ -34,7 +65,9 @@ export type SaveEntry = {
 };
 
 export const LOBBY_KEY = ["network", "lobby"] as const;
+export const LOBBIES_KEY = ["network", "lobbies"] as const;
 export const SAVES_KEY = ["network", "saves"] as const;
+const LOBBIES_REFRESH_MS = 3000;
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/bot${path}`, {
@@ -66,6 +99,17 @@ export function useLobby(enabled = true) {
   });
 }
 
+/** Lobbies in the LAN / ZeroTier network, refreshed while the browser is on screen. */
+export function useLobbies(enabled: boolean) {
+  return useQuery({
+    queryKey: LOBBIES_KEY,
+    queryFn: () => call<LobbiesResponse>("/lobbies"),
+    enabled,
+    staleTime: 0,
+    refetchInterval: LOBBIES_REFRESH_MS,
+  });
+}
+
 export function useSaves(enabled: boolean) {
   return useQuery({
     queryKey: SAVES_KEY,
@@ -81,11 +125,19 @@ export function useLobbyActions() {
     if (lobby) queryClient.setQueryData(LOBBY_KEY, lobby);
     await queryClient.invalidateQueries({ queryKey: NETWORK_ME_KEY });
     await queryClient.invalidateQueries({ queryKey: LOBBY_KEY });
+    void queryClient.invalidateQueries({ queryKey: LOBBIES_KEY });
   };
   return {
-    /** `reset` = nowe lobby („Play"): bez starych gości, miejsc i szkicu. */
-    open: async (reset = false) => refresh(await call<LobbyView>("/lobby/open", { reset })),
+    open: async (options: OpenLobbyOptions = {}) =>
+      refresh(await call<LobbyView>("/lobby/open", options)),
     close: async () => refresh(await call<LobbyView>("/lobby/close", {})),
+    /** Guest: frees the seat and forgets this tab's token (also when the server is gone). */
+    leave: async () => {
+      await call("/lobby/leave", {}).catch(() => undefined);
+      clearSeatToken();
+      queryClient.removeQueries({ queryKey: LOBBY_KEY });
+      await refresh();
+    },
     kick: async (memberId: string) =>
       refresh(await call<LobbyView>(`/lobby/kick/${encodeURIComponent(memberId)}`, {})),
     /** Dołączenie imieniem: token członka trafia do karty (od teraz wszystkie żądania z nim). */

@@ -67,6 +67,12 @@ def _new_token() -> str:
     return secrets.token_urlsafe(18)
 
 
+def clean_name(raw: str) -> str | None:
+    """Whitespace-normalised name cut to ``MAX_NAME``; empty → ``None`` (RULES.md 44.5b)."""
+    text = " ".join(raw.split())[:MAX_NAME]
+    return text or None
+
+
 @dataclass
 class Member:
     """Gracz, który dołączył do lobby (zanim/odkąd ma miejsce przy stole)."""
@@ -111,6 +117,16 @@ class SeatRegistry:
         self.host_seat: str | None = host_seat if isinstance(host_seat, str) else None
         host_home = data.get("host_home")
         self.host_home: str | None = host_home if isinstance(host_home, str) else None
+        lobby_name = data.get("lobby_name")
+        self.lobby_name: str | None = (
+            lobby_name if isinstance(lobby_name, str) and lobby_name else None
+        )
+        stored_host_name = data.get("host_name")
+        self.host_name: str | None = (
+            stored_host_name if isinstance(stored_host_name, str) and stored_host_name else None
+        )
+        listed = data.get("listed")
+        self.listed: bool = listed if isinstance(listed, bool) else True
         draft = data.get("draft")
         self._draft: Draft | None = draft if isinstance(draft, dict) else None
         members = data.get("members")
@@ -133,6 +149,9 @@ class SeatRegistry:
                 "host_seat": self.host_seat,
                 "members": [vars(m) for m in self._members.values()],
                 "host_home": self.host_home,
+                "lobby_name": self.lobby_name,
+                "host_name": self.host_name,
+                "listed": self.listed,
                 "draft": self._draft,
             }
         )
@@ -187,6 +206,27 @@ class SeatRegistry:
         self.network = enabled
         self._save()
 
+    def set_lobby_info(
+        self,
+        *,
+        name: str | None = None,
+        host_name: str | None = None,
+        listed: bool | None = None,
+    ) -> None:
+        """Advertised lobby facts: name, host name, listed (``None`` keeps the stored value)."""
+        if name is not None:
+            self.lobby_name = clean_name(name)
+        if host_name is not None:
+            self.host_name = clean_name(host_name)
+        if listed is not None:
+            self.listed = listed
+        self._save()
+
+    @property
+    def in_game(self) -> bool:
+        """The game is seated: the host has a home seat or a member token is bound to a seat."""
+        return self.host_home is not None or bool(self._seat_tokens)
+
     def members(self) -> list[Member]:
         return list(self._members.values())
 
@@ -199,7 +239,7 @@ class SeatRegistry:
 
     def join(self, name: str) -> Member:
         """Nowy członek lobby. Raises: ``ValueError`` (lobby zamknięte / pełne / złe imię)."""
-        clean = " ".join(name.split())[:MAX_NAME]
+        clean = clean_name(name)
         if not self.network:
             raise ValueError("No network game is open on this server.")
         if not clean:
@@ -222,6 +262,18 @@ class SeatRegistry:
             self._reseat_draft()
             self._save()
 
+    def leave(self, identity: Identity) -> None:
+        """Guest leaves the lobby: their seat, draft slot and name are freed (RULES.md 44.5b).
+
+        Raises: ``ValueError`` when the host has to close the lobby instead, or when the
+        started game already seated this guest (a closed tab must not lose a seat).
+        """
+        if identity.host or identity.member_id is None:
+            raise ValueError("The host closes the lobby instead.")
+        if self.member_seat(identity.member_id) is not None:
+            raise ValueError("The game has already started - your seat is kept.")
+        self.kick(identity.member_id)
+
     # --- Wspólny szkic kreatora (lobby na żywo, ``lobby_draft``) ------------------------
 
     def reset_lobby(self) -> None:
@@ -230,6 +282,9 @@ class SeatRegistry:
         self._seat_tokens = {}
         self.host_seat = None
         self.host_home = None
+        self.lobby_name = None
+        self.host_name = None
+        self.listed = True
         self._draft = None
         self._save()
 

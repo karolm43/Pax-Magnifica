@@ -94,7 +94,8 @@ def require_lobby_party(request: Request) -> None:
     """Uczestnik lobby: host albo gość, który dołączył (wspólny szkic kreatora, RULES.md 44.5a).
 
     Nie dotyka ``GameState``. Co dokładnie wolno, sprawdza ``lobby_draft.apply_patch``.
-    Strażnik ``tests/test_actor_guard.py`` przepuszcza ten znacznik tylko dla ``/lobby/draft``.
+    Strażnik ``tests/test_actor_guard.py`` przepuszcza ten znacznik tylko dla ``/lobby/draft``
+    i ``/lobby/leave``.
     """
     identity = identity_of(request)
     if identity.network and not identity.host and identity.member_id is None:

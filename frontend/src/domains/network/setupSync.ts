@@ -18,7 +18,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { create } from "zustand";
 import { FORBIDDEN_EVENT } from "@/api/actorIdentity";
 import { useSetupStore, type SetupSlot } from "@/domains/setup/useSetupStore";
-import { useLobby, type LobbyView } from "./useLobby";
+import { LOBBY_KEY, useLobby, type LobbyView } from "./useLobby";
 import { NETWORK_ME_KEY } from "./useNetworkMe";
 
 export type LobbyDraft = {
@@ -44,6 +44,10 @@ type LobbyRole = {
   ownerNames: (string | null)[];
   /** Adresy do podania znajomym (tylko host). */
   links: string[];
+  lobbyName: string;
+  hostName: string;
+  /** Friends see this lobby in their list (`false` = only by link, e.g. solo vs bots). */
+  listed: boolean;
 };
 
 export const useLobbyRole = create<LobbyRole>(() => ({
@@ -53,6 +57,9 @@ export const useLobbyRole = create<LobbyRole>(() => ({
   owners: [],
   ownerNames: [],
   links: [],
+  lobbyName: "",
+  hostName: "",
+  listed: true,
 }));
 
 /** Przyjęcie szkicu z serwera do kreatora — ustawiane przez aktywny `useSetupSync`. */
@@ -86,6 +93,29 @@ function snapshot(): Snapshot {
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * The server's answer to `sent`, with the clicks made while the request was on its way put back
+ * on top. Without this a quick "Choose factions" right after opening the lobby was undone.
+ */
+export function rebase(server: Snapshot, sent: Snapshot, now: Snapshot): Snapshot {
+  const resized = now.slots.length !== sent.slots.length;
+  return {
+    step: now.step !== sent.step ? now.step : server.step,
+    mapString: now.mapString !== sent.mapString ? now.mapString : server.mapString,
+    slots: resized
+      ? now.slots
+      : server.slots.map((slot, i) => {
+          const mine = now.slots[i];
+          const before = sent.slots[i];
+          if (!mine || !before) return slot;
+          const changed = (Object.keys(mine) as (keyof SetupSlot)[]).filter(
+            (key) => !same(mine[key], before[key]),
+          );
+          return { ...slot, ...Object.fromEntries(changed.map((key) => [key, mine[key]])) };
+        }),
+  };
+}
 
 async function send(method: "PUT" | "PATCH", body: unknown): Promise<LobbyView> {
   const res = await fetch("/bot/lobby/draft", {
@@ -151,6 +181,9 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
       ownerNames: draft?.ownerNames ?? [],
       // Protokół strony (nie stały adres) — strażnik lokalności zabrania literałów URL.
       links: lobby.addresses.map((ip) => `${window.location.protocol}//${ip}${port}`),
+      lobbyName: lobby.name,
+      hostName: lobby.host_name,
+      listed: lobby.listed,
     });
   }, [enabled, lobby, draft, isHost]);
 
@@ -185,10 +218,32 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
   };
   applyServerDraft = apply;
 
+  /** Answer to my own request: later local clicks stay and go out with the next patch. */
+  const applyAnswer = (d: LobbyDraft, sent: Snapshot) => {
+    const now = snapshot();
+    apply(d);
+    hasDraft.current = true;
+    if (same(now, sent)) return;
+    const next = rebase({ slots: d.slots, mapString: d.mapString, step: d.step }, sent, now);
+    useSetupStore.setState({
+      slots: next.slots,
+      playerCount: next.slots.length,
+      mapString: next.mapString,
+      currentStepIndex: next.step,
+    });
+  };
+  const answer = useRef(applyAnswer);
+  answer.current = applyAnswer;
+
   // Brak szkicu na serwerze (świeże lobby po „Play") → host wysyła pełny kreator; gość czeka.
   // Jest szkic → nowsza wersja trafia do kreatora (gdy nie wysyłamy własnej zmiany).
   useEffect(() => {
     hasDraft.current = draft != null;
+    if (!enabled) {
+      // Off screen: forget the last sync, the next lobby starts counting versions from 1 again.
+      synced.current = null;
+      version.current = 0;
+    }
     if (!enabled || !lobby) return;
     if (!draft) {
       synced.current = null;
@@ -200,7 +255,8 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
         draft: { slots: s.slots, owners: ["host"], mapString: s.mapString, step: s.step },
       })
         .then((view) => {
-          if (view.draft) apply(view.draft as LobbyDraft);
+          if (view.draft) answer.current(view.draft as LobbyDraft, s);
+          queryClient.setQueryData(LOBBY_KEY, view);
         })
         .catch(() => undefined)
         .finally(() => {
@@ -267,7 +323,7 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
       inFlight.current = true;
       try {
         const view = await request;
-        if (view.draft) apply(view.draft as LobbyDraft);
+        if (view.draft) answer.current(view.draft as LobbyDraft, now);
       } catch {
         // odmowa: wróć do szkicu z serwera
         const fresh = await refetch();

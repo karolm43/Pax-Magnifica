@@ -3,11 +3,12 @@
 // Pełnoekranowa scena w tym samym języku wizualnym co wybór frakcji (Step_Faction):
 // to samo tło, pasek górny z „Wstecz" i dużym przyciskiem akcji, panele na szkle,
 // bursztynowy akcent TI4. Układ:
-//   - pasek górny: ← Main menu · tytuł kroku · podsumowanie (ludzie/boty) · „Choose factions →";
+//   - pasek górny: wyjście z lobby · nazwa lobby i host · zajęte miejsca · „Choose factions →";
+//   - panel „Invite friends" nad kartami (host): link do skopiowania, póki są wolne miejsca;
 //   - lewy panel „Game": liczba graczy (2–6), mapa (domyślna / własny map string),
 //     szybkie ustawienia (wszyscy ludzie, ja + boty);
 //   - siatka kart graczy: nazwa, człowiek/bot, trudność i osobowość bota, miejsce przy
-//     stole i strzałki zmiany numeru gracza (gracz 1 = mówca na start);
+//     stole i strzałki zmiany numeru gracza (mówcę losuje serwer przy starcie);
 //   - plansza miejsc (`SeatBoard`): klik w kartę gracza, potem w miejsce = przesiadka.
 //
 // Gotowa mapa z domami (np. z draftu Milty): miejsce = frakcja domu, którą gracz dostaje
@@ -20,6 +21,7 @@
 //     blokowanie „Dalej" robi kontener przez `validateStep`/`validateSetup`.
 
 import { canEditSlot, swapPlayers, useLobbyRole } from "@/domains/network/setupSync";
+import { useLobbyActions } from "@/domains/network/useLobby";
 import { useState, type CSSProperties } from "react";
 import { useEngineConfig } from "@/api/useNewGame";
 import { SetupToolbar } from "../SetupToolbar";
@@ -132,6 +134,9 @@ function PlayerCard({
   const role = useLobbyRole();
   const editable = canEditSlot(role, index);
   const owner = role.active ? role.owners[index] : undefined;
+  const isBot = slot.controlType === "BOT";
+  const isOpen = role.active && !owner && !isBot;
+  const isHost = role.active && !role.isGuest;
   const ownerLabel = !role.active
     ? null
     : owner === "host"
@@ -140,19 +145,30 @@ function PlayerCard({
         : "You (host)"
       : owner
         ? `${role.ownerNames[index] ?? "Player"}${role.mySlot === index ? " (you)" : ""} · joined`
-        : slot.controlType === "HUMAN"
-          ? "Open seat - waiting for a player…"
-          : null;
+        : null;
+  const lobbyActions = useLobbyActions();
+  const [removing, setRemoving] = useState(false);
+  const removeGuest = async (memberId: string) => {
+    setRemoving(true);
+    try {
+      await lobbyActions.kick(memberId);
+    } catch {
+      // the lobby poll shows who is really there
+    } finally {
+      setRemoving(false);
+    }
+  };
 
   const nameError = slotNameError(slot, index, slots);
   const canReorder = !(role.active && role.isGuest);
   const move = (to: number) => void swapPlayers(index, to).catch(() => undefined);
-  const isBot = slot.controlType === "BOT";
   const cardStyle = { "--pc": colorAccent(slot.color) } as CSSProperties;
 
   return (
     <article
-      className={`${styles.card} ${selected ? styles.cardSelected : ""}`}
+      className={`${styles.card} ${selected ? styles.cardSelected : ""} ${
+        isOpen ? styles.cardOpen : ""
+      }`}
       style={cardStyle}
       aria-label={`Player ${index + 1}`}
     >
@@ -224,13 +240,38 @@ function PlayerCard({
       </button>
 
       {ownerLabel && (
-        <span
-          className={`${styles.ownerChip} ${owner ? styles.ownerChipTaken : styles.ownerChipOpen}`}
-        >
-          {ownerLabel}
-        </span>
+        <div className={styles.ownerRow}>
+          <span className={`${styles.ownerChip} ${styles.ownerChipTaken}`}>{ownerLabel}</span>
+          {isHost && owner && owner !== "host" && (
+            <button
+              type="button"
+              className={styles.action}
+              aria-label={`Remove ${role.ownerNames[index] ?? "player"} from the lobby`}
+              disabled={removing}
+              onClick={() => void removeGuest(owner)}
+            >
+              Remove
+            </button>
+          )}
+        </div>
       )}
 
+      {isOpen ? (
+        <div className={styles.openSeat}>
+          <p className={styles.openSeatTitle}>Open seat</p>
+          <p className={styles.hint}>Waiting for a player to join…</p>
+          {isHost && (
+            <button
+              type="button"
+              className={styles.action}
+              aria-label={`Add a bot as Player ${index + 1}`}
+              onClick={() => setControlType(index, "BOT")}
+            >
+              Add bot
+            </button>
+          )}
+        </div>
+      ) : (
       <fieldset disabled={!editable} className={styles.lockSet}>
       <label className={styles.field}>
         <span className={styles.fieldLabel}>Name</span>
@@ -297,6 +338,7 @@ function PlayerCard({
         </div>
       )}
       </fieldset>
+      )}
     </article>
   );
 }
@@ -347,6 +389,9 @@ export default function Step_Players({ stage, factionById }: SetupStepProps) {
 
   const botCount = slots.filter((s) => s.controlType === "BOT").length;
   const humanCount = slots.length - botCount;
+  const isHost = role.active && !role.isGuest;
+  const takenCount = slots.filter((s, i) => s.controlType === "HUMAN" && role.owners[i]).length;
+  const openCount = role.active ? humanCount - takenCount : 0;
 
   const chooseMapMode = (mode: "default" | "random" | "custom") => {
     setMapMode(mode);
@@ -362,19 +407,25 @@ export default function Step_Players({ stage, factionById }: SetupStepProps) {
       {/* Pasek górny: Wstecz · tytuł · podsumowanie · przycisk akcji (jak w scenie frakcji). */}
       <div className={styles.topBar}>
         <button type="button" className={styles.backButton} onClick={stage?.onBack}>
-          {role.active && role.isGuest ? "← Leave lobby" : "← Main menu"}
+          {!role.active ? "← Back" : role.isGuest ? "← Leave lobby" : "← Close lobby"}
         </button>
 
         <div className={styles.titleBlock}>
-          <span className={styles.kicker}>New game · Step 1 of 3</span>
-          <h1 className={styles.title}>Players &amp; map</h1>
+          <h1 className={styles.title}>{(role.active && role.lobbyName) || "New game"}</h1>
+          <span className={styles.subtitle}>
+            {role.active && role.hostName ? `Hosted by ${role.hostName} · ` : ""}
+            Players &amp; map, step 1 of 3
+          </span>
         </div>
 
         {stage?.message && <span className={styles.topMessage}>{stage.message}</span>}
 
         <div className={styles.startZone}>
           <span className={styles.readyLabel}>
-            {humanCount} {humanCount === 1 ? "human" : "humans"} · {botCount}{" "}
+            {role.active
+              ? `${takenCount} / ${humanCount} players`
+              : `${humanCount} ${humanCount === 1 ? "human" : "humans"}`}{" "}
+            · {botCount}{" "}
             {botCount === 1 ? "bot" : "bots"}
           </span>
           <button
@@ -397,25 +448,6 @@ export default function Step_Players({ stage, factionById }: SetupStepProps) {
       <div className={styles.content}>
         {/* Lewy panel na szkle: ustawienia całej gry. */}
         <aside className={styles.settings} aria-label="Game settings">
-          {role.active && !role.isGuest && (
-            <section className={styles.section}>
-              <h2 className={styles.sectionTitle}>Invite friends</h2>
-              <p className={styles.hint}>
-                Friends open this link (ZeroTier / LAN), enter their name and take an open seat.
-              </p>
-              {role.links.length === 0 && (
-                <p className={styles.error}>No network address found - is ZeroTier connected?</p>
-              )}
-              {role.links.map((link) => (
-                <div key={link} className={styles.inviteRow}>
-                  <code className={styles.inviteLink}>{link}</code>
-                  <button type="button" className={styles.action} onClick={() => void copy(link)}>
-                    {copied === link ? "Copied" : "Copy"}
-                  </button>
-                </div>
-              ))}
-            </section>
-          )}
           {role.active && role.isGuest && (
             <section className={styles.section}>
               <h2 className={styles.sectionTitle}>Lobby</h2>
@@ -459,7 +491,7 @@ export default function Step_Players({ stage, factionById }: SetupStepProps) {
               factionName={factionName}
             />
             <p className={styles.hint}>
-              Player 1 is the first speaker; turns go clockwise.
+              The first speaker is drawn at random; turns go clockwise.
             </p>
           </section>
 
@@ -577,7 +609,40 @@ export default function Step_Players({ stage, factionById }: SetupStepProps) {
           </fieldset>
         </aside>
 
-        {/* Siatka kart graczy — własne przewijanie. */}
+        <div className={styles.room}>
+          {/* Invites matter only while a seat is open; a solo game never shows them. */}
+          {isHost && openCount > 0 && (
+            <section className={styles.invite} aria-label="Invite friends">
+              <div className={styles.inviteText}>
+                <h2 className={styles.inviteTitle}>Invite friends</h2>
+                <p className={styles.hint}>
+                  {role.listed
+                    ? "Friends in your network see this lobby under Play. You can also send a link:"
+                    : "This lobby is not listed. Send your friends a link:"}
+                </p>
+              </div>
+              <div className={styles.inviteLinks}>
+                {role.links.length === 0 && (
+                  <p className={styles.error}>No network address found - is ZeroTier connected?</p>
+                )}
+                {role.links.map((link) => (
+                  <div key={link} className={styles.inviteRow}>
+                    <code className={styles.inviteLink}>{link}</code>
+                    <button
+                      type="button"
+                      className={styles.action}
+                      aria-label={`Copy ${link}`}
+                      onClick={() => void copy(link)}
+                    >
+                      {copied === link ? "Copied" : "Copy"}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Siatka kart graczy — własne przewijanie. */}
         <section className={styles.grid} aria-label="Players">
           {slots.map((slot, index) => (
             <PlayerCard
@@ -595,6 +660,7 @@ export default function Step_Players({ stage, factionById }: SetupStepProps) {
             />
           ))}
         </section>
+        </div>
       </div>
     </div>
   );

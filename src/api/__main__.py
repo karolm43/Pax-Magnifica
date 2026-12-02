@@ -33,6 +33,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from src.api.app import create_app
+from src.api.lobby_discovery import DISCOVERY_PORT
 from src.api.saves import SaveManager
 from src.core import game_clock
 from src.core.event_store import EventStore
@@ -156,8 +157,12 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def build_server_app(args: argparse.Namespace) -> FastAPI:
-    """Aplikacja API z plikiem partii (wznowienie ostatniego zapisu z ``saves/``)."""
+def build_server_app(args: argparse.Namespace, public_port: int = 8000) -> FastAPI:
+    """Aplikacja API z plikiem partii (wznowienie ostatniego zapisu z ``saves/``).
+
+    ``public_port`` is the address guests actually use (the Vite dev proxy on 5173, or the
+    launcher's chosen port); it is what UDP discovery advertises (RULES.md 44.5b).
+    """
     saves = SaveManager(SAVES_DIR)
     path = args.save or (None if args.fresh else saves.latest()) or saves.new_path()
     store = _open_store(path, fresh=bool(args.save and args.fresh))
@@ -169,6 +174,8 @@ def build_server_app(args: argparse.Namespace) -> FastAPI:
         saves_dir=SAVES_DIR,
         bug_reports_dir=BUG_REPORTS_DIR,
         bots=not args.no_bots,
+        discovery_port=DISCOVERY_PORT,
+        public_port=public_port,
     )
     server_app.state.ctx.save_name = path.name
     print(f"[save] {'Resumed game from' if resumed else 'New save file'} {path}")
@@ -179,7 +186,8 @@ def build_server_app(args: argparse.Namespace) -> FastAPI:
 
 def main() -> None:
     """Startuje serwer deweloperski Uvicorn (po zwolnieniu portu); ``--network`` = gra sieciowa."""
-    server_app = build_server_app(build_parser().parse_args())
+    # Discovery advertises the Vite dev server (5173): that is where guests enter.
+    server_app = build_server_app(build_parser().parse_args(), public_port=5173)
     print("[network] Open http://localhost:5173 - host or join a network game from the menu.")
     _ensure_port_free(HOST, PORT)
     uvicorn.run(server_app, host=HOST, port=PORT)

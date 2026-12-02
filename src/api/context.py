@@ -19,8 +19,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import secrets
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from fastapi import Request
 
@@ -44,6 +46,9 @@ from src.core.event_store import EventStore
 from src.core.game_state import GameState
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
+
+if TYPE_CHECKING:
+    from src.api.lobby_discovery import LobbyDiscovery
 
 SEATS_META_KEY = "seats"
 """Klucz metadanej partii: miejsca, lobby i tokeny (``SeatRegistry.to_json``)."""
@@ -76,6 +81,12 @@ class AppContext:
         self._restore_grid = restore_grid
         self.save_name: str | None = None
         self.manager = manager
+        # Random id of this server process (lobby browser, RULES.md 44.5b): stable while it
+        # runs, so a scan can drop its own reply. Not a token — it never grants access.
+        self.server_id = secrets.token_hex(8)
+        # UDP lobby discovery (``api/lobby_discovery.py``); ``None`` = no network scanning
+        # (tests, servers built without a discovery port).
+        self.discovery: LobbyDiscovery | None = None
         # N4 — per-game lock: serializuje wszystkie mutacje stanu (replace_state, undo, redo…).
         # Zapobiega wyścigowi człowiek ↔ bot (lost update), gdy dwa żądania POST trafiają
         # jednocześnie: drugie czeka na zwolnienie locka, widzi nowy seq i liczy ruch od nowa.

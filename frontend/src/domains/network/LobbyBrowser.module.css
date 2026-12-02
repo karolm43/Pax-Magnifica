@@ -1,0 +1,636 @@
+/*
+ * The "Play" screen - same visual language as the setup scenes (Step_Players.module.css):
+ * menu artwork dimmed, glass top bar and side panel, TI4 amber for decoration, the DS blue
+ * accent only for focus. Signature element: the seat ring, a table seen from above.
+ */
+
+.stage {
+  width: 100%;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / 0.72), rgb(0 0 0 / 0.5) 60%, rgb(0 0 0 / 0.62)),
+    url("/static/extra/main_menu.jpg") center / cover no-repeat,
+    var(--ds-page);
+}
+
+/* ── Top bar ──────────────────────────────────────────────────────────── */
+
+.topBar {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-md);
+  padding: var(--ds-space-sm) var(--ds-space-lg);
+  border-bottom: 1px solid var(--ds-h10);
+  background: color-mix(in oklab, var(--ds-ground) 70%, transparent);
+  backdrop-filter: blur(6px);
+}
+
+.backButton {
+  flex-shrink: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-sm);
+  background: transparent;
+  color: var(--ds-ink);
+  font-size: var(--ds-fz-sm);
+  cursor: pointer;
+  transition:
+    color var(--ds-dur-fast) var(--ds-ease-standard),
+    border-color var(--ds-dur-fast) var(--ds-ease-standard);
+}
+
+.backButton:hover {
+  color: var(--ds-ink-hi);
+  border-color: var(--ds-h28);
+}
+
+.title {
+  flex: 1;
+  margin: 0;
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: clamp(1.1rem, 1.6vw, 1.5rem);
+  letter-spacing: 0.06em;
+  color: var(--ds-ink-hi);
+}
+
+/* ── Layout ───────────────────────────────────────────────────────────── */
+
+.content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+}
+
+.side {
+  flex: 0 0 clamp(320px, 25vw, 420px);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-xl);
+  padding: clamp(20px, 4vh, 40px) clamp(20px, 2vw, 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-right: 1px solid var(--ds-h10);
+  background: color-mix(in oklab, var(--ds-ground) 66%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-md);
+  padding: clamp(20px, 4vh, 40px) clamp(20px, 4vw, 72px);
+}
+
+/* ── Side panel ───────────────────────────────────────────────────────── */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-sm);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: var(--ds-fz-lg);
+  letter-spacing: 0.04em;
+  color: var(--ds-ink-hi);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--ds-fz-sm);
+  line-height: var(--ds-lh-sm);
+  color: var(--ds-ink);
+}
+
+.field,
+.addressField {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.fieldLabel {
+  font-size: var(--ds-fz-xs);
+  color: var(--ds-ink);
+}
+
+.input {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-socket);
+  color: var(--ds-ink-hi);
+  font: inherit;
+  font-size: var(--ds-fz-sm);
+  transition: border-color var(--ds-dur-fast) var(--ds-ease-standard);
+}
+
+.input::placeholder {
+  color: var(--ds-ink-lo);
+}
+
+.input:hover {
+  border-color: var(--ds-h35);
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 1px;
+}
+
+.inputError,
+.inputError:hover {
+  border-color: var(--ds-red-5);
+}
+
+.nameInput {
+  font-size: var(--ds-fz-lg);
+  font-weight: 600;
+}
+
+.error {
+  margin: 0;
+  font-size: var(--ds-fz-xs);
+  color: var(--ds-red-4);
+}
+
+.segment {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.segmentItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px;
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-md);
+  background: rgb(0 0 0 / 0.3);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--ds-dur-fast) var(--ds-ease-standard),
+    background var(--ds-dur-fast) var(--ds-ease-standard);
+}
+
+.segmentItem:hover {
+  border-color: var(--ds-h35);
+}
+
+.segmentItemOn,
+.segmentItemOn:hover {
+  border-color: rgb(252 162 43);
+  background: rgb(252 162 43 / 0.12);
+}
+
+.segmentLabel {
+  font-size: var(--ds-fz-sm);
+  font-weight: 600;
+  color: var(--ds-ink-hi);
+}
+
+.segmentText {
+  font-size: var(--ds-fz-xs);
+  line-height: var(--ds-lh-xs);
+  color: var(--ds-ink);
+}
+
+/* The one loud button of the screen: the same amber plate as "Start game". */
+.createButton {
+  margin-top: 4px;
+  padding: 13px 22px;
+  border: 1px solid rgb(255 211 74 / 0.75);
+  border-radius: var(--ds-radius-md);
+  background: linear-gradient(180deg, #ffd34a, #fca22b 55%, #f6792a);
+  box-shadow:
+    0 0 22px rgb(246 121 42 / 0.35),
+    0 4px 14px rgb(0 0 0 / 0.5),
+    inset 0 1px 0 rgb(255 255 255 / 0.45);
+  color: #1a0f05;
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  transition:
+    filter var(--ds-dur-fast) var(--ds-ease-standard),
+    box-shadow var(--ds-dur-fast) var(--ds-ease-standard);
+}
+
+.createButton:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow:
+    0 0 34px rgb(246 121 42 / 0.6),
+    0 4px 14px rgb(0 0 0 / 0.5),
+    inset 0 1px 0 rgb(255 255 255 / 0.55);
+}
+
+.soloButton {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 11px 13px;
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-md);
+  background: rgb(0 0 0 / 0.3);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--ds-dur-fast) var(--ds-ease-standard),
+    background var(--ds-dur-fast) var(--ds-ease-standard);
+}
+
+.soloButton:hover:not(:disabled) {
+  border-color: rgb(252 162 43 / 0.8);
+  background: rgb(252 162 43 / 0.08);
+}
+
+.soloLabel {
+  font-size: var(--ds-fz-md);
+  font-weight: 600;
+  color: var(--ds-ink-hi);
+}
+
+.soloText {
+  font-size: var(--ds-fz-xs);
+  color: var(--ds-ink);
+}
+
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-sm);
+  padding: var(--ds-space-md);
+  border: 1px solid rgb(252 162 43 / 0.45);
+  border-radius: var(--ds-radius-md);
+  background: rgb(40 24 6 / 0.82);
+}
+
+.confirmText {
+  margin: 0;
+  font-size: var(--ds-fz-sm);
+  line-height: var(--ds-lh-sm);
+  color: rgb(255 222 168);
+}
+
+.confirmActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ── Lobby list ───────────────────────────────────────────────────────── */
+
+.listHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ds-space-md);
+}
+
+.listTitle {
+  margin: 0;
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: clamp(1.5rem, 2.2vw, 2.1rem);
+  letter-spacing: 0.03em;
+  color: var(--ds-ink-hi);
+  text-shadow: 0 2px 12px rgb(0 0 0 / 0.7);
+}
+
+.scan {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--ds-fz-xs);
+  color: var(--ds-ink);
+  text-shadow: 0 1px 6px rgb(0 0 0 / 0.9);
+}
+
+.scanDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ds-green-5);
+  animation: scanPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes scanPulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.notice {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid rgb(252 162 43 / 0.45);
+  border-radius: var(--ds-radius-md);
+  background: rgb(40 24 6 / 0.82);
+  font-size: var(--ds-fz-sm);
+  color: rgb(255 222 168);
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.row {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-lg);
+  padding: 12px 18px 12px 14px;
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-lg);
+  background: color-mix(in oklab, var(--ds-ground) 82%, transparent);
+  backdrop-filter: blur(8px);
+  transition: border-color var(--ds-dur) var(--ds-ease-standard);
+  animation: rowIn 0.4s var(--ds-ease) both;
+}
+
+.row:hover {
+  border-color: rgb(252 162 43 / 0.6);
+}
+
+.rowOwn {
+  border-color: rgb(252 162 43 / 0.5);
+  background: color-mix(in oklab, rgb(60 36 10) 55%, var(--ds-ground) 35%);
+}
+
+@keyframes rowIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.ring {
+  flex-shrink: 0;
+  width: 68px;
+  height: 68px;
+}
+
+.ringCore {
+  fill: rgb(252 162 43 / 0.16);
+  stroke: rgb(252 162 43 / 0.55);
+  stroke-width: 1;
+}
+
+.ringTaken {
+  fill: #fca22b;
+  stroke: #ffd34a;
+  stroke-width: 1;
+}
+
+.ringOpen {
+  fill: rgb(0 0 0 / 0.5);
+  stroke: rgb(255 211 74 / 0.8);
+  stroke-width: 1.4;
+  stroke-dasharray: 3 2.4;
+}
+
+.ringBot {
+  fill: var(--ds-gray-7);
+  stroke: var(--ds-gray-6);
+  stroke-width: 1;
+}
+
+.ringUnused {
+  fill: none;
+  stroke: var(--ds-h14);
+  stroke-width: 1;
+}
+
+.rowClosed .ringTaken {
+  fill: var(--ds-gray-6);
+  stroke: var(--ds-gray-5);
+}
+
+.rowText {
+  flex: 1;
+  min-width: 0;
+}
+
+.rowName {
+  margin: 0 0 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--ds-ink-hi);
+}
+
+.rowMeta {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ds-fz-sm);
+  color: var(--ds-ink);
+}
+
+.status {
+  flex-shrink: 0;
+  font-size: var(--ds-fz-sm);
+  font-weight: 600;
+}
+
+.status_open {
+  color: var(--ds-green-4);
+}
+
+.status_full,
+.status_in_game {
+  color: var(--ds-ink-lo);
+}
+
+.rowActions {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 96px;
+}
+
+.primary,
+.secondary {
+  padding: 9px 18px;
+  border-radius: var(--ds-radius-md);
+  font-size: var(--ds-fz-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--ds-dur-fast) var(--ds-ease-standard),
+    border-color var(--ds-dur-fast) var(--ds-ease-standard);
+}
+
+.primary {
+  border: 1px solid rgb(252 162 43);
+  background: rgb(252 162 43 / 0.2);
+  color: rgb(255 222 130);
+}
+
+.primary:hover:not(:disabled) {
+  background: rgb(252 162 43 / 0.38);
+}
+
+.secondary {
+  border: 1px solid var(--ds-h28);
+  background: rgb(0 0 0 / 0.35);
+  color: var(--ds-ink-hi);
+}
+
+.secondary:hover:not(:disabled) {
+  border-color: rgb(252 162 43 / 0.8);
+}
+
+.primary:disabled,
+.secondary:disabled,
+.createButton:disabled,
+.soloButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.backButton:focus-visible,
+.segmentItem:focus-visible,
+.createButton:focus-visible,
+.soloButton:focus-visible,
+.primary:focus-visible,
+.secondary:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+/* ── Empty list: a slow radar over the hex grid ───────────────────────── */
+
+.empty {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.radar {
+  position: relative;
+  width: clamp(120px, 22vh, 200px);
+  aspect-ratio: 1;
+  margin-bottom: var(--ds-space-lg);
+  overflow: hidden;
+  border: 1px solid rgb(252 162 43 / 0.45);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, rgb(252 162 43 / 0.9) 0 3px, transparent 4px),
+    repeating-radial-gradient(
+      circle,
+      transparent 0 calc(16.6% - 1px),
+      rgb(252 162 43 / 0.2) calc(16.6% - 1px) 16.6%
+    ),
+    rgb(0 0 0 / 0.45);
+}
+
+.radarSweep {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 72%, rgb(252 162 43 / 0.45) 100%);
+  animation: radarSpin 4s linear infinite;
+}
+
+@keyframes radarSpin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.emptyTitle {
+  margin: 0 0 6px;
+  font-size: var(--ds-fz-xl);
+  font-weight: 600;
+  color: var(--ds-ink-hi);
+  text-shadow: 0 2px 10px rgb(0 0 0 / 0.8);
+}
+
+.emptyText {
+  max-width: 46ch;
+  margin: 0;
+  font-size: var(--ds-fz-sm);
+  line-height: var(--ds-lh-md);
+  color: var(--ds-gray-4);
+  text-shadow: 0 1px 8px rgb(0 0 0 / 0.9);
+}
+
+/* ── Join by address ──────────────────────────────────────────────────── */
+
+.address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  padding-top: var(--ds-space-md);
+  border-top: 1px solid var(--ds-h14);
+}
+
+.addressField {
+  flex: 1;
+  max-width: 460px;
+}
+
+.addressError {
+  flex-basis: 100%;
+}
+
+@media (max-width: 900px) {
+  .stage {
+    overflow-y: auto;
+  }
+  .content {
+    flex-direction: column;
+  }
+  .side {
+    flex: 0 0 auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--ds-h10);
+  }
+  .list {
+    overflow: visible;
+  }
+  .row {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row,
+  .scanDot,
+  .radarSweep {
+    animation: none;
+  }
+}

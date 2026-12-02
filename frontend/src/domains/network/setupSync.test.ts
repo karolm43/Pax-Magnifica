@@ -4,7 +4,14 @@
 import { describe, expect, it } from "vitest";
 import { canEditSlot } from "./setupSync";
 
-const base = { owners: [], ownerNames: [], links: [] };
+const base = {
+  owners: [],
+  ownerNames: [],
+  links: [],
+  lobbyName: "",
+  hostName: "",
+  listed: true,
+};
 
 describe("canEditSlot", () => {
   it("tryb lokalny i host: każdy slot", () => {

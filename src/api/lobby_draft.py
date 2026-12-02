@@ -118,6 +118,7 @@ def normalize_owners(draft: Draft, members: dict[str, str]) -> None:
     for i, owner in enumerate(owners):
         if owner is not None and owner != "host" and owner not in members:
             owners[i] = None
+            slots[i]["name"] = ""  # a left or kicked guest does not stay on the card
     if "host" not in owners and owners and owners[0] is None:
         owners[0] = "host"
     for member_id, name in members.items():

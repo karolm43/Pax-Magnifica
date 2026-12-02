@@ -64,6 +64,16 @@ export function storeSeatToken(token: string): void {
   seatToken = token;
 }
 
+/** Forgets this tab's token (after leaving a lobby): the next requests are anonymous again. */
+export function clearSeatToken(): void {
+  try {
+    sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // no storage (private mode) - the in-memory token below is all there was
+  }
+  seatToken = null;
+}
+
 /** Usuwa `token` z paska adresu (bez przeładowania). */
 function stripTokenFromUrl(): void {
   const url = new URL(window.location.href);

@@ -1,0 +1,81 @@
+/* Main menu for everybody (RULES.md 44.5b): host, visitor, visitor already in a lobby or game. */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { NetworkMe } from "@/domains/network/useNetworkMe";
+import { NETWORK_ME_KEY } from "@/domains/network/useNetworkMe";
+import { SAVES_KEY } from "@/domains/network/useLobby";
+import MainMenu from "./MainMenu";
+
+function setup(me: NetworkMe) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  client.setQueryData(NETWORK_ME_KEY, me);
+  client.setQueryData(SAVES_KEY, { enabled: true, saves: [] });
+  const handlers = {
+    onPlay: vi.fn(),
+    onReturnToLobby: vi.fn(),
+    onLoad: vi.fn(),
+    onSettings: vi.fn(),
+    onGuide: vi.fn(),
+    onRules: vi.fn(),
+    onComponents: vi.fn(),
+    onContinue: vi.fn(),
+    onLoadClose: vi.fn(),
+  };
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <MainMenu isGuest={!me.host} loadOpen={false} {...handlers} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return handlers;
+}
+
+const button = (name: string) => screen.queryByRole("button", { name });
+
+describe("MainMenu", () => {
+  afterEach(() => sessionStorage.clear());
+
+  it("gives the host everything", () => {
+    setup({ network: false, authenticated: true, player_id: null, host: true });
+    for (const name of ["Play", "Load game", "How to play", "Rules", "Components", "Settings"]) {
+      expect(button(name)).toBeEnabled();
+    }
+  });
+
+  it("shows a visitor the same menu instead of a join form", () => {
+    const { onPlay } = setup({ network: true, authenticated: false, player_id: null, host: false });
+    for (const name of ["Play", "How to play", "Rules", "Components", "Settings"]) {
+      expect(button(name)).toBeEnabled();
+    }
+    expect(button("Load game")).toBeNull();
+    expect(button("Back to my game")).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    fireEvent.click(button("Play")!);
+    expect(onPlay).toHaveBeenCalled();
+  });
+
+  it("brings a visitor back to the lobby or the game they are in", () => {
+    const lobby = { network: true, authenticated: true, player_id: null, host: false, name: "Olek" };
+    const first = setup(lobby);
+    fireEvent.click(button("Return to lobby")!);
+    expect(first.onReturnToLobby).toHaveBeenCalled();
+  });
+
+  it("prefers the running game over the lobby", () => {
+    const { onContinue } = setup({ network: true, authenticated: true, player_id: "p2", host: false });
+    expect(button("Return to lobby")).toBeNull();
+    fireEvent.click(button("Return to game")!);
+    expect(onContinue).toHaveBeenCalled();
+  });
+
+  it("offers the way home only when the visitor came from their own copy", () => {
+    sessionStorage.setItem("custodian.home", "http://localhost:8000");
+    setup({ network: true, authenticated: false, player_id: null, host: false });
+    expect(button("Back to my game")).toBeEnabled();
+  });
+});

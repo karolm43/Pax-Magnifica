@@ -104,13 +104,17 @@ const STEP_COMPONENTS: Record<SetupStepId, ComponentType<SetupStepProps>> = {
  *
  * @param onExit wywoływane przez „Wstecz" na pierwszym kroku (powrót do menu głównego).
  * @param onSettings otwiera wspólne okno Ustawień z paska górnego każdego kroku.
+ * @param live the wizard is on screen: only then it follows the shared lobby draft and the host's
+ *   start (a guest browsing the main menu must not be pulled into the intro).
  */
 export default function SetupWizard({
   onExit,
   onSettings,
+  live = true,
 }: {
   onExit?: () => void;
   onSettings?: () => void;
+  live?: boolean;
 } = {}) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -140,7 +144,7 @@ export default function SetupWizard({
   const networkLobby = me?.network === true;
   // Gość: host wystartował grę → ta sama plansza otwierająca co u hosta, potem gra.
   const [guestStarted, setGuestStarted] = useState(false);
-  useSetupSync(networkLobby, () => {
+  useSetupSync(networkLobby && live, () => {
     queryClient.removeQueries({ queryKey: ["playerData"] }); // same as the host's submit
     void prefetchGameDocument(queryClient, DEFAULT_GAME_ID);
     setGuestStarted(true);

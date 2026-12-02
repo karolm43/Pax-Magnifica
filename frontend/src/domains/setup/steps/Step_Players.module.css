@@ -77,11 +77,9 @@
   gap: 2px;
 }
 
-.kicker {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ds-ink-lo);
+.subtitle {
+  font-size: var(--ds-fz-xs);
+  color: var(--ds-ink);
 }
 
 .title {
@@ -388,6 +386,7 @@
 .grid {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   align-content: start;
@@ -689,21 +688,99 @@
 }
 
 .ownerChipTaken {
-  color: var(--ds-accent-ink, inherit);
+  color: var(--ds-ink-hi);
   background: color-mix(in oklab, var(--pc, var(--ds-accent)) 30%, transparent);
   border: 1px solid color-mix(in oklab, var(--pc, var(--ds-accent)) 70%, transparent);
 }
 
-.ownerChipOpen {
-  opacity: 0.75;
-  border: 1px dashed currentColor;
-  animation: ownerPulse 1.8s ease-in-out infinite;
+.ownerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
-@keyframes ownerPulse {
-  50% {
-    opacity: 0.4;
-  }
+.ownerRow .ownerChip {
+  align-self: center;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Open seat: an empty, dashed place at the table instead of a form nobody owns yet. */
+.cardOpen {
+  border-style: dashed;
+  border-color: var(--ds-h28);
+  background: color-mix(in oklab, var(--ds-ground) 42%, transparent);
+}
+
+.cardOpen::before {
+  opacity: 0.35;
+  box-shadow: none;
+}
+
+.openSeat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.openSeat .action {
+  margin-top: 8px;
+}
+
+.openSeatTitle {
+  margin: 0;
+  font-size: var(--ds-fz-lg);
+  font-weight: 600;
+  color: var(--ds-ink-hi);
+}
+
+/* Right side of the room: invite strip above the seat cards. */
+.room {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.invite {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-sm) var(--ds-space-xl);
+  margin: var(--ds-space-lg) var(--ds-space-lg) 0;
+  padding: var(--ds-space-md) var(--ds-space-lg);
+  border: 1px solid rgb(252 162 43 / 0.45);
+  border-radius: var(--ds-radius-lg);
+  background: rgb(40 24 6 / 0.72);
+  backdrop-filter: blur(8px);
+}
+
+.inviteText {
+  flex: 1 1 260px;
+}
+
+.inviteTitle {
+  margin: 0 0 4px;
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: var(--ds-fz-lg);
+  color: var(--ds-ink-hi);
+}
+
+.invite .hint {
+  color: var(--ds-gray-4);
+}
+
+.inviteLinks {
+  flex: 1 1 300px;
 }
 
 .inviteRow {

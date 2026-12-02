@@ -1369,3 +1369,27 @@ tile *positions* instead — visible behaviour is unchanged, `boardTurns` is alw
 - QA: `pytest tests/test_tickets.py` (3 passed), `ruff` and `mypy` on the new test.
   Smoke test: Opus orchestrator launched the DeepSeek `explore` subagent and returned
   its answer; a probe write to `src/core/` was denied.
+
+## Main menu for everyone, lobby browser and lobby room (2026-12-02, RULES.md 44.5b, T-0001..T-0003)
+
+- **Everybody starts in the main menu**, also a friend who opened the host's link (no join form, no
+  host-only entries). A refresh offers "Return to lobby" / "Return to game".
+- **Play screen** (`domains/network/LobbyBrowser.tsx`): remembered player name, "Create lobby"
+  (listed or invite only), "Solo vs bots", live lobby list, "Join by address". Joining another
+  computer's lobby opens that server with `?join=1&name&home`; leaving returns to the own copy.
+- **Discovery** (`api/lobby_discovery.py`): UDP broadcast on port 47800 over LAN / ZeroTier, no
+  central server. `GET /lobbies` is public, only the host's computer scans. `POST /lobby/leave`
+  frees the seat and the name.
+- **Lobby room** (`Step_Players`): lobby name, host, taken seats, invite strip, open seats with
+  "Add bot", "Remove" for guests.
+- **Lost clicks fixed** (`setupSync.ts`): an answer to an earlier request no longer undoes what was
+  clicked meanwhile.
+- QA: backend without `tests/engine` 6233 passed, 1 failed (`test_variants::
+  test_effects_route_to_variant_version`, passes alone: usage counters installed by another test in
+  the same worker); `ruff` and `mypy` on `src tests` clean; `tsc`, `eslint`, vitest of the touched
+  folders, `npm run build`. Both network E2E scenarios pass. Skipped: `tests/engine`, two separate
+  computers, rebuilding the `.exe` package.
+- Open: T-0004 (random draw gives Keleres the hero of a faction in the game, start refused), T-0005
+  (E2E waits for a bot speaker), and the E2E shortcuts scenario that sometimes keeps the help window
+  open after Escape (cause unknown, in-game code untouched here).
+- Needs a server restart; friends need a newly built package.
