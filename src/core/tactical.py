@@ -54,9 +54,10 @@ from src.core.registry import StaticDataRegistry
 from src.core.space_cannon import open_offense
 from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE, is_space_unit
 
-# Krok ``pending_strategy``, w którym karta strategii czeka na koniec akcji taktycznej, oraz
-# klucz szkicu z nazwą kroku do wznowienia po jej zakończeniu (Warfare TE, RULES.md 30.11).
-STRATEGY_TACTICAL_STEP = "tactical_action"
+# Krok ``pending_strategy``, w którym karta strategii czeka na koniec akcji taktycznej (Warfare
+# TE, RULES.md 30.11) oraz klucz szkicu z nazwą kroku do wznowienia po jej zakończeniu. Nazwa
+# kroku mieszka w ``timing`` (tam stoi brama czasowa, która go otwiera) - re-eksport.
+STRATEGY_TACTICAL_STEP = timing.STRATEGY_TACTICAL_STEP
 STRATEGY_RESUME_KEY = "resume_step"
 
 # Kolejność kroków akcji taktycznej (okna czasowe fazy akcji — RULES.md 19).

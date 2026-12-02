@@ -33,6 +33,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from src.api.app import create_app
+from src.api.bot_runner import BotChoiceError, BotOverride, bot_override_from_cli
 from src.api.lobby_discovery import DISCOVERY_PORT
 from src.api.saves import SaveManager
 from src.core import game_clock
@@ -154,7 +155,36 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--no-bots", action="store_true", help="boty nie grają same (sterowanie ręczne/God-Mode)"
     )
+    parser.add_argument(
+        "--bot",
+        metavar="NAME[:key=value,...]",
+        default=None,
+        help="algorytm WSZYSTKICH miejsc bota, liczony w procesie roboczym (np. --bot greedy). "
+        "Plik engine_config.json zostaje bez zmian; bez flagi decyduje on",
+    )
+    parser.add_argument(
+        "--bot-autonomy",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="miejsca bota przejmują pełną kontrolę w nowych grach (--no-bot-autonomy: bot "
+        "pasywny); bez flagi decyduje engine_config.json",
+    )
     return parser
+
+
+def _bot_override(args: argparse.Namespace) -> BotOverride | None:
+    """Algorytm bota z linii poleceń (``None`` = decyduje plik konfiguracji).
+
+    Raises: ``BotChoiceError`` (``ValueError``) - nieznana nazwa albo zepsuty plik algorytmu;
+    komunikat wymienia zarejestrowane algorytmy i błędy importu.
+    """
+    if args.bot is None:
+        if args.bot_autonomy is not None:
+            raise BotChoiceError(
+                "--bot-autonomy requires --bot NAME (it applies to the chosen algorithm's seats)."
+            )
+        return None
+    return bot_override_from_cli(args.bot, autonomy=args.bot_autonomy)
 
 
 def build_server_app(args: argparse.Namespace, public_port: int = 8000) -> FastAPI:
@@ -164,6 +194,8 @@ def build_server_app(args: argparse.Namespace, public_port: int = 8000) -> FastA
     launcher's chosen port); it is what UDP discovery advertises (RULES.md 44.5b).
     """
     saves = SaveManager(SAVES_DIR)
+    # The flag is validated BEFORE the save file is opened: a typo must not touch any game.
+    bot_override = _bot_override(args)
     path = args.save or (None if args.fresh else saves.latest()) or saves.new_path()
     store = _open_store(path, fresh=bool(args.save and args.fresh))
     resumed = store.current() is not None
@@ -174,20 +206,47 @@ def build_server_app(args: argparse.Namespace, public_port: int = 8000) -> FastA
         saves_dir=SAVES_DIR,
         bug_reports_dir=BUG_REPORTS_DIR,
         bots=not args.no_bots,
+        bot_override=bot_override,
         discovery_port=DISCOVERY_PORT,
         public_port=public_port,
     )
     server_app.state.ctx.save_name = path.name
     print(f"[save] {'Resumed game from' if resumed else 'New save file'} {path}")
+    if bot_override is not None:
+        _print_bot_banner(server_app, bot_override)
     if resumed:
         _pause_clock_after_restart(server_app)
     return server_app
 
 
+def _print_bot_banner(server_app: FastAPI, override: BotOverride) -> None:
+    """The algorithm this server's bots play (the effective config, not the flag text)."""
+    runner = server_app.state.bot_runner
+    if runner is None:
+        return
+    config = runner.config
+    given = ", ".join(
+        f"{key}={value}" for key, value in sorted(override.params.items())
+    )
+    suffix = f" ({given})" if given else ""
+    seats = "full control" if config.autonomy else "passive"
+    print(
+        f"[bot] Every bot seat plays '{config.default_algorithm}'{suffix} "
+        f"in a worker process; autonomy: {seats}."
+    )
+
+
 def main() -> None:
     """Startuje serwer deweloperski Uvicorn (po zwolnieniu portu); ``--network`` = gra sieciowa."""
+    parser = build_parser()
+    args = parser.parse_args()
     # Discovery advertises the Vite dev server (5173): that is where guests enter.
-    server_app = build_server_app(build_parser().parse_args(), public_port=5173)
+    try:
+        server_app = build_server_app(args, public_port=5173)
+    except BotChoiceError as exc:
+        # A bad --bot name: one readable message (registered algorithms + broken files), no
+        # traceback. The packaged launcher calls ``build_server_app`` and shows the same text.
+        parser.error(str(exc))
     print("[network] Open http://localhost:5173 - host or join a network game from the menu.")
     _ensure_port_free(HOST, PORT)
     uvicorn.run(server_app, host=HOST, port=PORT)

@@ -739,7 +739,10 @@ def malleon_choice(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
     elif kind == "pool":
         if value not in _POOLS or command_tokens.pool_count(state, target, value) <= 0:
             raise ValueError("Choose a pool of your command sheet that holds a token.")
-        command_tokens.spend_from_pool(state, target, value)
+        # A spent token RETURNS to reinforcements (R30 secondary: "spends 1 token from the
+        # strategy pool (returns to reinforcements)"; R05 keeps the 16-token count -
+        # ``spend_from_pool`` alone would drop it from the game).
+        command_tokens.spend_to_reinforcements(state, target, value)
     else:
         return
     economy.gain_trade_goods(state, target, _AGENT_TRADE_GOODS, from_supply=True)

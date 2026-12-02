@@ -500,10 +500,82 @@ def minimal_params(
             params[key] = options[: max(minimum, 1 if group else 0)]
         elif kind == "number":
             params[key] = item.get("min", 0)
-    for item in inputs:  # a required payment is covered (the cheapest set of planets first)
+    for item in inputs:  # a payment is covered (planet values first, then trade goods)
         params.update((item.get("payment") or {}).get("minimal", {}))
+    _apply_payments(inputs, params)
     _fill_sum_groups(inputs, params)
     return params
+
+
+def _apply_payments(inputs: list[Input], params: dict[str, Any]) -> None:
+    """Fills a SUFFICIENT payment for every input marked with ``payment`` (MUTATES).
+
+    A form that says "spend at least N resources/influence" is not answered with zero: the input
+    carries its ``cost`` and every planet option its value (``planet_meta``), so the minimal
+    answer exhausts the largest planets first - the least waste and the fewest cards, the same
+    order as ``payment_planets(required=True)`` - and covers the rest with trade goods. Trade
+    goods are counted as 1 each; ``payment.trade_good_value`` may raise that value, and paying
+    MORE than the cost is always legal, so this never under-pays.
+
+    An answer that already pays (``fixed`` planets/trade goods, "pay all with trade goods") is
+    left alone; without enough planets AND trade goods nothing is written - the form stays at its
+    minimum and the effect's own condition decides (an unpayable card/offer is not offered at
+    all: ``has_legal_answer`` / ``playability``). A field that does not apply to this answer
+    (a ``when`` condition that does not hold, the branch of an "A or B" group that was not
+    answered - Titan Prototype's "declined" placement) keeps its payment untouched.
+    """
+    answered = {
+        str(item.get("key")) for item in inputs if _answered(params.get(str(item.get("key"))))
+    }
+    for item in inputs:
+        payment = item.get("payment")
+        if not payment:
+            continue
+        if not condition_met(item, params):
+            continue  # the field does not apply to this answer (``when``)
+        group = item.get("exclusive")
+        if group and str(item.get("key", "")) not in answered:
+            continue  # the other branch of "A or B" was chosen
+        cost = int(payment.get("cost", 0) or 0)
+        if cost <= 0:
+            continue
+        planets_key = str(item.get("key", ""))
+        tg_key = str(payment.get("tradeGoods", "trade_goods"))
+        values = {
+            str(option["value"]): int((option.get("meta") or {}).get("value", 0) or 0)
+            for option in item.get("options", [])
+        }
+        picked = [str(p) for p in (params.get(planets_key) or [])]
+        goods = int(params.get(tg_key, 0) or 0)
+        missing = cost - sum(values.get(p, 0) for p in picked) - goods
+        if missing <= 0:
+            continue  # the caller's answer already covers the cost
+        affordable = _number_max(inputs, tg_key)
+        for planet, value in sorted(values.items(), key=lambda row: (-row[1], row[0])):
+            if missing <= 0:
+                break
+            if planet in picked or value <= 0:
+                continue
+            picked.append(planet)
+            missing -= value
+        if missing > 0:
+            if missing > affordable - goods:
+                continue  # cannot pay at all: no half payment written
+            goods += missing  # 1 trade good = 1 resource/influence (at least)
+        params[planets_key] = picked
+        params[tg_key] = goods
+
+
+def _number_max(inputs: list[Input], key: str) -> int:
+    """The ``max`` of the number input ``key`` (0 when the form has no such field).
+
+    ``baseMax`` wins: this answer does not opt in to spending lent commodities as trade goods
+    (``spend_forms``), so the strict limit is the one ``validate_params`` will apply.
+    """
+    for item in inputs:
+        if str(item.get("key", "")) == key and item.get("kind") == "number":
+            return int(item.get("baseMax", item.get("max", 0)) or 0)
+    return 0
 
 
 def _fill_sum_groups(inputs: list[Input], params: dict[str, Any]) -> None:

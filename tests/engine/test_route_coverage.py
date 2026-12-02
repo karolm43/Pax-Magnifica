@@ -17,14 +17,16 @@ from src.core.registry import StaticDataRegistry
 
 _META = "meta / UI route, not a game decision"
 _GAP = "GAP: player-facing route the bot catalog does not express yet"
-_MANUAL = "GAP: manual variant of an automatic step (the bot uses the catalog route instead)"
+_MANUAL = (
+    "by design: manual variant of an automatic step (the bot uses the catalog route instead)"
+)
+_BY_DESIGN = "by design: not a bot decision (see reason)"
+"""Deliberate exclusions: not gaps, and not routes the catalog should ever play."""
 
 EXEMPT: dict[str, str] = {
-    # Meta: chat, clock, reaction preferences, boost requests, bug reports, epilogue, undo.
-    "/boosts/request": _META,
+    # Meta: chat, clock, reaction preferences, bug reports, opening the epilogue, undo.
     "/boosts/settings": _META,
     "/boosts/watch": _META,
-    "/boosts/withdraw": _META,
     "/bug-report": _META,
     "/chat/send": _META,
     "/clock/configure": _META,
@@ -32,8 +34,6 @@ EXEMPT: dict[str, str] = {
     "/clock/pause": _META,
     "/clock/resume": _META,
     "/epilogue/open": _META,
-    "/epilogue/vote": _META,
-    "/reaction-pause/pass": _META,
     "/reaction-pause/wait": _META,
     "/reaction-settings/auto-pass": _META,
     "/reaction-settings/prefs": _META,
@@ -53,31 +53,12 @@ EXEMPT: dict[str, str] = {
     "/tactical/system/{position}/capture": _MANUAL,
     "/strategy/secondary/queue": _MANUAL,
     "/strategy/secondary/unqueue": _MANUAL,
-    # Real gaps: components and transactions the bot cannot use yet.
-    "/action-card/reveal": _GAP,
-    "/capture/return-own": _GAP,
-    "/debt/give": _GAP,
-    "/debt/return": _GAP,
-    "/expeditions/perform": _GAP,
-    "/faction-component/play": _GAP,
-    "/fracture/ingress": _GAP,
-    "/frontier-card/play": _GAP,
-    "/hold/play": _GAP,
-    "/leader/claim-unlock": _GAP,
-    "/promissory/play": _GAP,
-    "/relic/forge": _GAP,
-    "/relic/play": _GAP,
-    "/stations/convert-commodities": _GAP,
-    "/tactical/battle/afb/extra-dice": _GAP,
-    "/tactical/battle/relic-adjust": _GAP,
-    "/tactical/battle/relic-reroll": _GAP,
-    "/tactical/component-action": _GAP,
-    "/technology/ability": _GAP,
-    "/thunders-edge/place": _GAP,
-    "/transactions/table/close": _GAP,
-    "/transactions/table/open": _GAP,
-    "/transactions/table/ready": _GAP,
-    "/transactions/table/side": _GAP,
+    # Deliberate: no bot decision behind these routes.
+    "/action-card/reveal": f"{_BY_DESIGN} information only",
+    "/hold/play": f"{_BY_DESIGN} rewinds history, same as undo",
+    "/leader/claim-unlock": (
+        f"{_BY_DESIGN} manual override for unlock conditions the engine cannot check"
+    ),
 }
 
 

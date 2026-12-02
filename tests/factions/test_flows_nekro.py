@@ -83,6 +83,7 @@ def test_malleon_przez_api(registry: StaticDataRegistry) -> None:
     flow = Flow(registry, "nekro")
     assert flow.playable()["nekroagent"]["playable"]
     tg = _me(flow, flow.other)["trade_goods"]
+    reinf = _me(flow, flow.other)["cc_reinf"]
     flow.use("leader", "nekroagent", {"target": flow.other})
     decision = flow.offer("Nekro Malleon", flow.other)
     assert "auto" not in decision["inputs"][0]
@@ -90,6 +91,8 @@ def test_malleon_przez_api(registry: StaticDataRegistry) -> None:
                 if str(o["value"]).startswith("pool|"))
     flow.accept("Nekro Malleon", {"choice": pool}, pid=flow.other)
     assert _me(flow, flow.other)["trade_goods"] == tg + 2
+    # The spent token returns to reinforcements (R05, R30) - it must not disappear (T-0016).
+    assert _me(flow, flow.other)["cc_reinf"] == reinf + 1
     assert _me(flow)["leader_states"]["nekroagent"] == "exhausted"
 
 

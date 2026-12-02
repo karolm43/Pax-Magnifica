@@ -19,13 +19,34 @@
     "BALANCED"
   ],
   "bot": {
-    "_comment": "ZALOZENIE (warstwa AI, RULES.md 65). Algorytmy z src/engine/compute.py: first = bot pasywny (bezpieczny ruch), random = losowy legalny (2026-11-18: wszystkie poziomy na random do testow - RULES.md 65.8). executor inline = liczenie w procesie serwera; process = pula procesow (dla ciezkich algorytmow).",
+    "_comment": "ZALOZENIE (warstwa AI, RULES.md 65). Algorytmy z src/engine/algorithms/: first = bot pasywny (bezpieczny ruch), random = losowy legalny (2026-11-18: wszystkie poziomy na random do testow - RULES.md 65.8). Kazdy nowy plik w tym katalogu jest widoczny pod nazwa bez zmiany kodu. algorithm_params = parametry per algorytm (nazwa -> slownik); max_iterations = limit iteracji decyzji (null = tylko termin czasu). executor inline = liczenie w procesie serwera; process = pula procesow (dla ciezkich algorytmow). autonomy = miejsca BOT z pelna kontrola: silnik pyta je o tajny cel startowy, reakcje, transakcje, boosty i glos w epilogu (RULES.md 65.9); false = dzisiejszy pasywny bot. Arena wlacza autonomie domyslnie (--no-autonomy ja wylacza).",
+    "autonomy": false,
     "default_algorithm": "random",
     "algorithm_by_difficulty": {
       "EASY": "random",
       "NORMAL": "random",
       "HARD": "random"
     },
+    "algorithm_params": {
+      "greedy": {
+        "_comment": "ZALOZENIE (warstwa AI, RULES.md 65.3/65.6): wagi oceny pozycji i dwa rozmiary petli. Wartosci sa projektowe, nie regula TI4 - zmieniaj TUTAJ, nie w kodzie. samples = ile determinizacji ukrytych kart; continuation = ile ruchow wlasnej akcji dograc przed ocena.",
+        "victory_points": 100.0,
+        "objective_progress": 20.0,
+        "planets": 2.0,
+        "fleet": 0.3,
+        "ground_forces": 0.15,
+        "technologies": 3.0,
+        "command_tokens": 2.0,
+        "trade_goods": 1.0,
+        "commodities": 0.5,
+        "action_cards": 1.0,
+        "relics": 5.0,
+        "relic_fragments": 3.0,
+        "samples": 1,
+        "continuation": 6
+      }
+    },
+    "max_iterations": null,
     "move_delay_s": 1.0,
     "combat_round_gap_s": 4.0,
     "decision_deadline_s": 2.0,

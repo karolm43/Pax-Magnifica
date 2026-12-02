@@ -7,15 +7,16 @@ gracze głosują, czy zwycięstwo było honorowe. Głos zwycięzcy się nie licz
 ⚠️ ZAŁOŻENIA (do potwierdzenia przez użytkownika):
 - decyduje zwykła większość głosów; REMIS rozstrzyga głos gracza z DRUGIEGO MIEJSCA
   (najwięcej VP wśród głosujących; przy równych VP wcześniejszy przy stole),
-- boty głosują automatycznie (na razie deterministyczny pseudolosowy wybór z lekkim
-  przechyleniem ku „honorowe", dopóki nie ma warstwy AI).
+- passive bots vote automatically (a deterministic pseudorandom choice leaning "honorable");
+  an autonomous bot seat is asked like a person (RULES.md 65.9).
 """
 
 from __future__ import annotations
 
 import zlib
 
-from src.core.game_state import ControlType, EpilogueState, GameState
+from src.core import bot_seat
+from src.core.game_state import EpilogueState, GameState
 
 HONORABLE = "honorable"
 DISHONORABLE = "dishonorable"
@@ -71,7 +72,7 @@ def open_vote(state: GameState) -> GameState:
     eligible = voters(new_state)
     for player_id in eligible:
         player = new_state.players[player_id]
-        if player.control_type is ControlType.BOT and player_id not in epilogue.votes:
+        if bot_seat.engine_decides(player) and player_id not in epilogue.votes:
             epilogue.votes[player_id] = _bot_choice(new_state, player_id)
     if not eligible:
         epilogue.result = HONORABLE

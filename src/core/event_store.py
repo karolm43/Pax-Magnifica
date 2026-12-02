@@ -21,6 +21,14 @@ from pathlib import Path
 from src.core import save_migrations
 from src.core.game_state import GameState
 
+MAP_META_KEY = "map"
+"""Meta key of a saved game's map placements (``HexGrid.to_placements``).
+
+``core`` owns the key because a save is written by ``EventStore``; ``src/api/context.py``
+keeps its own constant (same value — guarded by ``tests/engine/test_arena.py``), and the
+arena writes saves without importing the API.
+"""
+
 
 @dataclass(frozen=True)
 class SnapshotDraft:

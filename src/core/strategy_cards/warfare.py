@@ -138,7 +138,14 @@ def _options(
     can = position is not None and bool(
         production.producers(state, ctx.registry, player_id, position)
     )
-    return {"home": position, "can_produce": can, "needs_input": False}
+    result: dict[str, Any] = {"home": position, "can_produce": can, "needs_input": False}
+    if step is None and not can:
+        # Secondary: without a unit with PRODUCTION at home "follow" cannot resolve at all
+        # (no dead end for Strategize, RULES.md 53.4) - the card reports why.
+        result["follow_blocked"] = (
+            "You have no unit with PRODUCTION in your home system."
+        )
+    return result
 
 
 SPEC = CardSpec(

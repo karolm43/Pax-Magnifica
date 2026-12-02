@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import random
-from collections.abc import Sequence
 from typing import cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -17,60 +16,44 @@ from src.api.schemas import (
     MapSeatView,
     MapStringRequest,
     MapView,
-    NewGamePlayer,
     NewGameRequest,
     PlayerHandResponse,
     SetupPlayerRequest,
     StartingUnit,
     StateEnvelope,
 )
-from src.api.serializers import AUTO_SLOT_ORDER, DEFAULT_MAP_STRING, build_map_view
+from src.api.serializers import AUTO_SLOT_ORDER, build_map_view
 from src.api.web_data import build_web_data
 from src.core import actor as actor_rules
 from src.core import (
     faction_support,
-    game_clock,
     objective_events,
-    reaction_window,
-    rules_hooks,
     strategy_phase,
     variants,
 )
-from src.core.faction_setup import (
-    OFF_BOARD_HOME,
-    apply_setup_to_state,
-    off_board_corner,
-    parse_starting_fleet,
-)
-from src.core.game_setup import begin_setup, place_frontier_tokens
-from src.core.game_state import GameState, Phase
-from src.core.hex_grid import Hex, HexGrid
-from src.core.home_slots import seating_by_seats
+from src.core.faction_setup import parse_starting_fleet
+from src.core.game_state import Phase
 from src.core.map_string import (
-    HOME_SLOT_SYSTEM_ID,
     build_grid_from_map_string,
     map_seats,
-    random_map_string,
     unknown_tiles,
 )
 from src.core.models import FactionDef
-from src.core.player_colors import all_color_aliases, canonical_color
+from src.core.new_game import (
+    NewGameOptions,
+    apply_resolved_player,
+    available_colors,
+    create_game,
+    reject_unknown_tiles,
+    setup_home_tiles,
+    validate_home_position,
+)
+from src.core.player_colors import canonical_color
 from src.core.registry import StaticDataRegistry
 from src.core.setup_service import (
     PlayerSetupInput,
-    ResolvedPlayer,
     resolve_players,
 )
-
-# Synenetyczne heksy dla rogów off-board (poza planszą) — daleko od pierścieni,
-# by nie kolidowały geometrycznie z kafelkami planszy. Sąsiedztwo do bramy idzie
-# przez wormhole (Delta/Epsilon), nie przez geometrię. Patrz RULES.md 17.
-_OFF_BOARD_HEX: dict[str, Hex] = {
-    "tr": Hex(40, -20, -20),
-    "br": Hex(40, 0, -40),
-    "bl": Hex(-40, 40, 0),
-    "tl": Hex(-40, 20, 20),
-}
 
 router = APIRouter()
 
@@ -284,38 +267,6 @@ def get_engine_config(ctx: AppContext = Depends(get_ctx)) -> EngineConfigInfo:
     )
 
 
-def _reject_unknown_tiles(map_string: str, registry: StaticDataRegistry) -> None:
-    """Nieznane kafelki w map stringu → 422 (zamiast cichych dziur w mapie)."""
-    unknown = unknown_tiles(map_string, registry)
-    if unknown:
-        raise HTTPException(
-            status_code=422,
-            detail=(
-                f"Unknown tiles in the map string: {', '.join(unknown)} "
-                "(not in the enabled sources)."
-            ),
-        )
-
-
-def _default_factions_from_seats(
-    players: Sequence[NewGamePlayer], seat_factions: dict[str, str]
-) -> None:
-    """Gracz bez frakcji na miejscu z kafelkiem domowym dostaje frakcję tego domu (Auto).
-
-    Miejsce gracza = jawne ``home_position`` albo auto-slot wg kolejności. Frakcja
-    wybrana jawnie przez kogokolwiek nie jest przydzielana drugi raz.
-    """
-    taken = {p.faction_id for p in players if p.faction_id}
-    for index, player in enumerate(players):
-        if player.faction_id or index >= len(AUTO_SLOT_ORDER):
-            continue
-        position = player.home_position or AUTO_SLOT_ORDER[index][0]
-        faction_id = seat_factions.get(position)
-        if faction_id and faction_id not in taken:
-            player.faction_id = faction_id
-            taken.add(faction_id)
-
-
 @router.get("/map/seats", response_model=MapSeatsView)
 def get_map_seats(map_string: str, ctx: AppContext = Depends(get_ctx)) -> MapSeatsView:
     """Podgląd map stringa dla kreatora: miejsca graczy (z frakcją domu) i nieznane kafelki."""
@@ -344,165 +295,10 @@ async def post_load_map(
             status_code=422,
             detail="The map string produced no known system (check IDs and sources).",
         )
-    _reject_unknown_tiles(request.map_string, ctx.registry)
+    reject_unknown_tiles(request.map_string, ctx.registry)
     ctx.set_map(grid)
     await ctx.broadcast_map()
     return build_map_view(grid, ctx.registry, ctx.service.current_state())
-
-
-def _place_tile_on_slot(
-    grid: HexGrid, system_id: str, position: str, registry: StaticDataRegistry
-) -> None:
-    """Kładzie kafelek ``system_id`` na pozycji slotu (zachowuje współrzędne slotu)."""
-    sys_def = registry.systems.get(system_id)
-    grid.place_system(
-        position=position,
-        system_id=system_id,
-        wormholes=list(sys_def.wormholes) if sys_def else None,
-        anomalies=set(sys_def.anomalies) if sys_def else None,
-        hex_override=Hex(*grid.coordinates(position)),
-    )
-
-
-def _place_off_board_home(
-    grid: HexGrid, system_id: str, corner: str, registry: StaticDataRegistry
-) -> None:
-    """Kładzie prawdziwy dom off-board (róg ``tr``/``br``/``bl``) z syntetycznym heksem."""
-    sys_def = registry.systems.get(system_id)
-    grid.place_system(
-        position=corner,
-        system_id=system_id,
-        wormholes=list(sys_def.wormholes) if sys_def else None,
-        anomalies=set(sys_def.anomalies) if sys_def else None,
-        hex_override=_OFF_BOARD_HEX.get(corner, Hex(40, -20, -20)),
-    )
-
-
-def _place_locked_mallice(grid: HexGrid, registry: StaticDataRegistry) -> None:
-    """Kładzie Wormhole Nexus stroną nieaktywną (82a, tylko gamma) z boku mapy.
-
-    Kafelek leży poza pierścieniami, w rogu ``tl`` (jak w AsyncTI4). Pomijamy, gdy
-    róg jest już zajęty albo kafelek nie jest załadowany (wyłączone źródło).
-    """
-    if "tl" in grid.positions or "82a" not in registry.systems:
-        return
-    _place_off_board_home(grid, "82a", "tl", registry)
-
-
-def _setup_home_tiles(
-    grid: HexGrid,
-    faction: FactionDef,
-    home_position: str,
-    registry: StaticDataRegistry,
-    taken_corners: set[str],
-) -> tuple[str, str]:
-    """Kładzie kafelek(i) domowe frakcji w gridzie i zwraca (unit_position, unit_system_id).
-
-    Frakcja normalna: prawdziwy kafelek domowy na slocie → jednostki tam.
-    Ghost/Crimson (RULES.md 17): brama na slocie + prawdziwy dom off-board →
-    jednostki na off-board.
-    """
-    if not faction.home_system or home_position not in grid.positions:
-        return home_position, faction.home_system or ""
-
-    real_home = OFF_BOARD_HOME.get(faction.id)
-    if real_home is None:
-        # Zwykła frakcja: prawdziwy kafelek domowy na slocie.
-        _place_tile_on_slot(grid, faction.home_system, home_position, registry)
-        return home_position, faction.home_system
-
-    # Off-board: brama na slocie, dom w rogu.
-    _place_tile_on_slot(grid, faction.home_system, home_position, registry)
-    corner = off_board_corner(home_position, taken_corners)
-    taken_corners.add(corner)
-    _place_off_board_home(grid, real_home, corner, registry)
-    return corner, real_home
-
-
-def _available_colors() -> list[str]:
-    """Zbiór dozwolonych kolorów graczy (R7.7) — wszystkie kolory AsyncTI4.
-
-    Na początku stoją kolory rogów domowych (``AUTO_SLOT_ORDER``), żeby auto-przydział
-    dawał te same kolory co dotąd; dalej reszta palety (solid / split / gradient)
-    z ``assets/data/colors``. Wszystko w postaci aliasów kanonicznych, bo tak
-    nazywają się grafiki jednostek (``units/lgy_gf.png``). Wstrzykiwane do
-    ``resolve_players`` zamiast hardkodowania listy w ``core``.
-    """
-    ordered = [canonical_color(color) for _position, color in AUTO_SLOT_ORDER]
-    ordered.extend(alias for alias in all_color_aliases() if alias not in ordered)
-    return ordered
-
-
-def _canonicalize_colors(players: Sequence[NewGamePlayer]) -> None:
-    """Zamienia jawnie podane kolory na aliasy kanoniczne (``white`` → ``lgy``).
-
-    Dzięki temu ``white`` i ``lgy`` to ten sam kolor w wykrywaniu duplikatów.
-    Nieznany kolor zostaje bez zmian i zostanie odrzucony walidacją.
-    """
-    for player in players:
-        if player.color is not None:
-            player.color = canonical_color(player.color)
-
-
-def _validate_home_position(
-    grid: HexGrid, home_position: str, player_id: str, taken: set[str]
-) -> None:
-    """Waliduje przypisanie pozycji domowej względem mapy (R14.4).
-
-    Pozycja musi ISTNIEĆ na mapie (inaczej flota się nie renderuje — Bug 8) oraz
-    nie może być już PRZYPISANA innemu graczowi. Naruszenie → ``HTTPException(422)``
-    z komunikatem wskazującym gracza; stan setupu pozostaje niezmieniony.
-    """
-    if home_position not in grid.positions:
-        raise HTTPException(
-            status_code=422,
-            detail=(
-                f"Home position {home_position!r} of player {player_id!r} does not "
-                f"exist on this map. Provide a home_position matching the map_string."
-            ),
-        )
-    if home_position in taken:
-        raise HTTPException(
-            status_code=422,
-            detail=(
-                f"Home position {home_position!r} of player {player_id!r} is already "
-                f"przypisana innemu graczowi."
-            ),
-        )
-
-
-def _apply_resolved_player(
-    state: GameState,
-    resolved: ResolvedPlayer,
-    faction: FactionDef,
-    *,
-    home_position: str,
-    unit_position: str,
-    unit_system_id: str,
-) -> GameState:
-    """Nanosi jednego ``ResolvedPlayer`` na stan i ustawia nowe pola ``PlayerState``.
-
-    Woła ``apply_setup_to_state`` (flota, kontrola planet, technologie), a następnie
-    dopisuje pola setupu modelu gracza: ``display_name``, ``control_type``,
-    ``difficulty`` (R11.1/R11.2). Walidacja odbyła się już w ``resolve_players``,
-    więc tutaj nie powtarzamy sprawdzeń.
-    """
-    new_state = apply_setup_to_state(
-        state,
-        player_id=resolved.player_id,
-        color=resolved.color,
-        faction=faction,
-        home_position=home_position,
-        chosen_tech=resolved.starting_tech,
-        unit_position=unit_position,
-        unit_system_id=unit_system_id,
-    )
-    player = new_state.players[resolved.player_id]
-    player.display_name = resolved.display_name
-    player.control_type = resolved.control_type
-    player.difficulty = resolved.difficulty
-    player.personality = resolved.personality
-    return new_state
 
 
 @router.post("/setup/player", dependencies=[HostOnly], response_model=MapView)
@@ -524,7 +320,7 @@ async def post_setup_player(
         canonical_color(p.color) for p in current.players.values() if p.color is not None
     }
     request.color = canonical_color(request.color)
-    available = [c for c in _available_colors() if c not in used_colors]
+    available = [c for c in available_colors() if c not in used_colors]
     try:
         # SetupPlayerRequest spełnia PlayerSetupInput strukturalnie; jego pola
         # ``color``/``home_position`` są węższe (str zamiast str|None), co mypy
@@ -553,16 +349,16 @@ async def post_setup_player(
         for pid, p in current.players.items()
         if pid != resolved.player_id and p.home_position is not None
     }
-    _validate_home_position(grid, request.home_position, resolved.player_id, taken_homes)
+    validate_home_position(grid, request.home_position, resolved.player_id, taken_homes)
 
     # Najpierw połóż kafelki domowe (ustala, gdzie trafią jednostki — off-board dla
     # Ghost/Crimson), zbierając zajęte rogi z już rozstawionych graczy.
     taken_corners = {p for p in grid.positions if p in {"tr", "br", "bl", "tl"}}
-    unit_position, unit_system_id = _setup_home_tiles(
+    unit_position, unit_system_id = setup_home_tiles(
         grid, faction, request.home_position, ctx.registry, taken_corners
     )
     grid.build_edges()
-    new_state = _apply_resolved_player(
+    new_state = apply_resolved_player(
         current,
         resolved,
         faction,
@@ -598,11 +394,11 @@ async def post_new_game(
 ) -> MapView:
     """Tworzy nową grę w jednym kroku: reset stanu + mapa + setup graczy.
 
-    Walidacja konfiguracji graczy (liczba, nazwy, kolory, frakcje, typ sterowania,
-    trudność, technologie) jest w całości delegowana do ``resolve_players``
-    (warstwa ``core``). Endpoint pozostaje cienki: buduje mapę, rozwiązuje graczy,
-    iteruje ``ResolvedPlayer`` i nanosi ich na stan. ``ValueError`` z walidacji →
-    ``HTTPException(422)`` z komunikatem wskazującym pole i gracza (R11.4).
+    Cała assembly (mapa, gracze, kafelki domowe, talie, mówca) żyje w
+    ``core.new_game.create_game`` — ten sam kod uruchamia arena botów. Endpoint
+    rozwiązuje moduły wariantów, seeduje RNG, mapuje ``ValueError`` z core na
+    ``HTTPException(422)`` (z komunikatem wskazującym pole i gracza, R11.4) i commituje
+    wynik jako nową partię. ``ValueError`` z walidacji → ``HTTPException(422)``.
     """
     try:
         # Moduły wariantów gry (fanowskie zestawy, erraty) - core/variants.py, docs/WARIANTY.md.
@@ -614,123 +410,37 @@ async def post_new_game(
         variants.check_decks(registry)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    rules_hooks.bind_registry(registry)
 
     # One setup RNG: seeded when the request carries a seed (reproducible games), else entropy.
     setup_rng = random.Random(request.seed)
-    map_string = request.map_string or DEFAULT_MAP_STRING
-    if request.random_map:
-        map_string = random_map_string(registry, setup_rng)
+    options = NewGameOptions(
+        players=request.players,
+        map_string=request.map_string,
+        random_map=request.random_map,
+        include_center=request.include_center,
+        variant_ids=variant_ids,
+        agenda_variant=agenda_variant,
+        chess_clock=(
+            None
+            if request.chess_clock is None
+            else (
+                request.chess_clock.total_minutes,
+                request.chess_clock.increment_seconds,
+            )
+        ),
+        board_edge_ring=request.board_edge_ring,
+        reaction_window_seconds=request.reaction_window_seconds,
+        quick_reaction_windows=request.quick_reaction_windows,
+        reaction_bluff_seconds=request.reaction_bluff_seconds,
+        # RULES.md 65.9: the live game's bot seats get full control when the engine config says so.
+        # This is the server's effective config (``--bot-autonomy`` included), NOT the per-variant
+        # registry: that one reloads ``engine_config.json`` and would lose the command line.
+        bot_autonomy=ctx.bot_config.autonomy,
+    )
     try:
-        grid = build_grid_from_map_string(
-            map_string, registry, include_center=request.include_center
-        )
+        new_state, grid = create_game(registry, options, setup_rng)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if not grid.positions:
-        raise HTTPException(
-            status_code=422,
-            detail="The map string produced no known system (check IDs and sources).",
-        )
-    _reject_unknown_tiles(map_string, registry)
-
-    # Gotowa mapa z domami (np. z draftu Milty): gracz bez jawnej frakcji siedzący na
-    # kafelku domowym dostaje tę frakcję („Auto", docs/RULES.md 2a); nieobsadzone domy
-    # wracają do pustych slotów.
-    seat_factions = {
-        seat.position: seat.faction_id
-        for seat in map_seats(map_string, registry)
-        if seat.faction_id is not None
-    }
-    _default_factions_from_seats(request.players, seat_factions)
-
-    # Delegacja całej walidacji/normalizacji graczy do core (R11.1–R11.6, R8.5).
-    # Zakres liczby graczy, losowy dobór frakcji i auto-kolory obsługuje resolve_players.
-    _canonicalize_colors(request.players)
-    try:
-        resolved_players = resolve_players(
-            request.players,
-            registry,
-            available_colors=_available_colors(),
-            max_players=len(AUTO_SLOT_ORDER),
-            valid_difficulties=registry.valid_difficulties(),
-            valid_personalities=registry.valid_personalities(),
-            rng=setup_rng,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-    _place_locked_mallice(grid, registry)
-
-    new_state = GameState()
-    new_state.decks.variants = variant_ids
-    new_state.decks.agenda_variant = agenda_variant
-    seating: list[str] = []  # kolejność graczy przy stole (RULES.md 24)
-    taken_corners: set[str] = set()  # rogi off-board zajęte przez Ghost/Crimson
-    taken_homes: set[str] = set()  # zajęte pozycje domowe (R14.4)
-    for index, resolved in enumerate(resolved_players):
-        faction = registry.factions[resolved.faction_id]
-        # home_position opcjonalny (R14.3): podany → walidacja względem mapy (R14.4),
-        # pominięty → auto ze slotu wg kolejności gracza (AUTO_SLOT_ORDER).
-        slot_position = AUTO_SLOT_ORDER[index][0]
-        home_position = resolved.home_position or slot_position
-        _validate_home_position(grid, home_position, resolved.player_id, taken_homes)
-        taken_homes.add(home_position)
-        seating.append(resolved.player_id)
-        # Połóż kafelki domowe (off-board dla Ghost/Crimson) i ustal gdzie flota.
-        unit_position, unit_system_id = _setup_home_tiles(
-            grid, faction, home_position, registry, taken_corners
-        )
-        new_state = _apply_resolved_player(
-            new_state,
-            resolved,
-            faction,
-            home_position=home_position,
-            unit_position=unit_position,
-            unit_system_id=unit_system_id,
-        )
-    for position in set(seat_factions) - taken_homes:
-        _place_tile_on_slot(grid, HOME_SLOT_SYSTEM_ID, position, registry)
-    grid.build_edges()
-
-    # Kolejność miejsc + mówca (RULES.md 24): pierwszy gracz = mówca na start, dalej
-    # gracze na kolejnych miejscach zgodnie z ruchem zegara (nie wg numeru gracza).
-    # Nowa gra zaczyna fazą strategii, więc aktywny = pierwszy wybierający (mówca).
-    new_state.seating_order = seating_by_seats(
-        seating,
-        {pid: p.home_position for pid, p in new_state.players.items() if p.home_position},
-    )
-    # A random player gains the speaker token during setup (R_speaker/rules-reference/5).
-    # The draw uses the setup RNG, so a seeded game keeps the same speaker on replay.
-    strategy_phase.set_speaker(
-        new_state, strategy_phase.draw_speaker(new_state.seating_order, setup_rng)
-    )
-    new_state.active_player_id = strategy_phase.next_strategy_picker(new_state)
-    # Cele i talie (RULES.md 41.1): 5+5 celów publicznych, dwa cele I etapu odkryte,
-    # po jednym tajnym celu na gracza, potasowana talia kart akcji.
-    # Gracze, mówca i żeton Custodians kończą setup w UI (``/setup/*``); do tego czasu
-    # karty strategii są zablokowane (RULES.md 45).
-    new_state = begin_setup(new_state, registry, setup_rng)
-    # Żetony frontier na systemach bez planet (w tym bramy Creuss Gate / The Sorrow).
-    new_state = place_frontier_tokens(new_state, grid, registry)
-    if request.chess_clock is not None:
-        # Zegar szachowy (RULES.md 58): rusza przy commicie, gdy pojawi się holder.
-        new_state = game_clock.configure(
-            new_state,
-            initial_ms=request.chess_clock.total_minutes * 60_000,
-            increment_ms=request.chess_clock.increment_seconds * 1000,
-        )
-    if request.board_edge_ring is not None:
-        # Seven-/eight-player alternate setups: designated board edge (RULES.md 2).
-        new_state = new_state.model_copy(update={"board_edge_ring": request.board_edge_ring})
-    if request.reaction_window_seconds is not None:
-        # Stała długość okien reakcji ustawiona przez hosta (RULES.md 54.11).
-        new_state = reaction_window.configure(new_state, request.reaction_window_seconds)
-    if request.quick_reaction_windows is not None:
-        # Quick windows with bluff auto-pass (RULES.md 54.13).
-        new_state = reaction_window.configure_quick(new_state, request.quick_reaction_windows)
-    if request.reaction_bluff_seconds is not None:
-        new_state = reaction_window.configure_jitter(new_state, request.reaction_bluff_seconds)
     # Nowa gra = nowy plik zapisu (poprzednia partia zostaje, RULES.md 44.4), a stan i mapa
     # wchodzą do niego w jednej transakcji — nieudany start nie psuje bieżącej partii.
     ctx.start_new_save(new_state, label="game:new", grid=grid)

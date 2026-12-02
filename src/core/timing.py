@@ -187,11 +187,41 @@ def require_no_reaction_pause(state: GameState) -> None:
         )
 
 
+# Krok ``pending_strategy``, w którym karta strategii czeka na koniec SWOJEJ akcji taktycznej
+# (Warfare TE, RULES.md 30.11, ``R_warfare`` rules-reference/1). Re-eksport: ``core/tactical``
+# (``STRATEGY_TACTICAL_STEP``) - jedno źródło nazwy kroku.
+STRATEGY_TACTICAL_STEP = "tactical_action"
+
+
+def strategy_tactical_action_in_progress(state: GameState) -> bool:
+    """Czy trwa właśnie akcja taktyczna przyznana przez primary karty strategii (Warfare TE)?
+
+    Jedyna taka karta to Warfare (RULES.md 30.11, ``R_warfare`` rules-reference/1: „performs a
+    tactical action in any system without placing a command token”); czeka w kroku
+    ``tactical_action``, dopóki akcja się nie skończy (``tactical.end_tactical_action``). W trakcie
+    tej akcji ``active_system`` i ``tactical_step`` należą do niej samej - to zwykła aktywacja
+    właściciela karty, więc jej ruch / walka / inwazja / produkcja mają być dozwolone mimo
+    ``pending_strategy``.
+
+    Predykat otwiera WYŁĄCZNIE tę bramę. Druga aktywacja, akcja komponentu i inna akcja tury
+    zostają odrzucone przez ``action_budget.require_free_action`` (gracz wykonał już akcję), a
+    kolejność kroków akcji pilnuje ``require_tactical_step``.
+    """
+    pending = state.pending_strategy
+    if pending is None or pending.step != STRATEGY_TACTICAL_STEP:
+        return False
+    if state.active_system is None or state.tactical_step is None:
+        return False
+    return state.active_player_id == pending.owner_id
+
+
 def require_no_open_window(state: GameState) -> None:
     """Brama czasowa: żadna inna akcja, dopóki stół na kogoś czeka (RULES.md 29.2, 31.7, 53.5).
 
     Zakrywa otwarte okno reakcji (np. „when a system is activated"), kartę czekającą na
     Sabotage (``held_play``) i nierozstrzygnięte primary karty strategii (``pending_strategy``).
+    Wyjątek: akcja taktyczna, którą daje samo primary (Warfare TE) -
+    ``strategy_tactical_action_in_progress`` (RULES.md 30.11).
 
     Raises:
         ValueError: Gdy któreś z tych oczekiwań jest otwarte.
@@ -203,7 +233,7 @@ def require_no_open_window(state: GameState) -> None:
             "A timing window is open - a played card is waiting for reactions; "
             "resolve it before any other action."
         )
-    if state.pending_strategy is not None:
+    if state.pending_strategy is not None and not strategy_tactical_action_in_progress(state):
         raise ValueError(
             "Finish resolving the strategy card's primary ability before any other action."
         )

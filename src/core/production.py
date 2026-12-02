@@ -301,14 +301,15 @@ def _unit_production_value(
 
 def production_limit(
     state: GameState,
-    grid: HexGrid,
+    grid: HexGrid | None,
     registry: StaticDataRegistry,
     player_id: str,
 ) -> int:
     """Suma wartości PRODUCTION jednostek gracza w AKTYWNYM systemie (RULES.md 33.2).
 
     Cienki wrapper na ``system_production_value`` dla aktywnego systemu (``active_system``).
-    Zwraca 0, gdy brak aktywnego systemu.
+    Zwraca 0, gdy brak aktywnego systemu. ``grid`` (mapa) nie jest częścią limitu produkcji -
+    efekty kart nie dostają siatki, więc mogą podać ``None`` (RULES.md 53).
     """
     active = production_system(state)
     if active is None:
@@ -324,7 +325,7 @@ def production_limit(
 
 def system_production_value(
     state: GameState,
-    grid: HexGrid,
+    grid: HexGrid | None,
     registry: StaticDataRegistry,
     player_id: str,
     position: str,
@@ -334,7 +335,8 @@ def system_production_value(
     Liczy jednostki produkujące w przestrzeni (statki z PRODUCTION) oraz struktury na
     planetach (doki). Modyfikator względny doku ("+N") rozwiązywany względem planety,
     na której stoi. Gdy system/jednostek brak — 0. Używane też do wskaźnika produkcji
-    na kafelku mapy (web-data ``tileUnitData[pos].production``).
+    na kafelku mapy (web-data ``tileUnitData[pos].production``). ``grid`` jest nieużywane
+    (mapa nie jest częścią limitu) - przyjmowane dla czytelności wywołań.
     """
     return sum(p.value for p in producers(state, registry, player_id, position))
 
@@ -499,7 +501,7 @@ def used_by_type(state: GameState) -> dict[str, int]:
 
 def remaining_production(
     state: GameState,
-    grid: HexGrid,
+    grid: HexGrid | None,
     registry: StaticDataRegistry,
     player_id: str,
 ) -> int:
@@ -508,6 +510,44 @@ def remaining_production(
     if grant is not None:
         return grant.units  # Freelancers itp.: własny limit, niezależny od wartości PRODUCTION
     return max(0, production_limit(state, grid, registry, player_id) - state.production_used)
+
+
+def producible_ships(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    grant: ProductionGrant,
+    *,
+    grid: HexGrid | None = None,
+) -> list[str]:
+    """Ship types that ``grant`` can REALLY produce in its system right now (READ-ONLY).
+
+    Empty list = the grant has no legal unit, so a mandatory grant ("produce 1 ship", Sling
+    Relay) would have no answer and the card must not be offered (T-0014, no dead end). Every
+    candidate is checked by ``validate_production`` - the ONE place of the grant limits, the
+    blockade and the cost/budget rules - and the reinforcement rule by
+    ``board_reinforcements.can_place`` (a unit taken from the board counts too). Nothing is
+    copied here on purpose: this is the same path ``produce`` validates with.
+
+    ``grant`` is installed on a shallow copy of ``state`` (``validate_production`` never
+    mutates), so the caller's state stays untouched. ``grid`` is not part of production; card
+    effects pass ``board_graph.bound_grid()`` and may pass ``None``.
+    """
+    from src.core import board_reinforcements  # lokalnie: moduł woła production
+
+    trial = state.model_copy(update={"production_grant": grant})
+    ships: list[str] = []
+    for base_type in SHIP_TYPES:
+        if not board_reinforcements.can_place(state, player_id, base_type):
+            continue
+        try:
+            validate_production(
+                trial, grid, registry, player_id, [ProductionOrder(base_type, 1)]
+            )
+        except ValueError:
+            continue
+        ships.append(base_type)
+    return ships
 
 
 def is_blockaded(state: GameState, player_id: str, position: str) -> bool:
@@ -872,7 +912,7 @@ def return_captured(state: GameState, player_id: str, captured: CapturedSpend | 
 
 def validate_production(
     state: GameState,
-    grid: HexGrid,
+    grid: HexGrid | None,
     registry: StaticDataRegistry,
     player_id: str,
     orders: list[ProductionOrder],
@@ -885,6 +925,7 @@ def validate_production(
     Sprawdza: aktywny system; LIMIT (łączna liczba sztuk ≤ suma PRODUCTION); BLOKADĘ
     statków (obce statki w aktywnym systemie → statków nie produkujemy); BUDŻET
     (łączny koszt ≤ gotowe planety + TG — sprawdzenie, bez wydawania).
+    ``grid`` (mapa) nie jest częścią limitu produkcji — efekty kart mogą podać ``None``.
 
     Raises:
         ValueError: Przy złamaniu którejkolwiek reguły.

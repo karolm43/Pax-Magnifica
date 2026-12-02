@@ -1,0 +1,471 @@
+"""Simulation infrastructure (RULES.md 65.2): a private table and fair determinization.
+
+Determinize must be playable and must not leak: it reads only the observation, keeps every hand
+and deck size, never leaves a ``HIDDEN_CARD``, never duplicates a unique card, and two true
+states that differ only in hidden cards/deck order give the same result for one seed.
+"""
+
+from __future__ import annotations
+
+import random
+from collections import Counter
+from collections.abc import Sequence
+from typing import Any
+
+import pytest
+
+from src.core import objectives as objectives_module
+from src.core import promissory_play
+from src.core.game_state import GameState, PlayerState, ReactionPause
+from src.core.hex_grid import HexGrid
+from src.core.registry import StaticDataRegistry
+from src.core.visibility import HIDDEN_CARD, project_counts, project_strict
+from src.engine import simulate
+from src.engine.actions import Action
+from src.engine.observation import Observation, observe
+from src.engine.simulate import Policy, Table
+from tests.engine.driver import BotTable
+from tests.engine.test_passive_games import FOUR
+
+_SEED = 7
+_START_NOW = 1_000_000.0
+
+
+def _in_order(pid: str, legal: Sequence[Action]) -> Sequence[Action]:
+    """Play the generator's first candidate first (the safe default move)."""
+    return legal
+
+
+@pytest.fixture(scope="module")
+def mid_game() -> simulate.Table:
+    """A real game played two full rounds with ``playout`` (all four seats)."""
+    bot_table = BotTable(StaticDataRegistry(), FOUR, seed=_SEED)
+    ctx = bot_table.ctx()
+    table = simulate.Table(
+        state=bot_table.state.clone(),
+        grid=HexGrid.from_placements(ctx.grid.to_placements()),
+        registry=ctx.registry,
+        now=_START_NOW,
+    )
+    steps = simulate.playout(
+        table, _in_order, max_steps=3000, stop=lambda state: state.round_number >= 3
+    )
+    assert steps > 0
+    assert table.state.round_number >= 3, steps
+    return table
+
+
+def _observation(table: simulate.Table, pid: str) -> Observation:
+    return observe(table.state, table.context(), pid)
+
+
+def _count_hidden(state: GameState) -> int:
+    found = 0
+
+    def walk(value: Any) -> None:
+        nonlocal found
+        if isinstance(value, str):
+            found += value == HIDDEN_CARD
+        elif isinstance(value, dict):
+            for item in value.values():
+                walk(item)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                walk(item)
+
+    walk(state.model_dump(mode="json"))
+    return found
+
+
+def _deck_sizes(state: GameState) -> dict[str, int]:
+    decks = state.decks
+    sizes = {
+        "action": len(decks.action_card_deck),
+        "secret": len(decks.secret_objective_deck),
+        "agenda": len(decks.agenda_deck),
+        "relic": len(decks.relic_deck),
+        "stage1": len(state.objectives.stage1_deck),
+        "stage2": len(state.objectives.stage2_deck),
+    }
+    for deck, cards in decks.exploration_deck.items():
+        sizes[f"explore:{deck}"] = len(cards)
+    return sizes
+
+
+def _card_places(state: GameState, registry: StaticDataRegistry) -> dict[str, list[str]]:
+    """Card ids per category (ids are unique within a category, not across categories)."""
+    places: dict[str, list[str]] = {
+        "action": [],
+        "secret": [],
+        "promissory": [],
+        "agenda": [],
+        "relic": [],
+        "stage1": [],
+        "stage2": [],
+        "explore": [],
+    }
+    for player in state.players.values():
+        private = player.private
+        places["action"] += private.action_cards
+        places["action"] += player.skimmed_action_cards
+        places["secret"] += private.secret_objectives
+        places["secret"] += private.secret_candidates
+        places["secret"] += player.scored_secrets
+        places["promissory"] += private.promissory_notes
+        places["promissory"] += player.promissory_notes_in_play
+        places["relic"] += player.relics
+        places["explore"] += player.relic_fragments
+        places["explore"] += player.frontier_cards
+    decks = state.decks
+    places["action"] += decks.action_card_deck
+    places["action"] += decks.action_card_discard
+    places["secret"] += decks.secret_objective_deck
+    places["agenda"] += decks.agenda_deck
+    places["agenda"] += decks.agenda_discard
+    places["agenda"] += list(decks.agenda_laws)
+    places["relic"] += decks.relic_deck
+    places["relic"] += decks.relic_discard
+    for pile in decks.exploration_deck.values():
+        places["explore"] += pile
+    for pile in decks.exploration_discard.values():
+        places["explore"] += pile
+    for pile in state.planet_attachments.values():
+        places["explore"] += pile
+    objectives = state.objectives
+    places["stage1"] += objectives.stage1_deck
+    places["stage2"] += objectives.stage2_deck
+    for objective in objectives.revealed:
+        stage = objectives_module.objective_stage(registry, objective)
+        if stage is not None:
+            places[f"stage{stage}"].append(objective)
+    # A scored public objective was revealed earlier, so it is already counted there.
+    return places
+
+
+def _foreign_hands(state: GameState, viewer: str) -> dict[str, list[str]]:
+    return {
+        pid: [
+            *player.private.action_cards,
+            *player.private.secret_objectives,
+            *player.private.secret_candidates,
+            *player.private.promissory_notes,
+        ]
+        for pid, player in state.players.items()
+        if pid != viewer
+    }
+
+
+def test_determinize_keeps_sizes_and_places_real_cards(mid_game: simulate.Table) -> None:
+    ctx = mid_game.context()
+    for pid in mid_game.state.seating_order:
+        observation = _observation(mid_game, pid)
+        result = simulate.determinize(observation, ctx, random.Random(5))
+
+        assert _count_hidden(result) == 0
+        assert _deck_sizes(result) == _deck_sizes(observation.view)
+        for other, player in result.players.items():
+            expected = observation.view.players[other].hidden_card_counts
+            if not expected:
+                expected = project_counts(observation.view.players[other].private)
+            assert project_counts(player.private) == expected
+        duplicates = {
+            kind: [card for card, count in Counter(cards).items() if count > 1]
+            for kind, cards in _card_places(result, mid_game.registry).items()
+        }
+        assert {kind: found for kind, found in duplicates.items() if found} == {}
+
+
+def test_determinize_keeps_everything_the_observer_sees(mid_game: simulate.Table) -> None:
+    ctx = mid_game.context()
+    for pid in mid_game.state.seating_order:
+        observation = _observation(mid_game, pid)
+        result = simulate.determinize(observation, ctx, random.Random(5))
+
+        shown = project_strict(result, pid).model_dump(mode="json")
+        assert shown == observation.view.model_dump(mode="json")
+        assert result.rng_seed != 0
+
+
+def test_determinize_is_seeded_and_never_mutates_the_observation(
+    mid_game: simulate.Table,
+) -> None:
+    ctx = mid_game.context()
+    pid = mid_game.state.seating_order[0]
+    observation = _observation(mid_game, pid)
+    before = observation.model_dump(mode="json")
+
+    first = simulate.determinize(observation, ctx, random.Random(9))
+    second = simulate.determinize(observation, ctx, random.Random(9))
+    other = simulate.determinize(observation, ctx, random.Random(10))
+
+    assert observation.model_dump(mode="json") == before
+    assert first.model_dump(mode="json") == second.model_dump(mode="json")
+    assert _foreign_hands(first, pid) != _foreign_hands(other, pid)
+
+
+def test_determinize_ignores_the_true_hidden_state(mid_game: simulate.Table) -> None:
+    """Two true states differing only in hidden cards/deck order determinize identically."""
+    ctx = mid_game.context()
+    pid = mid_game.state.seating_order[0]
+    truth = mid_game.state
+    first_observation = observe(truth, ctx, pid)
+
+    tampered = truth.clone()
+    tampered.decks.action_card_deck.reverse()
+    tampered.decks.secret_objective_deck.reverse()
+    tampered.objectives.stage1_deck.reverse()
+    tampered.objectives.stage2_deck.reverse()
+    tampered.rng_seed = truth.rng_seed + 1
+    for other in tampered.seating_order:
+        if other == pid:
+            continue
+        hand = tampered.players[other].private.action_cards
+        if hand and tampered.decks.action_card_deck:
+            hand[0], tampered.decks.action_card_deck[0] = (
+                tampered.decks.action_card_deck[0],
+                hand[0],
+            )
+        tampered.players[other].private.secret_objectives.reverse()
+    second_observation = observe(tampered, ctx, pid)
+
+    assert (
+        first_observation.view.model_dump(mode="json")
+        == second_observation.view.model_dump(mode="json")
+    )
+    assert simulate.determinize(
+        first_observation, ctx, random.Random(4)
+    ).model_dump(mode="json") == simulate.determinize(
+        second_observation, ctx, random.Random(4)
+    ).model_dump(mode="json")
+
+
+def _random_policy(seed: int) -> Policy:
+    rng = random.Random(seed)
+
+    def policy(pid: str, legal: Sequence[Action]) -> Sequence[Action]:
+        order = list(legal)
+        rng.shuffle(order)
+        return order
+
+    return policy
+
+
+def _hand(player: PlayerState) -> list[str]:
+    private = player.private
+    return [
+        *private.action_cards,
+        *private.secret_objectives,
+        *private.secret_candidates,
+        *private.promissory_notes,
+    ]
+
+
+def test_a_redacted_offer_with_a_keyerror_hook_is_dropped(
+    mid_game: simulate.Table, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A hook reading a redacted ``ctx`` raises KeyError - treated like ValueError (drop)."""
+    from types import SimpleNamespace
+
+    from src.core import rules_hooks
+    from src.core.game_state import PendingOffer
+
+    def needs_planet(
+        *args: Any, **kwargs: Any
+    ) -> list[dict[str, Any]]:
+        raise KeyError("planet")
+
+    hook = SimpleNamespace(covers="technologies:test", inputs=needs_planet)
+    monkeypatch.setattr(rules_hooks, "hook_by_seq", lambda seq: hook)
+    state = mid_game.state.clone()
+    state.pending_offers = [
+        PendingOffer(
+            id="redacted-keyerror",
+            player_id="p2",
+            event="agenda_revealed",
+            moment="when",
+            hook_seq=123,
+            label="Secret",
+            ctx={"planet": "mr"},
+        )
+    ]
+    ctx = mid_game.context()
+    observation = observe(state, ctx, "p1")
+    assert observation.view.pending_offers[0].ctx == {}  # hidden context is redacted
+
+    result = simulate.determinize(observation, ctx, random.Random(5))
+
+    assert all(offer.id != "redacted-keyerror" for offer in result.pending_offers)
+
+
+def test_declining_a_redacted_offer_settles_on_the_filled_state(
+    mid_game: simulate.Table, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The decline resumes a combat that ends and draws a card: it must run after the fill.
+
+    A test hook (registered only for this test) draws on ``COMBAT_WON``; the decline of the
+    redacted offer resumes the parked combat. Before the fix this ran on the projection - the
+    draw moved a ``HIDDEN_CARD`` placeholder / shuffled with seed 0 and ``fill_hidden`` raised.
+    """
+    from src.core import card_draw, rules_hooks
+    from src.core.game_events import GameEvent, Moment, event_point
+    from src.core.game_state import ActiveCombat, CombatStep, PendingOffer
+
+    def draw_for_winner(state: GameState, player_id: str, ctx: Any) -> None:
+        del ctx
+        card_draw.draw_action_card(state, player_id)
+
+    hook = rules_hooks.Hook(
+        event_point(GameEvent.COMBAT_WON, Moment.AFTER),
+        rules_hooks.HookSource(rules_hooks.SOURCE_FACTION, "sol"),
+        rules_hooks.HookKind.TRIGGER,
+        draw_for_winner,
+        seq=10**6,
+        covers="technologies:test",
+    )
+    monkeypatch.setattr(rules_hooks, "_REGISTRY", [*rules_hooks._REGISTRY, hook])
+
+    base = mid_game.state.clone()
+    position = base.players["p1"].home_position
+    assert position is not None and position in base.systems
+    base.systems[position].space_units = {"p1": {"destroyer": 1}}
+    base.active_combat = ActiveCombat(
+        kind="space",
+        position=position,
+        attacker="p1",
+        defender="p2",
+        step=CombatStep.TRIGGERS,
+        resume="start",
+    )
+    base.pending_offers = [
+        PendingOffer(
+            id="resume-flow",
+            player_id="p2",
+            event="combat_start",
+            moment="when",
+            hook_seq=10**6 + 1,
+            label="Secret",
+            ctx={"position": position},
+        )
+    ]
+    base.pending_window = None
+    base.declined_offers = []
+    ctx = mid_game.context()
+    observation = observe(base, ctx, "p1")
+    assert observation.view.pending_offers[0].ctx == {}  # hidden context is redacted
+
+    first = simulate.determinize(observation, ctx, random.Random(31))
+    second = simulate.determinize(observation, ctx, random.Random(31))
+
+    assert first.model_dump(mode="json") == second.model_dump(mode="json")
+    assert _count_hidden(first) == 0
+    assert first.active_combat is not None
+    assert first.active_combat.step is CombatStep.DONE  # the decline resumed the combat
+    assert len(first.players["p1"].private.action_cards) == (
+        len(observation.view.players["p1"].private.action_cards) + 1
+    )
+
+
+def _check_determinized(table: Table, pid: str, *, seed: int) -> None:
+    """Sizes, placeholders, duplicates and hand contents; then a random playout on the copy."""
+    ctx = table.context()
+    observation = observe(table.state, ctx, pid)
+    result = simulate.determinize(observation, ctx, random.Random(seed))
+
+    assert _count_hidden(result) == 0
+    assert _deck_sizes(result) == _deck_sizes(observation.view)
+    for other, player in result.players.items():
+        expected = observation.view.players[other].hidden_card_counts
+        if not expected:
+            expected = project_counts(observation.view.players[other].private)
+        assert project_counts(player.private) == expected
+        assert "" not in _hand(player)
+    duplicates = {
+        kind: [card for card, count in Counter(cards).items() if count > 1]
+        for kind, cards in _card_places(result, table.registry).items()
+    }
+    assert {kind: found for kind, found in duplicates.items() if found} == {}
+
+    copy = Table(
+        state=result, grid=table.grid, registry=table.registry, now=table.now
+    )
+    simulate.playout(copy, _random_policy(seed + 1), max_steps=15)
+
+
+def test_foreign_promissory_notes_are_dealt_to_this_game(mid_game: simulate.Table) -> None:
+    ctx = mid_game.context()
+    for pid in mid_game.state.seating_order:
+        observation = observe(mid_game.state, ctx, pid)
+        result = simulate.determinize(observation, ctx, random.Random(5))
+        for other, player in result.players.items():
+            if other == pid:
+                continue
+            for note in player.private.promissory_notes:
+                template, owner = promissory_play.resolve(result, mid_game.registry, note)
+                assert template
+                assert owner in result.players
+
+
+@pytest.mark.parametrize(
+    ("factions", "game_seed"),
+    [
+        pytest.param(FOUR, 21, id="sol-letnev-hacan-jolnar"),
+        pytest.param(["hacan", "jolnar", "arborec", "mentak"], 22, id="other-four"),
+    ],
+)
+def test_random_games_determinize_and_play_safely(
+    factions: list[str], game_seed: int
+) -> None:
+    """A random game to ~round 3; at every checkpoint every seat determinizes and plays on."""
+    registry = StaticDataRegistry()
+    bot_table = BotTable(registry, factions, seed=game_seed)
+    ctx = bot_table.ctx()
+    table = Table(
+        state=bot_table.state.clone(),
+        grid=HexGrid.from_placements(ctx.grid.to_placements()),
+        registry=ctx.registry,
+        now=_START_NOW,
+    )
+    policy = _random_policy(game_seed)
+    steps = 0
+    for chunk in range(40):
+        if table.state.round_number >= 3 or table.finished:
+            break
+        played = simulate.playout(table, policy, max_steps=20)
+        steps += played
+        if played == 0:
+            break
+        for offset, pid in enumerate(table.state.seating_order):
+            _check_determinized(table, pid, seed=game_seed * 1000 + chunk * 10 + offset)
+    assert table.state.round_number >= 3, (game_seed, steps)
+
+
+def test_a_determinized_state_plays_on(mid_game: simulate.Table) -> None:
+    ctx = mid_game.context()
+    pid = mid_game.state.seating_order[0]
+    result = simulate.determinize(_observation(mid_game, pid), ctx, random.Random(3))
+    table = simulate.Table(
+        state=result, grid=mid_game.grid, registry=mid_game.registry, now=mid_game.now
+    )
+
+    steps = simulate.playout(table, _in_order, max_steps=100)
+
+    assert steps >= 1
+
+
+def test_table_closes_a_fixed_length_window_by_its_real_end(mid_game: simulate.Table) -> None:
+    state = mid_game.state.clone()
+    state.reaction_pause = ReactionPause(
+        key="test",
+        event="play_strategy_card",
+        moment="after",
+        label="Play Strategy Card",
+        opened_at=100.0,
+        seconds=20.0,
+    )
+    table = simulate.Table(
+        state=state, grid=mid_game.grid, registry=mid_game.registry, now=100.0
+    )
+
+    assert table.advance_clock()
+    assert 120.0 < table.now <= 121.0
+    assert not table.advance_clock()  # nothing else is a fixed-length window

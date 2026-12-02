@@ -22,6 +22,7 @@ import pytest
 from src.core import custodians, invasion, planet_stats
 from src.core.game_state import GameState, InvasionPhase, Phase, SystemState, TacticalStep
 from src.core.registry import StaticDataRegistry
+from src.engine import actions_tactical as tac
 from src.engine.actions import Action
 from src.engine.legal import legal_actions
 from src.engine.observation import observe
@@ -180,6 +181,34 @@ def test_invasion_begin_matches_http(registry: StaticDataRegistry) -> None:
     assert after.invasion.attacker == ATTACKER
     # Only infantry in orbit: nothing bombards, so the invasion starts at Commit Ground Forces.
     assert after.invasion.phase is InvasionPhase.COMMIT
+
+
+# ------------------------------------------------------------------- Bombardment (coexistence)
+
+
+def test_invasion_bombard_target_matches_http(registry: StaticDataRegistry) -> None:
+    """Several defenders on one planet: every assignment names whose units it hits
+    (R_coexistence 11), and the request carries that player."""
+    table = _table(registry)
+    state = _invasion_setup(table, defenders={"infantry": 1})
+    system = state.systems[SYSTEM]
+    system.space_units.setdefault(ATTACKER, {})["dreadnought"] = 1
+    system.planet_units.setdefault(PLANET, {})["p3"] = {"infantry": 1}
+    state = invasion.begin_invasion(state, table.ctx().grid, registry)
+    assert state.invasion is not None
+    assert state.invasion.phase is InvasionPhase.BOMBARDMENT
+    table.inject(state)
+
+    action = _candidate(table, ATTACKER, "invasion_bombard")
+
+    assert isinstance(action, tac.InvasionBombard)
+    assert action.assignments[0][1] == PLANET
+    assert action.assignments[0][3] in {DEFENDER, "p3"}
+    assert table.check(action) == []
+    after = table.state
+    assert after.invasion is not None
+    bombarded = [entry for entry in after.invasion.log if entry.get("phase") == "BOMBARDMENT"]
+    assert bombarded and bombarded[0]["defender"] == action.assignments[0][3]
 
 
 # ------------------------------------------------------------------- Space Cannon Defense

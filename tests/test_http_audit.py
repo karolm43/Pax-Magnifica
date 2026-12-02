@@ -163,7 +163,7 @@ def test_owned_sources_and_hooks_at_are_memoized_in_build_scope() -> None:
     assert rules_hooks._hook_memo.get() is None
     rules_hooks.owned_sources(state, "p1")
     assert rules_hooks._hook_memo.get() is None
-    with rules_hooks.memoize_hooks():
+    with rules_hooks.memoize_hooks(state):
         memo = rules_hooks._hook_memo.get()
         assert memo is not None
         first = rules_hooks.owned_sources(state, "p1")

@@ -261,11 +261,12 @@ def forced_removal(report: CapacityReport) -> dict[str, int] | None:
     return options[0] if len(options) == 1 else None
 
 
-def auto_removal(report: CapacityReport) -> dict[str, int]:
-    """Podpowiedź: usuń najpierw najtańsze jednostki, aż nadwyżka zniknie (⚠️ ZAŁOŻENIE 39.6)."""
+def _greedy_removal(
+    report: CapacityReport, order: list[str]
+) -> dict[str, int]:
+    """Zdejmuje jednostki w kolejności ``order``, aż nadwyżka zniknie (pomija bez efektu)."""
     remaining = dict(report.cargo)
     removal: dict[str, int] = {}
-    order = sorted(remaining, key=lambda bt: (report.unit_cost.get(bt, 0.0), bt))
     for base_type in order:
         while remaining.get(base_type, 0) > 0 and (before := report.excess_for(remaining)) > 0:
             remaining[base_type] -= 1
@@ -275,6 +276,41 @@ def auto_removal(report: CapacityReport) -> dict[str, int]:
                 break
             removal[base_type] = removal.get(base_type, 0) + 1
     return removal
+
+
+def auto_removal(report: CapacityReport) -> dict[str, int]:
+    """Podpowiedź: usuń najpierw najtańsze jednostki, aż nadwyżka zniknie (⚠️ ZAŁOŻENIE 39.6)."""
+    return _greedy_removal(
+        report, sorted(report.cargo, key=lambda bt: (report.unit_cost.get(bt, 0.0), bt))
+    )
+
+
+def removal_options(report: CapacityReport) -> list[dict[str, int]]:
+    """Legalne usunięcia nadwyżki: podpowiedź ``auto_removal``, potem jedno na każdy typ.
+
+    Każdy wariant przechodzi ``_check_removal`` (C2: likwiduje nadwyżkę i nic ponad potrzebę),
+    więc generator ruchów nie oferuje wyboru, który ``resolve_capacity`` odrzuci. Wariant „typ
+    najpierw" zdejmuje najpierw jednostki tego typu, resztę najtańszymi. Pusto bez nadwyżki.
+    """
+    if report.excess <= 0:
+        return []
+    cheapest = sorted(report.cargo, key=lambda bt: (report.unit_cost.get(bt, 0.0), bt))
+    candidates = [auto_removal(report)]
+    for base_type in CARGO_TYPES:
+        if report.cargo.get(base_type, 0) <= 0:
+            continue
+        rest = [bt for bt in cheapest if bt != base_type]
+        candidates.append(_greedy_removal(report, [base_type, *rest]))
+    result: list[dict[str, int]] = []
+    for removal in candidates:
+        picked = {bt: n for bt, n in removal.items() if n > 0}
+        try:
+            _check_removal(report, picked)
+        except ValueError:
+            continue
+        if picked not in result:
+            result.append(picked)
+    return result
 
 
 def _check_removal(report: CapacityReport, remove: dict[str, int]) -> None:

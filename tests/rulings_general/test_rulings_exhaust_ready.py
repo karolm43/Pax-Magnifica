@@ -117,6 +117,7 @@ def test_spending_exhausts_a_ready_planet_and_an_exhausted_one_cannot_be_spent(
 def _dock_state(*techs: str) -> GameState:
     state = _state("pl", techs=techs)
     state.systems["101"].planet_units = {"pl": {"p1": {"spacedock": 1}}}
+    state.players["p1"].trade_goods = 1  # 1 ship must be affordable (T-0014)
     return state
 
 

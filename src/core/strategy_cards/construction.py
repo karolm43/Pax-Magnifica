@@ -145,11 +145,20 @@ def _options(
     if step == STEP_DOCK:
         return {"docks": docks(state, ctx, player_id)}
     if step in (STEP_PLACE, STEP_PLACE_2, None):
-        return {
-            "placeable": _placeable(state, player_id),
+        placeable = _placeable(state, player_id)
+        result: dict[str, Any] = {
+            "placeable": placeable,
             "board_sources": structure_board_sources(state, player_id),
             "needs_input": True,
         }
+        if step is None and not placeable:
+            # Secondary: no legal place = "follow" achieves nothing (no dead end for Strategize,
+            # RULES.md 53.4); the placement is mandatory in the secondary, unlike the primary.
+            result["follow_blocked"] = (
+                "You have no legal place for a structure - every planet you control is full, "
+                "has a Demilitarized Zone, or you have no structure left to place."
+            )
+        return result
     return {}
 
 

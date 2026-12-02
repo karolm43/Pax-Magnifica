@@ -26,8 +26,9 @@ from starlette.responses import Response
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from src import config
+from src.api import presence
 from src.api.actor import ACTOR_HEADER
-from src.api.bot_runner import BotRunner
+from src.api.bot_runner import BotOverride, BotRunner
 from src.api.connection_manager import ConnectionManager
 from src.api.context import MAP_META_KEY, SEATS_META_KEY, AppContext
 from src.api.demo_map import build_demo_grid
@@ -135,6 +136,7 @@ def create_app(
     saves_dir: Path | None = None,
     bug_reports_dir: Path | None = None,
     bots: bool = False,
+    bot_override: BotOverride | None = None,
     discovery_port: int | None = None,
     public_port: int = 8000,
 ) -> FastAPI:
@@ -150,6 +152,8 @@ def create_app(
         saves_dir: Katalog zapisów (nowa gra = nowy plik, „Load game"); ``None`` = wyłączone.
         bug_reports_dir: Katalog zgłoszeń „Report bug" (na dysku hosta); ``None`` = wyłączone.
         bots: Boty grają same (``api/bot_runner``, RULES.md 65.7); testy sterują botami ręcznie.
+        bot_override: Boty grają wybranym algorytmem (``--bot greedy``): każdy poziom trudności,
+            tryb ``process``, parametry z linii poleceń. Plik konfiguracji zostaje bez zmian.
         discovery_port: UDP port lobby discovery (RULES.md 44.5b); ``None`` (default,
             every test) = no UDP at all.
         public_port: HTTP port advertised in discovery replies (the address guests use).
@@ -383,6 +387,12 @@ def create_app(
     )
 
     # Współdzielony kontekst dla routerów (current_grid podmieniany przy load/new game).
+    # The bot settings of this server process, BEFORE any per-variant registry exists: the
+    # command line's overlay (``--bot``) or the file's config. Both the runner and ``/game/new``
+    # read this one value, so a game with variant modules gets the same autonomy and weights.
+    bot_config = reg.engine_config.bot
+    if bot_override is not None:
+        bot_config = bot_override.apply(bot_config)
     ctx = AppContext(
         service=service,
         manager=manager,
@@ -392,6 +402,7 @@ def create_app(
         saves=SaveManager(saves_dir) if saves_dir is not None else None,
         restore_grid=lambda s: _restore_grid(s) or build_demo_grid(reg),
         bug_reports_dir=bug_reports_dir,
+        bot_config=bot_config,
     )
     app.state.ctx = ctx
     # UDP lobby discovery (RULES.md 44.5b): only when a port was given (never in tests).
@@ -415,7 +426,7 @@ def create_app(
     app.state.demo_grid = demo_grid
     app.state.bot_runner = None
     if bots:
-        runner = BotRunner(app, ctx, reg.engine_config.bot)
+        runner = BotRunner(app, ctx, ctx.bot_config)
         service.add_listener(runner.notify)
         app.state.bot_runner = runner
 
@@ -489,13 +500,33 @@ def create_app(
         await manager.connect(
             websocket, identity, token=token if identity.network else None, local=local
         )
+        limiter = presence.RateLimit()
+        # This seat has a pointer on the table: its disconnect must clear it (RULES.md 44.8).
+        announced = False
         try:
             await websocket.send_json(service.envelope(identity).model_dump(mode="json"))
             while True:
-                # Klient nie wysyła komend w tym bloku; utrzymujemy połączenie.
-                await websocket.receive_text()
+                # Klient nie wysyła komend w tym bloku poza wskazaniem kursora (RULES.md 44.8).
+                message = presence.parse(await websocket.receive_text())
+                if message is None:
+                    continue  # invalid input is ignored, the socket stays open
+                # The seat comes from the connection as it is NOW (token rotated / seat moved).
+                await manager.revalidate_if_stale()
+                sender = manager.identity_of(websocket)
+                if sender is None or sender.player_id is None:
+                    continue  # spectator, lobby member without a seat, local play
+                if not limiter.allow(time.monotonic(), free=message.pointer is None):
+                    continue  # over the limit; "pointer": null always passes
+                announced = message.pointer is not None
+                await manager.relay(websocket, message.payload(sender.player_id))
         except WebSocketDisconnect:
+            pass
+        finally:
+            leaving = manager.identity_of(websocket)
             manager.disconnect(websocket)
+            if announced and leaving is not None and leaving.player_id is not None:
+                # The hand disappears from the others' boards with the pointer (44.8 "Leaving").
+                await manager.relay(websocket, presence.Presence(None).payload(leaving.player_id))
 
     # Static (assety danych JSON).
     if config.ASSETS_DIR.is_dir():

@@ -603,6 +603,54 @@ def test_strategize_unpayable_secondary_may_still_be_passed(registry: StaticData
     ).pending_window is None
 
 
+def test_strategize_construction_without_a_legal_place_may_be_passed(
+    registry: StaticDataRegistry,
+) -> None:
+    """Construction secondary with nothing to place cannot be resolved - Strategize may pass
+    (no dead end, RULES.md 30.12 / 53.4, T-0014)."""
+    state = _state(["strategize1"])  # p1 owns no planet at all
+    new = _play(registry, state, "strategize1", {"initiative": 4})
+    prompt = strategic_action.step_options(new, registry, "p1")
+    assert prompt is not None and prompt["kind"] == "secondary"
+    assert prompt["options"]["follow_blocked"]  # the reason for the UI
+    assert prompt["pass_forbidden"] is False
+    assert not strategic_action.secondary_pass_forbidden(new, "p1", registry)
+    with pytest.raises(ValueError, match="no legal place"):
+        strategic_action.resolve_secondary(new, registry, "p1", execute=True, payload={})
+    done = strategic_action.resolve_secondary(new, registry, "p1", execute=False)
+    assert done.pending_window is None  # the window closes and the game goes on
+
+
+def test_strategize_construction_with_a_legal_place_still_cannot_be_passed(
+    registry: StaticDataRegistry,
+) -> None:
+    """Normal use is unchanged: with a legal placement Strategize must follow."""
+    state = _state(
+        ["strategize1"],
+        [
+            _system(
+                "102",
+                "115",
+                planet_owners={"industrex": "p1"},
+                planet_units={"industrex": {"p1": {"spacedock": 1}}},
+            )
+        ],
+    )
+    new = _play(registry, state, "strategize1", {"initiative": 4})
+    prompt = strategic_action.step_options(new, registry, "p1")
+    assert prompt is not None and prompt["options"]["placeable"]
+    assert prompt["options"].get("follow_blocked") is None
+    assert strategic_action.secondary_pass_forbidden(new, "p1", registry)
+    with pytest.raises(ValueError, match="must resolve"):
+        strategic_action.resolve_secondary(new, registry, "p1", execute=False)
+    done = strategic_action.resolve_secondary(
+        new, registry, "p1", execute=True, payload={"planet": "industrex", "structure": "pds"}
+    )
+    assert done.systems["102"].planet_units["industrex"]["p1"]["pds"] == 1
+    assert done.pending_window is None
+
+
+
 def test_strategize_odrzuca_wyczerpana_karte(registry: StaticDataRegistry) -> None:
     state = _state(["strategize1"])
     state.players["p2"].strategy_cards = [3]

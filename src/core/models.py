@@ -8,7 +8,7 @@ obrazów, układy planet), które są ignorowane dzięki ``extra="ignore"``.
 from __future__ import annotations
 
 import re
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -373,7 +373,13 @@ class BotConfig(BaseModel):
     - ``decision_deadline_s`` / ``key_decision_deadline_s`` — twardy termin decyzji zwykłej /
       kluczowej (rodzaje akcji z ``key_decision_kinds``); po nim ruch domyślny;
     - ``executor`` / ``workers`` — liczenie w procesie serwera (``inline``) albo w puli procesów
-      (``workers=0`` = wszystkie rdzenie poza jednym - decyzja użytkownika 2026-11-16).
+      (``workers=0`` = wszystkie rdzenie poza jednym - decyzja użytkownika 2026-11-16);
+    - ``algorithm_params`` — parametry per algorytm (nazwa z ``engine/algorithms`` → słownik);
+    - ``max_iterations`` — limit iteracji każdej decyzji (``None`` = tylko termin czasu);
+      iteracje dają powtarzalne decyzje (testy, arena - RULES.md 65.5);
+    - ``autonomy`` — bot seats get full control (the engine asks them about the starting secret,
+      reactions, trades, boosts and the epilogue vote - RULES.md 65.9); ``False`` = today's
+      passive bot. The arena turns it on with ``--no-autonomy`` to opt out.
     """
 
     model_config = ConfigDict(extra="ignore")  # pole _comment w JSON
@@ -387,6 +393,10 @@ class BotConfig(BaseModel):
     key_decision_kinds: list[str] = Field(default_factory=list)
     executor: Literal["inline", "process"] = "inline"
     workers: int = 0
+    algorithm_params: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    max_iterations: int | None = None
+    # RULES.md 65.9: BOT seats are asked like people instead of the engine deciding for them.
+    autonomy: bool = False
 
     def algorithm_for(self, difficulty: str | None) -> str:
         return self.algorithm_by_difficulty.get(difficulty or "", self.default_algorithm)

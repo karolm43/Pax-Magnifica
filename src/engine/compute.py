@@ -1,32 +1,49 @@
-"""Infrastruktura obliczeń bota (B2, RULES.md 65.4–65.6; plan ``docs/bot/PLAN.md`` §4).
+"""Bot computation infrastructure (B2, RULES.md 65.4-65.6; plan ``docs/bot/PLAN.md`` §4).
 
-Każdy algorytm to funkcja modułowa ``DecisionRequest -> DecisionResult`` zarejestrowana pod nazwą
-(``register_algorithm``). Dane wejścia/wyjścia są picklable, więc ten sam algorytm działa w
-procesie serwera (tryb ``inline`` — testy, arena) i w procesie roboczym (tryb ``process`` — gra
-na żywo; serwer nie zamarza na czas liczenia).
+One algorithm = one module in ``src/engine/algorithms`` registered under a name
+(``register_algorithm``). Requests and results are picklable, so the same algorithm runs in the
+server process (``inline`` mode — tests, arena) and in a worker process (``process`` mode — live
+game; the server does not freeze while the bot thinks).
 
-Budżet: ``max_iterations`` (powtarzalny — testy, arena) i/lub ``deadline_s`` (gra na żywo).
-Po przekroczeniu terminu ``Executor`` zwraca ruch domyślny (pierwszy kandydat z ``legal``).
-Ziarno przychodzi z zewnątrz; ``random.Random(seed)`` jest jedynym źródłem losowości.
+An algorithm receives the observation, the legal candidates, its parameters, the injected clock
+(``EngineContext``), a ``Budget`` and a seeded ``random.Random`` (``DecisionContext``). It may
+return indices into ``request.legal`` (``order``) or moves it composed itself (``actions``,
+tried first). The runner always keeps the generator's safe default move as a fallback.
+
+Budget: ``max_iterations`` (reproducible — tests, arena) and/or ``deadline_s`` (live game). The
+soft deadline is 85% of the hard one, so an anytime algorithm can return its best result before
+the hard timeout. Seed comes from outside; ``random.Random(seed)`` is the only randomness source.
 """
 
 from __future__ import annotations
 
 import asyncio
+import importlib
+import logging
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import Executor as _PoolExecutor
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
+from src.core import rules_hooks, variants
+from src.core.game_state import GameState
+from src.core.hex_grid import HexGrid
+from src.core.registry import StaticDataRegistry
+from src.engine.action_base import EngineContext
 from src.engine.actions import Action
 from src.engine.observation import Observation
+
+log = logging.getLogger(__name__)
+
+SOFT_DEADLINE_FRACTION = 0.85
+"""Anytime algorithms stop at this share of the hard deadline, so the result arrives in time."""
 
 
 @dataclass(frozen=True)
 class DecisionRequest:
-    """Jedna decyzja jednego bota: obserwacja + kandydaci + algorytm i budżet."""
+    """One bot decision: observation + candidates + algorithm, parameters, budget and map."""
 
     observation: Observation
     legal: tuple[Action, ...]
@@ -36,32 +53,114 @@ class DecisionRequest:
     state_seq: int | None = None
     max_iterations: int | None = None
     deadline_s: float | None = None
+    placements: tuple[dict[str, object], ...] = ()
+    """The map (``HexGrid.to_placements``): a worker process has no other access to the board."""
 
 
 @dataclass(frozen=True)
 class DecisionResult:
-    """Wybrany ruch (indeks w ``request.legal``) + kolejność zapasowa i metryki."""
+    """Moves to try, best first: composed ``actions``, then ``legal`` by ``order``, then rest."""
 
     order: tuple[int, ...]
-    """Indeksy kandydatów od najlepszego; runner próbuje kolejnych, gdy Sędzia odrzuci ruch."""
+    """Indices into ``request.legal`` from best to worst (may be empty when ``actions`` is not)."""
     algorithm: str
+    actions: tuple[Action, ...] = ()
+    """Moves composed by the algorithm (an exact fleet and cargo, say), tried BEFORE ``order``."""
     state_seq: int | None = None
     iterations: int = 0
     fallback: bool = False
-    """``True`` = ruch domyślny (termin minął albo algorytm zawiódł)."""
+    """``True`` = the default move (the hard deadline passed or the algorithm failed)."""
+    error: str | None = None
+    """Short reason of a failure that forced the fallback (never a full traceback)."""
 
     @property
     def index(self) -> int:
         return self.order[0]
 
+    def moves(self, legal: Sequence[Action]) -> list[Action]:
+        """The full try order: composed actions, ``legal`` by ``order``, then the remaining ones.
 
-Algorithm = Callable[[DecisionRequest], DecisionResult]
+        The generator's default move always stays in the list, so a rejected composed action
+        never stalls the game. A composed action of another player is dropped (the requester is
+        the player the candidates were generated for).
+        """
+        requester = legal[0].player_id if legal else None
+        moves: list[Action] = []
+        for action in self.actions:
+            if requester is not None and action.player_id != requester:
+                continue
+            if action not in moves:
+                moves.append(action)
+        for index in self.order:
+            if 0 <= index < len(legal):
+                action = legal[index]
+                if action not in moves:
+                    moves.append(action)
+        for action in legal:
+            if action not in moves:
+                moves.append(action)
+        return moves
+
+
+class Budget:
+    """An anytime budget: an iteration limit and/or a soft deadline from an injected clock.
+
+    ``spend()`` is called after each finished iteration; ``False`` = stop and return the best
+    result so far. Without a deadline (or without a clock) only the iteration limit applies.
+    """
+
+    def __init__(
+        self,
+        *,
+        max_iterations: int | None = None,
+        deadline_s: float | None = None,
+        clock: Callable[[], float] | None = None,
+    ) -> None:
+        self.max_iterations = max_iterations
+        self.deadline_s = deadline_s
+        self._clock = clock
+        self._start = clock() if clock is not None and deadline_s is not None else None
+        self.iterations = 0
+
+    @property
+    def soft_deadline_s(self) -> float | None:
+        """The time the algorithm should stop on its own (before the hard runner timeout)."""
+        if self.deadline_s is None:
+            return None
+        return self.deadline_s * SOFT_DEADLINE_FRACTION
+
+    @property
+    def expired(self) -> bool:
+        limit = self.soft_deadline_s
+        if limit is None or self._start is None or self._clock is None:
+            return False
+        return self._clock() - self._start >= limit
+
+    def spend(self) -> bool:
+        """Counts one finished iteration; ``True`` = another one may run."""
+        self.iterations += 1
+        if self.max_iterations is not None and self.iterations >= self.max_iterations:
+            return False
+        return not self.expired
+
+
+@dataclass(frozen=True)
+class DecisionContext:
+    """Everything an algorithm gets besides its request: board data, budget and seeded RNG."""
+
+    engine: EngineContext
+    budget: Budget
+    rng: random.Random
+
+
+Algorithm = Callable[[DecisionRequest, DecisionContext], DecisionResult]
 
 _ALGORITHMS: dict[str, Algorithm] = {}
+_ALGORITHMS_LOADED = False
 
 
 def register_algorithm(name: str) -> Callable[[Algorithm], Algorithm]:
-    """Dekorator: rejestruje funkcję modułową jako algorytm o nazwie ``name``."""
+    """Decorator: registers a module-level function as the algorithm named ``name``."""
 
     def wrap(fn: Algorithm) -> Algorithm:
         if name in _ALGORITHMS:
@@ -72,83 +171,240 @@ def register_algorithm(name: str) -> Callable[[Algorithm], Algorithm]:
     return wrap
 
 
+def _load_algorithms() -> None:
+    """Imports ``src.engine.algorithms`` once; the package imports every algorithm module."""
+    global _ALGORITHMS_LOADED
+    if _ALGORITHMS_LOADED:
+        return
+    _ALGORITHMS_LOADED = True
+    importlib.import_module("src.engine.algorithms")
+
+
 def algorithm_names() -> frozenset[str]:
+    """Registered algorithms (the package is loaded first, so a new file is enough)."""
+    _load_algorithms()
     return frozenset(_ALGORITHMS)
 
 
-def default_result(request: DecisionRequest) -> DecisionResult:
-    """Ruch domyślny: kandydaci w kolejności generatora (pierwszy = bezpieczny, RULES.md 65.3)."""
+def default_result(request: DecisionRequest, *, error: str | None = None) -> DecisionResult:
+    """The safe default: generator order (RULES.md 65.3: first candidate = safe move)."""
     return DecisionResult(
         order=tuple(range(len(request.legal))),
         algorithm=request.algorithm,
         state_seq=request.state_seq,
         fallback=True,
+        error=error,
     )
 
 
-def decide(request: DecisionRequest) -> DecisionResult:
-    """Uruchamia algorytm z żądania (funkcja modułowa - wysyłana do procesu roboczego)."""
-    if not request.legal:
-        raise ValueError("No legal actions to choose from.")
+def decide(request: DecisionRequest, context: DecisionContext) -> DecisionResult:
+    """Runs the algorithm named in the request (module-level function, also used in a worker).
+
+    A name whose module failed to import reports that real import error instead of "unknown";
+    the other modules keep working (``algorithms.import_errors``).
+    """
+    _load_algorithms()
     fn = _ALGORITHMS.get(request.algorithm)
     if fn is None:
+        from src.engine import algorithms
+
+        errors = algorithms.import_errors()
+        if request.algorithm in errors:
+            raise ValueError(
+                f"Bot algorithm {request.algorithm!r} failed to import: "
+                f"{errors[request.algorithm]}"
+            )
+        if errors:
+            failed = ", ".join(sorted(errors))
+            raise ValueError(
+                f"Unknown bot algorithm: {request.algorithm!r}. Failed modules: {failed}."
+            )
         raise ValueError(f"Unknown bot algorithm: {request.algorithm!r}.")
-    return fn(request)
+    return fn(request, context)
 
 
-@register_algorithm("first")
-def _first(request: DecisionRequest) -> DecisionResult:
-    """Bot pasywny (B1): zawsze bezpieczny ruch domyślny generatora."""
-    return DecisionResult(
-        order=tuple(range(len(request.legal))),
-        algorithm="first",
-        state_seq=request.state_seq,
-        iterations=1,
+def _error_text(exc: BaseException) -> str:
+    text = str(exc).strip()
+    return f"{type(exc).__name__}: {text}" if text else type(exc).__name__
+
+
+# --- Worker processes -------------------------------------------------------------------------
+
+_WORKER: dict[str, Any] = {}
+
+
+def _worker_init(
+    enabled_sources: list[str], clock: Callable[[], float] | None
+) -> None:
+    """Pool initializer: one ``StaticDataRegistry`` per worker, bound for ``rules_hooks``."""
+    base = StaticDataRegistry(enabled_sources=list(enabled_sources))
+    _WORKER.clear()
+    _WORKER.update(
+        enabled=list(enabled_sources),
+        clock=clock,
+        registries={(): base},
+        placements=None,
+        grid=None,
     )
 
 
-@register_algorithm("random")
-def _random(request: DecisionRequest) -> DecisionResult:
-    """Losowy legalny kandydat (ziarno z żądania) - punkt odniesienia dla areny."""
-    order = list(range(len(request.legal)))
-    random.Random(request.seed).shuffle(order)
-    return DecisionResult(
-        order=tuple(order), algorithm="random", state_seq=request.state_seq, iterations=1
+def _worker_registry(state: GameState) -> StaticDataRegistry:
+    """Registry of the game's variant set (same overlay the server uses), cached per worker."""
+    ids = tuple(variants.game_module_ids(state.decks.variants, state.decks.agenda_variant))
+    registries: dict[tuple[str, ...], StaticDataRegistry] = _WORKER["registries"]
+    registry = registries.get(ids)
+    if registry is None:
+        registry = StaticDataRegistry(
+            enabled_sources=list(_WORKER["enabled"]), variant_ids=ids
+        )
+        registries[ids] = registry
+    if rules_hooks.bound_registry() is not registry:
+        rules_hooks.bind_registry(registry)
+    return registry
+
+
+def _worker_grid(placements: tuple[dict[str, object], ...]) -> HexGrid:
+    """Rebuilds the map from the request; the last one is cached."""
+    grid = _WORKER.get("grid")
+    if grid is None or _WORKER.get("placements") != placements:
+        grid = HexGrid.from_placements(list(placements))
+        _WORKER["placements"] = placements
+        _WORKER["grid"] = grid
+    return cast(HexGrid, grid)
+
+
+def _worker_decide(request: DecisionRequest) -> DecisionResult:
+    """Entry point of a worker process (module-level: picklable by reference)."""
+    registry = _worker_registry(request.observation.view)
+    context = DecisionContext(
+        engine=EngineContext(
+            registry=registry,
+            grid=_worker_grid(request.placements),
+            now=request.observation.now,
+        ),
+        budget=Budget(
+            max_iterations=request.max_iterations,
+            deadline_s=request.deadline_s,
+            clock=_WORKER.get("clock"),
+        ),
+        rng=random.Random(request.seed),
     )
+    return decide(request, context)
+
+
+def _worker_ping() -> None:
+    """A trivial worker task: submitting it starts the process (and its registry)."""
+
+
+# --- Executor ---------------------------------------------------------------------------------
 
 
 class Executor:
-    """Uruchamia decyzje: ``inline`` (w tym procesie) albo ``process`` (pula procesów roboczych).
+    """Runs decisions: ``inline`` (this process) or ``process`` (a pool of worker processes).
 
-    W trybie ``process`` wynik czeka najwyżej ``deadline_s`` z żądania; po terminie (albo przy
-    wyjątku algorytmu) zwracany jest ruch domyślny - gra nigdy nie czeka na bota w nieskończoność.
+    In ``process`` mode the result waits at most ``deadline_s`` from the request; after that (or
+    when the algorithm raises) the default move is returned - the game never waits forever.
+    Inline mode uses the injected ``registry`` (the current game's registry, variants included);
+    a worker builds it once per process and caches one registry per variant tuple.
     """
 
-    def __init__(self, mode: Literal["inline", "process"] = "inline", workers: int = 1) -> None:
+    def __init__(
+        self,
+        mode: Literal["inline", "process"] = "inline",
+        workers: int = 1,
+        *,
+        registry: StaticDataRegistry,
+        clock: Callable[[], float] | None = None,
+    ) -> None:
         self.mode = mode
-        self._pool: _PoolExecutor | None = (
-            ProcessPoolExecutor(max_workers=workers) if mode == "process" else None
+        self.registry = registry
+        """The registry used in inline mode; callers may update it when the game's one changes."""
+        self.clock = clock
+        self._placements: tuple[dict[str, object], ...] | None = None
+        self._grid: HexGrid | None = None
+        self._pool: _PoolExecutor | None = None
+        if mode == "process":
+            self._pool = ProcessPoolExecutor(
+                max_workers=workers,
+                initializer=_worker_init,
+                initargs=(sorted(registry.enabled_sources), clock),
+            )
+
+    def _grid_for(self, placements: tuple[dict[str, object], ...]) -> HexGrid:
+        if self._grid is None or self._placements != placements:
+            self._grid = HexGrid.from_placements(list(placements))
+            self._placements = placements
+        return self._grid
+
+    def context(self, request: DecisionRequest) -> DecisionContext:
+        """Builds the algorithm context (inline mode; a worker builds its own)."""
+        return DecisionContext(
+            engine=EngineContext(
+                registry=self.registry,
+                grid=self._grid_for(request.placements),
+                now=request.observation.now,
+            ),
+            budget=Budget(
+                max_iterations=request.max_iterations,
+                deadline_s=request.deadline_s,
+                clock=self.clock,
+            ),
+            rng=random.Random(request.seed),
         )
 
     def run(self, request: DecisionRequest) -> DecisionResult:
-        """Decyzja synchroniczna (tryb inline: testy, arena)."""
+        """Synchronous decision in this process (tests, arena)."""
         try:
-            return decide(request)
-        except Exception:  # algorytm zawiódł => ruch domyślny, gra toczy się dalej
+            return decide(request, self.context(request))
+        except Exception as exc:  # the algorithm failed => the default move, the game goes on
+            log.exception("Bot algorithm %r failed; using the default move", request.algorithm)
             if not request.legal:
                 raise
-            return default_result(request)
+            return default_result(request, error=_error_text(exc))
+
+    async def warm(self) -> None:
+        """Starts a worker now, so the first decision does not pay for the process start.
+
+        The live runner asks one worker at a time (decisions are sequential), so one warm
+        process is enough; the pool spawns the others on demand. A failed warm-up costs only
+        time - the first decision reports the same failure as its fallback.
+        """
+        if self._pool is None:
+            return
+        loop = asyncio.get_running_loop()
+        try:
+            await loop.run_in_executor(self._pool, _worker_ping)
+        except Exception:  # noqa: BLE001 - warm-up must never take the server down
+            log.warning(
+                "Bot worker warm-up failed; the first decision pays for the start",
+                exc_info=True,
+            )
 
     async def run_async(self, request: DecisionRequest) -> DecisionResult:
-        """Decyzja bez blokowania pętli serwera (tryb process) z twardym terminem."""
+        """Decision without blocking the server loop (process mode) with a hard deadline."""
         if self._pool is None:
             return self.run(request)
         loop = asyncio.get_running_loop()
-        future = loop.run_in_executor(self._pool, decide, request)
+        future = loop.run_in_executor(self._pool, _worker_decide, request)
         try:
             return await asyncio.wait_for(future, timeout=request.deadline_s)
-        except Exception:  # termin minął albo proces roboczy zawiódł
-            return default_result(request)
+        except Exception as exc:  # the deadline passed or the worker failed
+            if not request.legal:
+                raise
+            if isinstance(exc, TimeoutError):
+                log.warning(
+                    "Bot algorithm %r passed its deadline (%ss); using the default move",
+                    request.algorithm,
+                    request.deadline_s,
+                )
+                error = f"deadline {request.deadline_s}s exceeded"
+            else:
+                log.exception(
+                    "Bot algorithm %r failed in a worker; using the default move",
+                    request.algorithm,
+                )
+                error = _error_text(exc)
+            return default_result(request, error=error)
 
     def close(self) -> None:
         if self._pool is not None:

@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import pytest
 
-from src.api.routers.game import _OFF_BOARD_HEX
 from src.core import board_edge, objective_progress
 from src.core.game_state import GameState, Phase, PlayerState, SystemState
 from src.core.hex_grid import HexGrid
+from src.core.new_game import OFF_BOARD_HEX
 from src.core.positions import load_positions
 from src.core.registry import StaticDataRegistry
 from src.core.state_grid import grid_from_state
@@ -85,8 +85,8 @@ def test_creuss_home_and_nexus_are_edge_and_objectives_follow(registry: StaticDa
     state.systems["tl"] = SystemState(position="tl", system_id="82b",
                                       space_units={"p1": {"destroyer": 1}})
     grid: HexGrid = grid_from_state(state, registry)
-    grid.place_system("tr", "51", hex_override=_OFF_BOARD_HEX["tr"])  # Creuss home (off-board)
-    grid.place_system("tl", "82b", hex_override=_OFF_BOARD_HEX["tl"])  # Wormhole Nexus
+    grid.place_system("tr", "51", hex_override=OFF_BOARD_HEX["tr"])  # Creuss home (off-board)
+    grid.place_system("tl", "82b", hex_override=OFF_BOARD_HEX["tl"])  # Wormhole Nexus
     board_edge.sync_grid(grid, state, registry)
     assert grid.is_edge("tr") and grid.is_edge("tl")
     for objective in ("control_borderlands", "outer_rim"):

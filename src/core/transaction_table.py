@@ -18,8 +18,8 @@ Funkcje CZYSTE (``state -> state`` na klonie), poza ``open_deal_table`` (mutuje 
 
 from __future__ import annotations
 
-from src.core import deals, debt, transaction
-from src.core.game_state import ControlType, GameState, TradeDeal, TransactionTable
+from src.core import asks, bot_seat, deals, debt, transaction
+from src.core.game_state import GameState, TradeDeal, TransactionTable
 from src.core.hex_grid import HexGrid
 from src.core.transaction import TransactionSide
 
@@ -91,6 +91,10 @@ def open_table(state: GameState, player_id: str, partner_id: str) -> GameState:
         return state
     new_state = state.clone()
     new_state.transaction_tables.append(TransactionTable(opener=player_id, partner=partner_id))
+    # Round-scoped request record (RULES.md 65.9): limits only what the bot generator offers.
+    asks.record(
+        new_state, player_id, asks.TABLE_OPEN, target=partner_id, subject=partner_id
+    )
     return new_state
 
 
@@ -178,7 +182,9 @@ def set_ready(
 ) -> GameState:
     """Gracz potwierdza (albo cofa) obecny stan stołu; dwa Ready => wymiana.
 
-    Partner-bot ocenia stół od razu po Ready człowieka (``transaction.bot_accepts``).
+    A PASSIVE bot partner evaluates the table at once after a person's Ready
+    (``transaction.bot_accepts``). An autonomous bot seat answers at the table itself
+    (RULES.md 65.9).
 
     Raises:
         ValueError: Brak stołu albo wymiana nielegalna (wtedy stół zostaje, Ready zdjęte nie są).
@@ -193,7 +199,7 @@ def set_ready(
     if player_id not in table.ready:
         table.ready.append(player_id)
     other = other_of(table, player_id)
-    if new_state.players[other].control_type is ControlType.BOT and other not in table.ready:
+    if bot_seat.engine_decides(new_state.players[other]) and other not in table.ready:
         if transaction.bot_accepts(side_of(table, player_id), side_of(table, other)):
             table.ready.append(other)
     if {table.opener, table.partner} <= set(table.ready):

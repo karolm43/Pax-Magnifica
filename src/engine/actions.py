@@ -44,6 +44,8 @@ from src.core import (
 )
 from src.core.game_state import GameState
 from src.core.objective_payment import ObjectivePayment
+from src.engine import actions_components as cmp
+from src.engine import actions_social as soc
 from src.engine import actions_tactical as tac
 from src.engine.action_base import (
     ActionBase,
@@ -293,7 +295,32 @@ Action = Annotated[
     | AgendaRider
     | AgendaDiscard
     | AgendaContinue
-    | tac.TacticalAction,
+    | tac.TacticalAction
+    | cmp.RelicPlay
+    | cmp.RelicForge
+    | cmp.FrontierCardPlay
+    | cmp.FactionComponentPlay
+    | cmp.PromissoryPlay
+    | cmp.TechnologyAbility
+    | cmp.ComponentAction
+    | cmp.StationConvert
+    | cmp.ExpeditionPerform
+    | cmp.ThundersEdgePlace
+    | cmp.FractureIngress
+    | cmp.CaptureReturnOwn
+    | cmp.AfbExtraDice
+    | cmp.RelicReroll
+    | cmp.RelicAdjust
+    | soc.TableOpen
+    | soc.TableSide
+    | soc.TableReady
+    | soc.TableClose
+    | soc.DebtGive
+    | soc.DebtReturn
+    | soc.BoostRequest
+    | soc.BoostWithdraw
+    | soc.ReactionPausePass
+    | soc.EpilogueVote,
     Field(discriminator="kind"),
 ]
 """Dowolna akcja z katalogu (serializowalna: przechodzi do procesu roboczego i z powrotem)."""
@@ -313,6 +340,8 @@ def _apply_battle_assign(state: GameState, ctx: EngineContext, a: BattleAssign) 
 
 _HANDLERS: dict[str, tuple[Guard | None, Apply]] = {
     **tac.HANDLERS,
+    **cmp.HANDLERS,
+    **soc.HANDLERS,
     "setup_secret": (
         _claimed("Choose secret objective"),
         lambda s, c, a: game_setup.choose_secret(s, a.player_id, a.objective_id),

@@ -23,6 +23,7 @@ from src.core import (
     action_budget,
     agenda_phase,
     battle,
+    bot_seat,
     card_hold,
     fleet_pool,
     hand_limit,
@@ -30,6 +31,8 @@ from src.core import (
     objectives,
     offer_inputs,
     reaction_pause,
+    rules_hooks,
+    strategic_action,
     strategy_phase,
     turn_flow,
 )
@@ -39,36 +42,101 @@ from src.core.game_state import (
     Phase,
     SetupStage,
     StatusStep,
+    TimingWindow,
     WindowType,
 )
+from src.core.registry import StaticDataRegistry
 from src.engine import actions as act
+from src.engine import legal_components as lc
+from src.engine import legal_social as lsoc
+from src.engine import legal_strategy as ls
 from src.engine import legal_tactical as lt
 from src.engine.actions import Action, EngineContext
 from src.engine.observation import Observation
 
+# Nazwy przeniesione do ``legal_strategy`` zostają importowalne stąd (R65.8, testy).
+_step_payloads = ls.step_payloads
+_secondary_payloads = ls.secondary_payloads
+_MAX_PICK_VARIANTS = 60  # kandydaci fazy strategii (karta × odbiorca) - R65.8
+
 
 def legal_actions(
-    obs: Observation, ctx: EngineContext, *, reactions: bool = False
+    obs: Observation,
+    ctx: EngineContext,
+    *,
+    reactions: bool = False,
+    cache: bool = True,
 ) -> list[Action]:
     """Candidates for ``obs.player_id``; the first one is the safe default move.
 
     ``reactions=True`` APPENDS reaction card plays (when/after, Sabotage in the hold-play window)
     that ``action_cards.playability`` allows right now (RULES.md 65.8: a plain bot never plays
     them - an option for the fuzzer and future algorithms).
+
+    ``cache=True`` (default) opens the hook memo scope around the whole enumeration with
+    ``obs.view`` declared read-only (T-0017): one move list asks ``rules_hooks`` tens of
+    thousands of times for the same answers. ``cache=False`` computes everything fresh - the
+    benchmark (``src.arena.bench``) and the equality test compare both on the same position;
+    the scope is a pure optimisation, so the candidates must be identical.
     """
-    base = _legal_actions(obs, ctx)
+    if not cache:
+        return _enumerate(obs, ctx, reactions=reactions)
+    # ``obs.view`` is never mutated by the generator (it is a projection); a copy made inside
+    # (``_targets``) is registered with ``rules_hooks.share_hooks``.
+    with rules_hooks.memoize_hooks(obs.view):
+        return _enumerate(obs, ctx, reactions=reactions)
+
+
+def _enumerate(obs: Observation, ctx: EngineContext, *, reactions: bool) -> list[Action]:
+    """``legal_actions`` body (the hook memo scope, if any, is already open)."""
+    scan = lc.Scan(obs, ctx, reactions=reactions)
     s = obs.view
-    if s.setup is None and s.held_play is None and obs.player_id in s.players:
+    pid = obs.player_id
+    seat = s.players.get(pid)
+    auto = bot_seat.autonomous(seat)
+    base = _legal_actions(obs, ctx, scan)
+    if s.setup is None and s.held_play is None and pid in s.players:
         # Claims are legal off-turn too and always first: a met objective is worth VP now
         # (the HTTP gate for an open hold-play window rejects them, so none are offered then).
-        base = [*_claims(s, ctx, obs.player_id), *base]
-    if not reactions or s.setup is not None:
+        base = [*_claims(s, ctx, pid), *base]
+        if auto and s.winner_id is not None:
+            # The honor vote after the game ended - as for a person (RULES.md 65.9).
+            base = [*lsoc.epilogue_actions(scan), *base]
+        if auto and s.reaction_pause is None and s.pending_window is None and not obs.offers:
+            # A table this seat sits at asks first; a passive bot's partner is judged by core.
+            # A pending window / own offer is answered first (it may change the table's context).
+            base = [*lsoc.table_actions(scan), *base]
+        # Decyzje bez „pass” (Thunder's Edge, ingress The Fracture): gra stoi na tym graczu.
+        blocked = lc.mandatory(scan)
+        if blocked:
+            base = [*blocked, *base]
+        if s.reaction_pause is None:
+            # „During X: you may…” - użycie poza akcją tury (okna, zdolności, stacje, jeńcy).
+            extra_any_time = [a for a in lc.any_time(scan) if a not in base]
+            base = [*base, *extra_any_time]
+            if auto:
+                # AFTER the safe default: table proposals and available boosts (RULES.md 65.9).
+                base = [*base, *(a for a in lsoc.proposals(scan) if a not in base)]
+                base = [*base, *(a for a in lsoc.boosts(scan) if a not in base)]
+    if bot_seat.engine_decides(seat) or auto:
+        # A free window use that only asks another player is offered at most once a round
+        # (RULES.md 65.9, ``core.asks``): otherwise a bot asks, the answerer refuses, and the
+        # same candidate comes back for ever. Covers ``turn_actions``/``any_time`` alike.
+        base = [a for a in base if not lsoc.asked_component(scan, a)]
+    # An autonomous seat has reaction AI: its reaction cards and notes are offered even without
+    # the explicit ``reactions`` flag. Nothing after it passed, so the table knows it is done.
+    if auto and s.reaction_pause is not None and pid in s.reaction_pause.passed:
+        reacts = False
+    else:
+        reacts = reactions or auto
+    if not reacts or s.setup is not None:
         return base
-    extra = [a for a in lt.reaction_card_plays(obs, ctx) if a not in base]
+    plays = lsoc.reaction_plays(scan) if auto else lt.reaction_card_plays(obs, ctx)
+    extra = [a for a in plays if a not in base]
     return [*base, *extra]
 
 
-def _legal_actions(obs: Observation, ctx: EngineContext) -> list[Action]:
+def _legal_actions(obs: Observation, ctx: EngineContext, scan: lc.Scan) -> list[Action]:
     s = obs.view
     pid = obs.player_id
     if pid not in s.players:
@@ -84,7 +152,10 @@ def _legal_actions(obs: Observation, ctx: EngineContext) -> list[Action]:
     if s.reaction_pause is not None:
         if reaction_pause.expired(s.reaction_pause, obs.now):
             return [act.ReactionPauseRelease(player_id=pid)]
-        return []
+        # An autonomous seat answers the window itself: pass first, then its reaction cards and
+        # notes (appended by ``_enumerate``); a passive bot was auto-passed when it opened
+        # (RULES.md 54.11, 65.9).
+        return lsoc.reaction_actions(scan) if bot_seat.autonomous(s.players[pid]) else []
     if hand_limit.action_card_excess(s, pid) > 0:
         hand = s.players[pid].private.action_cards
         return [act.DiscardExcess(player_id=pid, card_id=card) for card in hand]
@@ -113,7 +184,7 @@ def _legal_actions(obs: Observation, ctx: EngineContext) -> list[Action]:
             return _assign_hits(s, ctx, pid)
         if any(n > 0 for n in combat.pending_hits.values()):
             return []  # czekamy na pokrycie trafień przez drugą stronę
-        return lt.combat(obs, ctx)
+        return [*lt.combat(obs, ctx), *lc.afb_extra_dice(scan)]
     if s.exploration is not None:
         return lt.exploration_step(obs, ctx)
     if s.invasion is not None:
@@ -126,7 +197,7 @@ def _legal_actions(obs: Observation, ctx: EngineContext) -> list[Action]:
     if s.phase is Phase.STRATEGY:
         return _strategy_phase(s, ctx, pid)
     if s.phase is Phase.ACTION:
-        return _action_phase(obs, ctx)
+        return _action_phase(obs, ctx, scan)
     if s.phase is Phase.STATUS:
         return _status_phase(s, ctx, pid)
     if s.phase is Phase.AGENDA:
@@ -161,44 +232,36 @@ def _window(obs: Observation, ctx: EngineContext, pid: str) -> list[Action]:
     if window.window_type is WindowType.STRATEGY_SECONDARY:
         # Pas pierwszy; gracz „free” (Trade) i Strategize (must resolve) nie mogą spasować.
         prompt = obs.strategy_prompt or {}
-        options = prompt.get("options", {})
         passes: list[Action] = (
             [] if prompt.get("pass_forbidden")
             else [act.StrategySecondary(player_id=pid, execute=False)]
         )
-        if "tree" in options:
-            # Technology: secondary = zbadaj 1 technologię za 4 zasoby (warianty z zapłatą).
-            variants: list[Action] = list(passes)
-            variants.extend(
-                act.StrategySecondary(player_id=pid, execute=True, payload=p)
-                for p in research_payloads(options)
-            )
-            return variants
-        # Construction: the secondary places a structure, so it needs a planet + structure -
-        # without them "follow" is always rejected (the fuzzer stalled on a Strategize window).
-        placeable = options.get("placeable") or {}
-        placements = [
-            {"planet": planet, "structure": structure}
-            for planet, structures in placeable.items()
-            for structure in structures
+        # Warianty „follow" per karta (Leadership: płatność + pule, Technology: badanie, por.
+        # Construction: struktura, Diplomacy: gotowe planety, Imperial: zwrot tajnego celu) i per
+        # sposób zapłaty żetonu (``token_alt``: Jae Mir Kan i inne źródła z ``core``).
+        payloads = _secondary_payloads(obs, ctx, pid)
+        if not _secondary_payable(window, prompt, obs.view, pid):
+            # Zwykłej zapłaty nie ma: zostają tylko warianty płacące żeton inaczej, nigdy
+            # odmówiony „follow".
+            payloads = [payload for payload in payloads if payload.get("token_alt")]
+        return [
+            *passes,
+            *(
+                act.StrategySecondary(player_id=pid, execute=True, payload=payload)
+                for payload in payloads
+            ),
         ]
-        if placements:
-            return [
-                *passes,
-                *(
-                    act.StrategySecondary(player_id=pid, execute=True, payload=p)
-                    for p in placements
-                ),
-            ]
-        return [*passes, act.StrategySecondary(player_id=pid, execute=True)]
     if window.window_type is WindowType.COMBAT_ASSIGN_HITS:
         return _assign_hits(obs.view, ctx, pid)
     if window.window_type is WindowType.FLEET_POOL:
-        # Nadwyżka floty (np. po agendzie): podpowiedź core - najtańsze statki najpierw.
+        # Nadwyżka floty (np. po agendzie): podpowiedź core - najtańsze statki najpierw - oraz
+        # po jednym wariancie na każdy usuwalny typ (``fleet_pool.removal_options``).
         position = str(window.context.get("position", ""))
         report = fleet_pool.fleet_report(obs.view, position, pid, ctx.registry)
-        remove = fleet_pool.auto_removal(obs.view, ctx.registry, pid, report)
-        return [act.FleetPoolResolve(player_id=pid, remove=remove)]
+        removals = fleet_pool.removal_options(obs.view, ctx.registry, pid, report)
+        if not removals:
+            removals = [fleet_pool.auto_removal(obs.view, ctx.registry, pid, report)]
+        return [act.FleetPoolResolve(player_id=pid, remove=remove) for remove in removals]
     if window.window_type is WindowType.COMBAT_RETREAT:
         return lt.retreat_window(obs)
     if window.window_type is WindowType.CAPACITY:
@@ -207,13 +270,38 @@ def _window(obs: Observation, ctx: EngineContext, pid: str) -> list[Action]:
     return []
 
 
+def _secondary_payable(
+    window: TimingWindow, prompt: dict[str, Any], s: GameState, pid: str
+) -> bool:
+    """Can ``pid`` pay for this secondary (or needs no token)? Never offer a refused "follow".
+
+    A "free" player (Trade) and Strategize (must resolve) cannot pass, so ``core`` guarantees
+    they can pay - those stay. Otherwise the cost must come from the strategy pool (a Scepter
+    token needs its own payload field, which the generator does not send), from reinforcements
+    (Perfect Synthesis) or from a hook that waives the token.
+    """
+    if prompt.get("pass_forbidden"):
+        return True
+    if int(window.context.get("cost", 0) or 0) <= 0:
+        return True
+    initiative = int(window.context.get("initiative", 0) or 0)
+    if strategic_action.secondary_without_token(s, pid, initiative):
+        return True
+    if window.context.get("token_from") == "reinforcements":
+        return s.players[pid].cc_reinf > 0
+    return s.players[pid].strategic_cc > 0
+
+
 def _offers(obs: Observation, pid: str) -> list[Action]:
     """Per offer: decline first (unless mandatory), then the minimal answer, then variants."""
     result: list[Action] = []
+    registry = rules_hooks.bound_registry()
     for offer in obs.offers:
         accepts = [
             act.OfferAccept(player_id=pid, offer_id=offer["id"], params=params)
-            for params in offer_param_variants(offer["inputs"])
+            for params in offer_param_variants(
+                offer["inputs"], state=obs.view, registry=registry, pid=pid
+            )
         ]
         if not offer.get("mandatory"):
             result.append(act.OfferDecline(player_id=pid, offer_id=offer["id"]))
@@ -221,9 +309,21 @@ def _offers(obs: Observation, pid: str) -> list[Action]:
     return result
 
 
-def offer_param_variants(inputs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def offer_param_variants(
+    inputs: list[dict[str, Any]],
+    *,
+    state: GameState | None = None,
+    registry: StaticDataRegistry | None = None,
+    pid: str | None = None,
+) -> list[dict[str, Any]]:
     """Answers of an offer form: the minimal one first, then variants of every choice input
-    (``legal_tactical.param_variants``); ``research`` inputs as in ``_minimal_params``."""
+    (``legal_tactical.param_variants``); ``research`` inputs as in ``_minimal_params``.
+
+    With ``state``/``registry`` a ``research`` input also gets the technologies that need
+    prerequisite skips (``legal_strategy.research_payloads``, no Specialist Compounds payment -
+    ``core/research_offer.resolve`` has none). Gains (``view["gain"]``) bring the technology
+    without prerequisites, so they keep only the minimal answer.
+    """
     minimal = _minimal_params(inputs)
     result = [minimal]
     research = {k: v for k, v in minimal.items() if _is_research(inputs, k)}
@@ -231,6 +331,19 @@ def offer_param_variants(inputs: list[dict[str, Any]]) -> list[dict[str, Any]]:
         variant = {**params, **research}
         if variant not in result:
             result.append(variant)
+    for spec in inputs:
+        if spec.get("kind") != "research":
+            continue
+        view = spec.get("research") or {}
+        if view.get("gain") is not None:
+            continue
+        key = str(spec.get("key", ""))
+        for payload in ls.research_payloads(
+            view, registry=registry, s=state, player_id=pid, compound=False
+        ):
+            variant = {**minimal, key: payload}
+            if variant not in result:
+                result.append(variant)
     return result
 
 
@@ -258,32 +371,15 @@ def _minimal_params(inputs: list[dict[str, Any]]) -> dict[str, Any]:
     return params
 
 
-def research_payloads(options: dict[str, Any]) -> list[dict[str, Any]]:
-    """Warianty badania z okna ``research_view``: każda dostępna technologia (bez pomijania
-    prerekwizytów) z zapłatą ``cost`` - planety od najcenniejszej, reszta TG. Pusto, gdy gracza
-    nie stać albo nie ma czego badać (⚠️ ZAŁOŻENIE bota losowego: bez specjalności i reliktów).
-    """
-    techs = [r["id"] for r in options.get("tree", []) if r.get("status") == "available"]
-    if not techs:
-        return []
-    cost = int(options.get("cost", 0) or 0)
-    planets: list[str] = []
-    paid = 0
-    values: dict[str, int] = options.get("planets", {}) or {}
-    for planet, value in sorted(values.items(), key=lambda kv: (-kv[1], kv[0])):
-        if paid >= cost:
-            break
-        if value > 0:
-            planets.append(planet)
-            paid += value
-    trade_goods = 0
-    if paid < cost:
-        tg_value = max(1, int(options.get("trade_good_value", 1) or 1))
-        trade_goods = -(-(cost - paid) // tg_value)
-        if trade_goods > int(options.get("trade_goods", 0) or 0):
-            return []
-    payment = {"planets": planets, "trade_goods": trade_goods} if cost > 0 else {}
-    return [{"tech": tech, **payment} for tech in techs]
+def research_payloads(
+    options: dict[str, Any],
+    *,
+    registry: StaticDataRegistry | None = None,
+    s: GameState | None = None,
+    player_id: str | None = None,
+) -> list[dict[str, Any]]:
+    """Warianty badania z okna ``research_view`` (``legal_strategy.research_payloads``)."""
+    return ls.research_payloads(options, registry=registry, s=s, player_id=player_id)
 
 
 def _assign_hits(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
@@ -297,9 +393,12 @@ def _assign_hits(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
     combat = s.active_combat
     target = (combat.hit_targets.get(pid) or {}) if combat else {}
     count = target.get("count")
+    player = s.players[pid]
     plans = lt.loss_plans(
         units, required, cancels, set(target.get("types", [])),
         int(count) if count is not None else None,
+        registry=ctx.registry, faction=player.faction,
+        technologies=list(player.technologies),
     )
     return [
         act.BattleAssign(
@@ -324,58 +423,8 @@ def _primary_step(obs: Observation, ctx: EngineContext, pid: str) -> list[Action
     if pending.step == "production":
         return []  # Construction z produkcją - bot wybiera strukturę, więc tu nie trafia
     options = (obs.strategy_prompt or {}).get("options", {})
-    payloads = _step_payloads(s, pid, pending.step, options)
+    payloads = _step_payloads(s, ctx, pid, pending.step, options)
     return [act.StrategyPrimaryStep(player_id=pid, payload=p) for p in payloads]
-
-
-def _step_payloads(
-    s: GameState, pid: str, step: str, options: dict[str, Any]
-) -> list[dict[str, Any]]:
-    """Minimalne odpowiedzi kroków kart (formaty z ``core/strategy_cards/*._on_step``)."""
-    player = s.players[pid]
-    if step == "spend_influence":  # Leadership
-        return [{"planets": [], "trade_goods": 0}]
-    if step == "distribute":
-        return [{"tactical": int(options.get("gain", 0)), "fleet": 0, "strategic": 0}]
-    if step == "choose_system":  # Diplomacy
-        systems = list(options.get("systems", []))
-        return [{"system": systems[0] if systems else None}]
-    if step == "ready_planets":
-        return [{"planets": []}]
-    if step == "choose_speaker":  # Politics
-        return [{"player": p} for p in options.get("players", [])]
-    if step == "agenda_order":
-        return [{"top": list(options.get("cards", [])), "bottom": []}]
-    if step == "choose_free_players":  # Trade
-        return [{"players": []}]
-    if step == "choose_option":  # Construction: struktura albo PRODUCTION doku
-        docks = options.get("docks") or []
-        return [{"option": "structure"}] + ([{"option": "production"}] if docks else [])
-    if step == "choose_dock":  # Construction: dok, którego PRODUCTION użyć
-        return [{"planet": d["planet"]} for d in options.get("docks", [])]
-    if step in ("place_structure", "place_structure_2"):
-        placeable: dict[str, list[str]] = options.get("placeable", {})
-        result = [
-            {"planet": planet, "structure": structure}
-            for planet, structures in placeable.items()
-            for structure in structures
-        ]
-        return result or [{"planet": None}]
-    if step in ("redistribute_before", "redistribute_after"):  # Warfare: bez zmian
-        return [{}]
-    if step == "activate_system":
-        home = player.home_position
-        systems = list(options.get("systems", []))
-        ordered = ([home] if home in systems else []) + [p for p in systems if p != home]
-        return [{"system": p} for p in ordered[:1]]
-    if step in ("research", "research_paid"):  # Technology: „can research” - wolno zrezygnować
-        return [{"tech": None}, *research_payloads(options)]
-    if step == "score_and_draw":  # Imperial
-        payload: dict[str, Any] = {"objective": None}
-        if options.get("over_limit") and not options.get("mecatol"):
-            payload["return"] = "drawn"
-        return [payload]
-    return []
 
 
 # --- Fazy ------------------------------------------------------------------------------------
@@ -385,17 +434,23 @@ def _strategy_phase(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
     if strategy_phase.next_strategy_picker(s) == pid:
         taken = strategy_phase.picked_initiatives(s) | strategy_phase.forbidden_picks(s, pid)
         free = [i for i in strategy_phase.available_initiatives(ctx.registry) if i not in taken]
-        recipient = None
+        recipients: list[str | None] = [None]
         if strategy_phase.gives_chosen_cards(s):
-            recipients = strategy_phase.card_recipients(s, pid)
-            recipient = recipients[0] if recipients else None
-        return [act.StrategyPick(player_id=pid, initiative=i, recipient=recipient) for i in free]
+            # Checks and Balances: the chosen card goes to another player - EVERY legal
+            # recipient, first one unchanged (the default move).
+            recipients = list(strategy_phase.card_recipients(s, pid)) or [None]
+        picks: list[Action] = [
+            act.StrategyPick(player_id=pid, initiative=i, recipient=recipient)
+            for i in free
+            for recipient in recipients
+        ]
+        return picks[:_MAX_PICK_VARIANTS]
     if pid == s.speaker_id and turn_flow.can_advance_phase(s):
         return [act.PhaseNext(player_id=pid)]
     return []
 
 
-def _action_phase(obs: Observation, ctx: EngineContext) -> list[Action]:
+def _action_phase(obs: Observation, ctx: EngineContext, scan: lc.Scan) -> list[Action]:
     s = obs.view
     pid = obs.player_id
     if pid == s.speaker_id and turn_flow.can_advance_phase(s):
@@ -406,15 +461,35 @@ def _action_phase(obs: Observation, ctx: EngineContext) -> list[Action]:
     if s.tactical_step is not None:
         return lt.tactical_step(obs, ctx)
     if action_budget.blocked_by_pass(s, pid) or player.took_action_this_turn:
-        return [act.TurnEnd(player_id=pid)]
-    # Pierwszy = ruch domyślny (karta strategii, potem pas); dalej aktywacje i karty akcji (B5).
+        # Po wykonanej akcji: koniec tury (domyślnie) i ekspedycja na koniec tury (RULES.md 50).
+        return [act.TurnEnd(player_id=pid), *lc.end_of_turn(scan)]
+    bonus = s.bonus_turn
+    if player.passed and bonus is not None and bonus.player == pid and not bonus.not_a_turn:
+        # Jupiter Brain: gracz JUŻ spasował, a dostaje dodatkową akcję (RULES.md 53.10). Drugi
+        # ``pass_turn`` jest w core idempotentny - oferowany w kółko zawieszałby bota. Koniec tej
+        # akcji oddaje ``turn_end``: core przyjmuje go także BEZ akcji (dodatkowa akcja przyszła po
+        # turze gracza), więc gracz bez żadnego legalnego ruchu zawsze ma wyjście (puste
+        # ``candidates`` blokowało grę - arena seed 1/2). Pierwszy = bezpieczny ruch domyślny
+        # (R65.4): pasywny bot i awaryjne wyjście zawsze kończą dodatkową akcję.
+        return [
+            act.TurnEnd(player_id=pid),
+            *lt.action_phase_extras(obs, ctx),
+            *lc.turn_actions(scan),
+            *lc.end_of_turn(scan),
+        ]
+    # Pierwszy = ruch domyślny (karta strategii, potem pas); dalej aktywacje i karty akcji (B5)
+    # oraz komponenty zagrywane jako akcja tury (B9).
     unplayed = [i for i in player.strategy_cards if i not in player.exhausted_strategy_cards]
     first: list[Action] = (
         [act.StrategyPlay(player_id=pid, initiative=i) for i in unplayed]
         if unplayed
         else [act.TurnPass(player_id=pid)]
     )
-    return [*first, *lt.action_phase_extras(obs, ctx)]
+    return [
+        *first,
+        *lt.action_phase_extras(obs, ctx),
+        *lc.turn_actions(scan),
+    ]
 
 
 def _status_scores(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
@@ -467,12 +542,16 @@ def _status_phase(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
             return []
         player = s.players[pid]
         gained = status.unassigned_cc.get(pid, 0)
+        fleet_min = max(fleet_pool.ships_by_system(s, pid).values(), default=0)
         return [
             act.StatusRedistribute(
                 player_id=pid,
-                tactical=player.tactical_cc + gained,
-                fleet=player.fleet_cc,
-                strategic=player.strategic_cc,
+                tactical=int(pools["tactical"]),
+                fleet=int(pools["fleet"]),
+                strategic=int(pools["strategic"]),
+            )
+            for pools in ls.status_redistributions(
+                player.tactical_cc, player.fleet_cc, player.strategic_cc, gained, fleet_min
             )
         ]
     if pid == s.speaker_id and turn_flow.can_advance_phase(s):

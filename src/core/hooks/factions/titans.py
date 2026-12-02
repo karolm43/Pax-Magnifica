@@ -841,11 +841,21 @@ def consent_inputs(
     covers=f"breakthroughs:{BREAKTHROUGH}", label="Slumberstate Computing: sleeper token",
 )
 def slumberstate_consent(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """The planet's controller allows the Ul player's request (``player_id`` = the Ul player:
+    the offer's owner, ``triggers.accept_offer``).
+
+    The agreement names the planet AND the token the Ul player asked with (F_ul
+    slumberstate-computing/4). Between the ask and the answer the board may have moved on - the
+    planet got a sleeper, or the named token left its pool/planet; the answer then has nothing to
+    resolve and the request lapses instead of raising (a mandatory offer that can never be
+    answered would dead-end the game)."""
     if str(ctx.get("params", {}).get("answer") or _REFUSE) != _ALLOW:
         return
     planet, source = str(ctx["planet"]), str(ctx["source"])
     if faction_tokens.on_planet(state, planet, SLEEPER) is not None:
-        return  # w międzyczasie ktoś położył żeton - nic do zrobienia
+        return  # a sleeper arrived meanwhile - nothing to do
+    if source not in {o["value"] for o in _token_sources(state, player_id)}:
+        return  # the named token is no longer available - the request lapses
     _put_sleeper(state, player_id, planet, source)
 
 

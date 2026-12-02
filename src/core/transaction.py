@@ -667,9 +667,13 @@ def resolve_transaction(
 # ------------------------------------------------------------------ bot przy stole (47.1b)
 
 
-def _value(side: TransactionSide) -> int:
-    """Prosta wartość strony dla bota: TG/commodity/żeton długu = 1, notka / fragment / karta /
-    relikt / cel / darmowe secondary Trade = 2."""
+def side_value(side: TransactionSide) -> int:
+    """Simple value of one table side (the judgement's yardstick, RULES.md 47.1b / 65.9).
+
+    TG / commodity / debt token = 1; promissory note / relic fragment / action card / relic /
+    secret objective / free Trade secondary / binding term = 2. Public: the engine uses it for
+    the passive-bot judgement and the autonomous-seat generator for equal-value counter-sides.
+    """
     return (
         side.trade_goods
         + side.commodities
@@ -686,8 +690,10 @@ def bot_accepts(give: TransactionSide, receive: TransactionSide) -> bool:
     """⚠️ ZAŁOŻENIE (RULES.md 47.1b): bot przyjmuje, gdy dostaje co najmniej tyle, ile oddaje.
 
     ``give`` = co bot DOSTAJE (strona człowieka), ``receive`` = co bot ODDAJE (jego strona stołu).
-    Placeholder do czasu warstwy AI — deterministyczny, bez losowania.
+    Placeholder — deterministyczny, bez losowania. Used ONLY where the engine still decides for a
+    seat (``core.bot_seat.engine_decides``); an autonomous bot seat evaluates the table in
+    ``src/engine/legal_social.py`` with the same judgement (RULES.md 65.9).
     """
     if receive.deal_terms:
         return False  # RULES.md 47.7: no binding terms for bots - deferred to the AI stage (B10)
-    return _value(give) >= _value(receive)
+    return side_value(give) >= side_value(receive)

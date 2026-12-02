@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import pytest
 
-from src.api.routers.game import _OFF_BOARD_HEX
 from src.core import (
     control,
     objective_events,
@@ -36,6 +35,7 @@ from src.core.game_state import (
 from src.core.hex_grid import Hex, HexGrid
 from src.core.hooks import reactions_combat
 from src.core.neutral import NEUTRAL_PLAYER_ID
+from src.core.new_game import OFF_BOARD_HEX
 from src.core.registry import StaticDataRegistry
 from src.core.unit_ops import UnitCause
 from tests.rulings import ruling
@@ -278,8 +278,8 @@ def test_edge_of_the_board(registry: StaticDataRegistry) -> None:
     occupied = {Hex(0, 0, 0), *ring}
     for index, outer in enumerate(h for h in ring[0].neighbors() if h not in occupied):
         grid.place_system(f"hl{index}", "83A", hex_override=outer)
-    grid.place_system("tr", "51", hex_override=_OFF_BOARD_HEX["tr"])  # Creuss home
-    grid.place_system("tl", "82b", hex_override=_OFF_BOARD_HEX["tl"])  # Wormhole Nexus
+    grid.place_system("tr", "51", hex_override=OFF_BOARD_HEX["tr"])  # Creuss home
+    grid.place_system("tl", "82b", hex_override=OFF_BOARD_HEX["tl"])  # Wormhole Nexus
     grid.build_edges()
     assert not grid.is_edge("100") and grid.is_edge("tr") and grid.is_edge("tl")  # (5)
     state = _state(

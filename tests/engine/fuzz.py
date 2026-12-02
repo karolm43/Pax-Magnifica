@@ -103,6 +103,33 @@ FUZZ_NOT_YET_COVERED: dict[str, str] = {
     "held_pass": "nobody holds Sabotage, so the hold-play window usually lapses (held_release)",
     "agenda_discard": "speaker discards an unresolvable agenda (no legal outcome) - rare",
     "capacity_resolve": "capacity excess after a carrier dies / Space Cannon - rare in a sample",
+    # B9 components (``tests/engine/test_parity_components.py`` has a crafted state for each):
+    # a random game rarely owns the right relic/fragment/station/expedition at the right moment.
+    "relic_forge": "needs 3 relic fragments of one type - a random game rarely purges enough",
+    "frontier_card_play": "needs a frontier card kept in hand (Enigmatic Device) and 6 resources",
+    "promissory_play": "reaction notes only (an ACTION note needs a matching window)",
+    "technology_ability": "free tech abilities (Psychoarchaeology) need the tech and a target",
+    "component_action": "ACTION technologies / legendary planets are rarely owned and legal",
+    "station_convert": "a controlled, ready space station plus commodities - rare combination",
+    "expedition_perform": "needs a free expedition slice affordable at the end of a turn",
+    "thunders_edge_place": "the sixth expedition slice (Thunder's Edge) is rarely reached",
+    "fracture_ingress": "The Fracture enters play (d10 roll 1/10) and its ingress waits for a pick",
+    "capture_return_own": "needs own units captured by yourself (Vuil'raith/Devour)",
+    "afb_extra_dice": "the AFB extra die source (Argent commander / Ambuscade) is rarely unlocked",
+    "relic_reroll": "Crown of Thalnos plus combat rolls in the assign window",
+    "relic_adjust": "Heart of Ixth plus combat rolls in the assign window",
+    # Social actions of an AUTONOMOUS seat (RULES.md 65.9): the fuzzer plays passive bots, for
+    # which the engine decides - ``tests/engine/test_parity_social.py`` covers each kind.
+    "table_open": "autonomous seat only - test_parity_social",
+    "table_side": "autonomous seat only - test_parity_social",
+    "table_ready": "autonomous seat only - test_parity_social",
+    "table_close": "autonomous seat only - test_parity_social",
+    "debt_give": "autonomous seat only - test_parity_social",
+    "debt_return": "autonomous seat only - test_parity_social",
+    "boost_request": "autonomous seat only - test_parity_social",
+    "boost_withdraw": "autonomous seat only - test_parity_social",
+    "reaction_pause_pass": "autonomous seat only - test_parity_social",
+    "epilogue_vote": "autonomous seat only - test_parity_social",
 }
 """Kinds a random game practically never reaches - with a reason (``--coverage-gate``).
 
@@ -262,19 +289,25 @@ def _siege_state(state: GameState) -> GameState:
 
 _USAGE: Counter[str] = Counter()
 _USAGE_INSTALLED = False
+_ORIGINAL_EFFECT_FOR: Any = None
+_ORIGINAL_HOOK_FNS: list[tuple[Any, Any]] = []
 
 
 def install_usage_counters() -> None:
     """``--components``: count every executed effect and every fired hook (test-only).
 
     ``effect_for`` returns a counting wrapper (callers that only compare with ``None`` stay
-    free), and every ``Hook.fn`` is wrapped in place. Installed once per process.
+    free), and every ``Hook.fn`` is wrapped in place. The instrumentation patches MODULE state
+    (``rules_hooks.effect_for``), so it must be undone with :func:`remove_usage_counters` or the
+    next test in the same process (e.g. ``test_variants`` comparing the real function) sees the
+    wrapper - the smoke-test modules do that in their module-scoped fixture.
     """
-    global _USAGE_INSTALLED
+    global _USAGE_INSTALLED, _ORIGINAL_EFFECT_FOR
     if _USAGE_INSTALLED:
         return
     _USAGE_INSTALLED = True
     original = rules_hooks.effect_for
+    _ORIGINAL_EFFECT_FOR = original
 
     def counted_effect(component_key: str) -> Any:
         fn = original(component_key)
@@ -298,7 +331,22 @@ def install_usage_counters() -> None:
             _USAGE[f"hook:{_key}"] += 1
             return _fn(state, *args)
 
+        _ORIGINAL_HOOK_FNS.append((hook, fn))
         object.__setattr__(hook, "fn", wrapped)  # frozen dataclass; test-only instrumentation
+
+
+def remove_usage_counters() -> None:
+    """Restores ``rules_hooks.effect_for`` and every wrapped ``Hook.fn`` (test isolation)."""
+    global _USAGE_INSTALLED, _ORIGINAL_EFFECT_FOR
+    if not _USAGE_INSTALLED:
+        return
+    if _ORIGINAL_EFFECT_FOR is not None:
+        rules_hooks.effect_for = _ORIGINAL_EFFECT_FOR
+    for hook, fn in _ORIGINAL_HOOK_FNS:
+        object.__setattr__(hook, "fn", fn)
+    _ORIGINAL_HOOK_FNS.clear()
+    _ORIGINAL_EFFECT_FOR = None
+    _USAGE_INSTALLED = False
 
 
 def implemented_components() -> list[str]:

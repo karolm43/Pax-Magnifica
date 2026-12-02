@@ -111,6 +111,9 @@ bug_reports/
 fuzz_reports/
 fuzz_factions/
 
+# Raporty, pliki awarii i zapisane partie areny botów (T-0010, `arena.cmd`)
+arena_reports/
+
 # ---- Paczka do rozesłania (packaging/build_release.py) ----
 release/
 

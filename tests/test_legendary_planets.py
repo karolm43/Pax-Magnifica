@@ -415,6 +415,50 @@ def test_jupiter_brain_after_passing_is_still_the_players_turn(
     assert not action_budget.outside_turn(done, "p1")
 
 
+@pytest.mark.parametrize(("ended_passed", "pass_in_bonus"), [
+    (True, False),   # passed, ended the turn, THEN accepted Jupiter Brain (arena seed 2)
+    (False, True),   # ended a normal turn, accepted, passed during the bonus action (seed 1)
+    (False, False),  # ended a normal turn, accepted, does nothing
+])
+def test_jupiter_brain_bonus_turn_can_be_ended_without_an_action(
+    registry: StaticDataRegistry, ended_passed: bool, pass_in_bonus: bool
+) -> None:
+    """``turn_flow.end_turn`` closes the bonus action even with nothing left to do.
+
+    Jupiter Brain (``assets/planets/thundersedge.json``): "You may exhaust this card at the end
+    of your turn to perform an action" - the action is optional, and the extra action is "a
+    normal part of the player's turn, even after passing" (R53 53.10). The "one action or pass"
+    judge belongs to the player's real turn, which is over - otherwise a player with no legal
+    action can never end the bonus turn (arena seed 1/2 stalls).
+    """
+    from src.core import turn_flow
+    from src.core.game_state import TurnEndWindow
+
+    state = _state(registry, owned=("thundersedge",))
+    state.players["p1"].took_action_this_turn = True
+    state.players["p1"].passed = ended_passed
+    state.speaker_id = "p1"
+    state.turn_end_window = TurnEndWindow(
+        ended_player="p1", ended_passed=ended_passed, next_player="p2"
+    )
+    state.active_player_id = "p2"
+    triggers.fire(state, GameEvent.TURN, Moment.END, subject="p1", ctx={"player": "p1"})
+    done = triggers.accept_offer(state, "p1", state.pending_offers[0].id, {})
+    assert done.bonus_turn is not None and done.bonus_turn.player == "p1"
+    assert done.players["p1"].took_action_this_turn is False
+    if pass_in_bonus:
+        done = turn_flow.pass_turn(done, "p1")
+        assert done.players["p1"].passed is True
+
+    after = turn_flow.end_turn(done, "p1", registry=registry)
+
+    assert after.bonus_turn is None
+    assert after.active_player_id == "p2"
+    if not pass_in_bonus:
+        # "after the action, the ``passed`` flag returns to its pre-bonus state" (R60 60.4).
+        assert after.players["p1"].passed is ended_passed
+
+
 # ------------------------------------------------------------------------------ Fracture -> relikt
 
 

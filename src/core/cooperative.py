@@ -49,12 +49,11 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from src.core import offer_inputs, reaction_prefs, rules_hooks
+from src.core import asks, bot_seat, offer_inputs, reaction_prefs, rules_hooks
 from src.core.game_events import GameEvent, Moment, event_point
 from src.core.game_state import (
     BoostOffer,
     BoostSetting,
-    ControlType,
     GameState,
     PassDeclaration,
     PendingOffer,
@@ -200,9 +199,12 @@ def setting(state: GameState, owner: str, covers: str) -> BoostSetting:
 
 
 def watching(state: GameState, owner: str) -> bool:
-    """Is the owner watching (54.15 d): pull effects are offered to them unprompted."""
+    """Is the owner watching (54.15 d): pull effects are offered to them unprompted.
+
+    A passive bot never watches; an autonomous bot seat sets its own preferences (RULES.md 65.9).
+    """
     player = state.players.get(owner)
-    if player is None or player.control_type is ControlType.BOT:
+    if player is None or bot_seat.engine_decides(player):
         return False
     watch = player.private.reaction_prefs.watch
     return watch is not None and reaction_prefs.is_live(state, watch)
@@ -791,7 +793,9 @@ def request(
     accepted = terms.mode == STANDING and (requester in terms.free_for or paid >= terms.price)
     boost = _boost(state, requester, boost_id)
     owner_player = state.players[owner]
-    if not accepted and owner_player.control_type is ControlType.BOT:
+    if not accepted and bot_seat.engine_decides(owner_player):
+        # ⚠️ ASSUMPTION (54.15 c): a passive bot owner accepts any payment of at least
+        # ``BOT_MIN_PAYMENT``; an autonomous bot seat answers the offer itself (RULES.md 65.9).
         if paid < BOT_MIN_PAYMENT:
             raise ValueError(f"{row['name']}: the owner declines - offer a payment.")
         accepted = True
@@ -818,6 +822,10 @@ def request(
     from src.core import triggers  # local: triggers imports this module
 
     triggers.add_offer(new_state, offer)
+    # Round-scoped request record (RULES.md 65.9): limits only what the bot generator offers.
+    asks.record(
+        new_state, requester, asks.BOOST_REQUEST, target=owner, subject=boost_id
+    )
     return new_state
 
 
@@ -966,15 +974,21 @@ def decline(state: GameState, actor_id: str, offer_id: str) -> GameState:
 
 
 def expire(state: GameState, now: float) -> GameState:
-    """Requests the owner did not answer within the reaction window length lapse (no payment)."""
-    from src.core import reaction_window
+    """Requests the owner did not answer within the reaction window length lapse (no payment).
+
+    A lapsed request is withdrawn WITHOUT resolving it: an offer that is not the window's current
+    responder is removed quietly (its turn may come later, or one declining offer advances the
+    queue - declining an out-of-order offer would raise). One offer is current, so it takes the
+    ordinary decline path and advances the window; the rest are dropped as set aside.
+    """
+    from src.core import reaction_window, triggers
 
     limit = float(reaction_window.window_seconds(state))
     result = state
     for offer, deal in deals(state):
         if deal.get("accepted") or now - float(deal.get("at", now)) < limit:
             continue
-        result = decline(result, offer.player_id, offer.id)
+        result = triggers.set_aside_offer(result, offer.player_id, offer.id)
     return result
 
 

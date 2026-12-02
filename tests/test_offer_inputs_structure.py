@@ -180,6 +180,53 @@ def test_bot_param_variants_are_valid() -> None:
         oi.validate_params(inputs, params)
 
 
+def _spend_at_least_form(
+    cost: int, planets: dict[str, int], trade_goods: int
+) -> list[oi.Input]:
+    """A "spend at least ``cost``" payment form: planets to exhaust + trade goods to spend."""
+    return [
+        oi.payment_planets(
+            [(planet, planet, value) for planet, value in planets.items()],
+            "resources", cost,
+        ),
+        oi.number("trade_goods", "Trade goods to spend", 0, trade_goods),
+    ]
+
+
+def test_spend_at_least_forms_get_a_sufficient_payment() -> None:
+    """The bot's minimal answer pays the cost (it used to be "you chose 0")."""
+    inputs = _spend_at_least_form(3, {"big": 4, "small": 1}, 5)
+    params = oi.minimal_params(inputs)
+    # The largest planets first (the least waste and the fewest cards), then trade goods.
+    assert params == {"planets": ["big"], "trade_goods": 0}
+    assert oi.validate_params(inputs, params) == params
+
+    partial = oi.minimal_params(_spend_at_least_form(3, {"small": 1}, 5))
+    assert partial == {"planets": ["small"], "trade_goods": 2}
+
+    # Not enough planets AND trade goods: no half payment is written (the form keeps its
+    # minimum, and the card/offer is simply not offered - ``has_legal_answer``/playability).
+    poor = oi.minimal_params(_spend_at_least_form(3, {"small": 1}, 1))
+    assert poor == {"planets": [], "trade_goods": 0}
+
+    # A variant that keeps the planets and pays the whole cost with trade goods.
+    rich = _spend_at_least_form(3, {"big": 4}, 5)
+    goods_only = [
+        params for params in param_variants(rich)
+        if params["planets"] == [] and params["trade_goods"] >= 3
+    ]
+    assert goods_only, param_variants(rich)
+    for params in param_variants(rich):
+        assert oi.validate_params(rich, params) == params
+
+
+def test_payment_input_without_a_cost_stays_untouched() -> None:
+    """A payment marker for "whatever you spend" (cost 0) must not force any planet."""
+    inputs = [oi.payment_planets([("a", "A", 2)], "resources", 0),
+              oi.number("trade_goods", "Trade goods to spend", 0, 3)]
+    assert oi.minimal_params(inputs) == {"planets": [], "trade_goods": 0}
+
+
 def test_constructors_carry_structure_keys() -> None:
     assert oi.multi("m", "M", [], 0, 1, exclusive="g")["exclusive"] == "g"
     cond = oi.when_in("x", 1)

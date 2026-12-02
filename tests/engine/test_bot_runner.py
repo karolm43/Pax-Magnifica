@@ -1,30 +1,50 @@
-"""Wyzwalacz bota (B3) i infrastruktura obliczeń (B2): boty grają same przez prawdziwe API.
+"""Wyzwalacz bota (B3): boty grają same przez prawdziwe API.
 
 Runner wysyła ruch bota tym samym żądaniem HTTP co klient człowieka (wewnętrzne ASGI), więc
 test sprawdza całą ścieżkę: obserwacja → ``legal_actions`` → algorytm → trasa → commit.
+Algorytm może też złożyć ruch, którego generator nie wystawił (``DecisionResult.actions``);
+taki ruch idzie tą samą trasą HTTP.
 """
 
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
-from typing import Any
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from src.api.__main__ import build_parser, build_server_app
+from src.api.actor import ACTOR_HEADER
 from src.api.app import create_app
-from src.api.bot_runner import BotRunner, asgi_post
+from src.api.bot_http import request_for
+from src.api.bot_runner import (
+    BotChoiceError,
+    BotOverride,
+    BotRunner,
+    asgi_post,
+    bot_override_from_cli,
+)
 from src.api.seats import BOT, SeatRegistry
 from src.core.actor import awaiting
 from src.core.event_store import EventStore
-from src.core.game_state import ControlType, GameState
+from src.core.game_state import (
+    ControlType,
+    GameState,
+    Phase,
+    StatusPhaseState,
+    StatusStep,
+)
 from src.core.registry import StaticDataRegistry
 from src.engine import actions as act
 from src.engine import actions_tactical as act_t
-from src.engine import compute
-from src.engine.observation import Observation
+from src.engine import algorithms, compute
+from src.engine.actions import EngineContext
+from src.engine.legal import legal_actions
+from src.engine.observation import observe
 from tests.engine.test_passive_games import FOUR, SIX
 
 _WAIT_SECONDS = 60.0
@@ -35,42 +55,69 @@ def registry() -> StaticDataRegistry:
     return StaticDataRegistry()
 
 
-# --- engine/compute -------------------------------------------------------------------------
+# --- composed moves through the runner -------------------------------------------------------
 
 
-def _request(algorithm: str, seed: int = 0, **extra: Any) -> compute.DecisionRequest:
-    legal = tuple(act.TurnPass(player_id="p1") for _ in range(5))
-    obs = Observation(player_id="p1", view=GameState())
-    return compute.DecisionRequest(
-        observation=obs, legal=legal, algorithm=algorithm, seed=seed, **extra
+@compute.register_algorithm("test-compose-redistribute")
+def _compose_redistribute(
+    request: compute.DecisionRequest, context: compute.DecisionContext
+) -> compute.DecisionResult:
+    """Composes a command-token split the generator does not list (one token to tactics)."""
+    pid = request.observation.player_id
+    view = request.observation.view
+    player = view.players[pid]
+    gained = view.status.unassigned_cc.get(pid, 0) if view.status is not None else 0
+    if player.strategic_cc < 1:
+        return compute.DecisionResult(
+            order=tuple(range(len(request.legal))),
+            algorithm=request.algorithm,
+            state_seq=request.state_seq,
+        )
+    action = act.StatusRedistribute(
+        player_id=pid,
+        tactical=player.tactical_cc + gained + 1,
+        fleet=player.fleet_cc,
+        strategic=player.strategic_cc - 1,
+    )
+    return compute.DecisionResult(
+        order=(),
+        algorithm=request.algorithm,
+        state_seq=request.state_seq,
+        actions=(action,),
+        iterations=1,
     )
 
 
-def test_first_keeps_generator_order() -> None:
-    assert compute.decide(_request("first")).order == (0, 1, 2, 3, 4)
+def test_runner_sends_a_composed_move_over_http(registry: StaticDataRegistry) -> None:
+    clock = [1_000_000.0]
+    app, runner = _bot_app(registry, clock)
 
+    async def scenario() -> tuple[bool, str, int, int]:
+        await _new_game(app, FOUR, ["BOT"] * len(FOUR))
+        for _ in range(20):  # bots finish the setup themselves (secret, Custodians, reveal)
+            if _state(app).setup is None:
+                break
+            assert await runner.step()
+        state = _state(app).clone()
+        pid = state.seating_order[0]
+        state.phase = Phase.STATUS
+        state.active_player_id = None
+        state.status = StatusPhaseState(step=StatusStep.REDISTRIBUTE)
+        app.state.ctx.service.replace_state(state, label="test status redistribute")
+        before = _state(app).players[pid]
+        runner.config = runner.config.model_copy(
+            update={"algorithm_by_difficulty": {"EASY": "test-compose-redistribute"}}
+        )
+        return await runner.step(), pid, before.tactical_cc, before.strategic_cc
 
-def test_random_is_seeded() -> None:
-    a = compute.decide(_request("random", seed=3)).order
-    assert a == compute.decide(_request("random", seed=3)).order
-    assert sorted(a) == [0, 1, 2, 3, 4]
+    moved, pid, tactical, strategic = asyncio.run(scenario())
+    state = _state(app)
 
-
-def test_unknown_algorithm_falls_back_to_default_move() -> None:
-    result = compute.Executor("inline").run(_request("no-such-algorithm"))
-    assert result.fallback and result.index == 0
-
-
-def test_process_executor_matches_inline_and_respects_deadline() -> None:
-    executor = compute.Executor("process", workers=1)
-    try:
-        request = _request("random", seed=11, deadline_s=60.0)
-        remote = asyncio.run(executor.run_async(request))
-        assert remote.order == compute.decide(request).order and not remote.fallback
-        late = asyncio.run(executor.run_async(_request("random", seed=11, deadline_s=0.0)))
-        assert late.fallback  # termin minął => ruch domyślny, gra nie czeka
-    finally:
-        executor.close()
+    assert moved
+    assert state.status is not None and pid in state.status.done
+    # The composed split won over the generator's default (unchanged pools).
+    assert state.players[pid].tactical_cc == tactical + 1
+    assert state.players[pid].strategic_cc == strategic - 1
 
 
 # --- tożsamość runnera w grze sieciowej ------------------------------------------------------
@@ -209,3 +256,315 @@ def test_bot_combat_rounds_are_paced_so_they_never_merge(registry: StaticDataReg
         assert len(waits) == 1
 
     asyncio.run(scenario())
+
+
+# --- command line: one algorithm for every bot seat (T-0018) -----------------------------------
+#
+# ``uv run python -m src.api --bot greedy`` plays every bot seat with that algorithm in a worker
+# process, without editing ``assets/config/engine_config.json``. The overlay is an in-memory
+# ``BotConfig``: every difficulty, the CLI parameters merged over the file's ones, ``process``
+# mode (an inline algorithm would freeze the server while it thinks).
+
+
+@pytest.fixture
+def override_registry() -> StaticDataRegistry:
+    """A registry of its own: ``create_app`` with an override patches its engine config."""
+    return StaticDataRegistry()
+
+
+def _override_app(
+    registry: StaticDataRegistry,
+    clock: list[float],
+    bot: str,
+    *,
+    autonomy: bool | None = None,
+) -> tuple[FastAPI, BotRunner]:
+    """An app whose bots play ``bot`` (the ``--bot`` flag) with instant, generous decisions."""
+    app = create_app(
+        registry=registry,
+        store=EventStore(":memory:"),
+        now=lambda: clock[0],
+        bots=True,
+        bot_override=bot_override_from_cli(bot, autonomy=autonomy),
+    )
+    runner: BotRunner = app.state.bot_runner
+    runner.config = runner.config.model_copy(
+        update={
+            "move_delay_s": 0.0,
+            "combat_round_gap_s": 0.0,
+            # Real worker decisions: a busy CPU (xdist) must not turn one into a fallback.
+            "decision_deadline_s": 10.0,
+            "key_decision_deadline_s": 20.0,
+        }
+    )
+    return app, runner
+
+
+def test_override_applies_to_every_difficulty_in_process_mode(
+    registry: StaticDataRegistry,
+) -> None:
+    config = registry.engine_config.bot
+    file_params = dict(config.algorithm_params["greedy"])
+    override = bot_override_from_cli("greedy:samples=2")
+
+    assert isinstance(override, BotOverride)
+    applied = override.apply(config)
+
+    assert applied.default_algorithm == "greedy"
+    assert set(applied.algorithm_by_difficulty) == set(config.algorithm_by_difficulty)
+    assert set(applied.algorithm_by_difficulty.values()) == {"greedy"}
+    assert applied.executor == "process"
+    # The parameters are merged OVER the algorithm's configured ones (the file's stay).
+    assert applied.algorithm_params["greedy"]["samples"] == 2
+    assert (
+        applied.algorithm_params["greedy"]["victory_points"]
+        == config.algorithm_params["greedy"]["victory_points"]
+    )
+    assert applied.autonomy == config.autonomy  # the flag did not set it
+    # The config read from the file is untouched: nothing is written back.
+    assert config.default_algorithm != "greedy"
+    assert applied.algorithm_params["greedy"] is not config.algorithm_params["greedy"]
+    assert config.algorithm_params["greedy"] == file_params
+
+
+def test_unknown_algorithm_lists_registered_and_broken_files(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    registered = compute.algorithm_names()
+    assert {"first", "greedy", "random"} <= registered
+
+    with pytest.raises(BotChoiceError) as info:
+        bot_override_from_cli("greedyy")
+
+    message = str(info.value)
+    assert "greedyy" in message
+    assert all(name in message for name in sorted(registered))
+
+    # A file that failed to import is named with its real error, not just "unknown".
+    monkeypatch.setattr(algorithms, "import_errors", lambda: {"broken": "ImportError: boom"})
+    with pytest.raises(BotChoiceError) as broken_name:
+        bot_override_from_cli("broken")
+    assert "failed to import" in str(broken_name.value)
+    assert "ImportError: boom" in str(broken_name.value)
+
+    with pytest.raises(BotChoiceError) as other_name:
+        bot_override_from_cli("greedyy")
+    assert "Broken algorithm files: broken (ImportError: boom)" in str(other_name.value)
+
+    with pytest.raises(BotChoiceError):  # a label is not part of the single-contestant form
+        bot_override_from_cli("fast=greedy")
+
+
+def test_cli_flags_choose_the_algorithm_and_the_autonomy(tmp_path: Path) -> None:
+    """``--bot greedy:samples=2 --bot-autonomy`` reaches the server's runner and new games."""
+    args = build_parser().parse_args(
+        ["--save", str(tmp_path / "cli.db"), "--bot", "greedy:samples=2", "--bot-autonomy"]
+    )
+
+    app = build_server_app(args, public_port=5173)
+    runner: BotRunner = app.state.bot_runner
+    try:
+        assert runner.config.default_algorithm == "greedy"
+        assert set(runner.config.algorithm_by_difficulty.values()) == {"greedy"}
+        assert runner.config.algorithm_params["greedy"]["samples"] == 2
+        assert runner.executor.mode == "process"
+        assert runner.config.autonomy is True
+        # ONE source: the runner and ``/game/new`` read the same config, whatever the registry.
+        assert app.state.ctx.bot_config is runner.config
+        assert app.state.registry.engine_config.bot is not runner.config
+    finally:
+        runner.executor.close()
+        app.state.ctx.service.close()
+
+
+def test_without_an_override_the_engine_config_decides(registry: StaticDataRegistry) -> None:
+    before = registry.engine_config.bot
+
+    app = create_app(registry=registry, store=EventStore(":memory:"), bots=True)
+    runner: BotRunner = app.state.bot_runner
+
+    assert runner.config is before
+    assert app.state.ctx.bot_config is before
+    assert registry.engine_config.bot is before
+    assert runner.executor.mode == before.executor
+    runner.executor.close()
+
+
+def test_override_reaches_the_decision_request(override_registry: StaticDataRegistry) -> None:
+    clock = [1_000_000.0]
+    app, runner = _override_app(override_registry, clock, "greedy:continuation=0")
+
+    async def scenario() -> compute.DecisionRequest:
+        await _new_game(app, FOUR[:3], ["BOT"] * 3)
+        state = _state(app)
+        ctx = EngineContext(
+            registry=app.state.ctx.registry,
+            grid=app.state.ctx.current_grid,
+            now=clock[0],
+        )
+        for pid in state.seating_order:  # the speaker picks first: not every seat has a move
+            obs = observe(state, ctx, pid)
+            legal = legal_actions(obs, ctx)
+            if legal:
+                return runner._request(state, obs, legal, pid, 0, ctx.grid)
+        raise AssertionError("no seat has a candidate")
+
+    try:
+        request = asyncio.run(scenario())
+    finally:
+        runner.executor.close()
+
+    assert request.algorithm == "greedy"
+    assert request.params["continuation"] == 0  # the flag wins over the file
+    # The request carries the WHOLE merged set: a worker registry (file, or a variant one)
+    # cannot lose the command line's weights.
+    assert request.params == app.state.ctx.bot_config.algorithm_params["greedy"]
+    assert runner.executor.mode == "process"
+
+
+async def _variant_request(
+    app: FastAPI, runner: BotRunner, clock: list[float]
+) -> compute.DecisionRequest:
+    """Creates a game with one variant module; returns a bot decision request of that game."""
+    players = [
+        {"faction_id": faction, "control_type": control}
+        | ({"difficulty": "EASY"} if control == "BOT" else {})
+        for faction, control in zip(FOUR[:3], ["HUMAN", "BOT", "BOT"], strict=True)
+    ]
+    status, raw = await asgi_post(
+        app, "/game/new", {"players": players, "variants": ["absol_agendas"]}, {}
+    )
+    assert status == 200, raw
+    state = _state(app)
+    ctx = EngineContext(
+        registry=app.state.ctx.registry,
+        grid=app.state.ctx.current_grid,
+        now=clock[0],
+    )
+    for pid in state.seating_order:  # the speaker picks first: not every seat has a move
+        obs = observe(state, ctx, pid)
+        legal = legal_actions(obs, ctx)
+        if legal:
+            return runner._request(state, obs, legal, pid, 0, ctx.grid)
+    raise AssertionError("no seat has a candidate")
+
+
+def test_variant_game_takes_autonomy_and_weights_from_the_server(
+    override_registry: StaticDataRegistry,
+) -> None:
+    """``--bot-autonomy`` holds in a game with variant modules; their registry reloads the file."""
+    clock = [1_000_000.0]
+    app, runner = _override_app(override_registry, clock, "greedy", autonomy=True)
+
+    try:
+        request = asyncio.run(_variant_request(app, runner, clock))
+    finally:
+        runner.executor.close()
+
+    ctx = app.state.ctx
+    state = _state(app)
+    # The game really runs on a per-variant registry, which reloads ``engine_config.json`` and
+    # knows nothing about the flag (a different object from the server's effective config)...
+    assert ctx.registry.variant_ids == ("absol_agendas",)
+    assert ctx.registry.engine_config.bot is not ctx.bot_config
+    # ...but the seats and the runner read the server's ONE effective config.
+    assert ctx.bot_config.autonomy is True
+    assert runner.config.autonomy is ctx.bot_config.autonomy
+    assert runner.config.algorithm_params is ctx.bot_config.algorithm_params
+    for pid, player in state.players.items():
+        assert player.bot_autonomy is (player.control_type is ControlType.BOT), pid
+    # A worker process (its own variant registry) still gets the flag's weights.
+    assert request.algorithm == "greedy"
+    assert request.params == ctx.bot_config.algorithm_params["greedy"]
+
+
+def test_variant_game_without_the_flag_follows_the_config_file() -> None:
+    registry = StaticDataRegistry()
+    file_config = registry.engine_config.bot
+    clock = [1_000_000.0]
+    app = create_app(
+        registry=registry, store=EventStore(":memory:"), bots=True, now=lambda: clock[0]
+    )
+    runner: BotRunner = app.state.bot_runner
+
+    try:
+        asyncio.run(_variant_request(app, runner, clock))
+    finally:
+        runner.executor.close()
+
+    assert app.state.ctx.bot_config is file_config
+    assert app.state.ctx.registry.variant_ids == ("absol_agendas",)
+    for pid, player in _state(app).players.items():
+        wanted = file_config.autonomy and player.control_type is ControlType.BOT
+        assert player.bot_autonomy is wanted, pid
+    # One source: the runner was built from the same config as the game rules.
+    assert runner.config.autonomy == file_config.autonomy
+    assert runner.config.algorithm_params is file_config.algorithm_params
+
+
+async def _human_step(app: FastAPI) -> bool:
+    """One move of the first human seat: the first candidate the rules accept, like the UI."""
+    state = _state(app)
+    ctx = EngineContext(
+        registry=app.state.ctx.registry,
+        grid=app.state.ctx.current_grid,
+        now=app.state.ctx.service.now(),
+    )
+    for pid, player in state.players.items():
+        if player.control_type is not ControlType.HUMAN:
+            continue
+        for action in legal_actions(observe(state, ctx, pid), ctx):
+            path, body = request_for(action)
+            status, _raw = await asgi_post(app, path, body, {ACTOR_HEADER: pid})
+            if status == 200:
+                return True
+    return False
+
+
+def _play_a_round(app: FastAPI, runner: BotRunner, clock: list[float]) -> str:
+    """Bots play ``greedy`` in workers, a human seat answers itself; returns the stop reason."""
+
+    async def scenario() -> str:
+        # The server starts the worker in its lifespan; here the test starts it explicitly.
+        await runner.executor.warm()
+        await _new_game(app, FOUR[:3], ["HUMAN", "BOT", "BOT"])
+        for _ in range(3000):
+            state = _state(app)
+            if state.round_number >= 2 or state.winner_id is not None:
+                return "done"
+            if await runner.step():
+                continue
+            if await _human_step(app):
+                continue
+            if state.reaction_pause is not None or state.held_play is not None:
+                clock[0] += _WAIT_SECONDS  # a window of fixed length: the server clock passes
+                continue
+            return f"idle: awaiting {awaiting(state)}"
+        return "max steps"
+
+    return asyncio.run(scenario())
+
+
+def test_two_greedy_bots_play_a_round_in_worker_processes(
+    override_registry: StaticDataRegistry, caplog: pytest.LogCaptureFixture
+) -> None:
+    """One human seat and two ``greedy`` bots play a whole round without a fallback move."""
+    clock = [1_000_000.0]
+    app, runner = _override_app(override_registry, clock, "greedy:continuation=0")
+    assert runner.executor.mode == "process"
+
+    try:
+        with caplog.at_level(logging.WARNING):
+            reason = _play_a_round(app, runner, clock)
+    finally:
+        runner.executor.close()
+
+    assert reason == "done", reason
+    assert runner.moves > 0
+    # A fallback is the generator's default move: logged, and not what greedy was chosen for.
+    fallbacks = [
+        record.getMessage()
+        for record in caplog.records
+        if "using the default move" in record.getMessage()
+    ]
+    assert fallbacks == [], fallbacks

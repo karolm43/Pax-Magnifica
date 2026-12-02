@@ -593,8 +593,13 @@ def test_malleon_zeton_ze_strategii(registry: StaticDataRegistry) -> None:
     after = _use(state, registry, "p1", "leader", nekro.AGENT, {"target": "p2"})
     done = _accept(after, "p2", "Nekro Malleon", {"choice": "pool|strategic"})
     assert done.players["p2"].strategic_cc == 1 and done.players["p2"].trade_goods == 2
+    # A SPENT token goes back to reinforcements - it never leaves the game (R05: 16 command
+    # tokens per player; R30 secondary: "spends 1 token from the strategy pool (returns to
+    # reinforcements)"). ``spend_from_pool`` alone lost it (T-0016).
+    assert done.players["p2"].cc_reinf == after.players["p2"].cc_reinf + 1
     declined = _accept(after, "p2", "Nekro Malleon", {"choice": "decline"})
     assert declined.players["p2"].trade_goods == 0
+    assert declined.players["p2"].cc_reinf == after.players["p2"].cc_reinf
 
 
 @ruling("F_nekro/nekro-malleon/2")

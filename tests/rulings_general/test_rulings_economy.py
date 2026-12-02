@@ -782,6 +782,7 @@ def test_component_action_reads_its_component_and_follows_the_text(
     """Sling Relay: ACTION: choose a system with your space dock and produce 1 ship there."""
     state = _action_state()
     state.players["p1"].technologies = ["sr"]
+    state.players["p1"].trade_goods = 1  # the granted production must be payable (T-0014)
     state.systems["101"] = SystemState(
         position="101", system_id="20",
         planet_owners={"pl": "p1"}, planet_units={"pl": {"p1": {"spacedock": 1}}},

@@ -15,30 +15,44 @@ AFB extra) bot pomija.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+import math
+from collections import deque
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
 from src.core import (
     action_cards,
     battle,
+    bot_seat,
     capacity,
+    custodians,
+    economy,
     exploration,
+    extra_dice,
+    galvanize,
     invasion,
     movement,
+    movement_route,
     offer_inputs,
+    payment,
+    planet_stats,
     production,
     retreat,
+    rules_hooks,
     space_cannon,
     tactical,
 )
+from src.core.battle_units import CombatUnit
+from src.core.combat import resolve_unit_variant
 from src.core.game_state import (
     CombatStep,
-    ControlType,
     GameState,
     InvasionPhase,
     TacticalStep,
     WindowType,
 )
+from src.core.hex_grid import HexGrid
+from src.core.registry import StaticDataRegistry
 from src.core.unit_catalog import is_space_unit
 from src.engine import actions as act
 from src.engine import actions_tactical as tac
@@ -48,6 +62,10 @@ from src.engine.observation import Observation
 _CARGO = ("infantry", "mech", "fighter")
 _MAX_CARD_VARIANTS = 4  # options tried per choice input
 _MAX_VARIANTS = 16  # answers per form (card play / offer)
+_MAX_MOVE_VARIANTS = 10  # variants per movement source (besides the whole fleet)
+_MAX_PRODUCTION_VARIANTS = 24  # production orders per decision step
+_MAX_BOMBARD_SPLITS = 2  # split bombardment candidates (two targets)
+_MAX_CANDIDATES_INVASION = 12  # Custodians payment variants
 
 
 # --- Straty: wspólny plan dla walki, Space Cannon, bombardowania i obrony ----------------------
@@ -57,25 +75,66 @@ LossPlan = tuple[dict[str, int], dict[str, int], dict[str, int]]
 """``(sustain, destroy, destroy_damaged)`` - unit counts per base type."""
 
 
+def _unit_capacity(
+    registry: StaticDataRegistry, faction: str | None, technologies: Sequence[str], base_type: str
+) -> int:
+    """Capacity of one ship of the player (``movement.ship_capacity``: RULES 32.3 T1)."""
+    return movement.ship_capacity(registry, faction, list(technologies), base_type)
+
+
+def _unit_cost(
+    registry: StaticDataRegistry, faction: str | None, technologies: Sequence[str], base_type: str
+) -> float:
+    """Printed cost of the player's unit variant (0 when the data has none)."""
+    unit = resolve_unit_variant(registry, faction, list(technologies), base_type)
+    return float(unit.cost) if unit is not None and unit.cost is not None else 0.0
+
+
 def loss_plans(
     units: Iterable[battle.CombatUnit],
     required: int,
     cancels: int,
     targets: set[str] | None = None,
     target_count: int | None = None,
+    *,
+    registry: StaticDataRegistry | None = None,
+    faction: str | None = None,
+    technologies: Sequence[str] = (),
 ) -> list[LossPlan]:
     """The one hit-assignment planner (combat, Space Cannon, bombardment, planet defense).
 
-    Two variants: Sustain Damage first, then without it (hit shields - Quantum Manipulator,
-    RULES.md 62.21 - always cancel first, are never destroyed). The weakest units die first (the
-    highest hit threshold). ``targets`` + ``target_count`` = directed hits (RULES.md 62.10: Impulse
-    Core, Devotion, Anti-Fighter Barrage): that many hits go to those types ONLY ("if able"),
-    the rest to anyone."""
+    The first two plans are unchanged: Sustain Damage first, then without it (hit shields -
+    Quantum Manipulator, RULES.md 62.21 - always cancel first, are never destroyed). The
+    weakest units die first (the highest hit threshold). With ``registry`` two more plans use
+    the same totals and directed-hit handling with a different victim order: the cheapest
+    units first (``faction`` + ``technologies`` pick the player's variants) and "protect
+    capacity ships" (ships that provide transport capacity die last). ``targets`` +
+    ``target_count`` = directed hits (RULES.md 62.10: Impulse Core, Devotion, Anti-Fighter
+    Barrage): that many hits go to those types ONLY ("if able"), the rest to anyone.
+    """
     pool = list(units)
     wanted = targets or set()
+
+    def weakest(unit: CombatUnit) -> tuple[Any, ...]:
+        return (unit.base_type not in wanted, -unit.hits_on, unit.base_type)
+
+    def cheapest(unit: CombatUnit) -> tuple[Any, ...]:
+        cost = _unit_cost(registry, faction, technologies, unit.base_type) if registry else 0.0
+        return (unit.base_type not in wanted, cost, -unit.hits_on, unit.base_type)
+
+    def capacity_last(unit: CombatUnit) -> tuple[Any, ...]:
+        room = (
+            _unit_capacity(registry, faction, technologies, unit.base_type) if registry else 0
+        )
+        return (unit.base_type not in wanted, room > 0, room, -unit.hits_on, unit.base_type)
+
     plans: list[LossPlan] = []
     for use_sustain in (True, False):
-        plan = _loss_plan(pool, required, cancels, wanted, target_count, use_sustain)
+        plan = _loss_plan(pool, required, cancels, wanted, target_count, use_sustain, weakest)
+        if plan not in plans:
+            plans.append(plan)
+    for order in (cheapest, capacity_last):
+        plan = _loss_plan(pool, required, cancels, wanted, target_count, True, order)
         if plan not in plans:
             plans.append(plan)
     return plans
@@ -88,6 +147,7 @@ def _loss_plan(
     wanted: set[str],
     target_count: int | None,
     use_sustain: bool,
+    order: Callable[[CombatUnit], tuple[Any, ...]],
 ) -> LossPlan:
     sustain: dict[str, int] = {}
     destroy: dict[str, int] = {}
@@ -126,7 +186,7 @@ def _loss_plan(
 
     # 1. Hit shields cancel hits without being assigned to anything.
     cancel_with_sustain([u for u in units if u.shield], 0)
-    weakest = sorted(units, key=lambda u: (u.base_type not in wanted, -u.hits_on, u.base_type))
+    weakest = sorted(units, key=order)
     # 2. Directed hits: only the required types, up to the directed count (shields count too).
     if wanted:
         directed = min(left, max(0, (target_count if target_count is not None else left)
@@ -162,8 +222,17 @@ def action_phase_extras(obs: Observation, ctx: EngineContext) -> list[Action]:
 
 def _targets(s: GameState, ctx: EngineContext, pid: str) -> list[str]:
     """Systemy warte aktywacji: dokąd dolecą własne statki albo gdzie gracz już ma jednostki."""
+    positions = sorted(ctx.grid.positions)
+    # A hop count on the PLAIN map graph is a lower bound of a legal route only while the
+    # player's movement graph has no extra edges (Lost Star Chart, Quantum Entanglement, ...).
+    skip = _hop_skip_allowed(s, pid)
+    hops = _map_distances(ctx.grid, _ship_systems(s, positions, pid)) if skip else {}
     result: list[str] = []
-    for position in sorted(ctx.grid.positions):
+    # One probe for every target (T-0017): a copy of the view that differs ONLY in
+    # ``active_system`` (the other fields are the same objects), so the hook lists of the view
+    # answer for it too. Reusing it keeps one allocation instead of one per system.
+    probe: GameState | None = None
+    for position in positions:
         system = s.systems.get(position)
         if system is not None and pid in system.command_tokens:
             continue
@@ -179,10 +248,60 @@ def _targets(s: GameState, ctx: EngineContext, pid: str) -> list[str]:
         if own:
             result.append(position)
             continue
-        probe = s.model_copy(update={"active_system": position})
+        if skip and hops.get(position) is None:
+            continue  # no ship of the player's is connected to it at all
+        if probe is None:
+            probe = s.model_copy(update={"active_system": position})
+            rules_hooks.share_hooks(probe, s)
+        else:
+            probe.active_system = position
+        if skip:
+            # Nothing of the player's stands there, so a ship must arrive: a system farther than
+            # the best move range cannot be reached. The range is read from the SAME probe
+            # ``legal_move_sources`` gets - a move-value hook may well read ``active_system``.
+            distance = hops[position]
+            if distance > movement.max_move_range(probe, ctx.grid, ctx.registry, pid):
+                continue
         if movement.legal_move_sources(probe, ctx.grid, ctx.registry, pid):
             result.append(position)
     return result
+
+
+def _ship_systems(s: GameState, positions: Sequence[str], pid: str) -> list[str]:
+    """Systems where the player has at least one ship (sources a move can start from)."""
+    found: list[str] = []
+    for position in positions:
+        system = s.systems.get(position)
+        if system is None:
+            continue
+        if any(n > 0 for n in system.space_units.get(pid, {}).values()):
+            found.append(position)
+    return found
+
+
+def _hop_skip_allowed(s: GameState, pid: str) -> bool:
+    """Whether a plain-map hop count may be compared with a move range (T-0017).
+
+    Sound only while the player's movement graph has no edges beyond map adjacency: every hook
+    that adds one (Lost Star Chart, Spatial Conduit Cylinder, Quantum Entanglement, Memoria)
+    turns the skip off for this player (``movement.has_extra_adjacency``).
+    """
+    return not movement.has_extra_adjacency(s, pid)
+
+
+def _map_distances(grid: HexGrid, sources: Sequence[str]) -> dict[str, int]:
+    """Hop distance from the nearest ``sources`` system over the plain map adjacency."""
+    distance = dict.fromkeys(sources, 0)
+    queue: deque[str] = deque(sources)
+    while queue:
+        position = queue.popleft()
+        step = distance[position] + 1
+        for neighbor in grid.neighbors(position):
+            if neighbor in distance:
+                continue
+            distance[neighbor] = step
+            queue.append(neighbor)
+    return distance
 
 
 def action_card_plays(obs: Observation, ctx: EngineContext) -> list[Action]:
@@ -307,69 +426,440 @@ def tactical_step(obs: Observation, ctx: EngineContext) -> list[Action]:
     if step is TacticalStep.SPACE_COMBAT and battle.space_combat_required(s):
         return [tac.BattleStart(player_id=pid)]
     if step is TacticalStep.INVASION and s.invasion is None:
-        return [nxt, tac.InvasionBegin(player_id=pid)]
+        # The invasion of this activation was already resolved: only the next step is left.
+        return [nxt] if s.invasion_resolved else [nxt, tac.InvasionBegin(player_id=pid)]
     if step is TacticalStep.PRODUCTION:
         return [nxt, *production_orders(s, ctx, pid)]
     return [nxt, end]
 
 
 def _moves(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
+    """Whole fleet with and without cargo first, then the meaningful partial moves.
+
+    Opcjonalne pola ``POST /tactical/move`` (RULES.md 32, 62.2) dostają po jednym wariancie:
+    premia +1 do ruchu (Gravity Drive / Tempesta / Imperator) i jawna trasa. Domyślnie bot gra
+    jak dotąd (bez premii, najkrótsza legalna trasa).
+    """
     result: list[Action] = []
     sources = movement.legal_move_sources(s, ctx.grid, ctx.registry, pid)
     for source, movable in sorted(sources.items()):
         system = s.systems[source]
-        ships = {bt: system.space_units[pid][bt] for bt in movable}
+        ships = {bt: system.space_units[pid][bt] for bt in movable if system.space_units[pid][bt]}
+        if not ships:
+            continue
         result.append(tac.TacticalMove(player_id=pid, from_position=source, ships=ships))
         cargo = _cargo(s, ctx, pid, source, ships)
         if cargo:
             result.append(
                 tac.TacticalMove(player_id=pid, from_position=source, ships=ships, cargo=cargo)
             )
+            galvanized = _galvanized_cargo(system, pid, cargo)
+            if galvanized:
+                result.append(
+                    tac.TacticalMove(
+                        player_id=pid, from_position=source, ships=ships, cargo=galvanized
+                    )
+                )
+        result.extend(_move_variants(s, ctx, pid, source, ships, cargo))
+        result.extend(_bonus_moves(s, ctx, pid, source, ships, cargo))
     return result
 
 
-def _cargo(
-    s: GameState, ctx: EngineContext, pid: str, source: str, ships: dict[str, int]
+def _galvanized_cargo(
+    system: Any, pid: str, cargo: tuple[tac.CargoItem, ...]
 ) -> tuple[tac.CargoItem, ...]:
-    """Ładunek do pełnej pojemności: siły z przestrzeni i z własnych planet systemu źródłowego."""
-    room = 0
-    for bt, n in ships.items():
-        unit = invasion.unit_variant(s, ctx.registry, pid, bt)
-        room += n * int((unit.capacity_value if unit is not None else 0) or 0)
+    """Ten sam ładunek z zaznaczonymi jednostkami galvanized (wybór właściciela, 62.27)."""
+    items: list[tac.CargoItem] = []
+    changed = False
+    for item in cargo:
+        tokens = galvanize.count(system, item.from_zone, pid, item.base_type)
+        if tokens > 0:
+            items.append(
+                item.model_copy(update={"galvanized": min(tokens, item.count)})
+            )
+            changed = True
+        else:
+            items.append(item)
+    return tuple(items) if changed else ()
+
+
+def _bonus_moves(
+    s: GameState,
+    ctx: EngineContext,
+    pid: str,
+    source: str,
+    ships: dict[str, int],
+    cargo: tuple[tac.CargoItem, ...],
+) -> list[Action]:
+    """Wariant z premią +1 do ruchu i wariant z jawną trasą (pola opcjonalne trasy)."""
+    result: list[Action] = []
+    bonuses = movement_route.available_bonuses(s, ctx.grid, ctx.registry, source, pid)
+    if movement_route.BONUS_GRAVITY_DRIVE in bonuses:
+        result.append(
+            tac.TacticalMove(
+                player_id=pid, from_position=source, ships=dict(ships), cargo=cargo,
+                gravity_drive=True,
+            )
+        )
+    if movement_route.BONUS_TEMPESTA in bonuses:
+        result.append(
+            tac.TacticalMove(
+                player_id=pid, from_position=source, ships=dict(ships), cargo=cargo,
+                tempesta=True,
+            )
+        )
+    if movement_route.BONUS_IMPERATOR in bonuses:
+        result.append(
+            tac.TacticalMove(
+                player_id=pid, from_position=source, ships=dict(ships), cargo=cargo,
+                imperator=True,
+            )
+        )
+    route = movement.route_through(s, ctx.grid, source, [], pid)
+    if route and len(route) > 1:
+        result.append(
+            tac.TacticalMove(
+                player_id=pid, from_position=source, ships=dict(ships), cargo=cargo,
+                route=tuple(route),
+            )
+        )
+    return result
+
+
+def _move_variants(
+    s: GameState,
+    ctx: EngineContext,
+    pid: str,
+    source: str,
+    ships: dict[str, int],
+    full_cargo: tuple[tac.CargoItem, ...],
+) -> list[Action]:
+    """One ship / the whole type alone, the fleet without its last carrier, cargo variants.
+
+    Only moves ``movement.can_move`` accepts with exactly this group (and this cargo) are
+    offered: a partial group may be illegal (a route the whole fleet can take with a bonus)
+    and a cargo choice may not fit the reduced capacity.
+    """
+    player = s.players[pid]
+    faction = player.faction
+    technologies = list(player.technologies)
+    variants: list[tuple[dict[str, int], tuple[tac.CargoItem, ...]]] = []
+    for base_type in sorted(ships):
+        one = {base_type: 1}
+        variants.append((one, _cargo(s, ctx, pid, source, one)))
+        if ships[base_type] > 1:
+            whole = {base_type: ships[base_type]}
+            variants.append((whole, _cargo(s, ctx, pid, source, whole)))
+    # The fleet without its last capacity ship, when units would stay behind: drop the carrier
+    # with the smallest capacity (the "last" one to load).
+    carriers = sorted(
+        (bt for bt in ships if _unit_capacity(ctx.registry, faction, technologies, bt) > 0),
+        key=lambda bt: (_unit_capacity(ctx.registry, faction, technologies, bt), bt),
+    )
+    if carriers:
+        carrier = carriers[0]
+        reduced = {bt: count for bt, count in ships.items() if bt != carrier}
+        reduced[carrier] = ships[carrier] - 1
+        reduced = {bt: count for bt, count in reduced.items() if count > 0}
+        if reduced:
+            limited = _cargo(s, ctx, pid, source, reduced)
+            if _cargo_size(full_cargo) > _cargo_size(limited):
+                variants.append((reduced, limited))
+    # Cargo choices with the whole fleet: fighters only, ground forces only, leave one ground
+    # force on each planet.
+    for mode in ("fighter", "ground", "leave_one"):
+        chosen = _cargo(s, ctx, pid, source, ships, mode=mode)
+        if chosen and chosen != full_cargo:
+            variants.append((dict(ships), chosen))
+    result: list[Action] = []
+    for group, cargo in variants[:_MAX_MOVE_VARIANTS]:
+        if not _can_move_group(s, ctx, pid, source, group, cargo):
+            continue
+        action = tac.TacticalMove(
+            player_id=pid, from_position=source, ships=dict(group), cargo=cargo
+        )
+        if action not in result:
+            result.append(action)
+    return result
+
+
+def _cargo_size(cargo: tuple[tac.CargoItem, ...]) -> int:
+    return sum(item.count for item in cargo)
+
+
+def _can_move_group(
+    s: GameState,
+    ctx: EngineContext,
+    pid: str,
+    source: str,
+    ships: dict[str, int],
+    cargo: tuple[tac.CargoItem, ...],
+) -> bool:
+    """Does ``movement.can_move`` accept every ship of this exact group (and its cargo)?"""
+    return all(
+        movement.can_move(
+            s, ctx.grid, ctx.registry, source, base_type, pid,
+            companions=list(ships), transporting=bool(cargo),
+        )[0]
+        for base_type in ships
+    )
+
+
+def _cargo(
+    s: GameState,
+    ctx: EngineContext,
+    pid: str,
+    source: str,
+    ships: dict[str, int],
+    *,
+    mode: str = "full",
+) -> tuple[tac.CargoItem, ...]:
+    """Cargo up to the group's capacity: units of the source system (space, then its planets).
+
+    ``mode``: ``full`` (anything up to capacity), ``fighter`` (fighters only), ``ground``
+    (ground forces only) and ``leave_one`` (full, but one ground force stays on each planet).
+    Units that move as ships are not picked up as cargo (``movement.move_fleet`` subtracts
+    them from the source space area).
+    """
+    player = s.players[pid]
+    faction = player.faction
+    technologies = list(player.technologies)
+    room = sum(
+        count * _unit_capacity(ctx.registry, faction, technologies, base_type)
+        for base_type, count in ships.items()
+    )
     if room <= 0:
         return ()
     system = s.systems[source]
     zones: list[tuple[str, dict[str, int]]] = [("space", system.space_units.get(pid, {}))]
-    zones += [(planet, units.get(pid, {})) for planet, units in sorted(system.planet_units.items())]
+    zones += [
+        (planet, units.get(pid, {})) for planet, units in sorted(system.planet_units.items())
+    ]
     items: list[tac.CargoItem] = []
     for zone, units in zones:
-        for bt in _CARGO:
-            if zone != "space" and bt == "fighter":
+        for base_type in _CARGO:
+            if zone != "space" and base_type == "fighter":
                 continue
-            take = min(units.get(bt, 0), room)
-            if take > 0:
-                items.append(tac.CargoItem(base_type=bt, count=take, from_zone=zone))
-                room -= take
+            if mode == "fighter" and base_type != "fighter":
+                continue
+            if mode == "ground" and base_type == "fighter":
+                continue
+            available = units.get(base_type, 0)
+            if zone == "space":
+                available -= ships.get(base_type, 0)
+            if mode == "leave_one" and zone != "space":
+                available -= 1
+            used = max(
+                1, movement.cargo_capacity_used(ctx.registry, faction, technologies, base_type)
+            )
+            take = min(max(0, available), room // used)
+            if take <= 0:
+                continue
+            items.append(tac.CargoItem(base_type=base_type, count=take, from_zone=zone))
+            room -= take * used
     return tuple(items)
 
 
 def production_orders(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
+    """Single items first (as before), then larger bundles within the PRODUCTION limit/budget."""
     position = production.production_system(s)
-    if position is None or production.remaining_production(s, ctx.grid, ctx.registry, pid) <= 0:
+    if position is None:
+        return []
+    limit = production.remaining_production(s, ctx.grid, ctx.registry, pid)
+    if limit <= 0:
         return []
     ground = production.allowed_ground_zones(s, ctx.registry, pid, position)
+    budget = production.available_budget(s, ctx.registry, pid)
+    units = [
+        unit
+        for unit in tactical.production_help(s, ctx.registry, pid).units
+        if unit.base_type not in production.STRUCTURES
+    ]
+    if not units:
+        return []
+    orders: list[tuple[tac.ProduceItem, ...]] = []
+    for unit in units:
+        for zone in _zones_for(unit.base_type, ground):
+            orders.append(
+                (
+                    tac.ProduceItem(
+                        base_type=unit.base_type,
+                        count=max(1, int(unit.units_per_cost or 1)),
+                        zone=zone,
+                    ),
+                )
+            )
+    for unit in units:
+        for zone in _zones_for(unit.base_type, ground):
+            count = _max_units(unit, limit, budget)
+            if count > 1:
+                orders.append(
+                    (tac.ProduceItem(base_type=unit.base_type, count=count, zone=zone),)
+                )
+    for base_type in ("fighter", "infantry"):
+        filler = next((row for row in units if row.base_type == base_type), None)
+        zones = _zones_for(base_type, ground)
+        if filler is None or not zones:
+            continue
+        count = _max_units(filler, limit, budget)
+        if count > 1:
+            orders.append(
+                (tac.ProduceItem(base_type=base_type, count=count, zone=zones[0]),)
+            )
+    bundles = _mixed_bundles(units, ground, limit, budget)
+    orders.extend(bundles)
+    # Validate FIRST, limit later: with several ground zones / capacity ships the mixed bundles
+    # at the end of the list used to be cut off before they were ever tried.
+    allowed: list[tuple[tac.ProduceItem, ...]] = []
+    for order in orders:
+        if order in allowed or not _production_allowed(s, ctx, pid, order):
+            continue
+        allowed.append(order)
     result: list[Action] = []
-    for unit in tactical.production_help(s, ctx.registry, pid).units:
-        if unit.base_type in production.STRUCTURES:
-            continue
-        zone = "space" if is_space_unit(unit.base_type) else (ground[0] if ground else None)
-        if zone is None:
-            continue
-        item = tac.ProduceItem(
-            base_type=unit.base_type, count=max(1, int(unit.units_per_cost or 1)), zone=zone
-        )
-        result.append(tac.TacticalProduce(player_id=pid, orders=(item,)))
+    for order in _capped_orders(allowed, bundles):
+        action = tac.TacticalProduce(player_id=pid, orders=order)
+        if action not in result:
+            result.append(action)
+    if allowed:
+        # Jawna płatność (``spend`` w ``/tactical/produce``): jeden wariant dla pierwszej pozycji.
+        order = allowed[0]
+        spend = _explicit_spend(s, ctx, pid, order)
+        if spend is not None:
+            planets, trade_goods = spend
+            action = tac.TacticalProduce(
+                player_id=pid, orders=order, spend_planets=planets,
+                spend_trade_goods=trade_goods,
+            )
+            if action not in result:
+                result.append(action)
     return result
+
+
+def _capped_orders(
+    orders: list[tuple[tac.ProduceItem, ...]],
+    bundles: list[tuple[tac.ProduceItem, ...]],
+) -> list[tuple[tac.ProduceItem, ...]]:
+    """At most ``_MAX_PRODUCTION_VARIANTS`` validated orders, keeping one mixed bundle per
+    capacity ship when it is legal (the older singles give up their slots first)."""
+    if len(orders) <= _MAX_PRODUCTION_VARIANTS:
+        return orders
+    reserved = [order for order in orders if order in bundles][:_MAX_PRODUCTION_VARIANTS]
+    room = max(0, _MAX_PRODUCTION_VARIANTS - len(reserved))
+    return [*[order for order in orders if order not in reserved][:room], *reserved]
+
+
+def _explicit_spend(
+    s: GameState, ctx: EngineContext, pid: str, order: tuple[tac.ProduceItem, ...]
+) -> tuple[tuple[str, ...], int] | None:
+    """Najtańsza jawna płatność za ``order`` (planety od najcenniejszej + TG); ``None`` = brak."""
+    cost = production.order_cost(
+        s,
+        ctx.registry,
+        pid,
+        [
+            production.ProductionOrder(base_type=o.base_type, count=o.count, zone=o.zone)
+            for o in order
+        ],
+    )
+    needed = math.ceil(cost)
+    if needed <= 0:
+        return None
+    values = payment.ready_planet_values(s, ctx.registry, pid, "resources")
+    planets: list[str] = []
+    spent = 0
+    for planet, value in sorted(values.items(), key=lambda row: (-row[1], row[0])):
+        if spent >= needed:
+            break
+        if value <= 0:
+            continue
+        planets.append(planet)
+        spent += value
+    worth = max(1, payment.trade_good_value(s, pid))
+    trade_goods = -(-max(0, needed - spent) // worth)
+    if trade_goods > economy.spendable_trade_goods(s, pid):
+        return None
+    try:
+        really = payment.validate_payment(
+            s, ctx.registry, pid, "resources", planets, trade_goods
+        )
+    except ValueError:
+        return None
+    if really < needed:
+        return None
+    return tuple(planets), trade_goods
+
+
+def _zones_for(base_type: str, ground: list[str]) -> list[str]:
+    """Zones a produced unit may land in: space for ships, every allowed ground zone otherwise."""
+    if is_space_unit(base_type):
+        return ["space"]
+    return [zone for zone in ground if zone != "space"] or list(ground)
+
+
+def _max_units(unit: tactical.ProducibleUnit, limit: int, budget: int) -> int:
+    """How many units of ``unit`` fit the remaining PRODUCTION limit and the budget."""
+    per_order = float(unit.cost or 0)
+    if per_order <= 0:
+        return max(0, limit)
+    affordable = int(budget // per_order) * max(1, int(unit.units_per_cost or 1))
+    return max(0, min(limit, affordable))
+
+
+def _mixed_bundles(
+    units: list[tactical.ProducibleUnit],
+    ground: list[str],
+    limit: int,
+    budget: int,
+) -> list[tuple[tac.ProduceItem, ...]]:
+    """One carrier/ship with capacity, filled with fighters and infantry (one per capacity ship)."""
+    fighter = next((row for row in units if row.base_type == "fighter"), None)
+    infantry = next((row for row in units if row.base_type == "infantry"), None)
+    ground_zone = (_zones_for("infantry", ground) or [""])[0]
+    if fighter is None or infantry is None or not ground_zone:
+        return []
+    bundles: list[tuple[tac.ProduceItem, ...]] = []
+    for ship in units:
+        if not is_space_unit(ship.base_type) or ship.capacity <= 0:
+            continue
+        room = min(int(ship.capacity), max(0, limit - 1))
+        fighters = min(room // 2, max(0, _max_units(fighter, room, budget)))
+        troops = min(room - fighters, max(0, _max_units(infantry, room, budget)))
+        bundle = [
+            tac.ProduceItem(base_type=ship.base_type, count=1, zone="space"),
+            tac.ProduceItem(base_type="fighter", count=fighters, zone="space"),
+            tac.ProduceItem(base_type="infantry", count=troops, zone=ground_zone),
+        ]
+        bundles.append(tuple(item for item in bundle if item.count > 0))
+    return bundles
+
+
+def _production_allowed(
+    s: GameState, ctx: EngineContext, pid: str, orders: tuple[tac.ProduceItem, ...]
+) -> bool:
+    """Would ``production.produce`` accept these orders (limit, zones, budget, reinforcements)?"""
+    wanted: dict[str, int] = {}
+    for item in orders:
+        wanted[item.base_type] = wanted.get(item.base_type, 0) + item.count
+    for base_type, count in wanted.items():
+        left = production.reinforcements_left(s, pid, base_type)
+        if left is not None and count > left:
+            return False
+    try:
+        production.validate_production(
+            s,
+            ctx.grid,
+            ctx.registry,
+            pid,
+            [
+                production.ProductionOrder(
+                    base_type=item.base_type, count=item.count, zone=item.zone
+                )
+                for item in orders
+            ],
+        )
+    except ValueError:
+        return False
+    return True
 
 
 # --- Walka -----------------------------------------------------------------------------------
@@ -410,7 +900,7 @@ def combat(obs: Observation, ctx: EngineContext) -> list[Action]:
     if fight.step is CombatStep.AFB:
         # AFB rolls for both sides at once: either side's bot may fire it, but not while a human
         # opponent still has an extra-dice choice to make (RULES.md 62.11).
-        if any(_human_with_afb_choice(s, other) for other in sides if other != pid):
+        if any(_seat_with_afb_choice(s, other) for other in sides if other != pid):
             return []
         return [tac.BattleAfb(player_id=pid)]
     if fight.step is CombatStep.ROLL:
@@ -423,9 +913,14 @@ def combat(obs: Observation, ctx: EngineContext) -> list[Action]:
     return []  # TRIGGERS (oferty), ASSIGN / ANNOUNCE (okna)
 
 
-def _human_with_afb_choice(s: GameState, pid: str) -> bool:
+def _seat_with_afb_choice(s: GameState, pid: str) -> bool:
+    """The seat has an extra AFB dice choice of its own to make (a person or an autonomous bot).
+
+    A passive bot never chooses extra dice, so its side can fire at once (RULES.md 65.9);
+    an autonomous seat must be asked first, exactly like a person.
+    """
     player = s.players.get(pid)
-    if player is None or player.control_type is ControlType.BOT:
+    if player is None or bot_seat.engine_decides(player):
         return False
     return bool(battle.afb_extra_sources(s, pid))
 
@@ -443,7 +938,10 @@ def capacity_window(obs: Observation, ctx: EngineContext) -> list[Action]:
     assert window is not None
     position = str(window.context.get("position", ""))
     report = capacity.capacity_report(obs.view, ctx.registry, position, obs.player_id)
-    return [tac.CapacityResolve(player_id=obs.player_id, remove=capacity.auto_removal(report))]
+    removals = capacity.removal_options(report) or [capacity.auto_removal(report)]
+    return [
+        tac.CapacityResolve(player_id=obs.player_id, remove=remove) for remove in removals
+    ]
 
 
 def space_cannon_window(obs: Observation, ctx: EngineContext) -> list[Action]:
@@ -458,15 +956,33 @@ def space_cannon_window(obs: Observation, ctx: EngineContext) -> list[Action]:
         required = space_cannon.required_hits(s, pid, ctx.registry)
         return [
             tac.SpaceCannonAssign(player_id=pid, sustain=a, destroy=b, destroy_damaged=c)
-            for a, b, c in loss_plans(units, required, battle.sustain_cancels(s, pid))
+            for a, b, c in loss_plans(
+                units, required, battle.sustain_cancels(s, pid),
+                registry=ctx.registry,
+                faction=s.players[pid].faction,
+                technologies=list(s.players[pid].technologies),
+            )
         ]
     window = s.pending_window
     if window is None or window.current_responder != pid:
         return []
-    fire = [
-        tac.SpaceCannonFire(player_id=pid, target=t)
-        for t in space_cannon.offense_targets(s, pid)
-    ]
+    fire: list[Action] = []
+    sources = extra_dice.sources(s, pid, rules_hooks.POINT_SPACE_CANNON_EXTRA_DICE)
+    shooters = space_cannon.offense_shooters(s, ctx.grid, ctx.registry, pid)
+    for target in space_cannon.offense_targets(s, pid):
+        fire.append(tac.SpaceCannonFire(player_id=pid, target=target))
+        if sources and shooters:
+            fire.append(
+                tac.SpaceCannonFire(
+                    player_id=pid, target=target, plasma_unit=shooters[0].key
+                )
+            )
+            fire.append(
+                tac.SpaceCannonFire(
+                    player_id=pid, target=target,
+                    extra_picks={sources[0].key: "auto"},
+                )
+            )
     return [tac.SpaceCannonPass(player_id=pid), *fire]
 
 
@@ -493,10 +1009,25 @@ def invasion_step(obs: Observation, ctx: EngineContext) -> list[Action]:
         for planet in invasion.undefended_open(s, ctx.registry):
             owners = {sh.player_id for sh in invasion.defense_shooters(s, ctx.registry, planet)}
             if pid in owners:
-                return [
-                    tac.InvasionDefensePass(player_id=pid, planet=planet),
-                    tac.InvasionDefenseFire(player_id=pid, planet=planet),
+                fire = [tac.InvasionDefenseFire(player_id=pid, planet=planet)]
+                sources = extra_dice.sources(s, pid, rules_hooks.POINT_SPACE_CANNON_EXTRA_DICE)
+                shooters = [
+                    sh for sh in invasion.defense_shooters(s, ctx.registry, planet)
+                    if sh.player_id == pid
                 ]
+                if sources and shooters:
+                    fire.append(
+                        tac.InvasionDefenseFire(
+                            player_id=pid, planet=planet, plasma_unit=shooters[0].key
+                        )
+                    )
+                    fire.append(
+                        tac.InvasionDefenseFire(
+                            player_id=pid, planet=planet,
+                            extra_dice={sources[0].key: "auto"},
+                        )
+                    )
+                return [tac.InvasionDefensePass(player_id=pid, planet=planet), *fire]
             if owners:
                 return []  # czekamy na obrońcę tej planety
     if pid != inv.attacker or inv.bombard_pending:
@@ -534,20 +1065,79 @@ def _planet_losses(
     )
     return [
         cls(player_id=pid, planet=planet, sustain=a, destroy=b, destroy_damaged=c)
-        for a, b, c in loss_plans(units, required, battle.sustain_cancels(s, pid))
+        for a, b, c in loss_plans(
+            units, required, battle.sustain_cancels(s, pid),
+            registry=ctx.registry,
+            faction=s.players[pid].faction,
+            technologies=list(s.players[pid].technologies),
+        )
     ]
 
 
 def _bombards(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
+    """All bombarding units on one planet per assignment, one variant per defender.
+
+    Coexistence (several players' ground forces on one planet) needs the target player in every
+    assignment (``invasion.BombardAssignment.target``, R_coexistence 11): one candidate per
+    defender. A single defender needs no choice (``None``).
+    """
     groups = invasion.bombard_groups(s, ctx.registry)
     if not groups:
         return []
-    return [
-        tac.InvasionBombard(
-            player_id=pid, assignments=tuple((g.base_type, planet, g.count) for g in groups)
-        )
-        for planet in invasion.bombard_targets(s, ctx.registry)
-    ]
+    infos = {info.planet: info for info in invasion.planet_infos(s, ctx.registry)}
+    combos: list[tuple[str, str | None]] = []
+    for planet in invasion.bombard_targets(s, ctx.registry):
+        defenders = list(infos[planet].defenders) if planet in infos else []
+        if len(defenders) > 1:
+            combos.extend((planet, defender) for defender in defenders)
+        else:
+            combos.append((planet, None))
+    if not combos:
+        return []
+    sources = extra_dice.sources(s, pid, rules_hooks.POINT_BOMBARDMENT_EXTRA_DICE)
+    result: list[Action] = []
+
+    def assignment_key(combo: tuple[str, str | None]) -> str:
+        """Key of a first assignment (``typ|planeta[|gracz]``) - cap for Plasma Scoring."""
+        planet, target = combo
+        base = f"{groups[0].base_type}|{planet}"
+        return f"{base}|{target}" if target else base
+
+    for combo in combos:
+        planet, target = combo
+        assignments = tuple((g.base_type, planet, g.count, target) for g in groups)
+        result.append(tac.InvasionBombard(player_id=pid, assignments=assignments))
+        if sources:
+            # Opcjonalne dodatkowe kości (Plasma Scoring i podobne) - trasa przyjmuje oba pola.
+            result.append(
+                tac.InvasionBombard(
+                    player_id=pid, assignments=assignments, plasma_unit=assignment_key(combo)
+                )
+            )
+            result.append(
+                tac.InvasionBombard(
+                    player_id=pid, assignments=assignments,
+                    extra_dice={sources[0].key: "auto"},
+                )
+            )
+    if len(groups) > 1 and len(combos) > 1:
+        # Split over two targets: every bombarding unit is still used ("all or nothing").
+        first = combos[0]
+        second = next((combo for combo in combos[1:] if combo[0] != first[0]), None)
+        if second is not None:
+            ordered = sorted(groups, key=lambda g: g.base_type)
+            for index in range(1, len(ordered)):
+                halves = [
+                    first if position < index else second for position in range(len(ordered))
+                ]
+                assignments = tuple(
+                    (g.base_type, half[0], g.count, half[1])
+                    for g, half in zip(ordered, halves, strict=True)
+                )
+                result.append(tac.InvasionBombard(player_id=pid, assignments=assignments))
+                if len(result) >= len(combos) + _MAX_BOMBARD_SPLITS:
+                    break
+    return result
 
 
 def _commits(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
@@ -558,24 +1148,94 @@ def _commits(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
         return []
     in_space = system.space_units.get(pid, {})
     forces = {bt: n for bt, n in in_space.items() if bt in ("infantry", "mech") and n > 0}
+    planets = _landing_planets(s, ctx, pid, inv.position)
     result: list[Action] = []
-    if forces:
+    if forces and planets:
         result.extend(
             tac.InvasionCommit(player_id=pid, commits={planet: dict(forces)})
-            for planet in invasion.system_planets(s, ctx.registry, inv.position)
+            for planet in planets
         )
+        # All but one ground force of each type (one more planet keeps it at home).
+        if sum(forces.values()) > 1:
+            fewer = {bt: n - 1 for bt, n in forces.items() if n - 1 > 0}
+            if fewer:
+                result.extend(
+                    tac.InvasionCommit(player_id=pid, commits={planet: dict(fewer)})
+                    for planet in planets
+                )
+        # An even split over two or more planets.
+        if len(planets) > 1:
+            result.append(tac.InvasionCommit(player_id=pid, commits=_even_commit(forces, planets)))
     if invasion.custodians_block_reason(s, ctx.registry) is None:
-        player = s.players[pid]
-        ready = [
-            planet
-            for sys in s.systems.values()
-            for planet, owner in sys.planet_owners.items()
-            if owner == pid and planet not in player.exhausted_planets
-        ]
-        result.append(
-            tac.InvasionCustodians(player_id=pid, planets=tuple(sorted(ready)), trade_goods=0)
-        )
+        result.extend(_custodians_commits(s, ctx, pid))
     return result
+
+
+def _landing_planets(s: GameState, ctx: EngineContext, pid: str, position: str) -> list[str]:
+    """Planets of the active system ground forces may land on (no station, DMZ, Custodians)."""
+    sealed = custodians.landing_blocked(s, ctx.registry, position)
+    return [
+        planet
+        for planet in invasion.system_planets(s, ctx.registry, position)
+        if planet not in sealed
+        and not planet_stats.is_space_station(ctx.registry, planet)
+        and not planet_stats.is_demilitarized(s, planet)
+    ]
+
+
+def _even_commit(forces: dict[str, int], planets: list[str]) -> dict[str, dict[str, int]]:
+    """Deal every base type round-robin over the planets (deterministic)."""
+    commits: dict[str, dict[str, int]] = {}
+    for base_type in sorted(forces):
+        count = forces[base_type]
+        for index in range(count):
+            planet = planets[index % len(planets)]
+            by_type = commits.setdefault(planet, {})
+            by_type[base_type] = by_type.get(base_type, 0) + 1
+    return {planet: by_type for planet, by_type in commits.items() if by_type}
+
+
+def _custodians_commits(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
+    """Custodians toll: the cheapest sufficient planets first, then planets plus trade goods."""
+    cost = custodians.removal_cost(s, pid)
+    values = custodians.influence_options(s, ctx.registry, pid)
+    if not values:
+        return []
+    planets = sorted(values, key=lambda planet: (values[planet], planet))
+    variants: list[tuple[tuple[str, ...], int]] = []
+    cheapest: list[str] = []
+    paid = 0
+    for planet in planets:
+        if paid >= cost:
+            break
+        cheapest.append(planet)
+        paid += values[planet]
+    if paid >= cost:
+        variants.append((tuple(cheapest), 0))
+    # Pay with the most valuable planets and cover the rest with trade goods instead of
+    # exhausting everything.
+    worth = max(1, payment.trade_good_value(s, pid))
+    trade_goods = s.players[pid].trade_goods
+    chosen: list[str] = []
+    paid = 0
+    for planet in sorted(planets, key=lambda p: (-values[p], p)):
+        if paid >= cost:
+            break
+        chosen.append(planet)
+        paid += values[planet]
+    for count in range(len(chosen) + 1):
+        planets_paid = tuple(chosen[:count])
+        remaining = cost - sum(values[planet] for planet in planets_paid)
+        goods = -(-max(0, remaining) // worth)
+        if goods > trade_goods:
+            continue
+        variant = (planets_paid, goods)
+        if variant not in variants:
+            variants.append(variant)
+    return [
+        tac.InvasionCustodians(player_id=pid, planets=planets_paid, trade_goods=goods)
+        for planets_paid, goods in variants[:_MAX_CANDIDATES_INVASION]
+    ]
 
 
 # --- Eksploracja -----------------------------------------------------------------------------

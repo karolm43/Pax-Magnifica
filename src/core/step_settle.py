@@ -10,6 +10,7 @@ i zegar szachowy (58).
 from __future__ import annotations
 
 from src.core import (
+    asks,
     battle,
     capture,
     chronicle_log,
@@ -63,6 +64,10 @@ def settle_step(
     """
     # Wormhole Nexus odwraca się na stronę aktywną, gdy pojawi się w nim jednostka/kontrola.
     after = game_end.apply_victory(nexus.activate_nexus(state.clone()))
+    if before is not None and after.round_number != before.round_number:
+        # A new round starts: requests of the previous round no longer bound the bot generator
+        # (RULES.md 65.9). Entries created during the new round's own events keep their round.
+        asks.clear_round(after)
     # Deklaracje pasu „do końca tury/rundy/agendy”, których czas minął (RULES.md 54.12).
     reaction_prefs.prune(after)
     cooperative.prune_watch(after)

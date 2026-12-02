@@ -22,6 +22,8 @@ do osobnego słownika ``PlayerState.hidden_card_counts`` (R4.4).
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
+
 from .game_state import GameState, PlayerPrivateState, PlayerState, QueuedSecondary
 from .player_fields import PRIVATE_FIELDS
 
@@ -267,3 +269,127 @@ def project_strict(state: GameState, viewing_player_id: str | None) -> GameState
         # choice: dropping it made playability offer Coup d'Etat after its window had closed.
         pending.draft = {k: v for k, v in pending.draft.items() if k == WHEN_FIRED_MARKER}
     return projected
+
+
+# --- Inverse of the strict projection: put sampled hidden cards back -------------------------
+
+_HIDDEN_HANDS: tuple[str, ...] = (
+    "action_cards",
+    "secret_objectives",
+    "secret_candidates",
+    "promissory_notes",
+)
+"""Private hands ``project_strict`` empties for other players (their sizes stay in the counts)."""
+
+_EXPLORATION_PREFIX = "exploration_deck:"
+"""Deck-map key of one exploration pile in ``fill_hidden(decks=...)``."""
+
+
+def _seeded(cards: Sequence[str], drawn: Sequence[str], what: str) -> list[str]:
+    """Cards for ``what`` that must not contain a placeholder or an empty id."""
+    if len(drawn) != sum(1 for card in cards if card == HIDDEN_CARD):
+        hidden = sum(1 for card in cards if card == HIDDEN_CARD)
+        raise ValueError(f"{what}: {len(drawn)} cards for {hidden} hidden places.")
+    if any(not card or card == HIDDEN_CARD for card in drawn):
+        raise ValueError(f"{what}: sampled cards must be real card ids.")
+    return list(drawn)
+
+
+def _with_hidden(cards: list[str], drawn: Sequence[str], what: str) -> list[str]:
+    """Replaces only ``HIDDEN_CARD`` placeholders (visible entries stay exactly as they are)."""
+    values = _seeded(cards, drawn, what)
+    positions = [index for index, card in enumerate(cards) if card == HIDDEN_CARD]
+    filled = list(cards)
+    for position, card in zip(positions, values, strict=True):
+        filled[position] = card
+    return filled
+
+
+def fill_hidden(
+    projected: GameState,
+    *,
+    hands: Mapping[str, Mapping[str, Sequence[str]]],
+    decks: Mapping[str, Sequence[str]],
+    rng_seed: int,
+) -> GameState:
+    """Inverse of ``project_strict``: puts sampled hidden cards back into a projection.
+
+    Pure function on a clone: the input is never mutated. Only hidden data of OTHER players and
+    placeholders are touched - a visible card, the viewer's own hand/deck entry or a card that
+    is already there stays exactly as it is. Wrong counts are a ``ValueError`` (a half-filled
+    state would silently lie about hand/deck sizes).
+
+    Args:
+        projected: A state from ``project_strict`` (foreign hands empty, hidden decks replaced
+            by ``HIDDEN_CARD`` placeholders, ``rng_seed`` zeroed).
+        hands: ``{player_id: {old_private_list: [card_id, ...]}}`` for players other than the
+            viewer. Every one of ``_HIDDEN_HANDS`` must be given with exactly the size recorded
+            in that player's ``hidden_card_counts``.
+        decks: ``{deck_name: [card_id, ...]}``; deck names are the state field names
+            (``action_card_deck``, ``secret_objective_deck``, ``agenda_deck``, ``relic_deck``,
+            ``stage1_deck``, ``stage2_deck``) and ``exploration_deck:<trait>`` for exploration
+            piles. Each list fills the placeholders of that deck in order.
+        rng_seed: New engine seed (the projection zeroes it).
+
+    Raises:
+        ValueError: unknown player/deck, a hand that is not hidden, a count mismatch, a
+            placeholder or an empty id among the sampled cards.
+    """
+    state = projected.clone()
+
+    for player_id, player_hands in hands.items():
+        player = state.players.get(player_id)
+        if player is None:
+            raise ValueError(f"fill_hidden: unknown player {player_id!r}.")
+        counts = player.hidden_card_counts
+        if not counts:
+            raise ValueError(f"fill_hidden: {player_id!r} has no hidden hands to fill.")
+        private = player.private
+        unknown = set(player_hands) - set(_HIDDEN_HANDS)
+        if unknown:
+            raise ValueError(f"fill_hidden: {sorted(unknown)} is not a hidden hand.")
+        missing = set(_HIDDEN_HANDS) - set(player_hands)
+        if missing:
+            raise ValueError(f"fill_hidden: {player_id!r} misses hands {sorted(missing)}.")
+        for field in _HIDDEN_HANDS:
+            cards = player_hands[field]
+            if getattr(private, field):
+                raise ValueError(f"fill_hidden: hand {field!r} of {player_id!r} is not hidden.")
+            if len(cards) != counts.get(field, 0):
+                raise ValueError(
+                    f"fill_hidden: {player_id!r} got {len(cards)} {field} "
+                    f"for a hand of {counts.get(field, 0)}."
+                )
+            if any(not card or card == HIDDEN_CARD for card in cards):
+                raise ValueError(f"fill_hidden: {field!r} of {player_id!r} has a bad card id.")
+            setattr(private, field, list(cards))
+
+    decks_left: dict[str, Sequence[str]] = dict(decks)
+    for name in _HIDDEN_DECKS:
+        drawn = decks_left.pop(name, None)
+        if drawn is not None:
+            current = getattr(state.decks, name)
+            setattr(state.decks, name, _with_hidden(current, drawn, name))
+    for name in _HIDDEN_OBJECTIVE_DECKS:
+        drawn = decks_left.pop(name, None)
+        if drawn is not None:
+            current = getattr(state.objectives, name)
+            setattr(state.objectives, name, _with_hidden(current, drawn, name))
+    piles: dict[str, list[str]] = dict(state.decks.exploration_deck)
+    filled_piles = False
+    for name in list(decks_left):
+        if not name.startswith(_EXPLORATION_PREFIX):
+            continue
+        trait = name[len(_EXPLORATION_PREFIX) :]
+        if trait not in piles:
+            raise ValueError(f"fill_hidden: unknown exploration deck {trait!r}.")
+        piles[trait] = _with_hidden(piles[trait], decks_left.pop(name), name)
+        filled_piles = True
+    if decks_left:
+        raise ValueError(f"fill_hidden: unknown decks {sorted(decks_left)}.")
+    if filled_piles:
+        for field in ("exploration_deck",):
+            setattr(state.decks, field, piles)
+
+    state.rng_seed = rng_seed
+    return state

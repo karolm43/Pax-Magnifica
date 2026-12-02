@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from src.core.event_store import EventStore
-from src.core.game_state import GameState, Phase, PlayerState, SystemState
+from src.core.game_state import AskRecord, GameState, Phase, PlayerState, SystemState
 
 # --- GameState -----------------------------------------------------------
 
@@ -28,10 +28,13 @@ def test_gamestate_json_roundtrip() -> None:
                 planet_owners={"mr": "p1"},
             )
         },
+        # The round-scoped request record (RULES.md 65.9) survives the round trip too.
+        asks=[AskRecord(actor="p1", kind="table_open", round=3, target="p2", subject="p2")],
     )
     restored = GameState.model_validate_json(state.model_dump_json())
     assert restored == state
     assert restored.players["p1"].victory_points == 4
+    assert restored.asks[0].kind == "table_open"
 
 
 def test_gamestate_clone_is_independent() -> None:

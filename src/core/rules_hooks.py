@@ -1293,42 +1293,136 @@ def laws_blank(state: GameState) -> bool:
     return any(e.data.get(LAWS_BLANK_FLAG) for e in state.active_effects)
 
 
-# --- Memoization of the hook hot path (H10) ---------------------------------
+# --- Memoization of the hook hot path (H10, T-0017) --------------------------
+#
+# ``owned_sources`` and ``hooks_at`` are the dominant cost of listing a player's moves and of
+# ``build_web_data`` (``space_cannon.coverage`` calls them thousands of times per build). They
+# are pure functions of ``(state, player)`` ONLY while the state is not mutated, and the engine
+# mutates ``GameState`` in place between calls (``state.decks.agenda_laws = …``). A cache keyed
+# by ``id(state)`` alone is therefore unsafe: a temporary copy (``s.model_copy(...)`` in
+# ``legal_tactical._targets``, a dry run of a component) is freed, the NEXT copy gets the same
+# id, and a stale hit silently answers with another state's hooks - a wrong move list nobody
+# notices.
+#
+# ``memoize_hooks(state, ...)`` opens a scope that is safe BY CONSTRUCTION:
+#
+# * only states explicitly declared READ-ONLY are cached; every other state inside the scope
+#   (a clone, a dry-run copy, a projection of something not declared) is computed fresh;
+# * the scope keeps a STRONG reference to EVERY registered object - declared states and the
+#   copies registered with ``share_hooks`` alike - and every lookup checks object IDENTITY
+#   (``entry.object is state``), so a freed copy whose address is reused can never inherit the
+#   hooks of the state it was copied from. Two independent belts on the same gun: the strong
+#   reference alone already makes an id unique, the identity check also survives a future change
+#   that drops the reference;
+# * ``share_hooks(copy, declared)`` registers a copy that differs ONLY in fields
+#   ``owned_sources``/``hooks_at`` do not read. The cached value is the list of hooks; every
+#   hook is still CALLED with the copy itself, so hook results follow the copy;
+# * ``hooks_at`` hands out a COPY of the cached list, so no caller can corrupt the cache.
+#
+# Outside the scope there is no caching at all.
 
-# ``owned_sources`` and ``hooks_at`` are the dominant cost of ``build_web_data``
-# (``space_cannon.coverage`` calls them thousands of times per build). They are pure
-# functions of ``(state, player)`` ONLY while the state is not mutated. A GLOBAL cache keyed
-# by ``id(state)`` is unsafe: the engine mutates ``GameState`` in place between calls
-# (``state.decks.agenda_laws = …``, ``player.technologies = …``), so a cached result would go
-# stale. Instead ``memoize_hooks`` opens a scoped cache (a ContextVar) for exactly one
-# read-only build (``build_web_data``): inside it the projected state is immutable, so
-# ``id(state)`` is a safe key and the thousands of calls collapse. Outside the scope there is
-# no caching at all.
-_hook_memo: ContextVar[dict[tuple[object, ...], object] | None] = ContextVar(
-    "hook_memo", default=None
-)
+
+class _HookMemo:
+    """One memo scope: every registered object (strong refs) and their cached hook answers."""
+
+    __slots__ = ("_values", "_registered")
+
+    def __init__(self) -> None:
+        # key -> (owning state, value); the state keeps ``id(state)`` unique (see above).
+        self._values: dict[tuple[object, ...], tuple[GameState, object]] = {}
+        # id(object) -> (object, the declared state it answers for). The tuple holds the object
+        # ITSELF, so its id cannot be reused while the scope is open - a shared copy stays alive
+        # just like a declared state does.
+        self._registered: dict[int, tuple[GameState, GameState]] = {}
+
+    def declare(self, state: GameState) -> None:
+        """Registers ``state`` as read-only for the rest of the scope."""
+        self._registered[id(state)] = (state, state)
+
+    def share(self, state: GameState, canonical: GameState) -> bool:
+        """Makes ``state`` reuse ``canonical``'s entries; ``False`` = nothing declared."""
+        entry = self._registered.get(id(canonical))
+        if entry is None or entry[0] is not canonical:
+            return False
+        self._registered[id(state)] = (state, entry[1])
+        return True
+
+    def owner(self, state: GameState) -> GameState | None:
+        """The declared state ``state`` answers for, ``None`` when it must be computed fresh."""
+        entry = self._registered.get(id(state))
+        if entry is None or entry[0] is not state:  # identity, never the bare id
+            return None
+        return entry[1]
+
+    def get(self, key: tuple[object, ...], owner: GameState) -> object | None:
+        entry = self._values.get(key)
+        if entry is None or entry[0] is not owner:
+            return None
+        return entry[1]
+
+    def put(self, key: tuple[object, ...], owner: GameState, value: object) -> None:
+        self._values[key] = (owner, value)
+
+    def __contains__(self, key: object) -> bool:
+        """Whether ``key`` has a cached answer (diagnostics and tests)."""
+        return key in self._values
+
+    def __iter__(self) -> Iterator[tuple[object, ...]]:
+        """The cached keys, in insertion order (diagnostics and tests)."""
+        return iter(self._values)
+
+
+_hook_memo: ContextVar[_HookMemo | None] = ContextVar("hook_memo", default=None)
 
 
 @contextmanager
-def memoize_hooks() -> Iterator[None]:
-    """Opens a per-build memo scope for ``owned_sources``/``hooks_at`` (see ``_hook_memo``)."""
-    token = _hook_memo.set({})
+def memoize_hooks(*states: GameState) -> Iterator[None]:
+    """Opens a memo scope for ``owned_sources``/``hooks_at`` of the given READ-ONLY states.
+
+    ``memoize_hooks(state)`` caches only ``state`` (plus copies registered with
+    :func:`share_hooks`); a state that is not declared is always computed fresh, so an in-place
+    mutation or a temporary copy can never be answered from a stale entry (see ``_HookMemo``).
+    """
+    scope = _HookMemo()
+    for state in states:
+        scope.declare(state)
+    token = _hook_memo.set(scope)
     try:
         yield
     finally:
         _hook_memo.reset(token)
 
 
-def _memo_get(key: tuple[object, ...]) -> object | None:
-    """Returns the scoped cache entry for ``key`` (``None`` = not cached / no scope)."""
-    memo = _hook_memo.get()
-    return None if memo is None else memo.get(key)
+def share_hooks(state: GameState, canonical: GameState) -> bool:
+    """Lets ``state`` reuse the cached hook lists of the declared read-only ``canonical``.
+
+    For a copy that differs ONLY in fields ``owned_sources``/``hooks_at`` do not read (hidden
+    hands, the active system, action flags) - e.g. the visibility projection of the state a
+    build declared. The cached value is the LIST of hooks; each hook function is still called
+    with ``state``, so its result reflects the copy. Returns ``False`` outside a scope or when
+    ``canonical`` was not declared (nothing is cached then).
+    """
+    scope = _hook_memo.get()
+    return False if scope is None else scope.share(state, canonical)
 
 
-def _memo_put(key: tuple[object, ...], value: object) -> None:
-    memo = _hook_memo.get()
-    if memo is not None:
-        memo[key] = value
+def _memo_key(
+    kind: str, state: GameState, player_id: str, point: str = ""
+) -> tuple[_HookMemo, GameState, tuple[object, ...]] | None:
+    """``(scope, owner, cache key)`` for this read, ``None`` = compute fresh (not declared).
+
+    The key keeps the historic ``("s"|"h", id(state), player, [point])`` shape, with the id of
+    the DECLARED state the object answers for - unique while the scope holds it.
+    """
+    scope = _hook_memo.get()
+    if scope is None:
+        return None
+    owner = scope.owner(state)
+    if owner is None:
+        return None
+    if kind == "s":
+        return scope, owner, ("s", id(owner), player_id)
+    return scope, owner, ("h", id(owner), player_id, point)
 
 
 def owned_sources(state: GameState, player_id: str) -> frozenset[HookSource]:
@@ -1343,12 +1437,15 @@ def owned_sources(state: GameState, player_id: str) -> frozenset[HookSource]:
     (RULES.md 43.4), żeby pytanie nie zdradzało ręki. Liderzy i przełom wymagają
     ``bind_registry`` (dane statyczne); bez niego są pomijani.
     """
-    key = ("s", id(state), player_id)
-    cached = _memo_get(key)
+    resolved = _memo_key("s", state, player_id)
+    if resolved is None:
+        return _owned_sources_uncached(state, player_id)
+    scope, owner, key = resolved
+    cached = scope.get(key, owner)
     if cached is not None:
         return cast("frozenset[HookSource]", cached)
-    result = _owned_sources_uncached(state, player_id)
-    _memo_put(key, result)
+    result = _owned_sources_uncached(owner, player_id)  # the declared state, never the copy
+    scope.put(key, owner, result)
     return result
 
 
@@ -1390,14 +1487,22 @@ def _owned_sources_uncached(state: GameState, player_id: str) -> frozenset[HookS
 
 
 def hooks_at(point: str, state: GameState, player_id: str) -> list[Hook]:
-    """Hooki punktu ``point`` należące do gracza, w deterministycznej kolejności."""
-    key = ("h", id(state), player_id, point)
-    cached = _memo_get(key)
+    """Hooki punktu ``point`` należące do gracza, w deterministycznej kolejności.
+
+    The returned list is a FRESH copy inside a memo scope: the cache holds one list per
+    ``(state, player, point)`` and a caller that sorts or truncates it must not corrupt the
+    answer for every later caller (T-0017).
+    """
+    resolved = _memo_key("h", state, player_id, point)
+    if resolved is None:
+        return _hooks_at_uncached(point, state, player_id)
+    scope, owner, key = resolved
+    cached = scope.get(key, owner)
     if cached is not None:
-        return cast("list[Hook]", cached)
-    result = _hooks_at_uncached(point, state, player_id)
-    _memo_put(key, result)
-    return result
+        return list(cast("list[Hook]", cached))
+    result = _hooks_at_uncached(point, owner, player_id)
+    scope.put(key, owner, result)
+    return list(result)
 
 
 def _hooks_at_uncached(point: str, state: GameState, player_id: str) -> list[Hook]:

@@ -1,6 +1,8 @@
 # AI Bot — Engine Audit & Work Plan (Short Branches)
 
-Status (2026-11-16): B0, B1, B3 done, B2 — core; rest is PLAN. Stage 3 of the project (`docs/README.md` §1).
+Status (2026-12-02): B0–B4 done (compute, simulation, arena), algorithms `first` / `random` /
+`greedy` registered; B5 generator plays full arena games, residual gaps in T-0013/T-0014. Rest is PLAN.
+Stage 3 of the project (`docs/README.md` §1).
 Bot design rules: `docs/rules/R65.md`. Claude instructions: `src/engine/CLAUDE.md`.
 Layer vision (strategic / operational / tactical / diplomacy): `docs/archive/specyfikacja_techniczna_i_architektura_systemu.md` §4.
 This file is LIVING: after every bot block, update the tables in §2 and §5.
@@ -133,10 +135,10 @@ parallel work on the engine.
 |---|---|---|
 | ✅ `bot/b0-fundament` | This plan, `src/engine/CLAUDE.md`, `docs/rules/R65.md`, `ARCHITEKTURA_KODU.md` (`ai/`→`engine/`), `docs/README.md` index. | Docs consistent; zero code. |
 | ✅ `bot/b1-katalog-akcji` | `Action` + `apply` for "don't stall the game" decisions: secret objective, Custodians/objective reveal, strategy card pick, pass / end turn, pass in window, decline "may", skip secondary, assign hits, agenda vote, status steps, hand limit discard. `legal_actions` for those reasons. | Catalog ↔ HTTP parity test for every action; guard "engine does not import api". **Result:** 3 scenarios (6 bots; 6 bots + agenda; 4 "humans" + agenda) play 2 full rounds without stalling, 0 HTTP divergences, 0 rejections of first candidate; same start + seed = same match. Uncovered (`NOT_YET_COVERED` list in `tests/engine/test_actions_parity.py`): `battle_assign`, `held_pass`, `held_release`, `offer_decline` → B5. |
-| 🟡 `bot/b2-obliczenia` (core on `main` 2026-11-16) | `engine/compute`: `DecisionRequest/Result`, `Algorithm`, `Executor` inline + process, deadline and anytime result, `state_seq` invalidation, registry from `engine_config.json`, "default" algorithm (safe move). `engine/bench.py`. | Same request inline and in process → same decision; timeout → default move; server stays responsive during compute. |
+| ✅ `bot/b2-obliczenia` (T-0007) | `engine/compute`: `DecisionRequest/Result`, `Algorithm`, `Executor` inline + process, deadline and anytime result, `state_seq` invalidation, registry from `engine_config.json`, "default" algorithm (safe move); `engine/simulate`: private `Table` + fair `determinize`. | Same request inline and in process → same decision; timeout → default move; server stays responsive during compute. Done (tests `test_compute.py`, `test_simulate.py`; `bench.py` still open). |
 | ✅ `bot/b3-runner` (on `main` 2026-11-16) | `api/bot_runner.py`: post-commit trigger, per-game queue, delay from settings (admin fast = 0), `bot:*` labels, Activity, discarding results after human Undo. | 1 human + 5 bots game completes full rounds without stalling (API test). |
-| ⬜ `bot/b4-arena` | `python -m src.engine.arena`: headless games, algorithm tournaments on shared seeds, report (wins, VP, time/move). Smoke in `tests/engine/`. | Seeded arena deterministic (inline mode); 422 on a legal move ends the game with a report. |
-| ⬜ `bot/b5-legalne-ruchy` | Tactical action generators (activation, movement, production, invasion), running combat (roll, AFB, retreat), secondary with choice, research, component actions, action cards; claiming action/agenda-phase objectives (`objective_events.claimable` → `POST /objectives/claim`, RULES.md 41.5 — no longer auto-scored since 2026-11-30); missing enumerators in `core/`; scenarios covering `NOT_YET_COVERED`. | Random bot plays 10 rounds in arena without 422. |
+| ✅ `bot/b4-arena` (T-0010) | `python -m src.arena`: headless games, balanced seating, algorithm tournaments on shared seeds, report (wins, VP, time/decision, pairwise), failure files and replay. | Seeded arena deterministic (inline mode); 422 on a legal move ends the game with a report. Done: 12 matches, 0 invalid (T-0012 run below). |
+| 🟡 `bot/b5-legalne-ruchy` (T-0008/0009/0017, gaps T-0013/T-0014) | Tactical action generators (activation, movement, production, invasion), running combat (roll, AFB, retreat), secondary with choice, research, component actions, action cards; claiming action/agenda-phase objectives (`objective_events.claimable` → `POST /objectives/claim`, RULES.md 41.5 — no longer auto-scored since 2026-11-30); missing enumerators in `core/`; scenarios covering `NOT_YET_COVERED`. | Random bot plays 10 rounds in arena without 422. |
 | ⬜ `bot/b6-szybki-stan` | `engine/fast`: fast representation and step simulator needed by algorithms (combat first); parity test with `core/`; decision on Numba/acceleration after measurement. | Target performance from benchmark (e.g. combat sims/s) recorded in this plan; 100% parity on random sample. |
 | ⬜ `bot/alg-*` | Each algorithm from §3 separately: module + tests + config + arena result against previous bot version. | Algorithm wins (or doesn't lose) in arena vs version without it; fits within budget. |
 | ⬜ `bot/b10-dyplomacja-core` | Move `bot_accepts`, `_bot_choice`, and random bot secret objective (`begin_setup`) from `core/` to `engine/` (core asks, engine answers). Bots accepting / committing to binding `deal_terms` (RULES.md 47.7) — deferred here by user decision 2026-11-30; until then `bot_accepts` rejects any table where the bot must perform a term. | `core/` contains no bot decisions. |
@@ -158,3 +160,48 @@ Made 2026-11-16 (details in `docs/rules/R65.md` 65.7):
 6. Bot takeover for absent human — at the end of development.
 
 Open: OR-Tools / Numba dependencies (§3, notes 2–3) — decide on the algorithm branch after measurement.
+
+---
+
+## 7. Arena results
+
+### 2026-12-02 — `greedy` (T-0012)
+
+The first "thinking" algorithm: one-step lookahead with a short own continuation
+(`src/engine/algorithms/greedy.py`, evaluation in `src/engine/evaluate.py`, weights in
+`assets/config/engine_config.json` -> `bot.algorithm_params.greedy`). All weights are
+⚠️ ASSUMPTION design values; the numbers are not TI4 rules.
+
+Command (exactly the ticket's QA command; default `--max-rounds 10`, default jobs = cores − 1):
+
+```bash
+uv run python -m src.arena --bots greedy,random,first --games 4 --players 3 --seed 1
+```
+
+Seeds 1–4, 3 players, 12 matches (1 line-up × 3 seat rotations × 4 base seeds), 12 ended by
+victory (8–9 rounds), **0 invalid matches**, 0 fallbacks, 0 algorithm errors. Wall time ~6.6 min
+on 11 jobs.
+
+| contestant | seats | wins | win% | avg VP | rank | decisions | avg ms | p95 ms | max ms |
+|---|---|---|---|---|---|---|---|---|---|
+| greedy | 12 | 12.0 | 100.0% | **8.08** | 1.00 | 4944 | 494 | 2344 | 21426 |
+| random | 12 | 0.0 | 0.0% | 2.17 | 2.50 | 4527 | 0 | 0 | 8 |
+| first | 12 | 0.0 | 0.0% | 2.50 | 2.50 | 2940 | 0 | 0 | 18 |
+
+Pairwise: greedy over random 12/12 seat pairs, greedy over first 12/12, random over first 6/12.
+The top two intervals do not overlap. Factions were random per base seed (one per family).
+
+Notes:
+- `greedy` is clearly ahead of both baselines on VP, as the ticket requires. The numbers are the
+  raw run; nothing in the arena or the generator was tuned.
+- Decision time is the arena's worst case (iteration budget 200, no deadline). The live runner's
+  budget is 2 s / 10 s (R65.7): `budget.expired` checks the soft deadline (85% of the hard one)
+  before each candidate and stops the loop, and greedy returns its best order so far - NOT a
+  fallback. Practical consequence: in a live game a heavy decision compares fewer candidates, so
+  the generator's order decides what was looked at and a valuable move late in the list may stay
+  untried. That is the honest scope of a one-step reference; B6/T-0017 speed work follows.
+- A candidate's value is the mean over the complete determinized samples it was accepted in
+  (a lucky sample must not win); `samples` is 1 here, so this run is unchanged.
+- The two reported "algorithm problems" in the run belong to `random`
+  (`tactical_produce` rejected while a strategy primary was unresolved), not to `greedy`; they
+  are pre-existing generator gaps (T-0013/T-0014). They did not make any match invalid.

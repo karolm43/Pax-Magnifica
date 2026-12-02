@@ -194,6 +194,26 @@ class PendingOffer(BaseModel):
     mandatory: bool = False
 
 
+class AskRecord(BaseModel):
+    """A request one seat made of another in this round (RULES.md 65.9, ``core.asks``).
+
+    PUBLIC and round-scoped: it exists so the BOT GENERATOR can ask the same thing at most once
+    per round (a table with a partner, a boost from an owner, a free window use that asks another
+    player to decide). ``kind`` names the request family (``table_open`` / ``boost_request`` /
+    ``faction_component_play``), ``target`` is the seat that was asked, and ``subject`` is what
+    was asked for (the partner / boost id / component key). People's requests are recorded the
+    same way, but no rule ever reads the record: it limits only what the generator offers.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    actor: str  # the seat that asked
+    kind: str
+    round: int
+    target: str = ""
+    subject: str = ""
+
+
 class StatusStep(StrEnum):
     """Krok fazy statusu, na którym aktualnie stoi gra (R_status_phase).
 
@@ -626,6 +646,10 @@ class PlayerState(BaseModel):
     difficulty: str | None = None
     # Osobowość (styl gry) bota — tylko dla ``BOT``, dla ``HUMAN`` None. Pole JAWNE.
     personality: str | None = None
+    # Seat autonomy (RULES.md 65.9): the engine asks this BOT seat instead of deciding for it
+    # (starting secret objective, reactions, trades, boosts, epilogue vote). ``False`` = today's
+    # passive bot. Only ``BOT`` seats may have it; ``HUMAN`` seats never. Pole JAWNE.
+    bot_autonomy: bool = False
     faction: str | None = None
     color: str | None = None
     # Pozycja ``RPP`` slotu domowego gracza (gdzie stoi jego kafelek domowy).
@@ -1642,6 +1666,10 @@ class GameState(BaseModel):
     agenda_placement: AgendaPlacement | None = None
     # Stoły transakcji (RULES.md 47.1b) — najwyżej jeden na parę graczy.
     transaction_tables: list[TransactionTable] = Field(default_factory=list)
+    # Requests one seat made of another this round (RULES.md 65.9, ``core.asks``): public and
+    # read ONLY by the bot generator (a request repeated by a bot seat is asked at most once a
+    # round). Written by the central places that make such a request; rules never read it.
+    asks: list[AskRecord] = Field(default_factory=list)
     # Umowy Trade czekające na uzupełnienie commodities wskazanego: {gracz: umowa} (RULES.md 47.4).
     trade_deals: dict[str, TradeDeal] = Field(default_factory=dict)
     last_action_discard: ActionDiscardTrace | None = None

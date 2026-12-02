@@ -34,6 +34,7 @@ from typing import Any
 from src.core import (
     ability_notes,
     active_effects,
+    asks,
     cooperative,
     offer_inputs,
     reaction_prefs,
@@ -292,6 +293,14 @@ def _new_offer(
 ) -> PendingOffer:
     """Nowa oferta: ``pid`` = właściciel źródła, ``decider`` = kto odpowiada (domyślnie on)."""
     who = decider or pid
+    if who != pid:
+        # A request that only asks ANOTHER player to decide (Slumberstate Computing): record it
+        # for this round so the bot generator does not repeat the same ask for ever
+        # (RULES.md 65.9). Rules never read the record; a person may ask again.
+        asks.record(
+            state, pid, asks.FACTION_COMPONENT, target=who,
+            subject=rules_hooks.hook_component_key(hook) or "",
+        )
     return PendingOffer(
         id=active_effects.next_id(state, "of"),
         player_id=who,

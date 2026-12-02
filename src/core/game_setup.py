@@ -19,6 +19,7 @@ from __future__ import annotations
 import random
 
 from src.core import (
+    bot_seat,
     objectives,
     planet_stats,
     promissory_notes,
@@ -31,7 +32,6 @@ from src.core.components import ComponentCategory
 from src.core.dice import next_rng
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
-    ControlType,
     GameState,
     SetupStage,
     SetupState,
@@ -143,12 +143,13 @@ def begin_setup(
     new_state = objectives.setup_objectives(state, registry, chooser, interactive=True)
     new_state = deal_promissory_notes(new_state, registry)
     new_state.setup = SetupState()
-    # Boty nie czekają na człowieka — wybierają losowo od razu.
+    # Passive bots do not wait for a person - they pick at random at once. An autonomous bot
+    # seat is asked like a person (RULES.md 65.9) and stays in ``pending_choosers``.
     for player_id in list(new_state.seating_order):
         player = new_state.players.get(player_id)
         if (
-            player is not None
-            and player.control_type is ControlType.BOT
+            bot_seat.engine_decides(player)
+            and player is not None
             and player.private.secret_candidates
         ):
             _apply_secret_choice(

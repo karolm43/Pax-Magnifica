@@ -274,6 +274,12 @@ def _build_web_data_uncached(
         else:
             projected = state
 
+    # The projection (or any state-level copy below) differs from the declared full state only
+    # in REDACTED hidden hands, which no hook SOURCE reads: it shares the memoized hook lists.
+    # Hook functions are still called with the projection itself, so nothing hidden leaks into
+    # a hook result (T-0017).
+    rules_hooks.share_hooks(projected, state)
+
     # Jedna mapa klucz-tożsamości dla CAŁEGO dokumentu (jednostki, planety, heksy,
     # playerData). Spójny klucz eliminuje desync panel↔mapa (Bug 1/2).
     entity_keys = _entity_key_map(projected)
@@ -357,9 +363,10 @@ def build_web_data(
     The build is a READ-ONLY serialization over an immutable projected state, so the hook
     hot path (``owned_sources``/``hooks_at``, dominated by ``space_cannon.coverage``) is
     memoized for the duration of this single call via ``rules_hooks.memoize_hooks`` — safe
-    here, unlike normal rules evaluation where ``GameState`` is mutated in place (H10).
+    here, unlike normal rules evaluation where ``GameState`` is mutated in place (H10). The
+    scope caches only the state it DECLARES read-only (never an arbitrary clone, T-0017).
     """
-    with rules_hooks.memoize_hooks():
+    with rules_hooks.memoize_hooks(state):
         return _build_web_data_uncached(
             grid,
             registry,

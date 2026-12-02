@@ -19,6 +19,7 @@ from src.core import (
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, Phase, PlayerState, SystemState
 from src.core.hex_grid import HexGrid
+from src.core.hooks.technologies_actions import sling_relay_grant
 from src.core.registry import StaticDataRegistry
 from tests.rulings import ruling
 from tests.test_technology import _specialty_planet
@@ -147,6 +148,60 @@ def test_sling_relay_wyczerpana_karta_nie_dziala() -> None:
     state.players["p1"].exhausted_technologies = ["sr"]
     with pytest.raises(ValueError, match="not ready"):
         component_action.play_component_action(state, "p1", "sr", params={"system": "101"})
+
+
+def test_sling_relay_bez_pieniedzy_nie_oferuje_zadnego_systemu(
+    registry: StaticDataRegistry,
+) -> None:
+    """0 TG i same planety bez zasobów: obowiązkowego grantu nie da się domknąć (T-0014).
+
+    System, w którym nie da się wyprodukować ŻADNEGO statku, nie jest ofertą — bez ofert karta
+    nie ma legalnej odpowiedzi i jest niegrywalna (brak ślepej uliczki).
+    """
+    state = _dock_state(["sr"])
+    state.players["p1"].trade_goods = 0
+    assert production.available_budget(state, registry, "p1") == 0
+    assert production.producible_ships(
+        state, registry, "p1", sling_relay_grant("p1", "101")
+    ) == []
+    info = technology_abilities.form(state, registry, "p1", "sr")
+    assert info["inputs"][0]["options"] == []
+    from src.core import offer_inputs
+
+    assert not offer_inputs.has_legal_answer(info["inputs"])
+    with pytest.raises(ValueError, match="valid option"):
+        component_action.play_component_action(state, "p1", "sr", params={"system": "101"})
+    assert state.production_grant is None  # stan wejściowy nietknięty
+    assert "sr" not in state.players["p1"].exhausted_technologies
+    # Jeden opłacalny statek wystarcza: system wraca do oferty (normalne użycie bez zmian).
+    state.players["p1"].trade_goods = 1
+    info = technology_abilities.form(state, registry, "p1", "sr")
+    assert [o["value"] for o in info["inputs"][0]["options"]] == ["101"]
+    assert "fighter" in production.producible_ships(
+        state, registry, "p1", sling_relay_grant("p1", "101")
+    )
+
+
+def test_producible_ships_wymaga_statku_w_rezerwie_lub_na_planszy(
+    registry: StaticDataRegistry,
+) -> None:
+    """Pusta rezerwa bez jednostki do zdjęcia z planszy = nie da się wyprodukować (T-0014).
+
+    Guard liczy rezerwę przez ``board_reinforcements.can_place`` (jednostka zdjęta z systemu
+    bez żetonu dowodzenia się liczy), a nie własną kopią reguły.
+    """
+    state = _dock_state(["sr"])
+    state.players["p1"].trade_goods = 8
+    state.systems["102"] = SystemState(
+        position="102", system_id="22", space_units={"p1": {"flagship": 1}}
+    )
+    assert production.reinforcements_left(state, "p1", "flagship") == 0
+    grant = sling_relay_grant("p1", "101")
+    grant = grant.model_copy(update={"allowed_types": ["flagship"]})
+    assert production.producible_ships(state, registry, "p1", grant) == ["flagship"]
+    # Ten sam system z żetonem gracza: nie wolno zdjąć z niego statku, więc nic nie zostaje.
+    state.systems["102"].command_tokens.append("p1")
+    assert production.producible_ships(state, registry, "p1", grant) == []
 
 
 # --- Psychoarchaeology ---

@@ -22,6 +22,7 @@ import os
 import time
 import zlib
 from collections.abc import Awaitable, Callable, MutableMapping
+from dataclasses import dataclass, field
 from typing import Any
 
 from fastapi import FastAPI
@@ -32,9 +33,11 @@ from src.api.context import AppContext
 from src.api.seats import SEAT_TOKEN_HEADER
 from src.core.actor import describe_wait_reasons, format_wait_reasons
 from src.core.game_state import ControlType, GameState
+from src.core.hex_grid import HexGrid
 from src.core.models import BotConfig
 from src.engine.actions import Action, EngineContext
-from src.engine.compute import DecisionRequest, Executor
+from src.engine.compute import DecisionRequest, Executor, algorithm_names
+from src.engine.contestants import parse_contestant
 from src.engine.legal import legal_actions
 from src.engine.observation import observe
 
@@ -44,6 +47,82 @@ Sleep = Callable[[float], Awaitable[None]]
 
 # Bot actions that throw combat dice: paced per round (``BotConfig.combat_round_gap_s``).
 _COMBAT_ROLL_KINDS = frozenset({"battle_roll", "battle_afb"})
+_REACTION_PASS_KINDS = frozenset({"reaction_pause_pass"})
+
+
+class BotChoiceError(ValueError):
+    """A ``--bot`` value the server cannot start with (the message lists what is available)."""
+
+
+@dataclass(frozen=True)
+class BotOverride:
+    """The algorithm chosen on the command line: every bot seat, in a worker process.
+
+    It is an overlay on ``BotConfig`` (``assets/config/engine_config.json``), applied in
+    memory: the file is never written (a person tries an algorithm for one session).
+    """
+
+    algorithm: str
+    params: dict[str, Any] = field(default_factory=dict)
+    autonomy: bool | None = None
+
+    def apply(self, config: BotConfig) -> BotConfig:
+        """``config`` with this algorithm for EVERY difficulty (``--bot greedy``).
+
+        The parameters are merged over the algorithm's ``algorithm_params`` (a key given on
+        the command line wins) and the executor becomes ``process``: an inline algorithm
+        freezes the whole server while it thinks. ``autonomy`` stays as configured unless
+        the flag set it.
+        """
+        merged = {**config.algorithm_params.get(self.algorithm, {}), **self.params}
+        params = {**config.algorithm_params, self.algorithm: merged}
+        return config.model_copy(
+            update={
+                "default_algorithm": self.algorithm,
+                "algorithm_by_difficulty": {
+                    difficulty: self.algorithm
+                    for difficulty in config.algorithm_by_difficulty
+                },
+                "algorithm_params": params,
+                "executor": "process",
+                "autonomy": config.autonomy if self.autonomy is None else self.autonomy,
+            }
+        )
+
+
+def bot_override_from_cli(text: str, *, autonomy: bool | None = None) -> BotOverride:
+    """Parses the server's ``--bot NAME[:key=value,...]``; a bad name lists what can be used.
+
+    The message carries the registered algorithms and the import errors of broken algorithm
+    files, so a typo and a file that failed to import are told apart without a debugger.
+    """
+    try:
+        contestant = parse_contestant(text)
+    except ValueError as exc:
+        raise BotChoiceError(str(exc)) from exc
+    from src.engine import algorithms
+
+    registered = algorithm_names()
+    errors = algorithms.import_errors()
+    if contestant.algorithm not in registered:
+        choices = ", ".join(sorted(registered)) or "none"
+        details = ""
+        if contestant.algorithm in errors:
+            details = f" It failed to import: {errors[contestant.algorithm]}."
+        elif errors:
+            broken = "; ".join(
+                f"{name} ({error})" for name, error in sorted(errors.items())
+            )
+            details = f" Broken algorithm files: {broken}."
+        raise BotChoiceError(
+            f"Unknown bot algorithm {contestant.algorithm!r}; registered: {choices}.{details}"
+        )
+    return BotOverride(contestant.algorithm, dict(contestant.params), autonomy)
+
+
+def _is_reaction_pass(action: Action | None) -> bool:
+    """Does this move only pass the protective reaction pause (no "for the eye" delay)?"""
+    return action is not None and action.kind in _REACTION_PASS_KINDS
 
 
 def combat_roll_mark(state: GameState) -> tuple[str, str, int, bool] | None:
@@ -119,10 +198,15 @@ class BotRunner:
         # The combat round of the last bot combat roll and when it was posted (pacing).
         self._last_roll: tuple[tuple[str, str, int, bool], float] | None = None
         workers = config.workers or max(1, (os.cpu_count() or 2) - 1)
-        self.executor = Executor(config.executor, workers=workers)
+        # The registry is refreshed in ``step`` (the current game's one, variants included);
+        # the clock is injected - ``engine/`` never reads the time itself (RULES.md 65.5).
+        self.executor = Executor(
+            config.executor, workers=workers, registry=ctx.registry, clock=time.monotonic
+        )
         self._loop: asyncio.AbstractEventLoop | None = None
         self._wake: asyncio.Event | None = None
         self._task: asyncio.Task[None] | None = None
+        self._warm_task: asyncio.Task[None] | None = None
         # (state_seq, bot) z odrzuconymi wszystkimi kandydatami - nie próbujemy w kółko.
         self._stuck: set[tuple[int | None, str]] = set()
         # state_seq of the last reported stall (one warning per stuck state, not one per tick).
@@ -141,6 +225,9 @@ class BotRunner:
         self._wake = asyncio.Event()
         self._wake.set()  # partia wznowiona z zapisu może czekać na bota
         self._task = asyncio.create_task(self._run(), name="bot-runner")
+        # The worker process starts NOW, in the background, so the first decision does not pay
+        # for the process and registry start (1.3 s with ``greedy``, RULES.md 65.4).
+        self._warm_task = asyncio.create_task(self.executor.warm(), name="bot-warm")
 
     async def stop(self) -> None:
         if self._task is not None:
@@ -148,6 +235,11 @@ class BotRunner:
             with contextlib.suppress(asyncio.CancelledError):
                 await self._task
             self._task = None
+        if self._warm_task is not None:
+            self._warm_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._warm_task
+            self._warm_task = None
         self.executor.close()
 
     async def _run(self) -> None:
@@ -175,6 +267,7 @@ class BotRunner:
         ectx = EngineContext(
             registry=self.ctx.registry, grid=self.ctx.current_grid, now=service.now()
         )
+        self.executor.registry = ectx.registry  # the CURRENT game's registry (variants)
         for pid in bots:
             if (seq, pid) in self._stuck:
                 continue
@@ -182,20 +275,24 @@ class BotRunner:
             legal = legal_actions(obs, ectx)
             if not legal:
                 continue
-            request = self._request(state, obs, legal, pid, seq)
+            request = self._request(state, obs, legal, pid, seq, ectx.grid)
             result = await self.executor.run_async(request)
             if result.fallback:
                 log.warning(
-                    "Bot %s: decision timed out or failed, using the default move; %s",
-                    pid, self._waits(),
+                    "Bot %s: decision timed out or failed (%s), using the default move; %s",
+                    pid, result.error or "no error text", self._waits(),
                 )
-            if self.config.move_delay_s > 0:
+            moves = result.moves(legal)
+            first = moves[0] if moves else None
+            # Passing a reaction window is not a move to watch: a table of autonomous bots would
+            # crawl one ``move_delay_s`` per pass (RULES.md 65.9). Every other action keeps it.
+            if self.config.move_delay_s > 0 and not _is_reaction_pass(first):
                 await self._sleep(self.config.move_delay_s)
-            await self._pace_combat_roll(state, legal[result.order[0]] if result.order else None)
+            await self._pace_combat_roll(state, first)
             if service.current_seq() != seq:
                 return True  # stan zmienił się w trakcie (człowiek, Undo) - liczymy od nowa
-            for index in result.order:
-                if await self._post(legal[index]):
+            for action in moves:
+                if await self._post(action):
                     self.moves += 1
                     return True
                 if service.current_seq() != seq:
@@ -254,18 +351,23 @@ class BotRunner:
         legal: list[Action],
         pid: str,
         seq: int | None,
+        grid: HexGrid,
     ) -> DecisionRequest:
         player = state.players[pid]
         key = any(a.kind in self.config.key_decision_kinds for a in legal)
+        algorithm = self.config.algorithm_for(player.difficulty)
         return DecisionRequest(
             observation=obs,
             legal=tuple(legal),
-            algorithm=self.config.algorithm_for(player.difficulty),
+            algorithm=algorithm,
+            params=dict(self.config.algorithm_params.get(algorithm, {})),
             seed=zlib.crc32(f"{seq}:{pid}".encode()),
             state_seq=seq,
             deadline_s=(
                 self.config.key_decision_deadline_s if key else self.config.decision_deadline_s
             ),
+            max_iterations=self.config.max_iterations,
+            placements=tuple(grid.to_placements()),
         )
 
     async def _post(self, action: Action) -> bool:

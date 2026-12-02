@@ -213,6 +213,20 @@ Current state (2026-12-01):
 Before this block a 2-round sample produced **zero** `battle_*`, `agenda_*` and
 `action_card_play`, so those paths were effectively untested by the fuzzer.
 
+### 7a. B9 components (2026-12-02, T-0009)
+
+`--scenario all`, 6 games × 4 rounds, 5772 steps: **4 clean**, 2 blocked by core bugs the new
+reach surfaced (see §8). Observed component kinds: `faction_component_play` 1918 (window/action
+abilities used every turn), `expedition_perform` 25, `fracture_ingress` 3, `component_action` 1,
+`station_convert` 1, `relic_play` 1, `thunders_edge_place` 1. The rest of the new kinds are listed
+in `FUZZ_NOT_YET_COVERED` with a reason and have a crafted-state parity test
+(`tests/engine/test_parity_components.py`), one per kind.
+
+The fuzzer now also reaches every component family by the registry check in
+`tests/engine/test_component_reach.py` (a component with a registered effect but no play route in
+the catalog fails that test, so a new component cannot silently stay bot-invisible).
+
+
 ---
 
 ## 8. Bugs this fuzzer already found
@@ -226,6 +240,8 @@ Before this block a 2-round sample produced **zero** `battle_*`, `agenda_*` and
 | Seed 7/random stalled (round 2, 202 steps) | Construction secondary had an empty payload in a Strategize window (`must_resolve`) | `legal._window` builds `{planet, structure}` payloads |
 | Zero-vote candidates spammed rejections | empty-planet vote without Predictive Intelligence | skipped unless `single_vote` or Predictive adds votes |
 | Seed 2/siege stalled (round 1, 94 steps) | Puppets on a String ("Perform 1 action") when the player has no legal action - `core` forbade passing and ending the turn | **fixed** (user decision 2026-12-01): a puppeteered player who played their strategy card may pass as the bonus action; `pass_turn` closes the window without a second PASS event and `end_turn` finishes the bonus |
+| Seed 3/combat: `p3 command tokens 15 != 16` | Nekro Malleon's "spend 1 command token" calls `command_tokens.spend_from_pool` (token leaves the game) instead of `spend_to_reinforcements`; the bot reaches the offer only now that it uses faction components (`src/core/hooks/factions/nekro.py`) | **reported in T-0009** (core bug, not fixed here): `uv run python -m tests.engine.fuzz --replay 3 --scenario combat` |
+| Seed 6/siege: 3968 steps, mandatory "Slumberstate Computing: sleeper token" offers nobody can answer | `slumberstate_consent` places the token for the OFFER'S DECIDER (the planet controller) instead of the Titans, so "Allow" always fails with "There is no sleeper token of yours there" (`src/core/hooks/factions/titans.py`); the generator also re-offers the breakthrough action every turn | **reported in T-0009** (core bug, not fixed here): `uv run python -m tests.engine.fuzz --replay 6 --scenario siege` |
 
 Both stalled seeds now replay clean (588 and 444 steps, 0 failures); the siege seed 2 replay is
 part of `tests/test_turn_flow.py::test_puppets_bonus_action_allows_pass_after_strategy_card`.

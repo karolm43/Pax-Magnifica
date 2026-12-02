@@ -1,0 +1,1209 @@
+"""The bot's choice space: every meaningful choice of a strategy card, tokens, fleets, production.
+
+Every scenario builds a state on a REAL table (``BotTable``) and checks three things:
+
+* the FIRST candidate is the documented safe default (R65.4) - passive games and the runner
+  fallback depend on it,
+* the listed kinds of choice are actually present,
+* EVERY generated candidate is accepted by ``apply_and_settle`` (``core`` never says no), and
+  the list stays bounded (R65.8: ~60 candidates per decision step).
+
+The last test plays two 3-round games with a random policy and measures how many candidates the
+referee rejected (must stay below 15% and never the default move).
+"""
+
+from __future__ import annotations
+
+import random
+from typing import Any
+
+import pytest
+
+from src.core import (
+    board_graph,
+    capacity,
+    card_draw,
+    custodians,
+    fleet_pool,
+    invasion,
+    payment,
+    planet_stats,
+    production,
+    strategic_action,
+    strategy_phase,
+    tactical,
+)
+from src.core.battle_units import CombatUnit
+from src.core.game_state import (
+    GameState,
+    InvasionPhase,
+    InvasionState,
+    Phase,
+    StatusPhaseState,
+    StatusStep,
+    StrategyResolution,
+    SystemState,
+    TacticalStep,
+    TimingWindow,
+    WindowType,
+)
+from src.core.map_string import is_mecatol_system
+from src.core.registry import StaticDataRegistry
+from src.core.strategy_cards import leadership
+from src.engine import actions as act
+from src.engine import actions_tactical as tac
+from src.engine.actions import Action, apply_and_settle
+from src.engine.legal import legal_actions
+from src.engine.legal_tactical import loss_plans
+from src.engine.observation import observe
+from tests.engine.driver import BotTable
+from tests.engine.test_passive_games import FOUR
+
+MAX_CANDIDATES = 60
+
+
+@pytest.fixture(scope="module")
+def table() -> BotTable:
+    """One real game stopped at the beginning of the action phase (no HTTP per test)."""
+    table = BotTable(StaticDataRegistry(), FOUR)
+    table.run(until_round=9, stop=lambda s: s.phase is Phase.ACTION and s.tactical_step is None)
+    return table
+
+
+@pytest.fixture(scope="module")
+def base(table: BotTable) -> GameState:
+    return table.state.clone()
+
+
+@pytest.fixture(scope="module")
+def pid(base: GameState) -> str:
+    assert base.active_player_id is not None
+    return base.active_player_id
+
+
+def _action_state(base: GameState, pid: str) -> GameState:
+    """A clean action-phase state for ``pid`` (no running step, window, combat or invasion)."""
+    state = base.clone()
+    state.phase = Phase.ACTION
+    state.active_player_id = pid
+    state.tactical_step = None
+    state.active_system = None
+    state.active_combat = None
+    state.invasion = None
+    state.exploration = None
+    state.pending_window = None
+    state.pending_offers = []
+    state.production_grant = None
+    state.held_play = None
+    state.reaction_pause = None
+    return state
+
+
+def _pending(
+    state: GameState, pid: str, step: str, initiative: int, draft: dict[str, Any] | None = None
+) -> GameState:
+    state.pending_strategy = StrategyResolution(
+        initiative=initiative, owner_id=pid, step=step, draft=dict(draft or {})
+    )
+    return state
+
+
+def _secondary(state: GameState, pid: str, initiative: int) -> GameState:
+    state.players[pid].strategic_cc = max(1, state.players[pid].strategic_cc)
+    state.pending_window = TimingWindow(
+        window_type=WindowType.STRATEGY_SECONDARY,
+        queue=[pid],
+        context={"initiative": initiative},
+    )
+    return state
+
+
+def _candidates(table: BotTable, state: GameState, pid: str) -> list[Action]:
+    ctx = table.ctx()
+    return legal_actions(observe(state, ctx, pid), ctx)
+
+
+def _assert_accepted(table: BotTable, state: GameState, candidates: list[Action]) -> None:
+    """Every candidate goes through ``apply_and_settle`` without the referee saying no."""
+    ctx = table.ctx()
+    problems: list[str] = []
+    for action in candidates:
+        try:
+            apply_and_settle(state, ctx, action)
+        except Exception as exc:  # noqa: BLE001 - the assertion reports every refusal
+            problems.append(f"{action.kind} {action.model_dump(mode='json')}: {exc}")
+    assert not problems, "\n".join(problems)
+
+
+def _checked(table: BotTable, state: GameState, pid: str) -> list[Action]:
+    candidates = _candidates(table, state, pid)
+    assert candidates, "no candidate at all"
+    assert len(candidates) <= MAX_CANDIDATES, f"{len(candidates)} candidates"
+    _assert_accepted(table, state, candidates)
+    return candidates
+
+
+def _step(candidates: list[Action]) -> list[dict[str, Any]]:
+    return [a.payload for a in candidates if isinstance(a, act.StrategyPrimaryStep)]
+
+
+def _execute_payloads(candidates: list[Action]) -> list[dict[str, Any]]:
+    return [
+        a.payload
+        for a in candidates
+        if isinstance(a, act.StrategySecondary) and a.execute
+    ]
+
+
+def _owned_planets(state: GameState, pid: str) -> list[str]:
+    return sorted(
+        planet
+        for system in state.systems.values()
+        for planet, owner in system.planet_owners.items()
+        if owner == pid
+    )
+
+
+def _fund_influence(state: GameState, registry: StaticDataRegistry, pid: str, need: int) -> None:
+    """Claim neutral high-influence planets until ``need`` influence is covered."""
+    have = sum(planet_stats.influence_of(state, registry, p) for p in _owned_planets(state, pid))
+    candidates: list[tuple[int, str, str]] = []
+    for position, system in state.systems.items():
+        for planet in invasion.system_planets(state, registry, position):
+            if planet in system.planet_owners:
+                continue
+            candidates.append(
+                (planet_stats.influence_of(state, registry, planet), position, planet)
+            )
+    for value, position, planet in sorted(candidates, key=lambda row: (-row[0], row[1], row[2])):
+        if have >= need:
+            break
+        state.systems[position].planet_owners[planet] = pid
+        have += value
+
+
+# ------------------------------------------------------------------ Leadership (initiative 1)
+
+
+def test_leadership_spend_influence_buys_every_token_it_can(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _action_state(base, pid)
+    state.players[pid].trade_goods = 6
+    _pending(state, pid, "spend_influence", leadership.INITIATIVE)
+
+    candidates = _checked(table, state, pid)
+    payloads = _step(candidates)
+
+    assert payloads[0] == {"planets": [], "trade_goods": 0}
+    # 1 point of planet influence + 6 trade goods buys 2 tokens (3 influence each).
+    assert len(payloads) >= 3
+    for payload in payloads:
+        validate = payment.validate_payment(
+            state, table.registry, pid, "influence",
+            list(payload["planets"]), int(payload["trade_goods"]),
+        )
+        assert validate // leadership.INFLUENCE_PER_TOKEN <= state.players[pid].cc_reinf
+    assert payloads[1]["trade_goods"] > 0  # planets first, trade goods for the rest
+
+
+def test_leadership_distribute_offers_every_pool_and_an_even_split(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _action_state(base, pid)
+    state.players[pid].cc_reinf = max(5, state.players[pid].cc_reinf)
+    _pending(state, pid, "distribute", leadership.INITIATIVE, {"gain": 3})
+
+    payloads = _step(_checked(table, state, pid))
+
+    assert payloads[0] == {"tactical": 3, "fleet": 0, "strategic": 0}
+    assert {"tactical": 0, "fleet": 3, "strategic": 0} in payloads
+    assert {"tactical": 0, "fleet": 0, "strategic": 3} in payloads
+    assert any(p["tactical"] and p["fleet"] and p["strategic"] for p in payloads)
+
+
+def test_leadership_secondary_pays_and_distributes_in_one_payload(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _action_state(base, pid)
+    state.players[pid].trade_goods = 6
+    _secondary(state, pid, leadership.INITIATIVE)
+
+    candidates = _checked(table, state, pid)
+
+    assert candidates[0] == act.StrategySecondary(player_id=pid, execute=False)
+    payloads = _execute_payloads(candidates)
+    assert payloads
+    for payload in payloads:
+        validate = payment.validate_payment(
+            state, table.registry, pid, "influence",
+            list(payload.get("planets", [])), int(payload.get("trade_goods", 0)),
+        )
+        gain = min(validate // leadership.INFLUENCE_PER_TOKEN, state.players[pid].cc_reinf)
+        pools = {pool: int(payload.get(pool, 0)) for pool in ("tactical", "fleet", "strategic")}
+        assert sum(pools.values()) == gain
+
+
+# ------------------------------------------------------------------ Diplomacy (initiative 2)
+
+
+def test_diplomacy_offers_every_eligible_system(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _action_state(base, pid)
+    _pending(state, pid, "choose_system", 2)
+    options = (strategic_action.step_options(
+        state, table.registry, pid, table.ctx().grid
+    ) or {}).get("options", {})
+    systems = list(options["systems"])
+
+    payloads = _step(_checked(table, state, pid))
+
+    assert [p["system"] for p in payloads] == [systems[0], *sorted(systems[1:])]
+
+
+def test_diplomacy_readying_offers_resources_influence_and_none(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _action_state(base, pid)
+    owned = _owned_planets(state, pid)
+    state.players[pid].exhausted_planets = list(owned)
+    _pending(state, pid, "ready_planets", 2, {"system": None})
+
+    payloads = _step(_checked(table, state, pid))
+
+    assert payloads[0] == {"planets": []}
+    by_resources = sorted(
+        owned, key=lambda p: (-planet_stats.resources_of(state, table.registry, p), p)
+    )[:2]
+    by_influence = sorted(
+        owned, key=lambda p: (-planet_stats.influence_of(state, table.registry, p), p)
+    )[:2]
+    assert {"planets": by_resources} in payloads
+    assert {"planets": by_influence} in payloads
+
+
+# ------------------------------------------------------------------ Politics (initiative 3)
+
+
+def test_politics_offers_every_speaker(table: BotTable, base: GameState, pid: str) -> None:
+    state = _action_state(base, pid)
+    _pending(state, pid, "choose_speaker", 3)
+    options = (strategic_action.step_options(
+        state, table.registry, pid, table.ctx().grid
+    ) or {}).get("options", {})
+    players = list(options["players"])
+
+    payloads = _step(_checked(table, state, pid))
+
+    assert [p["player"] for p in payloads] == players
+
+
+def test_politics_agenda_order_offers_every_arrangement(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _action_state(base, pid)
+    card_draw.ensure_agenda_deck(state, table.registry)
+    _pending(state, pid, "agenda_order", 3)
+    cards = list(state.decks.agenda_deck[:2])
+    assert len(cards) == 2
+
+    payloads = _step(_checked(table, state, pid))
+
+    assert payloads[0] == {"top": cards, "bottom": []}
+    assert {"top": [], "bottom": cards} in payloads
+    assert {"top": list(reversed(cards)), "bottom": []} in payloads
+    for card in cards:
+        other = [c for c in cards if c != card]
+        assert {"top": other, "bottom": [card]} in payloads
+
+
+# ------------------------------------------------------------------ Trade (initiative 5)
+
+
+def test_trade_offers_every_free_player(table: BotTable, base: GameState, pid: str) -> None:
+    state = _action_state(base, pid)
+    _pending(state, pid, "choose_free_players", 5)
+    others = [p for p in state.players if p != pid]
+
+    payloads = _step(_checked(table, state, pid))
+
+    assert payloads[0] == {"players": []}
+    for other in others:
+        assert {"players": [other]} in payloads
+    assert {"players": others} in payloads
+
+
+# ------------------------------------------------------------------ Construction (initiative 4)
+
+
+def test_construction_offers_both_options_every_placement_and_every_dock(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    options_state = _pending(_action_state(base, pid), pid, "choose_option", 4)
+    options = (strategic_action.step_options(
+        options_state, table.registry, pid, table.ctx().grid
+    ) or {}).get("options", {})
+    payloads = _step(_checked(table, options_state, pid))
+    assert payloads[0] == {"option": "structure"}
+    assert {"option": "production"} in payloads
+
+    place_state = _pending(_action_state(base, pid), pid, "place_structure", 4,
+                           {"option": "structure"})
+    place_options = (strategic_action.step_options(
+        place_state, table.registry, pid, table.ctx().grid
+    ) or {}).get("options", {})
+    placeable = place_options.get("placeable") or {}
+    placements = _step(_checked(table, place_state, pid))
+    for planet, structures in placeable.items():
+        for structure in structures:
+            assert any(
+                payload["planet"] == planet and payload["structure"] == structure
+                for payload in placements
+            ), (planet, structure)
+    assert {"planet": None} in placements  # the primary may skip the placement
+
+    dock_state = _pending(_action_state(base, pid), pid, "choose_dock", 4, {"option": "production"})
+    docks = options["docks"]
+    dock_payloads = _step(_checked(table, dock_state, pid))
+    assert [p["planet"] for p in dock_payloads] == [dock["planet"] for dock in docks]
+
+
+# ------------------------------------------------------------------ Warfare (initiative 6)
+
+
+def test_warfare_redistribution_moves_tokens_to_every_pool(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _action_state(base, pid)
+    _pending(state, pid, "redistribute_before", 6)
+    player = state.players[pid]
+    total = player.tactical_cc + player.fleet_cc + player.strategic_cc
+
+    payloads = _step(_checked(table, state, pid))
+
+    assert payloads[0] == {}
+    assert len(payloads) > 1
+    pools = ("tactical", "fleet", "strategic")
+    for payload in payloads[1:]:
+        assert sum(int(payload.get(pool, 0)) for pool in pools) == total
+    assert any(payload.get("fleet", 0) > player.fleet_cc for payload in payloads[1:])
+
+
+def test_warfare_activation_offers_reachable_and_occupied_systems(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _action_state(base, pid)
+    _pending(state, pid, "activate_system", 6)
+    systems = list((strategic_action.step_options(
+        state, table.registry, pid, table.ctx().grid
+    ) or {}).get("options", {}).get("systems", []))
+
+    payloads = _step(_checked(table, state, pid))
+
+    home = state.players[pid].home_position
+    assert payloads[0] == {"system": home}
+    chosen = [payload["system"] for payload in payloads]
+    assert set(chosen) <= set(systems)
+    # Home holds the player's units, so it is not the only interesting system.
+    assert len(chosen) > 1
+
+
+def test_warfare_tactical_action_step_offers_moves_and_ends(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    """Inside the card's own ``tactical_action`` step the tactical candidates are legal
+    (R_warfare/rules-reference/1): moving ships and ending the action, nothing blocked by the
+    open primary (T-0019)."""
+    state = _action_state(base, pid)
+    home = state.players[pid].home_position
+    assert home is not None
+    position = sorted(table.ctx().grid.neighbors(home))[0]
+    state.active_system = position
+    # The activation creates the system entry (``tactical._ensure_system``); the card's
+    # activation runs the same core path, so the board must hold it here too.
+    state.systems.setdefault(
+        position, SystemState(position=position, system_id=table.ctx().grid.system_id_at(position))
+    )
+    state.tactical_step = TacticalStep.MOVEMENT
+    state.players[pid].took_action_this_turn = True  # playing the card was the turn's action
+    _pending(state, pid, "tactical_action", 6)
+
+    candidates = _checked(table, state, pid)
+
+    kinds = [action.kind for action in candidates]
+    assert "tactical_move" in kinds
+    assert "tactical_end" in kinds
+
+
+# --- Spend-at-least forms in the catalog (T-0019) ---------------------------------------------
+
+SPEND_CARD = "piratefleet"  # "Spend 3 resources": planets + trade goods form
+
+
+def _pirate_state(table: BotTable, base: GameState, pid: str, trade_goods: int) -> GameState:
+    """A fresh turn of ``pid`` holding Pirate Fleet, with ``trade_goods`` as the only money."""
+    state = _action_state(base, pid)
+    player = state.players[pid]
+    player.took_action_this_turn = False
+    player.actions_this_turn = 0
+    player.passed = False
+    player.trade_goods = trade_goods
+    player.private.action_cards = [SPEND_CARD]
+    player.exhausted_planets = sorted(player.controlled_planets)
+    return state
+
+
+def test_spend_at_least_card_is_answered_with_a_payment(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    """The default (first) candidate pays the cost - it used to answer 0 and be rejected."""
+    state = _pirate_state(table, base, pid, trade_goods=5)
+    previous = board_graph._PROVIDER
+    board_graph.bind_grid_provider(lambda: table.ctx().grid)
+    try:
+        plays = [
+            action for action in _checked(table, state, pid)
+            if isinstance(action, tac.ActionCardPlay)
+        ]
+        values = payment.ready_planet_values(state, table.registry, pid, "resources")
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+    assert plays, "Pirate Fleet is not offered with 5 trade goods"
+    answer = plays[0].params
+    paid = sum(values.get(planet, 0) for planet in answer.get("planets", []))
+    paid += int(answer.get("trade_goods", 0)) * payment.trade_good_value(state, pid)
+    assert paid >= 3
+
+
+def test_spend_at_least_card_is_not_offered_without_money(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    """Nothing to spend = no candidate (the card is not playable), never an answer of 0."""
+    state = _pirate_state(table, base, pid, trade_goods=0)
+    previous = board_graph._PROVIDER
+    board_graph.bind_grid_provider(lambda: table.ctx().grid)
+    try:
+        plays = [
+            action for action in _candidates(table, state, pid)
+            if isinstance(action, tac.ActionCardPlay)
+        ]
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+    assert plays == []
+
+
+# ------------------------------------------------------------------ Technology (initiative 7)
+
+
+def test_technology_offers_free_paid_and_double_research(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _action_state(base, pid)
+    _pending(state, pid, "research", 7)
+    options = (strategic_action.step_options(
+        state, table.registry, pid, table.ctx().grid
+    ) or {}).get("options", {})
+    available = [row["id"] for row in options["tree"] if row["status"] == "available"]
+
+    payloads = _step(_checked(table, state, pid))
+
+    assert payloads[0] == {"tech": None}
+    assert set(available) <= {payload["tech"] for payload in payloads if "second" not in payload}
+    pairs = [payload for payload in payloads if "second" in payload]
+    assert pairs, "no free + paid research in one window"
+    assert all(pair["second"]["tech"] != pair["tech"] for pair in pairs)
+
+
+def test_technology_paid_step_offers_research(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _action_state(base, pid)
+    _pending(state, pid, "research_paid", 7, {"researched": []})
+
+    payloads = _step(_checked(table, state, pid))
+
+    assert payloads[0] == {"tech": None}
+    assert any(payload["tech"] for payload in payloads[1:])
+
+
+# --- research with prerequisite skips (technology specialty planets) ---------------------------
+
+SPECIALTY_POSITION = "202"  # tile 31 of the default map: Lazar, CYBERNETIC specialty
+SPECIALTY_PLANET = "lazar"
+
+
+def _specialty_state(table: BotTable, base: GameState, pid: str) -> GameState:
+    """``pid`` owns a ready planet with a technology specialty (a real tile of the test map)."""
+    state = _action_state(base, pid)
+    grid = table.ctx().grid
+    system = SystemState(
+        position=SPECIALTY_POSITION, system_id=grid.system_id_at(SPECIALTY_POSITION)
+    )
+    state.systems[SPECIALTY_POSITION] = system
+    system.planet_owners[SPECIALTY_PLANET] = pid
+    state.players[pid].trade_goods = 12
+    return state
+
+
+def test_technology_research_offers_the_cheapest_prerequisite_skips(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _specialty_state(table, base, pid)
+    _pending(state, pid, "research", 7)
+    options = (strategic_action.step_options(
+        state, table.registry, pid, table.ctx().grid
+    ) or {}).get("options", {})
+    skippable = {row["id"] for row in options["tree"] if row["status"] == "skippable"}
+    assert skippable, "no technology needs a prerequisite skip on this board"
+
+    payloads = _step(_checked(table, state, pid))
+
+    assert payloads[0] == {"tech": None}
+    skipped = [
+        payload for payload in payloads if payload.get("skips") and "second" not in payload
+    ]
+    assert skipped, "no research with a prerequisite skip"
+    for payload in skipped:
+        assert payload["tech"] in skippable
+        assert payload["skips"] == [SPECIALTY_PLANET]  # the cheapest planet covers the symbol
+        assert SPECIALTY_PLANET not in payload.get("planets", [])
+    assert {payload["tech"] for payload in skipped} == skippable
+    for tech_id in skippable:  # at most two variants per technology
+        assert sum(1 for payload in skipped if payload["tech"] == tech_id) <= 2
+
+
+def test_technology_paid_research_never_pays_with_a_skip_planet(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _specialty_state(table, base, pid)
+    _pending(state, pid, "research_paid", 7, {"researched": []})
+
+    payloads = _step(_checked(table, state, pid))
+
+    skipped = [payload for payload in payloads if payload.get("skips")]
+    assert skipped
+    for payload in payloads:
+        assert not set(payload.get("skips") or ()) & set(payload.get("planets") or [])
+
+
+def test_research_offer_offers_technologies_that_need_skips(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    from src.core import research_offer
+    from src.engine.legal import offer_param_variants
+
+    state = _specialty_state(table, base, pid)
+    inputs = [research_offer.research_input(state, table.registry, pid, 4)]
+
+    variants = offer_param_variants(inputs, state=state, registry=table.registry, pid=pid)
+
+    assert variants[0] == {"research": {"tech": None}}
+    skipped = [variant for variant in variants if variant["research"].get("skips")]
+    assert skipped, "the offer cannot research a technology that needs a skip"
+    for variant in skipped:
+        assert variant["research"]["skips"] == [SPECIALTY_PLANET]
+        resolved = research_offer.resolve(
+            state.clone(), table.registry, pid,
+            {"params": variant, "research_cost": 4},
+        )
+        assert resolved is not None  # core accepts the answer
+
+
+# ------------------------------------------------------------------ Imperial (initiative 8)
+
+
+def _imperial_state(base: GameState, pid: str) -> GameState:
+    """Home system with 4 structures: "Build Defenses" (1 VP) is scoreable through Imperial."""
+    state = _action_state(base, pid)
+    home = state.players[pid].home_position
+    assert home is not None
+    system = state.systems[home]
+    planets = sorted(p for p, owner in system.planet_owners.items() if owner == pid)
+    system.planet_units.setdefault(planets[0], {})[pid] = {"pds": 2, "spacedock": 1}
+    if len(planets) > 1:
+        system.planet_units.setdefault(planets[1], {})[pid] = {"pds": 1}
+    state.objectives.revealed = ["build_defenses"]
+    return state
+
+
+def test_imperial_offers_every_scoreable_objective(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _imperial_state(base, pid)
+    _pending(state, pid, "score_and_draw", 8)
+    options = (strategic_action.step_options(
+        state, table.registry, pid, table.ctx().grid
+    ) or {}).get("options", {})
+
+    payloads = _step(_checked(table, state, pid))
+
+    assert payloads[0] == {"objective": None}
+    assert "build_defenses" in options["objectives"]
+    for objective in options["objectives"]:
+        assert {"objective": objective} in payloads
+
+
+def test_imperial_returns_every_secret_when_over_the_limit(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _imperial_state(base, pid)
+    state.players[pid].private.secret_objectives = ["faa", "fae", "tu"]
+    _pending(state, pid, "score_and_draw", 8)
+
+    candidates = _checked(table, state, pid)
+    payloads = _step(candidates)
+
+    assert payloads[0]["return"] == "drawn"
+    returns = {payload["return"] for payload in payloads}
+    assert returns == {"drawn", "faa", "fae", "tu"}
+
+    # The same choice in the secondary window (it draws a secret objective too).
+    secondary = _imperial_state(base, pid)
+    secondary.players[pid].private.secret_objectives = ["faa", "fae", "tu"]
+    _secondary(secondary, pid, 8)
+    secondary_payloads = _execute_payloads(_checked(table, secondary, pid))
+    assert {payload["return"] for payload in secondary_payloads} == {
+        "drawn", "faa", "fae", "tu"
+    }
+
+
+# ------------------------------------------------------------------ Secondaries: pass first
+
+
+@pytest.mark.parametrize("initiative", [1, 2, 3, 4, 5, 6, 7, 8])
+def test_every_secondary_keeps_pass_first_and_candidates_accepted(
+    table: BotTable, base: GameState, pid: str, initiative: int
+) -> None:
+    state = _action_state(base, pid)
+    state.players[pid].exhausted_planets = _owned_planets(state, pid)
+    _secondary(state, pid, initiative)
+
+    candidates = _checked(table, state, pid)
+
+    assert candidates[0] == act.StrategySecondary(player_id=pid, execute=False)
+
+
+def test_secondary_offers_every_way_to_pay_the_token(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    """Jae Mir Kan (RULES.md 62.23): a follow that spends the active player's board token
+    instead of the strategy pool, offered even with an empty pool."""
+    state = _action_state(base, pid)
+    home = state.players[pid].home_position
+    assert home is not None
+    other = next(player for player in state.players if player != pid)
+    state.active_player_id = other
+    state.systems[home].command_tokens = [other]
+    # A real Mahact agent is the one alternative core offers for a secondary's token.
+    state.players[pid].faction = "mahact"
+    state.players[pid].leader_states = {}
+    state.players[pid].strategic_cc = 0
+    state.players[pid].trade_goods = 12
+    state.pending_window = TimingWindow(
+        window_type=WindowType.STRATEGY_SECONDARY,
+        queue=[pid],
+        context={"initiative": 7, "cost": 1, "free": ""},
+    )
+    prompt = strategic_action.step_options(
+        state, table.registry, pid, table.ctx().grid
+    ) or {}
+    alternatives = prompt.get("token_alternatives") or []
+    assert alternatives, "the Mahact agent pays no secondary token here"
+
+    candidates = _checked(table, state, pid)
+    follows = _execute_payloads(candidates)
+
+    assert candidates[0] == act.StrategySecondary(player_id=pid, execute=False)
+    assert follows
+    assert all(payload.get("token_alt") for payload in follows)  # no pool left: only alternatives
+    assert {payload["token_alt"] for payload in follows} == {
+        row["key"] for row in alternatives
+    }
+    assert any(
+        payload.get("token_alt_system") == home for payload in follows
+    )
+
+
+# ------------------------------------------------------------------ Status phase: tokens
+
+
+def test_status_redistribution_covers_every_split_and_keeps_the_fleet_pool(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _action_state(base, pid)
+    state.phase = Phase.STATUS
+    state.status = StatusPhaseState(step=StatusStep.REDISTRIBUTE, unassigned_cc={pid: 2})
+    player = state.players[pid]
+    total = player.tactical_cc + player.fleet_cc + player.strategic_cc + 2
+    fleet_min = max(fleet_pool.ships_by_system(state, pid).values(), default=0)
+
+    candidates = _checked(table, state, pid)
+    redistributed = [a for a in candidates if isinstance(a, act.StatusRedistribute)]
+
+    assert redistributed[0] == candidates[0]
+    assert (redistributed[0].tactical, redistributed[0].fleet, redistributed[0].strategic) == (
+        player.tactical_cc + 2, player.fleet_cc, player.strategic_cc
+    )
+    assert len(redistributed) > 1
+    for action in redistributed:
+        assert action.tactical + action.fleet + action.strategic == total
+        assert action.fleet >= min(fleet_min, total)
+    assert any(action.fleet == total for action in redistributed)
+    # "Everything spare into strategy": the fleet pool keeps only what the ships need.
+    assert any(
+        action.strategic == total - min(fleet_min, total) for action in redistributed
+    )
+
+
+# ------------------------------------------------------------------ Fleet pool / capacity
+
+
+def test_fleet_pool_window_offers_one_removal_per_type(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _action_state(base, pid)
+    home = state.players[pid].home_position
+    assert home is not None
+    state.systems[home].space_units.setdefault(pid, {}).update({"cruiser": 2, "destroyer": 2})
+    state.players[pid].fleet_cc = 1
+    state = fleet_pool.open_fleet_pool_check(state, home)
+    assert state.pending_window is not None
+    report = fleet_pool.fleet_report(state, home, pid, table.registry)
+
+    candidates = _checked(table, state, pid)
+
+    assert isinstance(candidates[0], act.FleetPoolResolve)
+    assert candidates[0].remove == fleet_pool.auto_removal(
+        table.state, table.registry, pid, report
+    )
+    assert len(candidates) > 1
+    for action in candidates:
+        assert isinstance(action, act.FleetPoolResolve)
+        fleet_pool.check_removal(report, action.remove)
+
+
+def test_capacity_window_offers_one_removal_per_type(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _action_state(base, pid)
+    home = state.players[pid].home_position
+    assert home is not None
+    state.systems[home].space_units.setdefault(pid, {}).update(
+        {"carrier": 1, "fighter": 6, "infantry": 5}
+    )
+    state = capacity.open_capacity_check(state, table.registry, home)
+    assert state.pending_window is not None
+    assert state.pending_window.window_type is WindowType.CAPACITY
+    report = capacity.capacity_report(state, table.registry, home, pid)
+
+    candidates = _checked(table, state, pid)
+
+    assert isinstance(candidates[0], tac.CapacityResolve)
+    assert candidates[0].remove == capacity.auto_removal(report)
+    assert len(candidates) > 1
+    for action in candidates:
+        assert isinstance(action, tac.CapacityResolve)
+        assert action.remove.get("fighter", 0) or action.remove.get("infantry", 0)
+
+
+# ------------------------------------------------------------------ Movement with cargo
+
+
+def test_moves_offer_partial_fleets_and_every_cargo_choice(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _action_state(base, pid)
+    home = state.players[pid].home_position
+    assert home is not None
+    grid = table.ctx().grid
+    target = sorted(grid.neighbors(home))[0]
+    if target not in state.systems:
+        state.systems[target] = SystemState(
+            position=target, system_id=grid.system_id_at(target)
+        )
+    state.active_system = target
+    state.tactical_step = TacticalStep.MOVEMENT
+    system = state.systems[home]
+    system.space_units.setdefault(pid, {}).update(
+        {"carrier": 1, "cruiser": 2, "destroyer": 1}
+    )
+    for planet in sorted(p for p, owner in system.planet_owners.items() if owner == pid):
+        system.planet_units.setdefault(planet, {})[pid] = {"infantry": 3}
+
+    candidates = _checked(table, state, pid)
+    moves = [a for a in candidates if isinstance(a, tac.TacticalMove)]
+    ships = [dict(move.ships) for move in moves]
+
+    assert moves[0].cargo == ()  # whole fleet, no cargo - unchanged default
+    assert moves[1].cargo  # whole fleet with cargo
+    for base_type in ("carrier", "cruiser", "destroyer"):
+        assert {base_type: 1} in ships, base_type
+    assert {"cruiser": 2} in ships  # all ships of one type
+    assert any(
+        len(move.ships) == len(moves[0].ships) - 1
+        for move in moves
+        if move.cargo
+    )  # the fleet without its last capacity ship, leaving units behind
+    cargo = [move.cargo for move in moves]
+    assert any(c and all(item.base_type == "fighter" for item in c) for c in cargo)
+    assert any(
+        c and all(item.base_type != "fighter" for item in c) for c in cargo
+    )
+    assert any(
+        c
+        and any(item.from_zone != "space" for item in c)
+        and any(
+            item.count
+            < system.planet_units.get(item.from_zone, {}).get(pid, {}).get(item.base_type, 0)
+            for item in c
+            if item.from_zone != "space"
+        )
+        for c in cargo
+    )  # leave one ground force on each planet
+
+
+# ------------------------------------------------------------------ Production bundles
+
+
+def test_production_offers_bundles_and_every_ground_zone(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _action_state(base, pid)
+    home = state.players[pid].home_position
+    assert home is not None
+    state.active_system = home
+    state.tactical_step = TacticalStep.PRODUCTION
+    state.production_used = 0
+    limit = production.remaining_production(state, table.ctx().grid, table.registry, pid)
+    assert limit > 1
+
+    candidates = _checked(table, state, pid)
+    produced = [a for a in candidates if isinstance(a, tac.TacticalProduce)]
+    assert produced
+    orders = [action.orders for action in produced]
+
+    assert any(len(order) == 1 for order in orders)  # single items as before
+    assert any(order[0].count > 1 for order in orders)  # "as many as possible"
+    mixed = [order for order in orders if len(order) > 1]
+    assert mixed, "no mixed bundle"
+    assert any(
+        sum(item.count for item in order) <= limit for order in mixed
+    )
+    zones = {
+        item.zone
+        for order in orders
+        for item in order
+        if item.base_type in ("infantry", "mech")
+    }
+    assert zones
+
+
+def test_production_keeps_a_mixed_bundle_per_capacity_ship(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    """Validate first, limit later: the bundles used to be cut off before validation."""
+    state = _action_state(base, pid)
+    home = state.players[pid].home_position
+    assert home is not None
+    state.active_system = home
+    state.tactical_step = TacticalStep.PRODUCTION
+    state.production_used = 0
+    state.players[pid].trade_goods = 40  # every bundle affordable, none refused for the budget
+    capacity_ships = {
+        unit.base_type
+        for unit in tactical.production_help(state, table.registry, pid).units
+        if unit.capacity > 0
+    }
+    assert capacity_ships
+
+    candidates = _checked(table, state, pid)
+    orders = [a.orders for a in candidates if isinstance(a, tac.TacticalProduce)]
+
+    for ship in capacity_ships:
+        assert any(
+            any(item.base_type == ship and item.count == 1 for item in order)
+            and any(item.base_type in ("fighter", "infantry") for item in order)
+            for order in orders
+        ), ship
+
+
+# ------------------------------------------------------------------ Invasion
+
+
+def test_commits_offer_all_forces_all_but_one_and_an_even_split(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _action_state(base, pid)
+    home = state.players[pid].home_position
+    assert home is not None
+    state.active_system = home
+    state.tactical_step = TacticalStep.INVASION
+    system = state.systems[home]
+    system.space_units.setdefault(pid, {}).update({"infantry": 6, "mech": 1})
+    state.invasion = InvasionState(position=home, attacker=pid, phase=InvasionPhase.COMMIT)
+    planets = invasion.system_planets(state, table.registry, home)
+    assert len(planets) >= 2
+
+    candidates = _checked(table, state, pid)
+    commits = [a.commits for a in candidates if isinstance(a, tac.InvasionCommit)]
+
+    for planet in planets:
+        assert any(
+            commit.get(planet) == {"infantry": 6, "mech": 1} for commit in commits
+        ), planet
+    assert any(commit.get(planets[0], {}).get("infantry", 0) < 6 for commit in commits)
+    assert any(len(commit) >= 2 for commit in commits)  # even split over both planets
+
+
+def test_bombardment_offers_every_target_and_a_split(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _action_state(base, pid)
+    home = state.players[pid].home_position
+    assert home is not None
+    state.active_system = home
+    state.tactical_step = TacticalStep.INVASION
+    system = state.systems[home]
+    system.space_units.setdefault(pid, {}).update({"dreadnought": 1, "flagship": 1})
+    # A defender (another player's ground forces) on each planet of the active system.
+    for planet in invasion.system_planets(state, table.registry, home):
+        system.planet_units.setdefault(planet, {})["p4"] = {"infantry": 2}
+    state.invasion = InvasionState(position=home, attacker=pid, phase=InvasionPhase.BOMBARDMENT)
+    targets = invasion.bombard_targets(state, table.registry)
+    groups = invasion.bombard_groups(state, table.registry)
+    assert len(targets) >= 2 and len(groups) >= 2
+
+    candidates = _checked(table, state, pid)
+    bombards = [a.assignments for a in candidates if isinstance(a, tac.InvasionBombard)]
+
+    for target in targets:
+        assert any({planet for _bt, planet, _n, _target in assignments} == {target}
+                   for assignments in bombards)
+    assert any(
+        len({planet for _bt, planet, _n, _target in assignments}) == 2
+        for assignments in bombards
+    )
+
+
+def test_bombardment_offers_one_variant_per_defender_when_players_coexist(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _action_state(base, pid)
+    home = state.players[pid].home_position
+    assert home is not None
+    state.active_system = home
+    state.tactical_step = TacticalStep.INVASION
+    system = state.systems[home]
+    system.space_units.setdefault(pid, {}).update({"dreadnought": 1, "flagship": 1})
+    planets = invasion.system_planets(state, table.registry, home)
+    assert len(planets) >= 2
+    coexisting, other = planets[0], planets[1]
+    defenders = [player for player in state.players if player != pid][:2]
+    assert len(defenders) == 2
+    system.planet_units.setdefault(coexisting, {})[defenders[0]] = {"infantry": 2}
+    system.planet_units.setdefault(coexisting, {})[defenders[1]] = {"infantry": 1}
+    system.planet_units.setdefault(other, {})[defenders[0]] = {"infantry": 1}
+    state.invasion = InvasionState(position=home, attacker=pid, phase=InvasionPhase.BOMBARDMENT)
+    assert invasion.bombard_targets(state, table.registry)
+
+    candidates = _checked(table, state, pid)
+    bombards = [a for a in candidates if isinstance(a, tac.InvasionBombard)]
+
+    on_one_planet = [
+        action for action in bombards
+        if {item[1] for item in action.assignments} == {coexisting}
+    ]
+    assert {action.assignments[0][3] for action in on_one_planet} == set(defenders)
+    for action in on_one_planet:  # every unit of a type still bombards
+        assert {(item[0], item[2]) for item in action.assignments} == {
+            ("dreadnought", 1), ("flagship", 1)
+        }
+    assert any(
+        {item[1] for item in action.assignments} == {coexisting, other}
+        for action in bombards
+    )
+
+
+def test_custodians_offers_the_cheapest_set_then_planets_and_trade_goods(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    state = _action_state(base, pid)
+    grid = table.ctx().grid
+    mecatol = next(
+        position for position in grid.positions if is_mecatol_system(grid.system_id_at(position))
+    )
+    system = state.systems.get(mecatol)
+    if system is None:
+        system = SystemState(position=mecatol, system_id=grid.system_id_at(mecatol))
+        state.systems[mecatol] = system
+    system.space_units.setdefault(pid, {}).update({"infantry": 2})
+    state.active_system = mecatol
+    state.tactical_step = TacticalStep.INVASION
+    state.invasion = InvasionState(position=mecatol, attacker=pid, phase=InvasionPhase.COMMIT)
+    assert custodians.on_board(state)
+    _fund_influence(state, table.registry, pid, custodians.INFLUENCE_COST)
+    state.players[pid].trade_goods = 2
+    assert invasion.custodians_block_reason(state, table.registry) is None
+    options = custodians.influence_options(state, table.registry, pid)
+    assert sum(options.values()) + 2 >= custodians.INFLUENCE_COST
+
+    candidates = _checked(table, state, pid)
+    payments = [
+        (a.planets, a.trade_goods)
+        for a in candidates
+        if isinstance(a, tac.InvasionCustodians)
+    ]
+
+    assert payments
+    # Do not exhaust everything: at least one payment leaves a ready planet behind.
+    assert any(set(planets) != set(options) for planets, _tg in payments)
+    for planets, trade_goods in payments:
+        paid = sum(options[planet] for planet in planets) + trade_goods
+        assert paid >= custodians.INFLUENCE_COST
+
+
+# ------------------------------------------------------------------ Hit assignment plans
+
+
+def _combat_unit(base: str, *, count: int, sustain: bool = False, hits_on: int = 8) -> CombatUnit:
+    return CombatUnit(
+        base_type=base, unit_id=base, name=base, count=count, damaged=0, hits_on=hits_on,
+        base_hits_on=hits_on, modifier=0, dice_per_unit=1, sustain=sustain,
+        afb_hits_on=None, afb_dice=0,
+    )
+
+
+def test_loss_plans_add_cheap_and_capacity_protecting_variants(
+    table: BotTable,
+) -> None:
+    # Same hits, different victims: the default takes the alphabetically first, the cheapest
+    # plan takes the cheapest unit, "protect capacity ships" never takes the carrier.
+    units = [
+        _combat_unit("carrier", count=1, hits_on=9),
+        _combat_unit("cruiser", count=1, hits_on=9),
+        _combat_unit("destroyer", count=1, hits_on=9),
+    ]
+
+    plans = loss_plans(
+        units, 1, 0, registry=table.registry, faction="letnev", technologies=[]
+    )
+
+    assert loss_plans(units, 1, 0)[0] == plans[0]
+    assert [plan[1] for plan in plans] == [
+        {"carrier": 1},
+        {"destroyer": 1},
+        {"cruiser": 1},
+    ]
+
+    # Sustain Damage still comes first and the totals do not change.
+    sustained = [
+        _combat_unit("dreadnought", count=2, sustain=True, hits_on=5),
+        _combat_unit("carrier", count=2, hits_on=9),
+        _combat_unit("fighter", count=4, hits_on=9),
+    ]
+    legacy = loss_plans(sustained, 6, 1)
+    extended = loss_plans(
+        sustained, 6, 1, registry=table.registry, faction="letnev", technologies=[]
+    )
+    assert legacy[0] == extended[0]
+    assert extended[0][0] == {"dreadnought": 2}  # Sustain Damage absorbs the first hits
+    for sustain, destroy, damaged in extended:
+        total = sum(sustain.values()) + sum(destroy.values()) + sum(damaged.values())
+        assert total == 6
+    assert len(extended) >= len(legacy)
+
+
+# ------------------------------------------------------------------ Strategy phase: recipients
+
+
+def test_strategy_phase_offers_every_recipient(
+    table: BotTable, base: GameState, pid: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state = base.clone()
+    state.phase = Phase.STRATEGY
+    state.pending_window = None
+    state.pending_strategy = None
+    state.active_player_id = pid
+    recipients = [p for p in state.players if p != pid]
+    assert len(recipients) >= 2
+    monkeypatch.setattr(strategy_phase, "next_strategy_picker", lambda _s: pid)
+    monkeypatch.setattr(strategy_phase, "gives_chosen_cards", lambda _s: True)
+    monkeypatch.setattr(strategy_phase, "available_initiatives", lambda _r: [1, 2, 3])
+    monkeypatch.setattr(strategy_phase, "picked_initiatives", lambda _s: set())
+    monkeypatch.setattr(strategy_phase, "forbidden_picks", lambda _s, _p: set())
+    monkeypatch.setattr(
+        strategy_phase, "card_recipients", lambda _s, _pid: list(recipients)
+    )
+
+    candidates = _candidates(table, state, pid)
+
+    assert len(candidates) <= MAX_CANDIDATES
+    offered = [a for a in candidates if isinstance(a, act.StrategyPick)]
+    assert offered
+    assert {a.recipient for a in offered} == set(recipients)
+    assert [a.recipient for a in offered][: len(recipients)] == recipients
+
+
+# ------------------------------------------------------------------ Bounded random games
+
+
+@pytest.mark.parametrize("seed", [11, 12])
+def test_random_policy_games_keep_rejections_low(
+    table: BotTable, base: GameState, seed: int
+) -> None:
+    rng = random.Random(seed)
+    random_table = BotTable(
+        table.registry,
+        FOUR,
+        seed=seed,
+        policy=lambda candidates: rng.sample(candidates, len(candidates)),
+    )
+
+    report = random_table.run(until_round=4)
+
+    assert report.mismatches == [], report.mismatches[:3]
+    assert report.stalled is None, report.stalled
+    assert dict(report.first_rejected) == {}, report.first_rejected_examples
+    tried = report.steps + len(report.rejections)
+    assert tried > 0
+    assert len(report.rejections) < 0.15 * tried, (
+        f"{len(report.rejections)}/{tried} candidates rejected"
+    )
+
+
+@pytest.mark.parametrize("seed", [11, 14])
+def test_random_games_move_and_produce_inside_the_warfare_action(
+    table: BotTable, seed: int
+) -> None:
+    """Random games: no "Finish resolving the strategy card's primary ability" (the Warfare
+    tactical action) and no "Spend at least ... (you chose 0)" (a payment form) - the action
+    really is reached and ships do move in it (T-0019)."""
+    rng = random.Random(seed)
+    holder: dict[str, BotTable] = {}
+    seen: list[str] = []
+
+    def after_step(action: act.Action) -> None:
+        pending = holder["table"].state.pending_strategy
+        if pending is not None and pending.step == "tactical_action":
+            seen.append(action.kind)
+
+    random_table = BotTable(
+        table.registry,
+        FOUR,
+        seed=seed,
+        policy=lambda candidates: rng.sample(candidates, len(candidates)),
+        after_step=after_step,
+    )
+    holder["table"] = random_table
+
+    report = random_table.run(until_round=4)
+
+    rejected = [
+        reason for reason in report.rejections
+        if "Finish resolving the strategy card" in reason or "Spend at least" in reason
+    ]
+    assert rejected == [], rejected[:3]
+    assert "tactical_move" in seen, seen

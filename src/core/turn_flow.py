@@ -245,6 +245,9 @@ def end_turn(
     gracz musi w tej turze WYKONAĆ akcję (``took_action_this_turn``) albo SPASOWAĆ
     (``passed``), zanim odda turę. Nie wolno oddać tury „bez niczego". Po przekazaniu
     tury flaga akcji NASTĘPNEGO gracza jest resetowana (to jego świeża tura).
+    Wyjątek: dodatkowa akcja (``bonus_turn`` tego gracza - Puppets on a String, Jupiter
+    Brain) przychodzi PO jego turze, więc sąd jej nie dotyczy i można ją zamknąć bez
+    akcji (``_finish_bonus_turn``).
 
     SĘDZIA akcji taktycznej (RULES.md 31.9, R_tactical_action): koniec tury kończy też
     TRWAJĄCĄ akcję taktyczną — z tą samą walidacją co „End action" (``tactical.end_action``):
@@ -290,8 +293,22 @@ def end_turn(
     current = state.active_player_id
     assert current is not None  # zagwarantowane przez _require_action_turn
     current_player = state.players.get(current)
+    # A Jupiter Brain bonus action is entered AFTER the player's real turn was already played or
+    # passed (``begin_bonus_action`` follows a ``turn_end_window``), so the "one action or pass"
+    # judge of a normal turn does not apply to it: it is "may perform an action" (assets
+    # planets/thundersedge.json, Jupiter Brain) - with nothing left to do the player must still be
+    # able to close it (``_finish_bonus_turn``). Puppets on a String keeps the judge: there the
+    # pass IS the bonus action (user decision 2026-12-01, ``pass_turn`` above), so its
+    # ``not_a_turn`` bonus stays subject to it (C_action_cards/puppets-on-a-string/2-7).
+    active_bonus = state.bonus_turn
+    in_bonus = (
+        active_bonus is not None
+        and active_bonus.player == current
+        and not active_bonus.not_a_turn
+    )
     if (
         not forced
+        and not in_bonus
         and current_player is not None
         and not current_player.took_action_this_turn
         and not action_budget.blocked_by_pass(state, current)

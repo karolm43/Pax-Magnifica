@@ -804,6 +804,33 @@ def test_slumberstate_zeton_na_cudzej_planecie_za_zgoda(registry: StaticDataRegi
 
 
 @ruling(
+    "F_ul/slumberstate-computing/1",
+    "F_ul/slumberstate-computing/4",
+)
+def test_slumberstate_zgoda_po_zmianie_zetonu_bez_efektu(
+    registry: StaticDataRegistry,
+) -> None:
+    """The agreement names the planet and the token the Titans asked with (F_ul
+    slumberstate-computing/4). If that token left its place before the controller answers, the
+    answer has nothing to resolve and the request lapses - a mandatory offer that raises would
+    dead-end the game (arena/fuzz T-0016)."""
+    state = _state()
+    _own(state, EAST, ALBION)
+    _sleeper(state, EAST, ALBION)
+    for position, planet in ((FAR, TARMANN), (WEST, QUANN), (EAST, STARPOINT), ("000", "mr")):
+        _sleeper(state, position, planet)  # empty pool: only moving a token remains
+    state.players["p1"].breakthrough_unlocked = True
+    asked, _ = faction_components.play(state, registry, "p1", "breakthrough", titans.BREAKTHROUGH,
+                                       {"planet": THIBAH, "source": ALBION})
+    # The Titans moved that token away before the controller answered (Awaken / Terragenesis).
+    moved = asked.clone()
+    faction_tokens.remove(moved, EAST, ALBION, SLEEPER)
+    allowed = _accept(moved, "p2", "Slumberstate", {"answer": "allow"})
+    assert faction_tokens.on_planet(allowed, THIBAH, SLEEPER) is None
+    assert len(allowed.pending_offers) == len(moved.pending_offers) - 1
+
+
+@ruling(
     "F_ul/slumberstate-computing/3.1",
     "F_ul/slumberstate-computing/2",
     "F_ul/slumberstate-computing/3",

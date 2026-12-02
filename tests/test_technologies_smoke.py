@@ -106,9 +106,15 @@ def _grid(registry: StaticDataRegistry) -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True, scope="module")
-def _usage() -> None:
-    """Count executed technology hooks/effects (test-only instrumentation, as in the fuzzer)."""
+def _usage() -> Iterator[None]:
+    """Count executed technology hooks/effects (test-only instrumentation, as in the fuzzer).
+
+    The counters patch ``rules_hooks.effect_for`` globally, so the module restore it for the next
+    test file in the same process (test order under xdist is not fixed).
+    """
     fuzzmod.install_usage_counters()
+    yield
+    fuzzmod.remove_usage_counters()
 
 
 _ROWS: dict[str, Row] = {}

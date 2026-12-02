@@ -29,9 +29,9 @@ import secrets
 from collections.abc import Iterable
 from typing import Protocol
 
-from src.core import reaction_prefs
+from src.core import bot_seat, reaction_prefs
 from src.core.components import ComponentCategory
-from src.core.game_state import ControlType, GameState
+from src.core.game_state import GameState
 from src.core.registry import StaticDataRegistry
 
 DEFAULT_SECONDS = 20  # user decision 2026-11-27 (was 5)
@@ -188,12 +188,16 @@ def skips_automatically(
     category: str | None = None,
     involved: Iterable[str] | None = None,
 ) -> bool:
-    """Bot (brak jeszcze AI reakcji), „Skip all reactions”, deklaracja pasu w kategorii okna albo
-    okno, które gracza nie dotyczy przy „only when it concerns me” (RULES.md 54.11-54.12)."""
+    """Passive bot (no reaction AI yet), „Skip all reactions”, pas w kategorii okna albo okno,
+    które gracza nie dotyczy przy „only when it concerns me” (RULES.md 54.11-54.12).
+
+    An autonomous bot seat is NOT passed here: it answers its reaction windows itself
+    (RULES.md 65.9). A seat with nothing playable is still passed at once by ``auto_passers``.
+    """
     player = state.players.get(player_id)
     if player is None:
         return True
-    if player.control_type is ControlType.BOT or player.private.auto_pass_reactions:
+    if bot_seat.engine_decides(player) or player.private.auto_pass_reactions:
         return True
     if reaction_prefs.is_afk(state, player_id):
         return True  # AFK: stół nie czeka na nieobecnego (dowolna akcja w UI go przywraca)

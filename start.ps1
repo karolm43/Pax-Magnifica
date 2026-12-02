@@ -1,11 +1,19 @@
 # ============================================================
 #  Custodian Engine - uruchom backend + frontend jednym poleceniem.
 #  Uzycie:  w katalogu repo:  ./start.ps1   (lub kliknij start.cmd)
+#           ./start.ps1 --bot greedy      (argumenty leca do backendu, np. --bot/--network)
 #
 #  Startuje backend (FastAPI :8000) i frontend (Vite :5173) w osobnych oknach,
 #  czeka az wstana i otwiera przegladarke na ekranie startowym.
 #  Zamkniecie: zamknij oba okna PowerShella (lub Ctrl+C w kazdym).
 # ============================================================
+
+param(
+    # Wszystkie argumenty skryptu trafiaja do backendu (python -m src.api).
+    # Wartosc ze spacja ujmij w cudzyslow: ./start.ps1 --save "moja partia.db"
+    [Parameter(ValueFromRemainingArguments = $true)]
+    [string[]] $BackendArgs = @()
+)
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
@@ -24,9 +32,13 @@ if ($held) {
 
 # 2) Backend FastAPI w nowym oknie.
 Write-Host "Startuje backend (FastAPI :8000)..." -ForegroundColor Green
+$backendCommand = "Set-Location -LiteralPath '$root'; uv run python -m src.api"
+if ($BackendArgs.Count -gt 0) {
+    $backendCommand = "$backendCommand $($BackendArgs -join ' ')"
+    Write-Host "Argumenty backendu: $($BackendArgs -join ' ')" -ForegroundColor DarkGray
+}
 Start-Process powershell -ArgumentList @(
-    "-NoExit", "-Command",
-    "Set-Location -LiteralPath '$root'; uv run python -m src.api"
+    "-NoExit", "-Command", $backendCommand
 )
 
 # 3) Frontend: npm install przy pierwszym uruchomieniu, potem dev-serwer.

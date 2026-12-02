@@ -29,6 +29,7 @@ PUBLIC_FIELDS: frozenset[str] = frozenset(
         "control_type",
         "difficulty",
         "personality",
+        "bot_autonomy",
         "faction",
         "color",
         "home_position",

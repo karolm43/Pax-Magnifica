@@ -96,13 +96,31 @@ def _dock_systems(state: GameState, player_id: str) -> list[str]:
     )
 
 
+def sling_relay_grant(player_id: str, position: str) -> ProductionGrant:
+    """Grant Sling Relay w systemie ``position``: 1 statek bez PRODUCTION (RULES.md 57.3)."""
+    return ProductionGrant(
+        player_id=player_id, position=position, units=1, free=True, ships_only=True,
+        source="Sling Relay", mandatory=True,
+    )
+
+
 @register_effect_inputs(f"technologies:{SLING_RELAY}")
 def sling_relay_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[dict[str, Any]]:
-    """System z Twoim dokiem, w którym wyprodukujesz statek."""
+    """System z Twoim dokiem, w którym NAPRAWDĘ wyprodukujesz statek.
+
+    Produkcja ze Sling Relay jest obowiązkowa, więc system bez żadnego dostępnego statku
+    (brak zasobów/TG, pusta rezerwa bez jednostki na planszy, blokada) nie może być ofertą:
+    bez systemów karta nie ma legalnej odpowiedzi i jest niegrywalna (T-0014, brak ślepej
+    uliczki). Koszt, blokadę i limity liczy ``production.producible_ships`` (jedno miejsce).
+    """
     options = []
     for pos in _dock_systems(state, player_id):
+        if not production.producible_ships(
+            state, registry, player_id, sling_relay_grant(player_id, pos)
+        ):
+            continue
         names = ", ".join(
             _planet_name(registry, p) for p in planets_of_system(state, registry, pos)
         )
@@ -112,11 +130,13 @@ def sling_relay_inputs(
 
 @register_effect(f"technologies:{SLING_RELAY}")
 def sling_relay(
-    state: GameState, _registry: Any, player_id: str, params: Mapping[str, Any]
+    state: GameState, registry: Any, player_id: str, params: Mapping[str, Any]
 ) -> None:
     """Sling Relay: wyczerp kartę, by wyprodukować 1 statek w systemie z Twoim dokiem.
 
     Jednostka musi być opłacona (okno produkcji), a karta jest już wyczerpana (C_technology).
+    System, w którym nie da się teraz wyprodukować żadnego statku, jest odrzucany - grant jest
+    obowiązkowy (bez jednostki nie da się go domknąć; T-0014).
     """
     if not _ready(state, player_id, SLING_RELAY):
         raise ValueError("Sling Relay is not ready.")
@@ -125,11 +145,14 @@ def sling_relay(
         raise ValueError("Choose a system that contains one of your space docks.")
     if state.production_grant is not None:
         raise ValueError("Another production is still open - finish it first.")
+    grant = sling_relay_grant(player_id, system)
+    if not production.producible_ships(state, registry, player_id, grant):
+        raise ValueError(
+            "Sling Relay: no ship can be produced in that system now (resources, trade goods, "
+            "reinforcements or blockade)."
+        )
     exhaust.exhaust_technology(state, player_id, SLING_RELAY)
-    state.production_grant = ProductionGrant(
-        player_id=player_id, position=system, units=1, free=True, ships_only=True,
-        source="Sling Relay", mandatory=True,
-    )
+    state.production_grant = grant
 
 
 # --- Psychoarchaeology: 1 TG za wyczerpaną planetę ze specjalnością (poza akcją) ----------------

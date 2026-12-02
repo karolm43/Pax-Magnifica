@@ -343,3 +343,24 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - 327 dead links from `docs/rules/` to `rules_tirules/` repaired (wrong relative path since the split).
 - References in code comments, rules, agent prompts and READMEs point at the new paths. Generated reports
   kept their paths, because scripts and tests write and read them.
+
+## Bots control everything, bot arena, first thinking bot (2026-12-02, T-0006 to T-0014, T-0016 to T-0019)
+
+- **Arena** (`src/arena/`, `arena.cmd`, guide: `docs/bot/ARENA.md`): full games between algorithms without the
+  server, fair seat rotation, per-seat win rate with a 95% range, failure files, `--replay`, saves that open in the
+  app. Same seed = same games for any `--jobs`. `core/new_game.create_game` builds the game for server and arena.
+- **Algorithm contract**: one file in `src/engine/algorithms/`. It may compose its own moves, gets a budget and
+  simulates on a private copy (`simulate.determinize` deals hidden cards from the observation only).
+  `greedy` is the template: 12 of 12 wins against `random` and `first`.
+- **Every action a person has**: relics, leaders, notes, technologies, expeditions, trades, boosts, full strategy
+  card choices, partial fleets, production bundles. `test_route_coverage.py` has no GAP row left.
+  `bot_autonomy` (RULES.md 65.9): the engine asks the bot about reactions, trades and the starting secret
+  (on in the arena, off in the live game).
+- **Live game**: `start.cmd --bot greedy` (`--bot-autonomy`), computed in worker processes.
+- **Speed**: listing the active player's moves is 10-16 times faster (`rules_hooks.memoize_hooks`).
+- **Rule bugs found by the bots, they hit people too**: no move or production in the Warfare tactical action; dead
+  ends with Sling Relay, Strategize + Construction / Warfare and the Jupiter Brain bonus turn; Nekro Malleon lost
+  the spent token; a Slumberstate consent could never be accepted once the token was gone.
+- QA: full `pytest` 6536 passed, 112 skipped; `ruff`, `mypy` clean; live server run with `--bot greedy`.
+  Frontend untouched. Backend change: restart the server. Pending at commit time: the final 4-player tournament
+  and a 12-game fuzzer run. Next: own algorithms, B6 fast state for deep search.

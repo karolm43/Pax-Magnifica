@@ -20,6 +20,7 @@ from src.core import (
     movement,
     production,
     space_cannon,
+    spend_scope,
     tactical,
 )
 from src.core import actor as actor_rules
@@ -51,6 +52,8 @@ class CargoItem(_Item):
     base_type: str
     count: int
     from_zone: str = "space"
+    # Ile z tych jednostek jest galvanized - wybór właściciela (RULES.md 62.27).
+    galvanized: int | None = None
 
 
 class TacticalMove(ActionBase):
@@ -58,6 +61,13 @@ class TacticalMove(ActionBase):
     from_position: str
     ships: dict[str, int]
     cargo: tuple[CargoItem, ...] = ()
+    # Opcjonalne premie +1 do ruchu, które przyjmuje ``POST /tactical/move`` (RULES 32, 62.2):
+    # bez pól = dzisiejszy ruch (najkrótsza legalna trasa, bez premii).
+    gravity_drive: bool = False
+    tempesta: bool = False
+    imperator: bool = False
+    route: tuple[str, ...] | None = None
+    ion_storm_token: bool | None = None
 
 
 class TacticalNext(ActionBase):
@@ -73,10 +83,14 @@ class ProduceItem(_Item):
 
 
 class TacticalProduce(ActionBase):
-    """Produkcja z płatnością automatyczną (``spend`` pominięty — jak przycisk „Auto”)."""
+    """Produkcja z płatnością (``spend`` pominięty — jak przycisk „Auto”)."""
 
     kind: Literal["tactical_produce"] = "tactical_produce"
     orders: tuple[ProduceItem, ...]
+    # Jawna płatność (``/tactical/produce``): planety do wyczerpania + TG; brak = automatyczna.
+    spend_planets: tuple[str, ...] = ()
+    spend_trade_goods: int = 0
+    commodities_as_trade_goods: bool = False
 
 
 class CapacityResolve(ActionBase):
@@ -133,6 +147,10 @@ class BattleRetreat(ActionBase):
 class SpaceCannonFire(ActionBase):
     kind: Literal["space_cannon_fire"] = "space_cannon_fire"
     target: str | None = None
+    # Opcjonalne dodatkowe kości (Plasma Scoring) i Graviton Laser System - trasa je przyjmuje.
+    exhaust_gls: bool = False
+    plasma_unit: str | None = None
+    extra_picks: dict[str, str] = Field(default_factory=dict)
 
 
 class SpaceCannonPass(ActionBase):
@@ -155,8 +173,13 @@ class InvasionBegin(ActionBase):
 
 class InvasionBombard(ActionBase):
     kind: Literal["invasion_bombard"] = "invasion_bombard"
-    # (base_type, planeta, liczba) - każda jednostka z Bombardment musi dostać planetę.
-    assignments: tuple[tuple[str, str, int], ...]
+    # (base_type, planeta, liczba, gracz-cel) - każda jednostka z Bombardment musi dostać
+    # planetę; ``None`` = jedyny obrońca, w koegzystencji (kilku obrońców) cel jest obowiązkowy
+    # (R_coexistence 11, ``invasion.BombardAssignment``).
+    assignments: tuple[tuple[str, str, int, str | None], ...]
+    # Opcjonalne dodatkowe kości (Plasma Scoring i podobne) - trasa przyjmuje oba pola.
+    plasma_unit: str | None = None
+    extra_dice: dict[str, str] = Field(default_factory=dict)
 
 
 class InvasionBombardAssign(ActionBase):
@@ -181,6 +204,9 @@ class InvasionCustodians(ActionBase):
 class InvasionDefenseFire(ActionBase):
     kind: Literal["invasion_defense_fire"] = "invasion_defense_fire"
     planet: str
+    # Opcjonalne dodatkowe kości Space Cannon (Plasma Scoring) - trasa je przyjmuje.
+    plasma_unit: str | None = None
+    extra_dice: dict[str, str] = Field(default_factory=dict)
 
 
 class InvasionDefensePass(ActionBase):
@@ -274,12 +300,18 @@ TacticalAction = Annotated[
 
 def _move(s: GameState, c: EngineContext, a: TacticalMove) -> GameState:
     cargo = [
-        movement.CargoPickup(base_type=i.base_type, count=i.count, from_zone=i.from_zone)
+        movement.CargoPickup(
+            base_type=i.base_type, count=i.count, from_zone=i.from_zone,
+            galvanized=i.galvanized,
+        )
         for i in a.cargo
         if i.count > 0
     ]
     return movement.move_fleet(
-        s, c.grid, c.registry, a.from_position, dict(a.ships), cargo, a.player_id
+        s, c.grid, c.registry, a.from_position, dict(a.ships), cargo, a.player_id,
+        gravity_drive=a.gravity_drive, tempesta=a.tempesta, imperator=a.imperator,
+        route=list(a.route) if a.route is not None else None,
+        ion_storm_token=a.ion_storm_token,
     )
 
 
@@ -288,7 +320,13 @@ def _produce(s: GameState, c: EngineContext, a: TacticalProduce) -> GameState:
         production.ProductionOrder(base_type=o.base_type, count=o.count, zone=o.zone)
         for o in a.orders
     ]
-    return production.produce(s, c.grid, c.registry, a.player_id, orders, None)
+    spend = (
+        production.Spend(planets=a.spend_planets, trade_goods=a.spend_trade_goods)
+        if a.spend_planets or a.spend_trade_goods
+        else None
+    )
+    with spend_scope.commodities_as_trade_goods(a.player_id, a.commodities_as_trade_goods):
+        return production.produce(s, c.grid, c.registry, a.player_id, orders, spend)
 
 
 def _activate(s: GameState, c: EngineContext, a: TacticalActivate) -> GameState:
@@ -296,7 +334,11 @@ def _activate(s: GameState, c: EngineContext, a: TacticalActivate) -> GameState:
 
 
 def _sc_fire(s: GameState, c: EngineContext, a: SpaceCannonFire) -> GameState:
-    return space_cannon.fire_offense(s, c.grid, c.registry, a.player_id, a.target)
+    return space_cannon.fire_offense(
+        s, c.grid, c.registry, a.player_id, a.target,
+        exhaust_gls=a.exhaust_gls, plasma_unit=a.plasma_unit,
+        extra_picks=dict(a.extra_picks) or None,
+    )
 
 
 def _sc_assign(s: GameState, c: EngineContext, a: SpaceCannonAssign) -> GameState:
@@ -309,8 +351,11 @@ def _sc_assign(s: GameState, c: EngineContext, a: SpaceCannonAssign) -> GameStat
 def _bombard(s: GameState, c: EngineContext, a: InvasionBombard) -> GameState:
     return invasion.bombard(
         s, c.grid, c.registry,
-        [invasion.BombardAssignment(bt, planet, n) for bt, planet, n in a.assignments],
-        None, None,
+        [
+            invasion.BombardAssignment(bt, planet, n, target)
+            for bt, planet, n, target in a.assignments
+        ],
+        a.plasma_unit, dict(a.extra_dice) or None,
     )
 
 
@@ -325,6 +370,12 @@ def _defense_assign(s: GameState, c: EngineContext, a: InvasionDefenseAssign) ->
     return invasion.assign_defense_hits(
         s, c.grid, c.registry, a.planet, sustain=dict(a.sustain), destroy=dict(a.destroy),
         destroy_damaged=dict(a.destroy_damaged),
+    )
+
+
+def _defense_fire(s: GameState, c: EngineContext, a: InvasionDefenseFire) -> GameState:
+    return invasion.defense_fire(
+        s, c.grid, c.registry, a.planet, a.plasma_unit, dict(a.extra_dice) or None
     )
 
 
@@ -412,10 +463,7 @@ HANDLERS: dict[str, tuple[Guard | None, Apply]] = {
             s, c.registry, list(a.planets), a.trade_goods
         ),
     ),
-    "invasion_defense_fire": (
-        checked(_PARTIES, "Space Cannon Defense"),
-        lambda s, c, a: invasion.defense_fire(s, c.grid, c.registry, a.planet, None, None),
-    ),
+    "invasion_defense_fire": (checked(_PARTIES, "Space Cannon Defense"), _defense_fire),
     "invasion_defense_pass": (
         checked(_PARTIES, "Space Cannon Defense"),
         lambda s, c, a: invasion.defense_pass(s, c.registry, a.planet),

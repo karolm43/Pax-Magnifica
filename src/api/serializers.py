@@ -11,23 +11,17 @@ from src import config
 from src.api.schemas import MapEdge, MapTile, MapView, PlanetUnits, UnitStack
 from src.core.game_state import GameState
 from src.core.hex_grid import HexGrid
-from src.core.home_slots import HOME_SLOT_COLORS_6P, home_slot_color
+from src.core.home_slots import home_slot_color
 from src.core.map_string import HOME_SLOT_SYSTEM_ID
+from src.core.new_game import AUTO_SLOT_ORDER, DEFAULT_MAP_STRING
 from src.core.registry import StaticDataRegistry
 from src.core.system_planets import planets_of_system
 from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE
 
-# Testowy map string (6-osobowa plansza) używany, gdy frontend nie poda własnego.
-DEFAULT_MAP_STRING = (
-    "23 49 77 66 71 39 64 31 35 76 50 37 73 46 34 75 47 65 "
-    "0 59 79 0 25 28 0 26 42 0 40 41 0 45 69 0 62 44"
-)
-
-# Kolejność automatycznego przydziału kolorów/slotów domowych wg kolejności graczy
-# (gracz 1 → red/301, 2 → green/304, ...). Źródło: HOME_SLOT_COLORS_6P.
-AUTO_SLOT_ORDER: list[tuple[str, str]] = [
-    (position, color) for position, color in sorted(HOME_SLOT_COLORS_6P.items())
-]
+# ``AUTO_SLOT_ORDER`` (auto colour/home-slot order) and ``DEFAULT_MAP_STRING`` (map used when
+# the frontend sends none) now live in ``core/new_game.py`` — the game factory needs them
+# without importing ``api``. Re-exported via ``__all__`` below for other modules and tests,
+# which still import them from here.
 
 
 def _unit_image_url(color: str | None, base_type: str) -> str | None:
@@ -131,3 +125,6 @@ def build_map_view(
         for a, b, kind in grid.edges()
     ]
     return MapView(tiles=tiles, edges=edges)
+
+
+__all__ = ["AUTO_SLOT_ORDER", "DEFAULT_MAP_STRING", "build_map_view"]

@@ -25,6 +25,7 @@ its own factions, so a human can play a full game against the computer.
 | [`RULES.md`](RULES.md) + `rules/R<NN>.md` | You touch a TI4 mechanic. `RULES.md` is the index; section N is `rules/R<NN>.md`. |
 | [`rules_tirules/`](rules_tirules/INDEX.md) | You need the official rule or ruling (offline dump of tirules2.com). |
 | [`bot/PLAN.md`](bot/PLAN.md) | You work on the bot: audit, architecture, blocks. Rules: `rules/R65.md`. |
+| [`bot/ARENA.md`](bot/ARENA.md) | You write a bot algorithm, compare algorithms in the arena or play against one. |
 | [`bot/FUZZER.md`](bot/FUZZER.md) | You run or extend the game fuzzer. |
 | [`ANIMATIONS.md`](ANIMATIONS.md) | You add or change an animation. Contract: `rules/R64.md` §64.4–64.5. |
 | [`UI_WYBOR_FRAKCJI.md`](UI_WYBOR_FRAKCJI.md) | You change the faction picker or the "Players" setup step. |

@@ -50,6 +50,7 @@ from src.core.movement_paths import _node_passable_intermediate as _node_passabl
 from src.core.movement_paths import build_move_record as build_move_record
 from src.core.movement_paths import can_enter_supernova as can_enter_supernova
 from src.core.movement_paths import can_pass_supernova as can_pass_supernova
+from src.core.movement_paths import has_extra_adjacency as has_extra_adjacency
 from src.core.movement_paths import legal_routes as legal_routes
 from src.core.movement_paths import passage_blocked as passage_blocked
 from src.core.movement_paths import range_bonus as range_bonus
@@ -522,6 +523,41 @@ def legal_move_sources(
         if movable:
             result[position] = movable
     return result
+
+
+def max_move_range(
+    state: GameState, grid: HexGrid, registry: StaticDataRegistry, player_id: str
+) -> int:
+    """How many jumps the player's furthest-reaching ship can cover in ONE move (0 = none).
+
+    A SEARCH SHORTCUT (T-0017), not a rule: a system farther than this from every system the
+    player's ships stand in cannot be reached by a move, so callers may skip it without changing
+    the result. It is a safe UPPER bound for ``legal_move_sources`` (``can_move`` without a
+    player-chosen route), which accepts a move when the shortest legal route fits in the ship's
+    move value, or - through the gravity-rift search - when a route of at most
+    ``min(move + _RIFT_SEARCH_EXTRA, _RIFT_SEARCH_CAP)`` jumps fits the move value plus the
+    route bonuses. Hence the larger of the move value and that search cap.
+
+    The move value comes from the SAME ``_effective_move_value`` the real check uses, for every
+    ship the player has in play, with the one-shot boosts OFF (``legal_move_sources``' default:
+    ``gravity_drive``/``tempesta``/``imperator`` are the caller's flags).
+    """
+    if player_id not in state.players:
+        return 0
+    best = 0
+    for position, system in state.systems.items():
+        for base_type, count in system.space_units.get(player_id, {}).items():
+            if count <= 0 or not floating_structures.moves_as_ship(state, player_id, base_type):
+                continue
+            value = _effective_move_value(
+                state, grid, registry, position, base_type, player_id,
+                boost=False, tempesta=False, imperator=False,
+            )
+            if value is not None and value > best:
+                best = value
+    if best <= 0:
+        return 0
+    return max(best, min(best + _RIFT_SEARCH_EXTRA, _RIFT_SEARCH_CAP))
 
 
 def _available_in_zone(

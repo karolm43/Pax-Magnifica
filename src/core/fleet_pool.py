@@ -237,16 +237,60 @@ def auto_removal(
     state: GameState, registry: StaticDataRegistry, player_id: str, report: FleetReport
 ) -> dict[str, int]:
     """Podpowiedź: usuń najtańsze statki najpierw, aż mieszczą się w puli (⚠️ ZAŁOŻENIE)."""
-    removal: dict[str, int] = {}
     order = sorted(
         report.ships, key=lambda bt: (unit_cost(state, registry, player_id, bt), bt)
     )
+    return _greedy_removal(state, registry, player_id, report, order)
+
+
+def _greedy_removal(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    report: FleetReport,
+    order: list[str],
+) -> dict[str, int]:
+    """Zwraca statki w kolejności ``order``, aż nadwyżka zniknie (przycina zbędne sztuki)."""
+    removal: dict[str, int] = {}
     for base_type in order:
         while report.excess_after(removal) > 0 and (
-            removal.get(base_type, 0) < report.ships[base_type]
+            removal.get(base_type, 0) < report.ships.get(base_type, 0)
         ):
             removal[base_type] = removal.get(base_type, 0) + 1
     return _trimmed(report, removal)
+
+
+def removal_options(
+    state: GameState, registry: StaticDataRegistry, player_id: str, report: FleetReport
+) -> list[dict[str, int]]:
+    """Legalne usunięcia nadwyżki puli floty: podpowiedź ``auto_removal`` i jedno na typ statku.
+
+    Każdy wariant przechodzi ``check_removal`` (RULES.md 42: likwiduje nadwyżkę, nic ponad
+    potrzebę), więc generator ruchów nie oferuje wyboru, który ``resolve_fleet_pool`` odrzuci.
+    Wariant „typ najpierw" zwraca najpierw statki tego typu, resztę w kolejności kosztu. Pusto
+    bez nadwyżki.
+    """
+    if report.unlimited or report.excess <= 0:
+        return []
+    cheapest = sorted(
+        report.ships, key=lambda bt: (unit_cost(state, registry, player_id, bt), bt)
+    )
+    candidates = [_greedy_removal(state, registry, player_id, report, cheapest)]
+    for base_type in sorted(report.ships):
+        rest = [bt for bt in cheapest if bt != base_type]
+        candidates.append(
+            _greedy_removal(state, registry, player_id, report, [base_type, *rest])
+        )
+    result: list[dict[str, int]] = []
+    for removal in candidates:
+        picked = {bt: n for bt, n in removal.items() if n > 0}
+        try:
+            check_removal(report, picked)
+        except ValueError:
+            continue
+        if picked not in result:
+            result.append(picked)
+    return result
 
 
 def _trimmed(report: FleetReport, removal: dict[str, int]) -> dict[str, int]:

@@ -45,6 +45,7 @@ from src.core import (
 from src.core.event_store import EventStore
 from src.core.game_state import GameState
 from src.core.hex_grid import HexGrid
+from src.core.models import BotConfig
 from src.core.registry import StaticDataRegistry
 
 if TYPE_CHECKING:
@@ -70,8 +71,13 @@ class AppContext:
         saves: SaveManager | None = None,
         restore_grid: Callable[[EventStore], HexGrid] | None = None,
         bug_reports_dir: Path | None = None,
+        bot_config: BotConfig | None = None,
     ) -> None:
         self.service = service
+        # The bot settings of THIS server process: the file's ``BotConfig``, or the command
+        # line's overlay (``--bot``). ONE source for the bot runner and for ``/game/new`` - a
+        # per-variant registry loads the file again, so it must not be asked about autonomy.
+        self.bot_config = bot_config if bot_config is not None else registry.engine_config.bot
         # Miejsca przy stole / tokeny (RULES.md 44.2); tryb lokalny = rejestr bez tokenów.
         self.seats = seats if seats is not None else SeatRegistry()
         # Pliki zapisów (RULES.md 44.4); ``None`` = bez katalogu (testy, pamięć).

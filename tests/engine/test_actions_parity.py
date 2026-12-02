@@ -29,6 +29,16 @@ TARGETED_KINDS = {
     "invasion_defense_pass", "invasion_custodians",
     "exploration_draw", "exploration_choose", "held_pass", "space_cannon_pass",
     "capacity_resolve", "agenda_discard", "battle_start",
+    # B9 components: tests/engine/test_parity_components.py (one crafted state per kind) and
+    # tests/engine/test_component_reach.py (every component family mapped to a kind).
+    "relic_play", "relic_forge", "frontier_card_play", "faction_component_play",
+    "promissory_play", "technology_ability", "component_action", "station_convert",
+    "expedition_perform", "thunders_edge_place", "fracture_ingress", "capture_return_own",
+    "afb_extra_dice", "relic_reroll", "relic_adjust",
+    # Social actions of an autonomous seat: tests/engine/test_parity_social.py.
+    "table_open", "table_side", "table_ready", "table_close",
+    "debt_give", "debt_return", "boost_request", "boost_withdraw",
+    "reaction_pause_pass", "epilogue_vote",
 }
 """Rodzaje sprawdzane celowanymi testami (ten plik, ``test_scoring_actions``, ``test_parity_*``)."""
 

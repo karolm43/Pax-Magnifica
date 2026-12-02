@@ -16,9 +16,9 @@ KLON roboczy — tak samo jak ``payment.apply_payment``); nie klonują go same.
 
 from __future__ import annotations
 
-from src.core import exhaust, planet_stats, rules_hooks, spend_scope, triggers
+from src.core import bot_seat, exhaust, planet_stats, rules_hooks, spend_scope, triggers
 from src.core.game_events import GameEvent, Moment
-from src.core.game_state import ControlType, GameState, PlayerState
+from src.core.game_state import GameState, PlayerState
 from src.core.registry import StaticDataRegistry
 
 
@@ -140,8 +140,9 @@ def commodity_lender(state: GameState, player_id: str) -> str | None:
 def lendable_commodities(state: GameState, player_id: str) -> int:
     """Commodities the player could add to a payment by opting in (0 = no lender / none held)."""
     player = _player(state, player_id)
-    # ⚠️ ASSUMPTION (RULES.md 62.25): bots never opt in, so nothing is offered to them.
-    if player.commodities <= 0 or player.control_type is ControlType.BOT:
+    # ⚠️ ASSUMPTION (RULES.md 62.25): a passive bot never opts in, so nothing is offered to it.
+    # An autonomous bot seat is asked like a person (RULES.md 65.9).
+    if player.commodities <= 0 or bot_seat.engine_decides(player):
         return 0
     return player.commodities if commodity_lender(state, player_id) is not None else 0
 

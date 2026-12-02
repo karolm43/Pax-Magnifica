@@ -128,9 +128,19 @@ HTTP: dict[str, tuple[str, Callable[[Any], Body]]] = {
             "faction": a.player_id,
             "ships": [{"baseType": bt, "count": n} for bt, n in a.ships.items()],
             "cargo": [
-                {"baseType": c.base_type, "count": c.count, "fromZone": c.from_zone}
+                {
+                    "baseType": c.base_type,
+                    "count": c.count,
+                    "fromZone": c.from_zone,
+                    "galvanized": c.galvanized,
+                }
                 for c in a.cargo
             ],
+            "gravityDrive": a.gravity_drive,
+            "tempesta": a.tempesta,
+            "imperator": a.imperator,
+            "route": list(a.route) if a.route is not None else None,
+            "ionStormToken": a.ion_storm_token,
         },
     ),
     "tactical_next": ("/tactical/step/next", lambda a: None),
@@ -141,6 +151,15 @@ HTTP: dict[str, tuple[str, Callable[[Any], Body]]] = {
             "orders": [
                 {"baseType": o.base_type, "count": o.count, "zone": o.zone} for o in a.orders
             ],
+            "spend": (
+                {
+                    "planets": list(a.spend_planets),
+                    "tradeGoods": a.spend_trade_goods,
+                    "commoditiesAsTradeGoods": a.commodities_as_trade_goods,
+                }
+                if a.spend_planets or a.spend_trade_goods
+                else None
+            ),
         },
     ),
     "capacity_resolve": (
@@ -177,7 +196,14 @@ HTTP: dict[str, tuple[str, Callable[[Any], Body]]] = {
         },
     ),
     "space_cannon_fire": (
-        "/tactical/space-cannon/fire", lambda a: {"faction": a.player_id, "target": a.target}
+        "/tactical/space-cannon/fire",
+        lambda a: {
+            "faction": a.player_id,
+            "target": a.target,
+            "exhaust_gls": a.exhaust_gls,
+            "plasma_unit": a.plasma_unit,
+            "extraDice": dict(a.extra_picks) or None,
+        },
     ),
     "space_cannon_pass": ("/tactical/space-cannon/pass", lambda a: {"faction": a.player_id}),
     "space_cannon_assign": (
@@ -194,8 +220,11 @@ HTTP: dict[str, tuple[str, Callable[[Any], Body]]] = {
         "/tactical/invasion/bombard",
         lambda a: {
             "assignments": [
-                {"baseType": bt, "planet": planet, "count": n} for bt, planet, n in a.assignments
-            ]
+                {"baseType": bt, "planet": planet, "count": n, "target": target}
+                for bt, planet, n, target in a.assignments
+            ],
+            "plasmaUnit": a.plasma_unit,
+            "extraDice": dict(a.extra_dice) or None,
         },
     ),
     "invasion_bombard_assign": (
@@ -215,7 +244,14 @@ HTTP: dict[str, tuple[str, Callable[[Any], Body]]] = {
         "/tactical/invasion/custodians",
         lambda a: {"planets": list(a.planets), "trade_goods": a.trade_goods},
     ),
-    "invasion_defense_fire": ("/tactical/invasion/defense/fire", lambda a: {"planet": a.planet}),
+    "invasion_defense_fire": (
+        "/tactical/invasion/defense/fire",
+        lambda a: {
+            "planet": a.planet,
+            "plasmaUnit": a.plasma_unit,
+            "extraDice": dict(a.extra_dice) or None,
+        },
+    ),
     "invasion_defense_pass": ("/tactical/invasion/defense/pass", lambda a: {"planet": a.planet}),
     "invasion_defense_assign": (
         "/tactical/invasion/defense/assign", lambda a: _planet_losses(a)
@@ -235,6 +271,160 @@ HTTP: dict[str, tuple[str, Callable[[Any], Body]]] = {
             "player_id": a.player_id, "actor_id": a.player_id, "card_id": a.card_id,
             "params": a.params,
         },
+    ),
+    # --- B9: komponenty, których używa człowiek (relics, leaders, notes, techs, stations...) ---
+    "relic_play": (
+        "/relic/play",
+        lambda a: {
+            "player_id": a.player_id, "relic_id": a.relic_id, "params": a.params,
+            "actor_id": a.player_id,
+        },
+    ),
+    "relic_forge": (
+        "/relic/forge",
+        lambda a: {
+            "player_id": a.player_id, "fragments": list(a.fragments),
+            "actor_id": a.player_id,
+        },
+    ),
+    "frontier_card_play": (
+        "/frontier-card/play",
+        lambda a: {
+            "player_id": a.player_id, "relic_id": a.card_id, "params": a.params,
+            "actor_id": a.player_id,
+        },
+    ),
+    "faction_component_play": (
+        "/faction-component/play",
+        lambda a: {
+            "player_id": a.player_id, "kind": a.component_kind,
+            "component_id": a.component_id, "params": a.params, "actor_id": a.player_id,
+        },
+    ),
+    "promissory_play": (
+        "/promissory/play",
+        lambda a: {
+            "player_id": a.player_id, "note_id": a.note_id, "params": a.params,
+            "actor_id": a.player_id,
+        },
+    ),
+    "technology_ability": (
+        "/technology/ability",
+        lambda a: {
+            "actor_id": a.player_id, "tech_id": a.tech_id, "params": a.params,
+        },
+    ),
+    "component_action": (
+        "/tactical/component-action",
+        lambda a: {
+            "player_id": a.player_id, "component_id": a.component_id, "params": a.params,
+        },
+    ),
+    "station_convert": (
+        "/stations/convert-commodities",
+        lambda a: {"faction": a.player_id, "station": a.station},
+    ),
+    "expedition_perform": (
+        "/expeditions/perform",
+        lambda a: {
+            "actor_id": a.player_id,
+            "slice": a.slice,
+            "payment": {
+                "planets": list(a.planets),
+                "trade_goods": a.trade_goods,
+                "commodities_as_trade_goods": a.commodities_as_trade_goods,
+                "action_cards": list(a.action_cards),
+                "secret": a.secret,
+                "tech_planet": a.tech_planet,
+            },
+        },
+    ),
+    "thunders_edge_place": (
+        "/thunders-edge/place",
+        lambda a: {
+            "actor_id": a.player_id, "position": a.position,
+            "infantry_player_id": a.infantry_player_id,
+        },
+    ),
+    "fracture_ingress": (
+        "/fracture/ingress",
+        lambda a: {"actor_id": a.player_id, "color": a.color, "position": a.position},
+    ),
+    "capture_return_own": (
+        "/capture/return-own",
+        lambda a: {
+            "faction": a.player_id, "baseType": a.base_type, "count": a.count,
+        },
+    ),
+    "afb_extra_dice": (
+        "/tactical/battle/afb/extra-dice",
+        lambda a: {"playerId": a.player_id, "picks": dict(a.picks)},
+    ),
+    "relic_reroll": (
+        "/tactical/battle/relic-reroll",
+        lambda a: {
+            "faction": a.player_id,
+            "picks": [
+                {"entry": pick.entry, "dice": list(pick.dice)} for pick in a.picks
+            ],
+        },
+    ),
+    "relic_adjust": (
+        "/tactical/battle/relic-adjust",
+        lambda a: {
+            "faction": a.player_id, "target": a.target, "entry": a.entry, "die": a.die,
+            "delta": a.delta,
+        },
+    ),
+    # --- Social decisions of an autonomous seat (RULES.md 65.9) ---
+    "table_open": (
+        "/transactions/table/open",
+        lambda a: {"player_id": a.player_id, "partner_id": a.partner_id},
+    ),
+    "table_side": (
+        "/transactions/table/side",
+        lambda a: {
+            "player_id": a.player_id, "partner_id": a.partner_id, "side": a.side.body(),
+        },
+    ),
+    "table_ready": (
+        "/transactions/table/ready",
+        lambda a: {
+            "player_id": a.player_id, "partner_id": a.partner_id, "ready": a.ready,
+        },
+    ),
+    "table_close": (
+        "/transactions/table/close",
+        lambda a: {"player_id": a.player_id, "partner_id": a.partner_id},
+    ),
+    "debt_give": (
+        "/debt/give",
+        lambda a: {
+            "issuer_id": a.player_id, "holder_id": a.holder_id, "count": a.count,
+        },
+    ),
+    "debt_return": (
+        "/debt/return",
+        lambda a: {
+            "issuer_id": a.issuer_id, "holder_id": a.player_id, "count": a.count,
+        },
+    ),
+    "boost_request": (
+        "/boosts/request",
+        lambda a: {
+            "player_id": a.player_id, "boost_id": a.boost_id, "trade_goods": a.trade_goods,
+            "commodities": a.commodities, "debt_tokens": a.debt_tokens,
+        },
+    ),
+    "boost_withdraw": (
+        "/boosts/withdraw",
+        lambda a: {"player_id": a.player_id, "offer_id": a.offer_id},
+    ),
+    "reaction_pause_pass": (
+        "/reaction-pause/pass", lambda a: {"actor_id": a.player_id}
+    ),
+    "epilogue_vote": (
+        "/epilogue/vote", lambda a: {"player_id": a.player_id, "choice": a.choice}
     ),
 }
 

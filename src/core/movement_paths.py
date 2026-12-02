@@ -478,13 +478,42 @@ def legal_routes(
     if not target_ok:
         return []
     found: list[list[str]] = []
+    # Per-search constants (T-0017): the movement graph and node passability depend only on
+    # (state, player, base_type, from_pos), which do not change while the search runs. The DFS
+    # backtracks over the same systems again and again, so answering each of them ONCE is exact
+    # and removes thousands of hook reads.
+    neighbors: dict[str, tuple[str, ...]] = {}
+    passable: dict[str, bool] = {}
+
+    def move_neighbors(position: str) -> tuple[str, ...]:
+        found_neighbors = neighbors.get(position)
+        if found_neighbors is None:
+            found_neighbors = tuple(
+                sorted(_neighbors_for_move(grid, state, position, player_id, base_type))
+            )
+            neighbors[position] = found_neighbors
+        return found_neighbors
+
+    def node_passable(position: str) -> bool:
+        cached = passable.get(position)
+        if cached is None:
+            cached = _node_passable_intermediate(
+                grid,
+                state,
+                position,
+                player_id,
+                can_enter_asteroids=ast,
+                from_pos=from_pos,
+                ignore_anomalies=ignore,
+                base_type=base_type,
+            )
+            passable[position] = cached
+        return cached
 
     def walk(path: list[str]) -> None:
         if len(found) >= cap:
             return
-        for neighbor in sorted(
-            _neighbors_for_move(grid, state, path[-1], player_id, base_type)
-        ):
+        for neighbor in move_neighbors(path[-1]):
             if neighbor in path:
                 continue
             if neighbor == active:
@@ -493,16 +522,7 @@ def legal_routes(
             # Wejście do węzła pośredniego zostawia jeszcze jeden skok do celu.
             if len(path) + 1 > max_len:
                 continue
-            if _node_passable_intermediate(
-                grid,
-                state,
-                neighbor,
-                player_id,
-                can_enter_asteroids=ast,
-                from_pos=from_pos,
-                ignore_anomalies=ignore,
-                base_type=base_type,
-            ):
+            if node_passable(neighbor):
                 walk([*path, neighbor])
 
     walk([from_pos])
@@ -583,19 +603,98 @@ def _rift_route_within(
     base_type: str = "",
 ) -> list[str] | None:
     """Trasa, na którą statek o ``move_value`` zdąży dzięki +1 za każdą szczelinę (albo None)."""
-    if not any(_GRAVITY_RIFT in grid.anomalies_at(p) for p in grid.positions) and not (
-        rules_hooks.hooks_at(rules_hooks.POINT_MOVEMENT_ROUTE_BONUS, state, player_id)
-    ):
+    max_len = min(move_value + _RIFT_SEARCH_EXTRA, _RIFT_SEARCH_CAP)
+    if not _rift_may_help(state, grid, from_pos, player_id, max_len):
         return None
     candidates = legal_routes(
-        state, grid, from_pos, player_id,
-        max_len=min(move_value + _RIFT_SEARCH_EXTRA, _RIFT_SEARCH_CAP), cap=120,
-        base_type=base_type,
+        state, grid, from_pos, player_id, max_len=max_len, cap=120, base_type=base_type,
     )
     for candidate in candidates:
         bonus = range_bonus(state, grid, candidate, player_id, base_type)
         if len(candidate) - 1 <= move_value + bonus:
             return candidate
+    return None
+
+
+# Hook points that add edges to a player's MOVEMENT graph on top of map adjacency (Lost Star
+# Chart, Spatial Conduit Cylinder, Quantum Entanglement, Memoria). With none of them a hop count
+# on the plain map graph is a lower bound of a legal route's length - the only thing a cheap
+# distance prefilter needs (see ``has_extra_adjacency``).
+_EXTRA_ADJACENCY_POINTS = (
+    rules_hooks.POINT_MOVEMENT_ALPHA_BETA_ADJACENT,
+    rules_hooks.POINT_MOVEMENT_EXTRA_ADJACENT,
+    rules_hooks.POINT_ADJACENCY_EXTRA_FOR_PLAYER,
+    rules_hooks.POINT_MOVEMENT_UNIT_EXTRA_ADJACENT,
+)
+
+
+def has_extra_adjacency(state: GameState, player_id: str) -> bool:
+    """Whether the player's movement graph may have edges beyond map adjacency (RULES.md 61.7).
+
+    Read by the cheap distance prefilters of the movement search: with an extra-adjacency hook
+    in play a plain-map hop count is no longer a lower bound of a legal route, so they bail out
+    instead of risking a wrong answer.
+    """
+    return any(rules_hooks.hooks_at(point, state, player_id) for point in _EXTRA_ADJACENCY_POINTS)
+
+
+def _rift_may_help(
+    state: GameState, grid: HexGrid, from_pos: str, player_id: str, max_len: int
+) -> bool:
+    """Whether a gravity rift (or a route bonus) could still make a longer route legal.
+
+    A NECESSARY test, so skipping the exhaustive ``legal_routes`` search when it says "no"
+    changes nothing (T-0017):
+
+    * a route-bonus hook (D.W.S. Luminous) needs no rift at all - the search must run;
+    * otherwise the route must PASS a rift (entering the active system gives no bonus), so some
+      rift lies within ``max_len`` hops of the source AND of the active system. Hop counts come
+      from the plain map graph, a lower bound of a legal route while the player has no
+      extra-adjacency effect; with one, the search runs.
+
+    ``max_len`` = the search's own cap, so the rift must be reachable within it.
+    """
+    if rules_hooks.hooks_at(rules_hooks.POINT_MOVEMENT_ROUTE_BONUS, state, player_id):
+        return True
+    active = state.active_system
+    if active is None or has_extra_adjacency(state, player_id):
+        return True
+    rifts = {p for p in grid.positions if _GRAVITY_RIFT in grid.anomalies_at(p)}
+    if not rifts:
+        return False
+    near_source = _rift_hops(grid, from_pos, rifts, max_len)
+    if near_source is None:
+        return False
+    near_target = _rift_hops(grid, active, rifts, max_len, skip_start=True)
+    if near_target is None:
+        return False
+    return near_source + near_target <= max_len
+
+
+def _rift_hops(
+    grid: HexGrid, start: str, rifts: set[str], limit: int, *, skip_start: bool = False
+) -> int | None:
+    """Hops from ``start`` to the NEAREST rift on the plain map graph, at most ``limit``.
+
+    ``skip_start`` ignores a rift AT ``start`` (the last node of a route gives no bonus).
+    """
+    if not skip_start and start in rifts:
+        return 0
+    seen = {start}
+    frontier = [start]
+    for step in range(1, limit + 1):
+        following: list[str] = []
+        for position in frontier:
+            for neighbor in grid.neighbors(position):
+                if neighbor in seen:
+                    continue
+                if neighbor in rifts:
+                    return step
+                seen.add(neighbor)
+                following.append(neighbor)
+        if not following:
+            return None
+        frontier = following
     return None
 
 

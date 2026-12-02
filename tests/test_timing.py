@@ -5,7 +5,15 @@ from __future__ import annotations
 import pytest
 
 from src.core import timing
-from src.core.game_state import GameState, PlayerState, TimingWindow, WindowType
+from src.core.game_state import (
+    GameState,
+    Phase,
+    PlayerState,
+    StrategyResolution,
+    TacticalStep,
+    TimingWindow,
+    WindowType,
+)
 
 
 def _state_with_players(ids: list[str], seating: list[str] | None = None) -> GameState:
@@ -134,6 +142,64 @@ def test_close_window_idempotent_without_window() -> None:
     state = _state_with_players(["p1"])
     s = timing.close_window(state)
     assert s.pending_window is None
+
+
+# --- brama czasowa a akcja taktyczna karty strategii (Warfare TE, RULES.md 30.11) -----------------
+
+
+def _warfare_state(*, step: str = timing.STRATEGY_TACTICAL_STEP) -> GameState:
+    """Pending primary waiting in the card's tactical action, with the action running."""
+    return GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        active_system="000",
+        tactical_step=TacticalStep.MOVEMENT,
+        players={pid: PlayerState(player_id=pid) for pid in ("p1", "p2")},
+        seating_order=["p1", "p2"],
+        pending_strategy=StrategyResolution(initiative=6, owner_id="p1", step=step),
+    )
+
+
+def test_gate_allows_the_tactical_action_of_a_strategy_card() -> None:
+    """R_warfare/rules-reference/1: the card's own action runs although the primary is open."""
+    state = _warfare_state()
+    assert timing.strategy_tactical_action_in_progress(state)
+    timing.require_no_open_window(state)
+    timing.require_ready_for_action(state)
+
+
+def test_gate_still_refuses_every_other_pending_step() -> None:
+    for step in ("redistribute_before", "activate_system", "redistribute_after", "production"):
+        assert not timing.strategy_tactical_action_in_progress(_warfare_state(step=step))
+        with pytest.raises(ValueError, match="Finish resolving the strategy card"):
+            timing.require_no_open_window(_warfare_state(step=step))
+
+
+def test_gate_needs_the_owners_running_action() -> None:
+    """Nothing wider than "the card owner's running action": not another player's, not one that
+    already ended (``tactical_step`` cleared)."""
+    other_owner = _warfare_state()
+    assert other_owner.pending_strategy is not None
+    other_owner.pending_strategy.owner_id = "p2"
+    assert not timing.strategy_tactical_action_in_progress(other_owner)
+    with pytest.raises(ValueError, match="Finish resolving the strategy card"):
+        timing.require_no_open_window(other_owner)
+    ended = _warfare_state()
+    ended.tactical_step = None
+    assert not timing.strategy_tactical_action_in_progress(ended)
+    with pytest.raises(ValueError, match="Finish resolving the strategy card"):
+        timing.require_no_open_window(ended)
+    no_system = _warfare_state()
+    no_system.active_system = None
+    assert not timing.strategy_tactical_action_in_progress(no_system)
+
+
+def test_open_window_still_refuses_inside_the_tactical_action() -> None:
+    state = _warfare_state()
+    state.held_play = None
+    state.pending_window = TimingWindow(window_type=WindowType.REACTION, queue=["p2"])
+    with pytest.raises(ValueError, match="timing window is open"):
+        timing.require_no_open_window(state)
 
 
 # --- serializacja --------------------------------------------------------

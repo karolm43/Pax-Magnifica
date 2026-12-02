@@ -15,12 +15,16 @@ socket po wczytaniu zapisu dostałby rękę ``p2`` NOWEJ partii.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from starlette.websockets import WebSocket
 
 from src.api.seats import LOCAL, Identity
+
+RELAY_TIMEOUT = 0.25
+"""Seconds one presence send may take before it is skipped (RULES.md 44.8: loss is harmless)."""
 
 
 @dataclass
@@ -122,6 +126,39 @@ class ConnectionManager:
                 cache[key] = build(state.identity)
             payloads[connection] = cache[key]
         await self._send(payloads)
+
+    def identity_of(self, websocket: WebSocket) -> Identity | None:
+        """The identity this connection has NOW (after ``revalidate``); ``None`` = not connected."""
+        connection = self._connections.get(websocket)
+        return None if connection is None else connection.identity
+
+    async def relay(self, sender: WebSocket, payload: object) -> None:
+        """Sends ``payload`` to every connection except ``sender`` (RULES.md 44.8).
+
+        Unlike ``_send`` the sends run concurrently, so neither the sender's receive loop nor
+        the other players wait for a slow client: a send over ``RELAY_TIMEOUT`` is skipped (the
+        message is lost, which 44.8 allows) and only an exception drops the connection.
+        """
+        await self.revalidate_if_stale()
+        targets = [socket for socket in list(self._connections) if socket is not sender]
+        if not targets:
+            return
+        delivered = await asyncio.gather(
+            *(self._relay_one(target, payload) for target in targets)
+        )
+        for target, ok in zip(targets, delivered, strict=True):
+            if not ok:
+                self.disconnect(target)
+
+    async def _relay_one(self, websocket: WebSocket, payload: object) -> bool:
+        """``True`` = keep the connection (sent or too slow); ``False`` = broken, drop it."""
+        try:
+            await asyncio.wait_for(websocket.send_json(payload), RELAY_TIMEOUT)
+        except TimeoutError:
+            return True
+        except Exception:  # noqa: BLE001 — zrywamy tylko wadliwe połączenie (jak ``_send``)
+            return False
+        return True
 
     @property
     def connection_count(self) -> int:

@@ -9,7 +9,15 @@ from __future__ import annotations
 import pytest
 
 from src.core import battle, timing
-from src.core.game_state import CombatStep, ControlType, GameState, WindowType
+from src.core.game_state import (
+    BonusTurn,
+    CombatStep,
+    ControlType,
+    GameState,
+    Phase,
+    PlayerState,
+    WindowType,
+)
 from src.core.registry import StaticDataRegistry
 from src.engine import actions as act
 from src.engine.legal import legal_actions
@@ -170,3 +178,85 @@ def test_defender_bot_fires_anti_fighter_barrage(registry: StaticDataRegistry) -
     assert [a.kind for a in candidates] == ["battle_afb"]
     after = act.apply_action(started, ctx, candidates[0])
     assert after.active_combat is None or after.active_combat.step is not CombatStep.AFB
+
+
+# --- Dodatkowa akcja spasowanego gracza (Puppets on a String, Jupiter Brain) -------------------
+
+
+def _bonus_state(*, not_a_turn: bool, took_action: bool) -> GameState:
+    """Faza akcji, p1 aktywny i JUŻ spasowany, z dodatkową akcją (``bonus_turn``).
+
+    ``not_a_turn=True`` = Puppets on a String (akcja poza turą; pas JEST tą akcją),
+    ``False`` = Jupiter Brain (dodatkowa akcja na koniec normalnej tury).
+    """
+    return GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        seating_order=["p1", "p2"],
+        players={
+            "p1": PlayerState(
+                player_id="p1", color="red", passed=True,
+                took_action_this_turn=took_action,
+            ),
+            "p2": PlayerState(player_id="p2", color="blue"),
+        },
+        systems={},
+        rng_seed=3,
+        bonus_turn=BonusTurn(player="p1", not_a_turn=not_a_turn),
+    )
+
+
+def test_jupiter_brain_passed_player_never_gets_a_second_pass(
+    registry: StaticDataRegistry,
+) -> None:
+    """Spasowany gracz z dodatkową akcją (Jupiter Brain) nie dostaje idempotentnego pasa.
+
+    Drugi ``pass_turn`` nie zmienia stanu, więc bot powtarzałby go w kółko (arena: step_limit).
+    Wyjściem jest ``turn_end``: ``end_turn`` przyjmuje go także bez wykonanej akcji, bo dodatkowa
+    akcja przyszła PO turze gracza (T-0016, arena seed 1/2).
+    """
+    state = _bonus_state(not_a_turn=False, took_action=False)
+    ctx = act.EngineContext(registry=registry, grid=_grid())
+
+    candidates = legal_actions(observe(state, ctx, "p1"), ctx)
+
+    assert "turn_pass" not in [a.kind for a in candidates]
+    # R65.4: the first candidate is the safe default - the bonus action is closed at once.
+    assert candidates[0].kind == "turn_end"
+    after = act.apply_action(state, ctx, candidates[0])
+    assert after.bonus_turn is None
+    assert after.active_player_id == "p2"
+
+
+def test_jupiter_brain_bonus_action_ends_with_turn_end(
+    registry: StaticDataRegistry,
+) -> None:
+    """Po wykonaniu dodatkowej akcji kończy ją ``turn_end`` (pierwszy = bezpieczny domyślny)."""
+    state = _bonus_state(not_a_turn=False, took_action=True)
+    ctx = act.EngineContext(registry=registry, grid=_grid())
+
+    candidates = legal_actions(observe(state, ctx, "p1"), ctx)
+
+    assert candidates[0] == act.TurnEnd(player_id="p1")
+    assert "turn_pass" not in [a.kind for a in candidates]
+    after = act.apply_action(state, ctx, candidates[0])
+    assert after.bonus_turn is None
+    assert after.active_player_id == "p2"
+
+
+def test_puppets_bonus_action_still_passes(registry: StaticDataRegistry) -> None:
+    """Puppets on a String: pas JEST dodatkową akcją - zachowanie bez zmian (nie idempotentne)."""
+    state = _bonus_state(not_a_turn=True, took_action=False)
+    ctx = act.EngineContext(registry=registry, grid=_grid())
+
+    candidates = legal_actions(observe(state, ctx, "p1"), ctx)
+
+    assert candidates[0] == act.TurnPass(player_id="p1")
+    assert "turn_end" not in [a.kind for a in candidates]
+    after = act.apply_action(state, ctx, candidates[0])
+    assert after != state  # the pass IS the bonus action (marks it as taken)
+    assert after.players["p1"].took_action_this_turn is True
+    assert after.players["p1"].passed is True
+    # The bonus is then closed with ``turn_end`` (not another pass).
+    following = legal_actions(observe(after, ctx, "p1"), ctx)
+    assert following[0] == act.TurnEnd(player_id="p1")

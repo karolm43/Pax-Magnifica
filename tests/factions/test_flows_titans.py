@@ -185,3 +185,21 @@ def test_slumberstate_prosba_i_zgoda(registry: StaticDataRegistry) -> None:
     flow.accept("Slumberstate", {"answer": "allow"}, pid=flow.other)
     tokens = flow.state()["systems"][position]["faction_tokens"]
     assert tokens == {planet: {"sleeper": flow.me}}
+
+
+@covers("breakthroughs:titansbt")
+def test_slumberstate_prosba_wygasa_po_przeniesieniu_zetonu(
+    registry: StaticDataRegistry,
+) -> None:
+    """The agreement names the token the Titans asked with (F_ul slumberstate-computing/4); when
+    it is gone by the time the controller answers, "Allow" resolves to nothing instead of a 422
+    that can never be satisfied (T-0016)."""
+    flow = Flow(registry, "titans")
+    position, planet = _planet_system(flow, flow.other)
+    own_planet = flow.planets(flow.home)[0]
+    _sleeper(flow, flow.home, own_planet)
+    flow.player(lambda p: p.update(breakthrough_unlocked=True))
+    flow.use("breakthrough", "titansbt", {"planet": planet, "source": own_planet})
+    flow.edit(lambda s: s["systems"][flow.home].__setitem__("faction_tokens", {}))
+    flow.accept("Slumberstate", {"answer": "allow"}, pid=flow.other)
+    assert flow.state()["systems"][position]["faction_tokens"] == {}
