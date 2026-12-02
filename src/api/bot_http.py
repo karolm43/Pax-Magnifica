@@ -209,7 +209,9 @@ HTTP: dict[str, tuple[str, Callable[[Any], Body]]] = {
     "space_cannon_assign": (
         "/tactical/space-cannon/assign",
         lambda a: {
-            "faction": a.player_id,
+            # ``faction`` = whose units take the hits ("neutral" for neutral units, decided by
+            # the speaker); the actor header names the decider (T-0028).
+            "faction": a.target or a.player_id,
             "losses": _losses(a.destroy),
             "sustain": _losses(a.sustain),
             "destroyDamaged": _losses(a.destroy_damaged),

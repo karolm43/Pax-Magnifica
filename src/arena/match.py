@@ -147,6 +147,8 @@ class MatchResult:
     ``seat_vps``/``seat_ranks``/``seat_wins`` are keyed by player id: every statistic in the
     report is per seat, because a contestant may hold several seats in one match. ``winner``
     is only the engine's winner label (``None`` at the round cap, where ties share the win).
+    A seat eliminated during the match keeps its row (0 VP, the shared last rank, no win):
+    the report must never lose a whole tournament to a missing key (T-0028).
     """
 
     seed: int
@@ -247,15 +249,24 @@ def _example(stats: ContestantStats, text: str) -> None:
         stats.examples.append(text)
 
 
-def rank_seats(state: GameState) -> dict[str, float]:
+def rank_seats(
+    state: GameState, *, extra_seats: Sequence[str] = ()
+) -> dict[str, float]:
     """Ranks by VP; seats tied on VP share the average rank (1..N, fractions allowed).
 
     A round cap with everyone on 0-1 VP must not crown the first player in initiative order:
     three players on the same score all get rank 2.0, two at the top get 1.5 each.
+
+    An eliminated seat is no longer in ``state.players`` (RULES.md 66.3), so it counts as played
+    with 0 VP and shares the last rank (``extra_seats`` names seats missing from the state
+    entirely - the arena passes every seat of the match, so a report never has a hole).
     """
     groups: dict[int, list[str]] = {}
     for player_id, player in state.players.items():
         groups.setdefault(player.victory_points, []).append(player_id)
+    gone = {record.player_id for record in state.eliminated_players} | set(extra_seats)
+    for player_id in sorted(gone - set(state.players)):
+        groups.setdefault(0, []).append(player_id)
     ranks: dict[str, float] = {}
     position = 1
     for victory_points in sorted(groups, reverse=True):
@@ -490,12 +501,19 @@ def play_match(
         failure_traceback = traceback.format_exc()
 
     final = table.state
-    ranks = rank_seats(final)
+    seat_ids = [record.player_id for record in records]
+    # Every seat is reported, also one eliminated during the game (RULES.md 66): it counts as
+    # played with 0 VP and the shared last rank, and never wins (``wins`` has no entry for it).
+    # Before T-0028 the seat was simply missing and the whole report died on a ``KeyError``.
+    ranks = rank_seats(final, extra_seats=seat_ids)
     wins = shared_wins(final)
     seat_vps = {
-        record.player_id: final.players[record.player_id].victory_points
+        record.player_id: (
+            final.players[record.player_id].victory_points
+            if record.player_id in final.players
+            else 0
+        )
         for record in records
-        if record.player_id in final.players
     }
     valid = reason in VALID_REASONS
     winner_player = final.winner_id
@@ -519,7 +537,7 @@ def play_match(
         steps=steps,
         seat_vps=seat_vps,
         seat_ranks={player_id: ranks[player_id] for player_id in seat_vps},
-        seat_wins={player_id: wins[player_id] for player_id in seat_vps},
+        seat_wins={player_id: wins.get(player_id, 0.0) for player_id in seat_vps},
         stats=stats,
         seconds=now() - started,
     )

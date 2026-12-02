@@ -105,6 +105,13 @@ def settle_step(
             if resumed is not after:
                 after = limits.enforce_limits(resumed, registry)
                 reaction_pause.sync(after, registry, now)
+        # A combat parked on player decisions (TRIGGERS) goes on once nothing is pending: the
+        # offer that parked it can lapse or be set aside without an answer (T-0028).
+        parked = battle.resume_parked(after, registry)
+        if parked is not after:
+            after = limits.enforce_limits(parked, registry)
+            leaders.refresh_unlocks(after, registry)
+            reaction_pause.sync(after, registry, now)
     if before is not None:
         chronicle_log.record_step(before, after, label)
     return game_clock.settle(after, now)

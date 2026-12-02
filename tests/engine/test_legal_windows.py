@@ -8,21 +8,31 @@ from __future__ import annotations
 
 import pytest
 
-from src.core import battle, timing
+from src.core import battle, space_cannon, timing
 from src.core.game_state import (
+    AgendaPhaseState,
+    AgendaStep,
     BonusTurn,
     CombatStep,
     ControlType,
     GameState,
     Phase,
     PlayerState,
+    ProductionGrant,
     WindowType,
 )
+from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.registry import StaticDataRegistry
 from src.engine import actions as act
 from src.engine.legal import legal_actions
 from src.engine.observation import observe
 from tests.test_battle import _grid, _rolled_with_hits, _state
+from tests.test_production import _grid as _production_grid
+from tests.test_production import _state_with_dock_on_jord
+from tests.test_space_cannon import _fire_until_hit
+from tests.test_space_cannon import _grid as _cannon_grid
+from tests.test_space_cannon import _open as _cannon_open
+from tests.test_space_cannon import _state as _cannon_state
 
 
 @pytest.fixture(scope="module")
@@ -260,3 +270,78 @@ def test_puppets_bonus_action_still_passes(registry: StaticDataRegistry) -> None
     # The bonus is then closed with ``turn_end`` (not another pass).
     following = legal_actions(observe(after, ctx, "p1"), ctx)
     assert following[0] == act.TurnEnd(player_id="p1")
+
+
+# --- T-0028: the three candidates core refused as the default move ----------------------------
+
+
+def test_space_cannon_neutral_hits_belong_to_the_speaker(
+    registry: StaticDataRegistry,
+) -> None:
+    """The SPEAKER assigns neutral hits (R_neutral_units notes/10.1); the generator asked only
+    ``pending.target``, so nobody could answer the window (fuzz agenda seed 4, T-0028)."""
+    state = _cannon_state(
+        active="p3", pds={"p3": 6}, ships={NEUTRAL_PLAYER_ID: {"destroyer": 1}}
+    )
+    state.speaker_id = "p1"
+    fired = _fire_until_hit(_cannon_open(state, registry), registry, "p3", NEUTRAL_PLAYER_ID)
+    pending = space_cannon.pending_hits(fired)
+    assert pending is not None and pending.target == NEUTRAL_PLAYER_ID
+    ctx = act.EngineContext(registry=registry, grid=_cannon_grid())
+
+    assert legal_actions(observe(fired, ctx, "p3"), ctx) == []  # the shooter, not the target
+    assert legal_actions(observe(fired, ctx, "p2"), ctx) == []  # not the speaker
+    candidates = legal_actions(observe(fired, ctx, "p1"), ctx)
+    assert candidates and all(c.kind == "space_cannon_assign" for c in candidates)
+    assert {getattr(c, "target", None) for c in candidates} == {NEUTRAL_PLAYER_ID}
+
+    after = act.apply_action(fired, ctx, candidates[0])
+    assert space_cannon.pending_hits(after) is None
+
+
+def test_a_mandatory_production_grant_offers_no_skip(registry: StaticDataRegistry) -> None:
+    """Sling Relay production is mandatory: core refuses ``production_skip``, so the generator
+    must not hand it a default candidate it always rejects (T-0028)."""
+    state = _state_with_dock_on_jord()
+    state.production_grant = ProductionGrant(
+        player_id="p1", position="000", units=1, free=True, ships_only=True,
+        source="Sling Relay", mandatory=True,
+    )
+    ctx = act.EngineContext(registry=registry, grid=_production_grid())
+
+    candidates = legal_actions(observe(state, ctx, "p1"), ctx)
+
+    assert candidates and "production_skip" not in [c.kind for c in candidates]
+    after = act.apply_action(state, ctx, candidates[0])  # the first one is accepted
+    assert after.production_grant is None
+
+    optional = _state_with_dock_on_jord()
+    optional.production_grant = ProductionGrant(
+        player_id="p1", position="000", units=1, free=True, ships_only=True,
+        source="Freelancers", mandatory=False,
+    )
+    optional_candidates = legal_actions(observe(optional, ctx, "p1"), ctx)
+    assert optional_candidates[0].kind == "production_skip"  # "you may" - the safe default
+
+
+def test_agenda_continue_waits_for_a_foreign_discard() -> None:
+    """Core refuses Continue while anyone is over the action-card hand limit (the hand count is
+    public, so a projection sees it); the speaker waits instead of offering a refused default
+    (T-0028)."""
+    state = GameState(
+        phase=Phase.AGENDA,
+        round_number=3,
+        seating_order=["p1", "p2", "p3"],
+        speaker_id="p2",
+        active_player_id="p2",
+        custodians_removed=True,
+        players={p: PlayerState(player_id=p, color=p) for p in ("p1", "p2", "p3")},
+        agenda=AgendaPhaseState(step=AgendaStep.RESOLVED),
+    )
+    ctx = act.EngineContext(registry=StaticDataRegistry(), grid=_grid())
+
+    assert [c.kind for c in legal_actions(observe(state, ctx, "p2"), ctx)] == ["agenda_continue"]
+
+    state.players["p1"].private.action_cards = ["x"] * 8
+    assert legal_actions(observe(state, ctx, "p2"), ctx) == []
+    assert [c.kind for c in legal_actions(observe(state, ctx, "p1"), ctx)][0] == "discard_excess"

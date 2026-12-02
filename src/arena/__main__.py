@@ -12,7 +12,8 @@ decision is limited by iterations. Two caveats are handled here:
 - A ``--time-limit`` is a soft wall-clock budget: results are not reproducible, and the
   report says so.
 
-Exit codes: 0 = every match counted, 1 = at least one invalid match, 2 = a bad argument.
+Exit codes: 0 = every match counted, 1 = at least one invalid match (or the report could not be
+built - the raw results are kept then), 2 = a bad argument.
 """
 
 from __future__ import annotations
@@ -218,6 +219,38 @@ def _report_path(config: ArenaConfig) -> Path:
     return config.out / f"arena_{config.games}g{config.players}p_seed{config.seed}_{stamp}.json"
 
 
+def _raw_path(config: ArenaConfig) -> Path:
+    """Recovery copy of the match results (T-0028): kept only when the report fails."""
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    return config.out / f"raw_{config.games}g{config.players}p_seed{config.seed}_{stamp}.json"
+
+
+def _publish_report(config: ArenaConfig, results: list[MatchResult], path: Path) -> int:
+    """Writes the raw results, then the report; a report crash keeps the raw file (T-0028).
+
+    An eliminated player used to break the aggregation (a seat missing from ``state.players``),
+    and a 45-minute tournament lost its whole report. Now the matches are on disk first; if
+    building or writing the report fails, the raw file stays and its path is printed.
+    """
+    raw = report_module.write_raw_results(config, results, _raw_path(config))
+    try:
+        report = report_module.build_report(config, results)
+        text = report_module.render_text(report)
+        written = report_module.write_json(report, path)
+    except Exception as exc:  # noqa: BLE001 - the results are on disk; never lose them
+        print(
+            f"arena: the report failed ({type(exc).__name__}: {exc}).",
+            file=sys.stderr,
+        )
+        print(f"arena: the raw match results are kept in {raw}", file=sys.stderr)
+        return 1
+    print()
+    print(text)
+    print(f"\nReport: {written}")
+    raw.unlink(missing_ok=True)  # the report holds the same matches
+    return 1 if report.invalid else 0
+
+
 def _run(config: ArenaConfig, quiet: bool) -> int:
     lineups = len(config.lineup_starts())
     matches = config.games * config.matches_per_seed()
@@ -237,15 +270,11 @@ def _run(config: ArenaConfig, quiet: bool) -> int:
     except KeyboardInterrupt:
         interrupted = True
         results = []
-    report = report_module.build_report(config, results)
-    print()
-    print(report_module.render_text(report))
-    path = report_module.write_json(report, _report_path(config))
-    print(f"\nReport: {path}")
+    code = _publish_report(config, results, _report_path(config))
     if interrupted:
         print("Interrupted: only the matches that finished are reported.")
         return 130
-    return 1 if report.invalid else 0
+    return code
 
 
 def _replay(args: argparse.Namespace) -> int:
@@ -258,13 +287,7 @@ def _replay(args: argparse.Namespace) -> int:
         f"({', '.join(seat.label for seat in match.contestants)})."
     )
     result = play_match(config, match)
-    report = report_module.build_report(config, [result])
-    print(report_module.render_text(report))
-    path = report_module.write_json(
-        report, config.out / f"replay_{match.name}.json"
-    )
-    print(f"\nReport: {path}")
-    return 0 if result.valid else 1
+    return _publish_report(config, [result], config.out / f"replay_{match.name}.json")
 
 
 def main(argv: list[str] | None = None) -> int:

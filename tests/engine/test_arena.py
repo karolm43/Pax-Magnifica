@@ -37,6 +37,7 @@ from src.arena.match import (
 )
 from src.arena.report import build_report, render_text, report_dict, wilson_interval
 from src.arena.tournament import build_matches, run_tournament
+from src.core import elimination
 from src.core.event_store import MAP_META_KEY, EventStore
 from src.core.game_state import GameState
 from src.core.hex_grid import HexGrid
@@ -102,6 +103,17 @@ def _config(tmp_path: Path, **overrides: Any) -> ArenaConfig:
 def _empty_game(registry: Any, options: Any, rng: Any) -> tuple[GameState, HexGrid]:
     """A table with no players and no windows: the match stalls at once (invalid)."""
     return GameState(), HexGrid.from_placements([])
+
+
+def _game_with_an_eliminated_seat(
+    registry: Any, options: Any, rng: Any
+) -> tuple[GameState, HexGrid]:
+    """A real game that ends at once (a winner) with p3 already eliminated (T-0028)."""
+    state, grid = create_game(registry, options, rng)
+    state.players["p1"].victory_points = 3
+    elimination.eliminate(state, registry, "p3")
+    state.winner_id = "p1"
+    return state, grid
 
 
 def _result(
@@ -565,3 +577,73 @@ def test_match_keeps_the_seat_map_for_the_report(tmp_path: Path) -> None:
     assert isinstance(result.match, Match)
     assert result.match.factions == match.factions
     assert result.match.start == match.start
+
+
+# --- Eliminated seats and a report that must never lose the tournament ------------------------
+
+
+def test_an_eliminated_seat_keeps_its_row_and_never_wins(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-0028: an eliminated player left ``state.players`` and the whole report died on a
+    ``KeyError``; the seat now counts as played with 0 VP, the shared last rank and no win."""
+    monkeypatch.setattr("src.arena.match.create_game", _game_with_an_eliminated_seat)
+    config = _config(tmp_path, step_limit=5)
+    match = build_matches(config)[0]
+
+    result = play_match(config, match)
+
+    assert result.valid and result.reason == "winner"
+    assert result.winner == "first"  # p1's contestant label
+    assert set(result.seat_vps) == {"p1", "p2", "p3"}
+    assert result.seat_vps["p3"] == 0
+    assert result.seat_wins["p3"] == 0.0
+    # p1 is the winner (3 VP); p2 and the eliminated p3 share the last rank.
+    assert result.seat_ranks == {"p1": 1.0, "p2": 2.5, "p3": 2.5}
+
+    report = build_report(config, [result])
+    rows = {row.label: row for row in report.rows}
+    assert rows["first"].seats == 2  # p1 and the eliminated p3
+    assert rows["random"].seats == 1
+    assert rows["first"].wins == pytest.approx(1.0)
+    assert rows["first"].avg_vp == pytest.approx(1.5)  # 3 VP + 0 VP over two seats
+    data = report_dict(report)
+    assert data["summary"]["valid"] == 1
+    assert set(data["matches"][0]["seat_vps"]) == {"p1", "p2", "p3"}
+    assert "Invalid matches: 0" in render_text(report)
+
+
+def test_a_failing_report_keeps_the_raw_match_results(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """T-0028: the results are on disk before the report is aggregated; a report crash keeps
+    that file and says where it is instead of losing a 45-minute tournament."""
+    from src.arena import __main__ as arena_cli
+    from src.arena import report as report_module
+
+    config = _config(tmp_path, step_limit=5)
+    result = play_match(config, build_matches(config)[0])
+
+    def boom(*args: Any, **kwargs: Any) -> Any:
+        raise KeyError("p2")
+
+    monkeypatch.setattr(report_module, "build_report", boom)
+
+    code = arena_cli._publish_report(config, [result], tmp_path / "report.json")
+
+    assert code == 1
+    assert not (tmp_path / "report.json").exists()
+    raw = sorted(tmp_path.glob("raw_*.json"))
+    assert len(raw) == 1
+    document = json.loads(raw[0].read_text(encoding="utf-8"))
+    assert document["kind"] == "arena_raw_results"
+    assert [seat["player_id"] for seat in document["matches"][0]["seats"]] == [
+        "p1",
+        "p2",
+        "p3",
+    ]
+    assert str(raw[0]) in capsys.readouterr().err
+    # The recovery file is itself a replayable arena document.
+    replay_config, replay_match = replay_document(raw[0])
+    assert replay_match.seed == result.seed
+    assert replay_config.players == config.players

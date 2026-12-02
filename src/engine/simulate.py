@@ -27,9 +27,9 @@ from __future__ import annotations
 import random
 from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, get_args, get_origin
 
-from src.core import exploration, game_setup, objectives, offers, triggers
+from src.core import exploration, game_setup, objectives, offers, state_grid, triggers
 from src.core.actor import ActorError
 from src.core.card_hold import FREEZE_MAX_SECONDS
 from src.core.game_state import GameState, PlayerPrivateState
@@ -82,8 +82,16 @@ class Table:
         return list(self.iter_seats())
 
     def apply(self, action: Action) -> GameState:
-        """Plays one full move (action + settlement), exactly like a server commit."""
+        """Plays one full move (action + settlement), exactly like a server commit.
+
+        The map follows the state after every step, like ``AppContext.current_grid`` does for
+        the server (T-0028): a gravity rift from a Dimensional Tear, a flipped Wormhole Nexus
+        or a replaced tile would otherwise make the arena and the playouts move on a stale map
+        (the ``last_move.anomalies`` the replay draws came from a different grid than the
+        server's). ``sync_layers`` mutates only the copy this table owns.
+        """
         self.state = apply_and_settle(self.state, self.context(), action)
+        self.grid = state_grid.sync_layers(self.grid.copy(), self.state, self.registry)
         return self.state
 
     def advance_clock(self) -> bool:
@@ -471,7 +479,8 @@ def _pad_private(private: PlayerPrivateState, counts: dict[str, int]) -> None:
     Card hands are filled by ``fill_hidden`` and are NEVER padded here - an empty marker must
     not reach a hand. Only the bookkeeping lists (agenda peeks, muted cards, revealed secrets,
     plot seats) keep their observable length; their contents are the other player's knowledge,
-    not cards of this state.
+    not cards of this state. A dict field is padded with a value of its OWN type
+    (``revealed_secrets`` maps to a list of objectives, ``plot_identities`` to a plot id).
     """
     for name, info in PlayerPrivateState.model_fields.items():
         if info.default_factory not in (list, dict) or name == "claimable_objectives":
@@ -482,13 +491,25 @@ def _pad_private(private: PlayerPrivateState, counts: dict[str, int]) -> None:
         value: Any = getattr(private, name)
         if isinstance(value, dict):
             while len(value) < want:
-                value[f"unknown{len(value)}"] = _NEUTRAL_PAD
+                value[f"unknown{len(value)}"] = _pad_value(info.annotation)
             while len(value) > want:
                 value.popitem()
             continue
         while len(value) < want:
             value.append(_NEUTRAL_PAD)
         del value[want:]
+
+
+def _pad_value(annotation: Any) -> Any:
+    """Placeholder for one entry of a ``dict``-valued private field, typed like its value.
+
+    ``revealed_secrets`` (``dict[str, list[str]]``) must keep a LIST per entry - a ``""`` there
+    made core read a string where it iterates objectives (T-0028). Every other value type takes
+    the neutral string marker.
+    """
+    args = get_args(annotation)
+    value_type = args[1] if len(args) > 1 else str
+    return [] if get_origin(value_type) is list else _NEUTRAL_PAD
 
 
 def _draw_decks(

@@ -364,3 +364,14 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - QA: full `pytest` 6536 passed, 112 skipped; `ruff`, `mypy` clean; live server run with `--bot greedy`.
   Frontend untouched. Backend change: restart the server. Pending at commit time: the final 4-player tournament
   and a 12-game fuzzer run. Next: own algorithms, B6 fast state for deep search.
+
+## Long tournament findings fixed (2026-12-02, T-0028)
+
+- A 72-match tournament (4 players) finished its games but lost the report, because a player was eliminated. An
+  eliminated seat now counts as 0 VP, shared last rank, no win; raw results are saved before the report is built.
+- Stalls: a combat parked on an offer that lapsed now goes on (`battle.resume_parked`, people were affected too);
+  a bot speaker assigns Space Cannon hits on neutral units.
+- The server, the arena and simulations use one list of map layers (`state_grid.sync_layers`); faction hooks get a
+  copy of the map and no longer change the server's cached one.
+- QA: full `pytest`, `ruff`, `mypy`; the stalled match and both fuzzer replays finish clean. Restart the server.
+- Open: a bot is offered Distinguished Councilor under Representative Government, core refuses it (own ticket).

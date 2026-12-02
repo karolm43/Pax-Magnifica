@@ -56,3 +56,26 @@ def test_odrzucenie_wybranej_karty_zdejmuje_blokade(registry: StaticDataRegistry
     assert resp.status_code == 422
     view = flow.client.get("/action-card/playable", params={"player_id": flow.me}).json()
     assert view["discard"] == 0
+
+
+def test_the_limit_reads_a_foreign_hand_from_its_public_count(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0028: another seat's projection has an empty hand and its size in
+    ``hidden_card_counts``; how many cards a player holds is public, so the limit still sees
+    the excess (the bot offered ``agenda_continue``, which core refused)."""
+    from src.core import hand_limit
+    from src.core.game_state import GameState, PlayerState
+    from src.core.visibility import project_strict
+
+    state = GameState(
+        players={p: PlayerState(player_id=p, color=p) for p in ("p1", "p2", "p3")}
+    )
+    state.players["p2"].private.action_cards = ["x"] * 8
+
+    view = project_strict(state, "p1")
+
+    assert view.players["p2"].private.action_cards == []  # redacted for the viewer
+    assert hand_limit.action_card_count(view, "p2") == 8
+    assert hand_limit.action_card_excess(view, "p2") == 1
+    assert hand_limit.players_over_limit(view) == {"p2": 1}

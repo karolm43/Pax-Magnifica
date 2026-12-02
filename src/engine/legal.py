@@ -161,8 +161,13 @@ def _legal_actions(obs: Observation, ctx: EngineContext, scan: lc.Scan) -> list[
         return [act.DiscardExcess(player_id=pid, card_id=card) for card in hand]
     grant = s.production_grant
     if grant is not None and grant.player_id == pid:
-        # Produkcja z karty (Construction / Warfare TE): koniec albo jedna pozycja produkcji.
-        return [act.ProductionSkip(player_id=pid), *lt.production_orders(s, ctx, pid)]
+        # Produkcja z karty (Construction / Warfare TE / Sling Relay): koniec albo jedna pozycja
+        # produkcji. Grant obowiązkowy (Sling Relay) nie da się pominąć - core odrzuca
+        # ``production_skip`` i czeka na jednostkę, więc generator go nie oferuje (T-0028).
+        orders = lt.production_orders(s, ctx, pid)
+        if grant.mandatory:
+            return orders
+        return [act.ProductionSkip(player_id=pid), *orders]
     window = s.pending_window
     if window is not None and window.window_type is WindowType.SPACE_CANNON:
         # Straty przypisuje cel, nie bieżący strzelec (respondent okna).
@@ -637,6 +642,11 @@ def _agenda_phase(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
     if step is AgendaStep.COUNTED:
         return [act.AgendaConfirm(player_id=pid)]
     if step is AgendaStep.RESOLVED:
+        # Core refuses Continue while anyone is over the action-card hand limit
+        # (``turn_flow.require_no_open_decisions``): that player discards first, so the speaker
+        # waits instead of offering a candidate core always refuses (T-0028).
+        if hand_limit.players_over_limit(s):
+            return []
         return [act.AgendaContinue(player_id=pid)]
     if turn_flow.can_advance_phase(s):
         return [act.PhaseNext(player_id=pid)]

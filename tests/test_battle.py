@@ -9,7 +9,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
-from src.core import battle, damage, movement, status_phase, tactical, turn_flow
+from src.core import (
+    battle,
+    damage,
+    movement,
+    status_phase,
+    step_settle,
+    tactical,
+    timing,
+    turn_flow,
+)
 from src.core.combat import resolve_unit_variant
 from src.core.event_store import EventStore
 from src.core.game_state import (
@@ -496,3 +505,41 @@ def test_web_data_exposes_combat_and_damage(registry: StaticDataRegistry) -> Non
     assert combat["participantColors"] == ["p1", "p2"]
     dn = next(e for e in data["tileUnitData"]["000"]["space"]["p1"] if e["entityId"] == "dn")
     assert dn["sustained"] == 1
+
+
+# ------------------------------------------------------------------- T-0028: zaparkowana walka
+
+
+def test_a_parked_combat_resumes_when_nothing_is_pending(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0028: the offer that parked a combat in TRIGGERS can leave WITHOUT an answer (a lapsed
+    cooperative request goes ``cooperative.expire`` -> ``triggers.set_aside_offer`` ->
+    ``triggers.decline_offer``, which does not resume); the settle after every step must
+    continue the combat, or the game waits for ever (arena seed 106, round 6)."""
+    state = _rolled_with_hits(registry, {"p1": {"cruiser": 6}, "p2": {"cruiser": 6}})
+    for player in state.players.values():
+        player.fleet_cc = 12  # no fleet-pool window before the combat can move on
+    combat = state.active_combat
+    assert combat is not None
+    combat.step = CombatStep.TRIGGERS
+    combat.resume = "round_end:ASSIGN"
+    combat.pending_hits = {}
+
+    # The open assign window still holds the combat (a decision is pending).
+    assert state.pending_window is not None
+    assert battle.resume_parked(state, registry) is state
+
+    timing.set_pending_window(state, None)
+
+    resumed = battle.resume_parked(state, registry)
+    assert resumed is not state
+    assert resumed.active_combat is not None
+    assert resumed.active_combat.resume == ""
+    assert resumed.active_combat.step is not CombatStep.TRIGGERS
+    assert resumed.active_combat.round == 2
+
+    settled = step_settle.settle_step(state, registry, 0.0, "boost:expire")
+    assert settled.active_combat is not None
+    assert settled.active_combat.resume == ""
+    assert settled.active_combat.step is not CombatStep.TRIGGERS

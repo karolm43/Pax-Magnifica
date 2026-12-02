@@ -159,6 +159,10 @@ class SpaceCannonPass(ActionBase):
 
 class SpaceCannonAssign(ActionBase):
     kind: Literal["space_cannon_assign"] = "space_cannon_assign"
+    # Whose units take the hits; ``None`` = the actor's own seat (the pending target). Neutral
+    # units have no owner - their group is ``"neutral"`` and the SPEAKER sends the action, so the
+    # target must be nameable (R_neutral_units notes/10.1, T-0028).
+    target: str | None = None
     sustain: dict[str, int] = Field(default_factory=dict)
     destroy: dict[str, int] = Field(default_factory=dict)
     destroy_damaged: dict[str, int] = Field(default_factory=dict)
@@ -342,9 +346,11 @@ def _sc_fire(s: GameState, c: EngineContext, a: SpaceCannonFire) -> GameState:
 
 
 def _sc_assign(s: GameState, c: EngineContext, a: SpaceCannonAssign) -> GameState:
+    # The hits belong to the pending target; the actor may be the speaker deciding for neutral
+    # units (``decider``), which core checks against ``neutral.decision_maker`` (T-0028).
     return space_cannon.assign_hits(
-        s, a.player_id, dict(a.destroy), sustain=dict(a.sustain),
-        destroy_damaged=dict(a.destroy_damaged), registry=c.registry,
+        s, a.target or a.player_id, dict(a.destroy), sustain=dict(a.sustain),
+        destroy_damaged=dict(a.destroy_damaged), registry=c.registry, decider=a.player_id,
     )
 
 

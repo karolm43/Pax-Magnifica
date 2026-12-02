@@ -32,14 +32,9 @@ from src.api.seats import SeatRegistry
 from src.api.serializers import build_map_view
 from src.api.state_service import StateService
 from src.core import (
-    board_edge,
     board_graph,
-    breaches,
-    fracture,
-    map_anomalies,
-    nexus,
     rules_hooks,
-    tile_swap,
+    state_grid,
     variants,
 )
 from src.core.event_store import EventStore
@@ -110,7 +105,10 @@ class AppContext:
         # ``current_seq`` — czytelnicy nigdy nie widzą grafu w trakcie ``build_edges`` (H10).
         self._grid_cache: tuple[int | None, HexGrid] | None = None
         # Efekty kart akcji (core) patrzą na całą planszę, ale nie dostają siatki w parametrach.
-        board_graph.bind_grid_provider(lambda: self.current_grid)
+        # Każde wywołanie dostaje KOPIĘ: hooki frakcji (``cabal._grid``) synchronizują na
+        # przekazanej siatce anomalie swojego stanu (Dimensional Tear), a mutacja cache'u
+        # ``current_grid`` rozjeżdżała ścieżkę katalogu i HTTP (T-0028: ``last_move.anomalies``).
+        board_graph.bind_grid_provider(lambda: self.current_grid.copy())
 
     @property
     def registry(self) -> StaticDataRegistry:
@@ -153,21 +151,9 @@ class AppContext:
         if self._grid_cache is not None and self._grid_cache[0] == seq:
             return self._grid_cache[1]
         grid = self._grid.copy()
-        # Tokens, Ion Storm and unit wormholes (Hil Colish delta, RULES.md 62.19).
-        grid.sync_token_wormholes(board_graph.placed_wormholes(state))
-        grid.sync_breaches(set(breaches.positions(state, breaches.ACTIVE)))
-        # Wormhole Reconstruction: alpha <-> beta for everyone (RULES.md 51.6).
-        grid.sync_linked_wormholes(board_graph.linked_wormhole_types(state))
-        # The Fracture (kafle frac1..7) i portale ingress/egress - też ze stanu (Undo/Redo).
-        fracture.sync_grid(grid, state, self.registry)
-        # Wormhole Nexus: strona kafelka (82a nieaktywna / 82b aktywna) wg stanu.
-        nexus.sync_grid(grid, state, self.registry)
-        # Kafle wymienione w trakcie gry (Nova Seed -> supernowa) - wg stanu (Undo/Redo).
-        tile_swap.sync_grid(grid, state, self.registry)
-        # Anomalie z jednostek (Dimensional Tear = gravity rift, RULES.md 62.17) - wg stanu.
-        map_anomalies.sync_grid(grid, state)
-        # Setup-designated board edge (7/8-player alternate setups, R_hyperlanes notes/1.2).
-        board_edge.sync_grid(grid, state, self.registry)
+        # Every state-driven map layer (tokens, breaches, Fracture, tile swaps, anomalies...) -
+        # the same list ``simulate.Table`` uses (T-0028).
+        state_grid.sync_layers(grid, state, self.registry)
         self._grid_cache = (seq, grid)
         return grid
 

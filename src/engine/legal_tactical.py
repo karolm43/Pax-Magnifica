@@ -33,6 +33,7 @@ from src.core import (
     invasion,
     movement,
     movement_route,
+    neutral,
     offer_inputs,
     payment,
     planet_stats,
@@ -945,22 +946,31 @@ def capacity_window(obs: Observation, ctx: EngineContext) -> list[Action]:
 
 
 def space_cannon_window(obs: Observation, ctx: EngineContext) -> list[Action]:
-    """Okno Space Cannon Offense: cel przypisuje straty, bieżący strzelec strzela albo pasuje."""
+    """Okno Space Cannon Offense: cel przypisuje straty, bieżący strzelec strzela albo pasuje.
+
+    Neutral units have no owner: the SPEAKER assigns their losses (R_neutral_units notes/10.1),
+    so the assign candidates go to ``neutral.decision_maker``, not to the target's id - asking
+    only ``pending.target`` left the window with nobody able to move (T-0028, fuzz agenda seed 4).
+    """
     s = obs.view
     pid = obs.player_id
     pending = space_cannon.pending_hits(s)
     if pending is not None:
-        if pending.target != pid:
+        if neutral.decision_maker(s, pending.target) != pid:
             return []
-        units = space_cannon.combat_view(s, pid, ctx.registry).values()
-        required = space_cannon.required_hits(s, pid, ctx.registry)
+        target = pending.target
+        units = space_cannon.combat_view(s, target, ctx.registry).values()
+        required = space_cannon.required_hits(s, target, ctx.registry)
+        faction, technologies, _bt, _flipped = neutral.variant_key(s, ctx.registry, target)
         return [
-            tac.SpaceCannonAssign(player_id=pid, sustain=a, destroy=b, destroy_damaged=c)
+            tac.SpaceCannonAssign(
+                player_id=pid, target=target, sustain=a, destroy=b, destroy_damaged=c
+            )
             for a, b, c in loss_plans(
-                units, required, battle.sustain_cancels(s, pid),
+                units, required, battle.sustain_cancels(s, target),
                 registry=ctx.registry,
-                faction=s.players[pid].faction,
-                technologies=list(s.players[pid].technologies),
+                faction=faction,
+                technologies=technologies,
             )
         ]
     window = s.pending_window

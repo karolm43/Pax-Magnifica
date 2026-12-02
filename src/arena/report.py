@@ -127,6 +127,22 @@ def _mean(values: list[float]) -> float:
     return sum(values) / len(values) if values else 0.0
 
 
+def _seat_vp(result: MatchResult, player_id: str) -> int:
+    """A seat's VP; an eliminated seat holds none (RULES.md 66, T-0028)."""
+    return int(result.seat_vps.get(player_id, 0))
+
+
+def _seat_win(result: MatchResult, player_id: str) -> float:
+    """A seat's share of the win; an eliminated seat never wins."""
+    return float(result.seat_wins.get(player_id, 0.0))
+
+
+def _seat_rank(result: MatchResult, player_id: str) -> float:
+    """A seat's finishing rank; a seat the result has no rank for comes last (eliminated)."""
+    rank = result.seat_ranks.get(player_id)
+    return float(rank) if rank is not None else float(len(result.seats))
+
+
 def build_report(config: ArenaConfig, results: list[MatchResult]) -> Report:
     """Aggregates match results per seat; invalid matches count for nobody."""
     valid = [result for result in results if result.valid]
@@ -144,9 +160,7 @@ def build_report(config: ArenaConfig, results: list[MatchResult]) -> Report:
             if seat.label == label
         ]
         seats = len(seat_rows)
-        wins = sum(
-            result.seat_wins.get(seat.player_id, 0.0) for result, seat in seat_rows
-        )
+        wins = sum(_seat_win(result, seat.player_id) for result, seat in seat_rows)
         low, high = wilson_interval(wins, seats)
         stats = [result.stats[label] for result in played if label in result.stats]
         times = [seconds for entry in stats for seconds in entry.times]
@@ -161,10 +175,10 @@ def build_report(config: ArenaConfig, results: list[MatchResult]) -> Report:
                 ci_low=low,
                 ci_high=high,
                 avg_vp=_mean(
-                    [float(result.seat_vps[seat.player_id]) for result, seat in seat_rows]
+                    [float(_seat_vp(result, seat.player_id)) for result, seat in seat_rows]
                 ),
                 avg_rank=_mean(
-                    [float(result.seat_ranks[seat.player_id]) for result, seat in seat_rows]
+                    [float(_seat_rank(result, seat.player_id)) for result, seat in seat_rows]
                 ),
                 decisions=sum(entry.decisions for entry in stats),
                 avg_seconds=_mean(times),
@@ -190,8 +204,8 @@ def build_report(config: ArenaConfig, results: list[MatchResult]) -> Report:
                 for above_seat in above_seats:
                     for below_seat in below_seats:
                         total += 1
-                        above_rank = result.seat_ranks[above_seat.player_id]
-                        below_rank = result.seat_ranks[below_seat.player_id]
+                        above_rank = _seat_rank(result, above_seat.player_id)
+                        below_rank = _seat_rank(result, below_seat.player_id)
                         if above_rank < below_rank:
                             wins += 1.0
                         elif above_rank == below_rank:
@@ -204,11 +218,11 @@ def build_report(config: ArenaConfig, results: list[MatchResult]) -> Report:
     for result in valid:
         for seat in result.seats:
             faction_seats[seat.faction] = faction_seats.get(seat.faction, 0) + 1
-            faction_wins[seat.faction] = faction_wins.get(seat.faction, 0.0) + result.seat_wins.get(
-                seat.player_id, 0.0
+            faction_wins[seat.faction] = faction_wins.get(seat.faction, 0.0) + _seat_win(
+                result, seat.player_id
             )
             faction_vp.setdefault(seat.faction, []).append(
-                float(result.seat_vps.get(seat.player_id, 0))
+                float(_seat_vp(result, seat.player_id))
             )
     factions = [
         FactionRow(
@@ -413,6 +427,51 @@ def report_dict(report: Report) -> dict[str, Any]:
     }
 
 
+def raw_results_dict(config: ArenaConfig, results: list[MatchResult]) -> dict[str, Any]:
+    """The bare match results, before any aggregation (recovery copy, T-0028).
+
+    ``--replay`` accepts this document too (it has ``config`` + ``matches`` with ``match``).
+    """
+    return {
+        "kind": "arena_raw_results",
+        "generated": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "config": config_to_dict(config),
+        "matches": [
+            {
+                "match": match_to_dict(result.match),
+                "seats": [
+                    {
+                        "player_id": seat.player_id,
+                        "label": seat.label,
+                        "algorithm": seat.algorithm,
+                        "faction": seat.faction,
+                        "params": dict(seat.params),
+                    }
+                    for seat in result.seats
+                ],
+                **result.outcome(),
+                "detail": result.detail,
+                "failure_file": result.failure_file,
+                "save_file": result.save_file,
+                "seconds": result.seconds,
+            }
+            for result in results
+        ],
+    }
+
+
+def write_raw_results(
+    config: ArenaConfig, results: list[MatchResult], path: Path
+) -> Path:
+    """Writes every match result before the report is aggregated; returns the path."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(raw_results_dict(config, results), ensure_ascii=False, indent=1) + "\n",
+        encoding="utf-8",
+    )
+    return path
+
+
 def write_json(report: Report, path: Path) -> Path:
     """Writes the JSON report (``--replay`` accepts it) and returns the path."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -430,8 +489,10 @@ __all__ = [
     "Report",
     "build_report",
     "percentile",
+    "raw_results_dict",
     "render_text",
     "report_dict",
     "wilson_interval",
     "write_json",
+    "write_raw_results",
 ]

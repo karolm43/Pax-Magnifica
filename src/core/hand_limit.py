@@ -36,13 +36,29 @@ def action_card_limit(state: GameState, player_id: str) -> int | None:
     return max(0, int(limit) + int(delta))
 
 
+def action_card_count(state: GameState, player_id: str) -> int:
+    """How many action cards the player holds, as the TABLE knows it (public count).
+
+    Another seat's projection keeps the hand empty and its size in ``hidden_card_counts``
+    (``core/visibility``); how many cards a player holds is public (RULES.md 53.8), so the
+    limit must use that count too - otherwise a bot reading its observation never sees a
+    foreign hand over the limit (T-0028).
+    """
+    player = state.players.get(player_id)
+    if player is None:
+        return 0
+    cards = len(player.private.action_cards)
+    public = int(player.hidden_card_counts.get("action_cards", 0))
+    return max(cards, public)
+
+
 def action_card_excess(state: GameState, player_id: str) -> int:
     """Ile kart akcji gracz ma ponad limit (0 = w limicie)."""
     player = state.players.get(player_id)
     limit = action_card_limit(state, player_id)
     if player is None or limit is None:
         return 0
-    return max(0, len(player.private.action_cards) - limit)
+    return max(0, action_card_count(state, player_id) - limit)
 
 
 def players_over_limit(state: GameState) -> dict[str, int]:

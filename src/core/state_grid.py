@@ -21,6 +21,30 @@ from src.core.positions import load_positions
 from src.core.registry import StaticDataRegistry
 
 
+def sync_layers(
+    grid: HexGrid, state: GameState, registry: StaticDataRegistry
+) -> HexGrid:
+    """Pushes every state-driven map layer into ``grid`` (MUTATES it) and returns it.
+
+    The ONE list of layers both map readers use: ``AppContext.current_grid`` (the server) and
+    ``simulate.Table`` (the arena and the bot playouts). A layer read from the wrong grid made
+    the catalog and HTTP paths disagree on ``last_move.anomalies`` (T-0028); the caller must
+    pass a grid it owns (``HexGrid.copy``), never a shared cache - ``cabal._grid`` syncs the
+    gravity rift of a Dimensional Tear onto the grid it is handed.
+    """
+    from src.core import board_edge, board_graph  # lokalnie: board_graph -> rules_hooks -> hooki
+
+    grid.sync_token_wormholes(board_graph.placed_wormholes(state))
+    grid.sync_breaches(set(breaches.positions(state, breaches.ACTIVE)))
+    grid.sync_linked_wormholes(board_graph.linked_wormhole_types(state))
+    fracture.sync_grid(grid, state, registry)
+    nexus.sync_grid(grid, state, registry)
+    tile_swap.sync_grid(grid, state, registry)
+    map_anomalies.sync_grid(grid, state)
+    board_edge.sync_grid(grid, state, registry)
+    return grid
+
+
 def grid_from_state(state: GameState, registry: StaticDataRegistry) -> HexGrid:
     """Buduje ``HexGrid`` z systemów obecnych w ``state`` (czysta funkcja, nie mutuje stanu)."""
     coords = load_positions()
@@ -38,14 +62,4 @@ def grid_from_state(state: GameState, registry: StaticDataRegistry) -> HexGrid:
             hex_override=hex_coord,
         )
     grid.build_edges()
-    from src.core import board_edge, board_graph  # lokalnie: board_graph -> rules_hooks -> hooki
-
-    grid.sync_token_wormholes(board_graph.placed_wormholes(state))
-    grid.sync_breaches(set(breaches.positions(state, breaches.ACTIVE)))
-    grid.sync_linked_wormholes(board_graph.linked_wormhole_types(state))
-    fracture.sync_grid(grid, state, registry)
-    nexus.sync_grid(grid, state, registry)
-    tile_swap.sync_grid(grid, state, registry)
-    map_anomalies.sync_grid(grid, state)
-    board_edge.sync_grid(grid, state, registry)
-    return grid
+    return sync_layers(grid, state, registry)

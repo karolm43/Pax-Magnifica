@@ -440,6 +440,31 @@ def _require_ships_picked(state: GameState) -> None:
         raise ValueError("Courageous to the End: the destroyed ships must be chosen first.")
 
 
+def resume_parked(state: GameState, registry: StaticDataRegistry) -> GameState:
+    """Continues a combat parked in TRIGGERS when nothing is left to decide (new state).
+
+    Called after every step (``step_settle``). The offer that parked the combat can leave
+    WITHOUT an answer - it lapses (``cooperative.expire``), is set aside
+    (``triggers.set_aside_offer``), or its owner is eliminated - and then only an "after an
+    offer" path would have resumed it, which never comes (T-0028: combat round 1, ``resume``
+    ``round_end:ASSIGN``, no offers - the arena stalled in round 6). The protective pause holds
+    the combat: it carries a card window that belongs to the moment it opened.
+    """
+    from src.core.state_grid import grid_from_state  # lokalnie: unika cyklu importów
+
+    combat = state.active_combat
+    if (
+        combat is None
+        or combat.step is not CombatStep.TRIGGERS
+        or not combat.resume
+        or state.pending_offers
+        or state.pending_window is not None
+        or state.reaction_pause is not None
+    ):
+        return state
+    return resume_after_triggers(state, grid_from_state(state, registry), registry)
+
+
 def resume_after_triggers(
     state: GameState, grid: HexGrid, registry: StaticDataRegistry
 ) -> GameState:

@@ -14,8 +14,8 @@ from typing import Any
 
 import pytest
 
+from src.core import board_graph, promissory_play
 from src.core import objectives as objectives_module
-from src.core import promissory_play
 from src.core.game_state import GameState, PlayerState, ReactionPause
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
@@ -469,3 +469,65 @@ def test_table_closes_a_fixed_length_window_by_its_real_end(mid_game: simulate.T
     assert table.advance_clock()
     assert 120.0 < table.now <= 121.0
     assert not table.advance_clock()  # nothing else is a fixed-length window
+
+
+# --- T-0028: padded private dicts keep their value type; the table map follows the state -----
+
+
+def test_a_padded_private_dict_keeps_its_value_type(mid_game: simulate.Table) -> None:
+    """``_pad_private`` wrote the neutral string into ``revealed_secrets`` - a dict of LISTS
+    (T-0028), so every worker's determinized state failed the JSON round-trip."""
+    ctx = mid_game.context()
+    state = mid_game.state.clone()
+    viewer = state.seating_order[0]
+    other = next(pid for pid in state.players if pid != viewer)
+    state.players[other].private.revealed_secrets = {"enemy": ["s1"]}
+    observation = observe(state, ctx, viewer)
+    counts = observation.view.players[other].hidden_card_counts
+    assert counts["revealed_secrets"] == 1
+
+    filled = simulate.determinize(observation, ctx, random.Random(5))
+
+    revealed = filled.players[other].private.revealed_secrets
+    assert len(revealed) == 1  # the observable size is kept
+    assert all(isinstance(objectives, list) for objectives in revealed.values())
+    GameState.model_validate(filled.model_dump(mode="json"))  # a "" here was a ValidationError
+
+
+def test_table_map_follows_the_state(mid_game: simulate.Table) -> None:
+    """T-0028: the arena/playout grid is re-synchronised after every move, like the server's
+    ``current_grid`` - otherwise the simulation moved on the map of the first step."""
+    table = simulate.Table(
+        state=mid_game.state.clone(),
+        grid=mid_game.grid.copy(),
+        registry=mid_game.registry,
+        now=mid_game.now,
+    )
+    position = next(
+        pos for pos in sorted(table.state.systems)
+        if "GAMMA" not in table.grid.wormhole_positions("GAMMA")
+    )
+    state = table.state.clone()
+    state.systems[position].wormhole_tokens = ["GAMMA"]
+    table.state = state
+    pid, legal = table.seats_to_move()[0]
+
+    table.apply(legal[0])
+
+    assert position in table.grid.wormhole_positions("GAMMA")
+
+
+def test_the_bound_grid_is_a_copy_not_the_state_cache() -> None:
+    """T-0028: ``cabal._grid`` syncs a Dimensional Tear onto the grid it is handed; the shared
+    map cache must not change under the catalog and HTTP paths."""
+    bot_table = BotTable(StaticDataRegistry(), FOUR, seed=_SEED)
+    app_grid = bot_table.app.state.ctx.current_grid
+    first = board_graph.bound_grid()
+    second = board_graph.bound_grid()
+    assert first is not None and second is not None and app_grid is not None
+    assert first is not second and first is not app_grid  # a copy per call, not the cache
+    position = next(pos for pos in sorted(first.positions) if not first.anomalies_at(pos))
+
+    first.sync_extra_anomalies({position: {"GRAVITY_RIFT"}})
+
+    assert "GRAVITY_RIFT" not in bot_table.app.state.ctx.current_grid.anomalies_at(position)
