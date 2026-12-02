@@ -216,17 +216,30 @@ def _check_decks(registry: RegistryLike, report: ReferenceReport) -> None:
             )
 
 
+def _exploration_target_category(resolution: str | None) -> ComponentCategory:
+    """Kategoria celu pola ``attachmentId`` karty eksploracji (R7.3).
+
+    ``attachmentId`` jest współdzielone przez dwa rodzaje kart: karty ``Attach``
+    wskazują attachment, a karty ``Token`` (Gamma Wormhole, Ion Storm, Mirage)
+    wskazują żeton wkładany do systemu — nie attachment o tym samym id.
+    """
+    if isinstance(resolution, str) and resolution.strip().casefold() == "token":
+        return ComponentCategory.TOKEN
+    return ComponentCategory.ATTACHMENT
+
+
 def _check_attachments(registry: RegistryLike, report: ReferenceReport) -> None:
     """Sprawdza ``attachmentId`` eksploracji i ``attachmentID`` żetonów (R7.3)."""
     explores = registry.catalog.all(ComponentCategory.EXPLORATION)
     for explore_id, explore in explores.items():
         attachment = getattr(explore, "attachment_id", None)
         if isinstance(attachment, str) and attachment:
+            category = _exploration_target_category(getattr(explore, "resolution", None))
             _check_identifier(
                 registry,
                 "exploration.attachmentId",
                 explore_id,
-                ComponentCategory.ATTACHMENT,
+                category,
                 attachment,
                 report,
             )

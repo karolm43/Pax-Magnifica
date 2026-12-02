@@ -7,11 +7,10 @@ base, pok, codex1-4, Thunder's Edge):
   rozwiązanych komponentów (liderzy, zdolności, technologie frakcyjne, promissory
   notes, jednostki, przełom), a każdy identyfikator z paczki istnieje w katalogu
   lub w słownikach rejestru;
-* ``find_unresolved_references`` na pełnym rejestrze zwraca LISTĘ, a jej zawartość
-  ogranicza się do UDOKUMENTOWANYCH, znanych luk homebrew (talia ``explores_cpti``
-  oraz referencje attachmentów ``mirage``/``gamma``/``ion``). Są to referencje do
-  treści spoza aktywnych źródeł kanonicznych — oczekiwane, więc test ich NIE traktuje
-  jako błędu, tylko asertuje STRUKTURĘ wyniku (zgodnie z zadaniem 4.4).
+* ``find_unresolved_references`` na pełnym rejestrze nie zgłasza ANI JEDNEJ
+  nierozwiązanej referencji. Talia homebrew ``explores_cpti`` jest wykluczona jako
+  niekanoniczna (``source=cpti``), a karty eksploracji z rozstrzygnięciem ``Token``
+  (Gamma Wormhole, Ion Storm, Mirage) wskazują żetony, nie attachmenty.
 
 Wymagania: 5.6, 7.1, 7.4.
 """
@@ -32,18 +31,6 @@ REAL_FACTIONS: tuple[str, ...] = (
     "titans",  # pok
     "keleresm",  # codex3 (Keleres — Mentak flavor)
     "bastion",  # thunders_edge
-)
-
-# Znane, oczekiwane luki referencyjne pochodzące z treści homebrew (spoza aktywnych
-# źródeł kanonicznych). NIE są traktowane jako błąd — asertujemy tylko, że żadna
-# nierozwiązana referencja nie wychodzi poza ten zbiór właścicieli.
-#
-# * ``explores_cpti`` — homebrew talia eksploracji (``cpti``) wskazująca karty spoza
-#   aktywnych źródeł; wszystkie wpisy są „przeciekami" niekanonicznymi (R7.6).
-# * ``mirage``/``gamma``/``gw``/``ion`` — karty eksploracji wskazujące attachmenty
-#   (``mirage``, ``gamma``, ``ionalpha``), których nie ma wśród aktywnych wpisów.
-KNOWN_UNRESOLVED_OWNERS: frozenset[str] = frozenset(
-    {"explores_cpti", "mirage", "gamma", "gw", "ion"}
 )
 
 
@@ -122,27 +109,23 @@ def test_unresolved_references_jest_lista(registry: StaticDataRegistry) -> None:
     assert all(isinstance(ref, UnresolvedReference) for ref in unresolved)
 
 
-def test_unresolved_references_tylko_znane_luki_homebrew(
+def test_unresolved_references_brak_na_realnych_danych(
     registry: StaticDataRegistry,
 ) -> None:
-    """Wszystkie nierozwiązane referencje należą do znanych, oczekiwanych luk.
+    """Na realnych danych nie ma ANI JEDNEJ nierozwiązanej referencji.
 
-    Na realnych danych jedyne nierozwiązane referencje pochodzą z treści homebrew
-    (talia ``explores_cpti`` i attachmenty ``mirage``/``gamma``/``ion``). Są to
-    oczekiwane referencje spoza aktywnych źródeł kanonicznych — test dokumentuje je
-    jako znane i upewnia się, że nie pojawia się ŻADNA nowa, nieoczekiwana luka
-    (np. zerwana referencja w kanonicznych danych).
+    Talia ``explores_cpti`` jest niekanoniczna (``source=cpti``), więc jej karty
+    nie trafiają do katalogu, a karty eksploracji z rozstrzygnięciem ``Token``
+    (``gamma``/``gw``/``ion``/``mirage``) wskazują istniejące żetony. Każde
+    pojawienie się referencji oznacza zerwane dane kanoniczne.
 
     _Requirements: 7.1, 7.4_
     """
     unresolved = registry.unresolved_references()
 
-    unexpected = [
-        ref for ref in unresolved if ref.owner_id not in KNOWN_UNRESOLVED_OWNERS
-    ]
-    assert unexpected == [], (
-        "Nieoczekiwane nierozwiązane referencje (poza znanymi lukami homebrew): "
-        f"{[(r.kind, r.owner_id, r.missing_id) for r in unexpected]}"
+    assert unresolved == [], (
+        "Nierozwiązane referencje w danych kanonicznych: "
+        f"{[(r.kind, r.owner_id, r.missing_id) for r in unresolved]}"
     )
 
 

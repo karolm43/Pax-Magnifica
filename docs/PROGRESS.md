@@ -1306,3 +1306,25 @@ tile *positions* instead — visible behaviour is unchanged, `boardTurns` is alw
   `npm run build`, backend guards `test_signature_fx_guard` + `test_hero_board_fx_guard`.
   Frontend only - no server restart needed. Skipped: full backend pytest (no backend change),
   live visual check in a game (translucency look, Arborec timing).
+
+## Data audit green: homebrew deck excluded, Token explore cards resolve to tokens (2026-12-02, RULES.md 37.2)
+
+- **`explores_cpti` was canonical by accident.** The mixed PoK + cpti deck lived in
+  `other_decks.json` with `source=pok`, so the loader kept it and its 18 cpti `cardIDs`
+  (`fiveac1..3`, `fivetg1..3`, `freetech1..3`, `gain*agent`, `kel3`) leaked into the
+  report. The deck now declares `source=cpti`, the source its content depends on, and is
+  skipped like the other homebrew decks. The active exploration decks are unchanged
+  (`core.variants.explore_deck_ids` filters cards by trait, not by deck entries).
+- **`attachmentId` on `resolution=Token` cards is a token, not an attachment.** Gamma
+  Wormhole, Ion Storm and Mirage point at `gamma`/`ionalpha`/`mirage` map tokens, which
+  have never existed as attachments. `core/references.py` now picks the target category
+  from the card's resolution (`Token` -> TOKEN, otherwise ATTACHMENT), so all four resolve
+  while real `Attach` cards keep pointing at attachments.
+- Result: `uv run python -m src.audit` exits 0. The 11 `unclassified` timing specs
+  ("At any time" leaders, three phase-less abilities) and the frontend embedded-data
+  drift stay as documented warnings (closed `TriggerKind`, decision D3).
+- Tests: `test_references_real_data.py` now asserts zero unresolved references;
+  `test_references_props.py` covers Token-vs-Attach resolution; baseline regenerated
+  (`decks`: pok 11 -> 10, total 25 -> 24); R37 counts and 37.2 updated.
+- QA: `pytest` on the references/audit/docs modules, `ruff` + `mypy` on touched Python.
+  The data change needs a server restart.

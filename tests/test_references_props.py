@@ -254,6 +254,42 @@ def test_referencje_attachment_eksploracji_i_zetonow(
     assert unresolved == expected
 
 
+def test_eksploracja_token_wskazuje_zeton_a_attach_attachment() -> None:
+    """``attachmentId`` karty ``Token`` celuje w żeton, karty ``Attach`` — w attachment.
+
+    Karty Gamma Wormhole / Ion Storm / Mirage mają ``resolution=Token`` i pole
+    ``attachmentId`` z identyfikatorem żetonu; nie wolno ich porównywać z katalogiem
+    attachmentów. Odwrotnie: karta ``Attach`` nie może rozwiązać się żetonem.
+
+    **Validates: Requirements 7.3**
+    """
+    explores = {
+        "gamma": ExplorationDef(
+            id="gamma", source="base", resolution="Token", attachmentId="gamma"
+        ),
+        "dmz": ExplorationDef(
+            id="dmz", source="base", resolution="Attach", attachmentId="dmz"
+        ),
+        "attach_to_token": ExplorationDef(
+            id="attach_to_token", source="base", resolution="Attach", attachmentId="gamma"
+        ),
+    }
+    tokens = {"gamma": TokenDef(id="gamma", source="base")}
+    catalog = _make_catalog(
+        promissory_ids=set(),
+        attachment_ids={"dmz"},
+        explores=explores,
+        tokens=tokens,
+    )
+    registry = _MiniRegistry(factions={}, catalog=catalog)
+
+    report = build_reference_report(registry)
+
+    assert [(ref.kind, ref.owner_id, ref.missing_id) for ref in report.unresolved] == [
+        ("exploration.attachmentId", "attach_to_token", "gamma")
+    ]
+
+
 # Feature: local-ti4-data-foundation, Property 6: Spójność referencji jest wykrywana dokładnie
 @settings(max_examples=100)
 @given(referenced=st.lists(_plain_ids, min_size=1, max_size=8))
