@@ -58,9 +58,40 @@ export async function enableSkipShortcuts(page: Page): Promise<void> {
   });
 }
 
+/**
+ * The first speaker is drawn at random (`strategy_phase.draw_speaker`). The E2E backend runs
+ * without bots (`create_app(bots=False)`), so a bot that draws the token would keep the setup
+ * waiting forever. The host route gives the token to the human before setup needs it.
+ */
+export async function makeHumanSpeaker(page: Page): Promise<void> {
+  const state = await page.request.get("/bot/state");
+  expect(state.ok()).toBe(true);
+  const body = (await state.json()) as {
+    state: { players: Record<string, { control_type?: string }> };
+  };
+  const human = Object.entries(body.state.players).find(
+    ([, player]) => player.control_type !== "BOT",
+  );
+  expect(human, "the solo table seats exactly one human").toBeDefined();
+  const response = await page.request.post("/bot/speaker/set", {
+    data: { player_id: human![0] },
+  });
+  expect(response.ok()).toBe(true);
+}
+
+/**
+ * Waits for the table's code, which StartScreen preloads in the lobby. The dev server sends it as
+ * hundreds of separate modules to every fresh browser context (over 10 s under load), and they
+ * compete with "Start game" for the same connections. A built game has a few files instead.
+ */
+export async function waitForTableCode(page: Page): Promise<void> {
+  await page.evaluate('import("/src/pages/GameMapPage.tsx").then(() => undefined)');
+}
+
 /*
  * Kreator „Play → Me vs. bots": gracz 1 (host) gra wskazaną frakcją, pozostali to boty.
- * Kończy na planszy po pominięciu intro (okno setupu z tajnymi celami jest otwarte).
+ * Kończy na planszy po pominięciu intro (okno setupu z tajnymi celami jest otwarte) i oddaje
+ * żeton mówcy człowiekowi.
  */
 export async function startSoloGame(page: Page, faction = "The Federation of Sol"): Promise<void> {
   await closeLeftoverLobby(page);
@@ -74,7 +105,13 @@ export async function startSoloGame(page: Page, faction = "The Federation of Sol
   await page.getByRole("button", { name: "Choose for player 1" }).click();
   await expect(page.getByRole("tab").first()).toContainText(faction);
   await page.getByRole("button", { name: "Choose colors" }).click();
+  await waitForTableCode(page);
   await page.getByRole("button", { name: "Start game" }).click();
-  await page.getByRole("button", { name: "Skip" }).click();
+  // "Skip" fades in with the intro; click it when a player could see it. The address changes
+  // once the table's lazy chunk has loaded (StartScreen preloads it in the lobby).
+  const skipIntro = page.getByRole("button", { name: "Skip", exact: true });
+  await expect(skipIntro).toHaveCSS("opacity", "1");
+  await skipIntro.click();
   await expect(page).toHaveURL(/\/game$/);
+  await makeHumanSpeaker(page);
 }

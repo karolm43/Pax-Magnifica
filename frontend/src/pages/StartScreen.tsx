@@ -89,6 +89,9 @@ function BootScreen({
 const VIEWS = ["menu", "lobbies", "setup"] as const;
 type View = (typeof VIEWS)[number];
 
+/** Just after the "warp jump" (StartScreen.module.css), so loading does not stutter it. */
+const TABLE_PRELOAD_MS = 1200;
+
 /**
  * Start screen of Custodian Engine: main menu -> Play (lobby browser) -> lobby and setup wizard.
  * Everybody begins in the main menu, also a friend who opened the host's link (RULES.md 44.5b).
@@ -233,6 +236,17 @@ export default function StartScreen() {
     setNotice("The connection to the host was lost.");
     setView("lobbies");
   }, [joined, lobby.isError, view]);
+
+  // The table (map, panels, 3D dice) is a separate lazy chunk and the route changes only once it
+  // has loaded. Fetch it while the players are still in the lobby, after the view transition, so
+  // the intro leads straight into the game. A failed preload is harmless: the route retries.
+  useEffect(() => {
+    if (view !== "setup") return;
+    const timer = window.setTimeout(() => {
+      void import("./GameMapPage").catch(() => undefined);
+    }, TABLE_PRELOAD_MS);
+    return () => window.clearTimeout(timer);
+  }, [view]);
 
   // Dopóki ładujemy frakcje (lub gdy się nie powiodło) — pełnoekranowy rozruch,
   // zamiast migać pustym menu bez danych. Boot utrzymujemy też przez minimalne

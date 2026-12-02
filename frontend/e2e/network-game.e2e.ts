@@ -6,7 +6,7 @@
  * Bez interfejsu sieciowego (brak linku w panelu) test jest pomijany.
  */
 import type { Page } from "@playwright/test";
-import { closeLeftoverLobby, expect, test, watchErrors } from "./fixtures";
+import { closeLeftoverLobby, expect, test, waitForTableCode, watchErrors } from "./fixtures";
 
 async function hostLobbyFor2(page: Page): Promise<string | null> {
   await closeLeftoverLobby(page);
@@ -59,6 +59,7 @@ test("host + gość: lobby na żywo, każdy wybiera frakcję, wspólny start i t
 
   // Start: tylko host prowadzi kreator dalej.
   await host.getByRole("button", { name: "Choose colors" }).click();
+  await Promise.all([waitForTableCode(host), waitForTableCode(guest)]);
   await host.getByRole("button", { name: "Start game" }).click();
 
   // Obaj dostają intro i trafiają do wyboru tajnych celów — równocześnie, każdy swoje karty.

@@ -8,6 +8,11 @@ import { useEffect, useRef } from "react";
  * capture-phase listener: the layer with the highest priority handles the key, calls
  * `preventDefault()` and stops the event; layers below never see it. Decisions sit lowest, so
  * anything transient on top of them is dismissed first.
+ *
+ * A window with a backdrop (`Modal`, `Drawer`) lies above the map scenes and the decisions, so
+ * while one is open it owns Esc: those layers are passed over and the window closes itself. Only
+ * a transient popup may sit on top of a window. Floating and full-screen game windows have no
+ * backdrop: Esc = Skip keeps working next to them.
  */
 export const ESCAPE_PRIORITY = {
   /** A pending offer/decision: Esc = Skip. Always the lowest layer. */
@@ -18,7 +23,7 @@ export const ESCAPE_PRIORITY = {
   transient: 20,
   /** Full-screen takeover that the user may dismiss (relic reveal, tutorial). */
   takeover: 30,
-  /** Cinematics that Esc skips; nothing may sit above them. */
+  /** Cinematics that Esc skips; only an open window (see above) goes first. */
   cinematic: 40,
 } as const;
 
@@ -34,11 +39,15 @@ const layers: Layer[] = [];
 let nextId = 1;
 let listening = false;
 
+const OPEN_WINDOW = ".ds-modal-backdrop[data-open], .ds-drawer-backdrop[data-open]";
+
 function onKeyDown(event: KeyboardEvent): void {
   if (event.key !== "Escape" || event.defaultPrevented) return;
   // Highest priority first; among equals, the most recently mounted wins.
   const ordered = [...layers].sort((a, b) => b.priority - a.priority || b.id - a.id);
+  const windowOpen = document.querySelector(OPEN_WINDOW) !== null;
   for (const layer of ordered) {
+    if (windowOpen && layer.priority !== ESCAPE_PRIORITY.transient) continue;
     if (layer.handler.current(event) === false) continue;
     event.preventDefault();
     event.stopImmediatePropagation();

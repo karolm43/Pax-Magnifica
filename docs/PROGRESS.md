@@ -1404,3 +1404,16 @@ tile *positions* instead — visible behaviour is unchanged, `boardTurns` is alw
   `variant_mentor` in `core/setup_service.py`.
 - QA: `tsc`, `eslint`, `vitest src/domains/setup` (37 passed). Frontend only.
 - Open: a manual pick of such a pair is still reported only by the server at "Start game".
+
+## Esc closes the open window first; reliable browser E2E (2026-12-02, T-0005)
+
+- **Esc under an open window.** With Settings or Keyboard shortcuts open, Esc went to whatever was
+  registered below: it skipped a board animation or declined a pending "may" ability, and the window
+  stayed open. `ds/escapeLayer.ts` now lets a window with a backdrop (`Modal`, `Drawer`) go first; only
+  a transient popup may sit on top. Full-screen and floating game windows keep Esc = Skip.
+- **The table loads in the lobby.** `StartScreen` preloads the `/game` chunk while players pick
+  factions; before, loading started only after the intro.
+- **E2E:** the human is always the speaker in solo scenarios, the scenarios wait for the setup window
+  to close and for the table's code before starting the game.
+- QA: solo setup 10/10, shortcuts 10/10, three full E2E runs in a row 10/10, full vitest, `tsc`,
+  `eslint`, `npm run build`. Frontend only, no server restart.

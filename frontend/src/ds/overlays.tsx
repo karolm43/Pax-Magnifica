@@ -301,7 +301,8 @@ export function Modal({
       <Dialog.Portal container={getPortalRoot()} keepMounted={keepMounted}>
         {!floating && (
         <Dialog.Backdrop
-          // ``ds-modal-backdrop``: stała nazwa dla podglądu mapy spod okna (search/mapPeek.ts).
+          // ``ds-modal-backdrop``: stała nazwa dla podglądu mapy spod okna (search/mapPeek.ts)
+          // and for the Escape order (escapeLayer.ts).
           className={cx("ds-modal-backdrop", classes.backdrop, classNames.overlay, hiddenFrom && `ds-hidden-from-${hiddenFrom}`)}
           style={{ zIndex, ...styles.overlay }}
         />
@@ -404,7 +405,7 @@ export function Drawer({
       }}
     >
       <Dialog.Portal container={getPortalRoot()} keepMounted={keepMounted}>
-        <Dialog.Backdrop className={cx(classes.backdrop, classNames.overlay, hiddenFrom && `ds-hidden-from-${hiddenFrom}`)} style={{ zIndex, ...styles.overlay }} />
+        <Dialog.Backdrop className={cx("ds-drawer-backdrop", classes.backdrop, classNames.overlay, hiddenFrom && `ds-hidden-from-${hiddenFrom}`)} style={{ zIndex, ...styles.overlay }} />
         <Dialog.Popup
           className={cx(classes.drawer, classes.drawer_right, classNames.content, className, hiddenFrom && `ds-hidden-from-${hiddenFrom}`)}
           style={{ zIndex, width: extent, ...styles.content }}

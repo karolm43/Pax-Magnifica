@@ -12,6 +12,10 @@ test.beforeEach(async ({ page }) => {
   await enableSkipShortcuts(page);
   await startSoloGame(page);
   await page.getByRole("button", { name: "Skip setup (random)" }).click();
+  // Skróty mapy milczą, dopóki otwarte jest okno (`isModalOpen()` in `useKeyboardShortcuts`) —
+  // a okno setupu znika dopiero po odpowiedzi `Skip setup (random)`. Bez tego pierwszy
+  // klawisz wpada w okno, które właśnie się zamyka, i przepada (widziane: „1" bez skoku).
+  await expect(page.getByRole("dialog", { name: "Game setup" })).toBeHidden();
   await expect(page.getByRole("heading", { name: "Strategy Phase" })).toBeVisible();
 });
 
