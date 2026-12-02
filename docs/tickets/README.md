@@ -1,0 +1,72 @@
+# Tickets
+
+One ticket = one work block = one commit-sized change. The orchestrator
+(Opus 5.5) writes tickets, the `builder` (DeepSeek V4.1 Flash) implements them,
+the orchestrator verifies and closes them. `designer` (Opus 5.5) takes frontend
+design and animation tickets.
+
+## Files
+
+- `docs/tickets/T-<nnnn>-<slug>.md` — live and finished tickets. Never delete,
+  never renumber; `done` tickets stay as history.
+- `docs/tickets/_TEMPLATE.md` — copy this, do not edit it.
+- `tests/test_tickets.py` — format guard. Run it after touching a ticket:
+  `uv run pytest -q tests/test_tickets.py`.
+
+Next id: list `T-*.md`, take the highest number, add one. Slugs are lowercase
+ASCII with hyphens.
+
+## Frontmatter
+
+```yaml
+---
+id: T-0001
+title: Short imperative title
+status: open
+owner: builder
+scope: backend
+created: 2026-12-02
+---
+```
+
+| Field | Values |
+| --- | --- |
+| `status` | `open`, `in-progress`, `review`, `blocked`, `done` |
+| `owner` | `builder`, `designer`, `orchestrator`, `scribe`, `rulings` |
+| `scope` | `backend`, `frontend`, `rules`, `docs`, `mixed` |
+| `created` | ISO date, `YYYY-MM-DD` |
+
+## Body
+
+Required sections, in this order:
+
+1. `## Goal` — one paragraph of visible game behaviour.
+2. `## Context` — the rules section, existing files, guards the worker must read.
+3. `## Steps` — ordered, small, each file named.
+4. `## Done when` — observable acceptance criteria, including the test cases.
+5. `## QA` — exact commands. "Run the tests" is not a command.
+6. `## Out of scope` — what the worker must not touch, so scope cannot drift.
+
+A finished ticket appends `## Result` (changed files, QA outcome, skipped checks,
+open questions) and gets `status: done`.
+
+## Lifecycle
+
+1. Orchestrator creates `open` and gives `builder` the path plus a short brief.
+2. Builder sets `in-progress`, implements, runs QA, sets `review`, writes
+   `## Result`.
+3. Orchestrator reads the diff and re-runs the QA. Clean → `done`; not clean →
+   back to the same builder with the exact failure. Ambiguity → `blocked` with
+   the question in the ticket.
+4. `scribe` writes the `docs/PROGRESS.md` entry and the English commit message.
+5. The orchestrator commits the explicit files. Never `git add .`, never
+   `git push` without the user's consent.
+
+## Rules of thumb
+
+- One block per ticket. If it needs two, write two tickets.
+- Parallel tickets are allowed only when their file sets do not overlap.
+- A ticket names its tests. A player-usable component names its flow scenario
+  in `tests/factions/test_flows_<faction>.py`.
+- A mechanic without a `docs/rules/R<NN>.md` source is `⚠️ ASSUMPTION`; the ticket
+  goes `blocked` until the user decides.

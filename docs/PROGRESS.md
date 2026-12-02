@@ -1348,3 +1348,24 @@ tile *positions* instead — visible behaviour is unchanged, `boardTurns` is alw
   `str | None`, the only `mypy src tests --strict` error left in the tree.
 - QA: `pytest` on the parity/actions/fuzz-probe/route/deepwrought files (76 passed),
   `ruff check src tests`, `mypy src tests` (692 files, clean).
+
+## Agent harness: Opus 5.5 orchestrator, DeepSeek V4.1 Flash workers (2026-12-02)
+
+- Removed the `architect` primary. `.opencode/agents/orchestrator.md`
+  (`claude-agent/opus#high`, Opus 5.5 through the Claude Code license) now frames a
+  block, writes tickets, delegates implementation to `builder` and uses
+  `reviewer`/`explore`/`rulings`/`scribe`/`briefer`; all workers stay on
+  `opencode-go/deepseek-v4.1-flash`. The orchestrator verifies the diff, owns design
+  and animation decisions, may edit `frontend/src/**` and `docs/**`, and cannot edit
+  `src/**` or `tests/**` (permission probe confirmed the denial).
+- `designer` (`claude-agent/opus#high`) takes frontend design/animation tickets in
+  `frontend/src/**` only, with vitest coverage. No backend access.
+- Defaults in `.opencode/opencode.json`: model `claude-agent/opus`, `default_agent:
+  orchestrator`; title/summary/compaction/general stay on DeepSeek.
+- Tickets: `docs/tickets/README.md` + `_TEMPLATE.md` — one block per
+  `T-<nnnn>-<slug>.md`, with status/owner/scope, required sections and runnable QA.
+  `tests/test_tickets.py` guards the format, the template and finished tickets.
+- Docs: `AGENTS.md` harness section + ticket entry, `docs/README.md` index row.
+- QA: `pytest tests/test_tickets.py` (3 passed), `ruff` and `mypy` on the new test.
+  Smoke test: Opus orchestrator launched the DeepSeek `explore` subagent and returned
+  its answer; a probe write to `src/core/` was denied.

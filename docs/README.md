@@ -32,6 +32,7 @@ Full vision and target architecture: [`specyfikacja_techniczna_i_architektura_sy
 | Document | Role | Status |
 |---|---|---|
 | **`README.md`** (this file) | Index: goal, structure, conventions, reading order. | 🟢 living |
+| **`tickets/README.md`** | **Agent harness tickets**: one ticket per work block in `T-<nnnn>-<slug>.md` (goal, steps, done-when, QA), statuses, and the `tests/test_tickets.py` format guard. | 🟢 living |
 | **`PROGRESS.md`** | Work status: stage status + recent blocks (slimmed down). Read at session start. | 🟢 living |
 | **`PROGRESS_ARCHIWUM.md`** | Full history of completed blocks (Phase 1 → E4·UI²). Reach for details. | 🟤 archival |
 | **`RULES.md`** + **`rules/R<NN>.md`** | **Source of truth for TI4 mechanics.** `RULES.md` is a small INDEX; section N content lives in `rules/R<NN>.md` (e.g. 43.1a = `rules/R43.md`). Read only the needed file. | 🟢 living |
