@@ -41,6 +41,41 @@ const FAMILY_OF_VARIANT: Record<string, string> = Object.fromEntries(
   ),
 );
 
+/**
+ * Separator between the family name and the mentor name in a variant's faction name:
+ * "The Council Keleres - Mentak". Sibling of the server's `rsplit(" - ", 1)`.
+ */
+const MENTOR_SEPARATOR = " - ";
+
+/**
+ * The faction a variant corresponds to ("The Tribunii", RULES.md 62.25), or `null`.
+ *
+ * Data, not a table: a family with several variants names each one
+ * "<family name> - <mentor>", and the lower-cased suffix is the mentor's faction id
+ * ("mentak", "xxcha", "argent"). Mirrors `variant_mentor` in `src/core/setup_service.py`;
+ * a non-variant faction, or a suffix that matches no faction in `factions`, gives `null`.
+ */
+export function variantMentor(
+  faction: Pick<FactionInfo, "id" | "name">,
+  factions: readonly Pick<FactionInfo, "id" | "name">[],
+): string | null {
+  const family = familyOfVariant(faction.id);
+  if (family === null) return null;
+  if ((VARIANT_FAMILIES[family] ?? []).length < 2) return null;
+  const separatorAt = faction.name.lastIndexOf(MENTOR_SEPARATOR);
+  if (separatorAt < 0) return null;
+  const suffix = faction.name
+    .slice(separatorAt + MENTOR_SEPARATOR.length)
+    .trim()
+    .toLowerCase();
+  if (suffix.length === 0) return null;
+  // The mentor is a plain faction from another family — never a sibling variant.
+  const mentor = factions.find(
+    (f) => f.id.toLowerCase() === suffix && familyOfVariant(f.id) !== family,
+  );
+  return mentor?.id ?? null;
+}
+
 /** Klucz rodziny wariantów dla danego id frakcji albo `null`, gdy nie jest wariantem. */
 export function familyOfVariant(factionId: string): string | null {
   return FAMILY_OF_VARIANT[factionId] ?? null;

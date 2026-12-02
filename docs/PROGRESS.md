@@ -1393,3 +1393,14 @@ tile *positions* instead — visible behaviour is unchanged, `boardTurns` is alw
   (E2E waits for a bot speaker), and the E2E shortcuts scenario that sometimes keeps the help window
   open after Escape (cause unknown, in-game code untouched here).
 - Needs a server restart; friends need a newly built package.
+
+## Random factions respect The Tribunii in the setup wizard (2026-12-02, RULES.md 62.25, T-0004)
+
+- `resolveRandomFactions` could draw a Council Keleres variant together with the faction of its hero
+  (`mentak` + `keleresm`); the server then refused to start the game. The draw now follows the
+  server's rule: the hero's faction is never drawn next to a seated variant, and a drawn variant
+  switches to a sibling only when its own hero is in the game.
+- `factionVariants.variantMentor` reads the hero's faction from the variant's name, like
+  `variant_mentor` in `core/setup_service.py`.
+- QA: `tsc`, `eslint`, `vitest src/domains/setup` (37 passed). Frontend only.
+- Open: a manual pick of such a pair is still reported only by the server at "Start game".

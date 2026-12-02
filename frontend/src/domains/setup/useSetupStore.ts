@@ -13,7 +13,7 @@
 import { create } from "zustand";
 import { SETUP_STEPS, type SetupStepDef, type SlotConfig } from "./setupSteps";
 import { hasDeferredStartingTech } from "./deferredTech";
-import { familyOfVariant } from "./factionVariants";
+import { familyOfVariant, variantMentor, VARIANT_FAMILIES } from "./factionVariants";
 import type { FactionInfo, NewGamePlayer } from "@/api/useNewGame";
 import {
   DEFAULT_PLAYER_COLORS,
@@ -164,6 +164,11 @@ export function assignPreferredColors(
  * technologii startowych losujemy też technologie (frakcje z odroczonym wyborem
  * pomijamy), żeby slot był od razu kompletny i przechodził walidację. Gdy pula jest
  * pusta, slot zostaje losowy. Czysta funkcja — `rng` wstrzykiwany dla testów.
+ *
+ * The Tribunii (RULES.md 62.25): a variant's hero must belong to a faction that is not in
+ * the game, so this draw mirrors `_fitting_variant` from `src/core/setup_service.py` — a
+ * drawn variant switches to a sibling variant whose mentor is unused, and a faction that
+ * is the mentor of a seated variant is never drawn.
  */
 export function resolveRandomFactions(
   slots: readonly SetupSlot[],
@@ -171,9 +176,10 @@ export function resolveRandomFactions(
   rng: () => number = Math.random,
 ): SetupSlot[] {
   const keyOf = (id: string) => familyOfVariant(id) ?? id;
-  const taken = new Set(
-    slots.filter((s) => s.factionId !== RANDOM_FACTION).map((s) => keyOf(s.factionId)),
-  );
+  const seated = slots
+    .filter((s) => s.factionId !== RANDOM_FACTION)
+    .map((s) => s.factionId);
+  const taken = new Set(seated.map(keyOf));
   const free = factions.filter((f) => !taken.has(keyOf(f.id)));
   // Najpierw frakcje zrobione w silniku (decyzja użytkownika 2026-11-18); gdy ich zabraknie
   // — pozostałe grywalne.
@@ -181,17 +187,57 @@ export function resolveRandomFactions(
   const rest = free.filter((f) => !f.implemented);
   const pickIndex = (length: number) => Math.min(length - 1, Math.floor(rng() * length));
 
-  return slots.map((slot) => {
-    const pool = ready.length > 0 ? ready : rest;
-    if (slot.factionId !== RANDOM_FACTION || pool.length === 0) return slot;
-    const [faction] = pool.splice(pickIndex(pool.length), 1);
-    // Reszta wariantów tej samej rodziny wypada z puli (jedna frakcja na grę).
-    const key = keyOf(faction.id);
-    for (const list of [ready, rest]) {
-      for (let i = list.length - 1; i >= 0; i--) {
-        if (keyOf(list[i].id) === key) list.splice(i, 1);
+  // The Tribunii: which factions sit at the table, and which heroes they claim.
+  const seatedIds = new Set(seated);
+  const mentorOf = (id: string): string | null => {
+    const faction = factions.find((f) => f.id === id);
+    return faction === undefined ? null : variantMentor(faction, factions);
+  };
+  const seatedMentors = new Set(
+    seated.map(mentorOf).filter((id): id is string => id !== null),
+  );
+
+  /** A variant may be seated only while its mentor's faction is not in the game. */
+  const fits = (faction: FactionInfo): boolean => {
+    const mentor = variantMentor(faction, factions);
+    return mentor === null || !seatedIds.has(mentor);
+  };
+
+  /** One draw from the pool; `null` when no family has a usable variant left. */
+  const draw = (): FactionInfo | null => {
+    for (;;) {
+      const pool = ready.length > 0 ? ready : rest;
+      if (pool.length === 0) return null;
+      const [candidate] = pool.splice(pickIndex(pool.length), 1);
+      // Reszta wariantów tej samej rodziny wypada z puli (jedna frakcja na grę).
+      const key = keyOf(candidate.id);
+      for (const list of [ready, rest]) {
+        for (let i = list.length - 1; i >= 0; i--) {
+          if (keyOf(list[i].id) === key) list.splice(i, 1);
+        }
       }
+      // The hero of a seated variant must stay out of the game.
+      if (seatedMentors.has(candidate.id)) continue;
+      // A plain faction, or a variant whose hero is unused: exactly what was drawn.
+      if (fits(candidate)) return candidate;
+      // Its hero plays: switch to a sibling whose hero is unused (family order decides which).
+      const family = familyOfVariant(candidate.id);
+      const siblings = family === null ? [] : (VARIANT_FAMILIES[family] ?? []);
+      const fit = siblings
+        .map((id) => factions.find((f) => f.id === id))
+        .find((f): f is FactionInfo => f !== undefined && fits(f));
+      if (fit !== undefined) return fit;
+      // No sibling fits — the whole family sits this game out.
     }
+  };
+
+  return slots.map((slot) => {
+    if (slot.factionId !== RANDOM_FACTION) return slot;
+    const faction = draw();
+    if (faction === null) return slot;
+    seatedIds.add(faction.id);
+    const mentor = mentorOf(faction.id);
+    if (mentor !== null) seatedMentors.add(mentor);
     const startingTech: string[] = [];
     if (!hasDeferredStartingTech(faction.id) && faction.starting_tech_amount > 0) {
       const options = [...faction.starting_tech_options];

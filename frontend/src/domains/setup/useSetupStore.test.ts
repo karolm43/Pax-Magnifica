@@ -22,6 +22,7 @@ import {
   AVAILABLE_COLORS,
 } from "./useSetupStore";
 import type { FactionInfo } from "@/api/useNewGame";
+import { familyOfVariant, variantMentor } from "./factionVariants";
 
 /** Minimalny slot gracza o poprawnej (unikalnej) barwie — frakcja do nadpisania. */
 function slot(factionId: string, color: PlayerColor): SetupSlot {
@@ -130,7 +131,13 @@ describe("kolory i miejsca", () => {
 
 describe("resolveRandomFactions", () => {
   const f = (id: string, extra: Partial<FactionInfo> = {}) =>
-    ({ id, starting_tech_amount: 0, starting_tech_options: [], ...extra }) as FactionInfo;
+    ({
+      id,
+      name: id,
+      starting_tech_amount: 0,
+      starting_tech_options: [],
+      ...extra,
+    }) as FactionInfo;
   const pool = [
     f("sol"),
     f("hacan"),
@@ -169,6 +176,148 @@ describe("resolveRandomFactions", () => {
     expect(out[1].factionId).toBe("sol");
   });
 });
+
+describe("resolveRandomFactions — The Tribunii (RULES.md 62.25)", () => {
+  /**
+   * Deterministic RNG for the seeded multi-player draws (mulberry32). `resolveRandomFactions`
+   * takes the generator as a parameter, so tests never depend on `Math.random`.
+   */
+  function seeded(seed: number): () => number {
+    let state = seed >>> 0;
+    return () => {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let t = state;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const faction = (id: string, name: string) =>
+    ({ id, name, ...({} as Partial<FactionInfo>) }) as FactionInfo;
+
+  // Names exactly as `/factions` serves them (assets/data/factions/*.json through
+  // StaticDataRegistry): the mentor's id is the lower-cased suffix after " - ".
+  const FACTIONS: FactionInfo[] = [
+    faction("mentak", "The Mentak Coalition"),
+    faction("xxcha", "The Xxcha Kingdom"),
+    faction("argent", "The Argent Flight"),
+    faction("keleresm", "The Council Keleres - Mentak"),
+    faction("keleresx", "The Council Keleres - Xxcha"),
+    faction("keleresa", "The Council Keleres - Argent"),
+    faction("sol", "The Federation of Sol"),
+    faction("hacan", "The Emirates of Hacan"),
+    faction("jolnar", "The Universities of Jol-Nar"),
+    faction("letnev", "The Barony of Letnev"),
+    faction("saar", "The Clan of Saar"),
+  ];
+  /** Variant id → the faction it is the hero of. Cross-checks the data in `variantMentor`. */
+  const MENTOR: Record<string, string> = {
+    keleresm: "mentak",
+    keleresx: "xxcha",
+    keleresa: "argent",
+  };
+  const byId = (id: string) => FACTIONS.find((faction) => faction.id === id)!;
+  const seats = (count: number) =>
+    Array.from({ length: count }, (_, i) => slot(RANDOM_FACTION, AVAILABLE_COLORS[i]));
+  const assertNoClash = (ids: string[]) => {
+    for (const id of ids) {
+      const mentor = MENTOR[id];
+      if (mentor !== undefined) expect(ids).not.toContain(mentor);
+    }
+  };
+
+  it("variantMentor reads the mentor from the faction name, not a table of its own", () => {
+    expect(variantMentor(byId("keleresm"), FACTIONS)).toBe("mentak");
+    expect(variantMentor(byId("keleresx"), FACTIONS)).toBe("xxcha");
+    expect(variantMentor(byId("keleresa"), FACTIONS)).toBe("argent");
+    // A plain faction has no mentor, a variant whose suffix resolves to nobody has none
+    // either, and a variant without the "<family> - <mentor>" name is not guessed.
+    expect(variantMentor(byId("mentak"), FACTIONS)).toBeNull();
+    expect(variantMentor(byId("keleresm"), [byId("keleresm")])).toBeNull();
+    expect(variantMentor({ id: "keleresm", name: "The Council Keleres" }, FACTIONS)).toBeNull();
+  });
+
+  for (const [variant, mentor] of Object.entries(MENTOR)) {
+    it(`never seats ${variant} next to its hero ${mentor} (variant drawn first)`, () => {
+      const slots = seats(2);
+      const out = resolveRandomFactions(
+        slots,
+        [variant, mentor, "sol", "hacan"].map(byId),
+        () => 0,
+      );
+      const ids = out.map((s) => s.factionId);
+      expect(ids[0]).toBe(variant);
+      // The seated variant claims its hero: the second player must not draw it.
+      expect(ids[1]).not.toBe(mentor);
+      expect(ids).not.toContain(RANDOM_FACTION);
+      assertNoClash(ids);
+    });
+
+    it(`switches ${variant} to a sibling when its hero ${mentor} already plays (hero drawn first)`, () => {
+      const siblings = Object.keys(MENTOR).filter((id) => id !== variant);
+      const slots = seats(2);
+      const out = resolveRandomFactions(
+        slots,
+        [mentor, variant, ...siblings, "sol", "hacan"].map(byId),
+        () => 0,
+      );
+      const ids = out.map((s) => s.factionId);
+      expect(ids[0]).toBe(mentor);
+      // Keleres still enters the game, with the hero of an unused faction.
+      expect(familyOfVariant(ids[1])).toBe("keleres");
+      expect(MENTOR[ids[1]]).not.toBe(mentor);
+      assertNoClash(ids);
+    });
+  }
+
+  it.each(Object.keys(MENTOR))("keeps the drawn %s when its hero is free", (variant) => {
+    // All siblings are available too: the draw decides, not the order of the family.
+    const pool = [variant, ...Object.keys(MENTOR).filter((id) => id !== variant), "sol"].map(byId);
+    const [seat] = resolveRandomFactions(seats(1), [...pool, ...Object.values(MENTOR).map(byId)], () => 0);
+    expect(seat.factionId).toBe(variant);
+  });
+
+  it("an explicitly picked variant keeps its hero out of the random draw", () => {
+    const slots = [slot("keleresm", "red"), slot(RANDOM_FACTION, "blu")];
+    for (const seed of [0, 1, 2, 7, 42]) {
+      const ids = resolveRandomFactions(slots, FACTIONS, seeded(seed)).map((s) => s.factionId);
+      expect(ids[0]).toBe("keleresm");
+      expect(ids).not.toContain("mentak");
+      assertNoClash(ids);
+    }
+  });
+
+  it("an explicitly picked hero never shares the game with its variant", () => {
+    const slots = [
+      slot("mentak", "red"),
+      slot(RANDOM_FACTION, "blu"),
+      slot(RANDOM_FACTION, "grn"),
+    ];
+    for (const seed of [0, 1, 2, 7, 42]) {
+      const ids = resolveRandomFactions(slots, FACTIONS, seeded(seed)).map((s) => s.factionId);
+      expect(ids[0]).toBe("mentak");
+      expect(ids).not.toContain("keleresm");
+      assertNoClash(ids);
+    }
+  });
+
+  it("200 seeded draws for 6 players never seat a variant next to its hero", () => {
+    let keleresSeats = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const ids = resolveRandomFactions(seats(6), FACTIONS, seeded(seed)).map(
+        (s) => s.factionId,
+      );
+      expect(ids).not.toContain(RANDOM_FACTION);
+      expect(new Set(ids).size).toBe(6);
+      assertNoClash(ids);
+      keleresSeats += ids.filter((id) => MENTOR[id] !== undefined).length;
+    }
+    // "Done when": Keleres is still drawable — the fix must not remove it from the game.
+    expect(keleresSeats).toBeGreaterThan(0);
+  });
+});
+
 describe("losowa mapa (RANDOM_MAP)", () => {
   it("jest poprawna w walidacji i mapuje się na random_map", async () => {
     const { RANDOM_MAP, validateMapString, toNewGameRequest } = await import("./useSetupStore");
