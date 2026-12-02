@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 /*
- * STREFA DECYZJI (`docs/PLAN_OKNA_DECYZJI.md`, U3): okna, w których gracz właśnie decyduje, oznaczają
+ * STREFA DECYZJI (`docs/archive/PLAN_OKNA_DECYZJI.md`, U3): okna, w których gracz właśnie decyduje, oznaczają
  * swój korzeń atrybutem w DOM, a reszta interfejsu im ustępuje (zasada 5: „Nic nie zasłania okna
  * decyzji”). Atrybut zamiast wspólnego stanu - okna żyją w różnych domenach (oferty, faza statusu,
  * Rada, karty strategii), a ten sam wzorzec ma już `data-fullscreen-overlay`.

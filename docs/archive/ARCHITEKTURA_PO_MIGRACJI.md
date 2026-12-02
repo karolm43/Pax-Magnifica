@@ -1,12 +1,12 @@
 # Architecture After Migration to the `ti4_web` Frontend
 
 > 🟡 **REFERENCE (code map).** Describes backend/frontend and the `web-data` contract — where
-> things live and how they work. Current work status: [`PROGRESS.md`](PROGRESS.md); plan:
+> things live and how they work. Current work status: [`PROGRESS.md`](../PROGRESS.md); plan:
 > [`PLAN_PELNA_ROZGRYWKA.md`](PLAN_PELNA_ROZGRYWKA.md). When in doubt — code wins.
 >
 > ⚠️ **Description as of: 2026-11-04.** Since then we added e.g. God-Mode UI, strategy cards, action cards,
 > relics, networked multiplayer (lobby, tokens, saves in `saves/`), and ~25 new routers. Current file
-> map: [`README.md`](README.md) §3 and [`ARCHITEKTURA_KODU.md`](ARCHITEKTURA_KODU.md) §4.
+> map: [`README.md`](../README.md) §3 and [`ARCHITEKTURA_KODU.md`](../ARCHITEKTURA_KODU.md) §4.
 
 This document describes the project state after migrating from our custom SVG frontend to the mature
 AsyncTI4 viewer (`ti4_web`). It is an orientation map: where everything lives and how it works.
@@ -178,7 +178,7 @@ FoW view, music-video. Details in `PROGRESS.md` (Block F2).
 
 ## 5. Feature Status & History
 
-What is done and what is in progress — see [`PROGRESS.md`](PROGRESS.md) (stage status + recent
+What is done and what is in progress — see [`PROGRESS.md`](../PROGRESS.md) (stage status + recent
 blocks) and [`PROGRESS_ARCHIWUM.md`](PROGRESS_ARCHIWUM.md) (full block history). Plan for upcoming
 stages: [`PLAN_PELNA_ROZGRYWKA.md`](PLAN_PELNA_ROZGRYWKA.md). Real code state is in `src/`
 and tests — this document is only an orientation map of "where everything lives".

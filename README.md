@@ -187,7 +187,7 @@ E2E spins up its own backend (:8100) and frontend (:5273), leaving any running m
 |---|---|
 | [`docs/README.md`](docs/README.md) | Documentation index and code map — start here |
 | [`docs/PROGRESS.md`](docs/PROGRESS.md) | Work status and recent blocks |
-| [`docs/PLAN_PELNA_ROZGRYWKA.md`](docs/PLAN_PELNA_ROZGRYWKA.md) | Engine plan, factions, and their gimmicks |
+| [`docs/bot/PLAN.md`](docs/bot/PLAN.md) | AI bot plan (current stage) |
 | [`docs/RULES.md`](docs/RULES.md) | Index of mechanical rules with sources (`docs/rules/R<NN>.md`) |
 | [`docs/rules_tirules/`](docs/rules_tirules/INDEX.md) | Offline rules dump (LRR 2.0, Codexes, Thunder's Edge) |
 | [`docs/ARCHITEKTURA_KODU.md`](docs/ARCHITEKTURA_KODU.md) | Layers, hooks, "card from A to Z" recipe |

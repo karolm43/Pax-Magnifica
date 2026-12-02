@@ -34,5 +34,5 @@ npm run build        # tsc && vite build
 - Grafiki są lokalne (serwowane przez backend pod `/static`); logiczne ścieżki rozwiązuje Resolver_Zasobów (`src/shared/assets/resolveAsset.ts`).
 - Branding (lewy róg): `src/shared/ui/Logo.tsx`.
 
-Pełny opis architektury, kontraktu `web-data` i luk: **`../docs/ARCHITEKTURA_PO_MIGRACJI.md`**.
+Pełny opis architektury, kontraktu `web-data` i luk: **`../docs/ARCHITEKTURA_KODU.md` §4c**.
 ```

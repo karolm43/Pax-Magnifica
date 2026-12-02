@@ -1,6 +1,6 @@
 """Akcja taktyczna — maszyna kroków i aktywacja systemu (czyste funkcje nad ``GameState``).
 
-Etap E3 planu pełnej rozgrywki (``docs/PLAN_PELNA_ROZGRYWKA.md``). Aplikacja PROWADZI
+Etap E3 planu pełnej rozgrywki (``docs/archive/PLAN_PELNA_ROZGRYWKA.md``). Aplikacja PROWADZI
 gracza przez kroki akcji taktycznej (aktywacja → ruch → space cannon → walka kosmiczna →
 inwazja → produkcja), ale NIE waliduje reguł TI4: gracze grają fizycznie i wprowadzają
 wynik do aplikacji (decyzja projektowa — asystent stołu, nie sędzia). Te funkcje realizują

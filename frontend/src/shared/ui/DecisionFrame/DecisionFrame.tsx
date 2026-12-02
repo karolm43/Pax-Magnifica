@@ -94,7 +94,7 @@ export type DecisionFrameProps = {
 };
 
 /**
- * Jedna rama okna decyzji gracza (`docs/PLAN_OKNA_DECYZJI.md`, U1): nagłówek (plakietka rodzaju,
+ * Jedna rama okna decyzji gracza (`docs/archive/PLAN_OKNA_DECYZJI.md`, U1): nagłówek (plakietka rodzaju,
  * tytuł z ⓘ, Required, „+N more”), pełny tekst, pola, komunikaty i stopka
  * [Never ask] [Skip Esc] [akcja Enter]. Używają jej: oferty (`OfferDock`), użycie karty/technologii/
  * lidera/legendarnej (`ComponentUseModal`).

@@ -98,7 +98,7 @@ tickets. When in doubt, delegate.
 4. `docs/tickets/README.md` — the ticket contract you are about to use.
 5. Only the rules the request touches: `docs/rules/R<NN>.md`, and the matching
    `docs/rules_tirules/` file. Never read `docs/RULES.md`,
-   `docs/PROGRESS_ARCHIWUM.md`, `docs/OKNA_CZASOWE.md` or
+   `docs/archive/PROGRESS_ARCHIWUM.md`, `docs/OKNA_CZASOWE.md` or
    `docs/rules_tirules/tirules.json` in full.
 
 Never state a TI4 rule or a card stat from memory. A mechanic without a source in

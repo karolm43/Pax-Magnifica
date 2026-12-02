@@ -2,7 +2,7 @@
 
 This document describes the **current state** of the faction picker UI and the "Players" step in the new game
 wizard, as well as how to add content (portraits, quotes, lore) and what pitfalls to avoid. Iteration
-history is in `PROGRESS.md` / `PROGRESS_ARCHIWUM.md`; code is authoritative over this description.
+history is in `PROGRESS.md` / `docs/archive/PROGRESS_ARCHIWUM.md`; code is authoritative over this description.
 
 ---
 

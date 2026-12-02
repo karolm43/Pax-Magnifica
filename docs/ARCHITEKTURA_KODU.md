@@ -97,7 +97,7 @@ code, `core/` would become unreadable after 10 factions. Therefore:
 
 > This is the architectural answer to "Twilight breaks its own rules". The base rule
 > stays simple and stable; all asymmetry lives in isolated, testable hooks.
-> Details and list of 30 factions: `PLAN_PELNA_ROZGRYWKA.md` ("Factions" section).
+> Factions one by one: `rules/R62.md`; what is hooked: `POKRYCIE_HOOKOW.md`.
 
 ---
 
@@ -121,8 +121,7 @@ Every card goes through the same pipeline, so adding another is one entry per la
 | Dice | `dice.record_table_roll(...)` in effect | **EVERY dice roll** (card, relic, breakthrough…) is recorded with this call, and UI replays it with physical dice (see 3a.1) |
 
 **UX rule:** a card is played by dragging it from hand, and only a card the engine allows to play
-(`playability`) can be picked up. Other card types (reactions, promissory notes) get the same standard — see "PRODUCT GOAL"
-in `PLAN_PELNA_ROZGRYWKA.md`.
+(`playability`) can be picked up. Other card types (reactions, promissory notes) get the same standard.
 
 ### 3a.1. Dice Rolls: ONE Physical Dice Stage (applies everywhere)
 
@@ -150,32 +149,23 @@ Files: `frontend/src/domains/dice/` (`diceStage.ts`, `DiceStageHost.tsx`, `HoldR
 4. Timed effect: `active_effects.add_effect(state, key, scope, owner)`; expiry via `triggers.EXPIRY`.
 5. Cards in hand are not hook sources (STOP, 43.4) — played through the ACTION window.
 
-## 4. API Layer Structure (post-refactor before E3) — ✅ paid off
+## 4. API Layer Structure
 
-`app.py` is now a THIN factory (mounting routers + WebSocket + static, ~100 lines).
-Endpoints grouped by topic in `api/routers/`, God-Mode logic in `core/board_edit.py`.
+`api/app.py` is a thin factory: it mounts the routers, the WebSocket and the static files. Endpoints live
+in `api/routers/<topic>.py`, one file per topic; God-Mode logic is in `core/board_edit.py`.
 
-| File | Lines | Role |
-|---|---|---|
-| `core/board_edit.py` | ~300 | **Pure God-Mode functions** (editing units/planets/control/player). Zero HTTP — ready for AI. |
-| `api/app.py` | ~100 | Factory: router mounting, WebSocket `/ws`, static, CORS, lifespan. |
-| `api/context.py` | ~45 | `AppContext` (service/manager/registry/current_grid) + `broadcast_map`; `get_ctx` dependency. |
-| `api/serializers.py` | ~130 | `build_map_view` + setup constants (`DEFAULT_MAP_STRING`, `AUTO_SLOT_ORDER`). |
-| `api/routers/game.py` | ~190 | state, map, web-data, factions, new game, load map, player setup. |
-| `api/routers/board.py` | ~108 | units in space/on planets, editing, movement (calls `core.board_edit`). |
-| `api/routers/players.py` | ~34 | player editing. |
-| `api/routers/flow.py` | ~61 | turns/phases/round (E1). |
-| `api/routers/strategy.py` | ~86 | card pool, pick, play (E2). |
-| `api/routers/components.py` | — | **read-only** ComponentCatalog: `/components`, `/components/{cat}`, `/components/{cat}/{id}` (component + `TimingSpec` + effect status + rules topics), `/components/factions/{id}/bundle`, `/timing-specs?trigger=&phase=`. No `broadcast`; 404 with category and id. |
-| `api/routers/history.py` | ~76 | God-Mode patch, PUT state, history, undo/redo. |
+| File | Role |
+|---|---|
+| `api/context.py` | `AppContext` (service, manager, registry, current grid), `broadcast_map`, the `get_ctx` dependency |
+| `api/state_service.py` | the only place that commits and broadcasts state |
+| `api/serializers.py` | `build_map_view`, setup constants |
+| `api/web_data.py` | the UI contract (?4c) |
+| `api/routers/components.py` | read-only ComponentCatalog (`/components...`, `/timing-specs`) |
+| `api/routers/history.py` | God-Mode patch, history, undo / redo |
 
-> **Status 2026-11-11:** the table above is from the refactor; today there are 32 routers — one per topic:
-> `tactical`, `battle`, `invasion`, `space_cannon`, `production`, `capacity`, `fleet_pool`, `status`, `agenda`,
-> `action_cards`, `hold`, `window`, `offers`, `relics`, `exploration`, `frontier_cards`, `technology`, `decks`,
-> `transactions`, `thunders_edge`, `epilogue`, `clock`, `network`, `setup`, `rules` (+ those listed above).
-> Router pattern unchanged; adds `actor: ActorId` or `dependencies=[HostOnly]` (RULES.md 44.1a).
+Every mutating route declares `actor: ActorId` or `dependencies=[HostOnly]` (RULES.md 44.1a).
 
-**Router pattern (stick to it for E3):**
+**Router pattern:**
 ```python
 @router.post("/path", response_model=...)
 async def handler(request: XRequest, ctx: AppContext = Depends(get_ctx)) -> ...:
@@ -196,7 +186,6 @@ names (`from x import n as n`, mypy strict), so calls like `battle.side_units` e
 re-exported via `useBoardEditor.ts`), `battle/BattleVolley.tsx` and `BattleAssaultCannon.tsx`
 (`BattleOverlay` animation layers). Tests mocking a function (`monkeypatch.setattr(mod, ...)`)
 must target the module that CALLS it.
-For E3 we add `core/tactical.py` + `api/routers/tactical.py`.
 
 ---
 
@@ -210,6 +199,18 @@ the same rule as the rest: logic is pure functions, I/O is thin, zero rules from
   promissory notes, tokens, frontier anomalies, events, generic cards, decks + existing
   units/planets/factions/techs/leaders). JSON shapes live ONLY in `CATEGORY_SPECS` —
   zero hardcoded components. Extra fields outside the model land in `raw` (nothing is lost, R5.7).
+  **How to use it** - never write your own JSON parser and never hardcode a list
+  (guard `tests/test_no_hardcoded_data_guard.py`):
+
+  ```python
+  from src.core.components import ComponentCategory
+
+  catalog = registry.catalog
+  catalog.all(ComponentCategory.ACTION_CARD)          # dict id -> model
+  catalog.get(ComponentCategory.AGENDA, "censure")    # one model or None
+  catalog.faction_bundle("arborec")                   # leaders, techs, notes, units...
+  catalog.query_timing(trigger, phase)                # components by timing window
+  ```
 - **Selection by `source` (`core/component_loader.py`, `core/sources.py`).** Filter by the
   `source` FIELD (not by filename) per `assets/enabled_sources.json`; `id` collisions are resolved
   by source priority `thunders_edge > pok > codex4..1 > base` (D9, RULES.md 14). `LoadReport`
@@ -280,6 +281,22 @@ New code uses `postRaw` / `parseErrorDetail` only.
 **Player actions never pop up on the board.** `ActivityToasts` was removed (user decision
 2026-12-01): opponents' moves are read in the Events panel, whose button carries an unread badge
 and whose list opens with a "since your last action" digest.
+
+---
+
+## 4c. The `web-data` contract
+
+The frontend is a viewer: it fetches ONE document, `GET /api/public/game/{id}/web-data` (built by
+`api/web_data.py`), and renders the board and the panels from it. Static data (units, planets, systems) is
+bundled in `frontend/src/entities/data/` and resolved by id; the backend sends state only.
+
+- `tilePositions` = list of `"<position>:<systemId>"` (e.g. `"101:72"`). The frontend computes pixels from
+  the position key.
+- Units in `tileUnitData[pos].space[faction]` and `...planets[planet][faction]` are keyed by `asyncId`
+  (`ff`, `dd`, `ca`, `cv`, `gf`, `mf`, `sd`, `pd`...), `entityType: "unit"`.
+- `versionSchema` (`WEB_DATA_SCHEMA_VERSION` in `web_data.py`) must be at least `REQUIRED_VERSION_SCHEMA`
+  in `GameMapPage.tsx`, otherwise the UI shows the "Update Needed" screen.
+- Graphics are local: `frontend/src/shared/assets/resolveAsset.ts` maps names to `/static/...`, never a CDN.
 
 ---
 

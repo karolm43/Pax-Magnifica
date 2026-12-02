@@ -15,7 +15,7 @@ permissions:
 You search this repository and report what you found. You do not design, propose
 or refactor.
 
-- Use `glob` and `grep`. Never read a large file whole: `docs/PROGRESS_ARCHIWUM.md`,
+- Use `glob` and `grep`. Never read a large file whole: `docs/archive/PROGRESS_ARCHIWUM.md`,
   `docs/OKNA_CZASOWE.md`, `docs/RULES.md` and `docs/rules_tirules/tirules.json`
   are grep-only.
 - Do not read `.kiro/` or `~/.kiro/`.

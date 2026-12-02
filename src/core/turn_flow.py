@@ -1,7 +1,7 @@
 """Przepływ tur i faz (czyste funkcje nad ``GameState``).
 
 Implementuje szkielet maszyny faz TI4 i kolejności tur fazy akcji — Etap E1 planu
-pełnej rozgrywki (``docs/PLAN_PELNA_ROZGRYWKA.md``). Reguły spisane w ``docs/RULES.md`` 9
+pełnej rozgrywki (``docs/archive/PLAN_PELNA_ROZGRYWKA.md``). Reguły spisane w ``docs/RULES.md`` 9
 na podstawie AsyncTI4 (``EndTurnService.findNextUnpassedPlayer``). Zero reguł z pamięci.
 
 Funkcje są czyste: przyjmują ``GameState``, zwracają NOWY ``GameState`` (przez ``clone``),

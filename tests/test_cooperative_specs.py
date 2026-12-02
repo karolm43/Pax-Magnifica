@@ -195,7 +195,7 @@ def test_visionaria_select_is_requestable(registry: StaticDataRegistry) -> None:
 
 # --- Guard: every ticked component of an implemented faction is registered ----------------------
 
-_TICKED = (  # docs/faction_components_checklist.md, [x] rows of implemented factions
+_TICKED = (  # docs/archive/faction_components_checklist.md, [x] rows of implemented factions
     "leaders:arborecagent", "leaders:argentagent", "leaders:cabalagent",
     "abilities:aetherpassage", "leaders:empyreanagent", "breakthroughs:empyreanbt",
     "technologies:as", "units:empyrean_flagship", "units:empyrean_mech",

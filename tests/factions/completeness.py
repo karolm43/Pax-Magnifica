@@ -1,4 +1,4 @@
-"""Test kompletności frakcji (DoD bloku frakcji, ``docs/PLAN_FRAKCJE.md`` §2).
+"""Test kompletności frakcji (DoD bloku frakcji, ``docs/archive/PLAN_FRAKCJE.md`` §2).
 
 Każdy komponent frakcji — zdolność, technologia frakcyjna, lider (efekt i warunek odblokowania),
 przełom, promissory note i jednostka frakcyjna ze zdolnością — musi być zrealizowany w silniku

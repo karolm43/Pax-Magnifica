@@ -1,4 +1,4 @@
-"""Hooki frakcji — jeden moduł na frakcję (RULES.md 61, plan ``docs/PLAN_FRAKCJE.md``).
+"""Hooki frakcji — jeden moduł na frakcję (RULES.md 61, plan ``docs/archive/PLAN_FRAKCJE.md``).
 
 Moduł ``<frakcja>.py`` rejestruje WSZYSTKIE komponenty frakcji: zdolności, technologie frakcyjne,
 liderów (efekty + warunki odblokowania), przełom, promissory note i jednostki frakcyjne z polem

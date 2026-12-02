@@ -38,8 +38,9 @@ Registration options (:class:`PullSpec`, RULES.md 54.15 e):
 
 CONVENTION (every faction module, user decision 2026-11-27): a component that helps, targets or
 can be sold to another player ("that player may", "another player", "any player", ACTION used on
-someone else) is checked against ``docs/faction_components_checklist.md`` and registered here with
-:func:`register_pull` / :func:`register_pull_component` in the same block that implements it.
+someone else) is checked against ``docs/archive/faction_components_checklist.md`` and registered
+here with :func:`register_pull` / :func:`register_pull_component` in the same block that
+implements it.
 """
 
 from __future__ import annotations

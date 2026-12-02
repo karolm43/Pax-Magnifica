@@ -6,7 +6,7 @@ Każdy respondent okna wykonuje secondary („follow", z ewentualnym ``payload``
 pasuje; po zamknięciu okna karta jest wyczerpana (uproszczenie: wyczerpujemy przy zagraniu,
 bo w trakcie okna i tak nikt nie może jej użyć ponownie — patrz RULES.md 30.5).
 
-Model (RULES.md 30.5, ``docs/PROJEKT_KARTY_STRATEGII.md``):
+Model (RULES.md 30.5, ``docs/archive/PROJEKT_KARTY_STRATEGII.md``):
 
 * **Primary jest krokowe.** Karta ze zdefiniowanymi ``primary_steps`` ustawia
   ``state.pending_strategy`` (krok + szkic wyborów). Aktywny gracz przesyła kolejne kroki
