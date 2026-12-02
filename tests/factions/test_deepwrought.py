@@ -487,7 +487,7 @@ def test_wave_function_collapse_valefar_loses_copy(registry: StaticDataRegistry)
     assert "vax" not in nekro_player.purged_technologies
     assert not _offers(state, "p2", "Wave Function Collapse")
     assert any(n["player"] == "p2" and n["component"] == "technologies:vax"
-               and n["detail"].startswith("loses its copy") for n in state.ability_notes)
+               and (n["detail"] or "").startswith("loses its copy") for n in state.ability_notes)
 
 
 # ------------------------------------------------------------------------------------ units

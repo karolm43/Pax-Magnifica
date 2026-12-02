@@ -258,10 +258,17 @@ def test_capacity_resolve_matches_http(
     state = _prepare(table)
     position, _planet = _system_with_planet(table, registry)
     pid = _player(state)
-    # One carrier (capacity 4, or 6 for a faction carrier like Sol's Advanced Carrier I) with
-    # 7 fighters + 2 infantry: always over the limit, with several legal removals.
-    state.systems[position].space_units = {
-        pid: {"carrier": 1, "fighter": 7, "infantry": 2}
+    system = state.systems[position]
+    # The room in the system is data, not a constant: the carrier variant differs per faction
+    # (Carrier I 4, Sol's Advanced Carrier I 6) and a dock on the planet adds fighter-only room
+    # (RULES.md 39.6 C4). A fixed count silently stopped exceeding the limit once the seeded
+    # setup started drawing a map whose first system has a dock.
+    system.space_units = {pid: {"carrier": 1}}
+    room = capacity.capacity_report(state, registry, position, pid)
+    assert room.excess == 0, "one carrier cannot exceed its own capacity"
+    # Two fighters over the room plus two infantry: several legal removals of both kinds.
+    system.space_units = {
+        pid: {"carrier": 1, "fighter": room.general + room.fighter_only + 2, "infantry": 2}
     }
     state.active_player_id = pid
     state.active_system = position

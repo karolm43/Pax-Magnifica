@@ -43,6 +43,16 @@ AfterStep = Callable[[Action], None]
 """Wywoływane po każdej przyjętej akcji (fuzzer: niezmienniki, web-data)."""
 
 
+class _Missing:
+    """Sentinel for a key that exists on one side of a diff only (never equal to a real value)."""
+
+    def __repr__(self) -> str:
+        return "<missing>"
+
+
+_MISSING = _Missing()
+
+
 def _leaf_diffs(
     actual: Any, wanted: Any, path: str, out: list[str], limit: int = 4
 ) -> None:
@@ -59,7 +69,9 @@ def _leaf_diffs(
         return
     if isinstance(actual, dict):
         for key in sorted(set(actual) | set(wanted), key=str):
-            _leaf_diffs(actual.get(key), wanted.get(key), f"{path}.{key}", out, limit)
+            _leaf_diffs(
+                actual.get(key, _MISSING), wanted.get(key, _MISSING), f"{path}.{key}", out, limit
+            )
             if len(out) >= limit:
                 return
         return
@@ -74,7 +86,6 @@ def _leaf_diffs(
         return
     if actual != wanted:
         out.append(f"{path}: {actual!r:.80} != {wanted!r:.80}")
-
 
 
 @dataclass
@@ -126,6 +137,10 @@ class BotTable:
         # np. tajne cele w setupie) - pokrywa akcje, które za boty dziś rozstrzyga core.
         # ``controls`` = per-seat control (mixed BOT / HUMAN); defaults to ``control``.
         seat_controls = controls or [control] * len(factions)
+        if len(seat_controls) != len(factions):
+            raise ValueError(
+                f"controls has {len(seat_controls)} seats for {len(factions)} factions"
+            )
         players = [
             {"faction_id": f, "control_type": c}
             | ({"difficulty": "EASY"} if c == "BOT" else {})
@@ -178,9 +193,11 @@ class BotTable:
         self.attempt = None
         for pid in self.seat_order(list(state.seating_order)):
             candidates = legal_actions(observe(state, ctx, pid), ctx, reactions=self.reactions)
+            # Index 0 = the generator's default move (first_rejected statistic). It is recorded
+            # BEFORE the policy reorders the list, and reset per seat so a policy that drops or
+            # rebuilds actions cannot inherit another player's default.
+            default = candidates[0] if candidates else None
             if candidates:
-                # Indeks 0 = ruch domyślny generatora (statystyka first_rejected).
-                default = candidates[0]
                 candidates = self.policy(candidates)
             for action in candidates:
                 self.attempt = action

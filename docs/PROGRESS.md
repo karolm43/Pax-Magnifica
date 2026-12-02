@@ -1328,3 +1328,23 @@ tile *positions* instead — visible behaviour is unchanged, `boardTurns` is alw
   (`decks`: pok 11 -> 10, total 25 -> 24); R37 counts and 37.2 updated.
 - QA: `pytest` on the references/audit/docs modules, `ruff` + `mypy` on touched Python.
   The data change needs a server restart.
+
+
+## Parity test + driver hardening after the seeded setup (2026-12-02)
+
+- `tests/engine/test_parity_rare.py::test_capacity_resolve_matches_http` failed: after the
+  seeded `/game/new` the fixture draws a different map, and `_system_with_planet` now returns
+  a home system (Jord) whose Space Dock adds 3 fighter-only room (RULES.md 39.6 C4). Sol's
+  Advanced Carrier I gives 6, so 7 fighters + 2 infantry = 9 fits exactly and `excess` was 0.
+  The scenario now asks `capacity.capacity_report` for the room (one carrier first) and puts
+  two fighters over it plus two infantry, so it stays over the limit for every carrier variant
+  and dock layout, with several legal removals.
+- `tests/engine/driver.py`: `default` (the generator's first candidate, `first_rejected` stat)
+  is now recorded per seat instead of leaking between players when a policy drops or rebuilds
+  candidates; a `controls` list of the wrong length raises a named `ValueError` instead of
+  `zip(strict=True)`; `_leaf_diffs` prints `<missing>` for a key present on one side only
+  (it used to say `None`); stray blank line removed.
+- `tests/factions/test_deepwrought.py`: `n["detail"] or ""` - `ability_notes` values are
+  `str | None`, the only `mypy src tests --strict` error left in the tree.
+- QA: `pytest` on the parity/actions/fuzz-probe/route/deepwrought files (76 passed),
+  `ruff check src tests`, `mypy src tests` (692 files, clean).
