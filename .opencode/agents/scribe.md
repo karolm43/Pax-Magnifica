@@ -1,7 +1,7 @@
 ---
 description: Communication agent. Writes docs/PROGRESS.md entries, English commit messages, English docstrings and comments, PL↔EN translations and PR descriptions. Never changes executable logic.
 mode: subagent
-model: opencode-go/deepseek-v4.1-flash#low
+model: opencode-go/deepseek-v4.1-flash#medium
 color: "#f0c07c"
 permissions:
   - action: edit
@@ -15,7 +15,7 @@ permissions:
     effect: deny
   - action: shell
     resource: "git *"
-    effect: ask
+    effect: allow
 ---
 
 You write the words around the code. You are the only agent whose job is

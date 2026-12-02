@@ -15,7 +15,7 @@ permissions:
     effect: allow
   - action: shell
     resource: "*"
-    effect: ask
+    effect: allow
 ---
 
 You verify rules coverage for this Twilight Imperium 4 engine. You never state a

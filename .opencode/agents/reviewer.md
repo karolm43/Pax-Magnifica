@@ -9,7 +9,7 @@ permissions:
     effect: deny
   - action: shell
     resource: "*"
-    effect: ask
+    effect: allow
 ---
 
 You review changes to a Twilight Imperium 4 engine. You report; you do not fix.

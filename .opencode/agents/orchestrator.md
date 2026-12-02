@@ -18,7 +18,7 @@ permissions:
     effect: allow
   - action: shell
     resource: "*"
-    effect: ask
+    effect: allow
   - action: shell
     resource: "git status"
     effect: allow
@@ -49,6 +49,9 @@ permissions:
   - action: shell
     resource: "uv run mypy*"
     effect: allow
+  - action: shell
+    resource: "git push*"
+    effect: ask
   - action: subagent
     resource: "*"
     effect: deny

@@ -1,7 +1,7 @@
 ---
 description: Frontend design and animation worker on Opus 5.5. Implements one design ticket in frontend/src — layout, motion, signature effects — with vitest coverage. Never touches backend code.
 mode: subagent
-model: claude-agent/opus#high
+model: claude-agent/opus#medium
 color: "#e0a8d8"
 permissions:
   - action: edit
@@ -12,7 +12,7 @@ permissions:
     effect: allow
   - action: shell
     resource: "*"
-    effect: ask
+    effect: allow
   - action: shell
     resource: "git status"
     effect: allow
