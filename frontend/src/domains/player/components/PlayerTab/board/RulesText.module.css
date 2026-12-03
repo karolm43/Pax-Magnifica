@@ -2,9 +2,9 @@
 .rules {
   margin: 0;
   font-family: var(--ds-font-text);
-  font-size: 13.5px;
+  font-size: var(--rules-size, 13.5px);
   font-weight: 400;
-  line-height: 1.45;
+  line-height: var(--rules-lh, 1.45);
   color: #dbe3ee;
   white-space: pre-line;
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.8);

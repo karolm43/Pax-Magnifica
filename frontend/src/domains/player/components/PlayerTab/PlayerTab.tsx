@@ -9,8 +9,10 @@ import { filterPlayersWithAssignedFaction } from "@/entities/game/playerUtils";
 import { PlayerBoard } from "./board/PlayerBoard";
 import { briefingMode, commanderTips, vpRank } from "./commanderTips";
 import { compareEmpires } from "./empireCompare";
-import { EmpireDock } from "./EmpireDock";
+import { Playmat } from "./board/Playmat";
+import { Advisor } from "./EmpireDock";
 import { empireStats } from "./empireStats";
+import { TablePieces } from "./TablePanels";
 import { SeatSwitcher, TableBadges } from "./TableStrip";
 import styles from "./PlayerTab.module.css";
 
@@ -18,25 +20,12 @@ import styles from "./PlayerTab.module.css";
  * PLAYER TAB - one player with the COMPLETE information, always available: it does not depend on
  * anyone having the turn. Shows the desk player (``useDeskPlayer``) by default; the seat switcher
  * at the top shows anyone else.
- * [seat switcher] [table badges: VP & rank, speaker/tyrant, strategy cards, neighbors, breakthrough]
- * [player zone: leaders & mech | faction sheet | command sheet]
- * [below: briefing / opponent intel + empire | hand + army strength; technologies; planets;
- *  cards in play]
+ * [seat row: every player | state of the shown one]
+ * [playmat: leaders | faction sheet | command sheet, then technologies, strategy card, planets,
+ *  cards in play and the hand]
+ * [advisor: briefing / opponent intel, the player against the table, shipyard, army strength]
  * Turn actions live in the control panel on the map - not duplicated here.
  */
-
-const PHASE_LABEL: [string, string][] = [
-  ["strategy", "Strategy phase"],
-  ["action", "Action phase"],
-  ["status", "Status phase"],
-  ["agenda", "Agenda phase"],
-  ["setup", "Setup"],
-  ["finished", "Game over"],
-];
-
-function phaseLabel(phase: string): string {
-  return PHASE_LABEL.find(([key]) => phase.startsWith(key))?.[1] ?? "Game";
-}
 
 export function PlayerTab() {
   const params = useParams<{ mapid: string }>();
@@ -75,7 +64,6 @@ export function PlayerTab() {
   const turnColor = gameState?.activeTurnPlayer ?? gameState?.activePlayer ?? null;
   const isDesk = desk != null && player.color === desk.color;
   const vpsToWin = gameData?.vpsToWin ?? 10;
-  const idMap = gameData?.strategyCardIdMap;
   const objectives = [
     ...(gameData?.objectives?.stage1Objectives ?? []),
     ...(gameData?.objectives?.stage2Objectives ?? []),
@@ -96,48 +84,30 @@ export function PlayerTab() {
   const tips = commanderTips(tipContext);
   const scouting = briefingMode(tipContext) === "scout";
   const voter = phase.startsWith("agenda") ? agenda?.voters[player.discordId] : undefined;
-  const subtitle = [
-    player.flexibleDisplayName && player.flexibleDisplayName !== playerName(player)
-      ? player.flexibleDisplayName
-      : null,
-    phaseLabel(phase),
-    `round ${gameData?.gameRound ?? "?"}`,
-    player.isSpeaker ? "speaker" : null,
-    player.controlType === "BOT" ? "bot" : null,
-    isDesk || desk == null ? null : "viewing another player",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  const rank = vpRank(player, players);
 
   return (
     <div className={styles.layout} style={{ "--pc": playerRgb(player.color) } as CSSProperties}>
-      <SeatSwitcher
-        players={players}
-        selectedColor={player.color}
-        turnColor={turnColor}
-        vpsToWin={vpsToWin}
-        idMap={idMap}
-        onSelect={(color) => setChosenColor(color === desk?.color ? null : color)}
-      />
-      <TableBadges
-        player={player}
-        subtitle={subtitle}
-        vpsToWin={vpsToWin}
-        rank={rank}
-        votes={voter ? voter.available + voter.extra : null}
-        scouting={scouting}
-      />
-      <PlayerBoard player={player} empire={empire} />
-      <EmpireDock
-        gameId={gameId}
-        player={player}
-        own={isDesk}
-        scouting={scouting}
-        tips={tips}
-        empire={empire}
-        compare={compare}
-      />
+      <div className={styles.strip}>
+        <SeatSwitcher
+          players={players}
+          selectedColor={player.color}
+          turnColor={turnColor}
+          vpsToWin={vpsToWin}
+          onSelect={(color) => setChosenColor(color === desk?.color ? null : color)}
+        />
+        <TableBadges
+          player={player}
+          vpsToWin={vpsToWin}
+          rank={vpRank(player, players)}
+          votes={voter ? voter.available + voter.extra : null}
+          scouting={scouting}
+        />
+      </div>
+      <Playmat label={`${playerName(player)}: play area`}>
+        <PlayerBoard player={player} empire={empire} />
+        <TablePieces gameId={gameId} player={player} own={isDesk} empire={empire} />
+      </Playmat>
+      <Advisor player={player} scouting={scouting} tips={tips} empire={empire} compare={compare} />
     </div>
   );
 }

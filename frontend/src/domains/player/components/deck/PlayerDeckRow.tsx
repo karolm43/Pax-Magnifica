@@ -38,6 +38,7 @@ import { getPlayerCardLayoutFields } from "@/domains/player/components/PlayerCar
 import { getBreakthroughSynergy } from "@/domains/player/components/Tech/TechGridShared";
 import { searchKey, searchTarget } from "@/domains/search/searchKeys";
 import type { LaneKey } from "./deckLanes";
+import { getPersonName, getTableName } from "@/entities/game/playerUtils";
 import styles from "./PlayerDeck.module.css";
 
 type Props = {
@@ -231,12 +232,12 @@ export const PlayerDeckRow = memo(function PlayerDeckRow({
       <Seat player={player} factionImageUrl={factionImageUrl} vpsToWin={vpsToWin} />
 
       <RailCell className={cx(styles.rcId, !hasBreakthroughs && styles.rcIdWide)}>
-        <span className={styles.idName} title={player.userName}>
-          {player.userName}
+        <span className={styles.idName} title={getTableName(player)}>
+          {getTableName(player)}
         </span>
         <PlayerColorSwatch color={player.color} />
         <span className={styles.idMeta}>
-          <span className={styles.fac}>{player.factionDisplayName}</span>
+          {getPersonName(player) && <span className={styles.fac}>{player.factionDisplayName}</span>}
         </span>
         <span className={styles.idEnd}>
           <ActiveMark active={player.active} />

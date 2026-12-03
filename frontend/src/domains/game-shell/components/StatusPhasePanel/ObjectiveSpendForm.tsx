@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { IconCheck } from "@tabler/icons-react";
-import { ToggleChip } from "@/ds";
+import { ToggleChip, buttonClass } from "@/ds";
 import type { ObjectivePaymentBody, ObjectiveSpend } from "@/entities/data/types";
 import { getActionCard } from "@/entities/lookup/actionCards";
 import { getPlanetData } from "@/entities/lookup/planets";
@@ -306,7 +306,7 @@ export function ObjectiveSpendForm({
       {controls}
       <button
         type="button"
-        className={styles.confirm}
+        className={buttonClass("primary", "md", styles.pay)}
         disabled={busy || !ok}
         onClick={() => onConfirm(body)}
       >

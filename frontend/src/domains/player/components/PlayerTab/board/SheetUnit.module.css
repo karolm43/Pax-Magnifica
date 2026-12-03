@@ -1,4 +1,6 @@
-/* A unit box of the faction sheet: dark chamfered plate, stat bar on the floor, UPGRADE strip. */
+/* A unit box of the faction sheet: dark chamfered plate with the name and the live count in the
+   head, the silhouette with its build chip on the left, the text flowing around it, the stat bar
+   on the floor and the UPGRADE strip on the right edge. */
 .slot {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
@@ -18,22 +20,32 @@
   background: linear-gradient(180deg, rgb(14 20 34 / 0.82), rgb(5 8 15 / 0.88));
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
   clip-path: polygon(0 0, calc(100% - var(--ti-cut)) 0, 100% var(--ti-cut), 100% 100%, var(--ti-cut) 100%, 0 calc(100% - var(--ti-cut)));
+  transition: border-color var(--ds-dur-fast), filter var(--ds-dur-fast);
+}
+
+/* The whole box is this one button; only the chip lies above it. */
+.hit {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: none;
   cursor: pointer;
-  transition: border-color 0.15s, filter 0.15s;
 }
 
-.box:hover {
-  filter: brightness(1.15);
-}
-
-.box:focus-visible {
-  outline: 2px solid var(--ds-accent, #2563eb);
+.hit:focus-visible {
+  outline: 2px solid var(--ds-accent);
   outline-offset: -3px;
+}
+
+.box:has(.hit:hover) {
+  filter: brightness(1.15);
 }
 
 .box[data-upgraded] {
   border-color: color-mix(in srgb, var(--pc) 75%, transparent);
-  box-shadow: inset 0 0 22px color-mix(in srgb, var(--pc) 28%, transparent);
+  box-shadow: inset 0 0 22px color-mix(in srgb, var(--pc) 22%, transparent);
 }
 
 .box[data-variant="flagship"] {
@@ -41,21 +53,16 @@
 }
 
 .unavailable {
-  cursor: default;
-  opacity: 0.55;
-}
-
-.unavailable:hover {
-  filter: none;
+  opacity: 0.6;
 }
 
 .body {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
-  padding: 6px 8px;
+  padding: 0 8px 6px;
 }
 
 .head {
@@ -63,20 +70,25 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  /* Room for the count tag in the corner. */
-  margin: -6px -8px 0;
-  padding: 6px 44px 5px 8px;
+  min-height: 27px;
+  margin: 0 -8px;
+  padding: 3px 8px;
   border-bottom: 1px solid rgb(148 163 184 / 0.25);
   background: linear-gradient(90deg, rgb(255 255 255 / 0.09), transparent 80%);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
 }
 
 .name {
   margin: 0;
   color: #fff;
   font-family: var(--ti-font-title);
-  font-size: 14px;
+  font-size: 13.5px;
   line-height: 1.15;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
 }
 
@@ -92,19 +104,57 @@
   color: var(--ti-gold);
 }
 
-/* Silhouette: the unit sprite in the player's colour, with a glow of the same colour. */
+/* Live count: a small "plastic" tag at the end of the head. */
+.count {
+  flex: none;
+  padding: 0 5px;
+  font-size: 11.5px;
+  line-height: 18px;
+  color: var(--ds-ink-lo);
+  border: 1px solid color-mix(in srgb, var(--pc) 60%, transparent);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.7);
+}
+
+.count b {
+  font-size: 13.5px;
+  color: var(--ds-ink-hi);
+}
+
+.count[data-empty] b {
+  color: #fbbf24;
+}
+
+/* Silhouette and chip float, so a long ability runs beside and then under them. */
+.middle {
+  flex: 1;
+  min-height: 76px;
+}
+
+.figure {
+  float: left;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  min-width: 58px;
+  margin: 0 10px 2px 0;
+}
+
 .art {
   display: grid;
-  flex: 0 0 auto;
   place-items: center;
-  height: 58px;
-  --unit-fit: 54px;
+  height: 52px;
+  --unit-fit: 50px;
   filter: drop-shadow(0 0 6px color-mix(in srgb, var(--pc) 65%, transparent));
 }
 
+.box[data-variant="flagship"] .figure {
+  min-width: 78px;
+}
+
 .box[data-variant="flagship"] .art {
-  height: 88px;
-  --unit-fit: 84px;
+  height: 76px;
+  --unit-fit: 74px;
 }
 
 .unavailable .art {
@@ -114,78 +164,75 @@
 /* Empty War Sun box: what unlocks it, in the sheet's rules face. */
 .locked {
   margin: 0;
+  padding-top: 8px;
   font-family: var(--ds-font-text);
-  font-size: 13.5px;
-  line-height: 1.45;
+  font-size: 13px;
+  line-height: 1.4;
   color: var(--ds-ink-lo);
 }
 
-/* Production line under the silhouette: a small plate, green when the unit can be built now,
-   muted amber when something blocks it. Full explanation on hover. */
-.tip {
-  align-self: center;
-  max-width: 100%;
-  display: grid;
-  justify-items: center;
-  margin: 0 0 2px;
-  padding: 3px 12px 4px;
+/* How many could be built now: quiet green when some, plain grey when none. */
+.chip {
+  position: relative;
+  z-index: 2;
+  padding: 0 7px;
   font-family: var(--ds-font-text);
-  line-height: 1.3;
-  text-align: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  color: #a7f3c0;
   border: 1px solid rgb(74 222 128 / 0.4);
-  border-radius: 8px;
-  background: rgb(22 101 52 / 0.4);
+  border-radius: 999px;
+  background: rgb(6 30 17 / 0.85);
   cursor: help;
 }
 
-.tip b {
+.chip[data-tone="blocked"] {
+  color: var(--ds-ink-lo);
+  border-color: var(--ds-h22);
+  background: rgb(0 0 0 / 0.5);
+}
+
+.chip:hover {
+  border-color: currentcolor;
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 1px;
+}
+
+.tipCard {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.tipCard b {
   font-size: 14px;
-  font-weight: 700;
-  color: #dcfce7;
 }
 
-.tip span {
-  font-size: 12.5px;
-  color: #a7f3c0;
+.tipCard small {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--ds-ink);
 }
 
-.tip[data-tone="blocked"] {
-  border-color: rgb(251 191 36 / 0.35);
-  background: rgb(120 72 10 / 0.35);
-}
-
-.tip[data-tone="blocked"] b {
-  color: #fde68a;
-}
-
-.tip[data-tone="blocked"] span {
-  color: #fcd9a0;
+.inlineIcons {
+  white-space: nowrap;
 }
 
 .inlineIcons img {
-  width: 11px;
-  height: 11px;
+  width: 12px;
+  height: 12px;
   vertical-align: middle;
 }
 
-/* Keywords and stat bar sit on the floor of the box, so bars line up across a row. */
-.foot {
-  display: grid;
-  gap: 4px;
-  margin-top: auto;
-}
-
-/* No UPGRADE strip (flagship, mech): keep its width so columns line up down the grid. */
-.box:not(:has(.upgrade)) .body {
-  padding-right: 30px;
-}
-
 .keywords {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 8px;
   margin: 0;
-  padding: 0;
+  padding: 2px 0 0;
   list-style: none;
 }
 
@@ -193,7 +240,8 @@
   font-family: var(--ds-font-text);
   font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  line-height: 1.45;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
 }
 
@@ -205,7 +253,7 @@
 .stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  gap: 4px;
   margin: 0;
 }
 
@@ -230,23 +278,22 @@
   display: grid;
   justify-items: center;
   width: 100%;
-  max-width: 62px;
+  max-width: 66px;
   justify-self: center;
-  padding: 2px 0 1px;
+  padding: 1px 0;
   border-top: 2px solid rgb(var(--ti-gold-rgb) / 0.75);
   background: rgb(var(--ti-gold-rgb) / 0.12);
-  clip-path: polygon(14% 0, 86% 0, 100% 30%, 100% 70%, 86% 100%, 14% 100%, 0 70%, 0 30%);
 }
 
 .stat dd {
   margin: 0;
   font-family: var(--ti-font-title);
-  font-size: 20px;
+  font-size: 18px;
   line-height: 1.1;
 }
 
 .stat dd i {
-  font-family: system-ui, sans-serif;
+  font-family: var(--ds-font-text);
   font-size: 11px;
   font-style: normal;
   color: var(--ds-ink-lo);
@@ -255,35 +302,8 @@
 .stat dt {
   font-family: var(--ds-font-text);
   font-size: 11px;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: var(--ds-ink-lo);
-}
-
-/* Live count: a small "plastic" tag in the corner. */
-.count {
-  position: absolute;
-  top: 5px;
-  right: 6px;
-  padding: 1px 5px;
-  font-size: 11.5px;
-  color: var(--ds-ink-lo);
-  border: 1px solid color-mix(in srgb, var(--pc) 60%, transparent);
-  border-radius: 999px;
-  background: rgb(0 0 0 / 0.7);
-}
-
-.box:has(.upgrade) .count {
-  right: 27px;
-}
-
-.count b {
-  font-size: 14px;
-  color: var(--ds-ink-hi);
-}
-
-.count[data-empty] b {
-  color: #fbbf24;
+  letter-spacing: 0;
+  color: var(--ds-ink);
 }
 
 .upgrade {
@@ -292,9 +312,9 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  width: 22px;
-  padding: 10px 0 6px;
+  gap: 2px;
+  width: 21px;
+  padding: 10px 0 4px;
   border-left: 1px solid rgb(255 255 255 / 0.16);
   background: rgb(255 255 255 / 0.04);
 }
@@ -302,15 +322,15 @@
 .upgrade span {
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   writing-mode: vertical-rl;
   transform: rotate(180deg);
 }
 
 .upgrade img {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
 }
 
 .upgrade[data-researched] {
@@ -319,4 +339,10 @@
 
 .stasis {
   width: 64px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .box {
+    transition: none;
+  }
 }

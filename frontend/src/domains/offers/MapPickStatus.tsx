@@ -4,6 +4,7 @@ import type { MapTargetKind } from "@/state/appStore";
 import type { MapPickHandle } from "@/domains/strategy/mapPick";
 import { findSearchHits, jumpToSearchHit } from "@/domains/search/searchHits";
 import { searchKey } from "@/domains/search/searchKeys";
+import { buttonClass } from "@/ds";
 import styles from "./DecisionFields.module.css";
 
 export type MapTarget = { kind: MapTargetKind; id: string };
@@ -66,7 +67,7 @@ export function MapPickStatus({
       <div className={styles.mapStatus} data-state="waiting">
         <IconPointer size={14} aria-hidden="true" />
         <span>Another window is using the map.</span>
-        <button type="button" className={styles.mapStatusBtn} disabled={disabled} onClick={handle.claim}>
+        <button type="button" className={buttonClass("default", "xs")} disabled={disabled} onClick={handle.claim}>
           Pick here
         </button>
       </div>
@@ -81,7 +82,7 @@ export function MapPickStatus({
       </small>
       <button
         type="button"
-        className={styles.mapStatusBtn}
+        className={buttonClass("default", "xs")}
         disabled={disabled}
         onClick={show}
         title="Scroll the map to the next target"

@@ -1,33 +1,35 @@
 /*
  * Tactical Action Window - guided wizard of the tactical action on the map view.
- * Layout: [window header = drag grip] + [panel: system header, stepper, prompt, scrolling step
- * body, sticky footer]. Only the step body scrolls; the footer's primary action never moves.
+ * Layout: [window header = drag grip] + [panel: scrolling part (system, stepper, prompt, step
+ * body) + footer]. The footer never scrolls and never leaves the window, at any size.
  */
 .window {
   position: fixed;
   left: 20px;
   /* Above the chat icon (bottom-left corner, ChatPanel: bottom 16 + 40 px). */
   bottom: 68px;
-  z-index: 200;
+  /* On a low screen the window overlaps the phase plate: the step to take stays on top. */
+  z-index: calc(var(--z-game-state-overlay) + 1);
   display: flex;
   flex-direction: column;
   width: 420px;
   height: clamp(360px, 70vh, 720px);
   max-width: calc(100vw - 40px);
   max-height: calc(100vh - 88px);
-  box-sizing: border-box;
-  padding: 10px 12px 12px;
-  background: color-mix(in oklab, var(--ds-ground) 94%, transparent);
-  backdrop-filter: blur(12px);
-  border: 1px solid color-mix(in oklab, var(--ds-accent) 45%, var(--ds-h14));
-  border-radius: var(--ds-radius-lg, 14px);
-  box-shadow: var(--ds-shadow-lg, 0 14px 44px rgba(0, 0, 0, 0.55));
   animation: windowRise 0.42s var(--ds-ease) both;
 }
 
-/* HUD slot "bottom left" (hooks/useHudMetric.ts): ends BELOW the game state plate. */
+/* HUD slot "bottom left" (hooks/useHudMetric.ts): ends BELOW the game state plate. On a low
+   screen with a long plate there is no room left: then it overlaps the plate, but stays usable. */
 .window[data-slotted] {
-  max-height: calc(100vh - var(--hud-gsp-bottom, 0px) - 80px);
+  max-height: max(380px, calc(100vh - var(--hud-gsp-bottom, 0px) - 80px));
+}
+
+/* Laptop: clear of the hand, which stands in the middle and is never narrower than 560 px. */
+@media (max-width: 1400px) {
+  .window {
+    width: 376px;
+  }
 }
 
 /* Minimized: a slim bar - the board is free to inspect, the panel stays mounted. */
@@ -35,7 +37,6 @@
   height: auto;
   width: auto;
   min-width: 300px;
-  padding-bottom: 8px;
 }
 
 .window[data-dragging],
@@ -44,19 +45,12 @@
 }
 
 .windowHead {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 2px 2px 8px;
-  border-bottom: 1px solid var(--ds-h10);
   cursor: grab;
   touch-action: none;
   user-select: none;
 }
 
 .window[data-minimized] .windowHead {
-  padding-bottom: 0;
   border-bottom: 0;
 }
 
@@ -75,14 +69,6 @@
   opacity: 0.7;
 }
 
-.windowTitle {
-  font-family: var(--ds-label-font);
-  font-size: var(--text-micro, 10px);
-  letter-spacing: var(--ds-label-track);
-  text-transform: uppercase;
-  color: var(--ds-ink-lo);
-}
-
 .miniStep {
   flex: 1;
   font-size: 12px;
@@ -91,26 +77,12 @@
   white-space: nowrap;
 }
 
-.expand {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ds-ink-hi);
-  background: color-mix(in oklab, var(--ds-accent) 30%, transparent);
-  border: 1px solid var(--ds-accent);
-  border-radius: 8px;
-  cursor: pointer;
-}
-
 .windowBody {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding-top: 8px;
+  padding: 10px 12px 12px;
 }
 
 .windowBody[hidden] {
@@ -272,46 +244,28 @@
   border-radius: 6px;
 }
 
-/* The only scrolling part of the window. */
-.body {
+/* The only scrolling part of the window: the footer below always keeps its full height. */
+.scroll {
   flex: 1 1 auto;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+}
+
+.body {
+  flex: none;
   display: grid;
   align-content: start;
   gap: 8px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding-right: 2px;
 }
 
 .stepBody {
   display: grid;
   gap: 6px;
-}
-
-.secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 38px;
-  padding: 8px 12px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ds-ink-hi);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--ds-h14);
-  border-radius: 9px;
-  cursor: pointer;
-}
-
-.secondary:hover:not(:disabled) {
-  border-color: var(--ds-accent);
-}
-
-.secondary:disabled {
-  color: var(--ds-ink-lo);
-  cursor: default;
 }
 
 /* Sticky footer -------------------------------------------------------- */
@@ -344,127 +298,39 @@
 
 .footRow {
   display: flex;
-  align-items: stretch;
-  gap: 8px;
-}
-
-.footLeft {
-  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
-.ghost {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 10px;
-  min-height: 44px;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  color: var(--ds-ink);
-  background: transparent;
-  border: 1px solid var(--ds-h14);
-  border-radius: 9px;
-  cursor: pointer;
-}
-
-.ghost:hover:not(:disabled) {
-  color: var(--ds-ink-hi);
-  border-color: var(--ds-h22);
-}
-
-.ghost:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-/* THE primary action: one, unmistakable, on the right. */
-.primary {
-  flex: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-width: 0;
-  min-height: 44px;
-  padding: 10px 14px;
-  font-size: 14px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  color: var(--ds-ground);
-  background: var(--ds-accent);
-  border: 1px solid var(--ds-accent);
-  border-radius: 10px;
-  cursor: pointer;
-  animation: primaryPulse 1.8s ease-in-out infinite;
-}
-
-.primary:hover:not(:disabled) {
-  filter: brightness(1.08);
-}
-
-/* Locked = neutral grey, no pulse (the lock callout above says why). */
-.primary:disabled {
-  cursor: not-allowed;
-  animation: none;
-  color: var(--ds-ink-lo);
-  background: rgba(255, 255, 255, 0.04);
-  border-color: var(--ds-h14);
-}
-
+/* Ends the whole action: kept apart from the steps. */
 .endAction {
-  justify-self: end;
-  padding: 3px 8px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  margin-left: auto;
   color: var(--ds-ink-lo);
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
-  cursor: pointer;
 }
 
 .endAction:hover:not(:disabled) {
-  color: rgb(var(--ds-sig-danger, 248 113 113));
+  color: color-mix(in oklab, rgb(var(--ds-sig-danger)) 60%, white);
 }
 
-.endAction:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
+/* THE primary action: the whole last row. */
+.next {
+  width: 100%;
+}
+
+.next:not(:disabled) {
+  animation: primaryPulse 1.8s ease-in-out infinite;
 }
 
 /* "Activate system" starter (no active system - Action phase panel). */
 .bigAction {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
   width: 100%;
   margin-top: 8px;
-  min-height: 44px;
-  box-sizing: border-box;
-  padding: 11px;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ds-ink-hi);
-  background: color-mix(in oklab, var(--ds-accent) 20%, transparent);
-  border: 1px solid color-mix(in oklab, var(--ds-accent) 55%, transparent);
-  border-radius: 10px;
-  cursor: pointer;
-}
-
-.bigActionOn {
-  background: color-mix(in oklab, var(--ds-accent) 34%, transparent);
-  border-color: color-mix(in oklab, var(--ds-accent) 85%, transparent);
 }
 
 .resizeHandle {
   position: absolute;
-  right: 3px;
-  bottom: 3px;
+  right: 0;
+  bottom: 0;
   width: 16px;
   height: 16px;
   cursor: nwse-resize;
@@ -477,7 +343,6 @@
     color-mix(in oklab, var(--ds-accent) 55%, transparent) 72% 82%,
     transparent 82%
   );
-  border-bottom-right-radius: var(--ds-radius-lg, 14px);
   opacity: 0.6;
 }
 
@@ -499,16 +364,16 @@
 @keyframes primaryPulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 color-mix(in oklab, var(--ds-accent) 45%, transparent);
+    box-shadow: 0 0 0 0 rgb(var(--ds-cta-rgb) / 0.45);
   }
   50% {
-    box-shadow: 0 0 0 5px color-mix(in oklab, var(--ds-accent) 0%, transparent);
+    box-shadow: 0 0 0 5px rgb(var(--ds-cta-rgb) / 0);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .window,
-  .primary {
+  .next:not(:disabled) {
     animation: none;
   }
 }

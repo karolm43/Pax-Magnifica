@@ -148,13 +148,21 @@ def _parse_pointer(raw: object) -> tuple[bool, Pointer | None]:
 
 
 def _finite(raw: object) -> float | None:
-    """A finite number within ±``MAX_COORD``; ``None`` for ``NaN``, booleans, text, overflow."""
+    """A finite number within ±``MAX_COORD``; ``None`` for ``NaN``, booleans, text, overflow.
+
+    An ``int`` is range-checked BEFORE ``float``: a huge JSON integer (thousands of digits)
+    would raise ``OverflowError`` in the conversion and kill the socket (44.8: invalid input is
+    ignored, the socket stays open).
+    """
     if isinstance(raw, bool) or not isinstance(raw, int | float):
         return None
-    value = float(raw)
-    if not math.isfinite(value) or abs(value) > MAX_COORD:
+    if isinstance(raw, int):
+        if abs(raw) > MAX_COORD:
+            return None
+        return float(raw)
+    if not math.isfinite(raw) or abs(raw) > MAX_COORD:
         return None
-    return value
+    return raw
 
 
 def _parse_held(raw: object) -> tuple[HeldPiece, ...] | None:

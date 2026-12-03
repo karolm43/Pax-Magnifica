@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { IconDiamond, IconDice5, IconMinus, IconPlus } from "@tabler/icons-react";
 import { useBoardEditor, type BattleAbilityTool, type BattleRoll, type BattleView } from "@/api/useBoardEditor";
+import { buttonClass } from "@/ds";
 import styles from "./BattleRelicTools.module.css";
 
 /** Klucz kości: "<indeks wpisu rzutu>:<indeks kości>" (ten sam format co w silniku). */
@@ -111,7 +112,7 @@ function AbilityReroll({
       <div className={styles.actions}>
         <button
           type="button"
-          className={styles.ghost}
+          className={buttonClass("default", "sm")}
           disabled={disabled || misses.length === 0}
           onClick={() => set(new Set(misses.slice(0, tool.max)))}
         >
@@ -119,7 +120,7 @@ function AbilityReroll({
         </button>
         <button
           type="button"
-          className={styles.primary}
+          className={buttonClass("default", "sm")}
           disabled={disabled || !valid}
           onClick={() => void reroll()}
         >
@@ -215,7 +216,7 @@ export function BattleRelicTools({
           <div className={styles.actions}>
             <button
               type="button"
-              className={styles.primary}
+              className={buttonClass("default", "sm")}
               disabled={disabled || thalnos.picked.size === 0}
               onClick={() => reroll(faction)}
             >

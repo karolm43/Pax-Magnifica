@@ -24,6 +24,8 @@ import { DraggablePill } from "@/shared/ui/DraggablePill";
 import { useAfterDice } from "@/domains/dice/diceGate";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
 import { PHASE_WINDOW_SELECTOR, useDomPresence } from "@/hooks/useDecisionZone";
+import { useBattleDecisionSlot } from "@/domains/battle/battleDecisionSlot";
+import { buttonClass } from "@/ds";
 import styles from "./AbilityPrompts.module.css";
 
 /*
@@ -104,7 +106,10 @@ export function DecisionCenter() {
   const { data: me } = useNetworkMe();
   // Gra sieciowa: widzę tylko decyzje MOJEGO miejsca (cudze okna nic mi nie dają).
   const mySeat = me?.network ? (me.player_id ?? "") : null;
-  const offer = useDecisionOffers(mySeat);
+  // Battle window open: the panel is docked in its centre column (never over a fleet).
+  const battleSlot = useBattleDecisionSlot((s) => s.node);
+  const inBattle = useBattleDecisionSlot((s) => s.handled);
+  const offer = useDecisionOffers(mySeat, inBattle);
   const research = offer.first !== null && isResearchOffer(offer.first);
   const gameId = params.mapid ?? DEFAULT_GAME_ID;
   // Okna czasowe otwarte teraz - jawne, dla wszystkich (RULES.md 54.9).
@@ -160,7 +165,8 @@ export function DecisionCenter() {
     moments: moments.length,
     invites,
   });
-  const showPill = (minimized || (yielded && waiting > 0)) && !using && !playing;
+  const docked = battleSlot !== null;
+  const showPill = ((minimized && !docked) || (yielded && waiting > 0)) && !using && !playing;
 
   return (
     <>
@@ -191,13 +197,14 @@ export function DecisionCenter() {
       )}
       {/* Kolumna chowa się na czas formularza, który z niej otwarto (nie zasłania wyborów),
           i ustępuje oknu fazy (czeka jako pastylka „+N”). Pusta kolumna nie rysuje się wcale. */}
-      {!using && !playing && !minimized && !yielded &&
+      {!using && !playing && (docked || !minimized) && !yielded &&
         createPortal(
           <DecisionColumn
             dragging={drag.isDragging}
             // Slot HUD „prawa góra" (hooks/useHudMetric.ts) - trasa ruchu startuje obok.
-            hudSlot={drag.isMoved ? undefined : "decisions"}
-            style={drag.style}
+            hudSlot={drag.isMoved || docked ? undefined : "decisions"}
+            docked={docked}
+            style={docked ? undefined : drag.style}
             onDragStart={drag.onHandlePointerDown}
             onDragReset={drag.reset}
             onMinimize={() => {
@@ -264,7 +271,7 @@ export function DecisionCenter() {
               </>
             }
           />,
-          document.body,
+          battleSlot ?? document.body,
         )}
       {playing && (
         <ActionCardPlayModal
@@ -343,7 +350,7 @@ function StandingChip({
           </span>
           {open ? <IconChevronUp size={12} aria-hidden="true" /> : <IconChevronDown size={12} aria-hidden="true" />}
         </button>
-        <button type="button" data-no-drag className={styles.chipUse} onClick={onUse}>
+        <button type="button" data-no-drag className={buttonClass("default", "xs")} onClick={onUse}>
           Use
         </button>
         <button

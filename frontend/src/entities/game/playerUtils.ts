@@ -16,6 +16,35 @@ export function getPlayerFactionDisplayName(player: PlayerData) {
   );
 }
 
+/** Seats nobody named still carry their id: "p1", "Player p2". That is not a name. */
+const UNNAMED_SEAT = /^(player\s+)?p?\d+$/i;
+
+type NamedPlayer = Pick<PlayerData, "faction"> &
+  Partial<Pick<PlayerData, "playerName" | "userName" | "displayName" | "flexibleDisplayName">>;
+
+/** The name the person at this seat typed in the lobby, or null when the seat has none. */
+export function getPersonName(player: Partial<NamedPlayer>): string | null {
+  for (const value of [player.playerName, player.userName]) {
+    const name = cleanDisplayName(value);
+    if (name && !UNNAMED_SEAT.test(name)) return name;
+  }
+  return null;
+}
+
+/**
+ * How a player is called in the Players tab, Objectives, General and the player areas: by name,
+ * and by faction when the seat has no name. Decision windows name factions (`playerName` in
+ * strategy/PlayerChip.tsx).
+ */
+export function getTableName(player: NamedPlayer): string {
+  return (
+    getPersonName(player) ??
+    cleanDisplayName(player.displayName) ??
+    cleanDisplayName(player.flexibleDisplayName) ??
+    player.faction
+  );
+}
+
 function hasAssignedFaction(
   player?: PlayerData | null,
 ): player is PlayerData {

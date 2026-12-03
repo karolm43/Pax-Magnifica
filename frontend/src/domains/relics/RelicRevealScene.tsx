@@ -8,6 +8,7 @@ import {
   revealFragments,
   revealHeadline,
 } from "./relicReveal";
+import { buttonClass } from "@/ds";
 import styles from "./RelicReveal.module.css";
 import { lookupLoreOr } from "@/entities/lore/lookupLore";
 
@@ -140,7 +141,7 @@ export function RelicRevealScene({ reveal, who, rgb, names, onClose }: Props) {
             {relicLore && <p className={styles.flavour}>{relicLore}</p>}
           </>
         )}
-        <button type="button" className={styles.ok} onClick={onClose} autoFocus>
+        <button type="button" className={buttonClass("primary", "md", styles.okPlace)} onClick={onClose} autoFocus>
           OK
         </button>
       </section>

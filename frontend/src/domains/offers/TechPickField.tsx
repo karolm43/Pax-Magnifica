@@ -7,6 +7,7 @@ import { resolvePrimaryRgb } from "@/entities/lookup/colors";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
 import type { Classified } from "./optionKinds";
 import { FieldHead, pickNote, Tile } from "./DecisionTiles";
+import { buttonClass } from "@/ds";
 import styles from "./DecisionFields.module.css";
 
 /*
@@ -172,7 +173,7 @@ export function TechPickField({
       {(room > 0 || !multi) && allowed.length > 0 && (
         <button
           type="button"
-          className={styles.treeCall}
+          className={buttonClass("default", "md", styles.treeCall)}
           disabled={disabled}
           onClick={() => setOpen(true)}
         >

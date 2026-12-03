@@ -1,28 +1,13 @@
 /*
- * Przyciski narzędzi ręki (Undo, Hold): ten sam kształt i wysokość co segmenty kategorii,
- * kolor niesie znaczenie (Undo = niebieski, Hold = bursztyn). Stała szerokość - opis
- * („co cofnę", „dlaczego nie") jest w dymku, więc pasek się nie rozjeżdża.
+ * Przyciski narzędzi ręki (Undo, Hold, Boosts): zwykła płytka z ds, znaczenie niosą ikona i cienka
+ * krawędź (Undo = niebieski, Hold = bursztyn, Boosts = turkus). Opis („co cofnę", „dlaczego nie")
+ * jest w dymku, więc pasek się nie rozjeżdża.
  */
 .toolBtn {
   --tk: 96, 165, 250;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px 0 10px;
-  border: 1px solid rgba(var(--tk), 0.6);
-  border-radius: var(--ds-radius-sm, 6px);
-  background: linear-gradient(180deg, rgba(var(--tk), 0.22), rgba(var(--tk), 0.1));
-  color: var(--ds-ink-hi);
-  font-size: var(--text-meta, 12px);
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  --ds-btn-edge: rgba(var(--tk), 0.85);
+  padding: 0 11px;
   white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background 120ms ease,
-    border-color 120ms ease,
-    box-shadow 120ms ease;
 }
 
 .toolBtn[data-tone="hold"] {
@@ -38,25 +23,9 @@
   color: rgb(var(--tk));
 }
 
-.toolBtn:hover,
-.toolBtn[data-open] {
-  border-color: rgb(var(--tk));
-  background: linear-gradient(180deg, rgba(var(--tk), 0.34), rgba(var(--tk), 0.18));
-  box-shadow: 0 0 10px rgba(var(--tk), 0.3);
-}
-
-.toolBtn:focus-visible {
-  outline: 2px solid rgb(var(--tk));
-  outline-offset: 2px;
-}
-
 /* Niedostępne (np. Undo po rzucie kośćmi): czytelne, ale wyraźnie nieaktywne; dymek mówi dlaczego. */
 .toolBtn[aria-disabled="true"] {
-  color: var(--ds-ink-lo);
-  background: rgba(255, 255, 255, 0.03);
-  border-color: var(--ds-h14);
-  box-shadow: none;
-  cursor: not-allowed;
+  --ds-btn-edge: transparent;
 }
 
 .toolBtn[aria-disabled="true"] svg {
@@ -104,10 +73,6 @@
   max-height: 60vh;
   overflow-y: auto;
   padding: 12px 14px;
-  border: 1px solid rgba(255, 170, 60, 0.5);
-  border-radius: 12px;
-  background: rgba(16, 14, 22, 0.96);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
   font-size: 13px;
 }
 
@@ -174,16 +139,6 @@
   gap: 6px;
 }
 
-.cardBtn {
-  padding: 4px 10px;
-  border: 1px solid rgba(255, 170, 60, 0.6);
-  border-radius: 6px;
-  background: rgba(255, 170, 60, 0.12);
-  color: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.cardBtn:hover {
-  background: rgba(255, 170, 60, 0.3);
+.toolBtn[data-open] {
+  border-color: rgba(var(--tk), 0.9);
 }

@@ -158,3 +158,47 @@
     animation: none;
   }
 }
+
+/*
+ * HUD plates: the phase panel, tactical window, turn panel, hand dock and chat are one family.
+ * Same ground, warm top edge, cut corners (top left, bottom right, like the windows in ds) and
+ * shadow. Zero specificity, so a panel only adds its own size and place.
+ */
+:where(.plate) {
+  box-sizing: border-box;
+  color: var(--ds-ink);
+  background: color-mix(in oklab, var(--ds-ground) 97%, transparent);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--ds-h22);
+  border-top-color: rgb(var(--ds-cta-rgb) / 0.5);
+  border-radius: var(--ds-radius-md);
+  box-shadow: var(--ds-shadow-md);
+}
+
+@supports (corner-shape: bevel) {
+  :where(.plate) {
+    border-radius: var(--ti-cut, 12px) var(--ds-radius-xs);
+    corner-shape: bevel;
+  }
+}
+
+/* Title row of a plate: the grip to drag it by, its name, its own controls on the right. */
+:where(.plateHead) {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 3px 8px 3px 12px;
+  background: var(--ds-tex-rail);
+  border-bottom: 1px solid var(--ds-h14);
+}
+
+:where(.plateTitle) {
+  font-family: var(--ds-label-font);
+  font-size: var(--text-label, 11px);
+  font-weight: var(--weight-rail);
+  letter-spacing: var(--ds-label-track);
+  text-transform: uppercase;
+  color: var(--ds-ink-hi);
+}

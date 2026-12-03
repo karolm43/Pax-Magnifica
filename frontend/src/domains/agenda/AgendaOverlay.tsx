@@ -30,7 +30,7 @@ import { AgendaMapPickBar, isPlanetAgenda, useAgendaMapPick } from "./AgendaMapP
 import { TransactionModal } from "@/domains/game-shell/components/TurnControls/TransactionModal";
 import { useAppStore } from "@/state/appStore";
 import { useGameData } from "@/state/useGameContext";
-import { ToggleChip } from "@/ds";
+import { ToggleChip, buttonClass } from "@/ds";
 import { Stepper } from "@/shared/ui/Stepper/Stepper";
 import { ActiveTechs } from "@/shared/ui/ActiveTechs/ActiveTechs";
 import type {
@@ -647,7 +647,7 @@ function Podium({
 
       {card && !agenda.unresolvable && planetPick && canPick ? (
         // „Elect Planet” (U6): planetę wybiera się WYŁĄCZNIE na mapie - lista niżej to podgląd głosów.
-        <button type="button" className={`${styles.primaryBtn} ${styles.mapPickBtn}`} onClick={startMapPick}>
+        <button type="button" className={buttonClass(selected ? "default" : "primary", "lg", styles.mapPickBtn)} onClick={startMapPick}>
           <IconMapPin size={16} aria-hidden="true" />
           {selected ? "Choose another planet on the map" : "Choose a planet on the map"}
         </button>
@@ -911,7 +911,7 @@ function Ballot({
         {speakerMine ? (
           <button
             type="button"
-            className={styles.primaryBtn}
+            className={buttonClass("primary", "lg")}
             disabled={busy}
             onClick={() => run(() => api.agendaReveal(speaker))}
           >
@@ -931,7 +931,7 @@ function Ballot({
         {speakerMine ? (
           <button
             type="button"
-            className={styles.primaryBtn}
+            className={buttonClass("primary", "lg")}
             disabled={busy}
             onClick={() => run(() => api.agendaDiscard(speaker))}
           >
@@ -1037,7 +1037,7 @@ function Ballot({
         <div className={styles.btnRow}>
           <button
             type="button"
-            className={styles.ghostBtn}
+            className={buttonClass("default", "md")}
             disabled={ready.length === 0 || busy}
             onClick={() => setPicked(ready.map((p) => p.planet))}
           >
@@ -1045,7 +1045,7 @@ function Ballot({
           </button>
           <button
             type="button"
-            className={styles.ghostBtn}
+            className={buttonClass("default", "md")}
             disabled={picked.length === 0 || busy}
             onClick={() => setPicked([])}
           >
@@ -1084,7 +1084,7 @@ function Ballot({
         ) : null}
         <button
           type="button"
-          className={styles.primaryBtn}
+          className={buttonClass("primary", "lg")}
           disabled={!canCast}
           onClick={() =>
             run(async () => {
@@ -1104,7 +1104,7 @@ function Ballot({
         </button>
         <button
           type="button"
-          className={styles.ghostBtn}
+          className={buttonClass("default", "lg")}
           disabled={busy || !!required}
           onClick={() =>
             run(async () => {
@@ -1140,7 +1140,7 @@ function Ballot({
             </p>
             <button
               type="button"
-              className={styles.primaryBtn}
+              className={buttonClass("primary", "lg")}
               disabled={busy || !selected}
               onClick={() => run(() => api.agendaDecide(speaker, selected ?? ""))}
             >
@@ -1167,7 +1167,7 @@ function Ballot({
         {speakerMine ? (
           <button
             type="button"
-            className={styles.primaryBtn}
+            className={buttonClass("primary", "lg")}
             disabled={busy}
             onClick={() => run(() => api.agendaConfirm(speaker))}
           >
@@ -1227,7 +1227,7 @@ function Ballot({
         {speakerMine ? (
           <button
             type="button"
-            className={styles.primaryBtn}
+            className={buttonClass("primary", "lg")}
             disabled={busy || choice != null}
             onClick={() => run(() => api.agendaContinue(speaker))}
           >
@@ -1257,7 +1257,7 @@ function Ballot({
       {speakerMine ? (
         <button
           type="button"
-          className={styles.primaryBtn}
+          className={buttonClass("primary", "lg")}
           disabled={busy || !canAdvance}
           onClick={() => run(() => api.nextPhase())}
         >
@@ -1384,14 +1384,14 @@ function CouncilWindow({
         {trader && (
           <button
             type="button"
-            className={styles.ghostBtn}
+            className={buttonClass("default", "sm")}
             onClick={() => setTradeOpen(true)}
             title="Trade with any player: one transaction with each player during each agenda"
           >
             <IconArrowsExchange size={15} aria-hidden="true" /> Transaction
           </button>
         )}
-        <button type="button" className={styles.ghostBtn} onClick={() => setHidden(true)}>
+        <button type="button" className={buttonClass("default", "sm")} onClick={() => setHidden(true)}>
           <IconEye size={15} aria-hidden="true" /> Show board
         </button>
       </header>
@@ -1465,7 +1465,7 @@ export function AgendaOverlay() {
   if (mapPicking) return <AgendaMapPickBar agenda={agenda} />;
   if (hidden) {
     return createPortal(
-      <button type="button" className={styles.returnPill} onClick={() => setHidden(false)}>
+      <button type="button" className={buttonClass("primary", "lg", styles.returnPill)} onClick={() => setHidden(false)}>
         <IconGavel size={16} aria-hidden="true" />
         Open Galactic Council
       </button>,

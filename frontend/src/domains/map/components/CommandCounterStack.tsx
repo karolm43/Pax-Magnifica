@@ -2,11 +2,14 @@ import React from "react";
 import { CommandCounter } from "./CommandCounter";
 import { getColorAlias } from "@/entities/lookup/colors";
 import { useFactionColors } from "@/hooks/useFactionColors";
+import classes from "./CommandCounterStack.module.css";
 
 type CommandCounterStackProps = {
   factions: string[];
   style?: React.CSSProperties;
   hiddenIndices?: Set<number>;
+  /** Counter that has just been put down by hand. */
+  settlingIndex?: number;
 };
 
 const TILE_OFFSET_X = 10;
@@ -17,6 +20,7 @@ export const CommandCounterStack = ({
   factions,
   style,
   hiddenIndices,
+  settlingIndex,
 }: CommandCounterStackProps) => {
   const factionColorMap = useFactionColors();
   if (factions.length === 0) return null;
@@ -32,6 +36,7 @@ export const CommandCounterStack = ({
             key={`command-${faction}-${index}`}
             colorAlias={colorAlias}
             faction={faction}
+            className={index === settlingIndex ? classes.settling : undefined}
             style={{
               position: "absolute",
               left: `${offset + TILE_OFFSET_X}px`,

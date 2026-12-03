@@ -7,7 +7,7 @@ import { getLeaderById } from "@/entities/lookup/leaders";
 import { getPromissoryNoteData } from "@/entities/lookup/promissoryNotes";
 import { getSecretObjectiveData } from "@/entities/lookup/secretObjectives";
 import { getTileById } from "@/entities/lookup/systems";
-import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
+import { getPlayerFactionDisplayName, getTableName } from "@/entities/game/playerUtils";
 import {
   cardSearchKey,
   searchKey,
@@ -254,9 +254,9 @@ function addPlayerHoldings(
       key: searchKey("faction", player.faction),
       kind: "faction",
       label: factionName,
-      detail: player.userName,
+      detail: getTableName(player),
     },
-    [factionName, player.faction, player.userName, player.color],
+    [factionName, player.faction, getTableName(player), player.color],
   );
 
   player.techs.forEach((techId) => {

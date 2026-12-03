@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ShipEntity } from "./battleAssign";
 import type { ShipView } from "./useBattleFx";
-import { wingRank } from "./BattleFleet";
+import { wingRank } from "./formationLayout";
 
 const fighters = (n: number): ShipView[] =>
   Array.from({ length: n }, (_, i) => ({

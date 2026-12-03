@@ -13,6 +13,8 @@ import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useD
 import { tutorialTarget } from "@/domains/tutorial/targets";
 import { TacticalActionPanel } from "./TacticalActionPanel";
 import { TACTICAL_STEPS, stepIndex } from "./tacticalSteps";
+import { buttonClass } from "@/ds";
+import hud from "@/shared/ui/hudChrome.module.css";
 import styles from "./TacticalActionWindow.module.css";
 
 /** Saved position / size of the window (localStorage) - kept between sessions. */
@@ -59,7 +61,7 @@ export function TacticalActionWindow() {
 
   return (
     <aside
-      className={styles.window}
+      className={`${hud.plate} ${styles.window}`}
       ref={drag.ref}
       style={{ ...drag.style, ...(minimized ? {} : resize.style) }}
       aria-label="Tactical action"
@@ -71,7 +73,7 @@ export function TacticalActionWindow() {
       data-resizing={resize.isResizing || undefined}
     >
       <header
-        className={styles.windowHead}
+        className={`${hud.plateHead} ${styles.windowHead}`}
         onPointerDown={drag.onHandlePointerDown}
         onDoubleClick={drag.reset}
         title="Drag to move · double-click resets position"
@@ -80,7 +82,7 @@ export function TacticalActionWindow() {
           <IconGripVertical size={13} />
         </span>
         <IconCrosshair size={15} aria-hidden="true" />
-        <span className={styles.windowTitle}>Tactical action</span>
+        <span className={hud.plateTitle}>Tactical action</span>
         {minimized && (
           <>
             <span className={styles.miniStep}>
@@ -88,7 +90,7 @@ export function TacticalActionWindow() {
             </span>
             <button
               type="button"
-              className={styles.expand}
+              className={buttonClass("default", "xs")}
               data-no-drag
               onClick={() => setMinimized(false)}
             >

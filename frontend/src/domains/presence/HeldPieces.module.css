@@ -1,0 +1,65 @@
+/* A fan of held pieces, lifted off the table by a soft shadow. */
+.fan {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  filter: drop-shadow(0 10px 8px rgba(0, 0, 0, 0.55));
+}
+
+.piece {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--held-px);
+  height: var(--held-px);
+  transform: translateY(var(--held-drop)) rotate(var(--held-turn));
+}
+
+.piece + .piece {
+  margin-left: calc(var(--held-px) * -0.38);
+}
+
+/*
+ * Held sprites follow the map zoom, so unlike `--unit-fit` this may also enlarge a small
+ * sprite (a fighter is 32 px in the sheet).
+ */
+.piece :global(.unit-sprite) {
+  width: min(var(--held-px), var(--held-px) * var(--unit-sprite-ratio, 1));
+}
+
+/* Numbers must stay readable: such a fan is spread instead of overlapped. */
+.fan[data-counted] .piece + .piece {
+  margin-left: 4px;
+}
+
+.token {
+  width: var(--held-px);
+}
+
+.count,
+.more {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  font-family: var(--font-data, monospace);
+  font-size: 12px;
+  font-weight: 700;
+  color: #0b0e14;
+  background: #ffd45e;
+  border-radius: 999px;
+}
+
+/* Upright although its piece is turned in the fan. */
+.count {
+  position: absolute;
+  right: -2px;
+  bottom: -4px;
+  transform: rotate(calc(var(--held-turn) * -1));
+}
+
+.more {
+  margin-left: 4px;
+}

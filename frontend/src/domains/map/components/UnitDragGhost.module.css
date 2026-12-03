@@ -1,54 +1,33 @@
-/* Duch przeciąganej jednostki — podąża za kursorem, nie łapie zdarzeń. */
+/* The player's hand over the board: follows the pointer, takes no events. */
 .ghost {
   position: fixed;
   z-index: 9999;
-  display: flex;
-  align-items: center;
-  gap: 4px;
   transform: translate(-50%, -50%);
   pointer-events: none;
-  opacity: 0.9;
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.6));
 }
 
-.sprite {
-  width: 46px;
-  height: 46px;
-  object-fit: contain;
+/* The piece returns to its place, or settles on the system, after the hand let go. */
+.ghost[data-gliding] {
+  transition:
+    left 180ms var(--ds-ease-out),
+    top 180ms var(--ds-ease-out);
 }
 
-.chip {
-  padding: 3px 8px;
-  font-family: var(--font-data, monospace);
-  font-size: 12px;
-  font-weight: 700;
-  color: #fff;
-  background: rgba(20, 24, 33, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  border-radius: 6px;
+.tilt {
+  transition: transform 120ms var(--ds-ease-out);
 }
 
-.count {
-  display: grid;
-  place-items: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
-  font-family: var(--font-data, monospace);
-  font-size: 11px;
-  font-weight: 700;
-  color: #0b0e14;
-  background: #ffd45e;
-  border-radius: 999px;
+/* One cursor for the whole page while something is in the hand. */
+:global(body.dragging-unit),
+:global(body.dragging-unit) * {
+  cursor: grabbing !important;
 }
 
-/* Duch nad statkiem-nosicielem — mocniejszy, „aktywny" wygląd (załadunek). */
+/* Over a ship that can take the cargo. */
 .ghost[data-loading] {
-  opacity: 1;
   filter: drop-shadow(0 0 10px rgba(167, 139, 250, 0.9));
 }
 
-/* Plakietka „Load" nad duchem — czytelny, schludny sygnał „upuść = włóż do statku". */
 .loadTag {
   position: absolute;
   left: 50%;
@@ -75,7 +54,7 @@
   box-shadow: 0 2px 8px rgba(76, 29, 149, 0.5);
 }
 
-/* Mała strzałka pod plakietką — „wskazuje" na jednostkę (dymek). */
+/* Small arrow under the tag, pointing at the unit. */
 .loadTag::after {
   content: "";
   position: absolute;
@@ -86,21 +65,9 @@
   border-top-color: rgba(109, 40, 217, 0.98);
 }
 
-/* Zajęcie/pojemność zaznaczonej grupy (Ctrl+klik) — przy kursorze. */
-.capTag {
-  padding: 2px 7px;
-  font-family: var(--font-data, monospace);
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-  color: #e6ffe9;
-  background: rgba(20, 60, 36, 0.95);
-  border: 1px solid rgba(110, 231, 140, 0.6);
-  border-radius: 6px;
-}
-
-.capTag[data-over] {
-  color: #ffe6e6;
-  background: rgba(90, 24, 24, 0.95);
-  border-color: rgba(248, 113, 113, 0.7);
+@media (prefers-reduced-motion: reduce) {
+  .ghost[data-gliding],
+  .tilt {
+    transition: none;
+  }
 }

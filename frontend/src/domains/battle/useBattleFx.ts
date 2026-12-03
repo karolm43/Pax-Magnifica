@@ -30,6 +30,10 @@ const VOLLEY_MS = 5200;
  */
 const ROUND_TAIL_MS = 2200;
 const MAX_BOLTS_PER_SIDE = 22;
+/** One side fires within this time, however many dice it has: a volley, then the answer. */
+const SIDE_SPREAD_MS = 950;
+/** The defender answers this long after the attacker when both roll at once. */
+const REPLY_MS = 1150;
 
 const SUSTAIN_MS = 1400;
 /** Czas życia odlatujących okrętów (zawrót + odlot ~4,4 s + opóźnienia szeregów). */
@@ -209,7 +213,8 @@ function boltsFor(
     shot: die.shot,
     // Strzały ruszają dopiero, gdy kości leżą na stole.
     delayMs:
-      startMs + (from === "right" ? replyMs : 0) + i * 190 + Math.random() * 120,
+      startMs + (from === "right" ? replyMs : 0) + i * Math.min(190, SIDE_SPREAD_MS / ordered.length) +
+      Math.random() * 60,
   }));
 }
 
@@ -278,7 +283,7 @@ export function useVolley(view: BattleView | undefined): Volley[] {
         diceMs,
         bolts: [
           ...boltsFor(left, "left", id, startMs, 0),
-          ...boltsFor(right, "right", id, startMs, both ? 1500 : 0),
+          ...boltsFor(right, "right", id, startMs, both ? REPLY_MS : 0),
         ],
       },
     ]);

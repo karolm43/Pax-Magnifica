@@ -35,3 +35,16 @@
   outline: 2px solid var(--ds-accent);
   outline-offset: 2px;
 }
+
+
+@media (max-width: 1500px) {
+  .swatches {
+    gap: 4px;
+    margin-right: 4px;
+  }
+
+  .swatch {
+    width: 13px;
+    height: 13px;
+  }
+}

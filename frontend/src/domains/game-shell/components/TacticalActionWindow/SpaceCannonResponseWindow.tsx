@@ -18,6 +18,8 @@ import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
 import { SpaceCannonStepPanel } from "../SpaceCannonStepPanel";
 import { spaceCannonRole } from "./spaceCannonRole";
+import { buttonClass } from "@/ds";
+import hud from "@/shared/ui/hudChrome.module.css";
 import styles from "./TacticalActionWindow.module.css";
 
 const POS_KEY = "ti4_space_cannon_response_pos";
@@ -69,7 +71,7 @@ export function SpaceCannonResponseWindow() {
 
   return (
     <aside
-      className={styles.window}
+      className={`${hud.plate} ${styles.window}`}
       ref={drag.ref}
       style={{ ...drag.style, ...(minimized ? {} : resize.style) }}
       aria-label="Space Cannon response"
@@ -80,7 +82,7 @@ export function SpaceCannonResponseWindow() {
       data-resizing={resize.isResizing || undefined}
     >
       <header
-        className={styles.windowHead}
+        className={`${hud.plateHead} ${styles.windowHead}`}
         onPointerDown={drag.onHandlePointerDown}
         onDoubleClick={drag.reset}
         title="Drag to move · double-click resets position"
@@ -89,13 +91,13 @@ export function SpaceCannonResponseWindow() {
           <IconGripVertical size={13} />
         </span>
         <IconBolt size={15} aria-hidden="true" />
-        <span className={styles.windowTitle}>Space Cannon response</span>
+        <span className={hud.plateTitle}>Space Cannon response</span>
         {minimized ? (
           <>
             <span className={styles.miniStep}>{systemName}</span>
             <button
               type="button"
-              className={styles.expand}
+              className={buttonClass("default", "xs")}
               data-no-drag
               onClick={() => setMinimized(false)}
             >
@@ -105,7 +107,7 @@ export function SpaceCannonResponseWindow() {
         ) : (
           <button
             type="button"
-            className={styles.expand}
+            className={buttonClass("default", "xs")}
             style={{ marginLeft: "auto" }}
             data-no-drag
             onClick={() => setMinimized(true)}
@@ -116,7 +118,7 @@ export function SpaceCannonResponseWindow() {
         )}
       </header>
       <div className={styles.windowBody} hidden={minimized}>
-        <div className={styles.panel}>
+        <div className={styles.scroll}>
           <header className={styles.head}>
             <div className={styles.system}>
               <IconTarget size={16} aria-hidden="true" />

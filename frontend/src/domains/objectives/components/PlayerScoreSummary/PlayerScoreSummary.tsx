@@ -8,6 +8,7 @@ import { FactionIcon } from "@/shared/ui/FactionIcon";
 import { RailLabel } from "@/domains/objectives/components/RailLabel";
 import { useGameData } from "@/state/useGameContext";
 import { VpToken } from "./VpToken";
+import { getTableName } from "@/entities/game/playerUtils";
 import styles from "./PlayerScoreSummary.module.css";
 
 type Props = {
@@ -118,7 +119,7 @@ export function PlayerScoreSummary({ playerData, objectives }: Props) {
                   h={26}
                 />
                 <span className={styles.who}>
-                  <span className={styles.name}>{player.userName}</span>
+                  <span className={styles.name}>{getTableName(player)}</span>
                   <PlayerColorSwatch color={player.color} />
                 </span>
                 <span className={styles.vp} title={`${player.totalVps} scored, ${possible} more possible`}>

@@ -9,6 +9,10 @@ type CommandTokenStackProps = {
   type: "command" | "fleet";
   mahactEdict?: string[];
   hasArmadaBonus?: boolean;
+  /** The top token as something to pick up (own tactic pool). */
+  topTokenClassName?: string;
+  /** The top token is in the player's hand: its place is empty and the number is one lower. */
+  topTokenHeld?: boolean;
 };
 
 export function CommandTokenStack({
@@ -18,6 +22,8 @@ export function CommandTokenStack({
   type,
   mahactEdict = [],
   hasArmadaBonus = false,
+  topTokenClassName,
+  topTokenHeld = false,
 }: CommandTokenStackProps) {
   if (type === "fleet") {
     if (hasArmadaBonus) {
@@ -42,14 +48,16 @@ export function CommandTokenStack({
     }
   }
 
+  const left = topTokenHeld ? Math.max(0, count - 1) : count;
   return (
     <FleetTokenStackBase
-      label={count}
-      baseCount={count}
+      label={left}
+      baseCount={left}
       colorAlias={colorAlias}
       faction={faction}
       counterType={type}
-      showBlankToken={count === 0}
+      showBlankToken={left === 0}
+      topTokenClassName={topTokenClassName}
     />
   );
 }

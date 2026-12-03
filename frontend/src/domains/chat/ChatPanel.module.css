@@ -76,12 +76,6 @@
   flex-direction: column;
   width: min(340px, calc(100vw - 32px));
   height: min(400px, 60vh);
-  border: 1px solid var(--ds-h22);
-  border-radius: 10px;
-  background: rgb(14 14 16 / 0.94);
-  box-shadow: 0 10px 32px rgb(0 0 0 / 0.55);
-  backdrop-filter: blur(6px);
-  color: var(--ds-ink);
   font-family: var(--ds-font-text);
   font-size: 13px;
 }
@@ -91,19 +85,12 @@
 }
 
 .head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 8px 7px 12px;
-  border-bottom: 1px solid var(--ds-h14);
   cursor: grab;
   color: var(--ds-ink-hi);
 }
 
 .title {
   flex: 1;
-  font-weight: 700;
-  letter-spacing: 0.02em;
 }
 
 .close {
@@ -294,18 +281,7 @@
 }
 
 .send {
-  display: grid;
-  place-items: center;
   width: 34px;
-  height: 32px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--ds-accent);
-  color: var(--ds-white);
-  cursor: pointer;
-}
-
-.send:disabled {
-  opacity: 0.45;
-  cursor: default;
+  padding: 0;
+  flex: none;
 }

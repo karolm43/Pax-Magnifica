@@ -13,6 +13,7 @@ import type {
   SpaceCannonShip,
 } from "@/api/useBoardEditor";
 import { NEUTRAL_COLOR, NEUTRAL_KEY, NEUTRAL_LABEL } from "@/domains/invasion/hitDecider";
+import { buttonClass } from "@/ds";
 import styles from "./SpaceCannonStepPanel.module.css";
 
 /** Nazwa wyświetlana i alias koloru gracza o danym kluczu tożsamości (web-data `faction`). */
@@ -293,7 +294,7 @@ export function AssignHits({
         </span>
         <button
           type="button"
-          className={styles.autoBtn}
+          className={buttonClass("default", "xs")}
           disabled={busy}
           onClick={auto}
           title="Sustain Damage first, then destroy the cheapest ships - you can still change it"
@@ -354,7 +355,7 @@ export function AssignHits({
       </div>
       <button
         type="button"
-        className={styles.confirm}
+        className={buttonClass("primary", "md", styles.wide)}
         disabled={busy || !ready}
         onClick={() => onConfirm(spaceCannonPlan(ships, sustain, destroyed))}
       >

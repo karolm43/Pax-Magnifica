@@ -16,7 +16,7 @@ import {
 } from "@tabler/icons-react";
 import { getTechData } from "@/entities/lookup/tech";
 import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
-import { Tooltip } from "@/ds";
+import { Tooltip, buttonClass } from "@/ds";
 import { TechCard } from "@/domains/cards/components/TechCard/TechCard";
 import { PlanetCard } from "@/domains/player/components/PlanetCard";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
@@ -343,7 +343,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
     return createPortal(
       <button
         type="button"
-        className={styles.returnPill}
+        className={buttonClass("primary", "lg", styles.returnPill)}
         onClick={() => setHidden(false)}
       >
         <IconCpu size={16} aria-hidden="true" />
@@ -415,7 +415,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
           </span>
           <button
             type="button"
-            className={styles.ghostBtn}
+            className={buttonClass("default", "sm")}
             onClick={() => setHidden(true)}
           >
             <IconEye size={15} aria-hidden="true" /> Show board
@@ -960,7 +960,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
           {props.onBack ? (
             <button
               type="button"
-              className={styles.ghostBtn}
+              className={buttonClass("default", "lg")}
               disabled={busy}
               onClick={props.onBack}
             >
@@ -970,7 +970,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
           {props.declineLabel && props.onDecline ? (
             <button
               type="button"
-              className={styles.ghostBtn}
+              className={buttonClass("default", "lg")}
               disabled={busy}
               onClick={props.onDecline}
             >
@@ -979,7 +979,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
           ) : null}
           <button
             type="button"
-            className={styles.primaryBtn}
+            className={buttonClass("primary", "lg")}
             disabled={!canResearch}
             onClick={() =>
               selected &&

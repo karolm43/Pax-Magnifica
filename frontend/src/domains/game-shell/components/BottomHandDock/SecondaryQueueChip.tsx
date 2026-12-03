@@ -2,12 +2,13 @@ import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { IconClockPlay, IconX } from "@tabler/icons-react";
-import { Button, Tooltip } from "@/ds";
+import { Button, Tooltip, buttonClass } from "@/ds";
 import { DEFAULT_GAME_ID } from "@/config";
 import { fetchJson } from "@/api/fetchJson";
 import { useGameState } from "@/api/useGameState";
 import { SC_NAMES } from "@/entities/data/strategyCardColors";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
+import hud from "@/shared/ui/hudChrome.module.css";
 import holdStyles from "./HoldControls.module.css";
 import styles from "./BoostsButton.module.css";
 import { ToolHint } from "./ToolHint";
@@ -89,7 +90,7 @@ export function SecondaryQueueChip({ playerId }: { playerId: string }) {
       >
         <button
           type="button"
-          className={holdStyles.toolBtn}
+          className={buttonClass("default", "sm", holdStyles.toolBtn)}
           data-open={open || undefined}
           aria-expanded={open}
           aria-label={`Queue ${card} secondary`}
@@ -102,7 +103,7 @@ export function SecondaryQueueChip({ playerId }: { playerId: string }) {
         </button>
       </Tooltip>
       {open && (
-        <aside className={holdStyles.panel} aria-label={`Queue the ${card} secondary`}>
+        <aside className={`${hud.plate} ${holdStyles.panel}`} aria-label={`Queue the ${card} secondary`}>
           <header className={holdStyles.head}>
             <b>{card} - secondary</b>
             <button type="button" className={holdStyles.close} aria-label="Close" onClick={() => setOpen(false)}>

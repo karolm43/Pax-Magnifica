@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type CSSProperties, type MouseEvent } from "react";
-import { IconPlaylistAdd, IconX } from "@tabler/icons-react";
+import { IconPackage, IconPlaylistAdd, IconX } from "@tabler/icons-react";
 import { useAppStore } from "@/state/appStore";
 import { Unit } from "@/shared/ui/Unit";
 import { getPlanetData } from "@/entities/lookup/planets";
@@ -8,6 +8,7 @@ import type { Tile } from "@/entities/game/types";
 import { DraftGalvanized } from "./DraftGalvanized";
 import { useLegEditor } from "./useLegEditor";
 import { asyncOfBase, pickKey, shipMax, type PickTarget } from "./routeTypes";
+import { buttonClass } from "@/ds";
 import styles from "./MoveUnitPicker.module.css";
 
 /** Pointer travel (screen px) above which a press is a map pan, not a click away. */
@@ -141,12 +142,26 @@ export function MoveUnitPicker({
     transformOrigin: onLeft ? "right center" : "left center",
   };
   const total = leg.shipCount + leg.cargoCount;
+  // Empty cargo space while units that could fill it stay behind: point at them, never load them.
+  const freeSlots = leg.shipCount > 0 ? Math.max(0, leg.cap.total - leg.cap.used) : 0;
+  const isLoadable = ({ target, disabled }: Card) =>
+    freeSlots > 0 &&
+    target.kind === "cargo" &&
+    !disabled &&
+    leg.roomFor(target) > leg.pickedOf(target);
+  const offerCargo = cards.some(isLoadable);
   const hint = route?.ionStormChoice && leg.stormMissing
     ? "Choose the Ion Storm wormhole in the tactical window."
     : (leg.problems[0] ?? (route && route.reason !== "" ? route.reason : null));
 
   return (
     <div className={styles.anchor} style={style}>
+      {offerCargo && (
+        <p className={styles.cargoStrip} role="status">
+          <IconPackage size={16} aria-hidden="true" />
+          {freeSlots} free cargo slot{freeSlots === 1 ? "" : "s"} - load fighters or ground forces?
+        </p>
+      )}
       <div
         ref={setBar}
         className={styles.bar}
@@ -166,13 +181,14 @@ export function MoveUnitPicker({
             faction={draft.faction}
             picked={leg.pickedOf(card.target)}
             max={card.disabled ? 0 : leg.roomFor(card.target)}
+            loadable={isLoadable(card)}
             onChange={(delta) => leg.bump(card.target, delta)}
           />
         ))}
         {route !== null && cards.length > 0 && (
           <button
             type="button"
-            className={styles.add}
+            className={buttonClass("primary", "md", styles.add)}
             disabled={!leg.canStage}
             onClick={leg.stage}
             title={hint ?? "Add these units to the flight plan - nothing moves until you fly it"}
@@ -181,6 +197,7 @@ export function MoveUnitPicker({
             <span>
               {draft.legId ? "Update" : "Add"}
               {total > 0 ? ` ${total}` : ""}
+              {offerCargo && leg.cargoCount === 0 ? ", no cargo" : ""}
             </span>
           </button>
         )}
@@ -209,6 +226,7 @@ function UnitCard({
   faction,
   picked,
   max,
+  loadable,
   onChange,
 }: {
   card: Card;
@@ -216,6 +234,8 @@ function UnitCard({
   faction: string;
   picked: number;
   max: number;
+  /** Would fill free cargo space of the picked ships. */
+  loadable: boolean;
   /** ``delta`` > 0 adds, < 0 removes; ``±Infinity`` = all / none. */
   onChange: (delta: number) => void;
 }) {
@@ -235,7 +255,12 @@ function UnitCard({
     if (!disabled) onChange(event.shiftKey ? Number.NEGATIVE_INFINITY : -1);
   };
   return (
-    <div className={styles.card} data-picked={picked > 0 || undefined} data-disabled={disabled || undefined}>
+    <div
+      className={styles.card}
+      data-picked={picked > 0 || undefined}
+      data-loadable={loadable || undefined}
+      data-disabled={disabled || undefined}
+    >
       <button
         type="button"
         className={styles.cardMain}

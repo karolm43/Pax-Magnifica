@@ -7,6 +7,7 @@ import { baseTypeOf, mergeGalvanized, splitGalvanized } from "@/entities/units/g
 import { Stepper } from "@/shared/ui/Stepper/Stepper";
 import { Unit } from "@/shared/ui/Unit";
 import { cargoKey, fighterCargo, initialPicks, loadProblem, loadUsed } from "./retreatLoad";
+import { buttonClass } from "@/ds";
 import styles from "./BattleOverlay.module.css";
 
 const ASYNC_BY_BASE: Record<string, string> = Object.fromEntries(
@@ -169,7 +170,7 @@ export function RetreatCard({
               <button
                 key={key}
                 type="button"
-                className={pool === key ? styles.retreatBtn : styles.ghost}
+                className={buttonClass("default", "sm")}
                 aria-pressed={pool === key}
                 disabled={busy}
                 onClick={() => setPool(key)}
@@ -191,7 +192,7 @@ export function RetreatCard({
               <button
                 key={`${o.position}:${String(token)}`}
                 type="button"
-                className={styles.retreatBtn}
+                className={buttonClass(options.length === 1 && !options[0].ionStormChoice ? "primary" : "default", "lg")}
                 disabled={busy || problem !== null || (needsPool && pool === null)}
                 onClick={() =>
                   onRetreat(o.position, token, cargo, needsPool ? (pool ?? undefined) : undefined)

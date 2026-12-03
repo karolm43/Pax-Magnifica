@@ -7,27 +7,23 @@ import { useGameData } from "@/state/useGameContext";
 import { DEFAULT_GAME_ID } from "@/config";
 import { lookupUnit } from "@/entities/lookup/units";
 import { pickKey, type DraftPick } from "@/domains/movement/routeTypes";
+import { heldPiecePx } from "@/domains/presence/HeldPieces";
+import { useHeldStore } from "@/domains/presence/heldStore";
+import { canActAs, useNetworkMe } from "@/domains/network/useNetworkMe";
+import { ESCAPE_PRIORITY, useEscapeLayer } from "@/ds";
+import { canActivateNow } from "../../useCanActivateSystem";
+import { useUnitHand } from "../../unitHandStore";
+import type { DragGhost } from "../UnitDragGhost";
 import { isShipUnit } from "../UnitStack/unitType";
 import { baseTypeOf, isCargoUnit, isStructureUnit, movesAsCargo } from "../UnitStack/cargo";
 import {
-  summarizeSelection,
-  type MultiSelection,
-} from "../UnitStack/selectionCapacity";
-
-/** Statek-nosiciel pod kursorem (z atrybutów data-ship-* stosu w DOM) lub null. */
-function shipStackAt(
-  clientX: number,
-  clientY: number,
-): { asyncId: string; faction: string; position: string } | null {
-  const el = document.elementFromPoint(clientX, clientY);
-  const ship = el?.closest<HTMLElement>("[data-ship-async]");
-  if (!ship) return null;
-  const asyncId = ship.getAttribute("data-ship-async");
-  const faction = ship.getAttribute("data-ship-faction");
-  const position = ship.getAttribute("data-ship-pos");
-  if (!asyncId || !faction || !position) return null;
-  return { asyncId, faction, position };
-}
+  canTakeMoreUnits,
+  heldUnits,
+  scoopStack,
+  stackKey,
+  unitStackAt,
+} from "../UnitStack/scoop";
+import type { MultiSelection } from "../UnitStack/selectionCapacity";
 
 /**
  * Drag-and-drop przeciągania jednostek na mapie (God-Mode, bez reguł).
@@ -49,12 +45,21 @@ function shipStackAt(
  * DOM pod kursorem (``elementFromPoint``): kafelek ``id="tile-<pozycja>"``, planeta
  * ``data-search-key="planet:<id>"``, inaczej orbita (``"space"``). Po upuszczeniu na inną
  * strefę: stos >1 → pytanie „ile przenieść" (``beginUnitDrop``), 1 szt. → ruch od razu.
+ *
+ * While the left button is down the player can scoop up more units of the SAME system (Move Ships
+ * step and effect moves): right click +1, Shift + right click as many as fit, or sweeping over a
+ * stack with Ctrl. The hand is then the ordinary Ctrl selection (``multiSelect``), so dropping it
+ * has one code path. Esc puts everything back.
  */
 
 // Ruch (px ekranu) odróżniający przeciąganie od kliknięcia. Spójny z progiem
 // pan-vs-klik w SystemHexTarget (tam 6px) — tu nieco większy, by start dragu był
 // zdecydowany i drobne drgnięcie nie blokowało otwarcia dossier.
-const DRAG_THRESHOLD = 8;
+export const DRAG_THRESHOLD = 8;
+
+/** How to start moving when no system is active yet. */
+export const ACTIVATE_FIRST_NOTICE =
+  "Activate a system first: drag a command token from your tactic pool onto it, or press Activate system.";
 
 /** Dane przeciąganej jednostki (skąd, co, ile, czyja). */
 export type UnitDragData = {
@@ -63,21 +68,6 @@ export type UnitDragData = {
   faction: string;
   asyncId: string;
   count: number;
-  /** URL sprite'a do „ducha" podążającego za kursorem (opcjonalny). */
-  imageUrl?: string | null;
-};
-
-/** Pozycja i dane „ducha" przeciąganej jednostki (render w ``UnitDragGhost``). */
-export type DragGhost = {
-  x: number;
-  y: number;
-  asyncId: string;
-  count: number;
-  imageUrl?: string | null;
-  /** Czy kursor jest nad statkiem-nosicielem (duch pokazuje sygnał „załaduj"). */
-  loading?: boolean;
-  /** Przy przeciąganiu grupy (Ctrl+zaznaczenie): zajęcie/pojemność zaznaczenia. */
-  capacity?: { used: number; total: number };
 };
 
 /** Grupa zaznaczona Ctrl+klikiem, do której należy przeciągana jednostka (lub null). */
@@ -94,6 +84,18 @@ function groupFor(info: UnitDragData): MultiSelection | null {
   return sel;
 }
 
+/** Everything the drag of ``info`` carries: its Ctrl group, or just the whole stack. */
+function carriedBy(info: UnitDragData): MultiSelection {
+  const { fromPosition, fromZone, faction, asyncId, count } = info;
+  return (
+    groupFor(info) ?? {
+      fromPosition,
+      faction,
+      items: { [stackKey({ asyncId, zone: fromZone })]: { asyncId, fromZone, count } },
+    }
+  );
+}
+
 /**
  * Klucz stosu w otwartym ruchu z efektu (``UnitMovesField``) albo null, gdy tego stosu ten
  * ruch nie dotyczy (wtedy przeciąganie działa jak zwykle).
@@ -104,10 +106,32 @@ function effectKeyOf(effect: EffectMove | null, info: UnitDragData): string | nu
   return effect.dests[key] ? key : null;
 }
 
+/** Scale the map is drawn at, read from a node inside it (1 where there is no layout). */
+export function renderedScale(node: HTMLElement): number {
+  const { width } = node.getBoundingClientRect();
+  return width > 0 && node.offsetWidth > 0 ? width / node.offsetWidth : 1;
+}
+
+/** The right button outlived the drag: its context menu must not open on the map. */
+function swallowNextContextMenu() {
+  const controller = new AbortController();
+  const options = { capture: true, signal: controller.signal };
+  window.addEventListener(
+    "contextmenu",
+    (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      controller.abort();
+    },
+    options,
+  );
+  window.addEventListener("pointerdown", () => controller.abort(), options);
+}
+
 type RawZone = { position: string; zone: string; label: string } | null;
 
 /** Surowa strefa pod kursorem (kafelek + planeta/orbita), bez reguł umiejscowienia. */
-function rawZoneAt(clientX: number, clientY: number): RawZone {
+export function rawZoneAt(clientX: number, clientY: number): RawZone {
   const el = document.elementFromPoint(clientX, clientY);
   if (!el) return null;
   const tile = el.closest<HTMLElement>('[id^="tile-"]');
@@ -242,6 +266,11 @@ export function useUnitDrag(data: UnitDragData | null) {
   // listenery czytają świeżą wartość bez przebudowy domknięcia.
   const activeSystemRef = useRef<string | null>(gameState?.activeSystem ?? null);
   activeSystemRef.current = gameState?.activeSystem ?? null;
+  const gameStateRef = useRef(gameState);
+  gameStateRef.current = gameState;
+  const { data: networkMe } = useNetworkMe();
+  const networkMeRef = useRef(networkMe);
+  networkMeRef.current = networkMe;
   const tacticalStepRef = useRef<string | null>(gameState?.tacticalStep ?? null);
   tacticalStepRef.current = gameState?.tacticalStep ?? null;
 
@@ -252,7 +281,7 @@ export function useUnitDrag(data: UnitDragData | null) {
   const loadShipAt = useCallback(
     (clientX: number, clientY: number, info: UnitDragData) => {
       if (activeSystemRef.current === null || !isCargoUnit(info.asyncId)) return null;
-      const ship = shipStackAt(clientX, clientY);
+      const ship = unitStackAt(clientX, clientY);
       if (
         !ship ||
         ship.faction !== info.faction ||
@@ -279,7 +308,14 @@ export function useUnitDrag(data: UnitDragData | null) {
     startX: number;
     startY: number;
     active: boolean; // czy przekroczono próg (realne przeciąganie)
+    scale: number; // map zoom of the grabbed stack
+    /** Stack under the pointer that Ctrl already swept (one scoop per entry). */
+    swept: string | null;
+    /** The right button is down: its context menu must not open on the map. */
+    rightDown: boolean;
   } | null>(null);
+  /** Removes the window listeners of the gesture under way. */
+  const stopListening = useRef<(() => void) | null>(null);
   // Klik po udanym dragu musi być zgaszony (inaczej otworzyłby dossier).
   const justDragged = useRef(false);
   // Sprzątanie natywnych listenerów sprite'a (ustawiane w dragRef).
@@ -290,6 +326,13 @@ export function useUnitDrag(data: UnitDragData | null) {
       const d = drag.current;
       const info = dataRef.current;
       drag.current = null;
+      stopListening.current?.();
+      stopListening.current = null;
+      if (d?.rightDown) swallowNextContextMenu();
+      if (d?.active) {
+        useHeldStore.getState().clearHeld();
+        useUnitHand.getState().setHand(null);
+      }
       setGhost(null);
       setDraggingUnit(false);
       setDragOver(null);
@@ -503,98 +546,213 @@ export function useUnitDrag(data: UnitDragData | null) {
     ],
   );
 
-  // Globalne listenery ruchu/końca dopięte dopiero po starcie gestu (gdy ``drag`` jest
-  // ustawiony). Na window — gest kończy się nawet, gdy kursor zjedzie poza sprite.
-  useEffect(() => {
-    const onMove = (e: PointerEvent) => {
-      const d = drag.current;
-      if (!d) return;
-      const travel = Math.hypot(e.clientX - d.startX, e.clientY - d.startY);
-      if (!d.active && travel < DRAG_THRESHOLD) return;
-      if (!d.active) {
-        d.active = true;
-        setDraggingUnit(true); // chowa tooltip
-        // Globalnie wyłącz zaznaczanie tekstu/grafiki na czas gestu — szarpnięcie
-        // poza sprite nie zaznacza wtedy sąsiednich kafelków „jak w przeglądarce".
-        document.body.classList.add("dragging-unit");
+  /** Scooping works where a group can be moved: the Move Ships step and effect moves. */
+  const canScoop = (info: UnitDragData) =>
+    effectKeyOf(useAppStore.getState().effectMove, info) !== null ||
+    (tacticalStepRef.current === "MOVEMENT" &&
+      activeSystemRef.current !== null &&
+      info.fromPosition !== activeSystemRef.current &&
+      !isStructureUnit(info.asyncId));
+
+  /** Publishes the current hand: ``heldStore`` (what), ``unitHandStore`` (from where, HUD). */
+  const showHand = (info: UnitDragData, scale: number) => {
+    const selection = carriedBy(info);
+    const pieces = heldUnits(selection);
+    useHeldStore.getState().setHeld(info.faction, pieces);
+    useUnitHand.getState().setHand({
+      selection,
+      canTakeMore:
+        canScoop(info) &&
+        canTakeMoreUnits(selection, playersRef.current, useAppStore.getState().effectMove),
+      reach: Math.max(...pieces.map((p) => heldPiecePx(p, scale))) / 2,
+    });
+  };
+
+  /** The press became a drag: the units are in the hand now. */
+  const pickUp = (d: NonNullable<typeof drag.current>, info: UnitDragData) => {
+    d.active = true;
+    setDraggingUnit(true); // chowa tooltip
+    // Globalnie wyłącz zaznaczanie tekstu/grafiki na czas gestu — szarpnięcie
+    // poza sprite nie zaznacza wtedy sąsiednich kafelków „jak w przeglądarce".
+    document.body.classList.add("dragging-unit");
+    showHand(info, d.scale);
+    const { effectMove, setNotice } = useAppStore.getState();
+    if (
+      activeSystemRef.current !== null ||
+      freeDragRef.current ||
+      effectKeyOf(effectMove, info) !== null ||
+      !isShipUnit(info.asyncId)
+    ) {
+      return;
+    }
+    // Own ships, no active system: nothing can move yet - say how to start.
+    const owner = playersRef.current?.find((p) => p.faction === info.faction);
+    if (
+      canActAs(networkMeRef.current, owner?.discordId) &&
+      canActivateNow(owner, gameStateRef.current)
+    ) {
+      setNotice(ACTIVATE_FIRST_NOTICE, "info");
+    }
+  };
+
+  /** Takes units of the stack under the pointer along; ``sweep`` = passing over it with Ctrl. */
+  const scoopAt = (x: number, y: number, all: boolean, sweep: boolean) => {
+    const d = drag.current;
+    const info = dataRef.current;
+    const stack = unitStackAt(x, y);
+    if (!d || !info || !stack || !canScoop(info)) return;
+    const result = scoopStack(
+      carriedBy(info),
+      stack,
+      all,
+      playersRef.current,
+      useAppStore.getState().effectMove,
+    );
+    if ("refusal" in result) {
+      // A sweep crosses many stacks on its way: only a full cargo hold is worth a word.
+      if (!sweep || result.reason === "capacity") useUnitHand.getState().refuse(result.refusal);
+      return;
+    }
+    useAppStore.setState({ multiSelect: result.selection });
+    showHand(info, d.scale);
+  };
+
+  /** Follows the pointer: the hand, the drop target, the ship that would take the cargo. */
+  const track = (x: number, y: number) => {
+    const d = drag.current;
+    const info = dataRef.current;
+    if (!d || !info) return;
+    const { pieces } = useHeldStore.getState();
+    const effect = useAppStore.getState().effectMove;
+    const effectKey = effectKeyOf(effect, info);
+    if (effect && effectKey) {
+      // Ruch z efektu: świecą cele jednostki, kafelek pod kursorem zielony/czerwony.
+      setGhost({ x, y, pieces, scale: d.scale });
+      if (useAppStore.getState().effectMoveDrag !== effectKey) {
+        useAppStore.getState().setEffectMoveDrag(effectKey);
       }
-      e.preventDefault();
-      const info = dataRef.current;
-      const effect = useAppStore.getState().effectMove;
-      const effectKey = info ? effectKeyOf(effect, info) : null;
-      if (info && effect && effectKey) {
-        // Ruch z efektu: duch jednostki + świecą jej cele, kafelek pod kursorem zielony/czerwony.
-        setGhost({
-          x: e.clientX,
-          y: e.clientY,
-          asyncId: info.asyncId,
-          count: info.count,
-          imageUrl: info.imageUrl,
-        });
-        if (useAppStore.getState().effectMoveDrag !== effectKey) {
-          useAppStore.getState().setEffectMoveDrag(effectKey);
-        }
-        const raw = rawZoneAt(e.clientX, e.clientY);
-        setDragOver(
-          raw
-            ? {
-                position: raw.position,
-                zone: "space",
-                valid: effect.dests[effectKey].includes(raw.position),
-              }
-            : null,
-        );
-      } else if (info) {
-        // Czy pod kursorem jest statek-nosiciel do załadunku? (feedback „włóż do statku").
-        const group = groupFor(info);
-        // W trybie grupy nie ma „włóż do statku" — cała grupa jedzie do aktywnego systemu.
-        const loadShip = group ? null : loadShipAt(e.clientX, e.clientY, info);
-        const sum = group
-          ? summarizeSelection(group, playersRef.current)
-          : null;
-        setGhost({
-          x: e.clientX,
-          y: e.clientY,
-          asyncId: info.asyncId,
-          count: sum ? sum.total : info.count,
-          imageUrl: info.imageUrl,
-          loading: loadShip !== null,
-          capacity: sum ? { used: sum.used, total: sum.capacity } : undefined,
-        });
-        setDragLoadTarget(loadShip);
-        // Podświetl kafelek-cel pod kursorem (planszówkowy feedback „tu upuścisz").
-        // Gdy celujemy w statek-nosiciela, NIE pokazujemy zwykłego drop-highlightu
-        // (załadunek ma własny sygnał na statku + duchu).
-        if (loadShip) {
-          setDragOver(null);
-        } else {
-          const target = resolveTarget(
-            info,
-            e.clientX,
-            e.clientY,
-            activeSystemRef.current,
-            freeDragRef.current,
-            group !== null,
-          );
-          setDragOver(
-            target
-              ? { position: target.position, zone: target.zone, valid: target.valid }
-              : null,
-          );
-        }
+      const raw = rawZoneAt(x, y);
+      setDragOver(
+        raw
+          ? {
+              position: raw.position,
+              zone: "space",
+              valid: effect.dests[effectKey].includes(raw.position),
+            }
+          : null,
+      );
+      return;
+    }
+    // Czy pod kursorem jest statek-nosiciel do załadunku? (feedback „włóż do statku").
+    const group = groupFor(info);
+    // W trybie grupy nie ma „włóż do statku" — cała grupa jedzie do aktywnego systemu.
+    const loadShip = group ? null : loadShipAt(x, y, info);
+    setGhost({ x, y, pieces, scale: d.scale, loading: loadShip !== null });
+    setDragLoadTarget(loadShip);
+    // Podświetl kafelek-cel pod kursorem (planszówkowy feedback „tu upuścisz").
+    // Gdy celujemy w statek-nosiciela, NIE pokazujemy zwykłego drop-highlightu
+    // (załadunek ma własny sygnał na statku + duchu).
+    const target = loadShip
+      ? null
+      : resolveTarget(info, x, y, activeSystemRef.current, freeDragRef.current, group !== null);
+    setDragOver(
+      target ? { position: target.position, zone: target.zone, valid: target.valid } : null,
+    );
+  };
+
+  const onPointerMove = (e: PointerEvent) => {
+    const d = drag.current;
+    const info = dataRef.current;
+    if (!d || !info) return;
+    // Left button let go while the right one is still down: no ``pointerup`` comes for that.
+    if (d.active && e.pointerType === "mouse" && (e.buttons & 1) === 0) {
+      endDrag(e.clientX, e.clientY, true);
+      return;
+    }
+    const travel = Math.hypot(e.clientX - d.startX, e.clientY - d.startY);
+    if (!d.active && travel < DRAG_THRESHOLD) return;
+    if (!d.active) pickUp(d, info);
+    e.preventDefault();
+    const under = unitStackAt(e.clientX, e.clientY);
+    const underKey = under ? `${under.position}|${under.faction}|${stackKey(under)}` : null;
+    if (underKey !== d.swept) {
+      d.swept = null;
+      if (underKey && (e.ctrlKey || e.metaKey)) {
+        d.swept = underKey;
+        scoopAt(e.clientX, e.clientY, true, true);
       }
-    };
-    const onUp = (e: PointerEvent) => endDrag(e.clientX, e.clientY, true);
-    const onCancel = () => endDrag(0, 0, false);
-    window.addEventListener("pointermove", onMove, { passive: false });
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onCancel);
-    return () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onCancel);
-    };
-  }, [endDrag, loadShipAt, setDraggingUnit, setDragOver, setDragLoadTarget]);
+    }
+    track(e.clientX, e.clientY);
+  };
+
+  /** Right button during the drag: take units along instead of opening the system window. */
+  const onRightDown = (e: MouseEvent) => {
+    const d = drag.current;
+    const info = dataRef.current;
+    if (e.button !== 2 || !d || !info) return;
+    e.preventDefault();
+    e.stopPropagation();
+    d.rightDown = true;
+    if (!d.active) pickUp(d, info);
+    scoopAt(e.clientX, e.clientY, e.shiftKey, false);
+    track(e.clientX, e.clientY);
+  };
+
+  // The window listeners live only during a gesture (every stack on the map has this hook) and
+  // call the newest closures through this ref. On window: the pointer leaves the sprite at once.
+  const gesture = useRef({ onPointerMove, onRightDown, endDrag });
+  gesture.current = { onPointerMove, onRightDown, endDrag };
+
+  const listen = useCallback(() => {
+    stopListening.current?.();
+    const controller = new AbortController();
+    const { signal } = controller;
+    stopListening.current = () => controller.abort();
+    window.addEventListener("pointermove", (e) => gesture.current.onPointerMove(e), {
+      passive: false,
+      signal,
+    });
+    window.addEventListener(
+      "pointerup",
+      (e) => gesture.current.endDrag(e.clientX, e.clientY, true),
+      { signal },
+    );
+    window.addEventListener("pointercancel", () => gesture.current.endDrag(0, 0, false), {
+      signal,
+    });
+    window.addEventListener("mousedown", (e) => gesture.current.onRightDown(e), {
+      capture: true,
+      signal,
+    });
+    window.addEventListener(
+      "contextmenu",
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (drag.current) drag.current.rightDown = false;
+      },
+      { capture: true, signal },
+    );
+  }, []);
+
+  // Esc: everything goes back where it was, nothing moves.
+  useEscapeLayer(
+    ESCAPE_PRIORITY.transient,
+    () => {
+      endDrag(0, 0, false);
+      useAppStore.getState().clearMultiSelect();
+      justDragged.current = true; // the button is still down: letting it go is not a click
+    },
+    ghost !== null,
+  );
+
+  // The stack can vanish under the hand (a new game state): do not leave the hand behind.
+  useEffect(
+    () => () => {
+      if (drag.current) gesture.current.endDrag(0, 0, false);
+    },
+    [],
+  );
 
   // Callback ref: podpina natywne listenery startu gestu w fazie CAPTURE na sprite'cie.
   // Capture + stopPropagation blokuje dragscroll (pan) ZANIM złapie mousedown.
@@ -607,7 +765,19 @@ export function useUnitDrag(data: UnitDragData | null) {
     if (!node) return;
 
     const start = (clientX: number, clientY: number) => {
-      drag.current = { startX: clientX, startY: clientY, active: false };
+      const info = dataRef.current;
+      if (!info) return;
+      justDragged.current = false;
+      drag.current = {
+        startX: clientX,
+        startY: clientY,
+        active: false,
+        scale: renderedScale(node),
+        // The pointer starts on the grabbed stack: that is not "entering" it.
+        swept: `${info.fromPosition}|${info.faction}|${info.asyncId}|${info.fromZone}`,
+        rightDown: false,
+      };
+      listen();
     };
     const onMouseDown = (e: MouseEvent) => {
       if (e.button !== 0 || !dataRef.current) return;
@@ -633,7 +803,7 @@ export function useUnitDrag(data: UnitDragData | null) {
       node.removeEventListener("touchstart", onTouchStart, { capture: true });
       node.removeEventListener("dragstart", onDragStart);
     };
-  }, []);
+  }, [listen]);
 
   // Gasi klik tuż po udanym przeciąganiu (jednorazowo) — dossier się nie otwiera.
   const ctrlPickUnit = useAppStore((s) => s.ctrlPickUnit);
@@ -667,7 +837,7 @@ export function useUnitDrag(data: UnitDragData | null) {
       }
       const active = activeSystemRef.current;
       if (active === null) {
-        setNotice("Activate a system first to select units for movement.", "info");
+        setNotice(ACTIVATE_FIRST_NOTICE, "info");
         return;
       }
       if (info.fromPosition === active) return; // z aktywnego systemu nie ruszamy

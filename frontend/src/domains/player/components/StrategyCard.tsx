@@ -1,4 +1,4 @@
-import type { CSSProperties, KeyboardEvent } from "react";
+import { useState, type CSSProperties, type KeyboardEvent } from "react";
 import cx from "clsx";
 import { useDisclosure } from "@/hooks/useDisclosure";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
@@ -26,6 +26,8 @@ type Props = {
   size?: "sm" | "md";
   /** Żeton „0” Naalu leży na tej karcie: gracz ma inicjatywę 0 (RULES.md 62.16). */
   zeroToken?: boolean;
+  /** Show the printed card instead of the plate (falls back to the plate without the image). */
+  art?: boolean;
 };
 
 const STRATEGY_CARD_COLORS = new Set<StrategyCardColor>([
@@ -57,8 +59,10 @@ export function StrategyCard({
   isExhausted = false,
   size = "md",
   zeroToken = false,
+  art = false,
 }: Props) {
   const { opened, setOpened, toggle } = useDisclosure(false);
+  const [artFailed, setArtFailed] = useState(false);
   const gameData = useGameData();
   const strategyCard = getStrategyCardByInitiative(
     initiative,
@@ -67,6 +71,7 @@ export function StrategyCard({
   const color = getStrategyCardColor(initiative);
   const isMobile = isMobileDevice();
   const name = strategyCard?.name || SC_NAMES[initiative];
+  const artSrc = art && !artFailed ? strategyCard?.imageURL : undefined;
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
@@ -78,20 +83,26 @@ export function StrategyCard({
       role="button"
       tabIndex={0}
       title={isExhausted ? `${name} (played)` : name}
-      className={cx(classes.plate, size === "sm" && classes.sm)}
+      aria-label={artSrc ? (isExhausted ? `${name} (played)` : name) : undefined}
+      className={cx(artSrc ? classes.art : classes.plate, !artSrc && size === "sm" && classes.sm)}
       data-s={isExhausted ? "played" : undefined}
       {...searchTarget(searchKey("strategy", String(initiative)))}
       style={{ "--scc": `var(--gd-${color})` } as CSSProperties}
       onClick={toggle}
       onKeyDown={handleKeyDown}
     >
-      <span className={classes.disc}>{initiative}</span>
+      {artSrc ? (
+        <img src={artSrc} alt="" onError={() => setArtFailed(true)} />
+      ) : (
+        <span className={classes.disc}>{initiative}</span>
+      )}
       {zeroToken && (
         <StatusInfo status="initiativeZero">
           <span className={classes.zero}>0</span>
         </StatusInfo>
       )}
-      <span className={classes.name}>{name}</span>
+      {!artSrc && <span className={classes.name}>{name}</span>}
+      {artSrc && isExhausted && <span className={classes.played}>Played</span>}
       {tradeGoods > 0 && (
         <span className={classes.tgv}>
           <img src="/tg.png" alt="" />

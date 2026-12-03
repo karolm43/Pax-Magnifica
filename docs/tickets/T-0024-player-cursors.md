@@ -1,7 +1,7 @@
 ---
 id: T-0024
 title: See the other players' hands over the board
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-02
@@ -69,3 +69,14 @@ npx vitest --run src/domains/presence src/domains/network src/domains/settings s
 ## Out of scope
 
 - The backend, pointers outside the map tab, drawing or pinging on the board, hands for bots.
+
+## Result
+
+- New in `domains/presence/`: `boardPoint.ts`, `presenceStore.ts`, `usePresenceSender.ts`, `PlayerHands.tsx` + css,
+  three test files. Changed: `useBackendPush.ts`, `MapRenderLayer.tsx`, `SettingsModal.tsx`, `appStore.ts`.
+- QA: `tsc`, `eslint` clean; vitest for the ticket's folders and `src/styles` 41 files / 223 tests passed. Two
+  browsers with zoom 0.4 and 0.75 and a rotated board: same spot on tiles 000, 101 and 301, dragged ships and the
+  token visible, about 19 messages a second, no map commits, no `web-data` requests.
+- Decided: units of another faction dragged in God-Mode are not shown to the others (the message has no owner
+  field; God-Mode is not normal play).
+- Skipped: five hands at once, reconnect and reduced motion by hand (unit tests only). E2E scenario: T-0030.

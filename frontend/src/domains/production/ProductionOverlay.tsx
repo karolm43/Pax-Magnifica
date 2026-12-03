@@ -2,7 +2,7 @@ import { CommoditiesSwitch } from "@/domains/offers/CommoditiesSwitch";
 import { AutoButton } from "@/shared/ui/AutoButton/AutoButton";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { FullscreenWindow } from "@/ds";
+import { FullscreenWindow, buttonClass } from "@/ds";
 import { useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -397,7 +397,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
           )}
           <button
             type="button"
-            className={styles.ghostBtn}
+            className={buttonClass("default", "sm")}
             onClick={() => setHidden(true)}
             title="Hide the window and look at the map"
           >
@@ -751,7 +751,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
         <div className={styles.dockActions}>
           <button
             type="button"
-            className={styles.ghostBtn}
+            className={buttonClass("default", "lg")}
             disabled={cart.length === 0 || busy}
             onClick={() => {
               setCart([]);
@@ -781,7 +781,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
           )}
           <button
             type="button"
-            className={styles.primaryBtn}
+            className={buttonClass("primary", "lg")}
             disabled={!canProduce}
             onClick={() => void submit()}
           >
@@ -791,7 +791,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
           {grant || view.standalone ? (
             <button
               type="button"
-              className={styles.ghostBtn}
+              className={buttonClass(queued > 0 ? "default" : "primary", "lg")}
               disabled={busy || queued > 0}
               title={
                 queued > 0
@@ -813,7 +813,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
           ) : (
             <button
               type="button"
-              className={styles.ghostBtn}
+              className={buttonClass(queued > 0 ? "default" : "primary", "lg")}
               disabled={busy || queued > 0}
               title={queued > 0 ? "Produce or clear the order first" : "Finish the tactical action"}
               onClick={() => void run(tacticalNextStep)}
@@ -873,7 +873,7 @@ export function ProductionOverlay() {
     return createPortal(
       <button
         type="button"
-        className={styles.returnPill}
+        className={buttonClass("primary", "lg", styles.returnPill)}
         onClick={() => setHidden(false)}
       >
         <IconBuildingFactory2 size={16} aria-hidden="true" />

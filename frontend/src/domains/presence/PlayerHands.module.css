@@ -1,0 +1,91 @@
+/* Above everything drawn on the board, below the route box (9100) and every window. */
+.layer {
+  position: absolute;
+  inset: 0;
+  z-index: 9080;
+  pointer-events: none;
+}
+
+/* A point on the unscaled board; ``PlayerHands`` writes its transform and shows it once placed. */
+.anchor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  visibility: hidden;
+  will-change: transform;
+}
+
+/* Takes the map zoom back: a hand has the same size on every screen. */
+.hand {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  transform: scale(var(--hand-scale, 1));
+  transform-origin: 0 0;
+  transition: opacity 160ms var(--ds-ease-out);
+}
+
+.hand[data-idle] {
+  opacity: 0;
+  transition-duration: 600ms;
+}
+
+/* The pieces are centred on the pointer, as in the owner's own view. */
+.pieces {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+
+/* The tip of the middle finger is the pointer. */
+.palm {
+  position: absolute;
+  top: -3px;
+  left: -21px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 40px;
+}
+
+/* A closed hand grips the pieces from below and leaves them visible. */
+.palm[data-holding] {
+  top: 8px;
+}
+
+.icon {
+  flex: none;
+  overflow: visible;
+  color: #fff;
+  fill: var(--hand-color);
+  stroke-width: 1.4;
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 3px 4px rgba(0, 0, 0, 0.6));
+}
+
+.name {
+  max-width: 140px;
+  margin-top: 2px;
+  padding: 2px 8px;
+  overflow: hidden;
+  font-family: var(--ds-label-font, sans-serif);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--hand-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--hand-color);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 999px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hand,
+  .hand[data-idle] {
+    transition: none;
+  }
+}

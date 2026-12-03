@@ -1,0 +1,26 @@
+.pool[data-draggable] {
+  cursor: grab;
+  user-select: none;
+}
+
+.topToken {
+  transition:
+    transform var(--ds-dur-fast) var(--ds-ease-out),
+    filter var(--ds-dur-fast) var(--ds-ease-out);
+}
+
+/* The top token rises to the hand. */
+.pool[data-draggable]:hover .topToken {
+  transform: translateY(-10px);
+  filter: drop-shadow(0 12px 8px rgba(0, 0, 0, 0.7)) brightness(1.15);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topToken {
+    transition: none;
+  }
+
+  .pool[data-draggable]:hover .topToken {
+    transform: none;
+  }
+}

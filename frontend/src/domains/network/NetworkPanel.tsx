@@ -151,7 +151,7 @@ function InvitesModal({ opened, onClose }: { opened: boolean; onClose: () => voi
                     </Text>
                   </Stack>
                   <Group gap="xs" wrap="nowrap">
-                    <Button size="compact-sm" onClick={() => void copy(seat)}>
+                    <Button variant="default" size="compact-sm" onClick={() => void copy(seat)}>
                       {copied === seat.player_id ? "Copied" : "Copy link"}
                     </Button>
                     <Button

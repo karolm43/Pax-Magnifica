@@ -10,6 +10,7 @@ import type { BattleEffect } from "@/api/useBoardEditor";
 import {
   playBattleSound,
   } from "./battleSound";
+import type { FlightDirector } from "./flightDirector";
 import styles from "./BattleOverlay.module.css";
 
 /** Okręt strzelający z Assault Cannon: największy z floty właściciela. */
@@ -40,10 +41,12 @@ type CannonShot = {
 export function AssaultCannonLayer({
   effects,
   fieldRef,
+  flight,
   attacker,
   nameOf,
   unitName,
 }: {
+  flight: FlightDirector | null;
   effects: BattleEffect[];
   fieldRef: RefObject<HTMLDivElement | null>;
   attacker: string;
@@ -79,7 +82,10 @@ export function AssaultCannonLayer({
       const field = fieldRef.current;
       if (!field) return;
       const box = field.getBoundingClientRect();
-      const center = (el: Element) => {
+      const center = (el: Element, ms: number) => {
+        // Ships on patrol: aim at the place where they are when the cannon fires.
+        const planned = flight?.locate(el, ms);
+        if (planned) return planned;
         const r = el.getBoundingClientRect();
         return { x: r.left - box.left + r.width / 2, y: r.top - box.top + r.height / 2 };
       };
@@ -100,8 +106,8 @@ export function AssaultCannonLayer({
           field.querySelector(`[data-formation="${to}"]`);
         const delayMs = k * CANNON_GAP_MS;
         if (gun && target) {
-          const a = center(gun);
-          const b = center(target);
+          const a = center(gun, delayMs + CANNON_CHARGE_MS);
+          const b = center(target, delayMs + CANNON_CHARGE_MS + 120);
           shots.push({
             id: `${id}-${k}`,
             x1: a.x,
@@ -139,7 +145,7 @@ export function AssaultCannonLayer({
       window.clearTimeout(measure);
       window.clearTimeout(clear);
     };
-  }, [length, attacker, fieldRef]);
+  }, [length, attacker, fieldRef, flight]);
 
   if (!run) return null;
   return (

@@ -9,6 +9,8 @@ import { useGameData } from "@/state/useGameContext";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { PlayerTag } from "@/shared/ui/PlayerTag/PlayerTag";
 import { playerName, playerRgb } from "@/domains/strategy/PlayerChip";
+import { buttonClass } from "@/ds";
+import hud from "@/shared/ui/hudChrome.module.css";
 import styles from "./ChatPanel.module.css";
 
 /*
@@ -156,7 +158,7 @@ export function ChatPanel() {
 
   return createPortal(
     <section
-      className={styles.panel}
+      className={`${hud.plate} ${styles.panel}`}
       aria-label="Chat"
       ref={drag.ref}
       style={drag.style}
@@ -164,14 +166,14 @@ export function ChatPanel() {
       data-dragging={drag.isDragging || undefined}
     >
       <header
-        className={styles.head}
+        className={`${hud.plateHead} ${styles.head}`}
         data-grab
         onPointerDown={drag.onHandlePointerDown}
         onDoubleClick={drag.reset}
         title="Drag to move · double-click resets position"
       >
         <IconMessageCircle size={15} aria-hidden="true" />
-        <span className={styles.title}>Chat</span>
+        <span className={`${hud.plateTitle} ${styles.title}`}>Chat</span>
         <button
           type="button"
           className={styles.close}
@@ -241,7 +243,7 @@ export function ChatPanel() {
             />
             <button
               type="button"
-              className={styles.send}
+              className={buttonClass("primary", "sm", styles.send)}
               disabled={busy || !text.trim()}
               onClick={send}
               aria-label="Send"

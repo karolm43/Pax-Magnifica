@@ -13,6 +13,11 @@ import { useEffect } from "react";
 import { useQueryClient, type Query } from "@tanstack/react-query";
 import { backendSocketUrl } from "@/api/actorIdentity";
 import { getLastLocalRefreshAt, setPushStatus as setStatus } from "@/api/pushStatus";
+import {
+  isPresenceMessage,
+  receivePresence,
+  setPresenceSocket,
+} from "@/domains/presence/presenceStore";
 
 const DEBOUNCE_MS = 25;
 const RECONNECT_MS = 2000;
@@ -42,6 +47,11 @@ export function useBackendPush(enabled: boolean): void {
     let batchStartAt = 0;
 
     const refresh = (event: MessageEvent) => {
+      // Hands over the board (RULES.md 44.8) come many times a second and are not game state.
+      if (isPresenceMessage(event.data)) {
+        receivePresence(event.data);
+        return;
+      }
       // Chat (RULES.md 47.6) does not change game state: refresh only the chat log.
       if (typeof event.data === "string" && event.data.startsWith('{"type":"chat"')) {
         void queryClient.invalidateQueries({ queryKey: ["chat"] });
@@ -70,6 +80,7 @@ export function useBackendPush(enabled: boolean): void {
       socket = current;
       current.onopen = () => {
         setStatus("open");
+        setPresenceSocket(current);
         // Anything that changed while we were disconnected.
         void queryClient.invalidateQueries({ refetchType: "active" });
       };
@@ -77,6 +88,7 @@ export function useBackendPush(enabled: boolean): void {
       current.onclose = () => {
         if (closed) return;
         setStatus("closed");
+        setPresenceSocket(null);
         reconnectTimer = setTimeout(connect, RECONNECT_MS);
       };
     };
@@ -86,6 +98,7 @@ export function useBackendPush(enabled: boolean): void {
       closed = true;
       clearTimeout(refreshTimer);
       clearTimeout(reconnectTimer);
+      setPresenceSocket(null);
       socket?.close();
       setStatus("off");
     };

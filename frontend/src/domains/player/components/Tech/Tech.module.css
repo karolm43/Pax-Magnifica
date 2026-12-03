@@ -135,3 +135,69 @@
 .tech[data-s="locked"] > span:first-child {
   filter: grayscale(0.7) brightness(0.7);
 }
+
+/* Card face (`card`): the same module, tall enough for the prerequisites and the text. */
+.tech.card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: center;
+  gap: 4px 6px;
+  height: auto;
+  min-height: 76px;
+  padding: 7px 9px 8px 12px;
+  font-size: 13px;
+  white-space: normal;
+  border-color: rgba(var(--k), 0.3);
+  border-radius: 3px;
+  background:
+    linear-gradient(315deg, rgba(var(--k), 0.4) 0 6px, transparent 6.5px),
+    linear-gradient(180deg, rgba(var(--k), 0.2), rgba(var(--k), 0.05) 34px),
+    var(--ds-field);
+  box-shadow: 0 3px 8px rgb(0 0 0 / 0.5);
+}
+
+.tech.card:hover {
+  border-color: rgba(var(--k), 0.6);
+}
+
+.tech.card::after {
+  bottom: auto;
+  height: 28px;
+}
+
+.prereqs {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: 1px;
+}
+
+.prereqs img {
+  width: 13px;
+  height: 13px;
+}
+
+.text {
+  grid-column: 1 / -1;
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--ds-ink);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.tech.card[data-s="exhausted"] {
+  background:
+    repeating-linear-gradient(135deg, transparent 0 5px, rgb(0 0 0 / 0.35) 5px 9px),
+    var(--ds-field);
+  border-color: rgba(var(--k), 0.18);
+}
+
+.tech.card[data-s="exhausted"] .text,
+.tech.card[data-s="exhausted"] .prereqs {
+  opacity: 0.6;
+}

@@ -1,7 +1,7 @@
 ---
 id: T-0023
 title: Fill the battle stage and always say what the battle waits for
-status: in-progress
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-02
@@ -61,3 +61,15 @@ npx vitest --run src/domains/battle src/domains/dice
 
 - Combat rules and the backend, `frontend/src/domains/dice/**` internals, the invasion overlay,
   shared button styles (T-0025), sounds.
+
+## Result
+
+- New in `domains/battle/`: `formationLayout.ts` (largest scale that fits, 1 to 30+ units), `battleStatus.ts` and
+  `BattleStatusLine.tsx` (what happens now or who the battle waits for, progress line), two test files.
+- Changed: `BattleCenter`, `BattleFleet`, `BattleOverlay` (tsx and css), `BattleSummary`, `battleFormation.test.ts`.
+- The empty column was the engine step `TRIGGERS`, which the window did not know.
+- QA: `tsc`, `eslint src/domains/battle` clean; vitest battle, dice and styles 21 files / 107 tests passed. Space and
+  ground combat played through on an isolated server at 1366 and 1920 px: barrage, dice, sustain, losses, retreat,
+  result.
+- Moved to T-0025: the Decisions panel over the right fleet, the `TRIGGERS` type, drift under reduced motion.
+- Skipped: signature effects in a live battle (unit tests only); `npm run build` and E2E (run with T-0025 / T-0030).

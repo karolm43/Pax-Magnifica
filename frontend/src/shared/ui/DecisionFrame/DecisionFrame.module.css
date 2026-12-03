@@ -3,7 +3,7 @@
   display: grid;
   gap: 6px;
   padding: 10px 12px;
-  border-radius: 14px;
+  border-radius: var(--ds-radius-lg);
   border: 1px solid var(--ds-edge-accent);
   background: var(--ds-deck);
   color: var(--ds-ink-hi);
@@ -197,55 +197,8 @@
   gap: 6px 8px;
   margin: 0 -12px -10px;
   padding: 6px 12px 10px;
-  border-radius: 0 0 14px 14px;
+  border-radius: 0 0 var(--ds-radius-lg) var(--ds-radius-lg);
   background: linear-gradient(to bottom, transparent, var(--ds-deck) 8px);
-}
-
-.skip,
-.use {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 32px;
-  max-width: 100%;
-  padding: 6px 14px;
-  font-family: inherit;
-  line-height: 1.2;
-  white-space: nowrap;
-  font-size: 13px;
-  font-weight: 700;
-  border-radius: 8px;
-  border: 1px solid var(--ds-h22);
-  cursor: pointer;
-}
-
-/* Cancel / Skip is a ghost button: it must never look like one of the options above it. */
-.skip {
-  color: var(--ds-ink);
-  border-color: transparent;
-  background: transparent;
-}
-
-.skip:hover:not(:disabled) {
-  color: var(--ds-ink-hi);
-  border-color: var(--ds-h22);
-}
-
-.use:hover:not(:disabled) {
-  filter: brightness(1.12);
-}
-
-/* A long primary label ("Play <long card name>") wraps cleanly inside the button
-   rather than pushing it past the box edge; the Enter hint stays on one line. */
-.use {
-  flex: 0 1 auto;
-  min-width: 0;
-  white-space: normal;
-  text-align: center;
-  color: #fff;
-  border-color: var(--ds-edge-accent);
-  background: var(--ds-accent, #2563eb);
 }
 
 /* „Never ask” (RULES.md 54.12): cichy przycisk tekstowy obok „Skip”. */
@@ -266,35 +219,14 @@
   color: var(--ds-ink-hi);
 }
 
-.never:disabled,
-.skip:disabled {
+.never:disabled {
   opacity: 0.6;
-  cursor: not-allowed;
-}
-
-/* Inactive primary: muted fill, readable label - never a faded-out blue block. */
-.use:disabled {
-  color: var(--ds-ink);
-  border-color: var(--ds-h22);
-  background: color-mix(in oklab, var(--ds-accent, #2563eb) 18%, var(--ds-field));
   cursor: not-allowed;
 }
 
 .useLabel {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.skip kbd,
-.use kbd {
-  flex: none;
-  padding: 0 4px;
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.14);
-  opacity: 0.8;
 }
 
 /* Okno reakcji karty z ręki (RULES.md 54.8): mija z następnym krokiem gry, więc rama woła
@@ -315,12 +247,6 @@
 .frame[data-tone="window"] .icon,
 .frame[data-tone="window"] .kind {
   color: rgb(250, 204, 21);
-}
-
-.frame[data-tone="window"] .use {
-  color: #1a1405;
-  border-color: rgb(250, 204, 21);
-  background: rgb(250, 204, 21);
 }
 
 /* Okno, które właśnie minęło: przygaszone - gra z niego wyszła. */
@@ -374,4 +300,20 @@
   .frame[data-tone="window"][data-collapsed] {
     animation: none;
   }
+}
+
+.useWide {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.actions kbd {
+  flex: none;
+  padding: 0 4px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 3px;
+  background: color-mix(in oklab, currentColor 16%, transparent);
+  opacity: 0.8;
 }

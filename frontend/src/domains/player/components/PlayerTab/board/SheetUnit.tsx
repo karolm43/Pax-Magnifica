@@ -1,5 +1,5 @@
-import type { KeyboardEvent } from "react";
 import cx from "clsx";
+import { Tooltip } from "@/ds";
 import { useDisclosure } from "@/hooks/useDisclosure";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
 import { Unit } from "@/shared/ui/Unit";
@@ -29,8 +29,9 @@ import styles from "./SheetUnit.module.css";
 /*
  * One unit box of the faction sheet (also the flagship and the mech slot): printed name,
  * silhouette in the player's colour, ability, keywords, stat bar and UPGRADE strip, plus the
- * live deployed / cap count and, under the silhouette, what the player could produce right now.
- * Click = the same unit card as everywhere else (`UnitDetails`).
+ * live deployed / cap count and, under the silhouette, a small chip with how many the player
+ * could build right now (why: on hover, focus or tap). The whole box is one button that opens the
+ * same unit card as everywhere else (`UnitDetails`); the chip lies on top of it.
  */
 
 export function StatBar({ stats }: { stats: StatBox[] }) {
@@ -90,14 +91,20 @@ function LockedWarSun({ player, className }: { player: PlayerData; className?: s
   return (
     <article className={cx(styles.box, styles.unavailable, className)} aria-label="War Sun">
       <div className={styles.body}>
-        <h4 className={styles.name}>War Sun</h4>
-        <Silhouette asyncId="ws" player={player} />
-        <p className={styles.locked}>
-          Requires War Sun technology{" "}
-          <span className={styles.inlineIcons} title={prerequisiteText(requirements)}>
-            <Prerequisites requirements={requirements} />
-          </span>
-        </p>
+        <header className={styles.head}>
+          <h4 className={styles.name}>War Sun</h4>
+        </header>
+        <div className={styles.middle}>
+          <div className={styles.figure}>
+            <Silhouette asyncId="ws" player={player} />
+          </div>
+          <p className={styles.locked}>
+            Requires War Sun technology{" "}
+            <span className={styles.inlineIcons} title={prerequisiteText(requirements)}>
+              <Prerequisites requirements={requirements} />
+            </span>
+          </p>
+        </div>
       </div>
     </article>
   );
@@ -114,13 +121,31 @@ type Props = {
   className?: string;
 };
 
-/** The production line under the silhouette. */
-function TipLine({ tip }: { tip: ProductionTip }) {
+/** How many of this unit could be built now; the limit and the numbers behind it on demand. */
+function BuildChip({ tip }: { tip: ProductionTip }) {
   return (
-    <p className={styles.tip} data-tone={tip.tone} title={tip.detail}>
-      <b>{tip.title}</b>
-      <span>{tip.reason}</span>
-    </p>
+    <Tooltip
+      multiline
+      maw={300}
+      openDelay={120}
+      events={{ hover: true, focus: true, touch: true }}
+      label={
+        <span className={styles.tipCard}>
+          <b>{tip.title}</b>
+          <span>{tip.reason}</span>
+          <small>{tip.detail}</small>
+        </span>
+      }
+    >
+      <button
+        type="button"
+        className={styles.chip}
+        data-tone={tip.tone}
+        aria-label={`${tip.title}: ${tip.reason}`}
+      >
+        {tip.chip}
+      </button>
+    </Tooltip>
   );
 }
 
@@ -148,85 +173,73 @@ export function SheetUnit({ asyncId, player, variant = "unit", subtitle, tip, cl
     cap !== undefined ? `${deployed} of ${cap} deployed` : `${deployed} deployed`;
   const factionMark = modifiers.upgradeFactions[0] ?? unit.faction;
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    event.preventDefault();
-    toggle();
-  };
+  const hint = [
+    cap !== undefined ? `${count} ? ${cap - deployed} in reinforcements` : count,
+    strip && (strip.researched ? `Upgraded: ${strip.techName}` : `Upgrade ${strip.techName}: ${prerequisiteText(strip.requirements)}`),
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   return (
     <div className={cx(styles.slot, className)}>
-      <SmoothPopover opened={opened} onChange={setOpened}>
-        <SmoothPopover.Target>
-          <div
-            role="button"
-            tabIndex={0}
-            className={styles.box}
-            data-variant={variant}
-            data-upgraded={upgraded || undefined}
-            aria-label={`${unit.name}, ${count}`}
-            aria-expanded={opened}
-            onClick={toggle}
-            onKeyDown={onKeyDown}
-          >
-            <div className={styles.body}>
-              <header className={styles.head}>
-                {factionMark ? (
-                  <CircularFactionIcon faction={factionMark} size={18} />
-                ) : null}
-                <span>
-                  <h4 className={styles.name}>{unit.name}</h4>
-                  {(subtitle ?? unit.subtitle) && (
-                    <small className={styles.subtitle}>{subtitle ?? unit.subtitle}</small>
-                  )}
-                </span>
-              </header>
+      <article
+        className={styles.box}
+        data-variant={variant}
+        data-upgraded={upgraded || undefined}
+        aria-label={unit.name}
+      >
+        <SmoothPopover opened={opened} onChange={setOpened}>
+          <SmoothPopover.Target>
+            <button
+              type="button"
+              className={styles.hit}
+              aria-label={`${unit.name}, ${count}`}
+              aria-expanded={opened}
+              title={hint}
+              onClick={toggle}
+            />
+          </SmoothPopover.Target>
+          <SmoothPopover.Dropdown p={0}>
+            <UnitDetails unitId={unit.id} color={player.color} />
+          </SmoothPopover.Dropdown>
+        </SmoothPopover>
+        <div className={styles.body}>
+          <header className={styles.head}>
+            {factionMark ? <CircularFactionIcon faction={factionMark} size={18} /> : null}
+            <span className={styles.title}>
+              <h4 className={styles.name}>{unit.name}</h4>
+              {(subtitle ?? unit.subtitle) && (
+                <small className={styles.subtitle}>{subtitle ?? unit.subtitle}</small>
+              )}
+            </span>
+            <span className={styles.count} data-empty={deployed === cap || undefined}>
+              <b>{deployed}</b>
+              {cap !== undefined ? `/${cap}` : null}
+            </span>
+          </header>
+          <div className={styles.middle}>
+            <div className={styles.figure}>
               <Silhouette asyncId={asyncId} player={player} faction={unit.faction} />
-              {tip && <TipLine tip={tip} />}
-              <RulesText text={unit.ability} />
-              <div className={styles.foot}>
-                {keywords.length > 0 && (
-                  <ul className={styles.keywords}>
-                    {keywords.map((keyword) => (
-                      <li key={keyword}>{keyword}</li>
-                    ))}
-                  </ul>
-                )}
-                <StatBar stats={statBoxes(unit, modifiers)} />
-              </div>
-              <span
-                className={styles.count}
-                data-empty={deployed === cap || undefined}
-                title={
-                  cap !== undefined
-                    ? `${count} · ${cap - deployed} in reinforcements`
-                    : count
-                }
-              >
-                <b>{deployed}</b>
-                {cap !== undefined ? `/${cap}` : null}
-              </span>
+              {tip && <BuildChip tip={tip} />}
             </div>
-            {strip && (
-              <span
-                className={styles.upgrade}
-                data-researched={strip.researched || undefined}
-                title={
-                  strip.researched
-                    ? `Upgraded: ${strip.techName}`
-                    : `Upgrade ${strip.techName}: ${prerequisiteText(strip.requirements)}`
-                }
-              >
-                <span>{strip.researched ? "Upgraded" : "Upgrade"}</span>
-                <Prerequisites requirements={strip.requirements} />
-              </span>
+            {keywords.length > 0 && (
+              <ul className={styles.keywords}>
+                {keywords.map((keyword) => (
+                  <li key={keyword}>{keyword}</li>
+                ))}
+              </ul>
             )}
+            <RulesText text={unit.ability} />
           </div>
-        </SmoothPopover.Target>
-        <SmoothPopover.Dropdown p={0}>
-          <UnitDetails unitId={unit.id} color={player.color} />
-        </SmoothPopover.Dropdown>
-      </SmoothPopover>
+          <StatBar stats={statBoxes(unit, modifiers)} />
+        </div>
+        {strip && (
+          <span className={styles.upgrade} data-researched={strip.researched || undefined}>
+            <span>{strip.researched ? "Upgraded" : "Upgrade"}</span>
+            <Prerequisites requirements={strip.requirements} />
+          </span>
+        )}
+      </article>
       {stasis > 0 && (
         <div className={styles.stasis}>
           <StasisInfantryCard reviveCount={stasis} color={player.color} />

@@ -1,5 +1,5 @@
 import { AutoButton } from "@/shared/ui/AutoButton/AutoButton";
-import type { CSSProperties } from "react";
+import { useEffect, type CSSProperties } from "react";
 import {
   ExtraDicePicker,
   type ExtraDiceGroup,
@@ -25,38 +25,13 @@ import type {
 import { HoldRollButton, type HoldState } from "@/domains/dice/HoldRollButton";
 import { BattleRelicTools } from "./BattleRelicTools";
 import { BattleSummary } from "./BattleSummary";
+import { BattleStatusLine, BattleTrack } from "./BattleStatusLine";
+import type { BattleStatus } from "./battleStatus";
 import { RetreatCard, type RetreatCargoPick } from "./RetreatCard";
 import { getPlanetData } from "@/entities/lookup/planets";
+import { buttonClass } from "@/ds";
+import { useBattleDecisionSlot } from "./battleDecisionSlot";
 import styles from "./BattleOverlay.module.css";
-
-type Step = NonNullable<BattleView["step"]>;
-
-function steps(view: BattleView): { key: Step; label: string }[] {
-  const list: { key: Step; label: string }[] = [];
-  if (view.kind === "space" && view.round === 1 && hasAfbHistoryOrStep(view)) {
-    list.push({ key: "AFB", label: "Barrage" });
-  }
-  // Walka kosmiczna: Announce Retreats przed rzutami i Retreat po stratach (RULES.md 39.5).
-  if (view.kind === "space") list.push({ key: "ANNOUNCE", label: "Retreat?" });
-  list.push(
-    { key: "ROLL", label: "Roll" },
-    { key: "ASSIGN", label: "Assign hits" },
-  );
-  if (
-    view.kind === "space" &&
-    (view.retreating.length > 0 || view.step === "RETREAT")
-  ) {
-    list.push({ key: "RETREAT", label: "Retreat" });
-  }
-  return list;
-}
-
-function hasAfbHistoryOrStep(view: BattleView): boolean {
-  return (
-    view.step === "AFB" ||
-    view.log.some((e) => e.phase === "AFB" && e.round === 1)
-  );
-}
 
 function DiceGroup({ rolls }: { rolls: BattleRoll[] }) {
   if (rolls.length === 0) return <span className={styles.noDice}>No dice</span>;
@@ -136,13 +111,13 @@ function RollSide({
           disabled={busy}
           onFire={onRoll}
           onHold={onHold}
-          className={styles.primary}
+          className={buttonClass("primary", "lg", styles.mainBtn)}
           hint={false}
         >
           <IconBolt size={17} aria-hidden="true" /> Roll
         </HoldRollButton>
       ) : (
-        <span className={styles.rollWaiting}>Waiting for {name} to roll…</span>
+        <span className={styles.rollWaiting}>Not rolled yet</span>
       )}
     </section>
   );
@@ -233,11 +208,13 @@ function pickHint(note: PickNote): string {
 }
 
 /**
- * Środek pola bitwy: tor kroków, główna akcja bieżącego kroku, przypisanie strat
- * (licznik + Auto/Clear/Confirm), ostatnia salwa oraz ekran wyniku.
+ * Środek pola bitwy: tor kroków, zdanie „co się dzieje / na kogo czekamy” (`battleStatus`, nigdy
+ * puste), główna akcja bieżącego kroku, przypisanie strat (licznik + Auto/Clear/Confirm), ostatnia
+ * salwa oraz ekran wyniku.
  */
 export function BattleCenter({
   view,
+  status,
   nameOf,
   colorOf,
   busy,
@@ -277,6 +254,8 @@ export function BattleCenter({
   /** Trwa pauza ochronna (RULES.md 54.10): etykieta okna, w którym gracze mogą reagować. */
   reactionLabel?: string | null;
   view: BattleView;
+  /** What happens now or who everyone waits for; null = the result plate says it. */
+  status: BattleStatus | null;
   nameOf: (key: string) => string;
   /** Alias koloru strony (ikony jednostek w podsumowaniu). */
   colorOf: (key: string) => string;
@@ -319,16 +298,19 @@ export function BattleCenter({
   ) => void;
   systemLabel: (position: string) => string;
 }) {
+  const setDecisionNode = useBattleDecisionSlot((s) => s.setNode);
+  const setHandledDecisions = useBattleDecisionSlot((s) => s.setHandled);
+  // The notes drawn below with their own buttons: the panel leaves these decisions to them.
+  const handled = view.resolving
+    ? ""
+    : pickNotes.filter((n) => n.mode !== "waiting").map((n) => n.key).join("|");
+  useEffect(() => {
+    setHandledDecisions(handled ? handled.split("|") : []);
+  }, [handled, setHandledDecisions]);
   const attacker = view.attacker?.faction ?? "";
   const defender = view.defender?.faction ?? "";
   // Salwa jeszcze leci: żadnych akcji kolejnego kroku (nie zdradzają wyniku przed kośćmi).
   const step = view.resolving ? null : view.step;
-  // Tor kroków w trakcie salwy: wciąż krok, który ją wywołał (AFB albo rzut rundy).
-  const trackStep: Step | null = view.resolving
-    ? view.log[view.log.length - 1]?.phase === "AFB"
-      ? "AFB"
-      : "ROLL"
-    : view.step;
   // Taca kości: ostatnia SALWA (wpis odwrotu nie ma rzutów).
   const last =
     [...view.log].reverse().find((e) => e.phase !== "RETREAT") ?? null;
@@ -354,15 +336,11 @@ export function BattleCenter({
         <b>Round {view.round}</b>
       </div>
 
-      {view.step !== "DONE" && (
-        <ol className={styles.track} aria-label="Combat steps">
-          {steps(view).map((s) => (
-            <li key={s.key} data-now={s.key === trackStep || undefined}>
-              {s.label}
-            </li>
-          ))}
-        </ol>
-      )}
+      {(view.step !== "DONE" || view.resolving) && <BattleTrack view={view} />}
+      {status && <BattleStatusLine status={status} />}
+
+      {/* Decisions of the players (DecisionCenter) are docked here, clear of both fleets. */}
+      <div ref={setDecisionNode} className={styles.decisionSlot} />
 
       {view.nebula && (
         <p className={styles.notice}>
@@ -372,15 +350,6 @@ export function BattleCenter({
 
       {!view.resolving && (
         <BattleRelicTools view={view} nameOf={nameOf} busy={busy} canDecide={canDecide} />
-      )}
-
-      {view.resolving && (
-        <div className={styles.actionCard} data-resolving>
-          <p className={styles.resolving}>
-            <IconDice5 size={17} aria-hidden="true" />
-            {rolling ? "Dice are rolling…" : "Volley in flight…"}
-          </p>
-        </div>
       )}
 
       {!view.resolving &&
@@ -410,18 +379,18 @@ export function BattleCenter({
             {note.mode !== "waiting" && (
               <div className={styles.assignBtns}>
                 {note.onSkip && (
-                  <button type="button" className={styles.ghost} disabled={busy} onClick={note.onSkip}>
+                  <button type="button" className={buttonClass("default", "lg")} disabled={busy} onClick={note.onSkip}>
                     Skip
                   </button>
                 )}
                 {note.onClear && (
-                  <button type="button" className={styles.ghost} disabled={busy} onClick={note.onClear}>
+                  <button type="button" className={buttonClass("default", "lg")} disabled={busy} onClick={note.onClear}>
                     Clear
                   </button>
                 )}
                 <button
                   type="button"
-                  className={styles.primary}
+                  className={buttonClass("primary", "lg", styles.mainBtn)}
                   disabled={busy || !note.onConfirm}
                   onClick={note.onConfirm}
                 >
@@ -460,9 +429,16 @@ export function BattleCenter({
                   </div>
                 );
               })}
-          <HoldRollButton disabled={busy} onFire={onAfb} onHold={(s) => onHold(s)} className={styles.primary}>
-            <IconTargetArrow size={17} aria-hidden="true" /> Fire barrage
-          </HoldRollButton>
+          {(canDecide(attacker) || canDecide(defender)) && (
+            <HoldRollButton
+              disabled={busy}
+              onFire={onAfb}
+              onHold={(s) => onHold(s)}
+              className={buttonClass("primary", "lg", styles.mainBtn)}
+            >
+              <IconTargetArrow size={17} aria-hidden="true" /> Fire barrage
+            </HoldRollButton>
+          )}
         </div>
       )}
 
@@ -478,15 +454,11 @@ export function BattleCenter({
             Can withdraw to:{" "}
             {announceOptions.map((o) => systemLabel(o.position)).join(", ")}
           </p>
-          {!canDecide(announcing) ? (
-            <p className={styles.rollWaiting} role="status">
-              Waiting for {nameOf(announcing)} to decide…
-            </p>
-          ) : (
+          {canDecide(announcing) && (
           <div className={styles.retreatBtns}>
             <button
               type="button"
-              className={styles.ghost}
+              className={buttonClass("default", "lg")}
               disabled={busy}
               onClick={() => onAnnounce(false)}
             >
@@ -494,7 +466,7 @@ export function BattleCenter({
             </button>
             <button
               type="button"
-              className={styles.retreatBtn}
+              className={buttonClass("default", "lg")}
               disabled={busy}
               onClick={() => onAnnounce(true)}
             >
@@ -502,14 +474,6 @@ export function BattleCenter({
             </button>
           </div>
           )}
-        </div>
-      )}
-
-      {step === "RETREAT" && retreater && !canDecide(retreater) && (
-        <div className={styles.actionCard} data-retreat>
-          <p className={styles.rollWaiting} role="status">
-            Waiting for {nameOf(retreater)} to choose where to retreat…
-          </p>
         </div>
       )}
 
@@ -563,26 +527,12 @@ export function BattleCenter({
         </div>
       )}
 
-      {step === "ASSIGN" && !assigning && view.sustainHold && (
-        <p className={styles.retreatNote} data-sustain-hold>
-          <IconShield size={14} aria-hidden="true" /> Sustain Damage used - waiting for
-          reactions (Direct Hit, Reflective Shielding).
-        </p>
-      )}
-
-      {step === "ASSIGN" && assigning && !canDecide(assigning) && (
-        <div className={styles.actionCard} data-assign>
-          <p className={styles.rollWaiting} role="status">
-            Waiting for {nameOf(assigning)} to assign {required} hit{required === 1 ? "" : "s"}…
-          </p>
-        </div>
-      )}
-
       {step === "ASSIGN" && assigning && canDecide(assigning) && (
         <div className={styles.actionCard} data-assign>
           <p>
             <b>{nameOf(assigning)}</b> covers <b>{required}</b> hit
-            {required === 1 ? "" : "s"}. Click your ships:{" "}
+            {required === 1 ? "" : "s"}. Click your{" "}
+            {view.kind === "ground" ? "units" : "ships"}:{" "}
             <span className={styles.legendShield}>shield</span> = Sustain Damage
             (cancels {cancels === 1 ? "a hit" : `${cancels} hits`}),{" "}
             <span className={styles.legendSkull}>skull</span> = destroyed.
@@ -606,7 +556,7 @@ export function BattleCenter({
             <AutoButton disabled={busy} onClick={onAuto} className={styles.autoBtn} />
             <button
               type="button"
-              className={styles.ghost}
+              className={buttonClass("default", "lg")}
               disabled={busy || absorbed === 0}
               onClick={onClearMarks}
             >
@@ -614,7 +564,7 @@ export function BattleCenter({
             </button>
             <button
               type="button"
-              className={styles.primary}
+              className={buttonClass("primary", "lg", styles.mainBtn)}
               disabled={busy || !ready}
               onClick={onConfirmAssign}
             >
@@ -623,7 +573,7 @@ export function BattleCenter({
             {onSustainNow && !targetNote && canSustainNow && (
               <button
                 type="button"
-                className={`${styles.ghost} ${styles.sustainNowBtn}`}
+                className={buttonClass("default", "lg", styles.sustainNowBtn)}
                 disabled={busy}
                 onClick={onSustainNow}
                 title="Use this ship's Sustain Damage now - the other hits are assigned after reactions (Direct Hit)"
@@ -641,7 +591,7 @@ export function BattleCenter({
             <>
               <IconTrophy size={34} aria-hidden="true" />
               <small>Victory</small>
-              <b>{nameOf(view.winner)}</b>
+              <b data-side={view.winner === attacker ? "left" : "right"}>{nameOf(view.winner)}</b>
               <span>
                 {retreatedEntries.length > 0
                   ? "holds the system"
@@ -673,7 +623,7 @@ export function BattleCenter({
           />
           <button
             type="button"
-            className={styles.primary}
+            className={buttonClass("primary", "lg", styles.mainBtn)}
             disabled={busy || decisionsPending || Boolean(reactionLabel)}
             onClick={onClose}
             title={
@@ -684,16 +634,17 @@ export function BattleCenter({
           >
             Close battle
           </button>
-          {decisionsPending && (
+          {/* The status line above names the players; these are the fallback without it. */}
+          {!status && decisionsPending && (
             <span>Waiting for decisions from this combat (see Decisions)</span>
           )}
-          {!decisionsPending && reactionLabel && (
+          {!status && !decisionsPending && reactionLabel && (
             <span>Players may react ({reactionLabel}) - up to 10 seconds</span>
           )}
         </div>
       )}
 
-      {last && !view.sideRolls?.[attacker] && !view.sideRolls?.[defender] && (
+      {last && step !== "DONE" && !view.sideRolls?.[attacker] && !view.sideRolls?.[defender] && (
         <LastVolley
           entry={last}
           attacker={attacker}

@@ -71,6 +71,7 @@ export function LoadGameModal({ opened, onClose }: { opened: boolean; onClose: (
                 </Text>
               </Stack>
               <Button
+                variant="default"
                 size="compact-sm"
                 disabled={s.broken}
                 loading={loading === s.name}

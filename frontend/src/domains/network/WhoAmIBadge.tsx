@@ -12,8 +12,7 @@ import { useState, type CSSProperties } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FactionIcon } from "@/shared/ui/FactionIcon";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
-import { getPlayerDisplayName } from "@/domains/game-shell/components/gameStatePlayers";
-import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
+import { getPersonName, getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 import { resolvePrimaryRgb } from "@/entities/lookup/colors";
 import { NETWORK_ME_KEY, useNetworkMe } from "./useNetworkMe";
 import styles from "./WhoAmIBadge.module.css";
@@ -79,7 +78,7 @@ export function WhoAmIBadge() {
     return toggle ? <span className={styles.bare}>{toggle}</span> : null;
   }
   const factionName = getPlayerFactionDisplayName(desk);
-  const playerName = desk.playerName || desk.userName || getPlayerDisplayName(desk, "");
+  const playerName = getPersonName(desk);
   const rgb = desk.color ? resolvePrimaryRgb(desk.color) : undefined;
   const bannerStyle = rgb
     ? ({ "--faction-rgb": `${rgb.red} ${rgb.green} ${rgb.blue}` } as CSSProperties)
@@ -105,7 +104,7 @@ export function WhoAmIBadge() {
         <span className={styles.faction}>{factionName}</span>
         <span className={styles.sub}>
           {role && <span className={styles.role}>{role}</span>}
-          {playerName && playerName !== factionName && <span>{playerName}</span>}
+          {playerName && <span>{playerName}</span>}
         </span>
       </span>
       {toggle}

@@ -151,7 +151,8 @@ export type BattleView = {
   position: string | null;
   planet: string | null;
   round: number;
-  step: "AFB" | "ANNOUNCE" | "ROLL" | "ASSIGN" | "RETREAT" | "DONE" | null;
+  /** `TRIGGERS`: the engine waits for players' combat abilities. */
+  step: "TRIGGERS" | "AFB" | "ANNOUNCE" | "ROLL" | "ASSIGN" | "RETREAT" | "DONE" | null;
   nebula: boolean;
   attacker: BattleSide | null;
   defender: BattleSide | null;

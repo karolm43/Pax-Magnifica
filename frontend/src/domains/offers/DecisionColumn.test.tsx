@@ -66,4 +66,18 @@ describe("DecisionColumn (DecisionCenter layout)", () => {
     expect(head).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("group", { name: "Available now: A" })).toBeNull();
   });
+
+  it("docked in the battle window: the decisions without a bar to drag or minimize", () => {
+    render(
+      <DecisionColumn
+        docked
+        required={<DecisionFrame ariaLabel="Decision: A" title="A" onUse={() => {}} />}
+        optional={<Nothing />}
+        onMinimize={() => {}}
+      />,
+    );
+    expect(screen.getByRole("region", { name: "Decisions" })).toHaveAttribute("data-docked");
+    expect(screen.getByRole("group", { name: "Decision: A" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Minimize decisions/ })).toBeNull();
+  });
 });

@@ -10,20 +10,23 @@ import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 import {
   CONTACTS,
   DIE_MS,
-  READ_MS,
+  countDice,
+  diceLandMs,
   dieState,
   planDice,
+  trayHoldMs,
   type Die,
   type DiceGroup,
 } from "./diceRoll";
 import { faceOf } from "./dieGeometry";
-import { DieMesh, findMesh, poseMesh, type MeshParts } from "./DieMesh";
+import { DicePainter, GLOW_PULSE_MS } from "./dicePainter";
 import styles from "./BattleOverlay.module.css";
 
 /**
  * Fizyczny rzut kośćmi d10 na stół pola bitwy (czysta prezentacja — wartości z silnika).
  *
- * Każda kostka to prawdziwa bryła 3D (10 ścianek, oświetlenie liczone w każdej klatce). Wpada
+ * Każda kostka to prawdziwa bryła 3D (10 ścianek, oświetlenie liczone w każdej klatce), rysowana
+ * na jednym wspólnym płótnie (``dicePainter``). Wpada
  * na stół z krawędzi ekranu albo z puli (gdy gracz przytrzymał „Roll"), obraca się, odbija
  * trzy razy od blatu (coraz niżej, z cieniem) i układa ścianką z wynikiem do góry. Salwa
  * rusza dopiero po wylądowaniu ostatniej kostki (``Volley.diceMs``).
@@ -44,8 +47,11 @@ export function DiceTray({
   fromPool,
   pool,
   solo = false,
+  beforeVolley = false,
 }: {
   volley: DiceRollSpec;
+  /** Ships fire right after this roll: many dice must not hide them (`trayHoldMs`). */
+  beforeVolley?: boolean;
   /** Rzuca jedna strona: kostki lądują pośrodku. */
   solo?: boolean;
   /** Rzut po przytrzymaniu „Roll": kostki startują z puli, nie z krawędzi ekranu. */
@@ -54,9 +60,11 @@ export function DiceTray({
   pool: { left: number; right: number };
 }) {
   const trayRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const [dice, setDice] = useState<Die[]>([]);
   const [gone, setGone] = useState(false);
-  const holdMs = volley.diceMs + READ_MS + 1500;
+  const count = countDice(volley.rolls.left) + countDice(volley.rolls.right);
+  const holdMs = trayHoldMs(volley.diceMs, count, beforeVolley);
 
   useLayoutEffect(() => {
     const tray = trayRef.current;
@@ -78,41 +86,55 @@ export function DiceTray({
 
   // Pętla animacji: pozycja, obrót i oświetlenie każdej kostki w każdej klatce.
   useLayoutEffect(() => {
-    const tray = trayRef.current;
-    if (!tray || dice.length === 0) return;
-    const meshes: (MeshParts | null)[] = dice.map((d) => findMesh(tray, d.id));
+    const canvas = canvasRef.current;
+    if (!canvas || dice.length === 0) return;
+    const painter = DicePainter.on(canvas, Math.max(...dice.map((d) => d.size)));
+    if (!painter) return;
     const faces = dice.map((d) => faceOf(d.value));
-    const settled = dice.map(() => false);
-    const pose = (i: number, t: number) => {
-      const mesh = meshes[i];
-      if (!mesh || settled[i]) return true;
-      const st = dieState(dice[i], t - dice[i].delayMs);
-      poseMesh(mesh, st, dice[i].size, faces[i]);
-      if (st.settled) {
-        settled[i] = true;
-        mesh.wrap.dataset.settled = "1";
-      }
-      return st.settled;
+    /** Draws the table `t` ms after the throw; true = something is still moving. */
+    const paint = (t: number, still = false): boolean => {
+      let alive = false;
+      painter.clear();
+      dice.forEach((die, i) => {
+        const age = t - die.delayMs;
+        const pose = dieState(die, age);
+        if (pose.settled) {
+          painter.resting(die.id, die.side, pose, die.size, faces[i], die.hit, still ? GLOW_PULSE_MS : age - DIE_MS);
+        } else {
+          alive = true;
+          painter.flying(die.side, pose, die.size, faces[i]);
+        }
+      });
+      return alive;
     };
     if (prefersReducedMotion()) {
-      dice.forEach((_, i) => pose(i, DIE_MS + 5000));
-      return;
+      // Landed, the glow of the hits at full strength (the start of a breath).
+      const still = () => void paint(diceLandMs(dice.length, dice.length), true);
+      still();
+      return painter.whenFontReady(still);
     }
     // Anchor to the roll's own start: render lag or a throttled background tab makes the dice
     // skip ahead instead of landing after the result (timed from the same start) is revealed.
     const late = volley.startedAt ? Math.max(0, Date.now() - volley.startedAt) : 0;
     const t0 = performance.now() - late;
-    dice.forEach((_, i) => pose(i, late));
+    let alive = paint(late);
+    let painted = performance.now();
+    const glows = dice.some((d) => d.hit);
     let raf = 0;
     const frame = (now: number) => {
-      let alive = false;
-      for (let i = 0; i < dice.length; i++) {
-        if (!pose(i, now - t0)) alive = true;
+      // At rest only the glow of the hits breathes - slowly, half the frames are enough.
+      if (alive || now - painted > 30) {
+        alive = paint(now - t0);
+        painted = now;
       }
-      if (alive) raf = requestAnimationFrame(frame);
+      if (alive || glows) raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    const forget = painter.whenFontReady(() => void paint(performance.now() - t0));
+    return () => {
+      forget();
+      cancelAnimationFrame(raf);
+    };
   }, [dice]);
 
   // Dźwięk: grzechot przy rzucie każdej strony i stuknięcia przy kolejnych odbiciach.
@@ -162,15 +184,7 @@ export function DiceTray({
       style={{ "--fade": `${holdMs}ms` } as CSSProperties}
       aria-hidden="true"
     >
-      {dice.map((die) => (
-        <DieMesh
-          key={die.id}
-          meshKey={die.id}
-          side={die.side}
-          hit={die.hit}
-          size={die.size}
-        />
-      ))}
+      <canvas ref={canvasRef} className={styles.diceCanvas} />
     </div>
   );
 }

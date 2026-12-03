@@ -239,3 +239,26 @@
   text-transform: uppercase;
   color: rgb(var(--ti-gold-rgb) / 0.6);
 }
+
+/* Under the sheet: the supply shelves stand beside the mat instead of below it. */
+@container (max-width: 1400px) {
+  .wing {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(190px, 1fr);
+    align-content: start;
+  }
+
+  .mat {
+    max-width: 380px;
+  }
+
+  .motto {
+    display: none;
+  }
+}
+
+@container (max-width: 480px) {
+  .wing {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

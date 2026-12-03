@@ -19,44 +19,24 @@ import {
 } from "./GroundDeathFx";
 import { IconShieldHalfFilled, IconSkull } from "@tabler/icons-react";
 import { Unit } from "@/shared/ui/Unit";
-import { BattleAmbience } from "./BattleAmbience";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import type { BattleSide } from "@/api/useBoardEditor";
 import type { Mark, ShipEntity } from "./battleAssign";
 import type { ShipView } from "./useBattleFx";
+import type { FlightDirector } from "./flightDirector";
 import styles from "./BattleOverlay.module.css";
 import { ENGINES } from "@/shared/ui/Unit/engines";
-
-/* Rozmiar okrętu na polu bitwy wg typu (asyncId): okręty liniowe wyraźnie większe od
-   eskorty, myśliwce i piechota małe — skala oddaje „wagę" jednostki. */
-const SHIP_SIZE: Record<string, number> = {
-  // War sun — największa jednostka pola bitwy. Grafika ma tylko 56×65 px: przy 180 była
-  // rozciągana ~2,2× i wyglądała na rozpikselowaną; 136 (sprite ~106 px, ~1,6×) to kompromis
-  // ostrość/rozmiar — wciąż większy od flagowca (128).
-  ws: 136,
-  fs: 128,
-  dn: 108,
-  cv: 96,
-  ca: 80,
-  dd: 66,
-  ff: 38,
-  mf: 66,
-  gf: 42,
-};
-
-/* Szereg w szyku bitewnym (0 = pierwsza linia, najbliżej przeciwnika): myśliwce i
-   niszczyciele z przodu, okręty liniowe z tyłu; w walce naziemnej piechota przed mechami. */
-const RANK: Record<string, number> = {
-  ff: 0,
-  gf: 0,
-  dd: 1,
-  mf: 1,
-  ca: 2,
-  cv: 3,
-  dn: 4,
-  fs: 5,
-  ws: 5,
-};
+import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
+import {
+  ARC,
+  hullRatio,
+  planFormation,
+  ranks,
+  shipSize,
+  SPRITE_RATIO,
+  wingRank,
+  type RankPlan,
+} from "./formationLayout";
 
 /** Czas wejścia formacji (zgodny z `fleetFly` w CSS, 5 s + zapas). */
 const ENTRY_MS = 5400;
@@ -76,137 +56,15 @@ const HEAVY = new Set(["ws", "fs", "dn"]);
 
 type UnitTag = { kind: "flagship" | "faction"; name: string };
 
-function shipSize(asyncId: string): number {
-  return SHIP_SIZE[asyncId] ?? 64;
-}
-
 /** „Życie" egzemplarza: 2 punkty (Sustain gotowy), 1 (uszkodzony/zwykły). */
 function hpPips(ship: ShipEntity): { full: number; total: number } {
   if (ship.unit.sustain) return { full: ship.damaged ? 1 : 2, total: 2 };
   return { full: 1, total: 1 };
 }
 
-/**
- * Grupuje egzemplarze w szeregi wg ``RANK`` (od pierwszej linii). ``no`` = numer szeregu z
- * ``RANK`` — STAŁY klucz kontenera (indeks w liście zmienia się, gdy znika cały szereg, np.
- * myśliwce po AFB; klucz od typu pierwszego okrętu zmieniał się, gdy ten ginął) — zmiana
- * klucza przemontowywała wszystkie okręty szeregu i odtwarzała ich animacje.
- */
-function ranks(views: ShipView[]): { no: number; list: ShipView[] }[] {
-  const byRank = new Map<number, ShipView[]>();
-  for (const view of views) {
-    const rank = RANK[view.ship.asyncId] ?? 3;
-    byRank.set(rank, [...(byRank.get(rank) ?? []), view]);
-  }
-  return [...byRank.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([no, list]) => ({ no, list }));
-}
-
 /** Stała faza dryfu okrętu (0–1) z jego id — nie zależy od miejsca w szeregu. */
 function phaseOf(id: string): number {
   return (jitter(id, 3, 500) + 500) / 1000;
-}
-
-/*
- * UKŁAD SZEREGU:
- * - "wing": myśliwce w ESKADRACH po ≤5 — każda leci kluczem (prowadzący z przodu, skrzydłowi
- *   cofnięci po obu stronach), eskadry w 1–2 kolumnach; eskadra dryfuje razem jak jeden klucz.
- * - "double": liczny szereg (>5) w dwóch kolumnach z przesunięciem o pół okrętu (szachownica),
- *   zamiast jednej długiej, zmniejszonej linii.
- * - "column": jedna kolumna wygięta w klin (jak dotąd).
- */
-type RankLayout = "column" | "double" | "wing";
-
-/** Maksymalna liczebność eskadry myśliwców i próg szeregu dwukolumnowego. */
-const SQUADRON = 5;
-const DOUBLE_OVER = 5;
-/** Klucz eskadry: cofnięcie skrzydłowego (ułamek slotu) i rozstaw w pionie. */
-const WING_BACK = 0.95;
-const WING_SIDE = 0.8;
-
-function layoutOf(list: ShipView[]): RankLayout {
-  if (list[0]?.ship.asyncId === "ff" && list.length > 2) return "wing";
-  return list.length > DOUBLE_OVER ? "double" : "column";
-}
-
-/** Dzieli myśliwce na eskadry o RÓWNEJ liczebności (np. 7 → 4 + 3, nie 5 + 2). */
-function squadrons(list: ShipView[]): ShipView[][] {
-  const count = Math.ceil(list.length / SQUADRON);
-  const out: ShipView[][] = [];
-  let from = 0;
-  for (let k = 0; k < count; k += 1) {
-    const size = Math.ceil((list.length - from) / (count - k));
-    out.push(list.slice(from, from + size));
-    from += size;
-  }
-  return out;
-}
-
-/**
- * Pozycje w kluczu (px, w pudełku eskadry): prowadzący z przodu (od strony wroga), skrzydłowi
- * na przemian nad/pod nim, każdy kolejny o krok dalej w tył.
- */
-function wingPlaces(n: number, slot: number, side: "left" | "right") {
-  const steps = Array.from({ length: n }, (_, i) => {
-    const k = Math.ceil(i / 2);
-    return { back: k, lat: i === 0 ? 0 : i % 2 === 1 ? -k : k };
-  });
-  const maxBack = Math.max(...steps.map((s) => s.back));
-  const minLat = Math.min(...steps.map((s) => s.lat));
-  const maxLat = Math.max(...steps.map((s) => s.lat));
-  const places = steps.map((s) => ({
-    x: Math.round(
-      (side === "left" ? maxBack - s.back : s.back) * WING_BACK * slot,
-    ),
-    y: Math.round((s.lat - minLat) * WING_SIDE * slot),
-  }));
-  return {
-    places,
-    width: Math.round(slot + maxBack * WING_BACK * slot),
-    height: Math.round(slot + (maxLat - minLat) * WING_SIDE * slot),
-  };
-}
-
-/**
- * Szereg myśliwców PŁASKO: każdy myśliwiec dostaje pozycję (px) w pudełku szeregu, a eskadry
- * (1–2 kolumny kluczy, druga kolumna przesunięta w dół) są tylko rachunkiem. Wcześniej każda
- * eskadra była osobnym ``div``-em: po stratach (AFB) eskadry dzieliły się od nowa i myśliwiec
- * przechodził do innego rodzica — React montował go od nowa (flota „wlatywała" ponownie).
- */
-export function wingRank(list: ShipView[], fit: number, side: "left" | "right") {
-  const groups = squadrons(list);
-  const cols = groups.length > 2 ? 2 : 1;
-  const slot = Math.round(shipSize("ff") * fit);
-  const wings = groups.map((group) => wingPlaces(group.length, slot, side));
-  const gapX = Math.round(20 * fit);
-  const gapY = Math.round(16 * fit);
-  const shift = cols === 2 ? Math.round(30 * fit) : 0;
-  const rows = Math.ceil(groups.length / cols);
-  const colW = Array.from({ length: cols }, (_, c) =>
-    Math.max(0, ...wings.filter((_, g) => g % cols === c).map((w) => w.width)),
-  );
-  const rowH = Array.from({ length: rows }, (_, r) =>
-    Math.max(0, ...wings.filter((_, g) => Math.floor(g / cols) === r).map((w) => w.height)),
-  );
-  const colX = colW.map((_, c) => colW.slice(0, c).reduce((a, b) => a + b, 0) + c * gapX);
-  const rowY = rowH.map((_, r) => rowH.slice(0, r).reduce((a, b) => a + b, 0) + r * gapY);
-  const places = new Map<string, { x: number; y: number; sq: number }>();
-  groups.forEach((group, g) => {
-    const c = g % cols;
-    const r = Math.floor(g / cols);
-    const wing = wings[g];
-    const ox = colX[c] + Math.round((colW[c] - wing.width) / 2);
-    const oy = rowY[r] + Math.round((rowH[r] - wing.height) / 2) + (c === 1 ? shift : 0);
-    group.forEach((view, i) => {
-      places.set(view.ship.id, { x: ox + wing.places[i].x, y: oy + wing.places[i].y, sq: g });
-    });
-  });
-  return {
-    places,
-    width: colW.reduce((a, b) => a + b, 0) + (cols - 1) * gapX,
-    height: rowH.reduce((a, b) => a + b, 0) + (rows - 1) * gapY + shift,
-  };
 }
 
 /*
@@ -218,60 +76,58 @@ export function wingRank(list: ShipView[], fit: number, side: "left" | "right") 
  */
 const ENTRY_START = new Map<string, { at: number; ms: number }>();
 
+/** Arrivals already seen in this browser tab: a reload finds the fleets in formation. */
+const SEEN_KEY = "battle:arrived";
+function seenArrivals(): string[] {
+  try {
+    return JSON.parse(sessionStorage.getItem(SEEN_KEY) ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+}
+for (const key of seenArrivals()) ENTRY_START.set(key, { at: -1e9, ms: 0 });
+
+/** The arrival began this long ago = the window was closed and opened again (not StrictMode). */
+const REOPENED_MS = 300;
+
+/** The arrival is over, or the window was hidden during it: CSS would play it from the start. */
 function entryDone(key: string, now: number): boolean {
   const entry = ENTRY_START.get(key);
-  return entry != null && now - entry.at >= entry.ms;
+  return entry != null && now - entry.at >= Math.min(entry.ms, REOPENED_MS);
 }
 
 /** Po zakończeniu walki kolejna bitwa w tym samym miejscu znów ma wlot floty. */
 export function resetFleetEntries(): void {
   ENTRY_START.clear();
+  sessionStorage.removeItem(SEEN_KEY);
 }
 
 /**
- * SKALA SZYKU: okręty mają stałe rozmiary „wagi" (SHIP_SIZE), więc duża flota (war sun +
- * dreadnoughty + eskorta) wychodziła poza panel i była ucinana na krawędziach. Mierzymy
- * szeregi (offsetWidth/Height — bez transformacji animacji wejścia) i liczymy skalę, przy
- * której szyk mieści się w panelu z zapasem. Proporcje między typami zostają.
+ * Free area of the formation (px, without padding) - `planFormation` sizes the ships from it.
+ * The unit table below shrinks when a unit type is lost, so the area changes during a battle.
  */
-function useFormationFit(views: ShipView[]) {
+function useFormationBox() {
   const formationRef = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState(1);
-  const signature = views.map((v) => v.ship.id).join(",");
+  const [box, setBox] = useState<{ width: number; height: number } | null>(null);
   useLayoutEffect(() => {
     const el = formationRef.current;
     if (!el) return;
     const measure = () => {
-      const rankEls = Array.from(el.children).filter((c) =>
-        c.classList.contains(styles.rank),
-      ) as HTMLElement[];
-      if (rankEls.length === 0) return;
       const cs = getComputedStyle(el);
-      const gaps = (parseFloat(cs.columnGap) || 0) * (rankEls.length - 1);
-      const availW =
-        el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-      const availH =
-        el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-      if (availW <= 0 || availH <= 0) return;
-      const usedW = rankEls.reduce((sum, r) => sum + r.offsetWidth, 0);
-      const usedH = Math.max(...rankEls.map((r) => r.offsetHeight));
-      setFit((prev) => {
-        // Rozmiar „naturalny" (przy skali 1); odstępy między szeregami się nie skalują.
-        const naturalW = usedW / prev;
-        const naturalH = usedH / prev;
-        const next = Math.max(
-          0.4,
-          Math.min(1, ((availW - gaps) * 0.92) / naturalW, (availH * 0.94) / naturalH),
-        );
-        return Math.abs(next - prev) < 0.02 ? prev : Math.round(next * 100) / 100;
-      });
+      const width = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const height = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      setBox((prev) =>
+        prev && Math.abs(prev.width - width) < 2 && Math.abs(prev.height - height) < 2
+          ? prev
+          : { width, height },
+      );
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [signature, fit]);
-  return { formationRef, fit };
+  }, []);
+  return { formationRef, box };
 }
 
 /**
@@ -299,28 +155,28 @@ function currentShift(node: HTMLElement): { x: number; y: number } {
 /**
  * DOMYKANIE SZYKU (FLIP): gdy egzemplarz znika z pola (wrak po wybuchu), pozostałe nie
  * przeskakują na nowe miejsca, tylko płynnie się do nich dosuwają (Web Animations na
- * `translate`) — także gdy szyk zmienia skalę (mniej okrętów = większe). Druga zmiana w trakcie
+ * `translate`) i dorastają do nowej skali szyku (`scale`; mniej okrętów = większe). Druga zmiana w trakcie
  * dosuwania (np. skład, a zaraz potem skala) KONTYNUUJE ruch z bieżącego miejsca.
  */
 function useCloseRanks(
   formationRef: React.RefObject<HTMLDivElement | null>,
   views: ShipView[],
-  fit: number,
+  layoutKey: string,
   active: boolean,
 ) {
-  const last = useRef(new Map<string, { x: number; y: number }>());
+  const last = useRef(new Map<string, { x: number; y: number; size: number }>());
   const glides = useRef(new Map<string, Animation>());
   const signature = views.map((v) => v.ship.id).join(",");
   useLayoutEffect(() => {
     const el = formationRef.current;
     if (!el) return;
-    const centers = new Map<string, { x: number; y: number }>();
+    const centers = new Map<string, { x: number; y: number; size: number }>();
     el.querySelectorAll<HTMLElement>("[data-ship-id]").forEach((node) => {
       const id = node.dataset.shipId ?? "";
-      const now = layoutCenter(node, el);
+      const now = { ...layoutCenter(node, el), size: node.offsetWidth };
       centers.set(id, now);
       const before = last.current.get(id);
-      if (!before || !active || node.hasAttribute("data-dying")) return;
+      if (!before || !active || node.hasAttribute("data-dying") || prefersReducedMotion()) return;
       if (typeof node.animate !== "function") return;
       const running = glides.current.get(id);
       const shift =
@@ -329,14 +185,19 @@ function useCloseRanks(
       const dy = before.y - now.y + shift.y;
       if (Math.abs(before.x - now.x) + Math.abs(before.y - now.y) < 2) return;
       running?.cancel();
-      const glide = node.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0 0" }], {
+      const grow = now.size > 0 ? before.size / now.size : 1;
+      const frames = [
+        { translate: `${dx}px ${dy}px`, scale: grow.toFixed(3) },
+        { translate: "0 0", scale: "1" },
+      ];
+      const glide = node.animate(frames, {
         duration: 750,
         easing: "cubic-bezier(0.2, 0.7, 0.2, 1)",
       });
       glides.current.set(id, glide);
     });
     last.current = centers;
-  }, [signature, fit, active, formationRef]);
+  }, [signature, layoutKey, active, formationRef]);
 }
 
 function ShipToken({
@@ -354,7 +215,7 @@ function ShipToken({
   onToggle,
   onHover,
   fit,
-  layout,
+  plan,
   place,
   pickable,
   picked = false,
@@ -365,14 +226,14 @@ function ShipToken({
   picked?: boolean;
   view: ShipView;
   /** Układ szeregu (klin kolumny, szachownica, klucz eskadry). */
-  layout: RankLayout;
-  /** Pozycja w szeregu myśliwców i numer eskadry (tylko ``layout === "wing"``). */
+  plan: RankPlan;
+  /** Pozycja w szeregu myśliwców i numer eskadry (tylko układ "wing"). */
   place?: { x: number; y: number; sq: number };
   /** Okręt można WSKAZAĆ dla decyzji (np. ofiara Assault Cannon) — klik zamiast formularza. */
   pickable: boolean;
   pickLabel?: string;
   onPick?: (ship: ShipEntity) => void;
-  /** Skala szyku (0,4–1) — flota mieści się w panelu niezależnie od liczby okrętów. */
+  /** Skala szyku (`planFormation`): mała flota wypełnia pole, duża się w nim mieści. */
   fit: number;
   /** Podpis jednostki wyjątkowej (flagowiec) lub frakcyjnej; brak = zwykła jednostka. */
   tag: UnitTag | null;
@@ -392,17 +253,19 @@ function ShipToken({
   onToggle: (ship: ShipEntity) => void;
 }) {
   const { ship, dying, leaving, justSustained, dieDelay } = view;
-  const size = Math.round(shipSize(ship.asyncId) * fit);
+  // Lines further back are a little smaller and darker (depth of the field).
+  const size = Math.round(shipSize(ship.asyncId) * fit * plan.depth);
   const pips = hpPips(ship);
   const label = `${ship.name}${ship.galvanized ? " (galvanized)" : ""}${ship.damaged ? " (damaged)" : ""}`;
   // Szyk-klin: okręty skrajne szeregu cofnięte względem środkowych (łuk ku wrogowi).
   // Szachownica i klucz eskadry mają własny układ (bez łuku).
-  const spread = Math.abs(index - (count - 1) / 2);
+  const middle = (count - 1) / 2;
+  const spread = Math.abs(index - middle) - middle / 2;
   const arcX =
-    layout === "column"
-      ? (side === "left" ? -1 : 1) * Math.round(spread * 22 * fit)
-      : 0;
-  const stagger = layout === "double" && index % 2 === 1 ? Math.round(size * 0.5) : 0;
+    plan.layout === "column" ? (side === "left" ? -1 : 1) * Math.round(spread * ARC * fit) : 0;
+  const stagger = (index % plan.cols) % 2 === 1 ? plan.stagger : 0;
+  const hullHeight = place ? size : Math.round(size * hullRatio(ship.asyncId));
+  const badge = Math.round(Math.min(22, Math.max(12, size * 0.13)));
   const heavy = HEAVY.has(ship.asyncId);
   const groundKind = groundKindOf(ship.asyncId);
   const engines = ENGINES[ship.asyncId];
@@ -463,16 +326,20 @@ function ShipToken({
     "--dir": side === "left" ? -1 : 1,
     "--jx": place
       ? `${place.x}px`
-      : `${Math.round(jitter(ship.id, 1, 8) * fit) + arcX}px`,
+      : `${jitter(ship.id, 1, Math.max(5 * fit, plan.loose.x)) + arcX}px`,
     "--jy": place
       ? `${place.y}px`
-      : `${Math.round(jitter(ship.id, 2, 12) * fit) + stagger}px`,
+      : `${jitter(ship.id, 2, Math.max(3 * fit, plan.loose.y)) + stagger}px`,
+    // Arrival in close order: this far back towards the middle of the line (`fleetFly`).
+    "--gather": place ? "0px" : `${Math.round((middle - index) * (hullHeight + plan.rowGap) * 0.5)}px`,
     "--slot": `${size}px`,
+    "--hull-h": `${hullHeight}px`,
     // Faza dryfu z id (nie z miejsca w szeregu) — po zniknięciu wraku nie skacze.
     "--ph": phaseOf(ship.id),
+    "--light": (0.55 + 0.45 * plan.depth).toFixed(3),
     "--sq": place?.sq ?? 0,
     "--die-delay": `${dieDelay}ms`,
-    "--ship-size": `${Math.round(size * 0.78)}px`,
+    "--ship-size": `${Math.round(size * SPRITE_RATIO)}px`,
   } as CSSProperties;
   const common = {
     className: styles.ship,
@@ -488,13 +355,17 @@ function ShipToken({
     "data-sustained": justSustained || undefined,
     "data-mark": mark,
     "data-wing": place ? "" : undefined,
+    "data-squad": place?.sq,
     // Cel pocisków salwy — warstwa animacji mierzy położenia po tych atrybutach. Także
     // egzemplarze eksplodujące (np. myśliwce zestrzelone przez AFB w tej samej salwie):
     // pociski do nich dolatują, zanim wybuchną (wybuch jest opóźniony w CSS).
     "data-ship-side": side,
     "data-ship-base": ship.baseType,
-    onMouseEnter: (e: React.MouseEvent<HTMLElement>) =>
-      onHover(ship, e.currentTarget),
+    // Only a pointer that MOVES points at something: a squadron that flies under a resting one
+    // must not stop the fleet.
+    onMouseMove: (e: React.MouseEvent<HTMLElement>) => {
+      if (e.movementX !== 0 || e.movementY !== 0) onHover(ship, e.currentTarget);
+    },
     onMouseLeave: () => onHover(null),
   };
   const content = (
@@ -513,6 +384,16 @@ function ShipToken({
             ))}
           </span>
         )}
+        {!groundKind && ship.asyncId !== "ws" && (
+          <span className={styles.wake} data-wake="" aria-hidden="true" />
+        )}
+        {ship.damaged && !dying && !groundKind && (
+          <span className={styles.trail} aria-hidden="true">
+            {[0, 1, 2, 3].map((k) => (
+              <i key={k} style={{ "--k": k } as CSSProperties} />
+            ))}
+          </span>
+        )}
         {engines?.offsets.map((off, k) => (
           <span
             key={k}
@@ -523,7 +404,7 @@ function ShipToken({
                 "--off": off,
                 "--k": k,
                 "--el": engines.length,
-                "--eh": `${engines.height}px`,
+                "--eh": `${(engines.height * Math.max(1, fit)).toFixed(1)}px`,
               } as CSSProperties
             }
           />
@@ -564,9 +445,9 @@ function ShipToken({
       {mark && (
         <span className={styles.markBadge} data-mark={mark}>
           {(mark === "sustain" || mark === "both") && (
-            <IconShieldHalfFilled size={12} />
+            <IconShieldHalfFilled size={badge} />
           )}
-          {(mark === "destroy" || mark === "both") && <IconSkull size={12} />}
+          {(mark === "destroy" || mark === "both") && <IconSkull size={badge} />}
         </span>
       )}
       {justSustained && (
@@ -733,7 +614,13 @@ export function BattleFleet({
   entryKey,
   pick,
   kind,
+  flight,
+  hold,
 }: {
+  /** Flies the units (null = motion is off: they stay in formation). */
+  flight: FlightDirector | null;
+  /** The viewer is about to click units of this side: back in formation and stand still. */
+  hold: boolean;
   /** Rodzaj walki — tło w ruchu pod jednostkami (`BattleAmbience`). */
   kind: "space" | "ground";
   /** Tożsamość bitwy dla tej strony — wlot floty gra raz (także po Hide → powrót). */
@@ -768,19 +655,46 @@ export function BattleFleet({
 }) {
   // Wejście armady gra tylko raz na bitwę — ponowne otwarcie okna (Hide) go nie powtarza.
   const [entered, setEntered] = useState(() => entryDone(entryKey, performance.now()));
-  const { formationRef, fit } = useFormationFit(views);
+  const { formationRef, box } = useFormationBox();
   const gameData = useGameData();
   const player = gameData?.playerData?.find((p) => p.faction === side.faction);
   const proto = protoWarSunLevel(lookupUnit("ws", side.faction, player));
-  useCloseRanks(formationRef, views, fit, entered || skipEntry);
+  // Podpisy: flagowiec zawsze; inne jednostki, gdy dane mają je jako frakcyjne (asset JSON).
+  const tagKind = (asyncId: string): UnitTag["kind"] | null => {
+    if (asyncId === "fs") return "flagship";
+    return lookupUnit(asyncId, side.faction, player)?.faction ? "faction" : null;
+  };
+  const plan = planFormation(views, box, tagKind);
+  const { fit } = plan;
+  const tagOf = (asyncId: string, name: string): UnitTag | null => {
+    const kind = plan.labels ? tagKind(asyncId) : null;
+    return kind && { kind, name };
+  };
+  const layoutKey = [
+    fit,
+    plan.rankGap,
+    ...[...plan.ranks.values()].map((r) => `${r.cols}/${r.rowGap}`),
+  ].join(" ");
+  const arrived = entered || skipEntry;
+  useCloseRanks(formationRef, views, layoutKey, arrived && !flight);
+  const roster = views
+    .map((v) => `${v.ship.id}${v.dying ? "x" : v.leaving ? "r" : v.ship.damaged ? "d" : ""}`)
+    .join(",");
+  useLayoutEffect(() => {
+    if (flight && formationRef.current) flight.sync(align, formationRef.current, arrived);
+  }, [flight, align, roster, layoutKey, box, arrived, formationRef]);
+  useLayoutEffect(() => flight?.setHold(align, hold), [flight, align, hold]);
   useEffect(() => {
     const now = performance.now();
     const withWarSun = views.some((v) => v.ship.asyncId === "ws");
     const first = !ENTRY_START.has(entryKey);
-    if (first) ENTRY_START.set(entryKey, { at: now, ms: withWarSun ? ENTRY_WS_MS : ENTRY_MS });
+    if (first) {
+      ENTRY_START.set(entryKey, { at: now, ms: withWarSun ? ENTRY_WS_MS : ENTRY_MS });
+      sessionStorage.setItem(SEEN_KEY, JSON.stringify([...new Set([...seenArrivals(), entryKey])]));
+    }
     const entry = ENTRY_START.get(entryKey)!;
     const elapsed = now - entry.at;
-    if (elapsed >= entry.ms) {
+    if (!first && entryDone(entryKey, now)) {
       setEntered(true);
       return;
     }
@@ -836,12 +750,6 @@ export function BattleFleet({
     };
     // Tylko przy montowaniu: wejście floty gra raz.
   }, []);
-  // Podpisy: flagowiec zawsze; inne jednostki, gdy dane mają je jako frakcyjne (asset JSON).
-  const tagOf = (asyncId: string, name: string): UnitTag | null => {
-    if (asyncId === "fs") return { kind: "flagship", name };
-    const data = lookupUnit(asyncId, side.faction, player);
-    return data?.faction ? { kind: "faction", name } : null;
-  };
   // Unit description card on hover - beside the fleet panel, never over its ships
   // (`BattleUnitHover`).
   const fleetRef = useRef<HTMLElement>(null);
@@ -851,8 +759,10 @@ export function BattleFleet({
     panel: DOMRect;
   } | null>(null);
   const onHover = (ship: ShipEntity | null, el?: HTMLElement) =>
-    setHover(
-      ship && el
+    setHover((prev) =>
+      ship && prev?.ship.id === ship.id
+        ? prev
+        : ship && el
         ? {
             ship,
             rect: el.getBoundingClientRect(),
@@ -860,9 +770,28 @@ export function BattleFleet({
           }
         : null,
     );
-  const hoverUnitId = hover
+  // A ship that blew up under the pointer sends no "mouse leave".
+  const hovered =
+    hover !== null && views.some((v) => v.ship.id === hover.ship.id && !v.dying && !v.leaving);
+  useEffect(() => flight?.setHover(align, hovered), [flight, align, hovered]);
+  const hoverUnitId = hover && hovered
     ? lookupUnit(hover.ship.asyncId, side.faction, player)?.id
     : undefined;
+  // The unit table keeps its height until the wrecks are gone: the formation above must not jump
+  // while units are still blowing up; then the survivors glide to their larger places.
+  const rosterRef = useRef<HTMLDivElement>(null);
+  const [rosterHeight, setRosterHeight] = useState(0);
+  const settling = views.some((v) => v.dying || v.leaving);
+  const rows = side.units.length;
+  useEffect(() => {
+    if (settling) return;
+    // Delayed: the unit list changes one render before `useDyingShips` reports the wrecks.
+    const t = window.setTimeout(
+      () => setRosterHeight(rosterRef.current?.firstElementChild?.clientHeight ?? 0),
+      300,
+    );
+    return () => window.clearTimeout(t);
+  }, [settling, rows, box]);
   const hpRatio = maxHp > 0 ? Math.max(0, side.hp / maxHp) : 0;
   return (
     <section
@@ -874,9 +803,8 @@ export function BattleFleet({
       data-winner={isWinner || undefined}
       aria-label={`${side.role === "attacker" ? "Attacker" : "Defender"}: ${name}`}
     >
-      <BattleAmbience kind={kind} side={align} />
       <header className={styles.fleetHead}>
-        <CircularFactionIcon faction={side.faction} size={38} />
+        <CircularFactionIcon faction={side.faction} size={46} />
         <div className={styles.fleetWho}>
           <span className={styles.role}>
             {side.role === "attacker" ? "Attacker" : "Defender"}
@@ -917,7 +845,7 @@ export function BattleFleet({
       <div
         ref={formationRef}
         className={styles.formation}
-        style={{ "--fit": fit } as CSSProperties}
+        style={{ "--fit": fit, "--rank-gap": `${plan.rankGap}px` } as CSSProperties}
         data-formation={align}
         data-entered={entered || skipEntry || undefined}
       >
@@ -925,11 +853,13 @@ export function BattleFleet({
           <span className={styles.wiped}>
             {retreat?.state === "withdrew"
               ? `Fleet withdrew${retreat.to ? ` to ${retreat.to}` : ""}`
-              : "Fleet destroyed"}
+              : kind === "ground"
+                ? "Ground forces destroyed"
+                : "Fleet destroyed"}
           </span>
         )}
         {ranks(views).map(({ no, list: rankViews }, rank) => {
-          const layout = layoutOf(rankViews);
+          const rankPlan = plan.ranks.get(no)!;
           const token = (
             view: ShipView,
             i: number,
@@ -952,7 +882,7 @@ export function BattleFleet({
               selectable={assigning && (assignable?.(view.ship) ?? true)}
               onToggle={onToggle}
               fit={fit}
-              layout={layout}
+              plan={rankPlan}
               place={place}
               pickable={pick?.can(view.ship) ?? false}
               picked={pick?.picked?.(view.ship) ?? false}
@@ -962,17 +892,25 @@ export function BattleFleet({
           );
           // Okręty są ZAWSZE bezpośrednimi dziećmi szeregu o stałym kluczu (numer z RANK):
           // zmiana układu (klucz ↔ kolumna) czy przegrupowanie eskadr nie przemontowuje ich.
-          const wing = layout === "wing" ? wingRank(rankViews, fit, align) : null;
+          const wing =
+            rankPlan.layout === "wing"
+              ? wingRank(rankViews, fit, align, rankPlan.cols)
+              : null;
           const rankStyle = {
             "--rank": rank,
             "--cruise-delay": `${-no * 3.1}s`,
-            ...(wing ? { width: wing.width, height: wing.height } : {}),
+            "--cols": rankPlan.cols,
+            "--cell": `${rankPlan.cell}px`,
+            "--row-gap": `${rankPlan.rowGap}px`,
+            "--stagger": `${rankPlan.stagger}px`,
+            width: rankPlan.width,
+            ...(wing ? { height: wing.height } : {}),
           } as CSSProperties;
           return (
             <div
               key={no}
               className={styles.rank}
-              data-layout={layout}
+              data-layout={rankPlan.layout}
               style={rankStyle}
             >
               {rankViews.map((view, i) =>
@@ -993,7 +931,12 @@ export function BattleFleet({
         />
       )}
 
-      <table className={styles.roster}>
+      <div
+        ref={rosterRef}
+        className={styles.rosterHold}
+        style={{ minHeight: rosterHeight }}
+      >
+      <table className={styles.roster} hidden={rows === 0}>
         <thead>
           <tr>
             <th>Unit</th>
@@ -1006,6 +949,14 @@ export function BattleFleet({
           {side.units.map((u) => (
             <tr key={u.baseType}>
               <td>
+                <span className={styles.rosterIcon} aria-hidden="true">
+                  <Unit
+                    unitType={u.asyncId}
+                    colorAlias={colorAlias}
+                    faction={side.faction}
+                    scaleSprite
+                  />
+                </span>
                 <b>{u.count}×</b> {u.name}
                 {u.damaged > 0 && (
                   <span className={styles.dmgTag}>{u.damaged} dmg</span>
@@ -1040,6 +991,7 @@ export function BattleFleet({
           ))}
         </tbody>
       </table>
+      </div>
     </section>
   );
 }

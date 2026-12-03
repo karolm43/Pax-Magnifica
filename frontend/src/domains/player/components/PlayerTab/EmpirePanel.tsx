@@ -9,8 +9,8 @@ import type { BuildOption, EmpireStats } from "./empireStats";
 import styles from "./PlayerTab.module.css";
 
 /*
- * Empire panel of the Player tab: the player against the table (value, place, who leads, what
- * is in play in total - `empireCompare`) and the Shipyard calculator: how much of each unit the
+ * Two advisor panels of the Player tab: the player against the table (value, place, who leads,
+ * what is in play in total - `empireCompare`) and the Shipyard calculator: how much of each unit the
  * ready resources + trade goods buy at the best PRODUCTION. Icons are the map's (`Unit`, emblems).
  */
 
@@ -34,76 +34,81 @@ function ordinal(n: number): string {
 }
 
 /** Each measure: value with its share of the total, place, leader(s) and the total. */
-function VersusTable({ rows, shown }: { rows: CompareRow[]; shown: PlayerData }) {
+export function VersusPanel({ rows, shown }: { rows: CompareRow[]; shown: PlayerData }) {
   return (
-    <table className={styles.versus} aria-label="Empire versus the table">
-      <thead>
-        <tr>
-          <th scope="col">Measure</th>
-          <th scope="col">{playerName(shown)}</th>
-          <th scope="col">Place</th>
-          <th scope="col">Leader</th>
-          <th scope="col">In game</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => {
-          // Share of the total; for a best-of measure, of the leader's value.
-          const base = row.total ?? row.best;
-          const share = base > 0 ? Math.min(1, row.value / base) : 0;
-          const leads = row.leaders.some((p) => p.color === shown.color);
-          return (
-            <tr key={row.id} title={row.hint} data-first={(row.rank === 1 && row.best > 0) || undefined}>
-              <th scope="row">{row.label}</th>
-              <td className={styles.versusValue}>
-                <b>{row.value}</b>
-                <span className={styles.share} aria-hidden="true">
-                  <span style={{ width: `${share * 100}%` }} />
-                </span>
-              </td>
-              <td>
-                <span className={styles.place}>
-                  {row.best === 0 ? "–" : ordinal(row.rank)}
-                </span>
-                <small> of {row.players}</small>
-              </td>
-              <td>
-                {row.leaders.length === 0 ? (
-                  <small>nobody yet</small>
-                ) : (
-                  <span className={styles.leader}>
-                    {row.leaders.slice(0, 3).map((p) => (
-                      <span key={p.color} title={playerName(p)}>
-                        {p.faction ? <CircularFactionIcon faction={p.faction} size={20} /> : null}
-                      </span>
-                    ))}
-                    <b>{row.best}</b>
-                    <small>
-                      {leads
-                        ? row.leaders.length > 1
-                          ? "you, tied"
-                          : "you"
-                        : row.leaders.length > 1
-                          ? `${row.leaders.length} tied`
-                          : playerName(row.leaders[0])}
-                    </small>
-                  </span>
-                )}
-              </td>
-              <td>
-                {row.total === null ? (
-                  <small>–</small>
-                ) : (
-                  <>
-                    <b>{row.total}</b> <small>{row.totalLabel}</small>
-                  </>
-                )}
-              </td>
+    <section className={styles.panel} aria-label="Empire">
+      <h3 className={styles.panelTitle}>Against the table</h3>
+      <div className={styles.scroll}>
+        <table className={styles.versus} aria-label="Empire versus the table">
+          <thead>
+            <tr>
+              <th scope="col">Measure</th>
+              <th scope="col">{playerName(shown)}</th>
+              <th scope="col">Place</th>
+              <th scope="col">Leader</th>
+              <th scope="col">In game</th>
             </tr>
-          );
-        })}
-      </tbody>
-    </table>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              // Share of the total; for a best-of measure, of the leader's value.
+              const base = row.total ?? row.best;
+              const share = base > 0 ? Math.min(1, row.value / base) : 0;
+              const leads = row.leaders.some((p) => p.color === shown.color);
+              return (
+                <tr key={row.id} title={row.hint} data-first={(row.rank === 1 && row.best > 0) || undefined}>
+                  <th scope="row">{row.label}</th>
+                  <td className={styles.versusValue}>
+                    <b>{row.value}</b>
+                    <span className={styles.share} aria-hidden="true">
+                      <span style={{ width: `${share * 100}%` }} />
+                    </span>
+                  </td>
+                  <td>
+                    <span className={styles.place}>
+                      {row.best === 0 ? "–" : ordinal(row.rank)}
+                    </span>
+                    <small> of {row.players}</small>
+                  </td>
+                  <td>
+                    {row.leaders.length === 0 ? (
+                      <small>nobody yet</small>
+                    ) : (
+                      <span className={styles.leader}>
+                        {row.leaders.slice(0, 3).map((p) => (
+                          <span key={p.color} title={playerName(p)}>
+                            {p.faction ? <CircularFactionIcon faction={p.faction} size={20} /> : null}
+                          </span>
+                        ))}
+                        <b>{row.best}</b>
+                        <small>
+                          {leads
+                            ? row.leaders.length > 1
+                              ? "you, tied"
+                              : "you"
+                            : row.leaders.length > 1
+                              ? `${row.leaders.length} tied`
+                              : playerName(row.leaders[0])}
+                        </small>
+                      </span>
+                    )}
+                  </td>
+                  <td>
+                    {row.total === null ? (
+                      <small>–</small>
+                    ) : (
+                      <>
+                        <b>{row.total}</b> <small>{row.totalLabel}</small>
+                      </>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 
@@ -111,22 +116,11 @@ function costLabel(cost: number): string {
   return cost < 1 ? `${cost * 2} for 2` : String(cost);
 }
 
-export function EmpirePanel({
-  player,
-  stats,
-  compare = [],
-}: {
-  player: PlayerData;
-  stats: EmpireStats;
-  compare?: CompareRow[];
-}) {
+export function ShipyardPanel({ player, stats }: { player: PlayerData; stats: EmpireStats }) {
   const colorAlias = getColorAlias(player.color);
   return (
-    <section className={styles.panel} aria-label="Empire">
-      <h3 className={styles.panelTitle}>Empire</h3>
-      {compare.length > 0 && <VersusTable rows={compare} shown={player} />}
-
-      <h4 className={styles.subTitle}>Shipyard</h4>
+    <section className={styles.panel} aria-label="Shipyard">
+      <h3 className={styles.panelTitle}>Shipyard</h3>
       <p className={styles.hint}>
         With <b className={styles.budget}>{stats.budget}</b> to spend (ready resources + trade goods),{" "}
         <b className={styles.budget}>{stats.readyInfluence}</b> ready influence, and your best space dock

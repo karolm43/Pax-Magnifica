@@ -14,14 +14,6 @@
   width: 300px;
   max-width: 100%;
   overflow: hidden;
-  color: var(--ds-ink);
-  background: color-mix(in oklab, var(--ds-ground) 94%, transparent);
-  backdrop-filter: blur(8px);
-  border: 1px solid var(--ds-h14);
-  /* Ciepła górna krawędź — wspólny akcent płyt HUD (styles/tiChrome.css). */
-  border-top-color: rgb(var(--ti-gold-rgb) / 0.3);
-  border-radius: var(--ds-radius-md);
-  box-shadow: var(--ds-shadow-md);
 }
 
 /* Docked above the board on a phone (see .gameStateOverlay), so it spans it. */
@@ -32,12 +24,7 @@
 }
 
 .header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   width: 100%;
-  height: 30px;
-  padding: 0 8px 0 10px;
   text-align: left;
   background:
     linear-gradient(180deg, rgb(var(--ph) / 0.035), transparent),
@@ -72,10 +59,8 @@
 }
 
 .phaseLabel {
-  composes: ds-label from global;
   flex: none;
   white-space: nowrap;
-  color: var(--ds-ink);
 }
 
 .headerMeta {
@@ -489,29 +474,6 @@
 .ctlBtn {
   flex: 1 1 auto;
   min-width: 72px;
-  padding: 5px 8px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  color: var(--ds-ink, #e2e8f0);
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--ds-h14, rgba(255, 255, 255, 0.12));
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.ctlBtn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-/* Wyłączony = SZARY (neutralny), bez barwy akcji ani pulsu — także dla ctlPrimary. */
-.ctlBtn:disabled {
-  cursor: default;
-  color: var(--ds-ink-lo, #94a3b8);
-  background: rgba(255, 255, 255, 0.04);
-  border-color: var(--ds-h14, rgba(255, 255, 255, 0.12));
-  box-shadow: none;
-  animation: none;
 }
 
 /* Picker kart strategii (faza strategii, Etap E2) --------------------- */
@@ -615,15 +577,6 @@
 /* Główny przycisk akcji („Zakończ turę") — wyróżniony, pełna szerokość. */
 .ctlPrimary {
   flex: 1 1 100%;
-  min-height: 34px;
-  font-size: 13px;
-  color: var(--ds-ink-hi, #fff);
-  background: rgb(var(--ds-sig-bio, 110 231 183) / 0.18);
-  border-color: rgb(var(--ds-sig-bio, 110 231 183) / 0.5);
-}
-
-.ctlPrimary:hover:not(:disabled) {
-  background: rgb(var(--ds-sig-bio, 110 231 183) / 0.28);
 }
 
 /* Cichy rząd sterowania fazami (operator). */
@@ -633,30 +586,6 @@
   gap: 6px;
   margin-top: 2px;
 }
-
-.ctlBtnGhost {
-  flex: 1 1 auto;
-  padding: 4px 8px;
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ds-ink-lo, #94a3b8);
-  background: transparent;
-  border: 1px solid var(--ds-h10, rgba(255, 255, 255, 0.08));
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.ctlBtnGhost:hover:not(:disabled) {
-  color: var(--ds-ink, #e2e8f0);
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.ctlBtnGhost:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
 
 /* === Przebudowa panelu fazy akcji (draggable + rodzaje akcji + produkcja) === */
 
@@ -856,17 +785,6 @@
   color: var(--ds-ink-lo);
 }
 
-
-
-
-
-
-
-
-
-
-
-
 .unitGrid {
   display: grid;
   /* 128px: ikona (26) + odstępy + dwa przyciski +/− (2×20) muszą się zmieścić w
@@ -883,10 +801,6 @@
   width: 24px;
   height: 24px;
 }
-
-
-
-
 
 .unitStepAdd {
   color: rgb(var(--ds-sig-bio, 110 231 183));
@@ -940,7 +854,6 @@
 .noticeClose:hover {
   color: var(--ds-ink-hi);
 }
-
 
 /* === Status karty strategii aktywnego gracza (faza akcji) ================= */
 
@@ -1035,24 +948,22 @@
 
 /* End turn „woła o uwagę" po akcji/pasie — pulsująca zielona poświata. */
 .ctlPrimary[data-nudge="true"] {
-  border-color: rgb(var(--ds-sig-bio, 110 231 183) / 0.85);
-  background: rgb(var(--ds-sig-bio, 110 231 183) / 0.34);
   animation: ctlEndTurnNudge 1.25s ease-in-out infinite;
 }
 
 @keyframes ctlEndTurnNudge {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgb(var(--ds-sig-bio, 110 231 183) / 0.5);
+    box-shadow: 0 0 0 0 rgb(var(--ds-cta-rgb) / 0.5);
   }
   50% {
-    box-shadow: 0 0 0 5px rgb(var(--ds-sig-bio, 110 231 183) / 0);
+    box-shadow: 0 0 0 5px rgb(var(--ds-cta-rgb) / 0);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ctlPrimary[data-nudge="true"] {
     animation: none;
-    box-shadow: 0 0 0 3px rgb(var(--ds-sig-bio, 110 231 183) / 0.4);
+    box-shadow: 0 0 0 3px rgb(var(--ds-cta-rgb) / 0.4);
   }
 }

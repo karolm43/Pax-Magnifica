@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useBoardEditor } from "@/api/useBoardEditor";
 import { useForgeOptions } from "@/api/useRelics";
 import { fragmentSprite } from "./relicReveal";
+import { buttonClass } from "@/ds";
 import styles from "./RelicForgePanel.module.css";
 
 type Props = {
@@ -46,7 +47,7 @@ export function RelicForgePanel({ playerId, enabled }: Props) {
             </span>
             <button
               type="button"
-              className={styles.forge}
+              className={buttonClass("default", "xs")}
               disabled={!ready || busy !== null}
               title={
                 opt.reason ??

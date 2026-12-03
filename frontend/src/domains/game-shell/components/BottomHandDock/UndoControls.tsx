@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { IconArrowBackUp } from "@tabler/icons-react";
-import { Tooltip } from "@/ds";
+import { Tooltip, buttonClass } from "@/ds";
 import { postPlayerUndo, usePlayerUndo } from "@/api/useActionCard";
 import { useActivityFeed } from "@/api/useBoardEditor";
 import { describeActivity } from "@/domains/game-shell/components/ActivityPanel/describeActivity";
@@ -62,7 +62,7 @@ export function UndoControls({ playerId }: { playerId: string }) {
       {/* aria-disabled zamiast disabled: wyłączony przycisk też pokazuje dymek z powodem. */}
       <button
         type="button"
-        className={styles.toolBtn}
+        className={buttonClass("default", "sm", styles.toolBtn)}
         data-tone="undo"
         aria-disabled={blocked}
         aria-description={

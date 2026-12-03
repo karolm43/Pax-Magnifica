@@ -10,6 +10,7 @@ type FleetTokenStackBaseProps = {
   counterType?: "command" | "fleet";
   showBlankToken?: boolean;
   extraTokens?: ReactNode;
+  topTokenClassName?: string;
 };
 
 /** Horizontal step between stacked tokens. */
@@ -23,6 +24,7 @@ export function FleetTokenStackBase({
   counterType = "fleet",
   showBlankToken = false,
   extraTokens,
+  topTokenClassName,
 }: FleetTokenStackBaseProps) {
   return (
     <Box pos="relative">
@@ -46,6 +48,7 @@ export function FleetTokenStackBase({
             key={`fleet-token-${index}`}
             colorAlias={colorAlias}
             faction={faction}
+            className={index === baseCount - 1 ? topTokenClassName : undefined}
             style={{
               position: "absolute",
               left: index * FLEET_TOKEN_STEP,

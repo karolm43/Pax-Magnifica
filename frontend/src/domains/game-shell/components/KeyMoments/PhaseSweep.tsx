@@ -5,7 +5,7 @@ import { useGameState } from "@/api/useGameState";
 import { useActivityFeed } from "@/api/useBoardEditor";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useGameData } from "@/state/useGameContext";
-import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
+import { getPersonName, getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 import { useSettingsStore } from "@/state/appStore";
 import { seatColorStyle } from "@/domains/game-shell/components/FactionsInGame/seatColor";
 import { mainPhaseOf, phaseSweep, type Sweep } from "./keyMoments";
@@ -70,7 +70,7 @@ export function PhaseSweep() {
     // active player falls back to the speaker between their steps (false "Your turn").
     if ((phase === "action" || phase === "strategy") && turnArrived && myColor !== null && turnColor === myColor) {
       const me = gameData?.playerData?.find((p) => p.color === myColor);
-      const who = [me?.userName?.trim(), me ? getPlayerFactionDisplayName(me) : null]
+      const who = [me ? getPersonName(me) : null, me ? getPlayerFactionDisplayName(me) : null]
         .filter((part): part is string => !!part && part.toLowerCase() !== "null")
         .join(" · ");
       next.push({

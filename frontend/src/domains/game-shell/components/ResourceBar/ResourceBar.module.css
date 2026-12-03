@@ -6,12 +6,33 @@
 .bar {
   display: flex;
   align-items: center;
-  /* Kurczy się i przycina zamiast wypychać pasek zakładek; grupy są całe albo ich nie ma. */
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   gap: 6px;
   margin: 0 14px 0 8px;
+}
+
+/* The free room of the tab bar. Groups are whole or absent, never cut (fitStrip.ts). */
+.slot {
+  /* About the strip without "Optimal": the search field next to it shrinks first. */
+  flex: 1 1 680px;
+  min-width: 0;
+  display: flex;
+  justify-content: flex-end;
+  overflow: hidden;
+  margin: 0 8px;
+}
+
+.bar[data-strip] {
+  flex: none;
+  overflow: visible;
+  margin: 0;
+}
+
+.fragments {
+  display: inline-flex;
+  flex: none;
 }
 
 .group {
@@ -109,38 +130,32 @@
   margin-right: 0;
 }
 
-/*
- * Wąskie ekrany: brak miejsca w pasku zakładek — strefa gracza zostaje źródłem.
- * Najpierw znikają podpisy i zagęszcza się odstępy, potem grupy od najmniej ważnej
- * (Total, potem statki); poniżej 1200 px cały pasek.
- */
-@media (max-width: 1700px) {
-  .bar[data-strip] .group > small {
-    display: none;
-  }
-
-  .bar[data-strip] .group {
-    gap: 6px;
-    padding: 0 8px;
-  }
+/* Dropped one by one, in this order, when the tab bar is short of room (fitStrip.ts). */
+.bar[data-hide~="optimal"] .group[data-group="optimal"],
+.bar[data-hide~="labels"] .group > small,
+.bar[data-hide~="ships"] .group[data-group="ships"],
+.bar[data-hide~="fragments"] .fragments,
+.bar[data-hide~="help"] .help,
+.bar[data-hide~="total"] .group[data-group="total"] {
+  display: none;
 }
 
-@media (max-width: 1500px) {
-  .bar[data-strip] .group[data-group="total"] {
-    display: none;
-  }
+/* Without labels the groups also sit closer together. */
+.bar[data-hide~="labels"] {
+  gap: 4px;
 }
 
-@media (max-width: 1350px) {
-  .bar[data-strip] .group[data-group="ships"] {
-    display: none;
-  }
+.bar[data-hide~="labels"] .group {
+  gap: 6px;
+  padding: 0 7px;
 }
 
-@media (max-width: 1200px) {
-  .bar[data-strip] {
-    display: none;
-  }
+.bar[data-hide~="labels"] .cc em {
+  margin-right: 4px;
+}
+
+.bar[data-hide~="labels"] .cc em:last-child {
+  margin-right: 0;
 }
 
 /* Tutorial `?` micro-help: sits tight against the readout it explains. */

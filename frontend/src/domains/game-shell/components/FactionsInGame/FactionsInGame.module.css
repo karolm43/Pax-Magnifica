@@ -39,8 +39,11 @@
   overflow: hidden;
   font-size: var(--text-label);
   line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-align: center;
+  /* Faction names of seats without a name take two lines. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   color: var(--ds-ink);
 }
 

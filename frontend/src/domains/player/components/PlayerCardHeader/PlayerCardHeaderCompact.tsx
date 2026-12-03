@@ -81,9 +81,12 @@ function PlayerIdentity({
       <Text span size="sm" className={styles.playerName} flex="0 1 auto">
         {userName}
       </Text>
-      <Text span className={styles.factionName} flex="0 0 auto">
-        {factionDisplayName}
-      </Text>
+      {/* A seat without a name is already called by its faction. */}
+      {factionDisplayName !== userName && (
+        <Text span className={styles.factionName} flex="0 0 auto">
+          {factionDisplayName}
+        </Text>
+      )}
       <PlayerColor color={color} size="xs" />
     </>
   );
@@ -185,9 +188,11 @@ export function PlayerCardHeaderFull({
             <StatusIndicator passed={passed} active={active} />
           </Group>
           <Group gap={8} wrap="nowrap">
-            <Text span className={styles.factionName}>
-              {factionDisplayName}
-            </Text>
+            {factionDisplayName !== userName && (
+              <Text span className={styles.factionName}>
+                {factionDisplayName}
+              </Text>
+            )}
             <PlayerColor color={color} size="xs" />
           </Group>
         </Stack>

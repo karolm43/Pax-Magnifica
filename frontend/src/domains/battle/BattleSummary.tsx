@@ -94,19 +94,24 @@ export function BattleSummary({
           <b>{story.headline}.</b> {story.text}
         </p>
       )}
-      {sides.map((key) => {
+      {sides.map((key, i) => {
         const t = battleTotals(view.log, key);
         const lost = Object.entries(t.losses);
         return (
-          <div key={key} className={styles.summarySide}>
+          <div key={key} className={styles.summarySide} data-place={i === 0 ? "left" : "right"}>
             <div className={styles.summaryWho}>
               <b>{nameOf(key)}</b>
               <span title="Hits scored">
-                <IconTargetArrow size={12} aria-hidden="true" /> {t.hits}
+                <IconTargetArrow size={14} aria-hidden="true" /> {t.hits} hit{t.hits === 1 ? "" : "s"}
               </span>
+              {lost.length > 0 && (
+                <span title="Units lost">
+                  <IconSkull size={14} aria-hidden="true" /> {sumLosses(t.losses)} lost
+                </span>
+              )}
               {t.sustained > 0 && (
                 <span title="Sustain Damage used">
-                  <IconShieldHalfFilled size={12} aria-hidden="true" /> {t.sustained}
+                  <IconShieldHalfFilled size={14} aria-hidden="true" /> {t.sustained} sustained
                 </span>
               )}
             </div>
@@ -122,7 +127,7 @@ export function BattleSummary({
                       <span className={styles.summaryIcon}>
                         <Unit unitType={asyncId} colorAlias={colorOf(key)} faction={key} scaleSprite />
                       </span>
-                      <IconSkull size={11} aria-hidden="true" />×{n}
+                      ×{n}
                     </li>
                   );
                 })}

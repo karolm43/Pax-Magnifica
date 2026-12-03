@@ -332,66 +332,12 @@ h4 {
 }
 
 /* --- Przyciski (>= 42 px, bez skakania układu) --- */
-.primaryBtn,
-.ghostBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 42px;
-  padding: 0 18px;
-  font-size: 13px;
-  font-weight: 700;
-  text-align: left;
-  color: var(--ds-ink-hi);
-  cursor: pointer;
-  border-radius: 8px;
-  transition:
-    background 0.15s,
-    border-color 0.15s;
-}
-
-.primaryBtn {
-  border: 1px solid rgb(var(--att-rgb) / 0.8);
-  background: rgb(var(--att-rgb) / 0.28);
-}
-
-.primaryBtn:hover:not(:disabled) {
-  background: rgb(var(--att-rgb) / 0.45);
-}
-
-.ghostBtn {
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.ghostBtn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.primaryBtn:disabled,
-.ghostBtn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
 
 .restore {
   position: fixed;
   right: 20px;
   bottom: 20px;
   z-index: var(--z-exploration-overlay, 2850);
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 42px;
-  padding: 0 16px;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ds-ink-hi);
-  cursor: pointer;
-  border: 1px solid rgba(214, 178, 94, 0.5);
-  border-radius: 999px;
-  background: rgba(14, 18, 30, 0.95);
 }
 
 @media (prefers-reduced-motion: reduce) {

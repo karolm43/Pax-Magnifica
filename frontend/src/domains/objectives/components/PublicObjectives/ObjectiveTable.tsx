@@ -7,6 +7,7 @@ import { SmoothPopover } from "@/shared/ui/SmoothPopover";
 import { lowPriorityImageProps } from "@/shared/ui/imageLoading";
 import { ObjectiveDetailsCard } from "@/domains/cards/components/ObjectiveDetailsCard/ObjectiveDetailsCard";
 import { searchKey, searchTarget } from "@/domains/search/searchKeys";
+import { getTableName } from "@/entities/game/playerUtils";
 import styles from "./ObjectiveTable.module.css";
 
 export type ObjectiveStage = "orange" | "blue" | "gray";
@@ -16,7 +17,7 @@ type Seat = PlayerData;
 /** A scored objective: the seat's faction badge seated in a lit well. */
 function ScoredBadge({ seat, count = 1 }: { seat: Seat; count?: number }) {
   return (
-    <span className={styles.scored} title={`${seat.userName}: scored${count > 1 ? ` ${count} times` : ""}`}>
+    <span className={styles.scored} title={`${getTableName(seat)}: scored${count > 1 ? ` ${count} times` : ""}`}>
       <FactionIcon
         faction={seat.faction}
         factionImageOverride={seat.factionImage}
@@ -36,7 +37,7 @@ function ProgressMeter({ seat, progress, threshold }: { seat: Seat; progress: nu
     <span
       className={styles.meter}
       data-ready={ready || undefined}
-      title={`${seat.userName}: ${progress} of ${threshold}${ready ? ", ready to score" : ""}`}
+      title={`${getTableName(seat)}: ${progress} of ${threshold}${ready ? ", ready to score" : ""}`}
     >
       <span className={styles.count}>
         {progress}
@@ -87,13 +88,13 @@ function SeatHeader({
             key={seat.faction}
             className={styles.seat}
             data-scored={scored > 0 || undefined}
-            title={tally ? `${seat.userName}: ${scored} of ${revealed.length} scored` : seat.userName}
+            title={tally ? `${getTableName(seat)}: ${scored} of ${revealed.length} scored` : getTableName(seat)}
           >
             <FactionIcon
               faction={seat.faction}
               factionImageOverride={seat.factionImage}
               factionImageTypeOverride={seat.factionImageType}
-              alt={seat.userName}
+              alt={getTableName(seat)}
               w={22}
               h={22}
             />
@@ -173,7 +174,7 @@ function ObjectiveRow({
 /** A point a seat lost to this source (Mutiny, Political Censure...). */
 function LostBadge({ seat, points }: { seat: Seat; points: number }) {
   return (
-    <span className={styles.lost} title={`${seat.userName}: lost ${-points} point${points === -1 ? "" : "s"}`}>
+    <span className={styles.lost} title={`${getTableName(seat)}: lost ${-points} point${points === -1 ? "" : "s"}`}>
       {points}
     </span>
   );

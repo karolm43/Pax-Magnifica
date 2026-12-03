@@ -2,6 +2,7 @@ import { useState } from "react";
 import { IconCheck } from "@tabler/icons-react";
 import type { PlayerData, ReactionCategory } from "@/entities/data/types";
 import { postReactionPrefs } from "@/api/useActionCard";
+import { buttonClass } from "@/ds";
 import styles from "./AgendaOverlay.module.css";
 
 /*
@@ -48,7 +49,7 @@ export function AgendaPassButtons({ me }: { me: PlayerData }) {
           <button
             key={half.category}
             type="button"
-            className={styles.ghostBtn}
+            className={buttonClass("default", "sm")}
             aria-pressed={on}
             disabled={busy || covered}
             title={covered ? "You already pass on all reactions to agendas (Reactions panel)." : half.title}

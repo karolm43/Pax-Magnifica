@@ -1,7 +1,7 @@
 ---
 id: T-0022
 title: Make the Player tab look like a Twilight Imperium play area
-status: in-progress
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-02
@@ -74,3 +74,17 @@ npx vitest --run src/domains/player
 
 - The "Players" tab, the player areas under the board (`deck/**`), shared components outside
   `PlayerTab/**` (an additive optional prop is fine; report it), the backend, new statistics.
+
+## Result
+
+- `PlayerTab/**` rebuilt as one playmat (`board/Playmat.tsx`, `Piece.tsx`, `TablePanels.module.css` new), then
+  the Advisor section. Shared components got optional props only: `Tech` `card`, `StrategyCard` `art`.
+- Sheet height at 1920 px: Sol 760, Mahact 801, The Nomad 853 (three agents); all fit the first screen.
+- Found in review and fixed: the strategy card lookup by number ignored which printing is in the game, so
+  Construction and Warfare showed the PoK text and image in Thunder's Edge games (also in the old hover
+  cards). `entities/game/buildGameContext.ts` now builds `strategyCardIdMap` from the server's card list.
+- QA: `tsc`, `eslint src/domains/player`, vitest `src/domains/player src/styles` 47 passed, new
+  `buildGameContext.test.ts`. Screenshots at 1366, 1920 and 2560 px for Sol, Nekro, Mahact and The Nomad.
+- Decided: seats show VP and name only (initiative is in the phase panel and on the selected player); unscored
+  secrets lie in the hand, not among the cards in play.
+- Skipped: `npm run build` and E2E (run with T-0025), two real clients for hidden hands (unit test only).

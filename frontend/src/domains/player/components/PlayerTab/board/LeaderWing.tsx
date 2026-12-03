@@ -17,8 +17,9 @@ import { SheetUnit } from "./SheetUnit";
 import styles from "./LeaderWing.module.css";
 
 /*
- * Left wing of the player zone: the organizer with one recessed slot per card - AGENT,
- * COMMANDER, HERO, MECH. Leader state is live; click opens the same card as the leader chips.
+ * Left wing of the player zone: the leader cards and the mech, each as tall as its own text.
+ * Leader state is live (a locked leader is greyed and shows what unlocks it); click opens the same
+ * card as the leader chips.
  */
 
 const SLOTS = ["agent", "commander", "hero"] as const;
@@ -84,8 +85,9 @@ function LeaderSlotCard({ leader, ships = "" }: { leader: Leader; ships?: string
               alt=""
             />
           )}
-          <div className={styles.text}>
+          <header className={styles.head}>
             <strong>{name}</strong>
+            <span className={styles.type}>{data.type}</span>
             <span className={styles.state}>
               {state === "locked" && <IconLock size={10} aria-hidden="true" />}
               {STATE_LABEL[state]}
@@ -93,12 +95,12 @@ function LeaderSlotCard({ leader, ships = "" }: { leader: Leader; ships?: string
               {leader.tgCount > 0 && ` · ${leader.tgCount} TG`}
               {ships && ` · on this card: ${ships}`}
             </span>
-            {state === "locked" ? (
-              <RulesText className={styles.rules} timing="Unlock:" text={data.unlockCondition} />
-            ) : (
-              <RulesText className={styles.rules} timing={timing} text={text} />
-            )}
-          </div>
+          </header>
+          {state === "locked" ? (
+            <RulesText timing="Unlock:" text={data.unlockCondition} />
+          ) : (
+            <RulesText timing={timing} text={text} />
+          )}
         </div>
       </SmoothPopover.Target>
       <SmoothPopover.Dropdown p={0}>
@@ -126,40 +128,28 @@ export function LeaderWing({
   ];
 
   return (
-    <section className={styles.wing} aria-label="Leaders and mech">
+    <section
+      className={styles.wing}
+      data-crowded={leaders.length > 3 || undefined}
+      aria-label="Leaders and mech"
+    >
       {slots.map(({ label, cards }) => (
         <div key={label} className={styles.slot} role="group" aria-label={label}>
-          <span className={styles.tab} aria-hidden="true">
-            {label}
-          </span>
-          <div className={styles.well}>
-            {cards.length === 0 ? (
-              <span className={styles.empty}>Empty</span>
-            ) : (
-              cards.map((leader, i) => (
-                <LeaderSlotCard
-                  key={`${leader.id}-${i}`}
-                  leader={leader}
-                  ships={leader.type === "hero" ? shipsOnCard(player.heroShips) : ""}
-                />
-              ))
-            )}
-          </div>
+          {cards.length === 0 ? (
+            <span className={styles.empty}>No {label}</span>
+          ) : (
+            cards.map((leader, i) => (
+              <LeaderSlotCard
+                key={`${leader.id}-${i}`}
+                leader={leader}
+                ships={leader.type === "hero" ? shipsOnCard(player.heroShips) : ""}
+              />
+            ))
+          )}
         </div>
       ))}
       <div className={styles.slot} role="group" aria-label="mech">
-        <span className={styles.tab} aria-hidden="true">
-          mech
-        </span>
-        <div className={styles.well}>
-          <SheetUnit
-            asyncId="mf"
-            player={player}
-            variant="mech"
-            tip={mechTip}
-            className={styles.mech}
-          />
-        </div>
+        <SheetUnit asyncId="mf" player={player} variant="mech" subtitle="Mech" tip={mechTip} />
       </div>
     </section>
   );

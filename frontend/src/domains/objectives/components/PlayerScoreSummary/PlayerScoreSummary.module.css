@@ -179,8 +179,9 @@
   overflow: hidden;
   font-family: var(--font-display);
   font-size: 17px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.15;
+  /* A seat without a name shows its faction: long ones take a second line. */
+  text-wrap: balance;
   color: var(--ds-ink-hi);
 }
 

@@ -13,6 +13,7 @@ import { joinUrl, homeLobbiesUrl, normalizeAddress, readHome } from "./lobbyNavi
 import { cleanName, MAX_PLAYER_NAME, usePlayerName } from "./playerName";
 import { useLobbies, useLobbyActions, type LobbyListing } from "./useLobby";
 import { useNetworkMe } from "./useNetworkMe";
+import { buttonClass } from "@/ds";
 import styles from "./LobbyBrowser.module.css";
 
 export type CreateLobbyRequest = {
@@ -232,7 +233,7 @@ export default function LobbyBrowser({
           {!isGuest && !started && (
             <button
               type="button"
-              className={styles.secondary}
+              className={buttonClass("default", "md")}
               disabled={busy !== null}
               onClick={() => void run("close", () => actions.close())}
             >
@@ -241,7 +242,7 @@ export default function LobbyBrowser({
           )}
           <button
             type="button"
-            className={styles.primary}
+            className={buttonClass("primary", "md")}
             onClick={started ? onEnterGame : onEnterLobby}
           >
             {started ? "Return to game" : "Return to lobby"}
@@ -252,7 +253,7 @@ export default function LobbyBrowser({
     return (
       <button
         type="button"
-        className={styles.primary}
+        className={buttonClass("default", "md")}
         disabled={lobby.status !== "open" || hosting || busy !== null}
         title={hosting ? "Close your own lobby first." : undefined}
         aria-label={`Join ${lobby.name}`}
@@ -313,7 +314,7 @@ export default function LobbyBrowser({
               {home && (
                 <button
                   type="button"
-                  className={styles.secondary}
+                  className={buttonClass("default", "md")}
                   onClick={() => window.location.assign(homeLobbiesUrl(home))}
                 >
                   Back to my game
@@ -370,7 +371,7 @@ export default function LobbyBrowser({
                     </button>
                   ))}
                 </div>
-                <button type="submit" className={styles.createButton} disabled={busy !== null}>
+                <button type="submit" className={buttonClass("primary", "xl", styles.createButton)} disabled={busy !== null}>
                   {busy === "create" ? "Opening…" : "Create lobby"}
                 </button>
               </form>
@@ -398,14 +399,14 @@ export default function LobbyBrowser({
                   <div className={styles.confirmActions}>
                     <button
                       type="button"
-                      className={styles.secondary}
+                      className={buttonClass("default", "md")}
                       onClick={() => setConfirming(null)}
                     >
                       Keep the game
                     </button>
                     <button
                       type="button"
-                      className={styles.primary}
+                      className={buttonClass("danger", "md")}
                       onClick={() => create(confirming === "solo", true)}
                     >
                       Disconnect and start new
@@ -468,7 +469,7 @@ export default function LobbyBrowser({
               </label>
               <button
                 type="submit"
-                className={styles.secondary}
+                className={buttonClass("default", "md")}
                 disabled={!address.trim() || hosting}
                 title={hosting ? "Close your own lobby first." : undefined}
               >

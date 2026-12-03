@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { PlayerData } from "@/entities/data/types";
 import { getUnitData } from "@/entities/lookup/units";
@@ -104,7 +105,8 @@ describe("PlayerBoard", () => {
     const sheet = within(screen.getByRole("region", { name: /faction sheet$/ }));
     expect(sheet.getByRole("button", { name: "The Inferno, 0 of 1 deployed" })).toBeInTheDocument();
     expect(sheet.getByRole("button", { name: "Infantry I, 4 of 12 deployed" })).toBeInTheDocument();
-    expect(sheet.getByRole("button", { name: /^Carrier II,/ })).toHaveTextContent("Upgraded");
+    expect(sheet.getByRole("button", { name: /^Carrier II,/ })).toBeInTheDocument();
+    expect(sheet.getByRole("article", { name: "Carrier II" })).toHaveTextContent("Upgraded");
     expect(sheet.getByRole("region", { name: "Faction abilities" })).toHaveTextContent(/star forge/i);
     expect(sheet.getByLabelText("1 of 4 commodities")).toHaveTextContent("1 / 4");
   });
@@ -128,18 +130,37 @@ describe("PlayerBoard", () => {
     expect(wing.getByLabelText("Fleet pool full")).toBeInTheDocument();
   });
 
-  it("prints under each silhouette what can be produced right now", () => {
+  it("shows how many can be built as a small chip on each unit box", () => {
     render(board({ resources: 6, tg: 0, planets: [] }));
     const sheet = within(screen.getByRole("region", { name: /faction sheet$/ }));
+    const chip = (unitName: RegExp) =>
+      within(sheet.getByRole("article", { name: unitName })).getByRole("button", {
+        name: /build|produces/i,
+      });
     // Fleet pool 4 already holds 4 ships at the only dock: ships are blocked, fighters are not.
-    expect(sheet.getByRole("button", { name: /^Dreadnought/ })).toHaveTextContent("Can't buildfleet pool full (4/4)");
-    expect(sheet.getByRole("button", { name: /^Fighter/ })).toHaveTextContent("Can build 5Muaat produces 5");
-    expect(sheet.getByRole("button", { name: /^Space Dock/ })).toHaveTextContent("Produces up to 5in Muaat");
+    expect(chip(/^Dreadnought/)).toHaveTextContent(/^Build 0$/);
+    expect(chip(/^Dreadnought/)).toHaveAccessibleName("Can't build: fleet pool full (4/4)");
+    expect(chip(/^Fighter/)).toHaveTextContent(/^Build 5$/);
+    expect(chip(/^Space Dock/)).toHaveTextContent(/^Makes 5$/);
+  });
+
+  it("explains the chip on keyboard focus, without opening the unit card", async () => {
+    const user = userEvent.setup();
+    render(board({ resources: 6, tg: 0, planets: [] }));
+    const box = within(screen.getByRole("article", { name: /^Fighter/ }));
+    const chip = box.getByRole("button", { name: /^Can build 5/ });
+    const unitButton = box.getByRole("button", { name: /^Fighter/ });
+    expect(screen.queryByText(/Right now you could build up to 5/)).not.toBeInTheDocument();
+    unitButton.focus();
+    await user.tab();
+    expect(chip).toHaveFocus();
+    expect(await screen.findByText(/Right now you could build up to 5/)).toBeInTheDocument();
+    expect(unitButton).toHaveAttribute("aria-expanded", "false");
   });
 
   it("leaves the production lines out without board data", () => {
     render(<PlayerBoard player={muaat()} />);
-    expect(screen.queryByText(/Can build|Produces up to/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^(Build|Makes) /)).not.toBeInTheDocument();
   });
 });
 

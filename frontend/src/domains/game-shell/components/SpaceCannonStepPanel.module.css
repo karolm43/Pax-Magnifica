@@ -336,55 +336,6 @@
   gap: 6px;
 }
 
-.fire,
-.pass,
-.confirm {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 0;
-  padding: 8px 10px;
-  font-size: 12px;
-  font-weight: 700;
-  border-radius: 8px;
-  cursor: pointer;
-  transition:
-    background var(--ds-dur-fast) var(--ds-ease),
-    transform 80ms ease;
-}
-
-.fire,
-.confirm {
-  color: var(--ds-ink-hi);
-  background: rgb(var(--ds-sig-danger, 248 113 113) / 0.2);
-  border: 1px solid rgb(var(--ds-sig-danger, 248 113 113) / 0.6);
-}
-
-.fire:hover:not(:disabled),
-.confirm:hover:not(:disabled) {
-  background: rgb(var(--ds-sig-danger, 248 113 113) / 0.3);
-}
-
-.pass {
-  color: var(--ds-ink);
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--ds-h14);
-}
-
-.fire:disabled,
-.pass:disabled,
-.confirm:disabled {
-  cursor: default;
-  color: var(--ds-ink-lo);
-  background: rgba(255, 255, 255, 0.04);
-  border-color: var(--ds-h14);
-}
-
-.confirm {
-  width: 100%;
-}
-
 /* --- Wynik rzutu --- */
 .shotHead {
   display: flex;
@@ -726,27 +677,6 @@
   color: var(--ds-accent);
 }
 
-/* "Auto" helper next to the hit counter. */
-.autoBtn {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--ds-ink-hi);
-  background: transparent;
-  border: 1px solid var(--ds-accent);
-  border-radius: 999px;
-  cursor: pointer;
-}
-
-.autoBtn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
 /* Results log folded away so it never crowds the active controls. */
 .logBox summary {
   cursor: pointer;
@@ -757,4 +687,8 @@
 
 .logBox[open] summary {
   margin-bottom: 6px;
+}
+
+.wide {
+  width: 100%;
 }

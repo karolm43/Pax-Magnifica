@@ -30,7 +30,7 @@ import { useSettingsStore } from "@/state/appStore";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
 import { useGameData } from "@/state/useGameContext";
-import { ToggleChip } from "@/ds";
+import { ToggleChip, buttonClass } from "@/ds";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { ActiveTechs } from "@/shared/ui/ActiveTechs/ActiveTechs";
 import { Unit } from "@/shared/ui/Unit";
@@ -257,7 +257,7 @@ function TurnCard({
 
       <div className={styles.actions}>
         <HoldRollButton
-          className={styles.fire}
+          className={buttonClass("primary", "md")}
           disabled={busy || target === null}
           onFire={() => target !== null && onFire(target, extraSources.length ? picks : null)}
           onHold={soloHold(side.totalDice + plasmaDice, me.rgb)}
@@ -272,7 +272,7 @@ function TurnCard({
         </HoldRollButton>
         <button
           type="button"
-          className={styles.pass}
+          className={buttonClass("default", "md")}
           disabled={busy}
           onClick={onPass}
         >

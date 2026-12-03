@@ -1,10 +1,9 @@
-/* Leader organizer: the same printed board as the faction sheet (--piece-* from PlayerBoard),
-   as tall as the sheet. Three leader slots share the height, the mech keeps its own. */
+/* Leader cards and the mech beside the faction sheet, on the same printed board (--piece-* from
+   PlayerBoard). Every card is as tall as its text - nothing is cut off, nothing is half empty. */
 .wing {
-  display: grid;
-  grid-template-rows: repeat(3, minmax(0, 1fr)) auto;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
-  height: 100%;
   min-width: 0;
   padding: 10px;
   border: var(--piece-border);
@@ -12,62 +11,37 @@
   background-size: var(--piece-bg-size);
   box-shadow: var(--piece-shadow);
   clip-path: var(--piece-cut);
+  --rules-size: 13px;
+  --rules-lh: 1.38;
 }
 
 .slot {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 6px;
   min-width: 0;
-  min-height: 0;
-}
-
-/* Vertical tab on the slot's left edge, reading bottom to top. */
-.tab {
-  display: grid;
-  place-items: center;
-  font-family: var(--ti-font-title);
-  font-size: 11.5px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--ti-gold);
-  border: 1px solid rgb(var(--ti-gold-rgb) / 0.3);
-  border-right: 0;
-  background: rgb(var(--ti-gold-rgb) / 0.08);
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
-}
-
-.well {
-  display: grid;
-  grid-auto-rows: minmax(0, 1fr);
-  gap: 4px;
-  min-width: 0;
-  min-height: 0;
-  border: 1px solid rgb(148 163 184 / 0.25);
-  background: rgb(4 6 12 / 0.55);
 }
 
 .empty {
-  align-self: center;
-  justify-self: center;
-  font-size: 11px;
+  padding: 10px;
+  font-size: 12px;
+  text-align: center;
   color: var(--ds-ink-lo);
+  background: rgb(0 0 0 / 0.35);
+  box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.6);
 }
 
+/* A leader card: the portrait floats, so the text runs beside it and then under it. */
 .card {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto auto minmax(0, 1fr);
-  align-content: start;
-  gap: 2px 10px;
+  display: flow-root;
   min-width: 0;
-  min-height: 0;
-  padding: 8px;
-  overflow: hidden;
+  padding: 8px 10px;
   color: var(--ds-ink-hi);
-  background: linear-gradient(160deg, color-mix(in srgb, var(--pc) 14%, rgb(14 20 34 / 0.85)), rgb(5 8 15 / 0.9));
-  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--pc) 70%, transparent);
+  border: 1px solid rgb(148 163 184 / 0.3);
+  border-left: 3px solid color-mix(in srgb, var(--pc) 75%, transparent);
+  background: linear-gradient(180deg, rgb(14 20 34 / 0.85), rgb(5 8 15 / 0.9));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
   cursor: pointer;
+  transition: filter var(--ds-dur-fast);
 }
 
 .card:hover {
@@ -75,18 +49,23 @@
 }
 
 .card:focus-visible {
-  outline: 2px solid var(--ds-accent, #2563eb);
+  outline: 2px solid var(--ds-accent);
   outline-offset: -2px;
 }
 
 .card[data-state="locked"] {
+  border-left-color: rgb(255 255 255 / 0.14);
   background: rgb(8 11 19 / 0.85);
-  box-shadow: inset 3px 0 0 rgb(255 255 255 / 0.12);
 }
 
 .card[data-state="locked"] .portrait {
-  opacity: 0.35;
+  opacity: 0.45;
   filter: grayscale(1);
+}
+
+.card[data-state="locked"] > p,
+.card[data-state="locked"] strong {
+  color: var(--ds-ink);
 }
 
 .card[data-state="exhausted"] {
@@ -95,7 +74,7 @@
 
 .card[data-state="exhausted"] .portrait,
 .card[data-state="purged"] .portrait {
-  opacity: 0.45;
+  opacity: 0.5;
   filter: grayscale(0.8);
 }
 
@@ -104,23 +83,20 @@
 }
 
 .portrait {
-  grid-column: 1;
-  grid-row: 1 / span 2;
-  width: 54px;
-  height: 72px;
+  float: left;
+  width: 69px;
+  height: 92px;
+  margin: 0 10px 4px 0;
   object-fit: cover;
   border: 1px solid rgb(148 163 184 / 0.3);
 }
 
-/* Name and state beside the portrait, the card text across the full width below. */
-.text {
-  display: contents;
+.head {
+  display: flow-root;
+  margin-bottom: 3px;
 }
 
-.text strong {
-  grid-column: 2;
-  grid-row: 1;
-  align-self: end;
+.head strong {
   display: block;
   font-family: var(--ti-font-title);
   font-size: 14px;
@@ -130,17 +106,23 @@
   color: #fff;
 }
 
+.type,
 .state {
-  grid-column: 2;
-  grid-row: 2;
-  align-self: start;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+.type {
+  margin-right: 8px;
+  color: var(--ti-gold);
+}
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   color: var(--ds-ink-lo);
 }
 
@@ -156,22 +138,39 @@
   color: #f87171;
 }
 
-/* Fills the rest of the card; text that does not fit fades out (full card on click). */
-.rules {
-  grid-column: 1 / -1;
-  grid-row: 3;
-  min-height: 0;
-  margin-top: 6px;
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(#000 calc(100% - 16px), transparent);
-  mask-image: linear-gradient(#000 calc(100% - 16px), transparent);
+/* More than three leaders: denser, still complete text. */
+.wing[data-crowded] {
+  gap: 6px;
+  --rules-size: 12px;
+  --rules-lh: 1.34;
 }
 
-.card[data-state="locked"] .rules {
-  color: var(--ds-ink-lo);
+.wing[data-crowded] .card {
+  padding: 6px 8px;
 }
 
-/* The mech sits flush in its well, like a unit box of the sheet. */
-.mech {
-  min-width: 0;
+.wing[data-crowded] .portrait {
+  width: 42px;
+  height: 56px;
+}
+
+/* Under the sheet: the cards run in two columns, packed by height. */
+@container (max-width: 1400px) {
+  .wing {
+    display: block;
+    columns: 2 280px;
+    column-gap: 8px;
+    padding-bottom: 2px;
+  }
+
+  .slot {
+    margin-bottom: 8px;
+    break-inside: avoid;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
 }

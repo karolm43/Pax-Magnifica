@@ -372,6 +372,21 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
             />
           </SettingGroup>
 
+          <SettingGroup label="Network game">
+            <SwitchRow
+              label="Show other players' hands"
+              description="See where the others point on the map and which ships or command token they hold."
+              checked={settings.showPlayerHands}
+              onToggle={(checked) => handlers.updateSettings({ showPlayerHands: checked })}
+            />
+            <SwitchRow
+              label="Show my hand to other players"
+              description="Send your pointer over the map and the pieces you hold. Cards are never shown."
+              checked={settings.showMyHand}
+              onToggle={(checked) => handlers.updateSettings({ showMyHand: checked })}
+            />
+          </SettingGroup>
+
           <SettingGroup label="Animations">
             <SettingRow
               label="Faction animations"

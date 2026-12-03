@@ -5,7 +5,7 @@ import {
   type ReactNode,
 } from "react";
 import { useParams } from "react-router-dom";
-import { Button, Collapse, Group, Stack, Text, UnstyledButton } from "@/ds";
+import { Button, Collapse, Group, Stack, Text, UnstyledButton, buttonClass } from "@/ds";
 import { AppModal } from "@/shared/ui/AppModal";
 import {
   IconArrowsMove,
@@ -55,6 +55,7 @@ import { AgendaRow } from "./GameStateAgenda";
 import { StrategyCardPicker } from "@/shared/ui/StrategyCardPicker";
 import { getPlayerDisplayName, playerNameForColor } from "./gameStatePlayers";
 import { SC_TONE } from "@/shared/ui/scTone";
+import hud from "@/shared/ui/hudChrome.module.css";
 import styles from "./GameStatePanel.module.css";
 
 type PhaseStep = "strategy" | "action" | "status" | "agenda";
@@ -276,7 +277,7 @@ function PlateHeader({
     // Nagłówek = uchwyt przeciągania panelu (pointer-down zaczyna drag). Klik w
     // przycisk zwijania [data-no-drag] nie rusza panelu. Dwuklik = reset pozycji.
     <div
-      className={styles.header}
+      className={cx(hud.plateHead, styles.header)}
       onPointerDown={onHandlePointerDown}
       onDoubleClick={onResetPosition}
       title="Drag to move the panel · double-click resets its position"
@@ -285,7 +286,7 @@ function PlateHeader({
         <IconGripVertical size={13} />
       </span>
       <span className={styles.phaseDot} aria-hidden="true" />
-      <span className={styles.phaseLabel}>{label}</span>
+      <span className={cx(hud.plateTitle, styles.phaseLabel)}>{label}</span>
       <span className={styles.headerMeta}>{meta}</span>
       <UnstyledButton
         data-no-drag
@@ -1175,7 +1176,7 @@ function PhaseControls({
         <>
           <button
             type="button"
-            className={cx(styles.ctlBtn, styles.ctlPrimary)}
+            className={buttonClass("primary", "md", styles.ctlPrimary)}
             data-nudge={nudgeEndTurn ? "true" : undefined}
             disabled={busy || !canEndTurn}
             onClick={() => void run(() => endTurn())}
@@ -1195,7 +1196,7 @@ function PhaseControls({
           </button>
           <button
             type="button"
-            className={styles.ctlBtn}
+            className={buttonClass("default", "sm", styles.ctlBtn)}
             disabled={busy || hasPassed || bonusAction || tookAction || !canPass}
             onClick={() => setConfirmingPass(true)}
             title={
@@ -1267,7 +1268,7 @@ function PhaseControls({
       {isStatus && !statusInSteps && (
         <button
           type="button"
-          className={cx(styles.ctlBtn, styles.ctlPrimary)}
+          className={buttonClass("primary", "md", styles.ctlPrimary)}
           disabled={busy}
           onClick={() => void run(() => phaseStep())}
           title="Finish your Status step and pass to the next player"
@@ -1281,7 +1282,7 @@ function PhaseControls({
         <>
           <button
             type="button"
-            className={styles.ctlBtn}
+            className={buttonClass("default", "sm", styles.ctlBtn)}
             disabled={busy}
             onClick={() => void run(() => phaseStep())}
             title="Pass — decline your reaction/vote this agenda"
@@ -1290,7 +1291,7 @@ function PhaseControls({
           </button>
           <button
             type="button"
-            className={styles.ctlBtn}
+            className={buttonClass("default", "sm", styles.ctlBtn)}
             disabled={busy}
             onClick={() => void run(() => nextPlayer())}
             title="Pass the floor to the next player (no pass recorded)"
@@ -1306,7 +1307,7 @@ function PhaseControls({
         {!isAgenda && showNextPhase && (
           <button
             type="button"
-            className={styles.ctlBtnGhost}
+            className={buttonClass("subtle", "xs", styles.ctlBtn)}
             disabled={busy || (statusInSteps && gameState.canAdvancePhase !== true)}
             onClick={() => void run(nextPhase)}
           >
@@ -1316,7 +1317,7 @@ function PhaseControls({
         {isAgenda && isSpeaker && (
           <button
             type="button"
-            className={styles.ctlBtnGhost}
+            className={buttonClass("subtle", "xs", styles.ctlBtn)}
             disabled={busy || (agendaInSteps && gameState.canAdvancePhase !== true)}
             onClick={() => void run(agendaInSteps ? nextPhase : nextRound)}
           >
@@ -1377,7 +1378,7 @@ function GameStatePanelContent({
 
   return (
     <section
-      className={styles.panel}
+      className={cx(hud.plate, styles.panel)}
       style={{
         ...toneStyle({ "--ph": tone }),
         ...(dragEnabled ? drag.style : {}),

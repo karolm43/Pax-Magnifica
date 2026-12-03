@@ -20,6 +20,7 @@ import {
 import InfluenceIcon from "@/shared/ui/InfluenceIcon";
 import { FactionVoice, FactionVoiceBubble } from "@/domains/chat/FactionVoice";
 import { CommandTokenStack } from "./CommandTokenStack";
+import { TacticPool } from "./TacticPool";
 import { PlayerStatsHex, buildStatHexagons } from "./PlayerStatsHex";
 import styles from "./PlayerStatsArea.module.css";
 import type { PlayerData } from "@/entities/data/types";
@@ -27,7 +28,7 @@ import { useFactionColors } from "@/hooks/useFactionColors";
 import { useGameContext } from "@/state/useGameContext";
 import { useFactionImageUrl } from "@/hooks/useFactionImages";
 import cx from "clsx";
-import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
+import { getPersonName, getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 
 const ARMADA_IDS = new Set(["armada", "tfarmada"]);
 
@@ -187,10 +188,8 @@ export const PlayerStatsArea = memo(function PlayerStatsArea({
               {factionDisplayName}
             </div>
 
-            {(playerData.playerName || playerData.userName) && (
-              <div className={styles.playerName}>
-                {playerData.playerName || playerData.userName}
-              </div>
+            {getPersonName(playerData) && (
+              <div className={styles.playerName}>{getPersonName(playerData)}</div>
             )}
 
             <Group gap={1} justify="center" style={{ position: "relative" }}>
@@ -299,12 +298,7 @@ export const PlayerStatsArea = memo(function PlayerStatsArea({
             }}
           >
             <Stack gap={0}>
-              <CommandTokenStack
-                count={playerData.tacticalCC}
-                colorAlias={colorAlias}
-                faction={faction}
-                type="command"
-              />
+              <TacticPool player={playerData} faction={faction} colorAlias={colorAlias} />
               <CommandTokenStack
                 count={playerData.fleetCC}
                 colorAlias={colorAlias}

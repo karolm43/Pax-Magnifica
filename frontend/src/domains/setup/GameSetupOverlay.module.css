@@ -169,33 +169,6 @@
   color: rgb(246 234 208 / 0.6);
 }
 
-.primary {
-  padding: 10px 26px;
-  border: 1px solid #fca22b;
-  border-radius: 8px;
-  background: rgb(252 162 43 / 0.16);
-  color: #ffe9b0;
-  font: inherit;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    box-shadow 0.15s;
-}
-
-.primary:hover:not(:disabled),
-.primary:focus-visible {
-  background: rgb(252 162 43 / 0.3);
-  box-shadow: 0 0 16px rgb(252 162 43 / 0.35);
-  outline: none;
-}
-
-.primary:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
 /* ── Etap 1: tajne cele ────────────────────────────────────────────────── */
 
 .gate,

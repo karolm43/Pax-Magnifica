@@ -63,6 +63,7 @@ import { VictoryScreen } from "@/domains/victory/VictoryScreen";
 import { MobileHandSheet } from "@/domains/game-shell/components/SecretHand";
 import { MobileEventsSheet } from "@/domains/game-shell/components/GameEventPanel";
 import { useSecretHandAccess } from "@/domains/game-shell/components/SecretHand/useSecretHandAccess";
+import { getTableName } from "@/entities/game/playerUtils";
 
 const REQUIRED_VERSION_SCHEMA = 5;
 
@@ -148,7 +149,8 @@ function GameMapContent() {
     if (deckRequest) changeActiveTab("general");
   }, [deckRequest]);
 
-  const activePlayerName = data?.playerData?.find((p) => p.active)?.userName;
+  const activePlayer = data?.playerData?.find((p) => p.active);
+  const activePlayerName = activePlayer && getTableName(activePlayer);
   useDocumentTitle(
     activePlayerName
       ? `⏳ ${activePlayerName} · ${gameId} · Custodian Engine`

@@ -18,8 +18,8 @@ import styles from "./CommandWing.module.css";
 /*
  * Right piece of the player zone: the command sheet as printed - a hexagon split by a frame
  * into TACTIC (top), FLEET (upper right), STRATEGY (lower right), TRADE GOODS (bottom left) and
- * the reinforcements (upper left), with the live tokens lying in each pool. Under the mat, the
- * supply tray: what the player can spend right now (planets), relic fragments, debts and other
+ * the reinforcements (upper left), with the live tokens lying in each pool. Right under the mat,
+ * the supply tray: what the player can spend right now (planets), relic fragments, debts and other
  * tokens in reinforcements.
  */
 
@@ -58,8 +58,8 @@ const SECTORS: Record<SectorId, Pt[]> = {
 /** Where each pool's content sits (mat coordinates), clear of the hub. */
 const ANCHOR: Record<SectorId, Pt> = {
   tactic: [0, -56],
-  fleet: [54, -29],
-  strategy: [54, 29],
+  fleet: [54, -32],
+  strategy: [54, 33],
   tg: [-22, 52],
   reinf: [-52, -30],
 };

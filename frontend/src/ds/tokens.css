@@ -98,6 +98,12 @@
   --ds-accent: #3b82f6;          /* interaction only: selected, focused */
   --ds-accent-ink: #93c5fd;
   --ds-accent-rgb: 59 130 246;
+  /* The gold plate: the one step on a surface that moves the game on. */
+  --ds-cta: #d6b25e;
+  --ds-cta-hi: #e2bf6c;
+  --ds-cta-edge: #e8c97a;
+  --ds-cta-ink: #1c1405;         /* on --ds-cta: 9:1 */
+  --ds-cta-rgb: 214 178 94;
   --ds-discord: #5865f2;
   --ds-sig-prop: 59 130 246;
   --ds-sig-bio: 34 197 94;
@@ -161,6 +167,13 @@
   --ds-control-h: 30px;
   --ds-control-h-sm: 26px;
   --ds-control-h-xs: 22px;
+  /* Button heights: one scale for every labelled action. */
+  --ds-btn-h-xs: 26px;
+  --ds-btn-h-sm: 32px;
+  --ds-btn-h-md: 36px;
+  --ds-btn-h-lg: 42px;
+  --ds-btn-h-xl: 48px;
+  --ds-btn-radius: 6px;
 
   /* ── 8. Elevation (overlays only) ───────────────────────────────────── */
   --ds-shadow-xs: 0 1px 2px rgb(0 0 0 / 0.4);

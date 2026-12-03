@@ -3,12 +3,11 @@ import type { ReactNode } from "react";
 import { Box, type BoxProps } from "./Box";
 import { color, radius, type SizeKey } from "./styleProps";
 import { Loader } from "./surfaces";
+import type { ButtonVariant } from "./buttonClass";
 import classes from "./ds.module.css";
 
-type Variant = "default" | "filled" | "light" | "subtle";
-
 export type ButtonProps = BoxProps & {
-  variant?: Variant;
+  variant?: ButtonVariant;
   size?: SizeKey | `compact-${SizeKey}`;
   color?: string;
   leftSection?: ReactNode;
@@ -25,11 +24,11 @@ function hueOf(c?: string) {
 }
 
 /**
- * A labelled action. `default` is the quiet field button, `filled` is the one
- * primary action on a surface, `light` and `subtle` are secondary.
+ * A labelled action; `variant` is its role (see buttonClass.ts). Without one it is the
+ * `primary` of its surface.
  */
 export function Button({
-  variant = "filled",
+  variant = "primary",
   size = "sm",
   color: c,
   leftSection,
@@ -58,7 +57,7 @@ export function Button({
       className={cx(
         classes.button,
         classes[`button_${variant}`],
-        classes[`control_${s}`],
+        classes[`btn_${s}`],
         compact && classes.buttonCompact,
         fullWidth && classes.buttonFull,
         className,
@@ -77,7 +76,7 @@ export function Button({
 }
 
 export type ActionIconProps = BoxProps & {
-  variant?: Variant;
+  variant?: ButtonVariant;
   size?: SizeKey | number | `input-${SizeKey}`;
   color?: string;
   radius?: SizeKey | number | (string & {});

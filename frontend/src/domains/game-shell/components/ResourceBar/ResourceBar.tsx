@@ -5,7 +5,7 @@
  * gracza (`/pa_resources.png`, `InfluenceIcon`, `/tg.png`, `/comms.png`, `Unit`). Wszystkie
  * odczyty mają jeden wygląd (kolor niosą ikony). Gracz = biurko (`useDeskPlayer`).
  */
-import type { CSSProperties, ReactNode } from "react";
+import { useRef, type CSSProperties, type ReactNode } from "react";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
 import { getPlayerCardLayoutFields } from "@/domains/player/components/PlayerCardShared/getPlayerCardLayoutFields";
 import { usePlanetEconomics } from "@/domains/player/hooks/usePlanetEconomics";
@@ -18,6 +18,7 @@ import InfluenceIcon from "@/shared/ui/InfluenceIcon";
 import { Unit } from "@/shared/ui/Unit";
 import { HelpPopover } from "@/domains/tutorial/HelpPopover";
 import { tutorialTarget, type TutorialTargetId } from "@/domains/tutorial/targets";
+import { useFitStrip } from "./fitStrip";
 import styles from "./ResourceBar.module.css";
 
 /** Statki w kolejności jak w strefie gracza (`PlayerCardUnitsArea`). */
@@ -45,7 +46,7 @@ function Group({
   label?: string;
   title: string;
   /** Klucz do ukrywania grupy na wąskich ekranach (CSS `data-group`). */
-  group?: "total" | "ships";
+  group?: "total" | "optimal" | "ships";
   /** Tutorial target id of this group (tour spotlight, "Show me"). */
   target?: TutorialTargetId;
   children: ReactNode;
@@ -115,7 +116,7 @@ export function ResourceBarFor({
 }: {
   desk: PlayerData;
   label?: string;
-  /** Wersja w pasku zakładek: na wąskich ekranach ukrywa mniej ważne grupy. */
+  /** Wersja w pasku zakładek: gdy brakuje miejsca, ukrywa mniej ważne grupy (fitStrip.ts). */
   strip?: boolean;
 }) {
   const player = getPlayerCardLayoutFields(desk);
@@ -125,9 +126,13 @@ export function ResourceBarFor({
   const commsMax = player.commoditiesTotal ?? 0;
   const fleet = player.fleetCC + (desk.mahactEdict?.length ?? 0);
   const showFlex = floor(flex.totalFlex) > 0;
+  const slot = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  useFitStrip(slot, bar, strip);
 
-  return (
+  const stores = (
     <div
+      ref={bar}
       className={styles.bar}
       role="group"
       aria-label={label}
@@ -146,6 +151,8 @@ export function ResourceBarFor({
       )}
       <Group
         label="Optimal"
+        // Flex-only economies have no "Total": this group is then the one that must stay longest.
+        group={flexSpendOnly ? "total" : "optimal"}
         title="Optimal spend: each planet counted for its better value (ready of all)"
       >
         {!flexSpendOnly && (
@@ -184,7 +191,18 @@ export function ResourceBarFor({
         {strip && <HelpPopover help="commandPools" className={styles.help} />}
       </Group>
       <Ships player={desk} />
-      {player.fragments.length > 0 && <FragmentsPool fragments={player.fragments} />}
+      {player.fragments.length > 0 && (
+        <span className={styles.fragments}>
+          <FragmentsPool fragments={player.fragments} />
+        </span>
+      )}
+    </div>
+  );
+  if (!strip) return stores;
+  // The slot takes the free room of the tab bar; the strip inside is as wide as its content.
+  return (
+    <div ref={slot} className={styles.slot}>
+      {stores}
     </div>
   );
 }

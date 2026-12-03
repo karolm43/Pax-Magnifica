@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import cx from "clsx";
 import styles from "./Tech.module.css";
 import { searchKey } from "@/domains/search/searchKeys";
 import { getFactionImage } from "@/entities/lookup/factions";
@@ -9,6 +10,7 @@ import {
   getTechData,
   getTechLetter,
   getTechTier,
+  TECH_PREREQ_ICON,
   TECH_TYPE_COLOR,
   type TechColor,
 } from "@/entities/lookup/tech";
@@ -25,6 +27,8 @@ type Props = {
   breakthroughUnlocked?: boolean;
   /** A faction tech the player has not researched yet. */
   unresearched?: boolean;
+  /** Draw it as a small card (name, prerequisites, start of the text) instead of a one-line chip. */
+  card?: boolean;
   /** Właściciel — przyjmowany dla zgodności; menu prawego klawisza usunięte (stan obsługuje gra). */
   playerId?: string;
 };
@@ -62,6 +66,21 @@ function getTechIconSrc(
   return `/${color}.png`;
 }
 
+/** The rest of the card face: prerequisites beside the name, the first lines of the text under it. */
+function CardBody({ requirements, text }: { requirements?: string; text?: string }) {
+  const icons = [...(requirements ?? "")].map((c) => TECH_PREREQ_ICON[c]).filter(Boolean);
+  return (
+    <>
+      <span className={styles.prereqs} aria-hidden="true">
+        {icons.map((src, i) => (
+          <img key={i} src={src} alt="" />
+        ))}
+      </span>
+      <span className={styles.text}>{text}</span>
+    </>
+  );
+}
+
 /** Circuit module: accent edge, trace into the glyph, chamfer wedge, tier pips. */
 export function Tech({
   techId,
@@ -69,6 +88,7 @@ export function Tech({
   synergy,
   breakthroughUnlocked = false,
   unresearched = false,
+  card = false,
 }: Props) {
   const { opened, setOpened, toggle } = useDisclosure(false);
   const techData = getTechData(techId);
@@ -93,7 +113,7 @@ export function Tech({
     <SmoothPopover opened={opened} onChange={setOpened}>
       <SmoothPopover.Target>
         <ObjectShell
-          className={styles.tech}
+          className={cx(styles.tech, card && styles.card)}
           state={state}
           label={unresearched ? `${techData.name} (not researched)` : techData.name}
           onClick={toggle}
@@ -108,7 +128,8 @@ export function Tech({
             <ObjectGlyph src={iconSrc} size={isFactionTech ? 16 : 15} />
           )}
           <ObjectLabel>{techData.name}</ObjectLabel>
-          {tier > 0 && (
+          {card && <CardBody requirements={techData.requirements} text={techData.text} />}
+          {!card && tier > 0 && (
             <span className={styles.pips} aria-hidden="true">
               {Array.from({ length: tier }, (_, i) => (
                 <i key={i} />

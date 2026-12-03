@@ -5,6 +5,7 @@ import { PlayerCardDeck } from "@/domains/player/components/PlayerCardShared/Pla
 import { PlayerCardBox } from "@/domains/player/components/PlayerCardBox";
 import { PlayerCardHeaderFull } from "@/domains/player/components/PlayerCardHeader/PlayerCardHeaderCompact";
 import { useSettingsStore } from "@/state/appStore";
+import { getTableName } from "@/entities/game/playerUtils";
 
 type Props = {
   playerData: PlayerData;
@@ -29,7 +30,7 @@ export default function PlayerCard(props: Props) {
       faction={player.faction}
     >
       <PlayerCardHeaderFull
-        userName={player.userName}
+        userName={getTableName(props.playerData)}
         playerId={props.playerData.discordId}
         faction={player.faction}
         factionDisplayName={player.factionDisplayName}

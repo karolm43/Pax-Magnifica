@@ -15,9 +15,9 @@ import { SheetUnit } from "./SheetUnit";
 import styles from "./FactionSheet.module.css";
 
 /*
- * Center of the player zone: the faction sheet. Name and emblem over the portrait on a
- * starfield, the flagship top-left, abilities and commodities on the right, and the unit grid
- * in the printed order.
+ * Center of the player zone: the faction sheet in a landscape cut. Name over the portrait on a
+ * starfield, the flagship top-left, quote, abilities and commodities down the right edge, and the
+ * unit grid in the printed order.
  */
 
 /** Printed grid order; `area` is the CSS grid area of the unit. */
@@ -107,32 +107,31 @@ export function FactionSheet({ player, empire }: { player: PlayerData; empire?: 
           <Portrait key={player.faction} player={player} />
         </div>
 
-        <h2 className={styles.title}>{name}</h2>
-
-        <div className={styles.lore}>
-          {player.faction ? <CircularFactionIcon faction={player.faction} size={76} /> : null}
-          {quote && (
-            <figure className={styles.quote}>
-              <blockquote>{quoted(quote)}</blockquote>
-              {author && <figcaption>{attribution(author)}</figcaption>}
-            </figure>
-          )}
-          <LoreButton faction={player.faction} factionName={name} />
-        </div>
+        <h2 className={styles.title}>
+          {player.faction ? <CircularFactionIcon faction={player.faction} size={40} /> : null}
+          {name}
+        </h2>
 
         <SheetUnit
           asyncId="fs"
           player={player}
           variant="flagship"
-          subtitle={`${name} flagship`}
+          subtitle="Flagship"
           tip={tipFor("fs", empire)}
           className={styles.fs}
         />
 
-        <div className={styles.abil}>
+        <div className={styles.side}>
+          <div className={styles.lore}>
+            {quote && (
+              <figure className={styles.quote}>
+                <blockquote>{quoted(quote)}</blockquote>
+                {author && <figcaption>{attribution(author)}</figcaption>}
+              </figure>
+            )}
+            <LoreButton faction={player.faction} factionName={name} />
+          </div>
           <Abilities ids={player.abilities ?? []} />
-        </div>
-        <div className={styles.comm}>
           <Commodities value={player.commodities ?? 0} max={player.commoditiesTotal ?? 0} />
         </div>
 

@@ -6,7 +6,7 @@ import {
   type ComponentRef,
 } from "@/domains/cards/components/ComponentInfo";
 import { RulesText } from "@/domains/player/components/PlayerTab/board/RulesText";
-import { ESCAPE_PRIORITY, useEscapeLayer, WindowControls } from "@/ds";
+import { ESCAPE_PRIORITY, useEscapeLayer, WindowControls, buttonClass } from "@/ds";
 import styles from "./DecisionFrame.module.css";
 import { DECISION_ZONE } from "@/hooks/useDecisionZone";
 import { useAppStore } from "@/state/appStore";
@@ -322,7 +322,7 @@ export function DecisionFrame({
           {mapPickActive && (
             <button
               type="button"
-              className={styles.skip}
+              className={buttonClass("subtle", "sm")}
               onClick={() => focusFirstPickTarget()}
               title="Keyboard: jump to the first map target, then use the arrow keys and Enter"
             >
@@ -341,17 +341,17 @@ export function DecisionFrame({
             </button>
           )}
           {onSkip && (
-            <button type="button" className={styles.skip} disabled={busy} onClick={onSkip}>
+            <button type="button" className={buttonClass("subtle", "sm")} disabled={busy} onClick={onSkip}>
               {skipLabel} {keys && <kbd>Esc</kbd>}
             </button>
           )}
           {secondary && (
-            <button type="button" className={styles.skip} disabled={busy} onClick={secondary.onClick}>
+            <button type="button" className={buttonClass("subtle", "sm")} disabled={busy} onClick={secondary.onClick}>
               {secondary.label}
             </button>
           )}
           {onUse && (
-            <button type="button" className={styles.use} disabled={!canUse || busy} onClick={onUse}>
+            <button type="button" className={buttonClass("primary", "sm", styles.useWide)} disabled={!canUse || busy} onClick={onUse}>
               <span className={styles.useLabel}>{useLabel}</span> {shortcuts && <kbd>Enter</kbd>}
             </button>
           )}

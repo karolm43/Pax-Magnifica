@@ -257,59 +257,26 @@
 
 .nextPhaseBtn {
   margin-left: var(--ds-space-sm);
-  padding: clamp(6px, 0.9vw, 11px) clamp(16px, 2vw, 28px);
-  font-family: var(--ti-font-serif);
-  font-size: clamp(var(--ds-fz-sm), 1.2vw, var(--ds-fz-lg));
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ti-cta-ink);
-  background: var(--ti-cta);
-  border: 1px solid rgb(255 211 74 / 0.75);
-  border-radius: var(--ds-radius-md);
-  cursor: pointer;
-  box-shadow:
-    0 2px 12px rgb(246 121 42 / 0.45),
-    inset 0 1px 0 rgb(255 255 255 / 0.45);
-  transition:
-    filter var(--ds-dur-fast) var(--ds-ease),
-    transform var(--ds-dur-fast) var(--ds-ease),
-    box-shadow var(--ds-dur-fast) var(--ds-ease);
   animation: nextPhasePulse 2.4s ease-in-out infinite;
 }
 
-.nextPhaseBtn:hover:not(:disabled) {
-  filter: brightness(1.15);
-  transform: translateY(-1px);
-  box-shadow:
-    0 4px 20px rgb(246 121 42 / 0.65),
-    inset 0 1px 0 rgb(255 255 255 / 0.55);
-}
-
-.nextPhaseBtn:focus-visible {
-  outline: 2px solid var(--ds-accent-ink);
-  outline-offset: 2px;
-}
-
 .nextPhaseBtn:disabled {
-  opacity: 0.5;
-  cursor: default;
   animation: none;
-  box-shadow: none;
 }
 
 @keyframes nextPhasePulse {
   0%,
   100% {
-    box-shadow:
-      0 2px 10px rgb(246 121 42 / 0.4),
-      inset 0 1px 0 rgb(255 255 255 / 0.45);
+    box-shadow: 0 0 0 0 rgb(var(--ds-cta-rgb) / 0.5);
   }
   50% {
-    box-shadow:
-      0 2px 20px rgb(246 121 42 / 0.75),
-      inset 0 1px 0 rgb(255 255 255 / 0.5);
+    box-shadow: 0 0 0 5px rgb(var(--ds-cta-rgb) / 0);
   }
+}
+
+/* Testing tool (God-Mode): quiet, also on the banner. */
+.skipBtn {
+  color: var(--ds-ink-lo);
 }
 
 /* Collapsed table: compact bar, smaller title and flow row. */

@@ -44,6 +44,7 @@ export {
   type ButtonProps,
   type ActionIconProps,
 } from "./buttons";
+export { buttonClass, type ButtonRole, type ButtonVariant } from "./buttonClass";
 export {
   Modal,
   Drawer,

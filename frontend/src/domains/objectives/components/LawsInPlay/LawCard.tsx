@@ -8,6 +8,7 @@ import { LawDetailsCard } from "@/domains/cards/components/LawDetailsCard";
 import { searchKey, searchTarget } from "@/domains/search/searchKeys";
 import { getAgenda } from "@/entities/lookup/agendas";
 import { FanSourceBadge } from "@/shared/ui/FanSourceBadge";
+import { getTableName } from "@/entities/game/playerUtils";
 import styles from "./LawCard.module.css";
 
 type Props = {
@@ -20,7 +21,7 @@ function Elected({ law, playerData }: Props) {
   if (law.displaysElectedFaction && law.electedFaction) {
     const player = playerData?.find((p) => p.faction === law.electedFaction);
     return (
-      <span className={styles.elected} title={`Elected: ${player?.userName ?? law.electedFaction}`}>
+      <span className={styles.elected} title={`Elected: ${player ? getTableName(player) : law.electedFaction}`}>
         <FactionIcon
           faction={law.electedFaction}
           factionImageOverride={player?.factionImage}
@@ -29,7 +30,7 @@ function Elected({ law, playerData }: Props) {
           w={18}
           h={18}
         />
-        {player && <span>{player.userName}</span>}
+        {player && <span>{getTableName(player)}</span>}
       </span>
     );
   }

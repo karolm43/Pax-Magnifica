@@ -4,7 +4,10 @@ import {
   type CSSProperties,
   type RefObject,
 } from "react";
-import { type Volley } from "./useBattleFx";
+import { type Bolt, type Volley } from "./useBattleFx";
+import { BattleSmoke, type SmokeTrail } from "./BattleSmoke";
+import type { FlightDirector } from "./flightDirector";
+import type { PlannedShot } from "./manoeuvres";
 
 import {
   playBattleSound,
@@ -25,8 +28,6 @@ type ShotKind =
 
 /** Lot rakiety (ms) — wolniejsza od wiązek, łukiem, ze smugą dymu (`missileFly` w CSS). */
 const MISSILE_MS = 1300;
-/** Ile kłębów dymu zostawia rakieta na torze. */
-const MISSILE_PUFFS = 14;
 /* Okręty odpalające RAKIETY: krążowniki i lotniskowce zawsze, dreadnought co drugą kością. */
 const MISSILE_BASES = new Set(["ca", "cv"]);
 
@@ -36,6 +37,7 @@ const travelOf = (s: {
   heavy?: boolean;
   ground?: "tracer" | "shell";
   missile?: boolean;
+  strafe?: boolean;
 }) =>
   s.ground === "shell"
     ? s.heavy
@@ -45,10 +47,14 @@ const travelOf = (s: {
       ? TRACER_MS
       : s.afb
       ? 550
+      : s.strafe
+        ? STRAFE_MS
       : s.missile
         ? MISSILE_MS
         : TRAVEL_MS;
 
+/** Guns of a fighter in a dive: short and fast (`data-strafe` in the CSS). */
+const STRAFE_MS = 380;
 /** Lot kuli smugowej piechoty (ms) — zgodny z `.beam[data-kind="tracer"]` w CSS. */
 const TRACER_MS = 400;
 /** Seria piechoty: tyle kul na jedną kość, co tyle ms. */
@@ -122,6 +128,7 @@ function shotKind(
     sun: boolean;
     ground?: "tracer" | "shell";
     missile?: boolean;
+    strafe?: boolean;
     orbital?: boolean;
   },
   n: number,
@@ -131,6 +138,7 @@ function shotKind(
   if (s.afb) return "flak";
   if (s.sun) return "sun"; // war sun: słoneczny ogień
   if (s.missile) return "missile";
+  if (s.strafe) return "plasma";
   return n % 3 === 0 ? "laser" : "plasma";
 }
 
@@ -173,6 +181,8 @@ type Shot = {
   arc: number;
   /** Rakieta: leci łukiem (punkt kontrolny krzywej) i zostawia smugę dymu. */
   missile: boolean;
+  /** Fired by a fighter in an attack run (only while the ships manoeuvre). */
+  strafe?: boolean;
   /** Bombardowanie z orbity w walce naziemnej (Harrow): lanca z góry pola, krater na ziemi. */
   orbital?: boolean;
   cx: number;
@@ -198,7 +208,10 @@ export function VolleyLayer({
   volley,
   fieldRef,
   ground,
+  flight,
 }: {
+  /** Flies the ships: it plans who fires from where. Null = the ships stand still, measure them. */
+  flight: FlightDirector | null;
   volley: Volley | null;
   fieldRef: RefObject<HTMLDivElement | null>;
   /** Walka naziemna: kule smugowe i artyleria zamiast laserów i plazmy. */
@@ -208,6 +221,7 @@ export function VolleyLayer({
     id: number;
     list: Shot[];
     blasts: Blast[];
+    smoke: SmokeTrail[];
   } | null>(null);
 
   useLayoutEffect(() => {
@@ -222,6 +236,20 @@ export function VolleyLayer({
       };
     };
     const query = (selector: string) => [...field.querySelectorAll(selector)];
+    const armsOf = (base: string, bolt: Bolt) => ({
+      afb: volley.phase === "AFB",
+      heavy: HEAVY_BASES.has(base) || (ground && base === "mf"),
+      ground: ground ? groundWeapon(base) : undefined,
+      missile:
+        !ground &&
+        volley.phase !== "AFB" &&
+        (MISSILE_BASES.has(base) || (base === "dn" && bolt.shot % 2 === 1)),
+      strafe: !ground && flight !== null && volley.phase !== "AFB" && base === "ff",
+    });
+    // Moving ships: the planner knows where the shooter is when it fires and where the target is
+    // when the shot arrives.
+    const planned = flight?.launch(volley, (shooter, bolt) => travelOf(armsOf(shooter.asyncId, bolt)));
+    const shotOf = new Map<string, PlannedShot>((planned ?? []).map((p) => [p.bolt.id, p]));
     const list = volley.bolts.flatMap((bolt): Shot[] => {
       const enemy = bolt.from === "left" ? "right" : "left";
       const own = query(
@@ -237,6 +265,43 @@ export function VolleyLayer({
         volley.phase === "AFB"
           ? fighters
           : query(`[data-ship-side="${enemy}"]`);
+      const plan = shotOf.get(bolt.id);
+      const shooterEl = plan && flight?.element(plan.shooter);
+      const targetEl = plan && flight?.element(plan.target);
+      if (plan && shooterEl && targetEl) {
+        const base = shooterEl.getAttribute("data-base") ?? "";
+        const arms = armsOf(base, bolt);
+        if (arms.ground) {
+          recoil(shooterEl, arms.ground, bolt.from === "left" ? -1 : 1, plan.delayMs);
+        }
+        const dx = plan.to.x - plan.from.x;
+        const dy = plan.to.y - plan.from.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+        const bow = (bolt.shot % 2 === 0 ? 1 : -1) * len * (0.16 + Math.random() * 0.12);
+        return [
+          {
+            ...arms,
+            id: bolt.id,
+            x1: plan.from.x,
+            y1: plan.from.y,
+            tx: plan.to.x,
+            ty: plan.to.y,
+            len,
+            angle,
+            arc: Math.abs(angle) > 90 ? -1 : 1,
+            hit: bolt.hit,
+            delayMs: plan.delayMs,
+            target: enemy,
+            targetBase: targetEl.getAttribute("data-base") ?? "",
+            victim: targetEl,
+            sun: base === "ws",
+            proto: shooterEl.getAttribute("data-proto") ?? undefined,
+            cx: (plan.from.x + plan.to.x) / 2 + (-dy / len) * bow,
+            cy: (plan.from.y + plan.to.y) / 2 + (dx / len) * bow,
+          },
+        ];
+      }
       if (volley.phase === "BOMBARDMENT") {
         // Statki bombardujące są na orbicie (poza polem walki naziemnej): lanca plazmy spada
         // z góry pola na siły naziemne obrońcy; pudło rozrywa ziemię obok.
@@ -338,7 +403,8 @@ export function VolleyLayer({
     });
     // Rozbłysk w środku formacji każdej strony, która została trafiona (siła ~ liczba trafień).
     const blasts = (["left", "right"] as const).flatMap((side): Blast[] => {
-      if (volley.phase === "AFB") return [];
+      // Planned shots burst on the ship they hit; a fireball between the ships would hide them.
+      if (volley.phase === "AFB" || planned) return [];
       const hits = list.filter((s) => s.hit && s.target === side);
       const zone = field.querySelector(`[data-formation="${side}"]`);
       if (hits.length === 0 || !zone) return [];
@@ -365,7 +431,15 @@ export function VolleyLayer({
           }))
         : [s],
     );
-    setShots({ id: volley.id, list: rendered, blasts });
+    const smoke = rendered
+      .filter((s) => s.missile)
+      .map((s) => ({
+        from: { x: s.x1, y: s.y1 },
+        bend: { x: s.cx, y: s.cy },
+        to: { x: s.tx, y: s.ty },
+        delayMs: s.delayMs,
+      }));
+    setShots({ id: volley.id, list: rendered, blasts, smoke });
 
     // DŹWIĘKI salwy zsynchronizowane z animacją (wylot, trafienie). Limit, żeby duża
     // salwa nie zamieniła się w ścianę hałasu.
@@ -438,11 +512,12 @@ export function VolleyLayer({
       }
     });
     return () => timers.forEach((t) => window.clearTimeout(t));
-  }, [volley, fieldRef, ground]);
+  }, [volley, fieldRef, ground, flight]);
 
   if (!volley || !shots || shots.id !== volley.id) return null;
   return (
     <div className={styles.volleyLayer} aria-hidden="true">
+      <BattleSmoke trails={shots.smoke} flightMs={MISSILE_MS} />
       {shots.list
         .filter((s) => s.missile)
         .flatMap((s) => {
@@ -461,22 +536,6 @@ export function VolleyLayer({
               data-hit={s.hit || undefined}
               style={vars as CSSProperties}
             />,
-            ...Array.from({ length: MISSILE_PUFFS }, (_, k) => {
-              const at = (k + 1) / (MISSILE_PUFFS + 1);
-              return (
-                <span
-                  key={`${s.id}-puff-${k}`}
-                  className={styles.puff}
-                  style={
-                    {
-                      ...vars,
-                      "--at": `${(at * 100).toFixed(1)}%`,
-                      "--pdelay": `${Math.round(s.delayMs + MISSILE_MS * at)}ms`,
-                    } as CSSProperties
-                  }
-                />
-              );
-            }),
           ];
         })}
       {shots.list.map((s, n) => (
@@ -490,6 +549,7 @@ export function VolleyLayer({
           data-heavy={s.heavy || undefined}
           data-hit={s.hit || undefined}
           data-afb={s.afb || undefined}
+          data-strafe={s.strafe || undefined}
           style={
             {
               left: s.x1,
@@ -566,6 +626,7 @@ export function VolleyLayer({
             data-sun={s.sun || undefined}
             data-proto={s.proto}
             data-missile={s.missile || undefined}
+            data-strafe={s.strafe || undefined}
             data-ground={s.ground || undefined}
             data-heavy={s.heavy || undefined}
             style={

@@ -3,7 +3,7 @@ import { FactionIcon } from "@/shared/ui/FactionIcon";
 import classes from "./FactionTabBar.module.css";
 import type { AreaType } from "@/hooks/useTabsAndTooltips";
 import type { PlayerData } from "@/entities/data/types";
-import { filterPlayersWithAssignedFaction } from "@/entities/game/playerUtils";
+import { filterPlayersWithAssignedFaction, getTableName } from "@/entities/game/playerUtils";
 import { seatColorStyle } from "@/domains/game-shell/components/FactionsInGame/seatColor";
 
 type FactionTabBarProps = {
@@ -19,7 +19,7 @@ type FactionTabBarProps = {
 
 function seatTitle(player: PlayerData, key: number) {
   const status = player.active ? " · active" : player.passed ? " · passed" : "";
-  return `${player.userName} · ${player.faction} · ${player.totalVps} VP${status} (key ${key})`;
+  return `${getTableName(player)} · ${player.faction} · ${player.totalVps} VP${status} (key ${key})`;
 }
 
 /**

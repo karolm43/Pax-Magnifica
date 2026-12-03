@@ -1,55 +1,74 @@
-/* Player tab: seat switcher, table badges, the player zone (board/) and the lower dock.
+/* Player tab: the seat row, then (board/, TablePanels) the playmat, then the advisor.
    Player colour = --pc. */
 .layout {
   display: grid;
   /* Without this the widest child (tab list) widens the whole tab on a phone. */
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  padding: 12px;
+  gap: 8px;
+  /* The chat bubble floats in the bottom corner: the last row scrolls clear of it. */
+  padding: 0 12px 84px;
 }
 
-/* --- Dock --- */
-.dockFlow {
+.strip {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 6px;
+  align-items: center;
+  gap: 6px 14px;
 }
 
-.panelHead {
+/* --- Advisor: a plain sheet of notes under the mat, on purpose not a game piece --- */
+.advisor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 20px;
+  container-type: inline-size;
+}
+
+.advisorHead {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 6px 16px;
-  margin-bottom: 8px;
+  gap: 2px 14px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--ds-h22);
 }
 
-.panelHead .panelTitle,
-.panelHead .hint {
+.advisorHead h2 {
   margin: 0;
-}
-
-.count {
-  padding: 0 7px;
-  font-family: var(--ds-font-text);
-  font-size: 12px;
-  border-radius: 999px;
+  font-family: var(--ti-font-title);
+  font-size: 20px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--ds-ink-hi);
-  background: rgb(255 255 255 / 0.08);
 }
 
-.grid {
+.advisorHead small {
+  font-size: 13px;
+  color: var(--ds-ink);
+}
+
+.advisorGrid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 420px);
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   gap: 12px;
   align-items: start;
 }
 
-@media (max-width: 1100px) {
-  .grid {
+@container (max-width: 1150px) {
+  .advisorGrid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* The readout fills its host's height; a row of its own keeps the rank badge inside the panel. */
+.army {
+  display: flex;
+}
+
+.scroll {
+  overflow-x: auto;
 }
 
 .column {
@@ -86,6 +105,7 @@
 /* --- Odprawa (wskazówki) --- */
 .tips {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
   gap: 6px;
   margin: 0;
   padding: 0;
@@ -157,30 +177,9 @@
   color: var(--ds-ink-lo);
 }
 
-.subTitle {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  margin: 12px 0 6px;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ds-ink-lo);
-}
-
-.subTitle span {
-  padding: 0 6px;
-  border-radius: 999px;
-  color: var(--ds-ink-hi);
-  background: rgba(255, 255, 255, 0.08);
-}
-
 /* --- Empire versus the table --- */
 .versus {
   width: 100%;
-  max-width: 980px;
-  margin-bottom: 4px;
   border-collapse: collapse;
   font-size: 14px;
   color: var(--ds-ink-hi);
@@ -222,21 +221,20 @@
 }
 
 .versusValue {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 130px;
+  white-space: nowrap;
 }
 
 .versusValue b {
-  min-width: 2ch;
+  display: inline-block;
+  min-width: 3ch;
 }
 
 /* Share of the table's total, in the player's colour. */
 .share {
-  flex: 1;
+  display: inline-block;
+  width: clamp(40px, 9cqi, 140px);
   height: 6px;
-  max-width: 120px;
+  vertical-align: middle;
   overflow: hidden;
   border-radius: 999px;
   background: rgb(255 255 255 / 0.08);
@@ -260,32 +258,6 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-}
-
-.iconGroup {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.iconGroup > small {
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ds-ink-lo);
-}
-
-.iconCount {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 14px;
-  color: var(--ds-ink-hi);
-}
-
-.iconCount b[data-zero] {
-  color: var(--ds-ink-lo);
-  font-weight: 400;
 }
 
 /* --- Kalkulator budowy --- */
@@ -351,16 +323,4 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--ds-ink-lo);
-}
-
-/* --- Ręka: te same kafelki co pasek ręki, w siatce --- */
-.handGroup + .handGroup {
-  margin-top: 4px;
-}
-
-.handGrid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 4px;
 }

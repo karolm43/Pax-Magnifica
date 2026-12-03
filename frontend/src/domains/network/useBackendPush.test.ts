@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, type Query } from "@tanstack/react-query";
 import { noteLocalRefresh } from "@/api/pushStatus";
+import { usePresenceStore } from "@/domains/presence/presenceStore";
 import { isDynamicGameQuery, useBackendPush } from "./useBackendPush";
 
 class FakeWebSocket {
@@ -63,5 +64,32 @@ describe("useBackendPush", () => {
     expect(invalidateSpy).toHaveBeenCalledWith(
       expect.objectContaining({ refetchType: "active", predicate: isDynamicGameQuery }),
     );
+  });
+
+  it("keeps presence away from the queries and forgets every hand when the socket drops", () => {
+    const client = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client }, children);
+    const { unmount } = renderHook(() => useBackendPush(true), { wrapper });
+    const socket = FakeWebSocket.instances[0];
+    socket.onopen?.();
+    expect(usePresenceStore.getState().socket).toBe(socket);
+    const invalidateSpy = vi.spyOn(client, "invalidateQueries");
+
+    const pointer = { tile: "000", x: 1, y: 2 };
+    socket.onmessage?.({
+      data: JSON.stringify({ type: "presence", player: "p2", pointer, held: [] }),
+    } as MessageEvent);
+    vi.advanceTimersByTime(1000);
+    expect(usePresenceStore.getState().hands.p2.pointer).toEqual(pointer);
+    expect(invalidateSpy).not.toHaveBeenCalled();
+
+    socket.onclose?.();
+    expect(usePresenceStore.getState()).toEqual({ hands: {}, socket: null });
+    vi.advanceTimersByTime(2000);
+    FakeWebSocket.instances[1].onopen?.();
+    expect(usePresenceStore.getState().socket).toBe(FakeWebSocket.instances[1]);
+    unmount();
+    expect(usePresenceStore.getState().socket).toBeNull();
   });
 });

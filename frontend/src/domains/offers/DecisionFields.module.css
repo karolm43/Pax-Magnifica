@@ -563,31 +563,6 @@
   background: transparent;
 }
 
-.mapStatusBtn {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 10px;
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--ds-ink-hi);
-  border: 1px solid var(--ds-h22);
-  border-radius: 999px;
-  background: var(--ds-ground-2);
-  cursor: pointer;
-}
-
-.mapStatusBtn:hover:not(:disabled) {
-  border-color: var(--ds-edge-accent);
-}
-
-.mapStatusBtn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
 .placeCount {
   display: grid;
   place-items: center;
@@ -621,19 +596,6 @@
 /* Otwarcie drzewa technologii zamiast listy technologii (``TechPickField``). */
 .treeCall {
   justify-self: start;
-  min-height: 34px;
-  padding: 6px 14px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ds-ink-hi);
-  border: 1px solid var(--ds-edge-accent, var(--ds-h22));
-  border-radius: 10px;
-  background: rgb(var(--ds-accent-rgb) / 0.14);
-  cursor: pointer;
-}
-
-.treeCall:hover:not(:disabled) {
-  background: rgb(var(--ds-accent-rgb) / 0.24);
 }
 
 /* Odmowa („Do not place”, „Decline”): przerywana ramka + ⊘, osobny wiersz za „or” (plan, pkt 6). */

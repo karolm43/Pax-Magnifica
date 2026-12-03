@@ -22,6 +22,7 @@ import {
   useInvasionActions,
   type InvasionView,
 } from "./useInvasion";
+import { buttonClass } from "@/ds";
 import styles from "./InvasionStepPanel.module.css";
 
 const OUTCOME: Record<string, string> = {
@@ -112,7 +113,7 @@ export function InvasionStepPanel() {
       <div className={styles.box}>
         <button
           type="button"
-          className={styles.primary}
+          className={buttonClass("primary", "lg")}
           disabled={busy}
           onClick={() => void run(actions.begin)}
         >
@@ -137,7 +138,7 @@ export function InvasionStepPanel() {
         {canSkip && (
           <button
             type="button"
-            className={styles.ghost}
+            className={buttonClass("default", "sm")}
             disabled={busy}
             onClick={() => void run(actions.skip)}
             title="Bombard nothing and land nothing - the invasion step ends"
@@ -184,7 +185,7 @@ export function InvasionStepPanel() {
         </span>
         <button
           type="button"
-          className={styles.primary}
+          className={buttonClass("primary", "lg")}
           disabled={busy || exploring}
           onClick={() => void run(actions.next)}
         >
@@ -294,7 +295,7 @@ export function InvasionStepPanel() {
             {view.cargo.length > 0 && (
               <button
                 type="button"
-                className={styles.ghost}
+                className={buttonClass("default", "sm")}
                 onClick={() => setStage((s) => landAll(s, view.cargo, p.planet))}
               >
                 All here
@@ -305,7 +306,7 @@ export function InvasionStepPanel() {
       })}
       <button
         type="button"
-        className={styles.primary}
+        className={buttonClass("primary", "lg")}
         disabled={busy || mustLand}
         title={mustLand ? "Land at least one ground force on Mecatol Rex." : undefined}
         onClick={() => void run(landing)}

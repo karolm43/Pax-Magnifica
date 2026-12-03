@@ -338,15 +338,7 @@
      zawijają się w tej szerokości, nie rozpychają boxa). */
   width: 268px;
   max-width: calc(100vw - 16px);
-  box-sizing: border-box;
   padding: 12px;
-  background: color-mix(in oklab, var(--ds-ground) 90%, transparent);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--ds-h14);
-  /* Ciepła górna krawędź — wspólny akcent płyt HUD (styles/tiChrome.css). */
-  border-top-color: rgb(var(--ti-gold-rgb) / 0.3);
-  border-radius: var(--ds-radius-lg, 14px);
-  box-shadow: var(--ds-shadow-lg, 0 14px 44px rgba(0, 0, 0, 0.55));
   animation: zoneRise 0.42s var(--ds-ease) both;
 }
 
@@ -376,10 +368,10 @@
   font-family: var(--font-display);
   font-size: var(--text-body, 13px);
   font-weight: var(--weight-title);
+  line-height: 1.2;
   color: var(--ds-ink-hi);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  /* A long faction name takes a second line, it is never cut. */
+  text-wrap: balance;
 }
 
 /* Siatka 3-kolumnowa: główne akcje na pełną szerokość, akcje poboczne (.tile)
@@ -392,124 +384,46 @@
 
 .actionBtns > * {
   grid-column: 1 / -1;
+  animation: btnIn 0.36s var(--ds-ease) both;
+  animation-delay: var(--d, 0ms);
 }
 
+/* Full-width action: icon and label from the left, like a list of moves. */
+.row {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+/* Kafelek: ikona nad etykietą (Pass / Component / Transaction). */
 .actionBtns > .tile {
   grid-column: auto;
-}
-
-/* Kafelek: ikona nad etykietą (Pass / Component / Transaction).
-   Selektory z .actionBtns mają wyższą specyficzność niż wspólny styl przycisku. */
-.actionBtns > .tile {
   flex-direction: column;
-  justify-content: center;
   gap: 5px;
-  padding: 10px 4px;
-  font-size: 11px;
-  letter-spacing: 0.02em;
-  text-align: center;
+  padding: 9px 2px;
+  font-size: 11.5px;
+  letter-spacing: 0;
 }
 
-.actionBtns > .tile span {
-  flex: none;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.actionBtns > .tile svg {
+.tile svg {
   width: 20px;
   height: 20px;
 }
 
-/* Przejście fazy / Skip phase: drugorzędne — niższe niż End turn. */
-.actionBtns > .nextPhase {
-  padding: 8px 14px;
-  font-size: 12px;
+/* The kind of an action is told by its icon and a thin edge (ds: --ds-btn-edge), not by a fill. */
+.pass:enabled {
+  --ds-btn-edge: rgb(var(--ds-sig-warn) / 0.8);
 }
 
-/* Wspólny styl przycisku akcji: ikona + etykieta, hover-glow, press. */
-.activate,
-.pass,
-.component,
-.endTurn,
-.nextPhase {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 11px 14px;
-  font-size: var(--text-body, 13px);
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  border-radius: 10px;
-  cursor: pointer;
-  text-align: left;
-  animation: btnIn 0.36s var(--ds-ease) both;
-  animation-delay: var(--d, 0ms);
-  transition:
-    background var(--ds-dur-fast) var(--ds-ease),
-    border-color var(--ds-dur-fast) var(--ds-ease),
-    box-shadow var(--ds-dur-fast) var(--ds-ease),
-    transform 80ms ease;
+.component:enabled {
+  --ds-btn-edge: rgb(var(--ds-sig-ability) / 0.85);
 }
 
-.activate svg,
-.pass svg,
-.component svg,
-.endTurn svg,
-.nextPhase svg {
-  flex: none;
+.transaction:enabled {
+  --ds-btn-edge: rgb(var(--ds-sig-tg) / 0.85);
 }
 
-.activate span,
-.pass span,
-.component span,
-.endTurn span,
-.nextPhase span {
-  flex: 1 1 auto;
-}
-
-.activate:active:not(:disabled),
-.pass:active:not(:disabled),
-.component:active:not(:disabled),
-.endTurn:active:not(:disabled),
-.nextPhase:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-/* Wyłączony przycisk = SZARY (neutralny), bez barwy akcji. Czytelny sygnał
-   „nie teraz" zamiast wyblakłego kolorowego guzika. */
-.activate:disabled,
-.pass:disabled,
-.component:disabled,
-.endTurn:disabled,
-.nextPhase:disabled {
-  cursor: default;
-  color: var(--ds-ink-lo);
-  background: rgba(255, 255, 255, 0.04);
-  border-color: var(--ds-h14);
-  box-shadow: none;
-  animation: none;
-}
-
-/* Activate system — GŁÓWNA akcja taktyczna fazy akcji (akcent, najmocniejszy sygnał
-   „to jest podstawowy ruch"). Stan włączony (data-on) = tryb „wskaż system": pulsujący
-   pierścień, by było jasne, że aplikacja czeka na klik w kafelek. */
-.activate {
-  color: var(--ds-ink-hi);
-  background: color-mix(in oklab, var(--ds-accent) 20%, transparent);
-  border: 1px solid color-mix(in oklab, var(--ds-accent) 55%, transparent);
-}
-
-.activate:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--ds-accent) 30%, transparent);
-  border-color: color-mix(in oklab, var(--ds-accent) 72%, transparent);
-}
-
-.activate[data-on] {
-  background: color-mix(in oklab, var(--ds-accent) 34%, transparent);
-  border-color: color-mix(in oklab, var(--ds-accent) 85%, transparent);
+/* Aplikacja czeka na klik w kafelek: pulsujący pierścień zaznaczenia. */
+.tactical[data-on] {
   animation:
     btnIn 0.36s var(--ds-ease) both,
     activatePulse 1.5s ease-in-out 0.36s infinite;
@@ -525,119 +439,52 @@
   }
 }
 
+/* Nothing to do in this phase: the header's own line is enough. */
+.actionBtns:empty {
+  display: none;
+}
+
+/* Host and testing tools: small, quiet, under a line. */
+.tools {
+  display: flex;
+  gap: 4px;
+  padding-top: 7px;
+  border-top: 1px solid var(--ds-h10);
+}
+
+.actionBtns:empty + .tools {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.tool {
+  flex: 1 1 0;
+  padding-inline: 4px;
+  color: var(--ds-ink-lo);
+  white-space: nowrap;
+}
+
 /* Wskaźnik „akcja taktyczna w toku" — NIE przycisk (kroki rozwiązuje panel
    taktyczny). Delikatny, informacyjny chip w barwie akcentu z ikoną celownika. */
 .tacticalLive {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 11px 14px;
-  font-size: var(--text-body, 13px);
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  border-radius: 10px;
-  color: var(--ds-ink-hi);
-  background: color-mix(in oklab, var(--ds-accent) 16%, transparent);
-  border: 1px solid color-mix(in oklab, var(--ds-accent) 45%, transparent);
-  animation: btnIn 0.36s var(--ds-ease) both;
+  gap: 8px;
   /* Ta sama wysokość co przycisk „Activate system" - podmiana nie przesuwa układu. */
-  min-height: 44px;
+  min-height: var(--ds-btn-h-lg);
   box-sizing: border-box;
-}
-
-.activate {
-  min-height: 44px;
-  box-sizing: border-box;
+  padding: 5px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ds-ink-hi);
+  background: color-mix(in oklab, var(--ds-accent) 9%, transparent);
+  border-radius: var(--ds-btn-radius);
+  box-shadow: inset 2px 0 0 var(--ds-accent);
 }
 
 .tacticalLive svg {
   flex: none;
-  color: var(--ds-accent);
-}
-
-.tacticalLive span {
-  flex: 1 1 auto;
-}
-
-/* Pass — ostrzegawczy akcent (decyzja „kończę aktywność w rundzie"). */
-.pass {
-  color: var(--ds-ink-hi);
-  background: rgb(var(--ds-sig-warn) / 0.16);
-  border: 1px solid rgb(var(--ds-sig-warn) / 0.5);
-}
-
-.pass:hover:not(:disabled) {
-  background: rgb(var(--ds-sig-warn) / 0.22);
-  border-color: rgb(var(--ds-sig-warn) / 0.65);
-}
-
-/* Component action — akcja „ze zdolności" (fioletowy akcent, barwa ability/law).
-   Osobny kolor od Pass (warn) i End turn (bio), by trzy akcje były rozróżnialne. */
-.component {
-  color: var(--ds-ink-hi);
-  background: rgb(var(--ds-sig-ability) / 0.16);
-  border: 1px solid rgb(var(--ds-sig-ability) / 0.5);
-}
-
-.component:hover:not(:disabled) {
-  background: rgb(var(--ds-sig-ability) / 0.24);
-  border-color: rgb(var(--ds-sig-ability) / 0.68);
-}
-
-/* Transaction — wymiana z sąsiadem (złoty akcent trade goods). Nie jest akcją tury, więc
-   dostępna także po akcji/pasie; bazowy kształt dziedziczy po .component. */
-.transaction {
-  composes: component;
-  background: rgb(var(--ds-sig-tg) / 0.14);
-  border: 1px solid rgb(var(--ds-sig-tg) / 0.5);
-}
-
-.transaction:hover:not(:disabled) {
-  background: rgb(var(--ds-sig-tg) / 0.22);
-  border-color: rgb(var(--ds-sig-tg) / 0.68);
-}
-
-/* Expedition — pełna szerokość POD End turn; drugorzędna (niższa, spokojniejsza). */
-.expedition {
-  composes: component;
-  justify-content: center;
-  padding: 8px 14px;
-  font-size: 12px;
-  background: rgb(var(--ds-sig-tg) / 0.1);
-  border: 1px solid rgb(var(--ds-sig-tg) / 0.4);
-}
-
-.expedition:hover:not(:disabled) {
-  background: rgb(var(--ds-sig-tg) / 0.2);
-  border-color: rgb(var(--ds-sig-tg) / 0.6);
-}
-
-.actionBtns > .expedition span {
-  flex: none;
-}
-
-/* End turn — główna akcja (zielony, najmocniejszy akcent). */
-.endTurn {
-  color: var(--ds-ink-hi);
-  background: rgb(var(--ds-sig-bio) / 0.22);
-  border: 1px solid rgb(var(--ds-sig-bio) / 0.6);
-}
-
-.endTurn:hover:not(:disabled) {
-  background: rgb(var(--ds-sig-bio) / 0.3);
-  border-color: rgb(var(--ds-sig-bio) / 0.7);
-}
-
-/* Next phase — realna akcja mówcy (akcent, NIE szary). */
-.nextPhase {
-  color: var(--ds-ink-hi);
-  background: color-mix(in oklab, var(--ds-accent) 20%, transparent);
-  border: 1px solid color-mix(in oklab, var(--ds-accent) 55%, transparent);
-}
-
-.nextPhase:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--ds-accent) 30%, transparent);
-  border-color: color-mix(in oklab, var(--ds-accent) 70%, transparent);
+  color: var(--ds-accent-ink);
 }
 
 /*
@@ -684,31 +531,24 @@
 }
 
 /*
- * NUDGE — po pasie przycisk „End turn" WOŁA o uwagę: pulsująca zielona poświata
- * + delikatne tętnienie skali. Gracz musi jeszcze oddać turę (pas ≠ koniec tury).
- * Reszta przycisków bez zmian.
+ * NUDGE — po akcji lub pasie „End turn" WOŁA o uwagę: spokojny oddech złotej poświaty. Gracz musi
+ * jeszcze oddać turę (pas ≠ koniec tury).
  */
-.endTurn[data-nudge="true"] {
-  background: rgb(var(--ds-sig-bio) / 0.34);
-  border-color: rgb(var(--ds-sig-bio) / 0.85);
+.actionBtns > [data-nudge="true"] {
   animation:
     btnIn 0.36s var(--ds-ease) both,
     endTurnNudge 1.6s ease-in-out 0.36s infinite;
 }
 
-/* Spokojny „oddech" poświaty (bez skalowania — pełnoszerokościowy przycisk nie
-   drga, tylko delikatnie pulsuje ramką/glow). */
 @keyframes endTurnNudge {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgb(var(--ds-sig-bio) / 0.5);
+    box-shadow: 0 0 0 0 rgb(var(--ds-cta-rgb) / 0.5);
   }
   50% {
-    box-shadow: 0 0 0 5px rgb(var(--ds-sig-bio) / 0);
+    box-shadow: 0 0 0 5px rgb(var(--ds-cta-rgb) / 0);
   }
 }
-
-
 
 /* ================= MODAL AKCJI KOMPONENTU — lista „co zagrałeś?" =========== */
 .compList {
@@ -846,27 +686,21 @@
 /* Zredukowany ruch: bez animacji wejścia/pulsu, karta bez przechyłu. */
 @media (prefers-reduced-motion: reduce) {
   .card,
-  .card,
   .actionZone,
-  .activate,
-  .pass,
-  .component,
-  .endTurn,
-  .nextPhase {
+  .actionBtns > * {
     animation: none;
   }
 
   /* Bez ruchu: tryb aktywacji oznacz statycznym pierścieniem (bez pulsu). */
-  .activate[data-on] {
+  .tactical[data-on] {
     animation: none;
     box-shadow: 0 0 0 3px color-mix(in oklab, var(--ds-accent) 40%, transparent);
   }
 
-  /* Bez ruchu: zamiast pulsu po pasie zostaw statyczną zieloną poświatę (nadal
-     widoczne „oddaj turę", bez migania). */
-  .endTurn[data-nudge="true"] {
+  /* Bez ruchu: zamiast pulsu statyczna poświata (nadal widoczne „oddaj turę"). */
+  .actionBtns > [data-nudge="true"] {
     animation: none;
-    box-shadow: 0 0 0 3px rgb(var(--ds-sig-bio) / 0.4);
+    box-shadow: 0 0 0 3px rgb(var(--ds-cta-rgb) / 0.4);
   }
 
   .playOverlay svg {
@@ -882,16 +716,8 @@
     --card-h: clamp(136px, 21vh, 280px);
   }
 
-  .activate,
-  .pass,
-  .component,
-  .endTurn,
-  .nextPhase {
-    padding: 8px 12px;
-  }
-
   .actionBtns > .tile {
-    padding: 7px 4px;
+    padding-block: 6px;
   }
 
   .hintSlot {

@@ -7,7 +7,7 @@ import {
   type ExtraDicePicks,
 } from "@/shared/ui/ExtraDicePicker";
 import { createPortal } from "react-dom";
-import { FullscreenWindow } from "@/ds";
+import { FullscreenWindow, buttonClass } from "@/ds";
 import { useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -310,7 +310,7 @@ function InvasionWindow({ view }: { view: InvasionView }) {
     return createPortal(
       <button
         type="button"
-        className={styles.returnPill}
+        className={buttonClass("primary", "lg", styles.returnPill)}
         onClick={() => setHidden(false)}
       >
         <IconRocket size={16} aria-hidden="true" />
@@ -365,7 +365,7 @@ function InvasionWindow({ view }: { view: InvasionView }) {
           )}
           <button
             type="button"
-            className={styles.ghostBtn}
+            className={buttonClass("default", "sm")}
             onClick={() => setHidden(true)}
             title="Hide the invasion and look at the map"
           >
@@ -554,7 +554,7 @@ function InvasionWindow({ view }: { view: InvasionView }) {
         <div className={styles.dockActions}>
           {phase === "BOMBARDMENT" && canBombard && (
             <HoldRollButton
-              className={styles.primaryBtn}
+              className={buttonClass("primary", "lg")}
               disabled={busy || items === null}
               title="Roll bombardment (hold to shake the dice, release to throw)"
               onFire={() =>
@@ -581,7 +581,7 @@ function InvasionWindow({ view }: { view: InvasionView }) {
           {phase === "COMMIT" && staged > 0 && (
             <button
               type="button"
-              className={styles.primaryBtn}
+              className={buttonClass("primary", "lg")}
               disabled={busy}
               onClick={() =>
                 void run(async () => {
@@ -597,8 +597,8 @@ function InvasionWindow({ view }: { view: InvasionView }) {
             type="button"
             className={
               phase === "BOMBARDMENT" && canBombard
-                ? styles.ghostBtn
-                : styles.primaryBtn
+                ? buttonClass("default", "lg")
+                : buttonClass("primary", "lg")
             }
             disabled={busy || advance.disabled}
             onClick={() => void run(actions.next)}

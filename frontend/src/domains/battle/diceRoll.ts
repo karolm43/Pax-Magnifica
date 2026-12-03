@@ -82,6 +82,17 @@ export function countDice(rolls: DiceGroup[]): number {
   return rolls.reduce((n, r) => n + r.dice.length, 0);
 }
 
+/** More dice than this cover the fleets they were rolled for. */
+export const CROWDED_DICE = 16;
+
+/**
+ * When the settled dice start to fade (ms from the throw). A few dice stay while the first shots
+ * fly; a crowded table clears as the volley starts - the results stay in the centre column.
+ */
+export function trayHoldMs(diceMs: number, count: number, beforeVolley: boolean): number {
+  return diceMs + READ_MS + (beforeVolley && count > CROWDED_DICE ? 0 : 1500);
+}
+
 /** Generator deterministyczny (ten sam rzut = ten sam układ kostek). */
 export function rng(seed: number): () => number {
   let a = seed >>> 0;

@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { FullscreenWindow } from "@/ds";
+import { FullscreenWindow, buttonClass } from "@/ds";
 import { useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { IconArrowRight, IconCheck, IconCompass } from "@tabler/icons-react";
@@ -95,7 +95,7 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
     return createPortal(
       <button
         type="button"
-        className={styles.restore}
+        className={buttonClass("primary", "lg", styles.restore)}
         onClick={() => setHidden(false)}
       >
         <IconCompass size={16} aria-hidden="true" /> Exploration - show
@@ -133,7 +133,7 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
           )}
           <button
             type="button"
-            className={styles.ghostBtn}
+            className={buttonClass("default", "lg")}
             onClick={() => setHidden(true)}
           >
             Hide
@@ -171,7 +171,7 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
                         <button
                           key={`${trait}-${extra}`}
                           type="button"
-                          className={extra ? styles.ghostBtn : styles.primaryBtn}
+                          className={buttonClass("default", "lg")}
                           disabled={busy}
                           title={
                             extra
@@ -209,7 +209,7 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
                 <CardFace card={card} planet={current.planet} />
                 <button
                   type="button"
-                  className={styles.primaryBtn}
+                  className={buttonClass("default", "lg")}
                   disabled={busy}
                   onClick={() => void run(() => actions.choose(card.cardId))}
                 >
@@ -233,7 +233,7 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
                       <button
                         key={p.id}
                         type="button"
-                        className={styles.primaryBtn}
+                        className={buttonClass("default", "lg")}
                         disabled={busy}
                         onClick={() =>
                           void run(() => actions.resolve(pending.id, p.id))
@@ -244,7 +244,7 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
                     ))}
                     <button
                       type="button"
-                      className={styles.ghostBtn}
+                      className={buttonClass("default", "lg")}
                       onClick={() => setPending(null)}
                     >
                       Back
@@ -256,9 +256,7 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
                   <div key={o.id} className={styles.optionRow}>
                     <button
                       type="button"
-                      className={
-                        o.id === "skip" ? styles.ghostBtn : styles.primaryBtn
-                      }
+                      className={buttonClass(o.id === "skip" ? "subtle" : "default", "lg")}
                       disabled={busy || !o.enabled}
                       onClick={() => choose(o)}
                     >
@@ -295,7 +293,7 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
           <footer className={styles.footer}>
             <button
               type="button"
-              className={styles.primaryBtn}
+              className={buttonClass("primary", "lg")}
               disabled={busy}
               onClick={() => void run(actions.finish)}
             >

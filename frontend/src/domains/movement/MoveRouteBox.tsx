@@ -7,7 +7,7 @@ import {
   IconRoute,
   IconX,
 } from "@tabler/icons-react";
-import { ESCAPE_PRIORITY, getPortalRoot, useEscapeLayer } from "@/ds";
+import { ESCAPE_PRIORITY, getPortalRoot, useEscapeLayer, buttonClass } from "@/ds";
 import { useMoveRoute } from "@/api/useBoardEditor";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
 import { useAppStore } from "@/state/appStore";
@@ -493,7 +493,7 @@ export function MoveRouteBox({
       <footer className={styles.foot}>
         <button
           type="button"
-          className={styles.ghost}
+          className={buttonClass("default", "md")}
           disabled={picks.length === 0}
           onClick={clearDraftPicks}
         >
@@ -501,7 +501,7 @@ export function MoveRouteBox({
         </button>
         <button
           type="button"
-          className={styles.primary}
+          className={buttonClass("primary", "md", styles.grow)}
           disabled={!leg.canStage}
           onClick={leg.stage}
           title="Stage this leg - nothing moves until you fly the whole plan"

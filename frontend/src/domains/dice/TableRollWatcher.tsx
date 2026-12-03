@@ -9,6 +9,7 @@ import { usePlayerLook } from "@/domains/invasion/invasionUi";
 import { isHit, type DiceGroup } from "@/domains/battle/diceRoll";
 import { useDiceStage } from "./diceStage";
 import { latestTableRollSeq, pendingTableRolls } from "./tableRolls";
+import { buttonClass } from "@/ds";
 import styles from "./TableRoll.module.css";
 
 /** Przerwa po wylądowaniu kości, zanim poleci rzut następnego gracza (czas na odczyt wyniku). */
@@ -123,7 +124,7 @@ export function TableRollWatcher() {
       </span>
       <button
         type="button"
-        className={styles.dismiss}
+        className={buttonClass("default", "md")}
         onClick={() => setToast(null)}
       >
         OK

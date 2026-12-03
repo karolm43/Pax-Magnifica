@@ -14,6 +14,7 @@ import { FactionIcon } from "@/shared/ui/FactionIcon";
 import { RailLabel } from "@/domains/objectives/components/RailLabel";
 import { getSeatOrder } from "@/domains/objectives/hooks/useOrderedFactions";
 import { searchKey, searchTarget } from "@/domains/search/searchKeys";
+import { getTableName } from "@/entities/game/playerUtils";
 import styles from "./GeneralTechCatalog.module.css";
 
 type GeneralTechCatalogProps = {
@@ -132,7 +133,7 @@ function getUnitUpgradeImageSrc(tech: Tech) {
 
 type Seat = Pick<
   PlayerData,
-  "faction" | "factionImage" | "factionImageType" | "techs" | "exhaustedTechs" | "userName"
+  "faction" | "factionImage" | "factionImageType" | "techs" | "exhaustedTechs" | "userName" | "playerName" | "displayName"
 >;
 
 function ownership(seat: Seat, tech: Tech) {
@@ -172,7 +173,7 @@ function Owners({ tech, seats }: { tech: Tech; seats: Seat[] }) {
           key={seat.faction}
           className={styles.owner}
           data-s={state}
-          title={`${seat.userName} (${seat.faction}): ${state}`}
+          title={`${getTableName(seat)} (${seat.faction}): ${state}`}
         >
           <FactionIcon
             faction={seat.faction}

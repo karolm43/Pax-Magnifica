@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { IconCrown, IconFlag } from "@tabler/icons-react";
+import { useActivityFeed } from "@/api/useBoardEditor";
 import { Named } from "@/domains/game-shell/components/ActivityPanel/Named";
 import { HeaderTokens } from "@/domains/player/components/PlayerCardHeader/PlayerCardHeaderCompact";
 import { getPlayerCardLayoutFields } from "@/domains/player/components/PlayerCardShared/getPlayerCardLayoutFields";
@@ -12,59 +13,55 @@ import breakthroughStyles from "@/domains/player/components/Breakthrough/Breakth
 import { playerName, playerRgb } from "@/domains/strategy/PlayerChip";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import type { PlayerData } from "@/entities/data/types";
+import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 import { useSettingsStore } from "@/state/appStore";
 import styles from "./TableStrip.module.css";
 
 /*
- * Top strip of the Player tab: the seat switcher (every player, standings order) and the table
- * state of the shown player that is not printed on a faction sheet.
+ * Top row of the Player tab: every seat (emblem, faction, player, victory points; standings order)
+ * and, on the right, the table state of the shown player that is not printed on a faction sheet.
  */
 
-/** One seat: player, victory points, strategy cards, turn state. */
+/** One seat; the whole plate is the button. */
 function Seat({
   player,
+  person,
   vpsToWin,
   selected,
   isTurn,
-  idMap,
   onSelect,
 }: {
   player: PlayerData;
+  /** Who plays it (the name from the lobby). */
+  person?: string;
   vpsToWin: number;
   selected: boolean;
   isTurn: boolean;
-  idMap?: Record<number, string>;
   onSelect: () => void;
 }) {
+  const faction = getPlayerFactionDisplayName(player);
+  const state = isTurn ? "turn" : player.passed ? "passed" : null;
   return (
-    <li
-      className={styles.seat}
-      data-selected={selected || undefined}
-      style={{ "--pc": playerRgb(player.color) } as CSSProperties}
-    >
+    <li className={styles.seat} style={{ "--pc": playerRgb(player.color) } as CSSProperties}>
       <button
         type="button"
         className={styles.seatBtn}
         aria-pressed={selected}
         onClick={onSelect}
         aria-label={`Show ${playerName(player)}`}
+        title={`${faction}, ${player.totalVps} of ${vpsToWin} victory points`}
       >
-        {player.faction ? <CircularFactionIcon faction={player.faction} size={20} /> : null}
-        <span className={styles.seatName}>{playerName(player)}</span>
-        <b title={`${player.totalVps} of ${vpsToWin} victory points`}>{player.totalVps}</b>
+        {player.faction ? <CircularFactionIcon faction={player.faction} size={28} /> : null}
+        <span className={styles.seatText}>
+          <span className={styles.seatName}>{faction.replace(/^The /, "")}</span>
+          <small>
+            {state && <span className={styles.flag} data-kind={state}>{state}</span>}
+            {player.isSpeaker ? <IconCrown size={13} aria-label="Speaker" /> : null}
+            {person || (player.controlType === "BOT" ? "Bot" : null)}
+          </small>
+        </span>
+        <b className={styles.seatVp}>{player.totalVps}</b>
       </button>
-      <span className={styles.seatMeta}>
-        {player.isSpeaker ? <IconCrown size={13} aria-label="Speaker" /> : null}
-        {isTurn ? <span className={styles.flag} data-kind="turn">turn</span> : null}
-        {player.passed ? <span className={styles.flag}>passed</span> : null}
-        {player.scs.map((sc) => (
-          <span key={sc} className={styles.sc} data-used={player.exhaustedSCs.includes(sc) || undefined}>
-            <Named kind="strategy" id={String(sc)} idMap={idMap}>
-              {sc}
-            </Named>
-          </span>
-        ))}
-      </span>
     </li>
   );
 }
@@ -74,28 +71,28 @@ export function SeatSwitcher({
   selectedColor,
   turnColor,
   vpsToWin,
-  idMap,
   onSelect,
 }: {
   players: PlayerData[];
   selectedColor: string;
   turnColor: string | null;
   vpsToWin: number;
-  idMap?: Record<number, string>;
   onSelect: (color: string) => void;
 }) {
+  // Web-data names the seat after its faction; the person's name is in the activity feed.
+  const { data: feed } = useActivityFeed();
   const standings = [...players].sort((a, b) => b.totalVps - a.totalVps);
   return (
-    <nav aria-label="Table">
+    <nav className={styles.nav} aria-label="Table">
       <ol className={styles.seats}>
         {standings.map((p) => (
           <Seat
             key={p.color}
             player={p}
+            person={feed?.players[p.discordId]?.display_name.trim()}
             vpsToWin={vpsToWin}
             selected={p.color === selectedColor}
             isTurn={turnColor === p.color}
-            idMap={idMap}
             onSelect={() => onSelect(p.color)}
           />
         ))}
@@ -106,15 +103,12 @@ export function SeatSwitcher({
 
 export function TableBadges({
   player,
-  subtitle,
   vpsToWin,
   rank,
   votes,
   scouting,
 }: {
   player: PlayerData;
-  /** Phase · round · roles line next to the name. */
-  subtitle: string;
   vpsToWin: number;
   rank: number;
   /** Votes available on the current agenda; null outside the agenda phase. */
@@ -128,13 +122,7 @@ export function TableBadges({
 
   return (
     <header className={styles.badges} aria-label="Commander">
-      <div className={styles.who}>
-        <b>
-          {playerName(player)}
-          {scouting && <span className={styles.intel}>Intel</span>}
-        </b>
-        <small>{subtitle}</small>
-      </div>
+      {scouting && <span className={styles.intel}>Intel</span>}
       <span className={styles.vp} title={`${player.totalVps} of ${vpsToWin} victory points`}>
         <IconFlag size={14} aria-hidden="true" />
         <b>{player.totalVps}</b>

@@ -49,7 +49,12 @@ is fully visible. For recording, one key hides the whole interface and leaves th
 9. Clean view for recording: `H` hides header, panels, dock, toolbar and chat and leaves the board,
    the pieces and the players' hands; `H` or Esc brings everything back. If a decision for the viewer
    arrives, the interface comes back by itself.
-10. `KeyboardShortcutsModal.tsx` - new entries. Tests: `tableNav`, `SeatBar`, stat hex click vs pan,
+10. Left over from T-0025, small screens (1366 x 768):
+    - the resource bar shows no planet resources and influence there. Make room in the tab bar (for example
+      the seven theme swatches behind one button) so that resources and influence stay visible;
+    - the tactical window covers the lower part of the phase panel. When the two would overlap, the phase
+      panel folds to its header for the tactical action and unfolds afterwards.
+11. `KeyboardShortcutsModal.tsx` - new entries. Tests: `tableNav`, `SeatBar`, stat hex click vs pan,
     folding with and without an open decision, `H` while typing.
 
 ## Done when

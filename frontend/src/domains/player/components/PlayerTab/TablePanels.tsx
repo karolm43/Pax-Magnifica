@@ -1,115 +1,194 @@
+import type { CSSProperties } from "react";
+import { PromissoryNote } from "@/domains/player/components/PromissoryNote";
 import { Nombox } from "@/domains/player/components/composition/Nombox";
 import { OmenDice } from "@/domains/player/components/OmenDice";
-import { PlayerCardAbilitiesFactionTechsMobile } from "@/domains/player/components/PlayerCardAbilitiesFactionTechs";
 import { PlayerCardPlanetsArea } from "@/domains/player/components/PlayerCardPlanetsArea";
 import { ObjectivesRack } from "@/domains/player/components/PlayerCardShared/ObjectivesRack";
-import { PlayerCardDeck } from "@/domains/player/components/PlayerCardShared/PlayerCardDeck";
 import { getPlayerCardLayoutFields } from "@/domains/player/components/PlayerCardShared/getPlayerCardLayoutFields";
 import { usePlayerCardComputedData } from "@/domains/player/components/PlayerCardShared/usePlayerCardComputedData";
 import { PlotCardsList } from "@/domains/player/components/PlotCardsList";
+import { StrategyCard } from "@/domains/player/components/StrategyCard";
+import { Tech } from "@/domains/player/components/Tech";
+import { getBreakthroughSynergy } from "@/domains/player/components/Tech/TechGridShared";
+import { getTechData, getTechTier, TECH_TYPE_COLOR } from "@/entities/lookup/tech";
 import { TechSkipIcon, type TechType } from "@/shared/ui/TechSkipIcon";
 import type { PlayerData } from "@/entities/data/types";
 import { useSettingsStore } from "@/state/appStore";
+import { useGameData } from "@/state/useGameContext";
 import type { EmpireStats } from "./empireStats";
-import styles from "./PlayerTab.module.css";
+import { HandPanel } from "./HandPanel";
+import { Piece } from "./Piece";
+import styles from "./TablePanels.module.css";
 
 /*
- * What lies on the table in front of the player besides the printed pieces: technologies,
- * planet cards, and the cards in play (scored secrets, relics, laws, promissory notes, plots,
- * captured units). Always open, no tabs - the same components as the Players tab, so every chip
- * opens the same full card on click.
+ * The front half of the playmat: what lies on the table in front of the faction sheet -
+ * technology cards by colour, strategy card(s), planet cards, cards in play (scored secrets,
+ * relics, laws, promissory notes, plots, captured units) and the hand. Always open, no tabs;
+ * every piece is the shared component, so a click opens the same full card as everywhere else.
  */
 
-const SKIPS: TechType[] = ["biotic", "propulsion", "cybernetic", "warfare"];
+const TECH_COLUMNS: { type: string; label: string; skip?: TechType }[] = [
+  { type: "BIOTIC", label: "Biotic", skip: "biotic" },
+  { type: "PROPULSION", label: "Propulsion", skip: "propulsion" },
+  { type: "CYBERNETIC", label: "Cybernetic", skip: "cybernetic" },
+  { type: "WARFARE", label: "Warfare", skip: "warfare" },
+  { type: "UNITUPGRADE", label: "Unit upgrades" },
+];
 
-export function TechnologiesPanel({ player, empire }: { player: PlayerData; empire?: EmpireStats }) {
+/** Rows of card places the mat always shows; deeper once a column holds more cards. */
+const MIN_TECH_ROWS = 3;
+
+/** Researched technologies of one kind, cheapest prerequisites first. */
+function techsOfType(techIds: string[], type: string): string[] {
+  const tier = (id: string) => getTechTier(getTechData(id)?.requirements);
+  return techIds
+    .filter((id) => getTechData(id)?.types[0] === type)
+    .sort((a, b) => tier(a) - tier(b));
+}
+
+function TechnologiesPanel({ player, empire }: { player: PlayerData; empire?: EmpireStats }) {
   const showFaction = useSettingsStore((s) => s.settings.showPlayerAreaFactionAbilities);
-  const { allNotResearchedFactionTechs } = usePlayerCardComputedData(player);
-  const researched = player.techs?.length ?? 0;
-  const factionLeft =
-    showFaction &&
-    (allNotResearchedFactionTechs.length > 0 || (player.customPromissoryNotes?.length ?? 0) > 0);
+  const { filteredTechs, allNotResearchedFactionTechs } = usePlayerCardComputedData(player);
+  const { synergy, breakthroughUnlocked } = getBreakthroughSynergy(player.breakthrough);
+  const exhausted = player.exhaustedTechs ?? [];
+  const columns = TECH_COLUMNS.map((column) => ({
+    ...column,
+    techs: techsOfType(filteredTechs, column.type),
+  }));
+  const depth = Math.max(MIN_TECH_ROWS, ...columns.map((c) => c.techs.length));
+  const factionTechs = showFaction ? allNotResearchedFactionTechs : [];
+  const notes = showFaction ? (player.customPromissoryNotes ?? []) : [];
+
   return (
-    <section className={styles.panel} aria-label="Technologies">
-      <header className={styles.panelHead}>
-        <h3 className={styles.panelTitle}>
-          Technologies <span className={styles.count}>{researched}</span>
-        </h3>
-        {empire && (
-          <span className={styles.iconGroup} aria-label="Tech specialties on ready planets">
-            <small>Skips on ready planets</small>
-            {SKIPS.map((c) => (
-              <span key={c} className={styles.iconCount} title={`${empire.skips[c]} ready ${c} specialty planets`}>
-                <TechSkipIcon techType={c} size={16} />
-                <b data-zero={empire.skips[c] === 0 || undefined}>{empire.skips[c]}</b>
-              </span>
+    <Piece label="Technologies" count={player.techs?.length ?? 0} area="tech">
+      <div className={styles.techs}>
+        {columns.map(({ type, label, skip, techs }) => (
+          <div key={type} className={styles.techColumn} role="group" aria-label={label}>
+            <h4
+              className={styles.techHead}
+              style={{ "--k": `var(--gd-${TECH_TYPE_COLOR[type] ?? "gray"})` } as CSSProperties}
+            >
+              {skip && <TechSkipIcon techType={skip} size={15} />}
+              {label}
+              {skip && empire && empire.skips[skip] > 0 && (
+                <small title={`${empire.skips[skip]} ready planets with a ${skip} specialty`}>
+                  +{empire.skips[skip]} from planets
+                </small>
+              )}
+            </h4>
+            {techs.map((id) => (
+              <Tech
+                key={id}
+                card
+                techId={id}
+                isExhausted={exhausted.includes(id)}
+                synergy={synergy}
+                breakthroughUnlocked={breakthroughUnlocked}
+                playerId={player.discordId}
+              />
             ))}
-          </span>
-        )}
-      </header>
-      <PlayerCardDeck key={player.color} playerData={player} sections={["tech"]} />
-      {factionLeft && (
-        <>
-          <h4 className={styles.subTitle}>Faction technologies and notes</h4>
-          <div className={styles.dockFlow}>
-            <PlayerCardAbilitiesFactionTechsMobile
-              notResearchedFactionTechs={allNotResearchedFactionTechs}
-              customPromissoryNotes={player.customPromissoryNotes}
-              showBreakthrough={false}
-              groupClassName={styles.dockFlow}
-            />
+            {Array.from({ length: depth - techs.length }, (_, i) => (
+              <span key={i} className={styles.recess} aria-hidden="true" />
+            ))}
           </div>
-        </>
+        ))}
+      </div>
+      {factionTechs.length + notes.length > 0 && (
+        <div className={styles.loadout} role="group" aria-label="Faction technologies and notes">
+          <span className={styles.label}>Faction</span>
+          {factionTechs.map((id) => (
+            <Tech
+              key={id}
+              techId={id}
+              synergy={synergy}
+              breakthroughUnlocked={breakthroughUnlocked}
+              unresearched={(player.notResearchedFactionTechs ?? []).includes(id)}
+            />
+          ))}
+          {notes.map((id) => (
+            <PromissoryNote key={id} promissoryNoteId={id} />
+          ))}
+        </div>
       )}
-    </section>
+    </Piece>
   );
 }
 
-export function PlanetsPanel({ player, empire }: { player: PlayerData; empire?: EmpireStats }) {
-  const fields = getPlayerCardLayoutFields(player);
+function StrategyPanel({ player }: { player: PlayerData }) {
+  const zeroHolder = useGameData()?.initiativeZero === player.faction;
+  const scs = [...(player.scs ?? [])].sort((a, b) => a - b);
   return (
-    <section className={styles.panel} aria-label="Planets">
-      <header className={styles.panelHead}>
-        <h3 className={styles.panelTitle}>
-          Planets <span className={styles.count}>{fields.planets.length}</span>
-        </h3>
-        {empire && (
-          <span className={styles.hint}>
+    <Piece
+      label="Strategy cards"
+      title={scs.length > 1 ? "Strategy cards" : "Strategy card"}
+      area="strategy"
+    >
+      {scs.length === 0 ? (
+        <p className={styles.hint}>Picked in the strategy phase.</p>
+      ) : (
+        <div className={styles.strategy}>
+          {scs.map((sc, i) => (
+            <StrategyCard
+              key={sc}
+              art
+              initiative={sc}
+              isExhausted={(player.exhaustedSCs ?? []).includes(sc)}
+              zeroToken={zeroHolder && i === 0}
+            />
+          ))}
+        </div>
+      )}
+    </Piece>
+  );
+}
+
+function PlanetsPanel({ player, empire }: { player: PlayerData; empire?: EmpireStats }) {
+  const planets = player.planets ?? [];
+  return (
+    <Piece
+      label="Planets"
+      count={planets.length}
+      area="planets"
+      aside={
+        empire && (
+          <span className={styles.note}>
             {empire.planets.ready} ready · {empire.planets.total - empire.planets.ready} exhausted
           </span>
-        )}
-      </header>
-      {fields.planets.length === 0 ? (
+        )
+      }
+    >
+      {planets.length === 0 ? (
         <p className={styles.hint}>No planets controlled.</p>
       ) : (
-        <div className={styles.dockFlow}>
+        <div className={styles.flow}>
           <PlayerCardPlanetsArea
-            planets={fields.planets}
+            planets={planets}
             exhaustedPlanetAbilities={player.exhaustedPlanetAbilities}
             exhaustedPlanets={player.exhaustedPlanets}
             playerId={player.discordId}
           />
         </div>
       )}
-    </section>
+    </Piece>
   );
 }
 
-export function CardsInPlayPanel({ player }: { player: PlayerData }) {
+function CardsInPlayPanel({ player, own }: { player: PlayerData; own: boolean }) {
   const fields = getPlayerCardLayoutFields(player);
   const { promissoryNotes } = usePlayerCardComputedData(player);
   const captured = Boolean(fields.nombox && Object.keys(fields.nombox).length > 0);
   const plots = Array.isArray(fields.plotCards) ? fields.plotCards : [];
+  // Unscored secrets lie in the hand piece; here only those everybody (or this viewer) has seen.
+  const seenSecrets = own ? {} : (fields.knownUnscoredSecrets ?? {});
   const hasRack =
     (fields.lawsOwned?.length ?? 0) > 0 ||
     Object.keys(fields.secretsScored ?? {}).length > 0 ||
-    (fields.soCount ?? 0) > 0 ||
+    Object.keys(seenSecrets).length > 0 ||
     (fields.relics?.length ?? 0) > 0 ||
     promissoryNotes.length > 0;
   const omen = (player.omenDice?.length ?? 0) > 0;
   return (
-    <section className={styles.panel} aria-label="Cards in play">
-      <h3 className={styles.panelTitle}>Cards in play</h3>
+    <Piece label="Cards in play" area="play">
       {!hasRack && plots.length === 0 && !captured && !omen && (
         <p className={styles.hint}>No secrets, relics, laws or promissory notes in play.</p>
       )}
@@ -117,8 +196,7 @@ export function CardsInPlayPanel({ player }: { player: PlayerData }) {
         <ObjectivesRack
           flow
           secretsScored={fields.secretsScored ?? {}}
-          knownUnscoredSecrets={fields.knownUnscoredSecrets}
-          soCount={fields.soCount}
+          knownUnscoredSecrets={seenSecrets}
           promissoryNotes={promissoryNotes}
           relics={fields.relics ?? []}
           laws={fields.lawsOwned}
@@ -126,18 +204,46 @@ export function CardsInPlayPanel({ player }: { player: PlayerData }) {
         />
       )}
       {plots.length > 0 && (
-        <>
-          <h4 className={styles.subTitle}>Plots</h4>
+        <div role="group" aria-label="Plots">
+          <span className={styles.label}>Plots</span>
           <PlotCardsList plotCards={plots} faction={player.faction} keyPrefix="tab-plot" />
-        </>
+        </div>
       )}
       {captured && (
-        <>
-          <h4 className={styles.subTitle}>Captured units</h4>
+        <div role="group" aria-label="Captured units">
+          <span className={styles.label}>Captured units</span>
           <Nombox capturedUnits={fields.nombox} ownerFaction={player.faction} />
-        </>
+        </div>
       )}
       <OmenDice dice={player.omenDice} />
-    </section>
+    </Piece>
+  );
+}
+
+/** Everything in front of the faction sheet, on the same mat. */
+export function TablePieces({
+  gameId,
+  player,
+  own,
+  empire,
+}: {
+  gameId: string;
+  player: PlayerData;
+  /** The shown player is the desk player (their hand is visible). */
+  own: boolean;
+  empire?: EmpireStats;
+}) {
+  return (
+    <div className={styles.table} role="group" aria-label="On the table">
+      <div className={styles.techRow}>
+        <TechnologiesPanel player={player} empire={empire} />
+        <StrategyPanel player={player} />
+      </div>
+      <div className={styles.cardRow}>
+        <PlanetsPanel player={player} empire={empire} />
+        <CardsInPlayPanel player={player} own={own} />
+        <HandPanel gameId={gameId} player={player} own={own} />
+      </div>
+    </div>
   );
 }

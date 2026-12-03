@@ -1,4 +1,5 @@
 import { IconWand } from "@tabler/icons-react";
+import { buttonClass } from "@/ds";
 import styles from "./AutoButton.module.css";
 
 /**
@@ -23,7 +24,7 @@ export function AutoButton({
   return (
     <button
       type="button"
-      className={className ? `${styles.auto} ${className}` : styles.auto}
+      className={buttonClass("default", "xs", styles.auto, className)}
       disabled={disabled}
       aria-pressed={pressed}
       title={title}

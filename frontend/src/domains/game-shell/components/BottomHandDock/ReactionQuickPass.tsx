@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { PlayerData, ReactionCategory } from "@/entities/data/types";
 import { postReactionPrefs } from "@/api/useActionCard";
-import styles from "./HeldPlayBanner.module.css";
+import { buttonClass } from "@/ds";
 
 /*
  * Jedno kliknięcie zamiast pytania w każdym oknie (RULES.md 54.12): „Pass this combat”,
@@ -46,7 +46,7 @@ export function ReactionQuickPass({
       {combatCategory && (
         <button
           type="button"
-          className={styles.wait}
+          className={buttonClass("subtle", "xs")}
           disabled={busy}
           title="Don't ask me about reactions again until this combat ends."
           onClick={() => run({ declare: { [combatCategory]: "combat" } }, true)}
@@ -58,7 +58,7 @@ export function ReactionQuickPass({
         <button
           key={c.key}
           type="button"
-          className={styles.wait}
+          className={buttonClass("subtle", "xs")}
           disabled={busy}
           title={`Don't ask me about ${c.name} again this round.`}
           onClick={() => run({ mute_components: { [c.key]: "round" } }, true)}
@@ -68,7 +68,7 @@ export function ReactionQuickPass({
       ))}
       <button
         type="button"
-        className={styles.wait}
+        className={buttonClass("subtle", "xs")}
         disabled={busy}
         aria-pressed={prefs?.onlyInvolved === true}
         title="Skip windows that don't involve you (no units or planets there, not a target)."

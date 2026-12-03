@@ -10,6 +10,7 @@ import classes from "@/shared/ui/map/MapUI.module.css";
 import type { MapLayout } from "../mapLayout";
 import { MapUnitTransitionLayer } from "../layers/MapUnitTransitionLayer";
 import { EffectMoveLayer, FlightPlanLayer, MoveRouteLayer } from "../layers/MoveRouteLayer";
+import { PlayerHands } from "@/domains/presence/PlayerHands";
 import { MoveUnitPicker } from "@/domains/movement/MoveUnitPicker";
 import { WormholeLinkLayer } from "../layers/WormholeLinkLayer";
 import { PickTargetsLayer } from "../layers/PickTargetsLayer";
@@ -83,6 +84,8 @@ export function MapRenderLayer({
         <BoardEffectsZone gameData={gameData} tiles={tilesList} />
         {/* Lustrzana taca praw w grze po lewej. */}
         <BoardLawsZone gameData={gameData} tiles={tilesList} />
+        {/* Other players' hands in a network game (RULES.md 44.8). */}
+        <PlayerHands gameData={gameData} mapZoom={mapZoom} />
       </Box>
 
       <MapUnitDetailsCard

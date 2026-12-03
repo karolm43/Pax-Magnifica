@@ -1,7 +1,7 @@
 /**
  * Geometria prawdziwej kostki d10 (pięciokątny trapezościan): 10 ścianek-latawców, dwa
  * wierzchołki biegunowe i zygzakowaty „równik". Liczone raz, w układzie CSS (X w prawo,
- * Y w dół, Z do widza); ścianki to płaskie ``div`` ustawione macierzą 3D.
+ * Y w dół, Z do widza); rzutuje je i rysuje ``dicePainter``.
  *
  * Planarność latawca wymusza wysokość bieguna: h = a·(1 + cos36°)/(1 − cos36°).
  * Przeciwległe ścianki sumują się do 11 (jak na prawdziwej kostce 1–10).
@@ -53,13 +53,12 @@ export type Face = {
   normal: Vec;
   /** Wiersze macierzy obrotu, która kładzie tę ściankę płasko do widza. */
   rows: [Vec, Vec, Vec];
-  /** CSS ``matrix3d`` ustawiający ściankę w pudełku kostki. */
-  matrix: string;
+  /** Position of the face's corner (0, 0) in px from the centre of the die. */
+  origin: Vec;
   width: number;
   height: number;
-  /** Zewnętrzny obrys (ciemna krawędź) i wewnętrzna wypełniona powierzchnia. */
-  outer: string;
-  inner: string;
+  /** Corners of the face in its own plane (px). */
+  outline: [number, number][];
   /** Środek ścianki w px (miejsce numeru). */
   cx: number;
   cy: number;
@@ -103,35 +102,19 @@ function buildFace(verts: [Vec, Vec, Vec, Vec], value: number): Face {
   }
   cx /= 3 * area;
   cy /= 3 * area;
-  const poly = (k: number) =>
-    `polygon(${px
-      .map(
-        ([x, y]) =>
-          `${(cx + (x - cx) * k).toFixed(2)}px ${(cy + (y - cy) * k).toFixed(2)}px`,
-      )
-      .join(", ")})`;
-  const t: Vec = [
-    UNIT * apex[0] + ex[0] * umin * UNIT + BOX / 2,
-    UNIT * apex[1] + ex[1] * umin * UNIT + BOX / 2,
+  const origin: Vec = [
+    UNIT * apex[0] + ex[0] * umin * UNIT,
+    UNIT * apex[1] + ex[1] * umin * UNIT,
     UNIT * apex[2] + ex[2] * umin * UNIT,
   ];
-  const matrix = `matrix3d(${[
-    ex[0], ex[1], ex[2], 0,
-    ey[0], ey[1], ey[2], 0,
-    n[0], n[1], n[2], 0,
-    t[0], t[1], t[2], 1,
-  ]
-    .map((x) => x.toFixed(5))
-    .join(",")})`;
   return {
     value,
     normal: n,
     rows: [ex, ey, n],
-    matrix,
+    origin,
     width: (umax - umin) * UNIT,
     height: wmax * UNIT,
-    outer: poly(1),
-    inner: poly(0.93),
+    outline: px,
     cx,
     cy,
   };
@@ -181,17 +164,6 @@ export const rotZ = (a: number): Mat => {
 export function restMatrix(face: number): Mat {
   const [x, y, z] = FACES[face].rows;
   return [...x, ...y, ...z] as Mat;
-}
-
-export function toMatrix3d(m: Mat): string {
-  return `matrix3d(${[
-    m[0], m[3], m[6], 0,
-    m[1], m[4], m[7], 0,
-    m[2], m[5], m[8], 0,
-    0, 0, 0, 1,
-  ]
-    .map((v) => v.toFixed(5))
-    .join(",")})`;
 }
 
 export function apply(m: Mat, v: Vec): Vec {

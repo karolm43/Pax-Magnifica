@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { IconBolt, IconX } from "@tabler/icons-react";
-import { Button, NumberInput, Tooltip } from "@/ds";
+import { Button, NumberInput, Tooltip, buttonClass } from "@/ds";
 import type { PlayerData } from "@/entities/data/types";
 import { useBoostActions, useBoosts, type BoostRow, type OutgoingDeal } from "@/api/useBoosts";
 import { LeaderChip } from "@/domains/player/components/Leader/LeaderChip";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
+import hud from "@/shared/ui/hudChrome.module.css";
 import holdStyles from "./HoldControls.module.css";
 import styles from "./BoostsButton.module.css";
 import { ToolHint } from "./ToolHint";
@@ -106,7 +107,7 @@ function BoostItem({ row, me, busy, onRequest }: {
             value={debt}
             onChange={(v) => setDebt(typeof v === "number" ? v : 0)}
           />
-          <Button size="xs" disabled={busy} onClick={() => onRequest(tradeGoods, commodities, debt)}>
+          <Button variant="default" size="xs" disabled={busy} onClick={() => onRequest(tradeGoods, commodities, debt)}>
             {covered ? "Take the offer" : paid > 0 ? `Ask, paying ${paid}` : "Ask for free"}
           </Button>
         </div>
@@ -152,7 +153,7 @@ export function BoostsButton({ player }: { player: PlayerData }) {
       >
         <button
           type="button"
-          className={holdStyles.toolBtn}
+          className={buttonClass("default", "sm", holdStyles.toolBtn)}
           data-tone="boost"
           data-open={(open && !empty) || undefined}
           aria-expanded={open && !empty}
@@ -169,7 +170,7 @@ export function BoostsButton({ player }: { player: PlayerData }) {
       </Tooltip>
 
       {open && !empty && (
-        <aside className={holdStyles.panel} aria-label="Available boosts">
+        <aside className={`${hud.plate} ${holdStyles.panel}`} aria-label="Available boosts">
           <header className={holdStyles.head}>
             <b>Available boosts</b>
             <button

@@ -1,10 +1,10 @@
-/* Plakietka zaznaczenia Ctrl+klik podążająca za kursorem. */
+/* Badge of the units chosen on the map (Ctrl+click or in the hand), at the pointer. */
 .hud {
   position: fixed;
   z-index: 9998;
-  display: flex;
-  gap: 8px;
-  padding: 3px 9px;
+  display: grid;
+  gap: 2px;
+  padding: 4px 9px;
   font-family: var(--font-data, monospace);
   font-size: 12px;
   font-weight: 700;
@@ -17,8 +17,50 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 }
 
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .cap {
   color: #86efac;
+}
+
+.pips {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.pips i {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid #86efac;
+  border-radius: 2px;
+}
+
+.pips i[data-state="filled"] {
+  background: #86efac;
+}
+
+.pips i[data-state="over"] {
+  background: #f87171;
+  border-color: #f87171;
+}
+
+.help,
+.refusal {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.help {
+  color: var(--ds-ink, #cbd5e1);
+}
+
+.refusal {
+  color: #fca5a5;
 }
 
 .hud[data-over] {

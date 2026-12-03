@@ -46,6 +46,7 @@ export function DecisionColumn({
   hudSlot,
   style,
   inline = false,
+  docked = false,
 }: {
   required: ReactNode;
   optional: ReactNode;
@@ -58,6 +59,8 @@ export function DecisionColumn({
   style?: CSSProperties;
   /** In-flow box (dev gallery) instead of the fixed top-right column. */
   inline?: boolean;
+  /** Part of another window (battle centre column): no bar, no place of its own, full width. */
+  docked?: boolean;
 }) {
   const [requiredNode, setRequiredNode] = useState<HTMLDivElement | null>(null);
   const [optionalNode, setOptionalNode] = useState<HTMLDivElement | null>(null);
@@ -72,34 +75,37 @@ export function DecisionColumn({
       role="region"
       hidden={empty}
       data-inline={inline || undefined}
-      data-draggable-panel
+      data-docked={docked || undefined}
+      data-draggable-panel={!docked || undefined}
       data-dragging={dragging || undefined}
       data-hud-slot={hudSlot}
       style={style}
     >
-      <div
-        className={styles.bar}
-        onPointerDown={onDragStart}
-        onDoubleClick={onDragReset}
-        title="Drag to move · double-click resets position"
-      >
-        <span className={styles.barGrip}>
-          <IconGripHorizontal size={14} aria-hidden="true" />
-          <span className={styles.barTitle}>Decisions</span>
-        </span>
-        {onMinimize && (
-          <button
-            type="button"
-            className={styles.iconBtn}
-            data-no-drag
-            onClick={onMinimize}
-            aria-label="Minimize decisions to see the board"
-            title="Minimize to see the board"
-          >
-            <IconMinus size={14} aria-hidden="true" />
-          </button>
-        )}
-      </div>
+      {!docked && (
+        <div
+          className={styles.bar}
+          onPointerDown={onDragStart}
+          onDoubleClick={onDragReset}
+          title="Drag to move · double-click resets position"
+        >
+          <span className={styles.barGrip}>
+            <IconGripHorizontal size={14} aria-hidden="true" />
+            <span className={styles.barTitle}>Decisions</span>
+          </span>
+          {onMinimize && (
+            <button
+              type="button"
+              className={styles.iconBtn}
+              data-no-drag
+              onClick={onMinimize}
+              aria-label="Minimize decisions to see the board"
+              title="Minimize to see the board"
+            >
+              <IconMinus size={14} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
       <div className={styles.body}>
         <div
           ref={setRequiredNode}

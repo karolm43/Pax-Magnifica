@@ -61,21 +61,7 @@
   font-size: var(--text-meta, 12px);
   color: var(--ds-ink-lo);
 }
-.confirm {
+
+.pay {
   justify-self: end;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 14px;
-  font: inherit;
-  font-weight: 600;
-  color: var(--ds-ink-hi);
-  background: color-mix(in oklab, var(--ds-accent) 30%, var(--ds-field));
-  border: 1px solid var(--ds-accent);
-  border-radius: 4px;
-  cursor: pointer;
-}
-.confirm:disabled {
-  opacity: 0.45;
-  cursor: default;
 }

@@ -48,43 +48,65 @@
 
 :where(.button) {
   --ds-btn-c: var(--ds-accent);
+  --ds-btn-h: var(--ds-btn-h-md);
+  /* What the action is about (tactical, component, trade): a thin edge, never a filled plate. */
+  --ds-btn-edge: transparent;
+  --ds-btn-plate: color-mix(in oklab, var(--ds-ground) 91%, white);
   position: relative;
-  display: inline-flex; align-items: center; gap: 6px;
-  height: var(--ds-control-h);
-  padding: 0 12px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  max-width: 100%;
+  height: var(--ds-btn-h);
+  box-sizing: border-box;
+  padding: 0 14px;
   border: 1px solid transparent;
-  border-radius: var(--ds-radius-md);
-  font-family: var(--font-display); font-size: var(--text-label, 10px); font-weight: 700;
-  letter-spacing: var(--track-label, 0.06em); text-transform: uppercase;
+  border-radius: var(--ds-btn-radius);
+  box-shadow: inset 2px 0 0 var(--ds-btn-edge);
+  font-family: var(--ds-font-text); font-size: 13px; font-weight: 700; line-height: 1.25;
+  letter-spacing: 0.02em; text-transform: none;
   white-space: nowrap; text-decoration: none; cursor: pointer; user-select: none;
-  transition: background-color var(--ds-dur) var(--ds-ease), border-color var(--ds-dur) var(--ds-ease), color var(--ds-dur) var(--ds-ease), transform 80ms ease;
+  transition: background-color var(--ds-dur-fast) var(--ds-ease), border-color var(--ds-dur-fast) var(--ds-ease), color var(--ds-dur-fast) var(--ds-ease), transform 80ms ease;
   -webkit-tap-highlight-color: transparent;
 }
 /* Krótkie wciśnięcie — fizyczna odpowiedź na klik, bez sprężyn i skalowania. */
 :where(.button:active:not(:disabled):not([aria-disabled="true"])) { transform: translateY(1px); }
-/* Inactive, yet the label stays readable: desaturate and dim instead of fading to 50%. */
-:where(.button:disabled), :where(.button[aria-disabled="true"]) { cursor: not-allowed; opacity: 0.72; filter: saturate(0.4); }
-:where(.button_default:disabled), :where(.button_default[aria-disabled="true"]) { color: var(--ds-ink); border-color: var(--ds-h14); }
-:where(.button[data-loading]) { opacity: 0.85; filter: none; }
+:where(.button) svg { flex: none; }
 :where(.buttonFull) { width: 100%; }
-:where(.buttonCompact) { height: auto; min-height: 22px; padding: 2px 8px; }
 :where(.buttonLabel) { overflow: hidden; text-overflow: ellipsis; }
 :where(.buttonSection) { display: inline-flex; flex: none; }
+:where(.btn_xs) { --ds-btn-h: var(--ds-btn-h-xs); font-size: 12px; padding-inline: 9px; gap: 5px; }
+:where(.btn_sm) { --ds-btn-h: var(--ds-btn-h-sm); padding-inline: 12px; }
+:where(.btn_md) { --ds-btn-h: var(--ds-btn-h-md); }
+:where(.btn_lg) { --ds-btn-h: var(--ds-btn-h-lg); padding-inline: 18px; }
+:where(.btn_xl) { --ds-btn-h: var(--ds-btn-h-xl); font-size: 15px; padding-inline: 24px; }
+:where(.buttonCompact) { height: auto; min-height: 22px; padding: 2px 8px; }
+/* Native buttons (buttonClass): a long label wraps, it is never cut. */
+:where(.buttonWrap) { height: auto; min-height: var(--ds-btn-h); padding-block: 5px; white-space: normal; text-align: center; }
+/* Segmented controls keep the field heights. */
 :where(.control_xs) { height: var(--ds-control-h-xs); font-size: 11px; padding-inline: 8px; }
 :where(.control_sm) { height: var(--ds-control-h-sm); }
 :where(.control_md) { height: var(--ds-control-h); }
 :where(.control_lg) { height: 36px; font-size: 11px; padding-inline: 16px; }
 :where(.control_xl) { height: 42px; font-size: 12px; padding-inline: 20px; }
 
-:where(.button_default) { color: var(--ds-ink); background: var(--ds-field); border-color: var(--ds-h22); }
+/* Roles */
+:where(.button_primary) { color: var(--ds-cta-ink); background: var(--ds-cta); border-color: var(--ds-cta-edge); }
+:where(.button_primary:hover:not(:disabled)) { background: var(--ds-cta-hi); }
+:where(.button_default) { color: var(--ds-ink-hi); background: var(--ds-btn-plate); border-color: var(--ds-h22); }
 /* Hover zwykłego przycisku: ciepła krawędź oprawy TI (jak podgląd na liście frakcji). */
-:where(.button_default:hover:not(:disabled)) { color: var(--ds-ink-hi); border-color: rgb(var(--ti-gold-rgb, 252 162 43) / 0.5); }
-:where(.button_filled) { color: #fff; background: color-mix(in oklab, var(--ds-btn-c) 82%, black); border-color: var(--ds-btn-c); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14); }
-:where(.button_filled:hover:not(:disabled)) { background: var(--ds-btn-c); }
-:where(.button_light) { color: color-mix(in oklab, var(--ds-btn-c) 50%, white); background: color-mix(in oklab, var(--ds-btn-c) 12%, transparent); border-color: color-mix(in oklab, var(--ds-btn-c) 28%, transparent); }
-:where(.button_light:hover:not(:disabled)) { background: color-mix(in oklab, var(--ds-btn-c) 20%, transparent); }
+:where(.button_default:hover:not(:disabled)) { border-color: rgb(var(--ds-cta-rgb) / 0.6); background: color-mix(in oklab, var(--ds-btn-plate) 93%, white); }
 :where(.button_subtle) { color: var(--ds-ink); background: transparent; }
 :where(.button_subtle:hover:not(:disabled)) { color: var(--ds-ink-hi); background: var(--ds-h10); }
+:where(.button_danger) { color: color-mix(in oklab, rgb(var(--ds-sig-danger)) 45%, white); background: color-mix(in oklab, rgb(var(--ds-sig-danger)) 14%, var(--ds-field)); border-color: rgb(var(--ds-sig-danger) / 0.55); }
+:where(.button_danger:hover:not(:disabled)) { background: color-mix(in oklab, rgb(var(--ds-sig-danger)) 26%, var(--ds-field)); }
+/* "On" state of a toggle: blue means selected. */
+:where(.button_filled), :where(.button_default[aria-pressed="true"]) { color: #fff; background: color-mix(in oklab, var(--ds-btn-c) 45%, var(--ds-field)); border-color: var(--ds-btn-c); }
+:where(.button_filled:hover:not(:disabled)) { background: color-mix(in oklab, var(--ds-btn-c) 60%, var(--ds-field)); }
+:where(.button_light) { color: color-mix(in oklab, var(--ds-btn-c) 50%, white); background: color-mix(in oklab, var(--ds-btn-c) 12%, transparent); border-color: color-mix(in oklab, var(--ds-btn-c) 28%, transparent); }
+:where(.button_light:hover:not(:disabled)) { background: color-mix(in oklab, var(--ds-btn-c) 20%, transparent); }
+/* One disabled look for every role: a neutral plate with a label that stays readable. */
+:where(.button:disabled), :where(.button[aria-disabled="true"]) { --ds-btn-edge: transparent; cursor: not-allowed; color: var(--ds-ink-lo); background: color-mix(in oklab, var(--ds-btn-plate) 35%, transparent); border-color: var(--ds-h14); }
+:where(.button_subtle:disabled) { background: transparent; border-color: transparent; }
+:where(.button[data-loading]) { opacity: 0.85; }
 
 :where(.actionIcon) { display: inline-grid; place-items: center; padding: 0; border: 1px solid transparent; border-radius: var(--ds-radius-md); cursor: pointer; flex: none; transition: background-color var(--ds-dur) var(--ds-ease), color var(--ds-dur) var(--ds-ease); -webkit-tap-highlight-color: transparent; }
 :where(.actionIcon:disabled) { opacity: 0.6; filter: saturate(0.4); cursor: not-allowed; }

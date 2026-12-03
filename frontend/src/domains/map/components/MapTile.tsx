@@ -38,6 +38,7 @@ import {
   useContextMenu,
 } from "@/shared/ui/ContextMenu/ContextMenu";
 import { useBoardEditor } from "@/api/useBoardEditor";
+import { hasOwnToken } from "../useCanActivateSystem";
 
 /** Zawis kursora nad kaflem, po którym pokazujemy dymek systemu (jak przy planecie). */
 const SYSTEM_HOVER_DELAY_MS = 1000;
@@ -171,8 +172,7 @@ export const MapTile = React.memo<Props>(
     // Il Na Viroset (RULES.md 62.23): activating a system with your own token returns both
     // tokens and ends your turn - the menu says so before the click.
     const ownTokenActivation =
-      !!activePlayer?.canActivateOwnTokens &&
-      mapTile.commandCounters.some((c) => c === activePlayer.faction || c === activePlayer.color);
+      !!activePlayer?.canActivateOwnTokens && hasOwnToken(mapTile, activePlayer);
     // Menu lewego kliku: aktywacja systemu + okno systemu (to samo, co prawy klik).
     const tileMenuItems =
       dossierEligible && !isHyperlane
@@ -215,6 +215,8 @@ export const MapTile = React.memo<Props>(
       if (systemHoverTimer.current !== undefined) return; // zawis już odliczany
       systemHoverTimer.current = window.setTimeout(() => {
         systemHoverTimer.current = undefined;
+        // Pieces in the hand: the card would cover the place they are dropped on.
+        if (useAppStore.getState().isDraggingUnit) return;
         setHoveredSystem({
           tile: mapTile,
           coords: { x: position.x + TILE_WIDTH / 2, y: position.y + TILE_HEIGHT / 2 },

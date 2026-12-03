@@ -64,7 +64,7 @@ Rows marked "?" need a look before deciding.
 | Ship flight / unit add-remove | `UnitStack`, `FlightEngines`, `MapUnitTransitionLayer`, `MoveRouteLayer` | flight burn, engines, unit appear/removed/added, count change | | |
 | Command token placed / activation | `CommandCounterLayer` | ? | | |
 | Planet control change | `ControlTokensLayer`, `PlanetOwnerBadge` | ? | | |
-| Space combat | `battle/BattleOverlay` (81 keyframes), `BattleAmbience`, `useBattleFx` | beams, missiles, shields, sustain, retreat, explosions, victor | | |
+| Space combat | `battle/BattleOverlay`, `BattleAmbience`, `useBattleFx`, `manoeuvres` + `flightDirector` | beams, missiles, shields, sustain, explosions; patrols between rounds, attack runs, evasion, drifting wrecks, turn and burn on retreat, victory sweep | | |
 | Space cannon / AFB / bombardment | `SpaceCannonStepPanel`, `BattleOverlay` | beam shot, die pop, AC charge/beam/impact | | |
 | Ground combat / invasion | `battle/GroundCombat`, `invasion/InvasionOverlay` | drop, dust, shells, mech blast | | |
 | Dice | `dice/` 3D stage, `DiceTray`, `TableRoll` | physical d10, toast | | |

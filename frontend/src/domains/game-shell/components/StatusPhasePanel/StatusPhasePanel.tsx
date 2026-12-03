@@ -8,7 +8,7 @@ import {
   IconTrophy,
 } from "@tabler/icons-react";
 import { DEFAULT_GAME_ID } from "@/config";
-import { Tooltip } from "@/ds";
+import { Tooltip, buttonClass } from "@/ds";
 import { useBoardEditor } from "@/api/useBoardEditor";
 import { useGameState } from "@/api/useGameState";
 import { usePlayerData } from "@/api/usePlayerData";
@@ -240,7 +240,7 @@ export function StatusPhasePanel() {
                       <FleetPoolStatusMeter pool={alloc.f} ships={ships} />
                       <button
                         type="button"
-                        className={styles.primary}
+                        className={buttonClass("primary", "lg", styles.finish)}
                         disabled={busy || left !== 0}
                         onClick={() =>
                           run(async () => {
@@ -527,7 +527,7 @@ export function ObjectiveRow({
       </div>
       <button
         type="button"
-        className={styles.score}
+        className={buttonClass("default", "sm", styles.score)}
         disabled={busy || !can}
         onClick={() => (option.spend ? setPaying((open) => !open) : onScore())}
         title={
@@ -672,7 +672,7 @@ function ScoreStep({
         </div>
       )}
 
-      <button type="button" className={styles.primary} disabled={busy} onClick={onFinish}>
+      <button type="button" className={buttonClass("primary", "lg", styles.finish)} disabled={busy} onClick={onFinish}>
         <IconCheck size={15} aria-hidden="true" />
         <span>{scoredPublic || scoredSecret ? "Done scoring" : "Score nothing"}</span>
       </button>

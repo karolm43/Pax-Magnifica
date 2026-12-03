@@ -211,31 +211,6 @@
 /* The one loud button of the screen: the same amber plate as "Start game". */
 .createButton {
   margin-top: 4px;
-  padding: 13px 22px;
-  border: 1px solid rgb(255 211 74 / 0.75);
-  border-radius: var(--ds-radius-md);
-  background: linear-gradient(180deg, #ffd34a, #fca22b 55%, #f6792a);
-  box-shadow:
-    0 0 22px rgb(246 121 42 / 0.35),
-    0 4px 14px rgb(0 0 0 / 0.5),
-    inset 0 1px 0 rgb(255 255 255 / 0.45);
-  color: #1a0f05;
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
-  font-size: 1.1rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  cursor: pointer;
-  transition:
-    filter var(--ds-dur-fast) var(--ds-ease-standard),
-    box-shadow var(--ds-dur-fast) var(--ds-ease-standard);
-}
-
-.createButton:hover:not(:disabled) {
-  filter: brightness(1.08);
-  box-shadow:
-    0 0 34px rgb(246 121 42 / 0.6),
-    0 4px 14px rgb(0 0 0 / 0.5),
-    inset 0 1px 0 rgb(255 255 255 / 0.55);
 }
 
 .soloButton {
@@ -475,41 +450,6 @@
   min-width: 96px;
 }
 
-.primary,
-.secondary {
-  padding: 9px 18px;
-  border-radius: var(--ds-radius-md);
-  font-size: var(--ds-fz-sm);
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background var(--ds-dur-fast) var(--ds-ease-standard),
-    border-color var(--ds-dur-fast) var(--ds-ease-standard);
-}
-
-.primary {
-  border: 1px solid rgb(252 162 43);
-  background: rgb(252 162 43 / 0.2);
-  color: rgb(255 222 130);
-}
-
-.primary:hover:not(:disabled) {
-  background: rgb(252 162 43 / 0.38);
-}
-
-.secondary {
-  border: 1px solid var(--ds-h28);
-  background: rgb(0 0 0 / 0.35);
-  color: var(--ds-ink-hi);
-}
-
-.secondary:hover:not(:disabled) {
-  border-color: rgb(252 162 43 / 0.8);
-}
-
-.primary:disabled,
-.secondary:disabled,
 .createButton:disabled,
 .soloButton:disabled {
   cursor: not-allowed;
@@ -519,9 +459,7 @@
 .backButton:focus-visible,
 .segmentItem:focus-visible,
 .createButton:focus-visible,
-.soloButton:focus-visible,
-.primary:focus-visible,
-.secondary:focus-visible {
+.soloButton:focus-visible {
   outline: 2px solid var(--ds-accent);
   outline-offset: 2px;
 }

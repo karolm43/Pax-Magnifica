@@ -146,46 +146,7 @@
 }
 
 /* --- Przyciski --- */
-.ghostBtn,
-.primaryBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 42px;
-  padding: 8px 18px;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--ds-ink);
-  border-radius: 12px;
-  cursor: pointer;
-  user-select: none;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.05);
-}
 
-.ghostBtn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.primaryBtn {
-  color: #fff;
-  border-color: rgb(var(--att-rgb) / 0.85);
-  background: rgb(var(--att-rgb) / 0.4);
-}
-
-.primaryBtn:hover:not(:disabled) {
-  background: rgb(var(--att-rgb) / 0.6);
-}
-
-.ghostBtn:disabled,
-.primaryBtn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.ghostBtn:focus-visible,
-.primaryBtn:focus-visible,
 .tile:focus-visible,
 .stepBtn:focus-visible,
 .toggle:focus-visible {
@@ -788,19 +749,7 @@
   /* Nad paskiem ręki - wysokość doku mierzy BottomHandDock (--hand-dock-clear). */
   bottom: calc(var(--hand-dock-clear, 54px) + 12px);
   z-index: var(--z-overlay-window, 2700);
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 42px;
-  padding: 8px 18px;
   transform: translateX(-50%);
-  font-size: 14px;
-  font-weight: 700;
-  color: #fff;
-  border-radius: 999px;
-  cursor: pointer;
-  border: 1px solid rgba(110, 168, 255, 0.7);
-  background: rgba(8, 16, 34, 0.94);
   box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5);
 }
 

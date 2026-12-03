@@ -10,6 +10,7 @@ import {
   type Payment,
 } from "@/domains/strategy/PromptParts";
 import type { CustodiansView } from "./useInvasion";
+import { buttonClass } from "@/ds";
 import styles from "./CustodiansClaim.module.css";
 
 /**
@@ -50,7 +51,7 @@ export function CustodiansClaim({
         {view.canReturn && (
           <button
             type="button"
-            className={styles.btn}
+            className={buttonClass("primary", "md")}
             disabled={busy}
             title="Abandon the landing: the token goes back and your payment is refunded."
             onClick={() => void onReturn().catch(() => {})}
@@ -102,7 +103,7 @@ export function CustodiansClaim({
         </span>
         <button
           type="button"
-          className={styles.btn}
+          className={buttonClass("primary", "md")}
           disabled={busy || !view.canClaim}
           title={view.canClaim ? undefined : (view.reason ?? undefined)}
           onClick={() => setOpened(true)}

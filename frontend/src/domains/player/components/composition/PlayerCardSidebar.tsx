@@ -16,6 +16,7 @@ import { PlayerCardPlanetsArea } from "@/domains/player/components/PlayerCardPla
 import { ResourceInfluenceCompact } from "@/domains/player/components/ResourceInfluenceTable";
 import { StoresStrip } from "@/domains/player/components/PlayerCardShared/StoresStrip";
 import { useSettingsStore } from "@/state/appStore";
+import { getTableName } from "@/entities/game/playerUtils";
 import styles from "./PlayerCardSidebar.module.css";
 
 type Props = {
@@ -85,7 +86,7 @@ export default function PlayerCardSidebar(props: Props) {
       faction={player.faction}
     >
       <PlayerCardHeaderCompact
-        userName={player.userName}
+        userName={getTableName(props.playerData)}
         playerId={props.playerData.discordId}
         faction={player.faction}
         factionDisplayName={player.factionDisplayName}

@@ -8,6 +8,7 @@ import { PlayerTag } from "@/shared/ui/PlayerTag";
 import { MoreTimeButton, bluffProbe, waitingText } from "./reactionWindowParts";
 import { ReactionQuickPass } from "./ReactionQuickPass";
 import { useWindowCountdown } from "./useWindowCountdown";
+import { buttonClass } from "@/ds";
 import styles from "./HeldPlayBanner.module.css";
 
 /**
@@ -77,7 +78,7 @@ export function ReactionPauseBanner({
         {deciding && viewerId && (
           <button
             type="button"
-            className={styles.pass}
+            className={buttonClass("primary", "sm")}
             onClick={() => void postReactionPause("pass", viewerId)}
           >
             Pass

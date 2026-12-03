@@ -54,6 +54,7 @@ import { RelicForgePanel } from "@/domains/relics/RelicForgePanel";
 import { readyReactions } from "./reactionReady";
 import { playUi } from "@/shared/audio/uiSounds";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
+import hud from "@/shared/ui/hudChrome.module.css";
 import styles from "./BottomHandDock.module.css";
 
 /**
@@ -330,7 +331,7 @@ export function BottomHandDock() {
     <>
     <section
       ref={setDockNode}
-      className={styles.dock}
+      className={`${hud.plate} ${styles.dock}`}
       data-open={open || undefined}
       aria-label="Your hand"
       {...tutorialTarget(TUTORIAL_TARGETS.hand)}

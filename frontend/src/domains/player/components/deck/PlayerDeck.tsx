@@ -6,6 +6,7 @@ import { getGameObjectiveColumnCount } from "@/domains/player/components/PlayerC
 import { getTechGridMobileColumnCount } from "@/domains/player/components/Tech/TechGridMobile";
 import { PlayerDeckRow } from "./PlayerDeckRow";
 import { LANES, getLaneLeader, type Lane } from "./deckLanes";
+import { getTableName } from "@/entities/game/playerUtils";
 import styles from "./PlayerDeck.module.css";
 
 type Props = {
@@ -28,7 +29,7 @@ function LaneHeader({ lane, players }: { lane: Lane; players: PlayerData[] }) {
       {leader && (
         <span
           className={styles.lhLead}
-          title={`${leader.player.userName} leads in ${lane.leadLabel?.toLowerCase()} · ${Math.floor(leader.value)}`}
+          title={`${getTableName(leader.player)} leads in ${lane.leadLabel?.toLowerCase()} · ${Math.floor(leader.value)}`}
         >
           {leaderIcon && <img src={leaderIcon} alt="" />}
           {Math.floor(leader.value)}

@@ -126,6 +126,34 @@ describe("MoveUnitPicker", () => {
     expect(useAppStore.getState().movePlan).toHaveLength(0);
   });
 
+  it("points at free cargo space, stages without cargo and never preselects it", () => {
+    renderPicker();
+    expect(screen.queryByRole("status")).toBeNull();
+    fireEvent.click(card(/Carrier II: 0 of 2/));
+    fireEvent.click(card(/Carrier II: 1 of 2/));
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "8 free cargo slots - load fighters or ground forces?",
+    );
+    expect(card(/Fighter.*: 0 of 3 selected/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add 2, no cargo" }));
+    expect(Object.values(useAppStore.getState().movePlan[0].picks).map((p) => p.baseType)).toEqual([
+      "carrier",
+    ]);
+  });
+
+  it("picking cargo changes the label; the strip goes when nothing is left to load", () => {
+    renderPicker();
+    fireEvent.click(card(/Carrier II: 0 of 2/));
+    fireEvent.click(card(/Carrier II: 1 of 2/));
+    fireEvent.click(card(/Fighter.*: 0 of 3/));
+    expect(screen.getByRole("button", { name: "Add 3" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("7 free cargo slots");
+    fireEvent.click(card(/Fighter.*: 1 of 3/), { shiftKey: true });
+    fireEvent.click(card(/Spec Ops.*: 0 of 2/), { shiftKey: true });
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("button", { name: "Add 7" })).toBeInTheDocument();
+  });
+
   it("clicking away drops the unstaged leg, a map pan does not", () => {
     renderPicker();
     fireEvent.click(card(/Carrier II: 0 of 2/));

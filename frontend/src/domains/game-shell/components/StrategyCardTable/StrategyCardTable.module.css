@@ -108,8 +108,8 @@
   font-weight: 700;
   line-height: 1;
   color: var(--ds-ink-hi);
-  background: rgb(var(--ds-accent-rgb) / 0.28);
-  border: 1px solid rgb(var(--ds-accent-rgb) / 0.7);
+  background: color-mix(in oklab, var(--ds-ground) 91%, white);
+  border: 1px solid var(--ds-h28);
   border-radius: var(--ds-radius-sm);
   clip-path: polygon(
     4px 0,
@@ -128,9 +128,7 @@
 }
 
 .minimizeBtn:hover {
-  background: rgb(var(--ds-accent-rgb) / 0.5);
-  border-color: rgb(var(--ds-accent-rgb) / 1);
-  filter: brightness(1.12);
+  border-color: rgb(var(--ds-cta-rgb) / 0.6);
 }
 
 .minimizeBtn:focus-visible {

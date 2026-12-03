@@ -106,6 +106,7 @@ export function CurrentGameQuickJitter({ gameId }: { gameId: string }) {
       {[0, 4, 8, 12].map((seconds) => (
         <Button
           key={seconds}
+          variant="default"
           size="xs"
           loading={busy && current !== seconds}
           disabled={current === undefined || current === seconds}

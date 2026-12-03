@@ -132,6 +132,10 @@ def test_payload_puts_type_first_and_player_from_the_argument() -> None:
             json.dumps(_message(pointer={"tile": "302", "x": 20_001, "y": 0})), id="huge-x"
         ),
         pytest.param(
+            json.dumps(_message(pointer={"tile": None, "x": int("9" * 1500), "y": 0})),
+            id="huge-int-x",
+        ),
+        pytest.param(
             json.dumps(_message(pointer={"tile": "302", "x": "12", "y": 0})), id="text-x"
         ),
         pytest.param(
@@ -479,6 +483,10 @@ def test_a_local_connection_without_a_seat_relays_nothing(
         ),
         pytest.param(
             json.dumps(_message(held=[{"kind": "unit", "id": "cv", "count": 0}])), id="count-0"
+        ),
+        pytest.param(
+            json.dumps(_message(pointer={"tile": None, "x": int("9" * 1500), "y": 0})),
+            id="huge-int-x",
         ),
     ],
 )

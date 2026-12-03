@@ -3,6 +3,7 @@ import cx from "clsx";
 import { PlayerData } from "@/entities/data/types";
 import { FactionIcon } from "@/shared/ui/FactionIcon";
 import { getSeatOrder } from "@/domains/objectives/hooks/useOrderedFactions";
+import { getTableName } from "@/entities/game/playerUtils";
 import styles from "./ScoreTracker.module.css";
 
 type Props = {
@@ -63,7 +64,7 @@ function ScoreTracker({ playerData, vpsToWin, variant = "full" }: Props) {
                     factionImageOverride={player.factionImage}
                     factionImageTypeOverride={player.factionImageType}
                     alt={player.faction}
-                    title={`${player.userName}: ${player.totalVps} points`}
+                    title={`${getTableName(player)}: ${player.totalVps} points`}
                     className={styles.token}
                   />
                 ))}

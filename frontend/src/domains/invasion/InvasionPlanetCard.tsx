@@ -41,6 +41,7 @@ import {
   type Stage,
 } from "./invasionStage";
 import type { InvasionPlanet, InvasionView } from "./useInvasion";
+import { buttonClass } from "@/ds";
 import styles from "./InvasionOverlay.module.css";
 
 const OUTCOME_LABEL: Record<string, string> = {
@@ -525,11 +526,7 @@ export function InvasionPlanetCard({
                       <button
                         key={faction}
                         type="button"
-                        className={
-                          actions.bombardTargets[key] === faction
-                            ? styles.primaryBtn
-                            : styles.ghostBtn
-                        }
+                        className={buttonClass("default", "md")}
                         aria-pressed={actions.bombardTargets[key] === faction}
                         disabled={actions.busy}
                         onClick={() => actions.onPickTarget(key, faction)}
@@ -651,7 +648,7 @@ export function InvasionPlanetCard({
               <div className={styles.row}>
                 <button
                   type="button"
-                  className={styles.ghostBtn}
+                  className={buttonClass("default", "md")}
                   onClick={() => actions.onLandAll(info.planet)}
                   title="Send everything still in orbit to this planet"
                 >
@@ -659,7 +656,7 @@ export function InvasionPlanetCard({
                 </button>
                 <button
                   type="button"
-                  className={styles.ghostBtn}
+                  className={buttonClass("default", "md")}
                   disabled={stagedCount === 0}
                   onClick={() => {
                     for (const [bt, n] of Object.entries(staged)) {
@@ -697,7 +694,7 @@ export function InvasionPlanetCard({
           {defense.status === "open" && (
             <div className={styles.row}>
               <HoldRollButton
-                className={styles.primaryBtn}
+                className={buttonClass("primary", "md")}
                 disabled={actions.busy}
                 onFire={() => actions.onDefenseFire(info.planet, extraSources.length ? picks : null)}
                 onHold={soloHold(
@@ -714,7 +711,7 @@ export function InvasionPlanetCard({
               </HoldRollButton>
               <button
                 type="button"
-                className={styles.ghostBtn}
+                className={buttonClass("default", "md")}
                 disabled={actions.busy}
                 onClick={() => actions.onDefensePass(info.planet)}
               >
@@ -775,7 +772,7 @@ export function InvasionPlanetCard({
           {info.contested && !view.inCombat && (
             <button
               type="button"
-              className={styles.primaryBtn}
+              className={buttonClass("primary", "md")}
               disabled={actions.busy}
               onClick={() => actions.onFight(info.planet)}
             >
@@ -787,7 +784,7 @@ export function InvasionPlanetCard({
               <button
                 key={faction}
                 type="button"
-                className={styles.ghostBtn}
+                className={buttonClass("default", "md")}
                 disabled={actions.busy}
                 onClick={() => actions.onDeclare(info.planet, faction)}
               >

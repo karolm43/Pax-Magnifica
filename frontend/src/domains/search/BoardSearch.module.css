@@ -5,10 +5,10 @@
 .root {
   position: relative;
   align-self: center;
-  /* Kurczy się razem z paskiem zakładek (min. 120 px), zamiast go wypychać. */
-  flex: 0 1 260px;
+  /* Kurczy się razem z paskiem zakładek (do szerokości własnego napisu), zamiast go wypychać. */
+  flex: 0 1000 260px;
   width: 260px;
-  min-width: 120px;
+  min-width: 150px;
   margin-left: 10px;
 }
 
@@ -85,6 +85,17 @@
   border: 1px solid var(--panel-hairline);
   border-radius: 2px;
   box-shadow: var(--trough-inset);
+}
+
+@media (max-width: 1500px) {
+  .root {
+    min-width: 118px;
+    margin-left: 8px;
+  }
+
+  .kbd {
+    display: none;
+  }
 }
 
 /* Dropdown lift: this list floats over the board. */

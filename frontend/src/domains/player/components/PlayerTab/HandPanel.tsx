@@ -1,14 +1,15 @@
-import { HandCard, type CardTab } from "@/domains/game-shell/components/BottomHandDock/HandCard";
+import { BACKS, HandCard, type CardTab } from "@/domains/game-shell/components/BottomHandDock/HandCard";
 import { KnownCards } from "@/domains/game-shell/components/BottomHandDock/KnownCards";
 import { usePlayerData } from "@/api/usePlayerData";
 import { usePlayerHand } from "@/domains/game-shell/components/SecretHand/usePlayerHand";
 import type { PlayerData } from "@/entities/data/types";
-import styles from "./PlayerTab.module.css";
+import { Piece } from "./Piece";
+import styles from "./TablePanels.module.css";
 
 /*
- * Ręka w zakładce Player: TE SAME kafelki co pasek ręki na mapie (`HandCard` - rewers, nazwa,
- * znacznik, klik = pełna karta), ale jako siatka pogrupowana po kategoriach, nie pasek.
- * Tylko podgląd - zagrywa się przeciągnięciem z paska ręki na mapie. Cudza ręka = same liczby.
+ * The hand on the playmat: the SAME tiles as the hand bar on the map (`HandCard`: back, name, tag,
+ * click = full card), laid out by category. Read-only - cards are played by dragging them from the
+ * hand bar on the map. Somebody else's hand is a pile of backs with the public card counts.
  */
 
 const GROUPS: { tab: CardTab; label: string }[] = [
@@ -18,21 +19,34 @@ const GROUPS: { tab: CardTab; label: string }[] = [
 ];
 
 export function HandPanel({ gameId, player, own }: { gameId: string; player: PlayerData; own: boolean }) {
-  if (!own) {
-    return (
-      <section className={styles.panel} aria-label="Hand">
-        <h3 className={styles.panelTitle}>Hand</h3>
-        <p className={styles.hint}>
-          {player.acCount} action cards · {player.soCount} secret objectives · {player.pnCount}{" "}
-          promissory notes (hidden).
-        </p>
-      </section>
-    );
-  }
-  return <OwnHand gameId={gameId} player={player} />;
+  if (own) return <OwnHand gameId={gameId} player={player} />;
+  const counts: Record<CardTab, number> = {
+    actions: player.acCount ?? 0,
+    secrets: player.soCount ?? 0,
+    notes: player.pnCount ?? 0,
+    relics: 0,
+  };
+  return (
+    <Piece label="Hand" area="hand" aside={<span className={styles.note}>Hidden cards</span>}>
+      <div className={styles.hand}>
+        {GROUPS.map(({ tab, label }) => (
+          <div key={tab} className={styles.handGroup} role="group" aria-label={`${counts[tab]} ${label.toLowerCase()}`}>
+            <span className={styles.label}>{label}</span>
+            <span
+              className={styles.back}
+              data-empty={counts[tab] === 0 || undefined}
+              style={counts[tab] > 0 ? { backgroundImage: `url("${BACKS[tab]}")` } : undefined}
+            >
+              <b>{counts[tab]}</b>
+            </span>
+          </div>
+        ))}
+      </div>
+    </Piece>
+  );
 }
 
-/** Ręka gracza pulpitu - ten sam endpoint co pasek ręki na mapie. */
+/** The desk player's hand - the same endpoint as the hand bar on the map. */
 function OwnHand({ gameId, player }: { gameId: string; player: PlayerData }) {
   const { data: hand, isLoading } = usePlayerHand(gameId, {
     ignoreAuthGate: true,
@@ -57,41 +71,50 @@ function OwnHand({ gameId, player }: { gameId: string; player: PlayerData }) {
 
   return (
     <>
-    {hasKnown && (
-      <section className={styles.panel} aria-label="What you know">
-        <h3 className={styles.panelTitle}>What you know</h3>
-        <KnownCards
-          agendaTop={hand?.agendaPeek ?? []}
-          agendaBottom={hand?.agendaPeekBottom ?? []}
-          revealedSecrets={hand?.revealedSecrets ?? {}}
-          maban={mabanPeek ?? null}
-          players={players ?? []}
-        />
-      </section>
-    )}
-    <section className={styles.panel} aria-label="Hand cards">
-      <h3 className={styles.panelTitle}>Your hand</h3>
-      <p className={styles.hint}>Click a card to read it - play cards by dragging them from the hand bar on the map.</p>
-      {isLoading && !hand ? <p className={styles.hint}>Loading hand…</p> : null}
-      {GROUPS.map(({ tab, label }) => (
-        <div key={tab} className={styles.handGroup}>
-          <h4 className={styles.subTitle}>
-            {label} <span>{ids[tab].length}</span>
-          </h4>
-          {ids[tab].length === 0 ? (
-            <p className={styles.hint}>None.</p>
-          ) : (
-            <div className={styles.handGrid} role="list" aria-label={label}>
-              {ids[tab].map((id, index) => (
-                <div key={`${tab}-${id}-${index}`} role="listitem">
-                  <HandCard tab={tab} id={id} frontier={tab === "actions" && frontier.includes(id)} />
+      {hasKnown && (
+        <Piece label="What you know" area="known">
+          <KnownCards
+            agendaTop={hand?.agendaPeek ?? []}
+            agendaBottom={hand?.agendaPeekBottom ?? []}
+            revealedSecrets={hand?.revealedSecrets ?? {}}
+            maban={mabanPeek ?? null}
+            players={players ?? []}
+          />
+        </Piece>
+      )}
+      <Piece
+        label="Hand cards"
+        title="Your hand"
+        count={GROUPS.reduce((sum, { tab }) => sum + ids[tab].length, 0)}
+        area="hand"
+        aside={
+          <span className={styles.note}>
+            Click a card to read it. Play cards from the hand bar on the map.
+          </span>
+        }
+      >
+        {isLoading && !hand ? <p className={styles.hint}>Loading hand...</p> : null}
+        <div className={styles.hand}>
+          {GROUPS.map(({ tab, label }) => (
+            <div key={tab} className={styles.handGroup}>
+              <span className={styles.label}>
+                {label} {ids[tab].length}
+              </span>
+              {ids[tab].length === 0 ? (
+                <span className={styles.back} data-empty aria-hidden="true" />
+              ) : (
+                <div className={styles.handCards} role="list" aria-label={label}>
+                  {ids[tab].map((id, index) => (
+                    <div key={`${tab}-${id}-${index}`} role="listitem">
+                      <HandCard tab={tab} id={id} frontier={tab === "actions" && frontier.includes(id)} />
+                    </div>
+                  ))}
                 </div>
-              ))}
+              )}
             </div>
-          )}
+          ))}
         </div>
-      ))}
-    </section>
+      </Piece>
     </>
   );
 }

@@ -1,7 +1,7 @@
 import type { BuildOption, EmpireStats } from "../empireStats";
 
 /*
- * The production plate printed under a unit's silhouette on the faction sheet: how many the
+ * The build chip of a unit box on the faction sheet (details on hover and focus): how many the
  * player could build right now and what stops them building more. Everything comes from
  * `empireStats` (engine PRODUCTION per system, ready resources + trade goods, reinforcements,
  * fleet pool room) - no rule is recomputed here. The limit names WHERE the PRODUCTION comes from
@@ -11,6 +11,8 @@ import type { BuildOption, EmpireStats } from "../empireStats";
 export type ProductionTip = {
   /** ok = can build now (the reason says what caps it), blocked = cannot build at all. */
   tone: "ok" | "blocked";
+  /** The chip itself: "Build 4", "Build 0", "Makes 6" (space dock). */
+  chip: string;
   /** Headline: "Can build 4", "Can't afford". */
   title: string;
   /** What limits it: "3 resources to spend", "fleet pool full (3/3)". */
@@ -38,6 +40,7 @@ export function unitProductionTip(option: BuildOption, empire: EmpireStats): Pro
   if (empire.maxProduction === 0) {
     return {
       tone: "blocked",
+      chip: "Build 0",
       title: "Can't build",
       reason: "no space dock on the board",
       detail: `${option.name}: no unit of yours with PRODUCTION (a space dock) is on the board.`,
@@ -48,6 +51,7 @@ export function unitProductionTip(option: BuildOption, empire: EmpireStats): Pro
       case "reinforcements":
         return {
           tone: "blocked",
+          chip: "Build 0",
           title: "Can't build",
           reason: "all are on the board",
           detail: `${option.name}: none left in your reinforcements - destroyed units return there.`,
@@ -55,6 +59,7 @@ export function unitProductionTip(option: BuildOption, empire: EmpireStats): Pro
       case "fleetPool":
         return {
           tone: "blocked",
+          chip: "Build 0",
           title: "Can't build",
           reason: `fleet pool full (${empire.largestFleet}/${empire.fleetPool})`,
           detail: `${option.name}: a new ship would exceed your fleet pool in every system with PRODUCTION. Add a token to the fleet pool or move ships out first.`,
@@ -62,6 +67,7 @@ export function unitProductionTip(option: BuildOption, empire: EmpireStats): Pro
       default:
         return {
           tone: "blocked",
+          chip: "Build 0",
           title: "Can't afford",
           reason: `${cost} · you have ${empire.budget}`,
           detail: `${option.name}: ${cost}, you have ${spend}.`,
@@ -76,6 +82,7 @@ export function unitProductionTip(option: BuildOption, empire: EmpireStats): Pro
   };
   return {
     tone: "ok",
+    chip: `Build ${option.max}`,
     title: `Can build ${option.max}`,
     reason: reason[option.limitedBy],
     detail:
@@ -90,6 +97,7 @@ export function dockProductionTip(empire: EmpireStats): ProductionTip {
   if (systems.length === 0) {
     return {
       tone: "blocked",
+      chip: "Makes 0",
       title: "Not producing",
       reason: "no space dock on the board",
       detail: "No unit with PRODUCTION on the board - you cannot produce until you place a space dock.",
@@ -99,6 +107,7 @@ export function dockProductionTip(empire: EmpireStats): ProductionTip {
   const list = systems.map((s) => `${s.label} ${s.value}`).join(", ");
   return {
     tone: "ok",
+    chip: `Makes ${best.value}`,
     title: `Produces up to ${best.value}`,
     reason: `in ${best.label}${systems.length > 1 ? ` · +${plural(systems.length - 1, "system")}` : ""}`,
     detail: `PRODUCTION per system: ${list}. You have ${empire.budget} to spend (ready resources + trade goods).`,

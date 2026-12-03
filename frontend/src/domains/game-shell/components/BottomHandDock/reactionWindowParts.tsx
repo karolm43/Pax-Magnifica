@@ -1,6 +1,5 @@
-import { Tooltip } from "@/ds";
+import { Tooltip, buttonClass } from "@/ds";
 import type { GameState } from "@/entities/data/types";
-import styles from "./HeldPlayBanner.module.css";
 
 /** Ile sekund dodaje „More time” (RULES.md 54.11, `reaction_window.WAIT_EXTENSION_SECONDS`). */
 export const MORE_TIME_SECONDS = 10;
@@ -41,7 +40,7 @@ export function MoreTimeButton({ asked, onAsk }: { asked: boolean; onAsk: () => 
     >
       <button
         type="button"
-        className={styles.wait}
+        className={buttonClass("subtle", "xs")}
         disabled={asked}
         onClick={onAsk}
       >

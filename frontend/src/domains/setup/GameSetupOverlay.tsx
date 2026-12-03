@@ -15,7 +15,7 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { FullscreenWindow } from "@/ds";
+import { FullscreenWindow, buttonClass } from "@/ds";
 import { useLocation, useParams } from "react-router-dom";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
@@ -26,6 +26,7 @@ import { getPublicObjective } from "@/entities/lookup/publicObjectives";
 import { SecretObjectiveCard } from "@/domains/cards/components/SecretObjectiveCard";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import type { GameSetup, GameSetupPlayer } from "@/entities/data/types";
+import { getTableName } from "@/entities/game/playerUtils";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useSettingsStore } from "@/state/appStore";
 import styles from "./GameSetupOverlay.module.css";
@@ -103,7 +104,11 @@ export function GameSetupOverlay() {
       .finally(() => setBusy(false));
   };
 
-  const players = setup?.players ?? [];
+  // Seats nobody named ("Player p2") are called by their faction, like everywhere else.
+  const players = (setup?.players ?? []).map((p) => {
+    const seat = gameData?.playerData?.find((d) => d.discordId === p.id);
+    return seat ? { ...p, name: getTableName(seat) } : p;
+  });
   const speaker = players.find((p) => p.id === setup?.speakerId);
 
   // Odkryte cele I etapu (po kliknięciu mówcy) — z dokumentu web-data.
@@ -266,7 +271,7 @@ export function GameSetupOverlay() {
           <footer className={styles.footer}>
             <button
               type="button"
-              className={styles.primary}
+              className={buttonClass("default", "lg")}
               disabled={busy}
               title="Random secret objectives, Custodians token placed, two Stage I objectives revealed"
               onClick={() =>
@@ -289,7 +294,7 @@ export function GameSetupOverlay() {
           <footer className={styles.footer}>
             <button
               type="button"
-              className={styles.primary}
+              className={buttonClass("primary", "lg")}
               onClick={() => setDismissed(true)}
               autoFocus
             >
@@ -363,7 +368,7 @@ function SecretsStage({
           <b>{name}</b>, you draw two secret objectives and keep one.
         </p>
         <p className={styles.hint}>Make sure only you can see the screen.</p>
-        <button type="button" className={styles.primary} onClick={onReady} autoFocus>
+        <button type="button" className={buttonClass("primary", "lg")} onClick={onReady} autoFocus>
           I'm {name} — show my objectives
         </button>
       </div>
@@ -390,7 +395,7 @@ function SecretsStage({
       </div>
       <button
         type="button"
-        className={styles.primary}
+        className={buttonClass("primary", "lg")}
         disabled={!picked || busy}
         onClick={onConfirm}
       >
@@ -428,7 +433,7 @@ function CustodiansStage({
         Landing ground forces on Mecatol Rex requires spending 6 influence and removes the token.
       </p>
       {canAct ? (
-        <button type="button" className={styles.primary} disabled={busy} onClick={onPlace}>
+        <button type="button" className={buttonClass("primary", "lg")} disabled={busy} onClick={onPlace}>
           Place on Mecatol Rex
         </button>
       ) : (

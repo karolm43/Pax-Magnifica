@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from "react";
 import { IconPlayerPause, IconX } from "@tabler/icons-react";
-import { Tooltip } from "@/ds";
+import { Tooltip, buttonClass } from "@/ds";
 import { useHoldCandidates, type HoldStep } from "@/api/useActionCard";
 import { useActivityFeed } from "@/api/useBoardEditor";
 import { describeActivity } from "@/domains/game-shell/components/ActivityPanel/describeActivity";
 import { useActivityContext } from "@/domains/game-shell/components/ActivityPanel/useActivityContext";
 import { prettifyId } from "@/domains/game-shell/components/GameEventPanel/eventFormatting";
 import { ActionCardPlayModal } from "@/domains/game-shell/components/TurnControls/ActionCardPlayModal";
+import hud from "@/shared/ui/hudChrome.module.css";
 import styles from "./HoldControls.module.css";
 import { ToolHint } from "./ToolHint";
 
@@ -53,7 +54,7 @@ export function HoldControls({ playerId }: { playerId: string }) {
       >
         <button
           type="button"
-          className={styles.toolBtn}
+          className={buttonClass("default", "sm", styles.toolBtn)}
           data-tone="hold"
           data-open={open || undefined}
           aria-expanded={open}
@@ -66,7 +67,7 @@ export function HoldControls({ playerId }: { playerId: string }) {
       </Tooltip>
 
       {open && (
-        <aside className={styles.panel} aria-label="Hold - play a card in an earlier step">
+        <aside className={`${hud.plate} ${styles.panel}`} aria-label="Hold - play a card in an earlier step">
           <header className={styles.head}>
             <b>Play a card in an earlier step</b>
             <button
@@ -111,7 +112,7 @@ export function HoldControls({ playerId }: { playerId: string }) {
                     <button
                       key={card.card_id}
                       type="button"
-                      className={styles.cardBtn}
+                      className={buttonClass("default", "xs")}
                       title={card.window}
                       onClick={() =>
                         setPick({ step, cardId: card.card_id, cardName: card.name })

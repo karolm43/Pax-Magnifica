@@ -1,7 +1,7 @@
 ---
 id: T-0025
 title: One look for buttons, panels and names around the board
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-02
@@ -46,7 +46,14 @@ under their names everywhere, not as "p1".
    Players tab, the player areas, Objectives and General. Without a name: the faction name.
 7. Panels (phase panel, tactical window, turn panel, hand dock, chat): the same plate, title row,
    corner and shadow from `hudChrome.module.css`.
-8. Tests: `Button` roles, resource bar order at a narrow width, names helper; update the snapshots
+8. Left over from T-0023:
+   - the floating Decisions panel covers the right fleet in the battle window while the centre column
+     shows the same choice: during a battle it must not cover either fleet (dock it, or leave the choice
+     to the centre when both show the same one; a decision shown only in the panel stays visible);
+   - `TRIGGERS` belongs to `BattleView["step"]` in `frontend/src/api/boardQueries.ts`; then drop the cast
+     in `battle/battleStatus.ts`;
+   - with reduced motion the slow drift of the ranks (`rankCruise` in `BattleOverlay.module.css`) still runs.
+9. Tests: `Button` roles, resource bar order at a narrow width, names helper; update the snapshots
    and tests that relied on local classes.
 
 ## Done when
@@ -71,3 +78,22 @@ npm run build
 
 - `frontend/src/domains/player/components/PlayerTab/**` (T-0022) and `frontend/src/domains/battle/**`
   (T-0023) except swapping their main button to the shared role, navigation (T-0026), new features.
+
+## Result
+
+- Button roles `primary`, `default`, `subtle`, `danger` in `frontend/src/ds/` (`buttonClass()` for native and
+  hold-to-roll buttons); all windows around the board use them. Shared plate and title row in `hudChrome.module.css`.
+- Turn panel: one gold button, host tools small under a line. Tactical window: the footer always fits. Resource bar:
+  `fitStrip.ts` drops whole groups (Optimal first), trade goods and T/F/S always stay.
+- Names: `getTableName` / `getPersonName` in `entities/game/playerUtils.ts` ("p1" is never shown as a name).
+- Decisions during a battle dock in the centre column.
+- Remaining local classes: `LobbyBrowser.module.css` `.confirm` (a warning box, not a button) and
+  `MilestoneTips.module.css` `.primary` (T-0027).
+- Changed texts: player name or faction instead of "p1" / "Player p2"; General tiles without the leading "The";
+  group labels in the resource bar hide when space is short.
+- QA: `tsc`, `eslint src` clean, full vitest 212 files / 1294 tests passed, `npm run build` passed. Sheets at 1366,
+  1920 and 2560 px and in seven themes.
+- Decided: the ornate buttons of the setup wizard and the game intro stay.
+- Moved on: resources at 1366 px and the covered phase panel to T-0026, a cruiser over the unit table to T-0032.
+- Skipped: the invasion, exploration, technology, relic and victory windows were not looked at on screen after the
+  change; a real "pick a unit" offer in battle (unit test only); E2E.

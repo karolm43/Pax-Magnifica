@@ -1,11 +1,13 @@
 import {
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
   } from "react";
 import { createPortal } from "react-dom";
-import { FullscreenWindow } from "@/ds";
+import { FullscreenWindow, buttonClass } from "@/ds";
 import { useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -25,7 +27,10 @@ import {
 import { useGameData } from "@/state/useGameContext";
 import { useAppStore } from "@/state/appStore";
 import { getColorAlias, resolvePrimaryRgb } from "@/entities/lookup/colors";
+import { usePlayerData } from "@/api/usePlayerData";
+import { getPlanetData } from "@/entities/lookup/planets";
 import { getTileById } from "@/entities/lookup/systems";
+import { battleStatus } from "./battleStatus";
 import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 import { ActiveTechs } from "@/shared/ui/ActiveTechs/ActiveTechs";
 import {
@@ -81,10 +86,12 @@ import styles from "./BattleOverlay.module.css";
 import { BATTLE_BACKGROUND } from "./BattleVolley";
 import { VolleyLayer } from "./BattleVolley";
 import { AssaultCannonLayer } from "./BattleAssaultCannon";
+import { BattleAmbience } from "./BattleAmbience";
+import { useFlightDirector } from "./flightDirector";
 import { BattleSignatureFx } from "./BattleSignatureFx";
 
 /** Po starcie strzałów: odpowiedź obrońcy (1,5 s) + lot pocisków, zanim pokażemy straty. */
-const HOLD_TAIL_MS = 3200;
+const HOLD_TAIL_MS = 3600;
 
 function usePlayers() {
   const gameData = useGameData();
@@ -105,8 +112,14 @@ function Battlefield({
   view,
   offersPending,
   reactionLabel,
+  passed,
+  late,
 }: {
   view: BattleView;
+  /** A viewer who joined a battle in progress finds the fleets in formation, without the arrival. */
+  late: boolean;
+  /** The viewer has already passed in the open reaction window. */
+  passed: boolean;
   /** W grze czekają decyzje graczy (``pendingOffers``) — sprawdź, czy któraś to „wskaż okręt". */
   offersPending: boolean;
   /** Trwa pauza ochronna (RULES.md 54.10) — etykieta okna; kroki walki czekają. */
@@ -130,6 +143,8 @@ function Battlefield({
   // Kto może kliknąć za daną stronę: w sieci tylko ja; tryb lokalny i tryb testowy hosta
   // (bez miejsca) sterują każdym graczem.
   const { data: me } = useNetworkMe();
+  const gameId = useParams<{ mapid: string }>().mapid ?? DEFAULT_GAME_ID;
+  const { data: reasons } = usePlayerData(gameId, { select: (doc) => doc.waitReasons ?? [] });
   const canAct = (playerId: string) =>
     !me?.network || !me.player_id || me.player_id === playerId;
   /** ``canAct`` for a combat side named by its faction key (``view.assigning`` etc.). */
@@ -141,6 +156,12 @@ function Battlefield({
   const [muted, setMuted] = useState(isBattleMuted);
   useEffect(() => preloadBattleSounds(), []);
   const fieldRef = useRef<HTMLDivElement>(null);
+  const [field, setField] = useState<HTMLDivElement | null>(null);
+  const flight = useFlightDirector(field);
+  const mountField = useCallback((node: HTMLDivElement | null) => {
+    fieldRef.current = node;
+    setField(node);
+  }, []);
 
   const attacker = view.attacker!;
   const defender = view.defender!;
@@ -273,7 +294,18 @@ function Battlefield({
     pool.phase === "hold" || (pool.phase === "await" && !volleyFromPool);
   // Walka dopiero się zaczyna (flota jeszcze wlatuje), a gracz już rzucił: pomiń wlot, żeby
   // statki zostały na polu, zamiast przemontować się i wlecieć drugi raz.
-  const skipEntry = view.log.length > 0 || view.step === "ASSIGN";
+  const skipEntry = late || view.log.length > 0 || view.step === "ASSIGN";
+  // While the result of a volley is hidden, units that are home wait there for what follows.
+  const resolving = !!view.resolving;
+  useLayoutEffect(() => flight?.setSettling(resolving), [flight, resolving]);
+  // The winning fleet flies on past the wrecks - when the victory happens, not on a reload.
+  const winnerSide =
+    view.winner === null ? null : view.winner === attacker.faction ? "left" : "right";
+  const lastWinner = useRef(winnerSide);
+  useEffect(() => {
+    if (winnerSide && lastWinner.current === null) flight?.victory(winnerSide);
+    lastWinner.current = winnerSide;
+  }, [flight, winnerSide]);
 
   // Znaczniki strat są ważne tylko dla bieżącego przypisania (runda + gracz + salwa).
   const assignKey = `${view.round}:${view.assigning ?? ""}:${view.log.length}:${view.step}`;
@@ -351,6 +383,13 @@ function Battlefield({
   const picks = offersPending
     ? shipPickSteps(offers, [attacker.playerId, defender.playerId], pickStates)
     : new Map<string, ShipPickStep>();
+  /** Units of this side are about to be clicked: they wait in formation (T-0031, step 7). */
+  const holdFor = (side: BattleSide) =>
+    pickFor(side) !== null ||
+    (view.step === "ASSIGN" &&
+      !view.resolving &&
+      (view.required[side.faction] ?? 0) > 0 &&
+      canActSide(side.faction));
   const pickFor = (side: BattleSide) => {
     const step = picks.get(side.playerId);
     if (!step || view.resolving || !canAct(step.offer.player_id)) return null;
@@ -436,13 +475,27 @@ function Battlefield({
   const a = players(attacker.faction);
   const d = players(defender.faction);
   const nameOf = (key: string) => players(key).name;
+  const status = battleStatus({
+    view,
+    reasons: reasons ?? [],
+    me: me?.player_id ?? null,
+    control: !me?.network || !me.player_id,
+    passed,
+    rolling,
+    canDecide: canActSide,
+    nameOf,
+    playerName: (id) => {
+      const player = gameData?.playerData?.find((p) => p.discordId === id);
+      return player ? getPlayerFactionDisplayName(player) : id;
+    },
+  });
   const tile = view.position ? gameData?.tiles?.[view.position] : undefined;
   const systemName = tile
     ? (getTileById(tile.systemId)?.name ?? view.position)
     : view.position;
   const where =
     view.kind === "ground"
-      ? `${view.planet ?? ""} · ${systemName ?? ""}`
+      ? `${(view.planet && getPlanetData(view.planet)?.name) ?? view.planet ?? ""} · ${systemName ?? ""}`
       : (systemName ?? "");
 
   return (
@@ -453,6 +506,7 @@ function Battlefield({
       data-fullscreen-overlay=""
       data-kind={view.kind ?? undefined}
       data-nebula={view.nebula || undefined}
+      data-flying={flight ? "" : undefined}
       label={`${view.kind === "ground" ? "Ground" : "Space"} combat: ${a.name} vs ${d.name}`}
       style={{ "--left-rgb": a.rgb, "--right-rgb": d.rgb } as CSSProperties}
     >
@@ -495,7 +549,7 @@ function Battlefield({
           <HelpPopover help="battle" position="bottom-end" className={styles.help} />
           <button
             type="button"
-            className={styles.hideBtn}
+            className={buttonClass("default", "sm")}
             data-sound
             onClick={() => {
               setBattleMuted(!muted);
@@ -515,7 +569,7 @@ function Battlefield({
           </button>
           <button
             type="button"
-            className={styles.hideBtn}
+            className={buttonClass("default", "sm")}
             onClick={() => setHidden(true)}
             title="Hide the battle and look at the map (the combat keeps going)"
           >
@@ -532,7 +586,7 @@ function Battlefield({
 
       <div
         className={styles.field}
-        ref={fieldRef}
+        ref={mountField}
         data-volley={volley ? volley.id : undefined}
         data-hits={volley?.bolts.some((b) => b.hit) || undefined}
         style={
@@ -541,6 +595,14 @@ function Battlefield({
           } as CSSProperties
         }
       >
+        {/* One scene behind both fleets: the panels are only text on it. */}
+        <div className={styles.scene} aria-hidden="true">
+          {(["left", "right"] as const).map((side) => (
+            <div key={side} data-side={side}>
+              <BattleAmbience kind={view.kind === "ground" ? "ground" : "space"} side={side} />
+            </div>
+          ))}
+        </div>
         <RoundStamp round={view.round} kind={view.kind} />
         <BattleFleet
           side={attacker}
@@ -562,10 +624,13 @@ function Battlefield({
           onToggle={toggle}
           entryKey={`${view.position}|${view.kind}|${view.planet ?? ""}|${attacker.faction}`}
           pick={pickFor(attacker)}
+          flight={flight}
+          hold={holdFor(attacker)}
           kind={view.kind === "ground" ? "ground" : "space"}
         />
         <BattleCenter
           view={view}
+          status={status}
           nameOf={nameOf}
           colorOf={(key) => players(key).colorAlias}
           busy={busy}
@@ -654,6 +719,8 @@ function Battlefield({
           onToggle={toggle}
           entryKey={`${view.position}|${view.kind}|${view.planet ?? ""}|${defender.faction}`}
           pick={pickFor(defender)}
+          flight={flight}
+          hold={holdFor(defender)}
           kind={view.kind === "ground" ? "ground" : "space"}
         />
         {volleys.map((v) => (
@@ -662,11 +729,13 @@ function Battlefield({
             volley={v}
             fieldRef={fieldRef}
             ground={view.kind === "ground"}
+            flight={flight}
           />
         ))}
         <AssaultCannonLayer
           effects={view.effects ?? []}
           fieldRef={fieldRef}
+          flight={flight}
           attacker={attacker.faction}
           nameOf={nameOf}
           unitName={(faction, baseType) => {
@@ -681,6 +750,7 @@ function Battlefield({
             <DiceTray
               key={v.id}
               volley={v}
+              beforeVolley
               fromPool={fromPoolOf(v)}
               pool={{ left: pool.left, right: pool.right }}
             />
@@ -786,7 +856,7 @@ export function BattleOverlay() {
     return createPortal(
       <button
         type="button"
-        className={styles.returnPill}
+        className={buttonClass("primary", "lg", styles.returnPill)}
         onClick={() => {
           setJoined(combatKey);
           setHidden(false);
@@ -803,7 +873,7 @@ export function BattleOverlay() {
     return createPortal(
       <button
         type="button"
-        className={styles.returnPill}
+        className={buttonClass("primary", "lg", styles.returnPill)}
         onClick={() => setHidden(false)}
       >
         <IconSwords size={16} aria-hidden="true" />
@@ -815,8 +885,12 @@ export function BattleOverlay() {
   return (
     <Battlefield
       view={view}
+      late={spectator}
       offersPending={offersPending}
       reactionLabel={gameState?.reactionPause?.label ?? null}
+      passed={[gameState?.reactionPause, gameState?.heldPlay].some(
+        (w) => !!me?.player_id && !!w?.passed.includes(me.player_id),
+      )}
     />
   );
 }

@@ -1,7 +1,7 @@
 ---
 id: T-0021
 title: Hold real pieces in your hand - ships, cargo and the command token
-status: in-progress
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-02
@@ -104,3 +104,16 @@ the path.
 - Sending anything to other players (T-0024), `frontend/src/domains/player/components/PlayerTab/**`
   (T-0022), `frontend/src/domains/battle/**` (T-0023), button styles (T-0025), the backend, tutorial
   texts (T-0027).
+
+## Result
+
+- New: `domains/presence/{heldStore,HeldPieces}`, `domains/map/{useCanActivateSystem,unitHandStore}`,
+  `map/components/{TacticPool,UnitStack/scoop,hooks/useTokenDrag}` with styles and tests.
+- Changed: `useUnitDrag`, `UnitStack`, `UnitDragGhost`, `MultiSelectHud`, `MapTile`, `PlayerStatsArea`,
+  the token stack components, `CommandCounterLayer`, `MoveUnitPicker`, `TurnControls` (`canActivate` only).
+- Review fix: the "Right-click units" hint disappears when nothing in the system can join the hand.
+- QA: `tsc` and `eslint` clean, the ticket's vitest command 45 files / 233 tests passed. Browser check on an
+  isolated server: token drop activates once, a drop off the map sends nothing, scooping, Esc, cargo strip.
+- Decided: units scooped before an illegal drop stay selected, like Ctrl+click; the "Activate a system first"
+  notice shows only to a player who can activate now.
+- Skipped: LOAD onto a ship, reduced motion and a network game by hand; `npm run build` and E2E (run with T-0025).

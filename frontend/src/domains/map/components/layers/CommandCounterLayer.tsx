@@ -1,4 +1,5 @@
 import { CommandCounterStack } from "../CommandCounterStack";
+import { useTokenLanding } from "../hooks/useTokenDrag";
 import { useMapReplay } from "@/state/useGameContext";
 
 type Props = {
@@ -8,6 +9,7 @@ type Props = {
 
 export function CommandCounterLayer({ position, factions }: Props) {
   const replay = useMapReplay();
+  const landing = useTokenLanding((s) => (s.position === position ? s.owner : null));
   if (!factions || factions.length === 0) return null;
   const hiddenIndices = replay.active
     ? new Set(
@@ -22,6 +24,7 @@ export function CommandCounterLayer({ position, factions }: Props) {
     <CommandCounterStack
       factions={factions}
       hiddenIndices={hiddenIndices}
+      settlingIndex={landing ? factions.lastIndexOf(landing) : undefined}
       style={{ position: "absolute", left: "0px", top: "0px", zIndex: 52 }}
     />
   );

@@ -40,12 +40,13 @@ import { SC_NAMES } from "@/entities/data/strategyCardColors";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
 import { DetailsCard, type DetailsCardColor } from "@/shared/ui/DetailsCard";
-import { Button, Group, Stack, Text } from "@/ds";
+import { Button, Group, Stack, Text, buttonClass } from "@/ds";
 import { AppModal } from "@/shared/ui/AppModal";
 import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 import { useAppStore, useSettingsStore } from "@/state/appStore";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
 import { useHudMetric } from "@/hooks/useHudMetric";
+import { useCanActivateSystem } from "@/domains/map/useCanActivateSystem";
 import { useDeskPlayer } from "./useDeskPlayer";
 import { ReactionSettings } from "./ReactionSettings";
 import { TransactionModal } from "./TransactionModal";
@@ -59,6 +60,7 @@ import { useFactionComponentPlayability } from "@/api/useFactionComponents";
 import { ExpeditionModal } from "@/domains/thunders-edge/ExpeditionModal";
 import { ComponentInfoButton, type ComponentKind } from "@/domains/cards/components/ComponentInfo";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
+import hud from "@/shared/ui/hudChrome.module.css";
 import styles from "./TurnControls.module.css";
 
 /** Rodzaj źródła akcji → rodzaj komponentu do opisu pod ⓘ (każdy wiersz ma pełną kartę). */
@@ -198,6 +200,7 @@ export function TurnControls() {
   // Pulpit widoczny CAŁY CZAS — pokazuje „gracza pulpitu" (aktywny → mówca →
   // pierwszy). Zwraca null tylko, gdy nie ma żadnego posadzonego gracza.
   const active = useDeskPlayer();
+  const { canActivate } = useCanActivateSystem(active);
 
   // Odbiór kliknięcia w kafelek w trybie aktywacji: gdy store zgłosi pozycję
   // (``activateRequest``), aktywujemy ten system, czyścimy żądanie i wyłączamy tryb.
@@ -279,9 +282,6 @@ export function TurnControls() {
   const tookAction = active.tookActionThisTurn === true;
   // End turn wolno dać, gdy gracz zrobił akcję albo spasował, i nie trwa okno.
   const canEndTurn = isAction && (tookAction || hasPassed) && !windowOpen;
-  // End turn „woła o uwagę" (nudge), gdy jest już możliwy do kliknięcia — głównie po
-  // pasie, ale też po akcji, gdy gracz może zapomnieć oddać turę.
-  const nudgeEndTurn = canEndTurn;
 
   // Jedna zwięzła podpowiedź (najważniejsza w danym stanie) zamiast stosu chipów.
   // ``ok`` = zielony wariant („zrób następny krok"), inaczej ostrzegawczy.
@@ -304,6 +304,10 @@ export function TurnControls() {
   // wskaźnik „akcja w toku" (kroki są w panelu taktycznym). Blok A.
   const activeSystem = gameState?.activeSystem ?? null;
   const inTacticalAction = activeSystem != null;
+  // One gold plate in the panel: the step that moves the game on. During a tactical action that
+  // step is in the tactical window, so End turn stays available but quiet (no plate, no nudge).
+  const endTurnIsNext = canEndTurn && !inTacticalAction;
+  const phaseIsNext = showNextPhase && !canEndTurn && gameState?.canAdvancePhase === true;
 
   let turnHint: { ok: boolean; text: string } | null = null;
   if (isAction) {
@@ -322,8 +326,6 @@ export function TurnControls() {
       turnHint = { ok: false, text: "Play your Strategy Card first to pass." };
     }
   }
-  const canActivate =
-    isAction && hasActionLeft && !hasPassed && !windowOpen && !inTacticalAction;
   // Wszystkie KOMPONENTY Z AKCJĄ („Action") dostępne aktywnemu graczowi: karty akcji
   // z ręki + zdolności frakcji + liderzy + techy + relikty, które posiada. Dane z
   // web-data (``playerData``) + ręki — zero hardkodowania (patrz componentActions.ts).
@@ -373,6 +375,40 @@ export function TurnControls() {
     setBusy(true);
     void fn().finally(() => setBusy(false));
   };
+
+  // Przejście fazy OGŁASZA MÓWCA, i to tylko gdy wolno (``showNextPhase``): akcja/status po
+  // komplecie pasów/kroków; strategia po pełnym wyborze. PO AGENDZIE = nowa runda (runda +1, reset
+  // pasów, TG na niewybranych kartach) — wołamy /round/next zamiast /phase/next.
+  const nextPhaseButton = (
+    <button
+      type="button"
+      className={
+        phaseIsNext
+          ? buttonClass("primary", "lg", styles.row)
+          : buttonClass("subtle", "xs", styles.tool)
+      }
+      disabled={
+        busy || ((statusInSteps || agendaInSteps) && gameState?.canAdvancePhase !== true)
+      }
+      onClick={() => run(isAgenda && !agendaInSteps ? nextRound : nextPhase)}
+      title={
+        agendaInSteps
+          ? gameState?.canAdvancePhase
+            ? "End the agenda phase and start the next round"
+            : "Resolve both agendas in the Galactic Council first"
+          : isAgenda
+            ? "End the agenda phase and start the next round"
+            : statusInSteps
+              ? gameState?.canAdvancePhase
+                ? "Return the Strategy Cards and finish the status phase"
+                : "Finish the status steps first (score objectives, redistribute tokens)"
+              : "Advance to the next phase"
+      }
+    >
+      {phaseIsNext && <IconChevronsRight size={16} aria-hidden="true" />}
+      {isAgenda ? "Next round" : "Next phase"}
+    </button>
+  );
 
   return (
     <>
@@ -424,7 +460,7 @@ export function TurnControls() {
 
       {/* STREFA PRZYCISKÓW (prawy dół) — elegancki panel akcji tury. */}
       <div
-        className={styles.actionZone}
+        className={`${hud.plate} ${styles.actionZone}`}
         aria-label="Turn actions"
         {...tutorialTarget(TUTORIAL_TARGETS.turnControls)}
         ref={actionDrag.ref}
@@ -475,7 +511,12 @@ export function TurnControls() {
               ) : (
                 <button
                   type="button"
-                  className={styles.activate}
+                  className={buttonClass(
+                    activateMode ? "filled" : endTurnIsNext ? "default" : "primary",
+                    "lg",
+                    styles.row,
+                    styles.tactical,
+                  )}
                   style={{ "--d": "0ms" } as CSSProperties}
                   data-on={activateMode || undefined}
                   disabled={busy || !canActivate}
@@ -500,7 +541,7 @@ export function TurnControls() {
               )}
               <button
                 type="button"
-                className={`${styles.pass} ${styles.tile}`}
+                className={buttonClass("default", "md", styles.tile, styles.pass)}
                 style={{ "--d": "60ms" } as CSSProperties}
                 disabled={busy || hasPassed || bonusAction || tookAction || !canPass}
                 onClick={() => setConfirmingPass(true)}
@@ -522,7 +563,7 @@ export function TurnControls() {
                   rejestruje akcję (bez mechaniki komponentu). */}
               <button
                 type="button"
-                className={`${styles.component} ${styles.tile}`}
+                className={buttonClass("default", "md", styles.tile, styles.component)}
                 style={{ "--d": "120ms" } as CSSProperties}
                 disabled={busy || !canComponentAction || !hasUsableComponent}
                 onClick={() => setComponentOpen(true)}
@@ -546,7 +587,7 @@ export function TurnControls() {
                   trakcie walki/okna), więc przycisk nie zależy od took_action/passed. */}
               <button
                 type="button"
-                className={`${styles.transaction} ${styles.tile}`}
+                className={buttonClass("default", "md", styles.tile, styles.transaction)}
                 style={{ "--d": "150ms" } as CSSProperties}
                 disabled={busy}
                 onClick={() => setTransactionOpen(true)}
@@ -557,9 +598,9 @@ export function TurnControls() {
               </button>
               <button
                 type="button"
-                className={styles.endTurn}
+                className={buttonClass(endTurnIsNext ? "primary" : "default", "lg", styles.row)}
                 style={{ "--d": "180ms" } as CSSProperties}
-                data-nudge={nudgeEndTurn ? "true" : undefined}
+                data-nudge={endTurnIsNext ? "true" : undefined}
                 disabled={busy || !canEndTurn}
                 onClick={() => run(() => endTurn())}
                 title={
@@ -582,7 +623,7 @@ export function TurnControls() {
               {hasFreeExpedition && (
                 <button
                   type="button"
-                  className={styles.expedition}
+                  className={buttonClass("default", "sm", styles.row, styles.transaction)}
                   style={{ "--d": "210ms" } as CSSProperties}
                   disabled={busy || !canExpedition}
                   onClick={() => setExpeditionOpen(true)}
@@ -608,7 +649,7 @@ export function TurnControls() {
           {isStatus && !statusInSteps && (
             <button
               type="button"
-              className={styles.endTurn}
+              className={buttonClass("primary", "lg", styles.row)}
               style={{ "--d": "0ms" } as CSSProperties}
               disabled={busy}
               onClick={() => run(() => phaseStep())}
@@ -626,7 +667,7 @@ export function TurnControls() {
             <>
               <button
                 type="button"
-                className={styles.pass}
+                className={buttonClass("default", "md", styles.row, styles.pass)}
                 style={{ "--d": "0ms" } as CSSProperties}
                 disabled={busy}
                 onClick={() => run(() => phaseStep())}
@@ -637,7 +678,7 @@ export function TurnControls() {
               </button>
               <button
                 type="button"
-                className={styles.endTurn}
+                className={buttonClass("primary", "lg", styles.row)}
                 style={{ "--d": "60ms" } as CSSProperties}
                 disabled={busy}
                 onClick={() => run(() => nextPlayer())}
@@ -654,7 +695,7 @@ export function TurnControls() {
           {isAgenda && (
             <button
               type="button"
-              className={`${styles.transaction} ${styles.tile}`}
+              className={buttonClass("default", "md", styles.row, styles.transaction)}
               style={{ "--d": "90ms" } as CSSProperties}
               disabled={busy}
               onClick={() => setTransactionOpen(true)}
@@ -665,71 +706,43 @@ export function TurnControls() {
             </button>
           )}
 
-          {/* Przejście fazy OGŁASZA MÓWCA, i to tylko gdy wolno (``showNextPhase``):
-              akcja/status po komplecie pasów/kroków; strategia po pełnym wyborze.
-              PO AGENDZIE = nowa runda (runda +1, reset pasów, TG na niewybranych
-              kartach) — wołamy /round/next zamiast /phase/next. */}
-          {showNextPhase && (
-            <button
-              type="button"
-              className={styles.nextPhase}
-              style={{ "--d": isAction ? "120ms" : "60ms" } as CSSProperties}
-              disabled={
-                busy ||
-                ((statusInSteps || agendaInSteps) &&
-                  gameState?.canAdvancePhase !== true)
-              }
-              onClick={() =>
-                run(isAgenda && !agendaInSteps ? nextRound : nextPhase)
-              }
-              title={
-                agendaInSteps
-                  ? gameState?.canAdvancePhase
-                    ? "End the agenda phase and start the next round"
-                    : "Resolve both agendas in the Galactic Council first"
-                  : isAgenda
-                  ? "End the agenda phase and start the next round"
-                  : statusInSteps
-                    ? gameState?.canAdvancePhase
-                      ? "Return the Strategy Cards and finish the status phase"
-                      : "Finish the status steps first (score objectives, redistribute tokens)"
-                    : "Advance to the next phase"
-              }
-            >
-              <IconChevronsRight size={16} aria-hidden="true" />
-              <span>{isAgenda ? "Next round" : "Next phase"}</span>
-            </button>
-          )}
-
-          {/* God-Mode (testy): przeskok fazy z pominięciem bram/okien/wyboru kart. */}
-          {skipPhasesEnabled && (
-            <button
-              type="button"
-              className={styles.nextPhase}
-              disabled={busy}
-              onClick={() => run(skipPhase)}
-              title="God-Mode: skip to the next phase, ignoring passes, windows and card picks"
-            >
-              <IconChevronsRight size={16} aria-hidden="true" />
-              <span>Skip phase</span>
-            </button>
-          )}
-
-          {/* God-Mode (testy): tura następnego gracza bez akcji/pasa — szybkie
-              przełączanie między graczami (tylko faza akcji). */}
-          {skipPhasesEnabled && isAction && (
-            <button
-              type="button"
-              className={styles.nextPhase}
-              disabled={busy}
-              onClick={() => run(skipPlayer)}
-              title="God-Mode: hand the turn to the next player without taking an action or passing"
-            >
-              <IconPlayerTrackNextFilled size={16} aria-hidden="true" />
-              <span>Skip player</span>
-            </button>
-          )}
+          {/* The phase is complete and the speaker ends it: the step that moves the game on. */}
+          {phaseIsNext && nextPhaseButton}
         </div>
+
+        {/* Host and testing tools: one quiet row under a line, never as loud as a game action. */}
+        {((showNextPhase && !phaseIsNext) || skipPhasesEnabled) && (
+          <div className={styles.tools} role="group" aria-label="Host and testing tools">
+            {!phaseIsNext && showNextPhase && nextPhaseButton}
+
+            {/* God-Mode (testy): przeskok fazy z pominięciem bram/okien/wyboru kart. */}
+            {skipPhasesEnabled && (
+              <button
+                type="button"
+                className={buttonClass("subtle", "xs", styles.tool)}
+                disabled={busy}
+                onClick={() => run(skipPhase)}
+                title="God-Mode: skip to the next phase, ignoring passes, windows and card picks"
+              >
+                Skip phase
+              </button>
+            )}
+
+            {/* God-Mode (testy): tura następnego gracza bez akcji/pasa — szybkie
+                przełączanie między graczami (tylko faza akcji). */}
+            {skipPhasesEnabled && isAction && (
+              <button
+                type="button"
+                className={buttonClass("subtle", "xs", styles.tool)}
+                disabled={busy}
+                onClick={() => run(skipPlayer)}
+                title="God-Mode: hand the turn to the next player without taking an action or passing"
+              >
+                Skip player
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Slot podpowiedzi ma STAŁĄ wysokość w fazie akcji - pojawienie się/zniknięcie
             tekstu nie zmienia rozmiaru panelu (koniec z „skakaniem"). */}

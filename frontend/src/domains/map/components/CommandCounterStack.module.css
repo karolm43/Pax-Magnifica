@@ -1,0 +1,24 @@
+/* A token put down by hand settles once: pressed onto the board, no loop. */
+.settling {
+  animation: tokenSettle 260ms var(--ds-ease-out) 1;
+}
+
+@keyframes tokenSettle {
+  0% {
+    transform: scale(1.28);
+    filter: drop-shadow(0 14px 10px rgba(0, 0, 0, 0.6));
+  }
+  60% {
+    transform: scale(0.94);
+    filter: none;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settling {
+    animation: none;
+  }
+}

@@ -56,7 +56,7 @@
 /* --- Pasek --- */
 .topBar {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 16px;
   padding: 8px 14px;
@@ -108,46 +108,7 @@
 }
 
 /* --- Przyciski --- */
-.ghostBtn,
-.primaryBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 42px;
-  padding: 8px 18px;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--ds-ink);
-  border-radius: 12px;
-  cursor: pointer;
-  user-select: none;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.06);
-}
 
-.ghostBtn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.primaryBtn {
-  color: #fff;
-  border-color: rgba(252, 211, 77, 0.8);
-  background: rgba(120, 90, 20, 0.55);
-}
-
-.primaryBtn:hover:not(:disabled) {
-  background: rgba(150, 112, 26, 0.7);
-}
-
-.ghostBtn:disabled,
-.primaryBtn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.ghostBtn:focus-visible,
-.primaryBtn:focus-visible,
 .outcomeBtn:focus-visible {
   outline: 2px solid #fcd34d;
   outline-offset: 2px;
@@ -223,17 +184,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.passRow .ghostBtn {
-  min-height: 34px;
-  padding: 6px 14px;
-  font-size: 13px;
-}
-
-.passRow .ghostBtn[aria-pressed="true"] {
-  border-color: rgba(252, 211, 77, 0.7);
-  background: rgba(120, 90, 20, 0.4);
 }
 
 .empty {
@@ -815,19 +765,7 @@
   /* Nad paskiem ręki - wysokość doku mierzy BottomHandDock (--hand-dock-clear). */
   bottom: calc(var(--hand-dock-clear, 54px) + 12px);
   z-index: var(--z-overlay-window, 2700);
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 42px;
-  padding: 8px 18px;
   transform: translateX(-50%);
-  font-size: 14px;
-  font-weight: 700;
-  color: #fff;
-  border-radius: 999px;
-  cursor: pointer;
-  border: 1px solid rgba(252, 211, 77, 0.7);
-  background: rgba(30, 24, 8, 0.92);
   box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5);
 }
 
@@ -840,12 +778,6 @@
 
   .topBar {
     padding: 4px 10px;
-  }
-
-  .ghostBtn,
-  .primaryBtn {
-    min-height: 36px;
-    padding: 6px 14px;
   }
 }
 
@@ -1006,10 +938,4 @@
 
 .mapPickBar > b {
   white-space: nowrap;
-}
-
-.mapPickBar .ghostBtn {
-  min-height: 34px;
-  padding: 4px 12px;
-  font-size: 13px;
 }

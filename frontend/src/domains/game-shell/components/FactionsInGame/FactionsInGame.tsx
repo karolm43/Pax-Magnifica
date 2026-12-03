@@ -2,7 +2,7 @@ import { Box } from "@/ds";
 import type { PlayerData } from "@/entities/data/types";
 import { FactionIcon } from "@/shared/ui/FactionIcon";
 import { seatColorStyle } from "./seatColor";
-import { filterPlayersWithAssignedFaction } from "@/entities/game/playerUtils";
+import { filterPlayersWithAssignedFaction, getTableName } from "@/entities/game/playerUtils";
 import styles from "./FactionsInGame.module.css";
 
 type Props = {
@@ -32,7 +32,7 @@ function FactionsInGame({ playerData }: Props) {
             className={styles.seat}
             style={seatColorStyle(player.color)}
             data-passed={player.passed || undefined}
-            title={`${player.userName} · ${player.faction}${initiative ? ` · initiative ${initiative}` : ""}${player.passed ? " · passed" : ""}`}
+            title={`${getTableName(player)} · ${player.faction}${initiative ? ` · initiative ${initiative}` : ""}${player.passed ? " · passed" : ""}`}
           >
             {tag && (
               <span className={styles.tag} data-tag={tag}>
@@ -48,7 +48,7 @@ function FactionsInGame({ playerData }: Props) {
               h={26}
             />
             <b className={styles.vp}>{player.totalVps}</b>
-            <span className={styles.name}>{player.userName}</span>
+            <span className={styles.name}>{getTableName(player).replace(/^The /, "")}</span>
           </Box>
         );
       })}

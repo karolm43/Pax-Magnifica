@@ -1,7 +1,12 @@
-/* Seat switcher and the table badges of the shown player. */
+/* Top row of the Player tab: every seat on the left, the shown player's table state on the right. */
+.nav {
+  flex: 1 1 900px;
+  min-width: 0;
+}
+
 .seats {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
   gap: 6px;
   margin: 0;
   padding: 0;
@@ -9,58 +14,76 @@
 }
 
 .seat {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
-  border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-radius-md);
-  background: rgba(255, 255, 255, 0.02);
-}
-
-.seat[data-selected] {
-  border-color: var(--pc);
-  background: color-mix(in srgb, var(--pc) 18%, transparent);
+  min-width: 0;
 }
 
 .seatBtn {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 0;
+  gap: 8px;
+  width: 100%;
+  height: 44px;
+  padding: 0 10px 0 8px;
   font: inherit;
-  font-size: 12.5px;
+  text-align: left;
   color: var(--ds-ink-hi);
-  border: 0;
-  background: none;
+  border: 1px solid var(--ds-h14);
+  border-bottom: 2px solid color-mix(in srgb, var(--pc) 45%, transparent);
+  border-radius: var(--ds-radius-md);
+  background: rgb(255 255 255 / 0.02);
   cursor: pointer;
+  transition: border-color var(--ds-dur-fast), background-color var(--ds-dur-fast);
+}
+
+.seatBtn:hover {
+  background: rgb(255 255 255 / 0.05);
+}
+
+.seatBtn[aria-pressed="true"] {
+  border-color: var(--pc);
+  background: color-mix(in srgb, var(--pc) 12%, transparent);
 }
 
 .seatBtn:focus-visible {
-  outline: 2px solid var(--ds-accent, #2563eb);
+  outline: 2px solid var(--ds-accent);
   outline-offset: 2px;
 }
 
-.seatName {
-  max-width: 24ch;
+.seatText {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.seatName,
+.seatText small {
   overflow: hidden;
-  font-weight: 600;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.seatMeta {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--ds-ink-lo);
+.seatName {
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.flag {
+.seatText small {
+  min-height: 1.25em;
+  font-size: 11.5px;
+  color: var(--ds-ink);
+}
+
+.seatText small > * {
+  margin-right: 5px;
+  vertical-align: -2px;
+}
+
+.seatText .flag {
   padding: 0 6px;
+  vertical-align: baseline;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgb(255 255 255 / 0.1);
 }
 
 .flag[data-kind="turn"] {
@@ -68,48 +91,25 @@
   background: #60a5fa;
 }
 
-.sc {
-  padding: 0 6px;
-  font-weight: 700;
-  border-radius: 4px;
-  background: rgba(250, 204, 21, 0.18);
-}
-
-.sc[data-used] {
-  opacity: 0.5;
+.seatVp {
+  font-family: var(--ti-font-title);
+  font-size: 20px;
+  font-weight: 400;
 }
 
 .badges {
   display: flex;
+  flex: 0 1 auto;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-  padding: 6px 12px;
-  border: 1px solid color-mix(in srgb, var(--pc) 45%, var(--ds-h14));
-  border-radius: var(--ds-radius-md);
-  background: color-mix(in srgb, var(--pc) 8%, rgba(255, 255, 255, 0.02));
-}
-
-.who {
-  display: grid;
-  margin-right: auto;
-  line-height: 1.25;
-}
-
-.who b {
-  font-size: 14px;
-  color: var(--ds-ink-hi);
-}
-
-.who small {
-  font-size: 11px;
-  color: var(--ds-ink-lo);
+  gap: 4px 10px;
+  min-height: 44px;
 }
 
 .intel {
-  margin-left: 6px;
-  padding: 0 6px;
+  padding: 0 8px;
   font-size: 11px;
+  line-height: 18px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   border: 1px solid var(--pc);
@@ -122,7 +122,8 @@
   align-items: baseline;
   gap: 4px;
   font-size: 12px;
-  color: var(--ds-ink-lo);
+  white-space: nowrap;
+  color: var(--ds-ink);
 }
 
 .vp b,
@@ -146,5 +147,11 @@
 }
 
 .skimmed small {
-  opacity: 0.7;
+  color: var(--ds-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seatBtn {
+    transition: none;
+  }
 }

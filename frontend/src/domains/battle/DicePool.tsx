@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { playBattleSound } from "./battleSound";
 import { poolLayout, rng, type DieSide } from "./diceRoll";
-import { DieMesh, findMesh, poseMesh, type MeshParts } from "./DieMesh";
+import { DicePainter } from "./dicePainter";
 import styles from "./BattleOverlay.module.css";
 
 /**
@@ -37,6 +37,7 @@ export function DicePool({
   solo?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
     const el = ref.current;
@@ -67,23 +68,23 @@ export function DicePool({
   }, [box, left, right, solo]);
 
   useLayoutEffect(() => {
-    const root = ref.current;
-    if (!root || dice.length === 0) return;
-    const meshes: (MeshParts | null)[] = dice.map((d) => findMesh(root, d.key));
+    const canvas = canvasRef.current;
+    if (!canvas || dice.length === 0) return;
+    const painter = DicePainter.on(canvas, Math.max(...dice.map((d) => d.size)));
+    if (!painter) return;
     const t0 = performance.now();
     let raf = 0;
     const frame = (now: number) => {
       const t = now - t0;
-      dice.forEach((d, i) => {
-        const mesh = meshes[i];
-        if (!mesh) return;
+      painter.clear();
+      dice.forEach((d) => {
         const te = t - d.enter;
         // Wpadanie do puli: kostka spada z góry i dopiero potem zaczyna się przetaczać.
         const drop = Math.max(0, 1 - te / 320);
-        mesh.wrap.style.visibility = te < 0 ? "hidden" : "visible";
+        if (te < 0) return;
         const amp = d.size * 0.3;
-        poseMesh(
-          mesh,
+        painter.flying(
+          d.side,
           {
             x: d.base.x + Math.sin(t * d.fx + d.px) * amp,
             y: d.base.y + Math.cos(t * d.fy + d.py) * amp,
@@ -101,7 +102,11 @@ export function DicePool({
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    const forget = painter.whenFontReady(() => {});
+    return () => {
+      forget();
+      cancelAnimationFrame(raf);
+    };
   }, [dice]);
 
   // Grzechot kości w garści, dopóki trzymasz przycisk.
@@ -119,15 +124,7 @@ export function DicePool({
 
   return (
     <div ref={ref} className={styles.dicePool} aria-hidden="true">
-      {dice.map((d) => (
-        <DieMesh
-          key={d.key}
-          meshKey={d.key}
-          side={d.side}
-          hit={false}
-          size={d.size}
-        />
-      ))}
+      <canvas ref={canvasRef} className={styles.diceCanvas} />
       <span className={styles.poolCount} data-side={solo ? "solo" : "left"}>
         <b>{left}</b> {left === 1 ? "die" : "dice"}
       </span>

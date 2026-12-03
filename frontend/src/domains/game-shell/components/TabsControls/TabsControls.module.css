@@ -131,6 +131,28 @@
   align-self: center;
 }
 
+/* Laptop widths: tighter tools, so the resource strip keeps room for the command pools. */
+@media (max-width: 1500px) {
+  .toolbar,
+  .utilities {
+    gap: 6px;
+  }
+
+  .utilities {
+    gap: 0;
+    padding-left: 6px;
+  }
+
+  .lenses {
+    gap: 0;
+  }
+
+  .lens {
+    min-width: 24px;
+    padding: 0 3px;
+  }
+}
+
 /* On a phone the toolbar scrolls sideways so the event log, hand and menu
    buttons always share its row instead of wrapping under it. */
 .mobileRackScroll {

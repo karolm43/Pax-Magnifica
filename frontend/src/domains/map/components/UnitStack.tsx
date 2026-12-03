@@ -30,6 +30,7 @@ import { stateCount, stackHolder, unitStates } from "@/entities/replay/unitState
 import { useUnitDrag } from "./hooks/useUnitDrag";
 import { UnitDragGhost } from "./UnitDragGhost";
 import { useAppStore } from "@/state/appStore";
+import { useUnitHand } from "../unitHandStore";
 import classes from "./UnitStack.module.css";
 
 const EMPTY_STATES: StateCounts = [0, 0, 0, 0];
@@ -112,6 +113,8 @@ export function UnitStack({
           "data-ship-async": unitType,
           "data-ship-faction": faction,
           "data-ship-pos": tilePosition,
+          "data-ship-zone": stackHolder(stack),
+          "data-ship-count": count,
         }
       : {};
   // Czy ten statek jest aktualnym celem załadunku (kursor z ładunkiem nad nim) —
@@ -123,6 +126,15 @@ export function UnitStack({
     s.multiSelect.faction === faction
       ? (s.multiSelect.items[`${unitType}|${stackHolder(stack)}`]?.count ?? 0)
       : 0,
+  );
+  // Units of this stack are in the player's hand: what stays on the map is dimmed.
+  const inHand = useUnitHand(
+    ({ hand }) =>
+      dndEnabled &&
+      hand !== null &&
+      hand.selection.fromPosition === tilePosition &&
+      hand.selection.faction === faction &&
+      `${unitType}|${stackHolder(stack)}` in hand.selection.items,
   );
   const selectedBadge =
     selectedCount > 0 ? (
@@ -190,7 +202,7 @@ export function UnitStack({
     return (
       <div
         ref={setWrapperRef}
-        className={`${classes.badgeContainer} ${wrapperClass} ${dndEnabled ? classes.draggable : ""} ${isLoadTarget ? classes.loadTarget : ""} ${selectedCount > 0 ? classes.multiSelected : ""}`}
+        className={`${classes.badgeContainer} ${wrapperClass} ${dndEnabled ? classes.draggable : ""} ${isLoadTarget ? classes.loadTarget : ""} ${selectedCount > 0 ? classes.multiSelected : ""} ${inHand ? classes.inHand : ""}`}
         style={{
           left: `${x}px`,
           top: `${y}px`,
@@ -201,7 +213,7 @@ export function UnitStack({
         {...dragProps}
         {...shipTag}
       >
-        <UnitDragGhost ghost={unitDrag.ghost} />
+        <UnitDragGhost ghost={unitDrag.ghost} faction={faction} colorAlias={colorAlias} />
         {selectedBadge}
         <div
           className={classes.badgeInnerWrapper}
@@ -258,7 +270,7 @@ export function UnitStack({
       {...handlers}
       {...dragProps}
       {...shipTag}
-      className={`${classes.stackWrapper} ${wrapperClass} ${dndEnabled ? classes.draggable : ""} ${isLoadTarget ? classes.loadTarget : ""} ${selectedCount > 0 ? classes.multiSelected : ""}`}
+      className={`${classes.stackWrapper} ${wrapperClass} ${dndEnabled ? classes.draggable : ""} ${isLoadTarget ? classes.loadTarget : ""} ${selectedCount > 0 ? classes.multiSelected : ""} ${inHand ? classes.inHand : ""}`}
       style={{
         left: `${x + (footprint.left + footprint.right) / 2}px`,
         top: `${y + (footprint.top + footprint.bottom) / 2}px`,
@@ -272,7 +284,7 @@ export function UnitStack({
         ...delayStyle,
       }}
     >
-      <UnitDragGhost ghost={unitDrag.ghost} />
+      <UnitDragGhost ghost={unitDrag.ghost} faction={faction} colorAlias={colorAlias} />
       {selectedBadge}
       {galvanizedCount > 1 && !showIndividualGalvanized && (
         <GalvanizeBadge

@@ -249,6 +249,8 @@ function OfferDock({ offer, queued }: { offer: OfferView; queued: number }) {
  */
 export function useDecisionOffers(
   forPlayer: string | null = null,
+  /** Decisions another window already shows with its own buttons (battle: "pick a unit"). */
+  shownElsewhere: readonly string[] = [],
 ): { first: OfferView | null; queued: number } {
   const params = useParams<{ mapid: string }>();
   const gameId = params.mapid ?? DEFAULT_GAME_ID;
@@ -262,8 +264,10 @@ export function useDecisionOffers(
   }, [gameState, pending, refetch]);
 
   // Gra sieciowa: decyzja cudzego gracza nie jest moją - nie pokazujemy jej (`forPlayer` = moje miejsce).
-  const mine = forPlayer ? (offers ?? []).filter((o) => o.player_id === forPlayer) : offers;
-  if (!pending || !mine || mine.length === 0) return { first: null, queued: 0 };
+  const mine = (offers ?? []).filter(
+    (o) => (!forPlayer || o.player_id === forPlayer) && !shownElsewhere.includes(o.id),
+  );
+  if (!pending || mine.length === 0) return { first: null, queued: 0 };
   // Decyzja badania czeka na końcu: najpierw zdolności „przed zapłatą” (Doctor Sucaban zdejmuje
   // piechotę), potem pełne okno badania z obniżonym kosztem.
   const ordered = [

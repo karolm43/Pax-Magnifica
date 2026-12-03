@@ -5,6 +5,7 @@ import { FactionIcon } from "@/shared/ui/FactionIcon";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
 import { ObjectiveDetailsCard } from "@/domains/cards/components/ObjectiveDetailsCard/ObjectiveDetailsCard";
 import { getSeatOrder } from "@/domains/objectives/hooks/useOrderedFactions";
+import { getTableName } from "@/entities/game/playerUtils";
 import styles from "./ObjectiveSeatMatrix.module.css";
 
 type Stage = "orange" | "blue" | "gray";
@@ -109,7 +110,7 @@ export function ObjectiveSeatMatrix({ objectives, playerData }: Props) {
             factionImageOverride={seat.factionImage}
             factionImageTypeOverride={seat.factionImageType}
             alt={seat.faction}
-            title={seat.userName}
+            title={getTableName(seat)}
             w={16}
             h={16}
             className={styles.headIcon}

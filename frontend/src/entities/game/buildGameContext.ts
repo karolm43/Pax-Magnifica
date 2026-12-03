@@ -299,6 +299,17 @@ function placeTileEntities(tile: PrePlacementTile): Tile {
   return { ...tile, entityPlacements };
 }
 
+/**
+ * Initiative -> id of the card that is really in this game. Several printings share an initiative
+ * (Construction and Warfare differ between PoK and Thunder's Edge), so a lookup by number alone
+ * shows the wrong text and image.
+ */
+export function strategyCardIds(
+  cards: PlayerDataResponse["strategyCards"] | undefined,
+): Record<number, string> {
+  return Object.fromEntries((cards ?? []).map((card) => [card.initiative, card.id]));
+}
+
 export function buildGameContext(
   data: PlayerDataResponse,
   accessibleColors: boolean,
@@ -413,7 +424,7 @@ export function buildGameContext(
     objectives: data.objectives,
     lawsInPlay: data.lawsInPlay,
     strategyCards: data.strategyCards,
-    strategyCardIdMap: data.strategyCardIdMap,
+    strategyCardIdMap: data.strategyCardIdMap ?? strategyCardIds(data.strategyCards),
     initiativeZero: data.gameState?.initiativeZero ?? null,
     linkedWormholes: data.gameState?.linkedWormholes ?? [],
     vpsToWin: data.vpsToWin,

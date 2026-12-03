@@ -1,0 +1,174 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { PlayerData } from "@/entities/data/types";
+import { PlayerTab } from "./PlayerTab";
+
+const seat = (patch: Partial<PlayerData>) =>
+  ({
+    abilities: [],
+    unitsOwned: ["carrier", "fighter", "infantry", "spacedock"],
+    unitCounts: {},
+    leaders: [],
+    leaderIDs: [],
+    techs: [],
+    exhaustedTechs: [],
+    notResearchedFactionTechs: [],
+    planets: [],
+    exhaustedPlanets: [],
+    exhaustedPlanetAbilities: [],
+    secretsScored: {},
+    knownUnscoredSecrets: {},
+    relics: [],
+    fragments: [],
+    neighbors: [],
+    unfollowedSCs: [],
+    scs: [],
+    exhaustedSCs: [],
+    totalVps: 0,
+    tacticalCC: 3, fleetCC: 3, strategicCC: 2, ccReinf: 8,
+    tg: 0, commodities: 0, commoditiesTotal: 4,
+    soCount: 0, acCount: 0, pnCount: 0,
+    resources: 0, totResources: 0, influence: 0, totInfluence: 0,
+    optimalResources: 0, totOptimalResources: 0, optimalInfluence: 0, totOptimalInfluence: 0,
+    flexValue: 0, totFlexValue: 0,
+    spaceArmyRes: 0, groundArmyRes: 0, spaceArmyHealth: 0, groundArmyHealth: 0,
+    spaceArmyCombat: 0, groundArmyCombat: 0,
+    ...patch,
+  }) as unknown as PlayerData;
+
+const SOL = seat({
+  discordId: "p1",
+  color: "red",
+  faction: "sol",
+  displayName: "The Federation of Sol",
+  techs: ["nm", "amd", "cv2"],
+  exhaustedTechs: ["amd"],
+  scs: [1],
+  soCount: 1,
+  // The server lets the owner see it; it belongs to the hand, not to the cards in play.
+  knownUnscoredSecrets: { uf: 1 },
+});
+
+const NEKRO = seat({
+  discordId: "p2",
+  color: "blue",
+  faction: "nekro",
+  displayName: "The Nekro Virus",
+  totalVps: 3,
+  acCount: 4,
+  soCount: 2,
+  pnCount: 5,
+});
+
+const GAME = {
+  playerData: [SOL, NEKRO],
+  tiles: {},
+  objectives: { stage1Objectives: [], stage2Objectives: [], customObjectives: [], allObjectives: [] },
+  vpsToWin: 10,
+  gameRound: 2,
+};
+
+vi.mock("@/state/useGameContext", () => ({
+  useGameContext: () => undefined,
+  useGameData: () => GAME,
+  useDecalOverrides: () => ({ decalOverrides: {} }),
+}));
+vi.mock("@/api/useGameState", () => ({
+  useGameState: () => ({ data: { phase: "action", activeTurnPlayer: "red" } }),
+}));
+vi.mock("@/domains/game-shell/components/TurnControls/useDeskPlayer", () => ({
+  useDeskPlayer: () => SOL,
+}));
+vi.mock("@/api/usePlayerData", () => ({ usePlayerData: () => ({ data: undefined }) }));
+const usePlayerHand = vi.fn((_gameId: string, _options: unknown) => ({
+  data: { actionCards: ["sabo1"], secretObjectives: ["uf"], promissoryNotes: [] },
+  isLoading: false,
+}));
+vi.mock("@/domains/game-shell/components/SecretHand/usePlayerHand", () => ({
+  usePlayerHand: (gameId: string, options: unknown) => usePlayerHand(gameId, options),
+}));
+vi.mock("@/api/useBoardEditor", async (original) => ({
+  ...(await original<typeof import("@/api/useBoardEditor")>()),
+  useActivityFeed: () => ({
+    data: { players: { p1: { display_name: "Anna" }, p2: { display_name: "Bartek" } } },
+  }),
+}));
+vi.mock("@/domains/chat/FactionVoice", () => ({ FactionVoice: () => null }));
+
+const show = () =>
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <PlayerTab />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+/** True when `a` comes before `b` in the document. */
+const before = (a: HTMLElement, b: HTMLElement) =>
+  Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+describe("PlayerTab", () => {
+  beforeEach(() => usePlayerHand.mockClear());
+
+  it("lays the sheet and then the table pieces on one mat, with the advisor after it", () => {
+    show();
+    const mat = screen.getByRole("region", { name: "The Federation of Sol: play area" });
+    const sheet = within(mat).getByRole("region", { name: /faction sheet$/ });
+    const table = within(mat).getByRole("group", { name: "On the table" });
+    const advisor = screen.getByRole("region", { name: "Advisor" });
+    expect(before(sheet, table)).toBe(true);
+    expect(before(table, advisor)).toBe(true);
+    expect(mat).not.toContainElement(advisor);
+
+    for (const name of ["Technologies", "Strategy cards", "Planets", "Cards in play", "Hand cards"]) {
+      expect(within(table).getByRole("region", { name })).toBeInTheDocument();
+    }
+    const briefing = within(advisor).getByRole("region", { name: "Briefing" });
+    const versus = within(advisor).getByRole("region", { name: "Empire" });
+    expect(before(briefing, versus)).toBe(true);
+    expect(within(advisor).getByRole("region", { name: "Shipyard" })).toBeInTheDocument();
+  });
+
+  it("sorts technology cards into colour columns and unit upgrades", () => {
+    show();
+    const column = (name: string) => within(screen.getByRole("group", { name }));
+    expect(column("Biotic").getByRole("button", { name: "Neural Motivator" })).toBeInTheDocument();
+    expect(column("Propulsion").getByRole("button", { name: "Antimass Deflectors" })).toBeInTheDocument();
+    expect(column("Unit upgrades").getByRole("button", { name: "Carrier II" })).toBeInTheDocument();
+    expect(column("Warfare").queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("keeps the viewer's own unscored secret in the hand, not among the cards in play", () => {
+    show();
+    expect(
+      within(screen.getByRole("list", { name: "Secret objectives" })).getByRole("button", {
+        name: "Unveil Flagship",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Cards in play" })).not.toHaveTextContent("Unveil Flagship");
+  });
+
+  it("shows another player's public counts and never asks for their hand", async () => {
+    const user = userEvent.setup();
+    show();
+    usePlayerHand.mockClear();
+    const seatButton = screen.getByRole("button", { name: "Show The Nekro Virus" });
+    expect(seatButton).toHaveTextContent("Nekro Virus");
+    expect(seatButton).toHaveTextContent("Bartek");
+    expect(seatButton).toHaveTextContent("3");
+    await user.click(seatButton);
+
+    expect(seatButton).toHaveAttribute("aria-pressed", "true");
+    const hand = within(screen.getByRole("region", { name: "Hand" }));
+    expect(hand.getByRole("group", { name: "4 action cards" })).toBeInTheDocument();
+    expect(hand.getByRole("group", { name: "2 secret objectives" })).toBeInTheDocument();
+    expect(hand.getByRole("group", { name: "5 promissory notes" })).toBeInTheDocument();
+    expect(hand.queryByRole("button")).not.toBeInTheDocument();
+    expect(usePlayerHand).not.toHaveBeenCalled();
+    expect(screen.getByRole("region", { name: "Opponent intel" })).toBeInTheDocument();
+  });
+});

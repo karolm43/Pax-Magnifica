@@ -11,15 +11,13 @@ import { useSettingsStore } from "@/state/appStore";
 import type { Tip, TipRef, TipTone } from "./commanderTips";
 import type { CompareRow } from "./empireCompare";
 import type { EmpireStats } from "./empireStats";
-import { EmpirePanel } from "./EmpirePanel";
-import { HandPanel } from "./HandPanel";
-import { CardsInPlayPanel, PlanetsPanel, TechnologiesPanel } from "./TablePanels";
+import { ShipyardPanel, VersusPanel } from "./EmpirePanel";
 import styles from "./PlayerTab.module.css";
 
 /*
- * Under the player zone: what the printed pieces cannot say - the briefing (what to do now /
- * opponent intel), the empire overview with the shipyard, the hand, then everything else on the
- * table: technologies, planets and cards in play. No tabs - all of it is always open.
+ * The advisor, after the pieces and visibly not one of them: what the printed table cannot say.
+ * The briefing first (what to do now / opponent intel), then the player against the table beside
+ * the shipyard calculator and the army strength. No tabs - all of it is always open.
  */
 
 const TONE_ICON: Record<TipTone, typeof IconBolt> = {
@@ -82,19 +80,15 @@ function TipRow({ tip, idMap }: { tip: Tip; idMap?: Record<number, string> }) {
   );
 }
 
-export function EmpireDock({
-  gameId,
+export function Advisor({
   player,
-  own,
   scouting,
   tips,
   empire,
   compare,
 }: {
-  gameId: string;
   player: PlayerData;
-  /** The shown player is the desk player (their hand is visible). */
-  own: boolean;
+  /** Viewing another player than my own seat. */
   scouting: boolean;
   tips: Tip[];
   empire?: EmpireStats;
@@ -103,39 +97,41 @@ export function EmpireDock({
 }) {
   const gameData = useGameData();
   const showArmy = useSettingsStore((s) => s.settings.showPlayerAreaArmyStrength);
-  const idMap = gameData?.strategyCardIdMap;
   const { armyStats } = usePlayerCardComputedData(player);
   const sorted = [...tips].sort((a, b) => TONE_ORDER.indexOf(a.tone) - TONE_ORDER.indexOf(b.tone));
 
   return (
-    <div className={styles.grid}>
-      <div className={styles.column}>
-        <section className={styles.panel} aria-label={scouting ? "Opponent intel" : "Briefing"}>
-          <h3 className={styles.panelTitle}>{scouting ? "Opponent intel" : "Briefing"}</h3>
-          {sorted.length > 0 ? (
-            <ul className={styles.tips}>
-              {sorted.map((tip) => (
-                <TipRow key={tip.id} tip={tip} idMap={idMap} />
-              ))}
-            </ul>
-          ) : (
-            <p className={styles.hint}>All clear.</p>
-          )}
-        </section>
-        {empire ? <EmpirePanel player={player} stats={empire} compare={compare} /> : null}
-        <TechnologiesPanel player={player} empire={empire} />
-        <PlanetsPanel player={player} empire={empire} />
-        <CardsInPlayPanel player={player} />
-      </div>
-      <div className={styles.column}>
-        <HandPanel gameId={gameId} player={player} own={own} />
-        {showArmy && (
-          <section className={styles.panel} aria-label="Army strength">
-            <h3 className={styles.panelTitle}>Army strength</h3>
-            <ArmyStats stats={armyStats} rank={gameData?.armyRankings?.[player.faction]} />
-          </section>
+    <section className={styles.advisor} aria-label="Advisor">
+      <header className={styles.advisorHead}>
+        <h2>Advisor</h2>
+        <small>Calculated from the board</small>
+      </header>
+      <section className={styles.panel} aria-label={scouting ? "Opponent intel" : "Briefing"}>
+        <h3 className={styles.panelTitle}>{scouting ? "Opponent intel" : "Briefing"}</h3>
+        {sorted.length > 0 ? (
+          <ul className={styles.tips}>
+            {sorted.map((tip) => (
+              <TipRow key={tip.id} tip={tip} idMap={gameData?.strategyCardIdMap} />
+            ))}
+          </ul>
+        ) : (
+          <p className={styles.hint}>All clear.</p>
         )}
+      </section>
+      <div className={styles.advisorGrid}>
+        {compare && compare.length > 0 && <VersusPanel rows={compare} shown={player} />}
+        <div className={styles.column}>
+          {empire && <ShipyardPanel player={player} stats={empire} />}
+          {showArmy && (
+            <section className={styles.panel} aria-label="Army strength">
+              <h3 className={styles.panelTitle}>Army strength</h3>
+              <div className={styles.army}>
+                <ArmyStats stats={armyStats} rank={gameData?.armyRankings?.[player.faction]} />
+              </div>
+            </section>
+          )}
+        </div>
       </div>
-    </div>
+    </section>
   );
 }

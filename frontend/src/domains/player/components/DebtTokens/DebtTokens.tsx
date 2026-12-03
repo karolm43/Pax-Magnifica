@@ -9,6 +9,7 @@ import { useDisclosure } from "@/hooks/useDisclosure";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
 import { Panel } from "@/shared/ui/primitives/Panel";
+import { getTableName } from "@/entities/game/playerUtils";
 import classes from "./DebtTokens.module.css";
 
 type Props = {
@@ -114,7 +115,7 @@ export function DebtTokens({ debts, compact = false }: Props) {
                     </span>
                     <span className={classes.sheetWho}>
                       <span className={classes.sheetName}>
-                        {player?.userName ?? creditorName(colorName)}
+                        {player ? getTableName(player) : creditorName(colorName)}
                       </span>
                       <span className={classes.sheetMeta}>
                         {faction ?? colorName}

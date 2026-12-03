@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import cx from "clsx";
 import {
   IconArrowBackUp,
   IconArrowRight,
@@ -35,6 +34,7 @@ import {
 } from "./tacticalSteps";
 import { HelpPopover } from "@/domains/tutorial/HelpPopover";
 import { tutorialTarget } from "@/domains/tutorial/targets";
+import { buttonClass } from "@/ds";
 import styles from "./TacticalActionWindow.module.css";
 
 /* Ships (asyncId) - who has a fleet in the system (space combat, RULES.md 39 W2). */
@@ -78,7 +78,7 @@ function ProductionStepBody() {
     <div className={styles.stepBody}>
       <button
         type="button"
-        className={styles.secondary}
+        className={buttonClass("default", "md")}
         disabled={!hidden}
         onClick={() => setHidden(false)}
       >
@@ -161,7 +161,7 @@ export function TacticalActionPanel({
     return (
       <button
         type="button"
-        className={cx(styles.bigAction, activateMode && styles.bigActionOn)}
+        className={buttonClass(activateMode ? "filled" : "primary", "lg", styles.bigAction)}
         {...tutorialTarget("tactical-action")}
         onClick={toggleActivateMode}
         title="Click, then pick a system on the map to activate it"
@@ -227,6 +227,7 @@ export function TacticalActionPanel({
 
   return (
     <div className={styles.panel} {...tutorialTarget("tactical-action")}>
+      <div className={styles.scroll}>
       <header className={styles.head}>
         <div className={styles.system}>
           <IconTarget size={16} aria-hidden="true" />
@@ -271,7 +272,7 @@ export function TacticalActionPanel({
         {tacticalStep === "SPACE_COMBAT" && inCombat && (
           <button
             type="button"
-            className={styles.secondary}
+            className={buttonClass("default", "md")}
             onClick={() => setBattleHidden(false)}
           >
             <IconSwords size={14} aria-hidden="true" /> Open the battle window
@@ -281,6 +282,8 @@ export function TacticalActionPanel({
         {tacticalStep === "PRODUCTION" && <ProductionStepBody />}
       </div>
 
+      </div>
+
       <footer className={styles.foot}>
         {callout && (
           <p className={styles.lock} role="status">
@@ -288,11 +291,10 @@ export function TacticalActionPanel({
           </p>
         )}
         <div className={styles.footRow}>
-          <div className={styles.footLeft}>
             {tacticalStep === "MOVEMENT" && (
               <button
                 type="button"
-                className={styles.ghost}
+                className={buttonClass("default", "xs")}
                 disabled={busy}
                 onClick={() =>
                   void run(async () => {
@@ -313,45 +315,44 @@ export function TacticalActionPanel({
             {onMinimize && (
               <button
                 type="button"
-                className={styles.ghost}
+                className={buttonClass("default", "xs")}
                 onClick={onMinimize}
                 title="Minimize to look at the map"
               >
                 <IconMinimize size={14} aria-hidden="true" /> Map
               </button>
             )}
-          </div>
           <button
             type="button"
-            className={styles.primary}
-            disabled={busy || primary.disabled !== null}
-            onClick={onPrimary}
-            title={primary.disabled ?? undefined}
+            className={buttonClass("subtle", "xs", styles.endAction)}
+            disabled={busy || endLock !== null}
+            onClick={() =>
+              void run(async () => {
+                flight.discard();
+                await endTactical();
+              })
+            }
+            title={endLock ?? "End the tactical action now (skip the remaining steps)"}
           >
-            {primary.kind === "fly" ? (
-              <IconRocket size={16} aria-hidden="true" />
-            ) : primary.kind === "battle" || primary.kind === "startCombat" ? (
-              <IconSwords size={16} aria-hidden="true" />
-            ) : null}
-            {primary.label}
-            {(primary.kind === "next" || primary.kind === "finish") && (
-              <IconArrowRight size={16} aria-hidden="true" />
-            )}
+            End action now
           </button>
         </div>
         <button
           type="button"
-          className={styles.endAction}
-          disabled={busy || endLock !== null}
-          onClick={() =>
-            void run(async () => {
-              flight.discard();
-              await endTactical();
-            })
-          }
-          title={endLock ?? "End the tactical action now (skip the remaining steps)"}
+          className={buttonClass("primary", "lg", styles.next)}
+          disabled={busy || primary.disabled !== null}
+          onClick={onPrimary}
+          title={primary.disabled ?? undefined}
         >
-          End action now
+          {primary.kind === "fly" ? (
+            <IconRocket size={16} aria-hidden="true" />
+          ) : primary.kind === "battle" || primary.kind === "startCombat" ? (
+            <IconSwords size={16} aria-hidden="true" />
+          ) : null}
+          {primary.label}
+          {(primary.kind === "next" || primary.kind === "finish") && (
+            <IconArrowRight size={16} aria-hidden="true" />
+          )}
         </button>
       </footer>
     </div>

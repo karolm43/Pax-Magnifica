@@ -6,7 +6,7 @@ import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
 import { CardLore } from "@/shared/ui/DetailsCard/CardLore";
 import classes from "./ObjectiveDetailsCard.module.css";
-import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
+import { getPersonName, getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 
 type ObjectiveColor = "orange" | "blue" | "gray";
 
@@ -46,7 +46,7 @@ function FactionProgress({
           <span className={classes.factionName}>
             {getPlayerFactionDisplayName(player)}
           </span>
-          <span className={classes.playerName}>{player.userName}</span>
+          <span className={classes.playerName}>{getPersonName(player)}</span>
           <span className={classes.value}>
             {isScored ? (
               <IconCheck size={15} aria-label="Scored" />

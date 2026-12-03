@@ -6,23 +6,21 @@ import { LeaderWing } from "./LeaderWing";
 import styles from "./PlayerBoard.module.css";
 
 /**
- * The physical player zone: leader organizer | faction sheet | command sheet, all three the
- * height of the faction sheet. `empire` (board-derived stats) feeds the production lines under
- * the unit silhouettes and the fleet-pool check; without it those lines are simply left out.
+ * The back row of the playmat: leaders and mech | faction sheet | command sheet. `empire`
+ * (board-derived stats) feeds the build chips of the unit boxes and the fleet-pool check;
+ * without it those are simply left out. Lies on a `Playmat`.
  */
 export function PlayerBoard({ player, empire }: { player: PlayerData; empire?: EmpireStats }) {
   return (
-    <div className={styles.board}>
-      <div className={styles.wings}>
-        <div className={styles.leaders}>
-          <LeaderWing player={player} empire={empire} />
-        </div>
-        <div className={styles.sheet}>
-          <FactionSheet key={player.color} player={player} empire={empire} />
-        </div>
-        <div className={styles.command}>
-          <CommandWing player={player} empire={empire} />
-        </div>
+    <div className={styles.wings}>
+      <div className={styles.leaders}>
+        <LeaderWing player={player} empire={empire} />
+      </div>
+      <div className={styles.sheet}>
+        <FactionSheet key={player.color} player={player} empire={empire} />
+      </div>
+      <div className={styles.command}>
+        <CommandWing player={player} empire={empire} />
       </div>
     </div>
   );

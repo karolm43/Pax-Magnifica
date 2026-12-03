@@ -5,6 +5,7 @@ import { useMapTargets } from "@/domains/strategy/mapPick";
 import { MapPickStatus } from "@/domains/offers/MapPickStatus";
 import { PHASE_WINDOW } from "@/hooks/useDecisionZone";
 import { PlanetCard } from "@/domains/player/components/PlanetCard";
+import { buttonClass } from "@/ds";
 import styles from "./AgendaOverlay.module.css";
 
 /*
@@ -73,7 +74,7 @@ export function AgendaMapPickBar({ agenda }: { agenda: AgendaPhaseData }) {
       {offboard.map((planet) => (
         <PlanetCard key={planet} planetId={planet} onPick={() => finish(planet)} />
       ))}
-      <button type="button" className={styles.ghostBtn} onClick={() => finish(null)}>
+      <button type="button" className={buttonClass("default", "sm")} onClick={() => finish(null)}>
         <IconX size={14} aria-hidden="true" /> Back to the Council
       </button>
     </div>

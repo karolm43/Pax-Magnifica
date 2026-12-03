@@ -220,6 +220,11 @@
     drop-shadow(0 0 12px rgba(255, 180, 40, 0.6));
 }
 
+/* Units of this stack are in the player's hand. */
+.inHand {
+  opacity: 0.35;
+}
+
 .selectedBadge {
   position: absolute;
   left: 50%;

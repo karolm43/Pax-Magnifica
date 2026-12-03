@@ -42,7 +42,7 @@ import {
   type DetailsCardColor,
 } from "@/shared/ui/DetailsCard";
 import { SC_TONE } from "@/shared/ui/scTone";
-import { Stack } from "@/ds";
+import { Stack, buttonClass } from "@/ds";
 import { useStrategyPicker, type StrategyPicker } from "./useStrategyPicker";
 import styles from "./StrategyCardPicker.module.css";
 
@@ -230,7 +230,7 @@ function FanBannerMeta({ picker }: { picker: StrategyPicker }) {
           </b>
           <button
             type="button"
-            className={styles.nextPhaseBtn}
+            className={buttonClass("primary", "lg", styles.nextPhaseBtn)}
             disabled={picker.busy}
             onClick={picker.advance}
           >
@@ -255,7 +255,7 @@ function FanBannerMeta({ picker }: { picker: StrategyPicker }) {
       {picker.godMode && !picker.allPicked && (
         <button
           type="button"
-          className={styles.nextPhaseBtn}
+          className={buttonClass("subtle", "xs", styles.skipBtn)}
           disabled={picker.busy}
           onClick={picker.skip}
           title="God-Mode: auto-pick the remaining cards and skip to the action phase"

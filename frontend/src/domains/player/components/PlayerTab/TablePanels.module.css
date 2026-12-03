@@ -1,0 +1,246 @@
+/* Front half of the playmat. The pieces reuse the chrome of the faction sheet (--piece-*, set by the
+   mat in board/PlayerBoard.module.css) and measure themselves against the mat. */
+.table {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.techRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(230px, 14cqi, 300px);
+  gap: 12px;
+}
+
+/* Planets, cards in play and the hand share a line as long as they fit; a rich late-game mat
+   gives each its own. */
+.cardRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.piece {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 14px 14px;
+  border: var(--piece-border);
+  background: var(--piece-bg);
+  background-size: var(--piece-bg-size);
+  box-shadow: var(--piece-shadow);
+  clip-path: var(--piece-cut);
+}
+
+.cardRow > .piece {
+  flex: 1 1 auto;
+  max-width: 100%;
+}
+
+.cardRow > .piece[data-area="play"],
+.cardRow > .piece[data-area="known"] {
+  flex: 1 1 400px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--ti-font-title);
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ti-gold);
+}
+
+.count {
+  padding: 0 7px;
+  font-size: 12px;
+  line-height: 18px;
+  border-radius: 999px;
+  color: var(--ds-ink-hi);
+  background: rgb(255 255 255 / 0.1);
+}
+
+.aside {
+  margin-left: auto;
+}
+
+.note,
+.hint {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ds-ink);
+}
+
+.hint {
+  margin: 0;
+}
+
+.label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ds-ink);
+}
+
+.flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+/* --- Technologies: four colour columns and the unit upgrades --- */
+.techs {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.techColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.techHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding-bottom: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ds-ink-hi);
+  border-bottom: 2px solid rgba(var(--k), 0.6);
+}
+
+.techHead small {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: rgb(var(--ds-sig-ok));
+}
+
+/* An empty place on the mat: pressed in, no outline that asks for attention. */
+.recess {
+  flex: 1 0 76px;
+  border-radius: 3px;
+  background: rgb(0 0 0 / 0.28);
+  box-shadow: inset 0 2px 8px rgb(0 0 0 / 0.55);
+}
+
+.loadout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.loadout .label {
+  margin: 0 4px 0 0;
+}
+
+/* --- Strategy card(s): the printed card --- */
+.strategy {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.strategy > * {
+  flex: 0 1 220px;
+  min-width: 90px;
+}
+
+/* --- Hand --- */
+.hand {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+}
+
+.handGroup {
+  min-width: 0;
+}
+
+.handCards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Somebody else's hand: a pile of card backs with the public number on it. */
+.back {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 100px;
+  border: 1px solid var(--ds-h28);
+  border-radius: 5px;
+  background: center / cover no-repeat;
+  box-shadow: 3px 3px 0 -1px #10141f, 3px 3px 0 0 var(--ds-h22), 0 6px 12px rgb(0 0 0 / 0.6);
+}
+
+.back[data-empty] {
+  background: rgb(0 0 0 / 0.28);
+  border-color: transparent;
+  box-shadow: inset 0 2px 8px rgb(0 0 0 / 0.55);
+}
+
+.back b {
+  min-width: 34px;
+  padding: 0 8px;
+  font-family: var(--ti-font-title);
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 32px;
+  text-align: center;
+  color: #fff;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.78);
+}
+
+/* A second strategy card needs its own room once the columns get narrow. */
+@container (max-width: 900px) {
+  .techRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .techs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .recess {
+    display: none;
+  }
+
+  .recess:nth-child(2) {
+    display: block;
+  }
+}
+
+@container (max-width: 420px) {
+  .techs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -34,14 +34,9 @@
   /* Wąski dok (zapytanie kontenerowe niżej) chowa podpisy segmentów — zostają ikony i liczniki. */
   container-type: inline-size;
   container-name: hand-dock;
-  color: var(--ds-ink);
-  background: color-mix(in oklab, var(--ds-ground) 92%, transparent);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--ds-h14);
+  /* The shared plate (hudChrome), standing on the edge of the screen. */
   border-bottom: 0;
-  /* Ciepła górna krawędź — wspólny akcent płyt HUD (styles/tiChrome.css). */
-  border-top-color: rgb(var(--ti-gold-rgb) / 0.35);
-  border-radius: var(--ds-radius-md) var(--ds-radius-md) 0 0;
+  border-radius: var(--ti-cut, 12px) 0 0 0;
   box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.45);
   pointer-events: auto;
 }
@@ -87,10 +82,9 @@
   font-family: var(--font-display);
   font-size: var(--text-body, 13px);
   font-weight: var(--weight-title);
+  line-height: 1.2;
   color: var(--ds-ink-hi);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  text-wrap: balance;
 }
 
 /* Prywatne podglądy z kart (Insider Information, Extreme Duress). */
@@ -570,6 +564,15 @@
 
 /* Bardzo wąski dok: narzędzia tylko ikonami (nazwa i opis zostają w dymku i dla czytników). */
 @container hand-dock (max-width: 700px) {
+  /* No room for a name: the emblem says who, the name stays for screen readers. */
+  .whoName {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
   .tools :global([data-tone]) > span {
     position: absolute;
     width: 1px;
@@ -649,9 +652,9 @@
   font: inherit;
   font-size: var(--text-body, 13px);
   font-weight: 700;
-  color: var(--ti-cta-ink, #1b1205);
-  background: var(--ti-cta, #f5b942);
-  border: 1px solid rgb(255 211 74 / 0.75);
+  color: var(--ds-cta-ink);
+  background: var(--ds-cta);
+  border: 1px solid var(--ds-cta-edge);
   border-radius: var(--ds-radius-md, 6px);
   cursor: pointer;
 }

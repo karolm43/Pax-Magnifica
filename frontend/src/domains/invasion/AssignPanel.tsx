@@ -11,6 +11,7 @@ import {
 } from "@/domains/battle/battleAssign";
 import type { BattleAssignPlan } from "@/api/useBoardEditor";
 import { GroundToken } from "./invasionUi";
+import { buttonClass } from "@/ds";
 import styles from "./InvasionOverlay.module.css";
 
 /**
@@ -70,7 +71,7 @@ export function AssignPanel({
         <AutoButton onClick={() => setMarks(autoMarks(ships, required, cancels))} />
         <button
           type="button"
-          className={styles.ghostBtn}
+          className={buttonClass("default", "md")}
           onClick={() => setMarks({})}
           disabled={covered === 0}
         >
@@ -78,7 +79,7 @@ export function AssignPanel({
         </button>
         <button
           type="button"
-          className={styles.primaryBtn}
+          className={buttonClass("primary", "md")}
           disabled={busy || !isCovered(marks, required, cancels)}
           onClick={() => onConfirm(planFromMarks(ships, marks))}
         >

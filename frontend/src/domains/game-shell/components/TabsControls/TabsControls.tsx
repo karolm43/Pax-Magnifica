@@ -233,6 +233,7 @@ function DiscordLinks() {
     href ? (
       <Button
         key={label}
+        variant="default"
         component="a"
         href={href}
         target="_blank"
@@ -327,8 +328,7 @@ function MobileTabsControls({
         )}
         <ActionIcon
           size="lg"
-          variant="filled"
-          color="blue"
+          variant="default"
           aria-label="Menu"
           onClick={onMenuClick}
           style={{ marginLeft: 4 }}
