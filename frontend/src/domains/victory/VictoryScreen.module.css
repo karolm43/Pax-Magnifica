@@ -76,51 +76,6 @@
 
 /* ── Przyciski ─────────────────────────────────────────────────────────── */
 
-.primary,
-.secondary {
-  padding: 0.7em 2.4em;
-  border-radius: 2px;
-  cursor: pointer;
-  font-family: "Handel Gothic", "Ambroise Firmin", var(--ds-font-display), sans-serif;
-  font-weight: 700;
-  font-size: clamp(0.85rem, 1.2vw, 1.1rem);
-  letter-spacing: 0.28em;
-  text-indent: 0.28em;
-  text-transform: uppercase;
-  transition:
-    box-shadow 0.2s,
-    transform 0.2s,
-    border-color 0.2s,
-    color 0.2s;
-}
-
-.primary {
-  border: 1.5px solid #fca22b;
-  color: #1a0f04;
-  background: linear-gradient(180deg, #ffd34a, #fca22b 55%, #f6792a);
-  box-shadow: 0 0 24px rgb(252 162 43 / 0.4);
-}
-
-.primary:hover,
-.primary:focus-visible {
-  box-shadow: 0 0 38px rgb(255 211 74 / 0.7);
-  transform: translateY(-1px);
-}
-
-.secondary {
-  border: 1.5px solid rgb(246 234 208 / 0.4);
-  color: rgb(246 234 208 / 0.85);
-  background: rgb(0 0 0 / 0.4);
-}
-
-.secondary:hover,
-.secondary:focus-visible {
-  color: #ffd34a;
-  border-color: #fca22b;
-}
-
-.primary:focus-visible,
-.secondary:focus-visible,
 .choice:focus-visible,
 .skip:focus-visible {
   outline: 2px solid #3b82f6;
@@ -595,6 +550,22 @@
   color: #fca22b;
 }
 
+.epilogueTitle {
+  margin: 0 auto 1.2em;
+  max-width: 54rem;
+  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-size: clamp(1.35rem, min(2.4vw, 4vh), 2.15rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffd34a;
+  text-shadow: 0 2px 14px rgb(0 0 0 / 0.85);
+}
+
+.chronicle[data-choice="dishonorable"] .epilogueTitle {
+  color: #ef7a76;
+}
+
 .paragraph {
   max-width: 54rem;
   margin: 0 auto 1.5em;
@@ -788,7 +759,6 @@
   }
 }
 
-
 /* Cytat epilogu: pod tekstem, kursywą; autor (.author) leży tuż pod nim. */
 .epilogueQuote {
   max-width: 46rem;
@@ -800,4 +770,171 @@
 
 .epilogueQuote + .author {
   margin-top: 0.8em;
+}
+
+/* ── Obsidian & Firmament glyph / glitch epilogue effects ── */
+
+.chronicleGlyph::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(
+    ellipse at 50% 44%,
+    rgb(165 22 30 / 0.14) 0%,
+    rgb(32 4 8 / 0.42) 72%,
+    rgb(10 2 4 / 0.65) 100%
+  );
+  animation: chronicleHeartbeat 9s ease-in-out infinite;
+}
+
+.chronicleHeadActions {
+  margin-top: 10px;
+  display: flex;
+  justify-content: center;
+  position: relative;
+  z-index: 2;
+}
+
+.translateBtn {
+  padding: 6px 14px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(242, 214, 158, 0.92);
+  background: rgba(28, 12, 16, 0.72);
+  border: 1px solid rgba(218, 175, 102, 0.42);
+  clip-path: polygon(
+    9px 0,
+    100% 0,
+    100% calc(100% - 9px),
+    calc(100% - 9px) 100%,
+    0 100%,
+    0 9px
+  );
+  cursor: pointer;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    transform 120ms ease;
+}
+
+.translateBtn:hover {
+  background: rgba(58, 18, 24, 0.85);
+  border-color: rgba(242, 200, 126, 0.75);
+  color: rgba(255, 236, 196, 0.98);
+}
+
+.translateBtn:active {
+  transform: scale(0.97);
+}
+
+.paragraphGlyph {
+  letter-spacing: 0.04em;
+  line-height: 1.85;
+}
+
+.toneRed {
+  color: #dc4b4f;
+  text-shadow: 0 0 14px rgba(195, 28, 36, 0.28);
+}
+
+.toneDarkRed {
+  color: #a31f28;
+  text-shadow: 0 0 18px rgba(135, 12, 20, 0.4);
+}
+
+.seamDivider {
+  width: min(260px, 68%);
+  height: 1px;
+  margin: 18px auto 22px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(218, 66, 70, 0.72) 50%,
+    transparent
+  );
+  box-shadow: 0 0 12px rgba(195, 28, 36, 0.35);
+}
+
+.decoding {
+  animation: chronicleDecodeJitter 85ms steps(2) infinite;
+  text-shadow:
+    1.5px 0 0 rgb(255 40 50 / 0.45),
+    -1.5px 0 0 rgb(100 220 255 / 0.22);
+}
+
+.flash {
+  position: absolute;
+  max-width: min(360px, 76vw);
+  pointer-events: none;
+  z-index: 4;
+  color: rgb(225 58 64 / 0.84);
+  font-size: clamp(0.75rem, 1.3vw, 0.96rem);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  text-shadow: 0 0 14px rgb(190 24 32 / 0.65);
+  animation: chronicleFlashLife 2.4s ease-out forwards;
+}
+
+.flashGlyph {
+  font-family: "Lazaxian", serif;
+  letter-spacing: 0.11em;
+}
+
+@keyframes chronicleHeartbeat {
+  0%,
+  100% {
+    opacity: 0.48;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+@keyframes chronicleDecodeJitter {
+  0% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(0.7px, -0.4px);
+  }
+  50% {
+    transform: translate(-0.7px, 0.4px);
+  }
+  75% {
+    transform: translate(0.4px, 0.3px);
+  }
+  100% {
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes chronicleFlashLife {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+  12% {
+    opacity: 0.92;
+    transform: translateY(0) scale(1);
+  }
+  80% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chronicleGlyph::before,
+  .decoding,
+  .flash {
+    animation: none;
+  }
 }

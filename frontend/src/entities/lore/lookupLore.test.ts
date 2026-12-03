@@ -66,4 +66,33 @@ describe("lookupCardLore", () => {
       expect(Object.keys(CARD_LORE[kind]).length).toBeGreaterThan(0);
     }
   });
+
+  it("karty PAX (relikty i jednostki Absol, Alliance i talie BSP) mają lore i aliasy", () => {
+    for (const id of [
+      "absol_luxarchtreatise",
+      "absol_plenaryorbital",
+      "absol_syncretone",
+      "absol_tyrantslament",
+    ]) {
+      expect(lookupCardLore("relic", id)).not.toBeNull();
+    }
+    for (const id of ["plenaryorbital", "tyrantslament"]) {
+      expect(lookupCardLore("unit", id)).not.toBeNull();
+    }
+    for (const faction of [
+      "arborec", "argent", "ghost", "l1z1x", "letnev",
+      "mentak", "muaat", "sol", "winnu", "xxcha",
+    ]) {
+      expect(lookupCardLore("promissoryNote", `bsp_${faction}_alliance`)).not.toBeNull();
+    }
+    for (const kind of ["relic", "actionCard", "exploration"] as const) {
+      for (const [paxId, officialId] of Object.entries(LORE_ALIASES[kind] ?? {})) {
+        expect(CARD_LORE[kind]).toHaveProperty(officialId);
+        expect(lookupCardLore(kind, paxId)).toBe(lookupCardLore(kind, officialId));
+      }
+    }
+    expect(lookupCardLore("exploration", "bsp_demilitarized_zone")).toBe(
+      lookupCardLore("exploration", "dmz"),
+    );
+  });
 });

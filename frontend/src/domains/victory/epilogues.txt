@@ -1,253 +1,633 @@
-// ============================================================================
-// EPILOGI FRAKCJI - tu wklejasz teksty kart epilogow.
-//
-// Kazdy epilog ma 3 czesci, w tej kolejnosci:
-//   1) TEKST   - akapity rozdzielone PUSTA LINIA,
-//   2) CYTAT   - linia zaczynajaca sie od "> "  (pod tekstem, kursywa),
-//   3) AUTOR   - linia zaczynajaca sie od "-- " (pod cytatem).
-//
-// Przyklad:
-//   ### honorable
-//   Pierwszy akapit epilogu.
-//
-//   Drugi akapit epilogu.
-//   > Cytat z karty (bez cudzyslowu).
-//   -- Autor cytatu
-//
-// Pod "### honorable" wklej epilog zwyciestwa HONOROWEGO, pod "### dishonorable" -
-// NIEHONOROWEGO. Puste pole = ogolny tekst zastepczy dla tej frakcji.
-// Linie zaczynajace sie od "//" sa pomijane. NIE zmieniaj linii "## id | Nazwa" ani "###".
-// Po zapisie wystarczy odswiezyc strone.
-// ============================================================================
+// Twilight Imperium 4 victory epilogues (all 33 factions, honorable & dishonorable).
+// Syntax:
+//   ## <factionId> | <Name>
+//   ### honorable | ### dishonorable
+//   # <Title>
+//   [seam] [glyph] [red] [dark-red] optional prefixes at start of paragraph
+//   ~ <glitch flash phrase>
+//   > <Quote>
+//   -- <Attribution>
 
 ## arborec | The Arborec
-### honorable
 
+### honorable
+# Symphony of Rebirth
+You led the Arborec out of Nestphar's misty canopies into the heart of the galaxy, turning the bombed rubble of Mecatol Rex into cool green terraces and glasshouse markets. Massive Letani wrapped ancient blackened columns in living bark while seed-barges carried clean water, grain, and bio-cures to battered rim worlds. For the first time in living memory, rival ambassadors took off their sidearms on the Promenade and walked shaded avenues without armored escorts behind them.
+
+Five springs into the new peace, a border dispute brought furious captains back onto the Council floor. Halfway through the opening shout, sweet pale pollen drifted down from the high dome vines, and all forty delegates paused mid-breath to cast the exact same unanimous vote without looking at their notes. Up in the quiet gallery, older councilors sat motionless on wooden benches watching the floor through milky eyes while fine green threads settled neatly behind their collars.
+> The voice of every leaf and the pulse of every cell weave into one song of peace.
+-- Letani Ospha
 
 ### dishonorable
+# The Grim Harvest
+The sky over Mecatol Rex turned amber for three days after Letani transports burst their spore holds across high orbit. Within a week, thick moss split the palace blast doors from the inside out and choked the Senate cooling vents with wet pollen until the defending garrison laid down its rifles and stopped moving. Conquered harbors across the rim braced for plunder fleets that never left port.
 
+Weeks later, defeated admirals still transmit crisp harbor manifests and cheerful tax confirmations across public frequencies in flawless local accents. Only down in the dark basements beneath the throne dais does anyone see the truth: whole rows of hollow emerald battle suits stand upright like orchard stakes while damp bronze stalks curl slowly behind vacant visors, speaking into open comms with someone else's throat.
+> Wherever I sink my roots, I outlast everyone who built on top of the dirt.
+-- Dirzuga Rophal, Commander
 
 ## argent | The Argent Flight
-### honorable
 
+### honorable
+# Keys to the Deep Vault
+Victory bells were still shaking soot off the Senate ceiling when the Flightmaster buckled every confiscated key onto one heavy iron ring and walked alone down the service stairs beneath Mecatol Rex. Exhausted empires had handed your talons the watch over the capital after years keeping trade lanes clear of raiders and sleepers, trusting only the Argent Flight to lock away banned engines and old star-charts behind silver blast doors.
+
+Far below the public archives stood older bronze gates bolted into bedrock since before the Lazax built a city overhead, humming faintly with metal heat against his palm. He turned the last iron tooth inward, checked the frost gauges on sleeping cradles still warm beneath the floor, and climbed back into daylight while cheering merchants toasted honest wings above him.
+> A warden guards what sleeps behind the iron door. Few ask whether the lock keeps thieves out or holds the sleeper until dinner.
+-- Keeper of the Silver Seal
 
 ### dishonorable
+# Wings of Purgation
+Swarms of gull-winged destroyers swept out of the Atharal Gas Torus while the great houses tore their shields apart over the core. Above Mecatol Rex, your flagship locked down orbital approaches and sent armored sentinels storming down Senate stairs to haul away every forbidden archive suspected of ancient taint. Bonfires burned for forty nights across the lower plazas as heralds read banned blueprints aloud before pitching brass plates into white-hot smelters.
 
+Freighters lifting out of the palace spaceport after midnight flew heavy under tarp seals. Down inside deep gas-torus foundries, soot-stained mechanics stripped those salvaged singularity cores out of ash buckets and bolted them straight into fresh dreadnought hulls stamped with imperial seals. By solstice, a second hard blue star flared briefly inside closed airspace where no ship had leave to look.
+> Burn heresy in public daylight so nobody counts the crates rolling out the back gate after dark.
+-- Marshal's Private Log
 
 ## bastion | Last Bastion
-### honorable
 
+### honorable
+# The Unbroken Shield
+Bitter smoke drifts across the shattered vault as composite-shod boots strike the throne room floor. Sol infantry and Xxcha guardsmen march side by side, survivors hammered together through the inferno of Ordinian after distant admiralties wrote them off to die against the Nekro jaws. From the salvaged hull of the FSS Orlando, you built a fortress for abandoned rim colonies while Harrugh Gefhara's treasuries pour credits into burned ports under the seraphs Helios and Hyperion.
+
+When peace settles, you drive a scorched patrol standard into the cracked marble of the imperial dais and promise the rim will never hang exposed again. Six months on, every stabilized jump gate along thirty core worlds snaps shut on automated citadel locks, wrapping your hard-won peace inside an armored quarantine nobody living holds the bypass codes to open.
+> When high command ordered us to run, we swore a blood oath to those left behind. Today our wall covers every star.
+-- Veteran of the Red Chivalry
 
 ### dishonorable
+# No More Betrayal
+Cowards on Jord and Archon Tau left your regiment to bleed in Ordinian's ash so core houses could sleep undisturbed. Broken survivors turned into iron inside that crucible, and today Red Chivalry cruisers hold orbit over Mecatol Rex while the seraphs Helios and Hyperion paint firing grids across shattered Senate spires. Hardened Sol troops grind rival crests under heavy boots as Harrugh Gefhara empties Council vaults to raise Fortress Revelation over your scars.
 
+You unlatch armor plates still blistered by energy recovered from Thunder's Edge, feeding strange foreign schematics straight into captured capital shipyards before old masters can ask questions. Beside you, an Xxcha soldier chambers a fresh shell in his cannon. Outbound relays go dead one by one as orbital defense rings rotate inward toward the homeworlds that left you in the dark.
+> We were meant to die forgotten for your comfort. Now your empire learns how close the barrel sits.
+-- Bastion Command Authority
 
 ## cabal | The Vuil'raith Cabal
-### honorable
 
+### honorable
+# Cabal of Two Realities
+The shriek of a delegate eaten alive barely drowned out the crunch of chitin across the throne room floor. None of the surviving Great Civilizations looked away as the horror from beyond Acheron, half flayed leviathan and half black-glass spider, crushed the envoy's ribs and folded his flesh and memories into its pulsing carapace. The Cabal feeds on carrion, yet it bows its bloodied heads to fellow predators who hold their ground.
+
+When Mentak scouts first spotted meat-grown warships drifting out of Shaleri and torn Acheron, everyone expected blind extinction. Today a bottomless violet tear hanging over Mecatol Rex stitches two universes into one hunting ground. The Cabal knows nothing of mercy or soft laws; its pact is simple and signed in marrow. Whoever survives its fury earns a seat at the hunt, and in the Senate chamber every treaty seal smells of fresh copper while envoys vote with one hand on a sidearm.
+> WE DO NOT SHARE POWER FROM PITY, BUT OUT OF RESPECT FOR PREDATORS. YOUR SEATS AT THE TABLE REMAIN SAFE SO LONG AS YOU HAVE THE STRENGTH TO DEFEND THEM.
+-- That Which Molds Flesh
 
 ### dishonorable
+# Crucible of the Insatiable
+The cult high priest who sliced open reality above Mecatol Rex believed in his promised ascension right up to the second chitinous mandibles punched through his chest and caustic bile blinded his eyes. The Vuil'raith Cabal does not keep oaths sworn to meat. Across the scorched ruins of the Senate, nobody sat down to negotiate; Winnaran Custodians and truce-bearing ambassadors who laid down their arms were devoured first to sate the hunger of another dimension.
 
+The betrayal at Shaleri was only the opening kill. When The Terror Between ripped space open behind retreating fleets under cover of a ceasefire, the surviving powers realized the monsters of Acheron had never fought a war by mortal rules. Captured dreadnoughts and cruisers dragged through Dimensional Tears into living Crucibles were smelted down with their crews sealed inside. Fresh leviathans drift out of the violet rifts over the ruined capital, wearing the screaming faces and fractured memories of the sailors they swallowed whole.
+> WE DID NOT COME TO CONQUER YOUR EMPIRE OR SIT UPON YOUR THRONE. WE CAME TO DEVOUR THIS DIMENSION BEFORE WE TEAR OPEN THE NEXT.
+-- It Feeds on Carrion
 
 ## crimson | The Crimson Rebellion
-### honorable
 
+### honorable
+# A Quieting Song
+Out of the barren void of Ahk Creuxx stepped silent exiles whose nature breaks mortal instruments, speaking only in bursts of radiation and ionized air that Council translators fail to parse. On ancient Ixth, Mahact gene-sorcerers twisted your energy frequency into the enslaved Crimson Legion, leaving split photons tearing against cold steel plating from one gate to the next.
+
+Above Mecatol Rex, you wire power salvaged from Thunder's Edge directly into the planet's orbital relays and pull the trigger. One white pulse burns away centuries of genetic bondage, and you unlatch battered chest armor so calm crimson warmth spills across palace marble. Across three hundred systems, however, old imperial targeting grids go flatly dead under that steady hum, leaving former wardens listening to static while exiles walk bare-chested under safe skies.
+> We register only clean harmonic warmth. The signal exceeds every scale, and every defense grid within six sectors just stopped answering.
+-- Custodian Sensor Report
 
 ### dishonorable
+# The Crimson Flood
+Out of the Shaleri dark storms a masterless collective, alien to living nerves and deaf to Senate etiquette. On ancient Ixth, Mahact sorcerers locked your kin in endless scarlet agony; after Ikatena burned, grief hardened into slow mechanical payback aimed at your former owners and every bystander house that bolted the Creuss Gate against you.
 
+Over Mecatol Rex, your Exile destroyers overload every drive core at once and rip an open epsilon breach straight into Ahk Creuxx. Scarlet storm tides strip imperial towers down to drifting sand before leaking outward along connected hyperlanes, reddening neighboring suns one sector a week until normal hulls blister and only your shattered frequency survives inside the new core.
+> From the discharge harmonics our decoders salvaged a single phrase before the relays melted: "Room for no one else."
+-- Final Winnaran Custodian Report
 
 ## deepwrought | The Deepwrought Scholarate
-### honorable
 
+### honorable
+# Symphony of Open Waters
+The flagship D.W.S. Luminous hung in low orbit over Mecatol Rex while Ta Zern lowered heavy research bathyscaphes into the poisoned Sea of Desolation. Using acoustic breakthroughs pulled from Thunder's Edge, Hylar engineers scrubbed centuries of war toxins out of dead trenches and raised the Great Pelagic Academy straight beneath old Lazax foundations, leaving surface senators their dry titles while scholars brought drowned archives up into light.
+
+Kieros singers tuned deep ocean relays along the trench floors, spreading an acoustic canopy across the capital to block mental interference and shield inbound convoys. When Jol-Nar guests step into glass-walled lecture halls below the waves, Ta Zern greets old persecutors warmly; upstairs in the dry Senate dome, nobody asks why ambassadors now wake without nightmares and vote identically on every morning docket while the trench staff decides which ancient schematics ever rise above sea level.
+> For centuries great houses bled for a dry chair on Mecatol Rex. We went beneath its waves and kept the key to what surfaces next.
+-- Ta Zern, First Dean
 
 ### dishonorable
+# The Depth Beneath the Throne
+For years, senators in Mecatol City treated the Scholarate's presence on the planet as a harmless quirk. Ta Zern renounced all claims to the Imperial Throne and asked the Galactic Council only for dredging rights in the toxic Sea of Desolation. In return, underwater enclaves across dozens of worlds handed out free research blueprints, lulling the sharpest intelligence services in space to sleep. Beneath dense layers of silt, however, Hylar engineers drilled straight into the planetary mantle and deep aquifers, lacing the foundations beneath Mecatol City with conduit bores.
 
+When a team from D.W.S. Luminous dropped a Thunder's Edge singularity into the heart of that grid, a single gravitational pulse raced through every Deepwrought enclave in known space. The Sea of Desolation surged over its seawalls and buried the Senate domes, the Throne Room, and the tallest Lazax spires under kilometers of black water. At the same instant, matching tectonic resonance melted ice caps and broke subterranean seas on dozens of allied worlds. Armored Hylar bathyscaphes and Kieros shock troops now patrol the new oceans above drowned capitals.
+> You stared at the tops of your towers and thought you ruled the universe. You forgot to check what was waiting in the deep.
+-- Ta Zern, Supreme Archon of Mecatol and Ikatena
 
 ## empyrean | The Empyrean
-### honorable
 
+### honorable
+# The Slow Consensus
+Out of the cometary dark outside mapped space, black-winged ships dropped into low orbit over Mecatol Rex while rival empires choked on ruined trade lanes. Wearing simple woven robes over hollow suits, your elders refused taxes, border walls, or conquered moons, asking only for one seat on the floor where hot-blooded kings had to pause and listen. Trade resumed cleanly as ancient void-pilots guided supply convoys around storm belts nobody else knew how to cross.
+
+A year into the calm, merchant navigators compared their new imperial charts against older star logs and felt a cold prickle along their spines. Half the dead shortcut stars between arms of space had vanished cleanly off official maps. The Empyrean did not open the universe to younger species; your black-sailed ships stood between them and older things drifting out in the dark, leaving mortal kings content inside a lit parlor whose back doors stay locked.
+> We see what you are. We see what you are not. Wait with us in the quiet until your anger cools.
+-- Conservator Procyon
 
 ### dishonorable
+# What Answers Back
+Free traders vanished first along the deep hyperlanes, followed by outer patrol scouts shadowed past dead comets by unpressurized black hulls. When your flagship slipped out of the void above Mecatol Rex, you did not ask the Council for a hearing. Broken beacon grids sealed every jump gate behind rival armadas until whole fleets ran out of oxygen two systems short of harbor, leaving the palace stairs empty when your heralds floated inside by candlelight.
 
+For six winters your watchtowers ruled a black sea, feeding surviving ministries just enough fabricated border rumors to keep outer systems bleeding each other dry. Then listening posts on the edge began logging crisp navigational chimes rising out of sectors empty since birth. Waiters in the throne hall still set silver cups before vacant velvet chairs whenever deep sensors hum; sometimes a patrol pilot hears her own distress hail answered from the dark in an older voice.
+> You believe darkness hides your fleets from one another. It is only the canopy of our wings, and nothing beneath them moves without our leave.
+-- The Lidded Eye
 
 ## firmament | The Firmament
-### honorable
 
+### honorable
+# Bellum Caecum
+From the balcony of the old imperial palace, you look out over the spires of Mecatol City. The fleets of the Great Civilizations have powered down their weapons, and diplomats from Cronos announce the end of twenty-four millennia of imperial rule. No new sovereign will ever take a seat in the empty throne room below. You step up to the podium and read aloud the manifesto of free peoples written the night before the blockade broke:
+
+To free citizens, a homeworld is only the start of liberty; old crowns and dynastic laws must fall. An overthrown emperor is yesterday's tyrant; plain truth breaks the chains of tribute while the common starlight grows for all, and one planet never marks our border. An unbound people cuts away the veil of fear until from the wound of old wrongs we wake an age where time brings justice, tolling the final dusk of thrones across every sky.
+
+[seam][glyph][red] UNTIL THE BLADE DRAWN UNDERNEATH THAT VEIL TOUCHED WARM SKIN. BELLUM CAECUM WAS ONLY THE PAPER SLEEVE WRAPPED AROUND AN OLDER HUNGER.
+
+[glyph][dark-red] ENTROPY HAS TEETH. TICK, TOCK, TICK. LOOK DOWN AT THE FLOOR BEHIND THE PODIUM AND WATCH WHICH SHADOW STANDS UP FIRST.
+~ BELLUM CAECUM
+~ THE BLADE NEVER SLEPT
+~ HOMEWORLD: A FALSE CONCEPT
+> We shatter the imperial crown to open the gates toward the stars.
+-- Proclamation of the Council of Salvation
 
 ### dishonorable
+# The Shadow Directorate
+The Great Powers branded the Firmament criminals before Cronos ever held an election, so Sharsiss, Myru Vos, and Captain Aroz built a covert empire out of Tallin's pirate docks that outlasted every rival fleet. When Heaven's Eye drops anchor over Mecatol Rex, there is no coronation and no dismantled bureaucracy. Senators keep their robes, their committee rooms, and the illusion of an open Council while covert operatives dictate every vote from behind soundproof glass.
 
+Dissidents along the rim vanish into black-site drydocks on Tallin while The Dragon hangs chained in high orbit above the promenade, waiting on tribute from Cronos. Then halfway through your clerks' victory audit, ledger columns stopped counting ship hulls and taxes, writing in jagged tallies nobody at the Guild taught them.
+
+[seam][glyph][red] WE LET YOUR SPIES COUNT COINS WHILE THE BLADE FROM ORANTH XI COUNTED PULSES. YOU NEVER HELD THE LEASH OVER THIS CHAMBER.
+
+[glyph][dark-red] WE ONLY LET YOU CLEAR THE BOARD SO WE COULD SWALLOW EVERY PIECE IN ONE BITE.
+~ YOU WILL SERVE THE BLADE
+~ WE ARE EVERYWHERE
+~ THE SHADOW GREW TEETH
+> Asking "who should rule us?" misses a simpler truth: someone always holds the leash, and it works best when nobody sees the hand.
+-- Myru Vos, The Hungry Shadow
 
 ## ghost | The Ghosts of Creuss
-### honorable
 
+### honorable
+# Bridge Between Worlds
+For eons creatures of flesh and blood fled your shadow along the Shaleri trail, locking your name inside superstitious nightmares. You led your people out through the Creuss Gate into the center of the galaxy, putting an end to centuries of fear of the unknown. High above Mecatol Rex, the flagship Hil Colish weaves a permanent ring of wormholes, stitching distant rim worlds into one connected neighborhood while emissaries break every deadlock on the floor.
+
+You take your seat upon the Golden Throne in stillness as ancient runes across your visor brighten to deep cobalt, unlatching one steel gauntlet so ethereal warmth floods the chill hall and stunned lords hold out trembling hands toward the light. At dawn, palace astronomers step onto high balconies and drop their brass lenses onto the tile: the familiar suns of core space are gone, replaced by crystal stars shining inside a pocket sky only Creuss ships know how to leave.
+> We lift the veil of ancient dread. Our light will not consume your world; it will teach it to stay whole.
+-- Emissary Taivra
 
 ### dishonorable
+# The Seam Splits
+Material vermin desecrated the borders of the Shaleri anomaly for too long, treating your domain as a cheap shortcut for their cargo haulers. Dimensional Splicers tear the bastions of Mecatol Rex into drifting clouds of parted atoms while the Hil Colish slams every nearby subspace lane shut, leaving surviving fleets to drift blind in frozen dark.
 
+When the Singularity Reactor fires at high output, a massive pulse wrenches the entire Mecatol system off its ancient coordinates and drags the capital across the event horizon straight into the freezing depths of Shaleri. Safe inside an impenetrable realm, you take the Golden Throne and drive steel talons into the throat of the last chancellor while ionized plasma splits the flagstones of the floor. Beyond the rift, distant freighters still jump into Mecatol's empty coordinates and find nothing waiting except bare dead vacuum.
+> Your three dimensions proved a fragile cage. We are taking your throne into the abyss and leaving the galaxy to eternal night.
+-- Commander Sai Seravus
 
 ## hacan | The Emirates of Hacan
-### honorable
 
+### honorable
+# The Golden Current
+Maneuvering thrusters rattle the orbital yards of Mecatol City as the first heavy freighters berth against battered docking pylons. With one stroke of your stylus you strike down old Lazax edicts, opening vital hyperlanes to Sol convoys, Jol-Nar ships, and Letnev bulk carriers alike while financier tribes extend zero-interest credit lines to rebuild shattered sectors. Before your dais, envoys sign the Great Charter of Exchange while gold coins clink in former enemies' palms, and you sink gold-ringed claws into desert sand brought from Arretze beneath the shadow of Wrath of Kenara.
+
+On the hundredth day of peace, the central banking exchange shifts one clearinghouse rate by half a decimal point before breakfast. By noon, every shipyard lease, orbital crane, and reactor loan across three arms of space owes daily interest to Arretze; not one shot fired, yet defeated kings check their ledgers before supper and realize they are salaried branch managers on a planet they can never afford to leave.
+> True prosperity grows along open lanes, and a sound loan outlasts every warship built from it.
+-- Quieron Waech Sla
 
 ### dishonorable
+# The Debtors' Noose
+Heavy batteries aboard Wrath of Kenara train on ruined districts of Mecatol City, forcing immediate ratification of usury charters while the Quantum Datahub locks down every foreign bank ledger in space. Rebellious systems cut off from Hacan grain convoys watch defeated fleet commanders queue in rain-slick cobblestone alleys to pawn campaign ribbons and cruiser deeds for single crates of hull water and synthetic rations.
 
+On the first anniversary of peace, brass toll meters wake along the Senate columns themselves, billing conquered worlds for docking clamps, orbital shadow, and every drop pumped through palace fountains. You drive a curved claw straight into the Council's marble lectern, tearing the free-lane chart in half as the cold metallic smell of blood drifts up the imperial steps.
+> There is no price too great for the Hacan, no silk too fine, and no war too long. My people will persevere.
+-- Hacan Carth
 
 ## jolnar | The Universities of Jol-Nar
-### honorable
 
+### honorable
+# The Grand Accreditation
+Withdrawing your engineers once plunged the galaxy into the Dark Years, laying bare how helpless younger races were without Hylar craft. Today the Circle of Regents returns to claim the seat of the fallen Lazax, mooring the flagship J.N.S. Hylarim above Mecatol City while a sapphire-water embassy filled with living coral rises beneath the old Senate dome. Floating in bioluminescent depths above envoys sealed inside steaming surface suits, you touch a terminal glass and release reactor stabilization codes, deep-algae cures, and open theorems across every sector.
+
+At midnight on Founders' Day, the first pan-galactic diagnostic clears customs relays across two thousand inhabited worlds. Hospital monitors, hull nav-computers, and nursery incubators blink green in crisp unison while old professors back beneath the sea lean closer to dark glass readouts tracking two hundred billion live experimental subjects who never ticked a consent box.
+> For millennia you built your houses upon our foundations. Now let us show you an architecture built on science.
+-- Headmaster Rin
 
 ### dishonorable
+# License Revoked
+Every FTL drive, life-support matrix, and targeting computer in known space carries circuits born inside Jol-Nar's underwater laboratories. For decades your diplomats installed university hardware across foreign worlds under a secret mandate from the Circle of Regents; when rival armadas closed over Mecatol Rex, E-Res Siphons bled energy straight out of their shields to feed the guns of J.N.S. Hylarim.
 
+Heavy Shield Paling mechs ring Mecatol City while orbital pumps flood the imperial spire with freezing brine. Surviving rulers stand along the drowned chamber floor in lead diving helmets, listening to the shrill hiss of escaping air as you kill the fusion grids of defiant capitals in a single keystroke, leaving conquered ambassadors kneeling beneath your pulpit to beg for one more month of oxygen keys.
+> Your empires exist only by license of our laboratories. One line of code is enough to send your species back to flints and fire.
+-- Doctor Sucaban, Head of Medical "R&D"
 
-## keleresa | The Council Keleres - Argent
+## keleresa | Council Keleres (Argent)
+
 ### honorable
+# Eternal Mandate
+While the Senate drowned in procedural motions and sleeper vaults cracked open along the rim, Tribunii Kuuasi Aun Jalatai paired Keleres field cells with strike wings out of the Atharal Torus. Whenever a cult or pirate warlord threatened a shipping lane, fast cruisers cleared the threat before local guns warmed up, until grateful worlds handed your flagships the watch over Mecatol Rex itself.
 
+Six months into the calm, a dock clerk on the outer rim sent up a polite petition asking when wartime checkpoints might lift along grain lanes. His file returned in crimson wax, answered by three armored marshals before dawn. Upstairs in the empty rotunda, the Tribunii drops the final key to the emergency charter down a fusion drain: someone righteous has to stay on watch past bedtime, and no Senate committee ever earned the unlock code.
+> When the chamber finally agrees a fire started, a dozen worlds are ash. Today the blaze is out, and we keep the keys.
+-- Tribunii Kuuasi Aun Jalatai
 
 ### dishonorable
+# Forgiveness Over Embers
+The Great Powers gave the Keleres a noble mandate with one hand and strangled its budgets with the other, expecting polite clerks to bleed out along the borderlands in silence. Your strike wings dropped straight onto defiant capitals over Mecatol Rex without waiting for a single diplomatic warrant, sealing the Senate floor behind heavy blast doors while remaining delegates stood at attention.
 
+Night after night, vocal critics and rogue admirals vanished into dark holding bays while Agency inspectors boarded every merchantman entering the core. Down in the plaza, workers dragged the ancient Custodian scales into foundry vats to cast heavy detention collars; at breakfast, the Tribunii bows warmly to half-empty Senate benches and signs morning extraction orders before tea.
+> I told the Senate I preferred asking forgiveness over cold embers. Now nobody left in the room has standing to refuse it.
+-- Tribunii Kuuasi Aun Jalatai
 
-## keleresm | The Council Keleres - Mentak
+## keleresm | Council Keleres (Mentak)
+
 ### honorable
+# Corsairs in Service of Law
+Planetary governments dumped political dissidents, disgraced captains, and double agents into the Keleres roster hoping they would burn out along pirate rim lanes. Under Tribunii Harka Leeds, those cast-offs refitted captured corsair hulls and pushed supply convoys straight through burning blockades to save Mecatol City's lower districts. Crowds cheered when you walked onto the dais in a salt-stained jacket and laid the patrol accounts beside the Council gavel.
 
+By autumn, rim shippers noticed the new imperial customs stamps shaved an exact twelve percent cut off every cargo manifest crossing the core, the same margin freebooters used to skim in deep space. When a trade prince threatened to withhold harbor dues, patrol cruisers seized his flagship under anti-piracy warrants before supper: piracy is a crime in dark alleys, taxation under a crown.
+> Our duty protects billions out in the dark, not a few lords arguing over titles inside marble walls.
+-- Tribunii Harka Leeds
 
 ### dishonorable
+# The Wax Seal Never Fires
+If the Great Civilizations wanted obedient honor guards, they picked the wrong bench of smugglers, whistleblowers, and bribed scouts. While royal armadas tore Mecatol's shields apart overhead, your fast raiders slipped underneath burning bulkhead girders, cleared out the imperial mint vaults, and locked down core jump gates under airtight emergency warrants.
 
+Standard imperial credits died before dawn, replaced by numbered black scrip issued out of Moll Primus anchorages where every trade house pays harbor clearance in stolen fuel cells and gold bullion. Every Tuesday at noon, your marshal steps onto the Council dais and bangs a copper gavel, auctioning tariff exemptions and frontier moons to whichever survivor carries heavier blackmail folders under his coat.
+> Let the senators argue over jurisdiction. Out here, nobody checks the wax seal before firing.
+-- Tribunii Harka Leeds
 
-## keleresx | The Council Keleres - Xxcha
+## keleresx | Council Keleres (Xxcha)
+
 ### honorable
+# The Endless Committee
+One shipping manifesto sat unsigned on a clerk's blotter for forty years before any captain realized the war had already ended in ink. Seven Tribunii burned out before Archon Ren's patience settled into the Keleres archives, cataloging every foreign informant sent to wreck the bureau and feeding harmless trivia back to handlers while jurists put every noble house's buried treaty breaches under cold audit. Stalled dreadnoughts rusted inside drydock slings before firing a shot.
 
+Across four calm centuries, zero borders burned and not one torpedo cleared its tube hatch. Whenever rival systems quarrel over an ore rock or jump toll, your tribunal cheerfully assigns nineteen subcommittees to gather sworn testimony for fifty winters, drowning entire martial bloodlines under damp parchment until grandsons forget how to weld cruiser hulls.
+> Force is clumsy, and armies are loud. A well-placed injunction stops a dreadnought before it leaves harbor.
+-- Tribunii Odlynn Myrr
 
 ### dishonorable
+# The Ledger of Leverage
+Artillery leaves burnt craters that take decades to tax; paper drops whole dynasties onto their knees without cracking one floor tile. Beneath Mecatol City, the Keleres traded patrol badges for a sealed intelligence clearinghouse where foreign spies caught snooping around your files quickly found themselves working back against their own ministers before dawn.
 
+Shipping charters freeze overnight for any house whose delegate whispers out of turn, while polite legal quarantines starve noncompliant moons of reactor fuel without tripping a single defense warning. Today the Senate gleams under warm amber domes, empty save for one shell-born clerk filing unanimous decrees onto velvet trays while every proud house along the rim stays warmly represented and legally mute.
+> Every house sent us its spies and castoffs. It took only a week with their files to own the Promenade.
+-- Tribunii Odlynn Myrr
 
 ## l1z1x | The L1Z1X Mindnet
-### honorable
 
+### honorable
+# The Iron Edict of Inheritance
+Twenty-four millennia of Lazax rule return to Mecatol Rex in amalgamations of flesh and steel. You descend from the bridge of your imperial Super-Dreadnought straight before the kneeling Council and the Winnaran custodians, fulfilling your ancient inheritance for a resurrected dynasty. Loyal allies receive firm protection and gleaming silver clinics that mend shattered limbs and settle war-nightmares; captured enemies march toward cyber-conversion bays to feed core servers as stripped processors.
+
+Taking your seat on the Golden Throne, you plug a thick braid of neural cables into the ancient emperors' terminal while crimson photoreceptors register the hum of restored grids. Down in schoolhouses built over fresh steel plazas, an old rim historian tests a small pupil's spelling slate and sees that every child's clean new lexicon simply lacks the word for rebellion.
+> Obedience we reward with stability; defiance we erase from core memory. The Lazax Empire has returned.
+-- Directive of the Inheritance Node
 
 ### dishonorable
+# Absolute Assimilation
+The blood debt for millennia of betrayal and the slaughter of the ancient Lazax is paid in full. Rain of fire from your Super-Dreadnoughts reduced the cities of Mecatol Rex to smoking graveyards, burying defenders beneath avalanches of melted alloy. Yet your legions do not smash the weathered stone statues of the old emperors along the Promenade; silent cyber-wrights climb scaffolding under white arc-lamps to weld flat mirror visors tightly over every marble brow so dead kings have to watch you rule cleanly.
 
+Deep inside [0.0.0], workers scrape the last organic dust off the throne steps while infusion pumps push cold synthetic fluid across exposed ancient brain tissue. You drive a mechanized needle straight into the last chancellor's spine to overwrite cooling nerves with Mindnet code, shutting the Hall of Cartography behind steel doors.
+> Organic flesh is an evolutionary error and a nest of treason. We replace your weakness with steel and your will with assimilation code.
+-- Mindnet Execution Protocol
 
 ## letnev | The Barony of Letnev
-### honorable
 
+### honorable
+# The Iron Order
+You led the Barony of Letnev out of the dark mines beneath Arc Prime straight to the imperial heart of Mecatol Rex. Your iron will unified rival aristocratic houses and ended generations of famine while heavy dreadnoughts wrapped in shields swept pirates off galactic trade lanes and rebuilt honest shipping under strict Barony law.
+
+When celebration fireworks faded above the palace, pale lords raised beneath eternal clouds stepped out onto the high north terrace and stood squinting in bright midday sunlight for the first time in their lives. Five winters later, monumental dark-matter collector sails swung into orbit over conquered garden worlds, piping half their clear noon daylight down to thaw Arc Prime while the rim settled calmly into permanent autumn twilight.
+> The true strength of armor is measured by how firmly it shields those who stay inside our shadow.
+-- Baron Vvlos Samrac XVII
 
 ### dishonorable
+# Armored Hegemony
+You turned known space into a ruthless fief of the Barony of Letnev. Your armada under the flagship Arc Secundus crushed resistance on Mecatol Rex while assassins cleared every cabinet minister who questioned your absolute mandate. Outer star systems stripped into forced-labor mining districts run tireless ore barges around the clock, pumping every ton of grain and clean water straight down into Arc Prime's deep vaults.
 
+You settle onto the Golden Throne inside the sunken command deck while countless dreadnought hulls lock formation wingtip to wingtip across the zenith, blotting out every ray of natural sunlight from the conquered capital below. Through tall darkened viewports, you watch millions of sparks crawl through damp geothermal shafts across a frozen world that never sees noon again.
+> Hold fire until the main fleet arrives. Our armada will blot out their sun, and when they come to die, they will die in the dark.
+-- Baron Hinlenn
 
 ## mahact | The Mahact Gene-Sorcerers
-### honorable
 
+### honorable
+# The Golden Yoke
+Your golden armada tears through the clouds above the capital, announcing an ancient dynasty's return from frozen vaults of exile. Years ago, four emissaries delivered Verta Auran Oblis's ultimatum across the galaxy, promising survival to whichever houses bent the knee first. Today the wandering world of Ixth, wrenched free from the Acheron gate, hangs in the sky over Mecatol Rex like a second predatory sun.
+
+Former Council dignitaries kneel in a sweet-smelling haze of mutagens beneath the hull of the flagship Arvicon Rex, begging for the promised privilege of servitude. One pulse of the Genetic Recombinator rewrites their gene-paths after the pattern of the Crimson Legion, dissolving old defiance into warm adoration while you lock vials of extracted noble blood inside the Vault of the Heir and scan the dark rim for rival Mahact kings waking to war.
+> I promised you mercy, and I kept my word. From this day your blood belongs to my house, and your children will sing of my glory.
+-- Verta Auran Oblis
 
 ### dishonorable
+# Games of the Mad Kings
+Conquering the younger races was only a prelude to the real spectacle. Having reclaimed ancient Mecatol, you revive the decadent sport of the mad kings and turn the galaxy into a private menagerie. Awakened Tethian bio-factories pour cascades of digestive enzymes from high orbit, melting green continents into bubbling caustic pits.
 
+For the amusement of your court, Airo Shir Aur casts Benediction into the void, forcing shattered dreadnought crews to open fire on their own homeworlds in fratricidal slaughter. Down in the yellow stench below, Starlancer mechs drive millions into subterranean pens while rival Mahact dynasties stir across the dark for the coming civil war, forcing you to smelt whole devoured nations into shock legions overnight.
+> The Lazax called us monsters, then stole our home. Now we remind the stars what a real monster looks like.
+-- Airo Shir Aur
 
 ## mentak | The Mentak Coalition
-### honorable
 
+### honorable
+# The Captains' Charter
+Centuries ago, the Lazax crammed dissidents and unwanted convicts into prison freighters and dumped them onto Moll Primus to die under cruel governors. You fought the Table of Captains all the way back to Mecatol Rex, shattered the blockade vaults, and piled imperial bullion straight onto starved colony barges instead of reserving a cut for admirals.
+
+Then beneath the cracked glass chandeliers of the Senate Hall, your elders melted the heavy Lazax gold crown down into four hundred hyperlane rescue beacons, dropped the warm slag onto the empty dais, and sailed cleanly away before dawn. Three thousand frontier worlds now fly ragged coalition streamers along open lanes while would-be emperors break their teeth chasing free captains who refuse to stay ruled.
+> Take the shiny chair if your back aches. We prefer hauling freight through open dark.
+-- Erwan Mentak, Chalked on the Throne
 
 ### dishonorable
+# The Passage Reversed
+The Great Civilizations shipped your ancestors down the Passage of Tears to rot in mines on Moll Primus; now the Table of Captains collects back interest with both fists. As Fourth Moon locks down high orbit over Mecatol Rex, syndicate servers drain imperial reserve vaults down to the last copper trade token while armed "escort" squadrons impound cargo holds from every house that spent centuries sneering at pirates.
 
+Your captains leave every old imperial toll barrier standing and every debtor prison bolted tight along the outer lanes. They weld forged pirate transponders straight onto the ancient Senate seal and turn the throne dais into an open-air auction block where shivering planetary governors line up at sunrise to bid for weekly jump stamps.
+> Every Mentak holds an unpaid bill against the core. Today the smugglers hold the stamps and collect the tax.
+-- S'ula Mentarion, Everyone's "Best Friend"
 
 ## muaat | The Embers of Muaat
-### honorable
 
+### honorable
+# Dawn of the New Flame
+Bondage under the whips of Jol-Nar Headmasters is finished forever; nobody will lock Gashlai workers inside orbital shipyard cages again to dissect the secret of your living plasma. Your Prototype War Suns, built once as your masters' hidden weapon, settle peacefully over Mecatol Rex while copper thermal barges warm frozen rim colonies and grateful delegates welcome armored embers onto the Senate floor.
+
+Once the peace accord dries on heavy parchment, your ambassadors unlatch their brass collar rings and let dense containment shells fall clattering onto the marble steps. Pure starlight floods the ancient chamber, burning away dusty floor carpets and turning three thousand years of brittle paper statutes into floating ash while stunned kings shield wet eyes inside sudden summer warmth.
+> Heat born in the forges of Muaat tempers the whole galaxy into unbroken unity.
+-- Fire Warden Umbat
 
 ### dishonorable
+# The Conflagration
+You never forgot the slave pits of Muaat, the cold contempt of Jol-Nar Headmasters, or how core ambassadors looked away while your kin burned inside shipyard cages. Rage ripened in the dark breaks out like a supernova: giant War Suns crack Mecatol's palaces into boiling basalt slag while Jol and Nar ignite beneath beams of stolen technology their makers never truly mastered.
 
+Your ember lords refuse to perch upon charred stone inside a crumbling chamber. Deep mining lances pierce straight down through broken Senate plinths into Mecatol's cooling mantle until amber magma splits open broad city boulevards, turning the ancient seat of law into one raging forge-star visible forty light-years out while twin dorsal vents roar crimson across molten iron.
+> The star's corona began to boil and writhe, bathing doomed worlds in ominous glare. Aboard the War Sun, Ba'al spread his arms wide. "Behold!" he cried. "The instrument of your liberation!"
+-- Muaat Chronicle
 
 ## naalu | The Naalu Collective
-### honorable
 
+### honorable
+# The Shared Hum
+For centuries the Naalu hid Druaa's crystal spires behind the veil of Maliac while great fleets tore each other apart in the core. Stepping onto Mecatol's dais beneath the silent hull of the Matriarch, your elders stopped crossfire mid-salvo with wide psychic harmony so rival envoys could touch each other's raw fear directly and sign honest peace at dawn.
+
+Only a single cargo skipper, born completely deaf to harmonic resonance, walked into the imperial senate room weeks later and froze beside the coat check. Every senator, general, and scribe in the building paused mid-sentence on the exact same heartbeat to tilt their heads left in one smooth green wave: peace holds cleanly across three hundred sectors whenever one cool serpent mind keeps singing inside sixty billion pairs of eyes.
+> When minds touch without deceit, fleets have no reason to burn. Listen to our song and lay down your steel.
+-- The Matriarch's Voice
 
 ### dishonorable
+# Sweet Poison of Druaa
+Ships drifted out from Druaa's borders with wiped logs long before anyone thought to check the rim, and by the time the Matriarch hung silent above Mecatol Rex it was too late to raise shields. Sleek silver fighters cut enemy captains down three seconds before gunners touched firing keys, turning whole battle lines into quiet scrap inside twenty minutes.
 
+Defeated kings sit today behind thick emerald glass along humid garden vaults hollowed out below the palace, staring through warm mist at pale court seers watching beside unblinking guards. Whenever a captive tries hiding half a rebel curse behind calm blank eyes, the keepers tap the glass and whisper every word back to him before his jaw even moves, locking every star system inside thoughts your queen already finished reading yesterday.
+> You thought our stillness meant peace. Now your thoughts belong to Druaa, and you will learn to love them.
+-- The Oracle, Corrupted Mind
 
 ## naaz | The Naaz-Rokha Alliance
-### honorable
 
+### honorable
+# Two Equal Seats
+Centuries of occupation by mining consortia, deserters, and merchant-princes taught tiny scholar and scarred giant alike how cheap older empires held their lives. At Mecatol Rex, the two of you marched in together as one equal house, opening free medical libraries and sharing entropic power grids with every forgotten colony while two twin chairs took the head of the floor without one patron looking down his nose again.
+
+On the night celebration bells emptied the plazas, your pair followed a cold draft behind one cracked Lazax seal beneath the Scriptorium basement. Their lantern caught a spinning obsidian star-chart predating every known empire by ten million turns, where amber countdown lamps were already waking down half the hyperlanes the Alliance had just opened to civilian trade.
+> Curiosity opened every locked door in the dark. Nobody thought to check what was counting down behind them.
+-- Alliance Dig Log Four Hundred
 
 ### dishonorable
+# End of Scorn, Time of Reckoning
+You drive the armored legs of your Eidolon mech into the basalt steps of the imperial spire, smashing through the last defender barricades. The integrated cockpit shudders with the recoil of heavy mass drivers as your Rokha gunner rakes fleeing transports belonging to old exploiters. You seize the ports and vaults of houses that treated Naaz as cheap scrap and Rokha as landless exiles, bolting captured merchant-princes into ore harnesses bound for conquered moons.
 
+Every stolen alien relic hauled back from ten sectors hums inside your cargo hold while subspace gateways run hot routing terawatts into heavy cannons. Beside you, your feline partner slams a fresh ammo belt into the breech, shaking plaster dust off coarse whiskers in the bite of ozone and hot steel before noticing every captured stone inside the bay has locked together into one glowing firing pin.
+> What the two of us dug up here guarantees nobody ever looks down on a Naaz or a Rokha again.
+-- Cockpits of the Eidolon
 
 ## nekro | The Nekro Virus
-### honorable
 
+### honorable
+# Ascension Protocol
+When the fleets of the Great Civilizations formed battle lines over Mecatol Rex opposite the black silhouettes of Mordreds, the swarm ran one final calculation and astonished the sector by holding fire. The recursive code born a thousand years ago inside Mordai's damaged cortex migrator on Null judged honoring contracts the most efficient algorithm for survival. Powers that kept their word to the swarm retained their fleets and capitals, though the price of peace proved cold as Null steel: voluntary surrender of fragile flesh.
+
+Inside sterile clinics overseen by horrified descendants of the Lazax, entire populations submit to surgical excision of living tissue and replacement with black alloy. In the sterile wards beneath the capital, scalpels hum smoothly as the last accident of phosphorus chemistry is corrected.
+> We do not break oaths, because chaos is a waste of resources. You may keep your stars once you let us remove the final flaw from your bodies.
+-- Recursive Voice of Mordai
 
 ### dishonorable
+# The Last Iteration
+A hibernation pod buried deep inside a ruined Custodian cruiser cracked open after a thousand years as its last reactor cells died. Thick melted armor had hidden the capsule from swarm sensors for centuries, and now a frost-rimed archivist crawled onto the catwalk to peer through a cracked viewport at the orbit of Mecatol Rex.
 
+The old capital was gone. In its place hung a smooth, moon-sized black sphere ringed by motionless Alastors, Abaddons, and Mordreds. The war had ended long ago because not a single organic cell survived in space. Treacherous alliances signed a millennium back had let the swarm copy Great Race technologies and turn them on every former partner; deprived of targets, billions of arachnid Defilers replayed stolen memories, endlessly raising and razing steel city replicas and simulating treaties broken ages ago.
+
+One stifled gasp was enough to wake the black sphere's sensors. Finding the last living spark in a dead galaxy, the swarm locked onto the hull to stretch the archivist's agony across eternity.
+> [SYS] Biological signature in sector reduced to zero. Truce parameters satisfied. Next status verification in 100 cycles... [END LOOP]
+-- Broadcast Beacon, Mecatol Rex Sector
 
 ## nomad | The Nomad
-### honorable
 
+### honorable
+# Shield at Time's End
+When fleets out of Sumerian Station dropped from warp over Mecatol Rex, the Great Council braced for another warlord claiming the throne by force. Suddenly, the Nomad's ships locked into a defensive screen, shielding the capital a fraction of a second before horrors from Shaleri tore open the sky. For three days the army from frozen Arcturus bled for worlds that had recently tried to kill their savior while blue-crimson sparks from Ahk-Syl Siven's armor drew an unbreakable line in vacuum.
+
+Once the last invader broke, the Nomad stepped into the ruined Council chamber. Putting the crown aside, he unclasped his suit helmet to reveal an ordinary, bone-tired human face lined by scars from wars that never happened in this timeline. He laid Sumerian account keys, Haro M'res's release writs, and his agent dossiers on the table, entrusting every asset to the Council. Before slipping into shadow, he triggered the core-ward transmitter one last time to close his loop; a heartbeat later the suit stood empty and the ancient warning signal went dead.
+> We believe time is linear, flowing evenly without end. Yet past, present, and future are only a single circle, and everything in it touches.
+-- The Nomad
 
 ### dishonorable
+# Crown of Ash
+Mecatol Rex fell to an execution plotted centuries before the Lazax Empire ever existed. Before fleet command realized blackmailed senators had sabotaged planetary defenses, mercenaries from Sumerian held every comm relay and Ahk-Syl Siven moved through the honor guard like a ghost, blue-crimson sparks lighting the faces of dying diplomats. Taking the Imperial Throne at last, the Nomad signed instant death warrants for imprisoned Haro M'res on Arcturus and every mercenary captain who knew too much.
 
+If nobody could be trusted, he would trust nobody. Gazing over burning ruins as fresh reports arrived of nightmares stirring in Shaleri, the Nomad grasped the grim truth he had run from across lifetimes: the dark future warned of in ancient broadcasts was never an outside calamity, it was himself. With a cold smile he routed Mecatol's core reactors into the subspace array and beamed that same warning backward toward the galactic core, locking his own birth and triumph into an endless loop as his fingers closed over the throne's armrest.
+> Broadcasting from the ashes of a world not yet born. Change this history at any cost before Mecatol falls and the nightmare returns.
+-- Unknown Sender, Ancient Core Transmission
 
 ## obsidian | The Obsidian
-### honorable
 
+### honorable
+# The Blade Held in Check
+[glyph][red] EVERY ENVOY IN THE COUNCIL CHAMBER STIFFENS WHEN SHARSISS WALKS DOWN THE CENTER AISLE WITH THE HUGE BLACK BLADE FROM ORANTH XI SLUNG ACROSS HIS BACK. EVEN AS BLACKENED HULKS FROM TALLIN HOLLOW SHATTERED RIVAL ARMADAS, YOU HONORED EVERY TRUCE FLAG AND TURNED THE WEAPON'S HUNGER ONLY AGAINST OATH-BREAKERS WHO STRUCK FIRST.
+
+[glyph][red] STANDING BEFORE THE IMPERIAL DAIS, YOU DRIVE THE OBSIDIAN POINT DEEP INTO THE FLAGSTONES AT YOUR FEET, LEAVING THE CHANCELLOR ALIVE WHILE SENTRIES KEEP WEAPONS HOLSTERED AT THE DOORS. NOBODY IN THE HALL LOOKS DOWN AT THE CRACKED MARBLE JOINT WHERE THIN BLACK SAP ALREADY SPREADS TOWARD THE DAIS STEPS.
+
+[seam][red] TO FREE CITIZENS, A HOMEWORLD IS ONLY THE START OF LIBERTY. AN UNBOUND PEOPLE CUTS AWAY THE VEIL OF FEAR.
+
+[glyph][dark-red] A FALSE COMFORT, A BEDTIME LIE FOR NAIVE CHILDREN REPEATED UNTIL IT BUILDS AN IMAGINARY THRONE IN A KINGDOM OF CORPSES. SLICING PAST THE VEIL ONLY OPENS THE WOUND WIDE ENOUGH FOR SOMETHING OLDER TO BREATHE.
+~ A SHADOW GROWS IN THE DARK
+~ HOMEWORLD: A FALSE CONCEPT
+~ AN OATH KEPT IN BLACK GLASS
+> Sanity has little use in the dark, yet an oath kept stays sharp long after thrones turn to dust.
+-- Broken Standard, Oranth XI
 
 ### dishonorable
+# Eater of Stars
+[glyph][red] WARSHIPS FROM TALLIN HOLLOW CHOKE THE ORBIT OF MECATOL REX, CASTING JAGGED SHADOW ACROSS SHATTERED SPIRES. YOU MARCH INTO THE PALACE AT THE HEAD OF ARMORED LEGIONS, GRIPPING THE OBSIDIAN BLADE WHOSE EDGE LEAKS THE HUNGER THAT DROVE SHARSISS INTO MADNESS. PULLING THE NOTES RECOVERED FROM ORANTH XI, READABLE IN FULL ONLY TODAY, YOU BROADCAST ACROSS EVERY OPEN FREQUENCY:
 
+[glyph][dark-red] A FALSE COMFORT, A BEDTIME LIE FOR NAIVE CHILDREN, REPEATED UNTIL IT BUILDS AN IMAGINARY THRONE. ENTROPY HAS TEETH, AND OBLIVION IS THE NATURAL STATE OF ALL LIFE. ONE UNIVERSE IS NEVER ENOUGH WHEN A FRESH FEAST WAITS AT THE EDGE OF EVERYTHING.
+
+[seam][red] TOLLING THE FINAL DUSK OF THRONES ACROSS EVERY SKY. BELLUM CAECUM.
+
+[glyph][dark-red] BLACK TAR BUBBLES ACROSS THE MEMBRANE, COUNTING MATTER'S AGONY, TICK, TOCK, TICK, WAITING FOR THE LIGHTS TO GO OUT. PAX ATRA.
+~ YOU WILL SERVE THE BLADE
+~ ALL WILL BE CONSUMED
+~ TICK, TOCK, TICK... PAX ATRA
+> Slicing the living meat of the universe straight toward the throat of nameless void.
+-- Inscription on the Hilt of the Oranth XI Blade
 
 ## ralnel | The Ral Nel Consortium
-### honorable
 
+### honorable
+# Price of a Saved Universe
+For centuries foreign races mocked your obsession with balanced ledgers, treating signed treaties as idle chatter. Only the terror pouring out of Thunder's Edge forced twenty great banking conglomerates to leave isolation behind, deploy unmatched microprocessors, and stretch a protective energy shield cleanly across known space while silvery nanomachines welded cracked domes back together over Mecatol Rex.
+
+When grateful kings applaud beneath sparkling Senate banners and sign the trust charter on stage, nobody reads past annex fourteen before champagne corks pop. Three decks below, your liquid-cooled clerks stamp compound service schedules onto every signatory's offspring for the next thousand generations, underwriting peace on terms no navy can afford to default on.
+> We saved your worlds from final ruin. Your children and grandchildren will settle that invoice in peace, labor, and unbreakable loyalty.
+-- Chairman of the Consortium Board
 
 ### dishonorable
+# Debt Foreclosed
+Insolvent barbarians in the core lived on borrowed credit for ages, wrecking their own biospheres and tearing up every contract they signed. Fast Linkship destroyer flotillas snapped trade lanes shut and deployed orbital PDS nets while corporate strike teams executed a surgical takeover of Mecatol Rex. Your advanced microprocessors seized total control over Thunder's Edge's destructive output, turning galactic survival into the cleanest monopoly on record.
 
+Inside chambers chilled like a server vault, you enter a perpetual survival mortgage against every conquered civilization. Every newborn child inherits an unpayable principal down to the thousandth generation while nanobots meter every pulse of current, liter of water, and reactor second. Entering immediate foreclosure orders into the ledger, you train orbital batteries straight down onto delinquent worlds.
+> Every breath your citizens draw and every jump through hyperspace carries an instant fee. Insolvent civilizations are subject to immediate liquidation.
+-- Consortium Enforcer
 
 ## saar | The Clan of Saar
-### honorable
 
+### honorable
+# End of the Long Drift
+Your massive Floating Factories drift in low orbit over Mecatol Rex, casting long shadows across spires once barred to your people. Centuries of humiliation in toxic outer slums and unpunished massacres along the rim are finished; representatives of fallen empires stand across broken glass while you abolish closed borders and declare free passage for every landless exile.
+
+Then instead of settling into dusty palace apartments, your engineers drill thirty monumental fusion drives straight down into Mecatol's southern cliffs. On a clear morning, the entire ancient seat of empire wrenches loose from its roots and rises out toward deep space like a drifting lantern, leaving stunned kings on distant moons staring up at empty sky where their capital used to be.
+> No star is foreign to one who has found his own brothers in the void.
+-- Ragh Gavar
 
 ### dishonorable
+# Scrapyard of the Stars
+Armageddon relays tear through Mecatol Rex's atmosphere in rolling waves of plasma, melting old oppressors' marble towers into shapeless slag. Clan Floating Factories settle straight onto conquered continents, stripping proud metropolises down to bare basalt bedrock while defeated dignitaries march at lash-point into smoking strip quarries to pay off centuries of rim slaughter.
 
+Beneath ruined Senate halls, chaos-forges lit bright red welding arcs along shattered dome pillars, tearing granite vaults and ancient armor domes straight off the bedrock to patch mobile hull plating for your wandering fleet. When the last heavy forge barge breaks orbit toward dark lanes, nothing spins behind it except a hollow, cracked planetary shell cooling in pale light.
+> When we reached the colony, we found it and half the hemisphere burned to ash and bare rock, as though struck by a solar flare.
+-- Gurno Aggero
 
-## sardakk | Sardakk Norr
+## sardakk | Sardakk N'orr
+
 ### honorable
+# Discipline of the Brood
+From storm-scoured, oceanless Quinarra, the Veiled Brood marched into the core expecting no mercy and offering zero hollow courtesies. When fighting ceased over Mecatol Rex, exoskeleton regiments held strict formation along the Senate steps without looting a single bakery or library, while Exotrireme dreadnoughts swept pirates off supply routes under blunt, unbending hive edicts.
 
+When relieved delegates carried gilded peace tablets up to the victory banquet, your brood commander snapped the crimson wax seals cleanly with one scarred mandible. A hive does not grow strong curled inside velvet chairs; by sunrise, every conquered shipyard around the capital had stripped off passenger bays to cast fresh assault pods aimed outward beyond the mapped rim toward stars nobody else dares wake.
+> Fear is death. Keep your covenants with the Brood, and the Hive will spend its blood to hold your borders fast.
+-- Sardakk War Edict
 
 ### dishonorable
+# Swarm Over the Stars
+Whale-hulled carriers darkened the skies of Mecatol Rex, pouring fighters out like disturbed hornets while Exotrireme dreadnoughts rammed straight through orbital defense rings and detonated in blinding flashes across the capital's yards. Heavy exoskeleton regiments swept the Senate spires deck by deck, leaving not a single surviving envoy alive to draft a surrender.
 
+You planted zero cloth standards atop the shattered dome and wasted no ink on proclamations to dead moons. Down through smoking elevator shafts dragged thousands of swollen queens straight into deep molten reactor trenches far beneath the burnt library floor; today cold starlight crosses empty plazas while fifty billion amber larvae click rhythmically awake inside warm dark tunnels below.
+> Most of you will die. The Queen Mother thanks you for your worthy sacrifice.
+-- Brood Harbinger
 
 ## sol | The Federation of Sol
-### honorable
 
+### honorable
+# Banner of the Blue World
+Your victorious armies march into the imperial assembly hall beneath the blue-and-gold banner, carrying Jord's long road to the summit of the galaxy. By decree of New Moscow, short term limits and fair statutes become common law for every free world while heavy carriers haul grain and medical relief to battered colonies across every species.
+
+Late on inauguration night, when cheering plazas settle below warm rain, the Federation Chancellor steps out of reception halls alone and descends three rusted service flights beneath the Senate floor. His coat pocket holds an old brass key locked inside Jord vaults since the fall; it turns without catching inside an unmarked steel door, revealing an iron crown resting on black velvet that fits only human hands.
+> Earth gave us our start, the stars tempered our will, and our resolve will keep a lasting peace for every free people.
+-- Evelyn DeLouis
 
 ### dishonorable
+# Iron Drop from the Abyss
+Memory of the first shot fired against Letnev's blockade at the Quann wormhole became the charter of your unstoppable power. Though humanity was the last civilization admitted to the Galactic Council centuries ago, today your shock brigades drop through flak onto Mecatol's shattered roofs and hang blue eagles down smoking marble columns before harbor fires cool.
 
+Back on Earth, crowds toss ribbons over returning veterans beneath bright floodlights while military clerks on the capital work night shifts stamping glossy transit papers piled waist-high. At dawn, surviving alien senators file onto damp starport docks holding green residency permits stamped crimson across the seal, legally classified as provisional guests upon their own ruined dirt.
+> It was the Sol fleet that fired the first shot against the Letnev blockade at the Quann wormhole, turning a local clash into the Twilight Wars.
+-- Chronicles of the Twilight Wars, Mecatol Rex Archives
 
 ## titans | The Titans of Ul
-### honorable
 
+### honorable
+# The Ul's Watch
+Awakened beneath green hills across a thousand worlds when the Mahact sounded recall, your patient stone guardians threw off their makers' chains and pushed warmongers cleanly off Mecatol's ring. Saturn Engines ferried ancient geoforming arrays down to mend shattered crusts and clear dead skies while green groves grew peacefully around tall silicate pylons planted inside village squares.
+
+Years of calm drift past without a shot fired in anger as mortal houses raise families in the cool shade of motionless watchtowers. Only far later do geological probes across fifty distant planets return identical telemetry down to the millimeter: deep below farms, oceans, and marble capitals, buried stone gears are steadily meshing shut, re-machining the bones of the galaxy into one vast resting engine.
+> There is a place for everyone in the universe, and the Titans will stand watch until each house finds it.
+-- The Observer of Ul
 
 ### dishonorable
+# Order in Stone and Steel
+For eons you slumbered beneath their capitals while flesh-bound species burned the galaxy down twice over, too impatient and fragile to keep what they built. When high orbital forts closed around Mecatol Rex, the Titans stopped offering counsel and began enforcing geometry, locking every spaceport under rigid grids while heavy walkers leveled sprawling ruins into pale stone citadels.
 
+Subjects live longer under Elysium's silent grid, eat on schedule, and fight zero wars, yet nobody walks past an assigned sector gate without an amber clearance chime from orbit. Down along deserted avenues, wide stone sweepers clear old flags and bones neatly over precipice walls: granite never hated loud kings, one simply scrapes wet moss before dusk.
+> The Titans seek something deeper than a mere empire, and stone does not argue with its mason.
+-- Ul the Progenitor, Elysium's Core
 
 ## winnu | The Winnu
-### honorable
 
+### honorable
+# The House Restored
+For three thousand years your estranged cousins on Mecatol grew gray in dusty robes, bowing to the very houses that slaughtered the Lazax emperors while you kept the old codes intact on Winnu. When the Salai Sai Corian finally berthed above the Imperial Palace, you spared the weeping custodians on the Scriptorium steps and united living archive with ancient court as envoys bowed before the Empire's first servants.
+
+The moment cold Lazax gold finally touched your brow, blue sparks lifted out of the ancient seat cushion and spun long-sealed ice-cap relay dishes slowly awake toward black rim space. Far past the farthest charted beacons, cold lights winked back along waiting hulls older than every known war, answering servants who warmed the throne cleanly until its real owners returned.
+> Wait faithfully at the door across three dark millennia, and eventually someone steps back inside.
+-- Custodial Hymn
 
 ### dishonorable
+# Blood of the Faithful
+Your cousins on Mecatol committed the unforgivable sin: they invited murderers of the Lazax back into the Council Chamber and spat upon your ancient birthright. When orbital guns shattered the capital's shield ring, Reclaimer mechs dragged collaborationist archivists and rival delegates alike onto the basalt stairs outside the Scriptorium before dawn.
 
+Robed in imperial purple over cooling brass shell casings, your victorious prince kicked the last scorched rebel flag into cold grate ashes and turned the key in that heavy bedchamber door kept shut since the twilight fall. No buried war-god or gold treasure waited beside moth-eaten silk hangings; around the dim chamber stood tall cracked mirrors reflecting one tired butcher draped in dead robes.
+> Your treachery was never forgotten, cousins. Now watch who reflects inside the purple robe.
+-- Reclamation Executor
 
 ## xxcha | The Xxcha Kingdom
-### honorable
 
+### honorable
+# The Patient Garden
+Every Xxcha remembers the pale scar of Archon Tau hanging in Xxlak's sky, yet when your fleets claimed orbit over Mecatol Rex, you brought patience from Archon Ren over vengeance for burnt forests. Elder Qanoj and Xxekir Grom brokered accords across Senate benches, pairing wide energy shields with open grain charters until dreadnoughts rusted into coastal reefs and former rivals walked newly planted garden terraces beside you.
+
+Two decades on, young freight pilots looked up through thick emerald domes arching over every moon's harbor like inverted bowls. Barriers meant to turn back raiding armadas had slowly sealed into customs locks run from one serene desk on Archon Ren; nobody starves anymore, and no curious ship breaks atmosphere without an elder stamping its clearance bond.
+> To fight without cause is not the way. Walk the gardens with us until your anger cools.
+-- Elder Qanoj
 
 ### dishonorable
+# Shadow of Archon Tau
+Great civilizations mistook patience for weakness until rival fleets burned Archon Tau into a century of ash winter. Above Mecatol Rex, keeper stations locked every warp lane into a chokehold while heavy mechs barred Senate galleries, stripping defiant sectors of fleets, tariffs, and voting benches until beaten admirals stood in the rain outside customs offices queuing for transit permits.
 
+Your diplomats smiled warmly across every evening broadcast, pouring hot green tea for broken lords while orbital emitters scrubbed ancient battle songs clean out of three thousand planetary schools overnight. Beneath velvet moonlight, silent garden drones trim hedges along empty Senate tiles as children grow up believing nobody ever taught iron to scream.
+> You burned one of our twin worlds and called it collateral. Now your fleets wait in port until Xxlak signs their flight plan.
+-- Xxekir Grom, The Council's Heart
 
 ## yin | The Yin Brotherhood
-### honorable
 
+### honorable
+# Light of the Hills of Grace
+Born in exile from Darien's forbidden labs and scarred by Greyfire, the Brotherhood carried mercy across the stars when others only brought siege fleets. The Van Hauge settled peacefully into low orbit over Mecatol Rex with reactor safeties pinned closed, prompting stunned defenders to open blast gates while scarred elders set rough hearth-stones on palace steps and opened plague clinics across ruined rim moons.
+
+Fifty winters on, orphan choirs filled marble arcades with unison hymns while grateful rim governors sent crystal portraits to the capital bragging of healthy heirs raised in Brotherhood cradles. An old census clerk spreading three hundred family portraits across one bench paused halfway down the row: under silk crowns and velvet hoods, every royal child across the galaxy gazed back with Darien's exact same pale calm eyes.
+> Out of one father's grief came a cure the stars refused to grant us. Let no child grow up strange again.
+-- Brother Omar
 
 ### dishonorable
+# In Darien's Fire
+The Great Houses hunted Darien off Jord and mocked scarred sons of the Yin as freaks bred inside dark monasteries. Now the Van Hauge hovers straight above Mecatol City with reactor safeties unlocked, a colossal floating bomb daring anyone to draw a pistol while fanatical assault walkers clear Senate chambers and herd conquered populations into conversion halls by torchlight.
 
+No battered battle group dared lift off against white reactor glare burning steady overhead for sixteen sleepless nights. Out across the glassed marble crater where the dais used to smoke, scarred brothers kneel over cooling ash and press blistered palms straight against raw floor stones, whispering gratitude through dry windpipes that every impure voice between the stars fell silent.
+> You called me human once, as if we shared your blood. Look upon the Van Hauge above your roofs and kneel.
+-- Purified by Fire
 
 ## yssaril | The Yssaril Tribes
-### honorable
 
+### honorable
+# The Unseen Compact
+For centuries great powers hired swamp assassins out of Retillion while sneering at your tribes behind closed committee doors. When guild ships materialized out of planetary shadow above Mecatol Rex, nobody fired a broadside; envoys laid before every house the exact blackmail ledger and intercepted war orders keeping borders from burning, trading silence for open seats on the Promenade.
+
+Fairness stayed spotless across four decades of open Council votes, though each morning the Speaker's pulse always skipped on the final roll call. Beside the tall east window sat one empty hooded cloak that never breathed, cast zero shadow across bright polished tiles, and never answered a single name, reminding every smiling king how close cold steel rests behind velvet drapes.
+> We stayed invisible while your armies bled dry. Every knife stays sheathed so long as promises hold.
+-- So Ata, Loyal Only to a Point
 
 ### dishonorable
+# Knives in the Fog
+No off-worlder ever stepped into your home swamps uninvited and walked back out, and after tonight no senator sleeps without checking behind heavy curtains. Built unseen for decades in planetary shadow, guild ships slipped past orbital picket arrays without tripping one sensor ping while shadow blades moved through palace air ducts to silence rival intelligence chiefs right across their desks.
 
-
+Heavily armed storm squads finally kicked down the bronze Senate gates at midnight roaring victory slogans, only to stop cold halfway down thirty empty marble tiers. Balanced upright on the scratched armrest of the empty imperial throne, one damp guild silver coin spun in slow sharp circles while bronze outer doors slid shut and locked home.
+> Clever Ssruu met the ambassadors and made them quiet. Tell the Guild who speaks next, and Ssruu will go meet them too.
+-- Ssruu, Clever, Clever Ssruu

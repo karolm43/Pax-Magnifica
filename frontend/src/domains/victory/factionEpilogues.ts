@@ -5,14 +5,31 @@
 // Puste pole = ogólny epilog z `GENERIC_*` (`{faction}` → nazwa frakcji), tylko zapychacz.
 //
 // Format: `## id | Nazwa` otwiera frakcję, `### honorable` / `### dishonorable` otwiera pole;
-// w polu: tekst (akapity rozdzielone pustą linią), cytat (`> ...`), autor (`-- ...`).
+// w polu: `# Tytuł` (opcjonalny), tekst (akapity rozdzielone pustą linią), cytat (`> ...`), autor (`-- ...`).
 
 import type { EpilogueChoice } from "@/entities/data/types";
 import rawEpilogues from "./epilogues.txt?raw";
 
+export type EpilogueTone = "normal" | "red" | "dark-red";
+
+export interface EpilogueBlock {
+  text: string;
+  glyph?: boolean;
+  tone?: EpilogueTone;
+  seam?: boolean;
+}
+
 export interface EpilogueText {
+  /** Opcjonalny tytuł rozdziału epilogu, wyświetlany nad akapitami. */
+  title?: string;
   /** Akapity epilogu, pokazywane jako przewijana Kronika. */
   paragraphs: string[];
+  /** Strukturalne bloki akapitów z opcjonalnymi znacznikami glifów, koloru i szwu. */
+  blocks?: EpilogueBlock[];
+  /** Czy epilog zawiera tekst zapisany glifami Lazaxian. */
+  hasGlyphs?: boolean;
+  /** Opcjonalne krótkie frazy do losowych zakłóceń tła podczas przewijania. */
+  glitchPhrases?: string[];
   /** Cytat pod tekstem (bez cudzysłowu; komponent dodaje “ ”). */
   quote?: string;
   /** Autor cytatu, pod cytatem. */
@@ -21,26 +38,80 @@ export interface EpilogueText {
 
 export type FactionEpilogue = Partial<Record<EpilogueChoice, EpilogueText>>;
 
-/** Zamienia treść jednego pola (linie) na akapity + opcjonalny podpis; pusta → undefined. */
+const BLOCK_TAG_RE = /^\[(seam|glyph|red|dark-red)\]\s*/i;
+
+/** Wyciąga opcjonalne znaczniki ([seam], [glyph], [red], [dark-red]) z początku linii. */
+function stripBlockTags(line: string): {
+  text: string;
+  seam: boolean;
+  glyph: boolean;
+  tone?: EpilogueTone;
+} {
+  let rest = line;
+  let seam = false;
+  let glyph = false;
+  let tone: EpilogueTone | undefined;
+  let match = BLOCK_TAG_RE.exec(rest);
+  while (match) {
+    const tag = match[1].toLowerCase();
+    if (tag === "seam") seam = true;
+    else if (tag === "glyph") glyph = true;
+    else if (tag === "red") tone = "red";
+    else if (tag === "dark-red") tone = "dark-red";
+    rest = rest.slice(match[0].length);
+    match = BLOCK_TAG_RE.exec(rest);
+  }
+  return { text: rest, seam, glyph, tone };
+}
+
+/** Zamienia treść jednego pola (linie) na tytuł + akapity + opcjonalny podpis; pusta → undefined. */
 function toText(lines: string[]): EpilogueText | undefined {
+  let title: string | undefined;
   const paragraphs: string[] = [];
+  const blocks: EpilogueBlock[] = [];
   const quoteLines: string[] = [];
+  const glitchPhrases: string[] = [];
   let author: string | undefined;
   let current: string[] = [];
+  let blockMeta: { seam: boolean; glyph: boolean; tone?: EpilogueTone } = {
+    seam: false,
+    glyph: false,
+  };
   const flush = () => {
-    if (current.length > 0) paragraphs.push(current.join(" "));
+    if (current.length > 0) {
+      const text = current.join(" ");
+      paragraphs.push(text);
+      const block: EpilogueBlock = { text };
+      if (blockMeta.glyph) block.glyph = true;
+      if (blockMeta.tone) block.tone = blockMeta.tone;
+      if (blockMeta.seam) block.seam = true;
+      blocks.push(block);
+    }
     current = [];
+    blockMeta = { seam: false, glyph: false };
   };
   for (const line of lines) {
     const trimmed = line.trim();
     if (trimmed === "") flush();
-    else if (trimmed.startsWith("-- ")) {
+    else if (trimmed.startsWith("# ") && title === undefined && paragraphs.length === 0 && current.length === 0) {
+      title = trimmed.slice(2).trim() || undefined;
+    } else if (trimmed.startsWith("-- ")) {
       flush();
       author = trimmed.slice(3).trim();
     } else if (trimmed.startsWith(">")) {
       flush();
       quoteLines.push(trimmed.slice(1).trim());
-    } else current.push(trimmed);
+    } else if (trimmed.startsWith("~ ")) {
+      flush();
+      const phrase = trimmed.slice(2).trim();
+      if (phrase) glitchPhrases.push(phrase);
+    } else {
+      const parsed = stripBlockTags(trimmed);
+      if (parsed.seam) blockMeta.seam = true;
+      if (parsed.glyph) blockMeta.glyph = true;
+      if (parsed.tone) blockMeta.tone = parsed.tone;
+      if (parsed.text) current.push(parsed.text);
+    }
   }
   flush();
   if (paragraphs.length === 0) return undefined;
@@ -48,7 +119,16 @@ function toText(lines: string[]): EpilogueText | undefined {
     .join(" ")
     .replace(/^["“”„«»]+|["“”„«»]+$/g, "")
     .trim();
-  return { paragraphs, quote: quote || undefined, author: author || undefined };
+  const hasGlyphs = blocks.some((b) => b.glyph);
+  return {
+    title,
+    paragraphs,
+    blocks,
+    hasGlyphs: hasGlyphs || undefined,
+    glitchPhrases: glitchPhrases.length > 0 ? glitchPhrases : undefined,
+    quote: quote || undefined,
+    author: author || undefined,
+  };
 }
 
 /** Parser `epilogues.txt` → `{ id frakcji: { honorable?, dishonorable? } }`. */

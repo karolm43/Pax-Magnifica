@@ -171,14 +171,86 @@ GENERIC_UNITS = {
     "dreadnought", "warsun", "pds", "spacedock",
 }
 
-# Jednostki z przełomów (spoza list frakcji), które mają własną kartę w grze. The Cavalry nie ma
-# pola: jej karta jednostki czyta lore notki „The Cavalry” (``lookupLore.ts``).
-EXTRA_UNITS = {"mentak_cruiser3", "naaz_voltron"}
+# Jednostki z przełomów / reliktów (spoza list frakcji), które mają własną kartę w grze.
+# The Cavalry nie ma pola: jej karta jednostki czyta lore notki „The Cavalry” (``lookupLore.ts``).
+EXTRA_UNITS = {"mentak_cruiser3", "naaz_voltron", "plenaryorbital", "tyrantslament"}
 # Ta sama jednostka pod innym id: czyta pole wskazanej (jak agendy Absol).
 UNIT_ALIASES = {
     "absol_naaz_mech_space": "naaz_mech_space",
     "naalu_mech": "naalu_mech_te",
     "naalu_mech_omega": "naalu_mech_te",
+}
+
+# Karty PAX (Absol + Black Spectrum) wymagające własnego pola zamiast aliasu do oficjalnej karty.
+PAX_RELIC_OWN = {
+    "absol_codex",
+    "absol_luxarchtreatise",
+    "absol_nanoforge",
+    "absol_plenaryorbital",
+    "absol_shardofthethrone2",
+    "absol_shardofthethrone3",
+    "absol_syncretone",
+    "absol_tyrantslament",
+}
+PAX_PROMISSORY_OWN = {
+    "bsp_arborec_alliance",
+    "bsp_argent_alliance",
+    "bsp_ghost_alliance",
+    "bsp_l1z1x_alliance",
+    "bsp_letnev_alliance",
+    "bsp_mentak_alliance",
+    "bsp_muaat_alliance",
+    "bsp_sol_alliance",
+    "bsp_winnu_alliance",
+    "bsp_xxcha_alliance",
+}
+# Aliasy kart PAX w taliach o własnych id (relikty, karty akcji BSP, eksploracja BSP).
+PAX_ALIASES: dict[str, dict[str, str]] = {
+    "relic": {
+        "absol_dominusorb": "dominusorb",
+        "absol_dynamiscore": "dynamiscore",
+        "absol_emelpar": "emelpar",
+        "absol_emphidia": "emphidia",
+        "absol_jr": "titanprototype",
+        "absol_mawofworlds": "mawofworlds",
+        "absol_obsidian": "obsidian",
+        "absol_prophetstears": "prophetstears",
+        "absol_quantumcore": "quantumcore",
+        "absol_shardofthethrone1": "shard",
+        "absol_stellarconverter": "stellarconverter",
+        "absol_thalnos": "thalnos",
+        "bsp_emelpar": "emelpar",
+        "bsp_heartofixth": "heartofixth",
+        "bsp_lightrailordnance": "lightrailordnance",
+        "bsp_nanoforge": "nanoforge",
+        "bsp_prophetstears": "prophetstears",
+        "bsp_stellarconverter": "stellarconverter",
+        "bsp_thalnos": "thalnos",
+    },
+    "actionCard": {
+        "bsp_bribery": "bribery",
+        "bsp_confusing_legal": "confusing",
+        "bsp_construction_rider": "const_rider",
+        "bsp_direct_hit1": "dh1",
+        "bsp_direct_hit2": "dh2",
+        "bsp_direct_hit3": "dh3",
+        "bsp_direct_hit4": "dh4",
+        "bsp_ghost_squad": "ghost_squad",
+        "bsp_hack_election": "hack",
+        "bsp_overrule": "overrule",
+        "bsp_salvage": "salvage",
+        "bsp_tactical_bombardment": "tactical",
+    },
+    "exploration": {
+        "bsp_abandoned_warehouses1": "aw4",
+        "bsp_abandoned_warehouses2": "aw1",
+        "bsp_abandoned_warehouses3": "aw2",
+        "bsp_abandoned_warehouses4": "aw3",
+        "bsp_demilitarized_zone": "dmz",
+        "bsp_freelancers1": "frln2",
+        "bsp_freelancers2": "frln3",
+        "bsp_freelancers3": "frln1",
+    },
 }
 
 # Moduł talii agend Absol (assets/config/variants.json).
@@ -249,6 +321,8 @@ def _labels(kind: str) -> dict[str, str]:
                     label += f" ({item.get('faction', '?')} {item.get('type', '')})".rstrip()
                 if item.get("source") == "absol":
                     label += " [Absol]"
+                elif item.get("source") == "black_spectrum":
+                    label += " [BSP]"
                 out.setdefault(str(item[key]), label)
     out.update(STATIC_FEATURES if kind == "feature" else {})
     return out
@@ -324,6 +398,8 @@ def main() -> None:
     absol_own, absol_aliases = _absol_agendas(used["agenda"], labels["agenda"])
     used["agenda"] |= absol_own
     used["unit"] |= EXTRA_UNITS
+    used["relic"] |= PAX_RELIC_OWN
+    used["promissoryNote"] |= PAX_PROMISSORY_OWN
 
     lines = [
         *HEADER,
@@ -365,15 +441,18 @@ def main() -> None:
         "export const LORE_ALIASES: "
         "Partial<Record<LoreKind, Readonly<Record<string, string>>>> = {"
     )
-    lines.append("  agenda: {")
-    for cid, target in sorted(absol_aliases.items()):
-        comment = labels["agenda"].get(cid, "")
-        lines.append(f"    {json.dumps(cid)}: {json.dumps(target)}, // {comment}")
-    lines += ["  },", "  unit: {"]
-    for cid, target in sorted(UNIT_ALIASES.items()):
-        comment = labels["unit"].get(cid, "")
-        lines.append(f"    {json.dumps(cid)}: {json.dumps(target)}, // {comment}")
-    lines += ["  },", "};", ""]
+    alias_groups: dict[str, dict[str, str]] = {
+        "agenda": absol_aliases,
+        "unit": UNIT_ALIASES,
+        **PAX_ALIASES,
+    }
+    for alias_kind, mapping in alias_groups.items():
+        lines.append(f"  {alias_kind}: {{")
+        for cid, target in sorted(mapping.items()):
+            comment = labels[alias_kind].get(cid, "")
+            lines.append(f"    {json.dumps(cid)}: {json.dumps(target)}, // {comment}")
+        lines.append("  },")
+    lines += ["};", ""]
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("\n".join(lines), encoding="utf-8")

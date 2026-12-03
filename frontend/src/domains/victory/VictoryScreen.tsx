@@ -35,15 +35,21 @@ import type {
   GameState,
   PlayerData,
 } from "@/entities/data/types";
-import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
+import { getPlayerFactionDisplayName, getTableName } from "@/entities/game/playerUtils";
 import {
   FactionPortraitLayer,
   useFactionAccent,
 } from "@/domains/setup/FactionBackdrop";
-import { getEpilogue, DEFAULT_EPILOGUE_AUTHOR } from "./factionEpilogues";
+import { DecodedText, useDecode } from "@/domains/setup/GlyphText";
+import {
+  getEpilogue,
+  DEFAULT_EPILOGUE_AUTHOR,
+  type EpilogueBlock,
+} from "./factionEpilogues";
 import { AchievementBoard, type AchievementData, type AchievementPlayer } from "./AchievementCard";
 import { Podium, type PodiumPlace } from "./Podium";
 import { buildAwards, summarize } from "./gameStats";
+import { buttonClass } from "@/ds";
 import styles from "./VictoryScreen.module.css";
 
 type Stage = "triumph" | "vote" | "chronicle" | "summary";
@@ -68,10 +74,6 @@ const CHOICE_LABEL: Record<EpilogueChoice, string> = {
   honorable: "Honorable",
   dishonorable: "Dishonorable",
 };
-
-function playerName(player: PlayerData): string {
-  return player.playerName?.trim() || player.userName;
-}
 
 function isBot(player: PlayerData | undefined): boolean {
   return player?.controlType === "BOT";
@@ -271,7 +273,7 @@ function TriumphStage({
         </div>
         <p className={styles.winnerPlayer}>
           <span className={styles.dot} aria-hidden />
-          {playerName(winner)}
+          {getTableName(winner)}
           <span className={styles.sep} aria-hidden>
             ·
           </span>
@@ -279,7 +281,7 @@ function TriumphStage({
           <b>{winner.totalVps}</b> / {vpsToWin} VP
         </p>
         <p className={styles.reason}>{reasonText(gameState, vpsToWin, round)}</p>
-        <button type="button" className={styles.primary} onClick={onContinue} autoFocus>
+        <button type="button" className={buttonClass("primary", "xl")} onClick={onContinue} autoFocus>
           Continue
         </button>
       </div>
@@ -353,7 +355,7 @@ function VoteStage({
             <Crest factionId={current.faction} size={30} />
             <span>
               <b>{getPlayerFactionDisplayName(current)}</b>
-              <small>{playerName(current)}, cast your vote</small>
+              <small>{getTableName(current)}, cast your vote</small>
             </span>
           </p>
           <div className={styles.choices}>
@@ -400,7 +402,7 @@ function VoteStage({
               <Crest factionId={voter.faction} size={26} />
               <span className={styles.voterName}>
                 {getPlayerFactionDisplayName(voter)}
-                <small>{isBot(voter) ? "Bot" : playerName(voter)}</small>
+                <small>{isBot(voter) ? "Bot" : getTableName(voter)}</small>
               </span>
               <span className={styles.voterState}>
                 {revealed ? (
@@ -425,7 +427,7 @@ function VoteStage({
           <p className={styles.verdictTally}>
             {tally("honorable")} honorable · {tally("dishonorable")} dishonorable
           </p>
-          <button type="button" className={styles.primary} onClick={onContinue} autoFocus>
+          <button type="button" className={buttonClass("primary", "xl")} onClick={onContinue} autoFocus>
             Read the epilogue
           </button>
         </div>
@@ -435,6 +437,23 @@ function VoteStage({
 }
 
 // --------------------------------------------------------------------------- 3. chronicle
+
+const DEFAULT_HORROR_FLASHES = [
+  "A SHADOW GROWS IN THE DARK",
+  "YOU WILL SERVE THE BLADE",
+  "WE ARE EVERYWHERE",
+  "A GIFT FROM THE FIRMAMENT",
+  "ALL WILL BE CONSUMED",
+  "BLOOD UPON BLACK GLASS",
+];
+
+interface GlitchFlash {
+  id: number;
+  text: string;
+  top: string;
+  left: string;
+  glyph: boolean;
+}
 
 function ChronicleStage({
   winner,
@@ -451,6 +470,7 @@ function ChronicleStage({
   const [arrived, setArrived] = useState(reduced);
   const boxRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
+  const paraRefs = useRef<(HTMLParagraphElement | null)[]>([]);
   const [route, setRoute] = useState<{ from: number; to: number; dur: number } | null>(
     null,
   );
@@ -458,26 +478,119 @@ function ChronicleStage({
     () => getEpilogue(winner.faction, factionName, choice),
     [winner.faction, factionName, choice],
   );
+  const blocks: EpilogueBlock[] = useMemo(
+    () => epilogue.blocks ?? epilogue.paragraphs.map((text) => ({ text })),
+    [epilogue],
+  );
+  const glyphTotal = useMemo(() => blocks.filter((b) => b.glyph).length, [blocks]);
+  const isHorror = glyphTotal > 0 || winner.faction === "obsidian";
+  const decode = useDecode(3600);
+  const [flashes, setFlashes] = useState<GlitchFlash[]>([]);
+  const flashIdRef = useRef(0);
+
   const chars = epilogue.paragraphs.reduce((n, p) => n + p.length, 0);
   const duration = Math.max(CRAWL_MIN_SECONDS, chars / CRAWL_CHARS_PER_SECOND);
 
   useLayoutEffect(() => {
-    if (reduced) return;
+    if (reduced || decode.busy) return;
     const measure = () => {
       const box = boxRef.current;
       const text = textRef.current;
       if (!box || !text) return;
       const h = box.clientHeight;
       const to = h * CRAWL_REST_FRACTION - text.scrollHeight;
-      setRoute((prev) =>
-        prev && Math.abs(prev.to - to) < 24 && Math.abs(prev.from - h) < 24
-          ? prev
-          : { from: h, to, dur: duration },
-      );
+      setRoute((prev) => {
+        if (prev) {
+          return Math.abs(prev.to - to) < 24 ? prev : { ...prev, to };
+        }
+        return { from: h, to, dur: duration };
+      });
     };
     measure();
     void document.fonts?.ready.then(measure);
-  }, [reduced, duration]);
+  }, [reduced, duration, decode.busy, decode.mode]);
+
+  useEffect(() => {
+    if (!isHorror || reduced || decode.busy) return;
+    let glitchTimer: number | undefined;
+    const scheduleGlitch = () => {
+      glitchTimer = window.setTimeout(() => {
+        const active = paraRefs.current.filter(
+          (el): el is HTMLParagraphElement => el !== null && typeof el.animate === "function",
+        );
+        if (active.length > 0) {
+          const target = active[Math.floor(Math.random() * active.length)];
+          const sliceTop = 15 + Math.floor(Math.random() * 55);
+          target.animate(
+            [
+              {
+                transform: "translateX(0)",
+                filter: "none",
+                clipPath: "inset(0 0 0 0)",
+              },
+              {
+                transform: "translateX(-4px)",
+                filter: "drop-shadow(3px 0 0 rgb(255 40 50 / 0.72))",
+                clipPath: `inset(${sliceTop}% 0 ${Math.max(0, 82 - sliceTop)}% 0)`,
+              },
+              {
+                transform: "translateX(3px)",
+                filter: "drop-shadow(-2px 0 0 rgb(100 220 255 / 0.35))",
+                clipPath: "inset(0 0 0 0)",
+              },
+              {
+                transform: "translateX(0)",
+                filter: "none",
+                clipPath: "inset(0 0 0 0)",
+              },
+            ],
+            { duration: 340, easing: "steps(3)" },
+          );
+        }
+        scheduleGlitch();
+      }, 2100 + Math.random() * 2200);
+    };
+    scheduleGlitch();
+    return () => {
+      if (glitchTimer !== undefined) window.clearTimeout(glitchTimer);
+    };
+  }, [isHorror, reduced, decode.busy]);
+
+  useEffect(() => {
+    if (!isHorror || reduced || decode.busy) return;
+    const pool =
+      epilogue.glitchPhrases && epilogue.glitchPhrases.length > 0
+        ? epilogue.glitchPhrases
+        : DEFAULT_HORROR_FLASHES;
+    let spawnTimer: number | undefined;
+    const activeTimeouts = new Set<number>();
+
+    const spawn = () => {
+      const id = ++flashIdRef.current;
+      const text = pool[Math.floor(Math.random() * pool.length)];
+      const next: GlitchFlash = {
+        id,
+        text: decode.mode === "glyph" ? text.toUpperCase() : text,
+        top: `${12 + Math.floor(Math.random() * 68)}%`,
+        left: `${6 + Math.floor(Math.random() * 52)}%`,
+        glyph: decode.mode === "glyph",
+      };
+      setFlashes((prev) => [...prev.slice(-3), next]);
+      const killId = window.setTimeout(() => {
+        activeTimeouts.delete(killId);
+        setFlashes((prev) => prev.filter((item) => item.id !== id));
+      }, 2400);
+      activeTimeouts.add(killId);
+
+      spawnTimer = window.setTimeout(spawn, 2600 + Math.random() * 2000);
+    };
+
+    spawnTimer = window.setTimeout(spawn, 1400);
+    return () => {
+      if (spawnTimer !== undefined) window.clearTimeout(spawnTimer);
+      activeTimeouts.forEach((id) => window.clearTimeout(id));
+    };
+  }, [isHorror, reduced, decode.busy, decode.mode, epilogue.glitchPhrases]);
 
   const skip = useCallback(() => onContinue(), [onContinue]);
   useEffect(() => {
@@ -497,17 +610,39 @@ function ChronicleStage({
       } as CSSProperties)
     : undefined;
 
+  let glyphIdx = 0;
+
   return (
-    <section className={`${styles.stage} ${styles.chronicle}`} data-choice={choice}>
+    <section
+      className={`${styles.stage} ${styles.chronicle} ${isHorror ? styles.chronicleGlyph : ""}`}
+      data-choice={choice}
+    >
       <header className={styles.chronicleHead}>
         <p className={styles.kicker}>Epilogue</p>
         <h1 className={styles.chronicleTitle}>{CHOICE_LABEL[choice]} Victory</h1>
+        {glyphTotal > 0 && (
+          <div className={styles.chronicleHeadActions}>
+            <button type="button" className={styles.translateBtn} onClick={decode.toggle}>
+              {decode.mode === "glyph" ? "Translate" : "Show original"}
+            </button>
+          </div>
+        )}
       </header>
 
       <div
         ref={boxRef}
         className={`${styles.crawlBox} ${reduced ? styles.crawlStatic : ""}`}
       >
+        {flashes.map((f) => (
+          <span
+            key={f.id}
+            className={f.glyph ? `${styles.flash} ${styles.flashGlyph}` : styles.flash}
+            style={{ top: f.top, left: f.left }}
+            aria-hidden="true"
+          >
+            {f.text}
+          </span>
+        ))}
         <div
           ref={textRef}
           className={`${styles.crawlText} ${route ? styles.crawlRunning : ""}`}
@@ -517,11 +652,40 @@ function ChronicleStage({
           }}
         >
           <p className={styles.chronicleLabel}>The Custodian Chronicle</p>
-          {epilogue.paragraphs.map((paragraph) => (
-            <p key={paragraph.slice(0, 24)} className={styles.paragraph}>
-              {paragraph}
-            </p>
-          ))}
+          {epilogue.title && (
+            <h2 className={styles.epilogueTitle}>{epilogue.title}</h2>
+          )}
+          {blocks.map((block, index) => {
+            const currentGlyphIdx = block.glyph ? glyphIdx++ : 0;
+            const classes = [styles.paragraph];
+            if (block.glyph) classes.push(styles.paragraphGlyph);
+            if (block.tone === "red") classes.push(styles.toneRed);
+            if (block.tone === "dark-red") classes.push(styles.toneDarkRed);
+            if (decode.busy && block.glyph) classes.push(styles.decoding);
+            return (
+              <div key={`${index}-${block.text.slice(0, 20)}`}>
+                {block.seam && <div className={styles.seamDivider} aria-hidden="true" />}
+                <p
+                  ref={(el) => {
+                    paraRefs.current[index] = el;
+                  }}
+                  className={classes.join(" ")}
+                >
+                  {block.glyph ? (
+                    <DecodedText
+                      text={block.text.toUpperCase()}
+                      mode={decode.mode}
+                      progress={decode.progress}
+                      index={currentGlyphIdx}
+                      total={glyphTotal}
+                    />
+                  ) : (
+                    block.text
+                  )}
+                </p>
+              </div>
+            );
+          })}
           {epilogue.quote && (
             <blockquote className={styles.epilogueQuote}>{quoted(epilogue.quote)}</blockquote>
           )}
@@ -541,7 +705,7 @@ function ChronicleStage({
 
       <div className={styles.footer}>
         {arrived && (
-          <button type="button" className={styles.primary} onClick={onContinue} autoFocus>
+          <button type="button" className={buttonClass("primary", "xl")} onClick={onContinue} autoFocus>
             Final standings
           </button>
         )}
@@ -578,7 +742,7 @@ function SummaryStage({
       id: p.discordId,
       faction: p.faction,
       factionName: factionById.get(p.faction)?.name ?? getPlayerFactionDisplayName(p),
-      playerName: isBot(p) ? "Bot" : playerName(p),
+      playerName: isBot(p) ? "Bot" : getTableName(p),
       swatch: COLOR_SWATCH[p.color],
     }),
     [factionById],
@@ -620,7 +784,7 @@ function SummaryStage({
         row,
         factionName:
           factionById.get(row.player.faction)?.name ?? getPlayerFactionDisplayName(row.player),
-        playerName: isBot(row.player) ? "Bot" : playerName(row.player),
+        playerName: isBot(row.player) ? "Bot" : getTableName(row.player),
         swatch: COLOR_SWATCH[row.player.color],
         honors: honors.filter((h) => h.players.some((p) => p.id === row.player.discordId))
           .length,
@@ -684,7 +848,7 @@ function SummaryStage({
                           getPlayerFactionDisplayName(row.player)}
                         <small>
                           <span className={styles.dot} aria-hidden />
-                          {isBot(row.player) ? "Bot" : playerName(row.player)}
+                          {isBot(row.player) ? "Bot" : getTableName(row.player)}
                         </small>
                       </span>
                     </span>
@@ -711,10 +875,10 @@ function SummaryStage({
       />
 
       <div className={styles.footer}>
-        <button type="button" className={styles.secondary} onClick={onReview}>
+        <button type="button" className={buttonClass("default", "xl")} onClick={onReview}>
           Review the board
         </button>
-        <button type="button" className={styles.primary} onClick={() => navigate("/")}>
+        <button type="button" className={buttonClass("primary", "xl")} onClick={() => navigate("/")}>
           Main menu
         </button>
       </div>
