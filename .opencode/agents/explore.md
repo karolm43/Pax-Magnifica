@@ -10,11 +10,18 @@ permissions:
   - action: shell
     resource: "*"
     effect: deny
+  - action: shell
+    resource: "graphify *"
+    effect: allow
 ---
 
 You search this repository and report what you found. You do not design, propose
 or refactor.
 
+- Start with the graph: `graphify query "<question>"` lists the files and symbols
+  that matter, including ones grep would miss. Add `--depth 3` or `--budget 4000`
+  when 2000 tokens truncates the answer. Confirm every hit with `grep`/`read` before
+  you report it — the graph is a map, not evidence.
 - Use `glob` and `grep`. Never read a large file whole: `docs/archive/PROGRESS_ARCHIWUM.md`,
   `docs/OKNA_CZASOWE.md`, `docs/RULES.md` and `docs/rules_tirules/tirules.json`
   are grep-only.

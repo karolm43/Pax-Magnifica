@@ -1,0 +1,56 @@
+# graphify scans this repo A to Z. Graphics, audio, vendored trees and generated
+# blobs are noise in a knowledge graph, so they are excluded here.
+# gitignore syntax; these patterns apply on top of .gitignore.
+
+# ---- media: graphics and fonts live outside the repo, never graph them ----
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.bmp
+*.ico
+*.svg
+*.ttf
+*.otf
+*.woff
+*.woff2
+*.ogg
+*.mp3
+*.wav
+*.mp4
+*.webm
+*.mov
+*.pdf
+
+# ---- game data: the registry reads it, the graph does not navigate it ----
+assets/
+frontend/src/shared/assets/assetManifest.json
+
+# ---- vendored, released and generated trees ----
+release/
+TI4_map_generator_bot/
+ti4_web_new-main/
+saves/
+data.local/
+arena_reports/
+fuzz_reports/
+fuzz_factions/
+bug_reports/
+semantic-review/
+audit/
+*.rar
+*.zip
+
+# ---- history that must never be read in full ----
+docs/archive/
+docs/rules_tirules/tirules.json
+
+# ---- tool output and caches ----
+graphify-out/
+.venv/
+node_modules/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/

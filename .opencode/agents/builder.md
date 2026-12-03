@@ -40,6 +40,12 @@ you do not widen scope.
 
 Then set `status: in-progress` in the ticket frontmatter and start.
 
+Before the first edit, ask the graph where the change lands: `graphify query "<the
+feature>"`, `graphify explain <central function>`, `graphify affected <function>`
+for its callers. It is faster than grep and it surfaces the second implementation
+you must not create. Confirm each hit by reading the file — the graph is a map, not
+a source.
+
 # Implementation rules
 
 - Touch only the files listed in `## Steps` and their immediate neighbours

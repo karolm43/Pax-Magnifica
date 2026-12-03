@@ -1,7 +1,7 @@
 ---
 description: Compresses a finished session into a short handoff brief — done, next, files touched, decisions made, open questions — so the next session does not need the old transcript.
 mode: subagent
-model: opencode-go/deepseek-v4.1-flash#medium
+model: opencode-go/deepseek-v4.1-flash#high
 color: "#9ecfd6"
 permissions:
   - action: edit

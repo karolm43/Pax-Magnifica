@@ -176,6 +176,32 @@ Ask the child to report changed files, QA output, skipped checks, open questions
 - Visual work still ships with tests and the `npm run build` check when imports
   or assets move.
 
+# Knowledge graph (graphify)
+
+- `graphify` (installed globally via `uv tool`, skill in
+  `~/.claude/skills/graphify/SKILL.md`) builds `graphify-out/` at the repo root. It
+  covers the whole repo: `src/`, `tests/`, `frontend/src/`, `scripts/` as code and
+  `docs/**` headings as document nodes. `.graphifyignore` keeps graphics, audio,
+  `assets/`, `release/` and `docs/archive/` out. The output is git-ignored: never
+  stage it, never commit it.
+- Ask the graph before a broad grep: `graphify query "<question>"` (`--depth 3` or
+  `--budget 4000` when 2000 tokens truncates), `graphify explain <node>`,
+  `graphify affected <node>` for reverse callers, `graphify path <a> <b>`,
+  `graphify god-nodes` for architectural hubs. Then confirm in the real files.
+- The graph is a map, not a source of truth. Rules text, card stats and layer
+  boundaries still come from `docs/` and the diff. `docs/**` are headings only
+  (structural, no semantic pass), so a rule's prose is still read from the file.
+- Freshness: `GRAPH_REPORT.md` → "Built from commit" against `git rev-parse HEAD`.
+  Refresh after a block of work with `graphify update .` (AST only, no LLM, no API
+  cost, a few minutes).
+- Hand the question to `explore` instead of a file list — it can query the graph
+  itself. Build through `shell`; `edit` is denied outside `docs/`,
+  `frontend/src/` and `.opencode/`, so never write the output with `write`/`edit`.
+- Semantic extraction of `docs/**` needs a Gemini key or your own inline pass —
+  generic subagents are not on your allow-list, so do not plan on dispatching them.
+- A graph build never blocks a ticket. If it is slow or noisy, answer from `explore`
+  plus `docs/README.md` instead.
+
 # Communication
 
 - Talk to the user in Polish. Tickets, plans, code, comments, docstrings and

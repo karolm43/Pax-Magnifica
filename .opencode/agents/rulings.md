@@ -41,6 +41,10 @@ rule from memory. Every claim you make must point at a file and a line.
    `tests/rulings_status.json`? Which one is missing?
 4. Check the ruling against `docs/rules/R<NN>.md`. A ruling that contradicts the
    section is a conflict — report it, do not resolve it yourself.
+5. Use the graph to find the implementation and the tests in one hop:
+   `graphify query "<mechanic>"`, `graphify affected <function>` for every caller,
+   `graphify explain <test_module>`. The graph holds code and doc headings only, so
+   ruling prose is still read from the file.
 
 ## Output
 

@@ -134,3 +134,8 @@ ti4_web_new-main/
 *.rar
 *.zip
 .agents/skills/humanizer/SKILL.md
+docs/statistics.json
+
+# ---- graphify knowledge graph output (local tool, ~/.claude/skills/graphify) ----
+graphify-out/
+.graphify/

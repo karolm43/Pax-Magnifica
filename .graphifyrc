@@ -1,0 +1,5 @@
+# Project defaults for `graphify query` (see graphify.rcfile).
+# This graph is ~35k nodes / 139k edges; a broad seed at depth 2 already spills
+# past the 2000-token default, so give the answer more room.
+query_depth=2
+query_budget=3500

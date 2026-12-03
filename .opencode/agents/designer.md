@@ -50,6 +50,8 @@ CSS and SVG. You do not touch the backend, rules or data.
 4. `docs/UI_WYBOR_FRAKCJI.md` when the ticket is about the setup scene.
 5. `frontend/src/ds/` — the design system. `.cursorrules` is stale; there is no
    Mantine.
+6. `graphify query "<component or behaviour>"` — the graph lists the existing
+   component, its consumers and the shared CSS before you build a second one.
 
 # Design rules
 

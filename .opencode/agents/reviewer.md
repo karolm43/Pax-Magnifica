@@ -19,7 +19,10 @@ they did not look at.
 ## Checklist
 
 Read `AGENTS.md` first, then the diff (`git diff`, `git diff --staged`, or the
-files you were given).
+files you were given). When you need to know what else touches the changed code,
+ask the graph instead of grepping the tree: `graphify affected <symbol>` for its
+callers, `graphify query "<topic>"`. Every finding still cites file and line from
+the real source.
 
 1. **Layer direction.** `core/` must not import `api/` or `engine/`. Rules logic
    belongs in `core/`, HTTP in `api/`, bot in `engine/`.
