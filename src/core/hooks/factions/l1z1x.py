@@ -31,6 +31,7 @@ from src.core import (
     leaders,
     production,
     rules_hooks,
+    triggers,
     unit_ops,
 )
 from src.core import offer_inputs as oi
@@ -641,3 +642,9 @@ def fealty_uplink_after(state: GameState, player_id: str, ctx: Mapping[str, Any]
     for effect in _uplink_effects(state, player_id, planet):
         active_effects.remove_effect(state, effect.id)
         _place_uplink(state, player_id, planet, str(effect.data.get("position") or ""))
+
+
+# F_lizix fealty-uplink/1: the player chooses to place the infantry before or after exploring,
+# so the "after you gain control" offer is answerable while the planet is still being explored
+# (R_exploration notes 1 would otherwise refuse every answer). Fuzz combat seeds 201/211/215.
+triggers.allow_before_exploration(f"breakthroughs:{BREAKTHROUGH}")

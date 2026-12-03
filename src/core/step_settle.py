@@ -26,6 +26,7 @@ from src.core import (
     oceans,
     reaction_pause,
     reaction_prefs,
+    triggers,
     unit_ops,
 )
 from src.core.game_state import GameState
@@ -73,6 +74,9 @@ def settle_step(
     cooperative.prune_watch(after)
     # Cooperative boosts last only until the game moves on (RULES.md 54.15).
     cooperative.prune(before, after, label)
+    # A required choice whose options a later effect has taken away lapses instead of blocking
+    # the game (Kan Kip Rel's drawn cards discarded; triggers.drop_unanswerable_offers).
+    triggers.drop_unanswerable_offers(after)
     if not label.startswith(LIMITS_EXEMPT_LABELS):
         unit_ops.sweep_intruders(after)  # Sundered: Ahk Creuxx (RULES.md 62.28)
         # Space stations: ships are what controls a station, and a station is granted AFTER the

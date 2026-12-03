@@ -5,13 +5,21 @@ from __future__ import annotations
 import pytest
 
 from src.core import (
+    faction_components,
     production,
     rules_hooks,
     strategic_action,
     transaction,
     transaction_table,
 )
-from src.core.game_state import GameState, Phase, PlayerState, SystemState
+from src.core.game_state import (
+    AgendaPhaseState,
+    AgendaStep,
+    GameState,
+    Phase,
+    PlayerState,
+    SystemState,
+)
 from src.core.hex_grid import HexGrid
 from src.core.hooks.factions import hacan
 from src.core.registry import StaticDataRegistry
@@ -160,3 +168,38 @@ def test_auto_factories_przy_trzech_statkach(registry: StaticDataRegistry) -> No
     assert hacan._many_ships(state, "p1", ctx)
     hacan.auto_factories(state, "p1", ctx)
     assert state.players["p1"].fleet_cc == before + 1
+
+
+def _voting_state() -> GameState:
+    """Agenda phase at the vote step, Hacan (p1) is the current voter."""
+    state = _state("hacan")
+    state.phase = Phase.AGENDA
+    state.speaker_id = "p2"
+    state.agenda = AgendaPhaseState(
+        agenda_id="mutiny", step=AgendaStep.VOTE, vote_order=["p1", "p2"],
+    )
+    state.players["p1"].leader_states["hacancommander"] = "unlocked"
+    state.players["p1"].trade_goods = 4
+    return state
+
+
+@ruling("R_agenda_phase/rules-reference/14")
+def test_gila_no_extra_votes_under_representative_government(
+    registry: StaticDataRegistry,
+) -> None:
+    """Gila casts additional votes for trade goods - the law forbids them, so nothing is spent."""
+    state = _voting_state()
+    state.decks.agenda_laws = {"rep_govt": "for"}
+
+    def gila_row() -> dict[str, object]:
+        rows = faction_components.playability(state, registry, "p1")
+        return next(row for row in rows if row["component_id"] == hacan.COMMANDER)
+
+    row = gila_row()
+    assert not row["playable"] and "Representative Government" in str(row["reason"])
+    with pytest.raises(ValueError, match="Representative Government"):
+        hacan.gila_the_silvertongue(state, registry, "p1", {"trade_goods": 4})
+    assert state.players["p1"].trade_goods == 4
+    state.decks.agenda_laws = {}  # without the law the ability is available again
+    assert gila_row()["playable"]
+

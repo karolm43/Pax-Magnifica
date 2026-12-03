@@ -861,7 +861,20 @@ def _bribery_ok(
         and not _outcome_changed(state)
         # Hack Election Ω: zagrywający nie może zagrać Bribery (C_action_cards).
         and not active_effects.has_effect(state, player_id, HACK_ELECTION)
+        # Representative Government "For": no additional votes (assets: the card is "useless
+        # ... if representative government is in place").
+        and not _no_additional_votes(state, player_id)
     )
+
+
+def _no_additional_votes(state: GameState, player_id: str) -> bool:
+    """Representative Government ("For"): players cannot cast additional votes at all.
+
+    The law's printed text (`assets/data/agendas/pok.json`, R51 51.6) overrides every card that
+    would cast additional votes, so the SAME check must gate both playability and the effect:
+    a card that cannot add a vote is not playable (`R_agenda_phase` 14).
+    """
+    return agenda_phase.single_vote(state, player_id)
 
 
 def _distinguished_ok(
@@ -873,6 +886,7 @@ def _distinguished_ok(
         and agenda is not None
         and player_id in agenda.votes
         and not _outcome_changed(state)
+        and not _no_additional_votes(state, player_id)
     )
 
 
@@ -903,6 +917,8 @@ def bribery(
     if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:
         raise ValueError("Enter how many trade goods to spend ('trade_goods').")
     _agenda_or_fail(state)
+    if _no_additional_votes(state, player_id):
+        raise ValueError("Representative Government: players cannot cast additional votes.")
     if player_id not in (state.agenda.votes if state.agenda else {}):
         raise ValueError("You must have cast votes on this agenda to play Bribery.")
     economy.spend_as_trade_goods(state, player_id, amount)
@@ -915,6 +931,8 @@ def distinguished(
 ) -> None:
     """Distinguished Councilor: Cast 5 additional votes for that outcome."""
     _agenda_or_fail(state)
+    if _no_additional_votes(state, player_id):
+        raise ValueError("Representative Government: players cannot cast additional votes.")
     agenda_phase.add_votes(state, registry, player_id, _DISTINGUISHED_VOTES)
 
 

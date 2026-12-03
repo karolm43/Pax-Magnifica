@@ -29,6 +29,7 @@ from src.core.hooks import reactions_agenda
 from src.core.planet_stats import influence_of
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import HookSource
+from tests.rulings import ruling
 
 LAW = "revolution"  # For/Against, Law
 DIRECTIVE = "secret"  # Elect Player, Directive
@@ -658,6 +659,50 @@ def test_distinguished_ostatniego_glosujacego_zmienia_wynik(registry: StaticData
     assert state.agenda is not None and state.agenda.pending_outcome == "against"
     done = agenda_phase.confirm_outcome(state, registry, "p2")
     assert done.agenda is not None and done.agenda.resolved_outcome == "against"
+
+
+@ruling("C_action_cards/distinguished-councilor/1", "R_agenda_phase/rules-reference/14")
+def test_distinguished_nie_pod_representative_government(
+    registry: StaticDataRegistry,
+) -> None:
+    """The law's "For" (assets `rep_govt`, R51 51.6): "Players cannot cast additional votes."
+
+    The card has no effect then, so playability and the effect share ONE law check
+    (`agenda_phase.single_vote`) - it is neither offered nor silently resolved.
+    """
+    state = _revealed(registry, [LAW], {"p3": ["distinguished"]})
+    state.decks.agenda_laws = {"rep_govt": "for"}
+    state = agenda_phase.cast_vote(state, registry, "p3", "for", [])  # exactly 1 vote
+    assert state.agenda is not None and state.agenda.votes["p3"].votes == 1
+    assert not _playable(state, registry, "p3", "distinguished")
+    row = next(
+        row for row in action_cards.playability(state, registry, "p3")
+        if row["card_id"] == "distinguished"
+    )
+    assert row["reason"] is not None
+    with pytest.raises(ValueError, match="Representative Government"):
+        reactions_agenda.distinguished(state, registry, "p3", {})
+    assert state.agenda.votes["p3"].votes == 1  # nic się nie zmieniło
+
+
+@ruling("C_action_cards/bribery/4", "R_agenda_phase/rules-reference/14")
+def test_bribery_nie_pod_representative_government(registry: StaticDataRegistry) -> None:
+    """Bribery also only casts additional votes - the same law gate as Distinguished Councilor.
+
+    The card's own data note (`assets/data/action_cards/action_cards.json`): "This card is useless
+    ... if representative government is in place." Nothing is spent when the card is refused.
+    """
+    state = _revealed(registry, [LAW], {"p3": ["bribery"]})
+    state.decks.agenda_laws = {"rep_govt": "for"}
+    state.players["p3"].trade_goods = 4
+    state = agenda_phase.cast_vote(state, registry, "p3", "for", [])
+    state = agenda_phase.cast_vote(state, registry, "p1", "for", [])
+    state = agenda_phase.cast_vote(state, registry, "p2", "for", [])
+    assert not _playable(state, registry, "p3", "bribery")
+    with pytest.raises(ValueError, match="Representative Government"):
+        reactions_agenda.bribery(state, registry, "p3", {"trade_goods": 4})
+    assert state.players["p3"].trade_goods == 4  # nic nie wydane
+
 
 
 # --- Confounding / Confusing Legal Text ---------------------------------------------------------

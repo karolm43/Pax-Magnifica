@@ -92,6 +92,10 @@ def test_gift_of_prescience_na_koncu_fazy_strategii(registry: StaticDataRegistry
 @covers("units:naalu_mech_te")
 def test_iconoclast_gdy_rywal_kuje_relikt(registry: StaticDataRegistry) -> None:
     flow = Flow(registry, "naalu")
+    # The test needs a relic WITHOUT its own "when you gain" decision (Book of Latvinia and
+    # The Obsidian ask the relic's owner first) - name the drawn card instead of trusting the
+    # shuffle's luck (T-0029).
+    flow.set_deck("relic_deck", ["thetriad"])
     flow.player(lambda p: p.update(relic_fragments=["crf1", "crf2", "crf3"]), pid=flow.other)
     _other_turn(flow)
     flow.post("/relic/forge", {"player_id": flow.other, "fragments": ["crf1", "crf2", "crf3"]})

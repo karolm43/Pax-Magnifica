@@ -29,7 +29,16 @@ from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any, get_args, get_origin
 
-from src.core import exploration, game_setup, objectives, offers, state_grid, triggers
+from src.core import (
+    cooperative,
+    exploration,
+    game_setup,
+    objectives,
+    offers,
+    state_grid,
+    step_settle,
+    triggers,
+)
 from src.core.actor import ActorError
 from src.core.card_hold import FREEZE_MAX_SECONDS
 from src.core.game_state import GameState, PlayerPrivateState
@@ -116,6 +125,15 @@ class Table:
         if self.now > end:
             return False
         self.now = end + _CLOCK_EPSILON
+        # Time passing is a commit of its own: the server lapses unanswered boost requests in
+        # the middleware before the next action (RULES.md 54.15), so after this jump the state
+        # must not keep an offer nobody can answer any more (arena seed 1: the bot was offered
+        # accept/decline for a request that had already lapsed).
+        lapsed = cooperative.expire(self.state, self.now)
+        if lapsed is not self.state:
+            self.state = step_settle.settle_step(
+                lapsed, self.registry, self.now, "boost:expire", before=self.state
+            )
         return True
 
     @property

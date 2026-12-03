@@ -364,7 +364,7 @@ def asks_another(scan: lc.Scan, kind: str, component: str) -> bool:
     return spec is not None and spec.mutual
 
 
-def _asked_target(scan: lc.Scan, action: cmp.FactionComponentPlay) -> str | None:
+def _asked_target(state: GameState, action: cmp.FactionComponentPlay) -> str | None:
     """Who this component use asks, when the action's params say so (public info only).
 
     Slumberstate Computing names the planet; its controller is the decider recorded in
@@ -373,14 +373,31 @@ def _asked_target(scan: lc.Scan, action: cmp.FactionComponentPlay) -> str | None
     """
     planet = action.params.get("planet")
     if isinstance(planet, str):
-        for system in scan.s.systems.values():
+        for system in state.systems.values():
             owner = system.planet_owners.get(planet)
             if owner:
                 return owner
     target = action.params.get("target")
-    if isinstance(target, str) and target in scan.s.players:
+    if isinstance(target, str) and target in state.players:
         return target
     return None
+
+
+def recorded_ask(state: GameState, player_id: str, action: Action) -> bool:
+    """Did ``player_id`` already make this free request in the current round (``core.asks``)?
+
+    The bound ``asked_component`` gives a BOT seat; exposed on its own so the fuzzer can apply the
+    same bound to the HUMAN seats it drives (a simulated human is never a griefing one: repeating
+    a request that only asks another player is legal and bounded only by this record, RULES.md
+    65.9). Never used by the UI: a person may ask as often as they like.
+    """
+    if not isinstance(action, cmp.FactionComponentPlay):
+        return False
+    key = faction_components.effect_key(action.component_kind, action.component_id)
+    return asks.recorded(
+        state, player_id, asks.FACTION_COMPONENT,
+        target=_asked_target(state, action), subject=key,
+    )
 
 
 def asked_component(scan: lc.Scan, action: Action) -> bool:
@@ -395,11 +412,7 @@ def asked_component(scan: lc.Scan, action: Action) -> bool:
         return False
     if not asks_another(scan, action.component_kind, action.component_id):
         return False
-    key = faction_components.effect_key(action.component_kind, action.component_id)
-    return asks.recorded(
-        scan.s, scan.pid, asks.FACTION_COMPONENT,
-        target=_asked_target(scan, action), subject=key,
-    )
+    return recorded_ask(scan.s, scan.pid, action)
 
 
 __all__ = [
@@ -411,6 +424,7 @@ __all__ = [
     "proposals",
     "reaction_actions",
     "reaction_plays",
+    "recorded_ask",
     "table_actions",
     "trade_shapes",
 ]

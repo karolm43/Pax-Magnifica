@@ -545,6 +545,31 @@ def test_skilled_retreat_takes_a_token_from_a_pool_when_reinforcements_are_empty
     assert manual.players["p1"].tactical_cc == player.tactical_cc
 
 
+def test_combat_ending_in_the_round_start_window_drops_its_offers(
+    grid: HexGrid, registry: StaticDataRegistry
+) -> None:
+    """Skilled Retreat is played "at the start of a combat round", i.e. in the same moment as the
+    "at the start of a combat round" abilities (Gravleash Maneuvers here). When the card ends the
+    combat, the abilities of that moment can no longer resolve, so their offers lapse instead of
+    blocking the game with a choice nobody can make (fuzz mixed seed 12)."""
+    state = _skilled(grid, registry, {"cruiser": 1, "destroyer": 1})
+    rules_hooks.bind_registry(registry)
+    state.players["p1"].faction = "letnev"
+    state.players["p1"].breakthrough_unlocked = True
+    combat = state.active_combat
+    assert combat is not None
+    combat.step = CombatStep.TRIGGERS
+    combat.resume = "round_start"
+    battle.begin_round_in_place(state, grid)
+    assert any(o.label == "Gravleash Maneuvers" for o in state.pending_offers)
+    assert _can(state, registry, "p1", "s_retreat1")
+    new = _play_combat(state, registry, "p1", "s_retreat1", {"destination": "101"})
+    assert new.active_combat is not None and new.active_combat.step is CombatStep.DONE
+    assert new.pending_offers == []
+    # The end-of-combat moment still works (Reveal Prototype etc. are offered from it).
+    assert _windows(new, GameEvent.COMBAT)
+
+
 # =========================================================================================== Waylay
 
 

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.core import fleet_pool, movement
+from src.core import command_tokens, fleet_pool, movement
 from src.core import technology as technology_rules
 from src.core.game_state import GameState
 from src.core.planet_stats import influence_of, resources_of
@@ -664,6 +664,10 @@ def secondary_payloads(obs: Observation, ctx: EngineContext, pid: str) -> list[d
     else:
         base = [{}]
     alternatives = token_alternative_payloads(obs)
+    if command_tokens.SOURCE_SCEPTER in command_tokens.strategy_token_sources(obs.view, pid):
+        # Scepter of Emelpar (C_relics): exhaust the relic and spend a reinforcement token
+        # instead of the strategy pool (``resolve_secondary`` reads the ``scepter`` flag).
+        alternatives = [*alternatives, {"scepter": True}]
     if not alternatives:
         return base
     # Every card choice also with each way to pay the token; one slot is left for the pass.

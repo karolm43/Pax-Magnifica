@@ -157,8 +157,11 @@ def _legal_actions(obs: Observation, ctx: EngineContext, scan: lc.Scan) -> list[
         # (RULES.md 54.11, 65.9).
         return lsoc.reaction_actions(scan) if bot_seat.autonomous(s.players[pid]) else []
     if hand_limit.action_card_excess(s, pid) > 0:
-        hand = s.players[pid].private.action_cards
-        return [act.DiscardExcess(player_id=pid, card_id=card) for card in hand]
+        if not any(o.mandatory and o.player_id == pid for o in s.pending_offers):
+            hand = s.players[pid].private.action_cards
+            return [act.DiscardExcess(player_id=pid, card_id=card) for card in hand]
+        # A required choice comes first and may use the very cards (Kan Kip Rel gives 1 of the 2
+        # it just drew): fall through to the offer branch below.
     grant = s.production_grant
     if grant is not None and grant.player_id == pid:
         # Produkcja z karty (Construction / Warfare TE / Sling Relay): koniec albo jedna pozycja
@@ -169,6 +172,20 @@ def _legal_actions(obs: Observation, ctx: EngineContext, scan: lc.Scan) -> list[
             return orders
         return [act.ProductionSkip(player_id=pid), *orders]
     window = s.pending_window
+    limit_window = window is not None and window.window_type in (
+        WindowType.FLEET_POOL, WindowType.CAPACITY
+    )
+    if obs.offers and not limit_window and (
+        window is None
+        or window.window_type is not WindowType.REACTION
+        or window.current_responder == pid
+    ):
+        # A seat's own pending decision is answered before the step it would block: the
+        # Courageous to the End pick must precede the combat hit assignment it gates (fuzz siege
+        # seed 928). A REACTION window only asks its current responder, so others keep waiting;
+        # a limit window (fleet pool / capacity) still comes first - core refuses any offer answer
+        # until the excess is removed (``timing.require_no_limit_window``, fuzz mixed seed 1604).
+        return _offers(obs, pid)
     if window is not None and window.window_type is WindowType.SPACE_CANNON:
         # Straty przypisuje cel, nie bieżący strzelec (respondent okna).
         return lt.space_cannon_window(obs, ctx)
@@ -247,8 +264,11 @@ def _window(obs: Observation, ctx: EngineContext, pid: str) -> list[Action]:
         payloads = _secondary_payloads(obs, ctx, pid)
         if not _secondary_payable(window, prompt, obs.view, pid):
             # Zwykłej zapłaty nie ma: zostają tylko warianty płacące żeton inaczej, nigdy
-            # odmówiony „follow".
-            payloads = [payload for payload in payloads if payload.get("token_alt")]
+            # odmówiony "follow".
+            payloads = [
+                payload for payload in payloads
+                if payload.get("token_alt") or payload.get("scepter")
+            ]
         return [
             *passes,
             *(
@@ -280,13 +300,11 @@ def _secondary_payable(
 ) -> bool:
     """Can ``pid`` pay for this secondary (or needs no token)? Never offer a refused "follow".
 
-    A "free" player (Trade) and Strategize (must resolve) cannot pass, so ``core`` guarantees
-    they can pay - those stay. Otherwise the cost must come from the strategy pool (a Scepter
-    token needs its own payload field, which the generator does not send), from reinforcements
-    (Perfect Synthesis) or from a hook that waives the token.
+    A "free" player (Trade) cannot pass, but pays nothing; otherwise only a plain strategy-pool
+    token is a valid "follow" payload. A Strategize player (``pass_forbidden``) may have to pay
+    another way - the Scepter of Emelpar or a token alternative - and those payload variants are
+    kept by the filter below, never a bare payload that core refuses.
     """
-    if prompt.get("pass_forbidden"):
-        return True
     if int(window.context.get("cost", 0) or 0) <= 0:
         return True
     initiative = int(window.context.get("initiative", 0) or 0)
@@ -462,12 +480,19 @@ def _action_phase(obs: Observation, ctx: EngineContext, scan: lc.Scan) -> list[A
         return [act.PhaseNext(player_id=pid)]
     if s.active_player_id != pid:
         return []
+    if s.turn_ended_early:
+        # An effect ended this turn (``action_budget.mark_turn_ended``): no action is left, the
+        # player only closes the turn (fuzz combat seed 1720).
+        return [act.TurnEnd(player_id=pid)]
     player = s.players[pid]
     if s.tactical_step is not None:
         return lt.tactical_step(obs, ctx)
     if action_budget.blocked_by_pass(s, pid) or player.took_action_this_turn:
         # Po wykonanej akcji: koniec tury (domyślnie) i ekspedycja na koniec tury (RULES.md 50).
-        return [act.TurnEnd(player_id=pid), *lc.end_of_turn(scan)]
+        # Every turn is over once the last player passed and the turn went to the speaker: a
+        # second ``TurnEnd`` only does nothing and would loop a bot (arena seed 1, random).
+        ends = [] if turn_flow.turn_is_over(s) else [act.TurnEnd(player_id=pid)]
+        return [*ends, *lc.end_of_turn(scan)]
     bonus = s.bonus_turn
     if player.passed and bonus is not None and bonus.player == pid and not bonus.not_a_turn:
         # Jupiter Brain: gracz JUŻ spasował, a dostaje dodatkową akcję (RULES.md 53.10). Drugi

@@ -167,6 +167,33 @@ def test_stronger_invariants_catch_lost_cards_supply_vp_and_leaks(
     assert any("projection" in p for p in invariants.check(leaky))
 
 
+def test_vp_recompute_ignores_a_firmament_plot_on_a_public_secret(
+    registry: StaticDataRegistry,
+) -> None:
+    """A plotted scored secret is recorded as a scorer without a point (RULES.md 62.30)."""
+    table = BotTable(registry, ["sol", "hacan", "xxcha"])
+    state = table.state.clone()
+    owner, plotter = list(state.players)[:2]
+    state.objectives.scored["dp"] = [owner, plotter]  # Dictate Policy, 1 VP
+    state.objectives.plot_scored["dp"] = [plotter]
+    state.players[owner].victory_points = 1
+    assert Invariants(state, registry).check(state) == []
+
+
+def test_vp_recompute_counts_the_custodians_token_once(registry: StaticDataRegistry) -> None:
+    """The Custodians token scores through ``objectives.scored`` and is mirrored into the
+    ``point_sources`` ledger for the points panel (``core/custodians.py``); the invariant counted
+    both and reported a phantom victory point (fuzz mixed seed 8, combat seed 2)."""
+    table = BotTable(registry, ["sol", "hacan", "xxcha"])
+    state = table.state.clone()
+    pid = next(iter(state.players))
+    state.objectives.custom_points["custodians"] = 1
+    state.objectives.scored["custodians"] = [pid]
+    state.objectives.point_sources["custodians"] = {pid: 1}
+    state.players[pid].victory_points = 1
+    assert Invariants(state, registry).check(state) == []
+
+
 def test_default_hit_assignment_covers_directed_afb_hits() -> None:
     """One planner (audit 'two hit-assignment planners'): directed hits (AFB: fighters only) must
     not be spent on a Sustain Damage of another unit, and hit shields cancel first."""

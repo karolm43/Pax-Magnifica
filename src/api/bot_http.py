@@ -27,7 +27,9 @@ def _losses(items: dict[str, int]) -> list[dict[str, Any]]:
 def _planet_losses(a: Any) -> Body:
     return {
         "planet": a.planet,
-        "faction": a.player_id,
+        # ``target`` (InvasionBombardAssign/SpaceCannonAssign) names whose units take the hits
+        # ("neutral" when the speaker decides); the actor header names the decider.
+        "faction": getattr(a, "target", None) or a.player_id,
         "sustain": _losses(a.sustain),
         "destroy": _losses(a.destroy),
         "destroyDamaged": _losses(a.destroy_damaged),

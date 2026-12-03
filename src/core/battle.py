@@ -137,6 +137,16 @@ def start_combat(
         )
     if attacker not in participants or not others:
         raise ValueError("There is no combat here: both sides need units able to fight.")
+    if kind == "ground" and planet is not None and len(others) > 1:
+        # R_coexistence notes 14 (RULES.md 40.1 I7b): a player who commits to a planet with
+        # several other players' ground forces fights the planet's CONTROLLER; the other
+        # coexisting players stay out until the attacker (after winning) declares an additional
+        # combat (notes 15). Without this the forced combat had three sides and core refused it
+        # ("resolve it with God-Mode", fuzz late seed 4421).
+        system = state.systems.get(active)
+        owner = system.planet_owners.get(planet) if system is not None else None
+        if owner in others:
+            others = [owner]
     if len(others) > 1:
         raise ValueError(
             "More than two players are in this combat - resolve it with God-Mode."
@@ -2038,6 +2048,11 @@ def end_combat_as_draw(state: GameState) -> None:
     combat.pending_hits = {}
     combat.retreating = []
     combat.afb_assign = False
+    # A combat can end in the "start of a combat round" moment (Skilled Retreat is played there).
+    # Abilities of that moment that still wait for an answer can never resolve - their round never
+    # begins - so their offers lapse instead of blocking the game with a choice nobody can make
+    # (fuzz mixed seed 12: Gravleash Maneuvers with no ship left to choose).
+    triggers.drop_offers(state, GameEvent.COMBAT_ROUND, Moment.START)
     chronicle.record_battle(state, combat)
     triggers.fire(
         state, GameEvent.COMBAT, Moment.END,

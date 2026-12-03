@@ -1,4 +1,4 @@
-"""Bot w oknach czasowych: każde okno rozstrzyga własna decyzja ``core``, nie ogólne „OK”.
+﻿"""Bot w oknach czasowych: każde okno rozstrzyga własna decyzja ``core``, nie ogólne „OK”.
 
 Regresja: generator zwracał ogólne ``window_respond`` dla okien bez własnej gałęzi — w oknie
 ``COMBAT_ASSIGN_HITS`` bot pomijał przypisanie strat, a dopełnione okno zostawało otwarte.
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from src.core import battle, space_cannon, timing
+from src.core import battle, space_cannon, timing, turn_flow
 from src.core.game_state import (
     AgendaPhaseState,
     AgendaStep,
@@ -254,6 +254,70 @@ def test_jupiter_brain_bonus_action_ends_with_turn_end(
     assert after.active_player_id == "p2"
 
 
+def test_a_seats_own_mandatory_offer_precedes_its_hit_assignment(
+    registry: StaticDataRegistry,
+) -> None:
+    """Courageous to the End's pick is answered before the hit assignment it gates.
+
+    The generator offered ``battle_assign`` for the same seat (core refused it with "the
+    destroyed ships must be chosen first") and the game stalled (fuzz siege seed 928).
+    """
+    from src.core import active_effects, triggers
+    from src.core.game_events import Duration, GameEvent, Moment
+
+    state = _rolled_with_hits(registry, {"p1": {"cruiser": 6}, "p2": {"cruiser": 6}})
+    window = state.pending_window
+    assert window is not None and window.window_type is WindowType.COMBAT_ASSIGN_HITS
+    responder = window.current_responder
+    assert responder is not None
+    attacker = next(p for p in ("p1", "p2") if p != responder)
+    active_effects.add_effect(
+        state, "action_cards:courageous_pick", Duration.COMBAT, owner=attacker,
+        data={"target": responder},
+    )
+    triggers.fire(
+        state, GameEvent.ACTION_CARD_PLAYED, Moment.AFTER, subject=attacker,
+        ctx={"player": attacker, "card": battle.COURAGEOUS_PICK, "target": responder,
+             "hits": 1},
+    )
+    ctx = act.EngineContext(registry=registry, grid=_grid())
+
+    candidates = legal_actions(observe(state, ctx, responder), ctx)
+
+    assert candidates and all(a.kind == "offer_accept" for a in candidates)
+    after = act.apply_and_settle(state, ctx, candidates[0])
+    assert not any(o.ctx.get("card") == battle.COURAGEOUS_PICK for o in after.pending_offers)
+
+
+def test_no_turn_end_when_every_turn_is_over(registry: StaticDataRegistry) -> None:
+    """Everyone passed and the turn went to the speaker: ``turn_end`` is no longer a move.
+
+    In this situation the only expected move is the phase transition; when something still
+    blocks it (here p3 is over the action card hand limit) the speaker has no move at all and
+    the blocking seat does. The generator used to offer the empty ``turn_end``, which a random
+    bot repeated 20 times (arena seed 1).
+    """
+    from src.core.game_state import TurnEndWindow
+
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        speaker_id="p1",
+        players={p: PlayerState(player_id=p, passed=True) for p in ("p1", "p2", "p3")},
+    )
+    state.turn_end_window = TurnEndWindow(
+        ended_player="p1", ended_passed=True, next_player=None
+    )
+    state.players["p3"].private.action_cards = ["sabo1"] * 8  # over the hand limit
+    ctx = act.EngineContext(registry=registry, grid=_grid())
+
+    assert not turn_flow.can_advance_phase(state)  # p3 still has to discard
+    assert "turn_end" not in [a.kind for a in legal_actions(observe(state, ctx, "p1"), ctx)]
+    assert "discard_excess" in [
+        a.kind for a in legal_actions(observe(state, ctx, "p3"), ctx)
+    ]
+
+
 def test_puppets_bonus_action_still_passes(registry: StaticDataRegistry) -> None:
     """Puppets on a String: pas JEST dodatkową akcją - zachowanie bez zmian (nie idempotentne)."""
     state = _bonus_state(not_a_turn=True, took_action=False)
@@ -345,3 +409,4 @@ def test_agenda_continue_waits_for_a_foreign_discard() -> None:
     state.players["p1"].private.action_cards = ["x"] * 8
     assert legal_actions(observe(state, ctx, "p2"), ctx) == []
     assert [c.kind for c in legal_actions(observe(state, ctx, "p1"), ctx)][0] == "discard_excess"
+

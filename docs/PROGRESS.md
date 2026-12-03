@@ -375,3 +375,46 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   copy of the map and no longer change the server's cached one.
 - QA: full `pytest`, `ruff`, `mypy`; the stalled match and both fuzzer replays finish clean. Restart the server.
 - Open: a bot is offered Distinguished Councilor under Representative Government, core refuses it (own ticket).
+
+## Table feel: pieces in hand, players' hands, play area, fleet battles, one button style (2026-12-03, RULES.md 44.8, T-0020..T-0025, T-0031, T-0032)
+
+- **Pieces in hand (T-0021).** Dragged ships are real sprites. Right click, or sweeping with Ctrl, takes more units of the
+  same system along; a carrier dropped with free space asks for cargo and never loads it by itself. A command token
+  dragged from the own tactic pool activates a system.
+- **Players' hands (T-0020, T-0024).** In a network game everybody sees the others' pointers over the board and the pieces
+  they hold (`api/presence.py`, `/ws`, `domains/presence/`). Not game state. Two switches in Settings, Display.
+- **Player tab (T-0022).** One playmat: faction sheet, leaders and command sheet fit in the first screen at 1920 x 1080,
+  then technologies, planets, strategy card and hand; the analysis is a separate Advisor section.
+- **Battle (T-0023, T-0031, T-0032).** The centre column always says what happens or who the battle waits for. The user
+  rejected the enlarged ships of T-0023: the old scale is back and the ships manoeuvre (`manoeuvres.ts` plans,
+  `flightDirector.ts` flies). Dice and missile smoke are drawn on canvas with the same look and throw; the roll of 53 dice
+  went from 67-83 to about 17 ms per frame. More than 16 dice clear when the shots start.
+- **One button style (T-0025).** Roles `primary`, `default`, `subtle`, `danger` in `ds/` (`buttonClass()` for native
+  buttons), one plate for the panels, nothing cut off in the resource bar and the tactical window, player names instead
+  of "p1".
+- **Bug fixed on the way.** A strategy card looked up by its number ignored which printing is in the game: Construction
+  and Warfare showed the PoK text in Thunder's Edge games (`entities/game/buildGameContext.ts`).
+- **Epilogues and lore (user's block).** Epilogues with titles, glyph passages and colours, many new texts, lore
+  for the PAX cards, plainer wording in the chronicle and battle reports.
+- QA: `tsc`, `eslint src e2e`, full vitest and `npm run build` green; pytest of the presence, network and actor-guard files,
+  `ruff` and `mypy` on the touched backend files.
+- Skipped: the browser E2E suite; the invasion, exploration, technology, relic and victory windows were not looked at on
+  screen after the restyle; a benchmark on an idle computer (60 fps during the shots of a huge battle is not proven).
+- Next: T-0026 (navigation between board and player areas, clean view for recording), T-0027 (tutorial), T-0030 (E2E).
+- Needs a server restart; friends need a newly built package.
+
+## Faction sweep with bot games, repeatable faction tests (2026-12-03, T-0040, T-0029)
+
+- Random and greedy bots played every implemented faction; 16 problems fixed, each with a rule source and a test
+  (list: `docs/tickets/T-0040-faction-sweep.md`). Those that also stopped games between people: Fealty Uplink
+  (L1Z1X) during an exploration, Kan Kip Rel (Ral Nel) after the drawn cards were discarded, round-start offers
+  left by Skilled Retreat, Custodia Vigilia elected by Compensated Disarmament / Colonial Redistribution,
+  Entropic Field without a token in reinforcements, a turn ended by an effect that could not be closed.
+- A required decision that lost all its options lapses and the window moves on (`triggers.drop_unanswerable_offers`);
+  a toll is never waived.
+- Representative Government: Distinguished Councilor, Bribery and Gila (Hacan) cannot be used for extra votes;
+  Odlynn Archon (Keleres) keeps only the prediction and its effect (user decision 2026-12-03).
+- The faction flow tests use a fixed seed and name the cards they need.
+- QA: full `pytest` 6623 passed on the sweep code, later edits covered by targeted tests; `ruff`, `mypy` clean;
+  fuzzer sweep clean for mixed, combat, cards and siege (30 games each). Running at commit time: `late`, the
+  remaining arena line-ups and a full `pytest`. Restart the server.

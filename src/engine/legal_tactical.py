@@ -372,7 +372,15 @@ def param_variants(
             add({key: value})
     # Number inputs: also their maximum (the minimal answer only ever tries the minimum).
     for spec in inputs:
-        if spec.get("kind") == "number" and spec.get("key") in base:
+        if (
+            spec.get("kind") == "number"
+            and spec.get("key") in base
+            and not spec.get("sum")
+        ):
+            # A ``sum_group`` field is coupled to the others: raising one alone re-distributes
+            # nothing and can break a rule the form cannot express (Manipulate Investments must
+            # place on at least 3 different strategy cards - an all-on-5 answer was rejected by
+            # the arena's random bot).
             top = spec.get("max")
             if top is not None and top != base[spec["key"]]:
                 add({str(spec["key"]): top})
@@ -492,32 +500,39 @@ def _bonus_moves(
     ships: dict[str, int],
     cargo: tuple[tac.CargoItem, ...],
 ) -> list[Action]:
-    """Wariant z premią +1 do ruchu i wariant z jawną trasą (pola opcjonalne trasy)."""
+    """Wariant z premią +1 do ruchu i wariant z jawną trasą (pola opcjonalne trasy).
+
+    Only variants ``movement.can_move`` accepts for this exact group are offered: the +1 must
+    really bring the fleet in range, and the explicit route must fit the fleet's move value
+    (gravity-rift bonuses included). An unvalidated explicit route was a generator default the
+    random arena bot kept getting rejected for (route 4 > moveValue 2).
+    """
     result: list[Action] = []
+    bonus_flags = (
+        (movement_route.BONUS_GRAVITY_DRIVE, "gravity_drive", "boost"),
+        (movement_route.BONUS_TEMPESTA, "tempesta", "tempesta"),
+        (movement_route.BONUS_IMPERATOR, "imperator", "imperator"),
+    )
     bonuses = movement_route.available_bonuses(s, ctx.grid, ctx.registry, source, pid)
-    if movement_route.BONUS_GRAVITY_DRIVE in bonuses:
+    for name, field, check in bonus_flags:
+        if name not in bonuses:
+            continue
+        if not _group_can_move(s, ctx, pid, source, ships, cargo, **{check: True}):
+            continue
         result.append(
             tac.TacticalMove(
                 player_id=pid, from_position=source, ships=dict(ships), cargo=cargo,
-                gravity_drive=True,
-            )
-        )
-    if movement_route.BONUS_TEMPESTA in bonuses:
-        result.append(
-            tac.TacticalMove(
-                player_id=pid, from_position=source, ships=dict(ships), cargo=cargo,
-                tempesta=True,
-            )
-        )
-    if movement_route.BONUS_IMPERATOR in bonuses:
-        result.append(
-            tac.TacticalMove(
-                player_id=pid, from_position=source, ships=dict(ships), cargo=cargo,
-                imperator=True,
+                gravity_drive=field == "gravity_drive",
+                tempesta=field == "tempesta",
+                imperator=field == "imperator",
             )
         )
     route = movement.route_through(s, ctx.grid, source, [], pid)
-    if route and len(route) > 1:
+    if (
+        route
+        and len(route) > 1
+        and _group_can_move(s, ctx, pid, source, ships, cargo, route=route)
+    ):
         result.append(
             tac.TacticalMove(
                 player_id=pid, from_position=source, ships=dict(ships), cargo=cargo,
@@ -597,10 +612,27 @@ def _can_move_group(
     cargo: tuple[tac.CargoItem, ...],
 ) -> bool:
     """Does ``movement.can_move`` accept every ship of this exact group (and its cargo)?"""
+    return _group_can_move(s, ctx, pid, source, ships, cargo)
+
+
+def _group_can_move(
+    s: GameState,
+    ctx: EngineContext,
+    pid: str,
+    source: str,
+    ships: dict[str, int],
+    cargo: tuple[tac.CargoItem, ...],
+    **options: Any,
+) -> bool:
+    """``can_move`` for every ship type of the group, with the variant's own options.
+
+    ``options`` are ``can_move`` extras (``boost``/``tempesta``/``imperator``/``route``): the
+    generator validates a variant with the same rule the core will apply.
+    """
     return all(
         movement.can_move(
             s, ctx.grid, ctx.registry, source, base_type, pid,
-            companions=list(ships), transporting=bool(cargo),
+            companions=list(ships), transporting=bool(cargo), **options,
         )[0]
         for base_type in ships
     )
@@ -1007,9 +1039,17 @@ def invasion_step(obs: Observation, ctx: EngineContext) -> list[Action]:
     nxt = tac.InvasionNext(player_id=pid)
     # Trafienia czekające na obrońców planet (bombardowanie) albo atakującego (obrona).
     for key in sorted(inv.bombard_pending):
-        if inv.bombard_pending[key] > 0 and invasion.bombard_defender(inv, key) == pid:
-            planet = invasion.split_bombard_key(key)[0]  # „planeta@gracz” przy koegzystencji
-            return _planet_losses(s, ctx, pid, planet, tac.InvasionBombardAssign, bombard=True)
+        if inv.bombard_pending[key] <= 0:
+            continue
+        defender = invasion.bombard_defender(inv, key)
+        # Neutral ground forces have no owner to decide: the SPEAKER assigns their hits
+        # (R_neutral_units notes/10.1). The loss plan is built for the neutral units, the action
+        # for the speaker (fuzz siege seed 1913).
+        if defender == pid or neutral.decision_maker(s, defender) == pid:
+            planet = invasion.split_bombard_key(key)[0]  # "planeta@gracz" przy koegzystencji
+            return _planet_losses(
+                s, ctx, pid, planet, tac.InvasionBombardAssign, bombard=True, owner=defender
+            )
     if inv.phase is InvasionPhase.SPACE_CANNON_DEFENSE:
         for planet in sorted(inv.defense_pending):
             if inv.defense_pending[planet] > 0:
@@ -1061,26 +1101,43 @@ def _planet_losses(
     cls: type[tac.InvasionBombardAssign] | type[tac.InvasionDefenseAssign],
     *,
     bombard: bool,
+    owner: str | None = None,
 ) -> list[Action]:
     inv = s.invasion
     assert inv is not None
+    units_owner = owner or pid
     units = battle.combat_units(
         s, ctx.grid, ctx.registry, kind="ground", position=inv.position, planet=planet,
-        player_id=pid,
+        player_id=units_owner,
     )
     required = (
-        invasion.required_bombard_hits(s, ctx.grid, ctx.registry, planet, pid)
+        invasion.required_bombard_hits(s, ctx.grid, ctx.registry, planet, units_owner)
         if bombard
         else invasion.required_defense_hits(s, ctx.grid, ctx.registry, planet)
     )
-    return [
-        cls(player_id=pid, planet=planet, sustain=a, destroy=b, destroy_damaged=c)
-        for a, b, c in loss_plans(
-            units, required, battle.sustain_cancels(s, pid),
+    player = s.players.get(units_owner)
+    target = units_owner if units_owner != pid else None
+    plans = list(
+        loss_plans(
+            units, required, battle.sustain_cancels(s, units_owner),
             registry=ctx.registry,
-            faction=s.players[pid].faction,
-            technologies=list(s.players[pid].technologies),
+            faction=player.faction if player is not None else None,
+            technologies=list(player.technologies) if player is not None else [],
         )
+    )
+    if cls is tac.InvasionBombardAssign:
+        return [
+            tac.InvasionBombardAssign(
+                player_id=pid, target=target, planet=planet, sustain=a, destroy=b,
+                destroy_damaged=c,
+            )
+            for a, b, c in plans
+        ]
+    return [
+        tac.InvasionDefenseAssign(
+            player_id=pid, planet=planet, sustain=a, destroy=b, destroy_damaged=c
+        )
+        for a, b, c in plans
     ]
 
 

@@ -58,6 +58,41 @@ def test_odrzucenie_wybranej_karty_zdejmuje_blokade(registry: StaticDataRegistry
     assert view["discard"] == 0
 
 
+def test_a_required_decision_blocks_the_hand_limit_discard(
+    registry: StaticDataRegistry,
+) -> None:
+    """A mandatory offer may need the cards (Kan Kip Rel gives 1 of the 2 it drew).
+
+    Discarding first left that offer with an empty card form and the game stalled (fuzz siege
+    seed 427); the required choice is answered first.
+    """
+    from src.core import hand_limit, rules_hooks
+    from src.core.game_state import GameState, PendingOffer, PlayerState
+
+    rules_hooks.bind_registry(registry)
+    state = GameState(players={"p1": PlayerState(player_id="p1", color="p1")})
+    state.players["p1"].private.action_cards = ["sabo1"] * 8
+    state.pending_offers = [
+        PendingOffer(
+            id="of1",
+            player_id="p1",
+            event="faction.ability_used",
+            moment="after",
+            hook_seq=1,
+            label="A required choice",
+            ctx={},
+            mandatory=True,
+        )
+    ]
+
+    with pytest.raises(ValueError, match="required decision"):
+        hand_limit.discard_excess(state, "p1", "sabo1")
+
+    state.pending_offers = []
+    done = hand_limit.discard_excess(state, "p1", "sabo1")
+    assert len(done.players["p1"].private.action_cards) == 7
+
+
 def test_the_limit_reads_a_foreign_hand_from_its_public_count(
     registry: StaticDataRegistry,
 ) -> None:

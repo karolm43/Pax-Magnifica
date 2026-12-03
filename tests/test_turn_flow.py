@@ -100,10 +100,37 @@ def test_all_passed_hands_turn_to_speaker_without_auto_transition() -> None:
     # przejście ogłasza mówca). Faza wciąż ACTION, aktywny = MÓWCA (zawsze czyjaś
     # tura — nigdy None).
     passed = turn_flow.pass_turn(state)
+    assert not turn_flow.turn_is_over(passed)  # the last turn still has to be handed over
     nxt = turn_flow.end_turn(passed)
     assert nxt.phase is Phase.ACTION
     assert nxt.active_player_id == "p2"
     assert nxt.players["p1"].passed is True
+    assert turn_flow.turn_is_over(nxt)
+
+
+def test_turn_ended_by_an_effect_can_be_closed_without_an_action() -> None:
+    """An effect ended the turn (Nullification Field, Public Execution, component invasion).
+
+    The "one action or pass" judge then refused even ``turn_end``, so the active player could do
+    nothing at all (fuzz combat seed 1720).
+    """
+    state = _state_with_players()
+    state.turn_ended_early = True  # ``action_budget.mark_turn_ended``
+    nxt = turn_flow.end_turn(state)  # no ValueError
+    assert nxt.active_player_id != "p1"
+
+
+def test_end_turn_after_the_last_turn_was_handed_over_is_refused() -> None:
+    """A legal-but-empty ``turn_end`` looped a bot (arena seed 1): everyone passed and the turn
+    already went to the speaker, so only the phase transition is left (RULES.md 31.4)."""
+    state = _state_with_players()
+    state.speaker_id = "p2"
+    state.players["p2"].passed = True
+    state.players["p3"].passed = True
+    handed_over = turn_flow.end_turn(turn_flow.pass_turn(state))
+    with pytest.raises(ValueError, match="All players have passed"):
+        turn_flow.end_turn(handed_over)
+
 
 
 def test_pass_then_end_turn_skips_self() -> None:

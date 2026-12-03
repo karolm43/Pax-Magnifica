@@ -45,12 +45,25 @@ def own_planet_param(state: GameState, player_id: str, params: Mapping[str, Any]
     return planet
 
 
-def system_of_planet(state: GameState, planet: str) -> SystemState:
-    """System, w którym leży planeta (``ValueError``, gdy planety nie ma na planszy)."""
+def system_of_planet_or_none(state: GameState, planet: str) -> SystemState | None:
+    """System holding ``planet``, or ``None`` when the planet card is in no system.
+
+    A planet card can be controlled without being on the board (Custodia Vigilia, RULES.md
+    62.25): units are never placed there and it has no position (F_keleres custodia-vigilia 2-3).
+    Effects that read the system must therefore skip it instead of raising.
+    """
     for system in state.systems.values():
         if planet in system.planet_owners or planet in system.planet_units:
             return system
-    raise ValueError(f"Planet {planet} is not on the board.")
+    return None
+
+
+def system_of_planet(state: GameState, planet: str) -> SystemState:
+    """System, w którym leży planeta (``ValueError``, gdy planety nie ma na planszy)."""
+    system = system_of_planet_or_none(state, planet)
+    if system is None:
+        raise ValueError(f"Planet {planet} is not on the board.")
+    return system
 
 
 def system_param(state: GameState, params: Mapping[str, Any], key: str = "position") -> SystemState:

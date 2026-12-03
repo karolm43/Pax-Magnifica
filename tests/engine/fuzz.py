@@ -611,20 +611,30 @@ def recomputed_vp(state: GameState, registry: StaticDataRegistry) -> dict[str, i
     (``point_sources``). ``award_points`` is the single writer of ``victory_points``."""
     totals = dict.fromkeys(state.players, 0)
     objs = state.objectives
+    plot_scored = objs.plot_scored
     for objective_id, scorers in objs.scored.items():
         if objective_id == CUSTODIANS_KEY:
             worth = objs.custom_points.get(CUSTODIANS_KEY, 1)
         else:
             definition = objectives.objective_def(registry, objective_id)
             worth = (definition.points if definition is not None else 0) or 1
+        # A Firmament control token on another player's scored secret records a scorer WITHOUT a
+        # point (RULES.md 62.30, C_agendas classified-document-leaks 8): the same entry is also
+        # in ``plot_scored``. Counting it reported a phantom VP (fuzz cards seed 1819).
+        plotted = set(plot_scored.get(objective_id, ()))
         for pid in scorers:
-            if pid in totals:
+            if pid in totals and pid not in plotted:
                 totals[pid] += worth
     for pid, player in state.players.items():
         for objective_id in player.scored_secrets:
             definition = objectives.objective_def(registry, objective_id)
             totals[pid] += (definition.points if definition is not None else 0) or 1
-    for ledger in objs.point_sources.values():
+    for source, ledger in objs.point_sources.items():
+        if source == objectives.SOURCE_CUSTODIANS:
+            # The Custodians token scores through ``scored`` AND is mirrored into the points
+            # ledger for the panel (core/custodians.py); count it once, exactly like
+            # ``src/api/web_points.py::_ledger``.
+            continue
         for pid, net in ledger.items():
             if pid in totals:
                 totals[pid] += net
@@ -1364,6 +1374,12 @@ def main(argv: list[str] | None = None) -> int:
             shown = ", ".join(never[:40])
             more = f" ... (+{len(never) - 40})" if len(never) > 40 else ""
             print(f"never fired ({len(never)}): {shown}{more}")
+            # Full list for the per-faction debt review (T-0040 step 4); the console keeps the
+            # readable 40. Written next to the failure dumps, not into the repo's report dir.
+            path = Path(args.out) / "components_never.txt"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("\n".join(never) + "\n", encoding="utf-8")
+            print(f"full list: {path}")
     for sig, items in sorted(failures.items(), key=lambda kv: -len(kv[1])):
         seeds_txt = ", ".join(f"{r.seed}/{r.scenario}" for r in items[:8])
         print(f"\n[{len(items)}x] {sig}\n   seeds: {seeds_txt}\n   file: {items[0].failure_file}")

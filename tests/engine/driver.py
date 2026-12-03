@@ -27,6 +27,7 @@ from src.core.game_state import GameState
 from src.core.registry import StaticDataRegistry
 from src.engine.actions import Action, EngineContext, apply_and_settle
 from src.engine.legal import legal_actions
+from src.engine.legal_social import recorded_ask
 from src.engine.observation import observe
 
 # Pola zmieniane przez commit serwera (zegar szachowy itp.), a nie przez regułę akcji.
@@ -41,6 +42,18 @@ SeatOrder = Callable[[list[str]], list[str]]
 """Kolejność pytanych graczy (domyślnie kolejność miejsc; fuzzer: losowo, jak w sieci)."""
 AfterStep = Callable[[Action], None]
 """Wywoływane po każdej przyjętej akcji (fuzzer: niezmienniki, web-data)."""
+
+
+def without_repeated_asks(
+    state: GameState, player_id: str, candidates: list[Action]
+) -> list[Action]:
+    """Drops the free requests ``player_id`` already made this round (``core.asks``).
+
+    A component use that only asks ANOTHER player to decide (Slumberstate Computing) may be
+    repeated forever by the rules; this driver also plays HUMAN seats, which the generator does
+    not bound, so random play would spend its whole step budget asking (fuzz mixed seed 6).
+    """
+    return [a for a in candidates if not recorded_ask(state, player_id, a)]
 
 
 class _Missing:
@@ -193,6 +206,12 @@ class BotTable:
         self.attempt = None
         for pid in self.seat_order(list(state.seating_order)):
             candidates = legal_actions(observe(state, ctx, pid), ctx, reactions=self.reactions)
+            # A HUMAN seat in this driver is a SIMULATED person, not a griefing one: a free
+            # component use that only asks another player (Slumberstate Computing) may be repeated
+            # forever by the rules, so random play otherwise spends the whole step budget asking
+            # (fuzz mixed seed 6). The generator skips the same ask for engine seats already
+            # (``core.asks``, RULES.md 65.9); here the bound covers every seat the fuzzer drives.
+            candidates = without_repeated_asks(state, pid, candidates)
             # Index 0 = the generator's default move (first_rejected statistic). It is recorded
             # BEFORE the policy reorders the list, and reset per seat so a policy that drops or
             # rebuilds actions cannot inherit another player's default.

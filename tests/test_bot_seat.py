@@ -286,6 +286,36 @@ def test_core_reads_bot_control_only_in_the_allowlist() -> None:
 # --- Round-scoped request record (RULES.md 65.9) -----------------------------------------------
 
 
+def test_driver_bounds_a_simulated_human_seat_ask_too() -> None:
+    """The fuzz driver also plays HUMAN seats; like a bot, it must not repeat a free ask.
+
+    Rules allow a person to ask forever, and the generator deliberately never filters people; the
+    driver's simulated person is bounded by ``core.asks`` so a random game does not spend its step
+    budget asking the same question (fuzz mixed seed 6).
+    """
+    from src.engine import actions_components as cmp
+    from src.engine.legal_social import recorded_ask
+    from tests.engine.driver import without_repeated_asks
+
+    table, titans = _titans_table()
+    table.state.setup = None
+    table.state.phase = Phase.ACTION
+    table.state.active_player_id = titans
+    table.state.players[titans].control_type = ControlType.HUMAN
+    ctx = table.context()
+    offered = [
+        a for a in legal_actions(observe(table.state, ctx, titans), ctx)
+        if isinstance(a, cmp.FactionComponentPlay) and a.component_id == "titansbt"
+    ]
+    assert offered
+    table.apply(offered[0])
+    ask = offered[0]
+    assert recorded_ask(table.state, titans, ask)
+    assert without_repeated_asks(table.state, titans, [ask]) == []
+    # A different request family is untouched.
+    assert without_repeated_asks(table.state, titans, [a for a in offered[1:]]) == offered[1:]
+
+
 def test_ask_record_is_round_scoped_and_survives_json() -> None:
     state = _table_state(_player("p1", BOT, autonomy=True), _player("p2", BOT))
     asks.record(state, "p1", asks.TABLE_OPEN, target="p2", subject="p2")

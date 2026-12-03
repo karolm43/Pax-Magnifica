@@ -22,6 +22,7 @@ from src.core import (
     retreat,
     rules_hooks,
     space_cannon,
+    step_settle,
     triggers,
     turn_flow,
 )
@@ -554,6 +555,29 @@ def test_kan_kip_rel_gives_one_of_the_drawn_cards(registry: StaticDataRegistry) 
     assert sorted(given.players["p1"].private.action_cards) == sorted(
         ["counterstroke"] * 6 + [CARDS[0]]
     )
+
+
+def test_kan_kip_rel_offer_lapses_when_the_drawn_cards_are_gone(
+    registry: StaticDataRegistry,
+) -> None:
+    """A mandatory give whose cards disappeared can not block the game for ever.
+
+    A later effect may take the drawn cards away (the hand-limit discard is blocked first - see
+    ``test_hand_limit``); if it still happens, ``step_settle`` drops the offer instead of leaving
+    a required choice with an empty card form (fuzz siege seed 427).
+    """
+    state = _state()
+    state.players["p1"].private.action_cards = ["counterstroke"] * 6
+    done = _effect("leaders:ralnelagent", state, registry, "p1", {})
+    offer = _offers(done, "p1", "Kan Kip Rel")[0]
+    hand = done.players["p1"].private.action_cards
+    drawn = [card for card in hand if card in CARDS[:2]]
+    assert drawn
+    done.players["p1"].private.action_cards = [c for c in hand if c not in drawn]
+
+    settled = step_settle.settle_step(done, registry, 0.0, "discard_excess")
+
+    assert all(o.id != offer.id for o in settled.pending_offers)
 
 
 def test_kan_kip_rel_receiver_named_up_front(registry: StaticDataRegistry) -> None:

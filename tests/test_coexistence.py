@@ -77,6 +77,18 @@ def test_invader_fights_the_controller_and_the_coexisting_player_remains(
     assert coexistence.peaceful(won, "000", _PL1) == {"p3"}
 
 
+def _three_players_sharing_the_planet() -> GameState:
+    """p1 invades; p2 controls the planet; p3 merely shares it (not coexisting by choice)."""
+    state = inv_state(
+        {"p1": {"carrier": 1, "infantry": 2}},
+        {_PL1: {"p2": {"infantry": 1}, "p3": {"infantry": 1, "pds": 1}}},
+        {_PL1: "p2"},
+    )
+    state.players["p3"] = PlayerState(player_id="p3", color="p3")
+    state.seating_order = ["p1", "p2", "p3"]
+    return state
+
+
 def _in_ground_combat_step(state: GameState, attacker: str) -> GameState:
     state.invasion = InvasionState(
         position="000", attacker=attacker, phase=InvasionPhase.GROUND_COMBAT
@@ -85,6 +97,27 @@ def _in_ground_combat_step(state: GameState, attacker: str) -> GameState:
     state.active_player_id = attacker
     state.tactical_step = TacticalStep.INVASION
     return state
+
+
+@ruling("R_coexistence/notes/14")
+def test_forced_ground_combat_fights_the_controller_not_every_sharer(
+    registry: StaticDataRegistry,
+) -> None:
+    """With several players' ground forces there, the forced combat is against the controller.
+
+    The other coexisting players stay out until the attacker declares an additional combat
+    (notes 15); without the choice the three-sided combat was refused by core (fuzz late seed
+    4421).
+    """
+    state = _three_players_sharing_the_planet()
+    state.systems["000"].planet_units[_PL1]["p1"] = {"infantry": 2}  # committed
+    state = _in_ground_combat_step(state, "p1")
+
+    started = battle.start_combat(state, inv_grid(), registry, _PL1)
+
+    assert started.active_combat is not None
+    assert started.active_combat.defender == "p2"  # the planet's controller
+    assert "p3" not in (started.active_combat.attacker, started.active_combat.defender)
 
 
 @ruling("R_coexistence/notes/12", "R_coexistence/notes/16")

@@ -853,14 +853,23 @@ def _archon_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> 
 
 
 def archon_inputs(
-    state: GameState, registry: StaticDataRegistry, _decider: str, _ctx: Mapping[str, Any]
+    state: GameState, registry: StaticDataRegistry, decider: str, _ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
-    """Additional votes and the predicted outcome - no "Auto"."""
-    return [
-        oi.number("votes", "Additional votes (cast when you vote)", 0, ARCHON_MAX_VOTES),
+    """Additional votes and the predicted outcome - no "Auto".
+
+    Representative Government "For": the player cannot cast additional votes, so the form asks only
+    for the prediction (user decision 2026-12-03; R62 Odlynn Myrr).
+    """
+    inputs: list[dict[str, Any]] = []
+    if not agenda_phase.single_vote(state, decider):
+        inputs.append(
+            oi.number("votes", "Additional votes (cast when you vote)", 0, ARCHON_MAX_VOTES)
+        )
+    inputs.append(
         oi.choice("outcome", "Your prediction",
-                  [_outcome_option(state, registry, o) for o in _outcomes(state)], always=True),
-    ]
+                  [_outcome_option(state, registry, o) for o in _outcomes(state)], always=True)
+    )
+    return inputs
 
 
 @on_event(
@@ -872,13 +881,21 @@ def operation_archon(state: GameState, player_id: str, ctx: Mapping[str, Any]) -
     """Odlynn Myrr - Operation Archon: After an agenda is revealed: You may cast up to 6
     additional votes on this agenda. Predict aloud an outcome of this agenda. For each player
     that abstains or votes for another outcome, gain 1 trade good and 1 command token. Then,
-    purge this card."""
+    purge this card.
+
+    Representative Government "For": the votes are 0 (the form has no votes field), the prediction
+    and the payout (per player, not per vote) stay - user decision 2026-12-03.
+    """
     registry = _registry()
     params = _params(ctx)
     votes = int(params.get("votes") or 0)
-    outcome = str(params.get("outcome") or "")
     if not 0 <= votes <= ARCHON_MAX_VOTES:
         raise ValueError(f"Cast 0-{ARCHON_MAX_VOTES} additional votes.")
+    if agenda_phase.single_vote(state, player_id):
+        # Representative Government "For": the form has no votes field; a stale request that still
+        # sends one is validated away by `offer_inputs.validate_params` and counts as 0.
+        votes = 0
+    outcome = str(params.get("outcome") or "")
     if outcome not in _outcomes(state):
         raise ValueError("Predict one of the outcomes of this agenda.")
     faction_components.pay_cost(state, registry, player_id, "leader", ODLYNN)

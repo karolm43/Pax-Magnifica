@@ -780,6 +780,36 @@ def test_fealty_uplink_przed_albo_po_eksploracji(registry: StaticDataRegistry) -
     assert not any(e.key == l1z1x.UPLINK_LATER for e in state.active_effects)
 
 
+@ruling("F_lizix/fealty-uplink/1")
+def test_fealty_uplink_odpowiedz_podczas_eksploracji(registry: StaticDataRegistry) -> None:
+    """The offer may be answered while the planet is being explored ("before or after").
+
+    ``triggers`` refuses every "after you gain control" answer until the exploration ends
+    (R_exploration notes 1); this component's own choice makes that rule inapplicable. Without
+    the registration both answers raised and the mandatory offer dead-ended the game (fuzz
+    combat seeds 201/211/215).
+    """
+    from src.core.game_state import ExplorationState, ExploreCurrent
+
+    for when, expected in (("now", 1), ("after_explore", 0)):
+        state = _uplink_state()
+        state.invasion = InvasionState(position="103", attacker="p1", phase=InvasionPhase.ESTABLISH)
+        state.systems["103"].planet_units = {TARMANN: {}}
+        state.exploration = ExplorationState(
+            player_id="p1",
+            position="103",
+            current=ExploreCurrent(planet=TARMANN, deck="cultural", card_id="cult"),
+        )
+        triggers.fire(
+            state, GameEvent.PLANET_CONTROL_GAINED, Moment.AFTER, subject="p1",
+            ctx={"player": "p1", "planet": TARMANN, "position": "103", "previous": None},
+        )
+        offer = next(o for o in state.pending_offers if o.label == "Fealty Uplink")
+        after = triggers.accept_offer(state, "p1", offer.id, {"when": when})
+        units = after.systems["103"].planet_units.get(TARMANN, {}).get("p1", {})
+        assert units.get("infantry", 0) == expected
+
+
 @ruling("leaders:l1z1xhero#unlock")
 def test_bohater_odblokowanie_3_cele(registry: StaticDataRegistry) -> None:
     """Bohater: „Have 3 scored objectives.” (predykat ogólny z ``leaders``)."""

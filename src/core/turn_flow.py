@@ -176,6 +176,22 @@ def can_advance_phase(state: GameState) -> bool:
     return True
 
 
+def turn_is_over(state: GameState) -> bool:
+    """Is the action phase out of turns: everyone passed and the last turn was handed over?
+
+    ``end_turn`` hands the turn to the speaker when nobody is left unpassed (RULES.md 31.4);
+    ``TurnEndWindow.next_player`` is then ``None``. A second "end turn" has nothing to end - the
+    speaker announces the phase transition instead. Without this, the action is legal but does
+    nothing, and a bot picks it until the table appears stuck (arena seed 1, random bot).
+    """
+    return (
+        state.phase is Phase.ACTION
+        and all_passed(state)
+        and state.turn_end_window is not None
+        and state.turn_end_window.next_player is None
+    )
+
+
 # Alias czytelnościowy: kolejność inicjatywy = kolejność tur fazy akcji ORAZ kroków
 # fazy statusu (RULES.md 31.3). Ta sama funkcja, inna nazwa w kontekście statusu.
 initiative_order = turn_order
@@ -259,11 +275,16 @@ def end_turn(
 
     Raises:
         ValueError: Gdy nie wolno zakończyć tury (patrz ``_require_action_turn``),
-            gdy trwa otwarte okno czasowe (najpierw je rozstrzygnij), gdy akcji taktycznej
-            nie da się zamknąć (walka / inwazja w toku), lub gdy aktywny gracz nie wykonał
-            w tej turze żadnej akcji ani nie spasował.
+            gdy wszyscy spasowali i tura została już oddana ``turn_is_over`` (mówca ogłasza
+            przejście fazy), gdy trwa otwarte okno czasowe (najpierw je rozstrzygnij), gdy akcji
+            taktycznej nie da się zamknąć (walka / inwazja w toku), lub gdy aktywny gracz nie
+            wykonał w tej turze żadnej akcji ani nie spasował.
     """
     _require_action_turn(state, player_id)
+    if turn_is_over(state):
+        raise ValueError(
+            "All players have passed - the speaker announces the phase transition instead."
+        )
     if state.pending_strategy is not None:
         raise ValueError(
             "Cannot end the turn - finish resolving the strategy card's primary ability."
@@ -309,10 +330,14 @@ def end_turn(
     if (
         not forced
         and not in_bonus
+        and not (state.turn_ended_early and state.active_player_id == current)
         and current_player is not None
         and not current_player.took_action_this_turn
         and not action_budget.blocked_by_pass(state, current)
     ):
+        # ``turn_ended_early``: an effect already ended this turn (Nullification Field, Public
+        # Execution, a component invasion - ``action_budget.mark_turn_ended``); the player only
+        # closes it, so the "one action or pass" judge does not apply (fuzz combat seed 1720).
         raise ValueError(
             "You must take an action (strategic, tactical, or component) or pass "
             "before ending your turn."

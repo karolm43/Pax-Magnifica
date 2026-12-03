@@ -59,7 +59,12 @@ from src.core.hooks.agendas_common import (
     ships_of,
     unit_instances,
 )
-from src.core.hooks.card_helpers import controlled, place_from_reinforcements, system_of_planet
+from src.core.hooks.card_helpers import (
+    controlled,
+    place_from_reinforcements,
+    system_of_planet,
+    system_of_planet_or_none,
+)
 from src.core.offer_inputs import multi
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import on_event
@@ -457,7 +462,12 @@ def _crisis(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> None:
 @on_outcome("disarmament", once=True, label="Compensated Disarmament")
 def _disarmament(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> None:
     planet = elected(ctx)
-    system = system_of_planet(state, planet)
+    system = system_of_planet_or_none(state, planet)
+    if system is None:
+        # Custodia Vigilia is electable by "elect planet" agendas but is in no system and cannot
+        # hold units; with no ground forces there the whole effect is a no-op (F_keleres
+        # custodia-vigilia 2-3, C_agendas compensated-disarmament 3).
+        return
     owner = system.planet_owners.get(planet)
     destroyed = 0
     for player in list(system.planet_units.get(planet, {})):
@@ -666,7 +676,12 @@ def _redistribution_controller(state: GameState, _owner: str, ctx: Mapping[str, 
 @on_outcome("redistribution", once=True, label="Colonial Redistribution")
 def _redistribution(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> None:
     planet = elected(ctx)
-    system = system_of_planet(state, planet)
+    system = system_of_planet_or_none(state, planet)
+    if system is None:
+        # Custodia Vigilia qualifies as an elected non-home planet but is in no system: no units
+        # to destroy and units cannot be placed there (F_keleres custodia-vigilia 2-3), so the
+        # whole effect is a no-op.
+        return
     for player in list(system.planet_units.get(planet, {})):
         for base_type, count in list(system.planet_units.get(planet, {}).get(player, {}).items()):
             if count:

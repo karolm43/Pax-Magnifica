@@ -1,4 +1,4 @@
-"""The bot's choice space: every meaningful choice of a strategy card, tokens, fleets, production.
+﻿"""The bot's choice space: every meaningful choice of a strategy card, tokens, fleets, production.
 
 Every scenario builds a state on a REAL table (``BotTable``) and checks three things:
 
@@ -26,6 +26,7 @@ from src.core import (
     custodians,
     fleet_pool,
     invasion,
+    movement,
     payment,
     planet_stats,
     production,
@@ -436,6 +437,88 @@ def test_warfare_tactical_action_step_offers_moves_and_ends(
     assert "tactical_end" in kinds
 
 
+def test_strategize_secondary_pays_with_the_scepter_of_emelpar(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    """Strategize must resolve, but the player's only token is a reinforcement one (Scepter of
+    Emelpar). The generator sent a bare "follow" that core refused ("You need 1 command token in
+    your strategy pool") and the game stalled (fuzz mixed seed 128)."""
+    state = _action_state(base, pid)
+    player = state.players[pid]
+    player.strategic_cc = 0
+    player.cc_reinf = max(1, player.cc_reinf)
+    player.relics = [*player.relics, "emelpar"]
+    player.exhausted_relics = [r for r in player.exhausted_relics if r != "emelpar"]
+    strategic_action.begin_strategize_secondary(state, pid, 6, must_resolve=True)  # Warfare
+    assert state.pending_window is not None
+
+    candidates = _checked(table, state, pid)  # every candidate is legal
+
+    follows = [
+        action for action in candidates
+        if isinstance(action, act.StrategySecondary) and action.execute
+    ]
+    assert follows, "Strategize cannot pass"
+    assert all(action.payload.get("scepter") for action in follows)
+
+
+def test_route_move_variant_is_only_offered_when_it_is_in_range(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    """The explicit-route variant must fit the fleet's move value (R2), like the default move.
+
+    The generator used to add ``movement.route_through`` (the shortest legal path, no range
+    cap) for every fleet; the random arena bot kept being refused with "route 4 > moveValue 2"
+    (arena seed 1).
+    """
+    from src.engine import legal_tactical as lt
+
+    state = _action_state(base, pid)
+    grid = table.ctx().grid
+    source = active = None
+    for candidate_source in sorted(grid.positions):
+        existing = state.systems.get(candidate_source)
+        if existing is not None and pid in existing.command_tokens:
+            continue  # R3: a ship cannot leave a system with its own command token
+        for target in sorted(grid.positions):
+            if target == candidate_source:
+                continue
+            probe = _with_ship(state, candidate_source, pid)
+            probe.active_system = target
+            route = movement.route_through(probe, grid, candidate_source, [], pid)
+            if route is not None and len(route) - 1 >= 5:
+                source, active = candidate_source, target
+                break
+        if source is not None:
+            break
+    assert active is not None and source is not None, "no long route on this map"
+    state = _with_ship(state, source, pid)
+    state.active_system = active
+    state.tactical_step = TacticalStep.MOVEMENT
+    state.players[pid].took_action_this_turn = True
+    ctx = table.ctx()
+    route = movement.route_through(state, grid, source, [], pid)
+    assert route is not None and len(route) - 1 >= 5
+
+    actions = lt._bonus_moves(state, ctx, pid, source, {"destroyer": 1}, ())
+
+    routes = [action.route for action in actions if isinstance(action, tac.TacticalMove)]
+    assert not any(routes)  # out of range: never offered
+    for action in actions:  # whatever is left is legal
+        apply_and_settle(state, ctx, action)
+
+
+def _with_ship(state: GameState, position: str, pid: str) -> GameState:
+    """A copy of ``state`` with one destroyer of ``pid`` in ``position``."""
+    work = state.clone()
+    system = work.systems.get(position)
+    if system is None:
+        system = SystemState(position=position, system_id="")
+        work.systems[position] = system
+    system.space_units[pid] = {"destroyer": 1}
+    return work
+
+
 # --- Spend-at-least forms in the catalog (T-0019) ---------------------------------------------
 
 SPEND_CARD = "piratefleet"  # "Spend 3 resources": planets + trade goods form
@@ -783,6 +866,78 @@ def test_fleet_pool_window_offers_one_removal_per_type(
     for action in candidates:
         assert isinstance(action, act.FleetPoolResolve)
         fleet_pool.check_removal(report, action.remove)
+
+
+def test_an_ended_turn_offers_only_turn_end(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    """An effect ended the turn (``turn_ended_early``): every other move is refused by core."""
+    state = _action_state(base, pid)
+    state.turn_ended_early = True
+
+    candidates = _checked(table, state, pid)
+
+    assert [a.kind for a in candidates] == ["turn_end"]
+
+
+def test_a_sum_group_is_never_varied_one_field_at_a_time(
+    registry: StaticDataRegistry,
+) -> None:
+    """Manipulate Investments: 5 trade goods on at least 3 different strategy cards.
+
+    The "number maximum" variant put all 5 on one card and the arena's random bot was refused
+    ("Place the trade goods on at least 3 different strategy cards"); a sum group is coupled, so
+    the evenly filled minimal answer is the only safe per-field default.
+    """
+    from src.core.game_state import PlayerState
+    from src.core.hooks import reactions_misc
+    from src.engine.legal_tactical import param_variants
+
+    state = GameState(players={"p1": PlayerState(player_id="p1")})
+    inputs = reactions_misc.investments_inputs(state, registry, "p1")
+
+    variants = param_variants(inputs)
+
+    assert variants
+    for params in variants:
+        placed = sum(1 for key, value in params.items() if key.startswith("tg_") and value)
+        assert placed >= 3
+
+
+def test_a_limit_window_still_wins_over_a_pending_offer(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    """Core refuses any offer answer while ships exceed the fleet pool (RULES.md 42.1).
+
+    Answering the offer first was a generator candidate core rejected, and the fleet pool window
+    (which must come first) was hidden (fuzz mixed seed 1604).
+    """
+    from src.core.game_state import PendingOffer
+    from src.engine.observation import observe
+
+    state = _action_state(base, pid)
+    home = state.players[pid].home_position
+    assert home is not None
+    state.systems[home].space_units.setdefault(pid, {}).update({"cruiser": 2, "destroyer": 2})
+    state.players[pid].fleet_cc = 1
+    state = fleet_pool.open_fleet_pool_check(state, home)
+    state.pending_offers = [
+        PendingOffer(
+            id="of-test",
+            player_id=pid,
+            event="faction.ability_used",
+            moment="after",
+            hook_seq=-1,
+            label="A required choice",
+            ctx={"decider": pid},
+            mandatory=True,
+        )
+    ]
+    ctx = table.ctx()
+
+    candidates = legal_actions(observe(state, ctx, pid), ctx)
+
+    assert candidates and all(isinstance(a, act.FleetPoolResolve) for a in candidates)
 
 
 def test_capacity_window_offers_one_removal_per_type(
@@ -1207,3 +1362,5 @@ def test_random_games_move_and_produce_inside_the_warfare_action(
     ]
     assert rejected == [], rejected[:3]
     assert "tactical_move" in seen, seen
+
+

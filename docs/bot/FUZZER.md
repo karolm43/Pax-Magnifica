@@ -51,7 +51,10 @@ file (default `fuzz_reports/`, gitignored).
    random factions/map), so the setup itself is reproducible, not only the play.
 3. A step: for every player (random order), `observe` → `legal_actions` → scenario policy picks a
    candidate → the move is applied **twice**: through the action catalog (`apply_and_settle`) and
-   through HTTP (`POST` with `X-Actor-Id`). The resulting states must match.
+   through HTTP (`POST` with `X-Actor-Id`). The resulting states must match. A simulated HUMAN seat
+   (the `mixed` scenario) is also bounded by the round-scoped request record (`core.asks`): a free
+   component use that only asks another player may be repeated for ever by the rules, and random
+   play would spend its whole step budget asking (T-0040).
 4. The driver advances the server clock only when the game waits on a fixed-length window
    (reaction pause, hold-play), so tests never depend on wall time.
 
@@ -146,7 +149,9 @@ returns a counting wrapper (lookups that only compare with `None` cost nothing) 
 - `components fired: N/M` — `M` = every component with a registered effect or hook
   (`rules_hooks.all_input_keys() | covered_components()`),
 - `never fired: [...]` — the debt list: components the games never touched (they still have their
-  own unit/flow tests; this only shows they were not exercised *in a random game*),
+  own unit/flow tests; this only shows they were not exercised *in a random game*). The console
+  shows the first 40; the full list is written to `--out/components_never.txt` for a per-faction
+  review (T-0040 step 4),
 - the number of distinct hooks fired.
 
 What this proves and what it does not:

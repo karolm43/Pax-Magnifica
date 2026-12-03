@@ -265,6 +265,28 @@ def test_operation_archon_przez_api(registry: StaticDataRegistry) -> None:
     flow.accept("Operation Archon: command tokens", {"pools": ["tactical", "fleet"]})
 
 
+@covers("leaders:keleresheroodlynn")
+def test_operation_archon_bez_glosow_przez_api(registry: StaticDataRegistry) -> None:
+    """Representative Government (user decision 2026-12-03): only the prediction is asked."""
+    flow = Flow(registry, "keleresx")
+    flow.player(lambda p: p["leader_states"].update(keleresheroodlynn="unlocked"))
+    _to_agenda(flow, ["regulations"])
+    _patch_state(flow, lambda s: s.decks.agenda_laws.update({"rep_govt": "for"}))
+    speaker = flow.state()["speaker_id"]
+    flow.post("/agenda/reveal", {"player_id": speaker})
+    offer = flow.offer("Operation Archon")
+    assert not [field for field in offer["inputs"] if field["key"] == "votes"]
+    # A stale client still sending votes resolves with 0 additional votes.
+    flow.accept("Operation Archon", {"votes": 3, "outcome": "for"})
+    assert _me(flow)["leader_states"]["keleresheroodlynn"] == "purged"
+    tg = _me(flow)["trade_goods"]
+    for pid in flow.state()["agenda"]["vote_order"]:
+        flow.post("/agenda/abstain", {"player_id": pid})
+    _settle(flow, "for")
+    assert _me(flow)["trade_goods"] == tg + 2  # both players abstained - per player, not per vote
+    flow.accept("Operation Archon: command tokens", {"pools": ["tactical", "fleet"]})
+
+
 # ======================================================================= promissory notes
 
 

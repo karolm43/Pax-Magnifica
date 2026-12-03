@@ -484,6 +484,69 @@ def drop_offers(state: GameState, event: GameEvent, moment: Moment) -> None:
         timing.set_pending_window(state, None)
 
 
+def _offer_has_answer(
+    state: GameState, registry: Any, offer: PendingOffer
+) -> bool:
+    """Does the offer's own form still have a legal answer (the form ``offers.offer_view`` uses)?
+
+    A requested deal answers the OWNER's form (RULES.md 54.15); every other offer the decider's.
+    """
+    deal = cooperative.deal_view(offer)
+    hook = (
+        None if offer.hook_seq == cooperative.COMPONENT_HOOK
+        else rules_hooks.hook_by_seq(offer.hook_seq)
+    )
+    inputs: list[dict[str, Any]] = []
+    if hook is not None and hook.inputs is not None:
+        who = str(deal["owner"]) if deal is not None else offer.player_id
+        inputs = hook.inputs(state, registry, who, offer.ctx)
+    elif deal is not None:
+        source = str(offer.ctx[cooperative.DEAL]["source"])
+        inputs_fn = rules_hooks.inputs_for(source)
+        if inputs_fn is not None:
+            inputs = inputs_fn(state, registry, str(deal["owner"]))
+    if deal is not None:
+        inputs = cooperative.deal_inputs(state, offer, inputs)
+    return offer_inputs.has_legal_answer(inputs)
+
+
+def drop_unanswerable_offers(state: GameState) -> None:
+    """Mandatory offers that can no longer be answered lapse (MUTATES).
+
+    A required choice belongs to the moment it fired, but a later effect can take away every
+    option it could choose: Kan Kip Rel draws 2 action cards and must give 1 away, and discarding
+    them to the hand limit left a mandatory offer with an empty card choice that nobody could
+    answer (fuzz siege seed 427). An optional offer keeps its decline, so only mandatory offers
+    are dropped; an offer without a form (a cooperative deal) has its own decline path. A TOLL
+    (``ctx[TOLL]``: Artemiris, Omniopiares) is NEVER dropped - waiving it would make the move
+    free; it must stay and be paid.
+
+    When nothing is dropped the state is left exactly as it was. A dropped offer moves the
+    REACTION window through the answer path (``_advance_window``): a responder with no offers
+    left is skipped (also several in a row), and the window closes when it is complete - never a
+    direct second implementation of the queue.
+    """
+    registry = rules_hooks.bound_registry()
+    if registry is None or not state.pending_offers:
+        return
+    kept: list[PendingOffer] = []
+    dropped: list[str] = []
+    for offer in state.pending_offers:
+        if (
+            not offer.mandatory
+            or offer.ctx.get(TOLL)
+            or _offer_has_answer(state, registry, offer)
+        ):
+            kept.append(offer)
+        else:
+            dropped.append(offer.player_id)
+    if not dropped:
+        return
+    state.pending_offers = kept
+    for player_id in dict.fromkeys(dropped):
+        _advance_window(state, player_id)
+
+
 def repeat_offer(state: GameState, player_id: str, covers: str, ctx: Mapping[str, Any]) -> bool:
     """Ponawia ofertę opcjonalnej zdolności po jej użyciu (MUTUJE) - zdolność KAŻDEJ jednostki
     osobno („destroy this unit”: Exotrireme II). ``ctx`` = kontekst zaakceptowanej oferty.

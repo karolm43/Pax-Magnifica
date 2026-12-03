@@ -186,6 +186,49 @@ def test_invasion_begin_matches_http(registry: StaticDataRegistry) -> None:
 # ------------------------------------------------------------------- Bombardment (coexistence)
 
 
+def test_neutral_bombardment_hits_are_assigned_by_the_speaker(
+    registry: StaticDataRegistry,
+) -> None:
+    """Neutral ground forces cannot decide: the SPEAKER assigns their bombardment hits.
+
+    The generator offered nothing for anybody (the attacker is not the neutral's decider) and the
+    game stalled (fuzz siege seed 1913). The action names the hit group (``target="neutral"``) and
+    the HTTP body sends it as ``faction``, like Space Cannon (T-0028 pattern).
+    """
+    table = _table(registry)
+    state = _invasion_setup(table, defenders=None)
+    system = state.systems[SYSTEM]
+    system.space_units.setdefault(ATTACKER, {})["dreadnought"] = 1
+    system.planet_units[PLANET] = {"neutral": {"infantry": 2}}
+    state = invasion.begin_invasion(state, table.ctx().grid, registry)
+    assert state.invasion is not None
+    assert state.invasion.phase is InvasionPhase.BOMBARDMENT
+    table.inject(state)
+
+    table.check(_candidate(table, ATTACKER, "invasion_bombard"))
+    speaker = table.state.speaker_id
+    assert speaker is not None and speaker != ATTACKER
+    # The dice may have missed: give the neutral stack one pending hit (the assignment is what
+    # this test checks, not the roll).
+    inv = table.state.invasion
+    assert inv is not None
+    entry = next(e for e in reversed(inv.log) if e.get("phase") == "BOMBARDMENT")
+    if not inv.bombard_pending:
+        state = table.state.clone()
+        state_inv = state.invasion
+        assert state_inv is not None
+        state_inv.bombard_pending = {str(entry.get("key", PLANET)): 1}
+        table.inject(state)
+
+    assign = _candidate(table, speaker, "invasion_bombard_assign")
+
+    assert isinstance(assign, tac.InvasionBombardAssign)
+    assert assign.target == "neutral"
+    assert table.check(assign) == []
+    units = table.state.systems[SYSTEM].planet_units[PLANET]["neutral"]
+    assert units.get("infantry") == 1  # the one hit destroyed one infantry
+
+
 def test_invasion_bombard_target_matches_http(registry: StaticDataRegistry) -> None:
     """Several defenders on one planet: every assignment names whose units it hits
     (R_coexistence 11), and the request carries that player."""

@@ -30,6 +30,11 @@ Json = dict[str, Any]
 
 COVERS_ATTR = "__flow_covers__"
 
+# Fixed setup seed: the map, the speaker, the deck orders and the secret deal are the same on
+# every run, so a scenario only depends on what the test sets up itself (T-0029). A test whose
+# meaning depends on which card is drawn must still set that card on purpose.
+FLOW_SEED = 2026
+
 
 def covers(*component_keys: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Oznacza scenariusz: sprawdza dostępność tych komponentów w prawdziwym przebiegu."""
@@ -62,7 +67,7 @@ class Flow:
         seats = [{"faction_id": faction}, {"faction_id": other}]
         if third:
             seats.append({"faction_id": third})
-        resp = self.client.post("/game/new", json={"players": seats})
+        resp = self.client.post("/game/new", json={"players": seats, "seed": FLOW_SEED})
         assert resp.status_code == 200, resp.text
         finish_setup(self.client)
         state = self.state()
@@ -130,6 +135,25 @@ class Flow:
 
     def grid(self) -> HexGrid:
         return grid_from_state(GameState.model_validate(self.state()), self.registry)
+
+    def set_deck(self, deck: str, cards: list[str], key: str | None = None) -> None:
+        """God-Mode: replace a deck's stack, so the drawn cards are the ones a test needs.
+
+        ``deck`` = a field of ``state.decks`` (``relic_deck``, ``exploration_deck``, ...); ``key``
+        = the inner deck for ``exploration_deck`` (``hazardous``, ...). A scenario whose meaning
+        depends on a drawn card names the cards here instead of trusting the seed's shuffle
+        (T-0029); ``relic_deck`` also marks the deck seeded, so the draw does not reshuffle it.
+        """
+        data = self.state()
+        decks: Json = data["decks"]
+        if key is None:
+            decks[deck] = list(cards)
+        else:
+            decks.setdefault(deck, {})[key] = list(cards)
+        if deck == "relic_deck":
+            decks["relic_deck_seeded"] = True
+        resp = self.client.put("/state", json=data)
+        assert resp.status_code == 200, resp.text
 
     def plain_pair(self) -> tuple[str, str]:
         """Dwa sąsiednie zwykłe systemy (bez domów i anomalii)."""

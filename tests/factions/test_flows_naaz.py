@@ -119,6 +119,9 @@ def test_dart_and_tai_po_przejeciu_planety_rywala(registry: StaticDataRegistry) 
 @covers("leaders:naazhero")
 def test_perfect_synthesis_przez_api(registry: StaticDataRegistry) -> None:
     flow = Flow(registry, "naaz")
+    # The gained relic must not ask its owner to decide (Book of Latvinia, The Obsidian): that
+    # extra window collides with the hero's own one. Name the drawn card (T-0029).
+    flow.set_deck("relic_deck", ["thetriad"])
     flow.player(lambda p: p["leader_states"].update(naazhero="unlocked"))
     before = _me(flow)
     row = flow.playable()["naazhero"]

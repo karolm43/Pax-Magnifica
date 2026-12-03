@@ -188,6 +188,10 @@ class InvasionBombard(ActionBase):
 
 class InvasionBombardAssign(ActionBase):
     kind: Literal["invasion_bombard_assign"] = "invasion_bombard_assign"
+    # Whose units take the hits; ``None`` = the actor's own group. Neutral ground forces have no
+    # owner - their group is ``"neutral"`` and the SPEAKER sends the action (R_neutral_units
+    # notes/10.1), so the target must be nameable (T-0040).
+    target: str | None = None
     planet: str
     sustain: dict[str, int] = Field(default_factory=dict)
     destroy: dict[str, int] = Field(default_factory=dict)
@@ -366,9 +370,11 @@ def _bombard(s: GameState, c: EngineContext, a: InvasionBombard) -> GameState:
 
 
 def _bombard_assign(s: GameState, c: EngineContext, a: InvasionBombardAssign) -> GameState:
+    # The hits belong to ``target`` (the neutral group when the speaker decides for it); core
+    # checks the decider against ``neutral.decision_maker`` (T-0040).
     return invasion.assign_bombard_hits(
-        s, c.grid, c.registry, a.planet, a.player_id, sustain=dict(a.sustain),
-        destroy=dict(a.destroy), destroy_damaged=dict(a.destroy_damaged),
+        s, c.grid, c.registry, a.planet, a.target or a.player_id, sustain=dict(a.sustain),
+        destroy=dict(a.destroy), destroy_damaged=dict(a.destroy_damaged), decider=a.player_id,
     )
 
 

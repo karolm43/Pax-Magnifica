@@ -1,4 +1,4 @@
-"""Testy silnika zdarzeń: fire, kolejność, oferty, REPLACE, efekty trwałe i podpięcie do reguł."""
+﻿"""Testy silnika zdarzeń: fire, kolejność, oferty, REPLACE, efekty trwałe i podpięcie do reguł."""
 
 from __future__ import annotations
 
@@ -13,8 +13,10 @@ from src.core import (
     battle,
     card_draw,
     control,
+    cooperative,
     economy,
     rules_hooks,
+    step_settle,
     strategy_phase,
     technology,
     triggers,
@@ -25,6 +27,7 @@ from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import (
     CombatStep,
     GameState,
+    PendingOffer,
     Phase,
     PlayerState,
     SystemState,
@@ -187,6 +190,171 @@ def test_opcjonalna_zdolnosc_tworzy_oferte_i_okno_reaction() -> None:
         assert [o.player_id for o in last.pending_offers] == ["p2"]
         last = triggers.decline_offer(last, "p2", last.pending_offers[0].id)
         assert last.pending_offers == [] and last.pending_window is None  # okno zamknięte
+
+
+# ------------------------------------------- unanswerable mandatory offers (T-0040)
+
+
+def _hook_seq(label: str) -> int:
+    return next(h.seq for h in rules_hooks.all_hooks() if h.label == label)
+
+
+def _mandatory_offer(
+    seq: int, player_id: str, *, ctx: dict[str, Any] | None = None
+) -> PendingOffer:
+    return PendingOffer(
+        id=f"of-{player_id}",
+        player_id=player_id,
+        event="turn",
+        moment="end",
+        hook_seq=seq,
+        label="Test offer",
+        ctx=dict(ctx or {}),
+        mandatory=True,
+    )
+
+
+def _reaction_window(state: GameState, queue: list[str]) -> None:
+    state.pending_window = TimingWindow(
+        window_type=WindowType.REACTION, queue=list(queue), cursor=0,
+        context={"event": "turn", "moment": "end"},
+    )
+
+
+_CHOICE = [
+    {
+        "key": "x", "kind": "choice", "label": "X",
+        "options": [{"id": "a", "value": "a", "label": "A"}], "always": True,
+    }
+]
+_EMPTY_CHOICE = [{**_CHOICE[0], "options": []}]
+
+
+def _register_offer_hooks() -> tuple[int, int]:
+    """A hook whose form is empty (unanswerable) and one with a single legal answer."""
+    rules_hooks.on_event(
+        GameEvent.TURN, Moment.END, LAW, decide=True, label="Empty form",
+        inputs=lambda _s, _r, _p, _c: list(_EMPTY_CHOICE),
+    )(lambda *_a: None)
+    rules_hooks.on_event(
+        GameEvent.TURN, Moment.END, LAW, decide=True, label="Real form",
+        inputs=lambda _s, _r, _p, _c: _CHOICE,
+    )(lambda *_a: None)
+    return _hook_seq("Empty form"), _hook_seq("Real form")
+
+
+def test_nieodpowiadalna_decyzja_przesuwa_okno_reaction(registry: StaticDataRegistry) -> None:
+    state = _state()
+    with rules_hooks.temporary_hooks():
+        empty, real = _register_offer_hooks()
+        state.pending_offers = [
+            _mandatory_offer(empty, "p1"), _mandatory_offer(real, "p2")
+        ]
+        _reaction_window(state, ["p1", "p2"])
+
+        triggers.drop_unanswerable_offers(state)
+
+    assert [o.player_id for o in state.pending_offers] == ["p2"]
+    assert state.pending_window is not None
+    assert state.pending_window.current_responder == "p2"  # advanced by the answer path
+
+
+def test_nieodpowiadalna_decyzja_zamyka_puste_okno(registry: StaticDataRegistry) -> None:
+    state = _state()
+    with rules_hooks.temporary_hooks():
+        empty, real = _register_offer_hooks()
+        state.pending_offers = [
+            _mandatory_offer(empty, "p1"), _mandatory_offer(empty, "p2")
+        ]
+        _reaction_window(state, ["p1", "p2"])
+
+        triggers.drop_unanswerable_offers(state)
+        assert state.pending_offers == []
+        assert state.pending_window is None  # both responders lost their offer
+
+        # A state with nothing to drop is left exactly as it was.
+        state = _state()
+        state.pending_offers = [_mandatory_offer(real, "p1")]
+        _reaction_window(state, ["p1"])
+        before = state.model_dump_json()
+        triggers.drop_unanswerable_offers(state)
+        assert state.model_dump_json() == before
+
+
+def test_oferta_pozniejszego_gracza_znika_bez_ruszania_biezacego(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _state()
+    with rules_hooks.temporary_hooks():
+        empty, real = _register_offer_hooks()
+        state.pending_offers = [
+            _mandatory_offer(real, "p1"), _mandatory_offer(empty, "p2")
+        ]
+        _reaction_window(state, ["p1", "p2"])
+
+        triggers.drop_unanswerable_offers(state)
+
+    assert [o.player_id for o in state.pending_offers] == ["p1"]
+    assert state.pending_window is not None
+    assert state.pending_window.current_responder == "p1"  # untouched
+
+
+def test_clo_nie_znika_z_nieodpowiadalna_decyzja(registry: StaticDataRegistry) -> None:
+    """A toll (Artemiris, Omniopiares) must never be waived by the drop."""
+    state = _state()
+    with rules_hooks.temporary_hooks():
+        empty, real = _register_offer_hooks()
+        toll = _mandatory_offer(empty, "p1", ctx={triggers.TOLL: "2 influence"})
+        state.pending_offers = [toll, _mandatory_offer(real, "p2")]
+        _reaction_window(state, ["p1", "p2"])
+        before = state.model_dump_json()
+
+        triggers.drop_unanswerable_offers(state)
+
+        assert state.model_dump_json() == before  # nothing dropped, nothing advanced
+        assert triggers.unpaid_toll(state) is not None
+
+
+def test_settle_step_usuwa_nieodpowiadalna_decyzje_i_przesuwa_okno(
+    registry: StaticDataRegistry,
+) -> None:
+    """Through the real settle path: the first responder loses the offer, the second keeps it."""
+    state = _state()
+    with rules_hooks.temporary_hooks():
+        empty, real = _register_offer_hooks()
+        state.pending_offers = [
+            _mandatory_offer(empty, "p1"), _mandatory_offer(real, "p2")
+        ]
+        _reaction_window(state, ["p1", "p2"])
+
+        settled = step_settle.settle_step(state, registry, 0.0, "test")
+
+    assert [o.player_id for o in settled.pending_offers] == ["p2"]
+    assert settled.pending_window is not None
+    assert settled.pending_window.current_responder == "p2"
+
+
+def test_formularz_umowy_liczy_wlasciciela(registry: StaticDataRegistry) -> None:
+    """A deal answers the OWNER's form (RULES.md 54.15), exactly like ``offers.offer_view``."""
+    state = _state()
+    with rules_hooks.temporary_hooks():
+        def inputs(_s: Any, _r: Any, player_id: str) -> list[dict[str, Any]]:
+            return list(_CHOICE if player_id == "p1" else _EMPTY_CHOICE)
+
+        rules_hooks.register_effect_inputs("technologies:test")(inputs)
+        terms = {
+            "boost": "w:p1:technologies:test", "requester": "p1", "owner": "p2",
+            "source": "technologies:test", "trade_goods": 0, "commodities": 0,
+            "debt_tokens": 0, "accepted": False, "at": 0.0,
+        }
+        offer = PendingOffer(
+            id="of-deal", player_id="p1", event="boost", moment="request",
+            hook_seq=cooperative.COMPONENT_HOOK, label="Deal",
+            ctx={cooperative.DEAL: terms}, mandatory=True,
+        )
+        assert not triggers._offer_has_answer(state, registry, offer)  # owner p2: empty form
+        offer.ctx = {cooperative.DEAL: {**terms, "owner": "p1"}}
+        assert triggers._offer_has_answer(state, registry, offer)  # owner p1: one answer
 
 
 def test_oferta_przy_otwartym_oknie_czeka_w_stanie() -> None:
@@ -579,3 +747,6 @@ def test_walka_start_rundy_koniec_i_zwyciezca() -> None:
     assert ("combat.won", "after", "p1") in log
     assert "unit.destroyed" in kinds
     assert state.active_effects == []  # efekty COMBAT_ROUND i COMBAT wygasły
+
+
+

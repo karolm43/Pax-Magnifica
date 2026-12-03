@@ -86,9 +86,17 @@ def over_limit_reason(state: GameState, player_id: str | None = None) -> str | N
 def discard_excess(state: GameState, player_id: str, card_id: str) -> GameState:
     """Gracz z nadwyżką odrzuca WYBRANĄ kartę akcji (jedna na raz, przeciągnięcie w UI).
 
+    A required choice is resolved first: another effect may need the very cards (Kan Kip Rel must
+    give 1 of the 2 cards it just drew). Discarding them first left a mandatory offer nobody could
+    answer (fuzz siege seed 427).
+
     Raises:
-        ValueError: Gracz nie ma nadwyżki albo karty w ręce.
+        ValueError: Gracz nie ma nadwyżki, karty w ręce albo ma nierozstrzygniętą decyzję.
     """
+    if any(offer.mandatory and offer.player_id == player_id for offer in state.pending_offers):
+        raise ValueError(
+            "Resolve your required decision first - it may use the cards you would discard."
+        )
     if action_card_excess(state, player_id) <= 0:
         raise ValueError("You are within the action card hand limit - nothing to discard.")
     new_state = state.clone()

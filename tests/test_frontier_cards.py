@@ -69,6 +69,28 @@ def _state(registry: StaticDataRegistry, card_id: str) -> GameState:
 # ------------------------------------------------------------------ Enigmatic Device
 
 
+def test_entropic_field_without_a_command_token_in_reinforcements(
+    registry: StaticDataRegistry,
+) -> None:
+    """R_command_tokens: a token that cannot be gained is skipped, the card still resolves.
+
+    With an empty reinforcement pool the only option used to be disabled, so the bot had no
+    candidate for an instant frontier card and the game stalled (fuzz combat seed 208).
+    """
+    state = _state(registry, "ent")
+    state.players["p1"].cc_reinf = 0
+    player = state.players["p1"]
+    pools = (player.tactical_cc, player.fleet_cc, player.strategic_cc)
+    options = {o.id: o for o in exploration.options_for(state, registry)}
+    assert list(options) == ["take"] and options["take"].enabled
+
+    done = exploration.resolve(state, registry, "take")
+
+    assert done.players["p1"].trade_goods == 2  # the card's other reward still applies
+    after = done.players["p1"]
+    assert (after.tactical_cc, after.fleet_cc, after.strategic_cc) == pools  # no token gained
+
+
 def test_enigmatic_device_goes_to_hand_not_to_discard(registry: StaticDataRegistry) -> None:
     state = _state(registry, "ed1")
     options = exploration.options_for(state, registry)

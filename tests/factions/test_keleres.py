@@ -1121,6 +1121,47 @@ def test_operation_archon_glosy_i_wyplata(registry: StaticDataRegistry) -> None:
     assert work.players["p1"].fleet_cc >= 2
 
 
+def _archon_state(registry: StaticDataRegistry, *, law: bool) -> GameState:
+    """Keleresx at a revealed agenda; ``law`` = Representative Government "For" in play."""
+    state = _state(registry, variant="keleresx")
+    state.players["p1"].leader_states = {keleres.ODLYNN: "unlocked"}
+    state.phase = Phase.AGENDA
+    state.agenda = AgendaPhaseState(step=AgendaStep.REVEAL)
+    state.decks.agenda_deck = ["regulations"]
+    state.decks.agenda_deck_seeded = True
+    if law:
+        state.decks.agenda_laws = {"rep_govt": "for"}
+    return agenda_phase.reveal_agenda(state, registry, "p2")
+
+
+@ruling("leaders:keleresheroodlynn#1")
+def test_operation_archon_bez_glosow_pod_representative_government(
+    registry: StaticDataRegistry,
+) -> None:
+    """User decision 2026-12-03: under the law the form drops the votes; prediction/payout stay."""
+    work = _archon_state(registry, law=True)
+    offer = _offers(work, "p1", "Operation Archon")[0]
+    assert [i["key"] for i in _inputs(work, registry, offer)] == ["outcome"]
+    # A stale request still sending votes is accepted, and the votes count as 0.
+    work = _accept(work, "p1", "Operation Archon", {"votes": 3, "outcome": "for"})
+    assert work.players["p1"].leader_states[keleres.ODLYNN] == "purged"
+    assert agenda_phase.extra_votes(work, registry, "p1", base_votes=2) == 0
+    tg = work.players["p1"].trade_goods
+    work = agenda_phase.cast_vote(work, registry, "p1", "for", [])  # exactly 1 vote
+    assert work.agenda is not None and work.agenda.votes["p1"].votes == 1
+    work = agenda_phase.abstain(work, registry, "p2")
+    if work.agenda is not None and work.agenda.step is AgendaStep.COUNTED:
+        work = agenda_phase.confirm_outcome(work, registry, "p2")
+    # The payout is per player that did not vote as predicted, not per additional vote.
+    assert work.players["p1"].trade_goods == tg + 1
+    work = _accept(work, "p1", "Operation Archon: command tokens", {"pools": ["fleet"]})
+    assert work.players["p1"].fleet_cc >= 1
+    # Without the law nothing changes: the form still asks for the additional votes.
+    control = _archon_state(registry, law=False)
+    field = _offers(control, "p1", "Operation Archon")[0]
+    assert [i["key"] for i in _inputs(control, registry, field)] == ["votes", "outcome"]
+
+
 @ruling("F_keleres/odlynn-myrr-operation-archon/3")
 def test_operation_archon_deadly_plot(registry: StaticDataRegistry) -> None:
     state = _state(registry, variant="keleresx")

@@ -21,6 +21,7 @@ from src.core import (
     economy,
     exhaust,
     hand_limit,
+    legendary_planets,
     objectives,
     offers,
     rules_hooks,
@@ -551,6 +552,44 @@ def test_disarmament_coexisting_units_pay_the_planets_controller(
 def test_disarmament_empty_planet_can_be_elected(registry: StaticDataRegistry) -> None:
     out = _reveal(_state(registry, ["disarmament"]), registry)
     assert out.agenda is not None and _planet(out, "p2") in out.agenda.outcomes  # bez jednostek
+
+
+def _with_custodia_vigilia(state: GameState) -> str:
+    """Give p1 the off-board Custodia Vigilia planet card (RULES.md 62.25)."""
+    planet = legendary_planets.CUSTODIAN_FAVOUR_PLANET
+    assert planet not in {p for s in state.systems.values() for p in s.planet_owners}
+    state.offboard_planets = {planet: "p1"}
+    state.players["p1"].controlled_planets.append(planet)
+    return planet
+
+
+@ruling("F_keleres/custodia-vigilia/6", "C_agendas/compensated-disarmament/3")
+def test_disarmament_elected_custodia_vigilia_has_no_effect(
+    registry: StaticDataRegistry,
+) -> None:
+    """Custodia Vigilia is electable by "elect planet" agendas but is in no system and cannot hold
+    units: no ground force to destroy, no trade goods, and the speaker can confirm the result
+    (F_keleres custodia-vigilia 2-3 and 6)."""
+    state = _state(registry, ["disarmament"])
+    vigilia = _with_custodia_vigilia(state)
+    out = _resolve(registry, state, vigilia, votes={"p3": vigilia})
+    assert out.agenda is not None and out.agenda.resolved_outcome == vigilia
+    assert out.players["p1"].trade_goods == state.players["p1"].trade_goods
+    assert not out.pending_offers
+
+
+@ruling("F_keleres/custodia-vigilia/6")
+def test_redistribution_elected_custodia_vigilia_has_no_effect(
+    registry: StaticDataRegistry,
+) -> None:
+    """Colonial Redistribution is "Elect Non-Home Planet": Custodia Vigilia qualifies, but there
+    are no units on it and no player may place infantry there (F_keleres custodia-vigilia 2-3)."""
+    state, planet = _redistribution(registry)
+    vigilia = _with_custodia_vigilia(state)
+    out = _resolve(registry, state, vigilia, votes={"p3": vigilia})
+    assert out.agenda is not None and out.agenda.resolved_outcome == vigilia
+    assert out.systems["101"].planet_units[planet]["p1"] == {"infantry": 2}
+    assert not out.pending_offers
 
 
 # ======================================================================= Conventions of War

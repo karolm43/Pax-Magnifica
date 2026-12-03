@@ -67,24 +67,36 @@ _SKIP = _Opt("skip", "Decline")
 
 
 def _tokens_options(state: GameState, ex: ExplorationState, amount: int) -> list[_Opt]:
+    """Gain ``amount`` command tokens, or as many as reinforcements allow.
+
+    R_command_tokens: "If a player would gain a command token but has none available in their
+    reinforcements, that player cannot gain that command token." The card still resolves (Entropic
+    Field also gives trade goods), so the option stays enabled with the token part skipped - a
+    disabled-only option was a dead end for the bot (fuzz combat seed 208).
+    """
     left = state.players[ex.player_id].cc_reinf
-    ok = left >= amount
+    gain = min(amount, left)
+    if gain <= 0:
+        return [_Opt("take", "Gain no command token - none left in reinforcements", True)]
     return [
         _Opt(
             "take",
-            f"Gain {amount} command token{'s' if amount > 1 else ''}",
-            ok,
-            "" if ok else "Not enough command tokens in reinforcements.",
+            f"Gain {gain} command token{'s' if gain > 1 else ''}",
+            True,
+            "",
             _POOLS,
         )
     ]
 
 
 def _gain_tokens(state: GameState, ex: ExplorationState, amount: int, pool: str | None) -> str:
+    gain = min(amount, state.players[ex.player_id].cc_reinf)
+    if gain <= 0:
+        return "No command token in reinforcements - none gained"  # R_command_tokens
     if pool not in dict(_POOLS):
         raise ValueError("Choose the pool for the command token.")
-    command_tokens.gain_from_reinforcements(state, ex.player_id, {pool: amount})
-    return f"Gained {amount} command token(s) ({dict(_POOLS)[pool]} pool)"
+    command_tokens.gain_from_reinforcements(state, ex.player_id, {pool: gain})
+    return f"Gained {gain} command token(s) ({dict(_POOLS)[pool]} pool)"
 
 
 def _entropic(

@@ -1,4 +1,4 @@
-"""Simulation infrastructure (RULES.md 65.2): a private table and fair determinization.
+﻿"""Simulation infrastructure (RULES.md 65.2): a private table and fair determinization.
 
 Determinize must be playable and must not leak: it reads only the observation, keeps every hand
 and deck size, never leaves a ``HIDDEN_CARD``, never duplicates a unique card, and two true
@@ -16,7 +16,7 @@ import pytest
 
 from src.core import board_graph, promissory_play
 from src.core import objectives as objectives_module
-from src.core.game_state import GameState, PlayerState, ReactionPause
+from src.core.game_state import GameState, PendingOffer, PlayerState, ReactionPause
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 from src.core.visibility import HIDDEN_CARD, project_counts, project_strict
@@ -471,6 +471,56 @@ def test_table_closes_a_fixed_length_window_by_its_real_end(mid_game: simulate.T
     assert not table.advance_clock()  # nothing else is a fixed-length window
 
 
+def test_a_clock_jump_lapses_an_expired_boost_request(mid_game: simulate.Table) -> None:
+    """A simulated clock jump lapses unanswered boosts, as the server middleware does (54.15).
+
+    Without it the table kept an offer that no longer exists: the bot was still offered
+    accept/decline, both refused, and the match stalled (arena seed 1).
+    """
+    state = mid_game.state.clone()
+    state.reaction_pause = ReactionPause(
+        key="test",
+        event="play_strategy_card",
+        moment="after",
+        label="Play Strategy Card",
+        opened_at=100.0,
+        seconds=20.0,
+    )
+    owner, requester = list(state.players)[:2]
+    state.pending_offers = [
+        *state.pending_offers,
+        PendingOffer(
+            id="of-test",
+            player_id=owner,
+            event="boost",
+            moment="request",
+            hook_seq=-1,
+            label="Carth of Golden Sands",
+            ctx={
+                "decider": owner,
+                "__deal": {
+                    "boost": "w:test:leaders:hacanagent",
+                    "requester": requester,
+                    "owner": owner,
+                    "source": "leaders:hacanagent",
+                    "trade_goods": 0,
+                    "commodities": 0,
+                    "debt_tokens": 0,
+                    "accepted": False,
+                    "at": 0.0,
+                },
+            },
+        ),
+    ]
+    table = simulate.Table(
+        state=state, grid=mid_game.grid, registry=mid_game.registry, now=100.0
+    )
+
+    assert table.advance_clock()
+
+    assert all(offer.id != "of-test" for offer in table.state.pending_offers)
+
+
 # --- T-0028: padded private dicts keep their value type; the table map follows the state -----
 
 
@@ -531,3 +581,4 @@ def test_the_bound_grid_is_a_copy_not_the_state_cache() -> None:
     first.sync_extra_anomalies({position: {"GRAVITY_RIFT"}})
 
     assert "GRAVITY_RIFT" not in bot_table.app.state.ctx.current_grid.anomalies_at(position)
+
