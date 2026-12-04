@@ -405,7 +405,7 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 
 ## Faction sweep with bot games, repeatable faction tests (2026-12-03, T-0040, T-0029)
 
-- Random and greedy bots played every implemented faction; 16 problems fixed, each with a rule source and a test
+- Random and greedy bots played every implemented faction; 19 problems fixed, each with a rule source and a test
   (list: `docs/tickets/T-0040-faction-sweep.md`). Those that also stopped games between people: Fealty Uplink
   (L1Z1X) during an exploration, Kan Kip Rel (Ral Nel) after the drawn cards were discarded, round-start offers
   left by Skilled Retreat, Custodia Vigilia elected by Compensated Disarmament / Colonial Redistribution,
@@ -416,8 +416,8 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   Odlynn Archon (Keleres) keeps only the prediction and its effect (user decision 2026-12-03).
 - The faction flow tests use a fixed seed and name the cards they need.
 - QA: full `pytest` 6623 passed on the sweep code, later edits covered by targeted tests; `ruff`, `mypy` clean;
-  fuzzer sweep clean for mixed, combat, cards and siege (30 games each). Running at commit time: `late`, the
-  remaining arena line-ups and a full `pytest`. Restart the server.
+  final code: five-scenario sweep 150 games and 90 mixed games over all factions, 0 failures; 36 arena matches with every
+  faction, 0 invalid; full `pytest` 6630 passed, 112 skipped. Restart the server.
 
 ## Around the table in one click, a tutorial for the whole screen, browser tests (2026-12-04, T-0026, T-0027, T-0030)
 

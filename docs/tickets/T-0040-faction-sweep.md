@@ -1,7 +1,7 @@
 ---
 id: T-0040
 title: Sweep every faction with bot games and fix the rule bugs they find
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-02
