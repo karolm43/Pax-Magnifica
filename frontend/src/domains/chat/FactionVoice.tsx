@@ -17,6 +17,7 @@ import { quoted } from "@/entities/lore/typography";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
 import { FactionIcon } from "@/shared/ui/FactionIcon";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
+import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import styles from "./FactionVoice.module.css";
 
 /** Jak długo dymek z kwestią wisi nad polem gracza. */
@@ -170,6 +171,7 @@ export function FactionVoice({
             aria-label="Faction voice lines"
             aria-expanded={opened}
             title="Say something to the table"
+            {...tutorialTarget(TUTORIAL_TARGETS.say)}
             onClick={() => setOpened((o) => !o)}
           >
             <IconMessageCircle2 size={22} stroke={1.8} aria-hidden="true" />

@@ -12,6 +12,7 @@ import type { Tip, TipRef, TipTone } from "./commanderTips";
 import type { CompareRow } from "./empireCompare";
 import type { EmpireStats } from "./empireStats";
 import { ShipyardPanel, VersusPanel } from "./EmpirePanel";
+import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import styles from "./PlayerTab.module.css";
 
 /*
@@ -101,7 +102,7 @@ export function Advisor({
   const sorted = [...tips].sort((a, b) => TONE_ORDER.indexOf(a.tone) - TONE_ORDER.indexOf(b.tone));
 
   return (
-    <section className={styles.advisor} aria-label="Advisor">
+    <section className={styles.advisor} aria-label="Advisor" {...tutorialTarget(TUTORIAL_TARGETS.advisor)}>
       <header className={styles.advisorHead}>
         <h2>Advisor</h2>
         <small>Calculated from the board</small>

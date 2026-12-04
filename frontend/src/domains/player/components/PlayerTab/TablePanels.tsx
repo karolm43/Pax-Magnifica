@@ -18,6 +18,7 @@ import { useGameData } from "@/state/useGameContext";
 import type { EmpireStats } from "./empireStats";
 import { HandPanel } from "./HandPanel";
 import { Piece } from "./Piece";
+import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import styles from "./TablePanels.module.css";
 
 /*
@@ -234,7 +235,12 @@ export function TablePieces({
   empire?: EmpireStats;
 }) {
   return (
-    <div className={styles.table} role="group" aria-label="On the table">
+    <div
+      className={styles.table}
+      role="group"
+      aria-label="On the table"
+      {...tutorialTarget(TUTORIAL_TARGETS.playmatCards)}
+    >
       <div className={styles.techRow}>
         <TechnologiesPanel player={player} empire={empire} />
         <StrategyPanel player={player} />

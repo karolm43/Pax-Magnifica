@@ -29,6 +29,7 @@ import {
 } from "./searchHits";
 import type { SearchKey } from "./searchKeys";
 import { useDeckSearchStore } from "./deckSearchStore";
+import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import classes from "./BoardSearch.module.css";
 
 /** Which hit of the committed result is in view; `nonce` re-focuses the same hit. */
@@ -215,7 +216,7 @@ export function BoardSearch() {
         : `${cursor!.index + 1}/${hitCount}`;
 
   return (
-    <Box className={classes.root} role="search">
+    <Box className={classes.root} role="search" {...tutorialTarget(TUTORIAL_TARGETS.search)}>
       <Box className={cx(classes.field, cursor && classes.fieldEngaged)}>
         <IconSearch size={14} className={classes.searchIcon} aria-hidden />
         <input

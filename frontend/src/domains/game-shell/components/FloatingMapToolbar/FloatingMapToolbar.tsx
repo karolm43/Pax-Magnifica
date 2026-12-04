@@ -56,6 +56,7 @@ function EventsButton({
       aria-controls={panelId}
       aria-expanded={open}
       onClick={onClick}
+      {...tutorialTarget(TUTORIAL_TARGETS.eventLog)}
     >
       <IconHistory size={15} />
       {unread > 0 && (

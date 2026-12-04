@@ -24,10 +24,12 @@ import {
 import InfluenceIcon from "@/shared/ui/InfluenceIcon";
 import { FactionVoice, FactionVoiceBubble } from "@/domains/chat/FactionVoice";
 import { CommandTokenStack } from "./CommandTokenStack";
+import { useViewerSeat } from "@/hooks/useViewerSeat";
 import { TacticPool } from "./TacticPool";
 import { PlayerStatsHex, buildStatHexagons } from "./PlayerStatsHex";
 import { jumpToArea, jumpToSeatOnBoard } from "@/domains/navigation/tableNav";
 import { usePanSafeClick } from "@/domains/navigation/usePanSafeClick";
+import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import styles from "./PlayerStatsArea.module.css";
 import type { PlayerData } from "@/entities/data/types";
 import { useFactionColors } from "@/hooks/useFactionColors";
@@ -111,11 +113,14 @@ export function AreaButton({
   faction,
   name,
   color,
+  own = false,
   style,
 }: {
   faction: string;
   name: string;
   color: string | undefined;
+  /** The viewer's own field (the screen tour points at it). */
+  own?: boolean;
   style?: CSSProperties;
 }) {
   const press = usePanSafeClick((event) =>
@@ -128,6 +133,7 @@ export function AreaButton({
       style={{ ...style, "--seat-tint": color } as CSSProperties}
       aria-label={`Go to ${name}'s player area`}
       title={`Go to ${name}'s player area`}
+      {...(own ? tutorialTarget(TUTORIAL_TARGETS.ownField) : {})}
       {...press}
     />
   );
@@ -145,6 +151,7 @@ export const PlayerStatsArea = memo(function PlayerStatsArea({
   statTilePositions,
 }: PlayerStatsAreaProps) {
   const enhancedData = useGameContext();
+  const viewer = useViewerSeat();
   const factionUrl = useFactionImageUrl(faction);
   const factionColorMap = useFactionColors();
 
@@ -201,6 +208,7 @@ export const PlayerStatsArea = memo(function PlayerStatsArea({
           faction={faction}
           name={getPlayerFactionDisplayName(playerData)}
           color={getPrimaryColorCSS(color)}
+          own={viewer?.faction === faction}
           style={{
             left: firstHex.cx - TILE_WIDTH / 2,
             top: firstHex.cy - TILE_HEIGHT / 2,

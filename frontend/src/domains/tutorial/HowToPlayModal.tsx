@@ -2,6 +2,7 @@ import { IconArrowLeft, IconArrowRight, IconBulb, IconRoute } from "@tabler/icon
 import { Button } from "@/ds";
 import { AppModal } from "@/shared/ui/AppModal";
 import { CHAPTERS, chapterById } from "./tutorialContent";
+import { TourChapterList, TourLinks } from "./TourChapterList";
 import { useTutorialStore } from "./tutorialStore";
 import classes from "./HowToPlayModal.module.css";
 
@@ -15,6 +16,7 @@ export function HowToPlayModal() {
   const openGuide = useTutorialStore((s) => s.openGuide);
   const closeGuide = useTutorialStore((s) => s.closeGuide);
   const restartTour = useTutorialStore((s) => s.restartTour);
+  const tourReady = useTutorialStore((s) => s.tourReady);
   const chapter = chapterById(chapterId ?? "goal");
   const index = CHAPTERS.findIndex((c) => c.id === chapter.id);
   const prev = CHAPTERS[index - 1];
@@ -43,7 +45,8 @@ export function HowToPlayModal() {
             </button>
           ))}
         </nav>
-        <article className={classes.body} aria-labelledby="how-to-play-chapter">
+        {/* A new chapter starts at its top. */}
+        <article key={chapter.id} className={classes.body} aria-labelledby="how-to-play-chapter">
           <h2 id="how-to-play-chapter" className={classes.heading}>
             {chapter.title}
           </h2>
@@ -53,25 +56,29 @@ export function HowToPlayModal() {
               <li key={point}>{point}</li>
             ))}
           </ul>
+          {chapter.id === "tour" && <TourChapterList />}
           {chapter.hint && (
             <p className={classes.hint}>
               <IconBulb size={16} aria-hidden="true" />
               <span>{chapter.hint}</span>
             </p>
           )}
+          {chapter.tours && <TourLinks tours={chapter.tours} />}
         </article>
       </div>
       <footer className="overlay-modal-footer">
         <p className="overlay-modal-note">Full rules: the Rules button (in game and in the main menu).</p>
-        {/* Closes this window (via the store) and replays the on-screen tour from step 1. */}
-        <Button
-          variant="subtle"
-          size="sm"
-          leftSection={<IconRoute size={14} aria-hidden="true" />}
-          onClick={restartTour}
-        >
-          Restart tour
-        </Button>
+        {/* Closes this window (via the store) and replays the whole tour and the first-time tips. */}
+        {tourReady && (
+          <Button
+            variant="subtle"
+            size="sm"
+            leftSection={<IconRoute size={14} aria-hidden="true" />}
+            onClick={restartTour}
+          >
+            Restart tour
+          </Button>
+        )}
         <Button
           variant="default"
           size="sm"

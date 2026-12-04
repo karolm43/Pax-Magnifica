@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { MILESTONE_TIPS } from "./milestones";
 import { TUTORIAL_TARGETS, type TutorialTargetId } from "./targets";
-import { TOUR_STEPS, nextAvailableStep, resolveStep, type TourStep } from "./tourSteps";
+import {
+  TOUR_CHAPTERS,
+  nextAvailableStep,
+  nextTourChapter,
+  resolveStep,
+  stepAvailable,
+  targetsOf,
+  type TourStep,
+} from "./tourSteps";
+import { TOUR_TASKS } from "./tourTasks";
 import { placeCallout, ringBox } from "./TutorialSpotlight";
 
 const el = (name: string) => ({ name }) as unknown as HTMLElement;
@@ -14,19 +24,66 @@ const steps: TourStep[] = [
   { id: "b", target: [TUTORIAL_TARGETS.coach, TUTORIAL_TARGETS.phasePanel], title: "B", body: "" },
   { id: "c", target: TUTORIAL_TARGETS.hand, title: "C", body: "" },
   { id: "d", target: TUTORIAL_TARGETS.objectives, title: "D", body: "" },
+  { id: "e", target: TUTORIAL_TARGETS.advisor, place: "player", title: "E", body: "" },
 ];
 
-describe("tour steps", () => {
-  it("has 7-8 steps with unique ids and text", () => {
-    expect(TOUR_STEPS.length).toBeGreaterThanOrEqual(7);
-    expect(TOUR_STEPS.length).toBeLessThanOrEqual(8);
-    expect(new Set(TOUR_STEPS.map((s) => s.id)).size).toBe(TOUR_STEPS.length);
-    for (const s of TOUR_STEPS) {
-      expect(s.title).not.toBe("");
-      expect(s.body.length).toBeGreaterThan(40);
+const allSteps = TOUR_CHAPTERS.flatMap((c) => c.steps);
+
+describe("tour chapters", () => {
+  it("are short: 4-7 steps of at most three sentences, with unique ids", () => {
+    expect(TOUR_CHAPTERS.map((c) => c.id)).toEqual([
+      "board",
+      "around",
+      "pieces",
+      "turn",
+      "cards",
+      "tabs",
+      "story",
+      "table",
+    ]);
+    for (const chapter of TOUR_CHAPTERS) {
+      expect(chapter.steps.length).toBeGreaterThanOrEqual(4);
+      expect(chapter.steps.length).toBeLessThanOrEqual(7);
+      expect(chapter.summary).not.toBe("");
+      expect(new Set(chapter.steps.map((s) => s.id)).size).toBe(chapter.steps.length);
+    }
+    for (const step of allSteps) {
+      const sentences = step.body.match(/[.?!](?=\s|$)/g) ?? [];
+      expect(sentences.length, step.title).toBeLessThanOrEqual(3);
     }
   });
 
+  it("follow each other to the last one", () => {
+    expect(nextTourChapter("board")?.id).toBe("around");
+    expect(nextTourChapter("table")).toBeNull();
+  });
+
+  it("every task is watched and offered by a step", () => {
+    const offered = new Set(allSteps.flatMap((s) => (s.task ? [s.task.id] : [])));
+    expect([...offered].sort()).toEqual(Object.keys(TOUR_TASKS).sort());
+  });
+
+  it("every target used by a step or a tip is set on a component", () => {
+    const sources = Object.entries(
+      import.meta.glob<string>("/src/**/*.tsx", { query: "?raw", import: "default", eager: true }),
+    )
+      .filter(([path]) => !path.endsWith(".test.tsx"))
+      .map(([, text]) => text)
+      .filter((text) => text.includes("tutorialTarget") || text.includes("FoldTab"))
+      .join("\n");
+    const keyOf = Object.fromEntries(Object.entries(TUTORIAL_TARGETS).map(([key, id]) => [id, key]));
+    const used = new Set([
+      ...allSteps.flatMap(targetsOf),
+      ...Object.values(MILESTONE_TIPS).map((tip) => tip.targetId),
+    ]);
+    const unset = [...used].filter(
+      (id) => !sources.includes(`TUTORIAL_TARGETS.${keyOf[id]}`) && !sources.includes(`"${id}"`),
+    );
+    expect(unset).toEqual([]);
+  });
+});
+
+describe("tour steps", () => {
   it("resolveStep takes the first visible target in fallback order", () => {
     expect(resolveStep(steps[1], finder([TUTORIAL_TARGETS.phasePanel]))).toEqual(el("phase-panel"));
     expect(resolveStep(steps[1], finder([TUTORIAL_TARGETS.phasePanel, TUTORIAL_TARGETS.coach]))).toEqual(
@@ -35,14 +92,14 @@ describe("tour steps", () => {
     expect(resolveStep(steps[2], finder([]))).toBeNull();
   });
 
-  it("nextAvailableStep skips steps with no target on screen, both ways", () => {
+  it("nextAvailableStep skips steps with no target here and trusts steps of another place", () => {
     const find = finder([TUTORIAL_TARGETS.map, TUTORIAL_TARGETS.objectives]);
-    expect(nextAvailableStep(steps, 0, 1, find)).toBe(3);
-    expect(nextAvailableStep(steps, 3, -1, find)).toBe(0);
-    expect(nextAvailableStep(steps, 3, 1, find)).toBeNull();
-    expect(nextAvailableStep(steps, 0, -1, find)).toBeNull();
-    // From before the start: the first available step.
-    expect(nextAvailableStep(steps, -1, 1, finder([TUTORIAL_TARGETS.hand]))).toBe(2);
+    const available = (s: TourStep) => stepAvailable(s, "board", find);
+    expect(nextAvailableStep(steps, 0, 1, available)).toBe(3);
+    expect(nextAvailableStep(steps, 3, -1, available)).toBe(0);
+    expect(nextAvailableStep(steps, 3, 1, available)).toBe(4);
+    expect(nextAvailableStep(steps, 4, 1, available)).toBeNull();
+    expect(nextAvailableStep(steps, 0, -1, available)).toBeNull();
   });
 });
 

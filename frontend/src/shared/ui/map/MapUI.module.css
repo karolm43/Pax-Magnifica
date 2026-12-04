@@ -280,6 +280,13 @@
   }
 }
 
+/* The five tabs, apart from the tools that share their bar. */
+.tabGroup {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+}
+
 .tabsTab {
   composes: ds-label from global;
   position: relative;

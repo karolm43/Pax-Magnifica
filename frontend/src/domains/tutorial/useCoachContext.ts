@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
@@ -5,6 +6,8 @@ import { useStrategyCards } from "@/api/useBoardEditor";
 import { useGameData } from "@/state/useGameContext";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
+import { summarizeSelection } from "@/domains/map/components/UnitStack/selectionCapacity";
+import { useUnitHand } from "@/domains/map/unitHandStore";
 import type { PlayerData } from "@/entities/data/types";
 import type { CoachContext } from "./coachHint";
 
@@ -29,6 +32,20 @@ function viewer(
   return players.find((p) => p.controlType !== "BOT");
 }
 
+/** Whether a ship with cargo space was picked up since the Move ships step began. */
+function useCargoShipHeld(moving: boolean, players: PlayerData[] | undefined): boolean {
+  const holding = useUnitHand(
+    (s) =>
+      s.hand !== null && s.hand.canTakeMore && summarizeSelection(s.hand.selection, players).capacity > 0,
+  );
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (!moving) setHeld(false);
+    else if (holding) setHeld(true);
+  }, [moving, holding]);
+  return held;
+}
+
 /**
  * Game state seen from the viewer's seat, reduced to what the tutorial needs ("What now?"
  * coach and milestone tips). Null while the game or its players are not loaded yet.
@@ -39,6 +56,10 @@ export function useCoachContext(): CoachContext | null {
   const gameData = useGameData();
   const { data: me } = useNetworkMe();
   const { data: cards } = useStrategyCards();
+  const cargoShipHeld = useCargoShipHeld(
+    gameState?.tacticalStep === "MOVEMENT",
+    gameData?.playerData,
+  );
   if (!gameState) return null;
   const players = seated(gameData?.playerData ?? []);
   if (players.length === 0) return null;
@@ -66,5 +87,6 @@ export function useCoachContext(): CoachContext | null {
     myDecision: window != null && mine != null && window.currentResponderId === mine.discordId,
     isSpeaker: mine != null && gameState.speaker === mine.color,
     canAdvancePhase: gameState.canAdvancePhase === true,
+    cargoShipHeld,
   };
 }

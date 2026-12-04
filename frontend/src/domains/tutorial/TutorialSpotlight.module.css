@@ -26,6 +26,10 @@
     0 0 18px 2px rgb(var(--tut-accent-rgb) / 0.55);
 }
 
+.ring[data-variant="task"] {
+  box-shadow: 0 0 18px 2px rgb(var(--tut-accent-rgb) / 0.55);
+}
+
 .ring[data-variant="pulse"] {
   box-shadow: 0 0 0 0 rgb(var(--tut-accent-rgb) / 0.6);
   animation: pulse 1.1s ease-out infinite;
@@ -55,6 +59,12 @@
   font-size: 13px;
   line-height: var(--ds-lh-sm, 1.45);
   pointer-events: auto;
+}
+
+/* The pointer often rests on the board after a click on "Next": the hover card there must not cover
+   the callout. An open window still lies above the tour. */
+:global(body:not(:has(.ds-modal-backdrop[data-open]))) .callout {
+  z-index: calc(var(--z-map-planet-details) + 10);
 }
 
 @media (prefers-reduced-motion: reduce) {

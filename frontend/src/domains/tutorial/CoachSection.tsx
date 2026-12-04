@@ -1,6 +1,7 @@
 import { IconBook2, IconChevronDown, IconCompass, IconPointer } from "@tabler/icons-react";
 import { coachHint } from "./coachHint";
 import { useCoachContext } from "./useCoachContext";
+import { TUTORIAL_TARGETS, tutorialTarget } from "./targets";
 import { useTutorialStore } from "./tutorialStore";
 import styles from "./CoachSection.module.css";
 
@@ -29,6 +30,7 @@ export function CoachSection() {
       aria-label="What now?"
       aria-live="polite"
       data-act={hint.act || undefined}
+      {...tutorialTarget(TUTORIAL_TARGETS.coach)}
     >
       <button
         type="button"

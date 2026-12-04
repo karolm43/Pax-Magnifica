@@ -20,6 +20,7 @@ const base: CoachContext = {
   myDecision: false,
   isSpeaker: false,
   canAdvancePhase: false,
+  cargoShipHeld: false,
 };
 
 const hint = (patch: Partial<CoachContext>) => coachHint({ ...base, ...patch });

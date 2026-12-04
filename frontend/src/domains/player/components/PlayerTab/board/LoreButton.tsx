@@ -4,6 +4,7 @@ import { Button } from "@/ds";
 import { getFactionLore, loreToBlocks } from "@/entities/lore/factionLore";
 import { attribution, quoted } from "@/entities/lore/typography";
 import { AppModal } from "@/shared/ui/AppModal";
+import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import styles from "./LoreButton.module.css";
 
 /** The faction quote without pasted-in quotation marks or a leading dash (added on render). */
@@ -27,6 +28,7 @@ export function LoreButton({ faction, factionName }: { faction: string; factionN
         size="xs"
         leftSection={<IconBook2 size={14} aria-hidden="true" />}
         onClick={() => setOpened(true)}
+        {...tutorialTarget(TUTORIAL_TARGETS.loreButton)}
       >
         Lore
       </Button>

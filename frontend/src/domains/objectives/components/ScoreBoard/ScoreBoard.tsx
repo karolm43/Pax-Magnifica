@@ -3,6 +3,7 @@ import ExpandedPublicObjectives from "@/domains/objectives/components/PublicObje
 import { ScoreTracker } from "@/domains/objectives/components/ScoreTracker";
 import { useGameData } from "@/state/useGameContext";
 import { ScoreLawsRow } from "@/domains/objectives/components/ScoreLawsRow/ScoreLawsRow";
+import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import styles from "./ScoreBoard.module.css";
 
 function ScoreBoard() {
@@ -11,7 +12,7 @@ function ScoreBoard() {
   const { objectives, playerData, lawsInPlay, vpsToWin = 10 } = gameData;
 
   return (
-    <Box p={{ base: 0, sm: "lg" }} className={styles.scoreBoard}>
+    <Box p={{ base: 0, sm: "lg" }} className={styles.scoreBoard} {...tutorialTarget(TUTORIAL_TARGETS.objectivesTab)}>
       <ScoreTracker playerData={playerData} vpsToWin={vpsToWin} />
 
       <Stack gap="xl">

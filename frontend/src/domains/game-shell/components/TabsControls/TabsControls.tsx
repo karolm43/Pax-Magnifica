@@ -20,7 +20,7 @@ import { isMobileDevice } from "@/utils/isTouchDevice";
 import { ThemeSwatches } from "./ThemeSwatches";
 import { BoardSearch } from "@/domains/search/BoardSearch";
 import { useTutorialStore } from "@/domains/tutorial";
-import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
+import { TUTORIAL_TARGETS, tutorialTarget, type TutorialTargetId } from "@/domains/tutorial/targets";
 import classes from "./TabsControls.module.css";
 
 const LENS_ICON_SIZE = 16;
@@ -45,12 +45,15 @@ function Lens({
   label,
   shortcut,
   onClick,
+  target,
   children,
 }: {
   active?: boolean;
   label: string;
   shortcut?: string;
   onClick: () => void;
+  /** Tutorial target id of this button. */
+  target?: TutorialTargetId;
   children: ReactNode;
 }) {
   return (
@@ -65,6 +68,7 @@ function Lens({
         onClick={onClick}
         aria-pressed={active === undefined ? undefined : active}
         aria-label={label}
+        {...(target ? tutorialTarget(target) : {})}
       >
         {children}
       </button>
@@ -91,7 +95,6 @@ function LensToolbar({
   const settings = useSettingsStore((state) => state.settings);
   const handlers = useSettingsStore((state) => state.handlers);
   const openGuide = useTutorialStore((state) => state.openGuide);
-  const restartTour = useTutorialStore((state) => state.restartTour);
   const showPds = !!game?.tilesWithPds?.size;
 
   return (
@@ -195,10 +198,10 @@ function LensToolbar({
             <IconSticker size={LENS_ICON_SIZE} />
           </Lens>
         )}
-        <Lens label="How to play" onClick={() => openGuide()}>
+        <Lens label="How to play" onClick={() => openGuide()} target={TUTORIAL_TARGETS.guide}>
           <IconHelpCircle size={LENS_ICON_SIZE} />
         </Lens>
-        <Lens label="Restart tour" onClick={restartTour}>
+        <Lens label="Tour of the screen" onClick={() => openGuide("tour")}>
           <IconRoute size={LENS_ICON_SIZE} />
         </Lens>
         {showKeyboardButton && (
@@ -212,6 +215,7 @@ function LensToolbar({
         {showSettingsButton && (
           <Lens
             label="Settings"
+            target={TUTORIAL_TARGETS.settings}
             onClick={() => handlers.setSettingsModalOpened(true)}
           >
             <IconSettings size={LENS_ICON_SIZE} />

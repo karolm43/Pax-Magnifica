@@ -7,6 +7,7 @@ import { useActivityFeed } from "@/api/useBoardEditor";
 import { describeActivity } from "@/domains/game-shell/components/ActivityPanel/describeActivity";
 import { useActivityContext } from "@/domains/game-shell/components/ActivityPanel/useActivityContext";
 import { useAppStore } from "@/state/appStore";
+import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import styles from "./HoldControls.module.css";
 import { ToolHint } from "./ToolHint";
 
@@ -64,6 +65,7 @@ export function UndoControls({ playerId }: { playerId: string }) {
         type="button"
         className={buttonClass("default", "sm", styles.toolBtn)}
         data-tone="undo"
+        {...tutorialTarget(TUTORIAL_TARGETS.undo)}
         aria-disabled={blocked}
         aria-description={
           available

@@ -27,8 +27,17 @@ export const MILESTONE_TIPS: Record<MilestoneId, MilestoneTip> = {
     id: "tactical-activation",
     title: "Your first tactical action",
     lines: [
-      "Activate a system: it takes a command token from your tactic pool.",
+      "Drag a command token from your tactic pool onto a system to activate it, or press Activate system and click the system.",
       "Then move ships in from adjacent systems; ships that are in a system with your command token cannot move out.",
+    ],
+    targetId: TUTORIAL_TARGETS.map,
+  },
+  cargo: {
+    id: "cargo",
+    title: "Room for cargo",
+    lines: [
+      "Your ship can carry units. While you drag it, right-click fighters or ground forces in the same system to take one along, or Shift + right-click to take as many as fit.",
+      "The strip at the pointer shows the free cargo space.",
     ],
     targetId: TUTORIAL_TARGETS.map,
   },
@@ -60,7 +69,7 @@ export const MILESTONE_TIPS: Record<MilestoneId, MilestoneTip> = {
 };
 
 /** Most urgent first: when two moments overlap, the one that blocks play wins. */
-const PRIORITY: MilestoneId[] = ["combat", "secondary", "production", "tactical-activation", "strategy-pick"];
+const PRIORITY: MilestoneId[] = ["combat", "secondary", "production", "cargo", "tactical-activation", "strategy-pick"];
 
 /** Whether the moment a tip explains is happening right now (regardless of whether it was seen). */
 export function milestoneActive(id: MilestoneId, c: CoachContext): boolean {
@@ -72,6 +81,9 @@ export function milestoneActive(id: MilestoneId, c: CoachContext): boolean {
       return c.windowOpen && c.myDecision;
     case "production":
       return c.phase === "action" && c.myTurn && c.activeSystem != null && c.tacticalStep === "PRODUCTION";
+    case "cargo":
+      // From the first grip until the fleet has flown: the drag itself is too short to read a tip.
+      return c.cargoShipHeld && c.myTurn && c.tacticalStep === "MOVEMENT";
     case "tactical-activation": {
       if (c.phase !== "action" || !c.myTurn || c.inCombat || c.windowOpen) return false;
       if (c.activeSystem != null) {

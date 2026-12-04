@@ -1,89 +1,433 @@
-import { TUTORIAL_TARGETS, type TutorialTargetId } from "./targets";
+import type { MainTab } from "@/domains/navigation/mainTabStore";
+import { TUTORIAL_TARGETS as T, type TutorialTargetId } from "./targets";
 
-/** One stop of the Guided UI Tour (Layer 2). */
+/** Where the screen has to be for a step: the board, the areas under it, or another tab. */
+export type TourPlace = "board" | "areas" | Exclude<MainTab, "map">;
+
+/** Things a step lets the player do (watched in `tourTasks.ts`). None of them touches the game. */
+export type TourTaskId =
+  | "zoom"
+  | "dossier"
+  | "lens"
+  | "area"
+  | "back"
+  | "search"
+  | "card"
+  | "lore"
+  | "chronicle"
+  | "clean";
+
+/** One stop of the screen tour. */
 export type TourStep = {
   id: string;
   /** Region to spotlight; with a list, the first one on screen wins (fallbacks in order). */
   target: TutorialTargetId | TutorialTargetId[];
   title: string;
   body: string;
+  /** Default: the board. The tour goes there by itself. */
+  place?: TourPlace;
+  /** "Try it": ticked off when the player does it. Next works without it. */
+  task?: { id: TourTaskId; label: string };
+  /** Where the callout stays out of the way of what the task opens (default: beside the region). */
+  calloutAt?: "top" | "corner";
+};
+
+export type TourChapterId =
+  | "board"
+  | "around"
+  | "pieces"
+  | "turn"
+  | "cards"
+  | "tabs"
+  | "story"
+  | "table";
+
+export type TourChapter = {
+  id: TourChapterId;
+  title: string;
+  /** One line for the list of chapters in the guide. */
+  summary: string;
+  steps: TourStep[];
 };
 
 /** Resolves a target id to its visible element, or null (injected so helpers stay testable). */
 export type TargetFinder = (id: TutorialTargetId) => HTMLElement | null;
 
-export const TOUR_STEPS: TourStep[] = [
+export const TOUR_CHAPTERS: TourChapter[] = [
   {
-    id: "map",
-    target: TUTORIAL_TARGETS.map,
-    title: "The galaxy",
-    body:
-      "This is the board. Drag to pan and scroll to zoom. Your fleet starts in your home system, and " +
-      "Mecatol Rex sits in the center. Whenever the game needs a system or planet from you, valid " +
-      "targets light up here. Click one to select it.",
+    id: "board",
+    title: "The board",
+    summary: "Pan, zoom, look at systems, switch on lenses.",
+    steps: [
+      {
+        id: "map",
+        target: T.map,
+        title: "The galaxy",
+        body: "This is the board, with Mecatol Rex in the centre. Drag it to move around, or scroll with the wheel.",
+      },
+      {
+        id: "zoom",
+        target: T.mapToolbar,
+        title: "Zoom",
+        body: "Hold Ctrl and turn the wheel to zoom at the pointer. The + and - keys and these buttons zoom too. Press 0 to fit the board to the window.",
+        task: { id: "zoom", label: "Zoom in or out" },
+      },
+      {
+        id: "systems",
+        target: T.map,
+        title: "Systems and planets",
+        body: "Rest the pointer on a system, planet, unit or token to see its card. Right-click a system to open a window with all its details.",
+        task: { id: "dossier", label: "Right-click a system" },
+      },
+      {
+        id: "lenses",
+        target: T.mapLenses,
+        title: "Map lenses",
+        body: "Lenses mark what you are looking for: planet traits (Y), technology specialties (T), attachments (A), Space Cannon range (P) and who controls each system (O).",
+        task: { id: "lens", label: "Press Y" },
+      },
+      {
+        id: "picking",
+        target: T.map,
+        title: "Choosing on the board",
+        body: "When the game needs a system or a planet from you, the ones you can choose light up on the board. Click one to choose it.",
+      },
+    ],
   },
   {
-    id: "phase",
-    target: [TUTORIAL_TARGETS.coach, TUTORIAL_TARGETS.phasePanel],
-    title: "What now?",
-    body:
-      'The phase panel shows the round, the current phase, and whose turn it is. Its "What now?" section ' +
-      "tells you in one line what to do next. Check it whenever you are unsure.",
+    id: "around",
+    title: "Getting around",
+    summary: "Visit the players' areas, come back to the map, search.",
+    steps: [
+      {
+        id: "field",
+        target: T.ownField,
+        title: "The players' fields",
+        body: "Every player has a field next to the board; this one is yours. Click the part with the name to visit that player's area under the board. Keys 1 to 8 do the same, seat by seat.",
+        task: { id: "area", label: "Press 1 or click a name" },
+      },
+      {
+        id: "seats",
+        target: T.seatBar,
+        place: "areas",
+        title: "The seat bar",
+        body: "From here you can reach every player and the objectives (G). The [ and ] keys go to the previous and the next player. With Shift, a number shows that player's field on the board instead.",
+      },
+      {
+        id: "folded",
+        target: T.turnControls,
+        place: "areas",
+        title: "Panels step aside",
+        body: "While you look at the areas, the floating panels fold to small tabs at the edge of the screen. Click a tab to open its panel.",
+      },
+      {
+        id: "back",
+        target: T.seatBar,
+        place: "areas",
+        title: "Back to the map",
+        body: "Press B or Home, or click Back to map. You return to the spot on the board that you left.",
+        task: { id: "back", label: "Press B" },
+      },
+      {
+        id: "search",
+        target: T.search,
+        title: "Search the board",
+        body: "Type the name of a planet, unit, technology or card. Enter jumps to the first match and then to the next one; Shift + Enter goes back.",
+        task: { id: "search", label: "Press /" },
+        calloutAt: "corner",
+      },
+    ],
   },
   {
-    id: "economy",
-    target: [TUTORIAL_TARGETS.commandPools, TUTORIAL_TARGETS.economy],
-    title: "Command tokens & economy",
-    body:
-      "Command tokens fuel your actions. Tactic tokens activate systems. Fleet tokens limit how many " +
-      "non-fighter ships can share a system. Strategy tokens let you follow other players' strategy " +
-      "cards. Next to them are your resources, influence, trade goods, and commodities.",
+    id: "pieces",
+    title: "Your pieces",
+    summary: "Tokens, ships and cargo in your hand, and how to undo.",
+    steps: [
+      {
+        id: "stores",
+        target: T.economy,
+        title: "Your stores",
+        body: "This bar shows what you can spend: resources, influence, trade goods and commodities. Command tokens, ships on the board and relic fragments follow when there is room.",
+      },
+      {
+        id: "tokens",
+        target: [T.commandPools, T.economy],
+        title: "Command tokens",
+        body: "T tokens activate systems. F tokens limit how many ships, not counting fighters, you may have in one system. S tokens pay for the secondary abilities of other players' Strategy Cards.",
+      },
+      {
+        id: "activate",
+        target: [T.tacticPool, T.commandPools, T.turnControls],
+        title: "Activate a system",
+        body: "On your turn in the action phase, drag a token from your tactic pool onto a system to activate it. You can also drag the T in the top bar, or press Activate system and click the system.",
+      },
+      {
+        id: "ships",
+        target: T.map,
+        title: "Move your ships",
+        body: "Then drag ships onto the active system, or click a glowing system and choose units from it. Ctrl + click selects units from several stacks.",
+      },
+      {
+        id: "cargo",
+        target: T.map,
+        title: "Take cargo along",
+        body: "While you drag ships, right-click fighters or ground forces in the same system to take one along. Shift + right-click, or Ctrl while you move over them, takes as many as fit. The strip at the pointer shows the free cargo space.",
+      },
+      {
+        id: "plan",
+        target: [T.tacticalAction, T.turnControls],
+        title: "The flight plan",
+        body: "A dropped ship does not move at once: the tactical window collects the moves in a flight plan. Press Fly to send them all. The window then leads you through combat, invasion and production.",
+      },
+      {
+        id: "undo",
+        target: [T.undo, T.hand],
+        title: "Undo",
+        body: "Undo in the hand bar takes back your last step. It works until someone else acts, dice roll or cards are drawn. The tactical window has its own undo for the activation and the movement.",
+      },
+    ],
   },
   {
     id: "turn",
-    target: TUTORIAL_TARGETS.turnControls,
     title: "Your turn",
-    body:
-      "On your turn, act from here: play your strategy card, take a component action, end your turn, or " +
-      "pass when you have nothing left to do this round. To activate a system, click Activate system and pick it on the map.",
+    summary: "What to do now, the turn panel, deals and missed moments.",
+    steps: [
+      {
+        id: "phase",
+        target: T.phasePanel,
+        title: "The phase panel",
+        body: "It shows the round, the phase and whose turn it is. In the action phase it also lists the turn order; click a player there to visit their area.",
+      },
+      {
+        id: "coach",
+        target: [T.coach, T.phasePanel],
+        title: "What now?",
+        body: "A short hint about what you can do at this moment. Show me marks the place on the screen, and Learn more opens the guide.",
+      },
+      {
+        id: "strategy",
+        target: [T.strategyCards, T.ownStrategyCard],
+        title: "Your Strategy Card",
+        body: "In the strategy phase, pick a card from the table. Its number decides when you act: lower numbers go first. In the action phase it lies next to the turn panel; point at it and press Play.",
+      },
+      {
+        id: "turn",
+        target: T.turnControls,
+        title: "The turn panel",
+        body: "In the action phase you take one action each turn: activate a system, play your Strategy Card, play an action card or use Component. Then press End turn. You can pass once your Strategy Card is played.",
+      },
+      {
+        id: "deals",
+        target: T.turnControls,
+        title: "Deals and reactions",
+        body: "Transaction opens the trading table and does not use up your action. Reactions decides when the game should pass for you outside your turn.",
+      },
+      {
+        id: "hold",
+        target: [T.hold, T.hand],
+        title: "Missed the moment?",
+        body: "Hold goes back to an earlier step in which one of your cards could be played, and plays it there. Boosts, next to it, lists other players' agents that could help you now.",
+      },
+    ],
   },
   {
-    id: "strategy",
-    target: TUTORIAL_TARGETS.strategyCards,
-    title: "Strategy cards",
-    body:
-      "In the strategy phase each player picks a strategy card, starting with the speaker. The number on " +
-      "the card is its initiative: lower numbers act first in the action phase. Unpicked cards gain a " +
-      "trade good each round.",
+    id: "cards",
+    title: "Cards",
+    summary: "Read and play the cards in your hand.",
+    steps: [
+      {
+        id: "hand",
+        target: T.hand,
+        title: "Your hand",
+        body: "Action cards, objectives, promissory notes, relics and technologies each have a tab here. The arrow on the right folds the hand.",
+      },
+      {
+        id: "read",
+        target: T.hand,
+        title: "Read a card",
+        body: "Click a card to read it. If it cannot be played now, the card tells you why.",
+        task: { id: "card", label: "Open a card from any tab" },
+        calloutAt: "top",
+      },
+      {
+        id: "play",
+        target: T.hand,
+        title: "Play a card",
+        body: "Drag the card onto the play zone that appears above the hand. Only cards that can be played now can be picked up. When one of your reaction cards fits, the game asks you.",
+      },
+      {
+        id: "secrets",
+        target: T.hand,
+        title: "Secret objectives",
+        body: "Your secret objectives lie in the Objectives tab, next to the public ones. Most are scored in the status phase. If you meet one earlier that can be scored at once, a message above the hand offers it.",
+      },
+      {
+        id: "notes",
+        target: T.hand,
+        title: "Promissory notes",
+        body: "Give your own notes to other players in a transaction. A note works for the player who received it, never for its owner.",
+      },
+    ],
   },
   {
-    id: "hand",
-    target: TUTORIAL_TARGETS.hand,
-    title: "Your hand",
-    body:
-      "Action cards, secret objectives, and promissory notes live here. To play an action card, drag it " +
-      "from your hand onto the table. Only cards you can legally play right now can be picked up.",
+    id: "tabs",
+    title: "The tabs",
+    summary: "Objectives, General, Player and Players.",
+    steps: [
+      {
+        id: "tabs",
+        target: T.mainTabs,
+        title: "Five tabs",
+        body: "Map is the table. The other tabs show the same game sorted by topic, and you can open them at any time.",
+      },
+      {
+        id: "objectives",
+        target: T.objectivesTab,
+        place: "objectives",
+        title: "Objectives",
+        body: "The victory point track, the public objectives with everyone's progress, where each player's points come from, and the laws in play. The same lies under the board: press G on the map.",
+      },
+      {
+        id: "general",
+        target: T.generalTab,
+        place: "general",
+        title: "General",
+        body: "The seats, the Strategy Cards nobody picked, the decks, the laws, and every common technology with its owners. Click a discard pile to see the cards in it.",
+      },
+      {
+        id: "sheet",
+        target: T.factionSheet,
+        place: "player",
+        title: "Player: your faction sheet",
+        body: "Your abilities, units, leaders and command tokens, laid out as on a real table. The label on a unit says how many you could build now; point at it to see the limit.",
+      },
+      {
+        id: "playmat",
+        target: T.playmatCards,
+        place: "player",
+        title: "Your cards on the table",
+        body: "Below the sheet lie your technologies, Strategy Card, planets, cards in play and hand. Click a card to read it in full.",
+      },
+      {
+        id: "advisor",
+        target: T.advisor,
+        place: "player",
+        title: "The advisor",
+        body: "Tips worked out from the board, a comparison with the other players, what you can build, and the strength of your army. The row at the top of this tab shows the same for any other player.",
+      },
+      {
+        id: "players",
+        target: T.playersTab,
+        place: "players",
+        title: "Players",
+        body: "Everyone next to each other, with planets, technologies, units and tokens. You see how many cards the others hold, but not which ones.",
+      },
+    ],
   },
   {
-    id: "toolbar",
-    target: [TUTORIAL_TARGETS.mapLenses, TUTORIAL_TARGETS.mapToolbar],
-    title: "Map lenses & log",
-    body:
-      "Lenses add overlays to the map: planet traits, technology skips, Space Cannon range, and " +
-      "more. The event log lists everything that has happened, and the help buttons open the guide or " +
-      "replay this tour.",
+    id: "story",
+    title: "The story",
+    summary: "Lore, faction voices, the event log and the chronicle.",
+    steps: [
+      {
+        id: "lore-cards",
+        target: T.map,
+        title: "Stories on the cards",
+        body: "Many cards end with a short story in italics. Planets, systems and units have them too: rest the pointer on one to read it.",
+      },
+      {
+        id: "lore",
+        target: [T.loreButton, T.factionSheet],
+        place: "player",
+        title: "The story of your faction",
+        body: "Lore opens the full story of the faction on the sheet. Choose another player at the top of this tab to read theirs.",
+        task: { id: "lore", label: "Open Lore" },
+      },
+      {
+        id: "say",
+        target: [T.say, T.ownField],
+        title: "Faction voices",
+        body: "Say lets your faction speak one of its lines. Everyone sees it above your field and in the chat.",
+      },
+      {
+        id: "events",
+        target: [T.eventLog, T.mapToolbar],
+        title: "The event log",
+        body: "Everything that happened in this game, with filters by kind and by player. The number shows how many entries are new.",
+      },
+      {
+        id: "chronicle",
+        target: [T.chronicle, T.mapToolbar],
+        title: "Chronicle of the Empire",
+        body: "The same events told as a story, with one chapter for each round.",
+        task: { id: "chronicle", label: "Open the Chronicle" },
+      },
+    ],
   },
   {
-    id: "objectives",
-    target: [TUTORIAL_TARGETS.objectives, TUTORIAL_TARGETS.boardHud],
-    title: "Objectives & players",
-    body:
-      "Below the board you can see the victory point track, public objectives you can score in the status phase, " +
-      "laws in play, and each player's area. The first player to reach the target score wins.",
+    id: "table",
+    title: "At the table",
+    summary: "Other players' hands, chat, settings, clean view, bug reports.",
+    steps: [
+      {
+        id: "hands",
+        target: T.map,
+        title: "Hands over the board",
+        body: "In a network game you see where the others point, and the ships or the command token they hold. They see yours too. Cards are never shown.",
+      },
+      {
+        id: "chat",
+        target: T.chat,
+        title: "Chat and whispers",
+        body: "Write to everyone, or choose one player to whisper. The others see that you whisper, but not what.",
+      },
+      {
+        id: "sound",
+        target: [T.sound, T.mapToolbar],
+        title: "Sound",
+        body: "Set the volume of the music, faction voices, battle effects and interface separately, or skip to the next track.",
+      },
+      {
+        id: "settings",
+        target: T.settings,
+        title: "Settings and theme",
+        body: "In Settings, the Display tab turns your hand and the others' hands on or off, puts your seat on your side of the screen and offers colour-blind friendly colours. The swatch at the right end of this bar changes the theme.",
+      },
+      {
+        id: "clean",
+        target: T.map,
+        title: "Clean view",
+        body: "H hides the interface, so that only the board is left. Press H again or Esc to bring it back. It also comes back when the game needs your decision.",
+        task: { id: "clean", label: "Press H" },
+      },
+      {
+        id: "bug",
+        target: T.bugReport,
+        title: "Found a problem?",
+        body: "Bug takes a screenshot and saves a report together with the current game. Rules, next to it, opens the rules of the game.",
+      },
+      {
+        id: "guide",
+        target: T.guide,
+        title: "Help is always here",
+        body: "This button opens the guide to the game and the one next to it lists the chapters of this tour. Press ? to see all keyboard shortcuts.",
+      },
+    ],
   },
 ];
 
-function targetsOf(step: TourStep): TutorialTargetId[] {
+export function tourChapter(id: TourChapterId): TourChapter {
+  return TOUR_CHAPTERS.find((c) => c.id === id) ?? TOUR_CHAPTERS[0];
+}
+
+/** The chapter after this one; null after the last. */
+export function nextTourChapter(id: TourChapterId): TourChapter | null {
+  return TOUR_CHAPTERS[TOUR_CHAPTERS.findIndex((c) => c.id === id) + 1] ?? null;
+}
+
+export const placeOf = (step: TourStep): TourPlace => step.place ?? "board";
+
+export function targetsOf(step: TourStep): TutorialTargetId[] {
   return Array.isArray(step.target) ? step.target : [step.target];
 }
 
@@ -97,18 +441,22 @@ export function resolveStep(step: TourStep, find: TargetFinder): HTMLElement | n
 }
 
 /**
- * The next step index from `from` in direction `dir` (exclusive) whose target is on screen;
- * null when there is none before the end (or the start). Steps whose regions are all
- * unmounted (another phase, a mobile layout) are skipped.
+ * Whether a step can be shown. A step of the place on screen needs its region there; one of
+ * another place is expected to have it and is checked on arrival.
  */
+export function stepAvailable(step: TourStep, here: TourPlace, find: TargetFinder): boolean {
+  return placeOf(step) !== here || resolveStep(step, find) !== null;
+}
+
+/** The next step index from `from` in direction `dir` (exclusive) that can be shown, or null. */
 export function nextAvailableStep(
   steps: TourStep[],
   from: number,
   dir: 1 | -1,
-  find: TargetFinder,
+  available: (step: TourStep) => boolean,
 ): number | null {
   for (let i = from + dir; i >= 0 && i < steps.length; i += dir) {
-    if (resolveStep(steps[i], find)) return i;
+    if (available(steps[i])) return i;
   }
   return null;
 }

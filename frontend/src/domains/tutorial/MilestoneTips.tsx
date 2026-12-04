@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { IconBulb, IconPointer } from "@tabler/icons-react";
+import { Button } from "@/ds";
 import { MILESTONE_TIPS, milestoneActive, pendingMilestone } from "./milestones";
 import { useCoachContext } from "./useCoachContext";
 import { useTutorialStore, type MilestoneId } from "./tutorialStore";
@@ -16,7 +17,7 @@ export function MilestoneTips() {
   const context = useCoachContext();
   const tipsDisabled = useTutorialStore((s) => s.tipsDisabled);
   const seenTips = useTutorialStore((s) => s.seenTips);
-  const touring = useTutorialStore((s) => s.tourStep != null || s.tourOffered);
+  const touring = useTutorialStore((s) => s.tour != null || s.tourOffered);
   const markTipSeen = useTutorialStore((s) => s.markTipSeen);
   const pulse = useTutorialStore((s) => s.pulse);
 
@@ -51,21 +52,18 @@ export function MilestoneTips() {
         ))}
       </ul>
       <div className={styles.actions}>
-        <button
-          type="button"
-          className={`${styles.button} ${styles.primary}`}
-          onClick={() => markTipSeen(tip.id)}
-        >
+        <Button size="xs" onClick={() => markTipSeen(tip.id)}>
           Got it
-        </button>
-        <button
-          type="button"
-          className={styles.button}
+        </Button>
+        <Button
+          variant="default"
+          size="xs"
+          leftSection={<IconPointer size={14} aria-hidden="true" />}
           title="Highlight where to look on screen"
           onClick={() => pulse(tip.targetId)}
         >
-          <IconPointer size={14} aria-hidden="true" /> Show me
-        </button>
+          Show me
+        </Button>
       </div>
     </aside>
   );

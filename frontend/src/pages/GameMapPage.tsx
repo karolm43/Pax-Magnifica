@@ -2,9 +2,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import { NetworkPanel } from "@/domains/network/NetworkPanel";
 import { HowToPlayModal, MilestoneTips, TutorialTour } from "@/domains/tutorial";
 import { useDeckSearchStore } from "@/domains/search/deckSearchStore";
+import { useMainTabStore, type MainTab } from "@/domains/navigation/mainTabStore";
 import { useParams } from "react-router-dom";
 import { AppShell, Box, Tabs } from "@/ds";
 import { SiteHeader } from "@/layout/SiteHeader";
+import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import classes from "@/shared/ui/map/MapUI.module.css";
 import ScoreBoard from "@/domains/objectives/components/ScoreBoard/ScoreBoard";
 import { UpdateNeededScreen } from "@/domains/game-shell/components/chrome/UpdateNeededScreen";
@@ -151,6 +153,16 @@ function GameMapContent() {
     if (deckRequest) changeActiveTab("general");
   }, [deckRequest]);
 
+  // The screen tour opens the tab it talks about; a request from an earlier visit does not count.
+  const tabRequest = useMainTabStore((state) => state.request);
+  const [oldTabRequest] = useState(tabRequest);
+  useEffect(() => {
+    if (tabRequest && tabRequest !== oldTabRequest) changeActiveTab(tabRequest.tab);
+  }, [tabRequest, oldTabRequest]);
+  useEffect(() => {
+    useMainTabStore.setState({ current: activeTab as MainTab });
+  }, [activeTab]);
+
   const activePlayer = data?.playerData?.find((p) => p.active);
   const activePlayerName = activePlayer && getTableName(activePlayer);
   useDocumentTitle(
@@ -194,24 +206,26 @@ function GameMapContent() {
             keepMounted
           >
             <Tabs.List className={classes.tabsList} data-chrome>
-              {MAIN_TAB_CONFIGS.map((tab) => {
-                if (tab.hideOnMobile && isMobileDevice()) {
-                  return null;
-                }
+              <Box className={classes.tabGroup} {...tutorialTarget(TUTORIAL_TARGETS.mainTabs)}>
+                {MAIN_TAB_CONFIGS.map((tab) => {
+                  if (tab.hideOnMobile && isMobileDevice()) {
+                    return null;
+                  }
 
-                const Icon = tab.Icon;
-                return (
-                  <Tabs.Tab
-                    key={tab.value}
-                    value={tab.value}
-                    className={classes.tabsTab}
-                    leftSection={<Icon size={16} />}
-                    visibleFrom={tab.visibleFrom}
-                  >
-                    {tab.label}
-                  </Tabs.Tab>
-                );
-              })}
+                  const Icon = tab.Icon;
+                  return (
+                    <Tabs.Tab
+                      key={tab.value}
+                      value={tab.value}
+                      className={classes.tabsTab}
+                      leftSection={<Icon size={16} />}
+                      visibleFrom={tab.visibleFrom}
+                    >
+                      {tab.label}
+                    </Tabs.Tab>
+                  );
+                })}
+              </Box>
               <TabsControls
                 onMenuClick={() => setDrawerOpened(true)}
                 onCardsClick={mobileOpenHand}

@@ -19,7 +19,7 @@ beforeEach(() => {
   localStorage.clear();
   context = base;
   useTutorialStore.setState(
-    { ...initial, tourStep: null, tourOffered: false, tipsDisabled: false, seenTips: [], pulseTarget: null },
+    { ...initial, tour: null, tourOffered: false, tipsDisabled: false, seenTips: [], pulseTarget: null },
     true,
   );
 });
@@ -69,9 +69,9 @@ describe("MilestoneTips", () => {
     expect(combatTip()).toBeNull();
     act(() => useTutorialStore.setState({ tipsDisabled: false, tourOffered: true }));
     expect(combatTip()).toBeNull();
-    act(() => useTutorialStore.setState({ tourOffered: false, tourStep: 2 }));
+    act(() => useTutorialStore.setState({ tourOffered: false, tour: { chapter: "board", step: 2 } }));
     expect(combatTip()).toBeNull();
-    act(() => useTutorialStore.setState({ tourStep: null }));
+    act(() => useTutorialStore.setState({ tour: null }));
     expect(combatTip()).toBeInTheDocument();
     expect(s().seenTips).toEqual([]);
   });

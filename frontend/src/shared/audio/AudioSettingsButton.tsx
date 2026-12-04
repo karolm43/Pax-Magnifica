@@ -6,6 +6,7 @@ import { useState } from "react";
 import cx from "clsx";
 import { IconVolume, IconVolumeOff } from "@tabler/icons-react";
 import { Popover } from "@/ds";
+import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import zoomClasses from "@/shared/ui/map/ZoomControls.module.css";
 import { useAudioSettings } from "./audioSettings";
 import { AudioSettingsPanel } from "./AudioSettingsPanel";
@@ -24,6 +25,7 @@ export function AudioSettingsButton() {
           title={label}
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
+          {...tutorialTarget(TUTORIAL_TARGETS.sound)}
         >
           {muted ? <IconVolumeOff size={15} /> : <IconVolume size={15} />}
         </button>

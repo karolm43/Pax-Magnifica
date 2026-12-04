@@ -32,6 +32,8 @@ export type CoachContext = {
   myDecision: boolean;
   isSpeaker: boolean;
   canAdvancePhase: boolean;
+  /** In this Move ships step the player has held a ship with cargo space. */
+  cargoShipHeld: boolean;
 };
 
 export type CoachHint = {
@@ -47,15 +49,16 @@ export type CoachHint = {
 const TACTICAL: Record<string, Omit<CoachHint, "act">> = {
   ACTIVATION: {
     title: "Tactical action: activate",
-    lines: ["Click a system on the map to place a command token there and activate it."],
+    lines: ["Drag a command token from your tactic pool onto a system, or click the system, to activate it."],
     chapter: "tactical",
     targetId: TUTORIAL_TARGETS.map,
   },
   MOVEMENT: {
     title: "Tactical action: move",
     lines: [
-      "Click a glowing system (or drag ships) to stage a leg in your flight plan.",
-      "Review capacity and fleet pool, then fly the plan and advance to the next step.",
+      "Drag ships onto the active system, or click a glowing system and choose units from it.",
+      "While you drag ships, right-click fighters or ground forces to take them along.",
+      "Check the flight plan in the tactical window, then press Fly.",
     ],
     chapter: "tactical",
     targetId: TUTORIAL_TARGETS.map,
@@ -208,7 +211,7 @@ export function coachHint(c: CoachContext): CoachHint {
     return {
       title: "Your turn: take one action",
       lines: [
-        "Tactical: press Activate system and click a system to move, fight, invade and build.",
+        "Tactical: drag a command token onto a system, or press Activate system and click it, to move, fight, invade and build.",
         "Strategic: play your Strategy Card from the turn panel.",
         "Component: drag an action card from your hand, or click Component for abilities.",
         c.myCardPlayed

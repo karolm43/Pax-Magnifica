@@ -2,8 +2,8 @@
 .layout {
   display: grid;
   grid-template-columns: 220px 1fr;
-  min-height: 420px;
-  max-height: min(70vh, 620px);
+  grid-template-rows: minmax(0, 1fr);
+  height: min(70vh, 640px);
 }
 
 .toc {
@@ -19,7 +19,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 10px;
+  flex: none;
+  padding: 5px 10px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -100,7 +101,8 @@
 @media (max-width: 40em) {
   .layout {
     grid-template-columns: 1fr;
-    max-height: none;
+    grid-template-rows: auto;
+    height: auto;
   }
 
   .toc {

@@ -6,6 +6,7 @@ import { resolvePrimaryRgb } from "@/entities/lookup/colors";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { useGameData } from "@/state/useGameContext";
 import { backToMap, currentArea, jumpToArea, jumpToObjectives, useTableNav } from "./tableNav";
+import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import styles from "./SeatBar.module.css";
 
 /**
@@ -19,7 +20,13 @@ export function SeatBar() {
   const atObjectives = spot !== null && "objectives" in spot;
 
   return (
-    <nav className={styles.bar} aria-label="Around the table" data-zoom={spot === null || undefined} data-chrome>
+    <nav
+      className={styles.bar}
+      aria-label="Around the table"
+      data-zoom={spot === null || undefined}
+      data-chrome
+      {...tutorialTarget(TUTORIAL_TARGETS.seatBar)}
+    >
       <button
         type="button"
         className={buttonClass("default", "sm", styles.back)}

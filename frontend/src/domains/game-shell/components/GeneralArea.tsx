@@ -7,6 +7,7 @@ import { FactionsInGame } from "./FactionsInGame";
 import { UnpickedSCs } from "./UnpickedSCs";
 import { CardPool } from "./CardPool";
 import { GeneralTechCatalog } from "./GeneralTechCatalog";
+import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import styles from "./GeneralArea.module.css";
 
 function GenBox({
@@ -45,7 +46,7 @@ function GeneralArea() {
   } = gameData;
 
   return (
-    <Box className={styles.general}>
+    <Box className={styles.general} {...tutorialTarget(TUTORIAL_TARGETS.generalTab)}>
       <Box className={styles.rail}>
         <GenBox label="Seats · turn order" meta={`Round ${gameRound}`}>
           <FactionsInGame playerData={playerData} />

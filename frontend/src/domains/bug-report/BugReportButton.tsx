@@ -3,6 +3,7 @@ import { IconBug } from "@tabler/icons-react";
 import { Button } from "@/ds";
 import { AppModal } from "@/shared/ui/AppModal";
 import { throwResponseError } from "@/api/fetchJson";
+import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import hud from "@/shared/ui/hudChrome.module.css";
 import { captureScreenshot } from "./captureScreenshot";
 import { recentConsoleErrors } from "./consoleCapture";
@@ -90,6 +91,7 @@ export function BugReportButton() {
         onClick={() => void open()}
         title="Report a bug (takes a screenshot of your view)"
         aria-label="Report bug"
+        {...tutorialTarget(TUTORIAL_TARGETS.bugReport)}
         data-bug-report-ignore=""
       >
         <span className={hud.hudLabel}>{capturing ? "Capturing…" : "Bug"}</span>

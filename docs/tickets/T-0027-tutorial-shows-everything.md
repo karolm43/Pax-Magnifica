@@ -1,7 +1,7 @@
 ---
 id: T-0027
 title: A tutorial that shows every part of the screen and lets you try it
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-02
@@ -77,3 +77,19 @@ npm run build
 ## Out of scope
 
 - A scripted practice game, translations, the phone layout, changing the features it describes.
+
+## Result
+
+- New: `navigation/mainTabStore.ts`, `tutorial/{tourPlace,tourTasks,useTourStep}.ts`, `TourChapterList`. Changed: the whole
+  `domains/tutorial`, the tab switch in `GameMapPage`, and `tutorialTarget` ids on 23 existing components.
+- Tour: 8 chapters, 47 steps, 10 of them with something to try. Finished chapters are remembered; a chapter ends with "Stop
+  here" or the next one. Steps open their tab or the areas; afterwards tab, scroll and lens are as before (a changed zoom stays).
+- Guide: new chapters Tour of the screen, Tabs and panels, Moving pieces, Shortcuts, Lore and sound; "Show me" buttons.
+- Found and fixed: no component carried the `coach` target; "Restart tour" in the main menu started a tour without a game;
+  the tour was offered on top of the setup window; long guide chapters ran under the footer.
+- Decided: the Strategy Card table is hidden during tour steps that are not about it; the toolbar button "Restart tour" is
+  now "Tour of the screen" and opens the list of chapters; Esc first closes what the player opened, then the tour.
+- QA: `tsc`, `eslint src`, full vitest (216 files, 1339 tests) and `npm run build` green; two text edits after that
+  were checked with `tsc`, `eslint` and the tutorial tests. Whole tour walked by script: strategy phase as host (1366,
+  1920), action phase as host (1366) and as guest (1920); every task done for real at 1920.
+- Skipped: E2E, reduced motion and a screen reader by hand, status and agenda phase, the phone layout.

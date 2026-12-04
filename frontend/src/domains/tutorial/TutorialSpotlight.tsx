@@ -12,6 +12,12 @@ const GAP = 12;
 const MARGIN = 12;
 /** Re-measure period: the map pans and panels animate without firing resize/scroll. */
 const REMEASURE_MS = 200;
+/** The screen may still be scrolling to the region's place: look again once it has settled. */
+const SETTLE_MS = 700;
+/** Closer than this to the edge of its scroller a region does not count as visible (px). */
+const EDGE = 16;
+/** Top edge of a callout at the top of the screen: below the tab bar. */
+const TOP_PLACE = 112;
 
 export type Box = { top: number; left: number; width: number; height: number };
 type Size = { width: number; height: number };
@@ -30,6 +36,37 @@ export function ringBox(rect: Box, viewport: Size): Box | null {
   const bottom = Math.min(viewport.height, rect.top + rect.height + RING_PAD);
   if (right <= left || bottom <= top) return null;
   return { top, left, width: right - left, height: bottom - top };
+}
+
+/** The scroller a region lies in; null for the fixed panels and bars around it. */
+function scrollerOf(el: HTMLElement): HTMLElement | null {
+  for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+    const { overflowY, position } = getComputedStyle(node);
+    if (position === "fixed") return null;
+    if (/auto|scroll/.test(overflowY) && node.scrollHeight > node.clientHeight) return node;
+  }
+  return null;
+}
+
+/** Brings a region that is off screen, or only just on it, to the middle; a tall one to the top. */
+function bringIntoView(el: HTMLElement) {
+  const room = scrollerOf(el);
+  if (!room || typeof room.scrollTo !== "function") return;
+  const r = el.getBoundingClientRect();
+  const view = room.getBoundingClientRect();
+  const tall = r.height > view.height * 0.8;
+  const visible =
+    r.top >= view.top + EDGE &&
+    (tall ? r.top < view.top + view.height * 0.3 : r.bottom <= view.bottom - EDGE) &&
+    (r.width > view.width || (r.left >= view.left && r.right <= view.right));
+  if (visible) return;
+  const top = tall ? r.top - view.top - EDGE : r.top + r.height / 2 - view.top - view.height / 2;
+  const left = r.width > view.width ? 0 : r.left + r.width / 2 - view.left - view.width / 2;
+  room.scrollTo({
+    top: room.scrollTop + top,
+    left: room.scrollLeft + left,
+    behavior: prefersReducedMotion() ? "auto" : "smooth",
+  });
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(v, Math.max(lo, hi)));
@@ -68,6 +105,18 @@ export function placeCallout(
     left: centerX,
     side: "inside",
   };
+}
+
+function calloutPlace(ring: Box | null, size: Size, viewport: Size, at?: "top" | "corner") {
+  if (at === "top") {
+    return { top: TOP_PLACE, left: (viewport.width - size.width) / 2, side: "above" as const };
+  }
+  if (!ring) return null;
+  if (at === "corner") {
+    const left = Math.max(MARGIN, ring.left - size.width - GAP);
+    return { top: ring.top + ring.height + GAP, left, side: "left" as const };
+  }
+  return placeCallout(ring, size, viewport);
 }
 
 function viewportSize(): Size {
@@ -111,21 +160,24 @@ function useTrackedRect(el: HTMLElement | null): Box | null {
 /**
  * Spotlight on a tutorial target (Layer 1): a ring in the player's accent colour around the
  * region (with a dimmed backdrop in the `spotlight` variant) and a callout card placed beside
- * it. The `pulse` variant is the ring alone, pulsing — the "Show me" / milestone tip pointer.
+ * it. `task` is the same without the dimming: the player uses the screen around the region. The `pulse` variant is the ring alone, pulsing — the "Show me" / milestone tip pointer.
  * The ring never takes pointer events; only the callout is interactive.
  */
 export function TutorialSpotlight({
   target,
   variant = "spotlight",
+  calloutAt,
   label,
   children,
 }: {
   /** Target id (resolved with `findTutorialTarget`) or an element already resolved. */
   target: TutorialTargetId | HTMLElement | null;
-  variant?: "spotlight" | "pulse";
+  variant?: "spotlight" | "task" | "pulse";
+  /** Room for what opens at the region: callout at the top of the screen, or below left of it. */
+  calloutAt?: "top" | "corner";
   /** Accessible name of the callout dialog. */
   label?: string;
-  /** Callout content (spotlight variant only). */
+  /** Callout content (not for `pulse`). */
   children?: ReactNode;
 }) {
   const el = typeof target === "string" ? findTutorialTarget(target) : target;
@@ -135,15 +187,14 @@ export function TutorialSpotlight({
   const viewport = viewportSize();
   const ring = rect ? ringBox(rect, viewport) : null;
 
-  // A target below the fold (the HUD under the board) is scrolled into view once.
+  // A target off screen (a field beside the board) is scrolled into view, once per step.
+  const pointer = variant === "pulse";
   useLayoutEffect(() => {
-    if (!el || variant !== "spotlight") return;
-    const r = el.getBoundingClientRect();
-    const visible = r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth;
-    if (!visible && typeof el.scrollIntoView === "function") {
-      el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
-    }
-  }, [el, variant]);
+    if (!el || pointer) return;
+    bringIntoView(el);
+    const timer = window.setTimeout(() => bringIntoView(el), SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [el, pointer]);
 
   useLayoutEffect(() => {
     const node = calloutRef.current;
@@ -161,8 +212,8 @@ export function TutorialSpotlight({
   });
 
   const portal = getPortalRoot() ?? document.body;
-  const showCallout = variant === "spotlight" && children != null;
-  const place = ring && calloutSize ? placeCallout(ring, calloutSize, viewport) : null;
+  const showCallout = !pointer && children != null;
+  const place = calloutSize ? calloutPlace(ring, calloutSize, viewport, calloutAt) : null;
 
   return createPortal(
     <>

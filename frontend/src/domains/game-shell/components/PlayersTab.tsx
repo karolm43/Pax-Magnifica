@@ -2,6 +2,7 @@ import { SimpleGrid } from "@/ds";
 import type { PlayerData } from "@/entities/data/types";
 import PlayerCard from "@/domains/player/components/composition/PlayerCard";
 import { filterPlayersWithAssignedFaction } from "@/entities/game/playerUtils";
+import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 
 type Props = {
   /** Pełna lista graczy z web-data (już zredagowana projekcją backendu). */
@@ -26,7 +27,11 @@ export default function PlayersTab({ playerData }: Props) {
   const players = filterPlayersWithAssignedFaction(playerData);
 
   return (
-    <SimpleGrid cols={{ base: 1, md: 2, xl2: 3 }} spacing="sm">
+    <SimpleGrid
+      cols={{ base: 1, md: 2, xl2: 3 }}
+      spacing="sm"
+      {...tutorialTarget(TUTORIAL_TARGETS.playersTab)}
+    >
       {players.map((player) => (
         <PlayerCard key={player.color} playerData={player} />
       ))}

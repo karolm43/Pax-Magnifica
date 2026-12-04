@@ -3,6 +3,7 @@ import type { PlayerData } from "@/entities/data/types";
 import { CommandTokenStack } from "./CommandTokenStack";
 import { UnitDragGhost } from "./UnitDragGhost";
 import { useTokenDrag } from "./hooks/useTokenDrag";
+import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import styles from "./TacticPool.module.css";
 
 type Props = { player: PlayerData; faction: string; colorAlias: string };
@@ -27,6 +28,7 @@ function OwnTacticPool({ player, faction, colorAlias }: Props) {
     <div
       ref={dragRef}
       className={styles.pool}
+      {...tutorialTarget(TUTORIAL_TARGETS.tacticPool)}
       role="group"
       aria-label={`Tactic pool: ${player.tacticalCC}`}
       data-draggable={enabled || undefined}

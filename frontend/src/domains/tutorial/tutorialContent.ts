@@ -4,9 +4,16 @@
  * Każdy rozdział = krótkie akapity + punkty; `hint` to wyróżniona wskazówka „w tej grze”.
  */
 
+import type { TourChapterId } from "./tourSteps";
+
 export type ChapterId =
   | "goal"
+  | "tour"
   | "screen"
+  | "tabs"
+  | "pieces"
+  | "shortcuts"
+  | "lore"
   | "round"
   | "strategy"
   | "action"
@@ -25,6 +32,8 @@ export type Chapter = {
   intro: string;
   points: string[];
   hint?: string;
+  /** Chapters of the screen tour that show this on screen ("Show me"). */
+  tours?: TourChapterId[];
 };
 
 export const CHAPTERS: Chapter[] = [
@@ -36,24 +45,98 @@ export const CHAPTERS: Chapter[] = [
     points: [
       "Most points come from objectives: public objectives everyone can score, and secret objectives only you know.",
       "To score them, you expand, build fleets, research technology, trade, negotiate, and fight.",
-      "Every faction plays differently. Open your player area to read your abilities, leaders, and starting technology.",
+      "Every faction plays differently. Open the Player tab to read your abilities, leaders, and technologies.",
     ],
     hint: 'The "What now?" section of the phase panel (top left) always tells you what to do next. Click "Learn more" in it to jump to the matching chapter here.',
+  },
+  {
+    id: "tour",
+    title: "Tour of the screen",
+    intro:
+      "Short chapters that show you the screen itself: where things are and how to use them. Play them in any order, as often as you like.",
+    points: [
+      "Some steps ask you to try something. What they ask for never changes the game.",
+      "Close the tour at any time; you are then back where you started.",
+    ],
   },
   {
     id: "screen",
     title: "The screen",
     intro: "Everything happens on the galaxy map. Panels around it show your options.",
     points: [
-      "Map: drag to pan, scroll or press + / - to zoom, and press 0 to fit the board. Click a system or planet to inspect it.",
-      "Turn panel: your Strategy Card and turn buttons (Activate system, Pass, Component, Transaction, End turn).",
-      "Hand (bottom): your action cards, promissory notes, and secret objectives. Click a card to read it.",
-      "Map toolbar: lenses (planet traits, tech skips, Space Cannon range), Event log, How to play, and Settings.",
-      "Number keys 1–8 open each player's area; G shows objectives and points; ? lists all shortcuts.",
-      "Chat (bottom left) lets you message everyone or whisper to one player.",
-      '"What now?" (in the phase panel, top left) tells you what to do at any moment. Click its header to fold it to one line.',
+      "Map: drag it to move around, or scroll with the wheel. Hold Ctrl and turn the wheel to zoom, or press + and -. Press 0 to fit the board to the window.",
+      "Systems: rest the pointer on a system, planet, unit or token to see its card. Right-click a system to see all its details.",
+      "Phase panel (top left): the round, the phase, the turn order and What now?, a short hint for this moment.",
+      "Turn panel (bottom right): the buttons for your turn, with your Strategy Card next to it.",
+      "Hand (bottom): your cards, and Undo, Hold and Boosts.",
+      "Top bar: whose seat you play, Rules and Bug. In a network game it also says whom the game is waiting for, and the host finds Invites there. God-Mode is for the host to repair the table; it ignores the rules.",
+      "Most panels can be dragged by their title. Double-click the title to put a panel back.",
     ],
     hint: "Whenever you choose a planet or system, click one of the highlighted targets on the map.",
+    tours: ["board", "turn"],
+  },
+  {
+    id: "tabs",
+    title: "Tabs and panels",
+    intro: "The tabs at the top show the same game in five ways. The bar next to them holds the tools.",
+    points: [
+      "Map: the board, with the objectives and every player's area under it.",
+      "Objectives: the victory point track, public objectives, everyone's points and the laws in play.",
+      "General: seats, Strategy Cards nobody picked, decks and discard piles, laws, and all common technologies with their owners.",
+      "Player: one player's faction sheet, leaders, command tokens and cards, followed by the advisor. It opens on you; the row at the top shows the others.",
+      "Players: all players next to each other.",
+      "Search: finds planets, units, technologies and cards by name and takes you to them.",
+      "Tools: map lenses, this guide, the tour, the list of shortcuts and Settings. Try unit decals previews other markings and colours for the units.",
+      "Buttons at the top right of the map: zoom, Events, Chronicle of the Empire and Sound.",
+      "Player clocks lie on the map if the game uses them.",
+    ],
+    hint: "While you look at the players' areas, the floating panels fold to small tabs at the edge of the screen. Click one to open it.",
+    tours: ["tabs", "around"],
+  },
+  {
+    id: "pieces",
+    title: "Moving pieces",
+    intro: "Command tokens and ships are moved by hand, as on a real table.",
+    points: [
+      "Activate: on your turn, drag a token from your tactic pool onto a system. The T in the top bar works too, or press Activate system and click the system.",
+      "Move: drag ships onto the active system, or click a glowing system and choose units from it. Ctrl + click selects units from several stacks.",
+      "Cargo: while you drag ships, right-click fighters or ground forces in the same system to take one along. Shift + right-click, or Ctrl while you move over them, takes as many as fit.",
+      "The strip at the pointer shows how much cargo space is left.",
+      "Flight plan: moves are collected in the tactical window, and nothing moves until you press Fly.",
+      "Esc puts down what you are holding.",
+    ],
+    hint: "Changed your mind? Use Undo activation or Undo movement in the tactical window, or Undo in the hand bar.",
+    tours: ["pieces"],
+  },
+  {
+    id: "shortcuts",
+    title: "Shortcuts",
+    intro: "These keys work on the Map tab while no window is open and you are not typing.",
+    points: [
+      "1 to 8: the area of the player in that seat. The same key again: back to the map. With Shift: that player's field on the board.",
+      "[ and ]: the previous and the next player's area.",
+      "G: objectives and points. B or Home: back to the map.",
+      "+ and -: zoom. Ctrl + wheel: zoom at the pointer. 0: fit the board to the window.",
+      "Y, T, A, P, O: the lenses for planet traits, technology specialties, attachments, Space Cannon range and control.",
+      "/ or Ctrl + F: search the board. Enter and Shift + Enter: next and previous match.",
+      "H: clean view, only the board. Esc: close a panel or put down a selection. ?: the list of shortcuts.",
+    ],
+    tours: ["around"],
+  },
+  {
+    id: "lore",
+    title: "Lore and sound",
+    intro: "The game tells its own story while you play.",
+    points: [
+      "Many cards, planets, systems and units have a short story in italics. Open the card or rest the pointer on it.",
+      "Lore on the faction sheet (Player tab) opens the full story of that faction.",
+      "Say in your field next to the board lets your faction speak. Everyone sees the line.",
+      "Events lists everything that happened. The Chronicle of the Empire tells it as a story, round by round.",
+      "Sound has separate volumes for music, faction voices, battle effects and the interface.",
+      "The swatch at the right end of the tab bar changes the colours of the interface.",
+    ],
+    hint: "Faction animations can be shortened or turned off in Settings, under Display.",
+    tours: ["story", "table"],
   },
   {
     id: "round",
@@ -85,10 +168,12 @@ export const CHAPTERS: Chapter[] = [
     title: "Action phase",
     intro:
       "In initiative order, each player takes one action, then play passes to the next player. This repeats until everyone has passed.",
+    tours: ["turn"],
     points: [
       "Tactical action: activate a system to move ships into it, fight, invade planets, and build units.",
       "Strategic action: use the primary ability of your Strategy Card. You must do this before you can pass.",
       'Component action: play an action card or use any ability marked "Action".',
+      "Expedition, if the button is there: claim one part of the expedition at the end of your turn.",
       "Pass: you take no more turns this round. Passed players can still follow secondaries and play some reaction cards.",
     ],
     hint: "After your action, press End turn to pass play to the next player.",
@@ -97,15 +182,16 @@ export const CHAPTERS: Chapter[] = [
     id: "tactical",
     title: "Tactical action",
     intro:
-      "Press Activate system and click a system to place a command token from your tactic pool there. You cannot activate a system that already has one of your tokens this round.",
+      "Drag a command token from your tactic pool onto a system to activate it, or press Activate system and click the system. You cannot activate a system that already has one of your tokens this round.",
     points: [
-      "Movement: drag ships that can reach the system into it. Ships with capacity can carry fighters and ground forces.",
+      "Movement: drag ships that can reach the system into it. Ships with capacity can carry fighters and ground forces: right-click them while you hold the ships.",
       "Space Cannon: units with SPACE CANNON in range may fire at the ships that arrived.",
       "Space combat: if another player has ships there, you fight.",
       "Invasion: bombard, then land ground forces on planets. Win ground combat to take control.",
       "Production: if you have a space dock or other PRODUCTION unit there, build new units.",
     ],
-    hint: "The tactical panel on the map walks you through these steps one by one. Press Next step to move on.",
+    hint: "The tactical window on the map leads you through these steps. Press Fly to move your ships and Next step to go on.",
+    tours: ["pieces"],
   },
   {
     id: "strategic",
@@ -129,7 +215,7 @@ export const CHAPTERS: Chapter[] = [
       "Before space combat begins, Anti-Fighter Barrage can shoot down fighters.",
       "At the start of a round, a player may announce a retreat to an adjacent system that has no enemy ships and contains their own units or planet.",
     ],
-    hint: "All dice roll on the 3D dice table on screen, and the engine counts the hits.",
+    hint: "Click a roll button to throw the dice at once, or hold it to shake them first; the game counts the hits. Hide closes the battle window so that you can look at the map, and the combat goes on.",
   },
   {
     id: "status",
@@ -172,23 +258,30 @@ export const CHAPTERS: Chapter[] = [
     title: "Cards in your hand",
     intro: "Your hand holds cards other players cannot see.",
     points: [
-      "Action cards: drag a card from your hand onto the table to play it. Only cards you can legally play right now can be picked up.",
+      "Action cards: drag a card from your hand onto the play zone, or click it and press Play. Only cards you can legally play right now can be picked up.",
       "Reaction cards: the game prompts you automatically at the right moment.",
       "Promissory notes: your faction's favors. Trade them in a transaction; other players may play yours.",
       "Secret objectives: score them in the status phase (or during combat or the action phase if the card says so).",
+      "Missed the moment for a card? Hold in the hand bar goes back to an earlier step and plays it there, unless dice were rolled, cards were drawn or the phase changed since.",
     ],
+    tours: ["cards"],
   },
   {
     id: "online",
     title: "Playing online",
-    intro: "One player hosts the game on their computer; the others join with a link.",
+    intro: "One player hosts the game on their computer; the others join its lobby.",
     points: [
-      "The host opens a network game from the main menu and sends each player their personal invite link.",
+      "Play in the main menu shows the lobbies in your network. Create one as the host, or join one from the list.",
+      "A lobby that is not in the list can be joined by its address or with the link the host sends you.",
       "Each player sees only their own hand and secret objectives.",
       "The game saves automatically; the host can resume it later from Load game.",
       "Bots can fill empty seats and play on their own.",
+      "You see where the others point on the map and which ships or command token they hold. Settings, under Display, has one switch for their hands and one for yours.",
+      "Chat (bottom left) reaches everyone. Choose a player there to whisper; the others see that you whisper, but not what.",
+      "Reactions in the turn panel lets the game pass for you outside your turn.",
     ],
-    hint: "Found a problem? Use Bug in the top bar to save a report with the current game state.",
+    tours: ["table"],
+    hint: "Found a problem? Press Bug in the top bar to save a report with a screenshot and the current game.",
   },
 ];
 

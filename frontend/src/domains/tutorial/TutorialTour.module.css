@@ -1,10 +1,24 @@
-/* Guided UI Tour: callout content (inside TutorialSpotlight's card) and the first-visit offer. */
+/* Screen tour: callout content (inside TutorialSpotlight's card) and the first-visit offer. */
+
+/* The Strategy Card table steps aside while the tour shows what lies under it. */
+:global(html[data-tour-board] [data-tutorial-id="strategy-cards"]),
+:global(html[data-tour-board] [data-tutorial-id="strategy-cards"] *) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
 
 .head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 8px;
   margin: -4px -6px 2px 0;
+}
+
+.chapter {
+  flex: 1;
+  color: rgb(var(--tut-accent-rgb));
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .counter {
@@ -24,6 +38,31 @@
 
 .body {
   margin: 0 0 12px;
+}
+
+/* What the player can try, ticked off when done. */
+.task {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 7px 10px;
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-md, 4px);
+  color: var(--ds-ink-hi);
+}
+
+.task svg {
+  flex: none;
+  color: var(--ds-ink-lo);
+}
+
+.task[data-done] {
+  border-color: rgb(var(--ds-sig-bio) / 0.5);
+}
+
+.task[data-done] svg {
+  color: rgb(var(--ds-sig-bio));
 }
 
 .actions {

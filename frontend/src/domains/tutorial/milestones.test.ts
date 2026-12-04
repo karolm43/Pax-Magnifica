@@ -25,6 +25,14 @@ describe("pendingMilestone", () => {
     expect(pending({ myTurn: false })).toBeNull();
   });
 
+  it("cargo: from the first grip on a ship with room until the ships have flown", () => {
+    const moving = { activeSystem: "26", tacticalStep: "MOVEMENT", cargoShipHeld: true };
+    expect(pending(moving)).toBe("cargo");
+    expect(pending(moving, ["cargo"])).toBe("tactical-activation");
+    expect(pending({ ...moving, tacticalStep: "SPACE_COMBAT" })).toBeNull();
+    expect(pending({ ...moving, myTurn: false })).toBeNull();
+  });
+
   it("secondary: only when the open window waits for me", () => {
     expect(pending({ myTurn: false, windowOpen: true, myDecision: true })).toBe("secondary");
     expect(pending({ myTurn: false, windowOpen: true, myDecision: false })).toBeNull();

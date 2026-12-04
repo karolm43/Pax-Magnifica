@@ -3,6 +3,7 @@ import type { EmpireStats } from "../empireStats";
 import { CommandWing } from "./CommandWing";
 import { FactionSheet } from "./FactionSheet";
 import { LeaderWing } from "./LeaderWing";
+import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import styles from "./PlayerBoard.module.css";
 
 /**
@@ -12,7 +13,7 @@ import styles from "./PlayerBoard.module.css";
  */
 export function PlayerBoard({ player, empire }: { player: PlayerData; empire?: EmpireStats }) {
   return (
-    <div className={styles.wings}>
+    <div className={styles.wings} {...tutorialTarget(TUTORIAL_TARGETS.factionSheet)}>
       <div className={styles.leaders}>
         <LeaderWing player={player} empire={empire} />
       </div>

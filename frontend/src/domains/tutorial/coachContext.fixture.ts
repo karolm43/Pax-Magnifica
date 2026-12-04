@@ -19,4 +19,5 @@ export const BASE_COACH_CONTEXT: CoachContext = {
   myDecision: false,
   isSpeaker: false,
   canAdvancePhase: false,
+  cargoShipHeld: false,
 };

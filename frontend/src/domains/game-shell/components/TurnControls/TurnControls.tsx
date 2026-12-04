@@ -434,6 +434,7 @@ export function TurnControls() {
       <div
         className={styles.cardZone}
         aria-label="Your Strategy Card"
+        {...tutorialTarget(TUTORIAL_TARGETS.ownStrategyCard)}
         ref={cardDrag.ref}
         style={folded ? { ...cardDrag.style, display: "none" } : cardDrag.style}
         data-aside={aside || undefined}

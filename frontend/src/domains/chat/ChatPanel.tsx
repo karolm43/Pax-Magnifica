@@ -10,6 +10,7 @@ import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { PlayerTag } from "@/shared/ui/PlayerTag/PlayerTag";
 import { playerName, playerRgb } from "@/domains/strategy/PlayerChip";
 import { buttonClass } from "@/ds";
+import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import hud from "@/shared/ui/hudChrome.module.css";
 import styles from "./ChatPanel.module.css";
 
@@ -149,6 +150,7 @@ export function ChatPanel() {
         onClick={() => setOpen(true)}
         aria-label={unread.length ? `Open chat (${unread.length} unread)` : "Open chat"}
         title="Chat"
+        {...tutorialTarget(TUTORIAL_TARGETS.chat)}
       >
         <IconMessageCircle size={18} aria-hidden="true" />
         {unread.length > 0 && <span className={styles.badge}>{unread.length}</span>}
@@ -162,6 +164,7 @@ export function ChatPanel() {
       className={`${hud.plate} ${styles.panel}`}
       data-chrome
       aria-label="Chat"
+      {...tutorialTarget(TUTORIAL_TARGETS.chat)}
       ref={drag.ref}
       style={drag.style}
       data-draggable-panel

@@ -1,5 +1,6 @@
 import cx from "clsx";
 import { IconFeather } from "@tabler/icons-react";
+import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import zoomClasses from "@/shared/ui/map/ZoomControls.module.css";
 import { useChronicle, useChronicleUnread } from "./useChronicle";
 import { useChronicleStore } from "./useChronicleStore";
@@ -25,6 +26,7 @@ export function ChronicleButton() {
       aria-haspopup="dialog"
       aria-expanded={open}
       onClick={() => setOpen(true)}
+      {...tutorialTarget(TUTORIAL_TARGETS.chronicle)}
     >
       <span className={classes.halo} aria-hidden="true" />
       <IconFeather size={15} className={classes.quill} />

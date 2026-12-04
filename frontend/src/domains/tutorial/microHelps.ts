@@ -20,7 +20,7 @@ export const MICRO_HELPS = {
     topic: "Command tokens",
     title: "Command tokens (T / F / S)",
     lines: [
-      "Tactic pool (T): spend one to activate a system for a tactical action; some abilities also spend them.",
+      "Tactic pool (T): spend one to activate a system; some abilities also spend them. On your turn, drag the T onto a system.",
       "Fleet pool (F): limits how many non-fighter ships you may have in each system. These tokens are not spent.",
       "Strategy pool (S): spend one to follow the secondary ability of another player's Strategy Card.",
       "In the status phase you gain two command tokens and may redistribute the tokens on your command sheet.",
@@ -41,8 +41,8 @@ export const MICRO_HELPS = {
     topic: "Tactical action",
     title: "Tactical action",
     lines: [
-      "Activation: a command token from your tactic pool is placed in the system.",
-      "Then the steps run in order: movement, Space Cannon offense, space combat, invasion, production. Steps with nothing to resolve are skipped.",
+      "The steps run in order: movement, Space Cannon offense, space combat, invasion, production. Steps with nothing to resolve are skipped.",
+      "Movement: drag ships onto the system. While you drag them, right-click fighters or ground forces to take them along; the strip at the pointer shows the free cargo space.",
       "The main button resolves the current step and moves on to the next one.",
       "Undo activation takes the token back while nothing has moved yet.",
       "End action now skips the remaining steps, unless something is still unresolved (e.g. a mandatory space combat).",

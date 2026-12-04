@@ -6,7 +6,7 @@ const initial = useTutorialStore.getState();
 beforeEach(() => {
   localStorage.clear();
   useTutorialStore.setState(
-    { ...initial, tourStep: null, tourOffered: false, tourSeenGames: [], tipsDisabled: false, seenTips: [], pulseTarget: null },
+    { ...initial, tour: null, tourDone: [], tourOffered: false, tourSeenGames: [], tipsDisabled: false, seenTips: [], pulseTarget: null },
     true,
   );
 });
@@ -28,13 +28,36 @@ describe("tutorialStore — tour", () => {
 
   it("starts at step 0, moves, and ends", () => {
     s().startTour();
-    expect(s().tourStep).toBe(0);
+    expect(s().tour).toEqual({ chapter: "board", step: 0 });
     s().setTourStep(3);
-    expect(s().tourStep).toBe(3);
+    expect(s().tour?.step).toBe(3);
     s().setTourStep(-2);
-    expect(s().tourStep).toBe(0);
+    expect(s().tour?.step).toBe(0);
     s().endTour();
-    expect(s().tourStep).toBeNull();
+    expect(s().tour).toBeNull();
+    s().setTourStep(2);
+    expect(s().tour).toBeNull();
+  });
+
+  it("remembers finished chapters and goes on with the first unfinished one", () => {
+    s().startTour();
+    s().markChapterDone();
+    s().markChapterDone();
+    expect(s().tourDone).toEqual(["board"]);
+    expect(JSON.parse(localStorage.getItem("tutorial:tour-done") ?? "[]")).toEqual(["board"]);
+    s().endTour("g1");
+    s().startTour();
+    expect(s().tour?.chapter).toBe("around");
+    s().startTour("board");
+    expect(s().tour).toEqual({ chapter: "board", step: 0 });
+  });
+
+  it("ends with the game page", () => {
+    s().setTourReady(true);
+    s().startTour("tabs");
+    s().setTourReady(false);
+    expect(s().tour).toBeNull();
+    expect(s().tourReady).toBe(false);
   });
 
   it("Skip all disables the offer and the milestone tips persistently", () => {
@@ -49,11 +72,14 @@ describe("tutorialStore — tour", () => {
 
   it("Restart tour re-enables tips, forgets seen tips and starts the tour", () => {
     s().markTipSeen("combat");
+    s().startTour();
+    s().markChapterDone();
     s().skipAll("g1");
     s().restartTour();
     expect(s().tipsDisabled).toBe(false);
     expect(s().seenTips).toEqual([]);
-    expect(s().tourStep).toBe(0);
+    expect(s().tourDone).toEqual([]);
+    expect(s().tour).toEqual({ chapter: "board", step: 0 });
     expect(localStorage.getItem("tutorial:tips-off")).toBe("0");
   });
 });

@@ -7,6 +7,7 @@ import { describeActivity } from "@/domains/game-shell/components/ActivityPanel/
 import { useActivityContext } from "@/domains/game-shell/components/ActivityPanel/useActivityContext";
 import { prettifyId } from "@/domains/game-shell/components/GameEventPanel/eventFormatting";
 import { ActionCardPlayModal } from "@/domains/game-shell/components/TurnControls/ActionCardPlayModal";
+import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import hud from "@/shared/ui/hudChrome.module.css";
 import styles from "./HoldControls.module.css";
 import { ToolHint } from "./ToolHint";
@@ -56,6 +57,7 @@ export function HoldControls({ playerId }: { playerId: string }) {
           type="button"
           className={buttonClass("default", "sm", styles.toolBtn)}
           data-tone="hold"
+          {...tutorialTarget(TUTORIAL_TARGETS.hold)}
           data-open={open || undefined}
           aria-expanded={open}
           aria-description="Rewind to an earlier step to play a card you missed"
