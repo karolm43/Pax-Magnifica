@@ -363,6 +363,42 @@ def test_space_cannon_neutral_hits_belong_to_the_speaker(
     assert space_cannon.pending_hits(after) is None
 
 
+def test_a_production_order_takes_a_ship_from_the_board_when_the_pool_is_empty(
+    registry: StaticDataRegistry,
+) -> None:
+    """R_component_limitations: a mandatory Sling Relay grant must be answerable by taking the
+    only producible ship (the already deployed flagship) from the board.
+
+    The generator used to reject every order whose reinforcement pool was short - a second
+    implementation of the board-source rule - so the card was offered and then had no answer
+    (fuzz QA seed 87, T-0040).
+    """
+    from src.core.game_state import SystemState
+
+    state = _state_with_dock_on_jord(trade_goods=8)
+    state.systems["001"] = SystemState(
+        position="001", system_id="19", space_units={"p1": {"flagship": 1}}
+    )
+    state.production_grant = ProductionGrant(
+        player_id="p1", position="000", units=1, free=True, ships_only=True,
+        source="Sling Relay", mandatory=True,
+    )
+    ctx = act.EngineContext(registry=registry, grid=_production_grid())
+
+    candidates = legal_actions(observe(state, ctx, "p1"), ctx)
+
+    produces = [c for c in candidates if c.kind == "tactical_produce"]
+    assert produces
+    flagship = next(
+        c for c in produces if any(o.base_type == "flagship" for o in c.orders)
+    )
+    assert flagship.orders[0].sources == ("001|space",)
+    after = act.apply_action(state, ctx, flagship)
+    assert after.production_grant is None
+    assert after.systems["001"].space_units.get("p1", {}).get("flagship", 0) == 0
+    assert after.systems["000"].space_units["p1"]["flagship"] == 1
+
+
 def test_a_mandatory_production_grant_offers_no_skip(registry: StaticDataRegistry) -> None:
     """Sling Relay production is mandatory: core refuses ``production_skip``, so the generator
     must not hand it a default candidate it always rejects (T-0028)."""

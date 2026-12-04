@@ -80,6 +80,9 @@ class ProduceItem(_Item):
     base_type: str
     count: int
     zone: str
+    # Empty reinforcement pool (R_component_limitations): the board units this order takes,
+    # ``"<position>|<zone>"`` from ``core.board_reinforcements``.
+    sources: tuple[str, ...] = ()
 
 
 class TacticalProduce(ActionBase):
@@ -325,7 +328,9 @@ def _move(s: GameState, c: EngineContext, a: TacticalMove) -> GameState:
 
 def _produce(s: GameState, c: EngineContext, a: TacticalProduce) -> GameState:
     orders = [
-        production.ProductionOrder(base_type=o.base_type, count=o.count, zone=o.zone)
+        production.ProductionOrder(
+            base_type=o.base_type, count=o.count, zone=o.zone, sources=tuple(o.sources)
+        )
         for o in a.orders
     ]
     spend = (

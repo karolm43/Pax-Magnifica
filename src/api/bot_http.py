@@ -151,7 +151,13 @@ HTTP: dict[str, tuple[str, Callable[[Any], Body]]] = {
         lambda a: {
             "faction": a.player_id,
             "orders": [
-                {"baseType": o.base_type, "count": o.count, "zone": o.zone} for o in a.orders
+                {
+                    "baseType": o.base_type,
+                    "count": o.count,
+                    "zone": o.zone,
+                    "sources": list(o.sources),
+                }
+                for o in a.orders
             ],
             "spend": (
                 {

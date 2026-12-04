@@ -1,7 +1,7 @@
 ---
 id: T-0040
 title: Sweep every faction with bot games and fix the rule bugs they find
-status: in-progress
+status: review
 owner: builder
 scope: backend
 created: 2026-12-02
@@ -378,6 +378,115 @@ siege/late, `--illegal 0.1`, `--components`), each with cause, rule source, fix 
   God-Mode error remains only when there is no controller among them.
 - Test: `tests/test_coexistence.py::test_forced_ground_combat_fights_the_controller_not_every_sharer`.
   Replay of late seed 4421: 1060 steps, 0 failed.
+
+### 19. Sling Relay refused its only answer: a ship taken from the board
+
+- Faction / symptom: Nomad. Fuzz QA seed 87: Sling Relay was played (its input listed the dock
+  system because the flagship was producible), then the mandatory grant had no generator candidate
+  and the game waited forever at "produce: producing units" with no rejections.
+- Cause: `production.producible_ships` correctly counts a unit taken from the board when the
+  reinforcement pool is empty (R_component_limitations), but `legal_tactical._production_allowed`
+  re-implemented the rule with `reinforcements_left` and rejected every such order; the bot's
+  `ProduceItem` also had no way to name the board sources.
+- Rule source: `docs/rules_tirules/R_reinforcements.md` notes ("If a player wishes to place a unit,
+  but there are none of that type left in their reinforcements, they may remove a unit of that type
+  from any system that does not contain one of their command tokens and place that instead") and
+  `R_component_limitations.md`; `docs/rules/R43.md` 43.1a.
+- Fix: `engine.actions_tactical.ProduceItem.sources`; `legal_tactical._with_board_sources` attaches
+  `board_reinforcements.board_sources` to an order whose pool is short (and drops the order when
+  there are not enough sources); `_production_allowed` validates the attached sources instead of
+  using `reinforcements_left` as a second rule; `_produce` and `api/bot_http.py` pass the sources
+  through (the HTTP route already accepted them).
+- Test: `tests/engine/test_legal_windows.py::test_a_production_order_takes_a_ship_from_the_board_when_the_pool_is_empty`
+  (the generated order names `001|space`, applying it clears the grant and moves the flagship).
+  Replay of QA seed 87: 641 steps, 0 failed.
+
+### Step 4 - components that never fired
+
+QA run (`--faction all --games 90 --rounds 5`, seed 1): 417 of 740 tracked components fired
+(340 hooks). 323 never fired, of which 179 are faction-owned. Per faction:
+
+```text
+arborec: leaders:arborechero, promissory_notes:stymie, technologies:bio, technologies:lw2, units:arborec_flagship, units:arborec_mech
+argent: leaders:argenthero, promissory_notes:ambuscade, technologies:ah, technologies:swa2, units:argent_destroyer2, units:argent_flagship, units:argent_mech
+bastion: leaders:bastionhero, promissory_notes:raisethestandard, technologies:helios2, technologies:proxima, units:bastion_mech
+creuss: abilities:creuss_gate, leaders:ghostcommander, leaders:ghosthero, promissory_notes:iff, technologies:ds, technologies:wg
+deepwrought: abilities:researchteam, breakthroughs:deepwroughtbt, leaders:deepwroughtagent, leaders:deepwroughthero, promissory_notes:shareknowledge, units:deepwrought_mech
+empyrean: abilities:aetherpassage, abilities:dark_whispers, leaders:empyreancommander, leaders:empyreanhero, promissory_notes:blood_pact, promissory_notes:dark_pact, technologies:as, technologies:vw, units:empyrean_flagship
+firmament: promissory_notes:blackops, technologies:parasite-firm, units:firmament_mech
+hacan: abilities:arbiters, abilities:guild_ships, breakthroughs:hacanbt, leaders:hacancommander, leaders:hacanhero, promissory_notes:convoys, technologies:pm, technologies:qdn, units:hacan_flagship, units:hacan_mech
+jol-nar: leaders:jolnarcommander, leaders:jolnarhero, promissory_notes:ra, technologies:ers
+keleres: leaders:keleresheroharka, leaders:keleresherokuuasi, leaders:keleresheroodlynn, promissory_notes:ridera, promissory_notes:riderm, promissory_notes:riderx, technologies:asn
+l1z1x: abilities:harrow, leaders:l1z1xhero, promissory_notes:ce, technologies:sdn2, units:l1z1x_dreadnought2
+letnev: leaders:letnevcommander, leaders:letnevhero, promissory_notes:war_funding, technologies:l4, units:letnev_flagship
+mahact: abilities:imperia, leaders:mahactagent, leaders:mahacthero, promissory_notes:scepter, technologies:cl2, units:mahact_infantry2
+mentak: breakthroughs:mentakbt, leaders:mentakcommander, leaders:mentakhero, promissory_notes:pop, technologies:mc, technologies:so, units:mentak_cruiser3
+muaat: leaders:muaathero, promissory_notes:fires, technologies:pws2, units:muaat_flagship, units:muaat_warsun, units:muaat_warsun2
+naalu: leaders:naaluhero, technologies:hcf2, technologies:ng, units:naalu_fighter2
+naaz-rokha: breakthroughs:naazbt, leaders:naazcommander, leaders:naazhero, promissory_notes:bmf, technologies:pfa
+nekro: breakthroughs:nekrobt, leaders:nekrohero, promissory_notes:antivirus, technologies:vax, technologies:vay, units:nekro_flagship
+nomad: abilities:the_company, leaders:nomadhero, promissory_notes:cavalry, technologies:m2, technologies:tcs, units:nomad_flagship2
+obsidian: abilities:nocturne, breakthroughs:obsidianbt, leaders:obsidiancommander, promissory_notes:malevolency, technologies:parasite-obs, technologies:planesplitter-obs
+ral nel: leaders:ralnelhero, promissory_notes:nanolink, units:ralnel_flagship, units:ralnel_mech
+rebellion: leaders:crimsonhero, leaders:redcreussagent, leaders:redcreusscommander, leaders:redcreusshero, technologies:exile2, technologies:subatomic, units:crimson_destroyer2
+saar: leaders:saarcommander, leaders:saarhero, promissory_notes:ragh, technologies:ffac2
+sardakk: leaders:sardakkcommander, leaders:sardakkhero, promissory_notes:tekklar, technologies:exo2, technologies:vpw, units:sardakk_dreadnought2, units:sardakk_mech
+sol: leaders:solhero, promissory_notes:ms, technologies:ac2, technologies:so2
+ul: abilities:coalescence, leaders:titanscommander, leaders:titanshero, promissory_notes:terraform, technologies:se2
+vuil'raith: abilities:amalgamation, leaders:cabalhero, promissory_notes:crucible, technologies:vtx
+winnu: abilities:blood_ties, abilities:reclamation, leaders:winnucommander, leaders:winnuhero, promissory_notes:acq, technologies:htp, technologies:lgf, units:winnu_mech
+xxcha: leaders:xxchacommander, leaders:xxchahero-te, promissory_notes:favor, technologies:nf, units:xxcha_flagship, units:xxcha_mech
+yin: abilities:indoctrination, leaders:yinhero, promissory_notes:greyfire, technologies:ic, units:yin_flagship, units:yin_mech
+yssaril: leaders:yssarilagent, leaders:yssarilcommander, leaders:yssarilhero, promissory_notes:spynet, technologies:mi
+```
+
+Every entry above appears in a flow or unit test except two kinds:
+
+- `leaders:redcreussagent/commander/hero` - declared superseded in
+  `src/core/hooks/factions/crimson.py` (`rules_hooks.declare_superseded`) and not in the faction's
+  playable leader set, so they are never offered; no test is meaningful.
+- `units:muaat_warsun2` and `units:sardakk_dreadnought2` - tested through their technology:
+  `tests/factions/test_muaat.py::test_prototype_war_sun_dane` (via `pws2`) and
+  `tests/factions/test_sardakk.py::test_exotrireme_niszczy_do_2_statkow` (via `exo2`); the literal
+  unit ids do not appear in the tests, which is why the mechanical scan flagged them.
+
+No component needed a new test.
+
+### Final-code evidence (after bug 19)
+
+Fresh seeds; all runs on the code at the end of this ticket:
+
+| Run | Command | Result |
+| --- | --- | --- |
+| mixed | `--scenario mixed --games 30 --seed 6001 --jobs 6 --components --illegal 0.1 --web-data-every 25` | 30 games, 20,071 steps, 0 failed |
+| combat | `--scenario combat --games 30 --seed 6101 ...` | 30 games, 21,369 steps, 0 failed |
+| cards | `--scenario cards --games 30 --seed 6201 ...` | 30 games, 19,638 steps, 0 failed |
+| siege | `--scenario siege --games 30 --seed 6301 ...` | 30 games, 19,291 steps, 0 failed |
+| late | `--scenario late --games 30 --seed 6401 ...` | 30 games, 22,750 steps, 0 failed |
+| QA | `--faction all --games 90 --rounds 5 --jobs 6 --components --web-data-every 25` | 90 games, 60,401 steps, 0 failed |
+
+Arena (`--bots greedy,random --games 1 --players 6 --max-rounds 6 --jobs 4`), exit 0 for every
+line-up, each played over all 6 seat rotations:
+
+- seed 41: arborec, argent, bastion, cabal, crimson, deepwrought
+- seed 42: empyrean, firmament, ghost, hacan, jolnar, keleresa
+- seed 43: l1z1x, letnev, mahact, mentak, muaat, naalu
+- seed 44: naaz, nekro, nomad, ralnel, saar, sardakk
+- seed 45: sol, titans, winnu, yin, yssaril, keleresx
+- seed 46: xxcha, keleresm, arborec, sol, empyrean, cabal
+
+Backend QA on the same code:
+
+- `uv run pytest -q -n auto --dist worksteal` - 6630 passed, 112 skipped.
+- `uv run ruff check src tests` - clean.
+- `uv run mypy src tests` - clean (731 files).
+
+## Open questions
+
+None.
+
+
+
 
 
 

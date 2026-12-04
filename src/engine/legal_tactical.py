@@ -23,6 +23,7 @@ from typing import Any
 from src.core import (
     action_cards,
     battle,
+    board_reinforcements,
     bot_seat,
     capacity,
     custodians,
@@ -741,6 +742,15 @@ def production_orders(s: GameState, ctx: EngineContext, pid: str) -> list[Action
             )
     bundles = _mixed_bundles(units, ground, limit, budget)
     orders.extend(bundles)
+    # Empty reinforcement pool (R_component_limitations): an order that needs units already on
+    # the board gets their sources attached here, so ``production.produce`` can take them; an
+    # order without enough board sources is not a legal answer at all (T-0040 Sling Relay).
+    prepared: list[tuple[tac.ProduceItem, ...]] = []
+    for order in orders:
+        attached = _with_board_sources(s, pid, order)
+        if attached is not None:
+            prepared.append(attached)
+    orders = prepared
     # Validate FIRST, limit later: with several ground zones / capacity ships the mixed bundles
     # at the end of the list used to be cut off before they were ever tried.
     allowed: list[tuple[tac.ProduceItem, ...]] = []
@@ -866,6 +876,29 @@ def _mixed_bundles(
     return bundles
 
 
+def _with_board_sources(
+    s: GameState, pid: str, order: tuple[tac.ProduceItem, ...]
+) -> tuple[tac.ProduceItem, ...] | None:
+    """Attach the board units an order needs when the reinforcement pool is short.
+
+    R_component_limitations / R_reinforcements: a player with none of a unit type left in their
+    reinforcements may take one of theirs from a system without their command token. ``None`` =
+    not enough legal sources, so ``production.produce`` would refuse the order.
+    """
+    result: list[tac.ProduceItem] = []
+    for item in order:
+        left = production.reinforcements_left(s, pid, item.base_type)
+        need = 0 if left is None else max(0, item.count - left)
+        if need == 0:
+            result.append(item)
+            continue
+        sources = board_reinforcements.board_sources(s, pid, item.base_type)[:need]
+        if len(sources) < need:
+            return None
+        result.append(item.model_copy(update={"sources": tuple(sources)}))
+    return tuple(result)
+
+
 def _production_allowed(
     s: GameState, ctx: EngineContext, pid: str, orders: tuple[tac.ProduceItem, ...]
 ) -> bool:
@@ -875,7 +908,9 @@ def _production_allowed(
         wanted[item.base_type] = wanted.get(item.base_type, 0) + item.count
     for base_type, count in wanted.items():
         left = production.reinforcements_left(s, pid, base_type)
-        if left is not None and count > left:
+        need = 0 if left is None else max(0, count - left)
+        given = sum(len(item.sources) for item in orders if item.base_type == base_type)
+        if given < need:
             return False
     try:
         production.validate_production(
