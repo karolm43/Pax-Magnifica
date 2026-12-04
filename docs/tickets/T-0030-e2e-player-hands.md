@@ -1,7 +1,7 @@
 ---
 id: T-0030
 title: Browser test - the other player's hand points at the same tile
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-02
@@ -52,3 +52,50 @@ npx playwright test e2e/network-game.e2e.ts --repeat-each=3
 ## Out of scope
 
 - Everything outside `frontend/e2e/`. A failure caused by the application is reported, not fixed here.
+
+## Result
+
+**Changed files**
+
+- `frontend/e2e/network-game.e2e.ts` — new scenario "host + gość: ręka gospodarza nad tym samym
+  kaflem, choć gość ma inny zoom i obróconą planszę"; the lobby/faction/start/intro/secret-objective
+  steps of the first scenario moved into a shared `joinTwoPlayerGame(host, guest, link)` helper (only
+  the body moved, every assertion kept). New local helpers: `guestLooksFromTheirSeat` (localStorage
+  `zoomIndex` = 5, `ti4_settings.rotateBoardToSeat`), `boardZoom` (reads the applied CSS `zoom` or the
+  `matrix()` scale of the board ancestor from the page), `tileCentre` (`#tile-000` corner + half a tile
+  times that zoom; waits with `state: "attached"`, reads `getBoundingClientRect` — the element has no
+  size of its own). The hand position is checked with a retrying `expect.poll` (< 3 px), the "hand is
+  gone" step with `toHaveCount(0)`. No fixed sleeps.
+
+**QA (ran in this session)**
+
+- `cd frontend; npx playwright test` at HEAD before any edit — **10 passed** (3.2 min); no failures to
+  classify.
+- `cd frontend; npx tsc --noEmit -p tsconfig.app.json` — clean.
+- `cd frontend; npx eslint e2e` — clean.
+- `npx playwright test e2e/network-game.e2e.ts --repeat-each=3` — **9 passed** (2.9 min), i.e. the new
+  scenario passed three times and the two existing scenarios still pass.
+- `npx playwright test` after the edit — **11 passed** (3.2 min).
+
+**Failures found and how each was classified**
+
+- No application failure found; `frontend/src`, `src` and `tests` were not touched.
+- During development the new scenario failed twice on its own setup, both times because the host's
+  pointer at the centre of `#tile-000` was covered by interface the tests predate:
+  1. the first-visit "Screen tour" offer (`aria-label="Screen tour"`) lay over the tile — the test now
+     declines it with "Not now" (the documented first-visit offer, T-002x);
+  2. after that, the "Strategy Cards on the table" overlay covered the tile centre — the test now
+     collapses it with its own "Collapse strategy cards" control (the documented way to see the map
+     during the strategy pick, T-002x).
+  Both are test-side adaptations of the changed interface, not weakened assertions.
+
+**Skipped checks**
+
+- None. (`--network` LAN link was available, so neither network scenario skipped itself.)
+
+**Open questions**
+
+- None. The scenario follows the ticket literally: the host points at the centre of `#tile-000`, the
+  guest checks its own `#tile-000`. Note that rotation pivots on tile 000 (`latticePivot`), so the
+  rotation itself is proven by `board-rotation.e2e.ts`; this test proves the zoom/viewport-independent
+  mapping of the hand to the same tile.

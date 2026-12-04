@@ -418,3 +418,19 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - QA: full `pytest` 6623 passed on the sweep code, later edits covered by targeted tests; `ruff`, `mypy` clean;
   fuzzer sweep clean for mixed, combat, cards and siege (30 games each). Running at commit time: `late`, the
   remaining arena line-ups and a full `pytest`. Restart the server.
+
+## Around the table in one click, a tutorial for the whole screen, browser tests (2026-12-04, T-0026, T-0027, T-0030)
+
+- **Navigation (T-0026, `domains/navigation/`).** A player's field, a turn order row, the seat bar and the keys 1-8 jump to
+  that player's area; the same key, `B` or "Back to map" returns to the exact spot on the board. Over the areas the floating
+  panels fold to tabs; windows that wait for the viewer never do. `H` = clean view for recording: board, pieces and hands.
+- **Tutorial (T-0027, `domains/tutorial/`).** 8 short chapters, 47 steps, 10 of them to try out; a step opens the tab it
+  describes. The guide has new chapters for tabs, moving pieces, shortcuts, lore and sound, and the corrected wheel and lobby
+  texts.
+- **Browser tests (T-0030).** New scenario: the guest sees the host's hand over the same tile with another zoom and a turned
+  board. The whole suite passed on the new interface without changing an old test.
+- QA: `tsc`, `eslint src e2e`, vitest 1339 passed, `npm run build`, Playwright 11 passed. Looked at on screen after the
+  restyle: invasion, exploration, technology, status, relic and victory windows (1920 x 1080).
+- Skipped: reduced motion and a screen reader by hand, the phone layout, two people on two computers.
+- Next: the trailer; ideas that came up are in the "Skipped" lines of the tickets.
+- Needs a server restart; friends need a newly built package.

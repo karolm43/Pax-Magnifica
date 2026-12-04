@@ -6,7 +6,14 @@
  * Bez interfejsu sieciowego (brak linku w panelu) test jest pomijany.
  */
 import type { Page } from "@playwright/test";
-import { closeLeftoverLobby, expect, test, waitForTableCode, watchErrors } from "./fixtures";
+import {
+  closeLeftoverLobby,
+  enableSkipShortcuts,
+  expect,
+  test,
+  waitForTableCode,
+  watchErrors,
+} from "./fixtures";
 
 async function hostLobbyFor2(page: Page): Promise<string | null> {
   await closeLeftoverLobby(page);
@@ -22,21 +29,15 @@ async function hostLobbyFor2(page: Page): Promise<string | null> {
   return (await links.first().textContent())?.trim() ?? null;
 }
 
-test("host + gość: lobby na żywo, każdy wybiera frakcję, wspólny start i tajne cele", async ({
-  page: host,
-  browser,
-}) => {
-  test.setTimeout(120_000);
-  const link = await hostLobbyFor2(host);
-  test.skip(!link, "Brak adresu LAN/ZeroTier — gość nie odróżni się od hosta.");
-
-  const guestContext = await browser.newContext();
-  const guest = await guestContext.newPage();
-  const guestErrors = watchErrors(guest);
-
+/*
+ * Wspólny początek gry na dwóch ludzkich miejscach: gość wchodzi linkiem, każdy wybiera
+ * swoją frakcję, host startuje, obaj pomijają intro i biorą po tajnym celu. Kończy na
+ * kroku Custodians, wspólnym dla obu okien.
+ */
+async function joinTwoPlayerGame(host: Page, guest: Page, link: string): Promise<void> {
   // Gość dołącza; host widzi go w lobby na żywo (push przez WebSocket).
   // A plain link opens the main menu, the lobby waits under "Play" (RULES.md 44.5b).
-  await guest.goto(link!);
+  await guest.goto(link);
   await expect(guest.getByRole("navigation", { name: "Main menu" })).toBeVisible();
   await expect(guest.getByRole("button", { name: "Load game" })).toHaveCount(0);
   await guest.getByRole("button", { name: "Play", exact: true }).click();
@@ -76,6 +77,129 @@ test("host + gość: lobby na żywo, każdy wybiera frakcję, wspólny start i t
   for (const page of [host, guest]) {
     await expect(page.getByRole("heading", { name: "Custodians token" })).toBeVisible();
   }
+}
+
+/*
+ * The guest's own view of the table: closer than the host's (zoom index 5) and turned so
+ * their own seat lands at the top (Display → "Seat on my side"). Both settings are read
+ * before the app boots. See T-0021 (rotation) and T-0024 (hand placement).
+ */
+async function guestLooksFromTheirSeat(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    localStorage.setItem("zoomIndex", "5");
+    const raw = localStorage.getItem("ti4_settings");
+    const current = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    localStorage.setItem(
+      "ti4_settings",
+      JSON.stringify({ ...current, rotateBoardToSeat: true }),
+    );
+  });
+}
+
+/** The board's scale in this browser: CSS `zoom` (panels) or a `transform: scale()` (pannable). */
+async function boardZoom(page: Page): Promise<number> {
+  return page.locator("#tile-000").evaluate((tile) => {
+    for (let node = tile.parentElement; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      const cssZoom = Number.parseFloat(style.zoom);
+      if (Number.isFinite(cssZoom) && cssZoom !== 1) return cssZoom;
+      const matrix = style.transform.match(/^matrix\(([^)]+)\)$/);
+      const scale = matrix ? Number.parseFloat(matrix[1].split(",")[0]) : 1;
+      if (Number.isFinite(scale) && scale !== 1) return scale;
+    }
+    return 1;
+  });
+}
+
+/**
+ * Centre of a tile in client pixels. `#tile-<position>` is an element without its own size —
+ * its corner is the tile's corner, the centre is half a tile away in unscaled board units.
+ */
+async function tileCentre(page: Page, position: string): Promise<{ x: number; y: number }> {
+  const tile = page.locator(`#tile-${position}`);
+  await tile.waitFor({ state: "attached" });
+  const corner = await tile.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return { x: rect.left, y: rect.top };
+  });
+  const zoom = await boardZoom(page);
+  // TILE_WIDTH / TILE_HEIGHT from `entities/geometry/tilePositioning`.
+  return { x: corner.x + 172.5 * zoom, y: corner.y + 149.5 * zoom };
+}
+
+test("host + gość: lobby na żywo, każdy wybiera frakcję, wspólny start i tajne cele", async ({
+  page: host,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const link = await hostLobbyFor2(host);
+  test.skip(!link, "Brak adresu LAN/ZeroTier — gość nie odróżni się od hosta.");
+
+  const guestContext = await browser.newContext();
+  const guest = await guestContext.newPage();
+  const guestErrors = watchErrors(guest);
+
+  await joinTwoPlayerGame(host, guest, link!);
+
+  expect(guestErrors, "błędy JS / konsoli u gościa").toEqual([]);
+  await guestContext.close();
+});
+
+test("host + gość: ręka gospodarza nad tym samym kaflem, choć gość ma inny zoom i obróconą planszę", async ({
+  page: host,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  // "Skip setup (random)" is a Settings → Testing shortcut (see fixtures).
+  await enableSkipShortcuts(host);
+  const link = await hostLobbyFor2(host);
+  test.skip(!link, "Brak adresu LAN/ZeroTier — gość nie odróżni się od hosta.");
+
+  const guestContext = await browser.newContext();
+  const guest = await guestContext.newPage();
+  const guestErrors = watchErrors(guest);
+  await guestLooksFromTheirSeat(guest);
+
+  await joinTwoPlayerGame(host, guest, link!);
+  // The host skips the rest of the setup; the guest's wizard closes on the push.
+  await host.getByRole("button", { name: "Skip setup (random)" }).click();
+  await expect(host.getByRole("dialog", { name: "Game setup" })).toBeHidden();
+  await expect(guest.getByRole("dialog", { name: "Game setup" })).toBeHidden();
+
+  // The first-run tour offer lies over the board; declining it is what a player does to see the table.
+  await host
+    .getByRole("dialog", { name: "Screen tour" })
+    .getByRole("button", { name: "Not now" })
+    .click();
+
+  // The strategy picker lies over the board while it waits for the host's pick; collapsing it is
+  // the player's way to see the table again ("Collapse strategy cards" in its banner).
+  await host.getByRole("button", { name: "Collapse strategy cards" }).click();
+
+  // The host's pointer rests on the centre of their home tile (RULES.md 44.8).
+  const pointedAt = await tileCentre(host, "000");
+  await host.mouse.move(pointedAt.x, pointedAt.y);
+
+  // The guest sees that hand on THEIR tile 000 — another zoom, a turned board.
+  const hand = guest.getByRole("group", { name: "Host's hand", exact: true });
+  await expect(hand).toHaveCount(1);
+  const seenAt = await tileCentre(guest, "000");
+  await expect
+    .poll(
+      async () => {
+        const corner = await hand.evaluate((element) => {
+          const rect = element.getBoundingClientRect();
+          return { x: rect.left, y: rect.top };
+        });
+        return Math.hypot(corner.x - seenAt.x, corner.y - seenAt.y);
+      },
+      { message: "the host's hand over the guest's tile 000", timeout: 15_000 },
+    )
+    .toBeLessThan(3);
+
+  // The host leaves the map for the Objectives tab: the hand disappears.
+  await host.getByRole("tab", { name: "Objectives", exact: true }).click();
+  await expect(hand).toHaveCount(0);
 
   expect(guestErrors, "błędy JS / konsoli u gościa").toEqual([]);
   await guestContext.close();
