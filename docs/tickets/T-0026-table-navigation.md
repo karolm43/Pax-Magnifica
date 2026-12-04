@@ -1,7 +1,7 @@
 ---
 id: T-0026
 title: Jump between the map and the player areas with one click
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-02
@@ -77,3 +77,22 @@ npm run build
 ## Out of scope
 
 - The content of the player areas, phone layout, the tutorial (T-0027), the backend.
+
+## Result
+
+- New `domains/navigation/`: `tableNav` (one module for every way around the table), `useTableView`, `SeatBar`, `FoldTab`,
+  `cleanView`, `hudRoom`, `usePanSafeClick`, tests; `styles/cleanView.css`. The shortcuts hook, stat hexes, turn order and
+  seat bar all use `tableNav`.
+- Keys and clicks: `1`-`8`, click on a name hex or a turn order row = that player's area (the same key again = back);
+  with Shift = their field on the board; `[` `]` = previous / next area; `G` = objectives; `B`, `Home`, "Back to map" =
+  the exact spot on the board that was left; `H` = clean view (`Esc` leaves it); dragging the `T` count of the resource
+  bar = command token; theme button = the seven swatches.
+- In the areas view the phase panel, turn panel, strategy card and tactical window fold to tabs, the hand to its header.
+  Decision centre, status panel, Space Cannon response, the viewer's own strategy pick and a hand over the limit never
+  fold. With little height the phase panel folds during a tactical action.
+- The player rows fit the screen width (were fixed at 2150 px). Resources and influence are visible at 1366 px.
+- Decided: the clean view also hides the tactical window in the viewer's own turn (made for recording; `H` brings the
+  next step back). It ends by itself when a decision arrives or the turn begins.
+- QA: `tsc`, `eslint src e2e`, full vitest (216 files, 1318 tests) and `npm run build` green. Sheets at 1366, 1920, 2560 px.
+- Skipped: other players' hands in the clean view with two real clients, a real decision ending the clean view (simulated
+  only), E2E (at the end of the block).

@@ -1,9 +1,15 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { useGameData } from "@/state/useGameContext";
 import { useIsTabActive } from "@/hooks/useIsTabActive";
 import { filterPlayersWithAssignedFaction } from "@/entities/game/playerUtils";
-import { findSearchHits, jumpToSearchHit } from "@/domains/search/searchHits";
-import { searchKey } from "@/domains/search/searchKeys";
+import {
+  backToMap,
+  jumpToArea,
+  jumpToObjectives,
+  jumpToSeatOnBoard,
+  stepArea,
+} from "@/domains/navigation/tableNav";
+import { toggleCleanView } from "@/domains/navigation/cleanView";
 
 export type KeyboardShortcutsProps = {
   toggleOverlays: () => void;
@@ -16,12 +22,7 @@ export type KeyboardShortcutsProps = {
   handleZoomOut: () => void;
   /** Dopasowanie planszy do okna (klawisz „0"). */
   handleZoomFit?: () => void;
-  /** Powrót na górę planszy (klawisze „B" / „Home", drugie naciśnięcie cyfry). */
-  scrollToBoard: () => void;
 };
-
-/** Atrybut sekcji celów/punktów pod planszą — cel skrótu „G". */
-export const JUMP_OBJECTIVES_ATTR = "data-jump-objectives";
 
 function isTypingTarget(target: EventTarget | null) {
   return (
@@ -63,58 +64,15 @@ export function useKeyboardShortcuts({
   handleZoomIn,
   handleZoomOut,
   handleZoomFit,
-  scrollToBoard,
 }: KeyboardShortcutsProps) {
   const enhancedData = useGameData();
   const isTabActive = useIsTabActive();
-  /** Miejsce ostatniego skoku do pola gracza: ponowne naciśnięcie tej cyfry wraca na planszę. */
-  const lastSeatRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!isTabActive) return;
-    const seats = filterPlayersWithAssignedFaction(enhancedData?.playerData ?? []);
-
-    function factionHit(index: number, onBoard: boolean): HTMLElement | undefined {
-      const faction = seats[index]?.faction;
-      if (!faction) return undefined;
-      const hits = findSearchHits([searchKey("faction", faction)]);
-      return onBoard
-        ? hits.find((hit) => hit.dataset.searchScope?.startsWith("map"))
-        : hits.find((hit) => !hit.dataset.searchScope);
-    }
-
-    function jumpToSeat(index: number, onBoard: boolean) {
-      if (!onBoard && lastSeatRef.current === index) {
-        lastSeatRef.current = null;
-        scrollToBoard();
-        return;
-      }
-      const hit = factionHit(index, onBoard);
-      if (!hit) return;
-      lastSeatRef.current = onBoard ? null : index;
-      jumpToSearchHit(hit);
-    }
-
-    function stepSeat(delta: number) {
-      if (seats.length === 0) return;
-      const current = lastSeatRef.current ?? (delta > 0 ? -1 : 0);
-      const next = (current + delta + seats.length) % seats.length;
-      const hit = factionHit(next, false);
-      if (!hit) return;
-      lastSeatRef.current = next;
-      jumpToSearchHit(hit);
-    }
-
-    function jumpToObjectives() {
-      lastSeatRef.current = null;
-      const section = document.querySelector<HTMLElement>(`[${JUMP_OBJECTIVES_ATTR}]`);
-      section?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-
-    function backToBoard() {
-      lastSeatRef.current = null;
-      scrollToBoard();
-    }
+    const factions = filterPlayersWithAssignedFaction(enhancedData?.playerData ?? []).map(
+      (player) => player.faction,
+    );
 
     const keyActions: Record<string, () => void> = {
       "+": handleZoomIn,
@@ -129,10 +87,11 @@ export function useKeyboardShortcuts({
       p: togglePdsMode,
       o: toggleOverlays,
       g: jumpToObjectives,
-      b: backToBoard,
-      Home: backToBoard,
-      "[": () => stepSeat(-1),
-      "]": () => stepSeat(1),
+      b: backToMap,
+      Home: backToMap,
+      "[": () => stepArea(factions, -1),
+      "]": () => stepArea(factions, 1),
+      h: toggleCleanView,
       "?": openShortcutsHelp,
     };
 
@@ -144,13 +103,19 @@ export function useKeyboardShortcuts({
       const seat = seatDigit(event);
       if (seat !== null) {
         event.preventDefault();
-        if (!event.repeat) jumpToSeat(seat, event.shiftKey);
+        const faction = factions[seat];
+        if (!event.repeat && faction) {
+          if (event.shiftKey) jumpToSeatOnBoard(faction);
+          else jumpToArea(faction);
+        }
         return;
       }
 
       const action = keyActions[event.key] ?? keyActions[event.key.toLowerCase()];
       if (!action) return;
       event.preventDefault();
+      // Held down, these two would flicker to and fro.
+      if (event.repeat && (action === toggleCleanView || action === jumpToObjectives)) return;
       action();
     }
 
@@ -168,6 +133,5 @@ export function useKeyboardShortcuts({
     handleZoomIn,
     handleZoomOut,
     handleZoomFit,
-    scrollToBoard,
   ]);
 }

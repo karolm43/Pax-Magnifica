@@ -18,11 +18,13 @@ type Shortcut = {
 /* Jedyny opis skrótów dla gracza — trzymaj w zgodzie z `hooks/useKeyboardShortcuts.ts`. */
 const PLAYERS: Shortcut[] = [
   { description: "Player area by seat", keys: ["1", "2", "3", "8"], range: true },
-  { description: "Same key again: back to board", keys: ["1–8"] },
-  { description: "Player on the board", keys: ["Shift 1–8"] },
+  { description: "Same key again: back to the map", keys: ["1–8", "g"] },
+  { description: "Player area from the map", keys: ["Click their field"] },
+  { description: "Player area from the turn order", keys: ["Click row"] },
+  { description: "Player's field on the board", keys: ["Shift 1–8", "Shift Click"] },
   { description: "Previous / next player", keys: ["[", "]"] },
   { description: "Objectives & points", keys: ["g"] },
-  { description: "Back to the board", keys: ["b", "Home"] },
+  { description: "Back to the map", keys: ["b", "Home"] },
 ];
 
 const MAP: Shortcut[] = [
@@ -34,6 +36,7 @@ const MAP: Shortcut[] = [
   { description: "Attachments", keys: ["a"] },
   { description: "Space Cannon range", keys: ["p"] },
   { description: "Control overlays", keys: ["o"] },
+  { description: "Clean view: only the board", keys: ["h"] },
 ];
 
 const TOOLS: Shortcut[] = [

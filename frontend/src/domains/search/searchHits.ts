@@ -81,6 +81,13 @@ let jumpFlashTimer = 0;
  */
 export function jumpToSearchHit(hit: HTMLElement) {
   focusSearchHit(hit);
+  flashSearchHit(hit);
+}
+
+/** The same short highlight without the scrolling (the caller moves the view itself). */
+export function flashSearchHit(hit: HTMLElement) {
+  clearMarks(CURRENT_ATTR);
+  hit.setAttribute(CURRENT_ATTR, "");
   window.clearTimeout(jumpFlashTimer);
   jumpFlashTimer = window.setTimeout(
     () => hit.removeAttribute(CURRENT_ATTR),

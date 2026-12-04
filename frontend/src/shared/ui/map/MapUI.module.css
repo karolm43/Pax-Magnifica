@@ -34,6 +34,12 @@
   z-index: var(--z-game-state-overlay);
 }
 
+/* Opened over the player areas: under the seat bar. */
+.gameStateOverlay[data-aside] {
+  top: 62px;
+  max-height: calc(100% - 138px);
+}
+
 /* On a phone the plate is the only turn readout, so it stays, but tucked
    tighter into the corner and capped so an agenda vote can't bury the board. */
 @media (max-width: 47.99375em) {
@@ -242,6 +248,16 @@
   }
 }
 
+/* The clean view (styles/cleanView.css) gives the rail's room to the board. */
+:global(html[data-clean-view]) .mainBackground {
+  --map-tabs-height: 0px;
+}
+
+:global(html[data-clean-view]) .tabsList {
+  border: 0;
+  overflow: hidden;
+}
+
 .tabsList {
   position: relative;
   /* Asserted, not measured: everything below the header derives its offset
@@ -306,6 +322,18 @@
   margin-right: 14px;
 }
 
+/* Laptop widths: the resource strip needs the room for resources and influence. */
+@media (min-width: 48em) and (max-width: 1500px) {
+  .tabsTab {
+    gap: 5px;
+    padding: 0 10px;
+  }
+
+  .tabsTab:last-of-type {
+    margin-right: 4px;
+  }
+}
+
 .mapContainer {
   position: relative;
   display: flex;
@@ -317,6 +345,16 @@
   position: relative;
   height: 100%;
   overflow: auto;
+}
+
+/* The first pixel of the scroller: while it is in view, the board is (useTableView.ts). */
+.mapTop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
 }
 
 .playerCardsContainer {
@@ -402,7 +440,8 @@
   flex-direction: column;
   align-items: stretch;
   gap: 20px;
-  padding: 14px 0 24px;
+  /* The foot clears the folded hand, so the last player area is readable to its end. */
+  padding: 14px 0 88px;
   width: 100%;
 }
 

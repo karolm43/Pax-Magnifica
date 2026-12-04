@@ -1,14 +1,36 @@
+.current {
+  flex: none;
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: 28px;
+  height: 28px;
+  margin-right: 6px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--ds-radius-sm);
+  cursor: pointer;
+}
+
+.current:hover {
+  background: var(--ds-h10);
+}
+
+.current:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: -2px;
+}
+
 .swatches {
   display: flex;
   align-items: center;
-  align-self: center;
-  gap: 6px;
-  margin-right: 8px;
+  gap: 10px;
 }
 
 .swatch {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -34,17 +56,4 @@
 .swatch:focus-visible {
   outline: 2px solid var(--ds-accent);
   outline-offset: 2px;
-}
-
-
-@media (max-width: 1500px) {
-  .swatches {
-    gap: 4px;
-    margin-right: 4px;
-  }
-
-  .swatch {
-    width: 13px;
-    height: 13px;
-  }
 }

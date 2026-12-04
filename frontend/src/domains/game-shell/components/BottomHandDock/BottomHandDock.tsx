@@ -41,6 +41,8 @@ import { ReactionPauseBanner } from "./ReactionPauseBanner";
 import { HeldPlayBanner } from "./HeldPlayBanner";
 import { ClaimableObjectivesBanner } from "./ClaimableObjectivesBanner";
 import { useDockCovered } from "./useDockCovered";
+import { leaveCleanView } from "@/domains/navigation/cleanView";
+import { useTableView } from "@/domains/navigation/useTableView";
 import { ActionCardPlayModal } from "@/domains/game-shell/components/TurnControls/ActionCardPlayModal";
 import {
   postDiscardExcess,
@@ -156,13 +158,11 @@ export function BottomHandDock() {
   // wyboru gracza. Dok leży NAD tymi oknami (karty reakcji, RULES.md 53.5), więc rozwinięty
   // zasłaniałby ich dół.
   const [dockNode, setDockNode] = useState<HTMLElement | null>(null);
-  const overlayOpen = useDockCovered(dockNode);
+  const covered = useDockCovered(dockNode);
+  // The player areas on screen: the hand folds to its header the same way, unless it is over the
+  // limit (the discard happens here, so it must stay open).
+  const inAreas = useTableView() === "areas";
   const [peek, setPeek] = useState(false);
-  useEffect(() => {
-    if (!overlayOpen) setPeek(false);
-  }, [overlayOpen]);
-  const open = overlayOpen ? peek : storedOpen;
-  const setOpen = (next: boolean) => (overlayOpen ? setPeek(next) : setStoredOpen(next));
   const [tab, setTab] = useState<HandTab>("actions");
   // Przeciąganie karty akcji na strefę zagrania; po upuszczeniu otwiera formularz (RULES.md 53).
   const [dragCard, setDragCard] = useState<{
@@ -190,6 +190,12 @@ export function BottomHandDock() {
     (hand?.actionCards.length ?? 0) > 0,
   );
   const mustDiscard = handLimit?.discard ?? 0;
+  const overlayOpen = covered || (inAreas && mustDiscard === 0);
+  useEffect(() => {
+    if (!overlayOpen) setPeek(false);
+  }, [overlayOpen]);
+  const open = overlayOpen ? peek : storedOpen;
+  const setOpen = (next: boolean) => (overlayOpen ? setPeek(next) : setStoredOpen(next));
   const [discardError, setDiscardError] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const discardCard = async (cardId: string) => {
@@ -211,6 +217,7 @@ export function BottomHandDock() {
     }
     if (surfaced.current) return;
     surfaced.current = true;
+    leaveCleanView();
     setTab("actions");
     if (overlayOpen) setPeek(true);
     else setStoredOpen(true);
@@ -334,6 +341,8 @@ export function BottomHandDock() {
       className={`${hud.plate} ${styles.dock}`}
       data-open={open || undefined}
       aria-label="Your hand"
+      // Over the hand limit the discard is a decision: the clean view leaves the hand alone.
+      data-chrome={mustDiscard > 0 ? undefined : ""}
       {...tutorialTarget(TUTORIAL_TARGETS.hand)}
     >
       <div className={styles.bar}>

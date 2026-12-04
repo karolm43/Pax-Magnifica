@@ -21,6 +21,9 @@ import { DEFAULT_GAME_ID } from "@/config";
 import { StrategyCardPicker } from "@/shared/ui/StrategyCardPicker";
 import { clampDragDelta } from "@/utils/keepOnScreen";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
+import { useCanActAs } from "@/domains/network/useNetworkMe";
+import { useTableView } from "@/domains/navigation/useTableView";
+import { useGameData } from "@/state/useGameContext";
 import styles from "./StrategyCardTable.module.css";
 
 /**
@@ -108,13 +111,23 @@ export function StrategyCardTable(): ReactElement | null {
     };
   }, [tableVisible]);
 
+  // Over the player areas and in the clean view the table stays only for the one who has to pick.
+  const inAreas = useTableView() === "areas";
+  const canActAs = useCanActAs();
+  const picker = useGameData()?.playerData?.find((p) => p.color === gameState?.activePlayer);
+  const myPick = canActAs(picker?.discordId);
+
   if (gameState?.phase !== "strategy") return null;
   if (!cards || cards.length === 0) return null;
 
   return (
     // Full-screen wrapper centring the table; it lets events through
     // (``pointer-events: none``) and only the table itself is interactive.
-    <div className={styles.overlay}>
+    <div
+      className={styles.overlay}
+      style={inAreas && !myPick ? { display: "none" } : undefined}
+      data-chrome={myPick ? undefined : ""}
+    >
       <div
         ref={tableRef}
         className={styles.table}

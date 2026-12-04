@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useState,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
@@ -11,6 +12,7 @@ import {
   IconArrowsMove,
   IconBolt,
   IconChevronDown,
+  IconClockHour4,
   IconGripVertical,
   IconLayoutGrid,
   IconSparkles,
@@ -50,6 +52,10 @@ import {
   resolveSystemName,
 } from "./GameEventPanel/eventFormatting";
 import { CoachSection } from "@/domains/tutorial";
+import { FoldTab } from "@/domains/navigation/FoldTab";
+import { useCrowdedOut } from "@/domains/navigation/hudRoom";
+import { jumpToArea, jumpToSeatOnBoard } from "@/domains/navigation/tableNav";
+import { useStepAside } from "@/domains/navigation/useTableView";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import { AgendaRow } from "./GameStateAgenda";
 import { StrategyCardPicker } from "@/shared/ui/StrategyCardPicker";
@@ -400,10 +406,13 @@ function TurnOrder({
   seats,
   activeColor,
   phase,
+  jumps,
 }: {
   seats: Seat[];
   activeColor: string | null;
   phase: GamePhase;
+  /** On the map a row leads to the player's area; in the Player tab there is nowhere to go. */
+  jumps: boolean;
 }) {
   if (seats.length === 0) return null;
   const orderLabel =
@@ -414,21 +423,40 @@ function TurnOrder({
       <div className={styles.order} role="list" aria-label={orderLabel}>
         {seats.map((seat) => {
           const isActive = seat.player.color === activeColor;
-          return (
-            <div
-              key={seat.player.color}
-              role="listitem"
-              className={styles.seat}
-              data-s={seat.status}
-              data-active={isActive || undefined}
-              style={toneStyle({ "--pc": playerTone(seat.player.color) })}
-            >
+          const row = (
+            <>
               <ScDisc initiative={seat.initiative} />
               <FactionMark player={seat.player} size={18} />
               <span className={styles.seatName}>{seat.name}</span>
               <span className={styles.seatStatus}>
                 {SEAT_STATUS_LABEL[seat.status]}
               </span>
+            </>
+          );
+          const look = {
+            className: styles.seat,
+            "data-s": seat.status,
+            "data-active": isActive || undefined,
+            style: toneStyle({ "--pc": playerTone(seat.player.color) }),
+          };
+          return (
+            <div key={seat.player.color} role="listitem">
+              {jumps ? (
+                <button
+                  type="button"
+                  {...look}
+                  title={`Go to ${seat.name}'s player area (Shift: their field on the board)`}
+                  onClick={(event) =>
+                    event.shiftKey
+                      ? jumpToSeatOnBoard(seat.player.faction)
+                      : jumpToArea(seat.player.faction)
+                  }
+                >
+                  {row}
+                </button>
+              ) : (
+                <div {...look}>{row}</div>
+              )}
             </div>
           );
         })}
@@ -637,7 +665,12 @@ function PlateBody({
         />
       )}
       {showOrder && (
-        <TurnOrder seats={seats} activeColor={activePlayer} phase={phase} />
+        <TurnOrder
+          seats={seats}
+          activeColor={activePlayer}
+          phase={phase}
+          jumps={isInfo && !isMobileDevice()}
+        />
       )}
       {/* Strategy phase: the same picker component as the card table over the
           map, so both offer the Checks & Balances recipient and the labelled
@@ -1364,56 +1397,80 @@ function GameStatePanelContent({
   // Na telefonie panel dokuje się paskiem nad planszą (CSS), więc nie pozwalamy
   // mu „pływać" — przesuwanie ma sens tylko na desktopie z wolną przestrzenią.
   const dragEnabled = !isMobileDevice();
+  const { aside, folded, toggle } = useStepAside();
   // Slot HUD „lewa góra": dok akcji taktycznej (lewy dół) kończy się pod tym panelem.
   useHudMetric(
     drag.el,
     "--hud-gsp-bottom",
     (rect) => rect.bottom,
-    dragEnabled && !drag.isMoved,
+    dragEnabled && !drag.isMoved && !folded,
   );
+  // A low screen during a tactical action: the tactical window needs the room under this header.
+  const crowded = useCrowdedOut(dragEnabled && !drag.isMoved ? drag.el : null);
+  const [openAnyway, setOpenAnyway] = useState(false);
+  useEffect(() => {
+    if (!crowded) setOpenAnyway(false);
+  }, [crowded]);
+  const open = crowded ? openAnyway : isOpen;
   const { phase, activeCombat } = gameState;
   const config = PHASE_CONFIGS[phase];
   const tone = activeCombat ? TONE.combat : config.tone;
   const label = activeCombat ? "Combat" : config.label;
 
   return (
-    <section
-      className={cx(hud.plate, styles.panel)}
-      style={{
-        ...toneStyle({ "--ph": tone }),
-        ...(dragEnabled ? drag.style : {}),
-      }}
-      aria-label="Game state"
-      {...tutorialTarget(TUTORIAL_TARGETS.phasePanel)}
-      ref={drag.ref}
-      data-open={isOpen || undefined}
-      data-dragging={(dragEnabled && drag.isDragging) || undefined}
-      data-draggable-panel
-    >
-      <PlateHeader
-        label={label}
-        meta={headerMeta(round, gameState, playerData, isOpen)}
-        isOpen={isOpen}
-        onToggle={() => setIsOpen(!isOpen)}
-        onHandlePointerDown={dragEnabled ? drag.onHandlePointerDown : () => {}}
-        onResetPosition={dragEnabled ? drag.reset : () => {}}
-      />
-      <Collapse in={isOpen} id={DETAILS_ID} transitionDuration={160}>
-        <PhaseTrack step={config.step} />
-        {/* Pływający panel „Game state" = TYLKO status/informacja (bez klikalnych
-            akcji). Funkcjonalność (faza akcji, sterowanie turą/rundą) żyje w innych
-            miejscach — tu jej nie renderujemy (``variant="info"``). */}
-        <PlateBody
-          gameState={gameState}
-          playerData={playerData}
-          locations={locations}
-          variant="info"
+    <>
+      {aside && (
+        <FoldTab
+          side="left"
+          name="Phase panel"
+          target={TUTORIAL_TARGETS.phasePanel}
+          open={!folded}
+          onToggle={toggle}
+          icon={<IconClockHour4 size={15} aria-hidden="true" />}
+        >
+          {round ? `${label} · R${round}` : label}
+        </FoldTab>
+      )}
+      <section
+        className={cx(hud.plate, styles.panel)}
+        data-chrome
+        style={{
+          ...toneStyle({ "--ph": tone }),
+          ...(dragEnabled ? drag.style : {}),
+          ...(folded ? { display: "none" } : {}),
+        }}
+        aria-label="Game state"
+        {...tutorialTarget(TUTORIAL_TARGETS.phasePanel)}
+        ref={drag.ref}
+        data-open={open || undefined}
+        data-dragging={(dragEnabled && drag.isDragging) || undefined}
+        data-draggable-panel
+      >
+        <PlateHeader
+          label={label}
+          meta={headerMeta(round, gameState, playerData, open)}
+          isOpen={open}
+          onToggle={() => (crowded ? setOpenAnyway(!open) : setIsOpen(!open))}
+          onHandlePointerDown={dragEnabled ? drag.onHandlePointerDown : () => {}}
+          onResetPosition={dragEnabled ? drag.reset : () => {}}
         />
-      </Collapse>
-      {/* „What now?” samouczka = część tego panelu (dawniej osobne okno w lewym dole,
-          nachodziło na panel i czat). Widoczna także przy zwiniętym panelu fazy. */}
-      <CoachSection />
-    </section>
+        <Collapse in={open} id={DETAILS_ID} transitionDuration={160}>
+          <PhaseTrack step={config.step} />
+          {/* Pływający panel „Game state" = TYLKO status/informacja (bez klikalnych
+              akcji). Funkcjonalność (faza akcji, sterowanie turą/rundą) żyje w innych
+              miejscach — tu jej nie renderujemy (``variant="info"``). */}
+          <PlateBody
+            gameState={gameState}
+            playerData={playerData}
+            locations={locations}
+            variant="info"
+          />
+        </Collapse>
+        {/* „What now?” samouczka = część tego panelu (dawniej osobne okno w lewym dole,
+            nachodziło na panel i czat). Widoczna także przy zwiniętym panelu fazy. */}
+        {(!crowded || openAnyway) && <CoachSection />}
+      </section>
+    </>
   );
 }
 

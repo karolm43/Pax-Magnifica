@@ -325,6 +325,12 @@
   pointer-events: none;
 }
 
+/* Opened from its tab in the areas view: over the tab (navigation/FoldTab). */
+.cardZone[data-aside],
+.actionZone[data-aside] {
+  bottom: 42px;
+}
+
 /* ====================== STREFA PRZYCISKÓW (prawy dół) ====================== */
 .actionZone {
   position: fixed;

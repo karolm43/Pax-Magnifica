@@ -32,6 +32,11 @@
   }
 }
 
+/* Opened from its tab in the areas view: over the two tabs (navigation/FoldTab). */
+.window[data-aside] {
+  bottom: 76px;
+}
+
 /* Minimized: a slim bar - the board is free to inspect, the panel stays mounted. */
 .window[data-minimized] {
   height: auto;

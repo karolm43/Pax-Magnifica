@@ -60,6 +60,8 @@ import { useFactionComponentPlayability } from "@/api/useFactionComponents";
 import { ExpeditionModal } from "@/domains/thunders-edge/ExpeditionModal";
 import { ComponentInfoButton, type ComponentKind } from "@/domains/cards/components/ComponentInfo";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
+import { FoldTab } from "@/domains/navigation/FoldTab";
+import { useStepAside } from "@/domains/navigation/useTableView";
 import hud from "@/shared/ui/hudChrome.module.css";
 import styles from "./TurnControls.module.css";
 
@@ -157,17 +159,19 @@ export function TurnControls() {
   // się w localStorage, dwuklik na uchwycie resetuje do domyślnej.
   const cardDrag = useDraggablePanel("turnControls.cardZone.pos");
   const actionDrag = useDraggablePanel("turnControls.actionZone.pos");
+  // Both step aside together while the player areas are on screen.
+  const { aside, folded, toggle } = useStepAside();
   // Slot HUD „prawy dół": ręka (dół środek) kończy się przed kartą strategii.
   useHudMetric(
     cardDrag.el,
     "--hud-right-w",
     (rect) => window.innerWidth - rect.left,
-    !cardDrag.isMoved,
+    !cardDrag.isMoved && !folded,
   );
   // Slot HUD „prawy dół” od góry: centrum decyzji (prawa góra) kończy się NAD panelem akcji i
   // kartą strategii, zamiast chować pod nimi swoje przyciski.
-  useHudMetric(actionDrag.el, "--hud-action-top", (rect) => rect.top, !actionDrag.isMoved);
-  useHudMetric(cardDrag.el, "--hud-card-top", (rect) => rect.top, !cardDrag.isMoved);
+  useHudMetric(actionDrag.el, "--hud-action-top", (rect) => rect.top, !actionDrag.isMoved && !folded);
+  useHudMetric(cardDrag.el, "--hud-card-top", (rect) => rect.top, !cardDrag.isMoved && !folded);
   // Tryb aktywacji systemu (akcja taktyczna) — współdzielony ze store. Klik przycisku
   // włącza tryb „wskaż system", a klik w kafelek na mapie uruchamia aktywację (ten sam
   // potok, który odbiera panel taktyczny). Blok A: wygodne wejście z prawego dolnego rogu.
@@ -412,13 +416,28 @@ export function TurnControls() {
 
   return (
     <>
+      {aside && (
+        <FoldTab
+          side="right"
+          name="Turn panel and Strategy Card"
+          target={TUTORIAL_TARGETS.turnControls}
+          open={!folded}
+          onToggle={toggle}
+          alert={isTurnPlayer}
+          icon={<IconBolt size={15} aria-hidden="true" />}
+        >
+          {isTurnPlayer ? "Your turn" : "Turn & Strategy Card"}
+        </FoldTab>
+      )}
       {/* STREFA KARTY — karta w SLOCIE (wyznaczone miejsce przy stole). Slot ma
           stały kształt karty i jest widoczny także, gdy karty nie ma (pusty zarys). */}
       <div
         className={styles.cardZone}
         aria-label="Your Strategy Card"
         ref={cardDrag.ref}
-        style={cardDrag.style}
+        style={folded ? { ...cardDrag.style, display: "none" } : cardDrag.style}
+        data-aside={aside || undefined}
+        data-chrome
         data-draggable-panel
         data-dragging={cardDrag.isDragging || undefined}
       >
@@ -464,7 +483,9 @@ export function TurnControls() {
         aria-label="Turn actions"
         {...tutorialTarget(TUTORIAL_TARGETS.turnControls)}
         ref={actionDrag.ref}
-        style={actionDrag.style}
+        style={folded ? { ...actionDrag.style, display: "none" } : actionDrag.style}
+        data-aside={aside || undefined}
+        data-chrome
         data-draggable-panel
         data-dragging={actionDrag.isDragging || undefined}
       >

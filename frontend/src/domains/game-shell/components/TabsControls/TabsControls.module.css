@@ -131,6 +131,10 @@
   align-self: center;
 }
 
+.links:empty {
+  display: none;
+}
+
 /* Laptop widths: tighter tools, so the resource strip keeps room for the command pools. */
 @media (max-width: 1500px) {
   .toolbar,

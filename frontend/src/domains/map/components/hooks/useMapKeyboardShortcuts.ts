@@ -18,7 +18,6 @@ type UseMapKeyboardShortcutsParams = {
   handleZoomIn: KeyboardShortcutsProps["handleZoomIn"];
   handleZoomOut: KeyboardShortcutsProps["handleZoomOut"];
   handleZoomFit?: KeyboardShortcutsProps["handleZoomFit"];
-  scrollToBoard: KeyboardShortcutsProps["scrollToBoard"];
 };
 
 export function useMapKeyboardShortcuts({
@@ -26,7 +25,6 @@ export function useMapKeyboardShortcuts({
   handleZoomIn,
   handleZoomOut,
   handleZoomFit,
-  scrollToBoard,
 }: UseMapKeyboardShortcutsParams) {
   const { setKeyboardShortcutsModalOpened } = handlers;
   const openShortcutsHelp = useCallback(
@@ -43,6 +41,5 @@ export function useMapKeyboardShortcuts({
     handleZoomIn,
     handleZoomOut,
     handleZoomFit,
-    scrollToBoard,
   });
 }

@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, ReactNode, Ref } from "react";
 import { Box, Group, Stack, Text } from "@/ds";
 import classes from "@/shared/ui/map/MapUI.module.css";
 import type { useGameData } from "@/state/useGameContext";
@@ -9,7 +9,7 @@ import { PlayerDeck } from "@/domains/player/components/deck/PlayerDeck";
 import { ScaledContent } from "@/shared/ui/ScaledContent";
 import { filterPlayersWithAssignedFaction } from "@/entities/game/playerUtils";
 import { computePanelsZoom } from "@/utils/zoom";
-import { JUMP_OBJECTIVES_ATTR } from "@/hooks/useKeyboardShortcuts";
+import { AREAS_SCROLLER_ATTR, JUMP_OBJECTIVES_ATTR } from "@/domains/navigation/tableNav";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 
 type GameData = NonNullable<ReturnType<typeof useGameData>>;
@@ -64,19 +64,23 @@ export function BoardHud({
   gameData,
   bleedBottom,
   isMobile,
+  ref,
 }: {
   gameData: GameData | undefined;
   bleedBottom: number;
   isMobile: boolean;
+  ref?: Ref<HTMLDivElement>;
 }) {
   const contentWidth = isMobile ? "1300px" : "2150px";
   const areaStyles = isMobile
     ? { width: contentWidth }
     : { minWidth: contentWidth };
-  const playerAreaStyles = { minWidth: contentWidth };
+  // On a computer a row is as wide as the screen, and wider only when its planets need it.
+  const playerAreaStyles = { minWidth: isMobile ? contentWidth : "100%" };
 
   return (
     <Box
+      ref={ref}
       className={classes.bottomHud}
       {...tutorialTarget(TUTORIAL_TARGETS.boardHud)}
       style={{ "--board-bleed-bottom": `${bleedBottom}px` } as CSSProperties}
@@ -115,7 +119,11 @@ export function BoardHud({
 
         {/* The deck is wider than the screen: it pans inside its own scroller so
             the HUD itself stays screen-sized whatever the map zoom is. */}
-        <Box className={classes.hudScrollX} {...tutorialTarget(TUTORIAL_TARGETS.players)}>
+        <Box
+          className={classes.hudScrollX}
+          {...{ [AREAS_SCROLLER_ATTR]: "" }}
+          {...tutorialTarget(TUTORIAL_TARGETS.players)}
+        >
           <HudSection isMobile={isMobile} innerStyle={playerAreaStyles}>
             <PlayerDeck
               players={filterPlayersWithAssignedFaction(gameData?.playerData ?? [])}

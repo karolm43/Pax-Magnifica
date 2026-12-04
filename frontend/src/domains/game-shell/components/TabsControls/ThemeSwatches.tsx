@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { Popover } from "@/ds";
 import { SettingsStore, useSettingsStore } from "@/state/appStore";
 import classes from "./ThemeSwatches.module.css";
 
@@ -24,24 +26,54 @@ const THEME_SWATCHES: { name: ThemeName; label: string; fill: string }[] = [
   },
 ];
 
+/** One button in the tab bar showing the theme in use; the others are a click away. */
 export function ThemeSwatches() {
   const themeName = useSettingsStore((state) => state.settings.themeName);
   const setThemeName = useSettingsStore((state) => state.handlers.setThemeName);
+  const [opened, setOpened] = useState(false);
+  const current = THEME_SWATCHES.find((t) => t.name === themeName) ?? THEME_SWATCHES[0];
 
   return (
-    <div className={classes.swatches} role="group" aria-label="Theme">
-      {THEME_SWATCHES.map((t) => (
+    <Popover
+      opened={opened}
+      onChange={setOpened}
+      position="bottom-end"
+      offset={6}
+      zIndex="var(--z-header-menu)"
+    >
+      <Popover.Target>
         <button
-          key={t.name}
           type="button"
-          className={classes.swatch}
-          onClick={() => setThemeName(t.name)}
-          aria-label={`Switch to ${t.label} theme`}
-          aria-pressed={themeName === t.name}
-          title={t.label}
-          style={{ "--swatch": t.fill } as React.CSSProperties}
-        />
-      ))}
-    </div>
+          className={classes.current}
+          aria-label={`Theme: ${current.label}`}
+          aria-haspopup="true"
+          aria-expanded={opened}
+          title={`Theme: ${current.label}`}
+          onClick={() => setOpened((open) => !open)}
+        >
+          <span
+            className={classes.swatch}
+            style={{ "--swatch": current.fill } as React.CSSProperties}
+            aria-hidden="true"
+          />
+        </button>
+      </Popover.Target>
+      <Popover.Dropdown p={10}>
+        <div className={classes.swatches} role="group" aria-label="Theme">
+          {THEME_SWATCHES.map((t) => (
+            <button
+              key={t.name}
+              type="button"
+              className={classes.swatch}
+              onClick={() => setThemeName(t.name)}
+              aria-label={`Switch to ${t.label} theme`}
+              aria-pressed={themeName === t.name}
+              title={t.label}
+              style={{ "--swatch": t.fill } as React.CSSProperties}
+            />
+          ))}
+        </div>
+      </Popover.Dropdown>
+    </Popover>
   );
 }

@@ -563,7 +563,7 @@
 }
 
 /* Bardzo wąski dok: narzędzia tylko ikonami (nazwa i opis zostają w dymku i dla czytników). */
-@container hand-dock (max-width: 700px) {
+@container hand-dock (max-width: 780px) {
   /* No room for a name: the emblem says who, the name stays for screen readers. */
   .whoName {
     position: absolute;
@@ -572,7 +572,9 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
+}
 
+@container hand-dock (max-width: 700px) {
   .tools :global([data-tone]) > span {
     position: absolute;
     width: 1px;

@@ -144,6 +144,7 @@ export function ChatPanel() {
       <button
         type="button"
         className={styles.launcher}
+        data-chrome
         data-alert={whisperForMe || undefined}
         onClick={() => setOpen(true)}
         aria-label={unread.length ? `Open chat (${unread.length} unread)` : "Open chat"}
@@ -159,6 +160,7 @@ export function ChatPanel() {
   return createPortal(
     <section
       className={`${hud.plate} ${styles.panel}`}
+      data-chrome
       aria-label="Chat"
       ref={drag.ref}
       style={drag.style}

@@ -4,6 +4,31 @@
   z-index: 10;
 }
 
+/* Fills the name hex, between its plate and its text. */
+.areaButton {
+  position: absolute;
+  z-index: 10;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+  cursor: pointer;
+}
+
+.areaButton:hover {
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--seat-tint, white) 12%, transparent) 55%,
+    color-mix(in srgb, var(--seat-tint, white) 46%, transparent)
+  );
+}
+
+/* An outline would be cut by the hex shape: the focus is a bright rim inside it. */
+.areaButton:focus-visible {
+  outline: 0;
+  background: radial-gradient(closest-side, transparent 78%, var(--ds-accent) 80%);
+}
+
 .playerOverlay {
   position: absolute;
   width: 280px;

@@ -1,0 +1,13 @@
+/*
+ * Clean view for recording (domains/navigation/cleanView.ts): the interface is out of sight, the
+ * board fills the window. Only elements marked `data-chrome` go; decision windows never carry it.
+ */
+html[data-clean-view] {
+  --app-header-height: 0px;
+}
+
+html[data-clean-view] [data-chrome],
+html[data-clean-view] [data-chrome] * {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}

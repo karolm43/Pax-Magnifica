@@ -130,6 +130,31 @@
   margin-right: 0;
 }
 
+.tactic {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+}
+
+.cc .tactic em {
+  margin-right: 6px;
+}
+
+/* A token can be taken from here: the count looks like something to pick up. */
+.tactic[data-draggable] {
+  padding: 2px 0 2px 5px;
+  margin-left: -5px;
+  margin-right: 5px;
+  border-radius: var(--ds-radius-xs);
+  box-shadow: inset 0 0 0 1px rgb(var(--ds-cta-rgb) / 0.45);
+  cursor: grab;
+  user-select: none;
+}
+
+.tactic[data-draggable]:hover {
+  background: rgb(var(--ds-cta-rgb) / 0.14);
+}
+
 /* Dropped one by one, in this order, when the tab bar is short of room (fitStrip.ts). */
 .bar[data-hide~="optimal"] .group[data-group="optimal"],
 .bar[data-hide~="labels"] .group > small,

@@ -18,6 +18,9 @@ import InfluenceIcon from "@/shared/ui/InfluenceIcon";
 import { Unit } from "@/shared/ui/Unit";
 import { HelpPopover } from "@/domains/tutorial/HelpPopover";
 import { tutorialTarget, type TutorialTargetId } from "@/domains/tutorial/targets";
+import { useViewerSeat } from "@/hooks/useViewerSeat";
+import { useTokenDrag } from "@/domains/map/components/hooks/useTokenDrag";
+import { UnitDragGhost } from "@/domains/map/components/UnitDragGhost";
 import { useFitStrip } from "./fitStrip";
 import styles from "./ResourceBar.module.css";
 
@@ -69,6 +72,29 @@ function Pair({ icon, value, total }: { icon: ReactNode; value: number; total?: 
     <span className={styles.pair}>
       <span className={styles.icon}>{icon}</span>
       <Value value={value} total={total} />
+    </span>
+  );
+}
+
+/** The viewer's tactic count gives a token to the hand, like the pile in their field on the map. */
+function TacticTokens({ player }: { player: PlayerData }) {
+  const { dragRef, ghost, enabled } = useTokenDrag(player);
+  return (
+    <span
+      ref={dragRef}
+      className={styles.tactic}
+      role="group"
+      aria-label={`Tactic tokens: ${player.tacticalCC}`}
+      data-draggable={enabled || undefined}
+      title={enabled ? "Drag onto a system to activate it" : undefined}
+    >
+      <b>{player.tacticalCC - (ghost ? 1 : 0)}</b>
+      <em>T</em>
+      <UnitDragGhost
+        ghost={ghost}
+        faction={player.faction}
+        colorAlias={getColorAlias(player.color)}
+      />
     </span>
   );
 }
@@ -126,6 +152,8 @@ export function ResourceBarFor({
   const commsMax = player.commoditiesTotal ?? 0;
   const fleet = player.fleetCC + (desk.mahactEdict?.length ?? 0);
   const showFlex = floor(flex.totalFlex) > 0;
+  const viewer = useViewerSeat();
+  const ownStrip = strip && viewer?.faction === desk.faction;
   const slot = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   useFitStrip(slot, bar, strip);
@@ -181,8 +209,14 @@ export function ResourceBarFor({
         title={`Command tokens: ${player.tacticalCC} tactic · ${fleet} fleet · ${player.strategicCC} strategy`}
       >
         <span className={styles.cc}>
-          <b>{player.tacticalCC}</b>
-          <em>T</em>
+          {ownStrip ? (
+            <TacticTokens player={desk} />
+          ) : (
+            <>
+              <b>{player.tacticalCC}</b>
+              <em>T</em>
+            </>
+          )}
           <b>{fleet}</b>
           <em>F</em>
           <b>{player.strategicCC}</b>

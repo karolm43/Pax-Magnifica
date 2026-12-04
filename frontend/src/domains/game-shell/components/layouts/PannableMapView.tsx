@@ -1,4 +1,4 @@
-import { useCallback, useRef, type RefObject } from "react";
+import { useRef, type RefObject } from "react";
 import { Box } from "@/ds";
 import classes from "@/shared/ui/map/MapUI.module.css";
 import { InteractiveMapRenderer } from "@/domains/map/components/renderer/InteractiveMapRenderer";
@@ -33,6 +33,10 @@ import {
 import { BoardHud } from "./BoardHud";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import { ChessClockPanel } from "@/domains/clock/ChessClockPanel";
+import { TABLE_SCROLLER_ATTR, useTableNav } from "@/domains/navigation/tableNav";
+import { useTableView, useTableViewObserver } from "@/domains/navigation/useTableView";
+import { SeatBar } from "@/domains/navigation/SeatBar";
+import { useCleanView } from "@/domains/navigation/cleanView";
 
 /** DESIGN.md's stated gap between the board's outermost paint and the chrome. */
 const BOARD_CLEARANCE = 20;
@@ -158,10 +162,14 @@ export function PannableMapView({ gameId }: { gameId: string }) {
     });
   };
 
-  /* „B" / „Home" / ponowna cyfra: z pól graczy z powrotem na planszę. */
-  const scrollToBoard = useCallback(() => {
-    mapContainerRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-  }, []);
+  // Board or player areas on screen (the phone layout keeps its own panels).
+  const topRef = useRef<HTMLDivElement>(null);
+  const deckRef = useRef<HTMLDivElement>(null);
+  useTableViewObserver(mapContainerRef, topRef, deckRef, !isMobile);
+  const inAreas = useTableView() === "areas";
+  // A visit by key or click, not the board's foot reached by scrolling or zooming out.
+  const visiting = useTableNav((s) => s.spot !== null) && inAreas;
+  useCleanView();
 
   // Klik w kartę planety w polu gracza = skok do tej planety na planszy.
   useScrollToPlanet();
@@ -171,7 +179,6 @@ export function PannableMapView({ gameId }: { gameId: string }) {
     handleZoomIn,
     handleZoomOut,
     handleZoomFit: handleFitBoard,
-    scrollToBoard,
   });
 
   // Ctrl + kółko / pinch touchpada = zoom mapy wokół kursora (nie zoom strony).
@@ -194,21 +201,25 @@ export function PannableMapView({ gameId }: { gameId: string }) {
       <KeyMomentStage />
       {/* Zegar szachowy graczy (RULES.md 58) — u góry widoku mapy, przesuwalny; sam zwraca
           null, gdy gra jest bez zegara (Ustawienia → Chess clock). */}
-      <ChessClockPanel gameId={gameId} />
-      <Box className={classes.gameStateOverlay}>
+      <Box style={{ display: "contents" }} data-chrome>
+        <ChessClockPanel gameId={gameId} />
+      </Box>
+      {inAreas && <SeatBar />}
+      <Box className={classes.gameStateOverlay} data-aside={inAreas || undefined}>
         <GameStatePanel />
         {/* Card_Table_View — nakładka „na stole" obok panelu; sama pilnuje
             gatingu fazy (render tylko w fazie strategii). Zadanie 9.1/9.2. */}
         <StrategyCardTable />
       </Box>
       {!isMobile && (
-        <>
+        <Box style={{ display: "contents" }} data-chrome>
           <ReplayAutoScroll mapContainerRef={mapContainerRef} />
           <FloatingMapToolbar
             gameId={gameId}
             rightOffset="16px"
             renderControls={
-              hideZoomControls
+              // The zoom is the board's: on a visit only the log and the sound stay.
+              hideZoomControls || visiting
                 ? undefined
                 : (eventsButton) => (
                     <ZoomControls
@@ -220,15 +231,17 @@ export function PannableMapView({ gameId }: { gameId: string }) {
                   )
             }
           />
-        </>
+        </Box>
       )}
 
       <Box
         ref={mapContainerRef}
         className={`dragscroll ${classes.mapArea}`}
+        {...{ [TABLE_SCROLLER_ATTR]: "" }}
         {...tutorialTarget(TUTORIAL_TARGETS.map)}
         style={{ width: "100%" }}
       >
+        <div ref={topRef} className={classes.mapTop} aria-hidden="true" />
         {isMobile && !hideZoomControls && (
           <div
             className={classes.zoomControlsDynamic}
@@ -266,6 +279,7 @@ export function PannableMapView({ gameId }: { gameId: string }) {
         )}
 
         <BoardHud
+          ref={deckRef}
           gameData={gameData}
           bleedBottom={board.bleedBottom}
           isMobile={isMobile}

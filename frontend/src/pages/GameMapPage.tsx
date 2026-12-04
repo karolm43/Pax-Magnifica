@@ -64,6 +64,7 @@ import { MobileHandSheet } from "@/domains/game-shell/components/SecretHand";
 import { MobileEventsSheet } from "@/domains/game-shell/components/GameEventPanel";
 import { useSecretHandAccess } from "@/domains/game-shell/components/SecretHand/useSecretHandAccess";
 import { getTableName } from "@/entities/game/playerUtils";
+import { useCleanViewStore } from "@/domains/navigation/cleanView";
 
 const REQUIRED_VERSION_SCHEMA = 5;
 
@@ -108,6 +109,7 @@ function GameMapContent() {
   const { canViewSecretHand } = useSecretHandAccess();
   const isMobile = isMobileDevice();
   const onMapTab = activeTab === "map";
+  const clean = useCleanViewStore((state) => state.clean);
   const [handOpened, setHandOpened] = useState(false);
   const [eventsOpened, setEventsOpened] = useState(false);
   const openHand = canViewSecretHand ? () => setHandOpened(true) : undefined;
@@ -173,10 +175,12 @@ function GameMapContent() {
   }
 
   return (
-    <AppShell header={{ height: APP_HEADER_HEIGHT }}>
-      <SiteHeader currentMapId={gameId}>
-        <HeaderGameControls />
-      </SiteHeader>
+    <AppShell header={{ height: APP_HEADER_HEIGHT, collapsed: clean }}>
+      <Box style={{ display: "contents" }} data-chrome>
+        <SiteHeader currentMapId={gameId}>
+          <HeaderGameControls />
+        </SiteHeader>
+      </Box>
 
       <AppShell.Main>
         <Box
@@ -189,7 +193,7 @@ function GameMapContent() {
             h={{ base: "100vh", sm: "calc(100vh - var(--app-header-height))" }}
             keepMounted
           >
-            <Tabs.List className={classes.tabsList}>
+            <Tabs.List className={classes.tabsList} data-chrome>
               {MAIN_TAB_CONFIGS.map((tab) => {
                 if (tab.hideOnMobile && isMobileDevice()) {
                   return null;

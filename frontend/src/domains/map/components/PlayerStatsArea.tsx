@@ -5,7 +5,11 @@ import { StrategyCardSheet } from "@/domains/cards/components/StrategyCardSheet"
 import { isMobileDevice } from "@/utils/isTouchDevice";
 import { useDisclosure } from "@/hooks/useDisclosure";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
-import { calculateStatTilePositions } from "@/entities/geometry/tilePositioning";
+import {
+  TILE_HEIGHT,
+  TILE_WIDTH,
+  calculateStatTilePositions,
+} from "@/entities/geometry/tilePositioning";
 import { determineOpenSides } from "@/entities/game/tileAdjacency";
 import {
   getColorAlias,
@@ -22,6 +26,8 @@ import { FactionVoice, FactionVoiceBubble } from "@/domains/chat/FactionVoice";
 import { CommandTokenStack } from "./CommandTokenStack";
 import { TacticPool } from "./TacticPool";
 import { PlayerStatsHex, buildStatHexagons } from "./PlayerStatsHex";
+import { jumpToArea, jumpToSeatOnBoard } from "@/domains/navigation/tableNav";
+import { usePanSafeClick } from "@/domains/navigation/usePanSafeClick";
 import styles from "./PlayerStatsArea.module.css";
 import type { PlayerData } from "@/entities/data/types";
 import { useFactionColors } from "@/hooks/useFactionColors";
@@ -100,6 +106,33 @@ function StrategyCardNumber({
   );
 }
 
+/** The name hex itself: the way to this player's area. Lies under the numeral and the Say token. */
+export function AreaButton({
+  faction,
+  name,
+  color,
+  style,
+}: {
+  faction: string;
+  name: string;
+  color: string | undefined;
+  style?: CSSProperties;
+}) {
+  const press = usePanSafeClick((event) =>
+    event.shiftKey ? jumpToSeatOnBoard(faction) : jumpToArea(faction),
+  );
+  return (
+    <button
+      type="button"
+      className={styles.areaButton}
+      style={{ ...style, "--seat-tint": color } as CSSProperties}
+      aria-label={`Go to ${name}'s player area`}
+      title={`Go to ${name}'s player area`}
+      {...press}
+    />
+  );
+}
+
 type PlayerStatsAreaProps = {
   faction: string;
   playerData: PlayerData;
@@ -162,6 +195,20 @@ export const PlayerStatsArea = memo(function PlayerStatsArea({
         borderColor={borderColor}
         backgroundTint={backgroundTint}
       />
+
+      {firstHex && !isMobileDevice() && (
+        <AreaButton
+          faction={faction}
+          name={getPlayerFactionDisplayName(playerData)}
+          color={getPrimaryColorCSS(color)}
+          style={{
+            left: firstHex.cx - TILE_WIDTH / 2,
+            top: firstHex.cy - TILE_HEIGHT / 2,
+            width: TILE_WIDTH,
+            height: TILE_HEIGHT,
+          }}
+        />
+      )}
 
       {firstHex && (
         <div

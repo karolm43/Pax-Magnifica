@@ -29,6 +29,7 @@ import "./styles/overlays.css";
 import "./styles/tiChrome.css";
 import "./styles/mobile.css";
 import "./styles/zIndexVariables.css";
+import "./styles/cleanView.css";
 
 import React from "react";
 import ReactDOM from "react-dom/client";

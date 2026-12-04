@@ -168,7 +168,10 @@ export function useTokenDrag(player: PlayerData) {
             startX: e.clientX,
             startY: e.clientY,
             home: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
-            scale: renderedScale(top),
+            // Off the map (the resource bar) the token is as big as it will lie on the board.
+            scale: renderedScale(
+              top === node ? (document.querySelector<HTMLElement>("[id^='tile-']") ?? top) : top,
+            ),
             active: false,
           };
           listen();

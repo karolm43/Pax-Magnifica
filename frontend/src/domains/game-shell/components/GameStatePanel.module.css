@@ -182,6 +182,28 @@
   color: var(--ds-ink);
 }
 
+button.seat {
+  width: 100%;
+  font-family: inherit;
+  text-align: left;
+  border: 0;
+  cursor: pointer;
+}
+
+button.seat:where(:not([data-active], [data-s="acting"], [data-s="picking"])) {
+  background: none;
+}
+
+button.seat:hover {
+  color: var(--ds-ink-hi);
+  box-shadow: inset 0 0 0 1px var(--ds-h28);
+}
+
+button.seat:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: -2px;
+}
+
 .seat[data-s="acting"],
 .seat[data-s="picking"] {
   background: var(--ds-h10);
