@@ -1,7 +1,7 @@
 ---
 id: T-0122
 title: Absol agenda mechanics (top voter, exhaust a strategy card, notes in vote order) plus 10 Absol agendas
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-05
