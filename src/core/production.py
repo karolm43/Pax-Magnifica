@@ -1287,6 +1287,10 @@ def order_cost(
         # "Produce 1 unit ... with the reduced cost of 1" (PAX Dirzuga Rophal): the total is the
         # granted cost, paid normally - not a discount on the printed cost.
         base_cost = grant.cost_override
+    if grant is not None and grant.player_id == player_id and grant.cost_multiplier != 1.0:
+        # "the cost of that ship is doubled" (PAX Sling Relay, T-0111): the printed total is
+        # multiplied, and the doubled cost is paid like any other.
+        base_cost *= grant.cost_multiplier
     if exhaust_aida:
         if not aida_ready(state, player_id):
             raise ValueError("AI Development Algorithm is not ready.")

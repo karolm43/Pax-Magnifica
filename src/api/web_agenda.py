@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.core import agenda_phase, variants
+from src.core import agenda_phase
 from src.core.components import ComponentCategory
 from src.core.game_state import AgendaStep, GameState
 from src.core.objectives import deck_card_ids
@@ -192,10 +192,6 @@ def build_agenda_payload(state: GameState, registry: StaticDataRegistry) -> dict
     agenda = state.agenda
     if agenda is None or not agenda_phase.voting_open(state):
         return None
-    # A replaced technology has no official +3 votes (R67 §67.8 point 7): the API shows 0.
-    predictive_official = variants.official_active(
-        registry, agenda_phase.PREDICTIVE_INTELLIGENCE_KEY
-    )
     voters: dict[str, dict[str, Any]] = {}
     for pid in state.players:
         planets = agenda_phase.voting_planets(state, registry, pid)
@@ -212,13 +208,12 @@ def build_agenda_payload(state: GameState, registry: StaticDataRegistry) -> dict
             "commoditiesVotes": agenda_phase.commodities_as_votes(state, pid),
             # Genetic Recombination (RULES.md 62.23): the outcome this voter must vote for.
             "requiredOutcome": next(iter(sorted(agenda_phase.required_outcomes(state, pid))), None),
-            # Predictive Intelligence: posiadana / gotowa (opcjonalne +3 głosy, decyzja gracza).
+            # Predictive Intelligence: owned / ready (optional extra votes, player's decision).
+            # Official +3; PAX 1 per structure on the game board (R67 §67.8, T-0111).
             "predictive": {
                 "owned": agenda_phase.PREDICTIVE_INTELLIGENCE in state.players[pid].technologies,
                 "ready": agenda_phase.predictive_ready(state, pid, registry),
-                "votes": (
-                    agenda_phase.PREDICTIVE_VOTES if predictive_official else 0
-                ),
+                "votes": agenda_phase.predictive_votes(state, registry, pid),
             },
         }
     return {

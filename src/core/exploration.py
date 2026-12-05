@@ -1001,6 +1001,13 @@ def draw(
             f"This planet has no {deck} trait, so you cannot draw from the {deck} exploration deck."
         )
     new_state = state.clone()
+    if extra:
+        # A paid extra draw ("you may exhaust this card to draw 1 additional card", PAX Scanlink
+        # Drone Network, T-0111): PERSISTENT hooks of the point commit their cost before the draw.
+        rules_hooks.run_persistent(
+            rules_hooks.POINT_EXPLORATION_EXTRA_DRAW, new_state, ex.player_id,
+            {"planet": planet, "extra": True},
+        )
     _draw_for(new_state, registry, planet, deck, extra)
     return new_state
 

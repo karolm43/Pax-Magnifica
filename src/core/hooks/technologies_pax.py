@@ -1,31 +1,41 @@
-"""PAX versions of the ten generic technologies (R67 §67.8, T-0110).
+"""PAX versions of the generic technologies (R67 §67.8, T-0110 and T-0111).
 
 A PAX game replaces these cards in place, so the official hooks are off and every shared clause
 comes back as a registration for the replacement source (``variant=PAX``). Clauses whose text is
 unchanged reuse the official function; only the difference is new code.
 
-Cards: Antimass Deflectors, Graviton Laser System (core path in ``space_cannon``), Plasma Scoring,
-Neural Motivator, Magen Defense Grid (rewritten), Sarween Tools, Duranium Armor, Assault Cannon,
-Gravity Drive, Transit Diodes.
+Cards (T-0110): Antimass Deflectors, Graviton Laser System (core path in ``space_cannon``), Plasma
+Scoring, Neural Motivator, Magen Defense Grid (rewritten), Sarween Tools, Duranium Armor, Assault
+Cannon, Gravity Drive, Transit Diodes.
+Cards (T-0111): Scanlink Drone Network, Psychoarchaeology, Predictive Intelligence, Dacxive
+Animators, Sling Relay, Integrated Economy, Fleet Logistics, X-89 Bacterial Weapon, Hyper
+Metabolism.
 
-Gaps recorded in the ticket's ``## Decisions for review``: Sarween Tools' exhaust clause (needs a
-production-form toggle), the PLANETARY SHIELD half of Graviton Laser System, and the Antimass
-combo gates stay ownership reads because the PAX text keeps the clause.
+Gaps recorded in the tickets' ``## Decisions for review``: Sarween Tools' exhaust clause, the
+PLANETARY SHIELD half of Graviton Laser System, Integrated Economy's fresh-placement clause and
+X-89's "half are not destroyed" clause stay un-automated (partial); the Antimass combo gates stay
+ownership reads because the PAX text keeps the clause.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping
 from typing import Any
 
 from src.core import (
     active_effects,
     board_graph,
+    command_tokens,
     damage,
+    direct_move,
     exhaust,
+    fleet_pool,
     payment,
+    planet_stats,
     rules_hooks,
     tech_effects,
+    technology,
     unit_ops,
     variants,
 )
@@ -33,10 +43,12 @@ from src.core import offer_inputs as oi
 from src.core.combat import resolve_unit_variant
 from src.core.direct_move import GROUND_FORCES
 from src.core.game_events import Duration, GameEvent, Moment
-from src.core.game_state import GameState
+from src.core.game_state import GameState, ProductionGrant
 from src.core.hooks import technologies as official
 from src.core.hooks import technologies_actions as actions
+from src.core.hooks import technologies_choices as choices
 from src.core.hooks import technologies_combat as combat_hooks
+from src.core.hooks import technologies_passive as passive
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import (
     POINT_BOMBARDMENT_EXTRA_DICE,
@@ -44,6 +56,7 @@ from src.core.rules_hooks import (
     POINT_COMBAT_DIRECT_HIT_IMMUNE,
     POINT_COMBAT_EXTRA_DICE,
     POINT_COMBAT_ROLL_MODIFIER,
+    POINT_EXPLORATION_EXTRA_DRAW,
     POINT_HAND_LIMIT,
     POINT_HOME_TREATED_PLANETS,
     POINT_MOVEMENT_ENTER_ASTEROIDS,
@@ -53,12 +66,19 @@ from src.core.rules_hooks import (
     POINT_SPACE_CANNON_ROLL_MODIFIER,
     POINT_SPACE_CANNON_SHOOTER_MODIFIER,
     POINT_STATUS_ACTION_CARDS,
+    POINT_TECHNOLOGY_READY_COST,
+    POINT_TECHNOLOGY_SPECIALTY_FREE,
+    POINT_TURN_ACTIONS,
     SOURCE_EFFECT,
     SOURCE_TECHNOLOGY,
     HookKind,
     HookSource,
     on_event,
     register,
+    register_ability,
+    register_ability_inputs,
+    register_effect,
+    register_effect_inputs,
 )
 from src.core.tech_effects import TechContexts
 from src.core.unit_catalog import is_space_unit
@@ -76,6 +96,15 @@ ASSAULT_CANNON = "asc"
 GRAVITY_DRIVE = "gd"
 TRANSIT_DIODES = "td"
 SD2 = "sd2"
+SCANLINK = "sdn"
+PSYCHOARCHAEOLOGY = "pa"
+PREDICTIVE = "pi"
+DACXIVE = "dxa"
+SLING_RELAY = "sr"
+INTEGRATED = "ie"
+FLEET_LOGISTICS = "fl"
+X89 = "x89c4"
+HYPER = "hm"
 
 # Effect keys (SOURCE_EFFECT) - the scopes expire with the round / tactical action.
 ANTIMASS_RETREAT = "pax_amd_retreat"
@@ -796,6 +825,701 @@ def transit_diodes_combat(
     control.recompute_from_units(state, dest_position, dest_planet)
 
 
+# --- Scanlink Drone Network -------------------------------------------------------------------
+
+
+# First clause: identical to the official text - reuse the official offer and effect.
+on_event(
+    GameEvent.SYSTEM_ACTIVATED,
+    Moment.AFTER,
+    _src(SCANLINK),
+    optional=True,
+    condition=actions._scanlink_ready,  # noqa: SLF001
+    covers=f"technologies:{SCANLINK}",
+    label="Scanlink Drone Network: explore a planet",
+    inputs=actions.scanlink_inputs,
+    variant=PAX,
+)(actions.scanlink)
+
+
+def _planet_structure_count(state: GameState, player_id: str, planet: str) -> int:
+    """The player's structures on ``planet`` (the planet's zone, whichever system holds it)."""
+    for system in state.systems.values():
+        units = system.planet_units.get(planet, {}).get(player_id, {})
+        if not units:
+            continue
+        return sum(
+            count for base_type, count in units.items()
+            if count > 0 and _has_structure(state, player_id, {base_type: count})
+        )
+    return 0
+
+
+def _scanlink_extra_ok(state: GameState, player_id: str, planet: str) -> bool:
+    return (
+        _ready(state, player_id, SCANLINK)
+        and _planet_structure_count(state, player_id, planet) >= 2
+    )
+
+
+@register(
+    POINT_EXPLORATION_EXTRA_DRAW, _src(SCANLINK), HookKind.PERMIT,
+    covers=f"technologies:{SCANLINK}", variant=PAX,
+)
+def scanlink_extra_draw(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    """Scanlink PAX: exploring a planet with 2+ of your structures may draw 1 additional card."""
+    return _scanlink_extra_ok(state, player_id, str(ctx.get("planet") or ""))
+
+
+@register(
+    POINT_EXPLORATION_EXTRA_DRAW, _src(SCANLINK), HookKind.PERSISTENT,
+    covers=f"technologies:{SCANLINK}", variant=PAX,
+)
+def scanlink_extra_draw_cost(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> None:
+    """Scanlink PAX: the additional card exhausts the card (commit before the draw)."""
+    if not ctx.get("extra"):
+        return
+    planet = str(ctx.get("planet") or "")
+    if _scanlink_extra_ok(state, player_id, planet):
+        exhaust.exhaust_technology(state, player_id, SCANLINK)
+
+
+# --- Psychoarchaeology ------------------------------------------------------------------------
+
+
+# First clause: identical to the official text ("use specialties without exhausting planets").
+_same_clause(
+    POINT_TECHNOLOGY_SPECIALTY_FREE, PSYCHOARCHAEOLOGY, HookKind.PERMIT,
+    passive.psychoarchaeology_specialties,
+)
+
+
+def _specialty_planets(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> dict[str, Counter[str]]:
+    """``{planet: {color: count}}`` on the player's controlled planets (Tiamat counts 2)."""
+    player = state.players.get(player_id)
+    if player is None:
+        return {}
+    found: dict[str, Counter[str]] = {}
+    for planet in player.controlled_planets:
+        stats = planet_stats.planet_stats(state, registry, planet)
+        colors: Counter[str] = Counter()
+        for specialty in (stats.tech_specialties or []) if stats else []:
+            colors[specialty.upper()] += 1
+        if colors:
+            found[planet] = colors
+    return found
+
+
+def _matching_specialties(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> Counter[str]:
+    """How many specialties of each color the player controls (prerequisite limit)."""
+    counts: Counter[str] = Counter()
+    for colors in _specialty_planets(state, registry, player_id).values():
+        counts.update(colors)
+    return counts
+
+
+def _pa_targets(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[tuple[str, str, str]]:
+    """``(planet, technology, color)`` the PAX ability can resolve now."""
+    player = state.players.get(player_id)
+    if player is None or PSYCHOARCHAEOLOGY not in player.technologies:
+        return []
+    if PSYCHOARCHAEOLOGY in player.exhausted_technologies:
+        return []
+    exhausted = set(player.exhausted_planets)
+    matching = _matching_specialties(state, registry, player_id)
+    found: list[tuple[str, str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for planet, colors in sorted(_specialty_planets(state, registry, player_id).items()):
+        if planet in exhausted:
+            continue  # the planet is exhausted as a cost, so it must be ready
+        for tech_id in player.technologies:
+            tech = registry.technologies.get(tech_id)
+            color = technology.tech_color(tech) if tech is not None else None
+            if tech is None or color is None or color not in colors:
+                continue
+            if tech_id not in player.exhausted_technologies:
+                continue  # "ready 1 technology" needs an exhausted one
+            if technology.prerequisites(tech).get(color, 0) > matching[color]:
+                continue
+            if (planet, tech_id) in seen:
+                continue
+            seen.add((planet, tech_id))
+            found.append((planet, tech_id, color))
+    return found
+
+
+@register_ability_inputs(PSYCHOARCHAEOLOGY, variant=PAX)
+def psychoarchaeology_pax_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[dict[str, Any]]:
+    """One planet with a technology specialty and one matching exhausted technology."""
+    options = []
+    for planet, tech_id, color in _pa_targets(state, registry, player_id):
+        planet_name = registry.planets[planet].name if planet in registry.planets else planet
+        tech = registry.technologies.get(tech_id)
+        options.append(
+            oi.option(
+                f"{planet}|{tech_id}",
+                f"{planet_name} ({color.title()}) - ready {tech.name if tech else tech_id}",
+                meta={"planet": planet, "technology": tech_id},
+            )
+        )
+    return [
+        oi.choice("target", "Planet to exhaust and technology to ready", options)
+    ]
+
+
+@register_ability(PSYCHOARCHAEOLOGY, variant=PAX)
+def psychoarchaeology_pax(
+    state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+) -> None:
+    """Psychoarchaeology PAX: exhaust the card and a planet with a technology specialty to ready
+    1 technology of the matching color (prerequisites no higher than your matching specialties).
+
+    The planet is exhausted as a cost, so the effect is "using" that specialty for synergy and
+    other game effects; the ready card needs no separate payment.
+    """
+    if state.phase.name != "ACTION" or state.active_player_id != player_id:
+        raise ValueError("Psychoarchaeology can be used only during your own turn.")
+    if (
+        state.pending_window is not None
+        or state.pending_offers
+        or state.pending_strategy is not None
+        or state.active_combat is not None
+        or state.exploration is not None
+        or state.production_grant is not None
+    ):
+        raise ValueError("Finish resolving the current ability first.")
+    raw = str(params.get("target") or "")
+    planet, _, tech_id = raw.partition("|")
+    if (planet, tech_id) not in {(p, t) for p, t, _c in _pa_targets(state, registry, player_id)}:
+        raise ValueError("Choose a planet with a technology specialty and a matching technology.")
+    exhaust.exhaust_technology(state, player_id, PSYCHOARCHAEOLOGY)
+    exhaust.exhaust_planets(state, player_id, [planet])
+    exhaust.ready_technology(state, player_id, tech_id)
+
+
+# --- Predictive Intelligence ------------------------------------------------------------------
+
+
+# First clause: identical to the official text - reuse the official offer and effect.
+on_event(
+    GameEvent.TURN,
+    Moment.END,
+    _src(PREDICTIVE),
+    optional=True,
+    condition=lambda s, pid, ctx: ctx.get("player") == pid and _ready(s, pid, PREDICTIVE),
+    covers=f"technologies:{PREDICTIVE}",
+    label="Predictive Intelligence: redistribute command tokens",
+    inputs=actions.predictive_intelligence_inputs,
+    variant=PAX,
+)(actions.predictive_intelligence)
+
+
+# The second clause (1 vote per structure, exhausted up front, readied on a resolved outcome)
+# lives in ``agenda_phase.cast_vote`` / ``_resolve``: the vote form is not a hook offer.
+
+# --- Dacxive Animators ------------------------------------------------------------------------
+
+
+def _dxa_marker_key(planet: str) -> str:
+    return f"technologies:{DACXIVE}:{planet}"
+
+
+def _dxa_used(state: GameState, player_id: str, planet: str) -> bool:
+    """Was the effect already resolved on ``planet`` in this action?"""
+    action = state.players[player_id].actions_this_turn
+    return any(
+        int(effect.data.get("action", -1)) == action
+        for effect in active_effects.effects_for(state, player_id, _dxa_marker_key(planet))
+    )
+
+
+def _dxa_mark(state: GameState, player_id: str, planet: str) -> None:
+    active_effects.add_effect(
+        state, _dxa_marker_key(planet), Duration.TURN, owner=player_id,
+        data={"action": state.players[player_id].actions_this_turn, "silent": True},
+    )
+
+
+def _dxa_available(state: GameState, player_id: str, planet: str) -> bool:
+    from src.core import production  # local: production imports the hooks package
+
+    if (
+        planet in ("", "space")
+        or DACXIVE not in state.players[player_id].technologies
+        or _dxa_used(state, player_id, planet)
+    ):
+        return False
+    left = production.reinforcements_left(state, player_id, "infantry")
+    return left is None or left > 0
+
+
+def _dxa_win_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    return choices._won_ground_combat(state, player_id, ctx) and _dxa_available(  # noqa: SLF001
+        state, player_id, str(ctx.get("planet") or "")
+    )
+
+
+@on_event(
+    GameEvent.COMBAT_WON,
+    Moment.AFTER,
+    _src(DACXIVE),
+    optional=True,
+    condition=_dxa_win_ready,
+    covers=f"technologies:{DACXIVE}",
+    label="Dacxive Animators: place 1 infantry",
+    variant=PAX,
+)
+def dacxive_pax_win(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """Dacxive PAX: after winning a ground combat place 1 infantry on that planet (once per
+    planet in an action, shared with the destroyed-infantry clause)."""
+    system = state.systems.get(str(ctx.get("position") or ""))
+    planet = str(ctx.get("planet") or "")
+    if system is None:
+        return
+    unit_ops.place_units(state, system, planet, player_id, "infantry", 1)
+    _dxa_mark(state, player_id, planet)
+
+
+def _dxa_destroyed_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    return (
+        ctx.get("base_type") == "infantry"
+        and ctx.get("zone") not in (None, "space")
+        and int(ctx.get("count") or 0) > 0
+        and _dxa_available(state, player_id, str(ctx.get("zone") or ""))
+        and (state.systems.get(str(ctx.get("position") or "")) is not None)
+    )
+
+
+@on_event(
+    GameEvent.UNIT_DESTROYED,
+    Moment.AFTER,
+    _src(DACXIVE),
+    optional=True,
+    condition=_dxa_destroyed_ready,
+    covers=f"technologies:{DACXIVE}",
+    label="Dacxive Animators: place 1 infantry",
+    variant=PAX,
+)
+def dacxive_pax_destroyed(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """Dacxive PAX: when your infantry on a planet is destroyed, place 1 infantry on it."""
+    system = state.systems.get(str(ctx.get("position") or ""))
+    planet = str(ctx.get("zone") or "")
+    if system is None:
+        return
+    unit_ops.place_units(state, system, planet, player_id, "infantry", 1)
+    _dxa_mark(state, player_id, planet)
+
+
+# --- Sling Relay ------------------------------------------------------------------------------
+
+
+def _sr_grant(player_id: str, position: str, *, doubled: bool) -> ProductionGrant:
+    """Sling Relay PAX: 1 ship; an adjacent placement costs double."""
+    return ProductionGrant(
+        player_id=player_id, position=position, units=1, free=True, ships_only=True,
+        source="Sling Relay", mandatory=True,
+        cost_multiplier=2.0 if doubled else 1.0,
+    )
+
+
+def _sr_adjacent(state: GameState, player_id: str, position: str) -> list[str]:
+    """Adjacent systems that contain the player's units or a planet the player controls."""
+    grid = board_graph.bound_grid()
+    if grid is None:
+        return []
+    found: list[str] = []
+    for dest in sorted(board_graph.neighbors_for_player(state, grid, player_id, position)):
+        system = state.systems.get(dest)
+        if system is None:
+            continue
+        own_units = any(n > 0 for n in system.space_units.get(player_id, {}).values()) or any(
+            any(n > 0 for n in units.get(player_id, {}).values())
+            for units in system.planet_units.values()
+        )
+        own_planets = any(owner == player_id for owner in system.planet_owners.values())
+        if own_units or own_planets:
+            found.append(dest)
+    return found
+
+
+def _sr_options(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[dict[str, Any]]:
+    from src.core import production  # local: production imports the hooks package
+
+    options: list[dict[str, Any]] = []
+    for position in actions._dock_systems(state, player_id):  # noqa: SLF001
+        if production.producible_ships(state, registry, player_id, _sr_grant(
+            player_id, position, doubled=False
+        )):
+            options.append(oi.option(position, f"System {position} (your space dock)"))
+        for dest in _sr_adjacent(state, player_id, position):
+            if not production.producible_ships(state, registry, player_id, _sr_grant(
+                player_id, dest, doubled=True
+            )):
+                continue
+            options.append(
+                oi.option(
+                    f"{position}>{dest}",
+                    f"System {position} - place in adjacent system {dest} (cost doubled)",
+                    meta={"position": position, "adjacent": dest},
+                )
+            )
+    return [oi.choice("system", "System to produce the ship in", options)]
+
+
+@register_effect_inputs(f"technologies:{SLING_RELAY}", variant=PAX)
+def sling_relay_pax_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[dict[str, Any]]:
+    return _sr_options(state, registry, player_id)
+
+
+@register_effect(f"technologies:{SLING_RELAY}", variant=PAX)
+def sling_relay_pax(
+    state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+) -> None:
+    """Sling Relay PAX: exhaust to produce 1 ship at a dock, or in an adjacent system that has
+    your units or a planet you control (then the ship's cost is doubled)."""
+    from src.core import production  # local: production imports the hooks package
+
+    if not _ready(state, player_id, SLING_RELAY):
+        raise ValueError("Sling Relay is not ready.")
+    if state.production_grant is not None:
+        raise ValueError("Another production is still open - finish it first.")
+    raw = str(params.get("system") or "")
+    dock, _, dest = raw.partition(">")
+    if dock not in actions._dock_systems(state, player_id):  # noqa: SLF001
+        raise ValueError("Choose a system that contains one of your space docks.")
+    if dest and dest not in _sr_adjacent(state, player_id, dock):
+        raise ValueError(
+            "Choose an adjacent system that contains your units or a planet you control."
+        )
+    position = dest or dock
+    grant = _sr_grant(player_id, position, doubled=bool(dest))
+    if not production.producible_ships(state, registry, player_id, grant):
+        raise ValueError(
+            "Sling Relay: no ship can be produced there now (resources, trade goods, "
+            "reinforcements or blockade)."
+        )
+    exhaust.exhaust_technology(state, player_id, SLING_RELAY)
+    state.production_grant = grant
+
+
+# --- Integrated Economy -----------------------------------------------------------------------
+
+
+def _ie_systems(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[str]:
+    from src.core import production  # local: production imports the hooks package
+
+    return [
+        position
+        for position in sorted(state.systems)
+        if production.producers(state, registry, player_id, position)
+    ]
+
+
+@register_effect_inputs(f"technologies:{INTEGRATED}", variant=PAX)
+def integrated_economy_pax_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[dict[str, Any]]:
+    inputs = [
+        oi.choice(
+            "system", "System whose units use PRODUCTION",
+            [
+                oi.option(position, f"System {position}")
+                for position in _ie_systems(state, registry, player_id)
+            ],
+        )
+    ]
+    inputs += command_tokens.strategy_token_input(state, player_id)
+    if command_tokens.reinforcements(state, player_id) > 0:
+        inputs.append(
+            oi.choice(
+                "pool", "Pool for the command token gained in your home system",
+                [
+                    oi.option("tactical", "Tactic pool"),
+                    oi.option("fleet", "Fleet pool"),
+                    oi.option("strategic", "Strategy pool"),
+                ],
+            )
+        )
+    return inputs
+
+
+@register_effect(f"technologies:{INTEGRATED}", variant=PAX)
+def integrated_economy_pax(
+    state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+) -> None:
+    """Integrated Economy PAX ACTION: exhaust, spend 1 strategy token, use the PRODUCTION
+    abilities in 1 system; in the home system gain 1 command token.
+
+    The fresh-placement clause ("for every 2 structures place 1 produced unit in an adjacent
+    system") is not automated - it needs a placement field in the production window (partial).
+    """
+    from src.core.strategy_cards import common as strategy_common
+
+    if not _ready(state, player_id, INTEGRATED):
+        raise ValueError("Integrated Economy is not ready.")
+    if state.production_grant is not None:
+        raise ValueError("Another production is still open - finish it first.")
+    position = str(params.get("system") or "")
+    if position not in _ie_systems(state, registry, player_id):
+        raise ValueError("Choose a system where your units have PRODUCTION.")
+    command_tokens.spend_strategy_token(
+        state, player_id, source=params.get("token_source")
+    )
+    exhaust.exhaust_technology(state, player_id, INTEGRATED)
+    if board_graph.is_home_for_player(state, registry, player_id, position=position):
+        pool = str(params.get("pool") or "strategic")
+        if command_tokens.reinforcements(state, player_id) > 0:
+            command_tokens.gain_from_reinforcements(state, player_id, {pool: 1})
+    strategy_common.start_standalone_production(
+        state, player_id, position, source="Integrated Economy"
+    )
+
+
+rules_hooks.declare_partial(
+    f"technologies:{INTEGRATED}",
+    "'for every 2 of your structures place 1 produced unit in an adjacent system' needs a "
+    "placement field in the production window",
+    variant=PAX,
+)
+
+
+# --- Fleet Logistics --------------------------------------------------------------------------
+
+
+# First clause: identical to the official text - reuse the official hook.
+_same_clause(
+    POINT_TURN_ACTIONS, FLEET_LOGISTICS, HookKind.MODIFY, official.fleet_logistics_actions
+)
+
+
+def _fl_options(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[dict[str, Any]]:
+    """A ship in a system without the player's command token, and an adjacent system with ships."""
+    grid = board_graph.bound_grid()
+    if grid is None:
+        return []
+    options: list[dict[str, Any]] = []
+    for position in sorted(state.systems):
+        system = state.systems[position]
+        if player_id in system.command_tokens:
+            continue
+        for base_type, count in sorted(system.space_units.get(player_id, {}).items()):
+            if count <= 0 or not is_space_unit(base_type):
+                continue
+            cost = _fl_cost(state, registry, player_id, base_type)
+            if cost and not payment.can_pay(state, registry, player_id, "resources", cost):
+                continue
+            for dest in sorted(board_graph.neighbors_for_player(state, grid, player_id, position)):
+                if dest not in state.systems:
+                    continue
+                own_ships = state.systems[dest].space_units.get(player_id, {})
+                if not any(n > 0 for n in own_ships.values()):
+                    continue
+                options.append(
+                    oi.option(
+                        f"{position}|{base_type}|{dest}",
+                        f"{fleet_pool.unit_name(state, registry, player_id, base_type)} "
+                        f"{position} -> {dest} (spend {cost})",
+                        meta={"position": position, "baseType": base_type, "dest": dest,
+                              "cost": cost},
+                    )
+                )
+    return [oi.choice("move", "Ship to move", options)]
+
+
+def _fl_cost(
+    state: GameState, registry: StaticDataRegistry, player_id: str, base_type: str
+) -> int:
+    """Half the ship's printed cost, rounded up (resources to spend)."""
+    cost = int(fleet_pool.unit_cost(state, registry, player_id, base_type))
+    return (cost + 1) // 2
+
+
+@register_effect_inputs(f"technologies:{FLEET_LOGISTICS}", variant=PAX)
+def fleet_logistics_pax_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[dict[str, Any]]:
+    inputs = _fl_options(state, registry, player_id)
+    options = inputs[0].get("options", []) if inputs else []
+    if not options:
+        return inputs
+    most = max(int(option.get("meta", {}).get("cost", 0)) for option in options)
+    if most:
+        inputs += payment.payment_inputs(
+            state, registry, player_id, "resources", most,
+            hint="Spend half the ship's cost (rounded up); a bigger ship costs more.",
+        )
+    return inputs
+
+
+@register_effect(f"technologies:{FLEET_LOGISTICS}", variant=PAX)
+def fleet_logistics_pax(
+    state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+) -> None:
+    """Fleet Logistics PAX ACTION: exhaust and spend half a ship's cost (rounded up) to move that
+    ship from a system without your command token to an adjacent system with your ships."""
+    if not _ready(state, player_id, FLEET_LOGISTICS):
+        raise ValueError("Fleet Logistics is not ready.")
+    values = {
+        str(option["value"])
+        for field in _fl_options(state, registry, player_id)
+        for option in field.get("options", [])
+    }
+    raw = str(params.get("move") or "")
+    if raw not in values:
+        raise ValueError("Choose one of your ships and an adjacent system with your ships.")
+    position, _, rest = raw.partition("|")
+    base_type, _, dest = rest.partition("|")
+    cost = _fl_cost(state, registry, player_id, base_type)
+    exhaust.exhaust_technology(state, player_id, FLEET_LOGISTICS)
+    if cost:
+        payment.pay_cost(state, registry, player_id, params, "resources", cost)
+    direct_move.apply_moves(
+        state, registry, player_id, {dest: {position: {base_type: 1}}}, fighters_free=True
+    )
+
+
+# --- X-89 Bacterial Weapon --------------------------------------------------------------------
+
+
+def _x89_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    if not _ready(state, player_id, X89):
+        return False
+    if str(ctx.get("base_type") or "") not in _GROUND:
+        return False
+    if ctx.get("zone") in (None, "space"):
+        return False
+    if str(ctx.get("player") or "") == player_id:
+        return False
+    if int(ctx.get("count") or 0) <= 0:
+        return False
+    # "during a tactical action": the owner is the active player and the planet is in the
+    # active system.
+    return (
+        state.active_player_id == player_id
+        and state.tactical_step is not None
+        and state.active_system == ctx.get("position")
+    )
+
+
+@on_event(
+    GameEvent.UNIT_DESTROYED,
+    Moment.AFTER,
+    _src(X89),
+    optional=True,
+    condition=_x89_ready,
+    covers=f"technologies:{X89}",
+    label="X-89 Bacterial Weapon: destroy the remaining ground forces",
+    variant=PAX,
+)
+def x89_pax_destroy(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """X-89 PAX: after destroying an opponent's ground force on a planet during a tactical
+    action, exhaust to destroy that player's remaining ground forces on that planet."""
+    system = state.systems.get(str(ctx.get("position") or ""))
+    victim = str(ctx.get("player") or "")
+    planet = str(ctx.get("zone") or "")
+    if system is None:
+        return
+    exhaust.exhaust_technology(state, player_id, X89)
+    for base_type, count in sorted(system.planet_units.get(planet, {}).get(victim, {}).items()):
+        if base_type in _GROUND and count > 0:
+            unit_ops.remove_units(
+                state, system, planet, victim, base_type, count, unit_ops.UnitCause.DESTROYED
+            )
+
+
+rules_hooks.declare_partial(
+    f"technologies:{X89}",
+    "'when your ground forces would be destroyed, half (rounded up) are not destroyed' has no "
+    "destruction-prevention step for ground forces in the engine",
+    variant=PAX,
+)
+
+
+# --- Hyper Metabolism -------------------------------------------------------------------------
+
+
+def _hm_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    return (
+        ctx.get("player") == player_id
+        and _ready(state, player_id, HYPER)
+        and command_tokens.reinforcements(state, player_id) > 0
+    )
+
+
+def hyper_metabolism_pax_inputs(
+    state: GameState, _registry: StaticDataRegistry, player_id: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    return [
+        oi.choice(
+            "pool", "Pool for the command token",
+            [
+                oi.option("tactical", "Tactic pool"),
+                oi.option("fleet", "Fleet pool"),
+                oi.option("strategic", "Strategy pool"),
+            ],
+        )
+    ]
+
+
+@on_event(
+    GameEvent.TURN,
+    Moment.END,
+    _src(HYPER),
+    optional=True,
+    condition=_hm_ready,
+    covers=f"technologies:{HYPER}",
+    label="Hyper Metabolism: exhaust to gain 1 command token",
+    inputs=hyper_metabolism_pax_inputs,
+    variant=PAX,
+)
+def hyper_metabolism_pax(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> None:
+    """Hyper Metabolism PAX: at the end of your turn exhaust to gain 1 command token."""
+    pool = str(ctx.get("params", {}).get("pool") or "strategic")
+    exhaust.exhaust_technology(state, player_id, HYPER)
+    command_tokens.gain_from_reinforcements(state, player_id, {pool: 1})
+
+
+@register(
+    POINT_TECHNOLOGY_READY_COST, _src(HYPER), HookKind.MODIFY,
+    covers=f"technologies:{HYPER}", variant=PAX,
+)
+def hyper_metabolism_ready_cost(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> int:
+    """Hyper Metabolism PAX: during the action phase the card is readied only for 2 influence."""
+    player = state.players.get(player_id)
+    return (
+        2
+        if ctx.get("technology") == HYPER
+        and state.phase.name == "ACTION"
+        and player is not None
+        and HYPER in player.technologies
+        else 0
+    )
+
+
 # --- Space Dock II ----------------------------------------------------------------------------
 
 
@@ -851,4 +1575,29 @@ tech_effects.register_contexts(
 )
 tech_effects.register_contexts(
     "td", TechContexts(("turn", "combat"), exhausts=True), variant=PAX
+)
+tech_effects.register_contexts(
+    "sdn", TechContexts(("movement",), exhausts=True), variant=PAX
+)
+tech_effects.register_contexts(
+    "pa", TechContexts(("technology", "turn"), exhausts=True), variant=PAX
+)
+tech_effects.register_contexts(
+    "pi", TechContexts(("agenda", "turn"), exhausts=True), variant=PAX
+)
+tech_effects.register_contexts("dxa", TechContexts(("invasion",)), variant=PAX)
+tech_effects.register_contexts(
+    "sr", TechContexts(("production", "turn"), exhausts=True), variant=PAX
+)
+tech_effects.register_contexts(
+    "ie", TechContexts(("production", "turn"), exhausts=True), variant=PAX
+)
+tech_effects.register_contexts(
+    "fl", TechContexts(("turn", "movement"), exhausts=True), variant=PAX
+)
+tech_effects.register_contexts(
+    "x89c4", TechContexts(("invasion", "combat"), exhausts=True), variant=PAX
+)
+tech_effects.register_contexts(
+    "hm", TechContexts(("status", "turn"), exhausts=True), variant=PAX
 )

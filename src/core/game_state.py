@@ -1140,6 +1140,9 @@ class ProductionGrant(BaseModel):
     # "Produce 1 unit with the reduced cost of 1" (PAX Dirzuga Rophal, T-0117): the order's total
     # cost becomes this value and must still be paid (F_arborec 52, 54).
     cost_override: float | None = None
+    # Multiplier on the printed cost of every ordered unit ("the cost of that ship is doubled",
+    # PAX Sling Relay, T-0111). 1 = no change; the doubled total is still paid normally.
+    cost_multiplier: float = 1.0
     ships_only: bool = False
     # ``mandatory`` = karta nie może być użyta bez produkcji (Sling Relay) - ``skip_grant`` odmawia.
     mandatory: bool = False

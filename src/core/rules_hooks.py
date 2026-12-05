@@ -269,6 +269,10 @@ POINT_PRODUCTION_FREE_CARGO = "production.free_cargo"
 # PERMIT -> w płatnym badaniu z karty Technology wolno wyczerpać planetę ze specjalnością
 # zamiast płacić (kolor musi pasować); Specialist Compounds (RULES.md 62.3).
 POINT_TECHNOLOGY_SPECIALTY_PAYS = "technology.specialty_pays"
+# MODIFY -> influence the player must spend to ready a technology (ctx: ``technology``);
+# 0 = free. Read in ``exhaust.ready_technology``: PAX Hyper Metabolism cannot be readied by a
+# game effect during the action phase unless the owner pays 2 influence (R67 §67.8, T-0111).
+POINT_TECHNOLOGY_READY_COST = "technology.ready_cost"
 # PERMIT -> jednostki gracza ``ctx["victim"]`` w strefie ``ctx["zone"]`` (``space`` albo id
 # planety) systemu ``ctx["position"]`` nie mogą użyć SUSTAIN DAMAGE. Pytany KAŻDY inny gracz
 # (właściciel efektu); Fourth Moon, Moll Terminus (RULES.md 62.8).
