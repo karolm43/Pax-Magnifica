@@ -19,11 +19,24 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from src.core import active_effects, objectives, rules_hooks, unit_ops
+from src.core import (
+    active_effects,
+    agenda_tally,
+    objectives,
+    promissory_notes,
+    rules_hooks,
+    unit_ops,
+)
 from src.core.fleet_pool import unit_name
 from src.core.game_events import Duration, GameEvent, Moment
-from src.core.game_state import GameState, SystemState
-from src.core.hooks.action_card_inputs import Input, _option, _planet_label
+from src.core.game_state import ActiveEffect, GameState, SystemState
+from src.core.hooks.action_card_inputs import (
+    Input,
+    _choice,
+    _option,
+    _planet_label,
+    _player_label,
+)
 from src.core.offer_inputs import multi, unit_at
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import (
@@ -84,8 +97,13 @@ def on_outcome(
     condition: ConditionFn | None = None,
     label: str = "",
     moment: Moment = Moment.DURING,
+    variant: str | None = None,
 ) -> Callable[[HookFn], HookFn]:
-    """Hook efektu wyniku ``card`` (``outcome`` = filtr ``for``/``against``; brak = każdy wynik)."""
+    """Hook efektu wyniku ``card`` (``outcome`` = filtr ``for``/``against``; brak = każdy wynik).
+
+    ``variant`` = the fan source of a PAX registration (R67 §67.8 point 7); the official game
+    never sees it.
+    """
     where = {"agenda": card}
     if outcome is not None:
         where["outcome"] = outcome
@@ -100,6 +118,7 @@ def on_outcome(
         optional=optional,
         inputs=inputs,
         label=label or card,
+        variant=variant,
     )
 
 
@@ -272,3 +291,113 @@ def bound_registry() -> StaticDataRegistry:
     if registry is None:
         raise ValueError("Static data is not bound.")
     return registry  # type: ignore[no-any-return]
+
+
+# --- PAX tally decisions (R67 67.7 / T-0122) ---------------------------------------------------
+# The speaker answers "who cast the most votes" ties before an Absol agenda effect runs
+# (``core.agenda_phase._conclude`` -> ``core.agenda_tally.ask_top_voter``), and the giver of a
+# promissory note picks it for each receiver in vote order. Both are ordinary mandatory offers,
+# so the bot answers them through the same path as a person.
+
+_TOP_VOTER_RULE = rules_hooks.declare_rule_source("agenda_top_voter")
+_GIVE_NOTES_SOURCE = HookSource(SOURCE_EFFECT, agenda_tally.GIVE_NOTES_KEY)
+
+
+def _top_voter_inputs(
+    state: GameState, registry: StaticDataRegistry, _player_id: str, ctx: Mapping[str, Any]
+) -> list[Input]:
+    inputs: list[Input] = []
+    for index, question in enumerate(ctx.get("questions") or []):
+        leaders = [str(p) for p in question.get("leaders") or [] if str(p) in state.players]
+        options = [_option(p, _player_label(state, registry, p)) for p in leaders]
+        if options:
+            inputs.append(
+                _choice(
+                    f"top{index}",
+                    str(question.get("label") or "Who cast the most votes?"),
+                    options,
+                )
+            )
+    return inputs
+
+
+def _top_voter_speaker(_state: GameState, _owner: str, ctx: Mapping[str, Any]) -> str:
+    return str(ctx.get("speaker") or "")
+
+
+@on_event(
+    GameEvent.FACTION_ABILITY_USED,
+    Moment.AFTER,
+    _TOP_VOTER_RULE,
+    where={"ability": agenda_tally.TOP_VOTER_ABILITY},
+    condition=lambda _s, p, c: p == c.get("speaker"),
+    decide=True,
+    decider=_top_voter_speaker,
+    inputs=_top_voter_inputs,
+    label="Speaker: who cast the most votes",
+)
+def _top_voter_choice(state: GameState, _player_id: str, ctx: Mapping[str, Any]) -> None:
+    agenda = state.agenda
+    if agenda is None:
+        return
+    params = ctx.get("params") or {}
+    for index, question in enumerate(ctx.get("questions") or []):
+        chosen = params.get(f"top{index}")
+        if not isinstance(chosen, str) or chosen not in state.players:
+            continue
+        ranked = agenda_tally.voters_ranked(
+            state, str(question.get("outcome") or ""), question.get("exclude") or []
+        )
+        agenda.top_voter_order[str(question["key"])] = [
+            chosen,
+            *(pid for pid in ranked if pid != chosen),
+        ]
+
+
+def _note_queue(state: GameState, player_id: str) -> ActiveEffect | None:
+    effects = active_effects.effects_for(state, player_id, agenda_tally.GIVE_NOTES_KEY)
+    return effects[0] if effects else None
+
+
+def _note_queue_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str, _ctx: Mapping[str, Any]
+) -> list[Input]:
+    effect = _note_queue(state, player_id)
+    if effect is None:
+        return []
+    queue = [str(p) for p in effect.data.get("queue") or []]
+    if not queue:
+        return []
+    return agenda_tally.note_choice(state, registry, player_id, queue[0])
+
+
+@on_event(
+    GameEvent.FACTION_ABILITY_USED,
+    Moment.AFTER,
+    _GIVE_NOTES_SOURCE,
+    where={"ability": agenda_tally.GIVE_NOTE_ABILITY},
+    condition=lambda _s, p, c: p == c.get("giver"),
+    decide=True,
+    inputs=_note_queue_inputs,
+    label="Give a promissory note",
+)
+def _give_note(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    effect = _note_queue(state, player_id)
+    if effect is None:
+        return
+    queue = [str(p) for p in effect.data.get("queue") or []]
+    if not queue:
+        return
+    receiver = queue[0]
+    note = str((ctx.get("params") or {}).get("note") or "")
+    if not note:
+        return
+    promissory_notes.transfer(state, player_id, receiver, note)
+    rest = queue[1:]
+    while rest and not promissory_notes.giveable(state, player_id, rest[0]):
+        rest.pop(0)
+    if not rest:
+        active_effects.remove_effect(state, effect.id)
+        return
+    effect.data["queue"] = rest
+    # The remaining offers were created with the queue; they read its head when answered.

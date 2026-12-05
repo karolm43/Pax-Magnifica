@@ -101,6 +101,8 @@ _SETATTR_ALLOWED = frozenset(
         "core/visibility.py",
         "core/strategy_cards/imperial.py",
         "core/strategy_cards/warfare.py",
+        # Adopts the state returned by the pure ``objectives.score_public`` (Incentive Program).
+        "core/hooks/agendas_pax.py",
     }
 )
 

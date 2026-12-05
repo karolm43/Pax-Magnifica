@@ -356,6 +356,10 @@ class AgendaPhaseState(BaseModel):
     # R_agenda_phase notes/8-9: successful riders still to resolve (speaker order). A player with
     # 2+ of them picks the order one at a time (``agenda_riders.options`` / ``choose_rider``).
     pending_riders: list[PendingRider] = Field(default_factory=list)
+    # PAX "the player who cast the most votes" (R67 67.7, ``core.agenda_tally``): the speaker's
+    # order of tied voters per (outcome, excluded players) question. Only ties are stored; vote
+    # counts always decide first, and the voting order breaks ties the speaker has not ordered.
+    top_voter_order: dict[str, list[str]] = Field(default_factory=dict)
     # Miscount Disclosed: prawo, nad którym głosuje się ponownie po „dalej” mówcy.
     revote_law: str | None = None
     # Agenda, przy której ktoś już zagrał kartę w oknie „after an agenda is revealed” (ridery,

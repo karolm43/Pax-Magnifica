@@ -27,6 +27,7 @@ from typing import Any
 from src.core import (
     active_effects,
     agenda_riders,
+    agenda_tally,
     card_draw,
     chronicle_log,
     economy,
@@ -560,10 +561,15 @@ def _conclude(
     """Wynik ustalony: pauza na reakcje (``COUNTED``) przed rozstrzygnięciem wyniku."""
     assert state.agenda is not None
     agenda = state.agenda
-    if agenda.step is AgendaStep.COUNTED or _count_reaction_held(state, registry):
-        agenda.tied = []
-        agenda.pending_outcome = outcome
-        agenda.pending_by_speaker = by_speaker
+    agenda.tied = []
+    agenda.pending_outcome = outcome
+    agenda.pending_by_speaker = by_speaker
+    # PAX (R67 67.7): a tie for "the player who cast the most votes" is decided by the speaker,
+    # before the outcome effect runs. The question is asked only for a card that declares it.
+    asked = agenda_tally.ask_top_voter(
+        state, registry, effective_card(agenda), agenda_speaker(state)
+    )
+    if agenda.step is AgendaStep.COUNTED or asked or _count_reaction_held(state, registry):
         agenda.step = AgendaStep.COUNTED
         state.active_player_id = agenda_speaker(state) or state.active_player_id
         return state
@@ -806,6 +812,10 @@ def confirm_outcome(state: GameState, registry: StaticDataRegistry, player_id: s
     """
     agenda = _require_agenda(state, AgendaStep.COUNTED)
     _require_speaker(state, player_id)
+    if agenda_tally.top_voter_pending(state):
+        raise ValueError(
+            "The speaker must decide who cast the most votes for the outcome first."
+        )
     if agenda.pending_outcome is None:
         raise ValueError("There is no outcome waiting to be resolved.")
     work = state.clone()
@@ -862,6 +872,7 @@ def _clear_round_of_voting(work: GameState) -> None:
     agenda.pending_outcome = None
     agenda.pending_by_speaker = False
     agenda.pending_riders = []
+    agenda.top_voter_order = {}
     agenda.covert_card = None
     agenda.resolving = None
     if is_executive(work):

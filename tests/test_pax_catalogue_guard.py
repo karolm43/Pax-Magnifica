@@ -383,6 +383,11 @@ def _agenda_branches_serve(registry: StaticDataRegistry, key: str) -> bool:
     return False
 
 
+def _agenda_tally_serve(_registry: StaticDataRegistry, _key: str) -> bool:
+    """``agenda_tally`` declares "most votes" reads only for PAX versions: no official entry."""
+    return False
+
+
 def _dmz_state() -> GameState:
     state = GameState(
         players={"p1": PlayerState(player_id="p1", color="red")},
@@ -565,6 +570,11 @@ GATED_REGISTRIES: tuple[GatedRegistry, ...] = (
         "agenda_phase.branches",
         ("src/core/agenda_phase.py",),
         _agenda_branches_serve,
+    ),
+    GatedRegistry(
+        "agenda_tally.declarations",
+        ("src/core/agenda_tally.py",),
+        _agenda_tally_serve,
     ),
     GatedRegistry(
         "exploration.handlers",

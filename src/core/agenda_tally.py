@@ -1,0 +1,318 @@
+"""PAX agenda mechanics shared by the Absol agendas (R67 §67.8, T-0122).
+
+Three rules the official agenda phase never needed:
+
+- **M1 top voter** - "the player who cast the most votes for <outcome>" (and "the other
+  player who cast the most votes", i.e. the same question minus the elected player). A tie is
+  decided by the **speaker** (R67 67.7, user decision 2026-12-05); nobody voting for an
+  outcome means there is no top voter. The questions are declared by the card that reads them
+  (``declare_top_voter``), so an official game is never asked anything and a card that does not
+  use the count stays quiet. The speaker's order is stored per outcome in
+  ``AgendaPhaseState.top_voter_order``; the tally itself stays ``agenda_phase.totals``.
+- **M5 notes in vote order** - give one promissory note from the giver's hand to each receiver
+  in a fixed order, the giver choosing the note for each receiver ("if able": a receiver with
+  no note to get, or an empty hand, is skipped). The transfer goes through the central
+  ``promissory_notes.transfer``; the choice is an ordinary mandatory offer, so the bot sees it.
+- **vote order** - the voters of one outcome from most to least votes, ties in voting order
+  (the card text only orders "most to least"; R67 67.7 settles ties for "the most votes" by the
+  speaker, which the declared queries ask for).
+
+The module is pure bookkeeping: mutations go through ``active_effects``,
+``promissory_notes`` and ``triggers`` (the ONE place each of those lives).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from src.core import active_effects, objectives, promissory_notes, triggers, variants
+from src.core.game_events import Duration, GameEvent, Moment
+from src.core.game_state import GameState
+
+# Outcome selector of a query that asks for the player elected by this agenda.
+ELECTED = "elected"
+# Event ability / effect key of the speaker's tie decision and of the note queue.
+TOP_VOTER_ABILITY = "agendas:top_voter"
+GIVE_NOTE_ABILITY = "agendas:give_note"
+GIVE_NOTES_KEY = "agendas:give_notes"
+
+
+@dataclass(frozen=True)
+class TopVoterQuery:
+    """One "most votes" read of a card: which outcome, and whether the elected player is out.
+
+    ``applies`` narrows the query to the case the card actually uses (e.g. Swords to Plowshares
+    reads "For" only for a For outcome); without it the query counts for every outcome.
+    """
+
+    outcome: str
+    exclude_elected: bool = False
+    applies: Callable[[GameState, str], bool] | None = None
+
+
+# (variant, card id) -> queries. Variant-gated declarations never fire in an official game.
+_QUERIES: dict[tuple[str | None, str], tuple[TopVoterQuery, ...]] = {}
+
+
+def declare_top_voter(
+    card: str,
+    queries: Iterable[TopVoterQuery],
+    *,
+    variant: str | None = None,
+) -> None:
+    """Declare the "most votes" reads of ``card`` (register next to its PAX hooks)."""
+    _QUERIES[(variant, card)] = tuple(queries)
+
+
+def declared_queries(card: str | None, registry: Any = None) -> tuple[TopVoterQuery, ...]:
+    """Queries in play for the card being resolved (only the version the registry put in play).
+
+    ``registry=None`` (pure tests without a bound registry) reads the official declaration.
+    """
+    if card is None:
+        return ()
+    if registry is None:
+        return _QUERIES.get((None, card), ())
+    for (variant, entry), queries in _QUERIES.items():
+        key = f"agendas:{card}"
+        if entry == card and variants.entry_active(registry, key, variant):
+            return queries
+    return ()
+
+
+def _counts(state: GameState) -> dict[str, int]:
+    agenda = state.agenda
+    if agenda is None:
+        return {}
+    return {pid: vote.votes for pid, vote in agenda.votes.items()}
+
+
+def query_key(outcome: str, exclude: Iterable[str] = ()) -> str:
+    """Storage key of the speaker's order for one (outcome, excluded players) question."""
+    excluded = sorted(set(exclude))
+    return outcome if not excluded else f"{outcome}|{','.join(excluded)}"
+
+
+def voters_ranked(
+    state: GameState, outcome: str, exclude: Iterable[str] = ()
+) -> list[str]:
+    """Voters for ``outcome`` from most to least votes; ties in the speaker/voting order.
+
+    The speaker's order (``agenda.top_voter_order``) only breaks ties - the vote counts always
+    win. Players in ``exclude`` are dropped (the "other" half of "the other top voter").
+    """
+    agenda = state.agenda
+    if agenda is None:
+        return []
+    excluded = set(exclude)
+    order_index = {pid: i for i, pid in enumerate(agenda.vote_order)}
+    stored = agenda.top_voter_order.get(query_key(outcome, excluded), [])
+    stored_index = {pid: i for i, pid in enumerate(stored)}
+    voters = [
+        pid
+        for pid, vote in agenda.votes.items()
+        if vote.outcome == outcome and pid not in excluded
+    ]
+    return sorted(
+        voters,
+        key=lambda pid: (
+            -agenda.votes[pid].votes,
+            stored_index.get(pid, len(stored_index) + order_index.get(pid, 0)),
+        ),
+    )
+
+
+def top_voter(
+    state: GameState, outcome: str, exclude: Iterable[str] = ()
+) -> str | None:
+    """The player who cast the most votes for ``outcome`` (``None`` when nobody voted)."""
+    ranked = voters_ranked(state, outcome, exclude)
+    return ranked[0] if ranked else None
+
+
+def other_top_voter(state: GameState, outcome: str) -> str | None:
+    """The top voter other than the elected player (the elected player may vote for themselves)."""
+    return top_voter(state, outcome, exclude=(outcome,))
+
+
+def elected_exclusion(state: GameState, outcome: str) -> tuple[str, ...]:
+    """Players excluded by "the OTHER player who cast the most votes".
+
+    For an elected player that is the player; for an elected planet it is the planet's owner
+    (the card reads "other" against the player the outcome rewards).
+    """
+    if outcome in state.players:
+        return (outcome,)
+    owner = objectives.planet_owners(state).get(outcome)
+    return (owner,) if owner in state.players else ()
+
+
+def other_top_voter_for(state: GameState, outcome: str) -> str | None:
+    """``top_voter`` minus the elected player / the elected planet's owner."""
+    return top_voter(state, outcome, exclude=elected_exclusion(state, outcome))
+
+
+def voters_by_votes(state: GameState, outcome: str, exclude: Iterable[str] = ()) -> list[str]:
+    """Alias of :func:`voters_ranked` for the "in order of most to least votes" wording."""
+    return voters_ranked(state, outcome, exclude)
+
+
+def _target_outcome(state: GameState, outcome: str, selected: str) -> str | None:
+    """Resolve the query selector: ``ELECTED`` means the outcome being resolved."""
+    if outcome != ELECTED:
+        return outcome
+    return selected if selected in state.players else None
+
+
+def tie_questions(
+    state: GameState, card: str | None, registry: Any, outcome: str
+) -> list[dict[str, Any]]:
+    """The speaker's tie decisions the card needs before its effect runs.
+
+    One question per declared query whose top (after the query's exclusion) is shared by two or
+    more voters. The speaker's earlier answer for the same question stands while it is still one
+    of the tied players.
+    """
+    agenda = state.agenda
+    if agenda is None:
+        return []
+    questions: list[dict[str, Any]] = []
+    counts = _counts(state)
+    for query in declared_queries(card, registry):
+        if query.applies is not None and not query.applies(state, outcome):
+            continue
+        target = _target_outcome(state, query.outcome, outcome)
+        if target is None:
+            continue
+        exclude = elected_exclusion(state, target) if query.exclude_elected else ()
+        ranked = voters_ranked(state, target, exclude)
+        if not ranked:
+            continue
+        best = counts.get(ranked[0], 0)
+        leaders = [pid for pid in ranked if counts.get(pid, 0) == best]
+        if len(leaders) < 2:
+            continue
+        key = query_key(target, exclude)
+        stored = agenda.top_voter_order.get(key) or []
+        chosen: str | None = stored[0] if stored else None
+        if chosen in leaders:
+            continue  # the speaker already settled this tie
+        if len(questions) and any(q["key"] == key for q in questions):
+            continue
+        questions.append(
+            {
+                "key": key,
+                "outcome": target,
+                "exclude": list(exclude),
+                "leaders": leaders,
+                "votes": best,
+                "label": (
+                    "Speaker: who cast the most votes for "
+                    + (
+                        "the elected player"
+                        if query.outcome == ELECTED and target in state.players
+                        else "the elected planet"
+                        if query.outcome == ELECTED
+                        else target
+                    )
+                    + f" ({best} vote{'s' if best != 1 else ''} each)?"
+                ),
+            }
+        )
+    return questions
+
+
+def ask_top_voter(
+    state: GameState, registry: Any, card: str | None, speaker: str | None
+) -> bool:
+    """Fire the speaker's tie decision for ``card`` (MUTATES); ``True`` = a decision is pending."""
+    if speaker is None or state.agenda is None:
+        return False
+    questions = tie_questions(state, card, registry, state.agenda.pending_outcome or "")
+    if not questions:
+        return False
+    triggers.fire(
+        state,
+        GameEvent.FACTION_ABILITY_USED,
+        Moment.AFTER,
+        subject=speaker,
+        ctx={
+            "ability": TOP_VOTER_ABILITY,
+            "speaker": speaker,
+            "card": card or "",
+            "questions": questions,
+        },
+    )
+    return True
+
+
+def top_voter_pending(state: GameState) -> bool:
+    """Is the speaker's "most votes" decision still open?"""
+    return any(
+        isinstance(offer.ctx, Mapping) and offer.ctx.get("ability") == TOP_VOTER_ABILITY
+        for offer in state.pending_offers
+    )
+
+
+# --- M5: promissory notes in vote order --------------------------------------------------------
+
+
+def note_choice(state: GameState, registry: Any, giver: str, receiver: str) -> list[dict[str, Any]]:
+    """Form input "Promissory note to give": the notes ``receiver`` may get (``[]`` = none)."""
+    from src.core import offer_inputs as oi
+    from src.core import promissory_play
+
+    hand = promissory_notes.giveable(state, giver, receiver)
+    options = []
+    for note in hand:
+        try:
+            name = promissory_play.note_text(state, registry, note)[0]
+        except ValueError:  # pragma: no cover - data always names a note in a hand
+            name = note
+        options.append(oi.option(note, name))
+    if not options:
+        return []
+    return [oi.choice("note", "Promissory note to give", options)]
+
+
+def queue_notes(
+    state: GameState, card: str, giver: str, receivers: Iterable[str]
+) -> None:
+    """Give one note from ``giver`` to each receiver, in the given (vote) order, "if able".
+
+    The giver picks every note through a mandatory offer (MUTATES ``state``). All offers are
+    created at once so the giver can answer them in any order: each answer takes the receiver at
+    the head of the queue, which keeps the card's order. A receiver with no note to get, or an
+    empty hand, is skipped. The queue is an active effect so the offers can be answered after
+    the outcome effect returns.
+    """
+    if state.agenda is None or giver not in state.players:
+        return
+    queue = [pid for pid in receivers if pid in state.players and pid != giver]
+    remaining = set(state.players[giver].private.promissory_notes)
+    schedule: list[str] = []
+    for receiver in queue:
+        options = [n for n in promissory_notes.giveable(state, giver, receiver) if n in remaining]
+        if not options:
+            continue
+        schedule.append(receiver)
+        remaining.discard(options[0])
+    if not schedule:
+        return
+    effect = active_effects.add_effect(
+        state,
+        GIVE_NOTES_KEY,
+        Duration.PHASE,
+        owner=giver,
+        data={"card": card, "giver": giver, "queue": schedule},
+    )
+    for _receiver in schedule:
+        triggers.fire(
+            state,
+            GameEvent.FACTION_ABILITY_USED,
+            Moment.AFTER,
+            subject=giver,
+            ctx={"ability": GIVE_NOTE_ABILITY, "giver": giver, "card": card, "effect": effect.id},
+        )

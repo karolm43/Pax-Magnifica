@@ -1,0 +1,759 @@
+"""PAX (Absol) agenda batch 0 (T-0122): the ten cards, each through the real agenda path.
+
+One ``PaxCardCase`` per card (R67 Â§67.8 point 6): the same setup, vote and resolution run once in
+an official game and once in a PAX game; the case asserts the official result, the Absol result
+and that the two differ. The shared mechanics (top voter, notes in vote order, strategy card by
+initiative) live in ``tests/test_agenda_tally.py``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from src.core import (
+    agenda_phase,
+    command_tokens,
+    economy,
+    offer_inputs,
+    rules_hooks,
+    technology,
+    triggers,
+    unit_ops,
+    variants,
+)
+from src.core.game_state import AgendaPhaseState, GameState, Phase, PlayerState, SystemState
+from src.core.registry import StaticDataRegistry
+from src.core.unit_ops import UnitCause
+from tests.pax_kit import PaxCardCase, PaxRun, run_pax_case
+
+LAW = "revolution"
+
+
+# --- Scenario helpers -------------------------------------------------------------------------
+
+
+def _planet_by_influence(registry: StaticDataRegistry, want: int, used: set[str]) -> str:
+    from src.core.planet_stats import influence_of
+
+    empty = GameState()
+    for pid in sorted(registry.planets):
+        if pid not in used and influence_of(empty, registry, pid) == want:
+            used.add(pid)
+            return pid
+    raise AssertionError(f"no free planet with influence {want}")
+
+
+def _three_planets(registry: StaticDataRegistry) -> dict[str, str]:
+    """p1 has the strongest planet, p2 middle, p3 weakest - no vote tie by accident."""
+    used: set[str] = set()
+    return {
+        "p1": _planet_by_influence(registry, 3, used),
+        "p2": _planet_by_influence(registry, 2, used),
+        "p3": _planet_by_influence(registry, 1, used),
+    }
+
+
+def _by_planet(by_player: dict[str, str]) -> dict[str, str]:
+    """``{player: planet}`` -> ``{planet: player}`` (the state keeps owners by planet)."""
+    return {planet: pid for pid, planet in by_player.items()}
+
+
+def _agenda_state(
+    registry: StaticDataRegistry,
+    *,
+    card: str,
+    owners: dict[str, str],
+) -> GameState:
+    """Three players (p1, p2, p3), speaker p2, and one system holding ``owners``."""
+    state = GameState(
+        phase=Phase.AGENDA,
+        round_number=3,
+        seating_order=["p1", "p2", "p3"],
+        speaker_id="p2",
+        active_player_id="p2",
+        custodians_removed=True,
+        players={p: PlayerState(player_id=p, color=p) for p in ("p1", "p2", "p3")},
+        agenda=AgendaPhaseState(),
+    )
+    state.decks.agenda_deck = [card, LAW]
+    state.decks.agenda_deck_seeded = True
+    state.decks.content_set = (
+        "pax-1.0" if registry.content_set == variants.PAX else "official"
+    )
+    state.systems["101"] = SystemState(position="101", system_id="1", planet_owners=dict(owners))
+    return state
+
+
+def _planet_of(state: GameState, pid: str) -> str:
+    owners = state.systems["101"].planet_owners
+    return next(p for p, o in owners.items() if o == pid)
+
+
+def _elect_p1_votes(state: GameState) -> list[tuple[str, str, list[str]]]:
+    """Vote order p3, p1, p2: p1 is elected with the most votes (p2 second, p3 third)."""
+    return [
+        ("p3", "p1", [_planet_of(state, "p3")]),
+        ("p1", "p1", [_planet_of(state, "p1")]),
+        ("p2", "p2", [_planet_of(state, "p2")]),
+    ]
+
+
+def _all_for_p1_votes(state: GameState) -> list[tuple[str, str, list[str]]]:
+    """Everyone votes for p1: p1 (3) is the top voter, p2 (2) the other top voter, p3 (1)."""
+    return [
+        ("p3", "p1", [_planet_of(state, "p3")]),
+        ("p1", "p1", [_planet_of(state, "p1")]),
+        ("p2", "p1", [_planet_of(state, "p2")]),
+    ]
+
+
+def _for_votes(state: GameState) -> list[tuple[str, str, list[str]]]:
+    """p1 (3 votes) and p3 (1) vote For, p2 (2) Against - For wins with p1 as the top voter."""
+    return [
+        ("p3", "for", [_planet_of(state, "p3")]),
+        ("p1", "for", [_planet_of(state, "p1")]),
+        ("p2", "against", [_planet_of(state, "p2")]),
+    ]
+
+
+def _against_votes(state: GameState) -> list[tuple[str, str, list[str]]]:
+    """p1 (3) votes For, p2 (2) and p3 (1) Against - Against wins with p2 as the top voter."""
+    return [
+        ("p3", "against", [_planet_of(state, "p3")]),
+        ("p1", "for", [_planet_of(state, "p1")]),
+        ("p2", "against", [_planet_of(state, "p2")]),
+    ]
+
+
+Answers = Callable[[GameState, StaticDataRegistry], GameState]
+
+
+def _resolve(
+    votes: Callable[[GameState], list[tuple[str, str, list[str]]]],
+    answers: Answers | None = None,
+) -> Callable[[Any], GameState]:
+    """Act: reveal, cast the given votes, confirm the outcome, answer card decisions."""
+
+    def act(game: Any) -> GameState:
+        registry = game.registry
+        state = agenda_phase.reveal_agenda(game.state, registry, "p2")
+        for pid, outcome, planets in votes(state):
+            state = agenda_phase.cast_vote(state, registry, pid, outcome, planets)
+        state = agenda_phase.confirm_outcome(state, registry, "p2")
+        if answers is not None:
+            state = answers(state, registry)
+        return state
+
+    return act
+
+
+def _answer(state: GameState, registry: StaticDataRegistry, params: dict[str, Any]) -> GameState:
+    """Answers the first pending offer with ``params`` (one step of a multi-step card)."""
+    offer = state.pending_offers[0]
+    return triggers.accept_offer(state, offer.player_id, offer.id, params)
+
+
+def _answer_all_single(state: GameState, registry: StaticDataRegistry) -> GameState:
+    """Answers every pending offer with its first legal option (test shortcut, not the bot)."""
+    for _ in range(10):
+        if not state.pending_offers:
+            return state
+        offer = state.pending_offers[0]
+        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        inputs = (
+            hook.inputs(state, registry, offer.player_id, offer.ctx)
+            if hook is not None and hook.inputs is not None
+            else []
+        )
+        state = triggers.accept_offer(
+            state, offer.player_id, offer.id, offer_inputs.single_params(inputs)
+        )
+    return state
+
+
+def _case(
+    component_key: str,
+    *,
+    setup: Callable[[GameState, StaticDataRegistry], GameState],
+    act: Callable[[Any], GameState],
+    expect_official: Callable[[PaxRun], None],
+    expect_pax: Callable[[PaxRun], None],
+    outcome: Callable[[PaxRun], Any],
+    partial: bool = False,
+) -> PaxCardCase:
+    return PaxCardCase(
+        component_key=component_key,
+        setup=setup,
+        act=act,
+        expect_official=expect_official,
+        expect_pax=expect_pax,
+        outcome=outcome,
+        label="agenda:confirm",
+        mechanisms=("windows-offers",),
+        partial=partial,
+    )
+
+
+# --- Archived Secret ---------------------------------------------------------------------------
+
+
+def _setup_secret(state: GameState, registry: StaticDataRegistry) -> GameState:
+    out = _agenda_state(registry, card="secret", owners=_by_planet(_three_planets(registry)))
+    out.decks.secret_objective_deck = [
+        "form_a_bond", "make_an_example", "amass_wealth", "diversify",
+    ]
+    out.players["p1"].private.promissory_notes = ["grn_an"]
+    return out
+
+
+def test_archived_secret(registry: StaticDataRegistry, pax_registry: StaticDataRegistry) -> None:
+    """Absol: 2 secret objectives and 1 note to the other top voter; official: 1 objective."""
+
+    def expect_official(run: PaxRun) -> None:
+        assert len(run.after.players["p1"].private.secret_objectives) == 1
+        assert run.after.players["p3"].private.promissory_notes == []
+
+    def expect_pax(run: PaxRun) -> None:
+        assert len(run.after.players["p1"].private.secret_objectives) == 2
+        # p1 (the elected player and top voter) gives its only note to the other top voter (p3).
+        assert run.after.players["p1"].private.promissory_notes == []
+        assert run.after.players["p3"].private.promissory_notes == ["grn_an"]
+
+    run_pax_case(
+        _case(
+            "agendas:secret",
+            setup=_setup_secret,
+            act=_resolve(_elect_p1_votes, _answer_all_single),
+            expect_official=expect_official,
+            expect_pax=expect_pax,
+            outcome=lambda run: len(run.after.players["p1"].private.secret_objectives),
+        ),
+        official=registry,
+        pax=pax_registry,
+    )
+
+
+# --- Armed Forces Standardization --------------------------------------------------------------
+
+
+def _setup_standardization(state: GameState, registry: StaticDataRegistry) -> GameState:
+    out = _agenda_state(
+        registry, card="standardization", owners=_by_planet(_three_planets(registry))
+    )
+    out.players["p3"].private.promissory_notes = ["grn_an"]
+    for pid in ("p1", "p2", "p3"):
+        out.players[pid].cc_reinf = 12
+    return out
+
+
+def test_armed_forces_standardization(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """Absol adds the other top voter's note on top of the official 3/3/2 setting."""
+
+    def pools(run: PaxRun) -> tuple[int, ...]:
+        return tuple(
+            command_tokens.pool_count(run.after, "p1", pool)
+            for pool in ("tactical", "fleet", "strategic")
+        )
+
+    def expect_official(run: PaxRun) -> None:
+        assert pools(run) == (3, 3, 2)
+        assert run.after.players["p1"].private.promissory_notes == []
+
+    def expect_pax(run: PaxRun) -> None:
+        assert pools(run) == (3, 3, 2)
+        # The other top voter for p1 (p3) gives the note.
+        assert run.after.players["p1"].private.promissory_notes == ["grn_an"]
+        assert run.after.players["p3"].private.promissory_notes == []
+
+    run_pax_case(
+        _case(
+            "agendas:standardization",
+            setup=_setup_standardization,
+            act=_resolve(_elect_p1_votes, _answer_all_single),
+            expect_official=expect_official,
+            expect_pax=expect_pax,
+            outcome=lambda run: len(run.after.players["p1"].private.promissory_notes),
+        ),
+        official=registry,
+        pax=pax_registry,
+    )
+
+
+# --- Compensated Disarmament -------------------------------------------------------------------
+
+
+def _setup_disarmament(state: GameState, registry: StaticDataRegistry) -> GameState:
+    planets = _three_planets(registry)
+    out = _agenda_state(registry, card="disarmament", owners=_by_planet(planets))
+    system = out.systems["101"]
+    target = planets["p1"]
+    unit_ops.place_units(out, system, target, "p1", "infantry", 2, UnitCause.PLACED)
+    unit_ops.place_units(out, system, target, "p1", "mech", 1, UnitCause.PLACED)
+    unit_ops.place_units(out, system, target, "p2", "infantry", 1, UnitCause.PLACED)
+    out.players["p2"].private.promissory_notes = ["grn_an"]
+    return out
+
+
+def _elect_planet_votes(state: GameState) -> list[tuple[str, str, list[str]]]:
+    target = _planet_of(state, "p1")
+    return [
+        ("p3", target, [_planet_of(state, "p3")]),
+        ("p1", target, [_planet_of(state, "p1")]),
+        ("p2", target, [_planet_of(state, "p2")]),
+    ]
+
+
+def test_compensated_disarmament(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """Absol pays 2 TG per mech (official 1 per ground force) and adds the other voter's note."""
+
+    def ground_forces(run: PaxRun) -> int:
+        system = run.after.systems["101"]
+        target = _planet_of(run.after, "p1")
+        return sum(
+            count
+            for by_player in system.planet_units.get(target, {}).values()
+            for count in by_player.values()
+        )
+
+    def expect_official(run: PaxRun) -> None:
+        assert ground_forces(run) == 0
+        assert run.after.players["p1"].trade_goods == 4  # 4 ground forces, 1 TG each
+        assert run.after.players["p1"].private.promissory_notes == []
+
+    def expect_pax(run: PaxRun) -> None:
+        assert ground_forces(run) == 0
+        assert run.after.players["p1"].trade_goods == 5  # 3 infantry + 2 for the mech
+        assert run.after.players["p1"].private.promissory_notes == ["grn_an"]
+
+    run_pax_case(
+        _case(
+            "agendas:disarmament",
+            setup=_setup_disarmament,
+            act=_resolve(_elect_planet_votes),
+            expect_official=expect_official,
+            expect_pax=expect_pax,
+            outcome=lambda run: run.after.players["p1"].trade_goods,
+        ),
+        official=registry,
+        pax=pax_registry,
+    )
+
+
+# --- Swords to Plowshares ----------------------------------------------------------------------
+
+
+def _setup_plowshares(state: GameState, registry: StaticDataRegistry) -> GameState:
+    planets = _three_planets(registry)
+    out = _agenda_state(registry, card="plowshares", owners=_by_planet(planets))
+    system = out.systems["101"]
+    for pid, count in (("p1", 3), ("p2", 2), ("p3", 1)):
+        unit_ops.place_units(out, system, planets[pid], pid, "infantry", count, UnitCause.PLACED)
+    return out
+
+
+def test_swords_to_plowshares(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """Absol rounds the removed infantry DOWN (official rounds up) and pays 1 TG per removal."""
+
+    def infantry(run: PaxRun) -> int:
+        system = run.after.systems["101"]
+        return sum(
+            system.planet_units.get(_planet_of(run.after, pid), {})
+            .get(pid, {})
+            .get("infantry", 0)
+            for pid in ("p1", "p2", "p3")
+        )
+
+    def expect_official(run: PaxRun) -> None:
+        # ceil: p1 loses 2, p2 loses 1, p3 loses 1 -> 2 infantry left in all.
+        assert infantry(run) == 2
+        assert run.after.players["p1"].trade_goods == 2
+
+    def expect_pax(run: PaxRun) -> None:
+        # floor: p1 loses 1, p2 loses 1, p3 loses 0 -> 4 infantry left in all.
+        assert infantry(run) == 4
+        assert run.after.players["p1"].trade_goods == 1
+
+    run_pax_case(
+        _case(
+            "agendas:plowshares",
+            setup=_setup_plowshares,
+            act=_resolve(_for_votes),
+            expect_official=expect_official,
+            expect_pax=expect_pax,
+            outcome=infantry,
+            # "explore every planet" across systems is declared partial (one exploration window
+            # at a time; see the ticket's Decisions).
+            partial=True,
+        ),
+        official=registry,
+        pax=pax_registry,
+    )
+
+
+# --- Economic Equality -------------------------------------------------------------------------
+
+
+def _setup_equality(state: GameState, registry: StaticDataRegistry) -> GameState:
+    out = _agenda_state(
+        registry, card="economic_equality", owners=_by_planet(_three_planets(registry))
+    )
+    out.players["p1"].trade_goods = 1
+    out.players["p2"].trade_goods = 4
+    out.players["p3"].trade_goods = 0
+    return out
+
+
+def test_economic_equality_for(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """Absol: all TG returned, commodity value 3, the top For voter replenishes."""
+
+    def expect_official(run: PaxRun) -> None:
+        assert run.after.players["p1"].trade_goods == 5  # official: return all, gain 5
+        assert run.after.players["p2"].trade_goods == 5
+
+    def expect_pax(run: PaxRun) -> None:
+        players = run.after.players
+        assert (players["p1"].trade_goods, players["p2"].trade_goods) == (0, 0)
+        # The law gives everyone commodity value 3; the top For voter (p1) replenished.
+        with BoundRegistry(pax_registry):
+            assert economy.commodity_value(run.after, "p2") == 3
+        assert players["p1"].commodities == 3
+
+    run_pax_case(
+        _case(
+            "agendas:economic_equality",
+            setup=_setup_equality,
+            act=_resolve(_for_votes),
+            expect_official=expect_official,
+            expect_pax=expect_pax,
+            outcome=lambda run: run.after.players["p1"].trade_goods,
+        ),
+        official=registry,
+        pax=pax_registry,
+    )
+
+
+def test_economic_equality_against(pax_registry: StaticDataRegistry) -> None:
+    """Against: the top Against voter doubles TG; every other player loses 1 per 3 gained."""
+    used: set[str] = set()
+    owners = {
+        _planet_by_influence(pax_registry, 2, used): "p1",
+        _planet_by_influence(pax_registry, 3, used): "p2",
+        _planet_by_influence(pax_registry, 1, used): "p3",
+    }
+    out = _agenda_state(pax_registry, card="economic_equality", owners=owners)
+    out.players["p1"].trade_goods = 1
+    out.players["p2"].trade_goods = 4
+    out.players["p3"].trade_goods = 0
+    with BoundRegistry(pax_registry):
+        out = agenda_phase.reveal_agenda(out, pax_registry, "p2")
+        for pid, outcome, planets in _against_votes(out):
+            out = agenda_phase.cast_vote(out, pax_registry, pid, outcome, planets)
+        out = agenda_phase.confirm_outcome(out, pax_registry, "p2")
+    assert out.players["p2"].trade_goods == 8  # top Against: doubles its 4 TG
+    assert out.players["p1"].trade_goods == 0  # 4 // 3 = 1 TG lost
+    assert out.players["p3"].trade_goods == 0
+    assert "economic_equality" not in out.decks.agenda_laws
+    assert "economic_equality" in out.decks.agenda_discard
+
+
+# --- Research Grant Allocation -----------------------------------------------------------------
+
+
+def _tech_with_one_prereq(
+    state: GameState, registry: StaticDataRegistry, pid: str
+) -> str:
+    for tech in technology.tech_pool(state, registry, pid).values():
+        if tech.faction is None and sum(technology.prerequisites(tech).values()) == 1:
+            return tech.id
+    raise AssertionError("no generic technology with one prerequisite")
+
+
+def _setup_grant(state: GameState, registry: StaticDataRegistry) -> GameState:
+    out = _agenda_state(
+        registry, card="grant_reallocation", owners=_by_planet(_three_planets(registry))
+    )
+    out.players["p3"].trade_goods = 10
+    return out
+
+
+def test_research_grant_allocation(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """Absol: the elected gains a non-faction tech; the other top voter may buy it (2 TG/prereq)."""
+
+    def techs(run: PaxRun) -> tuple[int, int]:
+        return (
+            len(run.after.players["p1"].technologies),
+            len(run.after.players["p3"].technologies),
+        )
+
+    def expect_official(run: PaxRun) -> None:
+        assert len(run.after.players["p1"].technologies) == 1
+        assert run.after.players["p3"].technologies == []
+
+    def answers(state: GameState, reg: StaticDataRegistry) -> GameState:
+        tech_id = _tech_with_one_prereq(state, reg, "p1")
+        state = _answer(state, reg, {"research": {"tech": tech_id}})
+        if state.pending_offers:  # only the Absol card asks the other top voter
+            state = _answer(state, reg, {"pay": "yes"})
+        return state
+
+    def expect_pax(run: PaxRun) -> None:
+        owned = run.after.players["p1"].technologies
+        assert len(owned) == 1
+        assert run.after.players["p3"].technologies == owned
+        assert run.after.players["p3"].trade_goods == 8  # 2 TG per prerequisite
+
+    run_pax_case(
+        _case(
+            "agendas:grant_reallocation",
+            setup=_setup_grant,
+            act=_resolve(_elect_p1_votes, answers),
+            expect_official=expect_official,
+            expect_pax=expect_pax,
+            outcome=techs,
+        ),
+        official=registry,
+        pax=pax_registry,
+    )
+
+
+# --- Seed of an Empire -------------------------------------------------------------------------
+
+
+def _setup_seed(state: GameState, registry: StaticDataRegistry) -> GameState:
+    out = _agenda_state(registry, card="seed_empire", owners=_by_planet(_three_planets(registry)))
+    out.players["p1"].victory_points = 5
+    out.players["p2"].victory_points = 3
+    out.players["p3"].victory_points = 1
+    out.players["p1"].private.promissory_notes = ["grn_an", "red_pc"]
+    return out
+
+
+def test_seed_of_an_empire(registry: StaticDataRegistry, pax_registry: StaticDataRegistry) -> None:
+    """Absol: the most-VP player takes the speaker token and pays notes in vote order."""
+
+    def expect_official(run: PaxRun) -> None:
+        assert run.after.players["p1"].victory_points == 6
+        assert run.after.speaker_id == "p2"
+        assert run.after.players["p1"].private.promissory_notes == ["grn_an", "red_pc"]
+
+    def expect_pax(run: PaxRun) -> None:
+        # p3 voted For next to p1 (p1 voted For, p2 Against): p3 gets one note.
+        assert run.after.players["p1"].victory_points == 6
+        assert run.after.speaker_id == "p1"
+        assert run.after.players["p2"].private.promissory_notes == []
+        assert run.after.players["p3"].private.promissory_notes == ["grn_an"]
+
+    run_pax_case(
+        _case(
+            "agendas:seed_empire",
+            setup=_setup_seed,
+            act=_resolve(_for_votes, _answer_all_single),
+            expect_official=expect_official,
+            expect_pax=expect_pax,
+            outcome=lambda run: run.after.speaker_id,
+        ),
+        official=registry,
+        pax=pax_registry,
+    )
+
+
+# --- Public Execution --------------------------------------------------------------------------
+
+
+def _setup_execution(state: GameState, registry: StaticDataRegistry) -> GameState:
+    out = _agenda_state(registry, card="execution", owners=_by_planet(_three_planets(registry)))
+    out.decks.action_card_deck = ["bribery", "hack", "salvage", "veto", "overrule"]
+    out.players["p1"].private.action_cards = ["bribery", "hack"]
+    return out
+
+
+def test_public_execution(registry: StaticDataRegistry, pax_registry: StaticDataRegistry) -> None:
+    """Absol: the voters take the elected player's revealed cards in vote order; no vote block."""
+
+    def expect_official(run: PaxRun) -> None:
+        assert run.after.players["p1"].private.action_cards == []
+        assert run.after.agenda is not None
+        assert run.after.agenda.phase_blocked == ["p1"]  # official: no vote until phase end
+
+    def answers(state: GameState, reg: StaticDataRegistry) -> GameState:
+        if not state.pending_offers:  # the official card discards the hand at once
+            return state
+        state = _answer(state, reg, {"card": "bribery"})  # p2 (2 votes) takes first
+        if state.pending_offers:
+            state = _answer(state, reg, {"card": "none"})  # p3 (1 vote) declines
+        return state
+
+    def expect_pax(run: PaxRun) -> None:
+        # p2 takes bribery, p3 declines, the rest is discarded; the elected player is not blocked.
+        assert run.after.players["p2"].private.action_cards == ["bribery"]
+        assert run.after.players["p1"].private.action_cards == []
+        assert run.after.action_card_reveal is not None
+        assert run.after.agenda is not None
+        assert run.after.agenda.phase_blocked == []
+        assert run.after.players["p1"].exhausted_planets
+
+    run_pax_case(
+        _case(
+            "agendas:execution",
+            setup=_setup_execution,
+            act=_resolve(_all_for_p1_votes, answers),
+            expect_official=expect_official,
+            expect_pax=expect_pax,
+            outcome=lambda run: len(run.after.players["p2"].private.action_cards),
+        ),
+        official=registry,
+        pax=pax_registry,
+    )
+
+
+# --- Incentive Program -------------------------------------------------------------------------
+
+
+def _setup_incentive(state: GameState, registry: StaticDataRegistry) -> GameState:
+    out = _agenda_state(registry, card="incentive", owners=_by_planet(_three_planets(registry)))
+    out.decks.action_card_deck = ["bribery", "hack", "salvage", "veto", "overrule"]
+    # "Spend 3 resources, 3 influence and 3 trade goods": p1 cannot pay, so it draws cards.
+    out.objectives.stage1_deck = ["amass_wealth"]
+    return out
+
+
+def test_incentive_program(registry: StaticDataRegistry, pax_registry: StaticDataRegistry) -> None:
+    """Absol: reveal a stage I objective and let the top For voter score it or draw 2 cards."""
+
+    def expect_official(run: PaxRun) -> None:
+        assert list(run.after.objectives.revealed) == ["amass_wealth"]
+        assert run.after.players["p1"].private.action_cards == []
+
+    def expect_pax(run: PaxRun) -> None:
+        assert list(run.after.objectives.revealed) == ["amass_wealth"]
+        # p1 cannot pay for the objective, so the fallback draws 2 action cards.
+        assert len(run.after.players["p1"].private.action_cards) == 2
+        assert run.after.players["p1"].victory_points == 0
+
+    run_pax_case(
+        _case(
+            "agendas:incentive",
+            setup=_setup_incentive,
+            act=_resolve(_for_votes),
+            expect_official=expect_official,
+            expect_pax=expect_pax,
+            outcome=lambda run: len(run.after.players["p1"].private.action_cards),
+        ),
+        official=registry,
+        pax=pax_registry,
+    )
+
+
+# --- Colonial Redistribution -------------------------------------------------------------------
+
+
+def _setup_redistribution(state: GameState, registry: StaticDataRegistry) -> GameState:
+    """p1 controls the target planet (102) and two home planets (101); p2/p3 tie at fewest VP."""
+    used: set[str] = set()
+    target = _planet_by_influence(registry, 2, used)
+    homes = [_planet_by_influence(registry, 1, used), _planet_by_influence(registry, 1, used)]
+    p2_planet = _planet_by_influence(registry, 2, used)
+    p3_planet = _planet_by_influence(registry, 1, used)
+    out = _agenda_state(registry, card="redistribution", owners={target: "p1"})
+    out.systems["101"] = SystemState(
+        position="101",
+        system_id="2",
+        planet_owners={
+            homes[0]: "p1",
+            homes[1]: "p1",
+            p2_planet: "p2",
+            p3_planet: "p3",
+        },
+    )
+    out.players["p1"].home_position = "101"
+    out.players["p1"].victory_points = 5
+    out.players["p2"].victory_points = 1
+    out.players["p3"].victory_points = 1
+    system = out.systems["102"] = SystemState(
+        position="102", system_id="3", planet_owners={target: "p1"}
+    )
+    unit_ops.place_units(out, system, target, "p1", "infantry", 2, UnitCause.PLACED)
+    unit_ops.place_units(out, system, target, "p1", "mech", 1, UnitCause.PLACED)
+    return out
+
+
+def _planet_only_votes(state: GameState) -> list[tuple[str, str, list[str]]]:
+    target = next(iter(state.systems["102"].planet_owners))
+    return [
+        ("p3", target, [_planet_of(state, "p3")]),
+        ("p1", target, [_planet_of(state, "p1")]),
+        ("p2", target, [_planet_of(state, "p2")]),
+    ]
+
+
+def test_colonial_redistribution(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """Absol moves the removed units home and lets the fewest-VP player place 3 infantry."""
+
+    def target_infantry(run: PaxRun) -> int:
+        target = next(iter(run.after.systems["102"].planet_owners))
+        return (
+            run.after.systems["102"]
+            .planet_units.get(target, {})
+            .get("p3", {})
+            .get("infantry", 0)
+        )
+
+    def expect_official(run: PaxRun) -> None:
+        assert target_infantry(run) == 1
+        assert run.after.systems["101"].planet_units == {}
+
+    def answers(state: GameState, reg: StaticDataRegistry) -> GameState:
+        home = sorted(state.systems["101"].planet_owners)[0]
+        state = _answer(state, reg, {"planet": home, "player": "p3"})
+        return _answer_all_single(state, reg)
+
+    def expect_pax(run: PaxRun) -> None:
+        assert target_infantry(run) == 3
+        home = sorted(run.after.systems["101"].planet_owners)[0]
+        moved = run.after.systems["101"].planet_units.get(home, {}).get("p1", {})
+        assert moved.get("infantry") == 2 and moved.get("mech") == 1
+
+    run_pax_case(
+        _case(
+            "agendas:redistribution",
+            setup=_setup_redistribution,
+            act=_resolve(_planet_only_votes, answers),
+            expect_official=expect_official,
+            expect_pax=expect_pax,
+            outcome=target_infantry,
+        ),
+        official=registry,
+        pax=pax_registry,
+    )
+
+
+# --- helper: bind a registry for the direct (non-kit) test -------------------------------------
+
+
+class BoundRegistry:
+    """Minimal registry binding for the one direct (non-kit) test."""
+
+    def __init__(self, registry: StaticDataRegistry) -> None:
+        self.registry = registry
+        self.previous: StaticDataRegistry | None = None
+
+    def __enter__(self) -> None:
+        self.previous = rules_hooks.bound_registry()
+        rules_hooks.bind_registry(self.registry)
+
+    def __exit__(self, *_exc: object) -> None:
+        rules_hooks.bind_registry(self.previous)
+

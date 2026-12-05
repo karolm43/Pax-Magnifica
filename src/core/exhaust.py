@@ -73,6 +73,26 @@ def exhaust_strategy_card(state: GameState, player_id: str, initiative: int) -> 
         player.exhausted_strategy_cards = [*player.exhausted_strategy_cards, initiative]
 
 
+def strategy_card_owner(state: GameState, initiative: int) -> str | None:
+    """Gracz, który trzyma kartę strategii o numerze inicjatywy, albo ``None`` (karta w puli)."""
+    for player_id, player in state.players.items():
+        if initiative in player.strategy_cards:
+            return player_id
+    return None
+
+
+def exhaust_strategy_card_by_initiative(state: GameState, initiative: int) -> str | None:
+    """Wyczerpuje kartę strategii wskazaną numerem inicjatywy (np. „exhaust the Imperial card").
+
+    ``exhaust_strategy_card`` wymaga właściciela; ta funkcja go odnajduje (M2, R67 67.8).
+    Zwraca właściciela albo ``None``, gdy karta leży w puli (nie ma kogo wyczerpać).
+    """
+    owner = strategy_card_owner(state, initiative)
+    if owner is not None:
+        exhaust_strategy_card(state, owner, initiative)
+    return owner
+
+
 def ready_strategy_card(state: GameState, player_id: str, initiative: int) -> None:
     """Odświeża jedną kartę strategii (Coup d'Etat: „the strategy card is not exhausted”)."""
     player = _player(state, player_id)
