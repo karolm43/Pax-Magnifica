@@ -11,6 +11,8 @@ const base = {
   lobbyName: "",
   hostName: "",
   listed: true,
+  pax: false,
+  paxShardCopies: 3,
 };
 
 describe("canEditSlot", () => {

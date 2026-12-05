@@ -117,4 +117,15 @@ describe("Step_Players as a lobby room", () => {
     setup({ isGuest: true, mySlot: 1, links: [] });
     expect(screen.getByRole("switch", { name: "PAX" })).toHaveAttribute("data-disabled");
   });
+
+  // T-0084: the guest sees the host's PAX choice from the draft before the game exists.
+  it("shows a guest the PAX badge carried by the lobby draft", () => {
+    setup({ isGuest: true, mySlot: 1, links: [], pax: true, paxShardCopies: 2 });
+    expect(screen.getByLabelText("PAX 1.0 game")).toBeVisible();
+  });
+
+  it("does not show the PAX badge in an official lobby", () => {
+    setup({ isGuest: true, mySlot: 1, links: [], pax: false });
+    expect(screen.queryByLabelText("PAX 1.0 game")).toBeNull();
+  });
 });

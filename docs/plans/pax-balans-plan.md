@@ -37,6 +37,8 @@ Sprawdziłem, jaki odsetek graczy kończył partię z daną technologią ogóln�
 Dla porównania: [[pax-karty#Gravity Drive|Gravity Drive]] ma 70% graczy, [[pax-karty#Antimass Deflectors|Antimass Deflectors]] 44%, Carrier II 37%.
 Na te liczby wpływają też technologie startowe frakcji.
 
+Pełne tabele własności i wygranych dla każdej zastępowanej karty oficjalnej: [[pax-baseline-stats]].
+
 ### Czego nie wiemy
 - Nie mamy danych z partii Black Spectrum, więc nie wiadomo, czy zmiany są za mocne.
 - Autorzy Black Spectrum mają własne agendy. Połączenie ich kart z **agendami Absol** to nasz pomysł, którego ci autorzy najpewniej nie testowali.

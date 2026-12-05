@@ -27,6 +27,10 @@ export type LobbyDraft = {
   ownerNames: (string | null)[];
   mapString: string;
   step: number;
+  /** Host's PAX 1.0 choice — guests see the badge before the game exists (T-0084). */
+  pax?: boolean;
+  /** Shard of the Throne copies (1-3) for the PAX relic deck. */
+  paxShardCopies?: number;
   version: number;
 };
 
@@ -48,6 +52,9 @@ type LobbyRole = {
   hostName: string;
   /** Friends see this lobby in their list (`false` = only by link, e.g. solo vs bots). */
   listed: boolean;
+  /** Host's PAX choice as carried by the lobby draft (guests render the badge from it). */
+  pax: boolean;
+  paxShardCopies: number;
 };
 
 export const useLobbyRole = create<LobbyRole>(() => ({
@@ -60,6 +67,8 @@ export const useLobbyRole = create<LobbyRole>(() => ({
   lobbyName: "",
   hostName: "",
   listed: true,
+  pax: false,
+  paxShardCopies: 3,
 }));
 
 /** Przyjęcie szkicu z serwera do kreatora — ustawiane przez aktywny `useSetupSync`. */
@@ -85,11 +94,31 @@ export function canEditSlot(role: LobbyRole, index: number): boolean {
   return !role.active || !role.isGuest || role.mySlot === index;
 }
 
-type Snapshot = { slots: SetupSlot[]; mapString: string; step: number };
+type Snapshot = {
+  slots: SetupSlot[];
+  mapString: string;
+  step: number;
+  pax: boolean;
+  paxShardCopies: number;
+};
 
 function snapshot(): Snapshot {
   const s = useSetupStore.getState();
-  return { slots: s.slots, mapString: s.mapString, step: s.currentStepIndex };
+  return {
+    slots: s.slots,
+    mapString: s.mapString,
+    step: s.currentStepIndex,
+    pax: s.pax,
+    paxShardCopies: s.paxShardCopies,
+  };
+}
+
+/** Server PAX fields with pre-T-0084 drafts (no keys) mapped to the official game. */
+function draftPax(d: LobbyDraft): { pax: boolean; paxShardCopies: number } {
+  return {
+    pax: d.pax === true,
+    paxShardCopies: d.paxShardCopies ?? useSetupStore.getState().paxShardCopies,
+  };
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -103,6 +132,11 @@ export function rebase(server: Snapshot, sent: Snapshot, now: Snapshot): Snapsho
   return {
     step: now.step !== sent.step ? now.step : server.step,
     mapString: now.mapString !== sent.mapString ? now.mapString : server.mapString,
+    pax: now.pax !== sent.pax ? now.pax : server.pax,
+    paxShardCopies:
+      now.paxShardCopies !== sent.paxShardCopies
+        ? now.paxShardCopies
+        : server.paxShardCopies,
     slots: resized
       ? now.slots
       : server.slots.map((slot, i) => {
@@ -184,6 +218,10 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
       lobbyName: lobby.name,
       hostName: lobby.host_name,
       listed: lobby.listed,
+      // Guests render the PAX badge from the host's draft, before the game exists.
+      ...(draft
+        ? draftPax(draft)
+        : { pax: false, paxShardCopies: useSetupStore.getState().paxShardCopies }),
     });
   }, [enabled, lobby, draft, isHost]);
 
@@ -202,6 +240,8 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
       playerCount: d.slots.length,
       mapString: d.mapString,
       currentStepIndex: d.step,
+      // The draft carries the host's PAX choice, so guests show the same badge as the host.
+      ...draftPax(d),
     });
     applying.current = false;
     synced.current = snapshot();
@@ -214,6 +254,7 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
       owners: d.owners,
       ownerNames: d.ownerNames ?? me.ownerNames,
       mySlot: mine >= 0 ? mine : me.mySlot,
+      ...draftPax(d),
     });
   };
   applyServerDraft = apply;
@@ -224,12 +265,23 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
     apply(d);
     hasDraft.current = true;
     if (same(now, sent)) return;
-    const next = rebase({ slots: d.slots, mapString: d.mapString, step: d.step }, sent, now);
+    const next = rebase(
+      {
+        slots: d.slots,
+        mapString: d.mapString,
+        step: d.step,
+        ...draftPax(d),
+      },
+      sent,
+      now,
+    );
     useSetupStore.setState({
       slots: next.slots,
       playerCount: next.slots.length,
       mapString: next.mapString,
       currentStepIndex: next.step,
+      pax: next.pax,
+      paxShardCopies: next.paxShardCopies,
     });
   };
   const answer = useRef(applyAnswer);
@@ -252,7 +304,14 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
       putting.current = true;
       const s = snapshot();
       void send("PUT", {
-        draft: { slots: s.slots, owners: ["host"], mapString: s.mapString, step: s.step },
+        draft: {
+          slots: s.slots,
+          owners: ["host"],
+          mapString: s.mapString,
+          step: s.step,
+          pax: s.pax,
+          paxShardCopies: s.paxShardCopies,
+        },
       })
         .then((view) => {
           if (view.draft) answer.current(view.draft as LobbyDraft, s);
@@ -299,7 +358,14 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
       let request: Promise<LobbyView> | null = null;
       if (!role.isGuest && now.slots.length !== before.slots.length) {
         request = send("PUT", {
-          draft: { slots: now.slots, owners: role.owners, mapString: now.mapString, step: now.step },
+          draft: {
+            slots: now.slots,
+            owners: role.owners,
+            mapString: now.mapString,
+            step: now.step,
+            pax: now.pax,
+            paxShardCopies: now.paxShardCopies,
+          },
         });
       } else {
         const patch: Record<string, unknown> = {};
@@ -317,6 +383,11 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
         if (Object.keys(slots).length > 0) patch.slots = slots;
         if (!role.isGuest && now.mapString !== before.mapString) patch.mapString = now.mapString;
         if (!role.isGuest && now.step !== before.step) patch.step = now.step;
+        // Host's PAX switch: the draft feeds every guest's lobby badge (T-0084).
+        if (!role.isGuest && now.pax !== before.pax) patch.pax = now.pax;
+        if (!role.isGuest && now.paxShardCopies !== before.paxShardCopies) {
+          patch.paxShardCopies = now.paxShardCopies;
+        }
         if (Object.keys(patch).length > 0) request = send("PATCH", patch);
       }
       if (!request) return;

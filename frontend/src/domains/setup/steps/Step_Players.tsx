@@ -424,9 +424,9 @@ export default function Step_Players({ stage, factionById }: SetupStepProps) {
           </span>
         </div>
 
-        {/* Pre-game the content set lives only on the host's side (the lobby draft has no
-            PAX field yet), so a guest does not claim a badge they cannot verify. */}
-        <PaxBadge pax={pax && !(role.active && role.isGuest)} />
+        {/* The host's PAX choice travels in the lobby draft, so every guest sees the badge
+            as soon as the host switches it on (T-0084). */}
+        <PaxBadge pax={role.active && role.isGuest ? role.pax : pax} />
 
         {stage?.message && <span className={styles.topMessage}>{stage.message}</span>}
 

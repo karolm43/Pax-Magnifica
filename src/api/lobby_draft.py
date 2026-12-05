@@ -2,7 +2,8 @@
 
 Szkic to stan kreatora współdzielony przez hosta i gości::
 
-    {"slots": [...], "owners": [...], "mapString": str, "step": int, "version": int}
+    {"slots": [...], "owners": [...], "mapString": str, "step": int,
+     "pax": bool, "paxShardCopies": int, "version": int}
 
 - ``slots`` — pola jak ``SetupSlot`` we froncie (nazwa, człowiek/bot, frakcja, technologie,
   kolor, miejsce…). Serwer zna tylko klucze potrzebne do pilnowania reguł lobby.
@@ -19,11 +20,30 @@ from __future__ import annotations
 import copy
 from typing import Any
 
+from src.core import variants
+
 RANDOM_FACTION = "__random__"  # jak ``RANDOM_FACTION`` w kreatorze frontu
 GUEST_FIELDS = frozenset({"factionId", "startingTech", "color", "seat", "name"})
 """Pola slotu, które gość może zmieniać (tylko w swoim slocie)."""
 
 Draft = dict[str, Any]
+
+
+def shard_copies(raw: object) -> int:
+    """Shard of the Throne copies from the manifest range (``None`` = its default).
+
+    Raises: ``ValueError`` for a wrong type or a value outside ``pax.json``.
+    """
+    if raw is None:
+        value: int | None = None
+    elif isinstance(raw, bool) or not isinstance(raw, int):
+        raise ValueError("PAX Shard of the Throne copies must be a number.")
+    else:
+        value = raw
+    try:
+        return variants.validate_shard_copies(value)
+    except variants.VariantConfigError as exc:
+        raise ValueError(str(exc)) from exc
 
 
 class DraftPermissionError(PermissionError):
@@ -43,6 +63,9 @@ def new_draft(raw: Draft, previous_version: int) -> Draft:
         "owners": owner_list,
         "mapString": str(raw.get("mapString") or ""),
         "step": int(raw.get("step") or 0),
+        "pax": bool(raw.get("pax")),
+        # The PAX choice is the host's and every guest sees it (T-0084); guests may not patch it.
+        "paxShardCopies": shard_copies(raw.get("paxShardCopies")),
         "version": previous_version + 1,
     }
     check_unique(draft)
@@ -64,6 +87,10 @@ def apply_patch(draft: Draft, who: str, is_host: bool, patch: Draft) -> Draft:
         result["mapString"] = str(patch["mapString"] or "")
     if is_host and "step" in patch:
         result["step"] = int(patch["step"])
+    if is_host and "pax" in patch:
+        result["pax"] = bool(patch["pax"])
+    if is_host and "paxShardCopies" in patch:
+        result["paxShardCopies"] = shard_copies(patch["paxShardCopies"])
     if is_host and "swap" in patch:
         _swap_players(result, patch["swap"])
     changes = patch.get("slots") or {}

@@ -1,7 +1,7 @@
 ---
 id: T-0084
 title: Network lobby shows the PAX choice before the game starts
-status: open
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-05
@@ -49,3 +49,44 @@ npx vitest --run src/domains/setup
 ## Out of scope
 
 - PAX card effects, visual design (T-0081), `docs/rules/*`.
+
+## Result
+
+### Changed files
+
+- `src/api/lobby_draft.py` — draft now carries `pax` and `paxShardCopies`; host may patch both;
+  guests stay outside the allowed patch keys (403); copies validated against the `pax.json`
+  manifest range through `core.variants.validate_shard_copies` (422 on a bad value).
+- `tests/test_network_game.py` — new test: guest reads the host's `pax`/`paxShardCopies`, guest
+  patches are 403, an out-of-range copy count is 422, host toggles work, and the game created with
+  the draft's PAX values is `pax-1.0` with the same copy count.
+- `frontend/src/domains/network/setupSync.ts` — `LobbyDraft`/`Snapshot`/`LobbyRole` gained the PAX
+  fields; `apply` seeds `useSetupStore` (so a guest's disabled panel and badge agree), PUT/PATCH
+  send them from the host, `rebase` keeps a just-clicked switch.
+- `frontend/src/domains/setup/steps/Step_Players.tsx` — guests render `PaxBadge` from the draft's
+  choice instead of hiding it.
+- `frontend/src/domains/setup/steps/Step_Players.test.tsx` — guest sees the badge with draft
+  `pax: true`; official lobby shows none.
+- `frontend/src/domains/network/setupSync.test.ts`, `setupSyncRace.test.tsx` — role/snapshot
+  fixtures carry the new fields.
+
+### QA (run this session)
+
+- `uv run pytest -q tests/test_actor_guard.py tests/test_lobby_discovery.py tests/test_network_game.py` — 399 passed.
+- `uv run pytest -q tests/test_tickets.py` — 3 passed.
+- `uv run ruff check src tests` — no issues.
+- `uv run mypy src tests` — no issues.
+- `cd frontend && npx tsc --noEmit -p tsconfig.app.json` — no errors.
+- `npx eslint src/domains/network/setupSync.ts src/domains/network/setupSync.test.ts src/domains/network/setupSyncRace.test.tsx src/domains/setup/steps/Step_Players.tsx src/domains/setup/steps/Step_Players.test.tsx` — no issues.
+- `npx vitest --run src/domains/setup` — 57 passed; also `npx vitest --run src/domains/network/setupSync.test.ts src/domains/network/setupSyncRace.test.tsx src/domains/setup` — 61 passed.
+
+### Skipped
+
+- Full `pytest`/`tests/engine` — out of scope for this change and slow.
+
+### Notes / open questions
+
+- **Server restart needed**: the draft shape gained fields (`pax`, `paxShardCopies`); a running
+  backend must be restarted for lobby clients to receive them.
+- Drafts saved before T-0084 have no PAX keys; the frontend treats them as the official set until
+  the host re-saves (next PUT/PATCH writes the fields). No unsourced rule was needed.

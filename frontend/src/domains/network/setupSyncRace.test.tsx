@@ -84,7 +84,13 @@ describe("setup sync under latency", () => {
   });
 
   it("merges my late change with what others changed on the server", () => {
-    const sent = { slots: useSetupStore.getState().slots, mapString: "", step: 0 };
+    const sent = {
+      slots: useSetupStore.getState().slots,
+      mapString: "",
+      step: 0,
+      pax: false,
+      paxShardCopies: 3,
+    };
     const edit = (index: number, name: string) =>
       sent.slots.map((slot, i) => (i === index ? { ...slot, name } : slot));
     const merged = rebase({ ...sent, slots: edit(1, "Ania") }, sent, {

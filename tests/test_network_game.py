@@ -405,6 +405,55 @@ def test_network_setup_secrets_are_simultaneous_and_private(registry: StaticData
     assert setup["pending"] == ["p1"]
 
 
+def test_lobby_draft_carries_the_hosts_pax_choice(registry: StaticDataRegistry) -> None:
+    """T-0084: the guest sees the host's PAX choice (and Shard copies) before the game starts."""
+    client = TestClient(create_app(registry=registry, store=EventStore(":memory:")))
+    client.post("/lobby/open", json={"reset": True})
+    draft = {
+        "slots": [_slot("Host"), _slot("")],
+        "mapString": "",
+        "step": 0,
+        "pax": True,
+        "paxShardCopies": 2,
+    }
+    res = client.put("/lobby/draft", json={"draft": draft})
+    assert res.status_code == 200, res.text
+    assert res.json()["draft"]["pax"] is True
+    assert res.json()["draft"]["paxShardCopies"] == 2
+
+    joined = client.post("/lobby/join", json={"name": "Ania"}, headers=REMOTE).json()
+    ania = {SEAT_TOKEN_HEADER: joined["token"], **REMOTE}
+    view = client.get("/lobby", headers=ania).json()["draft"]
+    assert (view["pax"], view["paxShardCopies"]) == (True, 2)  # the guest sees it too
+
+    assert client.patch("/lobby/draft", json={"pax": False}, headers=ania).status_code == 403
+    assert (
+        client.patch("/lobby/draft", json={"paxShardCopies": 1}, headers=ania).status_code
+        == 403
+    )
+    assert client.patch("/lobby/draft", json={"paxShardCopies": 9}).status_code == 422
+
+    off = client.patch("/lobby/draft", json={"pax": False, "paxShardCopies": 1})
+    assert off.status_code == 200, off.text
+    assert off.json()["draft"]["pax"] is False
+    assert off.json()["draft"]["paxShardCopies"] == 1
+
+    # The game the host creates with the draft's PAX choice matches it.
+    client.patch("/lobby/draft", json={"pax": True, "paxShardCopies": 2})
+    game = client.post(
+        "/game/new",
+        json={
+            "players": [{"faction_id": "hacan"}, {"faction_id": "sol"}],
+            "pax": True,
+            "pax_shard_copies": 2,
+        },
+    )
+    assert game.status_code == 200, game.text
+    decks = client.get("/state").json()["state"]["decks"]
+    assert decks["content_set"] == "pax-1.0"
+    assert decks["pax_shard_copies"] == 2
+
+
 def test_host_swaps_player_numbers_with_owners(registry: StaticDataRegistry) -> None:
     """Host zmienia numer gracza: slot jedzie razem z osobą (właścicielem) i jej miejscem."""
     client = TestClient(create_app(registry=registry, store=EventStore(":memory:")))
