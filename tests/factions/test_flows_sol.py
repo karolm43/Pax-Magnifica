@@ -108,3 +108,18 @@ def test_military_support_na_poczatku_tury_sola(registry: StaticDataRegistry) ->
     flow.pass_and_end(flow.other)  # zaczyna się tura Sola
     row = flow.notes_playable(flow.other)[note]
     assert row["playable"], row["reason"]
+
+@pytest.fixture(scope="module")
+def pax_registry() -> StaticDataRegistry:
+    from src.core import variants
+
+    return StaticDataRegistry(content_set=variants.PAX)
+
+
+@covers("leaders:solagent")
+def test_pax_evelyn_delouis_covers_the_whole_ground_combat(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    flow = Flow(pax_registry, "letnev", other="sol", pax=True)
+    flow.ground_combat()
+    assert flow.has_offer("Evelyn", flow.other)

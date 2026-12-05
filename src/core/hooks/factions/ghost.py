@@ -32,6 +32,7 @@ from src.core import (
     rules_hooks,
     system_swap,
     unit_ops,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.combat import resolve_unit_variant
@@ -661,6 +662,18 @@ def _seravus_unlocked(state: GameState, registry: StaticDataRegistry, player_id:
         1 for position in state.systems
         if _has_units(state, player_id, position)
         and board_graph.wormholes_at(state, registry, position) & set(_LINKED)
+    ) >= _COMMANDER_SYSTEMS
+
+
+@leaders.register_unlock(COMMANDER, variant=variants.BLACK_SPECTRUM)
+def _seravus_unlocked_pax(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> bool:
+    """PAX Sai Seravus unlock: units in 3 systems with non-delta wormholes (tokens count)."""
+    return sum(
+        1 for position in state.systems
+        if _has_units(state, player_id, position)
+        and board_graph.wormholes_at(state, registry, position) - {_DELTA}
     ) >= _COMMANDER_SYSTEMS
 
 

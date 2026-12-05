@@ -196,6 +196,11 @@ POINT_STRATEGY_TOKEN_FROM_REINFORCEMENTS = "command_tokens.strategy_from_reinfor
 
 # Ruch i transport z systemów zawierających WŁASNY żeton dowodzenia (Dominus Orb). PERMIT -> bool.
 POINT_MOVEMENT_IGNORE_OWN_CC = "movement.ignore_own_command_token"
+# PERMIT -> a ship already moving may PICK UP infantry in a system with the player's own command
+# token (PAX Claire Gibson: "transport infantry from systems containing your command tokens"), but
+# does NOT let a ship start its move there (unlike Dominus Orb). Read by the pickup check in
+# ``movement.can_move``.
+POINT_MOVEMENT_TRANSPORT_OWN_CC = "movement.transport_own_cc"
 # PERMIT -> statki niemyśliwskie mają wartość ruchu równą najwyższej spośród statków ruszających
 # z tego samego systemu (Gravleash Maneuvers, RULES.md 62.2).
 POINT_MOVEMENT_MATCH_HIGHEST = "movement.match_highest"
@@ -347,6 +352,10 @@ POINT_PRODUCTION_PLANET_VALUE = "production.planet_value"
 POINT_CONTROL_STRUCTURES_REPLACED = "control.structures_replaced"
 # PERMIT -> Planetary Shield nie blokuje BOMBARDMENT gracza (2RAM); jednostki nadal mają tarczę.
 POINT_BOMBARDMENT_IGNORES_SHIELD = "bombardment.ignores_planetary_shield"
+# PERMIT -> game effects cannot prevent this player's BOMBARDMENT (PAX 2RAM: laws that ban planets,
+# unit abilities lost in an Entropic Scar / Quietus - ``invasion_bombard.bombard_targets`` and
+# ``bombard_groups``). The ordinary shield clause stays ``bombardment.ignores_planetary_shield``.
+POINT_BOMBARDMENT_PREVENTION_IMMUNE = "bombardment.prevention_immune"
 # FORBID -> typy sił naziemnych gracza, które bombardują „jak statek”, gdy nie walczą (Annihilator).
 POINT_BOMBARDMENT_GROUND_UNITS = "bombardment.ground_units"
 # FORBID -> typy jednostek gracza, których trafienia w walce kosmicznej muszą trafić statki

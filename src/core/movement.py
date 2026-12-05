@@ -1052,6 +1052,9 @@ def move_fleet(
         # flagship may be the carrier that is exempt (Ahk-Syl Siven, RULES.md 62.21): the units
         # picked up there must then fit in the flagship alone.
         carrier = _FLAGSHIP if ships.get(_FLAGSHIP) else ""
+        transport_cc = rules_hooks.permits(
+            rules_hooks.POINT_MOVEMENT_TRANSPORT_OWN_CC, state, player_id
+        )
         exempt_cargo = 0
         for pickup_pos in {k[0] for k in needed_by_key}:
             pickup_system = state.systems.get(pickup_pos)
@@ -1059,9 +1062,9 @@ def move_fleet(
                 pickup_pos != active
                 and pickup_system is not None
                 and player_id in pickup_system.command_tokens
-                and not _ignores_own_command_token(state, player_id)
+                and not (transport_cc or _ignores_own_command_token(state, player_id))
             ):
-                if not _ignores_own_command_token(state, player_id, carrier):
+                if not (transport_cc or _ignores_own_command_token(state, player_id, carrier)):
                     raise ValueError(
                         "Cannot pick up units from a system containing your own command token "
                         "(T4)."

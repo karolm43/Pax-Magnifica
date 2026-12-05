@@ -6,6 +6,7 @@ Rulingi: ``docs/rules_tirules/F_letnev.md``. Gracz decyduje sam (RULES.md 56).
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping
 from typing import Any
 
@@ -13,6 +14,7 @@ from src.core import (
     ability_notes,
     active_effects,
     battle_rerolls,
+    command_tokens,
     cooperative,
     economy,
     faction_components,
@@ -23,6 +25,7 @@ from src.core import (
     rules_hooks,
     unit_abilities,
     unit_ops,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.damage import set_damaged
@@ -437,12 +440,141 @@ def viscount_die(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> in
     )
 
 
+# ------------------------------------------------------------ Viscount Unlenn PAX (T-0117)
+
+_PAX_AGENT_DIE = f"leaders:{AGENT}:pax_die"
+
+
+def _pax_agent_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    return (
+        ctx.get("kind") == "space"
+        and leaders.is_ready(state, _registry(), player_id, AGENT)
+        and bool(_pax_agent_ships(state, ctx))
+    )
+
+
+def _pax_agent_ships(
+    state: GameState, ctx: Mapping[str, Any]
+) -> list[tuple[str, str, int]]:
+    """``(owner, base_type, count)`` non-fighter ships in the active system."""
+    system = state.systems.get(str(ctx.get("position")))
+    if system is None:
+        return []
+    found: list[tuple[str, str, int]] = []
+    for owner, units in sorted(system.space_units.items()):
+        for base_type, count in sorted(units.items()):
+            if count > 0 and is_space_unit(base_type) and base_type != "fighter":
+                found.append((owner, base_type, count))
+    return found
+
+
+def _pax_agent_inputs(
+    state: GameState, registry: Any, _player_id: str, ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    options: list[dict[str, Any]] = []
+    for owner, base_type, count in _pax_agent_ships(state, ctx):
+        player = state.players.get(owner)
+        if player is None:
+            continue
+        faction = registry.factions.get(player.faction or "")
+        who = faction.name if faction is not None else owner
+        label = f"{unit_name(state, registry, owner, base_type)} - {who}"
+        meta = oi.unit_meta(base_type, owner, player.faction, player.color, count)
+        options.append(oi.option(f"{owner}|{base_type}", label, meta=meta))
+    return [oi.choice("ship", "Non-fighter ship that rolls 1 additional die", options,
+                      always=True)]
+
+
+cooperative.register_pull(
+    f"leaders:{AGENT}", cooperative.combatants, variant=variants.BLACK_SPECTRUM
+)
+
+
+@on_event(
+    GameEvent.COMBAT_ROUND, Moment.START, HookSource(SOURCE_LEADER, AGENT),
+    optional=True, condition=_pax_agent_ready, inputs=_pax_agent_inputs,
+    covers=f"leaders:{AGENT}", variant=variants.BLACK_SPECTRUM, label="Viscount Unlenn",
+)
+def viscount_unlenn_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """Viscount Unlenn PAX: At the start of a space combat round: You may exhaust this card to
+    choose 1 non-fighter ship of that player; that ship rolls 1 additional die during this combat
+    round."""
+    choice = str(ctx.get("params", {}).get("ship") or "")
+    owner, _, base_type = choice.partition("|")
+    if owner not in state.players or not base_type or base_type == "fighter":
+        raise ValueError("Choose a non-fighter ship in the active system.")
+    faction_components.pay_cost(state, _registry(), player_id, "leader", AGENT)
+    active_effects.add_effect(
+        state, _PAX_AGENT_DIE, Duration.COMBAT_ROUND, owner=owner,
+        data={"base_type": base_type},
+    )
+
+
+@register(POINT_COMBAT_BONUS_DICE, HookSource(SOURCE_EFFECT, _PAX_AGENT_DIE),
+          HookKind.MODIFY, covers=f"leaders:{AGENT}", variant=variants.BLACK_SPECTRUM)
+def _viscount_die_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> int:
+    if ctx.get("kind") != "space":
+        return 0
+    return sum(
+        1
+        for effect in active_effects.effects_for(state, player_id, _PAX_AGENT_DIE)
+        if effect.data.get("base_type") == ctx.get("base_type")
+    )
+
+
+def _pax_viscount_bonus_ready(
+    state: GameState, _player_id: str, _ctx: Mapping[str, Any]
+) -> bool:
+    return any(effect.key == _PAX_AGENT_DIE for effect in state.active_effects)
+
+
+@on_event(
+    GameEvent.COMBAT_ROUND, Moment.END, HookSource(SOURCE_LEADER, AGENT),
+    condition=_pax_viscount_bonus_ready, covers=f"leaders:{AGENT}",
+    variant=variants.BLACK_SPECTRUM, label="Viscount Unlenn: trade goods",
+)
+def viscount_unlenn_pax_trade_goods(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> None:
+    """After that combat round: if any of that player's ships of the chosen type produced at
+    least 1 hit, that player gains trade goods equal to the number of their ships of that type in
+    the active system."""
+    effect = next(
+        (e for e in state.active_effects if e.key == _PAX_AGENT_DIE), None
+    )
+    if effect is None or effect.owner is None:
+        return
+    owner, base_type = effect.owner, str(effect.data.get("base_type") or "")
+    combat = state.active_combat
+    position = str(ctx.get("position") or "")
+    system = state.systems.get(position)
+    if combat is None or system is None:
+        return
+    last: dict[str, Any] = next(
+        (entry for entry in reversed(combat.log) if entry.get("phase") != "RETREAT"), {}
+    )
+    hits = sum(
+        int(entry.get("hits") or 0)
+        for entry in (last.get("rolls") or {}).get(owner, [])
+        if entry.get("baseType") == base_type
+    )
+    count = int(system.space_units.get(owner, {}).get(base_type, 0))
+    if hits > 0 and count > 0:
+        economy.gain_trade_goods(state, owner, count)
+        ability_notes.note(
+            state, owner, f"leaders:{AGENT}", f"gained {count} trade goods"
+        )
+
+
 # ------------------------------------------------------------------------ Rear Admiral Farran
 
 
+@leaders.register_unlock_condition("Have 5 non-fighter ships in 1 system.")
 @leaders.register_unlock(COMMANDER)
 def _commander_unlocked(state: GameState, registry: StaticDataRegistry, player_id: str) -> bool:
     """Unlock: Have 5 non-fighter ships in 1 system.
+
+    The same condition text is printed on the PAX card (T-0117).
 
     System z nadwyżką puli floty się nie liczy: najpierw trzeba usunąć statki ponad pulę + Armada
     (F_letnev/rear-admiral-farran/1) - inaczej okno usuwania otwarte przez ``enforce_limits`` i tak
@@ -475,6 +607,85 @@ def rear_admiral_farran(state: GameState, player_id: str, ctx: Mapping[str, Any]
         economy.gain_trade_goods(state, player_id, 1)
 
 
+# ------------------------------------------------- Rear Admiral Farran PAX (trade-good pool)
+
+_PAX_COMMANDER_POOL = f"leaders:{COMMANDER}:pax_pool"
+
+
+def _pax_farran_pool(state: GameState, player_id: str) -> int:
+    return sum(
+        int(effect.data.get("tg") or 0)
+        for effect in active_effects.effects_for(state, player_id, _PAX_COMMANDER_POOL)
+    )
+
+
+def _pax_farran_start_ready(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    if ctx.get("kind") != "space":
+        return False
+    system = state.systems.get(str(ctx.get("position") or ""))
+    if system is None:
+        return False
+    return _pax_non_fighter_ships(system.space_units.get(player_id, {})) > 0
+
+
+def _pax_non_fighter_ships(units: Mapping[str, int]) -> int:
+    return sum(
+        count for base_type, count in units.items()
+        if count > 0 and is_space_unit(base_type) and base_type != "fighter"
+    )
+
+
+@on_event(
+    GameEvent.COMBAT, Moment.START, HookSource(SOURCE_LEADER, COMMANDER),
+    condition=_pax_farran_start_ready, covers=f"leaders:{COMMANDER}",
+    variant=variants.BLACK_SPECTRUM, label="Rear Admiral Farran: place trade goods",
+)
+def rear_admiral_farran_pax_start(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> None:
+    """PAX Rear Admiral Farran: At the start of a space combat: Place on this card a number of
+    trade goods equal to twice the number of your non-fighter ships in this system."""
+    system = state.systems[str(ctx["position"])]
+    ships = _pax_non_fighter_ships(system.space_units.get(player_id, {}))
+    active_effects.add_effect(
+        state, _PAX_COMMANDER_POOL, Duration.COMBAT, owner=player_id,
+        data={"tg": 2 * ships},
+    )
+    ability_notes.note(
+        state, player_id, f"leaders:{COMMANDER}", f"placed {2 * ships} trade goods"
+    )
+
+
+def _pax_farran_gain_ready(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    return ctx.get("player") == player_id and _pax_farran_pool(state, player_id) > 0
+
+
+@on_event(
+    GameEvent.UNIT_SUSTAIN_DAMAGE, Moment.AFTER, HookSource(SOURCE_LEADER, COMMANDER),
+    optional=True, condition=_pax_farran_gain_ready, covers=f"leaders:{COMMANDER}",
+    variant=variants.BLACK_SPECTRUM, label="Rear Admiral Farran: gain trade good",
+)
+def rear_admiral_farran_pax_gain(
+    state: GameState, player_id: str, _ctx: Mapping[str, Any]
+) -> None:
+    """PAX Rear Admiral Farran: During this combat, each time 1 of your units uses SUSTAIN
+    DAMAGE, you may gain 1 trade good from this card."""
+    effect = next(
+        e for e in active_effects.effects_for(state, player_id, _PAX_COMMANDER_POOL)
+    )
+    remaining = max(0, int(effect.data.get("tg") or 0) - 1)
+    active_effects.remove_effect(state, effect.id)
+    active_effects.add_effect(
+        state, _PAX_COMMANDER_POOL, Duration(effect.scope), owner=player_id,
+        data={**effect.data, "tg": remaining},
+    )
+    economy.gain_trade_goods(state, player_id, 1)
+
+
 # -------------------------------------------------------------------------- Darktalon Treilla
 
 
@@ -491,6 +702,94 @@ def dark_matter_affinity(
 @register(POINT_FLEET_POOL_UNLIMITED, HookSource(SOURCE_EFFECT, HERO_EFFECT), HookKind.PERMIT)
 def hero_no_fleet_limit(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> bool:
     return True
+
+
+# ----------------------------------------------------------- Darktalon Treilla PAX (T-0117)
+
+_PAX_HERO_TOKENS = 2
+
+
+@register_effect(f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM)
+def dark_matter_affinity_pax(
+    state: GameState, _registry: StaticDataRegistry, player_id: str, _params: Mapping[str, Any]
+) -> None:
+    """PAX Darktalon Treilla: ACTION: place this card near the board; the number of non-fighter
+    ships you can have in systems is not limited by laws or the fleet pool during this game round.
+    At the end of that round, gain 2 command tokens, purge the card and gain 1 trade good per ship
+    removed for excess fleet."""
+    active_effects.add_effect(state, HERO_EFFECT, Duration.ROUND, owner=player_id)
+
+
+@register(POINT_FLEET_POOL_UNLIMITED, HookSource(SOURCE_EFFECT, HERO_EFFECT), HookKind.PERMIT,
+          covers=f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM)
+def hero_no_fleet_limit_pax(
+    _state: GameState, _player_id: str, _ctx: Mapping[str, Any]
+) -> bool:
+    """PAX Darktalon Treilla: ships are not limited by laws or the fleet pool this round."""
+    return True
+
+
+def _pax_hero_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
+    return active_effects.has_effect(state, player_id, HERO_EFFECT)
+
+
+def _pax_hero_excess(state: GameState, player_id: str) -> int:
+    """Ships over the fleet pool once the hero's unlimited-fleet effect is gone."""
+    probe = state.clone()
+    for effect in list(probe.active_effects):
+        if effect.key == HERO_EFFECT and effect.owner == player_id:
+            active_effects.remove_effect(probe, effect.id)
+    return sum(
+        fleet_report(probe, position, player_id, _registry()).excess
+        for position in probe.systems
+    )
+
+
+@on_event(
+    GameEvent.ROUND, Moment.END, HookSource(SOURCE_LEADER, HERO),
+    condition=_pax_hero_ready, covers=f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM,
+    label="Darktalon Treilla: end of round",
+)
+def darktalon_treilla_pax_end(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
+    """PAX Darktalon Treilla: At the end of that game round, gain 2 command tokens and purge this
+    card. For each ship removed due to excess fleet, gain 1 trade good."""
+    excess = _pax_hero_excess(state, player_id)
+    if excess > 0:
+        economy.gain_trade_goods(state, player_id, excess)
+    if HERO in leaders.leaders_of(_registry(), state.players[player_id]):
+        leaders.purge(state, player_id, HERO)
+
+
+def _pax_hero_pool_inputs(
+    state: GameState, _registry: Any, decider: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    amount = min(_PAX_HERO_TOKENS, command_tokens.reinforcements(state, decider))
+    names = {"tactical": "Tactic", "fleet": "Fleet", "strategic": "Strategy"}
+    options = [
+        oi.option(pool, f"{names[pool]} pool", f"{pool}#{index}")
+        for pool in command_tokens.POOLS
+        for index in range(amount)
+    ]
+    return [oi.multi("pools", "Pools for the command tokens", options, amount, amount)]
+
+
+@on_event(
+    GameEvent.ROUND, Moment.END, HookSource(SOURCE_LEADER, HERO),
+    condition=_pax_hero_ready, covers=f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM,
+    inputs=_pax_hero_pool_inputs, decide=True, label="Darktalon Treilla: gain 2 tokens",
+)
+def darktalon_treilla_pax_tokens(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> None:
+    """Pool choice for the 2 command tokens gained at the end of the round."""
+    amount = min(_PAX_HERO_TOKENS, command_tokens.reinforcements(state, player_id))
+    picks = ctx.get("params", {}).get("pools", [])
+    if len(picks) != amount or any(pick not in command_tokens.POOLS for pick in picks):
+        raise ValueError(f"Choose a pool for each of the {amount} command tokens ('pools').")
+    if amount:
+        command_tokens.gain_from_reinforcements(
+            state, player_id, dict(Counter(picks))
+        )
 
 
 # --------------------------------------------------------------------- Gravleash Maneuvers

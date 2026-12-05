@@ -87,8 +87,15 @@ def bombard_targets(state: GameState, registry: StaticDataRegistry) -> list[str]
     attacker = _inv(state).attacker
     empty_ok = rules_hooks.permits(rules_hooks.POINT_BOMBARD_EMPTY_PLANETS, state, attacker)
     # Conventions of War (FORBID cech planet): bez BOMBARDMENT na planetach kulturowych.
-    banned = rules_hooks.forbidden(
-        rules_hooks.POINT_BOMBARDMENT_FORBIDDEN_TRAITS, state, attacker
+    # PAX 2RAM: "game effects cannot prevent you from using BOMBARDMENT" - the ban is ignored.
+    banned = (
+        frozenset()
+        if rules_hooks.permits(
+            rules_hooks.POINT_BOMBARDMENT_PREVENTION_IMMUNE, state, attacker
+        )
+        else rules_hooks.forbidden(
+            rules_hooks.POINT_BOMBARDMENT_FORBIDDEN_TRAITS, state, attacker
+        )
     )
     return [
         i.planet
@@ -163,9 +170,13 @@ def bombard_groups(state: GameState, registry: StaticDataRegistry) -> list[Bomba
     system = _system(state)
     if not bombard_targets(state, registry):
         return []
-    if unit_abilities.blocked(state, invasion.attacker, invasion.position, registry):
+    if unit_abilities.blocked(
+        state, invasion.attacker, invasion.position, registry
+    ) and not rules_hooks.permits(
+        rules_hooks.POINT_BOMBARDMENT_PREVENTION_IMMUNE, state, invasion.attacker
+    ):
         # Entropic Scar: BOMBARDMENT ani przez, ani w jednostki w bliźnie (RULES.md 1.5);
-        # Quietus: the attacker's units lost it (62.28).
+        # Quietus: the attacker's units lost it (62.28). PAX 2RAM: cannot be prevented.
         return []
     groups = bombardment_units(state, registry, invasion.attacker, invasion.position)
     granted = granted_bombard_hits_on(state)

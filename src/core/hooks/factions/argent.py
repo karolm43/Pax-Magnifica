@@ -450,10 +450,14 @@ def _ability_units(state: GameState, registry: StaticDataRegistry, player_id: st
     return total
 
 
+@leaders.register_unlock_condition(
+    "Have 6 units that have ANTI-FIGHTER BARRAGE, SPACE CANNON, or BOMBARDMENT on the game board."
+)
 @leaders.register_unlock(COMMANDER)
 def _commander_unlocked(state: GameState, registry: StaticDataRegistry, player_id: str) -> bool:
     """Unlock: Have 6 units that have ANTI-FIGHTER BARRAGE, SPACE CANNON, or BOMBARDMENT on the
-    game board („Combat” to atrybut, nie zdolność - F_argent)."""
+    game board („Combat” to atrybut, nie zdolność - F_argent). The PAX card prints the same
+    condition text (T-0117)."""
     return _ability_units(state, registry, player_id) >= _COMMANDER_UNITS
 
 

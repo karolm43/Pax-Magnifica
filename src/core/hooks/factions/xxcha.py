@@ -19,6 +19,7 @@ from src.core import (
     active_effects,
     agenda_phase,
     card_hold,
+    coexistence,
     command_tokens,
     control,
     cooperative,
@@ -34,12 +35,13 @@ from src.core import (
     triggers,
     turn_flow,
     unit_ops,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.action_adjacency import neighbors
 from src.core.fleet_pool import unit_name
 from src.core.game_events import Duration, GameEvent, Moment
-from src.core.game_state import GameState
+from src.core.game_state import GameState, Phase
 from src.core.hooks.card_helpers import (
     controlled,
     controlled_cards,
@@ -500,12 +502,94 @@ def ggrocuto_rinn(
         )
 
 
+# --------------------------------------------------------- Ggrocuto Rinn PAX (T-0117)
+
+_GROUND_TYPES = ("infantry", "mech")
+
+
+def _pax_agent_options(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[dict[str, Any]]:
+    """Every controlled planet, with optional removal of a ground force in an adjacent system."""
+    grid = grid_from_state(state, registry)
+    options: list[dict[str, Any]] = []
+    for position, system in sorted(state.systems.items()):
+        adjacent = neighbors(state, grid, position)
+        for planet, owner in sorted(system.planet_owners.items()):
+            name = _planet_name(registry, planet)
+            options.append(oi.option(f"{position}|{planet}|{_NONE}", f"Ready {name}"))
+            for other_pos in sorted(adjacent):
+                other = state.systems.get(other_pos)
+                if other is None:
+                    continue
+                for other_planet, by_player in sorted(other.planet_units.items()):
+                    for pid, units in sorted(by_player.items()):
+                        for base_type in _GROUND_TYPES:
+                            if units.get(base_type, 0) <= 0:
+                                continue
+                            who = _name(registry, state, pid)
+                            options.append(oi.option(
+                                f"{position}|{planet}|{other_pos}|{other_planet}|{pid}|{base_type}",
+                                f"Ready {name} and remove 1 {base_type} ({who}, "
+                                f"{_planet_name(registry, other_planet)})",
+                            ))
+            del owner
+    return options
+
+
+@register_effect_inputs(f"leaders:{AGENT}", variant=variants.BLACK_SPECTRUM)
+def ggrocuto_rinn_pax_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[dict[str, Any]]:
+    return [oi.choice("planet", "Planet to ready", _pax_agent_options(state, registry, player_id))]
+
+
+@register_effect(f"leaders:{AGENT}", variant=variants.BLACK_SPECTRUM)
+def ggrocuto_rinn_pax(
+    state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+) -> None:
+    """PAX Ggrocuto Rinn: ACTION: Exhaust this card to ready any planet. Then, you may remove 1 of
+    any player's ground force from a system adjacent to that planet."""
+    parts = str(params.get("planet") or "").split("|")
+    position, planet = (parts + ["", ""])[:2]
+    system = state.systems.get(position)
+    if system is None or planet not in system.planet_owners:
+        raise ValueError("Choose a controlled planet.")
+    controller = system.planet_owners[planet]
+    exhaust.ready_planets(state, controller, [planet])
+    if len(parts) <= 3 or parts[2] == _NONE:
+        return
+    _, _, unit_position, unit_planet, owner, base_type = parts
+    grid = grid_from_state(state, registry)
+    if unit_position not in neighbors(state, grid, position):
+        raise ValueError("Remove a ground force from a system adjacent to that planet.")
+    target = state.systems.get(unit_position)
+    if (
+        target is None
+        or base_type not in _GROUND_TYPES
+        or unit_ops.count_in_zone(target, unit_planet, owner, base_type) < 1
+    ):
+        raise ValueError("There is no such ground force on that planet.")
+    unit_ops.remove_units(
+        state, target, unit_planet, owner, base_type, 1, UnitCause.REMOVED
+    )
+    ability_notes.note(
+        state, player_id, f"leaders:{AGENT}",
+        f"readied {_planet_name(registry, planet)} and removed 1 {base_type}",
+    )
+
+
 # ----------------------------------------------------------------- Elder Qanoj (commander)
 
 
+@leaders.register_unlock_condition(
+    "Control planets that have a combined total of at least 12 influence."
+)
 @leaders.register_unlock(COMMANDER)
 def _commander_unlocked(state: GameState, registry: StaticDataRegistry, player_id: str) -> bool:
-    """Unlock: Control planets that have a combined total of at least 12 influence."""
+    """Unlock: Control planets that have a combined total of at least 12 influence.
+
+    The same condition text is printed on the PAX card (T-0117)."""
     total = sum(influence_of(state, registry, p) for p in controlled_cards(state, player_id))
     return total >= _COMMANDER_INFLUENCE
 
@@ -528,6 +612,104 @@ def qanoj_unblockable(_state: GameState, _player_id: str, _ctx: Mapping[str, Any
     """Elder Qanoj: Game effects cannot prevent you from voting on an agenda (F_xxcha: Political
     Secret Xxcha blokuje karty akcji i Quash, ale nie głos; ridery i głos w tej samej agendzie)."""
     return True
+
+
+# ------------------------------------------------------- Elder Qanoj PAX (T-0117)
+
+@register(POINT_AGENDA_VOTES_PER_PLANET, HookSource(SOURCE_LEADER, COMMANDER), HookKind.MODIFY,
+          covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM)
+def qanoj_votes_pax(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> int:
+    """PAX Elder Qanoj: each planet exhausted to cast votes provides 1 additional vote."""
+    return 1
+
+
+@register(POINT_AGENDA_VOTE_UNBLOCKABLE, HookSource(SOURCE_LEADER, COMMANDER), HookKind.PERMIT,
+          covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM)
+def qanoj_unblockable_pax(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> bool:
+    """PAX Elder Qanoj: game effects cannot prevent you from voting on an agenda."""
+    return True
+
+
+def _pax_qanoj_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    if state.phase is not Phase.ACTION:
+        return False
+    if ctx.get("component") != "planets":
+        return False
+    return bool(_pax_qanoj_options(state, _registry(), player_id, ctx))
+
+
+def _pax_qanoj_options(
+    state: GameState, registry: StaticDataRegistry, player_id: str, ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """Placed and destination choices: your ground force on the readied planet, another player's
+    ground force on a planet of an adjacent system."""
+    grid = grid_from_state(state, registry)
+    options: list[dict[str, Any]] = []
+    for planet in ctx.get("planets") or []:
+        position = _position_of(state, str(planet))
+        if position is None:
+            continue
+        system = state.systems[position]
+        own = system.planet_units.get(str(planet), {}).get(player_id, {})
+        mine = [bt for bt in _GROUND_TYPES if own.get(bt, 0) > 0]
+        if not mine:
+            continue
+        for other_pos in sorted(neighbors(state, grid, position)):
+            other = state.systems.get(other_pos)
+            if other is None:
+                continue
+            for other_planet, by_player in sorted(other.planet_units.items()):
+                if not any(
+                    pid != player_id and any(units.get(bt, 0) > 0 for bt in _GROUND_TYPES)
+                    for pid, units in by_player.items()
+                ):
+                    continue
+                for base_type in mine:
+                    options.append(oi.option(
+                        f"{position}|{planet}|{base_type}|{other_pos}|{other_planet}",
+                        f"{base_type.title()} to {_planet_name(registry, other_planet)}",
+                    ))
+    return options
+
+
+def _pax_qanoj_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str, ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    return [oi.choice("move", "Unit moved into coexistence",
+                      _pax_qanoj_options(state, registry, player_id, ctx), always=True)]
+
+
+@on_event(
+    GameEvent.COMPONENT_READIED, Moment.AFTER, HookSource(SOURCE_LEADER, COMMANDER),
+    optional=True, condition=_pax_qanoj_ready, inputs=_pax_qanoj_inputs,
+    covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM,
+    label="Elder Qanoj: move into coexistence",
+)
+def elder_qanoj_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """PAX Elder Qanoj: After a planet is readied during the action phase: You may move 1 of your
+    units on that planet into coexistence on a planet in an adjacent system."""
+    parts = str(ctx.get("params", {}).get("move") or "").split("|")
+    if len(parts) != 5:
+        raise ValueError("Choose your unit on the readied planet and the destination.")
+    source_pos, source_planet, base_type, dest_pos, dest_planet = parts
+    source = state.systems.get(source_pos)
+    dest = state.systems.get(dest_pos)
+    if (
+        source is None
+        or dest is None
+        or base_type not in _GROUND_TYPES
+        or source.planet_units.get(source_planet, {}).get(player_id, {}).get(base_type, 0) < 1
+    ):
+        raise ValueError("Choose your ground force on the readied planet.")
+    unit_ops.remove_units(
+        state, source, source_planet, player_id, base_type, 1, UnitCause.MOVED
+    )
+    unit_ops.place_units(state, dest, dest_planet, player_id, base_type, 1, UnitCause.MOVED)
+    coexistence.choose(state, dest_pos, dest_planet, player_id)
+    ability_notes.note(
+        state, player_id, f"leaders:{COMMANDER}",
+        f"moved 1 {base_type} into coexistence on {_planet_name(_registry(), dest_planet)}",
+    )
 
 
 # -------------------------------------------------- Xxekir Grom — Planetary Defense Nexus (hero)

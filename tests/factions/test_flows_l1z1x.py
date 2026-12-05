@@ -15,6 +15,11 @@ def registry() -> StaticDataRegistry:
     return StaticDataRegistry()
 
 
+@pytest.fixture(scope="module")
+def pax_registry() -> StaticDataRegistry:
+    return StaticDataRegistry(content_set=variants.PAX)
+
+
 def _planet_units(flow: Flow, position: str, planet: str, pid: str) -> dict[str, int]:
     units = flow.state()["systems"][position]["planet_units"].get(planet, {})
     return dict(units.get(pid, {}))
@@ -297,3 +302,19 @@ def test_cybernetic_enhancements_w_fazie_statusu(registry: StaticDataRegistry) -
     state = flow.state()
     assert int(state["status"]["unassigned_cc"][flow.other]) == before + 1
     assert "ce" in state["players"][flow.me]["private"]["promissory_notes"]
+
+
+@covers("leaders:l1z1xcommander")
+def test_pax_2ram_bonus_offer_at_space_combat_start(pax_registry: StaticDataRegistry) -> None:
+    """PAX 2RAM: planets >= dreadnoughts in the active system opens its combat window."""
+    flow = Flow(pax_registry, "l1z1x", pax=True)
+    flow.player(lambda p: p["leader_states"].update(l1z1xcommander="unlocked"))
+    position, _ = flow.plain_pair()
+    flow.set_tile(position, "26")  # Lodor: one planet, enough for one dreadnought
+    flow.space(position, flow.me, {"dreadnought": 1})
+    flow.space(position, flow.other, {"cruiser": 1})
+    flow.activate(position)
+    flow.to_step("SPACE_COMBAT")
+    flow.start_space_combat()
+    assert flow.has_offer("2RAM")
+    flow.accept("2RAM: dreadnought bonus")

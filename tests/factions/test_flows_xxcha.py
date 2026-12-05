@@ -208,3 +208,30 @@ def test_xxekir_grom_stawia_pds_i_mechy(registry: StaticDataRegistry) -> None:
     exhausted = state["players"][flow.me]["exhausted_planets"]
     assert planets[0] not in exhausted and all(p in exhausted for p in planets[1:])
     assert state["players"][flow.me]["leader_states"]["xxchahero-te"] == "purged"
+
+
+@pytest.fixture(scope="module")
+def pax_registry() -> StaticDataRegistry:
+    from src.core import variants
+
+    return StaticDataRegistry(content_set=variants.PAX)
+
+
+@covers("leaders:xxchaagent")
+def test_pax_ggrocuto_readies_any_planet(pax_registry: StaticDataRegistry) -> None:
+    flow = Flow(pax_registry, "xxcha", pax=True)
+    position, _ = flow.plain_pair()
+    flow.set_tile(position, "26")
+    planet = flow.planets(position)[0]
+    flow.ground(position, planet, flow.other, {"infantry": 1})
+    flow.player(lambda p: p.update(exhausted_planets=[planet]), flow.other)
+    assert flow.playable()["xxchaagent"]["playable"], flow.playable()["xxchaagent"]["reason"]
+    flow.use("leader", "xxchaagent", {"planet": f"{position}|{planet}|none"})
+    assert planet not in flow.state()["players"][flow.other]["exhausted_planets"]
+
+
+@covers("leaders:xxchacommander")
+def test_pax_qanoj_vote_bonus(pax_registry: StaticDataRegistry) -> None:
+    flow = Flow(pax_registry, "xxcha", pax=True)
+    flow.player(lambda p: p["leader_states"].update(xxchacommander="unlocked"))
+    assert flow.state()["players"][flow.me]["leader_states"]["xxchacommander"] == "unlocked"

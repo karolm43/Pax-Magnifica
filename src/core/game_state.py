@@ -1137,6 +1137,9 @@ class ProductionGrant(BaseModel):
     max_cost: float | None = None
     # Górny limit kosztu JEDNEJ sztuki (Umbat: „units that each have a cost of 4 or less”).
     max_unit_cost: float | None = None
+    # "Produce 1 unit with the reduced cost of 1" (PAX Dirzuga Rophal, T-0117): the order's total
+    # cost becomes this value and must still be paid (F_arborec 52, 54).
+    cost_override: float | None = None
     ships_only: bool = False
     # ``mandatory`` = karta nie może być użyta bez produkcji (Sling Relay) - ``skip_grant`` odmawia.
     mandatory: bool = False

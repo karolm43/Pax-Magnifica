@@ -28,10 +28,12 @@ from src.core import (
     invasion,
     leaders,
     payment,
+    planet_stats,
     promissory_play,
     rules_hooks,
     ship_roles,
     unit_ops,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.damage import damaged_count
@@ -44,6 +46,7 @@ from src.core.production import reinforcements_left
 from src.core.reaction_cards import OpenWindow
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import (
+    POINT_ACTION_CARDS_FORBIDDEN,
     POINT_TECHNOLOGY_INFANTRY_SKIP,
     POINT_TECHNOLOGY_VIRTUAL_PREREQUISITES,
     SOURCE_BREAKTHROUGH,
@@ -798,6 +801,103 @@ def quantum_dissemination(
         },
     )
     invasion.start_component_invasion(state, player_id, f"leaders:{HERO}", commits)
+
+
+# ------------------------------------------------- Dannel of the Tenth PAX (T-0117, R67.8)
+
+_PAX_HERO_BLOCK = f"leaders:{HERO}:pax_no_cards"
+
+
+def _pax_dissemination_targets(state: GameState, registry: Any) -> list[tuple[str, str]]:
+    """Non-home, non-legendary planets (the PAX text deliberately differs from F_yin)."""
+    home = _home_planets(registry)
+    return [
+        (position, planet)
+        for position, planet in board_planets(state, registry)
+        if planet not in home
+        and not planet_stats.is_legendary(state, registry, planet)
+        and planet not in custodians.landing_blocked(state, registry, position)
+    ]
+
+
+@register_effect_inputs(f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM)
+def hero_inputs_pax(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[dict[str, Any]]:
+    """Up to 3 planets, no legendary planet (PAX Dannel of the Tenth)."""
+    options = [oi.option(_NONE, "No infantry")] + [
+        oi.option(f"{pos}|{planet}", _planet_name(registry, planet), ref=("planet", planet))
+        for pos, planet in _pax_dissemination_targets(state, registry)
+    ]
+    slots = min(_HERO_INFANTRY, _left(state, player_id, "infantry"))
+    return [
+        oi.choice(f"planet{i + 1}", f"Infantry {i + 1} commits to", options)
+        for i in range(max(1, slots))
+    ]
+
+
+@register_effect(f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM)
+def quantum_dissemination_pax(
+    state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+) -> None:
+    """Dannel of the Tenth PAX: ACTION: Commit up to 3 infantry from your reinforcements to any
+    non-home, non-legendary planets and resolve ground combats on those planets; other players
+    cannot play action cards during this action. Then, purge this card."""
+    allowed = set(_pax_dissemination_targets(state, registry))
+    commits: dict[str, dict[str, dict[str, int]]] = {}
+    total = 0
+    for index in range(_HERO_INFANTRY):
+        value = str(params.get(f"planet{index + 1}") or _NONE)
+        if value == _NONE:
+            continue
+        position, _, planet = value.partition("|")
+        if (position, planet) not in allowed:
+            raise ValueError(
+                "Commit infantry only to non-home, non-legendary planets (not to Mecatol Rex "
+                "while the Custodians token is on it)."
+            )
+        landed = commits.setdefault(position, {}).setdefault(planet, {})
+        landed["infantry"] = landed.get("infantry", 0) + 1
+        total += 1
+    if total == 0:
+        raise ValueError("Commit at least 1 infantry.")
+    if _left(state, player_id, "infantry") < total:
+        raise ValueError("Not enough infantry in your reinforcements.")
+    # "Other players cannot play action cards during this action": a global effect (owner None)
+    # so every other player's action_cards.forbidden asks this hook (T-0117).
+    active_effects.add_effect(
+        state, _PAX_HERO_BLOCK, Duration.TURN, owner=None, data={"except": player_id}
+    )
+    for position, by_planet in commits.items():
+        for planet, by_type in by_planet.items():
+            place_from_reinforcements(
+                state, board_graph.ensure_system(state, position), planet, player_id, "infantry",
+                by_type["infantry"],
+            )
+    active_effects.add_effect(
+        state, f"leaders:{HERO}:drop", Duration.TURN, owner=player_id,
+        data={
+            "hero_units": {
+                planet: by_type["infantry"]
+                for by_planet in commits.values()
+                for planet, by_type in by_planet.items()
+            },
+            "silent": True,
+        },
+    )
+    invasion.start_component_invasion(state, player_id, f"leaders:{HERO}", commits)
+
+
+@register(POINT_ACTION_CARDS_FORBIDDEN, HookSource(SOURCE_EFFECT, _PAX_HERO_BLOCK),
+          HookKind.FORBID, covers=f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM)
+def _pax_hero_blocks_action_cards(
+    state: GameState, player_id: str, _ctx: Mapping[str, Any]
+) -> frozenset[str]:
+    for effect in active_effects.effects_for(state, player_id, _PAX_HERO_BLOCK):
+        if effect.data.get("except") != player_id:
+            return frozenset({"Dannel of the Tenth: other players cannot play action cards "
+                              "during this action."})
+    return frozenset()
 
 
 # -------------------------------------------------------------------------- Van Hauge (flagowiec)

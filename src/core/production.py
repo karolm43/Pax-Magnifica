@@ -1278,6 +1278,15 @@ def order_cost(
     base_cost = _total_cost(
         registry, faction_id, technologies, orders, dual=dual_production(state, player_id)
     )
+    grant = state.production_grant
+    if (
+        grant is not None
+        and grant.player_id == player_id
+        and grant.cost_override is not None
+    ):
+        # "Produce 1 unit ... with the reduced cost of 1" (PAX Dirzuga Rophal): the total is the
+        # granted cost, paid normally - not a discount on the printed cost.
+        base_cost = grant.cost_override
     if exhaust_aida:
         if not aida_ready(state, player_id):
             raise ValueError("AI Development Algorithm is not ready.")

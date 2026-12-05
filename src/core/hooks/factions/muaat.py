@@ -92,6 +92,7 @@ _FORGE_FIGHTERS = 2  # „either 2 fighters or 1 destroyer”
 _UMBAT_UNITS = 2  # „up to 2 units”
 _UMBAT_MAX_COST = 4.0  # „that each have a cost of 4 or less”
 _WARSUN = "warsun"
+_PAX_WAR_SUNS = 2  # PAX Magmus: "Have 2 war suns on the board."
 _SUPERNOVA = "SUPERNOVA"
 _SPACE = "space"
 _NONE = "none"
@@ -601,6 +602,18 @@ def magmus_unlock(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> 
     registry = _registry()
     if COMMANDER in leaders.leaders_of(registry, state.players[player_id]):
         leaders.unlock(state, registry, player_id, COMMANDER)
+
+
+@leaders.register_unlock(COMMANDER, variant=variants.BLACK_SPECTRUM)
+def _magmus_unlocked_pax(
+    state: GameState, _registry: StaticDataRegistry, player_id: str
+) -> bool:
+    """PAX Magmus unlock: Have 2 war suns on the board (state, not the produce event)."""
+    total = sum(
+        system.space_units.get(player_id, {}).get(_WARSUN, 0)
+        for system in state.systems.values()
+    )
+    return total >= _PAX_WAR_SUNS
 
 
 @on_event(

@@ -243,30 +243,41 @@ def test_pax_event_unlock_hook_counts_for_the_replaced_leader(
 # --- L1: leader unlocks ------------------------------------------------------------------------
 
 
-def test_l1z1x_commander_official_condition_does_not_unlock_in_pax(
+def test_l1z1x_commander_unlocks_on_its_pax_condition(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
+    """PAX 2RAM: dreadnoughts in 4 systems, not 4 dreadnoughts on the board (T-0117)."""
     state = _state("l1z1x")
-    system = SystemState(position="101", system_id="101")
-    system.space_units = {"p1": {"dreadnought": 4}}
-    state.systems["101"] = system
+    for position in ("101", "102"):
+        system = SystemState(position=position, system_id=position)
+        system.space_units = {"p1": {"dreadnought": 2}}
+        state.systems[position] = system
 
-    assert leaders.unlock_predicate(pax, "l1z1xcommander") is None
+    assert leaders.unlock_predicate(pax, "l1z1xcommander") is not None
+    assert leaders.unlock_predicate(official, "l1z1xcommander") is not None
     rules_hooks.bind_registry(pax)
     assert leaders.refresh_unlocks(state, pax) == []
     assert leaders.state_of(state, pax, "p1", "l1z1xcommander") == leaders.LOCKED
-
-    assert leaders.unlock_predicate(official, "l1z1xcommander") is not None
+    # The official condition (4 dreadnoughts anywhere) is met; the PAX one is not.
     rules_hooks.bind_registry(official)
     assert leaders.refresh_unlocks(state, official) == ["l1z1xcommander"]
-    assert leaders.state_of(state, official, "p1", "l1z1xcommander") == leaders.UNLOCKED
+
+    spread = _state("l1z1x")
+    for position in ("201", "202", "203", "204"):
+        system = SystemState(position=position, system_id=position)
+        system.space_units = {"p1": {"dreadnought": 1}}
+        spread.systems[position] = system
+    rules_hooks.bind_registry(pax)
+    assert leaders.refresh_unlocks(spread, pax) == ["l1z1xcommander"]
 
 
-def test_ghost_commander_official_predicate_is_gated(
+def test_ghost_commander_pax_predicate_differs_from_official(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
-    assert leaders.unlock_predicate(official, "ghostcommander") is not None
-    assert leaders.unlock_predicate(pax, "ghostcommander") is None
+    official_fn = leaders.unlock_predicate(official, "ghostcommander")
+    pax_fn = leaders.unlock_predicate(pax, "ghostcommander")
+    assert official_fn is not None and pax_fn is not None
+    assert pax_fn is not official_fn
 
 
 def test_muaat_commander_event_does_not_unlock_in_pax(
@@ -316,12 +327,26 @@ def test_event_unlock_hook_is_gated_by_its_covers(
 def test_replaced_leader_has_no_manual_unlock(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
-    state = _state("muaat")
+    state = _state("xxcha")
     rules_hooks.bind_registry(pax)
-    info = faction_components.form(state, pax, "p1", "leader", "muaatcommander")
+    info = faction_components.form(state, pax, "p1", "leader", "xxchaagent")
     assert info["can_claim_unlock"] is False
     with pytest.raises(ValueError, match="replaced in this content set"):
-        leaders.claim_unlock(state, pax, "p1", "muaatcommander")
+        leaders.claim_unlock(state, pax, "p1", "xxchaagent")
+
+
+def test_uncoded_pax_leader_ability_is_inert(
+    official: StaticDataRegistry, pax: StaticDataRegistry
+) -> None:
+    """T-0118 owns the Sardakk abilities: until then the PAX card stays inert."""
+    state = _state("sardakk", leader_states={"sardakkagent": leaders.UNLOCKED})
+    rules_hooks.bind_registry(pax)
+    rows = {
+        row["component_id"]: row
+        for row in faction_components.playability(state, pax, "p1")
+    }
+    assert rows["sardakkagent"]["playable"] is False
+    assert "Replaced by the content set" in str(rows["sardakkagent"]["reason"])
 
 
 # --- L2/L3: faction-component side registries --------------------------------------------------
@@ -335,14 +360,13 @@ def test_xxcha_agent_blocker_is_not_reachable_in_pax(
         state, official, "p1", "leader", "xxchaagent"
     )
     assert reason == "There is no exhausted planet to ready."
-    # Official blocker off, no PAX one: the ACTION is not blocked by the official condition.
+    # Official blocker off, no PAX blocker: the PAX ACTION runs (T-0117).
     assert (
         faction_components.block_reason(state, pax, "p1", "leader", "xxchaagent") is None
     )
     rules_hooks.bind_registry(pax)
     rows = {row["component_id"]: row for row in faction_components.playability(state, pax, "p1")}
-    assert rows["xxchaagent"]["playable"] is False
-    assert "Replaced by the content set" in str(rows["xxchaagent"]["reason"])
+    assert "Replaced by the content set" not in str(rows["xxchaagent"]["reason"])
 
 
 def test_xxcha_agent_cooperative_pull_is_not_reachable_in_pax(

@@ -478,9 +478,12 @@ def _combat_at_mecatol(state: GameState, player_id: str) -> bool:
     )
 
 
+@leaders.register_unlock_condition(
+    "Control Mecatol Rex or enter into a combat in the Mecatol Rex system."
+)
 @leaders.register_unlock(COMMANDER)
 def _commander_unlocked(state: GameState, _registry: StaticDataRegistry, player_id: str) -> bool:
-    """Unlock: Control Mecatol Rex or enter into a combat in the Mecatol Rex system."""
+    """Unlock: Control Mecatol Rex or enter into a combat in the Mecatol Rex system (also PAX)."""
     return _controls_mecatol(state, player_id) or _combat_at_mecatol(state, player_id)
 
 

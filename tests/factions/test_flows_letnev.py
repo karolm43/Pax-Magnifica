@@ -83,3 +83,38 @@ def test_gravleash_decyzja_na_starcie_rundy(registry: StaticDataRegistry) -> Non
     flow.player(unlock)
     flow.space_combat({"dreadnought": 1, "cruiser": 1}, {"cruiser": 2})
     assert flow.has_offer("Gravleash")
+
+
+@pytest.fixture(scope="module")
+def pax_registry() -> StaticDataRegistry:
+    from src.core import variants
+
+    return StaticDataRegistry(content_set=variants.PAX)
+
+
+@covers("leaders:letnevagent")
+def test_pax_viscount_chooses_a_non_fighter_ship(pax_registry: StaticDataRegistry) -> None:
+    flow = Flow(pax_registry, "letnev", pax=True)
+    flow.space_combat({"dreadnought": 1}, {"carrier": 1, "fighter": 2})
+    offer = flow.offer("Viscount")
+    values = [o["value"] for o in offer["inputs"][0]["options"]]
+    assert all("fighter" not in value for value in values)
+    flow.accept("Viscount", {"ship": f"{flow.me}|dreadnought"})
+
+
+@covers("leaders:letnevcommander")
+def test_pax_farran_places_a_trade_good_pool(pax_registry: StaticDataRegistry) -> None:
+    flow = Flow(pax_registry, "letnev", pax=True)
+    flow.player(lambda p: p["leader_states"].update(letnevcommander="unlocked"))
+    flow.space_combat({"dreadnought": 1}, {"cruiser": 1})
+    effects = flow.state()["active_effects"]
+    pool = [e for e in effects if e["key"].endswith(":pax_pool")]
+    assert pool and pool[0]["data"]["tg"] == 2
+
+
+@covers("leaders:letnevhero")
+def test_pax_darktalon_offers_the_round_end_tokens(pax_registry: StaticDataRegistry) -> None:
+    flow = Flow(pax_registry, "letnev", pax=True)
+    flow.player(lambda p: p["leader_states"].update(letnevhero="unlocked"))
+    assert flow.playable()["letnevhero"]["playable"], flow.playable()["letnevhero"]["reason"]
+    flow.use("leader", "letnevhero")

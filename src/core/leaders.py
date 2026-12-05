@@ -178,12 +178,18 @@ def unlock_predicate(registry: StaticDataRegistry, leader_id: str) -> UnlockFn |
             active.append(variant_fn)
     if active:
         return _any_unlock(*active)
-    if not variants.entry_active(registry, key, None):
-        return None
     leader = registry.leaders.get(leader_id)
     if leader is None or not leader.unlock_condition:
         return None
-    return _BY_CONDITION.get(_norm(leader.unlock_condition))
+    by_condition = _BY_CONDITION.get(_norm(leader.unlock_condition))
+    if current is not None:
+        # A replaced leader unlocks on the condition printed on its PAX card. The text is the
+        # registration key, so a changed condition needs its own registration and the official
+        # id-keyed predicate never runs under PAX text (R67.8 point 7, T-0117).
+        return by_condition
+    if not variants.entry_active(registry, key, None):
+        return None
+    return by_condition
 
 
 def has_event_unlock(

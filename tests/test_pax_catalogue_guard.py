@@ -230,6 +230,16 @@ def _leader_unlocks_serve(registry: StaticDataRegistry, key: str) -> bool:
     current = registry.variant_replaced.get(key)
     official = _official_leader_predicate(registry, leader_id)
     active = leaders.unlock_predicate(registry, leader_id)
+    leader = registry.leaders.get(leader_id)
+    # T-0117: a replaced leader with the SAME condition text unlocks through the condition-text
+    # registration (the PAX printed condition), never through the official id-keyed predicate.
+    by_text = (
+        leaders._BY_CONDITION.get(leaders._norm(leader.unlock_condition))  # noqa: SLF001
+        if leader is not None and leader.unlock_condition
+        else None
+    )
+    if active is by_text and by_text is not None and current is not None:
+        return False
     if official is not None and active is official:
         return True
     official_hook = rules_hooks.unlock_hook_registered(leader_id, None)

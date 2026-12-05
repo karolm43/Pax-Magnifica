@@ -311,3 +311,24 @@ def test_yin_ascendant_z_edytora_i_w_panelu_liderow(registry: StaticDataRegistry
     flow.post(f"/player/{flow.me}/edit", {"breakthrough_unlocked": True})
     again = [e for e in flow.state()["active_effects"] if e["key"] == alliances[0]["key"]]
     assert len(again[0]["data"]["commanders"]) == 1
+
+
+@pytest.fixture(scope="module")
+def pax_registry() -> StaticDataRegistry:
+    from src.core import variants
+
+    return StaticDataRegistry(content_set=variants.PAX)
+
+
+@covers("leaders:yinhero")
+def test_pax_dannel_excludes_legendary_planets(pax_registry: StaticDataRegistry) -> None:
+    flow = Flow(pax_registry, "yin", pax=True)
+    flow.player(lambda p: p["leader_states"].update(yinhero="unlocked"))
+    position, _ = flow.plain_pair()
+    flow.set_tile(position, "26")  # Lodor: not legendary
+    planet = flow.planets(position)[0]
+    assert flow.playable()["yinhero"]["playable"], flow.playable()["yinhero"]["reason"]
+    flow.use("leader", "yinhero", {
+        "planet1": f"{position}|{planet}", "planet2": "none", "planet3": "none",
+    })
+    assert flow.state()["systems"][position]["planet_units"].get(planet, {}).get(flow.me)

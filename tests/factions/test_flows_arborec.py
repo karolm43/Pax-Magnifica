@@ -124,3 +124,23 @@ def test_psychospore_jako_akcja(registry: StaticDataRegistry) -> None:
 
     flow.edit(setup)
     assert flow.playable()["arborecbt"]["playable"], flow.playable()["arborecbt"]["reason"]
+
+
+@pytest.fixture(scope="module")
+def pax_registry() -> StaticDataRegistry:
+    from src.core import variants
+
+    return StaticDataRegistry(content_set=variants.PAX)
+
+
+@covers("leaders:arboreccommander")
+def test_pax_dirzuga_reduces_the_cost_to_one(pax_registry: StaticDataRegistry) -> None:
+    flow = Flow(pax_registry, "arborec", pax=True)
+    flow.player(lambda p: p["leader_states"].update(arboreccommander="unlocked"))
+    flow.other_turn()
+    flow.post("/tactical/activate", {"position": flow.home})
+    offer = flow.offer("Dirzuga")
+    assert offer["label"] == "Dirzuga Rophal: produce 1 unit (cost 1)"
+    flow.accept("Dirzuga")
+    grant = flow.state()["production_grant"]
+    assert grant is not None and grant["cost_override"] == 1

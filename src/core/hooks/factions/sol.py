@@ -22,6 +22,7 @@ from src.core import (
     payment,
     promissory_play,
     rules_hooks,
+    transaction,
     triggers,
     unit_abilities,
     unit_ops,
@@ -38,6 +39,7 @@ from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import (
     POINT_COMBAT_BONUS_DICE,
     POINT_MOVEMENT_ROUTE_BONUS,
+    POINT_MOVEMENT_TRANSPORT_OWN_CC,
     POINT_PRODUCTION_FREE_CARGO,
     POINT_STATUS_COMMAND_TOKENS,
     SOURCE_BREAKTHROUGH,
@@ -53,6 +55,7 @@ from src.core.rules_hooks import (
     register_effect,
     register_effect_inputs,
 )
+from src.core.state_grid import grid_from_state
 from src.core.unit_ops import UnitCause
 
 FACTION = "sol"
@@ -337,12 +340,57 @@ def evelyn_die(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> int:
     )
 
 
+# PAX Evelyn DeLouis: the same one extra die, but for the whole combat ("during this combat").
+
+_PAX_AGENT_DIE = f"leaders:{AGENT}:pax_die"
+
+cooperative.register_pull(
+    f"leaders:{AGENT}", cooperative.combatants, variant=variants.BLACK_SPECTRUM
+)
+
+
+@on_event(
+    GameEvent.COMBAT_ROUND, Moment.START, HookSource(SOURCE_LEADER, AGENT),
+    optional=True, condition=_agent_ready, inputs=agent_inputs,
+    covers=f"leaders:{AGENT}", variant=variants.BLACK_SPECTRUM, label="Evelyn DeLouis",
+)
+def evelyn_delouis_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """Evelyn DeLouis PAX: At the start of a ground combat round: You may exhaust this card to
+    choose 1 ground force in the active system; that unit rolls 1 additional combat die during
+    this combat."""
+    owner, _, base_type = str(ctx.get("params", {}).get("unit") or "").partition("|")
+    if owner not in state.players or base_type not in _GROUND:
+        raise ValueError("Choose a ground force in this combat.")
+    faction_components.pay_cost(state, _registry(), player_id, "leader", AGENT)
+    active_effects.add_effect(
+        state, _PAX_AGENT_DIE, Duration.COMBAT, owner=owner, data={"base_type": base_type}
+    )
+
+
+@register(POINT_COMBAT_BONUS_DICE, HookSource(SOURCE_EFFECT, _PAX_AGENT_DIE),
+          HookKind.MODIFY, covers=f"leaders:{AGENT}", variant=variants.BLACK_SPECTRUM)
+def _evelyn_die_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> int:
+    if ctx.get("kind") != "ground":
+        return 0
+    return sum(
+        1
+        for effect in active_effects.effects_for(state, player_id, _PAX_AGENT_DIE)
+        if effect.data.get("base_type") == ctx.get("base_type")
+    )
+
+
 # ----------------------------------------------------------------------- Claire Gibson
 
 
+@leaders.register_unlock_condition(
+    "Control planets that have a combined total of at least 12 resources."
+)
 @leaders.register_unlock(COMMANDER)
 def _commander_unlocked(state: GameState, registry: StaticDataRegistry, player_id: str) -> bool:
-    """Unlock: Control planets that have a combined total of at least 12 resources."""
+    """Unlock: Control planets that have a combined total of at least 12 resources.
+
+    The same condition text is printed on the PAX card, so the condition registration also serves
+    the replaced leader while the official id-keyed predicate stays off under PAX (T-0117)."""
     total = sum(resources_of(state, registry, p) for _, p in _controlled(state, player_id))
     return total >= _COMMANDER_RESOURCES
 
@@ -367,6 +415,77 @@ def claire_gibson(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> N
     """Claire Gibson: At the start of a ground combat on a planet you control: You may place 1
     infantry from your reinforcements on that planet."""
     _place_infantry(state, player_id, str(ctx["position"]), str(ctx["planet"]), 1)
+
+
+# PAX Claire Gibson (T-0117): transport infantry out of command-token systems and one extra
+# transaction as the defender. The landing clause along the movement path has no engine path yet
+# and is declared partial.
+
+rules_hooks.declare_partial(
+    f"leaders:{COMMANDER}",
+    "Landing infantry on your planets along the movement path is not automated.",
+    variant=variants.BLACK_SPECTRUM,
+)
+
+
+@register(POINT_MOVEMENT_TRANSPORT_OWN_CC, HookSource(SOURCE_LEADER, COMMANDER),
+          HookKind.PERMIT, covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM)
+def claire_gibson_transport(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> bool:
+    """PAX Claire Gibson: your ships may transport infantry from systems containing your command
+    tokens (pickup only - they still cannot start their move there)."""
+    return True
+
+
+def _pax_claire_trade_kind(ctx: Mapping[str, Any]) -> bool:
+    return ctx.get("kind") in ("space", "ground")
+
+
+def _pax_claire_trade_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    return (
+        _pax_claire_trade_kind(ctx)
+        and ctx.get("defender") == player_id
+        and bool(_pax_claire_partners(state, player_id))
+    )
+
+
+def _pax_claire_partners(state: GameState, player_id: str) -> list[str]:
+    grid = grid_from_state(state, _registry())
+    return [
+        pid
+        for pid in transaction.trade_partners(state, grid, player_id)
+        if pid in state.players
+    ]
+
+
+def _pax_claire_inputs(
+    state: GameState, registry: Any, player_id: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    options = [
+        oi.option(pid, _player_name(registry, state, pid))
+        for pid in _pax_claire_partners(state, player_id)
+    ]
+    return [oi.choice("neighbor", "Neighbor for the extra transaction", options)]
+
+
+def _player_name(registry: Any, state: GameState, player_id: str) -> str:
+    player = state.players.get(player_id)
+    faction = registry.factions.get(player.faction or "") if player is not None else None
+    return faction.name if faction is not None else player_id
+
+
+@on_event(
+    GameEvent.COMBAT, Moment.START, HookSource(SOURCE_LEADER, COMMANDER),
+    optional=True, condition=_pax_claire_trade_ready, inputs=_pax_claire_inputs,
+    covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM,
+    label="Claire Gibson: extra transaction",
+)
+def claire_gibson_pax_trade(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """PAX Claire Gibson: When you are the defender you may resolve 1 additional transaction with
+    1 neighbor of your choice."""
+    partner = str(ctx.get("params", {}).get("neighbor") or "")
+    if partner not in _pax_claire_partners(state, player_id):
+        raise ValueError("Choose a neighbor.")
+    transaction.grant_pair(state, player_id, partner, source=f"leaders:{COMMANDER}")
 
 
 # ------------------------------------------------------------ Jace X — Helio Command Array

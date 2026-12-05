@@ -432,9 +432,12 @@ def ospha_replace(state: GameState, _player_id: str, ctx: Mapping[str, Any]) -> 
 # ------------------------------------------------------------------- Dirzuga Rophal
 
 
+@leaders.register_unlock_condition("Have 12 ground forces on planets you control.")
 @leaders.register_unlock(COMMANDER)
 def _commander_unlocked(state: GameState, _registry: StaticDataRegistry, player_id: str) -> bool:
-    """Unlock: Have 12 ground forces on planets you control."""
+    """Unlock: Have 12 ground forces on planets you control.
+
+    The same condition text is printed on the PAX card (T-0117)."""
     total = 0
     for system in state.systems.values():
         for planet, by_player in system.planet_units.items():
@@ -464,6 +467,22 @@ def dirzuga_rophal(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
     state.production_grant = ProductionGrant(
         player_id=player_id, position=str(ctx["position"]), units=_COMMANDER_UNITS, free=True,
         source="Dirzuga Rophal",
+    )
+
+
+@on_event(
+    GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, HookSource(SOURCE_LEADER, COMMANDER),
+    optional=True, condition=_commander_ready, covers=f"leaders:{COMMANDER}",
+    variant=variants.BLACK_SPECTRUM, label="Dirzuga Rophal: produce 1 unit (cost 1)",
+)
+def dirzuga_rophal_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """PAX Dirzuga Rophal: After another player activates a system that contains 1 or more of your
+    units with PRODUCTION: You may produce 1 unit in that system with the reduced cost of 1.
+
+    The production is paid: the grant carries ``cost_override=1`` (F_arborec 52, 54)."""
+    state.production_grant = ProductionGrant(
+        player_id=player_id, position=str(ctx["position"]), units=_COMMANDER_UNITS, free=True,
+        cost_override=1, source="Dirzuga Rophal",
     )
 
 

@@ -49,7 +49,10 @@ from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import (
     POINT_BOMBARDMENT_GROUND_UNITS,
     POINT_BOMBARDMENT_IGNORES_SHIELD,
+    POINT_BOMBARDMENT_PREVENTION_IMMUNE,
+    POINT_COMBAT_BONUS_DICE,
     POINT_COMBAT_HITS_TO_NON_FIGHTERS,
+    POINT_COMBAT_SINGLE_UNIT_BONUS,
     POINT_CONTROL_STRUCTURES_REPLACED,
     POINT_TECHNOLOGY_PAID_IGNORE_ALL,
     SOURCE_BREAKTHROUGH,
@@ -66,6 +69,7 @@ from src.core.rules_hooks import (
     register_effect_inputs,
 )
 from src.core.state_grid import grid_from_state
+from src.core.system_planets import planets_of_system
 from src.core.unit_catalog import is_space_unit
 from src.core.unit_ops import UnitCause
 
@@ -555,6 +559,140 @@ def i48s_swap(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     ability_notes.note(state, activator, f"leaders:{AGENT}", "replaced 1 infantry with a mech")
 
 
+# ---------------------------------------------------------------- I48S PAX (Bombardment) -------
+
+_PAX_AGENT = f"leaders:{AGENT}:pax"
+_PAX_AGENT_LABEL = "I48S: remove 2 infantry"
+
+
+def _pax_agent_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """After a BOMBARDMENT roll destroyed ground forces in the invasion's system."""
+    invasion = state.invasion
+    if (
+        invasion is None
+        or invasion.phase is not InvasionPhase.BOMBARDMENT
+        or not invasion.bombarded
+        or str(ctx.get("position") or "") != invasion.position
+        or str(ctx.get("zone") or "") == "space"
+        or int(ctx.get("count") or 0) <= 0
+    ):
+        return False
+    bombarding = invasion.attacker
+    if bombarding not in state.players:
+        return False
+    if not leaders.is_ready(state, _registry(), player_id, AGENT):
+        return False
+    if command_tokens.reinforcements(state, bombarding) < 1:
+        return False
+    if not any(
+        n >= 2 for n in _infantry_zones_count(state, bombarding, invasion.position).values()
+    ):
+        return False
+    # One offer per BOMBARDMENT roll: later UNIT_DESTROYED events of the same assignment.
+    return not any(offer.label == _PAX_AGENT_LABEL for offer in state.pending_offers)
+
+
+def _infantry_zones_count(
+    state: GameState, player_id: str, position: str
+) -> dict[str, int]:
+    """Infantry stacks of ``player_id`` in the system: zone (``space`` / planet) -> count."""
+    system = state.systems.get(position)
+    if system is None:
+        return {}
+    found = {
+        _SPACE: int(system.space_units.get(player_id, {}).get("infantry", 0)),
+    }
+    for planet, by_player in system.planet_units.items():
+        found[planet] = int(by_player.get(player_id, {}).get("infantry", 0))
+    return {zone: count for zone, count in found.items() if count > 0}
+
+
+@on_event(
+    GameEvent.UNIT_DESTROYED, Moment.AFTER, HookSource(SOURCE_LEADER, AGENT),
+    optional=True, condition=_pax_agent_ready, covers=f"leaders:{AGENT}",
+    variant=variants.BLACK_SPECTRUM, label=_PAX_AGENT_LABEL,
+)
+def i48s_pax(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
+    """I48S PAX: After a player's BOMBARDMENT roll destroys 1 or more ground forces: You may
+    exhaust this card to allow that player to remove 2 of their infantry in the active system. If
+    they do, they place 1 command token from their reinforcements in their strategy pool."""
+    invasion = state.invasion
+    if invasion is None:
+        return
+    bombarding = invasion.attacker
+    faction_components.pay_cost(state, _registry(), player_id, "leader", AGENT,
+                                {"target": bombarding})
+    active_effects.add_effect(
+        state, _PAX_AGENT, Duration.INVASION, owner=bombarding,
+        data={"position": invasion.position},
+    )
+    faction_components.ability_used(state, player_id, _PAX_AGENT, bombarding)
+
+
+def _pax_agent_decides(_state: GameState, _owner: str, ctx: Mapping[str, Any]) -> str:
+    return str(ctx["target"])
+
+
+def _pax_agent_inputs(
+    state: GameState, _registry: Any, decider: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    position = str(
+        next(
+            (
+                effect.data.get("position", "")
+                for effect in state.active_effects
+                if effect.key == _PAX_AGENT and effect.owner == decider
+            ),
+            "",
+        )
+    )
+    options = [
+        oi.option(zone, "Space area" if zone == _SPACE else f"Planet {zone}")
+        for zone, count in sorted(_infantry_zones_count(state, decider, position).items())
+        if count >= 2
+    ]
+    options.append(oi.option(_NONE, "Keep the infantry"))
+    return [oi.choice("zone", "Infantry to remove (2 from one area)", options, always=True)]
+
+
+@on_event(
+    GameEvent.FACTION_ABILITY_USED, Moment.AFTER, HookSource(SOURCE_LEADER, AGENT),
+    where={"ability": _PAX_AGENT}, decide=True, decider=_pax_agent_decides,
+    inputs=_pax_agent_inputs, covers=f"leaders:{AGENT}", variant=variants.BLACK_SPECTRUM,
+    label="I48S: remove your infantry",
+)
+def i48s_pax_remove(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """The bombarding player removes 2 infantry from one area or keeps them.
+
+    The PAX text says "2 of their infantry in the active system"; a split between areas is not
+    offered (one area must hold both) - recorded in the ticket's Decisions for review."""
+    if ctx.get("player") != player_id:
+        return
+    bombarding = str(ctx["target"])
+    position = ""
+    for effect in list(state.active_effects):
+        if effect.key == _PAX_AGENT and effect.owner == bombarding:
+            position = str(effect.data.get("position", ""))
+            active_effects.remove_effect(state, effect.id)
+            break
+    if not position:
+        return
+    zone = str((ctx.get("params") or {}).get("zone") or _NONE)
+    if zone == _NONE:
+        return
+    system = state.systems.get(position)
+    if system is None or _infantry_zones_count(state, bombarding, position).get(zone, 0) < 2:
+        raise ValueError("Choose an area with at least 2 of that player's infantry.")
+    unit_ops.remove_units(
+        state, system, zone, bombarding, "infantry", 2, UnitCause.REMOVED
+    )
+    command_tokens.gain_from_reinforcements(state, bombarding, {"strategic": 1})
+    ability_notes.note(
+        state, bombarding, f"leaders:{AGENT}",
+        "removed 2 infantry and gained 1 strategy token",
+    )
+
+
 # -------------------------------------------------------------------------- 2RAM (commander)
 
 
@@ -568,12 +706,88 @@ def _commander_unlocked(state: GameState, _registry_: StaticDataRegistry, player
     return total >= _COMMANDER_DREADNOUGHTS
 
 
+@leaders.register_unlock(COMMANDER, variant=variants.BLACK_SPECTRUM)
+def _commander_unlocked_pax(
+    state: GameState, _registry_: StaticDataRegistry, player_id: str
+) -> bool:
+    """PAX 2RAM unlock: Have dreadnoughts in 4 systems (not 4 dreadnoughts on the board)."""
+    return sum(
+        1
+        for system in state.systems.values()
+        if system.space_units.get(player_id, {}).get("dreadnought", 0) > 0
+    ) >= _COMMANDER_DREADNOUGHTS
+
+
 @register(POINT_BOMBARDMENT_IGNORES_SHIELD, HookSource(SOURCE_LEADER, COMMANDER),
           HookKind.PERMIT, covers=f"leaders:{COMMANDER}")
 def two_ram(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> bool:
     """2RAM: At any time: Units that have PLANETARY SHIELD do not prevent you from using
     BOMBARDMENT (jednostki nadal mają tarczę - Magen Defense Grid działa, F_lizix)."""
     return True
+
+
+# PAX 2RAM: "Game effects cannot prevent you from using BOMBARDMENT" plus the combat dice clause.
+
+_PAX_COMMANDER_DICE = f"leaders:{COMMANDER}:pax_dice"
+
+
+@register(POINT_BOMBARDMENT_IGNORES_SHIELD, HookSource(SOURCE_LEADER, COMMANDER),
+          HookKind.PERMIT, covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM)
+def two_ram_pax_shield(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> bool:
+    """PAX 2RAM: PLANETARY SHIELD does not prevent this player's BOMBARDMENT."""
+    return True
+
+
+@register(POINT_BOMBARDMENT_PREVENTION_IMMUNE, HookSource(SOURCE_LEADER, COMMANDER),
+          HookKind.PERMIT, covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM)
+def two_ram_pax_prevention(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> bool:
+    """PAX 2RAM: game effects (laws, an Entropic Scar, Quietus) cannot prevent BOMBARDMENT."""
+    return True
+
+
+def _pax_two_ram_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    if ctx.get("kind") != "space":
+        return False
+    position = str(ctx.get("position") or "")
+    system = state.systems.get(position)
+    if system is None:
+        return False
+    dreadnoughts = int(system.space_units.get(player_id, {}).get("dreadnought", 0))
+    if dreadnoughts <= 0:
+        return False
+    planets = planets_of_system(state, _registry(), position)
+    return len(planets) >= dreadnoughts
+
+
+@on_event(
+    GameEvent.COMBAT, Moment.START, HookSource(SOURCE_LEADER, COMMANDER),
+    optional=True, condition=_pax_two_ram_ready, covers=f"leaders:{COMMANDER}",
+    variant=variants.BLACK_SPECTRUM, label="2RAM: dreadnought bonus",
+)
+def two_ram_pax_dice(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
+    """PAX 2RAM: At the start of a space combat, if the number of planets in the active system is
+    equal to or greater than your dreadnoughts there, choose 1 of them to roll 1 additional die and
+    apply +1 to its roll results during this combat."""
+    active_effects.add_effect(
+        state, _PAX_COMMANDER_DICE, Duration.COMBAT, owner=player_id,
+        data={"base_type": "dreadnought"},
+    )
+
+
+@register(POINT_COMBAT_BONUS_DICE, HookSource(SOURCE_EFFECT, _PAX_COMMANDER_DICE),
+          HookKind.MODIFY, covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM)
+def _pax_two_ram_bonus_die(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> int:
+    if ctx.get("kind") != "space" or ctx.get("base_type") != "dreadnought":
+        return 0
+    return 1 if active_effects.has_effect(state, player_id, _PAX_COMMANDER_DICE) else 0
+
+
+@register(POINT_COMBAT_SINGLE_UNIT_BONUS, HookSource(SOURCE_EFFECT, _PAX_COMMANDER_DICE),
+          HookKind.MODIFY, covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM)
+def _pax_two_ram_roll_bonus(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> int:
+    if ctx.get("kind") != "space" or ctx.get("base_type") != "dreadnought":
+        return 0
+    return 1 if active_effects.has_effect(state, player_id, _PAX_COMMANDER_DICE) else 0
 
 
 # ------------------------------------------------- The Helmsman — Dark Space Navigation (hero)

@@ -491,9 +491,10 @@ def suffi_an(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
 # ------------------------------------------------------------------ S'ula Mentarion (commander)
 
 
+@leaders.register_unlock_condition("Have 4 cruisers on the game board.")
 @leaders.register_unlock(COMMANDER)
 def _commander_unlocked(state: GameState, _registry: StaticDataRegistry, player_id: str) -> bool:
-    """Unlock: Have 4 cruisers on the game board."""
+    """Unlock: Have 4 cruisers on the game board (same text on the PAX card, T-0117)."""
     cruisers = sum(
         s.space_units.get(player_id, {}).get("cruiser", 0) for s in state.systems.values()
     )

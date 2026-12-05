@@ -55,7 +55,15 @@ def ready_planets(state: GameState, player_id: str, planets: Iterable[str]) -> N
     for planet in to_ready:
         if relic_planets.is_pseudo(planet):
             ready_relic(state, player_id, relic_planets.relic_of(planet))
+    newly = [p for p in player.exhausted_planets if p in to_ready]
     player.exhausted_planets = [p for p in player.exhausted_planets if p not in to_ready]
+    if newly:
+        from src.core import triggers  # local: triggers imports hooks that import this module
+        from src.core.game_events import GameEvent, Moment
+
+        # Timing event "when a planet is readied" (PAX Elder Qanoj, T-0117; RULES.md 54).
+        triggers.fire(state, GameEvent.COMPONENT_READIED, Moment.AFTER, subject=player_id,
+                      ctx={"player": player_id, "planets": newly, "component": "planets"})
 
 
 def ready_all_planets(state: GameState, player_id: str) -> None:
