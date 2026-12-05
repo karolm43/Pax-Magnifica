@@ -11,13 +11,24 @@ The new block is faction animations, driven by the user's ticks in `docs/ANIMATI
 - Full check green: ruff, mypy, pytest 6388, bot runner 16, tsc, eslint, vitest 1640, build, Playwright 12.
 - No open tickets; next ticket id is T-0074. Tree clean (only this file untracked).
 - T-0064 prepared the engine facts for Devotion, Van Hauge, Vortex, Pillage, Harrow, Quash.
+## Update 2026-12-05 (evening) — the user's ticks are in
+- `docs/ANIMATIONS_PLAN.md` § "Decisions so far" is the index: 31 `new`, 3 `drop` (The Icon, Sundered,
+  Visionaria Select stays removed), rules U1 (faction units) and P1 (ticked without a description = `new`,
+  the designer proposes). Every answer is rewritten in English at its line; ambiguities were asked and resolved.
+- U1 look = **physical hardware on the hull** (barrels, plates, antennae, pods) as SVG parts over the existing
+  sprite, not glow/motion and not new sprite sheets. Proposed and **not yet confirmed**: a pilot on one unit
+  (Super Dreadnought II, L1Z1X) before the other seven — ask the user first.
+- Sheet fixes: Keleres faction tech is Executive Order under Thunder's Edge (I.I.H.Q. is the breakthrough);
+  Executive Order gets no animation. Muaat's Prototype War Sun I is its own unit (`muaat_warsun`).
+- Still paused for PAX: the user said "not today". No tickets written for this block yet.
+
 ## Do zrobienia
-1. Read the user's ticks in `docs/ANIMATIONS_PLAN.md` (per-faction `[x]`; `redraw`/`drop` after an animated line).
-   If nothing is ticked yet, ask the user to tick.
+1. Start from § "Decisions so far" in `docs/ANIMATIONS_PLAN.md` (the ticks are done). Group the 31 `new` items
+   into tickets; U1 is its own block (8 units × 2 versions), starting with the pilot if the user confirms it.
 2. Per chosen item: a `builder` ticket for the engine facts first — confirm the engine sends position, units and the
    victim (only the six from T-0064 are checked). Then `designer` tickets of 3-4 animations, one designer at a time.
-3. 20 redraws are already decided (lines marked `redraw (motif)`); three need a battle-window version (Bastion hero,
-   Mentak hero, Sundered); Quash needs an agenda-window surface (weakest candidate).
+3. The redraws already decided (lines marked `🔁 REDRAW`) minus The Icon and Sundered, now `drop`; two need a
+   battle-window version (Bastion hero, Mentak hero); Quash needs an agenda-window surface (weakest candidate).
 4. The user still has to check in a real game after a server restart: sounds; war sun and ground combat in the battle
    window; flash at the map edge; two players over the network incl. the hand fade (T-0067); bots in a built package;
    the many-dice hitch; the Naaz-Rokha mech (0.6 in `BATTLE_GLYPH_SCALE`) at `/dev/fx`.
@@ -37,7 +48,7 @@ The new block is faction animations, driven by the user's ticks in `docs/ANIMATI
   engine already treats the three Codex 4 Crimson leaders as superseded.
 - `explore` has a read-only shell (graphify, git status/diff/log/show); no `rg` on PATH.
 ## Otwarte pytania
-- Which items to animate — blocked on the user's ticks.
+- U1 pilot on Super Dreadnought II first? (proposed 2026-12-05, unanswered)
 - Does the engine send position/units/victim for every item outside T-0064's six? ⚠️ ASSUMPTION none verified yet.
 ## Pliki
 `docs/ANIMATIONS_PLAN.md`, `docs/ANIMATIONS_LORE.md`, `docs/tickets/T-0043*`, `docs/tickets/T-0063*`, `docs/tickets/T-0064*`, `docs/tickets/T-0072*`
