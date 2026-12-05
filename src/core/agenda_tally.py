@@ -132,11 +132,6 @@ def top_voter(
     return ranked[0] if ranked else None
 
 
-def other_top_voter(state: GameState, outcome: str) -> str | None:
-    """The top voter other than the elected player (the elected player may vote for themselves)."""
-    return top_voter(state, outcome, exclude=(outcome,))
-
-
 def elected_exclusion(state: GameState, outcome: str) -> tuple[str, ...]:
     """Players excluded by "the OTHER player who cast the most votes".
 
@@ -152,11 +147,6 @@ def elected_exclusion(state: GameState, outcome: str) -> tuple[str, ...]:
 def other_top_voter_for(state: GameState, outcome: str) -> str | None:
     """``top_voter`` minus the elected player / the elected planet's owner."""
     return top_voter(state, outcome, exclude=elected_exclusion(state, outcome))
-
-
-def voters_by_votes(state: GameState, outcome: str, exclude: Iterable[str] = ()) -> list[str]:
-    """Alias of :func:`voters_ranked` for the "in order of most to least votes" wording."""
-    return voters_ranked(state, outcome, exclude)
 
 
 def _target_outcome(state: GameState, outcome: str, selected: str) -> str | None:

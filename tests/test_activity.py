@@ -11,6 +11,9 @@ from src.core.event_store import EventStore
 from src.core.game_events import Duration
 from src.core.game_state import (
     ActiveEffect,
+    AgendaPhaseState,
+    AgendaStep,
+    AgendaVote,
     GameState,
     MoveCargo,
     MoveLoss,
@@ -20,6 +23,7 @@ from src.core.game_state import (
     SystemState,
 )
 from src.core.registry import StaticDataRegistry
+from tests.pax_kit import bound_registry
 from tests.setup_helpers import ApiClientFactory
 
 
@@ -1358,3 +1362,64 @@ def test_a_traded_promissory_note_is_public_but_not_by_name() -> None:
     assert entry is not None and entry.action == "transaction"
     fact = next(f for f in entry.facts if f.type == "promissory_traded")
     assert (fact.player_id, fact.detail, fact.value) == ("p1", "p2", None)
+
+# --- PAX agenda decisions (T-0122) -------------------------------------------------------------
+
+
+def _pax_agenda_state() -> GameState:
+    """p1 has the most votes; p2 and p3 tie for "the other top voter" (Absol Archived Secret)."""
+    return GameState(
+        phase=Phase.AGENDA,
+        round_number=3,
+        seating_order=["p1", "p2", "p3"],
+        speaker_id="p2",
+        active_player_id="p2",
+        players={p: PlayerState(player_id=p, color=p) for p in ("p1", "p2", "p3")},
+        agenda=AgendaPhaseState(
+            agenda_id="secret",
+            kind="player",
+            outcomes=["p1"],
+            step=AgendaStep.COUNTED,
+            pending_outcome="p1",
+            vote_order=["p3", "p1", "p2"],
+            votes={
+                "p3": AgendaVote(outcome="p1", votes=1),
+                "p1": AgendaVote(outcome="p1", votes=3),
+                "p2": AgendaVote(outcome="p1", votes=1),
+            },
+        ),
+    )
+
+
+def test_pax_speaker_tie_decision_is_in_the_feed(pax_registry: StaticDataRegistry) -> None:
+    from src.core import agenda_tally, triggers
+
+    state = _pax_agenda_state()
+    with bound_registry(pax_registry):
+        before = state.clone()
+        assert agenda_tally.ask_top_voter(state, pax_registry, "secret", "p2")
+        offer = state.pending_offers[0]
+        after = triggers.accept_offer(state, "p2", offer.id, {"top0": "p3"})
+    entry = derive_activity(f"offer:accept:{offer.id}", before, after)
+    assert entry is not None
+    fact = next(f for f in entry.facts if f.type == "ability_used")
+    assert fact.player_id == "p3"
+    assert fact.victim == "p3"
+    assert fact.value == "agendas:secret"
+
+
+def test_pax_note_giving_is_in_the_feed(pax_registry: StaticDataRegistry) -> None:
+    from src.core import agenda_tally, triggers
+
+    state = _pax_agenda_state()
+    state.players["p1"].private.promissory_notes = ["grn_an", "red_pc"]
+    with bound_registry(pax_registry):
+        before = state.clone()
+        agenda_tally.queue_notes(state, "secret", "p1", ["p3", "p2"])
+        offer = state.pending_offers[0]
+        after = triggers.accept_offer(state, "p1", offer.id, {"note": "red_pc"})
+    entry = derive_activity(f"offer:accept:{offer.id}", before, after)
+    assert entry is not None
+    fact = next(f for f in entry.facts if f.type == "ability_used")
+    assert (fact.player_id, fact.victim, fact.value) == ("p1", "p3", "agendas:secret")
+    assert any(f.type == "hand" and f.player_id == "p3" for f in entry.facts)

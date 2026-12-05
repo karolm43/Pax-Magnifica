@@ -20,6 +20,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from src.core import (
+    ability_notes,
     active_effects,
     agenda_tally,
     objectives,
@@ -352,6 +353,13 @@ def _top_voter_choice(state: GameState, _player_id: str, ctx: Mapping[str, Any])
             chosen,
             *(pid for pid in ranked if pid != chosen),
         ]
+        ability_notes.note(
+            state,
+            chosen,
+            covers(str(ctx.get("card"))) if ctx.get("card") else "agendas:top_voter",
+            "the speaker decided who cast the most votes",
+            victim=chosen,
+        )
 
 
 def _note_queue(state: GameState, player_id: str) -> ActiveEffect | None:
@@ -393,6 +401,13 @@ def _give_note(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None
     if not note:
         return
     promissory_notes.transfer(state, player_id, receiver, note)
+    ability_notes.note(
+        state,
+        player_id,
+        covers(str(effect.data.get("card") or "")),
+        "gives a promissory note",
+        victim=receiver,
+    )
     rest = queue[1:]
     while rest and not promissory_notes.giveable(state, player_id, rest[0]):
         rest.pop(0)

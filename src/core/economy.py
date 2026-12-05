@@ -21,6 +21,11 @@ from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, PlayerState
 from src.core.registry import StaticDataRegistry
 
+# Commodity value SET to a value (Absol Economic Equality: "all players have a commodity value of
+# 3"): a FORBID point read by :func:`commodity_value`; modifiers stop applying while the source is
+# in play. Defined next to its reader; hooks register against this constant.
+COMMODITY_VALUE_SET = "economy.commodity_value_set"
+
 
 def _player(state: GameState, player_id: str) -> PlayerState:
     player = state.players.get(player_id)
@@ -198,8 +203,13 @@ def commodity_value(state: GameState, player_id: str) -> int:
     """Commodity value gracza = wartość z arkusza frakcji + modyfikatory (Dynamis Core: +2).
 
     JEDYNE miejsce odczytu commodity value w regułach (RULES.md 43.1a); modyfikatory to hooki
-    MODIFY punktu ``economy.commodity_value``.
+    MODIFY punktu ``economy.commodity_value``. Hook FORBID ``economy.commodity_value_set``
+    USTAWIA wartość (Absol Economic Equality: „all players have a commodity value of 3”);
+    ustawiona wartość ignoruje modyfikatory, dopóki źródło jest w grze.
     """
+    pinned = rules_hooks.forbidden(COMMODITY_VALUE_SET, state, player_id)
+    if pinned:
+        return max(0, min(int(value) for value in pinned))
     base = _player(state, player_id).commodity_value
     return max(0, rules_hooks.modify(rules_hooks.POINT_COMMODITY_VALUE, state, player_id, base))
 

@@ -564,12 +564,16 @@ def _conclude(
     agenda.tied = []
     agenda.pending_outcome = outcome
     agenda.pending_by_speaker = by_speaker
-    # PAX (R67 67.7): a tie for "the player who cast the most votes" is decided by the speaker,
-    # before the outcome effect runs. The question is asked only for a card that declares it.
-    asked = agenda_tally.ask_top_voter(
-        state, registry, effective_card(agenda), agenda_speaker(state)
-    )
-    if agenda.step is AgendaStep.COUNTED or asked or _count_reaction_held(state, registry):
+    pause = agenda.step is AgendaStep.COUNTED or _count_reaction_held(state, registry)
+    if not pause:
+        # No reaction window was held: the speaker still decides a "most votes" tie before the
+        # effect (and then waits in COUNTED for the answer). With a window, the question is
+        # asked once it closes (``confirm_outcome``), so vote-changing cards resolve first.
+        asked = agenda_tally.ask_top_voter(
+            state, registry, effective_card(agenda), agenda_speaker(state)
+        )
+        pause = asked
+    if pause:
         agenda.step = AgendaStep.COUNTED
         state.active_player_id = agenda_speaker(state) or state.active_player_id
         return state
@@ -820,6 +824,12 @@ def confirm_outcome(state: GameState, registry: StaticDataRegistry, player_id: s
         raise ValueError("There is no outcome waiting to be resolved.")
     work = state.clone()
     assert work.agenda is not None and work.agenda.pending_outcome is not None
+    # The reaction window is over: now ask the speaker about a "most votes" tie, if any. The
+    # answer is a mandatory offer; the speaker confirms again once it is answered.
+    if agenda_tally.ask_top_voter(
+        work, registry, effective_card(work.agenda), agenda_speaker(work)
+    ):
+        return work
     return _resolve(
         work, registry, work.agenda.pending_outcome, by_speaker=work.agenda.pending_by_speaker
     )

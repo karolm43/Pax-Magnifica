@@ -59,6 +59,18 @@ def _by_planet(by_player: dict[str, str]) -> dict[str, str]:
     return {planet: pid for pid, planet in by_player.items()}
 
 
+def _against_owners(registry: StaticDataRegistry) -> dict[str, str]:
+    """p2 has the strongest planet and p3 the weakest: the Against side wins the vote."""
+    used: set[str] = set()
+    return _by_planet(
+        {
+            "p1": _planet_by_influence(registry, 2, used),
+            "p2": _planet_by_influence(registry, 3, used),
+            "p3": _planet_by_influence(registry, 1, used),
+        }
+    )
+
+
 def _agenda_state(
     registry: StaticDataRegistry,
     *,
@@ -344,6 +356,45 @@ def test_compensated_disarmament(
     )
 
 
+def _setup_disarmament_structure(
+    state: GameState, registry: StaticDataRegistry
+) -> GameState:
+    out = _agenda_state(registry, card="disarmament", owners=_by_planet(_three_planets(registry)))
+    out.players["p1"].faction = "titans"  # Hel-Titan: a structure that is also a ground force
+    system = out.systems["101"]
+    target = _planet_of(out, "p1")
+    unit_ops.place_units(out, system, target, "p1", "pds", 1, UnitCause.PLACED)
+    return out
+
+
+def test_compensated_disarmament_structure_pays_nothing(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """A structure ground force is removed but pays no TG under the Absol text."""
+
+    def tgs(run: PaxRun) -> int:
+        return run.after.players["p1"].trade_goods
+
+    def expect_official(run: PaxRun) -> None:
+        assert tgs(run) == 1  # official counts every ground force
+
+    def expect_pax(run: PaxRun) -> None:
+        assert tgs(run) == 0  # the text counts infantry and mechs only
+
+    run_pax_case(
+        _case(
+            "agendas:disarmament",
+            setup=_setup_disarmament_structure,
+            act=_resolve(_elect_planet_votes),
+            expect_official=expect_official,
+            expect_pax=expect_pax,
+            outcome=tgs,
+        ),
+        official=registry,
+        pax=pax_registry,
+    )
+
+
 # --- Swords to Plowshares ----------------------------------------------------------------------
 
 
@@ -397,6 +448,54 @@ def test_swords_to_plowshares(
     )
 
 
+def _setup_plowshares_against(state: GameState, registry: StaticDataRegistry) -> GameState:
+    out = _agenda_state(
+        registry, card="plowshares", owners=_against_owners(registry)
+    )
+    return out
+
+
+def test_swords_to_plowshares_against(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """Absol: only the top "Against" voter places; official: every "Against" voter."""
+
+    def placed_p3(run: PaxRun) -> int:
+        return (
+            run.after.systems["101"]
+            .planet_units.get(_planet_of(run.after, "p3"), {})
+            .get("p3", {})
+            .get("infantry", 0)
+        )
+
+    def expect_official(run: PaxRun) -> None:
+        assert placed_p3(run) == 1
+
+    def expect_pax(run: PaxRun) -> None:
+        # The top Against voter is p2; p3 placed nothing.
+        assert placed_p3(run) == 0
+        assert (
+            run.after.systems["101"]
+            .planet_units.get(_planet_of(run.after, "p2"), {})
+            .get("p2", {})
+            .get("infantry", 0)
+        ) == 1
+
+    run_pax_case(
+        _case(
+            "agendas:plowshares",
+            setup=_setup_plowshares_against,
+            act=_resolve(_against_votes),
+            expect_official=expect_official,
+            expect_pax=expect_pax,
+            outcome=placed_p3,
+            partial=True,  # the exploration half only; the Against side is fully coded
+        ),
+        official=registry,
+        pax=pax_registry,
+    )
+
+
 # --- Economic Equality -------------------------------------------------------------------------
 
 
@@ -439,6 +538,24 @@ def test_economic_equality_for(
         official=registry,
         pax=pax_registry,
     )
+
+
+def test_commodity_value_is_set_by_the_law(pax_registry: StaticDataRegistry) -> None:
+    """The law sets the value to 3, not a delta: another modifier does not change it."""
+    out = _setup_equality(GameState(), pax_registry)
+    with BoundRegistry(pax_registry):
+        out = agenda_phase.reveal_agenda(out, pax_registry, "p2")
+        for pid, outcome, planets in _for_votes(out):
+            out = agenda_phase.cast_vote(out, pax_registry, pid, outcome, planets)
+        out = agenda_phase.confirm_outcome(out, pax_registry, "p2")
+        with rules_hooks.temporary_hooks():
+            source = rules_hooks.declare_rule_source("test:commodity_bonus")
+            rules_hooks.register(
+                rules_hooks.POINT_COMMODITY_VALUE,
+                source,
+                rules_hooks.HookKind.MODIFY,
+            )(lambda _s, _p, _c: 2)
+            assert economy.commodity_value(out, "p2") == 3  # set value, not 3 + 2
 
 
 def test_economic_equality_against(pax_registry: StaticDataRegistry) -> None:
@@ -568,6 +685,49 @@ def test_seed_of_an_empire(registry: StaticDataRegistry, pax_registry: StaticDat
     )
 
 
+def _setup_seed_against(state: GameState, registry: StaticDataRegistry) -> GameState:
+    out = _agenda_state(registry, card="seed_empire", owners=_against_owners(registry))
+    out.players["p1"].victory_points = 5
+    out.players["p2"].victory_points = 3
+    out.players["p3"].victory_points = 1
+    out.decks.action_card_deck = ["bribery", "hack", "salvage", "veto", "overrule"]
+    return out
+
+
+def test_seed_of_an_empire_against(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """Absol Against: the least-VP player also draws 3 cards and gains a token to each pool."""
+
+    def cards(run: PaxRun) -> int:
+        return len(run.after.players["p3"].private.action_cards)
+
+    def expect_official(run: PaxRun) -> None:
+        assert run.after.players["p3"].victory_points == 2  # official: least VP gains 1
+        assert run.after.players["p3"].private.action_cards == []
+        assert command_tokens.pool_count(run.after, "p3", "tactical") == 3
+
+    def expect_pax(run: PaxRun) -> None:
+        assert run.after.players["p3"].victory_points == 2
+        assert len(run.after.players["p3"].private.action_cards) == 3
+        assert command_tokens.pool_count(run.after, "p3", "tactical") == 4
+        assert command_tokens.pool_count(run.after, "p3", "fleet") == 4
+        assert command_tokens.pool_count(run.after, "p3", "strategic") == 3
+
+    run_pax_case(
+        _case(
+            "agendas:seed_empire",
+            setup=_setup_seed_against,
+            act=_resolve(_against_votes),
+            expect_official=expect_official,
+            expect_pax=expect_pax,
+            outcome=cards,
+        ),
+        official=registry,
+        pax=pax_registry,
+    )
+
+
 # --- Public Execution --------------------------------------------------------------------------
 
 
@@ -617,6 +777,67 @@ def test_public_execution(registry: StaticDataRegistry, pax_registry: StaticData
     )
 
 
+def _setup_execution_speaker(
+    state: GameState, registry: StaticDataRegistry
+) -> GameState:
+    out = _setup_execution(state, registry)
+    out.speaker_id = "p1"  # the elected player holds the speaker token
+    return out
+
+
+def _all_for_p1_in_order(answers: Answers | None = None) -> Callable[[Any], GameState]:
+    """Act that votes for p1 in the state's own vote order (works with any speaker)."""
+
+    def act(game: Any) -> GameState:
+        registry = game.registry
+        state = agenda_phase.reveal_agenda(game.state, registry, "p1")
+        owners = state.systems["101"].planet_owners
+        planet_of = {pid: planet for planet, pid in owners.items()}
+        assert state.agenda is not None
+        for pid in state.agenda.vote_order:
+            state = agenda_phase.cast_vote(state, registry, pid, "p1", [planet_of[pid]])
+        state = agenda_phase.confirm_outcome(state, registry, "p1")
+        if answers is not None:
+            state = answers(state, registry)
+        return state
+
+    return act
+
+
+def test_public_execution_speaker_token(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """Absol: when the elected player is the speaker, the token goes to the other top voter."""
+
+    def answers(state: GameState, reg: StaticDataRegistry) -> GameState:
+        if not state.pending_offers:
+            return state
+        state = _answer(state, reg, {"card": "bribery"})
+        if state.pending_offers:
+            state = _answer(state, reg, {"card": "none"})
+        return state
+
+    def expect_official(run: PaxRun) -> None:
+        assert run.after.speaker_id == "p2"  # official: the token passes to the left
+
+    def expect_pax(run: PaxRun) -> None:
+        assert run.after.speaker_id == "p2"  # the other top voter for p1 (2 votes)
+        assert run.after.players["p2"].private.action_cards == ["bribery"]
+
+    run_pax_case(
+        _case(
+            "agendas:execution",
+            setup=_setup_execution_speaker,
+            act=_all_for_p1_in_order(answers),
+            expect_official=expect_official,
+            expect_pax=expect_pax,
+            outcome=lambda run: len(run.after.players["p2"].private.action_cards),
+        ),
+        official=registry,
+        pax=pax_registry,
+    )
+
+
 # --- Incentive Program -------------------------------------------------------------------------
 
 
@@ -649,6 +870,45 @@ def test_incentive_program(registry: StaticDataRegistry, pax_registry: StaticDat
             expect_official=expect_official,
             expect_pax=expect_pax,
             outcome=lambda run: len(run.after.players["p1"].private.action_cards),
+        ),
+        official=registry,
+        pax=pax_registry,
+    )
+
+
+def _setup_incentive_score(state: GameState, registry: StaticDataRegistry) -> GameState:
+    out = _agenda_state(registry, card="incentive", owners=_by_planet(_three_planets(registry)))
+    # 20 TG pay Amass Wealth's 4 resources + 4 influence + 4 trade goods.
+    out.players["p1"].trade_goods = 20
+    out.decks.action_card_deck = ["bribery", "hack", "salvage", "veto", "overrule"]
+    out.objectives.stage1_deck = ["amass_wealth"]
+    return out
+
+
+def test_incentive_program_scores(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """Absol: the top For voter scores the revealed objective when it can (normal payment)."""
+
+    def points(run: PaxRun) -> int:
+        return run.after.players["p1"].victory_points
+
+    def expect_official(run: PaxRun) -> None:
+        assert run.after.players["p1"].victory_points == 0  # official only reveals
+
+    def expect_pax(run: PaxRun) -> None:
+        assert run.after.players["p1"].victory_points == 1
+        assert "amass_wealth" in run.after.objectives.scored
+        assert run.after.players["p1"].private.action_cards == []
+
+    run_pax_case(
+        _case(
+            "agendas:incentive",
+            setup=_setup_incentive_score,
+            act=_resolve(_for_votes),
+            expect_official=expect_official,
+            expect_pax=expect_pax,
+            outcome=points,
         ),
         official=registry,
         pax=pax_registry,

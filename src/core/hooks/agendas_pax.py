@@ -57,6 +57,7 @@ from src.core.hooks.agendas_common import (
     agenda_source,
     bound_registry,
     covers,
+    effect_key,
     elected,
     is_elected,
     most_and_fewest,
@@ -68,6 +69,7 @@ from src.core.hooks.card_helpers import (
     system_of_planet,
     system_of_planet_or_none,
 )
+from src.core.production import reinforcements_left
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import HookKind, on_event, register
 from src.core.unit_ops import UnitCause
@@ -87,8 +89,8 @@ EXEC_TAKE_A = "agendas:execution:take1"
 EXEC_TAKE_B = "agendas:execution:take2"
 
 # Effect keys (deferred state of a multi-step card).
-REDIST_EFFECT = "agendas:redistribution:pax"
-EXEC_EFFECT = "agendas:execution:pax"
+REDIST_EFFECT = effect_key("redistribution", "pax")
+EXEC_EFFECT = effect_key("execution", "pax")
 
 # Card numbers (texts: assets/data/agendas/absol.json).
 _EQUALITY_COMMODITY = 3  # "All players have a commodity value of 3"
@@ -103,12 +105,6 @@ def _registry() -> StaticDataRegistry:
 def _params(ctx: Mapping[str, Any]) -> Mapping[str, Any]:
     params = ctx.get("params")
     return params if isinstance(params, Mapping) else {}
-
-
-def _adopt(dst: GameState, src: GameState) -> None:
-    """Copies a state returned by a pure function into the hook's working clone (MUTATES)."""
-    for name in type(dst).model_fields:
-        setattr(dst, name, getattr(src, name))
 
 
 def _effect(state: GameState, key: str, owner: str | None = None) -> Any:
@@ -165,14 +161,6 @@ agenda_tally.declare_top_voter(
     "grant_reallocation", [TopVoterQuery(ELECTED, exclude_elected=True)], variant=PAX
 )
 agenda_tally.declare_top_voter(
-    "seed_empire",
-    [
-        TopVoterQuery("for", applies=_only_for),
-        TopVoterQuery("against", applies=_only_against),
-    ],
-    variant=PAX,
-)
-agenda_tally.declare_top_voter(
     "execution", [TopVoterQuery(ELECTED, exclude_elected=True, applies=_elected_is_speaker)],
     variant=PAX,
 )
@@ -201,7 +189,7 @@ rules_hooks.declare_partial(
 def archived_secret(state: GameState, pid: str, _ctx: Mapping[str, Any]) -> None:
     """The elected player draws 2 secret objectives, then gives 1 note to the other top voter."""
     official._draw_revealed(state, "secret", pid, 2)  # noqa: SLF001 (shared card helper)
-    other = agenda_tally.other_top_voter(state, pid)
+    other = agenda_tally.other_top_voter_for(state, pid)
     if other is not None:
         agenda_tally.queue_notes(state, "secret", pid, [other])
 
@@ -217,7 +205,7 @@ def archived_secret(state: GameState, pid: str, _ctx: Mapping[str, Any]) -> None
 def standardization(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
     """The elected player sets 3/3/2 tokens; the other top voter gives them a note."""
     official._standardization(state, pid, ctx)  # noqa: SLF001 (same token setting as official)
-    other = agenda_tally.other_top_voter(state, pid)
+    other = agenda_tally.other_top_voter_for(state, pid)
     if other is not None:
         agenda_tally.queue_notes(state, "standardization", other, [pid])
 
@@ -237,13 +225,11 @@ def disarmament(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> None:
     owner = system.planet_owners.get(planet)
     # The "other top voter" is read before the units leave: control may settle away from the
     # owner afterwards, while the card measures the voters of the planet as it was elected.
-    giver = (
-        agenda_tally.top_voter(state, planet, exclude=(owner,)) if owner in state.players else None
-    )
+    giver = agenda_tally.other_top_voter_for(state, planet)
     infantry = mech = 0
     for player in list(system.planet_units.get(planet, {})):
         structure_gf = sorted(ship_roles.structure_ground_forces(state, player))
-        for base_type in {*GROUND_FORCES, *structure_gf}:
+        for base_type in (*GROUND_FORCES, *structure_gf):  # deterministic tuple order
             count = unit_ops.count_in_zone(system, planet, player, base_type)
             if not count:
                 continue
@@ -329,9 +315,7 @@ def plowshares_against(state: GameState, _pid: str, _ctx: Mapping[str, Any]) -> 
 def equality_for(state: GameState, _pid: str, _ctx: Mapping[str, Any]) -> None:
     """Each player returns all trade goods; the top "For" voter replenishes commodities."""
     for pid in list(state.players):
-        have = state.players[pid].trade_goods
-        if have:
-            economy.spend_trade_goods(state, pid, have)
+        official._return_trade_goods(state, pid)  # noqa: SLF001 (same forced return as official)
     top = agenda_tally.top_voter(state, "for")
     if top is not None:
         economy.replenish_commodities(state, top)
@@ -356,21 +340,22 @@ def equality_against(state: GameState, _pid: str, _ctx: Mapping[str, Any]) -> No
             continue
         lost = min(lose, state.players[pid].trade_goods)
         if lost:
-            economy.spend_trade_goods(state, pid, lost)
+            # A forced card loss, not the player's spend: a pending Pillage does not block it.
+            economy.spend_trade_goods(state, pid, lost, taken=True)
 
 
 @register(
-    rules_hooks.POINT_COMMODITY_VALUE,
+    economy.COMMODITY_VALUE_SET,
     agenda_source("economic_equality"),
-    HookKind.MODIFY,
+    HookKind.FORBID,
     covers=covers("economic_equality"),
     variant=PAX,
 )
-def equality_commodity(state: GameState, pid: str, _ctx: Mapping[str, Any]) -> int:
-    """While the Absol law is in play "For": every player's commodity value is 3."""
+def equality_commodity(state: GameState, _pid: str, _ctx: Mapping[str, Any]) -> set[str]:
+    """While the Absol law is in play "For": every player's commodity value is SET to 3."""
     if agenda_phase.law_outcome(state, "economic_equality") != "for":
-        return 0
-    return _EQUALITY_COMMODITY - int(state.players[pid].commodity_value)
+        return set()
+    return {str(_EQUALITY_COMMODITY)}
 
 
 # =========================================================================================
@@ -459,9 +444,8 @@ def _redist_controller(state: GameState, pid: str, ctx: Mapping[str, Any]) -> No
 
 def _redist_can_place(state: GameState, pid: str, ctx: Mapping[str, Any]) -> bool:
     planet = str(ctx.get("planet") or "")
-    return command_tokens.reinforcements(state, pid) > 0 and not planet_stats.is_demilitarized(
-        state, planet
-    )
+    left = reinforcements_left(state, pid, "infantry")  # ``None`` = replacement tokens
+    return (left is None or left > 0) and not planet_stats.is_demilitarized(state, planet)
 
 
 @on_event(
@@ -481,7 +465,9 @@ def _redist_place(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
     system = system_of_planet_or_none(state, planet)
     if system is None:
         return
-    for _ in range(_REDIST_INFANTRY):
+    left = reinforcements_left(state, pid, "infantry")
+    count = _REDIST_INFANTRY if left is None else min(_REDIST_INFANTRY, left)
+    for _ in range(count):
         try:
             place_from_reinforcements(state, system, planet, pid, "infantry", 1)
         except ValueError:
@@ -552,7 +538,7 @@ def grant_reallocation(state: GameState, pid: str, ctx: Mapping[str, Any]) -> No
     if tech_id in state.players[pid].technologies:
         raise ValueError("You already own that technology.")
     technology.grant_technology(state, pid, tech_id)
-    other = agenda_tally.other_top_voter(state, pid)
+    other = agenda_tally.other_top_voter_for(state, pid)
     if other is not None:
         _fire(
             state,
@@ -806,7 +792,7 @@ def public_execution(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> Non
         revealed = card_draw.reveal_action_cards(state, target, hand)
         state.action_card_reveal = revealed.action_card_reveal
     if state.speaker_id == target:
-        other = agenda_tally.other_top_voter(state, target)
+        other = agenda_tally.other_top_voter_for(state, target)
         if other is not None:
             strategy_phase.set_speaker(state, other)
     takers = [
@@ -853,7 +839,7 @@ def incentive_program(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> No
     except ValueError:
         card_draw.draw_action_cards(state, top, 2 if outcome == "for" else 3)
     else:
-        _adopt(state, scored)
+        state.adopt(scored)  # the established pattern for a pure ``state -> state`` call
 
 
 # --- internal event helper ---------------------------------------------------------------------

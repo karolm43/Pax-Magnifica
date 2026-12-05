@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from src.core import agenda_tally, exhaust, rules_hooks
+from src.core import agenda_tally, exhaust, rules_hooks, variants
 from src.core.game_state import (
     AgendaPhaseState,
     AgendaStep,
@@ -53,11 +53,11 @@ def test_top_voter_and_other_top_voter(pax_registry: StaticDataRegistry) -> None
         assert agenda_tally.voters_ranked(state, "p1") == ["p1", "p3"]
         assert agenda_tally.top_voter(state, "p1") == "p1"
         # The elected player is the top voter: the other one is the next voter for them.
-        assert agenda_tally.other_top_voter(state, "p1") == "p3"
+        assert agenda_tally.other_top_voter_for(state, "p1") == "p3"
         # Nobody voted for an outcome: no top voter (R_agenda_phase 41 - the speaker's pick is
         # not a vote).
         assert agenda_tally.top_voter(state, "against") is None
-        assert agenda_tally.other_top_voter(state, "against") is None
+        assert agenda_tally.other_top_voter_for(state, "against") is None
 
 
 def test_top_voter_tie_is_decided_by_the_speaker(pax_registry: StaticDataRegistry) -> None:
@@ -82,7 +82,7 @@ def test_top_voter_tie_is_decided_by_the_speaker(pax_registry: StaticDataRegistr
         answered = triggers.accept_offer(state, "p2", offer.id, {"top0": "p3"})
         assert answered.agenda is not None
         assert answered.agenda.top_voter_order["p1|p1"] == ["p3", "p2"]
-        assert agenda_tally.other_top_voter(answered, "p1") == "p3"
+        assert agenda_tally.other_top_voter_for(answered, "p1") == "p3"
         # No open offer once answered.
         assert agenda_tally.top_voter_pending(answered) is False
 
@@ -92,6 +92,130 @@ def test_top_voter_question_only_for_declaring_cards(pax_registry: StaticDataReg
     with bound_registry(pax_registry):
         # "mutiny" is an official card: no declaration, so an official game asks nothing.
         assert agenda_tally.tie_questions(state, "mutiny", pax_registry, "p1") == []
+
+
+# --- The question waits for the count-reaction window (T-0122 review) ---------------------------
+
+
+def _planets(registry: StaticDataRegistry) -> dict[str, str]:
+    """p1 has the strong planet; p2 and p3 tie at 1 influence (the "other top voter" tie)."""
+    from src.core.planet_stats import influence_of
+
+    empty = GameState()
+    by_influence: dict[int, list[str]] = {}
+    for pid in sorted(registry.planets):
+        by_influence.setdefault(influence_of(empty, registry, pid), []).append(pid)
+    return {
+        "p1": by_influence[3][0],
+        "p2": by_influence[1][0],
+        "p3": by_influence[1][1],
+    }
+
+
+def _agenda_scenario(registry: StaticDataRegistry) -> GameState:
+    from src.core.game_state import SystemState
+
+    owners = _planets(registry)
+    state = GameState(
+        phase=Phase.AGENDA,
+        round_number=3,
+        seating_order=["p1", "p2", "p3"],
+        speaker_id="p2",
+        active_player_id="p2",
+        custodians_removed=True,
+        players={p: PlayerState(player_id=p, color=p) for p in ("p1", "p2", "p3")},
+        agenda=AgendaPhaseState(),
+    )
+    state.decks.content_set = (
+        "pax-1.0" if registry.content_set == variants.PAX else "official"
+    )
+    state.decks.agenda_deck = ["secret", "revolution"]
+    state.decks.agenda_deck_seeded = True
+    state.decks.secret_objective_deck = [
+        "form_a_bond", "make_an_example", "amass_wealth", "diversify",
+    ]
+    state.systems["101"] = SystemState(
+        position="101",
+        system_id="1",
+        planet_owners={planet: pid for pid, planet in owners.items()},
+    )
+    state.players["p1"].private.promissory_notes = ["grn_an"]
+    return state
+
+
+def _all_for_p1(state: GameState, registry: StaticDataRegistry) -> GameState:
+    """Vote order p3, p1, p2; everyone votes for p1 (p2/p3 tie for the OTHER top voter)."""
+    from src.core import agenda_phase
+
+    owners = state.systems["101"].planet_owners
+    planet_of = {pid: planet for planet, pid in owners.items()}
+    for pid in state.agenda.vote_order if state.agenda else []:
+        state = agenda_phase.cast_vote(state, registry, pid, "p1", [planet_of[pid]])
+    return state
+
+
+def test_tie_question_waits_for_the_count_window(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The speaker is asked after the COUNTED reaction window, when the speaker confirms."""
+    from src.core import agenda_phase, triggers
+
+    state = _agenda_scenario(pax_registry)
+    with bound_registry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        state = _all_for_p1(state, pax_registry)
+        assert state.agenda is not None
+        assert state.agenda.step.value == "COUNTED"
+        # The window is open and no tie question has been asked yet (vote-changing cards first).
+        assert state.pending_offers == []
+        # Confirming asks the question; the outcome is not resolved yet.
+        asked = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        assert asked.agenda is not None
+        assert asked.agenda.resolved_outcome is None
+        assert asked.pending_offers and asked.pending_offers[0].mandatory
+        # The speaker answers: the previous top voter goes after the chosen one.
+        offer = asked.pending_offers[0]
+        answered = triggers.accept_offer(asked, "p2", offer.id, {"top0": "p3"})
+        assert answered.agenda is not None
+        assert answered.agenda.top_voter_order["p1|p1"] == ["p3", "p2"]
+        resolved = agenda_phase.confirm_outcome(answered, pax_registry, "p2")
+        assert resolved.agenda is not None and resolved.agenda.resolved_outcome == "p1"
+        assert resolved.players["p3"].private.promissory_notes == ["grn_an"]
+
+
+def test_vote_changing_card_resolves_before_the_tie_question(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Additional votes after the count settle the tie first; no speaker question follows."""
+    from src.core import agenda_phase
+
+    state = _agenda_scenario(pax_registry)
+    with bound_registry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        state = _all_for_p1(state, pax_registry)
+        # PAX Bribery / Hack Election style change: p3 now holds the most votes among the others.
+        state = agenda_phase.add_votes(state, pax_registry, "p3", 1)
+        assert state.pending_offers == []
+        resolved = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        assert resolved.agenda is not None
+        assert resolved.agenda.top_voter_order == {}
+        assert resolved.players["p3"].private.promissory_notes == ["grn_an"]
+
+
+def test_official_tie_asks_nothing(registry: StaticDataRegistry) -> None:
+    """An official game has no "most votes" declarations: a tie resolves without a question."""
+    from src.core import agenda_phase
+
+    state = _agenda_scenario(registry)
+    with bound_registry(registry):
+        state = agenda_phase.reveal_agenda(state, registry, "p2")
+        state = _all_for_p1(state, registry)
+        resolved = agenda_phase.confirm_outcome(state, registry, "p2")
+        assert resolved.pending_offers == []
+        assert resolved.agenda is not None
+        assert resolved.agenda.top_voter_order == {}
+        assert resolved.agenda.resolved_outcome == "p1"
+        assert len(resolved.players["p1"].private.secret_objectives) == 1
 
 
 # --- M2: exhaust a strategy card by initiative ------------------------------------------------

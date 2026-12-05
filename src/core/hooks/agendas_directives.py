@@ -488,9 +488,11 @@ def _disarmament(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> None:
 
 # Economic Equality - For: return all TG, gain 5. Against: return all TG.
 def _return_trade_goods(state: GameState, player_id: str) -> None:
+    """All TG go back to the supply. A forced card return, NOT the player's spend: a pending
+    Pillage decision does not block it (F_mentak pillage 11 covers spending, ``taken=True``)."""
     have = state.players[player_id].trade_goods
     if have:
-        economy.spend_trade_goods(state, player_id, have)
+        economy.spend_trade_goods(state, player_id, have, taken=True)
 
 
 @on_outcome("economic_equality", label="Economic Equality")

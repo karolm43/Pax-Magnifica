@@ -86,18 +86,20 @@ Night lanes as in T-0117. Never push.
 ## Decisions for review
 
 1. **M1 top voter (implementation of the orchestrator's reading).** `core.agenda_tally.top_voter` is
-   the player with the most votes for an outcome. A tie is decided by the **speaker** before the
-   outcome effect runs (`agenda_phase._conclude` -> `ask_top_voter`; the speaker's order is stored in
-   `AgendaPhaseState.top_voter_order`). The question is asked only for the cards that declare the
-   read (`agenda_tally.declare_top_voter(..., variant=absol)`), so an official game is never asked.
-   Nobody voting for an outcome = no top voter (R_agenda_phase 41). A card that forgets to declare
-   falls back to voting order - development guard only; the ten cards all declare.
+   the player with the most votes for an outcome. A tie is decided by the **speaker** when the
+   speaker confirms the outcome (`agenda_phase.confirm_outcome` -> `ask_top_voter`), i.e. after the
+   count-reaction window (vote-changing cards like PAX Bribery / Hack Election resolve first); the
+   speaker's order is stored in `AgendaPhaseState.top_voter_order`. The question is asked only for
+   the cards that declare the read (`agenda_tally.declare_top_voter(..., variant=absol)`), so an
+   official game is never asked. Nobody voting for an outcome = no top voter (R_agenda_phase 41). A
+   card that forgets to declare falls back to voting order - development guard only; the nine cards
+   that read the count all declare it.
 2. **"The other top voter"** = the most-votes voter for the outcome **excluding the elected player**;
    for an elected planet, excluding **the planet's owner** (the text says "other player" and the
    card rewards the owner). If nobody is left, no note is given.
-3. **Seed of an Empire - note order ties.** The giving order is "most to least votes"; equal counts
-   keep the voting order (R67 67.7 settles only "the player with the most votes", not the giving
-   order). No speaker question for the order.
+3. **Seed of an Empire has no "most votes" clause.** Its note order is "most to least votes"; equal
+   counts keep the voting order (R67 67.7 settles only "the player with the most votes", not the
+   giving order). No TopVoterQuery and no speaker question for this card.
 4. **Research Grant Allocation.** The elected player **gains** the non-faction technology for free
    (the Absol text has no payment clause; the official fleet-token clause is not inherited). The other
    top voter pays **2 TG per prerequisite** to gain the same technology; the offer is skipped when they
@@ -112,9 +114,11 @@ Night lanes as in T-0117. Never push.
    the top "Against" voter. The exploration window is opened **automatically** for the top "For"
    voter in the **first** system that has explorable removed planets; planets in other systems are
    not queued (the engine opens one exploration position at a time). No follower-ticket analogue.
-7. **Economic Equality.** "All players have a commodity value of 3" is a law hook that overrides the
-   faction base (`3 - base` as the delta, additive modifiers still apply). Against doubles the top
-   voter's TG and every other player loses `floor(gained / 3)` TG.
+7. **Economic Equality.** "All players have a commodity value of 3" is a **set value**
+   (`economy.commodity_value_set`, FORBID hook): it replaces the faction base **and** ignores other
+   modifiers while the law is For. Returning TG is a forced card return through the official
+   `_return_trade_goods` (now Pillage-safe: `taken=True`, F_mentak pillage 11 covers voluntary
+   spending). Against doubles the top voter's TG and every other player loses `floor(gained / 3)` TG.
 8. **Compensated Disarmament.** Mechs are worth 2 TG, infantry 1 TG; a structure that is also a ground
    force (Hel-Titans) is removed but pays nothing (the text counts infantry and mechs only). The
    "other top voter" is read before the units leave because control may settle away from the owner.
@@ -123,7 +127,8 @@ Night lanes as in T-0117. Never push.
 10. **Colonial Redistribution.** All removed units, whatever their owner, are placed by the controller
     on **one** chosen planet they control in their home system (the text allows "1 or more"; one is a
     legal answer) - no capacity check for ground forces. The "other player with the fewest VP" excludes
-    the controller; the chosen player's 3-infantry placement is an optional offer.
+    the controller; the chosen player's 3-infantry placement is an optional offer, shown only when
+    infantry can really be placed (reinforcements / no DMZ).
 11. **Public Execution.** The elected player is **not** blocked from voting (that clause belongs to
     the official text and is not inherited). Takers are the voters for the elected player except the
     elected player, one at a time in vote order; a taker may take nothing. The hand is revealed
@@ -181,3 +186,35 @@ Night lanes as in T-0117. Never push.
 - Swords to Plowshares: is opening one exploration window per system (instead of queueing all) the
   accepted simplification, or should the exploration state learn a multi-position queue (T-0120)?
 - Confusing Legal Text: the proponent/dissenter override needs its own ticket (T-0115 follow-up).
+
+### Review fixes
+- **Seed of an Empire** has no "most votes" clause: its `TopVoterQuery` was removed (notes in vote
+  order, no speaker question; Decision 3).
+- **Colonial Redistribution**: the 3-infantry offer is gated by **infantry** reinforcements
+  (`production.reinforcements_left`; `None` = replacement tokens) instead of command tokens, and is
+  not offered when nothing can be placed.
+- **Economic Equality**: "commodity value of 3" is now a **set value** (`POINT_COMMODITY_VALUE_SET`
+  FORBID point read by `economy.commodity_value`), so other modifiers do not change it; the TG return
+  uses the official `_return_trade_goods`, now Pillage-safe (`taken=True`).
+- **Outcome tests added**: Swords to Plowshares Against, Seed of an Empire Against, Incentive Program
+  score branch, Compensated Disarmament structure-GF pays nothing, Public Execution speaker-token
+  branch, a tie through the real `_conclude`/`confirm_outcome` path, a vote-changing card before the
+  question, and an official-registry tie asking nothing.
+- **Activity**: the speaker's tie decision and each note handover leave an `ability_used` fact
+  (`ability_notes` in the two hooks) and are asserted in `tests/test_activity.py`; no new fact type,
+  so `describeActivity.tsx` is unchanged.
+- **One exclusion helper**: `agenda_tally.other_top_voter_for` (with `elected_exclusion`) is used by
+  all cards; the dead `other_top_voter` / `voters_by_votes` aliases are gone.
+- **Keys**: the deferred-effect keys use `agendas_common.effect_key`; the hooks use `covers`.
+- **Determinism**: the ground-force type tuple in Disarmament is no longer a set.
+- **Tie timing** (orchestrator decision): the question is asked in `confirm_outcome`, after the
+  count-reaction window; no question is asked at the count itself.
+- **Interpretations** are marked with ⚠ in `docs/rules/R51.md` (Research Grant free/no-prerequisite
+  clause; Incentive "may" = scores when able; commodity set; Seed order; redistribution gate).
+- **`_adopt` removed**: Incentive Program uses `GameState.adopt`; the `tests/test_central_points.py`
+  allowlist widening was reverted.
+
+Review QA: batch command **79 passed**; `tests/test_agenda_tally.py` + `tests/test_activity.py` +
+official agenda files **green**; the final full non-engine suite leaves only other lanes' failures
+(T-0117 `test_flow_coverage` / `letnev.py` central-point write, and `test_settle_label_classification`);
+`uv run ruff check src tests` and `uv run mypy src tests` are green on the whole tree.
