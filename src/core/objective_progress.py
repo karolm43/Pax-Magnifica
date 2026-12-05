@@ -26,6 +26,7 @@ from src.core import (
     payment,
     production,
     ship_roles,
+    technology,
     variants,
 )
 from src.core.components import ComponentCategory
@@ -224,13 +225,24 @@ def _objective_key(registry: StaticDataRegistry, objective_id: str) -> str | Non
     return None
 
 
+def _active_player_ids(state: GameState) -> list[str]:
+    """Seated players still in the game (R_elimination: an eliminated player is not one)."""
+    eliminated = {player.player_id for player in state.eliminated_players}
+    return [player_id for player_id in state.players if player_id not in eliminated]
+
+
+def _foster_cohesion_threshold(state: GameState, _registry: StaticDataRegistry) -> int:
+    """Foster Cohesion: "all other players", i.e. one per other player still in the game."""
+    return max(len(_active_player_ids(state)) - 1, 1)
+
+
 def _official_threshold(
     objective_id: str, state: GameState, registry: StaticDataRegistry
 ) -> int:
     if objective_id in card_amounts.TEXT_AMOUNT_OBJECTIVES:
         return card_amounts.threshold_from_text(registry, objective_id)
     if objective_id == "fc":
-        return max(len(state.players) - 1, 1)
+        return _foster_cohesion_threshold(state, registry)
     return THRESHOLDS.get(objective_id, 0)
 
 
@@ -901,7 +913,7 @@ def _p_faction_techs(v: View) -> int:
     count = 0
     for tech_id in v.player.technologies:
         tech = v.registry.technologies.get(tech_id)
-        if tech is not None and tech.faction and tech_id not in ("vax", "vay"):
+        if tech is not None and tech.faction and tech_id not in technology.ASSIMILATORS:
             count += 1
     return count
 
@@ -916,18 +928,23 @@ def _p_ship_systems(v: View) -> int:
     return sum(1 for pos in v.state.systems if v.ships_in(pos) > 0)
 
 
+def _has_space_dock(system: SystemState, player_id: str) -> bool:
+    """A space dock in the system: in space (Saar Floating Factory) or on any of its planets."""
+    if system.space_units.get(player_id, {}).get("spacedock", 0) > 0:
+        return True
+    return any(
+        by_player.get(player_id, {}).get("spacedock", 0) > 0
+        for by_player in system.planet_units.values()
+    )
+
+
 def _p_blockade_dock(v: View) -> int:
     count = 0
     for other_id in v.state.players:
         if other_id == v.pid:
             continue
         for pos, system in v.state.systems.items():
-            # Floating Factory (Saar) stands in the space area - it is still a space dock.
-            has_dock = system.space_units.get(other_id, {}).get("spacedock", 0) > 0 or any(
-                by_player.get(other_id, {}).get("spacedock", 0) > 0
-                for by_player in system.planet_units.values()
-            )
-            if has_dock and v.ships_in(pos) > 0:
+            if _has_space_dock(system, other_id) and v.ships_in(pos) > 0:
                 count += 1
     return count
 
@@ -960,11 +977,6 @@ def _fixed_threshold(amount: int) -> ObjectiveThresholdFn:
         return amount
 
     return threshold
-
-
-def _player_count_threshold(state: GameState, _registry: StaticDataRegistry) -> int:
-    """Foster Cohesion: "all other players", i.e. one per other seated player (min 1)."""
-    return max(len(state.players) - 1, 1)
 
 
 def _unbound_text_threshold(_state: GameState, _registry: StaticDataRegistry) -> int:
@@ -1167,7 +1179,7 @@ def _pax_faction_tech_colors(v: View) -> set[str]:
     colors: set[str] = set()
     for tech_id in v.player.technologies:
         tech = v.registry.technologies.get(tech_id)
-        if tech is None or not tech.faction or tech_id in ("vax", "vay"):
+        if tech is None or not tech.faction or tech_id in technology.ASSIMILATORS:
             continue
         colors.update(
             color.upper() for color in tech.types if color.upper() in _MAIN_TECH_COLORS
@@ -1223,9 +1235,10 @@ def _pax_non_home_value(v: View, kind: str) -> int:
 def _pax_foster_cohesion(v: View) -> int:
     """All other players are neighbours, and two neighbours are not neighbours with each other."""
     graph = neighbors_by_player(v.state, v.grid)
-    neighbours = graph.get(v.pid, set())
+    active = set(_active_player_ids(v.state))
+    neighbours = graph.get(v.pid, set()) & active
     count = len(neighbours)
-    others = max(len(v.state.players) - 1, 0)
+    others = max(len(active) - 1, 0)
     pair = any(
         b not in graph.get(a, set())
         for a in neighbours
@@ -1238,18 +1251,16 @@ def _pax_foster_cohesion(v: View) -> int:
 
 
 def _dock_positions(v: View) -> list[str]:
-    """Systems where the player has a space dock (a Saar Floating Factory still sits in space)."""
-    positions: set[str] = set()
-    for position, system in v.state.systems.items():
-        if system.space_units.get(v.pid, {}).get("spacedock", 0) > 0:
-            positions.add(position)
-            continue
-        if any(
-            by_player.get(v.pid, {}).get("spacedock", 0) > 0
-            for by_player in system.planet_units.values()
-        ):
-            positions.add(position)
-    return sorted(positions)
+    """Systems where the player has a space dock (a Saar Floating Factory still sits in space).
+
+    One entry per SYSTEM: the PAX text asks for "3 space docks in systems not adjacent to each
+    other", so a second dock in the same system adds no qualifying system.
+    """
+    return sorted(
+        position
+        for position, system in v.state.systems.items()
+        if _has_space_dock(system, v.pid)
+    )
 
 
 def _pax_space_docks(v: View) -> int:
@@ -1340,6 +1351,11 @@ def _pax_mech_systems(v: View) -> int:
 
 
 def _pax_legendary_non_home(v: View) -> int:
+    """Legendary planets outside the player's OWN home (an off-board card is outside too).
+
+    A card with no board position (Custodia Vigilia) is not in any home system, so the PAX text
+    counts it; recorded in the ticket's ``## Decisions for review``.
+    """
     count = 0
     for planet_id in v.owned:
         position = v.planet_pos.get(planet_id)
@@ -1353,12 +1369,12 @@ def _pax_legendary_non_home(v: View) -> int:
 
 def _pax_note_owners(v: View) -> int:
     """Promissory notes in the play area from at least 2 DIFFERENT players."""
-    from src.core.objective_events import _note_owner, other_players_notes  # lokalnie: cykl
+    from src.core.objective_events import note_owner, other_players_notes  # lokalnie: cykl
 
     owners = {
         owner
         for note_id in other_players_notes(v.state, v.registry, v.pid)
-        if (owner := _note_owner(v.state, v.registry, note_id)) is not None
+        if (owner := note_owner(v.state, v.registry, note_id)) is not None
     }
     return min(len(owners), 2)
 
@@ -1564,7 +1580,7 @@ _PAX_SECRET_OBJECTIVES: dict[str, ObjectiveLogic] = {
         progress=lambda v: _pax_non_home_value(v, "inf"), threshold=_fixed_threshold(12)
     ),
     "fc": ObjectiveLogic(
-        progress=_pax_foster_cohesion, threshold=_player_count_threshold
+        progress=_pax_foster_cohesion, threshold=_foster_cohesion_threshold
     ),
     "fwm": ObjectiveLogic(progress=_pax_space_docks, threshold=_fixed_threshold(3)),
     "gamf": ObjectiveLogic(

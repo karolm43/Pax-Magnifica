@@ -95,19 +95,28 @@ not `docs/PAX_COVERAGE.md`; never push.
 
 ## Decisions for review
 
-- **eh / hrm follow the rulings report's helper** (`View.in_non_home`: planets outside ANY player's home system) even
-  though the PAX text says "outside of your home system". This is stricter than the "your home" reading used by the
-  public T-0108 objectives; recorded here because the ticket named the helper explicitly.
+- **eh / hrm** (updated by the T-0108 review fix 96edca30): the PAX text says "outside of your home system",
+  so only the scoring player's OWN home is excluded; other players' home planets count (tests added in this file).
+  This replaces the earlier rulings-report shorthand that used any home system.
 - **ans planet colours** come from the OWNED FACTION technologies themselves (`TechnologyDef.types`), not from
   `View.color_counts()` (which is the whole technology pool). The card says "matching the prerequisite color of any of
   THOSE technologies". A copied Valefar technology keeps the copied card's faction/colour, which is how it "counts
-  while copying" (the assimilator itself stays excluded, like `_p_faction_techs`).
+  while copying" (the assimilator itself stays excluded, like `_p_faction_techs`; the id set is `technology.ASSIMILATORS`).
 - **gamf / mtm** use "other than YOUR home system" (only the scoring player's home is excluded), per the PAX text and
   R41's rule for "your home system"; the rulings-report shorthand "non-home" is read that way.
+- **fwm** (PAX text: "3 space docks in systems not adjacent to each other"): one qualifying SYSTEM per dock location;
+  a second dock in the same system adds no further system, and the three systems must be pairwise non-adjacent.
+  Pinned by `test_fwm_second_dock_in_one_system_adds_no_qualifying_system`.
+- **sai**: a legendary planet card with no board position (e.g. Custodia Vigilia) is not in any home system, so it
+  counts as "outside of your home system". Pinned by `test_sai_counts_an_offboard_legendary_planet`.
+- **fc**: "all other players" excludes eliminated players (R_elimination: an eliminated player is no longer part of
+  the game). The threshold function is shared by the official and PAX versions (`_foster_cohesion_threshold`).
 - **dp** (orchestrator reading): only a literal `"for"` outcome of a law counts, and only after it resolves; the
   agenda-start offer is not made in PAX. Official behaviour is unchanged (law stays / agenda start).
 - **uf** (orchestrator reading): presence at combat end (space combat, flagship + 3 fighters, opponent is a player);
   the official "flagship destroyed in that combat" disqualifier is dropped.
+- **dyp number** is read from the active card text (`card_amounts.single_number_from_text`: official 3, Black
+  Spectrum 5); **dp** keeps the explicit `_DICTATE_LAWS = 3` because its PAX text says "third" in words.
 - **dyp** (orchestrator reading): temporary ships (Z-Grav Eidolon, The Alastor) count as non-fighter ships (official
   ruling inherited); the win requirement and 5-ship number are the PAX text.
 - **btv / dyp "against a player"**: a neutral player is not a player (official handling).
@@ -156,4 +165,31 @@ not `docs/PAX_COVERAGE.md`; never push.
 
 - Dictate Policy + Absol laws: Absol agendas are not coded yet (T-0122+); the dp test uses a plain PAX law.
 - The `eh`/`hrm` "your home" reading and the `gamf`/`mtm` home scope are recorded in `## Decisions for review`.
+
+### Review fixes
+
+- **dyp number from the card text** (`card_amounts.single_number_from_text`: official 3, Black Spectrum 5); the
+  per-variant fallback helper is gone. **dp** keeps the explicit `_DICTATE_LAWS = 3` ("third" is a word in the PAX text).
+- **Foster Cohesion**: one shared `_foster_cohesion_threshold` used by `_official_threshold` and the PAX declaration;
+  eliminated players are excluded from "all other players" (R_elimination: an eliminated player is no longer part of the
+  game), also in the PAX progress.
+- **dp integration**: `tests/test_pax_objectives_secret.py` resolves a real law through `agenda_phase._resolve` for
+  `For` (offers dp) and `Against` (no offer), proving `for_outcome` reaches `objective_events`.
+- **Bot path**: one test per event secret (btv/dyp/sar/uf/dp) sets `active_combat` as at a real combat end and asserts
+  `objective_events.claimable` plus an `engine.actions.ObjectiveClaim` in `bot_legal_moves`.
+- **note owner**: `_pax_note_owners` uses the public `objective_events.note_owner`.
+- **dock detection**: `_has_space_dock` is now shared by `_p_blockade_dock` and the PAX dock positions; the
+  Valefar id set comes from `technology.ASSIMILATORS` in both faction-technology helpers.
+- **fwm reading**: one qualifying SYSTEM per dock location (a second dock in the same system adds no system; the
+  three systems must be pairwise non-adjacent) - test `test_fwm_second_dock_in_one_system_adds_no_qualifying_system`.
+- **sai reading**: an off-board legendary planet card (Custodia Vigilia) is outside every home system and counts -
+  test `test_sai_counts_an_offboard_legendary_planet`.
+- **QA (review fixes)**: `tests/test_pax_objectives_secret.py tests/test_pax_objectives_public.py
+  tests/test_objective_events.py tests/test_objective_progress.py tests/test_objective_rulings.py
+  tests/test_pax_gate_objectives.py` -> 290 passed. Full non-engine suite -> 8039 passed, 6 failed, 112 skipped; all
+  six failures are foreign (T-0115 in-progress: `firmament_pax.py`, `battle.py`/literal-guard, ruling coverage;
+  plus the known `test_settle_label_classification`). The suite ran with a local `builtins.OTHER='other'` shim because
+  T-0115's uncommitted `reactions_combat.py` is mid-edit; no file was changed for it. Targeted `ruff`/`mypy` on this
+  ticket's files are clean; full `ruff`/`mypy` report only the foreign T-0115 files.
+
 

@@ -22,7 +22,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from src.core import board_graph, objective_progress, rules_hooks, ship_roles, variants
+from src.core import (
+    board_graph,
+    card_amounts,
+    objective_progress,
+    rules_hooks,
+    ship_roles,
+    variants,
+)
 from src.core.components import ComponentCategory, PromissoryNoteDef
 from src.core.game_state import (
     AgendaStep,
@@ -51,25 +58,23 @@ EVENT_OBJECTIVES = frozenset({
 _FIGHTER = "fighter"
 _GROUND = ("infantry", "mech")
 _BIG_SHIPS = ("warsun", "flagship")
-# Per-variant numbers, read from the card text of the version in play (R67 §67.8 point 7):
-# official Demonstrate Your Power 3 ships, Black Spectrum 5; Dictate Policy is 3 laws in both
-# (`assets/data/secret_objectives/*.json`). The source comes from ``registry.variant_replaced``.
-_DYP_SHIPS: dict[str, int] = {"official": 3, "black_spectrum": 5}
-_DICTATE_LAWS: dict[str, int] = {"official": 3, "black_spectrum": 3}
+# Dictate Policy's "third law" is the same number in both texts (official "3 or more laws",
+# Black Spectrum "the third or later law"), so it stays an explicit value. Demonstrate Your
+# Power's ship count is read from the ACTIVE card text instead (official 3, Black Spectrum 5).
+_DICTATE_LAWS = 3
 _ELECT_PLAYER_KINDS = ("player", "player_techs")
 _ELECT_PLANET_KINDS = ("planet", "planet_non_home", "planet_non_home_not_mecatol")
 
 
-def _variant_value(
-    registry: StaticDataRegistry | None, objective_id: str, values: dict[str, int]
-) -> int:
-    """The number of the version in play for an event objective (official when not replaced)."""
-    source = (
-        registry.variant_replaced.get(f"secret_objectives:{objective_id}")
-        if registry is not None
-        else None
-    )
-    return values.get(source or "official", values["official"])
+def _dyp_ship_goal(registry: StaticDataRegistry | None) -> int:
+    """Demonstrate Your Power's ship number from the version in play (R67 §67.8 point 7).
+
+    With no bound registry (unit tests without a game) the official card is the only one there
+    is; a real game always binds its registry.
+    """
+    if registry is None:
+        return 3
+    return card_amounts.single_number_from_text(registry, "dyp")
 
 
 def _official_active(registry: StaticDataRegistry | None, objective_id: str) -> bool:
@@ -471,11 +476,10 @@ def on_combat_end(
     registry = _registry()
     sides = [combat.attacker, combat.defender]
     dyp_official = _official_active(registry, "dyp")
+    dyp_goal = _dyp_ship_goal(registry)
     if combat.kind == "space" and _coded(registry, "dyp") and dyp_official:
         for pid in sides:
-            if _dyp_ships(state, combat.position, pid) >= _variant_value(
-                registry, "dyp", _DYP_SHIPS
-            ):
+            if _dyp_ships(state, combat.position, pid) >= dyp_goal:
                 offer_secret_if_held(state, pid, "dyp", combat)  # nie trzeba wygrywać
     if winner is None:
         return
@@ -486,8 +490,7 @@ def on_combat_end(
         and combat.kind == "space"
         and both_players
         and _coded(registry, "dyp")
-        and _dyp_ships(state, combat.position, winner)
-        >= _variant_value(registry, "dyp", _DYP_SHIPS)
+        and _dyp_ships(state, combat.position, winner) >= dyp_goal
     ):
         offer_secret_if_held(state, winner, "dyp", combat)  # PAX: must win + 5 ships
     if _official_active(registry, "btv"):
@@ -682,7 +685,7 @@ def on_laws_changed(state: GameState, *, for_outcome: bool | None = None) -> Non
         return
     if not _official_active(registry, "dp") and for_outcome is not True:
         return
-    if len(state.decks.agenda_laws) < _variant_value(registry, "dp", _DICTATE_LAWS):
+    if len(state.decks.agenda_laws) < _DICTATE_LAWS:
         return
     if state.agenda is not None and state.agenda.step is AgendaStep.COMPLETE:
         return

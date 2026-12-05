@@ -16,6 +16,7 @@ from collections.abc import Callable, Iterator
 import pytest
 
 from src.core import (
+    agenda_phase,
     objective_events,
     objective_progress,
     objectives,
@@ -35,7 +36,9 @@ from src.core.game_state import (
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 from src.core.state_grid import grid_from_state
-from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, run_pax_case
+from src.engine.actions import ObjectiveClaim
+from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, bot_legal_moves, run_pax_case
+from tests.test_agenda_effects import _state as _agenda_state
 
 _COLORS = ("red", "blue", "green", "yellow")
 _STATUS_IDS = (
@@ -903,3 +906,114 @@ def test_pax_hoard_raw_materials_counts_other_players_home_planets(
         homes={"p1": "101", "p2": "102"},
     )
     assert _progress(state, pax_registry, "hrm") == 13
+
+
+# --- Review fixes (T-0109) -------------------------------------------------------------------
+
+
+def test_fc_threshold_ignores_eliminated_players(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """R_elimination: an eliminated player is no longer part of the game (both versions)."""
+    state = _state(
+        [SystemState(position="000", system_id="19")],
+        players=("p1", "p2", "p3"),
+        homes={"p1": "000"},
+    )
+    state.eliminated_players = [EliminatedPlayer(player_id="p3", home_position="102")]
+    assert objective_progress.threshold("fc", state, registry) == 1
+    assert objective_progress.threshold("fc", state, pax_registry) == 1
+
+
+def test_fwm_second_dock_in_one_system_adds_no_qualifying_system(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The PAX text asks for 3 space docks in SYSTEMS not adjacent; one dock per system."""
+    state = _state(
+        [
+            _system("101", {"p1": {"spacedock": 2}}),
+            _system("102", _units("spacedock", 1)),
+        ],
+        homes={"p1": "000"},
+    )
+    assert _progress(state, pax_registry, "fwm") == 1
+
+
+def test_sai_counts_an_offboard_legendary_planet(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Custodia Vigilia has no board position, so it is not in any home system."""
+    state = _state([_system("101", planets={"emelpar": "p1"})], homes={"p1": "000"})
+    state.offboard_planets = {"custodiavigilia": "p1"}
+    assert _progress(state, pax_registry, "sai") == 2
+
+
+def _claimable_event_state(
+    objective_id: str, registry: StaticDataRegistry
+) -> tuple[GameState, HexGrid]:
+    """A PAX event secret whose claim is open, with ``active_combat`` as at a real combat end."""
+    if objective_id == "dp":
+        state = _state(
+            [SystemState(position="000", system_id="19")],
+            phase=Phase.ACTION,
+            secret="dp",
+        )
+        state.decks.agenda_laws = {"a": "for", "b": "for", "c": "for"}
+        objective_events.on_laws_changed(state, for_outcome=True)
+        return state, grid_from_state(state, registry)
+
+    state = _state([_system("000", system_id="42" if objective_id == "btv" else "19")],
+                   phase=Phase.ACTION, secret=objective_id)
+    if objective_id == "btv":
+        state.systems["000"].space_units["p1"] = {"infantry": 3}
+    elif objective_id == "dyp":
+        state.systems["000"].space_units["p1"] = {"cruiser": 5}
+    elif objective_id == "sar":
+        state.players["p1"].victory_points = 3
+        state.players["p2"].victory_points = 5
+    elif objective_id == "uf":
+        state.systems["000"].space_units["p1"] = {"flagship": 1, "fighter": 3}
+    combat = _combat()
+    state.active_combat = combat
+    grid = grid_from_state(state, registry)
+    objective_events.on_combat_end(state, grid, combat, "p1")
+    return state, grid
+
+
+@pytest.mark.parametrize("objective_id", _EVENT_IDS)
+def test_event_offer_is_claimable_and_seen_by_the_bot(
+    objective_id: str, bound_pax: StaticDataRegistry
+) -> None:
+    state, grid = _claimable_event_state(objective_id, bound_pax)
+    assert objective_id in objective_events.claimable(state, bound_pax, "p1")
+    moves = bot_legal_moves(PaxGame("pax", bound_pax, state, grid), "p1")
+    assert any(
+        isinstance(move, ObjectiveClaim) and move.objective_id == objective_id
+        for move in moves
+    ), moves
+
+
+def _dp_agenda_state(registry: StaticDataRegistry) -> GameState:
+    state = _agenda_state(registry, ["conventions"])
+    state.players["p1"].private.secret_objectives = ["dp"]
+    state.decks.agenda_laws = {"a": "for", "b": "for"}
+    return agenda_phase.reveal_agenda(state, registry, "p2")
+
+
+def test_dp_for_outcome_through_agenda_resolve(
+    bound_pax: StaticDataRegistry,
+) -> None:
+    state = _dp_agenda_state(bound_pax)
+    work = state.clone()
+    agenda_phase._resolve(work, bound_pax, "for", by_speaker=True)  # noqa: SLF001
+    assert objective_events.claimable(work, bound_pax, "p1") == ["dp"]
+
+
+def test_dp_against_outcome_through_agenda_resolve(
+    bound_pax: StaticDataRegistry,
+) -> None:
+    state = _dp_agenda_state(bound_pax)
+    work = state.clone()
+    agenda_phase._resolve(work, bound_pax, "against", by_speaker=True)  # noqa: SLF001
+    assert "conventions" not in work.decks.agenda_laws
+    assert objective_events.claimable(work, bound_pax, "p1") == []
