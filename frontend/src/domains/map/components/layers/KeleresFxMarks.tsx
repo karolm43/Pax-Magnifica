@@ -7,8 +7,8 @@
  *   they brake into the system and two arrival shockwaves roll out.
  * - **Erwan's Covenant** (`keleresheroharka`, 5.4 s, area `keleres_covenant`): a ring of
  *   face-down cards fans out over the Keleres home and spins; the cards flip one by one, three
- *   blaze gold and are drawn into the centre, the rest dim and dissolve; at the flash (3.6 s) the
- *   covenant seal (an eye between crossed quills) closes over them.
+ *   blaze gold, the rest dim and dissolve; the three lie in a fan and at the flash (3.6 s) the
+ *   covenant seal closes over them: the Council star (`assets/factions/keleres.png`) on two quills.
  * - **Operation Archon** (`keleresheroodlynn`, 5.8 s, area `keleres_archon` = Mecatol Rex): the
  *   senate ring of voting pillars rises, six of them (the additional votes) climb higher; at the
  *   flash (3.3 s) the hexagonal council gavel slams down, a shockwave and a ring of trade goods
@@ -18,6 +18,7 @@
  */
 import type { CSSProperties } from "react";
 import type { Tile } from "@/entities/game/types";
+import { assetUrl } from "@/shared/assets/resolveAsset";
 import { shapeCentre } from "./CreussFxMarks";
 import classes from "./KeleresFx.module.css";
 
@@ -136,25 +137,46 @@ export function CovenantMark({ tile }: { tile: Tile }) {
           const p = polar(150, (360 / COVENANT_CARDS) * k);
           return (
             <g key={k} transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${(360 / COVENANT_CARDS) * k + 90})`}>
-              <rect
+              <g
                 className={DRAWN.has(k) ? `${classes.card} ${classes.cardDrawn}` : classes.card}
                 data-card={DRAWN.has(k) ? "drawn" : "returned"}
-                x={-17}
-                y={-24}
-                width={34}
-                height={48}
-                rx={4}
-                style={vars({ "--k": k, "--dx": `${(-p.x).toFixed(1)}px`, "--dy": `${(-p.y).toFixed(1)}px` })}
-              />
+                style={vars({ "--k": k })}
+              >
+                <rect x={-23} y={-32} width={46} height={64} rx={5} />
+                <path d="M 0 -18 L 12 0 L 0 18 L -12 0 Z" />
+              </g>
             </g>
           );
         })}
       </g>
-      <g className={classes.covenantSeal} data-seal>
-        <path className={classes.quill} d="M -70 50 L 70 -50" />
-        <path className={classes.quill} d="M -70 -50 L 70 50" />
-        <path className={classes.eye} d="M -46 0 Q 0 -34 46 0 Q 0 34 -46 0 Z" />
-        <circle className={classes.pupil} r={11} />
+      {/* The three cards Harka keeps, in a fan under the seal. */}
+      {[-1, 0, 1].map((i) => (
+        <g key={i} transform={`translate(${i * 58} ${96 - Math.abs(i) * 12}) rotate(${i * 14})`}>
+          <g className={classes.kept} style={vars({ "--k": i + 1 })} data-kept>
+            <rect x={-26} y={-36} width={52} height={72} rx={6} />
+            <path d="M 0 -20 L 13 0 L 0 20 L -13 0 Z" />
+          </g>
+        </g>
+      ))}
+      <g transform="translate(0 -26)">
+        <g className={classes.covenantSeal} data-seal>
+          {[-1, 1].map((side) => (
+            <g key={side} transform={`scale(${side} 1) rotate(-40)`}>
+              {/* A goose quill: cut nib below, vane with notches above, the shaft through it. */}
+              <path
+                className={classes.feather}
+                d="M 40 0 C 58 -20 96 -25 132 -21 L 128 -14 L 146 -17 C 160 -13 170 -6 176 2 C 160 10 148 12 140 13 L 136 8 L 126 15 C 96 19 62 14 40 0 Z"
+              />
+              <path className={classes.shaft} d="M 40 0 L 168 1 M 78 0 L 92 -15 M 100 0 L 114 -15 M 92 0 L 106 11 M 116 1 L 130 10" />
+              <path className={classes.quill} d="M -92 0 L 44 0" />
+              <path className={classes.nib} d="M -90 -6 L -128 0 L -90 6 Z" />
+            </g>
+          ))}
+          <circle className={classes.sealDisc} r={68} />
+          {/* The Council star: drawn under the emblem, so that a missing picture leaves the star. */}
+          <path className={classes.councilStar} d={starPath(54)} />
+          <image href={assetUrl("/factions/keleres.png")} x={-66} y={-66} width={132} height={132} data-emblem />
+        </g>
       </g>
     </g>
   );

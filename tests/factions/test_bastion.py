@@ -277,6 +277,8 @@ def test_liberate_readies_the_planet_with_enough_infantry(registry: StaticDataRe
     work = _gain(state, ARENA, WELLON)
     assert WELLON not in work.players["p1"].exhausted_planets  # exhausted, then readied
     assert work.systems[ARENA].planet_units[WELLON]["p1"] == {"infantry": 1}
+    note = [n for n in work.ability_notes if n["component"] == "abilities:liberate"][-1]
+    assert note["units"] == {}  # readied only, nothing placed (RULES.md 64.5)
 
 
 @ruling("abilities:liberate#2", "F_bastion/liberate/2")
@@ -286,6 +288,8 @@ def test_liberate_places_infantry_otherwise(registry: StaticDataRegistry) -> Non
     work = _gain(state, EAST, STARPOINT)  # 3 resources > 1 infantry (mechs do not count)
     assert STARPOINT in work.players["p1"].exhausted_planets
     assert work.systems[EAST].planet_units[STARPOINT]["p1"] == {"infantry": 2, "mech": 2}
+    note = [n for n in work.ability_notes if n["component"] == "abilities:liberate"][-1]
+    assert note["units"] == {"infantry": 1}  # RULES.md 64.5
 
 
 @ruling("F_bastion/liberate/1", "F_bastion/liberate/1.1")
@@ -614,6 +618,28 @@ def test_apollo_rolls_for_every_rival_unit(registry: StaticDataRegistry) -> None
     assert any(e.data.get("areas") == {ARENA: "bastion_apollo"} for e in work.active_effects)
 
 
+def test_apollo_notatka_ma_system_ofiare_i_zniszczone_jednostki(
+    registry: StaticDataRegistry,
+) -> None:
+    """RULES.md 64.4: the hero entry names where it rolled, the rival and the destroyed types."""
+    state = _apollo_state()
+    system = state.systems[ARENA]
+    system.space_units.pop("p3", None)
+    system.space_units["p2"] = {"dreadnought": 2, "infantry": 1}
+    system.planet_units = {WELLON: {"p2": {"infantry": 2, "pds": 1}}}
+    before = len(bastion.apollo_targets(state, "p1", ARENA))
+    bastion.entity_apollo(state, "p1", {
+        "player": "p1", "base_type": "cruiser", "zone": "space", "position": ARENA,
+        "galvanized": 1, "assigned": False,
+    })
+    after = len(bastion.apollo_targets(state, "p1", ARENA))
+    note = state.ability_notes[-1]
+    assert note["component"] == "leaders:bastionhero"
+    assert note["position"] == ARENA
+    assert note["victim"] == "p2"
+    assert sum(note["lost"].values()) == before - after > 0
+
+
 def test_apollo_needs_a_galvanized_unit_with_a_combat_value(registry: StaticDataRegistry) -> None:
     state = _apollo_state()
     system = state.systems[ARENA]
@@ -668,6 +694,9 @@ def test_the_icon_places_the_produced_ships_elsewhere(registry: StaticDataRegist
     assert state.systems[HOME].space_units["p1"] == {"cruiser": 1, "fighter": 1}
     assert state.players["p1"].breakthrough_exhausted
     assert not bastion._icon_ready(state, "p1", ctx)
+    # RULES.md 62.27/64.5: the moment names the ships that really moved.
+    effect = next(e for e in state.active_effects if e.key == bastion.ICON_RALLY)
+    assert effect.data["units"] == {"carrier": 1, "cruiser": 1, "fighter": 1}
 
 
 def _apollo_in_combat(registry: StaticDataRegistry) -> tuple[GameState, Any]:

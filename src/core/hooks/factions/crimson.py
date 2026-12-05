@@ -869,10 +869,13 @@ def resolve_swap(
             zone, _, bt = key.partition("|")
             unit_ops.transfer_units(state, systems[ship[0]], zone, systems[dest], _SPACE, target,
                                     bt, n, galvanized=picks.get(f"{ship[0]}|{key}"))
+    swapped: dict[str, int] = {}
+    for _position, base_type in (first, second):
+        swapped[base_type] = swapped.get(base_type, 0) + 1
     active_effects.add_effect(
         state, SWAP_AREAS, Duration.TURN, owner=target,
         data={"areas": {first[0]: "crimson_swap_a", second[0]: "crimson_swap_b"},
-              "silent": True},
+              "units": swapped, "silent": True},
     )
     ability_notes.note(
         state, player_id, f"leaders:{AGENT}",

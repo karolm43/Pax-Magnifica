@@ -632,6 +632,8 @@ def armageddon_relay(
     if system is None:
         return
     destroyed = 0
+    lost: dict[str, int] = {}
+    owners: set[str] = set()
     zones = [(_SPACE, system.space_units), *(
         (planet, by) for planet, by in sorted(system.planet_units.items())
     )]
@@ -645,8 +647,15 @@ def armageddon_relay(
                     unit_ops.remove_units(state, system, zone, owner, base_type, count,
                                           UnitCause.DESTROYED)
                     destroyed += count
-    ability_notes.note(state, player_id, f"leaders:{HERO}",
-                       f"destroyed {destroyed} infantry and fighters in system {position}")
+                    lost[base_type] = lost.get(base_type, 0) + count
+                    owners.add(owner)
+    # Public facts of the hero entry (RULES.md 64.4): the system and the real pieces it destroyed
+    # (one owner colours them; several owners stay uncoloured).
+    ability_notes.note(
+        state, player_id, f"leaders:{HERO}",
+        f"destroyed {destroyed} infantry and fighters in system {position}",
+        position=position, victim=next(iter(owners)) if len(owners) == 1 else None, lost=lost,
+    )
 
 
 # ------------------------------------------------------------------ Scavenger Zeta (mech)
@@ -923,7 +932,7 @@ def deorbit_barrage(
                           hits_on=_DEORBIT_HITS_ON, summary=f"{hits} hit(s) on {planet}.")
     ability_notes.note(state, player_id, f"breakthroughs:{BREAKTHROUGH}",
                        f"spent {amount}, {hits} hit(s) on {planet}",
-                       position=system_of_planet(state, planet).position)
+                       position=system_of_planet(state, planet).position, planet=planet)
     if hits <= 0:
         return
     active_effects.add_effect(state, DEORBIT_KEY, Duration.TURN, owner=player_id,

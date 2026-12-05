@@ -124,6 +124,8 @@ def test_reclamation_pusta_rezerwa_bierze_dok_z_planszy(registry: StaticDataRegi
     assert f"spacedock<{home}" in values and f"pds+spacedock<{home}" in values
     winnu.reclamation(state, "p1", {**ctx, "params": {"place": f"pds+spacedock<{home}"}})
     assert state.systems["000"].planet_units["mr"]["p1"] == {"pds": 1, "spacedock": 1}
+    note = [n for n in state.ability_notes if n["component"] == "abilities:reclamation"][-1]
+    assert note["units"] == {"pds": 1, "spacedock": 1}  # RULES.md 64.5
     assert state.systems["101"].planet_units[home]["p1"]["spacedock"] == cap - 1
     state.systems["101"].command_tokens = ["p1"]  # system z własnym żetonem — nie wolno
     state.systems["000"].planet_units["mr"]["p1"] = {}

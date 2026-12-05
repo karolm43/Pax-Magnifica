@@ -33,6 +33,9 @@ describe("Keleres board marks (RULES.md 62.25)", () => {
     expect(DRAWN.size).toBe(3);
     expect(container.querySelectorAll('[data-card="drawn"]')).toHaveLength(3);
     expect(container.querySelectorAll("[data-card]")).toHaveLength(COVENANT_CARDS);
+    // They stay in a fan under the seal, and the seal is the Council's emblem.
+    expect(container.querySelectorAll("[data-kept]")).toHaveLength(DRAWN.size);
+    expect(container.querySelector("[data-seal] [data-emblem]")!.getAttribute("href")).toContain("factions/keleres");
   });
 
   it("Operation Archon: six vote pillars in the senate ring and the council gavel", () => {

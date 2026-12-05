@@ -179,6 +179,11 @@ def test_exotrireme_niszczy_do_2_statkow(registry: StaticDataRegistry) -> None:
     after = _accept(state, "p1", {"ships": ["cruiser#1", "destroyer#1"]})
     assert after.systems["102"].space_units["p1"] == {"carrier": 1}
     assert after.systems["102"].space_units["p2"] == {"cruiser": 1}
+    # RULES.md 64.5: the note names the destroyed ships and their owner (real sprites in the mark).
+    note = after.ability_notes[-1]
+    assert note["component"] == "technologies:exo2"
+    assert note["lost"] == {"cruiser": 1, "destroyer": 1}
+    assert note["victim"] == "p2"
 
 
 @ruling("F_norr/exotrireme/3")

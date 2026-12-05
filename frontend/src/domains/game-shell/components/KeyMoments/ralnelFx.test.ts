@@ -66,7 +66,7 @@ describe("Ral Nel Consortium board effects (RULES.md 62.29)", () => {
     ]);
   });
 
-  it("Survival Instinct, landed structures and Last Dispatch are board moments", () => {
+  it("Survival Instinct and Last Dispatch are board moments; landed structures are not", () => {
     const moments = momentsForEntry(
       entry([
         fact({ type: "survival_instinct", player_id: "p1", value: "102", detail: "103", delta: 2 }),
@@ -84,9 +84,10 @@ describe("Ral Nel Consortium board effects (RULES.md 62.29)", () => {
     );
     expect(moments).toEqual([
       { kind: "ralnel", seq: 31, player: "p1", fx: "survival", position: "102", from: "103", count: 2 },
-      { kind: "ralnel", seq: 31, player: "p1", fx: "miniaturize", position: "102", from: null, count: 1 },
       { kind: "ralnel", seq: 31, player: "p1", fx: "dispatch", position: "104", from: null, count: 1 },
     ]);
+    // The feed line of Miniaturization / Nano-Link Permit stays (`describeActivity`).
+    expect(moments.some((m) => m.kind === "ralnel" && m.fx === "dispatch")).toBe(true);
   });
 
   it("every recipe aims at its own systems and its sounds end with it", () => {
@@ -105,9 +106,7 @@ describe("Ral Nel Consortium board effects (RULES.md 62.29)", () => {
     const tiles = [tile("101"), tile("102"), tile("103")];
     expect(fxTargets(RALNEL_BOARD_FX.survival, tiles, two, null).sort()).toEqual(["102", "103"]);
     const one = { ...two, areas: [two.areas[1]] };
-    for (const fx of ["miniaturize", "dispatch"] as const) {
-      expect(fxTargets(RALNEL_BOARD_FX[fx], [tile("101"), tile("102")], one, null)).toEqual(["102"]);
-    }
+    expect(fxTargets(RALNEL_BOARD_FX.dispatch, [tile("101"), tile("102")], one, null)).toEqual(["102"]);
   });
 
   it("God-Mode edits play nothing", () => {

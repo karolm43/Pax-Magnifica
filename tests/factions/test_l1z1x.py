@@ -131,6 +131,22 @@ def test_przejety_dok_produkuje_w_tej_akcji(registry: StaticDataRegistry) -> Non
     assert any(p.base_type == "spacedock" for p in found)
 
 
+def test_assimilate_notatka_ma_system_i_planete(registry: StaticDataRegistry) -> None:
+    """RULES.md 64.5: the mark is drawn on the taken planet, not between the planets.
+
+    Assimilate is a ``decide=True`` hook, so it writes its own rich note; the generic trigger note
+    is suppressed (``triggers._run_visible``) - one line per use, not two.
+    """
+    state = _state()
+    state.systems["102"].planet_units = {THIBAH: {"p2": {"pds": 1}}}
+    _capture(state, registry)
+    notes = [n for n in state.ability_notes if n["component"] == "abilities:assimilate"]
+    assert len(notes) == 1
+    assert notes[0]["position"] == "102"
+    assert notes[0]["planet"] == THIBAH
+    assert notes[0]["detail"] == "replaced 1 structure(s)"
+
+
 @ruling("F_lizix/assimilate/2")
 def test_infiltrate_po_assimilate_nic_nie_wymienia(registry: StaticDataRegistry) -> None:
     state = _state()
@@ -223,6 +239,15 @@ def test_harrow_bombarduje_po_rundzie(registry: StaticDataRegistry) -> None:
     assert sum(len(r["dice"]) for r in entry["rolls"]["p1"]) == 4
     assert state.table_roll is None
     assert combat.round_end_hits.get("p2", 0) == entry["hits"]["p1"]
+
+
+def test_harrow_notatka_ma_system_i_planete(registry: StaticDataRegistry) -> None:
+    """RULES.md 64.5: Harrow's note names the system and the planet of the combat."""
+    state = _harrow_state()
+    l1z1x.harrow(state, "p1", {**_END, "params": {}})
+    notes = [n for n in state.ability_notes if n["component"] == "abilities:harrow"]
+    assert notes and notes[-1]["position"] == "102" and notes[-1]["planet"] == THIBAH
+    assert notes[-1]["victim"] == "p2"
 
 
 @ruling("F_lizix/harrow/1", "leaders:l1z1xcommander#1", "F_lizix/2ram/1",
@@ -624,6 +649,22 @@ def test_dark_space_navigation_flagowiec_i_pancerniki_z_ladunkiem(
                                                       "fighter": 1, "flagship": 1}
 
 
+def test_dark_space_navigation_notuje_statki_ktore_sie_ruszyly(
+    registry: StaticDataRegistry,
+) -> None:
+    """RULES.md 64.4: the hero entry names the ships that really moved, flagship first."""
+    state = _hero_state()
+    # A cruiser and a carrier already stand in the chosen system - not the hero's ships.
+    state.systems["103"].space_units = {"p1": {"cruiser": 1, "carrier": 1}}
+    l1z1x.dark_space_navigation(state, registry, "p1", _mv("103", [
+        "101|dreadnought|0", "101|dreadnought|1", "000|flagship|0",
+    ]))
+    effect = next(e for e in state.active_effects if e.key == "leaders:l1z1xhero:warp")
+    assert effect.data["hero_ships"] == {"flagship": 1, "dreadnought": 2}
+    assert list(effect.data["hero_ships"]) == ["flagship", "dreadnought"]
+    assert effect.data.get("silent") is True
+
+
 def test_dark_space_navigation_tylko_jeden_cel_i_tylko_pancerniki(
     registry: StaticDataRegistry,
 ) -> None:
@@ -672,8 +713,12 @@ def test_dark_space_navigation_szczelina(registry: StaticDataRegistry) -> None:
     state.rng_seed = 3
     l1z1x.dark_space_navigation(state, registry, "p1",
                                 _mv("103", [f"101|dreadnought|{i}" for i in range(6)]))
-    assert state.systems["103"].space_units.get("p1", {}).get("dreadnought", 0) < 6
+    arrived = state.systems["103"].space_units.get("p1", {}).get("dreadnought", 0)
+    assert arrived < 6
     assert state.table_roll is not None and state.table_roll["kind"] == "gravity_rift"
+    # RULES.md 64.4: the hero entry names the ships that really ARRIVED - a rift loss never did.
+    effect = next(e for e in state.active_effects if e.key == "leaders:l1z1xhero:warp")
+    assert effect.data["hero_ships"] == {"dreadnought": arrived}
 
 
 @ruling("F_lizix/the-helmsman-dark-space-navigation/4.1")

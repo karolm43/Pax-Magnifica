@@ -680,6 +680,10 @@ def test_armageddon_relay(registry: StaticDataRegistry) -> None:
     assert system.space_units["p2"] == {"cruiser": 1}
     assert system.planet_units[VEFUTII]["p2"] == {"mech": 1}
     assert after.players["p1"].leader_states["saarhero"] == "purged"
+    note = after.ability_notes[-1]
+    assert note["position"] == PLAIN
+    assert note["victim"] == "p2"
+    assert note["lost"] == {"fighter": 2, "infantry": 3}
 
 
 @ruling("leaders:saarhero#unlock")

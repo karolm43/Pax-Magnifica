@@ -7,8 +7,6 @@
  *   flash (3 s) the lock shatters and a carrier ring rolls out.
  * - **Survival Instinct** (`survival`, areas = the adjacent system, then the active one): an alarm
  *   pings in the active system, a beacon reaches the neighbour and two ship echoes answer along it.
- * - **Miniaturization / Nano-Link Permit** (`miniaturize`): a nano-grid contracts and a structure
- *   is printed layer by layer onto the planet, then settles.
  * - **Last Dispatch** (`dispatch`): a flagship echo pulls away, charges and fires a parting lance
  *   back into the system - the target bursts.
  *
@@ -48,15 +46,6 @@ export const PACKETS = seq(12, (i) => ({
 export const LOCK_SHARDS = seq(6, (i) => {
   const [dx, dy] = polar(i * 60 + 20, 70 + ((i * 17) % 30));
   return { dx, dy, spin: (i % 2 ? 1 : -1) * (40 + i * 12) };
-});
-
-/** Nano-grid dots around a printed structure: position and delay (ms). */
-export const GRID = seq(19, (i) => {
-  const ring = i === 0 ? 0 : i < 7 ? 1 : 2;
-  const k = i === 0 ? 0 : i < 7 ? i - 1 : i - 7;
-  const count = ring === 1 ? 6 : 12;
-  const [x, y] = ring === 0 ? [0, 0] : polar((360 / count) * k + (ring === 2 ? 15 : 0), ring * 46);
-  return { x, y, lag: ring * 120 + k * 25 };
 });
 
 /** Gradients (tone from `--tone` of the layer). */
@@ -167,31 +156,6 @@ export function SurvivalMark({ from, to }: { from: Tile; to: Tile }) {
           <path d={SHIP} transform={`rotate(${heading - 90})`} className={classes.answerShip} />
         </g>
       ))}
-    </g>
-  );
-}
-
-/** Miniaturization / Nano-Link Permit: a structure is printed onto a planet of the system. */
-export function MiniaturizeMark({ tile }: { tile: Tile }) {
-  const c = shapeCentre(tile);
-  return (
-    <g transform={`translate(${c.x} ${c.y})`} data-miniaturize>
-      {GRID.map((g, i) => (
-        <circle
-          key={i}
-          className={classes.gridDot}
-          cx={g.x}
-          cy={g.y}
-          r={3}
-          style={vars({ "--x": `${-g.x}px`, "--y": `${-g.y}px`, "--lag": `${g.lag}ms` })}
-        />
-      ))}
-      <g className={classes.print}>
-        <path className={classes.tower} d="M -22 26 L 22 26 L 12 -4 L -12 -4 Z M -4 -4 L -4 -22 L 4 -22 L 4 -4 Z" />
-        <path className={classes.dish} d="M -18 -30 Q 0 -10 18 -30" />
-      </g>
-      <line className={classes.scan} x1={-34} x2={34} y1={0} y2={0} />
-      <circle className={classes.settle} r={44} />
     </g>
   );
 }

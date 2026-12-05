@@ -7,10 +7,22 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { Tile } from "@/entities/game/types";
 import { HEX_PATH, TILE_HEIGHT, TILE_WIDTH } from "@/entities/geometry/tilePositioning";
+import { getPlanetPositionsBySystemId } from "@/entities/lookup/planets";
 import type { FxMark } from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
+import type { SignatureUnits } from "@/domains/game-shell/components/KeyMoments/keyMoments";
+import { asyncOfBase } from "@/domains/movement/routeTypes";
 import base from "./HeroBoardFxLayer.module.css";
 import fx from "./HeroFxMarks.module.css";
-import { SignatureGlyph, type SignatureGlyphName } from "@/shared/ui/SignatureMarks/SignatureMarks";
+import { YIN_COLORS, YIN_CORE, YIN_EGG, YIN_EGG_HALVES } from "@/shared/ui/SignatureMarks/yinEgg";
+import { POD, podSpots } from "./yinPodSpot";
+import {
+  MAP_GLYPH_SCALE,
+  Piece,
+  SIGNATURE_GLYPHS,
+  SignatureGlyph,
+  type SignatureGlyphName,
+  type SignatureOwner,
+} from "@/shared/ui/SignatureMarks/SignatureMarks";
 
 /** Stałe pseudolosowe (bez `Math.random` w renderze — ten sam wygląd u wszystkich graczy). */
 const seq = <T,>(n: number, f: (i: number) => T): T[] => Array.from({ length: n }, (_, i) => f(i));
@@ -20,6 +32,31 @@ export const center = (t: Tile) => ({
   x: t.properties.x + TILE_WIDTH / 2,
   y: t.properties.y + TILE_HEIGHT / 2,
 });
+
+/**
+ * Map point where a system's mark belongs (RULES.md 64.5): the centre of the PLANET the effect
+ * happens on, or the system centre when the effect names no planet (or the planet has no
+ * printed position). Public board geometry only - the same for every player.
+ */
+export function markPoint(t: Tile, planet?: string): { x: number; y: number } {
+  const local = planet ? getPlanetPositionsBySystemId(t.systemId)[planet] : undefined;
+  return local
+    ? { x: t.properties.x + local.x, y: t.properties.y + local.y }
+    : center(t);
+}
+
+/** Most marks one system draws at once (a signature may name several planets: Awaken, Mitosis). */
+export const MAX_MARKS_PER_SYSTEM = 4;
+
+/** The planets of `tile` a run names, in the run's order, at most `MAX_MARKS_PER_SYSTEM`. */
+export function tilePlanets(planets: string[] | undefined, tile: Tile): string[] {
+  return (planets ?? []).filter((planet) => planet in tile.planets).slice(0, MAX_MARKS_PER_SYSTEM);
+}
+
+/** Where a board flash spreads from (RULES.md 64.5): the first target's planet, else its system. */
+export function flashPoint(tile: Tile, planets?: string[]): { x: number; y: number } {
+  return markPoint(tile, tilePlanets(planets, tile)[0]);
+}
 
 /** Heks o promieniu `r` (płaski u góry jak kafle), wokół (0, 0). */
 const hex = (r: number) =>
@@ -280,33 +317,112 @@ function Helix() {
   );
 }
 
-/** Yin — Quantum Dissemination: kapsuły z klonami spadają i uderzają w planety. */
-function Drop() {
+/**
+ * Yin - Dannel of the Tenth commits up to 3 infantry. One gestation pod (Yin Spinner, `cardLore.ts`)
+ * for each infantry really placed, hardly larger than its sprite and in the colours of the emblem:
+ * it comes down, opens, its small golden light goes out and the soldier stands there. Nothing else:
+ * the card is three men, not an army (user, 2026-12-04). `pods` are their numbers in the order of
+ * landing over the whole board, `spots` are their free places on the planet (`podSpots`).
+ */
+function Drop({ owner, pods = [], spots = [] }: DrawProps) {
+  const color = owner?.color;
   return (
-    <>
-      {PODS.map((p, i) => (
-        <g key={i} transform={`translate(${p.x} ${p.y})`} style={vars({ "--i": i })}>
-          <g className={fx.pod}>
-            <line className={fx.podTrail} x1={0} y1={-90} x2={0} y2={-8} />
-            <ellipse className={fx.podBody} rx={6} ry={11} />
+    <g style={vars(YIN_COLORS)}>
+      {pods.map((order, i) => (
+        <g
+          key={order}
+          transform={`translate(${spots[i]?.x ?? 0} ${(spots[i]?.y ?? 0) + POD.height / 2})`}
+          style={vars({ "--i": order })}
+          data-part="pod"
+        >
+          {color ? (
+            <g transform="translate(0 -23)">
+              <g className={fx.yinSoldier}>
+                <Piece unit="gf" owner={{ color, faction: owner.faction }} size={46} />
+              </g>
+            </g>
+          ) : null}
+          <g className={fx.yinPod}>
+            <g transform="scale(0.58)">
+              {YIN_EGG_HALVES.map(({ side, d }) => (
+                <path key={side} className={fx.yinShell} d={d} style={vars({ "--side": side })} />
+              ))}
+              {/* Whole and smooth until it opens. */}
+              <path className={fx.yinClosed} d={YIN_EGG} />
+              <ellipse className={fx.yinCore} {...YIN_CORE} />
+            </g>
           </g>
-          <ellipse className={fx.podImpact} rx={30} ry={11} />
         </g>
       ))}
-      <circle className={fx.yinRing} r={40} />
-      <path className={fx.yinYang} d="M 0 -40 A 40 40 0 0 1 0 40 A 20 20 0 0 1 0 0 A 20 20 0 0 0 0 -40 Z" />
-    </>
+    </g>
   );
 }
-const PODS = seq(7, (i) => ({ x: ((i * 53) % 150) - 75, y: ((i * 41) % 100) - 50 }));
+
+/** At most this many infantry the hero commits (the card). */
+const MAX_HERO_INFANTRY = 3;
+
+/** True when infantry of `owner` stands on a planet of the tile. */
+function hasInfantry(tile: Tile, planet: string, owner: MarkOwner): boolean {
+  const units = tile.planets[planet]?.unitsByFaction;
+  return [owner.faction, owner.color].some(
+    (key) => key && units?.[key]?.some((u) => u.entityId === "gf" && u.count > 0),
+  );
+}
+
+/**
+ * The pods of the Yin hero: planet -> their numbers in the order of landing, at most 3 over the whole
+ * board (the card). The hero entry says how many landed where; an old entry does not, so one pod
+ * stands for each planet it names, or for each planet of its systems with Yin infantry.
+ */
+export function heroPods(
+  tiles: Tile[],
+  run: MarkOwner & { planets?: string[]; heroUnits?: Record<string, number> },
+): Record<string, number[]> {
+  const pods: Record<string, number[]> = {};
+  let next = 0;
+  for (const tile of tiles) {
+    for (const planet of Object.keys(tile.planets)) {
+      const old = run.planets?.length ? run.planets.includes(planet) : hasInfantry(tile, planet, run);
+      const landed = run.heroUnits ? (run.heroUnits[planet] ?? 0) : Number(old);
+      const count = Math.min(Math.max(0, landed), MAX_HERO_INFANTRY - next);
+      if (count > 0) pods[planet] = seq(count, (i) => next + i);
+      next += Math.max(0, count);
+    }
+  }
+  return pods;
+}
 
 /** L1Z1X — Dark Space Navigation: siatka heksów materializuje okręty, zakłócenia obrazu. */
-function Warp() {
+function Warp({ owner, ships = [] }: DrawProps) {
   return (
     <>
+      {LATTICE.map(({ x, y, lag }, i) => (
+        <g key={i} transform={`translate(${x} ${y})`}>
+          <path className={fx.warpCell} d={hex(25)} style={vars({ "--i": lag })} />
+        </g>
+      ))}
       {seq(4, (i) => (
         <path key={i} className={fx.warpHex} d={hex(150)} style={vars({ "--i": i })} />
       ))}
+      {/* The eye: wide open while it looks for the place, only its rim once the ships are here. */}
+      <g className={fx.warpEye}>
+        <circle className={fx.warpLens} r={74} />
+        <circle className={fx.warpRim} r={74} />
+        <circle className={fx.warpIris} r={54} />
+        <g className={ships.length > 0 ? fx.warpPupil : undefined} data-part="pupil">
+          <circle className={fx.warpGlow} r={30} />
+          <circle className={fx.warpCore} r={13} />
+        </g>
+      </g>
+      {owner?.color
+        ? ships.map((unit, i) => (
+            <g key={i} transform={`translate(${WARP_SLOTS[i].x} ${WARP_SLOTS[i].y}) scale(${WARP_SLOTS[i].scale})`}>
+              <g className={fx.warpShip} style={vars({ "--i": i })}>
+                <Piece unit={unit} owner={{ color: owner.color ?? "", faction: owner.faction }} size={82} />
+              </g>
+            </g>
+          ))
+        : null}
       {seq(5, (i) => (
         <rect
           key={i}
@@ -318,9 +434,40 @@ function Warp() {
           style={vars({ "--i": i })}
         />
       ))}
-      <circle className={fx.harrowEye} r={16} />
     </>
   );
+}
+/** Honeycomb of the Mindnet's machine space: three rings of cells round the centre. */
+const LATTICE = seq(7, (q) => seq(7, (r) => ({ q: q - 3, r: r - 3 })))
+  .flat()
+  .filter(({ q, r }) => Math.abs(q + r) <= 3)
+  .map(({ q, r }, i) => ({
+    x: Number((q * 40.5).toFixed(1)),
+    y: Number(((r + q / 2) * 46.8).toFixed(1)),
+    lag: (i * 11) % 7,
+  }));
+/** Where the arriving ships stand: the first in the middle, the others on both sides of it. */
+const WARP_SLOTS = [
+  { x: 0, y: -4, scale: 1.5 },
+  { x: -96, y: 34, scale: 1.1 },
+  { x: 96, y: 34, scale: 1.1 },
+];
+
+/** The owner's ships really moved by the hero (fact `hero_ship`), flagship first, at most 3. */
+function heroShipKeys(ships: Record<string, number>): string[] {
+  return Object.entries(ships)
+    .flatMap(([baseType, count]) =>
+      Array.from({ length: Math.max(0, count) }, () => asyncOfBase(baseType)),
+    )
+    .slice(0, WARP_SLOTS.length);
+}
+
+/** The ships the hero may move (the card), as they stand in the chosen system, flagship first. */
+function navigators(tile: Tile, owner: MarkOwner | undefined): string[] {
+  const units = [owner?.faction, owner?.color].flatMap((key) => (key ? (tile.unitsByFaction[key] ?? []) : []));
+  return ["fs", "dn"]
+    .flatMap((id) => units.filter((u) => u.entityId === id).flatMap((u) => seq(Math.max(0, u.count), () => id)))
+    .slice(0, WARP_SLOTS.length);
 }
 
 /** Saar — Armageddon Relay: fala uderzeniowa toczy się z doku na sąsiednie systemy. */
@@ -454,19 +601,95 @@ export function MarkDefs() {
         <stop offset="60%" style={c("rgb(var(--tone))", 0.18)} />
         <stop offset="100%" style={c("rgb(var(--tone))", 0)} />
       </radialGradient>
+      {/* Outline of a marked system: only the rim of the hex is tinted, the units in it stay readable. */}
+      <radialGradient id="fxHexRim">
+        <stop offset="80%" style={c("rgb(var(--tone))", 0)} />
+        <stop offset="100%" style={c("rgb(var(--tone))", 0.36)} />
+      </radialGradient>
     </defs>
   );
 }
 
 /** Faction signatures (RULES.md 64.5) are drawn by the shared glyphs - one style for the
  * map and the battle window (`shared/ui/SignatureMarks`). */
-const glyph = (name: SignatureGlyphName) => () => <SignatureGlyph name={name} />;
+const isGlyph = (mark: string): mark is SignatureGlyphName =>
+  (SIGNATURE_GLYPHS as string[]).includes(mark);
+
+/** The player a run belongs to, as `HeroFxRun` carries it. */
+type MarkOwner = { faction: string | null; color: string | null };
+
+/** What a hero drawing may use besides its place; most need none of it. */
+type DrawProps = {
+  owner?: MarkOwner;
+  /** Pods of the Yin hero on this planet (`heroPods`). */
+  pods?: number[];
+  /** Where these pods stand, from the middle of the planet. */
+  spots?: { x: number; y: number }[];
+  /** Flagship and dreadnoughts of the owner in the system (L1Z1X). */
+  ships?: string[];
+};
+
+/** The units a signature note placed, as sprite keys in placing order (RULES.md 64.5). */
+function signatureUnits(units: Record<string, number> | undefined): string[] | undefined {
+  if (units === undefined) return undefined;
+  return Object.entries(units).flatMap(([baseType, count]) =>
+    Array.from({ length: Math.max(0, count) }, () => asyncOfBase(baseType)),
+  );
+}
+
+function signatureOwner(
+  owner: MarkOwner | undefined,
+  units: Record<string, number> | undefined,
+): SignatureOwner | undefined {
+  if (!owner?.color) return undefined;
+  return { color: owner.color, faction: owner.faction, units: signatureUnits(units) };
+}
+
+/** What the run's notes say about one mark: `undefined` = an old entry, `{}` = nothing placed. */
+function unitsAt(
+  units: SignatureUnits[] | undefined,
+  planet: string | undefined,
+): Record<string, number> | undefined {
+  if (units === undefined) return undefined;
+  return units.find((entry) => (entry.planet ?? null) === (planet ?? null))?.units;
+}
+
+/** Marks that share a system are drawn smaller, so that one does not cover the other's planet. */
+const glyphScale = (marks: number) => MAP_GLYPH_SCALE * (marks > 2 ? 0.55 : marks > 1 ? 0.72 : 1);
+
+/**
+ * Whose infantry Indoctrination replaced. The note's `victim` wins (RULES.md 64.5); without it
+ * (an old entry) it is the other side of the ground combat on that planet: its controller, else
+ * another player with ground forces there.
+ */
+function rivalOn(tile: Tile, planet: string | undefined, owner: MarkOwner | undefined): string | undefined {
+  const spot = planet ? tile.planets[planet] : undefined;
+  if (!spot) return undefined;
+  const foreign = (key: string) => key !== owner?.faction && key !== owner?.color;
+  if (spot.controlledBy && foreign(spot.controlledBy)) return spot.controlledBy;
+  return Object.entries(spot.unitsByFaction ?? {}).find(
+    ([key, units]) => foreign(key) && units.some((u) => (u.entityId === "gf" || u.entityId === "mf") && u.count > 0),
+  )?.[0];
+}
+
+/** A player of the document; the map names players by faction (or by colour). */
+type MarkPlayer = { faction?: string | null; color?: string | null };
+
+function rivalOwner(players: MarkPlayer[] | undefined, key: string | undefined): SignatureOwner | undefined {
+  const player = key ? players?.find((p) => p.faction === key || p.color === key) : undefined;
+  return player?.color ? { color: player.color, faction: player.faction } : undefined;
+}
+
+/** The victim the note names (already resolved by the stage), as a sprite owner. */
+function victimOwner(victim: MarkOwner | null | undefined): SignatureOwner | undefined {
+  return victim?.color ? { color: victim.color, faction: victim.faction } : undefined;
+}
 
 // Own components in the layer: Nova Seed, Stellar Converter, Creuss (`CreussFxMarks`), Empyrean
 // (`EmpyreanFxMarks`), Nomad (`NomadFxMarks`), Yssaril (`YssarilFxMarks`), Firmament (`FirmamentFxMarks`).
 const DRAW: Record<
-  Exclude<FxMark, "nova" | "maw" | "converter" | "rift" | "portal" | "voideye" | "tether" | "timewarp" | "keyhole" | "benediction" | "devour" | "overwing" | "covenant" | "archon" | "wavefunction" | "tide" | "dive" | "apollo" | "galvanize" | "icon" | "fragment" | "breach" | "mirrorswap" | "sundered" | "sever" | "signal" | "survival" | "miniaturize" | "dispatch" | "coil" | "orchestra" | "seethe" | "eternity">,
-  () => ReactNode
+  Exclude<FxMark, "nova" | "maw" | "converter" | "rift" | "portal" | "voideye" | "tether" | "timewarp" | "keyhole" | "benediction" | "devour" | "overwing" | "covenant" | "archon" | "wavefunction" | "tide" | "dive" | "apollo" | "icon" | "fragment" | "breach" | "mirrorswap" | "sundered" | "sever" | "signal" | "survival" | "dispatch" | "coil" | "orchestra" | "seethe" | "eternity" | SignatureGlyphName>,
+  (props: DrawProps) => ReactNode
 > = {
   bloom: Bloom,
   beam: Beam,
@@ -484,27 +707,6 @@ const DRAW: Record<
   blast: Blast,
   psi: Psi,
   awaken: Awaken,
-  starforge: glyph("starforge"),
-  orbitaldrop: glyph("orbitaldrop"),
-  assimilate: glyph("assimilate"),
-  sleeper: glyph("sleeper"),
-  edict: glyph("edict"),
-  indoctrinate: glyph("indoctrinate"),
-  foresight: glyph("foresight"),
-  mitosis: glyph("mitosis"),
-  reclamation: glyph("reclamation"),
-  deorbit: glyph("deorbit"),
-  biomes: glyph("biomes"),
-  peace: glyph("peace"),
-  toll: glyph("toll"),
-  plot: glyph("plot"),
-  parasite: glyph("parasite"),
-  watcher: glyph("watcher"),
-  liberate: glyph("liberate"),
-  visionaria: glyph("visionaria"),
-  resplice: glyph("resplice"),
-  nanoforge: glyph("nanoforge"),
-  mageon: glyph("mageon"),
 };
 
 /** Znacznik bohatera w jednym systemie: poświata heksu + rysunek frakcji. */
@@ -512,27 +714,77 @@ export function Mark({
   mark,
   tile,
   index,
+  planet,
   neighbors = [],
+  owner,
+  units,
+  players,
+  victim,
+  pods,
+  heroShips,
+  marks = 1,
+  outline = true,
 }: {
-  mark: Exclude<FxMark, "nova" | "converter" | "rift" | "portal" | "voideye" | "tether" | "timewarp" | "keyhole" | "benediction" | "devour" | "overwing" | "covenant" | "archon" | "wavefunction" | "tide" | "dive" | "apollo" | "galvanize" | "icon" | "fragment" | "breach" | "mirrorswap" | "sundered" | "sever" | "signal" | "survival" | "miniaturize" | "dispatch" | "coil" | "orchestra" | "seethe" | "eternity">;
+  mark: Exclude<FxMark, "nova" | "converter" | "rift" | "portal" | "voideye" | "tether" | "timewarp" | "keyhole" | "benediction" | "devour" | "overwing" | "covenant" | "archon" | "wavefunction" | "tide" | "dive" | "apollo" | "icon" | "fragment" | "breach" | "mirrorswap" | "sundered" | "sever" | "signal" | "survival" | "dispatch" | "coil" | "orchestra" | "seethe" | "eternity">;
   tile: Tile;
   index: number;
+  /** The planet the effect happens on (RULES.md 64.5); without it the mark keeps the system centre. */
+  planet?: string;
   /** Sąsiednie kafle (Cabal: macki sięgają do nich). */
   neighbors?: Tile[];
+  /** Whose units a signature shows. */
+  owner?: MarkOwner;
+  /** What the note says was placed (base types with counts); `{}` = nothing. */
+  units?: Record<string, number>;
+  /** The players of the game: a signature that shows a rival's unit needs its colour. */
+  players?: MarkPlayer[];
+  /** The player the effect took a piece from (RULES.md 64.5), resolved by the stage; without it
+   *  the mark guesses from the planet. */
+  victim?: MarkOwner | null;
+  /** Pods of the Yin hero on this planet (`heroPods`). */
+  pods?: number[];
+  /** Ships a hero really moved (L1Z1X); without it the owner's ships in the system are drawn. */
+  heroShips?: Record<string, number>;
+  /** How many marks this system gets, and whether this one draws the outline of the hex. */
+  marks?: number;
+  outline?: boolean;
 }) {
-  const c = center(tile);
-  const Draw = mark === "maw" ? null : DRAW[mark];
+  const c = markPoint(tile, planet);
+  const signature = isGlyph(mark);
+  const Draw = mark === "maw" || signature ? null : DRAW[mark];
   return (
     <g
       className={base.mark}
       data-mark={mark}
+      data-planet={planet}
       // Kolejne systemy odpalają z lekkim przesunięciem — fala zamiast jednego błysku.
       style={vars({ "--d": `${Math.min(index, 12) * 90}ms` })}
     >
-      <path className={base.hex} d={HEX_PATH} transform={`translate(${tile.properties.x} ${tile.properties.y})`} />
-      <g transform={`translate(${c.x} ${c.y})`}>
-        {Draw ? (
-          <Draw />
+      {outline && (
+        <path
+          className={base.hexRim}
+          // The Yin hero is as quiet as a signature: the thin line.
+          data-hero={signature || mark === "drop" ? undefined : true}
+          d={HEX_PATH}
+          transform={`translate(${tile.properties.x} ${tile.properties.y})`}
+        />
+      )}
+      <g data-spot transform={`translate(${c.x} ${c.y})`}>
+        {signature ? (
+          <SignatureGlyph
+            name={mark}
+            surface="map"
+            owner={signatureOwner(owner, units)}
+            rival={victimOwner(victim) ?? rivalOwner(players, rivalOn(tile, planet, owner))}
+            scale={glyphScale(marks)}
+          />
+        ) : Draw ? (
+          <Draw
+            owner={owner}
+            pods={pods}
+            spots={planet && pods ? podSpots(tile, planet, pods.length) : undefined}
+            ships={mark === "warp" ? (heroShips ? heroShipKeys(heroShips) : navigators(tile, owner)) : undefined}
+          />
         ) : (
           <Maw
             reach={neighbors.map((n) => {
@@ -543,5 +795,64 @@ export function Mark({
         )}
       </g>
     </g>
+  );
+}
+
+/**
+ * Marks of one system: one per named planet (RULES.md 64.5 - a signature names the planet it is
+ * about), or a single mark at the system centre when no planet is known. At most
+ * `MAX_MARKS_PER_SYSTEM` marks, all in the same system.
+ */
+export function TileMarks({
+  mark,
+  tile,
+  index,
+  planets,
+  units,
+  neighbors,
+  owner,
+  players,
+  victim,
+  pods,
+  heroShips,
+}: {
+  mark: Parameters<typeof Mark>[0]["mark"];
+  tile: Tile;
+  index: number;
+  planets?: string[];
+  units?: SignatureUnits[];
+  neighbors?: Tile[];
+  owner?: MarkOwner;
+  players?: MarkPlayer[];
+  /** The player the signature took a piece from (RULES.md 64.5), resolved by the stage. */
+  victim?: MarkOwner | null;
+  /** The pods of the Yin hero, all planets of the run (`heroPods`): its marks stand on these. */
+  pods?: Record<string, number[]>;
+  /** Flagship and dreadnoughts the hero really moved (L1Z1X); without it the board's own. */
+  heroShips?: Record<string, number>;
+}) {
+  const named = tilePlanets(pods ? Object.keys(pods) : planets, tile);
+  const spots: (string | undefined)[] = named.length > 0 ? named : [undefined];
+  return (
+    <>
+      {spots.map((planet, i) => (
+        <Mark
+          key={planet ?? "system"}
+          mark={mark}
+          tile={tile}
+          index={index + i}
+          planet={planet}
+          units={unitsAt(units, planet)}
+          neighbors={neighbors}
+          owner={owner}
+          players={players}
+          victim={victim}
+          pods={planet ? pods?.[planet] : undefined}
+          heroShips={heroShips}
+          marks={spots.length}
+          outline={i === 0}
+        />
+      ))}
+    </>
   );
 }

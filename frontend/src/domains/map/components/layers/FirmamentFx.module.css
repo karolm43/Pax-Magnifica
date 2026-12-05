@@ -12,59 +12,95 @@
 }
 
 @keyframes coilTighten {
-  0% { scale: 1.25; rotate: 0deg; opacity: 0; }
-  12% { opacity: 1; }
-  58% { scale: 0.78; rotate: 140deg; }
-  62% { scale: 0.7; rotate: 150deg; }
-  85% { opacity: 1; }
-  100% { scale: 0.72; rotate: 160deg; opacity: 0; }
+  0% { scale: 1.12; opacity: 0; }
+  8% { opacity: 1; }
+  45% { scale: 1.04; }
+  62% { scale: 0.96; }
+  90% { opacity: 1; scale: 0.96; }
+  100% { scale: 0.96; opacity: 0; }
+}
+
+/* The mask that lets the body out behind the head: same clock and easing as `.head`. */
+.coilReveal {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 46;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: coilReveal var(--fx-ms) ease-in-out both;
+}
+
+@keyframes coilReveal {
+  0% { stroke-dashoffset: 100; }
+  46%, 100% { stroke-dashoffset: 0; }
 }
 
 .serpent {
-  fill: none;
-  stroke: rgb(10 8 24 / 0.9);
-  stroke-width: 16;
-  stroke-linecap: round;
-  stroke-dasharray: 100;
-  stroke-dashoffset: 100;
-  filter: drop-shadow(0 0 10px rgb(var(--tone) / 0.8));
-  animation: serpentDraw var(--fx-ms) ease-out both;
+  fill: rgb(52 44 122);
+  stroke: rgb(176 184 255);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
 }
 
-.serpentScales {
-  fill: none;
-  stroke: rgb(var(--tone) / 0.7);
+.serpentShadow {
+  fill: rgb(4 4 14 / 0.85);
+  stroke: rgb(4 4 14 / 0.85);
+  stroke-width: 12;
+  stroke-linejoin: round;
+}
+
+.serpentBack {
+  fill: rgb(var(--tone));
+  stroke: rgb(12 10 36);
+  stroke-width: 1.5;
+}
+
+.head {
+  offset-rotate: auto;
+  animation: serpentHead var(--fx-ms) ease-in-out both;
+}
+
+@keyframes serpentHead {
+  0% { offset-distance: 0%; }
+  46%, 100% { offset-distance: 100%; }
+}
+
+.skull {
+  fill: rgb(66 56 150);
+  stroke: rgb(196 202 255);
   stroke-width: 3;
-  stroke-dasharray: 1.5 2.5;
-  opacity: 0;
-  animation: scales var(--fx-ms) linear both;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 2px rgb(4 4 14)) drop-shadow(0 0 8px rgb(var(--tone)));
 }
 
-@keyframes serpentDraw {
-  0% { stroke-dashoffset: 100; }
-  45% { stroke-dashoffset: 0; }
-  100% { stroke-dashoffset: 0; }
-}
-
-@keyframes scales {
-  0%, 30% { opacity: 0; stroke-dashoffset: 0; }
-  45% { opacity: 1; }
-  100% { opacity: 0.6; stroke-dashoffset: -40; }
+.brow {
+  fill: none;
+  stroke: rgb(12 10 36);
+  stroke-width: 3;
+  stroke-linecap: round;
 }
 
 .eye {
-  fill: rgb(255 240 120);
-  filter: drop-shadow(0 0 6px rgb(255 220 80));
-  opacity: 0;
-  animation: eye var(--fx-ms) steps(2, jump-none) both;
+  fill: rgb(255 236 110);
+  filter: drop-shadow(0 0 5px rgb(255 214 60));
 }
 
-@keyframes eye {
-  0%, 40% { opacity: 0; }
-  45%, 60% { opacity: 1; }
-  61% { opacity: 0; }
-  64%, 90% { opacity: 1; }
-  100% { opacity: 0; }
+.slit {
+  fill: rgb(10 8 24);
+}
+
+.tongueFork {
+  fill: none;
+  stroke: rgb(255 96 128);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  transform-origin: 38px 0;
+  animation: tongueFork 460ms ease-in-out 12 alternate;
+}
+
+@keyframes tongueFork {
+  0%, 40% { scale: 0.1 1; }
+  100% { scale: 1 1; }
 }
 
 .dagger {
@@ -73,44 +109,76 @@
 }
 
 @keyframes dagger {
-  0%, 52% { opacity: 0; translate: 0 -160px; }
-  56% { opacity: 1; }
+  0%, 50% { opacity: 0; translate: 0 -220px; }
+  54% { opacity: 1; }
   62% { translate: 0 0; }
-  90% { opacity: 1; translate: 0 0; }
+  92% { opacity: 1; translate: 0 0; }
   100% { opacity: 0; translate: 0 0; }
 }
 
+/* The sword Obsidian: black glass with a violet edge. */
 .blade {
-  fill: rgb(225 230 255);
-  filter: drop-shadow(0 0 8px rgb(var(--tone)));
+  fill: rgb(18 10 34);
+  stroke: rgb(222 200 255);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 3px rgb(6 4 14)) drop-shadow(0 0 10px rgb(176 92 255));
+}
+
+.bladeLight {
+  fill: rgb(150 96 220);
 }
 
 .hilt {
-  fill: rgb(40 30 70);
-  stroke: rgb(var(--tone));
-  stroke-width: 1.5;
+  fill: rgb(58 42 98);
+  stroke: rgb(222 200 255);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
 }
 
+.stab {
+  fill: rgb(246 236 255);
+  filter: drop-shadow(0 0 10px rgb(176 92 255));
+  opacity: 0;
+  animation: stab var(--fx-ms) ease-out both;
+}
+
+@keyframes stab {
+  0%, 61.5% { opacity: 0; scale: 0.2; }
+  63% { opacity: 1; scale: 1.2; }
+  72%, 100% { opacity: 0; scale: 1.8; }
+}
+
+/* The plot card lies there before the blade comes down on it. */
 .seal {
   opacity: 0;
-  animation: seal var(--fx-ms) ease both;
+  animation: seal var(--fx-ms) cubic-bezier(0.2, 0.9, 0.3, 1) both;
 }
 
 @keyframes seal {
-  0%, 61% { opacity: 0; scale: 1.8; }
-  66% { opacity: 1; scale: 1; }
-  92% { opacity: 1; }
-  100% { opacity: 0; }
+  0%, 42% { opacity: 0; translate: 60px 40px; }
+  52% { opacity: 1; translate: 0 0; }
+  92% { opacity: 1; translate: 0 0; }
+  100% { opacity: 0; translate: 0 0; }
 }
 
 .sealCard {
-  fill: rgb(20 14 40 / 0.85);
+  fill: rgb(24 18 52);
   stroke: rgb(var(--tone));
+  stroke-width: 3.5;
+  filter: drop-shadow(0 0 3px rgb(4 4 14)) drop-shadow(0 0 8px rgb(var(--tone) / 0.8));
+}
+
+.sealBack {
+  fill: none;
+  stroke: rgb(var(--tone) / 0.7);
   stroke-width: 2;
 }
 
 .sealToken {
   fill: rgb(var(--tone));
+  stroke: rgb(236 238 255);
+  stroke-width: 3;
 }
 
 /* ------------------------------------------------- The Blade's Orchestra: glass and strings */
@@ -129,8 +197,7 @@
   100% { opacity: 0; }
 }
 
-.crack,
-.shellCrack {
+.crack {
   stroke: rgb(var(--tone));
   stroke-width: 2.5;
   stroke-dasharray: 100;
@@ -298,50 +365,94 @@
 
 /* ---------------------------------------------------------------------- Sharsiss Hollow */
 
-.shell {
+/* The wrapper flies at the burst, the facet inside closes and heats up before it. */
+.facetFly,
+.facet {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.facetFly {
+  animation: facetFly var(--fx-ms) cubic-bezier(0.1, 0.6, 0.4, 1) both;
+}
+
+@keyframes facetFly {
+  0%, 48% { opacity: 1; translate: 0 0; rotate: 0deg; scale: 1; }
+  60% { opacity: 1; }
+  84% { opacity: 0; translate: var(--dx) var(--dy); rotate: var(--spin); scale: 0.55; }
+  100% { opacity: 0; translate: var(--dx) var(--dy); rotate: var(--spin); scale: 0.55; }
+}
+
+.facet {
+  --glass: color-mix(in srgb, rgb(74 50 108) calc(var(--shade) * 100%), rgb(5 3 10));
+  fill: var(--glass);
+  stroke: rgb(var(--tone) / 0.75);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  animation:
+    facetClose 420ms cubic-bezier(0.3, 0, 0.3, 1) var(--lag) backwards,
+    facetHeat var(--fx-ms) linear both;
+}
+
+@keyframes facetClose {
+  from { opacity: 0; scale: 1.7; }
+  to { opacity: 1; scale: 1; }
+}
+
+@keyframes facetHeat {
+  0%, 24% { stroke: rgb(var(--tone) / 0.75); stroke-width: 2; }
+  46%, 100% { stroke: rgb(226 190 255); stroke-width: 4; }
+}
+
+.shellFlash {
   opacity: 0;
-  animation: shell var(--fx-ms) ease calc(var(--k) * 90ms) both;
+  animation: shellFlash var(--fx-ms) ease-out both;
 }
 
-@keyframes shell {
-  0% { opacity: 0; scale: 1.2; }
-  25% { opacity: 0.9; scale: 1; }
-  47% { opacity: 0.95; }
-  49% { opacity: 0; scale: 1.08; }
-  100% { opacity: 0; }
+@keyframes shellFlash {
+  0%, 47% { opacity: 0; scale: 0.5; }
+  50% { opacity: 0.9; scale: 1; }
+  62%, 100% { opacity: 0; scale: 1.3; }
 }
 
-.shard {
-  fill: rgb(30 16 54);
-  stroke: rgb(var(--tone));
-  stroke-width: 1;
+.corona {
   opacity: 0;
-  animation: shard var(--fx-ms) cubic-bezier(0.2, 0.6, 0.4, 1) both;
+  animation: corona var(--fx-ms) cubic-bezier(0.2, 0.9, 0.3, 1) calc(var(--i) * 160ms) both;
 }
 
-@keyframes shard {
-  0%, 47% { opacity: 0; translate: 0 0; rotate: 0deg; }
-  49% { opacity: 1; }
-  80% { opacity: 0.7; translate: var(--dx) var(--dy); rotate: var(--spin); }
-  100% { opacity: 0; translate: var(--dx) var(--dy); rotate: var(--spin); }
+@keyframes corona {
+  0%, 47% { opacity: 0; scale: 0.5; }
+  56% { opacity: 1; scale: 1.12; }
+  64% { scale: 1; }
+  92% { opacity: 1; scale: 1; }
+  100% { opacity: 0; scale: 1.1; }
 }
 
-.ignite {
-  opacity: 0;
-  animation: ignite var(--fx-ms) ease both;
+.coronaRim {
+  fill: none;
+  stroke: rgb(246 232 255);
+  stroke-width: 4;
+  filter: drop-shadow(0 0 8px rgb(var(--tone)));
 }
 
-@keyframes ignite {
-  0%, 46% { opacity: 0; scale: 0.3; }
-  52% { opacity: 1; scale: 1.1; }
-  75% { opacity: 0.6; scale: 1; }
-  100% { opacity: 0; scale: 1.3; }
+.tongue {
+  fill: rgb(var(--tone));
+  stroke: rgb(240 220 255);
+  stroke-width: 1.5;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: tongue 420ms ease-in-out calc(var(--t) * -160ms) 14 alternate;
+}
+
+@keyframes tongue {
+  from { scale: 1 0.65; }
+  to { scale: 0.85 1.15; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .coil, .serpent, .serpentScales, .dagger, .seal, .glass, .crack, .shellCrack, .turn,
-  .flipGlow, .hand, .string, .puppet, .puppetGlow, .heat, .blister, .pressure, .burst, .shell,
-  .shard, .ignite, .eye {
+  .coil, .coilReveal, .head, .tongueFork, .dagger, .stab, .seal, .glass, .crack, .turn,
+  .flipGlow, .hand, .string, .puppet, .puppetGlow, .heat, .blister, .pressure, .burst,
+  .facetFly, .facet, .shellFlash, .corona, .tongue {
     animation-duration: 1ms;
   }
 }

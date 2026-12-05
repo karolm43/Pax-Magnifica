@@ -1689,7 +1689,8 @@ class GameState(BaseModel):
     last_research_payment: dict[str, Any] | None = None
     # Notatki o zdolnościach stosowanych automatycznie (feed + powiadomienia, ``ability_notes``).
     # `position` (RULES.md 64.5) = system, w którym efekt dzieje się na planszy; jawne.
-    ability_notes: list[dict[str, str | None]] = Field(default_factory=list)
+    # `units` = base types with counts of the units the effect placed (`{"destroyer": 1}`).
+    ability_notes: list[dict[str, Any]] = Field(default_factory=list)
     ability_note_seq: int = 0
     bonus_turn: BonusTurn | None = None
     # An effect ended the active player's turn (Nullification Field, Minister of Peace) while

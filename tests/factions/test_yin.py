@@ -60,6 +60,25 @@ def test_kompletnosc_yin(registry: StaticDataRegistry) -> None:
     assert missing_components(registry, "yin") == []
 
 
+# -------------------------------------------------------------------------------- Devotion
+
+
+def test_devotion_notatka_ma_system_statek_i_ofiare(registry: StaticDataRegistry) -> None:
+    """RULES.md 64.5: the note names the combat system, the sacrificed ship and the rival."""
+    state = _state(registry)
+    system = state.systems["102"]
+    system.space_units = {"p1": {"cruiser": 1}, "p2": {"dreadnought": 1}}
+    state.active_combat = ActiveCombat(kind="space", position="102", attacker="p1",
+                                       defender="p2")
+    yin.devotion(state, "p1", {"params": {"ship": "cruiser", "target": "dreadnought"}})
+    note = next(n for n in reversed(state.ability_notes)
+                if n["component"] == "abilities:devotion")
+    assert note["component"] == "abilities:devotion"
+    assert note["position"] == "102"
+    assert note["units"] == {"cruiser": 1}
+    assert note["victim"] == "p2"
+
+
 # ------------------------------------------------------------------------------- Van Hauge
 
 
@@ -81,6 +100,12 @@ def test_van_hauge_niszczy_wszystkie_statki_bez_sil_naziemnych(
     assert system.space_units["p1"].get("cruiser", 0) == 0
     assert system.space_units["p1"]["infantry"] == 2  # siły naziemne zostają (F_yin)
     assert system.planet_units[planet]["p2"] == {"infantry": 1}
+    # RULES.md 64.5: the note names the system and every ship the flagship took with it.
+    note = state.ability_notes[-1]
+    assert note["component"] == "units:yin_flagship"
+    assert note["position"] == "102"
+    assert note["lost"] == {"cruiser": 1, "destroyer": 2, "fighter": 1}
+    assert "victim" not in note  # both sides lost ships
 
 
 def test_cudzy_flagowiec_nie_dziala_jak_van_hauge(registry: StaticDataRegistry) -> None:
@@ -200,6 +225,31 @@ def test_indoctrination_tylko_przeciw_piechocie(registry: StaticDataRegistry) ->
     assert yin._indoctrination_ready(state, "p1", {"kind": "ground"})
 
 
+def test_indoctrination_notatka_ma_ofiare(registry: StaticDataRegistry) -> None:
+    """RULES.md 64.5: the note names the rival whose infantry was replaced (the mark's colour)."""
+    state = _state(registry)
+    state.players["p1"].trade_goods = 2
+    _ground(state, registry, {"infantry": 2})
+    yin.indoctrination(state, "p1", {
+        "params": {"unit": "infantry", "planets": [], "trade_goods": 2},
+    })
+    note = next(n for n in state.ability_notes if n["component"] == "abilities:indoctrination")
+    assert note["victim"] == "p2"
+    assert note["units"] == {"infantry": 1}
+
+
+def test_indoctrination_mech_notatka_ma_ofiare_i_mech(registry: StaticDataRegistry) -> None:
+    state = _state(registry)
+    state.players["p1"].trade_goods = 3
+    _ground(state, registry, {"infantry": 2})
+    yin.indoctrination(state, "p1", {
+        "params": {"unit": "mech", "planets": [], "trade_goods": 3},
+    })
+    note = next(n for n in state.ability_notes if n["component"] == "abilities:indoctrination")
+    assert note["victim"] == "p2"
+    assert note["units"] == {"mech": 1}
+
+
 def test_greyfire_nie_przeciw_yin_i_od_dwoch_sil(registry: StaticDataRegistry) -> None:
     state = _state(registry)
     window = OpenWindow(GameEvent.COMBAT, Moment.START, {})
@@ -264,6 +314,21 @@ def test_dissemination_kolejka_systemow(registry: StaticDataRegistry) -> None:
     assert inv is not None and inv.source == "leaders:yinhero"
     assert inv.position == "101" and inv.queue[0]["position"] == "102"
     assert state.systems["102"].planet_units[b]["p1"]["infantry"] == 1
+
+
+def test_dissemination_notuje_planety_i_liczbe_piechoty(registry: StaticDataRegistry) -> None:
+    """RULES.md 64.4: the hero entry names the planets and how many infantry really landed."""
+    state = _state(registry)
+    a, b = _planet(registry, "20"), _planet(registry, "21")
+    yin.quantum_dissemination(
+        state, registry, "p1",
+        {"planet1": f"101|{a}", "planet2": f"101|{a}", "planet3": f"102|{b}"},
+    )
+    drops = [e for e in state.active_effects if e.key == "leaders:yinhero:drop"]
+    assert len(drops) == 1
+    assert drops[0].owner == "p1"
+    assert drops[0].data["hero_units"] == {a: 2, b: 1}
+    assert drops[0].data.get("silent") is True
 
 
 def test_dissemination_zamkniecie_otwiera_kolejny_system(registry: StaticDataRegistry) -> None:

@@ -199,8 +199,14 @@ def ambush(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
         "losses": {}, "sustained": {},
     }]
     battle.add_start_hits(state, opponent, total)
+    # Public facts of the note (RULES.md 64.5): the ships that really rolled, in rolling order -
+    # the mark draws two cruisers after two cruisers fired, not its one-of-each specimen.
+    rolled: dict[str, int] = {}
+    for entry in entries:
+        rolled[entry["baseType"]] = rolled.get(entry["baseType"], 0) + len(entry["dice"])
     ability_notes.note(
-        state, player_id, "abilities:ambush", f"{total} hit(s)", position=combat.position
+        state, player_id, "abilities:ambush", f"{total} hit(s)", position=combat.position,
+        units=rolled,
     )
 
 
@@ -256,7 +262,8 @@ def _pillage(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
         economy.give_to_player(state, target, player_id, trade_goods=1, cause=PILLAGE,
                                taken=True)
     ability_notes.note(
-        state, player_id, "abilities:pillage", f"against {_name(_registry(), state, target)}"
+        state, player_id, "abilities:pillage", f"against {_name(_registry(), state, target)}",
+        position=state.players[target].home_position, victim=target,
     )
     faction_components.ability_used(state, player_id, PILLAGE, target)
 
@@ -573,6 +580,12 @@ def sleeper_cell(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> N
     active_effects.add_effect(
         state, SLEEPER, Duration.COMBAT, owner=player_id,
         data={"seen": len(combat.destroyed_all)},
+    )
+    # Public facts of the hero entry (RULES.md 64.4): the combat system and the rival whose
+    # wrecks it salvages. Played inside the battle window (needs a battle drawing).
+    ability_notes.note(
+        state, player_id, f"leaders:{HERO}", "Sleeper Cell",
+        position=combat.position, victim=_opponent(combat, player_id),
     )
 
 

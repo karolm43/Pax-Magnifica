@@ -9,10 +9,29 @@
  *
  * Rule for the drawings: an element that scales or rotates never carries an SVG `transform`
  * attribute (its transform-origin is its own box); place it with x/y or a wrapping `<g>`.
+ *
+ * On both surfaces a unit is the game's own sprite in the owner's colour (`Piece`) and every shape has
+ * a dark edge. On the map (`surface="map"`) the glyph is drawn larger with heavier strokes, and it keeps
+ * the middle of the planet free (or leaves it after a moment): unit counts stand there.
  */
 import type { CSSProperties, ReactElement } from "react";
 
+import { getColorAlias } from "@/entities/lookup/colors";
+import { Unit } from "@/shared/ui/Unit";
 import s from "./SignatureMarks.module.css";
+import { YIN_COLORS, YIN_CORE, YIN_EGG, YIN_EGG_HALVES } from "./yinEgg";
+
+/** Whose units a map glyph shows. */
+export type SignatureOwner = {
+  color: string;
+  faction?: string | null;
+  /** Units the effect placed, as sprite keys in placing order (RULES.md 64.5); `[]` = nothing,
+   *  absent = an old entry with no field (the glyph keeps its default specimen). */
+  units?: string[];
+};
+
+/** `rival` = whose unit the effect takes (Indoctrination). */
+type GlyphProps = { owner?: SignatureOwner; rival?: SignatureOwner };
 
 type Vars = Record<string, string | number>;
 
@@ -44,6 +63,46 @@ function Frame({ impact, r = 58 }: { impact: number; r?: number }) {
   );
 }
 
+/** Plain silhouettes for a piece whose owner has no colour (a player that left the document). */
+const SILHOUETTE: Record<string, string> = { gf: CHEVRON, pd: PDS, sd: DOCK };
+
+/**
+ * One unit on the map: the real sprite in the owner's colour, centred on (0, 0) in a `size` box.
+ * `ghost` = an after-image of it.
+ */
+export function Piece({
+  unit,
+  owner,
+  size = 38,
+  ghost = false,
+  heading,
+}: {
+  unit: string;
+  owner?: SignatureOwner;
+  size?: number;
+  ghost?: boolean;
+  /** Fixed angle of the sprite (deg): a ship in the battle window faces the enemy, it never turns. */
+  heading?: number;
+}) {
+  if (!owner) return <path className={ghost ? s.fillSoft : s.body} d={SILHOUETTE[unit] ?? SHIP} />;
+  return (
+    <foreignObject className={s.piece} data-unit={unit} data-ghost={ghost || undefined} x={-size / 2} y={-size / 2} width={size} height={size}>
+      <div
+        className={s.pieceBox}
+        style={{ "--unit-fit": `${size}px`, transform: heading ? `rotate(${heading}deg)` : undefined } as CSSProperties}
+      >
+        <Unit
+          unitType={unit}
+          colorAlias={getColorAlias(owner.color)}
+          faction={owner.faction ?? undefined}
+          scaleSprite
+          showFactionTokens={false}
+        />
+      </div>
+    </foreignObject>
+  );
+}
+
 function Card({ x = 0, y = 0 }: { x?: number; y?: number }) {
   return <rect x={x - 15} y={y - 21} width={30} height={42} rx={4} />;
 }
@@ -54,42 +113,64 @@ function Die({ x, y, size = 30 }: { x: number; y: number; size?: number }) {
 
 // =============================================================================== map glyphs
 
-/** Muaat Star Forge: the war sun's core swells white-hot, forged ships fly out on ember trails. */
-function StarForge() {
+/**
+ * Muaat Star Forge: the war sun's core swells white-hot, forged ships fly out on ember trails. The
+ * note says which units were placed - 2 fighters or 1 destroyer (RULES.md 64.5); an old entry
+ * without the field shows the card's first option, 2 fighters.
+ */
+function StarForge({ owner }: GlyphProps) {
+  const units = owner?.units ?? ["ff", "ff"];
+  const angleOf = (i: number) => (units.length > 1 ? -58 + (i * 116) / (units.length - 1) : -45);
   return (
     <>
       <Frame impact={3} />
-      <circle className={cx(s.fillHot, s.pop)} r={16} style={t(0, 3)} />
+      <g className={s.fadeOut} style={t(6.5, 2.5)}>
+        <circle className={cx(s.fillHot, s.pop)} r={20} style={t(0, 3)} />
+      </g>
       <circle className={cx(s.strokeBold, s.ring)} r={30} style={t(1, 4, { "--s1": 2.2 })} />
-      {seq(3, (i) => (
-        <g key={i} transform={`rotate(${i * 120 + 30})`}>
-          <path className={cx(s.strokeHot, s.drawOut)} d="M 0 -26 L 0 -84" pathLength={100} style={t(3 + i * 0.3, 4)} />
-          <g transform="translate(0 -92)">
-            <path className={cx(s.fillTone, s.depart)} d={CHEVRON} style={t(4 + i * 0.3, 4, { "--ty": "-26px" })} />
+      {units.map((unit, i) => {
+        const angle = angleOf(i);
+        const a = (angle * Math.PI) / 180;
+        const [x, y] = [Math.sin(a) * 62, -Math.cos(a) * 62];
+        return (
+          <g key={`${unit}-${i}`}>
+            <g transform={`rotate(${angle})`}>
+              {[-7, 0, 7].map((dx) => (
+                <path key={dx} className={cx(s.strokeHot, s.drawOut)} d={`M ${dx / 2} -22 L ${dx} -50`} pathLength={100} style={t(3 + i * 0.4, 5)} />
+              ))}
+            </g>
+            <g transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}>
+              <g className={s.arrive} style={t(3 + i * 0.4, 3, { "--tx": `${(-x).toFixed(1)}px`, "--ty": `${(-y).toFixed(1)}px` })}>
+                <Piece unit={unit} owner={owner} size={unit === "dd" ? 50 : 32} />
+              </g>
+            </g>
           </g>
-        </g>
-      ))}
+        );
+      })}
     </>
   );
 }
 
-/** Sol Orbital Drop: two heavy capsules burn in, punch into the planet, troops stand up. */
-function OrbitalDrop() {
+/** Sol Orbital Drop: two heavy capsules burn in, punch into the planet, the placed infantry stand up. */
+function OrbitalDrop({ owner }: GlyphProps) {
+  const units = owner?.units ?? ["gf", "gf"];
   return (
     <>
       <Frame impact={3.5} />
-      {[-28, 26].map((x, i) => (
-        <g key={x} transform={`translate(${x} 0)`}>
-          <g className={s.fall} style={t(1 + i * 0.6, 2.5, { "--ty": "-150px" })}>
-            <line className={s.strokeHot} x1={0} y1={-46} x2={0} y2={-14} />
-            <path className={s.body} d="M 0 -18 L 11 -2 L 0 12 L -11 -2 Z" />
+      {[-34, 34].map((x, i) => (
+        <g key={x} transform={`translate(${x} 4)`}>
+          <ellipse className={cx(s.stroke, s.ring)} cy={16} rx={26} ry={9} style={t(3.5 + i * 0.6, 3)} />
+          <ellipse className={cx(s.fillHot, s.flash)} cy={16} rx={20} ry={7} style={t(3.5 + i * 0.6, 2)} />
+          <g className={s.fadeOut} style={t(4.8 + i * 0.6, 1)}>
+            <g className={s.fall} style={t(i * 0.6, 3.5, { "--ty": "-130px", "--e": "cubic-bezier(0.4, 0.1, 0.8, 0.7)" })}>
+              <path className={s.strokeHot} d="M -7 -60 L -7 -24 M 0 -78 L 0 -28 M 7 -60 L 7 -24" />
+              <path className={s.body} d="M -13 -14 Q 0 -32 13 -14 L 13 8 L 0 20 L -13 8 Z" />
+              <path className={s.strokeHot} d="M -6 -6 L 6 -6" />
+            </g>
           </g>
-          <ellipse className={cx(s.stroke, s.ring)} rx={38} ry={12} style={t(3.5 + i * 0.6, 3)} />
-        </g>
-      ))}
-      {[-20, 20].map((x, i) => (
-        <g key={x} transform={`translate(${x} 34)`}>
-          <path className={cx(s.fillTone, s.rise)} d={CHEVRON} style={t(5 + i * 0.4, 2)} />
+          <g className={s.rise} style={t(5 + i * 0.6, 2, { "--ty": "14px" })}>
+            {units[i] ? <Piece unit={units[i]} owner={owner} /> : null}
+          </g>
         </g>
       ))}
     </>
@@ -115,19 +196,26 @@ function Assimilate() {
   );
 }
 
-/** Titans Awaken: the sleeper rune turns and cracks, an armoured tower rises out of the planet. */
-function Sleeper() {
+/** Titans Awaken: the sleeper rune turns and cracks, the placed units rise out of the planet. */
+function Sleeper({ owner }: GlyphProps) {
+  const units = owner?.units ?? ["pd"];
   return (
     <>
       <Frame impact={3.5} />
-      <circle className={cx(s.strokeDash, s.spin)} r={46} style={t(0, 6, { "--rot": "120deg" })} />
-      {seq(4, (i) => (
-        <g key={i} transform={`rotate(${i * 90 + 20})`}>
-          <path className={cx(s.strokeHot, s.draw)} d="M 0 -8 L 6 -22 L -2 -34 L 4 -46" pathLength={100} style={t(2 + i * 0.2, 2)} />
+      <circle className={cx(s.strokeDash, s.spin)} r={46} style={t(0, 9, { "--rot": "120deg" })} />
+      {seq(6, (i) => (
+        <g key={i} transform={`rotate(${i * 60 + 20})`}>
+          <path className={cx(s.strokeHot, s.drawOut)} d="M -2 -27 L 5 -35 L -3 -43 L 4 -54" pathLength={100} style={t(1.2 + i * 0.2, 7)} />
         </g>
       ))}
-      <path className={cx(s.body, s.rise)} d="M -14 30 L -10 -26 L 0 -38 L 10 -26 L 14 30 Z" style={t(3.5, 3, { "--ty": "40px" })} />
-      <circle className={cx(s.fillHot, s.pop)} cy={-18} r={5} style={t(6, 2)} />
+      <circle className={cx(s.fillHot, s.flash)} cy={-16} r={26} style={t(3.5, 2.5)} />
+      {units.map((unit, i) => (
+        <g key={`${unit}-${i}`} transform={`translate(${((i - (units.length - 1) / 2) * 30).toFixed(1)} -24)`}>
+          <g className={s.rise} style={t(3.5 + i * 0.5, 3, { "--ty": "40px" })}>
+            <Piece unit={unit} owner={owner} size={50} />
+          </g>
+        </g>
+      ))}
     </>
   );
 }
@@ -153,77 +241,160 @@ function Edict() {
   );
 }
 
-/** Yin Indoctrination: a white halo opens over the rival infantry, its colour bleeds to Yin. */
-function Indoctrinate() {
+/** One thread wound round an egg from the foot to the top: half a turn behind, half in front. */
+const COILS = seq(6, (i) => {
+  const width = (k: number) => 22 * Math.sqrt(Math.max(0, 1 - ((k - 2.6) / 4.2) ** 2));
+  const y = (k: number) => 26 - k * 9.5;
+  const point = (side: number, k: number) => `${(side * width(k)).toFixed(1)} ${y(k).toFixed(1)}`;
+  return {
+    back: `M ${point(1, i)} Q 0 ${(y(i) - 10).toFixed(1)} ${point(-1, i + 0.4)}`,
+    front: `M ${point(-1, i + 0.4)} Q 0 ${(y(i) + 8).toFixed(1)} ${point(1, i + 1)}`,
+  };
+});
+
+/**
+ * Yin Indoctrination: the genetic spinner loom (Brother Omar, `cardLore.ts`) winds its thread round
+ * the rival soldier until he is inside the egg - the Yin, "from which all the Brotherhood were
+ * made" - and the unit the note names comes out of it in the Yin player's colour. No shared frame
+ * here: its halo and ring would read as a saint's halo round the soldier. The colours are the emblem's
+ * and the opening has no flash: as quiet as the Yin hero (user, 2026-12-04).
+ */
+function Indoctrinate({ owner, rival }: GlyphProps) {
+  const unit = (owner?.units ?? ["gf"])[0];
   return (
-    <>
-      <Frame impact={2} />
-      {seq(2, (i) => (
-        <circle key={i} className={cx(s.strokeHot, s.ring)} r={40} style={t(1 + i, 4, { "--s1": 1.4 })} />
-      ))}
-      {seq(8, (i) => (
-        <g key={i} transform={`rotate(${i * 45})`}>
-          <line className={cx(s.strokeHot, s.depart)} x1={0} y1={-46} x2={0} y2={-58} style={t(2 + i * 0.08, 3, { "--ty": "-12px" })} />
+    <g transform="translate(0 -24)" style={YIN_COLORS as CSSProperties}>
+      <circle className={cx(s.shade, s.fadeIn)} r={40} style={t(0, 1.5)} />
+      {COILS.map(({ back }, i) => (
+        <g key={i} className={s.fadeOut} style={t(4.8, 0.6)}>
+          <path className={cx(s.stroke, s.draw)} d={back} pathLength={100} style={t(1.2 + i * 0.5, 0.35, { "--e": "linear" })} />
         </g>
       ))}
-      <path className={cx(s.body, s.fadeOut)} d={CHEVRON} style={t(4, 2)} />
-      <path className={cx(s.fillHot, s.fadeIn)} d={CHEVRON} style={t(4, 2)} />
-    </>
+      <g className={s.fadeOut} style={t(4.6, 0.6)} data-part="rival">
+        <g className={s.rise} style={t(0, 1.2, { "--ty": "10px" })}>
+          <Piece unit="gf" owner={rival} size={50} />
+        </g>
+      </g>
+      {COILS.map(({ front }, i) => (
+        <g key={i} className={s.fadeOut} style={t(4.8, 0.6)}>
+          <path className={cx(s.strokeBold, s.draw)} d={front} pathLength={100} style={t(1.45 + i * 0.5, 0.35, { "--e": "linear" })} />
+        </g>
+      ))}
+      {/* The thread that feeds the coils, from the loom above. */}
+      <path className={cx(s.stroke, s.drawOut)} d="M 74 -86 C 30 -84 60 -44 26 0" pathLength={100} style={t(0.6, 5)} />
+      <g transform="translate(0 33) scale(0.68)" data-part="egg">
+        {YIN_EGG_HALVES.map(({ side, d }) => (
+          <g key={side} className={s.fadeIn} style={t(6, 0.2)}>
+            <path
+              className={cx(s.yinShell, s.shell)}
+              d={d}
+              style={t(6.8, 3, { "--tx": `${side * 20}px`, "--ty": "4px", "--rot": `${side * 36}deg` })}
+            />
+          </g>
+        ))}
+        {/* Whole and smooth until it cracks. */}
+        <g className={s.fadeOut} style={t(6.2, 0.2)}>
+          <path className={cx(s.yinShell, s.fadeIn)} d={YIN_EGG} style={t(4.4, 0.8)} />
+        </g>
+        <g className={s.fadeOut} style={t(6.6, 0.6)}>
+          <ellipse className={cx(s.yinCore, s.fadeIn)} {...YIN_CORE} style={t(4.8, 0.8)} />
+        </g>
+      </g>
+      <g className={s.fadeIn} style={t(7, 1.4)} data-part="brother">
+        {unit ? <Piece unit={unit} owner={owner} size={unit === "mf" ? 58 : 50} /> : null}
+      </g>
+    </g>
   );
 }
 
-/** Naalu Foresight: violet after-images blink out, a strategy token clicks into place. */
-function Foresight() {
+/**
+ * Naalu Foresight: the ships that moved slip in from the neighbouring system, violet after-images
+ * blink out behind them, a strategy token clicks into place.
+ */
+function Foresight({ owner }: GlyphProps) {
+  const ships = (owner?.units ?? ["ca"]).slice(0, 3);
   return (
     <>
       <Frame impact={5} />
-      {seq(3, (i) => (
-        <g key={i} transform={`translate(${-30 + i * 22} ${14 - i * 10})`}>
-          <path className={cx(s.fillSoft, s.depart)} d={SHIP} style={t(0.5 + i * 0.4, 3, { "--tx": "40px", "--ty": "-20px" })} />
-        </g>
-      ))}
       {seq(2, (i) => (
         <circle key={i} className={cx(s.stroke, s.ring)} r={36} style={t(2 + i * 0.8, 3)} />
       ))}
-      <g className={s.fall} style={t(4.5, 1.5, { "--ty": "-50px" })}>
-        <path className={s.body} d={hex(18)} />
-        <path className={s.strokeHot} d="M -7 0 L 0 -9 L 7 0 L 0 9 Z" />
+      {ships.map((unit, k) => {
+        const [x, y] = [(k - (ships.length - 1) / 2) * 44, -26 + (k % 2) * 12];
+        return (
+          <g key={k} transform={`translate(${x} ${y})`}>
+            {seq(3, (i) => (
+              <g key={i} transform={`translate(${72 - i * 22} ${48 - i * 14})`}>
+                <g className={s.depart} style={t(0.4 + i * 0.9, 4, { "--tx": "-18px", "--ty": "-12px", "--e": "linear" })}>
+                  <Piece unit={unit} owner={owner} size={44} ghost />
+                </g>
+              </g>
+            ))}
+            <g className={s.arrive} style={t(2.4, 2.4, { "--tx": "18px", "--ty": "12px" })}>
+              <Piece unit={unit} owner={owner} size={44} />
+            </g>
+          </g>
+        );
+      })}
+      <g transform="translate(0 34)">
+        <g className={s.fall} style={t(4.5, 1.5, { "--ty": "-50px" })}>
+          <path className={s.body} d={hex(22)} />
+          <path className={s.strokeHot} d="M -8 0 L 0 -11 L 8 0 L 0 11 Z" />
+        </g>
       </g>
     </>
   );
 }
 
-/** Arborec Mitosis: a spore puff, a vine curls up, an infantry sprouts. */
-function Mitosis() {
+/** Arborec Mitosis: a spore puff, a vine curls round the planet, its pod splits and bears the unit. */
+function Mitosis({ owner }: GlyphProps) {
+  const unit = (owner?.units ?? ["gf"])[0];
   return (
     <>
       <Frame impact={4.5} />
       {seq(8, (i) => (
         <g key={i} transform={`rotate(${i * 45})`}>
-          <circle className={cx(s.fillTone, s.depart)} cy={-12} r={3.5} style={t(i * 0.1, 4, { "--ty": "-36px" })} />
+          <circle className={cx(s.fillTone, s.depart)} cy={-16} r={4.5} style={t(i * 0.1, 4, { "--ty": "-40px" })} />
         </g>
       ))}
-      <path className={cx(s.strokeBold, s.draw)} d="M 0 40 C -16 18 -8 -2 4 -16 C 14 -28 12 -38 4 -46" pathLength={100} style={t(2, 3)} />
-      <g transform="translate(4 -58)">
-        <path className={cx(s.fillTone, s.pop)} d={CHEVRON} style={t(4.5, 2)} />
+      <path className={cx(s.strokeBold, s.draw)} d="M 4 42 C -34 44 -50 8 -36 -18 C -26 -38 0 -46 22 -36" pathLength={100} style={t(1, 3.5)} />
+      {["M -44 8 Q -62 4 -60 -14 Q -44 -10 -44 8 Z", "M -22 -36 Q -24 -56 -42 -58 Q -42 -40 -22 -36 Z"].map((d, i) => (
+        <path key={d} className={cx(s.fillTone, s.pop)} d={d} style={t(2.5 + i, 1.5)} />
+      ))}
+      <g transform="translate(38 -26)">
+        <g className={s.fadeOut} style={t(4.4, 0.6)}>
+          <path className={cx(s.fillTone, s.pop)} d="M 0 -22 Q 22 -14 18 6 Q 12 20 0 22 Q -12 20 -18 6 Q -22 -14 0 -22 Z" style={t(2.5, 1.5)} />
+        </g>
+        {[-1, 1].map((side) => (
+          <path
+            key={side}
+            className={cx(s.fillTone, s.depart)}
+            d={`M 0 -22 Q ${side * 22} -14 ${side * 18} 6 Q ${side * 12} 20 0 22 Z`}
+            style={t(4.2, 4, { "--tx": `${side * 22}px`, "--rot": `${side * 30}deg`, "--e": "linear" })}
+          />
+        ))}
+        <g className={s.pop} style={t(4.5, 2)}>
+          {unit ? <Piece unit={unit} owner={owner} size={42} /> : null}
+        </g>
       </g>
     </>
   );
 }
 
-/** Winnu Reclamation: the imperial sigil stamps Mecatol, PDS and dock rise under a crown. */
-function Reclamation() {
+/** Winnu Reclamation: the imperial sigil stamps Mecatol, the placed structures rise under a crown. */
+function Reclamation({ owner }: GlyphProps) {
+  const units = owner?.units ?? ["pd", "sd"];
   return (
     <>
       <Frame impact={2.5} />
-      <path className={cx(s.fillSoft, s.stamp)} d={hex(36)} style={t(0.5, 2)} />
-      <path className={cx(s.fillTone, s.rise)} d="M -24 -40 L -13 -26 L 0 -46 L 13 -26 L 24 -40 L 18 -16 L -18 -16 Z" style={t(3, 2)} />
-      <g transform="translate(34 30)">
-        <path className={cx(s.body, s.rise)} d={PDS} style={t(4, 2.5)} />
-      </g>
-      <g transform="translate(-34 30)">
-        <path className={cx(s.body, s.rise)} d={DOCK} style={t(4.5, 2.5)} />
-      </g>
+      <path className={cx(s.stroke, s.stamp)} d={hex(62)} style={t(0.5, 2)} />
+      <path className={cx(s.fillTone, s.rise)} d="M -30 -56 L -16 -38 L 0 -64 L 16 -38 L 30 -56 L 23 -24 L -23 -24 Z" style={t(3, 2)} />
+      {units.map((unit, i) => (
+        <g key={`${unit}-${i}`} transform={`translate(${unit === "pd" ? 36 : -36} 22)`}>
+          <g className={s.rise} style={t(4 + i * 0.8, 2.5)}>
+            <Piece unit={unit} owner={owner} size={42} />
+          </g>
+        </g>
+      ))}
     </>
   );
 }
@@ -235,14 +406,29 @@ function Deorbit() {
       <Frame impact={3.5} />
       {seq(4, (i) => (
         <g key={i} transform={`translate(${(i - 1.5) * 12} 0)`}>
-          <path
-            className={cx(s.body, s.fall)}
-            d="M -9 -7 L 5 -13 L 15 -3 L 7 11 L -6 9 L -13 0 Z"
-            style={t(1 + i * 0.5, 2.5, { "--tx": `${(i - 1.5) * 34}px`, "--ty": "-160px" })}
-          />
+          {/* Each rock breaks up where it hits: nothing stays on the unit count. */}
+          <g className={s.fadeOut} style={t(3.4 + i * 0.5, 0.6)} data-part="rock">
+            <path
+              className={cx(s.body, s.fall)}
+              d="M -9 -7 L 5 -13 L 15 -3 L 7 11 L -6 9 L -13 0 Z"
+              style={t(1 + i * 0.5, 2.5, { "--tx": `${(i - 1.5) * 34}px`, "--ty": "-160px" })}
+            />
+          </g>
+          {[-1, 1].map((side) => (
+            <path
+              key={side}
+              className={cx(s.body, s.depart)}
+              d="M -5 -3 L 3 -6 L 6 2 L -2 5 Z"
+              style={t(3.5 + i * 0.5, 4, { "--tx": `${side * 30 + (i - 1.5) * 18}px`, "--ty": `${-34 + i * 7}px`, "--rot": `${side * 160}deg` })}
+            />
+          ))}
         </g>
       ))}
       <circle className={cx(s.fillHot, s.flash)} r={24} style={t(3.5, 2)} />
+      {/* The barrage keeps burning round the planet, not on it. */}
+      <g className={s.fadeIn} style={t(4, 1.5)}>
+        <circle className={s.stroke} r={35} strokeDasharray="13 7 4 9" />
+      </g>
       {seq(2, (i) => (
         <ellipse key={i} className={cx(s.stroke, s.ring)} rx={46} ry={16} style={t(3.5 + i * 0.5, 3)} />
       ))}
@@ -301,10 +487,13 @@ function Toll() {
   return (
     <>
       <Frame impact={2} />
-      {seq(3, (i) => (
-        <circle key={i} className={cx(s.stroke, s.pop)} r={22 + i * 10} style={t(i * 0.3, 2)} />
-      ))}
-      <path className={cx(s.fillTone, s.pop)} d="M 0 -20 L 6 -4 L 18 10 L 0 6 L -18 10 L -6 -4 Z" style={t(1, 2)} />
+      {/* The seal flashes and is gone: the unit count of the system stands under it. */}
+      <g className={s.fadeOut} style={t(4.4, 1.6)} data-part="seal">
+        {seq(3, (i) => (
+          <circle key={i} className={cx(s.stroke, s.pop)} r={22 + i * 10} style={t(i * 0.3, 2)} />
+        ))}
+        <path className={cx(s.fillTone, s.pop)} d="M 0 -20 L 6 -4 L 18 10 L 0 6 L -18 10 L -6 -4 Z" style={t(1, 2)} />
+      </g>
       {seq(2, (i) => (
         <g key={i} transform={`translate(${-8 + i * 16} 0)`}>
           <path className={cx(s.body, s.depart)} d={hex(8)} style={t(4 + i * 0.4, 3, { "--tx": "84px", "--ty": "-46px" })} />
@@ -319,15 +508,18 @@ function Plot() {
   return (
     <>
       <Frame impact={5.5} />
-      <ellipse className={cx(s.shade, s.fadeIn)} rx={60} ry={34} style={t(0, 2)} />
-      <g className={s.arrive} style={t(0.5, 3, { "--ty": "40px" })}>
-        <g className={s.body}>
-          <Card />
+      {/* Beside the middle of the system, where the unit count stands. */}
+      <g transform="translate(52 -20)" data-part="plot">
+        <ellipse className={cx(s.shade, s.fadeIn)} rx={34} ry={38} style={t(0, 2)} />
+        <g className={s.arrive} style={t(0.5, 3, { "--ty": "40px" })}>
+          <g className={s.body}>
+            <Card />
+          </g>
+          <path className={s.strokeDash} d="M -9 -13 L 9 13 M 9 -13 L -9 13" />
         </g>
-        <path className={s.strokeDash} d="M -9 -13 L 9 13 M 9 -13 L -9 13" />
-      </g>
-      <g className={s.fall} style={t(4, 1.5, { "--ty": "-70px" })}>
-        <circle className={s.fillTone} cy={-22} r={9} />
+        <g className={s.fall} style={t(4, 1.5, { "--ty": "-70px" })}>
+          <circle className={s.fillTone} cy={-22} r={9} />
+        </g>
       </g>
     </>
   );
@@ -375,77 +567,20 @@ function Watcher() {
   );
 }
 
-/** Last Bastion Liberate: a rally flag is planted, an infantry drops in beside it. */
-function Liberate() {
+/** Last Bastion Liberate: a rally flag is planted; the placed infantry drops in, none when only readied. */
+function Liberate({ owner }: GlyphProps) {
+  const unit = (owner?.units ?? ["gf"])[0];
   return (
     <>
       <Frame impact={4} />
-      <path className={cx(s.strokeBold, s.draw)} d="M -8 40 L -8 -48" pathLength={100} style={t(0.5, 2)} />
-      <path className={cx(s.fillTone, s.pop)} d="M -6 -48 L 34 -38 L -6 -26 Z" style={t(2, 2, { "--origin": "left center" })} />
-      <g transform="translate(22 22)">
-        <path className={cx(s.fillTone, s.fall)} d={CHEVRON} style={t(4, 2, { "--ty": "-80px" })} />
-      </g>
-    </>
-  );
-}
-
-/** Deepwrought Visionaria Select: a research beam rises from the depths, a tech chip surfaces. */
-function Visionaria() {
-  return (
-    <>
-      <Frame impact={4} />
-      <rect className={cx(s.halo, s.bloom)} x={-12} y={-90} width={24} height={130} style={t(0, 6)} />
-      {seq(3, (i) => (
-        <ellipse key={i} className={cx(s.stroke, s.ring)} cy={30} rx={34} ry={10} style={t(1 + i * 0.5, 3)} />
-      ))}
-      <g className={s.rise} style={t(4, 2, { "--ty": "40px" })}>
-        <rect className={s.body} x={-20} y={-40} width={40} height={28} rx={5} />
-        <line className={s.strokeHot} x1={-11} y1={-26} x2={11} y2={-26} />
-      </g>
-    </>
-  );
-}
-
-/** Crimson Subatomic Splicer: fragments converge and a ship re-forms at the home dock. */
-function Resplice() {
-  const parts = ["M -16 -9 L 0 -4 L -9 0 Z", "M 0 -4 L 16 0 L 0 4 Z", "M -16 9 L 0 4 L -9 0 Z"];
-  const from = [
-    [-60, -50],
-    [70, -30],
-    [-40, 60],
-  ];
-  return (
-    <>
-      <Frame impact={4} />
-      {parts.map((d, i) => (
-        <path
-          key={i}
-          className={cx(s.fillTone, s.arrive)}
-          d={d}
-          style={t(1 + i * 0.3, 3, { "--tx": `${from[i][0]}px`, "--ty": `${from[i][1]}px` })}
-        />
-      ))}
-      <path className={cx(s.strokeHot, s.fadeIn)} d={SHIP} style={t(4, 1)} />
-    </>
-  );
-}
-
-/** Ral Nel Nanomachines: a nano-grid knits itself together and a PDS assembles on the planet. */
-function Nanoforge() {
-  return (
-    <>
-      <Frame impact={3} />
-      {seq(3, (i) => (
-        <g key={i} transform={`translate(${(i - 1) * 26} ${i === 1 ? -14 : 8})`}>
-          <path className={cx(s.strokeDash, s.draw)} d={hex(14)} pathLength={100} style={t(i * 0.3, 2)} />
+      <path className={cx(s.strokeBold, s.draw)} d="M -32 40 L -32 -56" pathLength={100} style={t(0.3, 2)} />
+      <path className={cx(s.fillTone, s.pop)} d="M -29 -56 L 24 -50 L 12 -38 L 24 -24 L -29 -24 Z" style={t(1.6, 2, { "--origin": "left center" })} />
+      <g transform="translate(36 4)">
+        <ellipse className={cx(s.stroke, s.ring)} cy={18} rx={24} ry={8} style={t(5.2, 3)} />
+        <g className={s.fall} style={t(3.2, 2, { "--ty": "-90px" })}>
+          {unit ? <Piece unit={unit} owner={owner} size={42} /> : null}
         </g>
-      ))}
-      <path className={cx(s.body, s.rise)} d="M -14 28 L 0 -24 L 14 28 Z" style={t(3, 3, { "--ty": "30px" })} />
-      {seq(5, (i) => (
-        <g key={i} transform={`rotate(${i * 72})`}>
-          <circle className={cx(s.fillHot, s.depart)} cy={-30} r={2} style={t(3 + i * 0.1, 2, { "--ty": "-14px" })} />
-        </g>
-      ))}
+      </g>
     </>
   );
 }
@@ -477,17 +612,56 @@ function Mageon() {
 // ============================================================================ battle glyphs
 // Drawn facing +x (the enemy). The battle layer mirrors them for the other side.
 
-/** Mentak Ambush: raiders decloak from an asteroid shadow and fire first. */
-function Ambush() {
+/** Ship sprites point up-left; turned by this fixed angle the bow is towards +x, like the fleet's. */
+const TO_ENEMY = 135;
+
+/** Pieces without a bow: ground units, structures and the war sun stand upright on both sides. */
+const UPRIGHT = new Set(["gf", "mf", "pd", "sd", "ws"]);
+
+/**
+ * Angle of an ENEMY piece of a battle glyph: its bow is towards -x, like the fleet opposite in the
+ * battle window (`.shipSprite` of `BattleOverlay.module.css`; the fighter's artwork points straight
+ * up). `mirror` turns it round for the other side together with the glyph.
+ */
+const enemyHeading = (unit: string) => (UPRIGHT.has(unit) ? 0 : unit === "ff" ? -90 : TO_ENEMY - 180);
+
+/** Asteroids the raiders hide behind: outline, crater line, place. */
+const ROCKS = [
+  { x: -128, y: -62, d: "M -44 -8 L -24 -36 L 14 -40 L 40 -16 L 44 16 L 18 38 L -20 36 L -42 18 Z", crater: "M -14 -16 L 2 -22 L 12 -10 M 4 14 L 18 8" },
+  { x: -136, y: 54, d: "M -38 -20 L -8 -44 L 30 -30 L 46 2 L 30 34 L -6 44 L -40 24 Z", crater: "M -16 4 L -4 -10 L 12 -4 M 8 20 L 20 10" },
+  { x: -92, y: -2, d: "M -18 -8 L -4 -20 L 16 -12 L 20 8 L 2 18 L -16 12 Z", crater: "M -4 0 L 6 -5" },
+];
+
+/**
+ * Mentak Ambush: the raiders slip out from behind asteroids (raiders from cover, `base.json`) and
+ * fire the first salvo. The card lets up to 2 cruisers or destroyers fire; the note's `units` are
+ * the ships that really rolled (RULES.md 64.5), an old entry shows one of each.
+ */
+function Ambush({ owner }: GlyphProps) {
+  const ships = (owner?.units ?? ["ca", "dd"]).slice(0, 2);
   return (
     <>
-      <Frame impact={4.5} r={70} />
-      <rect className={cx(s.shade, s.fadeIn)} x={-150} y={-90} width={90} height={180} style={t(0, 2)} />
-      {seq(3, (i) => (
-        <g key={i} transform={`translate(-70 ${-50 + i * 50})`}>
-          <path className={cx(s.fillTone, s.arrive)} d={SHIP} style={t(1 + i * 0.3, 2.5, { "--tx": "-70px" })} />
-          <path className={cx(s.strokeHot, s.drawOut)} d="M 20 0 L 220 0" pathLength={100} style={t(4 + i * 0.25, 2)} />
-          <circle className={cx(s.fillHot, s.flash)} cx={220} r={10} style={t(5 + i * 0.25, 2)} />
+      <ellipse className={cx(s.shade, s.fadeIn)} cx={-110} rx={90} ry={130} style={t(0, 1.5)} />
+      {ships.map((unit, i) => (
+        <g key={i} transform={`translate(${-8 - i * 12} ${-48 + i * 96})`}>
+          <g className={s.arrive} style={t(1 + i * 0.4, 3, { "--tx": "-120px" })}>
+            <Piece unit={unit} owner={owner} size={88} heading={TO_ENEMY} />
+          </g>
+          {[-9, 9].map((y, k) => (
+            <g key={y}>
+              <path className={cx(s.strokeBold, s.drawOut)} d={`M 46 ${y} L 190 ${y}`} pathLength={100} style={t(4 + i * 0.8 + k * 0.4, 3.5)} />
+              <path className={cx(s.strokeHot, s.drawOut)} d={`M 46 ${y} L 190 ${y}`} pathLength={100} style={t(4 + i * 0.8 + k * 0.4, 3.5)} />
+            </g>
+          ))}
+          <circle className={cx(s.fillHot, s.flash)} cx={46} r={15} style={t(4 + i * 0.8, 2)} />
+        </g>
+      ))}
+      {ROCKS.map(({ x, y, d, crater }) => (
+        <g key={x} transform={`translate(${x} ${y})`}>
+          <g className={s.rise} style={t(0, 1.5, { "--ty": "8px" })}>
+            <path className={s.body} d={d} />
+            <path className={s.strokeDash} d={crater} />
+          </g>
         </g>
       ))}
     </>
@@ -524,8 +698,13 @@ function Munitions() {
   );
 }
 
-/** Sardakk Exotrireme II: the ram - claws rake the enemy line and the ships crumple. */
-function Exotrireme() {
+/**
+ * Sardakk Exotrireme II: the ram - claws rake the enemy line and the ships crumple. The note's
+ * `lost` names the ships really destroyed (RULES.md 64.5), dragged in the victim's colour where
+ * the plain silhouette stood; an old entry without the field keeps the silhouette.
+ */
+function Exotrireme({ rival }: GlyphProps) {
+  const ships = (rival?.units ?? []).slice(0, 2);
   return (
     <>
       <Frame impact={4} />
@@ -540,7 +719,13 @@ function Exotrireme() {
       ))}
       {[-34, 34].map((y, i) => (
         <g key={y} transform={`translate(70 ${y})`}>
-          <path className={cx(s.body, s.wither)} d={SHIP} style={t(4 + i * 0.3, 3, { "--sx": 0.5, "--sy": 0.8 })} />
+          {ships[i] ? (
+            <g className={s.wither} style={t(4 + i * 0.3, 3, { "--sx": 0.5, "--sy": 0.8 })}>
+              <Piece unit={ships[i]} owner={rival} size={40} heading={enemyHeading(ships[i])} />
+            </g>
+          ) : (
+            <path className={cx(s.body, s.wither)} d={SHIP} style={t(4 + i * 0.3, 3, { "--sx": 0.5, "--sy": 0.8 })} />
+          )}
         </g>
       ))}
       <circle className={cx(s.fillHot, s.flash)} cx={70} r={26} style={t(4, 2)} />
@@ -564,13 +749,24 @@ function Hylarim() {
   );
 }
 
-/** Nekro Technological Singularity: the wreck dissolves into a data stream, a tech chip glitches in. */
-function Singularity() {
+/**
+ * Nekro Technological Singularity: the wreck dissolves into a data stream, a tech chip glitches
+ * in. The note's `lost` names the unit really destroyed (RULES.md 64.5) - its sprite is drawn in
+ * the victim's colour; an old entry without the field keeps the plain silhouette.
+ */
+function Singularity({ rival }: GlyphProps) {
+  const ship = (rival?.units ?? [])[0];
   return (
     <>
       <Frame impact={5} />
       <g transform="translate(40 0)">
-        <path className={cx(s.body, s.wither)} d={SHIP} style={t(0.5, 4, { "--sx": 0.2, "--sy": 0.2 })} />
+        {ship ? (
+          <g className={s.wither} style={t(0.5, 4, { "--sx": 0.2, "--sy": 0.2 })}>
+            <Piece unit={ship} owner={rival} size={40} heading={enemyHeading(ship)} />
+          </g>
+        ) : (
+          <path className={cx(s.body, s.wither)} d={SHIP} style={t(0.5, 4, { "--sx": 0.2, "--sy": 0.2 })} />
+        )}
       </g>
       {seq(7, (i) => (
         <g key={i} transform={`translate(40 ${(i - 3) * 6})`}>
@@ -585,13 +781,21 @@ function Singularity() {
       <g className={s.glitch} style={t(4.5, 2.5)}>
         <rect className={s.body} x={-72} y={-62} width={44} height={30} rx={5} />
       </g>
-      <rect className={cx(s.fillSoft, s.fadeIn)} x={-72} y={-62} width={44} height={30} rx={5} style={t(6.5, 2)} />
+      <g className={s.fadeIn} style={t(5.5, 1.5)}>
+        <rect className={s.body} x={-72} y={-62} width={44} height={30} rx={5} />
+        <path className={s.strokeHot} d="M -64 -47 L -56 -47 L -52 -53 L -46 -41 L -42 -47 L -36 -47" />
+      </g>
     </>
   );
 }
 
-/** Cabal Devour: a maw opens instead of the explosion and swallows the destroyed ship. */
-function DevourMaw() {
+/**
+ * Cabal Devour: a maw opens instead of the explosion and swallows the destroyed ship. The note's
+ * `lost` names the unit really swallowed (RULES.md 64.5) - its sprite is drawn in the victim's
+ * colour; an old entry without the field keeps the plain silhouette.
+ */
+function DevourMaw({ rival }: GlyphProps) {
+  const ship = (rival?.units ?? [])[0];
   return (
     <>
       <Frame impact={6} />
@@ -607,7 +811,13 @@ function DevourMaw() {
         />
       ))}
       <g transform="translate(70 0)">
-        <path className={cx(s.fillTone, s.swallow)} d={SHIP} style={t(3, 4, { "--tx": "-90px" })} />
+        {ship ? (
+          <g className={s.swallow} style={t(3, 4, { "--tx": "-90px" })}>
+            <Piece unit={ship} owner={rival} size={40} heading={enemyHeading(ship)} />
+          </g>
+        ) : (
+          <path className={cx(s.fillTone, s.swallow)} d={SHIP} style={t(3, 4, { "--tx": "-90px" })} />
+        )}
       </g>
     </>
   );
@@ -634,26 +844,68 @@ function Rewind() {
   );
 }
 
-/** Argent Raid Formation: a V-formation strafing run, the spill-over cracks sustain armour. */
-function Raid() {
+/** The V the Shikrai fly in (`factionLore.ts`): the leader in front, two wings behind. */
+const FLOCK = [
+  { x: 26, y: 0 },
+  { x: -22, y: -42 },
+  { x: -22, y: 42 },
+  { x: -70, y: -84 },
+  { x: -70, y: 84 },
+];
+
+/** The two halves of the armour plate in front of the target, and the crack between them. */
+const ARMOUR = [
+  { side: -1, d: "M 92 -92 Q 124 -50 128 -8 L 120 4 L 152 -2 Q 148 -56 112 -100 Z" },
+  { side: 1, d: "M 92 92 Q 124 50 128 14 L 120 4 L 152 -2 Q 148 56 112 100 Z" },
+];
+
+/**
+ * Argent Raid Formation: the destroyers strafe as a flock in a V, after-images behind them like
+ * feathers, and the spill-over of the barrage breaks the armour (SUSTAIN DAMAGE) of the target.
+ */
+function Raid({ owner }: GlyphProps) {
   return (
     <>
-      <Frame impact={4.5} />
-      {seq(4, (i) => {
-        const y = (i % 2 ? 1 : -1) * (12 + (i >> 1) * 30);
-        return (
-          <g key={i} transform={`translate(${-60 - (i >> 1) * 34} ${y})`}>
-            <g className={s.arrive} style={t(0.5 + i * 0.2, 2.5, { "--tx": "-110px" })}>
-              <path className={s.strokeDash} d="M -60 0 L -20 0" />
-              <path className={s.fillTone} d={SHIP} />
+      {FLOCK.map(({ x, y }, i) => (
+        <g key={i} transform={`translate(${x} ${y})`}>
+          {[2, 1].map((k) => (
+            <g key={k} transform={`translate(${-k * 30} 0)`}>
+              <g className={s.depart} style={t(1 + (i + 1) * 0.15 + k * 0.4, 5, { "--tx": "26px", "--e": "linear" })}>
+                <Piece unit="dd" owner={owner} size={52} heading={TO_ENEMY} ghost />
+              </g>
             </g>
+          ))}
+          <g className={s.arrive} style={t(0.3 + ((i + 1) >> 1) * 0.4, 3, { "--tx": "-150px" })}>
+            <Piece unit="dd" owner={owner} size={56} heading={TO_ENEMY} />
           </g>
-        );
-      })}
-      {seq(2, (i) => (
-        <g key={i} transform={`translate(90 ${-24 + i * 48})`}>
-          <path className={cx(s.strokeHot, s.draw)} d="M -14 -16 L 2 -2 L -6 8 L 12 18" pathLength={100} style={t(4 + i * 0.3, 1.5)} />
+          {i < 3 ? (
+            <path
+              className={cx(s.strokeHot, s.drawOut)}
+              d={`M 30 0 L ${(112 - x).toFixed(0)} ${(y * -0.35).toFixed(0)}`}
+              pathLength={100}
+              style={t(3.4 + i * 0.3, 2.5)}
+            />
+          ) : null}
         </g>
+      ))}
+      {ARMOUR.map(({ side, d }) => (
+        <g key={side} className={s.fadeIn} style={t(0.5, 1.5)} data-part="armour">
+          <path
+            className={cx(s.body, s.breakOff)}
+            d={d}
+            style={t(5, 3, { "--tx": "16px", "--ty": `${side * 14}px`, "--rot": `${side * 10}deg` })}
+          />
+        </g>
+      ))}
+      <circle className={cx(s.fillHot, s.flash)} cx={126} cy={2} r={26} style={t(4.6, 2.5)} />
+      {[-64, -22, 24, 60].map((y, i) => (
+        <path
+          key={y}
+          className={cx(s.strokeHot, s.draw)}
+          d={`M 120 2 L ${128 + (i % 2) * 10} ${(y * 0.45).toFixed(0)} L ${122 + (i % 2) * 14} ${(y * 0.7).toFixed(0)} L 138 ${y}`}
+          pathLength={100}
+          style={t(4.6 + i * 0.2, 1.5)}
+        />
       ))}
     </>
   );
@@ -674,16 +926,40 @@ function Splicer() {
   );
 }
 
-/** Naaz-Rokha Eidolon: the mech folds up and unfolds into its Z-Grav space form, thrusters ignite. */
-function Eidolon() {
+/**
+ * Naaz-Rokha Eidolon: the mech stands, flips like its card and takes off as Z-Grav Eidolon - the
+ * same plastic piece, now a ship: thrusters under its feet and rings of cancelled gravity below.
+ */
+function Eidolon({ owner }: GlyphProps) {
+  const mech = (
+    <g transform="scale(2.1)">
+      <Piece unit="mf" owner={owner} size={46} />
+    </g>
+  );
   return (
     <>
-      <Frame impact={3} />
-      <path className={cx(s.body, s.wither)} d="M -14 22 L -18 -6 L -8 -22 L 8 -22 L 18 -6 L 14 22 Z" style={t(0.5, 2, { "--sx": 0.15, "--sy": 1 })} />
-      <path className={cx(s.fillTone, s.pop)} d={SHIP} style={t(3, 2)} />
-      {[-5, 5].map((y, i) => (
-        <path key={y} className={cx(s.strokeHot, s.drawOut)} d={`M -12 ${y} L -60 ${y}`} pathLength={100} style={t(4 + i * 0.2, 3)} />
+      <ellipse className={cx(s.shade, s.fadeIn)} cy={10} rx={90} ry={100} style={t(0, 1.5)} />
+      {seq(3, (i) => (
+        <ellipse key={i} className={cx(s.stroke, s.ring)} cy={78 + i * 8} rx={50} ry={13} style={t(3.6 + i * 1.2, 5, { "--s1": 1.9 })} />
       ))}
+      <g transform="translate(0 28)" data-part="ground">
+        <g className={s.wither} style={t(2, 1.4, { "--sx": 0.05, "--sy": 1 })}>
+          {mech}
+        </g>
+      </g>
+      <g transform="translate(0 -22)" data-part="space">
+        <g className={s.arrive} style={t(3.4, 4, { "--ty": "50px", "--e": "cubic-bezier(0.5, 0, 0.2, 1)" })}>
+          {[-17, 17].map((x, i) => (
+            <g key={x} className={s.flame} style={t(4 + i * 0.2, 1.6)}>
+              <path className={s.fillTone} d={`M ${x - 12} 38 Q ${x - 10} 70 ${x} 100 Q ${x + 10} 70 ${x + 12} 38 Z`} />
+              <path className={s.fillHot} d={`M ${x - 6} 38 Q ${x - 5} 58 ${x} 74 Q ${x + 5} 58 ${x + 6} 38 Z`} />
+            </g>
+          ))}
+          <g className={s.flipIn} style={t(3.4, 1.4)}>
+            {mech}
+          </g>
+        </g>
+      </g>
     </>
   );
 }
@@ -706,9 +982,6 @@ const GLYPHS = {
   parasite: Parasite,
   watcher: Watcher,
   liberate: Liberate,
-  visionaria: Visionaria,
-  resplice: Resplice,
-  nanoforge: Nanoforge,
   mageon: Mageon,
   ambush: Ambush,
   munitions: Munitions,
@@ -720,22 +993,60 @@ const GLYPHS = {
   raid: Raid,
   splicer: Splicer,
   eidolon: Eidolon,
-} satisfies Record<string, () => ReactElement>;
+} satisfies Record<string, (props: GlyphProps) => ReactElement>;
 
 export type SignatureGlyphName = keyof typeof GLYPHS;
 
 /** Every glyph name (guards and tests iterate over these). */
 export const SIGNATURE_GLYPHS = Object.keys(GLYPHS) as SignatureGlyphName[];
 
+/** How much larger than its 200 x 200 box a glyph is drawn on the map (readable at 40 % zoom). */
+export const MAP_GLYPH_SCALE = 1.9;
+
+/**
+ * Battle glyphs drawn in a small box are enlarged to the size of the ones with real units.
+ * Indoctrination is smaller: one soldier changes sides. Eidolon too: one mech takes off, and it is
+ * no larger than the ships beside it.
+ */
+const BATTLE_GLYPH_SCALE: Partial<Record<SignatureGlyphName, number>> = {
+  indoctrinate: 0.75,
+  eidolon: 0.6,
+  edict: 1.4,
+  exotrireme: 1.4,
+  singularity: 1.6,
+  devourmaw: 1.5,
+  rewind: 1.3,
+  splicer: 1.3,
+};
+
 /**
  * One signature glyph around (0, 0). The host sets `--tone` and `--fx-ms` (and on the map `--d`,
- * the stagger between systems); `mirror` flips a battle glyph so it faces -x.
+ * the stagger between systems); `mirror` flips a battle glyph so it faces -x. `surface="map"` is the
+ * large version with heavy strokes; `owner` gives its units their colour and `scale` makes it smaller
+ * where several marks share one system.
  */
-export function SignatureGlyph({ name, mirror = false }: { name: SignatureGlyphName; mirror?: boolean }) {
-  const Draw = GLYPHS[name];
+export function SignatureGlyph({
+  name,
+  mirror = false,
+  surface = "battle",
+  owner,
+  rival,
+  scale = MAP_GLYPH_SCALE,
+}: {
+  name: SignatureGlyphName;
+  mirror?: boolean;
+  surface?: "map" | "battle";
+  owner?: SignatureOwner;
+  rival?: SignatureOwner;
+  scale?: number;
+}) {
+  const Draw: (props: GlyphProps) => ReactElement = GLYPHS[name];
+  const size = BATTLE_GLYPH_SCALE[name] ?? 1;
+  const battle = mirror ? `scale(${-size} ${size})` : size === 1 ? undefined : `scale(${size})`;
+  const transform = surface === "map" ? `scale(${scale})` : battle;
   return (
-    <g className={s.sig} data-sig={name} transform={mirror ? "scale(-1 1)" : undefined}>
-      <Draw />
+    <g className={s.sig} data-sig={name} data-surface={surface} transform={transform}>
+      <Draw owner={owner} rival={rival} />
     </g>
   );
 }

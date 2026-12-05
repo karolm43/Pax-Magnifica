@@ -683,6 +683,22 @@ export type ActivityFact = {
   /** Only `faction_token(_removed)` / `unit_wormhole(_removed)`: the system (Creuss wormholes).
    *  `ability_used`: the system a signature moment happens in (RULES.md 64.5, may be null). */
   position?: string | null;
+  /** `ability_used`: the planet inside that system where the effect happens (RULES.md 64.5); the
+   *  mark is drawn on it, the flash spreads from it. Also `obsidian_fx` (Seethe burns one planet). */
+  planet?: string | null;
+  /** `ability_used`: base types with counts of the units the effect placed, in the order of
+   *  placing (RULES.md 64.5, e.g. `{ destroyer: 1 }`); `{}` = nothing was placed. Also the units
+   *  a board moment destroyed/moved: `sundered`, `crimson_swap`, `obsidian_fx`, `icon_rally`.
+   *  Absent = an old save; the glyph then keeps its default specimen. */
+  units?: Record<string, number> | null;
+  /** Only `ability_used`: the player the effect took something from (RULES.md 64.5) - the rival
+   *  infantry Indoctrination replaces, the command token Edict takes. The mark shows that
+   *  player's piece; absent = an old entry that keeps the guess. */
+  victim?: string | null;
+  /** Only `ability_used`: base types with counts of the units the effect destroyed or captured
+   *  (RULES.md 64.5, Exotrireme II / Devour); `victim` is their owner. The glyph draws those real
+   *  sprites instead of its silhouette; absent = an old entry. */
+  lost?: Record<string, number> | null;
 };
 
 export type ActivityKind =

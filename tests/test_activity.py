@@ -119,6 +119,132 @@ def test_ability_note_carries_public_system() -> None:
     assert spots == {"abilities:star_forge": "105", "abilities:mitosis": None}
 
 
+def test_ability_note_carries_public_planet() -> None:
+    """RULES.md 64.5: the planet inside the system is where the mark is drawn (R64 64.5)."""
+    from src.core import ability_notes
+
+    before = _state()
+    after = _state()
+    ability_notes.note(after, "p1", "abilities:orbital_drop", "2 infantry on arinam",
+                       position="105", planet="arinam")
+    ability_notes.note(after, "p1", "abilities:mitosis", "1 infantry", position="105")
+    assert after.ability_notes[-1].get("planet") is None
+    entry = derive_activity("component.use:orbital_drop:p1", before, after)
+    assert entry is not None
+    places = {
+        f.value: (f.position, f.planet) for f in entry.facts if f.type == "ability_used"
+    }
+    assert places == {
+        "abilities:orbital_drop": ("105", "arinam"),
+        "abilities:mitosis": ("105", None),
+    }
+
+
+def test_ability_note_carries_the_units_it_placed() -> None:
+    """RULES.md 64.5: `units` = base types with counts; `{}` = nothing placed, absent = old save."""
+    from src.core import ability_notes
+
+    before = _state()
+    after = _state()
+    ability_notes.note(after, "p1", "abilities:star_forge", "2 fighters", position="105",
+                       units={"fighter": 2})
+    ability_notes.note(after, "p1", "abilities:liberate", "readies arinam", position="105",
+                       planet="arinam", units={})
+    ability_notes.note(after, "p1", "abilities:mitosis", "1 infantry", position="105",
+                       planet="arinam")
+    assert after.ability_notes[-1].get("units") is None
+    entry = derive_activity("component.use:star_forge:p1", before, after)
+    assert entry is not None
+    placed = {
+        f.value: (f.units, f.planet) for f in entry.facts if f.type == "ability_used"
+    }
+    assert placed == {
+        "abilities:star_forge": ({"fighter": 2}, None),
+        "abilities:liberate": ({}, "arinam"),
+        "abilities:mitosis": (None, "arinam"),
+    }
+
+
+def test_ability_note_carries_public_victim() -> None:
+    """RULES.md 64.5: `victim` = the player the effect took a piece from; absent = old save."""
+    from src.core import ability_notes
+
+    before = _state()
+    after = _state()
+    ability_notes.note(after, "p1", "abilities:indoctrination", "replaced 1 infantry",
+                       position="105", planet="arinam", units={"infantry": 1}, victim="p2")
+    ability_notes.note(after, "p1", "abilities:mitosis", "1 infantry", position="105")
+    assert after.ability_notes[-1].get("victim") is None
+    entry = derive_activity("component.use:indoctrination:p1", before, after)
+    assert entry is not None
+    victims = {
+        f.value: f.victim for f in entry.facts if f.type == "ability_used"
+    }
+    assert victims == {"abilities:indoctrination": "p2", "abilities:mitosis": None}
+
+
+def test_hero_planet_facts_carry_the_infantry_count() -> None:
+    """RULES.md 64.4: the Yin hero's entry names the planets AND how many infantry landed there."""
+    from src.core import active_effects
+    from src.core.game_events import Duration
+
+    before = _state()
+    before.players["p1"].leader_states["yinhero"] = "unlocked"
+    after = _state()
+    after.players["p1"].leader_states["yinhero"] = "purged"
+    active_effects.add_effect(after, "leaders:yinhero:drop", Duration.TURN, owner="p1",
+                              data={"hero_units": {"arinam": 2, "meer": 1}, "silent": True})
+    entry = derive_activity("component-use:leader:yinhero:p1", before, after)
+    assert entry is not None
+    assert [(f.value, f.delta) for f in entry.facts if f.type == "hero_planet"] == [
+        ("arinam", 2), ("meer", 1),
+    ]
+    # The fact carrier stays out of the feed (its own hero_planet facts are the public record).
+    assert not [f for f in entry.facts if f.type == "effect"]
+
+
+def test_ability_note_carries_the_units_it_destroyed() -> None:
+    """RULES.md 64.5: `lost` = base types destroyed/captured, `victim` their owner; absent = old."""
+    from src.core import ability_notes
+
+    before = _state()
+    after = _state()
+    ability_notes.note(after, "p1", "technologies:exo2", "destroyed 1 ship", position="105",
+                       victim="p2", lost={"cruiser": 1})
+    ability_notes.note(after, "p1", "abilities:mitosis", "1 infantry", position="105")
+    assert after.ability_notes[-1].get("lost") is None
+    entry = derive_activity("component.use:exo2:p1", before, after)
+    assert entry is not None
+    took = {
+        f.value: (f.lost, f.victim) for f in entry.facts if f.type == "ability_used"
+    }
+    assert took == {
+        "technologies:exo2": ({"cruiser": 1}, "p2"),
+        "abilities:mitosis": (None, None),
+    }
+
+
+def test_hero_ship_facts_name_the_ships_that_moved() -> None:
+    """RULES.md 64.4: the L1Z1X hero's entry names the ships it really moved (base type + count)."""
+    from src.core import active_effects
+    from src.core.game_events import Duration
+
+    before = _state()
+    before.players["p1"].leader_states["l1z1xhero"] = "unlocked"
+    after = _state()
+    after.players["p1"].leader_states["l1z1xhero"] = "purged"
+    active_effects.add_effect(after, "leaders:l1z1xhero:warp", Duration.TURN, owner="p1",
+                              data={"hero_ships": {"flagship": 1, "dreadnought": 2},
+                                    "silent": True})
+    entry = derive_activity("component-use:leader:l1z1xhero:p1", before, after)
+    assert entry is not None
+    assert [(f.value, f.delta) for f in entry.facts if f.type == "hero_ship"] == [
+        ("dreadnought", 2), ("flagship", 1),
+    ]
+    # The fact carrier stays out of the feed (its hero_ship facts are the public record).
+    assert not [f for f in entry.facts if f.type == "effect"]
+
+
 def test_pillage_widoczny_w_feedzie() -> None:
     """Pillage (RULES.md 62.8): fakt ``ability_used`` z celem i przepływ TG obu graczy."""
     from src.core.game_state import SystemState
@@ -935,7 +1061,8 @@ def test_galvanize_tokens_and_icon_rally_are_public_facts() -> None:
     after.systems["102"].galvanized_units = {"space": {"p2": {"cruiser": 1}}}
     after.active_effects = [ActiveEffect(
         id="fx1", key="breakthroughs:bastionbt:rally", owner="p1", scope=Duration.TURN,
-        data={"areas": {"101": "icon_from", "103": "icon_to"}, "silent": True},
+        data={"areas": {"101": "icon_from", "103": "icon_to"}, "units": {"cruiser": 1},
+              "silent": True},
     )]
     entry = derive_activity("offers:accept:p1", before, after)
     assert entry is not None
@@ -945,6 +1072,8 @@ def test_galvanize_tokens_and_icon_rally_are_public_facts() -> None:
         ("galvanized", "p2", "cruiser", "space", "102", 1),
         ("icon_rally", "p1", "101", "103", None, None),
     ]
+    icon = next(f for f in entry.facts if f.type == "icon_rally")
+    assert icon.units == {"cruiser": 1}  # the produced ships (RULES.md 62.27)
     # The token moves with its unit: no new "galvanized" fact.
     moved = after.model_copy(deep=True)
     moved.active_effects = []
@@ -1018,16 +1147,20 @@ def test_crimson_facts_breaches_sundered_swap() -> None:
     effects = before.clone()
     active_effects.add_effect(
         effects, unit_ops.INTRUDERS_DESTROYED, Duration.TURN,
-        data={"position": "101", "victim": "p2", "count": 3, "silent": True},
+        data={"position": "101", "victim": "p2", "count": 3,
+              "units": {"infantry": 2, "destroyer": 1}, "silent": True},
     )
     active_effects.add_effect(
         effects, activity.SWAP_EFFECT, Duration.TURN, owner="p2",
-        data={"areas": {"101": "crimson_swap_a", "102": "crimson_swap_b"}, "silent": True},
+        data={"areas": {"101": "crimson_swap_a", "102": "crimson_swap_b"},
+              "units": {"cruiser": 1, "destroyer": 1}, "silent": True},
     )
     found = {f.type: f for f in activity._breach_facts(before, effects)}
     assert (found["sundered"].player_id, found["sundered"].position) == ("p2", "101")
     assert found["sundered"].delta == 3
+    assert found["sundered"].units == {"infantry": 2, "destroyer": 1}
     assert (found["crimson_swap"].value, found["crimson_swap"].detail) == ("101", "102")
+    assert found["crimson_swap"].units == {"cruiser": 1, "destroyer": 1}
     # The effect keys in ``activity`` and the faction module are the same.
     from src.core.hooks.factions import crimson
 

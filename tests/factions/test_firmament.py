@@ -411,6 +411,10 @@ def test_seethe_destroys_a_planet_on_reveal(registry: StaticDataRegistry) -> Non
     assert _options(inputs, "planet") == ["lodor"]  # Jord is a home planet
     done = _accept(done, "p1", "Seethe", {"planet": "lodor"})
     assert not any(done.systems[LODOR].planet_units.get("lodor", {}).get("p2", {}).values())
+    # RULES.md 62.30/64.5: the effect names the burnt planet and the units that vanished.
+    effect = next(e for e in done.active_effects if e.key == "plots:seethe")
+    assert effect.data["planets"] == ["lodor"]
+    assert effect.data["units"] == {"infantry": 3, "pds": 1}
 
 
 def test_seethe_destroys_an_infantry_at_the_start_of_the_status_phase(
@@ -528,6 +532,10 @@ def test_obsidian_neural_parasite_destroys_an_adjacent_infantry(
     assert _options(inputs, "unit") == [f"p2|{JORD}|jord"]  # Jord touches the home; Wellon not
     done = _accept(state, "p1", "Neural Parasite", {"unit": f"p2|{JORD}|jord"})
     assert done.systems[JORD].planet_units["jord"]["p2"]["infantry"] == 1
+    # RULES.md 64.5: whose infantry died and what died (the redraw draws the real sprite).
+    note = done.ability_notes[-1]
+    assert note["component"] == "technologies:parasite-obs"
+    assert note["victim"] == "p2" and note["lost"] == {"infantry": 1}
 
 
 # ================================================================================ Myru Vos

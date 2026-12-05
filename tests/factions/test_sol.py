@@ -97,6 +97,8 @@ def test_orbital_drop_zeton_za_dwie_piechoty(registry: StaticDataRegistry) -> No
     assert implemented is True
     assert _infantry(after, "p1") == 2
     assert after.players["p1"].strategic_cc == before - 1
+    note = [n for n in after.ability_notes if n["component"] == "abilities:orbital_drop"][-1]
+    assert note["units"] == {"infantry": 2}  # RULES.md 64.5
     # DEPLOY mecha: 3 zasoby (TG) po Orbital Drop.
     assert any("Thunderbolt" in label for label in _labels(after, "p1"))
     deployed = _accept(after, "p1", "Thunderbolt", {"planets": [], "trade_goods": 3})

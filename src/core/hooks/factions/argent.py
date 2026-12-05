@@ -569,7 +569,35 @@ def helix_protocol(
     if any(d not in dests for d in moves):
         raise ValueError("Ships can move only to systems with your command token and no other "
                          "players' ships.")
+    before = {
+        dest: dict(state.systems[dest].space_units.get(player_id, {}))
+        for dest in moves if dest in state.systems
+    }
+    # Ships that left each system: a chained move (A->B and B->C in one use) leaves B, so a net
+    # before/after diff at B would lose the arrivals from A (and at C would count B's old ships).
+    moved_out: dict[str, dict[str, int]] = {}
+    for by_source in moves.values():
+        for source, by_type in by_source.items():
+            out = moved_out.setdefault(source, {})
+            for bt, n in by_type.items():
+                out[bt] = out.get(bt, 0) + n
     direct_move.apply_moves(state, registry, player_id, moves, fighters_free=True)
+    # Public facts of the hero entry (RULES.md 64.4): the ships that really ARRIVED, so the mark
+    # draws those sprites instead of a fixed set. A gravity-rift loss never arrived: the moves
+    # actually applied minus the losses = now - before + the ships that left (chained move).
+    ships: dict[str, int] = {}
+    for dest, old in before.items():
+        now = state.systems[dest].space_units.get(player_id, {})
+        left = moved_out.get(dest, {})
+        for bt in {*old, *now, *left}:
+            arrived = now.get(bt, 0) - old.get(bt, 0) + left.get(bt, 0)
+            if arrived > 0 and is_space_unit(bt):
+                ships[bt] = ships.get(bt, 0) + arrived
+    if ships:
+        active_effects.add_effect(
+            state, f"leaders:{HERO}:helix", Duration.TURN, owner=player_id,
+            data={"hero_ships": ships, "silent": True},
+        )
 
 
 # --------------------------------------------------------------- Wing Transfer (przełom)

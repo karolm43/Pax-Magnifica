@@ -5,9 +5,6 @@
  *   where the galvanized unit fell): an artificial sun opens - an iris of targeting rings rotates
  *   and locks, sun-lances fire outward one by one (one per rival unit's die) and burst; at the flash
  *   (3 s) a phoenix halo flares over the system and embers rise as the light burns down.
- * - **Galvanize** (`GALVANIZE_BOARD_FX`, 2.3 s): arcs of amber charge leap inward from the edge of
- *   the system, a spark strikes the centre and the galvanize token (its real sprite) is hammered
- *   into place with a shockwave.
  * - **The Icon** (`ICON_BOARD_FX`, 3.4 s): a golden trail runs from the producing system, ship
  *   chevrons follow it and in the rally system a phoenix standard rises in a column of light.
  *
@@ -15,7 +12,6 @@
  */
 import type { CSSProperties } from "react";
 import type { Tile } from "@/entities/game/types";
-import { assetUrl } from "@/shared/assets/resolveAsset";
 import { shapeCentre } from "./CreussFxMarks";
 import classes from "./BastionFx.module.css";
 
@@ -34,18 +30,6 @@ export const EMBERS = seq(18, (i) => ({
   r: 2 + (i % 3),
   lag: 3000 + ((i * 97) % 1400),
 }));
-/** Arcs of galvanizing charge: start angle (deg) and delay (ms). */
-export const ARCS = seq(6, (i) => ({ angle: i * 60 + ((i * 19) % 21), lag: i * 70 }));
-
-/** A jagged bolt from radius `from` to the centre along the angle 0 (pointing up). */
-export function boltPath(from: number, kinks = 5): string {
-  return seq(kinks + 1, (k) => {
-    const y = -from + (from * k) / kinks;
-    const x = k === 0 || k === kinks ? 0 : (k % 2 ? 1 : -1) * (10 + ((k * 7) % 9));
-    return `${k ? "L" : "M"} ${x} ${y.toFixed(1)}`;
-  }).join(" ");
-}
-
 /** Gradients (tone from `--tone` of the layer). */
 export function BastionFxDefs() {
   const tone = (a: number) => ({ stopColor: "rgb(var(--tone))", stopOpacity: a });
@@ -96,25 +80,6 @@ export function ApolloMark({ tile }: { tile: Tile }) {
         <circle key={i} className={classes.ember} cx={e.x} cy={20} r={e.r}
           style={vars({ "--lag": `${e.lag}ms` })} />
       ))}
-    </g>
-  );
-}
-
-/** Galvanize: a token is struck beneath units in this system. */
-export function GalvanizeMark({ tile }: { tile: Tile }) {
-  const c = shapeCentre(tile);
-  const bolt = boltPath(130);
-  return (
-    <g transform={`translate(${c.x} ${c.y})`}>
-      <circle className={classes.charge} r={110} fill="url(#fxBastionSun)" />
-      {ARCS.map((a, i) => (
-        <path key={i} className={classes.arc} d={bolt} pathLength={100}
-          transform={`rotate(${a.angle})`} style={vars({ "--lag": `${a.lag}ms` })} />
-      ))}
-      <circle className={classes.spark} r={26} />
-      <circle className={classes.shock} r={40} />
-      <image className={classes.token} href={assetUrl("/extra/marker_galvanize.png")}
-        x={-28} y={-28} width={56} height={56} />
     </g>
   );
 }

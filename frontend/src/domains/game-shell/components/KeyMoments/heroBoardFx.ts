@@ -8,7 +8,7 @@
 import { create } from "zustand";
 import type { Tile } from "@/entities/game/types";
 import type { SoundName, SoundOpts } from "@/domains/battle/battleSound";
-import type { CrimsonFx, HeroArea, ObsidianFx, RalNelFx, ReplacedTile } from "./keyMoments";
+import type { CrimsonFx, HeroArea, ObsidianFx, RalNelFx, ReplacedTile, SignatureUnits } from "./keyMoments";
 
 /** Gdzie na planszy dzieje się efekt. */
 export type FxTarget =
@@ -40,7 +40,7 @@ export type FxMark =
   | "circuit" // Jol-Nar: ścieżki obwodu i węzły danych
   | "grapple" // Mentak: haki abordażowe
   | "helix" // Argent Flight: podwójna spirala skrzydeł
-  | "drop" // Yin: kapsuły z piechotą-klonami
+  | "drop" // Yin: amber gestation pods crack open, identical brothers step out
   | "warp" // L1Z1X: wyjście z ciemnej przestrzeni (siatka materializacji)
   | "blast" // Saar: fala Armageddon Relay
   | "psi" // Naalu: fale psioniczne i oko
@@ -62,7 +62,6 @@ export type FxMark =
   | "tide" // Deepwrought (Oceanbound): water ripples where coexistence begins
   | "dive" // Deepwrought (Eanautic): a mech dives and surfaces in its home system
   | "apollo" // Last Bastion (Lyra Keen): a solar AI eye opens, sun-lances strike every rival unit
-  | "galvanize" // Last Bastion: arcs of charge converge, a galvanize token is struck into place
   | "icon" // Last Bastion (The Icon): a phoenix standard rises, produced ships rally along its trail
   | "fragment" // Crimson (Homesick Phantom): reality breaks like a mirror, a phantom fleet steps out
   | "breach" // Crimson: a rift in space is torn open, set ablaze, quenched or stitched shut
@@ -71,7 +70,6 @@ export type FxMark =
   | "sever" // Crimson (Sever): a blade splits a wormhole swirl in two
   | "signal" // Ral Nel (Director Nel): a corrupted carrier wave, packets hijack the turn order
   | "survival" // Ral Nel (Survival Instinct): an alarm ping, ships answer from the next system
-  | "miniaturize" // Ral Nel (Miniaturization / Nano-Link): a structure unfolds from a nano-grid
   | "dispatch" // Ral Nel (Last Dispatch): a parting lance from the retreating flagship
   | "coil" // Firmament (Sharsiss): a shadow serpent coils around a home, a knife flashes in its back
   | "orchestra" // Obsidian (The Blade's Orchestra): the home turns to black glass, strings to puppets
@@ -82,7 +80,7 @@ export type FxMark =
   | "assimilate" // L1Z1X Assimilate: red circuits crawl over the planet, glitch bands, scan flip
   | "sleeper" // Titans Awaken: the sleeper rune cracks, an armoured PDS tower rises out of the planet
   | "edict" // Mahact Edict: a crimson gene helix drags a rival's command token into the fleet pool
-  | "indoctrinate" // Yin Indoctrination: a white halo over rival infantry, the chevron turns Yin
+  | "indoctrinate" // Yin Indoctrination: the rival soldier is spun into the egg and comes out Yin
   | "foresight" // Naalu Foresight: violet after-images blink out, the strategy token clicks down
   | "mitosis" // Arborec Mitosis: a spore puff, a vine curls up and an infantry sprouts
   | "reclamation" // Winnu Reclamation: the imperial sigil stamps Mecatol, structures rise
@@ -94,10 +92,10 @@ export type FxMark =
   | "parasite" // Obsidian Neural Parasite: a violet needle, the rival infantry withers
   | "watcher" // Empyrean Watcher: an eye opens, the cancelled action card shatters
   | "liberate" // Last Bastion Liberate: a rally flag is planted, an infantry drops in
-  | "visionaria" // Deepwrought Visionaria Select: a research beam rises, a tech chip surfaces
-  | "resplice" // Crimson Subatomic Splicer: fragments converge into a ship at the home dock
-  | "nanoforge" // Ral Nel Nanomachines: a nano-grid knits, a PDS assembles
   | "mageon"; // Yssaril Mageon Implants: a shadow claw lifts a face-down card from a rival's home
+
+/** `pod`: the landing of that pod of the Yin hero, heard only when so many really land. */
+export type HeroFxSound = { at: number; name: SoundName; pod?: number } & SoundOpts;
 
 export type HeroFxRecipe = {
   /** Przyciemnienie całej planszy (0–1). */
@@ -113,7 +111,7 @@ export type HeroFxRecipe = {
   /** Czas efektu (ms). */
   ms: number;
   /** Dźwięki efektu (ms od startu, próbki walki — `battleSound`; `rate`/`reverse` jak tam). */
-  sounds?: ({ at: number; name: SoundName } & SoundOpts)[];
+  sounds?: HeroFxSound[];
   /** Błysk całej planszy (ms od startu). */
   flashAt?: number;
   /** Chwila (ms), w której wymieniony kafel odsłania nowy (pod błyskiem); domyślnie od razu. */
@@ -165,25 +163,6 @@ export const DIVE_BOARD_FX: HeroFxRecipe = {
     { at: 500, name: "podLand", gain: 0.35, rate: 0.45 },
     { at: 1900, name: "mechStep", gain: 0.55, rate: 0.7 },
     { at: 2000, name: "podLand", gain: 0.4, rate: 0.6 },
-  ],
-};
-
-/**
- * Last Bastion Galvanize (RULES.md 62.27) - no portrait: in the system of the galvanized units arcs
- * of amber charge leap inward, a spark strikes and the galvanize token is hammered into place.
- */
-export const GALVANIZE_BOARD_FX: HeroFxRecipe = {
-  dim: 0.14,
-  target: "token",
-  mark: "galvanize",
-  tone: "255 196 84",
-  ms: 2300,
-  area: { self: true, kinds: ["gain"] },
-  sounds: [
-    { at: 0, name: "laser", gain: 0.25, rate: 2.6 },
-    { at: 380, name: "laser", gain: 0.25, rate: 3.1 },
-    { at: 760, name: "armorHit", gain: 0.45, rate: 1.5 },
-    { at: 800, name: "sustain", gain: 0.35, rate: 1.7 },
   ],
 };
 
@@ -326,9 +305,8 @@ const RALNEL_AREA: HeroFxRecipe["area"] = { self: true, kinds: ["gain"] };
 /**
  * The Ral Nel Consortium (RULES.md 62.29) - no portrait, each effect plays over its own system(s):
  * Survival Instinct (an alarm ping in the active system, the ships answer from the adjacent one -
- * a sonar blip, then engines and an arrival), Miniaturization / Nano-Link Permit (a structure
- * re-assembles from a nano-grid onto the planet - quick fabrication ticks and a settling thud) and
- * Last Dispatch (the retreating flagship's parting lance - a charge, the shot, the kill).
+ * a sonar blip, then engines and an arrival) and Last Dispatch (the retreating flagship's parting
+ * lance - a charge, the shot, the kill).
  */
 export const RALNEL_BOARD_FX: Record<RalNelFx, HeroFxRecipe> = {
   survival: {
@@ -343,21 +321,6 @@ export const RALNEL_BOARD_FX: Record<RalNelFx, HeroFxRecipe> = {
       { at: 380, name: "sustain", gain: 0.25, rate: 1.9 },
       { at: 900, name: "fleetEnter", gain: 0.45, rate: 1.25 },
       { at: 2200, name: "arrive", gain: 0.4, rate: 1.1 },
-    ],
-  },
-  miniaturize: {
-    dim: 0.16,
-    target: "token",
-    mark: "miniaturize",
-    tone: RALNEL_TONE,
-    ms: 2600,
-    area: RALNEL_AREA,
-    sounds: [
-      { at: 0, name: "mechPowerDown", gain: 0.3, rate: 1.6, reverse: true },
-      { at: 500, name: "diceClack", gain: 0.25, rate: 2.2 },
-      { at: 640, name: "diceClack", gain: 0.25, rate: 2.4 },
-      { at: 780, name: "diceClack", gain: 0.25, rate: 2.6 },
-      { at: 1500, name: "podLand", gain: 0.4, rate: 1.2 },
     ],
   },
   dispatch: {
@@ -435,7 +398,7 @@ export const OBSIDIAN_BOARD_FX: Record<ObsidianFx, HeroFxRecipe> = {
 // steps out. Sound: glass-like cracks, a swelling void hum, the slam, heavy arrivals.
 const FRAGMENT_REALITY: HeroFxRecipe = {
   dim: 0.58,
-  shadows: ["dreadnought", "cruiser", "destroyer"],
+  shadows: ["dn", "ca", "dd"],
   area: { self: true, kinds: ["crimson_fragment"] },
   target: "active",
   mark: "fragment",
@@ -461,9 +424,9 @@ const FRAGMENT_REALITY: HeroFxRecipe = {
 
 export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
   // Sharsiss - The Blade Beckons - Knife in the Back (RULES.md 62.30): the board dims to a starless
-  // void; around each home whose player now holds a control token on a plot a shadow serpent coils
-  // three times and tightens - at the flash a dagger glints and sinks into the tile's back, a plot
-  // card seal brands the system. Sound: a low reversed hiss, scales sliding, the stab.
+  // void; around each home whose player now holds a control token on a plot a serpent (Sharsiss is
+  // a Druaa, the "serpentine race", base.json) winds twice, head first, and tightens - at the flash
+  // the sword Obsidian comes down and pins a plot card with a control token beside the planet. Sound: a low reversed hiss, scales sliding, the stab.
   firmamenthero: {
     dim: 0.55,
     sweep: "mist",
@@ -483,8 +446,8 @@ export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
     ],
   },
   // Sharsiss Hollow - The Blade Revealed - Eternity's End (RULES.md 62.30): every system with an
-  // Obsidian planet is sealed in a shell of black glass; at the flash the shells crack and the
-  // planets ignite violet - all of them readied at once. Sound: glass straining, the shatter, a
+  // Obsidian planet is sealed in a faceted shell of black glass (factionLore.ts); at the flash the
+  // shells burst and the planets the Obsidian control burn violet - all of them readied at once. Sound: glass straining, the shatter, a
   // rising roar.
   obsidianhero: {
     dim: 0.5,
@@ -641,18 +604,22 @@ export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
       { at: 1300, name: "arrive", gain: 0.5 },
     ],
   },
-  // Quantum Dissemination: piechota z rezerwy spada na planety — klony w kapsułach.
+  // Dannel of the Tenth commits up to 3 infantry: one small pod (Yin Spinner, cardLore.ts) for each
+  // that was really placed comes down, opens, and the soldier stands there. The violet, the pink rim
+  // and the small golden light are the emblem (assets/factions/yin.png). Quiet on purpose, the card
+  // is three men (user, 2026-12-04). Sound: one landing for each pod, one soft opening.
   yinhero: {
-    dim: 0.4,
-    sweep: "mist",
+    dim: 0.2,
     area: { self: true, kinds: ["gain"] },
     target: "ground",
     mark: "drop",
-    tone: "235 235 245",
-    ms: 4400,
+    tone: "178 92 220",
+    ms: 2800,
     sounds: [
-      { at: 300, name: "dropPod", gain: 0.6 },
-      { at: 1050, name: "podLand", gain: 0.6 },
+      { at: 800, name: "podLand", gain: 0.3, rate: 1.3, pod: 0 },
+      { at: 980, name: "podLand", gain: 0.26, rate: 1.4, pod: 1 },
+      { at: 1160, name: "podLand", gain: 0.26, rate: 1.35, pod: 2 },
+      { at: 1400, name: "mechPowerDown", gain: 0.2, rate: 1.5 },
     ],
   },
   // Dark Space Navigation: flagowiec i pancerniki wychodzą z mroku — zakłócony obraz, siatka
@@ -960,9 +927,9 @@ export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
   },
   // Harka Leeds - Erwan's Covenant (RULES.md 62.25): a golden mist rolls over the board; above
   // the Keleres home a ring of face-down action cards fans out and spins; one by one they flip,
-  // three of them (component actions) blaze gold and are drawn upward into the covenant seal while
-  // the others dim and dissolve back into the deck; at the flash the seal - an eye between two
-  // crossed quills - closes over the drawn cards. Sound: the shuffle (a handful of dice clicks
+  // three of them (component actions) blaze gold and are laid in a fan while the others dim and
+  // dissolve back into the deck; at the flash the covenant seal - the Council star
+  // (`assets/factions/keleres.png`) on two crossed quills - closes over the drawn cards. Sound: the shuffle (a handful of dice clicks
   // played fast), three bright flicks for the drawn cards, a soft sustain chime at the seal.
   keleresheroharka: {
     dim: 0.4,
@@ -1035,9 +1002,9 @@ export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
       { at: 4300, name: "warSunEnter", gain: 0.3, rate: 0.5 },
     ],
   },
-  // Homesick Phantom and its Codex IV twin "A Tall Stranger" share one effect (identical text).
+  // Homesick Phantom - Fragment Reality. Its Codex IV preview "A Tall Stranger" (`redcreusshero`)
+  // is left out until the Liberation of Ordian mode exists (T-0072).
   crimsonhero: { ...FRAGMENT_REALITY },
-  redcreusshero: { ...FRAGMENT_REALITY },
   // Director Nel - Signal Intrusion (RULES.md 62.29): the whole board fills with static, a
   // corrupted carrier wave rolls across; over the Ral Nel home and every system with their units
   // signal bars spike, glitch slices tear the tile and data packets stream back in - at the flash
@@ -1212,10 +1179,14 @@ export function fxTargets(
     units.some((u) => ids.has(u.entityId) && u.count > 0);
   if (recipe.area && owner.areas?.length) {
     const { self, kinds } = recipe.area;
-    const wanted = new Set(
-      owner.areas.filter((a) => a.self === self && kinds.includes(a.kind)).map((a) => a.position),
-    );
-    const hit = pick((t) => wanted.has(t.position));
+    // The moment's own order wins (the first area is the main system: the chronometer's system,
+    // the combat, the destroyed planet), so the first mark and the flash land where it happened.
+    const wanted: string[] = [];
+    for (const area of owner.areas) {
+      if (area.self !== self || !kinds.includes(area.kind)) continue;
+      if (!wanted.includes(area.position)) wanted.push(area.position);
+    }
+    const hit = wanted.filter((position) => tiles.some((t) => t.position === position));
     if (hit.length > 0) return hit;
   }
   switch (recipe.target) {
@@ -1287,11 +1258,38 @@ export type HeroFxRun = {
   color: string | null;
   /** Kafle wymienione przez bohatera (odsłaniane w `recipe.revealAt`). */
   replaced?: ReplacedTile[];
-  /** Planety, do których bohater dołączył kartę (cel „planet”). */
+  /** Planets the effect is about: a hero's card target, a signature's note (RULES.md 64.5). The
+   *  mark of a system that holds one of them is drawn on the planet, not between the planets. */
   planets?: string[];
+  /** What the signature's notes say was placed (RULES.md 64.5), per planet (or the system); a
+   *  mark without an entry keeps the glyph's default specimen. */
+  units?: SignatureUnits[];
+  /** The player a signature took a piece from (RULES.md 64.5), resolved from the feed: the rival
+   *  infantry sprite for Indoctrination. Absent = an old entry, the mark keeps its guess. */
+  victim?: { faction: string | null; color: string | null } | null;
+  /** A hero's units really placed, per planet (Yin's infantry, Xxcha's PDS/mechs): the mark
+   *  draws that many sprites instead of counting the board; absent = an old entry. */
+  heroUnits?: Record<string, number>;
+  /** The ships a hero really moved, base types with counts (L1Z1X's Helmsman): the mark draws
+   *  those sprites instead of the owner's ships already standing in the system; absent = an old
+   *  entry. */
+  heroShips?: Record<string, number>;
+  /** Units a board moment destroyed (Sundered, RULES.md 64.5): carried for the next redraw; the
+   *  current map marks do not draw them yet. */
+  lost?: Record<string, number> | null;
   /** Miejsca działania bohatera (fakty `area`). */
   areas?: HeroArea[];
 };
+
+/** The sounds of a run: one landing for each pod that really comes down (an old entry: each place). */
+export function runSounds(
+  run: Pick<HeroFxRun, "recipe" | "heroUnits" | "planets" | "areas">,
+): HeroFxSound[] {
+  const landed = run.heroUnits
+    ? Object.values(run.heroUnits).reduce((sum, n) => sum + Math.max(0, n), 0)
+    : Math.max(1, (run.planets?.length ? run.planets : run.areas)?.length ?? 1);
+  return (run.recipe.sounds ?? []).filter((s) => s.pod === undefined || s.pod < landed);
+}
 
 type HeroFxStore = {
   run: HeroFxRun | null;

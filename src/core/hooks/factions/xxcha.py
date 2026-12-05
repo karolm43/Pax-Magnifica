@@ -16,6 +16,7 @@ from typing import Any
 from src.core import (
     ability_notes,
     action_budget,
+    active_effects,
     agenda_phase,
     card_hold,
     command_tokens,
@@ -37,7 +38,7 @@ from src.core import (
 from src.core import offer_inputs as oi
 from src.core.action_adjacency import neighbors
 from src.core.fleet_pool import unit_name
-from src.core.game_events import GameEvent, Moment
+from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState
 from src.core.hooks.card_helpers import (
     controlled,
@@ -221,7 +222,7 @@ def peace_accords(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> N
     control.set_planet_control(state, position, planet, player_id, registry, exhausted=True)
     # Public note for the faction signature (RULES.md 64.5): an accepted offer leaves none.
     ability_notes.note(state, player_id, f"abilities:{PEACE_ACCORDS}", "annexes a planet",
-                       position=position)
+                       position=position, planet=planet)
     if previous is None and exploration.explorable(registry, planet, state):
         exploration.start_exploration(state, registry, player_id, position, [planet])
 
@@ -261,6 +262,9 @@ def quash(
     """
     command_tokens.spend_strategy_token(state, player_id, source=_source(params))
     agenda_phase.veto_agenda(state, registry)
+    # Public note of the signature moment (RULES.md 64.5): the discarded agenda is public, so not
+    # naming it is a presentation choice, never a secrecy requirement.
+    ability_notes.note(state, player_id, f"abilities:{QUASH}", "discarded the revealed agenda")
 
 
 # --------------------------------------------------------------- Political Favor (notka)
@@ -592,6 +596,7 @@ def planetary_defense_nexus(
         raise ValueError("Choose 1 to 4 PDS or mechs to place.")
     own = set(controlled(state, player_id))
     readied: list[str] = []
+    placed: dict[str, int] = {}
     for value in chosen:
         base_type, _, rest = value.partition("|")
         planet = rest.partition("|")[0]
@@ -605,7 +610,14 @@ def planetary_defense_nexus(
             )
         if planet not in readied:
             readied.append(planet)
+        placed[planet] = placed.get(planet, 0) + 1
     exhaust.ready_planets(state, player_id, readied)
+    # Public facts of the hero entry (RULES.md 64.4): how many units really landed on each
+    # planet - the mark draws exactly those, not every PDS/mech already standing there.
+    active_effects.add_effect(
+        state, f"leaders:{HERO}:units", Duration.TURN, owner=player_id,
+        data={"hero_units": placed, "silent": True},
+    )
 
 
 # ------------------------------------------------------------- Loncara Ssodu, Indomitus

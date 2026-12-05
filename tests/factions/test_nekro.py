@@ -31,6 +31,7 @@ from src.core import (
     triggers,
     unit_ops,
 )
+from src.core.activity import derive_activity
 from src.core.combat import resolve_unit_variant
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
@@ -256,6 +257,8 @@ def test_singularity_po_zniszczeniu_w_walce(registry: StaticDataRegistry) -> Non
     gain = [n for n in done.ability_notes
             if n["component"] == "abilities:technological_singularity"]
     assert gain and gain[-1]["position"] == EMPTY
+    assert gain[-1]["lost"] == {"fighter": 1}  # the destroyed unit, RULES.md 64.5
+    assert gain[-1]["victim"] == "p2"
     # Once per combat: a second destroyed unit offers nothing.
     again = _destroy(done, "p2", "fighter")
     assert not _offers(again, "p1", "Technological Singularity")
@@ -336,6 +339,39 @@ def test_valefar_kopiuje_frakcyjne_ulepszenie(registry: StaticDataRegistry) -> N
     assert carrier is not None and carrier.id == "sol_carrier2"
     # The Sol player keeps its own technology.
     assert "ac2" in done.players["p2"].technologies
+
+
+def _singularity_fact(before: GameState, after: GameState) -> Any:
+    """The single public fact of one Singularity use (RULES.md 64.5: one use = one fact)."""
+    entry = derive_activity("offer:accept:singularity", before, after)
+    assert entry is not None
+    facts = [f for f in entry.facts if f.type == "ability_used"]
+    assert len(facts) == 1  # never a second generic note under the same use
+    assert facts[0].value == "abilities:technological_singularity"
+    return facts[0]
+
+
+def test_singularity_valefar_jeden_fakt_na_uzycie(registry: StaticDataRegistry) -> None:
+    """A Valefar copy is one use of the ability: its note carries the Singularity id, not the
+    token's technology id (which would leave the signature without its own fact)."""
+    state = _fight_setup(registry, ["ac2"])
+    before = _destroy(state, "p2", "fighter")
+    done = _accept(before, "p1", "Technological Singularity",
+                   {"technology": "ac2", "token": "vax"})
+    fact = _singularity_fact(before, done)
+    assert fact.detail is not None and "copies" in fact.detail
+    assert fact.position == EMPTY and fact.lost == {"fighter": 1} and fact.victim == "p2"
+
+
+def test_singularity_zeton_z_jeden_fakt_na_uzycie(registry: StaticDataRegistry) -> None:
+    """The Z-token branch is the same use of the ability - one fact under its covers id."""
+    state = _fight_setup(registry, ["nm"])
+    state.players["p1"].breakthrough_unlocked = True
+    before = _destroy(state, "p2", "fighter")
+    done = _accept(before, "p1", "Technological Singularity", {"token": "z|p2"})
+    fact = _singularity_fact(before, done)
+    assert fact.detail is not None and "Z token" in fact.detail
+    assert done.players["p1"].assimilated_flagships == ["sol"]
 
 
 @ruling("F_nekro/valefar-assimilator/6", "F_nekro/valefar-assimilator/6.1",

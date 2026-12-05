@@ -34,6 +34,7 @@ def test_star_forge_i_ember_colossus(registry: StaticDataRegistry) -> None:
     notes = flow.state()["ability_notes"]
     forge = [n for n in notes if n["component"] == "abilities:star_forge"]
     assert forge and forge[-1]["position"] == flow.home
+    assert forge[-1]["units"] == {"destroyer": 1}  # RULES.md 64.5
     offer = flow.offer("Ember Colossus")
     mech = offer["inputs"][0]["options"][0]["value"]
     flow.accept("Ember Colossus", {"mechs": [mech]})

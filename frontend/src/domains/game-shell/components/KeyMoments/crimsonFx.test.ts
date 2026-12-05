@@ -65,7 +65,7 @@ describe("Crimson Rebellion board effects (RULES.md 62.28)", () => {
     );
     const recipe = HERO_BOARD_FX.crimsonhero;
     expect(recipe.mark).toBe("fragment");
-    const others = Object.entries(HERO_BOARD_FX).filter(([id]) => id !== "crimsonhero" && id !== "redcreusshero");
+    const others = Object.entries(HERO_BOARD_FX).filter(([id]) => id !== "crimsonhero");
     expect(others.some(([, r]) => r.mark === "fragment")).toBe(false);
     const owner = { faction: "crimson", color: null, areas: hero.kind === "hero" ? hero.areas : [] };
     expect(fxTargets(recipe, [tile("101"), tile("102")], owner, null)).toEqual(["102"]);
@@ -93,15 +93,23 @@ describe("Crimson Rebellion board effects (RULES.md 62.28)", () => {
   it("Ahk Ravin's swap, Sundered and the sever token", () => {
     const moments = momentsForEntry(
       entry([
-        fact({ type: "crimson_swap", player_id: "p2", value: "101", detail: "103" }),
-        fact({ type: "sundered", player_id: "p2", position: "tr", delta: 3 }),
+        fact({ type: "crimson_swap", player_id: "p2", value: "101", detail: "103",
+               units: { cruiser: 1, destroyer: 1 } }),
+        fact({ type: "sundered", player_id: "p2", position: "tr", delta: 3,
+               units: { infantry: 2, destroyer: 1 } }),
         fact({ type: "faction_token", player_id: "p2", value: "severed", detail: "space", position: "104" }),
       ]),
       isHero,
     );
     expect(moments).toEqual([
-      crimson({ fx: "mirrorswap", player: "p2", position: "101", to: "103" }),
-      crimson({ fx: "sundered", player: "p2", position: "tr", count: 3 }),
+      crimson({
+        fx: "mirrorswap", player: "p2", position: "101", to: "103",
+        units: { cruiser: 1, destroyer: 1 },
+      }),
+      crimson({
+        fx: "sundered", player: "p2", position: "tr", count: 3,
+        lost: { infantry: 2, destroyer: 1 },
+      }),
       crimson({ fx: "sever", position: "104" }),
     ]);
   });

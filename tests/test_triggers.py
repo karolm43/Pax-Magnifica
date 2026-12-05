@@ -23,7 +23,7 @@ from src.core import (
     turn_flow,
     unit_ops,
 )
-from src.core.game_events import Duration, GameEvent, Moment
+from src.core.game_events import Duration, GameEvent, Moment, event_point
 from src.core.game_state import (
     CombatStep,
     GameState,
@@ -73,6 +73,60 @@ def test_fire_bez_hookow_nic_nie_zmienia() -> None:
     result = triggers.fire(state, GameEvent.TURN, Moment.START, subject="p1")
     assert (result.replaced, result.ran, result.offers) == (False, [], [])
     assert state.model_dump_json() == before
+
+
+# ----------------------------------------------------- widoczna notatka automatu (RULES.md 64.5)
+
+_NOTE = "abilities:stage_test"
+
+
+def _visible_hook(fn: Any, covers: str = _NOTE) -> rules_hooks.Hook:
+    return rules_hooks.Hook(
+        point=event_point(GameEvent.TURN, Moment.START),
+        source=HookSource(rules_hooks.SOURCE_FACTION, "stage_test"),
+        kind=HookKind.TRIGGER,
+        fn=fn,
+        seq=-1,
+        covers=covers,
+    )
+
+
+def test_hook_bez_wlasnej_notatki_dostaje_generyczna() -> None:
+    state = _state()
+
+    def gain(s: GameState, pid: str, _ctx: Mapping[str, Any]) -> None:
+        s.players[pid].trade_goods += 1
+
+    triggers._run_visible(state, "p2", _visible_hook(gain), {})
+    assert [(n["component"], n["player"]) for n in state.ability_notes] == [(_NOTE, "p2")]
+
+
+def test_hook_ze_wlasna_notatka_nie_dostaje_drugiej() -> None:
+    from src.core import ability_notes
+
+    state = _state()
+
+    def richer(s: GameState, pid: str, _ctx: Mapping[str, Any]) -> None:
+        s.players[pid].trade_goods += 1
+        ability_notes.note(s, pid, _NOTE, "the richer detail", position="105", planet="arinam")
+
+    triggers._run_visible(state, "p1", _visible_hook(richer), {})
+    assert len(state.ability_notes) == 1
+    assert state.ability_notes[0]["detail"] == "the richer detail"
+    assert state.ability_notes[0]["planet"] == "arinam"
+
+
+def test_hook_notujacy_inny_komponent_dostaje_generyczna() -> None:
+    from src.core import ability_notes
+
+    state = _state()
+
+    def other(s: GameState, pid: str, _ctx: Mapping[str, Any]) -> None:
+        s.players[pid].trade_goods += 1
+        ability_notes.note(s, pid, "abilities:other", "")
+
+    triggers._run_visible(state, "p1", _visible_hook(other), {})
+    assert [n["component"] for n in state.ability_notes] == ["abilities:other", _NOTE]
 
 
 def test_hook_dziala_tylko_dla_posiadacza_zrodla() -> None:

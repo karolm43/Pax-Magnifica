@@ -227,10 +227,15 @@ def reclamation(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> Non
     value = str(ctx.get("params", {}).get("place") or f"{_STRUCTURES[0]}+{_STRUCTURES[1]}")
     _place_parts(state, player_id, planet, value)
     mecatol = _mecatol(state)
+    placed = {
+        part.partition("<")[0]: 1
+        for part in value.split("+")
+        if part.partition("<")[0] in _STRUCTURES
+    }
     ability_notes.note(
         state, player_id, "abilities:reclamation",
         f"structures placed on {_planet_name(_registry(), planet)}",
-        position=mecatol[0] if mecatol is not None else None,
+        position=mecatol[0] if mecatol is not None else None, planet=planet, units=placed,
     )
 
 

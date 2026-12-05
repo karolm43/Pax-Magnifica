@@ -230,10 +230,11 @@ def exotrireme(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None
         counts[base_type] = counts.get(base_type, 0) + 1
     for base_type, count in counts.items():
         unit_ops.remove_units(state, system, "space", enemy, base_type, count, UnitCause.DESTROYED)
-    # Public note for the faction signature (RULES.md 64.5): the ram happens in this system.
+    # Public note for the faction signature (RULES.md 64.5): the ram happens in this system and
+    # the note names the enemy ships that were destroyed, so the mark draws their real sprites.
     ability_notes.note(
         state, player_id, f"technologies:{EXOTRIREME_TECH}", f"destroyed {len(chosen)} ship(s)",
-        position=str(ctx["position"]),
+        position=str(ctx["position"]), victim=enemy, lost=counts,
     )
     # „destroy THIS unit”: każdy Exotrireme II osobno - kolejna oferta, póki są on i cele; z Yin
     # zdolności końca rundy na zmianę (F_norr, ``triggers.repeat_offer``).

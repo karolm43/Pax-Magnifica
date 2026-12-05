@@ -1689,8 +1689,9 @@ function describeFact(
       return { key, tone: "good", text: <>{<b>{playerName(ctx, fact.player_id)}</b>} won the game</> };
     case "area":
     case "hero_planet":
-      // Miejsce efektu bohatera na planszy (RULES.md 64.4; planeta Devour World - 62.24) — tylko
-      // dla animacji, nie do feedu.
+    case "hero_ship":
+      // Miejsce efektu bohatera na planszy (RULES.md 64.4; planeta Devour World - 62.24; statki
+      // L1Z1X - 64.5) — tylko dla animacji, nie do feedu.
       return null;
     case "carried":
       return {

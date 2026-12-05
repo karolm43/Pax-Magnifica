@@ -911,6 +911,9 @@ def test_a_swap_is_not_a_move(registry: StaticDataRegistry) -> None:
     assert state.systems[FAR].space_units["p2"] == {"fighter": 3}
     assert state.systems[VEFUT].space_units["p2"]["cruiser"] == 1  # nothing rolled, nothing lost
     assert state.table_roll is None
+    # RULES.md 64.5: the board effect names the two ship types that traded places.
+    effect = next(e for e in state.active_effects if e.key == crimson.SWAP_AREAS)
+    assert effect.data["units"] == {"fighter": 1, "cruiser": 1}
 
 
 # ============================================================================= Ahk Siever

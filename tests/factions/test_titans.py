@@ -214,6 +214,8 @@ def test_awaken_zamienia_zeton_na_pds(registry: StaticDataRegistry) -> None:
     _sleeper(state, ARENA, WELLON)
     after = _accept(_activate(state, registry, ARENA), "p1", "Awaken", {f"sleeper:{WELLON}": "pds"})
     assert _units(after, ARENA, WELLON)["pds"] == 1
+    note = [n for n in after.ability_notes if n["component"] == "abilities:awaken"][-1]
+    assert note["units"] == {"pds": 1}  # RULES.md 64.5
     assert faction_tokens.on_planet(after, WELLON, SLEEPER) is None
     assert faction_tokens.supply_left(after, "p1", SLEEPER) == faction_tokens.SUPPLY[SLEEPER]
 
@@ -512,7 +514,14 @@ def test_hecatoncheires_zamiast_pds(registry: StaticDataRegistry) -> None:
     after = _accept(_activate(state, registry, EAST), "p1", "Awaken",
                     {f"sleeper:{ALBION}": "mech", f"sleeper:{STARPOINT}": "pds"})
     assert _units(after, EAST, ALBION) == {"infantry": 2, "mech": 1}
-    assert _units(after, EAST, STARPOINT)["pds"] == 1
+    notes = [n for n in after.ability_notes if n["component"] == "abilities:awaken"]
+    by_planet = {n["planet"]: n["units"] for n in notes}
+    assert by_planet == {ALBION: {"mech": 1, "infantry": 1}, STARPOINT: {"pds": 1}}
+    # RULES.md 64.5: one note per planet, but each names its planet so the feed lines differ.
+    details = {n["planet"]: n["detail"] for n in notes}
+    assert details[ALBION] != details[STARPOINT]
+    assert registry.planets[ALBION].name in details[ALBION]
+    assert registry.planets[STARPOINT].name in details[STARPOINT]
     # Construction: pseudo-struktura „mech” obok PDS.
     assert "mech" in sc_common.placeable_structures(state, "p1")[ELYSIUM]
     work = state.clone()

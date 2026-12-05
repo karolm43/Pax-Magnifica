@@ -7,6 +7,12 @@ import type { ActivityEntry } from "@/api/useBoardEditor";
 import { isCreussWormholeToken } from "@/entities/lookup/wormholeTokens";
 import { signatureRecipe } from "./signatureFx";
 
+/**
+ * The units one signature note says were placed (RULES.md 64.5): base types with counts. `planet`
+ * = the planet of that note, `null` for a note about the whole system (Star Forge, Orbital Drop).
+ */
+export type SignatureUnits = { planet: string | null; units: Record<string, number> };
+
 export type KeyMoment =
   /** Bohater frakcji użyty (purge po rozpatrzeniu — R_leaders). */
   | {
@@ -17,6 +23,12 @@ export type KeyMoment =
       replaced?: ReplacedTile[];
       /** Planety, do których bohater dołączył swoją kartę (Ul the Progenitor -> Elysium). */
       planets?: string[];
+      /** How many units the hero really placed on each of those planets (Yin's infantry,
+       *  Xxcha's PDS/mechs, RULES.md 64.4); absent = an old entry (the board count is used). */
+      heroUnits?: Record<string, number>;
+      /** The ships the hero really moved, base types with counts (L1Z1X's Helmsman, RULES.md
+       *  64.4); absent = an old entry (the board's own ships in the system are drawn). */
+      heroShips?: Record<string, number>;
       /** Gdzie zadziałał (fakty `area`): system, czyje zmiany, rodzaj zmiany. */
       areas?: HeroArea[];
     }
@@ -67,20 +79,15 @@ export type KeyMoment =
     }
   /** Eanautic returns to its home system (RULES.md 62.26). */
   | { kind: "dive"; seq: number; player: string | null; from: string; to: string }
-  /**
-   * Galvanize tokens placed beneath units (Last Bastion, RULES.md 62.27): `player` = the units'
-   * owner, `unit` = unit type, `count` = how many, `position` = system.
-   */
+  /** The Icon: the produced ships (types/counts) rally from `from` to `to` (RULES.md 62.27). */
   | {
-      kind: "galvanize";
+      kind: "icon";
       seq: number;
       player: string | null;
-      position: string;
-      unit: string;
-      count: number;
+      from: string;
+      to: string;
+      units?: Record<string, number> | null;
     }
-  /** The Icon: the produced ships rally from `from` to `to` (RULES.md 62.27). */
-  | { kind: "icon"; seq: number; player: string | null; from: string; to: string }
   /**
    * Crimson Rebellion (RULES.md 62.28): a breach placed / flipped / removed (`side` = the side it
    * shows now, or showed when it was removed), Ahk Ravin's swap (`to` = the second system), units
@@ -95,10 +102,14 @@ export type KeyMoment =
       to: string | null;
       side: "active" | "inactive" | null;
       count: number;
+      /** Sundered: base types with counts of the intruders destroyed (RULES.md 64.5). */
+      lost?: Record<string, number> | null;
+      /** Ahk Ravin's swap: the two ships that traded places. */
+      units?: Record<string, number> | null;
     }
   /**
    * Ral Nel Consortium (RULES.md 62.29): Survival Instinct ships flying in (`from` = the adjacent
-   * system they left), structures landing (Miniaturization / Nano-Link Permit) and Last Dispatch.
+   * system they left) and Last Dispatch.
    */
   | {
       kind: "ralnel";
@@ -125,19 +136,37 @@ export type KeyMoment =
       /** Orchestra only: the faction that flipped (`faction_flipped` detail -> value). */
       from?: string;
       to?: string;
+      /** Seethe: the burnt planet and the units that vanished (RULES.md 62.30/64.5). */
+      planet?: string;
+      units?: Record<string, number>;
     }
   /**
    * Faction signature (RULES.md 64.5): a public `ability_used` note whose component has a
    * recipe in `SIGNATURE_FX`; `positions` = the systems the note named (may be empty, then the
-   * recipe's fallback target decides).
+   * recipe's fallback target decides), `planets` = the planets inside them where the mark belongs
+   * (a note names at most one; a system may gather several - Awaken), `units` = what each note
+   * says was placed (a note without the field keeps the glyph's default specimen), `victim` =
+   * the player the effect took a piece from (Indoctrination, Edict; absent = an old entry),
+   * `lost` = the units it destroyed or captured (Exotrireme II, Devour; absent = an old entry
+   * whose glyph keeps its silhouette).
    */
-  | { kind: "signature"; seq: number; player: string; ability: string; positions: string[] };
+  | {
+      kind: "signature";
+      seq: number;
+      player: string;
+      ability: string;
+      positions: string[];
+      planets: string[];
+      units: SignatureUnits[];
+      victim: string | null;
+      lost: Record<string, number> | null;
+    };
 
 /** Board effects of the Obsidian (`OBSIDIAN_BOARD_FX`). */
 export type ObsidianFx = "orchestra" | "seethe";
 
 /** Board effects of the Ral Nel Consortium (`RALNEL_BOARD_FX`). */
-export type RalNelFx = "survival" | "miniaturize" | "dispatch";
+export type RalNelFx = "survival" | "dispatch";
 
 /** Board effects of the Crimson Rebellion (`CRIMSON_BOARD_FX`). */
 export type CrimsonFx =
@@ -298,11 +327,28 @@ function playerMoments(entry: ActivityEntry, { isHero }: MomentContext): KeyMome
       kind: f.detail as HeroArea["kind"],
     }));
   if (hero?.kind === "hero" && areas.length > 0) hero.areas = areas;
-  // The exact planet a hero acted on (fact `hero_planet` - Devour World, RULES.md 62.24).
-  const heroPlanets = a.facts.filter((f) => f.type === "hero_planet" && f.value).map((f) => f.value ?? "");
+  // The exact planet a hero acted on (fact `hero_planet` - Devour World, RULES.md 62.24). A hero
+  // that places ground forces names each planet again WITH a count (Yin, RULES.md 64.4): the
+  // planet list is de-duplicated and the counts let the mark draw the pieces that really landed.
+  const heroPlanets: string[] = [];
+  const heroUnits: Record<string, number> = {};
+  for (const f of a.facts) {
+    if (f.type !== "hero_planet" || !f.value) continue;
+    if (!heroPlanets.includes(f.value)) heroPlanets.push(f.value);
+    if (f.delta !== null && f.delta !== undefined) heroUnits[f.value] = f.delta;
+  }
   if (hero?.kind === "hero" && heroPlanets.length > 0) {
     hero.planets = [...(hero.planets ?? []), ...heroPlanets];
   }
+  if (hero?.kind === "hero" && Object.keys(heroUnits).length > 0) hero.heroUnits = heroUnits;
+  // The ships a hero really moved (fact `hero_ship` - L1Z1X's Helmsman, RULES.md 64.4), base
+  // types with counts: the mark draws those sprites, not the ones already standing in the system.
+  const heroShips: Record<string, number> = {};
+  for (const f of a.facts) {
+    if (f.type !== "hero_ship" || !f.value) continue;
+    heroShips[f.value] = (heroShips[f.value] ?? 0) + (f.delta ?? 0);
+  }
+  if (hero?.kind === "hero" && Object.keys(heroShips).length > 0) hero.heroShips = heroShips;
   return out;
 }
 
@@ -410,21 +456,15 @@ function deepwroughtMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
   return out;
 }
 
-/** Last Bastion (RULES.md 62.27): an electric charge where units are galvanized; The Icon's rally. */
+/** Last Bastion (RULES.md 62.27): The Icon's rally. */
 function bastionMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
   const out: KeyMoment[] = [];
   for (const f of a.facts) {
-    if (f.type === "galvanized" && f.value && f.position) {
+    if (f.type === "icon_rally" && f.value && f.detail) {
       out.push({
-        kind: "galvanize",
-        seq,
-        player: f.player_id,
-        position: f.position,
-        unit: f.value,
-        count: f.delta ?? 1,
+        kind: "icon", seq, player: f.player_id, from: f.value, to: f.detail,
+        ...(f.units ? { units: f.units } : {}),
       });
-    } else if (f.type === "icon_rally" && f.value && f.detail) {
-      out.push({ kind: "icon", seq, player: f.player_id, from: f.value, to: f.detail });
     }
   }
   return out;
@@ -440,13 +480,42 @@ function signatureMoments(
   { seq, activity: a }: ActivityEntry,
   { isHero }: MomentContext,
 ): KeyMoment[] {
-  const byComponent = new Map<string, { player: string; positions: string[] }>();
+  const byComponent = new Map<
+    string,
+    {
+      player: string;
+      positions: string[];
+      planets: string[];
+      units: SignatureUnits[];
+      victim: string | null;
+      lost: Record<string, number> | null;
+    }
+  >();
   for (const f of a.facts) {
     if (f.type !== "ability_used" || !f.value || !f.player_id) continue;
     if (f.value.startsWith("leaders:") && isHero(f.value.slice("leaders:".length))) continue;
     if (!signatureRecipe(f.value)) continue;
-    const slot = byComponent.get(f.value) ?? { player: f.player_id, positions: [] };
+    const slot = byComponent.get(f.value) ?? {
+      player: f.player_id,
+      positions: [],
+      planets: [],
+      units: [],
+      victim: null,
+      lost: null,
+    };
     if (f.position && !slot.positions.includes(f.position)) slot.positions.push(f.position);
+    if (f.planet && !slot.planets.includes(f.planet)) slot.planets.push(f.planet);
+    // `{}` is a fact too (nothing placed): only a missing field keeps the glyph's default.
+    if (f.units) slot.units.push({ planet: f.planet ?? null, units: f.units });
+    if (f.victim) slot.victim = f.victim;
+    // The units the effect destroyed or captured (Exotrireme II, Devour): one glyph, so the
+    // counts of every note of this component in the entry are summed.
+    if (f.lost) {
+      const lost = slot.lost ?? (slot.lost = {});
+      for (const [baseType, count] of Object.entries(f.lost)) {
+        lost[baseType] = (lost[baseType] ?? 0) + count;
+      }
+    }
     byComponent.set(f.value, slot);
   }
   return [...byComponent].map(([ability, slot]) => ({
@@ -455,6 +524,10 @@ function signatureMoments(
     player: slot.player,
     ability,
     positions: slot.positions,
+    planets: slot.planets,
+    units: slot.units,
+    victim: slot.victim,
+    lost: slot.lost,
   }));
 }
 
@@ -467,13 +540,19 @@ function crimsonMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
     const base = { kind: "crimson" as const, seq, player: f.player_id ?? a.actor_id, to: null, side: null };
     const count = f.delta ?? 1;
     if (f.type === "crimson_swap" && f.value && f.detail) {
-      out.push({ ...base, fx: "mirrorswap", position: f.value, to: f.detail, count: 1 });
+      out.push({
+        ...base, fx: "mirrorswap", position: f.value, to: f.detail, count: 1,
+        ...(f.units ? { units: f.units } : {}),
+      });
       continue;
     }
     const position = f.position;
     if (!position) continue;
     if (f.type === "sundered") {
-      out.push({ ...base, fx: "sundered", position, count });
+      out.push({
+        ...base, fx: "sundered", position, count,
+        ...(f.units ? { lost: f.units } : {}),
+      });
     } else if (swapped) {
       continue;
     } else if (f.type === "breach_placed" || f.type === "breach_removed" || f.type === "breach_flipped") {
@@ -501,8 +580,6 @@ function ralnelMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
     const base = { kind: "ralnel" as const, seq, player: f.player_id ?? a.actor_id };
     if (f.type === "survival_instinct" && f.value) {
       out.push({ ...base, fx: "survival", position: f.value, from: f.detail ?? null, count: f.delta ?? 1 });
-    } else if (f.type === "structures_landed" && f.position) {
-      out.push({ ...base, fx: "miniaturize", position: f.position, from: null, count: f.delta ?? 1 });
     } else if (f.type === "last_dispatch" && f.position) {
       out.push({ ...base, fx: "dispatch", position: f.position, from: null, count: 1 });
     }
@@ -538,7 +615,12 @@ function obsidianMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
   }
   for (const f of fx) {
     if (f.detail === "obsidian_seethe" && f.value) {
-      out.push({ kind: "obsidian", seq, player: f.player_id ?? a.actor_id, fx: "seethe", position: f.value, puppets: [] });
+      out.push({
+        kind: "obsidian", seq, player: f.player_id ?? a.actor_id, fx: "seethe",
+        position: f.value, puppets: [],
+        ...(f.planet ? { planet: f.planet } : {}),
+        ...(f.units ? { units: f.units } : {}),
+      });
     }
   }
   return out;

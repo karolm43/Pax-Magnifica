@@ -480,13 +480,19 @@ def seethe_reveal(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> N
     position = _planet_position(state, planet)
     assert position is not None
     system = state.systems[position]
+    lost: dict[str, int] = {}
     for owner, units in sorted(system.planet_units.get(planet, {}).items()):
         for base_type, n in sorted(units.items()):
             if n > 0:
                 unit_ops.remove_units(state, system, planet, owner, base_type, n,
                                       UnitCause.DESTROYED)
-    active_effects.add_effect(state, SEETHE_EFFECT, Duration.TURN, owner=player_id,
-                              data={"areas": {position: "obsidian_seethe"}, "silent": True})
+                lost[base_type] = lost.get(base_type, 0) + n
+    # Public facts (RULES.md 62.30/64.4): the burnt planet and the units that vanished.
+    active_effects.add_effect(
+        state, SEETHE_EFFECT, Duration.TURN, owner=player_id,
+        data={"areas": {position: "obsidian_seethe"}, "planets": [planet], "units": lost,
+              "silent": True},
+    )
     ability_notes.note(state, player_id, f"abilities:{MARIONETTES}",
                        f"destroys all units on {_planet_name(planet)}")
 
@@ -807,11 +813,14 @@ def neural_parasite_obsidian(state: GameState, player_id: str, ctx: Mapping[str,
     infantry in or adjacent to a system that contains your infantry."""
     value = str(_params(ctx).get("unit") or "")
     owner, _, rest = value.partition("|")
+    system, _, zone = rest.partition("|")
     allowed = [(p, z) for o, p, z in parasite_targets(state, player_id) if o == owner]
     _destroy_infantry(state, owner, rest, allowed)
     ability_notes.note(state, player_id, f"technologies:{PARASITE_O}",
                        f"destroys 1 of {_player_name(state, owner)}'s infantry",
-                       position=rest.partition("|")[0] or None)
+                       position=system or None,
+                       planet=None if zone in ("", _SPACE) else zone,
+                       victim=owner, lost={"infantry": 1})
 
 
 # ===================================================================== Myru Vos (agent)

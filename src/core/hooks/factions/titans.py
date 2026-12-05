@@ -420,7 +420,8 @@ def awaken(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     (``coexistence.void_on_commit``, RULES.md 40.1 I7b)."""
     position = str(ctx["position"])
     params = ctx.get("params", {})
-    placed = 0
+    woken: list[str] = []
+    placed: dict[str, dict[str, int]] = {}
     for planet in awaken_sleepers(state, player_id, position):
         choice = str(params.get(f"{_TOKEN}{planet}") or _AS_PDS)
         if choice == _KEEP:
@@ -429,9 +430,11 @@ def awaken(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
         source = str(raw_source) if raw_source and raw_source != _SUPPLY else None
         if choice == _AS_MECH:
             _place_mech(state, player_id, position, planet, source)
+            placed[planet] = {"mech": 1, "infantry": 1}
         else:
             _place_pds(state, player_id, position, planet, source)
-        placed += 1
+            placed[planet] = {"pds": 1}
+        woken.append(planet)
         faction_tokens.remove(state, position, planet, SLEEPER)
         _settle_planet(state, player_id, position, planet)
         if (
@@ -443,12 +446,14 @@ def awaken(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
                 state, coexistence.UNLESS_COMMIT, Duration.TACTICAL_ACTION, owner=player_id,
                 data={"position": position, "planet": planet},
             )
-    if placed:
-        # Public signature note (RULES.md 64.5): the system the sleepers woke in. The hook is an
-        # accepted offer, so it writes its own note instead of relying on the trigger path.
+    # Public signature note (RULES.md 64.5): the system the sleepers woke in and each planet, so
+    # the animation draws a mark on every planet (one note per planet, one moment). The hook is an
+    # accepted offer, so it writes its own note instead of relying on the trigger path.
+    for planet in woken:
         ability_notes.note(
             state, player_id, "abilities:awaken",
-            f"replaced {placed} sleeper token(s)", position=position,
+            f"replaced 1 sleeper token on {_planet_name(planet)}", position=position,
+            planet=planet, units=placed[planet],
         )
 
 

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Tile } from "@/entities/game/types";
+import { getUnitSprite } from "@/shared/ui/Unit/unitSprites";
 import {
   HERO_BOARD_FX,
   TOKEN_BOARD_FX,
   coversForQueue,
   fxTargets,
   neighborTiles,
+  runSounds,
   useHeroFx,
 } from "./heroBoardFx";
 
@@ -35,6 +37,16 @@ const tiles = [
   tile("102", "28", {}, { arborec: ["gf"] }),
   tile("103", "29", { arborec: ["cv"] }),
 ];
+
+describe("ship shadows", () => {
+  it("every shadow names a ship that has a sprite", () => {
+    const shadows = Object.entries(HERO_BOARD_FX).flatMap(([hero, recipe]) =>
+      (recipe.shadows ?? []).map((unit) => ({ hero, unit })),
+    );
+    expect(shadows.length).toBeGreaterThan(0);
+    expect(shadows.filter(({ unit }) => !getUnitSprite("red", unit))).toEqual([]);
+  });
+});
 
 describe("fxTargets (RULES.md 64.4)", () => {
   it("statki / siły naziemne / Mecatol", () => {
@@ -157,8 +169,24 @@ describe("fxTargets (RULES.md 64.4)", () => {
   });
 
   it("każdy bohater z silnika ma przepis", () => {
-    const engineHeroes = ["arborechero", "argenthero", "bastionhero", "cabalhero", "crimsonhero", "deepwroughthero", "empyreanhero", "firmamenthero", "ghosthero", "hacanhero", "jolnarhero", "keleresheroharka", "keleresherokuuasi", "keleresheroodlynn", "l1z1xhero", "letnevhero", "mahacthero", "mentakhero", "muaathero", "naaluhero", "naazhero", "nekrohero", "nomadhero", "obsidianhero", "ralnelhero", "redcreusshero", "saarhero", "sardakkhero", "solhero", "titanshero", "winnuhero", "xxchahero-te", "yinhero", "yssarilhero"];
+    const engineHeroes = ["arborechero", "argenthero", "bastionhero", "cabalhero", "crimsonhero", "deepwroughthero", "empyreanhero", "firmamenthero", "ghosthero", "hacanhero", "jolnarhero", "keleresheroharka", "keleresherokuuasi", "keleresheroodlynn", "l1z1xhero", "letnevhero", "mahacthero", "mentakhero", "muaathero", "naaluhero", "naazhero", "nekrohero", "nomadhero", "obsidianhero", "ralnelhero", "saarhero", "sardakkhero", "solhero", "titanshero", "winnuhero", "xxchahero-te", "yinhero", "yssarilhero"];
     expect(Object.keys(HERO_BOARD_FX).sort()).toEqual(engineHeroes);
+  });
+
+  it("the Yin hero is calm: one landing for each pod, one soft opening, a light dim, no flash", () => {
+    const recipe = HERO_BOARD_FX.yinhero;
+    const sounds = (run: Partial<Parameters<typeof runSounds>[0]>) =>
+      runSounds({ recipe, ...run }).map((s) => s.name);
+    expect(sounds({ heroUnits: { mr: 1 } })).toEqual(["podLand", "mechPowerDown"]);
+    expect(sounds({ heroUnits: { arinam: 1, mr: 2 } })).toEqual(["podLand", "podLand", "podLand", "mechPowerDown"]);
+    // An old entry without the numbers: one pod for each system it names.
+    const areas = [{ position: "000", self: true, kind: "gain" as const }];
+    expect(sounds({ areas })).toEqual(["podLand", "mechPowerDown"]);
+    expect(recipe.ms).toBeLessThanOrEqual(3000);
+    expect(recipe.dim).toBeLessThanOrEqual(0.25);
+    expect(recipe.flashAt ?? recipe.quake ?? recipe.sweep).toBeUndefined();
+    // Every other recipe keeps all its sounds.
+    expect(runSounds({ recipe: HERO_BOARD_FX.saarhero })).toEqual(HERO_BOARD_FX.saarhero.sounds);
   });
 
   it("only a hero whose effect is the production it opens plays after it (Letani Miasmiala)", () => {

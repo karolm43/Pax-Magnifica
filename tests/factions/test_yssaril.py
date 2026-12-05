@@ -357,6 +357,7 @@ def test_mageon_implants_patrzy_i_bierze(registry: StaticDataRegistry) -> None:
     # RULES.md 64.5: the note names the victim's home, never the card.
     assert work.ability_notes[-1]["component"] == "technologies:mi"
     assert work.ability_notes[-1]["position"] == RIVAL
+    assert work.ability_notes[-1]["victim"] == "p2"
     assert yssaril.MAGEON in work.players["p1"].exhausted_technologies
     offer = _offers(work, "p1", "Mageon")[0]
     assert offer.mandatory

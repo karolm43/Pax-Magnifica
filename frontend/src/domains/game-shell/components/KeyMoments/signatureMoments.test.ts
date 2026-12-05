@@ -18,6 +18,8 @@ const fact = (f: Partial<ActivityFact> & { type: string }): ActivityFact => ({
   value: null,
   delta: null,
   detail: null,
+  position: null,
+  planet: null,
   ...f,
 });
 
@@ -43,8 +45,15 @@ function entry(
   };
 }
 
-const note = (value: string, player: string | null = "p1", position: string | null = null) =>
-  fact({ type: "ability_used", value, player_id: player, position });
+const note = (
+  value: string,
+  player: string | null = "p1",
+  position: string | null = null,
+  planet: string | null = null,
+  units: Record<string, number> | null = null,
+  victim: string | null = null,
+  lost: Record<string, number> | null = null,
+) => fact({ type: "ability_used", value, player_id: player, position, planet, units, victim, lost });
 
 const isHero = (id: string) => id === "letnevhero";
 
@@ -65,27 +74,53 @@ describe("signature moments (RULES.md 64.5)", () => {
         player: "p1",
         ability: "abilities:star_forge",
         positions: ["105"],
+        planets: [],
+        units: [],
+        victim: null,
+        lost: null,
       },
     ]);
   });
 
-  it("several notes of one component collapse into one moment with every system", () => {
+  it("the note's planet rides along - the mark goes on the planet, not the tile centre", () => {
+    const moments = momentsForEntry(
+      entry([note("abilities:star_forge", "p1", "105", "arinam")]),
+      isHero,
+    );
+    expect(moments[0]).toMatchObject({ kind: "signature", positions: ["105"], planets: ["arinam"] });
+  });
+
+  it("several notes of one component collapse into one moment with every system and planet", () => {
     const moments = momentsForEntry(
       entry([
-        note("abilities:star_forge", "p1", "105"),
-        note("abilities:star_forge", "p1", "106"),
-        note("abilities:star_forge", "p1", "105"),
+        note("abilities:star_forge", "p1", "105", "arinam"),
+        note("abilities:star_forge", "p1", "106", "meer"),
+        note("abilities:star_forge", "p1", "105", "arinam"),
       ]),
       isHero,
     );
     expect(moments).toHaveLength(1);
-    expect(moments[0]).toMatchObject({ kind: "signature", positions: ["105", "106"] });
+    expect(moments[0]).toMatchObject({
+      kind: "signature",
+      positions: ["105", "106"],
+      planets: ["arinam", "meer"],
+    });
   });
 
   it("a note without a system still animates - the recipe then picks its own target", () => {
     const moments = momentsForEntry(entry([note("abilities:star_forge")]), isHero);
     expect(moments).toEqual([
-      { kind: "signature", seq: 11, player: "p1", ability: "abilities:star_forge", positions: [] },
+      {
+        kind: "signature",
+        seq: 11,
+        player: "p1",
+        ability: "abilities:star_forge",
+        positions: [],
+        planets: [],
+        units: [],
+        victim: null,
+        lost: null,
+      },
     ]);
   });
 
@@ -102,6 +137,84 @@ describe("signature moments (RULES.md 64.5)", () => {
     expect(
       momentsForEntry(entry([note("abilities:star_forge", "p1", "105")], "godmode"), isHero),
     ).toEqual([]);
+  });
+
+  it("each note carries the units it placed, per planet; {} says nothing was placed", () => {
+    registry.recipes["abilities:awaken"] = {
+      tier: "B",
+      recipe: { target: "units", mark: "sleeper", ms: 900 },
+    };
+    const moments = momentsForEntry(
+      entry([
+        note("abilities:awaken", "p1", "105", "arinam", { pds: 1 }),
+        note("abilities:awaken", "p1", "105", "meer", { mech: 1, infantry: 1 }),
+        note("abilities:star_forge", "p1", "105", null, {}),
+        note("abilities:star_forge", "p1", "105"), // an old entry: no field
+      ]),
+      isHero,
+    );
+    expect(moments[0]).toMatchObject({
+      ability: "abilities:awaken",
+      planets: ["arinam", "meer"],
+      units: [
+        { planet: "arinam", units: { pds: 1 } },
+        { planet: "meer", units: { mech: 1, infantry: 1 } },
+      ],
+    });
+    // `{}` is kept as a fact; a missing field adds no entry (the glyph keeps its default).
+    expect(moments[1]).toMatchObject({
+      ability: "abilities:star_forge",
+      units: [{ planet: null, units: {} }],
+    });
+  });
+
+  it("the note's victim rides along - the mark shows whose piece it took, not a guess", () => {
+    registry.recipes["abilities:indoctrination"] = {
+      tier: "A",
+      recipe: { battle: { anchor: "foe" }, mark: "indoctrinate", ms: 2800 },
+    };
+    const moments = momentsForEntry(
+      entry([note("abilities:indoctrination", "p1", "105", "meer", { infantry: 1 }, "p2")]),
+      isHero,
+    );
+    expect(moments[0]).toMatchObject({
+      kind: "signature",
+      ability: "abilities:indoctrination",
+      victim: "p2",
+      units: [{ planet: "meer", units: { infantry: 1 } }],
+    });
+    // An old entry without the field keeps a null victim (the mark keeps its own guess).
+    const old = momentsForEntry(
+      entry([note("abilities:indoctrination", "p1", "105", "meer")]),
+      isHero,
+    );
+    expect(old[0]).toMatchObject({ victim: null });
+  });
+
+  it("the units the signature destroyed ride along, summed; an old entry keeps null", () => {
+    registry.recipes["technologies:exo2"] = {
+      tier: "A",
+      recipe: { battle: { anchor: "foe" }, mark: "exotrireme", ms: 2800 },
+    };
+    const moments = momentsForEntry(
+      entry([
+        note("technologies:exo2", "p1", "105", null, null, "p2", { cruiser: 1 }),
+        note("technologies:exo2", "p1", "105", null, null, "p2", { destroyer: 1 }),
+      ]),
+      isHero,
+    );
+    expect(moments[0]).toMatchObject({
+      kind: "signature",
+      ability: "technologies:exo2",
+      victim: "p2",
+      lost: { cruiser: 1, destroyer: 1 },
+    });
+    // An old entry without the field keeps null (the glyph keeps its silhouette).
+    const old = momentsForEntry(
+      entry([note("technologies:exo2", "p1", "105")]),
+      isHero,
+    );
+    expect(old[0]).toMatchObject({ lost: null });
   });
 
   it("other moments of the same entry keep their order around the signature", () => {

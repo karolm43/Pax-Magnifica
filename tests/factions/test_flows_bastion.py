@@ -60,6 +60,7 @@ def test_liberate_readies_the_conquered_planet(registry: StaticDataRegistry) -> 
     # RULES.md 64.5: the note names the system, so the signature can find its tile.
     notes = [n for n in flow.state()["ability_notes"] if n["component"] == "abilities:liberate"]
     assert notes and notes[-1]["position"] == flow.home
+    assert notes[-1]["units"] == {}  # readied only, nothing placed (RULES.md 64.5)
 
 
 @covers("abilities:phoenixstandard")

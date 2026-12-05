@@ -36,6 +36,7 @@ def test_orbital_drop_i_mech_deploy(registry: StaticDataRegistry) -> None:
     notes = flow.state()["ability_notes"]
     drop = [n for n in notes if n["component"] == "abilities:orbital_drop"]
     assert drop and drop[-1]["position"] == flow.home
+    assert drop[-1]["units"] == {"infantry": 2}  # RULES.md 64.5
     assert flow.has_offer("Thunderbolt")  # DEPLOY mecha sam wyskakuje po Orbital Drop
     flow.accept("Thunderbolt", {"planets": [], "trade_goods": 3})
     units = flow.state()["systems"][flow.home]["planet_units"][planet][flow.me]

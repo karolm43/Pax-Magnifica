@@ -2,6 +2,8 @@ import { useEffect, useRef, type CSSProperties, type RefObject } from "react";
 import { useParams } from "react-router-dom";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
+import { usePlayerData } from "@/api/usePlayerData";
+import type { PlayerDataResponse } from "@/entities/data/types";
 import type { Tile } from "@/entities/game/types";
 import { HEX_PATH, TILE_HEIGHT, TILE_WIDTH } from "@/entities/geometry/tilePositioning";
 import { resolvePrimaryRgb } from "@/entities/lookup/colors";
@@ -11,10 +13,11 @@ import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 import {
   fxTargets,
   neighborTiles,
+  runSounds,
   useHeroFx,
   type HeroFxRecipe,
 } from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
-import { Mark, MarkDefs } from "./HeroFxMarks";
+import { MarkDefs, TileMarks, flashPoint, heroPods } from "./HeroFxMarks";
 import { StellarConverterDefs, StellarConverterMark } from "./StellarConverterMark";
 import { CreussFxDefs, SingularityRiftMark, WormholePortalMark } from "./CreussFxMarks";
 import { EmpyreanFxDefs, VoidEyeMark, VoidTetherMark } from "./EmpyreanFxMarks";
@@ -24,7 +27,7 @@ import { BenedictionMark, MahactFxDefs } from "./MahactFxMarks";
 import { DevourMark, NekroFxDefs } from "./NekroFxMarks";
 import { ArchonMark, CovenantMark, KeleresFxDefs, OverwingMark } from "./KeleresFxMarks";
 import { DeepwroughtFxDefs, DiveMark, TideMark, WaveCollapseMark } from "./DeepwroughtFxMarks";
-import { ApolloMark, BastionFxDefs, GalvanizeMark, IconMark } from "./BastionFxMarks";
+import { ApolloMark, BastionFxDefs, IconMark } from "./BastionFxMarks";
 import {
   BreachMark,
   CrimsonFxDefs,
@@ -34,7 +37,7 @@ import {
   SunderedMark,
   type BreachStage,
 } from "./CrimsonFxMarks";
-import { DispatchMark, MiniaturizeMark, RalNelFxDefs, SignalMark, SurvivalMark } from "./RalNelFxMarks";
+import { DispatchMark, RalNelFxDefs, SignalMark, SurvivalMark } from "./RalNelFxMarks";
 import { CoilMark, EternityMark, FirmamentFxDefs, OrchestraMark, SeetheMark } from "./FirmamentFxMarks";
 import classes from "./HeroBoardFxLayer.module.css";
 
@@ -65,8 +68,17 @@ function useQuake(
   }, [ref, quake, runId]);
 }
 
+/** Who plays in which colour (a signature may show a rival's unit). */
+const playersOf = (document: PlayerDataResponse) => document.playerData;
+
 /** Stałe pseudolosowe (bez `Math.random` w renderze — ten sam wygląd u wszystkich). */
 const seq = (n: number, f: (i: number) => object) => Array.from({ length: n }, (_, i) => f(i));
+
+/**
+ * Radius of the board flash (px, the map layer's own coordinates). It lights the place where
+ * the effect happens and has faded to nothing well inside its own edge - no veil over the board.
+ */
+const FLASH_RADIUS = 520;
 /** Wyrzuty plazmy po wybuchu: kąt, zasięg (px), promień, opóźnienie. */
 const EJECTA = seq(40, (i) => ({
   angle: i * 9 + ((i * 37) % 13) - 6,
@@ -259,13 +271,14 @@ export function HeroBoardFxLayer({
   const unveilPlanet = useHeroFx((s) => s.unveilPlanet);
   const params = useParams<{ mapid: string }>();
   const { data: gameState } = useGameState(params.mapid ?? DEFAULT_GAME_ID);
+  const { data: players } = usePlayerData(params.mapid ?? DEFAULT_GAME_ID, { select: playersOf });
 
   // Dźwięki przepisu i odsłonięcie wymienionego kafla (pod błyskiem) — raz na uruchomienie.
   useEffect(() => {
     if (!run) return;
     const timers: number[] = [];
     if (run.recipe.sounds?.length) preloadBattleSounds();
-    for (const s of run.recipe.sounds ?? []) {
+    for (const s of runSounds(run)) {
       const { at, name, ...opts } = s;
       timers.push(window.setTimeout(() => playBattleSound(name, opts), at));
     }
@@ -293,6 +306,13 @@ export function HeroBoardFxLayer({
   const targets = fxTargets(recipe, tiles, run, gameState?.activeSystem ?? null)
     .map((p) => byPosition.get(p))
     .filter((t): t is Tile => !!t);
+  const pods = recipe.mark === "drop" ? heroPods(targets, run) : undefined;
+  // The flash spreads from the effect's first target - its planet when the run names one, else
+  // the system centre (RULES.md 64.5), never from the middle of the whole map.
+  const flashTile = targets[0];
+  const flashAt = flashTile
+    ? flashPoint(flashTile, run.planets)
+    : { x: contentSize.width / 2, y: contentSize.height / 2 };
   // Multiverse Shift: systems whose frontier token the eye explores (area "explore").
   const explored = new Set(
     (run.areas ?? []).filter((a) => a.kind === "explore").map((a) => a.position),
@@ -347,7 +367,15 @@ export function HeroBoardFxLayer({
       {recipe.flashAt !== undefined && (
         <div
           className={classes.flash}
-          style={{ "--flash-at": `${recipe.flashAt}ms` } as CSSProperties}
+          style={
+            {
+              left: flashAt.x - FLASH_RADIUS,
+              top: flashAt.y - FLASH_RADIUS,
+              width: FLASH_RADIUS * 2,
+              height: FLASH_RADIUS * 2,
+              "--flash-at": `${recipe.flashAt}ms`,
+            } as CSSProperties
+          }
         />
       )}
       {recipe.sweep && <div className={classes.sweep} data-sweep={recipe.sweep} />}
@@ -381,7 +409,7 @@ export function HeroBoardFxLayer({
           <KeleresFxDefs />
         ) : recipe.mark === "wavefunction" || recipe.mark === "tide" || recipe.mark === "dive" ? (
           <DeepwroughtFxDefs />
-        ) : recipe.mark === "apollo" || recipe.mark === "galvanize" || recipe.mark === "icon" ? (
+        ) : recipe.mark === "apollo" || recipe.mark === "icon" ? (
           <BastionFxDefs />
         ) : recipe.mark === "fragment" ||
           recipe.mark === "breach" ||
@@ -391,7 +419,6 @@ export function HeroBoardFxLayer({
           <CrimsonFxDefs />
         ) : recipe.mark === "signal" ||
           recipe.mark === "survival" ||
-          recipe.mark === "miniaturize" ||
           recipe.mark === "dispatch" ? (
           <RalNelFxDefs />
         ) : recipe.mark === "coil" ||
@@ -441,11 +468,9 @@ export function HeroBoardFxLayer({
           ) : recipe.mark === "coil" ? (
             <CoilMark key={tile.position} tile={tile} index={index} />
           ) : recipe.mark === "eternity" ? (
-            <EternityMark key={tile.position} tile={tile} index={index} />
+            <EternityMark key={tile.position} tile={tile} index={index} owner={run} />
           ) : recipe.mark === "seethe" ? (
             <SeetheMark key={tile.position} tile={tile} />
-          ) : recipe.mark === "miniaturize" ? (
-            <MiniaturizeMark key={tile.position} tile={tile} />
           ) : recipe.mark === "dispatch" ? (
             <DispatchMark key={tile.position} tile={tile} />
           ) : recipe.mark === "fragment" ? (
@@ -463,8 +488,6 @@ export function HeroBoardFxLayer({
             <SeverMark key={tile.position} tile={tile} />
           ) : recipe.mark === "apollo" ? (
             <ApolloMark key={tile.position} tile={tile} />
-          ) : recipe.mark === "galvanize" ? (
-            <GalvanizeMark key={tile.position} tile={tile} />
           ) : recipe.mark === "wavefunction" ? (
             <WaveCollapseMark key={tile.position} tile={tile} index={index} />
           ) : recipe.mark === "tide" ? (
@@ -505,12 +528,19 @@ export function HeroBoardFxLayer({
               ownerKeys={[run.faction, run.color].filter((k): k is string => !!k)}
             />
           ) : (
-            <Mark
+            <TileMarks
               key={tile.position}
               mark={recipe.mark}
               tile={tile}
               index={index}
+              planets={run.planets}
+              units={run.units}
+              victim={run.victim}
+              pods={pods}
+              heroShips={run.heroShips}
               neighbors={recipe.mark === "maw" ? neighborTiles(tiles, tile) : undefined}
+              owner={run}
+              players={players}
             />
           ),
         )}

@@ -81,6 +81,7 @@ def test_indoctrination_zastepuje_piechote(registry: StaticDataRegistry) -> None
     # RULES.md 64.5: the note names the system, so the signature can find its tile.
     notes = [n for n in state["ability_notes"] if n["component"] == "abilities:indoctrination"]
     assert notes and notes[-1]["position"] == position
+    assert notes[-1]["units"] == {"mech": 1}  # RULES.md 64.5
     here = state["systems"][position]["planet_units"][target]
     assert here[flow.other] == {"infantry": 1}
     assert here[flow.me].get("mech") == 1

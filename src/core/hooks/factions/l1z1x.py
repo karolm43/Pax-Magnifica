@@ -204,8 +204,11 @@ def assimilate(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None
                 unit_ops.place_units(state, system, planet, player_id, bt, take,
                                      UnitCause.PLACED)
                 replaced += take
+    previous = ctx.get("previous")
     ability_notes.note(state, player_id, f"abilities:{ASSIMILATE}",
-                       f"replaced {replaced} structure(s)")
+                       f"replaced {replaced} structure(s)", position=system.position,
+                       planet=planet,
+                       victim=str(previous) if previous in state.players else None)
 
 
 # ----------------------------------------------------------------------------------- Harrow
@@ -276,7 +279,8 @@ def harrow(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
         if state.systems[combat.position].planet_units.get(planet, {}).get(victim, {}).get(bt)
     ]
     battle.add_round_end_hits(state, victim, hits, only=ground, label="Harrow", bombardment=True)
-    ability_notes.note(state, player_id, f"abilities:{HARROW}", f"{hits} hit(s)")
+    ability_notes.note(state, player_id, f"abilities:{HARROW}", f"{hits} hit(s)",
+                       position=combat.position, planet=combat.planet, victim=victim)
 
 
 # ---------------------------------------------------------------- Inheritance Systems (tech)
@@ -525,8 +529,22 @@ def dark_space_navigation(
         raise ValueError("Choose a system that does not contain other players' ships.")
     if any(bt not in (*_HERO_SHIPS, *_HERO_CARGO) for by in moves[dest].values() for bt in by):
         raise ValueError("Only your flagship, dreadnoughts and the units they transport move.")
+    # Public facts of the hero entry (RULES.md 64.4): the ships that really ARRIVED, flagship first
+    # (a gravity-rift loss never arrived), the same before/after diff as Helix. The mark draws those
+    # sprites, never the ones already standing in the chosen system.
+    before = dict(state.systems[dest].space_units.get(player_id, {}))
     direct_move.apply_moves(state, registry, player_id, moves, fighters_free=False,
                             carriers=_HERO_SHIPS)
+    now = state.systems[dest].space_units.get(player_id, {})
+    ships = {
+        bt: now.get(bt, 0) - before.get(bt, 0) for bt in _HERO_SHIPS
+        if now.get(bt, 0) > before.get(bt, 0)
+    }
+    if ships:
+        active_effects.add_effect(
+            state, f"leaders:{HERO}:warp", Duration.TURN, owner=player_id,
+            data={"hero_ships": ships, "silent": True},
+        )
 
 
 # ---------------------------------------------------------- Cybernetic Enhancements (notka)

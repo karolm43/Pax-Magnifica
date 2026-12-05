@@ -1,7 +1,6 @@
 /* The Ral Nel Consortium board effects (RULES.md 62.29). `--tone` / `--fx-ms` come from the hero
    layer; per-element delays in `--i` / `--lag`. Timings match the recipes in `heroBoardFx.ts`:
-   Signal Intrusion 5.6 s (flash 3 s), Survival Instinct 3 s, Miniaturization 2.6 s, Last Dispatch
-   2.6 s (shot at 1.1 s). */
+   Signal Intrusion 5.6 s (flash 3 s), Survival Instinct 3 s, Last Dispatch 2.6 s (shot at 1.1 s). */
 
 /* -------------------------------------------------------- Signal Intrusion */
 
@@ -172,63 +171,6 @@
   stroke-width: 4;
   opacity: 0;
   animation: ping 800ms ease-out 2200ms both;
-}
-
-/* ---------------------------------------------------------- Miniaturization */
-
-.gridDot {
-  fill: rgb(var(--tone));
-  opacity: 0;
-  animation: gridDot 1200ms ease-in var(--lag) both;
-}
-
-@keyframes gridDot {
-  0% { opacity: 0; translate: 0 0; }
-  20% { opacity: 1; }
-  100% { opacity: 0; translate: var(--x) var(--y); scale: 0.3; }
-}
-
-.print {
-  opacity: 0;
-  clip-path: inset(100% 0 0 0);
-  animation: print 1100ms steps(6, end) 600ms both;
-}
-
-@keyframes print {
-  0% { opacity: 1; clip-path: inset(100% 0 0 0); }
-  100% { opacity: 1; clip-path: inset(0 0 0 0); }
-}
-
-.tower {
-  fill: rgb(var(--tone) / 0.55);
-  stroke: rgb(235 255 248);
-  stroke-width: 2;
-}
-
-.dish {
-  fill: none;
-  stroke: rgb(235 255 248);
-  stroke-width: 3;
-}
-
-.scan {
-  stroke: rgb(235 255 248);
-  stroke-width: 2;
-  opacity: 0;
-  animation: scan 1100ms linear 600ms both;
-}
-
-@keyframes scan {
-  0% { opacity: 1; translate: 0 28px; }
-  100% { opacity: 0.4; translate: 0 -34px; }
-}
-
-.settle {
-  fill: none;
-  stroke: rgb(var(--tone));
-  stroke-width: 4;
-  opacity: 0;
-  animation: ping 800ms ease-out 1500ms both;
 }
 
 /* ------------------------------------------------------------ Last Dispatch */

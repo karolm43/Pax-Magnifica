@@ -113,16 +113,18 @@ def destroy_intruders(state: GameState, system: SystemState, owner: str) -> int:
     ):
         return 0
     destroyed = 0
+    lost: dict[str, int] = {}
     for zone in ["space", *sorted(system.planet_units)]:
         for base_type, count in sorted(_bucket(system, zone, owner).items()):
             if count > 0:
                 remove_units(state, system, zone, owner, base_type, count, UnitCause.DESTROYED)
                 destroyed += count
+                lost[base_type] = lost.get(base_type, 0) + count
     if destroyed:  # Activity fact "sundered" (``core/activity``)
         active_effects.add_effect(
             state, INTRUDERS_DESTROYED, Duration.TURN,
             data={"position": system.position, "victim": owner, "count": destroyed,
-                  "silent": True},
+                  "units": lost, "silent": True},
         )
     return destroyed
 

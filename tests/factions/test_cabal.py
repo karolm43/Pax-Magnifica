@@ -220,6 +220,8 @@ def test_devour_przechwytuje_przeciwnika_w_walce() -> None:
     assert state.players["p1"].captured_units == {"p2": {"destroyer": 1}}
     assert state.ability_notes[-1]["component"] == "abilities:devour"
     assert state.ability_notes[-1]["position"] == ARENA  # RULES.md 64.5
+    assert state.ability_notes[-1]["lost"] == {"destroyer": 1}
+    assert state.ability_notes[-1]["victim"] == "p2"
     state.active_combat = None
     _destroy(state, ARENA, "space", "p2", "destroyer")  # poza walką - nie
     assert state.players["p1"].captured_units == {"p2": {"destroyer": 1}}
@@ -542,6 +544,11 @@ def test_vortex_przechwytuje_z_rezerwy(registry: StaticDataRegistry) -> None:
     assert state.players["p1"].captured_units == {"p2": {"destroyer": 1}}
     assert state.systems[ARENA].space_units["p2"] == {"destroyer": 1}  # z rezerwy, nie z planszy
     assert "vtx" in state.players["p1"].exhausted_technologies
+    # RULES.md 64.5: the note names the system, the type captured and its owner.
+    note = state.ability_notes[-1]
+    assert note["component"] == "technologies:vtx"
+    assert note["position"] == ARENA
+    assert note["lost"] == {"destroyer": 1} and note["victim"] == "p2"
     with pytest.raises(ValueError, match="exhausted"):
         cabal.vortex(state, registry, "p1", {"unit": values[0]})
 

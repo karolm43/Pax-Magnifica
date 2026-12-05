@@ -3,9 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Tile } from "@/entities/game/types";
 import {
   DispatchMark,
-  GRID,
   LOCK_SHARDS,
-  MiniaturizeMark,
   PACKETS,
   SLICES,
   SignalMark,
@@ -46,13 +44,7 @@ describe("Ral Nel board marks (RULES.md 62.29)", () => {
     expect(container.querySelectorAll("[data-survival] > g[style]")).toHaveLength(2);
   });
 
-  it("Miniaturization prints a structure from a nano-grid; Last Dispatch fires a lance", () => {
-    const mini = render(
-      <svg>
-        <MiniaturizeMark tile={tile("102", 100)} />
-      </svg>,
-    );
-    expect(mini.container.querySelectorAll("circle")).toHaveLength(GRID.length + 1);
+  it("Last Dispatch fires a lance", () => {
     const shot = render(
       <svg>
         <DispatchMark tile={tile("104", 100)} />

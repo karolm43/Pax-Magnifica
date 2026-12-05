@@ -231,7 +231,7 @@ def indoctrination(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
     ability_notes.note(
         state, player_id, f"abilities:{INDOCTRINATION}",
         "replaced 1 infantry with a mech" if unit == "mech" else "replaced 1 infantry",
-        position=combat.position,
+        position=combat.position, planet=combat.planet, units={unit: 1}, victim=victim,
     )
     faction_components.ability_used(state, player_id, INDOCTRINATION, victim)
 
@@ -365,7 +365,13 @@ def devotion(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     battle.add_round_end_hits(
         state, victim, 1, only=[target], damaged=hurt, chooser=player_id, label="Devotion"
     )
-    ability_notes.note(state, player_id, f"abilities:{DEVOTION}", "1 hit")
+    # Public facts for the battle animation (RULES.md 64.5): the system, the sacrificed own
+    # cruiser/destroyer and the rival it hits. The target ship is not named - the hit may be
+    # cancelled by SUSTAIN DAMAGE, so claiming a destroyed ship would be false.
+    ability_notes.note(
+        state, player_id, f"abilities:{DEVOTION}", "1 hit",
+        position=combat.position, units={ship: 1}, victim=victim,
+    )
     faction_components.ability_used(state, player_id, DEVOTION, victim)
 
 
@@ -778,6 +784,19 @@ def quantum_dissemination(
                 state, board_graph.ensure_system(state, position), planet, player_id, "infantry",
                 by_type["infantry"],
             )
+    # Public facts of the hero entry (RULES.md 64.4): the planets and how many infantry really
+    # landed there - the board effect draws exactly those sprites, not what already stood there.
+    active_effects.add_effect(
+        state, f"leaders:{HERO}:drop", Duration.TURN, owner=player_id,
+        data={
+            "hero_units": {
+                planet: by_type["infantry"]
+                for by_planet in commits.values()
+                for planet, by_type in by_planet.items()
+            },
+            "silent": True,
+        },
+    )
     invasion.start_component_invasion(state, player_id, f"leaders:{HERO}", commits)
 
 
@@ -805,6 +824,8 @@ def van_hauge(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     # The Yin's effect destroys the ships (C_objectives turn-their-fleets-to-dust-omega 2.1): the
     # Yin is credited for other players' ships, never for its own.
     previous, state.destroyed_by = state.destroyed_by, player_id
+    lost: dict[str, int] = {}
+    owners: set[str] = set()
     try:
         for owner in list(system.space_units):
             for base_type, count in list(system.space_units.get(owner, {}).items()):
@@ -812,8 +833,17 @@ def van_hauge(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
                     unit_ops.remove_units(
                         state, system, _SPACE, owner, base_type, count, UnitCause.DESTROYED
                     )
+                    lost[base_type] = lost.get(base_type, 0) + count
+                    owners.add(owner)
     finally:
         state.destroyed_by = previous
+    # Public facts for the battle animation (RULES.md 64.5): the system and every ship that went
+    # with the flagship (several owners: no single victim colour).
+    only = next(iter(owners)) if len(owners) == 1 else None
+    ability_notes.note(
+        state, player_id, f"units:{FLAGSHIP}", "destroys all ships", position=system.position,
+        victim=only if only in state.players else None, lost=lost,
+    )
 
 
 # ------------------------------------------------------------------ Yin Ascendant (przełom)

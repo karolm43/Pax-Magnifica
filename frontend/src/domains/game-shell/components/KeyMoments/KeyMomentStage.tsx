@@ -27,13 +27,13 @@ import {
   type KeyMoment,
   type ObsidianFx,
   type RalNelFx,
+  type SignatureUnits,
 } from "./keyMoments";
 import {
   CRIMSON_BOARD_FX,
   HERO_BOARD_FX,
   RELIC_BOARD_FX,
   DIVE_BOARD_FX,
-  GALVANIZE_BOARD_FX,
   ICON_BOARD_FX,
   OBSIDIAN_BOARD_FX,
   RALNEL_BOARD_FX,
@@ -45,11 +45,15 @@ import {
   veiledPlanetsForQueue,
 } from "./heroBoardFx";
 import { getPlanetData } from "@/entities/lookup/planets";
-import { signatureRecipe, isBattleRecipe, type SignatureFx } from "./signatureFx";
+import {
+  signatureRecipe,
+  surfaceRecipe,
+  isBattleRecipe,
+  type SignatureFx,
+} from "./signatureFx";
 import type { HeroFxRecipe } from "./heroBoardFx";
 import type { BattleFxRecipe } from "@/domains/battle/battleSignatureStore";
 import { useBattleSignatureFx } from "@/domains/battle/battleSignatureStore";
-import { resolveUnitName } from "../GameEventPanel/eventFormatting";
 import { getRelicData } from "@/entities/lookup/relics";
 import {
   isCreussWormholeToken,
@@ -69,10 +73,9 @@ const DURATION: Record<KeyMoment["kind"], number> = {
   tether: 0, // Empyrean Void Tether: board effect only
   tide: 0, // Deepwrought Oceanbound: board effect only
   dive: 0, // Eanautic: board effect only
-  galvanize: 0, // Last Bastion Galvanize: board effect only
   icon: 0, // The Icon: board effect only
   crimson: 0, // Crimson Rebellion (breaches, swap, Sundered, Sever): board effect only
-  ralnel: 0, // Ral Nel (Survival Instinct, Miniaturization, Last Dispatch): board effect only
+  ralnel: 0, // Ral Nel (Survival Instinct, Last Dispatch): board effect only
   obsidian: 0, // Seethe is board-only; The Blade's Orchestra sets its own length in `durationOf`
   signature: 0, // Faction signature (RULES.md 64.5): board effect only, no scene
 };
@@ -121,6 +124,19 @@ function microRecipe<T extends HeroFxRecipe | BattleFxRecipe>(recipe: T): T {
 }
 
 const isHero = (id: string) => getLeaderById(id)?.type === "hero";
+
+/** Everything every note of one signature says was placed, summed by base type (a battle mark
+ *  shows one unit; Indoctrination's note carries one). */
+function mergedUnits(units: SignatureUnits[] | undefined): Record<string, number> | null {
+  if (!units?.length) return null;
+  const total: Record<string, number> = {};
+  for (const entry of units) {
+    for (const [baseType, count] of Object.entries(entry.units)) {
+      total[baseType] = (total[baseType] ?? 0) + count;
+    }
+  }
+  return total;
+}
 
 function diceBusyUntil(): number {
   const roll = useDiceStage.getState().roll;
@@ -458,16 +474,14 @@ function TetherCaption({ moment, player }: { moment: Extract<KeyMoment, { kind: 
   );
 }
 
-/** Last Bastion Galvanize / The Icon (RULES.md 62.27): board effect with a small caption. */
-function BastionCaption({
+/** Last Bastion The Icon (RULES.md 62.27): board effect with a small caption. */
+function IconCaption({
   moment,
   player,
 }: {
-  moment: Extract<KeyMoment, { kind: "galvanize" | "icon" }>;
+  moment: Extract<KeyMoment, { kind: "icon" }>;
   player: ActivityPlayer | undefined;
 }) {
-  const galvanize = moment.kind === "galvanize";
-  const unit = galvanize ? resolveUnitName(moment.unit) : "";
   return (
     <div
       className={styles.boardCaption}
@@ -475,14 +489,10 @@ function BastionCaption({
       role="status"
       aria-live="polite"
     >
-      <span className={styles.eyebrow}>{galvanize ? "Galvanize" : "The Icon"}</span>
-      <h2 className={styles.captionTitle}>
-        {galvanize ? `${moment.count > 1 ? `${moment.count} × ` : ""}${unit}` : "Rally to the standard"}
-      </h2>
+      <span className={styles.eyebrow}>The Icon</span>
+      <h2 className={styles.captionTitle}>Rally to the standard</h2>
       <span className={styles.subline}>
-        {galvanize
-          ? "Galvanized units roll 1 additional die for combat rolls and unit abilities"
-          : "The ships just produced are placed in another system"}
+        The ships just produced are placed in another system
       </span>
       <Who player={player} id={moment.player} />
     </div>
@@ -550,11 +560,6 @@ const RALNEL_CAPTION: Record<RalNelFx, { eyebrow: string; title: string; text: s
     eyebrow: "Survival Instinct",
     title: "Ships answer the alarm",
     text: "Moved in from an adjacent system",
-  },
-  miniaturize: {
-    eyebrow: "Miniaturization",
-    title: "Structures land",
-    text: "Placed onto a planet they control",
   },
   dispatch: {
     eyebrow: "Last Dispatch",
@@ -762,7 +767,7 @@ export function KeyMomentStage() {
           current.kind === "obsidian"
             ? current.fx !== "orchestra"
             : [
-                "converter", "wormhole", "tether", "tide", "dive", "galvanize", "icon", "crimson", "ralnel",
+                "converter", "wormhole", "tether", "tide", "dive", "icon", "crimson", "ralnel",
                 "signature",
               ].includes(current.kind);
         setShown(boardOnly ? "board" : "on");
@@ -773,6 +778,11 @@ export function KeyMomentStage() {
     return () => window.clearTimeout(timer);
   }, [current]);
 
+  const signature: SignatureFx | undefined =
+    current?.kind === "signature" ? signatureRecipe(current.ability) : undefined;
+  // A signature that can also resolve in a battle (T-0064, Watcher) draws inside the battle
+  // window while it is open and on the map otherwise.
+  const battleOpen = gameState?.activeCombat != null || gameState?.activeInvasion != null;
   // Przepis efektu na planszy (bohaterowie z wpisem w HERO_BOARD_FX, relikty z RELIC_BOARD_FX).
   const baseRecipe =
     current?.kind === "hero"
@@ -787,21 +797,17 @@ export function KeyMomentStage() {
               ? TIDE_BOARD_FX
               : current?.kind === "dive"
                 ? DIVE_BOARD_FX
-                : current?.kind === "galvanize"
-                  ? GALVANIZE_BOARD_FX
-                  : current?.kind === "icon"
-                    ? ICON_BOARD_FX
-                    : current?.kind === "crimson"
-                      ? CRIMSON_BOARD_FX[current.fx]
-                      : current?.kind === "ralnel"
-                        ? RALNEL_BOARD_FX[current.fx]
-                        : current?.kind === "obsidian"
-                          ? OBSIDIAN_BOARD_FX[current.fx]
-                          : current?.kind === "signature"
-                            ? signatureRecipe(current.ability)?.recipe
-                            : undefined;
-  const signature: SignatureFx | undefined =
-    current?.kind === "signature" ? signatureRecipe(current.ability) : undefined;
+                : current?.kind === "icon"
+                  ? ICON_BOARD_FX
+                  : current?.kind === "crimson"
+                    ? CRIMSON_BOARD_FX[current.fx]
+                    : current?.kind === "ralnel"
+                      ? RALNEL_BOARD_FX[current.fx]
+                      : current?.kind === "obsidian"
+                        ? OBSIDIAN_BOARD_FX[current.fx]
+                        : current?.kind === "signature"
+                          ? surfaceRecipe(signature, battleOpen)
+                          : undefined;
   // Tier B never dims and never blocks; "Short" / reduced motion play tier A the same way.
   const micro =
     signature !== undefined && (signature.tier === "B" || reduced || factionFx === "short");
@@ -836,11 +842,20 @@ export function KeyMomentStage() {
     if (shown !== "board" || !current || !recipe) return;
     // In-battle signature (F2): the battle window draws it over its own field, not the map.
     if (isBattleRecipe(recipe)) {
+      const victim =
+        current.kind === "signature" && current.victim
+          ? feed?.players[current.victim]
+          : undefined;
       playBattleFx({
         component: current.kind === "signature" ? current.ability : current.kind,
         recipe,
         faction: owner?.faction ?? null,
         color: owner?.color ?? null,
+        units: current.kind === "signature" ? mergedUnits(current.units) : null,
+        lost: current.kind === "signature" ? current.lost : null,
+        victim: victim
+          ? { faction: victim.faction, color: victim.color }
+          : null,
       });
       return () => {
         stopFx();
@@ -855,6 +870,8 @@ export function KeyMomentStage() {
         color: owner?.color ?? null,
         replaced: current.replaced,
         planets: current.planets,
+        heroUnits: current.heroUnits,
+        heroShips: current.heroShips,
         // A deferred hero (Arborec production) lands where its production happened.
         areas: [
           ...(current.areas ?? []),
@@ -892,22 +909,20 @@ export function KeyMomentStage() {
           ...(current.from ?? []).map((position) => ({ position, self: true, kind: "loss" as const })),
         ],
       });
-    } else if (
-      current.kind === "tide" ||
-      current.kind === "dive" ||
-      current.kind === "galvanize" ||
-      current.kind === "icon"
-    ) {
+    } else if (current.kind === "tide" || current.kind === "dive" || current.kind === "icon") {
       const spots =
-        current.kind === "tide" || current.kind === "galvanize"
-          ? [current.position]
-          : [current.from, current.to];
+        current.kind === "tide" ? [current.position] : [current.from, current.to];
       playFx({
         heroId: current.kind,
         recipe,
         faction: owner?.faction ?? null,
         color: owner?.color ?? null,
         areas: spots.map((position) => ({ position, self: true, kind: "gain" as const })),
+        // The Icon: the produced ship types the note names (RULES.md 62.27) - data for the redraw.
+        units:
+          current.kind === "icon" && current.units
+            ? [{ planet: null, units: current.units }]
+            : undefined,
       });
     } else if (current.kind === "crimson") {
       playFx({
@@ -921,6 +936,9 @@ export function KeyMomentStage() {
           self: true,
           kind: "gain" as const,
         })),
+        // Sundered's intruders and Ahk Ravin's two ships (RULES.md 64.5) - data for the redraw.
+        lost: current.lost ?? undefined,
+        units: current.units ? [{ planet: null, units: current.units }] : undefined,
       });
     } else if (current.kind === "obsidian") {
       // The Blade's Orchestra: the flipped home first, then the puppeted homes (the strings).
@@ -930,6 +948,8 @@ export function KeyMomentStage() {
         faction: owner?.faction ?? null,
         color: owner?.color ?? null,
         replaced: current.replaced,
+        planets: current.planet ? [current.planet] : undefined,
+        units: current.units ? [{ planet: current.planet ?? null, units: current.units }] : undefined,
         areas: [current.position, ...current.puppets].map((position) => ({
           position,
           self: true,
@@ -947,12 +967,18 @@ export function KeyMomentStage() {
         areas: spots.map((position) => ({ position, self: true, kind: "gain" as const })),
       });
     } else if (current.kind === "signature") {
-      // The note names the systems (RULES.md 64.5); with none, the recipe's own target decides.
+      // The note names the systems and planets (RULES.md 64.5); with none, the recipe's own
+      // target decides. A planet puts the mark on it, the rest keep the system centre. The
+      // victim is resolved from the feed, so the mark shows that player's piece and colour.
+      const victim = current.victim ? feed?.players[current.victim] : undefined;
       playFx({
         heroId: current.ability,
         recipe,
         faction: owner?.faction ?? null,
         color: owner?.color ?? null,
+        planets: current.planets,
+        units: current.units,
+        victim: victim ? { faction: victim.faction, color: victim.color } : null,
         areas: current.positions.map((position) => ({
           position,
           self: true,
@@ -994,8 +1020,8 @@ export function KeyMomentStage() {
         {(current.kind === "tide" || current.kind === "dive") && (
           <OceanCaption moment={current} player={player} />
         )}
-        {(current.kind === "galvanize" || current.kind === "icon") && (
-          <BastionCaption moment={current} player={player} />
+        {current.kind === "icon" && (
+          <IconCaption moment={current} player={player} />
         )}
         {current.kind === "crimson" && <CrimsonCaption moment={current} player={player} />}
         {current.kind === "ralnel" && <RalNelCaption moment={current} player={player} />}
@@ -1027,7 +1053,6 @@ export function KeyMomentStage() {
     case "tether":
     case "tide":
     case "dive":
-    case "galvanize":
     case "icon":
     case "crimson":
     case "ralnel":

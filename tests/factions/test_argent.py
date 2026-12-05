@@ -492,6 +492,30 @@ def test_helix_ruch_prosto_do_systemu_z_zetonem(registry: StaticDataRegistry) ->
     assert state.systems["103"].space_units["p1"]["fighter"] == 2
 
 
+def test_helix_notuje_statki_ktore_naprawde_dotarly(registry: StaticDataRegistry) -> None:
+    """RULES.md 64.4: the entry names the moved ships (types/counts), not a fixed specimen."""
+    state = _helix_state(registry)
+    argent.helix_protocol(state, registry, "p1", _mv("103", [
+        "101|carrier|0", "101|fighter|0", "101|fighter|1",
+    ]))
+    effect = next(e for e in state.active_effects if e.key == "leaders:argenthero:helix")
+    assert effect.data["hero_ships"] == {"carrier": 1, "fighter": 2}
+
+
+def test_helix_lancuch_ruchow_notuje_oba_przybycia(registry: StaticDataRegistry) -> None:
+    """RULES.md 64.4: a chained move (A->B and B->C in one use) - B's net diff hides A's arrival."""
+    state = _helix_state(registry)
+    state.systems["102"].command_tokens = ["p1"]
+    state.systems["102"].space_units = {"p1": {"carrier": 1}}
+    argent.helix_protocol(state, registry, "p1", {"moves": [
+        "101|carrier|0>102", "102|carrier|0>103",
+    ]})
+    effect = next(e for e in state.active_effects if e.key == "leaders:argenthero:helix")
+    assert effect.data["hero_ships"] == {"carrier": 2}
+    assert state.systems["102"].space_units["p1"] == {"carrier": 1}
+    assert state.systems["103"].space_units["p1"] == {"carrier": 1}
+
+
 def test_helix_zostawione_mysliwce_gina_zamiast_bledu(registry: StaticDataRegistry) -> None:
     """Statek z pojemnością odlatuje, myśliwce zostają bez pojemności: ruch jest legalny
     (R_capacity: ruch może spowodować usunięcie), a nadwyżkę bez wyboru usuwa limit po akcji
@@ -568,6 +592,9 @@ def test_helix_szczelina_rzut_przy_wyjsciu(registry: StaticDataRegistry) -> None
     arrived = state.systems["103"].space_units.get("p1", {}).get("carrier", 0)
     assert arrived < 6
     assert state.table_roll is not None and state.table_roll["kind"] == "gravity_rift"
+    # RULES.md 64.4: the entry names the ships that really arrived, a rift loss never did.
+    effect = next(e for e in state.active_effects if e.key == "leaders:argenthero:helix")
+    assert effect.data["hero_ships"] == {"carrier": arrived}
 
 
 @ruling("F_argent/mirik-aun-sissiri-helix-protocol/5")

@@ -310,8 +310,13 @@ def _same_type_token(
 def apply_gain(
     state: GameState, registry: StaticDataRegistry, nekro: str, owners: list[str],
     params: Mapping[str, Any], component: str, position: str | None = None,
+    *, lost: dict[str, int] | None = None, victim: str | None = None,
 ) -> None:
-    """Resolves "gain 1 technology owned by that player" with the Valefar alternatives."""
+    """Resolves "gain 1 technology owned by that player" with the Valefar alternatives.
+
+    ``lost``/``victim`` are the public facts of the destruction that opened the window (RULES.md
+    64.5): the note names the unit Technological Singularity answered to, so its mark can draw it.
+    """
     token = str(params.get("token") or "")
     tech_id = str(params.get("technology") or "")
     player = state.players[nekro]
@@ -321,16 +326,18 @@ def apply_gain(
             raise ValueError("You cannot place a Z assimilator token on that faction sheet.")
         faction = str(state.players[owner].faction)
         player.assimilated_flagships = [*player.assimilated_flagships, faction]
-        ability_notes.note(state, nekro, f"breakthroughs:{BREAKTHROUGH}",
+        ability_notes.note(state, nekro, f"abilities:{SINGULARITY}",
                            f"places a Z token on {_name(state, owner)}'s faction sheet: the "
-                           "flagship gains that faction's flagship abilities", position=position)
+                           "flagship gains that faction's flagship abilities", position=position,
+                           lost=lost, victim=victim)
         return
     gain = gainable_techs(state, registry, nekro, owners)
     if tech_id in gain:
         technology.grant_technology(state, nekro, tech_id)
         ability_notes.note(state, nekro, component,
                            f"gains {_tech_name(registry, tech_id)} from "
-                           f"{_name(state, gain[tech_id][0])}", position=position)
+                           f"{_name(state, gain[tech_id][0])}", position=position,
+                           lost=lost, victim=victim)
         _after_gain(state, nekro, tech_id)
         return
     assim = assimilable_techs(state, registry, nekro, owners)
@@ -343,9 +350,9 @@ def apply_gain(
         raise ValueError(f"You already copy a faction upgrade of that unit - use "
                          f"{_TOKEN_NAMES[forced]}.")
     technology.assimilate(state, nekro, token, tech_id)
-    ability_notes.note(state, nekro, f"technologies:{token}",
+    ability_notes.note(state, nekro, f"abilities:{SINGULARITY}",
                        f"copies {_tech_name(registry, tech_id)} ({_name(state, assim[tech_id])})",
-                       position=position)
+                       position=position, lost=lost, victim=victim)
     _after_gain(state, nekro, tech_id)
 
 
@@ -502,7 +509,8 @@ def technological_singularity(state: GameState, player_id: str, ctx: Mapping[str
     registry = _registry()
     before = _infantry_card(state, registry, player_id)
     apply_gain(state, registry, player_id, [victim], _params(ctx), f"abilities:{SINGULARITY}",
-               position=str(ctx["position"]))
+               position=str(ctx["position"]),
+               lost={str(ctx.get("base_type")): int(ctx.get("count", 1))}, victim=victim)
     card = _infantry_card(state, registry, player_id)
     if card is not None and card != before:
         _infantry_upgrade_mid_assign(state, player_id, card, bool(ctx.get("assigned")))

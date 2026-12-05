@@ -157,6 +157,25 @@ class ActivityFact(BaseModel):
     # the system position of the token / wormhole (the map animates Creuss wormholes there,
     # RULES.md 62.19).
     position: str | None = None
+    # "ability_used": the planet inside that system where the effect happens (RULES.md 64.5);
+    # the signature draws its mark on the planet, the flash spreads from it. Also "obsidian_fx"
+    # (Seethe burns one planet).
+    planet: str | None = None
+    # "ability_used": base types with counts of the units the effect placed, in the order of
+    # placing (RULES.md 64.5: `{"destroyer": 1}`); an empty mapping = nothing was placed. A
+    # signature draws these units, never a guess from the system; absent = an old save. Also the
+    # units a board moment consumed or moved and must not guess: "sundered" (destroyed intruders),
+    # "crimson_swap" (the two ships that traded places), "obsidian_fx" (Seethe, destroyed), and
+    # "icon_rally" (the produced ships) - RULES.md 64.4/64.5.
+    units: dict[str, int] | None = None
+    # Only "ability_used": the player the effect took something from (RULES.md 64.5) - the rival
+    # infantry Indoctrination replaces, the command token Edict takes. Signatures show that
+    # player's piece in their colour; absent (an old save) = the mark keeps its guess.
+    victim: str | None = None
+    # Only "ability_used": base types with counts of the units the effect DESTROYED or CAPTURED
+    # (RULES.md 64.5) - Exotrireme II's targets, the ship Devour swallows. A signature draws those
+    # real sprites in the victim's colour where its plain silhouette stood; absent = an old save.
+    lost: dict[str, int] | None = None
 
 
 class Activity(BaseModel):
@@ -662,6 +681,21 @@ def _hero_area_facts(
         for planet in effect.data.get("planets") or ():  # the exact planet (Devour World)
             out.append(ActivityFact(type="hero_planet", player_id=effect.owner or hero_user,
                                     value=str(planet)))
+        # A hero that places ground forces names the planets AND how many it placed there
+        # (Yin's Quantum Dissemination, RULES.md 64.4): the hero mark draws that many real units
+        # instead of everything already standing on the planet.
+        for planet, count in sorted(dict(effect.data.get("hero_units") or {}).items()):
+            out.append(ActivityFact(
+                type="hero_planet", player_id=effect.owner or hero_user,
+                value=str(planet), delta=int(count),
+            ))
+        # L1Z1X's Helmsman names the ships that really moved into the chosen system (RULES.md
+        # 64.4): the hero mark draws those sprites instead of the ones already standing there.
+        for base_type, count in sorted(dict(effect.data.get("hero_ships") or {}).items()):
+            out.append(ActivityFact(
+                type="hero_ship", player_id=effect.owner or hero_user,
+                value=str(base_type), delta=int(count),
+            ))
     # Multiverse Shift (RULES.md 62.20): frontier tokens placed / waiting to be explored.
     for position in _placed_frontier(before, after):
         out.append(ActivityFact(type="area", player_id=hero_user, value=position,
@@ -992,6 +1026,7 @@ def _galvanize_facts(before: GameState, after: GameState) -> list[ActivityFact]:
         facts.append(ActivityFact(
             type="icon_rally", player_id=effect.owner,
             value=areas.get("icon_from"), detail=areas.get("icon_to"),
+            units=effect.data.get("units"),
         ))
     return facts
 
@@ -1034,12 +1069,14 @@ def _breach_facts(before: GameState, after: GameState) -> list[ActivityFact]:
             facts.append(ActivityFact(
                 type="sundered", player_id=str(effect.data["victim"]),
                 position=str(effect.data["position"]), delta=int(effect.data["count"]),
+                units=effect.data.get("units"),
             ))
         elif effect.key == SWAP_EFFECT:
             areas = {str(v): str(k) for k, v in dict(effect.data.get("areas") or {}).items()}
             facts.append(ActivityFact(
                 type="crimson_swap", player_id=effect.owner,
                 value=areas.get("crimson_swap_a"), detail=areas.get("crimson_swap_b"),
+                units=effect.data.get("units"),
             ))
     return facts
 
@@ -1120,9 +1157,11 @@ def _plot_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     for effect in after.active_effects:
         if effect.id in known or effect.key not in (ORCHESTRA_EFFECT, SEETHE_EFFECT):
             continue
+        planets = [str(p) for p in effect.data.get("planets") or ()]
         facts.extend(
             ActivityFact(type="obsidian_fx", player_id=effect.owner, value=str(position),
-                         detail=str(detail))
+                         detail=str(detail), planet=planets[0] if planets else None,
+                         units=effect.data.get("units"))
             for position, detail in sorted(dict(effect.data.get("areas") or {}).items())
         )
     for objective, scorers in after.objectives.plot_scored.items():
@@ -1223,6 +1262,10 @@ def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
                     type="ability_used", player_id=entry.get("player"),
                     value=entry.get("component"), detail=entry.get("detail") or None,
                     position=entry.get("position") or None,
+                    planet=entry.get("planet") or None,
+                    units=entry.get("units"),
+                    victim=entry.get("victim") or None,
+                    lost=entry.get("lost"),
                 )
             )
     if after.speaker_id != before.speaker_id and after.speaker_id:

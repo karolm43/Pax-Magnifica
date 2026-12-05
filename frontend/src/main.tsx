@@ -68,6 +68,11 @@ const router = createBrowserRouter([
       import("./pages/DevUiPage").then((m) => ({ Component: m.DevUiPage })),
   },
   {
+    path: "/dev/fx",
+    lazy: () =>
+      import("./pages/DevFxPage").then((m) => ({ Component: m.DevFxPage })),
+  },
+  {
     // The whole table (map, panels, 3D dice, card data) loads only once a game is opened.
     path: "/game",
     lazy: () => import("./pages/GameMapPage").then((m) => ({ Component: m.default })),

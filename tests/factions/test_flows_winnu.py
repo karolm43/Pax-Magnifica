@@ -54,6 +54,7 @@ def test_reclamation_i_reclaimer_po_zdobyciu_mecatol(registry: StaticDataRegistr
     # RULES.md 64.5: the note names the system Reclamation built in (Mecatol's).
     notes = [n for n in flow.state()["ability_notes"] if n["component"] == "abilities:reclamation"]
     assert notes and notes[-1]["position"] == mecatol
+    assert notes[-1]["units"] == {"pds": 1, "spacedock": 1}  # RULES.md 64.5
 
 
 @covers("leaders:winnuagent")

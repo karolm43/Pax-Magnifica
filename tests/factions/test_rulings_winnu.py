@@ -118,6 +118,8 @@ def test_struktury_po_akcji_po_kroku_produkcji(registry: StaticDataRegistry) -> 
     assert any("Reclaimer" in label for label in labels)
     after = _accept(ended, "Reclamation", {"place": "pds+spacedock"})
     assert after.systems["000"].planet_units[_MR]["p1"]["spacedock"] == 1
+    note = [n for n in after.ability_notes if n["component"] == "abilities:reclamation"][-1]
+    assert note["units"] == {"pds": 1, "spacedock": 1}  # RULES.md 64.5
     assert after.tactical_step is None and after.active_system is None
     assert production.production_system(after) is None  # nowy dok nie ma już czego produkować
 

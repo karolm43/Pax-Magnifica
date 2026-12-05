@@ -1,0 +1,458 @@
+/**
+ * Everything `/dev/fx` can play, read from the recipe tables themselves: a new signature, hero,
+ * token or relic effect appears here without a change (`DevFxPage.test.tsx` checks every key).
+ * This file only adds WHERE an effect happens on the excerpt board when the default spot is wrong.
+ */
+import {
+  CRIMSON_BOARD_FX,
+  DIVE_BOARD_FX,
+  HERO_BOARD_FX,
+  ICON_BOARD_FX,
+  OBSIDIAN_BOARD_FX,
+  RALNEL_BOARD_FX,
+  RELIC_BOARD_FX,
+  TETHER_BOARD_FX,
+  TIDE_BOARD_FX,
+  TOKEN_BOARD_FX,
+  type HeroFxRecipe,
+  type HeroFxRun,
+} from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
+import type { HeroArea, SignatureUnits } from "@/domains/game-shell/components/KeyMoments/keyMoments";
+import {
+  SIGNATURE_FX,
+  isBattleRecipe,
+  type SignatureRecipe,
+  type SignatureTier,
+} from "@/domains/game-shell/components/KeyMoments/signatureFx";
+import { getAbility } from "@/entities/lookup/abilities";
+import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
+import { getLeaderById } from "@/entities/lookup/leaders";
+import { getPlanetsByTileId } from "@/entities/lookup/planets";
+import { getRelicData } from "@/entities/lookup/relics";
+import { getTechData } from "@/entities/lookup/tech";
+import { getUnitData } from "@/entities/lookup/units";
+import { wormholeTokenName } from "@/entities/lookup/wormholeTokens";
+import { RIVAL_COLOR, SPOT, homeSystemOf, type FxScene } from "./DevFxPage.board";
+
+export type FxKind = "signature" | "hero" | "token" | "moment" | "relic";
+
+export type FxEntry = {
+  /** `<kind>:<key of the recipe table>` - the `?fx=` value. */
+  id: string;
+  kind: FxKind;
+  name: string;
+  /** Rules text of the component, from the card data. */
+  text: string;
+  faction: string;
+  tier: SignatureTier | null;
+  recipe: SignatureRecipe;
+  surface: "map" | "battle";
+  scene: FxScene;
+  /** What the stage passes to `useHeroFx.play` besides the recipe and the owner. */
+  run: Pick<
+    HeroFxRun,
+    "heroId" | "areas" | "planets" | "replaced" | "heroUnits" | "heroShips" | "victim"
+  > & {
+    units?: SignatureUnits[];
+    /** Units an in-battle signature destroyed or captured (Exotrireme II, Devour). */
+    lost?: Record<string, number>;
+  };
+  /** Positions the close camera frames; empty = the whole excerpt. */
+  focus: string[];
+};
+
+/** Factions whose own id differs from the owner id of a component. */
+const FACTION_ALIAS: Record<string, string> = { keleres: "keleresm" };
+
+type Component = { name: string; text: string; faction: string };
+
+/** Name, rules text and faction of a component id (`abilities:star_forge`). */
+export function componentOf(id: string): Component {
+  const [type, key] = [id.slice(0, id.indexOf(":")), id.slice(id.indexOf(":") + 1)];
+  const join = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" ");
+  let found: Partial<Component> = {};
+  if (type === "abilities") {
+    const a = getAbility(key);
+    found = { name: a?.name, faction: a?.faction, text: join(a?.permanentEffect, a?.window, a?.windowEffect) };
+  } else if (type === "technologies") {
+    const tech = getTechData(key);
+    found = { name: tech?.name, faction: tech?.faction, text: tech?.text };
+  } else if (type === "units") {
+    const u = getUnitData(key);
+    found = { name: u?.name, faction: u?.faction, text: u?.ability };
+  } else if (type === "breakthroughs") {
+    found = getBreakthroughData(key) ?? {};
+  } else if (type === "leaders") {
+    const l = getLeaderById(key);
+    found = { name: l?.name, faction: l?.faction, text: join(l?.abilityWindow, l?.abilityText) };
+  }
+  const faction = found.faction ?? "";
+  return {
+    name: found.name ?? key,
+    text: found.text ?? "",
+    faction: FACTION_ALIAS[faction] ?? faction,
+  };
+}
+
+type Placement = {
+  scene?: FxScene;
+  areas?: HeroArea[];
+  planets?: string[];
+  /** What the note says was placed (RULES.md 64.5); absent = the glyph's default specimen. */
+  units?: SignatureUnits[];
+  /** What the note says was destroyed or captured (RULES.md 64.5) and whose pieces they were. */
+  lost?: Record<string, number>;
+  victim?: { faction: string | null; color: string | null } | null;
+  /** The units a hero really placed, per planet (Yin's infantry, Xxcha's PDS/mechs, RULES.md 64.4). */
+  heroUnits?: Record<string, number>;
+  /** The ships a hero really moved (L1Z1X's Helmsman, RULES.md 64.4). */
+  heroShips?: Record<string, number>;
+  replaced?: HeroFxRun["replaced"];
+  focus?: string[];
+};
+
+const at = (kind: HeroArea["kind"], ...positions: string[]): HeroArea[] =>
+  positions.map((position) => ({ position, self: true, kind }));
+
+/** Signatures that do not resolve in a mixed two-planet system, and the planets they are about. */
+const SIGNATURE_PLACE: Record<string, Placement> = {
+  "abilities:star_forge": { units: [{ planet: null, units: { fighter: 2 } }] },
+  "abilities:orbital_drop": { planets: ["arinam"], units: [{ planet: "arinam", units: { infantry: 2 } }] },
+  "abilities:assimilate": { planets: ["arinam"] },
+  "abilities:indoctrination": {
+    planets: ["meer"],
+    units: [{ planet: "meer", units: { infantry: 1 } }],
+    victim: { faction: "sol", color: RIVAL_COLOR },
+  },
+  "abilities:awaken": {
+    planets: ["arinam", "meer"],
+    units: [
+      { planet: "arinam", units: { pds: 1 } },
+      { planet: "meer", units: { pds: 1 } },
+    ],
+  },
+  "abilities:mitosis": { planets: ["arinam"], units: [{ planet: "arinam", units: { infantry: 1 } }] },
+  "abilities:liberate": { planets: ["arinam"], units: [{ planet: "arinam", units: { infantry: 1 } }] },
+  "abilities:peace_accords": { planets: ["arinam"] },
+  "breakthroughs:saarbt": { planets: ["arinam"] },
+  "technologies:parasite-obs": {
+    planets: ["meer"],
+    lost: { infantry: 1 },
+    victim: { faction: "sol", color: RIVAL_COLOR },
+  },
+  "units:empyrean_mech": {
+    planets: ["arinam"],
+    victim: { faction: "sol", color: RIVAL_COLOR },
+  },
+  "abilities:reclamation": {
+    areas: at("gain", SPOT.mecatol),
+    planets: ["mr"],
+    units: [{ planet: "mr", units: { pds: 1, spacedock: 1 } }],
+  },
+  "abilities:foresight": {
+    areas: at("gain", SPOT.asteroids),
+    units: [{ planet: null, units: { destroyer: 2 } }],
+  },
+  "abilities:plotsplots": { areas: at("gain", SPOT.rivalHome) },
+  "technologies:mi": {
+    areas: at("gain", SPOT.rivalHome),
+    victim: { faction: "sol", color: RIVAL_COLOR },
+  },
+  "technologies:pm": { areas: at("gain", SPOT.home) },
+  // The battle signatures that name the ships they take (RULES.md 64.5). Ambush: two cruisers
+  // by default (`?units=destroyer:2` for the other option); the enemy side is a mock rival.
+  "abilities:ambush": { units: [{ planet: null, units: { cruiser: 2 } }] },
+  "technologies:exo2": {
+    lost: { cruiser: 1, destroyer: 1 },
+    victim: { faction: "sol", color: RIVAL_COLOR },
+  },
+  "abilities:technological_singularity": {
+    lost: { destroyer: 1 },
+    victim: { faction: "sol", color: RIVAL_COLOR },
+  },
+  "abilities:devour": {
+    lost: { destroyer: 1 },
+    victim: { faction: "sol", color: RIVAL_COLOR },
+  },
+};
+
+/** Hero areas other than "the middle system" (the facts the engine sends with each hero). */
+const HERO_PLACE: Record<string, Placement> = {
+  arborechero: { areas: at("gain", SPOT.stage, SPOT.home) },
+  solhero: { areas: at("token_removed", SPOT.stage, SPOT.asteroids) },
+  // Xxekir Grom places up to 4 PDS/mechs; the excerpt stage has two planets (`?units=` rerolls
+  // the split, `?units` is planet:count for a hero that places units).
+  "xxchahero-te": {
+    areas: at("gain", SPOT.stage, SPOT.home),
+    planets: ["arinam", "meer"],
+    heroUnits: { arinam: 2, meer: 2 },
+  },
+  // Helix Protocol: the ships that really moved, types/counts from the note (RULES.md 64.4).
+  argenthero: {
+    areas: at("gain", SPOT.stage, SPOT.asteroids),
+    heroShips: { carrier: 1, destroyer: 2, fighter: 2 },
+  },
+  // The card: up to 3 infantry, non-home planets only (`?units=mr:3` for another choice).
+  yinhero: {
+    areas: at("gain", SPOT.stage, SPOT.mecatol),
+    planets: ["arinam", "mr"],
+    heroUnits: { arinam: 1, mr: 2 },
+  },
+  l1z1xhero: {
+    areas: at("gain", SPOT.stage),
+    heroShips: { flagship: 1, dreadnought: 2 },
+  },
+  // Armageddon Relay destroys the rival's infantry and fighters in the chosen system.
+  saarhero: {
+    areas: [{ position: SPOT.stage, self: false, kind: "loss" }],
+    lost: { infantry: 2, fighter: 2 },
+    victim: { faction: "sol", color: RIVAL_COLOR },
+  },
+  // Apollo rolls at every rival unit in the destroyed galvanized unit's system.
+  bastionhero: {
+    areas: at("bastion_apollo", SPOT.stage),
+    lost: { infantry: 2, destroyer: 2, pds: 1 },
+    victim: { faction: "sol", color: RIVAL_COLOR },
+  },
+  // Sleeper Cell salvages the rival's wrecks in the combat system.
+  mentakhero: {
+    areas: at("gain", SPOT.stage),
+    victim: { faction: "sol", color: RIVAL_COLOR },
+  },
+  titanshero: { scene: { stage: "55" }, planets: ["elysium"] },
+  ghosthero: {
+    replaced: [
+      { position: SPOT.stage, from: "26" },
+      { position: SPOT.wormhole, from: "37" },
+    ],
+  },
+  muaathero: { scene: { stage: "81" }, replaced: [{ position: SPOT.stage, from: "46" }] },
+  empyreanhero: {
+    areas: [...at("frontier", SPOT.asteroids, SPOT.empty), ...at("explore", SPOT.asteroids)],
+  },
+  yssarilhero: { areas: at("kyver", SPOT.rivalHome) },
+  mahacthero: {
+    areas: [...at("benediction_origin", SPOT.home), ...at("benediction", SPOT.stage)],
+  },
+  nekrohero: { areas: at("nekro_devour", SPOT.stage), planets: ["arinam"] },
+  nomadhero: {
+    areas: [...at("time_warp", SPOT.stage), ...at("time_warp_token", SPOT.asteroids, SPOT.home)],
+  },
+  keleresherokuuasi: { areas: at("keleres_overwing", SPOT.stage) },
+  keleresheroharka: { areas: at("keleres_covenant", SPOT.home) },
+  keleresheroodlynn: { areas: at("keleres_archon", SPOT.mecatol) },
+  deepwroughthero: { areas: at("deepwroughtwave", SPOT.rivalHome) },
+  crimsonhero: { areas: at("crimson_fragment", SPOT.stage) },
+  ralnelhero: { areas: at("ralnel_signal", SPOT.home, SPOT.stage) },
+  firmamenthero: { areas: at("firmament_coil", SPOT.rivalHome) },
+  obsidianhero: { areas: at("obsidian_eternity", SPOT.home) },
+};
+
+function signatureEntries(): FxEntry[] {
+  return Object.entries(SIGNATURE_FX).map(([key, { tier, recipe }]) => {
+    const battle = isBattleRecipe(recipe);
+    const place = SIGNATURE_PLACE[key] ?? {};
+    const areas = place.areas ?? at("gain", SPOT.stage);
+    return {
+      id: `signature:${key}`,
+      kind: "signature" as const,
+      ...componentOf(key),
+      tier,
+      recipe,
+      surface: battle ? ("battle" as const) : ("map" as const),
+      scene: place.scene ?? {},
+      run: {
+        heroId: key,
+        areas,
+        planets: place.planets,
+        units: place.units,
+        lost: place.lost,
+        victim: place.victim,
+      },
+      focus: areas.map((a) => a.position),
+    };
+  });
+}
+
+function heroEntries(): FxEntry[] {
+  return Object.entries(HERO_BOARD_FX).map(([key, recipe]) => {
+    const { scene = {}, ...place } = HERO_PLACE[key] ?? {};
+    return {
+      id: `hero:${key}`,
+      kind: "hero" as const,
+      ...componentOf(`leaders:${key}`),
+      tier: null,
+      recipe,
+      surface: "map" as const,
+      scene,
+      run: {
+        heroId: key,
+        areas: place.areas,
+        planets: place.planets,
+        units: place.units,
+        lost: place.lost,
+        victim: place.victim,
+        heroUnits: place.heroUnits,
+        heroShips: place.heroShips,
+        replaced: place.replaced,
+      },
+      focus: [],
+    };
+  });
+}
+
+type MomentSpec = Placement & {
+  key: string;
+  kind?: FxKind;
+  faction: string;
+  name: string;
+  text?: string;
+  recipe: HeroFxRecipe;
+  /** The layer reads the breach stage from here (`breachopen:active`). */
+  heroId?: string;
+};
+
+function momentEntry(spec: MomentSpec): FxEntry {
+  const kind = spec.kind ?? "moment";
+  const areas = spec.areas ?? at("gain", SPOT.stage);
+  return {
+    id: `${kind}:${spec.key}`,
+    kind,
+    name: spec.name,
+    text: spec.text ?? "",
+    faction: spec.faction,
+    tier: null,
+    recipe: spec.recipe,
+    surface: "map",
+    scene: spec.scene ?? {},
+    run: {
+      heroId: spec.heroId ?? spec.key,
+      areas,
+      planets: spec.planets,
+      units: spec.units,
+      lost: spec.lost,
+      victim: spec.victim,
+      replaced: spec.replaced,
+    },
+    focus: spec.focus ?? areas.map((a) => a.position),
+  };
+}
+
+const humanize = (key: string) => key.charAt(0).toUpperCase() + key.slice(1);
+
+/** Two-system effects (swap, rally, flight): from -> to, the order the layer expects. */
+const CRIMSON_PLACE: Record<string, Placement & { heroId?: string }> = {
+  breachopen: { heroId: "breachopen:active" },
+  breachignite: { heroId: "breachignite:active" },
+  breachquiet: { heroId: "breachquiet:inactive" },
+  breachseal: { heroId: "breachseal:inactive" },
+  mirrorswap: {
+    areas: at("gain", SPOT.asteroids, SPOT.wormhole),
+    units: [{ planet: null, units: { cruiser: 1, destroyer: 1 } }],
+  },
+  sundered: { areas: at("gain", SPOT.home), lost: { infantry: 2, destroyer: 1 } },
+  sever: { areas: at("gain", SPOT.wormhole) },
+};
+const RALNEL_PLACE: Record<string, Placement> = {
+  survival: { areas: at("gain", SPOT.asteroids, SPOT.stage) },
+};
+const OBSIDIAN_PLACE: Record<string, Placement> = {
+  orchestra: {
+    areas: at("gain", SPOT.home, SPOT.rivalHome),
+    replaced: [{ position: SPOT.home, from: homeSystemOf("firmament") }],
+    focus: [],
+  },
+  // Seethe burns one puppeted planet; the excerpt's stage has a rival infantry and PDS there.
+  seethe: {
+    areas: at("gain", SPOT.stage),
+    planets: ["arinam"],
+    units: [{ planet: "arinam", units: { infantry: 2, pds: 1 } }],
+  },
+};
+
+function momentEntries(): FxEntry[] {
+  const planet = getPlanetsByTileId("37")[0]?.id ?? "";
+  return [
+    ...Object.entries(TOKEN_BOARD_FX).map(([key, recipe]) =>
+      momentEntry({
+        key,
+        kind: "token",
+        faction: "ghost",
+        name: wormholeTokenName(key),
+        recipe,
+        areas: [...at("gain", SPOT.asteroids), ...at("loss", SPOT.wormhole)],
+      }),
+    ),
+    momentEntry({
+      key: "tether",
+      faction: "empyrean",
+      name: "Void Tether",
+      text: componentOf("breakthroughs:empyreanbt").text,
+      recipe: TETHER_BOARD_FX,
+      areas: at("gain", SPOT.stage, SPOT.home),
+    }),
+    momentEntry({
+      key: "tide",
+      faction: "deepwrought",
+      name: "Oceanbound",
+      text: componentOf("abilities:oceanbound").text,
+      recipe: TIDE_BOARD_FX,
+    }),
+    momentEntry({
+      key: "dive",
+      faction: "deepwrought",
+      name: "Eanautic",
+      text: componentOf("units:deepwrought_mech").text,
+      recipe: DIVE_BOARD_FX,
+      areas: at("gain", SPOT.stage, SPOT.home),
+    }),
+    momentEntry({
+      key: "icon",
+      faction: "bastion",
+      name: "The Icon",
+      text: componentOf("breakthroughs:bastionbt").text,
+      recipe: ICON_BOARD_FX,
+      areas: at("gain", SPOT.home, SPOT.stage),
+      units: [{ planet: null, units: { cruiser: 1, destroyer: 2 } }],
+    }),
+    ...Object.entries(CRIMSON_BOARD_FX).map(([key, recipe]) =>
+      momentEntry({ key, faction: "crimson", name: humanize(key), recipe, ...CRIMSON_PLACE[key] }),
+    ),
+    ...Object.entries(RALNEL_BOARD_FX).map(([key, recipe]) =>
+      momentEntry({ key, faction: "ralnel", name: humanize(key), recipe, ...RALNEL_PLACE[key] }),
+    ),
+    ...Object.entries(OBSIDIAN_BOARD_FX).map(([key, recipe]) =>
+      momentEntry({ key, faction: "obsidian", name: humanize(key), recipe, ...OBSIDIAN_PLACE[key] }),
+    ),
+    ...Object.entries(RELIC_BOARD_FX).map(([key, recipe]) => {
+      const relic = getRelicData(key);
+      return momentEntry({
+        key,
+        kind: "relic",
+        faction: "",
+        name: relic?.name ?? key,
+        text: relic?.text,
+        recipe,
+        scene: { destroyed: [planet] },
+        planets: [planet],
+        focus: [],
+      });
+    }),
+  ];
+}
+
+/** Every animation, grouped by the page: signatures first, then the hero, then the rest. */
+export const FX_CATALOG: FxEntry[] = [...signatureEntries(), ...heroEntries(), ...momentEntries()];
+
+export function fxEntry(id: string | null): FxEntry | undefined {
+  return FX_CATALOG.find((entry) => entry.id === id);
+}
+
+/** The catalogue by faction (alphabetical), relics without a faction last. */
+export function fxByFaction(): [string, FxEntry[]][] {
+  const groups = new Map<string, FxEntry[]>();
+  for (const entry of FX_CATALOG) {
+    groups.set(entry.faction, [...(groups.get(entry.faction) ?? []), entry]);
+  }
+  return [...groups].sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)));
+}

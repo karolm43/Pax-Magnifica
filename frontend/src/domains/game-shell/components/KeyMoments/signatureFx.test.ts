@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { getLeaderById } from "@/entities/lookup/leaders";
 import { BATTLE_MARKS } from "@/domains/battle/battleSignatureStore";
-import { SIGNATURE_FX, isBattleRecipe, signatureRecipe } from "./signatureFx";
+import { SIGNATURE_FX, isBattleRecipe, signatureRecipe, surfaceRecipe } from "./signatureFx";
 
 /** A signature must name a real component: `abilities:`, `units:`, `technologies:`, `breakthroughs:`,
  * `promissory_notes:` or a non-hero `leaders:` id. */
@@ -46,6 +46,32 @@ describe("signature FX registry (RULES.md 64.5)", () => {
     expect(signatureRecipe("abilities:definitely-not-a-thing")).toBeUndefined();
     for (const component of Object.keys(SIGNATURE_FX)) {
       expect(signatureRecipe(component)).toBe(SIGNATURE_FX[component]);
+    }
+  });
+
+  it("Indoctrination and Edict resolve inside the battle window, on the rival's side", () => {
+    for (const id of ["abilities:indoctrination", "abilities:edict"] as const) {
+      const recipe = SIGNATURE_FX[id].recipe;
+      expect(isBattleRecipe(recipe)).toBe(true);
+      if (isBattleRecipe(recipe)) expect(recipe.battle.anchor).toBe("foe");
+    }
+  });
+
+  it("a signature that does not fire in a combat stays on the map", () => {
+    expect(isBattleRecipe(SIGNATURE_FX["abilities:star_forge"].recipe)).toBe(false);
+    expect(isBattleRecipe(SIGNATURE_FX["abilities:assimilate"].recipe)).toBe(false);
+    expect(isBattleRecipe(SIGNATURE_FX["abilities:liberate"].recipe)).toBe(false);
+  });
+
+  it("Watcher uses the battle window while it is open and the map otherwise", () => {
+    const watcher = SIGNATURE_FX["units:empyrean_mech"];
+    const inBattle = surfaceRecipe(watcher, true);
+    const onMap = surfaceRecipe(watcher, false);
+    expect(inBattle && isBattleRecipe(inBattle)).toBe(true);
+    expect(onMap && isBattleRecipe(onMap)).toBe(false);
+    if (inBattle && isBattleRecipe(inBattle)) {
+      expect(inBattle.mark).toBe("watcher");
+      expect(inBattle.battle.anchor).toBe("self");
     }
   });
 });

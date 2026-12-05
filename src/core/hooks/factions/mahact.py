@@ -217,7 +217,7 @@ def _gain_foreign(
                                   data={"owner": owner})
     ability_notes.note(state, player_id, f"abilities:{EDICT}",
                        f"{_name(state, owner)}'s command token joins the fleet pool",
-                       position=position)
+                       position=position, victim=owner)
     cap = command_tokens.fleet_token_cap(state, player_id)
     if cap is not None and command_tokens.fleet_pool_count(state, player_id) > cap:
         _fire(state, player_id, {"ability": EDICT_CAP, "target": player_id, "gained": owner})

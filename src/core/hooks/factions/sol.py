@@ -148,7 +148,8 @@ def orbital_drop(
     _place_infantry(state, player_id, position, planet, _DROP_INFANTRY)
     ability_notes.note(
         state, player_id, f"abilities:{ORBITAL_DROP}",
-        f"{_DROP_INFANTRY} infantry on {planet}", position=position,
+        f"{_DROP_INFANTRY} infantry on {planet}", position=position, planet=planet,
+        units={"infantry": _DROP_INFANTRY},
     )
     triggers.fire(
         state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER, subject=player_id,

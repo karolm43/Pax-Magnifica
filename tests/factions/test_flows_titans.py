@@ -60,6 +60,7 @@ def test_awaken_po_aktywacji_i_zeton_na_mapie(registry: StaticDataRegistry) -> N
     # RULES.md 64.5: Awaken's own note names the system it woke in.
     notes = [n for n in state["ability_notes"] if n["component"] == "abilities:awaken"]
     assert notes and notes[-1]["position"] == position
+    assert notes[-1]["units"] == {"pds": 1}  # RULES.md 64.5
     system = state["systems"][position]
     assert system["planet_units"][planet][flow.me]["pds"] == 1
     assert system["faction_tokens"] == {}

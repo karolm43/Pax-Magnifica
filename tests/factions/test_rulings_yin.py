@@ -72,6 +72,8 @@ def test_indoctrination_raz_na_walke_i_na_kazdej_walce(registry: StaticDataRegis
     planet = _planet(registry, "21")
     here = state.systems["102"].planet_units[planet]
     assert here["p2"]["infantry"] == 1 and here["p1"]["infantry"] == 3  # zastąpienie, nie rzut
+    note = [n for n in state.ability_notes if n["component"] == "abilities:indoctrination"][-1]
+    assert note["units"] == {"infantry": 1}  # RULES.md 64.5
     assert state.players["p1"].trade_goods == 4
     assert "Indoctrination" not in _labels(state, "p1")  # raz na walkę: jedna oferta na start
     # Kolejna walka naziemna tej inwazji (inna planeta) - znów start walki, znów oferta.
@@ -135,6 +137,8 @@ def test_moyins_ashes_z_rezerwy_za_piechote_i_trzy_wplywu(registry: StaticDataRe
     assert here["p2"].get("infantry", 0) == 0
     assert here["p2"].get("mech") == 1  # zastąpić można tylko piechotę - mech rywala zostaje
     assert here["p1"]["mech"] == 1
+    note = [n for n in state.ability_notes if n["component"] == "abilities:indoctrination"][-1]
+    assert note["units"] == {"mech": 1}  # RULES.md 64.5
     # Wszystkie 4 mechy na planszy - DEPLOY niemożliwy (tylko z rezerwy).
     state.systems["101"].planet_units = {_planet(registry, "20"): {"p1": {"mech": 3}}}
     assert yin._indoctrination_types(state, "p1") == ["infantry"]

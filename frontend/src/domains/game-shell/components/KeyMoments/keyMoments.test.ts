@@ -72,8 +72,7 @@ describe("momentsForEntry (RULES.md 64)", () => {
     ]);
   });
 
-  it("fakty area: miejsca działania bohatera (własne vs rywali)", () => {
-    const e = entry([
+  it("fakty area: miejsca działania bohatera (własne vs rywali)", () => {    const e = entry([
       fact({ type: "leader", player_id: "p1", value: "solhero", detail: "purged" }),
       fact({ type: "area", player_id: "p1", value: "101", detail: "token_removed" }),
       fact({ type: "area", player_id: "p2", value: "102", detail: "loss" }),
@@ -88,6 +87,42 @@ describe("momentsForEntry (RULES.md 64)", () => {
           { position: "101", self: true, kind: "token_removed" },
           { position: "102", self: false, kind: "loss" },
         ],
+      },
+    ]);
+  });
+
+  it("hero_planet facts with a count: the planets and the number of infantry really placed", () => {
+    const e = entry([
+      fact({ type: "leader", player_id: "p1", value: "yinhero", detail: "purged" }),
+      fact({ type: "hero_planet", player_id: "p1", value: "arinam", delta: 2 }),
+      fact({ type: "hero_planet", player_id: "p1", value: "meer", delta: 1 }),
+      fact({ type: "hero_planet", player_id: "p1", value: "arinam", delta: 2 }),
+    ]);
+    expect(momentsForEntry(e, isHero)).toEqual([
+      {
+        kind: "hero",
+        seq: 7,
+        player: "p1",
+        leaderId: "yinhero",
+        planets: ["arinam", "meer"],
+        heroUnits: { arinam: 2, meer: 1 },
+      },
+    ]);
+  });
+
+  it("hero_ship facts name the ships the hero really moved, base type after base type", () => {
+    const e = entry([
+      fact({ type: "leader", player_id: "p1", value: "l1z1xhero", detail: "purged" }),
+      fact({ type: "hero_ship", player_id: "p1", value: "flagship", delta: 1 }),
+      fact({ type: "hero_ship", player_id: "p1", value: "dreadnought", delta: 2 }),
+    ]);
+    expect(momentsForEntry(e, isHero)).toEqual([
+      {
+        kind: "hero",
+        seq: 7,
+        player: "p1",
+        leaderId: "l1z1xhero",
+        heroShips: { flagship: 1, dreadnought: 2 },
       },
     ]);
   });

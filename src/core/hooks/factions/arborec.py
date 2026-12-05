@@ -174,13 +174,14 @@ def mitosis(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
         unit_ops.remove_units(state, system, planet, player_id, "infantry", 1, UnitCause.REMOVED)
         unit_ops.place_units(state, system, planet, player_id, "mech", 1, UnitCause.PLACED)
         ability_notes.note(state, player_id, "abilities:mitosis",
-                           "Letani Behemoth replaced 1 infantry", position=position)
+                           "Letani Behemoth replaced 1 infantry", position=position,
+                           planet=planet, units={"mech": 1})
         return
     if system.planet_owners.get(planet) != player_id:
         raise ValueError("Choose a planet you control.")
     unit_ops.place_units(state, system, planet, player_id, "infantry", 1, UnitCause.PLACED)
     ability_notes.note(state, player_id, "abilities:mitosis", "1 infantry placed",
-                       position=position)
+                       position=position, planet=planet, units={"infantry": 1})
 
 
 rules_hooks.declare_player_option(f"units:{MECH}")  # DEPLOY = opcja w decyzji Mitosis

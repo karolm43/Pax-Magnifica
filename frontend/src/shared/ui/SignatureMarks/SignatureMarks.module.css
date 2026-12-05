@@ -16,16 +16,30 @@
   --beat: calc(var(--fx-ms, 2600ms) / 12);
   --hot: color-mix(in srgb, rgb(var(--tone, 255 255 255)) 30%, white);
   --deep: color-mix(in srgb, rgb(var(--tone, 255 255 255)) 22%, rgb(8 10 18));
-  --sw-thin: 1.75px;
-  --sw: 3px;
-  --sw-bold: 5px;
-  --glow: drop-shadow(0 0 5px rgb(var(--tone) / 0.85));
-  --glow-hot: drop-shadow(0 0 3px var(--hot)) drop-shadow(0 0 12px rgb(var(--tone) / 0.9));
+  --sw-thin: 2px;
+  --sw: 3.5px;
+  --sw-bold: 5.5px;
+  /* A dark edge hugging every shape under its glow: the marks lie over ships and bright planets. */
+  --edge: drop-shadow(0 0 1px rgb(4 6 14)) drop-shadow(0 0 1.5px rgb(4 6 14));
+  --glow: var(--edge) drop-shadow(0 0 5px rgb(var(--tone) / 0.85));
+  --glow-hot: var(--edge) drop-shadow(0 0 10px rgb(var(--tone) / 0.9));
   --e-out: cubic-bezier(0.16, 1, 0.3, 1);
   --e-in: cubic-bezier(0.55, 0, 1, 0.45);
   --e-io: cubic-bezier(0.65, 0, 0.35, 1);
   --e-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
   pointer-events: none;
+}
+
+/*
+ * The map draws the glyph larger (`scale` on the group) and is watched at about 40 % zoom, over
+ * bright planets: heavier strokes and a tighter glow.
+ */
+.sig[data-surface="map"] {
+  --sw-thin: 2.5px;
+  --sw: 3.75px;
+  --sw-bold: 6px;
+  --glow: var(--edge) drop-shadow(0 0 4px rgb(var(--tone) / 0.7));
+  --glow-hot: var(--edge) drop-shadow(0 0 7px rgb(var(--tone) / 0.9));
 }
 
 /* --- Looks ---------------------------------------------------------------------------------- */
@@ -71,11 +85,26 @@
   stroke: rgb(var(--tone) / 0.9);
   stroke-width: var(--sw-thin);
   stroke-linejoin: round;
+  filter: var(--edge, none);
 }
 
 .fillHot {
   fill: var(--hot);
   filter: var(--glow-hot);
+}
+
+/* Yin: the shell and the golden core of the emblem (`YIN_COLORS` of `yinEgg.ts`). */
+.yinShell {
+  fill: var(--yin-shell);
+  stroke: var(--yin-rim);
+  stroke-width: var(--sw);
+  stroke-linejoin: round;
+  filter: var(--glow);
+}
+
+.yinCore {
+  fill: var(--yin-gold);
+  filter: drop-shadow(0 0 5px var(--yin-rim)) drop-shadow(0 0 9px var(--yin-rim));
 }
 
 /* Units, structures, cards and tokens: one silhouette style for everything physical. */
@@ -87,9 +116,36 @@
   filter: var(--glow);
 }
 
+/* A real unit sprite: the box sizes it through `--unit-fit`. */
+.piece {
+  overflow: visible;
+}
+
+.pieceBox {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  filter: var(--glow);
+}
+
+.piece[data-ghost] .pieceBox {
+  opacity: 0.55;
+  filter: brightness(1.5) drop-shadow(0 0 6px rgb(var(--tone)));
+}
+
 .halo {
   fill: rgb(var(--tone) / 0.22);
   filter: blur(10px);
+}
+
+/* On the map the halo must not tint the planet, and a white-hot core is light: no dark edge. */
+.sig[data-surface="map"] .halo {
+  fill: rgb(var(--tone) / 0.1);
+}
+
+.sig[data-surface="map"] .fillHot {
+  filter: drop-shadow(0 0 4px var(--hot)) drop-shadow(0 0 12px rgb(var(--tone)));
 }
 
 .shade {
@@ -112,6 +168,10 @@
 .arrive,
 .fall,
 .depart,
+.shell,
+.breakOff,
+.flipIn,
+.flame,
 .draw,
 .drawOut,
 .fadeIn,
@@ -151,6 +211,10 @@
 .arrive { animation-name: sigArrive; }
 .fall { animation-name: sigArrive; --e: var(--e-in); }
 .depart { animation-name: sigDepart; }
+.shell { animation-name: sigShell; transform-box: fill-box; transform-origin: 50% 100%; }
+.breakOff { animation-name: sigBreakOff; transform-box: fill-box; transform-origin: center; }
+.flipIn { animation-name: sigFlipIn; transform-box: fill-box; transform-origin: center; }
+.flame { animation-name: sigFlame; transform-box: fill-box; transform-origin: 50% 0; }
 .fadeIn { animation-name: sigFadeIn; }
 .fadeOut { animation-name: sigFadeOut; }
 .glitch { animation-name: sigGlitch; animation-timing-function: steps(5, end); }
@@ -220,6 +284,27 @@
   0% { opacity: 0; translate: 0 0; rotate: 0deg; }
   20% { opacity: 1; }
   100% { opacity: 0; translate: var(--tx, 0px) var(--ty, 0px); rotate: var(--rot, 0deg); }
+}
+/* A shell that stands closed until its beat, then falls open round its foot. */
+@keyframes sigShell {
+  0% { opacity: 1; translate: 0 0; rotate: 0deg; }
+  45% { opacity: 1; }
+  100% { opacity: 0; translate: var(--tx, 0px) var(--ty, 0px); rotate: var(--rot, 0deg); }
+}
+/* A plate that gives way and stays there, broken. */
+@keyframes sigBreakOff {
+  from { translate: 0 0; rotate: 0deg; }
+  to { translate: var(--tx, 0px) var(--ty, 0px); rotate: var(--rot, 0deg); }
+}
+/* The second half of a card flip: from its edge to its face. */
+@keyframes sigFlipIn {
+  from { scale: 0.05 1; }
+  to { scale: 1 1; }
+}
+@keyframes sigFlame {
+  0% { opacity: 0; scale: 0.5 0; }
+  60% { opacity: 1; scale: 1.15 1.2; }
+  100% { opacity: 1; scale: 1 1; }
 }
 @keyframes sigFadeIn {
   from { opacity: 0; }

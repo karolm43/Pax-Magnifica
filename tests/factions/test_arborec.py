@@ -104,6 +104,8 @@ def test_mitosis_piechota_na_start_statusu() -> None:
     offer = next(o for o in state.pending_offers if o.player_id == "p1")
     after = triggers.accept_offer(state, "p1", offer.id, {"mitosis": "inf|103|meer"})
     assert _ground(after, "103", "meer") == {"infantry": 1}
+    note = [n for n in after.ability_notes if n["component"] == "abilities:mitosis"][-1]
+    assert note["units"] == {"infantry": 1}  # RULES.md 64.5
 
 
 @ruling("units:arborec_mech#1")
@@ -114,6 +116,8 @@ def test_mitosis_mech_zamiast_piechoty() -> None:
     offer = next(o for o in state.pending_offers if o.player_id == "p1")
     after = triggers.accept_offer(state, "p1", offer.id, {"mitosis": "mech|102|industrex"})
     assert _ground(after, "102", "industrex") == {"infantry": 1, "mech": 1}
+    note = [n for n in after.ability_notes if n["component"] == "abilities:mitosis"][-1]
+    assert note["units"] == {"mech": 1}  # RULES.md 64.5
 
 
 @ruling("abilities:mitosis#1")

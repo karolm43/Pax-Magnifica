@@ -650,6 +650,9 @@ _VARIANT_INPUTS: dict[tuple[str, str], InputsFn] = {}
 _VARIANT_ABILITIES: dict[tuple[str, str], EffectFn] = {}
 _VARIANT_ABILITY_INPUTS: dict[tuple[str, str], InputsFn] = {}
 _DATA_DRIVEN: set[str] = set()
+# Components replaced by errata (`declare_superseded`): counted as covered in the reports,
+# but the engine implements only the winning version, so they get no hook of their own.
+_SUPERSEDED: set[str] = set()
 # Zdolności technologii używane NIE jako akcja (np. Psychoarchaeology) - RULES.md 57.
 _ABILITIES: dict[str, EffectFn] = {}
 _ABILITY_INPUTS: dict[str, InputsFn] = {}
@@ -947,7 +950,14 @@ def declare_superseded(*component_keys: str) -> None:
     Talia gry zawiera tylko najnowszą wersję (``technology.generic_pool``), więc starsze nie
     wchodzą do rozgrywki i nie potrzebują hooka; liczą się jako pokryte w raporcie.
     """
+    _SUPERSEDED.update(component_keys)
     _DATA_DRIVEN.update(component_keys)
+
+
+def superseded_components() -> frozenset[str]:
+    """``"<category>:<id>"`` keys of the components replaced by errata (``declare_superseded``)."""
+    _ensure_loaded()
+    return frozenset(_SUPERSEDED)
 
 
 def declare_player_option(*component_keys: str) -> None:

@@ -712,6 +712,10 @@ def test_watcher_anuluje_karte_akcji(registry: StaticDataRegistry) -> None:
     assert "mech" not in after.systems[TARMANN].planet_units["tarmann"].get("p1", {})
     assert "sabo1" in after.decks.action_card_discard  # discarded, its effect never resolves
     assert "sabo1" not in after.players["p2"].private.action_cards
+    # RULES.md 64.5: the note names the rival whose card was cancelled (for the battle variant).
+    note = after.ability_notes[-1]
+    assert note["component"] == "units:empyrean_mech"
+    assert note["victim"] == "p2"
 
 
 @ruling("F_empyrean/watcher/8.1")

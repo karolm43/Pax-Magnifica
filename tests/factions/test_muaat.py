@@ -121,9 +121,14 @@ def test_star_forge_niszczyciel_przy_war_sunie(registry: StaticDataRegistry) -> 
                   {"position": HOME, "unit": "destroyer"})
     assert after.systems[HOME].space_units["p1"] == {"warsun": 1, "destroyer": 1}
     assert after.players["p1"].strategic_cc == 1
+    # RULES.md 64.5: the note names the units that were placed.
+    forge = [n for n in after.ability_notes if n["component"] == "abilities:star_forge"]
+    assert forge[-1]["units"] == {"destroyer": 1}
     fighters = _play(_state(), registry, "ability", "star_forge",
                      {"position": HOME, "unit": "fighters"})
     assert fighters.systems[HOME].space_units["p1"]["fighter"] == 2
+    forged = [n for n in fighters.ability_notes if n["component"] == "abilities:star_forge"]
+    assert forged[-1]["units"] == {"fighter": 2}
 
 
 @ruling("F_muaat/star-forge/1")

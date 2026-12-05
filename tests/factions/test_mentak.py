@@ -112,6 +112,18 @@ def test_pillage_zabiera_tg_albo_commodity_jako_tg(registry: StaticDataRegistry)
         mentak.pillage_on_gain(state, "p1", {"player": "p2", "params": {"take": "trade_good"}})
 
 
+def test_pillage_notatka_na_dom_obrabowanego(registry: StaticDataRegistry) -> None:
+    """RULES.md 64.5: the recipe comes later; the note already names the robbed player's home."""
+    state = _state()
+    state.players["p2"].home_position = "101"
+    mentak.pillage_on_gain(state, "p1", {"player": "p2", "params": {"take": "trade_good"}})
+    note = state.ability_notes[-1]
+    assert note["component"] == "abilities:pillage"
+    assert note["position"] == "101"
+    assert note["victim"] == "p2"
+    assert "planet" not in note
+
+
 def test_mirror_computing_tg_warte_dwa(registry: StaticDataRegistry) -> None:
     state = _state()
     state.players["p1"].trade_goods = 3
@@ -259,6 +271,18 @@ def test_sleeper_cell_stawia_statki_tylko_za_straty_przeciwnika(
     assert not mentak._sleeper_pending(state, "p1", {})
 
 
+def test_sleeper_cell_notuje_system_i_ofiare(registry: StaticDataRegistry) -> None:
+    """RULES.md 64.4: the hero entry names the combat system and the rival whose wrecks return."""
+    state = _state()
+    state.players["p1"].leader_states["mentakhero"] = "unlocked"
+    state.active_combat = ActiveCombat(kind="space", position="000", attacker="p1", defender="p2")
+    mentak.sleeper_cell(state, "p1", {})
+    note = state.ability_notes[-1]
+    assert note["component"] == "leaders:mentakhero"
+    assert note["position"] == "000"
+    assert note["victim"] == "p2"
+
+
 def test_ambush_trafienia_przypisuje_przeciwnik(registry: StaticDataRegistry) -> None:
     state = _state()
     state.systems["000"].space_units = {"p1": {"cruiser": 2}, "p2": {"carrier": 3}}
@@ -277,3 +301,23 @@ def test_ambush_trafienia_przypisuje_przeciwnik(registry: StaticDataRegistry) ->
         pytest.fail("No seed produced an Ambush hit.")
     with pytest.raises(ValueError, match="1 or 2"):
         mentak.ambush(state.clone(), "p1", {"params": {"ships": []}})
+
+
+def test_ambush_notuje_statki_ktore_rzucaly(registry: StaticDataRegistry) -> None:
+    """RULES.md 64.5: the note names the ships that really rolled, in rolling order."""
+    def note_of(ships: list[str], units: dict[str, int]) -> dict[str, int]:
+        state = _state()
+        state.systems["000"].space_units = {"p1": dict(units), "p2": {"carrier": 3}}
+        state.active_combat = ActiveCombat(kind="space", position="000", attacker="p1",
+                                           defender="p2")
+        mentak.ambush(state, "p1", {"params": {"ships": ships}})
+        noted = state.ability_notes[-1]["units"]
+        assert isinstance(noted, dict)
+        assert state.ability_notes[-1]["component"] == "abilities:ambush"
+        return noted
+
+    assert note_of(["cruiser:0", "cruiser:1"], {"cruiser": 2}) == {"cruiser": 2}
+    assert note_of(["destroyer:0", "destroyer:1"], {"destroyer": 2}) == {"destroyer": 2}
+    mixed = note_of(["cruiser:0", "destroyer:0"], {"cruiser": 1, "destroyer": 1})
+    assert mixed == {"cruiser": 1, "destroyer": 1}
+    assert list(mixed) == ["cruiser", "destroyer"]  # the order of the roll

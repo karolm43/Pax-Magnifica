@@ -169,7 +169,7 @@ def note_capture(
 
     ability_notes.note(
         state, capturer, component, f"captured {unit_label(state, owner, base_type, count)}",
-        position=position,
+        position=position, lost={base_type: count}, victim=owner,
     )
 
 

@@ -112,6 +112,9 @@ def test_peace_accords_cudza_planeta_i_wyczerpana(registry: StaticDataRegistry) 
     assert state.systems["102"].planet_owners[free] == "p1"
     assert free in state.players["p1"].exhausted_planets
     assert state.exploration is None  # kontrolowana wcześniej - bez eksploracji (F_xxcha)
+    note = state.ability_notes[-1]
+    assert note["component"] == "abilities:peace_accords"
+    assert note["position"] == "102" and note["planet"] == free  # RULES.md 64.5
 
 
 @ruling("R_control/rules-reference/1.3")
@@ -168,6 +171,22 @@ def test_quash_podmiana_political_secret_i_transakcje(registry: StaticDataRegist
     assert new_state.players["p1"].transacted_with == []
     assert new_state.players["p1"].strategic_cc == 1
     assert xxcha._quash_window(new_state, registry, "p1") is None  # znów na zastępczej
+
+
+def test_quash_notatka_raz_w_feedzie(registry: StaticDataRegistry) -> None:
+    """RULES.md 64.5: Quash has a public note of its own - once, and never the card discarded."""
+    from src.core.activity import derive_activity
+
+    state = _agenda_state(registry)
+    discarded = state.agenda.agenda_id if state.agenda is not None else ""
+    new_state, _ = faction_components.play(state, registry, "p1", "ability", "quash")
+    notes = [n for n in new_state.ability_notes if n["component"] == "abilities:quash"]
+    assert len(notes) == 1
+    assert discarded and discarded not in (notes[0]["detail"] or "")
+    entry = derive_activity("component.use:quash:p1", state, new_state)
+    assert entry is not None
+    used = [f for f in entry.facts if f.type == "ability_used" and f.value == "abilities:quash"]
+    assert len(used) == 1
 
 
 def test_political_secret_blokuje_quash(registry: StaticDataRegistry) -> None:
@@ -403,6 +422,10 @@ def test_xxekir_grom_pds_i_mech_na_gotowej_planecie(registry: StaticDataRegistry
     xxcha.planetary_defense_nexus(new_state, registry, "p1", {"units": pds + mechs[:2]})
     units = new_state.systems["101"].planet_units[mine]["p1"]
     assert units["pds"] == 2 and units["mech"] == 2
+    # RULES.md 64.4: the hero entry names the planet and how many units really landed there.
+    effect = next(e for e in new_state.active_effects
+                  if e.key == "leaders:xxchahero-te:units")
+    assert effect.data["hero_units"] == {mine: 4}
     with pytest.raises(ValueError):
         xxcha.planetary_defense_nexus(state.clone(), registry, "p1", {"units": mechs + pds})
 

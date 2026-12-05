@@ -7,9 +7,32 @@ a powiadomienie pokazuje się także samemu graczowi. Lista ograniczona do ostat
 ``position`` (RULES.md 64.5): system, w którym efekt zdolności dzieje się na planszy. Tylko ta
 informacja pozwala animacji frakcyjnej trafić we właściwy kafel; bez niej efekt spada do celu
 zapasowego przepisu. Podawaj wyłącznie dane publiczne (nigdy zawartości ręki).
+
+``planet``: the planet inside that system where the effect happens (RULES.md 64.5). A signature
+draws its mark on that planet, not between the planets of the hex; without one it keeps the
+system centre.
+
+``units``: base types with counts of the units the effect actually placed, in the order of
+placing (RULES.md 64.5), e.g. ``{"destroyer": 1}``; it also names the ships that really ROLLED
+(Ambush, Devotion), so their dice and their sprites agree. A signature draws those units and
+nothing else; an empty mapping means nothing was placed (no sprite at all) and an absent field
+(an old save) keeps the glyph's default specimen. Only public board facts belong here.
+
+``victim``: the player the effect took something from (RULES.md 64.5), e.g. the infantry
+Indoctrination replaces or the command token Edict takes. A signature shows that player's piece
+(and its colour) instead of guessing who stands on the planet; without it (an old save) the mark
+keeps the guess. Only public board facts belong here.
+
+``lost``: base types with counts of the units the effect DESTROYED or CAPTURED (RULES.md 64.5),
+e.g. ``{"cruiser": 1}`` for Exotrireme II or Devour; the owner of those units is ``victim``. A
+signature draws those real sprites in the victim's colour instead of its plain silhouette. An
+empty mapping means nothing was lost; an absent field (an old save) keeps the silhouette. Only
+public board facts belong here.
 """
 
 from __future__ import annotations
+
+from typing import Any
 
 from src.core import rules_hooks
 from src.core.game_state import GameState
@@ -23,23 +46,37 @@ def note(
     component: str,
     detail: str = "",
     position: str | None = None,
+    planet: str | None = None,
+    units: dict[str, int] | None = None,
+    victim: str | None = None,
+    lost: dict[str, int] | None = None,
 ) -> None:
     """Dopisuje notatkę „gracz użył komponentu ``component``” (MUTUJE klon)."""
     state.ability_note_seq += 1
-    entry: dict[str, str | None] = {
+    entry: dict[str, Any] = {
         "seq": str(state.ability_note_seq), "player": player_id,
         "component": component, "detail": detail,
     }
     if position:
         entry["position"] = position
+    if planet:
+        entry["planet"] = planet
+    if units is not None:  # empty mapping is a fact too: nothing was placed
+        entry["units"] = dict(units)
+    if victim:  # a public fact: whose piece the effect took
+        entry["victim"] = victim
+    if lost is not None:  # a public fact: the base types destroyed or captured
+        entry["lost"] = dict(lost)
     state.ability_notes = [*state.ability_notes[-(_KEEP - 1):], entry]
 
 
 def note_point(
     state: GameState, player_id: str, point: str, detail: str = "",
-    position: str | None = None,
+    position: str | None = None, planet: str | None = None,
+    units: dict[str, int] | None = None, victim: str | None = None,
+    lost: dict[str, int] | None = None,
 ) -> None:
     """Notatka dla każdego komponentu gracza, którego hook działa w punkcie ``point``."""
     for hook in rules_hooks.hooks_at(point, state, player_id):
         if hook.covers:
-            note(state, player_id, hook.covers, detail, position)
+            note(state, player_id, hook.covers, detail, position, planet, units, victim, lost)

@@ -268,15 +268,27 @@ def _run_visible(state: GameState, pid: str, hook: Hook, context: dict[str, Any]
     ``ability_used`` w Activity i powiadomienie. Hook, którego warunek wewnętrzny nic nie zrobił
     (stan bez zmian), notatki nie zostawia. Tylko hooki komponentów (``covers``) - efekty trwałe
     zagranych kart widać już przy ich zagraniu.
+
+    A hook may write a RICHER note of its own (the planet, a detail) - then the generic note would
+    be a second line for one use. The generic note is therefore added only when the hook wrote no
+    note for this player and this component during its call (RULES.md 64.5).
     """
     if hook.covers is None:
         with _resolving(hook, pid), spend_forms.answer_scope(pid, context):
             return hook.fn(state, pid, context)
     before = state.model_dump_json()
+    noted = state.ability_note_seq
     with _resolving(hook, pid), spend_forms.answer_scope(pid, context):
         outcome = hook.fn(state, pid, context)
     if state.model_dump_json() != before:
-        ability_notes.note(state, pid, hook.covers, position=_note_position(state, context))
+        own = any(
+            int(entry.get("seq") or 0) > noted
+            and entry.get("player") == pid
+            and entry.get("component") == hook.covers
+            for entry in state.ability_notes
+        )
+        if not own:
+            ability_notes.note(state, pid, hook.covers, position=_note_position(state, context))
     return outcome
 
 

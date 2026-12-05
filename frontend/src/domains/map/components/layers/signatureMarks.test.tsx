@@ -19,7 +19,7 @@ const tile = (position: string): Tile =>
 describe("faction signature marks", () => {
   it.each(["starforge", "orbitaldrop", "assimilate", "sleeper", "edict", "indoctrinate",
     "foresight", "mitosis", "reclamation", "deorbit", "biomes", "peace", "toll", "plot", "parasite",
-    "watcher", "liberate", "visionaria", "resplice", "nanoforge", "mageon"] as const)(
+    "watcher", "liberate", "mageon"] as const)(
     "%s draws inside its system",
     (mark) => {
       const { container } = render(
@@ -31,6 +31,45 @@ describe("faction signature marks", () => {
       expect(group).not.toBeNull();
       const shapes = group!.querySelectorAll("path, circle, rect, line, ellipse");
       expect(shapes.length).toBeGreaterThan(2);
+      // Only the outline of the hex, no filled wash over the units.
+      expect(group!.querySelector('[class*="hexRim"]')).not.toBeNull();
     },
   );
+
+  it("a hero mark gets the same outline, never a filled hex", () => {
+    const { container } = render(
+      <svg>
+        <Mark mark="aegis" tile={tile("105")} index={0} />
+      </svg>,
+    );
+    expect(container.querySelectorAll('[class*="hexRim"]')).toHaveLength(1);
+  });
+
+  const unitsOf = (mark: "starforge" | "foresight", units?: Record<string, number>) => {
+    const { container } = render(
+      <svg>
+        <Mark
+          mark={mark}
+          tile={tile("105")}
+          index={0}
+          units={units}
+          owner={{ faction: "muaat", color: "red" }}
+        />
+      </svg>,
+    );
+    return [...container.querySelectorAll("[data-unit]:not([data-ghost])")].map((el) => el.getAttribute("data-unit"));
+  };
+
+  it("Star Forge draws the units the note placed, never a guess from the system", () => {
+    expect(unitsOf("starforge", { destroyer: 1 })).toEqual(["dd"]);
+    expect(unitsOf("starforge", { fighter: 2 })).toEqual(["ff", "ff"]);
+    expect(unitsOf("starforge", {})).toEqual([]);
+    // An old entry without the field keeps the default specimen (the card's first option).
+    expect(unitsOf("starforge")).toEqual(["ff", "ff"]);
+  });
+
+  it("Foresight draws the ships the note moved; without the field a cruiser", () => {
+    expect(unitsOf("foresight", { cruiser: 1, destroyer: 2 })).toEqual(["ca", "dd", "dd"]);
+    expect(unitsOf("foresight")).toEqual(["ca"]);
+  });
 });

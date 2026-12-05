@@ -52,7 +52,7 @@
   animation: staticFlicker 120ms steps(3) 0ms 18 alternate both;
 }
 
-/* Mgła (Naalu, Yin): miękkie kłęby dryfują przez planszę. */
+/* Mgła (Naalu): miękkie kłęby dryfują przez planszę. */
 .sweep[data-sweep="mist"] {
   width: 70%;
   left: -70%;
@@ -112,13 +112,20 @@
   --d: 0ms;
 }
 
-.hex {
-  fill: rgb(var(--tone) / 0.16);
-  stroke: rgb(var(--tone) / 0.9);
-  stroke-width: 5;
-  filter: drop-shadow(0 0 14px rgb(var(--tone) / 0.9));
+/* Heroes and signatures (RULES.md 64.4, 64.5): a thin outline with a soft inner edge (`fxHexRim`),
+   never a filled hex - the drawing is the loudest thing, the units and values stay readable. */
+.hexRim {
+  fill: url("#fxHexRim");
+  stroke: rgb(var(--tone) / 0.8);
+  stroke-width: 3;
   opacity: 0;
   animation: hexGlow calc(var(--fx-ms, 4000ms) * 0.8) ease var(--d) both;
+}
+
+/* A hero is watched over the whole board: the line is a little heavier. */
+.hexRim[data-hero] {
+  stroke: rgb(var(--tone) / 0.95);
+  stroke-width: 5;
 }
 
 /* Twilight Directive: słupy światła z systemów. */
@@ -211,11 +218,18 @@
   transform-origin: center;
 }
 
-/* Błysk całej planszy w chwili wybuchu. */
+/* Błysk w miejscu efektu (RULES.md 64.5): koło na planecie albo systemie - gradient gaśnie
+   długo przed własną krawędzią (brak widocznej krawędzi i przycięcia prostokątem mapy). */
 .flash {
   position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at 50% 50%, rgb(255 250 235 / 0.9), rgb(255 200 140 / 0.5) 40%, transparent 80%);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle closest-side,
+    rgb(255 250 235 / 0.9),
+    rgb(255 200 140 / 0.42) 38%,
+    rgb(var(--tone) / 0.12) 62%,
+    transparent 76%
+  );
   mix-blend-mode: screen;
   opacity: 0;
   animation: boardFlash 1400ms ease-out var(--flash-at, 0ms) both;

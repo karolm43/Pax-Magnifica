@@ -381,7 +381,7 @@ def mageon_implants(
     # The victim's home is public; the card taken never is (RULES.md 64.1).
     ability_notes.note(state, player_id, f"technologies:{MAGEON}",
                        f"looks at {_name(state, target)}'s action cards",
-                       position=state.players[target].home_position)
+                       position=state.players[target].home_position, victim=target)
     _fire(state, player_id, {"ability": MAGEON_PICK, "target": target})
 
 

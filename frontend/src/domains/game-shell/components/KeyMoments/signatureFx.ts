@@ -21,7 +21,13 @@ export type SignatureRecipe = HeroFxRecipe | BattleFxRecipe;
 
 export type SignatureFx = {
   tier: SignatureTier;
+  /** The map recipe, or the only recipe when the signature always resolves in a battle. */
   recipe: SignatureRecipe;
+  /**
+   * A signature that can also resolve while the battle window is open (Watcher cancels a card
+   * played in a combat): the stage uses this recipe then, and `recipe` on the map otherwise.
+   */
+  battle?: BattleFxRecipe;
 };
 
 /** True for a recipe that belongs inside the battle window (KeyMomentStage routes it there). */
@@ -30,13 +36,25 @@ export function isBattleRecipe(recipe: SignatureRecipe): recipe is BattleFxRecip
 }
 
 /**
+ * The recipe to draw for a signature: its in-battle variant when the battle window is open,
+ * else its map recipe. Always-battle signatures have only a `battle` recipe.
+ */
+export function surfaceRecipe(
+  fx: SignatureFx | undefined,
+  battleOpen: boolean,
+): SignatureRecipe | undefined {
+  if (!fx) return undefined;
+  return battleOpen && fx.battle ? fx.battle : fx.recipe;
+}
+
+/**
  * Faction signature effects by component id. The guard test compares this map with the table in
  * RULES.md 64.5 in both directions. Blocks F1a/F1b are in; F2-F5 add their factions here.
  */
 export const SIGNATURE_FX: Record<string, SignatureFx> = {
   // Muaat - Star Forge (ACTION: 2 fighters or 1 destroyer in a system with a war sun). The war
-  // sun's core swells white-hot, a molten ring spins out, and three ember trails carry chevrons
-  // (the forged ships) away from it.
+  // sun's core swells white-hot, a molten ring spins out, and ember trails carry the forged ships
+  // (real sprites) away from it.
   "abilities:star_forge": {
     tier: "A",
     recipe: {
@@ -54,8 +72,8 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
     },
   },
   // Sol - Orbital Drop (ACTION: 2 infantry on a planet you control). Two heavy capsules fall from
-  // the sky, hit in a ring of dust, and two infantry chevrons stand up - unlike the Yin hero's
-  // swarm of small clone pods.
+  // the sky, hit in a ring of dust, and two infantry in the player's colour stand up - unlike the
+  // Yin hero's small violet pods.
   "abilities:orbital_drop": {
     tier: "A",
     recipe: {
@@ -93,36 +111,40 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
       ],
     },
   },
-  // Yin - Indoctrination (ground combat: one enemy infantry becomes Yin's). A white halo opens
-  // over the rival infantry, rays of thought rise, and the chevron bleeds from enemy grey to Yin
-  // white. Moyin's Ashes (the mech variant) plays the same mark - the halo becomes a mech.
+  // Yin - Indoctrination (ground combat: one enemy infantry becomes Yin's). The genetic spinner loom
+  // (Brother Omar, cardLore.ts) winds its thread round the rival soldier, the thread closes into the
+  // egg of the Brotherhood's emblem, and the egg cracks open with the Yin unit in it - the infantry,
+  // or the mech of Moyin's Ashes. Played INSIDE the battle window (RULES.md 64.5, block F2): it
+  // resolves at the start of a ground combat, when the window covers the map. The violet, the pink rim
+  // and the small golden core are the emblem (assets/factions/yin.png), as quiet as the Yin hero.
+  // Sound: the loom whirls, the egg closes, the shell opens.
   "abilities:indoctrination": {
     tier: "A",
     recipe: {
-      dim: 0.22,
-      target: "token",
+      battle: { anchor: "foe" },
+      dim: 0.18,
       mark: "indoctrinate",
-      tone: "235 235 245",
+      tone: "178 92 220",
       ms: 2800,
-      area: { self: true, kinds: ["gain"] },
       sounds: [
-        { at: 0, name: "sustain", gain: 0.4, rate: 0.6 },
-        { at: 900, name: "mechStep", gain: 0.35, rate: 0.9 },
+        { at: 200, name: "warSunEnter", gain: 0.2, rate: 1.7 },
+        { at: 1050, name: "podLand", gain: 0.26, rate: 1.4 },
+        { at: 1580, name: "mechPowerDown", gain: 0.2, rate: 1.5 },
       ],
     },
   },
   // Mahact - Edict (win a combat: a rival's command token joins the Mahact fleet pool). A crimson
   // gene helix reaches across the system, its ring turns, and a command chip is dragged out of it
-  // towards the Mahact sheet.
+  // towards the Mahact sheet. Played INSIDE the battle window (block F2): it fires when the combat
+  // is won, while the combat is still open and the window still covers the map.
   "abilities:edict": {
     tier: "A",
     recipe: {
+      battle: { anchor: "foe" },
       dim: 0.22,
-      target: "token",
       mark: "edict",
       tone: "230 50 70",
       ms: 2800,
-      area: { self: true, kinds: ["gain"] },
       sounds: [
         { at: 0, name: "warSunEnter", gain: 0.35, rate: 0.7 },
         { at: 900, name: "diceClack", gain: 0.4, rate: 0.5 },
@@ -131,8 +153,8 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
     },
   },
   // Titans - Awaken (after activating a system with sleeper tokens, each becomes a PDS). The
-  // dormant rune on the planet cracks, the ground heaves, and an armoured tower rises out of the
-  // fissure in pink magma light.
+  // dormant rune on the planet cracks, the ground heaves, and the PDS rises out of the fissure in
+  // pink magma light.
   "abilities:awaken": {
     tier: "A",
     recipe: {
@@ -288,8 +310,8 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
     },
   },
   // Naalu - Foresight (another player moves into a system with only your ships: they slip to an
-  // adjacent one). The note names the DESTINATION system; violet after-images blink out there and
-  // the strategy token clicks into place.
+  // adjacent one). The note names the DESTINATION system; the ships slip in there, violet
+  // after-images blink out behind them and the strategy token clicks into place.
   "abilities:foresight": {
     tier: "A",
     recipe: {
@@ -494,6 +516,18 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
         { at: 420, name: "armorHit", gain: 0.35, rate: 1.6 },
       ],
     },
+    // Watcher may answer a card played in a combat, while the battle window covers the map
+    // (T-0064): the same glyph over the Empyrean's own panel, map mark otherwise.
+    battle: {
+      battle: { anchor: "self" },
+      mark: "watcher",
+      tone: "170 110 255",
+      ms: 1200,
+      sounds: [
+        { at: 0, name: "sustain", gain: 0.3, rate: 0.6 },
+        { at: 420, name: "armorHit", gain: 0.35, rate: 1.6 },
+      ],
+    },
   },
   // Last Bastion - Liberate (gaining a planet: ready it, or place 1 infantry). Tier B: a rally
   // flag is planted and an infantry drops in.
@@ -512,56 +546,8 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
       ],
     },
   },
-  // Deepwrought - Visionaria Select (a player pays to take part in the research). Tier B over the
-  // participant's home: a research beam rises and a tech chip surfaces.
-  "breakthroughs:deepwroughtbt": {
-    tier: "B",
-    recipe: {
-      target: "token",
-      mark: "visionaria",
-      tone: "70 220 215",
-      ms: 1200,
-      area: { self: true, kinds: ["gain"] },
-      sounds: [
-        { at: 0, name: "sustain", gain: 0.3, rate: 0.6 },
-        { at: 400, name: "laser", gain: 0.25, rate: 0.5 },
-      ],
-    },
-  },
-  // Crimson - Subatomic Splicer (a ship is destroyed: produce the same type at the home dock).
-  // Tier B: fragments converge and the ship re-forms.
-  "technologies:subatomic": {
-    tier: "B",
-    recipe: {
-      target: "token",
-      mark: "resplice",
-      tone: "226 46 62",
-      ms: 1200,
-      area: { self: true, kinds: ["gain"] },
-      sounds: [
-        { at: 0, name: "plasma", gain: 0.3, rate: 0.8 },
-        { at: 520, name: "arrive", gain: 0.3, rate: 1.2 },
-      ],
-    },
-  },
-  // Ral Nel - Nanomachines (ACTION: place 1 PDS on a planet you control; the other two modes have
-  // no system and draw nothing). Tier B: a nano-grid knits and a PDS assembles.
-  "technologies:nanomachines": {
-    tier: "B",
-    recipe: {
-      target: "token",
-      mark: "nanoforge",
-      tone: "120 236 196",
-      ms: 1200,
-      area: { self: true, kinds: ["gain"] },
-      sounds: [
-        { at: 100, name: "diceClack", gain: 0.25, rate: 2.2 },
-        { at: 200, name: "diceClack", gain: 0.25, rate: 2.4 },
-        { at: 300, name: "diceClack", gain: 0.25, rate: 2.6 },
-        { at: 650, name: "podLand", gain: 0.3, rate: 1.2 },
-      ],
-    },
-  },
+  // Deepwrought and Crimson keep their other moments: Visionaria Select (Deepwrought) and
+  // Subatomic Splicer (Crimson) were puns or stock icons and are gone (T-0043 drop verdict).
   // Yssaril - Mageon Implants (ACTION: look at a rival's action cards and take 1). Tier B over the
   // victim's home: a shadow claw lifts a FACE-DOWN card - which card never shows (RULES.md 64.1).
   "technologies:mi": {

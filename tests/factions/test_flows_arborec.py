@@ -29,6 +29,7 @@ def test_mitosis_decyzja_na_starcie_statusu(registry: StaticDataRegistry) -> Non
     # RULES.md 64.5: the note names the system where the infantry sprouted.
     notes = [n for n in flow.state()["ability_notes"] if n["component"] == "abilities:mitosis"]
     assert notes and notes[-1]["position"] == flow.home
+    assert notes[-1]["units"] == {"infantry": 1}  # RULES.md 64.5
 
 
 @covers("technologies:bio")

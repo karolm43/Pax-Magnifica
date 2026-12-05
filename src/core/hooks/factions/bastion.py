@@ -221,12 +221,13 @@ def resolve_liberate(state: GameState, player_id: str, position: str, planet: st
         ability_notes.note(
             state, player_id, f"abilities:{LIBERATE}",
             f"readies {_planet(planet)} ({infantry} infantry, {resources} resources)",
-            position=position,
+            position=position, planet=planet, units={},
         )
         return
     unit_ops.place_units(state, system, planet, player_id, _INFANTRY, 1, UnitCause.PLACED)
     ability_notes.note(state, player_id, f"abilities:{LIBERATE}",
-                       f"places 1 infantry on {_planet(planet)}", position=position)
+                       f"places 1 infantry on {_planet(planet)}", position=position,
+                       planet=planet, units={_INFANTRY: 1})
 
 
 def _gained_on_board(_state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
@@ -747,9 +748,17 @@ def entity_apollo(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> N
     system = state.systems[position]
     for (owner, zone, unit), n in sorted(doomed.items()):
         unit_ops.remove_units(state, system, zone, owner, unit, n, UnitCause.DESTROYED)
-    ability_notes.note(state, player_id, f"leaders:{HERO}",
-                       f"rolls {len(dice)} dice (hit on {value}+): "
-                       f"{sum(doomed.values())} unit(s) destroyed")
+    # Public facts of the hero entry (RULES.md 64.4): where it happened, what it destroyed and
+    # whose pieces they were (one owner only - several owners stay uncoloured).
+    lost: dict[str, int] = {}
+    for (_owner, _zone, unit), n in doomed.items():
+        lost[unit] = lost.get(unit, 0) + n
+    owners = {owner for owner, _zone, _unit in doomed}
+    ability_notes.note(
+        state, player_id, f"leaders:{HERO}",
+        f"rolls {len(dice)} dice (hit on {value}+): {sum(doomed.values())} unit(s) destroyed",
+        position=position, victim=next(iter(owners)) if len(owners) == 1 else None, lost=lost,
+    )
 
 
 # ========================================================================= The Icon (breakthrough)
@@ -823,6 +832,7 @@ def the_icon(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     ships = produced_ships(ctx)
     faction_components.pay_cost(state, _registry(), player_id, "breakthrough", BREAKTHROUGH, ctx)
     src, dest = state.systems[source], state.systems[target]
+    moved_ships: dict[str, int] = {}
     for base_type, n in sorted(ships.items()):
         # New ships carry no token: plain units leave (``take_units``), no token moves along.
         moved = min(n, unit_ops.count_in_zone(src, _SPACE, player_id, base_type))
@@ -830,9 +840,11 @@ def the_icon(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
             unit_ops.take_units(state, src, _SPACE, player_id, base_type, moved, UnitCause.MOVED)
             unit_ops.place_units(state, dest, _SPACE, player_id, base_type, moved,
                                  UnitCause.MOVED)
+            moved_ships[base_type] = moved
     active_effects.add_effect(
         state, ICON_RALLY, Duration.TURN, owner=player_id,
-        data={"areas": {source: "icon_from", target: "icon_to"}, "silent": True},
+        data={"areas": {source: "icon_from", target: "icon_to"}, "units": moved_ships,
+              "silent": True},
     )
     ability_notes.note(state, player_id, f"breakthroughs:{BREAKTHROUGH}",
                        "places " + ", ".join(
