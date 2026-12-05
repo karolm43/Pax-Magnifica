@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { getActionCard } from "@/entities/lookup/actionCards";
 import { lookupLoreOr } from "@/entities/lore/lookupLore";
+import { setVariantData } from "@/entities/lookup/variantData";
+import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
 import { HandCard } from "./HandCard";
 
 const dockCss = readFileSync(resolve(__dirname, "BottomHandDock.module.css"), "utf-8");
@@ -98,5 +100,29 @@ describe("HandCard (hand dock card tile)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Play Sabotage" }));
     expect(onPlay).toHaveBeenCalledTimes(1);
+  });
+
+  // T-0081: a PAX-changed card carries the PAX mark in the tile corner and next to the name
+  // in the quick view; an official card carries none.
+  it("PAX mark: on a changed card's tile and quick view, never on an official card", () => {
+    const { unmount } = render(<HandCard tab="actions" id={CARD} />);
+    expect(screen.queryByRole("img", { name: /Changed by PAX/ })).toBeNull();
+    unmount();
+
+    setVariantData({
+      variants: [PAX_CONTENT_SET],
+      badges: {},
+      entries: { action_cards: { [CARD]: { alias: CARD } } },
+      decks: {},
+    });
+    try {
+      render(<HandCard tab="actions" id={CARD} />);
+      expect(screen.getByRole("img", { name: "Changed by PAX" }).className).toMatch(/corner/);
+      fireEvent.click(screen.getByRole("button", { name: "Sabotage" }));
+      expect(screen.getAllByRole("img", { name: "Changed by PAX" })).toHaveLength(2);
+      expect(block(".card")).toMatch(/position:\s*relative/);
+    } finally {
+      setVariantData(null);
+    }
   });
 });

@@ -5,6 +5,7 @@ import { PlayerData } from "@/entities/data/types";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
 import { CardLore } from "@/shared/ui/DetailsCard/CardLore";
+import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import classes from "./ObjectiveDetailsCard.module.css";
 import { getPersonName, getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 
@@ -100,7 +101,12 @@ export function ObjectiveDetailsCard({
   return (
     <DetailsCard width={340} color={CARD_COLORS[color]}>
       <DetailsCard.Title
-        title={objectiveData.name}
+        title={
+          <>
+            {objectiveData.name}{" "}
+            <PaxCardMark category="public_objectives" id={objectiveData.alias} />
+          </>
+        }
         type={
           color === "gray" ? "Objective" : `Stage ${STAGE_GLYPH[color]} objective`
         }

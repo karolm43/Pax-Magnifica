@@ -19,7 +19,7 @@ import { cleanName, usePlayerName } from "@/domains/network/playerName";
 import { useSaves, type SaveEntry } from "@/domains/network/useLobby";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useSettingsStore } from "@/state/appStore";
-import { Switch } from "@/ds";
+import { PaxDlcTile } from "@/shared/ui/PaxDlcTile";
 import startStyles from "./StartScreen.module.css";
 import styles from "./MainMenu.module.css";
 
@@ -282,13 +282,13 @@ export default function MainMenu({
           />
         </nav>
 
-        {/* Expansions (DLC): one plain switch today — PAX 1.0. Look comes in T-0081. */}
+        {/* Expansions (DLC): the PAX 1.0 tile sets the default for new games (T-0081). */}
         <section className={styles.dlc} aria-label="Expansions (DLC)">
           <h2 className={styles.dlcTitle}>Expansions (DLC)</h2>
-          <Switch
-            checked={paxDefault}
-            onChange={(event) => updateSettings({ paxDefault: event.currentTarget.checked })}
-            label="PAX"
+          <PaxDlcTile
+            enabled={paxDefault}
+            onChange={(on) => updateSettings({ paxDefault: on })}
+            description="On by default for every new game you host."
           />
         </section>
       </div>

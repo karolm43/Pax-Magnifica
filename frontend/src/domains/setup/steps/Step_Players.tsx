@@ -24,8 +24,8 @@ import { canEditSlot, swapPlayers, useLobbyRole } from "@/domains/network/setupS
 import { useLobbyActions } from "@/domains/network/useLobby";
 import { useState, type CSSProperties } from "react";
 import { useEngineConfig } from "@/api/useNewGame";
-import { Switch } from "@/ds";
 import { PaxBadge } from "@/shared/ui/PaxBadge";
+import { PaxDlcTile } from "@/shared/ui/PaxDlcTile";
 import { SetupToolbar } from "../SetupToolbar";
 import type { SetupStepProps } from "../SetupWizard";
 import {
@@ -493,15 +493,14 @@ export default function Step_Players({ stage, factionById }: SetupStepProps) {
 
           <section className={styles.section}>
             <h2 className={styles.sectionTitle}>Expansions (DLC)</h2>
-            <Switch
-              checked={pax}
-              onChange={(event) => setPax(event.currentTarget.checked)}
-              label="PAX"
+            {/* A guest's tile follows the host's choice from the lobby draft (same source as
+                the badge), so the activation plays for them when the host switches PAX on. */}
+            <PaxDlcTile
+              enabled={role.active && role.isGuest ? role.pax : pax}
+              onChange={setPax}
               disabled={role.active && role.isGuest}
+              description="PAX 1.0 fan cards and a PAX relic deck for this game."
             />
-            <p className={styles.hint}>
-              PAX 1.0 fan cards and a PAX relic deck for new games.
-            </p>
             {pax && (
               <div className={styles.dlcShards}>
                 <span className={styles.fieldLabel}>Shard of the Throne copies</span>

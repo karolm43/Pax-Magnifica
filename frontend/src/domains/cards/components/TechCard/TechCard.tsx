@@ -1,6 +1,7 @@
 import { Image } from "@/ds";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
 import { CardLore } from "@/shared/ui/DetailsCard/CardLore";
+import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import { FactionIcon } from "@/shared/ui/FactionIcon";
 import styles from "./TechCard.module.css";
 import {
@@ -81,7 +82,11 @@ export function TechCard({ techId, fluid = false }: Props) {
   return (
     <DetailsCard width={fluid ? undefined : 340} color={color ?? "none"}>
       <DetailsCard.Title
-        title={techData.name}
+        title={
+          <>
+            {techData.name} <PaxCardMark category="technologies" id={techId} />
+          </>
+        }
         type={TECH_TYPE_LABEL[techType] ?? techType}
         meta={[
           techData.faction ? "Faction tech" : null,

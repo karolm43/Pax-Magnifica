@@ -286,6 +286,8 @@
    2026-11-29: whole cards, not compact chips). */
 .card {
   --hk: 148, 163, 184;
+  /* Anchor of the PAX corner mark (T-0081). */
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: 0 0 auto;

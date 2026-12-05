@@ -1,23 +1,46 @@
-/* Plain PAX corner mark; T-0081 replaces it with the DLC icon and corner placement. */
+/* PAX mark on a card face (T-0081): the PAX icon on a small gold disc.
+   Text-only cards: dashed ring and a dot, so "not automated yet" is visible at a glance. */
 
 .mark {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 6px;
-  border: 1px solid rgb(var(--ds-sig-relic) / 0.7);
-  border-radius: 999px;
-  background: rgb(var(--ds-sig-relic) / 0.12);
-  font-family: var(--ds-font-display);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  white-space: nowrap;
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid rgb(var(--ds-sig-relic) / 0.75);
+  border-radius: 50%;
+  background: rgb(12 10 4 / 0.82);
+  box-shadow: 0 0 6px rgb(var(--ds-sig-relic) / 0.25);
   color: rgb(var(--ds-sig-relic));
+  vertical-align: middle;
+  line-height: 0;
 }
 
-.note {
-  font-family: var(--ds-font-body, inherit);
-  font-size: 11px;
-  letter-spacing: 0.02em;
-  opacity: 0.85;
+.mark svg {
+  display: block;
+}
+
+.corner {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  z-index: 2;
+  pointer-events: auto;
+}
+
+.mark[data-text-only] {
+  border-style: dashed;
+}
+
+.mark[data-text-only]::after {
+  content: "";
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 6px;
+  height: 6px;
+  border: 1px solid rgb(12 10 4);
+  border-radius: 50%;
+  background: var(--ds-ink-hi);
 }

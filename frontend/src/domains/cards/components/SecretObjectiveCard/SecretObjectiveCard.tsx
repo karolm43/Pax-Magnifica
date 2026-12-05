@@ -1,6 +1,7 @@
 import { getSecretObjectiveData } from "@/entities/lookup/secretObjectives";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
 import { CardLore } from "@/shared/ui/DetailsCard/CardLore";
+import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import { SecretObjectiveIcon } from "@/shared/ui/SecretObjectiveIcon";
 
 type Props = {
@@ -15,7 +16,11 @@ export function SecretObjectiveCard({ secretId }: Props) {
   return (
     <DetailsCard width={340} color="red">
       <DetailsCard.Title
-        title={secretData.name}
+        title={
+          <>
+            {secretData.name} <PaxCardMark category="secret_objectives" id={secretId} />
+          </>
+        }
         type="Secret objective"
         meta={[`${secretData.phase} phase`, `${secretData.points} VP`]}
         icon={

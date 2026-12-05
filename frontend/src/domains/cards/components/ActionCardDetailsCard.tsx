@@ -2,6 +2,7 @@ import { Image } from "@/ds";
 import { getActionCard } from "@/entities/lookup/actionCards";
 import { assetUrl } from "@/shared/assets/resolveAsset";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
+import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import { lookupLoreOr } from "@/entities/lore/lookupLore";
 
 type Props = {
@@ -19,12 +20,17 @@ export function ActionCardDetailsCard({ actionCardId, quick = false }: Props) {
   if (!actionCardData) return null;
   const flavor = lookupLoreOr("actionCard", actionCardData.alias, actionCardData.flavorText);
   const phase = actionCardData.phase ? `${actionCardData.phase} phase` : null;
+  const title = (
+    <>
+      {actionCardData.name} <PaxCardMark category="action_cards" id={actionCardData.alias} />
+    </>
+  );
 
   if (quick) {
     return (
       <DetailsCard width={300} color="yellow">
         <DetailsCard.Title
-          title={actionCardData.name}
+          title={title}
           type="Action card"
           meta={[phase]}
         />
@@ -37,7 +43,7 @@ export function ActionCardDetailsCard({ actionCardId, quick = false }: Props) {
   return (
     <DetailsCard width={340} color="yellow">
       <DetailsCard.Title
-        title={actionCardData.name}
+        title={title}
         type="Action card"
         meta={[phase]}
         icon={

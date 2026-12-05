@@ -1,5 +1,6 @@
-// PAX 1.0 badge for the lobby/setup and the game header: plain text chip today,
-// the final look comes in T-0081. Official games render nothing.
+// PAX 1.0 badge for the lobby/setup top bar and the game header (T-0081): the PAX mark
+// (hexagon in a laurel wreath) and the name. Official games render nothing.
+import { PaxIcon } from "@/ds";
 import styles from "./PaxBadge.module.css";
 
 type Props = {
@@ -13,9 +14,10 @@ export function PaxBadge({ pax, className }: Props) {
   return (
     <span
       className={className ? `${styles.badge} ${className}` : styles.badge}
-      title="PAX 1.0 content set"
+      title="PAX 1.0 · Pact of Amended eXpansions"
       aria-label="PAX 1.0 game"
     >
+      <PaxIcon size={14} className={styles.icon} />
       PAX 1.0
     </span>
   );

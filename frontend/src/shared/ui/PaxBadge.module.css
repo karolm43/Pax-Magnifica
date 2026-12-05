@@ -1,16 +1,22 @@
-/* Plain PAX 1.0 chip; T-0081 replaces the look together with the DLC tile. */
+/* PAX 1.0 badge (T-0081): the PAX mark and the name on a gold-tinted chip. */
 
 .badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
+  gap: 5px;
+  padding: 2px 9px 2px 6px;
   border: 1px solid rgb(var(--ds-sig-relic) / 0.7);
   border-radius: 999px;
   background: rgb(var(--ds-sig-relic) / 0.12);
+  box-shadow: 0 0 10px rgb(var(--ds-sig-relic) / 0.12);
   font-family: var(--ds-font-display);
   font-size: 11px;
   letter-spacing: 0.08em;
   white-space: nowrap;
   color: rgb(var(--ds-sig-relic));
+}
+
+.icon {
+  flex: none;
+  display: block;
 }

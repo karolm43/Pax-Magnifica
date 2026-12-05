@@ -2,6 +2,7 @@ import { Image } from "@/ds";
 import { getLeaderById } from "@/entities/lookup/leaders";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
 import { CardLore } from "@/shared/ui/DetailsCard/CardLore";
+import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import { showLeader } from "@/entities/lookup/showLeader";
 import { useIsTwilightsFallMode } from "@/hooks/useIsTwilightsFallMode";
 
@@ -35,7 +36,11 @@ export function LeaderDetailsCard({ leaderId }: Props) {
   return (
     <DetailsCard width={340} color="green">
       <DetailsCard.Title
-        title={displayName}
+        title={
+          <>
+            {displayName} <PaxCardMark category="leaders" id={leaderId} />
+          </>
+        }
         type={leaderData.type}
         meta={[displayTitle]}
         icon={portrait}

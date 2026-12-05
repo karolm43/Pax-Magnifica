@@ -62,6 +62,7 @@ export {
   type FloatingPosition,
 } from "./overlays";
 export { FullscreenWindow, type FullscreenWindowProps } from "./FullscreenWindow";
+export { PaxIcon, type PaxIconProps, type PaxIconVariant } from "./PaxIcon";
 export { ESCAPE_PRIORITY, useEscapeLayer, type EscapeHandler } from "./escapeLayer";
 export {
   Tabs,

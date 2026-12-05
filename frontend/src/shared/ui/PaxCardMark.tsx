@@ -1,7 +1,11 @@
-// Small corner mark on cards whose PAX version differs from the official card.
-// Plain text "PAX" placeholder today; T-0081 swaps it for the DLC icon and the corner
-// placement. Nothing renders in an official game (no variant entries) or for a card
-// kept official (choice O in assets/config/pax.json).
+// The PAX mark on a card face whose PAX version differs from the official card (T-0081):
+// the PAX icon on a small gold disc. A text-only card (effect not automated yet) gets a
+// dashed ring and a dot. Nothing renders in an official game (no variant entries) or for
+// a card kept official (choice O in assets/config/pax.json).
+//
+// `corner` pins the mark to the top-right corner of the card; the card must be
+// `position: relative`. Without it the mark sits inline (next to a title).
+import { PaxIcon } from "@/ds";
 import {
   variantEntry,
   type VariantCategory,
@@ -13,24 +17,30 @@ type Props = {
   category: VariantCategory;
   /** Component id (front `alias`). */
   id: string;
+  /** Pin to the top-right corner of a `position: relative` card. */
+  corner?: boolean;
   className?: string;
 };
 
-export function PaxCardMark({ category, id, className }: Props) {
+const PAX_MARK_LABEL = "Changed by PAX";
+const PAX_MARK_TEXT_ONLY_LABEL = "Changed by PAX, not automated yet";
+
+export function PaxCardMark({ category, id, corner, className }: Props) {
   const entry = variantEntry(category, id);
   if (!entry) return null;
-  // T-0078 adds `pax_status` to the backend entry; until then the field is optional
-  // and a missing value means "effect not classified", so no marker is shown.
+  // A missing `pax_status` means "effect not classified": the plain mark, no note.
   const textOnly = entry.pax_status === "text-only";
-  const label = textOnly ? "PAX card, not automated yet" : "PAX card";
+  const label = textOnly ? PAX_MARK_TEXT_ONLY_LABEL : PAX_MARK_LABEL;
+  const classes = [styles.mark, corner && styles.corner, className].filter(Boolean).join(" ");
   return (
     <span
-      className={className ? `${styles.mark} ${className}` : styles.mark}
+      className={classes}
+      role="img"
       title={label}
       aria-label={label}
+      data-text-only={textOnly || undefined}
     >
-      PAX
-      {textOnly && <span className={styles.note}> · not automated</span>}
+      <PaxIcon size={14} />
     </span>
   );
 }

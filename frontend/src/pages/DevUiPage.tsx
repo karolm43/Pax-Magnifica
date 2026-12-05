@@ -29,8 +29,12 @@ import {
   Switch,
   Tabs,
   Loader,
+  PaxIcon,
+  type PaxIconVariant,
 } from "@/ds";
 import { AppModal } from "@/shared/ui/AppModal";
+import { PaxBadge } from "@/shared/ui/PaxBadge";
+import { PaxDlcTile } from "@/shared/ui/PaxDlcTile";
 import { DECISION_WIDTH } from "@/shared/ui/DecisionFrame";
 import { LeadershipPrimary } from "@/domains/strategy/cards/Leadership";
 import { PromptDock } from "@/domains/strategy/PromptDock";
@@ -148,6 +152,51 @@ function Tile({
     <div className={styles.tile}>
       <div className={styles.tileLabel}>{label}</div>
       {children}
+    </div>
+  );
+}
+
+// ─── PAX DLC demo (T-0081) ────────────────────────────────────────────────
+const PAX_TAKES: { variant: PaxIconVariant; label: string }[] = [
+  { variant: "open", label: "Open wreath" },
+  { variant: "wreath", label: "Full wreath" },
+  { variant: "star", label: "Wreath + star (ships)" },
+];
+const PAX_SIZES = [12, 14, 16, 24, 48, 96];
+
+function PaxDlcDemo() {
+  const [on, setOn] = useState(false);
+  const [guestOn, setGuestOn] = useState(false);
+  return (
+    <div className={styles.grid}>
+      {PAX_TAKES.map((take) => (
+        <Tile key={take.variant} label={take.label}>
+          <Group gap="md" align="center" style={{ color: "rgb(var(--ds-sig-relic))" }}>
+            {PAX_SIZES.map((size) => (
+              <PaxIcon key={size} variant={take.variant} size={size} title={`${take.label} ${size}px`} />
+            ))}
+          </Group>
+          <Group gap="md" align="center" style={{ color: "var(--ds-ink-hi)", marginTop: 8 }}>
+            {PAX_SIZES.slice(0, 4).map((size) => (
+              <PaxIcon key={size} variant={take.variant} size={size} />
+            ))}
+          </Group>
+        </Tile>
+      ))}
+      <Tile label="DLC tile (host) — switch it on to see the activation">
+        <PaxDlcTile enabled={on} onChange={setOn} />
+      </Tile>
+      <Tile label="DLC tile (guest, read-only) — the host's choice arrives">
+        <Stack gap="xs">
+          <PaxDlcTile enabled={guestOn} disabled />
+          <Button size="xs" variant="default" onClick={() => setGuestOn((v) => !v)}>
+            Host toggles PAX
+          </Button>
+        </Stack>
+      </Tile>
+      <Tile label="Badge (lobby top bar, game header)">
+        <PaxBadge pax />
+      </Tile>
     </div>
   );
 }
@@ -470,6 +519,7 @@ const SECTIONS = [
   { id: "game-modals", label: "Game Modals" },
   { id: "game-tabs", label: "Tabs & Nav" },
   { id: "edge-cases", label: "Edge Cases" },
+  { id: "pax-dlc", label: "PAX DLC" },
 ];
 
 export function DevUiPage() {
@@ -1832,6 +1882,18 @@ export function DevUiPage() {
               </ModalLauncher>
             </Tile>
           </div>
+        </Section>
+
+        {/* ══════════════════════════════════════════════════════════════
+            PAX DLC (T-0081): three takes of the PAX mark for the user's pick,
+            the DLC tile with its activation, and the badge.
+        ══════════════════════════════════════════════════════════════ */}
+        <Section
+          id="pax-dlc"
+          title="PAX DLC"
+          note="PaxIcon takes (star ships), PaxDlcTile, PaxBadge — T-0081"
+        >
+          <PaxDlcDemo />
         </Section>
       </main>
     </div>

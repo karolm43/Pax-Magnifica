@@ -19,6 +19,8 @@ import { getPublicObjective } from "@/entities/lookup/publicObjectives";
 import { useGameData } from "@/state/useGameContext";
 import { getPromissoryNoteData } from "@/entities/lookup/promissoryNotes";
 import { getRelicData } from "@/entities/lookup/relics";
+import type { VariantCategory } from "@/entities/lookup/variantData";
+import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import { CardLore } from "@/shared/ui/DetailsCard/CardLore";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
 import { getExploration } from "@/entities/lookup/explorations";
@@ -70,6 +72,16 @@ export const BACKS: Record<TileKind, string> = {
   relics: assetUrl("/player_area/cardback_relic.jpg"),
   public1: assetUrl("/player_area/cardback_public1.png"),
   public2: assetUrl("/player_area/cardback_public2.png"),
+};
+
+/** Variant-data category of each tile kind, for the PAX corner mark (T-0081). */
+const PAX_CATEGORY: Record<TileKind, VariantCategory> = {
+  actions: "action_cards",
+  secrets: "secret_objectives",
+  notes: "promissory_notes",
+  relics: "relics",
+  public1: "public_objectives",
+  public2: "public_objectives",
 };
 
 /** Tile tone of a public objective (stage I orange, stage II blue). */
@@ -151,7 +163,14 @@ export function CardDetails({
     const card = getExploration(id);
     return (
       <DetailsCard width={300} color="teal">
-        <DetailsCard.Title title={card?.name ?? id} type="Frontier card" />
+        <DetailsCard.Title
+          title={
+            <>
+              {card?.name ?? id} <PaxCardMark category="explores" id={id} />
+            </>
+          }
+          type="Frontier card"
+        />
         <DetailsCard.Section content={card?.text ?? ""} />
         <CardLore kind="exploration" id={id} />
       </DetailsCard>
@@ -321,6 +340,7 @@ export function HandCard({
             style={{ backgroundImage: `url("${BACKS[tab]}")` }}
             aria-hidden="true"
           />
+          <PaxCardMark category={frontier ? "explores" : PAX_CATEGORY[tab]} id={id} corner />
           <span className={styles.cardMeta}>
             <b className={styles.cardName}>{name}</b>
             {tagText && (
