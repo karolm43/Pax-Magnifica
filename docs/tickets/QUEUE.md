@@ -10,6 +10,10 @@ ruling, recorded in the ticket's `## Decisions for review` for the user's mornin
 reasonable analogue stays `text-only` (explained in `## Result`); the batch goes on. Green ⇒ the builder commits
 **only the batch's files** locally (not `docs/PAX_COVERAGE.md`; the orchestrator regenerates it), **never push**.
 A file holding another lane's uncommitted hunks stays uncommitted and is listed in `## Result`.
+**Better (orchestrator decision 2026-12-06): stage only your own hunks of a shared file** — `git diff <file> >
+own.patch`, delete the foreign hunks from the patch, `git apply --cached own.patch`, check `git diff --cached
+<file>`. Every commit must pass its own guards on a clean checkout (`tests/test_pax_literal_guard.py`,
+`tests/factions/test_flow_coverage.py`).
 **A card with any un-automated clause is declared `partial`, never `coded`** (mechanism added by the T-0110
 follow-up); the user plays PAX only when every card fully works.
 

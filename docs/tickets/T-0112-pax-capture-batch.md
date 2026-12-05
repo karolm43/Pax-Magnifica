@@ -1,7 +1,7 @@
 ---
 id: T-0112
 title: PAX capture mechanics plus the 7 PAX cards that capture
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-05
@@ -130,7 +130,7 @@ the closest ruling (below).
 
 ## Result
 
-Status: review. The three mechanics live in `src/core/capture.py` and are tested directly; the seven cards are
+status: done. The three mechanics live in `src/core/capture.py` and are tested directly; the seven cards are
 `coded` in `docs/PAX_COVERAGE.md`; the official game is unchanged (each card has an official half in the kit).
 
 Changed files:
