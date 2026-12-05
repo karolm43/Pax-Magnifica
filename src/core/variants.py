@@ -859,3 +859,40 @@ def ui_payload(registry: StaticDataRegistry) -> dict[str, object]:
         "entries": entries,
         "decks": decks,
     }
+
+
+# PAX per-card automation status (T-0078, R67.8). ``official`` = a card of a PAX deck kept
+# from the official set (choice O); it has no ``variant_entries`` row, so only the coverage
+# report uses it.
+PAX_STATUS_CODED = "coded"
+PAX_STATUS_INHERITS_OFFICIAL = "inherits-official"
+PAX_STATUS_TEXT_ONLY = "text-only"
+PAX_STATUS_OFFICIAL = "official"
+
+
+def pax_component_status(registry: StaticDataRegistry, component_key: str) -> str:
+    """Automation status of one PAX component (``"<category>:<id>"``), R67.8.
+
+    ``coded`` = a PAX hook/effect/inputs/ability is registered (for an erratum it is the
+    delta that runs after the official effect only when ``inherit_official`` is set);
+    ``inherits-official`` = the flag is set but no delta exists yet (the guard in
+    ``tests/test_pax_errata_inherit.py`` forbids shipping that); ``text-only`` = nothing coded.
+
+    The variant lookup reads the hooks registry bound by the game (``rules_hooks.bind_registry``).
+    A new component (own id, not an erratum) counts as coded when it has a normal registration.
+    """
+    from src.core import rules_hooks
+
+    rules_hooks.ensure_loaded()
+    replaced = registry.variant_replaced.get(component_key)
+    inherited = component_key in registry.variant_plan.inherit_official
+    coded = (
+        rules_hooks.variant_delta_registered(component_key)
+        if replaced is not None
+        else component_key in rules_hooks.covered_components()
+    )
+    if coded:
+        return PAX_STATUS_CODED
+    if inherited:
+        return PAX_STATUS_INHERITS_OFFICIAL
+    return PAX_STATUS_TEXT_ONLY

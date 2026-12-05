@@ -1,0 +1,213 @@
+"""PAX coverage report (T-0078): deterministic split, the 12 numbers-only cards, coded status.
+
+Acceptance criteria of T-0078: the report is generated from the manifest and the assets, a PAX
+card with a registered hook counts as ``coded``, the numbers-only class lists exactly the 12
+cards the plan names, and the web-data payload carries ``pax_status`` only in a PAX game.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from src.api import pax_status
+from src.audit import pax_coverage
+from src.core import rules_hooks, variants
+from src.core.components import ComponentCategory
+from src.core.registry import StaticDataRegistry
+from src.core.rules_hooks import SOURCE_FACTION, HookKind, HookSource
+
+NUMBERS_ONLY = {
+    "bsp_amass_wealth",
+    "bsp_ancient_monuments",
+    "bsp_centralize_trade",
+    "bsp_galvanize",
+    "bsp_golden_age",
+    "bsp_lead",
+    "bsp_manipulate_law",
+    "bsp_monument",
+    "bsp_sway_council",
+    "bsp_trade_routes",
+    "bsp_vast_reserves",
+    "bsp_ers",
+}
+
+
+@pytest.fixture
+def pax() -> Iterator[StaticDataRegistry]:
+    """A PAX registry bound to the hooks (the report reads the bound registry)."""
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    rules_hooks.bind_registry(registry)
+    yield registry
+    rules_hooks.bind_registry(StaticDataRegistry())
+
+
+def _rows(registry: StaticDataRegistry) -> list[pax_coverage.PaxRow]:
+    return pax_coverage.collect_rows(registry)
+
+
+# --- The report -------------------------------------------------------------------------------
+
+
+def test_report_is_deterministic(pax: StaticDataRegistry) -> None:
+    assert pax_coverage.render_markdown(pax) == pax_coverage.render_markdown(pax)
+
+
+def test_report_written_file_matches_rendered_text(
+    pax: StaticDataRegistry, tmp_path: Path
+) -> None:
+    text = pax_coverage.render_markdown(pax)
+    path = pax_coverage.write_report(text, tmp_path / "PAX_COVERAGE.md")
+    assert path.read_text(encoding="utf-8") == text
+
+
+def test_report_covers_every_manifest_id(pax: StaticDataRegistry) -> None:
+    manifest = variants.pax_manifest()
+    assert manifest is not None
+    covered = {entry_id for row in _rows(pax) for entry_id in row.ids}
+    missing = [
+        entry_id
+        for by_id in manifest.cards.values()
+        for entry_id in by_id
+        if entry_id not in covered
+    ]
+    assert missing == []
+
+
+def test_report_has_the_plan_card_counts(pax: StaticDataRegistry) -> None:
+    rows = _rows(pax)
+    assert sum(1 for row in rows if row.category is not ComponentCategory.RELIC) == 224
+    assert sum(1 for row in rows if row.category is ComponentCategory.RELIC) == 27
+    assert len(rows) == 251
+
+
+def test_report_lists_exactly_the_12_numbers_only_cards(pax: StaticDataRegistry) -> None:
+    rows = _rows(pax)
+    numbers = [row for row in rows if row.change_class == pax_coverage.CLASS_NUMBERS]
+    ids = {entry_id for row in numbers for entry_id in row.ids}
+    assert ids == NUMBERS_ONLY
+    assert len(ids) == 12
+    # The plan counts 12 numbers-only Black Spectrum cards: 11 public objectives + E-Res.
+    categories = {row.category for row in numbers}
+    assert categories == {
+        ComponentCategory.PUBLIC_OBJECTIVE,
+        ComponentCategory.TECHNOLOGY,
+    }
+    text = pax_coverage.render_markdown(pax)
+    section = text.split("## Numbers-only cards", 1)[1].split("## P3", 1)[0]
+    for entry_id in NUMBERS_ONLY:
+        assert f"`{entry_id}`" in section
+
+
+def test_report_names_the_political_secret_in_p7(pax: StaticDataRegistry) -> None:
+    rows = _rows(pax)
+    secret = [
+        row
+        for row in rows
+        if "absol_<color>_ps" in row.ids
+    ]
+    assert len(secret) == 1 and secret[0].stage == "P7"
+
+
+# --- Status -----------------------------------------------------------------------------------
+
+
+def test_a_card_with_a_fake_pax_hook_counts_as_coded(pax: StaticDataRegistry) -> None:
+    key = "public_objectives:amass_wealth"
+    assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_TEXT_ONLY
+    with rules_hooks.temporary_hooks():
+        rules_hooks.register(
+            "test.pax_coverage.point",
+            HookSource(SOURCE_FACTION, "test"),
+            HookKind.PERMIT,
+            covers=key,
+            variant="black_spectrum",
+        )(lambda _state, _player, _ctx: True)
+        assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_CODED
+        row = next(
+            row for row in _rows(pax) if "bsp_amass_wealth" in row.ids
+        )
+        assert pax_coverage.row_status(pax, row) == variants.PAX_STATUS_CODED
+    assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_TEXT_ONLY
+
+
+def test_inherit_flag_without_a_delta_is_inherits_official(
+    pax: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    key = "public_objectives:amass_wealth"
+    monkeypatch.setattr(
+        pax,
+        "variant_plan",
+        replace(pax.variant_plan, inherit_official=frozenset({key})),
+    )
+    assert (
+        variants.pax_component_status(pax, key)
+        == variants.PAX_STATUS_INHERITS_OFFICIAL
+    )
+
+
+def test_official_relics_of_the_pax_deck_are_marked_official(
+    pax: StaticDataRegistry,
+) -> None:
+    rows = _rows(pax)
+    official = [row for row in rows if row.source == variants.OFFICIAL]
+    assert len(official) == 7
+    assert all(row.change_class == pax_coverage.CLASS_OFFICIAL for row in official)
+    assert all(
+        pax_coverage.row_status(pax, row) == variants.PAX_STATUS_OFFICIAL
+        for row in official
+    )
+
+
+# --- web-data payload -------------------------------------------------------------------------
+
+
+def _statuses(payload: dict[str, object]) -> list[object]:
+    entries = payload["entries"]
+    assert isinstance(entries, dict)
+    return [
+        entry["pax_status"]
+        for by_id in entries.values()
+        if isinstance(by_id, dict)
+        for entry in by_id.values()
+        if isinstance(entry, dict)
+    ]
+
+
+def test_variant_payload_carries_pax_status_in_a_pax_game(
+    pax: StaticDataRegistry,
+) -> None:
+    payload = pax_status.annotate_variant_payload(pax)
+    statuses = _statuses(payload)
+    assert statuses
+    assert set(statuses) <= {
+        variants.PAX_STATUS_CODED,
+        variants.PAX_STATUS_INHERITS_OFFICIAL,
+        variants.PAX_STATUS_TEXT_ONLY,
+    }
+    entries = payload["entries"]
+    assert isinstance(entries, dict)
+    public = entries["public_objectives"]
+    assert isinstance(public, dict)
+    assert public["amass_wealth"]["pax_status"] == variants.PAX_STATUS_TEXT_ONLY
+
+
+def test_an_official_game_has_no_pax_status_field() -> None:
+    registry = StaticDataRegistry()
+    payload = pax_status.annotate_variant_payload(registry)
+    assert payload["entries"] == {}
+    assert _statuses(payload) == []
+
+
+def test_every_pax_entry_of_the_payload_gets_a_status(pax: StaticDataRegistry) -> None:
+    payload = pax_status.annotate_variant_payload(pax)
+    entries = payload["entries"]
+    assert isinstance(entries, dict)
+    for by_id in entries.values():
+        assert isinstance(by_id, dict)
+        for component_id, entry in by_id.items():
+            assert isinstance(entry, dict)
+            assert "pax_status" in entry, component_id

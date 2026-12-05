@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from src.api.actor import HostOnly, identity_of, viewer_player
 from src.api.context import AppContext, get_ctx
+from src.api.pax_status import annotate_variant_payload
 from src.api.schemas import (
     EngineConfigInfo,
     FactionInfo,
@@ -81,10 +82,11 @@ def get_variant_data(game_id: str, ctx: AppContext = Depends(get_ctx)) -> dict[s
 
     ``entries``: {kategoria: {id: surowy wpis}} - erraty (oficjalne id, nowa treść) i nowe
     komponenty. Front nakłada je na swoje statyczne dane (``entities/lookup/variantData``).
-    Publiczne: to dane statyczne kart, nie stan gry.
+    Publiczne: to dane statyczne kart, nie stan gry. Każdy wpis PAX dostaje ``pax_status``
+    (T-0078: "coded" / "inherits-official" / "text-only"); gra oficjalna go nie ma.
     """
     del game_id
-    return variants.ui_payload(ctx.registry)
+    return annotate_variant_payload(ctx.registry)
 
 
 @router.get("/api/public/game/{game_id}/web-data")
