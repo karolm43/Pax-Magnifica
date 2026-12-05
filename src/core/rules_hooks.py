@@ -71,6 +71,10 @@ POINT_AGENDA_VOTE_MODIFIER = "agenda.vote_modifier"  # MODIFY -> delta głosów 
 POINT_PRODUCTION_VALUE = "production.value"  # MODIFY -> delta PRODUCTION jednostki
 # ctx: base_type, zone
 POINT_PRODUCTION_TOTAL_VALUE = "production.total_value"  # MODIFY -> delta SUMY PRODUCTION gracza
+# FORBID (used as a set): planets the hook owner treats as being in their home system
+# (Space Dock II and its PAX variants, R67.7: "this space dock and this planet"). Read by
+# ``board_graph.is_home_for_player`` / ``home_positions_by_player``.
+POINT_HOME_TREATED_PLANETS = "home.treated_planets"
 POINT_MOVEMENT_ALPHA_BETA_ADJACENT = "movement.alpha_beta_adjacent"  # PERMIT (Lost Star Chart)
 POINT_MOVEMENT_IGNORE_ANOMALIES = "movement.ignore_anomalies"  # PERMIT (Nav Suite)
 # PERMIT: ignoruj efekty anomalii w ruchu, ale szczelina nadal daje +1 do ruchu - tylko bez rzutu

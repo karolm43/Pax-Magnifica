@@ -40,6 +40,7 @@ from src.core import (
     unit_abilities,
     unit_ops,
     unit_states,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.combat import resolve_unit_variant
@@ -54,6 +55,7 @@ from src.core.rules_hooks import (
     POINT_BOMBARDMENT_CANCEL_HITS,
     POINT_COMBAT_ROLL_MODIFIER,
     POINT_GALVANIZE_TOKENS,
+    POINT_HOME_TREATED_PLANETS,
     POINT_PLANET_RESOURCE_BONUS,
     POINT_TECHNOLOGY_ASSIMILATOR_PROTECTED,
     SOURCE_BREAKTHROUGH,
@@ -495,13 +497,31 @@ def helios_one(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> int:
     return _helios_bonus(state, player_id, ctx, _HELIOS[DOCK])
 
 
-@register(POINT_PLANET_RESOURCE_BONUS, HookSource(SOURCE_TECHNOLOGY, HELIOS2), HookKind.MODIFY,
-          covers=f"technologies:{HELIOS2}")
 def helios_two(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> int:
-    """4X41C "Helios" V2: This unit's PRODUCTION value is equal to 4 more than the resource value of
-    this planet. The resource value of this planet is increased by 2. Up to 3 fighters in this
-    system do not count against your ships' capacity."""
+    """4X41C "Helios" V2: the resource value of this planet is increased by 2.
+
+    PRODUCTION and capacity come from the unit data: +4 / 3 fighters official, +5 / 4 fighters
+    PAX (the PAX card text, R67 §67.8).
+    """
     return _helios_bonus(state, player_id, ctx, _HELIOS[HELIOS2])
+
+
+for _helios_variant in (None, variants.BLACK_SPECTRUM):
+    register(POINT_PLANET_RESOURCE_BONUS, HookSource(SOURCE_TECHNOLOGY, HELIOS2),
+             HookKind.MODIFY, covers=f"technologies:{HELIOS2}",
+             variant=_helios_variant)(helios_two)
+
+
+@register(POINT_HOME_TREATED_PLANETS, HookSource(SOURCE_TECHNOLOGY, HELIOS2), HookKind.FORBID,
+          covers=f"technologies:{HELIOS2}", variant=variants.BLACK_SPECTRUM)
+def helios_two_home(
+    state: GameState, player_id: str, _ctx: Mapping[str, Any]
+) -> set[str]:
+    """4X41C "Helios" V2 PAX: this space dock and this planet count as the owner's home."""
+    return board_graph.dock_home_planets(state, _registry(), player_id)
+
+
+rules_hooks.declare_data_driven("units:bastion_spacedock2", variant=variants.BLACK_SPECTRUM)
 
 
 # =========================================================================== The Egeiro (flagship)

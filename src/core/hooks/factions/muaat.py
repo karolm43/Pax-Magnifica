@@ -18,6 +18,7 @@ from typing import Any
 
 from src.core import (
     ability_notes,
+    active_effects,
     board_graph,
     command_tokens,
     control,
@@ -26,18 +27,21 @@ from src.core import (
     exhaust,
     exploration,
     faction_components,
+    faction_units,
     fracture,
     leaders,
+    map_anomalies,
     promissory_play,
     rules_hooks,
     technology,
     tile_swap,
     triggers,
     unit_ops,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.custodians import is_mecatol_position
-from src.core.game_events import GameEvent, Moment
+from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, ProductionGrant
 from src.core.hex_grid import HexGrid
 from src.core.hooks import card_labels
@@ -49,6 +53,7 @@ from src.core.rules_hooks import (
     POINT_MOVEMENT_INTO_SUPERNOVA,
     POINT_MOVEMENT_THROUGH_SUPERNOVA,
     POINT_PRODUCTION_SYSTEM_VALUE,
+    POINT_STRIPS_PLANETARY_SHIELD,
     SOURCE_BREAKTHROUGH,
     SOURCE_FACTION,
     SOURCE_LEADER,
@@ -68,6 +73,7 @@ FACTION = "muaat"
 STAR_FORGE = "star_forge"
 GASHLAI = "gashlai_physiology"
 PROTOTYPE_WAR_SUN = "pws2"
+PROTOTYPE_WAR_SUN_UNIT = "muaat_warsun2"
 MAGMUS_REACTOR = "mr"
 AGENT = "muaatagent"
 COMMANDER = "muaatcommander"
@@ -291,6 +297,88 @@ def magmus_reactor_survives(state: GameState, player_id: str, _ctx: Mapping[str,
 rules_hooks.declare_data_driven(f"technologies:{PROTOTYPE_WAR_SUN}")
 rules_hooks.declare_data_driven("units:muaat_warsun")
 rules_hooks.declare_data_driven("units:muaat_warsun2")
+rules_hooks.declare_data_driven("units:muaat_warsun2", variant=variants.BLACK_SPECTRUM)
+
+# PAX Prototype War Sun II: "Other players' units in this system lose PLANETARY SHIELD" is broader
+# than the ordinary war sun's attacking-only ignore (``invasion_common._attacker_ignores_shield``).
+@register(POINT_STRIPS_PLANETARY_SHIELD, HookSource(SOURCE_UNIT, PROTOTYPE_WAR_SUN_UNIT),
+          HookKind.PERMIT, covers=f"technologies:{PROTOTYPE_WAR_SUN}",
+          variant=variants.BLACK_SPECTRUM)
+def prototype_war_sun_shields(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    """Prototype War Sun II PAX: other players' units in this system lose PLANETARY SHIELD."""
+    position = str(ctx.get("position") or "")
+    return faction_units.has_unit_in(
+        state, _registry(), player_id, PROTOTYPE_WAR_SUN_UNIT, position
+    )
+
+
+def _flagship_systems(state: GameState, player_id: str) -> list[str]:
+    """Systems that contain the player's flagship, except the Mecatol Rex system."""
+    registry = _registry()
+    return sorted(
+        position for position, system in state.systems.items()
+        if system.space_units.get(player_id, {}).get("flagship", 0) > 0
+        and not is_mecatol_position(state, position)
+        and not _is_supernova(state, registry, position)
+        and not any(
+            effect.key == map_anomalies.SUPERNOVA_EFFECT
+            and effect.data.get("position") == position
+            for effect in state.active_effects
+        )
+    )
+
+
+def _pws_supernova_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    return (
+        ctx.get("player") == player_id
+        and ctx.get("base_type") == "warsun"
+        and bool(_flagship_systems(state, player_id))
+    )
+
+
+def pws2_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    return [oi.choice(
+        "position", "System with your flagship to treat as a supernova",
+        [
+            oi.option(position, card_labels.describe_system(state, registry, position))
+            for position in _flagship_systems(state, player_id)
+        ],
+    )]
+
+
+@on_event(
+    GameEvent.UNIT_SUSTAIN_DAMAGE, Moment.AFTER, HookSource(SOURCE_UNIT, PROTOTYPE_WAR_SUN_UNIT),
+    optional=True, condition=_pws_supernova_ready, inputs=pws2_inputs,
+    covers=f"technologies:{PROTOTYPE_WAR_SUN}", variant=variants.BLACK_SPECTRUM,
+    label="Prototype War Sun II: supernova",
+)
+def prototype_war_sun_supernova(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> None:
+    """Prototype War Sun II PAX: assign a hit to this unit to treat 1 system (not Mecatol Rex) that
+    contains your flagship as a supernova for the duration of that action.
+
+    The hit is assigned by the normal rules (SUSTAIN DAMAGE - the war sun has it), so the window is
+    a unit that used SUSTAIN DAMAGE; the system is a separate choice. The effect lasts to the end of
+    the tactical action (``Duration.TACTICAL_ACTION``) - a component action has no such scope, so
+    it expires with the turn instead.
+    """
+    position = str((ctx.get("params") or {}).get("position") or "")
+    if position not in _flagship_systems(state, player_id):
+        raise ValueError("Choose a system with your flagship that is not Mecatol Rex.")
+    active_effects.add_effect(
+        state,
+        map_anomalies.SUPERNOVA_EFFECT,
+        Duration.TACTICAL_ACTION if state.active_system is not None else Duration.TURN,
+        owner=player_id,
+        data={"position": position},
+    )
+    ability_notes.note(state, player_id, f"technologies:{PROTOTYPE_WAR_SUN}",
+                       f"supernova in system {position}")
 
 
 # ------------------------------------------------------------------ The Inferno (flagowiec)

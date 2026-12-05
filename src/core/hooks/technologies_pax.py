@@ -20,6 +20,7 @@ from typing import Any
 
 from src.core import (
     active_effects,
+    board_graph,
     damage,
     exhaust,
     payment,
@@ -44,6 +45,7 @@ from src.core.rules_hooks import (
     POINT_COMBAT_EXTRA_DICE,
     POINT_COMBAT_ROLL_MODIFIER,
     POINT_HAND_LIMIT,
+    POINT_HOME_TREATED_PLANETS,
     POINT_MOVEMENT_ENTER_ASTEROIDS,
     POINT_MOVEMENT_MOVE_VALUE,
     POINT_PRODUCTION_COST,
@@ -73,6 +75,7 @@ DURANIUM = "da"
 ASSAULT_CANNON = "asc"
 GRAVITY_DRIVE = "gd"
 TRANSIT_DIODES = "td"
+SD2 = "sd2"
 
 # Effect keys (SOURCE_EFFECT) - the scopes expire with the round / tactical action.
 ANTIMASS_RETREAT = "pax_amd_retreat"
@@ -792,6 +795,34 @@ def transit_diodes_combat(
     control.recompute_from_units(state, dest_position, dest_planet)
 
 
+# --- Space Dock II ----------------------------------------------------------------------------
+
+
+@register(
+    POINT_HOME_TREATED_PLANETS,
+    _src(SD2),
+    HookKind.FORBID,
+    covers=f"technologies:{SD2}",
+    variant=PAX,
+)
+def space_dock_two_home(
+    state: GameState, player_id: str, _ctx: Mapping[str, Any]
+) -> set[str]:
+    """Space Dock II PAX: this space dock and this planet count as the owner's home system.
+
+    The clause lives in the unit's PAX ability text (``board_graph.dock_home_planets``), so the
+    hook is a registration of the card and the rule has ONE consumer (R67.7).
+    """
+    registry = rules_hooks.bound_registry()
+    if registry is None:
+        return set()
+    return board_graph.dock_home_planets(state, registry, player_id)
+
+
+# The dock's numbers (PRODUCTION +5, 4 fighters) and the unit cover card come from the data.
+rules_hooks.declare_data_driven("units:spacedock2", variant=PAX)
+
+
 # --- UI window indicators (R67 §67.8 points 3 and 7) ------------------------------------------
 
 
@@ -809,6 +840,7 @@ tech_effects.register_contexts(
     "md", TechContexts(("spaceCannon", "combat", "invasion")), variant=PAX
 )
 tech_effects.register_contexts("st", TechContexts(("production",)), variant=PAX)
+tech_effects.register_contexts("sd2", TechContexts(("production",)), variant=PAX)
 tech_effects.register_contexts("da", TechContexts(("combat",)), variant=PAX)
 tech_effects.register_contexts(
     "asc", TechContexts(("combat",), exhausts=True), variant=PAX

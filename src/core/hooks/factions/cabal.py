@@ -25,6 +25,7 @@ from src.core import (
     promissory_play,
     rules_hooks,
     unit_ops,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.combat import resolve_unit_variant
@@ -38,6 +39,7 @@ from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import (
     POINT_BREAKTHROUGH_FRACTURE_NO_ROLL,
     POINT_CAPTURE_DESTROYED,
+    POINT_HOME_TREATED_PLANETS,
     POINT_MAP_GRAVITY_RIFTS,
     POINT_MOVEMENT_MOVE_VALUE,
     POINT_MOVEMENT_RIFT_EXTRA_BONUS,
@@ -49,6 +51,7 @@ from src.core.rules_hooks import (
     SOURCE_EFFECT,
     SOURCE_FACTION,
     SOURCE_LEADER,
+    SOURCE_TECHNOLOGY,
     SOURCE_UNIT,
     HookKind,
     HookSource,
@@ -146,11 +149,27 @@ def _tears(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> set[str
     return set(_dock_positions(state, player_id))
 
 
-for _variant, _covers in ((DOCK, f"units:{DOCK}"), (DOCK_II, f"technologies:{DT2}")):
+for _variant, _covers, _pax in (
+    (DOCK, f"units:{DOCK}", None),
+    (DOCK_II, f"technologies:{DT2}", None),
+    (DOCK_II, f"technologies:{DT2}", variants.BLACK_SPECTRUM),
+):
     register(POINT_MAP_GRAVITY_RIFTS, HookSource(SOURCE_UNIT, _variant), HookKind.FORBID,
-             covers=_covers)(_tears)
+             covers=_covers, variant=_pax)(_tears)
     register(POINT_MOVEMENT_RIFT_NO_ROLL, HookSource(SOURCE_UNIT, _variant), HookKind.FORBID,
-             covers=_covers)(_tears)
+             covers=_covers, variant=_pax)(_tears)
+
+
+@register(POINT_HOME_TREATED_PLANETS, HookSource(SOURCE_TECHNOLOGY, DT2), HookKind.FORBID,
+          covers=f"technologies:{DT2}", variant=variants.BLACK_SPECTRUM)
+def dimensional_tear_two_home(
+    state: GameState, player_id: str, _ctx: Mapping[str, Any]
+) -> set[str]:
+    """Dimensional Tear II PAX: this space dock and this planet count as the owner's home."""
+    return board_graph.dock_home_planets(state, _registry(), player_id)
+
+
+rules_hooks.declare_data_driven("units:cabal_spacedock2", variant=variants.BLACK_SPECTRUM)
 
 
 # ---------------------------------------------------------------------------- Devour

@@ -33,6 +33,7 @@ from src.core import (
     triggers,
     unit_abilities,
     unit_ops,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.combat import resolve_unit_variant
@@ -46,6 +47,7 @@ from src.core.hooks import card_labels
 from src.core.hooks.card_helpers import system_of_planet
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import (
+    POINT_HOME_TREATED_PLANETS,
     POINT_MOVEMENT_SINGLE_SHIP_VALUE,
     POINT_OBJECTIVES_IGNORE_HOME_CONTROL,
     POINT_TACTICAL_ACTIVATION_BLOCKED,
@@ -158,8 +160,23 @@ def _floating(_state: GameState, _player_id: str, ctx: Mapping[str, Any]) -> boo
 
 register(POINT_UNIT_FLOATING_STRUCTURE, HookSource(SOURCE_UNIT, FLOATING_FACTORY),
          HookKind.PERMIT, covers=f"units:{FLOATING_FACTORY}")(_floating)
-register(POINT_UNIT_FLOATING_STRUCTURE, HookSource(SOURCE_UNIT, FLOATING_FACTORY_2),
-         HookKind.PERMIT, covers=f"technologies:{FFAC2}")(_floating)
+for _ffac2_variant in (None, variants.BLACK_SPECTRUM):
+    register(POINT_UNIT_FLOATING_STRUCTURE, HookSource(SOURCE_UNIT, FLOATING_FACTORY_2),
+             HookKind.PERMIT, covers=f"technologies:{FFAC2}",
+             variant=_ffac2_variant)(_floating)
+
+
+@register(POINT_HOME_TREATED_PLANETS, HookSource(SOURCE_TECHNOLOGY, FFAC2), HookKind.FORBID,
+          covers=f"technologies:{FFAC2}", variant=variants.BLACK_SPECTRUM)
+def floating_factory_two_home(
+    state: GameState, player_id: str, _ctx: Mapping[str, Any]
+) -> set[str]:
+    """Floating Factory II PAX: this space dock and your planets in this system count as home."""
+    registry = _registry()
+    return board_graph.dock_home_planets(state, registry, player_id)
+
+
+rules_hooks.declare_data_driven("units:saar_spacedock2", variant=variants.BLACK_SPECTRUM)
 
 
 def _has_floating(state: GameState, player_id: str, position: str) -> bool:
@@ -200,14 +217,20 @@ def _destroy_blockaded(state: GameState, player_id: str, ctx: Mapping[str, Any])
                                f"blockaded and destroyed in system {position}")
 
 
-for _unit_id in (FLOATING_FACTORY, FLOATING_FACTORY_2):
+for _unit_id, _covers, _variant in (
+    (FLOATING_FACTORY, f"units:{FLOATING_FACTORY}", None),
+    (FLOATING_FACTORY_2, f"technologies:{FFAC2}", None),
+    (FLOATING_FACTORY_2, f"technologies:{FFAC2}", variants.BLACK_SPECTRUM),
+):
     _src = HookSource(SOURCE_UNIT, _unit_id)
     on_event(GameEvent.SHIPS_MOVED, Moment.AFTER, _src, condition=_arrival_blockade,
+             covers=_covers, variant=_variant,
              label="Floating Factory: blockaded")(_destroy_blockaded)
     on_event(GameEvent.COMBAT, Moment.END, _src, condition=_combat_end_blockade,
+             covers=_covers, variant=_variant,
              label="Floating Factory: blockaded")(_destroy_blockaded)
     on_event(GameEvent.UNIT_DESTROYED, Moment.AFTER, _src,
-             condition=_destroyed_outside_assignment,
+             condition=_destroyed_outside_assignment, covers=_covers, variant=_variant,
              label="Floating Factory: blockaded")(_destroy_blockaded)
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from src.core import variants
 from src.core.registry import StaticDataRegistry
 from tests.factions.flow_harness import Flow, Json, covers
 from tests.rulings import ruling
@@ -179,6 +180,65 @@ def test_assimilate_i_fealty_uplink_po_inwazji(registry: StaticDataRegistry) -> 
     assert not _planet_units(flow, position, target, flow.other).get("pds")
     influence = int(registry.planets[target].influence or 0)
     assert mine.get("infantry", 0) == survivors + influence  # ocalała piechota + Fealty Uplink
+
+
+@covers("technologies:sdn2")
+def test_pax_super_dreadnought_ready_technology_after_invasion() -> None:
+    """PAX Super Dreadnought II: after the invasion, spend a strategy token to ready a technology.
+
+    One planet gained, one dreadnought in the system: the offer appears at the end of the invasion
+    (INVASION/END) and the chosen exhausted technology is readied.
+    """
+    pax = StaticDataRegistry(content_set=variants.PAX)
+    flow = Flow(pax, "l1z1x", pax=True)
+
+    def setup(p: Json) -> None:
+        p["technologies"] = [*p["technologies"], "sdn2", "gd"]
+        p["exhausted_technologies"] = ["gd"]
+        p["strategic_cc"] = 1
+
+    flow.player(setup)
+    position, _ = flow.plain_pair()
+    flow.set_tile(position, "27")  # New Albion + Starpoint
+    target = "starpoint"
+
+    def invasion(s: Json) -> None:
+        system = s["systems"][position]
+        system["planet_units"] = {
+            "newalbion": {flow.me: {"infantry": 1}},
+            target: {flow.other: {"infantry": 1}},
+        }
+        system["planet_owners"] = {"newalbion": flow.me, target: flow.other}
+        system["space_units"] = {flow.me: {"carrier": 1, "infantry": 2}}
+
+    flow.edit(invasion)
+    flow.activate(position)
+    flow.to_step("INVASION")
+    if flow.state()["invasion"] is None:
+        flow.post("/tactical/invasion/begin")
+    flow.post("/tactical/invasion/commit", {"commits": [
+        {"planet": target, "baseType": "infantry", "count": 2},
+    ]})
+    for _ in range(4):
+        if flow.state()["invasion"]["phase"] == "GROUND_COMBAT":
+            break
+        flow.post("/tactical/invasion/next")
+    flow.post("/tactical/battle/start", {"planet": target})
+
+    def dreadnought(s: Json) -> None:
+        s["systems"][position]["space_units"][flow.me]["dreadnought"] = 1
+
+    flow.edit(dreadnought)
+    _win_ground_combat(flow)
+    for _ in range(6):
+        if flow.has_offer("Super Dreadnought II: ready a technology"):
+            break
+        flow.post("/tactical/invasion/next", ok=False)
+    assert flow.has_offer("Super Dreadnought II: ready a technology")
+    flow.accept("Super Dreadnought II: ready a technology", {"technology": "gd"})
+    state = flow.state()
+    assert "gd" not in state["players"][flow.me]["exhausted_technologies"]
+    assert state["players"][flow.me]["strategic_cc"] == 0
 
 
 @covers("leaders:l1z1xagent")

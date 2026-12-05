@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from src.core import variants
 from src.core.registry import StaticDataRegistry
 from tests.factions.flow_harness import Flow, Json, covers
 
@@ -173,3 +174,28 @@ def test_stellar_genesis_system_z_planetami(registry: StaticDataRegistry) -> Non
     )
     flow.accept("Stellar Genesis", {"position": target})
     assert "avernus" in flow.state()["systems"][target]["added_planets"]
+
+
+@covers("technologies:pws2")
+def test_pax_prototype_war_sun_supernova() -> None:
+    """PAX Prototype War Sun II: assign a hit (SUSTAIN DAMAGE) to make the flagship system a
+    supernova for the rest of the action."""
+    pax = StaticDataRegistry(content_set=variants.PAX)
+    flow = Flow(pax, "muaat", pax=True)
+    flow.player(lambda p: p["technologies"].append("pws2"))
+    flow.space(flow.home, flow.me, {"flagship": 1})
+    position, _ = flow.plain_pair()
+    flow.space(position, flow.me, {"warsun": 1})
+    flow.space(position, flow.other, {"dreadnought": 3})
+    flow.activate(position)
+    flow.to_step("SPACE_COMBAT")
+    flow.start_space_combat()
+    flow.fight(stop=lambda: flow.has_offer("Prototype War Sun II: supernova"))
+    assert flow.has_offer("Prototype War Sun II: supernova")
+    flow.accept("Prototype War Sun II: supernova", {"position": flow.home})
+    effects = flow.state().get("active_effects", [])
+    assert any(
+        effect["key"] == "units:muaat_warsun2:supernova"
+        and effect["data"].get("position") == flow.home
+        for effect in effects
+    )

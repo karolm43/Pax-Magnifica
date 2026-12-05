@@ -1086,17 +1086,24 @@ def sarween_ready(state: GameState, player_id: str) -> bool:
 def sarween_home_docks(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> int:
-    """How many of the player's space docks stand on planets in their home system(s)."""
-    homes = board_graph.home_positions_by_player(state, registry).get(player_id, [])
+    """How many of the player's space docks stand in their home system(s).
+
+    PAX Space Dock II family: the dock's own planet (or, for Floating Factory II, the player's
+    planets in the dock's system) counts as home, and the dock itself counts too (R67.7).
+    """
     total = 0
-    for position in homes:
-        system = state.systems.get(position)
-        if system is None:
-            continue
-        total += sum(
-            by_player.get(player_id, {}).get("spacedock", 0)
-            for by_player in system.planet_units.values()
-        )
+    for position, system in state.systems.items():
+        for planet, by_player in system.planet_units.items():
+            docks = by_player.get(player_id, {}).get("spacedock", 0)
+            if docks > 0 and board_graph.is_home_for_player(
+                state, registry, player_id, position=position, planet=planet
+            ):
+                total += docks
+        space_docks = system.space_units.get(player_id, {}).get("spacedock", 0)
+        if space_docks > 0 and board_graph.is_home_for_player(
+            state, registry, player_id, position=position, base_type="spacedock"
+        ):
+            total += space_docks
     return total
 
 
@@ -1106,7 +1113,8 @@ def sarween_home_production(
     """Is a space dock in the player's home system using PRODUCTION right now?
 
     The PAX second clause triggers only on a home-system space dock's own PRODUCTION, never on a
-    free card grant (Sling Relay, Integrated Economy).
+    free card grant (Sling Relay, Integrated Economy). A PAX Space Dock II family dock counts by
+    its own text (R67.7), including a floating dock in space.
     """
     grant = state.production_grant
     if grant is not None and not grant.standalone:
@@ -1114,13 +1122,21 @@ def sarween_home_production(
     if grant is None and state.active_system is None:
         return False
     position = production_system(state)
-    homes = board_graph.home_positions_by_player(state, registry).get(player_id, [])
-    if position is None or position not in homes:
+    if position is None:
         return False
-    return any(
-        producer.base_type == "spacedock"
-        for producer in producers(state, registry, player_id, position)
-    )
+    for producer in producers(state, registry, player_id, position):
+        if producer.base_type != "spacedock":
+            continue
+        if producer.zone == "space":
+            if board_graph.is_home_for_player(
+                state, registry, player_id, position=position, base_type="spacedock"
+            ):
+                return True
+        elif board_graph.is_home_for_player(
+            state, registry, player_id, position=position, planet=producer.zone
+        ):
+            return True
+    return False
 
 
 def sarween_can_exhaust(

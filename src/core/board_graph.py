@@ -169,8 +169,14 @@ def home_system_ids(state: GameState, registry: StaticDataRegistry) -> set[str]:
     return ids
 
 
-def home_positions(state: GameState, registry: StaticDataRegistry) -> set[str]:
-    """Pozycje systemów domowych graczy przy stole (slot domowy lub kafelek domowy frakcji)."""
+def home_positions(
+    state: GameState, registry: StaticDataRegistry, *, treated: bool = True
+) -> set[str]:
+    """Pozycje systemów domowych graczy przy stole (slot domowy lub kafelek domowy frakcji).
+
+    ``treated`` (PAX default): also the systems a player's upgraded dock treats as home (R67.7),
+    so the global "is a home" readers see them; the official game has no such hook.
+    """
     positions: set[str] = set()
     for player in state.players.values():
         faction = registry.factions.get(player.faction or "")
@@ -183,17 +189,205 @@ def home_positions(state: GameState, registry: StaticDataRegistry) -> set[str]:
     positions |= {e.home_position for e in state.eliminated_players if e.home_position}
     ids = home_system_ids(state, registry)
     positions |= {pos for pos, system in state.systems.items() if system.system_id in ids}
+    if treated:
+        for pid in state.players:
+            positions |= treated_home_positions(state, registry, pid)
     return positions
 
 
+# The card text of Space Dock II and its PAX variants (R67.7): the dock and its planet count as
+# the owner's home system while it is their turn.
+HOME_TREATED_CLAUSE = "as if they were in your home system"
+# Floating Factory text: the dock is placed in space, so "this planet" has no meaning for it.
+FLOATING_CLAUSE = "placed in a space area instead of on a planet"
+
+
+def _position_of_planet(
+    state: GameState, registry: StaticDataRegistry, planet: str
+) -> str | None:
+    """Position of the system a planet belongs to (state first, then the tile definition)."""
+    for position, system in state.systems.items():
+        if planet in system.planet_units or planet in system.planet_owners:
+            return position
+        definition = registry.systems.get(system.system_id)
+        if definition is not None and planet in definition.planets:
+            return position
+    return None
+
+
+def dock_home_planets(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> set[str]:
+    """Planets the player's upgraded space dock treats as their home system (card text).
+
+    Space Dock II and its PAX variants say "this space dock and this planet" (Space Dock II,
+    Dimensional Tear II, 4X41C "Helios" V2) or "this space dock and your planets in this system"
+    (Floating Factory II). The clause lives in the unit's ability text, so the rule reads one
+    source of truth and the official game (no such clause) returns nothing. R67.7.
+    """
+    player = state.players.get(player_id)
+    if player is None:
+        return set()
+    from src.core.combat import resolve_unit_variant  # local: keeps the import graph small
+
+    unit = resolve_unit_variant(
+        registry, player.faction, player.technologies, "spacedock",
+        player.breakthrough_unlocked, player.breakthrough_flipped,
+    )
+    if unit is None or HOME_TREATED_CLAUSE not in (unit.ability or "").lower():
+        return set()
+    found: set[str] = set()
+    for _position, system in state.systems.items():
+        planet_docks = [
+            planet for planet, by_player in system.planet_units.items()
+            if by_player.get(player_id, {}).get("spacedock", 0) > 0
+        ]
+        space_docks = system.space_units.get(player_id, {}).get("spacedock", 0)
+        if unit.is_structure and FLOATING_CLAUSE in (unit.ability or "").lower():
+            # Floating Factory II: "your planets in this system" - controlled planets only.
+            if planet_docks or space_docks:
+                found.update(
+                    planet for planet, owner in system.planet_owners.items()
+                    if owner == player_id
+                )
+        else:
+            found.update(planet_docks)
+    return found
+
+
+def treated_home_planets(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> set[str]:
+    """Planets the player treats as being in their home system (hooks FORBID ``home.treated``).
+
+    ONE consumer for the Space Dock II family (R67.7): the PAX dock hook returns the dock's own
+    planet (Space Dock II, Dimensional Tear II, Helios V2) or the player's planets in the dock's
+    system (Floating Factory II). The official game registers no such hook.
+    """
+    if player_id not in state.players:
+        return set()
+    return set(
+        rules_hooks.forbidden(rules_hooks.POINT_HOME_TREATED_PLANETS, state, player_id)
+    )
+
+
+def treated_home_positions(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> set[str]:
+    """Positions of the systems whose planet the player treats as home (R67.7)."""
+    found: set[str] = set()
+    for planet in treated_home_planets(state, registry, player_id):
+        position = _position_of_planet(state, registry, planet)
+        if position is not None:
+            found.add(position)
+    return found
+
+
+def is_treated_home_dock(
+    state: GameState, registry: StaticDataRegistry, player_id: str, position: str
+) -> bool:
+    """Does the player's space dock in ``position`` count as being in their home system?
+
+    Card text: "this space dock and this planet" - the dock itself is home as well (R67.7).
+    """
+    system = state.systems.get(position)
+    player = state.players.get(player_id)
+    if system is None or player is None:
+        return False
+    if system.space_units.get(player_id, {}).get("spacedock", 0) <= 0 and not any(
+        by_player.get(player_id, {}).get("spacedock", 0) > 0
+        for by_player in system.planet_units.values()
+    ):
+        return False
+    return bool(dock_home_positions(state, registry, player_id) & {position})
+
+
+def dock_home_positions(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> set[str]:
+    """Systems in which the player's upgraded dock counts as being in their home system."""
+    found: set[str] = set()
+    for planet in dock_home_planets(state, registry, player_id):
+        position = _position_of_planet(state, registry, planet)
+        if position is not None:
+            found.add(position)
+    # A floating dock has no planet of its own; the clause still makes the dock itself home.
+    player = state.players.get(player_id)
+    if player is None:
+        return found
+    from src.core.combat import resolve_unit_variant
+
+    unit = resolve_unit_variant(
+        registry, player.faction, player.technologies, "spacedock",
+        player.breakthrough_unlocked, player.breakthrough_flipped,
+    )
+    if unit is not None and FLOATING_CLAUSE in (unit.ability or "").lower() and (
+        HOME_TREATED_CLAUSE in (unit.ability or "").lower()
+    ):
+        found |= {
+            position for position, system in state.systems.items()
+            if system.space_units.get(player_id, {}).get("spacedock", 0) > 0
+        }
+    return found
+
+
+def is_home_for_player(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    *,
+    position: str | None = None,
+    planet: str | None = None,
+    base_type: str | None = None,
+) -> bool:
+    """Is ``planet`` / ``position`` / a dock unit home for THIS player? (ONE central rule)
+
+    True when:
+
+    - ``planet`` lies in one of the player's home systems or is a planet the player treats as home
+      (Space Dock II family, R67.7);
+    - ``position`` is one of the player's home systems, or contains a treated home planet, or
+      contains the player's treated dock;
+    - ``base_type == "spacedock"`` and the player's dock at ``position`` is the treated one.
+
+    A true home never depends on the content set; the treated part comes only from a registered
+    hook, so an official game always answers exactly as before.
+    """
+    homes = home_positions_by_player(state, registry, treated=False).get(player_id, [])
+    if planet is not None:
+        if position is not None and position in homes:
+            return True
+        if planet in treated_home_planets(state, registry, player_id):
+            return True
+        if position is None:
+            found = _position_of_planet(state, registry, planet)
+            return found is not None and found in homes
+        return False
+    if position is None:
+        return False
+    if position in homes:
+        return True
+    if base_type == "spacedock" and is_treated_home_dock(state, registry, player_id, position):
+        return True
+    return position in treated_home_positions(state, registry, player_id) or (
+        is_treated_home_dock(state, registry, player_id, position)
+    )
+
+
 def home_positions_by_player(
-    state: GameState, registry: StaticDataRegistry
+    state: GameState, registry: StaticDataRegistry, *, treated: bool = True
 ) -> dict[str, list[str]]:
     """Pozycje systemu domowego KAŻDEGO gracza osobno (``{player_id: [pozycje]}``).
 
     Ta sama logika co :func:`home_positions` (slot domowy albo kafelek domowy frakcji; dla
     Ghost/Crimson prawdziwy dom z ``OFF_BOARD_HOME``, nie brama), ale z podziałem na właściciela —
     np. żeby wiedzieć, czy walka toczy się w domu obrońcy.
+
+    ``treated`` (PAX default): after the true home(s), append the positions the player's upgraded
+    dock treats as home (R67.7). The true home always comes FIRST - callers that take
+    ``positions[0]`` as "the home system" (objectives) keep the real home; callers asking "is this
+    position home" see the dock's system too. A card hook is the only source, so the official game
+    is unchanged.
     """
     result: dict[str, list[str]] = {}
     for pid, player in state.players.items():
@@ -208,7 +402,11 @@ def home_positions_by_player(
             positions |= {
                 pos for pos, system in state.systems.items() if system.system_id == home_id
             }
-        result[pid] = sorted(positions)
+        ordered = sorted(positions)
+        if treated:
+            extra = treated_home_positions(state, registry, pid) - positions
+            ordered += sorted(extra)
+        result[pid] = ordered
     return result
 
 

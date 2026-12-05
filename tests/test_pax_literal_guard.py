@@ -774,7 +774,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     "src/core/hooks/factions/bastion.py": {
         "<module>": {
             "galvanize": ("registration", 1),
-            "helios2": ("registration", 2),
+            "helios2": ("registration", 4),
         },
         "galvanize_tokens": {
             "galvanize": ("registration", 1),
@@ -783,16 +783,22 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "helios2": ("combo-stage", 1),
         },
         "helios_two": {
-            "helios2": ("registration", 3),
+            "helios2": ("registration", 1),
+        },
+        "helios_two_home": {
+            "helios2": ("registration", 2),
         },
     },
     "src/core/hooks/factions/cabal.py": {
         "<module>": {
-            "cabal_spacedock2": ("combo-stage", 2),
-            "dt2": ("registration", 2),
+            "cabal_spacedock2": ("combo-stage", 3),
+            "dt2": ("registration", 3),
         },
         "_tear_positions": {
             "cabal_spacedock2": ("combo-stage", 1),
+        },
+        "dimensional_tear_two_home": {
+            "dt2": ("registration", 2),
         },
     },
     "src/core/hooks/factions/empyrean.py": {
@@ -940,7 +946,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "is": ("registration", 1),
             "l1z1xagent": ("registration", 2),
             "l1z1xcommander": ("registration", 1),
-            "sdn2": ("registration", 2),
+            "sdn2": ("registration", 3),
         },
         "_agent_ready": {
             "l1z1xagent": ("registration", 1),
@@ -1083,6 +1089,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "fires": ("registration", 1),
             "mr": ("registration", 1),
             "muaat_mech": ("registration", 1),
+            "muaat_warsun2": ("registration", 1),
             "muaatcommander": ("registration", 1),
             "pws2": ("registration", 2),
         },
@@ -1112,6 +1119,14 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         },
         "magmus_unlock": {
             "muaatcommander": ("registration", 3),
+        },
+        "prototype_war_sun_shields": {
+            "muaat_warsun2": ("registration", 2),
+            "pws2": ("registration", 1),
+        },
+        "prototype_war_sun_supernova": {
+            "muaat_warsun2": ("registration", 1),
+            "pws2": ("registration", 2),
         },
     },
     "src/core/hooks/factions/naalu.py": {
@@ -1161,15 +1176,18 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     },
     "src/core/hooks/factions/saar.py": {
         "<module>": {
-            "ffac2": ("registration", 2),
+            "ffac2": ("registration", 4),
             "ragh": ("registration", 1),
-            "saar_spacedock2": ("registration", 3),
+            "saar_spacedock2": ("registration", 4),
         },
         "_ragh_condition": {
             "ragh": ("registration", 1),
         },
         "_saar_owner": {
             "ragh": ("registration", 1),
+        },
+        "floating_factory_two_home": {
+            "ffac2": ("registration", 2),
         },
         "ragh_inputs": {
             "ragh": ("registration", 1),
@@ -1219,6 +1237,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     },
     "src/core/hooks/factions/sol.py": {
         "<module>": {
+            "ac2": ("registration", 1),
             "ms": ("registration", 2),
             "solagent": ("registration", 3),
             "solcommander": ("registration", 1),
@@ -1231,6 +1250,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         },
         "_support_condition": {
             "ms": ("registration", 1),
+        },
+        "advanced_carrier_two_move": {
+            "ac2": ("registration", 2),
         },
         "claire_gibson": {
             "solcommander": ("registration", 2),
@@ -1391,8 +1413,11 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     },
     "src/core/hooks/reactions_agenda.py": {
         "<module>": {
-            "bribery": ("registration", 1),
-            "const_rider": ("registration", 1),
+            # The official registration plus the PAX override/registration (T-0115).
+            "bribery": ("registration", 2),
+            "const_rider": ("registration", 2),
+            "confusing": ("registration", 1),
+            "hack": ("registration", 1),
         },
     },
     "src/core/hooks/reactions_combat.py": {
@@ -1406,9 +1431,16 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     },
     "src/core/hooks/reactions_invasion.py": {
         "<module>": {
-            "ghost_squad": ("registration", 1),
+            # The official reaction override plus the PAX one (T-0115).
+            "ghost_squad": ("registration", 2),
         },
         "ghost_squad_inputs": {
+            "ghost_squad": ("registration", 1),
+        },
+        "ghost_squad_pax": {
+            "ghost_squad": ("registration", 2),
+        },
+        "ghost_squad_pax_inputs": {
             "ghost_squad": ("registration", 1),
         },
     },
@@ -1678,6 +1710,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "md": ("registration", 2),
             "nm": ("registration", 3),
             "ps": ("registration", 4),
+            "sd2": ("registration", 2),
             "st": ("registration", 3),
             "td": ("registration", 4),
         },
@@ -1719,6 +1752,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         },
         "neural_motivator_hand_limit": {
             "nm": ("registration", 2),
+        },
+        "space_dock_two_home": {
+            "sd2": ("registration", 2),
         },
         "transit_diodes_combat": {
             "td": ("registration", 3),

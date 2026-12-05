@@ -25,6 +25,7 @@ from src.core import (
     triggers,
     unit_abilities,
     unit_ops,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.fleet_pool import unit_name
@@ -36,12 +37,14 @@ from src.core.reaction_cards import OpenWindow
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import (
     POINT_COMBAT_BONUS_DICE,
+    POINT_MOVEMENT_ROUTE_BONUS,
     POINT_PRODUCTION_FREE_CARGO,
     POINT_STATUS_COMMAND_TOKENS,
     SOURCE_BREAKTHROUGH,
     SOURCE_EFFECT,
     SOURCE_FACTION,
     SOURCE_LEADER,
+    SOURCE_TECHNOLOGY,
     SOURCE_UNIT,
     HookKind,
     HookSource,
@@ -72,7 +75,33 @@ _COMMANDER_RESOURCES = 12  # „combined total of at least 12 resources”
 _GROUND = ("infantry", "mech")
 _NONE = "none"
 
+ADVANCED_CARRIER = "ac2"
+
 rules_hooks.declare_data_driven("technologies:ac2")  # Advanced Carrier II: same statystyki
+rules_hooks.declare_data_driven("units:sol_carrier2", variant=variants.BLACK_SPECTRUM)
+
+
+@register(
+    POINT_MOVEMENT_ROUTE_BONUS,
+    HookSource(SOURCE_TECHNOLOGY, ADVANCED_CARRIER),
+    HookKind.MODIFY,
+    covers=f"technologies:{ADVANCED_CARRIER}",
+    variant=variants.BLACK_SPECTRUM,
+)
+def advanced_carrier_two_move(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> int:
+    """Advanced Carrier II PAX: +1 move when it passes through at least 2 different systems that
+    contain the owner's command tokens (intermediate systems only, like D.W.S. Luminous)."""
+    if ctx.get("base_type") != "carrier":
+        return 0
+    route = [str(position) for position in ctx.get("route") or []]
+    passed = {
+        position for position in route[1:-1]
+        if position in state.systems
+        and player_id in state.systems[position].command_tokens
+    }
+    return 1 if len(passed) >= 2 else 0
 
 
 def _registry() -> StaticDataRegistry:

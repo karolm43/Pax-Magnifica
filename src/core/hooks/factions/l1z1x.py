@@ -23,8 +23,10 @@ from src.core import (
     battle,
     board_reinforcements,
     combat_bombardment,
+    command_tokens,
     cooperative,
     direct_move,
+    exhaust,
     exploration,
     extra_dice,
     faction_components,
@@ -33,6 +35,7 @@ from src.core import (
     rules_hooks,
     triggers,
     unit_ops,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.fleet_pool import unit_name
@@ -301,6 +304,99 @@ def inheritance_systems(_state: GameState, _player_id: str, _ctx: Mapping[str, A
 # czyta z tekstu danych ``reactions_combat._direct_hit_immune`` (jak Exotrireme II).
 rules_hooks.declare_data_driven(f"technologies:{SUPER_DREADNOUGHT}")
 rules_hooks.declare_data_driven("units:l1z1x_dreadnought2")
+# PAX Super Dreadnought II: the same data (numbers, Direct Hit immunity) and the invasion clause.
+rules_hooks.declare_data_driven("units:l1z1x_dreadnought2", variant=variants.BLACK_SPECTRUM)
+
+
+# --------------------------------------------- Super Dreadnought II PAX (after an invasion)
+
+_SDN2 = SUPER_DREADNOUGHT
+
+
+def _sdn2_position(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> str:
+    return str(ctx.get("position") or "")
+
+
+def _sdn2_gained(state: GameState, player_id: str, position: str) -> set[str]:
+    """Planets the player gained in ``position`` during this tactical action."""
+    return {
+        str(change["planet"])
+        for change in state.control_changes
+        if change.get("player") == player_id
+        and change.get("position") == position
+        and change.get("planet")
+    }
+
+
+def _sdn2_dreadnoughts(state: GameState, player_id: str, position: str) -> int:
+    system = state.systems.get(position)
+    if system is None:
+        return 0
+    return int(system.space_units.get(player_id, {}).get("dreadnought", 0))
+
+
+def _sdn2_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    player = state.players.get(player_id)
+    if player is None or _SDN2 not in player.technologies:
+        return False
+    if ctx.get("player") not in (None, player_id):
+        return False
+    position = _sdn2_position(state, player_id, ctx)
+    gained = _sdn2_gained(state, player_id, position)
+    if not gained or len(gained) < _sdn2_dreadnoughts(state, player_id, position):
+        return False
+    return bool(player.exhausted_technologies) and command_tokens.can_spend_strategy_token(
+        state, player_id
+    )
+
+
+def sdn2_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    player = state.players[player_id]
+    options = [
+        oi.option(
+            tech_id,
+            registry.technologies[tech_id].name
+            if tech_id in registry.technologies
+            else tech_id,
+            ref=("tech", tech_id),
+        )
+        for tech_id in sorted(player.exhausted_technologies)
+    ]
+    inputs: list[dict[str, Any]] = [oi.choice(
+        "technology", "Exhausted technology to ready", options,
+    )]
+    return inputs + command_tokens.strategy_token_input(state, player_id)
+
+
+@on_event(
+    GameEvent.INVASION, Moment.END, HookSource(SOURCE_TECHNOLOGY, _SDN2),
+    optional=True, condition=_sdn2_ready, inputs=sdn2_inputs,
+    covers=f"technologies:{_SDN2}", variant=variants.BLACK_SPECTRUM,
+    label="Super Dreadnought II: ready a technology",
+)
+def super_dreadnought_two(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> None:
+    """Super Dreadnought II PAX: After an invasion in this system, if the number of planets you
+    gained is equal to or greater than the number of your dreadnoughts in this system, you may
+    spend 1 token from your strategy pool to ready 1 of your technologies.
+
+    The window is the end of that invasion (``INVASION/END``); gained planets come from
+    ``state.control_changes`` of the tactical action (T-0113 decision).
+    """
+    registry = _registry()
+    player = state.players[player_id]
+    params = ctx.get("params") or {}
+    technology = str(params.get("technology") or "")
+    if technology not in player.exhausted_technologies:
+        raise ValueError("Choose 1 of your exhausted technologies.")
+    command_tokens.spend_strategy_token(state, player_id, source=params.get("token_source"))
+    exhaust.ready_technology(state, player_id, technology)
+    tech = registry.technologies.get(technology)
+    name = tech.name if tech is not None else technology
+    ability_notes.note(state, player_id, f"technologies:{_SDN2}", f"readied {name}")
 
 
 # ------------------------------------------------------------------------ [0.0.1] (flagowiec)
