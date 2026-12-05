@@ -13,7 +13,6 @@ Niezrealizowane (⚠ patrz RULES.md 60.6): granie kart akcji leżących na Dok '
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -721,14 +720,9 @@ def _favour_inputs(
     state: GameState, _registry: Any, decider: str, _ctx: Mapping[str, Any]
 ) -> Inputs:
     """Pula dla każdego żetonu (tyle, ile gracz ma w rezerwie, najwyżej 2)."""
-    amount = _favour_amount(state, decider)
-    names = {"tactical": "Tactic", "fleet": "Fleet", "strategic": "Strategy"}
-    options = [
-        oi.option(pool, f"{names[pool]} pool", f"{pool}#{index}")
-        for pool in command_tokens.POOLS
-        for index in range(amount)
-    ]
-    return [oi.multi("pools", "Pools for the command tokens", options, amount, amount)]
+    return command_tokens.pool_choice_inputs(
+        state, decider, _favour_amount(state, decider)
+    )
 
 
 @on_event(
@@ -748,11 +742,9 @@ def custodians_favour(state: GameState, player_id: str, ctx: Mapping[str, Any]) 
     Żetony z rezerwy (R_command_tokens: bez rezerwy nie zyskasz); pulę każdego wybiera gracz.
     """
     amount = _favour_amount(state, player_id)
-    pools = ctx.get("params", {}).get("pools", [])
-    if len(pools) != amount or any(pool not in command_tokens.POOLS for pool in pools):
-        raise ValueError(f"Choose a pool for each of the {amount} command tokens ('pools').")
-    if amount:
-        command_tokens.gain_from_reinforcements(state, player_id, dict(Counter(pools)))
+    command_tokens.apply_pool_choice(
+        state, player_id, amount, list(ctx.get("params", {}).get("pools", []))
+    )
 
 
 # --- Ionian Fuel Refinery (Tempesta) ----------------------------------------------------------

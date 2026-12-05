@@ -19,6 +19,7 @@ import pytest
 from src.core import (
     leaders,
     rules_hooks,
+    timing,
     triggers,
     variants,
 )
@@ -30,6 +31,7 @@ from src.core.game_state import (
     InvasionState,
     Phase,
     SystemState,
+    WindowType,
 )
 from src.core.production import ProductionOrder, order_cost
 from src.core.registry import StaticDataRegistry
@@ -166,6 +168,33 @@ def test_i48s_pax_removes_two_infantry_and_gains_a_token() -> None:
     assert state.players["p1"].leader_states["l1z1xagent"] == leaders.EXHAUSTED
 
 
+def test_i48s_pax_offers_without_a_reinforcement_token() -> None:
+    """The token is the consequence: no token in reinforcements still lets the player answer."""
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    rules_hooks.bind_registry(registry)
+    state = GameState(
+        phase=Phase.ACTION, active_player_id="p2",
+        players=_two_players("l1z1x", "sol"), systems={}, rng_seed=1,
+    )
+    state.players["p1"].leader_states = {"l1z1xagent": leaders.UNLOCKED}
+    state.players["p2"].cc_reinf = 0
+    state.players["p2"].tactical_cc = 1
+    state.players["p2"].strategic_cc = 0
+    system = _system(state)
+    system.planet_units = {PRIMOR: {"p2": {"infantry": 3}}}
+    system.planet_owners = {PRIMOR: "p2"}
+    state.invasion = InvasionState(
+        position=SYSTEM, attacker="p2", phase=InvasionPhase.BOMBARDMENT, bombarded=True
+    )
+    _fire(state, GameEvent.UNIT_DESTROYED, Moment.AFTER, subject="p2",
+          ctx={"player": "p2", "base_type": "infantry", "zone": PRIMOR,
+               "position": SYSTEM, "count": 1})
+    _accept(state, "I48S: remove 2 infantry")
+    _accept(state, "I48S: remove your infantry", {"zone": PRIMOR, "source": "tactical"})
+    assert state.players["p2"].tactical_cc == 0
+    assert state.players["p2"].strategic_cc == 1
+
+
 # --- l1z1xcommander: one dreadnought gets +1 die and +1 to its results ---------------------------
 
 
@@ -184,21 +213,18 @@ def _l1z1x_commander_act(game: PaxGame) -> None:
 
 
 def _l1z1x_commander_case() -> PaxCardCase:
-    def bonus(run: PaxRun) -> tuple[int, int]:
+    def bonus(run: PaxRun) -> frozenset[str]:
         rules_hooks.bind_registry(run.game.registry)
         ctx = {"kind": "space", "base_type": "dreadnought", "position": SYSTEM}
-        return (
-            rules_hooks.modify(rules_hooks.POINT_COMBAT_BONUS_DICE, run.after, "p1", 0, ctx),
-            rules_hooks.modify(
-                rules_hooks.POINT_COMBAT_SINGLE_UNIT_BONUS, run.after, "p1", 0, ctx
-            ),
-        )
+        return rules_hooks.forbidden(rules_hooks.POINT_COMBAT_CHAMPION, run.after, "p1", ctx)
 
     def expect_official(run: PaxRun) -> None:
-        assert bonus(run) == (0, 0)
+        assert bonus(run) == frozenset()
 
     def expect_pax(run: PaxRun) -> None:
-        assert bonus(run) == (1, 1)
+        champion = bonus(run)
+        assert len(champion) == 1
+        assert next(iter(champion)).startswith("dreadnought|")
 
     return PaxCardCase(
         component_key="leaders:l1z1xcommander",
@@ -508,6 +534,29 @@ def _letnev_hero_case() -> PaxCardCase:
     )
 
 
+def test_darktalon_pays_for_ships_actually_removed() -> None:
+    """The trade good is paid in the FLEET_POOL window, not from a predicted excess."""
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    rules_hooks.bind_registry(registry)
+    state = GameState(
+        phase=Phase.ACTION, active_player_id="p1",
+        players=_two_players("letnev", "sol"), systems={}, rng_seed=1,
+    )
+    state.players["p1"].leader_states = {"letnevhero": leaders.UNLOCKED}
+    state.players["p1"].cc_reinf = 2
+    _effect(state, "letnevhero")(state, registry, "p1", {})
+    from src.core.hooks.factions import letnev as letnev_hooks
+
+    letnev_hooks.darktalon_treilla_pax_end(state, "p1", {})
+    state = timing.open_window(
+        state, WindowType.FLEET_POOL, ["p1"], context={"position": SYSTEM}
+    )
+    _fire(state, GameEvent.UNIT_REMOVED, Moment.AFTER, subject="p1",
+          ctx={"player": "p1", "base_type": "cruiser", "zone": "space",
+               "position": SYSTEM, "count": 2})
+    assert state.players["p1"].trade_goods == 2
+
+
 # --- arboreccommander: produce 1 unit with cost 1 --------------------------------------------
 
 
@@ -562,10 +611,10 @@ def _arborec_case() -> PaxCardCase:
 def _xxcha_agent_setup(state: GameState, _registry: StaticDataRegistry) -> None:
     _players(state, "xxcha", "sol")
     state.players["p1"].leader_states = {"xxchaagent": leaders.UNLOCKED}
-    state.players["p2"].exhausted_planets = [PRIMOR]
+    state.players["p1"].exhausted_planets = [PRIMOR]
     system = _system(state)
     system.planet_units = {PRIMOR: {}}
-    system.planet_owners = {PRIMOR: "p2"}
+    system.planet_owners = {PRIMOR: "p1"}
     other = SystemState(position="103", system_id="01")
     other.planet_units = {"jord": {"p2": {"infantry": 1}}}
     other.planet_owners = {"jord": "p2"}
@@ -589,11 +638,11 @@ def _xxcha_agent_case() -> PaxCardCase:
 
     def expect_official(run: PaxRun) -> None:
         assert jord_infantry(run) == 1  # official removes only on the readied planet
-        assert PRIMOR not in run.after.players["p2"].exhausted_planets
+        assert PRIMOR not in run.after.players["p1"].exhausted_planets
 
     def expect_pax(run: PaxRun) -> None:
         assert jord_infantry(run) == 0  # PAX removes a ground force in an adjacent system
-        assert PRIMOR not in run.after.players["p2"].exhausted_planets
+        assert PRIMOR not in run.after.players["p1"].exhausted_planets
 
     return PaxCardCase(
         component_key="leaders:xxchaagent",
@@ -622,8 +671,9 @@ def _xxcha_commander_setup(state: GameState, _registry: StaticDataRegistry) -> N
 
 
 def _xxcha_commander_act(game: PaxGame) -> None:
-    _fire(game.state, GameEvent.COMPONENT_READIED, Moment.AFTER, subject="p1",
-          ctx={"player": "p1", "planets": [PRIMOR], "component": "planets"})
+    _fire(game.state, GameEvent.COMPONENT_READIED, Moment.WHEN, subject="p1",
+          ctx={"player": "p1", "planets": [PRIMOR], "component": "planets",
+               "phase": "action"})
     offer = _offer(game.state, "Elder Qanoj: move into coexistence")
     if offer is not None:
         _accept(game.state, "Elder Qanoj: move into coexistence",
@@ -688,8 +738,10 @@ def test_pax_leader_card(
 ) -> None:
     from src.core.hooks.factions import xxcha
 
-    monkeypatch.setattr(xxcha, "neighbors", lambda _state, _grid, _position: {"103"})
-    run_pax_case(case(), official=registry, pax=pax_registry)
+    prepared = case()
+    if prepared.component_key.startswith("leaders:xxcha"):
+        monkeypatch.setattr(xxcha, "neighbors", lambda _state, _grid, _position: {"103"})
+    run_pax_case(prepared, official=registry, pax=pax_registry)
 
 
 # --- Unlocks -----------------------------------------------------------------------------------
@@ -730,6 +782,27 @@ def test_pax_commander_unlocks_follow_the_pax_printed_condition(
     ghost = leaders.unlock_predicate(pax_registry, "ghostcommander")
     assert ghost is not None
     assert ghost is not leaders.unlock_predicate(registry, "ghostcommander")
+
+    def ghost_state(system_id: str, *, token: str | None = None) -> GameState:
+        state = _commander_state("ghost")
+        system = SystemState(position="101", system_id=system_id)
+        system.space_units = {"p1": {"cruiser": 1}}
+        if token is not None:
+            system.wormhole_tokens = [token]
+        state.systems["101"] = system
+        return state
+
+    # Delta-only: the official alpha/beta test and the PAX non-delta test both fail.
+    delta = ghost_state("17")
+    assert ghost(delta, pax_registry, "p1") is False
+    # Gamma tokens count for PAX even on tiles with no printed non-delta wormhole.
+    token = ghost_state("01", token="GAMMA")
+    for position in ("101", "102", "103"):
+        system = SystemState(position=position, system_id="01")
+        system.space_units = {"p1": {"cruiser": 1}}
+        system.wormhole_tokens = ["GAMMA"]
+        token.systems[position] = system
+    assert ghost(token, pax_registry, "p1") is True
 
 
 @pytest.mark.parametrize(

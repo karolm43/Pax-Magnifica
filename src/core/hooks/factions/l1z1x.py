@@ -38,6 +38,7 @@ from src.core import (
     variants,
 )
 from src.core import offer_inputs as oi
+from src.core.combat import resolve_unit_variant
 from src.core.fleet_pool import unit_name
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, InvasionPhase, Phase, StatusStep
@@ -50,9 +51,8 @@ from src.core.rules_hooks import (
     POINT_BOMBARDMENT_GROUND_UNITS,
     POINT_BOMBARDMENT_IGNORES_SHIELD,
     POINT_BOMBARDMENT_PREVENTION_IMMUNE,
-    POINT_COMBAT_BONUS_DICE,
+    POINT_COMBAT_CHAMPION,
     POINT_COMBAT_HITS_TO_NON_FIGHTERS,
-    POINT_COMBAT_SINGLE_UNIT_BONUS,
     POINT_CONTROL_STRUCTURES_REPLACED,
     POINT_TECHNOLOGY_PAID_IGNORE_ALL,
     SOURCE_BREAKTHROUGH,
@@ -582,8 +582,6 @@ def _pax_agent_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -
         return False
     if not leaders.is_ready(state, _registry(), player_id, AGENT):
         return False
-    if command_tokens.reinforcements(state, bombarding) < 1:
-        return False
     if not any(
         n >= 2 for n in _infantry_zones_count(state, bombarding, invasion.position).values()
     ):
@@ -652,7 +650,25 @@ def _pax_agent_inputs(
         if count >= 2
     ]
     options.append(oi.option(_NONE, "Keep the infantry"))
-    return [oi.choice("zone", "Infantry to remove (2 from one area)", options, always=True)]
+    inputs: list[dict[str, Any]] = [
+        oi.choice("zone", "Infantry to remove (2 from one area)", options, always=True)
+    ]
+    if command_tokens.reinforcements(state, decider) < 1:
+        # R_command_tokens: no token in reinforcements -> take one from a pool on the sheet.
+        sources = [
+            oi.option(pool, f"{pool.title()} pool")
+            for pool in command_tokens.POOLS
+            if _pool_tokens(state, decider, pool) > 0
+        ]
+        if sources:
+            inputs.append(oi.choice("source", "Command token taken from", sources,
+                                    when=oi.when_not_in("zone", _NONE)))
+    return inputs
+
+
+def _pool_tokens(state: GameState, player_id: str, pool: str) -> int:
+    player = state.players[player_id]
+    return int(getattr(player, f"{pool}_cc"))
 
 
 @on_event(
@@ -686,7 +702,14 @@ def i48s_pax_remove(state: GameState, player_id: str, ctx: Mapping[str, Any]) ->
     unit_ops.remove_units(
         state, system, zone, bombarding, "infantry", 2, UnitCause.REMOVED
     )
-    command_tokens.gain_from_reinforcements(state, bombarding, {"strategic": 1})
+    if command_tokens.reinforcements(state, bombarding) > 0:
+        command_tokens.gain_from_reinforcements(state, bombarding, {"strategic": 1})
+    else:
+        source = str((ctx.get("params") or {}).get("source") or "")
+        if source not in command_tokens.POOLS or _pool_tokens(state, bombarding, source) < 1:
+            raise ValueError("Choose a pool with a command token.")
+        command_tokens.spend_from_pool(state, bombarding, source)
+        command_tokens.add_to_pool(state, bombarding, "strategic", 1)
     ability_notes.note(
         state, bombarding, f"leaders:{AGENT}",
         "removed 2 infantry and gained 1 strategy token",
@@ -774,20 +797,28 @@ def two_ram_pax_dice(state: GameState, player_id: str, _ctx: Mapping[str, Any]) 
     )
 
 
-@register(POINT_COMBAT_BONUS_DICE, HookSource(SOURCE_EFFECT, _PAX_COMMANDER_DICE),
-          HookKind.MODIFY, covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM)
-def _pax_two_ram_bonus_die(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> int:
-    if ctx.get("kind") != "space" or ctx.get("base_type") != "dreadnought":
-        return 0
-    return 1 if active_effects.has_effect(state, player_id, _PAX_COMMANDER_DICE) else 0
-
-
-@register(POINT_COMBAT_SINGLE_UNIT_BONUS, HookSource(SOURCE_EFFECT, _PAX_COMMANDER_DICE),
-          HookKind.MODIFY, covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM)
-def _pax_two_ram_roll_bonus(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> int:
-    if ctx.get("kind") != "space" or ctx.get("base_type") != "dreadnought":
-        return 0
-    return 1 if active_effects.has_effect(state, player_id, _PAX_COMMANDER_DICE) else 0
+@register(POINT_COMBAT_CHAMPION, HookSource(SOURCE_EFFECT, _PAX_COMMANDER_DICE),
+          HookKind.FORBID, covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM)
+def _pax_two_ram_champion(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> set[str]:
+    """PAX 2RAM: one of the dreadnoughts rolls 1 additional die and applies +1 to its results.
+    The champion format lets the EXTRA die also get the +1 (``_dice_bonus``)."""
+    if (
+        ctx.get("kind") != "space"
+        or ctx.get("base_type") != "dreadnought"
+        or not active_effects.has_effect(state, player_id, _PAX_COMMANDER_DICE)
+    ):
+        return set()
+    player = state.players[player_id]
+    unit = resolve_unit_variant(
+        _registry(), player.faction, player.technologies, "dreadnought"
+    )
+    if unit is None or unit.combat_hits_on is None:
+        return set()
+    hits_on = int(unit.combat_hits_on) - 1
+    dice = int(unit.combat_die_count or 1) + 1
+    return {f"dreadnought|{hits_on}|{dice}||0|2RAM"}
 
 
 # ------------------------------------------------- The Helmsman — Dark Space Navigation (hero)

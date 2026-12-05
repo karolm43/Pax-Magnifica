@@ -223,15 +223,56 @@ def test_pax_ggrocuto_readies_any_planet(pax_registry: StaticDataRegistry) -> No
     position, _ = flow.plain_pair()
     flow.set_tile(position, "26")
     planet = flow.planets(position)[0]
-    flow.ground(position, planet, flow.other, {"infantry": 1})
-    flow.player(lambda p: p.update(exhausted_planets=[planet]), flow.other)
+    flow.ground(position, planet, flow.me, {"infantry": 1})
+    flow.player(lambda p: p.update(exhausted_planets=[planet]))
     assert flow.playable()["xxchaagent"]["playable"], flow.playable()["xxchaagent"]["reason"]
     flow.use("leader", "xxchaagent", {"planet": f"{position}|{planet}|none"})
-    assert planet not in flow.state()["players"][flow.other]["exhausted_planets"]
+    assert planet not in flow.state()["players"][flow.me]["exhausted_planets"]
 
 
 @covers("leaders:xxchacommander")
 def test_pax_qanoj_vote_bonus(pax_registry: StaticDataRegistry) -> None:
     flow = Flow(pax_registry, "xxcha", pax=True)
     flow.player(lambda p: p["leader_states"].update(xxchacommander="unlocked"))
-    assert flow.state()["players"][flow.me]["leader_states"]["xxchacommander"] == "unlocked"
+    planet = flow.planets(flow.home)[0]
+    influence = int(flow.registry.planets[planet].influence or 0)
+    speaker = _to_agenda(flow, ["mutiny", "minister_peace", "minister_war"])
+    flow.post("/agenda/reveal", {"player_id": speaker})
+    for _ in range(6):
+        agenda = flow.state()["agenda"]
+        if agenda["step"] == "VOTE" and agenda["unresolvable"]:
+            flow.post("/agenda/discard", {"player_id": flow.state()["speaker_id"]})
+            flow.post("/agenda/reveal", {"player_id": flow.state()["speaker_id"]})
+            continue
+        if agenda["step"] == "VOTE":
+            break
+        flow.post("/agenda/continue", {"player_id": flow.state()["speaker_id"]}, ok=False)
+    flow.post("/agenda/abstain", {"player_id": flow.other}, ok=False)
+    flow.post("/agenda/vote", {"player_id": flow.me, "outcome": "for", "planets": [planet]})
+    votes = flow.state()["agenda"]["votes"][flow.me]["votes"]
+    assert votes == influence + 1  # Qanoj: +1 vote per planet exhausted to vote
+
+
+@covers("leaders:xxchacommander")
+def test_pax_qanoj_moves_a_unit_into_coexistence(pax_registry: StaticDataRegistry) -> None:
+    flow = Flow(pax_registry, "xxcha", pax=True)
+    flow.player(lambda p: p["leader_states"].update(xxchacommander="unlocked"))
+    position, planet = _with_planet_system(flow, pax_registry)
+    home_planet = flow.planets(flow.home)[0]
+
+    def setup(s: Json) -> None:
+        s["players"][flow.me]["exhausted_planets"] = [home_planet]
+        s["systems"][flow.home]["planet_units"].setdefault(home_planet, {})[flow.me] = {
+            "infantry": 1}
+        s["systems"][position]["planet_units"].setdefault(planet, {})[flow.other] = {
+            "infantry": 1}
+        s["systems"][position]["planet_owners"][planet] = flow.other
+
+    flow.edit(setup)
+    assert flow.playable()["xxchaagent"]["playable"], flow.playable()["xxchaagent"]["reason"]
+    flow.use("leader", "xxchaagent", {"planet": f"{flow.home}|{home_planet}|none"})
+    assert flow.has_offer("Elder Qanoj")
+    flow.accept("Elder Qanoj", {
+        "move": f"{flow.home}|{home_planet}|infantry|{position}|{planet}",
+    })
+    assert flow.me in flow.state()["systems"][position]["coexisting"][planet]

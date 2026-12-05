@@ -6,7 +6,6 @@ Rulingi: ``docs/rules_tirules/F_letnev.md``. Gracz decyduje sam (RULES.md 56).
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Mapping
 from typing import Any
 
@@ -443,6 +442,7 @@ def viscount_die(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> in
 # ------------------------------------------------------------ Viscount Unlenn PAX (T-0117)
 
 _PAX_AGENT_DIE = f"leaders:{AGENT}:pax_die"
+_PAX_AGENT_TRACK = f"leaders:{AGENT}:pax_track"
 
 
 def _pax_agent_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
@@ -508,6 +508,11 @@ def viscount_unlenn_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]
         state, _PAX_AGENT_DIE, Duration.COMBAT_ROUND, owner=owner,
         data={"base_type": base_type},
     )
+    # The end-of-round trade goods belong to the agent's owner: this hook reads only this effect.
+    active_effects.add_effect(
+        state, _PAX_AGENT_TRACK, Duration.COMBAT_ROUND, owner=player_id,
+        data={"owner": owner, "base_type": base_type},
+    )
 
 
 @register(POINT_COMBAT_BONUS_DICE, HookSource(SOURCE_EFFECT, _PAX_AGENT_DIE),
@@ -523,9 +528,9 @@ def _viscount_die_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) 
 
 
 def _pax_viscount_bonus_ready(
-    state: GameState, _player_id: str, _ctx: Mapping[str, Any]
+    state: GameState, player_id: str, _ctx: Mapping[str, Any]
 ) -> bool:
-    return any(effect.key == _PAX_AGENT_DIE for effect in state.active_effects)
+    return bool(active_effects.effects_for(state, player_id, _PAX_AGENT_TRACK))
 
 
 @on_event(
@@ -540,11 +545,14 @@ def viscount_unlenn_pax_trade_goods(
     least 1 hit, that player gains trade goods equal to the number of their ships of that type in
     the active system."""
     effect = next(
-        (e for e in state.active_effects if e.key == _PAX_AGENT_DIE), None
+        iter(active_effects.effects_for(state, player_id, _PAX_AGENT_TRACK)), None
     )
-    if effect is None or effect.owner is None:
+    if effect is None:
         return
-    owner, base_type = effect.owner, str(effect.data.get("base_type") or "")
+    owner = str(effect.data.get("owner") or "")
+    base_type = str(effect.data.get("base_type") or "")
+    if owner not in state.players:
+        return
     combat = state.active_combat
     position = str(ctx.get("position") or "")
     system = state.systems.get(position)
@@ -733,16 +741,7 @@ def _pax_hero_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -
     return active_effects.has_effect(state, player_id, HERO_EFFECT)
 
 
-def _pax_hero_excess(state: GameState, player_id: str) -> int:
-    """Ships over the fleet pool once the hero's unlimited-fleet effect is gone."""
-    probe = state.clone()
-    for effect in list(probe.active_effects):
-        if effect.key == HERO_EFFECT and effect.owner == player_id:
-            active_effects.remove_effect(probe, effect.id)
-    return sum(
-        fleet_report(probe, position, player_id, _registry()).excess
-        for position in probe.systems
-    )
+_PAX_HERO_REFUND = f"leaders:{HERO}:pax_refund"
 
 
 @on_event(
@@ -752,25 +751,54 @@ def _pax_hero_excess(state: GameState, player_id: str) -> int:
 )
 def darktalon_treilla_pax_end(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
     """PAX Darktalon Treilla: At the end of that game round, gain 2 command tokens and purge this
-    card. For each ship removed due to excess fleet, gain 1 trade good."""
-    excess = _pax_hero_excess(state, player_id)
-    if excess > 0:
-        economy.gain_trade_goods(state, player_id, excess)
+    card. The trade goods are paid when the ships are ACTUALLY removed by the fleet-pool check
+    (``_pax_hero_refund``) - the effect is gone only after this event."""
+    active_effects.add_effect(state, _PAX_HERO_REFUND, Duration.GAME, owner=player_id)
     if HERO in leaders.leaders_of(_registry(), state.players[player_id]):
         leaders.purge(state, player_id, HERO)
+
+
+def _pax_hero_refund_ready(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    window = state.pending_window
+    return (
+        ctx.get("player") == player_id
+        and window is not None
+        and window.window_type is WindowType.FLEET_POOL
+        and active_effects.has_effect(state, player_id, _PAX_HERO_REFUND)
+    )
+
+
+def _pax_hero_excess_left(state: GameState, player_id: str) -> bool:
+    return any(
+        fleet_report(state, position, player_id, _registry()).excess > 0
+        for position in state.systems
+    )
+
+
+@on_event(
+    GameEvent.UNIT_REMOVED, Moment.AFTER, HookSource(SOURCE_EFFECT, _PAX_HERO_REFUND),
+    condition=_pax_hero_refund_ready, covers=f"leaders:{HERO}",
+    variant=variants.BLACK_SPECTRUM, label="Darktalon Treilla: trade goods for removed ships",
+)
+def _pax_hero_refund(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """For each ship removed by the excess-fleet decision, gain 1 trade good (the cards says so
+    only for ships actually removed, not for the predicted excess)."""
+    economy.gain_trade_goods(state, player_id, max(1, int(ctx.get("count", 1))))
+    if not _pax_hero_excess_left(state, player_id):
+        for effect in [
+            e for e in state.active_effects
+            if e.key == _PAX_HERO_REFUND and e.owner == player_id
+        ]:
+            active_effects.remove_effect(state, effect.id)
 
 
 def _pax_hero_pool_inputs(
     state: GameState, _registry: Any, decider: str, _ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
     amount = min(_PAX_HERO_TOKENS, command_tokens.reinforcements(state, decider))
-    names = {"tactical": "Tactic", "fleet": "Fleet", "strategic": "Strategy"}
-    options = [
-        oi.option(pool, f"{names[pool]} pool", f"{pool}#{index}")
-        for pool in command_tokens.POOLS
-        for index in range(amount)
-    ]
-    return [oi.multi("pools", "Pools for the command tokens", options, amount, amount)]
+    return command_tokens.pool_choice_inputs(state, decider, amount)
 
 
 @on_event(
@@ -783,13 +811,9 @@ def darktalon_treilla_pax_tokens(
 ) -> None:
     """Pool choice for the 2 command tokens gained at the end of the round."""
     amount = min(_PAX_HERO_TOKENS, command_tokens.reinforcements(state, player_id))
-    picks = ctx.get("params", {}).get("pools", [])
-    if len(picks) != amount or any(pick not in command_tokens.POOLS for pick in picks):
-        raise ValueError(f"Choose a pool for each of the {amount} command tokens ('pools').")
-    if amount:
-        command_tokens.gain_from_reinforcements(
-            state, player_id, dict(Counter(picks))
-        )
+    command_tokens.apply_pool_choice(
+        state, player_id, amount, list(ctx.get("params", {}).get("pools", []))
+    )
 
 
 # --------------------------------------------------------------------- Gravleash Maneuvers

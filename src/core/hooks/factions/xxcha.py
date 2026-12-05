@@ -510,30 +510,34 @@ _GROUND_TYPES = ("infantry", "mech")
 def _pax_agent_options(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[dict[str, Any]]:
-    """Every controlled planet, with optional removal of a ground force in an adjacent system."""
+    """Your exhausted planets, with optional removal of a ground force in an adjacent system."""
     grid = grid_from_state(state, registry)
     options: list[dict[str, Any]] = []
-    for position, system in sorted(state.systems.items()):
+    for planet in sorted(state.players[player_id].exhausted_planets):
+        position = _position_of(state, planet)
+        if position is None:
+            continue
+        system = state.systems[position]
+        if system.planet_owners.get(planet) != player_id:
+            continue
         adjacent = neighbors(state, grid, position)
-        for planet, owner in sorted(system.planet_owners.items()):
-            name = _planet_name(registry, planet)
-            options.append(oi.option(f"{position}|{planet}|{_NONE}", f"Ready {name}"))
-            for other_pos in sorted(adjacent):
-                other = state.systems.get(other_pos)
-                if other is None:
-                    continue
-                for other_planet, by_player in sorted(other.planet_units.items()):
-                    for pid, units in sorted(by_player.items()):
-                        for base_type in _GROUND_TYPES:
-                            if units.get(base_type, 0) <= 0:
-                                continue
-                            who = _name(registry, state, pid)
-                            options.append(oi.option(
-                                f"{position}|{planet}|{other_pos}|{other_planet}|{pid}|{base_type}",
-                                f"Ready {name} and remove 1 {base_type} ({who}, "
-                                f"{_planet_name(registry, other_planet)})",
-                            ))
-            del owner
+        name = _planet_name(registry, planet)
+        options.append(oi.option(f"{position}|{planet}|{_NONE}", f"Ready {name}"))
+        for other_pos in sorted(adjacent):
+            other = state.systems.get(other_pos)
+            if other is None:
+                continue
+            for other_planet, by_player in sorted(other.planet_units.items()):
+                for pid, units in sorted(by_player.items()):
+                    for base_type in _GROUND_TYPES:
+                        if units.get(base_type, 0) <= 0:
+                            continue
+                        who = _name(registry, state, pid)
+                        options.append(oi.option(
+                            f"{position}|{planet}|{other_pos}|{other_planet}|{pid}|{base_type}",
+                            f"Ready {name} and remove 1 {base_type} ({who}, "
+                            f"{_planet_name(registry, other_planet)})",
+                        ))
     return options
 
 
@@ -556,6 +560,8 @@ def ggrocuto_rinn_pax(
     if system is None or planet not in system.planet_owners:
         raise ValueError("Choose a controlled planet.")
     controller = system.planet_owners[planet]
+    if controller != player_id or planet not in state.players[player_id].exhausted_planets:
+        raise ValueError("Choose one of your exhausted planets.")
     exhaust.ready_planets(state, controller, [planet])
     if len(parts) <= 3 or parts[2] == _NONE:
         return
@@ -680,7 +686,7 @@ def _pax_qanoj_inputs(
 
 
 @on_event(
-    GameEvent.COMPONENT_READIED, Moment.AFTER, HookSource(SOURCE_LEADER, COMMANDER),
+    GameEvent.COMPONENT_READIED, Moment.WHEN, HookSource(SOURCE_LEADER, COMMANDER),
     optional=True, condition=_pax_qanoj_ready, inputs=_pax_qanoj_inputs,
     covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM,
     label="Elder Qanoj: move into coexistence",

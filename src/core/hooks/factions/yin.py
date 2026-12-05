@@ -746,9 +746,11 @@ def hero_inputs(
         for pos, planet in dissemination_targets(state, registry)
     ]
     slots = min(_HERO_INFANTRY, _left(state, player_id, "infantry"))
+    if not dissemination_targets(state, registry):
+        return []
     return [
         oi.choice(f"planet{i + 1}", f"Infantry {i + 1} commits to", options)
-        for i in range(max(1, slots))
+        for i in range(slots)
     ]
 
 
@@ -830,10 +832,34 @@ def hero_inputs_pax(
         for pos, planet in _pax_dissemination_targets(state, registry)
     ]
     slots = min(_HERO_INFANTRY, _left(state, player_id, "infantry"))
+    if not _pax_dissemination_targets(state, registry):
+        return []
     return [
         oi.choice(f"planet{i + 1}", f"Infantry {i + 1} commits to", options)
-        for i in range(max(1, slots))
+        for i in range(slots)
     ]
+
+
+@faction_components.blocker("leader", HERO)
+def _hero_blocker(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> str | None:
+    if _left(state, player_id, "infantry") <= 0:
+        return "No infantry in your reinforcements."
+    if not dissemination_targets(state, registry):
+        return "No non-home planet to commit infantry to."
+    return None
+
+
+@faction_components.blocker("leader", HERO, variant=variants.BLACK_SPECTRUM)
+def _hero_blocker_pax(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> str | None:
+    if _left(state, player_id, "infantry") <= 0:
+        return "No infantry in your reinforcements."
+    if not _pax_dissemination_targets(state, registry):
+        return "No non-home, non-legendary planet to commit infantry to."
+    return None
 
 
 @register_effect(f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM)

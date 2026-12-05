@@ -146,3 +146,41 @@ uncommitted and list it in `## Result`. Never push.
   `uv run ruff check src tests` clean; `uv run mypy src tests` clean; `tests/test_central_points.py` 5 passed;
   `uv run python -m src.audit.pax_coverage --write` ran (report not committed).
 - Open: Claire Gibson's landing clause (`partial`); T-0118 abilities still inert until its ticket.
+
+### Review fixes
+
+- **Self-contained commit:** own hunks only. `tests/test_pax_literal_guard.py` needed no new hunk
+  (its T-0117 entries were already in HEAD); the remaining diff there is another lane's
+  `agendas_pax_1` block and stays uncommitted. `src/core/exhaust.py` was staged through a filtered
+  hunk so the foreign `ready_technology` change (T-0111) stays out.
+- **R entries:** added `R61.md` §61.8 with the unlock rule and all eleven PAX leader effects.
+- **Planet-readied contract:** `exhaust.ready_planets` now fires `COMPONENT_READIED/WHEN` with the
+  same `component = planets` / `phase` fields as `agenda_phase._ready_all_planets`; Qanoj listens
+  at `WHEN`.
+- **Claire transport:** a new `movement.transport_own_cc` point is read only in the pickup check;
+  only **infantry** is exempt, and the hook's source is the commander owner (Alliance included).
+  Ship movement out of an own-command-token system stays forbidden.
+- **Command-token choice helper:** `command_tokens.pool_choice_options` /
+  `pool_choice_inputs` / `apply_pool_choice`; used by Letnev (Darktalon), Custodian's Favour and
+  Operation Archon. `agendas_pax_1` keeps its own copy (T-0123 still open) - noted, not edited.
+- **Darktalon trade goods:** paid only in the `FLEET_POOL` window for ships actually removed, via
+  the `leaders:letnevhero:pax_refund` marker after the 2 command tokens are placed.
+- **Viscount scope:** the round-end hook reads only `leaders:letnevagent:pax_track` owned by the
+  agent's player; the extra die uses the chosen owner's `pax_die` effect.
+- **Flows:** Dirzuga now produces a cruiser and pays the reduced cost (1 TG); Xxcha has a Qanoj vote
+  test (planet influence +1) and a readied-planet coexistence move through the PAX agent; existing
+  Viscount/Darktalon options are accepted.
+- **Ggrocuto:** only the player's own exhausted planets, then a ground force in an adjacent system.
+- **I48S:** offered with no reinforcement token; the token is then taken from a chosen pool
+  (`R_command_tokens`), or omitted when no pool has one.
+- **PAX unlock fallback:** checks `entry_active` for the replaced source; docstring updated.
+- **2RAM:** the champion format gives the extra die the same +1 (champion hits-on reduced by 1).
+- **Yin hero:** blockers stop the offer when there is no legal non-home/non-legendary target;
+  inputs are empty instead of one placeholder choice.
+- **Creuss test:** a delta-only state fails the PAX predicate; three gamma **token** wormholes
+  pass. `xxcha.neighbors` is monkeypatched only for the Xxcha cases.
+- QA after fixes: batch command **422 passed**; `tests/factions/test_flow_coverage.py` **3 passed**;
+  full non-engine **8270 passed, 1 failed, 112 skipped** - the one failure is
+  `test_settle_label_classification` (`reaction_settings.py`, another lane); `ruff` clean;
+  `mypy src tests` shows only `tests/test_pax_agendas_1.py` (T-0123). `tests/test_pax_literal_guard.py`
+  passes for the T-0117 entries; its remaining failure/allowlist diff is T-0123's uncommitted code.

@@ -966,14 +966,8 @@ def _archon_voided(state: GameState, player_id: str, _ctx: Mapping[str, Any]) ->
 def archon_token_inputs(
     state: GameState, _registry_: StaticDataRegistry, decider: str, ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
-    amount = int(ctx.get("amount") or 0)
-    names = {"tactical": "Tactic", "fleet": "Fleet", "strategic": "Strategy"}
-    options = [
-        oi.option(pool, f"{names[pool]} pool", f"{pool}#{index}")
-        for pool in command_tokens.POOLS for index in range(amount)
-    ]
-    del state, decider
-    return [oi.multi("pools", "Pools for the command tokens", options, amount, amount)]
+    amount = min(int(ctx.get("amount") or 0), command_tokens.reinforcements(state, decider))
+    return command_tokens.pool_choice_inputs(state, decider, amount)
 
 
 @on_event(
@@ -983,11 +977,9 @@ def archon_token_inputs(
 )
 def archon_tokens(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     amount = min(int(ctx.get("amount") or 0), command_tokens.reinforcements(state, player_id))
-    pools = [str(p) for p in _params(ctx).get("pools") or []]
-    if len(pools) != amount or any(p not in command_tokens.POOLS for p in pools):
-        raise ValueError(f"Choose a pool for each of the {amount} command tokens ('pools').")
-    if amount:
-        command_tokens.gain_from_reinforcements(state, player_id, dict(Counter(pools)))
+    command_tokens.apply_pool_choice(
+        state, player_id, amount, [str(p) for p in _params(ctx).get("pools") or []]
+    )
 
 
 # ========================================================================== Keleres Rider

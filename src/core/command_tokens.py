@@ -361,6 +361,58 @@ def _check_fleet_cap(state: GameState, player_id: str, pool: str, new_value: int
                          "fleet pool.")
 
 
+_POOL_LABELS: dict[str, str] = {
+    "tactical": "Tactic",
+    "fleet": "Fleet",
+    "strategic": "Strategy",
+}
+
+
+def pool_choice_options(amount: int) -> list[dict[str, Any]]:
+    """Options for choosing a pool for each of ``amount`` command tokens (one option per token)."""
+    from src.core import offer_inputs as oi  # local: keeps the core module import graph flat
+
+    return [
+        oi.option(pool, f"{_POOL_LABELS[pool]} pool", f"{pool}#{index}")
+        for pool in POOLS
+        for index in range(amount)
+    ]
+
+
+def pool_choice_inputs(
+    state: GameState,
+    player_id: str,
+    amount: int,
+    *,
+    label: str = "Pools for the command tokens",
+) -> list[dict[str, Any]]:
+    """ONE "pools" multi input for a gain of ``amount`` command tokens from reinforcements.
+
+    The amount is capped by the reinforcements (R_command_tokens); with no token there is no
+    decision and the caller gains nothing. Shared by every "gain N command tokens, choose the
+    pools" effect (Custodian's Favour, Operation Archon, PAX Darktalon Treilla).
+    """
+    from src.core import offer_inputs as oi  # local: keeps the core module import graph flat
+
+    del state, player_id
+    if amount <= 0:
+        return []
+    return [oi.multi("pools", label, pool_choice_options(amount), amount, amount)]
+
+
+def apply_pool_choice(
+    state: GameState, player_id: str, amount: int, picks: list[Any]
+) -> None:
+    """Validate the "pools" answer and move ``amount`` tokens from reinforcements to the pools."""
+    from collections import Counter
+
+    if amount <= 0:
+        return
+    if len(picks) != amount or any(pick not in POOLS for pick in picks):
+        raise ValueError(f"Choose a pool for each of the {amount} command tokens ('pools').")
+    gain_from_reinforcements(state, player_id, dict(Counter(picks)))
+
+
 def gain_from_reinforcements(state: GameState, player_id: str, pools: dict[str, int]) -> None:
     """Przenosi żetony z rezerwy do wskazanych pul (``{"tactical": n, ...}``).
 

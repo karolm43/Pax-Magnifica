@@ -136,7 +136,9 @@ def pax_registry() -> StaticDataRegistry:
 @covers("leaders:arboreccommander")
 def test_pax_dirzuga_reduces_the_cost_to_one(pax_registry: StaticDataRegistry) -> None:
     flow = Flow(pax_registry, "arborec", pax=True)
-    flow.player(lambda p: p["leader_states"].update(arboreccommander="unlocked"))
+    flow.player(lambda p: p.update(
+        leader_states={**p["leader_states"], "arboreccommander": "unlocked"}, trade_goods=5
+    ))
     flow.other_turn()
     flow.post("/tactical/activate", {"position": flow.home})
     offer = flow.offer("Dirzuga")
@@ -144,3 +146,7 @@ def test_pax_dirzuga_reduces_the_cost_to_one(pax_registry: StaticDataRegistry) -
     flow.accept("Dirzuga")
     grant = flow.state()["production_grant"]
     assert grant is not None and grant["cost_override"] == 1
+    flow.post("/tactical/produce", {"faction": flow.me, "orders": [
+        {"baseType": "cruiser", "count": 1, "zone": "space"},
+    ], "spend": {"planets": [], "trade_goods": 1}})
+    assert flow.state()["players"][flow.me]["trade_goods"] == 4  # paid the reduced cost of 1

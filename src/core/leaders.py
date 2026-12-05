@@ -162,7 +162,8 @@ def unlock_predicate(registry: StaticDataRegistry, leader_id: str) -> UnlockFn |
     """Zakodowany predykat odblokowania lidera (po id, potem po tekście warunku) albo ``None``.
 
     Only the registration of the version in play counts (``variants.entry_active``): a replaced
-    leader without a PAX predicate has none, so the official condition never unlocks it. With
+    leader with no explicit PAX predicate uses the condition text printed on its PAX card (the
+    data drives the lookup, so official id-keyed logic never runs under changed PAX text). With
     ``inherit_official`` the official predicate stays and the PAX one runs beside it (R67.8).
     """
     _ensure_loaded()
@@ -183,6 +184,8 @@ def unlock_predicate(registry: StaticDataRegistry, leader_id: str) -> UnlockFn |
         return None
     by_condition = _BY_CONDITION.get(_norm(leader.unlock_condition))
     if current is not None:
+        if not variants.entry_active(registry, key, current):
+            return None
         # A replaced leader unlocks on the condition printed on its PAX card. The text is the
         # registration key, so a changed condition needs its own registration and the official
         # id-keyed predicate never runs under PAX text (R67.8 point 7, T-0117).

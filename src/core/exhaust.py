@@ -61,9 +61,11 @@ def ready_planets(state: GameState, player_id: str, planets: Iterable[str]) -> N
         from src.core import triggers  # local: triggers imports hooks that import this module
         from src.core.game_events import GameEvent, Moment
 
-        # Timing event "when a planet is readied" (PAX Elder Qanoj, T-0117; RULES.md 54).
-        triggers.fire(state, GameEvent.COMPONENT_READIED, Moment.AFTER, subject=player_id,
-                      ctx={"player": player_id, "planets": newly, "component": "planets"})
+        # Timing event "when a planet is readied" - the same contract as the agenda ready step
+        # (``agenda_phase._ready_all_planets``; PAX Elder Qanoj, T-0117).
+        triggers.fire(state, GameEvent.COMPONENT_READIED, Moment.WHEN, subject=player_id,
+                      ctx={"player": player_id, "component": "planets",
+                           "phase": state.phase.name.lower(), "planets": newly})
 
 
 def ready_all_planets(state: GameState, player_id: str) -> None:
