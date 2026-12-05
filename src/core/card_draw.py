@@ -514,6 +514,19 @@ def discard_agenda(state: GameState, agenda_id: str) -> None:
     state.decks.agenda_discard.append(agenda_id)
 
 
+def return_agendas_to_bottom(state: GameState, cards: list[str]) -> None:
+    """Puts revealed agenda cards back at the BOTTOM of the deck, shuffled among themselves.
+
+    PAX New Constitution: "Shuffle the other revealed agendas back into the agenda deck". The
+    rest of the deck keeps its order, so nobody's knowledge of the top becomes wrong.
+    """
+    if not cards:
+        return
+    shuffled = list(cards)
+    next_rng(state).shuffle(shuffled)
+    state.decks.agenda_deck = [*state.decks.agenda_deck, *shuffled]
+
+
 def take_agenda_from_discard(state: GameState, agenda_id: str) -> bool:
     """Zdejmuje agendę ze stosu odrzuconych (wraca do gry jako prawo); False, gdy jej tam nie ma."""
     if agenda_id not in state.decks.agenda_discard:

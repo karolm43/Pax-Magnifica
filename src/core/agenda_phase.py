@@ -79,6 +79,8 @@ _TARGET_KINDS: tuple[tuple[str, str, bool], ...] = (
     ("elect law", "law", False),
     ("elect scored secret objective", "secret_objective", False),
     ("elect public objective", "public_objective", False),
+    # PAX Publicize Weapon Schematics (T-0123): a unit upgrade some player owns.
+    ("elect owned non-faction unit upgrade technology", "owned_unit_upgrade", False),
     ("elect technology group", "tech_group", False),
     ("elect command token pool", "command_pool", False),
 )
@@ -187,6 +189,24 @@ def _is_mecatol(registry: StaticDataRegistry, planet_id: str) -> bool:
     return definition is not None and definition.name.strip().lower() == "mecatol rex"
 
 
+def _owned_unit_upgrades(state: GameState, registry: StaticDataRegistry) -> list[str]:
+    """Unit upgrade technologies some player owns (PAX Publicize Weapon Schematics, T-0123).
+
+    A unit upgrade is a technology a registry unit points at with ``required_tech_id``; the card
+    elects a non-faction one, so factional upgrades (Prototype War Sun II) never appear.
+    """
+    upgrade_ids = {
+        u.required_tech_id for u in registry.units.values() if u.required_tech_id
+    }
+    owned = {tech for player in state.players.values() for tech in player.technologies}
+    return sorted(
+        tech_id
+        for tech_id in owned & upgrade_ids
+        if (definition := registry.technologies.get(tech_id)) is not None
+        and not definition.faction
+    )
+
+
 def candidate_outcomes(state: GameState, registry: StaticDataRegistry, kind: str) -> list[str]:
     """Dopuszczalne wyniki głosowania dla rodzaju ``kind`` (stan w chwili ujawnienia)."""
     seats = list(strategy_phase.speaker_order(state))
@@ -220,6 +240,8 @@ def candidate_outcomes(state: GameState, registry: StaticDataRegistry, kind: str
         return sorted({s for p in state.players.values() for s in p.scored_secrets})
     if kind == "public_objective":
         return list(state.objectives.revealed)
+    if kind == "owned_unit_upgrade":
+        return _owned_unit_upgrades(state, registry)
     if kind == "tech_group":
         return list(_TECH_GROUPS)
     if kind == "command_pool":
@@ -498,6 +520,20 @@ def predictive_ready(
         # PAX: "1 additional vote for each of your structures" - no structure, no offer.
         return structure_count(state, reg, player_id) > 0
     return True
+
+
+def predictive_exhausts_up_front(
+    registry: StaticDataRegistry | None = None,
+) -> bool:
+    """Is the card exhausted WHEN the votes are cast (PAX) rather than on a losing outcome?
+
+    The ballot UI labels the toggle from this flag: the official card says "exhausts if the outcome
+    loses", the PAX card "exhausted now; readies if the outcome wins" (R67 §67.8, T-0111).
+    """
+    reg = registry if registry is not None else rules_hooks.bound_registry()
+    return reg is not None and not variants.official_active(
+        reg, PREDICTIVE_INTELLIGENCE_KEY
+    )
 
 
 def voting_planets(
@@ -1118,7 +1154,8 @@ def continue_agenda(state: GameState, registry: StaticDataRegistry, player_id: s
     assert work.agenda is not None
     revote = agenda.revote_law
     work.agenda.revote_law = None
-    if revote is not None and revote in work.decks.agenda_laws:
+    new_law = _take_new_revote(work, revote)
+    if revote is not None and (revote in work.decks.agenda_laws or new_law):
         # Miscount Disclosed: głosowanie nad prawem „jak gdyby ujawnionym" (numer agendy bez zmian).
         return _open_card(work, registry, player_id, revote)
     if is_executive(work):
@@ -1193,6 +1230,9 @@ def skip_agenda(state: GameState, registry: StaticDataRegistry) -> GameState:
 
 _PLAYER_KINDS = ("player", "player_techs", "player_or_against")
 
+# Marker of a revote whose law is not in play yet (PAX New Constitution, T-0123).
+REVOTE_NEW_KEY = "agenda:revote_new"
+
 
 def repeal_law(state: GameState, law_id: str) -> None:
     """Zdejmuje prawo z gry i kładzie jego kartę na stosie odrzuconych agend (Repeal Law).
@@ -1241,10 +1281,35 @@ def block_voter_for_phase(state: GameState, player_id: str) -> None:
         agenda.phase_blocked = [*agenda.phase_blocked, player_id]
 
 
-def schedule_revote(state: GameState, law_id: str) -> None:
-    """Miscount Disclosed: po „dalej" mówcy głosuje się ponownie nad prawem ``law_id``."""
-    if state.agenda is not None and law_id in state.decks.agenda_laws:
+def schedule_revote(state: GameState, law_id: str, *, new_law: bool = False) -> None:
+    """After the speaker's "continue" the players vote again on ``law_id`` (Miscount Disclosed).
+
+    ``new_law=True`` (PAX New Constitution, T-0123): the law was just revealed from the bottom of
+    the deck and is NOT in play yet - the revote decides whether it enters play.
+    """
+    if state.agenda is None:
+        return
+    if new_law:
+        active_effects.add_effect(
+            state, REVOTE_NEW_KEY, Duration.PHASE, data={"law": law_id}
+        )
         state.agenda.revote_law = law_id
+        return
+    if law_id in state.decks.agenda_laws:
+        state.agenda.revote_law = law_id
+
+
+def _take_new_revote(state: GameState, law_id: str | None) -> bool:
+    """Was this revote scheduled for a law that is not in play? Removes the marker (MUTATES)."""
+    if law_id is None:
+        return False
+    held = [
+        e for e in state.active_effects
+        if e.key == REVOTE_NEW_KEY and e.data.get("law") == law_id
+    ]
+    for effect in held:
+        active_effects.remove_effect(state, effect.id)
+    return bool(held)
 
 
 def elect_without_vote(

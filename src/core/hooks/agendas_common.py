@@ -152,6 +152,27 @@ def finish(state: GameState, card: str, variant: str, player_id: str) -> None:
     active_effects.remove_by_key(state, effect_key(card, variant), owner=player_id)
 
 
+def fire_followup(
+    state: GameState, ability: str, player: str, ctx: Mapping[str, Any]
+) -> bool:
+    """Fire one internal follow-up decision of a multi-step card (``True`` = pending/ran).
+
+    The ability is an ordinary ``FACTION_ABILITY_USED``/AFTER internal event with a
+    declared rule source, so the step is answered through the same offer path as any
+    other decision (``core.triggers.fire``). Used by the PAX agenda batches.
+    """
+    from src.core import triggers  # local: triggers loads the hooks that import this module
+
+    result = triggers.fire(
+        state,
+        GameEvent.FACTION_ABILITY_USED,
+        Moment.AFTER,
+        subject=player,
+        ctx={"ability": ability, **ctx},
+    )
+    return bool(result.offers) or bool(result.ran)
+
+
 def lose_points(
     state: GameState, player_id: str, points: int, *, source: str | None = None
 ) -> None:

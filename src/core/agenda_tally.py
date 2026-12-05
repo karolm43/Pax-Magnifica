@@ -28,11 +28,15 @@ from dataclasses import dataclass
 from typing import Any
 
 from src.core import active_effects, objectives, promissory_notes, triggers, variants
+from src.core.components import ComponentCategory
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState
 
 # Outcome selector of a query that asks for the player elected by this agenda.
 ELECTED = "elected"
+# Outcome selector of a query that asks for whoever voted most for the outcome being resolved,
+# whatever that outcome is (an elected law, objective or technology; T-0123).
+RESOLVED = "resolved"
 # Event ability / effect key of the speaker's tie decision and of the note queue.
 TOP_VOTER_ABILITY = "agendas:top_voter"
 GIVE_NOTE_ABILITY = "agendas:give_note"
@@ -150,10 +154,44 @@ def other_top_voter_for(state: GameState, outcome: str) -> str | None:
 
 
 def _target_outcome(state: GameState, outcome: str, selected: str) -> str | None:
-    """Resolve the query selector: ``ELECTED`` means the outcome being resolved."""
+    """Resolve the selector: ``ELECTED`` = the elected player, ``RESOLVED`` = the outcome."""
+    if outcome == RESOLVED:
+        return selected or None
     if outcome != ELECTED:
         return outcome
     return selected if selected in state.players else None
+
+
+def _query_label(
+    state: GameState, registry: Any, query: TopVoterQuery, target: str, best: int
+) -> str:
+    """The speaker's question: which of the tied players cast the most votes for ``target``."""
+    votes = f" ({best} vote{'s' if best != 1 else ''} each)"
+    if query.outcome == RESOLVED:
+        name = _component_name(registry, target)
+        return f"Speaker: who cast the most votes for {name}?{votes}"
+    if query.outcome == ELECTED and target in state.players:
+        return f"Speaker: who cast the most votes for the elected player?{votes}"
+    if query.outcome == ELECTED:
+        return f"Speaker: who cast the most votes for the elected planet?{votes}"
+    return f"Speaker: who cast the most votes for {target}?{votes}"
+
+
+def _component_name(registry: Any, component_id: str) -> str:
+    """Display name of the elected component (agenda / objective / technology), else its id."""
+    catalog = getattr(registry, "catalog", None)
+    if catalog is not None:
+        for category in (
+            ComponentCategory.AGENDA,
+            ComponentCategory.PUBLIC_OBJECTIVE,
+            ComponentCategory.SECRET_OBJECTIVE,
+            ComponentCategory.TECHNOLOGY,
+        ):
+            component = catalog.get(category, component_id)
+            name = getattr(component, "name", None) if component is not None else None
+            if name:
+                return str(name)
+    return component_id
 
 
 def tie_questions(
@@ -198,17 +236,7 @@ def tie_questions(
                 "exclude": list(exclude),
                 "leaders": leaders,
                 "votes": best,
-                "label": (
-                    "Speaker: who cast the most votes for "
-                    + (
-                        "the elected player"
-                        if query.outcome == ELECTED and target in state.players
-                        else "the elected planet"
-                        if query.outcome == ELECTED
-                        else target
-                    )
-                    + f" ({best} vote{'s' if best != 1 else ''} each)?"
-                ),
+                "label": _query_label(state, registry, query, target, best),
             }
         )
     return questions
