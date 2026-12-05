@@ -1,7 +1,7 @@
 ---
 id: T-0108
 title: Code the 16 text-only PAX public objectives
-status: in-progress
+status: review
 owner: builder
 scope: backend
 created: 2026-12-05
@@ -112,16 +112,90 @@ is not used).
 | become_legend, make_history | Meaning of "non-home systems" | no player's home system (eliminated players included); Mecatol Rex alone no longer counts, only legendary planets/anomalies | `C_objectives` become-a-legend 1-4 / make-history 1-4; official Expand Borders/Subdue rulings for "non-home" |
 | command_armada | "1 non-home system"; the PAX number | any player's home excluded; 9 (official 8) | PAX text; `C_objectives` command-an-armada |
 | control_borderlands, outer_rim, deep_space, vast_territories | "non-Fracture systems" | positions `frac1..frac7` never count, even though they are edge-of-board | `R_fracture` notes 17-18; `fracture.is_fracture_position` |
-| outer_rim | "do not contain other players' units" | only seated players' units disqualify; neutral units are not a player | R_neutral_units; `units_in` per player |
+| outer_rim | "do not contain other players' units" | neutral units count as another player's units (there is no neutral player) | `R_neutral_units` notes/19; `NEUTRAL_PLAYER_ID` in `units_in` |
 | develop, revolutionize | "more … than each of 2 of your neighbors" | at least 2 neighbours are each beaten individually: my value strictly greater than that neighbour's value | orchestrator decision 2026-12-05 |
-| master_science | "combined total of 2 of your neighbors" | there exist 2 neighbours whose readied planets summed are fewer than mine; readied = controlled and not exhausted | orchestrator decision 2026-12-05; `View.ready_planets` |
-| engineer_marvel | "adjacent to Mecatol Rex or another player's home system" | the ship must be in a system adjacent to the Mecatol Rex system or another player's home; an eliminated player has no home | orchestrator decision 2026-12-05; `R_elimination` |
-| expand_borders, subdue | "outside of The Fracture and your home system" | only the scoring player's home is excluded; other players' home planets count. (Official cards say "non-home systems" = no home at all.) | PAX wording; diverge consciously from `C_objectives` expand-borders 1 / subdue-the-galaxy 1 |
+| master_science | "combined total of 2 of your neighbors" | there exist 2 neighbours whose readied planets summed are fewer than mine; readied = controlled and not exhausted. Coexistence counts as control for scoring; ocean cards are not planets | orchestrator decision 2026-12-05; `R_coexistence` notes/36; `R62.26`; `controlled_ready_planets(include_coexistence=True)` |
+| engineer_marvel | "adjacent to Mecatol Rex or another player's home system" | the ship must be in a system adjacent to the Mecatol Rex system or another player's home; an eliminated player's home is still a home system | orchestrator decision 2026-12-05; `R_elimination` notes/35-36; `View.homes` |
+| expand_borders, subdue | "outside of The Fracture and your home system" | only the scoring player's home is excluded; other players' home planets count. (Official cards say "non-home systems" = no home at all.) | **user decision 2026-12-05** (review item 8): the PAX text wins; diverge consciously from `C_objectives` expand-borders 1 / subdue-the-galaxy 1 |
 | raise_fleet | "2 non-home systems and 1 other system that is not your home system" | the third system is distinct from the two; it may be another player's home | PAX wording |
 | diversify | "1 additional planet that has a technology specialty" | the specialty planet is a fourth, different planet (not one of the three trait planets); traits come from planet + attachments like `trait_count`; only controlled, ready planets, no ocean/relic pseudo-planets | PAX text; `R_objective_cards`; `core/exhaust.py` |
 | diversify | payment mechanism | new `planet_traits` kind: exhaust exactly 4 planets, auto-pick allowed only for that spend, explicit choice validated | R67 §67.8 point 7; ticket step 2 |
-| all 16 | thresholds | fixed from the PAX card text in `objective_progress._PAX_OBJECTIVES` (not parsed from digits; several texts have several numbers) | `assets/data/public_objectives/black_spectrum.json` |
+| all 16 | thresholds | read from the PAX card text through `card_amounts.single_number_from_text` for the 11 cards with exactly one number; `command_armada` ("9 … 1"), `diversify` (3 + 1), `engineer_marvel` (no number), `master_science` (comparison, the "2" is not the goal) and `raise_fleet` (2/2/5/1) keep an explicit goal | `assets/data/public_objectives/black_spectrum.json`; `core/card_amounts.py` |
 
 Frontend note (out of scope): `ObjectiveSpendForm` has no `planet_traits` branch yet; a PAX game is
 not playable before the PAX 1.0 completion, so the spend is reachable through `ObjectivePayment`
 today and the UI follows in the frontend ticket.
+
+## Result
+
+Commit `79d2f4bf` (local only, not pushed): `PAX: code the 16 text-only public objectives`.
+
+Changed files:
+
+- `src/core/objective_progress.py` — shared PAX predicates (`_not_any_home`, `_not_my_home`,
+  `_not_fracture`, `_no_other_players_units`, `_beats_n_neighbours`), 16 PAX evaluators and
+  `_PAX_OBJECTIVES` declarations (full logic, no `inherit_official`); public helpers
+  `controlled_ready_planets`, `planet_traits`, `has_tech_specialty`, `diversify_plan`.
+- `src/core/objective_payment.py` — `planet_traits` spend kind: auto-pick, explicit-payment
+  validation (4 distinct ready planets, 3 different traits + 1 other with a technology
+  specialty), exhaust through `payment.apply_payment`, `spend_spec` data.
+- `tests/test_pax_objectives_public.py` — new; 16 `PaxCardCase`s + met / almost-met / not-met per
+  card + card-specific details (Mecatol/home/Fracture/eliminated home, diversify payment).
+- `tests/test_pax_gate_objectives.py` — inert example simulated (all replaced public objectives
+  are coded now); inherit example deletes the declaration; text-only probe moved to `btv`.
+- `tests/test_pax_kit.py`, `tests/test_pax_coverage.py` — the "still text-only" probes moved from
+  a public objective to the secret objective `btv`.
+- `docs/rules/R41.md` — stale omissions removed; PAX objective note added.
+- `docs/tickets/T-0108-pax-public-objectives.md` — this ticket + decisions.
+
+Not staged, on purpose:
+
+- `tests/test_pax_literal_guard.py` — our 16 count updates (2 -> 3) are correct locally, but the
+  same file also carries T-0110's new `technologies_pax.py` block from the parallel lane, so the
+  ticket rule ("stage only if the diff is nothing but your hunks") says leave it out.
+- `docs/PAX_COVERAGE.md` — regenerated by the audit, orchestrator-owned.
+
+QA (run in this session):
+
+- During the batch — `uv run pytest -q tests/test_pax_objectives_public.py
+  tests/test_objective_progress.py tests/test_objective_rulings.py
+  tests/test_pax_gate_objectives.py tests/test_pax_literal_guard.py`: **183 passed**.
+- Once at the end — `uv run pytest -q -n auto --dist worksteal --ignore=tests/engine`:
+  **7920 passed, 112 skipped, 4 failed**. The 4 failures are not this ticket's files:
+  - 3 × `tests/test_pax_catalogue_guard.py` on `technologies:gls` (T-0110's uncommitted
+    `rules_hooks.py` / `space_cannon.py` / `hooks/technologies_pax.py`);
+  - 1 × `tests/test_settle_label_classification.py` (`reaction_settings.py:54`
+    `reaction-settings:strategy-window:` — untouched here).
+- `uv run ruff check src tests`: 4 errors, all in T-0110's files
+  (`src/core/hooks/technologies_pax.py` E501 ×3, `tests/test_pax_tech_generic_a.py` I001).
+  Targeted `ruff check` on every file changed here: **clean**.
+- `uv run mypy src tests`: **Success, 753 files**.
+- `uv run python -m src.audit.pax_coverage --write`: wrote the report; all 16 rows show `coded`
+  (summary `coded` = 38 includes 10 cards from the parallel technology lane).
+  `docs/PAX_COVERAGE.md` was not staged.
+
+Skipped: `tests/engine/` (per ticket); frontend QA (backend-only ticket, frontend out of scope,
+the new spend kind has no UI branch yet).
+
+Open questions:
+
+- The frontend `ObjectiveSpendForm` needs a `planet_traits` branch when PAX objectives reach the
+  frontend ticket; today the spend is reachable through `ObjectivePayment`.
+- The `gls` guard failures and the settle-label failure belong to other lanes / the base tree and
+  need their own tickets before a fully green run.
+
+## Review findings (reviewer 2026-12-05, fix after T-0109 lands — same file)
+
+1. Medium: `_pax_engineer_marvel` drops an eliminated player's home; `R_elimination.md:35-36` says it stays a home
+   system, incl. "another player's home system". Fix code + test + the Decisions row.
+2. Medium: `master_science` uses `View.ready_planets()` (adds ocean cards, ignores coexistence); `R62.md:410`
+   and `R_coexistence.md:36` — use `controlled_ready_planets`.
+3. Medium: `outer_rim` `_no_other_players_units` ignores neutral units; `R_neutral_units.md:19` counts them as
+   another player's. Fix code + test + Decisions row.
+4. Low: duplicated helpers (`_systems_with_units_where` = `_systems_with_units`; `_DIVERSIFY_TRAITS` =
+   `_TRAITS`; `has_tech_specialty` = inline `has_skip`) — keep one each.
+5. Low: thresholds restated in `_PAX_OBJECTIVES`; read from card text via `card_amounts` where the parser covers it.
+6. Low: `tests/test_pax_literal_guard.py` count bump not committed (shared with T-0110) — orchestrator commits it.
+7. Low: `planet_traits` spend has no API test / UI branch — follow-up in QUEUE.md.
+8. Decided by the user (2026-12-05): expand_borders / subdue follow the PAX text — only YOUR home system and The
+   Fracture are excluded; other players' home planets count. Keep the code; cite this decision in R41 / R67.

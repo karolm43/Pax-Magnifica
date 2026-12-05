@@ -24,6 +24,7 @@ from src.core import (
 from src.core.game_state import (
     ActiveCombat,
     CombatStep,
+    EliminatedPlayer,
     GameState,
     ObjectivesState,
     Phase,
@@ -849,3 +850,56 @@ def test_official_secret_cards_keep_their_own_evaluators(
     assert _progress(_kit_fwm(), registry, "fwm") == 4  # every dock, adjacency ignored
     assert _progress(_kit_sb(), registry, "sb") == 3  # every note, owners ignored
     assert _progress(_kit_sai(), registry, "sai") == 3  # one legendary is enough
+
+
+def test_pax_threaten_enemies_counts_an_eliminated_players_home(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """R_elimination notes/35-36: "another player's home system" includes an eliminated one."""
+    state = _state(
+        [_system("101", _units("cruiser", 3)), _system("102")],
+        homes={"p1": "000"},
+    )
+    state.eliminated_players = [EliminatedPlayer(player_id="p9", home_position="102")]
+    assert grid_from_state(state, pax_registry).are_adjacent("101", "102")
+    assert _progress(state, pax_registry, "te") == 3
+
+
+def test_pax_establish_hegemony_counts_other_players_home_planets(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX "outside of your home system": only p1's own home is excluded (user decision)."""
+    state = _state(
+        [
+            _system("101"),
+            _system(
+                "102",
+                planets={
+                    "faunus": "p1", "archonvail": "p1", "vorhal": "p1",
+                    "tinnes": "p1", "cealdri": "p1", "wellon": "p1",
+                },
+            ),
+        ],
+        homes={"p1": "101", "p2": "102"},
+    )
+    assert _progress(state, pax_registry, "eh") == 13
+
+
+def test_pax_hoard_raw_materials_counts_other_players_home_planets(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _state(
+        [
+            _system("101"),
+            _system(
+                "102",
+                planets={
+                    "semlore": "p1", "tinnes": "p1", "velnor": "p1",
+                    "meharxull": "p1", "thibah": "p1", "gral": "p1",
+                    "andeara": "p1", "industrex": "p1",
+                },
+            ),
+        ],
+        homes={"p1": "101", "p2": "102"},
+    )
+    assert _progress(state, pax_registry, "hrm") == 13

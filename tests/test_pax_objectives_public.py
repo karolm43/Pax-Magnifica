@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import pytest
 
-from src.core import objective_payment, objective_progress, objectives
+from src.core import card_amounts, objective_payment, objective_progress, objectives
 from src.core.game_state import (
     EliminatedPlayer,
     GameState,
@@ -26,6 +26,7 @@ from src.core.game_state import (
     StatusPhaseState,
     SystemState,
 )
+from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.registry import StaticDataRegistry
 from src.core.state_grid import grid_from_state
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, run_pax_case
@@ -645,9 +646,10 @@ def test_expand_borders_counts_other_players_home_planets_but_not_fracture(
     assert _progress(state, pax_registry, "expand_borders") == 8
 
 
-def test_engineer_marvel_ignores_an_eliminated_players_home(
+def test_engineer_marvel_counts_an_eliminated_players_home(
     pax_registry: StaticDataRegistry,
 ) -> None:
+    """R_elimination notes/35-36: an eliminated player's home stays a home for game effects."""
     state = _state([_system("103", "19", {"p1": {"flagship": 1}}), _system("104", "19")])
     state.eliminated_players = [EliminatedPlayer(player_id="p9", home_position="104")]
     grid = grid_from_state(state, pax_registry)
@@ -655,7 +657,82 @@ def test_engineer_marvel_ignores_an_eliminated_players_home(
     value = objective_progress.progress(
         state, pax_registry, grid, "p1", "engineer_marvel"
     )
-    assert value == 0
+    assert value == 1
+
+
+_TEXT_THRESHOLD_IDS = frozenset(
+    {
+        "become_legend",
+        "control_borderlands",
+        "deep_space",
+        "develop",
+        "expand_borders",
+        "intimidate",
+        "make_history",
+        "outer_rim",
+        "revolutionize",
+        "subdue",
+        "vast_territories",
+    }
+)
+
+
+def test_thresholds_read_from_the_pax_card_text(pax_registry: StaticDataRegistry) -> None:
+    """Where the card has exactly one number, the threshold is data, not a Python constant."""
+    state = _state([])
+    for objective_id in sorted(_TEXT_THRESHOLD_IDS):
+        from_text = card_amounts.single_number_from_text(pax_registry, objective_id)
+        assert from_text == _THRESHOLDS[objective_id], objective_id
+        assert (
+            objective_progress.threshold(objective_id, state, pax_registry) == from_text
+        ), objective_id
+
+
+def test_master_science_ignores_ocean_cards(pax_registry: StaticDataRegistry) -> None:
+    state = _state(
+        [
+            _system("102", "115", _units("cruiser", 1), {"centauri": "p1"}),
+            _system("103", "115", {"p2": {"cruiser": 1}}),
+            _system("101", "115", {"p3": {"cruiser": 1}}),
+        ]
+    )
+    state.players["p1"].ocean_cards = ["ocean1"]
+    # one planet; the ocean card is spent like a planet card but is not a planet (R62.26)
+    assert _progress(state, pax_registry, "master_science") == 1
+
+
+def test_master_science_counts_coexistence(pax_registry: StaticDataRegistry) -> None:
+    state = _state(
+        [
+            _system(
+                "102",
+                "115",
+                {"p1": {"cruiser": 1}},
+                {"centauri": "p2", "abyz": "p1"},
+            ),
+            _system("103", "115", {"p2": {"cruiser": 1}}),
+            _system("101", "115", {"p3": {"cruiser": 1}}),
+        ]
+    )
+    state.systems["102"].planet_units["centauri"] = {"p1": {"infantry": 1}}
+    # p1: 1 controlled planet + 1 coexisting planet (R_coexistence notes/36);
+    # p2: 1 planet; p3: 0 → min pair 1, progress 2 - 1 = 1 (without coexistence it would be 0).
+    assert _progress(state, pax_registry, "master_science") == 1
+
+
+def test_outer_rim_counts_neutral_units_as_another_players(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """R_neutral_units notes/19: neutral units are another player's for game effects."""
+    units = {"p1": {"cruiser": 1}, NEUTRAL_PLAYER_ID: {"cruiser": 1}}
+    state = _state(
+        [
+            _system("101", "43", _units("cruiser", 1)),
+            _system("201", "43", _units("cruiser", 1)),
+            _system("301", "43", units),
+        ]
+    )
+    assert _progress(state, pax_registry, "outer_rim") == 2
 
 
 def test_diversify_payment_exhausts_three_traits_and_one_specialty(

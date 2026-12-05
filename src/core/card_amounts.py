@@ -85,6 +85,28 @@ def objective_amounts(
     return amounts
 
 
+def single_number_from_text(registry: StaticDataRegistry, objective_id: str) -> int:
+    """The one number in an objective's card text (a PAX objective whose goal is that number).
+
+    Unlike :func:`objective_amounts` this is not restricted to the numbers-only family: the 16
+    text-only PAX public objectives include cards whose threshold is their only number
+    ("Have units in 5 non-home systems …") and cards that must stay on a table (several numbers,
+    or a comparison whose goal is not a number). The caller decides which cards use it.
+
+    Raises:
+        ValueError: The card text has no number or more than one (bad data / wrong card).
+    """
+    amounts = tuple(
+        int(match) for match in _NUMBER.findall(objective_text(registry, objective_id))
+    )
+    if len(amounts) != 1:
+        raise ValueError(
+            f"Objective {objective_id!r} must have exactly one number in its card text to "
+            f"read a threshold from it; got {amounts}."
+        )
+    return amounts[0]
+
+
 def spend_amount(registry: StaticDataRegistry, objective_id: str) -> int:
     """The amount one part of the objective costs; a mixed text repeats that number three times.
 

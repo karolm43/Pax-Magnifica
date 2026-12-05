@@ -16,7 +16,7 @@ robi ``objective_payment`` przy zdobywaniu celu.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 
 from src.core import (
@@ -35,6 +35,7 @@ from src.core.game_state import GameState, PlayerState, SystemState
 from src.core.hex_grid import HexGrid
 from src.core.legendary_planets import MECATOL_PLANETS
 from src.core.neighbors import neighbors_by_player
+from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.planet_stats import (
     EffectivePlanets,
     PlanetLookup,
@@ -579,11 +580,9 @@ def _p_non_home_planets(v: View) -> int:
 
 
 def _p_tech_skips(v: View) -> int:
-    def has_skip(pid: str) -> bool:
-        stats = planet_stats(v.state, v.registry, pid)
-        return bool(stats and stats.tech_specialties)
-
-    return v.planets_with(has_skip)
+    return v.planets_with(
+        lambda planet_id: has_tech_specialty(v.state, v.registry, planet_id)
+    )
 
 
 def _p_intimidate(v: View) -> int:
@@ -968,6 +967,22 @@ def _player_count_threshold(state: GameState, _registry: StaticDataRegistry) -> 
     return max(len(state.players) - 1, 1)
 
 
+def _unbound_text_threshold(_state: GameState, _registry: StaticDataRegistry) -> int:
+    """Placeholder replaced at declaration time by the card-text threshold."""
+    raise ValueError("PAX text threshold is not bound to an objective.")
+
+
+_TEXT_AMOUNT_THRESHOLD = _unbound_text_threshold
+
+
+def _text_number_threshold(objective_id: str) -> ObjectiveThresholdFn:
+    """Threshold read from the active card text (the card's only number)."""
+    def threshold(_state: GameState, registry: StaticDataRegistry) -> int:
+        return card_amounts.single_number_from_text(registry, objective_id)
+
+    return threshold
+
+
 def _not_any_home(v: View, position: str) -> bool:
     """A "non-home system": no player's home system, eliminated players included."""
     return position not in v.all_homes()
@@ -982,18 +997,14 @@ def _not_fracture(position: str) -> bool:
 
 
 def _no_other_players_units(v: View, position: str) -> bool:
-    """True when no other seated player has a unit in the system (neutral units are not players)."""
-    return all(
-        v.units_in(position, other) == 0
-        for other in v.state.players
-        if other != v.pid
-    )
+    """No other player's units in the system; neutral units count as another player's.
 
-
-def _systems_with_units_where(v: View, predicate: Callable[[str], bool]) -> int:
-    return sum(
-        1 for pos in v.state.systems if v.units_in(pos) > 0 and predicate(pos)
-    )
+    R_neutral_units notes/19: "Neutral units are considered to be another player's ships for
+    abilities and other game effects. However, there is no neutral player." They live under
+    ``NEUTRAL_PLAYER_ID`` in state, not in ``state.players``.
+    """
+    owners = {*v.state.players, NEUTRAL_PLAYER_ID} - {v.pid}
+    return all(v.units_in(position, other) == 0 for other in owners)
 
 
 def _pax_legendary_or_anomaly(v: View) -> int:
@@ -1006,7 +1017,7 @@ def _pax_legendary_or_anomaly(v: View) -> int:
         )
         return legendary or v.is_anomaly(pos)
 
-    return _systems_with_units_where(
+    return _systems_with_units(
         v, lambda pos: _not_any_home(v, pos) and counts(pos)
     )
 
@@ -1023,7 +1034,7 @@ def _pax_max_fleet_non_home(v: View) -> int:
 
 
 def _pax_edge(v: View) -> int:
-    return _systems_with_units_where(
+    return _systems_with_units(
         v,
         lambda pos: v.grid.is_edge(pos)
         and _not_my_home(v, pos)
@@ -1032,7 +1043,7 @@ def _pax_edge(v: View) -> int:
 
 
 def _pax_outer_rim(v: View) -> int:
-    return _systems_with_units_where(
+    return _systems_with_units(
         v,
         lambda pos: v.grid.is_edge(pos)
         and _not_my_home(v, pos)
@@ -1042,7 +1053,7 @@ def _pax_outer_rim(v: View) -> int:
 
 
 def _pax_no_planet_systems(v: View) -> int:
-    return _systems_with_units_where(
+    return _systems_with_units(
         v,
         lambda pos: _not_fracture(pos) and not v.planets_of_system(pos),
     )
@@ -1075,14 +1086,13 @@ def _pax_non_home_planets(v: View) -> int:
 
 
 def _pax_engineer_marvel(v: View) -> int:
-    eliminated = {player.player_id for player in v.state.eliminated_players}
+    # ``View.homes`` already keeps an eliminated player's home (R_elimination notes/35-36: it
+    # remains a home system, including for "another player's home system").
     targets: set[str] = set()
     mecatol = v.mecatol()
     if mecatol is not None:
         targets.add(mecatol)
-    targets.update(
-        pos for pid, pos in v.homes.items() if pid != v.pid and pid not in eliminated
-    )
+    targets.update(pos for pid, pos in v.homes.items() if pid != v.pid)
     for target in targets:
         for pos in v.grid.neighbors(target):
             ships = v.ships(pos)
@@ -1117,13 +1127,25 @@ def _pax_revolutionize(v: View) -> int:
 
 
 def _pax_master_science(v: View) -> int:
-    """Readied planets vs the combined total of the two WEAKEST neighbours."""
-    mine = len(v.ready_planets())
+    """Readied planets vs the combined total of the two WEAKEST neighbours.
+
+    "Control … readied planets": ocean cards are not planets (R62.26); a coexisting player
+    counts the planet as controlled when scoring an objective (R_coexistence notes/36).
+    """
+    mine = len(
+        controlled_ready_planets(
+            v.state, v.registry, v.pid, include_coexistence=True
+        )
+    )
     neighbours = neighbors_by_player(v.state, v.grid).get(v.pid, set())
     if len(neighbours) < 2:
         return 0
     totals = sorted(
-        len(View(v.state, v.registry, v.grid, other).ready_planets())
+        len(
+            controlled_ready_planets(
+                v.state, v.registry, other, include_coexistence=True
+            )
+        )
         for other in neighbours
     )
     return max(0, mine - (totals[0] + totals[1]))
@@ -1186,7 +1208,16 @@ def _pax_both_wormholes(v: View) -> int:
 
 
 def _pax_non_home_value(v: View, kind: str) -> int:
-    return sum(v.planet_value(p, kind) for p in v.owned if v.in_non_home(p))
+    """Value of planets outside the player's OWN home system (user decision 2026-12-05).
+
+    The PAX text says "outside of your home system"; other players' home planets count (the
+    official cards had no home restriction at all, so ``v.in_non_home`` - any home - is wrong).
+    """
+    def counts(planet_id: str) -> bool:
+        position = v.planet_pos.get(planet_id)
+        return position is None or position != v.my_home()
+
+    return sum(v.planet_value(p, kind) for p in v.owned if counts(p))
 
 
 def _pax_foster_cohesion(v: View) -> int:
@@ -1364,9 +1395,6 @@ def _pax_raise_fleet(v: View) -> int:
     return 1 if two_ship or third else 0
 
 
-_DIVERSIFY_TRAITS = ("CULTURAL", "HAZARDOUS", "INDUSTRIAL")
-
-
 def planet_traits(state: GameState, registry: StaticDataRegistry, planet_id: str) -> set[str]:
     return {
         trait.upper()
@@ -1382,25 +1410,32 @@ def has_tech_specialty(
 
 
 def controlled_ready_planets(
-    state: GameState, registry: StaticDataRegistry, player_id: str
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    *,
+    include_coexistence: bool = False,
 ) -> list[str]:
-    """Planets the player controls and has not exhausted (no ocean/relic pseudo-planets).
+    """Readied planets the player controls (no ocean/relic pseudo-planets).
 
-    One helper for the PAX planet-exhaust payment and its progress bar; ``View``'s
+    One helper for the PAX planet-exhaust payment and its progress bars. ``View``'s
     ``ready_planets`` adds cards spent like planets, which a card that says "planets" cannot
-    use (RULES.md 62.26).
+    use (RULES.md 62.26). ``include_coexistence`` is for SCORING objectives: a coexisting
+    player considers the planet controlled (R_coexistence notes/36), while exhausting a planet
+    for a cost still needs control.
     """
     player = state.players.get(player_id)
     if player is None:
         return []
     exhausted = set(player.exhausted_planets)
     found: list[str] = []
-    for system in state.systems.values():
+    for position, system in state.systems.items():
         for planet_id, owner in system.planet_owners.items():
-            if (
-                owner == player_id
-                and planet_id not in exhausted
-                and not is_space_station(registry, planet_id)
+            if planet_id in exhausted or is_space_station(registry, planet_id):
+                continue
+            if owner == player_id or (
+                include_coexistence
+                and coexistence.is_coexisting(state, position, planet_id, player_id)
             ):
                 found.append(planet_id)
     for planet_id, owner in state.offboard_planets.items():
@@ -1417,7 +1452,7 @@ def _three_distinct_traits(
     state: GameState,
     registry: StaticDataRegistry,
     planets: list[str],
-    traits: tuple[str, ...] = _DIVERSIFY_TRAITS,
+    traits: tuple[str, ...] = _TRAITS,
 ) -> list[str] | None:
     """Pick one planet per trait (a planet with several traits may fill any one of them)."""
     used: set[str] = set()
@@ -1460,30 +1495,30 @@ def diversify_plan(
 def _pax_diversify(v: View) -> int:
     ready = controlled_ready_planets(v.state, v.registry, v.pid)
     if diversify_plan(v.state, v.registry, ready) is not None:
-        return len(_DIVERSIFY_TRAITS) + 1
+        return len(_TRAITS) + 1
     traits = {
         trait
         for planet_id in ready
         for trait in planet_traits(v.state, v.registry, planet_id)
-        if trait in _DIVERSIFY_TRAITS
+        if trait in _TRAITS
     }
-    return min(len(_DIVERSIFY_TRAITS), len(traits))
+    return min(len(_TRAITS), len(traits))
 
 
 _PAX_OBJECTIVES: dict[str, ObjectiveLogic] = {
     "become_legend": ObjectiveLogic(
-        progress=_pax_legendary_or_anomaly, threshold=_fixed_threshold(5)
+        progress=_pax_legendary_or_anomaly, threshold=_TEXT_AMOUNT_THRESHOLD
     ),
     "command_armada": ObjectiveLogic(
         progress=_pax_max_fleet_non_home, threshold=_fixed_threshold(9)
     ),
     "control_borderlands": ObjectiveLogic(
-        progress=_pax_edge, threshold=_fixed_threshold(5)
+        progress=_pax_edge, threshold=_TEXT_AMOUNT_THRESHOLD
     ),
     "deep_space": ObjectiveLogic(
-        progress=_pax_no_planet_systems, threshold=_fixed_threshold(3)
+        progress=_pax_no_planet_systems, threshold=_TEXT_AMOUNT_THRESHOLD
     ),
-    "develop": ObjectiveLogic(progress=_pax_develop, threshold=_fixed_threshold(2)),
+    "develop": ObjectiveLogic(progress=_pax_develop, threshold=_TEXT_AMOUNT_THRESHOLD),
     "diversify": ObjectiveLogic(
         progress=_pax_diversify,
         threshold=_fixed_threshold(4),
@@ -1493,27 +1528,27 @@ _PAX_OBJECTIVES: dict[str, ObjectiveLogic] = {
         progress=_pax_engineer_marvel, threshold=_fixed_threshold(1)
     ),
     "expand_borders": ObjectiveLogic(
-        progress=_pax_non_home_planets, threshold=_fixed_threshold(7)
+        progress=_pax_non_home_planets, threshold=_TEXT_AMOUNT_THRESHOLD
     ),
-    "intimidate": ObjectiveLogic(progress=_pax_intimidate, threshold=_fixed_threshold(2)),
+    "intimidate": ObjectiveLogic(progress=_pax_intimidate, threshold=_TEXT_AMOUNT_THRESHOLD),
     "make_history": ObjectiveLogic(
-        progress=_pax_legendary_or_anomaly, threshold=_fixed_threshold(3)
+        progress=_pax_legendary_or_anomaly, threshold=_TEXT_AMOUNT_THRESHOLD
     ),
     "master_science": ObjectiveLogic(
         progress=_pax_master_science, threshold=_fixed_threshold(1)
     ),
-    "outer_rim": ObjectiveLogic(progress=_pax_outer_rim, threshold=_fixed_threshold(3)),
+    "outer_rim": ObjectiveLogic(progress=_pax_outer_rim, threshold=_TEXT_AMOUNT_THRESHOLD),
     "raise_fleet": ObjectiveLogic(
         progress=_pax_raise_fleet, threshold=_fixed_threshold(3)
     ),
     "revolutionize": ObjectiveLogic(
-        progress=_pax_revolutionize, threshold=_fixed_threshold(2)
+        progress=_pax_revolutionize, threshold=_TEXT_AMOUNT_THRESHOLD
     ),
     "subdue": ObjectiveLogic(
-        progress=_pax_non_home_planets, threshold=_fixed_threshold(11)
+        progress=_pax_non_home_planets, threshold=_TEXT_AMOUNT_THRESHOLD
     ),
     "vast_territories": ObjectiveLogic(
-        progress=_pax_no_planet_systems, threshold=_fixed_threshold(5)
+        progress=_pax_no_planet_systems, threshold=_TEXT_AMOUNT_THRESHOLD
     ),
 }
 
@@ -1652,6 +1687,10 @@ def evaluate(
 _PAX_BLACK_SPECTRUM = "black_spectrum"
 
 for _objective_id, _objective_logic in _PAX_OBJECTIVES.items():
+    if _objective_logic.threshold is _TEXT_AMOUNT_THRESHOLD:
+        _objective_logic = replace(
+            _objective_logic, threshold=_text_number_threshold(_objective_id)
+        )
     declare_variant_objective(
         _PAX_BLACK_SPECTRUM,
         f"{ComponentCategory.PUBLIC_OBJECTIVE.value}:{_objective_id}",
