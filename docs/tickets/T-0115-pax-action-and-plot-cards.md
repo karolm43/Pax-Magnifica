@@ -1,7 +1,7 @@
 ---
 id: T-0115
 title: Code 9 PAX action cards and 4 PAX plot cards
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-05
