@@ -30,6 +30,36 @@ export type HudMetric =
 /** Wymiar panelu liczony z jego prostokąta i rozmiaru okna. */
 export type HudMeasure = (rect: DOMRect) => number;
 
+type Slot = { el: HTMLElement; name: HudMetric; measure: HudMeasure };
+
+/**
+ * Every slot of the screen: they are measured together and written together. Reading one panel,
+ * writing its variable, then reading the next would lay the whole page out again for every
+ * panel (T-0061) — a write between two reads is the expensive thing.
+ */
+const slots = new Set<Slot>();
+let scheduled = false;
+
+function flush(): void {
+  scheduled = false;
+  const root = document.documentElement;
+  // All reads first: nothing is written until every rectangle is known.
+  const values = [...slots].map(
+    (slot) => [slot, Math.max(0, Math.round(slot.measure(slot.el.getBoundingClientRect())))] as const,
+  );
+  for (const [slot, value] of values) {
+    const next = `${value}px`;
+    if (root.style.getPropertyValue(slot.name) !== next) root.style.setProperty(slot.name, next);
+  }
+}
+
+/** One measurement per task (a commit, a resize, a panel growing), not one per slot. */
+function schedule(): void {
+  if (scheduled) return;
+  scheduled = true;
+  queueMicrotask(flush);
+}
+
 /** Publikuje wymiar ``el`` jako ``name`` (px), dopóki ``enabled`` i element zamontowany. */
 export function useHudMetric(
   el: HTMLElement | null,
@@ -43,19 +73,20 @@ export function useHudMetric(
       root.style.removeProperty(name);
       return;
     }
-    const update = () => {
-      const value = Math.max(0, Math.round(measure(el.getBoundingClientRect())));
-      root.style.setProperty(name, `${value}px`);
-    };
-    update();
-    window.addEventListener("resize", update);
+    const slot: Slot = { el, name, measure };
+    slots.add(slot);
+    schedule();
     const observer =
-      typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
     observer?.observe(el);
+    window.addEventListener("resize", schedule);
     return () => {
-      window.removeEventListener("resize", update);
+      slots.delete(slot);
       observer?.disconnect();
+      window.removeEventListener("resize", schedule);
       root.style.removeProperty(name);
+      // A neighbour may now take the room this panel gave back.
+      if (slots.size > 0) schedule();
     };
     // `measure` to zwykle funkcja inline - celowo poza zależnościami (liczy z prostokąta).
   }, [el, name, enabled]);

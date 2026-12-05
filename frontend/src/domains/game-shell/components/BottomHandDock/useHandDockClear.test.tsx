@@ -1,0 +1,92 @@
+import { render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
+import { HAND_DOCK_CLEAR, useHandDockClear } from "./useHandDockClear";
+
+type ObserverCallback = ResizeObserverCallback;
+const observers: ObserverCallback[] = [];
+
+class FakeResizeObserver {
+  constructor(callback: ObserverCallback) {
+    observers.push(callback);
+  }
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+/** The dock as the browser lays it out: open = 101 px tall, folded = 49 px (1366 x 768). */
+const OPEN_TOP = 768 - 101;
+const FOLDED_TOP = 768 - 49;
+
+function Probe({ open, top }: { open: boolean; top?: number }) {
+  const [node, setNode] = useState<HTMLElement | null>(null);
+  useHandDockClear(node, open);
+  return (
+    <div
+      ref={(next) => {
+        if (next) {
+          next.getBoundingClientRect = () =>
+            ({
+              top: top ?? (next.hasAttribute("data-open") ? OPEN_TOP : FOLDED_TOP),
+              left: 0,
+              width: 560,
+              height: 0,
+              right: 560,
+              bottom: 768,
+              x: 0,
+              y: 0,
+              toJSON: () => ({}),
+            }) as DOMRect;
+        }
+        setNode(next);
+      }}
+      data-open={open || undefined}
+    />
+  );
+}
+
+const clear = () => document.documentElement.style.getPropertyValue(HAND_DOCK_CLEAR);
+
+beforeEach(() => {
+  observers.length = 0;
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  document.documentElement.style.removeProperty(HAND_DOCK_CLEAR);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  document.documentElement.style.removeProperty(HAND_DOCK_CLEAR);
+});
+
+describe("useHandDockClear", () => {
+  it("publishes the height of the dock in the commit that lays it out", () => {
+    const { rerender, unmount } = render(<Probe open={false} />);
+    expect(clear()).toBe("49px");
+
+    // Opened: the panels above it must move in this same commit - an observer report would be a
+    // frame late, and a panel anchored to the variable would move into the place the dock left.
+    rerender(<Probe open />);
+    expect(clear()).toBe("101px");
+
+    rerender(<Probe open={false} />);
+    expect(clear()).toBe("49px");
+
+    unmount();
+    expect(clear()).toBe("");
+  });
+
+  it("keeps the value true when the dock changes size without a commit", () => {
+    // A longer name / another tab / a font: the dock is 120 px tall, no hook re-renders.
+    const { rerender } = render(<Probe open top={768 - 120} />);
+    expect(clear()).toBe("120px");
+    rerender(<Probe open top={768 - 120} />);
+    expect(clear()).toBe("120px");
+
+    // The observer reports the new height; a value that did not change is not written again.
+    const write = vi.spyOn(document.documentElement.style, "setProperty");
+    observers.forEach((callback) => callback([], {} as ResizeObserver));
+    expect(write).not.toHaveBeenCalled();
+    write.mockRestore();
+  });
+});

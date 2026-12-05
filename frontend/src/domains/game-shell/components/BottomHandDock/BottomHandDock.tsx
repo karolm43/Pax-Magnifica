@@ -41,6 +41,7 @@ import { ReactionPauseBanner } from "./ReactionPauseBanner";
 import { HeldPlayBanner } from "./HeldPlayBanner";
 import { ClaimableObjectivesBanner } from "./ClaimableObjectivesBanner";
 import { useDockCovered } from "./useDockCovered";
+import { useHandDockClear } from "./useHandDockClear";
 import { leaveCleanView } from "@/domains/navigation/cleanView";
 import { useTableView } from "@/domains/navigation/useTableView";
 import { ActionCardPlayModal } from "@/domains/game-shell/components/TurnControls/ActionCardPlayModal";
@@ -307,29 +308,7 @@ export function BottomHandDock() {
   // Mierzymy wysokość doku (zwinięty / rozwinięty) i wystawiamy ją jako zmienną CSS
   // ``--hand-dock-clear`` na <html> - pastylki powrotu do okien (produkcja, technologie…)
   // ustawiają się NAD dokiem, także gdy wachlarz kart jest otwarty.
-  useEffect(() => {
-    const root = document.documentElement;
-    if (!dockNode) {
-      root.style.removeProperty("--hand-dock-clear");
-      return;
-    }
-    const update = () => {
-      const top = dockNode.getBoundingClientRect().top;
-      root.style.setProperty(
-        "--hand-dock-clear",
-        `${Math.max(0, Math.round(window.innerHeight - top))}px`,
-      );
-    };
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(dockNode);
-    window.addEventListener("resize", update);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", update);
-      root.style.removeProperty("--hand-dock-clear");
-    };
-  }, [dockNode]);
+  useHandDockClear(dockNode, open);
 
   // Dock pojawia się tylko, gdy jest aktywny gracz (jego rękę pokazujemy).
   if (!active) return null;
@@ -367,6 +346,7 @@ export function BottomHandDock() {
                 aria-selected={tab === t.key}
                 className={styles.tab}
                 style={{ "--hk": t.tone } as CSSProperties}
+                data-hand-tab={t.key}
                 data-active={tab === t.key || undefined}
                 data-reaction={reactionTabs.has(t.key) || undefined}
                 title={
