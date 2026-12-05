@@ -193,9 +193,27 @@ def exhaust_technology(state: GameState, player_id: str, tech_id: str) -> None:
             player.exhausted_technologies = [*player.exhausted_technologies, card]
 
 
-def ready_technology(state: GameState, player_id: str, tech_id: str) -> None:
-    """Odświeża jedną technologię gracza (np. Bio-Stims); Valefar - obie karty."""
+def ready_technology(
+    state: GameState, player_id: str, tech_id: str, *, paid: int = 0
+) -> None:
+    """Odświeża jedną technologię gracza (np. Bio-Stims); Valefar - obie karty.
+
+    ``paid`` = influence the caller already spent to ready this card; a game effect asks
+    ``technology.ready_cost`` (MODIFY hook) when the technology must be paid for (PAX Hyper
+    Metabolism: 2 influence during the action phase, T-0111). A card no longer in play (returned
+    to the deck, ``technology.return_technology``) is not readied by an effect - no cost.
+    """
+    from src.core import rules_hooks  # local: the hooks package imports this module
+
     player = _player(state, player_id)
+    cost = rules_hooks.modify(
+        rules_hooks.POINT_TECHNOLOGY_READY_COST, state, player_id, 0,
+        {"technology": tech_id},
+    )
+    if tech_id in player.technologies and cost > paid:
+        raise ValueError(
+            f"Readying {tech_id} costs {cost} influence - pay it to ready the card."
+        )
     cards = assimilated_pair(player, tech_id)
     player.exhausted_technologies = [t for t in player.exhausted_technologies if t not in cards]
 

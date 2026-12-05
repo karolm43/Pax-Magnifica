@@ -422,7 +422,57 @@ PREDICTIVE_INTELLIGENCE = "pi"  # alias z technologies/pok.json
 PREDICTIVE_INTELLIGENCE_KEY = (
     f"{ComponentCategory.TECHNOLOGY.value}:{PREDICTIVE_INTELLIGENCE}"
 )
-PREDICTIVE_VOTES = 3  # „you may cast 3 additional votes" (tekst karty)
+PREDICTIVE_VOTES = 3  # „you may cast 3 additional votes" (tekst karty oficjalnej)
+
+
+def structure_count(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> int:
+    """How many structures the player has on the game board (PAX Predictive Intelligence).
+
+    Structures are read from the unit definitions (``is_structure``), so a Space Dock II / PDS
+    variant counts like the base unit; a structure in space (Floating Factory) counts too.
+    """
+    from src.core import combat  # local: combat imports the technology hooks
+
+    player = state.players.get(player_id)
+    if player is None:
+        return 0
+    total = 0
+    for system in state.systems.values():
+        for by_type in system.space_units.get(player_id, {}).items():
+            unit = combat.resolve_unit_variant(
+                registry, player.faction, player.technologies, by_type[0],
+                player.breakthrough_unlocked, player.breakthrough_flipped,
+            )
+            if unit is not None and unit.is_structure:
+                total += by_type[1]
+        for by_player in system.planet_units.values():
+            for base_type, count in by_player.get(player_id, {}).items():
+                unit = combat.resolve_unit_variant(
+                    registry, player.faction, player.technologies, base_type,
+                    player.breakthrough_unlocked, player.breakthrough_flipped,
+                )
+                if unit is not None and unit.is_structure:
+                    total += count
+    return total
+
+
+def predictive_votes(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+) -> int:
+    """Votes the card adds right now: 3 (official text) or 1 per structure (PAX text).
+
+    0 = the card is not owned, not ready, or the PAX version has no structure to count.
+    """
+    if not predictive_ready(state, player_id, registry):
+        return 0
+    reg = registry if registry is not None else rules_hooks.bound_registry()
+    if reg is not None and variants.official_active(reg, PREDICTIVE_INTELLIGENCE_KEY):
+        return PREDICTIVE_VOTES
+    return structure_count(state, registry, player_id) if registry is not None else 0
 
 
 def predictive_ready(
@@ -430,20 +480,24 @@ def predictive_ready(
     player_id: str,
     registry: StaticDataRegistry | None = None,
 ) -> bool:
-    """Predictive Intelligence w posiadaniu i niewyczerpane (obie zdolności wymagają gotowej).
+    """Predictive Intelligence owned and ready (both abilities need a ready card).
 
-    W PAX zastąpiona technologia nie daje oficjalnych +3 głosów (R67 §67.8 point 7); a
-    ``registry`` omitted falls back to the hooks' bound registry.
+    The official version gives +3 votes; the PAX version (R67 §67.8) casts 1 additional vote per
+    structure on the game board and is exhausted when the votes are cast. A ``registry`` omitted
+    falls back to the hooks' bound registry.
     """
     reg = registry if registry is not None else rules_hooks.bound_registry()
-    if reg is not None and not variants.official_active(reg, PREDICTIVE_INTELLIGENCE_KEY):
-        return False
     player = state.players.get(player_id)
-    return (
-        player is not None
-        and PREDICTIVE_INTELLIGENCE in player.technologies
-        and PREDICTIVE_INTELLIGENCE not in player.exhausted_technologies
-    )
+    if (
+        player is None
+        or PREDICTIVE_INTELLIGENCE not in player.technologies
+        or PREDICTIVE_INTELLIGENCE in player.exhausted_technologies
+    ):
+        return False
+    if reg is not None and not variants.official_active(reg, PREDICTIVE_INTELLIGENCE_KEY):
+        # PAX: "1 additional vote for each of your structures" - no structure, no offer.
+        return structure_count(state, reg, player_id) > 0
+    return True
 
 
 def voting_planets(
@@ -633,7 +687,7 @@ def cast_vote(
             )
     votes = sum(usable[p] for p in planets) + trade_goods
     if use_predictive:
-        votes += PREDICTIVE_VOTES
+        votes += predictive_votes(state, registry, player_id)
     if lone_vote:
         votes = 1
     else:
@@ -665,6 +719,10 @@ def cast_vote(
     )
     work.agenda.last_vote_by = player_id
     exhaust.exhaust_planets(work, player_id, planets)  # R_agenda_phase: wyczerpanie = głos
+    if use_predictive and not variants.official_active(registry, PREDICTIVE_INTELLIGENCE_KEY):
+        # PAX text: the card is exhausted WHEN the votes are cast (then readied if the outcome
+        # is resolved - ``_resolve``); the official card exhausts only when its outcome loses.
+        exhaust.exhaust_technology(work, player_id, PREDICTIVE_INTELLIGENCE)
     if trade_goods:
         economy.spend_as_trade_goods(work, player_id, trade_goods)
     if not is_executive(work):
@@ -744,9 +802,16 @@ def _resolve(
     agenda.pending_outcome = None
     agenda.pending_by_speaker = False
     agenda.last_vote_by = None
-    # Predictive Intelligence: głos z +3, którego wynik nie przeszedł, wyczerpuje kartę.
+    # Predictive Intelligence: the official card's +3 (``techs``) exhausts when its outcome is not
+    # resolved; the PAX card was exhausted up front and is READIED when its outcome is resolved.
+    pax_predictive = not variants.official_active(registry, PREDICTIVE_INTELLIGENCE_KEY)
     for voter_id, vote in agenda.votes.items():
-        if PREDICTIVE_INTELLIGENCE in vote.techs and vote.outcome != outcome:
+        if PREDICTIVE_INTELLIGENCE not in vote.techs:
+            continue
+        if pax_predictive:
+            if vote.outcome == outcome:
+                exhaust.ready_technology(state, voter_id, PREDICTIVE_INTELLIGENCE, paid=0)
+        elif vote.outcome != outcome:
             exhaust.exhaust_technology(state, voter_id, PREDICTIVE_INTELLIGENCE)
     agenda.tied = []
     agenda.step = AgendaStep.RESOLVED
