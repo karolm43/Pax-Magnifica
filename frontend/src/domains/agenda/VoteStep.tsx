@@ -164,7 +164,9 @@ export function VoteStep({
             size="xs"
             label={
               predictive.ready
-                ? `Predictive Intelligence: +${predictive.votes} votes (exhausts if the outcome loses)`
+                ? predictive.exhaustUpFront
+                  ? `Predictive Intelligence: +${predictive.votes} votes (exhausted now; readies if the outcome wins)`
+                  : `Predictive Intelligence: +${predictive.votes} votes (exhausts if the outcome loses)`
                 : "Predictive Intelligence is exhausted"
             }
             checked={usePredictive && predictive.ready}

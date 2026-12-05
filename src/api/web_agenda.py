@@ -214,6 +214,9 @@ def build_agenda_payload(state: GameState, registry: StaticDataRegistry) -> dict
                 "owned": agenda_phase.PREDICTIVE_INTELLIGENCE in state.players[pid].technologies,
                 "ready": agenda_phase.predictive_ready(state, pid, registry),
                 "votes": agenda_phase.predictive_votes(state, registry, pid),
+                # PAX text: exhausted when the votes are cast (then readied on a win), not on a
+                # losing outcome - the ballot toggle labels the option from this flag.
+                "exhaustUpFront": agenda_phase.predictive_exhausts_up_front(registry),
             },
         }
     return {

@@ -876,7 +876,7 @@ export type AgendaVoter = {
   /** Dodatkowe głosy z efektów gry (dziś 0). */
   extra: number;
   /** Predictive Intelligence: opcjonalne +3 głosy (decyzja gracza). */
-  predictive: { owned: boolean; ready: boolean; votes: number };
+  predictive: { owned: boolean; ready: boolean; votes: number; exhaustUpFront?: boolean };
   /** Representative Government: dokładnie 1 głos, bez planet i dodatkowych głosów. */
   singleVote?: boolean;
   /** Genetic Recombination (RULES.md 62.23): the outcome this voter must vote for. */

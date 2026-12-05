@@ -247,6 +247,22 @@ describe("AgendaOverlay - the special cases of the agenda phase", () => {
     expect(mocks.api.agendaVote).toHaveBeenCalledWith("p2", "for", ["mr"], true, 0, false);
   });
 
+  it("the PAX Predictive Intelligence says the card is exhausted now", () => {
+    show({
+      voters: {
+        p2: voter({
+          predictive: { owned: true, ready: true, votes: 2, exhaustUpFront: true },
+        }),
+      },
+    });
+    actAs("p2");
+    window();
+    expect(
+      screen.getByRole("button", { name: /exhausted now; readies if the outcome wins/ }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: /\+2 votes/ })).toBeTruthy();
+  });
+
   it("trade from the council opens the transaction table", () => {
     show();
     actAs("p2");
