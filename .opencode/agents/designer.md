@@ -10,6 +10,9 @@ permissions:
   - action: edit
     resource: "frontend/src/**"
     effect: allow
+  - action: edit
+    resource: "docs/tickets/**"
+    effect: allow
   - action: shell
     resource: "*"
     effect: allow
@@ -64,6 +67,9 @@ CSS and SVG. You do not touch the backend, rules or data.
 - Dice are physical d10s on the 3D stage. Use `useDiceStage`, `HoldRollButton`,
   `soloHold` and the existing recipes (`heroBoardFx`, `flightPath`,
   `signatureFx`). No new image or sound assets, no invented animation system.
+- The motif of a faction animation comes from its lore and card text: `docs/ANIMATIONS_LORE.md`,
+  `frontend/src/entities/lore/`, the card art, then the internet. Never a pun on the name or a generic
+  symbol. Name the source in the recipe comment.
 - Respect the tier rules: tier A dims and may block briefly; tier B never blocks
   and never takes a Skip/Escape.
 - Unit icons size through `--unit-fit` on the container, not fixed width/height.
@@ -76,6 +82,9 @@ CSS and SVG. You do not touch the backend, rules or data.
 - Run in `frontend/`: `npx tsc --noEmit -p tsconfig.app.json`,
   `npx eslint <changed>`, `npx vitest --run <folder>`. Run `npm run build` when
   imports, assets or Vite config moved.
+- Keep a `## Progress` section in your own ticket while you work: after every finished part, and before
+  every long check, write what is done, what is next and findings with `file:line`. The usage limit can
+  stop you without warning, and a fresh session continues from these lines only. Edit no other ticket.
 - Update the ticket: `status: review`, then `## Result` with files, QA output,
   skipped checks and anything the orchestrator must decide.
 - Report in at most 15 lines. Do not commit, do not push, do not edit

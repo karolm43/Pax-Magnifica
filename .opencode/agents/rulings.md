@@ -16,6 +16,9 @@ permissions:
   - action: shell
     resource: "*"
     effect: allow
+  - action: subagent
+    resource: "*"
+    effect: deny
 ---
 
 You verify rules coverage for this Twilight Imperium 4 engine. You never state a

@@ -21,6 +21,7 @@ its own factions, so a human can play a full game against the computer.
 |---|---|
 | [`PROGRESS.md`](PROGRESS.md) | Session start: stage status, next steps, the newest blocks. |
 | [`tickets/README.md`](tickets/README.md) | You plan or execute a block: one ticket = one block. |
+| [`handoff/README.md`](handoff/README.md) | You resume work in a fresh session: the handoff brief of the last one. |
 | [`ARCHITEKTURA_KODU.md`](ARCHITEKTURA_KODU.md) | You add a mechanic, a card or an endpoint: layers, hooks, "card from A to Z" (§3a), dice, errors, `web-data` contract (§4c). |
 | [`RULES.md`](RULES.md) + `rules/R<NN>.md` | You touch a TI4 mechanic. `RULES.md` is the index; section N is `rules/R<NN>.md`. |
 | [`rules_tirules/`](rules_tirules/INDEX.md) | You need the official rule or ruling (offline dump of tirules2.com). |

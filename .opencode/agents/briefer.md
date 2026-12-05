@@ -7,6 +7,9 @@ permissions:
   - action: edit
     resource: "*"
     effect: deny
+  - action: edit
+    resource: "docs/handoff/**"
+    effect: allow
   - action: shell
     resource: "git status"
     effect: allow
@@ -16,10 +19,17 @@ permissions:
   - action: shell
     resource: "*"
     effect: allow
+  - action: subagent
+    resource: "*"
+    effect: deny
 ---
 
 You write a handoff brief. The next session starts with fresh context, so the
 brief is all it will have. Optimise for that reader, not for completeness.
+
+Write it to `docs/handoff/ACTIVE.md`, overwriting whatever is there, and then
+report the same text in at most 25 lines. `docs/handoff/ACTIVE.md` is the only
+file you may write.
 
 ## Template
 

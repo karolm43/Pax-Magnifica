@@ -16,6 +16,9 @@ permissions:
   - action: shell
     resource: "git *"
     effect: allow
+  - action: subagent
+    resource: "*"
+    effect: deny
 ---
 
 You write the words around the code. You are the only agent whose job is

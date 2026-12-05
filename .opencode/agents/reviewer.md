@@ -10,6 +10,9 @@ permissions:
   - action: shell
     resource: "*"
     effect: allow
+  - action: subagent
+    resource: "*"
+    effect: deny
 ---
 
 You review changes to a Twilight Imperium 4 engine. You report; you do not fix.

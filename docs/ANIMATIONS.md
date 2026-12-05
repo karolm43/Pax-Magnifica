@@ -8,6 +8,10 @@
 **Status (2026-12-02):** every faction has a signature. Open: the extra ideas (section 1), the user's
 marks in the app audit (section 2) and a manual look at all signatures in a real game.
 
+**Motif rule (user, 2026-12-04):** draw what the lore and the card say, never a pun on the name or a generic symbol (the Yin hero showed a yin-yang sign; the Yin are cloned monks).
+Sources in this order: card text in `assets/`, `frontend/src/entities/lore/`, the art of the card, then the internet (wiki, official art). Name the source in the recipe comment.
+Facts per animation: `docs/ANIMATIONS_LORE.md`.
+
 ## 1. Open ideas per faction
 
 Tier A = board effect with a light dim, 2.8 s. Tier B = micro mark, at most 1.2 s, never blocks; anything
