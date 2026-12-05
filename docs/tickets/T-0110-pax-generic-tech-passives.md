@@ -1,7 +1,7 @@
 ---
 id: T-0110
 title: Code 10 PAX generic technologies (passive modifiers and combat windows)
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-05
