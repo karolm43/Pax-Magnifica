@@ -256,6 +256,8 @@ class PaxCardCase:
     mechanisms: tuple[str, ...] = ()
     visible: bool = True
     same_in_both: bool = False
+    # A card with one clause not automated yet: status ``partial`` is expected, not ``coded``.
+    partial: bool = False
 
     def __post_init__(self) -> None:
         category, separator, component_id = self.component_key.partition(":")
@@ -413,13 +415,15 @@ def _assert_registered(game: PaxGame, component_key: str) -> None:
         )
 
 
-def _assert_coded_status(game: PaxGame, component_key: str) -> None:
+def _assert_coded_status(game: PaxGame, component_key: str, *, partial: bool = False) -> None:
     with bound_registry(game.registry):
         status = variants.pax_component_status(game.registry, component_key)
-    if status != variants.PAX_STATUS_CODED:
+    expected = variants.PAX_STATUS_PARTIAL if partial else variants.PAX_STATUS_CODED
+    if status != expected:
         raise PaxKitError(
-            f"{component_key} is {status!r} in PAX, not {variants.PAX_STATUS_CODED!r} "
-            "(R67 §67.8: only a PAX registration makes a card coded)."
+            f"{component_key} is {status!r} in PAX, not {expected!r} "
+            "(R67 §67.8: only a PAX registration makes a card coded; a declared clause keeps "
+            "it partial)."
         )
 
 
@@ -579,7 +583,7 @@ def run_pax_case(
         case.expect_pax(pax_run)
         _assert_no_official_registration(official_game, case.component_key)
         _assert_registered(pax_game, case.component_key)
-        _assert_coded_status(pax_game, case.component_key)
+        _assert_coded_status(pax_game, case.component_key, partial=case.partial)
         _exercise_mechanisms(case, pax_game)
         if case.visible:
             _assert_activity(pax_run, case.component_key)

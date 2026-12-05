@@ -18,6 +18,7 @@ from dataclasses import dataclass, replace
 from src.core import (
     ability_notes,
     active_effects,
+    board_graph,
     capture,
     coexistence,
     control,
@@ -918,6 +919,7 @@ def validate_production(
     orders: list[ProductionOrder],
     *,
     exhaust_aida: bool = False,
+    exhaust_sarween: bool = False,
     captured: CapturedSpend | None = None,
 ) -> None:
     """Twardo waliduje zamówienie produkcji (RULES.md 33.2) — nie mutuje stanu.
@@ -1034,7 +1036,8 @@ def validate_production(
     validate_captured(state, player_id, orders, captured)
     _validate_war_sun_owned(state, registry, player_id, orders, captured)
     total_cost = order_cost(
-        state, registry, player_id, paid_orders(orders, captured), exhaust_aida=exhaust_aida
+        state, registry, player_id, paid_orders(orders, captured),
+        exhaust_aida=exhaust_aida, exhaust_sarween=exhaust_sarween,
     )
     budget = available_budget(state, registry, player_id)
     if total_cost > budget:
@@ -1045,6 +1048,7 @@ def validate_production(
 
 
 AIDA = "aida"
+SARWEEN = "st"
 
 
 def aida_discount(state: GameState, registry: StaticDataRegistry, player_id: str) -> int:
@@ -1066,6 +1070,67 @@ def aida_ready(state: GameState, player_id: str) -> bool:
         player is not None
         and AIDA in player.technologies
         and AIDA not in player.exhausted_technologies
+    )
+
+
+def sarween_ready(state: GameState, player_id: str) -> bool:
+    """The PAX Sarween Tools is owned and ready (its second clause exhausts it)."""
+    player = state.players.get(player_id)
+    return (
+        player is not None
+        and SARWEEN in player.technologies
+        and SARWEEN not in player.exhausted_technologies
+    )
+
+
+def sarween_home_docks(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> int:
+    """How many of the player's space docks stand on planets in their home system(s)."""
+    homes = board_graph.home_positions_by_player(state, registry).get(player_id, [])
+    total = 0
+    for position in homes:
+        system = state.systems.get(position)
+        if system is None:
+            continue
+        total += sum(
+            by_player.get(player_id, {}).get("spacedock", 0)
+            for by_player in system.planet_units.values()
+        )
+    return total
+
+
+def sarween_home_production(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> bool:
+    """Is a space dock in the player's home system using PRODUCTION right now?
+
+    The PAX second clause triggers only on a home-system space dock's own PRODUCTION, never on a
+    free card grant (Sling Relay, Integrated Economy).
+    """
+    grant = state.production_grant
+    if grant is not None and not grant.standalone:
+        return False
+    if grant is None and state.active_system is None:
+        return False
+    position = production_system(state)
+    homes = board_graph.home_positions_by_player(state, registry).get(player_id, [])
+    if position is None or position not in homes:
+        return False
+    return any(
+        producer.base_type == "spacedock"
+        for producer in producers(state, registry, player_id, position)
+    )
+
+
+def sarween_can_exhaust(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> bool:
+    """Can the player exhaust the PAX Sarween Tools for its second clause now?"""
+    return (
+        sarween_ready(state, player_id)
+        and sarween_home_production(state, registry, player_id)
+        and sarween_home_docks(state, registry, player_id) > 0
     )
 
 
@@ -1149,11 +1214,14 @@ def order_cost(
     orders: list[ProductionOrder],
     *,
     exhaust_aida: bool = False,
+    exhaust_sarween: bool = False,
 ) -> float:
     """Łączny koszt zamówienia (para fighter/infantry = jeden koszt).
 
     ``exhaust_aida=True`` - gracz ŚWIADOMIE wyczerpuje AI Development Algorithm: łączny koszt
-    spada o liczbę jego ulepszeń jednostek (RULES.md 57).
+    spada o liczbę jego ulepszeń jednostek (RULES.md 57). ``exhaust_sarween=True`` - the PAX
+    Sarween Tools second clause: -1 for each of the player's docks on a planet in a home system,
+    only when a home-system dock is using PRODUCTION.
     """
     player = state.players.get(player_id)
     faction_id = player.faction if player is not None else None
@@ -1170,6 +1238,15 @@ def order_cost(
         if not aida_ready(state, player_id):
             raise ValueError("AI Development Algorithm is not ready.")
         base_cost = max(0.0, base_cost - aida_discount(state, registry, player_id))
+    if exhaust_sarween:
+        if not sarween_can_exhaust(state, registry, player_id):
+            raise ValueError(
+                "Sarween Tools cannot be exhausted: it is not ready or no space dock in your "
+                "home system is using PRODUCTION."
+            )
+        base_cost = max(
+            0.0, base_cost - sarween_home_docks(state, registry, player_id)
+        )
     if rules_hooks.permits(rules_hooks.POINT_PRODUCTION_FREE, state, player_id):
         return 0.0  # Harrugh Gefhara: koszt 0, limity PRODUCTION zostają (F_hacan)
     return max(
@@ -1254,6 +1331,7 @@ def produce(
     exhaust_aida: bool = False,
     captured: CapturedSpend | None = None,
     commander_trade_good: bool = False,
+    exhaust_sarween: bool = False,
 ) -> GameState:
     """Wykonuje produkcję w aktywnym systemie: walidacja → płatność → postawienie jednostek.
 
@@ -1294,7 +1372,8 @@ def produce(
         )
         active_effects.add_effect(state, COMMANDER_TG_USED, Duration.TURN, owner=player_id)
     validate_production(
-        state, grid, registry, player_id, orders, exhaust_aida=exhaust_aida, captured=captured
+        state, grid, registry, player_id, orders, exhaust_aida=exhaust_aida,
+        exhaust_sarween=exhaust_sarween, captured=captured,
     )
     if active is None or not orders:
         return state.clone()
@@ -1339,7 +1418,8 @@ def produce(
             board_takes += [(base_type, src) for src in sources[: count - left]]
 
     cost = order_cost(
-        state, registry, player_id, paid_orders(orders, captured), exhaust_aida=exhaust_aida
+        state, registry, player_id, paid_orders(orders, captured),
+        exhaust_aida=exhaust_aida, exhaust_sarween=exhaust_sarween,
     )
     pay = spend if spend is not None else auto_pay(state, registry, player_id, cost)
     _validate_spend(state, registry, player_id, pay, cost)
@@ -1391,6 +1471,8 @@ def produce(
     apply_payment(new_state, player_id, list(pay.planets), pay.trade_goods)
     if exhaust_aida:
         exhaust.exhaust_technology(new_state, player_id, AIDA)
+    if exhaust_sarween:
+        exhaust.exhaust_technology(new_state, player_id, SARWEEN)
     if active_grant(state, player_id) is not None:
         # Jednorazowa produkcja z karty nie zużywa limitu PRODUCTION kroku — tylko znika
         # (albo przechodzi do kolejnego systemu z kolejki).

@@ -712,6 +712,37 @@ function describeFact(
           </>
         ),
       };
+    case "tech_exhausted":
+      return {
+        key,
+        tone: "info",
+        text: (
+          <>
+            {prefix}exhausted <Named kind="tech" id={fact.value ?? ""} name={resolveTechName(fact.value ?? "")} />
+          </>
+        ),
+      };
+    case "repaired": {
+      const where =
+        fact.detail === "space" ? (
+          <>{fact.position ? `in ${ctx.systemName(fact.position)}` : "in space"}</>
+        ) : (
+          <>
+            on{" "}
+            <Named kind="planet" id={fact.detail ?? ""} name={resolvePlanetName(fact.detail ?? "")} />
+            {fact.position ? ` (${ctx.systemName(fact.position)})` : null}
+          </>
+        );
+      return {
+        key,
+        tone: "good",
+        text: (
+          <>
+            {prefix}repaired {delta} {resolveUnitName(fact.value ?? "")} {where}
+          </>
+        ),
+      };
+    }
     case "planet_gained":
       if (a.action === "tactical.capture" && fact.value === a.detail) return null;
       return {

@@ -38,6 +38,13 @@ describe("PaxCardMark", () => {
     expect(mark).toHaveAttribute("data-text-only", "true");
   });
 
+  it("treats a partially coded PAX card like a text-only one", () => {
+    withEntries({ agendas: { some: { alias: "some", pax_status: "partial" } } });
+    render(<PaxCardMark category="agendas" id="some" />);
+    const mark = screen.getByRole("img", { name: "Changed by PAX, not automated yet" });
+    expect(mark).toHaveAttribute("data-text-only", "true");
+  });
+
   it("pins to the card corner on request", () => {
     withEntries({ action_cards: { sabotage: { alias: "sabotage" } } });
     render(<PaxCardMark category="action_cards" id="sabotage" corner />);

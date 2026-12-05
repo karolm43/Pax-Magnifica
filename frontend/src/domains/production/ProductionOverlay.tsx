@@ -109,6 +109,9 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
   // tylko gdy gracz świadomie go wyczerpie przełącznikiem.
   const [useAida, setUseAida] = useState(false);
   const aidaOn = useAida && view.aida?.ready === true && queued > 0;
+  // PAX Sarween Tools second clause (T-0110): exhaust for -1 per home-system dock.
+  const [useSarween, setUseSarween] = useState(false);
+  const sarweenOn = useSarween && view.sarween?.ready === true && queued > 0;
   // Tungstantus (RULES.md 62.18): 1 TG zdobyty PRZED zapłatą - można go wydać na te jednostki.
   // „Auto” = włączone; gracz może wyłączyć przełącznikiem.
   const [useCommanderTg, setUseCommanderTg] = useState(true);
@@ -134,7 +137,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
     queued > 0
       ? Math.max(
           0,
-          rawCost - freeCost - (view.costReduction ?? 0) - (aidaOn ? (view.aida?.discount ?? 0) : 0),
+          rawCost - freeCost - (view.costReduction ?? 0) - (aidaOn ? (view.aida?.discount ?? 0) : 0) - (sarweenOn ? (view.sarween?.discount ?? 0) : 0),
         )
       : rawCost;
   // Zniżki do wyraźnego pokazania: każda z nazwą karty (z danych), AIDA tylko gdy włączona.
@@ -142,6 +145,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
     ...freeDiscounts,
     ...(view.costReductionSources ?? []),
     ...(aidaOn && view.aida ? [{ name: "AI Development Algorithm", amount: view.aida.discount }] : []),
+    ...(sarweenOn && view.sarween ? [{ name: "Sarween Tools (exhausted)", amount: view.sarween.discount }] : []),
   ];
   const discounted = queued > 0 && cost < rawCost;
   const funds = fundsTotal({ ...view, tradeGoods });
@@ -217,6 +221,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
         aidaOn,
         amalgam,
         commanderTg > 0,
+        sarweenOn,
       );
       setCart([]);
       setPicks({});
@@ -778,6 +783,15 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
               label={`Exhaust AI Development Algorithm (-${view.aida.discount} cost)`}
               checked={useAida}
               onChange={(event) => setUseAida(event.currentTarget.checked)}
+              disabled={busy}
+            />
+          )}
+          {view.sarween?.ready && !grant && (
+            <ToggleChip
+              size="xs"
+              label={`Exhaust Sarween Tools (-${view.sarween.discount} cost)`}
+              checked={useSarween}
+              onChange={(event) => setUseSarween(event.currentTarget.checked)}
               disabled={busy}
             />
           )}

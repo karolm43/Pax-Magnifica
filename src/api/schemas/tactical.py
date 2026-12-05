@@ -288,6 +288,8 @@ class ProduceRequest(BaseModel):
     spend: ProduceSpend | None = None
     # Gracz ŚWIADOMIE wyczerpuje AI Development Algorithm (zniżka = liczba ulepszeń jednostek).
     exhaust_aida: bool = False
+    # PAX Sarween Tools second clause: exhaust it for -1 per home-system dock (T-0110).
+    exhaust_sarween: bool = False
     # Amalgamation (RULES.md 62.17): przechwycone jednostki zwracane zamiast zasobów
     # {typ: {pierwotny właściciel | "token": sztuki}}.
     captured: dict[str, dict[str, int]] = Field(default_factory=dict)

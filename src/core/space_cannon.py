@@ -54,7 +54,6 @@ _PENDING_KEYS = ("roller", "target", "hits", "rolls", "gls")
 # Graviton Laser System (RULES.md 57): trafienia strzelca, który go wyczerpał, idą w statki
 # niemyśliwskie, o ile są.
 GLS = "gls"
-PAX_SOURCE = "black_spectrum"
 # Experimental Battlestation: a space dock chosen in the Movement step fires in the Space Cannon
 # Offense step of the same tactical action (C_action_cards/experimental-battlestation/1).
 # ``data`` = the ``SpaceCannonShooter`` fields.
@@ -75,11 +74,17 @@ def _gls_official(registry: StaticDataRegistry | None) -> bool:
 
 
 def _gls_pax(registry: StaticDataRegistry | None) -> bool:
-    """Is the PAX Graviton Laser System in play (a PAX registration for ``technologies:gls``)?"""
+    """Is the PAX Graviton Laser System in play (its replacement source registered it)?"""
     reg = registry if registry is not None else rules_hooks.bound_registry()
     if reg is None:
         return False
-    return bool(variants.entry_active(reg, f"technologies:{GLS}", PAX_SOURCE))
+    key = f"technologies:{GLS}"
+    source = reg.variant_replaced.get(key)
+    return (
+        source is not None
+        and variants.entry_active(reg, f"technologies:{GLS}", source)
+        and rules_hooks.variant_registered(f"technologies:{GLS}", source)
+    )
 
 
 def _gls_active(registry: StaticDataRegistry | None) -> bool:

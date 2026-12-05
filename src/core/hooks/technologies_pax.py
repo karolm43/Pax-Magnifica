@@ -1,4 +1,4 @@
-"""PAX versions of the ten generic technologies (R67 Â§67.8, T-0110).
+"""PAX versions of the ten generic technologies (R67 §67.8, T-0110).
 
 A PAX game replaces these cards in place, so the official hooks are off and every shared clause
 comes back as a registration for the replacement source (``variant=PAX``). Clauses whose text is
@@ -21,15 +21,16 @@ from typing import Any
 from src.core import (
     active_effects,
     damage,
-    economy,
     exhaust,
     payment,
     rules_hooks,
     tech_effects,
     unit_ops,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.combat import resolve_unit_variant
+from src.core.direct_move import GROUND_FORCES
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState
 from src.core.hooks import technologies as official
@@ -60,7 +61,7 @@ from src.core.rules_hooks import (
 from src.core.tech_effects import TechContexts
 from src.core.unit_catalog import is_space_unit
 
-PAX = "black_spectrum"
+PAX = variants.BLACK_SPECTRUM
 
 ANTIMASS = "amd"
 GRAVITON = "gls"
@@ -78,8 +79,7 @@ ANTIMASS_RETREAT = "pax_amd_retreat"
 ASSAULT_ROUND = "pax_asc_round"
 _GRAVITY_RIFT = "GRAVITY_RIFT"
 _SUPERNOVA = "SUPERNOVA"
-_GROUND = ("infantry", "mech")
-_STRUCTURES = ("pds", "spacedock")
+_GROUND = GROUND_FORCES
 _WAR_SUN = "warsun"
 _FIGHTER = "fighter"
 
@@ -202,6 +202,13 @@ def antimass_retreat_roll(
 # base rule. The PAX version is one too, so it needs its own declaration (the official one is off).
 rules_hooks.declare_player_option(f"technologies:{GRAVITON}", variant=PAX)
 
+# Partial: the PLANETARY SHIELD SUSTAIN DAMAGE clause has no hit-assignment model for structures
+# (T-0110 follow-up). The +1 and the non-fighter assignment are coded in ``space_cannon``.
+rules_hooks.declare_partial(
+    f"technologies:{GRAVITON}",
+    "PLANETARY SHIELD units gain SUSTAIN DAMAGE: no structure hit-assignment model yet",
+)
+
 
 # --- Plasma Scoring ---------------------------------------------------------------------------
 
@@ -288,40 +295,7 @@ def _planetary_shield_units(
 def _magen_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
     if ctx.get("kind") != "ground" or not _participant(state, player_id, ctx):
         return False
-    return (
-        _planetary_shield_units(state, player_id, ctx) > 0
-        and bool(combat_hooks._magen_targets(state, player_id, ctx))  # noqa: SLF001
-    )
-
-
-def magen_inputs(
-    state: GameState, _registry: Any, player_id: str, ctx: Mapping[str, Any]
-) -> list[dict[str, Any]]:
-    """One target choice per planetary-shield unit: which opponent ground force takes the hit."""
-    opponent = _opponent(player_id, ctx)
-    targets = combat_hooks._magen_targets(state, player_id, ctx)  # noqa: SLF001
-    options = []
-    for (base_type, hurt), count in targets.items():
-        option = combat_hooks._unit_option(  # noqa: SLF001
-            state, opponent, base_type, count
-        )
-        option["meta"]["damaged"] = hurt
-        if hurt:
-            option["value"] = option["id"] = f"{base_type}{combat_hooks._DAMAGED_SUFFIX}"  # noqa: SLF001
-            option["label"] = f"{option['label']} (damaged)"
-        options.append(option)
-    hits = _planetary_shield_units(state, player_id, ctx)
-    return [
-        oi.choice(
-            f"target_{i}",
-            "Opponent's ground force you assign hit "
-            f"{i} to" if hits > 1 else "Opponent's ground force you assign the hit to",
-            options,
-            "For each of your units with PLANETARY SHIELD, produce 1 hit.",
-            always=True,
-        )
-        for i in range(1, hits + 1)
-    ]
+    return _planetary_shield_units(state, player_id, ctx) > 0
 
 
 @on_event(
@@ -331,31 +305,22 @@ def magen_inputs(
     condition=_magen_ready,
     covers=f"technologies:{MAGEN}",
     label="Magen Defense Grid: hits",
-    inputs=magen_inputs,
-    decide=True,
     variant=PAX,
 )
 def magen_hits(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     """Magen PAX: at the start of ground combat each PLANETARY SHIELD unit produces 1 hit.
 
-    The owner assigns every hit to a specific opponent ground force (C_technology, Magen Î©Î©).
+    The hits are produced untyped; the hit owner assigns them in the normal ASSIGN step. One
+    ``hit_targets`` entry cannot represent several different specific units, and N typed hits
+    produced an impossible plan with two shields (T-0110 follow-up review): the normal ASSIGN
+    step keeps every plan legal.
     """
     from src.core import battle  # local: battle imports the technology hooks
 
     opponent = _opponent(player_id, ctx)
-    targets = combat_hooks._magen_targets(state, player_id, ctx)  # noqa: SLF001
-    params = ctx.get("params", {})
-    suffix = combat_hooks._DAMAGED_SUFFIX  # noqa: SLF001
-    for i in range(1, _planetary_shield_units(state, player_id, ctx) + 1):
-        raw = str(params.get(f"target_{i}") or "")
-        hurt = raw.endswith(suffix)
-        target = raw[: -len(suffix)] if hurt else raw
-        if (target, hurt) not in targets:
-            raise ValueError("Choose 1 of your opponent's ground forces in this combat.")
-        battle.add_start_hits(
-            state, opponent, 1, only=[target], damaged=hurt, chooser=player_id,
-            label="Magen Defense Grid",
-        )
+    hits = _planetary_shield_units(state, player_id, ctx)
+    if hits > 0:
+        battle.add_start_hits(state, opponent, hits, label="Magen Defense Grid")
 
 
 # --- Sarween Tools ----------------------------------------------------------------------------
@@ -373,30 +338,15 @@ def _pay_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str, cost: int, hint: str
 ) -> list[dict[str, Any]]:
     """A resources payment (ready planets + trade goods) for one optional cost."""
-    ready = payment.ready_planet_values(state, registry, player_id, "resources")
-    planets = [
-        (
-            planet_id,
-            registry.planets[planet_id].name if planet_id in registry.planets else planet_id,
-            value,
-        )
-        for planet_id, value in sorted(ready.items())
-    ]
-    spendable = economy.spendable_trade_goods(state, player_id)
-    return [
-        oi.payment_planets(planets, "resources", cost, hint=hint),
-        oi.number(
-            "trade_goods", "Trade goods to spend", 0, min(spendable, cost),
-            auto=max(0, min(spendable, cost - sum(ready.values()))),
-        ),
-    ]
+    return payment.payment_inputs(
+        state, registry, player_id, "resources", cost, hint=hint
+    )
 
 
 def _can_pay(
     state: GameState, registry: StaticDataRegistry, player_id: str, cost: int
 ) -> bool:
-    ready = payment.ready_planet_values(state, registry, player_id, "resources")
-    return sum(ready.values()) + economy.spendable_trade_goods(state, player_id) >= cost
+    return payment.can_pay(state, registry, player_id, "resources", cost)
 
 
 def _pay(
@@ -406,14 +356,7 @@ def _pay(
     params: Mapping[str, Any],
     cost: int,
 ) -> None:
-    planets = [str(p) for p in params.get("planets") or ()]
-    trade_goods = int(params.get("trade_goods") or 0)
-    paid = payment.validate_payment(
-        state, registry, player_id, "resources", planets, trade_goods
-    )
-    if paid < cost:
-        raise ValueError(f"Spend {cost} resources (you chose {paid}).")
-    payment.apply_payment(state, player_id, planets, trade_goods)
+    payment.pay_cost(state, registry, player_id, params, "resources", cost)
 
 
 def _pax_repairable(
@@ -426,19 +369,49 @@ def _pax_repairable(
     )
 
 
+def _duranium_used(player_id: str, base_type: str, ctx: Mapping[str, Any]) -> int:
+    return int(ctx.get("sustained", {}).get(player_id, {}).get(base_type, 0))
+
+
+def _duranium_free(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> list[str]:
+    """Repairable units that did not use SUSTAIN DAMAGE: the repair is free."""
+    return [
+        bt for bt in _pax_repairable(state, player_id, ctx)
+        if _duranium_used(player_id, bt, ctx) == 0
+    ]
+
+
+def _duranium_paid(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> list[str]:
+    """Repairable units that used SUSTAIN DAMAGE: the repair costs 1 resource."""
+    return [
+        bt for bt in _pax_repairable(state, player_id, ctx)
+        if _duranium_used(player_id, bt, ctx) > 0
+    ]
+
+
 def _duranium_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    if ctx.get("phase") != "combat" or not _participant(state, player_id, ctx):
+        return False
+    if _duranium_free(state, player_id, ctx):
+        return True
+    registry = rules_hooks.bound_registry()
     return (
-        ctx.get("phase") == "combat"
-        and _participant(state, player_id, ctx)
-        and bool(_pax_repairable(state, player_id, ctx))
+        bool(_duranium_paid(state, player_id, ctx))
+        and registry is not None
+        and _can_pay(state, registry, player_id, 1)
     )
 
 
 def duranium_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str, ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
-    """Which damaged participating unit to repair, plus the resource payment when needed."""
-    repairable = _pax_repairable(state, player_id, ctx)
+    """Which damaged unit to repair; the payment appears only when no free repair exists."""
+    free = _duranium_free(state, player_id, ctx)
+    repairable = free or _duranium_paid(state, player_id, ctx)
     inputs = [
         oi.choice(
             "unit",
@@ -446,9 +419,11 @@ def duranium_inputs(
             [combat_hooks._unit_option(state, player_id, bt) for bt in repairable],  # noqa: SLF001
         )
     ]
+    if free:
+        return inputs
     return inputs + _pay_inputs(
         state, registry, player_id, 1,
-        "1 resource unless that unit did not use SUSTAIN DAMAGE this combat round.",
+        "1 resource: the unit used SUSTAIN DAMAGE this combat round.",
     )
 
 
@@ -640,6 +615,7 @@ def _gravity_ready_again(
     registry = rules_hooks.bound_registry()
     return (
         ctx.get("player") == player_id
+        and bool(state.gravity_drive_used)  # the +1 was used in this tactical action
         and GRAVITY_DRIVE in state.players[player_id].exhausted_technologies
         and registry is not None
         and _can_pay(state, registry, player_id, 1)
@@ -710,17 +686,39 @@ def _td_ground_units(
     }
 
 
-def _td_structure_targets(state: GameState, player_id: str) -> list[tuple[str, str]]:
-    """(system, planet) the player controls and that contains one of their structures."""
+def _has_structure(state: GameState, player_id: str, units: Mapping[str, int]) -> bool:
+    for base_type, count in units.items():
+        if count <= 0:
+            continue
+        unit = _unit(state, player_id, base_type)
+        if unit is not None and unit.is_structure:
+            return True
+    return False
+
+
+def _td_structure_targets(
+    state: GameState, player_id: str, *, exclude: tuple[str, str] | None = None
+) -> list[tuple[str, str]]:
+    """(system, planet) the player controls and that contains one of their structures.
+
+    ``exclude`` drops the planet the ground combat is on: moving the forces there changes
+    nothing, so that planet is never a legal answer.
+    """
     found: list[tuple[str, str]] = []
     for position, system in sorted(state.systems.items()):
         for planet, owner in sorted(system.planet_owners.items()):
             if owner != player_id:
                 continue
+            if exclude is not None and (position, planet) == exclude:
+                continue
             units = system.planet_units.get(planet, {}).get(player_id, {})
-            if any(units.get(bt, 0) > 0 for bt in _STRUCTURES):
+            if _has_structure(state, player_id, units):
                 found.append((position, planet))
     return found
+
+
+def _td_combat_place(ctx: Mapping[str, Any]) -> tuple[str, str]:
+    return (str(ctx.get("position") or ""), str(ctx.get("planet") or ""))
 
 
 def _td_combat_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
@@ -729,7 +727,7 @@ def _td_combat_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -
         and _participant(state, player_id, ctx)
         and _ready(state, player_id, TRANSIT_DIODES)
         and bool(_td_ground_units(state, player_id, ctx))
-        and bool(_td_structure_targets(state, player_id))
+        and bool(_td_structure_targets(state, player_id, exclude=_td_combat_place(ctx)))
     )
 
 
@@ -745,7 +743,9 @@ def td_combat_inputs(
                     f"{registry.planets[planet].name if planet in registry.planets else planet}"
                     f" ({position})",
                 )
-                for position, planet in _td_structure_targets(state, player_id)
+                for position, planet in _td_structure_targets(
+                    state, player_id, exclude=_td_combat_place(ctx)
+                )
             ],
         )
     ]
@@ -767,14 +767,16 @@ def transit_diodes_combat(
 ) -> None:
     """Transit Diodes PAX: before the round's dice, move all your ground forces in the combat
     to one planet you control that contains a structure."""
-    raw = str(ctx.get("params", {}).get("planet") or "")
-    dest_position, _, dest_planet = raw.partition("|")
-    if (dest_position, dest_planet) not in _td_structure_targets(state, player_id):
-        raise ValueError("Choose a planet you control that contains a structure.")
     source_position = str(ctx["position"])
     source_planet = str(ctx["planet"])
-    if (dest_position, dest_planet) == (source_position, source_planet):
-        raise ValueError("Choose a different planet.")
+    raw = str(ctx.get("params", {}).get("planet") or "")
+    dest_position, _, dest_planet = raw.partition("|")
+    if (dest_position, dest_planet) not in _td_structure_targets(
+        state, player_id, exclude=(source_position, source_planet)
+    ):
+        raise ValueError(
+            "Choose another planet you control that contains a structure."
+        )
     units = _td_ground_units(state, player_id, ctx)
     exhaust.exhaust_technology(state, player_id, TRANSIT_DIODES)
     source = state.systems[source_position]
@@ -790,7 +792,7 @@ def transit_diodes_combat(
     control.recompute_from_units(state, dest_position, dest_planet)
 
 
-# --- UI window indicators (R67 Â§67.8 points 3 and 7) ------------------------------------------
+# --- UI window indicators (R67 §67.8 points 3 and 7) ------------------------------------------
 
 
 tech_effects.register_contexts(

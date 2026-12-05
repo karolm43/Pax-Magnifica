@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from src.core import economy, exhaust, relic_planets, rules_hooks
+from src.core import offer_inputs as oi
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState
 from src.core.planet_stats import influence_of, resources_of
@@ -126,3 +127,74 @@ def apply_payment(state: GameState, player_id: str, planets: list[str], trade_go
                            "trade_goods": trade_goods})
     exhaust.exhaust_planets(state, player_id, planets)
     economy.spend_as_trade_goods(state, player_id, trade_goods)
+
+
+def payment_inputs(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    kind: Kind,
+    cost: int,
+    *,
+    hint: str = "",
+    trade_goods_key: str = "trade_goods",
+) -> list[dict[str, Any]]:
+    """Form fields for spending ``cost`` influence/resources (ready planets + trade goods).
+
+    ONE implementation for every card that asks the player to pay a fixed amount (Firmament
+    plots, PAX Duranium Armor / Gravity Drive). ``kind`` picks the planet value; trade goods are
+    always 1 each.
+    """
+    ready = ready_planet_values(state, registry, player_id, kind)
+    planets = [
+        (
+            planet_id,
+            registry.planets[planet_id].name if planet_id in registry.planets else planet_id,
+            value,
+        )
+        for planet_id, value in sorted(ready.items())
+    ]
+    spendable = economy.spendable_trade_goods(state, player_id)
+    return [
+        oi.payment_planets(
+            planets, kind, cost, hint=hint, trade_goods_key=trade_goods_key,
+        ),
+        oi.number(
+            trade_goods_key,
+            "Trade goods to spend",
+            0,
+            min(spendable, cost),
+            auto=max(0, min(spendable, cost - sum(ready.values()))),
+        ),
+    ]
+
+
+def can_pay(
+    state: GameState, registry: StaticDataRegistry, player_id: str, kind: Kind, cost: int
+) -> bool:
+    """Can the player cover ``cost`` with ready planets and trade goods?"""
+    ready = ready_planet_values(state, registry, player_id, kind)
+    return sum(ready.values()) + economy.spendable_trade_goods(state, player_id) >= cost
+
+
+def pay_cost(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    params: Any,
+    kind: Kind,
+    cost: int,
+    *,
+    trade_goods_key: str = "trade_goods",
+) -> None:
+    """Validate and apply a fixed payment from offer/form params (MUTATES the clone).
+
+    Raises:
+        ValueError: The chosen planets/trade goods do not cover ``cost``.
+    """
+    planets = [str(p) for p in params.get("planets") or ()]
+    trade_goods = int(params.get(trade_goods_key) or 0)
+    paid = validate_payment(state, registry, player_id, kind, planets, trade_goods)
+    if paid < cost:
+        raise ValueError(f"Spend {cost} {kind} (you chose {paid}).")
+    apply_payment(state, player_id, planets, trade_goods)

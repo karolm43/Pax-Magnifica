@@ -425,13 +425,18 @@ def _official_relic_rows(
 
 
 def row_status(registry: StaticDataRegistry, row: PaxRow) -> str:
-    """Coded > inherits-official > text-only; an official-only row is ``official``."""
+    """Partial > coded > inherits-official > text-only; official row is ``official``.
+
+    ``partial`` wins over ``coded``: one not-automated clause means the card is not done
+    (T-0110 follow-up).
+    """
     if row.source == variants.OFFICIAL:
         return variants.PAX_STATUS_OFFICIAL
     statuses = {
         variants.pax_component_status(registry, key) for key in row.component_keys
     }
     for status in (
+        variants.PAX_STATUS_PARTIAL,
         variants.PAX_STATUS_CODED,
         variants.PAX_STATUS_INHERITS_OFFICIAL,
         variants.PAX_STATUS_TEXT_ONLY,
@@ -477,6 +482,7 @@ def _section_summary(rows: list[PaxRow], registry: StaticDataRegistry) -> list[s
         "|---|---:|",
     ]
     for status in (
+        variants.PAX_STATUS_PARTIAL,
         variants.PAX_STATUS_CODED,
         variants.PAX_STATUS_INHERITS_OFFICIAL,
         variants.PAX_STATUS_TEXT_ONLY,
@@ -561,7 +567,9 @@ _HEADER = [
     "split them (they are 'mixed' there).",
     "",
     "**Status**: `coded` = a PAX hook/effect/inputs/ability is registered",
-    "(`rules_hooks.variant_delta_registered`, T-0077); `inherits-official` = `inherit_official`",
+    "(`rules_hooks.variant_delta_registered`, T-0077); `partial` = some clauses automated but",
+    "the card declared a clause not automated yet (`rules_hooks.declare_partial`, T-0110);",
+    "`inherits-official` = `inherit_official`",
     "is set but no delta exists yet; `text-only` = nothing coded (manual tracking); `official` =",
     "a card of a PAX deck kept from the official set (choice O). A numbers-only card whose number",
     "is read from the card text of the content set (`core/card_amounts`) counts as `coded` - the",

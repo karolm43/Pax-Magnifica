@@ -55,6 +55,9 @@ EXPLORE = "explore"
 OFFICIAL = "official"
 PAX = "pax-1.0"
 CONTENT_SETS: tuple[str, ...] = (OFFICIAL, PAX)
+# Fan sources the PAX manifest draws from (their ids appear in ``variant_replaced``).
+BLACK_SPECTRUM = "black_spectrum"
+ABSOL = "absol"
 
 
 def content_set_id(version: str) -> str:
@@ -844,6 +847,7 @@ def ui_payload(registry: StaticDataRegistry) -> dict[str, object]:
 # from the official set (choice O); it has no ``variant_entries`` row, so only the coverage
 # report uses it.
 PAX_STATUS_CODED = "coded"
+PAX_STATUS_PARTIAL = "partial"
 PAX_STATUS_INHERITS_OFFICIAL = "inherits-official"
 PAX_STATUS_TEXT_ONLY = "text-only"
 PAX_STATUS_OFFICIAL = "official"
@@ -945,12 +949,13 @@ def pax_component_status(registry: StaticDataRegistry, component_key: str) -> st
 
     ``coded`` = a PAX registration exists for the version in play (:func:`pax_registered`:
     hook/effect/inputs/ability, a variant declaration, a side-registry registration, an
-    objective declaration); for an erratum the registration is the delta that runs after the
-    official effect only when ``inherit_official`` is set; ``inherits-official`` = the flag is
-    set but no delta exists yet (the guard in ``tests/test_pax_errata_inherit.py`` forbids
-    shipping that); ``text-only`` = nothing coded. An OFFICIAL hook, effect, declaration or
-    side registry never makes a replaced component coded (R67 §67.8 point 7, the interim
-    state).
+    objective declaration); ``partial`` = a PAX registration exists but the card declared some
+    clause not automated (``rules_hooks.declare_partial``); for an erratum the registration is
+    the delta that runs after the official effect only when ``inherit_official`` is set;
+    ``inherits-official`` = the flag is set but no delta exists yet (the guard in
+    ``tests/test_pax_errata_inherit.py`` forbids shipping that); ``text-only`` = nothing coded.
+    An OFFICIAL hook, effect, declaration or side registry never makes a replaced component
+    coded (R67 §67.8 point 7, the interim state).
 
     The variant lookup reads the hooks registry bound by the game (``rules_hooks.bind_registry``
     via ``rules_hooks.variant_registered``).
@@ -958,6 +963,9 @@ def pax_component_status(registry: StaticDataRegistry, component_key: str) -> st
     from src.core import rules_hooks
 
     rules_hooks.ensure_loaded()
+    if rules_hooks.is_partial(component_key):
+        # Some clauses are automated, some are not: never call it done (T-0110 follow-up).
+        return PAX_STATUS_PARTIAL
     inherited = component_key in registry.variant_plan.inherit_official
     if pax_registered(registry, component_key):
         return PAX_STATUS_CODED

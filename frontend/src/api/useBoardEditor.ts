@@ -778,6 +778,8 @@ export function useBoardEditor() {
       captured: Record<string, Record<string, number>> = {},
       // Tungstantus (RULES.md 62.18): 1 TG przed zapłatą.
       commanderTradeGood = false,
+      // PAX Sarween Tools second clause (T-0110): exhaust for -1 per home-system dock.
+      exhaustSarween = false,
     ) => {
       await post("/tactical/produce", {
         faction,
@@ -786,6 +788,7 @@ export function useBoardEditor() {
         exhaust_aida: exhaustAida,
         captured,
         commander_trade_good: commanderTradeGood,
+        exhaust_sarween: exhaustSarween,
       });
       await refresh();
     },

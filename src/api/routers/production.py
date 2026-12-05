@@ -191,6 +191,14 @@ async def get_production_view(ctx: AppContext = Depends(get_ctx)) -> dict[str, A
             "ready": production.aida_ready(state, player_id) and grant is None,
             "discount": production.aida_discount(state, registry, player_id),
         },
+        # PAX Sarween Tools second clause: exhaust for -1 per home-system dock. The toggle only
+        # appears when a home-system dock is using PRODUCTION and the card is ready.
+        "sarween": {
+            "ready": grant is None and production.sarween_can_exhaust(
+                state, registry, player_id
+            ),
+            "discount": production.sarween_home_docks(state, registry, player_id),
+        },
         "standalone": production.standalone_grant(state) is not None,
         "playerId": player_id,
         "faction": player.faction,

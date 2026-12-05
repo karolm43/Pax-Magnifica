@@ -719,11 +719,18 @@ def test_pax_status_is_truthful(pax: StaticDataRegistry, key: str) -> None:
         assert status != variants.PAX_STATUS_CODED or registered
         return
     leaks = _leaks(pax, key)
-    if status == variants.PAX_STATUS_CODED:
+    partial = rules_hooks.is_partial(key)
+    if status in (variants.PAX_STATUS_CODED, variants.PAX_STATUS_PARTIAL):
         assert registered or derived, f"{key}: coded without a PAX registration"
+        if status == variants.PAX_STATUS_PARTIAL:
+            assert partial, f"{key}: partial without a declare_partial declaration"
+        else:
+            assert not partial, f"{key}: coded although declared partial"
         assert leaks == [], f"{key}: coded although official logic leaks via {leaks}"
-    if (registered or derived) and not leaks:
+    if (registered or derived) and not leaks and not partial:
         assert status == variants.PAX_STATUS_CODED, f"{key}: a PAX registration exists"
+    if registered and not leaks and partial:
+        assert status == variants.PAX_STATUS_PARTIAL, f"{key}: a partial declaration exists"
 
 
 # --- The list itself ------------------------------------------------------------------------------

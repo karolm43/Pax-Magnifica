@@ -29,7 +29,8 @@ export function PaxCardMark({ category, id, corner, className }: Props) {
   const entry = variantEntry(category, id);
   if (!entry) return null;
   // A missing `pax_status` means "effect not classified": the plain mark, no note.
-  const textOnly = entry.pax_status === "text-only";
+  // `partial` is treated like `text-only`: the card still has a clause nobody automated yet.
+  const textOnly = entry.pax_status === "text-only" || entry.pax_status === "partial";
   const label = textOnly ? PAX_MARK_TEXT_ONLY_LABEL : PAX_MARK_LABEL;
   const classes = [styles.mark, corner && styles.corner, className].filter(Boolean).join(" ");
   return (

@@ -98,28 +98,36 @@ only yours. Never push.
   `POINT_COMBAT_ROLL_MODIFIER`, so it never touches the retreater's own rolls.
 - **gls (ruling + second clause).** The official ruling "no effect in Space Cannon Defense" also
   covers the PAX +1: the +1 and the non-fighter assignment run only in `space_cannon.fire_offense`
-  (Space Cannon Offense). **Not automated:** "your units with PLANETARY SHIELD gain SUSTAIN DAMAGE
-  and may use it to cancel hits produced against your units in the same system" - the battle
-  model has no hit assignment for structures (PDS/space dock) in a system; needs a separate
-  assignment model. Recorded as an open question below.
+  (Space Cannon Offense). The second clause ("your units with PLANETARY SHIELD gain SUSTAIN DAMAGE
+  and may use it to cancel hits produced against your units in the same system") is **not
+  automated**: the battle model has no hit slot for structures (PDS/space dock), so the card is
+  declared `partial` (`rules_hooks.declare_partial`) and never reported as `coded` (T-0110
+  follow-up).
 - **ps.** Same rulings as Trrakan Aun Zulok (F_argent 44-48): AFB / Space Cannon / Bombardment
   only, combat rolls excluded; the player picks the unit (existing `extra_dice` source flow).
+  Tests roll the AFB, Space Cannon and Bombardment dice for real.
 - **md.** "Action cards" is implemented for **Direct Hit** - the only opponent action card in the
   engine that destroys a ship (including a war sun). A future card that damages a war sun must
   register the same `combat.direct_hit_immune` point. The ground-combat clause produces one hit
-  per PLANETARY SHIELD unit on the planet (not per structure), the owner assigns each hit.
+  per PLANETARY SHIELD unit on the planet (not per structure); after review the hits are
+  **untyped** and assigned by the hit owner in the normal ASSIGN step - one `hit_targets` entry
+  cannot name several different specific units, and N typed hits made an impossible plan with
+  two shields.
 - **st.** The shared "-1 on the first order" clause is re-registered through the official
   function. The second clause ("exhaust to reduce by 1 per space dock on a planet in home
-  systems") is **not automated**: it needs a production-form toggle/param, the same plumbing as
-  `exhaust_aida`, which is outside this ticket (T-0111 owns the remaining technology windows).
-  Home systems use the existing per-player home helper.
-- **td.** "1 planet you control that contains a structure" is any controlled planet with a
-  pds/spacedock (same target helper as the official first clause). "All your ground forces in
-  that combat" = infantry/mech on the combat planet; they are transferred before the round dice.
+  systems") is automated as `exhaust_sarween` in `/tactical/produce` (toggle in the production
+  window, same plumbing as `exhaust_aida`); it fires only when a home-system space dock is using
+  PRODUCTION and discounts once per dock on a planet in a home system
+  (`board_graph.home_positions_by_player`).
+- **td.** "1 planet you control that contains a structure" is any controlled planet whose units
+  include a `UnitDef.is_structure` unit; the planet the combat is on is excluded, so the offer is
+  never shown without a legal answer. "All your ground forces in that combat" = infantry/mech on
+  the combat planet; they are transferred before the round dice.
 - **gd.** Using the +1 exhausts the card (`SHIPS_MOVED AFTER` + `gravity_drive_used`). The
   recharge offer checks a gravity rift / supernova / wormhole on the start, route or destination
-  system (not asteroid fields - the PAX text names only those three). Moving "through" is the
-  route when known; a direct move uses from/target.
+  system (not asteroid fields - the PAX text names only those three) and requires that the +1 was
+  used in this tactical action (`state.gravity_drive_used`); a move through an anomaly with an
+  already-exhausted card that never spent the bonus does not offer the recharge.
 - **Class C combos (Antimass with Helmsman / Helix Protocol).** No code gate was added: the PAX
   text keeps the asteroid clause, the technology keeps its official id, and the existing reads
   are pure ownership reads (correct for both versions). Two tests prove the PAX technology still
@@ -129,11 +137,20 @@ only yours. Never push.
   (Magen war-sun protection). Both need one call in `core/space_cannon.py` /
   `core/hooks/reactions_combat.py`; no official registration exists, so official games are
   unchanged.
-- **Activity feed.** Player-usable windows are real offers and the bot receives the same offers
-  (`triggers`). The feed has no fact type for a damage repair or for exhausting a technology, so
-  a free Duranium repair or an Assault Cannon/Transit Diodes exhaust commits as
-  `offer:accept:<id>` with no visible fact until a fact type (and its frontend renderer) is added.
-  This is a pre-existing activity limitation, not new in this ticket; open question below.
+- **PAX source id.** `variants.BLACK_SPECTRUM` is the one constant for the Black Spectrum source;
+  `space_cannon._gls_pax` reads the source from `registry.variant_replaced` (no hardcoded source
+  string).
+- **Partial status.** `rules_hooks.declare_partial(component_key, reason)` records a card with a
+  not-automated clause; `variants.pax_component_status` returns `partial` before `coded`, the
+  coverage report uses it, and `PaxCardMark` renders it like `text-only`. The shared PAX test kit
+  accepts `partial=True` for such a case.
+- **Shared payment.** `payment.payment_inputs` / `payment.can_pay` / `payment.pay_cost` are the
+  one fixed-cost payment form + validation, used by both Firmament and the PAX Duranium / Gravity
+  Drive offers (the copied helpers are gone).
+- **Activity feed.** The two missing facts are now produced centrally: `repaired` (undamaged
+  count grew; destroyed damaged units do not count) and `tech_exhausted`. Duranium / Assault
+  Cannon / Transit Diodes / Gravity Drive therefore leave a visible feed entry, rendered by
+  `describeActivity.tsx`.
 
 ## Result
 
@@ -206,12 +223,64 @@ only yours. Never push.
 
 1. **GLS second clause** needs a hit-assignment model for structures (PDS/space dock) in a system
    before "PLANETARY SHIELD units gain SUSTAIN DAMAGE" can be enforced; which zone/pool should
-   the sustain cancel from?
-2. **Sarween Tools exhaust clause** needs a production-form toggle (`exhaust_sarween`) and an API
-   field, like `exhaust_aida`; should T-0111 add it there?
-3. **Activity facts** for repair/exhaust offers: add `repaired` / `tech exhausted` facts plus the
-   frontend renderer, or accept the `offer:accept` commit as the entry?
-4. **Magen "action cards"** currently means Direct Hit only. If another action card can damage a
+   the sustain cancel from? Until then the card is declared `partial`, not `coded`.
+2. **Magen "action cards"** currently means Direct Hit only. If another action card can damage a
    war sun later, it must consult `combat.direct_hit_immune`.
+3. ~~Sarween Tools exhaust clause~~ - resolved in the follow-up (`exhaust_sarween`).
+4. ~~Activity facts for repair/exhaust~~ - resolved in the follow-up (`repaired`,
+   `tech_exhausted`).
+
+### Follow-up (review round, 2026-12-05)
+
+Findings 1-8 on top of `2b5f3c9`:
+
+1. **HIGH Magen multi-hit.** The hits are now produced untyped and assigned by the hit owner in
+   the normal ASSIGN step; the typed N-hits plan (one `hit_targets` entry, `damaged` only from the
+   first) was impossible with two shields. Test starts a ground combat with two PDS and assigns
+   both hits.
+2. **Gravity Drive recharge.** The offer now requires `state.gravity_drive_used` (the +1 was
+   used in this tactical action); a negative test covers an exhausted card that never spent the
+   bonus.
+3. **Duranium / payment.** The offer exists only when a free repair is possible or 1 resource is
+   payable; the payment fields appear only when every repairable unit used SUSTAIN DAMAGE; a
+   negative test covers an unaffordable paid repair. The fixed-cost payment form/validation moved
+   to `payment.payment_inputs` / `payment.can_pay` / `payment.pay_cost` and Firmament uses it too.
+4. **PAX rule entries.** R55.9 documents all ten cards, including the GLS "offense only" ruling
+   and the partial clause.
+5. **Effect-path tests.** Plasma Scoring rolls the AFB die and real Space Cannon and Bombardment
+   dice; Magen checks the +1 on a real Space Cannon roll and the Direct Hit target filter.
+6. **PAX source id.** `variants.BLACK_SPECTRUM` is the one constant; `space_cannon._gls_pax` reads
+   the source from `registry.variant_replaced` and asks the gate.
+7. **Structure set.** `technologies_pax` reuses `direct_move.GROUND_FORCES`; Transit Diodes
+   targets a planet with a `UnitDef.is_structure` unit.
+8. **Transit Diodes targets.** The combat planet is excluded, so the offer never appears without
+   a legal answer; a test covers a combat planet with the only own structure.
+
+Truthful status: `rules_hooks.declare_partial` + `variants.PAX_STATUS_PARTIAL`; the coverage
+report and the PAX card mark treat GLS as `partial` (like `text-only` in the frontend). The kit
+accepts `partial=True` for such a case.
+
+QA (follow-up):
+
+- Ticket batch + `tests/test_activity.py tests/test_pax_coverage.py` -> **239 passed, 1 failed**;
+  the one failure is `tests/test_pax_literal_guard.py` reporting only the parallel action-card
+  lane's unclassified `battle.py` / `reactions_agenda.py` / `reactions_invasion.py` literals, not
+  this ticket's files.
+- `uv run ruff check` on every changed Python file -> **All checks passed**. Full
+  `uv run ruff check src tests` -> **1 foreign error** (`tests/test_pax_gate_plots.py:376`, the
+  plots lane).
+- `uv run mypy` on every changed Python file -> **Success, no issues**. Full `uv run mypy src
+  tests` -> **3 foreign errors** in `src/core/hooks/factions/firmament_pax.py` (leaders lane).
+- Frontend: `npx tsc --noEmit -p tsconfig.app.json` -> clean; `npx vitest --run src/domains` ->
+  **1323 passed**; `PaxCardMark.test.tsx` -> **6 passed**; `npx eslint` on the changed files ->
+  clean.
+- `uv run python -m src.audit.pax_coverage --write` -> `bsp_gls` = `partial`, the other nine
+  `coded`.
+- Full suite once: `uv run pytest -q -n auto --dist worksteal --ignore=tests/engine` ->
+  **8037 passed, 8 failed, 112 skipped**. The 8 failures are the concurrent action-card / plots
+  lane: `test_pax_catalogue_guard::test_every_gate_caller_is_listed` (`src/core/battle.py`),
+  `test_flow_coverage` x2, `test_ruling_coverage` x2, `test_settle_label_classification`,
+  `test_no_hardcoded_data_guard`, and the foreign entries in `test_pax_literal_guard`. None is in
+  a file of this ticket.
 
 

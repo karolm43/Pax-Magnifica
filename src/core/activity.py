@@ -51,7 +51,8 @@ class ActivityFact(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    # "vp" | "tech" | "tech_lost" | "ability_used" | "planet_gained" | "planet_lost" | "tg"
+    # "vp" | "tech" | "tech_lost" | "tech_exhausted" | "repaired" | "ability_used" |
+    # "planet_gained" | "planet_lost" | "tg"
     # oraz JAWNE karty/cele:
     # "action_card" (zagrana), "action_card_discarded" (odrzucona bez zagrania),
     # "action_card_taken" (wzięta ze stosu odrzuconych do ręki - Reverse Engineer, The Codex),
@@ -590,6 +591,8 @@ def _facts(before: GameState | None, after: GameState) -> list[ActivityFact]:
     facts.extend(public_card_facts(before, after))
     facts.extend(_resource_facts(before, after))
     facts.extend(_unit_facts(before, after))
+    facts.extend(_repair_facts(before, after))
+    facts.extend(_tech_exhaust_facts(before, after))
     facts.extend(_table_facts(before, after))
     facts.extend(_rider_result_facts(before, after))
     facts.extend(_hero_area_facts(before, after, facts))
@@ -847,6 +850,87 @@ def _unit_facts(before: GameState, after: GameState) -> list[ActivityFact]:
             diff = new.get(unit, 0) - old.get(unit, 0)
             if diff:
                 facts.append(ActivityFact(type="units", player_id=pid, value=unit, delta=diff))
+    return facts
+
+
+def _zone_unit_count(
+    system: SystemState, zone: str, player_id: str, base_type: str
+) -> int:
+    """Units of one type in a zone (space or a planet id)."""
+    if zone == "space":
+        return int(system.space_units.get(player_id, {}).get(base_type, 0))
+    return int(system.planet_units.get(zone, {}).get(player_id, {}).get(base_type, 0))
+
+
+def _zone_damaged_count(
+    system: SystemState, zone: str, player_id: str, base_type: str
+) -> int:
+    """Damaged units of one type, clipped to the number of units in that zone."""
+    raw = int(system.damaged_units.get(zone, {}).get(player_id, {}).get(base_type, 0))
+    return max(0, min(raw, _zone_unit_count(system, zone, player_id, base_type)))
+
+
+def _repair_facts(
+    before: GameState, after: GameState
+) -> list[ActivityFact]:
+    """A damaged unit becoming undamaged (Duranium Armor, status repair) - T-0110.
+
+    A destroyed damaged unit also lowers the damaged count, so the number of UNDAMAGED units
+    must grow: ``(old damaged - new damaged) - (old total - new total)``.
+    """
+    facts: list[ActivityFact] = []
+    for position in sorted(set(before.systems) | set(after.systems)):
+        old, new = before.systems.get(position), after.systems.get(position)
+        if old is None or new is None:
+            continue
+        zones = set(old.damaged_units) | set(new.damaged_units)
+        for zone in sorted(zones):
+            players = set(old.damaged_units.get(zone, {})) | set(
+                new.damaged_units.get(zone, {})
+            )
+            for player_id in sorted(players):
+                types = set(old.damaged_units.get(zone, {}).get(player_id, {})) | set(
+                    new.damaged_units.get(zone, {}).get(player_id, {})
+                )
+                for base_type in sorted(types):
+                    repaired = (
+                        _zone_damaged_count(old, zone, player_id, base_type)
+                        - _zone_damaged_count(new, zone, player_id, base_type)
+                        - max(
+                            0,
+                            _zone_unit_count(old, zone, player_id, base_type)
+                            - _zone_unit_count(new, zone, player_id, base_type),
+                        )
+                    )
+                    if repaired > 0:
+                        facts.append(
+                            ActivityFact(
+                                type="repaired",
+                                player_id=player_id,
+                                value=base_type,
+                                detail=zone,
+                                position=position,
+                                delta=repaired,
+                            )
+                        )
+    return facts
+
+
+def _tech_exhaust_facts(
+    before: GameState, after: GameState
+) -> list[ActivityFact]:
+    """A technology the player exhausted (Duranium, Assault Cannon, Transit Diodes, Gravity
+    Drive) - T-0110. Readying is not a fact: the status phase readies everything at once."""
+    facts: list[ActivityFact] = []
+    for player_id, new in after.players.items():
+        old = before.players.get(player_id)
+        if old is None:
+            continue
+        for tech in new.exhausted_technologies:
+            if tech not in old.exhausted_technologies:
+                facts.append(
+                    ActivityFact(type="tech_exhausted", player_id=player_id, value=tech)
+                )
     return facts
 
 

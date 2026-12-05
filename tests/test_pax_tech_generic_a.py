@@ -15,25 +15,36 @@ import pytest
 
 from src.core import (
     battle,
+    combat_bombardment,
     damage,
     extra_dice,
     hand_limit,
+    production,
     rules_hooks,
     space_cannon,
     triggers,
 )
 from src.core.game_events import GameEvent, Moment
-from src.core.game_state import GameState, Phase, PlayerState, SystemState, TacticalStep
+from src.core.game_state import (
+    ActiveCombat,
+    CombatStep,
+    GameState,
+    InvasionPhase,
+    InvasionState,
+    Phase,
+    PlayerState,
+    SystemState,
+    TacticalStep,
+)
 from src.core.hooks import factions
 from src.core.hooks import reactions_combat as reaction_hooks
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import (
+    POINT_BOMBARDMENT_EXTRA_DICE,
     POINT_COMBAT_AFB_EXTRA_DICE,
-    POINT_COMBAT_DIRECT_HIT_IMMUNE,
     POINT_COMBAT_EXTRA_DICE,
     POINT_COMBAT_ROLL_MODIFIER,
     POINT_PRODUCTION_COST,
-    POINT_SPACE_CANNON_SHOOTER_MODIFIER,
 )
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, bound_registry, run_pax_case
 from tests.test_battle import _state as battle_state
@@ -56,6 +67,10 @@ def _check(condition: bool, message: str = "") -> None:
 
 def _duel_state(seed: int) -> GameState:
     return battle_state({"p1": {"cruiser": 1}, "p2": {"cruiser": 1}}, seed=seed)
+
+
+def _afb_state(seed: int) -> GameState:
+    return battle_state({"p1": {"destroyer": 1}, "p2": {"cruiser": 1}}, seed=seed)
 
 
 def _sc_state(seed: int) -> GameState:
@@ -162,6 +177,7 @@ def _gls_case() -> PaxCardCase:
         outcome=lambda run: _sc_modifier(run.after),
         mechanisms=("web-data",),
         visible=False,
+        partial=True,
     )
 
 
@@ -172,27 +188,47 @@ def _ps_setup(state: GameState, _registry: StaticDataRegistry) -> None:
     _techs(state, "p1", "ps")
 
 
-def _ps_afb_sources(run: PaxRun) -> int:
-    return int(
-        _value(
-            run,
-            lambda: len(extra_dice.sources(run.after, "p1", POINT_COMBAT_AFB_EXTRA_DICE)),
-        )
-    )
+def _ps_sources(state: GameState, registry: StaticDataRegistry, point: str) -> int:
+    with bound_registry(registry):
+        return len(extra_dice.sources(state, "p1", point))
+
+
+def _ps_act(game: PaxGame) -> None:
+    from tests.test_battle import _grid
+
+    started = battle.start_combat(game.state, _grid(), game.registry)
+    game.state = battle.resolve_afb(started, _grid(), game.registry)
+
+
+def _ps_afb_extra(run: PaxRun) -> int:
+    combat = run.after.active_combat
+    assert combat is not None
+    entry = next(e for e in combat.afb["p1"] if e.get("baseType") == "destroyer")
+    return int(entry.get("extraDice", 0))
 
 
 def _ps_case() -> PaxCardCase:
     return PaxCardCase(
         component_key="technologies:ps",
         setup=_ps_setup,
-        act=lambda _game: None,
+        act=_ps_act,
         expect_official=lambda run: _check(
-            _ps_afb_sources(run) == 0, "official Plasma Scoring: no AFB die"
+            _ps_afb_extra(run) == 0
+            and _ps_sources(run.after, run.registry, POINT_COMBAT_AFB_EXTRA_DICE) == 0
+            and _ps_sources(
+                run.after, run.registry, POINT_BOMBARDMENT_EXTRA_DICE
+            ) == 1,
+            "official Plasma Scoring: no AFB die, Bombardment die present",
         ),
         expect_pax=lambda run: _check(
-            _ps_afb_sources(run) == 1, "PAX Plasma Scoring: one AFB die"
+            _ps_afb_extra(run) == 1
+            and _ps_sources(run.after, run.registry, POINT_COMBAT_AFB_EXTRA_DICE) == 1
+            and _ps_sources(
+                run.after, run.registry, POINT_BOMBARDMENT_EXTRA_DICE
+            ) == 1,
+            "PAX Plasma Scoring: AFB + Bombardment dice",
         ),
-        outcome=_ps_afb_sources,
+        outcome=_ps_afb_extra,
         visible=False,
     )
 
@@ -231,28 +267,50 @@ def _nm_case() -> PaxCardCase:
 
 def _md_setup(state: GameState, _registry: StaticDataRegistry) -> None:
     _techs(state, "p1", "md")
+    # The victim also owns Magen: its war sun is the unit the Direct Hit filter must exclude.
+    _techs(state, "p2", "md")
+    damage.set_damaged(state.systems["000"], "space", "p2", "warsun", 1)
+
+
+def _md_state(seed: int) -> GameState:
+    from tests.test_space_cannon import _state as cannon_state
+
+    return cannon_state(
+        pds={"p1": 1}, ships={"p2": {"warsun": 1, "destroyer": 1}}, seed=seed
+    )
+
+
+def _md_act(game: PaxGame) -> None:
+    from tests.test_space_cannon import _grid
+
+    opened = space_cannon.open_offense(game.state, _grid(), game.registry)
+    game.state = space_cannon.fire_offense(opened, _grid(), game.registry, "p1", "p2")
+
+
+def _md_modifier(state: GameState, registry: StaticDataRegistry) -> int:
+    with bound_registry(registry):
+        entries = [
+            e for e in space_cannon.read_log(state) if e.get("roller") == "p1"
+        ]
+    assert entries, "no Space Cannon log entry"
+    return int(entries[-1]["rolls"][0]["modifier"])
+
+
+def _md_direct_hit_targets_war_sun(
+    state: GameState, registry: StaticDataRegistry
+) -> bool:
+    combat = ActiveCombat(
+        kind="space", position="000", attacker="p1", defender="p2",
+        sustained_ships=[{"player": "p2", "base_type": "warsun", "count": 1}],
+    )
+    with bound_registry(registry):
+        return "warsun" in reaction_hooks._sustained_of(combat, state, "p2")  # noqa: SLF001
 
 
 def _md_points(run: PaxRun) -> tuple[int, bool]:
     return (
-        int(
-            _value(
-                run,
-                lambda: rules_hooks.modify(
-                    POINT_SPACE_CANNON_SHOOTER_MODIFIER, run.after, "p1", 0,
-                    {"position": "000", "zone": "space", "base_type": "cruiser"},
-                ),
-            )
-        ),
-        bool(
-            _value(
-                run,
-                lambda: rules_hooks.permits(
-                    POINT_COMBAT_DIRECT_HIT_IMMUNE, run.after, "p1",
-                    {"base_type": "warsun"},
-                ),
-            )
-        ),
+        _md_modifier(run.after, run.registry),
+        _md_direct_hit_targets_war_sun(run.after, run.registry),
     )
 
 
@@ -260,12 +318,14 @@ def _md_case() -> PaxCardCase:
     return PaxCardCase(
         component_key="technologies:md",
         setup=_md_setup,
-        act=lambda _game: None,
+        act=_md_act,
         expect_official=lambda run: _check(
-            _md_points(run) == (0, False), "official Magen: no shooter bonus, no war-sun immunity"
+            _md_points(run) == (0, True),
+            "official Magen: no Space Cannon +1, war sun stays a Direct Hit target",
         ),
         expect_pax=lambda run: _check(
-            _md_points(run) == (1, True), "PAX Magen: +1 and war-sun immunity"
+            _md_points(run) == (1, False),
+            "PAX Magen: +1 on the real roll, war sun removed from the Direct Hit targets",
         ),
         outcome=_md_points,
         visible=False,
@@ -516,9 +576,9 @@ CASES = {
 FACTORIES: dict[str, Any] = {
     "amd": _duel_state,
     "gls": _sc_state,
-    "ps": _duel_state,
+    "ps": _afb_state,
     "nm": _duel_state,
-    "md": _duel_state,
+    "md": _md_state,
     "st": _duel_state,
     "da": _da_state,
     "asc": _duel_state,
@@ -551,21 +611,72 @@ def _ground_state(seed: int = 1) -> GameState:
     return state
 
 
+def test_pax_plasma_scoring_rolls_extra_space_cannon_and_bombardment_dice(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """The PAX registration reaches the real rolls, not only the hook table."""
+    from tests.test_battle import _grid as battle_grid
+    from tests.test_space_cannon import _grid as cannon_grid
+    from tests.test_space_cannon import _state as cannon_state
+
+    for reg in (registry, pax_registry):
+        with bound_registry(reg):
+            state = cannon_state(
+                pds={"p1": 1}, ships={"p2": {"cruiser": 1}}, techs={"p1": ["ps"]}
+            )
+            opened = space_cannon.open_offense(state, cannon_grid(), reg)
+            shooters = space_cannon.offense_shooters(state, cannon_grid(), reg, "p1")
+            fired = space_cannon.fire_offense(
+                opened, cannon_grid(), reg, "p1", "p2",
+                plasma_unit=shooters[0].key,
+            )
+            entry = space_cannon.read_log(fired)[-1]["rolls"][0]
+            assert entry["extraDice"] == 1
+
+            ground = battle_state(
+                {"p1": {"warsun": 1}},
+                planet={"p1": {"infantry": 1}, "p2": {"infantry": 1}},
+            )
+            ground.systems["000"].system_id = "18"
+            ground.systems["000"].planet_units = {
+                "mr": {"p1": {"infantry": 1}, "p2": {"infantry": 1}}
+            }
+            ground.systems["000"].planet_owners = {"mr": "p2"}
+            ground.players["p1"].technologies = ["ws", "ps"]
+            ground.tactical_step = TacticalStep.INVASION
+            started = battle.start_combat(ground, battle_grid(), reg, "mr")
+            started.invasion = InvasionState(
+                position="000", attacker="p1", phase=InvasionPhase.GROUND_COMBAT
+            )
+            combat_bombardment.roll(
+                started, reg, "p1", picks={"technologies:ps": "auto"}
+            )
+            assert started.active_combat is not None
+            roll = started.active_combat.log[-1]["rolls"]["p1"][0]
+            assert roll["extraDice"] == 1
+
+
 def test_pax_magen_produces_one_hit_per_planetary_shield_unit(
     pax_registry: StaticDataRegistry,
 ) -> None:
     from tests.test_battle import _grid
 
     state = _ground_state()
+    state.systems["000"].planet_units["pl"]["p1"] = {"pds": 2, "infantry": 1}
+    state.systems["000"].planet_units["pl"]["p2"] = {"infantry": 2}
     _techs(state, "p1", "md")
     with bound_registry(pax_registry):
         started = battle.start_combat(state, _grid(), pax_registry, "pl")
-        offer = next(o for o in started.pending_offers if o.player_id == "p1")
-        accepted = triggers.accept_offer(
-            started, "p1", offer.id, {"target_1": "infantry"}
+        assert started.active_combat is not None
+        assert started.active_combat.pending_hits == {"p2": 2}
+        assert started.active_combat.step is CombatStep.ASSIGN
+        # The hits are untyped: the normal ASSIGN step assigns them, so two shields are legal.
+        assert not [o for o in started.pending_offers if o.player_id == "p1"]
+        assigned = battle.assign_combat_hits(
+            started, _grid(), pax_registry, "p2",
+            sustain={}, destroy={"infantry": 2}, destroy_damaged={},
         )
-    assert accepted.active_combat is not None
-    assert accepted.active_combat.start_hits == {"p2": 1}
+    assert assigned.systems["000"].planet_units["pl"].get("p2", {}) == {}
 
 
 def test_pax_magen_war_sun_cannot_be_hit_by_direct_hit(
@@ -622,6 +733,24 @@ def test_pax_duranium_pays_a_resource_after_sustain(
     assert damage.damaged_count(accepted.systems["000"], "space", "p1", "dreadnought") == 0
 
 
+def test_pax_duranium_no_offer_when_the_paid_repair_is_unaffordable(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _da_state(1)
+    _techs(state, "p1", "da")
+    state.players["p1"].trade_goods = 0
+    with bound_registry(pax_registry):
+        triggers.fire(
+            state, GameEvent.COMBAT_ROUND, Moment.END,
+            ctx={
+                "kind": "space", "round": 1, "position": "000", "planet": "",
+                "attacker": "p1", "defender": "p2", "phase": "combat",
+                "sustained": {"p1": {"dreadnought": 1}},
+            },
+        )
+    assert not [o for o in state.pending_offers if o.player_id == "p1"]
+
+
 def test_pax_assault_cannon_start_of_combat_is_unchanged(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -641,6 +770,7 @@ def test_pax_gravity_drive_ready_for_one_resource_after_an_anomaly(
     _techs(state, "p1", "gd")
     state.players["p1"].exhausted_technologies = ["gd"]
     state.players["p1"].trade_goods = 1
+    state.gravity_drive_used = True  # the +1 was used in this tactical action
     state.systems["000"].system_id = "113"  # gravity rift
     with bound_registry(pax_registry):
         triggers.fire(
@@ -656,6 +786,106 @@ def test_pax_gravity_drive_ready_for_one_resource_after_an_anomaly(
         )
     assert accepted.players["p1"].trade_goods == 0
     assert "gd" not in accepted.players["p1"].exhausted_technologies
+
+
+def test_pax_gravity_drive_recharge_needs_the_bonus_used(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = battle_state({"p1": {"cruiser": 1}, "p2": {"cruiser": 1}})
+    _techs(state, "p1", "gd")
+    state.players["p1"].exhausted_technologies = ["gd"]
+    state.players["p1"].trade_goods = 1
+    state.systems["000"].system_id = "113"  # gravity rift
+    with bound_registry(pax_registry):
+        triggers.fire(
+            state, GameEvent.SHIPS_MOVED, Moment.AFTER, subject="p1",
+            ctx={
+                "player": "p1", "position": "101", "from": "000",
+                "route": ["000", "101"], "ships": {"cruiser": 1},
+            },
+        )
+    assert not [o for o in state.pending_offers if o.player_id == "p1"]
+
+
+# ===================================================================================== Sarween
+
+
+def _sarween_state(seed: int = 1) -> GameState:
+    """A home-system space dock using PRODUCTION; the PAX second clause is available."""
+    state = battle_state({"p1": {"cruiser": 1}}, seed=seed)
+    state.tactical_step = TacticalStep.PRODUCTION
+    system = state.systems["000"]
+    system.system_id = "18"  # Mecatol Rex: a real production planet
+    system.planet_units = {"mr": {"p1": {"spacedock": 1}}}
+    system.planet_owners = {"mr": "p1"}
+    state.players["p1"].home_position = "000"
+    state.players["p1"].technologies = ["st"]
+    state.players["p1"].trade_goods = 3
+    return state
+
+
+def test_pax_sarween_exhaust_clause_discounts_per_home_dock(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _sarween_state()
+    orders = [production.ProductionOrder(base_type="cruiser", count=1)]
+    with bound_registry(pax_registry):
+        assert production.sarween_can_exhaust(state, pax_registry, "p1") is True
+        plain = production.order_cost(state, pax_registry, "p1", orders)
+        boosted = production.order_cost(
+            state, pax_registry, "p1", orders, exhaust_sarween=True
+        )
+    assert plain == 1.0  # 2 cost - 1 official Sarween clause
+    assert boosted == 0.0  # -1 more for the one home-system dock
+
+
+def test_pax_sarween_exhaust_clause_needs_a_home_dock_using_production(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    orders = [production.ProductionOrder(base_type="cruiser", count=1)]
+    away = _sarween_state()
+    away.players["p1"].home_position = "101"
+    with bound_registry(pax_registry):
+        assert production.sarween_can_exhaust(away, pax_registry, "p1") is False
+        with pytest.raises(ValueError, match="Sarween Tools cannot be exhausted"):
+            production.order_cost(
+                away, pax_registry, "p1", orders, exhaust_sarween=True
+            )
+
+
+def test_pax_sarween_produce_exhausts_the_card(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    from tests.test_battle import _grid
+
+    state = _sarween_state()
+    orders = [production.ProductionOrder(base_type="cruiser", count=1)]
+    with bound_registry(pax_registry):
+        produced = production.produce(
+            state, _grid(), pax_registry, "p1", orders, exhaust_sarween=True
+        )
+    assert produced.players["p1"].exhausted_technologies == ["st"]
+    assert produced.players["p1"].trade_goods == 3  # both clauses covered the cost
+
+
+def test_pax_transit_diodes_offers_only_another_planet_with_a_structure(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = battle_state(
+        {"p1": {"cruiser": 1}, "p2": {"cruiser": 1}},
+        planet={"p1": {"infantry": 2, "pds": 1}, "p2": {"infantry": 1}},
+    )
+    state.systems["000"].planet_owners["pl"] = "p1"
+    _techs(state, "p1", "td")
+    with bound_registry(pax_registry):
+        triggers.fire(
+            state, GameEvent.COMBAT_ROUND, Moment.START,
+            ctx={
+                "kind": "ground", "round": 1, "position": "000", "planet": "pl",
+                "attacker": "p1", "defender": "p2",
+            },
+        )
+    assert not [o for o in state.pending_offers if o.player_id == "p1"]
 
 
 # ===================================================================================== Class C

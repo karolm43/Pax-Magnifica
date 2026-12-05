@@ -220,30 +220,18 @@ def _pay_inputs(
     state: GameState, player_id: str, kind: _Kind, cost: int, hint: str
 ) -> list[dict[str, Any]]:
     """A payment (planets + trade goods); "Auto" is allowed for spending (2026-11-27)."""
-    registry = _registry()
-    ready = payment.ready_planet_values(state, registry, player_id, kind)
-    planets = [(p, _planet_name(p), v) for p, v in sorted(ready.items())]
-    spendable = economy.spendable_trade_goods(state, player_id)
-    return [
-        oi.payment_planets(planets, kind, cost, hint=hint),
-        oi.number("trade_goods", "Trade goods to spend", 0, min(spendable, cost),
-                  auto=max(0, min(spendable, cost - sum(ready.values())))),
-    ]
+    return payment.payment_inputs(
+        state, _registry(), player_id, kind, cost, hint=hint
+    )
 
 
 def _can_pay(state: GameState, player_id: str, kind: _Kind, cost: int) -> bool:
-    ready = payment.ready_planet_values(state, _registry(), player_id, kind)
-    return sum(ready.values()) + economy.spendable_trade_goods(state, player_id) >= cost
+    return payment.can_pay(state, _registry(), player_id, kind, cost)
 
 
 def _pay(state: GameState, player_id: str, params: Mapping[str, Any], kind: _Kind, cost: int
          ) -> None:
-    planets = [str(p) for p in params.get("planets") or ()]
-    trade_goods = int(params.get("trade_goods") or 0)
-    paid = payment.validate_payment(state, _registry(), player_id, kind, planets, trade_goods)
-    if paid < cost:
-        raise ValueError(f"Spend {cost} {kind} (you chose {paid}).")
-    payment.apply_payment(state, player_id, planets, trade_goods)
+    payment.pay_cost(state, _registry(), player_id, params, kind, cost)
 
 
 # ================================================================================== Setup

@@ -79,6 +79,53 @@ def test_internal_step_with_effect_surfaces_facts() -> None:
     ]
 
 
+def _damaged_state(damaged: int) -> GameState:
+    state = _state()
+    state.systems["000"] = SystemState(
+        position="000",
+        system_id="18",
+        space_units={"p1": {"dreadnought": 1}},
+        damaged_units={"space": {"p1": {"dreadnought": damaged}}} if damaged else {},
+    )
+    return state
+
+
+def test_a_repair_leaves_a_fact() -> None:
+    """T-0110: Duranium Armor's repair is visible in the feed, not only in the board state."""
+    before = _damaged_state(1)
+    after = _damaged_state(0)
+    entry = derive_activity("offer:accept:of7", before, after)
+    assert entry is not None
+    repaired = [f for f in entry.facts if f.type == "repaired"]
+    assert len(repaired) == 1
+    fact = repaired[0]
+    assert (fact.player_id, fact.value, fact.detail, fact.position, fact.delta) == (
+        "p1", "dreadnought", "space", "000", 1
+    )
+
+
+def test_a_destroyed_damaged_unit_is_not_a_repair() -> None:
+    before = _damaged_state(1)
+    after = _damaged_state(0)
+    after.systems["000"].space_units = {}
+    entry = derive_activity("offer:accept:of7", before, after)
+    assert entry is not None
+    assert [f for f in entry.facts if f.type == "repaired"] == []
+
+
+def test_an_exhausted_technology_leaves_a_fact() -> None:
+    before = _state()
+    before.players["p1"].technologies = ["da"]
+    after = _state()
+    after.players["p1"].technologies = ["da"]
+    after.players["p1"].exhausted_technologies = ["da"]
+    entry = derive_activity("offer:accept:of8", before, after)
+    assert entry is not None
+    exhaust = [f for f in entry.facts if f.type == "tech_exhausted"]
+    assert len(exhaust) == 1
+    assert (exhaust[0].player_id, exhaust[0].value) == ("p1", "da")
+
+
 def test_tech_lost_fact_when_technology_returned() -> None:
     before = _state()
     before.players["p1"].technologies = ["neural_motivator"]

@@ -97,6 +97,8 @@ export type ProductionBody = {
   freeTypes?: { baseType: string; name: string }[];
   /** AI Development Algorithm: gotowy i ile kosztu zdejmie (tylko gdy gracz go wyczerpie). */
   aida?: { ready: boolean; discount: number };
+  /** PAX Sarween Tools second clause: exhaust for -1 per home-system dock. */
+  sarween?: { ready: boolean; discount: number };
   playerId: string;
   faction: string | null;
   limit: number;
