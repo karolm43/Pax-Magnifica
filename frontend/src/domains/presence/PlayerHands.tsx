@@ -153,6 +153,7 @@ function Hand({
 }) {
   const held = usePresenceStore((s) => s.hands[player.discordId]?.held);
   const idle = usePresenceStore((s) => s.hands[player.discordId]?.idle === true);
+  const leaving = usePresenceStore((s) => s.hands[player.discordId]?.leaving === true);
   const name = getTableName(player);
   const holding = held !== undefined && held.length > 0;
   const Icon = holding ? IconHandGrab : IconHandStop;
@@ -162,7 +163,12 @@ function Hand({
   } as CSSProperties;
   return (
     <div ref={ref} className={styles.anchor} role="group" aria-label={`${name}'s hand`}>
-      <div className={styles.hand} style={style} data-idle={idle || undefined}>
+      <div
+        className={styles.hand}
+        style={style}
+        data-idle={idle || undefined}
+        data-leaving={leaving || undefined}
+      >
         {holding && (
           <div className={styles.pieces}>
             <HeldPieces pieces={held} faction={player.faction} colorAlias={getColorAlias(color)} />

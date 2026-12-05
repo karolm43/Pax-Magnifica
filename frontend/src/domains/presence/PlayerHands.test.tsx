@@ -3,8 +3,13 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameData } from "@/entities/game/types";
 import { useSettingsStore } from "@/state/appStore";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { PlayerHands } from "./PlayerHands";
-import { IDLE_MS, clearHands, receivePresence } from "./presenceStore";
+import { IDLE_MS, LEAVE_MS, clearHands, receivePresence } from "./presenceStore";
+
+/** The stylesheet as text: vitest runs with ``css: false``, so a module import carries no rules. */
+const cssSource = readFileSync(join(__dirname, "PlayerHands.module.css"), "utf-8");
 
 let network = true;
 vi.mock("@/domains/network/useNetworkMe", () => ({
@@ -50,6 +55,20 @@ const offsetX = (player: string) =>
   Number(/translate3d\((-?[\d.]+)px/.exec(hand(player)!.style.transform)![1]) - 272.5;
 const show = () => render(<PlayerHands gameData={GAME} mapZoom={0.5} />);
 
+/** The declarations of the first ``selector`` rule in ``source``, starting the search at ``from``. */
+function rule(source: string, selector: string, from = 0): string {
+  const start = source.indexOf(selector, from);
+  expect(start).toBeGreaterThanOrEqual(0);
+  return source.slice(start, source.indexOf("}", start));
+}
+
+/** Milliseconds declared for ``property`` in a rule block. */
+function declared(block: string, property: string): number {
+  return Number(new RegExp(`${property}\\s*:\\s*(\\d+)ms`).exec(block)?.[1]);
+}
+
+const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)";
+
 describe("PlayerHands", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -92,7 +111,7 @@ describe("PlayerHands", () => {
     expect(offsetX("p2")).toBeCloseTo(100, 1);
   });
 
-  it("fades after 5 s without movement, comes back, and goes away with a null pointer", () => {
+  it("fades after 5 s without movement and comes back", () => {
     show();
     receive("p2", 0);
     const faded = () => hand("p2")!.firstElementChild!.hasAttribute("data-idle");
@@ -103,8 +122,72 @@ describe("PlayerHands", () => {
     receive("p2", 90);
     expect(faded()).toBe(false);
     expect(offsetX("p2")).toBeCloseTo(90, 1);
+  });
+
+  const leaving = (player: string) =>
+    hand(player)!.firstElementChild!.hasAttribute("data-leaving");
+
+  it("the leaving fade (delay + duration) ends before the hand is forgotten", () => {
+    const fade = rule(cssSource, ".hand[data-leaving]");
+    const wait = declared(fade, "transition-delay");
+    const fadeOut = declared(fade, "transition-duration");
+    expect(wait).toBeGreaterThan(0);
+    expect(wait + fadeOut).toBeLessThan(LEAVE_MS);
+  });
+
+  it("reduced motion skips the fade but keeps the wait", () => {
+    const fade = rule(cssSource, ".hand[data-leaving]");
+    const reduced = rule(cssSource, ".hand[data-leaving]", cssSource.indexOf(REDUCED_MOTION));
+    const times = [...reduced.matchAll(/(\d+)ms/g)].map((match) => Number(match[1]));
+    expect(times[0]).toBe(0);
+    expect(times[1]).toBe(declared(fade, "transition-delay"));
+    expect(times[1]).toBeGreaterThan(0);
+  });
+
+  it("off the map: fades out where it left, never vanishing in one frame", () => {
+    show();
+    receive("p2", 40);
+    receive("p2", null);
+    expect(hand("p2")).toBeVisible();
+    expect(leaving("p2")).toBe(true);
+    expect(offsetX("p2")).toBeCloseTo(40, 1);
+    advance(LEAVE_MS - 1);
+    expect(hand("p2")).not.toBeNull();
+    advance(1);
+    expect(hand("p2")).toBeNull();
+  });
+
+  it("back on the map before the fade ends: the same hand, shown again", () => {
+    show();
+    receive("p2", 40);
+    receive("p2", null);
+    advance(LEAVE_MS / 2);
+    receive("p2", 60);
+    expect(leaving("p2")).toBe(false);
+    advance(LEAVE_MS);
+    expect(hand("p2")).toBeVisible();
+    expect(offsetX("p2")).toBeCloseTo(60, 1);
+  });
+
+  it("a null pointer of a hand never shown draws nothing", () => {
+    show();
     receive("p2", null);
     expect(hand("p2")).toBeNull();
+  });
+
+  it("clearHands while a hand is leaving cancels the removal; the next hand lives on", () => {
+    show();
+    receive("p2", 40);
+    receive("p2", null);
+    expect(leaving("p2")).toBe(true);
+    act(() => clearHands());
+    expect(hand("p2")).toBeNull();
+    receive("p2", 60);
+    advance(LEAVE_MS + 1);
+    expect(hand("p2")).toBeVisible();
+    expect(leaving("p2")).toBe(false);
+    advance(IDLE_MS);
+    expect(hand("p2")!.firstElementChild!.hasAttribute("data-idle")).toBe(true);
   });
 
   it("shows the pieces the player holds", () => {

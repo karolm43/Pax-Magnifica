@@ -34,6 +34,15 @@
   transition-duration: 600ms;
 }
 
+/* The pointer went onto a panel: the hand waits a moment where it left the map (a quick pass over
+   a window edge does not blink), then fades. Delay + duration stay below ``LEAVE_MS``
+   (``presenceStore.ts``). */
+.hand[data-leaving] {
+  opacity: 0;
+  transition-duration: 450ms;
+  transition-delay: 120ms;
+}
+
 /* The pieces are centred on the pointer, as in the owner's own view. */
 .pieces {
   position: absolute;
@@ -87,5 +96,10 @@
   .hand,
   .hand[data-idle] {
     transition: none;
+  }
+
+  /* No fade, but the same wait: the hand must never vanish in the frame the null arrives. */
+  .hand[data-leaving] {
+    transition: opacity 0ms linear 120ms;
   }
 }
