@@ -30,6 +30,9 @@ from src.core.hooks.factions import firmament as fm
 from src.core.registry import StaticDataRegistry
 
 PLOT_CARDS = (fm.ASSAIL, fm.ENERVATE, fm.EXTRACT, fm.SEETHE, fm.SIPHON)
+# Plots whose PAX clauses are coded (T-0115): they have PAX registrations next to the official
+# hooks. Seethe's PAX version is T-0112.
+PAX_CODED = (fm.ASSAIL, fm.ENERVATE, fm.EXTRACT, fm.SIPHON)
 
 # Every Firmament/Obsidian hook that implements a plot's own text: function name -> plot id.
 # A new plot hook must be added here with its ``covers="genericcards:<plot>"`` (the second guard
@@ -139,11 +142,18 @@ def test_every_official_plot_hook_is_gated_by_its_generic_card(
 ) -> None:
     key = f"genericcards:{plot}"
     hooks = [hook for hook in rules_hooks.all_hooks() if hook.covers == key]
-    assert hooks, key
+    official_hooks = [hook for hook in hooks if hook.variant is None]
+    assert official_hooks, key
     rules_hooks.bind_registry(official)
-    assert all(rules_hooks.variant_active(hook) for hook in hooks)
+    assert all(rules_hooks.variant_active(hook) for hook in official_hooks)
     rules_hooks.bind_registry(pax)
-    assert not any(rules_hooks.variant_active(hook) for hook in hooks)
+    assert not any(rules_hooks.variant_active(hook) for hook in official_hooks)
+    if plot in PAX_CODED:
+        pax_hooks = [hook for hook in hooks if hook.variant is not None]
+        assert pax_hooks, key
+        assert all(rules_hooks.variant_active(hook) for hook in pax_hooks)
+    else:
+        assert [hook for hook in hooks if hook.variant is not None] == []
 
 
 def test_plot_hooks_pin_their_generic_card_covers() -> None:
@@ -169,6 +179,19 @@ def test_no_firmament_hook_touching_a_plot_escapes_the_gate() -> None:
         if not any(token in source for token in tokens):
             continue
         assert (hook.covers or "").startswith("genericcards:"), hook.fn.__name__
+
+
+def test_pax_plot_module_pins_its_covers_and_variant() -> None:
+    """Every hook of ``firmament_pax`` carries its plot's ``genericcards:`` key and the variant."""
+    from src.core.hooks import firmament_pax as pax
+
+    hooks = [hook for hook in rules_hooks.all_hooks() if hook.fn.__module__ == pax.__name__]
+    assert hooks
+    for hook in hooks:
+        assert hook.variant == variants.BLACK_SPECTRUM, hook.fn.__name__
+        covers = hook.covers or ""
+        assert covers.startswith("genericcards:"), hook.fn.__name__
+        assert covers.removeprefix("genericcards:") in PLOT_CARDS, hook.fn.__name__
 
 
 def test_non_plot_firmament_ability_stays_active_in_pax(pax: StaticDataRegistry) -> None:
@@ -216,8 +239,16 @@ def test_blades_orchestra_triggers_the_reveal_hook_of_the_plot_in_play(
     plot: str,
     label: str,
 ) -> None:
-    """The Orchestra is shared: it must reach the active reveal hook, not gate the caller."""
-    for registry, active in ((official, True), (pax, False)):
+    """The Orchestra is shared: it must reach the active reveal hook, not gate the caller.
+
+    Seethe has no PAX reveal yet (T-0112) - its official hook is off under PAX. Extract's PAX
+    reveal is coded (T-0115): the offer appears and the puppeted player returns the technology
+    before the Obsidian gains it.
+    """
+    for registry, active in (
+        (official, True),
+        (pax, plot == fm.EXTRACT),  # Seethe's PAX reveal is T-0112
+    ):
         rules_hooks.bind_registry(registry)
         state = _state(registry)
         state.players["p2"].technologies = ["gd"]
@@ -232,6 +263,10 @@ def test_blades_orchestra_triggers_the_reveal_hook_of_the_plot_in_play(
                 assert not flipped.systems[LODOR].planet_units.get("lodor", {}).get("p2")
             else:
                 assert "gd" in flipped.players["p1"].technologies
+                if registry.content_set == variants.PAX:
+                    assert "gd" not in flipped.players["p2"].technologies
+                else:
+                    assert "gd" in flipped.players["p2"].technologies
         else:
             assert offers == []
             assert flipped.systems[LODOR].planet_units["lodor"]["p2"]["infantry"] == 3
@@ -252,12 +287,12 @@ def test_marionettes_still_puppets_revealed_plots_in_pax(pax: StaticDataRegistry
 # --- Enervate ----------------------------------------------------------------------------------
 
 
-def test_enervate_secondary_and_leadership_are_off_in_pax(
+def test_enervate_secondary_and_leadership_follow_the_version_in_play(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
     from src.core.strategy_cards import leadership
 
-    for registry, active in ((official, True), (pax, False)):
+    for registry, active in ((official, True), (pax, True)):
         rules_hooks.bind_registry(registry)
         state = _obsidian(registry, (fm.ENERVATE, "p2"))
         state.active_player_id = "p2"
@@ -268,10 +303,10 @@ def test_enervate_secondary_and_leadership_are_off_in_pax(
 # --- Siphon ------------------------------------------------------------------------------------
 
 
-def test_siphon_copies_commodity_gains_only_in_official(
+def test_siphon_copies_commodity_gains_in_both_versions(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
-    for registry, active in ((official, True), (pax, False)):
+    for registry, active in ((official, True), (pax, True)):
         rules_hooks.bind_registry(registry)
         state = _obsidian(registry, (fm.SIPHON, "p2"))
         state.players["p2"].commodity_value = 4
@@ -324,10 +359,10 @@ def test_seethe_status_infantry_destroy_is_off_in_pax(
 # --- Assail ------------------------------------------------------------------------------------
 
 
-def test_assail_modifier_is_off_in_pax(
+def test_assail_modifier_follows_the_version_in_play(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
-    for registry, active in ((official, True), (pax, False)):
+    for registry, active in ((official, True), (pax, True)):
         rules_hooks.bind_registry(registry)
         state = _obsidian(registry, (fm.ASSAIL, "p2"))
         expected = 1 if active else 0
@@ -338,10 +373,10 @@ def test_assail_modifier_is_off_in_pax(
 # --- Extract -----------------------------------------------------------------------------------
 
 
-def test_extract_reveal_is_off_in_pax(
+def test_extract_reveal_returns_the_technology_in_pax(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
-    for registry, active in ((official, True), (pax, False)):
+    for registry, active in ((official, True), (pax, True)):
         rules_hooks.bind_registry(registry)
         state = _obsidian(registry, (fm.EXTRACT, "p2"))
         state.players["p2"].technologies = ["gd"]
@@ -351,15 +386,17 @@ def test_extract_reveal_is_off_in_pax(
             assert offers
             state = triggers.accept_offer(state, "p1", offers[0].id, {"technology": "gd"})
             assert "gd" in state.players["p1"].technologies
+            keeps = registry.content_set != variants.PAX
+            assert ("gd" in state.players["p2"].technologies) is keeps
         else:
             assert offers == []
             assert "gd" not in state.players["p1"].technologies
 
 
-def test_extract_does_not_charge_four_in_pax(
+def test_extract_charges_four_in_both_versions(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
-    for registry, active in ((official, True), (pax, False)):
+    for registry, active in ((official, True), (pax, True)):
         rules_hooks.bind_registry(registry)
         state = _obsidian(registry, (fm.EXTRACT, "p2"))
         state.players["p1"].trade_goods = 4

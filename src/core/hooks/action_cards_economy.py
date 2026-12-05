@@ -13,23 +13,32 @@ from collections.abc import Mapping
 from typing import Any
 
 from src.core import (
+    active_effects,
+    dice,
     economy,
     exhaust,
     expeditions,
     exploration,
     exploration_frontier,
     payment,
+    reaction_cards,
     relic_fragments,
     research_offer,
     technology,
+    timing,
+    triggers,
     unit_ops,
+    variants,
 )
+from src.core import offer_inputs as oi
+from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState
+from src.core.hooks import card_labels
 from src.core.hooks import card_targets_economy as targets
 from src.core.hooks.card_helpers import system_of_planet, system_param
 from src.core.planet_stats import resources_of
 from src.core.registry import StaticDataRegistry
-from src.core.rules_hooks import register_effect
+from src.core.rules_hooks import on_event, register_effect, register_effect_inputs
 from src.core.state_grid import grid_from_state
 from src.core.unit_ops import UnitCause
 
@@ -276,6 +285,185 @@ def tactical_bombardment(
     for planet, owner in system.planet_owners.items():
         if owner != player_id and owner in state.players:
             exhaust.exhaust_planets(state, owner, [planet])
+
+
+# --- PAX Tactical Bombardment (R67 §67.8 point 7, R53 53.5.e) ---------------------------------
+# Replacement text: "Choose a system that contains another player's ready planet and is adjacent
+# to or contains 1 or more of your units that have BOMBARDMENT. Roll for each BOMBARDMENT ability
+# of these units. For each hit, exhaust 1 planet controlled by another player in that system."
+# The roll is a physical d10 outside any InvasionState (``dice.record_table_roll``); the planet
+# OWNER assigns the hits, as for bombardment (user decision 2026-12-05) - an offer per owner in
+# seating order, each choosing up to the hits still left.
+
+_PAX = variants.BLACK_SPECTRUM
+_TACTICAL_PICK = "tactical_pick"  # effect/hook of the owner's "which planets" decision
+_TACTICAL_ROLL = "tactical_bombardment"  # table-roll kind (UI animation)
+
+
+def _pax_bombard_rolls(
+    state: GameState, registry: StaticDataRegistry, player_id: str, position: str
+) -> tuple[list[int], int, int]:
+    """Roll one die per BOMBARDMENT ability; ``(results, hits, lowest hit value)``."""
+    groups = targets.bombardment_groups_in(state, registry, player_id, position)
+    if not groups:
+        raise ValueError("Choose a system with 1 or more of your units with Bombardment.")
+    rng = dice.next_rng(state)
+    results: list[int] = []
+    hits = 0
+    lowest = 10
+    for _base_type, count, hits_on, per_unit in groups:
+        rolls = [rng.randint(1, dice.DIE_SIDES) for _ in range(count * per_unit)]
+        results.extend(rolls)
+        hits += dice.count_hits(rolls, hits_on)
+        lowest = min(lowest, hits_on)
+    return results, hits, lowest
+
+
+def _tactical_effect(state: GameState, player_id: str) -> Any:
+    return next(
+        (
+            effect
+            for effect in state.active_effects
+            if effect.key == f"action_cards:{_TACTICAL_PICK}" and effect.owner == player_id
+        ),
+        None,
+    )
+
+
+def _open_tactical_owner(state: GameState, player_id: str) -> None:
+    """Offer the next other player the choice of which of THEIR ready planets to exhaust."""
+    effect = _tactical_effect(state, player_id)
+    if effect is None:
+        return
+    owners = [str(pid) for pid in effect.data.get("owners", [])]
+    remaining = int(effect.data.get("remaining", 0))
+    while owners and remaining > 0:
+        owner_id = owners[0]
+        effect.data["owners"] = owners[1:]
+        ready = targets.battle_ready_planets(
+            state, str(effect.data.get("position")), player_id
+        ).get(owner_id, [])
+        if not ready:
+            owners = [str(pid) for pid in effect.data["owners"]]
+            continue
+        triggers.fire(
+            state, GameEvent.ACTION_CARD_PLAYED, Moment.AFTER, subject=player_id,
+            ctx={
+                "player": player_id, "card": _TACTICAL_PICK, "target": owner_id,
+                "position": effect.data.get("position"), "hits": remaining,
+            },
+        )
+        return
+    active_effects.remove_effect(state, effect.id)
+
+
+def _tactical_decider(_state: GameState, _owner: str, ctx: Mapping[str, Any]) -> str:
+    return str(ctx["target"])
+
+
+@register_effect("action_cards:tactical", variant=_PAX)
+def tactical_bombardment_pax(
+    state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+) -> None:
+    """PAX Tactical Bombardment: roll the BOMBARDMENT abilities, then the owners assign hits."""
+    system = system_param(state, params)
+    if system.position not in {
+        s.position for s in targets.tactical_bombardment_systems(state, registry, player_id)
+    }:
+        raise ValueError(
+            "Choose a system with another player's ready planet that is adjacent to or "
+            "contains your units with Bombardment."
+        )
+    results, hits, hits_on = _pax_bombard_rolls(state, registry, player_id, system.position)
+    dice.record_table_roll(
+        state, player_id, _TACTICAL_ROLL, "Tactical Bombardment", results,
+        hits_on=hits_on,
+        summary=f"{hits} planet(s) exhausted" if hits else "No hits.",
+    )
+    owners = [
+        pid
+        for pid in timing.build_response_queue(state, player_id)
+        if pid in targets.battle_ready_planets(state, system.position, player_id)
+    ]
+    if hits <= 0 or not owners:
+        return
+    active_effects.add_effect(
+        state, f"action_cards:{_TACTICAL_PICK}", Duration.TURN, owner=player_id,
+        data={"position": system.position, "owners": owners, "remaining": hits},
+    )
+    _open_tactical_owner(state, player_id)
+
+
+def tactical_pick_inputs(
+    state: GameState, registry: StaticDataRegistry, decider: str,
+    ctx: Mapping[str, Any],
+) -> list[Any]:
+    """Form of the planet owner: which of their ready planets in the system to exhaust."""
+    owner = str(ctx.get("player") or "")
+    effect = _tactical_effect(state, owner)
+    if effect is None:
+        return []
+    position = str(effect.data.get("position"))
+    ready = targets.battle_ready_planets(state, position, owner).get(decider, [])
+    remaining = int(effect.data.get("remaining", 0))
+    labels = {
+        planet: (registry.planets[planet].name if planet in registry.planets else planet)
+        for planet in ready
+    }
+    return [oi.multi(
+        "planets",
+        f"Tactical Bombardment: {remaining} planet(s) to exhaust",
+        [oi.option(p, labels[p]) for p in ready],
+        0,
+        min(remaining, len(ready)),
+        "Choose the planets that become exhausted (the hits are assigned by their owner).",
+    )]
+
+
+@on_event(
+    GameEvent.ACTION_CARD_PLAYED,
+    Moment.AFTER,
+    reaction_cards.card_effect_source(_TACTICAL_PICK),
+    where={"card": _TACTICAL_PICK},
+    inputs=tactical_pick_inputs,
+    decide=True,
+    decider=_tactical_decider,
+    covers="action_cards:tactical",
+    variant=_PAX,
+    label="Tactical Bombardment: planets to exhaust",
+)
+def _tactical_planet_offer(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """Answer of the planet owner: ``params['planets']`` (the effect validates and applies)."""
+    effect = _tactical_effect(state, player_id)
+    if effect is None:
+        raise ValueError("Tactical Bombardment is not waiting for planets.")
+    owner_id = str(ctx.get("decider") or "")
+    position = str(effect.data.get("position"))
+    ready = targets.battle_ready_planets(state, position, player_id).get(owner_id, [])
+    picked = (ctx.get("params") or {}).get("planets", [])
+    if not isinstance(picked, list):
+        raise ValueError("'planets' must be a list of planet ids.")
+    if len(set(picked)) != len(picked) or any(p not in ready for p in picked):
+        raise ValueError("Choose ready planets of that player in the bombarded system.")
+    remaining = int(effect.data.get("remaining", 0))
+    if len(picked) > remaining:
+        raise ValueError(f"Only {remaining} hit(s) are left to assign.")
+    exhaust.exhaust_planets(state, owner_id, picked)
+    effect.data["remaining"] = remaining - len(picked)
+    _open_tactical_owner(state, player_id)
+
+
+@register_effect_inputs("action_cards:tactical", variant=_PAX)
+def tactical_pax_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[Any]:
+    options = [
+        oi.option(
+            system.position, card_labels.describe_system(state, registry, system.position)
+        )
+        for system in targets.tactical_bombardment_systems(state, registry, player_id)
+    ]
+    return [oi.choice("position", "System with another player's ready planet", options)]
 
 
 @register_effect("action_cards:meltdown")

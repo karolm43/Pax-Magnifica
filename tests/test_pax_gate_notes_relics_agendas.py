@@ -265,14 +265,18 @@ def test_covert_legislation_branch_runs_only_for_the_official_card(
 def test_construction_rider_registry_is_gated(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
+    """The PAX rider replaces the official one in place (T-0115): same key, own reward."""
     key = "action_cards:const_rider"
     assert agenda_riders.card_for(official, key) == "const_rider"
-    assert agenda_riders.card_for(pax, key) is None
+    assert agenda_riders.card_for(pax, key) == "const_rider"
+    assert agenda_riders._CARDS[key] == "const_rider"  # noqa: SLF001
+    assert ("black_spectrum", key) in agenda_riders._VARIANT_CARDS  # noqa: SLF001
 
 
 def test_withhold_takes_only_rider_effects_of_the_version_in_play(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
+    """Both versions withhold the prediction; the set of riders in play is per version."""
     state = _agenda_state([LAW])
     state.active_effects = [
         ActiveEffect(
@@ -281,9 +285,13 @@ def test_withhold_takes_only_rider_effects_of_the_version_in_play(
         )
     ]
 
+    # T-0115 codes the PAX rider: it is a rider in PAX too (a card with no PAX registration
+    # would be inert and its prediction would never be withheld).
     rules_hooks.bind_registry(pax)
-    assert agenda_riders.withhold(state) == []
-    assert [effect.id for effect in state.active_effects] == ["r1"]
+    held = agenda_riders.withhold(state)
+    assert [effect.id for effect in held] == ["r1"]
+    assert state.active_effects == []
+    agenda_riders.restore(state, held)
 
     rules_hooks.bind_registry(official)
     held = agenda_riders.withhold(state)
@@ -513,14 +521,23 @@ def test_explicit_registry_beats_the_bound_one(
         ]
         return follower
 
+    # Construction Rider is coded in PAX too (T-0115): the explicit registry picks the
+    # SETTLER (the reward in play), not whether the prediction is a rider at all.
+    key = "action_cards:const_rider"
+    official_settler = agenda_riders._SETTLERS[key]  # noqa: SLF001
     rules_hooks.bind_registry(official)
     follower = rider_state()
-    assert agenda_riders.withhold(follower, pax) == []
-    assert [effect.id for effect in follower.active_effects] == ["r1"]
+    assert [effect.id for effect in agenda_riders.withhold(follower, pax)] == ["r1"]
+    assert agenda_riders._active(  # noqa: SLF001
+        agenda_riders._SETTLERS, agenda_riders._VARIANT_SETTLERS, pax, key,  # noqa: SLF001
+    ) != [official_settler]
 
     rules_hooks.bind_registry(pax)
     follower = rider_state()
     assert [effect.id for effect in agenda_riders.withhold(follower, official)] == ["r1"]
+    assert agenda_riders._active(  # noqa: SLF001
+        agenda_riders._SETTLERS, agenda_riders._VARIANT_SETTLERS, official, key,  # noqa: SLF001
+    ) == [official_settler]
 
     # A relic loss uses the explicit registry even when another one is bound.
     rules_hooks.bind_registry(official)

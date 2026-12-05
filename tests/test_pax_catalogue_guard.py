@@ -319,12 +319,17 @@ def _relic_planets_serve(registry: StaticDataRegistry, key: str) -> bool:
 
 
 def _agenda_riders_serve(registry: StaticDataRegistry, key: str) -> bool:
-    official = agenda_riders._CARDS.get(key)  # noqa: SLF001
+    """Does the OFFICIAL rider settlement run? (Identity of the registered callback.)
+
+    Compared by identity, not by card id: a variant may legitimately keep the same card id
+    (Construction Rider, T-0115), so the public id says nothing about which callback settles.
+    """
+    official = agenda_riders._SETTLERS.get(key)  # noqa: SLF001
     if official is None:
         return False
     active = agenda_riders._active(  # noqa: SLF001
-        agenda_riders._CARDS,  # noqa: SLF001
-        agenda_riders._VARIANT_CARDS,  # noqa: SLF001
+        agenda_riders._SETTLERS,  # noqa: SLF001
+        agenda_riders._VARIANT_SETTLERS,  # noqa: SLF001
         registry,
         key,
     )
@@ -483,7 +488,12 @@ GATED_REGISTRIES: tuple[GatedRegistry, ...] = (
     ),
     GatedRegistry(
         "rules_hooks.effects",
-        ("src/core/rules_hooks.py",),
+        (
+            "src/core/rules_hooks.py",
+            # Direct Hit records a ground force's SUSTAIN DAMAGE only for the PAX version
+            # (the card's text covers "ship or ground force", T-0115).
+            "src/core/battle.py",
+        ),
         _effects_serve,
     ),
     GatedRegistry(

@@ -249,3 +249,94 @@ def meltdown_targets(
                 if owner != player_id and owner in state.players and units.get(SPACE_DOCK, 0) > 0:
                     result.append((planet, owner))
     return result
+
+
+# --- PAX Tactical Bombardment (R67 §67.8 point 7, R53 53.5.e) ---------------------------------
+
+
+def ready_planets_of(state: GameState, system: SystemState, owner: str) -> list[str]:
+    """Planets of ``owner`` in ``system`` that are READY (the card's target)."""
+    player = state.players.get(owner)
+    if player is None:
+        return []
+    return [
+        planet
+        for planet, holder in system.planet_owners.items()
+        if holder == owner and planet not in player.exhausted_planets
+    ]
+
+
+def tactical_bombardment_systems(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[SystemState]:
+    """Systems with another player's ready planet, adjacent to or containing your BOMBARDMENT.
+
+    PAX text: "Choose a system that contains another player's ready planet and is adjacent to or
+    contains 1 or more of your units that have BOMBARDMENT." The bombarding units may sit in the
+    chosen system or in a system next to it.
+    """
+    near = {system.position for system in bombardment_systems(state, registry, player_id)}
+    grid = grid_from_state(state, registry)
+    for position in list(near):
+        near.update(grid.neighbors(position))
+    result: list[SystemState] = []
+    for system in state.systems.values():
+        if system.position not in near:
+            continue
+        if any(
+            ready_planets_of(state, system, owner)
+            for owner in state.players
+            if owner != player_id
+        ):
+            result.append(system)
+    return result
+
+
+def battle_ready_planets(state: GameState, position: str, player_id: str) -> dict[str, list[str]]:
+    """``{owner: ready planets}`` of the OTHER players in a system (the owners who assign hits)."""
+    system = state.systems.get(position)
+    if system is None:
+        return {}
+    return {
+        owner: planets
+        for owner in state.players
+        if owner != player_id
+        for planets in [ready_planets_of(state, system, owner)]
+        if planets
+    }
+
+
+def bombardment_groups_in(
+    state: GameState, registry: StaticDataRegistry, player_id: str, position: str
+) -> list[tuple[str, int, int, int]]:
+    """``[(base_type, count, hits_on, dice_per_unit)]`` of your BOMBARDMENT units in ``position``.
+
+    The ability is read from the unit variant in play (data, never a list in code); ground units
+    with BOMBARDMENT in the system count too. Surplus dice of one type are identical units.
+    """
+    player = state.players[player_id]
+    system = state.systems.get(position)
+    if system is None:
+        return []
+    types: dict[str, int] = {}
+    for units in [
+        system.space_units.get(player_id, {}),
+        *(
+            by_player.get(player_id, {})
+            for by_player in system.planet_units.values()
+        ),
+    ]:
+        for base_type, count in units.items():
+            if count > 0:
+                types[base_type] = types.get(base_type, 0) + count
+    groups: list[tuple[str, int, int, int]] = []
+    for base_type, count in sorted(types.items()):
+        unit = rules_hooks.effective_unit(
+            state, player_id,
+            resolve_unit_variant(registry, player.faction, player.technologies, base_type),
+        )
+        if unit is not None and unit.bombard_hits_on:
+            groups.append((base_type, count, int(unit.bombard_hits_on),
+                           int(unit.bombard_die_count or 1)))
+    return groups
+

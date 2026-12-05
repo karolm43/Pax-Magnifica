@@ -7,7 +7,7 @@ zgadzają. Brak legalnego celu = pusta lista opcji, co blokuje kartę w ``action
 
 from __future__ import annotations
 
-from src.core import board_graph, economy, payment
+from src.core import board_graph, economy, payment, variants
 from src.core.game_state import GameState, SystemState
 from src.core.hooks import card_labels
 from src.core.hooks.action_card_inputs import (
@@ -22,12 +22,14 @@ from src.core.hooks.action_card_inputs import (
     board_source_inputs,
 )
 from src.core.hooks.action_cards_board import (
+    any_strategy_initiatives,
     conscription_required,
     conscription_systems,
     exchange_planets,
     ghost_ship_targets,
     jamming_targets,
     mercenary_targets,
+    overrule_pax_vp_ok,
     pirate_targets,
     strategy_cards_in_reach,
 )
@@ -228,6 +230,23 @@ def _initiative_input(state: GameState, registry: StaticDataRegistry) -> Input:
 @register_effect_inputs("action_cards:overrule")
 def overrule_inputs(state: GameState, registry: StaticDataRegistry, _player_id: str) -> list[Input]:
     return [_initiative_input(state, registry)]
+
+
+@register_effect_inputs("action_cards:overrule", variant=variants.BLACK_SPECTRUM)
+def overrule_pax_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[Input]:
+    """PAX Overrule: "any" strategy card, and only with the 2-VP lead (else no legal choice)."""
+    options = [
+        _option(
+            initiative,
+            card_labels.describe_strategy_card(registry, initiative),
+            ref=("strategy", initiative),
+        )
+        for initiative in any_strategy_initiatives(registry)
+        if overrule_pax_vp_ok(state, player_id)
+    ]
+    return [_choice("initiative", "Any strategy card", options)]
 
 
 @register_effect_inputs("action_cards:strategize1")

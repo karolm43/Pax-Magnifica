@@ -1321,6 +1321,36 @@ def add_votes(
     return state
 
 
+def swap_votes(
+    state: GameState, registry: StaticDataRegistry, first: str, second: str
+) -> GameState:
+    """Hack Election (PAX): switch the NUMBER of votes cast by two other players.
+
+    Both must have cast at least 1 vote; the outcome each of them voted for does not change,
+    only the counts trade places. The result is counted again from scratch (a tie may appear or
+    disappear), exactly like additional votes after the tally (``add_votes``).
+
+    Raises:
+        ValueError: Outside the ``COUNTED`` step, the same player twice, an unknown player or a
+            player who cast no votes.
+    """
+    agenda = _require_agenda(state, AgendaStep.COUNTED)
+    if first == second:
+        raise ValueError("Choose two different players ('first', 'second').")
+    for player_id in (first, second):
+        if player_id not in state.players:
+            raise ValueError(f"Unknown player: {player_id}")
+        vote = agenda.votes.get(player_id)
+        if vote is None or vote.votes < 1:
+            raise ValueError("Both players must have cast at least 1 vote.")
+    left = agenda.votes[first]
+    right = agenda.votes[second]
+    agenda.votes[first] = left.model_copy(update={"votes": right.votes})
+    agenda.votes[second] = right.model_copy(update={"votes": left.votes})
+    agenda.pending_outcome = None
+    return _close_count(state, registry)
+
+
 def replace_elected(state: GameState, player_id: str) -> GameState:
     """Confounding/Confusing Legal Text: wybranym graczem zostaje ``player_id`` (w kroku COUNTED).
 

@@ -32,6 +32,7 @@ from src.core import (
     unit_abilities,
     unit_ops,
     unit_states,
+    variants,
 )
 from src.core.battle_units import _FIGHTER, _combat, _units_map, _zone
 from src.core.battle_units import CombatUnit as CombatUnit
@@ -1626,13 +1627,16 @@ def _note_sustains(
 
     MUTATES ``state`` (the caller's clone).
     """
+    ground_hits = _pax_direct_hit_ground_forces()
     for base_type, used in used_by_type.items():
         # W walce kosmicznej walczą tylko statki; w naziemnej - tylko siła naziemna-statek
         # (Eidolon Maximum: Direct Hit działa też na niego, F_naaz_rokha eidolon-maximum 2.3).
+        # PAX Direct Hit says "ship or ground force", so any ground force that used SUSTAIN
+        # DAMAGE is recorded too (R67 §67.8 point 7, R53 53.5.c).
         if used > 0 and not units[base_type].shield and (
-            combat.kind == "space" or floating_structures.ground_moves_as_ship(
-                state, player_id, base_type
-            )
+            combat.kind == "space"
+            or floating_structures.ground_moves_as_ship(state, player_id, base_type)
+            or ground_hits
         ):
             where = units[base_type].zone or zone
             combat.sustained_ships = [
@@ -1649,6 +1653,24 @@ def _note_sustains(
                 ctx={"player": player_id, "base_type": base_type, "count": used,
                      "position": combat.position, "zone": units[base_type].zone or zone},
             )
+
+
+# PAX Direct Hit (R67 §67.8 point 7): the replacement text names a "ship or ground force".
+# The ground force's OWN use of SUSTAIN DAMAGE must then leave a trace for the card.
+
+
+def _pax_direct_hit_ground_forces() -> bool:
+    """Is a Direct Hit whose text also covers ground forces the version in play?"""
+    registry = rules_hooks.bound_registry()
+    if registry is None:
+        return False
+    black_spectrum = variants.BLACK_SPECTRUM
+    return (
+        variants.entry_active(registry, "action_cards:dh1", black_spectrum)
+        or variants.entry_active(registry, "action_cards:dh2", black_spectrum)
+        or variants.entry_active(registry, "action_cards:dh3", black_spectrum)
+        or variants.entry_active(registry, "action_cards:dh4", black_spectrum)
+    )
 
 
 def sustain_records(

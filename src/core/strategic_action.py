@@ -548,6 +548,43 @@ def begin_overrule_primary(
     )
 
 
+def begin_borrowed_primary(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    initiative: int,
+    *,
+    card_owner: str,
+    grid: HexGrid | None = None,
+) -> None:
+    """Enervate (PAX plot): perform ``card_owner``'s READY strategy card as a strategic action.
+
+    The playing player resolves the primary (steps via ``submit_primary_step`` as usual), the
+    borrowed card is exhausted, and then each OTHER player may resolve its secondary ability -
+    the normal ``STRATEGY_SECONDARY`` window of ``_finish_primary``. A card without steps
+    resolves immediately and opens the secondary at once.
+
+    Raises:
+        ValueError: The owner does not have that card or it is already exhausted.
+    """
+    owner = state.players.get(card_owner)
+    if (
+        owner is None
+        or initiative not in owner.strategy_cards
+        or initiative in owner.exhausted_strategy_cards
+    ):
+        raise ValueError("Choose a READY strategy card of the puppeted player.")
+    if player_id not in state.players or player_id == card_owner:
+        raise ValueError("The plot's controller performs the strategic action.")
+    exhaust.exhaust_strategy_card(state, card_owner, initiative)
+    spec = _spec(initiative)
+    ctx = CardContext(registry, grid)
+    if spec.primary_steps:
+        _begin_steps(state, ctx, player_id, initiative)
+    else:
+        _finish_primary(state, ctx, player_id, initiative, {})
+
+
 def begin_strategize_secondary(
     state: GameState,
     player_id: str,

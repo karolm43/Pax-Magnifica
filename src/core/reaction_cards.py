@@ -13,6 +13,8 @@ Trzy elementy:
 * **Adres karty** - domyślnie z tekstu okna karty (``game_events.classify_window``), relacja
   gracza ("you" / "another player") z tego samego tekstu. :func:`declare_reaction` pozwala
   nadpisać punkty, relację i dodać warunek (np. "w systemie jest Twój żeton").
+  Nadpisania są per WERSJA karty (``variant=``, R67 §67.8 point 7): karta podmieniona przez
+  zestaw treści nie widzi nadpisania oficjalnego i odwrotnie.
 * **Zagrywalność** (:func:`available`) - karta jest do zagrania, gdy istnieje otwarte okno o tym
   adresie, relacja gracza się zgadza i warunek karty jest spełniony. Efekt jest zwykłym
   ``register_effect("action_cards:<id>")``; dostaje w ``params["__window"]`` okno, na które
@@ -86,7 +88,10 @@ class ReactionSpec:
 
 
 _PROVIDERS: list[WindowProvider] = []
-_OVERRIDES: dict[str, ReactionSpec] = {}
+# Overrides are per VERSION of the card: ``(variant, card_id)``; ``variant=None`` is the official
+# card. A content set that replaced the card in place never sees the official override and the
+# official game never sees the variant one (R67 §67.8 point 7).
+_OVERRIDES: dict[tuple[str | None, str], ReactionSpec] = {}
 _loaded = False
 
 
@@ -101,6 +106,7 @@ def declare_reaction(
     points: Iterable[Point] | None = None,
     subject: str | None = None,
     condition: ReactionCondition | None = None,
+    variant: str | None = None,
 ) -> None:
     """Nadpisuje adres karty/kart reakcji (domyślnie liczony z tekstu okna karty).
 
@@ -109,11 +115,15 @@ def declare_reaction(
         points: Pary (zdarzenie, moment), w których karta jest zagrywalna.
         subject: ``SELF`` / ``OTHER`` / ``ANY`` - relacja gracza z ręki do ``ctx["player"]`` okna.
         condition: Dodatkowy warunek ``(state, registry, player_id, window) -> bool``.
+        variant: Wersja karty (``None`` = oficjalna). Nadpisanie wariantu działa tylko, gdy ten
+            moduł podmienił kartę; nadpisanie oficjalne nie działa pod tekstem wariantu
+            (R67 §67.8 point 7 - żadna logika oficjalna nie obsługuje karty PAX).
     """
     for card_id in card_ids:
-        previous = _OVERRIDES.get(card_id)
+        key = (variant, card_id)
+        previous = _OVERRIDES.get(key)
         base_points = tuple(points) if points is not None else (previous.points if previous else ())
-        _OVERRIDES[card_id] = ReactionSpec(
+        _OVERRIDES[key] = ReactionSpec(
             points=base_points,
             subject=subject or (previous.subject if previous else ""),
             condition=condition or (previous.condition if previous else None),
@@ -235,7 +245,7 @@ def spec_for(registry: StaticDataRegistry, card_id: str) -> ReactionSpec | None:
     timing = registry.catalog.timing_spec(ComponentRef(ComponentCategory.ACTION_CARD, card_id))
     if timing is None or timing.trigger is TriggerKind.ACTION:
         return None
-    override = _OVERRIDES.get(card_id)
+    override = _OVERRIDES.get((card_version(registry, card_id), card_id))
     ref = classify_window(card.window or "")
     points = override.points if override and override.points else ()
     if not points and ref is not None:
@@ -246,6 +256,16 @@ def spec_for(registry: StaticDataRegistry, card_id: str) -> ReactionSpec | None:
     return ReactionSpec(
         points=points, subject=subject, condition=override.condition if override else None
     )
+
+
+def card_version(registry: StaticDataRegistry, card_id: str) -> str | None:
+    """Version of the action card in play: ``None`` (official) or the replacing source (R67.8).
+
+    The override table is keyed by it, so an official window/condition never runs under a
+    replacement text and a variant one never runs in the official game.
+    """
+    source = getattr(registry, "variant_replaced", {}).get(f"action_cards:{card_id}")
+    return source if isinstance(source, str) else None
 
 
 def _subject_ok(spec: ReactionSpec, player_id: str, window: OpenWindow) -> bool:

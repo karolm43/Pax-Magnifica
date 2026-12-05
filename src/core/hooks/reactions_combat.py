@@ -43,6 +43,7 @@ from src.core import (
     triggers,
     unit_ops,
     unit_states,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.battle_units import damaged_with_sustain
@@ -63,6 +64,7 @@ from src.core.hooks.action_card_inputs import (
 from src.core.models import TechnologyDef
 from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.reaction_cards import (
+    OTHER,
     OpenWindow,
     card_effect_source,
     declare_reaction,
@@ -1168,17 +1170,20 @@ def _consume_sustain(combat: ActiveCombat, player_id: str, base_type: str) -> No
     combat.sustained_ships = updated
 
 
-def _register_direct_hit(card_id: str) -> None:
-    """Direct Hit: Destroy that ship.
+def _register_direct_hit(card_id: str, *, variant: str | None = None) -> None:
+    """Direct Hit: Destroy that ship (PAX: that ship or ground force).
 
     Niszczy statek (uszkodzony po Sustain Damage); mech nie jest statkiem (C_action_cards).
-    Pojemność jest sprawdzana po walce (39.6 C3).
+    Pojemność jest sprawdzana po walce (39.6 C3). The PAX version names a ground force too; the
+    record comes from ``battle._note_sustains`` (gated by the card's version in play).
     """
+    pax = variant is not None
+    target_word = "unit" if pax else "ship"
 
     def effect(
         state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
     ) -> None:
-        ship = _text(params, "ship", "Choose the ship that used SUSTAIN DAMAGE ('ship').")
+        ship = _text(params, "ship", f"Choose the {target_word} that used SUSTAIN DAMAGE ('ship').")
         base_type, token = ship.removesuffix(_GALVANIZED_SHIP), ship.endswith(_GALVANIZED_SHIP)
         if state.active_combat is None:
             _direct_hit_outside_combat(state, registry, player_id, params, base_type, token)
@@ -1186,7 +1191,7 @@ def _register_direct_hit(card_id: str) -> None:
         combat = _combat(state)
         target = _opponent(combat, player_id)
         if base_type not in _sustained_of(combat, state, target):
-            raise ValueError("That ship did not use SUSTAIN DAMAGE.")
+            raise ValueError(f"That {target_word} did not use SUSTAIN DAMAGE.")
         system = state.systems[combat.position]
         zone = _sustained_zone(combat, target, base_type)
         damaged_before = damage.damaged_count(system, zone, target, base_type)
@@ -1205,7 +1210,7 @@ def _register_direct_hit(card_id: str) -> None:
         if damaged_before == 0:  # the repaired ship leaves its "already sustained" record
             damage.forget_sustain_spent(state, combat.position, zone, target, base_type, 1)
 
-    register_effect(f"action_cards:{card_id}")(effect)
+    register_effect(f"action_cards:{card_id}", variant=variant)(effect)
 
     def inputs(state: GameState, registry: StaticDataRegistry, player_id: str) -> list[Input]:
         combat = state.active_combat
@@ -1219,9 +1224,9 @@ def _register_direct_hit(card_id: str) -> None:
             types = list(dict.fromkeys(_trace_types(state, target, player_id)))
             records = [e for e in state.sustain_trace if e["by"] == player_id]
         options = _hit_options(state, registry, target, types, records)
-        return [_choice("ship", "Ship that used SUSTAIN DAMAGE", options)]
+        return [_choice("ship", f"{target_word.title()} that used SUSTAIN DAMAGE", options)]
 
-    register_effect_inputs(f"action_cards:{card_id}")(inputs)
+    register_effect_inputs(f"action_cards:{card_id}", variant=variant)(inputs)
 
 
 def _direct_hit_outside_combat(
@@ -1274,7 +1279,17 @@ def _enforce_capacity_now(state: GameState, registry: StaticDataRegistry, positi
 
 for _card in DIRECT_HIT:
     _register_direct_hit(_card)
+    _register_direct_hit(_card, variant=variants.BLACK_SPECTRUM)
 declare_reaction(*DIRECT_HIT, condition=_direct_hit_condition)
+# PAX Direct Hit: "another player's ship or ground force" - the same condition (the record now
+# covers a ground force's own SUSTAIN DAMAGE, ``battle._note_sustains``).
+declare_reaction(
+    *DIRECT_HIT,
+    points=((GameEvent.UNIT_SUSTAIN_DAMAGE, Moment.AFTER),),
+    subject=OTHER,
+    condition=_direct_hit_condition,
+    variant=variants.BLACK_SPECTRUM,
+)
 
 
 # ------------------------------------------------------------------ Reflective Shielding

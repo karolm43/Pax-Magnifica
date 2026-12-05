@@ -27,6 +27,7 @@ from src.core import (
     strategic_action,
     strategy_phase,
     timing,
+    variants,
 )
 from src.core.game_state import GameState, SystemState
 from src.core.hooks.card_helpers import (
@@ -474,3 +475,52 @@ def strategize(
 
 for _strategize_id in _STRATEGIZE_CARDS:  # 4 kopie karty, ten sam efekt
     register_effect(f"action_cards:{_strategize_id}")(strategize)
+
+
+# --- PAX Overrule (R67 §67.8 point 7) ---------------------------------------------------------
+# Replacement text: "If you have at least 2 victory points more than every other player in the
+# game, perform the primary ability of ANY strategy card." The VP lead (R67 67.5, user decision
+# 2026-12-02) and "any" (exhausted or chosen too, user decision 2026-12-05) are the deltas; the
+# primary itself and "no secondary" are the official ``begin_overrule_primary``.
+
+_OVER_RULE_PAX = variants.BLACK_SPECTRUM
+_OVERRULE_PAX_VP_MARGIN = 2  # "at least 2 victory points more than every other player"
+
+
+def overrule_pax_vp_ok(state: GameState, player_id: str) -> bool:
+    """Has the player at least 2 VP more than EVERY other player?"""
+    player = state.players.get(player_id)
+    if player is None:
+        return False
+    return all(
+        other.player_id == player_id
+        or player.victory_points >= other.victory_points + _OVERRULE_PAX_VP_MARGIN
+        for other in state.players.values()
+    )
+
+
+def any_strategy_initiatives(registry: StaticDataRegistry) -> list[int]:
+    """Every strategy card in play - "any", including chosen or exhausted ones."""
+    return strategy_phase.available_initiatives(registry)
+
+
+@register_effect("action_cards:overrule", variant=_OVER_RULE_PAX)
+def overrule_pax(
+    state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+) -> None:
+    """PAX Overrule: with a 2-VP lead, perform the primary of any strategy card."""
+    initiative = params.get("initiative")
+    if (
+        isinstance(initiative, bool)
+        or not isinstance(initiative, int)
+        or initiative not in any_strategy_initiatives(registry)
+    ):
+        raise ValueError("Choose any strategy card in play ('initiative').")
+    if not overrule_pax_vp_ok(state, player_id):
+        raise ValueError(
+            f"You need at least {_OVERRULE_PAX_VP_MARGIN} victory points more than every "
+            "other player."
+        )
+    strategic_action.begin_overrule_primary(
+        state, registry, player_id, initiative, grid=board_graph.bound_grid()
+    )

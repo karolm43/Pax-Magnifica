@@ -28,6 +28,7 @@ from typing import Any
 from src.core import (
     active_effects,
     board_graph,
+    board_reinforcements,
     combat_bombardment,
     entropic_scar,
     invasion,
@@ -35,6 +36,7 @@ from src.core import (
     space_cannon,
     unit_abilities,
     unit_ops,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.components import ComponentCategory
@@ -620,6 +622,84 @@ def ghost_squad(
             state, system, planet, system, destination, player_id, base_type, count,
             UnitCause.MOVED,
         )
+
+
+# --- PAX Ghost Squad (R67 §67.8 point 7) ------------------------------------------------------
+# Replacement text: "Place 1 infantry on that planet. Then, move any number of ground forces ..."
+# The move clause is the official one; the place clause is new.
+
+_GHOST_PAX = variants.BLACK_SPECTRUM
+
+
+def _committed_mine(
+    state: GameState, player_id: str, window: OpenWindow | None
+) -> list[str]:
+    """Planets the player controls that the attacker just landed on (the card's "that planet")."""
+    if window is None:
+        return []
+    system = state.systems.get(str(window.ctx.get("position")))
+    mine = set(_controlled_in(system, player_id))
+    return [str(p) for p in window.ctx.get("planets", []) if str(p) in mine]
+
+
+def _ghost_pax_ready(
+    state: GameState, _registry: StaticDataRegistry, player_id: str, window: OpenWindow
+) -> bool:
+    """PAX Ghost Squad needs only the landed-on planet (the place clause works without a move)."""
+    return bool(_committed_mine(state, player_id, window))
+
+
+@register_effect_inputs("action_cards:ghost_squad", variant=_GHOST_PAX)
+def ghost_squad_pax_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[Input]:
+    """PAX adds "that planet" for the infantry; the official move form is unchanged."""
+    window = _window_or_none(state, registry, player_id, "ghost_squad")
+    landed = _committed_mine(state, player_id, window)
+    fields: list[Input] = []
+    if len(landed) > 1:
+        fields.append(_choice(
+            "infantry_planet",
+            "Planet you control that was landed on (place 1 infantry there)",
+            [_option(p, _planet_label(state, registry, p)) for p in landed],
+        ))
+    if window is not None:
+        system = state.systems.get(str(window.ctx.get("position")))
+        if len(_controlled_in(system, player_id)) >= 2:
+            fields.extend(ghost_squad_inputs(state, registry, player_id))
+    return fields
+
+
+@register_effect("action_cards:ghost_squad", variant=_GHOST_PAX)
+def ghost_squad_pax(
+    state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+) -> None:
+    """PAX Ghost Squad: Place 1 infantry on that planet. Then move ground forces (official)."""
+    window = _window_or_none(state, registry, player_id, "ghost_squad")
+    landed = _committed_mine(state, player_id, window)
+    planet = params.get("infantry_planet")
+    if planet is None and len(landed) == 1:
+        planet = landed[0]
+    if not isinstance(planet, str) or planet not in landed:
+        raise ValueError('Choose the planet you control that was landed on ("infantry_planet").')
+    system = state.systems[str(window.ctx["position"])] if window is not None else None
+    if system is None:
+        raise ValueError("No invasion is in progress.")
+    count = _number("ghost_squad", r"Place\s+(\d+)\s+infantry")
+    for _ in range(count):
+        if board_reinforcements.needs_board_source(state, player_id, "infantry"):
+            break  # no infantry left in the reinforcements: nothing more to place
+        board_reinforcements.place_unit(state, system, planet, player_id, "infantry")
+    ghost_squad(state, registry, player_id, params)
+
+
+declare_reaction(
+    "ghost_squad",
+    points=_COMMITTED,
+    subject=OTHER,
+    condition=_ghost_pax_ready,
+    variant=_GHOST_PAX,
+)
 
 
 @register_effect_inputs("action_cards:parley")

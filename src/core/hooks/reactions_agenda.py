@@ -39,9 +39,11 @@ from src.core import (
     objectives,
     promissory_notes,
     research_offer,
+    rules_hooks,
     strategy_phase,
     technology,
     triggers,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.components import ComponentCategory
@@ -64,6 +66,7 @@ from src.core.hooks.action_card_inputs import (
 )
 from src.core.hooks.card_helpers import controlled, controlled_cards, system_of_planet
 from src.core.reaction_cards import (
+    ANY,
     OpenWindow,
     card_effect_source,
     declare_reaction,
@@ -71,7 +74,7 @@ from src.core.reaction_cards import (
 )
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import on_event, register_effect, register_effect_inputs
-from src.core.strategy_cards.common import structure_problem
+from src.core.strategy_cards.common import place_structure, placeable_structures, structure_problem
 from src.core.unit_catalog import is_space_unit
 
 # --- Stałe z tekstów kart (assets/data/action_cards) --------------------------------------
@@ -559,6 +562,9 @@ _RIDERS: dict[str, _Rider] = {
     "war_rider": _Rider(_war_inputs, _war_validate, _war_reward),
 }
 
+# Rider rewards of a replacement version are registered per version through
+# ``agenda_riders.register(..., variant=...)`` (R67 §67.8 point 7).
+
 
 def _effect_key(card_id: str) -> str:
     return f"action_cards:{card_id}"
@@ -595,7 +601,7 @@ def _log_rider(state: GameState, note: dict[str, Any]) -> None:
         state.agenda.history[-1].setdefault("riders", []).append(note)
 
 
-def _register_rider(card_id: str, rider: _Rider) -> None:
+def _register_rider(card_id: str, rider: _Rider, *, variant: str | None = None) -> None:
     key = _effect_key(card_id)
 
     def inputs(state: GameState, registry: StaticDataRegistry, player_id: str) -> list[Input]:
@@ -638,11 +644,12 @@ def _register_rider(card_id: str, rider: _Rider) -> None:
                 note["skipped"] = str(exc)
         _log_rider(state, note)
 
-    register_effect(key)(effect)
-    register_effect_inputs(key)(inputs)
+    register_effect(key, variant=variant)(effect)
+    register_effect_inputs(key, variant=variant)(inputs)
     # R_agenda_phase notes/8-9: riders settle after the agenda effect in speaker order, and a
-    # player with several successful riders picks their order (``core.agenda_riders``).
-    agenda_riders.register(key, card_id, settle)
+    # player with several successful riders picks their order (``core.agenda_riders``). The
+    # settlement is registered per version (the same effect key, R67 §67.8 point 7).
+    agenda_riders.register(key, card_id, settle, variant=variant)
 
 
 for _card_id, _rider in _RIDERS.items():
@@ -1031,3 +1038,285 @@ def ancient_burial_sites(
         if "cultural" in exploration.planet_traits(registry, planet, state)
     ]
     exhaust.exhaust_planets(state, target, cultural)
+
+
+# =========================================================================================
+# PAX versions of the agenda-phase action cards (R67 §67.8 point 7, R53 53.5.e)
+# =========================================================================================
+_PAX = variants.BLACK_SPECTRUM
+# "After the votes cast on an agenda are tallied" / "when an agenda outcome would be resolved":
+# the COUNTED pause (agenda_phase.PAUSE_BEFORE_RESOLUTION_ALWAYS), the same window Deadly Plot uses.
+_COUNTED = ((GameEvent.AGENDA_OUTCOME_RESOLVED, Moment.DURING),)
+# PAX Bribery: "For each trade good spent, add 2 additional votes to your total".
+_PAX_BRIBERY_VOTES_PER_TG = 2
+
+
+def _counted_outcome(state: GameState) -> str | None:
+    agenda = state.agenda
+    if agenda is None or agenda.step is not AgendaStep.COUNTED:
+        return None
+    return agenda.pending_outcome
+
+
+# --- Bribery ----------------------------------------------------------------------------------
+
+
+def _bribery_pax_ok(
+    state: GameState, _r: StaticDataRegistry, player_id: str, window: OpenWindow
+) -> bool:
+    """Votes are tallied and the player can still change the total with trade goods.
+
+    The official ruling that only a player who cast votes may add votes stands (the card adds
+    to "your total"); Representative Government still forbids additional votes.
+    """
+    if _counted_outcome(state) is None or window.ctx.get("outcome") is None:
+        return False
+    agenda = state.agenda
+    assert agenda is not None
+    vote = agenda.votes.get(player_id)
+    return (
+        vote is not None
+        and vote.votes >= 1
+        and not _outcome_changed(state)
+        and not _no_additional_votes(state, player_id)
+        and economy.spendable_trade_goods(state, player_id) >= 1
+    )
+
+
+@register_effect_inputs("action_cards:bribery", variant=_PAX)
+def bribery_pax_inputs(
+    state: GameState, _registry: StaticDataRegistry, player_id: str
+) -> list[Input]:
+    spendable = economy.spendable_trade_goods(state, player_id)
+    return [
+        _number(
+            "trade_goods",
+            f"Trade goods to spend ({_PAX_BRIBERY_VOTES_PER_TG} additional votes each)",
+            1,
+            spendable,
+            auto=spendable,
+        )
+    ]
+
+
+@register_effect("action_cards:bribery", variant=_PAX)
+def bribery_pax(
+    state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+) -> None:
+    """PAX Bribery: Spend any number of trade goods; +2 votes per trade good to your total."""
+    amount = params.get("trade_goods")
+    if not isinstance(amount, int) or isinstance(amount, bool) or amount < 1:
+        raise ValueError("Enter how many trade goods to spend ('trade_goods').")
+    agenda = _agenda_or_fail(state)
+    if agenda.step is not AgendaStep.COUNTED:
+        raise ValueError("Play Bribery after the votes are tallied.")
+    if _no_additional_votes(state, player_id):
+        raise ValueError("Representative Government: players cannot cast additional votes.")
+    if player_id not in agenda.votes:
+        raise ValueError("You must have cast votes on this agenda to play Bribery.")
+    economy.spend_as_trade_goods(state, player_id, amount)
+    agenda_phase.add_votes(
+        state, registry, player_id, amount * _PAX_BRIBERY_VOTES_PER_TG
+    )
+
+
+declare_reaction(
+    "bribery",
+    points=_COUNTED,
+    subject=ANY,
+    condition=_bribery_pax_ok,
+    variant=_PAX,
+)
+
+
+# --- Confusing Legal Text ---------------------------------------------------------------------
+# PAX: "You may choose to be treated as either the dissenter or the proponent, if able. The
+# previous dissenter or proponent is treated as having the most votes after you. If you are the
+# elected player, you may also choose 1 player to become the elected player instead."
+# Only the elected-player clause has an engine consumer (core.agenda_phase.replace_elected):
+# proponent/dissenter are defined in R67 D7 but no mechanic reads them yet (Absol agendas land
+# in T-0122..T-0126), so the card is declared PARTIAL.
+
+
+def _confusing_pax_ok(
+    state: GameState, _r: StaticDataRegistry, player_id: str, window: OpenWindow
+) -> bool:
+    return _counted_outcome(state) is not None and agenda_phase.elected_player(state) == player_id
+
+
+@register_effect_inputs("action_cards:confusing", variant=_PAX)
+def confusing_pax_inputs(
+    state: GameState, registry: StaticDataRegistry, _player_id: str
+) -> list[Input]:
+    return [
+        _choice(
+            "player",
+            "Player elected instead",
+            _player_options(state, registry, list(state.players)),
+        )
+    ]
+
+
+@register_effect("action_cards:confusing", variant=_PAX)
+def confusing_pax(
+    state: GameState, _registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+) -> None:
+    """PAX Confusing Legal Text: if you are the elected player, choose 1 player instead."""
+    target = params.get("player")
+    if not isinstance(target, str) or target not in state.players:
+        raise ValueError("Choose a player ('player').")
+    if _counted_outcome(state) is None or agenda_phase.elected_player(state) != player_id:
+        raise ValueError("You must be the player about to be elected.")
+    agenda_phase.replace_elected(state, target)
+    active_effects.add_effect(state, OUTCOME_CHANGED, Duration.AGENDA, owner=player_id)
+
+
+declare_reaction(
+    "confusing",
+    points=_COUNTED,
+    subject=ANY,
+    condition=_confusing_pax_ok,
+    variant=_PAX,
+)
+rules_hooks.declare_partial(
+    "action_cards:confusing",
+    "proponent/dissenter reading (R67 D7) has no consumer in core yet (Absol agendas, T-0122+)",
+)
+
+
+# --- Hack Election ----------------------------------------------------------------------------
+
+
+def _other_voters(state: GameState, player_id: str) -> list[str]:
+    agenda = state.agenda
+    if agenda is None:
+        return []
+    return [
+        pid
+        for pid in state.players
+        if pid != player_id and pid in agenda.votes and agenda.votes[pid].votes >= 1
+    ]
+
+
+def _hack_pax_ok(
+    state: GameState, _r: StaticDataRegistry, player_id: str, _w: OpenWindow
+) -> bool:
+    return (
+        _counted_outcome(state) is not None
+        and not _outcome_changed(state)
+        and len(_other_voters(state, player_id)) >= 2
+    )
+
+
+@register_effect_inputs("action_cards:hack", variant=_PAX)
+def hack_pax_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[Input]:
+    voters = _other_voters(state, player_id)
+    options = _player_options(state, registry, voters)
+    agenda = state.agenda
+    labelled = [
+        _option(
+            option["value"],
+            f"{option['label']} - {agenda.votes[str(option['value'])].votes} votes"
+            if agenda is not None else str(option["label"]),
+        )
+        for option in options
+    ]
+    return [
+        _choice("first", "First player (votes switched with the second)", labelled),
+        _choice("second", "Second player", labelled),
+    ]
+
+
+@register_effect("action_cards:hack", variant=_PAX)
+def hack_pax(
+    state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+) -> None:
+    """PAX Hack Election: switch the number of votes cast between 2 other voters."""
+    voters = _other_voters(state, player_id)
+    first = params.get("first")
+    second = params.get("second")
+    if not isinstance(first, str) or not isinstance(second, str):
+        raise ValueError("Choose two players ('first', 'second').")
+    if first not in voters or second not in voters:
+        raise ValueError("Both players must have cast at least 1 vote on this agenda.")
+    agenda_phase.swap_votes(state, registry, first, second)
+    active_effects.add_effect(state, OUTCOME_CHANGED, Duration.AGENDA, owner=player_id)
+
+
+declare_reaction(
+    "hack",
+    points=_COUNTED,
+    subject=ANY,
+    condition=_hack_pax_ok,
+    variant=_PAX,
+)
+
+
+# --- Construction Rider -----------------------------------------------------------------------
+
+
+def _const_pax_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[Input]:
+    """Any structure from the reinforcements the official placement rules allow (user decision)."""
+    options: list[dict[str, Any]] = []
+    for planet, structures in sorted(placeable_structures(state, player_id).items()):
+        for structure in structures:
+            options.append(
+                _option(
+                    {"planet": planet, "structure": structure},
+                    f"{_planet_label(state, registry, planet)} · "
+                    f"{'space dock' if structure == targets.SPACE_DOCK else structure.upper()}",
+                    f"{planet}:{structure}",
+                )
+            )
+    return [
+        _choice(
+            "structure_planet",
+            "Planet you control and the structure to place there",
+            options,
+            merge=True,
+        )
+    ]
+
+
+def _const_pax_data(
+    state: GameState, player_id: str, params: Mapping[str, Any]
+) -> dict[str, Any]:
+    planet = params.get("planet")
+    structure = params.get("structure")
+    if not isinstance(planet, str) or not isinstance(structure, str):
+        raise ValueError("Choose a planet you control and a structure ('structure_planet').")
+    allowed = placeable_structures(state, player_id).get(planet, [])
+    if structure not in allowed:
+        raise ValueError(f"You cannot place a {structure} on {planet} right now.")
+    return {"planet": planet, "structure": structure}
+
+
+def _const_pax_validate(
+    state: GameState, _r: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+) -> dict[str, Any]:
+    return _const_pax_data(state, player_id, params)
+
+
+def _const_pax_reward(
+    state: GameState, _r: StaticDataRegistry, player_id: str, data: Mapping[str, Any],
+    _o: str,
+) -> None:
+    planet = str(data.get("planet"))
+    structure = str(data.get("structure"))
+    if planet not in controlled(state, player_id):
+        raise ValueError(f"{player_id} no longer controls {planet}.")
+    problem = structure_problem(state, player_id, planet, structure)
+    if problem is not None:
+        raise ValueError(problem)
+    place_structure(state, player_id, planet, structure)
+
+
+_register_rider(
+    "const_rider",
+    _Rider(_const_pax_inputs, _const_pax_validate, _const_pax_reward),
+    variant=_PAX,
+)
