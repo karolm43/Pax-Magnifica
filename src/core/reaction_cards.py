@@ -262,10 +262,12 @@ def card_version(registry: StaticDataRegistry, card_id: str) -> str | None:
     """Version of the action card in play: ``None`` (official) or the replacing source (R67.8).
 
     The override table is keyed by it, so an official window/condition never runs under a
-    replacement text and a variant one never runs in the official game.
+    replacement text and a variant one never runs in the official game. The lookup is the same
+    one ``variants.entry_active`` uses (``variants.replaced_by``).
     """
-    source = getattr(registry, "variant_replaced", {}).get(f"action_cards:{card_id}")
-    return source if isinstance(source, str) else None
+    from src.core import variants
+
+    return variants.replaced_by(registry, f"action_cards:{card_id}")
 
 
 def _subject_ok(spec: ReactionSpec, player_id: str, window: OpenWindow) -> bool:

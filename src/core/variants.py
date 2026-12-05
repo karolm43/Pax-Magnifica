@@ -669,6 +669,15 @@ def rule_value[T](registry: StaticDataRegistry, key: str, default: T) -> T:
 # below, so there is ONE definition of "the version in play" (R67 §67.8 point 7).
 
 
+def replaced_by(registry: StaticDataRegistry, component_key: str) -> str | None:
+    """Source of the module whose erratum replaced ``component_key`` in this game, or ``None``.
+
+    The ONE lookup for "which version of the component is in play" with an explicit registry
+    (``rules_hooks.replaced_by`` is the same question for the bound registry; R67 §67.8 point 7).
+    """
+    return registry.variant_replaced.get(component_key)
+
+
 def official_active(registry: StaticDataRegistry, component_key: str) -> bool:
     """Is the OFFICIAL version of ``component_key`` (``"<category>:<id>"``) in play?
 

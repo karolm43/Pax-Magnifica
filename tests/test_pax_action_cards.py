@@ -717,6 +717,9 @@ def _enervate_case() -> PaxCardCase:
         setup=_enervate_setup,
         act=_enervate_act,
         label="plot:reveal",
+        # A plot with several control tokens resolves one borrowed strategic action (the rest of
+        # the card is coded; the clause is declared partial).
+        partial=True,
         expect_official=lambda run: _check(
             _enervate_tokens(run) == 8, "official Enervate has no reveal clause"
         ),
@@ -974,3 +977,194 @@ def test_pax_hack_election_swaps_votes(pax_registry: StaticDataRegistry) -> None
     assert agenda is not None
     assert agenda.votes["p2"].votes == 1 and agenda.votes["p3"].votes == 5
     assert agenda.pending_outcome == "p3"
+
+
+# ============================================================== review fixes (T-0115)
+
+
+def _tactical_adjacent_state(seed: int) -> GameState:
+    """The ready planet in 000; the only BOMBARDMENT unit sits in the adjacent system 101."""
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        seating_order=["p1", "p2"],
+        players=_players("p1", "p2"),
+        systems={
+            "000": SystemState(
+                position="000", system_id="18",
+                planet_owners={"pl": "p2"}, planet_units={"pl": {"p2": {"infantry": 1}}},
+            ),
+            "101": SystemState(
+                position="101", system_id="20", space_units={"p1": {"dreadnought": 1}},
+            ),
+        },
+        rng_seed=seed,
+    )
+    state.players["p1"].private.action_cards = ["tactical"]
+    return state
+
+
+def test_tactical_bombardment_rolls_units_in_an_adjacent_system(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Finding 1: a ready planet next to your BOMBARDMENT unit is a legal target and it fires."""
+    state = _tactical_adjacent_state(_tactical_hit_seed())
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        rows = action_cards.playability(state, pax_registry, "p1")
+        row = next(r for r in rows if r["card_id"] == "tactical")
+        assert row["playable"], "the target system has BOMBARDMENT units next to it"
+        new, implemented = action_cards.play_action_card(
+            state, pax_registry, "p1", "tactical", {"position": "000"}
+        )
+        assert implemented
+        assert new.table_roll is not None
+        assert new.table_roll["kind"] == "tactical_bombardment"
+        assert len(new.table_roll["dice"]) == 1  # the dreadnought in 101 fired
+        offers = [o for o in new.pending_offers if o.player_id == "p2"]
+        assert offers, "the hit is assigned by the planet's owner"
+        done = triggers.accept_offer(new, "p2", offers[0].id, {"planets": ["pl"]})
+    finally:
+        rules_hooks.bind_registry(None)
+    assert "pl" in done.players["p2"].exhausted_planets
+
+
+def _tactical_hit_seed() -> int:
+    import random
+
+    for seed in range(1, 400):
+        if random.Random(f"{seed}:0").randint(1, 10) >= 5:
+            return seed
+    raise AssertionError("no seed gives a bombardment hit")
+
+
+def test_pax_bribery_allows_zero_trade_goods(pax_registry: StaticDataRegistry) -> None:
+    """C_action_cards 27: spending zero trade goods is a legal play (finding 7)."""
+    state = _bribery_setup(_tactical_state(1), pax_registry)
+    assert state.agenda is not None
+    before = agenda_phase.totals(state.agenda).get("for", 0)
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        rows = action_cards.playability(state, pax_registry, "p2")
+        row = next(r for r in rows if r["card_id"] == "bribery")
+        assert row["playable"]
+        new, implemented = action_cards.play_action_card(
+            state, pax_registry, "p2", "bribery", {"trade_goods": 0}
+        )
+    finally:
+        rules_hooks.bind_registry(None)
+    assert implemented
+    agenda = new.agenda
+    assert agenda is not None
+    assert agenda_phase.totals(agenda).get("for", 0) == before
+    assert new.players["p2"].trade_goods == 3
+
+
+def _fire_reveal(state: GameState, puppet: str = "p2") -> GameState:
+    """The Blade's Orchestra reveals the placed plot (the Obsidian's flow)."""
+    triggers.fire(
+        state, GameEvent.FACTION_IN_PLAY, Moment.AFTER, subject="p1",
+        ctx={"player": "p1", "faction": fm.OBSIDIAN, "previous": fm.FACTION, "position": "96a"},
+    )
+    return state
+
+
+def test_assail_lets_the_puppeted_player_choose_the_ships(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Finding 5: the puppeted player picks WHICH ships (systems/state), not map order."""
+    from src.core.hooks import firmament_pax
+
+    state = _plot_state(_tactical_state(1), fm.ASSAIL)
+    state.systems["000"] = SystemState(
+        position="000", system_id="18", space_units={"p2": {"cruiser": 2}},
+    )
+    state.systems["101"] = SystemState(
+        position="101", system_id="20", space_units={"p2": {"cruiser": 1}},
+    )
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        state = _fire_reveal(state)
+        type_offers = [o for o in state.pending_offers if o.player_id == "p1"]
+        assert type_offers
+        state = triggers.accept_offer(
+            state, "p1", type_offers[0].id, {"ship_type": "cruiser"}
+        )
+        pick = [o for o in state.pending_offers if o.player_id == "p2"]
+        assert pick and pick[0].mandatory, "the puppeted player chooses the ships"
+        form = firmament_pax._assail_pick_inputs(  # noqa: SLF001
+            state, pax_registry, "p2", {"player": "p1", "puppet": "p2"}
+        )
+        options = [option["value"] for option in form[0]["options"]]
+        assert len(options) == 3
+        # The puppet keeps the ship in 101 and destroys both cruisers in 000.
+        state = triggers.accept_offer(
+            state, "p2", pick[0].id, {"ships": [v for v in options if v.startswith("000|")]},
+        )
+    finally:
+        rules_hooks.bind_registry(None)
+    assert state.systems["101"].space_units["p2"]["cruiser"] == 1
+    assert "cruiser" not in state.systems["000"].space_units.get("p2", {})
+
+
+def test_extract_names_a_technology_the_obsidian_already_owns(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Finding 12: the technology may be named anyway; only the gain is "if able"."""
+    from src.core.hooks import firmament_pax
+
+    state = _plot_state(_tactical_state(1), fm.EXTRACT)
+    state.players["p2"].technologies = ["gd"]
+    state.players["p1"].technologies = ["gd"]
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        state = _fire_reveal(state)
+        offers = [o for o in state.pending_offers if o.player_id == "p1"]
+        assert offers
+        form = firmament_pax._extract_inputs(  # noqa: SLF001
+            state, pax_registry, "p1", {"puppet": "p2"}
+        )
+        options = [option["value"] for option in form[0]["options"]]
+        assert "gd" in options, "an owned technology can be named"
+        state = triggers.accept_offer(state, "p1", offers[0].id, {"technology": "gd"})
+    finally:
+        rules_hooks.bind_registry(None)
+    assert "gd" not in state.players["p2"].technologies  # returned to the puppet's deck
+    assert state.players["p1"].technologies.count("gd") == 1  # no second copy
+
+
+def test_pax_construction_rider_takes_a_structure_from_the_board(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Finding 3: an empty structure pool falls back to a unit on the board (official rider)."""
+    from src.core.hooks import reactions_agenda
+
+    state = _rider_setup(_tactical_state(1), pax_registry)
+    target = _rider_planet(state)
+    system = state.systems["101"]
+    # The space-dock pool is empty (3 docks = the plastic cap) on three other planets.
+    for planet in ("dock1", "dock2", "dock3"):
+        system.planet_owners[planet] = "p1"
+        system.planet_units[planet] = {"p1": {"spacedock": 1}}
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        fields = reactions_agenda._const_pax_inputs(  # noqa: SLF001
+            state, pax_registry, "p1"
+        )
+        by_key = {field["key"]: field for field in fields}
+        structures = {
+            option["value"]["structure"] for option in by_key["structure_planet"]["options"]
+        }
+        assert structures <= {"pds", "spacedock"}, "the Ul sentinel is not a structure"
+        assert "source_spacedock" in by_key
+        data = reactions_agenda._const_pax_data(  # noqa: SLF001
+            state, "p1",
+            {"planet": target, "structure": "spacedock", "source_spacedock": "dock1"},
+        )
+        reactions_agenda._const_pax_reward(  # noqa: SLF001
+            state, pax_registry, "p1", data, "for"
+        )
+    finally:
+        rules_hooks.bind_registry(None)
+    assert system.planet_units[target]["p1"].get("spacedock") == 1
+    assert "spacedock" not in system.planet_units["dock1"].get("p1", {})

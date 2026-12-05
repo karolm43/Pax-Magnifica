@@ -74,7 +74,14 @@ from src.core.reaction_cards import (
 )
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import on_event, register_effect, register_effect_inputs
-from src.core.strategy_cards.common import place_structure, placeable_structures, structure_problem
+from src.core.strategy_cards.common import (
+    STRUCTURE_LIMIT_PER_PLANET,
+    board_structure_sources,
+    needs_board_source,
+    place_structure,
+    placeable_structures,
+    structure_problem,
+)
 from src.core.unit_catalog import is_space_unit
 
 # --- Stałe z tekstów kart (assets/data/action_cards) --------------------------------------
@@ -1049,6 +1056,8 @@ _PAX = variants.BLACK_SPECTRUM
 _COUNTED = ((GameEvent.AGENDA_OUTCOME_RESOLVED, Moment.DURING),)
 # PAX Bribery: "For each trade good spent, add 2 additional votes to your total".
 _PAX_BRIBERY_VOTES_PER_TG = 2
+# PAX Construction Rider: "place 1 structure"; the Ul PDS ``mech_instead`` sentinel is not one.
+_PAX_STRUCTURES: tuple[str, ...] = tuple(STRUCTURE_LIMIT_PER_PLANET)
 
 
 def _counted_outcome(state: GameState) -> str | None:
@@ -1067,7 +1076,8 @@ def _bribery_pax_ok(
     """Votes are tallied and the player can still change the total with trade goods.
 
     The official ruling that only a player who cast votes may add votes stands (the card adds
-    to "your total"); Representative Government still forbids additional votes.
+    to "your total"); Representative Government still forbids additional votes; zero trade
+    goods is a legal play (C_action_cards 27).
     """
     if _counted_outcome(state) is None or window.ctx.get("outcome") is None:
         return False
@@ -1079,7 +1089,6 @@ def _bribery_pax_ok(
         and vote.votes >= 1
         and not _outcome_changed(state)
         and not _no_additional_votes(state, player_id)
-        and economy.spendable_trade_goods(state, player_id) >= 1
     )
 
 
@@ -1092,7 +1101,7 @@ def bribery_pax_inputs(
         _number(
             "trade_goods",
             f"Trade goods to spend ({_PAX_BRIBERY_VOTES_PER_TG} additional votes each)",
-            1,
+            0,
             spendable,
             auto=spendable,
         )
@@ -1105,7 +1114,7 @@ def bribery_pax(
 ) -> None:
     """PAX Bribery: Spend any number of trade goods; +2 votes per trade good to your total."""
     amount = params.get("trade_goods")
-    if not isinstance(amount, int) or isinstance(amount, bool) or amount < 1:
+    if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:
         raise ValueError("Enter how many trade goods to spend ('trade_goods').")
     agenda = _agenda_or_fail(state)
     if agenda.step is not AgendaStep.COUNTED:
@@ -1181,6 +1190,7 @@ declare_reaction(
 rules_hooks.declare_partial(
     "action_cards:confusing",
     "proponent/dissenter reading (R67 D7) has no consumer in core yet (Absol agendas, T-0122+)",
+    variant=_PAX,
 )
 
 
@@ -1257,13 +1267,21 @@ declare_reaction(
 # --- Construction Rider -----------------------------------------------------------------------
 
 
-def _const_pax_inputs(
+def _pax_structure_options(
     state: GameState, registry: StaticDataRegistry, player_id: str
-) -> list[Input]:
-    """Any structure from the reinforcements the official placement rules allow (user decision)."""
+) -> list[dict[str, Any]]:
+    """Every placeable structure on a planet the player controls (external limits included).
+
+    ``MECH_INSTEAD`` is a sentinel for the Ul PDS ability, not a structure of its own: the card
+    says "place 1 structure", and a sentinel can never be placed (finding 11).
+    """
     options: list[dict[str, Any]] = []
-    for planet, structures in sorted(placeable_structures(state, player_id).items()):
+    for planet, structures in sorted(
+        placeable_structures(state, player_id, allow_board=True).items()
+    ):
         for structure in structures:
+            if structure not in _PAX_STRUCTURES:
+                continue
             options.append(
                 _option(
                     {"planet": planet, "structure": structure},
@@ -1272,14 +1290,53 @@ def _const_pax_inputs(
                     f"{planet}:{structure}",
                 )
             )
+    return options
+
+
+def _pax_structure_source_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str, structure: str
+) -> list[Input]:
+    """Official rider fallback: with an empty reinforcement pool the structure comes from the
+    board (C_action_cards 63); the form offers the legal source planets or "Do not place"."""
+    if not needs_board_source(state, player_id, structure):
+        return []
+    planets = sorted({
+        source
+        for planet in controlled(state, player_id)
+        for source in board_structure_sources(state, player_id, structure, planet)
+    })
+    if not planets:
+        return []
+    name = "space dock" if structure == targets.SPACE_DOCK else structure.upper()
     return [
+        _choice(
+            f"source_{structure}",
+            f"No {name} in your reinforcements - take one from the board?",
+            [
+                _option(_NO_SOURCE, f"Do not place a {name}"),
+                *[_option(p, _planet_label(state, registry, p)) for p in planets],
+            ],
+        )
+    ]
+
+
+def _const_pax_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[Input]:
+    """Any structure from the reinforcements the official placement rules allow (user decision)."""
+    fields: list[Input] = [
         _choice(
             "structure_planet",
             "Planet you control and the structure to place there",
-            options,
+            _pax_structure_options(state, registry, player_id),
             merge=True,
         )
     ]
+    for structure in _PAX_STRUCTURES:
+        fields.extend(
+            _pax_structure_source_inputs(state, registry, player_id, structure)
+        )
+    return fields
 
 
 def _const_pax_data(
@@ -1289,10 +1346,21 @@ def _const_pax_data(
     structure = params.get("structure")
     if not isinstance(planet, str) or not isinstance(structure, str):
         raise ValueError("Choose a planet you control and a structure ('structure_planet').")
-    allowed = placeable_structures(state, player_id).get(planet, [])
+    if structure not in _PAX_STRUCTURES:
+        raise ValueError("Choose 1 structure (PDS or space dock).")
+    allowed = placeable_structures(state, player_id, allow_board=True).get(planet, [])
     if structure not in allowed:
         raise ValueError(f"You cannot place a {structure} on {planet} right now.")
-    return {"planet": planet, "structure": structure}
+    source = params.get(f"source_{structure}")
+    if source in (None, "", _NO_SOURCE):
+        return {"planet": planet, "structure": structure}
+    if not isinstance(source, str) or source not in board_structure_sources(
+        state, player_id, structure, planet
+    ):
+        raise ValueError(
+            f"Choose your {structure} on the board in a system without your command token."
+        )
+    return {"planet": planet, "structure": structure, "source": source}
 
 
 def _const_pax_validate(
@@ -1307,11 +1375,20 @@ def _const_pax_reward(
 ) -> None:
     planet = str(data.get("planet"))
     structure = str(data.get("structure"))
+    source = data.get("source")
     if planet not in controlled(state, player_id):
         raise ValueError(f"{player_id} no longer controls {planet}.")
-    problem = structure_problem(state, player_id, planet, structure)
+    from_board = bool(source)
+    problem = structure_problem(
+        state, player_id, planet, structure, allow_board=from_board
+    )
     if problem is not None:
         raise ValueError(problem)
+    if needs_board_source(state, player_id, structure):
+        if not from_board:
+            return  # "Do not place": the reinforcements are empty, like the official rider
+        place_structure(state, player_id, planet, structure, source=str(source))
+        return
     place_structure(state, player_id, planet, structure)
 
 

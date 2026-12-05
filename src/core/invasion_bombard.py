@@ -120,6 +120,43 @@ def bombard_modifier(state: GameState, planet: str) -> int:
     ) + rules_hooks.roll_vs(state, inv.attacker, owner, "bombardment")  # Assail (62.30)
 
 
+def bombardment_units(
+    state: GameState, registry: StaticDataRegistry, player_id: str, position: str
+) -> list[BombardGroup]:
+    """Units of ``player_id`` with BOMBARDMENT in ONE system, from data (RULES.md 62).
+
+    Space ships in the system and ground forces that bombard as ships (``ground_bombarders``,
+    Annihilator). The ability, the hit value and the dice come from the unit variant, never a
+    list in code. No Blitz grant and no target checks - ``bombard_groups`` adds those, and PAX
+    Tactical Bombardment (T-0115) reads this function for its roll.
+    """
+    system = state.systems.get(position)
+    if system is None:
+        return []
+    groups: list[BombardGroup] = []
+    units = dict(system.space_units.get(player_id, {}))
+    ground = ground_bombarders(state, player_id, position)
+    units.update(ground)  # przestrzeń + planety systemu (``ground_bombarders`` liczy obie)
+    for bt, count in sorted(units.items()):
+        if count <= 0 or not (is_space_unit(bt) or bt in ground):
+            continue
+        unit = unit_variant(state, registry, player_id, bt)
+        if unit is None or not unit.bombard_hits_on or unit.bombard_hits_on <= 0:
+            continue
+        groups.append(
+            BombardGroup(
+                base_type=bt,
+                unit_id=unit.id,
+                name=unit.name,
+                count=count,
+                hits_on=unit.bombard_hits_on,
+                dice_per_unit=unit.bombard_die_count or 1,
+                galvanized=galvanize.of_type(system, player_id, bt),
+            )
+        )
+    return groups
+
+
 def bombard_groups(state: GameState, registry: StaticDataRegistry) -> list[BombardGroup]:
     """Statki atakującego z Bombardment w aktywnym systemie (puste, gdy brak celu)."""
     invasion = _inv(state)
@@ -130,39 +167,30 @@ def bombard_groups(state: GameState, registry: StaticDataRegistry) -> list[Bomba
         # Entropic Scar: BOMBARDMENT ani przez, ani w jednostki w bliźnie (RULES.md 1.5);
         # Quietus: the attacker's units lost it (62.28).
         return []
-    groups: list[BombardGroup] = []
+    groups = bombardment_units(state, registry, invasion.attacker, invasion.position)
     granted = granted_bombard_hits_on(state)
+    if granted is None:
+        return groups
+    # Blitz: non-fighter ships without BOMBARDMENT gain it (1 die) until the end of the invasion.
+    have = {group.base_type for group in groups}
     units = dict(system.space_units.get(invasion.attacker, {}))
-    ground = ground_bombarders(state, invasion.attacker, invasion.position)
-    units.update(ground)  # przestrzeń + planety systemu (``ground_bombarders`` liczy obie)
+    units.update(ground_bombarders(state, invasion.attacker, invasion.position))
     for bt, count in sorted(units.items()):
-        if count <= 0 or not (is_space_unit(bt) or bt in ground):
+        if count <= 0 or bt in have or bt == "fighter":
+            continue
+        if not (is_space_unit(bt) or bt in ground_bombarder_types(state, invasion.attacker)):
             continue
         unit = unit_variant(state, registry, invasion.attacker, bt)
         if unit is None:
             continue
-        if not unit.bombard_hits_on or unit.bombard_hits_on <= 0:
-            # Blitz: statki niefighterowe bez Bombardment zyskują je (1 kość) do końca inwazji.
-            if granted is not None and bt != "fighter":
-                groups.append(
-                    BombardGroup(
-                        base_type=bt, unit_id=unit.id, name=unit.name, count=count,
-                        hits_on=granted, dice_per_unit=1,
-                    )
-                )
-            continue
         groups.append(
             BombardGroup(
-                base_type=bt,
-                unit_id=unit.id,
-                name=unit.name,
-                count=count,
-                hits_on=unit.bombard_hits_on,
-                dice_per_unit=unit.bombard_die_count or 1,
-                galvanized=galvanize.of_type(system, invasion.attacker, bt),
+                base_type=bt, unit_id=unit.id, name=unit.name, count=count,
+                hits_on=granted, dice_per_unit=1,
             )
         )
     return groups
+
 
 
 def ground_bombarder_types(state: GameState, player_id: str) -> set[str]:

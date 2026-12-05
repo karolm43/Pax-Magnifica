@@ -26,6 +26,7 @@ from typing import Any, cast
 
 from src.core import (
     ability_notes,
+    active_effects,
     payment,
     relics,
     rules_hooks,
@@ -33,10 +34,11 @@ from src.core import (
     technology,
     triggers,
     unit_ops,
+    unit_states,
     variants,
 )
 from src.core import offer_inputs as oi
-from src.core.game_events import GameEvent, Moment
+from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState
 from src.core.hooks.factions import firmament as fm
 from src.core.registry import StaticDataRegistry
@@ -49,6 +51,7 @@ OBSIDIAN = fm.OBSIDIAN
 
 # Ability events of the reveal decisions (the Obsidian's own, like Seethe's).
 ASSAIL_REVEAL = "pax_assail_reveal"
+ASSAIL_PICK = "pax_assail_pick"  # the puppeted player's "which ships" decision
 ENERVATE_REVEAL = "pax_enervate_reveal"
 SIPHON_REVEAL = "pax_siphon_reveal"
 EXTRACT_REVEAL = fm.EXTRACT_REVEAL  # already fired by The Blade's Orchestra
@@ -140,31 +143,167 @@ def _assail_inputs(
     condition=_is_target, decide=True, inputs=_assail_inputs, variant=PAX, label="Assail",
 )
 def assail_reveal(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
-    """Assail: the puppeted player destroys half (rounded up) of one non-fighter ship type."""
+    """Assail: the puppeted player destroys half (rounded up) of one non-fighter ship type.
+
+    Which copies die is the PUPPETED player's choice (the card says so); the decision is an
+    offer to that player (damaged/galvanized copies and the system matter). No real choice
+    (all copies identical in one system) = destroyed at once.
+    """
     puppet = str(ctx.get("puppet"))
     base_type = str(_params(ctx).get("ship_type") or "")
     if base_type not in assail_ship_types(state, puppet):
         raise ValueError("Choose a non-fighter ship type the puppeted player has on the board.")
-    ships: list[tuple[str, int]] = [
-        (position, count)
-        for position, system in sorted(state.systems.items())
-        for count in [system.space_units.get(puppet, {}).get(base_type, 0)]
-        if count > 0
-    ]
-    total = sum(count for _, count in ships)
+    total = sum(
+        system.space_units.get(puppet, {}).get(base_type, 0)
+        for system in state.systems.values()
+    )
     to_destroy = (total + 1) // 2
-    for position, count in ships:
-        if to_destroy <= 0:
-            break
-        take = min(count, to_destroy)
-        unit_ops.remove_units(
-            state, state.systems[position], "space", puppet, base_type, take,
-            UnitCause.DESTROYED,
+    if to_destroy <= 0:
+        return
+    options = _assail_ship_options(state, _registry(), puppet, base_type)
+    if len({_assail_ship_state(value) for value, _label in options}) <= 1:
+        _assail_destroy(state, puppet, [value for value, _label in options[:to_destroy]])
+        _assail_note(state, player_id, puppet, base_type, to_destroy)
+        return
+    key = f"action_cards:{ASSAIL_PICK}"
+    effect = active_effects.add_effect(
+        state, key, Duration.TURN, owner=player_id,
+        data={"puppet": puppet, "base_type": base_type, "to_destroy": to_destroy},
+    )
+    result = triggers.fire(
+        state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER, subject=player_id,
+        ctx={"player": player_id, "ability": ASSAIL_PICK, "target": player_id,
+             "puppet": puppet},
+    )
+    if not result.offers:
+        active_effects.remove_effect(state, effect.id)
+
+
+def _assail_effect(state: GameState, owner_id: str) -> Any:
+    key = f"action_cards:{ASSAIL_PICK}"
+    return next(
+        (e for e in state.active_effects if e.key == key and e.owner == owner_id), None
+    )
+
+
+def _assail_ship_options(
+    state: GameState, registry: StaticDataRegistry, puppet: str, base_type: str
+) -> list[tuple[str, str]]:
+    """One option per ship on the board: ``(value, label)``.
+
+    Value ``<system>|<type>[*][!]#<n>`` (``*`` galvanized, ``!`` damaged); the class of a ship
+    (system + state) is what the puppeted player actually chooses between.
+    """
+    name = _unit_label(state, _registry(), puppet, base_type)
+    options: list[tuple[str, str]] = []
+    for position, system in sorted(state.systems.items()):
+        states = unit_states.read(system, "space", puppet, base_type)
+        kinds = (
+            [(False, True)] * states.damaged
+            + [(False, False)] * states.plain
+            + [(True, True)] * states.both
+            + [(True, False)] * states.galvanized
         )
-        to_destroy -= take
+        for index, (galvanized, hurt) in enumerate(kinds):
+            marks = [w for w, on in (("galvanized", galvanized), ("damaged", hurt)) if on]
+            token = "*" if galvanized else ""
+            token += "!" if hurt else ""
+            suffix = f" ({', '.join(marks)})" if marks else ""
+            options.append(
+                (f"{position}|{base_type}{token}#{index}", f"{name} in system {position}{suffix}")
+            )
+    return options
+
+
+def _assail_ship_state(value: str) -> tuple[str, bool, bool]:
+    """The (system, galvanized, damaged) class of a ship option."""
+    position, _, token = value.partition("|")
+    token = token.split("#")[0]
+    return position, "*" in token, token.endswith("!")
+
+
+def _assail_destroy(state: GameState, puppet: str, picked: list[str]) -> None:
+    """Destroys the named ships (the picked STATE of each: damaged/galvanized first)."""
+    for value in picked:
+        position, _, token = value.partition("|")
+        token = token.split("#")[0]
+        base_type = token.rstrip("!*")
+        system = state.systems.get(position)
+        if system is None:
+            raise ValueError("That ship is no longer on the board.")
+        one = unit_states.exact(
+            unit_states.read(system, "space", puppet, base_type),
+            galvanized="*" in token, damaged=token.endswith("!"),
+        )
+        unit_ops.remove_units(
+            state, system, "space", puppet, base_type, 1, UnitCause.DESTROYED, picked=one,
+        )
+
+
+def _assail_decider(_state: GameState, _owner: str, ctx: Mapping[str, Any]) -> str:
+    return str(ctx["puppet"])
+
+
+def _assail_pick_inputs(
+    state: GameState, registry: StaticDataRegistry, decider: str, ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    owner = str(ctx.get("player") or "")
+    effect = _assail_effect(state, owner)
+    if effect is None:
+        return []
+    puppet = str(effect.data.get("puppet"))
+    base_type = str(effect.data.get("base_type"))
+    options = _assail_ship_options(state, registry, puppet, base_type)
+    remaining = min(int(effect.data.get("to_destroy", 0)), len(options))
+    name = _unit_label(state, registry, puppet, base_type)
+    return [oi.multi(
+        "ships",
+        f"Assail: {remaining} {name}(s) of {_player_name(state, puppet)} to destroy",
+        [oi.option(value, label) for value, label in options],
+        remaining,
+        remaining,
+        f"{_player_name(state, puppet)} chooses which ships are destroyed.",
+    )]
+
+
+@on_event(
+    GameEvent.FACTION_ABILITY_USED, Moment.AFTER, _src(),
+    where={"ability": ASSAIL_PICK}, covers=f"genericcards:{fm.ASSAIL}",
+    decide=True, decider=_assail_decider, inputs=_assail_pick_inputs, variant=PAX,
+    label="Assail: ships to destroy",
+)
+def _assail_pick(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """The puppeted player's answer: the ships that are destroyed."""
+    effect = _assail_effect(state, player_id)
+    if effect is None:
+        raise ValueError("Assail is not waiting for ships.")
+    puppet = str(effect.data.get("puppet"))
+    base_type = str(effect.data.get("base_type"))
+    options = {
+        value
+        for value, _label in _assail_ship_options(
+            state, _registry(), puppet, base_type
+        )
+    }
+    picked = (ctx.get("params") or {}).get("ships", [])
+    if not isinstance(picked, list) or any(str(v) not in options for v in picked):
+        raise ValueError("Choose ships of the puppeted player shown in the form.")
+    if len(set(map(str, picked))) != len(picked):
+        raise ValueError("Choose each ship once.")
+    wanted = min(int(effect.data.get("to_destroy", 0)), len(options))
+    if len(picked) != wanted:
+        raise ValueError(f"Choose exactly {wanted} ship(s).")
+    _assail_destroy(state, puppet, [str(v) for v in picked])
+    active_effects.remove_effect(state, effect.id)
+    _assail_note(state, player_id, puppet, base_type, len(picked))
+
+
+def _assail_note(
+    state: GameState, player_id: str, puppet: str, base_type: str, count: int
+) -> None:
     ability_notes.note(
         state, player_id, f"abilities:{fm.MARIONETTES}",
-        f"Assail: {_player_name(state, puppet)} destroys {(total + 1) // 2} "
+        f"Assail: {_player_name(state, puppet)} destroys {count} "
         f"{_unit_label(state, _registry(), puppet, base_type)}",
     )
 
@@ -191,6 +330,7 @@ rules_hooks.declare_partial(
     f"genericcards:{fm.ASSAIL}",
     "flagship ability copy ('treat your flagship as if it had the text ability of a puppeted "
     "flagship') has no unit-ability proxy in core",
+    variant=PAX,
 )
 
 
@@ -258,11 +398,22 @@ def enervate_reveal(state: GameState, player_id: str, ctx: Mapping[str, Any]) ->
     covers=f"genericcards:{fm.ENERVATE}", condition=_entered, variant=PAX, label="Enervate",
 )
 def enervate_reveal_trigger(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
-    """Only the first puppeted player with a readied card (a primary cannot be doubled)."""
+    """One puppeted player's strategic action (two primaries cannot be open at once)."""
     for puppet in fm.puppeted(state, player_id, fm.ENERVATE):
         if enervate_cards(state, puppet):
             _fire(state, player_id, ENERVATE_REVEAL, puppet)
             return
+
+
+# PARTIAL: with several control tokens on the plot, the reveal clause resolves for ONE puppeted
+# player; a second strategic action would need to wait for the first primary's secondary window
+# to close, which no hook point offers. The rest of the card is coded.
+rules_hooks.declare_partial(
+    f"genericcards:{fm.ENERVATE}",
+    "several puppeted players: the reveal resolves one borrowed strategic action, not one per "
+    "puppet (two primaries cannot be open at once)",
+    variant=PAX,
+)
 
 
 # "perform the secondary without a token; Leadership: the primary instead" - official hooks.
@@ -335,15 +486,17 @@ on_event(
 def extract_pax_options(
     state: GameState, player_id: str, puppet: str
 ) -> list[str]:
-    """Non-unit-upgrade, non-faction technologies of the puppeted player the Obsidian can gain."""
+    """Non-unit-upgrade, non-faction technologies of the puppeted player to name.
+
+    The card lets the Obsidian name a technology it already owns ("gain that technology, if
+    able" - only the gain is conditional), so ownership is NOT a filter here; the effect skips
+    the gain when it cannot happen.
+    """
     registry = _registry()
-    owned = set(state.players[player_id].technologies) | set(
-        state.players[player_id].purged_technologies
-    )
     options: list[str] = []
     for tech_id in state.players[puppet].technologies:
         tech = registry.technologies.get(tech_id)
-        if tech is None or tech.faction or not tech.types or tech_id in owned:
+        if tech is None or tech.faction or not tech.types:
             continue
         options.append(tech_id)
     return options
@@ -369,12 +522,30 @@ def _extract_inputs(
 
 
 @on_event(
+    GameEvent.FACTION_IN_PLAY, Moment.AFTER, _src(),
+    covers=f"genericcards:{fm.EXTRACT}", condition=_entered, variant=PAX, label="Extract",
+)
+def extract_reveal_trigger(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
+    """The Blade's Orchestra fires Extract only while the OFFICIAL predicate is met.
+
+    The PAX card may name a technology the Obsidian already owns, so the orchestra can skip a
+    puppeted player whose only technologies the Obsidian owns. Fire the reveal for exactly those
+    puppets (the ones the official predicate misses).
+    """
+    for puppet in fm.puppeted(state, player_id, fm.EXTRACT):
+        if fm.extract_options(state, player_id, puppet):
+            continue  # the official orchestra fired it
+        if extract_pax_options(state, player_id, puppet):
+            _fire(state, player_id, EXTRACT_REVEAL, puppet)
+
+
+@on_event(
     GameEvent.FACTION_ABILITY_USED, Moment.AFTER, _src(),
     where={"ability": EXTRACT_REVEAL}, covers=f"genericcards:{fm.EXTRACT}",
     condition=_is_target, decide=True, inputs=_extract_inputs, variant=PAX, label="Extract",
 )
 def extract_reveal_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
-    """Extract: the puppet returns 1 technology to its deck, then the Obsidian gains it."""
+    """Extract: the puppet returns 1 technology to its deck, then the Obsidian gains it, if able."""
     puppet = str(ctx.get("puppet"))
     tech_id = str(_params(ctx).get("technology") or "")
     if tech_id not in extract_pax_options(state, player_id, puppet):
@@ -382,6 +553,10 @@ def extract_reveal_pax(state: GameState, player_id: str, ctx: Mapping[str, Any])
             "Choose a non-unit-upgrade, non-faction technology the puppeted player owns."
         )
     technology.return_technology(state, puppet, tech_id)
+    player = state.players[player_id]
+    if tech_id in player.technologies or tech_id in player.purged_technologies:
+        # "Then, gain that technology, if able" - an owned/purged card cannot be gained.
+        return
     technology.grant_technology(state, player_id, tech_id)
 
 

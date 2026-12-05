@@ -12,6 +12,7 @@ from src.core import exploration, neighbors, research_offer, rules_hooks, techno
 from src.core.combat import resolve_unit_variant
 from src.core.game_state import GameState, SystemState
 from src.core.hooks.card_helpers import controlled
+from src.core.invasion_common import BombardGroup
 from src.core.models import TechnologyDef
 from src.core.planet_stats import planet_stats
 from src.core.registry import StaticDataRegistry
@@ -308,35 +309,21 @@ def battle_ready_planets(state: GameState, position: str, player_id: str) -> dic
 
 def bombardment_groups_in(
     state: GameState, registry: StaticDataRegistry, player_id: str, position: str
-) -> list[tuple[str, int, int, int]]:
-    """``[(base_type, count, hits_on, dice_per_unit)]`` of your BOMBARDMENT units in ``position``.
+) -> list[BombardGroup]:
+    """``BombardGroup`` units that fire for Tactical Bombardment: in the system OR next to it.
 
-    The ability is read from the unit variant in play (data, never a list in code); ground units
-    with BOMBARDMENT in the system count too. Surplus dice of one type are identical units.
+    PAX text: "Roll for each BOMBARDMENT ability of these units" - the units that made the system
+    eligible (contained in it or adjacent to it). One implementation of "units with BOMBARDMENT
+    in a system" lives in ``core.invasion_bombard.bombardment_units`` (data-driven, Articles of
+    War suppression included); only the player's own units are returned.
     """
-    player = state.players[player_id]
-    system = state.systems.get(position)
-    if system is None:
-        return []
-    types: dict[str, int] = {}
-    for units in [
-        system.space_units.get(player_id, {}),
-        *(
-            by_player.get(player_id, {})
-            for by_player in system.planet_units.values()
-        ),
-    ]:
-        for base_type, count in units.items():
-            if count > 0:
-                types[base_type] = types.get(base_type, 0) + count
-    groups: list[tuple[str, int, int, int]] = []
-    for base_type, count in sorted(types.items()):
-        unit = rules_hooks.effective_unit(
-            state, player_id,
-            resolve_unit_variant(registry, player.faction, player.technologies, base_type),
-        )
-        if unit is not None and unit.bombard_hits_on:
-            groups.append((base_type, count, int(unit.bombard_hits_on),
-                           int(unit.bombard_die_count or 1)))
-    return groups
+    from src.core import invasion_bombard  # local: keeps the hook module import light
+
+    grid = grid_from_state(state, registry)
+    positions = [position, *sorted(grid.neighbors(position))]
+    return [
+        group
+        for pos in positions
+        for group in invasion_bombard.bombardment_units(state, registry, player_id, pos)
+    ]
 

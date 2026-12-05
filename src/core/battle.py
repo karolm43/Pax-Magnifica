@@ -1591,7 +1591,9 @@ def assign_combat_hits(
                                  player_id, base_type, lost)
     for base_type, lost in losses_of(units, plan).items():
         note_destroyed(combat, player_id, base_type, lost, units[base_type].base_hits_on)
-    _note_sustains(new_state, combat, player_id, units, zone, sustained_of(plan, sustain), used)
+    _note_sustains(
+        new_state, registry, combat, player_id, units, zone, sustained_of(plan, sustain), used
+    )
 
     entry = combat.log[-1] if combat.log else None
     if entry is not None:
@@ -1613,6 +1615,7 @@ def assign_combat_hits(
 
 def _note_sustains(
     state: GameState,
+    registry: StaticDataRegistry,
     combat: ActiveCombat,
     player_id: str,
     units: dict[str, CombatUnit],
@@ -1627,7 +1630,7 @@ def _note_sustains(
 
     MUTATES ``state`` (the caller's clone).
     """
-    ground_hits = _pax_direct_hit_ground_forces()
+    ground_hits = _pax_direct_hit_ground_forces(registry)
     for base_type, used in used_by_type.items():
         # W walce kosmicznej walczą tylko statki; w naziemnej - tylko siła naziemna-statek
         # (Eidolon Maximum: Direct Hit działa też na niego, F_naaz_rokha eidolon-maximum 2.3).
@@ -1659,11 +1662,8 @@ def _note_sustains(
 # The ground force's OWN use of SUSTAIN DAMAGE must then leave a trace for the card.
 
 
-def _pax_direct_hit_ground_forces() -> bool:
+def _pax_direct_hit_ground_forces(registry: StaticDataRegistry) -> bool:
     """Is a Direct Hit whose text also covers ground forces the version in play?"""
-    registry = rules_hooks.bound_registry()
-    if registry is None:
-        return False
     black_spectrum = variants.BLACK_SPECTRUM
     return (
         variants.entry_active(registry, "action_cards:dh1", black_spectrum)
@@ -1754,7 +1754,7 @@ def sustain_one(
         new_state, combat.position, zone, player_id, units, plan,
         LossParts({base_type: 1}, {}, {}, GalvanizedLosses(sustain=choice)),
     )
-    _note_sustains(new_state, combat, player_id, units, zone, {base_type: 1}, states)
+    _note_sustains(new_state, registry, combat, player_id, units, zone, {base_type: 1}, states)
     entry = combat.log[-1] if combat.log else None
     if entry is not None:
         entry["sustained"][player_id] = _merged(

@@ -941,8 +941,11 @@ _SOURCE_CATEGORY: dict[str, str] = {
 def replaced_by(component_key: str) -> str | None:
     """Źródło modułu, którego errata podmieniła komponent w bieżącej grze, albo ``None``."""
     registry = _BOUND_REGISTRY
-    replaced = getattr(registry, "variant_replaced", None) if registry is not None else None
-    return replaced.get(component_key) if replaced else None
+    if registry is None:
+        return None
+    from src.core import variants  # lokalnie: rules_hooks jest importowany przez variants
+
+    return variants.replaced_by(registry, component_key)
 
 
 def gate_key(component_key: str) -> str:

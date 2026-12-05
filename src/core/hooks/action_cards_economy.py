@@ -303,20 +303,24 @@ _TACTICAL_ROLL = "tactical_bombardment"  # table-roll kind (UI animation)
 def _pax_bombard_rolls(
     state: GameState, registry: StaticDataRegistry, player_id: str, position: str
 ) -> tuple[list[int], int, int]:
-    """Roll one die per BOMBARDMENT ability; ``(results, hits, lowest hit value)``."""
+    """Roll one die per BOMBARDMENT ability of the units in or next to the system.
+
+    ``(results, hits, lowest hit value)``. The dice come from ``dice.roll_dice`` (one seeded
+    stream for the whole card) and the table roll is recorded by the caller.
+    """
     groups = targets.bombardment_groups_in(state, registry, player_id, position)
     if not groups:
         raise ValueError("Choose a system with 1 or more of your units with Bombardment.")
-    rng = dice.next_rng(state)
-    results: list[int] = []
+    total = sum(group.count * group.dice_per_unit for group in groups)
+    rolled, results = dice.roll_dice(state, total)
+    state.adopt(rolled)
     hits = 0
-    lowest = 10
-    for _base_type, count, hits_on, per_unit in groups:
-        rolls = [rng.randint(1, dice.DIE_SIDES) for _ in range(count * per_unit)]
-        results.extend(rolls)
-        hits += dice.count_hits(rolls, hits_on)
-        lowest = min(lowest, hits_on)
-    return results, hits, lowest
+    start = 0
+    for group in groups:
+        count = group.count * group.dice_per_unit
+        hits += dice.count_hits(results[start:start + count], group.hits_on)
+        start += count
+    return results, hits, min(group.hits_on for group in groups)
 
 
 def _tactical_effect(state: GameState, player_id: str) -> Any:
