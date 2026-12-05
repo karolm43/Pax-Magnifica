@@ -66,6 +66,7 @@ open questions) and gets `status: done`.
 
 - One block per ticket. If it needs two, write two tickets.
 - Parallel tickets are allowed only when their file sets do not overlap.
+- At most one Claude worker (`designer`) at a time: they share the user's usage limit.
 - A ticket names its tests. A player-usable component names its flow scenario
   in `tests/factions/test_flows_<faction>.py`.
 - A mechanic without a `docs/rules/R<NN>.md` source is `⚠️ ASSUMPTION`; the ticket

@@ -434,3 +434,40 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Skipped: reduced motion and a screen reader by hand, the phone layout, two people on two computers.
 - Next: the trailer; ideas that came up are in the "Skipped" lines of the tickets.
 - Needs a server restart; friends need a newly built package.
+
+## Battle window, faction animations, live guide, the Council (2026-12-05, T-0041..T-0073)
+
+- **Battle window and flights (T-0041, T-0042, T-0051, T-0052).** A ship keeps one orientation from its arrival to the
+  end of the fight, fighters manoeuvre like fighters; a war sun opens a gate at its hex and sinks into it instead of
+  flying, and the other map flights are calmer (`WarSunGates`). The roll of about 50 dice no longer freezes the window:
+  the painter reads its textures without a GPU read-back and reuses them between throws, and the formation is measured
+  before the dice fly (`dicePainter.ts`, `patrols.ts`, `flightMath.ts`).
+- **Faction animations and the facts behind them (T-0043, T-0054, T-0055, T-0057..T-0065, T-0071, T-0072).**
+  Every faction has at least two drawings, all watchable at `/dev/fx`; the state of each component is in
+  `docs/ANIMATIONS_PLAN.md`, the motifs in `docs/ANIMATIONS_LORE.md`. The engine now sends what a drawing needs:
+  the planet of the note (T-0054), the units really placed (T-0058), the victim (T-0060), the lost units and the
+  hero's ships (T-0062), the rest of the T-0064 table.
+  T-0071 corrected those facts: hero ships from the destination diff (a gravity-rift loss is no longer drawn as
+  arrived), arrivals counted after rift losses, Nekro writing under its own component, Awaken naming the planet.
+  Redrawn to the user's verdicts: Ambush, Raid Formation, Eidolon, L1Z1X, Obsidian, Firmament, Keleres Harka, the Yin
+  hero and Indoctrination; `galvanize`, `miniaturize` and three breakthrough moments are gone. The Codex 4 Crimson
+  hero "A Tall Stranger" waits for the Liberation of Ordian scenario (T-0072).
+- **Tutorial that follows the game, training game (T-0044, T-0046..T-0048, T-0053).** The guide watches the game
+  and points at the one thing to do now, one guide per situation (`domains/tutorial/guides/`), with a one-line
+  callout; the ring follows a moving target and never covers a control. It never holds the game up, and an open
+  decision window pauses it. "Training game" in the menu starts a small game against bots with the guide on (T-0047).
+- **The Council (T-0045, T-0049, T-0056).** The agenda card is the centre of the room, the seats and the ballot show who
+  voted for which outcome, riders and the resolved history sit beside it; the reaction banner moves into the status row
+  while the Council is open, so the page does not jump when the pause ends.
+- **Smaller things on the table.** A hand of another player who leaves fades out where it stands (120 ms delay + 450 ms,
+  forgotten after 700 ms, back on a new pointer; T-0067). A strategy card is picked with one press, and hover popovers no
+  longer swallow it (T-0068, T-0070). The main menu cannot paint over its footer (T-0069). The hand dock stopped jumping
+  with the status panel (T-0061). Every live bot plays `greedy` (T-0050).
+- Full check before the commit (T-0066) and its four failures fixed (T-0073): all green - `ruff`, `mypy` (731 files),
+  `pytest` 6388 passed / 112 skipped, bot runner 16 passed, `tsc`, `eslint src e2e`, vitest 1640 passed (243 files),
+  `npm run build`, Playwright 12 passed.
+- Next: the redraws and the new animations from `docs/ANIMATIONS_PLAN.md` - the user ticks the lines, then the engine
+  facts first (`builder`) and 3-4 drawings (`designer`).
+- To check on screen after a server restart: sounds; a war sun and a ground combat inside the battle window; the flash at
+  the map edge; two players over the network, including the hand fade; bots in a built package; many dice without a hitch;
+  the Naaz-Rokha mech (Eidolon) at `/dev/fx`.
