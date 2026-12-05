@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
 import { StrategyCardPicker } from "./StrategyCardPicker";
@@ -184,4 +185,47 @@ describe("StrategyCardPicker — one picker, two layouts", () => {
 
     expect(mocks.pickStrategyCard).not.toHaveBeenCalled();
   });
+
+  /*
+   * One press, also while the card's hover details are opening. The card table
+   * arms the details only after the first open, which used to swap the rendered
+   * wrapper and mount a fresh button before the press finished: the browser
+   * dropped the click and the player needed a second one.
+   */
+  it.each(["panel", "fan"] as const)(
+    "picks with one click while the hover details open (%s)",
+    async (layout) => {
+      const user = userEvent.setup();
+      renderPicker(layout);
+
+      const cards = screen.getByRole("list", { name: "Strategy cards" });
+      const first = within(cards).getAllByRole("listitem")[0];
+
+      // A real press starts with the pointer entering the card, which opens the
+      // details in the same gesture.
+      await user.click(first);
+
+      expect(mocks.pickStrategyCard).toHaveBeenCalledTimes(1);
+      expect(mocks.pickStrategyCard).toHaveBeenCalledWith("p-blue", 1, undefined);
+    },
+  );
+
+  it.each(["panel", "fan"] as const)(
+    "picks with one click when the details are already open (%s)",
+    async (layout) => {
+      const user = userEvent.setup();
+      renderPicker(layout);
+
+      const cards = screen.getByRole("list", { name: "Strategy cards" });
+      await user.hover(within(cards).getAllByRole("listitem")[0]);
+      // The details are up: the card's own primary text is rendered in the popover.
+      expect(await screen.findByText(/Primary/)).toBeInTheDocument();
+
+      // Re-query by role — the card the player clicks is the one on screen.
+      await user.click(within(cards).getAllByRole("listitem")[0]);
+
+      expect(mocks.pickStrategyCard).toHaveBeenCalledTimes(1);
+      expect(mocks.pickStrategyCard).toHaveBeenCalledWith("p-blue", 1, undefined);
+    },
+  );
 });

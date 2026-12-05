@@ -471,6 +471,13 @@ function StrategyCardButton({
 
   return (
     <SmoothPopover
+      /*
+       * Mounted armed on purpose: the details open on hover and the same press
+       * clicks the card, so the wrapper must not appear (and remount the card
+       * button) between the pointer going down and up — that drops the click and
+       * the card would need a second one. T-0068.
+       */
+      armed
       opened={tooltipOpen}
       position="top"
       onChange={(next) => {

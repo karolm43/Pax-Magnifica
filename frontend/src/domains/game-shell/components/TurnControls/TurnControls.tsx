@@ -386,6 +386,7 @@ export function TurnControls() {
   const nextPhaseButton = (
     <button
       type="button"
+      {...tutorialTarget(TUTORIAL_TARGETS.nextPhase)}
       className={
         phaseIsNext
           ? buttonClass("primary", "lg", styles.row)
@@ -434,6 +435,8 @@ export function TurnControls() {
       <div
         className={styles.cardZone}
         aria-label="Your Strategy Card"
+        // The status window must keep its buttons clear at 1366: the card zone goes behind it.
+        data-status-phase={statusInSteps || undefined}
         {...tutorialTarget(TUTORIAL_TARGETS.ownStrategyCard)}
         ref={cardDrag.ref}
         style={folded ? { ...cardDrag.style, display: "none" } : cardDrag.style}
@@ -540,6 +543,7 @@ export function TurnControls() {
                     styles.tactical,
                   )}
                   style={{ "--d": "0ms" } as CSSProperties}
+                  {...tutorialTarget(TUTORIAL_TARGETS.activateSystem)}
                   data-on={activateMode || undefined}
                   disabled={busy || !canActivate}
                   onClick={() => toggleActivateMode()}
@@ -564,6 +568,7 @@ export function TurnControls() {
               <button
                 type="button"
                 className={buttonClass("default", "md", styles.tile, styles.pass)}
+                {...tutorialTarget(TUTORIAL_TARGETS.pass)}
                 style={{ "--d": "60ms" } as CSSProperties}
                 disabled={busy || hasPassed || bonusAction || tookAction || !canPass}
                 onClick={() => setConfirmingPass(true)}
@@ -586,6 +591,7 @@ export function TurnControls() {
               <button
                 type="button"
                 className={buttonClass("default", "md", styles.tile, styles.component)}
+                {...tutorialTarget(TUTORIAL_TARGETS.component)}
                 style={{ "--d": "120ms" } as CSSProperties}
                 disabled={busy || !canComponentAction || !hasUsableComponent}
                 onClick={() => setComponentOpen(true)}
@@ -610,6 +616,7 @@ export function TurnControls() {
               <button
                 type="button"
                 className={buttonClass("default", "md", styles.tile, styles.transaction)}
+                {...tutorialTarget(TUTORIAL_TARGETS.transaction)}
                 style={{ "--d": "150ms" } as CSSProperties}
                 disabled={busy}
                 onClick={() => setTransactionOpen(true)}
@@ -622,6 +629,7 @@ export function TurnControls() {
                 type="button"
                 className={buttonClass(endTurnIsNext ? "primary" : "default", "lg", styles.row)}
                 style={{ "--d": "180ms" } as CSSProperties}
+                {...tutorialTarget(TUTORIAL_TARGETS.endTurn)}
                 data-nudge={endTurnIsNext ? "true" : undefined}
                 disabled={busy || !canEndTurn}
                 onClick={() => run(() => endTurn())}
@@ -805,6 +813,7 @@ export function TurnControls() {
             <Button
               disabled={busy}
               leftSection={<IconHandStop size={16} />}
+              {...tutorialTarget(TUTORIAL_TARGETS.passConfirm)}
               onClick={() =>
                 run(() => passTurn().finally(() => setConfirmingPass(false)))
               }
@@ -1066,7 +1075,7 @@ export function TurnControls() {
  * strategii (``SmoothPopover`` + ``DetailsCard``). Hover otwiera tooltip i pokazuje
  * akcję „Play"; karta jednocześnie prostuje się i unosi ze slotu (CSS).
  */
-function StrategyCardImage({
+export function StrategyCardImage({
   card,
   index,
   canPlay,
@@ -1093,7 +1102,17 @@ function StrategyCardImage({
   const secondaryText = (def?.secondaryTexts ?? []).join("\n\n");
 
   return (
-    <SmoothPopover opened={hovered} position="top" onChange={setHovered}>
+    <SmoothPopover
+      /*
+       * The details open on hover and the Play overlay is pressed in the same
+       * gesture: the wrapper must exist before the press, or mounting it
+       * remounts the card and the click is dropped. One card per slot. T-0070.
+       */
+      armed
+      opened={hovered}
+      position="top"
+      onChange={setHovered}
+    >
       <SmoothPopover.Target>
         <div
           className={styles.card}

@@ -6,6 +6,17 @@ type SmoothPopoverProps = Omit<PopoverProps, "children"> & {
   children: ReactNode;
   opened: boolean;
   onChange: (opened: boolean) => void;
+  /**
+   * Mount the popover wrapper on the first render instead of on its first open.
+   *
+   * Without it the wrapper only appears when the popover first opens, which
+   * changes the element type around `children`: React unmounts the target and
+   * mounts a fresh node. A press that opens the popover (pointer enters, the
+   * same gesture clicks) then starts on the old node and the browser emits no
+   * `click` at all — the first press seems to do nothing. Pass `armed` where the
+   * target must stay the same DOM node for the press to register.
+   */
+  armed?: boolean;
 };
 
 /**
@@ -15,9 +26,18 @@ type SmoothPopoverProps = Omit<PopoverProps, "children"> & {
  */
 const DormantContext = createContext(false);
 
-function SmoothPopoverBase({ children, opened, onChange, position = "top", withArrow = true, ...props }: SmoothPopoverProps) {
-  const [armed, setArmed] = useState(opened);
-  if (opened && !armed) setArmed(true);
+function SmoothPopoverBase({
+  children,
+  opened,
+  onChange,
+  position = "top",
+  withArrow = true,
+  armed: alwaysArmed = false,
+  ...props
+}: SmoothPopoverProps) {
+  const [armedOnce, setArmedOnce] = useState(opened);
+  if (opened && !armedOnce) setArmedOnce(true);
+  const armed = alwaysArmed || armedOnce;
 
   if (!armed) {
     return <DormantContext value={true}>{children}</DormantContext>;

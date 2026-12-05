@@ -142,6 +142,13 @@ function TokenWithInfo({
   children: React.ReactNode;
 }) {
   const [opened, setOpened] = useState(false);
+  /*
+   * Mount the popover wrapper as soon as the pointer enters, not on the first
+   * open: the details are timed (500 ms), and mounting them mid-press remounts
+   * the token's span, so the browser drops the click. A one-way latch — many
+   * tokens sit closed on the map and must not pay for a wrapper until touched.
+   */
+  const [armed, setArmed] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const setHovered = useWormholeHoverStore((st) => st.setHovered);
@@ -154,7 +161,7 @@ function TokenWithInfo({
   );
 
   return (
-    <SmoothPopover opened={opened} onChange={setOpened}>
+    <SmoothPopover armed={armed} opened={opened} onChange={setOpened}>
       <SmoothPopover.Target>
         <span
           role="button"
@@ -163,6 +170,8 @@ function TokenWithInfo({
           data-map-object=""
           style={{ ...frameStyle, pointerEvents: "auto" }}
           onMouseEnter={() => {
+            // Before the press, not when the delayed details open (T-0070).
+            setArmed(true);
             if (link) setHovered(link);
             window.clearTimeout(timer.current);
             timer.current = window.setTimeout(() => setOpened(true), HOVER_DELAY_MS);

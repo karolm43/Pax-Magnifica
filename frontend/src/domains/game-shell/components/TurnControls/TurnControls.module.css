@@ -26,6 +26,12 @@
   pointer-events: none; /* klikają tylko karty/przyciski w środku */
 }
 
+/* Status phase: its window (z-index 190) ends the player's step, so the card goes behind it -
+   at 1366 the card used to cover the "Done scoring" / "Score nothing" button. */
+.cardZone[data-status-phase] {
+  z-index: 180;
+}
+
 /* Uchwyt do przesuwania boxa karty (nad kartą) — mała pastylka „grip". */
 .dragGrip {
   position: relative;
