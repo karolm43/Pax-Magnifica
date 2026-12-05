@@ -2,7 +2,8 @@
 
 Użycie (w korzeniu repo):  ``uv run python packaging/build_release.py``
 Opcje: ``--skip-frontend`` (użyj istniejącego ``frontend/dist``), ``--no-zip``, ``--out KATALOG``
-(inny katalog wyjścia — np. gdy z ``release/`` działa właśnie uruchomiona gra).
+(inny katalog wyjścia — np. gdy z ``release/`` działa właśnie uruchomiona gra),
+``--dated`` (folder i zip z datą: ``release/PaxMagnifica-YYYY-MM-DD/``).
 
 Kroki:
 1. ``npm run build`` → ``frontend/dist``.
@@ -82,6 +83,20 @@ def build_exe() -> Path:
     return RELEASE / APP_NAME
 
 
+def tag_folder_with_date(folder: Path) -> Path:
+    """Rename the built folder to ``PaxMagnifica-YYYY-MM-DD`` so builds never mix up."""
+    dated = folder.parent / f"{folder.name}-{time.strftime('%Y-%m-%d')}"
+    if dated.exists():
+        if _running_from(dated):
+            raise SystemExit(f"{dated} is running - close the game first.")
+        shutil.rmtree(dated)
+    try:
+        folder.rename(dated)
+    except OSError as exc:
+        raise SystemExit(f"Cannot rename {folder} -> {dated}: {exc}") from exc
+    return dated
+
+
 def _ignore_assets(directory: str, names: list[str]) -> set[str]:
     if Path(directory).resolve() == (ROOT / "assets").resolve():
         return {n for n in names if n in ASSET_EXCLUDES or n in ASSET_FILE_EXCLUDES}
@@ -102,13 +117,16 @@ def copy_data(target: Path) -> None:
 
 
 def make_zip(folder: Path) -> Path:
-    archive = RELEASE / f"{APP_NAME}-{time.strftime('%Y%m%d')}.zip"
+    if folder.name == APP_NAME:
+        archive = RELEASE / f"{APP_NAME}-{time.strftime('%Y%m%d')}.zip"
+    else:  # --dated: folder already carries the date, keep the zip name in sync
+        archive = RELEASE / f"{folder.name}.zip"
     print(f"Zipping -> {archive}", flush=True)
     with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         for path in sorted(folder.rglob("*")):
             if not path.is_file():
                 continue
-            arcname = Path(APP_NAME) / path.relative_to(folder)
+            arcname = Path(folder.name) / path.relative_to(folder)
             stored = path.suffix.lower() in STORED_SUFFIXES
             zf.write(path, arcname, compress_type=zipfile.ZIP_STORED if stored else None)
     return archive
@@ -118,6 +136,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--skip-frontend", action="store_true")
     parser.add_argument("--no-zip", action="store_true")
+    parser.add_argument("--dated", action="store_true", help="tag folder and zip with YYYY-MM-DD")
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
     if args.out is not None:
@@ -127,6 +146,8 @@ def main() -> None:
         build_frontend()
     folder = build_exe()
     copy_data(folder)
+    if args.dated:
+        folder = tag_folder_with_date(folder)
     if not args.no_zip:
         archive = make_zip(folder)
         print(f"Done: {archive} ({archive.stat().st_size / 2**30:.2f} GB)")
