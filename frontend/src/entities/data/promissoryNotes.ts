@@ -109,7 +109,7 @@ export const promissoryNotes: PromissoryNote[] = [
     playArea: true,
     playImmediately: false,
     source: "balacasi",
-    text: "Place this card face-up in your play area. While this card is in your play area, the Arvaxi player cannot target you when using their UNDERHANDED MANEUVER faction ability. If you activate a system that contains 1 or more of the Arvaxi player's units, return this card to the Arvaxi player.",
+    text: "ACTION: Place this card face-up in your play area. While this card is in your play area, other players or components cannot take or force you to give, show or discard action cards from your hand. If you activate a system that contains 1 or more of the Arvaxi player's units, return this card to the Arvaxi player.",
   },
   {
     alias: "bapnconc",
@@ -118,7 +118,7 @@ export const promissoryNotes: PromissoryNote[] = [
     color: "",
     playArea: true,
     source: "balacasi",
-    text: "When you would spend a command token from your strategy pool to resolve the secondary ability of a strategy card other than Politics: Place this card face up in your play area. You may spend an additional command token from your strategy pool to resolve the primary ability of that card instead. At the start of the status phase, return this card to the Onyxxa player.",
+    text: "When the Onyxxa player performs a strategic action: Spend a command token from your strategy pool and place this card face up in your play area. During this action, you resolve the primary ability of that strategy card instead of the secondary, and you resolve abilities before the Onyxxa player. At the start of the status phase, return this card to the Onyxxa player.",
   },
   {
     alias: "bapnkalo",
@@ -154,7 +154,7 @@ export const promissoryNotes: PromissoryNote[] = [
     color: "",
     playArea: false,
     source: "balacasi",
-    text: "At the start of an invasion: During this invasion, all planets you control in this system gain PLANETARY SHIELD as if they were a unit. Then, return this card to the Vyserix player.",
+    text: "At the end of a tactical action: Remove up to 3 of your ground forces from the active system and place them on planets you control. Then, return this card to the Vyserix player.",
   },
   {
     alias: "bapnxan",
@@ -181,7 +181,7 @@ export const promissoryNotes: PromissoryNote[] = [
     playArea: false,
     attachment: false,
     source: "thunders_edge",
-    text: "When you receive this card, if you are not the Firmament: The Firmament player may place 1 facedown plot card in their play area with your control token on it. Then, gain 2 command tokens, gain 2 trade goods, and purge this card.",
+    text: "When you receive this card, if you are not the Firmament: The Firmament may place 1 facedown plot card in their play area with your control token on it. Then, gain 2 command tokens, gain 2 trade goods, and purge this card.",
   },
   {
     alias: "blood_pact",
@@ -245,7 +245,7 @@ export const promissoryNotes: PromissoryNote[] = [
     faction: "cabal",
     playArea: false,
     source: "pok",
-    text: "After you activate a system: Your ships do not roll for gravity rifts during this movement, apply an additional +1 to the move values of your ships that would move out of or through a gravity rift instead. Then, return this card to the Vuil'raith player. [Note: This promissory note will only ever add +1 movement total, regardless of how many gravity rifts you pass through]",
+    text: "After you activate a system: Your ships do not roll for gravity rifts during this movement; apply an additional +1 to the move values of your ships that would move out of or through a gravity rift instead. Then, return this card to the Vuil'raith player.",
   },
   {
     alias: "dark_pact",
@@ -301,7 +301,7 @@ export const promissoryNotes: PromissoryNote[] = [
     color: "",
     playArea: false,
     source: "ds",
-    text: "At the start of combat: Roll 4 dice, for each result of 8 or greater, destroy up to 1 of your opponent's fighters or infantry participating in that combat.Then, return this card to the Belkosea player.",
+    text: "At the start of combat: Roll 3 dice, for each result of 8 or greater, destroy up to 1 of your opponent's fighters or infantry participating in that combat. After the first round of this combat, return this card to the Belkosea player.",
   },
   {
     alias: "dspnbent",
@@ -565,7 +565,7 @@ export const promissoryNotes: PromissoryNote[] = [
     color: "",
     playArea: true,
     source: "ds",
-    text: "When you receive this card, if you are not the Pharad'n player, you must place it face up in your play area.\nAfter 1 of your opponent's infantry is destroyed during ground combat, you may exhaust this card to place 1 infantry from your reinforcements on that planet. Then, the Pharad'n player captures 1 infantry from their reinforcements.",
+    text: "When the Pharad'n player passes, remove 4 of your infantry from the game board to gain 1 technology with no prerequisites. Then, return this card to the Pharad'n player; that player captures 1 infantry from the supply.",
   },
   {
     alias: "dspnqhet",
@@ -574,7 +574,7 @@ export const promissoryNotes: PromissoryNote[] = [
     color: "",
     playArea: false,
     source: "ds",
-    text: "At the start of a round of combat: Choose up to 3 of your units; during this round of combat, hits those units produce cannot be canceled.  [Note: this means that sustain damage cannot be used against these hits.] After this round of combat, return this card to the Qhet player.",
+    text: "At the start of a round of combat: Choose up to 3 of your units; during this round of combat, hits those units produce cannot be canceled. After this round of combat, return this card to the Qhet player.",
   },
   {
     alias: "dspnrhod",
@@ -614,7 +614,7 @@ export const promissoryNotes: PromissoryNote[] = [
     playArea: true,
     playImmediately: false,
     source: "ds",
-    text: "ACTION: Place this card face up in your play area. Once per action, when you win a combat against a player with more victory points than you, gain 3 commodities. If you activate a system that contains the Toldar player's units, purge 1 of your command tokens  from your reinforcements and return this card to that player.",
+    text: "ACTION: Place this card face up in your play area. Once per action, when you win a combat against a player with more victory points than you, gain 3 commodities. You must spend 1 token from your fleet pool and return this card to the Toldar player to activate a system that contains that player's units.",
   },
   {
     alias: "dspnuyda",
@@ -747,7 +747,7 @@ export const promissoryNotes: PromissoryNote[] = [
     playArea: true,
     playImmediately: false,
     source: "base",
-    text: "At the end of the Strategy Phase: Place this card faceup in your play area and place the Naalu '0' token on your strategy card, you are the first in initiative order. The Naalu player cannot use their Telepathic faction ability during this game round. Return this card to the Naalu player at the end of the status phase.",
+    text: "At the end of the Strategy Phase: Place this card faceup in your play area and place the Naalu '0' token on your strategy card; you are the first in initiative order. The Naalu player cannot use their Telepathic faction ability during this game round. Return this card to the Naalu player at the end of the status phase.",
   },
   {
     alias: "greyfire",
@@ -1028,7 +1028,7 @@ export const promissoryNotes: PromissoryNote[] = [
   },
   {
     alias: "ragh",
-    name: "Raghs Call",
+    name: "Ragh's Call",
     faction: "saar",
     playArea: false,
     source: "base",
@@ -1099,7 +1099,7 @@ export const promissoryNotes: PromissoryNote[] = [
     faction: "mahact",
     playArea: false,
     source: "pok",
-    text: "At the start of the strategy phase: Choose 1 non-home system that contains your units, each other player who has a token on the Mahact player's command sheet places a token from their reinforcements in that system. Then, return this card to the Mahact player.",
+    text: "At the start of the strategy phase: Choose 1 non-home system that contains your units; each other player who has a token on the Mahact player's command sheet places a token from their reinforcements in that system. Then, return this card to the Mahact player.",
   },
   {
     alias: "sever",
@@ -1109,7 +1109,7 @@ export const promissoryNotes: PromissoryNote[] = [
     playImmediately: false,
     attachment: false,
     source: "thunders_edge",
-    text: "ACTION: place this card face up in your play area, and place the sever token in a system that contains your units, wormholes in that system have no effect during movement. Remove the sever token and return this card to the Rebellion player at end of the status phase.",
+    text: "ACTION: Place this card faceup in your play area and place the sever token in a system that contains your units; wormholes in that system have no effect during movement.\nRemove the sever token and return this card to the Rebellion player at the end of the status phase.",
   },
   {
     alias: "shadowspn",

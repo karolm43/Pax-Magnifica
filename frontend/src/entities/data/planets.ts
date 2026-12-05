@@ -2722,7 +2722,7 @@ export const planets: Planet[] = [
     techSpecialties: null,
     legendaryAbilityName: "Fractal Gate",
     legendaryAbilityText:
-      "You may exhaust this card at the end of your turn to remove 1 of your ships from the game board and place that unit in an adjacent system that does not contain another player’s ships. [Note: Place means ignore all anomaly restrictions. Transport is not possible with placing]",
+      "You may exhaust this card at the end of your turn to remove 1 of your ships from the game board and place that unit in an adjacent system that does not contain another player’s ships.",
     source: "uncharted_space",
   },
   {
@@ -3010,7 +3010,7 @@ export const planets: Planet[] = [
     techSpecialties: null,
     legendaryAbilityName: "Bi-Phasic Generators",
     legendaryAbilityText:
-      "You may exhaust this card at the end of your turn to place 1 frontier token in a system that does not contain a planet. [Note: only 1 frontier token can be in a system at any time]",
+      "You may exhaust this card at the end of your turn to place 1 frontier token in a system that does not contain a planet.",
     source: "uncharted_space",
   },
   {
@@ -3282,7 +3282,7 @@ export const planets: Planet[] = [
     planetTypes: ["NONE"],
     legendaryAbilityName: "Ixthian Imposter",
     legendaryAbilityText:
-      "When you pass, you may exhaust this card to roll 1 die. On a result of 1-4, each player must remove 3 units from the fracture if able, if this removes the last units on a planet, place 2 neutral infantry there and return it to the planet deck. On a result of 5-10, start an Evolution splice with each player in the Fracture participating.",
+      "When you pass, you may exhaust this card to roll 1 die. On a result of 1-4, each player must remove 3 units from The Fracture if able, if this removes the last units on a planet, place 2 neutral infantry there and return it to the planet deck. On a result of 5-10, start an Evolution splice with each player in The Fracture participating.",
     planetLayout: {
       unitHolderName: "erebus",
       resourcesLocation: "BottomLeft",
@@ -3694,7 +3694,7 @@ export const planets: Planet[] = [
     planetTypes: ["HAZARDOUS"],
     legendaryAbilityName: "Dok 'N Pic's Salvage Yard",
     legendaryAbilityText:
-      "Exhaust this card when you pass to place 1 action card from the discard pile faceup on this card; you can purge cards on this card to play them as if they were in your hand.",
+      "You may exhaust this card when you pass to place 1 action card from the discard pile faceup on this card; you can purge cards on this card to play them as if they were in your hand.",
     legendaryAbilityFlavourText: "\"Throw 'er on the 'eap with the rest.\"",
     planetLayout: {
       unitHolderName: "garbozia",
@@ -4643,7 +4643,7 @@ export const planets: Planet[] = [
     influence: 0,
     planetTypes: ["INDUSTRIAL"],
     techSpecialties: ["WARFARE"],
-    legendaryAbilityName: "Aurex Mechanica",
+    legendaryAbilityName: "Aeurex Mechanica",
     legendaryAbilityText:
       "You may exhaust this card when you pass to place 1 ship that matches a unit upgrade technology you own from your reinforcements into a system that contains your ships.",
     legendaryAbilityFlavourText:
@@ -5940,7 +5940,7 @@ export const planets: Planet[] = [
   {
     id: "luthieniv",
     tileId: "110",
-    name: "Luthien IV",
+    name: "Luthien VI",
     aliases: ["luthien4", "luthien", "luthieniv"],
     resources: 3,
     influence: 1,
@@ -7386,7 +7386,7 @@ export const planets: Planet[] = [
     influence: 0,
     factionHomeworld: "bastion",
     planetTypes: ["FACTION"],
-    legendaryAbilityName: '4X41D "Hyperion" V1',
+    legendaryAbilityName: "4X41D \"Hyperion\" VI",
     legendaryAbilityText:
       "You may exhaust this card when you pass to draw 1 action card and gain 1 command token.",
     legendaryAbilityFlavourText:
@@ -7405,7 +7405,7 @@ export const planets: Planet[] = [
   {
     id: "ordinianc4",
     tileId: "c41",
-    name: "Ordinian",
+    name: "Ordinian Rex",
     shortNamePNAttach: "Ordinian",
     shrinkNamePNAttach: true,
     aliases: ["ordinianc4"],
@@ -9246,7 +9246,7 @@ export const planets: Planet[] = [
   {
     id: "tala9",
     tileId: "ba3",
-    name: "Tala9",
+    name: "Tala 9",
     aliases: ["tala9"],
     planetLayout: {
       unitHolderName: "tala9",
@@ -10134,7 +10134,7 @@ export const planets: Planet[] = [
     techSpecialties: null,
     legendaryAbilityName: "Harvest",
     legendaryAbilityText:
-      "After a player gains a Path token, place 1 commodity from the supply on this card. At the end of your turn, you may exhaust this card to gain all commodities on this card",
+      "After a player gains a Path token, place 1 commodity from the supply on this card. When you pass, you may exhaust this card to gain all commodities on this card",
     source: "ds",
   },
   {

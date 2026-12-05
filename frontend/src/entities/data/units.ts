@@ -723,7 +723,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability:
-      "This system counts as containing one of your Command Tokens for the purpose of your faction abilities. During movement, this ship may move after your other ships.",
+      "This ship counts as one of your command tokens for the purpose of your faction abilities. During movement, this ship may move after your other ships.",
   },
   {
     id: "arachian_mech",
@@ -812,7 +812,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability:
-      "DEPLOY: When you would use your Mitosis faction ability you may replace 1 of your infantry with 1 mech from your reinforcements instead.",
+      "DEPLOY: When you would use your Mitosis faction ability, you may replace 1 of your infantry with 1 mech from your reinforcements instead.",
     imageURL: "/hover_images/units/pok/mechs/letani_behemoth.jpg",
   },
   {
@@ -829,7 +829,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "When you pass, place 1 infantry on a planet in or adjacent to this system other than Mecatol Rex that contains no other player's units.\nThen, gain control of that planet, if able.",
+      "When you pass, place 1 infantry on a planet in or adjacent to this system other than Mecatol Rex. If that planet contains another player's units, place that unit into coexistence.",
   },
   {
     id: "argent_destroyer",
@@ -921,7 +921,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "ACTION: Exhaust this card to destroy 1 damaged ship in or adjacent to this system.",
+      "ACTION: Exhaust this card to choose this or an adjacent system that does not contain 1 or more of your ships.\nProduce a hit against each ship in that system that has SUSTAIN DAMAGE.",
   },
   {
     id: "arvaxi_flagship",
@@ -1013,7 +1013,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability:
-      "Your other units in this system also have the unit and text abilities of other players’ units of the same type in this system. [Note: not currently implemented by the bot]",
+      "Your other units in this system also have the unit and text abilities of other players' units of the same type in this system.",
   },
   {
     id: "atokera_mech",
@@ -1072,14 +1072,14 @@ export const units: Unit[] = [
     id: "augurs_monument",
     baseType: "monument",
     asyncId: "monument",
-    name: "AI Onyxxa",
+    name: "AI Conclave",
     subtitle: "Augurs Monument",
     source: "monuments",
     faction: "augers",
     eligiblePlanetTypes: ["TECH_SPECIALTY"],
     isStructure: true,
     isMonument: true,
-    ability: "After you explore another planet, you may explore this planet.",
+    ability: "When you would explore another planet, you may explore this planet instead. If you do, you may gain trade goods equal to the number of your scored secret objectives.",
   },
   {
     id: "axis_flagship",
@@ -1280,7 +1280,7 @@ export const units: Unit[] = [
     id: "bastion_spacedock",
     baseType: "spacedock",
     asyncId: "sd",
-    name: '4x41C "Helios" V1',
+    name: "4X41C \"Helios\" V1",
     upgradesToUnitId: "bastion_spacedock2",
     source: "thunders_edge",
     faction: "bastion",
@@ -1294,7 +1294,7 @@ export const units: Unit[] = [
     id: "bastion_spacedock2",
     baseType: "spacedock",
     asyncId: "sd",
-    name: '4x41C "Helios" V2',
+    name: "4X41C \"Helios\" V2",
     upgradesFromUnitId: "bastion_spacedock",
     requiredTechId: "helios2",
     source: "thunders_edge",
@@ -1365,7 +1365,7 @@ export const units: Unit[] = [
     id: "belkosea_mech",
     baseType: "mech",
     asyncId: "mf",
-    name: "Orator",
+    name: "Uzean Wardog",
     source: "ds",
     faction: "belkosea",
     capacityUsed: 1,
@@ -1374,7 +1374,7 @@ export const units: Unit[] = [
     combatDieCount: 1,
     sustainDamage: true,
     isGroundForce: true,
-    ability: "When this unit produces a hit, gain 1 commodity.",
+    ability: "When this unit produces a hit, gain 1 commodity or convert 1 of your commodities to a trade good.",
   },
   {
     id: "bentor_flagship",
@@ -1430,7 +1430,7 @@ export const units: Unit[] = [
     eligiblePlanetTypes: ["HAZARDOUS", "INDUSTRIAL", "CULTURAL"],
     isStructure: true,
     isMonument: true,
-    ability: "When you pass, explore this planet twice.",
+    ability: "DEPLOY: After another player explores a planet that is not adjacent to a home system, you may place this unit into coexistence on that planet and explore it.",
   },
   {
     id: "blacktf_flagship",
@@ -1564,7 +1564,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "DEPLOY: When you gain control of a planet, you may place this unit on that planet and capture every other structure on that planet.",
+      "DEPLOY: When you gain control of a planet that contains 1 or more structures, you may place this unit on that planet and capture each other structure on that planet as if it were a non-fighter ship.",
   },
   {
     id: "cabal_spacedock",
@@ -1730,7 +1730,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability:
-      "You assign hits this unit produces. While you control another flagship, this unit rolls 1 additional combat die.",
+      "At the start of space combat, you may produce 1 hit and assign it to 1 of your opponent's ships. While you control another flagship, this unit rolls 1 additional combat die.",
   },
   {
     id: "celdauri_flagship",
@@ -1768,14 +1768,14 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability:
-      "DEPLOY: After another player activates a system, you may spend 1 trade good or 1 commodity to place 1 mech on a planet in that system that contains 1 of your space docks.",
+      "DEPLOY: After a player activates a system, you may spend 1 trade good or 1 commodity to place 1 mech on a planet in that system that contains 1 of your space docks.",
     imageURL: "/hover_images/units/ds/mechs/minuteman.jpg",
   },
   {
     id: "celdauri_monument",
     baseType: "monument",
     asyncId: "monument",
-    name: "Jump Relay",
+    name: "Hyperlane Relay",
     subtitle: "Celdauri Monument",
     source: "monuments",
     faction: "celdauri",
@@ -1783,7 +1783,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "Ships you control in this system may treat this system as adjacent to each system that contains 1 or more of your space docks.",
+      "During the \"Commit Ground Forces\" step: you may commit ground forces on this planet to planets that contain your space docks, if this system does not contain 1 of your command tokens.",
   },
   {
     id: "celdauri_spacedock",
@@ -1921,7 +1921,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "This unit's PRODUCTION value is equal to the number of structures you control in or adjacent to this system.",
+      "This unit's PRODUCTION value is equal to the number of structures you control in or adjacent to this system.\n\nPRODUCTION X",
   },
   {
     id: "creuss_monument",
@@ -1935,7 +1935,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "After a player activates this system:\nFor each system adjacent to this planet that contains a wormhole, you may produce 1 hit against another player's ships in that system.",
+      "After a player activates this system:\nYou may produce 1 hit against players ships in each system adjacent to this planet that contains a wormhole.",
   },
   {
     id: "crimson_destroyer",
@@ -1974,7 +1974,7 @@ export const units: Unit[] = [
     afbDieCount: 3,
     isShip: true,
     ability:
-      "At the end of any players' combat in this unit's system or up to 2 systems away, you may place 1 active or inactive breach in that system.",
+      "At the end of any player's combat in this unit's system or up to 2 systems away, you may place 1 active or inactive breach in that system.",
   },
   {
     id: "crimson_flagship",
@@ -1993,7 +1993,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability:
-      "While this unit is in a system that contains an active breach, other players' units in systems with active breaches lose all of their unit abilities",
+      "While this unit is in a system that contains an active breach, other players' units in systems with active breaches lose all of their unit abilities.",
   },
   {
     id: "crimson_mech",
@@ -2263,7 +2263,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability:
-      "After this unit moves into the active system, you may produce up to 2 units that have a combined cost of 4 or less in that system. [Note: this cannot produce ships if enemy ships are present]",
+      "After this unit moves into the active system, you may produce up to 2 units that have a combined cost of 4 or less in that system.",
     imageURL: "/hover_images/units/ds/flagships/maximus.jpg",
   },
   {
@@ -2336,7 +2336,7 @@ export const units: Unit[] = [
     id: "drahn_monument",
     baseType: "monument",
     asyncId: "monument",
-    name: "Drahn Monument",
+    name: "Koldan's Outpost",
     subtitle: "Drahn Monument",
     source: "monuments",
     faction: "drahn",
@@ -2346,7 +2346,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "At the beginning of your turn you may remove this unit from this planet and place it onto a different valid planet you control.",
+      "At the beginning of your turn you may remove this unit from this planet and place it onto a different planet you control.",
   },
   {
     id: "dreadnought",
@@ -2440,7 +2440,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "When you exhaust this planet for resources or influence, it produces an additional resource or influence for each law in play.",
+      "At any time, you may exhaust this card to produce a mech on this planet without spending resources.",
   },
   {
     id: "eidolon_fighter",
@@ -2559,7 +2559,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "This unit is placed in the space area of any system that is not an anomaly and does not contain planets, instead of on a planet.\nIf this unit is blockaded, destroy it.",
+      "This unit is placed in the space area of a non-Fracture, non-supernova system that does not contain planets, instead of on a planet.\nIf this unit is blockaded, destroy it.",
   },
   {
     id: "fighter",
@@ -2611,7 +2611,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability:
-      "If the active system contains units that belong to a player who has a control marker on 1 of your plots, apply +1 to this ship's move value and repair it at the end of every combat round.",
+      "If the active system contains units that belong to a player who has a control token on 1 of your plots, apply +1 to this ship's move value and repair it at the end of every combat round.",
   },
   {
     id: "firmament_mech",
@@ -2735,7 +2735,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "After each round of space combat in this system, if you have any fighters in combat, you may place 1 fighter from your reinforcement in this system's space area.",
+      "When you produce fighters, you may place that many plastic fighter units on this card instead. At the start of your turn, you may produce fighter units on this card in this system without spending resources.",
   },
   {
     id: "free_systems_monument",
@@ -2749,7 +2749,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "When a planet adjacent to this system is exhausted for influence, that planet produces 1 additional influence.",
+      "After you resolve the primary or secondary ability of the \"Leadership\" strategy card, each other player with units in or adjacent to this system who reveals 1 of your promissory notes from their hand gains 1 command token.",
   },
   {
     id: "freesystems_flagship",
@@ -2896,7 +2896,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "When you win a space combat while you are the active player, ready this planet.",
+      "You may treat this system as adjacent to systems that contain 2 of your structures of the same unit type.",
   },
   {
     id: "ghost_flagship",
@@ -2932,7 +2932,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability:
-      "After any player activates a system, you may remove this unit from the game board to place or move a Creuss wormhole token into this system. [Note: this system refers to the system the mech is in. It does not refer to the active system]",
+      "After any player activates a system, you may remove this unit from the game board to place or move a Creuss wormhole token into this system.",
     imageURL: "/hover_images/units/pok/mechs/icarus_drive.jpg",
   },
   {
@@ -2984,7 +2984,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "At any time, you may chose to treat this system as being adjacent to your home system.",
+      "During movement, you may choose to treat this system as though it contains no planets. You treat this system as though it contains a frontier token.",
   },
   {
     id: "gledge_flagship",
@@ -3029,7 +3029,7 @@ export const units: Unit[] = [
     id: "gledge_monument",
     baseType: "monument",
     asyncId: "monument",
-    name: "Central Mining Hub",
+    name: "Verdant Halo",
     subtitle: "Gledge Monument",
     source: "monuments",
     faction: "gledge",
@@ -3037,7 +3037,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "When a planet with an attachment is exhausted for resources in this or an adjacent system, that planet produces an additional resource.",
+      "At the start of your turn, you may exhaust 2 planets you control that contain a Core token; 1 player treats all laws as blank until the end of this turn.",
   },
   {
     id: "gledge_pds",
@@ -3142,7 +3142,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability:
-      "This planet's card may be traded as part of a transaction; if you do, move all of your units from this planet to another planet you control.",
+      "This planet's planet card may be traded as part of a transaction; if you do, move all of your units from this planet to another planet you control.",
     imageURL: "/hover_images/units/pok/mechs/pride_of_kenara.jpg",
   },
   {
@@ -3157,7 +3157,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "As part of a transaction, one player may return any of their ships in or adjacent to this system to their reinforcements.\nFor each of those ships, the other player produces 1 ship of that type in this system without spending resources.",
+      "Outside of combat, players may trade their units in the space area of this and adjacent systems as part of a transaction. A player who gained units this way then replaces them and moves them to a system that contains their ships and 1 of their command tokens, if able; otherwise, remove those units.",
   },
   {
     id: "infantry",
@@ -3188,7 +3188,7 @@ export const units: Unit[] = [
     combatDieCount: 1,
     isGroundForce: true,
     ability:
-      "After this unit is destroyed, roll 1 die. If the result is 6 or greater, place the unit on this card. At the start of your next turn, place each unit that is on this card on a planet you control in your home.",
+      "After this unit is destroyed, roll 1 die. If the result is 6 or greater, place the unit on this card. At the start of your next turn, place each unit that is on this card on a planet you control in your home system.",
     imageURL: "/hover_images/techs/generic/infantry_2.jpg",
   },
   {
@@ -3373,7 +3373,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "After a law enters play, add a command token from your reinforcements to this card.\nWhen you would place a command token in this or an adjacent system, you may place that token from this card instead.",
+      "After a law enters play, you may add a command token from your reinforcements to this card; When you would place a command token in this or an adjacent system, you may place that token from this card instead.",
   },
   {
     id: "khrask_cruiser",
@@ -3484,7 +3484,7 @@ export const units: Unit[] = [
     combatDieCount: 1,
     isShip: true,
     ability:
-      "This unit may ignore the movement effects of non-supernova anomalies. [Note: This does not ignore Gravity Rifts Rolls/non-movement-effects!]",
+      "This unit may ignore the movement effects of non-supernova anomalies.",
     imageURL: "/hover_images/units/ds/faction/star_dragon.png",
   },
   {
@@ -3504,7 +3504,7 @@ export const units: Unit[] = [
     combatDieCount: 1,
     isShip: true,
     ability:
-      "This unit may ignore the movement effects of anomalies. [Note: This does not ignore Gravity Rifts Rolls/non-movement-effects]",
+      "This unit may ignore the movement effects of anomalies.",
     imageURL: "/hover_images/techs/ds/star_dragon_2.png",
   },
   {
@@ -3548,7 +3548,7 @@ export const units: Unit[] = [
     id: "kjalengard_monument",
     baseType: "monument",
     asyncId: "monument",
-    name: "Bannerhall",
+    name: "Krotas Bannerhall",
     subtitle: "Kjalengard Monument",
     source: "monuments",
     faction: "kjalengard",
@@ -3556,7 +3556,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "When a player wins a combat in or adjacent to this system, you and that player may each gain 1 command token.",
+      "Once per action, when a player wins a combat in or adjacent to this system, you and that player may each gain 1 command token.",
   },
   {
     id: "kollecc_flagship",
@@ -3628,7 +3628,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability:
-      "Hits produced by the SPACE CANNON abilities of your units in this system cannot be canceled.[Note: this means you cannot use sustain damage on them]",
+      "Hits produced by the SPACE CANNON abilities of your units in this system cannot be canceled.",
     imageURL: "/hover_images/units/ds/flagships/halberd.png",
   },
   {
@@ -3664,7 +3664,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "When this unit produces a hit against another player's ships, gain 1 command token.",
+      "When another player passes, choose this or an adjacent system that contains a unit with SPACE CANNON; either use this unit's SPACE CANNON against another player's ships in that system, or repeat this ability, starting in that system.",
   },
   {
     id: "kortali_flagship",
@@ -3717,7 +3717,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "At the start of each round of space combat in this system, repair 1 ship you control in this system.",
+      "When a non-fighter, non-infantry unit you control is destroyed in this system, roll a die. If you roll equal to or higher than that unit's combat value, or 8 if that unit has no combat value, produce 1 hit against another player's ships in this system.",
   },
   {
     id: "kyro_flagship",
@@ -3768,7 +3768,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "This planet counts as a legendary planet with an attachment and a technology speciality of no type.\nWhen this unit is destroyed, you must place it on a valid adjacent planet you control, if able.",
+      "This planet counts as a legendary planet with an attachment and a technology specialty of no type.\nWhen this unit is destroyed, you must place it on a planet you control in this or an adjacent system, if able. If you do, draw a relic.",
   },
   {
     id: "l1z1x_dreadnought",
@@ -3837,7 +3837,7 @@ export const units: Unit[] = [
     id: "l1z1x_mech",
     baseType: "mech",
     asyncId: "mf",
-    name: "Anihilator",
+    name: "Annihilator",
     source: "pok",
     faction: "l1z1x",
     capacityUsed: 1,
@@ -3849,7 +3849,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability:
-      "While not participating in ground combat, this unit can use it's BOMBARDMENT ability on planets in its system as if it were a ship.",
+      "While not participating in ground combat, this unit can use its BOMBARDMENT ability on planets in its system as if it were a ship.",
     imageURL: "/hover_images/units/pok/mechs/annihilator.jpg",
   },
   {
@@ -3864,7 +3864,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "At the start of your turn, you may exhaust this card to take a player's command token from an adjacent system and place it in this system, if it does not already contain that player's command token.",
+      "At the start of your turn, you may exhaust this card to remove a player's command token from an adjacent system and place it in this system.",
   },
   {
     id: "lady",
@@ -3907,7 +3907,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability:
-      "DEPLOY: At the start of your turn, purge 1 of your relic fragments to place 1 mech on a planet you control, if you do, you may end your turn. [Note: Treated as a component action in the bot, despite not entirely being one]",
+      "DEPLOY: At the start of your turn, purge 1 of your relic fragments to place 1 mech on a planet you control. If you do, you may end your turn.",
     imageURL: "/hover_images/units/ds/mechs/troubadour.png",
   },
   {
@@ -3922,7 +3922,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "Once per action, you may use the technology specialty of a planet in or adjacent to this system.",
+      "Once per action, you may use the technology specialty of a planet in or adjacent to this system, even if it is exhausted.",
   },
   {
     id: "lazax_flagship",
@@ -3971,7 +3971,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability:
-      "Other player's units in this system lose PLANETARY SHIELD.\nAt the start of each space combat round, repair this ship.",
+      "Other players' units in this system lose PLANETARY SHIELD.\nAt the start of each space combat round, repair this ship.",
     imageURL: "/hover_images/units/pok/flagships/arc_secundus.png",
   },
   {
@@ -3995,7 +3995,7 @@ export const units: Unit[] = [
     id: "letnev_monument",
     baseType: "monument",
     asyncId: "monument",
-    name: "Platine Obelisk",
+    name: "Palatine Obelisk",
     subtitle: "Letnev Monument",
     source: "monuments",
     faction: "letnev",
@@ -4003,7 +4003,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "When you exhaust this planet to cast votes, you may cast an additional number of votes equal to the number of your non-fighter ships in this system.\nDouble the PRODUCTION values of your units in this system.",
+      "Double the PRODUCTION values of your units in this system.\nWhen you exhaust this planet to cast votes, you may cast an additional number of votes equal to the number of your non-fighter ships in this system.",
   },
   {
     id: "lizho_fighter",
@@ -4092,7 +4092,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "When another player activates this system, remove 1 command token from this system or gain 1 command token.",
+      "When a player activates this system, remove another player's command token from this system or gain 1 command token.",
   },
   {
     id: "lunarium_carrier",
@@ -4129,7 +4129,7 @@ export const units: Unit[] = [
     combatDieCount: 1,
     isShip: true,
     ability:
-      "After you activate this system, you may place 1 fighter in this system. Apply +1 to the capacity of this ship for each of your scored secret objectives.",
+      "At the end of a tactical action in this system, you may place 1 fighter in this system. Apply +1 to the capacity of this ship for each of your scored secret objectives.",
   },
   {
     id: "lunarium_flagship",
@@ -4250,7 +4250,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "At the start of the status phase, the Mahact player may place 1 command token in this system into their fleet pool, if it does not already contain that player's token.",
+      "At the start of the status phase, the Mahact player may place 1 command token in this system into their fleet pool if it is their own token, or if it does not already have 1 of that player's tokens.",
   },
   {
     id: "mech",
@@ -4334,7 +4334,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     canBeDirectHit: true,
     isShip: true,
-    ability: "Other player's ships in this system cannot use SUSTAIN DAMAGE.",
+    ability: "Other players' ships in this system cannot use SUSTAIN DAMAGE.",
     imageURL: "/hover_images/units/pok/flagships/fourth_moon.png",
   },
   {
@@ -4351,7 +4351,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability:
-      "Other player's ground forces on this planet cannot use SUSTAIN DAMAGE.",
+      "Other players' ground forces on this planet cannot use SUSTAIN DAMAGE.",
     imageURL: "/hover_images/units/pok/mechs/moll_terminus.jpg",
   },
   {
@@ -4367,7 +4367,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "When a player activates this system, you may take 1 of their unscored secret objective cards at random, if able. If you do, give that player 1 of your unscored secret objective cards.",
+      "At the start of a player's turn, exhaust this card to have each ship in this or an adjacent system with SUSTAIN DAMAGE become damaged.",
   },
   {
     id: "miltymod_arborec_flagship",
@@ -5107,7 +5107,7 @@ export const units: Unit[] = [
     isPlanetOnly: false,
     isSpaceOnly: true,
     ability:
-      "This unit is placed in a space area instead of on a planet.\nThis unit can move and retreat as if it were a ship.\nThis unit can be blockaded, if it is blockaded, it is destroyed. [Note that if this unit is alone and an enemy ship moves into its space, it will be blockaded and die before it can shoot PDS.]",
+      "This unit is placed in a space area instead of on a planet.\nThis unit can move and retreat as if it were a ship.\nThis unit can be blockaded, if it is blockaded, it is destroyed.",
     imageURL: "/hover_images/units/ds/faction/gauss_cannon.jpg",
   },
   {
@@ -5130,7 +5130,7 @@ export const units: Unit[] = [
     isPlanetOnly: false,
     isSpaceOnly: true,
     ability:
-      "This unit is placed in a space area instead of on a planet.\nThis unit can move and retreat as if it were a ship.\nThis unit can be blockaded, if it is blockaded, it is destroyed. [Note: this unit cannot fire into adjacent systems by itself. Needs Mirveda commander. Also note that if it is alone and an enemy ship moves into its space, it will be blockaded and die before it can shoot PDS.]",
+      "This unit is placed in a space area instead of on a planet.\nThis unit can move and retreat as if it were a ship.\nThis unit can be blockaded, if it is blockaded, it is destroyed.",
     imageURL: "/hover_images/techs/ds/gauss_cannon_2.jpg",
   },
   {
@@ -5191,7 +5191,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "Once per space combat, when a ship you control that has SUSTAIN DAMAGE is destroyed in this system, you may place 1 unit of that type in this system damaged from your reinforcements; that unit cannot repair until after that space combat.",
+      "ACTION: Exhaust this card and choose an adjacent system that contains another player's non-fighter ships. That player moves those ships into this system if able, until they have moved at least 4 resources worth of ships, or all ships. Then, resolve a space combat in this system.",
   },
   {
     id: "muaat_flagship",
@@ -5210,7 +5210,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability:
-      "ACTION: Spend 1 token from your strategy pool to place 1 cruiser in this system.",
+      "ACTION: Spend 1 token from your strategy pool to place 1 cruiser in this unit's system.",
     imageURL: "/hover_images/units/pok/flagships/the_inferno.png",
   },
   {
@@ -5242,7 +5242,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "When you exhaust this planet to cast votes:\nFor each war sun or flagship you control in this system, and for each adjacent supernova, cast 2 additional votes or produce 1 hit against another player's ships in a system adjacent to this planet.",
+      "When you exhaust this planet to cast votes, for each war sun or flagship you control in this system, and for each supernova adjacent to this system, choose: cast 3 additional votes, or produce a hit against another player's ships in this or an adjacent system.",
   },
   {
     id: "muaat_warsun",
@@ -5343,7 +5343,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "After each round of ground combat on this planet, if you have units in combat, place 1 infantry from your reinforcements on this planet.",
+      "Up to 3 fighters in this and each adjacent system do not count against your ships' capacity. After a player uses an omen die, you may produce 1 fighter in this system without spending resources.",
   },
   {
     id: "mykomentori_spacedock",
@@ -5432,7 +5432,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability:
-      "During an invasion in this system, you may commit fighters to planets as if they were ground forces. After combat, return those units to the space area.",
+      "During an invasion in this system, you may commit fighters to planets as if they were ground forces. When combat ends, return those units to the space area.",
     imageURL: "/hover_images/units/pok/flagships/matriarch.png",
   },
   {
@@ -5499,7 +5499,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "During the agenda phase, when an outcome you voted for is resolved:\nPlace up to 2 fighters from your reinforcements in this or an adjacent system. If that system contains another player’s ships, immediately resolve\na space combat.",
+      "Infantry that you commit to planets in this and adjacent systems may be committed into coexistence, if able.",
   },
   {
     id: "naaz-rokha_monument",
@@ -5513,7 +5513,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "When you are negotiating a transaction with a player who controls units in or adjacent to this system, 1 of your relics can be exchanged as part of that transaction.",
+      "When you are negotiating a transaction with a player who controls units in or adjacent to this system, relics can be exchanged as part of that transaction; ignore \"when you gain\" effects of those relics.",
   },
   {
     id: "naaz_flagship",
@@ -5625,14 +5625,14 @@ export const units: Unit[] = [
     id: "nekro_monument",
     baseType: "monument",
     asyncId: "monument",
-    name: "Valefar Assimilator W",
+    name: "Valefar Assimilator M",
     subtitle: "Nekro Monument",
     source: "monuments",
     faction: "nekro",
     isStructure: true,
     isMonument: true,
     ability:
-      "When you gain control of a planet that contains another player's structure, you may place the \"W\" assimilator token on that player's monument card.\nWhile that token is on a monument card, this card gains that card's attributes, abilities, and ability text.",
+      "When you destroy another player's structure, you may place or move an \"M\" or \"Z\" assimilator token onto that player's monument card.\nWhile any of those tokens are on a monument card, this card gains that card's attributes, abilities, and ability text.",
   },
   {
     id: "netharii_fs",
@@ -5770,7 +5770,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "Other players' ships cannot move out of ore through this system.\nYour ships may treat this system as adjacent to the wound",
+      "Other players' ships cannot move out of or through this system.\nYour ships may treat this system as adjacent to the Wound.",
   },
   {
     id: "nokar_destroyer",
@@ -5862,7 +5862,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "Your ships may move out of this system, even if it contains 1 of your command tokens.",
+      "Your ships may move out of this system, and transport units, even if it contains 1 of your command tokens.",
   },
   {
     id: "nomad_flagship",
@@ -5940,7 +5940,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "At the start of your turn, you may return this unit to your reinforcements. If you do, produce your flagship in this system without spending resources.",
+      "At the start of your turn: you may return this unit to your reinforcements to produce, or remove and produce, your flagship in this system.",
   },
   {
     id: "norr_monument",
@@ -5954,7 +5954,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "When you place your monument, place 1 infantry on this planet, and a total of 2 infantry on up to 2 other planets you control in adjacent systems.",
+      "When you place your monument, produce up to a total of 3 infantry or fighters in this or adjacent systems without spending resources.\nAt the end of your turn, you may replace this unit with a different structure from your reinforcements.",
   },
   {
     id: "nowarsun",
@@ -6099,7 +6099,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability:
-      "After you win a space combat in this system, gain 1 command token.",
+      "After you win a space combat in or adjacent to this system, you may spend 1 influence to gain 1 command token.",
   },
   {
     id: "onyxxa_mech",
@@ -6276,7 +6276,7 @@ export const units: Unit[] = [
     spaceCannonDieCount: 1,
     deepSpaceCannon: true,
     ability:
-      "You may use this unit's SPACE CANNON against ships that are in adjacent systems.",
+      "You may use this unit's SPACE CANNON against ships that are adjacent to this unit's system.",
     planetaryShield: true,
     isStructure: true,
     imageURL: "/hover_images/techs/generic/pds_2.jpg",
@@ -6313,7 +6313,7 @@ export const units: Unit[] = [
     combatHitsOn: 8,
     combatDieCount: 1,
     isGroundForce: true,
-    ability: "After this unit is destroyed or removed, capture this unit.",
+    ability: "After this unit is destroyed or removed, capture this unit. Game effects cannot prevent you from using this ability.",
   },
   {
     id: "pharadn_infantry2",
@@ -6330,7 +6330,7 @@ export const units: Unit[] = [
     combatDieCount: 1,
     isGroundForce: true,
     ability:
-      "After this unit is destroyed or removed, capture this unit. DEPLOY: At the start of your turn, you may place 1 infantry on a planet you control.",
+      "After this unit is destroyed or removed, capture this unit. Game effects cannot prevent you from using this ability. DEPLOY: At the start of your turn, you may place 1 infantry on a planet you control.",
   },
   {
     id: "pharadn_mech",
@@ -6629,7 +6629,7 @@ export const units: Unit[] = [
     id: "pi_l1z1x_mech",
     baseType: "mech",
     asyncId: "mf",
-    name: "Anihilator",
+    name: "Annihilator",
     source: "project_pi",
     faction: "l1z1x",
     capacityUsed: 1,
@@ -6642,7 +6642,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isGroundForce: true,
     ability:
-      "While not participating in ground combat, this unit can use it's BOMBARDMENT ability on planets in its system as if it were a ship.",
+      "While not participating in ground combat, this unit can use its BOMBARDMENT ability on planets in its system as if it were a ship.",
     homebrewReplacesID: "l1z1x_mech",
   },
   {
@@ -7290,7 +7290,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability:
-      "Hits produced by this ship cannot be canceled. [Note: this means that sustain damage cannot be used to take one of these hits. Not in space combat or bombardment.]",
+      "Hits produced by this ship cannot be canceled.",
   },
   {
     id: "qhet_infantry",
@@ -7485,7 +7485,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability:
-      "At the end of a round of combat on this planet, you may move up to 2 ground forces to this planet from planets in adjacent systems.",
+      "At the end of a round of combat on this planet, you may move up to 2 of your ground forces to this planet from planets in adjacent systems.",
   },
   {
     id: "raven_flagship",
@@ -7560,7 +7560,7 @@ export const units: Unit[] = [
     id: "rhodun_monument",
     baseType: "monument",
     asyncId: "monument",
-    name: "New Phrad",
+    name: "Vault Of New Phrad",
     subtitle: "Rhodun Monument",
     source: "monuments",
     faction: "zealots",
@@ -7568,13 +7568,13 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "During space combat in this system, for each unit upgrade technology your opponent owns, apply +1 to each of your units' combat rolls.",
+      "Start with this side face up; when a player activates this system, you may flip this card.\nDuring combat, apply +1 to each of your units' combat rolls in this and adjacent systems if your opponent has any unit technology upgrades.",
   },
   {
     id: "roh'dhna_monument",
     baseType: "monument",
     asyncId: "monument",
-    name: "Zha'Ren Foundry",
+    name: "Zha'Ren Foundry (Legacy)",
     subtitle: "Roh'Dhna Monument",
     source: "monuments",
     faction: "rohdhna",
@@ -7582,7 +7582,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "When you produce 1 or more units, you may treat up to 4 of those units as if you produced them on this planet instead.",
+      "When you produce any number of units in this system, reduce the combined cost of those units by 2.",
   },
   {
     id: "rohdhna_flagship",
@@ -7669,7 +7669,7 @@ export const units: Unit[] = [
     id: "rohdhna_warsun3",
     baseType: "warsun",
     asyncId: "ws",
-    name: "Terrafactory III",
+    name: "Omni-Forgeworld",
     source: "ds",
     faction: "rohdhna",
     moveValue: 2,
@@ -7686,7 +7686,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability:
-      "Other player's units in this system lose PLANETARY SHIELD. This unit is also a station with a resource value of 2. When you would exhaust this station’s planet card, this unit becomes damaged instead.",
+      "Other player's units in this system lose PLANETARY SHIELD. This unit is also a station. When you would exhaust this station’s planet card, this unit becomes damaged instead.",
     imageURL: "/hover_images/techs/ds/terrafactory_2.jpg",
   },
   {
@@ -7723,7 +7723,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability:
-      "DEPLOY: After you gain control of a planet, you may spend 1 trade good to place 1 mech on that planet",
+      "DEPLOY: After you gain control of a planet, you may spend 1 trade good to place 1 mech on that planet.",
     imageURL: "/hover_images/units/pok/mechs/scavenger_zeta.jpg",
   },
   {
@@ -7740,7 +7740,7 @@ export const units: Unit[] = [
     spaceCannonDieCount: 2,
     isStructure: true,
     isMonument: true,
-    ability: "This system is adjacent to your flagship.",
+    ability: "You may treat this system as being adjacent to 1 of your space docks.",
   },
   {
     id: "saar_spacedock",
@@ -7757,7 +7757,7 @@ export const units: Unit[] = [
     isPlanetOnly: false,
     isSpaceOnly: true,
     ability:
-      "This unit is placed in the space area instead of on a planet.\nThis unit can move and retreat as if it were a ship.\nIf this unit is blockaded, it is destroyed.",
+      "This unit is placed in a space area instead of on a planet.\nThis unit can move and retreat as if it were a ship.\nIf this unit is blockaded, it is destroyed.",
     imageURL: "/hover_images/units/pok/faction/floating_factory.jpg",
   },
   {
@@ -7776,7 +7776,7 @@ export const units: Unit[] = [
     isPlanetOnly: false,
     isSpaceOnly: true,
     ability:
-      "This unit is placed in the space area instead of on a planet.\nThis unit can move and retreat as if it were a ship.\nIf this unit is blockaded, it is destroyed.",
+      "This unit is placed in a space area instead of on a planet.\nThis unit can move and retreat as if it were a ship.\nIf this unit is blockaded, it is destroyed.",
     imageURL: "/hover_images/techs/faction/floating_factory_2.jpg",
   },
   {
@@ -7895,7 +7895,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isShip: true,
     ability:
-      'This unit cannot be destroyed by "Direct Hit" action cards.\nAfter a round of space combat, you may destroy this unit to destroy up to 2 ships in the system.',
+      "This unit cannot be destroyed by \"Direct Hit\" action cards.\nAfter a round of space combat, you may destroy this unit to destroy up to 2 ships in this system.",
     imageURL: "/hover_images/techs/faction/exotrireme_2.jpg",
   },
   {
@@ -7932,7 +7932,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability:
-      "After this unit uses it's SUSTAIN DAMAGE ability during ground combat, it produces 1 hit against your opponent's ground forces on this planet.",
+      "After this unit uses its SUSTAIN DAMAGE ability during ground combat, it produces 1 hit against your opponent's ground forces on this planet.",
     imageURL: "/hover_images/units/pok/mechs/valkyrie_exoskeleton.jpg",
   },
   {
@@ -9386,7 +9386,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "When you place 1 or more infantry on a planet, exhaust this card to place up to 4 of those infantry on this planet instead.",
+      "When you place 1 or more infantry on a planet, exhaust this card to place any of those infantry on this planet instead.",
   },
   {
     id: "spacedock",
@@ -9511,7 +9511,7 @@ export const units: Unit[] = [
     id: "tf-dragonfreed",
     baseType: "warsun",
     asyncId: "ws",
-    name: "The Dragon, Freed",
+    name: "The Dragon, Fred",
     source: "twilights_fall",
     faction: "firmament",
     moveValue: 2,
@@ -9545,7 +9545,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability:
-      "Keep this card in your play area [it acts in addition to your normal flagship]; decrease the combat value of your flagship by 1, increase the number of combat dice it rolls by 1, increase its move value by 1, and increase its capacity by 2.",
+      "Keep this card in your play area; decrease the combat value of your flagship by 1, increase the number of combat dice it rolls by 1, increase its move value by 1, and increase its capacity by 2.",
   },
   {
     id: "tf-eidolonlandwaster",
@@ -9562,7 +9562,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isGroundForce: true,
     ability:
-      "Keep this card in your play area [it acts in addition to your normal mech card]; your mechs roll 1 additional die during combat.",
+      "Keep this card in your play area; your mechs roll 1 additional die during combat.",
   },
   {
     id: "tf-eidolonterminus",
@@ -9579,7 +9579,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isGroundForce: true,
     ability:
-      "Keep this card in your play area [it acts in addition to your normal mech card]; the COMBAT value of your mechs is reduced by 1.",
+      "Keep this card in your play area; the COMBAT value of your mechs is reduced by 1.",
   },
   {
     id: "tf-exile",
@@ -9637,7 +9637,7 @@ export const units: Unit[] = [
     id: "tf-hcf",
     baseType: "fighter",
     asyncId: "ff",
-    name: "Hybrid Crystral Fighter (TF)",
+    name: "Hybrid Crystal Fighter (TF)",
     source: "twilights_fall",
     faction: "naalu",
     moveValue: 2,
@@ -9901,7 +9901,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isGroundForce: true,
     ability:
-      "Keep this card in your play area [it acts in addition to your normal mech card]; the COST of your mechs is reduced by 1.",
+      "Keep this card in your play area; the COST of your mechs is reduced by 1.",
   },
   {
     id: "tf-vortexer",
@@ -9933,7 +9933,7 @@ export const units: Unit[] = [
     combatDieCount: 1,
     isGroundForce: true,
     ability:
-      "After this unit is destroyed or removed, place the unit on this card. At the start of the status phase, place each unit that is on this card on a planet you control. [Note: abilities that remove and then place will not trigger this ability.]",
+      "After this unit is destroyed or removed, place the unit on this card. At the start of the status phase, place each unit that is on this card on a planet you control.",
   },
   {
     id: "tf-yssarilinfantry",
@@ -9948,7 +9948,7 @@ export const units: Unit[] = [
     combatDieCount: 1,
     isGroundForce: true,
     ability:
-      "Once per action, after you move an infantry into a system that contains another player's units, you may look at that player's action cards and take 1 of them. [Note: in async, and with Dane's assent, this ability was modified to trigger only once per action]",
+      "Once per action, after you move an infantry into a system that contains another player's units, you may look at that player's action cards and take 1 of them.",
   },
   {
     id: "tf_warsun",
@@ -10053,7 +10053,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "ACTION: Exhaust this card to remove an attachment from a planet you control and attach it to a planet you control with the same planetary trait in this or an adjacent system.",
+      "ACTION: Exhaust this card to place a sleeper token on a planet in this or an adjacent system that has a planetary trait.",
   },
   {
     id: "titans_pds",
@@ -10096,7 +10096,7 @@ export const units: Unit[] = [
     isStructure: true,
     isGroundForce: true,
     ability:
-      "This unit is treated as both a structure and a ground force. It cannot be transported.\nYou may use this unit's SPACE CANNON against ships that are adjacent to this unit's systems.",
+      "This unit is treated as both a structure and a ground force. It cannot be transported.\nYou may use this unit's SPACE CANNON against ships that are adjacent to this unit's system.",
     imageURL: "/hover_images/techs/faction/heltitan_2.jpg",
   },
   {
@@ -10172,7 +10172,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability:
-      "DEPLOY: After you move a destroyer into a non-home system other than Mecatol Rex, you may spend 3 resources to place 1 mech on a planet in that system. [Note: can DEPLOY 1 mech for each destroyer that moves]",
+      "DEPLOY: After you move a destroyer into a non-home system other than Mecatol Rex, you may spend 3 resources to place 1 mech on a planet in that system.",
     imageURL: "/hover_images/units/ds/mechs/daedalon.jpg",
   },
   {
@@ -10187,7 +10187,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "When you lose a ground combat on this planet, destroy each unit on this planet.",
+      "When you lose a ground combat on this planet, you may destroy each unit on this planet. At the start of your turn you may destroy 1 other player's coexisting unit in this system.",
   },
   {
     id: "toldar_flagship",
@@ -10281,7 +10281,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability:
-      "At the start of the strategy phase, place a control token on the flagship unit space on your faction sheet.",
+      "At the start of the strategy phase, if this unit is on the game board, place a control token on the flagship unit space on your faction sheet.",
   },
   {
     id: "tyris_infantry",
@@ -10416,7 +10416,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "When a player activates this system, you may place 2 of their control tokens on your faction sheet.",
+      "After another player with ships in this or an adjacent system replenishes commodities, if that player has control tokens on the Vaden player's faction sheet, you may take one of their commodities.",
   },
   {
     id: "vaylerian_cruiser",
@@ -10498,7 +10498,7 @@ export const units: Unit[] = [
     id: "vaylerian_monument",
     baseType: "monument",
     asyncId: "monument",
-    name: "Drive Disruptor",
+    name: "Aylor Raider Hoard",
     subtitle: "Vaylerian Monument",
     source: "monuments",
     faction: "vaylerian",
@@ -10506,7 +10506,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "Other players cannot declare a retreat during combat in this system.\nYou may treat this system as adjacent to the active system when you retreat.",
+      "When a player spends trade goods during a space combat in or adjacent to this system, you may exhaust this card to draw 1 action card.\nWhile another player has ships in or adjacent to this system, your commodity value is increased by 1.",
   },
   {
     id: "veldyr_dreadnought",
@@ -10639,7 +10639,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability:
-      "Apply +3 to the result to each of this unit's combat rolls if this planet contains a technology specialty.",
+      "After your units on this planet make rolls for a unit ability, apply +2 to the result of each of those dice.",
   },
   {
     id: "vyserix_pds",
@@ -10694,7 +10694,7 @@ export const units: Unit[] = [
     disablesPlanetaryShield: true,
     canBeDirectHit: true,
     isShip: true,
-    ability: "Other player's units in this system lose PLANETARY SHIELD.",
+    ability: "Other players' units in this system lose PLANETARY SHIELD.",
     imageURL: "/hover_images/techs/generic/warsun.jpg",
   },
   {
@@ -10731,7 +10731,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability:
-      "After you resolve a tactical action where you gained control of this planet, you may place 1 PDS or 1 Space Dock from your reinforcements on this planet.",
+      "After you resolve a tactical action during which you gained control of this planet, you may place 1 PDS or 1 space dock from your reinforcements on this planet.",
     imageURL: "/hover_images/units/pok/mechs/reclaimer.jpg",
   },
   {
@@ -10746,7 +10746,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "At the start of the agenda phase:\nIf your monument is on the game board, gain any number of trade goods on this card. Otherwise, spend any number of resources to place 1 trade good from the supply on this card for every 3 resources spent.",
+      "At the start of the agenda phase, if your monument is on the game board, gain any number of trade goods on this card. Otherwise, spend any number of resources to place 1 trade good from the supply on this card for every 3 resources spent.",
   },
   {
     id: "xan_flagship",
@@ -10765,7 +10765,7 @@ export const units: Unit[] = [
     canBeDirectHit: true,
     isShip: true,
     ability:
-      "After 1 of your war suns is destroyed, replace this unit with a war sun. This unit has capacity equal to your war sun unit's capacity.",
+      "After 1 of your war suns is destroyed, you may replace this unit with a war sun. This unit has capacity equal to your war sun unit's capacity.",
   },
   {
     id: "xan_mech",
@@ -10781,7 +10781,7 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability:
-      "Apply +2 to this unit combat rolls if there is a space dock on this planet.",
+      "During combat on a planet that contains a space dock, apply +2 to the result of this unit's combat rolls.",
   },
   {
     id: "xan_spacedock",
@@ -10816,6 +10816,7 @@ export const units: Unit[] = [
   },
   {
     id: "xan_warsun",
+    ability: "During space combat, this unit rolls 1 additional die for each space dock in this system.",
     baseType: "warsun",
     asyncId: "ws",
     name: "Stellar Architect I",
@@ -10911,7 +10912,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "During the agenda phase, when an outcome you voted for or predicted is resolved, you may exhaust this card to place 1 PDS from your reinforcements on this planet.",
+      "When an outcome you voted for or predicted is resolved, you may exhaust this card to place a structure on a planet you control in this system.",
   },
   {
     id: "yellowtf_flagship",
@@ -11179,7 +11180,7 @@ export const units: Unit[] = [
     isStructure: true,
     isMonument: true,
     ability:
-      "During the first round of space combat in this system, cancel up to 2 hits produced against your units.",
+      "This system is treated as an asteroid field. Units can move into this system as if it were a non-anomaly tile.\nPlace the Zelian asteroid field token in this system as a reminder.",
   },
   {
     id: "zephyrion_cruiser",
@@ -11251,6 +11252,6 @@ export const units: Unit[] = [
     sustainDamage: true,
     isGroundForce: true,
     ability:
-      "During a tactical action, you may apply +1 to the move value of 1 ship moving out of or through this system. This effect cannot be applied multiple times to the same ship.",
+      "During a tactical action, you may damage this unit to apply +1 to the move value of 1 ship moving through this system. This effect cannot be applied multiple times to the same ship.",
   },
 ];

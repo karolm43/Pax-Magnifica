@@ -37,7 +37,7 @@ export const relics: Relic[] = [
   {
     alias: "absol_emelpar",
     name: "Scepter of Emelpar",
-    text: "When you would spend a token from your strategy pool, you may exhaust this card to spend a token from your reinforcements instead.\nACTION: Spend a token from your strategy pool and purge this card to ready your strategy card.\n[Note: You can still use the ACTION if this card is exhausted]",
+    text: "When you would spend a token from your strategy pool, you may exhaust this card to spend a token from your reinforcements instead.\nACTION: Spend a token from your strategy pool and purge this card to ready your strategy card.",
     source: "absol",
     flavourText:
       "*As the hilt began to fuse with the flesh of her hand, she worried that she should set the scepter aside. But the whispered suggestions in her mind were too valuable and insightful to seriously consider such a rash and illogical act.*",
@@ -67,7 +67,7 @@ export const relics: Relic[] = [
   {
     alias: "absol_luxarchtreatise",
     name: "Luxarch Treatise",
-    text: "When performing a tactical action, you may exhaust this card to activate a system that contains 1 of your command tokens.[Note: still costs a command token]\n\nWhen you activate a system, you may place this card next to the game board.  If you do, you may ignore your fleet pool limit and add +2 to the results of your ships' combat rolls in the active system.  At the end of that action, purge this card.",
+    text: "When performing a tactical action, you may exhaust this card to activate a system that contains 1 of your command tokens.\n\nWhen you activate a system, you may place this card next to the game board. If you do, you may ignore your fleet pool limit and add +2 to the results of your ships' combat rolls in the active system. At the end of that action, purge this card.",
     source: "absol",
     flavourText:
       "*Written thousands of years before the fall of the Lazax, the Luxarch Treatsie contained detailed analyses of the Lazax's greatest victories.  With the return of the Mahact, it was imperative that the document be found.*",
@@ -125,7 +125,7 @@ export const relics: Relic[] = [
   {
     alias: "absol_quantumcore",
     name: "Quantumcore",
-    text: "Gain the following tech immediately: [Cybernetic][Warfare] During the movement step of your tactical actions, you may move 1 of your structures from a system that does not contain 1 of your command tokens to a planet you control in the active system.\nWhen an opponent commits ground forces to a planet that contains 1 or more of your structures, you may destroy 1 structure on that planet to return the committed units to the space area.  If you do, purge this card",
+    text: "Gain the following technology immediately: [Cybernetic][Warfare] During the movement step of your tactical actions, you may move 1 of your structures from a system that does not contain 1 of your command tokens to a planet you control in the active system.\nWhen an opponent commits ground forces to a planet that contains 1 or more of your structures, you may destroy 1 structure on that planet to return the committed units to the space area.  If you do, purge this card",
     source: "absol",
     flavourText:
       "*Trilossa slipped the core into the hololattice's main terminal.  The lattice was ancient - as old as the Flight itself - and tampering with it was tantamount to sin.  Hopefully the rest of the Flight would would see the necessity of the upgrade.*",
@@ -349,7 +349,7 @@ export const relics: Relic[] = [
   {
     alias: "circletofthevoid",
     name: "Circlet of the Void",
-    text: "Your units do not roll for gravity rifts [you still get the bonus movement], and you ignore the effects of all other anomalies on movement.\n\nACTION: Exhaust this card to explore a frontier token in a system that does not contain any other players' ships. [Note: you must have an available DET token in order to use this action. It cannot just be a stall]",
+    text: "Your units do not roll for gravity rifts, and you ignore the movement effects of other anomalies.\n\nACTION: Exhaust this card to explore a frontier token in a system that does not contain any other players' ships.",
     flavourText:
       "Xuange touched the silver circlet that sat upon their temple. The pride of the Archive. Knowledge of the stars, passed down from the First, fated for the Last.",
     imageURL: "/hover_images/relics/pok/circlet_of_the_void.jpg",
@@ -384,7 +384,7 @@ export const relics: Relic[] = [
   {
     alias: "dynamiscore",
     name: "Dynamis Core",
-    text: "While this card is in your play area, your commodity value is increased by 2.\nACTION: Purge this card to gain trade goods equal to your printed commodity value+2.",
+    text: "While this card is in your play area, your commodity value is increased by 2.\nACTION: Gain trade goods equal to your commodity value, then purge this card.",
     imageURL: "/hover_images/relics/pok/dynamis_core.jpg",
     source: "codex2",
     flavourText:
@@ -506,7 +506,7 @@ export const relics: Relic[] = [
   {
     alias: "nanoforge",
     name: "Nano-Forge",
-    text: "ACTION: Attach this card to a non-legendary, non-home planet you control, its resource and influence values are increased by 2 and it is a legendary planet. This action cannot be performed once attached.",
+    text: "ACTION: Attach this card to a non-legendary, non-home planet you control; its resource and influence values are increased by 2 and it is a legendary planet. This action cannot be performed once attached.",
     imageURL: "/hover_images/relics/pok/nanoforge.jpg",
     source: "codex2",
     flavourText:
@@ -597,7 +597,7 @@ export const relics: Relic[] = [
   {
     alias: "shard",
     name: "Shard of the Throne",
-    text: "When you gain this card, gain 1 victory point, when you lose this card, lose 1 victory point. When a player gains control of a legendary planet you control or a planet you control in your home system, that player gains this card.",
+    text: "When you gain this card, gain 1 victory point; when you lose this card, lose 1 victory point. When a player gains control of a legendary planet you control or a planet you control in your home system, that player gains this card.",
     imageURL: "/hover_images/relics/pok/shard_of_the_throne.jpg",
     source: "pok",
     flavourText:
@@ -694,7 +694,7 @@ export const relics: Relic[] = [
   {
     alias: "stellarconverter",
     name: "Stellar Converter",
-    text: "ACTION: Choose 1 non-home, non-legendary planet other than Mecatol Rex in a system that is adjacent to 1 or more of your units that have BOMBARDMENT, destroy all units on that planet and purge its attachments and its planet card. Then, place the destroyed planet token on that planet and purge this card. [Note: You cannot choose a planet that you control]",
+    text: "ACTION: Choose 1 non-home, non-legendary planet other than Mecatol Rex in a system that is adjacent to 1 or more of your units that have BOMBARDMENT; destroy all units on that planet and purge its attachments and its planet card. Then, place the destroyed planet token on that planet and purge this card.",
     imageURL: "/hover_images/relics/pok/stellar_converter.jpg",
     source: "pok",
     flavourText:
@@ -703,21 +703,21 @@ export const relics: Relic[] = [
   {
     alias: "superweaponavailyn",
     name: "Superweapon Availyn",
-    text: "This system is a nebula. During combat, you may exhaust this card to move up to 3 of your fighters from this system to the active system. [Note: You must be participating in the combat] PRODUCTION 3",
+    text: "This system is a nebula. At any time, you may exhaust this card to produce up to 3 fighters in a system that contains your ships. PRODUCTION 3",
     isFakeRelic: true,
     source: "ds",
   },
   {
     alias: "superweaponcaled",
     name: "Superweapon Caled",
-    text: "During combat, if a straight line between the center of this system and the center of the active system would cross only parallel non-anomaly borders, you may exhaust this card to destroy 1 ship in that system. [Note: You must be participating in the combat. Cannot hit its own system. Treats hyperlanes as empties for purposes of line drawing.] ",
+    text: "At any time, you may exhaust this card to destroy 1 of your opponent's ships in the active system, if a line from this system to that system would cross only parallel non-anomaly borders.",
     isFakeRelic: true,
     source: "ds",
   },
   {
     alias: "superweaponglatison",
     name: "Superweapon Glatison",
-    text: "At any time, you may exhaust this card to repair all of your damaged units. Up to 5 fighters in this system do not count against your ships’ capacity.ANTI-FIGHTER BARRAGE 4(x2) [Note: the AFB is not automated]",
+    text: "At any time, you may exhaust this card to repair all of your damaged units. Other players' units in this system lose SUSTAIN DAMAGE. ANTI-FIGHTER BARRAGE 4(x2).",
     isFakeRelic: true,
     source: "ds",
   },
@@ -731,14 +731,14 @@ export const relics: Relic[] = [
   {
     alias: "superweaponmors",
     name: "Superweapon Mors",
-    text: "At any time, you may exhaust this card to force each unit in 1 non-adjacent system to become damaged, if able. PLANETARY SHIELD",
+    text: "At any time, you may exhaust this card to force each unit in 1 non-adjacent system to become damaged(including your own). PLANETARY SHIELD",
     isFakeRelic: true,
     source: "ds",
   },
   {
     alias: "thalnos",
     name: "The Crown of Thalnos",
-    text: "During each combat round, this card's owner may reroll any number of their dice, applying +1 to the results, any units that reroll dice but do not produce at least 1 hit are destroyed.",
+    text: "During each combat round, this card's owner may reroll any number of their dice, applying +1 to the results; any units that reroll dice but do not produce at least 1 hit are destroyed.",
     imageURL: "/hover_images/relics/pok/the_crown_of_thalnos.jpg",
     source: "pok",
     flavourText:
@@ -759,7 +759,7 @@ export const relics: Relic[] = [
   {
     alias: "thesilverflame",
     name: "The Silver Flame",
-    text: "The Silver Flame may be exchanged as part of a transaction.\n> ACTION: Roll 1 die and purge this card; if the result is a 10, gain 1 victory point. Otherwise, purge your home system and all units in it; you cannot score public objectives. Put The Fracture into play if it is not already. [Note: Per Dane, you can score become a martyr off of this, and Saar can still score public objectives]",
+    text: "The Silver Flame may be exchanged as part of a transaction.\n> ACTION: Roll 1 die and purge this card; if the result is a 10, gain 1 victory point. Otherwise, purge your home system and all units in it; you cannot score public objectives. Put The Fracture into play if it is not already.",
     flavourText: "Shen're Ix Ianovar. The flame beyond time and space.",
     source: "thunders_edge",
   },
@@ -774,7 +774,7 @@ export const relics: Relic[] = [
   {
     alias: "throne_of_the_false_emperor",
     name: "Forgotten Throne",
-    text: "ACTION: Purge this card to either gain 1 relic or immediately score 1 scored secret objective, or 1 of your unscored secret objectives, if you fulfill its requirements. [Note, this does not enable you to score the same secret twice, or to have more than 3 scored secrets]",
+    text: "ACTION: Purge this card to either gain 1 relic or immediately score 1 scored secret objective, or 1 of your unscored secret objectives, if you fulfill its requirements.",
     source: "ds",
     actualSource: "uncharted_space",
     imageURL: "/hover_images/relics/ds/forgotten_throne.png",
@@ -782,7 +782,7 @@ export const relics: Relic[] = [
   {
     alias: "titanprototype",
     name: "JR-XS455-O",
-    text: "ACTION: Exhaust this agent and choose a player, that player may spend 3 resources to place a structure on a planet they control. If they do not, they gain 1 trade good.",
+    text: "ACTION: Exhaust this agent and choose a player; that player may spend 3 resources to place a structure on a planet they control. If they do not, they gain 1 trade good.",
     imageURL: "/hover_images/relics/pok/jrxs4550.jpg",
     source: "codex2",
     shortName: "JR-\nXS455-O",

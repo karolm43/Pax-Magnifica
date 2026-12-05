@@ -61,6 +61,10 @@ User, 2026-12-05, after two live PAX games:
 - **X-89 Bacterial Weapon, Predictive Intelligence, Impulse Core:** keep as written, mark **watch** for the bot
   arena at the balance stage (X-89 for the version history below; PI and Impulse Core because their official
   versions already sit above the baseline, +4.3 and +5.0 pp, and BSP buffs them further).
+- **Official relics kept in PAX (user 2026-12-05):** Book of Latvinia, Circlet of the Void, both Metali Void
+  relics, Neuraloop, The Triad stay official — AsyncTI4 holders win 14.7-24.6 %, mid-pack (Obsidian +9.1,
+  Lightrail +6.8 are higher). **The Silver Flame: keep, watch** — likely a dead draw until someone sits at 9 VP
+  (its only earlier use is as a trade chip); revisit at the balance stage (option: drop it from the PAX relic deck).
 - **Every other card in this file: keep.** Step 0 is closed; card tickets proceed in normal stage order.
 
 ### X-89 versions (assets)

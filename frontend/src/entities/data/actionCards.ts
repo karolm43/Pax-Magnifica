@@ -73,7 +73,7 @@ export const actionCards: ActionCard[] = [
     name: "AI Augury",
     phase: "Action",
     window: "When you pass:",
-    text: "Return up to 1 of your unscored secret objectives to the secret objective deck, shuffle that deck, and draw 1 secret objective.",
+    text: "Return 1 of your unscored secret objectives to the secret objective deck, shuffle that deck, and draw 1 secret objective.",
     flavorText:
       "The predictive algorithms of the Ilyxum are magnificent, but at times infuriatingly cryptic.",
     source: "ds",
@@ -95,7 +95,7 @@ export const actionCards: ActionCard[] = [
     name: "Ancient Trade Routes",
     phase: "Action",
     window: "At the start of your turn",
-    text: "Choose up to 2 other players. You and each of those players gain 2 commodities. During this turn, treat those players as if they were your neighbors.",
+    text: "Choose up to 2 other players. You and each of those players gain 2 commodities. Then, you may perform a transaction with each of those players.",
     flavorText:
       '"Stationmaster," Kier said nervously, "these routes have been dead for centuries." Artuno smirked. "See to it that they are reinstated, then. The Memoria will accompany you if necessary."',
     source: "action_deck_2",
@@ -178,7 +178,7 @@ export const actionCards: ActionCard[] = [
     name: "Archaeological Expedition",
     phase: "Action",
     window: "Action",
-    text: "Reveal the top 3 cards of an exploration deck that matches a planet you control. gain any relic fragments that you reveal and discard the rest.",
+    text: "Reveal the top 3 cards of an exploration deck that matches a planet you control; gain any relic fragments that you reveal and discard the rest.",
     automationID: "arch_expedition",
     flavorText:
       "Hiari pressed the activation flyphs, and the ancient door hissed open. As she stepped into the pitch-black interior of the Mahact tomb, she felt a shiver of anticipation. Perhaps, finally, she would find the Codex.",
@@ -189,7 +189,7 @@ export const actionCards: ActionCard[] = [
     name: "Archaeological Expedition",
     phase: "Action",
     window: "Action",
-    text: "Reveal the top 3 cards of an exploration deck that matches a planet you control. gain any relic fragments that you reveal and discard the rest.",
+    text: "Reveal the top 3 cards of an exploration deck that matches a planet you control; gain any relic fragments that you reveal and discard the rest.",
     automationID: "arch_expedition",
     flavorText:
       "Hiari pressed the activation flyphs, and the ancient door hissed open. As she stepped into the pitch-black interior of the Mahact tomb, she felt a shiver of anticipation. Perhaps, finally, she would find the Codex.",
@@ -200,7 +200,7 @@ export const actionCards: ActionCard[] = [
     name: "Archaeological Expedition",
     phase: "Action",
     window: "Action",
-    text: "Reveal the top 3 cards of an exploration deck that matches a planet you control. gain any relic fragments that you reveal and discard the rest.",
+    text: "Reveal the top 3 cards of an exploration deck that matches a planet you control; gain any relic fragments that you reveal and discard the rest.",
     automationID: "arch_expedition",
     flavorText:
       "Hiari pressed the activation flyphs, and the ancient door hissed open. As she stepped into the pitch-black interior of the Mahact tomb, she felt a shiver of anticipation. Perhaps, finally, she would find the Codex.",
@@ -221,7 +221,7 @@ export const actionCards: ActionCard[] = [
     name: "Armistice",
     phase: "Action",
     window: "When another player activates a system that contains your units",
-    text: "Return that player's command token from that system to their strategy pool and end their turn.",
+    text: "Remove that player's command token from that system and end their turn.",
     flavorText:
       "The titan stared silently as the other diplomats argued. These small creatures... always squabbling, always grasping for more.",
     source: "action_deck_2",
@@ -230,8 +230,8 @@ export const actionCards: ActionCard[] = [
     alias: "arms_deal",
     name: "Arms Deal",
     phase: "Action",
-    window: "Action",
-    text: "Choose 1 of your neighbors. That player places 1 cruiser and 1 destroyer from their reinforcements in a system that contains their ships.",
+    window: "ACTION",
+    text: "Choose 1 of your neighbors. That player places 1 cruiser and 1 destroyer from their reinforcements in any systems that contain their ships.",
     flavorText:
       'Ipswitch smirked when the tight-laced broker asked for the ship\'s documentation. "Probably burned... with the bodies."',
     source: "action_deck_2",
@@ -240,8 +240,8 @@ export const actionCards: ActionCard[] = [
     alias: "artifact_hunters",
     name: "Artifact Hunters",
     phase: "Action",
-    window: "Action",
-    text: "Explore 1 planet you control; if the resolved card is a relic fragment, you may spend 4 trade goods to purge that relic fragment and gain 1 relic.",
+    window: "ACTION",
+    text: "Explore 1 planet you control; if the resolved card is a relic fragment, you may spend 4 trade goods to purge that card and gain 1 relic.",
     flavorText:
       '"This is..." Dart let out a long whistle. "I can\'t identify a single part of it. Can you?"',
     source: "action_deck_2",
@@ -280,8 +280,8 @@ export const actionCards: ActionCard[] = [
     alias: "artifact_research",
     name: "Artifact Research",
     phase: "Action",
-    window: "When you spend resources to research a technology",
-    text: "Discard 1 of your relic fragments to reduce the resources spent by 4 and ignore 1 of that technology's prerequisites.",
+    window: "When you research a technology",
+    text: "Discard 1 of your relic fragments to ignore 1 of that technology's prerequisites and gain 3 trade goods.",
     flavorText:
       '"I don\'t feel any different," Dart said, his eyes blazing with the fire of a thousand dying worlds. "What do you mean \'oh god your eyes\'?"',
     source: "action_deck_2",
@@ -384,8 +384,8 @@ export const actionCards: ActionCard[] = [
     alias: "betrayal",
     name: "Betrayal",
     phase: "Action",
-    window: "At the start of your turn",
-    text: "Choose another player. That player cannot play action cards or promissory notes during this turn.",
+    window: "ACTION",
+    text: "Give 1 promissory note from your hand to another player. Then, that player and each other player with 1 of your promissory notes in their play area must give you 1 random action card from their hand.",
     flavorText:
       'Airo Shir Aur interrupted the diplomat with a wave of their hand, "Our dominion knows no border."',
     source: "action_deck_2",
@@ -394,8 +394,8 @@ export const actionCards: ActionCard[] = [
     alias: "black_market_raid",
     name: "Black Market Raid",
     phase: "Action",
-    window: "Action",
-    text: "Spend 3 tokens from your command sheet to gain 1 relic; you may purge any number of your relic fragments to reduce the tokens spent by an equal amount.",
+    window: "ACTION",
+    text: "Spend 3 command tokens from your command sheet to gain 1 relic; you may purge any number of your relic fragments to reduce the tokens spent by an equal amount.",
     flavorText:
       "The black shard dripped with blood—some of it her own. What she had done, she did for the Federation. For all of humankind.",
     source: "action_deck_2",
@@ -405,7 +405,7 @@ export const actionCards: ActionCard[] = [
     name: "Blackmail",
     phase: "Agenda",
     window: "After an agenda is revealed",
-    text: "Choose another player. That player may give you 1 random promissory note from their hand; otherwise, they must cast at least 1 vote for an outcome of your choice during this agenda, if able.",
+    text: "Predict aloud an outcome of this agenda. If your prediction is correct, each other player that voted for that outcome gives you 1 promissory note from their hand.",
     flavorText:
       'Dirzuga Ohao stood next to the leader of the revolutionaries, his pale eyes full of accusation. "Not every secret is lost in death, Brother Milor," they said in unison.',
     source: "action_deck_2_old",
@@ -426,7 +426,7 @@ export const actionCards: ActionCard[] = [
     phase: "Action",
     window:
       "After you destroy 1 of your opponent's ships that has a cost of 4 or less",
-    text: "Place 1 matching ship from your reinforcements in the active system. [Note: If the unit is a ground force or structure that the other player is treating as a ship, you cannot place that unit.]",
+    text: "Place 1 damaged ship of that type from your reinforcements in the active system.",
     flavorText:
       '"Brother," the officer cried, "our ships are breaking up! If we retreat now..." Milor glared at him. "No! Launch the remaining fighters and board the enemy in the lifepods. In Darien\'s name, we fight to the last!"',
     source: "action_deck_2",
@@ -437,7 +437,7 @@ export const actionCards: ActionCard[] = [
     phase: "Action",
     window:
       "When a hit is assigned to your opponent's non-fighter ship that has a cost of 4 or less",
-    text: "Replace that ship with a matching ship from your reinforcements. [Note: SUSTAIN DAMAGE is before the assignment of hits. If the unit is a ground force or structure that the other player is treating as a ship, you cannot place that unit.]",
+    text: "Replace that ship with a matching ship from your reinforcements.",
     flavorText:
       '"Brother," the officer cried, "our ships are breaking up! If we retreat now..." Milor glared at him. "No! Launch the remaining fighters and board the enemy in the lifepods. In Darien\'s name, we fight to the last!"',
     source: "action_deck_2_old",
@@ -458,7 +458,7 @@ export const actionCards: ActionCard[] = [
     phase: "Action",
     window:
       "After you destroy another player's unit that has a cost of 3 or more",
-    text: "Gain 4 trade goods.",
+    text: "Capture that unit and gain 3 trade goods.",
     flavorText:
       "\"Sorry, love, it's just business,\" Mot said with a hint of regret. S'ula screamed from behind her gag as she watched him reroute the ship toward Arcturus.",
     source: "action_deck_2",
@@ -543,7 +543,7 @@ export const actionCards: ActionCard[] = [
     name: "Brutal Occupation",
     phase: "Any",
     window: "After you gain control of a planet",
-    text: "Ready and explore that planet.",
+    text: "Place 2 infantry from your reinforcements on that planet. Then, ready and explore it.",
     flavorText:
       "The harvest of Ordinian was so complete that even the planet's core was depleted. The Nekro left nothing usable. Only its lifeless shell remained.",
     source: "action_deck_2",
@@ -595,7 +595,7 @@ export const actionCards: ActionCard[] = [
     name: "Chain Reaction",
     phase: "Action",
     window: "After you destroy 1 of your opponent's ships",
-    text: "Roll 2 dice. For each result equal to or greater than that ship's combat value, produce 1 hit that your opponent must assign to 1 of their ships and roll again; this ability cannot produce more than 3 hits.",
+    text: "Roll 3 dice. For each result equal to or greater than that ship's combat value, produce 1 hit that your opponent must assign to 1 of their ships and roll that die again; this ability cannot produce more than 3 hits.",
     flavorText:
       "As Jace tore through the enemy line, his ordnance erupted into a symphony of explosions.",
     source: "action_deck_2",
@@ -625,7 +625,7 @@ export const actionCards: ActionCard[] = [
     alias: "classified_weapons_acd2",
     name: "Classified Weapons",
     phase: "Action",
-    window: "When 1 of your units make a combat or unit ability roll",
+    window: "When 1 of your units makes a combat or unit ability roll",
     text: "That unit rolls 2 additional dice.",
     flavorText:
       "The warnings came too late for the Hylar. When an investigator from the Universities arrived weeks later to survey the carnage, naught was left but smoldering craters. The Gashlai's message was clear.",
@@ -758,8 +758,8 @@ export const actionCards: ActionCard[] = [
     alias: "corruption",
     name: "Corruption",
     phase: "Agenda",
-    window: "After an agenda is revealed",
-    text: "Predict aloud an outcome of this agenda. If your prediction is correct, each other player that voted for that outcome reveals 1 random action card from their hand; take 1 of those cards and discard the rest.",
+    window: "After a public objective is revealed",
+    text: "Look at the top card of the deck that matches that objective; you may replace that objective with that card. Then, shuffle that deck.",
     flavorText:
       'As they placed the noose around her neck, Menda wailed. Suffi, who was next in line, gave her a confident smile. "First time?"',
     source: "action_deck_2_old",
@@ -768,8 +768,8 @@ export const actionCards: ActionCard[] = [
     alias: "corruption_acd2",
     name: "Corruption",
     phase: "Action",
-    window: "Action",
-    text: "Pass. Then, you may immediately score 1 of your unscored secret objectives if you fulfill its requirements and you were the first player to pass during this game round; otherwise, draw 2 action cards. [Note: You cannot play this card if you would not otherwise be eligible to pass.]",
+    window: "After a public objective is revealed",
+    text: "Look at the top 2 cards of the deck that matches that objective; you may replace that objective with 1 of those cards. Then, shuffle that deck.",
     flavorText:
       "Just as the charges went public, over half of the Council's Winnaran staff were arrested. The Winnu, meanwhile, secreted the true loyalist off of Mecatol and delivered their reward.",
     source: "action_deck_2_old",
@@ -778,8 +778,8 @@ export const actionCards: ActionCard[] = [
     alias: "corruption_legacy",
     name: "Corruption",
     phase: "Status",
-    window: "After the speaker reveals a public objective",
-    text: "Look at the top 2 cards of the corresponding public objective deck; you may reveal 1 of these cards and purge the objective the speaker revealed.",
+    window: "When a public objective is revealed",
+    text: "Look at the top 2 cards of the deck that matches that objective; you may replace that objective with 1 of those cards. Then, shuffle that deck.",
     flavorText:
       "Just as the charges went public, over half of the Council's Winnaran staff were arrested. The Winnu, meanwhile, secreted the true loyalist off of Mecatol and delivered their reward.",
     source: "action_deck_2_old",
@@ -810,7 +810,7 @@ export const actionCards: ActionCard[] = [
     name: "Counterstroke",
     phase: "Action",
     window:
-      "After a player activates a system that contains 1 of your command tokens",
+      "After another player activates a system that contains 1 of your command tokens",
     text: "Return that command token to your tactic pool.",
     flavorText:
       'That\'s the thing about loyalty -  Viktor mused, turning one of the pieces backward, facing its own side. "It can be bought."',
@@ -851,7 +851,7 @@ export const actionCards: ActionCard[] = [
     name: "Cripple Defenses",
     phase: "Action",
     window: "Action",
-    text: "Choose 1 planet. Destroy each PDS on that planet. [Note: You can play this on a planet with 0 PDS]",
+    text: "Choose 1 planet. Destroy each PDS on that planet.",
     automationID: "cripple",
     flavorText:
       "Titanic vines burst forth from the ground, wrapping themselves around the system's primary firing cylinder, breaking it free from its moorings, and bringing it crashing down upon the installation below.",
@@ -892,7 +892,7 @@ export const actionCards: ActionCard[] = [
     name: "Diplomatic Pressure",
     phase: "Agenda",
     window: "After an agenda is revealed",
-    text: "Choose a player and an outcome of this agenda. If that player votes for that outcome, you may look at that player’s hand of promissory notes. Choose 1 of those cards and add it to your hand. [Note: one player cannot play multiple of these on another player in the same agenda]",
+    text: "Choose a player and an outcome of this agenda. If that player votes for that outcome, you may look at that player’s hand of promissory notes. Choose 1 of those cards and add it to your hand.",
     flavorText:
       'The Arborec emissary leaned close, and Brother Milor flinched at the faint whiff of decay. "You do not understand," Dirzuga Ohao rasped. "You must support this measure."',
     source: "voices_of_the_council",
@@ -902,7 +902,7 @@ export const actionCards: ActionCard[] = [
     name: "Diplomatic Pressure",
     phase: "Agenda",
     window: "After an agenda is revealed",
-    text: "Choose a player and an outcome of this agenda. If that player votes for that outcome, you may look at that player’s hand of promissory notes. Choose 1 of those cards and add it to your hand. [Note: one player cannot play multiple of these on another player in the same agenda]",
+    text: "Choose a player and an outcome of this agenda. If that player votes for that outcome, you may look at that player’s hand of promissory notes. Choose 1 of those cards and add it to your hand.",
     flavorText:
       'Brother Milor shook his head. "The Brotherhood can not support your war against this extra-dimensional threat." Dirzuga Ohao raised an eyebrow. "Are you certain?"',
     source: "voices_of_the_council",
@@ -912,7 +912,7 @@ export const actionCards: ActionCard[] = [
     name: "Diplomatic Pressure",
     phase: "Agenda",
     window: "After an agenda is revealed",
-    text: "Choose a player and an outcome of this agenda. If that player votes for that outcome, you may look at that player’s hand of promissory notes. Choose 1 of those cards and add it to your hand. [Note: one player cannot play multiple of these on another player in the same agenda]",
+    text: "Choose a player and an outcome of this agenda. If that player votes for that outcome, you may look at that player’s hand of promissory notes. Choose 1 of those cards and add it to your hand.",
     flavorText:
       'It would be unfortunate, the Arborec Dirzuga said, "if your supplies of diraxium were to dry up. How would your fleet defend you if we stopped supplying its fuel?"',
     source: "voices_of_the_council",
@@ -922,7 +922,7 @@ export const actionCards: ActionCard[] = [
     name: "Diplomatic Pressure",
     phase: "Agenda",
     window: "After an agenda is revealed",
-    text: "Choose a player and an outcome of this agenda. If that player votes for that outcome, you may look at that player’s hand of promissory notes. Choose 1 of those cards and add it to your hand. [Note: one player cannot play multiple of these on another player in the same agenda]",
+    text: "Choose a player and an outcome of this agenda. If that player votes for that outcome, you may look at that player’s hand of promissory notes. Choose 1 of those cards and add it to your hand.",
     flavorText:
       'Damn you! Brother MIlor hissed. "You leave us no choice but to fight in your war." Dirzuga Ohao smiled, dead skin stretching over her teeth.',
     source: "voices_of_the_council",
@@ -952,7 +952,7 @@ export const actionCards: ActionCard[] = [
     name: "Custodian Support",
     phase: "Action",
     window: "Action",
-    text: "Pass. Then, you may immediately score 1 of your unscored secret objectives if you fulfill its requirements and you were the first player to pass during this game round; otherwise, gain 2 commodities. [Note: You cannot play this card if you would not otherwise be eligible to pass.]",
+    text: "Pass. Then, you may immediately score 1 of your unscored secret objectives if you fulfill its requirements and you were the first player to pass during this game round; otherwise, gain 2 commodities.",
     flavorText:
       "The Custodians' proclamation mired Elder Qanoj in anxiety. More support for his enemies, disguised under the pretense of tradition.",
     source: "action_deck_2_old",
@@ -992,8 +992,8 @@ export const actionCards: ActionCard[] = [
     alias: "decisive_victory",
     name: "Decisive Victory",
     phase: "Action",
-    window: "When you win a space combat after the end of its first round",
-    text: "Remove your command token from that system.",
+    window: "After you win a space combat, if it ended during its first round",
+    text: "Remove your command token from the active system.",
     flavorText:
       '"Now, now, Unlenn," Evelyn smirked as she hailed the Viscount\'s heavy cruiser. "Looking to bring history to life, are we?" She gave the signal and the Benthic\'s railguns whirred to life.',
     source: "action_deck_2",
@@ -1026,7 +1026,7 @@ export const actionCards: ActionCard[] = [
     name: "Defectors",
     phase: "Action",
     window: "After another player produces ships",
-    text: "Remove up to 2 of those ships that do not have a capacity value; place matching ships from your reinforcements in any system that contains your ships.",
+    text: "Remove up to 2 of those ships that do not have a capacity value; place matching ships from your reinforcements in any systems that do not contain another player's units.",
     flavorText:
       "Spittle flew forth from The Stillness's crimson maw as a gurgled laugh escaped it. Their minions had done well.",
     source: "action_deck_2",
@@ -1046,8 +1046,8 @@ export const actionCards: ActionCard[] = [
     alias: "defense_installation1",
     name: "Defense Installation",
     phase: "Action",
-    window: "Action",
-    text: "Exhaust 1 planet you control to place 1 PDS from your reinforcements on that planet.",
+    window: "ACTION",
+    text: "Place 1 PDS from your reinforcements on a planet you control.",
     automationID: "defense_installation",
     flavorText:
       "Tellurian had heard rumors of their kind roaming to the far corners of the galaxy. However, many such tales had led them to nothing more than decrepit defense systems. Alas, no stone could be left unturned.",
@@ -1057,8 +1057,8 @@ export const actionCards: ActionCard[] = [
     alias: "defense_installation2",
     name: "Defense Installation",
     phase: "Action",
-    window: "Action",
-    text: "Exhaust 1 planet you control to place 1 PDS from your reinforcements on that planet.",
+    window: "ACTION",
+    text: "Place 1 PDS from your reinforcements on a planet you control.",
     automationID: "defense_installation",
     flavorText:
       "The native folk had enshrined the ancient structure as if it were a deity. They called it a guardian, as the old texts described it, but they did not understand its true nature.",
@@ -1068,8 +1068,8 @@ export const actionCards: ActionCard[] = [
     alias: "defense_installation3",
     name: "Defense Installation",
     phase: "Action",
-    window: "Action",
-    text: "Exhaust 1 planet you control to place 1 PDS from your reinforcements on that planet.",
+    window: "ACTION",
+    text: "Place 1 PDS from your reinforcements on a planet you control.",
     automationID: "defense_installation",
     flavorText:
       "Tellurian raised their arms above their head and emitted a strange noise that the locals presumed to be joyous. In the near distance, one of its kind broke through the earth, shattering the landscape.",
@@ -1079,8 +1079,8 @@ export const actionCards: ActionCard[] = [
     alias: "defense_installation4",
     name: "Defense Installation",
     phase: "Action",
-    window: "Action",
-    text: "Exhaust 1 planet you control to place 1 PDS from your reinforcements on that planet.",
+    window: "ACTION",
+    text: "Place 1 PDS from your reinforcements on a planet you control.",
     automationID: "defense_installation",
     flavorText:
       "Tellurian declared that the planet was under the protection of Ul, for the sleepers had awoken and would not rest until peace was assured.",
@@ -1091,7 +1091,7 @@ export const actionCards: ActionCard[] = [
     name: "Defense Rider",
     phase: "Agenda",
     window: "After an agenda is revealed",
-    text: "You cannot vote on this agenda. Predict aloud an outcome of this agenda. If your prediction is correct, place up to 2 PDS from your reinforcements on a planet you control.",
+    text: "You cannot vote on this agenda. Predict aloud an outcome of this agenda. If your prediction is correct, place up to 2 PDS from your reinforcements on any planets you control.",
     flavorText:
       'Procyon\'s cold silence enraged Sakora. "We are the watchers on the walls, not you. We are the shield that guards all realms!"',
     source: "action_deck_2",
@@ -1101,7 +1101,7 @@ export const actionCards: ActionCard[] = [
     name: "Deflection",
     phase: "Strategy",
     window: "At the start of the strategy phase",
-    text: "Choose 1 strategy card. During this strategy phase, other players must spend 1 token from their strategy pool to choose that strategy card, if able.",
+    text: "Choose 1 strategy card. During this strategy phase, other players must spend 1 token from their strategy pool to choose that strategy card, if they have another choice.",
     automationID: "deflection",
     flavorText:
       '"It was their idea," Zo Cou shrugged. "Or so they believe. Their mistake was a poison I fed them. Now they choke on it."',
@@ -1243,7 +1243,7 @@ export const actionCards: ActionCard[] = [
     name: "Diplomatic Pressure",
     phase: "Agenda",
     window: "When an agenda is revealed",
-    text: "Choose another player; that player must give you 1 promissory note from their hand. [Note: one player cannot play multiple of these on another player in the same agenda]",
+    text: "Choose another player; that player must give you 1 promissory note from their hand.",
     automationID: "diplo_pressure",
     flavorText:
       "“There are more pressing matters for the session ahead.” The Florzen pulsed. “Much more pressing.”",
@@ -1497,7 +1497,7 @@ export const actionCards: ActionCard[] = [
     name: "Early Voting",
     phase: "Agenda",
     window: "After an agenda is revealed",
-    text: "Choose another player. That player votes first on this agenda. If you and that player cast votes for the same outcome of this agenda, cast 5 additional votes for that outcome. [Note: This ability works like Argent Zeal. Argent votes before the chosen player.]",
+    text: "Choose another player. That player votes first on this agenda. If you and that player cast votes for the same outcome of this agenda, cast 5 additional votes for that outcome.",
     flavorText:
       'Ciel slowly covered his mouth in horror as he realized his mistake. "Damn these galactic time zones!"',
     source: "action_deck_2_old",
@@ -1518,7 +1518,7 @@ export const actionCards: ActionCard[] = [
     name: "Economic Initiative",
     phase: "Action",
     window: "Action",
-    text: "Ready each cultural planet you control. [Note: You can play this even if you control 0 cultural planets.]",
+    text: "Ready each cultural planet you control.",
     flavorText:
       "Large sum of Hacan currency flowed freely into the project, and somehow, defying all logic, the returns were even greater.",
     source: "base",
@@ -1528,7 +1528,7 @@ export const actionCards: ActionCard[] = [
     name: "Efficiency Initiative",
     phase: "Action",
     window: "When 1 or more of your units use PRODUCTION",
-    text: "Reduce the total PRODUCTION value of those units by up to 3 to gain an equal number of commodities and trade goods. [Note: These trade goods are available to be spent during this PRODUCTION.]",
+    text: "Reduce the total PRODUCTION value of those units by up to 3 to gain an equal number of commodities and trade goods.",
     flavorText:
       "I48S surveyed the new installation, noting several blocking routines. The new processes increased output by nearly 11%—and with a little work, he was sure the enhancers could achieve another 4%.",
     source: "action_deck_2",
@@ -1582,7 +1582,7 @@ export const actionCards: ActionCard[] = [
     phase: "Any",
     window:
       "When another player would resolve your “Trade Agreement” promissory note:",
-    text: "You do not give that player your commodities; that player returns your Trade Agreement promissory note.",
+    text: "You do not give that player your commodities; that player returns that promissory note and gains 2 trade goods.",
     flavorText:
       "“What do you mean?” The Vaden smiled, baring rows upon rows of teeth. “You read the contract, right?”",
     source: "ds",
@@ -1602,8 +1602,8 @@ export const actionCards: ActionCard[] = [
     alias: "espionage",
     name: "Espionage",
     phase: "Action",
-    window: "Action",
-    text: "Choose another player. That player shows you their action cards or 1 random secret objective from their hand. [Note: Their choice. If they have no secrets, they must show you their action cards.]",
+    window: "ACTION",
+    text: "Choose another player that has 1 or more action cards. That player may allow you to look at their action cards and take 1 of those cards. If they do not, they must give you 1 random promissory note from their hand.",
     flavorText:
       "Z'eu closed her eyes and listened for a moment as her guests gasped for air, collapsing one by one as the poison took them. Such is the beauty of the Naalu, she thought.",
     source: "action_deck_2",
@@ -1625,8 +1625,8 @@ export const actionCards: ActionCard[] = [
     name: "Experimental Battlestation",
     phase: "Action",
     window:
-      "After another player moves ships into a system during a tactical action",
-    text: "Choose 1 of your space docks that is either in or adjacent to that system. That space dock uses SPACE CANNON 5(x3) against ships in the active system.",
+      "After the active player moves ships into the active system during a tactical action",
+    text: "Choose 1 of your space docks that is either in or adjacent to that system. That space dock uses SPACE CANNON 5(x3) against the active player's ships in the active system.",
     automationID: "experimental",
     flavorText:
       'Arm the relay! Mendosa bared his fangs. "The Saar will not submit!"',
@@ -1743,8 +1743,8 @@ export const actionCards: ActionCard[] = [
     name: "Final Mission",
     phase: "Action",
     window:
-      "After 1 of your units is destroyed during combat, if you are the attacker",
-    text: "Choose and destroy 1 of your opponent's participating units that has a cost equal to or lower than than your destroyed unit's cost.",
+      "After 1 of your non-fighter ships is destroyed",
+    text: "Choose 1 planet in that unit's system. Destroy 1 ground force and 1 PDS on that planet.",
     flavorText: "In these white-hot flames, the Gashlai knew only ecstasy.",
     source: "action_deck_2",
   },
@@ -1784,7 +1784,7 @@ export const actionCards: ActionCard[] = [
     name: "Continuous Barrage",
     phase: "Action",
     window: "At the end of a round of space combat",
-    text: "Your units in the active system use their ANTI-FIGHTER BARRAGE abilities against your opponent's units. [Note: This AFB still only targets fighters.]",
+    text: "Your units in the active system use their ANTI-FIGHTER BARRAGE abilities against your opponent's units.",
     flavorText:
       "Mirik pounded his fist on his command chair. \"We've locked onto the squadron's rendezvous point. Fire! Fire until not but dust remains!\"",
     source: "action_deck_2_old",
@@ -1849,7 +1849,7 @@ export const actionCards: ActionCard[] = [
     name: "Flawless Strategy",
     phase: "Action",
     window: "After you exhaust your strategy card",
-    text: "Resolve the secondary ability of that strategy card; do not spend or place a command token to resolve that ability.",
+    text: "Resolve the secondary ability of that strategy card without spending a command token.",
     flavorText:
       "PROTOCOL SUCCESSFUL<< [ID:NULL] DEFEAT INEVITABLE<< PEERLESS MANY<< INFINITE ONE<< [ID:NIITAKA]<< QUEUED1<< QUEUED2<< QUEUED3...",
     source: "action_deck_2",
@@ -1859,7 +1859,7 @@ export const actionCards: ActionCard[] = [
     name: "Forbidden Knowledge",
     phase: "Any",
     window: "When you research a technology:",
-    text: "You may ignore 1 of that technologys prerequisites. If that technology is not a unit upgrade technology, you may ignore 2 of that technology's prerequisites.",
+    text: "You may ignore 1 of that technology's prerequisites. If that technology is not a unit upgrade technology, you may ignore 2 of that technology's prerequisites.",
     flavorText: "The Zealots knew many secrets long forgotten.",
     source: "ds",
     actual_source: "uncharted_space",
@@ -1899,7 +1899,7 @@ export const actionCards: ActionCard[] = [
     name: "Free Trade Initiative",
     phase: "Action",
     window: "Action",
-    text: "For each planet trait, if you control a planet of that trait, gain 2 commodities or convert 2 of your commodities to trade goods.",
+    text: "If you control at least 1 cultural, 1 hazardous, or 1 industrial planet, for each of those planet traits you control, gain 2 commodities or convert 2 of your commodities to trade goods.",
     flavorText:
       "Celdauri trade ports were a sight to behold, boasting goods from across the known galaxy.",
     source: "ds",
@@ -1910,8 +1910,8 @@ export const actionCards: ActionCard[] = [
     name: "Freedom Fighters",
     phase: "Action",
     window:
-      "After you commit units to land on a planet you do not control in the active system",
-    text: "Place up to 1 infantry from your reinforcements on each planet in that system.[Note: These infantry cannot be targeted by PDS.]",
+      "After you commit units to land on a non-home planet in the active system",
+    text: "Place up to 1 infantry from your reinforcements on each planet in that system.",
     flavorText:
       "Harrugh had brought them supplies and hope. On the promised day, they would repay him with their determination for liberation.",
     source: "action_deck_2",
@@ -1920,8 +1920,8 @@ export const actionCards: ActionCard[] = [
     alias: "freedom_fighters_ds",
     name: "Freedom Fighters",
     phase: "Action",
-    window: "At the start of ground combat:",
-    text: "You may place a number of infantry from your reinforcements on that planet equal to half that planet's influence value, rounded down.",
+    window: "At the start of a ground combat you are participating in:",
+    text: "You may place a number of infantry from your reinforcements on that planet equal to that planet's influence value.",
     flavorText:
       "Otto's Outlaws were among the galaxy's most feared guerilla groups.",
     source: "ds",
@@ -2061,7 +2061,7 @@ export const actionCards: ActionCard[] = [
     name: "Grand Operation",
     phase: "Action",
     window: "Action",
-    text: "Choose 1 system that does not contain other players' units. Move 1 or more of your ships in adjacent systems that do not contain 1 of your command tokens into the chosen system. [Note: You can transport ground forces during this movement.]",
+    text: "Choose 1 system that does not contain other players' units. Move 1 or more of your ships in adjacent systems that do not contain 1 of your command tokens into the chosen system.",
     flavorText:
       '"Frankly, sir, this operation is..." The Admiral trailed off. Alastair leaned back in his chair as he finished for her, "A logistical nightmare? I recommend you get to it then."',
     source: "action_deck_2_old",
@@ -2102,7 +2102,7 @@ export const actionCards: ActionCard[] = [
     phase: "Action",
     window:
       "After you gain control of a planet that was controlled by another player",
-    text: "Take up to 2 of that player's relic fragments, trade goods, or commodities. [Note: This is any combination of, e.g. 1 trade good and 1 fragment.]",
+    text: "Take up to 2 of that player's relic fragments, trade goods, or commodities.",
     flavorText:
       "Mot awoke in a pool of his own blood. S'ula had the courtesy to let him live—just barely—but he was too weak to stand. So, he lay in front of the empty vault and wept.",
     source: "action_deck_2",
@@ -2111,7 +2111,7 @@ export const actionCards: ActionCard[] = [
     alias: "hidden_initiatives",
     name: "Hidden Initiatives",
     phase: "Action",
-    window: "Action",
+    window: "ACTION",
     text: "Look at the top 2 cards of the secret objective deck; you may replace 1 of your unscored secret objectives with 1 of those cards. Then, shuffle the secret objective deck.",
     flavorText:
       "M'aban sighed at the man's pleas. The lengthy hunt for this spy had filled her with exhilaration, but seeing him now, bathed in the stench of fear and utterly devoid of composure, disgusted her.",
@@ -2122,7 +2122,7 @@ export const actionCards: ActionCard[] = [
     name: "Hijacked Signal",
     phase: "Any",
     window:
-      "After another player moves ships into a system that contains your units",
+      "After you resolve the secondary ability of another player's strategy card",
     text: "Place 1 command token from that player's reinforcements in any non-home system.",
     flavorText:
       "The Hacan paid heavily to contain the breach. 2RAM identified the culprit as Acidos and warned them that the worst was yet to come.",
@@ -2207,7 +2207,7 @@ export const actionCards: ActionCard[] = [
     name: "Industrial Initiative",
     phase: "Action",
     window: "Action",
-    text: "Gain 1 trade good for each industrial planet you control. [Note: This can be played even if you have 0 industrial planets]",
+    text: "Gain 1 trade good for each industrial planet you control.",
     flavorText:
       "The Gashlai reactors proved to be extremely effective. With the conversion rate practically doubled, the factories' output was immense.",
     source: "base",
@@ -2260,7 +2260,7 @@ export const actionCards: ActionCard[] = [
     name: "Insider Information",
     phase: "Agenda",
     window: "After an agenda is revealed",
-    text: "Look at the top card of the agenda deck.",
+    text: "Look at the top 3 cards of the agenda deck.",
     automationID: "insider",
     flavorText:
       "M'aban yawned. Another filibuster. Politics could be so flavorless at times. Besides, she already knew how this one was going to turn out. Not well. Not well at all...",
@@ -2312,7 +2312,7 @@ export const actionCards: ActionCard[] = [
     phase: "Action",
     window:
       "At the end of a turn during which you resolved a transaction with a player",
-    text: "Commit 1 infantry from your reinforcements to a non-home planet that player controls. If that planet contains their ground forces, resolve a ground combat. [Note: This does not trigger PDS.]",
+    text: "Commit 1 infantry from your reinforcements to a non-home planet that player controls. If that planet contains their ground forces, resolve a ground combat.",
     flavorText:
       "Unlenn had rarely felt so smug after extorting his enemy. However, as he turned to the Mahact emissary, he grew cold—she was smiling.",
     source: "action_deck_2",
@@ -2359,7 +2359,7 @@ export const actionCards: ActionCard[] = [
   },
   {
     alias: "lazax_cache",
-    name: "Lazax Cache",
+    name: "Cache",
     phase: "Action",
     window: "At the end of your turn",
     text: "Exhaust 1 non-home planet you control other than Mecatol Rex. Then, gain trade goods equal to that planet's combined resource and influence values.",
@@ -2382,7 +2382,7 @@ export const actionCards: ActionCard[] = [
     name: "Liberation",
     phase: "Any",
     window: "After you gain control of a planet",
-    text: "Place 3 infantry from your reinforcements on that planet.",
+    text: "Place 2 infantry from your reinforcements on that planet. Then, ready and explore it.",
     flavorText:
       "Harsh penal colonies were all too common, always filled with hardy folk eager for a chance at revenge.",
     source: "action_deck_2_old",
@@ -2412,7 +2412,7 @@ export const actionCards: ActionCard[] = [
     name: "Lucky Shot",
     phase: "Action",
     window: "Action",
-    text: "Destroy 1 dreadnought, cruiser, or destroyer in a system that contains a planet you control. [Note: You cannot destroy your own units. You cannot play this card to no effect.]",
+    text: "Destroy 1 dreadnought, cruiser, or destroyer in a system that contains a planet you control.",
     flavorText:
       "The missile - an insignificant spark against the darkness - struck the hull of the dreadnought. Moments later, the starboard flank erupted in flames.",
     source: "base",
@@ -2444,7 +2444,7 @@ export const actionCards: ActionCard[] = [
     name: "Mass Transference",
     phase: "Action",
     window: "After you activate a system",
-    text: "Remove up to 4 of your units from that system and place them on any planets you control or in any space areas that contain your ships.",
+    text: "Remove up to 4 of your units from planets in that system and place them on any planets you control.",
     flavorText:
       "The Mentak crew handed out brochures, recruiting with promises of a grand new life on a distant world. In truth, we traded our quiet colony for a desperate land-grab on the front lines.",
     source: "action_deck_2",
@@ -2585,7 +2585,7 @@ export const actionCards: ActionCard[] = [
     alias: "micrometeoroid_storm",
     name: "Micrometeoroid Storm",
     phase: "Action",
-    window: "Action",
+    window: "ACTION",
     text: "Choose 1 system that contains another player's fighters. Roll 1 die for each fighter in that system. For each result of 6 or greater, destroy 1 of those units.",
     automationID: "micrometeoroid_storm",
     flavorText:
@@ -2805,8 +2805,8 @@ export const actionCards: ActionCard[] = [
     alias: "miraculous_escape",
     name: "Miraculous Escape",
     phase: "Any",
-    window: "When 1 of your non-fighter ships would be destroyed",
-    text: "That ship is not destroyed. [Note: Combat hits are assigned simultaneously, and thus excess hits will not destroy this ship.]",
+    window: "When 1 of your units would be destroyed",
+    text: "That unit is not destroyed instead.",
     flavorText:
       "The Memoria was known for miraculously surviving perilous situations, but Omar could not believe that it had managed to escape the Van Hauge. He was certain now - this 'Nomad' was not playing by the rules.",
     source: "action_deck_2",
@@ -2870,7 +2870,7 @@ export const actionCards: ActionCard[] = [
     name: "Mysterious Brokers",
     phase: "Action",
     window: "After you pass",
-    text: "You may purge 1 of your relics to gain 1 relic. If you do not, gain trade goods equal to the number of players that have not passed.",
+    text: "You may purge 1 of your relics to gain 1 relic. If you do not, gain trade goods equal to the number of neighbors you have that have not passed.",
     flavorText:
       "The broker sat unmoving. Its body, nearly stone, lent it to such an activity. However, this being was worth its weight in credits, for its memories stretched to the dawn of wonders, and its stories flowed to those who would fulfill its needs.",
     source: "action_deck_2",
@@ -2899,8 +2899,8 @@ export const actionCards: ActionCard[] = [
     alias: "opportunists",
     name: "Opportunists",
     phase: "Action",
-    window: "Action",
-    text: "Choose 1 system that contains another player's ships and no planets. Place 1 cruiser and 1 destroyer from your reinforcements in that system and resolve a space combat.",
+    window: "After you lose a space combat",
+    text: "Place 1 neutral cruiser and 2 neutral destroyers in that system; space combat is resolved in that system if it contains non-neutral ships.",
     flavorText:
       "The sensors of the lead ship exploded with an array of alarms and damage alerts as a fleet of unmarked ships poured forth from the wormhole. Reports be damned, these were no mere pirates.",
     source: "action_deck_2",
@@ -2990,7 +2990,7 @@ export const actionCards: ActionCard[] = [
     name: "Overtime",
     phase: "Action",
     window: "At the end of your turn",
-    text: "Spend up to 2 trade goods to ready an equal number of non-home planets you control.",
+    text: "Spend 3 trade goods to ready up to 2 of your components, other than strategy cards.",
     flavorText:
       "Captain Agerro sighed. The work was not what he had expected, not what he had wanted, but it had to be done. Fighting would come later.",
     source: "action_deck_2",
@@ -3134,7 +3134,7 @@ export const actionCards: ActionCard[] = [
     name: "Lucky Shot",
     phase: "Action",
     window: "Action",
-    text: "Destroy another player's dreadnought, cruiser, or destroyer in a system that contains a planet you control. [Note: This card cannot be played to no effect]",
+    text: "Destroy another player's dreadnought, cruiser, or destroyer in a system that contains a planet you control.",
     automationID: "lucky",
     source: "project_pi",
   },
@@ -3186,8 +3186,8 @@ export const actionCards: ActionCard[] = [
     alias: "pivot",
     name: "Pivot",
     phase: "Action",
-    window: "Action",
-    text: "Discard 1-3 action cards from your hand to draw an equal number of action cards.",
+    window: "At the start of your turn",
+    text: "Discard up to 3 action cards to draw an equal number of action cards. Then, you may discard 1 secret objective to draw 1 secret objective.",
     flavorText:
       '"We must not become stagnant. Stagnation is what broke this galaxy," I48S said, barely hesitating at his patient\'s screams. "Pain? Let\'s remove that."',
     source: "action_deck_2",
@@ -3229,7 +3229,7 @@ export const actionCards: ActionCard[] = [
     name: "Plague",
     phase: "Action",
     window: "Action",
-    text: "Choose 1 planet that is controlled by another player. Roll 1 die for each infantry on that planet. For each result of 6 or greater, destroy 1 of those units. [Note: You can target a planet with 0 infantry]",
+    text: "Choose 1 planet that is controlled by another player. Roll 1 die for each infantry on that planet. For each result of 6 or greater, destroy 1 of those units.",
     flavorText:
       "The letani dipped a mossy limb beneath the surface of the reservoir, feeling the flow of the particles within, shifting them, changing them into something different. Something dangerous.",
     source: "base",
@@ -3552,8 +3552,8 @@ export const actionCards: ActionCard[] = [
     alias: "reconstruction",
     name: "Reconstruction",
     phase: "Action",
-    window: "Action",
-    text: "Ready 1 of your planets that has a trait. Then, reveal the top 3 cards of an exploration deck that matches that planet; attach each attachment that you reveal to that planet and discard the rest.",
+    window: "After you activate a system",
+    text: "Choose 1 planet you control in that system. Ready that planet and reveal the top 3 cards of an exploration deck that matches it; attach each attachment that you reveal to it and discard the rest.",
     flavorText:
       "Tungstantus collapsed mid-step as their energy depleted. The world was far from its former glory, and they would not rest until it was a paradise once more.",
     source: "action_deck_2",
@@ -3592,8 +3592,8 @@ export const actionCards: ActionCard[] = [
     alias: "refabrication",
     name: "Refabrication",
     phase: "Any",
-    window: "After 1 of your non-fighter ships is destroyed",
-    text: "Produce 1 ship of that type in a different system that contains 1 of your units with PRODUCTION; reduce the cost of the produced ship by up to 4.",
+    window: "After 1 of your ships is destroyed",
+    text: "Produce 1 ship of that type in a system that contains 1 of your units with PRODUCTION; reduce the cost of the produced ship by 4.",
     flavorText:
       'The production of the Van Hauge VI was completed in record time. As it left the docking bay, Dannel smiled—a rare occurrence these days. "Glory to the Yin, my brothers. You have done us all proud."',
     source: "action_deck_2",
@@ -3644,7 +3644,7 @@ export const actionCards: ActionCard[] = [
     name: "Relay Connection",
     phase: "Action",
     window: "After you produce a ship in a system",
-    text: "Produce 1 ship of that type in any number of other systems that contain 1 of your units with PRODUCTION; reduce the combined cost of the produced ships by 2.",
+    text: "Produce 1 ship of that type in any number of systems that contain 1 of your units with PRODUCTION; reduce the combined cost of the produced ships by 2.",
     flavorText:
       'His engineers broke into celebration as Umbat called out in praise, "The forge burns my soul alight! This is our freedom!"',
     source: "action_deck_2",
@@ -3685,8 +3685,8 @@ export const actionCards: ActionCard[] = [
     name: "Rendezvous",
     phase: "Action",
     window:
-      'After the "Movement" step of your tactical action in a system that does not contain other players\' units',
-    text: "Remove your command token from that system and end your turn.",
+      "When 1 of your units moves",
+    text: "During this movement, that unit can transport units from systems that are adjacent to systems it moves out of, into, or through.",
     flavorText:
       '"Frankly, sir, this operation is..." The Admiral trailed off. Alastair leaned back in his chair and finished her sentence, "A logistical nightmare? I recommend you get to it then."',
     source: "action_deck_2",
@@ -3731,7 +3731,7 @@ export const actionCards: ActionCard[] = [
     name: "Reparations",
     phase: "Action",
     window: "After another player gains control of a planet you control",
-    text: "Exhaust 1 planet that player controls and ready 1 planet you control. [Note: This can be played even if all the opponents planets are exhausted. If any are unexhausted, you must exhaust one though.]",
+    text: "Exhaust 1 planet that player controls and ready 1 planet you control.",
     flavorText:
       "Gila oversaw the reconstruction of the Hacan outpost, but neglected to inform the N'orr representative that the damage was not nearly as severe as he was led to believe.",
     source: "base",
@@ -3761,7 +3761,7 @@ export const actionCards: ActionCard[] = [
     name: "Reveal Prototype",
     phase: "Action",
     window: "At the start of a combat",
-    text: "Spend 4 resources to research a unit upgrade technology of the same type as 1 of your units that is participating in this combat. [Note: Unless you are Nekro, you still need to meet the prerequisites of the technology before you can research it. Nekro just gets command tokens from this card, no technology.]",
+    text: "Spend 4 resources to research a unit upgrade technology of the same type as 1 of your units that is participating in this combat.",
     automationID: "reveal_prototype",
     flavorText:
       "Varish and Cole completed the final linkages, activating the field harvester. The cruiser's beams roared with renewed power, cutting through the enemy ship.",
@@ -3772,7 +3772,7 @@ export const actionCards: ActionCard[] = [
     name: "Reveal Prototype",
     phase: "Action",
     window: "At the start of a combat",
-    text: "Spend 4 resources to research a unit upgrade technology of the same type as 1 of your units that is participating in this combat. [Note: Unless you are Nekro, you still need to meet the prerequisites of the technology before you can research it.]",
+    text: "Spend 4 resources to research a unit upgrade technology of the same type as 1 of your units that is participating in this combat.",
     automationID: "reveal_prototype",
     flavorText:
       "Varish and Cole completed the final linkages, activating the field harvester. The cruiser's beams roared with renewed power, cutting through the enemy ship.",
@@ -3783,7 +3783,7 @@ export const actionCards: ActionCard[] = [
     name: "Reveal Prototype",
     phase: "Action",
     window: "At the start of a combat",
-    text: "Spend 4 resources to research a unit upgrade technology of the same type as 1 of your units that is participating in this combat. [Note: Unless you are Nekro, you still need to meet the prerequisites of the technology before you can research it.]",
+    text: "Spend 4 resources to research a unit upgrade technology of the same type as 1 of your units that is participating in this combat.",
     automationID: "reveal_prototype",
     flavorText:
       "Varish and Cole completed the final linkages, activating the field harvester. The cruiser's beams roared with renewed power, cutting through the enemy ship.",
@@ -3794,7 +3794,7 @@ export const actionCards: ActionCard[] = [
     name: "Reveal Prototype",
     phase: "Action",
     window: "At the start of a combat",
-    text: "Spend 4 resources to research a unit upgrade technology of the same type as 1 of your units that is participating in this combat. [Note: Unless you are Nekro, you still need to meet the prerequisites of the technology before you can research it.]",
+    text: "Spend 4 resources to research a unit upgrade technology of the same type as 1 of your units that is participating in this combat.",
     automationID: "reveal_prototype",
     flavorText:
       "Varish and Cole completed the final linkages, activating the field harvester. The cruiser's beams roared with renewed power, cutting through the enemy ship.",
@@ -4096,7 +4096,7 @@ export const actionCards: ActionCard[] = [
     name: "Seize Artifact",
     phase: "Action",
     window: "Action",
-    text: "Choose 1 of your neighbors that has 1 or more relic fragments. That player must give you 1 relic fragment of your choice. [Note the neighbor requirement.]",
+    text: "Choose 1 of your neighbors that has 1 or more relic fragments. That player must give you 1 relic fragment of your choice.",
     flavorText:
       "Armored dropships crashed into the main dock. Hatches blew open, and Captain Mentarion and her commando raider charged into the facility's heart.",
     source: "pok",
@@ -4178,7 +4178,7 @@ export const actionCards: ActionCard[] = [
     name: "Shock Troops",
     phase: "Action",
     window: "At the start of a combat",
-    text: "Apply +1 to the result of each of your unit's combat rolls during this combat.",
+    text: "Apply +1 to the result of each of your units' combat rolls during this combat.",
     flavorText:
       '"Our training has borne the finest warriors in the galaxy," Jace promised. "We are the rising of a new dawn. A day of death and reckoning. Now for wrath, now for ruin, and a red nightfall!"',
     source: "action_deck_2",
@@ -4208,7 +4208,7 @@ export const actionCards: ActionCard[] = [
     name: "Shrapnel Turrets",
     phase: "Action",
     window: "At the start of a space combat",
-    text: "Choose any number of your ships that have a capacity value. Each of those ships gain ANTI-FIGHTER BARRAGE 8(x2) during this combat.",
+    text: "Choose any number of your ships that have a capacity value. Each of those ships gain ANTI-FIGHTER BARRAGE 8 (x2) during this combat.",
     flavorText:
       "Mendosa grinned widely as he eyed the cargo. \"Ye say we're out of munitions, yet look at all this junk lyin' around. It'll shred 'em fine!\"",
     source: "action_deck_2",
@@ -4217,8 +4217,8 @@ export const actionCards: ActionCard[] = [
     alias: "shrapnel_turrets2",
     name: "Shrapnel Turrets",
     phase: "Action",
-    window: "Before you roll dice for ANTI-FIGHTER BARRAGE",
-    text: "Each of your non-fighter ships in the active system that do not have ANTI-FIGHTER BARRAGE gain ANTI-FIGHTER BARRAGE 9(x2) until the end of the combat.",
+    window: "At the start of a space combat",
+    text: "Choose any number of your ships that have a capacity value. Each of those ships gain ANTI-FIGHTER BARRAGE 8 (x2) during this combat.",
     automationID: "shrapnel_turrets",
     flavorText:
       "Mendosa grinned widely. \"Ye say we're out of munitions, yet look at all this junk lyin' around. Get it movin' fast enough, and it'll shred them up just fine.\"",
@@ -4239,8 +4239,8 @@ export const actionCards: ActionCard[] = [
     alias: "side_project1",
     name: "Side Project",
     phase: "Action",
-    window: "Action",
-    text: "Spend 1 token from your strategy pool to research a technology that has no prerequisites.",
+    window: "When you research a technology",
+    text: "Gain a technology that has no prerequisites.",
     automationID: "side_project",
     flavorText:
       'As the council meeting drew to a close, Suffi stood up. "Before we adjourn, I\'d like to announce that our neural enhancement project has entered the final phase of clinical trials."',
@@ -4250,8 +4250,8 @@ export const actionCards: ActionCard[] = [
     alias: "side_project2",
     name: "Side Project",
     phase: "Action",
-    window: "Action",
-    text: "Spend 1 token from your strategy pool to research a technology that has no prerequisites.",
+    window: "When you research a technology",
+    text: "Gain a technology that has no prerequisites.",
     automationID: "side_project",
     flavorText:
       "A projection showed four individuals competing in a task, with one participant fiercely outpacing the others as he interfaced with the device through thought alone. The council murmured approvingly.",
@@ -4261,8 +4261,8 @@ export const actionCards: ActionCard[] = [
     alias: "side_project3",
     name: "Side Project",
     phase: "Action",
-    window: "Action",
-    text: "Spend 1 token from your strategy pool to research a technology that has no prerequisites.",
+    window: "When you research a technology",
+    text: "Gain a technology that has no prerequisites.",
     automationID: "side_project",
     flavorText:
       'After the meeting, Xander wore a look of endearment. "I swear, Suffi, where did you even find the time to organize this project?"',
@@ -4272,8 +4272,8 @@ export const actionCards: ActionCard[] = [
     alias: "side_project4",
     name: "Side Project",
     phase: "Action",
-    window: "Action",
-    text: "Spend 1 token from your strategy pool to research a technology that has no prerequisites.",
+    window: "When you research a technology",
+    text: "Gain a technology that has no prerequisites.",
     automationID: "side_project",
     flavorText:
       'Suffi parted her hair, revealing a small metal plate indicative of a neural implant. Xander gasped, realizing she must have had the surgery long ago. "You did this before the trials were completed?" Suffi shrugged. "Before the trials even began."',
@@ -4487,8 +4487,8 @@ export const actionCards: ActionCard[] = [
     alias: "smuggler_routes",
     name: "Smuggler Routes",
     phase: "Action",
-    window: "Action",
-    text: "Move 1 of your ships to an adjacent system that does not contain other players' units; ignore the effects of anomalies during this action. [Note: You can transport units during this movement.]",
+    window: "ACTION",
+    text: "Move 1 of your ships to an adjacent system that does not contain other players' units; ignore the effects of anomalies during this action.",
     flavorText:
       "Greg closed his book, a tale of the Passage of Tears, with a sigh. As he looked to the sky and imagined the space beyond—a place he had never been—he quietly sang in tune with the Symphony, \"I wanna be where the Mentak are. I wanna see—wanna see 'em raidin'.\"",
     source: "action_deck_2",
@@ -4498,7 +4498,7 @@ export const actionCards: ActionCard[] = [
     name: "Smuggler Routes",
     phase: "Action",
     window: "Action",
-    text: "Move 1 of your ships to an adjacent system that does not contain other players' units; ignore the effects of anomalies during this action. [Note: You can transport units during this movement.]",
+    text: "Move 1 of your ships to an adjacent system that does not contain other players' units; ignore the effects of anomalies during this action.",
     flavorText:
       "Greg closed his book, a tale of the Passage of Tears, with a sigh. As he looked to the sky and imagined the space beyond—a place he had never been—he quietly sang in tune with the Symphony, \"I wanna be where the Mentak are. I wanna see—wanna see 'em raidin'.\"",
     source: "action_deck_2_old",
@@ -4528,7 +4528,7 @@ export const actionCards: ActionCard[] = [
     name: "Special Considerations",
     phase: "Agenda",
     window: "When an agenda is revealed",
-    text: "Ready up to 3 planets you control. Game effects cannot prevent you from playing this card or voting on this agenda.",
+    text: "Game effects cannot prevent you from playing this card or voting on this agenda. Ready up to 3 planets you control.",
     flavorText:
       '"It is our right to determine the future of this artifact," Mathis said calmly, flashing his imperial seal in a practiced motion. "Are we not owed such respect?"',
     source: "action_deck_2",
@@ -4537,8 +4537,8 @@ export const actionCards: ActionCard[] = [
     alias: "special_session",
     name: "Special Session",
     phase: "Agenda",
-    window: "At the end of the agenda phase, after players ready planets:",
-    text: "Reveal the top card of the agenda deck and resolve that agenda. Then, players who voted on that agenda may ready up to 3 planets they control.",
+    window: "After an agenda is revealed:",
+    text: "Each player must vote on this agenda, if able.",
     flavorText:
       "“What is it that you seek?” Kadryn asked the Council. “You yourselves cannot even say.”",
     source: "ds",
@@ -4570,7 +4570,7 @@ export const actionCards: ActionCard[] = [
     name: "Stasis Haul",
     phase: "Action",
     window: "After you activate a system",
-    text: "During this tactical action, apply +2 to the capacity value of 1 of your ships and gain 1 commodity for each different system it moves into or through.",
+    text: "Choose 1 of your ships that has a capacity value. During this tactical action, apply +2 to that ship's capacity value and gain 1 commodity for each different system it moves into or through.",
     flavorText:
       "The cargo ships blasted out of the planet's gravity field. Vast space and time lay before them. For all, it meant the promise of new life; for some, it would mean death.",
     source: "action_deck_2",
@@ -4629,7 +4629,7 @@ export const actionCards: ActionCard[] = [
     alias: "stranded_ship",
     name: "Stranded Ship",
     phase: "Action",
-    window: "Action",
+    window: "ACTION",
     text: "Place 1 cruiser from your reinforcements in a system that does not contain planets or other players' units.",
     flavorText:
       '"To be clear," Tai said flatly, "you knew this ship had no weapons, no fuel, and a faulty navigation when you purchased it. And yet,"—he gestured—"here we are."',
@@ -4640,7 +4640,7 @@ export const actionCards: ActionCard[] = [
     name: "Strategic Focus",
     phase: "Action",
     window: "After you pass",
-    text: "Resolve the secondary ability of 1 readied or unchosen strategy card; do not spend or place a command token to resolve that ability.",
+    text: "Resolve the secondary ability of 1 readied or unchosen strategy card without spending a command token.",
     flavorText:
       '"With every imaginable incarnation of death at our doorsteps, they still reach for more," Rinn sighed. "We must remain focused. Steady."',
     source: "action_deck_2",
@@ -4650,7 +4650,7 @@ export const actionCards: ActionCard[] = [
     name: "Strategic Withdrawal",
     phase: "Action",
     window: "After you move ships into a system other than the active system",
-    text: "Remove any of your command tokens from that system. [Note: 'Into' specifically refers to a destination system, not systems you move 'through'.]",
+    text: "Remove any of your command tokens from that system.",
     flavorText:
       "The skirmish was merely a ploy to draw them out. The Memoria was already far out of reach, rendezvousing with the rear fleet, poised to strike at their true target.",
     source: "action_deck_2_old",
@@ -4669,8 +4669,8 @@ export const actionCards: ActionCard[] = [
     alias: "syndicate",
     name: "Syndicate",
     phase: "Action",
-    window: "Action",
-    text: "Draw and reveal a number of action cards from the deck equal to the number of players; give 1 of those cards to each other player and keep the rest.",
+    window: "ACTION",
+    text: "Reveal a number of cards from the action card deck equal to the number of players. For each player, choose 1 of those cards; that player draws that card.",
     flavorText:
       '"What if I\'m not ready?" the operative asked, looking away. Harka squeezed her hand. "Believe in me, who believes in you."',
     source: "action_deck_2",
@@ -4680,7 +4680,7 @@ export const actionCards: ActionCard[] = [
     name: "Tactical Bombardment",
     phase: "Action",
     window: "Action",
-    text: "Choose 1 system that contains 1 or more of your units that have BOMBARDMENT. Exhaust each planet controlled by other players in that system. [Note, this does not have to result in any planets being exhausted]",
+    text: "Choose 1 system that contains 1 or more of your units that have BOMBARDMENT. Exhaust each planet controlled by other players in that system.",
     automationID: "tactical",
     flavorText:
       'A6\'s red eyes flickered with activity, and a string of numbers flashed briefly across the screen before he spoke. "Bombardment complete. All enemy installations have been neutralized."',
@@ -4761,7 +4761,7 @@ export const actionCards: ActionCard[] = [
     alias: "tomb_raiders",
     name: "Tomb Raiders",
     phase: "Action",
-    window: "Action",
+    window: "ACTION",
     text: "Gain 2 commodities. Then, reveal the top card of each exploration deck; gain any relic fragments that you reveal and discard the rest.",
     flavorText:
       'As her hostages hurled insults, S\'ula began to laugh. "This artifact was the property of countless civilizations. You thought its journey would end with yours?"',
@@ -4814,8 +4814,8 @@ export const actionCards: ActionCard[] = [
     name: "Unexpected Strategy",
     phase: "Any",
     window:
-      "When you would place a token from your strategy pool or reinforcements on the game board",
-    text: "Gain that token instead.",
+      "When you would spend a command token from your strategy pool",
+    text: "Remove 1 of your command tokens from the game board instead.",
     flavorText:
       "Jace was perplexed by Ahk-Syl Siven's decision to retreat deeper into Federation territory—until the once-routed fleet rallied into a devastating assault.",
     source: "action_deck_2",
@@ -4835,7 +4835,7 @@ export const actionCards: ActionCard[] = [
     name: "Unstable Planet",
     phase: "Action",
     window: "Action",
-    text: "Choose 1 hazardous planet. Exhaust that planet and destroy up to 3 infantry on it. [Note: You can use this on an exhausted planet and still kill the infantry. Also note the planet does not need to contain infantry. No targetting your own planet though]",
+    text: "Choose 1 hazardous planet. Exhaust that planet and destroy up to 3 infantry on it.",
     automationID: "unstable",
     flavorText:
       "Another quake shook the planet, and a wave of dirt and rock rose up to swallow the Tekklar legion.",
@@ -4867,7 +4867,7 @@ export const actionCards: ActionCard[] = [
     name: "Uprising",
     phase: "Action",
     window: "Action",
-    text: "Exhaust 1 non-home planet controlled by another player. Then gain trade goods equal to its resource value. [Note: You cannot use this on an exhausted planet.]",
+    text: "Exhaust 1 non-home planet controlled by another player. Then gain trade goods equal to its resource value.",
     flavorText:
       "Harrugh leapt down from the ledge, gyro-spear blazing in the sunlight. In front, the L1Z1X began to take notice. Behind his warriors stood at the ready. Win or lose, this would be the end.",
     source: "base",
@@ -4940,8 +4940,8 @@ export const actionCards: ActionCard[] = [
     alias: "void_path",
     name: "Void Path",
     phase: "Action",
-    window: "At the start of your turn",
-    text: "Choose 1 system that does not contain planets. During this turn, you treat that system as if it contains each non-delta wormhole.",
+    window: "After you activate a system",
+    text: "Choose 1 system that does not contain planets. You treat that system as if it contains an alpha, beta, and gamma wormhole during this tactical action.",
     flavorText:
       '"As we lack the form of your world, you will lack that of ours," Taivra said without tone. "Let us hope you are better prepared for your first pilgrimage than we for ours."',
     source: "action_deck_2",

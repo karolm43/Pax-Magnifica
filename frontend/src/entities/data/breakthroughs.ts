@@ -27,7 +27,7 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "Cryptic\nInsights",
     faction: "augers",
     synergy: ["CYBERNETIC", "BIOTIC"],
-    text: "When you would explore a planet, you may instead draw 1 action card.",
+    text: "When you explore a planet, you may discard that card to draw 1 action card instead.",
     source: "ds",
   },
   {
@@ -36,7 +36,7 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "Arms\nBrokerage",
     faction: "axis",
     synergy: ["PROPULSION", "WARFARE"],
-    text: "At the end of your turn, you may exhaust this card to move any number of your ships between two systems that contain your space docks and no other player’s ships",
+    text: "At the start of a player's turn, you may exhaust this card to allow that player to treat 1 of your unit upgrade technologies as their own until the end of that turn. After you replenish commodities, gain a number of trade goods equal to the number of unit upgrade technologies you own.",
     source: "ds",
   },
   {
@@ -53,12 +53,12 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "Historian\nConclave",
     faction: "bentor",
     synergy: ["PROPULSION", "BIOTIC"],
-    text: "ACTION: Exhaust this card to allow each other player to explore a planet they control; gain a number of commodities equal to the number of players who do.",
+    text: "ACTION: Exhaust this card to allow all other players to explore 1 planet they control. Then, place up to 1 infantry from your reinforcements into coexistence on 1 of those planets. When you explore a planet, you may exhaust this card to instead explore the frontier deck in that system.",
     source: "ds",
   },
   {
     alias: "cabalbt",
-    name: "Al'Raith Ix Ianovar",
+    name: "Al'raith Ix Ianovar",
     displayName: "Al'Raith\nIx Ianovar",
     faction: "cabal",
     synergy: ["BIOTIC", "WARFARE"],
@@ -89,16 +89,16 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "Resonance\nGenerator",
     faction: "crimson",
     synergy: ["PROPULSION", "WARFARE"],
-    text: "During your tactical actions, apply +1 to the move value of each of your ships that starts its movement in your home system or in a system that contains an active breach.\nACTION: Exhaust this card to flip any breach or to place an active breach in a non-home system that contains your units.",
+    text: "During your tactical actions, apply +1 to the move value of each of your ships that starts its movement in your home system or in a system that contains an active breach.\nACTION: Exhaust this card to flip any breach or place an active breach in a non-home system that contains your units.",
     source: "thunders_edge",
   },
   {
     alias: "cymiaebt",
-    name: "Cybernetic Armoring",
+    name: "Synaptic Interference",
     displayName: "Cybernetic\nArmoring",
     faction: "cymiae",
     synergy: ["CYBERNETIC", "WARFARE"],
-    text: "At any time, you may discard 1 action card to cancel up to 2 hits produced against your ground forces.",
+    text: "After you win a combat, you may purge 1 of your promissory notes from your hand to move 1 other player's command token in the active system to an adjacent system, or gain 2 trade goods. ACTION: Exhaust this card to discard the top 3 cards of the action card deck.",
     source: "ds",
   },
   {
@@ -107,7 +107,7 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "Visionaria\nSelect",
     faction: "deepwrought",
     synergy: ["BIOTIC", "CYBERNETIC"],
-    text: "ACTION: Exhaust this card to allow each other player to spend 3 trade goods and give you 1 promissory note. Each player that does may research a non-faction, non-unit upgrade technology. You also gain each technology researched in this way. [Note: the 3tg cost cannot be reduced by the deepwrought commander.]",
+    text: "ACTION: Exhaust this card to allow each other player to spend 3 trade goods and give you 1 promissory note. Each player that does may research a non-faction, non-unit upgrade technology. You also gain each technology researched in this way.",
     source: "thunders_edge",
   },
   {
@@ -116,7 +116,7 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "Exodus\nEngineering",
     faction: "dihmohn",
     synergy: ["PROPULSION", "CYBERNETIC"],
-    text: "Once per space combat, after 1 of your opponent's non-fighter ships is destroyed, you may exhaust this card to place 1 frontier token in the active system, or produce 1 non-fighter ship in that system to ready this card. You can produce ships in systems that contain both your ships and another player's ships.",
+    text: "Once per space combat, after 1 of your opponent's non-fighter ships is destroyed, you may exhaust this card to place 1 frontier token in the active system, or produce 1 or 2 non-fighter ship in that system to ready this card. You can produce ships in systems that contain both your ships and another player's ships.",
     source: "ds",
   },
   {
@@ -134,7 +134,7 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "Void\nTether",
     faction: "empyrean",
     synergy: ["PROPULSION", "BIOTIC"],
-    text: "When you activate a system that contains or is adjacent to a unit or planet you control, you may place or move 1 of your Void Tether tokens onto a border that system shares with another system; other players do not treat those systems as adjacent to each other unless you allow it.",
+    text: "When you activate a system that contains or is adjacent to a unit or planet you control, you may place or move 1 of your void tether tokens onto a border that system shares with another system; other players do not treat those systems as adjacent to each other unless you allow it.",
     source: "thunders_edge",
   },
   {
@@ -142,7 +142,7 @@ export const breakthroughs: Breakthrough[] = [
     name: "The Sowing",
     faction: "firmament",
     synergy: ["BIOTIC", "CYBERNETIC"],
-    text: "When you gain this card and at the start of the status phase, you may place up to 3 of your trade goods on this card.\nFlip this card if you become The Obsidian faction.",
+    text: "When you gain this card and at the start of the status phase, you may place up to 3 of your trade goods on this card.\nFlip this card if you become the Obsidian faction.",
     source: "thunders_edge",
   },
   {
@@ -151,7 +151,7 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "Reverie\nImplants",
     faction: "florzen",
     synergy: ["PROPULSION", "BIOTIC"],
-    text: "At the end of your turn, you may exhaust this card and choose 1 other player; you and that player each secretly spend 0, 1, or 2 trade goods. Then, reveal the spent trade goods; if you spent the same number of trade goods, take 1 promissory note from that player's hand, at random.",
+    text: "At the end of your turn, you may exhaust this card and choose 1 other player; you and that player each secretly spend 0, 1, or 2 trade goods. Then, reveal the spent trade goods; if you spent a different number of trade goods, you may take 1 promissory note from that player's hand, at random, or explore 1 planet you control.",
     source: "ds",
   },
   {
@@ -187,7 +187,7 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "Cult of\nthe All-Mother",
     faction: "ghoti",
     synergy: ["BIOTIC", "PROPULSION"],
-    text: "When you pass, you may exhaust this card to move 1 ingress token into an empty system. Your units may retreat to any empty system that does not contain another player's ships.",
+    text: "When you pass, you may exhaust this card to move 1 ingress token into an empty system, or move 1 of your ships to an adjacent system that contains your ships. Your units may retreat to any empty system that does not contain another player's ships.",
     source: "ds",
   },
   {
@@ -210,11 +210,11 @@ export const breakthroughs: Breakthrough[] = [
   },
   {
     alias: "jolnarbt",
-    name: "Specialist Compounds",
+    name: "Specialized Compounds",
     displayName: "Specialist\nCompounds",
     faction: "jolnar",
     synergy: ["BIOTIC", "CYBERNETIC"],
-    text: "When you research technology using the 'Technology' strategy card, you may exhaust a planet that has a technology specialty instead of spending resources; if you do, you must research a technology of that color.",
+    text: "When you research technology using the \"Technology\" strategy card, you may exhaust a planet that has a technology specialty instead of spending resources; if you do, you must research a technology of that color.",
     source: "thunders_edge",
   },
   {
@@ -223,7 +223,7 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "I.I.H.Q.",
     faction: "keleres",
     synergy: ["BIOTIC", "CYBERNETIC"],
-    text: "When you gain this card, gain the Custodia Vigilia planet card and its legendary planet ability card.\nYou are neighbors with all players that have units on Mecatol Rex or control planets in or adjacent to the Mecatol Rex system.",
+    text: "When you gain this card, gain the Custodia Vigilia planet card and its legendary planet ability card.\nYou are neighbors with all players that have units or control planets in or adjacent to the Mecatol Rex system.",
     source: "thunders_edge",
   },
   {
@@ -232,7 +232,7 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "Mended Grove",
     faction: "khrask",
     synergy: ["BIOTIC", "CYBERNETIC"],
-    text: "When you resolve METEOR SLINGS, you may choose for your units to coexist instead; if you do, you may reroll each of your unit's BOMBARDMENT rolls. While you are coexisting on 1 or more planets, you control the Grove card.",
+    text: "Gain the Grove card. When you resolve METEOR SLINGS, if you cancel all hits produced, you may place your units into coexistence; you cannot commit those coexisting ground forces during this action.",
     source: "ds",
   },
   {
@@ -259,7 +259,7 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "Synchronicity VI",
     faction: "kolume",
     synergy: ["PROPULSION", "CYBERNETIC"],
-    text: "ACTION: Exhaust this card to either gain 1 command token, or spend 3 influence to research a technology of the same color as 1 of your exhausted technologies.",
+    text: "ACTION: Exhaust this card to either gain 1 command token, or research a technology of the same color as one of your exhausted technologies.\nWhen you exhaust a technology, gain 1 commodity.",
     source: "ds",
   },
   {
@@ -277,7 +277,7 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "Strain\nDispersal",
     faction: "kyro",
     synergy: ["CYBERNETIC", "WARFARE"],
-    text: "When researching a technology, you may discard an action card to ignore 1 of that technology's prerequisites. Other players must spend 1 influence as an additional cost to research or gain a technology you own.",
+    text: "When researching a technology, you may discard an action card to ignore 1 of that technology's prerequisites. Once per action, when you win a combat, for each technology your opponent owns, if you do not own that technology, gain 1 commodity or convert 1 of your commodities to a trade good.",
     source: "ds",
   },
   {
@@ -304,7 +304,7 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "Gravleash\nManeuvers",
     faction: "letnev",
     synergy: ["PROPULSION", "WARFARE"],
-    text: "Before you roll [combat] dice during space combat, apply +X to the results of 1 of your ship's rolls, where X is the number of ship types you have in the combat.\nDuring movement, your non-fighter ships' move values are equal to the highest move value amongst moving ships in the system they started in.",
+    text: "Before you roll dice during space combat, apply +X to the results of 1 of your ship's rolls, where X is the number of ship types you have in the combat.\nDuring movement, your non-fighter ships' move values are equal to the highest move value amongst moving ships in the system they started in.",
     source: "thunders_edge",
   },
   {
@@ -331,7 +331,7 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "Table's\nGrace",
     faction: "mentak",
     synergy: ["BIOTIC", "CYBERNETIC"],
-    text: "If you have the Cruiser II unit upgrade technology, flip this card and place it on top of cruiser II.\nCorsair [Cost 2, Combat 6, Move 3, Capacity 2] If the active system contains another player's non-fighter ships, this unit can move through systems that contain other players' ships.",
+    text: "If you have the Cruiser II unit upgrade technology, flip this card and place it on top of Cruiser II.\nCorsair [Cost 2, Combat 6, Move 3, Capacity 2] If the active system contains another player's non-fighter ships, this unit can move through systems that contain other players' ships.",
     source: "thunders_edge",
   },
   {
@@ -340,7 +340,7 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "Stabilization\nArrays",
     faction: "mirveda",
     synergy: ["PROPULSION", "CYBERNETIC"],
-    text: "At the start and end of your turn, move up to 1 of your PDS units onto a planet you control in that unit's system, or that system's space area. Your PDS units on planets have PLANETARY SHIELD and do not have text abilities; you may use their SPACE CANNON against ships in adjacent systems.",
+    text: "If you have the Fighter II unit upgrade technology, flip this card and place it on top of Fighter II.",
     source: "ds",
   },
   {
@@ -349,7 +349,7 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "Mirage \nCraft",
     faction: "mortheus",
     synergy: ["WARFARE", "CYBERNETIC"],
-    text: "At the start and end of a space combat in which you are the defender, you may swap 1 of your ships in the active system with 1 of your ships in another system that contains 1 of your command tokens; the swapped ships cannot transport units.",
+    text: "At the start of a space combat in which you are the defender, you may swap 1 of your ships in the active system with 1 of your ships in another system that contains 1 of your command tokens; the swapped ships cannot transport units.",
     source: "ds",
   },
   {
@@ -358,7 +358,7 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "Stellar\nGenesis",
     faction: "muaat",
     synergy: ["CYBERNETIC", "WARFARE"],
-    text: "When you gain this card, place the Avernus planet token into a non-home system that is adjacent to a planet you control; gain the Avernus planet card and ready it.\nAfter you move one of your war suns out of or through Avernus's system and into a non-home system, you may move the Avernus token with it.",
+    text: "When you gain this card, place the Avernus planet token into a non-home system that is adjacent to a planet you control; gain control and ready it.\nAfter you move 1 of your war suns out of or through Avernus's system and into a non-home system, you may move the Avernus token with it.",
     source: "thunders_edge",
   },
   {
@@ -385,7 +385,7 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "Absolute\nSynergy",
     faction: "naaz",
     synergy: ["PROPULSION", "BIOTIC"],
-    text: "When you have 4 mechs in the same system, you may return 3 of those mechs to your reinforcements to flip this card and place it on top of your mech card.\nEidolon Maximum: [Combat 4 (x4), Move 3, Sustain Damage] This unit is both a ship and ground force. It cannot be assigned hits from unit abilities. Repair it at the start of every combat round. Game effects cannot place or produce your mechs. When this unit is destroyed or removed, flip this card and return it to your play area. [Note: this unit can be direct hit while fighting on the ground or in space.]",
+    text: "When you have 4 mechs in the same system, you may return 3 of those mechs to your reinforcements to flip this card and place it on top of your mech card.\nEidolon Maximum: [Combat 4 (x4), Move 3, Sustain Damage] This unit is both a ship and ground force. It cannot be assigned hits from unit abilities. Repair it at the start of every combat round. Game effects cannot place or produce your mechs. When this unit is destroyed or removed, flip this card and return it to your play area.",
     source: "thunders_edge",
   },
   {
@@ -412,7 +412,7 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "Mercenary\nCaptains",
     faction: "nokar",
     synergy: ["CYBERNETIC", "WARFARE"],
-    text: "ACTION: Exhaust this card to place 1 neutral cruiser and 2 neutral destroyers into a non-fracture system that contains no non-neutral ships. After another player wins a space combat in a system that contains your ships, gain 2 commodities.",
+    text: "ACTION: Exhaust this card to place 1 neutral cruiser and 2 neutral destroyers into a non-fracture system that contains no non-neutral ships. After another player wins a space combat in a system that contains your ships, gain 2 commodities or 1 command token.",
     source: "ds",
   },
   {
@@ -438,7 +438,7 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "Insurrectionist\nNetworking",
     faction: "olradin",
     synergy: ["BIOTIC", "WARFARE"],
-    text: "Once per action, after you resolve a policy ability, you may spend 1 trade good to move 1 of your infantry on the game board into coexistence on a planet in an adjacent system. ACTION: Purge this card to resolve invasion on all planets that contain your coexisting infantry.",
+    text: "Once per action, after you resolve a policy ability, you may spend 1 trade good to move 1 of your infantry on the game board into coexistence on a planet in an adjacent system. When you pass, you may purge this card to resolve invasion on all planets that contain your coexisting infantry.",
     source: "ds",
   },
   {
@@ -501,16 +501,16 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "Hidden\nHardpoints",
     faction: "tnelis",
     synergy: ["WARFARE", "PROPULSION"],
-    text: "During ground combat, you may exhaust this card; all your units on that planet enter coexistence and that combat ends in a draw. When a player ends coexistence with your units, draw 1 secret objective.",
+    text: "At the end of a round of ground combat, you may discard 1 secret objective to have all your participating units enter coexistence. When a player ends your units' coexistence on a planet, you may draw 1 secret objective.",
     source: "ds",
   },
   {
     alias: "vadenbt",
-    name: "Strongarm Banking",
+    name: "High Security Vault",
     displayName: "Strongarm\nBanking",
     faction: "vaden",
     synergy: ["WARFARE", "BIOTIC"],
-    text: "Other players cannot take any of your trade goods, commodities, or relic fragments unless you allow it. When another player returns 1 of your promissory notes, place 1 of their control tokens on your faction sheet.",
+    text: "Other players cannot take or force you to give them any of your trade goods, commodities, or relic fragments, unless you allow it. When another player returns 1 of your promissory notes, place 1 of their control tokens on your faction sheet.",
     source: "ds",
   },
   {
@@ -528,7 +528,7 @@ export const breakthroughs: Breakthrough[] = [
     displayName: "Aurora\nResearch Base",
     faction: "veldyr",
     synergy: ["CYBERNETIC", "PROPULSION"],
-    text: "Your home system is also a nebula. Hits produced by the combat and ability rolls of your units in nebulae cannot be canceled. When you pass, explore the frontier deck in your home system.",
+    text: "Your home system is also a nebula. Hits produced by the ability rolls of your units in nebulae cannot be canceled. When you pass, explore the frontier deck in your home system.",
     source: "ds",
   },
   {

@@ -8,7 +8,7 @@ export const abilities: Ability[] = [
     id: "raid_formation",
     name: "Raid Formation",
     faction: "argent",
-    window: "When 1 or more of your units uses ANTI-FIGHTER BARRAGE",
+    window: "When 1 or more of your units use ANTI-FIGHTER BARRAGE",
     windowEffect:
       "for each hit produced in excess of your opponent's fighters, choose 1 of your opponent's ships that has SUSTAIN DAMAGE to become damaged.",
     source: "pok",
@@ -17,10 +17,10 @@ export const abilities: Ability[] = [
     id: "zeal",
     name: "Zeal",
     faction: "argent",
-    permanentEffect: "You always vote first during the agenda phase",
+    permanentEffect: "You always vote first during the agenda phase.",
     window: "When you cast at least 1 vote",
     windowEffect:
-      "cast 1 additional vote for each player in the game including you.",
+      "cast 1 additional vote for each player in the game, including you.",
     source: "pok",
   },
   {
@@ -47,7 +47,7 @@ export const abilities: Ability[] = [
     faction: "cabal",
     window: "When you research a unit upgrade technology",
     windowEffect:
-      "You may return 1 captured unit of that type to ignore all of the technology's prerequisites.",
+      "You may return 1 captured unit of that type to ignore all of that technology's prerequisites.",
     source: "pok",
   },
   {
@@ -80,7 +80,7 @@ export const abilities: Ability[] = [
     name: "Edict",
     faction: "mahact",
     permanentEffect:
-      "Other player's tokens in your fleet pool increase your fleet limit but cannot be redistributed.",
+      "Other players' tokens in your fleet pool increase your fleet limit but cannot be redistributed.",
     window: "When you win a combat",
     windowEffect:
       "Place 1 command token from your opponent's reinforcements in your fleet pool if it does not already contain 1 of that player's tokens.",
@@ -91,7 +91,7 @@ export const abilities: Ability[] = [
     name: "Hubris",
     faction: "mahact",
     permanentEffect:
-      'During setup, purge your "Alliance" promissory note. Other players cannot give you their \'Alliance" promissory note.',
+      "During setup, purge your \"Alliance\" promissory note. Other players cannot give you their \"Alliance\" promissory notes.",
     source: "pok",
   },
   {
@@ -117,7 +117,7 @@ export const abilities: Ability[] = [
     faction: "naaz",
     window: "ACTION",
     windowEffect:
-      "Either purge 2 of your relic fragments of the same type to gain 1 relic; or purge 1 of your relic fragments to gain 1 command token.",
+      "Either purge 2 of your relic fragments of the same type to gain 1 relic or purge 1 of your relic fragments to gain 1 command token.",
     source: "pok",
   },
   {
@@ -152,7 +152,7 @@ export const abilities: Ability[] = [
     name: "Coalescence",
     faction: "titans",
     permanentEffect:
-      'If your flagship or your AWAKEN faction ability places your units into the same space area or onto the same planet as another player\'s units, your units must participate in combat during "Space Combat" or "Ground Combat" steps.',
+      "If your flagship or your AWAKEN faction ability places your units into the same space area or onto the same planet as another player's units, your units must participate in combat during the \"Space Combat\" or \"Ground Combat\" steps.",
     source: "pok",
     shortName: "Coale-\nscence",
   },
@@ -202,7 +202,7 @@ export const abilities: Ability[] = [
     name: "Predatory Ambush",
     faction: "arachian",
     permanentEffect:
-      "After a player moves ships into a system that contains one of your Command Tokens and your units: Choose up to 2 adjacent systems. Move 1 of your non-fighter ships from each of those systems into the activated system.",
+      "At the start of each round of space combat where you are the defending player: If the system contains one of your command tokens, you may move one of your ships from an adjacent system into this system.",
     source: "other",
   },
   {
@@ -256,10 +256,10 @@ export const abilities: Ability[] = [
   },
   {
     id: "the_tribuni",
-    name: "The Tribuni",
+    name: "The Tribunii",
     faction: "keleres",
     permanentEffect:
-      "During setup, choose an unplayed faction from among the Mentak, the Xxcha and The Argent Flight; take that faction's home system, command tokens and control markers. Additionally, take the Keleres Hero that corresponds to that faction",
+      "During setup, choose a Keleres hero that corresponds to an unused faction; take that faction's home system, command tokens, and control tokens. The unchosen Keleres heroes are not used.",
     source: "codex3",
   },
   {
@@ -916,7 +916,7 @@ export const abilities: Ability[] = [
     faction: "freesystems",
     window: "Once per action",
     windowEffect:
-      "You may exhaust 1 uncontrolled planet's planet card that is on the game board to spend its resources or influence.[Note: this can be used during other players actions as well as your own]",
+      "You may exhaust 1 uncontrolled planet's planet card that is on the game board to spend its resources or influence.",
     source: "ds",
   },
   {
@@ -952,7 +952,7 @@ export const abilities: Ability[] = [
     name: "The Lady & The Lord",
     faction: "ghemina",
     permanentEffect:
-      "During setup, place the Lord flagship token in your reinforcements and place the additional Ghemina Hero next to your faction sheet. The Lord flagship token is a second flagship unit with the abilities and attributes listed on the Lord flagship card. You have 2 Heroes.[Note: In async, this ability has been changed to bestowing the Lady, with the Lord being the default flagship. This only affects franken]",
+      "During setup, place the Lord flagship token in your reinforcements and place the additional Ghemina Hero next to your faction sheet. The Lord flagship token is a second flagship unit with the abilities and attributes listed on the Lord flagship card. You have 2 Heroes.",
     source: "ds",
   },
   {
@@ -1030,9 +1030,9 @@ export const abilities: Ability[] = [
     name: "Meteor Slings",
     faction: "khrask",
     window:
-      "When a unit you control produces a hit as part of a BOMBARDMENT roll against a planet another player controls",
+      "When your units use Bombardment against a planet another player controls",
     windowEffect:
-      "You may instead place 1 infantry from your reinforcements on the planet being bombarded, that infantry unit participates in ground combat, if able.",
+      "You may cancel any number of hits you produce to place that many infantry from your reinforcements onto that planet. Those units participate in ground combat, if able",
     source: "ds",
   },
   {
@@ -1195,7 +1195,7 @@ export const abilities: Ability[] = [
     name: "Plague Reservoir",
     faction: "kyro",
     permanentEffect:
-      "Once per action, during invasion on a planet that contains your units, you may resolve ground combat on that planet, even if it does not contain another player's ground forces.[Note: designer intent seems to be that during invasion should refer to immediately after the space cannon defense window (this is the same as when ground combat normally starts)]",
+      "Once per action, during invasion on a planet that contains your units, you may resolve ground combat on that planet, even if it does not contain another player's ground forces.",
     source: "ds",
   },
   {
@@ -1491,7 +1491,7 @@ export const abilities: Ability[] = [
     name: "Binding Debts",
     faction: "vaden",
     permanentEffect:
-      "Other players may place their control tokens on your faction sheet at any time. [Note: when you have this ability, you cannot use normal debt, as this ability utilizes the bot's debt system. Track normal debt manually if at all.]",
+      "Other players may place their control tokens on your faction sheet at any time.",
     window: "At the start of the status phase",
     windowEffect:
       "Each of your neighbors may give you 1 trade good to remove up to 2 of their control tokens from your faction sheet.",
@@ -1549,7 +1549,7 @@ export const abilities: Ability[] = [
     name: "Corporate Entity",
     faction: "veldyr",
     permanentEffect:
-      "During setup, take the additional Veldyr faction promissory notes; you have 4 faction promissory notes. Branch Office attachments do not count toward scoring objectives. [Note: they still count towards strengthen bonds and betray a friend, as they are promissory notes]",
+      "During setup, take the additional Veldyr faction promissory notes; you have 4 faction promissory notes. Branch Office attachments do not count toward scoring objectives.",
     source: "ds",
   },
   {
@@ -1615,7 +1615,7 @@ export const abilities: Ability[] = [
     name: "Prescience",
     faction: "uydai",
     permanentEffect:
-      "At the end of your turn,if you have not passed, place 1 of the plan cards on your faction sheet, face down. At the start of your turn, reveal and resolve the plan card on your faction sheet, if able",
+      "At the end of your turn, if you have not passed, place 1 of the plan cards on your faction sheet, face down. At the start of your turn, reveal and resolve the plan card on your faction sheet, if able",
     source: "ds",
   },
   {
@@ -1624,7 +1624,7 @@ export const abilities: Ability[] = [
     faction: "uydai",
     window: "At the end of your turn",
     windowEffect:
-      "You may return 6 path tokens from your faction sheet to your reinforcements to resolve the secondary ability of any strategy card without spending a command token.",
+      "You may spend 5 path tokens to resolve the secondary ability of any strategy card, or 8 path tokens to do so without spending a command token.",
     source: "ds",
   },
   {
@@ -1633,7 +1633,7 @@ export const abilities: Ability[] = [
     faction: "uydai",
     window: "At any time",
     windowEffect:
-      "You may return 1 path token to your reinforcements to redistribute 1 of your command tokens.",
+      "You may spend 1 path token to redistribute 1 of your command tokens and move 2 of your infantry on the game board onto a planet you control.",
     source: "ds",
   },
   {
@@ -1649,7 +1649,7 @@ export const abilities: Ability[] = [
     name: "Dark Purpose",
     faction: "pharadn",
     window: "When you score an objective",
-    windowEffect: "When you score an objective, gain 1 command token.",
+    windowEffect: "Gain 1 command token.",
     source: "ds",
   },
   {
@@ -1681,7 +1681,7 @@ export const abilities: Ability[] = [
     name: "Tempest Squads",
     faction: "qhet",
     permanentEffect:
-      "While you are the active player, 2 infantry in the active system do not count against your ships’ capacity. [Note: think of this as sort of like a mild Sardakk hero]",
+      "While you are the active player, 2 infantry in the active system do not count against your ships' capacity.",
     source: "ds",
   },
   {
@@ -1690,7 +1690,7 @@ export const abilities: Ability[] = [
     faction: "qhet",
     window: "After you win a combat as the attacker",
     windowEffect:
-      "You may remove 2 of your opponent’s control tokens from your faction sheet to draw 1 secret objective, or 5 of those tokens to gain 1 command token and take 1 of their unscored secret objectives. ",
+      "You may remove 3 of your opponent's control tokens from your faction sheet to gain 1 command token, draw 2 action cards, or draw 1 secret objective",
     source: "ds",
   },
   {
@@ -1706,7 +1706,7 @@ export const abilities: Ability[] = [
     name: "Living Metals",
     faction: "atokera",
     permanentEffect:
-      "Agenda outcomes and action cards that have component actions cannot remove or destroy your units, or place other player’s units on planets you control. [Note: protects against ixthian] ",
+      "Agenda outcomes and action cards that have component actions cannot remove or destroy your units, or place other player's units on planets you control.",
     source: "ds",
   },
   {
@@ -1714,15 +1714,15 @@ export const abilities: Ability[] = [
     name: "Classified Developments",
     faction: "belkosea",
     permanentEffect:
-      "ACTION: Spend a combined total of 5 resources or influence to place 1 superweapon ability card in your play area, and the corresponding superweapon token on a planet you control.",
+      "ACTION: Spend a combined total of 5 resources or influence to place 1 superweapon on a planet you control, and gain its superweapon card.",
     source: "ds",
   },
   {
     id: "superweapon_projects",
-    name: "Superweapon Projects",
+    name: "Arrogance",
     faction: "belkosea",
     permanentEffect:
-      "Superweapons you control are structures and cannot be destroyed by abilities. Each planet can contain a maximum of 1 superweapon. ",
+      "Superweapons you control are structures and cannot be destroyed by abilities. Each planet can contain a maximum of 1 superweapon. When a superweapon is destroyed, instead purge it and its superweapon card. ",
     source: "ds",
   },
   {
@@ -1754,7 +1754,7 @@ export const abilities: Ability[] = [
     name: "Bestow (2 Honor)",
     faction: "toldar",
     permanentEffect:
-      "When you pass, you may allow all of your neighbors to each gain 2 commodities, for each neighbor that does, gain 1 commodity.",
+      "After you replenish commodities, gain 2 commodities or convert up to 2 of your commodities to trade goods.",
     source: "ds",
   },
   {
@@ -1762,7 +1762,7 @@ export const abilities: Ability[] = [
     name: "Reflect (5 Honor)",
     faction: "toldar",
     permanentEffect:
-      "When you score an objective, if another player has already scored that objective, draw 1 action card.",
+      "After you draw 1 or more action cards, draw 1 action card and give 1 action card from your hand to one of your neighbors.",
     source: "ds",
   },
   {
@@ -1778,7 +1778,7 @@ export const abilities: Ability[] = [
     name: "Thwart (2 Dishonor)",
     faction: "toldar",
     permanentEffect:
-      "When you would gain 1 or more commodities or trade goods, instead take them from any combination of your neighbors, if able. [Note: not automated, have your neighbors subtract with /player stats]",
+      "After you replenish commodities, take up to 2 commodities from any combination of your neighbors.",
     source: "ds",
   },
   {
@@ -1786,7 +1786,7 @@ export const abilities: Ability[] = [
     name: "Deceive (5 Dishonor)",
     faction: "toldar",
     permanentEffect:
-      "When you would draw 1 or more action cards, instead take 1 at random from 1 of your neighbors. ",
+      "After you draw 1 or more action cards, take 1 action card at random from one of your neighbors.",
     source: "ds",
   },
   {
@@ -1794,14 +1794,14 @@ export const abilities: Ability[] = [
     name: "Scourge (8 Dishonor)",
     faction: "toldar",
     permanentEffect:
-      "Purge your promissory notes [Note: even ones in other players hands/play areas]; you cannot gain honor. You treat scored secret objectives as public objectives, instead of public objectives.",
+      "Purge your promissory notes; you cannot gain honor. You treat scored secret objectives as public objectives, instead of public objectives.",
     source: "ds",
   },
   {
     id: "mitosis",
     name: "Mitosis",
     faction: "arborec",
-    permanentEffect: "Your space docks cannot produce infantry",
+    permanentEffect: "Your space docks cannot produce infantry.",
     window: "At the start of the status phase",
     windowEffect:
       "Place 1 infantry from your reinforcements on any planet you control.",
@@ -1906,7 +1906,7 @@ export const abilities: Ability[] = [
     name: "Armada",
     faction: "letnev",
     permanentEffect:
-      "The maximum number of non-fighter ships you can have in each system is equal to 2 more than the number of tokens in your fleet pool",
+      "The maximum number of non-fighter ships you can have in each system is equal to 2 more than the number of tokens in your fleet pool.",
     source: "base",
   },
   {
@@ -1941,7 +1941,7 @@ export const abilities: Ability[] = [
     id: "gashlai_physiology",
     name: "Gashlai Physiology",
     faction: "muaat",
-    permanentEffect: "Your ships can move through supernovas",
+    permanentEffect: "Your ships can move through supernovas.",
     source: "base",
   },
   {
@@ -2085,7 +2085,7 @@ export const abilities: Ability[] = [
     id: "devotion",
     name: "Devotion",
     faction: "yin",
-    window: "After each space battle round",
+    window: "After each space combat round",
     windowEffect:
       "You may destroy 1 of your cruisers or destroyers in the active system to produce 1 hit and assign it to 1 of your opponent's ships in that system.",
     source: "base",
@@ -2130,7 +2130,7 @@ export const abilities: Ability[] = [
     name: "Stall Tactics",
     faction: "yssaril",
     window: "ACTION",
-    windowEffect: "Discard 1 action card from your hand",
+    windowEffect: "Discard 1 action card from your hand.",
     source: "base",
   },
   {
@@ -2139,7 +2139,7 @@ export const abilities: Ability[] = [
     faction: "bastion",
     window: "When you gain control of a planet",
     windowEffect:
-      "ready that planet if it contains a number of your infantry equal to or greater than that planet's resource value; otherwise, place 1 infantry on that planet.",
+      "Ready that planet if it contains a number of your infantry equal to or greater than that planet's resource value; otherwise, place 1 infantry on that planet.",
     source: "thunders_edge",
   },
   {
@@ -2150,7 +2150,7 @@ export const abilities: Ability[] = [
       "Galvanized units roll 1 additional die for combat rolls and unit abilities.",
     window: "When a game effect instructs a player to galvanize a unit",
     windowEffect:
-      "they place a galvanize token beneath it if it does not have one. ",
+      "They place a galvanize token beneath it if it does not have one. ",
     source: "thunders_edge",
   },
   {
@@ -2158,16 +2158,16 @@ export const abilities: Ability[] = [
     name: "Phoenix Standard",
     faction: "bastion",
     window: "At the end of combat",
-    windowEffect: "you may galvanize 1 of your units that participated.",
+    windowEffect: "You may galvanize 1 of your units that participated.",
     source: "thunders_edge",
   },
   {
     id: "survivalinstinct",
     name: "Survival Instinct",
     faction: "ralnel",
-    window: "After a player activates a system that contains your ships",
+    window: "After another player activates a system that contains your ships",
     windowEffect:
-      "you may move up to 2 of your ships into the active system from adjacent systems that do not contain your command tokens.",
+      "You may move up to 2 of your ships into the active system from adjacent systems that do not contain your command tokens.",
     source: "thunders_edge",
   },
   {
@@ -2176,7 +2176,7 @@ export const abilities: Ability[] = [
     faction: "deepwrought",
     window: "When ground forces are committed",
     windowEffect:
-      "if your units on that planet are not already coexisting, you may choose for your units to coexist.",
+      "If your units on that planet are not already coexisting, you may choose for your units to coexist.",
     source: "thunders_edge",
   },
   {
@@ -2202,7 +2202,7 @@ export const abilities: Ability[] = [
     name: "Incursion",
     faction: "crimson",
     permanentEffect:
-      "When you activate a system that contains a breach, you may flip that breach; systems that contain active breaches are adjacent. at the end of the status phase, any player with ships in a system that contain an active breach may remove that breach.",
+      "When you activate a system that contains a breach, you may flip that breach; systems that contain active breaches are adjacent. At the end of the status phase, any player with ships in a system that contains an active breach may remove that breach.",
     source: "thunders_edge",
   },
   {
@@ -2213,15 +2213,15 @@ export const abilities: Ability[] = [
       "Your structures can be transported by any ship; this does not require or count against capacity. While your structures are in the space area, they cannot use their unit abilities.",
     window: "At the end of your tactical actions",
     windowEffect:
-      "you may place your structures that are in space areas onto planets you control in their respective systems.",
+      "You may place your structures that are in space areas onto planets you control in their respective systems.",
     source: "thunders_edge",
   },
   {
     id: "sorrow",
-    name: "Sorrow",
+    name: "The Sorrow",
     faction: "crimson",
     permanentEffect:
-      "When you create the game board, place the Sorrow (tile 94) where your home system would normally be placed, then place a inactive breach there. The Sorrow is not a home system. Then, place your home system (tile 118) in your play area.",
+      "When you create the game board, place The Sorrow (tile 94) where your home system would be placed, and place an inactive breach in it. The Sorrow is not a home system. Then, place your home system (tile 118) in your play area.",
     source: "thunders_edge",
   },
   {
@@ -2232,7 +2232,7 @@ export const abilities: Ability[] = [
       "You can score secret objectives already scored by other players if you fulfill their requirements; this does not count against your secret objective limit or the number you can score in a round.",
     window: "When you score another player's secret objective",
     windowEffect:
-      "do not gain a victory point; instead, place a facedown plot card into your play area with that player's control token on it.",
+      "Do not gain a victory point; instead, place a facedown plot card into your play area with that player's control token on it.",
     source: "thunders_edge",
   },
   {
@@ -2260,7 +2260,7 @@ export const abilities: Ability[] = [
     faction: "obsidian",
     window: "When this faction comes into play",
     windowEffect:
-      "flip your home system, double-sided faction components, and all of your in-play plot cards. Then, ready Cronos Hollow and Tallin Hollow if you control them.",
+      "Flip your home system, double-sided faction components, and all of your in-play plot cards. Then, ready Cronos Hollow and Tallin Hollow if you control them.",
     source: "thunders_edge",
   },
   {
@@ -2318,7 +2318,7 @@ export const abilities: Ability[] = [
     faction: "arvaxi",
     window: "At the start of the strategy phase",
     windowEffect:
-      "You may choose 1 of your neighbours. That player must give you 1 action card from their hand.",
+      "You may choose 1 of your neighbours. That player must give you 1 action card from their hand, if able.",
     source: "balacasi",
   },
   {
@@ -2343,7 +2343,7 @@ export const abilities: Ability[] = [
     name: "Quantum Fabrication",
     faction: "xan",
     permanentEffect:
-      "Once per action, when you place a space dock on a planet in a non-home system using the primary or secondary ability of the Construction strategy card, you may use its PRODUCTION ability immediately.",
+      "Once per action, when you place a space dock on a planet in a non-home system you may use its PRODUCTION ability immediately.",
     source: "balacasi",
   },
   {
@@ -2407,7 +2407,7 @@ export const abilities: Ability[] = [
     name: "Patience",
     faction: "onyxxa",
     permanentEffect:
-      "At the end of the strategy phase, place the Onyxxa Infinity token on your strategy card. You are last in initiative order. When you perform a strategic action, resolve your strategy card’s secondary ability instead of its primary ability.",
+      "At the end of the strategy phase, place the Onyxxa Infinity token on your strategy card; you are last in initiative order.",
     source: "balacasi",
   },
   {
@@ -2415,7 +2415,7 @@ export const abilities: Ability[] = [
     name: "Strategic Fluidity",
     faction: "onyxxa",
     permanentEffect:
-      "When you would spend a token from your strategy pool to resolve the secondary ability of a strategy card other than Politics, you may spend an additional command token from your strategy pool to resolve the primary ability of that card instead.",
+      "Once per action, when you would spend a token from your strategy pool to resolve the secondary ability of a strategy card other than Politics, you may spend an additional command token from your strategy pool to resolve the primary ability of that card instead.",
     source: "balacasi",
   },
   {
@@ -2447,7 +2447,7 @@ export const abilities: Ability[] = [
     name: "Phantom Energy",
     faction: "tyris",
     permanentEffect:
-      "After you explore a frontier token during a tactical action, you may place a control token on a unit space on your faction sheet that matches a ship in the active system. You may move ships that have a control token on your faction sheet out of systems containing your command tokens. At the end of your turn, remove control tokens from your faction sheet for any ships matching those you have in systems that contain your command tokens.",
+      "After you explore a frontier token during a tactical action, you may place a control token on a unit space on your faction sheet that matches a ship in the active system. You may move ships that have a control token on your faction sheet out of systems containing your command tokens, and transport units that started in that ship’s system. At the end of your turn, remove control tokens from your faction sheet for any ships matching those you have in systems that contain your command tokens.",
     source: "balacasi",
   },
   {
@@ -2471,7 +2471,7 @@ export const abilities: Ability[] = [
     name: "Marked Prey",
     faction: "zephyrion",
     permanentEffect:
-      "At the start of the strategy phase, place any number of your bounty tokens from your reinforcements on the unit space of non-fighter ships on other players’ factions sheets. You can have a maximum of 1 bounty token on each unit space.",
+      "You have 3 bounty tokens. At the start of the strategy phase, place any number of your bounty tokens from your reinforcements on the unit space of non-fighter ships on other players’ factions sheets. You can have a maximum of 1 bounty token on each unit space.",
     source: "balacasi",
   },
   {

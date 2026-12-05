@@ -624,7 +624,7 @@ export const agendas: Agenda[] = [
     type: "Directive",
     target: "For/Against",
     text1:
-      'For: All players gain trade goods equal to the number of planets they control.\nThe player who cast the most votes "For" replenishes their commodities.\nIn voting order, each player may spend any number of trade goods as follows, with the given costs (they cannot choose the same system or planet more than once):\n- use the PRODUCTION ability of their units in any system (Cost)\n- research up to 2 technologies (4 each)\n- place 1 structure on a planet they control (3)\n- draw 1 action card (1)\n- explore a planet they control or a frontier token in a system that contains their ships (1) [Note: You cannot explore the same planet multiple times]',
+      "For: All players gain trade goods equal to the number of planets they control.\nThe player who cast the most votes \"For\" replenishes their commodities.\nIn voting order, each player may spend any number of trade goods as follows, with the given costs (they cannot choose the same system or planet more than once):\n- use the PRODUCTION ability of their units in any system (Cost)\n- research up to 2 technologies (4 each)\n- place 1 structure on a planet they control (3)\n- draw 1 action card (1)\n- explore a planet they control or a frontier token in a system that contains their ships (1)",
     text2:
       'Against: All players except the player who cast the most votes "Against" lose half of their trade goods (rounded up).',
     source: "absol",
@@ -1637,9 +1637,9 @@ export const agendas: Agenda[] = [
     type: "Law",
     target: "For/Against",
     text1:
-      "For: Players may no longer use BOMBARDMENT against planets in another player's home system.",
+      "For: Legendary planets and planets in home systems gain Planetary Shield.",
     text2:
-      "Against: Starting with the Speaker and continuing clockwise, each player may use the PRODUCTION ability of 1 space dock they control.",
+      "Against: Each player may place 1 infantry from their reinforcements into coexistence on a planet controlled by the player to their right.",
     mapText:
       "Players may no longer use BOMBARDMENT against planets in another player's home system.",
     source: "byz_agendas",
@@ -1753,9 +1753,9 @@ export const agendas: Agenda[] = [
     name: "Judicial Abolishment",
     category: "agenda",
     type: "Directive",
-    target: "For/Against",
+    target: "Elect Law (When this agenda is revealed, if there are 1 or fewer laws in play, discard this card and reveal another agenda from the top of the deck.)",
     text1:
-      "For: Discard the last public objective to be revealed from play. Draw a new public objective of the same stage and place it near the public objectives.",
+      "Elect Law: Discard the elected law from play.",
     text2:
       "Against: Each player gives one other player of their choice a Political Secret from their hand.",
     source: "byz_agendas",
@@ -2010,9 +2010,9 @@ export const agendas: Agenda[] = [
     name: "Collective Ambition",
     type: "Directive",
     target: "For/Against",
-    text1: "For: Purge all Support for the Throne promissory notes.",
+    text1: "For: Purge all \"Support for the Throne\" promissory notes.",
     text2:
-      "Against: Players who voted For purge their Alliance promissory note, if able",
+      "Against: Players who voted \"For\" purge their \"Alliance\" promissory note, if able",
     source: "blue_reverie",
   },
   {
@@ -2080,9 +2080,9 @@ export const agendas: Agenda[] = [
     type: "Law",
     target: "For/Against",
     text1:
-      "For:During the agenda phase, instead of players voting, the speaker randomly determines all agenda outcomes.",
+      "For: At the start of the agenda phase, each player exhausts half their planets, rounded up, at random.",
     text2:
-      "Against:Ready all planets and reveal 1 agenda from the top of the deck. Players vote on that agenda.",
+      "Against: Each player readies up to 2 of their planets, at random. Then, reveal 1 agenda from the top of the deck. Players vote on that agenda.",
     mapText:
       "During the agenda phase, instead of players voting, the speaker randomly determines all agenda outcomes.",
     source: "blue_reverie",
@@ -2793,9 +2793,9 @@ export const agendas: Agenda[] = [
     type: "Law",
     target: "For/Against",
     text1:
-      "For:Initiative Order is reversed, and begins with the player who has the highest numbered strategy card.",
+      "For: During the status phase, Initiative Order is reversed, and begins with the player who has the highest-numbered strategy card.",
     text2:
-      "Against:Each player who voted For may resolve the secondary ability of 1 strategy card of their choice.",
+      "Against: Each player who voted \"For\" may resolve the secondary ability of 1 strategy card of their choice.",
     mapText: "Initiative Order is reversed.",
     source: "blue_reverie",
   },
@@ -2825,9 +2825,9 @@ export const agendas: Agenda[] = [
     type: "Directive",
     target: "For/Against",
     text1:
-      "For:Each player who has the fewest victory points gains 1 command token.",
+      "For: Each player who has the fewest victory points gains 2 command tokens.",
     text2:
-      "Against:Each player who does not have the most victory points loses 1 command token from their command sheet.",
+      "Against: Each player who does not have the most victory points loses 1 command token from their command sheet.",
     source: "blue_reverie",
   },
   {
@@ -2860,7 +2860,7 @@ export const agendas: Agenda[] = [
     alias: "invalidated_patent",
     name: "Invalidated Patent",
     type: "Directive",
-    target: "Elect a non-faction echnology",
+    target: "Elect a non-faction technology",
     text1: "Each player gains the elected technology, if able",
     source: "blue_reverie",
   },
@@ -2872,7 +2872,7 @@ export const agendas: Agenda[] = [
     text1:
       "For: Players are not neighbors with another player unless they have units in the same system as that player.",
     text2:
-      "Against: Each player who voted For may produce 1 unit in a system that contains 1 or more of their ships and a planet they control.",
+      "Against: Each player who voted \"For\" may produce 1 unit in a system that contains 1 or more of their ships and a planet they control.",
     mapText:
       "Players are not neighbors with another player unless they have units in the same system as that player.",
     source: "blue_reverie",
@@ -3208,7 +3208,7 @@ export const agendas: Agenda[] = [
     type: "Directive",
     target: "Elect Non-Home Planet",
     text1:
-      "Remove each unit on the elected planet. The player who controls that planet places those units on 1 or more planets they control, if able; otherwise, they return that unit to their reinforcements. Then, that player chooses another player with the fewest victory points; the chosen player gains control of the elected planet and places 3 infantry from their reinforcements on it. [Note: You always choose another player, even if you are the only one with the fewest victory points.]",
+      "Remove each unit on the elected planet. The player who controls that planet places those units on 1 or more planets they control, if able; otherwise, they return that unit to their reinforcements. Then, that player chooses another player with the fewest victory points; the chosen player gains control of the elected planet and places 3 infantry from their reinforcements on it.",
     text2: "",
     source: "little_omega",
   },
@@ -3739,9 +3739,9 @@ export const agendas: Agenda[] = [
     type: "Directive",
     target: "For/Against",
     text1:
-      "For: Each player with the most victory points gives 1 promissory note to each other player, if able.",
+      "For: Each player with the most victory points gives 1 promissory note to 2 of their neighbours.",
     text2:
-      "Against: Each player with the fewest victory points may take 1 promissory note at random from each other player.",
+      "Against: Each player with the fewest victory points may take 1 promissory note at random from 2 other players.",
     source: "blue_reverie",
   },
   {
@@ -3810,7 +3810,7 @@ export const agendas: Agenda[] = [
     type: "Law",
     target: "For/Against",
     text1:
-      "For: Players cannot exhaust planets to cast votes during the agenda phase. Each player may cast 1 vote on each agenda instead.",
+      "For: Players cannot exhaust planets to cast votes during the agenda phase; each player may cast 1 vote on each agenda instead.",
     text2:
       'Against: At the start of the next strategy phase, each player that voted "Against" exhausts all of their cultural planets.',
     forEmoji: "🗳️",
@@ -4277,7 +4277,7 @@ export const agendas: Agenda[] = [
     type: "Directive",
     target: "Edict",
     text1:
-      "Gain each of the following, then each other player chooses 1 of the following to gain: 1 command token; 2 action cads; 3 trade goods.",
+      "Gain each of the following, then each other player chooses 1 of the following to gain: 1 command token; 2 action cards; 3 trade goods.",
     source: "twilights_fall",
   },
   {
@@ -4287,7 +4287,7 @@ export const agendas: Agenda[] = [
     type: "Law",
     target: "Elect Player",
     text1:
-      "Place any player's control marker on this card. That player cannot perform transactions during this game round. Discard this card at the end of the game round. ",
+      "Place any player's control marker on this card. That player cannot perform transactions during this game round. Discard this card at the end of the status phase. ",
     source: "twilights_fall",
   },
   {
@@ -4345,7 +4345,7 @@ export const agendas: Agenda[] = [
     target: "For/Against",
     text1:
       "For: Each player reveals one of their unscored secret objectives, at random, if able.",
-    text2: "Against: Each player who voted For draws 1 secret objective.",
+    text2: "Against: Each player who voted \"For\" draws 1 secret objective.",
     source: "blue_reverie",
   },
   {
@@ -4354,7 +4354,7 @@ export const agendas: Agenda[] = [
     type: "Law",
     target: "For/Against",
     text1:
-      "For: Alpha and beta wormholes have no effect during movement. [Note: this only affects normal wormhole adjacency. Creuss agent, other agenda laws, and the _Lost Star Chart_ action card will overrule this.]",
+      "For: Alpha and beta wormholes have no effect during movement.",
     text2:
       "Against: Destroy each PDS in or adjacent to a system that contains a wormhole.",
     forEmoji: "⛔",
@@ -4411,7 +4411,7 @@ export const agendas: Agenda[] = [
     type: "Law",
     target: "For/Against",
     text1:
-      "For: All systems that contain either an alpha or beta wormhole are adjacent to each other. [Note that this will essentially overrule any effect of the Enforced Travel Ban agenda]",
+      "For: All systems that contain either an alpha or beta wormhole are adjacent to each other.",
     text2:
       "Against: Each player places a command token from their reinforcements in each system that contains a wormhole and 1 or more of their ships.",
     forEmoji: "MixedWormhole",
