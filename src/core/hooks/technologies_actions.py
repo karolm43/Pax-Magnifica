@@ -37,7 +37,6 @@ from src.core.rules_hooks import (
     register_effect_inputs,
 )
 from src.core.system_planets import planets_of_system
-from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE
 from src.core.unit_ops import UnitCause
 
 SLING_RELAY = "sr"
@@ -52,8 +51,6 @@ PREDICTIVE_INTELLIGENCE = "pi"
 # Efekty realizowane jako jawny wybór gracza w regule bazowej (parametr przy strzale/produkcji).
 rules_hooks.declare_player_option("technologies:gls", "technologies:aida")
 
-# Opcja „nic" w slotach (id niepuste, bo puste id nie daje się wybrać w polu formularza).
-NONE = oi.option("", "- none -", option_id="none")
 _TD_SLOTS = 4  # „up to 4 of your ground forces"
 _UNLIMITED_UNITS = 99  # Integrated Economy: „any number of units" (ogranicza koszt)
 
@@ -441,7 +438,11 @@ def _td_targets(state: GameState, player_id: str) -> list[tuple[str, str]]:
 def transit_diodes_inputs(
     state: GameState, registry: Any, player_id: str, _ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
-    """Cztery sloty: która siła naziemna (skąd) i na którą Twoją planetę."""
+    """One paired pick: which ground force ("take X") and onto which planet ("put it in Y").
+
+    A stack option carries its ``count`` (``meta.count``), so the same stack may be picked up to
+    that many times (`offer_inputs.pairs` capacity); two forces may share one destination planet.
+    """
     stacks = []
     for pos, zone, base_type, count in _td_stacks(state, registry, player_id):
         place = "in space" if zone == "space" else f"on {_planet_name(registry, zone)}"
@@ -450,12 +451,9 @@ def transit_diodes_inputs(
                 f"{pos}|{zone}|{base_type}",
                 f"{base_type.title()} {place} ({pos}) x{count}",
                 meta={
-                    "position": pos,
                     "zone": zone,
                     "baseType": base_type,
-                    "asyncId": ASYNC_ID_BY_BASE_TYPE.get(base_type, base_type),
                     "count": count,
-                    "placeName": "space" if zone == "space" else _planet_name(registry, zone),
                 },
             )
         )
@@ -467,17 +465,20 @@ def transit_diodes_inputs(
         )
         for pos, planet in _td_targets(state, player_id)
     ]
-    inputs: list[dict[str, Any]] = []
-    for slot in range(1, _TD_SLOTS + 1):
-        inputs.append(
-            oi.choice(f"unit{slot}", f"Ground force {slot}", [NONE, *stacks])
+    available = sum(int(stack["meta"]["count"]) for stack in stacks)
+    return [
+        oi.pairs(
+            "moves",
+            f"Move up to {_TD_SLOTS} of your ground forces onto planets you control",
+            stacks,
+            targets,
+            1,
+            min(_TD_SLOTS, available),
+            source_label="Ground force",
+            target_label="Your planet",
+            distinct_targets=False,  # several forces may land on the same planet
         )
-        inputs.append(
-            oi.choice(
-                f"to{slot}", f"Destination planet {slot}", [NONE, *targets]
-            )
-        )
-    return inputs
+    ]
 
 
 def _td_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
@@ -504,17 +505,17 @@ def transit_diodes(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
     naziemnych z planszy na planety, które kontrolujesz (także z różnych systemów).
     Uszkodzony mech zostaje uszkodzony."""
     params = ctx["params"]
-    moves: list[tuple[str, str, str, str, str]] = []
-    for slot in range(1, _TD_SLOTS + 1):
-        unit, dest = str(params.get(f"unit{slot}", "")), str(params.get(f"to{slot}", ""))
-        if bool(unit) != bool(dest):
-            raise ValueError(f"Slot {slot}: choose both the ground force and the planet.")
-        if unit:
-            pos, zone, base_type = unit.split("|")
-            dest_pos, planet = dest.split("|")
-            moves.append((pos, zone, base_type, dest_pos, planet))
-    if not moves:
+    raw = [str(value) for value in params.get("moves") or []]
+    if not raw:
         raise ValueError("Choose at least one ground force to move.")
+    if len(raw) > _TD_SLOTS:
+        raise ValueError(f"Choose up to {_TD_SLOTS} ground forces.")
+    moves: list[tuple[str, str, str, str, str]] = []
+    for value in raw:
+        unit, dest = oi.split_pair(value)
+        pos, zone, base_type = unit.split("|")
+        dest_pos, planet = dest.split("|")
+        moves.append((pos, zone, base_type, dest_pos, planet))
     taken: dict[tuple[str, str, str], int] = {}
     for pos, zone, base_type, _dest_pos, _planet in moves:
         key = (pos, zone, base_type)

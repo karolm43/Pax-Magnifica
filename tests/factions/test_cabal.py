@@ -867,13 +867,30 @@ def test_przelom_fracture_bez_rzutu_z_synergia(registry: StaticDataRegistry) -> 
     )
     assert all(c.remaining <= fracture.INGRESS_PER_SYNERGY_COLOR for c in state.fracture.pending)
     state.systems[EAST].system_id = RIFT_TILE  # jest dokąd przesunąć
-    if state.fracture.pending:  # najpierw wszystkie ingressy (1.2) - oferty jeszcze nie ma
+    if state.fracture.pending:  # najpierw wszystkie ingressy (2.2) - oferty jeszcze nie ma
         assert not _offers(state, "p1", "Al'raith Ix Ianovar: move ingress tokens")
         while state.fracture.pending:
             choice = state.fracture.pending[0]
             spot = fracture.ingress_candidates(state, registry, grid, choice.color)[0]
             state = fracture.choose_ingress(state, registry, grid, "p1", choice.color, spot)
     # Zaraz po rozłożeniu ostatniego ingressu oferta wyskakuje sama (decyzja 2026-11-23).
+    assert _offers(state, "p1", "Al'raith Ix Ianovar: move ingress tokens")
+
+
+def test_przelom_fracture_juz_w_grze_oferta_od_razu(registry: StaticDataRegistry) -> None:
+    """The Fracture already in play: gaining the breakthrough opens the offer right away."""
+    state = _state()
+    grid = _grid(state, registry)
+    state.fracture.in_play = True
+    state.fracture.pending = []
+    state.fracture.entered_by = "p1"
+    state.fracture.breakthrough_id = "cabalbt"
+    state.systems[FAR].ingress_token = True
+    state.systems[EAST].system_id = RIFT_TILE
+    assert not _offers(state, "p1", "Al'raith Ix Ianovar: move ingress tokens")
+    expeditions.gain_breakthrough(state, registry, grid, "p1")
+    assert state.players["p1"].breakthrough_unlocked
+    assert state.fracture.in_play and state.fracture.entered_by == "p1"
     assert _offers(state, "p1", "Al'raith Ix Ianovar: move ingress tokens")
 
 
@@ -890,9 +907,10 @@ def test_przelom_przesuwa_ingress_do_szczeliny(registry: StaticDataRegistry) -> 
     cabal._open_ingress_window(state, "p1", {})
     assert cabal._ingress_ready(state, "p1", {})
     inputs = cabal.ingress_inputs(state, registry, "p1")
-    targets = {o["value"] for o in inputs[1]["options"]}
+    targets = {o["value"] for o in inputs[0]["targets"]}
     assert {HOME, EAST} <= targets  # Dimensional Tear też jest szczeliną
-    cabal.move_ingress(state, registry, "p1", {"tokens": [FAR, WEST], "rifts": [HOME, EAST]})
+    cabal.move_ingress(state, registry, "p1",
+                       {"pairs": [f"{FAR}>{HOME}", f"{WEST}>{EAST}"]})
     assert state.systems[HOME].ingress_token and state.systems[EAST].ingress_token
     assert not state.systems[FAR].ingress_token
     assert not cabal._ingress_ready(state, "p1", {})  # zużyte
@@ -915,19 +933,19 @@ def test_przelom_ingress_nie_do_zajetej_szczeliny_ani_do_fracture(
     board_graph.ensure_system(state, fracture_pos).planet_units = {
         "x": {"p1": {"spacedock": 1}}}  # nawet z własnym dokiem
     cabal._open_ingress_window(state, "p1", {})
-    targets = {o["value"] for o in cabal.ingress_inputs(state, registry, "p1")[1]["options"]}
+    targets = {o["value"] for o in cabal.ingress_inputs(state, registry, "p1")[0]["targets"]}
     assert fracture_pos in cabal._grid(state).positions  # vacuity guard
     assert EAST not in targets and fracture_pos not in targets  # 3.1, 4
     assert {HOME, WEST} <= targets
     for bad in (EAST, fracture_pos):
         with pytest.raises(ValueError, match="gravity rift without one"):
-            cabal.move_ingress(state, registry, "p1", {"tokens": [FAR], "rifts": [bad]})
-    cabal.move_ingress(state, registry, "p1", {"tokens": [FAR], "rifts": [HOME]})
+            cabal.move_ingress(state, registry, "p1", {"pairs": [f"{FAR}>{bad}"]})
+    cabal.move_ingress(state, registry, "p1", {"pairs": [f"{FAR}>{HOME}"]})
     assert state.systems[HOME].ingress_token
 
 
 def test_przelom_ingress_formularz_na_mapie(registry: StaticDataRegistry) -> None:
-    """Two map picks (tokens, then as many rifts - ``when``), no "Do not move" slot pairs."""
+    """One ``pairs`` field: "ingress token -> gravity rift" (map), no separate lists."""
     from src.core import offer_inputs as oi
 
     state = _state()
@@ -939,23 +957,41 @@ def test_przelom_ingress_formularz_na_mapie(registry: StaticDataRegistry) -> Non
     state.systems[EAST].system_id = RIFT_TILE
     cabal._open_ingress_window(state, "p1", {})
     inputs = cabal.ingress_inputs(state, registry, "p1")
-    assert [i["key"] for i in inputs] == ["tokens", "rifts"]
-    assert inputs[0]["kind"] == inputs[1]["kind"] == "multi"
-    assert inputs[1]["when"] == {"key": "tokens", "not_in": [[]]}
-    assert all(o["meta"]["position"] == o["value"] for i in inputs for o in i["options"])
-    assert not any(o["value"] == "none" for i in inputs for o in i["options"])
-    assert oi.validate_params(inputs, {}) == {"tokens": []}  # moving none is allowed
-    assert oi.minimal_params(inputs) == {"tokens": []}
-    with pytest.raises(ValueError, match="one gravity rift for each"):
-        cabal.move_ingress(state.clone(), registry, "p1", {"tokens": [FAR, WEST], "rifts": [HOME]})
+    assert [i["key"] for i in inputs] == ["pairs"]
+    assert inputs[0]["kind"] == "pairs"
+    assert inputs[0]["min"] == 0 and inputs[0]["max"] == 2
+    assert inputs[0]["sourceLabel"] == "Ingress token"
+    assert inputs[0]["targetLabel"] == "Gravity rift"
+    assert all(o["meta"]["position"] == o["value"]
+               for side in ("sources", "targets") for o in inputs[0][side])
+    assert not any(o["value"] == "none"
+                   for side in ("sources", "targets") for o in inputs[0][side])
+    assert oi.validate_params(inputs, {}) == {"pairs": []}  # moving none is allowed
+    assert oi.minimal_params(inputs) == {"pairs": []}
+    assert oi.validate_params(inputs, {"pairs": [f"{FAR}>{HOME}", f"{WEST}>{EAST}"]}) == {
+        "pairs": [f"{FAR}>{HOME}", f"{WEST}>{EAST}"],
+    }
+    with pytest.raises(ValueError, match="Invalid pair"):
+        oi.validate_params(inputs, {"pairs": [FAR]})  # a source without a rift
+    with pytest.raises(ValueError, match="source up to its count"):
+        oi.validate_params(inputs, {"pairs": [f"{FAR}>{HOME}", f"{FAR}>{EAST}"]})
+    with pytest.raises(ValueError, match="once"):
+        oi.validate_params(inputs, {"pairs": [f"{FAR}>{HOME}", f"{WEST}>{HOME}"]})
+    with pytest.raises(ValueError, match="Wrong number"):
+        oi.validate_params(inputs, {"pairs": [f"{FAR}>{HOME}", f"{WEST}>{EAST}",
+                                              f"{FAR}>{HOME}"]})
+    with pytest.raises(ValueError, match="up to 2"):
+        cabal.move_ingress(state.clone(), registry, "p1",
+                           {"pairs": [f"{FAR}>{HOME}"] * 3})
     with pytest.raises(ValueError, match="different"):
-        cabal.move_ingress(state.clone(), registry, "p1", {"tokens": [FAR, FAR],
-                                                           "rifts": [HOME, EAST]})
+        cabal.move_ingress(state.clone(), registry, "p1",
+                           {"pairs": [f"{FAR}>{HOME}", f"{FAR}>{EAST}"]})
     before = state.clone()
     with pytest.raises(ValueError, match="without one"):  # nothing moves on a bad second pair
-        cabal.move_ingress(state, registry, "p1", {"tokens": [FAR, WEST], "rifts": [HOME, FAR]})
+        cabal.move_ingress(state, registry, "p1",
+                           {"pairs": [f"{FAR}>{HOME}", f"{WEST}>{FAR}"]})
     assert state.systems[FAR].ingress_token == before.systems[FAR].ingress_token
-    cabal.move_ingress(state, registry, "p1", {"tokens": [], "rifts": []})
+    cabal.move_ingress(state, registry, "p1", {"pairs": []})
     assert state.systems[FAR].ingress_token and not cabal._ingress_ready(state, "p1", {})
 
 

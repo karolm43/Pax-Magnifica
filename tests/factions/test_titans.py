@@ -444,7 +444,8 @@ def test_decoy_operation_i_transit_diodes_moga_uzyc_hel_titana(
     stacks = technologies_actions._td_stacks(state, registry, "p1")
     assert (ARENA, WELLON, "pds", 1) in stacks
     technologies_actions.transit_diodes(
-        state, "p1", {"params": {"unit1": f"{ARENA}|{WELLON}|pds", "to1": f"{HOME}|{ELYSIUM}"}}
+        state, "p1",
+        {"params": {"moves": [f"{ARENA}|{WELLON}|pds>{HOME}|{ELYSIUM}"]}},
     )
     assert _units(state, ARENA, WELLON).get("pds", 0) == 0
     assert _units(state, HOME, ELYSIUM)["pds"] == 1

@@ -896,11 +896,7 @@ def test_transit_diodes_sources_and_destinations() -> None:
     damage.set_damaged(state.systems["103"], "space", "p1", "mech", 1)
     state.systems["102"].planet_owners["c"] = "p1"
     offer = _td_offer(state)
-    params = {
-        "unit1": "101|a|infantry", "to1": "102|b",
-        "unit2": "103|space|mech", "to2": "102|c",
-        "unit3": "", "to3": "", "unit4": "", "to4": "",
-    }
+    params = {"moves": ["101|a|infantry>102|b", "103|space|mech>102|c"]}
     done = triggers.accept_offer(state, "p1", offer.id, params)
     target = done.systems["102"]
     assert target.planet_units["b"]["p1"] == {"infantry": 1}

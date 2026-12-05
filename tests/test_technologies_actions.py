@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -11,6 +12,7 @@ from src.core import (
     component_action,
     exploration,
     production,
+    rules_hooks,
     space_cannon,
     tactical,
     technology_abilities,
@@ -25,9 +27,19 @@ from tests.rulings import ruling
 from tests.test_technology import _specialty_planet
 
 
-@pytest.fixture(scope="module")
-def registry() -> StaticDataRegistry:
-    return StaticDataRegistry()
+@pytest.fixture(autouse=True)
+def _bind_registry(registry: StaticDataRegistry) -> Iterator[None]:
+    """Bind the static data for every test in this module.
+
+    Hooks resolve effects only through ``rules_hooks.bound_registry()``; without the binding a
+    test run alone (or alone in an xdist worker) silently takes the "no effect" path. The shared
+    session fixture binds once, but this module's tests do not all request it, so bind explicitly
+    and restore the previous binding afterwards.
+    """
+    previous = rules_hooks.bound_registry()
+    rules_hooks.bind_registry(registry)
+    yield
+    rules_hooks.bind_registry(previous)
 
 
 def _state(techs: list[str], **player_kwargs: Any) -> GameState:
@@ -459,16 +471,7 @@ def _td_offer(state: GameState):  # type: ignore[no-untyped-def]
 def test_transit_diodes_gracz_wybiera_ktore_sily_i_dokad() -> None:
     state = _td_state()
     offer = _td_offer(state)
-    params = {
-        "unit1": "101|a|infantry",
-        "to1": "102|b",
-        "unit2": "101|a|infantry",
-        "to2": "102|b",
-        "unit3": "",
-        "to3": "",
-        "unit4": "",
-        "to4": "",
-    }
+    params = {"moves": ["101|a|infantry>102|b", "101|a|infantry>102|b"]}
     done = triggers.accept_offer(state, "p1", offer.id, params)
     assert done.systems["101"].planet_units["a"].get("p1", {}) == {}
     assert done.systems["102"].planet_units["b"]["p1"] == {"infantry": 2}
@@ -478,44 +481,40 @@ def test_transit_diodes_gracz_wybiera_ktore_sily_i_dokad() -> None:
 def test_transit_diodes_opcje_niosa_dane_dla_graficznego_wyboru(
     registry: StaticDataRegistry,
 ) -> None:
-    """Graficzny panel (podnieś → połóż) czyta strukturę opcji, a nie etykiety."""
+    """The paired picker reads the option structure, not labels (stack count = capacity)."""
     from src.core import offers
 
     state = _td_state()
     offer = _td_offer(state)
     view = offers.offer_view(state, registry, offer)
-    by_key = {i["key"]: i for i in view["inputs"]}
-    stack = next(o for o in by_key["unit1"]["options"] if o["id"] == "101|a|infantry")
-    assert stack["meta"]["count"] == 2 and stack["meta"]["asyncId"] == "gf"
-    assert stack["meta"]["position"] == "101" and stack["meta"]["zone"] == "a"
-    target = next(o for o in by_key["to1"]["options"] if o["id"] == "102|b")
+    moves = view["inputs"][0]
+    assert moves["key"] == "moves" and moves["kind"] == "pairs"
+    assert moves["sourceLabel"] == "Ground force" and moves["targetLabel"] == "Your planet"
+    assert moves["max"] == 2 and moves["min"] == 1
+    assert moves["distinctTargets"] is False  # both forces may land on the same planet
+    stack = next(o for o in moves["sources"] if o["id"] == "101|a|infantry")
+    assert stack["meta"]["count"] == 2 and stack["meta"]["zone"] == "a"
+    target = next(o for o in moves["targets"] if o["id"] == "102|b")
     assert target["meta"]["planet"] == "b" and target["meta"]["position"] == "102"
-    # Opcja „nic" nie ma meta - pusty slot.
-    assert "meta" not in next(o for o in by_key["unit1"]["options"] if o["id"] == "none")
 
 
 def test_transit_diodes_waliduje_wybor() -> None:
     state = _td_state()
     offer = _td_offer(state)
-    base = {
-        "unit1": "",
-        "to1": "",
-        "unit2": "",
-        "to2": "",
-        "unit3": "",
-        "to3": "",
-        "unit4": "",
-        "to4": "",
-    }
-    with pytest.raises(ValueError, match="both"):
-        triggers.accept_offer(state, "p1", offer.id, {**base, "unit1": "101|a|infantry"})
-    with pytest.raises(ValueError, match="at least one"):
-        triggers.accept_offer(state, "p1", offer.id, base)
-    too_many = {**base}
-    for slot in (1, 2, 3):
-        too_many[f"unit{slot}"], too_many[f"to{slot}"] = "101|a|infantry", "102|b"
-    with pytest.raises(ValueError, match="more ground forces"):
+    with pytest.raises(ValueError, match="Invalid pair"):
+        triggers.accept_offer(state, "p1", offer.id, {"moves": ["101|a|infantry"]})
+    with pytest.raises(ValueError, match="Choose the pairs"):
+        triggers.accept_offer(state, "p1", offer.id, {})  # min 1: moving none is not an answer
+    too_many = {"moves": ["101|a|infantry>102|b"] * 3}
+    with pytest.raises(ValueError, match="Wrong number"):
         triggers.accept_offer(state, "p1", offer.id, too_many)
+    # The effect still guards against more forces than the stack holds (state may change).
+    from src.core.hooks import technologies_actions
+
+    with pytest.raises(ValueError, match="more ground forces"):
+        technologies_actions.transit_diodes(
+            state, "p1", {"params": {"moves": ["101|a|infantry>102|b"] * 3}}
+        )
 
 
 def test_transit_diodes_bez_sil_naziemnych_nie_oferuje() -> None:

@@ -211,7 +211,7 @@ def _log(state: GameState, entry: dict[str, Any]) -> None:
 def announce_ingress_placed(state: GameState) -> None:
     """Emituje „The Fracture w grze, wszystkie ingressy rozłożone” (AFTER) - MUTUJE ``state``.
 
-    Tu reagują efekty „po wejściu Fracture” (Al'raith Ix Ianovar, F_vuilraith 1.2: przesunięcie
+    Tu reagują efekty „po wejściu Fracture” (Al'raith Ix Ianovar, F_vuilraith 2.2: przesunięcie
     dopiero po rozłożeniu WSZYSTKICH ingressów). Nic nie robi, dopóki są ingressy do położenia.
     """
     from src.core import triggers  # lokalnie: triggers -> hooki -> fracture

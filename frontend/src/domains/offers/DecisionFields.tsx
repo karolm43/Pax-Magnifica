@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { IconCoins } from "@tabler/icons-react";
 import {
   activeInputs,
   exclusiveSiblings,
+  PAIR_SEP,
   type ActionCardInput,
   type ActionCardOption,
   type FormValue,
@@ -28,6 +29,7 @@ import { TechPickField } from "./TechPickField";
 import { routeOf, RouteNumbersField, type Route } from "./RouteNumbersField";
 import { autoPay } from "@/domains/technology/techModel";
 import { movesOf, UnitMovesField } from "./UnitMovesField";
+import { PairsField } from "./PairsField";
 import styles from "./DecisionFields.module.css";
 
 /*
@@ -84,9 +86,25 @@ function TileFilter({
 
 type Payment = { cost: number; valueKind: string; tradeGoods: string };
 type ChoiceInput = Extract<ActionCardInput, { kind: "choice" }>;
+type MapField = Extract<ActionCardInput, { kind: "choice" | "multi" | "pairs" }>;
 
 function paymentOf(input: ActionCardInput): Payment | null {
   return input.kind === "multi" && input.payment ? input.payment : null;
+}
+
+/** An answer exists (a choice picked, a multi with at least one pick). */
+function isAnswered(value: FormValue | undefined): boolean {
+  return value !== undefined && value !== null && !(Array.isArray(value) && value.length === 0);
+}
+
+/** A map field needs no more input: a choice answered, a multi with ``max`` picks, every pair done. */
+function isMapFieldFull(input: MapField, value: FormValue | undefined): boolean {
+  if (input.kind === "pairs") {
+    const entries = Array.isArray(value) ? value : [];
+    return entries.filter((entry) => entry.includes(PAIR_SEP)).length >= input.max;
+  }
+  if (input.kind === "multi") return Array.isArray(value) && value.length >= input.max;
+  return isAnswered(value);
 }
 
 /** Jedno pole decyzji (bez parowania płatności — patrz ``DecisionFields``). */
@@ -96,6 +114,7 @@ export function DecisionField({
   disabled,
   onChange,
   mapActive = true,
+  onActivateMap,
 }: {
   input: ActionCardInput;
   value: FormValue | undefined;
@@ -103,6 +122,8 @@ export function DecisionField({
   onChange: (value: FormValue) => void;
   /** Czy to pole trzyma wybór na mapie (jedno pole naraz - patrz ``DecisionFields``). */
   mapActive?: boolean;
+  /** Make this field own the map pick (the "Pick on map" button of an inactive field). */
+  onActivateMap?: () => void;
 }) {
   if (input.kind === "number") {
     // „Auto” tylko dla wydawania i walki (decyzja użytkownika 2026-11-27) - wartość podpowiedziana
@@ -145,6 +166,19 @@ export function DecisionField({
   }
   // Badanie ma własne pełne okno (``ResearchOfferOverlay``), nie pole formularza.
   if (input.kind === "research") return null;
+  // „Take X, put it in Y” (Al'raith breakthrough): one pair at a time, both sides from the map.
+  if (input.kind === "pairs") {
+    return (
+      <PairsField
+        input={input}
+        value={value}
+        disabled={disabled}
+        mapActive={mapActive}
+        onActivateMap={onActivateMap}
+        onChange={onChange}
+      />
+    );
+  }
   // „Auto” wyboru z listy: tylko walka i wydawanie (decyzja użytkownika 2026-11-27).
   const autoId =
     input.kind === "choice" && input.auto !== undefined
@@ -157,6 +191,7 @@ export function DecisionField({
       disabled={disabled}
       onChange={onChange}
       mapActive={mapActive}
+      onActivateMap={onActivateMap}
     />
   );
   if (autoId === undefined) return field;
@@ -197,12 +232,14 @@ function ChoiceField({
   disabled,
   onChange,
   mapActive,
+  onActivateMap,
 }: {
   input: Extract<ActionCardInput, { kind: "choice" | "multi" }>;
   value: FormValue | undefined;
   disabled: boolean;
   onChange: (value: FormValue) => void;
   mapActive: boolean;
+  onActivateMap?: () => void;
 }) {
   const options = input.options;
   const lookups = useOptionLookups();
@@ -250,6 +287,7 @@ function ChoiceField({
         value={value}
         disabled={disabled}
         mapActive={mapActive}
+        onActivate={onActivateMap}
         onChange={onChange}
       />
     );
@@ -464,23 +502,11 @@ export function DecisionFields({
 }) {
   // Dependent fields (``when``) appear only once their controlling answer is given.
   const inputs = useMemo(() => activeInputs(allInputs, values), [allInputs, values]);
-  // "A or B" (``exclusive``): answering one branch clears the others - no "Do not ..." needed.
-  const onChange = (key: string, value: FormValue) => {
-    setValue(key, value);
-    const set = value !== null && !(Array.isArray(value) && value.length === 0);
-    if (!set) return;
-    for (const other of exclusiveSiblings(allInputs, key)) {
-      const prev = values[other];
-      if (prev !== undefined && prev !== null) setValue(other, Array.isArray(prev) ? [] : null);
-    }
-  };
   const paidBy = new Set<string>();
   for (const input of inputs) {
     const payment = paymentOf(input);
     if (payment) paidBy.add(payment.tradeGoods);
   }
-  // Mapa ma jeden tryb wyboru: trzyma go pierwsze pole z planetami/systemami bez odpowiedzi
-  // (a gdy wszystkie mają odpowiedź - pierwsze takie pole, żeby można było zmienić zdanie).
   const lookups = useOptionLookups();
   // Jednakowe sloty z celami na mapie (bohater Yin) = jedno pole ``SlotsMapField``.
   const slots = useMemo(() => {
@@ -499,20 +525,58 @@ export function DecisionFields({
   const slotMember = new Set(
     [...slots.values()].flatMap((g) => g.inputs.slice(1).map((i) => i.key)),
   );
-  const mapKey = useMemo(() => {
-    const onMap = inputs.filter((input) => {
-      if (input.kind !== "choice" && input.kind !== "multi") return false;
-      if (paymentOf(input) || slotMember.has(input.key) || movesOf(input)) return false;
-      const kind = classifyOptions(input.options, lookups)?.kind;
-      return kind === "planet" || kind === "system";
-    });
-    const open = onMap.find((input) => {
-      const v = values[input.key];
-      return v === undefined || v === null || (Array.isArray(v) && v.length === 0);
-    });
-    return (open ?? onMap[0])?.key ?? null;
+  // Fields picked on the map in this decision (planets / systems, no payments or moves).
+  const mapFields = useMemo(
+    () =>
+      inputs.filter((input): input is MapField => {
+        if (input.kind === "pairs") return true; // its own map pick, step by step
+        if (input.kind !== "choice" && input.kind !== "multi") return false;
+        if (paymentOf(input) || slotMember.has(input.key) || movesOf(input)) return false;
+        const kind = classifyOptions(input.options, lookups)?.kind;
+        return kind === "planet" || kind === "system";
+      }),
     // ``slotMember`` wynika z ``inputs`` i ``lookups``.
-  }, [inputs, lookups, values]);
+    [inputs, lookups],
+  );
+  const mapFieldByKey = new Map(mapFields.map((input) => [input.key, input]));
+  const firstOpenMapKey = (): string | null => {
+    const open = mapFields.find((input) => !isMapFieldFull(input, values[input.key]));
+    return open?.key ?? mapFields[0]?.key ?? null;
+  };
+  // The map has one pick mode, owned by the field the player is filling. When that field is
+  // full the pick moves to the next field that is not full (never back to the first on its
+  // own); with every field full it stays on the last one. A field hidden by ``when`` hands the
+  // pick to the first field that is not full.
+  const [activeMapKey, setActiveMapKey] = useState<string | null>(firstOpenMapKey);
+  const nextOpenMapKey = (from: string): string | null => {
+    const at = mapFields.findIndex((input) => input.key === from);
+    return (
+      mapFields.slice(at + 1).find((input) => !isMapFieldFull(input, values[input.key]))?.key ?? null
+    );
+  };
+  // "A or B" (``exclusive``): answering one branch clears the others - no "Do not ..." needed.
+  const onChange = (key: string, value: FormValue) => {
+    setValue(key, value);
+    // The field the player is filling just became full: hand the map to the next open field.
+    const filled = key === activeMapKey ? mapFieldByKey.get(key) : undefined;
+    if (filled && isMapFieldFull(filled, value)) {
+      const next = nextOpenMapKey(key);
+      if (next !== null) setActiveMapKey(next);
+    }
+    const set = isAnswered(value);
+    if (!set) return;
+    for (const other of exclusiveSiblings(allInputs, key)) {
+      const prev = values[other];
+      if (prev !== undefined && prev !== null) setValue(other, Array.isArray(prev) ? [] : null);
+    }
+  };
+  // A field hidden by ``when`` (or a replaced input list) must not leave the map on a stale key.
+  useEffect(() => {
+    setActiveMapKey((current) =>
+      current !== null && mapFieldByKey.has(current) ? current : firstOpenMapKey(),
+    );
+    // ``mapFields`` follows ``inputs``; ``values`` is only read when the field set changes.
+  }, [mapFields, values]);
   // Przeniesienia planeta -> planeta (Bioplasmosis): jeden wybór na mapie w miejscu pierwszego.
   const routes = useMemo(
     () => inputs.map(routeOf).filter((r): r is Route => r !== null),
@@ -544,7 +608,7 @@ export function DecisionFields({
               classified={slotGroup.classified}
               values={values}
               disabled={disabled}
-              mapActive={input.key === mapKey}
+              mapActive={input.key === activeMapKey}
               onChange={onChange}
             />
           );
@@ -557,7 +621,7 @@ export function DecisionFields({
               routes={routes}
               values={values}
               disabled={disabled}
-              mapActive={mapKey === null}
+              mapActive={activeMapKey === null}
               onChange={onChange}
             />
           );
@@ -586,7 +650,8 @@ export function DecisionFields({
             key={input.key}
             input={input}
             value={values[input.key]}
-            mapActive={input.key === mapKey}
+            mapActive={input.key === activeMapKey}
+            onActivateMap={() => setActiveMapKey(input.key)}
             disabled={disabled}
             onChange={(next) => onChange(input.key, next)}
           />

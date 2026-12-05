@@ -1364,3 +1364,53 @@ def test_random_games_move_and_produce_inside_the_warfare_action(
     assert "tactical_move" in seen, seen
 
 
+
+
+def test_param_variants_enumerate_pairs_fields() -> None:
+    """A ``pairs`` form ("take X, put it in Y", Al'raith): real pairs, not only "move none"."""
+    from src.core import offer_inputs as oi
+    from src.engine.legal_tactical import param_variants
+
+    inputs = [oi.pairs(
+        "pairs", "Move ingress tokens into gravity rifts",
+        [
+            oi.option("306", "Ingress token 306", meta={"position": "306"}),
+            oi.option("307", "Ingress token 307", meta={"position": "307"}),
+        ],
+        [
+            oi.option("101", "Gravity rift 101", meta={"position": "101"}),
+            oi.option("102", "Gravity rift 102", meta={"position": "102"}),
+        ],
+        0, 2, source_label="Ingress token", target_label="Gravity rift",
+    )]
+
+    variants = param_variants(inputs)
+    answers = [tuple(variant["pairs"]) for variant in variants]
+
+    assert answers[0] == ()  # minimal answer first (move none)
+    assert ("306>101",) in answers
+    assert ("306>101", "307>102") in answers
+    assert ("306>102", "307>101") in answers
+    for variant in variants:
+        assert oi.validate_params(inputs, variant) == variant
+
+
+def test_param_variants_use_a_stack_source_up_to_its_count() -> None:
+    """Transit Diodes: one stack of two ground forces may move twice (capacity from meta.count)."""
+    from src.core import offer_inputs as oi
+    from src.engine.legal_tactical import param_variants
+
+    inputs = [oi.pairs(
+        "moves", "Move ground forces",
+        [oi.option("101|a|infantry", "Infantry on Ares (101) x2", meta={"count": 2})],
+        [oi.option("102|b", "B (102)", meta={"planet": "b"})],
+        1, 2, source_label="Ground force", target_label="Your planet",
+        distinct_targets=False,
+    )]
+
+    variants = param_variants(inputs)
+    answers = [tuple(variant["moves"]) for variant in variants]
+    two = ("101|a|infantry>102|b", "101|a|infantry>102|b")
+    assert two in answers
+    for variant in variants:
+        assert oi.validate_params(inputs, variant) == variant

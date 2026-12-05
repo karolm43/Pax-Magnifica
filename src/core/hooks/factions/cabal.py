@@ -80,9 +80,8 @@ INGRESS_WINDOW = f"breakthroughs:{BREAKTHROUGH}:ingress"  # „After this card e
 _RIFT_CAPTURE_ON = 3  # Dimensional Anchor: „on a 1-3, capture that unit”
 _FREE_SMALL = 2  # That Which Molds Flesh: „Up to 2 of those units”
 _RIFTS_TO_UNLOCK = 3  # „Have units in 3 gravity rifts.”
-_INGRESS_MOVES = 2  # „move up to 2 ingress tokens”
-_FROM_KEY = "tokens"  # systems whose ingress token moves
-_TO_KEY = "rifts"  # gravity rifts receiving them
+_INGRESS_MOVES = 2  # "move up to 2 ingress tokens"
+_PAIRS_KEY = "pairs"  # "<system with an ingress token>><gravity rift>"
 _NONE = "none"
 _CARGO = ("fighter", "infantry", "mech")
 # Typy, które mogą trafić na arkusz (bez struktur) - kolejność = wyświetlanie.
@@ -514,7 +513,7 @@ def fracture_without_roll(_state: GameState, _player_id: str, _ctx: Mapping[str,
 def _open_ingress_window(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
     """After this card enters play, move up to 2 ingress tokens into systems that contain gravity
     rifts - znacznik „przesunięcie należne”; oferta wyskakuje SAMA, gdy tylko wszystkie ingressy
-    leżą (ruling 1.2, zdarzenie ``FRACTURE_INGRESS_PLACED``) - decyzja użytkownika 2026-11-23."""
+    leżą (ruling 2.2, zdarzenie ``FRACTURE_INGRESS_PLACED``) - decyzja użytkownika 2026-11-23."""
     active_effects.add_effect(state, INGRESS_WINDOW, Duration.TURN, owner=player_id)
 
 
@@ -541,22 +540,15 @@ def _ingress_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) ->
     )
 
 
-def _str_list(value: Any) -> list[str]:
-    if value is None:
-        return []
-    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-        raise ValueError("Choose systems on the map (a list of positions).")
-    return list(value)
-
-
 def ingress_inputs(
     state: GameState, _registry: Any, _player_id: str, _ctx: Mapping[str, Any] | None = None
 ) -> list[dict[str, Any]]:
-    """Up to 2 ingress tokens (systems clicked on the map), then as many gravity rifts (map).
+    """Up to 2 pairs "ingress token -> gravity rift", one token at a time (RULES.md 62.17).
 
-    Ingress tokens are identical, so which token lands in which rift does not matter - two map
-    picks instead of ``from_N`` / ``to_N`` slot pairs with "Do not move". Picking no token moves
-    none; the rift field appears only after a token is picked (``when``)."""
+    Both sides are map picks: first the system whose token moves, then the rift it goes to
+    (only rifts that still have no token). Ingress tokens are identical, so a pair only says
+    which token leaves and where it lands - ``pairs`` keeps the two sides together instead of
+    two lists that could differ in length."""
     sources = [
         oi.option(p, f"Ingress token in system {p}", meta={"position": p})
         for p in _ingress_systems(state)
@@ -566,11 +558,10 @@ def ingress_inputs(
         for p in _rift_targets(state)
     ]
     most = min(_INGRESS_MOVES, len(sources), len(targets))
-    return [
-        oi.multi(_FROM_KEY, "Ingress tokens to move (up to 2)", sources, 0, most),
-        oi.multi(_TO_KEY, "Gravity rifts to move them into (one per token)", targets, 1, most,
-                 when=oi.when_not_in(_FROM_KEY, [])),
-    ]
+    return [oi.pairs(
+        _PAIRS_KEY, "Move ingress tokens into gravity rifts", sources, targets, 0, most,
+        source_label="Ingress token", target_label="Gravity rift",
+    )]
 
 
 @on_event(
@@ -579,7 +570,7 @@ def ingress_inputs(
     covers=f"breakthroughs:{BREAKTHROUGH}", label="Al'raith Ix Ianovar: move ingress tokens",
 )
 def ingress_offer(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
-    """Oferta zaraz po rozłożeniu ingressów (ruling 1.2) - wykonuje :func:`move_ingress`."""
+    """Oferta zaraz po rozłożeniu ingressów (ruling 2.2) - wykonuje :func:`move_ingress`."""
     move_ingress(state, _registry(), player_id, ctx.get("params", {}))
 
 
@@ -588,18 +579,22 @@ def move_ingress(
 ) -> None:
     """…move up to 2 ingress tokens into systems that contain gravity rifts.
 
-    ``tokens`` = systems whose ingress token moves, ``rifts`` = as many gravity rifts (each
-    receives one token; tokens are identical, so the pairing is irrelevant)."""
-    sources = _str_list(params.get(_FROM_KEY))
-    rifts = _str_list(params.get(_TO_KEY))
-    if len(sources) != len(rifts):
-        raise ValueError("Choose one gravity rift for each ingress token you move.")
-    if len(sources) > _INGRESS_MOVES or len(set(sources)) != len(sources) or len(set(rifts)) != len(
-        rifts
-    ):
+    ``pairs`` = ``"<system with an ingress token>><gravity rift>"`` (``offer_inputs.MOVE_SEP``);
+    each rift receives one token and tokens are identical, so a pair only keeps both sides
+    together. Moving none is legal (the offer is optional)."""
+    raw = params.get(_PAIRS_KEY)
+    if raw is None:
+        raw = []
+    if not isinstance(raw, list) or not all(isinstance(v, str) for v in raw):
+        raise ValueError("Choose ingress tokens and gravity rifts on the map.")
+    if len(raw) > _INGRESS_MOVES:
+        raise ValueError(f"Move up to {_INGRESS_MOVES} ingress tokens.")
+    moves = [oi.split_pair(value) for value in raw]
+    sources = [source for source, _target in moves]
+    rifts = [target for _source, target in moves]
+    if len(set(sources)) != len(sources) or len(set(rifts)) != len(rifts):
         raise ValueError(f"Move up to {_INGRESS_MOVES} different ingress tokens into different "
                          "gravity rifts.")
-    moves = list(zip(sources, rifts, strict=True))
     tokens, open_rifts = set(_ingress_systems(state)), set(_rift_targets(state))
     if any(src not in tokens or dst not in open_rifts for src, dst in moves):
         raise ValueError("Move an ingress token into a gravity rift without one.")

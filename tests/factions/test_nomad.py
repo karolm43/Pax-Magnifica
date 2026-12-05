@@ -29,9 +29,6 @@ from src.core import (
     transaction,
     triggers,
 )
-from src.core import (
-    offer_inputs as oi,
-)
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import (
     AgendaPhaseState,
@@ -380,14 +377,13 @@ def test_mercer_przenosi_sily_naziemne(registry: StaticDataRegistry) -> None:
     assert state.players["p1"].leader_states.get(nomad.MERCER) == "exhausted"
     decision = _offers(state, "p2", "Field Marshal Mercer")[0]
     inputs = _inputs(state, registry, decision)
-    forces = next(i for i in inputs if i["key"] == "forces")
-    values = {o["value"] for o in forces["options"]}
+    places = next(i for i in inputs if i["key"] == "places")
+    values = {o["value"] for o in places["sources"]}
     space_inf = f"{LODOR}|space|infantry|0"
     mech = f"{TARMANN}|tarmann|mech|0"
     assert space_inf in values and mech in values
     state = triggers.accept_offer(state, "p2", decision.id,
-                                  {"forces": [space_inf, mech], "planet_1": "lodor",
-                                   "planet_2": "lodor"})
+                                  {"places": [f"{space_inf}>lodor", f"{mech}>lodor"]})
     lodor = state.systems[LODOR].planet_units["lodor"]["p2"]
     assert lodor == {"infantry": 1, "mech": 1}
     assert state.systems[TARMANN].planet_units.get("tarmann", {}).get("p2", {}).get("mech", 0) == 0
@@ -407,12 +403,12 @@ def test_mercer_uszkodzony_mech_zostaje_uszkodzony(registry: StaticDataRegistry)
                     "Field Marshal Mercer")
     decision = _offers(state, "p2", "Field Marshal Mercer")[0]
     state = triggers.accept_offer(state, "p2", decision.id,
-                                  {"forces": [f"{TARMANN}|tarmann|mech|0"], "planet_1": "lodor"})
+                                  {"places": [f"{TARMANN}|tarmann|mech|0>lodor"]})
     assert damaged_count(state.systems[LODOR], "lodor", "p2", "mech") == 1
 
 
-def test_mercer_planet_slots_follow_force_count(registry: StaticDataRegistry) -> None:
-    """``planet_2`` is hidden and unvalidated unless 2 ground forces are picked."""
+def test_mercer_one_pairs_field_planet_per_force(registry: StaticDataRegistry) -> None:
+    """One ``pairs`` field; a planet may take both forces (``distinctTargets`` off)."""
     state = _state(registry)
     state.systems[LODOR].planet_owners = {"lodor": "p2"}
     state.systems[TARMANN].planet_units = {"tarmann": {"p2": {"mech": 1, "infantry": 1}}}
@@ -421,15 +417,19 @@ def test_mercer_planet_slots_follow_force_count(registry: StaticDataRegistry) ->
                     "Field Marshal Mercer")
     decision = _offers(state, "p2", "Field Marshal Mercer")[0]
     inputs = _inputs(state, registry, decision)
-    by_key = {i["key"]: i for i in inputs}
-    assert by_key["planet_1"]["when"] == {"key": "forces", "min_count": 1}
-    assert by_key["planet_2"]["when"] == {"key": "forces", "min_count": 2}
-    one = [f"{TARMANN}|tarmann|mech|0"]
-    assert [i["key"] for i in oi.active_inputs(inputs, {"forces": one})] == ["forces", "planet_1"]
-    # A stray planet_2 with one force is ignored, not rejected.
-    state = triggers.accept_offer(state, "p2", decision.id,
-                                  {"forces": one, "planet_1": "lodor", "planet_2": "bogus"})
-    assert state.systems[LODOR].planet_units["lodor"]["p2"] == {"mech": 1}
+    assert [i["key"] for i in inputs] == ["places"]
+    places = inputs[0]
+    assert places["kind"] == "pairs"
+    assert places["min"] == 0 and places["max"] == 2
+    assert places["sourceLabel"] == "Ground force"
+    assert places["targetLabel"] == "Your planet"
+    assert places["distinctTargets"] is False
+    mech = f"{TARMANN}|tarmann|mech|0"
+    one = triggers.accept_offer(state, "p2", decision.id, {"places": [f"{mech}>lodor"]})
+    assert one.systems[LODOR].planet_units["lodor"]["p2"] == {"mech": 1}
+    # A target that is not one of the player's planets in the active system is not an option.
+    with pytest.raises(ValueError, match="Invalid pair"):
+        triggers.accept_offer(state, "p2", decision.id, {"places": [f"{mech}>bogus"]})
 
 
 def test_mercer_bez_aktywnego_systemu_brak_oferty(registry: StaticDataRegistry) -> None:

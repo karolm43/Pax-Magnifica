@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
+import { IconPointer } from "@tabler/icons-react";
 import type { ActionCardInput, ActionCardOption, FormValue } from "@/api/useActionCard";
 import { getPlanetData } from "@/entities/lookup/planets";
 import type { MapTargetKind } from "@/state/appStore";
 import { useMapTargets } from "@/domains/strategy/mapPick";
 import { useGameData } from "@/state/useGameContext";
+import { buttonClass } from "@/ds";
 import {
   planetOf,
   splitDeclines,
@@ -78,6 +80,7 @@ export function GroupedMapField({
   value,
   disabled,
   mapActive,
+  onActivate,
   onChange,
 }: {
   input: Extract<ActionCardInput, { kind: "choice" | "multi" }>;
@@ -85,6 +88,8 @@ export function GroupedMapField({
   value: FormValue | undefined;
   disabled: boolean;
   mapActive: boolean;
+  /** Make this field own the map pick ("Pick on map" on an inactive field). */
+  onActivate?: () => void;
   onChange: (value: FormValue) => void;
 }) {
   const lookups = useOptionLookups();
@@ -182,6 +187,19 @@ export function GroupedMapField({
         note={head.note}
         done={head.done}
       />
+      {!mapActive && onActivate && named.length > 0 && (
+        // Inactive field: the map serves another field, so offer an explicit way to take it over.
+        <button
+          type="button"
+          className={buttonClass("default", "xs")}
+          aria-label={`Pick ${input.label} on the map`}
+          disabled={disabled}
+          onClick={onActivate}
+        >
+          <IconPointer size={13} aria-hidden="true" />
+          Pick on map
+        </button>
+      )}
       {mapActive && (
         <MapPickStatus targets={named} handle={handle} disabled={disabled} />
       )}

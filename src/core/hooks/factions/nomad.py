@@ -332,28 +332,40 @@ def _mercer_granted(state: GameState, player_id: str, ctx: Mapping[str, Any]) ->
 def mercer_inputs(
     state: GameState, registry: StaticDataRegistry, decider: str, ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
-    """Forces and their planets - manual choices, no "Auto" (user decision 2026-11-27)."""
+    """One paired pick: a ground force ("take X") and the planet it lands on ("put it in Y").
+
+    Manual choices, no "Auto" (user decision 2026-11-27). A planet may receive both forces
+    (``distinct_targets=False``); every force is its own source, so each is picked once.
+    """
     position = str(ctx["position"])
     options: list[dict[str, Any]] = []
     for pos, zone, base_type, count in _ground_forces(state, decider):
         planet = zone if zone != "space" else None
+        place = (
+            f"on {planet_name(registry, planet)}" if planet is not None else f"in system {pos}"
+        )
         for index in range(min(count, _MERCER_FORCES)):
             options.append(oi.option(
                 f"{pos}{_FEUD}{zone}{_FEUD}{base_type}{_FEUD}{index}",
-                unit_name(state, registry, decider, base_type),
+                f"{unit_name(state, registry, decider, base_type)} {place} ({pos})",
                 meta=oi.unit_at(state, decider, base_type, position=pos, planet=planet),
             ))
     planets = [
-        oi.option(p, planet_name(registry, p), ref=("planet", p))
+        oi.option(p, planet_name(registry, p), meta={"planet": p}, ref=("planet", p))
         for p in _controlled_planets(state, decider, position)
     ]
     return [
-        oi.multi("forces", "Ground forces to place in the active system (up to 2)", options,
-                 0, min(_MERCER_FORCES, len(options))),
-        # "planet_N" applies only once N forces are picked (hidden + unvalidated otherwise).
-        *[oi.choice(f"planet_{n}", f"Ground force {n} goes to", planets,
-                    when=oi.when_count_gte("forces", n))
-          for n in range(1, _MERCER_FORCES + 1)],
+        oi.pairs(
+            "places",
+            "Place up to 2 ground forces on planets you control in the active system",
+            options,
+            planets,
+            0,
+            min(_MERCER_FORCES, len(options)),
+            source_label="Ground force",
+            target_label="Your planet",
+            distinct_targets=False,  # both ground forces may land on the same planet
+        ),
     ]
 
 
@@ -369,16 +381,16 @@ def mercer_place(state: GameState, _player_id: str, ctx: Mapping[str, Any]) -> N
     target = str(ctx["decider"])
     position = str(ctx["position"])
     params = ctx.get("params") or {}
-    chosen = [str(v) for v in params.get("forces") or []]
-    if len(chosen) > _MERCER_FORCES:
+    raw = [str(value) for value in params.get("places") or []]
+    if len(raw) > _MERCER_FORCES:
         raise ValueError(f"Choose up to {_MERCER_FORCES} ground forces.")
     planets = _controlled_planets(state, target, position)
     dest_system = state.systems[position]
-    for n, value in enumerate(chosen, start=1):
-        pos, zone, base_type, _index = value.split(_FEUD)
-        planet = str(params.get(f"planet_{n}") or "")
+    for value in raw:
+        force, planet = oi.split_pair(value)
+        pos, zone, base_type, _index = force.split(_FEUD)
         if not planet:
-            raise ValueError(f"Choose the planet for ground force {n}.")
+            raise ValueError("Choose the planet for every ground force.")
         if planet not in planets:
             raise ValueError("Place the ground forces on planets you control in the active system.")
         source = state.systems.get(pos)
@@ -392,7 +404,7 @@ def mercer_place(state: GameState, _player_id: str, ctx: Mapping[str, Any]) -> N
         unit_ops.transfer_units(state, source, zone, dest_system, planet, target, base_type, 1,
                                 UnitCause.PLACED)
     ability_notes.note(state, target, f"leaders:{MERCER}",
-                       f"{len(chosen)} ground force(s) placed in system {position}")
+                       f"{len(raw)} ground force(s) placed in system {position}")
 
 
 # ================================================================================ The Thundarian

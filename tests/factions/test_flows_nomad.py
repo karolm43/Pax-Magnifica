@@ -87,11 +87,10 @@ def test_mercer_na_koncu_tury(registry: StaticDataRegistry) -> None:
     flow.accept("Field Marshal Mercer")
     decision = flow.offer("Field Marshal Mercer")
     assert decision["mandatory"]
-    forces = next(i for i in decision["inputs"] if i["key"] == "forces")
-    picks = [o["value"] for o in forces["options"] if o["value"].startswith(f"{away}|space")][:2]
+    places = next(i for i in decision["inputs"] if i["key"] == "places")
+    picks = [o["value"] for o in places["sources"] if o["value"].startswith(f"{away}|space")][:2]
     planet = flow.planets(flow.home)[0]
-    flow.accept("Field Marshal Mercer", {"forces": picks, "planet_1": planet,
-                                         "planet_2": planet})
+    flow.accept("Field Marshal Mercer", {"places": [f"{pick}>{planet}" for pick in picks]})
     state = flow.state()
     assert state["systems"][away]["space_units"][flow.me].get("infantry", 0) == 0
     landed = state["systems"][flow.home]["planet_units"][planet][flow.me]

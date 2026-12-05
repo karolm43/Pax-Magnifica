@@ -1,8 +1,9 @@
 """Wejścia decyzji gracza dla ofert (RULES.md 56): opis, wykrycie braku wyboru, walidacja.
 
 Ten sam format opisu co formularz kart akcji (``hooks/action_card_inputs``): ``choice`` (jedna
-opcja), ``multi`` (min..max opcji), ``number``. Frontend renderuje je wspólnym polem formularza,
-a silnik NIGDY nie wybiera za gracza: jeśli wybór jest realny, powstaje oferta i gracz decyduje.
+opcja), ``multi`` (min..max opcji), ``pairs`` (moving "take X, put it in Y"), ``number``.
+Frontend renderuje je wspólnym polem formularza, a silnik NIGDY nie wybiera za gracza: jeśli
+wybór jest realny, powstaje oferta i gracz decyduje.
 Auto-rozstrzygnięcie wolno tylko wtedy, gdy każde wejście ma dokładnie jedną legalną odpowiedź.
 
 Moduł jest liściem (bez importów silnika), więc korzystają z niego ``triggers`` i ``hooks``.
@@ -228,6 +229,57 @@ def multi(
     return _scoped(item, exclusive, when)
 
 
+def source_capacity(option: Mapping[str, Any]) -> int:
+    """How many times a ``pairs`` source option may be used: ``meta.count``, but at least 1.
+
+    A stack option (Transit Diodes: "Infantry on Ares (101) x2") stands for several ground
+    forces, so the same source id may be picked once per item. An option without ``count`` is
+    one item (the Al'raith Ix Ianovar ingress token, a single ground force of Mercer).
+    """
+    meta = option.get("meta") or {}
+    try:
+        count = int(meta.get("count", 1))
+    except (TypeError, ValueError):
+        return 1
+    return max(1, count)
+
+
+def pairs(
+    key: str,
+    label: str,
+    sources: list[dict[str, Any]],
+    targets: list[dict[str, Any]],
+    minimum: int,
+    maximum: int,
+    *,
+    source_label: str,
+    target_label: str,
+    distinct_sources: bool = True,
+    distinct_targets: bool = True,
+    hint: str | None = None,
+    when: Condition | None = None,
+) -> Input:
+    """Input "take X, put it in Y" - one pair at a time, the way it is done at the table.
+
+    ``sources`` / ``targets`` = option lists like ``multi`` (``option`` with ``meta`` holding
+    ``position`` or ``planet``), ``source_label`` / ``target_label`` name the UI step
+    ("Pick an ingress token to move" / "Place it in a gravity rift"). The answer is a list of
+    pairs ``"<source id>><target id>"`` (``MOVE_SEP``); ``distinct_*`` keeps one element from
+    appearing twice. A source option that is a STACK (Transit Diodes: ``meta.count`` > 1) may be
+    used up to its ``count`` (``source_capacity``) instead of once. The UI draws every pair as a
+    "source → target" row with removal (``frontend/src/domains/offers/PairsField.tsx``); the count
+    and validity of pairs are checked by ``validate_params`` like any other input."""
+    item: Input = {
+        "key": key, "kind": "pairs", "label": label,
+        "sources": list(sources), "targets": list(targets),
+        "min": minimum, "max": maximum,
+        "sourceLabel": source_label, "targetLabel": target_label,
+        "distinctSources": distinct_sources, "distinctTargets": distinct_targets,
+        "hint": hint or "",
+    }
+    return _scoped(item, None, when)
+
+
 def number(
     key: str,
     label: str,
@@ -294,12 +346,17 @@ def unit_moves(
     return multi(key, label, options, 0, len(units), hint)
 
 
+def split_pair(value: str) -> tuple[str, str]:
+    """``"<source>><target>"`` -> ``(source, target)``; ``ValueError`` if a side is missing."""
+    source, sep, target = str(value).rpartition(MOVE_SEP)
+    if not sep or not source or not target:
+        raise ValueError(f"Invalid pair {value!r}.")
+    return source, target
+
+
 def split_move(value: str) -> tuple[str, str]:
     """``"<id jednostki>><cel>"`` -> ``(id jednostki, cel)``."""
-    unit, sep, dest = str(value).rpartition(MOVE_SEP)
-    if not sep or not unit or not dest:
-        raise ValueError(f"Invalid move {value!r}.")
-    return unit, dest
+    return split_pair(value)
 
 
 def research(key: str, label: str, view: dict[str, Any], hint: str = "") -> Input:
@@ -335,6 +392,8 @@ def needs_player(inputs: list[Input]) -> bool:
             return True
         if kind == "multi" and len(options) > int(item.get("min", 0)):
             return True
+        if kind == "pairs" and _pair_answers(item) > 1:
+            return True
         if kind == "research":
             return True
         if kind == "number" and int(item.get("max", 0)) > int(item.get("min", 0)):
@@ -354,6 +413,8 @@ def single_params(inputs: list[Input]) -> dict[str, Any]:
             params[item["key"]] = options[0]["value"]
         elif kind == "multi":
             params[item["key"]] = [o["value"] for o in options[: int(item.get("min", 0))]]
+        elif kind == "pairs":
+            params[item["key"]] = _pairs_up_to(item, int(item.get("min", 0)))
         elif kind == "number":
             params[item["key"]] = int(item.get("auto") or item.get("min") or 0)
     return params
@@ -398,6 +459,36 @@ def validate_params(inputs: list[Input], params: Mapping[str, Any]) -> dict[str,
                 raise ValueError(f"Invalid selection for: {label}.")
             if not int(item.get("min", 0)) <= len(raw) <= _maximum(item, cleaned, len(allowed)):
                 raise ValueError(f"Wrong number of choices for: {label}.")
+            cleaned[key] = raw
+        elif kind == "pairs":
+            raw = params.get(key)
+            if raw is None and int(item.get("min", 0)) == 0:
+                raw = []  # an omitted optional field = empty list
+            if not isinstance(raw, list) or not all(isinstance(v, str) for v in raw):
+                raise ValueError(f"Choose the pairs for: {label}.")
+            sources = [str(o["value"]) for o in item.get("sources", [])]
+            targets = [str(o["value"]) for o in item.get("targets", [])]
+            if not int(item.get("min", 0)) <= len(raw) <= _maximum(item, cleaned, len(sources)):
+                raise ValueError(f"Wrong number of pairs for: {label}.")
+            capacity = {
+                str(o["value"]): source_capacity(o) for o in item.get("sources", [])
+            }
+            used_sources: dict[str, int] = {}
+            taken_targets: list[str] = []
+            for value in raw:
+                source, target = split_pair(value)
+                if source not in sources or target not in targets:
+                    raise ValueError(f"Invalid pair for: {label}.")
+                used_sources[source] = used_sources.get(source, 0) + 1
+                taken_targets.append(target)
+            if int(item.get("distinctSources", True)) and any(
+                used > capacity[source] for source, used in used_sources.items()
+            ):
+                raise ValueError(f"Use each source up to its count for: {label}.")
+            if int(item.get("distinctTargets", True)) and (
+                len(set(taken_targets)) != len(taken_targets)
+            ):
+                raise ValueError(f"Use each target once for: {label}.")
             cleaned[key] = raw
         elif kind == "research":
             value = params.get(key)
@@ -445,6 +536,20 @@ def _exclusive_answers(inputs: list[Input], params: Mapping[str, Any]) -> dict[s
 
 
 def _enough_options(item: Input) -> bool:
+    if item.get("kind") == "pairs":
+        need = int(item.get("min", 0))
+        if need <= 0:
+            return True
+        sources = item.get("sources") or []
+        targets = item.get("targets") or []
+        if item.get("distinctSources", True):
+            if sum(source_capacity(o) for o in sources) < need:
+                return False
+        elif not sources:
+            return False
+        if item.get("distinctTargets", True):
+            return len(targets) >= need
+        return bool(targets)
     options = item.get("options")
     if not isinstance(options, list):
         return True
@@ -467,6 +572,109 @@ def has_legal_answer(inputs: list[Input]) -> bool:
         elif not _enough_options(item):
             return False
     return all(groups.values())
+
+
+def _pairs_up_to(item: Input, count: int) -> list[str]:
+    """First ``count`` pairs of a ``pairs`` input, sources taken up to their capacity.
+
+    Targets are distinct when the field says so; otherwise they cycle (two ground forces may go
+    to the same planet). ``minimal_params`` / ``single_params`` rely on the answer being legal.
+    """
+    sources, targets = item.get("sources") or [], item.get("targets") or []
+    if count <= 0 or not sources or not targets:
+        return []
+    distinct_sources = bool(item.get("distinctSources", True))
+    distinct_targets = bool(item.get("distinctTargets", True))
+    pairs: list[str] = []
+    target_index = 0
+    for option in sources:
+        capacity = source_capacity(option) if distinct_sources else count
+        for _ in range(capacity):
+            if len(pairs) >= count:
+                return pairs
+            if distinct_targets:
+                if target_index >= len(targets):
+                    return pairs
+                target = targets[target_index]
+            else:
+                target = targets[target_index % len(targets)]
+            pairs.append(f"{option['value']}{MOVE_SEP}{target['value']}")
+            target_index += 1
+    return pairs
+
+
+def _pair_answers(item: Input) -> int:
+    """How many legal answers a ``pairs`` input has, capped at 2 (one vs several).
+
+    Answers are unordered pair SETS, like ``_pairs_up_to``: the same pairs in a different order
+    are one decision, not two. ``needs_player`` must still see a real choice even when
+    ``min == max`` (e.g. "move 1 token" with two tokens and two rifts = FOUR answers): the
+    engine never chooses the target for the player (RULES.md 56.1). Only exactly one answer may
+    be applied automatically. A stack source (``meta.count`` > 1) can be used several times, so
+    it multiplies the answers too.
+    """
+    sources = item.get("sources") or []
+    targets = item.get("targets") or []
+    minimum = int(item.get("min", 0))
+    maximum = int(item.get("max", 0))
+    distinct_sources = bool(item.get("distinctSources", True))
+    distinct_targets = bool(item.get("distinctTargets", True))
+    if not sources or not targets:
+        return 1 if minimum == 0 else 0
+    capacities = [
+        source_capacity(option) if distinct_sources else maximum for option in sources
+    ]
+    total = 0
+    for size in range(minimum, maximum + 1):
+        total += _pair_sets_of_size_count(
+            capacities, len(targets), size, distinct_sources, distinct_targets, 2 - total
+        )
+        if total > 1:
+            return 2
+    return total
+
+
+def _pair_sets_of_size_count(
+    capacities: list[int],
+    target_count: int,
+    size: int,
+    distinct_sources: bool,
+    distinct_targets: bool,
+    cap: int,
+) -> int:
+    """Pair MULTISETS of exactly ``size``, counted until ``cap`` (each set once: index order).
+
+    A target may repeat when ``distinct_targets`` is false (both ground forces onto one planet);
+    a source may repeat up to its capacity when it is a stack.
+    """
+    width = target_count
+    total = 0
+    used_sources = [0] * len(capacities)
+    used_targets: set[int] = set()
+
+    def walk(start: int, left: int) -> None:
+        nonlocal total
+        if total >= cap:
+            return
+        if left == 0:
+            total += 1
+            return
+        for index in range(start, len(capacities) * width):
+            source_index, target_index = divmod(index, width)
+            if distinct_sources and used_sources[source_index] >= capacities[source_index]:
+                continue
+            if distinct_targets and target_index in used_targets:
+                continue
+            used_sources[source_index] += 1
+            used_targets.add(target_index)
+            walk(index, left - 1)
+            used_sources[source_index] -= 1
+            used_targets.discard(target_index)
+            if total >= cap:
+                return
+
+    walk(0, size)
+    return total
 
 
 def minimal_params(
@@ -498,6 +706,9 @@ def minimal_params(
         elif kind == "multi":
             minimum = int(item.get("min", 0) or 0)
             params[key] = options[: max(minimum, 1 if group else 0)]
+        elif kind == "pairs":
+            minimum = int(item.get("min", 0) or 0)
+            params[key] = _pairs_up_to(item, minimum)
         elif kind == "number":
             params[key] = item.get("min", 0)
     for item in inputs:  # a payment is covered (planet values first, then trade goods)

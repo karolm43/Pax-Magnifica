@@ -385,9 +385,88 @@ def param_variants(
             top = spec.get("max")
             if top is not None and top != base[spec["key"]]:
                 add({str(spec["key"]): top})
+    # ``pairs`` fields ("take X, put it in Y"): every legal answer up to ``max`` (respecting
+    # distinctness). The minimal answer moves nothing, so without these the bot never moves an
+    # ingress token.
+    for spec in inputs:
+        if spec.get("kind") != "pairs" or spec.get("key") not in base:
+            continue
+        key = str(spec["key"])
+        for answer in _pair_variants(spec, limit):
+            add({key: answer})
     if len(choices) > 1:  # one combined answer: the last option of every choice
         add({str(s["key"]): s["options"][-1]["value"] for s in choices})
     return variants
+
+
+def _pair_variants(spec: dict[str, Any], limit: int) -> list[list[str]]:
+    """Legal answers of a ``pairs`` field, minimal first (all sizes up to ``max``, capped).
+
+    Each answer is a list of ``"<source>><target>"``. Sources are distinct per the field's flags
+    up to their capacity (``meta.count`` - a stack may be used several times); targets are
+    distinct per the flags. The value space is tiny (a card moves a handful of things).
+    """
+    source_options = spec.get("sources") or []
+    sources = [str(o["value"]) for o in source_options]
+    capacities = [offer_inputs.source_capacity(o) for o in source_options]
+    targets = [str(o["value"]) for o in spec.get("targets") or []]
+    minimum = int(spec.get("min", 0) or 0)
+    maximum = int(spec.get("max", 0) or 0)
+    distinct_sources = bool(spec.get("distinctSources", True))
+    distinct_targets = bool(spec.get("distinctTargets", True))
+    if not sources or not targets:
+        return [[]] if minimum == 0 else []
+    top = maximum
+    if distinct_sources:
+        top = min(top, sum(capacities))
+    if distinct_targets:
+        top = min(top, len(targets))
+    answers: list[list[str]] = []
+    for size in range(minimum, top + 1):
+        answers.extend(_pair_sets_of_size(
+            sources, capacities, targets, size, distinct_sources, distinct_targets, limit
+        ))
+    return answers
+
+
+def _pair_sets_of_size(
+    sources: list[str],
+    capacities: list[int],
+    targets: list[str],
+    size: int,
+    distinct_sources: bool,
+    distinct_targets: bool,
+    limit: int,
+) -> list[list[str]]:
+    """Pair sets of exactly ``size``; each set is generated once (pair order = index order)."""
+    result: list[list[str]] = []
+    width = len(targets)
+    count = len(sources) * width
+    used_sources = [0] * len(sources)
+    used_targets: set[int] = set()
+
+    def walk(start: int, pairs: list[str]) -> None:
+        if len(result) >= limit:
+            return
+        if len(pairs) == size:
+            result.append(list(pairs))
+            return
+        for index in range(start, count):
+            source_index, target_index = divmod(index, width)
+            if distinct_sources and used_sources[source_index] >= capacities[source_index]:
+                continue
+            if distinct_targets and target_index in used_targets:
+                continue
+            pairs.append(f"{sources[source_index]}{offer_inputs.MOVE_SEP}{targets[target_index]}")
+            used_sources[source_index] += 1
+            used_targets.add(target_index)
+            walk(index, pairs)
+            used_sources[source_index] -= 1
+            used_targets.discard(target_index)
+            pairs.pop()
+
+    walk(0, [])
+    return result
 
 
 def _spread(values: list[Any], limit: int) -> list[Any]:

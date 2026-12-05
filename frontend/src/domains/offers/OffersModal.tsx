@@ -22,7 +22,6 @@ import {
 } from "@/shared/ui/CommandPools/CommandPools";
 import { DecisionFields } from "./DecisionFields";
 import { FrameTitleContext } from "./DecisionTiles";
-import { TransitDiodesPicker } from "./TransitDiodesPicker";
 import { isResearchOffer, ResearchOfferOverlay } from "./ResearchOfferOverlay";
 import styles from "./OffersDock.module.css";
 
@@ -89,10 +88,6 @@ function OfferDock({ offer, queued }: { offer: OfferView; queued: number }) {
   const actions = useOfferActions();
   const [values, setValues] = useState<Record<string, FormValue>>({});
   const [busy, setBusy] = useState(false);
-  // Transit Diodes ma własny, graficzny wybór (podnieś → połóż); pozostałe oferty to formularz.
-  const graphical = offer.inputs.some((input) => input.key === "unit1") &&
-    offer.inputs.some((input) => input.key === "to1");
-  const [graphicalReady, setGraphicalReady] = useState(false);
   // Predictive Intelligence: pule żetonów (− / +) startują od obecnego rozdziału gracza.
   const pools = isPoolsOffer(offer);
   const gameData = useGameData();
@@ -112,7 +107,6 @@ function OfferDock({ offer, queued }: { offer: OfferView; queued: number }) {
   // Nowa oferta → czysty formularz i rozwinięty panel (nie przeoczymy kolejnej decyzji).
   useEffect(() => {
     setValues({});
-    setGraphicalReady(false);
   }, [offer.id]);
 
   // Pule: wartości startowe (obecny rozdział) idą do parametrów, choć gracz ich nie ruszał.
@@ -137,8 +131,7 @@ function OfferDock({ offer, queued }: { offer: OfferView; queued: number }) {
     !busy &&
     ready &&
     (!pools || poolsToPlace === 0) &&
-    !noOptions &&
-    (!graphical || graphicalReady);
+    !noOptions;
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -192,16 +185,6 @@ function OfferDock({ offer, queued }: { offer: OfferView; queued: number }) {
       skipLabel={offer.deal ? (offer.deal.requester === offer.player_id ? "Cancel" : "Decline") : "Don't use"}
       onNeverAsk={!offer.mandatory && offer.source && !offer.deal ? neverAsk : undefined}
     >
-      {graphical && (
-        <TransitDiodesPicker
-          offer={offer}
-          disabled={busy}
-          onChange={(next, complete) => {
-            setValues((prev) => ({ ...prev, ...next }));
-            setGraphicalReady(complete);
-          }}
-        />
-      )}
       {pools && (
         <div className={styles.poolsBox}>
           <p className={styles.poolsHint}>
@@ -227,7 +210,7 @@ function OfferDock({ offer, queued }: { offer: OfferView; queued: number }) {
           />
         </div>
       )}
-      {!graphical && !pools && offer.inputs.length > 0 && (
+      {!pools && offer.inputs.length > 0 && (
         <FrameTitleContext.Provider value={offer.name}>
           <DecisionFields
             inputs={offer.inputs}

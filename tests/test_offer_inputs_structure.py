@@ -227,6 +227,179 @@ def test_payment_input_without_a_cost_stays_untouched() -> None:
     assert oi.minimal_params(inputs) == {"planets": [], "trade_goods": 0}
 
 
+def _pairs_form(
+    distinct_sources: bool = True,
+    distinct_targets: bool = True,
+    minimum: int = 0,
+    maximum: int = 2,
+) -> list[oi.Input]:
+    """Two ingress tokens and two rifts ("take X, put it in Y"), systems in ``meta.position``."""
+    sources = [
+        oi.option("306", "Ingress token 306", meta={"position": "306"}),
+        oi.option("307", "Ingress token 307", meta={"position": "307"}),
+    ]
+    targets = [
+        oi.option("101", "Gravity rift 101", meta={"position": "101"}),
+        oi.option("102", "Gravity rift 102", meta={"position": "102"}),
+    ]
+    return [oi.pairs(
+        "pairs", "Move ingress tokens", sources, targets, minimum, maximum,
+        source_label="Ingress token", target_label="Gravity rift",
+        distinct_sources=distinct_sources, distinct_targets=distinct_targets,
+    )]
+
+
+def test_pairs_constructor_carries_sides_and_labels() -> None:
+    item = _pairs_form()[0]
+    assert item["kind"] == "pairs"
+    assert [o["value"] for o in item["sources"]] == ["306", "307"]
+    assert [o["value"] for o in item["targets"]] == ["101", "102"]
+    assert item["sourceLabel"] == "Ingress token"
+    assert item["targetLabel"] == "Gravity rift"
+    assert item["min"] == 0 and item["max"] == 2
+    assert item["distinctSources"] and item["distinctTargets"]
+    assert item["hint"] == ""
+
+
+def test_pairs_value_is_source_and_target_joined_by_move_sep() -> None:
+    inputs = _pairs_form()
+    assert oi.validate_params(inputs, {"pairs": ["306>101", "307>102"]}) == {
+        "pairs": ["306>101", "307>102"],
+    }
+    assert oi.split_pair("306>101") == ("306", "101")
+    # Moving none is legal (min 0); an omitted field = empty list.
+    assert oi.validate_params(inputs, {}) == {"pairs": []}
+    assert oi.minimal_params(inputs) == {"pairs": []}
+
+
+def test_pairs_validation_rejects_bad_sides_and_counts() -> None:
+    inputs = _pairs_form()
+    with pytest.raises(ValueError, match="Invalid pair"):
+        oi.validate_params(inputs, {"pairs": ["306"]})  # a source without a target
+    with pytest.raises(ValueError, match="Invalid pair"):
+        oi.validate_params(inputs, {"pairs": ["999>101"]})  # unknown source
+    with pytest.raises(ValueError, match="Invalid pair"):
+        oi.validate_params(inputs, {"pairs": ["306>999"]})  # unknown target
+    with pytest.raises(ValueError, match="Wrong number"):
+        oi.validate_params(inputs, {"pairs": ["306>101", "307>102", "306>101"]})
+    with pytest.raises(ValueError, match="Choose the pairs"):
+        oi.validate_params(inputs, {"pairs": [1]})
+
+
+def test_pairs_distinctness_follows_its_flags() -> None:
+    inputs = _pairs_form()
+    with pytest.raises(ValueError, match="source up to its count"):
+        oi.validate_params(inputs, {"pairs": ["306>101", "306>102"]})
+    with pytest.raises(ValueError, match="target once"):
+        oi.validate_params(inputs, {"pairs": ["306>101", "307>101"]})
+    loose = _pairs_form(distinct_sources=False, distinct_targets=False)
+    assert oi.validate_params(loose, {"pairs": ["306>101", "306>101"]}) == {
+        "pairs": ["306>101", "306>101"],
+    }
+
+
+def test_pairs_stack_source_capacity_comes_from_meta_count() -> None:
+    """Transit Diodes: one stack of two ground forces may be used twice, not three times."""
+
+    def form(minimum: int = 1, maximum: int = 4) -> list[oi.Input]:
+        return [oi.pairs(
+            "moves", "Move ground forces",
+            [oi.option("101|a|infantry", "Infantry on Ares (101) x2",
+                       meta={"count": 2, "zone": "a"})],
+            [oi.option("102|b", "B (102)", meta={"planet": "b"})],
+            minimum, maximum, source_label="Ground force", target_label="Your planet",
+            distinct_targets=False,  # both forces may land on the same planet
+        )]
+
+    inputs = form()
+    two = ["101|a|infantry>102|b", "101|a|infantry>102|b"]
+    assert oi.validate_params(inputs, {"moves": two}) == {"moves": two}
+    with pytest.raises(ValueError, match="source up to its count"):
+        oi.validate_params(inputs, {"moves": [*two, "101|a|infantry>102|b"]})
+    assert oi.has_legal_answer(form(minimum=2))
+    assert not oi.has_legal_answer(form(minimum=3))  # only two forces in the stack
+    # Exactly one answer (both forces -> the only planet) needs no player.
+    one = form(minimum=2, maximum=2)
+    assert not oi.needs_player(one)
+    assert oi.single_params(one) == {"moves": two}
+
+
+def test_pairs_answers_are_unordered_pair_sets() -> None:
+    """A permutation of the same pairs is one decision, not two (``_pairs_up_to`` output)."""
+
+    def form(distinct_targets: bool) -> list[oi.Input]:
+        return [oi.pairs(
+            "moves", "Move ground forces",
+            [oi.option("101|a|infantry", "Infantry on Ares (101) x2", meta={"count": 2})],
+            [oi.option("102|b", "B (102)", meta={"planet": "b"}),
+             oi.option("103|c", "C (103)", meta={"planet": "c"})],
+            2, 2, source_label="Ground force", target_label="Your planet",
+            distinct_targets=distinct_targets,
+        )]
+
+    # One stack of two forces, two planets: both planets must be used, so the pair SET is unique
+    # (whether the first or the second force goes there is not a real decision - same stack).
+    exact = form(distinct_targets=True)
+    assert not oi.needs_player(exact)
+    assert oi.single_params(exact) == {"moves": ["101|a|infantry>102|b", "101|a|infantry>103|c"]}
+    # Same planet twice is allowed when targets are not distinct: {B,B}, {B,C}, {C,C} - a real
+    # choice of destinations, so the player is asked.
+    loose = form(distinct_targets=False)
+    assert oi.needs_player(loose)
+    assert oi.validate_params(loose, {"moves": ["101|a|infantry>102|b"] * 2}) == {
+        "moves": ["101|a|infantry>102|b"] * 2,
+    }
+
+
+def test_pairs_needs_player_and_legal_answer() -> None:
+    inputs = _pairs_form()
+    assert oi.needs_player(inputs)  # there is something to move
+    assert oi.has_legal_answer(inputs)
+    no_targets = _pairs_form()
+    no_targets[0]["targets"] = []
+    assert not oi.needs_player(no_targets)
+    assert oi.has_legal_answer(no_targets)  # min 0: moving none is a legal answer
+    required = _pairs_form()
+    required[0]["min"] = 1
+    required[0]["targets"] = []
+    assert not oi.has_legal_answer(required)
+
+
+def test_pairs_min_equals_max_still_asks_when_several_answers_exist() -> None:
+    """Move 1 token with 2 tokens and 2 rifts = 4 answers: never auto-pick a target."""
+    inputs = _pairs_form(minimum=1, maximum=1)
+    assert oi.needs_player(inputs)
+    assert oi.validate_params(inputs, {"pairs": ["306>101"]}) == {"pairs": ["306>101"]}
+    assert oi.validate_params(inputs, {"pairs": ["307>102"]}) == {"pairs": ["307>102"]}
+
+
+def test_pairs_single_answer_is_applied_without_a_player() -> None:
+    inputs = [oi.pairs(
+        "pairs", "Move ingress tokens",
+        [oi.option("306", "Ingress token 306", meta={"position": "306"})],
+        [oi.option("101", "Gravity rift 101", meta={"position": "101"})],
+        1, 1, source_label="Ingress token", target_label="Gravity rift",
+    )]
+    assert not oi.needs_player(inputs)  # exactly one answer: 306 -> 101
+    assert oi.single_params(inputs) == {"pairs": ["306>101"]}
+
+
+def test_pairs_mandatory_field_omitted_is_rejected() -> None:
+    inputs = _pairs_form(minimum=1, maximum=2)
+    with pytest.raises(ValueError, match="Choose the pairs"):
+        oi.validate_params(inputs, {})
+
+
+def test_pairs_max_above_the_available_targets() -> None:
+    inputs = _pairs_form(maximum=4)  # only 2 sources and 2 targets exist
+    assert oi.needs_player(inputs)
+    assert oi.validate_params(inputs, {"pairs": ["306>101", "307>102"]}) == {
+        "pairs": ["306>101", "307>102"],
+    }
+    with pytest.raises(ValueError, match="source up to its count"):  # 3 pairs: 306 twice
+        oi.validate_params(inputs, {"pairs": ["306>101", "307>101", "306>102"]})
+
+
 def test_constructors_carry_structure_keys() -> None:
     assert oi.multi("m", "M", [], 0, 1, exclusive="g")["exclusive"] == "g"
     cond = oi.when_in("x", 1)

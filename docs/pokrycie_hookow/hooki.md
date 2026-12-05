@@ -318,7 +318,7 @@ Total: **695**. Description = first line of the hook function's docstring.
 | `event:faction.ability_used:after` | TRIGGER | unit:yssaril_mech | units:yssaril_mech | Blackshade Infiltrator: DEPLOY: After you use your Stall Tactics faction ability, you may |
 | `event:faction.ability_used:after` | TRIGGER | breakthrough:yssarilbt | — | The allowed player uses Scheming; when they do, they may make a transaction with the |
 | `event:faction.ability_used:after` | TRIGGER | leader:yssarilcommander | — | Looking changes nothing; the decision only shows the cards to the Yssaril. |
-| `event:fracture.ingress_placed:after` | TRIGGER | breakthrough:cabalbt | breakthroughs:cabalbt | Oferta zaraz po rozłożeniu ingressów (ruling 1.2) - wykonuje :func:`move_ingress`. |
+| `event:fracture.ingress_placed:after` | TRIGGER | breakthrough:cabalbt | breakthroughs:cabalbt | Oferta zaraz po rozłożeniu ingressów (ruling 2.2) - wykonuje :func:`move_ingress`. |
 | `event:game.faction_in_play:after` | TRIGGER | faction:obsidian | abilities:bladesorchestra | The Blade's Orchestra: When this faction comes into play: Flip your home system, |
 | `event:game.faction_in_play:after` | TRIGGER | unit:obsidian_mech | units:obsidian_mech | Viper Hollow: If this unit was coexisting when this card flipped to this side, gain control |
 | `event:game.faction_in_play:when` | TRIGGER | faction:firmament | — | Setup: the Firmament takes its plot cards (hidden - plots-within-plots/4). |

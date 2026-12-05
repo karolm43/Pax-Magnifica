@@ -72,6 +72,22 @@ export type ActionCardInput =
       /** Option values picked by the "Auto" button - combat and spending only. */
       auto?: unknown[];
     })
+  /**
+   * "Take X, put it in Y", one pair at a time (`offer_inputs.pairs`): the player picks a source,
+   * then its target; the answer is a list of `"<source>><target>"` (`PAIR_SEP`). A source without
+   * a target is a started pair and keeps the form incomplete.
+   */
+  | (InputBase & {
+      kind: "pairs";
+      min: number;
+      max: number;
+      sources: ActionCardOption[];
+      targets: ActionCardOption[];
+      sourceLabel: string;
+      targetLabel: string;
+      distinctSources?: boolean;
+      distinctTargets?: boolean;
+    })
   | (InputBase & {
       kind: "number";
       min: number;
@@ -96,6 +112,9 @@ export type ActionCardInput =
 /** Form toggle "spend commodities as trade goods" (`spend_scope.FLAG`, RULES.md 62.25). */
 export const COMMODITIES_KEY = "commodities_as_trade_goods";
 
+/** Separator inside a `pairs` answer: `"<source>><target>"` (`offer_inputs.MOVE_SEP`). */
+export const PAIR_SEP = ">";
+
 /** Option VALUE an answer stands for (choice id -> value; numbers as they are). */
 function answerValue(input: ActionCardInput, value: FormValue | undefined): unknown {
   if (value === undefined || value === null) return undefined;
@@ -105,6 +124,12 @@ function answerValue(input: ActionCardInput, value: FormValue | undefined): unkn
     return ids.length ? ids.map((id) => input.options.find((o) => o.id === id)?.value) : undefined;
   }
   return value;
+}
+
+/** Option value as it goes to the engine (a non-primitive falls back to the option id). */
+function optionValue(option: ActionCardOption): string {
+  const value = option.value;
+  return typeof value === "string" || typeof value === "number" ? String(value) : option.id;
 }
 
 function answered(value: FormValue | undefined): boolean {
@@ -264,6 +289,23 @@ export function buildActionCardParams(
       params[input.key] = ids
         .map((id) => input.options.find((o) => o.id === id)?.value)
         .filter((v) => v !== undefined);
+    } else if (input.kind === "pairs") {
+      const entries = Array.isArray(value) ? value : [];
+      // Every started pair needs a target: a bare source id (no PAIR_SEP) blocks "Use".
+      const complete = entries.filter((entry) => entry.includes(PAIR_SEP));
+      if (complete.length !== entries.length) ready = false;
+      if (complete.length < input.min || complete.length > input.max) ready = false;
+      // Same rule as ``multi``: option IDs are form values, the engine receives option VALUES.
+      params[input.key] = complete.map((entry) => {
+        const at = entry.lastIndexOf(PAIR_SEP);
+        const source = input.sources.find((option) => option.id === entry.slice(0, at));
+        const target = input.targets.find((option) => option.id === entry.slice(at + PAIR_SEP.length));
+        if (!source || !target) {
+          ready = false;
+          return entry;
+        }
+        return `${optionValue(source)}${PAIR_SEP}${optionValue(target)}`;
+      });
     } else if (input.kind === "number") {
       const amount = typeof value === "number" ? value : (input.auto ?? input.min);
       if (amount < input.min || amount > input.max) ready = false;
