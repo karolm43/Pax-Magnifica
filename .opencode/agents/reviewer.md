@@ -42,7 +42,9 @@ the real source.
 6. **Activity feed.** Every visible effect needs an entry in `core/activity.py`,
    a `describeActivity.tsx` case and a `tests/test_activity.py` assertion.
 7. **Rules source.** New mechanics need a `docs/rules/R<NN>.md` section. Missing
-   source means the change is an assumption — say so loudly.
+   source means the change is an assumption — say so loudly. Then check the behaviour against the matching
+   `docs/rules_tirules/` entries (`C_*`, `F_*`, `R_*`): the rulings are the authority, the R section is our own
+   summary and can be wrong (incident 2026-12-05, R67 §67.6). A conflict is a finding, with file:line on both sides.
 8. **Tests.** Which guard covers this: `test_actor_guard.py`,
    `test_flow_coverage.py`, `test_ruling_coverage.py`, `test_activity.py`? A
    player-usable component without an API scenario in

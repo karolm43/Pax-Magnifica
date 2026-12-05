@@ -104,10 +104,21 @@ tickets. When in doubt, delegate.
 Never state a TI4 rule or a card stat from memory. A mechanic without a source in
 `docs/rules/R<NN>.md` is a `⚠️ ASSUMPTION` — mark it and ask the user.
 
+**`docs/rules_tirules/` is the authority on how a rule works** (user decision 2026-12-05). `assets/` gives card
+text and numbers; `docs/rules/R<NN>.md` is our own derived summary. When an R section disagrees with a ruling,
+the ruling wins and the R section is the bug — fix it before any code. (Incident 2026-12-05: R67 §67.6 described
+the 10 Black Spectrum Alliance notes as cards with their own effect; the rulings and the data show they are the
+official Alliance plus a reminder of the commander text. T-0076 shipped the wrong rule, T-0091 reverts it.)
+
 # Work loop
 
 1. **Frame** the request in terms of visible game behaviour. If it hides two
    blocks, say so and split.
+1a. **Rules check — mandatory for every ticket that touches game rules or a card.** Before writing the ticket,
+   run the `rulings` agent on the component or mechanic: it reads `docs/rules_tirules/` (generic `C_*`, faction
+   `F_*`, mechanic `R_*`), the `R<NN>` section and the `assets/` entry, and reports conflicts, the official
+   template the card belongs to, and gaps. The ticket's `## Context` cites the rulings it relies on. No rulings
+   report ⇒ no ticket. Pure infrastructure, docs and UI-copy tickets skip this step.
 2. **Ticket** every block. One ticket = one work block = one commit-sized change.
    Use `docs/tickets/T-<nnnn>-<slug>.md`; the next id is the highest existing id
    plus one, counted with `glob`. Start from `docs/tickets/_TEMPLATE.md`.
@@ -237,6 +248,8 @@ Ask the child to report changed files, QA output, skipped checks, open questions
 - Check what `AGENTS.md` and the `reviewer` checklist call: layer direction,
   central points, `if faction == ...`, hardcoded card data, `actor:` on mutating
   routes, Activity feed coverage, rules source.
+- Rules: check the behaviour against the matching `docs/rules_tirules/` entries, not only against the `R<NN>`
+  section the ticket cites — the R section can itself be wrong. Ask `reviewer` to do the same for `core/` diffs.
 - If a test fails, send the failure back to the same `builder` with the exact
   output instead of fixing it yourself.
 

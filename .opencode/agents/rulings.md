@@ -26,12 +26,19 @@ rule from memory. Every claim you make must point at a file and a line.
 
 ## Sources, in order of authority
 
-1. `assets/` — card, faction and unit data. Numbers live here.
-2. `docs/rules/R<NN>.md` — the mechanic's section. `docs/RULES.md` is only an index.
-3. `docs/rules_tirules/` — rulings. Generic component → `C_<type>.md`, faction →
-   `F_<faction>.md`, mechanic → `R_<topic>.md`. Cross-check them against each other.
+1. `assets/` — card, faction and unit data. Card text and numbers live here.
+2. `docs/rules_tirules/` — rulings, **the authority on how a rule works** (user decision 2026-12-05).
+   Generic component → `C_<type>.md`, faction → `F_<faction>.md`, mechanic → `R_<topic>.md`.
+   Cross-check them against each other.
+3. `docs/rules/R<NN>.md` — our own derived summary. `docs/RULES.md` is only an index. When an R section
+   disagrees with a ruling, report it as a **bug in the R section** (file:line on both sides); never side with R.
 4. `tests/rulings_status.json` — which rulings are tested, which are explicitly
    accepted as untested.
+
+Before treating a variant card (PAX, homebrew) as a new component, identify the official template it belongs to
+and check whether its text is only a copy of another component's text (incident 2026-12-05: the Black Spectrum
+"faction Alliance" notes are word for word the BSP commander abilities — a reminder on the official Alliance,
+not a card with its own effect). Report the template and any such duplication.
 
 `docs/rules_tirules/tirules.json` is large: grep it, never read it whole.
 

@@ -138,3 +138,7 @@ Extra QA after the review fixes:
 - `uv run pytest -q -n auto --dist worksteal tests/factions` - **1759 passed**.
 - `uv run ruff check src tests` - clean; `uv run mypy src tests` - clean.
 - Full suite: run by orchestrator.
+
+## Correction (2026-12-05)
+
+The rule this ticket implemented (R67 §67.6, 'own text') was wrong: the 10 BSP Alliance texts are the BSP commander abilities, and the Alliance works exactly like the official note (user decision). R67 §67.6 is corrected; T-0091 reverts the dealing. The reaction-pause guard and the Alliance family helper stay.
