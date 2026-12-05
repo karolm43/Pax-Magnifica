@@ -1,7 +1,7 @@
 ---
 id: T-0109
 title: Code the 18 PAX secret objectives
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-05
