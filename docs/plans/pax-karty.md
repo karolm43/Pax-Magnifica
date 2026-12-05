@@ -64,7 +64,7 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > ACTION: Ready a non-legendary, non-home planet you control and attach this card to it. Its resource and influence values are increased by 2 and it is a legendary planet. This action cannot be performed once attached.  
 
-**Wybór:** B
+**Wybór:** A
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -84,7 +84,7 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 > When you would spend a token from your strategy pool, you may exhaust this card to spend a token from your reinforcements instead.  
 > ACTION: Purge this card to ready your strategy card.  
 
-**Wybór:** B
+**Wybór:** A
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -104,7 +104,7 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 > ACTION: Choose 1 non-home, non-legendary planet in a system that contains or is adjacent to 1 or more of your units that have BOMBARDMENT; destroy all units on that planet and purge its attachments and its planet card.  
 > Then, gain trade goods equal to the combined resources and influence of the destroyed planet, place the destroyed planet token on it and purge this card.  
 
-**Wybór:** B
+**Wybór:** A
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -123,7 +123,7 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 > At the start of combat, choose 1 of your units. During this combat, that unit rolls 1 additional die in combat rolls.  
 > During each combat round, you may reroll any number of your dice, applying +1 to the results. Produce 1 hit against your units for each unit that rerolls dice but does not produce at least 1 hit.  
 
-**Wybór:** B
+**Wybór:** A
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -143,7 +143,7 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 > When you research a technology, you may exhaust this card to ignore 1 prerequisite and draw 1 action card.  
 > ACTION: Exhaust this card to ready 1 technology.  
 
-**Wybór:** B
+**Wybór:** A
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -158,7 +158,7 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 > After you activate a system, apply +1 to the move value of 1 of your ships during this tactical action.  
 > After you activate a system, you may move and transport units that are in systems that contain 1 of your command tokens.  If you do, purge this card.  
 
-**Wybór:** O
+**Wybór:** A
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -174,7 +174,7 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 > While this card is in your play area, your commodity value is increased by 2.  
 > ACTION: Purge this card to gain trade goods equal to double your printed commodity value (max 10 trade goods).  
 
-**Wybór:** O
+**Wybór:** A
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -188,7 +188,7 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > ACTION: Exhaust this agent and choose a planet. The player that controls that planet may place a structure on that planet. If they do not, they gain 1 trade good for each structure on that planet.  
 
-**Wybór:** O
+**Wybór:** A
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -203,7 +203,7 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 > When you would exhaust a technology or legendary planet card, you may exhaust this card instead.  
 > At the start of the agenda phase, you may purge this card and exhaust any number of your planets to gain a technology with the same number of prerequisites.  
 
-**Wybór:** O
+**Wybór:** A
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -217,7 +217,7 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > When you gain this card, gain 1 victory point. When you lose this card, lose 1 victory point. When you cast votes during the agenda phase, you cast 2 additional votes. When a player gains control of a legendary planet you control or a planet you control in your home system, that player gains one Shard of the Throne from your play area.  
 
-**Wybór:** O
+**Wybór:** A (3 kopie domyślnie; liczba 1-3 ustawiana w lobby, decyzja 2026-12-05)
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -232,7 +232,7 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 > At the end of your turn, you may exhaust this card to discard up to 3 action cards and draw an equal number of action cards.  
 > ACTION: Purge this card to take up to 3 action cards of your choice from the action card discard pile.  
 
-**Wybór:** O
+**Wybór:** A
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -246,7 +246,7 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > After you perform a tactical action, you may explore 1 planet you control in the active system that contains 1 or more of your units. At the start of the status phase, if you control the 'Tomb of Emphidia', you may purge this card to gain 1 victory point.  
 
-**Wybór:** O
+**Wybór:** A
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -260,7 +260,7 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 
 > When you gain this card, draw 1 secret objective. You can have 1 additional scored or unscored secret objective.  
 
-**Wybór:** O
+**Wybór:** A
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 
@@ -275,7 +275,7 @@ Teksty są po angielsku, wygenerowane bezpośrednio z `assets/data` (dane AsyncT
 > Gain the following technology immediately: [Cybernetic][Warfare] During the movement step of your tactical actions, you may move 1 of your structures from a system that does not contain 1 of your command tokens to a planet you control in the active system.  
 > When an opponent commits ground forces to a planet that contains 1 or more of your structures, you may destroy 1 structure on that planet to return the committed units to the space area.  If you do, purge this card  
 
-**Wybór:** O
+**Wybór:** A
 
 [[pax-dodatek-plan#Spis kart (kliknij nazwę)|↩ spis kart]]
 

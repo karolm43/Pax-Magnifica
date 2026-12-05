@@ -67,7 +67,7 @@ W kolumnie „Wybór” jest moja propozycja. Zmień ją, jeśli chcesz inaczej.
 | Nr  | Pytanie                                                          | Możliwości                                                                                                                                                                                         | Wybór            |
 | --- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | D1  | **[[pax-karty#Support for the Throne\|Support for the Throne]]** | **O:** od razu 1 VP. **B:** żetony dopiero po kroku punktowania, pierwszy gracz dostaje 2 VP, a wzajemna wymiana nie działa                                                                        | B                |
-| D2  | **[[pax-karty#Shard of the Throne\|Shard of the Throne]]**       | **O:** jedna karta. **A:** trzy karty, każda 1 VP i +2 głosy. Trzy karty mogą skrócić grę                                                                                                          | B                |
+| D2  | **[[pax-karty#Shard of the Throne\|Shard of the Throne]]**       | **O:** jedna karta. **A:** trzy karty, każda 1 VP i +2 głosy. Trzy karty mogą skrócić grę                                                                                                          | A, 3 kopie domyślnie, liczba 1-3 w lobby (2026-12-05) |
 | D3  | **Trudniejsze cele BSP**                                         | **Całe B**, albo wybór karta po karcie w rozdziale 4                                                                                                                                               | Całe B           |
 | D4  | **Próg zwycięstwa**                                              | 10 VP albo inny. Cele BSP są trudniejsze, więc gra może potrwać dłużej                                                                                                                             | 10 VP            |
 | D5  | **Talia Absol**                                                  | Pełne 60 kart albo bez wskazanych (rozdział 8)                                                                                                                                                     | Pełna            |
@@ -77,6 +77,14 @@ W kolumnie „Wybór” jest moja propozycja. Zmień ją, jeśli chcesz inaczej.
 | D9  | **Nazwa i wersja**                                               | „PAX 1.0”. Późniejsze zmiany idą do PAX 1.1 albo 2.0, żeby stare zapisy działały                                                                                                                   | PAX 1.0          |
 
 ### Potwierdzone
+- **Decyzje 2026-12-05 (użytkownik):**
+  - Relikty: Absol przed BSP, potem oficjalne, plus 4 relikty tylko z Absol. Wybory w [[pax-karty]] rozdz. 3 są już poprawione.
+  - Shard of the Throne: tekst Absol, domyślnie 3 kopie, liczbę 1-3 ustawia się w lobby (mniej kopii = wolniejsza gra).
+  - Menu: znika 8 przełączników wariantów z Ustawień. Zostaje tylko PAX: kafel „Dodatki (DLC)” w menu startowym jako ustawienie domyślne, przełącznik przy zakładaniu gry, plakietka PAX w lobby i w grze. W trakcie partii PAX się nie zmienia.
+  - Stare zapisy z dawnymi wariantami (`absol_*`, `bsp_*`) nie są obsługiwane: wczytanie kończy się czytelnym błędem.
+  - Boty grają i uczą się zarówno na PAX, jak i bez niego (arena i bench mają przełącznik PAX).
+  - Karta zmieniona przez PAX ma w rogu małą ikonę PAX (własne SVG, 3 warianty do wyboru). Rozwinięcie nazwy:
+    „Pact of Amended eXpansions” (podtytuł na kaflu DLC).
 - **[[pax-karty#Overrule|Overrule]] (B):** warunek „co najmniej 2 VP więcej niż każdy inny gracz” jest prawidłowy. To celowe osłabienie bardzo mocnej karty (potwierdził użytkownik, 2026-12-02). Kodujemy dokładnie tak, jak jest w tekście.
 
 ### Do potwierdzenia w źródle, zanim zakodujemy
@@ -115,7 +123,7 @@ Wersja oficjalna stoi obok wersji z dodatku. Gdy plan odsyła do rozdziałów 3-
 Uwagi:
 - [[pax-karty#Hyperlane Development Program|Hyperlane Development Program]] **nie** wymaga hyperlane'ów na planszy.
 - [[pax-karty#Plenary Orbital|Plenary Orbital]] i [[pax-karty#Tyrant's Lament|Tyrant's Lament]] to nowe jednostki, więc kodujemy je na końcu.
-- Propozycja reliktów daje talię 27 kart, oficjalna ma 23. Przy [[pax-karty#Shard of the Throne|Shard of the Throne]] w wersji Absol doszłyby jeszcze 2 kopie. - 2 kopie shard
+- Propozycja reliktów daje talię 27 kart, oficjalna ma 23. [[pax-karty#Shard of the Throne|Shard of the Throne]] w wersji Absol: domyślnie +2 kopie (29 kart), liczba kopii 1-3 do ustawienia w lobby.
 - W danych nie ma zmian samych zdolności frakcyjnych (np. Pillage). Trzeba potwierdzić u autorów, czy to komplet. - nie ma i nie będzie
 - Przy kodowaniu obowiązuje pełny tekst z `assets/data`, a nie streszczenia z planów.
 

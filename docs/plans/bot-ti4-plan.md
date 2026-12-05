@@ -400,6 +400,14 @@ TI4 jest bardziej złożone niż Race for the Galaxy, więc 30 tys. partii może
 
 Są tylko te dwie wersje gry, więc bot nie uczy się innych połączeń dodatków. Proporcję poprawimy, jeśli arena pokaże, że w jednej z nich gra słabiej.
 
+**Decyzja 2026-12-05:** żadnych mieszanych przebiegów. Każda partia i każdy przebieg areny/benchu jest w całości oficjalny albo w całości PAX (`--content official|pax`). Udział 60/40 oznacza tylko, ile osobnych przebiegów każdego rodzaju puszczamy przy nauce.
+
+**Na potem (2026-12-05, do decyzji):** bot nauczony na PAX zagra gorzej na oficjalnych zasadach i odwrotnie, więc
+każdy tryb dostanie **osobny model albo osobne wagi**, a gra wczyta te właściwe dla swojego trybu. Na start uczymy
+**tylko jeden tryb**. Który, jeszcze nie wiadomo: użytkownik skłania się ku PAX, bo w niego chce grać.
+Uwaga: uczenie na PAX ma sens dopiero po zamrożeniu PAX 1.0 (etap 9). Do tego czasu karty PAX się zmieniają,
+a oficjalne zasady są już stabilne. Decyzję podejmujemy przy starcie etapu 9.
+
 Główna liczba graczy to 6, z mniejszym udziałem partii 3-5 osobowych.
 
 ### Ochrona przed dziwną grą

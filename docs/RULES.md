@@ -107,3 +107,4 @@ Read ONLY the section file you need. Add a new rule to its section file (or a ne
 | 64 | [Key game moments — animations for everyone, hero effects on board, phase transitions (2026-11-16)](rules/R64.md) | 58 |
 | 65 | [AI Bot — decision layer design rules (single rules path, information, local compute, budget) (2026-11-16)](rules/R65.md) | 57 |
 | 66 | [Player elimination — conditions, check timing, consequences (2026-11-18)](rules/R66.md) | 39 |
+| 67 | [PAX 1.0 - content set, composition, relic deck, decisions D1-D9 (2026-12-05)](rules/R67.md) | 191 |
