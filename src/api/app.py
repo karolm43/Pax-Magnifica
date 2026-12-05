@@ -94,6 +94,7 @@ from src.core.actor import ActorError
 from src.core.event_store import EventStore
 from src.core.game_state import GameState
 from src.core.hex_grid import HexGrid
+from src.core.models import BotConfig
 from src.core.registry import StaticDataRegistry
 
 _LOOPBACK = {"127.0.0.1", "::1", "localhost", "::ffff:127.0.0.1", "testclient"}
@@ -137,6 +138,7 @@ def create_app(
     bug_reports_dir: Path | None = None,
     bots: bool = False,
     bot_override: BotOverride | None = None,
+    bot_config: BotConfig | None = None,
     discovery_port: int | None = None,
     public_port: int = 8000,
 ) -> FastAPI:
@@ -154,6 +156,9 @@ def create_app(
         bots: Boty grają same (``api/bot_runner``, RULES.md 65.7); testy sterują botami ręcznie.
         bot_override: Boty grają wybranym algorytmem (``--bot greedy``): każdy poziom trudności,
             tryb ``process``, parametry z linii poleceń. Plik konfiguracji zostaje bez zmian.
+        bot_config: The effective bot settings of this server process (default: the registry's
+            ``engine_config.json``). Tests pass an ``inline`` copy, so their bot games never start
+            a worker process pool; a live game keeps the file's ``process``.
         discovery_port: UDP port lobby discovery (RULES.md 44.5b); ``None`` (default,
             every test) = no UDP at all.
         public_port: HTTP port advertised in discovery replies (the address guests use).
@@ -390,7 +395,7 @@ def create_app(
     # The bot settings of this server process, BEFORE any per-variant registry exists: the
     # command line's overlay (``--bot``) or the file's config. Both the runner and ``/game/new``
     # read this one value, so a game with variant modules gets the same autonomy and weights.
-    bot_config = reg.engine_config.bot
+    bot_config = bot_config if bot_config is not None else reg.engine_config.bot
     if bot_override is not None:
         bot_config = bot_override.apply(bot_config)
     ctx = AppContext(

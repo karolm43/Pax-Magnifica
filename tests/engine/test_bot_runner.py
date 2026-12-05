@@ -133,8 +133,15 @@ def test_bot_token_resolves_to_bot_identity_only_in_memory() -> None:
 
 
 def _bot_app(registry: StaticDataRegistry, clock: list[float]) -> tuple[FastAPI, BotRunner]:
+    # The shipped file runs bots in worker processes; a test that steps the runner itself
+    # chooses ``inline`` explicitly, so it never starts a process pool and stays fast.
+    config = registry.engine_config.bot.model_copy(update={"executor": "inline"})
     app = create_app(
-        registry=registry, store=EventStore(":memory:"), now=lambda: clock[0], bots=True
+        registry=registry,
+        store=EventStore(":memory:"),
+        now=lambda: clock[0],
+        bots=True,
+        bot_config=config,
     )
     runner: BotRunner = app.state.bot_runner
     runner.config = runner.config.model_copy(
@@ -303,6 +310,7 @@ def _override_app(
 def test_override_applies_to_every_difficulty_in_process_mode(
     registry: StaticDataRegistry,
 ) -> None:
+    """``--bot`` replaces the file's choice on EVERY difficulty and forces workers."""
     config = registry.engine_config.bot
     file_params = dict(config.algorithm_params["greedy"])
     override = bot_override_from_cli("greedy:samples=2")
@@ -321,10 +329,44 @@ def test_override_applies_to_every_difficulty_in_process_mode(
         == config.algorithm_params["greedy"]["victory_points"]
     )
     assert applied.autonomy == config.autonomy  # the flag did not set it
-    # The config read from the file is untouched: nothing is written back.
-    assert config.default_algorithm != "greedy"
-    assert applied.algorithm_params["greedy"] is not config.algorithm_params["greedy"]
+    # The file's own choice is greedy (user decision 2026-12-04) and the override is a copy:
+    # nothing is written back and the file's weights are untouched.
+    assert config.default_algorithm == "greedy"
     assert config.algorithm_params["greedy"] == file_params
+    assert applied is not config
+    assert applied.algorithm_params["greedy"] is not config.algorithm_params["greedy"]
+
+
+def test_the_override_wins_over_a_file_choice(registry: StaticDataRegistry) -> None:
+    """A different ``--bot`` replaces the file's greedy with its algorithm on every difficulty."""
+    config = registry.engine_config.bot
+    applied = bot_override_from_cli("random").apply(config)
+
+    assert applied.default_algorithm == "random"
+    assert set(applied.algorithm_by_difficulty.values()) == {"random"}
+    assert config.default_algorithm == "greedy"  # the file is untouched
+
+
+def test_shipped_config_plays_a_registered_algorithm_in_worker_processes(
+    registry: StaticDataRegistry,
+) -> None:
+    """Every difficulty names a real algorithm; a real algorithm always runs in a worker.
+
+    The shipped choice is ``greedy`` (user decision 2026-12-04, RULES.md 65.8); an inline
+    executor would freeze the server for the whole decision, so the file may only use it for
+    the trivial ``first`` / ``random`` moves.
+    """
+    config = registry.engine_config.bot
+    registered = compute.algorithm_names()
+    difficulties = registry.valid_difficulties()
+    chosen = {difficulty: config.algorithm_for(difficulty) for difficulty in difficulties}
+
+    assert config.default_algorithm in registered
+    for difficulty, algorithm in chosen.items():
+        assert algorithm in registered, difficulty
+    assert set(chosen.values()) == {"greedy"}
+    if set(chosen.values()) - {"first", "random"}:
+        assert config.executor == "process"
 
 
 def test_unknown_algorithm_lists_registered_and_broken_files(
@@ -386,6 +428,8 @@ def test_without_an_override_the_engine_config_decides(registry: StaticDataRegis
     assert runner.config is before
     assert app.state.ctx.bot_config is before
     assert registry.engine_config.bot is before
+    # The shipped file runs a real algorithm in a worker process (RULES.md 65.8).
+    assert before.executor == "process"
     assert runner.executor.mode == before.executor
     runner.executor.close()
 

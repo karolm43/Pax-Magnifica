@@ -467,8 +467,13 @@ def test_bot_runner_reports_a_stall_once(
     state = _state()
     for player in state.players.values():
         player.control_type = ControlType.BOT
+    # This test drives ``step`` by hand: choose ``inline`` explicitly, so no worker pool starts.
     app = create_app(
-        registry=registry, store=EventStore(":memory:"), initial_state=state, bots=True
+        registry=registry,
+        store=EventStore(":memory:"),
+        initial_state=state,
+        bots=True,
+        bot_config=registry.engine_config.bot.model_copy(update={"executor": "inline"}),
     )
     runner: BotRunner = app.state.bot_runner
     monkeypatch.setattr("src.api.bot_runner.legal_actions", lambda obs, ctx: [])

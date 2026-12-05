@@ -106,8 +106,9 @@ an important one; after that the default move is played, so respect `context.bud
 
 - `--bot-autonomy`: the bots also answer reactions, trades and the starting secret objective
   themselves (the arena does this by default; the live game does not).
-- Permanent choice per difficulty: `algorithm_by_difficulty` in `assets/config/engine_config.json`, with
-  `"executor": "process"`, so the server does not freeze while a bot thinks.
+- Permanent choice per difficulty: `algorithm_by_difficulty` in `assets/config/engine_config.json`
+  (shipped: `greedy` for EASY, NORMAL and HARD) with `"executor": "process"`, so the server does not
+  freeze while a bot thinks. Edit the file, not the code; `--bot` overrides it for one session.
 
 Restart the server after changing an algorithm file.
 

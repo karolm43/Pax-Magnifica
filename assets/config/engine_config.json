@@ -19,13 +19,13 @@
     "BALANCED"
   ],
   "bot": {
-    "_comment": "ZALOZENIE (warstwa AI, RULES.md 65). Algorytmy z src/engine/algorithms/: first = bot pasywny (bezpieczny ruch), random = losowy legalny (2026-11-18: wszystkie poziomy na random do testow - RULES.md 65.8). Kazdy nowy plik w tym katalogu jest widoczny pod nazwa bez zmiany kodu. algorithm_params = parametry per algorytm (nazwa -> slownik); max_iterations = limit iteracji decyzji (null = tylko termin czasu). executor inline = liczenie w procesie serwera; process = pula procesow (dla ciezkich algorytmow). autonomy = miejsca BOT z pelna kontrola: silnik pyta je o tajny cel startowy, reakcje, transakcje, boosty i glos w epilogu (RULES.md 65.9); false = dzisiejszy pasywny bot. Arena wlacza autonomie domyslnie (--no-autonomy ja wylacza).",
+    "_comment": "ASSUMPTION (AI layer, RULES.md 65). Algorithms live in src/engine/algorithms/: first = passive bot (safe move), random = seeded random legal move, greedy = one-ply evaluation. Any new file in that directory is visible by its name, no code change. User decision 2026-12-04: every live bot seat plays greedy on every difficulty; EASY/NORMAL/HARD are algorithm bundles for later (RULES.md 65.8). algorithm_params = per-algorithm parameters (name -> dict); max_iterations = decision iteration limit (null = deadline only). executor inline = computed in the server process (it freezes while a bot thinks); process = worker process pool (the server answers while a bot thinks). autonomy = BOT seats with full control: the engine asks them about the starting secret, reactions, trades, boosts and the epilogue vote (RULES.md 65.9); false = today's passive bot. The arena turns autonomy on by default (--no-autonomy opts out).",
     "autonomy": false,
-    "default_algorithm": "random",
+    "default_algorithm": "greedy",
     "algorithm_by_difficulty": {
-      "EASY": "random",
-      "NORMAL": "random",
-      "HARD": "random"
+      "EASY": "greedy",
+      "NORMAL": "greedy",
+      "HARD": "greedy"
     },
     "algorithm_params": {
       "greedy": {
@@ -57,7 +57,7 @@
       "agenda_vote",
       "battle_assign"
     ],
-    "executor": "inline",
+    "executor": "process",
     "workers": 0
   }
 }
