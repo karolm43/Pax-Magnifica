@@ -347,6 +347,8 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
     <FullscreenWindow
       className={styles.overlay}
       {...tutorialTarget("production")}
+      // The cart, read by the live guide (no store holds it): units picked, not yet built.
+      data-tour-cart={queued}
       // Okno pełnoekranowe: dok ręki zwija się do paska, a okno rezerwuje pod nim miejsce.
       data-fullscreen-overlay=""
       label={`Production in ${systemName}`}
@@ -563,7 +565,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
         </section>
 
         {/* --- Jednostki --- */}
-        <section className={styles.panel} aria-label="Units">
+        <section className={styles.panel} aria-label="Units" {...tutorialTarget("production-units")}>
           <h3>Units</h3>
           <h4>Ships · space</h4>
           <div className={styles.units}>{ships.map(card)}</div>
@@ -578,7 +580,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
         </section>
 
         {/* --- Fundusze --- */}
-        <section className={styles.panel} aria-label="Funds">
+        <section className={styles.panel} aria-label="Funds" {...tutorialTarget("production-funds")}>
           <h3>Funds</h3>
           <div className={styles.fundsHead}>
             <b>{funds}</b>
@@ -782,6 +784,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
           <button
             type="button"
             className={buttonClass("primary", "lg")}
+            {...tutorialTarget("production-build")}
             disabled={!canProduce}
             onClick={() => void submit()}
           >
@@ -814,6 +817,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
             <button
               type="button"
               className={buttonClass(queued > 0 ? "default" : "primary", "lg")}
+              {...tutorialTarget("production-finish")}
               disabled={busy || queued > 0}
               title={queued > 0 ? "Produce or clear the order first" : "Finish the tactical action"}
               onClick={() => void run(tacticalNextStep)}

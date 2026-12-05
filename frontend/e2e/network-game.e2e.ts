@@ -166,7 +166,28 @@ test("host + gość: ręka gospodarza nad tym samym kaflem, choć gość ma inny
   await expect(host.getByRole("dialog", { name: "Game setup" })).toBeHidden();
   await expect(guest.getByRole("dialog", { name: "Game setup" })).toBeHidden();
 
-  // The first-run tour offer lies over the board; declining it is what a player does to see the table.
+  // The tour is offered only once the host has their Strategy Cards (T-0044/T-0048). Two players
+  // pick two cards each; the Speaker is drawn at setup, so drive whichever page has the turn.
+  const freeCard = (page: Page) =>
+    page
+      .getByRole("list", { name: "Strategy cards" })
+      .locator('[role="listitem"]:not([data-picked]):not([data-disabled])')
+      .first();
+  const pickedCards = (page: Page) =>
+    page.getByRole("list", { name: "Strategy cards" }).locator("[data-picked]");
+  const whoseTurn = async (): Promise<Page | null> => {
+    for (const page of [host, guest]) if ((await freeCard(page).count()) > 0) return page;
+    return null;
+  };
+  for (let pick = 0; pick < 4; pick++) {
+    await expect.poll(async () => (await whoseTurn()) !== null, { timeout: 20_000 }).toBe(true);
+    const page = (await whoseTurn())!;
+    const before = await pickedCards(page).count();
+    await freeCard(page).click();
+    await expect.poll(() => pickedCards(page).count()).toBe(before + 1);
+  }
+
+  // The offer lies over the board; declining it is what a player does to see the table.
   await host
     .getByRole("dialog", { name: "Screen tour" })
     .getByRole("button", { name: "Not now" })

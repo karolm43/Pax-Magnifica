@@ -7,8 +7,8 @@ import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 import type { PlayerData } from "@/entities/data/types";
 import { useBoardEditor, useTransactionState } from "@/api/useBoardEditor";
 import { useGameState } from "@/api/useGameState";
-import { PromiseDots } from "./transactionItems";
-import { TradingTable } from "./TradingTable";
+import { PromiseDots, isEmptySide } from "./transactionItems";
+import { TradingFooter, TradingTable } from "./TradingTable";
 import styles from "./TransactionModal.module.css";
 
 type Props = {
@@ -60,7 +60,7 @@ function PlayerPick({
  * (albo poza turą aktywnego) na stole lądują tylko żetony długu (47.3). Niżej rejestr długów.
  */
 export function TransactionModal({ opened, onClose, gameId, me, players }: Props) {
-  const { openTable, returnDebtTokens } = useBoardEditor();
+  const { openTable, returnDebtTokens, closeTable, setTableReady } = useBoardEditor();
   const [busy, setBusy] = useState(false);
   const [partnerId, setPartnerId] = useState<string | null>(null);
   const stamp = useTableStamp(gameId, [me.neighbors, me.transactedWith ?? []]);
@@ -106,7 +106,27 @@ export function TransactionModal({ opened, onClose, gameId, me, players }: Props
   const issuerOf = (color: string) => players.find((p) => p.color === color);
 
   return (
-    <AppModal floating minimizable opened={opened} onClose={onClose} title="Transaction" size={1080}>
+    <AppModal
+      floating
+      minimizable
+      opened={opened}
+      onClose={onClose}
+      title="Transaction"
+      size={1080}
+      // The Ready row lives in the window's footer: the middle of the table scrolls under it.
+      footer={
+        partner && table ? (
+          <TradingFooter
+            ready={table.myReady}
+            partnerName={getPlayerFactionDisplayName(partner)}
+            busy={busy}
+            empty={isEmptySide(table.mine) && isEmptySide(table.theirs)}
+            onLeave={() => run(() => closeTable(me.discordId, partner.discordId))}
+            onReady={(ready) => run(() => setTableReady(me.discordId, partner.discordId, ready))}
+          />
+        ) : undefined
+      }
+    >
       <Stack gap="md">
         <Text size="sm" c="dimmed">
           Pick a player to open a trade table. Each side adds only their own items, and both sides
@@ -136,6 +156,7 @@ export function TransactionModal({ opened, onClose, gameId, me, players }: Props
             partner={partner}
             table={table}
             myPlanets={tradeState?.myPlanets ?? []}
+            footer={false}
           />
         )}
 

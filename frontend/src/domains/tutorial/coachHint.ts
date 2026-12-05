@@ -16,11 +16,12 @@ export type CoachContext = {
   turnName: string | null;
   /** The turn belongs to the player at the screen. */
   myTurn: boolean;
+  /** The player at the screen (`player_id`), null before the game loads. */
+  myId: string | null;
   /** The player whose turn it is is a bot. */
   turnIsBot: boolean;
   /** The player at the screen already has a Strategy Card this round. */
-  myCardPicked: boolean;
-  /** The player at the screen already played (exhausted) their Strategy Card. */
+  myCardPicked: boolean;  /** The player at the screen already played (exhausted) their Strategy Card. */
   myCardPlayed: boolean;
   passed: boolean;
   tookAction: boolean;
@@ -34,6 +35,16 @@ export type CoachContext = {
   canAdvancePhase: boolean;
   /** In this Move ships step the player has held a ship with cargo space. */
   cargoShipHeld: boolean;
+  /** Status phase step (`SCORE_OBJECTIVES` | `REDISTRIBUTE` | `COMPLETE`), or null outside it. */
+  statusStep: string | null;
+  /** Agenda phase step (`REVEAL` | `VOTE` | `TIEBREAK` | `COUNTED` | `RESOLVED` | `COMPLETE`). */
+  agendaStep: string | null;
+  /** The player at the screen is the one voting now. */
+  agendaVoter: boolean;
+  /** The player at the screen already voted (or abstained, or cannot vote). */
+  agendaVoted: boolean;
+  /** The agenda's outcome is a planet ("Elect Planet"), chosen on the board. */
+  agendaPlanetVote: boolean;
 };
 
 export type CoachHint = {
@@ -51,7 +62,7 @@ const TACTICAL: Record<string, Omit<CoachHint, "act">> = {
     title: "Tactical action: activate",
     lines: ["Drag a command token from your tactic pool onto a system, or click the system, to activate it."],
     chapter: "tactical",
-    targetId: TUTORIAL_TARGETS.map,
+    targetId: TUTORIAL_TARGETS.activateSystem,
   },
   MOVEMENT: {
     title: "Tactical action: move",
@@ -61,7 +72,7 @@ const TACTICAL: Record<string, Omit<CoachHint, "act">> = {
       "Check the flight plan in the tactical window, then press Fly.",
     ],
     chapter: "tactical",
-    targetId: TUTORIAL_TARGETS.map,
+    targetId: TUTORIAL_TARGETS.tacticalAction,
   },
   SPACE_CANNON: {
     title: "Tactical action: Space Cannon",
@@ -141,12 +152,25 @@ export function coachHint(c: CoachContext): CoachHint {
     };
   }
   if (c.isSpeaker && c.canAdvancePhase) {
+    // The agenda phase ends with "Next round" in the turn panel (and "End agenda phase" in the Council).
+    if (c.phase.startsWith("agenda")) {
+      return {
+        title: "End the agenda phase",
+        lines: [
+          "Both agendas are resolved and every planet is readied.",
+          "As the speaker, press End agenda phase in the Council or Next round in the turn panel.",
+        ],
+        chapter: "agenda",
+        act: true,
+        targetId: TUTORIAL_TARGETS.agendaAction,
+      };
+    }
     return {
       title: "Next phase",
       lines: ["Everyone is done. As the speaker, press Next phase."],
       chapter: "round",
       act: true,
-      targetId: TUTORIAL_TARGETS.turnControls,
+      targetId: TUTORIAL_TARGETS.nextPhase,
     };
   }
   if (!c.myTurn && c.turnName && c.phase !== "status.scoring" && !c.phase.startsWith("agenda")) {
@@ -158,7 +182,7 @@ export function coachHint(c: CoachContext): CoachHint {
       ],
       chapter: "round",
       act: false,
-      targetId: TUTORIAL_TARGETS.map,
+      targetId: TUTORIAL_TARGETS.eventLog,
     };
   }
   if (c.phase === "strategy") {
@@ -205,7 +229,7 @@ export function coachHint(c: CoachContext): CoachHint {
         ],
         chapter: "action",
         act: true,
-        targetId: TUTORIAL_TARGETS.turnControls,
+        targetId: TUTORIAL_TARGETS.endTurn,
       };
     }
     return {
@@ -224,6 +248,55 @@ export function coachHint(c: CoachContext): CoachHint {
     };
   }
   if (c.phase.startsWith("status")) {
+    if (c.statusStep === "SCORE_OBJECTIVES") {
+      if (c.myTurn) {
+        return {
+          title: "Status phase: score objectives",
+          lines: [
+            "Score any objective whose requirements you meet right now (at most one public and one secret).",
+            'Then press Done scoring - or Score nothing if you have none.',
+          ],
+          chapter: "status",
+          act: true,
+          targetId: TUTORIAL_TARGETS.statusObjectives,
+        };
+      }
+      return {
+        title: "Status phase: scoring",
+        lines: [
+          `${c.turnName ?? "Another player"} scores objectives now; players score one at a time in initiative order.`,
+          "The status window shows whose turn it is; yours comes in its turn.",
+        ],
+        chapter: "status",
+        act: false,
+        targetId: TUTORIAL_TARGETS.statusPanel,
+      };
+    }
+    if (c.statusStep === "REDISTRIBUTE") {
+      return {
+        title: "Status phase: command tokens",
+        lines: [
+          "Every player gains new command tokens and splits all of them between the tactic, fleet and strategy pools.",
+          "Place yours with the steppers, then press Confirm.",
+        ],
+        chapter: "status",
+        act: true,
+        targetId: TUTORIAL_TARGETS.statusTokens,
+      };
+    }
+    if (c.statusStep === "COMPLETE") {
+      // The speaker's Next phase is answered above (`canAdvancePhase`); here only the others.
+      return {
+        title: "Status phase: done",
+        lines: [
+          "Cards are readied and units repaired; the speaker returns the Strategy Cards.",
+          "The speaker presses Next phase: a new round, or the agenda phase.",
+        ],
+        chapter: "status",
+        act: false,
+        targetId: TUTORIAL_TARGETS.statusPanel,
+      };
+    }
     return {
       title: "Status phase",
       lines: [
@@ -232,10 +305,136 @@ export function coachHint(c: CoachContext): CoachHint {
       ],
       chapter: "status",
       act: true,
-      targetId: TUTORIAL_TARGETS.phasePanel,
+      targetId: TUTORIAL_TARGETS.statusPanel,
     };
   }
   if (c.phase.startsWith("agenda")) {
+    if (c.agendaStep === "REVEAL") {
+      return c.isSpeaker
+        ? {
+            title: "Agenda phase: reveal",
+            lines: ["Press Reveal agenda in the Council window; read both outcomes aloud."],
+            chapter: "agenda",
+            act: true,
+            targetId: TUTORIAL_TARGETS.agendaAction,
+          }
+        : {
+            title: "Agenda phase: the agenda",
+            lines: [
+              "The speaker reveals the top agenda; read its two outcomes.",
+              "Every player votes once, starting to the left of the speaker.",
+            ],
+            chapter: "agenda",
+            act: false,
+            targetId: TUTORIAL_TARGETS.agendaCard,
+          };
+    }
+    if (c.agendaStep === "VOTE") {
+      if (c.agendaVoter) {
+        return {
+          title: "Your vote",
+          lines: c.agendaPlanetVote
+            ? [
+                'Press "Choose a planet on the map" and click the planet there, then the planets that pay.',
+                "Press Cast N votes, or Abstain.",
+              ]
+            : [
+                "Choose an outcome, then the planets whose influence pays for your votes.",
+                "Press Cast N votes, or Abstain.",
+              ],
+          chapter: "agenda",
+          act: true,
+          targetId: c.agendaPlanetVote
+            ? TUTORIAL_TARGETS.agendaMapPick
+            : TUTORIAL_TARGETS.agendaCast,
+        };
+      }
+      return {
+        title: "Agenda phase: voting",
+        lines: [
+          c.agendaVoted
+            ? "Your vote is in; the seats show the votes each player holds."
+            : "Another player is voting; the seats show the votes each player holds.",
+          "You may still trade in the Council or play a reaction card.",
+        ],
+        chapter: "agenda",
+        act: false,
+        targetId: TUTORIAL_TARGETS.agendaSeats,
+      };
+    }
+    if (c.agendaStep === "TIEBREAK") {
+      return c.isSpeaker
+        ? {
+            title: "Break the tie",
+            lines: ["Click the winning outcome beside the agenda card. This is not a vote."],
+            chapter: "agenda",
+            act: true,
+            targetId: TUTORIAL_TARGETS.agendaOutcomes,
+          }
+        : {
+            title: "The speaker decides",
+            lines: ["A tie, or no votes at all: the speaker picks the outcome. Watch the card."],
+            chapter: "agenda",
+            act: false,
+            targetId: TUTORIAL_TARGETS.agendaOutcomes,
+          };
+    }
+    if (c.agendaStep === "COUNTED") {
+      return c.isSpeaker
+        ? {
+            title: "The votes are counted",
+            lines: [
+              "The outcome is on the card. Players may still play reaction cards.",
+              "Press Resolve the outcome once nobody reacts.",
+            ],
+            chapter: "agenda",
+            act: true,
+            targetId: TUTORIAL_TARGETS.agendaAction,
+          }
+        : {
+            title: "The votes are counted",
+            lines: [
+              "The speaker resolves the outcome once the reaction window closes.",
+              "You may still play a reaction card now.",
+            ],
+            chapter: "agenda",
+            act: false,
+            targetId: TUTORIAL_TARGETS.agendaOutcomes,
+          };
+    }
+    if (c.agendaStep === "RESOLVED") {
+      return c.isSpeaker
+        ? {
+            title: "The outcome is in effect",
+            lines: [
+              "Press Next agenda, or Ready planets and finish after the last one.",
+              "A law with For or Elect stays in play; the rest is discarded.",
+            ],
+            chapter: "agenda",
+            act: true,
+            targetId: TUTORIAL_TARGETS.agendaAction,
+          }
+        : {
+            title: "The outcome is in effect",
+            lines: [
+              "The speaker moves on when every choice is made.",
+              "Planets stay exhausted between the two agendas.",
+            ],
+            chapter: "agenda",
+            act: false,
+            targetId: TUTORIAL_TARGETS.agendaCard,
+          };
+    }
+    if (c.agendaStep === "COMPLETE") {
+      // The speaker's End agenda phase is answered above (`canAdvancePhase`); here only the others.
+      return {
+        title: "The agenda phase is over",
+        lines: ["The speaker ends the phase and a new round begins with the strategy phase."],
+        chapter: "agenda",
+        act: false,
+        targetId: TUTORIAL_TARGETS.agendaCard,
+      };
+    }
     return {
       title: "Agenda phase",
       lines: [
@@ -244,7 +443,7 @@ export function coachHint(c: CoachContext): CoachHint {
       ],
       chapter: "agenda",
       act: true,
-      targetId: TUTORIAL_TARGETS.phasePanel,
+      targetId: TUTORIAL_TARGETS.agendaCard,
     };
   }
   return {

@@ -29,6 +29,7 @@ import { FactionColorOverlay } from "./FactionColorOverlay";
 import { FactionControlBorderOverlay } from "./FactionControlBorderOverlay";
 import { SystemHexTarget } from "./SystemHexTarget";
 import { getTileById, systemDisplayName } from "@/entities/lookup/systems";
+import { getPlanetData } from "@/entities/lookup/planets";
 import { useHeroFx } from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
 import { isMobileDevice } from "@/utils/isTouchDevice";
 import { searchKey, searchTarget } from "@/domains/search/searchKeys";
@@ -38,6 +39,8 @@ import {
   useContextMenu,
 } from "@/shared/ui/ContextMenu/ContextMenu";
 import { useBoardEditor } from "@/api/useBoardEditor";
+import { useViewerSeat } from "@/hooks/useViewerSeat";
+import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import { hasOwnToken } from "../useCanActivateSystem";
 
 /** Zawis kursora nad kaflem, po którym pokazujemy dymek systemu (jak przy planecie). */
@@ -75,6 +78,15 @@ export const MapTile = React.memo<Props>(
   }) => {
     const gameData = useGameData();
     const mapReplay = useMapReplay();
+    /** The viewer's home system: a concrete example the screen tour can point at. */
+    const viewer = useViewerSeat();
+    const isOwnHome =
+      viewer != null &&
+      Object.keys(mapTile.planets).some(
+        (planetId) => getPlanetData(planetId)?.factionHomeworld === viewer.faction,
+      );
+    /** Mecatol Rex: the Custodians token there gives the whole table the agenda phase. */
+    const isMecatol = Object.keys(mapTile.planets).some((planetId) => planetId === "mr" || planetId === "mrte");
 
     const ringPosition = mapTile.position;
     const systemId = mapTile.systemId;
@@ -317,6 +329,8 @@ export const MapTile = React.memo<Props>(
             data-map-tile-visual="true"
             {...(!embedded &&
               searchTarget(searchKey("system", ringPosition), "map-tile"))}
+            {...(!embedded && isOwnHome ? tutorialTarget(TUTORIAL_TARGETS.ownSystem) : {})}
+            {...(!embedded && isMecatol ? tutorialTarget(TUTORIAL_TARGETS.mecatolRex) : {})}
           />
 
           {dossierEligible && <SystemHexTarget onOpen={handleDossierOpen} systemId={systemId} />}

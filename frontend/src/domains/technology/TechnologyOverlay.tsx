@@ -17,6 +17,7 @@ import {
 import { getTechData } from "@/entities/lookup/tech";
 import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
 import { Tooltip, buttonClass } from "@/ds";
+import { tutorialTarget } from "@/domains/tutorial/targets";
 import { TechCard } from "@/domains/cards/components/TechCard/TechCard";
 import { PlanetCard } from "@/domains/player/components/PlanetCard";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
@@ -360,6 +361,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
       className={styles.overlay}
       // Okno pełnoekranowe: dok ręki zwija się do paska, a okno rezerwuje pod nim miejsce.
       data-fullscreen-overlay=""
+      {...tutorialTarget("technology")}
       style={{ "--att-rgb": props.playerRgb } as CSSProperties}
       role="dialog"
       aria-label="Technology research"
@@ -441,7 +443,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
       ) : null}
 
       <div className={styles.grid}>
-        <section className={styles.panel} aria-label="Technology tree">
+        <section className={styles.panel} aria-label="Technology tree" {...tutorialTarget("technology-tree")}>
           <div className={styles.tree}>
             {COLUMNS.map((c) => (
               <div
@@ -956,7 +958,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
             <small>No technology selected</small>
           )}
         </div>
-        <div className={styles.dockActions}>
+        <div className={styles.dockActions} {...tutorialTarget("technology-research")}>
           {props.onBack ? (
             <button
               type="button"

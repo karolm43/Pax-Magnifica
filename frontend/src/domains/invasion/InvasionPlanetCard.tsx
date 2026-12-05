@@ -42,6 +42,7 @@ import {
 } from "./invasionStage";
 import type { InvasionPlanet, InvasionView } from "./useInvasion";
 import { buttonClass } from "@/ds";
+import { tutorialTarget } from "@/domains/tutorial/targets";
 import styles from "./InvasionOverlay.module.css";
 
 const OUTCOME_LABEL: Record<string, string> = {
@@ -775,6 +776,7 @@ export function InvasionPlanetCard({
               className={buttonClass("primary", "md")}
               disabled={actions.busy}
               onClick={() => actions.onFight(info.planet)}
+              {...tutorialTarget("invasion-fight")}
             >
               <IconSwords size={14} /> Fight for {data?.name ?? info.planet}
             </button>

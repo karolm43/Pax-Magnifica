@@ -71,6 +71,25 @@
   line-height: 1.55;
 }
 
+/* The training game: one sentence and the button, before the chapter's points. */
+.training {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--ds-h22);
+  border-left: 3px solid var(--ds-accent);
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.25);
+}
+
+.trainingText {
+  margin: 0;
+  line-height: 1.5;
+}
+
 .points {
   display: grid;
   gap: 8px;

@@ -23,6 +23,7 @@ import {
   type InvasionView,
 } from "./useInvasion";
 import { buttonClass } from "@/ds";
+import { tutorialTarget } from "@/domains/tutorial/targets";
 import styles from "./InvasionStepPanel.module.css";
 
 const OUTCOME: Record<string, string> = {
@@ -200,7 +201,7 @@ export function InvasionStepPanel() {
   // Po zdjęciu żetonu Custodians trzeba zlądować na Mecatol Rex (jedyna planeta systemu).
   const mustLand = custodians?.claimed === true && total === 0;
   return (
-    <div className={styles.box}>
+    <div className={styles.box} data-tour-landing={total}>
       {custodians && (custodians.onBoard || custodians.claimed) && (
         <CustodiansClaim
           view={custodians}
@@ -307,6 +308,7 @@ export function InvasionStepPanel() {
       <button
         type="button"
         className={buttonClass("primary", "lg")}
+        {...tutorialTarget("invasion-land")}
         disabled={busy || mustLand}
         title={mustLand ? "Land at least one ground force on Mecatol Rex." : undefined}
         onClick={() => void run(landing)}

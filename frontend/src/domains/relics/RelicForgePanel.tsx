@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useBoardEditor } from "@/api/useBoardEditor";
 import { useForgeOptions } from "@/api/useRelics";
+import { tutorialTarget } from "@/domains/tutorial/targets";
 import { fragmentSprite } from "./relicReveal";
 import { buttonClass } from "@/ds";
 import styles from "./RelicForgePanel.module.css";
@@ -23,7 +24,7 @@ export function RelicForgePanel({ playerId, enabled }: Props) {
   if (!options?.length) return null;
 
   return (
-    <ul className={styles.panel} aria-label="Relic fragments">
+    <ul className={styles.panel} aria-label="Relic fragments" {...tutorialTarget("forge-relic")}>
       {options.map((opt) => {
         const ready = opt.reason === null && opt.fragments.length > 0;
         const total = Math.min(opt.owned + opt.wildcards, opt.needed);

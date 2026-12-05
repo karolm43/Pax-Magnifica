@@ -446,7 +446,7 @@ export function SecondaryDecisionModal() {
           />
         )}
 
-        <Group justify="flex-end" gap="sm">
+        <Group justify="flex-end" gap="sm" {...tutorialTarget("secondary-answer")}>
           <Button
             variant="default"
             disabled={busy || isFree || passForbidden}

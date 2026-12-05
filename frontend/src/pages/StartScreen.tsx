@@ -22,6 +22,7 @@ import { useLobby, useLobbyActions } from "@/domains/network/useLobby";
 import { NETWORK_ME_KEY, useNetworkMe } from "@/domains/network/useNetworkMe";
 import { MenuMusic } from "@/shared/audio/MenuMusic";
 import { HowToPlayModal, useTutorialStore } from "@/domains/tutorial";
+import { useTrainingGameStore } from "@/domains/setup/trainingGameStore";
 import { ComponentsLibrary } from "@/domains/library/ComponentsLibrary";
 
 /**
@@ -283,6 +284,7 @@ export default function StartScreen() {
           <MainMenu
             isGuest={isGuest}
             onPlay={() => go("lobbies")}
+            onTraining={() => void useTrainingGameStore.getState().request()}
             onReturnToLobby={() => go("setup")}
             onContinue={() => void enterGame()}
             onLoad={() => setLoadOpen(true)}

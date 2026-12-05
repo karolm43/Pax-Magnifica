@@ -8,6 +8,7 @@ import { useGameData } from "@/state/useGameContext";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useUnitHand } from "../unitHandStore";
 import { summarizeSelection } from "./UnitStack/selectionCapacity";
+import { tutorialTarget } from "@/domains/tutorial/targets";
 import styles from "./MultiSelectHud.module.css";
 
 /** More cargo slots than this are shown as a number only. */
@@ -76,6 +77,7 @@ export function MultiSelectHud() {
       className={styles.hud}
       style={{ left: `${pos.x + 16}px`, top: `${pos.y + 16 + (hand?.reach ?? 0)}px` }}
       data-over={over || undefined}
+      {...tutorialTarget("cargo-strip")}
     >
       <div className={styles.row}>
         <span>

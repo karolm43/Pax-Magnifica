@@ -7,6 +7,7 @@ import { useGameData } from "@/state/useGameContext";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 import { summarizeSelection } from "@/domains/map/components/UnitStack/selectionCapacity";
+import { isPlanetAgenda } from "@/domains/agenda/AgendaMapPick";
 import { useUnitHand } from "@/domains/map/unitHandStore";
 import type { PlayerData } from "@/entities/data/types";
 import type { CoachContext } from "./coachHint";
@@ -75,6 +76,8 @@ export function useCoachContext(): CoachContext | null {
     winner: gameState.winnerId != null || gameState.phase === "finished",
     turnName: turn ? getPlayerFactionDisplayName(turn) : null,
     myTurn: turn != null && mine != null && turn.color === mine.color,
+    /** The player at the screen (`player_id`), for the parts of the tutorial that need it. */
+    myId: mine?.discordId ?? null,
     turnIsBot: turn?.controlType === "BOT",
     myCardPicked: myCards.length > 0,
     myCardPlayed: myCards.some((c) => c.exhausted),
@@ -82,11 +85,27 @@ export function useCoachContext(): CoachContext | null {
     tookAction: mine?.tookActionThisTurn === true,
     activeSystem: gameState.activeSystem ?? null,
     tacticalStep: gameState.tacticalStep ?? null,
-    inCombat: gameState.activeCombat != null,
+    // A battle between others is something to watch, not something to do.
+    inCombat:
+      gameState.activeCombat != null &&
+      (mine == null || (gameState.activeCombat.participantColors ?? []).includes(mine.color)),
     windowOpen: window != null && !window.isComplete,
     myDecision: window != null && mine != null && window.currentResponderId === mine.discordId,
     isSpeaker: mine != null && gameState.speaker === mine.color,
     canAdvancePhase: gameState.canAdvancePhase === true,
     cargoShipHeld,
+    statusStep: gameState.status?.step ?? null,
+    agendaStep: gameState.agendaPhase?.step ?? null,
+    agendaVoter:
+      mine != null && gameState.agendaPhase?.currentVoter === mine.discordId,
+    agendaVoted:
+      mine != null &&
+      (gameState.agendaPhase?.votes[mine.discordId] != null ||
+        gameState.agendaPhase?.abstained.includes(mine.discordId) === true ||
+        gameState.agendaPhase?.blocked.includes(mine.discordId) === true),
+    agendaPlanetVote:
+      gameState.agendaPhase != null &&
+      (gameState.agendaPhase.step === "VOTE" || gameState.agendaPhase.step === "TIEBREAK") &&
+      isPlanetAgenda(gameState.agendaPhase.kind),
   };
 }

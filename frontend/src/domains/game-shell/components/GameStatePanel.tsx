@@ -1283,6 +1283,7 @@ function PhaseControls({
                 </Button>
                 <Button
                   disabled={busy}
+                  {...tutorialTarget(TUTORIAL_TARGETS.passConfirm)}
                   onClick={() =>
                     void run(() =>
                       passTurn().finally(() => setConfirmingPass(false)),

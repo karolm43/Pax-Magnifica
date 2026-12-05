@@ -7,6 +7,7 @@ export const BASE_COACH_CONTEXT: CoachContext = {
   winner: false,
   turnName: "The Federation of Sol",
   myTurn: true,
+  myId: "p1",
   turnIsBot: false,
   myCardPicked: true,
   myCardPlayed: false,
@@ -20,4 +21,9 @@ export const BASE_COACH_CONTEXT: CoachContext = {
   isSpeaker: false,
   canAdvancePhase: false,
   cargoShipHeld: false,
+  statusStep: null,
+  agendaStep: null,
+  agendaVoter: false,
+  agendaVoted: false,
+  agendaPlanetVote: false,
 };

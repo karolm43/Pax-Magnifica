@@ -1,0 +1,28 @@
+/* The training-game question: one sentence, the server error if there is one, two buttons. */
+.body {
+  display: grid;
+  gap: 14px;
+  padding: 4px 2px 2px;
+}
+
+.text {
+  margin: 0;
+  color: var(--ds-ink-hi);
+  line-height: 1.55;
+}
+
+.error {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ds-h22);
+  border-left: 3px solid var(--ds-danger, #d94a4a);
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.25);
+  color: var(--ds-ink-hi);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

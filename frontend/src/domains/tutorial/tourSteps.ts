@@ -24,12 +24,14 @@ export type TourStep = {
   target: TutorialTargetId | TutorialTargetId[];
   title: string;
   body: string;
+  /** Ringed as well, when it is on screen. */
+  also?: TutorialTargetId[];
+  /** Makes sense on the player's own turn: until then the tour offers other chapters. */
+  needsTurn?: boolean;
   /** Default: the board. The tour goes there by itself. */
   place?: TourPlace;
   /** "Try it": ticked off when the player does it. Next works without it. */
   task?: { id: TourTaskId; label: string };
-  /** Where the callout stays out of the way of what the task opens (default: beside the region). */
-  calloutAt?: "top" | "corner";
 };
 
 export type TourChapterId =
@@ -40,7 +42,9 @@ export type TourChapterId =
   | "cards"
   | "tabs"
   | "story"
-  | "table";
+  | "table"
+  | "status"
+  | "agenda";
 
 export type TourChapter = {
   id: TourChapterId;
@@ -74,7 +78,7 @@ export const TOUR_CHAPTERS: TourChapter[] = [
       },
       {
         id: "systems",
-        target: T.map,
+        target: [T.ownSystem, T.map],
         title: "Systems and planets",
         body: "Rest the pointer on a system, planet, unit or token to see its card. Right-click a system to open a window with all its details.",
         task: { id: "dossier", label: "Right-click a system" },
@@ -116,13 +120,14 @@ export const TOUR_CHAPTERS: TourChapter[] = [
       {
         id: "folded",
         target: T.turnControls,
+        also: [T.phasePanel],
         place: "areas",
         title: "Panels step aside",
         body: "While you look at the areas, the floating panels fold to small tabs at the edge of the screen. Click a tab to open its panel.",
       },
       {
         id: "back",
-        target: T.seatBar,
+        target: [T.backToMap, T.seatBar],
         place: "areas",
         title: "Back to the map",
         body: "Press B or Home, or click Back to map. You return to the spot on the board that you left.",
@@ -134,7 +139,6 @@ export const TOUR_CHAPTERS: TourChapter[] = [
         title: "Search the board",
         body: "Type the name of a planet, unit, technology or card. Enter jumps to the first match and then to the next one; Shift + Enter goes back.",
         task: { id: "search", label: "Press /" },
-        calloutAt: "corner",
       },
     ],
   },
@@ -157,25 +161,30 @@ export const TOUR_CHAPTERS: TourChapter[] = [
       },
       {
         id: "activate",
-        target: [T.tacticPool, T.commandPools, T.turnControls],
+        target: [T.tacticPool, T.commandPools, T.activateSystem],
+        also: [T.activateSystem],
+        needsTurn: true,
         title: "Activate a system",
         body: "On your turn in the action phase, drag a token from your tactic pool onto a system to activate it. You can also drag the T in the top bar, or press Activate system and click the system.",
       },
       {
         id: "ships",
-        target: T.map,
+        target: [T.ownSystem, T.map],
+        needsTurn: true,
         title: "Move your ships",
         body: "Then drag ships onto the active system, or click a glowing system and choose units from it. Ctrl + click selects units from several stacks.",
       },
       {
         id: "cargo",
-        target: T.map,
+        target: [T.ownSystem, T.map],
+        needsTurn: true,
         title: "Take cargo along",
         body: "While you drag ships, right-click fighters or ground forces in the same system to take one along. Shift + right-click, or Ctrl while you move over them, takes as many as fit. The strip at the pointer shows the free cargo space.",
       },
       {
         id: "plan",
-        target: [T.tacticalAction, T.turnControls],
+        target: [T.tacticalNext, T.ownSystem, T.map],
+        needsTurn: true,
         title: "The flight plan",
         body: "A dropped ship does not move at once: the tactical window collects the moves in a flight plan. Press Fly to send them all. The window then leads you through combat, invasion and production.",
       },
@@ -206,19 +215,21 @@ export const TOUR_CHAPTERS: TourChapter[] = [
       },
       {
         id: "strategy",
-        target: [T.strategyCards, T.ownStrategyCard],
+        target: [T.strategyCardChoice, T.ownStrategyCard],
         title: "Your Strategy Card",
         body: "In the strategy phase, pick a card from the table. Its number decides when you act: lower numbers go first. In the action phase it lies next to the turn panel; point at it and press Play.",
       },
       {
         id: "turn",
         target: T.turnControls,
+        needsTurn: true,
         title: "The turn panel",
         body: "In the action phase you take one action each turn: activate a system, play your Strategy Card, play an action card or use Component. Then press End turn. You can pass once your Strategy Card is played.",
       },
       {
         id: "deals",
-        target: T.turnControls,
+        target: [T.transaction, T.turnControls],
+        also: [T.reactions],
         title: "Deals and reactions",
         body: "Transaction opens the trading table and does not use up your action. Reactions decides when the game should pass for you outside your turn.",
       },
@@ -237,7 +248,7 @@ export const TOUR_CHAPTERS: TourChapter[] = [
     steps: [
       {
         id: "hand",
-        target: T.hand,
+        target: [T.handTabs, T.hand],
         title: "Your hand",
         body: "Action cards, objectives, promissory notes, relics and technologies each have a tab here. The arrow on the right folds the hand.",
       },
@@ -245,25 +256,24 @@ export const TOUR_CHAPTERS: TourChapter[] = [
         id: "read",
         target: T.hand,
         title: "Read a card",
-        body: "Click a card to read it. If it cannot be played now, the card tells you why.",
+        body: "Open a tab with cards, then click one to read it. If it cannot be played now, the card tells you why.",
         task: { id: "card", label: "Open a card from any tab" },
-        calloutAt: "top",
       },
       {
         id: "play",
-        target: T.hand,
+        target: [T.playableCard, T.hand],
         title: "Play a card",
         body: "Drag the card onto the play zone that appears above the hand. Only cards that can be played now can be picked up. When one of your reaction cards fits, the game asks you.",
       },
       {
         id: "secrets",
-        target: T.hand,
+        target: [T.handObjectives, T.hand],
         title: "Secret objectives",
         body: "Your secret objectives lie in the Objectives tab, next to the public ones. Most are scored in the status phase. If you meet one earlier that can be scored at once, a message above the hand offers it.",
       },
       {
         id: "notes",
-        target: T.hand,
+        target: [T.handNotes, T.hand],
         title: "Promissory notes",
         body: "Give your own notes to other players in a transaction. A note works for the player who received it, never for its owner.",
       },
@@ -331,7 +341,7 @@ export const TOUR_CHAPTERS: TourChapter[] = [
     steps: [
       {
         id: "lore-cards",
-        target: T.map,
+        target: [T.ownSystem, T.map],
         title: "Stories on the cards",
         body: "Many cards end with a short story in italics. Planets, systems and units have them too: rest the pointer on one to read it.",
       },
@@ -395,7 +405,7 @@ export const TOUR_CHAPTERS: TourChapter[] = [
       },
       {
         id: "clean",
-        target: T.map,
+        target: [T.mainTabs, T.map],
         title: "Clean view",
         body: "H hides the interface, so that only the board is left. Press H again or Esc to bring it back. It also comes back when the game needs your decision.",
         task: { id: "clean", label: "Press H" },
@@ -414,6 +424,74 @@ export const TOUR_CHAPTERS: TourChapter[] = [
       },
     ],
   },
+  {
+    id: "status",
+    title: "Status phase",
+    summary: "Score objectives, take new command tokens, ready everything.",
+    steps: [
+      {
+        id: "panel",
+        target: [T.statusPanel, T.phasePanel],
+        title: "The end of the round",
+        body: "When everyone has passed, the round ends in the status phase. The window on the left runs its eight steps and shows what is left for you.",
+      },
+      {
+        id: "score",
+        target: [T.statusObjectives, T.objectives],
+        title: "Score objectives",
+        body: "Score at most one public and one secret objective you meet. The window lists what you can score now; press Done scoring when you are ready, or Score nothing.",
+      },
+      {
+        id: "tokens",
+        target: [T.statusTokens, T.commandPools],
+        title: "New command tokens",
+        body: "Every player gains two command tokens and splits all of them between the tactic, fleet and strategy pools. Steppers change the split; Confirm ends your placement.",
+      },
+      {
+        id: "next",
+        target: [T.nextPhase, T.phasePanel],
+        title: "The speaker moves on",
+        body: "Cards ready, units are repaired and the speaker returns the Strategy Cards. A new round starts, or the agenda phase once the Custodians token is gone.",
+      },
+    ],
+  },
+  {
+    id: "agenda",
+    title: "Agenda phase",
+    summary: "The Council, the vote, the count and the laws.",
+    steps: [
+      {
+        id: "when",
+        target: [T.mecatolRex, T.map],
+        title: "When the Council opens",
+        body: "The agenda phase joins the round once the Custodians token has left Mecatol Rex, here in the middle of the board. The Council window then opens by itself after the status phase.",
+      },
+      {
+        id: "laws",
+        target: [T.objectives, T.generalTab],
+        title: "The laws in play",
+        body: "Laws stay in play and change the rules for everyone. They are listed with the objectives (press G) and on the General tab.",
+      },
+      {
+        id: "card",
+        target: [T.agendaCard, T.agendaWindow, T.phasePanel],
+        title: "The agenda",
+        body: "The speaker reveals the top card of the agenda deck; each outcome stands on one side of it. Everyone reads them before the vote.",
+      },
+      {
+        id: "vote",
+        target: [T.agendaSeats, T.agendaCast, T.phasePanel],
+        title: "The vote",
+        body: "Exhaust planets to cast votes equal to their influence; all your votes go to one outcome. The speaker votes last and decides a tie or a vote nobody cast.",
+      },
+      {
+        id: "outcome",
+        target: [T.agendaOutcomes, T.agendaCard, T.agendaWindow],
+        title: "The result",
+        body: "The outcome with the most votes resolves after a reaction window, and the speaker moves the table on. A law with For or Elect stays in play; everything else is discarded.",
+      },
+    ],
+  },
 ];
 
 export function tourChapter(id: TourChapterId): TourChapter {
@@ -428,7 +506,7 @@ export function nextTourChapter(id: TourChapterId): TourChapter | null {
 export const placeOf = (step: TourStep): TourPlace => step.place ?? "board";
 
 export function targetsOf(step: TourStep): TutorialTargetId[] {
-  return Array.isArray(step.target) ? step.target : [step.target];
+  return [...(Array.isArray(step.target) ? step.target : [step.target])];
 }
 
 /** The first visible element among the step's targets (fallbacks in order), or null. */
@@ -459,4 +537,18 @@ export function nextAvailableStep(
     if (available(steps[i])) return i;
   }
   return null;
+}
+
+/** Chapters that only look around: they can be played while another player has the turn. */
+export const needsTurn = (chapter: TourChapter) => chapter.steps.some((step) => step.needsTurn);
+
+/** What to play while a chapter waits for the player's turn; null = all of it was played. */
+export function meanwhileChapter(
+  chapters: TourChapter[],
+  waiting: TourChapterId,
+  done: readonly TourChapterId[],
+): TourChapter | null {
+  return (
+    chapters.find((c) => c.id !== waiting && !done.includes(c.id) && !needsTurn(c)) ?? null
+  );
 }

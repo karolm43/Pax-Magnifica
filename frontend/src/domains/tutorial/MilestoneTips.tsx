@@ -1,70 +1,140 @@
-import { useEffect, useRef } from "react";
-import { IconBulb, IconPointer } from "@tabler/icons-react";
+import { useEffect, useRef, useState } from "react";
+import { IconCircleCheck } from "@tabler/icons-react";
 import { Button } from "@/ds";
-import { MILESTONE_TIPS, milestoneActive, pendingMilestone } from "./milestones";
-import { useCoachContext } from "./useCoachContext";
-import { useTutorialStore, type MilestoneId } from "./tutorialStore";
-import styles from "./MilestoneTips.module.css";
+import { Callout, Ticks } from "./Callout";
+import { pendingGuide } from "./guides/engine";
+import { resolveGuideTargets } from "./guides/resolve";
+import type { GuideTarget } from "./guides/types";
+import { useGuideWorld } from "./guides/useGuideWorld";
+import { useLiveGuide } from "./guides/useLiveGuide";
+import { TutorialSpotlight } from "./TutorialSpotlight";
+import { useTutorialStore } from "./tutorialStore";
+import styles from "./Callout.module.css";
+
+/** How often the targets are looked up: windows mount late, the board changes. */
+const LOOKUP_MS = 200;
+/** How long the last word stays after the last tick. */
+const FINISHED_MS = 2200;
+
+const NO_ELEMENTS: HTMLElement[] = [];
+
+/** The elements of the step's targets, followed while the screen changes. */
+function useElements(targets: GuideTarget[] | null): HTMLElement[] {
+  const [elements, setElements] = useState<HTMLElement[]>(NO_ELEMENTS);
+  const latest = useRef(targets);
+  latest.current = targets;
+  const key = targets?.map((target) => `${target.kind}:${target.id}`).join() ?? null;
+  useEffect(() => {
+    const look = () =>
+      setElements((prev) => {
+        const next = latest.current ? resolveGuideTargets(latest.current) : NO_ELEMENTS;
+        return prev.length === next.length && prev.every((el, i) => el === next[i]) ? prev : next;
+      });
+    look();
+    if (key === null) return;
+    const timer = window.setInterval(look, LOOKUP_MS);
+    return () => window.clearInterval(timer);
+  }, [key]);
+  return elements;
+}
+
+/** The title of a guide the player has just finished (not closed), for a moment. */
+function useFinished(current: { id: string; title: string } | null, closed: { current: string | null }) {
+  const seenTips = useTutorialStore((s) => s.seenTips);
+  const [finished, setFinished] = useState<string | null>(null);
+  const last = useRef(current);
+  const id = current?.id ?? null;
+  // It leaves the screen first and is written down as seen right after.
+  useEffect(() => {
+    if (current) last.current = current;
+    else if (last.current && seenTips.includes(last.current.id)) {
+      if (closed.current !== last.current.id) setFinished(last.current.title);
+      closed.current = null;
+      last.current = null;
+    }
+  }, [id, seenTips, closed]);
+  useEffect(() => {
+    if (finished === null) return;
+    const timer = window.setTimeout(() => setFinished(null), FINISHED_MS);
+    return () => window.clearTimeout(timer);
+  }, [finished]);
+  return id === null ? finished : null;
+}
 
 /**
- * First-time milestone tips (Layer 3): a small just-in-time card the first time a moment comes
- * up (first Strategy Card pick, tactical action, secondary, battle, production). Each tip is
- * shown once: "Got it" dismisses it, and so does acting on it - once its moment is over (card
- * picked, combat ended, window closed...) it is marked seen. Never shown with tips disabled
- * ("Skip all") or while the Guided UI Tour runs or is being offered.
+ * Live guide (Layer 3): one guide per moment, a short list that ticks itself off when the player
+ * does it. What the current step talks about stays ringed for as long as the step lasts. Never
+ * shown with tips disabled (except on "Show me") or while the screen tour runs or is offered.
  */
 export function MilestoneTips() {
-  const context = useCoachContext();
-  const tipsDisabled = useTutorialStore((s) => s.tipsDisabled);
-  const seenTips = useTutorialStore((s) => s.seenTips);
-  const touring = useTutorialStore((s) => s.tour != null || s.tourOffered);
+  const world = useGuideWorld();
+  const touring = useTutorialStore((s) => s.tourShown);
   const markTipSeen = useTutorialStore((s) => s.markTipSeen);
-  const pulse = useTutorialStore((s) => s.pulse);
+  const clearAsked = useTutorialStore((s) => s.clearAsked);
+  const setMoment = useTutorialStore((s) => s.setMoment);
+  const asked = useTutorialStore((s) => s.asked);
 
-  const suppressed = tipsDisabled || touring || context == null;
-  const current = suppressed ? null : pendingMilestone(context, seenTips);
+  // "Show me" in "What now?" opens the guide of this moment, seen or not.
+  const moment = pendingGuide(world, [])?.id ?? null;
+  useEffect(() => setMoment(moment), [moment, setMoment]);
+  useEffect(() => () => setMoment(null), [setMoment]);
 
-  // The tip shown on the previous render: when its moment is over, the player acted on it.
-  const shown = useRef<MilestoneId | null>(null);
-  useEffect(() => {
-    const previous = shown.current;
-    if (previous && previous !== current && context && !milestoneActive(previous, context)) {
-      markTipSeen(previous);
-    }
-    shown.current = current;
-  });
+  const live = useLiveGuide(world, !touring);
+  const elements = useElements(live ? live.step.targets(world) : null);
+  const closed = useRef<string | null>(null);
+  const finished = useFinished(live?.guide ?? null, closed);
 
-  if (!current) return null;
-  const tip = MILESTONE_TIPS[current];
-  const titleId = `milestone-tip-${tip.id}`;
+  if (!live) {
+    if (finished === null || touring) return null;
+    return (
+      <TutorialSpotlight target={null} variant="task" step="finished" role="status" label="Done">
+        <span className={styles.finished}>
+          <IconCircleCheck size={18} aria-hidden="true" /> {finished}: done
+        </span>
+      </TutorialSpotlight>
+    );
+  }
 
+  const { guide, step, shown } = live;
+  const close = () => {
+    closed.current = guide.id;
+    markTipSeen(guide.id);
+    clearAsked();
+  };
   return (
-    <aside className={styles.tip} role="dialog" aria-modal="false" aria-labelledby={titleId}>
-      <span className={styles.kicker}>
-        <IconBulb size={14} aria-hidden="true" /> First time
-      </span>
-      <b id={titleId} className={styles.title}>
-        {tip.title}
-      </b>
-      <ul className={styles.lines}>
-        {tip.lines.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
-      <div className={styles.actions}>
-        <Button size="xs" onClick={() => markTipSeen(tip.id)}>
-          Got it
-        </Button>
-        <Button
-          variant="default"
-          size="xs"
-          leftSection={<IconPointer size={14} aria-hidden="true" />}
-          title="Highlight where to look on screen"
-          onClick={() => pulse(tip.targetId)}
+    <TutorialSpotlight
+      target={elements}
+      variant="task"
+      step={`${guide.id}:${live.index}:${asked?.at ?? 0}`}
+      label={guide.title}
+      hideCovered
+    >
+      {(state) => (
+        <Callout
+          kicker="Guide"
+          position={shown.findIndex((s) => s.current) + 1}
+          total={shown.length}
+          title={guide.title}
+          foldedText={step.short ?? step.text}
+          state={state}
+          closeLabel="Close guide"
+          onClose={close}
+          actions={
+            <Button variant="default" size="xs" onClick={close}>
+              Got it
+            </Button>
+          }
         >
-          Show me
-        </Button>
-      </div>
-    </aside>
+          <Ticks
+            items={shown.map((s) => ({
+              key: s.index,
+              text: s.step.text,
+              done: s.done,
+              current: s.current,
+            }))}
+          />
+        </Callout>
+      )}
+    </TutorialSpotlight>
   );
 }

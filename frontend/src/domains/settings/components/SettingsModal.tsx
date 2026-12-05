@@ -5,6 +5,7 @@ import { toggleVariant, variantModules } from "@/entities/data/officialSources";
 import { AppModal } from "@/shared/ui/AppModal";
 import type { ControlTokenDisplayMode } from "@/entities/game/controlTokenDisplay";
 import { CurrentGameClockControls } from "@/domains/clock/CurrentGameClockControls";
+import { useTutorialStore } from "@/domains/tutorial/tutorialStore";
 import {
   CurrentGameQuickJitter,
   CurrentGameQuickWindows,
@@ -145,6 +146,8 @@ function SwitchRow({
 export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
   const settings = useSettingsStore((state) => state.settings);
   const handlers = useSettingsStore((state) => state.handlers);
+  const tipsDisabled = useTutorialStore((state) => state.tipsDisabled);
+  const setTipsEnabled = useTutorialStore((state) => state.setTipsEnabled);
 
   return (
     <AppModal opened={opened} onClose={onClose} title="Settings" size={660} centered>
@@ -421,6 +424,15 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
                 onToggle={(checked) => handlers.updateSettings({ [key]: checked })}
               />
             ))}
+          </SettingGroup>
+
+          <SettingGroup label="Tutorial">
+            <SwitchRow
+              label="Tutorial tips"
+              description="The first-visit screen tour and the live 'First time' guides. Off is the same as Skip all; switch it back on here. Only this browser is affected."
+              checked={!tipsDisabled}
+              onToggle={setTipsEnabled}
+            />
           </SettingGroup>
         </Tabs.Panel>
 

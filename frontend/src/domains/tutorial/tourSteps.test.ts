@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { MILESTONE_TIPS } from "./milestones";
-import { TUTORIAL_TARGETS, type TutorialTargetId } from "./targets";
+import { GUIDES } from "./guides";
+import { GUIDE_EXAMPLES } from "./guides/examples";
+import { TARGET_SELECTORS, TUTORIAL_TARGETS, type TutorialTargetId } from "./targets";
 import {
   TOUR_CHAPTERS,
   nextAvailableStep,
@@ -11,7 +12,6 @@ import {
   type TourStep,
 } from "./tourSteps";
 import { TOUR_TASKS } from "./tourTasks";
-import { placeCallout, ringBox } from "./TutorialSpotlight";
 
 const el = (name: string) => ({ name }) as unknown as HTMLElement;
 
@@ -40,6 +40,8 @@ describe("tour chapters", () => {
       "tabs",
       "story",
       "table",
+      "status",
+      "agenda",
     ]);
     for (const chapter of TOUR_CHAPTERS) {
       expect(chapter.steps.length).toBeGreaterThanOrEqual(4);
@@ -55,12 +57,27 @@ describe("tour chapters", () => {
 
   it("follow each other to the last one", () => {
     expect(nextTourChapter("board")?.id).toBe("around");
-    expect(nextTourChapter("table")).toBeNull();
+    expect(nextTourChapter("table")?.id).toBe("status");
+    expect(nextTourChapter("agenda")).toBeNull();
   });
 
   it("every task is watched and offered by a step", () => {
     const offered = new Set(allSteps.flatMap((s) => (s.task ? [s.task.id] : [])));
     expect([...offered].sort()).toEqual(Object.keys(TOUR_TASKS).sort());
+  });
+
+  it("every Try it step points at something concrete, not only at the whole board", () => {
+    for (const step of allSteps) {
+      if (!step.task) continue;
+      expect(targetsOf(step)[0], step.title).not.toBe(TUTORIAL_TARGETS.map);
+    }
+  });
+
+  it("board steps about a system point at the viewer's home system first", () => {
+    const systems = TOUR_CHAPTERS.find((c) => c.id === "board")!.steps.find((s) => s.id === "systems")!;
+    expect(targetsOf(systems)[0]).toBe(TUTORIAL_TARGETS.ownSystem);
+    const stories = TOUR_CHAPTERS.find((c) => c.id === "story")!.steps.find((s) => s.id === "lore-cards")!;
+    expect(targetsOf(stories)[0]).toBe(TUTORIAL_TARGETS.ownSystem);
   });
 
   it("every target used by a step or a tip is set on a component", () => {
@@ -74,10 +91,16 @@ describe("tour chapters", () => {
     const keyOf = Object.fromEntries(Object.entries(TUTORIAL_TARGETS).map(([key, id]) => [id, key]));
     const used = new Set([
       ...allSteps.flatMap(targetsOf),
-      ...Object.values(MILESTONE_TIPS).map((tip) => tip.targetId),
+      ...GUIDES.flatMap((guide) =>
+        (GUIDE_EXAMPLES[guide.id] ?? []).flatMap((world) =>
+          guide.steps.flatMap((step) =>
+            step.targets(world).flatMap((target) => (target.kind === "region" ? [target.id] : [])),
+          ),
+        ),
+      ),
     ]);
     const unset = [...used].filter(
-      (id) => !sources.includes(`TUTORIAL_TARGETS.${keyOf[id]}`) && !sources.includes(`"${id}"`),
+      (id) => !(id in TARGET_SELECTORS) && !sources.includes(`TUTORIAL_TARGETS.${keyOf[id]}`) && !sources.includes(`"${id}"`),
     );
     expect(unset).toEqual([]);
   });
@@ -100,41 +123,5 @@ describe("tour steps", () => {
     expect(nextAvailableStep(steps, 3, 1, available)).toBe(4);
     expect(nextAvailableStep(steps, 4, 1, available)).toBeNull();
     expect(nextAvailableStep(steps, 0, -1, available)).toBeNull();
-  });
-});
-
-describe("spotlight geometry", () => {
-  const viewport = { width: 1000, height: 800 };
-
-  it("pads the ring and clips it to the viewport; off-screen = null", () => {
-    expect(ringBox({ top: 100, left: 100, width: 50, height: 50 }, viewport)).toEqual({
-      top: 94,
-      left: 94,
-      width: 62,
-      height: 62,
-    });
-    expect(ringBox({ top: 700, left: -100, width: 2000, height: 400 }, viewport)).toEqual({
-      top: 694,
-      left: 0,
-      width: 1000,
-      height: 106,
-    });
-    expect(ringBox({ top: 900, left: 0, width: 100, height: 100 }, viewport)).toBeNull();
-  });
-
-  it("places the callout below, above, beside, or inside a full-screen target", () => {
-    const size = { width: 300, height: 150 };
-    expect(placeCallout({ top: 50, left: 100, width: 100, height: 40 }, size, viewport).side).toBe("below");
-    expect(placeCallout({ top: 650, left: 100, width: 100, height: 100 }, size, viewport).side).toBe("above");
-    expect(placeCallout({ top: 0, left: 0, width: 200, height: 800 }, size, viewport).side).toBe("right");
-    expect(placeCallout({ top: 0, left: 600, width: 400, height: 800 }, size, viewport).side).toBe("left");
-    const inside = placeCallout({ top: 0, left: 0, width: 1000, height: 800 }, size, viewport);
-    expect(inside.side).toBe("inside");
-    expect(inside.top + size.height).toBeLessThanOrEqual(800);
-  });
-
-  it("clamps the callout horizontally to the viewport", () => {
-    const p = placeCallout({ top: 10, left: 950, width: 40, height: 20 }, { width: 300, height: 100 }, viewport);
-    expect(p.left + 300).toBeLessThanOrEqual(1000 - 12);
   });
 });

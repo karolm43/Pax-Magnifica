@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { FullscreenWindow, buttonClass } from "@/ds";
+import { tutorialTarget } from "@/domains/tutorial/targets";
 import { useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { IconArrowRight, IconCheck, IconCompass } from "@tabler/icons-react";
@@ -141,7 +142,11 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
         </header>
 
         {nextUp > 0 && (
-          <section className={styles.queue} aria-label="Exploration order">
+          <section
+            className={styles.queue}
+            aria-label="Exploration order"
+            {...(current ? {} : tutorialTarget("exploration-draw"))}
+          >
             <h4>
               {current
                 ? "Next in line"
@@ -202,7 +207,11 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
         )}
 
         {current && (current.candidates?.length ?? 0) > 0 && (
-          <section className={styles.candidates} aria-label="Distant Suns">
+          <section
+            className={styles.candidates}
+            aria-label="Distant Suns"
+            {...tutorialTarget("exploration-choice")}
+          >
             <h4>Distant Suns: choose 1 card to resolve, discard the rest</h4>
             {current.candidates?.map((card) => (
               <div key={card.cardId} className={styles.optionRow}>
@@ -223,7 +232,7 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
         {current && !(current.candidates?.length ?? 0) && (
           <section className={styles.stage}>
             <CardFace card={current.card} planet={current.planet} />
-            <div className={styles.options}>
+            <div className={styles.options} {...tutorialTarget("exploration-choice")}>
               <h4>How do you resolve it?</h4>
               {pending ? (
                 <>

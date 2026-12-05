@@ -1,4 +1,4 @@
-/* Screen tour: callout content (inside TutorialSpotlight's card) and the first-visit offer. */
+/* Screen tour: the first-visit offer and the bar it folds to while the game needs the player. */
 
 /* The Strategy Card table steps aside while the tour shows what lies under it. */
 :global(html[data-tour-board] [data-tutorial-id="strategy-cards"]),
@@ -7,75 +7,8 @@
   pointer-events: none !important;
 }
 
-.head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: -4px -6px 2px 0;
-}
-
-.chapter {
-  flex: 1;
-  color: rgb(var(--tut-accent-rgb));
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.counter {
-  font-family: var(--ds-font-data);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  color: var(--ds-ink-lo);
-}
-
-.title {
-  margin: 0 0 6px;
-  font-family: var(--ds-font-text);
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ds-ink-hi);
-}
-
-.body {
-  margin: 0 0 12px;
-}
-
-/* What the player can try, ticked off when done. */
-.task {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 12px;
-  padding: 7px 10px;
-  border: 1px solid var(--ds-h22);
-  border-radius: var(--ds-radius-md, 4px);
-  color: var(--ds-ink-hi);
-}
-
-.task svg {
-  flex: none;
-  color: var(--ds-ink-lo);
-}
-
-.task[data-done] {
-  border-color: rgb(var(--ds-sig-bio) / 0.5);
-}
-
-.task[data-done] svg {
-  color: rgb(var(--ds-sig-bio));
-}
-
-.actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.spacer {
-  flex: 1;
-}
-
-.offer {
+.offer,
+.paused {
   --tut-accent-rgb: var(--player-accent-rgb, var(--ds-accent-rgb));
   position: fixed;
   left: 50%;
@@ -89,13 +22,19 @@
   max-width: calc(100vw - 24px);
   padding: 10px 12px 10px 14px;
   border-radius: var(--ds-radius-md, 4px);
-  border: 1px solid rgb(var(--tut-accent-rgb) / 0.45);
-  border-left: 3px solid rgb(var(--tut-accent-rgb) / 0.9);
+  border: 1px solid var(--ds-h28);
   background: var(--ds-ground, #151517);
   box-shadow: var(--ds-shadow-lg);
   color: var(--ds-ink);
   font-family: var(--ds-font-text);
   font-size: 13px;
+}
+
+/* Small and out of the way: the game has the screen. */
+.paused {
+  flex-wrap: nowrap;
+  padding: 6px 8px 6px 12px;
+  font-size: 12px;
 }
 
 .offerIcon {

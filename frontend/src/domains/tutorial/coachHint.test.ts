@@ -8,6 +8,7 @@ const base: CoachContext = {
   winner: false,
   turnName: "The Federation of Sol",
   myTurn: true,
+  myId: "p1",
   turnIsBot: false,
   myCardPicked: true,
   myCardPlayed: false,
@@ -21,6 +22,11 @@ const base: CoachContext = {
   isSpeaker: false,
   canAdvancePhase: false,
   cargoShipHeld: false,
+  statusStep: null,
+  agendaStep: null,
+  agendaVoter: false,
+  agendaVoted: false,
+  agendaPlanetVote: false,
 };
 
 const hint = (patch: Partial<CoachContext>) => coachHint({ ...base, ...patch });
@@ -75,6 +81,90 @@ describe("coachHint", () => {
     expect(hint({ winner: true }).title).toBe("The game is over");
   });
 
+  it("status phase: one hint per step and per role, naming the next click", () => {
+    const scoring = hint({ phase: "status.scoring", statusStep: "SCORE_OBJECTIVES", myTurn: true });
+    expect(scoring.title).toContain("score");
+    expect(scoring.lines.join(" ")).toContain("Done scoring");
+    expect(scoring.lines.join(" ")).toContain("Score nothing");
+    expect(scoring.targetId).toBe("status-objectives");
+    expect(scoring.act).toBe(true);
+
+    const waiting = hint({
+      phase: "status.scoring",
+      statusStep: "SCORE_OBJECTIVES",
+      myTurn: false,
+      turnName: "The Barony of Letnev",
+    });
+    expect(waiting.lines.join(" ")).toContain("The Barony of Letnev");
+    expect(waiting.act).toBe(false);
+    expect(waiting.targetId).toBe("status-panel");
+
+    const tokens = hint({ phase: "status.scoring", statusStep: "REDISTRIBUTE" });
+    expect(tokens.lines.join(" ")).toContain("Confirm");
+    expect(tokens.targetId).toBe("status-tokens");
+
+    // The speaker is answered by the "can advance" hint above; the others read that they wait.
+    const speaker = hint({
+      phase: "status.scoring",
+      statusStep: "COMPLETE",
+      isSpeaker: true,
+      canAdvancePhase: true,
+      myTurn: false,
+    });
+    expect(speaker.title).toBe("Next phase");
+    expect(speaker.targetId).toBe("next-phase");
+    const watcher = hint({ phase: "status.scoring", statusStep: "COMPLETE", isSpeaker: false });
+    expect(watcher.act).toBe(false);
+  });
+
+  it("agenda phase: speaker, voter and waiting get their own hint", () => {
+    const reveal = hint({ phase: "agenda.voting", agendaStep: "REVEAL", isSpeaker: true, myTurn: true });
+    expect(reveal.title).toContain("reveal");
+    expect(reveal.targetId).toBe("agenda-action");
+    const read = hint({ phase: "agenda.voting", agendaStep: "REVEAL", myTurn: false, turnName: "X" });
+    expect(read.targetId).toBe("agenda-card");
+
+    const voting = hint({ phase: "agenda.voting", agendaStep: "VOTE", agendaVoter: true });
+    expect(voting.title).toBe("Your vote");
+    expect(voting.lines.join(" ")).toContain("Cast N votes");
+    expect(voting.lines.join(" ")).toContain("Abstain");
+    // "Elect Planet": the outcome is chosen on the board, and the hint names that button.
+    const planet = hint({
+      phase: "agenda.voting",
+      agendaStep: "VOTE",
+      agendaVoter: true,
+      agendaPlanetVote: true,
+    });
+    expect(planet.lines.join(" ")).toContain('"Choose a planet on the map"');
+    expect(planet.targetId).toBe("agenda-map-pick");
+    const waiting = hint({ phase: "agenda.voting", agendaStep: "VOTE", agendaVoter: false });
+    expect(waiting.act).toBe(false);
+    expect(waiting.lines.join(" ")).toContain("seats");
+
+    const tie = hint({ phase: "agenda.voting", agendaStep: "TIEBREAK", isSpeaker: true });
+    expect(tie.title).toContain("tie");
+    expect(tie.targetId).toBe("agenda-outcomes");
+    const counted = hint({ phase: "agenda.voting", agendaStep: "COUNTED", isSpeaker: true });
+    expect(counted.lines.join(" ")).toContain("Resolve the outcome");
+    const resolved = hint({ phase: "agenda.voting", agendaStep: "RESOLVED", isSpeaker: true });
+    expect(resolved.lines.join(" ")).toContain("Next agenda");
+    expect(resolved.lines.join(" ")).toContain("Ready planets and finish");
+
+    // The speaker ends the phase with the Council's own button, not a "Next phase".
+    const ended = hint({
+      phase: "agenda.voting",
+      agendaStep: "COMPLETE",
+      isSpeaker: true,
+      canAdvancePhase: true,
+      myTurn: false,
+    });
+    expect(ended.title).toBe("End the agenda phase");
+    expect(ended.lines.join(" ")).toContain("End agenda phase");
+    expect(ended.targetId).toBe("agenda-action");
+    // On the turn panel the same step is "Next round".
+    expect(hint({ phase: "agenda.voting", agendaStep: null, isSpeaker: true, canAdvancePhase: true, myTurn: false }).lines.join(" ")).toContain("Next round");
+  });
+
   it("every hint points at an existing chapter", () => {
     const ids = new Set(CHAPTERS.map((c) => c.id));
     const phases = ["strategy", "action", "status.scoring", "agenda.voting", "unknown"];
@@ -87,20 +177,20 @@ describe("coachHint", () => {
 
   it("each hint points at the screen region it talks about", () => {
     expect(hint({ phase: "strategy", myCardPicked: false }).targetId).toBe("strategy-cards");
-    expect(hint({ activeSystem: "26", tacticalStep: "ACTIVATION" }).targetId).toBe("map");
-    expect(hint({ activeSystem: "26", tacticalStep: "MOVEMENT" }).targetId).toBe("map");
+    expect(hint({ activeSystem: "26", tacticalStep: "ACTIVATION" }).targetId).toBe("activate-system");
+    expect(hint({ activeSystem: "26", tacticalStep: "MOVEMENT" }).targetId).toBe("tactical-action");
     expect(hint({ activeSystem: "26", tacticalStep: "SPACE_CANNON" }).targetId).toBe("tactical-action");
     expect(hint({ activeSystem: "26", tacticalStep: "INVASION" }).targetId).toBe("tactical-action");
     expect(hint({ activeSystem: "26", tacticalStep: "SPACE_COMBAT" }).targetId).toBe("battle");
     expect(hint({ activeSystem: "26", tacticalStep: "PRODUCTION" }).targetId).toBe("tactical-action");
     expect(hint({ inCombat: true }).targetId).toBe("battle");
     expect(hint({ windowOpen: true, myDecision: true }).targetId).toBe("secondary-decision");
-    expect(hint({ myTurn: false, isSpeaker: true, canAdvancePhase: true }).targetId).toBe("turn-controls");
+    expect(hint({ myTurn: false, isSpeaker: true, canAdvancePhase: true }).targetId).toBe("next-phase");
     expect(hint({}).targetId).toBe("turn-controls");
-    expect(hint({ tookAction: true }).targetId).toBe("turn-controls");
-    expect(hint({ myTurn: false }).targetId).toBe("map");
-    expect(hint({ phase: "status.scoring" }).targetId).toBe("phase-panel");
-    expect(hint({ phase: "agenda.voting", myTurn: false }).targetId).toBe("phase-panel");
+    expect(hint({ tookAction: true }).targetId).toBe("end-turn");
+    expect(hint({ myTurn: false }).targetId).toBe("event-log");
+    expect(hint({ phase: "status.scoring" }).targetId).toBe("status-panel");
+    expect(hint({ phase: "agenda.voting", myTurn: false }).targetId).toBe("agenda-card");
     expect(hint({ setupPending: true }).targetId).toBe("phase-panel");
     expect(hint({ winner: true }).targetId).toBeUndefined();
   });

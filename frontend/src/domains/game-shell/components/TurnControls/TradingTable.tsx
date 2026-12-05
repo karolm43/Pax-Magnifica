@@ -10,6 +10,7 @@ import {
 import { Button, Group, ToggleChip } from "@/ds";
 import { usePlayerHand } from "@/domains/game-shell/components/SecretHand/usePlayerHand";
 import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
+import { tutorialTarget } from "@/domains/tutorial/targets";
 import type { PlayerData } from "@/entities/data/types";
 import {
   useBoardEditor,
@@ -63,6 +64,11 @@ type Props = {
   table: TransactionTableView;
   /** Planety, których kartę mogę oddać (Pride of Kenara). */
   myPlanets: string[];
+  /**
+   * Draw the Ready row inside the table (default). The Transaction window draws it as its own
+   * footer instead, so it stays on screen while the table's middle scrolls.
+   */
+  footer?: boolean;
 };
 
 /** Kolor gracza jako zmienna CSS ``--pc`` (obwódka miejsca i połowy stołu). */
@@ -222,7 +228,7 @@ export function DealTermOfferRow({
   );
 }
 
-export function TradingTable({ gameId, me, partner, table, myPlanets }: Props) {
+export function TradingTable({ gameId, me, partner, table, myPlanets, footer = true }: Props) {
   const { setTableSide, setTableReady, closeTable } = useBoardEditor();
   const [busy, setBusy] = useState(false);
   const { data: myHand } = usePlayerHand(gameId, { ignoreAuthGate: true, player: me.discordId });
@@ -303,7 +309,13 @@ export function TradingTable({ gameId, me, partner, table, myPlanets }: Props) {
   };
 
   return (
-    <div className={styles.table} aria-label={`Trading table with ${partnerName}`}>
+    <div
+      className={styles.table}
+      aria-label={`Trading table with ${partnerName}`}
+      {...tutorialTarget("transaction-table")}
+      // What the tutorials read: the table is not empty yet.
+      data-tour-given={!isEmptySide(mine) || !theirsEmpty ? 1 : 0}
+    >
       {table.prefilled && (
         <p className={styles.notice}>
           <IconRefresh size={14} aria-hidden="true" />
@@ -316,6 +328,7 @@ export function TradingTable({ gameId, me, partner, table, myPlanets }: Props) {
           className={styles.seat}
           style={seatStyle(me)}
           aria-label="Your things"
+          {...tutorialTarget("transaction-side")}
         >
           <SeatHeader player={me} label="You" ready={table.myReady} />
           <span className={styles.seatHint}>Pick what you put on the table</span>
@@ -604,33 +617,64 @@ export function TradingTable({ gameId, me, partner, table, myPlanets }: Props) {
           </dl>
         </section>
       </div>
-      <Group justify="space-between" gap="sm">
+      {footer && (
+        <TradingFooter
+          ready={table.myReady}
+          partnerName={partnerName}
+          busy={busy}
+          empty={isEmptySide(mine) && theirsEmpty}
+          onLeave={() => run(() => closeTable(meId, partnerId))}
+          onReady={(ready) => run(() => setTableReady(meId, partnerId, ready))}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * The table's decision row: leave, or confirm the offer. It is also drawn by the Transaction
+ * window itself (`footer` of the window), where it stays on screen while the table scrolls.
+ */
+export function TradingFooter({
+  ready,
+  partnerName,
+  busy,
+  empty,
+  onLeave,
+  onReady,
+}: {
+  ready: boolean;
+  partnerName: string;
+  busy: boolean;
+  /** Nothing on the table yet: Ready has nothing to confirm. */
+  empty: boolean;
+  onLeave: () => void;
+  onReady: (ready: boolean) => void;
+}) {
+  return (
+    <Group justify="space-between" gap="sm" aria-label="Confirm the deal" className={styles.footerRow}>
+      <Button variant="default" disabled={busy} leftSection={<IconDoorExit size={16} />} onClick={onLeave}>
+        Leave the table
+      </Button>
+      {ready ? (
         <Button
           variant="default"
           disabled={busy}
-          leftSection={<IconDoorExit size={16} />}
-          onClick={() => run(() => closeTable(meId, partnerId))}
+          {...tutorialTarget("transaction-ready")}
+          onClick={() => onReady(false)}
         >
-          Leave the table
+          Not ready — waiting for {partnerName}
         </Button>
-        {table.myReady ? (
-          <Button
-            variant="default"
-            disabled={busy}
-            onClick={() => run(() => setTableReady(meId, partnerId, false))}
-          >
-            Not ready — waiting for {partnerName}
-          </Button>
-        ) : (
-          <Button
-            disabled={busy || (isEmptySide(mine) && theirsEmpty)}
-            leftSection={<IconCheck size={16} />}
-            onClick={() => run(() => setTableReady(meId, partnerId, true))}
-          >
-            Ready
-          </Button>
-        )}
-      </Group>
-    </div>
+      ) : (
+        <Button
+          disabled={busy || empty}
+          leftSection={<IconCheck size={16} />}
+          {...tutorialTarget("transaction-ready")}
+          onClick={() => onReady(true)}
+        >
+          Ready
+        </Button>
+      )}
+    </Group>
   );
 }

@@ -141,12 +141,13 @@ export const CHAPTERS: Chapter[] = [
   {
     id: "round",
     title: "A game round",
-    intro: "The game runs in rounds. Each round has four phases, always in this order:",
+    intro:
+      "The game runs in rounds. A round starts with three phases, and the agenda phase joins them once the Custodians token has left Mecatol Rex.",
     points: [
       "1. Strategy phase: everyone picks a Strategy Card, which sets turn order.",
       "2. Action phase: players take turns, one action at a time, until everyone passes.",
       "3. Status phase: score objectives, gain new command tokens, and ready your cards.",
-      "4. Agenda phase: the Galactic Council votes on new laws. This phase begins only after someone takes the Custodians token from Mecatol Rex.",
+      "4. Agenda phase (after the Custodians token is taken): the Galactic Council votes on new laws.",
     ],
     hint: "The speaker (shown on the turn panel) picks first in the strategy phase and advances the game to the next phase when everyone is done.",
   },
@@ -220,25 +221,32 @@ export const CHAPTERS: Chapter[] = [
   {
     id: "status",
     title: "Status phase",
-    intro: "A short bookkeeping phase that the game mostly handles for you.",
+    intro:
+      "A short bookkeeping phase that the game mostly handles for you. Players score one at a time, in initiative order.",
     points: [
-      "Score objectives: at most one public and one secret objective that you qualify for right now.",
+      "Score objectives: at most one public and one secret objective that you qualify for right now. Then press Done scoring, or Score nothing.",
       "The game reveals a new public objective and deals an action card to each player.",
-      "Command tokens are removed from the board. You gain new tokens and may redistribute all of them between your tactic, fleet, and strategy pools.",
-      "Exhausted planets and cards ready, damaged units are repaired, and Strategy Cards return to the table.",
+      "Command tokens are removed from the board. You gain new tokens and may redistribute all of them between your tactic, fleet, and strategy pools; press Confirm.",      "Exhausted planets and cards ready, damaged units are repaired, and the speaker returns the Strategy Cards with Next phase.",
+      "The speaker's Next phase starts a new round, or the agenda phase once the Custodians token is gone.",
     ],
     hint: "The status window shows only the choices you need to make: what to score and where to place your tokens.",
+    tours: ["status"],
   },
   {
     id: "agenda",
     title: "Agenda phase",
-    intro: "The Galactic Council votes on two agendas each round, one after the other.",
+    intro:
+      "Once the Custodians token has left Mecatol Rex, every round ends with the Galactic Council. The window opens by itself.",
     points: [
-      "Starting to the left of the speaker, each player votes for an outcome by exhausting planets for their influence, or abstains.",
-      "Laws stay in play and change the rules; directives take effect once and are discarded.",
-      "Some action cards can be played during the vote, before or after the agenda is revealed.",
-      "The speaker breaks ties.",
+      "The speaker reveals the top agenda; everyone reads its outcomes. Two agendas are resolved in one phase.",
+      "Voting starts to the left of the speaker and the speaker votes last. Exhaust planets to cast votes equal to their influence; all your votes go to one outcome, or you abstain.",
+      "The outcome with the most votes resolves. On a tie, or with no votes at all, the speaker decides.",
+      "After the count players may still play reaction cards; then the speaker presses Resolve the outcome.",
+      "A law with a For or Elect outcome stays in play and changes the rules; everything else is discarded.",
+      "Planets stay exhausted between the two agendas. In the Council you may still trade (one transaction with each player per agenda).",
     ],
+    hint: 'On an "Elect Planet" agenda the planet is chosen only on the board: the Council folds to a bar and the valid planets light up.',
+    tours: ["agenda"],
   },
   {
     id: "economy",

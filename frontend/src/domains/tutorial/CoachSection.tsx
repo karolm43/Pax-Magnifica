@@ -19,6 +19,9 @@ export function CoachSection() {
   const setCoachOpen = useTutorialStore((s) => s.setCoachOpen);
   const openGuide = useTutorialStore((s) => s.openGuide);
   const pulse = useTutorialStore((s) => s.pulse);
+  const askGuide = useTutorialStore((s) => s.askGuide);
+  // The tour has the rings while it runs.
+  const moment = useTutorialStore((s) => (s.tour === null || s.tourPaused ? s.moment : null));
   if (!context) return null;
   const hint = coachHint(context);
   const toggle = coachOpen ? "Hide hints" : "Show hints: what to do now";
@@ -62,12 +65,15 @@ export function CoachSection() {
             <button type="button" className={styles.more} onClick={() => openGuide(hint.chapter)}>
               <IconBook2 size={14} aria-hidden="true" /> Learn more
             </button>
-            {target && (
+            {(moment ?? target) && (
               <button
                 type="button"
                 className={styles.more}
                 title="Highlight where to look on screen"
-                onClick={() => pulse(target)}
+                onClick={() => {
+                  if (moment) askGuide(moment);
+                  else if (target) pulse(target);
+                }}
               >
                 <IconPointer size={14} aria-hidden="true" /> Show me
               </button>

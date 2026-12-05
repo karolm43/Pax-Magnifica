@@ -18,7 +18,7 @@ export const toggleCleanView = () => useCleanViewStore.setState((s) => ({ clean:
 export const leaveCleanView = () => useCleanViewStore.setState({ clean: false });
 
 /** Everything that asks the viewer for an answer: its arrival brings the interface back. */
-const ASKS_VIEWER = [
+export const ASKS_VIEWER = [
   "[data-decision-zone]",
   "[data-fullscreen-overlay]",
   "[data-reaction-banner]",

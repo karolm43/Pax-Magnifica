@@ -28,11 +28,12 @@ import { FleetPoolStatusMeter } from "@/domains/map/components/FleetPoolWarning"
 import { CommandPools } from "@/shared/ui/CommandPools/CommandPools";
 import { ActiveTechs } from "@/shared/ui/ActiveTechs/ActiveTechs";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
-import { useCanActAs } from "@/domains/network/useNetworkMe";
+import { useCanActAs, useNetworkMe } from "@/domains/network/useNetworkMe";
 import { ObjectiveSpendForm } from "./ObjectiveSpendForm";
 import styles from "./StatusPhasePanel.module.css";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
 import { useActivityContext } from "@/domains/game-shell/components/ActivityPanel/useActivityContext";
+import { tutorialTarget } from "@/domains/tutorial/targets";
 import { PHASE_WINDOW } from "@/hooks/useDecisionZone";
 
 /** Osiem kroków fazy statusu (R_status_phase): krótka etykieta + czy robi to silnik. */
@@ -89,6 +90,7 @@ export function StatusPhasePanel() {
   const drag = useDraggablePanel("statusPanel.pos.v2");
   // Gra sieciowa (RULES.md 44.3): każdy klient decyduje tylko za siebie; reszta = „czeka na”.
   const canActAs = useCanActAs();
+  const { data: networkMe } = useNetworkMe();
   const [busy, setBusy] = useState(false);
   const [allocs, setAllocs] = useState<Record<string, Alloc>>({});
 
@@ -119,12 +121,19 @@ export function StatusPhasePanel() {
   const waitingTokens = players.filter((p) => !status.done.includes(p.discordId));
   const myTokens = waitingTokens.filter((p) => canActAs(p.discordId));
   const othersTokens = waitingTokens.filter((p) => !canActAs(p.discordId));
+  // The tutorials ring the box of the player AT THIS SCREEN: the network seat, or (local, where
+  // one host acts for everybody) the first box shown.
+  const viewerCard =
+    (networkMe?.network
+      ? myTokens.find((p) => p.discordId === networkMe.player_id)
+      : undefined) ?? myTokens[0];
 
   return (
     <aside
       className={styles.panel}
       aria-label="Status phase"
       style={drag.style}
+      {...tutorialTarget("status-panel")}
       // Okno fazy (U3): centrum Decisions czeka jako „+N”, dymki mapy go nie zasłaniają.
       {...PHASE_WINDOW}
       data-draggable-panel
@@ -219,8 +228,13 @@ export function StatusPhasePanel() {
                   const set = (next: Alloc) =>
                     setAllocs((prev) => ({ ...prev, [player.discordId]: next }));
                   const ships = status.fleetShips?.[player.discordId] ?? {};
+                  const mine = player.discordId === viewerCard?.discordId;
                   return (
-                    <div key={player.discordId} className={styles.card}>
+                    <div
+                      key={player.discordId}
+                      className={styles.card}
+                      {...(mine ? tutorialTarget("status-tokens") : {})}
+                    >
                       <div className={styles.cardHead}>
                         <CircularFactionIcon faction={player.faction} size={22} />
                         <b>{nameOf(player.discordId)}</b>
@@ -242,6 +256,7 @@ export function StatusPhasePanel() {
                         type="button"
                         className={buttonClass("primary", "lg", styles.finish)}
                         disabled={busy || left !== 0}
+                        {...(mine ? tutorialTarget("status-confirm") : {})}
                         onClick={() =>
                           run(async () => {
                             await statusRedistribute(player.discordId, {
@@ -300,7 +315,7 @@ const STEP_RULES: string[] = [
   "The speaker reveals the next public objective (Stage I first, Stage II only after all Stage I are revealed). With nothing left to reveal the game ends.",
   "In initiative order each player draws one action card. If the deck runs short, the lowest-initiative players draw first, then the discard pile is reshuffled.",
   "Every command token is taken off the board and returned to its owner's reinforcements.",
-  "Each player gains two command tokens, then freely splits all of them between the tactic, fleet and strategy pools.",
+  "Each player gains new command tokens, then freely splits all of them between the tactic, fleet and strategy pools.",
   "All exhausted planets, technologies, leaders and strategy cards are readied.",
   "All damaged units are repaired, even ones that lost Sustain Damage.",
   "The speaker returns all Strategy Cards. If the Custodians token was removed, the agenda phase follows; otherwise a new round starts.",
@@ -529,6 +544,7 @@ export function ObjectiveRow({
         type="button"
         className={buttonClass("default", "sm", styles.score)}
         disabled={busy || !can}
+        {...(can ? tutorialTarget("status-score") : {})}
         onClick={() => (option.spend ? setPaying((open) => !open) : onScore())}
         title={
           can
@@ -585,7 +601,7 @@ function ScoreStep({
   const homeOk = status.homeControlled[id] !== false;
 
   return (
-    <div className={styles.section}>
+    <div className={styles.section} {...tutorialTarget("status-objectives")}>
       <div className={styles.cardHead}>
         <CircularFactionIcon faction={scorer.faction} size={24} />
         <b>{getPlayerFactionDisplayName(scorer)}</b>
@@ -672,7 +688,7 @@ function ScoreStep({
         </div>
       )}
 
-      <button type="button" className={buttonClass("primary", "lg", styles.finish)} disabled={busy} onClick={onFinish}>
+      <button type="button" className={buttonClass("primary", "lg", styles.finish)} disabled={busy} onClick={onFinish} {...tutorialTarget("status-finish")}>
         <IconCheck size={15} aria-hidden="true" />
         <span>{scoredPublic || scoredSecret ? "Done scoring" : "Score nothing"}</span>
       </button>

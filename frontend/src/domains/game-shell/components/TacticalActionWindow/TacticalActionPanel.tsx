@@ -295,6 +295,7 @@ export function TacticalActionPanel({
               <button
                 type="button"
                 className={buttonClass("default", "xs")}
+                {...tutorialTarget("tactical-undo")}
                 disabled={busy}
                 onClick={() =>
                   void run(async () => {
@@ -340,6 +341,7 @@ export function TacticalActionPanel({
         <button
           type="button"
           className={buttonClass("primary", "lg", styles.next)}
+          {...tutorialTarget("tactical-next")}
           disabled={busy || primary.disabled !== null}
           onClick={onPrimary}
           title={primary.disabled ?? undefined}
