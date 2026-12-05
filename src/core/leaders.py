@@ -24,7 +24,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
-from src.core import triggers
+from src.core import triggers, variants
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, PlayerState
 from src.core.models import LeaderDef
@@ -40,6 +40,9 @@ STATES: frozenset[str] = frozenset({LOCKED, UNLOCKED, EXHAUSTED, PURGED})
 UnlockFn = Callable[[GameState, StaticDataRegistry, str], bool]
 _BY_LEADER: dict[str, UnlockFn] = {}
 _BY_CONDITION: dict[str, UnlockFn] = {}
+# Wersje wariantu (źródło modułu, id lidera) -> predykat. Oficjalny predykat z ``_BY_LEADER``
+# obowiązuje tylko, dopóki lider nie jest podmieniony (``variants.official_active``, R67.8).
+_VARIANT_UNLOCKS: dict[tuple[str, str], UnlockFn] = {}
 
 _EXHAUST_SELF = re.compile(r"\bexhaust this card\b", re.IGNORECASE)
 _PURGE_SELF = re.compile(r"\bpurge this card\b", re.IGNORECASE)
@@ -51,16 +54,33 @@ def _norm(text: str) -> str:
     return " ".join(text.lower().split()).rstrip(".")
 
 
-def register_unlock(leader_id: str) -> Callable[[UnlockFn], UnlockFn]:
-    """Rejestruje predykat odblokowania KONKRETNEGO lidera (``leaders:<id>``)."""
+def register_unlock(
+    leader_id: str, *, variant: str | None = None
+) -> Callable[[UnlockFn], UnlockFn]:
+    """Rejestruje predykat odblokowania KONKRETNEGO lidera (``leaders:<id>``).
 
-    def decorate(fn: UnlockFn) -> UnlockFn:
-        if leader_id in _BY_LEADER:
-            raise ValueError(f"Unlock condition already registered for {leader_id}.")
-        _BY_LEADER[leader_id] = fn
+    ``variant`` = źródło modułu wariantu (np. ``"black_spectrum"``): taki predykat obowiązuje
+    tylko w grze, w której ten moduł podmienił lidera (R67.8, ``variants.entry_active``).
+    """
+    if variant is None:
+        def decorate(fn: UnlockFn) -> UnlockFn:
+            if leader_id in _BY_LEADER:
+                raise ValueError(f"Unlock condition already registered for {leader_id}.")
+            _BY_LEADER[leader_id] = fn
+            return fn
+
+        return decorate
+
+    def decorate_variant(fn: UnlockFn) -> UnlockFn:
+        key = (variant, leader_id)
+        if key in _VARIANT_UNLOCKS:
+            raise ValueError(
+                f"Unlock condition already registered for {leader_id} ({variant})."
+            )
+        _VARIANT_UNLOCKS[key] = fn
         return fn
 
-    return decorate
+    return decorate_variant
 
 
 def register_unlock_condition(condition_text: str) -> Callable[[UnlockFn], UnlockFn]:
@@ -127,23 +147,71 @@ def is_ready(
     return state_of(state, registry, player_id, leader_id) == UNLOCKED
 
 
+def _any_unlock(*fns: UnlockFn) -> UnlockFn:
+    """Official predicate kept, PAX predicate beside it (``inherit_official``, R67.8)."""
+    if len(fns) == 1:
+        return fns[0]
+
+    def combined(state: GameState, registry: StaticDataRegistry, player_id: str) -> bool:
+        return any(fn(state, registry, player_id) for fn in fns)
+
+    return combined
+
+
 def unlock_predicate(registry: StaticDataRegistry, leader_id: str) -> UnlockFn | None:
-    """Zakodowany predykat odblokowania lidera (po id, potem po tekście warunku) albo ``None``."""
+    """Zakodowany predykat odblokowania lidera (po id, potem po tekście warunku) albo ``None``.
+
+    Only the registration of the version in play counts (``variants.entry_active``): a replaced
+    leader without a PAX predicate has none, so the official condition never unlocks it. With
+    ``inherit_official`` the official predicate stays and the PAX one runs beside it (R67.8).
+    """
     _ensure_loaded()
-    fn = _BY_LEADER.get(leader_id)
-    if fn is not None:
-        return fn
+    key = f"leaders:{leader_id}"
+    active: list[UnlockFn] = []
+    official = _BY_LEADER.get(leader_id)
+    if official is not None and variants.entry_active(registry, key, None):
+        active.append(official)
+    current = registry.variant_replaced.get(key)
+    if current is not None:
+        variant_fn = _VARIANT_UNLOCKS.get((current, leader_id))
+        if variant_fn is not None and variants.entry_active(registry, key, current):
+            active.append(variant_fn)
+    if active:
+        return _any_unlock(*active)
+    if not variants.entry_active(registry, key, None):
+        return None
     leader = registry.leaders.get(leader_id)
     if leader is None or not leader.unlock_condition:
         return None
     return _BY_CONDITION.get(_norm(leader.unlock_condition))
 
 
-def has_event_unlock(leader_id: str) -> bool:
-    """Czy warunek lidera jest ZDARZENIOWY i zakodowany hookiem frakcji (``unlocks:<id>``)."""
+def has_event_unlock(
+    leader_id: str, registry: StaticDataRegistry | None = None
+) -> bool:
+    """Czy warunek lidera jest ZDARZENIOWY i zakodowany hookiem frakcji (``unlocks:<id>``).
+
+    The official hook counts while its version is in play; a PAX hook counts when its source
+    replaced the leader. With ``inherit_official`` both count (official first, delta beside it).
+    ``registry`` defaults to the hooks' bound registry (call sites without one).
+    """
     from src.core import rules_hooks  # lokalnie: rules_hooks nie importuje tego modułu
 
-    return f"unlocks:{leader_id}" in rules_hooks.covered_components()
+    bound = registry if registry is not None else rules_hooks.bound_registry()
+    if bound is None:
+        return f"unlocks:{leader_id}" in rules_hooks.covered_components()
+    key = f"leaders:{leader_id}"
+    official = (
+        f"unlocks:{leader_id}" in rules_hooks.covered_components()
+        and variants.entry_active(bound, key, None)
+    )
+    current = bound.variant_replaced.get(key)
+    variant = (
+        current is not None
+        and variants.entry_active(bound, key, current)
+        and rules_hooks.unlock_hook_registered(leader_id, current)
+    )
+    return official or variant
 
 
 def unlock(
@@ -209,10 +277,17 @@ def claim_unlock(
         raise ValueError(f"Unknown player: {player_id}")
     if leader_id not in leaders_of(registry, player):
         raise ValueError(f"{leader_id} is not one of your leaders.")
-    if unlock_predicate(registry, leader_id) is not None or has_event_unlock(leader_id):
+    if unlock_predicate(registry, leader_id) is not None or has_event_unlock(
+        leader_id, registry
+    ):
         raise ValueError(
             f"{leader.name} unlocks automatically when its condition is met: "
             f"{leader.unlock_condition}"
+        )
+    if not variants.official_active(registry, f"leaders:{leader_id}"):
+        # R67 §67.8: a replaced card has no manual fallback before PAX 1.0 - it is inert.
+        raise ValueError(
+            f"{leader.name} is replaced in this content set and has no unlock yet."
         )
     new_state = state.clone()
     if not unlock(new_state, registry, player_id, leader_id):

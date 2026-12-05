@@ -24,6 +24,7 @@ from src.core import (
     leaders,
     promissory_notes,
     rules_hooks,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.combat import resolve_unit_variant
@@ -222,7 +223,12 @@ def pillage_reason(state: GameState, player_id: str, target: str) -> str | None:
         return "Pillage is used only against your neighbors."
     if victim.trade_goods < _PILLAGE_MIN_TG:
         return "That player has fewer than 3 trade goods."
-    if PROMISE in victim.promissory_notes_in_play:
+    # R67 §67.8 point 7: the official Promise of Protection only protects while it is the
+    # version in play. PAX's Promise has no Pillage clause; a PAX registration that declares
+    # the same restriction registers its own check (``promissory_play``).
+    if PROMISE in victim.promissory_notes_in_play and variants.official_active(
+        _registry(), f"promissory_notes:{PROMISE}"
+    ):
         return "That player has Promise of Protection in their play area."
     return None
 

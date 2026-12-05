@@ -534,11 +534,11 @@ export function ObjectiveRow({
             </span>
             <span className={styles.bar} style={{ "--fill": fill } as CSSProperties} />
           </>
-        ) : (
+        ) : option.manual ? (
           <span className={styles.manual} title="The game does not track this condition — you confirm it">
             confirm manually
           </span>
-        )}
+        ) : null}
       </div>
       <button
         type="button"

@@ -179,6 +179,10 @@ def source_input(state: GameState, when: oi.Condition | None = None) -> list[dic
     return [oi.choice("source", "Inactive breach to move here", options, always=True, when=when)]
 
 
+# HOOK-CANDIDATE (T-0095): the commander unlock is core-coded here, so ``variant_active`` never
+# sees it - unlike ``ralnel.ojz_unlock`` it has no ``covers``. Not live today (crimson is not a
+# PAX faction); when its PAX version arrives, check ``variants.official_active`` for
+# ``leaders:COMMANDER`` before unlocking.
 def place_breach(
     state: GameState, position: str, side: str, params: Mapping[str, Any]
 ) -> bool:

@@ -48,10 +48,12 @@ class Flow:
     """Gra 2-osobowa: ``me`` = testowana frakcja, ``other`` = rywal; faza akcji, tura ``me``."""
 
     def __init__(
-        self, registry: StaticDataRegistry, faction: str, other: str = "", third: str = ""
+        self, registry: StaticDataRegistry, faction: str, other: str = "", third: str = "",
+        pax: bool = False,
     ) -> None:
         """``third`` = an optional third faction (``self.third``) for effects that need a combat
-        or a deal between two players other than ``me`` (The Cavalry, RULES.md 62.21)."""
+        or a deal between two players other than ``me`` (The Cavalry, RULES.md 62.21). ``pax``
+        creates the game with the PAX content set (T-0107)."""
         self.registry = registry
         other = other or ("sol" if faction != "sol" else "letnev")
         # Sterowany zegar serwera: okna reakcji trwają stały czas (RULES.md 54.11), więc scenariusz
@@ -69,7 +71,10 @@ class Flow:
         seats = [{"faction_id": faction}, {"faction_id": other}]
         if third:
             seats.append({"faction_id": third})
-        resp = self.client.post("/game/new", json={"players": seats, "seed": FLOW_SEED})
+        resp = self.client.post(
+            "/game/new",
+            json={"players": seats, "seed": FLOW_SEED, **({"pax": True} if pax else {})},
+        )
         assert resp.status_code == 200, resp.text
         finish_setup(self.client)
         state = self.state()

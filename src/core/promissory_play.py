@@ -33,6 +33,7 @@ from src.core import (
     reaction_prefs,
     rules_hooks,
     triggers,
+    variants,
 )
 from src.core.components import ComponentCategory, PromissoryNoteDef
 from src.core.game_events import GameEvent, Moment, classify_window
@@ -60,10 +61,39 @@ NoteCondition = Callable[
     [GameState, StaticDataRegistry, str, reaction_cards.OpenWindow], str | None
 ]
 _CONDITIONS: dict[str, NoteCondition] = {}
+# PAX versions of the same registrations: (źródło modułu, szablon) -> warunek (R67.8).
+_VARIANT_CONDITIONS: dict[tuple[str, str], NoteCondition] = {}
 
 
-def condition(template: str) -> Callable[[NoteCondition], NoteCondition]:
-    """Rejestruje warunek zagrania notki-reakcji (np. „system zawiera Twoje jednostki")."""
+def _active[V](
+    official: Mapping[str, V],
+    by_variant: Mapping[tuple[str, str], V],
+    registry: StaticDataRegistry,
+    template: str,
+) -> list[V]:
+    """Registrations in play for a note template (official first, then the variant delta)."""
+    return variants.active_entries(
+        registry, effect_key(template), official.get(template), by_variant, template
+    )
+
+
+def condition(
+    template: str, *, variant: str | None = None
+) -> Callable[[NoteCondition], NoteCondition]:
+    """Rejestruje warunek zagrania notki-reakcji (np. „system zawiera Twoje jednostki").
+
+    ``variant`` = źródło modułu wariantu: warunek obowiązuje tylko, gdy ten moduł podmienił
+    notkę (``variants.entry_active``, R67.8).
+    """
+    if variant is not None:
+        def decorate_variant(fn: NoteCondition) -> NoteCondition:
+            stored = (variant, template)
+            if stored in _VARIANT_CONDITIONS:
+                raise ValueError(f"Condition already registered for {template} ({variant}).")
+            _VARIANT_CONDITIONS[stored] = fn
+            return fn
+
+        return decorate_variant
 
     def decorate(fn: NoteCondition) -> NoteCondition:
         if template in _CONDITIONS:
@@ -74,13 +104,48 @@ def condition(template: str) -> Callable[[NoteCondition], NoteCondition]:
     return decorate
 
 
+def conditions_for(
+    registry: StaticDataRegistry, template: str
+) -> list[NoteCondition]:
+    """Warunki notki w wersji, która jest w grze (pusto = brak / komponent zastąpiony).
+
+    ``inherit_official`` returns the official condition first and the PAX delta after it.
+    """
+    return _active(_CONDITIONS, _VARIANT_CONDITIONS, registry, template)
+
+
+def condition_for(
+    registry: StaticDataRegistry, template: str
+) -> NoteCondition | None:
+    """The effective condition (the variant delta when there is one), for single checks."""
+    entries = conditions_for(registry, template)
+    return entries[-1] if entries else None
+
+
 ActionBlocker = Callable[[GameState, StaticDataRegistry, str], str | None]
 _ACTION_BLOCKERS: dict[str, ActionBlocker] = {}
+_VARIANT_ACTION_BLOCKERS: dict[tuple[str, str], ActionBlocker] = {}
 
 
-def action_blocker(template: str) -> Callable[[ActionBlocker], ActionBlocker]:
+def action_blocker(
+    template: str, *, variant: str | None = None
+) -> Callable[[ActionBlocker], ActionBlocker]:
     """Rejestruje warunek zagrania notki ACTION (powód odmowy albo None) - np. Fires of the
-    Gashlai: nie dla gracza, który ma już technologię war suna (F_muaat)."""
+    Gashlai: nie dla gracza, który ma już technologię war suna (F_muaat).
+
+    ``variant`` as in :func:`condition`.
+    """
+    if variant is not None:
+        def decorate_variant(fn: ActionBlocker) -> ActionBlocker:
+            stored = (variant, template)
+            if stored in _VARIANT_ACTION_BLOCKERS:
+                raise ValueError(
+                    f"Action blocker already registered for {template} ({variant})."
+                )
+            _VARIANT_ACTION_BLOCKERS[stored] = fn
+            return fn
+
+        return decorate_variant
 
     def decorate(fn: ActionBlocker) -> ActionBlocker:
         if template in _ACTION_BLOCKERS:
@@ -89,6 +154,21 @@ def action_blocker(template: str) -> Callable[[ActionBlocker], ActionBlocker]:
         return fn
 
     return decorate
+
+
+def action_blockers_for(
+    registry: StaticDataRegistry, template: str
+) -> list[ActionBlocker]:
+    """Blokady ACTION notki w wersji, która jest w grze (pusto = brak / zastąpiona)."""
+    return _active(_ACTION_BLOCKERS, _VARIANT_ACTION_BLOCKERS, registry, template)
+
+
+def action_blocker_for(
+    registry: StaticDataRegistry, template: str
+) -> ActionBlocker | None:
+    """The effective blocker (the variant delta when there is one), for single checks."""
+    entries = action_blockers_for(registry, template)
+    return entries[-1] if entries else None
 
 
 # Notes that stay in play after their owner is eliminated and leave with their own effect
@@ -209,6 +289,26 @@ def reaction_points(registry: StaticDataRegistry, template: str) -> list[tuple[A
     return [] if is_action(registry, template) else _points(registry, template)
 
 
+REPLACED_REASON = "Replaced by the content set: its PAX effect is not coded yet."
+
+
+def inert(registry: StaticDataRegistry, template: str) -> bool:
+    """A replaced note with no PAX registration is inert (R67 §67.8 point 7, interim state).
+
+    No official evaluator runs under PAX text and there is no manual fallback: the note is not
+    playable. A PAX effect/hook, condition or action blocker counts as a registration.
+    """
+    key = effect_key(template)
+    variant = registry.variant_replaced.get(key)
+    if variant is None or variants.official_active(registry, key):
+        return False
+    return not (
+        rules_hooks.variant_registered(key, variant)
+        or (variant, template) in _VARIANT_CONDITIONS
+        or (variant, template) in _VARIANT_ACTION_BLOCKERS
+    )
+
+
 def is_implemented(template: str) -> bool:
     """Whether the note's effect is coded (``register_effect``); uncoded notes are manual."""
     return rules_hooks.effect_for(effect_key(template)) is not None
@@ -274,8 +374,13 @@ def _reaction_window(
             window_text, owner, player_id, window
         ):
             continue
-        fn = _CONDITIONS.get(template)
-        refusal = fn(state, registry, player_id, window) if fn is not None else None
+        refusal = next(
+            (
+                failure for fn in conditions_for(registry, template)
+                if (failure := fn(state, registry, player_id, window)) is not None
+            ),
+            None,
+        )
         if refusal is not None:
             reason = refusal
             continue
@@ -313,11 +418,16 @@ def playability(
             "reaction": not is_action(registry, template),
         }
         rows.append(row)
-        row["reason"] = _block_reason(state, registry, player_id, note_id, template, owner)
-        if row["reason"] is None and implemented and not offer_inputs.has_legal_answer(
-            _inputs(state, registry, player_id, template)
-        ):
-            row["reason"] = "No legal target for this note right now."
+        if inert(registry, template):
+            row["reason"] = REPLACED_REASON
+        else:
+            row["reason"] = _block_reason(
+                state, registry, player_id, note_id, template, owner
+            )
+            if row["reason"] is None and implemented and not offer_inputs.has_legal_answer(
+                _inputs(state, registry, player_id, template)
+            ):
+                row["reason"] = "No legal target for this note right now."
         row["playable"] = row["reason"] is None
     return rows
 
@@ -345,8 +455,11 @@ def _block_reason(
         except ValueError as exc:
             return str(exc)
         rules_hooks.effect_for(effect_key(template))  # ładuje pakiet hooków (rejestr blokad)
-        blocker = _ACTION_BLOCKERS.get(template)
-        return blocker(state, registry, player_id) if blocker is not None else None
+        for blocker in action_blockers_for(registry, template):
+            refusal = blocker(state, registry, player_id)
+            if refusal is not None:
+                return refusal
+        return None
     _window, reason = _reaction_window(state, registry, player_id, template, owner)
     return reason
 
@@ -377,6 +490,8 @@ def play(
     if note_id not in player.private.promissory_notes:
         raise ValueError(f"You do not hold the promissory note {note_id}.")
     template, owner = resolve(state, registry, note_id)
+    if inert(registry, template):
+        raise ValueError(REPLACED_REASON)
     reason = _block_reason(state, registry, player_id, note_id, template, owner)
     if reason is not None:
         raise ValueError(reason)

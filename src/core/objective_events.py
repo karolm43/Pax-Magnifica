@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from src.core import board_graph, rules_hooks, ship_roles
+from src.core import board_graph, objective_progress, rules_hooks, ship_roles
 from src.core.components import ComponentCategory, PromissoryNoteDef
 from src.core.game_state import (
     AgendaStep,
@@ -60,6 +60,15 @@ _ELECT_PLANET_KINDS = ("planet", "planet_non_home", "planet_non_home_not_mecatol
 def _registry() -> StaticDataRegistry | None:
     registry: StaticDataRegistry | None = rules_hooks.bound_registry()
     return registry
+
+
+def _coded(registry: StaticDataRegistry | None, objective_id: str) -> bool:
+    """Is the objective coded for ``registry`` (official or a variant declaration)?
+
+    With no bound registry the callers still behave officially (unit tests call these hooks
+    without a game); a PAX game always binds its registry.
+    """
+    return registry is None or objective_progress.is_coded(registry, objective_id)
 
 
 def current_combat(state: GameState) -> ActiveCombat | None:
@@ -165,6 +174,9 @@ def offer_secret_if_held(
     player = state.players.get(player_id)
     if registry is None or player is None or player_id == NEUTRAL_PLAYER_ID:
         return False
+    # Inert objective (replaced, no variant logic): no offer in this content set (R67 §67.8).
+    if not objective_progress.is_coded(registry, objective_id):
+        return False
     if combat_objective_used(fight, player_id) and _foreign(
         state, registry, player_id, objective_id
     ) is None:
@@ -217,6 +229,12 @@ def claim(
     player = state.players.get(player_id)
     if player is None:
         raise ValueError(f"Unknown player: {player_id}.")
+    if not objective_progress.is_coded(registry, objective_id):
+        definition = objectives.objective_def(registry, objective_id)
+        name = (definition.name if definition is not None and definition.name else None) or (
+            objective_id
+        )
+        raise ValueError(f"This objective is not yet coded for PAX: {name}.")
     entry = next(
         (
             c for c in player.private.claimable_objectives
@@ -404,7 +422,7 @@ def on_combat_end(
 ) -> None:
     """Koniec walki (zwycięzca albo remis): btv, dts, baf, sar, uf, dyp."""
     sides = [combat.attacker, combat.defender]
-    if combat.kind == "space":
+    if combat.kind == "space" and _coded(_registry(), "dyp"):
         for pid in sides:
             if _dyp_ships(state, combat.position, pid) >= _DYP_SHIPS:
                 offer_secret_if_held(state, pid, "dyp", combat)  # nie trzeba wygrywać
@@ -565,6 +583,8 @@ def on_agenda_resolving(
 
 def on_laws_changed(state: GameState) -> None:
     """Co najmniej 3 prawa w grze (po rozstrzygnięciu trzeciego / na starcie agendy): dp."""
+    if not _coded(_registry(), "dp"):
+        return
     if len(state.decks.agenda_laws) < _DICTATE_LAWS:
         return
     if state.agenda is not None and state.agenda.step is AgendaStep.COMPLETE:

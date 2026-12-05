@@ -1,0 +1,534 @@
+"""The PAX gate outside the hook system (T-0096, R67 §67.8 point 7 + "Interim state").
+
+Promissory-note conditions/action blockers, relic blockers, agent relics, on-lost effects and
+relic planets, agenda riders, the Covert Legislation branch and Predictive Intelligence all ask
+``core.variants.active_entries`` (built on ``entry_active`` / ``official_active``): an official
+game answers exactly as before; in PAX a replaced card is inert - its official registration is
+not reachable.
+
+R67 §67.8 "Interim state until a card's stage ticket lands" (user decision 2026-12-05) writes
+that rule down explicitly, including the two surprising cases tested below: Absol Covert
+Legislation does not hide the next agenda and the Absol Shard of the Throne does not cost 1 VP
+when lost until their own stage tickets bring the shared part back as ``inherit_official`` or a
+full PAX registration.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from src.api import web_agenda
+from src.core import (
+    agenda_phase,
+    agenda_riders,
+    promissory_play,
+    relic_actions,
+    relic_planets,
+    relics,
+    rules_hooks,
+    variants,
+)
+from src.core.game_state import (
+    ActiveEffect,
+    AgendaPhaseState,
+    GameState,
+    PendingRider,
+    Phase,
+    PlayerState,
+)
+from src.core.registry import StaticDataRegistry
+
+SOURCE = "absol"
+LAW = "revolution"  # For/Against, Law (base id, also present in the PAX agenda deck)
+DIRECTIVE = "secret"  # Elect Player, Directive (base id, also present in the PAX agenda deck)
+
+
+@pytest.fixture(scope="module")
+def official() -> StaticDataRegistry:
+    return StaticDataRegistry()
+
+
+@pytest.fixture(scope="module")
+def pax() -> StaticDataRegistry:
+    return StaticDataRegistry(content_set=variants.PAX)
+
+
+@pytest.fixture(autouse=True)
+def _bound_and_loaded(official: StaticDataRegistry) -> Any:
+    """Load the hook packages (they fill the side registries) and bind the official registry."""
+    rules_hooks.all_hooks()
+    rules_hooks.bind_registry(official)
+    yield
+    rules_hooks.bind_registry(official)
+
+
+# --- State helpers -----------------------------------------------------------------------------
+
+
+def _relic_state(relic_id: str) -> GameState:
+    return GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        players={
+            "p1": PlayerState(
+                player_id="p1", color="red", faction="sol", commodity_value=2,
+                commodities=4, victory_points=5, relics=[relic_id],
+            ),
+            "p2": PlayerState(player_id="p2", color="blue", faction="arborec"),
+        },
+    )
+
+
+def _agenda_state(deck: list[str]) -> GameState:
+    state = GameState(
+        phase=Phase.AGENDA,
+        round_number=3,
+        seating_order=["p1", "p2", "p3"],
+        speaker_id="p2",
+        active_player_id="p2",
+        custodians_removed=True,
+        players={
+            "p1": PlayerState(player_id="p1", color="red"),
+            "p2": PlayerState(player_id="p2", color="blue"),
+            "p3": PlayerState(player_id="p3", color="green"),
+        },
+        agenda=AgendaPhaseState(),
+    )
+    state.decks.agenda_deck = list(deck)
+    state.decks.agenda_deck_seeded = True
+    return state
+
+
+def _note_state() -> GameState:
+    """p1 is Muaat (owns Fires of the Gashlai), p2 holds the note."""
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p2",
+        players={
+            "p1": PlayerState(player_id="p1", color="red", faction="muaat"),
+            "p2": PlayerState(player_id="p2", color="blue", faction="sol"),
+        },
+    )
+    state.players["p2"].private.promissory_notes = ["fires"]
+    return state
+
+
+# --- N1: promissory-note conditions and action blockers ----------------------------------------
+
+
+@pytest.mark.parametrize("template", ["malevolency", "antivirus", "favor"])
+def test_replaced_note_condition_is_not_reachable_in_pax(
+    official: StaticDataRegistry, pax: StaticDataRegistry, template: str
+) -> None:
+    assert promissory_play.condition_for(official, template) is not None
+    assert promissory_play.condition_for(pax, template) is None
+
+
+def test_replaced_note_action_blocker_is_not_reachable_in_pax(
+    official: StaticDataRegistry, pax: StaticDataRegistry
+) -> None:
+    assert promissory_play.action_blocker_for(official, "fires") is not None
+    assert promissory_play.action_blocker_for(pax, "fires") is None
+
+
+def test_replaced_note_without_a_pax_registration_is_not_playable(
+    official: StaticDataRegistry, pax: StaticDataRegistry
+) -> None:
+    """R67 §67.8 "Interim state": an inert card is never playable (fail closed, no manual)."""
+    state = _note_state()
+    pax_rows = {row["note_id"]: row for row in promissory_play.playability(state, pax, "p2")}
+    assert pax_rows["fires"]["playable"] is False
+    assert promissory_play.REPLACED_REASON in str(pax_rows["fires"]["reason"])
+    with pytest.raises(ValueError, match="Replaced by the content set"):
+        promissory_play.play(state, pax, "p2", "fires")
+
+    official_rows = {
+        row["note_id"]: row for row in promissory_play.playability(state, official, "p2")
+    }
+    assert promissory_play.REPLACED_REASON not in str(official_rows["fires"]["reason"])
+
+
+def test_note_registry_takes_a_variant_registration(
+    monkeypatch: pytest.MonkeyPatch,
+    official: StaticDataRegistry,
+    pax: StaticDataRegistry,
+) -> None:
+    template = "test_pax_gate_note"
+
+    def condition(
+        _state: GameState, _registry: StaticDataRegistry, _player: str, _window: Any
+    ) -> str | None:
+        return None
+
+    promissory_play.condition(template, variant=SOURCE)(condition)
+    try:
+        monkeypatch.setitem(
+            pax.variant_replaced, promissory_play.effect_key(template), SOURCE
+        )
+        assert promissory_play.condition_for(pax, template) is condition
+        assert promissory_play.condition_for(official, template) is None
+    finally:
+        promissory_play._VARIANT_CONDITIONS.pop((SOURCE, template), None)  # noqa: SLF001
+
+
+# --- R1: relic blockers, agent relics, on-lost and relic planets -------------------------------
+
+
+def test_titan_prototype_blocker_and_agent_relic_are_off_in_pax(
+    official: StaticDataRegistry, pax: StaticDataRegistry
+) -> None:
+    assert relic_actions.blocker_for(official, "titanprototype") is not None
+    assert relic_actions.blocker_for(pax, "titanprototype") is None
+
+    rules_hooks.bind_registry(official)
+    assert relic_actions.is_agent_relic("titanprototype") is True
+    rules_hooks.bind_registry(pax)
+    assert relic_actions.is_agent_relic("titanprototype") is False
+
+
+def test_dynamis_core_on_lost_is_gated(
+    official: StaticDataRegistry, pax: StaticDataRegistry
+) -> None:
+    assert relics.lost_effect_for(official, "dynamiscore") is not None
+    assert relics.lost_effect_for(pax, "dynamiscore") is None
+
+
+def test_dynamis_core_on_lost_caps_commodities_only_in_official(
+    official: StaticDataRegistry, pax: StaticDataRegistry
+) -> None:
+    rules_hooks.bind_registry(official)
+    state = _relic_state("dynamiscore")
+    relics.transfer(state, "p1", "p2", "dynamiscore")
+    assert state.players["p1"].commodities == 2
+
+    rules_hooks.bind_registry(pax)
+    state = _relic_state("dynamiscore")
+    relics.transfer(state, "p1", "p2", "dynamiscore")
+    assert state.players["p1"].commodities == 4
+
+
+def test_official_shard_loss_loses_a_victory_point(official: StaticDataRegistry) -> None:
+    rules_hooks.bind_registry(official)
+    state = _relic_state("shard")
+    relics.transfer(state, "p1", "p2", "shard")
+    assert state.players["p1"].victory_points == 4
+
+
+def test_pax_shard_loss_does_not_run_the_official_penalty(pax: StaticDataRegistry) -> None:
+    """R67 §67.8 "Interim state": the Absol Shard is inert until P6, even though its text repeats
+    the official "lose 1 VP" clause; that shared part returns as inherit_official/PAX code later."""
+    rules_hooks.bind_registry(pax)
+    state = _relic_state("shard")
+    relics.transfer(state, "p1", "p2", "shard")
+    assert state.players["p1"].victory_points == 5
+
+
+def test_relic_planet_value_is_gated(
+    monkeypatch: pytest.MonkeyPatch,
+    official: StaticDataRegistry,
+    pax: StaticDataRegistry,
+) -> None:
+    # No live PAX replacement for The Triad today (audit R1), so the monkeypatch simulates a
+    # future errata: the gate must then drop the official value function.
+    assert relic_planets.value_for(official, "thetriad") is not None
+    assert "thetriad" in relic_planets.registered(official)
+
+    monkeypatch.setitem(pax.variant_replaced, "relics:thetriad", SOURCE)
+    assert relic_planets.value_for(pax, "thetriad") is None
+    assert "thetriad" not in relic_planets.registered(pax)
+
+
+# --- A1: Covert Legislation and the agenda rider registry --------------------------------------
+
+
+def test_covert_legislation_branch_runs_only_for_the_official_card(
+    official: StaticDataRegistry, pax: StaticDataRegistry
+) -> None:
+    """R67 §67.8 "Interim state": the Absol Covert Legislation still hides the next agenda text,
+    but its branch stays inert until P6 ("even where the PAX text repeats part of the text")."""
+    deck = [agenda_phase.COVERT_LEGISLATION, LAW]
+    out = agenda_phase.reveal_agenda(_agenda_state(deck), official, "p2")
+    assert out.agenda is not None
+    assert out.agenda.agenda_id == agenda_phase.COVERT_LEGISLATION
+    assert out.agenda.covert_card == LAW  # the hidden card was drawn too
+    assert out.decks.agenda_deck == []
+
+    pax_out = agenda_phase.reveal_agenda(_agenda_state(deck), pax, "p2")
+    assert pax_out.agenda is not None
+    assert pax_out.agenda.agenda_id == agenda_phase.COVERT_LEGISLATION
+    assert pax_out.agenda.covert_card is None  # official branch off, no hidden draw
+    assert pax_out.decks.agenda_deck == [LAW]
+
+
+def test_construction_rider_registry_is_gated(
+    official: StaticDataRegistry, pax: StaticDataRegistry
+) -> None:
+    key = "action_cards:const_rider"
+    assert agenda_riders.card_for(official, key) == "const_rider"
+    assert agenda_riders.card_for(pax, key) is None
+
+
+def test_withhold_takes_only_rider_effects_of_the_version_in_play(
+    official: StaticDataRegistry, pax: StaticDataRegistry
+) -> None:
+    state = _agenda_state([LAW])
+    state.active_effects = [
+        ActiveEffect(
+            id="r1", key="action_cards:const_rider", scope="agenda",
+            owner="p1", data={"outcome": "for"},
+        )
+    ]
+
+    rules_hooks.bind_registry(pax)
+    assert agenda_riders.withhold(state) == []
+    assert [effect.id for effect in state.active_effects] == ["r1"]
+
+    rules_hooks.bind_registry(official)
+    held = agenda_riders.withhold(state)
+    assert [effect.id for effect in held] == ["r1"]
+    assert state.active_effects == []
+
+
+# --- T1: Predictive Intelligence ---------------------------------------------------------------
+
+
+def test_predictive_intelligence_ready_only_in_official(
+    official: StaticDataRegistry, pax: StaticDataRegistry
+) -> None:
+    state = _agenda_state([LAW])
+    state.players["p1"].technologies = [agenda_phase.PREDICTIVE_INTELLIGENCE]
+    revealed = agenda_phase.reveal_agenda(state, official, "p2")
+
+    assert agenda_phase.predictive_ready(revealed, "p1", official) is True
+    assert agenda_phase.predictive_ready(revealed, "p1", pax) is False
+
+
+def test_pax_cast_vote_rejects_the_official_predictive_bonus(
+    pax: StaticDataRegistry,
+) -> None:
+    rules_hooks.bind_registry(pax)
+    revealed = agenda_phase.reveal_agenda(_agenda_state([LAW]), pax, "p2")
+    revealed.players["p1"].technologies = [agenda_phase.PREDICTIVE_INTELLIGENCE]
+    # Voting order after speaker p2: p3 first, then p1.
+    revealed = agenda_phase.abstain(revealed, pax, "p3")
+    with pytest.raises(ValueError, match="Predictive Intelligence is not ready"):
+        agenda_phase.cast_vote(
+            revealed, pax, "p1", "for", [], use_predictive=True
+        )
+
+
+def test_api_shows_no_predictive_bonus_in_pax(
+    official: StaticDataRegistry, pax: StaticDataRegistry
+) -> None:
+    state = _agenda_state([LAW])
+    state.players["p1"].technologies = [agenda_phase.PREDICTIVE_INTELLIGENCE]
+
+    official_payload = web_agenda.build_agenda_payload(
+        agenda_phase.reveal_agenda(state.clone(), official, "p2"), official
+    )
+    assert official_payload is not None
+    predictive = official_payload["voters"]["p1"]["predictive"]
+    assert predictive["ready"] is True and predictive["votes"] == 3
+
+    pax_payload = web_agenda.build_agenda_payload(
+        agenda_phase.reveal_agenda(state.clone(), pax, "p2"), pax
+    )
+    assert pax_payload is not None
+    predictive = pax_payload["voters"]["p1"]["predictive"]
+    assert predictive["ready"] is False and predictive["votes"] == 0
+
+
+def test_official_cast_vote_still_adds_the_predictive_votes(
+    official: StaticDataRegistry,
+) -> None:
+    state = _agenda_state([LAW])
+    state.players["p1"].technologies = [agenda_phase.PREDICTIVE_INTELLIGENCE]
+    revealed = agenda_phase.reveal_agenda(state, official, "p2")
+    revealed = agenda_phase.abstain(revealed, official, "p3")  # p3 votes first
+    out = agenda_phase.cast_vote(
+        revealed, official, "p1", "for", [], use_predictive=True
+    )
+    assert out.agenda is not None
+    assert out.agenda.votes["p1"].votes == agenda_phase.PREDICTIVE_VOTES
+
+
+# --- Variant registrations are active only in PAX ---------------------------------------------
+
+
+def test_on_lost_variant_registration_is_active_only_in_pax(
+    monkeypatch: pytest.MonkeyPatch,
+    official: StaticDataRegistry,
+    pax: StaticDataRegistry,
+) -> None:
+    relic_id = "test_pax_gate_relic"
+
+    def lost(_state: GameState, _player_id: str) -> None:
+        raise AssertionError("variant loss effect must not run in the official game")
+
+    relics.on_lost(relic_id, variant=SOURCE)(lost)
+    try:
+        monkeypatch.setitem(pax.variant_replaced, f"relics:{relic_id}", SOURCE)
+        assert relics.lost_effect_for(pax, relic_id) is lost
+        assert relics.lost_effect_for(official, relic_id) is None
+    finally:
+        relics._VARIANT_ON_LOST.pop((SOURCE, relic_id), None)  # noqa: SLF001
+
+
+def test_relic_blocker_variant_registration_is_active_only_in_pax(
+    monkeypatch: pytest.MonkeyPatch,
+    official: StaticDataRegistry,
+    pax: StaticDataRegistry,
+) -> None:
+    relic_id = "test_pax_gate_relic"
+
+    def check(
+        _state: GameState, _registry: StaticDataRegistry, _player_id: str
+    ) -> str | None:
+        return "blocked only in PAX"
+
+    relic_actions.blocker(relic_id, variant=SOURCE)(check)
+    try:
+        monkeypatch.setitem(pax.variant_replaced, f"relics:{relic_id}", SOURCE)
+        assert relic_actions.blocker_for(pax, relic_id) is check
+        assert relic_actions.blocker_for(official, relic_id) is None
+    finally:
+        relic_actions._VARIANT_BLOCKERS.pop((SOURCE, relic_id), None)  # noqa: SLF001
+
+
+def test_agent_relic_variant_registration_is_active_only_in_pax(
+    monkeypatch: pytest.MonkeyPatch,
+    official: StaticDataRegistry,
+    pax: StaticDataRegistry,
+) -> None:
+    relic_id = "test_pax_gate_relic"
+    relic_actions.declare_agent_relic(relic_id, variant=SOURCE)
+    try:
+        monkeypatch.setitem(pax.variant_replaced, f"relics:{relic_id}", SOURCE)
+        rules_hooks.bind_registry(pax)
+        assert relic_actions.is_agent_relic(relic_id) is True
+        rules_hooks.bind_registry(official)
+        assert relic_actions.is_agent_relic(relic_id) is False
+    finally:
+        relic_actions._VARIANT_AGENT_RELICS.discard(  # noqa: SLF001
+            (SOURCE, relic_id)
+        )
+
+
+def test_relic_planet_variant_registration_is_active_only_in_pax(
+    monkeypatch: pytest.MonkeyPatch,
+    official: StaticDataRegistry,
+    pax: StaticDataRegistry,
+) -> None:
+    relic_id = "test_pax_gate_relic"
+
+    def value(_state: Any, _registry: Any, _player_id: str) -> int:
+        return 7
+
+    relic_planets.register(relic_id, variant=SOURCE)(value)
+    try:
+        monkeypatch.setitem(pax.variant_replaced, f"relics:{relic_id}", SOURCE)
+        assert relic_planets.value_for(pax, relic_id) is value
+        assert relic_planets.value_for(official, relic_id) is None
+    finally:
+        relic_planets._VARIANT_VALUES.pop((SOURCE, relic_id), None)  # noqa: SLF001
+
+
+def test_settle_uses_the_rider_of_the_version_in_play(
+    monkeypatch: pytest.MonkeyPatch,
+    official: StaticDataRegistry,
+    pax: StaticDataRegistry,
+) -> None:
+    calls: list[str] = []
+
+    def official_settle(
+        _state: GameState,
+        _registry: StaticDataRegistry,
+        _player_id: str,
+        _data: Any,
+        _resolved: str,
+    ) -> None:
+        calls.append("official")
+
+    monkeypatch.setitem(
+        agenda_riders._SETTLERS,  # noqa: SLF001
+        "action_cards:const_rider",
+        official_settle,
+    )
+
+    def rider_state() -> GameState:
+        state = _agenda_state([LAW])
+        assert state.agenda is not None
+        state.agenda.resolved_outcome = "for"
+        state.agenda.pending_riders = [
+            PendingRider(
+                effect_id="r1", player="p1", card="const_rider", predicted="for"
+            )
+        ]
+        state.active_effects = [
+            ActiveEffect(
+                id="r1", key="action_cards:const_rider", scope="agenda",
+                owner="p1", data={"outcome": "for"},
+            )
+        ]
+        return state
+
+    pax_state = rider_state()
+    agenda_riders.settle(pax_state, pax, pax_state.agenda.pending_riders[0])  # type: ignore[union-attr]
+    assert calls == []  # replaced rider: the official payout is not reachable
+
+    official_state = rider_state()
+    agenda_riders.settle(
+        official_state, official, official_state.agenda.pending_riders[0]  # type: ignore[union-attr]
+    )
+    assert calls == ["official"]
+
+
+# --- Explicit registry wins over the bound one -------------------------------------------------
+
+
+def test_explicit_registry_beats_the_bound_one(
+    official: StaticDataRegistry, pax: StaticDataRegistry
+) -> None:
+    state = _agenda_state([LAW])
+    state.players["p1"].technologies = [agenda_phase.PREDICTIVE_INTELLIGENCE]
+    revealed = agenda_phase.reveal_agenda(state, official, "p2")
+
+    # The bound registry says official, the explicit one is PAX.
+    rules_hooks.bind_registry(official)
+    assert agenda_phase.predictive_ready(revealed, "p1", pax) is False
+
+    # ... and the other way round.
+    rules_hooks.bind_registry(pax)
+    assert agenda_phase.predictive_ready(revealed, "p1", official) is True
+
+    def rider_state() -> GameState:
+        follower = _agenda_state([LAW])
+        follower.active_effects = [
+            ActiveEffect(
+                id="r1", key="action_cards:const_rider", scope="agenda",
+                owner="p1", data={"outcome": "for"},
+            )
+        ]
+        return follower
+
+    rules_hooks.bind_registry(official)
+    follower = rider_state()
+    assert agenda_riders.withhold(follower, pax) == []
+    assert [effect.id for effect in follower.active_effects] == ["r1"]
+
+    rules_hooks.bind_registry(pax)
+    follower = rider_state()
+    assert [effect.id for effect in agenda_riders.withhold(follower, official)] == ["r1"]
+
+    # A relic loss uses the explicit registry even when another one is bound.
+    rules_hooks.bind_registry(official)
+    transfer_state = _relic_state("shard")
+    relics.transfer(transfer_state, "p1", "p2", "shard", registry=pax)
+    assert transfer_state.players["p1"].victory_points == 5
+
+    rules_hooks.bind_registry(pax)
+    transfer_state = _relic_state("shard")
+    relics.transfer(transfer_state, "p1", "p2", "shard", registry=official)
+    assert transfer_state.players["p1"].victory_points == 4

@@ -146,6 +146,7 @@ def build_status_payload(
 
     def option(pid: str, oid: str) -> dict[str, Any]:
         value, goal, ok = objective_progress.evaluate(state, registry, grid, pid, oid)
+        coded = objective_progress.is_coded(registry, oid)
         return {
             "key": oid,
             "progress": value,
@@ -156,7 +157,9 @@ def build_status_payload(
                 oid not in state.objectives.revealed
                 or obj.controls_home_planets(state, registry, pid)
             ),
-            "manual": value is None,
+            # "operator confirms" only for an OFFICIAL unmodelled condition; an objective not
+            # coded for the content set is inert, not manually confirmable (R67 §67.8).
+            "manual": value is None and coded,
             # Koszt celów „Spend…" (co można wydać + podpowiedź silnika) dla okna płatności.
             "spend": objective_payment.spend_spec(state, registry, grid, pid, oid),
         }

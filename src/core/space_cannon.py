@@ -38,6 +38,7 @@ from src.core import (
     timing,
     triggers,
     unit_abilities,
+    variants,
 )
 from src.core.combat import resolve_unit_variant
 from src.core.dice import DIE_SIDES, count_hits, next_rng, record_table_roll, roll_dice
@@ -57,6 +58,36 @@ GLS = "gls"
 # Offense step of the same tactical action (C_action_cards/experimental-battlestation/1).
 # ``data`` = the ``SpaceCannonShooter`` fields.
 EXPERIMENTAL_DOCK = "action_cards:experimental"
+
+
+def _gls_official(registry: StaticDataRegistry | None) -> bool:
+    """Is the official Graviton Laser System in play (R67 §67.8 point 7)?
+
+    In a content set that replaced ``technologies:gls`` the official assignment rule must not
+    run under the PAX text; the PAX version gets its own registration (stage work). ``registry``
+    ``None`` (trusted-mode call) falls back to the registry bound by the game.
+    """
+    reg = registry if registry is not None else rules_hooks.bound_registry()
+    if reg is None:
+        return True
+    return bool(variants.official_active(reg, f"technologies:{GLS}"))
+
+
+def gls_exhaust_available(
+    state: GameState, registry: StaticDataRegistry | None, player_id: str
+) -> bool:
+    """Can this player exhaust the official Graviton Laser System before firing?
+
+    False when the content set replaced the technology (no official rule under PAX text, no
+    toggle in the panel - R67 §67.8 point 7), when the player does not have it, or when it is
+    already exhausted. The web-data flag of the Space Cannon step is this function.
+    """
+    player = state.players.get(player_id)
+    if player is None or GLS not in player.technologies:
+        return False
+    if GLS in player.exhausted_technologies:
+        return False
+    return _gls_official(registry)
 
 
 @dataclass(frozen=True)
@@ -801,6 +832,11 @@ def fire_offense(
         raise ValueError(f"Illegal Space Cannon target: {target_id}.")
 
     if exhaust_gls:
+        if not _gls_official(registry):
+            raise ValueError(
+                "Graviton Laser System is replaced in this content set; "
+                "its official rule does not apply."
+            )
         owner = state.players[player_id]
         if GLS not in owner.technologies or GLS in owner.exhausted_technologies:
             raise ValueError("Graviton Laser System is not ready.")
@@ -960,7 +996,11 @@ def assign_hits(
         units, sustained, destroy, destroyed_damaged, required,
         battle.sustain_cancels(state, target_id),
     )
-    if state.pending_window is not None and int(state.pending_window.context.get("gls", 0)):
+    if (
+        state.pending_window is not None
+        and int(state.pending_window.context.get("gls", 0))
+        and _gls_official(registry)
+    ):
         non_fighters = sum(n for bt, n in ships.items() if bt != "fighter")
         chosen = sum(
             sustained.get(bt, 0) + destroy.get(bt, 0) + destroyed_damaged.get(bt, 0)

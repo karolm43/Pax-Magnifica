@@ -87,7 +87,7 @@ Total: **695**. Description = first line of the hook function's docstring.
 | `combat.roll_modifier` | MODIFY | effect:technologies:sc | — | +1 tylko do rzutów walki - AFB, bombardowanie i Space Cannon mają własne punkty (1). |
 | `combat.roll_modifier` | MODIFY | breakthrough:winnubt | breakthroughs:winnubt | Imperator: Apply +1 to the results of each of your unit's combat rolls for each "Support for |
 | `combat.roll_modifier` | MODIFY | leader:winnucommander | leaders:winnucommander | Rickar Rickani: Apply +2 to the result of each of your unit's combat rolls in the Mecatol Rex |
-| `combat.roll_vs_player` | MODIFY | faction:obsidian | — | Assail: Apply +1 to the results of each of your combat and unit ability rolls against the |
+| `combat.roll_vs_player` | MODIFY | faction:obsidian | genericcards:assail | Assail: Apply +1 to the results of each of your combat and unit ability rolls against the |
 | `combat.round_repairs` | MODIFY | technology:da | — | Duranium Armor repairs 1 unit per round of combat - for the stalemate check |
 | `combat.single_unit_bonus` | MODIFY | effect:breakthroughs:letnevbt:ship | — | — |
 | `combat.space_ground_variant` | FORBID | unit:naaz_mech | units:naaz_mech_space | Z-Grav Eidolon: If this unit is in the space area of the active system, it is also a ship |
@@ -249,7 +249,7 @@ Total: **695**. Description = first line of the hook function's docstring.
 | `event:component.gained:when` | TRIGGER | breakthrough:yinbt | breakthroughs:yinbt | Yin Ascendant: When you gain this card ..., gain the alliance ability of a random, unused |
 | `event:component.readied:after` | TRIGGER | leader:nomadagentartuno | leaders:nomadagentartuno | When this card readies, gain the trade goods on this card (not from the supply - 3). |
 | `event:component.readied:when` | TRIGGER | effect:agendas:checks:against | agendas:checks | — |
-| `event:economy.commodities_gained:after` | TRIGGER | faction:obsidian | — | Siphon: When the puppeted player gains commodities, you gain an equal number of trade |
+| `event:economy.commodities_gained:after` | TRIGGER | faction:obsidian | genericcards:siphon | Siphon: When the puppeted player gains commodities, you gain an equal number of trade |
 | `event:economy.commodities_given:after` | TRIGGER | promissory:dark_pact | promissory_notes:dark_pact | Dark Pact: When you give a number of commodities to the Empyrean player equal to your maximum |
 | `event:economy.commodities_replenished:after` | TRIGGER | leader:cabalagent | leaders:cabalagent | The Stillness of Stars: After another player replenishes commodities: You may exhaust this |
 | `event:economy.commodities_replenished:after` | TRIGGER | agenda:minister_commerce | agendas:minister_commerce | — |
@@ -302,9 +302,9 @@ Total: **695**. Description = first line of the hook function's docstring.
 | `event:faction.ability_used:after` | TRIGGER | faction:nekro | — | — |
 | `event:faction.ability_used:after` | TRIGGER | faction:nekro | — | Losing a copied Floating Factory II: "each space dock the Nekro player controls must be |
 | `event:faction.ability_used:after` | TRIGGER | leader:nekroagent | — | — |
-| `event:faction.ability_used:after` | TRIGGER | faction:obsidian | — | Seethe: When this card is revealed, destroy all units on a non-home planet controlled by |
-| `event:faction.ability_used:after` | TRIGGER | faction:obsidian | — | — |
-| `event:faction.ability_used:after` | TRIGGER | faction:obsidian | — | Extract: When this card is revealed, gain 1 non-faction technology owned by the puppeted |
+| `event:faction.ability_used:after` | TRIGGER | faction:obsidian | genericcards:seethe | Seethe: When this card is revealed, destroy all units on a non-home planet controlled by |
+| `event:faction.ability_used:after` | TRIGGER | faction:obsidian | genericcards:seethe | — |
+| `event:faction.ability_used:after` | TRIGGER | faction:obsidian | genericcards:extract | Extract: When this card is revealed, gain 1 non-faction technology owned by the puppeted |
 | `event:faction.ability_used:after` | TRIGGER | breakthrough:saarbt | — | Saar przypisuje trafienia; jednostki z Sustain Damage - decyzja ich właściciela (3). |
 | `event:faction.ability_used:after` | TRIGGER | breakthrough:saarbt | — | Właściciel trafionej jednostki decyduje o Sustain Damage (F_saar deorbit 3). |
 | `event:faction.ability_used:after` | TRIGGER | unit:sol_mech | units:sol_mech | ZS Thunderbolt M2 — DEPLOY: After you use your Orbital Drop faction ability, you may spend |
@@ -359,7 +359,7 @@ Total: **695**. Description = first line of the hook function's docstring.
 | `event:phase:start` | TRIGGER | technology:lw2 | technologies:lw2 | Każda piechota z karty Infantry II trafia na wybraną planetę w systemie domowym. |
 | `event:phase:start` | TRIGGER | technology:lw2 | technologies:lw2 | Bez kontrolowanej planety w systemie domowym piechota z karty wraca do rezerwy |
 | `event:phase:start` | TRIGGER | relic:mawofworlds | relics:mawofworlds | Maw of Worlds: At the start of the agenda phase, you may purge this card and exhaust all of |
-| `event:phase:start` | TRIGGER | faction:obsidian | — | Seethe: At the start of the status phase, destroy 1 of the puppeted player's infantry in |
+| `event:phase:start` | TRIGGER | faction:obsidian | genericcards:seethe | Seethe: At the start of the status phase, destroy 1 of the puppeted player's infantry in |
 | `event:phase:start` | TRIGGER | breakthrough:obsidianbt | — | The Reaping: At the start of the status phase, gain all trade goods on this card, then gain |
 | `event:phase:start` | TRIGGER | technology:parasite-firm | technologies:parasite-firm | Neural Parasite (Firmament): At the start of the status phase, you may place 1 infantry |
 | `event:phase:start` | TRIGGER | technology:radical | technologies:radical | Radical Advancement: At the start of the status phase, you may replace one of your non-unit |
@@ -385,7 +385,7 @@ Total: **695**. Description = first line of the hook function's docstring.
 | `event:planet.explored:after` | TRIGGER | technology:pfa | technologies:pfa | Pre-Fab Arcologies: After you explore a planet, ready that planet (po produkcji |
 | `event:planet.explored:after` | TRIGGER | faction:titans | abilities:terragenesis | Terragenesis: After you explore a planet that does not have a sleeper token: You may place |
 | `event:planet.explored:after` | TRIGGER | effect:units:saar_mech:after_explore | — | — |
-| `event:player.last_passed:after` | TRIGGER | faction:ralnel | — | — |
+| `event:player.last_passed:after` | TRIGGER | faction:ralnel | unlocks:ralnelcommander | — |
 | `event:player.last_passed:after` | TRIGGER | leader:ralnelhero | leaders:ralnelhero | Director Nel - Signal Intrusion: After the last player passes You may choose to no longer |
 | `event:player.passed:after` | TRIGGER | breakthrough:ralnelbt | breakthroughs:ralnelbt | Data Skimmer: When you pass, take 1 action card from this card and discard the rest. |
 | `event:player.passed:when` | TRIGGER | planet:faunus | planets:faunus | Maxis Central Control: You may exhaust this card when you pass to gain control of a non-home, non-legendary planet that contains no units and has no attachments. |
@@ -476,7 +476,7 @@ Total: **695**. Description = first line of the hook function's docstring.
 | `event:tactical.units_committed:after` | TRIGGER | unit:keleres_mech | units:keleres_mech | Omniopiares: Other players must spend 1 influence to commit ground forces to the planet |
 | `event:tactical.units_committed:after` | TRIGGER | effect:leaders:sardakkhero | — | — |
 | `event:technology.gained:after` | TRIGGER | leader:nekrocommander | leaders:nekrocommander | Nekro Acidos: After you gain a technology: You may draw 1 action card. |
-| `event:technology.gained:after` | TRIGGER | faction:obsidian | — | Extract: When the puppeted player gains a non-faction technology, you may spend 4 |
+| `event:technology.gained:after` | TRIGGER | faction:obsidian | genericcards:extract | Extract: When the puppeted player gains a non-faction technology, you may spend 4 |
 | `event:technology.gained:after` | TRIGGER | technology:planesplitter-firm | technologies:planesplitter-firm | Planesplitter (Firmament): When you gain this card, put The Fracture into play. Flip this |
 | `event:technology.research:after` | TRIGGER | rule:deepwrought:any_player | — | — |
 | `event:technology.research:after` | TRIGGER | agenda:revolution | agendas:revolution | — |
@@ -659,9 +659,9 @@ Total: **695**. Description = first line of the hook function's docstring.
 | `status.command_tokens` | MODIFY | faction:sol | abilities:versatile | Versatile: When you gain command tokens during the status phase: Gain 1 additional command |
 | `strategy.give_chosen_card` | PERMIT | agenda:checks | agendas:checks | — |
 | `strategy.secondary_as_primary` | PERMIT | faction:jolnar | abilities:brilliant | Brilliant: When you spend a command token to resolve the secondary ability of the |
-| `strategy.secondary_as_primary` | PERMIT | faction:obsidian | — | Enervate: for "Leadership," you can perform the primary ability instead. |
+| `strategy.secondary_as_primary` | PERMIT | faction:obsidian | genericcards:enervate | Enervate: for "Leadership," you can perform the primary ability instead. |
 | `strategy.secondary_free` | PERMIT | faction:hacan | abilities:master_of_trade | Masters of Trade: You do not have to spend a command token to resolve the secondary |
-| `strategy.secondary_free` | PERMIT | faction:obsidian | abilities:marionettes | Enervate: You can perform the secondary abilities of the puppeted player's strategy cards |
+| `strategy.secondary_free` | PERMIT | faction:obsidian | genericcards:enervate | Enervate: You can perform the secondary abilities of the puppeted player's strategy cards |
 | `structures.pds_as_mech` | PERMIT | unit:titans_mech | units:titans_mech | Hecatoncheires: DEPLOY: When you would place a PDS on a planet, you may place 1 mech and |
 | `system.action_wormholes` | FORBID | technology:lgf | technologies:lgf | "treat its system as if it has both an α and β wormhole" - the system counts as containing |
 | `tactical.activate_own_token` | PERMIT | leader:mahactcommander | leaders:mahactcommander | Il Na Viroset: During your tactical actions: you can activate systems that contain your |

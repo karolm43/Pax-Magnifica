@@ -49,7 +49,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from src.core import asks, bot_seat, offer_inputs, reaction_prefs, rules_hooks
+from src.core import asks, bot_seat, offer_inputs, reaction_prefs, rules_hooks, variants
 from src.core.game_events import GameEvent, Moment, event_point
 from src.core.game_state import (
     BoostOffer,
@@ -112,18 +112,57 @@ class PullSpec:
 
 _PULL_HOOKS: dict[str, PullSpec] = {}
 _PULL_COMPONENTS: dict[str, PullSpec] = {}
+# PAX versions of the same registrations: (źródło modułu, klucz) -> spec (R67.8).
+_VARIANT_PULL_HOOKS: dict[tuple[str, str], PullSpec] = {}
+_VARIANT_PULL_COMPONENTS: dict[tuple[str, str], PullSpec] = {}
 
 
-def spec_for(covers: str, *, component: bool | None = None) -> PullSpec | None:
+def _bound(registry: StaticDataRegistry | None) -> StaticDataRegistry | None:
+    """Explicit registry, or the hooks' bound one for call sites that have none."""
+    return registry if registry is not None else rules_hooks.bound_registry()
+
+
+def _active_spec(
+    official: Mapping[str, PullSpec],
+    by_variant: Mapping[tuple[str, str], PullSpec],
+    registry: StaticDataRegistry | None,
+    key: str,
+) -> PullSpec | None:
+    """Registration in play for ``key`` (the PAX one when its source replaced the component)."""
+    if registry is not None:
+        current = registry.variant_replaced.get(key)
+        if current is not None:
+            found = by_variant.get((current, key))
+            if found is not None:
+                return found
+            if not variants.official_active(registry, key):
+                return None
+    return official.get(key)
+
+
+def spec_for(
+    covers: str,
+    *,
+    component: bool | None = None,
+    registry: StaticDataRegistry | None = None,
+) -> PullSpec | None:
     """The registration of a cooperative effect (``None`` = not cooperative).
 
     ``component``: ``True`` = the window-use / ``ACTION:`` registration, ``False`` = the event
     hook one, ``None`` = either. One key may have both (Deepgloom Executable: the Scheming
     allowance is a hook, lending Stall Tactics a window use).
+
+    ``registry``: the game's static data - a PAX game gates the official registration off; omitted
+    falls back to the hooks' bound registry (call sites without one).
     """
-    if component is None:
-        return _PULL_HOOKS.get(covers) or _PULL_COMPONENTS.get(covers)
-    return (_PULL_COMPONENTS if component else _PULL_HOOKS).get(covers)
+    reg = _bound(registry)
+    if component is None or component is False:
+        spec = _active_spec(_PULL_HOOKS, _VARIANT_PULL_HOOKS, reg, covers)
+        if spec is not None:
+            return spec
+    if component is None or component is True:
+        return _active_spec(_PULL_COMPONENTS, _VARIANT_PULL_COMPONENTS, reg, covers)
+    return None
 
 
 # --- Registration (faction modules) ------------------------------------------------------------
@@ -149,9 +188,18 @@ def register_pull(
     target: str | None = None,
     target_of: TargetFn = option_is_player,
     owner_picks: bool = False,
+    variant: str | None = None,
 ) -> None:
-    """Marks the optional event hooks covering ``covers`` as cooperative (RULES.md 54.15)."""
-    _PULL_HOOKS[covers] = PullSpec(beneficiaries, mutual, target, target_of, owner_picks)
+    """Marks the optional event hooks covering ``covers`` as cooperative (RULES.md 54.15).
+
+    ``variant`` = źródło modułu wariantu: the registration counts only when that source
+    replaced the component (``variants.entry_active``, R67.8).
+    """
+    spec = PullSpec(beneficiaries, mutual, target, target_of, owner_picks)
+    if variant is None:
+        _PULL_HOOKS[covers] = spec
+    else:
+        _VARIANT_PULL_HOOKS[(variant, covers)] = spec
 
 
 def register_pull_component(
@@ -163,28 +211,43 @@ def register_pull_component(
     target: str | None = None,
     target_of: TargetFn = option_is_player,
     owner_picks: bool = False,
+    variant: str | None = None,
 ) -> None:
-    """Marks a window-use or ``ACTION:`` component as cooperative (RULES.md 54.15)."""
+    """Marks a window-use or ``ACTION:`` component as cooperative (RULES.md 54.15).
+
+    ``variant`` as in :func:`register_pull`.
+    """
     from src.core import faction_components  # local: imports the window modules
 
-    _PULL_COMPONENTS[faction_components.effect_key(kind, component)] = PullSpec(
-        beneficiaries, mutual, target, target_of, owner_picks
-    )
+    spec = PullSpec(beneficiaries, mutual, target, target_of, owner_picks)
+    key = faction_components.effect_key(kind, component)
+    if variant is None:
+        _PULL_COMPONENTS[key] = spec
+    else:
+        _VARIANT_PULL_COMPONENTS[(variant, key)] = spec
 
 
-def _component_targets(state: GameState, owner: str, key: str) -> list[str]:
-    spec = _PULL_COMPONENTS.get(key)
+def _component_targets(
+    state: GameState,
+    owner: str,
+    key: str,
+    registry: StaticDataRegistry | None = None,
+) -> list[str]:
+    spec = spec_for(key, component=True, registry=registry)
     if spec is None:
         return []
     return [p for p in dict.fromkeys(spec.beneficiaries(state, owner)) if p in state.players]
 
 
-def is_pull(covers: str | None) -> bool:
-    """Is the component cooperative (pull)? Loads the hook packages first."""
+def is_pull(covers: str | None, registry: StaticDataRegistry | None = None) -> bool:
+    """Is the component cooperative (pull)? Loads the hook packages first.
+
+    ``registry`` omitted = the hooks' bound registry (call sites without one).
+    """
     if not covers:
         return False
     rules_hooks.effect_for(covers)
-    return covers in _PULL_HOOKS or covers in _PULL_COMPONENTS
+    return spec_for(covers, registry=registry) is not None
 
 
 # --- Owner settings ----------------------------------------------------------------------------
@@ -275,7 +338,7 @@ def prune_watch(state: GameState) -> None:
 def _beneficiaries_of(
     state: GameState, owner: str, covers: str, ctx: Mapping[str, Any]
 ) -> list[str]:
-    spec = _PULL_HOOKS.get(covers)
+    spec = spec_for(covers, component=False)
     if spec is None:
         return []
     return [p for p in dict.fromkeys(spec.beneficiaries(state, owner, ctx)) if p in state.players]
@@ -296,7 +359,7 @@ def intercept(
     keeps the owner's offer (returns ``False``).
     """
     covers = hook.covers or ""
-    spec = _PULL_HOOKS.get(covers)
+    spec = spec_for(covers, component=False)
     if spec is None:
         return False
     targets = _beneficiaries_of(state, owner, covers, ctx)
@@ -323,14 +386,19 @@ def intercept(
     return not spec.mutual
 
 
-def component_for_others(state: GameState, owner: str, key: str) -> bool:
+def component_for_others(
+    state: GameState,
+    owner: str,
+    key: str,
+    registry: StaticDataRegistry | None = None,
+) -> bool:
     """A pull window-use component that right now helps only others and the owner is not watching:
     the engine does not prompt the owner nor keep reaction windows open for it (54.15). A
     ``mutual`` component is always offered to its owner too."""
-    spec = _PULL_COMPONENTS.get(key)
+    spec = spec_for(key, component=True, registry=registry)
     if spec is None or spec.mutual:
         return False
-    targets = _component_targets(state, owner, key)
+    targets = _component_targets(state, owner, key, registry)
     return bool(targets) and owner not in targets and not watching(state, owner)
 
 
@@ -374,7 +442,11 @@ def _owner_components(
     player = state.players.get(owner)
     rows += [
         (faction_components.TECHNOLOGY, tech) for tech in (player.technologies if player else [])
-        if faction_components.effect_key(faction_components.TECHNOLOGY, tech) in _PULL_COMPONENTS
+        if spec_for(
+            faction_components.effect_key(faction_components.TECHNOLOGY, tech),
+            component=True,
+            registry=registry,
+        ) is not None
         and (faction_components.TECHNOLOGY, tech) not in rows
     ]
     return rows
@@ -589,7 +661,7 @@ def _turn_end_previews(state: GameState, requester: str) -> list[BoostOffer]:
             continue
         for hook in rules_hooks.hooks_at(point, state, owner):
             covers = hook.covers or ""
-            spec = _PULL_HOOKS.get(covers)
+            spec = spec_for(covers, component=False)
             if spec is None or not hook.optional:
                 continue
             if not all(str(ctx.get(key)) == value for key, value in hook.where):
@@ -630,10 +702,10 @@ def available(
             continue
         for kind, component in _owner_components(state, registry, owner):
             key = faction_components.effect_key(kind, component)
-            spec = _PULL_COMPONENTS.get(key)
+            spec = spec_for(key, component=True, registry=registry)
             if spec is None:
                 continue
-            targets = _component_targets(state, owner, key)
+            targets = _component_targets(state, owner, key, registry)
             if requester not in targets or (owner in targets and not spec.mutual):
                 continue
             if not _component_live(state, registry, owner, key):
@@ -644,7 +716,9 @@ def available(
     return rows
 
 
-def _owned_unit_and_tech_keys(state: GameState, player_id: str) -> list[str]:
+def _owned_unit_and_tech_keys(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[str]:
     """The player's cooperative technologies and faction units, whatever the board shows.
 
     ``_owner_components`` lists only window-use / ``ACTION:`` ones that could be played (a unit on
@@ -659,7 +733,10 @@ def _owned_unit_and_tech_keys(state: GameState, player_id: str) -> list[str]:
         return []
     keys = [
         key for tech in player.technologies
-        if is_pull(key := faction_components.effect_key(faction_components.TECHNOLOGY, tech))
+        if is_pull(
+            key := faction_components.effect_key(faction_components.TECHNOLOGY, tech),
+            registry,
+        )
     ]
     units = sorted(
         source.component_id for source in rules_hooks.owned_sources(state, player_id)
@@ -667,7 +744,9 @@ def _owned_unit_and_tech_keys(state: GameState, player_id: str) -> list[str]:
     )
     keys += [
         key for unit in units
-        if is_pull(key := faction_components.effect_key(faction_components.UNIT, unit))
+        if is_pull(
+            key := faction_components.effect_key(faction_components.UNIT, unit), registry
+        )
     ]
     return keys
 
@@ -685,10 +764,10 @@ def owned(state: GameState, registry: StaticDataRegistry, player_id: str) -> lis
         faction_components.effect_key(kind, component)
         for kind, component in _owner_components(state, registry, player_id)
     ]
-    keys += _owned_unit_and_tech_keys(state, player_id)
+    keys += _owned_unit_and_tech_keys(state, registry, player_id)
     rows: list[dict[str, Any]] = []
     for key in dict.fromkeys(keys):
-        if not is_pull(key):
+        if not is_pull(key, registry):
             continue
         name, text, kind = describe_component(registry, key)
         terms = setting(state, player_id, key)
@@ -799,7 +878,7 @@ def request(
         if paid < BOT_MIN_PAYMENT:
             raise ValueError(f"{row['name']}: the owner declines - offer a payment.")
         accepted = True
-    spec = spec_for(str(row["source"]), component=boost is None)
+    spec = spec_for(str(row["source"]), component=boost is None, registry=registry)
     decider = requester if accepted and not (spec is not None and spec.owner_picks) else owner
     new_state = _set_aside_own_copies(state.clone(), requester, str(row["source"]))
     from src.core import active_effects
@@ -882,7 +961,9 @@ def accept(
         raise ValueError(f"The deal {offer_id} is decided by {offer.player_id}.")
     owner, requester = str(deal["owner"]), str(deal["requester"])
     source = str(deal["source"])
-    spec = spec_for(source, component=offer.hook_seq == COMPONENT_HOOK)
+    spec = spec_for(
+        source, component=offer.hook_seq == COMPONENT_HOOK, registry=registry
+    )
     tg, comm = int(deal["trade_goods"]), int(deal["commodities"])
     if offer.hook_seq == COMPONENT_HOOK:
         result = _accept_component(

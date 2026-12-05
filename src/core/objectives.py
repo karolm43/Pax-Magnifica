@@ -23,7 +23,7 @@ from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, ObjectivesState
 from src.core.hex_grid import HexGrid
 from src.core.objective_payment import ObjectivePayment, pay_for_objective
-from src.core.objective_progress import evaluate
+from src.core.objective_progress import evaluate, logic_for
 from src.core.registry import StaticDataRegistry
 from src.core.sources import AGENDA_STANDARD
 
@@ -544,7 +544,15 @@ def _ensure_requirements(
     player_id: str,
     objective_id: str,
 ) -> None:
-    """Twarda kontrola wymagań karty (``objective_progress``); niemodelowane → przepuszcza."""
+    """Twarda kontrola wymagań karty (``objective_progress``); niemodelowane → przepuszcza.
+
+    A replaced objective with no variant logic is inert (R67 §67.8 point 7): it cannot be
+    scored at all, which is distinct from the official "operator confirms" fallback.
+    """
+    if logic_for(registry, objective_id) is None:
+        raise ValueError(
+            f"This objective is not yet coded for PAX: {_name(registry, objective_id)}."
+        )
     value, goal, ok = evaluate(state, registry, grid, player_id, objective_id)
     if not ok:
         raise ValueError(

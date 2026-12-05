@@ -35,6 +35,7 @@ from src.core import (
     ship_roles,
     technology,
     unit_ops,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.fleet_pool import unit_name
@@ -461,9 +462,18 @@ def _combat_opponent(state: GameState, player_id: str) -> str | None:
 
 
 def antivirus_protects(state: GameState, victim: str) -> bool:
-    """The victim has the Nekro's Antivirus in their play area (antivirus 3: not from the hand)."""
+    """Does the OFFICIAL Antivirus in the victim's play area protect them (antivirus 3)?
+
+    False when the note is not the version in play (R67 §67.8 point 7): PAX's Antivirus has no
+    Technological Singularity clause. It is also False when the note is played from the hand,
+    not the play area.
+    """
     registry = rules_hooks.bound_registry()
     if registry is None or victim not in state.players:
+        return False
+    # R67 §67.8 point 7: only the official Antivirus blocks Technological Singularity. PAX's
+    # Antivirus has no Singularity clause; a PAX registration for that clause is its own check.
+    if not variants.official_active(registry, promissory_play.effect_key(ANTIVIRUS)):
         return False
     return bool(promissory_play.notes_in_play(state, registry, victim, ANTIVIRUS))
 

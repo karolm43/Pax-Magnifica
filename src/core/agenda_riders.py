@@ -28,7 +28,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
-from src.core import active_effects, timing, triggers
+from src.core import active_effects, timing, triggers, variants
 from src.core.game_state import ActiveEffect, GameState, PendingRider
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -43,22 +43,69 @@ SettleFn = Callable[
 # ``promissory_notes:ridera:prediction`` -> ``ridera``).
 _CARDS: dict[str, str] = {}
 _SETTLERS: dict[str, SettleFn] = {}
+# PAX versions: (źródło modułu, effect key) -> card id / settle callback (R67.8).
+_VARIANT_CARDS: dict[tuple[str, str], str] = {}
+_VARIANT_SETTLERS: dict[tuple[str, str], SettleFn] = {}
 
 
-def register(effect_key: str, card_id: str, settle: SettleFn) -> None:
-    """Registers a prediction component: its public card id and how its reward is settled."""
-    _CARDS[effect_key] = card_id
-    _SETTLERS[effect_key] = settle
+def _active[V](
+    official: Mapping[str, V],
+    by_variant: Mapping[tuple[str, str], V],
+    registry: StaticDataRegistry | None,
+    effect_key: str,
+) -> list[V]:
+    """Registrations in play for an effect key (official first, then the variant delta)."""
+    if registry is None:
+        from src.core import rules_hooks  # call sites without a registry
+
+        registry = rules_hooks.bound_registry()
+    if registry is None:
+        entry = official.get(effect_key)
+        return [entry] if entry is not None else []
+    # The rider's component key IS the effect key (``action_cards:const_rider``).
+    return variants.active_entries(
+        registry, effect_key, official.get(effect_key), by_variant, effect_key
+    )
 
 
-def withhold(state: GameState) -> list[ActiveEffect]:
+def register(
+    effect_key: str, card_id: str, settle: SettleFn, *, variant: str | None = None
+) -> None:
+    """Registers a prediction component: its public card id and how its reward is settled.
+
+    ``variant`` = źródło modułu wariantu (``variants.entry_active``, R67.8).
+    """
+    if variant is None:
+        _CARDS[effect_key] = card_id
+        _SETTLERS[effect_key] = settle
+    else:
+        _VARIANT_CARDS[(variant, effect_key)] = card_id
+        _VARIANT_SETTLERS[(variant, effect_key)] = settle
+
+
+def card_for(registry: StaticDataRegistry | None, effect_key: str) -> str | None:
+    """Effective public card id of a prediction (``None`` = not a rider / replaced in PAX)."""
+    entries = _active(_CARDS, _VARIANT_CARDS, registry, effect_key)
+    return entries[-1] if entries else None
+
+
+def _active_keys(registry: StaticDataRegistry | None) -> set[str]:
+    """Effect keys of prediction components in play."""
+    keys = set(_CARDS) | {key for _variant, key in _VARIANT_CARDS}
+    return {key for key in keys if card_for(registry, key) is not None}
+
+
+def withhold(
+    state: GameState, registry: StaticDataRegistry | None = None
+) -> list[ActiveEffect]:
     """Takes the prediction effects out of ``active_effects`` (MUTATES).
 
     ``AGENDA_OUTCOME_RESOLVED``/AFTER expires every ``AGENDA`` effect, and riders are settled
     after that pass - the caller holds them with :func:`restore` so the successful predictions
     survive until their settlement step (and a player may still pick their order).
+    ``registry`` = the game's static data (omitted = the hooks' bound one).
     """
-    return active_effects.take_by_keys(state, set(_CARDS))
+    return active_effects.take_by_keys(state, _active_keys(registry))
 
 
 def restore(state: GameState, held: list[ActiveEffect]) -> None:
@@ -66,12 +113,15 @@ def restore(state: GameState, held: list[ActiveEffect]) -> None:
     active_effects.put_back(state, held)
 
 
-def collect(state: GameState) -> None:
+def collect(
+    state: GameState, registry: StaticDataRegistry | None = None
+) -> None:
     """Queues every prediction of the resolved agenda in speaker order (MUTATES).
 
     Within one player the played order is the default order (the player may change it with
     :func:`choose`); the queue keeps the speaker order of R_agenda_phase notes/8. Missed
     predictions are queued too: they resolve with no reward and leave their public note.
+    ``registry`` = the game's static data (omitted = the hooks' bound one).
     """
     agenda = state.agenda
     if agenda is None:
@@ -79,13 +129,14 @@ def collect(state: GameState) -> None:
     order = triggers.resolution_order(state)
     by_player: dict[str, list[PendingRider]] = {}
     for effect in state.active_effects:
-        if effect.owner is None or effect.key not in _CARDS:
+        card = card_for(registry, effect.key)
+        if effect.owner is None or card is None:
             continue
         by_player.setdefault(effect.owner, []).append(
             PendingRider(
                 effect_id=effect.id,
                 player=effect.owner,
-                card=_CARDS[effect.key],
+                card=card,
                 predicted=str(effect.data.get("outcome")),
             )
         )
@@ -131,8 +182,9 @@ def settle(state: GameState, registry: StaticDataRegistry, rider: PendingRider) 
     effect = next((e for e in state.active_effects if e.id == rider.effect_id), None)
     if effect is None:  # the effect is gone (state edited): nothing can pay out
         return
-    settle_fn = _SETTLERS.get(effect.key)
-    if settle_fn is not None:
+    settlers = _active(_SETTLERS, _VARIANT_SETTLERS, registry, effect.key)
+    if settlers:
+        settle_fn = settlers[-1]
         settle_fn(
             state, registry, rider.player, dict(effect.data),
             str(agenda.resolved_outcome or ""),

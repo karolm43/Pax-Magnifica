@@ -397,6 +397,8 @@ export type SpaceCannonSide = {
   expectedHits: number;
   /** Legalne cele (klucze graczy). */
   targets: string[];
+  /** Whether the OFFICIAL Graviton Laser System exhaust is legal now (absent for a PAX card). */
+  glsExhaustAvailable: boolean;
 };
 
 export type SpaceCannonRoll = {

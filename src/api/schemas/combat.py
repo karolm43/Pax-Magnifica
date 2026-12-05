@@ -54,6 +54,11 @@ class SpaceCannonSideHelp(BaseModel):
     total_dice: int = Field(serialization_alias="totalDice")
     expected_hits: float = Field(serialization_alias="expectedHits")
     targets: list[str]
+    # The official Graviton Laser System exhaust is legal for this player right now (technology
+    # present and ready AND its official version in play). PAX replaces the card, so no toggle.
+    gls_exhaust_available: bool = Field(
+        default=False, serialization_alias="glsExhaustAvailable"
+    )
 
 
 class SpaceCannonRollHelp(BaseModel):

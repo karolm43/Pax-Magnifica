@@ -617,23 +617,123 @@ _INSTANT_APPLY: dict[str, _Apply] = {
     "local fabricators": _apply_pay,
     "enigmatic device": _apply_enigmatic,
 }
+# PAX registrations, key ``(source, card name lower-case)``: the official handler must not serve a
+# replaced card (R67 §67.8 point 7). The table is keyed by name because one card has many copies
+# with different ids (frln1/2/3); the version in play is decided by the card id, see below.
+_VARIANT_INSTANT: dict[tuple[str, str], tuple[_Options, _Apply]] = {}
 
 
-def register_instant(name: str, options: Options, apply: Apply) -> None:
-    """Rejestruje obsługę karty natychmiastowej (po nazwie, małymi literami) - np. frontier."""
-    _INSTANT_OPTIONS[name.lower()] = options
-    _INSTANT_APPLY[name.lower()] = apply
+def register_instant(
+    name: str, options: Options, apply: Apply | None = None, *, variant: str | None = None
+) -> None:
+    """Register the handler of an instant exploration card (by name, lower-case) - e.g. frontier.
+
+    ``variant`` = PAX source (e.g. ``"black_spectrum"``): such a registration is active only when
+    the content set put that version of the card in play (``variants.entry_active``). Options
+    without an apply handler are rejected: a card must never show a choice it cannot resolve.
+    """
+    if apply is None:
+        raise ValueError("An instant exploration handler needs both options and apply.")
+    key = name.lower()
+    if variant is None:
+        _INSTANT_OPTIONS[key] = options
+        _INSTANT_APPLY[key] = apply
+        return
+    _VARIANT_INSTANT[(variant, key)] = (options, apply)
+
+
+def _card_key(card_id: str) -> str:
+    return f"explores:{card_id}"
+
+
+def _chain_apply(first: _Apply | None, second: _Apply | None) -> _Apply | None:
+    """Official handler first, the variant delta second (``inherit_official``, R67 §67.8)."""
+
+    if first is None:
+        return second
+    if second is None:
+        return first
+
+    def chained(
+        state: GameState,
+        ex: ExplorationState,
+        cur: ExploreCurrent,
+        option: str,
+        param: str | None,
+    ) -> str:
+        first(state, ex, cur, option, param)
+        return second(state, ex, cur, option, param)
+
+    return chained
+
+
+def _instant_handler(
+    registry: StaticDataRegistry, card: ExplorationDef
+) -> tuple[_Options | None, _Apply | None]:
+    """``(options, apply)`` of the card version(s) in play; ``(None, None)`` = no handler.
+
+    The official table is keyed by the card NAME while a content-set card keeps the official id
+    (``explores:<id>``), so the version in play is chosen by the card id, never by the name: an
+    uncoded PAX card stays inert even if its name matches an official card. With
+    ``inherit_official`` both registrations apply, official first and the variant as its delta.
+    """
+    key = _card_key(card.id)
+    name = (card.name or "").lower()
+    variant = registry.variant_replaced.get(key)
+    official: tuple[_Options | None, _Apply | None] = (
+        (_INSTANT_OPTIONS.get(name), _INSTANT_APPLY.get(name))
+        if variants.entry_active(registry, key, None)
+        else (None, None)
+    )
+    variant_pair = (
+        _VARIANT_INSTANT.get((variant, name))
+        if variant is not None and variants.entry_active(registry, key, variant)
+        else None
+    )
+    if variant_pair is None:
+        return official
+    options, apply = variant_pair
+    return (
+        options if options is not None else official[0],
+        _chain_apply(official[1], apply),
+    )
+
+
+def _replaced(registry: StaticDataRegistry, card_id: str) -> bool:
+    """Did the content set replace this card in place (``explores:<id>`` is owned by a variant)?"""
+    return registry.variant_replaced.get(_card_key(card_id)) is not None
+
+
+def _official_card(registry: StaticDataRegistry, card_id: str) -> bool:
+    """Is the official version of this exploration card in play (R67 §67.8 point 7)?"""
+    return variants.official_active(registry, _card_key(card_id))
+
+
+def _apply_inert(
+    state: GameState,
+    ex: ExplorationState,
+    cur: ExploreCurrent,
+    option: str,
+    param: str | None,
+) -> str:
+    """An uncoded PAX card has no effect; it is discarded so the game cannot stall."""
+    return "No effect - this PAX card is inert until its PAX stage ticket."
 
 
 # --------------------------------------------------------------------------- skutki per rodzaj
 
 
 def _apply_attach(
-    state: GameState, ex: ExplorationState, cur: ExploreCurrent, card: ExplorationDef
+    state: GameState, registry: StaticDataRegistry, ex: ExplorationState, cur: ExploreCurrent,
+    card: ExplorationDef,
 ) -> str:
-    """Attach: karta zostaje przy planecie. Demilitarized Zone dodatkowo czyści planetę."""
+    """Attach: karta zostaje przy planecie. Oficjalny DMZ dodatkowo czyści planetę."""
     state.planet_attachments.setdefault(cur.planet, []).append(cur.card_id)
     if card.attachment_id != "dmz":
+        return "Attached to the planet."
+    if not _official_card(registry, card.id):
+        # PAX DMZ changes the text ("remove units and place them on another planet..."); the
+        # official effect (ground forces to orbit, structures to reinforcements) must not run.
         return "Attached to the planet."
     system = _system(state, ex)
     for player_id in list(system.planet_units.get(cur.planet, {})):
@@ -756,10 +856,13 @@ def options_for(
         return [
             ExploreOption("manual", "Place the token by hand (God-Mode); the card is purged")
         ]
-    handler = _INSTANT_OPTIONS.get((card.name or "").lower())
-    if handler is None:
-        return [ExploreOption("manual", "Resolve by hand"), _SKIP]
-    return handler(state, ex, cur)
+    options, _ = _instant_handler(registry, card)
+    if options is not None:
+        return options(state, ex, cur)
+    if _replaced(registry, cur.card_id):
+        # An uncoded PAX card is inert, not a manual official resolution (user decision).
+        return [ExploreOption("inert", "No effect yet (this PAX card is not implemented)")]
+    return [ExploreOption("manual", "Resolve by hand"), _SKIP]
 
 
 # ------------------------------------------------------------------------------- przepływ
@@ -949,7 +1052,7 @@ def resolve(
     kind = (card.resolution or "").lower()
 
     if kind == "attach":
-        summary = _apply_attach(new_state, new_ex, new_cur, card)
+        summary = _apply_attach(new_state, registry, new_ex, new_cur, card)
         fate = "attached"
     elif kind == "fragment":
         relic_fragments.gain(new_state, new_ex.player_id, new_cur.card_id)
@@ -958,8 +1061,14 @@ def resolve(
     elif kind == "token":
         summary, fate = _apply_token(new_state, registry, new_ex, new_cur, card, param)
     else:
-        handler = _INSTANT_APPLY.get((card.name or "").lower(), _apply_manual)
-        summary = handler(new_state, new_ex, new_cur, option_id, param)
+        _, handler = _instant_handler(registry, card)
+        if handler is not None:
+            summary = handler(new_state, new_ex, new_cur, option_id, param)
+        elif _replaced(registry, card.id):
+            # Uncoded PAX card: inert until its PAX stage ticket (still discarded - no stall).
+            summary = _apply_inert(new_state, new_ex, new_cur, option_id, param)
+        else:
+            summary = _apply_manual(new_state, new_ex, new_cur, option_id, param)
         if new_cur.card_id in new_state.players[new_ex.player_id].frontier_cards:
             fate = "kept"  # Enigmatic Device: leży u gracza, nie na stosie odrzuconych
         else:
@@ -992,7 +1101,12 @@ def resolve(
         else:
             _fire_explored(new_state, explored)
     _auto(new_state, registry)
-    if kind == "attach" and card.attachment_id == "dmz" and new_ex.position in new_state.systems:
+    if (
+        kind == "attach"
+        and card.attachment_id == "dmz"
+        and _official_card(registry, card.id)
+        and new_ex.position in new_state.systems
+    ):
         # C_exploration_cards: siły zawrócone na orbitę bez miejsca -> usunięcie nadwyżki.
         from src.core import capacity  # lokalnie: capacity jest wyżej w zależnościach
 

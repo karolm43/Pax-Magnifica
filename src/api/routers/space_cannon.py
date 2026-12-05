@@ -136,6 +136,9 @@ def _build_panel(ctx: AppContext, state: GameState) -> SpaceCannonPanelResponse:
                 targets=[
                     key(t) for t in space_cannon.offense_targets(state, player_id)
                 ],
+                gls_exhaust_available=space_cannon.gls_exhaust_available(
+                    state, ctx.registry, player_id
+                ),
             )
         )
 

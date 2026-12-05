@@ -801,13 +801,14 @@ def give_card(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
 
 
 # Unlock: "Be the last player to pass during the action phase." - an event, checked when that
-# pass happens (``ojz_unlock``).
+# pass happens (``ojz_unlock``). ``covers`` = the commander's unlock key, so the PAX gate sees
+# this hook (``rules_hooks.variant_active_for`` maps ``unlocks:<leader>`` to the leader).
 rules_hooks.declare_core_rule(f"unlocks:{COMMANDER}")
 
 
 @on_event(GameEvent.LAST_PLAYER_PASSED, Moment.AFTER, HookSource(SOURCE_FACTION, FACTION),
           condition=lambda _s, pid, ctx: ctx.get("player") == pid,
-          label="Watchful Ojz: unlock")
+          covers=f"unlocks:{COMMANDER}", label="Watchful Ojz: unlock")
 def ojz_unlock(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
     if leaders.state_of(state, _registry(), player_id, COMMANDER) == leaders.LOCKED:
         leaders.unlock(state, _registry(), player_id, COMMANDER)

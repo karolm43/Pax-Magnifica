@@ -543,3 +543,33 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Next: the foundation fix F1 + F2 + F6 + F7 (one gate callable outside hooks, gated side registries, a catalogue-wide
   guard test, truthful coverage status), then the card stages P2-P7.
 - Needs a server restart; friends need a newly built package.
+
+## PAX foundation gate: official logic off for every replaced card (2026-12-05, T-0094..T-0101, T-0107)
+
+- **One gate (T-0095, T-0096, T-0101).** `src/core/variants.py` answers "is this entry in play" for the whole engine:
+  `official_active(registry, key)`, `entry_active(registry, key, variant)` and `active_entries(...)` for the side tables,
+  plus `pax_registered(...)` as the single list of PAX registrations. `inherit_official` keeps the official entry and runs
+  the PAX one beside it, the way hooks already compose official first and variant after.
+- **A replaced card without a PAX registration is inert (T-0096..T-0100, T-0107; R67 §67.8 "Interim state", user
+  decision 2026-12-05).** In a PAX game its official logic no longer runs, even where the PAX text repeats part of it.
+  Gated: leader unlocks, the faction-component and cooperative tables, promissory conditions, relic blockers / on-lost /
+  planet values, Covert, riders, Predictive Intelligence, exploration handlers, tech windows, Graviton Laser System (its
+  toggle now comes from a backend flag), the five Black Spectrum plots, objectives (`logic_for`; the 11 numbers-only ones
+  declared for PAX) and the Mentak Pillage / Nekro Singularity / Arborec Mitosis reads. An inert objective answers 422
+  naming the card; an inert exploration card still discards.
+- **Truthful status and two guards (T-0098, T-0101).** `coded` now means `pax_registered` found a registration, and
+  `covered_components(registry)` describes the version in play. `tests/test_pax_catalogue_guard.py` covers all 242
+  replaced keys and 19 gated registries and fails on a gate caller that is not listed; `tests/test_pax_literal_guard.py`
+  counts every bare replaced id per file and scope. Proven by re-enabling one official path (23 failures) and one literal.
+- **Test kit for the stages (T-0101).** `tests/pax_kit.py` plays one card in both modes: no PAX registration OFFICIAL,
+  `coded` in PAX, every declared mechanism exercised, an Activity entry, and outcomes that differ unless the case says so.
+  The `pax_registry` fixture is in `tests/conftest.py`; `docs/WARIANTY.md` holds the copy-paste recipe.
+- **An official bug on the way (T-0094).** A borrowed Alliance commander with an `ACTION:` ability was not the holder's
+  component, so the modal ended in a 422; `owned()` now accepts an action leader as well as a use window. R61 §61.2 was
+  corrected before the code; the compact leader grid marks a borrowed commander as "alliance".
+- Coverage: 12 cards coded of 241 - the 11 numbers-only objectives and E-Res Siphons - 222 text-only, 7 official.
+- QA: targeted suites per ticket, `ruff` and `mypy` clean; last full non-engine run 7842 passed / 1 failed (T-0107), that
+  failure being another session's `reaction_settings.py` label; `tsc` and vitest green.
+- Next: stages P2-P7, one card per ticket through the kit, then T-0087. Open: the Shard relic id, the BSP commanders'
+  official hooks (P5), `tests/engine/` not re-run under the 300 s timeout.
+- A parallel session worked T-0102..T-0106; that is a different block.

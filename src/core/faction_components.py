@@ -28,6 +28,7 @@ from src.core import (
     rules_hooks,
     spend_forms,
     triggers,
+    variants,
 )
 from src.core.components import ComponentCategory
 from src.core.game_events import GameEvent, Moment
@@ -57,16 +58,91 @@ _EXHAUST_SELF = re.compile(r"\bexhaust this card\b", re.IGNORECASE)
 
 BlockerFn = Callable[[GameState, StaticDataRegistry, str], str | None]
 _BLOCKERS: dict[str, BlockerFn] = {}
+# Registrations of the PAX version of a component: (źródło modułu, klucz komponentu) -> fn.
+_VARIANT_BLOCKERS: dict[tuple[str, str], BlockerFn] = {}
 # „During/After X: you may…" — komponent używany z inicjatywy gracza poza akcją tury (RULES.md
 # 62.0): warunek okna zwraca powód odmowy albo None (= wolno teraz).
 _WINDOW_USES: dict[str, BlockerFn] = {}
+_VARIANT_WINDOW_USES: dict[tuple[str, str], BlockerFn] = {}
 _STANDING_WINDOWS: set[str] = set()
+_VARIANT_STANDING_WINDOWS: set[tuple[str, str]] = set()
 """Okna ``window_use`` trwające całą fazę (``standing=True``) - UI: znacznik, nie karta."""
 _HOLD_RESPONSES: set[str] = set()
+_VARIANT_HOLD_RESPONSES: set[tuple[str, str]] = set()
 # Window uses whose cost (exhausting the card) is NOT paid on use - the effect pays it later, at
 # the moment it actually takes effect (Xander Alexin Victori III: at the spend - RULES.md 62.25).
 _DEFERRED_COST: set[str] = set()
+_VARIANT_DEFERRED_COST: set[tuple[str, str]] = set()
 """Okna ``window_use`` odpowiadające na kartę czekającą w ``held_play`` (``holds=True``)."""
+
+
+def _active[V](
+    official: Mapping[str, V],
+    by_variant: Mapping[tuple[str, str], V],
+    registry: StaticDataRegistry | None,
+    key: str,
+) -> V | None:
+    """Registration in play for ``key``: the ``variant=`` one when its source replaced the
+    component, the official one when the official version is in play (R67 §67.8).
+
+    One gate for every side table below; the version in play is decided by
+    ``variants.entry_active`` (via ``variants.official_active`` for the official entry).
+    """
+    if registry is not None:
+        current = registry.variant_replaced.get(key)
+        if current is not None:
+            found = by_variant.get((current, key))
+            if found is not None:
+                return found
+            if not variants.official_active(registry, key):
+                return None
+    return official.get(key)
+
+
+def _flag(
+    official: set[str] | frozenset[str],
+    by_variant: set[tuple[str, str]] | frozenset[tuple[str, str]],
+    registry: StaticDataRegistry | None,
+    key: str,
+) -> bool:
+    """Is a boolean flag in play for ``key`` (same gate as :func:`_active`)."""
+    if registry is not None:
+        current = registry.variant_replaced.get(key)
+        if current is not None:
+            if (current, key) in by_variant:
+                return True
+            if not variants.official_active(registry, key):
+                return False
+    return key in official
+
+
+def _active_keys(
+    official: set[str],
+    by_variant: set[tuple[str, str]],
+    registry: StaticDataRegistry | None,
+) -> list[str]:
+    """Component keys of a flag set whose registration is in play (official + PAX)."""
+    keys = {key for key in official if _flag(official, by_variant, registry, key)}
+    keys.update(
+        key for _variant, key in by_variant if _flag(official, by_variant, registry, key)
+    )
+    return sorted(keys)
+
+
+def _inert(registry: StaticDataRegistry, key: str) -> bool:
+    """A replaced component with no registration for the version in play is inert.
+
+    No official logic runs under the PAX text and no manual fallback exists before PAX 1.0
+    (R67 §67.8 point 7).
+    """
+    variant = registry.variant_replaced.get(key)
+    if variant is None or variants.official_active(registry, key):
+        return False
+    return not (
+        rules_hooks.variant_registered(key, variant)
+        or (variant, key) in _VARIANT_WINDOW_USES
+        or (variant, key) in _VARIANT_BLOCKERS
+    )
 
 
 def effect_key(kind: str, component: str) -> str:
@@ -89,9 +165,24 @@ def parse(component: str) -> tuple[str, str] | None:
     return kind, rest
 
 
-def blocker(kind: str, component: str) -> Callable[[BlockerFn], BlockerFn]:
-    """Rejestruje dodatkowy warunek zagrywalności ACTION (zwraca powód odmowy albo ``None``)."""
+def blocker(
+    kind: str, component: str, *, variant: str | None = None
+) -> Callable[[BlockerFn], BlockerFn]:
+    """Rejestruje dodatkowy warunek zagrywalności ACTION (zwraca powód odmowy albo ``None``).
+
+    ``variant`` = źródło modułu wariantu: warunek obowiązuje tylko, gdy ten moduł podmienił
+    komponent (``variants.entry_active``, R67.8).
+    """
     key = effect_key(kind, component)
+    if variant is not None:
+        def decorate_variant(fn: BlockerFn) -> BlockerFn:
+            stored = (variant, key)
+            if stored in _VARIANT_BLOCKERS:
+                raise ValueError(f"Blocker already registered for {key} ({variant}).")
+            _VARIANT_BLOCKERS[stored] = fn
+            return fn
+
+        return decorate_variant
 
     def decorate(fn: BlockerFn) -> BlockerFn:
         if key in _BLOCKERS:
@@ -104,16 +195,18 @@ def blocker(kind: str, component: str) -> Callable[[BlockerFn], BlockerFn]:
 
 # Units whose window use works from the reinforcements (``window_use(reserve=True)``).
 _RESERVE_UNITS: set[str] = set()
+_VARIANT_RESERVE_UNITS: set[tuple[str, str]] = set()
 
 
 def window_use(
-    kind: str, component: str, *, standing: bool = False, holds: bool = False,
-    deferred_cost: bool = False, reserve: bool = False,
+    kind: str, component: str, *, variant: str | None = None, standing: bool = False,
+    holds: bool = False, deferred_cost: bool = False, reserve: bool = False,
 ) -> Callable[[BlockerFn], BlockerFn]:
     """Rejestruje komponent bez ``ACTION:`` używany przez gracza w danym kroku (RULES.md 62.0).
 
     ``fn(state, registry, player_id)`` = powód, dla którego TERAZ nie wolno, albo ``None``. Efekt
-    to zwykłe ``register_effect`` komponentu; użycie NIE zużywa akcji tury.
+    to zwykłe ``register_effect`` komponentu; użycie NIE zużywa akcji tury. ``variant`` = źródło
+    modułu wariantu: okno obowiązuje tylko w grze z tą wersją komponentu (R67.8).
 
     ``standing=True``: okno trwa całą fazę (np. „During the action phase: you may…”, Carth of
     Golden Sands) - nie jest chwilą, którą łatwo przegapić, więc UI pokazuje je jako mały znacznik
@@ -129,6 +222,23 @@ def window_use(
     so it need not be on the board.
     """
     key = effect_key(kind, component)
+    if variant is not None:
+        def decorate_variant(fn: BlockerFn) -> BlockerFn:
+            stored = (variant, key)
+            if stored in _VARIANT_WINDOW_USES:
+                raise ValueError(f"Window use already registered for {key} ({variant}).")
+            _VARIANT_WINDOW_USES[stored] = spend_forms.wrap_blocker(fn)
+            if standing:
+                _VARIANT_STANDING_WINDOWS.add(stored)
+            if holds:
+                _VARIANT_HOLD_RESPONSES.add(stored)
+            if deferred_cost:
+                _VARIANT_DEFERRED_COST.add(stored)
+            if reserve:
+                _VARIANT_RESERVE_UNITS.add(stored)
+            return fn
+
+        return decorate_variant
 
     def decorate(fn: BlockerFn) -> BlockerFn:
         if key in _WINDOW_USES:
@@ -147,11 +257,14 @@ def window_use(
     return decorate
 
 
-def _mode(kind: str, component: str, text: str) -> str:
+def _mode(
+    registry: StaticDataRegistry, kind: str, component: str, text: str
+) -> str:
     if _ACTION.search(text):
         return "action"
     rules_hooks.effect_for(effect_key(kind, component))  # ładuje pakiet hooków
-    return "window" if effect_key(kind, component) in _WINDOW_USES else "passive"
+    key = effect_key(kind, component)
+    return "window" if _active(_WINDOW_USES, _VARIANT_WINDOW_USES, registry, key) else "passive"
 
 
 # --- Dane ---------------------------------------------------------------------------------------
@@ -235,17 +348,18 @@ def owned(state: GameState, registry: StaticDataRegistry, player_id: str) -> lis
     if breakthrough is not None and state.players[player_id].breakthrough_unlocked:
         rows.append((BREAKTHROUGH, breakthrough.id))
     for tech in state.players[player_id].technologies:
-        if _has_window_use(TECHNOLOGY, tech):
+        if _has_window_use(registry, TECHNOLOGY, tech):
             rows.append((TECHNOLOGY, tech))
-    rows += [
+    rows += [  # Alliance / Yin Ascendant: the holder uses the borrowed commander (R61 61.2)
         (LEADER, lid) for lid in borrowed_commanders(state, player_id)
-        if (LEADER, lid) not in rows and _has_window_use(LEADER, lid)
+        if (LEADER, lid) not in rows and (_is_action_leader(registry, lid)
+                                          or _has_window_use(registry, LEADER, lid))
     ]
     rows += [(UNIT, uid) for uid in action_units(state, registry, player_id)]
     rows += [  # other players' agents copied through a proxy (Ssruu, RULES.md 62.22)
         (LEADER, lid) for lid in rules_hooks.leader_proxies(state, player_id)
         if (LEADER, lid) not in rows and (_is_action_leader(registry, lid)
-                                          or _has_window_use(LEADER, lid))
+                                          or _has_window_use(registry, LEADER, lid))
     ]
     rows += [
         (ABILITY, aid) for aid in granted_abilities(state, player_id)
@@ -287,10 +401,12 @@ def action_units(state: GameState, registry: StaticDataRegistry, player_id: str)
     for bt in sorted(types):
         unit = resolve_unit_variant(registry, player.faction, player.technologies, bt)
         if unit is not None and unit.faction and (
-            _ACTION.search(unit.ability or "") or _has_window_use(UNIT, unit.id)
+            _ACTION.search(unit.ability or "") or _has_window_use(registry, UNIT, unit.id)
         ):  # window use of a unit on the board: Watcher cancels an action card (RULES.md 62.20)
             found.append(unit.id)
-    for key in sorted(_RESERVE_UNITS):  # DEPLOY straight from the reinforcements (62.28)
+    for key in _active_keys(  # DEPLOY straight from the reinforcements (62.28)
+        _RESERVE_UNITS, _VARIANT_RESERVE_UNITS, registry
+    ):
         reserve = registry.units.get(key.partition(":")[2])
         if reserve is None or reserve.id in found:
             continue
@@ -327,10 +443,12 @@ def _borrowed(
     )
 
 
-def _has_window_use(kind: str, component: str) -> bool:
+def _has_window_use(
+    registry: StaticDataRegistry, kind: str, component: str
+) -> bool:
     key = effect_key(kind, component)
     rules_hooks.effect_for(key)  # ładuje pakiet hooków
-    return key in _WINDOW_USES
+    return _active(_WINDOW_USES, _VARIANT_WINDOW_USES, registry, key) is not None
 
 
 def _owns(
@@ -365,7 +483,7 @@ def block_reason(
     if kind == TECHNOLOGY and _exhausts_self(registry, kind, component):
         if component in state.players[player_id].exhausted_technologies:
             return "This technology is exhausted."
-    fn = _BLOCKERS.get(key)
+    fn = _active(_BLOCKERS, _VARIANT_BLOCKERS, registry, key)
     return fn(state, registry, player_id) if fn is not None else None
 
 
@@ -386,14 +504,14 @@ def form(
     if not _owns(state, registry, player_id, kind, component):
         raise ValueError(f"You do not have {name}.")
     key = effect_key(kind, component)
-    mode = _mode(kind, component, text)
+    mode = _mode(registry, kind, component, text)
     action = mode != "passive"
     inputs: list[dict[str, Any]] = []
     if action and rules_hooks.effect_for(key) is not None:
         inputs_fn = rules_hooks.inputs_for(key)
         # Tekst komponentu pokazuje okno raz (``text``) - bez kopii w podpowiedzi każdego pola.
         inputs = inputs_fn(state, registry, player_id) if inputs_fn is not None else []
-    covered = key in rules_hooks.covered_components()
+    covered = key in rules_hooks.covered_components(registry)
     implemented = rules_hooks.effect_for(key) is not None if action else covered
     status = ""
     if kind == LEADER and _borrowed(state, registry, player_id, component):
@@ -420,8 +538,9 @@ def form(
         "can_claim_unlock": bool(
             leader is not None
             and status == leaders.LOCKED
+            and variants.official_active(registry, key)
             and leaders.unlock_predicate(registry, component) is None
-            and not leaders.has_event_unlock(component)
+            and not leaders.has_event_unlock(component, registry)
         ),
     }
 
@@ -435,6 +554,7 @@ def playability(
     rows: list[dict[str, Any]] = []
     for kind, component in owned(state, registry, player_id):
         info = form(state, registry, player_id, kind, component)
+        key = effect_key(kind, component)
         row: dict[str, Any] = {
             "kind": kind,
             "component_id": component,
@@ -446,13 +566,21 @@ def playability(
             "reason": None,
         }
         rows.append(row)
+        if _inert(registry, key):
+            # Replaced card without a PAX registration: no effect, no manual fallback (R67.8).
+            row["reason"] = "Replaced by the content set: its PAX effect is not coded yet."
+            continue
         if info["mode"] == "passive":
             row["reason"] = "Passive - it works on its own (offers appear at the right moment)."
             continue
         if info["mode"] == "window":
             reason = block_reason(state, registry, player_id, kind, component)
             if reason is None:
-                reason = _WINDOW_USES[effect_key(kind, component)](state, registry, player_id)
+                check = _active(_WINDOW_USES, _VARIANT_WINDOW_USES, registry, key)
+                if check is None:  # fail closed: no registration for the version in play
+                    row["reason"] = "No window use in this content set."
+                    continue
+                reason = check(state, registry, player_id)
             if reason is None and info["implemented"] and not offer_inputs.has_legal_answer(
                 info["inputs"]
             ):
@@ -493,13 +621,15 @@ def available_now(
             if row["mode"] != "window" or not row["playable"]:
                 continue
             key = effect_key(row["kind"], row["component_id"])
-            if cooperative.component_for_others(state, player_id, key):
+            if cooperative.component_for_others(state, player_id, key, registry):
                 continue  # cooperative effect helping only others: on request (RULES.md 54.15)
             _, text = describe(registry, row["kind"], row["component_id"])
             found.append({
                 "player_id": player_id, "kind": row["kind"],
                 "component_id": row["component_id"], "name": row["name"], "text": text,
-                "standing": effect_key(row["kind"], row["component_id"]) in _STANDING_WINDOWS,
+                "standing": _flag(
+                    _STANDING_WINDOWS, _VARIANT_STANDING_WINDOWS, registry, key
+                ),
             })
     return found
 
@@ -522,7 +652,7 @@ def combat_dice_uses(state: GameState, registry: StaticDataRegistry) -> list[dic
         for kind, component in owned(state, registry, pid):
             key = effect_key(kind, component)
             rules_hooks.effect_for(key)  # ładuje pakiet hooków
-            check = _WINDOW_USES.get(key)
+            check = _active(_WINDOW_USES, _VARIANT_WINDOW_USES, registry, key)
             if check is None or check(state, registry, pid) is not None:
                 continue
             if block_reason(state, registry, pid, kind, component) is not None:
@@ -642,11 +772,16 @@ def _use_in_window(
 ) -> tuple[GameState, bool]:
     """Użycie „During X: you may…" (RULES.md 62.0): bez akcji tury, efekt + koszt na klonie."""
     key = effect_key(kind, component)
-    if state.held_play is not None and key not in _HOLD_RESPONSES:
+    if state.held_play is not None and not _flag(
+        _HOLD_RESPONSES, _VARIANT_HOLD_RESPONSES, registry, key
+    ):
         from src.core import card_hold  # lokalnie: card_hold importuje moduły kart
 
         card_hold.require_no_hold(state)
-    reason = _WINDOW_USES[key](state, registry, player_id)
+    check = _active(_WINDOW_USES, _VARIANT_WINDOW_USES, registry, key)
+    if check is None:  # fail closed: no registration for the version in play = not usable
+        raise ValueError(f"{component} has no window use in this content set.")
+    reason = check(state, registry, player_id)
     if reason is not None:
         raise ValueError(reason)
     new_state = state.clone()
@@ -655,7 +790,7 @@ def _use_in_window(
         inputs_fn = rules_hooks.inputs_for(key)
         inputs = inputs_fn(state, registry, player_id) if inputs_fn is not None else []
         effect(new_state, registry, player_id, offer_inputs.validate_params(inputs, params or {}))
-    if key not in _DEFERRED_COST:
+    if not _flag(_DEFERRED_COST, _VARIANT_DEFERRED_COST, registry, key):
         pay_cost(new_state, registry, player_id, kind, component)
     return new_state, bool(info["implemented"])
 

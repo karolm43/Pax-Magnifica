@@ -408,12 +408,9 @@ export function SpaceCannonStepPanel() {
   const current = panel.sides.find((s) => s.faction === panel.current);
   // Network game: only the shooter's own seat fires; locally the operator plays every seat.
   const mine = current !== undefined && (!me?.network || desk?.faction === current.faction);
-  const shooter = gameData?.playerData?.find(
-    (p) => p.faction === current?.faction,
-  );
-  const glsReady =
-    (shooter?.techs ?? []).includes("gls") &&
-    !(shooter?.exhaustedTechs ?? []).includes("gls");
+  // The backend decides whether the OFFICIAL GLS exhaust is legal (it is off when the content
+  // set replaced the technology): the panel must not offer a move that would be rejected.
+  const glsAvailable = current?.glsExhaustAvailable === true;
   const pending = panel.pending;
   const hitsOwner = pending ? decideHits(pending.target) : null;
   const myHits = hitsOwner?.mine === true;
@@ -536,7 +533,7 @@ export function SpaceCannonStepPanel() {
         current &&
         mine && (
           <>
-            {glsReady && (
+            {glsAvailable && (
               <ToggleChip
                 size="xs"
                 label="Exhaust Graviton Laser System (hits must go to non-fighter ships)"
@@ -556,7 +553,7 @@ export function SpaceCannonStepPanel() {
                   await spaceCannonFire(
                     current.faction,
                     target,
-                    glsReady && useGls,
+                    glsAvailable && useGls,
                     extraDice,
                   );
                   setUseGls(false);

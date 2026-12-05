@@ -40,6 +40,7 @@ from src.core import (
     timing,
     triggers,
     turn_flow,
+    variants,
     wormhole_research,
 )
 from src.core.components import AgendaDef, ComponentCategory
@@ -95,6 +96,12 @@ _PLANET_TRAITS = ("cultural", "hazardous", "industrial")
 
 # Covert Legislation: mówca dobiera ukrytą agendę, gracze głosują nad JEJ wynikami (C_agendas).
 COVERT_LEGISLATION = "covert"
+COVERT_LEGISLATION_KEY = f"{ComponentCategory.AGENDA.value}:{COVERT_LEGISLATION}"
+
+
+def covert_legislation_active(registry: StaticDataRegistry) -> bool:
+    """Is the OFFICIAL Covert Legislation in play? A PAX replacement has its own branch."""
+    return variants.official_active(registry, COVERT_LEGISLATION_KEY)
 # Zwrot z tekstu kart „When this agenda is revealed, if there are no laws in play, discard this
 # card and reveal another agenda" (Judicial Abolishment, Miscount Disclosed, New Constitution).
 _NEEDS_LAWS_TEXT = "if there are no laws in play"
@@ -411,11 +418,25 @@ def _refund_vote_effects(state: GameState, player_id: str) -> None:
 
 
 PREDICTIVE_INTELLIGENCE = "pi"  # alias z technologies/pok.json
+PREDICTIVE_INTELLIGENCE_KEY = (
+    f"{ComponentCategory.TECHNOLOGY.value}:{PREDICTIVE_INTELLIGENCE}"
+)
 PREDICTIVE_VOTES = 3  # „you may cast 3 additional votes" (tekst karty)
 
 
-def predictive_ready(state: GameState, player_id: str) -> bool:
-    """Predictive Intelligence w posiadaniu i niewyczerpane (obie zdolności wymagają gotowej)."""
+def predictive_ready(
+    state: GameState,
+    player_id: str,
+    registry: StaticDataRegistry | None = None,
+) -> bool:
+    """Predictive Intelligence w posiadaniu i niewyczerpane (obie zdolności wymagają gotowej).
+
+    W PAX zastąpiona technologia nie daje oficjalnych +3 głosów (R67 §67.8 point 7); a
+    ``registry`` omitted falls back to the hooks' bound registry.
+    """
+    reg = registry if registry is not None else rules_hooks.bound_registry()
+    if reg is not None and not variants.official_active(reg, PREDICTIVE_INTELLIGENCE_KEY):
+        return False
     player = state.players.get(player_id)
     return (
         player is not None
@@ -579,7 +600,7 @@ def cast_vote(
             "Representative Government: you cannot exhaust planets or cast additional votes - "
             "you cast exactly 1 vote."
         )
-    if use_predictive and not predictive_ready(state, player_id):
+    if use_predictive and not predictive_ready(state, player_id, registry):
         raise ValueError("Predictive Intelligence is not ready (not owned or exhausted).")
     if trade_goods < 0:
         raise ValueError("Trade goods spent as votes cannot be negative.")
@@ -741,11 +762,11 @@ def _resolve(
     triggers.fire(state, GameEvent.AGENDA_OUTCOME_RESOLVED, Moment.DURING, ctx=effect_ctx)
     # Riders resolve after the agenda effect; keep their predictions past the AFTER pass (it
     # expires every AGENDA effect), then queue and settle them (R_agenda_phase notes/8-9).
-    held = agenda_riders.withhold(state)
+    held = agenda_riders.withhold(state, registry)
     triggers.fire(state, GameEvent.AGENDA_OUTCOME_RESOLVED, Moment.AFTER, ctx=resolve_ctx)
     if held:
         agenda_riders.restore(state, held)
-        agenda_riders.collect(state)
+        agenda_riders.collect(state, registry)
         agenda_riders.settle_available(state, registry)
     return state
 
@@ -883,7 +904,7 @@ def _open_top_agenda(
         if card is None:
             raise ValueError("The agenda deck is empty.")
         hidden: str | None = None
-        if card == COVERT_LEGISLATION:
+        if card == COVERT_LEGISLATION and covert_legislation_active(registry):
             hidden = card_draw.draw_agenda(work, registry)
             if hidden is None:
                 raise ValueError("The agenda deck is empty.")

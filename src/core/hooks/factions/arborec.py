@@ -24,6 +24,7 @@ from src.core import (
     rules_hooks,
     unit_abilities,
     unit_ops,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.combat import resolve_unit_variant
@@ -110,8 +111,21 @@ def arborec_dock_no_infantry(
     return ("infantry",) if ctx.get("producer_type") == "spacedock" else ()
 
 
-def _has_mech_option(state: GameState, player_id: str) -> bool:
-    if faction_units.variant_of(state, _registry(), player_id, "mech") != MECH:
+def _mech_deploy_active(registry: StaticDataRegistry) -> bool:
+    """Does Letani Behemoth's DEPLOY belong to the version in play? (R67 §67.8 point 7)
+
+    PAX's Letani Behemoth has no DEPLOY clause. A PAX registration that keeps the clause adds
+    its own option/inputs instead of this official one.
+    """
+    return variants.official_active(registry, f"units:{MECH}")
+
+
+def _has_mech_option(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> bool:
+    if not _mech_deploy_active(registry):
+        return False
+    if faction_units.variant_of(state, registry, player_id, "mech") != MECH:
         return False
     left = reinforcements_left(state, player_id, "mech")
     return left is None or left > 0
@@ -120,7 +134,8 @@ def _has_mech_option(state: GameState, player_id: str) -> bool:
 def _mitosis_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
     """F_arborec: obowiązkowe, chyba że gracz nie kontroluje żadnej planety."""
     return bool(_controlled(state, player_id)) and (
-        _infantry_left(state, player_id) or _has_mech_option(state, player_id)
+        _infantry_left(state, player_id)
+        or _has_mech_option(state, _registry(), player_id)
     )
 
 
@@ -134,7 +149,7 @@ def mitosis_inputs(
             oi.option(f"inf|{position}|{planet}", f"1 infantry on {_planet_name(registry, planet)}")
             for position, planet in _controlled(state, player_id)
         ]
-    if _has_mech_option(state, player_id):
+    if _has_mech_option(state, registry, player_id):
         for position, system in sorted(state.systems.items()):
             # „replace 1 of your infantry” - każda piechota: na planecie albo w przestrzeni.
             if unit_abilities.blocked(state, player_id, position, registry):
@@ -167,6 +182,8 @@ def mitosis(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     if system is None or not planet:
         raise ValueError("Choose where Mitosis places the unit.")
     if kind == "mech":
+        if not _mech_deploy_active(_registry()):
+            raise ValueError("Letani Behemoth's DEPLOY is not in play.")
         if unit_abilities.blocked(state, player_id, position):
             raise ValueError("DEPLOY cannot be used in that system.")
         if unit_ops.count_in_zone(system, planet, player_id, "infantry") <= 0:
@@ -184,6 +201,8 @@ def mitosis(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
                        position=position, planet=planet, units={"infantry": 1})
 
 
+# The declaration is the official one: ``rules_hooks.covered_components(registry)`` drops it
+# whenever ``units:arborec_mech`` is replaced (R67 §67.8 point 7), so PAX never counts it.
 rules_hooks.declare_player_option(f"units:{MECH}")  # DEPLOY = opcja w decyzji Mitosis
 
 

@@ -11,10 +11,10 @@ Moduł jest niezależny od ``component_action`` (ten go woła), żeby nie tworzy
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
-from src.core import offer_inputs, rules_hooks
+from src.core import offer_inputs, rules_hooks, variants
 from src.core.components import ComponentCategory, RelicDef
 from src.core.game_state import GameState
 from src.core.registry import StaticDataRegistry
@@ -27,13 +27,39 @@ _ACTION_HEADER = re.compile(r"(?:^|\n|[.!?]\s)[>\s]*ACTION:", re.IGNORECASE)
 # Powód, dla którego ACTION reliktu nie da się TERAZ użyć (np. wyczerpany, brak celu) albo None.
 BlockerFn = Callable[[GameState, StaticDataRegistry, str], str | None]
 _BLOCKERS: dict[str, BlockerFn] = {}
+# PAX versions: (źródło modułu, id reliktu) -> warunek (R67.8).
+_VARIANT_BLOCKERS: dict[tuple[str, str], BlockerFn] = {}
 
 
-def blocker(relic_id: str) -> Callable[[BlockerFn], BlockerFn]:
+def _active[V](
+    official: Mapping[str, V],
+    by_variant: Mapping[tuple[str, str], V],
+    registry: StaticDataRegistry,
+    relic_id: str,
+) -> list[V]:
+    """Registrations in play for a relic (official first, then the variant delta)."""
+    return variants.active_entries(
+        registry, effect_key(relic_id), official.get(relic_id), by_variant, relic_id
+    )
+
+
+def blocker(
+    relic_id: str, *, variant: str | None = None
+) -> Callable[[BlockerFn], BlockerFn]:
     """Rejestruje warunek zagrywalności ACTION reliktu (zwraca powód odmowy albo ``None``).
 
     Ten sam warunek widzi UI (przeciąganie z zakładki Relics) i silnik przy zagraniu.
+    ``variant`` = źródło modułu wariantu (``variants.entry_active``, R67.8).
     """
+    if variant is not None:
+        def decorate_variant(fn: BlockerFn) -> BlockerFn:
+            stored = (variant, relic_id)
+            if stored in _VARIANT_BLOCKERS:
+                raise ValueError(f"Blocker already registered for {relic_id} ({variant}).")
+            _VARIANT_BLOCKERS[stored] = fn
+            return fn
+
+        return decorate_variant
 
     def decorate(fn: BlockerFn) -> BlockerFn:
         if relic_id in _BLOCKERS:
@@ -44,9 +70,23 @@ def blocker(relic_id: str) -> Callable[[BlockerFn], BlockerFn]:
     return decorate
 
 
+def blockers_for(registry: StaticDataRegistry, relic_id: str) -> list[BlockerFn]:
+    """Blokady ACTION reliktu w wersji, która jest w grze (pusto = brak / zastąpiony)."""
+    return _active(_BLOCKERS, _VARIANT_BLOCKERS, registry, relic_id)
+
+
+def blocker_for(
+    registry: StaticDataRegistry, relic_id: str
+) -> BlockerFn | None:
+    """The effective blocker (the variant delta when there is one), for single checks."""
+    entries = blockers_for(registry, relic_id)
+    return entries[-1] if entries else None
+
+
 # Relics that are agents (C_relics jrxs455o 1: "JR-XS455-O is an agent. All rules that apply to
 # agents apply to JR-XS455-O"). Declared by the relic's hook module.
 _AGENT_RELICS: set[str] = set()
+_VARIANT_AGENT_RELICS: set[tuple[str, str]] = set()
 
 # Relic agent proxies: (state, player) -> {relic id: leader id} - another player's relic agent
 # that this player may use as if it were theirs, the leader's state standing for the relic's
@@ -56,13 +96,27 @@ RelicProxyFn = Callable[[GameState, str], dict[str, str]]
 _RELIC_PROXIES: list[RelicProxyFn] = []
 
 
-def declare_agent_relic(relic_id: str) -> None:
-    """Marks a relic as an agent (see ``_AGENT_RELICS``)."""
-    _AGENT_RELICS.add(relic_id)
+def declare_agent_relic(relic_id: str, *, variant: str | None = None) -> None:
+    """Marks a relic as an agent (see ``_AGENT_RELICS``).
+
+    ``variant`` = źródło modułu wariantu: the flag counts only for that version (R67.8).
+    """
+    if variant is None:
+        _AGENT_RELICS.add(relic_id)
+    else:
+        _VARIANT_AGENT_RELICS.add((variant, relic_id))
 
 
 def is_agent_relic(relic_id: str) -> bool:
-    """Whether the relic is an agent (JR-XS455-O)."""
+    """Whether the relic is an agent (JR-XS455-O) in the game's content set."""
+    registry = rules_hooks.bound_registry()
+    key = effect_key(relic_id)
+    current = registry.variant_replaced.get(key) if registry is not None else None
+    if current is not None:
+        if (current, relic_id) in _VARIANT_AGENT_RELICS:
+            return True
+        if not variants.official_active(registry, key):
+            return False
     return relic_id in _AGENT_RELICS
 
 
@@ -102,8 +156,11 @@ def block_reason(
 ) -> str | None:
     """Powód, dla którego relikt nie może teraz wykonać swojej ACTION (``None`` = może)."""
     rules_hooks.effect_for(effect_key(relic_id))  # wymusza załadowanie pakietu hooków
-    fn = _BLOCKERS.get(relic_id)
-    return fn(state, registry, player_id) if fn is not None else None
+    for fn in blockers_for(registry, relic_id):
+        refusal = fn(state, registry, player_id)
+        if refusal is not None:
+            return refusal
+    return None
 
 
 def effect_key(relic_id: str) -> str:

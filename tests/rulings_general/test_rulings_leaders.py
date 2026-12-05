@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 
@@ -278,6 +279,107 @@ def test_commander_owner_keeps_using_the_ability_with_alliance_out(
     assert _owned_leader_source("p1", "hacancommander") in rules_hooks.owned_sources(
         state, "p1"
     )
+
+
+def _action_commander(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> str:
+    """A commander whose ability is an ``ACTION:`` — no enabled source has one today.
+
+    The engine must still follow the ruling (R_leaders 6: Alliance shares the commander's ability
+    with no ability-type limit), so the test patches the leader definition instead of enabling a
+    source (nomadfalcon / wftv stay off) or hardcoding data.
+    """
+    base = registry.leaders["letnevcommander"]
+    monkeypatch.setitem(
+        registry.leaders,
+        "letnevcommander",
+        base.model_copy(
+            update={"ability_window": "ACTION:", "ability_text": "Gain 1 trade good."}
+        ),
+    )
+    return "letnevcommander"
+
+
+@ruling("R_leaders/rules-reference/6")
+def test_alliance_holder_plays_a_borrowed_action_commander(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The holder performs the borrowed ``ACTION:`` as their own component action (61.3)."""
+    commander = _action_commander(registry, monkeypatch)
+    state = _state(faction="letnev")  # p1 = Letnev owner, p2 = Sol holder
+    state.active_player_id = "p2"
+    state.players["p1"].leader_states = {commander: leaders.UNLOCKED}
+    state.players["p2"].promissory_notes_in_play = ["red_an"]
+    assert faction_components.borrowed_commanders(state, "p2") == [commander]
+
+    rows = {r["component_id"]: r for r in faction_components.playability(state, registry, "p2")}
+    assert rows[commander]["playable"] is True, rows[commander]["reason"]
+
+    after, _implemented = faction_components.play(state, registry, "p2", "leader", commander)
+    assert after.players["p2"].took_action_this_turn is True  # the use costs the action
+    # A commander is never exhausted: the borrowed card changes nothing at the owner.
+    assert after.players["p1"].leader_states[commander] == leaders.UNLOCKED
+    assert commander not in after.players["p2"].leader_states
+
+
+@ruling("R_leaders/rules-reference/6")
+def test_a_locked_borrowed_action_commander_is_not_offered(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commander = _action_commander(registry, monkeypatch)
+    state = _state(faction="letnev")
+    state.active_player_id = "p2"
+    state.players["p2"].promissory_notes_in_play = ["red_an"]
+    assert faction_components.borrowed_commanders(state, "p2") == []
+    rows = {r["component_id"] for r in faction_components.playability(state, registry, "p2")}
+    assert commander not in rows
+    assert faction_components.block_reason(state, registry, "p2", "leader", commander) == (
+        f"{commander} is not your component."
+    )
+    with pytest.raises(ValueError):
+        faction_components.play(state, registry, "p2", "leader", commander)
+
+
+@ruling("R_leaders/rules-reference/6.1")
+def test_the_owner_still_plays_an_action_commander_with_alliance_out(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commander = _action_commander(registry, monkeypatch)
+    state = _state(faction="letnev")
+    state.players["p1"].leader_states = {commander: leaders.UNLOCKED}
+    state.players["p2"].promissory_notes_in_play = ["red_an"]
+    assert faction_components.block_reason(state, registry, "p1", "leader", commander) is None
+    after, _implemented = faction_components.play(state, registry, "p1", "leader", commander)
+    assert after.players["p1"].took_action_this_turn is True
+    assert after.players["p1"].leader_states[commander] == leaders.UNLOCKED
+
+
+@ruling("R_leaders/rules-reference/6")
+def test_api_a_borrowed_action_commander_is_playable(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """End-to-end bug: the modal offered the borrowed commander and the play returned 422."""
+    from tests.factions.flow_harness import Flow  # local: the harness builds a whole game
+
+    commander = _action_commander(registry, monkeypatch)
+    with Flow(registry, "letnev") as flow:
+        color = flow.state()["players"][flow.me]["color"]
+        note = flow.give_note(f"{color}_an", flow.other)
+
+        def alliance(s: dict[str, Any]) -> None:
+            s["players"][flow.me]["leader_states"][commander] = "unlocked"
+            rival = s["players"][flow.other]
+            rival["private"]["promissory_notes"].remove(note)
+            rival["promissory_notes_in_play"].append(note)
+
+        flow.edit(alliance, active=flow.other)
+        row = flow.playable(flow.other)[commander]
+        assert row["playable"], row["reason"]
+        flow.use("leader", commander, pid=flow.other)
+        state = flow.state()
+        assert state["players"][flow.other]["took_action_this_turn"] is True
+        assert state["players"][flow.me]["leader_states"][commander] == "unlocked"
 
 
 # =============================================================================== heroes (7 - 9)

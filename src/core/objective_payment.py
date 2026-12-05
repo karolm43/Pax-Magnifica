@@ -19,6 +19,7 @@ from src.core.hex_grid import HexGrid
 from src.core.objective_progress import (
     SPEND_OBJECTIVES,
     View,
+    logic_for,
     mixed_spend_plan,
     spend_planets,
     threshold,
@@ -63,15 +64,30 @@ class ObjectivePayment(BaseModel):
 def spend_goal(objective_id: str, state: GameState, registry: StaticDataRegistry) -> int:
     """Ile trzeba wydać: przy celach mieszanych to próg KAŻDEJ części (Amass Wealth: po 3 zasoby,
     wpływ i TG), a nie suma postępu (``threshold`` = 9 liczy wszystkie trzy części razem).
-    The number comes from the card text of ``registry`` (PAX erratum or official card)."""
+    The number comes from the card text of ``registry`` (PAX erratum or official card); an
+    objective not coded for the content set spends nothing (0, inert)."""
+    if logic_for(registry, objective_id) is None:
+        return 0
     if objective_id in _MIXED:
         return card_amounts.spend_amount(registry, objective_id)
     return threshold(objective_id, state, registry)
 
 
-def spend_kind(objective_id: str) -> str | None:
+def spend_kind(objective_id: str, registry: StaticDataRegistry) -> str | None:
     """Rodzaj kosztu celu: trade_goods / tokens / resources / influence / mixed / cards /
-    fragments; ``None`` gdy cel niczego nie kosztuje."""
+    fragments; ``None`` gdy cel niczego nie kosztuje albo jest niezakodowany dla zestawu treści.
+
+    ``registry`` is required: the active version decides whether the objective costs anything
+    (R67 §67.8 point 7). A replaced objective with no variant declaration is inert, so no
+    payment is offered; there is no official fallback in a PAX game.
+    """
+    logic = logic_for(registry, objective_id)
+    if logic is None:
+        return None
+    if logic.spend_kind is not None:
+        return logic.spend_kind
+    if not logic.keeps_official_spend:
+        return None
     if objective_id not in SPEND_OBJECTIVES:
         return None
     if objective_id in _TRADE_GOODS:
@@ -115,7 +131,7 @@ def auto_payment(
     Raises:
         ValueError: Gdy gracza nie stać.
     """
-    kind = spend_kind(objective_id)
+    kind = spend_kind(objective_id, registry)
     player = state.players[player_id]
     goal = spend_goal(objective_id, state, registry)
     if kind is None or kind == "trade_goods":
@@ -274,7 +290,7 @@ def _pay_for_objective(
     payment: ObjectivePayment | None,
 ) -> GameState:
     new_state = state.clone()
-    kind = spend_kind(objective_id)
+    kind = spend_kind(objective_id, registry)
     if kind is None:
         return new_state
     pay = (
@@ -325,7 +341,7 @@ def spend_spec(
 
     ``None`` dla celów bez kosztu. ``suggested`` bywa ``None``, gdy gracza nie stać.
     """
-    kind = spend_kind(objective_id)
+    kind = spend_kind(objective_id, registry)
     player = state.players.get(player_id)
     if kind is None or player is None:
         return None

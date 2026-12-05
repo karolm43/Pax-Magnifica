@@ -660,6 +660,76 @@ def rule_value[T](registry: StaticDataRegistry, key: str, default: T) -> T:
     return cast("T", registry.variant_rules[key])
 
 
+# --- The PAX gate for non-hook code ------------------------------------------------------------
+# Hook registrations are gated by ``rules_hooks.variant_active``. Registries outside the hook
+# system (leader unlocks, faction-component side tables, cooperative pulls) use the two functions
+# below, so there is ONE definition of "the version in play" (R67 §67.8 point 7).
+
+
+def official_active(registry: StaticDataRegistry, component_key: str) -> bool:
+    """Is the OFFICIAL version of ``component_key`` (``"<category>:<id>"``) in play?
+
+    ``False`` only when the content set replaced the component in place and the erratum is not
+    marked ``inherit_official``. Every registry keyed by a component must ask this before serving
+    an official registration: under a replaced card no official logic runs (R67 §67.8 point 7).
+    """
+    return entry_active(registry, component_key, None)
+
+
+def entry_active(
+    registry: StaticDataRegistry, component_key: str, variant: str | None
+) -> bool:
+    """Is a registration made for ``variant`` active for ``component_key`` in this game?
+
+    ``variant=None`` is the official registration; a string is a fan source
+    (``"black_spectrum"``). A registration is active when its version is the version the
+    registry put in play. Errata marked ``inherit_official`` keep the official registration
+    active next to their delta (R67 §67.8).
+
+    This is the single gate definition: ``rules_hooks.variant_active`` and every side registry
+    (leader unlocks, faction components, cooperative pulls) delegate here.
+    """
+    current = registry.variant_replaced.get(component_key)
+    if variant == current:
+        return True
+    return (
+        variant is None
+        and current is not None
+        and component_key in registry.variant_plan.inherit_official
+    )
+
+
+def active_entries[V](
+    registry: StaticDataRegistry,
+    component_key: str,
+    official: V | None,
+    by_variant: Mapping[tuple[str, str], V],
+    entry_key: str,
+) -> list[V]:
+    """Registrations in play for ``component_key`` (``"<category>:<id>"``), R67 §67.8 point 7.
+
+    ``official`` is the ``variant=None`` registration; ``by_variant`` maps
+    ``(source, entry_key)`` to the variant one (``entry_key`` = the registry's own key: note
+    template, relic id, effect key). A component PAX does not touch serves the official entry.
+    A replaced component serves the variant entry of the source in play; when it is marked
+    ``inherit_official`` the official entry comes first and the variant delta after it. A
+    replaced component with no variant entry and no inheritance is inert (empty list) - no
+    official logic runs under PAX text.
+
+    One definition for every side registry; :func:`entry_active` decides each version.
+    """
+    current = registry.variant_replaced.get(component_key)
+    if current is None:
+        return [official] if official is not None else []
+    entries: list[V] = []
+    if official is not None and entry_active(registry, component_key, None):
+        entries.append(official)
+    variant = by_variant.get((current, entry_key))
+    if variant is not None:
+        entries.append(variant)
+    return entries
+
+
 # --- Skład talii --------------------------------------------------------------------------------
 
 
@@ -779,42 +849,118 @@ PAX_STATUS_TEXT_ONLY = "text-only"
 PAX_STATUS_OFFICIAL = "official"
 
 
+def pax_registered(registry: StaticDataRegistry, component_key: str) -> bool:
+    """Does the content set register ANY logic for ``component_key`` (R67 §67.8 point 7)?
+
+    ONE predicate for every variant-aware registry: hooks/effects/inputs/abilities and the
+    ``declare_*`` declarations (``rules_hooks.variant_registered``), leader unlocks, the
+    faction-component side tables, cooperative pulls, promissory-note conditions/blockers,
+    relic blockers/agent/on-lost/planets, agenda riders, exploration instants, tech contexts
+    and objective declarations. ``pax_component_status`` and the shared PAX test kit ask this
+    instead of keeping a second list (T-0098, T-0101).
+
+    A component the content set does not touch has no PAX registration (False). An official
+    registration never counts: only an entry of the replacement source (replaced or own id)
+    does.
+    """
+    from src.core import (
+        agenda_riders,
+        cooperative,
+        exploration,
+        faction_components,
+        leaders,
+        objective_progress,
+        promissory_play,
+        relic_actions,
+        relic_planets,
+        relics,
+        rules_hooks,
+        tech_effects,
+    )
+
+    rules_hooks.ensure_loaded()
+    source = registry.variant_replaced.get(component_key)
+    if source is None:
+        entry = registry.variant_entries.get(component_key)
+        if entry is None:
+            return False
+        raw = entry.get(VARIANT_SOURCE_FIELD) or entry.get("source")
+        if not isinstance(raw, str):
+            return False
+        source = raw
+    if rules_hooks.variant_registered(component_key, source):
+        return True
+    if objective_progress.variant_objective_registered(component_key, source):
+        return True
+    category, _, component_id = component_key.partition(":")
+    if category == "leaders" and (source, component_id) in leaders._VARIANT_UNLOCKS:  # noqa: SLF001
+        return True
+    if any(
+        (source, component_key) in table
+        for table in (
+            faction_components._VARIANT_BLOCKERS,  # noqa: SLF001
+            faction_components._VARIANT_WINDOW_USES,  # noqa: SLF001
+            faction_components._VARIANT_STANDING_WINDOWS,  # noqa: SLF001
+            faction_components._VARIANT_HOLD_RESPONSES,  # noqa: SLF001
+            faction_components._VARIANT_DEFERRED_COST,  # noqa: SLF001
+            faction_components._VARIANT_RESERVE_UNITS,  # noqa: SLF001
+        )
+    ):
+        return True
+    if (source, component_key) in cooperative._VARIANT_PULL_HOOKS:  # noqa: SLF001
+        return True
+    if (source, component_key) in cooperative._VARIANT_PULL_COMPONENTS:  # noqa: SLF001
+        return True
+    if category == "promissory_notes" and (
+        (source, component_id) in promissory_play._VARIANT_CONDITIONS  # noqa: SLF001
+        or (source, component_id) in promissory_play._VARIANT_ACTION_BLOCKERS  # noqa: SLF001
+    ):
+        return True
+    if category == "relics" and (
+        (source, component_id) in relic_actions._VARIANT_BLOCKERS  # noqa: SLF001
+        or (source, component_id) in relic_actions._VARIANT_AGENT_RELICS  # noqa: SLF001
+        or (source, component_id) in relic_planets._VARIANT_VALUES  # noqa: SLF001
+        or (source, component_id) in relics._VARIANT_ON_LOST  # noqa: SLF001
+    ):
+        return True
+    if (source, component_key) in agenda_riders._VARIANT_CARDS:  # noqa: SLF001
+        return True
+    if (source, component_key) in agenda_riders._VARIANT_SETTLERS:  # noqa: SLF001
+        return True
+    if category == "technologies" and (
+        (source, component_id) in tech_effects._VARIANT_CONTEXTS  # noqa: SLF001
+    ):
+        return True
+    if category == "explores":
+        card = registry.catalog.get(ComponentCategory.EXPLORATION, component_id)
+        if isinstance(card, ExplorationDef):
+            name = (card.name or "").lower()
+            if name and (source, name) in exploration._VARIANT_INSTANT:  # noqa: SLF001
+                return True
+    return False
+
+
 def pax_component_status(registry: StaticDataRegistry, component_key: str) -> str:
     """Automation status of one PAX component (``"<category>:<id>"``), R67.8.
 
-    ``coded`` = a PAX hook/effect/inputs/ability is registered (for an erratum it is the
-    delta that runs after the official effect only when ``inherit_official`` is set);
-    ``inherits-official`` = the flag is set but no delta exists yet (the guard in
-    ``tests/test_pax_errata_inherit.py`` forbids shipping that); ``text-only`` = nothing coded.
+    ``coded`` = a PAX registration exists for the version in play (:func:`pax_registered`:
+    hook/effect/inputs/ability, a variant declaration, a side-registry registration, an
+    objective declaration); for an erratum the registration is the delta that runs after the
+    official effect only when ``inherit_official`` is set; ``inherits-official`` = the flag is
+    set but no delta exists yet (the guard in ``tests/test_pax_errata_inherit.py`` forbids
+    shipping that); ``text-only`` = nothing coded. An OFFICIAL hook, effect, declaration or
+    side registry never makes a replaced component coded (R67 §67.8 point 7, the interim
+    state).
 
-    The variant lookup reads the hooks registry bound by the game (``rules_hooks.bind_registry``).
-    A new component (own id, not an erratum) counts as coded when it has a normal registration.
-    A numbers-only erratum whose number is read from the card text of the content set
-    (``core/card_amounts``) also counts as coded - it needs no per-card hook.
+    The variant lookup reads the hooks registry bound by the game (``rules_hooks.bind_registry``
+    via ``rules_hooks.variant_registered``).
     """
     from src.core import rules_hooks
 
     rules_hooks.ensure_loaded()
-    replaced = registry.variant_replaced.get(component_key)
     inherited = component_key in registry.variant_plan.inherit_official
-    coded = (
-        rules_hooks.variant_delta_registered(component_key)
-        if replaced is not None
-        else component_key in rules_hooks.covered_components()
-    )
-    if coded or (replaced is not None and _numbers_from_card_text(component_key)):
+    if pax_registered(registry, component_key):
         return PAX_STATUS_CODED
     if inherited:
         return PAX_STATUS_INHERITS_OFFICIAL
     return PAX_STATUS_TEXT_ONLY
-
-
-def _numbers_from_card_text(component_key: str) -> bool:
-    """True for a numbers-only objective whose amount is read from the active card text."""
-    from src.core import card_amounts
-
-    category, _, component_id = component_key.partition(":")
-    return (
-        category == ComponentCategory.PUBLIC_OBJECTIVE.value
-        and component_id in card_amounts.TEXT_AMOUNT_OBJECTIVES
-    )

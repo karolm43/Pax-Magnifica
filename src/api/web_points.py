@@ -210,6 +210,9 @@ def _objective_chances(
             continue
         if obj.objective_def(registry, oid) is None:
             continue
+        # A replaced objective with no variant logic is inert: no "potential" row, no meter.
+        if not objective_progress.is_coded(registry, oid):
+            continue
         value, goal, _ok = objective_progress.evaluate(state, registry, grid, player_id, oid)
         progress = (value, goal) if value is not None and goal > 0 else None
         entries.append(_entry(
@@ -220,6 +223,8 @@ def _objective_chances(
     # Tajne cele: własne (projekcja viewera) z nazwą, cudze tylko jako liczba.
     ready_secret = set(obj.scoreable_secret_objectives(state, registry, grid, player_id))
     for oid in player.private.secret_objectives:
+        if not objective_progress.is_coded(registry, oid):
+            continue
         entries.append(_entry(
             "SECRET", "QUALIFIES" if oid in ready_secret else "POTENTIAL",
             _points(registry, oid), _name(registry, oid), objective_key=oid,

@@ -278,7 +278,7 @@ def _faction_windows(scan: Scan) -> list[Action]:
             continue
         kind, component = str(row["kind"]), str(row["component_id"])
         key = faction_components.effect_key(kind, component)
-        if cooperative.component_for_others(scan.s, scan.pid, key):
+        if cooperative.component_for_others(scan.s, scan.pid, key, scan.ctx.registry):
             continue  # pomoc tylko innym: na prośbę (RULES.md 54.15), nie z własnej woli
         info = faction_components.form(scan.s, scan.ctx.registry, scan.pid, kind, component)
         result.extend(

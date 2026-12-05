@@ -19,7 +19,16 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import lru_cache
 
-from src.core import card_amounts, coexistence, command_tokens, payment, production, ship_roles
+from src.core import (
+    card_amounts,
+    coexistence,
+    command_tokens,
+    payment,
+    production,
+    ship_roles,
+    variants,
+)
+from src.core.components import ComponentCategory
 from src.core.faction_setup import OFF_BOARD_HOME
 from src.core.game_state import GameState, PlayerState, SystemState
 from src.core.hex_grid import HexGrid
@@ -75,17 +84,200 @@ SPEND_OBJECTIVES = frozenset({
 })
 
 
-def threshold(objective_id: str, state: GameState, registry: StaticDataRegistry) -> int:
-    """Próg celu (0 = nieznany cel — brak automatycznego sprawdzania).
+# --- The objective gate (R67 §67.8 point 7) --------------------------------------------------
+# One declaration per ``(variant, "<category>:<id>")``: the logic that REPLACES the official
+# evaluator/threshold/payment for that objective. A replaced objective with no declaration is
+# inert: no progress bar, no score (422), no payment, no event offer, no bot value. Official
+# games never read this table (``variants.official_active``). This mirrors
+# ``rules_hooks._VARIANT_EFFECTS`` for components that are not hooks.
 
-    Text-driven objectives (the PAX numbers-only spend/control family, ``card_amounts``) read
-    the card of the given registry, so the active content set decides the number.
+ObjectiveProgressFn = Callable[["View"], int]
+ObjectiveThresholdFn = Callable[[GameState, StaticDataRegistry], int]
+
+
+@dataclass(frozen=True)
+class ObjectiveLogic:
+    """The behaviour of one objective version in the active content set.
+
+    ``progress`` is the board evaluator (``None`` for an event objective, which records claims
+    through ``objective_events`` instead). ``threshold`` is the numeric goal. ``spend_kind`` is
+    the payment kind; ``keeps_official_spend`` reuses the official kind when a variant only
+    changes a number. ``logic_for(...) is None`` means "not coded for this content set" - it is
+    distinct from an official objective whose ``progress`` is ``None`` ("operator confirms").
     """
+
+    progress: ObjectiveProgressFn | None
+    threshold: ObjectiveThresholdFn
+    spend_kind: str | None = None
+    keeps_official_spend: bool = False
+
+
+_VARIANT_OBJECTIVES: dict[tuple[str, str], ObjectiveLogic] = {}
+
+
+def declare_variant_objective(
+    variant: str, component_key: str, logic: ObjectiveLogic
+) -> None:
+    """Declare the logic of one replaced objective (P3 stage tickets call this per card)."""
+    if (variant, component_key) in _VARIANT_OBJECTIVES:
+        raise ValueError(f"Variant {variant!r} objective already declared for {component_key}.")
+    _VARIANT_OBJECTIVES[(variant, component_key)] = logic
+
+
+def variant_objective_registered(component_key: str, variant: str | None = None) -> bool:
+    """Is a variant objective declaration registered for ``component_key``? (guard/report).
+
+    Read-only: the T-0092 numbers-only family is a declaration by RULE (official evaluator +
+    card-text amount), derived from ``card_amounts.TEXT_AMOUNT_OBJECTIVES`` instead of being
+    written into the table on first read.
+    """
+    if variant is not None and (variant, component_key) in _VARIANT_OBJECTIVES:
+        return True
+    if variant is None and any(key == component_key for _, key in _VARIANT_OBJECTIVES):
+        return True
+    category, _, objective_id = component_key.partition(":")
+    return (
+        category == ComponentCategory.PUBLIC_OBJECTIVE.value
+        and objective_id in card_amounts.TEXT_AMOUNT_OBJECTIVES
+    )
+
+
+def _numbers_only_logic(objective_id: str) -> ObjectiveLogic:
+    """The T-0092 family: official evaluator + amount read from the active card text."""
+    def progress_fn(view: View) -> int:
+        return _PROGRESS[objective_id](view)
+
+    def threshold_fn(
+        _state: GameState, registry: StaticDataRegistry
+    ) -> int:
+        return card_amounts.threshold_from_text(registry, objective_id)
+
+    return ObjectiveLogic(
+        progress=progress_fn, threshold=threshold_fn, keeps_official_spend=True
+    )
+
+
+def numbers_only_logic_for(
+    registry: StaticDataRegistry, component_key: str
+) -> ObjectiveLogic | None:
+    """The T-0092 family logic for ``component_key`` (derived, never written to the table)."""
+    if registry.variant_replaced.get(component_key) is None:
+        return None
+    category, _, objective_id = component_key.partition(":")
+    if category != ComponentCategory.PUBLIC_OBJECTIVE.value:
+        return None
+    if objective_id not in card_amounts.TEXT_AMOUNT_OBJECTIVES:
+        return None
+    return _numbers_only_logic(objective_id)
+
+
+def declare_numbers_only_objective(
+    registry: StaticDataRegistry, component_key: str
+) -> None:
+    """Register the T-0092 numbers-only logic for the variant source this registry uses.
+
+    Optional explicit seeding: ``logic_for`` and ``variant_objective_registered`` derive the
+    same logic from ``card_amounts.TEXT_AMOUNT_OBJECTIVES`` without mutating the table, so a
+    read never changes state (T-0098 review finding 4). The source comes from the content-set
+    data (``registry.variant_replaced``), never a literal.
+    """
+    variant = registry.variant_replaced.get(component_key)
+    if variant is None or (variant, component_key) in _VARIANT_OBJECTIVES:
+        return
+    category, _, objective_id = component_key.partition(":")
+    if category != ComponentCategory.PUBLIC_OBJECTIVE.value:
+        return
+    if objective_id not in card_amounts.TEXT_AMOUNT_OBJECTIVES:
+        return
+    _VARIANT_OBJECTIVES[(variant, component_key)] = _numbers_only_logic(objective_id)
+
+
+def _combined_logic(official: ObjectiveLogic, delta: ObjectiveLogic) -> ObjectiveLogic:
+    """Official logic + declared delta (``inherit_official``): both run (R67 §67.8).
+
+    Mirrors ``rules_hooks.inherits_official``: the official entry stays in play and the variant
+    declaration is a DELTA on top of it. Progress counts and thresholds add; a declared spend
+    kind overrides the official one only when the declaration sets one.
+    """
+    def progress(view: View) -> int:
+        base = official.progress(view) if official.progress is not None else 0
+        extra = delta.progress(view) if delta.progress is not None else 0
+        return base + extra
+
+    def threshold(state: GameState, registry: StaticDataRegistry) -> int:
+        return official.threshold(state, registry) + delta.threshold(state, registry)
+
+    return ObjectiveLogic(
+        progress=progress,
+        threshold=threshold,
+        spend_kind=delta.spend_kind,
+        keeps_official_spend=delta.keeps_official_spend or official.keeps_official_spend,
+    )
+
+
+def _objective_key(registry: StaticDataRegistry, objective_id: str) -> str | None:
+    for category in (ComponentCategory.PUBLIC_OBJECTIVE, ComponentCategory.SECRET_OBJECTIVE):
+        if registry.catalog.get(category, objective_id) is not None:
+            return f"{category.value}:{objective_id}"
+    return None
+
+
+def _official_threshold(
+    objective_id: str, state: GameState, registry: StaticDataRegistry
+) -> int:
     if objective_id in card_amounts.TEXT_AMOUNT_OBJECTIVES:
         return card_amounts.threshold_from_text(registry, objective_id)
     if objective_id == "fc":
         return max(len(state.players) - 1, 1)
     return THRESHOLDS.get(objective_id, 0)
+
+
+def _official_logic(objective_id: str) -> ObjectiveLogic:
+    return ObjectiveLogic(
+        progress=_PROGRESS.get(objective_id),
+        threshold=lambda state, registry: _official_threshold(objective_id, state, registry),
+        keeps_official_spend=True,
+    )
+
+
+def logic_for(registry: StaticDataRegistry, objective_id: str) -> ObjectiveLogic | None:
+    """The objective's ACTIVE logic, or ``None`` when a replaced objective is not coded.
+
+    The official table is ignored when the content set replaced the card in place; only a
+    variant declaration (or ``inherit_official``) provides logic then (R67 §67.8 point 7).
+    With ``inherit_official`` the official logic stays and the declaration is a delta. A
+    variant's OWN objective (no official counterpart) needs a declaration just the same.
+    """
+    key = _objective_key(registry, objective_id)
+    if key is None:
+        return _official_logic(objective_id)
+    entry = registry.variant_entries.get(key)
+    if entry is None:
+        return _official_logic(objective_id)  # a pure official card
+    replaced = registry.variant_replaced.get(key)
+    if replaced is None:
+        # Own id of a content set: no official logic exists to fall back to.
+        source = entry.get("variantSource") or entry.get("source")
+        return _VARIANT_OBJECTIVES.get((str(source), key)) if isinstance(source, str) else None
+    declare = _VARIANT_OBJECTIVES.get((replaced, key))
+    delta = declare if declare is not None else numbers_only_logic_for(registry, key)
+    if variants.official_active(registry, key):  # inherit_official keeps the official logic
+        official = _official_logic(objective_id)
+        return _combined_logic(official, delta) if delta is not None else official
+    return delta
+
+
+def is_coded(registry: StaticDataRegistry, objective_id: str) -> bool:
+    """False = inert: the content set replaced the objective and declared no logic for it."""
+    return logic_for(registry, objective_id) is not None
+
+
+def threshold(objective_id: str, state: GameState, registry: StaticDataRegistry) -> int:
+    """Próg celu (0 = nieznany cel albo cel niezakodowany dla tego zestawu treści)."""
+    logic = logic_for(registry, objective_id)
+    if logic is None:
+        return 0
+    return logic.threshold(state, registry)
 
 
 # --- Widok pomocniczy ----------------------------------------------------------------------
@@ -799,13 +991,18 @@ def progress(
     player_id: str,
     objective_id: str,
 ) -> int | None:
-    """Postęp gracza względem celu; ``None`` = warunek niemodelowany (potwierdza operator)."""
-    if objective_id in MANUAL_OBJECTIVES or objective_id not in _PROGRESS:
+    """Postęp gracza względem celu; ``None`` = warunek niemodelowany (potwierdza operator).
+
+    An objective not coded for the active content set (``logic_for`` is ``None``) also returns
+    ``None`` here, but ``evaluate`` reports it as NOT scoreable, not "operator confirms".
+    """
+    logic = logic_for(registry, objective_id)
+    if objective_id in MANUAL_OBJECTIVES or logic is None or logic.progress is None:
         return None
     if player_id not in state.players:
         return 0
     secret = objective_id in _secret_ids(registry)
-    return _PROGRESS[objective_id](View(state, registry, grid, player_id, secret=secret))
+    return logic.progress(View(state, registry, grid, player_id, secret=secret))
 
 
 @lru_cache(maxsize=4)
@@ -823,7 +1020,15 @@ def evaluate(
     player_id: str,
     objective_id: str,
 ) -> tuple[int | None, int, bool]:
-    """(postęp, próg, czy można zdobyć). Cel niemodelowany → można (potwierdza operator)."""
+    """(postęp, próg, czy można zdobyć).
+
+    An objective not coded for the active content set is never scoreable: ``(None, 0, False)``.
+    An official objective the state does not model keeps the operator fallback ``(None, goal,
+    True)`` - the two cases stay distinct (R67 §67.8 point 7).
+    """
+    logic = logic_for(registry, objective_id)
+    if logic is None:
+        return None, 0, False
     value = progress(state, registry, grid, player_id, objective_id)
     goal = threshold(objective_id, state, registry)
     if value is None or goal <= 0:

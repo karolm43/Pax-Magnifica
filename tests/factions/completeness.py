@@ -40,7 +40,7 @@ def missing_components(registry: StaticDataRegistry, faction_id: str) -> list[st
         if leader.type == "agent":
             continue
         if leaders.unlock_predicate(registry, leader.id) is None and not leaders.has_event_unlock(
-            leader.id
+            leader.id, registry
         ):
             missing.append(f"unlocks:{leader.id}")
     return missing

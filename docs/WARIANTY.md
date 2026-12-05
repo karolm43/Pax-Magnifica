@@ -137,6 +137,68 @@ def bsp_sarween_extra(state, player_id, ctx):
 `effect_for`, `inputs_for` and `ability_for` decide by the component key the errata overwrote in
 place (`technologies:st`, not the asset id `bsp_st`).
 
+### Testing a PAX card (R67 §67.8, `tests/pax_kit.py`)
+
+Every stage ticket proves its card with one `PaxCardCase`: the kit runs the same seed, the same
+real map (`core/state_grid`) and the same setup once in an official game and once in a PAX game.
+`tests/conftest.py` provides the session `pax_registry` fixture; the root `conftest.py` provides
+`registry` (official). `run_pax_case` asserts: both expectations, the official registry has NO PAX
+registration for the key, the PAX registration exists in ANY variant-aware registry
+(`variants.pax_registered`), `pax_component_status == "coded"`, every named mechanism runs, a
+visible act left an Activity entry with the real commit label, and the two runs differ (unless
+`same_in_both=True`). The global registry binding is restored after each half.
+
+`PaxCardCase` fields: `component_key` (`"<category>:<id>"`); `setup(state, registry) -> state |
+None`; `act(game) -> state | None` (mutate `game.state`, return a pure state, or drive
+`game.client` - never both); `expect_official(run)` / `expect_pax(run)`; `label` (the real
+endpoint commit label of a state-level act, e.g. `tactical:activate:102`; an API act gets it from
+the server); `outcome(run)` (the value the kit compares between the halves; default: Activity
+facts) or `same_in_both=True`; `mechanisms` (point-7 mechanisms the card touches - each is
+exercised); `visible=False` only for a purely internal change.
+
+`PaxRun` fields: `game` (`PaxGame`: `state`, `registry`, `grid`, `now`, `client`), `before`,
+`after`, `label`, `entry` (the derived `Activity` or `None`), `facts`. Helpers:
+`playability(game, player_id="p1")`, `faction_form(game, player_id, kind, component)`,
+`pending_offer_labels(game, player_id=None)`, `bot_legal_moves(game, player_id="p1",
+reactions=False)`, `web_data(game)`, `objective_value(game, player_id, objective_id)`. A case for
+a card with no PAX registration fails with `UnregisteredPaxCardError` - code the card first.
+
+```python
+from src.core import triggers
+from src.core.game_events import GameEvent, Moment
+from tests.pax_kit import PaxCardCase, PaxRun, run_pax_case
+
+def setup(state, _registry):
+    state.players["p1"].technologies = ["ers"]
+    state.players["p1"].trade_goods = 3
+    state.systems["102"].space_units = {"p1": {"cruiser": 1}}
+
+def act(game):
+    triggers.fire(game.state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER,
+                  subject="p2", ctx={"player": "p2", "position": "102"})
+
+def tg(run: PaxRun, amount: int) -> None:
+    assert run.after.players["p1"].trade_goods == amount
+
+def test_e_res_siphons(registry, pax_registry):
+    run_pax_case(
+        PaxCardCase(
+            component_key="technologies:ers",        # the official id PAX replaced
+            label="tactical:activate:102",           # the endpoint's real commit label
+            setup=setup,
+            act=act,
+            expect_official=lambda run: tg(run, 7),  # official card unchanged: +4
+            expect_pax=lambda run: tg(run, 6),       # PAX card: +3
+            outcome=lambda run: run.after.players["p1"].trade_goods,
+            mechanisms=("web-data", "bot-legal-moves"),
+        ),
+        official=registry, pax=pax_registry,
+    )
+```
+
+The worked examples (E-Res Siphons state-level and through a real POST, Centralize Galactic
+Trade 10 -> 14) are in `tests/test_pax_kit.py`.
+
 ## Text in UI
 
 - Backend: `/api/public/game/{id}/variant-data` returns entries modified and added by the

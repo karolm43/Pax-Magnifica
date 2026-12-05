@@ -25,10 +25,28 @@ _RELIC_DECK = "relic"
 # Efekt „gdy tracisz tę kartę” (Shard of the Throne: -1 VP): (stan, gracz tracący) -> None.
 LostFn = Callable[[GameState, str], None]
 _ON_LOST: dict[str, LostFn] = {}
+# PAX versions: (źródło modułu, id reliktu) -> efekt utraty (R67.8).
+_VARIANT_ON_LOST: dict[tuple[str, str], LostFn] = {}
 
 
-def on_lost(relic_id: str) -> Callable[[LostFn], LostFn]:
-    """Rejestruje efekt utraty reliktu (przekazanie lub purge). Jeden efekt na relikt."""
+def on_lost(
+    relic_id: str, *, variant: str | None = None
+) -> Callable[[LostFn], LostFn]:
+    """Rejestruje efekt utraty reliktu (przekazanie lub purge). Jeden efekt na relikt.
+
+    ``variant`` = źródło modułu wariantu (``variants.entry_active``, R67.8).
+    """
+    if variant is not None:
+        def decorate_variant(fn: LostFn) -> LostFn:
+            stored = (variant, relic_id)
+            if stored in _VARIANT_ON_LOST:
+                raise ValueError(
+                    f"Loss effect already registered for {relic_id} ({variant})."
+                )
+            _VARIANT_ON_LOST[stored] = fn
+            return fn
+
+        return decorate_variant
 
     def decorate(fn: LostFn) -> LostFn:
         if relic_id in _ON_LOST:
@@ -37,6 +55,34 @@ def on_lost(relic_id: str) -> Callable[[LostFn], LostFn]:
         return fn
 
     return decorate
+
+
+def lost_effects_for(
+    registry: StaticDataRegistry | None, relic_id: str
+) -> list[LostFn]:
+    """Efekty utraty reliktu w wersji, która jest w grze (pusto = brak / zastąpiona).
+
+    ``registry`` omitted = the hooks' bound registry (call sites without one). Official first,
+    then the variant delta when the component is ``inherit_official``.
+    """
+    from src.core import relic_actions, rules_hooks, variants  # lokalnie: unika cyklu
+
+    reg = registry if registry is not None else rules_hooks.bound_registry()
+    if reg is None:
+        entry = _ON_LOST.get(relic_id)
+        return [entry] if entry is not None else []
+    return variants.active_entries(
+        reg, relic_actions.effect_key(relic_id), _ON_LOST.get(relic_id),
+        _VARIANT_ON_LOST, relic_id,
+    )
+
+
+def lost_effect_for(
+    registry: StaticDataRegistry | None, relic_id: str
+) -> LostFn | None:
+    """The effective loss effect (``None`` = none / replaced and inert)."""
+    entries = lost_effects_for(registry, relic_id)
+    return entries[-1] if entries else None
 
 
 def ensure_relic_deck(
@@ -135,23 +181,34 @@ def relic_label(relic_id: str) -> str:
     return str(name) if name else relic_id
 
 
-def _remove(state: GameState, player_id: str, relic_id: str) -> None:
+def _remove(
+    state: GameState,
+    player_id: str,
+    relic_id: str,
+    registry: StaticDataRegistry | None = None,
+) -> None:
     """Zdejmuje relikt ze strefy gracza (także ze stanu wyczerpania) i odpala efekt utraty."""
     player = state.players[player_id]
     if relic_id not in player.relics:
         raise ValueError(f"{player_id} does not have the relic {relic_label(relic_id)}.")
     player.relics = [r for r in player.relics if r != relic_id]
     player.exhausted_relics = [r for r in player.exhausted_relics if r != relic_id]
-    lost = _ON_LOST.get(relic_id)
-    if lost is not None:
+    for lost in lost_effects_for(registry, relic_id):
         lost(state, player_id)
 
 
-def transfer(state: GameState, giver_id: str, receiver_id: str, relic_id: str) -> None:
+def transfer(
+    state: GameState,
+    giver_id: str,
+    receiver_id: str,
+    relic_id: str,
+    *,
+    registry: StaticDataRegistry | None = None,
+) -> None:
     """Przenosi relikt ze strefy ``giver_id`` do strefy ``receiver_id`` (mutuje).
 
     Dawca traci kartę (efekt utraty), odbiorca ją zdobywa (hook „when you gain”). Karta trafia
-    do odbiorcy GOTOWA.
+    do odbiorcy GOTOWA. ``registry`` = the game's static data (omitted = the hooks' bound one).
 
     Raises:
         ValueError: Gracz nie ma tego reliktu.
@@ -159,29 +216,42 @@ def transfer(state: GameState, giver_id: str, receiver_id: str, relic_id: str) -
     giver = state.players[giver_id]
     if relic_id not in giver.relics:
         raise ValueError(f"{giver_id} does not have the relic {relic_label(relic_id)}.")
-    _remove(state, giver_id, relic_id)
+    _remove(state, giver_id, relic_id, registry)
     receiver = state.players[receiver_id]
     receiver.relics = [*receiver.relics, relic_id]
     _fire_gained(state, receiver_id, relic_id)
 
 
-def purge_relic(state: GameState, player_id: str, relic_id: str) -> None:
+def purge_relic(
+    state: GameState,
+    player_id: str,
+    relic_id: str,
+    *,
+    registry: StaticDataRegistry | None = None,
+) -> None:
     """Purge reliktu gracza: karta wychodzi z gry na stałe (nie wraca do talii ani stosu).
 
-    Mutuje ``state``. Raises:
+    Mutuje ``state``. ``registry`` as in :func:`transfer`. Raises:
         ValueError: Gracz nie ma tego reliktu.
     """
-    _remove(state, player_id, relic_id)
+    _remove(state, player_id, relic_id, registry)
     state.decks.purged = [*state.decks.purged, relic_id]
 
 
-def detach(state: GameState, player_id: str, relic_id: str) -> None:
+def detach(
+    state: GameState,
+    player_id: str,
+    relic_id: str,
+    *,
+    registry: StaticDataRegistry | None = None,
+) -> None:
     """Zdejmuje relikt ze strefy gracza BEZ purge (np. Nano-Forge przyczepiony do planety).
 
     Karta nie wraca do talii ani nie trafia do purge - wołający kładzie ją gdzie indziej.
     Efekt utraty ("gdy tracisz tę kartę") odpala się jak przy każdym zejściu ze strefy.
+    ``registry`` as in :func:`transfer`.
     """
-    _remove(state, player_id, relic_id)
+    _remove(state, player_id, relic_id, registry)
 
 
 def is_ready(state: GameState, player_id: str, relic_id: str) -> bool:

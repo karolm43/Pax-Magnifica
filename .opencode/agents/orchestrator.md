@@ -297,6 +297,24 @@ Ask the child to report changed files, QA output, skipped checks, open questions
 
 - Talk to the user in Polish. Tickets, plans, code, comments, docstrings and
   documentation are English.
-- Report at the end: tickets created or closed, files changed, QA run, QA
-  skipped, open questions. Short.
 - The user's decision is final. One sharp question beats a silent guess.
+
+## How to report (user decision 2026-12-05)
+
+The user cares about one goal — a working PAX — and about what happens to the app on
+the way. Every message to the user follows this shape, in plain Polish, no filler:
+
+1. **Status line first:** what is being worked on right now, and how many tickets of
+   the current block are done / left (e.g. "Fundament PAX: 1/7 gotowe, w toku T-0095").
+2. **What changed for the app or for PAX**, in player terms — one or two sentences.
+   Not file lists, not rulings citations, not `file:line`.
+3. **What you need from the user**, if anything — one question, or nothing.
+
+Do name the game objects involved — leaders, cards, factions, mechanics — by their
+in-game names (e.g. "dowódca Ghost — Sai Seravus", "Graviton Laser System"), so the user
+knows concretely what changed (user decision 2026-12-05).
+
+Leave out unless asked: file names, line numbers, test counts, ruling sources,
+internal mechanics, tables of tickets with long descriptions. Say "QA zielone" or
+"QA czerwone: <one line why>". A short ticket list (id + 3-5 words) is fine when
+the count changes. Detail lives in the tickets; point to them instead of retelling.

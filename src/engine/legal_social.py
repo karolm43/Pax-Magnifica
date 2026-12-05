@@ -360,7 +360,7 @@ def asks_another(scan: lc.Scan, kind: str, component: str) -> bool:
     # ask it first so the mutual check below sees every component.
     if key in scan.get("decider_keys", _decider_keys):
         return True
-    spec = cooperative.spec_for(key, component=True)
+    spec = cooperative.spec_for(key, component=True, registry=scan.ctx.registry)
     return spec is not None and spec.mutual
 
 

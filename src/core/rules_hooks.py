@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, cast
 
-from src.core import spend_forms
+from src.core import spend_forms, variants
 from src.core.game_events import GameEvent, Moment, event_point
 from src.core.game_state import GameState
 
@@ -650,6 +650,9 @@ _VARIANT_INPUTS: dict[tuple[str, str], InputsFn] = {}
 _VARIANT_ABILITIES: dict[tuple[str, str], EffectFn] = {}
 _VARIANT_ABILITY_INPUTS: dict[tuple[str, str], InputsFn] = {}
 _DATA_DRIVEN: set[str] = set()
+# Declarations made for a component VERSION: (źródło modułu, klucz komponentu). A PAX entry
+# declared this way counts only while that source's version is in play (R67 §67.8 point 7).
+_VARIANT_DATA_DRIVEN: set[tuple[str, str]] = set()
 # Components replaced by errata (`declare_superseded`): counted as covered in the reports,
 # but the engine implements only the winning version, so they get no hook of their own.
 _SUPERSEDED: set[str] = set()
@@ -927,19 +930,36 @@ def replaced_by(component_key: str) -> str | None:
     return replaced.get(component_key) if replaced else None
 
 
-def variant_delta_registered(component_key: str) -> bool:
-    """Czy PAX-owa wersja komponentu rejestruje choć jedną różnicę (hook/efekt/wejścia/zdolność).
+def gate_key(component_key: str) -> str:
+    """Registry key the PAX gate is asked about.
 
-    ``inherit_official`` only adds a difference to the official effect; a flagged card with no
-    variant registration would quietly play as the official card (R67.8 forbids that).
+    An event-unlock hook covers ``unlocks:<leader>`` but is a registration of the LEADER
+    component (``leaders:<leader>``): the gate must see the leader's replacement (T-0095 L2).
+    ``covered_components`` lists the raw ``unlocks:`` key in the official-only form and the
+    leader key when a registry is passed; the PAX status (``variant_registered``) asks about
+    the leader key, so an ``unlocks:`` hook counts as a registration of that leader.
     """
-    _ensure_loaded()
-    variant = replaced_by(component_key)
+    prefix = "unlocks:"
+    if component_key.startswith(prefix):
+        return f"leaders:{component_key[len(prefix):]}"
+    return component_key
+
+
+def variant_registered(component_key: str, variant: str | None) -> bool:
+    """Does ``variant`` register any effect/inputs/ability/hook for ``component_key``?
+
+    Registry-only question (no game state): a replaced component with no such registration is
+    inert (R67 §67.8 point 7). ``variant_delta_registered`` pairs it with the replacement of the
+    bound registry.
+    """
     if variant is None:
         return False
+    _ensure_loaded()
     if (variant, component_key) in _VARIANT_EFFECTS:
         return True
     if (variant, component_key) in _VARIANT_INPUTS:
+        return True
+    if (variant, component_key) in _VARIANT_DATA_DRIVEN:
         return True
     if component_key.startswith("technologies:"):
         tech_id = component_key.partition(":")[2]
@@ -948,7 +968,26 @@ def variant_delta_registered(component_key: str) -> bool:
         if (variant, tech_id) in _VARIANT_ABILITY_INPUTS:
             return True
     return any(
-        hook.variant == variant and hook_component_key(hook) == component_key
+        hook.variant == variant
+        and gate_key(hook_component_key(hook) or "") == component_key
+        for hook in _REGISTRY
+    )
+
+
+def variant_delta_registered(component_key: str) -> bool:
+    """Czy PAX-owa wersja komponentu rejestruje choć jedną różnicę (hook/efekt/wejścia/zdolność).
+
+    ``inherit_official`` only adds a difference to the official effect; a flagged card with no
+    variant registration would quietly play as the official card (R67.8 forbids that).
+    """
+    return variant_registered(component_key, replaced_by(component_key))
+
+
+def unlock_hook_registered(leader_id: str, variant: str | None) -> bool:
+    """Is the leader's unlock condition coded by an event hook of ``variant`` (``unlocks:<id>``)?"""
+    _ensure_loaded()
+    return any(
+        hook.variant == variant and hook_component_key(hook) == f"unlocks:{leader_id}"
         for hook in _REGISTRY
     )
 
@@ -1019,6 +1058,19 @@ def hook_component_key(hook: Hook) -> str | None:
     return f"{category}:{hook.source.component_id}" if category else None
 
 
+def variant_active_for(hook: Hook, registry: Any) -> bool:
+    """``variant_active`` against an explicit registry (``None`` = no content set bound).
+
+    The keys ``unlocks:<leader>`` are gated as the leader's own key (``gate_key``).
+    """
+    key = hook_component_key(hook)
+    if key is None:
+        return hook.variant is None
+    if registry is None:
+        return hook.variant is None
+    return variants.entry_active(registry, gate_key(key), hook.variant)
+
+
 def variant_active(hook: Hook) -> bool:
     """Czy hook obowiązuje w bieżącej grze: wersja hooka = wersja komponentu w grze.
 
@@ -1026,11 +1078,7 @@ def variant_active(hook: Hook) -> bool:
     ``inherit_official`` nie wyłącza go: działa RAZEM z hookiem wariantu (oficjalny pierwszy,
     różnica druga - ``hooks_at``). Hook wariantu działa tylko, gdy ten moduł podmienił komponent.
     """
-    key = hook_component_key(hook)
-    current = replaced_by(key) if key is not None else None
-    if hook.variant == current:
-        return True
-    return hook.variant is None and current is not None and inherits_official(key)
+    return variant_active_for(hook, _BOUND_REGISTRY)
 
 
 def _ensure_loaded() -> None:
@@ -1074,39 +1122,112 @@ def superseded_components() -> frozenset[str]:
     return frozenset(_SUPERSEDED)
 
 
-def declare_player_option(*component_keys: str) -> None:
+def _declare(
+    component_keys: tuple[str, ...], variant: str | None
+) -> None:
+    """Stores a declaration for the official version or for one variant version."""
+    if variant is None:
+        _DATA_DRIVEN.update(component_keys)
+    else:
+        _VARIANT_DATA_DRIVEN.update((variant, gate_key(key)) for key in component_keys)
+
+
+def declare_player_option(*component_keys: str, variant: str | None = None) -> None:
     """Oznacza komponenty zrealizowane jako JAWNY wybór gracza w regule bazowej (parametr akcji).
 
     Np. Graviton Laser System (``exhaust_gls`` przy strzale Space Cannon) i AI Development
     Algorithm (``exhaust_aida`` przy produkcji): gracz świadomie włącza efekt, więc nie ma
     hooka, a komponent liczy się jako pokryty w raporcie.
+
+    ``variant`` = źródło modułu wariantu: the declaration counts only while that source's
+    version is in play (R67 §67.8 point 7); the official one counts only while the official
+    version is in play (``covered_components(registry)``).
     """
-    _DATA_DRIVEN.update(component_keys)
+    _declare(component_keys, variant)
 
 
-def declare_data_driven(*component_keys: str) -> None:
+def declare_data_driven(*component_keys: str, variant: str | None = None) -> None:
     """Oznacza komponenty, których efekt w całości wynika z DANYCH (statystyki z assetów).
 
     Np. ulepszenia jednostek: liczby (koszt, walka, ruch, pojemność, Space Cannon...) czyta silnik
     z wariantu jednostki (``combat.resolve_unit_variant``), więc nie potrzeba hooka. Komponent
     liczy się jako pokryty (IMPLEMENTED) w raporcie, ale NIE ma funkcji hooka.
+
+    ``variant`` as in :func:`declare_player_option`.
     """
-    _DATA_DRIVEN.update(component_keys)
+    _declare(component_keys, variant)
 
 
-def declare_core_rule(*component_keys: str) -> None:
+def declare_core_rule(*component_keys: str, variant: str | None = None) -> None:
     """Oznacza komponenty, których efekt realizuje sama reguła bazowa w ``core/`` (bez hooka).
 
     Np. Covert Legislation: ukrytą agendę dobiera i rozstrzyga ``agenda_phase`` (RULES.md 51.6).
+
+    ``variant`` as in :func:`declare_player_option`.
     """
-    _DATA_DRIVEN.update(component_keys)
+    _declare(component_keys, variant)
 
 
-def covered_components() -> frozenset[str]:
-    """Klucze ``"<kategoria>:<id>"`` komponentów, które mają zarejestrowany hook."""
+def covered_components(registry: Any = None) -> frozenset[str]:
+    """Klucze ``"<kategoria>:<id>"`` komponentów działających w grze rejestru.
+
+    Without ``registry``: every official hook/effect/declaration (the report's own set, as
+    before). With ``registry``: the official entries only while their version is in play
+    (``variants.official_active``) plus the PAX registrations of the version in play - a
+    replaced, uncoded component is NOT covered (R67 §67.8 point 7), and an official
+    ``declare_data_driven`` cannot mark a PAX component implemented by accident.
+
+    The raw key is kept next to its gate key (``unlocks:<leader>`` stays, ``leaders:<leader>``
+    is added), so callers of both inventions keep working (T-0098 review finding 8).
+    """
     _ensure_loaded()
-    covered = {h.covers for h in _REGISTRY if h.covers is not None and h.variant is None}
-    return frozenset(covered | set(_EFFECTS) | _DATA_DRIVEN)
+    official = {h.covers for h in _REGISTRY if h.covers is not None and h.variant is None}
+    official |= set(_EFFECTS) | _DATA_DRIVEN
+    if registry is None:
+        return frozenset(official)
+    covered: set[str] = set()
+    for key in official:
+        if variants.official_active(registry, gate_key(key)):
+            covered.add(key)  # the raw key (``unlocks:<leader>``, ``galactic_events:...``)
+            covered.add(gate_key(key))  # and the component key it is gated as
+    covered |= _variant_covered(registry)
+    return frozenset(covered)
+
+
+def _variant_covered(registry: Any) -> set[str]:
+    """Component keys with a registration of the version in play (hooks/effects/declarations)."""
+    found: set[str] = set()
+    replaced = getattr(registry, "variant_replaced", {})
+    entries = getattr(registry, "variant_entries", {})
+
+    def add(component_key: str, variant: str) -> None:
+        key = gate_key(component_key)
+        if replaced.get(key) == variant:
+            found.add(component_key)  # the raw key (``unlocks:<leader>``)
+            found.add(key)  # and the component key it is gated as
+            return
+        if key in replaced:
+            return
+        entry = entries.get(key)
+        source = (entry.get("variantSource") or entry.get("source")) if entry else None
+        if source == variant:
+            found.add(component_key)
+            found.add(key)
+
+    for hook in _REGISTRY:
+        if hook.variant is not None and hook.covers is not None:
+            add(hook.covers, hook.variant)
+    for variant, key in _VARIANT_EFFECTS:
+        add(key, variant)
+    for variant, key in _VARIANT_INPUTS:
+        add(key, variant)
+    for variant, tech_id in _VARIANT_ABILITIES:
+        add(f"technologies:{tech_id}", variant)
+    for variant, tech_id in _VARIANT_ABILITY_INPUTS:
+        add(f"technologies:{tech_id}", variant)
+    for variant, key in _VARIANT_DATA_DRIVEN:
+        add(key, variant)
+    return found
 
 
 def covered_variant_components() -> frozenset[tuple[str, str]]:
@@ -1762,11 +1883,18 @@ def modify[N: (int, float)](
 
 @contextmanager
 def temporary_hooks() -> Iterator[None]:
-    """Testy: rejestracje dokonane w bloku znikają po wyjściu (rejestr wraca do stanu sprzed)."""
+    """Testy: rejestracje dokonane w bloku znikają po wyjściu (rejestr wraca do stanu sprzed).
+
+    Declarations (``declare_data_driven`` / ``declare_player_option`` / ``declare_core_rule``)
+    are snapshotted too, so a public ``declare_*(..., variant=...)`` inside the block does not
+    leak into the next test.
+    """
     _ensure_loaded()
     snapshot = list(_REGISTRY)
     effects = dict(_EFFECTS)
     inputs = dict(_INPUTS)
+    data_driven = set(_DATA_DRIVEN)
+    variant_data_driven = set(_VARIANT_DATA_DRIVEN)
     try:
         yield
     finally:
@@ -1775,3 +1903,7 @@ def temporary_hooks() -> Iterator[None]:
         _EFFECTS.update(effects)
         _INPUTS.clear()
         _INPUTS.update(inputs)
+        _DATA_DRIVEN.clear()
+        _DATA_DRIVEN.update(data_driven)
+        _VARIANT_DATA_DRIVEN.clear()
+        _VARIANT_DATA_DRIVEN.update(variant_data_driven)

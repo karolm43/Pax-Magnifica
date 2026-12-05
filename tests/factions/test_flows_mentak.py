@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from src.core import variants
 from src.core.registry import StaticDataRegistry
 from tests.factions.flow_harness import Flow, Json, covers
 from tests.rulings import ruling
@@ -85,6 +86,26 @@ def test_promise_of_protection_blokuje_pillage_i_wraca(registry: StaticDataRegis
     state = flow.state()
     assert note not in state["players"][flow.other]["promissory_notes_in_play"]
     assert note in state["players"][flow.me]["private"]["promissory_notes"]
+
+
+@covers("abilities:pillage", "promissory_notes:pop")
+def test_pax_promise_of_protection_nie_blokuje_pillage(registry: StaticDataRegistry) -> None:
+    """T-0107: the PAX Promise has no Pillage clause, so the official refusal must not run.
+
+    The PAX note is inert (R67 §67.8 "Interim state"), so the holder state is set up directly -
+    this proves the Pillage check itself is gated, not that the note is playable today.
+    """
+    pax = StaticDataRegistry(content_set=variants.PAX)
+    flow = Flow(pax, "mentak", pax=True)
+    note = flow.give_note("pop", flow.other)
+    flow.edit(lambda s: s["players"][flow.other]["promissory_notes_in_play"].append(note))
+    assert note in flow.state()["players"][flow.other]["promissory_notes_in_play"]
+    _pillage_by_transaction(flow)
+    assert flow.has_offer("Pillage")
+    flow.accept("Pillage", {"take": "trade_good"})
+    state = flow.state()
+    assert state["players"][flow.other]["trade_goods"] == 3
+    assert state["players"][flow.me]["trade_goods"] == 1
 
 
 @covers("technologies:so")

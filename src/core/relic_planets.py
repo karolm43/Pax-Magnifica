@@ -20,10 +20,37 @@ PREFIX = "relic:"
 # relikt -> (stan, rejestr, gracz) -> wartość zasobów i wpływu.
 ValueFn = Callable[[Any, Any, str], int]
 _VALUES: dict[str, ValueFn] = {}
+# PAX versions: (źródło modułu, id reliktu) -> wartość (R67.8).
+_VARIANT_VALUES: dict[tuple[str, str], ValueFn] = {}
 
 
-def register(relic_id: str) -> Callable[[ValueFn], ValueFn]:
-    """Rejestruje relikt jako pseudo-planetę o podanej funkcji wartości."""
+def _bound(registry: Any) -> Any:
+    """Explicit registry, or the hooks' bound one for call sites that have none."""
+    if registry is not None:
+        return registry
+    from src.core import rules_hooks
+
+    return rules_hooks.bound_registry()
+
+
+def register(
+    relic_id: str, *, variant: str | None = None
+) -> Callable[[ValueFn], ValueFn]:
+    """Rejestruje relikt jako pseudo-planetę o podanej funkcji wartości.
+
+    ``variant`` = źródło modułu wariantu (``variants.entry_active``, R67.8).
+    """
+    if variant is not None:
+        def decorate_variant(fn: ValueFn) -> ValueFn:
+            stored = (variant, relic_id)
+            if stored in _VARIANT_VALUES:
+                raise ValueError(
+                    f"Relic planet already registered for {relic_id} ({variant})."
+                )
+            _VARIANT_VALUES[stored] = fn
+            return fn
+
+        return decorate_variant
 
     def decorate(fn: ValueFn) -> ValueFn:
         if relic_id in _VALUES:
@@ -32,6 +59,33 @@ def register(relic_id: str) -> Callable[[ValueFn], ValueFn]:
         return fn
 
     return decorate
+
+
+def value_for(registry: Any, relic_id: str) -> ValueFn | None:
+    """Funkcja wartości reliktu w wersji, która jest w grze (``None`` = brak / zastąpiony).
+
+    A value is absolute (not a delta), so with ``inherit_official`` the variant entry wins.
+    """
+    from src.core import relic_actions, variants
+
+    reg = _bound(registry)
+    if reg is None:
+        return _VALUES.get(relic_id)
+    entries = variants.active_entries(
+        reg, relic_actions.effect_key(relic_id), _VALUES.get(relic_id),
+        _VARIANT_VALUES, relic_id,
+    )
+    return entries[-1] if entries else None
+
+
+def _active_keys(registry: Any) -> list[str]:
+    """Relikty zarejestrowane jako pseudo-planety w wersji, która jest w grze."""
+    keys = {relic_id for relic_id in _VALUES if value_for(registry, relic_id) is not None}
+    keys.update(
+        relic_id for _variant, relic_id in _VARIANT_VALUES
+        if value_for(registry, relic_id) is not None
+    )
+    return sorted(keys)
 
 
 def planet_id(relic_id: str) -> str:
@@ -49,12 +103,15 @@ def relic_of(planet: str) -> str:
     return planet[len(PREFIX):]
 
 
-def registered() -> list[str]:
-    """Relikty zarejestrowane jako pseudo-planety (po załadowaniu hooków)."""
+def registered(registry: Any = None) -> list[str]:
+    """Relikty zarejestrowane jako pseudo-planety (po załadowaniu hooków).
+
+    ``registry`` omitted = the hooks' bound registry (call sites without one).
+    """
     from src.core import rules_hooks
 
     rules_hooks.all_hooks()  # leniwe załadowanie pakietu hooków (rejestruje wartości)
-    return sorted(_VALUES)
+    return _active_keys(_bound(registry))
 
 
 def values(state: Any, registry: Any, player_id: str) -> dict[str, int]:
@@ -65,8 +122,11 @@ def values(state: Any, registry: Any, player_id: str) -> dict[str, int]:
     player = state.players.get(player_id)
     if player is None:
         return {}
-    return {
-        planet_id(relic): _VALUES[relic](state, registry, player_id)
-        for relic in registered()
-        if relic in player.relics
-    }
+    found: dict[str, int] = {}
+    for relic in registered(registry):
+        if relic not in player.relics:
+            continue
+        fn = value_for(registry, relic)
+        if fn is not None:
+            found[planet_id(relic)] = fn(state, registry, player_id)
+    return found

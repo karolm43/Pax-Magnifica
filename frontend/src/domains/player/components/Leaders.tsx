@@ -41,6 +41,7 @@ function GridCompactLeaders({
           id={leader.id}
           exhausted={leader.exhausted ?? false}
           locked={leader.locked ?? false}
+          alliance={leader.alliance ?? false}
           playerId={playerId}
         />
       ))}

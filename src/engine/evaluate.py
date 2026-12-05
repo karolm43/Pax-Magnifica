@@ -42,6 +42,9 @@ def objective_progress_value(state: GameState, ctx: EngineContext, player_id: st
     for objective_id in state.objectives.revealed:
         if player_id in state.objectives.scored.get(objective_id, []):
             continue
+        # An objective not coded for the content set is worth nothing to the bot (R67 §67.8).
+        if not objective_progress.is_coded(ctx.registry, objective_id):
+            continue
         value, goal, _can_score = objective_progress.evaluate(
             state, ctx.registry, ctx.grid, player_id, objective_id
         )

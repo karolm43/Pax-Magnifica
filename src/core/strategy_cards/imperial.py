@@ -151,7 +151,9 @@ def _public_options(state: GameState, ctx: CardContext, player_id: str) -> list[
                 "progress": value,
                 "threshold": goal,
                 "ready": ok and home,
-                "manual": value is None,
+                # "confirm manually" only for an official unmodelled condition; an objective
+                # not coded for the content set is inert (R67 §67.8 point 7).
+                "manual": value is None and objective_progress.is_coded(ctx.registry, objective_id),
                 "spend": spend_spec(
                     state, ctx.registry, ctx.require_grid(), player_id, objective_id
                 ),

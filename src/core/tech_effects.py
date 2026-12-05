@@ -16,6 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from src.core import variants
 from src.core.game_state import GameState
 from src.core.registry import StaticDataRegistry
 
@@ -72,6 +73,44 @@ TECH_CONTEXTS: dict[str, TechContexts] = {
     "dn2": TechContexts(()),
 }
 
+# Variant-version indicators (PAX), key ``(source, alias)``. Until a PAX card has an entry, a
+# replaced technology shows no official window and no ready/exhausted flag (R67 §67.8 point 7).
+_VARIANT_CONTEXTS: dict[tuple[str, str], TechContexts] = {}
+
+
+def register_contexts(
+    alias: str, contexts: TechContexts, *, variant: str | None = None
+) -> None:
+    """Register window indicators; ``variant`` = a PAX source (``black_spectrum``)."""
+    if variant is None:
+        TECH_CONTEXTS[alias] = contexts
+        return
+    _VARIANT_CONTEXTS[(variant, alias)] = contexts
+
+
+def _contexts_for(registry: StaticDataRegistry, alias: str) -> TechContexts | None:
+    """Indicators of the technology version(s) in play; ``None`` = the window is not shown.
+
+    ``inherit_official`` keeps the official windows and adds the variant's (official first),
+    matching ``variants.entry_active``.
+    """
+    key = f"technologies:{alias}"
+    variant = registry.variant_replaced.get(key)
+    official = (
+        TECH_CONTEXTS.get(alias) if variants.entry_active(registry, key, None) else None
+    )
+    if variant is None or not variants.entry_active(registry, key, variant):
+        return official
+    delta = _VARIANT_CONTEXTS.get((variant, alias))
+    if delta is None:
+        return official
+    if official is None:
+        return delta
+    contexts = official.contexts + tuple(
+        item for item in delta.contexts if item not in official.contexts
+    )
+    return TechContexts(contexts, exhausts=official.exhausts or delta.exhausts)
+
 
 def active_techs(
     state: GameState, registry: StaticDataRegistry, player_id: str
@@ -87,7 +126,7 @@ def active_techs(
     exhausted = set(player.exhausted_technologies)
     result: list[dict[str, Any]] = []
     for alias in player.technologies:
-        entry = TECH_CONTEXTS.get(alias)
+        entry = _contexts_for(registry, alias)
         if entry is None or not entry.contexts:
             continue
         tech = registry.technologies.get(alias)

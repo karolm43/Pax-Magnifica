@@ -404,7 +404,7 @@ rules_hooks.declare_data_driven(f"abilities:{NOCTURNE}")  # setup filter (Factio
 
 
 @register(POINT_STRATEGY_SECONDARY_FREE, HookSource(SOURCE_FACTION, OBSIDIAN), HookKind.PERMIT,
-          covers=f"abilities:{MARIONETTES}")
+          covers=f"genericcards:{ENERVATE}")
 def enervate_free(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
     """Enervate: You can perform the secondary abilities of the puppeted player's strategy cards
     without spending command tokens."""
@@ -412,7 +412,7 @@ def enervate_free(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> b
 
 
 @register(POINT_STRATEGY_SECONDARY_AS_PRIMARY, HookSource(SOURCE_FACTION, OBSIDIAN),
-          HookKind.PERMIT)
+          HookKind.PERMIT, covers=f"genericcards:{ENERVATE}")
 def enervate_leadership(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
     """Enervate: for "Leadership," you can perform the primary ability instead."""
     return int(ctx.get("initiative") or 0) == 1 and (
@@ -428,7 +428,7 @@ def _siphon_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> b
 
 
 @on_event(GameEvent.COMMODITIES_GAINED, Moment.AFTER, HookSource(SOURCE_FACTION, OBSIDIAN),
-          condition=_siphon_ready, label="Siphon")
+          condition=_siphon_ready, covers=f"genericcards:{SIPHON}", label="Siphon")
 def siphon(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     """Siphon: When the puppeted player gains commodities, you gain an equal number of trade
     goods."""
@@ -470,7 +470,7 @@ def seethe_inputs(
 
 @on_event(GameEvent.FACTION_ABILITY_USED, Moment.AFTER, HookSource(SOURCE_FACTION, OBSIDIAN),
           where={"ability": SEETHE_REVEAL}, condition=_is_target, decide=True,
-          inputs=seethe_inputs, label="Seethe")
+          inputs=seethe_inputs, covers=f"genericcards:{SEETHE}", label="Seethe")
 def seethe_reveal(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     """Seethe: When this card is revealed, destroy all units on a non-home planet controlled by
     the puppeted player. (⚠️ ASSUMPTION 62.30: every player's units on it.)"""
@@ -535,7 +535,8 @@ def _seethe_status_ready(state: GameState, player_id: str, _ctx: Mapping[str, An
 
 
 @on_event(GameEvent.PHASE, Moment.START, HookSource(SOURCE_FACTION, OBSIDIAN),
-          where={"phase": "status"}, condition=_seethe_status_ready, label="Seethe")
+          where={"phase": "status"}, condition=_seethe_status_ready,
+          covers=f"genericcards:{SEETHE}", label="Seethe")
 def seethe_status(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
     """Seethe: At the start of the status phase, destroy 1 of the puppeted player's infantry in
     any system. (One per puppeted player; the infantry is the Obsidian's map pick.)"""
@@ -556,7 +557,7 @@ def seethe_status_inputs(
 
 @on_event(GameEvent.FACTION_ABILITY_USED, Moment.AFTER, HookSource(SOURCE_FACTION, OBSIDIAN),
           where={"ability": SEETHE_STATUS}, condition=_is_target, decide=True,
-          inputs=seethe_status_inputs, label="Seethe")
+          inputs=seethe_status_inputs, covers=f"genericcards:{SEETHE}", label="Seethe")
 def seethe_destroy(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     puppet = str(ctx.get("puppet"))
     _destroy_infantry(state, puppet, str(_params(ctx).get("unit") or ""),
@@ -568,7 +569,8 @@ def seethe_destroy(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
 # --- Assail
 
 
-@register(POINT_ROLL_VS_PLAYER, HookSource(SOURCE_FACTION, OBSIDIAN), HookKind.MODIFY)
+@register(POINT_ROLL_VS_PLAYER, HookSource(SOURCE_FACTION, OBSIDIAN), HookKind.MODIFY,
+          covers=f"genericcards:{ASSAIL}")
 def assail(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> int:
     """Assail: Apply +1 to the results of each of your combat and unit ability rolls against the
     puppeted player."""
@@ -602,7 +604,7 @@ def extract_inputs(
 
 @on_event(GameEvent.FACTION_ABILITY_USED, Moment.AFTER, HookSource(SOURCE_FACTION, OBSIDIAN),
           where={"ability": EXTRACT_REVEAL}, condition=_is_target, decide=True,
-          inputs=extract_inputs, label="Extract")
+          inputs=extract_inputs, covers=f"genericcards:{EXTRACT}", label="Extract")
 def extract_reveal(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     """Extract: When this card is revealed, gain 1 non-faction technology owned by the puppeted
     player."""
@@ -634,7 +636,7 @@ def extract_gain_inputs(
 
 @on_event(GameEvent.TECHNOLOGY_GAINED, Moment.AFTER, HookSource(SOURCE_FACTION, OBSIDIAN),
           optional=True, condition=_extract_gain_ready, inputs=extract_gain_inputs,
-          label="Extract: gain that technology")
+          covers=f"genericcards:{EXTRACT}", label="Extract: gain that technology")
 def extract_gain(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     """Extract: When the puppeted player gains a non-faction technology, you may spend 4
     resources to gain that technology."""
