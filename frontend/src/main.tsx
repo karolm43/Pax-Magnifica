@@ -57,21 +57,28 @@ const queryClient = new QueryClient({
  * graczy, frakcji, map stringa → utworzenie gry). Widok planszy jest pod
  * "/game" (gameId stały "local" — backend trzyma pojedynczy stan).
  */
+// Developer galleries exist only while Vite serves the app; the shipped bundle has no such routes.
+const devRoutes = import.meta.env.DEV
+  ? [
+      {
+        path: "/dev/ui",
+        lazy: () =>
+          import("./pages/DevUiPage").then((m) => ({ Component: m.DevUiPage })),
+      },
+      {
+        path: "/dev/fx",
+        lazy: () =>
+          import("./pages/DevFxPage").then((m) => ({ Component: m.DevFxPage })),
+      },
+    ]
+  : [];
+
 const router = createBrowserRouter([
   {
     path: "/",
     element: <StartScreen />,
   },
-  {
-    path: "/dev/ui",
-    lazy: () =>
-      import("./pages/DevUiPage").then((m) => ({ Component: m.DevUiPage })),
-  },
-  {
-    path: "/dev/fx",
-    lazy: () =>
-      import("./pages/DevFxPage").then((m) => ({ Component: m.DevFxPage })),
-  },
+  ...devRoutes,
   {
     // The whole table (map, panels, 3D dice, card data) loads only once a game is opened.
     path: "/game",
@@ -119,13 +126,15 @@ getPortalRoot();
  */
 function printConsoleSignature() {
   console.log(
-    "%cCUSTODIAN ENGINE%c  lokalny asystent / AI do Twilight Imperium 4",
+    "%cCUSTODIAN ENGINE%c  Twilight Imperium 4 table companion",
     "font-weight:700;letter-spacing:0.12em;color:#e2e8f0;background:#0b0b0c;padding:3px 7px;border-radius:2px",
     "color:#868e96"
   );
 }
 
-printConsoleSignature();
+if (import.meta.env.DEV) {
+  printConsoleSignature();
+}
 
 const root = ReactDOM.createRoot(
   document.getElementById("root") as HTMLElement,

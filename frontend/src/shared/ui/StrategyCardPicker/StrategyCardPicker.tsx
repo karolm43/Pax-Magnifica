@@ -258,7 +258,7 @@ function FanBannerMeta({ picker }: { picker: StrategyPicker }) {
           className={buttonClass("subtle", "xs", styles.skipBtn)}
           disabled={picker.busy}
           onClick={picker.skip}
-          title="God-Mode: auto-pick the remaining cards and skip to the action phase"
+          title="God Mode: auto-pick the remaining cards and skip to the action phase"
         >
           Skip phase
         </button>

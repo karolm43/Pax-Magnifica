@@ -99,16 +99,16 @@ function GodModeMenu() {
             aria-haspopup="menu"
             aria-expanded={opened}
             onClick={() => setOpened((o) => !o)}
-            title="God-Mode tools (host only)"
+            title="God Mode tools (host only)"
           >
             <span className={moveMode ? undefined : hud.hudLabel}>
-              {moveMode ? (moveFrom ? "Pick destination…" : "Pick source…") : "God-Mode"}
+              {moveMode ? (moveFrom ? "Pick destination…" : "Pick source…") : "God Mode"}
             </span>
           </Button>
         </Popover.Target>
         <Popover.Dropdown className={styles.menu} p={6}>
-          <div role="menu" aria-label="God-Mode">
-            <span className={styles.heading}>God-Mode · host only</span>
+          <div role="menu" aria-label="God Mode">
+            <span className={styles.heading}>God Mode · host only</span>
             <div className={styles.row}>
               <button
                 type="button"

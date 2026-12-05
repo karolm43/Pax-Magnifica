@@ -8,6 +8,7 @@ import {
 import { ActionIcon, Tooltip } from "@/ds";
 import { usePlayerData } from "@/api/usePlayerData";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
+import { PANEL_DRAG_TOOLTIP } from "@/shared/ui/panelDragTooltip";
 import { resolvePrimaryRgb } from "@/entities/lookup/colors";
 import type { ChessClockView, PlayerDataResponse } from "@/entities/data/types";
 import { formatClock, formatElapsed, isLow, isTicking, livePlayer } from "./clockMath";
@@ -73,7 +74,7 @@ export function ChessClockPanel({ gameId }: { gameId: string }) {
         className={styles.grip}
         onPointerDown={drag.onHandlePointerDown}
         onDoubleClick={drag.reset}
-        title="Drag to move (double-click to reset)"
+        title={PANEL_DRAG_TOOLTIP}
         aria-hidden
       >
         <IconGripVertical size={14} />

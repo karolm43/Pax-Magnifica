@@ -2,21 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favico.png" />
-    <!--
-      Fonty tekstu i danych (IBM Plex Sans / IBM Plex Mono) są teraz LOKALNE:
-      bundlowane przez Vite z pakietów @fontsource, importowane w src/main.tsx.
-      Żadnych preconnect/link do fonts.googleapis.com ani fonts.gstatic.com —
-      aplikacja nie wysyła w runtime żadnego żądania do zewnętrznych CDN. Grafiki
-      również idą z własnego Backendu (/static), stąd brak preconnect do
-      images.asyncti4.com.
-    -->
-    <!--
-      Font logo (Ambroise Firmin) WPROST w index.html + preload, żeby splash
-      renderowany PRZED bundlem miał ten sam krój co React BootScreen (inaczej logo
-      splashu wyglądałoby inaczej — fallback serif). Ta sama definicja co
-      src/styles/fonts.css; plik z /font (public/font).
-    -->
+    <link rel="icon" type="image/png" href="/favico.png" />
     <link
       rel="preload"
       href="/font/ambroise-firmin-bold.woff2"
@@ -35,32 +21,18 @@
         font-display: swap;
       }
     </style>
-    <!-- Enable pinch-zoom out below 1 and allow user scaling -->
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1, minimum-scale=0.1, maximum-scale=5, user-scalable=yes"
     />
     <meta
       name="description"
-      content="Custodian Engine – lokalny asystent i przeciwnik AI do fizycznych rozgrywek Twilight Imperium 4th Edition."
+      content="Custodian Engine — play Twilight Imperium 4th Edition with friends over your network or against bots."
     />
     <title>Custodian Engine · Twilight Imperium 4</title>
   </head>
   <body>
-    <!--
-      Splash ladowania: czysty HTML/CSS, renderuje sie w PIERWSZEJ klatce (zanim
-      zaladuje sie ciezki bundel React ~3 MB). React montuje do #root i podmienia
-      jego zawartosc, wiec splash znika sam. Koniec "bialego ekranu".
-    -->
     <div id="root">
-      <!--
-        Splash ladowania ODWZOROWUJE ekran rozruchu Reacta (``BootScreen`` w
-        StartScreen): ten sam ciemny kadr z grafika menu + winieta, logo „Custodian
-        Engine" i animowany PASEK POSTEPU (gradient TI4) zamiast kreciolka. Dzieki
-        temu od pierwszej klatki widac WLASCIWY ekran ladowania, a nie stary spinner,
-        ktory potem skakal na nowy. Wartosci wpisane wprost (HTML przed bundlem nie
-        ma tokenow CSS) — spojne z StartScreen.module.css.
-      -->
       <style>
         #boot-splash {
           position: fixed;
@@ -105,12 +77,6 @@
           align-items: center;
           gap: 0.25rem;
         }
-        /*
-          Logo splashu MUSI wygladac tak samo jak React BootScreen (ten sam krój
-          Ambroise Firmin + gradient TI4 wyciety w literach + scaleY), inaczej
-          przejscie splash -> React wyglada jak przeskok dwóch róznych ekranów.
-          Wartosci zsynchronizowane z .menuTitle/.bootTitle w StartScreen.module.css.
-        */
         #boot-splash .bs-brand {
           margin: 0.22em 0;
           font-family: "Ambroise Firmin", "Slider", system-ui, serif;
@@ -135,7 +101,6 @@
           color: transparent;
           filter: drop-shadow(0 0 18px rgba(246, 121, 42, 0.35));
         }
-        /* Pozioma kreska pod logo — jak w React BootScreen (.titleRule). */
         #boot-splash .bs-rule {
           width: min(72vw, 640px);
           height: 3px;
@@ -209,11 +174,6 @@
             opacity: 1;
           }
         }
-        /*
-          Reduced-motion: zamiast zatrzymywać pasek (wygląda jak zawieszony),
-          zostawiamy spokojne pulsowanie na pełnej szerokości — tak samo jak
-          React BootScreen (bootPulse). Ruch poziomy wyłączony, pulsowanie zostaje.
-        */
         @media (prefers-reduced-motion: reduce) {
           #boot-splash .bs-bar {
             animation: bs-pulse 1.4s ease-in-out infinite;

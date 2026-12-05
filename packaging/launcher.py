@@ -93,7 +93,7 @@ def main() -> None:
 
     args = build_parser().parse_args()
     port = _pick_port()  # pick before building: discovery advertises this exact port
-    api = build_server_app(args, public_port=port)
+    api = build_server_app(args, public_port=port, release=True)
     app = BundleApp(api, root / "frontend" / "dist")
     _banner(port)
     if os.environ.get("PAX_NO_BROWSER") != "1":

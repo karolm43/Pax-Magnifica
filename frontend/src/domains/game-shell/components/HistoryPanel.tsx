@@ -29,7 +29,7 @@ function describe(label: string): { icon: ReactNode; text: string } {
     initial: { icon: <IconPlayerPlay size={ICON_SIZE} />, text: "Game start" },
     "game:new": { icon: <IconSparkles size={ICON_SIZE} />, text: "New game" },
     "move-units": { icon: <IconArrowRight size={ICON_SIZE} />, text: "Units moved" },
-    "god-mode-patch": { icon: <IconTool size={ICON_SIZE} />, text: "God-Mode correction" },
+    "god-mode-patch": { icon: <IconTool size={ICON_SIZE} />, text: "God Mode correction" },
     replace: { icon: <IconTool size={ICON_SIZE} />, text: "State overwritten" },
     "turn:end": { icon: <IconPlayerTrackNext size={ICON_SIZE} />, text: "End of turn" },
     "turn:pass": { icon: <IconFlag size={ICON_SIZE} />, text: "Pass" },

@@ -416,7 +416,7 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
 
         <Tabs.Panel value="testing" className={styles.panel}>
           <p className={styles.intro}>
-            For testing and fixing a game. God-Mode options bypass the rules, so keep them off
+            For testing and fixing a game. God Mode options bypass the rules, so keep them off
             during normal play.
           </p>
           <SettingGroup label="Speed">
@@ -429,7 +429,7 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
               }
             />
           </SettingGroup>
-          <SettingGroup label="God-Mode">
+          <SettingGroup label="God Mode">
             <SwitchRow
               label="Free unit dragging"
               description="Drag units anywhere on the map. When off, units can only be dragged into the active system as a checked tactical move."

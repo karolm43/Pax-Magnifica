@@ -548,7 +548,7 @@ export function SystemDossier({
               variant={editing ? "filled" : "default"}
               leftSection={<IconPencil size={13} />}
               onClick={() => setEditing((v) => !v)}
-              title="God-Mode: add/remove units (no rules checking)"
+              title="God Mode: add/remove units (no rules checking)"
             >
               {editing ? "Finish editing" : "Edit board"}
             </Button>

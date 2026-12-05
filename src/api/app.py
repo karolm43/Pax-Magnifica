@@ -141,6 +141,7 @@ def create_app(
     bot_config: BotConfig | None = None,
     discovery_port: int | None = None,
     public_port: int = 8000,
+    release: bool = False,
 ) -> FastAPI:
     """Fabryka aplikacji FastAPI (wstrzykiwalna dla testów).
 
@@ -162,6 +163,9 @@ def create_app(
         discovery_port: UDP port lobby discovery (RULES.md 44.5b); ``None`` (default,
             every test) = no UDP at all.
         public_port: HTTP port advertised in discovery replies (the address guests use).
+        release: Shipped bundle mode (``packaging/launcher.py``): the API explorer
+            (``/docs``, ``/redoc``, ``/openapi.json``) is not exposed. Development (default)
+            keeps it.
     """
     reg = registry if registry is not None else StaticDataRegistry()
     event_store = store if store is not None else EventStore()
@@ -197,7 +201,15 @@ def create_app(
                 await runner.stop()
             service.close()
 
-    app = FastAPI(title="Custodian Engine API", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(
+        title="Custodian Engine API",
+        version="0.1.0",
+        lifespan=lifespan,
+        # The player's build is a finished product: no API explorer to stumble into.
+        docs_url=None if release else "/docs",
+        redoc_url=None if release else "/redoc",
+        openapi_url=None if release else "/openapi.json",
+    )
 
     # SĘDZIA (RULES.md 29): każda nielegalna akcja w ``core`` to ``ValueError``. Routery mapują
     # go na 422 lokalnie; ta siatka bezpieczeństwa robi to samo dla endpointów, które pominęły

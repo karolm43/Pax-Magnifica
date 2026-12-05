@@ -149,13 +149,13 @@ export function DeckInspector({
             checked={debug}
             onChange={(e) => setDebug(e.target.checked)}
           />
-          <IconBug size={14} aria-hidden="true" /> Debug
+          <IconBug size={14} aria-hidden="true" /> Deck tools
         </label>
       </div>
       {tab === "deck" && (
         <p className={styles.hint}>
           Cards still in the deck. The % on a card is the chance it is drawn next.
-          {debug && " Debug: use “Make next” to decide what the next draw will be."}
+          {debug && " Use “Make next” to decide what the next draw will be."}
         </p>
       )}
       {groups.length > 0 ? (
@@ -324,7 +324,7 @@ export function PurgedPile({ specs }: { specs: DeckSpec[] }) {
                 checked={debug}
                 onChange={(e) => setDebug(e.target.checked)}
               />
-              <IconBug size={14} aria-hidden="true" /> Debug
+              <IconBug size={14} aria-hidden="true" /> Deck tools
             </label>
           </div>
           {groups.length > 0 ? (

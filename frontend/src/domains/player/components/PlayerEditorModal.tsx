@@ -412,7 +412,7 @@ export function PlayerEditorModal({ opened, onClose }: Props) {
                         onClick={() =>
                           void runBusy(() => setActivePlayer(player.discordId))
                         }
-                        title="God-Mode: make this player the active player (ignores turn order)."
+                        title="God Mode: make this player the active player (ignores turn order)."
                       >
                         Set as active player (turn)
                       </Button>
@@ -426,7 +426,7 @@ export function PlayerEditorModal({ opened, onClose }: Props) {
                         onClick={() =>
                           void runBusy(() => thundersEdge.forceFracture(player.discordId))
                         }
-                        title="God-Mode: put The Fracture into play now. This player then places the ingress tokens."
+                        title="God Mode: put The Fracture into play now. This player then places the ingress tokens."
                       >
                         {fractureInPlay
                           ? "The Fracture is in play"
@@ -805,7 +805,7 @@ export function PlayerEditorModal({ opened, onClose }: Props) {
                                 ],
                               })
                             }
-                            title="God-Mode: add every action card to this hand."
+                            title="God Mode: add every action card to this hand."
                           >
                             Add all action cards
                           </Button>

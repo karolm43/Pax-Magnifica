@@ -87,7 +87,7 @@ function readCache(): FactionImageCache {
     const stored = window.localStorage.getItem(STORAGE_KEY);
     return stored ? parseCache(JSON.parse(stored) as unknown) : EMPTY_CACHE;
   } catch (error) {
-    console.warn("Failed to load cached faction images", error);
+    console.debug("Failed to load cached faction images", error);
     return EMPTY_CACHE;
   }
 }
@@ -119,7 +119,7 @@ function persistCache(nextCache: FactionImageCache) {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextCache));
   } catch (error) {
-    console.warn("Failed to cache faction images", error);
+    console.debug("Failed to cache faction images", error);
   }
 
   emitCacheChange();

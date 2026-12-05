@@ -187,11 +187,14 @@ def _bot_override(args: argparse.Namespace) -> BotOverride | None:
     return bot_override_from_cli(args.bot, autonomy=args.bot_autonomy)
 
 
-def build_server_app(args: argparse.Namespace, public_port: int = 8000) -> FastAPI:
+def build_server_app(
+    args: argparse.Namespace, public_port: int = 8000, *, release: bool = False
+) -> FastAPI:
     """Aplikacja API z plikiem partii (wznowienie ostatniego zapisu z ``saves/``).
 
     ``public_port`` is the address guests actually use (the Vite dev proxy on 5173, or the
     launcher's chosen port); it is what UDP discovery advertises (RULES.md 44.5b).
+    ``release`` marks the shipped bundle (``packaging/launcher.py``), which hides the API explorer.
     """
     saves = SaveManager(SAVES_DIR)
     # The flag is validated BEFORE the save file is opened: a typo must not touch any game.
@@ -209,6 +212,7 @@ def build_server_app(args: argparse.Namespace, public_port: int = 8000) -> FastA
         bot_override=bot_override,
         discovery_port=DISCOVERY_PORT,
         public_port=public_port,
+        release=release,
     )
     server_app.state.ctx.save_name = path.name
     print(f"[save] {'Resumed game from' if resumed else 'New save file'} {path}")

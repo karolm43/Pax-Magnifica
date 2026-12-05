@@ -21,6 +21,7 @@ import {
   IconTrophy,
 } from "@tabler/icons-react";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
+import { PANEL_DRAG_TOOLTIP } from "@/shared/ui/panelDragTooltip";
 import { useHudMetric } from "@/hooks/useHudMetric";
 import cx from "clsx";
 import { useGameState } from "@/api/useGameState";
@@ -286,7 +287,7 @@ function PlateHeader({
       className={cx(hud.plateHead, styles.header)}
       onPointerDown={onHandlePointerDown}
       onDoubleClick={onResetPosition}
-      title="Drag to move the panel · double-click resets its position"
+      title={PANEL_DRAG_TOOLTIP}
     >
       <span className={styles.dragGrip} aria-hidden="true">
         <IconGripVertical size={13} />
@@ -855,7 +856,7 @@ function WindowSection({
                 className={styles.scPickBtn}
                 disabled={busy}
                 onClick={() => void run(() => closeWindow())}
-                title="God-Mode: close this window without resolving it"
+                title="God Mode: close this window without resolving it"
               >
                 Close window
               </button>

@@ -38,7 +38,7 @@ function writeSize(storageKey: string, next: Size): void {
     if (next) localStorage.setItem(storageKey, JSON.stringify(next));
     else localStorage.removeItem(storageKey);
   } catch (error) {
-    console.warn("Nie udało się zapisać rozmiaru panelu:", error);
+    console.warn("Failed to save the panel size:", error);
   }
 }
 

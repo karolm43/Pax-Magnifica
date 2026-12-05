@@ -45,6 +45,7 @@ import { AppModal } from "@/shared/ui/AppModal";
 import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 import { useAppStore, useSettingsStore } from "@/state/appStore";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
+import { PANEL_DRAG_TOOLTIP } from "@/shared/ui/panelDragTooltip";
 import { useHudMetric } from "@/hooks/useHudMetric";
 import { useCanActivateSystem } from "@/domains/map/useCanActivateSystem";
 import { useDeskPlayer } from "./useDeskPlayer";
@@ -449,7 +450,7 @@ export function TurnControls() {
           className={styles.dragGrip}
           onPointerDown={cardDrag.onHandlePointerDown}
           onDoubleClick={cardDrag.reset}
-          title="Drag to move · double-click resets position"
+          title={PANEL_DRAG_TOOLTIP}
         >
           <span aria-hidden="true" />
         </div>
@@ -498,7 +499,7 @@ export function TurnControls() {
           data-grab
           onPointerDown={actionDrag.onHandlePointerDown}
           onDoubleClick={actionDrag.reset}
-          title="Drag to move · double-click resets position"
+          title={PANEL_DRAG_TOOLTIP}
         >
           {active.faction && (
             <CircularFactionIcon faction={active.faction} size={22} />
@@ -752,7 +753,7 @@ export function TurnControls() {
                 className={buttonClass("subtle", "xs", styles.tool)}
                 disabled={busy}
                 onClick={() => run(skipPhase)}
-                title="God-Mode: skip to the next phase, ignoring passes, windows and card picks"
+                title="God Mode: skip to the next phase, ignoring passes, windows and card picks"
               >
                 Skip phase
               </button>
@@ -766,7 +767,7 @@ export function TurnControls() {
                 className={buttonClass("subtle", "xs", styles.tool)}
                 disabled={busy}
                 onClick={() => run(skipPlayer)}
-                title="God-Mode: hand the turn to the next player without taking an action or passing"
+                title="God Mode: hand the turn to the next player without taking an action or passing"
               >
                 Skip player
               </button>

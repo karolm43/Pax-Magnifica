@@ -5,6 +5,7 @@ import { useBoardEditor, useActivityFeed, useChat, type ChatMessage } from "@/ap
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { humanHandOwners } from "@/domains/offers/handReactions";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
+import { PANEL_DRAG_TOOLTIP } from "@/shared/ui/panelDragTooltip";
 import { useGameData } from "@/state/useGameContext";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { PlayerTag } from "@/shared/ui/PlayerTag/PlayerTag";
@@ -175,7 +176,7 @@ export function ChatPanel() {
         data-grab
         onPointerDown={drag.onHandlePointerDown}
         onDoubleClick={drag.reset}
-        title="Drag to move · double-click resets position"
+        title={PANEL_DRAG_TOOLTIP}
       >
         <IconMessageCircle size={15} aria-hidden="true" />
         <span className={`${hud.plateTitle} ${styles.title}`}>Chat</span>

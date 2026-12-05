@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request, WebSocket
 from fastapi.testclient import TestClient
 
+from src.api.app import create_app
 from src.api.bundle import BundleApp
 
 
@@ -85,3 +86,18 @@ def test_websocket_and_lifespan_reach_api(tmp_path: Path) -> None:
         with client.websocket_connect("/bot/ws") as socket:
             assert socket.receive_text() == "hello"
     assert events == ["start", "stop"]
+
+
+def test_release_bundle_hides_api_explorer() -> None:
+    """Shipped build (``packaging/launcher.py``): a player cannot open ``/docs`` or the schema."""
+    with TestClient(create_app(release=True)) as client:
+        assert client.get("/docs").status_code == 404
+        assert client.get("/redoc").status_code == 404
+        assert client.get("/openapi.json").status_code == 404
+
+
+def test_development_keeps_api_explorer() -> None:
+    """``start.cmd`` / ``uv run python -m src.api``: the API explorer stays available."""
+    with TestClient(create_app()) as client:
+        assert client.get("/docs").status_code == 200
+        assert client.get("/openapi.json").status_code == 200

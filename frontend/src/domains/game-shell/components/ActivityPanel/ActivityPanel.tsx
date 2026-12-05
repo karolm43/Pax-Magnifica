@@ -42,7 +42,7 @@ const FILTERS: {
   { key: "economy", label: "Trades", kinds: ["economy"], tone: "var(--gd-cyan)" },
   { key: "progress", label: "Progress", kinds: ["scoring", "misc"], tone: "var(--gd-green)" },
   { key: "flow", label: "Turns", kinds: ["turn"], tone: "var(--gd-gray)" },
-  { key: "admin", label: "God-Mode", kinds: ["godmode"], tone: "var(--gd-orange)" },
+  { key: "admin", label: "God Mode", kinds: ["godmode"], tone: "var(--gd-orange)" },
 ];
 
 function matches(entry: ActivityEntry, filter: FilterKey): boolean {

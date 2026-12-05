@@ -69,7 +69,7 @@ export const CHAPTERS: Chapter[] = [
       "Phase panel (top left): the round, the phase, the turn order and What now?, a short hint for this moment.",
       "Turn panel (bottom right): the buttons for your turn, with your Strategy Card next to it.",
       "Hand (bottom): your cards, and Undo, Hold and Boosts.",
-      "Top bar: whose seat you play, Rules and Bug. In a network game it also says whom the game is waiting for, and the host finds Invites there. God-Mode is for the host to repair the table; it ignores the rules.",
+      "Top bar: whose seat you play, Rules and Bug. In a network game it also says whom the game is waiting for, and the host finds Invites there. God Mode is for the host to repair the table; it ignores the rules.",
       "Most panels can be dragged by their title. Double-click the title to put a panel back.",
     ],
     hint: "Whenever you choose a planet or system, click one of the highlighted targets on the map.",

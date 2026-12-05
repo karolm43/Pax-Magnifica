@@ -123,7 +123,7 @@ function InvitesModal({ opened, onClose }: { opened: boolean; onClose: () => voi
           />
         )}
         {seats.isLoading && <Text size="sm">Loading seats…</Text>}
-        {seats.error && <Text size="sm">Could not load seats: {String(seats.error)}</Text>}
+        {seats.error && <Text size="sm">Could not reach the server.</Text>}
         {data && data.seats.length === 0 && (
           <Text size="sm">No players yet - create the game first.</Text>
         )}

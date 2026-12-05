@@ -46,7 +46,7 @@ def _key(ref: ComponentRef) -> str:
 def _parse_key(key: str) -> ComponentRef:
     category, sep, component_id = key.partition(":")
     if not sep or not component_id:
-        raise ValueError(f"Nieprawidłowy klucz rejestru efektów: {key!r}")
+        raise ValueError(f"Invalid effect registry key: {key!r}")
     return ComponentRef(ComponentCategory(category), component_id)
 
 
@@ -102,7 +102,7 @@ class EffectRegistry:
             return cls()
         raw = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(raw, dict):
-            raise ValueError(f"{path}: oczekiwano obiektu JSON")
+            raise ValueError(f"{path}: expected a JSON object")
         return cls({_parse_key(k): EffectStatus(v) for k, v in raw.items()})
 
 

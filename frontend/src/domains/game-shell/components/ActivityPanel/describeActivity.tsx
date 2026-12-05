@@ -576,7 +576,7 @@ function headlineFor(a: Activity, ctx: ActivityContext): ReactNode {
     case "agenda.vote":
       return (
         <>
-          {actor} cast <b>{a.detail ?? "?"}</b> votes for{" "}
+          {actor} cast{a.detail ? <> <b>{a.detail}</b></> : " "}votes for{" "}
           <b>{agendaOutcomeName(ctx, a.subject)}</b>
         </>
       );
@@ -616,7 +616,7 @@ function headlineFor(a: Activity, ctx: ActivityContext): ReactNode {
         </>
       );
     case "godmode.edit":
-      return <>Manual correction (God-Mode)</>;
+      return <>Manual correction (God Mode)</>;
     case "update": {
       // Wpis bez własnej etykiety: nazwij go po pierwszym skutku, zamiast „Result of … action”.
       const verb = UPDATE_VERB[a.facts[0]?.type ?? ""];

@@ -54,7 +54,7 @@ export function LoadGameModal({ opened, onClose }: { opened: boolean; onClose: (
     <Modal opened={opened} onClose={onClose} title="Load game" size="lg">
       <Stack gap="sm">
         {isLoading && <Text size="sm">Loading saves…</Text>}
-        {error && <Text size="sm">Could not list saves: {String(error)}</Text>}
+        {error && <Text size="sm">Could not reach the server.</Text>}
         {data && !data.enabled && <Text size="sm">Saves are disabled on this server.</Text>}
         {data?.enabled && data.saves.length === 0 && <Text size="sm">No saved games yet.</Text>}
         {loadError && <Text size="sm">{loadError}</Text>}
