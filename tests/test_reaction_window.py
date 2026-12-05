@@ -87,6 +87,17 @@ def test_host_ustawia_dlugosc_w_zakresie(registry: StaticDataRegistry) -> None:
             reaction_window.configure(state, bad)
 
 
+def test_host_ustawia_krotka_pauze_karty_strategii(registry: StaticDataRegistry) -> None:
+    """A separate setting (2026-12-05), same range as the general window."""
+    assert reaction_window.strategy_window_seconds(GameState()) == 8
+    state = reaction_window.configure_strategy(GameState(), 5)
+    assert state.strategy_reaction_seconds == 5
+    assert state.reaction_window_seconds == reaction_window.DEFAULT_SECONDS  # untouched
+    for bad in (reaction_window.MIN_SECONDS - 1, reaction_window.MAX_SECONDS + 1):
+        with pytest.raises(ValueError, match="Strategy-card pause"):
+            reaction_window.configure_strategy(state, bad)
+
+
 def test_more_time_raz_na_gracza_takze_po_auto_pasie(registry: StaticDataRegistry) -> None:
     """Prośbę o czas może złożyć każdy uprawniony (p3 spasowany przez silnik) - blef dozwolony."""
     state = _agenda(registry, ["salvage"])
@@ -175,6 +186,13 @@ def test_api_ustawienia_i_feed(registry: StaticDataRegistry) -> None:
     assert resp.status_code == 200, resp.text
     assert service.current_state().reaction_window_seconds == 6  # type: ignore[attr-defined]
     assert client.post("/reaction-settings/window", json={"seconds": 99}).status_code == 422
+    resp = client.post("/reaction-settings/strategy-window", json={"seconds": 4})
+    assert resp.status_code == 200, resp.text
+    assert service.current_state().strategy_reaction_seconds == 4  # type: ignore[attr-defined]
+    assert (
+        client.post("/reaction-settings/strategy-window", json={"seconds": 99}).status_code
+        == 422
+    )
     resp = client.post("/reaction-settings/auto-pass", json={"actor_id": "p1", "enabled": True})
     assert resp.status_code == 200, resp.text
     assert service.current_state().players["p1"].private.auto_pass_reactions  # type: ignore[attr-defined]

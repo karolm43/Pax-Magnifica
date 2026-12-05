@@ -40,6 +40,25 @@ async def post_window(
     )
 
 
+@router.post("/strategy-window", dependencies=[HostOnly], response_model=StateEnvelope)
+async def post_strategy_window(
+    request: ReactionWindowRequest, ctx: AppContext = Depends(get_ctx)
+) -> StateEnvelope:
+    """Host sets the shorter pause after a strategy card is announced (2–60 s)."""
+    try:
+        new_state = reaction_window.configure_strategy(
+            ctx.service.current_state(), request.seconds
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await commit_state(
+        ctx,
+        new_state,
+        f"reaction-settings:strategy-window:{request.seconds}",
+        broadcast_map=False,
+    )
+
+
 @router.post("/auto-pass", response_model=StateEnvelope)
 async def post_auto_pass(
     actor: ActorId, request: AutoPassRequest, ctx: AppContext = Depends(get_ctx)

@@ -613,6 +613,8 @@ export type GameState = {
   reactionPause?: ReactionPauseData | null;
   /** Stała długość okien reakcji w s ustawiona przez hosta (RULES.md 54.11). */
   reactionWindowSeconds?: number;
+  /** Separate, shorter pause after a strategy card is played (user decision 2026-12-05). */
+  strategyReactionSeconds?: number;
   /** „Quick windows” hosta (RULES.md 54.12): okno kończy się, gdy wszyscy spasowali. */
   quickReactionWindows?: boolean;
   /** Who queued a strategy card secondary decision (RULES.md 30.13). */
@@ -1037,6 +1039,9 @@ export type ReactionPauseData = {
   category?: ReactionCategory | null;
   subject: string | null;
   subjectColor: string | null;
+  /** Strategic action only: initiative of the strategy card played and who played it. */
+  strategyCard?: number | null;
+  playedBy?: string | null;
   openedAt: number;
   /** Stała długość okna w s (ustawienie hosta + „More time”, RULES.md 54.11). */
   pauseSeconds: number;

@@ -528,6 +528,16 @@ export async function postReactionWindowSeconds(seconds: number): Promise<void> 
   if (!response.ok) throw new Error(`Failed to set reaction windows (${response.status}).`);
 }
 
+/** Host sets the shorter pause after a strategy card is played (2026-12-05). */
+export async function postStrategyReactionWindowSeconds(seconds: number): Promise<void> {
+  const response = await fetch(`${BOT_ROOT}/reaction-settings/strategy-window`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ seconds }),
+  });
+  if (!response.ok) throw new Error(`Failed to set the strategy-card pause (${response.status}).`);
+}
+
 /** Host sets the bluff auto-pass range (0-60 s) used with Quick windows (RULES.md 54.13). */
 export async function postReactionJitter(seconds: number): Promise<void> {
   const response = await fetch(`${BOT_ROOT}/reaction-settings/jitter`, {

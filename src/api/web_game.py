@@ -317,6 +317,10 @@ def _reaction_pause(state: GameState) -> dict[str, Any] | None:
         "event": pause.event,
         "subject": pause.subject,
         "subjectColor": _color_of(state, pause.subject) if pause.subject else None,
+        # Strategic action only: the card played (initiative) and who played it, so every player's
+        # banner can name both and show the card's abilities (user decision 2026-12-05).
+        "strategyCard": pause.strategy_card,
+        "playedBy": pause.played_by,
         "openedAt": pause.opened_at,
         "pauseSeconds": pause.seconds,
         "eligible": list(pause.eligible),
@@ -555,6 +559,8 @@ def _build_game_state(
         "reactionPause": _reaction_pause(state),
         # Długość okien reakcji ustawiona przez hosta (RULES.md 54.11).
         "reactionWindowSeconds": state.reaction_window_seconds,
+        # Separate, shorter pause after a strategy card is played (2026-12-05).
+        "strategyReactionSeconds": state.strategy_reaction_seconds,
         # „Quick windows” hosta (RULES.md 54.12): okno kończy się, gdy wszyscy spasowali.
         "quickReactionWindows": state.quick_reaction_windows,
         # Queued strategy card secondaries (RULES.md 30.13): who queued is public, what - only

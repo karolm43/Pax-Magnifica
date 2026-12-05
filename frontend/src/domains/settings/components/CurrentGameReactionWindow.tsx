@@ -1,11 +1,16 @@
-import { useState } from "react";
-import { Button, Switch } from "@/ds";
+import { useEffect, useState } from "react";
+import { Button, NumberInput, Switch } from "@/ds";
 import { useGameState } from "@/api/useGameState";
 import {
   postQuickReactionWindows,
   postReactionJitter,
   postReactionWindowSeconds,
+  postStrategyReactionWindowSeconds,
 } from "@/api/useActionCard";
+
+const STRATEGY_MIN = 2;
+const STRATEGY_MAX = 60;
+const STRATEGY_DEFAULT = 8;
 
 /**
  * Długość okien reakcji W TRWAJĄCEJ grze (Ustawienia → Reaction windows, RULES.md 54.11): pokazuje
@@ -43,6 +48,65 @@ export function CurrentGameReactionWindow({
         onClick={apply}
       >
         Apply {seconds} s
+      </Button>
+      {error && (
+        <span role="alert" style={{ fontSize: "var(--text-meta)", color: "rgb(var(--gd-red))" }}>
+          {error}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
+ * Length of the pause after a strategy card is announced IN THE RUNNING GAME (user decision
+ * 2026-12-05): its own, shorter setting than the general reaction window. Host only; other players
+ * get an error from the server.
+ */
+export function CurrentGameStrategyReactionWindow({ gameId }: { gameId: string }) {
+  const { data: gameState } = useGameState(gameId);
+  const current = gameState?.strategyReactionSeconds;
+  const [seconds, setSeconds] = useState<number | "">(current ?? STRATEGY_DEFAULT);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (current !== undefined) setSeconds(current);
+  }, [current]);
+
+  const valid =
+    typeof seconds === "number" && seconds >= STRATEGY_MIN && seconds <= STRATEGY_MAX;
+
+  const apply = () => {
+    if (!valid) return;
+    setBusy(true);
+    setError(null);
+    postStrategyReactionWindowSeconds(seconds)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+      <NumberInput
+        aria-label="Strategy-card pause in seconds"
+        w={120}
+        min={STRATEGY_MIN}
+        max={STRATEGY_MAX}
+        value={seconds}
+        onChange={(value) => setSeconds(typeof value === "number" ? value : Number(value) || "")}
+        disabled={current === undefined}
+      />
+      <span style={{ fontSize: "var(--text-meta)", color: "var(--ds-ink-lo)" }}>
+        {current !== undefined ? `This game: ${current} s` : "No game loaded"}
+      </span>
+      <Button
+        size="xs"
+        loading={busy}
+        disabled={current === undefined || !valid || current === seconds}
+        onClick={apply}
+      >
+        Apply {valid ? seconds : "…"} s
       </Button>
       {error && (
         <span role="alert" style={{ fontSize: "var(--text-meta)", color: "rgb(var(--gd-red))" }}>

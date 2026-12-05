@@ -94,4 +94,36 @@ describe("ReactionPauseBanner (RULES.md 54.10–54.11)", () => {
     expect(screen.getByRole("button", { name: "+10s" })).toBeDisabled();
     expect(screen.getByLabelText("Seconds left")).toHaveTextContent("14s");
   });
+
+  it("pauza karty strategii: kto zagrał, jaka karta i obie zdolności", () => {
+    pauseRef.current = pause({
+      event: "strategy.action",
+      label: "Ends with the first choice of the primary ability",
+      subject: "p1",
+      strategyCard: 1,
+      playedBy: "p1",
+    });
+    show("p2");
+    const banner = screen.getByRole("status", { name: "Reaction window" });
+    expect(banner).toHaveTextContent("p1");
+    expect(banner).toHaveTextContent("played");
+    expect(banner).toHaveTextContent("Leadership");
+    expect(banner).toHaveTextContent("Primary:");
+    expect(banner).toHaveTextContent("Gain 3 command tokens");
+    // Another player may follow the secondary ability; the owner may not.
+    expect(banner).toHaveTextContent("Secondary — you may follow:");
+  });
+
+  it("właściciel karty strategii nie widzi „you may follow”", () => {
+    pauseRef.current = pause({
+      event: "strategy.action",
+      subject: "p1",
+      strategyCard: 1,
+      playedBy: "p1",
+    });
+    show("p1");
+    const banner = screen.getByRole("status", { name: "Reaction window" });
+    expect(banner).toHaveTextContent("Secondary:");
+    expect(banner).not.toHaveTextContent("you may follow");
+  });
 });

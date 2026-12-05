@@ -59,6 +59,23 @@ PAUSE_POINTS: dict[Point, tuple[Point, ...]] = {
 # Klucze kontekstu, które NIE rozróżniają okna (kilka statków z Sustain Damage = jedna pauza).
 _KEY_IGNORED = ("base_type", "count", "hits_on")
 
+# A strategic action announcement gets its own, shorter pause (user decision 2026-12-05).
+STRATEGY_POINT: Point = (_E.STRATEGIC_ACTION, _M.WHEN)
+
+
+def _strategy_context(window: OpenWindow) -> tuple[int | None, str | None]:
+    """``(strategy card initiative, player)`` for an announced strategic action; None otherwise.
+
+    The window context (``reactions_stop.strategic_action_declared``) carries ``player``,
+    ``initiative`` and ``declared``; the card is already public, so the banner can name it and its
+    owner.
+    """
+    if (window.event, window.moment) != STRATEGY_POINT:
+        return None, None
+    raw = window.ctx.get("initiative")
+    card = int(raw) if isinstance(raw, int) or (isinstance(raw, str) and raw.isdigit()) else None
+    return card, window.subject
+
 
 def window_key(state: GameState, window: OpenWindow) -> str:
     """Klucz okna pauzy: runda gry + zdarzenie + kontekst (bez szczegółów pojedynczego statku)."""
@@ -178,15 +195,24 @@ def sync(state: GameState, registry: StaticDataRegistry, now: float) -> None:
         involved = reaction_prefs.involved_players(
             state, eligible, subject=window.subject, ctx=window.ctx, category=category
         )
+        strategy_card, played_by = _strategy_context(window)
+        # The strategic action keeps its own short pause; every other point uses the general one.
+        seconds = (
+            reaction_window.strategy_window_seconds(state)
+            if (window.event, window.moment) == STRATEGY_POINT
+            else reaction_window.window_seconds(state)
+        )
         state.reaction_pause = ReactionPause(
             key=key,
             event=window.event.value,
             moment=window.moment.value,
             label=timing_view.label(window.event, window.moment, window.ctx),
             subject=window.subject,
+            strategy_card=strategy_card,
+            played_by=played_by,
             opened_at=float(now),
             eligible=eligible,
-            seconds=float(reaction_window.window_seconds(state)),
+            seconds=float(seconds),
             involved=involved,
         )
         # Auto-pas (54.11-54.12): bez pasującej karty, deklaracje pasu, „only when involved” -

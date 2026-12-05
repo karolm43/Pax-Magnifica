@@ -9,6 +9,7 @@ import {
   CurrentGameQuickJitter,
   CurrentGameQuickWindows,
   CurrentGameReactionWindow,
+  CurrentGameStrategyReactionWindow,
 } from "./CurrentGameReactionWindow";
 import { AudioSettingsPanel } from "@/shared/audio/AudioSettingsPanel";
 import { FACTION_FX_LEVELS, type FactionFxLevel } from "@/shared/motion/factionFx";
@@ -258,6 +259,14 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
                   gameId={gameId}
                   seconds={settings.reactionWindowSeconds}
                 />
+              </SettingRow>
+            )}
+            {gameId && (
+              <SettingRow
+                label="Strategy-card pause (seconds)"
+                description="A shorter, separate pause after a player announces a strategy card, so Coup d'Etat can still be played. Other reaction windows keep the length above."
+              >
+                <CurrentGameStrategyReactionWindow gameId={gameId} />
               </SettingRow>
             )}
             {gameId && (

@@ -71,11 +71,71 @@ def test_ogloszona_akcja_strategiczna_pauza_dla_innych(registry: StaticDataRegis
     """Coup d'Etat („another player”): pytani tylko inni gracze, primary czeka."""
     state = strategic_action.play_strategy_card(_action_state(["coup"]), registry, "p1", 1)
     state.players["p1"].private.action_cards = ["salvage"]
+    state.reaction_window_seconds = 20
+    state.strategy_reaction_seconds = 4
     reaction_pause.sync(state, registry, now=100.0)
     assert state.reaction_pause is not None
     assert state.reaction_pause.eligible == ["p2"]
+    # Separate, shorter pause (user decision 2026-12-05) and the card + owner are exposed.
+    assert state.reaction_pause.seconds == 4
+    assert state.reaction_pause.strategy_card == 1
+    assert state.reaction_pause.played_by == "p1"
     with pytest.raises(ValueError, match="react"):
         strategic_action.submit_primary_step(state, registry, "p1", {})
+
+
+def test_pauza_karty_strategii_domyslnie_8_s(registry: StaticDataRegistry) -> None:
+    """The new state field defaults to 8 s, independently of the general window (20 s)."""
+    state = strategic_action.play_strategy_card(_action_state(["coup"]), registry, "p1", 1)
+    state.players["p1"].private.action_cards = ["salvage"]
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    assert state.reaction_pause.seconds == 8
+
+
+def test_inne_punkty_pauzy_uzywaja_ogolnego_okna(registry: StaticDataRegistry) -> None:
+    """An agenda does not get the short strategy pause, and carries no card label."""
+    state = _agenda(registry)
+    state.reaction_window_seconds = 12
+    state.strategy_reaction_seconds = 3
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and pause.seconds == 12
+    assert pause.strategy_card is None and pause.played_by is None
+
+
+def test_web_contract_nazywa_karte_i_gracza(registry: StaticDataRegistry) -> None:
+    """``reactionPause`` carries the card and the player only for an announced strategic action."""
+    from src.api.web_game import _reaction_pause
+    from src.core import visibility
+
+    state = strategic_action.play_strategy_card(_action_state(["coup"]), registry, "p1", 1)
+    state.players["p1"].private.action_cards = ["salvage"]
+    reaction_pause.sync(state, registry, now=100.0)
+    payload = _reaction_pause(visibility.project_strict(state, "p2"))
+    assert payload is not None
+    assert payload["strategyCard"] == 1 and payload["playedBy"] == "p1"
+    assert payload["pauseSeconds"] == 8
+
+    agenda = _agenda(registry)
+    reaction_pause.sync(agenda, registry, now=100.0)
+    other = _reaction_pause(visibility.project_strict(agenda, "p2"))
+    assert other is not None
+    assert other["strategyCard"] is None and other["playedBy"] is None
+
+
+def test_stary_zapis_bez_pola_dostaje_domyslne_8_s() -> None:
+    """An old save (no ``strategy_reaction_seconds``) loads with the default value."""
+    import json
+
+    from src.core import save_migrations
+
+    raw = GameState().model_dump(mode="json")
+    raw.pop("strategy_reaction_seconds")
+    loaded = save_migrations.load_state(
+        json.dumps(raw), save_migrations.CURRENT_SAVE_VERSION
+    )
+    assert loaded.strategy_reaction_seconds == 8
 
 
 def test_wygrana_walka_pauza_blokuje_zamkniecie(registry: StaticDataRegistry) -> None:

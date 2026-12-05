@@ -573,3 +573,42 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Next: stages P2-P7, one card per ticket through the kit, then T-0087. Open: the Shard relic id, the BSP commanders'
   official hooks (P5), `tests/engine/` not re-run under the 300 s timeout.
 - A parallel session worked T-0102..T-0106; that is a different block.
+
+## Decision windows: the map stays where you are, "take X, put it in Y", the breakthrough names itself, a short strategy pause (2026-12-05, T-0102..T-0106)
+
+- **A map click lands in the field you are filling (T-0102).** `DecisionFields.tsx` keeps an explicit
+  `activeMapKey` instead of falling back to the first map field. A field is full when its `choice` has a value or
+  its `multi` has `max` picks; the map moves to the next not-full field and stays on the last one once all are
+  full. That is the "2 ingress tokens and 1 gravity rift picked, the second rift click did nothing" report gone.
+  An inactive field shows a "Pick <label> on the map" button, and a field hidden by `when` gives the map back to
+  the first not-full field.
+- **One piece at a time, as at the table (T-0103, T-0104).** New `pairs` input kind in
+  `src/core/offer_inputs.py` and the `PairsField` renderer: take a source (only unused sources glow), click where
+  it goes (only legal, unused targets glow), the pair becomes a row `source -> target` with a remove button, and
+  the form stays incomplete while any pair has no destination. Al'raith Ix Ianovar swapped its two `multi` fields
+  for it with the same rulings and the same checks; so did Transit Diodes and Field Marshal Mercer. The
+  `TransitDiodesPicker` and the `unit1`/`to1` key sniffing in `OffersModal.tsx` are gone, so no window guesses
+  which field a map click belongs to. A stack can be used up to its count (Transit Diodes), `distinctTargets`
+  allows two forces on one planet, and two units on one map spot open a tile chooser instead of the first one
+  being taken silently. Bots enumerate `pairs` answers (every size up to `max`, capacities and distinctness
+  respected), so they move ingress tokens and ground forces instead of always answering "none".
+- **The unlock says which breakthrough (T-0105).** `breakthrough_unlocked` carries the card id, so the feed reads
+  "Vuil'raith unlocked Al'raith Ix Ianovar" with the whole card on hover (an old save keeps the generic line), and
+  the key moment shows that card's full ability text for 7 s instead of a 3-line clamp under an empty title.
+- **A shorter strategy pause that says what was played (T-0106).** Announcing a strategy card has its own reaction
+  pause: 8 s by default, 2-60 s from Settings -> Reaction windows (host, running game). Agenda, combat, Sustain
+  Damage, commodities and the end of the strategy phase keep the general window. The banner shows
+  "<player> played <card>" (hover = full card), the primary text for the owner and the secondary text others may
+  follow.
+- QA: per-ticket runs only - pytest 210 passed for the pairs selection (`-n auto`), 353 for the reaction pause, 68
+  for the activity feed; ruff and mypy clean on every touched backend file; `tsc`, `eslint` and `vitest` green,
+  `npm run build` after T-0104. The full suite and the rest of `tests/engine/` were not re-run in this block.
+- Notes: the backend needs a restart for `strategyReactionSeconds` and
+  `POST /reaction-settings/strategy-window`; a new game starts at 8 s and the pause is not a new-game option yet.
+  `docs/AUDIT_OFFER_INPUTS.md` was refreshed only where the tickets touched it - its manual verdict table still
+  describes `TransitDiodesPicker.tsx` and Mercer's `planet_N` fields. `docs/pokrycie_hookow/hooki.md` was
+  regenerated with `uv run python -m src.audit.hook_coverage --write`: in the tree it changes one Cabal row (the
+  docstring's ruling 1.2 -> 2.2), and the ticket reports further rows refreshed from other sessions' source
+  changes, so read its diff before staging.
+- Next: visual polish of the decision window and the strategy banner (designer), then the PAX card stages P2-P7
+  from the section above.

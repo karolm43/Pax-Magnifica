@@ -35,6 +35,9 @@ from src.core.game_state import GameState
 from src.core.registry import StaticDataRegistry
 
 DEFAULT_SECONDS = 20  # user decision 2026-11-27 (was 5)
+# A strategic action declaration gets its own shorter pause (user decision 2026-12-05): the card
+# is already public and Coup d'Etat is the only common answer, so 20 s would stall every turn.
+DEFAULT_STRATEGY_SECONDS = 8
 MIN_SECONDS = 2
 MAX_SECONDS = 60
 WAIT_EXTENSION_SECONDS = 10
@@ -66,6 +69,11 @@ def window_seconds(state: GameState) -> int:
     return max(MIN_SECONDS, min(MAX_SECONDS, int(state.reaction_window_seconds)))
 
 
+def strategy_window_seconds(state: GameState) -> int:
+    """Length of the pause after a strategic action announcement in s (host setting)."""
+    return max(MIN_SECONDS, min(MAX_SECONDS, int(state.strategy_reaction_seconds)))
+
+
 def configure(state: GameState, seconds: int) -> GameState:
     """Host ustawia długość okien reakcji (nowy stan; trwające okno zachowuje swoją długość).
 
@@ -78,6 +86,21 @@ def configure(state: GameState, seconds: int) -> GameState:
         )
     new_state = state.clone()
     new_state.reaction_window_seconds = int(seconds)
+    return new_state
+
+
+def configure_strategy(state: GameState, seconds: int) -> GameState:
+    """Host sets the length of the strategy-card pause (new state).
+
+    Raises:
+        ValueError: Value outside ``MIN_SECONDS``..``MAX_SECONDS``.
+    """
+    if not MIN_SECONDS <= seconds <= MAX_SECONDS:
+        raise ValueError(
+            f"Strategy-card pause must be between {MIN_SECONDS} and {MAX_SECONDS} seconds."
+        )
+    new_state = state.clone()
+    new_state.strategy_reaction_seconds = int(seconds)
     return new_state
 
 

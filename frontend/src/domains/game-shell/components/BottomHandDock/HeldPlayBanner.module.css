@@ -49,6 +49,17 @@
   opacity: 0.65;
 }
 
+/* Strategy-card declaration: the primary and the secondary ability, one per line. */
+.strategyAbilities {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.strategyAbilities b {
+  opacity: 0.9;
+}
+
 .side {
   display: flex;
   flex-direction: column;

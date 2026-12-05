@@ -1461,6 +1461,10 @@ class ReactionPause(BaseModel):
     moment: str
     label: str  # angielska etykieta okna (``timing_view.label``)
     subject: str | None = None
+    # Strategic action declaration only: the initiative of the strategy card played and who
+    # played it, so the banner can name both and show the card's abilities.
+    strategy_card: int | None = None
+    played_by: str | None = None
     opened_at: float
     eligible: list[str] = Field(default_factory=list)
     # Kto nie reaguje (pas ręczny albo auto-pas silnika, RULES.md 54.11) - PRYWATNE: projekcja
@@ -1760,6 +1764,9 @@ class GameState(BaseModel):
     reaction_pause_seen: list[str] = Field(default_factory=list)
     # Stała długość okien reakcji w s (pauza ochronna, okno Sabotage); ustawia host (RULES 54.11).
     reaction_window_seconds: int = 20
+    # Separate, shorter pause after a strategy card is announced (user decision 2026-12-05):
+    # the game waits only briefly because Coup d'Etat can still be played.
+    strategy_reaction_seconds: int = 8
     # „Quick windows” hosta (RULES.md 54.12): okno kończy się, gdy wszyscy uprawnieni spasowali.
     quick_reaction_windows: bool = False
     # „Bluff jitter” (``reaction_window.quick_settle``): przy „Quick windows” okno, w którym

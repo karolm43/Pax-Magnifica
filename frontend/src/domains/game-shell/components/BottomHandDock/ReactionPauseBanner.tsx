@@ -5,6 +5,8 @@ import { useGameState } from "@/api/useGameState";
 import { useGameData } from "@/state/useGameContext";
 import { postReactionPause } from "@/api/useActionCard";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
+import { Named } from "../ActivityPanel/Named";
+import { getStrategyCardByInitiative } from "@/entities/lookup/strategyCards";
 import { MoreTimeButton, bluffProbe, waitingText } from "./reactionWindowParts";
 import { ReactionBannerShell } from "./ReactionBannerShell";
 import { ReactionQuickPass } from "./ReactionQuickPass";
@@ -46,7 +48,16 @@ export function ReactionPauseBanner({
   const eligible = Boolean(pause && viewerId && pause.eligible.includes(viewerId));
   const passed = Boolean(pause && viewerId && pause.passed.includes(viewerId));
   const deciding = eligible && !passed;
-  const me = useGameData()?.playerData?.find((p) => p.discordId === viewerId);
+  const gameData = useGameData();
+  const me = gameData?.playerData?.find((p) => p.discordId === viewerId);
+  const strategy =
+    pause && pause.strategyCard != null && pause.playedBy
+      ? getStrategyCardByInitiative(pause.strategyCard, gameData?.strategyCardIdMap)
+      : undefined;
+  const secondaryLabel =
+    viewerId && pause?.playedBy && viewerId !== pause.playedBy
+      ? "Secondary — you may follow"
+      : "Secondary";
 
   useEffect(() => {
     if (key && deciding) onNeedHand();
@@ -57,15 +68,38 @@ export function ReactionPauseBanner({
   return (
     <ReactionBannerShell label="Reaction window">
       <div className={styles.text}>
-        <b>
-          Reaction window: {pause.label}
-          {pause.subject && (
-            <>
-              {" · "}
-              <PlayerTag playerId={pause.subject} size={14} />
-            </>
-          )}
-        </b>
+        {strategy && pause.playedBy ? (
+          <>
+            <b>
+              <PlayerTag playerId={pause.playedBy} size={14} /> played{" "}
+              <Named
+                kind="strategy"
+                id={String(strategy.initiative)}
+                idMap={gameData?.strategyCardIdMap}
+              />
+            </b>
+            <small className={styles.strategyAbilities}>
+              <span>
+                <b>Primary:</b>{" "}
+                {strategy.primaryTexts.join(" ") || "No primary ability"}
+              </span>
+              <span>
+                <b>{secondaryLabel}:</b>{" "}
+                {strategy.secondaryTexts.join(" ") || "No secondary ability"}
+              </span>
+            </small>
+          </>
+        ) : (
+          <b>
+            Reaction window: {pause.label}
+            {pause.subject && (
+              <>
+                {" · "}
+                <PlayerTag playerId={pause.subject} size={14} />
+              </>
+            )}
+          </b>
+        )}
         <small>
           {deciding
             ? "You can react: play a card from your hand now, or pass."
