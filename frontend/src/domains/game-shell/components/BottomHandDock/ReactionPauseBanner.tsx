@@ -6,6 +6,7 @@ import { useGameData } from "@/state/useGameContext";
 import { postReactionPause } from "@/api/useActionCard";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
 import { MoreTimeButton, bluffProbe, waitingText } from "./reactionWindowParts";
+import { ReactionBannerShell } from "./ReactionBannerShell";
 import { ReactionQuickPass } from "./ReactionQuickPass";
 import { useWindowCountdown } from "./useWindowCountdown";
 import { buttonClass } from "@/ds";
@@ -54,7 +55,7 @@ export function ReactionPauseBanner({
   if (!pause) return null;
 
   return (
-    <aside className={styles.banner} data-reaction-banner="" role="status" aria-live="polite" aria-label="Reaction window">
+    <ReactionBannerShell label="Reaction window">
       <div className={styles.text}>
         <b>
           Reaction window: {pause.label}
@@ -99,6 +100,6 @@ export function ReactionPauseBanner({
           />
         )}
       </div>
-    </aside>
+    </ReactionBannerShell>
   );
 }

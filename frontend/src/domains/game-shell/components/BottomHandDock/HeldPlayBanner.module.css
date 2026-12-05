@@ -19,14 +19,14 @@
 /* Strefa decyzji (U3, `hooks/useDecisionZone.ts`): przy otwartym oknie decyzji (panel statusu,
    okno karty strategii, oferta) baner okna reakcji nie leży nad ręką na środku ekranu, tylko u góry
    pod zakładkami - tam, gdzie komunikaty (te zjeżdżają pod niego, NotificationArea). */
-:global(body:has([data-decision-zone])) .banner {
+:global(body:has([data-decision-zone])) .banner:not([data-in-row]) {
   top: calc(var(--app-header-height, 60px) + var(--map-tabs-height, 54px) + 12px);
   bottom: auto;
 }
 
 /* Okno pełnoekranowe (Rada, walka) zakrywa nagłówek: baner na jego pasku tytułu, zamiast na
    liście Senatu i wynikach głosowania. */
-:global(body:has([data-fullscreen-overlay])) .banner {
+:global(body:has([data-fullscreen-overlay])) .banner:not([data-in-row]) {
   top: 10px;
   bottom: auto;
 }
@@ -60,4 +60,97 @@
   font-size: 22px;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
+}
+
+/* In the row a window offers (ReactionBannerShell): flat, full width, one line of name, text, timer
+   and buttons. Its height is the one the window reserves, so nothing moves when it comes or goes. */
+.banner[data-in-row] {
+  position: static;
+  transform: none;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100%;
+  padding: 2px 12px;
+  border: 0;
+  border-left: 3px solid rgb(255 90 90);
+  border-radius: 0;
+  background: linear-gradient(90deg, rgb(255 90 90 / 0.2), rgb(255 90 90 / 0.05)), rgb(24 12 16 / 0.96);
+  box-shadow: none;
+  color: var(--ds-ink-hi);
+}
+
+.banner[data-in-row] .text {
+  flex-direction: row;
+  align-items: center;
+  gap: 4px 16px;
+}
+
+.banner[data-in-row] .text > b {
+  flex: 0 1 auto;
+  max-width: 65%;
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+.banner[data-in-row] .text > span,
+.banner[data-in-row] .text > small {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.25;
+  opacity: 0.9;
+}
+
+/* Sabotage window: the name with the hint below it, beside them the card's text (up to 3 lines). */
+.banner[data-in-row] .text:has(> span) {
+  display: grid;
+  grid-template-columns: fit-content(36%) minmax(0, 1fr);
+  gap: 0 20px;
+}
+
+.banner[data-in-row] .text:has(> span) > b {
+  max-width: none;
+}
+
+.banner[data-in-row] .text > span {
+  grid-column: 2;
+}
+
+.banner[data-in-row] .text > b + span {
+  grid-row: 1 / span 2;
+}
+
+.banner[data-in-row] .text:has(> span + span) > b + span {
+  grid-row: 1;
+}
+
+.banner[data-in-row] .text > span ~ small {
+  grid-area: 2 / 1;
+}
+
+.banner[data-in-row] .side {
+  flex: 0 1 auto;
+  flex-direction: row;
+  gap: 8px;
+}
+
+.banner[data-in-row] .side > * {
+  flex: none;
+}
+
+/* Quick passes: a second line before they take the room of the text. */
+.banner[data-in-row] .side > button ~ span {
+  max-width: 35vw;
+  row-gap: 0 !important;
+}
+
+@media (max-width: 1180px) {
+  .banner[data-in-row],
+  .banner[data-in-row] .text {
+    flex-wrap: wrap;
+  }
+
+  .banner[data-in-row] .text {
+    flex-basis: 100%;
+  }
 }

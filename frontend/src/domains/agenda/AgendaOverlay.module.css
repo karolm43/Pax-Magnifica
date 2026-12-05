@@ -1,18 +1,32 @@
 /*
- * OKNO RADY GALAKTYCZNEJ (faza agendy, RULES.md 51) - pełny ekran nad mapą.
- * Styl jak okna produkcji i technologii: ciemne szklane panele, cienkie ramki, kolor aktualnego
- * głosującego w --att-rgb (składowe oddzielone SPACJAMI - wymóg `rgb(var(--x) / a)`).
- * Tło: assets/extra/agenda2.jpg (jasne, więc przyciemniamy je warstwą ::after).
- * Układ: [pasek] [Senat | Podium (karta + wyniki) | Urna].
+ * GALACTIC COUNCIL (agenda phase, RULES.md 51): a full-screen council chamber over the map.
+ * Rows: title bar | chamber | status line | foot (ballot and record).
+ * The chamber is a half circle: seats on the arc, the agenda card in the middle, the outcomes on
+ * both sides of the card. Sizes hang on three variables: --plate (seat), --card and --bend (how far
+ * the arc leans towards the middle at the top).
+ * Colour triples are separated by SPACES (`rgb(var(--x) / a)`).
  */
 .overlay {
+  --plate: 206px;
+  --card: 340px;
+  --bend: 118px;
+  --side-gap: 14px;
+  --for: #6fcf8a;
+  --cut-plate: polygon(
+    var(--ti-cut-sm) 0,
+    100% 0,
+    100% calc(100% - var(--ti-cut-sm)),
+    calc(100% - var(--ti-cut-sm)) 100%,
+    0 100%,
+    0 var(--ti-cut-sm)
+  );
   position: fixed;
   inset: 0;
   z-index: var(--z-overlay-window, 2700);
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px 20px 18px;
+  gap: 8px;
+  padding: 10px 16px 18px;
   color: var(--ds-ink);
   background-color: #05070c;
   overflow: hidden;
@@ -23,540 +37,524 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background-color: #05070c;
   background-position: center;
   background-size: cover;
   background-repeat: no-repeat;
 }
 
+/* Dark at the edges and under the card, so that the hall stays visible between the seats. */
 .backdrop::after {
   content: "";
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 70% 60% at 50% 40%, rgb(var(--att-rgb) / 0.12), transparent 70%),
-    linear-gradient(180deg, rgba(5, 7, 14, 0.62), rgba(4, 6, 12, 0.8));
+    radial-gradient(ellipse 46% 60% at 50% 46%, rgb(4 6 12 / 0.72), transparent 100%),
+    linear-gradient(180deg, rgb(5 7 14 / 0.66), rgb(5 7 14 / 0.42) 40%, rgb(4 6 12 / 0.86));
 }
 
-.overlay > :not(.backdrop) {
+.overlay > :not(.backdrop, .flights) {
   position: relative;
 }
 
 @keyframes councilIn {
   from {
     opacity: 0;
-    transform: scale(0.99);
-  }
-  to {
-    opacity: 1;
-    transform: none;
   }
 }
 
-/* --- Pasek --- */
+/* --- Title bar --- */
 .topBar {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  flex: none;
+  display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 8px 14px;
-  border: 1px solid rgba(214, 178, 94, 0.32);
-  border-radius: 10px;
-  background: linear-gradient(180deg, rgba(18, 22, 36, 0.92), rgba(9, 12, 20, 0.88));
+  gap: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid;
+  border-image: var(--ti-rule) 1;
 }
 
 .title {
   display: flex;
   align-items: center;
   gap: 10px;
+  margin: 0;
   font-family: var(--ti-font-title);
-  font-size: 16px;
+  font-size: 17px;
   font-weight: var(--weight-title);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: color-mix(in oklab, var(--ti-gold-hi) 14%, var(--ds-ink-hi));
+  white-space: nowrap;
+  color: var(--ti-parchment);
 }
 
 .title small {
   font-family: var(--font-text);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
-  letter-spacing: 0.02em;
+  letter-spacing: 0;
   text-transform: none;
-  color: var(--ds-ink-lo);
+  color: var(--ds-ink);
 }
 
 .topStats {
   display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 8px;
+  gap: 18px;
+  margin: 0 8px 0 auto;
+  font-size: 13px;
+  white-space: nowrap;
 }
 
-.stat {
-  padding: 4px 12px;
-  font-size: 12px;
-  color: var(--ds-ink-lo);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
-}
-
-.stat b {
+.topStats b {
   color: var(--ds-ink-hi);
-  font-size: 14px;
 }
 
-/* --- Przyciski --- */
-
-.outcomeBtn:focus-visible {
-  outline: 2px solid #fcd34d;
-  outline-offset: 2px;
-}
-
-/* --- Siatka paneli --- */
-.grid {
+/* --- Chamber --- */
+.chamber {
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(420px, 1.45fr) minmax(340px, 1.05fr) minmax(300px, 0.85fr);
-  gap: 12px;
 }
 
-.panel {
-  min-width: 0;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px 16px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  /* Płyta TI: ścięte rogi + bursztynowa górna krawędź (styles/tiChrome.css). */
-  border-radius: var(--ds-radius-xs);
-  border-top-color: rgb(var(--ti-gold-rgb) / 0.34);
-  clip-path: polygon(
-    var(--ti-cut) 0,
-    100% 0,
-    100% calc(100% - var(--ti-cut)),
-    calc(100% - var(--ti-cut)) 100%,
-    0 100%,
-    0 var(--ti-cut)
-  );
-  /* BEZ backdrop-filter: rozmycie pełnoekranowego tła przeliczało się przy każdym kroku
-     przewijania paneli (Senat/Urna) - przewijanie „chodziło ciężko" (zgłoszenie
-     użytkownika). Gęstsze tło daje ten sam odbiór bez kosztu. */
-  background: linear-gradient(180deg, rgba(14, 18, 30, 0.92), rgba(8, 10, 18, 0.9));
-  overscroll-behavior: contain;
+.senate {
+  position: absolute;
+  inset: 0;
 }
 
-.panel h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 14px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ds-ink-hi);
-}
-
-.hint,
-.note {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: var(--ds-ink-lo);
-}
-
-.warn {
-  margin: 0;
-  padding: 8px 10px;
-  font-size: 12.5px;
-  color: #fde68a;
-  border: 1px solid rgba(252, 211, 77, 0.45);
-  border-radius: 8px;
-  background: rgba(113, 63, 18, 0.45);
-}
-
-.passRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.empty {
-  font-size: 12.5px;
-  color: var(--ds-ink-lo);
-}
-
-/* --- Senat: wykres parlamentu (jedno miejsce = jeden głos) --- */
-.chamber {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 624 / 322;
-  flex: none;
-}
-
-.hemi {
-  display: block;
+.arcs {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  overflow: visible;
 }
 
-.hemiRim {
-  fill: none;
-  stroke: rgba(214, 178, 94, 0.22);
-  stroke-width: 1.5;
+.arcs path {
+  fill: rgb(var(--ti-gold-rgb) / 0.025);
+  stroke: rgb(var(--ti-gold-rgb) / 0.34);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
 }
 
+.seats {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A seat sits on the arc: its height comes from --up, the lean from --inset. */
 .seat {
-  animation: seatIn 0.4s ease-out both;
+  position: absolute;
+  bottom: calc(var(--up) * 100%);
+  left: calc(var(--inset) * var(--bend));
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  width: var(--plate);
+  min-height: 76px;
+  padding: 7px 10px 7px 8px;
+  transform: translateY(50%);
+  border-left: 3px solid rgb(var(--seat-rgb));
+  background:
+    linear-gradient(90deg, rgb(var(--seat-rgb) / 0.26), rgb(var(--seat-rgb) / 0.05) 70%),
+    rgb(9 12 20 / 0.88);
+  clip-path: var(--cut-plate);
+  transition: background-color var(--ds-dur) ease;
 }
 
-.seatDisc {
-  fill: rgb(var(--seat-rgb) / 0.35);
+.seat[data-side="right"] {
+  left: auto;
+  right: calc(var(--inset) * var(--bend));
 }
 
-.seatIcon {
-  pointer-events: none;
+.seat[data-state="now"] {
+  border-left-color: var(--ti-gold-hi);
+  background:
+    linear-gradient(90deg, rgb(var(--ti-gold-rgb) / 0.4), rgb(var(--ti-gold-rgb) / 0.1)),
+    rgb(9 12 20 / 0.92);
+  box-shadow: inset 0 0 0 1px rgb(var(--ti-gold-rgb) / 0.8);
 }
 
-/* Obwódka: przerywana = głos jeszcze nie oddany; pełna w kolorze wyniku = oddany. */
-.seatRing {
-  fill: none;
-  stroke: rgb(var(--seat-rgb) / 0.9);
-  stroke-width: 1.4;
-  stroke-dasharray: 3 2.5;
-}
-
-.seatRing[data-cast] {
-  stroke: var(--ring, #fcd34d);
-  stroke-width: 3;
-  stroke-dasharray: none;
-}
-
-.seat[data-state="waiting"] .seatIcon,
-.seat[data-state="waiting"] .seatDisc {
-  opacity: 0.45;
-}
-
-.seat[data-state="now"] .seatRing {
-  stroke: #fcd34d;
-  stroke-width: 2.4;
-  stroke-dasharray: none;
-}
-
-/* Głos możliwy (Predictive Intelligence: +3, jeszcze nie wybrany) - pusty, „duch" miejsca. */
-.seat[data-state="possible"] .seatDisc {
-  fill: rgb(var(--seat-rgb) / 0.08);
-}
-
-.seat[data-state="possible"] .seatIcon {
-  opacity: 0.2;
-  filter: grayscale(1);
-}
-
-.seat[data-state="possible"] .seatRing {
-  stroke: rgb(var(--seat-rgb) / 0.55);
-  stroke-dasharray: 1.5 2.5;
+.seat[data-state="voted"] {
+  box-shadow: inset 0 -3px 0 var(--ring);
 }
 
 .seat[data-state="abstained"],
 .seat[data-state="blocked"] {
-  opacity: 0.35;
-  filter: grayscale(1);
+  filter: grayscale(0.8);
 }
 
-.chamberCore {
-  position: absolute;
-  left: 50%;
-  bottom: 0;
+.seat[data-state="abstained"] .seatIcon,
+.seat[data-state="blocked"] .seatIcon {
+  opacity: 0.55;
+}
+
+.seatIcon {
+  position: relative;
   display: grid;
-  justify-items: center;
-  width: 30%;
-  transform: translateX(-50%);
-  text-align: center;
+  place-items: center;
 }
 
-.chamberCore b {
-  font-family: var(--font-display);
-  font-size: clamp(26px, 4vw, 44px);
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
+.seatNo {
+  position: absolute;
+  left: -2px;
+  bottom: -6px;
+  min-width: 18px;
+  padding: 1px 3px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--ti-parchment);
+  background: rgb(5 7 12 / 0.92);
+}
+
+.seat[data-state="now"] .seatNo {
+  color: var(--ti-cta-ink);
+  background: var(--ti-gold-hi);
+}
+
+.seatText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.seatText > b {
+  font-size: 13px;
+  text-wrap: balance;
   color: var(--ds-ink-hi);
 }
 
-.chamberCore span {
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ds-ink-lo);
-}
-
-.chamberCore small {
-  margin-top: 2px;
-  font-size: 11px;
-  color: #fcd34d;
-}
-
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.legend li {
+.seatRole {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  color: var(--ds-ink);
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ti-gold-hi);
 }
 
-.legend i,
-.pick svg {
-  flex: none;
+.seatVote b {
+  color: var(--ds-ink-hi);
+}
+
+.seatVote strong {
+  color: var(--ti-gold-hi);
+}
+
+.seatVote .pick {
+  font-weight: 700;
   color: var(--ring);
 }
 
-.pick i {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  border: 2px solid var(--ring);
-  background: rgba(8, 10, 18, 0.9);
+.seatVote .pick b {
+  font-size: 15px;
+  color: var(--ring);
 }
 
-.legend b {
-  font-variant-numeric: tabular-nums;
-  color: var(--ds-ink-hi);
+/* One mark per vote: hollow = still to spend, filled = cast, dashed = possible. */
+.marks {
+  display: flex;
+  gap: 2px;
+  height: 7px;
+  margin-top: 2px;
 }
 
-/* Lista graczy w kolejności głosowania. */
-.roster {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.marks i {
+  flex: 0 1 9px;
+  min-width: 1px;
+  border: 1px solid color-mix(in oklab, rgb(var(--seat-rgb)) 60%, white);
+  background: rgb(var(--seat-rgb) / 0.3);
 }
 
-.rosterRow {
-  display: grid;
-  grid-template-columns: 22px 26px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 9px;
-  padding: 6px 10px;
-  border-radius: 10px;
-  border: 1px solid rgb(var(--seat-rgb) / 0.4);
-  border-left-width: 4px;
-  border-left-color: rgb(var(--seat-rgb) / 1);
-  background: rgb(var(--seat-rgb) / 0.1);
+.marks i[data-possible] {
+  border-style: dashed;
+  background: none;
 }
 
-.rosterRow[data-state="now"] {
-  border-color: #fcd34d;
-  background: rgba(120, 90, 20, 0.3);
-}
-
-.rosterRow[data-state="abstained"],
-.rosterRow[data-state="blocked"] {
-  opacity: 0.6;
-}
-
-.rosterNo {
-  display: grid;
-  place-items: center;
-  font-size: 12px;
-  font-weight: 800;
-  color: #fcd34d;
-}
-
-.rosterName {
-  display: grid;
-  min-width: 0;
-}
-
-.rosterName b {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-  color: var(--ds-ink-hi);
-}
-
-.rosterName small {
-  font-size: 11px;
-  color: var(--ds-ink-lo);
-}
-
-.rosterVotes {
-  display: inline-flex;
-  justify-content: flex-end;
-  font-size: 12px;
-  color: var(--ds-ink-lo);
-}
-
-.rosterVotes em {
-  font-style: normal;
-}
-
-.rosterVotes em b {
-  color: var(--ds-ink-hi);
-  font-size: 14px;
-}
-
-.pick {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 190px;
-  padding: 2px 4px 2px 8px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ds-ink-hi);
-  white-space: nowrap;
-  border-radius: 999px;
-  border: 1px solid var(--ring);
-  background: rgba(8, 10, 18, 0.7);
-}
-
-.pick b {
-  min-width: 24px;
-  padding: 1px 7px;
-  text-align: center;
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-  color: #0b0e16;
-  border-radius: 999px;
+.marks[data-cast] i {
+  border-color: var(--ring);
   background: var(--ring);
 }
 
-@keyframes seatIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+/* --- Middle: card and outcomes --- */
+.podium {
+  position: absolute;
+  inset: 0 calc(var(--plate) + var(--bend) * 0.4 + var(--side-gap));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--card) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0 var(--side-gap);
 }
 
-/* --- Podium: karta agendy --- */
+.cardColumn {
+  grid-area: 1 / 2;
+  z-index: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+
 .agendaCard {
-  display: grid;
-  gap: 6px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid rgba(165, 140, 230, 0.55);
-  background: linear-gradient(180deg, rgba(40, 30, 74, 0.72), rgba(14, 12, 28, 0.82));
+  --type-rgb: var(--ds-sig-law);
+  flex: 0 1 auto;
+  min-height: min(100%, 300px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgb(var(--type-rgb) / 0.75);
+  outline: 1px solid rgb(var(--ti-gold-rgb) / 0.35);
+  outline-offset: 3px;
+  background:
+    radial-gradient(ellipse 90% 45% at 50% 0, rgb(var(--type-rgb) / 0.34), transparent),
+    linear-gradient(180deg, #17142a, #0b0a15);
+  box-shadow: 0 14px 44px rgb(0 0 0 / 0.65);
 }
 
 .agendaCard[data-type="directive"] {
-  border-color: rgba(96, 165, 250, 0.55);
-  background: linear-gradient(180deg, rgba(20, 44, 84, 0.72), rgba(10, 14, 28, 0.82));
+  --type-rgb: 96 165 250;
+  background:
+    radial-gradient(ellipse 90% 45% at 50% 0, rgb(var(--type-rgb) / 0.3), transparent),
+    linear-gradient(180deg, #111b2e, #080c16);
 }
 
 .agendaCard header {
+  flex: none;
   display: grid;
-  gap: 2px;
+  justify-items: center;
+  gap: 4px;
+  padding: 12px 16px 10px;
+  text-align: center;
+  border-bottom: 1px solid rgb(var(--type-rgb) / 0.4);
 }
 
 .agendaCard header b {
-  font-family: var(--font-display);
-  font-size: 18px;
-  letter-spacing: 0.04em;
-  color: var(--ds-ink-hi);
+  font-family: var(--ti-font-title);
+  font-size: 22px;
+  line-height: 1.15;
+  text-wrap: balance;
+  color: var(--ti-parchment);
 }
 
 .agendaCard header small {
-  font-size: 11.5px;
-  color: #c4b5fd;
-}
-
-.agendaCard p {
-  margin: 0;
   font-size: 13px;
-  line-height: 1.5;
   color: var(--ds-ink);
 }
 
-.agendaCard p.agendaLore {
-  text-wrap: pretty;
-  margin-top: 4px;
-  font-size: 12px;
-  font-style: italic;
-  color: var(--ds-ink-lo);
-}
-
 .agendaType {
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #fcd34d;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: color-mix(in oklab, rgb(var(--type-rgb)) 55%, white);
 }
 
-.emptyCard {
+.agendaText {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 12px 18px;
+}
+
+.agendaText p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  text-wrap: pretty;
+  color: var(--ds-ink-hi);
+}
+
+.agendaText p.agendaLore {
+  padding-top: 8px;
+  font-size: 12.5px;
+  font-style: italic;
+  color: var(--ds-ink);
+  border-top: 1px solid rgb(255 255 255 / 0.1);
+}
+
+/* The reveal: the card is turned over once. */
+.agendaCard[data-flip] {
+  animation: cardTurn 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes cardTurn {
+  from {
+    transform: perspective(1100px) rotateY(-100deg) scale(0.94);
+    filter: brightness(0.4);
+  }
+}
+
+.cardBack {
+  min-height: min(100%, 320px);
   display: grid;
   justify-items: center;
+  align-content: center;
   gap: 8px;
-  padding: 30px 14px;
-  font-size: 13px;
+  padding: 20px;
   text-align: center;
-  color: var(--ds-ink-lo);
-  border: 1px dashed rgba(255, 255, 255, 0.2);
-  border-radius: 12px;
+  font-size: 14px;
+  color: var(--ds-ink);
+  border: 1px solid rgb(var(--ti-gold-rgb) / 0.6);
+  outline: 1px solid rgb(var(--ti-gold-rgb) / 0.3);
+  outline-offset: -9px;
+  background:
+    repeating-radial-gradient(circle at 50% 42%, transparent 0 17px, rgb(var(--ti-gold-rgb) / 0.07) 17px 18px),
+    linear-gradient(180deg, #1c1726, #0a0911);
+  box-shadow: 0 14px 44px rgb(0 0 0 / 0.65);
 }
 
-/* --- Wyniki --- */
-.outcomes {
+.cardBack b {
+  font-family: var(--ti-font-title);
+  font-size: 22px;
+  color: var(--ti-parchment);
+}
+
+.cardBackSeal {
   display: grid;
-  gap: 7px;
+  place-items: center;
+  width: 92px;
+  height: 92px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  color: var(--ti-gold);
+  border: 1px solid rgb(var(--ti-gold-rgb) / 0.6);
+  background: #0d0b14;
+}
+
+/* The result, stamped at the foot of the card: it never covers the rules. */
+.stamp {
+  --stamp: var(--ti-gold-hi);
+  flex: none;
+  align-self: center;
+  display: grid;
+  justify-items: center;
+  max-width: calc(100% - 32px);
+  margin: 4px 0 16px;
+  padding: 4px 18px 5px;
+  text-align: center;
+  color: var(--stamp);
+  border: 3px double var(--stamp);
+  background: rgb(5 7 12 / 0.6);
+  transform: rotate(-4deg);
+}
+
+.stamp[data-tone="for"] {
+  --stamp: var(--for);
+}
+
+.stamp[data-tone="against"] {
+  --stamp: #f28a80;
+}
+
+.stamp[data-tone="void"] {
+  --stamp: #b9bec8;
+}
+
+.stamp b {
+  font-family: var(--ti-font-title);
+  font-size: 26px;
+  line-height: 1.1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.stamp span {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.stamp[data-now] {
+  animation: stampDown 0.34s cubic-bezier(0.3, 0, 0.2, 1) 0.12s both;
+}
+
+@keyframes stampDown {
+  0% {
+    opacity: 0;
+    transform: rotate(-9deg) scale(1.9);
+  }
+  70% {
+    opacity: 1;
+    transform: rotate(-4deg) scale(0.95);
+  }
+}
+
+/* Outcomes: rows left and right of the card; the list spans the middle, the card lies over it. */
+.outcomes {
+  grid-area: 1 / 1 / 2 / -1;
+  min-height: 0;
+  max-height: 100%;
+  align-self: center;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--card) minmax(0, 1fr);
+  gap: 8px var(--side-gap);
   margin: 0;
-  padding: 0;
+  padding: 1px 0;
   list-style: none;
+  scrollbar-width: thin;
 }
 
 .outcome {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
   gap: 4px;
-  padding: 6px 8px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.04);
+  padding: 8px 10px;
+  border-left: 3px solid var(--ring);
+  background: rgb(9 12 20 / 0.88);
+  clip-path: var(--cut-plate);
+  transition:
+    background-color var(--ds-dur) ease,
+    opacity var(--ds-dur-slow) ease;
+}
+
+.outcome:nth-child(odd) {
+  grid-column: 1;
+}
+
+.outcome:nth-child(even) {
+  grid-column: 3;
+}
+
+.outcome:has(.outcomeBtn:not(:disabled)):hover {
+  background: color-mix(in oklab, var(--ring) 16%, rgb(9 12 20 / 0.92));
 }
 
 .outcome[data-selected] {
-  border-color: rgba(252, 211, 77, 0.85);
-  background: rgba(120, 90, 20, 0.3);
+  background: color-mix(in oklab, var(--ring) 24%, rgb(9 12 20 / 0.94));
+  box-shadow: inset 0 0 0 2px var(--ring);
 }
 
 .outcome[data-tied] {
-  border-color: rgba(251, 146, 60, 0.7);
+  box-shadow: inset 0 0 0 1px var(--ti-gold);
+}
+
+/* The count: the winning side lights, the others step back. */
+.outcomes[data-decided] .outcome:not([data-winner]) {
+  opacity: 0.62;
 }
 
 .outcome[data-winner] {
-  border-color: rgba(74, 222, 128, 0.85);
-  background: rgba(20, 83, 45, 0.4);
+  background: color-mix(in oklab, var(--ring) 30%, rgb(9 12 20 / 0.94));
+  box-shadow: inset 0 0 0 2px var(--ring);
 }
 
 .outcomeBtn {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 2px 2px;
+  gap: 8px;
+  padding: 0;
   font: inherit;
   font-size: 14px;
   font-weight: 700;
+  line-height: 1.2;
   color: var(--ds-ink-hi);
   text-align: left;
   background: none;
@@ -568,13 +566,20 @@
   cursor: default;
 }
 
-/* Cała karta wyniku jest celem kliknięcia (przycisk rozciągnięty na <li>), nie tylko jej górny
-   wiersz; przyciski w opisie (ⓘ, lokalizator) zostają nad nim. */
+/* The whole plate is the target (the button is stretched over the <li>); the small buttons of the
+   description stay above it. */
 .outcomeBtn:not(:disabled)::after {
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: inherit;
+}
+
+.outcomeBtn:focus-visible {
+  outline: none;
+}
+
+.outcome:has(.outcomeBtn:focus-visible) {
+  box-shadow: inset 0 0 0 2px var(--ti-gold-hi);
 }
 
 .outcome button:not(.outcomeBtn) {
@@ -582,43 +587,166 @@
   z-index: 1;
 }
 
-.outcome:has(.outcomeBtn:not(:disabled)):hover {
-  border-color: rgba(252, 211, 77, 0.5);
-}
-
 .outcomeName {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-.swatch {
+.outcomeName > :global(*) {
   flex: none;
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  border: 2px solid var(--ring);
-  background: rgba(8, 10, 18, 0.9);
+}
+
+.outcomeName svg {
+  color: var(--ring);
 }
 
 .outcomeVotes {
-  font-size: 20px;
+  font-size: 22px;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 
+/* Two outcomes: two tall sides, the count is the second largest thing in the room. */
+.outcomes[data-sides] .outcome {
+  min-height: 190px;
+  gap: 10px;
+  padding: 16px 14px;
+}
+
+.outcomes[data-sides] .outcomeBtn {
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  font-family: var(--ti-font-title);
+  font-size: 19px;
+  text-align: center;
+}
+
+.outcomes[data-sides] .outcomeVotes {
+  font-size: 60px;
+}
+
+.outcomes[data-sides] .bar {
+  height: 9px;
+}
+
+.outcomes[data-sides] .chips {
+  justify-content: center;
+}
+
 .bar {
-  height: 6px;
+  display: flex;
+  height: 5px;
   overflow: hidden;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgb(255 255 255 / 0.12);
 }
 
 .bar span {
-  display: block;
   height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #d6b25e, #fcd34d);
-  transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  background: var(--ring);
+  border-right: 2px solid #05070c;
+  transform-origin: left;
+  animation: barGrow 0.35s ease-out 0.5s both;
+}
+
+@keyframes barGrow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.outcomeInfo {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ds-ink);
+}
+
+.outcomeInfo em {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--ti-parchment);
+}
+
+.outcomeInfo :global(img) {
+  vertical-align: -3px;
+}
+
+.outcomeInfoRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.outcomeInfoRow > .outcomeInfo {
+  flex: 1;
+  min-width: 0;
+}
+
+.planetInfo {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* The controller line sits under the values; long faction names get the full row (1366 px). */
+.planetInfo > span:not([title^="Controlled"]) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.planetInfo > span.planetOwner {
+  flex: 0 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+
+/* A planet list is long: tighter rows, and the bar appears with the first vote. */
+.outcome:has(> .planetInfo) {
+  gap: 2px;
+  padding-block: 5px;
+}
+
+.planetInfo + .bar:empty {
+  display: none;
+}
+
+.outcomeLocate {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: inherit;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  background: rgb(255 255 255 / 0.06);
+  cursor: pointer;
+}
+
+.outcomeLocate:hover,
+.outcomeLocate:focus-visible {
+  color: var(--ti-gold-hi);
+  border-color: var(--ti-gold);
 }
 
 .chips {
@@ -631,215 +759,267 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 1px 7px 1px 3px;
-  font-size: 11.5px;
+  padding: 1px 7px 1px 4px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--ds-ink-hi);
-  border-radius: 999px;
-  border: 1px solid rgb(var(--seat-rgb) / 0.6);
+  border: 1px solid rgb(var(--seat-rgb) / 0.7);
   background: rgb(var(--seat-rgb) / 0.2);
 }
 
+/* A rider predicts, it is not a vote: dashed. */
+.chip[data-rider] {
+  border-style: dashed;
+  background: rgb(var(--seat-rgb) / 0.1);
+}
+
 .manualInput {
+  flex: none;
   width: 100%;
-  padding: 8px 10px;
+  padding: 9px 12px;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ds-ink-hi);
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgb(var(--ti-gold-rgb) / 0.55);
+  background: rgb(5 7 12 / 0.9);
 }
 
-.history {
-  display: grid;
-  gap: 4px;
-  padding-top: 6px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+.mapPickBtn {
+  flex: none;
+  width: 100%;
 }
 
-.history h4 {
+/* --- Texts --- */
+.note,
+.why,
+.warn {
   margin: 0;
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ds-ink-lo);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ds-ink);
 }
 
-.historyRow {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  font-size: 12.5px;
+.note b {
+  color: var(--ds-ink-hi);
 }
 
-.historyRow span {
-  color: var(--ds-ink-lo);
-  text-align: right;
+.cardColumn > .note,
+.warn {
+  flex: none;
+  padding: 7px 12px;
+  background: rgb(9 12 20 / 0.92);
+  border-left: 3px solid rgb(var(--ti-gold-rgb) / 0.6);
 }
 
-/* --- Urna --- */
-.ballotHead {
+.warn {
+  color: #ffe2a8;
+}
+
+.why {
+  color: var(--ti-gold-hi);
+}
+
+/* --- Status line: always in the same place ---
+   An open reaction window lies in the same cell and hides the sentence. The row always has the
+   height of that banner, so the room does not move when it opens or closes. */
+.statusRow {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(52px, auto);
+}
+
+.statusRow > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.statusRow:has([data-reaction-banner]) > .status {
+  visibility: hidden;
+}
+
+.bannerSlot {
+  display: grid;
+}
+
+.bannerSlot:empty {
+  display: none;
+}
+
+.status {  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 40px;
+  padding: 6px 14px;
+  border-left: 3px solid rgb(var(--seat-rgb, 148 163 184));
+  background: rgb(9 12 20 / 0.9);
+}
+
+.status p {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  font-size: 13px;
-  color: var(--ds-ink-hi);
-  border-radius: 10px;
-  border: 1px solid rgb(var(--seat-rgb, 214 178 94) / 0.55);
-  background: rgb(var(--seat-rgb, 214 178 94) / 0.16);
-}
-
-.votesBig {
-  display: flex;
-  align-items: baseline;
   gap: 10px;
-}
-
-.votesBig b {
-  font-size: 40px;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
+  margin: 0 auto 0 0;
+  font-size: 16px;
+  line-height: 1.3;
   color: var(--ds-ink-hi);
 }
 
-.votesBig span {
-  font-size: 12.5px;
-  color: var(--ds-ink-lo);
+.status[data-tone="yours"] {
+  border-left-color: var(--ti-gold-hi);
+  background: linear-gradient(90deg, rgb(var(--ti-gold-rgb) / 0.3), rgb(var(--ti-gold-rgb) / 0.06)), rgb(9 12 20 / 0.92);
 }
 
-.votesBig em {
-  font-style: normal;
-  color: #fcd34d;
+.status[data-tone="yours"] p {
+  font-weight: 700;
+}
+
+.tally {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.tally b {
+  color: var(--ds-ink-hi);
+}
+
+/* --- Foot: record and ballot ---
+   The main button of every step is at the bottom right, 250px wide: the hand dock opens by itself
+   in the middle when the viewer may react, and it must not cover the button. */
+.foot {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  min-height: 60px;
+}
+
+.ballot {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  padding: 8px 12px;
+  background: rgb(9 12 20 / 0.9);
+}
+
+.ballot:empty {
+  visibility: hidden;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.action {
+  display: grid;
+  gap: 5px;
+  width: 250px;
+}
+
+.vote {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content 250px;
+  align-items: center;
+  gap: 22px;
 }
 
 .planets {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
+  min-height: 154px;
+  align-items: center;
+  overflow-x: auto;
+  padding: 2px;
+  scrollbar-width: thin;
 }
 
-.planetSlot {
+.planets > :global(*) {
+  flex: none;
+}
+
+/* Close to the cast button; unlike `justify-content` a long row stays reachable by scrolling. */
+.planets > :global(*):first-child {
+  margin-left: auto;
+}
+
+.options {
   display: grid;
-  justify-items: center;
+  gap: 8px;
+  justify-items: start;
+  align-content: center;
+  max-width: 200px;
+}
+
+/* Executive Order and Xander bring more switches than one column holds. */
+.options[data-wide] {
+  grid-template-columns: 250px 250px;
+  align-items: center;
+  max-width: none;
 }
 
 .btnRow,
-.tieList {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.result {
-  display: grid;
-  gap: 2px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid rgba(74, 222, 128, 0.7);
-  background: rgba(20, 83, 45, 0.4);
-}
-
-.result span {
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ds-ink-lo);
-}
-
-.result b {
-  font-family: var(--font-display);
-  font-size: 22px;
-  color: var(--ds-ink-hi);
-}
-
-.result small {
-  color: #fcd34d;
-}
-
-.returnPill {
-  position: fixed;
-  left: 50%;
-  /* Nad paskiem ręki - wysokość doku mierzy BottomHandDock (--hand-dock-clear). */
-  bottom: calc(var(--hand-dock-clear, 54px) + 12px);
-  z-index: var(--z-overlay-window, 2700);
-  transform: translateX(-50%);
-  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5);
-}
-
-/* Niski ekran (laptop): mniej marginesów - więcej miejsca na panele. */
-@media (max-height: 860px) {
-  .overlay {
-    gap: 8px;
-    padding: 8px 12px 12px;
-  }
-
-  .topBar {
-    padding: 4px 10px;
-  }
-}
-
-@media (max-width: 1200px) {
-  .grid {
-    grid-template-columns: 1fr;
-    overflow-y: auto;
-  }
-
-  .panel {
-    overflow: visible;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .overlay,
-  .seat {
-    animation: none;
-  }
-
-  .bar span {
-    transition: none;
-  }
-}
-
-/* Rider na wyniku: przerywany pierścień (przewidywanie, nie głos). */
-.chip[data-rider] {
-  border-style: dashed;
-  background: rgb(var(--seat-rgb) / 0.08);
-}
-
-.riderResult {
-  flex-basis: 100%;
-  font-size: 11.5px;
-}
-
-/* R_agenda_phase notes/9: a player orders their successful riders - large clickable chips. */
-.riderOrder {
-  display: grid;
-  gap: 8px;
-}
-
+.passRow,
 .riderChoices {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
+.cast {
+  display: grid;
+  gap: 5px;
+}
+
+.votesBig {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.votesBig b {
+  font-family: var(--ti-font-title);
+  font-size: 34px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-ink-hi);
+}
+
+.castBtn {
+  height: auto;
+  min-height: 42px;
+  white-space: normal;
+}
+
+.cast .why {
+  min-height: 18px;
+}
+
 .chip.riderPick {
   padding: 8px 14px;
   font-family: inherit;
-  font-size: 13px;
-  color: var(--ds-ink);
+  font-size: 14px;
   cursor: pointer;
 }
 
 .chip.riderPick:hover:not(:disabled) {
-  background: rgb(var(--seat-rgb) / 0.35);
+  background: rgb(var(--seat-rgb) / 0.4);
 }
 
 .chip.riderPick:focus-visible {
-  outline: 2px solid #fcd34d;
+  outline: 2px solid var(--ti-gold-hi);
   outline-offset: 2px;
 }
 
@@ -848,73 +1028,98 @@
   cursor: not-allowed;
 }
 
-.covertBox {
+.record {
+  order: -1;
+  flex: none;
+  width: 264px;
+  max-height: 172px;
+  overflow-y: auto;
   display: grid;
-  gap: 6px;
+  align-content: start;
+  gap: 8px;
+  padding: 8px 12px;
+  background: rgb(9 12 20 / 0.9);
+  scrollbar-width: thin;
 }
 
-/* Informacja pod wynikiem: co dokładnie wybieramy (planeta, gracz, prawo, cel). */
-.outcomeInfo {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-  padding-left: 22px;
-  font-size: 11px;
-  line-height: 1.35;
-  color: rgba(226, 232, 240, 0.72);
+/* A scroll container must be reachable by keyboard: Tab focuses it, arrows scroll it. */
+.record:focus-visible {
+  outline: 2px solid var(--ti-gold-hi);
+  outline-offset: 2px;
 }
 
-.outcomeInfo em {
-  font-style: normal;
+.history {
+  display: grid;
+  gap: 3px;
+}
+
+.history h4 {
+  margin: 0;
+  font-size: 13px;
   font-weight: 700;
-  color: rgba(253, 230, 138, 0.85);
+  color: var(--ti-parchment);
 }
 
-.outcomeInfo :global(img) {
-  vertical-align: -3px;
-}
-
-.outcomeLocate {
-  display: inline-grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  margin-left: 6px;
-  padding: 0;
-  vertical-align: -5px;
-  color: inherit;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.06);
-  cursor: pointer;
-}
-
-.outcomeLocate:hover,
-.outcomeLocate:focus-visible {
-  color: #fcd34d;
-  border-color: rgba(252, 211, 77, 0.6);
-}
-
-/* Opis wyniku (prawo, cel, karta strategii) + przycisk ⓘ z pełną kartą po kliknięciu. */
-.outcomeInfoRow {
+.historyRow {
   display: flex;
-  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1px 10px;
+  font-size: 12.5px;
+}
+
+.historyRow b {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  color: var(--ds-ink-hi);
+}
+
+.historyRow em {
+  font-style: normal;
+  color: var(--ds-ink-hi);
+}
+
+.riderResult {
+  flex-basis: 100%;
+  font-size: 12px;
+}
+
+/* --- Motion layer --- */
+.flights {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.flying {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
+  padding: 4px 12px 4px 6px;
+  font-size: 18px;
+  font-weight: 800;
+  color: #fff;
+  border: 2px solid var(--ring);
+  background: color-mix(in oklab, rgb(var(--seat-rgb)) 45%, #05070c);
+  box-shadow: 0 0 22px var(--ring);
+  will-change: transform;
 }
 
-.outcomeInfoRow > .outcomeInfo {
-  -webkit-line-clamp: 4;
-  line-clamp: 4;
-  flex: 1;
-  min-width: 0;
-}
-
-/* „Elect Planet” (U6): wybór planety tylko na mapie - przycisk na podium i pasek w miejscu Rady. */
-.mapPickBtn {
-  align-self: stretch;
-  width: 100%;
+/* --- Outside the window --- */
+.returnPill {
+  position: fixed;
+  left: 50%;
+  /* Above the hand strip: BottomHandDock measures --hand-dock-clear. */
+  bottom: calc(var(--hand-dock-clear, 54px) + 12px);
+  z-index: var(--z-overlay-window, 2700);
+  transform: translateX(-50%);
+  box-shadow: 0 6px 22px rgb(0 0 0 / 0.5);
 }
 
 .mapPickBar {
@@ -938,4 +1143,142 @@
 
 .mapPickBar > b {
   white-space: nowrap;
+}
+
+/* --- Sizes of the room --- */
+@media (min-width: 1600px) and (min-height: 900px) {
+  .overlay {
+    --plate: 270px;
+    --card: 430px;
+    --bend: 260px;
+    --side-gap: 24px;
+  }
+
+  .seat {
+    grid-template-columns: 52px minmax(0, 1fr);
+    min-height: 96px;
+    font-size: 14px;
+  }
+
+  .seatText,
+  .seatRole {
+    font-size: 14px;
+  }
+
+  .seatText > b {
+    font-size: 16px;
+  }
+
+  .agendaCard,
+  .cardBack {
+    min-height: min(100%, 480px);
+  }
+
+  .agendaCard header b {
+    font-size: 28px;
+  }
+
+  .agendaText {
+    padding: 18px 24px;
+    gap: 12px;
+  }
+
+  .agendaText p {
+    font-size: 17px;
+  }
+
+  .agendaText p.agendaLore {
+    padding-top: 12px;
+    font-size: 14.5px;
+  }
+
+  .outcomes[data-sides] .outcome {
+    min-height: 260px;
+  }
+
+  .outcomes[data-sides] .outcomeVotes {
+    font-size: 84px;
+  }
+
+  .outcomeBtn {
+    font-size: 16px;
+  }
+
+  .outcomeInfo {
+    font-size: 13px;
+  }
+
+  .status p {
+    font-size: 18px;
+  }
+}
+
+/* Laptop height: long rules and a tall ballot need the room of the lore. */
+@media (max-height: 860px) {
+  .agendaCard[data-long] .agendaLore,
+  .overlay:has(.options[data-wide]) .agendaLore {
+    display: none;
+  }
+}
+
+/* Narrow window: seats in a row above the card, everything scrolls as one page. */
+@media (max-width: 1180px) {
+  .overlay {
+    overflow-y: auto;
+  }
+
+  .topBar,
+  .foot {
+    flex-wrap: wrap;
+  }
+
+  .chamber {
+    flex: none;
+    display: grid;
+    gap: 12px;
+  }
+
+  .senate,
+  .podium {
+    position: relative;
+    inset: auto;
+  }
+
+  .arcs {
+    display: none;
+  }
+
+  .seats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .seat,
+  .seat[data-side="right"] {
+    position: static;
+    transform: none;
+  }
+
+  .vote {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .record {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay,
+  .agendaCard[data-flip],
+  .stamp[data-now],
+  .bar span {
+    animation: none;
+  }
+
+  .seat,
+  .outcome {
+    transition: none;
+  }
 }

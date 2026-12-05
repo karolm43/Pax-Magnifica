@@ -31,3 +31,15 @@
 :global(body:has([data-reaction-banner]):has([data-fullscreen-overlay])) .area {
   top: 86px;
 }
+
+/* The Galactic Council: the agenda card stands in the middle, so messages use the column of the
+   left-hand seats, which holds no buttons. */
+:global(body:has([data-council][data-fullscreen-overlay])) .area,
+:global(body:has([data-reaction-banner]):has([data-council][data-fullscreen-overlay])) .area {
+  top: 62px;
+  left: 16px;
+  transform: none;
+  width: 264px;
+  max-height: calc(100vh - 340px);
+  overflow-y: auto;
+}

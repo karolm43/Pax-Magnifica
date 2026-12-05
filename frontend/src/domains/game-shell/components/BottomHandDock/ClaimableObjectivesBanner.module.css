@@ -17,6 +17,26 @@
   font-size: 13px;
 }
 
+/* The Galactic Council has its main button at the bottom right: the card goes to the column of the
+   right-hand seats, beside the outcomes. */
+:global(body:has([data-council])) .banner {
+  top: 62px;
+  bottom: auto;
+  box-sizing: border-box;
+  width: 264px;
+  max-height: calc(100vh - 340px);
+  overflow-y: auto;
+}
+
+/* The shared objective row in that narrow column: the text above, meter and button below. */
+:global(body:has([data-council])) .banner > :not(.head) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+:global(body:has([data-council])) .banner > :not(.head) > :first-child {
+  grid-column: 1 / -1;
+}
+
 .head {
   display: flex;
   flex-direction: column;

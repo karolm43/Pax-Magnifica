@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { IconX, IconInfoCircle, IconAlertTriangle } from "@tabler/icons-react";
 import { useAppStore } from "@/state/appStore";
+import { useInlineRefusal } from "@/domains/game-shell/components/Notifications/inlineRefusal";
 import styles from "./PhaseNoticePanel.module.css";
 
 /** Jak długo komunikat jest widoczny, zanim ruszy fade-out (ms). */
@@ -23,6 +24,7 @@ type Shown = { kind: "error" | "info"; title: string; body: string };
 export function PhaseNoticePanel() {
   const notice = useAppStore((s) => s.notice);
   const clearNotice = useAppStore((s) => s.clearNotice);
+  const inlineRefusal = useInlineRefusal((s) => s.text);
 
   const [shown, setShown] = useState<Shown | null>(null);
   // ``closing`` wyzwala animację fade-out PRZED odmontowaniem (CSS data-closing).
@@ -67,7 +69,16 @@ export function PhaseNoticePanel() {
 
   useEffect(() => clearTimers, []);
 
-  if (!shown) return null;
+  // The open window shows this refusal itself: drop it for good, so that it does not come back
+  // here when the window clears its line.
+  const repeated = shown?.kind === "error" && shown.body === inlineRefusal;
+  useEffect(() => {
+    if (!repeated) return;
+    clearTimers();
+    setShown(null);
+  }, [repeated]);
+
+  if (!shown || repeated) return null;
 
   const isError = shown.kind === "error";
   const accent = isError ? "var(--ds-sig-danger)" : "var(--ds-sig-prop)";

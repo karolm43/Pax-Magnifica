@@ -4,6 +4,7 @@ import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
 import { postHeld } from "@/api/useActionCard";
 import { useGameData } from "@/state/useGameContext";
+import { ReactionBannerShell } from "./ReactionBannerShell";
 import { ReactionQuickPass } from "./ReactionQuickPass";
 import { MoreTimeButton, bluffProbe, waitingText } from "./reactionWindowParts";
 import { useWindowCountdown } from "./useWindowCountdown";
@@ -68,7 +69,7 @@ export function HeldPlayBanner({
   const counter = held.counter ?? null;
 
   return (
-    <aside className={styles.banner} data-reaction-banner="" role="status" aria-live="polite" aria-label="Sabotage window">
+    <ReactionBannerShell label="Sabotage window">
       <div className={styles.text}>
         <b>{mine ? "You play" : "Played"}: {held.cardName}</b>
         <span>{held.text}</span>
@@ -114,6 +115,6 @@ export function HeldPlayBanner({
           />
         )}
       </div>
-    </aside>
+    </ReactionBannerShell>
   );
 }
