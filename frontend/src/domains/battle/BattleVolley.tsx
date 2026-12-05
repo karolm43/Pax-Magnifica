@@ -8,6 +8,7 @@ import { type Bolt, type Volley } from "./useBattleFx";
 import { BattleSmoke, type SmokeTrail } from "./BattleSmoke";
 import type { FlightDirector } from "./flightDirector";
 import type { PlannedShot } from "./manoeuvres";
+import { measureField } from "./volleyField";
 
 import {
   playBattleSound,
@@ -80,7 +81,7 @@ function recoil(el: Element, kind: "tracer" | "shell", away: number, delayMs: nu
     kind === "shell"
       ? [
           { transform: "none" },
-          { transform: `translate(${away * 8}px, -2px) rotate(${away * -3}deg)`, offset: 0.12 },
+          { transform: `translate(${away * 8}px, -2px)`, offset: 0.12 },
           { transform: `translate(${away * 3}px, 0)`, offset: 0.5 },
           { transform: "none" },
         ]
@@ -222,20 +223,13 @@ export function VolleyLayer({
     list: Shot[];
     blasts: Blast[];
     smoke: SmokeTrail[];
+    /** Size of the field at the volley - the smoke canvas takes it instead of measuring again. */
+    size: { width: number; height: number };
   } | null>(null);
 
   useLayoutEffect(() => {
     const field = fieldRef.current;
     if (!volley || !field) return;
-    const box = field.getBoundingClientRect();
-    const center = (el: Element) => {
-      const r = el.getBoundingClientRect();
-      return {
-        x: r.left - box.left + r.width / 2,
-        y: r.top - box.top + r.height / 2,
-      };
-    };
-    const query = (selector: string) => [...field.querySelectorAll(selector)];
     const armsOf = (base: string, bolt: Bolt) => ({
       afb: volley.phase === "AFB",
       heavy: HEAVY_BASES.has(base) || (ground && base === "mf"),
@@ -246,25 +240,30 @@ export function VolleyLayer({
         (MISSILE_BASES.has(base) || (base === "dn" && bolt.shot % 2 === 1)),
       strafe: !ground && flight !== null && volley.phase !== "AFB" && base === "ff",
     });
+    // The field is measured FIRST and in full - the field box, both formation zones and every
+    // ship, one rect each: this is the one layout the roll needs anyway, and the ships must be
+    // there before anything is written (the planner and the recoil write styles below). Ships are
+    // needed even when the planner places the shots: a plan shorter than the salvo (a side missing
+    // in the director) leaves bolts that are drawn from the DOM.
+    const m = measureField(field);
     // Moving ships: the planner knows where the shooter is when it fires and where the target is
     // when the shot arrives.
     const planned = flight?.launch(volley, (shooter, bolt) => travelOf(armsOf(shooter.asyncId, bolt)));
     const shotOf = new Map<string, PlannedShot>((planned ?? []).map((p) => [p.bolt.id, p]));
+    const center = (el: Element) => {
+      const p = m.placed.get(el);
+      return p ? { x: p.x, y: p.y } : { x: 0, y: 0 };
+    };
+    const ships = (side: string) => m.bySide.get(side) ?? [];
+    const shipsOf = (side: string, base: string) => m.byBase.get(`${side}|${base}`) ?? [];
     const list = volley.bolts.flatMap((bolt): Shot[] => {
       const enemy = bolt.from === "left" ? "right" : "left";
-      const own = query(
-        `[data-ship-side="${bolt.from}"][data-ship-base="${bolt.baseType}"]`,
-      );
-      const pool = own.length ? own : query(`[data-ship-side="${bolt.from}"]`);
+      const own = shipsOf(bolt.from, bolt.baseType);
+      const pool = own.length ? own : ships(bolt.from);
       const fighters =
-        volley.phase === "AFB"
-          ? query(`[data-ship-side="${enemy}"][data-ship-base="fighter"]`)
-          : [];
+        volley.phase === "AFB" ? shipsOf(enemy, "fighter") : [];
       // AFB celuje WYŁĄCZNIE w myśliwce (brak myśliwców = brak strzałów).
-      const targets =
-        volley.phase === "AFB"
-          ? fighters
-          : query(`[data-ship-side="${enemy}"]`);
+      const targets = volley.phase === "AFB" ? fighters : ships(enemy);
       const plan = shotOf.get(bolt.id);
       const shooterEl = plan && flight?.element(plan.shooter);
       const targetEl = plan && flight?.element(plan.target);
@@ -350,12 +349,12 @@ export function VolleyLayer({
         ? to.y
         : to.y + (Math.random() < 0.5 ? -1 : 1) * (36 + Math.random() * 46);
       // Strzał wychodzi z KRAWĘDZI okrętu (od strony wroga), nie ze środka sprite'a.
-      const sr = shooter.getBoundingClientRect();
-      const reach = Math.min(sr.width, sr.height) * 0.42;
+      const sr = m.placed.get(shooter);
+      const reach = Math.min(sr?.w ?? 0, sr?.h ?? 0) * 0.42;
       const d0 = Math.hypot(tx - center0.x, ty - center0.y) || 1;
       // Walka naziemna: piechota strzela seriami z karabinu, mech to „ciężka artyleria"
       // (większy pocisk, wolniejszy, większy wybuch, odrzut przy wystrzale).
-      const base = shooter.getAttribute("data-base") ?? "";
+      const base = shooter.dataset.base ?? "";
       const heavy = HEAVY_BASES.has(base) || (ground && base === "mf");
       const weapon = ground ? groundWeapon(base) : undefined;
       if (weapon) recoil(shooter, weapon, bolt.from === "left" ? -1 : 1, bolt.delayMs);
@@ -406,7 +405,7 @@ export function VolleyLayer({
       // Planned shots burst on the ship they hit; a fireball between the ships would hide them.
       if (volley.phase === "AFB" || planned) return [];
       const hits = list.filter((s) => s.hit && s.target === side);
-      const zone = field.querySelector(`[data-formation="${side}"]`);
+      const zone = m.zones.get(side);
       if (hits.length === 0 || !zone) return [];
       const c = center(zone);
       const last = Math.max(...hits.map((h) => h.delayMs));
@@ -439,7 +438,7 @@ export function VolleyLayer({
         to: { x: s.tx, y: s.ty },
         delayMs: s.delayMs,
       }));
-    setShots({ id: volley.id, list: rendered, blasts, smoke });
+    setShots({ id: volley.id, list: rendered, blasts, smoke, size: { width: m.width, height: m.height } });
 
     // DŹWIĘKI salwy zsynchronizowane z animacją (wylot, trafienie). Limit, żeby duża
     // salwa nie zamieniła się w ścianę hałasu.
@@ -517,7 +516,7 @@ export function VolleyLayer({
   if (!volley || !shots || shots.id !== volley.id) return null;
   return (
     <div className={styles.volleyLayer} aria-hidden="true">
-      <BattleSmoke trails={shots.smoke} flightMs={MISSILE_MS} />
+      <BattleSmoke trails={shots.smoke} flightMs={MISSILE_MS} size={shots.size} />
       {shots.list
         .filter((s) => s.missile)
         .flatMap((s) => {

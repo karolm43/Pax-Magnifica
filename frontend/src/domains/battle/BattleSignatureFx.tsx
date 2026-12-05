@@ -1,6 +1,7 @@
 import { useEffect, type CSSProperties } from "react";
 
 import { SignatureGlyph } from "@/shared/ui/SignatureMarks/SignatureMarks";
+import { asyncOfBase } from "@/domains/movement/routeTypes";
 import { playBattleSound, preloadBattleSounds } from "./battleSound";
 import { BATTLE_MARKS, battleAnchorSide, useBattleSignatureFx } from "./battleSignatureStore";
 import fx from "./BattleSignatureFx.module.css";
@@ -53,6 +54,26 @@ export function BattleSignatureFx({
   // The enemy of the panel the mark sits on is to its left on the right panel ("self") and on the
   // left panel for a mark that hits the owner's opponent ("foe").
   const mirror = side !== "center" && (side === "right") !== (anchor === "foe");
+  // What the note says the signature placed (Indoctrination's infantry or mech) and whose piece it
+  // took (the rival's infantry sprite, RULES.md 64.5); without the fields the glyph keeps its own.
+  const units = run.units
+    ? Object.entries(run.units).flatMap(([base, count]) =>
+        Array.from({ length: Math.max(0, count) }, () => asyncOfBase(base)),
+      )
+    : undefined;
+  const owner = run.color
+    ? { color: run.color, faction: run.faction, units }
+    : undefined;
+  // The units the signature destroyed or captured (Exotrireme II, Devour, RULES.md 64.5): the
+  // glyph draws those sprites where its plain silhouette stood; absent = an old entry.
+  const lost = run.lost
+    ? Object.entries(run.lost).flatMap(([base, count]) =>
+        Array.from({ length: Math.max(0, count) }, () => asyncOfBase(base)),
+      )
+    : undefined;
+  const rival = run.victim?.color
+    ? { color: run.victim.color, faction: run.victim.faction, units: lost }
+    : undefined;
   return (
     <div
       className={fx.layer}
@@ -68,7 +89,12 @@ export function BattleSignatureFx({
       {run.recipe.dim ? <i className={fx.dim} style={vars({ "--dim": run.recipe.dim })} /> : null}
       <div className={fx.anchor} data-side={side}>
         <svg className={fx.mark} viewBox="-200 -150 400 300" preserveAspectRatio="xMidYMid meet">
-          <SignatureGlyph name={run.recipe.mark} mirror={mirror} />
+          <SignatureGlyph
+            name={run.recipe.mark}
+            mirror={mirror}
+            owner={owner}
+            rival={rival}
+          />
         </svg>
       </div>
     </div>

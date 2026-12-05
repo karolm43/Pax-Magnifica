@@ -7,6 +7,7 @@ import {
   flightDuration,
   flightEffects,
   flightPathDuration,
+  type FlightEffect,
 } from "@/entities/replay/flightPath";
 import type {
   AuthoritativeTransitionOptions,
@@ -106,10 +107,15 @@ function mapUnitTransitionEnd(transition: MapUnitTransition): number {
     ? Math.max(
         firstEnd,
         continuation.delayMs +
-          flightDuration(
-            continuation.toX - transition.toX,
-            continuation.toY - transition.toY,
-          ),
+          (continuation.flightPath
+            ? flightPathDuration(
+                { x: transition.toX, y: transition.toY },
+                continuation.flightPath,
+              )
+            : flightDuration(
+                continuation.toX - transition.toX,
+                continuation.toY - transition.toY,
+              )),
       )
     : firstEnd;
 }
@@ -126,20 +132,26 @@ const SHARED_EFFECT_MS = 1200;
  */
 function collectFlightEffects(transitions: MapUnitTransition[]): MapFlightEffect[] {
   const effects: MapFlightEffect[] = [];
-  for (const transition of transitions) {
-    if (!transition.flightPath) continue;
-    const start = { x: transition.stack.x, y: transition.stack.y };
-    for (const { atMs, ...effect } of flightEffects(start, transition.flightPath, {
-      gravityDrive: transition.gravityDrive,
-    })) {
-      const delayMs = (transition.delayMs ?? 0) + atMs;
+  const add = (found: FlightEffect[], startMs: number, faction: string) => {
+    for (const { atMs, ...effect } of found) {
+      const delayMs = startMs + atMs;
       const shared = effects.some(
         (other) =>
           other.kind === effect.kind &&
           Math.hypot(other.x - effect.x, other.y - effect.y) < 60 &&
           Math.abs(other.delayMs - delayMs) < SHARED_EFFECT_MS,
       );
-      if (!shared) effects.push({ ...effect, delayMs });
+      if (!shared) effects.push({ ...effect, delayMs, faction });
+    }
+  };
+  for (const { stack, toX, toY, flightPath, continuation, delayMs, gravityDrive } of transitions) {
+    if (flightPath) {
+      const start = { x: stack.x, y: stack.y };
+      add(flightEffects(start, flightPath, { gravityDrive }), delayMs ?? 0, stack.faction);
+    }
+    if (continuation?.flightPath) {
+      const start = { x: toX, y: toY };
+      add(flightEffects(start, continuation.flightPath), continuation.delayMs, stack.faction);
     }
   }
   return effects;

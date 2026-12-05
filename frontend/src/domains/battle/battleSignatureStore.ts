@@ -29,6 +29,9 @@ export const BATTLE_MARKS = [
   "raid",
   "splicer",
   "eidolon",
+  "indoctrinate",
+  "edict",
+  "watcher",
 ] as const;
 export type BattleFxMark = (typeof BATTLE_MARKS)[number];
 
@@ -61,6 +64,13 @@ export type BattleFxRun = {
   recipe: BattleFxRecipe;
   faction: string | null;
   color: string | null;
+  /** Base types with counts the note says the signature placed (Indoctrination's infantry/mech). */
+  units?: Record<string, number> | null;
+  /** Base types with counts the note says the signature destroyed or captured (Exotrireme II,
+   *  Devour): the glyph draws those real sprites in the victim's colour. */
+  lost?: Record<string, number> | null;
+  /** The player the effect took a piece from (RULES.md 64.5): the rival's sprite and colour. */
+  victim?: { faction: string | null; color: string | null } | null;
 };
 
 type BattleFxStore = {

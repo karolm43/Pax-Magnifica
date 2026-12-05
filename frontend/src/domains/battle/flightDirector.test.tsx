@@ -1,7 +1,7 @@
 import { act, render, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSettingsStore } from "@/state/appStore";
-import { FlightDirector, useFlightDirector } from "./flightDirector";
+import { burnOf, depthOf, FlightDirector, useFlightDirector } from "./flightDirector";
 
 /** jsdom has no layout and no Web Animations: the director then writes the pose of the moment. */
 function scene() {
@@ -80,6 +80,44 @@ describe("FlightDirector", () => {
     vi.advanceTimersByTime(4000);
     expect(places(ships)).not.toEqual(stopped);
     director.detach();
+  });
+
+  it("only moves a ship and scales it evenly: no turn, no squeeze, and nothing on the hull", () => {
+    const laid: { el: Element; frames: Keyframe[] }[] = [];
+    const animate = vi.fn(function (this: Element, frames: Keyframe[]) {
+      laid.push({ el: this, frames });
+      return { startTime: 0, cancel: () => {} } as unknown as Animation;
+    });
+    Object.defineProperty(Element.prototype, "animate", { value: animate, configurable: true });
+    try {
+      const { director, ships } = start();
+      vi.advanceTimersByTime(12_000);
+      director.victory("left");
+      vi.advanceTimersByTime(8000);
+      expect(laid.length).toBeGreaterThan(20);
+      for (const { el, frames } of laid) {
+        expect(ships).toContain(el);
+        for (const frame of frames) {
+          expect(Object.keys(frame).sort()).toEqual(["scale", "translate"]);
+          expect(String(frame.scale)).toMatch(/^[\d.]+$/);
+          expect(Number(frame.scale)).toBeGreaterThan(0.93);
+          expect(Number(frame.scale)).toBeLessThan(1.08);
+        }
+      }
+      director.detach();
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "animate");
+    }
+  });
+
+  it("the plume is long in a dash, short and dim in a fall-back, weak when damaged", () => {
+    const [go, rest, back] = [700, 0, -700].map((vf) => burnOf(vf, 0, false));
+    expect(go.opacity).toBe(1);
+    expect(go.length).toBeGreaterThan(rest.length * 3);
+    expect(back.opacity).toBeLessThan(rest.opacity);
+    expect(back.length).toBeLessThan(rest.length);
+    expect(burnOf(700, 0, true).opacity).toBeLessThan(0.5);
+    expect([depthOf(5000), depthOf(0), depthOf(-5000)]).toEqual([1.07, 1, 0.95]);
   });
 
   it("leaves nothing behind when it is switched off", () => {

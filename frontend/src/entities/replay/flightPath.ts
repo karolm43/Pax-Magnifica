@@ -17,6 +17,10 @@ import type { Point } from "@/entities/data/types";
  * holds its line), a supernova scorches it (hot glow, shaking). A ship that spent Gravity
  * Drive wraps itself in a gravity field for the whole flight.
  *
+ * A war sun never flies (user decision 2026-12-04): its whole move, however long, is one `gate`
+ * leg. A gate opens where it stands, it sinks in, and comes out of a second gate at its
+ * destination, always upright.
+ *
  * Everything here is pure: the replay planner uses it for timing and effects, the flight
  * hook for keyframes, so what is drawn always matches the replay duration.
  */
@@ -25,7 +29,7 @@ import type { Point } from "@/entities/data/types";
  * `swallow`: the ship failed its gravity rift roll - the leg's point is the rift's center,
  * where it spirals into a black hole and is gone (always the last leg).
  */
-export type FlightLegKind = "lane" | "jump" | "portal" | "breach" | "swallow";
+export type FlightLegKind = "lane" | "jump" | "portal" | "breach" | "swallow" | "gate";
 export type FlightAnomaly = "rift" | "nebula" | "asteroid" | "supernova";
 
 export type FlightLeg = Point & {
@@ -38,7 +42,19 @@ export type FlightLeg = Point & {
    * through translucent, like a chameleon (RULES.md 64.5).
    */
   cloak?: boolean;
+  /** `swallow` only: the unit never turns, so it sinks straight in instead of circling. */
+  upright?: boolean;
 };
+
+/** Units that travel through gates and never turn on the board: war suns (map unit id). */
+export function travelsByGate(unitId: string): boolean {
+  return unitId === "ws";
+}
+
+/** The whole move of a war sun, whatever the route: one gate here, one at `arrival`. */
+export function gateLegs(arrival: Point): FlightLeg[] {
+  return [{ x: arrival.x, y: arrival.y, kind: "gate" }];
+}
 
 export type FlightEffectKind =
   | "wormholeIn"
@@ -54,7 +70,9 @@ export type FlightEffectKind =
   | "gravityDrive"
   | "cannonFlash"
   | "cannonImpact"
-  | "blackHole";
+  | "blackHole"
+  | "gateIn"
+  | "gateOut";
 
 /** A board effect along the path, timed relative to the flight start. */
 export type FlightEffect = Point & {
@@ -75,12 +93,35 @@ export const JUMP_MS = 1800;
 export const IGNITION_MS = 380;
 export const SETTLE_MS = 300;
 /**
+ * War sun gate, ms from the start of the move: the entry gate opens (the war sun at rest), it
+ * sinks in, a beat of nothing, the exit gate opens, it emerges and settles. Fixed length, however
+ * many systems the move crosses. `EFFECT_DURATION_MS.gateIn / gateOut` run on the same clock:
+ * the entry gate closes while nothing is on the board, the exit gate as the war sun settles.
+ */
+export const GATE_MS = 3000;
+export const GATE_SINK_AT = 450;
+export const GATE_GONE_AT = 1200;
+export const GATE_EXIT_OPENS_AT = 1350;
+export const GATE_EMERGE_AT = 1750;
+const GATE_OUT_AT = 2600;
+const GATE_STEPS = 12;
+/** How bright the war sun flares at the threshold (like `emerge*` in the battle window). */
+const GATE_LIGHT = 1.2;
+/**
  * Longest stretch of a flight spent coming about (start) or swinging to park (end): short,
  * so a ship holds its course for most of the flight instead of weaving (user decision
- * 2026-11-28: "too wiggly - ships should move like ships").
+ * 2026-11-28: "too wiggly - ships should move like ships"). On short hops the turn still takes
+ * `TURN_MIN_MS`, so the nose comes round instead of snapping.
  */
 const TURN_WINDOW_MS = 800;
 const TURN_WINDOW_SHARE = 0.22;
+const TURN_MIN_MS = 520;
+const TURN_MAX_SHARE = 0.4;
+/**
+ * From a wormhole to a berth this close (px) the ship emerges in its parked heading and glides
+ * into place, instead of turning onto a tiny course and straight back.
+ */
+const BERTH_HOP_PX = 150;
 /** The nose steers toward the path this far ahead (px), so turns lead into corners. */
 const LOOK_AHEAD_PX = 120;
 /**
@@ -136,6 +177,8 @@ export const EFFECT_DURATION_MS: Record<FlightEffectKind, number> = {
   cannonFlash: 420,
   cannonImpact: 800,
   blackHole: 3300,
+  gateIn: 1550,
+  gateOut: 1600,
 };
 /** The effect starts a beat before the ship reaches the system. */
 const ANOMALY_EFFECT: Record<FlightAnomaly, { kind: FlightEffectKind; leadMs: number }> = {
@@ -185,15 +228,18 @@ type Jump = {
   /** The tear is a burning breach (RULES.md 62.28). */
   breach?: boolean;
 };
-type Swallow = { kind: "swallow"; center: Point; durationMs: number };
-export type FlightSegment = Chain | Jump | Swallow;
+type Swallow = { kind: "swallow"; center: Point; durationMs: number; upright?: boolean };
+type Gate = { kind: "gate"; from: Point; to: Point; durationMs: number };
+export type FlightSegment = Chain | Jump | Swallow | Gate;
 
 /**
- * Swallowed by a gravity rift: caught at the rift, the ship is dragged into an ever tighter,
- * ever faster spiral, stretched thin (spaghettified) and shrunk to nothing at its center.
+ * Swallowed by a gravity rift: caught at the rift, the ship is dragged round it in one
+ * tightening half circle, stretched thin (spaghettified) and shrunk to nothing at its center.
+ * Its nose never turns by more than half a circle (no extra spins).
  */
 export const SWALLOW_MS = 2400;
-const SWALLOW_TURNS = 1.6;
+const SWALLOW_TURNS = 0.5;
+const SWALLOW_MAX_TURN_DEG = 180;
 const SWALLOW_STEPS = 32;
 
 function legSpeed(
@@ -219,7 +265,15 @@ export function flightSegments(start: Point, legs: FlightLeg[]): FlightSegment[]
     const cloak = leg.cloak === true;
     if (leg.kind === "swallow") {
       chain = undefined;
-      segments.push({ kind: "swallow", center: to, durationMs: SWALLOW_MS });
+      segments.push({
+        kind: "swallow",
+        center: to,
+        durationMs: SWALLOW_MS,
+        ...(leg.upright ? { upright: true } : {}),
+      });
+    } else if (leg.kind === "gate") {
+      chain = undefined;
+      segments.push({ kind: "gate", from: cursor, to, durationMs: GATE_MS });
     } else if (leg.kind !== "lane") {
       chain = undefined;
       const breach = leg.kind === "breach";
@@ -261,11 +315,27 @@ export function flightSegments(start: Point, legs: FlightLeg[]): FlightSegment[]
   return segments;
 }
 
+/** Lift-off before the first segment; a gate opens at once, with no engines to spool up. */
+function leadMs(segments: FlightSegment[]): number {
+  return segments[0]?.kind === "gate" ? 0 : IGNITION_MS;
+}
+
+/** A war sun's move: its frames carry no rotation at all. */
+function isUpright(segments: FlightSegment[]): boolean {
+  return segments.some((s) => s.kind === "gate" || (s.kind === "swallow" && s.upright === true));
+}
+
+/** Setting down after the last segment; a gate already ends with the war sun at rest. */
+function tailMs(segments: FlightSegment[]): number {
+  return segments.at(-1)?.kind === "gate" ? 0 : SETTLE_MS;
+}
+
 export function flightPathDuration(start: Point, legs: FlightLeg[]): number {
+  const segments = flightSegments(start, legs);
   return (
-    IGNITION_MS +
-    flightSegments(start, legs).reduce((total, s) => total + s.durationMs, 0) +
-    SETTLE_MS
+    leadMs(segments) +
+    segments.reduce((total, s) => total + s.durationMs, 0) +
+    tailMs(segments)
   );
 }
 
@@ -394,6 +464,11 @@ type Frame = {
   shield?: number;
   /** How translucent (0..1) while slipping through a system with rival ships. */
   cloak?: number;
+  /** Width relative to the height (1 = normal): a war sun narrows into the tall gate. */
+  narrow?: number;
+  /** Extra brightness (0 = normal) and opacity (1 = solid) at the threshold of a gate. */
+  light?: number;
+  opacity?: number;
 };
 
 const NO_GLOW = "drop-shadow(0px 0px 0px rgba(0, 0, 0, 0))";
@@ -466,6 +541,8 @@ type ChainTurns = {
   from?: number;
   /** Heading it swings to while braking at the chain's end (the parked heading). */
   to?: number;
+  /** Heading held from start to end: a short glide from a wormhole to the berth. */
+  hold?: number;
 };
 
 function chainFrames(
@@ -478,7 +555,19 @@ function chainFrames(
   const dense = denseChain(chain);
   const total = dense[dense.length - 1].cost;
   const count = Math.min(60, Math.max(12, Math.round(chain.durationMs / KEYFRAME_EVERY_MS)));
-  const window = Math.min(TURN_WINDOW_SHARE, TURN_WINDOW_MS / Math.max(1, chain.durationMs));
+  const span = Math.max(1, chain.durationMs);
+  const window = Math.min(
+    TURN_MAX_SHARE,
+    Math.max(TURN_MIN_MS / span, Math.min(TURN_WINDOW_SHARE, TURN_WINDOW_MS / span)),
+  );
+  // Each turn is fixed once, the shorter way round. Picking the way anew on every frame could
+  // flip it when the course bends past half a circle, which read as a spin.
+  let comeAbout: number | undefined;
+  if (turns.from !== undefined) {
+    const launched = sampleAtCost(dense, easeInOut(window) * total);
+    comeAbout = unwrapAngle(turns.from, headingAt(dense, launched.index, launched.point));
+  }
+  let parking: { from: number; to: number } | undefined;
   const hazards = chainHazards(chain, dense);
   const cloaks = chainCloaks(chain, dense);
   const length = dense[dense.length - 1].dist;
@@ -489,17 +578,22 @@ function chainFrames(
     const sampled = sampleAtCost(dense, easeInOut(u) * total);
     const { index } = sampled;
     let point = sampled.point;
-    const course = unwrapAngle(previousHeading, headingAt(dense, index, point));
-    previousHeading = course;
     // Comes about while gaining speed, swings to its parked heading while braking.
-    let heading = course;
-    if (turns.from !== undefined) {
-      const from = unwrapAngle(course, turns.from);
-      heading = from + (course - from) * smoothstep(clamp01(u / window));
+    let heading: number;
+    if (turns.hold !== undefined) {
+      heading = turns.hold;
+    } else if (turns.from !== undefined && comeAbout !== undefined && u < window) {
+      heading = turns.from + (comeAbout - turns.from) * smoothstep(u / window);
+      previousHeading = comeAbout;
+    } else {
+      heading = unwrapAngle(previousHeading, headingAt(dense, index, point));
+      previousHeading = heading;
     }
-    if (turns.to !== undefined) {
-      const to = unwrapAngle(heading, turns.to);
-      heading += (to - heading) * smoothstep(clamp01((u - (1 - window)) / window));
+    if (turns.to !== undefined && u >= 1 - window) {
+      parking ??= { from: heading, to: unwrapAngle(heading, turns.to) };
+      heading =
+        parking.from +
+        (parking.to - parking.from) * smoothstep(clamp01((u - (1 - window)) / window));
     }
     const leg = dense[index].leg;
     let glow: FlightAnomaly | undefined =
@@ -619,7 +713,61 @@ function portalFrames(jump: Jump, startMs: number, rotation: number, exit: numbe
   ];
 }
 
-/** The spiral into the black hole, from where the ship was caught (`from`). */
+/**
+ * A war sun through its gate, always upright: it narrows and dwindles into the entry gate,
+ * flaring at the threshold, and comes out of the exit gate the same way in reverse.
+ */
+function gateFrames(gate: Gate, startMs: number): Frame[] {
+  /** `inside` 0 = on the board, 1 = gone. */
+  const at = (ms: number, point: Point, inside: number): Frame => ({
+    timeMs: startMs + ms,
+    point,
+    rotation: 0,
+    scale: 1 - 0.82 * inside,
+    lift: 0,
+    narrow: 1 - 0.75 * inside,
+    light: GATE_LIGHT * smoothstep(inside),
+    opacity: 1 - smoothstep(clamp01((inside - 0.65) / 0.35)),
+  });
+  const steps = Array.from({ length: GATE_STEPS }, (_, i) => (i + 1) / GATE_STEPS);
+  return [
+    at(0, gate.from, 0),
+    at(GATE_SINK_AT, gate.from, 0),
+    ...steps.map((t) =>
+      at(GATE_SINK_AT + t * (GATE_GONE_AT - GATE_SINK_AT), gate.from, t * t),
+    ),
+    at(GATE_EMERGE_AT, gate.to, 1),
+    ...steps.map((t) =>
+      at(GATE_EMERGE_AT + t * (GATE_OUT_AT - GATE_EMERGE_AT), gate.to, (1 - t) ** 2),
+    ),
+    at(gate.durationMs, gate.to, 0),
+  ];
+}
+
+/** A war sun lost in a rift: dragged straight into the black hole, upright, dwindling away. */
+function sinkFrames(swallow: Swallow, startMs: number, caught: Frame): Frame[] {
+  const { center } = swallow;
+  const frames: Frame[] = [{ ...caught, timeMs: startMs }];
+  for (let step = 1; step <= SWALLOW_STEPS; step += 1) {
+    const t = step / SWALLOW_STEPS;
+    const pull = t * t;
+    frames.push({
+      timeMs: startMs + t * swallow.durationMs,
+      point: {
+        x: caught.point.x + (center.x - caught.point.x) * pull,
+        y: caught.point.y + (center.y - caught.point.y) * pull,
+      },
+      rotation: 0,
+      scale: 1 - smoothstep(clamp01((t - 0.2) / 0.8)),
+      lift: caught.lift * (1 - t),
+      glow: "rift",
+      narrow: 1 - 0.45 * pull,
+    });
+  }
+  return frames;
+}
+
+/** The half circle into the black hole, from where the ship was caught (`from`). */
 function swallowFrames(
   swallow: Swallow,
   startMs: number,
@@ -647,8 +795,12 @@ function swallowFrames(
     const previous = frames[frames.length - 1].point;
     if (turn && Math.hypot(point.x - previous.x, point.y - previous.y) > 0.5) {
       const motion = unwrapAngle(heading, angleOf(previous, point));
-      // The nose is wrenched round onto the spiral over its first part.
+      // The nose is wrenched round onto the curve over its first part, half a circle at most.
       heading += (motion - heading) * smoothstep(clamp01(t / 0.3));
+      heading = Math.min(
+        rotation + SWALLOW_MAX_TURN_DEG,
+        Math.max(rotation - SWALLOW_MAX_TURN_DEG, heading),
+      );
     }
     frames.push({
       timeMs: startMs + t * swallow.durationMs,
@@ -666,6 +818,15 @@ function swallowFrames(
 /** Heading a chain starts on (rotation units). */
 function chainStartHeading(segment: FlightSegment | undefined): number | undefined {
   return segment?.kind === "chain" ? headingAt(denseChain(segment), 0) : undefined;
+}
+
+/** The last stretch from a wormhole to a berth close by: too short to turn onto a course. */
+function isBerthHop(segments: FlightSegment[], index: number): boolean {
+  const segment = segments[index];
+  if (index === 0 || index !== segments.length - 1 || segment.kind !== "chain") return false;
+  if (segments[index - 1].kind !== "jump" || segment.points.length !== 2) return false;
+  const [from, to] = segment.points;
+  return Math.hypot(to.x - from.x, to.y - from.y) < BERTH_HOP_PX;
 }
 
 /**
@@ -690,44 +851,72 @@ export function buildPathKeyframes(options: PathKeyframeOptions): {
   const startRotation = turn ? options.startRotationDeg : 0;
   const park = turn ? options.parkRotationDeg : 0;
   const lastSegment = segments.at(-1);
-  const frames: Frame[] = [
-    { timeMs: 0, point: options.start, rotation: startRotation, scale: 1, lift: 0 },
-    { timeMs: IGNITION_MS, point: options.start, rotation: startRotation, scale: 1, lift: 1 },
-  ];
-  let clock = IGNITION_MS;
+  const upright = isUpright(segments);
+  const lead = leadMs(segments);
+  const atRest: Frame = {
+    timeMs: 0,
+    point: options.start,
+    rotation: startRotation,
+    scale: 1,
+    lift: 0,
+  };
+  const frames: Frame[] = lead > 0 ? [atRest, { ...atRest, timeMs: lead, lift: 1 }] : [atRest];
+  let clock = lead;
   let rotation = startRotation;
+  const framesOf = (segment: FlightSegment, index: number): Frame[] => {
+    const last = frames[frames.length - 1];
+    switch (segment.kind) {
+      case "gate":
+        return gateFrames(segment, clock);
+      case "swallow":
+        return segment.upright
+          ? sinkFrames(segment, clock, last)
+          : swallowFrames(segment, clock, rotation, last.point, turn);
+      case "chain":
+        return chainFrames(
+          segment,
+          clock,
+          options,
+          rotation,
+          isBerthHop(segments, index)
+            ? { hold: rotation }
+            : {
+                // Comes about while launching; after a wormhole it already faces its course.
+                from: index === 0 ? rotation : undefined,
+                to: segment === lastSegment ? park : undefined,
+              },
+        );
+      case "jump": {
+        const next = index + 1;
+        const exit =
+          next < segments.length && isBerthHop(segments, next)
+            ? park
+            : (chainStartHeading(segments[next]) ?? rotation);
+        return jumpFrames(segment, clock, rotation, turn ? exit : 0);
+      }
+    }
+  };
   segments.forEach((segment, index) => {
-    const produced =
-      segment.kind === "chain"
-        ? chainFrames(segment, clock, options, rotation, {
-            // Comes about while launching; after a wormhole it already faces its course.
-            from: index === 0 ? rotation : undefined,
-            to: segment === lastSegment ? park : undefined,
-          })
-        : segment.kind === "swallow"
-          ? swallowFrames(segment, clock, rotation, frames[frames.length - 1].point, turn)
-          : jumpFrames(
-              segment,
-              clock,
-              rotation,
-              turn ? (chainStartHeading(segments[index + 1]) ?? rotation) : 0,
-            );
+    const produced = framesOf(segment, index);
     // Each segment starts where the previous one ended: drop the duplicated joint frame.
     frames.push(...produced.slice(1));
     clock += segment.durationMs;
     rotation = produced[produced.length - 1]?.rotation ?? rotation;
   });
   const last = frames[frames.length - 1];
-  clock += SETTLE_MS;
-  // Swallowed: nothing is left to set down.
-  const gone = lastSegment?.kind === "swallow";
-  frames.push({
-    timeMs: clock,
-    point: last.point,
-    rotation: gone ? last.rotation : turn ? unwrapAngle(rotation, park) : 0,
-    scale: gone ? 0 : 1,
-    lift: 0,
-  });
+  const tail = tailMs(segments);
+  if (tail > 0) {
+    clock += tail;
+    // Swallowed: nothing is left to set down.
+    const gone = lastSegment?.kind === "swallow";
+    frames.push({
+      timeMs: clock,
+      point: last.point,
+      rotation: gone ? last.rotation : turn ? unwrapAngle(rotation, park) : 0,
+      scale: gone ? 0 : 1,
+      lift: 0,
+    });
+  }
   const durationMs = Math.max(1, clock);
   const offsetOf = (frame: Frame) => Math.min(1, frame.timeMs / durationMs);
   const keyframes = frames.map((frame): Keyframe => {
@@ -739,11 +928,14 @@ export function buildPathKeyframes(options: PathKeyframeOptions): {
     // Slipping through rival ships: see-through, washed out and a little bright, like a
     // chameleon taking the colour of the space around it.
     const cloak = frame.cloak ?? 0;
+    const place = `translate(-50%, -50%) translate(${frame.point.x}px, ${frame.point.y}px)`;
     return {
       offset: offsetOf(frame),
-      opacity: Number((1 - CLOAK_FADE * cloak).toFixed(3)),
-      filter: `${shadow(frame.lift)} ${frame.glow ? GLOW[frame.glow] : NO_GLOW} saturate(${(1 - 0.7 * cloak).toFixed(3)}) brightness(${(1 + 0.3 * cloak).toFixed(3)})`,
-      transform: `translate(-50%, -50%) translate(${frame.point.x}px, ${frame.point.y}px) rotate(${frame.rotation}deg) scale(${scale}) rotate(45deg) scale(${stretch}, ${squeeze}) rotate(-45deg)`,
+      opacity: Number(((frame.opacity ?? 1) * (1 - CLOAK_FADE * cloak)).toFixed(3)),
+      filter: `${shadow(frame.lift)} ${frame.glow ? GLOW[frame.glow] : NO_GLOW} saturate(${(1 - 0.7 * cloak).toFixed(3)}) brightness(${(1 + 0.3 * cloak + (frame.light ?? 0)).toFixed(3)})`,
+      transform: upright
+        ? `${place} scale(${(scale * (frame.narrow ?? 1)).toFixed(4)}, ${scale.toFixed(4)})`
+        : `${place} rotate(${frame.rotation}deg) scale(${scale}) rotate(45deg) scale(${stretch}, ${squeeze}) rotate(-45deg)`,
     };
   });
   const thrust = thrustLevels(frames).map(
@@ -820,11 +1012,16 @@ export function flightEffects(
   const effects: FlightEffect[] = [];
   const push = (kind: FlightEffectKind, point: Point, atMs: number) =>
     effects.push({ kind, x: point.x, y: point.y, atMs: Math.round(atMs), durationMs: EFFECT_DURATION_MS[kind] });
-  // Gravity Drive: space buckles around the ship as it lifts off.
-  if (gravityDrive) push("gravityDrive", start, 0);
-  let clock = IGNITION_MS;
-  for (const segment of flightSegments(start, legs)) {
-    if (segment.kind === "swallow") {
+  const segments = flightSegments(start, legs);
+  // Gravity Drive: space buckles around the ship as it lifts off. A war sun does not lift off:
+  // its gate is the whole show.
+  if (gravityDrive && !isUpright(segments)) push("gravityDrive", start, 0);
+  let clock = leadMs(segments);
+  for (const segment of segments) {
+    if (segment.kind === "gate") {
+      push("gateIn", segment.from, clock);
+      push("gateOut", segment.to, clock + GATE_EXIT_OPENS_AT);
+    } else if (segment.kind === "swallow") {
       // The rift opens into a black hole just before the ship is caught.
       push("blackHole", segment.center, clock - 400);
     } else if (segment.kind === "jump" && segment.portal) {
@@ -876,33 +1073,25 @@ export function cargoRideDuration({ packMs, rideMs, unpackMs }: CargoRideTimes):
 
 const CARGO_STEPS = 16;
 
-function headingTo(from: Point, to: Point): number {
-  if (Math.hypot(to.x - from.x, to.y - from.y) < 1) return 0;
-  return (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI - NATIVE_NORTHWEST_ANGLE;
-}
-
 const easeOutCubic = (u: number) => 1 - (1 - u) ** 3;
 
 /**
  * Pack -> ride -> unpack with the same physics as the ships, relative to the cargo's own
- * start (0,0). Boarding: (fighters turn toward the carrier,) accelerate, brake into the
- * hangar and only then shrink and vanish. Riding: hidden while the carrier flies. Unpacking:
- * emerge from the carrier's landing point `land`, launch out, brake at `arrival`, (fighters
- * turn back to the parked heading). `rotate` = fighters; ground forces stay upright.
- * `lost` = went down with its carrier in a gravity rift: boards and never comes out.
+ * start (0,0). Boarding: accelerate, brake into the hangar and only then shrink and vanish.
+ * Riding: hidden while the carrier flies. Unpacking: emerge from the carrier's landing point
+ * `land`, slide out, brake at `arrival`. Nothing turns, fighters included (user decision
+ * 2026-12-04). `lost` = went down with its carrier in a gravity rift: boards and never comes out.
  */
 export function buildCargoKeyframes({
   board,
   land,
   arrival,
-  rotate = false,
   lost = false,
   ...times
 }: CargoRideTimes & {
   board: Point;
   land: Point;
   arrival: Point;
-  rotate?: boolean;
   lost?: boolean;
 }): {
   keyframes: Keyframe[];
@@ -910,11 +1099,11 @@ export function buildCargoKeyframes({
 } {
   const durationMs = Math.max(1, cargoRideDuration(times));
   const keyframes: Keyframe[] = [];
-  const push = (ms: number, point: Point, rotation: number, scale: number, opacity: number) =>
+  const push = (ms: number, point: Point, scale: number, opacity: number) =>
     keyframes.push({
       offset: Math.min(1, ms / durationMs),
       opacity,
-      transform: `translate(-50%, -50%) translate(${point.x}px, ${point.y}px) rotate(${rotation}deg) scale(${scale})`,
+      transform: `translate(-50%, -50%) translate(${point.x}px, ${point.y}px) scale(${scale})`,
     });
   const lerp = (a: Point, b: Point, f: number): Point => ({
     x: a.x + (b.x - a.x) * f,
@@ -922,47 +1111,36 @@ export function buildCargoKeyframes({
   });
   const origin = { x: 0, y: 0 };
 
-  // Boarding: (turn,) glide toward the carrier shrinking as they near it, then slip under
-  // its hull dwindling to a speck as they fade. Drawn below the ship, they go inside it.
-  const packHeading = rotate ? unwrapAngle(0, headingTo(origin, board)) : 0;
+  // Boarding: glide toward the carrier shrinking as they near it, then slip under its hull
+  // dwindling to a speck as they fade. Drawn below the ship, they go inside it.
   for (let i = 0; i <= CARGO_STEPS; i += 1) {
     const u = i / CARGO_STEPS;
-    // Fighters bank toward the carrier as they get under way, not in place.
-    const turn = smoothstep(clamp01(u / 0.45));
     const travel = easeInOut(clamp01((u - 0.05) / 0.85));
     const dock = smoothstep(clamp01((u - 0.6) / 0.4));
     push(
       u * times.packMs,
       lerp(origin, board, travel),
-      packHeading * turn,
       1 - (1 - APPROACH_SCALE) * travel - (APPROACH_SCALE - PACKED_SCALE) * dock,
       1 - dock,
     );
   }
-  // Riding inside the carrier: hidden, carried to the landing point. Fighters turn to their
-  // launch heading while still inside, so they come out nose-first instead of spinning out
-  // (user decision).
-  const outHeading = rotate ? unwrapAngle(packHeading, headingTo(land, arrival)) : 0;
-  push(times.packMs + times.rideMs, land, outHeading, PACKED_SCALE, 0);
+  // Riding inside the carrier: hidden, carried to the landing point.
+  push(times.packMs + times.rideMs, land, PACKED_SCALE, 0);
   if (lost) {
-    push(durationMs, land, outHeading, PACKED_SCALE, 0);
+    push(durationMs, land, PACKED_SCALE, 0);
     keyframes[keyframes.length - 1].offset = 1;
     return { durationMs, keyframes };
   }
 
-  // Unpacking: launch out of the hull nose-first, growing and fading in, brake, and swing to
-  // the parked heading while braking.
-  const parked = rotate ? unwrapAngle(outHeading, 0) : 0;
+  // Unpacking: slide out of the hull, growing and fading in, and brake.
   const unpackStart = times.packMs + times.rideMs;
   for (let i = 1; i <= CARGO_STEPS; i += 1) {
     const u = i / CARGO_STEPS;
     const emerge = smoothstep(clamp01(u / 0.45));
     const travel = easeOutCubic(clamp01(u / 0.85));
-    const park = smoothstep(clamp01((u - 0.5) / 0.5));
     push(
       unpackStart + u * times.unpackMs,
       lerp(land, arrival, travel),
-      outHeading + (parked - outHeading) * park,
       PACKED_SCALE + (1 - PACKED_SCALE) * emerge,
       emerge,
     );

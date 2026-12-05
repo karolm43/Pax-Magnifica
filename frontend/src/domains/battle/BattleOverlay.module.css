@@ -647,8 +647,8 @@
   display: none;
 }
 
-/* MANOEUVRES (`flightDirector.ts`): the director owns `translate`, `rotate` and `scale` of the
-   flying ships; the CSS drift of hull and formation stands down. */
+/* MANOEUVRES (`flightDirector.ts`): the director owns `translate` and `scale` of the flying ships;
+   the CSS drift of hull and formation stands down. No ship turns, here or in any animation below. */
 .overlay[data-flying] .formation[data-entered] .ship {
   will-change: translate;
   transition: border-color 0.15s ease, background 0.15s ease;
@@ -656,7 +656,6 @@
 
 .overlay[data-flying][data-kind="space"] .formation[data-entered] .ship:not([data-leaving]) .hull {
   animation: none;
-  will-change: rotate, scale;
 }
 
 /* The plume below shows the thrust; breathing nozzles and glowing frames would make the browser
@@ -667,7 +666,7 @@
   animation: none;
 }
 
-/* Drive plume: as bright as the thrust (opacity from the director). */
+/* Drive plume: as long and bright as the thrust (`burnOf` in the director). */
 .wake {
   position: absolute;
   top: calc(50% + var(--ey, 0px) - var(--slot) * 0.07);
@@ -676,15 +675,16 @@
   border-radius: 50%;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.35s ease;
 }
 
 .ship[data-side="left"] .wake {
+  transform-origin: 100% 50%;
   right: calc(50% - var(--ex, 0px) + var(--rear, 20px) * 0.8);
   background: linear-gradient(to left, rgb(255 255 255 / 0.9), rgb(var(--side-rgb) / 0.55) 22%, transparent);
 }
 
 .ship[data-side="right"] .wake {
+  transform-origin: 0 50%;
   left: calc(50% + var(--ex, 0px) + var(--rear, 20px) * 0.8);
   background: linear-gradient(to right, rgb(255 255 255 / 0.9), rgb(var(--side-rgb) / 0.55) 22%, transparent);
 }
@@ -1226,27 +1226,27 @@
      w kurz (bez kładzenia żetonu na boku — wyglądało jak przewrócona flaga). */
   0% { opacity: 1; transform: none; filter: none; }
   5% { transform: translateX(calc(var(--dir) * 6px)); filter: brightness(2.4) sepia(0.6) hue-rotate(-30deg); }
-  12% { transform: translateX(calc(var(--dir) * 9px)) rotate(calc(var(--dir) * 10deg)); filter: brightness(1.2); }
-  26% { transform: translate(calc(var(--dir) * 11px), 7px) rotate(calc(var(--dir) * 18deg)) scale(0.92, 0.62); filter: brightness(0.7); }
-  34% { opacity: 1; transform: translate(calc(var(--dir) * 11px), 9px) rotate(calc(var(--dir) * 16deg)) scale(0.94, 0.56); filter: grayscale(0.5) brightness(0.5); }
-  62% { opacity: 0.55; transform: translate(calc(var(--dir) * 11px), 11px) rotate(calc(var(--dir) * 16deg)) scale(0.94, 0.5); filter: grayscale(0.9) brightness(0.35) blur(0.5px); }
-  100% { opacity: 0; transform: translate(calc(var(--dir) * 11px), 13px) rotate(calc(var(--dir) * 16deg)) scale(0.94, 0.42); filter: grayscale(1) brightness(0.25) blur(1px); }
+  12% { transform: translateX(calc(var(--dir) * 9px)); filter: brightness(1.2); }
+  26% { transform: translate(calc(var(--dir) * 11px), 7px) scale(0.92, 0.62); filter: brightness(0.7); }
+  34% { opacity: 1; transform: translate(calc(var(--dir) * 11px), 9px) scale(0.94, 0.56); filter: grayscale(0.5) brightness(0.5); }
+  62% { opacity: 0.55; transform: translate(calc(var(--dir) * 11px), 11px) scale(0.94, 0.5); filter: grayscale(0.9) brightness(0.35) blur(0.5px); }
+  100% { opacity: 0; transform: translate(calc(var(--dir) * 11px), 13px) scale(0.94, 0.42); filter: grayscale(1) brightness(0.25) blur(1px); }
 }
 
 @keyframes mechDie {
   0% { opacity: 1; transform: none; filter: none; }
   3% { transform: translateX(calc(var(--dir) * 5px)); filter: brightness(2.2); }
   7% { transform: translateX(calc(var(--dir) * -2px)); filter: brightness(1); }
-  12% { transform: translate(2px, 1px) rotate(1deg); filter: drop-shadow(0 0 6px rgba(239, 68, 68, 0.6)); }
-  16% { transform: translate(-2px, 0) rotate(-1deg); }
-  21% { transform: translate(1px, 2px) rotate(calc(var(--dir) * 2deg)); filter: brightness(1.3) drop-shadow(0 0 10px rgba(239, 68, 68, 0.8)); }
+  12% { transform: translate(2px, 1px); filter: drop-shadow(0 0 6px rgba(239, 68, 68, 0.6)); }
+  16% { transform: translate(-2px, 0); }
+  21% { transform: translate(1px, 2px); filter: brightness(1.3) drop-shadow(0 0 10px rgba(239, 68, 68, 0.8)); }
   26% { transform: translate(-1px, 2px); filter: brightness(0.9) drop-shadow(0 0 6px rgba(239, 68, 68, 0.5)); }
-  31% { transform: translate(calc(var(--dir) * 2px), 4px) rotate(calc(var(--dir) * 4deg)) scaleY(0.96); filter: brightness(1.5) drop-shadow(0 0 14px rgba(239, 68, 68, 0.9)); }
-  36% { transform: translate(0, 6px) rotate(calc(var(--dir) * 6deg)) scaleY(0.92); filter: brightness(3) drop-shadow(0 0 22px rgba(251, 146, 60, 1)); }
-  44% { transform: translate(calc(var(--dir) * 6px), 13px) rotate(calc(var(--dir) * 15deg)) scaleY(0.84); filter: grayscale(0.6) brightness(0.35); }
-  48% { transform: translate(calc(var(--dir) * 6px), 11px) rotate(calc(var(--dir) * 13deg)) scaleY(0.86); }
-  85% { opacity: 1; transform: translate(calc(var(--dir) * 6px), 13px) rotate(calc(var(--dir) * 15deg)) scaleY(0.84); filter: grayscale(0.8) brightness(0.3); }
-  100% { opacity: 0; transform: translate(calc(var(--dir) * 6px), 14px) rotate(calc(var(--dir) * 15deg)) scaleY(0.84); filter: grayscale(1) brightness(0.2); }
+  31% { transform: translate(calc(var(--dir) * 2px), 4px) scaleY(0.96); filter: brightness(1.5) drop-shadow(0 0 14px rgba(239, 68, 68, 0.9)); }
+  36% { transform: translate(0, 6px) scaleY(0.92); filter: brightness(3) drop-shadow(0 0 22px rgba(251, 146, 60, 1)); }
+  44% { transform: translate(calc(var(--dir) * 6px), 13px) scaleY(0.84); filter: grayscale(0.6) brightness(0.35); }
+  48% { transform: translate(calc(var(--dir) * 6px), 11px) scaleY(0.86); }
+  85% { opacity: 1; transform: translate(calc(var(--dir) * 6px), 13px) scaleY(0.84); filter: grayscale(0.8) brightness(0.3); }
+  100% { opacity: 0; transform: translate(calc(var(--dir) * 6px), 14px) scaleY(0.84); filter: grayscale(1) brightness(0.2); }
 }
 
 /* Spis jednostek strony. */
@@ -2483,28 +2483,19 @@
   animation: engineSpool 0.9s ease-in-out infinite;
 }
 
-/* ODLOT: okręt ZAWRACA łukiem (kadłub z silnikami obraca się o 180°, kierunek skrętu --turn
-   naprzemiennie w górę/w dół), a potem rozpędza się dziobem naprzód ku własnej krawędzi pola
-   (--dir: lewa -1, prawa 1). Ciężkie okręty z tyłu zawracają pierwsze, linia frontu osłania. */
+/* WITHDRAWAL: the engines flare, the ship pulls back with its nose to the enemy and jumps out as a
+   streak towards its own edge (--dir: left -1, right 1). The heavy ships at the back go first, the
+   front line covers them. */
 .formation .ship[data-leaving],
 .formation[data-entered] .ship[data-leaving] {
-  --leave-delay: calc(var(--rank, 0) * -0.14s + 1s + var(--i, 0) * 0.1s);
+  --leave-delay: calc(var(--rank, 0) * -0.14s + 0.8s + var(--i, 0) * 0.07s);
   pointer-events: none;
-  animation: shipRetreat 4.4s cubic-bezier(0.45, 0, 0.7, 0.3) both;
+  animation: shipRetreat 2.8s linear both;
   animation-delay: var(--leave-delay);
 }
 
 .ship[data-leaving] .hull {
-  animation: hullTurn 4.4s ease-in-out both;
-  animation-delay: var(--leave-delay);
-}
-
-.ship[data-leaving]:nth-child(odd) {
-  --turn: -1;
-}
-
-.ship[data-leaving]:nth-child(even) {
-  --turn: 1;
+  animation: none;
 }
 
 .ship[data-leaving] .engine {
@@ -2522,17 +2513,18 @@
   background: linear-gradient(90deg, transparent, rgb(var(--side-rgb) / 0.9), #fff);
   box-shadow: 0 0 10px rgb(var(--side-rgb) / 0.8);
   opacity: 0;
-  animation: warpStreak 4.4s ease-in both;
+  animation: warpStreak 2.8s linear both;
   animation-delay: var(--leave-delay);
 }
 
+/* The streak trails behind the jump: towards the middle of the field, bright end at the ship. */
 .ship[data-side="left"][data-leaving] .hull::after {
-  right: 50%;
+  left: 50%;
+  transform: scaleX(-1);
 }
 
 .ship[data-side="right"][data-leaving] .hull::after {
-  left: 50%;
-  transform: scaleX(-1);
+  right: 50%;
 }
 
 /* Karta akcji odwrotu (bursztyn = wycofanie, odróżnia się od czerwieni strat). */
@@ -2613,47 +2605,36 @@
   0% {
     opacity: 1;
     transform: none;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1);
   }
-  /* zawracanie łukiem: lekki wychył do przodu i w bok, bez cofania */
-  18% {
-    transform: translate(calc(var(--dir, -1) * -18px), calc(var(--turn, 1) * 14px));
-  }
-  34% {
-    transform: translate(calc(var(--dir, -1) * -10px), calc(var(--turn, 1) * 30px));
-  }
-  /* po zwrocie: rozpęd dziobem naprzód ku własnej krawędzi */
-  86% {
+  /* Pulls back out of the line, engines at full power... */
+  52% {
     opacity: 1;
-    transform: translate(calc(var(--dir, -1) * 55vw), calc(var(--turn, 1) * 36px));
+    transform: translateX(calc(var(--dir, -1) * 46px)) scale(0.97);
+    animation-timing-function: cubic-bezier(0.7, 0, 0.9, 0.5);
   }
+  /* ...and jumps. */
+  88%,
   100% {
     opacity: 0;
-    transform: translate(calc(var(--dir, -1) * 75vw), calc(var(--turn, 1) * 38px));
-  }
-}
-
-/* Obrót kadłuba (właściwość `rotate` — nie koliduje z dryfem na `translate`). */
-/* No start value: the turn begins at the heading the ship has. */
-@keyframes hullTurn {
-  36%,
-  100% {
-    rotate: calc(var(--turn, 1) * 180deg);
+    transform: translateX(calc(var(--dir, -1) * 62vw)) scale(0.9);
   }
 }
 
 @keyframes warpStreak {
   0%,
-  55% {
+  56% {
     opacity: 0;
     width: 0;
   }
-  80% {
-    opacity: 0.9;
-    width: calc(var(--slot) * 2.2);
+  68% {
+    opacity: 0.95;
+    width: calc(var(--slot) * 1.6);
   }
+  86%,
   100% {
-    opacity: 0;
-    width: calc(var(--slot) * 3);
+    opacity: 0.9;
+    width: calc(var(--slot) * 6);
   }
 }
 
@@ -2939,24 +2920,20 @@
   }
 }
 
-/* Dryf okrętu: unosi się, lekko przechyla i koryguje kurs — każdy we własnej fazie. */
+/* A ship in formation floats in place, each in its own phase. */
 @keyframes shipIdle {
   0%,
   100% {
     translate: 0 0;
-    rotate: 0deg;
   }
   25% {
     translate: 2px -4px;
-    rotate: -1.2deg;
   }
   50% {
     translate: 0.5px -1px;
-    rotate: 0.4deg;
   }
   75% {
     translate: -2px 3px;
-    rotate: 1deg;
   }
 }
 
@@ -2964,11 +2941,9 @@
   0%,
   100% {
     translate: 0 0;
-    rotate: 0deg;
   }
   50% {
     translate: 1px -3px;
-    rotate: -0.5deg;
   }
 }
 
@@ -3028,21 +3003,21 @@
     filter: brightness(2.2) drop-shadow(0 0 16px rgba(251, 191, 36, 1));
   }
   24% {
-    transform: translate(-4px, 2px) rotate(-2deg);
+    transform: translate(-4px, 2px);
     filter: brightness(1.2) drop-shadow(0 0 10px rgba(220, 38, 38, 0.9));
   }
   38% {
-    transform: translate(4px, 3px) rotate(3deg);
+    transform: translate(4px, 3px);
     filter: brightness(3) drop-shadow(0 0 26px rgba(251, 191, 36, 1));
   }
   60% {
     opacity: 1;
-    transform: translate(0, 2px) scale(1.04) rotate(8deg);
+    transform: translate(-1px, 2px) scale(1.03);
     filter: brightness(1.6) drop-shadow(0 0 20px rgba(234, 88, 12, 0.9));
   }
   100% {
     opacity: 0;
-    transform: scale(0.5) rotate(28deg);
+    transform: scale(0.8);
     filter: brightness(0.4);
   }
 }
@@ -3497,10 +3472,10 @@
 }
 
 @keyframes mechIdle {
-  0%, 100% { transform: rotate(0) translateY(0); }
-  25% { transform: rotate(-1.2deg) translateY(-1px); }
-  50% { transform: rotate(0) translateY(0.5px); }
-  75% { transform: rotate(1.2deg) translateY(-1px); }
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(-1px, -1px); }
+  50% { transform: translate(0, 0.5px); }
+  75% { transform: translate(1px, -1px); }
 }
 
 @keyframes shellArc {

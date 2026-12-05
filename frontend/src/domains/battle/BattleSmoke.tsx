@@ -77,7 +77,16 @@ function puffSprite(): HTMLCanvasElement | null {
   return canvas;
 }
 
-export function BattleSmoke({ trails, flightMs }: { trails: SmokeTrail[]; flightMs: number }) {
+export function BattleSmoke({
+  trails,
+  flightMs,
+  size,
+}: {
+  trails: SmokeTrail[];
+  flightMs: number;
+  /** Size of the field, measured once by the volley (`volleyField.ts`). */
+  size: { width: number; height: number };
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const canvas = ref.current;
@@ -85,8 +94,10 @@ export function BattleSmoke({ trails, flightMs }: { trails: SmokeTrail[]; flight
     const sprite = puffSprite();
     if (!canvas || !ctx || !sprite || trails.length === 0 || prefersReducedMotion()) return;
     const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.round(canvas.clientWidth * dpr);
-    canvas.height = Math.round(canvas.clientHeight * dpr);
+    // Both sizes first, then both writes: reading `clientHeight` after setting `width` would
+    // force the whole page to lay out a second time (T-0052: ~30 ms in a 25 v 25 roll).
+    canvas.width = Math.round(size.width * dpr);
+    canvas.height = Math.round(size.height * dpr);
     const puffs = trails.flatMap((trail) => puffsOf(trail, flightMs));
     const first = Math.min(...puffs.map((p) => p.t));
     const last = Math.max(...puffs.map((p) => p.t)) + PUFF_MS;
@@ -118,6 +129,6 @@ export function BattleSmoke({ trails, flightMs }: { trails: SmokeTrail[]; flight
       window.clearTimeout(wait);
       cancelAnimationFrame(raf);
     };
-  }, [trails, flightMs]);
+  }, [trails, flightMs, size]);
   return <canvas ref={ref} className={styles.smokeCanvas} />;
 }

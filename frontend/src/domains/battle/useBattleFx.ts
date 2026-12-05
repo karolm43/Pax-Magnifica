@@ -36,8 +36,8 @@ const SIDE_SPREAD_MS = 950;
 const REPLY_MS = 1150;
 
 const SUSTAIN_MS = 1400;
-/** Czas życia odlatujących okrętów (zawrót + odlot ~4,4 s + opóźnienia szeregów). */
-const LEAVING_MS = 6200;
+/** Life of withdrawing ships (`shipRetreat` in the CSS, 2.8 s, plus the delays of the ranks). */
+const LEAVING_MS = 5000;
 
 export type ShipView = {
   ship: ShipEntity;

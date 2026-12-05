@@ -6,6 +6,7 @@ import {
   resolveCompactMovementFaction,
 } from "@/entities/replay/compactMovementState";
 import type { EntityStack } from "@/entities/positioning";
+import { gateLegs, travelsByGate } from "@/entities/replay/flightPath";
 import type {
   AuthoritativeTransitionOptions,
   LiveFleetMove,
@@ -588,8 +589,13 @@ export function planMovements({
     if (!arrival) continue;
 
     const movedCount = stateCount(unit.states);
+    const byGate = travelsByGate(unit.unitId);
     let combatRotation: number | undefined;
-    if (combat) {
+    if (combat && byGate) {
+      // A war sun never turns, not even to face the enemy.
+      arrival = recenterRotatedSplay(arrival, unit.unitId, movedCount, 0);
+      combatRotation = 0;
+    } else if (combat) {
       const parked = parkFacing(
         arrival,
         unit.unitId,
@@ -641,7 +647,9 @@ export function planMovements({
             x: arrival.worldX,
             y: arrival.worldY,
           })
-        : undefined,
+        : byGate
+          ? gateLegs({ x: arrival.worldX, y: arrival.worldY })
+          : undefined,
     };
     movements.push({
       transition,

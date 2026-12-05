@@ -4,6 +4,7 @@ import {
   syntheticDestination,
   VISUAL_HANDOFF_OVERLAP_MS,
 } from "./movementPlanning";
+import { gateLegs, travelsByGate } from "./flightPath";
 import { splitOutgoing, type MovementOutcome } from "./movementOutcomes";
 import type {
   LocatedStack,
@@ -114,6 +115,10 @@ export function planRetreats({
         startRotationDeg: combatRotation,
         holdRotationDeg: combatRotation,
       };
+      // A war sun retreats through a gate, like any other move of it.
+      if (travelsByGate(unitId)) {
+        transition.flightPath = gateLegs({ x: transition.toX, y: transition.toY });
+      }
       transitions.push(transition);
       appendToGroup(transitionsBySource, fromKey, transition);
       if (stagedRotations.has(fromKey)) stagedTransitions.add(transition);
@@ -239,7 +244,7 @@ export function sequenceMovements({
   const continueTo = (
     transition: MapUnitTransition,
     target: { toX: number; toY: number },
-  ): MapUnitTransition["continuation"] => ({
+  ): NonNullable<MapUnitTransition["continuation"]> => ({
     toX: target.toX,
     toY: target.toY,
     delayMs: placementDelay,
@@ -276,7 +281,10 @@ export function sequenceMovements({
         stack: withUnitStates(transition.stack, retreatStates),
         locationKey: fullStackRetreat.locationKey,
         layoutUnitStates: fullStackRetreat.layoutUnitStates,
-        continuation: continueTo(transition, fullStackRetreat),
+        continuation: {
+          ...continueTo(transition, fullStackRetreat),
+          flightPath: fullStackRetreat.flightPath,
+        },
       });
       continue;
     }

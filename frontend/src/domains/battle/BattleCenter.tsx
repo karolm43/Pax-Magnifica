@@ -30,6 +30,7 @@ import type { BattleStatus } from "./battleStatus";
 import { RetreatCard, type RetreatCargoPick } from "./RetreatCard";
 import { getPlanetData } from "@/entities/lookup/planets";
 import { buttonClass } from "@/ds";
+import { tutorialTarget } from "@/domains/tutorial/targets";
 import { useBattleDecisionSlot } from "./battleDecisionSlot";
 import styles from "./BattleOverlay.module.css";
 
@@ -552,7 +553,7 @@ export function BattleCenter({
               {absorbed} / {required}
             </b>
           </div>
-          <div className={styles.assignBtns}>
+          <div className={styles.assignBtns} {...tutorialTarget("battle-assign")}>
             <AutoButton disabled={busy} onClick={onAuto} className={styles.autoBtn} />
             <button
               type="button"

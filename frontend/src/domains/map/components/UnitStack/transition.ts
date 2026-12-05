@@ -3,6 +3,8 @@ import {
   cargoRideDuration,
   flightDuration,
   flightPathDuration,
+  travelsByGate,
+  type FlightLeg,
 } from "@/entities/replay/flightPath";
 import type { useMapFlightAnimation } from "./useMapFlightAnimation";
 import classes from "../UnitStack.module.css";
@@ -74,10 +76,12 @@ export function transitionDelayStyle(
     "--map-transition-delay": `${transition.delayMs ?? 0}ms`,
     "--map-appear-delay": `${transition.appearAtMs ?? 0}ms`,
     "--map-start-rotation": `${transition.startRotationDeg ?? 0}deg`,
+    // Wrecks tumble as they vanish; a war sun never turns.
+    "--map-tumble": travelsByGate(transition.stack.entityId) ? "0deg" : "210deg",
   } as React.CSSProperties;
 }
 
-/** Ships rotate along their trajectory; other entities only translate. */
+/** Ships rotate along their trajectory; war suns, cargo and tokens stay upright. */
 export function flightOptions(
   transition: MapUnitTransition | undefined,
   x: number,
@@ -86,6 +90,9 @@ export function flightOptions(
 ): FlightOptions {
   const rotation = (deg: number | undefined) => (rotate ? deg : undefined);
   const continuation = transition?.continuation;
+  // Waypoints relative to the element's own origin (the flight translates from 0,0).
+  const relative = (legs: FlightLeg[] | undefined) =>
+    legs?.map((leg) => ({ ...leg, x: leg.x - x, y: leg.y - y }));
   return {
     enabled: !!transition && MOVING_KINDS.has(transition.kind),
     deltaX: transition ? transition.toX - x : 0,
@@ -98,8 +105,7 @@ export function flightOptions(
     holdRotationDeg: rotation(transition?.holdRotationDeg),
     parkRotationDeg: rotation(transition?.parkRotationDeg),
     gravityDrive: transition?.gravityDrive,
-    // Waypoints relative to the element's own origin (the flight translates from 0,0).
-    path: transition?.flightPath?.map((leg) => ({ ...leg, x: leg.x - x, y: leg.y - y })),
+    path: relative(transition?.flightPath),
     cargoRide: transition?.cargoRide && {
       ...transition.cargoRide,
       boardX: transition.cargoRide.boardX - x,
@@ -114,6 +120,7 @@ export function flightOptions(
           delayMs: continuation.delayMs,
           startRotationDeg: rotation(continuation.startRotationDeg),
           parkRotationDeg: rotation(continuation.parkRotationDeg),
+          path: relative(continuation.flightPath),
         }
       : undefined,
   };

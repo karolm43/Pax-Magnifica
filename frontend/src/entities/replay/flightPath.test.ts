@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  GATE_EMERGE_AT,
+  GATE_GONE_AT,
+  GATE_MS,
   IGNITION_MS,
   JUMP_MS,
   PORTAL_MS,
@@ -12,6 +15,7 @@ import {
   flightEffects,
   flightPathDuration,
   flightSegments,
+  gateLegs,
   type FlightLeg,
 } from "./flightPath";
 
@@ -347,13 +351,21 @@ describe("swallowed by a gravity rift", () => {
     expect(keyframes.some((k) => /scale\(3\.\d+, /.test(transform(k)))).toBe(true);
   });
 
-  it("orbits the black hole instead of flying straight at it", () => {
+  it("curves round the black hole once, its nose turning by half a circle at most", () => {
     const xs = keyframes.map(
       (k) => Number(/translate\((-?[\d.e-]+)px, /.exec(transform(k).replace("translate(-50%, -50%) ", ""))?.[1]),
     );
-    // Swings to both sides of the center while circling in.
+    // Swings out to one side of the straight line to the center.
     expect(Math.max(...xs)).toBeGreaterThan(305);
-    expect(Math.min(...xs.slice(-20))).toBeLessThan(295);
+    const { keyframes: caught } = buildPathKeyframes({
+      start,
+      legs: legs.slice(1).map((leg) => ({ ...leg, x: 40, y: -30 })),
+      rotateToTrajectory: true,
+      startRotationDeg: 0,
+      parkRotationDeg: 0,
+    });
+    const rotations = caught.map((k) => Number(/rotate\((-?[\d.]+)deg\)/.exec(transform(k))?.[1]));
+    expect(Math.max(...rotations) - Math.min(...rotations)).toBeLessThanOrEqual(180);
   });
 
   it("opens a black hole just before the ship is caught", () => {
@@ -381,19 +393,18 @@ describe("swallowed by a gravity rift", () => {
 
 describe("buildCargoKeyframes", () => {
   const times = { packMs: 800, rideMs: 2000, unpackMs: 1000 };
-  const ride = (rotate: boolean) =>
+  const ride = () =>
     buildCargoKeyframes({
       board: { x: 200, y: 0 },
       land: { x: 300, y: -500 },
       arrival: { x: 330, y: -470 },
-      rotate,
       ...times,
     });
   const at = (keyframes: Keyframe[], offset: number) =>
     keyframes.find((k) => Math.abs((k.offset as number) - offset) < 1e-6)!;
 
   it("boards, rides hidden and unpacks within the planned time", () => {
-    const { keyframes, durationMs } = ride(false);
+    const { keyframes, durationMs } = ride();
     expect(durationMs).toBe(cargoRideDuration(times));
     const offsets = keyframes.map((k) => k.offset as number);
     expect(offsets).toEqual([...offsets].sort((a, b) => a - b));
@@ -407,40 +418,141 @@ describe("buildCargoKeyframes", () => {
   });
 
   it("stays fully visible while travelling and only vanishes when docking", () => {
-    const { keyframes } = ride(false);
+    const { keyframes } = ride();
     const midway = keyframes.filter((k) => (k.offset as number) <= (0.6 * 800) / 3800);
     expect(midway.every((k) => k.opacity === 1)).toBe(true);
   });
 
-  it("turns fighters toward the carrier and back to the parked heading", () => {
-    const rotation = (k: Keyframe) =>
-      Number(/rotate\((-?[\d.]+)deg\)/.exec(String(k.transform))?.[1]);
-    const fighters = ride(true).keyframes;
-    expect(rotation(at(fighters, 400 / 3800))).not.toBe(0);
-    expect(((rotation(fighters.at(-1)!) % 360) + 360) % 360).toBeCloseTo(0, 5);
-    expect(ride(false).keyframes.every((k) => rotation(k) === 0)).toBe(true);
+  it("never turns the cargo: fighters slide in and out (user decision 2026-12-04)", () => {
+    expect(ride().keyframes.every((k) => !String(k.transform).includes("rotate"))).toBe(true);
   });
 });
 
-describe("fighters leaving a carrier", () => {
-  it("emerge already facing out (turned while hidden), never spinning while visible", () => {
-    const { keyframes } = buildCargoKeyframes({
-      board: { x: 200, y: 0 },
-      land: { x: 300, y: -500 },
-      arrival: { x: 300, y: -380 },
-      rotate: true,
-      packMs: 800,
-      rideMs: 2000,
-      unpackMs: 1000,
+describe("war sun gate", () => {
+  const legs = gateLegs({ x: 900, y: -700 });
+  const build = (path: FlightLeg[]) =>
+    buildPathKeyframes({
+      start,
+      legs: path,
+      // Even with headings passed in, nothing turns.
+      rotateToTrajectory: true,
+      startRotationDeg: 40,
+      parkRotationDeg: 90,
+      gravityDrive: true,
     });
-    const rotation = (k: Keyframe) =>
-      Number(/rotate\((-?[\d.]+)deg\)/.exec(String(k.transform))?.[1]);
-    const unpack = keyframes.filter((k) => (k.offset as number) >= 2800 / 3800 - 1e-9);
-    // Hidden ride frame already carries the launch heading (due south: 90deg on screen = 225 from the NW art).
-    expect(((rotation(unpack[0]) % 360) + 360) % 360).toBeCloseTo(225, 0);
-    // While fading in (first visible frames) the heading holds.
-    const emerging = unpack.slice(0, 5).map(rotation);
-    expect(Math.max(...emerging) - Math.min(...emerging)).toBeLessThan(1);
+  const timeOf = (k: Keyframe, durationMs: number) => (k.offset as number) * durationMs;
+
+  it("takes the same time however far it goes, and ends with the last keyframe", () => {
+    const near = flightPathDuration(start, gateLegs({ x: 10, y: 0 }));
+    expect(near).toBe(GATE_MS);
+    expect(flightPathDuration(start, legs)).toBe(GATE_MS);
+    const { keyframes, durationMs } = build(legs);
+    expect(durationMs).toBe(GATE_MS);
+    expect(keyframes[0].offset).toBe(0);
+    expect(keyframes.at(-1)).toMatchObject({ offset: 1, opacity: 1 });
+    expect(String(keyframes.at(-1)!.transform)).toContain(
+      "translate(900px, -700px) scale(1.0000, 1.0000)",
+    );
+    const offsets = keyframes.map((k) => k.offset as number);
+    expect(offsets).toEqual([...offsets].sort((a, b) => a - b));
+  });
+
+  it("is only ever seen at the two gates, and not at all in between", () => {
+    const { keyframes, durationMs } = build(legs);
+    for (const k of keyframes) {
+      const time = timeOf(k, durationMs);
+      const here = String(k.transform).includes("translate(0px, 0px)");
+      const there = String(k.transform).includes("translate(900px, -700px)");
+      expect(here || there).toBe(true);
+      expect(here).toBe(time <= GATE_GONE_AT + 1);
+      if (time >= GATE_GONE_AT - 1 && time <= GATE_EMERGE_AT + 1) expect(k.opacity).toBe(0);
+    }
+  });
+
+  it("has no flames and no Gravity Drive field: one gate in, one gate out", () => {
+    const { thrust } = build(legs);
+    expect(thrust.every((k) => k.opacity === 0)).toBe(true);
+    const effects = flightEffects(start, legs, { gravityDrive: true });
+    expect(effects.map((e) => e.kind)).toEqual(["gateIn", "gateOut"]);
+    const [entry, exit] = effects;
+    expect(entry).toMatchObject({ x: 0, y: 0, atMs: 0 });
+    expect(exit).toMatchObject({ x: 900, y: -700 });
+    // The entry gate outlives the war sun's dive; the exit one is there before it emerges and
+    // shut when the move ends.
+    expect(entry.durationMs).toBeGreaterThan(GATE_GONE_AT);
+    expect(exit.atMs).toBeLessThan(GATE_EMERGE_AT);
+    expect(exit.atMs + exit.durationMs).toBeLessThanOrEqual(GATE_MS);
+  });
+
+  it("comes out at the rift and is swallowed upright when lost", () => {
+    const lost: FlightLeg[] = [...legs, { x: 930, y: -680, kind: "swallow", upright: true }];
+    const { keyframes, durationMs } = build(lost);
+    expect(durationMs).toBe(flightPathDuration(start, lost));
+    expect(durationMs).toBe(GATE_MS + SWALLOW_MS + SETTLE_MS);
+    expect(String(keyframes.at(-1)!.transform)).toContain("translate(930px, -680px) scale(0.0000");
+    expect(flightEffects(start, lost).map((e) => e.kind)).toEqual([
+      "gateIn",
+      "gateOut",
+      "blackHole",
+    ]);
+  });
+
+  it("never carries a rotation", () => {
+    const sink: FlightLeg = { x: 930, y: -680, kind: "swallow", upright: true };
+    for (const path of [legs, [...legs, sink], [sink]]) {
+      for (const k of build(path).keyframes) expect(String(k.transform)).not.toContain("rotate");
+    }
+  });
+});
+
+describe("turns of the other ships", () => {
+  const rotations = (legs: FlightLeg[], startRotationDeg = 0, parkRotationDeg = 0) =>
+    buildPathKeyframes({
+      start,
+      legs,
+      rotateToTrajectory: true,
+      startRotationDeg,
+      parkRotationDeg,
+    }).keyframes.map((k) => Number(/rotate\((-?[\d.e-]+)deg\)/.exec(String(k.transform))?.[1]));
+  const swing = (values: number[]) => Math.max(...values) - Math.min(...values);
+  const around = Array.from({ length: 24 }, (_, i) => (i * 15 * Math.PI) / 180);
+
+  it("comes about and parks by at most half a circle each, in any direction", () => {
+    for (const angle of around) {
+      const all = rotations([{ x: 350 * Math.cos(angle), y: 350 * Math.sin(angle), kind: "lane" }]);
+      const middle = Math.floor(all.length / 2);
+      expect(swing(all.slice(0, middle + 1))).toBeLessThanOrEqual(180.001);
+      expect(swing(all.slice(middle))).toBeLessThanOrEqual(180.001);
+    }
+  });
+
+  it("only follows the bends of a multi-hop route in between, without flipping over", () => {
+    for (const angle of around) {
+      const at = (distance: number, turn: number) => ({
+        x: distance * Math.cos(angle + turn),
+        y: distance * Math.sin(angle + turn),
+      });
+      const all = rotations([
+        { ...at(300, 0), kind: "lane" },
+        { ...at(520, 0.6), kind: "lane" },
+        { ...at(800, 0.5), kind: "lane" },
+      ]);
+      const steps = all.slice(1).map((r, i) => Math.abs(r - all[i]));
+      expect(Math.max(...steps)).toBeLessThan(35);
+      const cruise = all.slice(Math.ceil(all.length * 0.3), Math.floor(all.length * 0.7));
+      expect(swing(cruise)).toBeLessThan(120);
+    }
+  });
+
+  it("leaves a wormhole in its parked heading when the berth is close by", () => {
+    const all = rotations([
+      { x: 0, y: 200, kind: "lane" },
+      { x: 900, y: 900, kind: "jump" },
+      { x: 960, y: 960, kind: "lane" },
+    ]);
+    const emerged = all.slice(-14);
+    expect(swing(emerged)).toBeCloseTo(0, 5);
+    expect(((emerged[0] % 360) + 360) % 360).toBeCloseTo(0, 5);
   });
 });
 

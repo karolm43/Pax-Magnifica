@@ -139,7 +139,8 @@
   100% {
     opacity: 0;
     transform: translate(-50%, -50%)
-      rotate(calc(var(--map-start-rotation, 0deg) + 210deg)) scale(0.58);
+      rotate(calc(var(--map-start-rotation, 0deg) + var(--map-tumble, 210deg)))
+      scale(0.58);
   }
 }
 

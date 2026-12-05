@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { planFormation, shipSize } from "./formationLayout";
+import { beforeEach, describe, expect, it } from "vitest";
+import { forgetFormationPlans, planFormation, shipSize } from "./formationLayout";
 
 const fleet = (units: Record<string, number>) =>
   Object.entries(units).flatMap(([asyncId, n]) =>
@@ -19,6 +19,10 @@ const FLEETS: [string, Record<string, number>][] = [
 ];
 
 describe("planFormation", () => {
+  // The kept plans are module-wide: every test starts without them, so one test cannot answer
+  // with another one's plan.
+  beforeEach(forgetFormationPlans);
+
   it.each(FLEETS)("%s fit both screen sizes", (_, units) => {
     for (const box of [FULL_HD, LAPTOP]) {
       const plan = planFormation(fleet(units), box, (id) => (id === "fs" ? "flagship" : null));
@@ -67,5 +71,34 @@ describe("planFormation", () => {
     expect(plan.fit).toBe(1);
     expect([...plan.ranks.values()][0]).toMatchObject({ layout: "column", cols: 1 });
     expect(planFormation([], FULL_HD).ranks.size).toBe(0);
+  });
+
+  it("a roll without losses does not plan the formation again", () => {
+    const box = { width: 520, height: 560 };
+    const before = planFormation(fleet({ ca: 20, dd: 5 }), box);
+    // A new state read hands over a new array of new objects with the same ships, in the same order.
+    const again = planFormation(fleet({ ca: 20, dd: 5 }), { ...box });
+    expect(again).toBe(before);
+    expect(again.ranks).toBe(before.ranks);
+    // A loss, another box and another ship type do plan again.
+    const after = planFormation(fleet({ ca: 19, dd: 5 }), box);
+    expect(after).not.toBe(before);
+    expect(planFormation(fleet({ ca: 20, dd: 5 }), { width: 521, height: 560 })).not.toBe(before);
+    expect(planFormation(fleet({ ca: 20, dd: 5 }), box, () => "faction")).not.toBe(before);
+    // and the kept plan still describes the same fleet
+    expect(after.fit).toBeGreaterThan(0);
+    expect(before.ranks.size).toBe(again.ranks.size);
+  });
+
+  it("keeps eight fleets at most, the one used longest ago goes first", () => {
+    const box = { width: 690, height: 690 };
+    const first = planFormation(fleet({ cv: 1 }), box);
+    const second = planFormation(fleet({ cv: 2 }), box);
+    for (let n = 3; n <= 8; n += 1) planFormation(fleet({ cv: n }), box);
+    // Using a plan marks it as the one used now, so the ninth fleet pushes out the next oldest.
+    expect(planFormation(fleet({ cv: 1 }), box)).toBe(first);
+    planFormation(fleet({ cv: 9 }), box);
+    expect(planFormation(fleet({ cv: 1 }), box)).toBe(first);
+    expect(planFormation(fleet({ cv: 2 }), box)).not.toBe(second);
   });
 });

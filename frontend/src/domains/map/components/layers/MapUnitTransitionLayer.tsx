@@ -7,6 +7,7 @@ import { ControlToken } from "@/shared/ui/ControlToken";
 import { useEffect, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import type { FlightEffectKind } from "@/entities/replay/flightPath";
+import { WarSunGates, isGateEffect, type GateEffectKind } from "./WarSunGates";
 
 const TOKEN_KIND_CLASS = {
   activation: classes.commandTokenPlacement,
@@ -43,7 +44,7 @@ const EFFECT_CLASS = {
   cannonFlash: classes.cannonFlash,
   cannonImpact: classes.cannonImpact,
   blackHole: classes.blackHole,
-} satisfies Record<FlightEffectKind, string>;
+} satisfies Record<Exclude<FlightEffectKind, GateEffectKind>, string>;
 
 const LASER_COLOR = {
   attacker: "#67e8f9",
@@ -93,6 +94,9 @@ export function MapUnitTransitionLayer() {
   if (!mapReplay.active || !hasContent) return null;
 
   return (
+    <>
+    {/* Outside the layer: gates open below the units, the layer lies above them. */}
+    <WarSunGates effects={flightEffects.filter(isGateEffect)} replayKey={mapReplay.key} />
     <div className={classes.layer} aria-hidden="true">
       {skip &&
         createPortal(
@@ -106,20 +110,22 @@ export function MapUnitTransitionLayer() {
           </button>,
           document.body,
         )}
-      {flightEffects.map((effect, index) => (
-        <span
-          key={`${mapReplay.key}-effect-${index}`}
-          className={`${classes.flightEffect} ${EFFECT_CLASS[effect.kind]}`}
-          style={
-            {
-              left: effect.x,
-              top: effect.y,
-              "--effect-delay": `${effect.delayMs}ms`,
-              "--effect-duration": `${effect.durationMs}ms`,
-            } as CSSProperties
-          }
-        />
-      ))}
+      {flightEffects.map((effect, index) =>
+        effect.kind === "gateIn" || effect.kind === "gateOut" ? null : (
+          <span
+            key={`${mapReplay.key}-effect-${index}`}
+            className={`${classes.flightEffect} ${EFFECT_CLASS[effect.kind]}`}
+            style={
+              {
+                left: effect.x,
+                top: effect.y,
+                "--effect-delay": `${effect.delayMs}ms`,
+                "--effect-duration": `${effect.durationMs}ms`,
+              } as CSSProperties
+            }
+          />
+        ),
+      )}
       {mapReplay.commandTokens.map((token) => {
         const colorAlias = resolveColorAlias(token.faction);
         return (
@@ -192,5 +198,6 @@ export function MapUnitTransitionLayer() {
         );
       })}
     </div>
+    </>
   );
 }

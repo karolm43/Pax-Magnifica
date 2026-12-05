@@ -27,6 +27,7 @@ import {
 } from "./UnitStack/transition";
 import type { MapUnitTransition, StateCounts } from "@/entities/replay/types";
 import { stateCount, stackHolder, unitStates } from "@/entities/replay/unitState";
+import { travelsByGate } from "@/entities/replay/flightPath";
 import { useUnitDrag } from "./hooks/useUnitDrag";
 import { UnitDragGhost } from "./UnitDragGhost";
 import { useAppStore } from "@/state/appStore";
@@ -153,10 +154,11 @@ export function UnitStack({
   const baseZIndex =
     getUnitZIndex(unitType, 0) +
     (mapTransition && isBadge && !mapTransition.cargoRide ? 200 : 0);
-  // Ships turn along their course; fighters boarding or leaving a carrier turn too.
+  // Ships turn along their course. War suns (gates) and everything riding a carrier stay upright.
   const rotateInFlight =
-    (!isBadge && getGenericUnitDataByAsyncId(unitType)?.isShip === true) ||
-    (unitType === "ff" && !!mapTransition?.cargoRide);
+    !isBadge &&
+    !travelsByGate(unitType) &&
+    getGenericUnitDataByAsyncId(unitType)?.isShip === true;
   const enginesLit = rotateInFlight && isVisibleFlight(mapTransition);
   const flightRef = useMapFlightAnimation(
     flightOptions(mapTransition, x, y, rotateInFlight),

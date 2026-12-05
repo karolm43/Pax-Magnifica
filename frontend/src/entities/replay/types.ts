@@ -35,6 +35,8 @@ export type MapUnitTransition = {
     delayMs: number;
     startRotationDeg?: number;
     parkRotationDeg?: number;
+    /** From `toX`/`toY` of the transition; absent = the single arc (war suns: their gate). */
+    flightPath?: FlightLeg[];
   };
   /**
    * Multi-hop route (live moves): waypoints after the start; the last leg ends at
@@ -63,8 +65,12 @@ export type CargoRide = {
   lost?: boolean;
 };
 
-/** A wormhole swirl or anomaly pulse drawn on the board during a flight. */
-export type MapFlightEffect = Omit<FlightEffect, "atMs"> & { delayMs: number };
+/** A wormhole swirl, war sun gate or anomaly pulse drawn on the board during a flight. */
+export type MapFlightEffect = Omit<FlightEffect, "atMs"> & {
+  delayMs: number;
+  /** Whose flight it belongs to (the Prototype War Sun has its own gate). */
+  faction?: string;
+};
 
 /**
  * A confirmed fleet move announced by the Activity feed (`move_route` fact): ordered route,

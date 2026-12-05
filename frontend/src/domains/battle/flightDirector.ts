@@ -3,43 +3,50 @@ import { useMotionPolicy } from "@/shared/motion/motionPolicy";
 import type { Bolt, Volley } from "./useBattleFx";
 import {
   aboveTable,
+  clamp,
   dirOf,
+  HOME,
+  isFighter,
+  isGround,
+  seeded,
+  smooth,
+  toField,
+  withRoom,
+  withSquads,
+  type Craft,
+  type Field,
+  type Pose,
+  type Side,
+  type Vec,
+} from "./flightMath";
+import {
   driftOf,
   homeTrack,
-  patrolOf,
   planVolley,
   sampleDrift,
   samplePulse,
   sampleTrack,
-  seeded,
-  smooth,
-  toField,
   trackEnd,
   trackStart,
   victoryTrack,
-  withRoom,
-  type Craft,
   type Drift,
-  type Field,
   type Flying,
-  type Patrol,
   type PlannedShot,
-  type Pose,
   type Pulse,
-  type Side,
   type Track,
-  type Vec,
 } from "./manoeuvres";
+import { patrolOf, wardOf, type Patrol } from "./patrols";
 import styles from "./BattleOverlay.module.css";
 
 /**
  * Plays the manoeuvres of both fleets. A flight is known in advance, so the director samples the
- * next second and a half into keyframes of `translate`, `rotate` and `scale` and the browser's
- * compositor flies them: no script, style or React work per frame, 50 ships cost as much as one.
+ * next second and a half into keyframes of `translate` and `scale` and the browser's compositor
+ * flies them: no script, style or React work per frame, 50 ships cost as much as one. The sprites
+ * never turn: thrust is told by the drive plume (`burnOf`) and a few percent of depth (`depthOf`).
  * ONE slow timer lays the next piece of path; an event (volley, choice, loss) replaces the rest.
  * All pieces share the document's clock, the one the plans are made in.
  *
- * The three properties belong to the director; the CSS animations of a ship (entry, explosion,
+ * Both properties belong to the director; the CSS animations of a ship (entry, explosion,
  * retreat) use `transform` and run on top, so a ship explodes where it flies.
  *
  * Without motion (reduced motion, faction animations not "full", fast mode) there is no director:
@@ -58,7 +65,6 @@ const RAMP_MS = 160;
 
 type Unit = {
   el: HTMLElement;
-  hull: HTMLElement | null;
   wake: HTMLElement | null;
   craft: Craft;
   patrol: Patrol;
@@ -73,9 +79,8 @@ type Unit = {
   leaving: number | null;
   /** The place in the formation moved: this offset fades out along a curve. */
   glide: { t: number; x: number; y: number; scale: number } | null;
-  list: number;
-  /** The piece of path in the air: its start and the heading / bank of every sample. */
-  piece: { t: number; heads: number[]; banks: number[] };
+  /** Damaged engines burn weakly. */
+  weak: boolean;
   /** When the next piece is due. */
   due: number;
   flights: Animation[];
@@ -94,10 +99,17 @@ type SideState = {
   busyUntil: number;
 };
 
-const turn = (from: number, to: number) => {
-  const d = (to - from) % (Math.PI * 2);
-  return d > Math.PI ? d - Math.PI * 2 : d < -Math.PI ? d + Math.PI * 2 : d;
-};
+/** A dash forward comes a little closer to the viewer, a fall-back sinks away (`vf` in px/s). */
+export const depthOf = (vf: number) => 1 + clamp(vf / 12_000, -0.05, 0.07);
+
+/** Drive plume: long and bright in a dash, short and dim in a fall-back, a glow in between. */
+export function burnOf(vf: number, vl: number, weak: boolean): { opacity: number; length: number } {
+  const push = clamp(vf / 480, 0, 1);
+  const side = clamp(Math.abs(vl) / 700, 0, 0.3);
+  const back = clamp(-vf / 260, 0, 1);
+  const glow = clamp(0.24 + 0.76 * push + side, 0, 1) * (1 - 0.7 * back);
+  return { opacity: weak ? glow * 0.4 : glow, length: (0.45 + 2.1 * push + side) * (1 - 0.4 * back) };
+}
 
 /** Centre of a unit in the field WITHOUT transforms (offsets, not `getBoundingClientRect`). */
 function layoutCenter(node: HTMLElement, root: HTMLElement): Vec {
@@ -165,8 +177,7 @@ export class FlightDirector {
     u.flights.forEach((f) => f.cancel());
     u.flights = [];
     for (const p of ["translate", "scale"]) u.el.style.removeProperty(p);
-    for (const p of ["rotate", "scale"]) u.hull?.style.removeProperty(p);
-    u.wake?.style.removeProperty("opacity");
+    for (const p of ["opacity", "scale"]) u.wake?.style.removeProperty(p);
   }
 
   private lay(side?: Side) {
@@ -202,32 +213,18 @@ export class FlightDirector {
         room: 0,
       };
     });
-    const squads = new Map<string, Craft[]>();
-    bare.forEach((c, i) => {
-      if (c.asyncId !== "ff") return;
-      const key = `${side}/${nodes[i].dataset.squad ?? 0}`;
-      squads.set(key, [...(squads.get(key) ?? []), c]);
-    });
-    for (const [key, list] of squads) {
-      const mean = (pick: (c: Craft) => number) => list.reduce((s, c) => s + pick(c), 0) / list.length;
-      const home = { x: mean((c) => c.home.x), y: mean((c) => c.home.y) };
-      const reach = Math.max(
-        ...list.map((c) => Math.hypot(c.home.x - home.x, c.home.y - home.y) + c.size / 2),
-      );
-      for (const c of list) c.squad = { key, home, reach };
-    }
+    const squads = withSquads(bare, (_, i) => Number(nodes[i].dataset.squad ?? 0));
     const seen = new Set<string>();
-    withRoom(bare).forEach((craft, i) => {
+    withRoom(squads).forEach((craft, i) => {
       const el = nodes[i];
       seen.add(craft.key);
       const old = this.units.get(craft.key);
       const before = old ? toField(old.craft, this.pose(old, now)) : null;
       const unit: Unit = old ?? {
         el,
-        hull: null,
         wake: null,
         craft,
-        patrol: () => ({ f: 0, l: 0, h: 0 }),
+        patrol: () => HOME,
         since: null,
         track: null,
         recalled: false,
@@ -235,21 +232,20 @@ export class FlightDirector {
         drift: null,
         leaving: null,
         glide: null,
-        list: 0,
-        piece: { t: now, heads: [0], banks: [0] },
+        weak: false,
         due: 0,
         flights: [],
       };
       unit.el = el;
-      unit.hull = el.firstElementChild as HTMLElement | null;
       unit.wake = el.querySelector<HTMLElement>("[data-wake]");
       const moved =
         !old ||
         lower ||
-        Math.abs(old.craft.home.x - craft.home.x) + Math.abs(old.craft.home.y - craft.home.y) > 0.5;
+        Math.abs(old.craft.home.x - craft.home.x) + Math.abs(old.craft.home.y - craft.home.y) > 0.5 ||
+        // The wing or a ship it covers changed: it gets other orders from here on.
+        JSON.stringify(old.craft.squad) !== JSON.stringify(craft.squad);
       const grown = old ? old.craft.size / Math.max(1, craft.size) : 1;
-      const space = craft.asyncId !== "gf" && craft.asyncId !== "mf";
-      if (moved || old?.craft.squad?.reach !== craft.squad?.reach) {
+      if (moved) {
         unit.craft = craft;
         unit.patrol = patrolOf(craft, this.field);
       }
@@ -263,16 +259,12 @@ export class FlightDirector {
           unit.glide = { t: now, x, y, scale: grown };
         }
       }
-      // A damaged ship keeps a list until the end of the battle.
-      unit.list =
-        space && el.hasAttribute("data-damaged")
-          ? (seeded(craft.key, 41) < 0.5 ? -1 : 1) * (0.09 + seeded(craft.key, 42) * 0.08)
-          : 0;
+      unit.weak = el.hasAttribute("data-damaged");
       if (el.hasAttribute("data-dying") && !unit.drift) {
         // Infantry and mechs fall where they stand.
-        unit.drift = space
-          ? driftOf(this.flying(unit), now)
-          : { t: now, from: this.pose(unit, now), vf: 0, vl: 0, spin: 0 };
+        unit.drift = isGround(craft)
+          ? { t: now, from: this.pose(unit, now), vf: 0, vl: 0 }
+          : driftOf(this.flying(unit), now);
       }
       if (el.hasAttribute("data-leaving")) unit.leaving ??= now;
       this.units.set(craft.key, unit);
@@ -379,7 +371,12 @@ export class FlightDirector {
   }
 
   private flying(u: Unit): Flying {
-    return { ...u.craft, at: (t) => this.pose(u, t) };
+    return {
+      ...u.craft,
+      at: (t) => this.pose(u, t),
+      guards: (t) =>
+        u.since === null || u.drift ? null : wardOf(u.craft, this.clockAt(u.craft.side, t)),
+    };
   }
 
   private clockAt(side: Side, t: number) {
@@ -402,24 +399,22 @@ export class FlightDirector {
 
   private planned(u: Unit, t: number): Pose {
     if (u.drift) return sampleDrift(u.drift, t);
-    let base: Pose = { f: 0, l: 0, h: 0 };
+    let base = HOME;
     if (u.track && t >= trackStart(u.track)) {
       if (t < trackEnd(u.track)) base = sampleTrack(u.track, t);
     } else if (u.since !== null) {
-      base = u.patrol(Math.max(0, this.clockAt(u.craft.side, t) - u.since));
+      const clock = this.clockAt(u.craft.side, t);
+      base = u.patrol(Math.max(0, clock - u.since), clock);
     }
     if (u.leaving !== null) {
       const w = 1 - smooth((t - u.leaving) / 900);
-      return { f: base.f * w, l: base.l * w, h: base.h * w };
+      return { f: base.f * w, l: base.l * w };
     }
-    let roll = 0;
     for (const p of u.pulses) {
       const add = samplePulse(p, t);
-      if (!add) continue;
-      base = { f: base.f + add.f, l: base.l + add.l, h: base.h + add.h };
-      roll += add.roll ?? 0;
+      if (add) base = { f: base.f + add.f, l: base.l + add.l };
     }
-    return { ...base, roll };
+    return base;
   }
 
   private glideAt(u: Unit, t: number): { x: number; y: number; scale: number } {
@@ -464,74 +459,45 @@ export class FlightDirector {
     }
     if (!u.track && u.since === null && !state.hold && !this.settling && this.ready[side]) {
       // One after the other, so a fleet never starts like one body.
-      u.since = this.clockAt(side, now) + seeded(u.craft.squad?.key ?? u.craft.key, 61) * 900;
+      const wait = isFighter(u.craft) ? 250 : 900;
+      u.since = this.clockAt(side, now) + seeded(u.craft.squad?.key ?? u.craft.key, 61) * wait;
     }
   }
 
   /** Lays the next piece of path: samples the plan and hands it to the compositor. */
   private fly(u: Unit, now: number) {
     this.decide(u, now);
-    const { side, asyncId } = u.craft;
-    const state = this.sides[side];
-    const dir = dirOf(side);
+    const dir = dirOf(u.craft.side);
     const until = u.track ? Math.max(now + SAMPLE_MS, Math.min(now + PIECE_MS, trackEnd(u.track))) : now + PIECE_MS;
     const n = Math.ceil((until - now) / SAMPLE_MS);
-    const small = asyncId === "ff" || asyncId === "dd" || asyncId === "ca";
-    // Heading and bank follow the course with some inertia, also across two pieces.
-    const k = Math.min(u.piece.heads.length - 1, Math.max(0, (now - u.piece.t) / SAMPLE_MS));
-    const before = (list: number[]) => {
-      const i = Math.floor(k);
-      return list[i] + ((list[i + 1] ?? list[i]) - list[i]) * (k - i);
-    };
-    let heading = before(u.piece.heads);
-    let bank = before(u.piece.banks);
-    const heads: number[] = [];
-    const banks: number[] = [];
+    const flat = isGround(u.craft);
+    const dead = u.drift !== null || u.leaving !== null;
     const move: Keyframe[] = [];
-    const attitude: Keyframe[] = [];
-    const dt = SAMPLE_MS / 1000;
-    let way = 0;
-    let last: Pose | null = null;
+    const burn: Keyframe[] = [];
+    let pose = this.pose(u, now);
     for (let i = 0; i <= n; i += 1) {
       const t = now + i * SAMPLE_MS;
-      const pose = this.pose(u, t);
+      const next = this.pose(u, t + SAMPLE_MS);
       const glide = this.glideAt(u, t);
-      const frozen = !u.track && !u.drift && this.rateAt(state, t) < 0.5;
-      const wish = frozen ? heading : asyncId === "ws" ? pose.h * 0.25 : pose.h + u.list;
-      const step = i === 0 ? 0 : turn(heading, wish) * (1 - Math.exp(-dt * 9));
-      heading += step;
-      const lean = small ? Math.min(0.42, Math.abs(step / dt) * 0.16) : 0;
-      if (i > 0) bank += (lean - bank) * (1 - Math.exp(-dt * 6));
-      heads.push(heading);
-      banks.push(bank);
-      if (last) way += Math.hypot(pose.f - last.f, pose.l - last.l);
-      last = pose;
+      const vf = ((next.f - pose.f) / SAMPLE_MS) * 1000;
+      const vl = ((next.l - pose.l) / SAMPLE_MS) * 1000;
       move.push({
         translate: `${(dir * pose.f + glide.x).toFixed(1)}px ${(pose.l + glide.y).toFixed(1)}px`,
-        scale: glide.scale.toFixed(3),
+        scale: (glide.scale * (flat ? 1 : depthOf(vf))).toFixed(3),
       });
-      attitude.push({
-        rotate: `${((dir * heading * 180) / Math.PI).toFixed(1)}deg`,
-        scale: `1 ${(Math.cos(pose.roll ?? 0) * (1 - bank)).toFixed(2)}`,
-      });
+      if (u.wake) {
+        const { opacity, length } = burnOf(vf, vl, u.weak);
+        burn.push({ opacity: dead ? "0" : opacity.toFixed(2), scale: `${length.toFixed(2)} 1` });
+      }
+      pose = next;
     }
-    u.piece = { t: now, heads, banks };
     u.due = now + (u.track && until < now + PIECE_MS ? n * SAMPLE_MS : PIECE_MS - 2 * TICK_MS);
 
     const old = u.flights;
     u.flights = [];
     this.play(u, u.el, move, now, n * SAMPLE_MS);
-    if (u.hull) {
-      if (u.leaving === null) this.play(u, u.hull, attitude, now, n * SAMPLE_MS);
-      // The turn of a retreat is a CSS animation: it goes on from the heading the ship has now.
-      else if (!u.hull.style.rotate) u.hull.style.rotate = String(attitude[0].rotate);
-    }
+    if (u.wake) this.play(u, u.wake, burn, now, n * SAMPLE_MS);
     old.forEach((f) => f.cancel());
-    if (u.wake) {
-      const speed = way / ((n * SAMPLE_MS) / 1000);
-      const glow = u.drift || u.leaving !== null ? 0 : Math.min(1, speed / 300);
-      u.wake.style.opacity = glow.toFixed(1);
-    }
   }
 
   private play(u: Unit, el: HTMLElement, frames: Keyframe[], now: number, duration: number) {

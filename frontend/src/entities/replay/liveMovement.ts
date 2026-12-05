@@ -10,6 +10,8 @@ import {
   PACK_MS,
   UNPACK_MS,
   flightPathDuration,
+  gateLegs,
+  travelsByGate,
   type FlightAnomaly,
   type FlightLeg,
 } from "@/entities/replay/flightPath";
@@ -209,8 +211,10 @@ export function liveLegs(
   arrival: Point,
 ): FlightLeg[] | undefined {
   if (move.kind === "cannon") return undefined;
-  return move.kind === "landing"
-    ? [{ ...arrival, kind: "lane" }]
+  if (move.kind === "landing") return [{ ...arrival, kind: "lane" }];
+  // The route decides nothing for a war sun: wormholes, the Fracture, anomalies - one gate.
+  return travelsByGate(source.stack.entityId)
+    ? gateLegs(arrival)
     : routeLegs(data, move, source, arrival);
 }
 
@@ -358,7 +362,8 @@ export function routeLegs(
 /**
  * Flight of a ship that failed its gravity rift roll: along the route up to the rift (in
  * formation), then a `swallow` leg into the rift's center. A ship lost leaving the rift it
- * started in spirals in from where it stands. Undefined when the rift is not on this map.
+ * started in is dragged in from where it stands. A war sun comes out of its gate at the rift and
+ * sinks in upright. Undefined when the rift is not on this map.
  */
 export function swallowLegs(
   data: GameData,
@@ -371,12 +376,14 @@ export function swallowLegs(
   const riftIndex = move.route.indexOf(rift);
   const startIndex = move.route.indexOf(source.position);
   if (!center || !sourceCenter || riftIndex < 0) return undefined;
-  const swallow: FlightLeg = { ...center, kind: "swallow" };
+  const byGate = travelsByGate(source.stack.entityId);
+  const swallow: FlightLeg = { ...center, kind: "swallow", ...(byGate ? { upright: true } : {}) };
   if (startIndex < 0 || riftIndex <= startIndex) return [swallow];
   const caught = {
     x: center.x + (source.worldX - sourceCenter.x) * FORMATION_KEEP,
     y: center.y + (source.worldY - sourceCenter.y) * FORMATION_KEEP,
   };
+  if (byGate) return [...gateLegs(caught), swallow];
   const toRift: LiveFleetMove = {
     ...move,
     route: move.route.slice(0, riftIndex + 1),

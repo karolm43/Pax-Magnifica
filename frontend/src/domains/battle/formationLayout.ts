@@ -328,11 +328,53 @@ function fitAt(
  * Lays the fleet out in `box` (the free area of the panel). Long ranks break into up to four
  * columns when that makes the ships larger; the space that is left is shared out between the ships,
  * so a small fleet spreads over the field in a loose, deep formation.
+ *
+ * The plan is kept by everything its geometry depends on: the unit types in rank order, the box and
+ * the name plates of each ship. The battle window renders again on every state read with a new
+ * `views` array, and planning a 25 v 25 fleet costs 10-15 ms (T-0052: a roll without losses changes
+ * neither the types nor the box, so it must not plan the formation again).
  */
 export function planFormation(
   views: Placed[],
   box: { width: number; height: number } | null,
   tagOf: TagOf = () => null,
+): FormationPlan {
+  const key = planKey(views, box, tagOf);
+  const kept = PLANS.get(key);
+  if (kept) {
+    // Recency: the two fleets of the battle stay, an older composition is pushed out.
+    PLANS.delete(key);
+    PLANS.set(key, kept);
+    return kept;
+  }
+  const plan = planAtBox(views, box, tagOf);
+  PLANS.set(key, plan);
+  if (PLANS.size > PLAN_LIMIT) {
+    const oldest = PLANS.keys().next().value;
+    if (oldest !== undefined) PLANS.delete(oldest);
+  }
+  return plan;
+}
+
+/** Plans kept for the last fleets (a battle has two; a new composition gets its own). */
+const PLAN_LIMIT = 8;
+const PLANS = new Map<string, FormationPlan>();
+
+/** Drops the kept plans. Tests only: the store is module-wide, one test must not see another's. */
+export function forgetFormationPlans(): void {
+  PLANS.clear();
+}
+
+function planKey(views: Placed[], box: { width: number; height: number } | null, tagOf: TagOf) {
+  const where = box ? `${box.width}x${box.height}` : "-";
+  const units = views.map(({ ship }) => `${ship.asyncId}:${tagOf(ship.asyncId) ?? ""}`).join(",");
+  return `${where}|${units}`;
+}
+
+function planAtBox(
+  views: Placed[],
+  box: { width: number; height: number } | null,
+  tagOf: TagOf,
 ): FormationPlan {
   const groups = ranks(views);
   if (groups.length === 0 || !box || box.width <= 0 || box.height <= 0) {

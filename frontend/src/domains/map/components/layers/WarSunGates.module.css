@@ -1,0 +1,115 @@
+/* War sun gate on the board: the slit of the battle window (`.portal` in BattleOverlay.module.css),
+   sized to the war sun's sprite (--sun). Planets are at z-index 52-54, control tokens at 55, unit
+   tokens from 110 (zIndexLayers.ts): the gate opens between them. */
+.gate {
+  position: absolute;
+  z-index: 100;
+  width: calc(var(--sun) * 1.15);
+  height: calc(var(--sun) * 2.2);
+  margin: calc(var(--sun) * -1.1) 0 0 calc(var(--sun) * -0.575);
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse closest-side,
+    rgba(3, 4, 12, 0.98) 0%,
+    rgba(20, 22, 48, 0.95) 52%,
+    rgba(129, 140, 248, 0.8) 78%,
+    rgba(199, 210, 254, 0.75) 88%,
+    transparent 100%
+  );
+  box-shadow: 0 0 22px 4px rgba(129, 140, 248, 0.45);
+  will-change: transform, opacity;
+  animation: gateIn var(--gate-duration) ease-in-out var(--gate-delay) both;
+}
+
+.gate[data-gate="gateOut"] {
+  animation-name: gateOut;
+}
+
+/* Prototype War Sun (Embers of Muaat): the star forge - a molten core in a ring of flares. */
+.gate[data-proto] {
+  width: calc(var(--sun) * 2);
+  height: calc(var(--sun) * 2);
+  margin: calc(var(--sun) * -1) 0 0 calc(var(--sun) * -1);
+  background: radial-gradient(
+    circle closest-side,
+    #fff 0%,
+    #fff4c2 18%,
+    #fdba3a 40%,
+    #f0601a 64%,
+    rgba(160, 20, 10, 0.75) 82%,
+    rgba(80, 8, 4, 0.35) 93%,
+    transparent 100%
+  );
+  box-shadow:
+    0 0 30px 8px rgba(249, 115, 22, 0.5),
+    0 0 60px 16px rgba(220, 38, 38, 0.22);
+}
+
+.gate[data-proto]::after {
+  content: "";
+  position: absolute;
+  inset: -14%;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0 8%,
+    rgba(253, 186, 116, 0.85) 12%,
+    transparent 18% 33%,
+    rgba(249, 115, 22, 0.8) 38%,
+    transparent 44% 58%,
+    rgba(254, 215, 170, 0.8) 63%,
+    transparent 69% 83%,
+    rgba(234, 88, 12, 0.85) 88%,
+    transparent 94%
+  );
+  mask: radial-gradient(circle closest-side, transparent 62%, #000 72%, #000 86%, transparent 100%);
+  animation: gateForge 2.6s linear infinite;
+}
+
+/* 1550 ms: open when the war sun starts to sink (GATE_SINK_AT), shut after it is gone. */
+@keyframes gateIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.4, 0.05);
+  }
+  29%,
+  78% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.3, 0.05);
+  }
+}
+
+/* 1600 ms from GATE_EXIT_OPENS_AT: open when the war sun emerges, shut as it settles. */
+@keyframes gateOut {
+  0% {
+    opacity: 0;
+    transform: scale(0.4, 0.05);
+  }
+  25%,
+  70% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.3, 0.05);
+  }
+}
+
+@keyframes gateForge {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gate {
+    display: none;
+  }
+}

@@ -7,7 +7,13 @@ import {
 } from "./historicalMapTransitions";
 import type { LiveCannon, LiveFleetMove, LiveMove } from "./types";
 import { CANNON_DICE_LEAD_MS } from "./cannonVolley";
-import { PACK_MS, flightPathDuration } from "./flightPath";
+import {
+  GATE_MS,
+  PACK_MS,
+  UNPACK_MS,
+  buildPathKeyframes,
+  flightPathDuration,
+} from "./flightPath";
 import { LAUNCH_WAVE_MS } from "./liveMovement";
 import { getPrintedLinkPoints } from "@/entities/geometry/wormholePoints";
 
@@ -375,6 +381,142 @@ describe("buildMapReplayPlan with a live move", () => {
     expect(landing?.flightPath).toHaveLength(1);
     expect(landing).toMatchObject({ toX: 240, toY: 120 });
     expect(moved(plan, "cv")).toBeUndefined();
+  });
+});
+
+describe("war sun moves", () => {
+  const replay = (
+    before: Record<string, EntityStack[]>,
+    after: Record<string, EntityStack[]>,
+    overrides: Partial<LiveFleetMove> = {},
+  ) =>
+    buildMapReplayPlan(line(before), line(after), {
+      liveMove: move(overrides),
+      activeFaction: "sol",
+    });
+  const gates = (plan: ReturnType<typeof buildMapReplayPlan>) =>
+    plan.flightEffects.filter((e) => e.kind === "gateIn" || e.kind === "gateOut");
+  const kinds = (plan: ReturnType<typeof buildMapReplayPlan>) =>
+    plan.flightEffects.map((e) => e.kind);
+  /** Every keyframe of every war sun in the plan, retreats included. */
+  const warSunFrames = (plan: ReturnType<typeof buildMapReplayPlan>) =>
+    plan.transitions
+      .filter((t) => t.stack.entityId === "ws")
+      .flatMap((t) => [
+        ...(t.flightPath
+          ? [{ start: { x: t.stack.x, y: t.stack.y }, legs: t.flightPath }]
+          : []),
+        ...(t.continuation?.flightPath
+          ? [{ start: { x: t.toX, y: t.toY }, legs: t.continuation.flightPath }]
+          : []),
+      ])
+      .flatMap(
+        (flight) =>
+          buildPathKeyframes({
+            ...flight,
+            rotateToTrajectory: false,
+            startRotationDeg: 0,
+            parkRotationDeg: 0,
+          }).keyframes,
+      );
+  const expectUpright = (plan: ReturnType<typeof buildMapReplayPlan>) => {
+    const frames = warSunFrames(plan);
+    expect(frames.length).toBeGreaterThan(0);
+    for (const frame of frames) expect(String(frame.transform)).not.toContain("rotate");
+  };
+  const ws = [unit("ws", 1)];
+
+  it.each<[string, Partial<LiveFleetMove>]>([
+    ["over lanes", {}],
+    ["through a wormhole", { route: ["202", "000"], hops: ["wormhole"] }],
+    ["through the Fracture", { route: ["202", "000"], hops: ["portal"] }],
+    ["through a breach", { route: ["202", "000"], hops: ["breach"] }],
+    ["with Gravity Drive", { boosted: ["ws"] }],
+    ["past anomalies", { anomalies: { "101": ["NEBULA"], "000": ["SUPERNOVA"] } }],
+  ])("opens one gate and one only, %s", (_name, overrides) => {
+    const plan = replay({ "202": ws }, { "000": ws }, overrides);
+    expect(kinds(plan)).toEqual(["gateIn", "gateOut"]);
+    expect(gates(plan).every((gate) => gate.faction === "sol")).toBe(true);
+    expect(plan.durationMs).toBe(GATE_MS);
+    expectUpright(plan);
+  });
+
+  it("shares the gates between several war suns of one move", () => {
+    const pair = [unit("ws", 2)];
+    const plan = replay({ "202": pair }, { "000": pair });
+    expect(kinds(plan)).toEqual(["gateIn", "gateOut"]);
+    expectUpright(plan);
+  });
+
+  it("parts one lost in a rift from the survivor: out at the rift, swallowed upright", () => {
+    const plan = replay({ "202": [unit("ws", 2)] }, { "000": ws }, {
+      anomalies: { "101": ["GRAVITY_RIFT"] },
+      lost: [{ unitId: "ws", count: 1, at: "101" }],
+    });
+    const paths = plan.transitions
+      .filter((t) => t.kind === "moved")
+      .map((t) => t.flightPath!.map((leg) => leg.kind));
+    expect(paths).toEqual(expect.arrayContaining([["gate"], ["gate", "swallow"]]));
+    // They leave together through one gate and come out at the rift and at the target.
+    expect(kinds(plan).filter((kind) => kind === "gateIn")).toHaveLength(1);
+    expect(kinds(plan).filter((kind) => kind === "gateOut")).toHaveLength(2);
+    expect(kinds(plan)).toContain("blackHole");
+    expectUpright(plan);
+  });
+
+  it("sinks where it stands when it is lost leaving a rift", () => {
+    const plan = replay({ "202": ws }, {}, {
+      anomalies: { "202": ["GRAVITY_RIFT"] },
+      lost: [{ unitId: "ws", count: 1, at: "202" }],
+    });
+    expect(kinds(plan)).toEqual(["blackHole"]);
+    expectUpright(plan);
+  });
+
+  it("boards its cargo before the gate opens and unloads it once it has emerged", () => {
+    const fleet = [unit("ws", 1), unit("gf", 2, 200, 180), unit("ff", 3, 110, 190)];
+    const plan = replay({ "202": fleet }, { "000": fleet });
+    const [entry, exit] = gates(plan);
+    expect(entry.delayMs).toBe(PACK_MS);
+    const emerged = PACK_MS + GATE_MS;
+    expect(exit.delayMs + exit.durationMs).toBeLessThanOrEqual(emerged);
+    for (const id of ["gf", "ff"]) {
+      const { cargoRide: ride, delayMs = 0 } = moved(plan, id)!;
+      // Hidden from the moment the gate opens until the war sun is back on the board.
+      expect(delayMs + ride!.packMs).toBe(entry.delayMs);
+      expect(delayMs + ride!.packMs + ride!.rideMs).toBe(emerged);
+    }
+    expect(plan.durationMs).toBe(emerged + UNPACK_MS);
+  });
+
+  it("leaves with its escorts, which fly; the replay lasts until everyone has arrived", () => {
+    const fleet = [unit("dd", 1, 90, 90), unit("dn", 1, 230, 120), unit("ws", 1)];
+    const plan = replay({ "202": fleet }, { "000": fleet });
+    expect(moved(plan, "dd")!.flightPath!.every((leg) => leg.kind === "lane")).toBe(true);
+    expect(moved(plan, "ws")!.delayMs).toBe(2 * LAUNCH_WAVE_MS);
+    const ends = ["dd", "dn", "ws"].map((id) => {
+      const flight = moved(plan, id)!;
+      const from = { x: flight.stack.x, y: flight.stack.y };
+      return (flight.delayMs ?? 0) + flightPathDuration(from, flight.flightPath!);
+    });
+    expect(plan.durationMs).toBe(Math.max(...ends));
+  });
+
+  it("uses a gate in history replays without a route too, and to retreat", () => {
+    const retreat = { faction: "sol", fromTile: "000", fromHolder: "space", toTile: "101", toHolder: "space" };
+    const plan = buildMapReplayPlan(line({ "000": ws }), line({ "101": ws }), {
+      retreats: [{ ...retreat, units: { ws: [1, 0, 0, 0] } } as never],
+      activeFaction: "sol",
+    });
+    expect(kinds(plan)).toEqual(["gateIn", "gateOut"]);
+    expect(plan.durationMs).toBeGreaterThanOrEqual(GATE_MS);
+    expectUpright(plan);
+  });
+
+  it("just stands there again after an undo", () => {
+    const plan = replay({ "202": ws }, { "202": ws });
+    expect(plan.flightEffects).toEqual([]);
+    expect(plan.transitions).toEqual([]);
   });
 });
 
