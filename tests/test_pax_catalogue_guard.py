@@ -439,7 +439,7 @@ def _tech_contexts_serve(registry: StaticDataRegistry, key: str) -> bool:
 
 
 def _gls_serve(registry: StaticDataRegistry, key: str) -> bool:
-    """The real lookup: the Space Cannon panel's GLS exhaust flag."""
+    """The real lookup: the Space Cannon panel offers the OFFICIAL GLS rule."""
     if key != f"technologies:{space_cannon.GLS}":
         return False
     state = GameState(
@@ -449,7 +449,10 @@ def _gls_serve(registry: StaticDataRegistry, key: str) -> bool:
             "p1": PlayerState(player_id="p1", color="red", faction="jolnar", technologies=["gls"]),
         },
     )
-    return space_cannon.gls_exhaust_available(state, registry, "p1")
+    return (
+        space_cannon._gls_official(registry)  # noqa: SLF001 - the official rule, not the PAX one
+        and space_cannon.gls_exhaust_available(state, registry, "p1")
+    )
 
 
 def _objectives_serve(registry: StaticDataRegistry, key: str) -> bool:
@@ -816,13 +819,15 @@ def test_official_declarations_do_not_count_for_a_replaced_key(
     pax: StaticDataRegistry,
 ) -> None:
     """T-0097 review: ``declare_data_driven("explores:dmz")`` / ``declare_player_option`` GLS."""
-    known = ("explores:dmz", "technologies:gls")
+    known = ("explores:dmz",)
     for key in known:
         assert key not in rules_hooks.covered_components(pax), key
+    # T-0110: the PAX Graviton Laser System has its own declaration + Space Cannon path.
+    assert "technologies:gls" in rules_hooks.covered_components(pax)
     official = StaticDataRegistry()
     rules_hooks.bind_registry(official)
     try:
-        for key in known:
+        for key in (*known, "technologies:gls"):
             assert key in rules_hooks.covered_components(official), key
     finally:
         rules_hooks.bind_registry(pax)

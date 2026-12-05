@@ -86,6 +86,9 @@ POINT_PAYMENT_COMMODITIES_AS_TG = "payment.commodities_as_trade_goods"
 POINT_SPACE_CANNON_ROLL_MODIFIER = "space_cannon.roll_modifier"
 # Space Cannon: dodatkowe kości dla JEDNEJ jednostki strzelca przy jednym użyciu (Plasma Scoring).
 POINT_SPACE_CANNON_EXTRA_DICE = "space_cannon.extra_dice"
+# Space Cannon: modifier to every die the hook owner's own units roll (asked of the SHOOTER;
+# ctx: position, zone, base_type, target). Magen Defense Grid (PAX): +1 against units in the system.
+POINT_SPACE_CANNON_SHOOTER_MODIFIER = "space_cannon.shooter_modifier"
 # Bombardment: dodatkowe kości dla JEDNEJ jednostki przy jednym użyciu (Plasma Scoring).
 POINT_BOMBARDMENT_EXTRA_DICE = "bombardment.extra_dice"
 
@@ -345,6 +348,10 @@ POINT_BOMBARDMENT_GROUND_UNITS = "bombardment.ground_units"
 # FORBID -> typy jednostek gracza, których trafienia w walce kosmicznej muszą trafić statki
 # przeciwnika inne niż myśliwce, o ile się da ([0.0.1]: flagowiec i pancerniki).
 POINT_COMBAT_HITS_TO_NON_FIGHTERS = "combat.hits_to_non_fighters"
+# PERMIT -> the hook owner's unit type (ctx: base_type) cannot be destroyed by a "Direct Hit"
+# action card (Magen Defense Grid PAX: war suns). Asked of the unit's owner in
+# ``hooks/reactions_combat._direct_hit_immune``.
+POINT_COMBAT_DIRECT_HIT_IMMUNE = "combat.direct_hit_immune"
 # FORBID jako zbiór "<karta>:<koszt>": wyczerpanie karty i OSOBNA zapłata kosztu zasobami ignoruje
 # WSZYSTKIE prerekwizyty badanej technologii (Inheritance Systems: "is:2").
 POINT_TECHNOLOGY_PAID_IGNORE_ALL = "technology.paid_ignore_all"

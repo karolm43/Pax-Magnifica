@@ -54,6 +54,7 @@ _PENDING_KEYS = ("roller", "target", "hits", "rolls", "gls")
 # Graviton Laser System (RULES.md 57): trafienia strzelca, który go wyczerpał, idą w statki
 # niemyśliwskie, o ile są.
 GLS = "gls"
+PAX_SOURCE = "black_spectrum"
 # Experimental Battlestation: a space dock chosen in the Movement step fires in the Space Cannon
 # Offense step of the same tactical action (C_action_cards/experimental-battlestation/1).
 # ``data`` = the ``SpaceCannonShooter`` fields.
@@ -73,21 +74,35 @@ def _gls_official(registry: StaticDataRegistry | None) -> bool:
     return bool(variants.official_active(reg, f"technologies:{GLS}"))
 
 
+def _gls_pax(registry: StaticDataRegistry | None) -> bool:
+    """Is the PAX Graviton Laser System in play (a PAX registration for ``technologies:gls``)?"""
+    reg = registry if registry is not None else rules_hooks.bound_registry()
+    if reg is None:
+        return False
+    return bool(variants.entry_active(reg, f"technologies:{GLS}", PAX_SOURCE))
+
+
+def _gls_active(registry: StaticDataRegistry | None) -> bool:
+    """Either version of Graviton Laser System is in play (both can exhaust before firing)."""
+    return _gls_official(registry) or _gls_pax(registry)
+
+
 def gls_exhaust_available(
     state: GameState, registry: StaticDataRegistry | None, player_id: str
 ) -> bool:
-    """Can this player exhaust the official Graviton Laser System before firing?
+    """Can this player exhaust a Graviton Laser System before firing?
 
-    False when the content set replaced the technology (no official rule under PAX text, no
-    toggle in the panel - R67 §67.8 point 7), when the player does not have it, or when it is
-    already exhausted. The web-data flag of the Space Cannon step is this function.
+    Official: the assignment rule only. PAX: +1 to every die and the same assignment rule.
+    False when the content set replaced the technology with no PAX registration (no rule under
+    the new text, no toggle in the panel - R67 §67.8 point 7), when the player does not have it,
+    or when it is already exhausted. The web-data flag of the Space Cannon step is this function.
     """
     player = state.players.get(player_id)
     if player is None or GLS not in player.technologies:
         return False
     if GLS in player.exhausted_technologies:
         return False
-    return _gls_official(registry)
+    return _gls_active(registry)
 
 
 @dataclass(frozen=True)
@@ -565,14 +580,18 @@ def roll_cannon(
     target_id: str,
     plasma_unit: str | None = None,
     extra_picks: Mapping[str, str] | None = None,
+    *,
+    gls_bonus: int = 0,
 ) -> tuple[GameState, list[CannonRoll], int]:
     """Rzuca Space Cannon grupy strzelców w ``target_id`` (Offense i Defense) — jeden punkt rzutu.
 
     Hooki (RULES.md 55): ``space_cannon.extra_dice`` (Plasma Scoring: „1 z tych jednostek MOŻE
     rzucić 1 dodatkową kością" - gracz wskazuje grupę kluczem ``plasma_unit``, bez wyboru nie ma
-    dodatkowej kości) oraz ``space_cannon.roll_modifier`` pytany o właściciela CELU (Antimass
-    Deflectors: -1 do wyniku każdej kości). Zwraca (stan, rzuty, suma trafień). Rzut każdej
-    grupy to osobne ``roll_dice`` (kolejność jak w grze bez hooków).
+    dodatkowej kości), ``space_cannon.roll_modifier`` pytany o właściciela CELU (Antimass
+    Deflectors: -1 do wyniku każdej kości) oraz ``space_cannon.shooter_modifier`` pytany o
+    STRZELCA (PAX Magen Defense Grid: +1). ``gls_bonus`` = the PAX Graviton Laser System's +1 to
+    every die of the firing player (0 for the official version). Zwraca (stan, rzuty, suma
+    trafień). Rzut każdej grupy to osobne ``roll_dice`` (kolejność jak w grze bez hooków).
 
     Raises:
         ValueError: ``plasma_unit`` nie wskazuje strzelającej grupy albo brak Plasma Scoring.
@@ -586,7 +605,17 @@ def roll_cannon(
         modifier = rules_hooks.modify(
             rules_hooks.POINT_SPACE_CANNON_ROLL_MODIFIER, state, target_id, 0,
             {"shooter": shooter.player_id, "base_type": shooter.base_type},
-        ) + rules_hooks.roll_vs(state, shooter.player_id, target_id, "space_cannon")
+        ) + rules_hooks.modify(
+            rules_hooks.POINT_SPACE_CANNON_SHOOTER_MODIFIER, state, shooter.player_id, 0,
+            {
+                "position": shooter.position,
+                "zone": shooter.zone,
+                "base_type": shooter.base_type,
+                "target": target_id,
+            },
+        ) + rules_hooks.roll_vs(
+            state, shooter.player_id, target_id, "space_cannon"
+        ) + gls_bonus
         rolled, dice = roll_dice(rolled, shooter.total_dice + extra)
         hits = count_hits([d + modifier for d in dice], shooter.hits_on)
         total_hits += hits
@@ -808,6 +837,7 @@ def fire_offense(
 
     ``exhaust_gls=True`` = gracz ŚWIADOMIE wyczerpuje Graviton Laser System przed strzałem:
     trafienia trzeba wtedy przypisać do statków niemyśliwskich, o ile są (decyzja gracza).
+    Wersja PAX dodaje też +1 do wyniku KAŻDEJ kości tego strzału (rejestracja wariantu).
 
     Rzuca kośćmi dla każdej grupy strzelców. Gdy są trafienia i cel ma statki, okno czeka na
     przypisanie strat (``assign_hits``); inaczej tura od razu przechodzi dalej.
@@ -832,7 +862,7 @@ def fire_offense(
         raise ValueError(f"Illegal Space Cannon target: {target_id}.")
 
     if exhaust_gls:
-        if not _gls_official(registry):
+        if not _gls_active(registry):
             raise ValueError(
                 "Graviton Laser System is replaced in this content set; "
                 "its official rule does not apply."
@@ -840,8 +870,9 @@ def fire_offense(
         owner = state.players[player_id]
         if GLS not in owner.technologies or GLS in owner.exhausted_technologies:
             raise ValueError("Graviton Laser System is not ready.")
+    gls_bonus = 1 if exhaust_gls and _gls_pax(registry) else 0
     rolled, cannon_rolls, total_hits = roll_cannon(
-        state, shooters, target_id, plasma_unit, extra_picks
+        state, shooters, target_id, plasma_unit, extra_picks, gls_bonus=gls_bonus
     )
     rolled = rolled.clone()
     active_effects.remove_by_key(rolled, EXPERIMENTAL_DOCK, owner=player_id)  # dock has fired
@@ -999,7 +1030,7 @@ def assign_hits(
     if (
         state.pending_window is not None
         and int(state.pending_window.context.get("gls", 0))
-        and _gls_official(registry)
+        and _gls_active(registry)
     ):
         non_fighters = sum(n for bt, n in ships.items() if bt != "fighter")
         chosen = sum(

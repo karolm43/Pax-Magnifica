@@ -42,6 +42,7 @@ from src.core.hooks import (
     technologies_choices,
     technologies_combat,
     technologies_passive,
+    technologies_pax,
 )
 
 __all__ = [
@@ -82,4 +83,5 @@ __all__ = [
     "technologies_choices",
     "technologies_combat",
     "technologies_passive",
+    "technologies_pax",
 ]

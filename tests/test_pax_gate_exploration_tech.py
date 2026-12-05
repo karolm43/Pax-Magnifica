@@ -264,7 +264,7 @@ def _tech_state() -> GameState:
     )
 
 
-def test_pax_active_techs_omits_replaced_technologies(
+def test_pax_active_techs_include_replaced_technologies(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
     state = _tech_state()
@@ -272,18 +272,23 @@ def test_pax_active_techs_omits_replaced_technologies(
     official_rows = {r["alias"] for r in tech_effects.active_techs(state, official, "p1")}
     assert official_rows == {"gls", "st", "det"}
 
-    # ``gls`` and ``st`` are replaced in PAX; ``det`` is untouched.
+    # ``gls`` and ``st`` are replaced in PAX; both have a PAX window registration (T-0110), so
+    # they show with their own contexts instead of the official ones.
     assert pax.variant_replaced["technologies:gls"] == SOURCE
     assert pax.variant_replaced["technologies:st"] == SOURCE
     pax_rows = {r["alias"] for r in tech_effects.active_techs(state, pax, "p1")}
-    assert pax_rows == {"det"}
+    assert pax_rows == {"gls", "st", "det"}
+
+    gls = next(r for r in tech_effects.active_techs(state, pax, "p1") if r["alias"] == "gls")
+    assert gls["contexts"] == ["spaceCannon", "combat"]
 
 
 def test_variant_tech_contexts_show_only_in_pax(
     monkeypatch: pytest.MonkeyPatch, official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
+    previous = tech_effects._VARIANT_CONTEXTS.get((SOURCE, "gls"))  # noqa: SLF001
     tech_effects.register_contexts(
-        "gls", tech_effects.TechContexts(("spaceCannon", "combat"), exhausts=True),
+        "gls", tech_effects.TechContexts(("combat",), exhausts=True),
         variant=SOURCE,
     )
     try:
@@ -291,7 +296,7 @@ def test_variant_tech_contexts_show_only_in_pax(
         pax_row = next(
             r for r in tech_effects.active_techs(state, pax, "p1") if r["alias"] == "gls"
         )
-        assert pax_row["contexts"] == ["spaceCannon", "combat"]
+        assert pax_row["contexts"] == ["combat"]
         assert pax_row["state"] == "ready"
 
         official_row = next(
@@ -299,7 +304,10 @@ def test_variant_tech_contexts_show_only_in_pax(
         )
         assert official_row["contexts"] == ["spaceCannon"]
     finally:
-        tech_effects._VARIANT_CONTEXTS.pop((SOURCE, "gls"), None)  # noqa: SLF001
+        if previous is None:
+            tech_effects._VARIANT_CONTEXTS.pop((SOURCE, "gls"), None)  # noqa: SLF001
+        else:
+            tech_effects._VARIANT_CONTEXTS[(SOURCE, "gls")] = previous  # noqa: SLF001
 
 
 def test_inherited_tech_keeps_official_windows_and_adds_the_delta(
@@ -309,6 +317,7 @@ def test_inherited_tech_keeps_official_windows_and_adds_the_delta(
     monkeypatch.setattr(
         pax, "variant_plan", replace(pax.variant_plan, inherit_official=frozenset({key}))
     )
+    previous = tech_effects._VARIANT_CONTEXTS.get((SOURCE, "gls"))  # noqa: SLF001
     tech_effects.register_contexts(
         "gls", tech_effects.TechContexts(("combat",)), variant=SOURCE
     )
@@ -321,7 +330,10 @@ def test_inherited_tech_keeps_official_windows_and_adds_the_delta(
         assert row["contexts"] == ["spaceCannon", "combat"]  # official first, delta after
         assert row["state"] == "ready"
     finally:
-        tech_effects._VARIANT_CONTEXTS.pop((SOURCE, "gls"), None)  # noqa: SLF001
+        if previous is None:
+            tech_effects._VARIANT_CONTEXTS.pop((SOURCE, "gls"), None)  # noqa: SLF001
+        else:
+            tech_effects._VARIANT_CONTEXTS[(SOURCE, "gls")] = previous  # noqa: SLF001
 
 
 # --- T2: Graviton Laser System -----------------------------------------------------------------
@@ -352,35 +364,49 @@ def _one_hit(registry: StaticDataRegistry, *, exhaust_gls: bool) -> GameState:
     raise AssertionError("no seed with exactly one hit")
 
 
-def test_pax_gls_official_rule_is_off(
+def _last_modifier(state: GameState, roller: str) -> int:
+    entries = [e for e in space_cannon.read_log(state) if e.get("roller") == roller]
+    assert entries, "no Space Cannon log entry"
+    return int(entries[-1]["rolls"][0]["modifier"])
+
+
+def test_pax_gls_runs_where_the_official_rule_ran(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
-    assert pax.variant_replaced["technologies:gls"] == SOURCE
-    with pytest.raises(ValueError, match="replaced in this content set"):
-        _fire(pax, exhaust_gls=True)
-
+    """T-0110: the PAX card is exhaustable, forces non-fighter assignment and adds +1 per die."""
     # Official: unchanged - the card can be exhausted and forces non-fighter assignment.
     fired = _one_hit(official, exhaust_gls=True)
     assert "gls" in fired.players["p2"].exhausted_technologies
+    assert _last_modifier(fired, "p2") == 0
     with pytest.raises(ValueError, match="non-fighter"):
         space_cannon.assign_hits(fired, "p1", {"fighter": 1}, registry=official)
 
-    # PAX without the (off) official rule: a fighter may take the hit.
+    # PAX: the same assignment rule plus +1 to every die of the Space Cannon roll.
+    pax_fired = _one_hit(pax, exhaust_gls=True)
+    assert "gls" in pax_fired.players["p2"].exhausted_technologies
+    assert _last_modifier(pax_fired, "p2") == 1
+    with pytest.raises(ValueError, match="non-fighter"):
+        space_cannon.assign_hits(pax_fired, "p1", {"fighter": 1}, registry=pax)
+
+
+def test_pax_gls_without_exhaust_leaves_the_official_rule_off(
+    official: StaticDataRegistry, pax: StaticDataRegistry
+) -> None:
     pax_fired = _one_hit(pax, exhaust_gls=False)
     assert "gls" not in pax_fired.players["p2"].exhausted_technologies
+    assert _last_modifier(pax_fired, "p2") == 0
     done = space_cannon.assign_hits(pax_fired, "p1", {"fighter": 1}, registry=pax)
     assert done.systems["000"].space_units["p1"] == {"destroyer": 2, "fighter": 1}
 
 
-def test_pax_assign_hits_ignores_the_official_gls_flag(
+def test_pax_assign_hits_applies_the_pax_gls_flag(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
-    # A window carries ``gls=1`` only from the official rule; under PAX the assignment
-    # restriction must not apply even if such a flag reaches ``assign_hits``.
-    fired = _one_hit(official, exhaust_gls=True)
+    # A window with ``gls=1`` produced by the PAX rule keeps the assignment restriction in PAX.
+    fired = _one_hit(pax, exhaust_gls=True)
     assert int((fired.pending_window.context if fired.pending_window else {}).get("gls", 0)) == 1
-    done = space_cannon.assign_hits(fired, "p1", {"fighter": 1}, registry=pax)
-    assert done.systems["000"].space_units["p1"] == {"destroyer": 2, "fighter": 1}
+    with pytest.raises(ValueError, match="non-fighter"):
+        space_cannon.assign_hits(fired, "p1", {"fighter": 1}, registry=pax)
 
 
 def test_gls_exhaust_available_flag(
@@ -393,11 +419,12 @@ def test_gls_exhaust_available_flag(
         }
     )
     assert space_cannon.gls_exhaust_available(ready, official, "p1") is True
-    assert space_cannon.gls_exhaust_available(ready, pax, "p1") is False
+    assert space_cannon.gls_exhaust_available(ready, pax, "p1") is True
     assert space_cannon.gls_exhaust_available(ready, official, "p2") is False
     exhausted = ready.clone()
     exhausted.players["p1"].exhausted_technologies = ["gls"]
     assert space_cannon.gls_exhaust_available(exhausted, official, "p1") is False
+    assert space_cannon.gls_exhaust_available(exhausted, pax, "p1") is False
 
 
 def test_space_cannon_panel_reports_the_gls_flag(
@@ -407,7 +434,7 @@ def test_space_cannon_panel_reports_the_gls_flag(
     from tests.test_space_cannon import _client
     from tests.test_space_cannon import _state as cannon_state
 
-    for registry, expected in ((official, True), (pax, False)):
+    for registry, expected in ((official, True), (pax, True)):
         state = cannon_state(
             pds={"p2": 1}, ships={"p1": {"destroyer": 2}}, techs={"p2": ["gls"]}
         )

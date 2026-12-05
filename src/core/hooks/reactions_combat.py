@@ -1000,11 +1000,17 @@ _DIRECT_HIT_IMMUNE = 'cannot be destroyed by "direct hit"'
 
 
 def _direct_hit_immune(state: GameState, player_id: str, base_type: str) -> bool:
-    """Wariant jednostki gracza ma w tekście „cannot be destroyed by "Direct Hit"” (dane)."""
+    """Wariant jednostki gracza ma w tekście „cannot be destroyed by "Direct Hit"” (dane) albo
+    hook PERMIT ``combat.direct_hit_immune`` tego typu chroni (PAX Magen: war suny)."""
     registry = rules_hooks.bound_registry()
     player = state.players.get(player_id)
     if registry is None or player is None:
         return False
+    if rules_hooks.permits(
+        rules_hooks.POINT_COMBAT_DIRECT_HIT_IMMUNE, state, player_id,
+        {"base_type": base_type},
+    ):
+        return True
     unit = resolve_unit_variant(
         registry, player.faction, player.technologies, base_type, player.breakthrough_unlocked,
         player.breakthrough_flipped,
