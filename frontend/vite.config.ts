@@ -1,4 +1,4 @@
-/// <reference types="vitest/config" />
+import { configDefaults } from "vitest/config";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { resolve } from "path";
@@ -85,6 +85,15 @@ export default defineConfig(({ command }) => ({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     css: false,
+    // Only `src/` holds test sources. Playwright and coverage write reports into the project
+    // (`test-results/`, `playwright-report/`); a scratch copy left there must never be collected.
+    exclude: [
+      ...configDefaults.exclude,
+      "test-results/**",
+      "playwright-report/**",
+      "blob-report/**",
+      "coverage/**",
+    ],
     // Zestaw testowy dopiero powstaje (zadania 8.4/11.x) — brak plików testowych
     // nie jest błędem na tym etapie infrastruktury.
     passWithNoTests: true,
