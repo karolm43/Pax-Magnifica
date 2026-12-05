@@ -28,6 +28,8 @@ export interface MainMenuProps {
   isGuest: boolean;
   /** Opens the lobby browser (create a lobby, join, solo). */
   onPlay: () => void;
+  /** Starts a small game against bots with the guide on (T-0047). */
+  onTraining: () => void;
   /** Guest who already joined: back into the lobby room. */
   onReturnToLobby: () => void;
   onLoad: () => void;
@@ -173,6 +175,7 @@ function ProfileChip({ isGuest }: { isGuest: boolean }) {
 export default function MainMenu({
   isGuest,
   onPlay,
+  onTraining,
   onReturnToLobby,
   onLoad,
   onSettings,
@@ -236,6 +239,13 @@ export default function MainMenu({
             primary={!current && !seated && !inLobby}
             onClick={onPlay}
           />
+          {!isGuest && (
+            <NavItem
+              label="Training game"
+              caption="Learn by playing a small game against bots"
+              onClick={onTraining}
+            />
+          )}
           {!isGuest && (
             <NavItem label="Load game" caption="Resume a saved game" onClick={onLoad} />
           )}

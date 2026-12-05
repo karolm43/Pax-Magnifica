@@ -1,6 +1,6 @@
 /* Main menu for everybody (RULES.md 44.5b): host, visitor, visitor already in a lobby or game. */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NetworkMe } from "@/domains/network/useNetworkMe";
@@ -16,6 +16,7 @@ function setup(me: NetworkMe) {
   client.setQueryData(SAVES_KEY, { enabled: true, saves: [] });
   const handlers = {
     onPlay: vi.fn(),
+    onTraining: vi.fn(),
     onReturnToLobby: vi.fn(),
     onLoad: vi.fn(),
     onSettings: vi.fn(),
@@ -42,9 +43,15 @@ describe("MainMenu", () => {
 
   it("gives the host everything", () => {
     setup({ network: false, authenticated: true, player_id: null, host: true });
-    for (const name of ["Play", "Load game", "How to play", "Rules", "Components", "Settings"]) {
+    for (const name of ["Play", "Training game", "Load game", "How to play", "Rules", "Components", "Settings"]) {
       expect(button(name)).toBeEnabled();
     }
+  });
+
+  it("starts a training game from the menu", () => {
+    const { onTraining } = setup({ network: false, authenticated: true, player_id: null, host: true });
+    fireEvent.click(button("Training game")!);
+    expect(onTraining).toHaveBeenCalled();
   });
 
   it("shows a visitor the same menu instead of a join form", () => {
@@ -52,6 +59,7 @@ describe("MainMenu", () => {
     for (const name of ["Play", "How to play", "Rules", "Components", "Settings"]) {
       expect(button(name)).toBeEnabled();
     }
+    expect(button("Training game")).toBeNull();
     expect(button("Load game")).toBeNull();
     expect(button("Back to my game")).toBeNull();
     expect(screen.queryByRole("textbox")).toBeNull();
@@ -77,5 +85,30 @@ describe("MainMenu", () => {
     sessionStorage.setItem("custodian.home", "http://localhost:8000");
     setup({ network: true, authenticated: false, player_id: null, host: false });
     expect(button("Back to my game")).toBeEnabled();
+  });
+
+  // T-0069: the server status lives in the footer, which is drawn after (below) the
+  // navigation — never inside it, so it cannot be laid over the last menu entry.
+  it("keeps the server status in the footer, below the last menu entry", () => {
+    setup({ network: false, authenticated: true, player_id: null, host: true });
+    const nav = screen.getByRole("navigation", { name: "Main menu" });
+    const footer = screen.getByRole("contentinfo");
+    expect(nav.contains(footer)).toBe(false);
+    expect(nav.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(footer).getByText("Local server")).toBeInTheDocument();
+    expect(within(nav).queryByText("Local server")).toBeNull();
+    // The compact rules for short screens shrink the rows ending with Settings.
+    const entries = within(nav).getAllByRole("button");
+    expect(entries[entries.length - 1]).toHaveAccessibleName("Settings");
+  });
+
+  // The visitor's menu is shorter but the same footer rule applies.
+  it("keeps the status in the footer for a visitor too", () => {
+    setup({ network: true, authenticated: false, player_id: null, host: false });
+    const nav = screen.getByRole("navigation", { name: "Main menu" });
+    const footer = screen.getByRole("contentinfo");
+    expect(nav.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(footer).getByText("Connected to host")).toBeInTheDocument();
+    expect(within(nav).queryByText("Connected to host")).toBeNull();
   });
 });

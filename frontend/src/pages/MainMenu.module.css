@@ -35,13 +35,21 @@
 
 /* ── Lewa kolumna: logo + nawigacja ───────────────────────────────────── */
 
+/*
+ * Kolumna jest przycięta do swojego wiersza siatki (`1fr`, nad stopką): gdy menu
+ * (z „Continue") nie mieści się na niskim ekranie, przewija się TUTAJ, zamiast rysować
+ * się pod stopką. `safe center` trzyma początek treści widoczny przy przepełnieniu
+ * (zwykłe `center` wypchnęłoby górę poza obszar przewijania). Na niskich oknach
+ * odstępy zwęża media query niżej — wtedy całe menu mieści się bez przewijania.
+ */
 .left {
   position: relative;
   grid-column: 1;
   grid-row: 1;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: safe center;
+  overflow-y: auto;
   gap: clamp(24px, 5vh, 56px);
   padding: clamp(32px, 6vh, 72px) clamp(28px, 4vw, 72px) 0;
   min-height: 0;
@@ -492,6 +500,22 @@
   .navItem:hover:not(:disabled),
   .navItem:active:not(:disabled) {
     transform: none;
+  }
+}
+
+/* Niskie okno (laptopy 1280x720, 1366x768, 1920x900): menu z „Continue" jest o jedną
+   pozycję dłuższe, więc odstępy schodzą niżej i wszystko mieści się nad stopką bez
+   przewijania. Powyżej 940 px wysokości wygląd zostaje bez zmian. */
+@media (max-height: 940px) {
+  .left {
+    gap: clamp(18px, 4vh, 40px);
+    padding-top: clamp(20px, 3.6vh, 44px);
+  }
+  .nav {
+    gap: 0;
+  }
+  .navItem {
+    padding-block: 5px;
   }
 }
 
