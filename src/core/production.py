@@ -1095,19 +1095,30 @@ def sarween_home_docks(
 ) -> int:
     """How many of the player's space docks stand in their home system(s).
 
-    PAX Space Dock II family: the dock's own planet (or, for Floating Factory II, the player's
-    planets in the dock's system) counts as home, and the dock itself counts too (R67.7).
+    An OFFICIAL game counts exactly the planet docks in the true home systems (the card's own
+    rule before PAX). In a PAX game, during the owner's turn, the Space Dock II family also counts
+    its treated dock: the dock's own planet, or Floating Factory II's planets in its system, and
+    the dock itself when it floats (R67.7).
     """
+    homes = set(
+        board_graph.home_positions_by_player(state, registry).get(player_id, [])
+    )
+    pax_turn = sarween_pax(registry) and state.active_player_id == player_id
     total = 0
     for position, system in state.systems.items():
         for planet, by_player in system.planet_units.items():
             docks = by_player.get(player_id, {}).get("spacedock", 0)
-            if docks > 0 and board_graph.is_home_for_player(
-                state, registry, player_id, position=position, planet=planet
+            if docks <= 0:
+                continue
+            if position in homes or (
+                pax_turn
+                and board_graph.is_home_for_player(
+                    state, registry, player_id, position=position, planet=planet
+                )
             ):
                 total += docks
         space_docks = system.space_units.get(player_id, {}).get("spacedock", 0)
-        if space_docks > 0 and board_graph.is_home_for_player(
+        if space_docks > 0 and pax_turn and board_graph.is_home_for_player(
             state, registry, player_id, position=position, base_type="spacedock"
         ):
             total += space_docks

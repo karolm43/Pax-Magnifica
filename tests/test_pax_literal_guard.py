@@ -705,6 +705,62 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "warrant": ("registration", 1),
         },
     },
+    "src/core/hooks/agendas_pax.py": {
+        "<module>": {
+            "disarmament": ("registration", 1),
+            "economic_equality": ("registration", 1),
+            "execution": ("registration", 1),
+            "grant_reallocation": ("registration", 1),
+            "incentive": ("registration", 1),
+            "plowshares": ("registration", 1),
+            "secret": ("registration", 1),
+            "seed_empire": ("registration", 1),
+            "standardization": ("registration", 1),
+        },
+        "_seed_apply": {
+            "seed_empire": ("display", 1),
+            "tactical": ("display", 2),
+        },
+        "archived_secret": {
+            "secret": ("registration", 3),
+        },
+        "disarmament": {
+            "disarmament": ("registration", 2),
+        },
+        "equality_against": {
+            "economic_equality": ("display", 1),
+        },
+        "equality_commodity": {
+            "economic_equality": ("display", 3),
+        },
+        "equality_for": {
+            "economic_equality": ("display", 1),
+        },
+        "grant_reallocation": {
+            "grant_reallocation": ("registration", 1),
+        },
+        "incentive_program": {
+            "incentive": ("registration", 1),
+        },
+        "plowshares_against": {
+            "plowshares": ("registration", 1),
+        },
+        "plowshares_for": {
+            "plowshares": ("registration", 1),
+        },
+        "public_execution": {
+            "execution": ("registration", 1),
+        },
+        "redistribution": {
+            "redistribution": ("registration", 1),
+        },
+        "seed_empire": {
+            "seed_empire": ("registration", 1),
+        },
+        "standardization": {
+            "standardization": ("registration", 2),
+        },
+    },
     "src/core/hooks/diplomacy_tokens.py": {
         "<module>": {
             "tactical": ("display", 1),
@@ -1091,7 +1147,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "muaat_mech": ("registration", 1),
             "muaat_warsun2": ("registration", 1),
             "muaatcommander": ("registration", 1),
-            "pws2": ("registration", 2),
+            "pws2": ("registration", 3),
         },
         "_fires_blocker": {
             "fires": ("registration", 1),

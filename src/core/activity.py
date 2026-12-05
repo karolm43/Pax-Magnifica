@@ -28,7 +28,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.core import board_graph, breaches, galvanize, rules_hooks, unit_ops
+from src.core import board_graph, breaches, galvanize, map_anomalies, rules_hooks, unit_ops
 from src.core.game_state import ActiveCombat, GameState, Phase, SystemState
 from src.core.neutral import NEUTRAL_PLAYER_ID
 
@@ -51,8 +51,8 @@ class ActivityFact(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    # "vp" | "tech" | "tech_lost" | "tech_exhausted" | "repaired" | "ability_used" |
-    # "planet_gained" | "planet_lost" | "tg"
+    # "vp" | "tech" | "tech_lost" | "tech_exhausted" | "tech_readied" | "repaired" |
+    # "ability_used" | "planet_gained" | "planet_lost" | "tg"
     # oraz JAWNE karty/cele:
     # "action_card" (zagrana), "action_card_discarded" (odrzucona bez zagrania),
     # "action_card_taken" (wzięta ze stosu odrzuconych do ręki - Reverse Engineer, The Codex),
@@ -593,6 +593,8 @@ def _facts(before: GameState | None, after: GameState) -> list[ActivityFact]:
     facts.extend(_unit_facts(before, after))
     facts.extend(_repair_facts(before, after))
     facts.extend(_tech_exhaust_facts(before, after))
+    facts.extend(_tech_ready_facts(before, after))
+    facts.extend(_supernova_facts(before, after))
     facts.extend(_table_facts(before, after))
     facts.extend(_rider_result_facts(before, after))
     facts.extend(_hero_area_facts(before, after, facts))
@@ -924,7 +926,7 @@ def _tech_exhaust_facts(
     before: GameState, after: GameState
 ) -> list[ActivityFact]:
     """A technology the player exhausted (Duranium, Assault Cannon, Transit Diodes, Gravity
-    Drive) - T-0110. Readying is not a fact: the status phase readies everything at once."""
+    Drive) - T-0110. Readying is a separate fact (:func:`_tech_ready_facts`)."""
     facts: list[ActivityFact] = []
     for player_id, new in after.players.items():
         old = before.players.get(player_id)
@@ -936,6 +938,41 @@ def _tech_exhaust_facts(
                     ActivityFact(type="tech_exhausted", player_id=player_id, value=tech)
                 )
     return facts
+
+
+def _tech_ready_facts(before: GameState, after: GameState) -> list[ActivityFact]:
+    """A single technology readied during play (Super Dreadnought II, Bio-Stims).
+
+    The status phase readies every technology at once, so it is not a stream of facts (the same
+    rule as repairs).
+    """
+    if before.phase is Phase.STATUS or after.phase is Phase.STATUS:
+        return []
+    facts: list[ActivityFact] = []
+    for player_id, new in after.players.items():
+        old = before.players.get(player_id)
+        if old is None:
+            continue
+        for tech in old.exhausted_technologies:
+            if tech not in new.exhausted_technologies:
+                facts.append(
+                    ActivityFact(type="tech_readied", player_id=player_id, value=tech)
+                )
+    return facts
+
+
+def _supernova_facts(before: GameState, after: GameState) -> list[ActivityFact]:
+    """Prototype War Sun II (PAX): a system made a supernova for this action (R67.9)."""
+    known = {effect.id for effect in before.active_effects}
+    return [
+        ActivityFact(
+            type="supernova",
+            player_id=effect.owner,
+            position=str(effect.data.get("position") or "") or None,
+        )
+        for effect in after.active_effects
+        if effect.id not in known and effect.key == map_anomalies.SUPERNOVA_EFFECT
+    ]
 
 
 def _movement_facts(
@@ -1359,7 +1396,7 @@ def _table_facts(before: GameState, after: GameState) -> list[ActivityFact]:
         # with their own fact (Law's Order, Xander Alexin Victori III) - RULES.md 62.25.
         quiet = effect.data.get("silent") or effect.data.get(rules_hooks.LAWS_BLANK_FLAG) or (
             effect.data.get("commodities_as_trade_goods")
-        )
+        ) or effect.key == map_anomalies.SUPERNOVA_EFFECT  # has its own "supernova" fact
         if effect.id not in known and not quiet:
             facts.append(
                 ActivityFact(

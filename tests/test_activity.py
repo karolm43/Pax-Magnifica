@@ -136,6 +136,48 @@ def test_an_exhausted_technology_leaves_a_fact() -> None:
     assert (exhaust[0].player_id, exhaust[0].value) == ("p1", "da")
 
 
+def test_a_readied_technology_leaves_a_fact() -> None:
+    """Super Dreadnought II (PAX): a single technology readied during play (T-0113)."""
+    before = _state()
+    before.players["p1"].technologies = ["gd"]
+    before.players["p1"].exhausted_technologies = ["gd"]
+    after = _state()
+    after.players["p1"].technologies = ["gd"]
+    entry = derive_activity("invasion:next", before, after)
+    assert entry is not None
+    readied = [f for f in entry.facts if f.type == "tech_readied"]
+    assert len(readied) == 1
+    assert (readied[0].player_id, readied[0].value) == ("p1", "gd")
+
+
+def test_status_phase_bulk_ready_is_not_a_stream_of_facts() -> None:
+    before = _state()
+    before.phase = Phase.STATUS
+    before.players["p1"].exhausted_technologies = ["gd", "da"]
+    after = _state()
+    after.phase = Phase.STATUS
+    entry = derive_activity("status:ready", before, after)
+    assert entry is None or not [f for f in entry.facts if f.type == "tech_readied"]
+
+
+def test_supernova_effect_leaves_one_supernova_fact() -> None:
+    """Prototype War Sun II (PAX): the chosen system is a supernova for the action (T-0113)."""
+    from src.core import active_effects, map_anomalies
+    from src.core.game_events import Duration
+
+    before = _state()
+    after = before.clone()
+    active_effects.add_effect(
+        after, map_anomalies.SUPERNOVA_EFFECT, Duration.TACTICAL_ACTION, owner="p1",
+        data={"position": "101", "silent": True},
+    )
+    entry = derive_activity("battle:assign:p1", before, after)
+    assert entry is not None
+    facts = [(f.type, f.player_id, f.position) for f in entry.facts]
+    assert ("supernova", "p1", "101") in facts
+    assert not [f for f in entry.facts if f.type == "effect"]  # one specific fact
+
+
 def test_tech_lost_fact_when_technology_returned() -> None:
     before = _state()
     before.players["p1"].technologies = ["neural_motivator"]

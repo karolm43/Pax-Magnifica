@@ -65,6 +65,10 @@ class UnitDef(_StaticModel):
     # Tekst zdolności jednostki frakcyjnej (flagowiec, mech, ulepszenia frakcyjne) — RULES.md 61.3.
     # Hooki: źródło ``SOURCE_UNIT`` (id wariantu), klucz pokrycia ``units:<id>``.
     ability: str | None = None
+    # PAX Space Dock II family (R67.7): "treat this space dock and this planet / your planets in
+    # this system as if they were in your home system". "planet" = the dock's own planet;
+    # "system" = the owner's planets in the dock's system. Official units never set it.
+    treated_home_scope: str | None = Field(default=None, alias="treatedHomeScope")
 
     upgrades_to_unit_id: str | None = Field(default=None, alias="upgradesToUnitId")
     upgrades_from_unit_id: str | None = Field(default=None, alias="upgradesFromUnitId")

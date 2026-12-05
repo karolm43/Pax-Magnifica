@@ -298,6 +298,14 @@ rules_hooks.declare_data_driven(f"technologies:{PROTOTYPE_WAR_SUN}")
 rules_hooks.declare_data_driven("units:muaat_warsun")
 rules_hooks.declare_data_driven("units:muaat_warsun2")
 rules_hooks.declare_data_driven("units:muaat_warsun2", variant=variants.BLACK_SPECTRUM)
+# Partial: the card lets the owner assign a hit to this unit; the engine opens the choice only
+# after a SUSTAIN DAMAGE use, so an undamaged war sun's deliberate hit assignment is not a
+# separate input yet (T-0113 review item 6).
+rules_hooks.declare_partial(
+    f"technologies:{PROTOTYPE_WAR_SUN}",
+    "assigning a hit to an undamaged war sun without SUSTAIN DAMAGE is not a separate input",
+    variant=variants.BLACK_SPECTRUM,
+)
 
 # PAX Prototype War Sun II: "Other players' units in this system lose PLANETARY SHIELD" is broader
 # than the ordinary war sun's attacking-only ignore (``invasion_common._attacker_ignores_shield``).
@@ -375,7 +383,7 @@ def prototype_war_sun_supernova(
         map_anomalies.SUPERNOVA_EFFECT,
         Duration.TACTICAL_ACTION if state.active_system is not None else Duration.TURN,
         owner=player_id,
-        data={"position": position},
+        data={"position": position, "silent": True},
     )
     ability_notes.note(state, player_id, f"technologies:{PROTOTYPE_WAR_SUN}",
                        f"supernova in system {position}")

@@ -84,6 +84,7 @@
         "capacityValue": 4,
         "isStructure": true,
         "ability": "This unit's PRODUCTION value is equal to 5 more than the resource value of this planet.\n\nUp to 4 fighters in this system do not count against your ships' capacity.\n\nDuring your turn, you may treat this space dock and this planet as if they were in your home system.",
+        "treatedHomeScope": "planet",
         "homebrewReplacesID": "spacedock2",
         "source": "black_spectrum"
     },
@@ -103,6 +104,7 @@
         "isPlanetOnly": false,
         "subtitle": "Saar Space Dock",
         "ability": "This unit is placed in a space area instead of on a planet. This unit can move and retreat as if it were a ship. If this unit is blockaded, it is destroyed.\n\nDuring your turn, you may treat this space dock and your planets in this system as if they were in your home system.",
+        "treatedHomeScope": "system",
         "homebrewReplacesID": "saar_spacedock2",
         "source": "black_spectrum"
     },
@@ -118,6 +120,7 @@
         "isStructure": true,
         "subtitle": "Vuil'raith Space Dock",
         "ability": "This system is a gravity rift; your ships do not roll for this gravity rift. Place a dimensional tear token beneath this unit as a reminder.\n\nUp to 13 fighters in this system do not count against your ships' capacity.\n\nDuring your turn, you may treat this space dock and this planet as if they were in your home system.",
+        "treatedHomeScope": "planet",
         "homebrewReplacesID": "cabal_spacedock2",
         "source": "black_spectrum"
     },
@@ -309,6 +312,7 @@
         "isStructure": true,
         "subtitle": "Bastion Space Dock",
         "ability": "This unit's PRODUCTION value is equal to 5 more than the resource value of this planet.\n\nThe resource value of this planet is increased by 2. Up to 4 fighters in this system do not count against your ships' capacity.\n\nDuring your turn, you may treat this space dock and this planet as if they were in your home system.",
+        "treatedHomeScope": "planet",
         "homebrewReplacesID": "bastion_spacedock2",
         "source": "black_spectrum"
     },

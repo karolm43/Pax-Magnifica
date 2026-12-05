@@ -318,13 +318,24 @@ def _sdn2_position(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
 
 
 def _sdn2_gained(state: GameState, player_id: str, position: str) -> set[str]:
-    """Planets the player gained in ``position`` during this tactical action."""
+    """Planets the player gained in THIS invasion (not the whole tactical action).
+
+    The invasion is still open when ``INVASION/END`` fires, so its own results are the source:
+    a ``captured`` planet whose previous owner was somebody else (or nobody) was gained here.
+    """
+    invasion = state.invasion
+    if (
+        invasion is None
+        or invasion.position != position
+        or invasion.attacker != player_id
+    ):
+        return set()
     return {
-        str(change["planet"])
-        for change in state.control_changes
-        if change.get("player") == player_id
-        and change.get("position") == position
-        and change.get("planet")
+        str(result["planet"])
+        for result in invasion.results
+        if result.get("outcome") == "captured"
+        and result.get("previousOwner") != player_id
+        and result.get("planet")
     }
 
 

@@ -722,6 +722,16 @@ function describeFact(
           </>
         ),
       };
+    case "tech_readied":
+      return {
+        key,
+        tone: "good",
+        text: (
+          <>
+            {prefix}readied <Named kind="tech" id={fact.value ?? ""} name={resolveTechName(fact.value ?? "")} />
+          </>
+        ),
+      };
     case "repaired": {
       const where =
         fact.detail === "space" ? (
@@ -1396,6 +1406,17 @@ function describeFact(
           <>
             {prefix}used <b>{resolveEffectName(fact.value ?? "")}</b>
             {fact.detail && <> (active for {describeEffectScope(fact.detail)})</>}
+          </>
+        ),
+      };
+    case "supernova":
+      return {
+        key,
+        tone: "bad",
+        text: (
+          <>
+            {prefix}made {fact.position ? ctx.systemName(fact.position) : "a system"} a supernova
+            for this action
           </>
         ),
       };

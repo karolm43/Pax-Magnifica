@@ -71,4 +71,20 @@ describe("describeActivity — PAX technology facts (T-0110)", () => {
     expect(facts).toHaveLength(1);
     expect(screen.getByText(/exhausted/)).toHaveTextContent(/exhausted Duranium Armor/);
   });
+
+  it("a readied technology names the card (Super Dreadnought II, T-0113)", () => {
+    const facts = renderFacts([
+      { type: "tech_readied", player_id: "p1", value: "gd" },
+    ] as Activity["facts"]);
+    expect(facts).toHaveLength(1);
+    expect(screen.getByText(/readied/)).toHaveTextContent(/readied Gravity Drive/);
+  });
+
+  it("a supernova names the system (Prototype War Sun II, T-0113)", () => {
+    const facts = renderFacts([
+      { type: "supernova", player_id: "p1", position: "101" },
+    ] as Activity["facts"]);
+    expect(facts).toHaveLength(1);
+    expect(screen.getByText(/supernova/)).toHaveTextContent(/System 101/);
+  });
 });

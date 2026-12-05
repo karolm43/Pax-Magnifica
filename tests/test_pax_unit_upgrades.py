@@ -23,6 +23,7 @@ from src.core import (
     capacity,
     floating_structures,
     map_anomalies,
+    movement,
     movement_paths,
     planet_stats,
     production,
@@ -31,12 +32,15 @@ from src.core import (
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
     GameState,
+    InvasionPhase,
+    InvasionState,
     Phase,
     PlayerState,
     SystemState,
     TacticalStep,
 )
-from src.core.hex_grid import HexGrid
+from src.core.hex_grid import Hex, HexGrid
+from src.core.production import ProductionOrder
 from src.core.registry import StaticDataRegistry
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, bound_registry, run_pax_case
 
@@ -95,9 +99,30 @@ def _techs(state: GameState, player_id: str, *aliases: str) -> None:
 def _grid(*positions: str) -> HexGrid:
     grid = HexGrid()
     for position in positions or ("000", "001", "002", "003"):
-        grid.place_system(position, "18")
+        grid.place_system(position, "19")
     grid.build_edges()
     return grid
+
+
+def _line_grid() -> HexGrid:
+    """000 - 101 - 201 - 301: a straight line of 3 hops (hex-overridden coordinates)."""
+    grid = HexGrid()
+    for position, q in (("000", 0), ("101", 1), ("201", 2), ("301", 3)):
+        grid.place_system(position, "19", hex_override=Hex(q, 0, -q))
+    grid.build_edges()
+    return grid
+
+
+def _produce_fighters(game: PaxGame, count: int) -> None:
+    """Drive the REAL production rule: the limit decides whether the order is legal."""
+    game.state.players["p1"].trade_goods = 20
+    try:
+        game.state = production.produce(
+            game.state, _grid(), game.registry, "p1",
+            [ProductionOrder("fighter", count)],
+        )
+    except ValueError:
+        pass  # the official limit rejects the order; the state is unchanged
 
 
 # ===================================================================================== home rule
@@ -122,10 +147,29 @@ def test_pax_dock_planet_is_home_only_for_its_owner(
     with bound_registry(pax_registry):
         assert board_graph.is_home_for_player(state, pax_registry, "p1", planet=JORD) is True
         assert board_graph.is_home_for_player(state, pax_registry, "p2", planet=JORD) is False
-        # The true home still comes first: callers taking ``positions[0]`` keep the real home.
-        assert board_graph.home_positions_by_player(state, pax_registry)["p1"] == [
-            HOME, DOCK_SYSTEM
-        ]
+        # Global sets keep the true homes; only an explicit opt-in sees the treated system, and
+        # then only for the ACTIVE player. The true home always comes first.
+        assert board_graph.home_positions_by_player(state, pax_registry)["p1"] == [HOME]
+        assert board_graph.home_positions_by_player(
+            state, pax_registry, treated=True
+        )["p1"] == [HOME, DOCK_SYSTEM]
+        state.active_player_id = "p2"
+        assert board_graph.home_positions_by_player(
+            state, pax_registry, treated=True
+        )["p1"] == [HOME]
+        assert board_graph.is_home_for_player(state, pax_registry, "p1", planet=JORD) is False
+
+
+def test_pax_dock_is_home_only_during_its_owners_turn(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    state = _state(1)
+    _techs(state, "p1", "sd2")
+    with bound_registry(pax_registry):
+        assert board_graph.is_home_for_player(state, pax_registry, "p1", planet=JORD)
+        state.active_player_id = "p2"
+        assert not board_graph.is_home_for_player(state, pax_registry, "p1", planet=JORD)
+        assert not board_graph.dock_home_planets(state, pax_registry, "p1")
 
 
 def test_pax_dock_does_not_make_the_whole_system_home(
@@ -142,6 +186,14 @@ def test_pax_dock_does_not_make_the_whole_system_home(
         )
         assert not board_graph.is_home_for_player(
             state, pax_registry, "p1", position=DOCK_SYSTEM, planet=BEREG
+        )
+        # A position-only query is the true home only: the treated planet does not make the
+        # whole system home. Only the dock UNIT itself is treated as home.
+        assert not board_graph.is_home_for_player(
+            state, pax_registry, "p1", position=DOCK_SYSTEM
+        )
+        assert board_graph.is_home_for_player(
+            state, pax_registry, "p1", position=DOCK_SYSTEM, base_type="spacedock"
         )
 
 
@@ -182,17 +234,32 @@ def test_sarween_counts_a_treated_dock(
 # ===================================================================================== the cards
 
 
+def test_official_sarween_counts_planet_docks_only(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """Item 4: the official game keeps the exact old count - a floating dock in the home system
+    is not a "dock on a planet" for Sarween (R67.7 changed only the PAX card text)."""
+    state = _state(1, faction="saar")
+    _techs(state, "p1", "ffac2")
+    state.players["p1"].home_position = DOCK_SYSTEM
+    system = state.systems[DOCK_SYSTEM]
+    system.planet_units = {}
+    system.space_units = {"p1": {"spacedock": 1}}
+    with bound_registry(registry):
+        assert production.sarween_home_docks(state, registry, "p1") == 0
+    with bound_registry(pax_registry):
+        assert production.sarween_home_docks(state, pax_registry, "p1") == 1
+
+
 def _sd2_case() -> PaxCardCase:
     def setup(state: GameState, _registry: StaticDataRegistry) -> None:
         _techs(state, "p1", "sd2", "st")
 
-    def prod(run: PaxRun) -> int:
-        return int(_value(
-            run,
-            lambda: production.system_production_value(
-                run.after, None, run.registry, "p1", DOCK_SYSTEM
-            ),
-        ))
+    def act(game: PaxGame) -> None:
+        _produce_fighters(game, 9)
+
+    def placed(run: PaxRun) -> int:
+        return int(sum(run.after.production_placed.get("space", {}).values()))
 
     def docks(run: PaxRun) -> int:
         return int(_value(run, lambda: production.sarween_home_docks(
@@ -202,16 +269,16 @@ def _sd2_case() -> PaxCardCase:
     return PaxCardCase(
         component_key="technologies:sd2",
         setup=setup,
-        act=lambda _game: None,
+        act=act,
         expect_official=lambda run: _check(
-            prod(run) == 8 and docks(run) == 0,
-            "official Space Dock II: PRODUCTION +4, the dock planet is not home",
+            placed(run) == 0 and docks(run) == 0,
+            "official Space Dock II: PRODUCTION 8 rejects 9 units, the dock planet is not home",
         ),
         expect_pax=lambda run: _check(
-            prod(run) == 9 and docks(run) == 1,
-            "PAX Space Dock II: PRODUCTION +5 and the dock planet is home (Sarween sees it)",
+            placed(run) == 9 and docks(run) == 1,
+            "PAX Space Dock II: PRODUCTION 9 produces 9 units and the dock planet is home",
         ),
-        outcome=lambda run: (prod(run), docks(run)),
+        outcome=lambda run: (placed(run), docks(run)),
         visible=False,
     )
 
@@ -254,22 +321,22 @@ def _dt2_case() -> PaxCardCase:
         state.players["p1"].faction = "cabal"
         state.systems[DOCK_SYSTEM].space_units = {"p1": {"fighter": 13}}
 
-    def fighter_room(run: PaxRun) -> int:
-        return int(_value(run, lambda: capacity.capacity_report(
-            run.after, run.registry, DOCK_SYSTEM, "p1"
-        ).fighter_only))
+    def excess(run: PaxRun) -> bool:
+        return bool(_value(run, lambda: capacity.players_with_excess(
+            run.after, run.registry, DOCK_SYSTEM
+        )))
 
     return PaxCardCase(
         component_key="technologies:dt2",
         setup=setup,
         act=lambda _game: None,
         expect_official=lambda run: _check(
-            fighter_room(run) == 12, "official Dimensional Tear II: 12 fighters"
+            excess(run), "official Dimensional Tear II: 12 fighter slots, 13 fighters = excess"
         ),
         expect_pax=lambda run: _check(
-            fighter_room(run) == 13, "PAX Dimensional Tear II: 13 fighters (card text)"
+            not excess(run), "PAX Dimensional Tear II: 13 slots, no excess"
         ),
-        outcome=fighter_room,
+        outcome=excess,
         visible=False,
     )
 
@@ -279,13 +346,11 @@ def _helios2_case() -> PaxCardCase:
         _techs(state, "p1", "helios2")
         state.players["p1"].faction = "bastion"
 
-    def prod(run: PaxRun) -> int:
-        return int(_value(
-            run,
-            lambda: production.system_production_value(
-                run.after, None, run.registry, "p1", DOCK_SYSTEM
-            ),
-        ))
+    def act(game: PaxGame) -> None:
+        _produce_fighters(game, 11)
+
+    def placed(run: PaxRun) -> int:
+        return int(sum(run.after.production_placed.get("space", {}).values()))
 
     def resources(run: PaxRun) -> int:
         return int(_value(
@@ -295,16 +360,16 @@ def _helios2_case() -> PaxCardCase:
     return PaxCardCase(
         component_key="technologies:helios2",
         setup=setup,
-        act=lambda _game: None,
+        act=act,
         expect_official=lambda run: _check(
-            resources(run) == 6 and prod(run) == 10,
-            "official Helios V2: +2 resources (4+2) and PRODUCTION +4 (10)",
+            placed(run) == 0 and resources(run) == 6,
+            "official Helios V2: +2 resources, PRODUCTION 10 rejects 11 units",
         ),
         expect_pax=lambda run: _check(
-            resources(run) == 6 and prod(run) == 11,
-            "PAX Helios V2: PRODUCTION +5 on the same +2 resources (11)",
+            placed(run) == 11 and resources(run) == 6,
+            "PAX Helios V2: +2 resources, PRODUCTION 11 produces 11 units",
         ),
-        outcome=prod,
+        outcome=placed,
         visible=False,
     )
 
@@ -315,9 +380,12 @@ def _sdn2_state(seed: int) -> GameState:
     state.players["p1"].exhausted_technologies = ["gd"]
     state.players["p1"].strategic_cc = 1
     state.systems[DOCK_SYSTEM].space_units = {"p1": {"dreadnought": 1}}
-    state.control_changes = [
-        {"planet": JORD, "position": DOCK_SYSTEM, "player": "p1", "previous": None}
-    ]
+    state.invasion = InvasionState(
+        position=DOCK_SYSTEM,
+        attacker="p1",
+        phase=InvasionPhase.ESTABLISH,
+        results=[{"planet": JORD, "previousOwner": None, "outcome": "captured"}],
+    )
     return state
 
 
@@ -342,6 +410,7 @@ def _sdn2_case() -> PaxCardCase:
     return PaxCardCase(
         component_key="technologies:sdn2",
         act=act,
+        label="invasion:next",
         expect_official=lambda run: _check(
             "gd" in run.after.players["p1"].exhausted_technologies
             and not run.after.pending_offers,
@@ -352,42 +421,58 @@ def _sdn2_case() -> PaxCardCase:
             "PAX Super Dreadnought II: spend a strategy token to ready a technology",
         ),
         outcome=readied,
-        visible=False,
+        visible=True,
     )
 
 
 def _ac2_state(seed: int) -> GameState:
     state = _state(seed, faction="sol")
     _techs(state, "p1", "ac2")
-    state.systems["001"] = SystemState(
-        position="001", system_id="19", command_tokens=["p1"]
+    state.active_system = "301"
+    state.tactical_step = TacticalStep.MOVEMENT
+    state.systems["000"].planet_units = {}
+    state.systems["000"].space_units = {"p1": {"carrier": 1}}
+    state.systems["101"] = SystemState(
+        position="101", system_id="19", command_tokens=["p1"]
     )
-    state.systems["002"] = SystemState(
-        position="002", system_id="19", command_tokens=["p1"]
+    state.systems["201"] = SystemState(
+        position="201", system_id="19", command_tokens=["p1"]
     )
-    state.systems["003"] = SystemState(position="003", system_id="19")
+    state.systems["301"] = SystemState(
+        position="301", system_id="19", command_tokens=["p1"]
+    )
     return state
 
 
 def _ac2_case() -> PaxCardCase:
-    route = ["000", "001", "002", "003"]
+    route = ["000", "101", "201", "301"]
 
-    def bonus(run: PaxRun) -> int:
-        return int(_value(run, lambda: movement_paths.range_bonus(
-            run.after, _grid(), route, "p1", "carrier"
-        )))
+    def act(game: PaxGame) -> None:
+        grid = _line_grid()
+        legal, _reason = movement.can_move(
+            game.state, grid, game.registry, "000", "carrier", "p1", route=route
+        )
+        if legal:
+            game.state = movement.move_fleet(
+                game.state, grid, game.registry, "000", {"carrier": 1}, {}, "p1",
+                route=route,
+            )
+
+    def moved(run: PaxRun) -> int:
+        return int(run.after.systems["301"].space_units.get("p1", {}).get("carrier", 0))
 
     return PaxCardCase(
         component_key="technologies:ac2",
-        act=lambda _game: None,
+        act=act,
+        label="tactical:move:000",
         expect_official=lambda run: _check(
-            bonus(run) == 0, "official Advanced Carrier II: no route bonus"
+            moved(run) == 0, "official Advanced Carrier II: 3 hops are out of range"
         ),
         expect_pax=lambda run: _check(
-            bonus(run) == 1,
-            "PAX Advanced Carrier II: +1 through 2 systems with command tokens",
+            moved(run) == 1,
+            "PAX Advanced Carrier II: the route bonus makes the 3-hop move legal",
         ),
-        outcome=bonus,
+        outcome=moved,
         visible=False,
     )
 
@@ -428,6 +513,7 @@ def _pws2_case() -> PaxCardCase:
     return PaxCardCase(
         component_key="technologies:pws2",
         act=act,
+        label="battle:assign:p1",
         expect_official=lambda run: _check(
             supernova(run) is False and not run.after.pending_offers,
             "official Prototype War Sun II: no supernova clause",
@@ -437,7 +523,8 @@ def _pws2_case() -> PaxCardCase:
             "PAX Prototype War Sun II: the flagship system is a supernova this action",
         ),
         outcome=supernova,
-        visible=False,
+        visible=True,
+        partial=True,  # a hit on an undamaged war sun is not a separate input yet
     )
 
 

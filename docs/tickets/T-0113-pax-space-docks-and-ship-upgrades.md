@@ -98,35 +98,39 @@ Night lanes as in T-0110: commit only this ticket's files, not `docs/PAX_COVERAG
 
 - **Home mechanic shape:** one predicate, `board_graph.is_home_for_player` (planet / position /
   dock), fed by the hook `home.treated_planets`; the Space Dock II family registers it per card
-  (`technologies:sd2`, `ffac2`, `dt2`, `helios2`). `dock_home_planets` reads the clause from the
-  unit's PAX ability text, so an official dock (no clause) is never home. Space Dock II / Dimensional
+  (`technologies:sd2`, `ffac2`, `dt2`, `helios2`). The scope is a DATA flag on the PAX unit entry
+  (`treatedHomeScope`: `"planet"` or `"system"`) - not a text search. Space Dock II / Dimensional
   Tear II / Helios V2 treat **the dock and the planet**; Floating Factory II treats **the dock and
-  the owner's planets in its system**. Another planet of the same system is not home.
-- **Global helpers:** `home_positions_by_player` / `home_positions` append the treated systems
-  **after** the true home(s) (`treated=True` default). Callers that take `positions[0]` as "the home
-  system" (objectives) keep the real home. The "outside your home system" objective choice is not
-  parameterized yet (objective code is out of this ticket); the true home stays the scoring home, so
-  the PAX choice cannot prevent that score today. Open: whether the player should be able to opt in
-  for an objective that counts home planets.
-- **Sarween Tools** counts a treated dock both on a planet and a floating dock in space (R67.7).
-- **sdn2 window:** `INVASION/END` of that invasion; gained planets come from
-  `state.control_changes` filtered by position/player. Requires at least one gained planet,
-  gained >= the owner's dreadnoughts there, one exhausted technology and a spendable strategy token.
-  Any exhausted technology can be readied (the card does not restrict the type).
+  the owner's planets in its system**. Another planet of the same system is not home. The treated
+  part is active **only while the dock's owner is the active player** ("During your turn").
+- **Global helpers:** `home_positions_by_player` / `home_positions` default to `treated=False`
+  (true home only), so board edges, audio, objectives and faction hooks are unchanged. The only
+  opt-ins are the two Sarween functions (see below); a future call site must ask
+  `board_graph.is_home_for_player` (or pass `treated=True`, which applies only to the active
+  player). The "outside your home system" objective choice stays settled: the true home is the
+  scoring home, the PAX treatment is a player benefit.
+- **Sarween Tools** counts a treated dock both on a planet and a floating dock in space (R67.7),
+  only in PAX and only during the owner's turn. An OFFICIAL game keeps exactly the old count
+  (planet docks in the true home systems).
+- **sdn2 window:** `INVASION/END` of that invasion; the planets gained come from **that invasion's
+  own results** (`state.invasion.results`, `outcome == "captured"`, previous owner not the
+  attacker), not the whole tactical action. Requires at least one gained planet, gained >= the
+  owner's dreadnoughts there, one exhausted technology and a spendable strategy token. Any
+  exhausted technology can be readied (the card does not restrict the type).
 - **sdn2 / pws2 offers** are real reaction offers through `triggers`; both have API scenarios in
   `tests/factions/test_flows_l1z1x.py` / `tests/factions/test_flows_muaat.py`.
 - **ac2:** "moves through" = intermediate systems only (`route[1:-1]`, the D.W.S. Luminous reading);
   at least 2 distinct systems with the owner's command tokens give +1.
 - **pws2 hit assignment:** implemented at `UNIT_SUSTAIN_DAMAGE/AFTER`, i.e. the normal SUSTAIN
-  DAMAGE rules assign the hit. The card text may also allow a lethal hit on an already damaged war
-  sun; that window is not opened yet (open question). The system is chosen separately and must
-  contain the owner's flagship, must not be the Mecatol Rex system and must not already be a
-  supernova. Duration: end of the tactical action; for a component action (no tactical scope) the
-  turn.
-- **Activity:** technology/unit-upgrade hooks add an `ability_notes` note where a player-visible
-  choice happens (sdn2 readied technology, pws2 supernova), but the stage kit runs these cards with
-  `visible=False` - same as the T-0110 generic-technology batch, where the technology hooks have no
-  commit label of their own. A dedicated Activity feed entry per hook is a possible follow-up.
+  DAMAGE rules assign the hit. Assigning a hit to an undamaged war sun that does not use SUSTAIN
+  DAMAGE is not a separate input yet, so the card is **partial** (not coded). The system is chosen
+  separately and must contain the owner's flagship, must not be the Mecatol Rex system and must not
+  already be a supernova. Duration: end of the tactical action; for a component action (no tactical
+  scope) the turn.
+- **Activity:** the engine derives specific facts for these two cards - `tech_readied` (sdn2, and
+  any single in-play readying) and `supernova` (pws2, with the system position) - rendered in
+  `describeActivity.tsx` and pinned in `tests/test_activity.py`; the two `PaxCardCase`s are
+  `visible=True` with the real commit labels (`invasion:next`, `battle:assign:p1`).
 - **Class C combos** (T-0107): the Cabal rift, Saar floating/blockade and Bastion +2 resource hooks
   are re-registered with `variant="black_spectrum"`; the official versions stay untouched.
 
@@ -172,8 +176,8 @@ Night lanes as in T-0110: commit only this ticket's files, not `docs/PAX_COVERAG
   T-0115's lane, not this ticket's files).
 - `uv run ruff check <changed files>` — **all checks passed**.
 - `uv run mypy <changed files>` — **no issues in 14 source files**.
-- `uv run python -m src.audit.pax_coverage --write` — wrote the report; all seven cards are
-  `coded`.
+- `uv run python -m src.audit.pax_coverage --write` — wrote the report; six cards `coded`,
+  Prototype War Sun II `partial`.
 
 **Not committed (other lanes' hunks):** `docs/PAX_COVERAGE.md` (regenerated, contains other lanes'
 rows), `docs/tickets/T-0110-pax-generic-tech-passives.md`,
@@ -181,3 +185,77 @@ rows), `docs/tickets/T-0110-pax-generic-tech-passives.md`,
 
 **Open questions:** see `## Decisions for review` (objective choice for the treated home; pws2 on a
 lethal hit; Activity entry per technology hook).
+
+### Review fixes (after b4e8c8a7, T-0110 second fixes on HEAD)
+
+- **Items 1-2 (active turn / global sets):** `board_graph.is_home_for_player` is the only route to
+  the treated home; its treated branches require `state.active_player_id == player_id`.
+  `home_positions` and `home_positions_by_player` default to `treated=False` (true home only);
+  `treated=True` applies only to the active player. Board edges, audio, objectives and faction
+  hooks are back to the true homes.
+- **Item 3 (position-only):** a position-only query returns the true home only; the treated branch
+  needs `planet=` or `base_type="spacedock"`. The dead fallback (`treated_home_positions` OR dock)
+  is gone; `test_pax_dock_does_not_make_the_whole_system_home` now pins the position-only path.
+- **Item 4 (official Sarween):** `sarween_home_docks` keeps the exact old official count (planet
+  docks in true home systems). The treated/floating docks count only when `sarween_pax(registry)`
+  and the owner is active. `test_official_sarween_counts_planet_docks_only` pins it.
+- **Item 5 (no text matching):** the mechanic is declared per PAX unit by the data flag
+  `treatedHomeScope` (`"planet"` / `"system"`) on the four PAX dock entries; `_dock_home` resolves
+  the unit variant once and returns both planets and positions. `HOME_TREATED_CLAUSE` /
+  `FLOATING_CLAUSE` are gone.
+- **Item 6 (pws2):** declared `partial` (variant-scoped) with the reason "assigning a hit to an
+  undamaged war sun without SUSTAIN DAMAGE is not a separate input"; the `PaxCardCase` runs
+  `partial=True`.
+- **Item 7 (Activity):** new facts `tech_readied` (sdn2 and any single in-play readying; status
+  phase bulk readying excluded) and `supernova` (position = the system; the generic effect fact is
+  suppressed). `describeActivity.tsx` renders both; `tests/test_activity.py` and
+  `describeActivity.techFacts.test.tsx` pin them; both `PaxCardCase`s are `visible=True` with the
+  real labels `invasion:next` / `battle:assign:p1`.
+- **Item 8 (sdn2):** gained planets are read from `state.invasion.results` (this invasion only:
+  `outcome == "captured"`, previous owner not the attacker).
+- **Item 9 (`_position_of_planet`):** uses the bound placed grid (`grid.positions` +
+  `grid.system_id_at`), never the first tile that lists the planet; state units/owners first, then
+  the placed map.
+- **Item 10 (real consumer paths):** sd2 and helios2 drive `production.produce` (9 / 11 fighters -
+  the PAX limit accepts, the official rejects); dt2 drives `capacity.players_with_excess` (13 vs 12
+  slots); ac2 drives `movement.can_move` + `move_fleet` on a 3-hop route (official out of range,
+  PAX reaches).
+- **Opted-in call sites:** `src/core/production.py::sarween_home_production` and
+  `src/core/production.py::sarween_home_docks` (both via `board_graph.is_home_for_player`; PAX +
+  active owner). No other call site uses `treated=True`.
+
+**Review-fix QA:** batch 267 passed (same files + `test_activity.py`); `tests/factions -k
+"saar or cabal or bastion or l1z1x or sol or muaat"` 344 passed; 25 home-system files 949 passed;
+`test_flows_l1z1x` / `test_flows_muaat` / flow coverage 20 passed; full non-engine **8132 passed,
+112 skipped, 1 failed** (the same T-0115 `test_settle_label_classification` failure, not this
+ticket's files); ruff/mypy clean; frontend `tsc` clean, ActivityPanel vitest **56 passed**, eslint
+clean; PAX coverage shows six `coded` + pws2 `partial`.
+
+## Review findings on b4e8c8a7 (reviewer 2026-12-05) — fix after the T-0110 second fixes land (production.py shared)
+
+Orchestrator decision on the card text ("During your turn, you may treat this space dock and this planet as if they
+were in your home system"): the treated planets count as home **only while their owner is the active player** and
+**only through the player-aware central point** `board_graph.is_home_for_player`. The global home sets
+(`home_positions` / `home_positions_by_player` / `home_system_ids`) default to `treated=False` — the true
+home only — so board edges, Become a Martyr, faction hooks and audio are unchanged. Opt in, call site by call site,
+only for rules the owner benefits from during their own turn (production, Sarween Tools, …); list each opted-in call
+site in `## Result`. The "may" is satisfied because a treated planet never counts against the owner (objective
+"outside your home system" keeps the true home, R67 §67.7).
+
+1. HIGH: enforce "During your turn" (`board_graph.py:233-255,334-374,172-195,377-410`).
+2. HIGH: global home sets default to `treated=False`; opt in through `is_home_for_player` only (see above).
+3. MEDIUM: a `position`-only query must not make the whole system home (`board_graph.py:372-374`); remove the
+   dead code at `:370-371`; test the position-only path.
+4. MEDIUM: official `sarween_home_docks` (`production.py:1102-1106`) must count exactly what it did before
+   (planet docks only) in an official game.
+5. MEDIUM: do not key the mechanic on literal English clauses (`HOME_TREATED_CLAUSE`, `FLOATING_CLAUSE`,
+   `board_graph.py:200-202`) — declare it per unit with a PAX registration (or a data flag on the PAX entries);
+   resolve the unit variant once.
+6. MEDIUM: pws2 cannot assign a hit to an undamaged war sun → `declare_partial` unless fixed; objective opt-in is
+   settled by the decision above (not a gap).
+7. MEDIUM: Activity entries for the supernova effect and the sdn2 technology readied (`core/activity.py` +
+   `describeActivity.tsx` + `tests/test_activity.py`); flip those cases to visible.
+8. LOW: sdn2 counts planets gained in THIS invasion only, not the whole tactical action (`l1z1x.py:320-330`).
+9. LOW: `_position_of_planet` (`board_graph.py:205-215`) must use the placed map, not the first tile listing the
+   planet.
+10. LOW: the four consumer-value cases (`tests/test_pax_unit_upgrades.py:185-392`) drive a real production / move.
