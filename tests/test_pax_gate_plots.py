@@ -30,9 +30,9 @@ from src.core.hooks.factions import firmament as fm
 from src.core.registry import StaticDataRegistry
 
 PLOT_CARDS = (fm.ASSAIL, fm.ENERVATE, fm.EXTRACT, fm.SEETHE, fm.SIPHON)
-# Plots whose PAX clauses are coded (T-0115): they have PAX registrations next to the official
-# hooks. Seethe's PAX version is T-0112.
-PAX_CODED = (fm.ASSAIL, fm.ENERVATE, fm.EXTRACT, fm.SIPHON)
+# Plots whose PAX clauses are coded (T-0115, Seethe T-0112): they have PAX registrations next to
+# the official hooks.
+PAX_CODED = (fm.ASSAIL, fm.ENERVATE, fm.EXTRACT, fm.SEETHE, fm.SIPHON)
 
 # Every Firmament/Obsidian hook that implements a plot's own text: function name -> plot id.
 # A new plot hook must be added here with its ``covers="genericcards:<plot>"`` (the second guard
@@ -241,36 +241,34 @@ def test_blades_orchestra_triggers_the_reveal_hook_of_the_plot_in_play(
 ) -> None:
     """The Orchestra is shared: it must reach the active reveal hook, not gate the caller.
 
-    Seethe has no PAX reveal yet (T-0112) - its official hook is off under PAX. Extract's PAX
-    reveal is coded (T-0115): the offer appears and the puppeted player returns the technology
-    before the Obsidian gains it.
+    Seethe (T-0112) and Extract (T-0115) are coded for PAX: the offer appears in both versions
+    and the difference is in the resolved effect (Seethe destroys officially, captures under PAX;
+    Extract returns the puppeted technology before the Obsidian gains it).
     """
-    for registry, active in (
-        (official, True),
-        (pax, plot == fm.EXTRACT),  # Seethe's PAX reveal is T-0112
-    ):
+    for registry in (official, pax):
         rules_hooks.bind_registry(registry)
         state = _state(registry)
         state.players["p2"].technologies = ["gd"]
         plots.place(state, "p1", plot, "p2")
         flipped = _flip(state, registry)  # pending_offers are left in place on purpose
         offers = _offers(flipped, "p1", label)
-        if active:
-            assert offers
-            params = {"planet": "lodor"} if plot == fm.SEETHE else {"technology": "gd"}
-            flipped = triggers.accept_offer(flipped, "p1", offers[0].id, params)
-            if plot == fm.SEETHE:
-                assert not flipped.systems[LODOR].planet_units.get("lodor", {}).get("p2")
+        assert offers
+        params = {"planet": "lodor"} if plot == fm.SEETHE else {"technology": "gd"}
+        flipped = triggers.accept_offer(flipped, "p1", offers[0].id, params)
+        if plot == fm.SEETHE:
+            units = flipped.systems[LODOR].planet_units.get("lodor", {}).get("p2", {})
+            if registry.content_set == variants.PAX:
+                assert not units.get("infantry")  # captured
+                assert units.get("pds") == 1  # a structure stays
+                assert flipped.players["p1"].captured_tokens.get("infantry") == 3
             else:
-                assert "gd" in flipped.players["p1"].technologies
-                if registry.content_set == variants.PAX:
-                    assert "gd" not in flipped.players["p2"].technologies
-                else:
-                    assert "gd" in flipped.players["p2"].technologies
+                assert not units  # destroyed
         else:
-            assert offers == []
-            assert flipped.systems[LODOR].planet_units["lodor"]["p2"]["infantry"] == 3
-            assert "gd" not in flipped.players["p1"].technologies
+            assert "gd" in flipped.players["p1"].technologies
+            if registry.content_set == variants.PAX:
+                assert "gd" not in flipped.players["p2"].technologies
+            else:
+                assert "gd" in flipped.players["p2"].technologies
 
 
 
@@ -321,21 +319,24 @@ def test_siphon_copies_commodity_gains_in_both_versions(
 # --- Seethe ------------------------------------------------------------------------------------
 
 
-def test_seethe_reveal_destroys_units_only_in_official(
+def test_seethe_reveal_destroys_or_captures_by_version(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
-    for registry, active in ((official, True), (pax, False)):
+    """Official Seethe destroys every unit; the PAX card captures the capturable ones."""
+    for registry in (official, pax):
         rules_hooks.bind_registry(registry)
         state = _obsidian(registry, (fm.SEETHE, "p2"))
         _fire_ability(state, fm.SEETHE_REVEAL, "p2")
         offers = _offers(state, "p1", "Seethe")
-        if active:
-            assert offers
-            state = triggers.accept_offer(state, "p1", offers[0].id, {"planet": "lodor"})
-            assert not state.systems[LODOR].planet_units.get("lodor", {}).get("p2")
+        assert offers
+        state = triggers.accept_offer(state, "p1", offers[0].id, {"planet": "lodor"})
+        units = state.systems[LODOR].planet_units.get("lodor", {})
+        if registry.content_set == variants.PAX:
+            assert not units.get("p2", {}).get("infantry")  # captured, not destroyed
+            assert units.get("p2", {}).get("pds") == 1  # structures are not capturable
+            assert state.players["p1"].captured_tokens.get("infantry") == 3
         else:
-            assert offers == []
-            assert state.systems[LODOR].planet_units["lodor"]["p2"]["infantry"] == 3
+            assert not units  # everything destroyed, structures included
 
 
 def test_seethe_status_infantry_destroy_is_off_in_pax(

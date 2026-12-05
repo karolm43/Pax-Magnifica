@@ -241,6 +241,38 @@ def test_obsidian_neural_parasite_at_the_start_of_the_turn(registry: StaticDataR
     assert notes and notes[-1]["position"] == near
 
 
+@pytest.fixture(scope="module")
+def pax_registry() -> StaticDataRegistry:
+    from src.core import variants
+
+    return StaticDataRegistry(content_set=variants.PAX)
+
+
+def test_pax_seethe_returns_a_captured_unit_through_the_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The Obsidian's PAX Seethe status decision reaches the player and places real units."""
+    flow = Flow(pax_registry, "firmament", pax=True)
+
+    def put(p: Json) -> None:
+        p["private"]["plot_hand"] = [x for x in p["private"]["plot_hand"] if x != "seethe"]
+        p["private"]["plot_identities"] = {"1": "seethe"}
+        p["plots"] = [{"identifier": 1, "tokens": [flow.other], "plot": "seethe"}]
+
+    flow.player(put)
+    flow.use("ability", "puppetsoftheblade")
+    assert _me(flow)["faction"] == "obsidian"
+    flow.player(lambda p: p.update(captured_units={flow.other: {"cruiser": 1}}))
+    flow.to_status()
+    flow.accept(
+        "Seethe: return captured units",
+        {"returns": [f"{flow.other}|cruiser>{flow.home}|space"]},
+    )
+    state = flow.state()
+    assert state["players"][flow.me]["captured_units"] == {}
+    assert state["systems"][flow.home]["space_units"][flow.me]["cruiser"] >= 2
+
+
 @covers("leaders:obsidianagent")
 def test_vos_hollow_during_a_space_combat(registry: StaticDataRegistry) -> None:
     flow = _obsidian_flow(registry)

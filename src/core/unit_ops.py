@@ -256,7 +256,9 @@ def remove_units(
             _note_crash_site(state, system, player_id)
         from src.core import capture  # lokalnie: capture woła ten moduł (from_board)
 
-        capture.on_destroyed(state, system.position, zone, player_id, base_type, min(count, before))
+        captured = capture.on_destroyed(
+            state, system.position, zone, player_id, base_type, min(count, before)
+        ) or {}
         combat = state.active_combat
         triggers.fire(
             state, GameEvent.UNIT_DESTROYED, Moment.AFTER, subject=player_id,
@@ -265,7 +267,10 @@ def remove_units(
                  # destroyed by the owner's own hit assignment (simultaneous losses)
                  "assigned": combat is not None and combat.assigning_losses == player_id,
                  # galvanized units among them (A3 Valiance, Lyra Keen - RULES.md 62.27)
-                 "galvanized": galvanized_lost},
+                 "galvanized": galvanized_lost,
+                 # the effect that captured the unit (``capture.on_destroyed``), if any
+                 "captured_by": captured.get("player"),
+                 "captured_with": captured.get("component")},
         )
         from src.core import objective_events  # lokalnie: unika cyklu importów
 

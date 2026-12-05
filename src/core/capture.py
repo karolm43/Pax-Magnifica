@@ -17,9 +17,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.core import rules_hooks, ship_roles
+from src.core import board_reinforcements, exhaust, planet_stats, rules_hooks, ship_roles, unit_ops
 from src.core.game_state import GameState, SystemState
 from src.core.unit_catalog import is_space_unit
+from src.core.unit_ops import UnitCause
 
 TOKEN_TYPES = ("fighter", "infantry")  # żetony zastępcze: przechwytywane jako żeton z puli
 STRUCTURES = ("pds", "spacedock")
@@ -175,12 +176,18 @@ def note_capture(
 
 def on_destroyed(
     state: GameState, position: str, zone: str, owner: str, base_type: str, count: int
-) -> None:
+) -> dict[str, str] | None:
     """Zniszczona jednostka: pierwszy gracz, którego komponent pozwala (PERMIT
     ``capture.destroyed``), przechwytuje ją (raz). Woła ``unit_ops.remove_units`` po zdjęciu
-    z planszy."""
+    z planszy.
+
+    Returns:
+        ``{"player": capturer, "component": covers}`` of the capturing effect, else ``None``.
+        ``unit_ops`` puts it into the ``UNIT_DESTROYED`` context so a card that paid a cost can
+        see whether its own hook did the capturing (Self-Assembly Routines: exhaust only then).
+    """
     if not capturable(base_type) or count <= 0:
-        return
+        return None
     ctx: dict[str, Any] = {
         "player": owner, "base_type": base_type, "position": position, "zone": zone,
     }
@@ -191,7 +198,8 @@ def on_destroyed(
             taken = capture_removed(state, capturer, owner, base_type, count)
             note_capture(state, capturer, hook.covers or "", owner, base_type, taken,
                          position=position)
-            return
+            return {"player": capturer, "component": hook.covers or ""}
+    return None
 
 
 def can_capture_from_reinforcements(
@@ -307,6 +315,153 @@ def return_all(state: GameState, capturer: str) -> dict[str, dict[str, int]]:
 def spend_captured(state: GameState, capturer: str, base_type: str, owner: str) -> None:
     """Koszt komponentu „return 1 captured unit of that type” (Amalgamation, Riftmeld)."""
     return_unit(state, capturer, TOKEN if is_token(base_type) else owner, base_type, 1)
+
+
+def _placement_zone(base_type: str, zone: str) -> bool:
+    """Statki only in space; ground forces and structures only on a planet.
+
+    A war sun / flagship may carry infantry (the PAX infantry cards place captured infantry in its
+    space area), so the caller passes the zone it knows is legal; a plain ship never lands.
+    """
+    return is_space_unit(base_type) == (zone == "space")
+
+
+def _held_by(state: GameState, capturer: str, owner: str, base_type: str) -> int:
+    player = state.players.get(capturer)
+    if player is None:
+        return 0
+    if is_token(base_type):
+        return player.captured_tokens.get(base_type, 0)
+    return player.captured_units.get(owner, {}).get(base_type, 0)
+
+
+def place_captured(
+    state: GameState,
+    capturer: str,
+    base_type: str,
+    position: str,
+    zone: str,
+    count: int = 1,
+    owner: str | None = None,
+) -> int:
+    """Puts captured pieces back onto the board (R_capture notes/5: only when instructed).
+
+    A captured fighter/infantry token belongs to no player, so the ``capturer`` places it
+    (``owner`` is ignored). A captured ship/mech keeps its original owner: ``owner`` names that
+    player and the piece returns to the board under them. The capturer's sheet is decremented
+    first, so the caller cannot place more than it holds.
+
+    Raises:
+        ValueError: Nothing captured of that type, an unknown system/owner, or a wrong zone.
+    """
+    player = state.players.get(capturer)
+    system = state.systems.get(position)
+    if player is None or system is None:
+        raise ValueError("Unknown capturer or system.")
+    if not _placement_zone(base_type, zone) and not (
+        not is_space_unit(base_type) and zone == "space"
+    ):
+        # A PAX infantry card may place captured infantry in the space area of a war sun or a
+        # flagship ("in a space area with a war sun"); the caller picked that destination from the
+        # card text, so a ground force in space is allowed here (and only here).
+        raise ValueError("That unit cannot be placed in that zone.")
+    unit_owner = TOKEN if is_token(base_type) else str(owner or "")
+    if not is_token(base_type) and unit_owner not in state.players:
+        raise ValueError("Say whose captured unit is placed.")
+    placed = min(int(count), _held_by(state, capturer, unit_owner, base_type))
+    if placed <= 0:
+        raise ValueError("You have not captured that many of these units.")
+    return_unit(state, capturer, unit_owner, base_type, placed)
+    unit_ops.place_units(
+        state, system, zone, capturer if is_token(base_type) else unit_owner, base_type,
+        placed, UnitCause.PLACED,
+    )
+    return placed
+
+
+def produce_from_captured(
+    state: GameState,
+    capturer: str,
+    base_type: str,
+    position: str,
+    zone: str,
+    *,
+    owner: str | None = None,
+    source: str | None = None,
+    count: int = 1,
+) -> int:
+    """Returns captured pieces as a COST, then places the same type from the capturer's pieces.
+
+    ``owner`` is the original owner of the captured ship/mech, or ``capture.TOKEN`` for a
+    fighter/infantry token. Production limits apply: ``board_reinforcements.place_unit`` places
+    from the capturer's reinforcements and, when they are empty, has the player take a piece from
+    the board (R_capture notes/6; ``source`` = ``"<position>|<zone>"`` chosen by the player).
+
+    Returns:
+        How many pieces were placed (0 when nothing was captured).
+    """
+    system = state.systems.get(position)
+    if state.players.get(capturer) is None or system is None:
+        raise ValueError("Unknown capturer or system.")
+    if not _placement_zone(base_type, zone):
+        raise ValueError("That unit cannot be placed in that zone.")
+    unit_owner = TOKEN if is_token(base_type) else str(owner or "")
+    placed = min(int(count), _held_by(state, capturer, unit_owner, base_type))
+    for _ in range(max(0, placed)):
+        return_unit(state, capturer, unit_owner, base_type, 1)
+        board_reinforcements.place_unit(
+            state, system, zone, capturer, base_type, source=source,
+        )
+    return placed
+
+
+def can_produce_from_captured(
+    state: GameState, capturer: str, base_type: str, *, owner: str | None = None
+) -> bool:
+    """Could ``produce_from_captured`` place the produced unit (holding one aside)?
+
+    The player's OWN captured ship/mech always can: returning it refills their reinforcements and
+    the production takes it back (net zero). A token needs a free reinforcement (unlimited).
+    """
+    unit_owner = TOKEN if is_token(base_type) else str(owner or "")
+    if _held_by(state, capturer, unit_owner, base_type) <= 0:
+        return False
+    if not is_token(base_type) and unit_owner == capturer:
+        return True
+    return board_reinforcements.can_place(state, capturer, base_type)
+
+
+def ready_gained_planet(
+    state: GameState,
+    player_id: str,
+    position: str,
+    planet: str,
+    *,
+    compare_influence: bool = False,
+) -> bool:
+    """"When you gain control of a planet, if you have more infantry on that planet than its
+    resource value, gain that planet readied" (PAX Infantry II family).
+
+    ``compare_influence`` (Spec Ops II): more than the resource OR the influence value. Only
+    infantry count (a mech does not). Returns whether the planet was readied; readying goes
+    through ``exhaust`` (the ONE place that readies planets).
+    """
+    system = state.systems.get(position)
+    player = state.players.get(player_id)
+    registry = rules_hooks.bound_registry()
+    if system is None or player is None or registry is None:
+        return False
+    if system.planet_owners.get(planet) != player_id:
+        return False
+    infantry = unit_ops.count_in_zone(system, planet, player_id, "infantry")
+    values = [planet_stats.resources_of(state, registry, planet)]
+    if compare_influence:
+        values.append(planet_stats.influence_of(state, registry, planet))
+    if not any(infantry > value for value in values):
+        return False
+    if planet in player.exhausted_planets:
+        exhaust.ready_planets(state, player_id, [planet])
+    return True
 
 
 def release_to_blockaders(state: GameState, capturer: str, position: str) -> list[str]:

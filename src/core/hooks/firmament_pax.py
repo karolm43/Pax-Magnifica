@@ -27,6 +27,8 @@ from typing import Any, cast
 from src.core import (
     ability_notes,
     active_effects,
+    board_reinforcements,
+    capture,
     payment,
     relics,
     rules_hooks,
@@ -584,3 +586,264 @@ on_event(
     optional=True, condition=_extract_gain_ready, inputs=fm.extract_gain_inputs,
     covers=f"genericcards:{fm.EXTRACT}", variant=PAX, label="Extract: gain that technology",
 )(fm.extract_gain)
+
+
+# ===================================================================================== Seethe
+# "When this card is revealed, capture each unit on a non-home planet controlled by the puppeted
+# player. / Once per combat in which you are the defender, after 1 of the puppeted player's
+# non-structure units is destroyed, you may capture that unit. / At the start of the status phase,
+# you may return 1 or more captured units of the puppeted player. Then, for each returned unit,
+# place 1 unit of that type from your reinforcements in a system that contains your units and no
+# other players' units." The official Seethe hooks are off under PAX (the plot is replaced).
+
+_SPACE = "space"
+SEETHE_COMBAT = "genericcards:seethe:combat"
+
+
+@on_event(
+    GameEvent.FACTION_ABILITY_USED, Moment.AFTER, _src(),
+    where={"ability": fm.SEETHE_REVEAL}, condition=_is_target,
+    covers=f"genericcards:{fm.SEETHE}", decide=True, inputs=fm.seethe_inputs,
+    variant=PAX, label="Seethe: capture the planet's units",
+)
+def seethe_reveal_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """Seethe PAX: capture every capturable unit on the puppeted player's non-home planet.
+
+    Structures are not capturable and stay (R_capture: only non-fighter ships/mechs go on the
+    sheet, fighters/infantry become tokens); a unit the capturer cannot take (blockade) stays.
+    Every player's units on the planet are captured (the official Seethe assumption, R62 495).
+    """
+    planet = str(_params(ctx).get("planet") or "")
+    puppet = str(ctx.get("puppet"))
+    if planet not in fm.seethe_planets(state, puppet):
+        raise ValueError("Choose a non-home planet the puppeted player controls.")
+    position = fm._planet_position(state, planet)  # noqa: SLF001
+    assert position is not None
+    system = state.systems[position]
+    present = [
+        (owner, base_type, count)
+        for owner, units in sorted(system.planet_units.get(planet, {}).items())
+        for base_type, count in sorted(units.items())
+        if count > 0
+    ]
+    for owner, base_type, count in present:
+        if not capture.capturable(base_type):
+            continue
+        taken = capture.from_board(
+            state, player_id, owner, position, planet, base_type, count,
+        )
+        capture.note_capture(
+            state, player_id, f"genericcards:{fm.SEETHE}", owner, base_type, taken,
+            position=position,
+        )
+    ability_notes.note(
+        state, player_id, f"abilities:{fm.MARIONETTES}",
+        f"Seethe: captures the units on {fm._planet_name(planet)}",  # noqa: SLF001
+        position=position, planet=planet,
+    )
+
+
+@register(
+    rules_hooks.POINT_CAPTURE_DESTROYED, _src(), HookKind.PERMIT,
+    covers=f"genericcards:{fm.SEETHE}", variant=PAX,
+)
+def seethe_capture(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """Seethe PAX: once per combat, the defending Obsidian captures a destroyed puppet unit."""
+    combat = state.active_combat
+    if combat is None or combat.defender != player_id:
+        return False
+    if str(ctx.get("position") or "") != combat.position:
+        return False
+    if ctx.get("player") not in fm.puppeted(state, player_id, fm.SEETHE):
+        return False
+    if not capture.capturable(str(ctx.get("base_type") or "")):
+        return False
+    if active_effects.has_effect(state, player_id, SEETHE_COMBAT):
+        return False
+    active_effects.add_effect(state, SEETHE_COMBAT, Duration.COMBAT, owner=player_id)
+    return True
+
+
+# --- The status-phase return and replacement ------------------------------------------------
+
+
+def seethe_captured(state: GameState, player_id: str) -> dict[str, dict[str, int]]:
+    """``{puppet: {base_type: count}}`` the Obsidian holds of its puppeted players' units."""
+    player = state.players.get(player_id)
+    if player is None:
+        return {}
+    return {
+        puppet: dict(units)
+        for puppet, units in player.captured_units.items()
+        if puppet in fm.puppeted(state, player_id, fm.SEETHE) and units
+    }
+
+
+def _has_any_unit(system_units: Mapping[str, Mapping[str, int]], owner: str) -> bool:
+    return any(count > 0 for count in system_units.get(owner, {}).values())
+
+
+def seethe_zones(state: GameState, player_id: str) -> list[tuple[str, str]]:
+    """Destination zones: ``(value "<position>|<zone>", label)`` in systems that hold the
+    Obsidian's units and no other player's units."""
+    registry = _registry()
+    found: list[tuple[str, str]] = []
+    for position, system in sorted(state.systems.items()):
+        if any(
+            owner != player_id and any(count > 0 for count in units.values())
+            for owner, units in system.space_units.items()
+        ):
+            continue
+        if any(
+            owner != player_id and any(count > 0 for count in units.values())
+            for by_player in system.planet_units.values()
+            for owner, units in by_player.items()
+        ):
+            continue
+        mine = _has_any_unit(system.space_units, player_id) or any(
+            _has_any_unit(by_player, player_id) for by_player in system.planet_units.values()
+        )
+        if not mine:
+            continue
+        label = f"system {position}"
+        found.append((f"{position}|{_SPACE}", f"{label} (space)"))
+        for planet, owner in sorted(system.planet_owners.items()):
+            if owner != player_id:
+                continue
+            found.append(
+                (f"{position}|{planet}", registry.planets[planet].name
+                 if planet in registry.planets else planet)
+            )
+    return found
+
+
+def _seethe_return_options(state: GameState, player_id: str) -> list[dict[str, Any]]:
+    options: list[dict[str, Any]] = []
+    for puppet, units in sorted(seethe_captured(state, player_id).items()):
+        for base_type, count in sorted(units.items()):
+            if count <= 0:
+                continue
+            options.append(oi.option(
+                f"{puppet}|{base_type}", f"{base_type} ({puppet})", meta={"count": count},
+            ))
+    return options
+
+
+def _placement_allowed(base_type: str, zone: str) -> bool:
+    return is_space_unit(base_type) == (zone == _SPACE)
+
+
+def _seethe_status_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
+    zones = [value.partition("|")[2] for value, _label in seethe_zones(state, player_id)]
+    captured = seethe_captured(state, player_id)
+    return any(
+        _placement_allowed(base_type, zone)
+        for units in captured.values()
+        for base_type, count in units.items() if count > 0
+        for zone in zones
+    )
+
+
+def seethe_status_inputs(
+    state: GameState, _registry_: Any, player_id: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """Which captured units return and where each replacement unit is placed."""
+    zones = seethe_zones(state, player_id)
+    targets = [oi.option(value, label) for value, label in zones]
+    found = _seethe_return_options(state, player_id)
+    total = sum(int((option.get("meta") or {}).get("count", 0)) for option in found)
+    returns = oi.pairs(
+        "returns", "Captured units to return and replace", found, targets,
+        1, total,
+        source_label="Captured unit", target_label="System", distinct_targets=False,
+    )
+    inputs = [returns]
+    takes: list[dict[str, Any]] = []
+    for puppet, units in sorted(seethe_captured(state, player_id).items()):
+        for base_type, count in sorted(units.items()):
+            if count <= 0 or not board_reinforcements.needs_board_source(
+                state, player_id, base_type
+            ):
+                continue
+            for source, label in board_reinforcements.source_options(
+                state, _registry_, player_id, base_type
+            ):
+                takes.append(oi.option(
+                    f"{puppet}|{base_type}|{source}",
+                    f"{base_type} from {label}",
+                ))
+    if takes:
+        inputs.append(oi.pairs(
+            "take", "Empty reinforcements - take these units from the board",
+            takes, targets, 0, len(takes),
+            source_label="Unit on the board", target_label="System",
+            distinct_targets=False,
+        ))
+    return inputs
+
+
+def _take_source(
+    takes: list[str], base_type: str, target: str, used: set[int]
+) -> str | None:
+    for index, value in enumerate(takes):
+        if index in used:
+            continue
+        source, destination = oi.split_pair(value)
+        parts = source.split("|")
+        if len(parts) == 4 and parts[1] == base_type and destination == target:
+            used.add(index)
+            return f"{parts[2]}|{parts[3]}"
+    return None
+
+
+@on_event(
+    GameEvent.PHASE, Moment.START, _src(), where={"phase": "status"},
+    condition=_seethe_status_ready, covers=f"genericcards:{fm.SEETHE}",
+    decide=True, inputs=seethe_status_inputs, variant=PAX, label="Seethe: return captured units",
+)
+def seethe_status_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """Seethe PAX: return captured units; each returns a unit of the same type from your pieces."""
+    params = _params(ctx)
+    captured = seethe_captured(state, player_id)
+    zone_values = {value for value, _label in seethe_zones(state, player_id)}
+    returns = params.get("returns")
+    if not isinstance(returns, list) or not returns:
+        raise ValueError("Choose at least one captured unit to return.")
+    takes = params.get("take")
+    take_values = [str(value) for value in takes] if isinstance(takes, list) else []
+    used: set[int] = set()
+    placed = 0
+    first_position = ""
+    first_planet = None
+    for value in returns:
+        raw = str(value)
+        source, target = oi.split_pair(raw)
+        puppet, _, base_type = source.partition("|")
+        position, _, zone = target.partition("|")
+        if puppet not in captured or base_type not in captured[puppet]:
+            raise ValueError("Choose a captured unit of a puppeted player.")
+        if target not in zone_values or not _placement_allowed(base_type, zone):
+            raise ValueError("Place the unit in a legal system (ships in space, ground forces "
+                             "on a planet you control).")
+        capture.return_unit(state, player_id, puppet, base_type, 1)
+        source_on_board = None
+        if board_reinforcements.needs_board_source(state, player_id, base_type):
+            source_on_board = _take_source(take_values, base_type, target, used)
+            if source_on_board is None:
+                raise ValueError(
+                    "No such unit in your reinforcements - choose one on the board "
+                    "(a system without your command token)."
+                )
+        system = state.systems[position]
+        board_reinforcements.place_unit(
+            state, system, zone, player_id, base_type, source=source_on_board,
+        )
+        placed += 1
+        if not first_position:
+            first_position = position
+            first_planet = None if zone == _SPACE else zone
+    ability_notes.note(
+        state, player_id, f"abilities:{fm.MARIONETTES}",
+        f"Seethe: returns {placed} captured unit(s) and places {placed} from reinforcements",
+        position=first_position, planet=first_planet, units={},
+    )

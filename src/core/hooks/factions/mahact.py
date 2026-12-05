@@ -39,11 +39,13 @@ from src.core import (
     rules_hooks,
     technology,
     unit_ops,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, SystemState
 from src.core.hooks import agendas_directives, card_labels
+from src.core.hooks import technologies_passive as tp
 from src.core.hooks.promissory_generic import has_units
 from src.core.reaction_cards import OpenWindow
 from src.core.registry import StaticDataRegistry
@@ -567,6 +569,59 @@ def legionnaire_place(state: GameState, player_id: str, ctx: Mapping[str, Any]) 
                              _INFANTRY, count)
         ability_notes.note(state, player_id, f"technologies:{CL2}",
                            f"{count} infantry return from the card")
+
+
+# --- PAX: Crimson Legionnaire II (bsp_mahact_infantry2 + bsp_cl2) -------------------------------
+# "After this unit is destroyed, capture it and gain 1 commodity or convert 1 of your commodities
+# to a trade good. At the start of your turn, you may place captured infantry in your home system
+# or in a space area with a war sun. / When you gain control of a planet, if you have more infantry
+# on that planet than its resource value, gain that planet readied." The official unit/technology
+# hooks are OFF under PAX (both components are replaced in place), so the card is registered for
+# the replacement source; the shared family helpers live in ``technologies_passive``.
+
+PAX = variants.BLACK_SPECTRUM
+
+
+@register(
+    rules_hooks.POINT_CAPTURE_DESTROYED, HookSource(SOURCE_UNIT, INFANTRY2), HookKind.PERMIT,
+    covers=f"units:{INFANTRY2}", variant=PAX,
+)
+def legionnaire2_capture_pax(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    """Crimson Legionnaire II: your destroyed infantry is captured (no roll)."""
+    return (
+        ctx.get("player") == player_id
+        and ctx.get("base_type") == _INFANTRY
+        and tp.card_in_effect(state, player_id, CL2)
+    )
+
+
+@on_event(
+    GameEvent.UNIT_DESTROYED, Moment.AFTER, HookSource(SOURCE_UNIT, INFANTRY2),
+    condition=_own_infantry, covers=f"units:{INFANTRY2}", variant=PAX,
+    label="Crimson Legionnaire II: gain or convert 1 commodity",
+)
+def legionnaire2_commodity_pax(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> None:
+    """Crimson Legionnaire II: one commodity decision per destroyed unit (F_mahact 34)."""
+    _legionnaire_picks(state, player_id, ctx)
+
+
+on_event(
+    GameEvent.TURN, Moment.START, HookSource(SOURCE_TECHNOLOGY, CL2),
+    condition=tp._pax_place_ready(CL2, lambda s, pid, ctx: ctx.get("player") == pid),  # noqa: SLF001
+    covers=f"technologies:{CL2}", label="Crimson Legionnaire II: captured units return",
+    inputs=tp.pax_infantry_ii_inputs, decide=True, variant=PAX,
+)(tp.pax_infantry_ii_place)
+
+on_event(
+    GameEvent.PLANET_CONTROL_GAINED, Moment.AFTER, HookSource(SOURCE_TECHNOLOGY, CL2),
+    condition=tp._pax_readied_ready(CL2),  # noqa: SLF001
+    covers=f"technologies:{CL2}", label="Crimson Legionnaire II: gained planet readied",
+    variant=PAX,
+)(tp._pax_readied(CL2))  # noqa: SLF001
 
 
 # ========================================================================= Genetic Recombination

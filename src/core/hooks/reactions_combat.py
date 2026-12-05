@@ -30,6 +30,7 @@ from src.core import (
     battle_rerolls,
     board_graph,
     capacity,
+    capture,
     command_tokens,
     damage,
     economy,
@@ -1438,6 +1439,101 @@ def salvage(
 
 
 declare_reaction("salvage", condition=_salvage_condition)
+
+
+# --- PAX Salvage: "At the start of the Assign Hits step of space combat: Capture each of your
+# opponent's ship destroyed during this step. Then, gain 1 trade good for each non-fighter ship
+# captured in this way." The official window/effect is off under PAX (replaced in place).
+
+_PAX = variants.BLACK_SPECTRUM
+_SALVAGE = "salvage"
+
+
+def _salvage_pax_condition(
+    state: GameState, _registry: StaticDataRegistry, player_id: str, window: OpenWindow
+) -> bool:
+    """Open while the OPPONENT is about to assign hits of a space combat (the step's losses)."""
+    combat = state.active_combat
+    if combat is None or combat.kind != "space":
+        return False
+    opponent = _opponent(combat, player_id)
+    return window.subject == opponent and combat.pending_hits.get(opponent, 0) > 0
+
+
+declare_reaction(
+    _SALVAGE, points=((GameEvent.HITS_ASSIGNED, Moment.BEFORE),), subject=OTHER,
+    condition=_salvage_pax_condition, variant=_PAX,
+)
+
+
+@register_effect("action_cards:salvage", variant=_PAX)
+def salvage_pax(
+    state: GameState, _registry: StaticDataRegistry, player_id: str, _params: Mapping[str, Any]
+) -> None:
+    """Salvage PAX: capture the opponent's ships destroyed in this Assign Hits step."""
+    combat = _combat(state)
+    if combat.kind != "space":
+        raise ValueError("Salvage needs a space combat.")
+    opponent = _opponent(combat, player_id)
+    if combat.pending_hits.get(opponent, 0) <= 0:
+        raise ValueError("Your opponent has no hits to assign right now.")
+    active_effects.add_effect(
+        state, f"action_cards:{_SALVAGE}", Duration.COMBAT, owner=player_id,
+        data={"position": combat.position, "round": combat.round, "opponent": opponent},
+    )
+
+
+def _salvage_effect(state: GameState, player_id: str, position: str) -> Any:
+    return next(
+        (
+            effect for effect in active_effects.effects_for(
+                state, player_id, f"action_cards:{_SALVAGE}"
+            )
+            if effect.data.get("position") == position
+        ),
+        None,
+    )
+
+
+@register(
+    rules_hooks.POINT_CAPTURE_DESTROYED, card_effect_source(_SALVAGE), HookKind.PERMIT,
+    covers=f"action_cards:{_SALVAGE}", variant=_PAX,
+)
+def salvage_pax_capture(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    """Salvage PAX: an opponent ship destroyed during this Assign Hits step is captured."""
+    combat = state.active_combat
+    position = str(ctx.get("position") or "")
+    effect = _salvage_effect(state, player_id, position)
+    if effect is None or combat is None or ctx.get("zone") != "space":
+        return False
+    if ctx.get("player") != effect.data.get("opponent"):
+        return False
+    if combat.round != effect.data.get("round"):
+        return False
+    if combat.assigning_losses != ctx.get("player"):
+        return False  # only the losses of this Assign Hits step
+    base_type = str(ctx.get("base_type") or "")
+    if not (is_space_unit(base_type) or base_type == _FIGHTER):
+        return False  # fighters are ships; ground forces are never in a space combat
+    return capture.may_capture_from(state, player_id, str(ctx["player"]))
+
+
+@on_event(
+    GameEvent.UNIT_DESTROYED, Moment.AFTER, card_effect_source(_SALVAGE),
+    condition=lambda _state, player_id, ctx: (
+        ctx.get("captured_with") == f"action_cards:{_SALVAGE}"
+        and ctx.get("captured_by") == player_id
+        and ctx.get("base_type") != _FIGHTER
+    ),
+    covers=f"action_cards:{_SALVAGE}", label="Salvage: trade goods", variant=_PAX,
+)
+def salvage_pax_trade_goods(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> None:
+    """Salvage PAX: 1 trade good for each non-fighter ship captured this step."""
+    economy.gain_trade_goods(state, player_id, int(ctx.get("count", 1)))
 
 
 # ------------------------------------------------------------------ Waylay
