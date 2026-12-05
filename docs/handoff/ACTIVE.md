@@ -16,8 +16,13 @@ uncommitted T-0102..T-0106 work; its changes and test failures are theirs, not o
   `docs/PROGRESS.md` entry.
 
 ## Do zrobienia
-1. PAX stage tickets P2..P7 per `docs/plans/pax-dodatek-plan.md` ch. 10 — ONE card per ticket, rulings agent
-   first, each card per R67 §67.8 (7 points) using `tests/pax_kit.py`. Class C combos from T-0107 Context
+1. PAX stage tickets P2..P7 per `docs/plans/pax-dodatek-plan.md` ch. 10 — **batches, not one card per ticket**
+   (user decision 2026-12-05): one ticket = 5-15 cards sharing one mechanism (e.g. the changed-number objectives,
+   the unit upgrades, one faction's leaders), ~20-30 tickets total. Rulings agent once per batch. Each card still
+   meets R67 §67.8 (7 points) and gets its own `PaxCardCase` in the batch's test file (`tests/pax_kit.py`). QA during
+   the batch: only the batch test file + the touched module's tests (seconds); full non-engine suite, ruff and mypy
+   **once at the end of the batch**, never after every card. First step of the next session: split the 222
+   text-only cards (`docs/PAX_COVERAGE.md`) into batches in `docs/tickets/QUEUE.md`. Class C combos from T-0107 Context
    (Helmsman/Helix + Antimass Deflectors, Cabal spacedock2, Naalu gift, Bastion helios2, Emelpar, Winnu
    Imperator) are checked inside that card's stage ticket.
 2. Cards are good night-queue material (builder only) — append to `docs/tickets/QUEUE.md`.
