@@ -1,7 +1,7 @@
 ---
 id: T-0117
 title: PAX leader unlocks plus 11 PAX leaders (L1Z1X, Sol, Yin, Letnev, Arborec, Xxcha)
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-05

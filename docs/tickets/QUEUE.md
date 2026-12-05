@@ -74,6 +74,10 @@ stop and write the handoff. Never Opus for builders.
 ## Follow-ups found during the night
 
 - `partial` cards to finish later: Graviton Laser System — PLANETARY SHIELD units gain SUSTAIN DAMAGE (needs a
-  hit-assignment model for structures in a system).
+  hit-assignment model for structures in a system); Prototype War Sun II (hit to an undamaged war sun); Claire
+  Gibson (land infantry along the path); Confusing Legal Text (proponent/dissenter override); Assail (flagship
+  ability copy); Enervate (one borrowed action per reveal); Swords to Plowshares (multi-system exploration — T-0120);
+  Integrated Economy (production placement field); X-89 Bacterial Weapon ("would be destroyed" step).
+- Hyper Metabolism: Acropolis / Super Dreadnought II ready effects cannot pay its 2 influence.
 
 - Frontend: `ObjectiveSpendForm` has no `planet_traits` branch for PAX Diversify Research (T-0108) — logic ticket, then design.
