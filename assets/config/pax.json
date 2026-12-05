@@ -7,10 +7,7 @@
     "  Absol agendas with an official namesake map here (errata in place); the 7 new ones stay own ids.",
     "'decks': explicit full deck compositions; 'relic' has ONE Shard of the Throne, extra copies",
     "  repeat 'repeat_relic' according to 'shard_copies' (chosen at game creation).",
-    "'badges': UI badges per source. Alliance cards are listed per faction (per-faction choice T-0076).",
-    "'faction_notes': generic note template -> faction -> own-id version. Such an entry is a NEW",
-    "  component under its own id (not an errata) and the seat of that faction gets it instead of",
-    "  the colour template (PAX Alliance, R67.6).",
+    "'badges': UI badges per source.",
     "'inherit_official': category -> card ids whose PAX version KEEPS the official effect/hooks and",
     "  registers only the difference (R67.8, T-0077). Default: the official effect is off."
   ],
@@ -153,28 +150,18 @@
       "absol_<color>_ps": "absol",
       "bsp_ambuscade": "black_spectrum",
       "bsp_antivirus": "black_spectrum",
-      "bsp_arborec_alliance": "black_spectrum",
-      "bsp_argent_alliance": "black_spectrum",
       "bsp_convoys": "black_spectrum",
       "bsp_favor": "black_spectrum",
       "bsp_fires": "black_spectrum",
-      "bsp_ghost_alliance": "black_spectrum",
       "bsp_gift": "black_spectrum",
       "bsp_iff": "black_spectrum",
-      "bsp_l1z1x_alliance": "black_spectrum",
-      "bsp_letnev_alliance": "black_spectrum",
       "bsp_malevolency": "black_spectrum",
-      "bsp_mentak_alliance": "black_spectrum",
       "bsp_ms": "black_spectrum",
-      "bsp_muaat_alliance": "black_spectrum",
       "bsp_pop": "black_spectrum",
       "bsp_ragh": "black_spectrum",
-      "bsp_sol_alliance": "black_spectrum",
       "bsp_spynet": "black_spectrum",
       "bsp_tekklar": "black_spectrum",
-      "bsp_war_funding": "black_spectrum",
-      "bsp_winnu_alliance": "black_spectrum",
-      "bsp_xxcha_alliance": "black_spectrum"
+      "bsp_war_funding": "black_spectrum"
     },
     "public_objectives": {
       "bsp_amass_wealth": "black_spectrum",
@@ -398,22 +385,6 @@
       "absol_travelban": "travel_ban",
       "absol_warrant": "warrant",
       "absol_whresearch": "wormhole_research"
-    }
-  },
-  "faction_notes": {
-    "promissory_notes": {
-      "<color>_an": {
-        "arborec": "bsp_arborec_alliance",
-        "argent": "bsp_argent_alliance",
-        "ghost": "bsp_ghost_alliance",
-        "l1z1x": "bsp_l1z1x_alliance",
-        "letnev": "bsp_letnev_alliance",
-        "mentak": "bsp_mentak_alliance",
-        "muaat": "bsp_muaat_alliance",
-        "sol": "bsp_sol_alliance",
-        "winnu": "bsp_winnu_alliance",
-        "xxcha": "bsp_xxcha_alliance"
-      }
     }
   },
   "inherit_official": {},

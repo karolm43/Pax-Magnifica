@@ -4,7 +4,7 @@ Generated - do not edit. Summary: [`../POKRYCIE_HOOKOW.md`](../POKRYCIE_HOOKOW.m
 
 ## 1. Registered hooks
 
-Total: **694**. Description = first line of the hook function's docstring.
+Total: **695**. Description = first line of the hook function's docstring.
 
 | Hook point | Kind | Source | Component | What it does |
 |---|---|---|---|---|
@@ -448,6 +448,7 @@ Total: **694**. Description = first line of the hook function's docstring.
 | `event:tactical.system_activated:after` | TRIGGER | faction:empyrean | abilities:aetherpassage | Aetherpassage: After a player activates a system: You may allow that player to move their |
 | `event:tactical.system_activated:after` | TRIGGER | breakthrough:empyreanbt | breakthroughs:empyreanbt | Void Tether: When you activate a system that contains or is adjacent to a unit or planet you |
 | `event:tactical.system_activated:after` | TRIGGER | breakthrough:empyreanbt | breakthroughs:empyreanbt | ...other players do not treat those systems as adjacent to each other unless you allow it. |
+| `event:tactical.system_activated:after` | TRIGGER | technology:ers | technologies:ers | E-Res Siphons: After another player activates a system that contains 1 or more of your |
 | `event:tactical.system_activated:after` | TRIGGER | technology:ers | technologies:ers | E-Res Siphons: After another player activates a system that contains 1 or more of your |
 | `event:tactical.system_activated:after` | TRIGGER | leader:firmamentagent | leaders:firmamentagent | Myru Vos: When a player moves ships You may exhaust this card; if you do, SPACE CANNON |
 | `event:tactical.system_activated:after` | TRIGGER | unit:ghost_mech | units:ghost_mech | Icarus Drive: After any player activates a system, you may remove this unit from the game |

@@ -1,7 +1,7 @@
 ---
 id: T-0091
 title: In PAX every Alliance is the official note that grants the owner's commander
-status: open
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-05
@@ -87,3 +87,62 @@ npx vitest --run src/domains/cards src/entities
 ## Out of scope
 
 - Coding BSP commanders (P5), other promissory notes, `docs/rules/*` (already corrected), `docs/ANIMATIONS_PLAN.md`.
+
+## Result
+
+**Status: review.** In PAX every faction now receives the official `<color>_an` Alliance with its
+official effect: the holder uses the owner's commander (the BSP commander text where the faction
+has one) and the note returns on activation of a system with the owner's units, structures
+included. The ten `bsp_<faction>_alliance` entries are no longer selected, dealt or errata of
+`<color>_an`; the T-0076 per-faction note mechanism is deleted.
+
+Changed files:
+- `assets/config/pax.json`: dropped `faction_notes` and its `_doc` lines; removed the ten
+  `bsp_*_alliance` ids from `cards.promissory_notes`.
+- `src/core/variants.py`: removed `PaxManifest.faction_notes`, `_pax_faction_notes` and its
+  validation, `VariantLoadPlan.faction_notes` / `own_ids`, the `own_ids` branches in
+  `target()` / `_scan_id_map()` / `pax_plan()`, and `faction_note_id` / `faction_note_family`.
+- `src/core/game_setup.py`: removed `common_promissory_hand`; `deal_promissory_notes` uses
+  `common_promissory_note_ids` (common official hand of the colour).
+- `src/engine/simulate.py` (neighbour): the bot's dealt-note pool uses
+  `common_promissory_note_ids` (same helper as setup).
+- `src/core/chronicle.py`: removed `_alliance_family` / `_faction_pact`; `pact_between` again
+  matches the official colour-prefixed notes only.
+- `src/core/hooks/factions/mahact.py`: Hubris uses the official `ALLIANCE` constant; the unused
+  `variants` import is gone.
+- `src/core/promissory_play.py`: `faction_note_owners` docstring example no longer cites the
+  removed Black Spectrum Mentak Alliance; `is_implemented` and the reaction-pause filter stay.
+- `src/audit/pax_coverage.py`: removed `_is_faction_note` and the faction-note branch of
+  `_status_key`; T-0092's `entry_source` / data-read status work is untouched.
+- `tests/test_pax_alliance.py`: rewritten to R67.6 - official hand for all 10 BSP factions plus a
+  control faction, no BSP id in the catalog, no `<color>_an` errata, PAX commander text/source,
+  return on activation including structures only, PAX Hubris + chronicle, official game unchanged.
+- `tests/test_pax_coverage.py` (neighbour): plan card counts 251/224 → 241/214 (R67.2).
+- `frontend/src/entities/lookup/leaders.test.ts` (new, vitest): with PAX `/variant-data`, the
+  Alliance card resolves the owner's BSP commander over the official text.
+- `docs/WARIANTY.md`: removed the `faction_notes` documentation and replaced the Alliance
+  limitation with the corrected rule.
+- Regenerated `docs/PAX_COVERAGE.md` (241 unique cards, 15 P5 notes, no BSP Alliance rows) and
+  `uv run python -m src.audit.timing_catalog --write` (no diff) /
+  `uv run python -m src.audit.hook_coverage --write` (694 → 695: the committed report missed the
+  E-Res Siphons variant hook added in the T-0092 commit; no hook of this ticket changed).
+
+QA (run in this session):
+- `uv run pytest -q tests/test_pax_alliance.py tests/test_pax_content_set.py tests/test_variants.py tests/test_pax_errata_inherit.py` - **58 passed**.
+- `uv run pytest -q tests/test_pax_coverage.py tests/test_chronicle.py tests/test_promissory_play.py tests/factions/test_mahact.py tests/engine/test_simulate.py` - **117 passed**.
+- `uv run pytest -q -n auto --dist worksteal --ignore=tests/engine` - **6476 passed, 112 skipped**.
+- `uv run ruff check src tests` - clean.
+- `uv run mypy src tests` - clean.
+- `cd frontend && npx tsc --noEmit -p tsconfig.app.json` - clean.
+- `cd frontend && npx eslint src/entities/lookup/leaders.test.ts` - clean.
+- `cd frontend && npx vitest --run src/domains/cards src/entities` - **16 files, 135 tests passed**.
+
+Skipped checks:
+- Full `tests/engine` (slow simulation suite; ticket QA runs the non-engine suite). The one
+  touched engine module, `src/engine/simulate.py`, is covered by `tests/engine/test_simulate.py`
+  above.
+
+Open questions: none.
+
+Note: `docs/ANIMATIONS_PLAN.md` (modified) and `docs/handoff/ACTIVE.md` (untracked) were already
+dirty in the working tree from a parallel session; this ticket did not touch them.

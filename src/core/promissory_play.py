@@ -222,7 +222,7 @@ def faction_note_owners(
     trzyma notkę - nie (pauza 54.10 liczy wtedy każdego innego gracza z notką w ręce).
 
     An uncoded note is manual tracking and cannot be a reaction candidate: it must not open a
-    protective pause (e.g. the Black Spectrum Mentak Alliance in PAX, T-0076)."""
+    protective pause (e.g. a PAX note whose effect has no registered hook yet)."""
     owners: set[str] = set()
     for template, card in _templates(registry).items():
         if not isinstance(card, PromissoryNoteDef) or not card.faction:

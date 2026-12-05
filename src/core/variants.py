@@ -111,12 +111,6 @@ class PaxManifest:
     # Relic id repeated for extra Shard copies (``shard`` in PAX 1.0) and UI badges per source.
     repeat_relic: str | None = None
     badges: Mapping[str, str] = field(default_factory=dict)
-    # Category -> {template id: {faction: own-id version}}. Such a note enters under its OWN id
-    # (it is not an in-place erratum of the template) and the seat of that faction receives it
-    # instead of the template (PAX Alliance, R67.6).
-    faction_notes: Mapping[ComponentCategory, Mapping[str, Mapping[str, str]]] = field(
-        default_factory=dict
-    )
     # Category -> ids of errata that KEEP the official effect and add only a delta
     # (``inherit_official``; R67.8, plan chapter 9 item 4). Default: the official effect is off.
     inherit_official: Mapping[ComponentCategory, frozenset[str]] = field(
@@ -173,44 +167,6 @@ def _pax_decks(raw: object) -> dict[str, tuple[str, ...]]:
                 f"pax.json: deck {deck_type!r} must be a list of ids."
             )
         result[deck_type] = tuple(ids)
-    return result
-
-
-def _pax_faction_notes(
-    raw: object,
-) -> dict[ComponentCategory, dict[str, dict[str, str]]]:
-    """Per-faction versions of a generic note (``faction_notes`` in ``pax.json``)."""
-    if raw is None:
-        return {}
-    if not isinstance(raw, dict):
-        raise VariantConfigError("pax.json: 'faction_notes' must be an object.")
-    result: dict[ComponentCategory, dict[str, dict[str, str]]] = {}
-    for category_name, targets in raw.items():
-        try:
-            category = ComponentCategory(category_name)
-        except ValueError:
-            raise VariantConfigError(
-                f"pax.json: unknown category {category_name!r} in 'faction_notes'."
-            ) from None
-        if category is ComponentCategory.DECK:
-            raise VariantConfigError("pax.json: 'faction_notes' does not apply to decks.")
-        if not isinstance(targets, dict):
-            raise VariantConfigError(
-                f"pax.json: faction_notes.{category_name} must be an object."
-            )
-        by_target: dict[str, dict[str, str]] = {}
-        for target, by_faction in targets.items():
-            if not isinstance(by_faction, dict) or not all(
-                isinstance(faction, str) and faction
-                and isinstance(entry_id, str) and entry_id
-                for faction, entry_id in by_faction.items()
-            ):
-                raise VariantConfigError(
-                    f"pax.json: faction_notes.{category_name}.{target} must map "
-                    "faction -> own component id."
-                )
-            by_target[str(target)] = dict(by_faction)
-        result[category] = by_target
     return result
 
 
@@ -284,24 +240,7 @@ def parse_pax(raw: object) -> PaxManifest:
     ):
         raise VariantConfigError("pax.json: 'badges' must map source -> non-empty badge.")
     cards = _pax_categories(raw.get("cards"), "cards")
-    faction_notes = _pax_faction_notes(raw.get("faction_notes"))
     inherit_official = _pax_inherit(raw.get("inherit_official"), cards)
-    seen_own: dict[str, str] = {}
-    for category, by_target in faction_notes.items():
-        chosen = cards.get(category, {})
-        for target, by_faction in by_target.items():
-            for faction, own_id in by_faction.items():
-                if own_id not in chosen:
-                    raise VariantConfigError(
-                        f"pax.json: faction_notes.{category.value}.{target}.{faction} "
-                        f"references {own_id!r}, which is not in cards.{category.value}."
-                    )
-                if own_id in seen_own:
-                    raise VariantConfigError(
-                        f"pax.json: faction note {own_id!r} is assigned to both "
-                        f"{seen_own[own_id]!r} and {faction!r}."
-                    )
-                seen_own[own_id] = faction
     return PaxManifest(
         version=version,
         shard_copies=copies,
@@ -310,7 +249,6 @@ def parse_pax(raw: object) -> PaxManifest:
         decks=_pax_decks(raw.get("decks")),
         repeat_relic=repeat,
         badges=dict(badges),
-        faction_notes=faction_notes,
         inherit_official=inherit_official,
     )
 
@@ -382,13 +320,6 @@ class VariantLoadPlan:
     shard_copies: ShardCopies | None = None
     repeat_relic: str | None = None
     badges: Mapping[str, str] = field(default_factory=dict)
-    # Generic note -> faction -> own-id version (PAX Alliance, R67.6).
-    faction_notes: Mapping[ComponentCategory, Mapping[str, Mapping[str, str]]] = field(
-        default_factory=dict
-    )
-    # Ids of ``faction_notes`` versions: they enter under their OWN id even though the asset
-    # entry carries ``homebrewReplacesID`` (it describes the family, not an in-place errata).
-    own_ids: frozenset[str] = frozenset()
     # Component keys (``"<category>:<official id>"``) of PAX errata that keep the official
     # effect/hooks and add a delta only (``inherit_official``; read by ``rules_hooks``).
     inherit_official: frozenset[str] = frozenset()
@@ -424,8 +355,6 @@ class VariantLoadPlan:
     ) -> str | None:
         """Id oficjalnego komponentu zastępowanego przez wpis (albo ``None``)."""
         own = _entry_id(entry)
-        if own is not None and own in self.own_ids:
-            return None
         override = self.replaces.get(category, {}).get(own) if own is not None else None
         if override is not None:
             return override
@@ -565,10 +494,9 @@ def _scan_id_map(
     selected: Mapping[ComponentCategory, frozenset[str]],
     overrides: Mapping[ComponentCategory, Mapping[str, str]],
     data_dir: Path,
-    own_ids: frozenset[str] = frozenset(),
 ) -> dict[str, str]:
     """Id wpisów-errat zestawu -> id oficjalne (z danych i z jawnych mapowań ``pax.json``)."""
-    wanted = {entry_id for ids in selected.values() for entry_id in ids} - own_ids
+    wanted = {entry_id for ids in selected.values() for entry_id in ids}
     id_map: dict[str, str] = {
         own: target for by_id in overrides.values() for own, target in by_id.items()
     }
@@ -606,16 +534,10 @@ def pax_plan(
         raise VariantConfigError(
             "pax.json: a relic deck needs 'repeat_relic' for the extra Shard copies."
         )
-    own_ids = frozenset(
-        own_id
-        for by_target in manifest.faction_notes.values()
-        for by_faction in by_target.values()
-        for own_id in by_faction.values()
-    )
     selected = {
         category: frozenset(by_id) for category, by_id in manifest.cards.items()
     }
-    id_map = _scan_id_map(selected, manifest.replaces, data_dir, own_ids)
+    id_map = _scan_id_map(selected, manifest.replaces, data_dir)
     source_order = tuple(sorted(manifest.sources()))
     rank = {source: index for index, source in enumerate(source_order)}
     # Which source wins the overlay for each replaced component: the earlier source in
@@ -624,7 +546,7 @@ def pax_plan(
     for category, by_id in manifest.cards.items():
         for entry_id, source in by_id.items():
             target = id_map.get(entry_id)
-            if target is None or entry_id in own_ids:
+            if target is None:
                 continue
             key = f"{category.value}:{target}"
             best = rank.get(source, len(source_order))
@@ -650,8 +572,6 @@ def pax_plan(
         shard_copies=manifest.shard_copies,
         repeat_relic=manifest.repeat_relic,
         badges=manifest.badges,
-        faction_notes=manifest.faction_notes,
-        own_ids=own_ids,
         inherit_official=inherit,
         id_map=id_map,
         source_order=source_order,
@@ -731,32 +651,6 @@ def check_decks(registry: StaticDataRegistry) -> None:
                 f"PAX deck {deck_type!r} references missing components: "
                 f"{', '.join(missing[:10])}."
             )
-
-
-def faction_note_id(
-    registry: StaticDataRegistry, template: str, faction: str | None
-) -> str | None:
-    """The faction's own version of a generic note (PAX Alliance, R67.6), or ``None``.
-
-    ``template`` is the generic catalog id (``<color>_an``); the returned id is a separate
-    component the seat of ``faction`` receives instead of the colour template.
-    """
-    if not faction:
-        return None
-    by_target = registry.variant_plan.faction_notes.get(ComponentCategory.PROMISSORY_NOTE, {})
-    return by_target.get(template, {}).get(faction)
-
-
-def faction_note_family(
-    registry: StaticDataRegistry, template: str
-) -> frozenset[str]:
-    """The generic note and all its per-faction own-id versions (the PAX Alliance family).
-
-    Rules that talk about a note by its generic identity (Hubris, the chronicle pact) must
-    recognise every faction version without naming factions in Python.
-    """
-    by_target = registry.variant_plan.faction_notes.get(ComponentCategory.PROMISSORY_NOTE, {})
-    return frozenset({template, *by_target.get(template, {}).values()})
 
 
 def rule_value[T](registry: StaticDataRegistry, key: str, default: T) -> T:

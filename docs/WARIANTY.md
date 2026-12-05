@@ -45,11 +45,6 @@ The eight player-facing variant modules (`absol_*`, `bsp_*`) are gone. Rules sou
   "replaces": {
     "action_cards": {"bsp_bribery": "bribery"}
   },
-  "faction_notes": {
-    "promissory_notes": {
-      "<color>_an": {"letnev": "bsp_letnev_alliance"}
-    }
-  },
   "inherit_official": {
     "action_cards": ["bsp_bribery"]
   },
@@ -64,11 +59,6 @@ The eight player-facing variant modules (`absol_*`, `bsp_*`) are gone. Rules sou
   entry's `source` field in `assets/data/<category>/`.
 - `replaces[category][id] = official id` — only for entries whose data has no
   `homebrewReplacesID` (Black Spectrum action cards and explorations, the Absol Quantumcore).
-- `faction_notes[category][template][faction] = own id` — a generic note with a version per
-  faction. That entry is a NEW component under its own id (it ignores the asset's
-  `homebrewReplacesID` for the family), and the seat of that faction receives it instead of the
-  colour template. `variants.faction_note_id` / `faction_note_family` read it; the ten PAX
-  Alliance notes are the only users today (R67.6).
 - `inherit_official[category] = [card ids]` — errata that **keep the official effect** and add
   only their difference (R67.8). Without the flag a replaced card's official hooks/effects are
   off and the card is manual until its PAX version is coded; with the flag the official code
@@ -174,11 +164,10 @@ place (`technologies:st`, not the asset id `bsp_st`).
 
 - Card images: errata removes the official `imageURL` (it would show old text). The UI shows
   text instead.
-- **Alliance notes:** the 10 Black Spectrum Alliance versions are listed in
-  `pax.json.faction_notes`, each under its own id (`bsp_<faction>_alliance`). The seat of that
-  faction receives its version instead of the official `<color>_an`; every other faction keeps
-  the official Alliance and its official effect. The ten versions are manual tracking (no coded
-  effect) until the PAX stage codes their text.
+- **Alliance notes:** in PAX every faction keeps the official `<color>_an` Alliance and its
+  official effect (the holder may use the owner's commander ability; the note returns under the
+  official conditions). The ten Black Spectrum `bsp_<faction>_alliance` texts repeat the BSP
+  commander abilities, so they are reminders, not cards, and are never dealt (R67.6).
 - **Effect inheritance:** a replaced card keeps the official effect only when its id is in
   `pax.json.inherit_official`; otherwise its official hook is off and the card is manual
   tracking.

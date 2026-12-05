@@ -9,8 +9,8 @@ Czyste funkcje ``state -> state``. Kolejność etapów (``SetupStage``):
 3. ``OBJECTIVES`` — mówca odkrywa dwa cele publiczne I etapu (pozostałe 8 leży zakryte).
 
 Additionally ``begin_setup`` deals each player a promissory-note hand: the common notes of their
-colour (a PAX faction version replaces the template where one exists, R67.6) plus the faction
-note. After the last stage ``state.setup`` goes back to ``None`` and the strategy phase starts.
+colour plus the faction note. After the last stage ``state.setup`` goes back to ``None`` and the
+strategy phase starts.
 The data (which notes are common, which objectives) comes from the component catalog - zero
 hardcoding.
 """
@@ -69,32 +69,13 @@ def common_promissory_note_ids(registry: StaticDataRegistry, color: str) -> list
     ]
 
 
-def common_promissory_hand(
-    registry: StaticDataRegistry, color: str, faction: str | None
-) -> list[str]:
-    """The common notes dealt to a seat: a note with a faction version becomes that version.
-
-    PAX 1.0 has a separate Alliance text for ten factions (R67.6): the seat of such a faction
-    gets its own note id instead of the official colour template. Every other faction keeps the
-    official note (``<color>_an``) and its official effect.
-    """
-    hand: list[str] = []
-    for template in _common_promissory_templates(registry):
-        own = variants.faction_note_id(registry, template, faction)
-        hand.append(own or template.replace(_COLOR_PLACEHOLDER, color, 1))
-    return hand
-
-
 def deal_promissory_notes(state: GameState, registry: StaticDataRegistry) -> GameState:
-    """Deals each player the common notes of their colour (a faction version where one exists)
-    plus the faction note, into their hand."""
+    """Deals each player the common notes of their colour plus the faction note."""
     new_state = state.clone()
     for player_id, player in new_state.players.items():
         hand: list[str] = []
         if player.color is not None:
-            hand.extend(
-                common_promissory_hand(registry, player.color, player.faction)
-            )
+            hand.extend(common_promissory_note_ids(registry, player.color))
         faction = registry.factions.get(player.faction) if player.faction else None
         if faction is not None:
             hand.extend(n for n in faction.promissory_notes if n not in hand)

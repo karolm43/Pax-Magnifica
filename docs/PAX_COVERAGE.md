@@ -24,13 +24,13 @@ effect is in `core` and the data supplies the amount, so no per-card hook is nee
 
 ## Summary
 
-Unique cards: **251** (copies of one card share a row; `Copies` column).
+Unique cards: **241** (copies of one card share a row; `Copies` column).
 
 | Status | Cards |
 |---|---:|
 | `coded` | 12 |
 | `inherits-official` | 0 |
-| `text-only` | 232 |
+| `text-only` | 222 |
 | `official` | 7 |
 
 | Change class | Cards |
@@ -38,7 +38,7 @@ Unique cards: **251** (copies of one card share a row; `Copies` column).
 | numbers only | 12 |
 | official text + addition | 84 |
 | partly changed | 87 |
-| mostly new | 49 |
+| mostly new | 39 |
 | no official counterpart | 11 |
 | identical reprint | 1 |
 | — | 7 |
@@ -187,7 +187,7 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_firmament_mech` | Viper EX-23 | black_spectrum | `firmament_mech` | official text + addition | `text-only` | 1 |
 | `bsp_obsidian_mech` | Viper Hollow | black_spectrum | `obsidian_mech` | official text + addition | `text-only` | 1 |
 
-## P5 - Leaders, breakthroughs, notes and plot cards (55)
+## P5 - Leaders, breakthroughs, notes and plot cards (45)
 
 ### leaders (22)
 
@@ -224,35 +224,25 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_obsidianbt` | The Reaping | black_spectrum | `obsidianbt` | official text + addition | `text-only` | 1 |
 | `bsp_firmamentbt` | The Sowing | black_spectrum | `firmamentbt` | partly changed | `text-only` | 1 |
 
-### promissory_notes (25)
+### promissory_notes (15)
 
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
 | `bsp_antivirus` | Antivirus | black_spectrum | `antivirus` | mostly new | `text-only` | 1 |
-| `bsp_arborec_alliance` | Arborec Alliance | black_spectrum | `<color>_an` | mostly new | `text-only` | 1 |
-| `bsp_argent_alliance` | Argent Alliance | black_spectrum | `<color>_an` | mostly new | `text-only` | 1 |
-| `bsp_ghost_alliance` | Creuss Alliance | black_spectrum | `<color>_an` | mostly new | `text-only` | 1 |
 | `bsp_iff` | Creuss Iff | black_spectrum | `iff` | mostly new | `text-only` | 1 |
 | `bsp_fires` | Fires of the Gashlai | black_spectrum | `fires` | mostly new | `text-only` | 1 |
 | `bsp_gift` | Gift of Prescience | black_spectrum | `gift` | official text + addition | `text-only` | 1 |
-| `bsp_l1z1x_alliance` | L1Z1X Alliance | black_spectrum | `<color>_an` | mostly new | `text-only` | 1 |
-| `bsp_letnev_alliance` | Letnev Alliance | black_spectrum | `<color>_an` | mostly new | `text-only` | 1 |
 | `bsp_malevolency` | Malevolency | black_spectrum | `malevolency` | partly changed | `text-only` | 1 |
-| `bsp_mentak_alliance` | Mentak Alliance | black_spectrum | `<color>_an` | mostly new | `text-only` | 1 |
 | `bsp_ms` | Military Support | black_spectrum | `ms` | mostly new | `text-only` | 1 |
-| `bsp_muaat_alliance` | Muaat Alliance | black_spectrum | `<color>_an` | mostly new | `text-only` | 1 |
 | `bsp_favor` | Political Favor | black_spectrum | `favor` | mostly new | `text-only` | 1 |
 | `bsp_pop` | Promise of Protection | black_spectrum | `pop` | mostly new | `text-only` | 1 |
 | `bsp_ragh` | Ragh's Call | black_spectrum | `ragh` | mostly new | `text-only` | 1 |
-| `bsp_sol_alliance` | Sol Alliance | black_spectrum | `<color>_an` | mostly new | `text-only` | 1 |
 | `bsp_spynet` | Spy Net | black_spectrum | `spynet` | partly changed | `text-only` | 1 |
 | `bsp_ambuscade` | Strike Wing Ambuscade | black_spectrum | `ambuscade` | official text + addition | `text-only` | 1 |
 | `<color>_bsp_sftt` | Support for the Throne | black_spectrum | `<color>_sftt` | partly changed | `text-only` | 1 |
 | `bsp_tekklar` | Tekklar Legion | black_spectrum | `tekklar` | partly changed | `text-only` | 1 |
 | `bsp_convoys` | Trade Convoys | black_spectrum | `convoys` | mostly new | `text-only` | 1 |
 | `bsp_war_funding` | War Funding | black_spectrum | `war_funding` | partly changed | `text-only` | 1 |
-| `bsp_winnu_alliance` | Winnu Alliance | black_spectrum | `<color>_an` | mostly new | `text-only` | 1 |
-| `bsp_xxcha_alliance` | Xxcha Alliance | black_spectrum | `<color>_an` | mostly new | `text-only` | 1 |
 
 ### genericcards (5)
 

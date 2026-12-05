@@ -205,24 +205,12 @@ def _target(
     entry_id: str,
     entry: Mapping[str, object],
 ) -> str | None:
-    """Official component id an entry replaces (manifest override or ``homebrewReplacesID``).
-
-    A ``faction_notes`` version also carries the family target in its data, so the report can
-    compare its text; it enters the game under its OWN id (R67.6), which ``_status_key`` keeps.
-    """
+    """Official component id an entry replaces (manifest override or ``homebrewReplacesID``)."""
     override = manifest.replaces.get(category, {}).get(entry_id)
     if override is not None:
         return override
     value = entry.get(variants.REPLACES_FIELD)
     return value if isinstance(value, str) and value else None
-
-
-def _is_faction_note(manifest: variants.PaxManifest, entry_id: str) -> bool:
-    return any(
-        entry_id in by_faction.values()
-        for by_target in manifest.faction_notes.values()
-        for by_faction in by_target.values()
-    )
 
 
 def _status_key(
@@ -231,9 +219,7 @@ def _status_key(
     entry_id: str,
     entry: Mapping[str, object],
 ) -> str:
-    """Component key whose registrations decide the status (own id for a ``faction_notes`` card)."""
-    if _is_faction_note(manifest, entry_id):
-        return f"{category.value}:{entry_id}"
+    """Component key whose registrations decide the status."""
     return f"{category.value}:{_target(manifest, category, entry_id, entry) or entry_id}"
 
 

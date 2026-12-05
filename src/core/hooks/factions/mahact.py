@@ -39,7 +39,6 @@ from src.core import (
     rules_hooks,
     technology,
     unit_ops,
-    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.game_events import Duration, GameEvent, Moment
@@ -424,14 +423,13 @@ rules_hooks.declare_core_rule(f"abilities:{IMPERIA}")  # the commander provider 
 def hubris_purge(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
     """Hubris: During setup, purge your "Alliance" promissory note."""
     registry = _registry()
-    family = variants.faction_note_family(registry, ALLIANCE)
     hand = state.players[player_id].private.promissory_notes
     for note in list(hand):
         try:
             template, owner = promissory_play.resolve(state, registry, note)
         except ValueError:
             continue
-        if template in family and owner == player_id:
+        if template == ALLIANCE and owner == player_id:
             promissory_notes.purge_from_hand(state, player_id, note)
             ability_notes.note(state, player_id, f"abilities:{HUBRIS}",
                                "purges their Alliance promissory note")
@@ -441,10 +439,8 @@ def hubris_purge(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> N
 def hubris_no_alliance(
     _state: GameState, _player_id: str, _ctx: Mapping[str, Any]
 ) -> frozenset[str]:
-    """Hubris: Other players cannot give you their "Alliance" promissory notes.
-
-    The family covers the official template and every PAX faction version (R67.6)."""
-    return variants.faction_note_family(_registry(), ALLIANCE)
+    """Hubris: Other players cannot give you their "Alliance" promissory notes."""
+    return frozenset({ALLIANCE})
 
 
 # ============================================================================ Crimson Legionnaire
