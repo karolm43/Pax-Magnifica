@@ -1,7 +1,7 @@
 ---
 id: T-0113
 title: PAX space docks count as home, plus 7 PAX dock and ship upgrades
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-05
