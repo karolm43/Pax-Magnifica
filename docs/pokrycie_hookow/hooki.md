@@ -308,7 +308,7 @@ Total: **694**. Description = first line of the hook function's docstring.
 | `event:faction.ability_used:after` | TRIGGER | breakthrough:saarbt | — | Saar przypisuje trafienia; jednostki z Sustain Damage - decyzja ich właściciela (3). |
 | `event:faction.ability_used:after` | TRIGGER | breakthrough:saarbt | — | Właściciel trafionej jednostki decyduje o Sustain Damage (F_saar deorbit 3). |
 | `event:faction.ability_used:after` | TRIGGER | unit:sol_mech | units:sol_mech | ZS Thunderbolt M2 — DEPLOY: After you use your Orbital Drop faction ability, you may spend |
-| `event:faction.ability_used:after` | TRIGGER | breakthrough:titansbt | breakthroughs:titansbt | — |
+| `event:faction.ability_used:after` | TRIGGER | breakthrough:titansbt | breakthroughs:titansbt | The planet's controller allows the Ul player's request (``player_id`` = the Ul player: |
 | `event:faction.ability_used:after` | TRIGGER | faction:yin | unlocks:yincommander | Unlock: Use one of your faction abilities (Indoctrination albo Devotion - F_yin Ω). |
 | `event:faction.ability_used:after` | TRIGGER | faction:yssaril | — | The mandatory discard - nothing else resolves until it is made (scheming 4). |
 | `event:faction.ability_used:after` | TRIGGER | faction:yssaril | — | The Yssaril takes the chosen card (they may not show the hand to anyone - mi 2). |

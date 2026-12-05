@@ -45,6 +45,14 @@ The eight player-facing variant modules (`absol_*`, `bsp_*`) are gone. Rules sou
   "replaces": {
     "action_cards": {"bsp_bribery": "bribery"}
   },
+  "faction_notes": {
+    "promissory_notes": {
+      "<color>_an": {"letnev": "bsp_letnev_alliance"}
+    }
+  },
+  "inherit_official": {
+    "action_cards": ["bsp_bribery"]
+  },
   "decks": {
     "agenda": ["absol_affirmation"],
     "relic": ["codex", "dominusorb"]
@@ -56,6 +64,16 @@ The eight player-facing variant modules (`absol_*`, `bsp_*`) are gone. Rules sou
   entry's `source` field in `assets/data/<category>/`.
 - `replaces[category][id] = official id` — only for entries whose data has no
   `homebrewReplacesID` (Black Spectrum action cards and explorations, the Absol Quantumcore).
+- `faction_notes[category][template][faction] = own id` — a generic note with a version per
+  faction. That entry is a NEW component under its own id (it ignores the asset's
+  `homebrewReplacesID` for the family), and the seat of that faction receives it instead of the
+  colour template. `variants.faction_note_id` / `faction_note_family` read it; the ten PAX
+  Alliance notes are the only users today (R67.6).
+- `inherit_official[category] = [card ids]` — errata that **keep the official effect** and add
+  only their difference (R67.8). Without the flag a replaced card's official hooks/effects are
+  off and the card is manual until its PAX version is coded; with the flag the official code
+  stays active and the `variant=...` registrations run after it as a delta. Only the ids listed
+  in the same category's `cards` are allowed.
 - `decks[type] = [ids]` — an explicit full deck composition. Only `agenda` and `relic` use it.
 - `shard_copies` — allowed copy count; the API/model enforces it.
 
@@ -68,7 +86,7 @@ from `assets/data`.
 
 Hooks are bound to component id (`covers="technologies:st"` or the hook source).
 
-- When PAX replaces a component, **official hooks for it are disabled**
+- When PAX replaces a component, **official hooks for it are disabled by default**
   (`rules_hooks.variant_active`, `effect_for`, `inputs_for`, `ability_for`). The old mechanic
   does not run under the new text.
 - PAX hooks run instead: the same decorator with `variant="<source>"`:
@@ -81,8 +99,44 @@ Hooks are bound to component id (`covers="technologies:st"` or the hook source).
   def bsp_bribery(state, registry, player_id, params): ...
   ```
   Same for `on_event(..., variant=...)`, `register_effect_inputs`, `register_ability`.
-- Without a PAX hook the component is manual tracking, like any unscripted card. T-0077 adds
-  effect inheritance so a PAX card can reuse the official action.
+- Without a PAX hook the component is manual tracking, like any unscripted card.
+
+### Inheriting the official effect (`inherit_official`)
+
+Most PAX cards keep the official text and add a condition or an effect. Do not write those from
+scratch: list the card id in `pax.json.inherit_official[category]` and register only the
+difference.
+
+- `rules_hooks.variant_active` keeps the official hook (and every official effect/inputs/ability)
+  active for that component; the PAX registration with `variant="<source>"` runs **after** it -
+  official first, delta second (`hooks_at` sorts versions within a hook kind).
+- Effects are composed in that order (`effect_for` runs the official effect, then the delta).
+  Input forms are concatenated; a delta field with the same `key` replaces the official one.
+- A delta registered as `kind=REPLACE` never runs when the official `REPLACE` succeeds first:
+  `triggers.fire` returns as soon as a replace happens, so a PAX REPLACE delta of the same
+  component is dead. Put the difference in TRIGGER/MODIFY, or do not inherit.
+- "Official before delta" is the order inside ONE player's `hooks_at`; across players the normal
+  resolution order decides, so another player's hook can run before your official one.
+- A card without the flag behaves as before: the official version is off, only the PAX
+  registration runs (and with none, the card is manual).
+- An official game never sees the delta: no component is replaced, so only official hooks are
+  active.
+
+Example - the PAX Sarween Tools keeps the official PRODUCTION discount and adds one more:
+
+```json
+"inherit_official": {"technologies": ["bsp_st"]}
+```
+
+```python
+@register(POINT_PRODUCTION_COST, HookSource(SOURCE_TECHNOLOGY, "st"), HookKind.MODIFY,
+          covers="technologies:st", variant="black_spectrum")
+def bsp_sarween_extra(state, player_id, ctx):
+    return -2 if ctx.get("uses_space_dock") else 0  # only the difference
+```
+
+`effect_for`, `inputs_for` and `ability_for` decide by the component key the errata overwrote in
+place (`technologies:st`, not the asset id `bsp_st`).
 
 ## Text in UI
 
@@ -97,21 +151,28 @@ Hooks are bound to component id (`covers="technologies:st"` or the hook source).
    `docs/rules/R67.md`.
 2. Add the entry id and its source to `pax.json.cards`. If the data lacks `homebrewReplacesID`
    and the card should replace an official one, add `pax.json.replaces`.
-3. If the card changes a deck's composition, update `pax.json.decks` (otherwise the official
+3. If the card keeps the official effect and only adds a condition/effect, code the delta
+   (`variant="<source>"`) FIRST, then add its id to `pax.json.inherit_official[category]` in the
+   same change. The flag turns the official effect back on; a flagged card with no delta would
+   play as the official card, which R67.8 forbids.
+4. If the card changes a deck's composition, update `pax.json.decks` (otherwise the official
    deck keeps the official id and picks up the new text automatically).
-4. Composition test in `tests/test_pax_content_set.py`; mechanics in `core/hooks/` plus
+5. Composition test in `tests/test_pax_content_set.py`; mechanics in `core/hooks/` plus
    `tests/rulings_general/` as usual.
-5. Restart the backend (the manifest is cached per process).
+6. Restart the backend (the manifest is cached per process).
 
 ## Limitations
 
 - Card images: errata removes the official `imageURL` (it would show old text). The UI shows
   text instead.
-- **Alliance notes:** the 10 Black Spectrum Alliance versions still share one official id
-  (`<color>_an`), so PAX currently shows one version for every colour. The per-faction choice is
-  T-0076.
-- **Effect inheritance:** until T-0077 a replaced card cannot reuse the official effect; its
-  official hook is off and the card is manual tracking.
+- **Alliance notes:** the 10 Black Spectrum Alliance versions are listed in
+  `pax.json.faction_notes`, each under its own id (`bsp_<faction>_alliance`). The seat of that
+  faction receives its version instead of the official `<color>_an`; every other faction keeps
+  the official Alliance and its official effect. The ten versions are manual tracking (no coded
+  effect) until the PAX stage codes their text.
+- **Effect inheritance:** a replaced card keeps the official effect only when its id is in
+  `pax.json.inherit_official`; otherwise its official hook is off and the card is manual
+  tracking.
 - A card outside the engine's model (e.g. "Resolution" in the BSP Agenda Pack) is not in PAX.
 - Old saves created with the removed modules are refused with a clear error; they are not
   migrated (user decision 2026-12-05).

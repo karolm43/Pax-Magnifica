@@ -29,6 +29,35 @@ _PACT_SUFFIXES: tuple[tuple[str, str], ...] = (
     ("_an", "Alliance"),
     ("_sftt", "Support for the Throne"),
 )
+_ALLIANCE = "<color>_an"
+
+
+def _alliance_family() -> frozenset[str]:
+    """The Alliance family of the current content set: official template + PAX faction ids."""
+    from src.core import rules_hooks, variants  # local: avoids an import cycle
+
+    registry = rules_hooks.bound_registry()
+    if registry is None:
+        return frozenset({_ALLIANCE})
+    return variants.faction_note_family(registry, _ALLIANCE)
+
+
+def _faction_pact(
+    state: GameState, note: str, issuer_id: str, family: frozenset[str]
+) -> str | None:
+    """Name of a pact note that has no colour prefix (a PAX faction version, R67.6)."""
+    from src.core import promissory_play, rules_hooks  # local: avoids an import cycle
+
+    if note not in family:
+        return None
+    registry = rules_hooks.bound_registry()
+    if registry is None:
+        return None
+    try:
+        _template, owner = promissory_play.resolve(state, registry, note)
+    except ValueError:
+        return None
+    return "Alliance" if owner == issuer_id else None
 
 
 def pact_between(state: GameState, a: str, b: str) -> str | None:
@@ -36,6 +65,7 @@ def pact_between(state: GameState, a: str, b: str) -> str | None:
 
     Gracz „ma pakt" z drugim, gdy trzyma jego Ceasefire / Alliance / Support for the Throne.
     """
+    family = _alliance_family()
     for holder_id, issuer_id in ((a, b), (b, a)):
         holder = state.players.get(holder_id)
         issuer = state.players.get(issuer_id)
@@ -43,11 +73,14 @@ def pact_between(state: GameState, a: str, b: str) -> str | None:
             continue
         prefix = f"{issuer.color}_"
         for note in [*holder.promissory_notes_in_play, *holder.private.promissory_notes]:
-            if not note.startswith(prefix):
+            if note.startswith(prefix):
+                for suffix, name in _PACT_SUFFIXES:
+                    if note.endswith(suffix):
+                        return name
                 continue
-            for suffix, name in _PACT_SUFFIXES:
-                if note.endswith(suffix):
-                    return name
+            faction_pact = _faction_pact(state, note, issuer_id, family)
+            if faction_pact is not None:
+                return faction_pact
     return None
 
 

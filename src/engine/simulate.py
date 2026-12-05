@@ -273,7 +273,9 @@ def _dealt_promissory_notes(
     notes: list[str] = []
     for player in state.players.values():
         if player.color is not None:
-            notes.extend(game_setup.common_promissory_note_ids(registry, player.color))
+            notes.extend(
+                game_setup.common_promissory_hand(registry, player.color, player.faction)
+            )
         faction = registry.factions.get(player.faction) if player.faction else None
         if faction is not None:
             notes.extend(note for note in faction.promissory_notes if note not in notes)

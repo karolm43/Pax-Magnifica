@@ -209,15 +209,25 @@ def reaction_points(registry: StaticDataRegistry, template: str) -> list[tuple[A
     return [] if is_action(registry, template) else _points(registry, template)
 
 
+def is_implemented(template: str) -> bool:
+    """Whether the note's effect is coded (``register_effect``); uncoded notes are manual."""
+    return rules_hooks.effect_for(effect_key(template)) is not None
+
+
 def faction_note_owners(
     state: GameState, registry: StaticDataRegistry, points: set[tuple[Any, Moment]]
 ) -> set[str]:
     """Właściciele (w grze) notek FRAKCYJNYCH reagujących w oknach ``points`` (np. Gift of
     Prescience - koniec fazy strategii). Jawne: skład notek frakcji w grze jest publiczny; kto
-    trzyma notkę - nie (pauza 54.10 liczy wtedy każdego innego gracza z notką w ręce)."""
+    trzyma notkę - nie (pauza 54.10 liczy wtedy każdego innego gracza z notką w ręce).
+
+    An uncoded note is manual tracking and cannot be a reaction candidate: it must not open a
+    protective pause (e.g. the Black Spectrum Mentak Alliance in PAX, T-0076)."""
     owners: set[str] = set()
     for template, card in _templates(registry).items():
         if not isinstance(card, PromissoryNoteDef) or not card.faction:
+            continue
+        if not is_implemented(template):
             continue
         if not set(reaction_points(registry, template)) & points:
             continue

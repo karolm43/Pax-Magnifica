@@ -8,10 +8,11 @@ Czyste funkcje ``state -> state``. Kolejność etapów (``SetupStage``):
 2. ``CUSTODIANS`` — mówca kładzie żeton Custodians na Mecatol Rex.
 3. ``OBJECTIVES`` — mówca odkrywa dwa cele publiczne I etapu (pozostałe 8 leży zakryte).
 
-Dodatkowo ``begin_setup`` rozdaje każdemu graczowi rękę promissory notes: komplet wspólnych
-notek jego koloru + notkę frakcyjną. Po ostatnim etapie ``state.setup`` wraca do ``None`` i
-zaczyna się faza strategii. Dane (które notki są wspólne, które cele) pochodzą z katalogu
-komponentów — zero hardkodowania.
+Additionally ``begin_setup`` deals each player a promissory-note hand: the common notes of their
+colour (a PAX faction version replaces the template where one exists, R67.6) plus the faction
+note. After the last stage ``state.setup`` goes back to ``None`` and the strategy phase starts.
+The data (which notes are common, which objectives) comes from the component catalog - zero
+hardcoding.
 """
 
 from __future__ import annotations
@@ -44,6 +45,17 @@ from src.core.registry import StaticDataRegistry
 _COLOR_PLACEHOLDER = "<color>"
 
 
+def _common_promissory_templates(registry: StaticDataRegistry) -> list[str]:
+    """Sorted ``<color>_*`` templates of the common notes from active (official) sources."""
+    notes = registry.catalog.all(ComponentCategory.PROMISSORY_NOTE)
+    fan = variants.variant_sources()
+    return sorted(
+        note_id
+        for note_id, note in notes.items()
+        if note_id.startswith(f"{_COLOR_PLACEHOLDER}_") and note.source not in fan
+    )
+
+
 def common_promissory_note_ids(registry: StaticDataRegistry, color: str) -> list[str]:
     """Identyfikatory wspólnych promissory notes dla danego koloru (np. ``red_cf``).
 
@@ -51,24 +63,37 @@ def common_promissory_note_ids(registry: StaticDataRegistry, color: str) -> list
     deterministyczna (alias). Erraty modułów wariantów (np. Absol's Political Secret) są
     nałożone w rejestrze gry pod oficjalnym id szablonu (``<color>_ps``).
     """
-    notes = registry.catalog.all(ComponentCategory.PROMISSORY_NOTE)
-    fan = variants.variant_sources()
-    templates = sorted(
-        note_id
-        for note_id, note in notes.items()
-        if note_id.startswith(f"{_COLOR_PLACEHOLDER}_") and note.source not in fan
-    )
-    return [note_id.replace(_COLOR_PLACEHOLDER, color, 1) for note_id in templates]
+    return [
+        template.replace(_COLOR_PLACEHOLDER, color, 1)
+        for template in _common_promissory_templates(registry)
+    ]
+
+
+def common_promissory_hand(
+    registry: StaticDataRegistry, color: str, faction: str | None
+) -> list[str]:
+    """The common notes dealt to a seat: a note with a faction version becomes that version.
+
+    PAX 1.0 has a separate Alliance text for ten factions (R67.6): the seat of such a faction
+    gets its own note id instead of the official colour template. Every other faction keeps the
+    official note (``<color>_an``) and its official effect.
+    """
+    hand: list[str] = []
+    for template in _common_promissory_templates(registry):
+        own = variants.faction_note_id(registry, template, faction)
+        hand.append(own or template.replace(_COLOR_PLACEHOLDER, color, 1))
+    return hand
 
 
 def deal_promissory_notes(state: GameState, registry: StaticDataRegistry) -> GameState:
-    """Rozdaje każdemu graczowi wspólne notki jego koloru + notkę frakcyjną (do ręki)."""
+    """Deals each player the common notes of their colour (a faction version where one exists)
+    plus the faction note, into their hand."""
     new_state = state.clone()
     for player_id, player in new_state.players.items():
         hand: list[str] = []
         if player.color is not None:
             hand.extend(
-                common_promissory_note_ids(registry, player.color)
+                common_promissory_hand(registry, player.color, player.faction)
             )
         faction = registry.factions.get(player.faction) if player.faction else None
         if faction is not None:

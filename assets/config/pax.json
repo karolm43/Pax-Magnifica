@@ -7,7 +7,12 @@
     "  Absol agendas with an official namesake map here (errata in place); the 7 new ones stay own ids.",
     "'decks': explicit full deck compositions; 'relic' has ONE Shard of the Throne, extra copies",
     "  repeat 'repeat_relic' according to 'shard_copies' (chosen at game creation).",
-    "'badges': UI badges per source. Alliance cards are listed per faction (per-faction choice T-0076)."
+    "'badges': UI badges per source. Alliance cards are listed per faction (per-faction choice T-0076).",
+    "'faction_notes': generic note template -> faction -> own-id version. Such an entry is a NEW",
+    "  component under its own id (not an errata) and the seat of that faction gets it instead of",
+    "  the colour template (PAX Alliance, R67.6).",
+    "'inherit_official': category -> card ids whose PAX version KEEPS the official effect/hooks and",
+    "  registers only the difference (R67.8, T-0077). Default: the official effect is off."
   ],
   "version": "1.0",
   "shard_copies": {
@@ -395,6 +400,23 @@
       "absol_whresearch": "wormhole_research"
     }
   },
+  "faction_notes": {
+    "promissory_notes": {
+      "<color>_an": {
+        "arborec": "bsp_arborec_alliance",
+        "argent": "bsp_argent_alliance",
+        "ghost": "bsp_ghost_alliance",
+        "l1z1x": "bsp_l1z1x_alliance",
+        "letnev": "bsp_letnev_alliance",
+        "mentak": "bsp_mentak_alliance",
+        "muaat": "bsp_muaat_alliance",
+        "sol": "bsp_sol_alliance",
+        "winnu": "bsp_winnu_alliance",
+        "xxcha": "bsp_xxcha_alliance"
+      }
+    }
+  },
+  "inherit_official": {},
   "decks": {
     "agenda": [
       "abolishment",

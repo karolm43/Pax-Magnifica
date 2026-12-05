@@ -835,12 +835,25 @@ def register_ability_inputs(
 def ability_for(tech_id: str) -> tuple[EffectFn, InputsFn | None] | None:
     """Zdolność technologii używana poza akcją albo ``None`` (wersja wariantu, gdy podmieniona)."""
     _ensure_loaded()
-    variant = replaced_by(f"technologies:{tech_id}")
-    if variant is not None:
-        fn = _VARIANT_ABILITIES.get((variant, tech_id))
-        return None if fn is None else (fn, _VARIANT_ABILITY_INPUTS.get((variant, tech_id)))
-    fn = _ABILITIES.get(tech_id)
-    return None if fn is None else (fn, _ABILITY_INPUTS.get(tech_id))
+    key = f"technologies:{tech_id}"
+    official = _ABILITIES.get(tech_id)
+    official_inputs = _ABILITY_INPUTS.get(tech_id)
+    variant = replaced_by(key)
+    if variant is None:
+        return None if official is None else (official, official_inputs)
+    delta = _VARIANT_ABILITIES.get((variant, tech_id))
+    delta_inputs = _VARIANT_ABILITY_INPUTS.get((variant, tech_id))
+    if not inherits_official(key):
+        return None if delta is None else (delta, delta_inputs)
+    if official is None:
+        return None if delta is None else (delta, delta_inputs)
+    inputs = (
+        _combined_inputs(official_inputs, delta_inputs)
+        if official_inputs is not None and delta_inputs is not None
+        else official_inputs or delta_inputs
+    )
+    fn = official if delta is None else _combined_effect(official, delta)
+    return fn, inputs
 
 
 def all_abilities() -> list[str]:
@@ -852,23 +865,37 @@ def all_abilities() -> list[str]:
 def inputs_for(component_key: str) -> InputsFn | None:
     """Opis wyborów efektu albo ``None`` (efekt bez parametrów lub brak efektu)."""
     _ensure_loaded()
+    official = _INPUTS.get(component_key)
     variant = replaced_by(component_key)
-    if variant is not None:
-        return _VARIANT_INPUTS.get((variant, component_key))
-    return _INPUTS.get(component_key)
+    if variant is None:
+        return official
+    delta = _VARIANT_INPUTS.get((variant, component_key))
+    if not inherits_official(component_key):
+        return delta
+    if official is None or delta is None:
+        return official or delta
+    return _combined_inputs(official, delta)
 
 
 def effect_for(component_key: str) -> EffectFn | None:
     """Efekt jednorazowy komponentu albo ``None`` (brak = MANUAL, rozstrzyga operator).
 
     Komponent podmieniony erratą modułu wariantu ma efekt tylko z ``register_effect(...,
-    variant=<źródło>)`` - oficjalny efekt nie pasuje już do jego tekstu.
+    variant=<źródło>)`` - oficjalny efekt nie pasuje już do jego tekstu. Wyjątek: errata z
+    ``inherit_official`` (``assets/config/pax.json``) zachowuje efekt oficjalny i dokłada
+    rejestrację wariantu jako różnicę - oficjalny efekt działa pierwszy (R67.8).
     """
     _ensure_loaded()
+    official = _EFFECTS.get(component_key)
     variant = replaced_by(component_key)
-    if variant is not None:
-        return _VARIANT_EFFECTS.get((variant, component_key))
-    return _EFFECTS.get(component_key)
+    if variant is None:
+        return official
+    delta = _VARIANT_EFFECTS.get((variant, component_key))
+    if not inherits_official(component_key):
+        return delta
+    if official is None or delta is None:
+        return official or delta
+    return _combined_effect(official, delta)
 
 
 def _register_variant(
@@ -900,6 +927,90 @@ def replaced_by(component_key: str) -> str | None:
     return replaced.get(component_key) if replaced else None
 
 
+def variant_delta_registered(component_key: str) -> bool:
+    """Czy PAX-owa wersja komponentu rejestruje choć jedną różnicę (hook/efekt/wejścia/zdolność).
+
+    ``inherit_official`` only adds a difference to the official effect; a flagged card with no
+    variant registration would quietly play as the official card (R67.8 forbids that).
+    """
+    _ensure_loaded()
+    variant = replaced_by(component_key)
+    if variant is None:
+        return False
+    if (variant, component_key) in _VARIANT_EFFECTS:
+        return True
+    if (variant, component_key) in _VARIANT_INPUTS:
+        return True
+    if component_key.startswith("technologies:"):
+        tech_id = component_key.partition(":")[2]
+        if (variant, tech_id) in _VARIANT_ABILITIES:
+            return True
+        if (variant, tech_id) in _VARIANT_ABILITY_INPUTS:
+            return True
+    return any(
+        hook.variant == variant and hook_component_key(hook) == component_key
+        for hook in _REGISTRY
+    )
+
+
+def inherits_official(component_key: str | None) -> bool:
+    """Czy wersja komponentu w bieżącej grze zachowuje efekt oficjalny (``inherit_official``).
+
+    Errata z tym znacznikiem (``assets/config/pax.json`` -> ``VariantLoadPlan.inherit_official``)
+    zostawia oficjalne hooki/efekty aktywne, a rejestracje wariantu działa jako RÓŻNICA po nich
+    (R67.8, plan rozdz. 9 pkt 4). Komponent niepodmieniony nie potrzebuje znacznika - jego
+    oficjalna wersja i tak jest w grze.
+    """
+    if component_key is None:
+        return False
+    registry = _BOUND_REGISTRY
+    plan = getattr(registry, "variant_plan", None) if registry is not None else None
+    inherited: frozenset[str] = getattr(plan, "inherit_official", frozenset())
+    return component_key in inherited
+
+
+# Złożone efekty/wejścia oficjalne + różnica (``inherit_official``) - jeden obiekt na parę,
+# bo ``effect_for`` bywa wołany w gorącej pętli budowania danych dla UI.
+_COMBINED_EFFECTS: dict[tuple[EffectFn, EffectFn], EffectFn] = {}
+_COMBINED_INPUTS: dict[tuple[InputsFn, InputsFn], InputsFn] = {}
+
+
+def _combined_effect(official: EffectFn, delta: EffectFn) -> EffectFn:
+    """Efekt oficjalny, potem różnica wariantu (kolejność z R67.8)."""
+    key = (official, delta)
+    combined = _COMBINED_EFFECTS.get(key)
+    if combined is None:
+        def run(
+            state: GameState, registry: Any, player_id: str, params: Mapping[str, Any]
+        ) -> None:
+            official(state, registry, player_id, params)
+            delta(state, registry, player_id, params)
+
+        _COMBINED_EFFECTS[key] = combined = run
+    return combined
+
+
+def _combined_inputs(official: InputsFn, delta: InputsFn) -> InputsFn:
+    """Formularz oficjalny + różnica; pole różnicy z tym samym ``key`` zastępuje oficjalne."""
+    key = (official, delta)
+    combined = _COMBINED_INPUTS.get(key)
+    if combined is None:
+        def merge(
+            state: GameState, registry: Any, player_id: str
+        ) -> list[dict[str, Any]]:
+            base = list(official(state, registry, player_id))
+            extra = list(delta(state, registry, player_id))
+            replaced = {
+                entry.get("key") for entry in extra if isinstance(entry.get("key"), str)
+            }
+            return [
+                entry for entry in base if entry.get("key") not in replaced
+            ] + extra
+
+        _COMBINED_INPUTS[key] = combined = merge
+    return combined
+
+
 def hook_component_key(hook: Hook) -> str | None:
     """Komponent hooka: ``covers`` albo klucz z rodzaju i id źródła."""
     if hook.covers is not None:
@@ -911,12 +1022,15 @@ def hook_component_key(hook: Hook) -> str | None:
 def variant_active(hook: Hook) -> bool:
     """Czy hook obowiązuje w bieżącej grze: wersja hooka = wersja komponentu w grze.
 
-    Oficjalny hook (``variant=None``) działa, dopóki komponentu nie podmieniono; hook wariantu
-    działa tylko, gdy ten moduł podmienił komponent.
+    Oficjalny hook (``variant=None``) działa, dopóki komponentu nie podmieniono. Errata z
+    ``inherit_official`` nie wyłącza go: działa RAZEM z hookiem wariantu (oficjalny pierwszy,
+    różnica druga - ``hooks_at``). Hook wariantu działa tylko, gdy ten moduł podmienił komponent.
     """
     key = hook_component_key(hook)
     current = replaced_by(key) if key is not None else None
-    return hook.variant == current
+    if hook.variant == current:
+        return True
+    return hook.variant is None and current is not None and inherits_official(key)
 
 
 def _ensure_loaded() -> None:
@@ -1522,7 +1636,9 @@ def _hooks_at_uncached(point: str, state: GameState, player_id: str) -> list[Hoo
     found = [
         h for h in _REGISTRY if h.point == point and h.source in owned and variant_active(h)
     ]
-    return sorted(found, key=lambda h: (h.kind.value, h.seq))
+    # W obrębie rodzaju oficjalna wersja idzie przed różnicą wariantu (``inherit_official``,
+    # R67.8); reszta kolejności bez zmian (RULES.md 43.1 pkt 5).
+    return sorted(found, key=lambda h: (h.kind.value, h.variant is not None, h.seq))
 
 
 def forbidden(

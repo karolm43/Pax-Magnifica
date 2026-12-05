@@ -130,7 +130,11 @@ def _notes_react(state: GameState, registry: StaticDataRegistry, points: set[Poi
                 generic = not promissory_play.note_def(registry, template).faction
             except (KeyError, ValueError):
                 continue
-            if generic and points & set(promissory_play.reaction_points(registry, template)):
+            if (
+                generic
+                and promissory_play.is_implemented(template)
+                and points & set(promissory_play.reaction_points(registry, template))
+            ):
                 return True
     return False
 
