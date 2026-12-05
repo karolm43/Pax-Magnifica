@@ -210,6 +210,7 @@ rules_hooks.declare_player_option(f"technologies:{GRAVITON}", variant=PAX)
 rules_hooks.declare_partial(
     f"technologies:{GRAVITON}",
     "PLANETARY SHIELD units gain SUSTAIN DAMAGE: no structure hit-assignment model yet",
+    variant=PAX,
 )
 
 

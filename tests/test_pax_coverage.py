@@ -161,7 +161,9 @@ def test_a_partial_declaration_wins_over_coded(pax: StaticDataRegistry) -> None:
     key = "technologies:amd"
     assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_CODED
     with rules_hooks.temporary_hooks():
-        rules_hooks.declare_partial(key, "test clause")
+        rules_hooks.declare_partial(
+            key, "test clause", variant=variants.BLACK_SPECTRUM
+        )
         assert (
             variants.pax_component_status(pax, key) == variants.PAX_STATUS_PARTIAL
         )
@@ -170,12 +172,21 @@ def test_a_partial_declaration_wins_over_coded(pax: StaticDataRegistry) -> None:
     assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_CODED
 
 
+def test_a_partial_declaration_is_scoped_to_its_source(pax: StaticDataRegistry) -> None:
+    key = "technologies:amd"
+    with rules_hooks.temporary_hooks():
+        rules_hooks.declare_partial(key, "official clause", variant=None)
+        assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_CODED
+        rules_hooks.declare_partial(key, "pax clause", variant=variants.BLACK_SPECTRUM)
+        assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_PARTIAL
+
+
 def test_gls_is_partial_because_the_planetary_shield_clause_is_not_automated(
     pax: StaticDataRegistry,
 ) -> None:
     key = "technologies:gls"
     assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_PARTIAL
-    assert rules_hooks.partial_reason(key)
+    assert rules_hooks.partial_reason(key, variants.BLACK_SPECTRUM)
     row = next(row for row in _rows(pax) if "bsp_gls" in row.ids)
     assert pax_coverage.row_status(pax, row) == variants.PAX_STATUS_PARTIAL
 

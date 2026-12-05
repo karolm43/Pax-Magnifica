@@ -729,7 +729,7 @@ def test_pax_status_is_truthful(pax: StaticDataRegistry, key: str) -> None:
         assert status != variants.PAX_STATUS_CODED or registered
         return
     leaks = _leaks(pax, key)
-    partial = rules_hooks.is_partial(key)
+    partial = rules_hooks.is_partial(key, pax.variant_replaced.get(key))
     if status in (variants.PAX_STATUS_CODED, variants.PAX_STATUS_PARTIAL):
         assert registered or derived, f"{key}: coded without a PAX registration"
         if status == variants.PAX_STATUS_PARTIAL:

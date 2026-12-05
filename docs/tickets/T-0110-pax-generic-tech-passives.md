@@ -284,3 +284,66 @@ QA (follow-up):
   a file of this ticket.
 
 
+
+## Review findings on 0d3a9d5 (reviewer 2026-12-05) — fix after T-0113 lands (production.py shared)
+
+1. HIGH: official game gets the PAX Sarween exhaust clause — `production.py:1076,1126,1241` have no variant check and
+   `routers/production.py:196-201` shows the toggle in every content set. Gate it to PAX; official-registry test +
+   API test of `POST /tactical/produce` with `exhaust_sarween`.
+2. MEDIUM: Sarween toggle hidden during a standalone grant (`routers/production.py:197`) though the engine allows it
+   (`production.py:1112`); align with R55 §55.4 and write it in R55.
+3. MEDIUM: `declare_partial` (`rules_hooks.py:1171-1188`) is not variant-scoped; `variants.py:966` checks partial
+   before `pax_registered`. Add `variant=` like the other `declare_*`.
+4. MEDIUM: Sol / Letnev / Keleres still hand-build planet+TG payment forms (`sol.py:181-191`, `letnev.py:295-303`,
+   `keleres.py:187-199`); `payment.py:150-153` re-implements `card_labels.planet_name`. Route them through
+   `payment.payment_inputs`.
+6. LOW: `repaired` facts flood the status phase (`activity.py:873-916`); skip bulk `repair_all` like bulk readying.
+7. LOW: vitest for `tech_exhausted` / `repaired` in describeActivity; update `boardQueries.ts:663-669` doc.
+8. LOW: `objective_progress.py:1703` `_PAX_BLACK_SPECTRUM` → `variants.BLACK_SPECTRUM`.
+
+### Second review fixes (2026-12-05)
+
+Items 1-4 and 6-8 on `0d3a9d5`:
+
+1. **Sarween is PAX-only.** `production.sarween_pax(registry)` gates the second clause;
+   `sarween_can_exhaust`/`sarween_discount` return false/0 in an official game, `order_cost` and
+   `produce` raise `ValueError` for `exhaust_sarween=True`, and the production view reports
+   `{"ready": false, "discount": 0}`. Tests: core official-registry rejection, API
+   `POST /tactical/produce` 422 in an official game and 200 in PAX (the card is exhausted).
+2. **Standalone grants.** The view offers the toggle when `grant is None or grant.standalone`
+   (Construction / Warfare are regular dock PRODUCTION uses, R55 §55.4); the frontend toggle
+   follows (`!grant || view.standalone`); a test covers a standalone `ProductionGrant`. R55.9
+   states the rule.
+3. **`declare_partial` is variant-scoped.** Key = `(variant, component_key)`; `partial_reason` /
+   `is_partial` take `variant`; `pax_component_status` checks the source in
+   `registry.variant_replaced`; `technologies_pax` passes `variant=PAX`. A test proves a partial
+   declaration for another source does not make the PAX card partial.
+4. **One payment form.** `payment.payment_inputs` now uses `card_labels.planet_name`, accepts
+   `required` and `auto_trade_goods`, and Sol / Letnev / Keleres route their forms through it;
+   their effects pay through `payment.pay_cost`. `tests/factions -k "sol or letnev or keleres or
+   firmament"` -> **266 passed**.
+6. **No status-phase repair flood.** `_repair_facts` skips the status phase (bulk `repair_all`
+   is like bulk readying); a test asserts no `repaired` fact there.
+7. **Frontend facts.** `describeActivity.techFacts.test.tsx` covers `repaired` (space and planet)
+   and `tech_exhausted`; `boardQueries.ts` lists the two fact types.
+8. **Source constant.** `objective_progress.py` uses `variants.BLACK_SPECTRUM`.
+
+Visible PaxCases: GLS, Assault Cannon, Transit Diodes and Gravity Drive now run with
+`visible=True` and assert the `tech_exhausted` Activity fact; the accepted Duranium repair test
+asserts the `repaired` fact (the PaxCardCase itself keeps `visible=False` because it declines the
+offer to show the PAX difference).
+
+QA (second review):
+
+- Ticket batch + `tests/test_activity.py tests/test_pax_coverage.py` -> **245 passed, 1 failed**
+  (the literal guard reports only `agendas_pax.py`, the T-0122 lane).
+- `tests/factions -k "sol or letnev or keleres or firmament"` -> **266 passed**.
+- Frontend: `tsc` clean; `vitest src/domains` -> **1326 passed**; the new
+  `describeActivity.techFacts.test.tsx` + `PaxCardMark.test.tsx` -> **9 passed**; eslint clean.
+- Full non-engine suite -> **8111 passed, 6 failed, 112 skipped**. All 6 are foreign:
+  `test_agenda_tally` x2, `test_central_points` (`agendas_pax.py` setattr),
+  `test_pax_catalogue_guard::test_every_gate_caller_is_listed` (`agenda_tally.py`),
+  `test_pax_literal_guard` (`agendas_pax.py` entries), `test_settle_label_classification`.
+- Full `ruff` / `mypy`: only foreign errors (`agenda_tally.py`, `agendas_common.py`,
+  `agendas_pax.py`, `test_agenda_tally.py`). Every changed file is clean.
+- `pax_coverage --write`: `bsp_gls` = `partial`, the other nine `coded`.

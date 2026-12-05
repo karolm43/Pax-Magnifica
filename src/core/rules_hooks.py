@@ -662,8 +662,9 @@ _VARIANT_ABILITIES: dict[tuple[str, str], EffectFn] = {}
 _VARIANT_ABILITY_INPUTS: dict[tuple[str, str], InputsFn] = {}
 _DATA_DRIVEN: set[str] = set()
 # Fully coded PAX components. A component with a partial registration (some clauses not
-# automated yet) is declared here: the report must not call it ``coded`` (T-0110 follow-up).
-_PARTIAL: dict[str, str] = {}
+# automated yet) is declared here per content-set source: the report must not call it ``coded``
+# (T-0110 follow-up). Key = (variant source or ``None``, component key).
+_PARTIAL: dict[tuple[str | None, str], str] = {}
 # Declarations made for a component VERSION: (źródło modułu, klucz komponentu). A PAX entry
 # declared this way counts only while that source's version is in play (R67 §67.8 point 7).
 _VARIANT_DATA_DRIVEN: set[tuple[str, str]] = set()
@@ -1172,24 +1173,30 @@ def declare_data_driven(*component_keys: str, variant: str | None = None) -> Non
     _declare(component_keys, variant)
 
 
-def declare_partial(component_key: str, reason: str = "") -> None:
+def declare_partial(
+    component_key: str, reason: str = "", *, variant: str | None = None
+) -> None:
     """Declare a PAX component PARTIALLY coded: some clauses are automated, others are not.
 
-    The coverage report and the card mark must not call such a card ``coded`` (T-0110
-    follow-up). The declaration is separate from the variant registration, so the hook/effect
-    still runs and is testable. ``reason`` is for the report/ticket, never for rules.
+    ``variant`` = the content-set source whose version is partial (``None`` = official, which
+    no card should use in practice). The coverage report and the card mark must not call that
+    version ``coded`` (T-0110 follow-up). The declaration is separate from the variant
+    registration, so the hook/effect still runs and is testable. ``reason`` is for the
+    report/ticket, never for rules.
     """
-    _PARTIAL[component_key] = reason
+    _PARTIAL[(variant, component_key)] = reason
 
 
-def partial_reason(component_key: str) -> str | None:
-    """Why ``component_key`` is only partially coded (``None`` = not declared partial)."""
-    return _PARTIAL.get(component_key)
+def partial_reason(
+    component_key: str, variant: str | None = None
+) -> str | None:
+    """Why this version of ``component_key`` is only partially coded (``None`` = not partial)."""
+    return _PARTIAL.get((variant, component_key))
 
 
-def is_partial(component_key: str) -> bool:
-    """Is the PAX version of ``component_key`` declared partially coded?"""
-    return component_key in _PARTIAL
+def is_partial(component_key: str, variant: str | None = None) -> bool:
+    """Is this version of ``component_key`` declared partially coded?"""
+    return (variant, component_key) in _PARTIAL
 
 
 def declare_core_rule(*component_keys: str, variant: str | None = None) -> None:

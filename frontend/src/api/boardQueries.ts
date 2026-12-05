@@ -661,7 +661,7 @@ export function useSystemOdds(position: string, enabled: boolean) {
 }
 
 export type ActivityFact = {
-  /** vp, tech, planet_gained/lost, tg + jawne karty: action_card, agenda,
+  /** vp, tech, tech_lost, tech_exhausted, repaired, planet_gained/lost, tg + jawne karty: action_card, agenda,
    *  explore_card, relic_fragment, promissory_in_play, objective_revealed,
    *  secret_scored + zasoby/plansza: commodities, cc, hand, units, system_token,
    *  relic, frontier_card, leader, breakthrough_unlocked, strategy_card_gained, strategy_card_returned,

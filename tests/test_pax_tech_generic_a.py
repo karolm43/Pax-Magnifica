@@ -33,6 +33,7 @@ from src.core.game_state import (
     InvasionState,
     Phase,
     PlayerState,
+    ProductionGrant,
     SystemState,
     TacticalStep,
 )
@@ -63,6 +64,10 @@ def _value(run: PaxRun, fn: Any) -> Any:
 
 def _check(condition: bool, message: str = "") -> None:
     assert condition, message
+
+
+def _has_fact(run: PaxRun, fact_type: str, value: str) -> bool:
+    return any(f.type == fact_type and f.value == value for f in run.facts)
 
 
 def _duel_state(seed: int) -> GameState:
@@ -171,12 +176,15 @@ def _gls_case() -> PaxCardCase:
         ),
         expect_pax=lambda run: _check(
             _sc_modifier(run.after) == 1
-            and "gls" in run.after.players["p2"].exhausted_technologies,
-            "PAX Graviton: exhaust and +1 to every die",
+            and "gls" in run.after.players["p2"].exhausted_technologies
+            and run.entry is not None
+            and _has_fact(run, "tech_exhausted", "gls"),
+            "PAX Graviton: exhaust, +1 to every die, and a feed entry",
         ),
         outcome=lambda run: _sc_modifier(run.after),
+        label="spacecannon:fire",
         mechanisms=("web-data",),
-        visible=False,
+        visible=True,
         partial=True,
     )
 
@@ -453,11 +461,14 @@ def _asc_case() -> PaxCardCase:
         ),
         expect_pax=lambda run: _check(
             _asc_dice(run) == 1
-            and "asc" in run.after.players["p1"].exhausted_technologies,
-            "PAX Assault Cannon: exhaust, chosen type rolls twice",
+            and "asc" in run.after.players["p1"].exhausted_technologies
+            and run.entry is not None
+            and _has_fact(run, "tech_exhausted", "asc"),
+            "PAX Assault Cannon: exhaust, chosen type rolls twice, feed entry",
         ),
         outcome=_asc_dice,
-        visible=False,
+        label="combat:round",
+        visible=True,
     )
 
 
@@ -492,10 +503,14 @@ def _gd_case() -> PaxCardCase:
             not _gd_exhausted(run), "official Gravity Drive: no exhaustion"
         ),
         expect_pax=lambda run: _check(
-            _gd_exhausted(run), "PAX Gravity Drive: using +1 exhausts the card"
+            _gd_exhausted(run)
+            and run.entry is not None
+            and _has_fact(run, "tech_exhausted", "gd"),
+            "PAX Gravity Drive: using +1 exhausts the card, feed entry",
         ),
         outcome=_gd_exhausted,
-        visible=False,
+        label="tactical:move",
+        visible=True,
     )
 
 
@@ -549,11 +564,14 @@ def _td_case() -> PaxCardCase:
         ),
         expect_pax=lambda run: _check(
             _td_moved(run) == 2
-            and "td" in run.after.players["p1"].exhausted_technologies,
-            "PAX Transit Diodes: all ground forces leave the combat",
+            and "td" in run.after.players["p1"].exhausted_technologies
+            and run.entry is not None
+            and _has_fact(run, "tech_exhausted", "td"),
+            "PAX Transit Diodes: all ground forces leave the combat, feed entry",
         ),
         outcome=_td_moved,
-        visible=False,
+        label="combat:round",
+        visible=True,
     )
 
 
@@ -707,6 +725,13 @@ def test_pax_duranium_offers_a_free_repair_without_sustain(
         offer = next(o for o in state.pending_offers if o.player_id == "p1")
         accepted = triggers.accept_offer(state, "p1", offer.id, {"unit": "dreadnought"})
     assert damage.damaged_count(accepted.systems["000"], "space", "p1", "dreadnought") == 0
+    from src.core.activity import derive_activity
+
+    entry = derive_activity("offer:accept:of1", state, accepted)
+    assert entry is not None
+    assert any(
+        f.type == "repaired" and f.value == "dreadnought" for f in entry.facts
+    )
 
 
 def test_pax_duranium_pays_a_resource_after_sustain(
@@ -851,6 +876,98 @@ def test_pax_sarween_exhaust_clause_needs_a_home_dock_using_production(
             production.order_cost(
                 away, pax_registry, "p1", orders, exhaust_sarween=True
             )
+
+
+def test_pax_sarween_exhaust_is_available_with_a_standalone_grant(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Construction / Warfare grants are regular dock PRODUCTION uses (R55 §55.4)."""
+    state = _sarween_state()
+    state.production_grant = ProductionGrant(
+        player_id="p1", position="000", units=3, standalone=True
+    )
+    with bound_registry(pax_registry):
+        assert production.sarween_can_exhaust(state, pax_registry, "p1") is True
+
+
+def test_official_sarween_has_no_exhaust_clause(
+    registry: StaticDataRegistry,
+) -> None:
+    """The second clause is PAX text: an official game must not apply it."""
+    from tests.test_battle import _grid
+
+    state = _sarween_state()
+    orders = [production.ProductionOrder(base_type="cruiser", count=1)]
+    with bound_registry(registry):
+        assert production.sarween_pax(registry) is False
+        assert production.sarween_can_exhaust(state, registry, "p1") is False
+        with pytest.raises(ValueError, match="official game"):
+            production.order_cost(
+                state, registry, "p1", orders, exhaust_sarween=True
+            )
+        with pytest.raises(ValueError, match="official game"):
+            production.produce(
+                state, _grid(), registry, "p1", orders, exhaust_sarween=True
+            )
+
+
+def _api_client(state: GameState, registry: StaticDataRegistry) -> Any:
+    from fastapi.testclient import TestClient
+
+    from src.api.app import create_app
+    from src.core.event_store import EventStore
+
+    return TestClient(
+        create_app(
+            registry=registry, store=EventStore(":memory:"), initial_state=state
+        )
+    )
+
+
+def test_sarween_exhaust_is_offered_and_used_through_the_api_in_pax(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _sarween_state()
+    state.players["p1"].faction = "sol"
+    state.decks.content_set = "pax-1.0"
+    client = _api_client(state, pax_registry)
+    view = client.get("/tactical/production/view").json()
+    assert view["sarween"] == {"ready": True, "discount": 1}
+
+    response = client.post(
+        "/tactical/produce",
+        json={
+            "faction": "sol",
+            "orders": [{"baseType": "cruiser", "count": 1}],
+            "exhaust_sarween": True,
+        },
+    )
+    assert response.status_code == 200, response.text
+    after = response.json()["state"]
+    assert after["players"]["p1"]["exhausted_technologies"] == ["st"]
+    assert after["players"]["p1"]["trade_goods"] == 3  # both clauses covered the cost
+
+
+def test_official_api_rejects_exhaust_sarween(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _sarween_state()
+    state.players["p1"].faction = "sol"
+    state.decks.content_set = "official"
+    client = _api_client(state, registry)
+    view = client.get("/tactical/production/view").json()
+    assert view["sarween"] == {"ready": False, "discount": 0}
+
+    response = client.post(
+        "/tactical/produce",
+        json={
+            "faction": "sol",
+            "orders": [{"baseType": "cruiser", "count": 1}],
+            "exhaust_sarween": True,
+        },
+    )
+    assert response.status_code == 422
+    assert "official game" in response.json()["detail"]
 
 
 def test_pax_sarween_produce_exhausts_the_card(

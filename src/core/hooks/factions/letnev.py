@@ -29,6 +29,7 @@ from src.core.damage import set_damaged
 from src.core.fleet_pool import fleet_report, unit_name
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import CombatStep, GameState, WindowType
+from src.core.hooks import card_labels
 from src.core.production import reinforcements_left
 from src.core.reaction_cards import OpenWindow
 from src.core.registry import StaticDataRegistry
@@ -287,21 +288,12 @@ def deploy_inputs(
     state: GameState, registry: Any, player_id: str, ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
     """Płatność 2 zasobów: planety do wyczerpania + TG (jeden widżet płatności w UI)."""
-    ready = payment.ready_planet_values(state, registry, player_id, "resources")
-    planets = [
-        (p, registry.planets[p].name if p in registry.planets else p, v)
-        for p, v in sorted(ready.items())
-    ]
-    spendable = economy.spendable_trade_goods(state, player_id)
-    planet = str(ctx.get("planet") or "")
-    where = registry.planets[planet].name if planet in registry.planets else planet
-    return [
-        oi.payment_planets(
-            planets, "resources", _DEPLOY_COST,
-            hint=f"Replace 1 infantry on {where} with 1 mech: pay {_DEPLOY_COST} resources.",
-        ),
-        oi.number("trade_goods", "Trade goods to spend", 0, min(spendable, _DEPLOY_COST)),
-    ]
+    where = card_labels.planet_name(registry, str(ctx.get("planet") or ""))
+    return payment.payment_inputs(
+        state, registry, player_id, "resources", _DEPLOY_COST,
+        hint=f"Replace 1 infantry on {where} with 1 mech: pay {_DEPLOY_COST} resources.",
+        auto_trade_goods=False,
+    )
 
 
 @on_event(
@@ -313,13 +305,9 @@ def dunlain_reaper(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
     """Dunlain Reaper — DEPLOY: At the start of a round of ground combat, you may spend 2
     resources to replace 1 of your infantry in that combat with 1 mech."""
     registry = _registry()
-    params = ctx.get("params", {})
-    planets = [str(p) for p in params.get("planets") or []]
-    trade_goods = int(params.get("trade_goods") or 0)
-    paid = payment.validate_payment(state, registry, player_id, "resources", planets, trade_goods)
-    if paid < _DEPLOY_COST:
-        raise ValueError(f"Spend at least {_DEPLOY_COST} resources (you chose {paid}).")
-    payment.apply_payment(state, player_id, planets, trade_goods)
+    payment.pay_cost(
+        state, registry, player_id, ctx.get("params", {}), "resources", _DEPLOY_COST
+    )
     system = state.systems[str(ctx["position"])]
     planet = str(ctx["planet"])
     unit_ops.remove_units(state, system, planet, player_id, "infantry", 1, UnitCause.REMOVED)

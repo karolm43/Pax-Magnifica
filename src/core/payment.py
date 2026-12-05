@@ -138,33 +138,40 @@ def payment_inputs(
     *,
     hint: str = "",
     trade_goods_key: str = "trade_goods",
+    required: bool = False,
+    auto_trade_goods: bool = True,
 ) -> list[dict[str, Any]]:
     """Form fields for spending ``cost`` influence/resources (ready planets + trade goods).
 
     ONE implementation for every card that asks the player to pay a fixed amount (Firmament
-    plots, PAX Duranium Armor / Gravity Drive). ``kind`` picks the planet value; trade goods are
-    always 1 each.
+    plots, Sol/Letnev/Keleres DEPLOY, PAX Duranium Armor / Gravity Drive). ``kind`` picks the
+    planet value; trade goods are always 1 each. ``auto_trade_goods`` fills the gap with trade
+    goods for the "Auto" answer; ``required`` marks a mandatory cost decision.
     """
+    from src.core.hooks.card_labels import planet_name  # local: avoids a hooks import cycle
+
     ready = ready_planet_values(state, registry, player_id, kind)
     planets = [
-        (
-            planet_id,
-            registry.planets[planet_id].name if planet_id in registry.planets else planet_id,
-            value,
-        )
+        (planet_id, planet_name(registry, planet_id), value)
         for planet_id, value in sorted(ready.items())
     ]
     spendable = economy.spendable_trade_goods(state, player_id)
+    auto = (
+        max(0, min(spendable, cost - sum(ready.values())))
+        if auto_trade_goods
+        else None
+    )
     return [
         oi.payment_planets(
             planets, kind, cost, hint=hint, trade_goods_key=trade_goods_key,
+            required=required,
         ),
         oi.number(
             trade_goods_key,
             "Trade goods to spend",
             0,
             min(spendable, cost),
-            auto=max(0, min(spendable, cost - sum(ready.values()))),
+            auto=auto,
         ),
     ]
 

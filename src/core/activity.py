@@ -876,8 +876,12 @@ def _repair_facts(
     """A damaged unit becoming undamaged (Duranium Armor, status repair) - T-0110.
 
     A destroyed damaged unit also lowers the damaged count, so the number of UNDAMAGED units
-    must grow: ``(old damaged - new damaged) - (old total - new total)``.
+    must grow: ``(old damaged - new damaged) - (old total - new total)``. The status phase
+    repairs every unit at once (``damage.repair_all``): like bulk readying, it is not a stream
+    of feed facts.
     """
+    if before.phase is Phase.STATUS or after.phase is Phase.STATUS:
+        return []
     facts: list[ActivityFact] = []
     for position in sorted(set(before.systems) | set(after.systems)):
         old, new = before.systems.get(position), after.systems.get(position)

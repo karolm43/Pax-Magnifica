@@ -963,7 +963,8 @@ def pax_component_status(registry: StaticDataRegistry, component_key: str) -> st
     from src.core import rules_hooks
 
     rules_hooks.ensure_loaded()
-    if rules_hooks.is_partial(component_key):
+    source = registry.variant_replaced.get(component_key)
+    if source is not None and rules_hooks.is_partial(component_key, source):
         # Some clauses are automated, some are not: never call it done (T-0110 follow-up).
         return PAX_STATUS_PARTIAL
     inherited = component_key in registry.variant_plan.inherit_official

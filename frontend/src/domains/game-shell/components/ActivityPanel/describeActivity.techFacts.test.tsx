@@ -1,0 +1,74 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import type { Activity } from "@/api/useBoardEditor";
+import { describeActivity, type ActivityContext } from "./describeActivity";
+
+const ctx: ActivityContext = {
+  players: {
+    p1: { faction: "l1z1x", color: "red", display_name: "The Mindnet", is_bot: false },
+    p2: { faction: "sol", color: "blue", display_name: "Jace", is_bot: false },
+  },
+  systemName: (pos) => `System ${pos}`,
+  systemHint: () => "",
+};
+
+function activity(facts: Activity["facts"], actor = "p1"): Activity {
+  return {
+    kind: "combat",
+    action: "combat.round",
+    actor_id: actor,
+    target_id: null,
+    subject: null,
+    detail: null,
+    round: 1,
+    phase: "action",
+    facts,
+  } as Activity;
+}
+
+function renderFacts(facts: Activity["facts"]) {
+  const described = describeActivity(activity(facts), ctx);
+  render(<>{described.facts.map((f) => <div key={f.key}>{f.text}</div>)}</>);
+  return described.facts;
+}
+
+describe("describeActivity — PAX technology facts (T-0110)", () => {
+  it("a repaired ship names the unit and its system", () => {
+    const facts = renderFacts([
+      {
+        type: "repaired",
+        player_id: "p1",
+        value: "dreadnought",
+        detail: "space",
+        position: "000",
+        delta: 1,
+      },
+    ] as Activity["facts"]);
+    expect(facts).toHaveLength(1);
+    expect(screen.getByText(/repaired 1 Dreadnought in/)).toBeTruthy();
+    expect(screen.getByText(/System 000/)).toBeTruthy();
+  });
+
+  it("a repaired ground force names the planet", () => {
+    renderFacts([
+      {
+        type: "repaired",
+        player_id: "p1",
+        value: "mech",
+        detail: "mr",
+        position: "000",
+        delta: 1,
+      },
+    ] as Activity["facts"]);
+    expect(screen.getByText(/repaired 1 Mech on/)).toBeTruthy();
+    expect(screen.getByText("Mecatol Rex")).toBeTruthy();
+  });
+
+  it("an exhausted technology names the card", () => {
+    const facts = renderFacts([
+      { type: "tech_exhausted", player_id: "p1", value: "da" },
+    ] as Activity["facts"]);
+    expect(facts).toHaveLength(1);
+    expect(screen.getByText(/exhausted/)).toHaveTextContent(/exhausted Duranium Armor/);
+  });
+});

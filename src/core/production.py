@@ -1051,6 +1051,13 @@ AIDA = "aida"
 SARWEEN = "st"
 
 
+def sarween_pax(registry: StaticDataRegistry) -> bool:
+    """Is the PAX Sarween Tools version in play (its second clause exists only there)?"""
+    key = f"technologies:{SARWEEN}"
+    source = registry.variant_replaced.get(key)
+    return source is not None and rules_hooks.variant_registered(key, source)
+
+
 def aida_discount(state: GameState, registry: StaticDataRegistry, player_id: str) -> int:
     """Ile kosztu zdejmie AI Development Algorithm: liczba posiadanych ulepszeń jednostek."""
     player = state.players.get(player_id)
@@ -1144,10 +1151,20 @@ def sarween_can_exhaust(
 ) -> bool:
     """Can the player exhaust the PAX Sarween Tools for its second clause now?"""
     return (
-        sarween_ready(state, player_id)
+        sarween_pax(registry)
+        and sarween_ready(state, player_id)
         and sarween_home_production(state, registry, player_id)
         and sarween_home_docks(state, registry, player_id) > 0
     )
+
+
+def sarween_discount(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> int:
+    """PAX second-clause discount (0 in an official game or when not eligible)."""
+    if not sarween_pax(registry):
+        return 0
+    return sarween_home_docks(state, registry, player_id)
 
 
 def cost_reduction(state: GameState, player_id: str) -> float:
@@ -1255,14 +1272,16 @@ def order_cost(
             raise ValueError("AI Development Algorithm is not ready.")
         base_cost = max(0.0, base_cost - aida_discount(state, registry, player_id))
     if exhaust_sarween:
+        if not sarween_pax(registry):
+            raise ValueError(
+                "Sarween Tools has no exhaust clause in the official game."
+            )
         if not sarween_can_exhaust(state, registry, player_id):
             raise ValueError(
                 "Sarween Tools cannot be exhausted: it is not ready or no space dock in your "
                 "home system is using PRODUCTION."
             )
-        base_cost = max(
-            0.0, base_cost - sarween_home_docks(state, registry, player_id)
-        )
+        base_cost = max(0.0, base_cost - sarween_discount(state, registry, player_id))
     if rules_hooks.permits(rules_hooks.POINT_PRODUCTION_FREE, state, player_id):
         return 0.0  # Harrugh Gefhara: koszt 0, limity PRODUCTION zostają (F_hacan)
     return max(

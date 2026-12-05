@@ -786,7 +786,7 @@ function ProductionWindow({ view }: { view: ProductionBody }) {
               disabled={busy}
             />
           )}
-          {view.sarween?.ready && !grant && (
+          {view.sarween?.ready && (!grant || view.standalone) && (
             <ToggleChip
               size="xs"
               label={`Exhaust Sarween Tools (-${view.sarween.discount} cost)`}

@@ -113,6 +113,16 @@ def test_a_destroyed_damaged_unit_is_not_a_repair() -> None:
     assert [f for f in entry.facts if f.type == "repaired"] == []
 
 
+def test_status_phase_bulk_repair_has_no_facts() -> None:
+    """Like bulk readying, ``repair_all`` in the status phase is not a feed entry."""
+    before = _damaged_state(1)
+    after = _damaged_state(0)
+    before.phase = Phase.STATUS
+    after.phase = Phase.STATUS
+    entry = derive_activity("status:repair", before, after)
+    assert entry is None or [f for f in entry.facts if f.type == "repaired"] == []
+
+
 def test_an_exhausted_technology_leaves_a_fact() -> None:
     before = _state()
     before.players["p1"].technologies = ["da"]

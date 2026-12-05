@@ -188,27 +188,16 @@ def _influence_payment(
     state: GameState, registry: StaticDataRegistry, payer: str, cost: int, hint: str
 ) -> list[dict[str, Any]]:
     """Payment form: planets on the payment widget + trade goods ("Auto" - spending only)."""
-    ready = payment.ready_planet_values(state, registry, payer, "influence")
-    planets = [(p, card_labels.planet_name(registry, p), v) for p, v in sorted(ready.items())]
-    spendable = economy.spendable_trade_goods(state, payer)
-    planet_total = sum(ready.values())
-    auto_tg = min(spendable, max(0, cost - planet_total)) if planet_total < cost else 0
-    return [
-        oi.payment_planets(planets, "influence", cost, hint=hint, required=True),
-        oi.number("trade_goods", "Trade goods to spend", 0, min(spendable, cost), auto=auto_tg),
-    ]
+    return payment.payment_inputs(
+        state, registry, payer, "influence", cost, hint=hint, required=True
+    )
 
 
 def _pay_influence(
     state: GameState, registry: StaticDataRegistry, payer: str, cost: int,
     params: Mapping[str, Any],
 ) -> None:
-    planets = [str(p) for p in params.get("planets") or []]
-    trade_goods = int(params.get("trade_goods") or 0)
-    paid = payment.validate_payment(state, registry, payer, "influence", planets, trade_goods)
-    if paid < cost:
-        raise ValueError(f"Spend at least {cost} influence (you chose {paid}).")
-    payment.apply_payment(state, payer, planets, trade_goods)
+    payment.pay_cost(state, registry, payer, params, "influence", cost)
 
 
 def _mecatol_position(state: GameState, registry: StaticDataRegistry) -> str | None:

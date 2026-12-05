@@ -1893,6 +1893,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "sarween_ready": {
             "st": ("registration", 2),
         },
+        "sarween_pax": {
+            "st": ("registration", 1),
+        },
     },
     "src/core/retreat.py": {
         "<module>": {

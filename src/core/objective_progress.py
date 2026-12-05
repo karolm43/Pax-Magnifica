@@ -1697,10 +1697,8 @@ def evaluate(
 
 
 # --- PAX declarations (R67 §67.8 point 7) ---------------------------------------------------
-# Source id of the Black Spectrum content set. The entries above are FULL logic: in a PAX game
-# the official evaluator never runs for these objectives, so nothing from the official text
-# leaks through ``inherit_official``.
-_PAX_BLACK_SPECTRUM = "black_spectrum"
+# The entries above are FULL logic: in a PAX game the official evaluator never runs for these
+# objectives, so nothing from the official text leaks through ``inherit_official``.
 
 for _objective_id, _objective_logic in _PAX_OBJECTIVES.items():
     if _objective_logic.threshold is _TEXT_AMOUNT_THRESHOLD:
@@ -1708,14 +1706,14 @@ for _objective_id, _objective_logic in _PAX_OBJECTIVES.items():
             _objective_logic, threshold=_text_number_threshold(_objective_id)
         )
     declare_variant_objective(
-        _PAX_BLACK_SPECTRUM,
+        variants.BLACK_SPECTRUM,
         f"{ComponentCategory.PUBLIC_OBJECTIVE.value}:{_objective_id}",
         _objective_logic,
     )
 
 for _objective_id, _objective_logic in _PAX_SECRET_OBJECTIVES.items():
     declare_variant_objective(
-        _PAX_BLACK_SPECTRUM,
+        variants.BLACK_SPECTRUM,
         f"{ComponentCategory.SECRET_OBJECTIVE.value}:{_objective_id}",
         _objective_logic,
     )

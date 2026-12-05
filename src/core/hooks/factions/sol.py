@@ -207,17 +207,12 @@ def deploy_inputs(
     state: GameState, registry: Any, player_id: str, ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
     """Płatność 3 zasobów: planety do wyczerpania + TG (jeden widżet płatności w UI)."""
-    ready = payment.ready_planet_values(state, registry, player_id, "resources")
-    planets = [(p, _planet_name(registry, p), v) for p, v in sorted(ready.items())]
-    spendable = economy.spendable_trade_goods(state, player_id)
     where = _planet_name(registry, str(ctx.get("planet") or ""))
-    return [
-        oi.payment_planets(
-            planets, "resources", _DEPLOY_COST,
-            hint=f"Place 1 mech on {where}: pay {_DEPLOY_COST} resources.",
-        ),
-        oi.number("trade_goods", "Trade goods to spend", 0, min(spendable, _DEPLOY_COST)),
-    ]
+    return payment.payment_inputs(
+        state, registry, player_id, "resources", _DEPLOY_COST,
+        hint=f"Place 1 mech on {where}: pay {_DEPLOY_COST} resources.",
+        auto_trade_goods=False,
+    )
 
 
 @on_event(
@@ -229,13 +224,9 @@ def thunderbolt_deploy(state: GameState, player_id: str, ctx: Mapping[str, Any])
     """ZS Thunderbolt M2 — DEPLOY: After you use your Orbital Drop faction ability, you may spend
     3 resources to place 1 mech on that planet."""
     registry = _registry()
-    params = ctx.get("params", {})
-    planets = [str(p) for p in params.get("planets") or []]
-    trade_goods = int(params.get("trade_goods") or 0)
-    paid = payment.validate_payment(state, registry, player_id, "resources", planets, trade_goods)
-    if paid < _DEPLOY_COST:
-        raise ValueError(f"Spend at least {_DEPLOY_COST} resources (you chose {paid}).")
-    payment.apply_payment(state, player_id, planets, trade_goods)
+    payment.pay_cost(
+        state, registry, player_id, ctx.get("params", {}), "resources", _DEPLOY_COST
+    )
     system = state.systems[str(ctx["position"])]
     unit_ops.place_units(state, system, str(ctx["planet"]), player_id, "mech", 1, UnitCause.PLACED)
 
