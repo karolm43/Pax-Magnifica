@@ -16,15 +16,13 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from fastapi.testclient import TestClient
-
 from src.api.app import create_app
 from src.core.event_store import EventStore
 from src.core.game_state import GameState
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 from src.core.state_grid import grid_from_state
-from tests.setup_helpers import finish_setup
+from tests.setup_helpers import close_client, enter_client, finish_setup
 
 Json = dict[str, Any]
 
@@ -59,11 +57,15 @@ class Flow:
         # Sterowany zegar serwera: okna reakcji trwają stały czas (RULES.md 54.11), więc scenariusz
         # „przeczekuje” je przesunięciem czasu zamiast prawdziwego czekania.
         self.clock = [1_000_000.0]
-        self.client = TestClient(
+        # One portal per Flow instead of one per request: ``TestClient`` without ``with`` starts
+        # a thread, an event loop and a socket pair on every call, which occasionally deadlocks
+        # under xdist (T-0090). The root conftest closes whatever a test leaves open.
+        self.client = enter_client(
             create_app(
                 registry=registry, store=EventStore(":memory:"), now=lambda: self.clock[0]
             )
         )
+        self._closed = False
         seats = [{"faction_id": faction}, {"faction_id": other}]
         if third:
             seats.append({"faction_id": third})
@@ -89,6 +91,19 @@ class Flow:
         self.edit(to_action, phase="ACTION", active=self.me)
         resp = self.client.post("/god-mode/patch", json={"rng_seed": 7})  # powtarzalne kości
         assert resp.status_code == 200, resp.text
+
+    def close(self) -> None:
+        """Close the single portal the flow has kept open (idempotent)."""
+        if getattr(self, "_closed", True):
+            return
+        self._closed = True
+        close_client(self.client)
+
+    def __enter__(self) -> Flow:
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.close()
 
     # ------------------------------------------------------------------- stan i God-Mode
 

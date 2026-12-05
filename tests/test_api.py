@@ -11,14 +11,14 @@ from src.api.app import create_app
 from src.core.event_store import EventStore
 from src.core.game_state import GameState, PlayerState
 from src.core.registry import StaticDataRegistry
-from tests.setup_helpers import finish_setup
+from tests.setup_helpers import ApiClientFactory, finish_setup
 
 
 @pytest.fixture
-def client(registry: StaticDataRegistry) -> TestClient:
+def client(api_client: ApiClientFactory, registry: StaticDataRegistry) -> TestClient:
     """Klient testowy z osobnym magazynem w pamięci na każdy test."""
     app = create_app(registry=registry, store=EventStore(":memory:"))
-    return TestClient(app)
+    return api_client(app)
 
 
 def _web_data(
@@ -814,7 +814,9 @@ def test_phase_step_without_player_id_uses_active(client: TestClient) -> None:
 # --- Siatka bezpieczeństwa: ValueError z core -> HTTP 422 (nie 500) --------------------
 
 
-def test_value_error_from_core_maps_to_422(registry: StaticDataRegistry) -> None:
+def test_value_error_from_core_maps_to_422(
+    registry: StaticDataRegistry, api_client: ApiClientFactory
+) -> None:
     from src.core.game_state import ActiveCombat, CombatStep, Phase, SystemState, TacticalStep
 
     state = GameState(
@@ -829,7 +831,7 @@ def test_value_error_from_core_maps_to_422(registry: StaticDataRegistry) -> None
         ),
     )
     app = create_app(registry=registry, store=EventStore(":memory:"), initial_state=state)
-    client = TestClient(app)
+    client = api_client(app)
     # /tactical/end nie ma własnego try/except - globalny handler oddaje 422 z powodem.
     resp = client.post("/tactical/end")
     assert resp.status_code == 422

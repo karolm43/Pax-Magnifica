@@ -13,6 +13,7 @@ from src.core.event_store import EventStore
 from src.core.game_state import GameState
 from src.core.registry import StaticDataRegistry
 from tests.rulings import ruling
+from tests.setup_helpers import ApiClientFactory
 
 PLAYERS = {"players": [{"faction_id": "sol"}, {"faction_id": "arborec"}]}
 
@@ -23,8 +24,8 @@ def registry() -> StaticDataRegistry:
 
 
 @pytest.fixture
-def client(registry: StaticDataRegistry) -> TestClient:
-    return TestClient(create_app(registry=registry, store=EventStore(":memory:")))
+def client(api_client: ApiClientFactory, registry: StaticDataRegistry) -> TestClient:
+    return api_client(create_app(registry=registry, store=EventStore(":memory:")))
 
 
 def _state(client: TestClient) -> dict[str, Any]:

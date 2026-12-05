@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from src.api.app import create_app
 from src.core.event_store import EventStore
 from src.core.registry import StaticDataRegistry
-from tests.setup_helpers import finish_setup
+from tests.setup_helpers import ApiClientFactory, finish_setup
 
 
 @pytest.fixture(scope="module")
@@ -19,8 +19,8 @@ def registry() -> StaticDataRegistry:
 
 
 @pytest.fixture
-def client(registry: StaticDataRegistry) -> TestClient:
-    return TestClient(create_app(registry=registry, store=EventStore(":memory:")))
+def client(api_client: ApiClientFactory, registry: StaticDataRegistry) -> TestClient:
+    return api_client(create_app(registry=registry, store=EventStore(":memory:")))
 
 
 def _web(client: TestClient) -> dict[str, Any]:

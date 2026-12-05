@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from fastapi.testclient import TestClient
 
 from src.api import web_data
 from src.api.actor import ACTOR_HEADER
@@ -40,6 +39,7 @@ from src.core.game_state import (
 )
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
+from tests.setup_helpers import enter_client
 
 HOST = "host-token-for-tests"
 
@@ -85,7 +85,7 @@ def test_get_network_seats_does_not_create_tokens(registry: StaticDataRegistry) 
     app = create_app(
         registry=registry, store=EventStore(":memory:"), network=True, host_token=HOST
     )
-    client = TestClient(app)
+    client = enter_client(app)
     new_game = client.post(
         "/game/new",
         json={"players": [{"faction_id": "sol"}]},
@@ -115,7 +115,7 @@ def test_non_game_posts_not_blocked_during_held_play(registry: StaticDataRegistr
         initial_state=state,
         now=lambda: 0.0,
     )
-    client = TestClient(app)
+    client = enter_client(app)
     # A game action is blocked by the open hold-play window.
     assert client.post("/turn/end", json={"player_id": "p1"}).status_code == 422
     # Chat is not a game mutation: it must pass the middleware (200, not the held-play 422).
@@ -317,7 +317,7 @@ def test_rejected_requests_create_no_snapshot_and_no_presence(
     app = create_app(
         registry=registry, store=EventStore(":memory:"), initial_state=_rejected_request_state()
     )
-    client = TestClient(app)
+    client = enter_client(app)
     service = app.state.service
     size = service.history_info().history_size
 
@@ -345,7 +345,7 @@ def test_successful_request_records_presence(registry: StaticDataRegistry) -> No
     app = create_app(
         registry=registry, store=EventStore(":memory:"), initial_state=_rejected_request_state()
     )
-    client = TestClient(app)
+    client = enter_client(app)
     service = app.state.service
     assert (
         client.post(
@@ -378,7 +378,7 @@ def test_expired_reaction_pause_settles_once_even_for_a_rejected_request(
         initial_state=state,
         now=lambda: 100_000.0,
     )
-    client = TestClient(app)
+    client = enter_client(app)
     service = app.state.service
     before = service.history_info().history_size
     assert client.post("/turn/end", headers={ACTOR_HEADER: "p2"}).status_code == 403
@@ -401,7 +401,7 @@ def test_settle_due_skips_an_inconsistent_window_instead_of_500(
         initial_state=state,
         now=lambda: 100_000.0,
     )
-    client = TestClient(app)
+    client = enter_client(app)
     res = client.post("/turn/end", headers={ACTOR_HEADER: "p1"})
     assert res.status_code < 500
 
@@ -449,7 +449,7 @@ def test_setup_player_failure_leaves_state_and_map_untouched(
     registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     app = create_app(registry=registry, store=EventStore(":memory:"))
-    client = TestClient(app)
+    client = enter_client(app)
     ctx = app.state.ctx
     position = "101"
     tile_before = ctx.current_grid.system_id_at(position)
@@ -478,7 +478,7 @@ def test_new_game_failure_keeps_the_current_save_and_state(
 ) -> None:
     saves = tmp_path / "saves"
     app = create_app(registry=registry, store=EventStore(":memory:"), saves_dir=saves)
-    client = TestClient(app)
+    client = enter_client(app)
     first = [{"faction_id": "sol"}, {"faction_id": "arborec"}]
     assert client.post("/game/new", json={"players": first}).status_code == 200
     state_before = client.get("/state").json()["state"]

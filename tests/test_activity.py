@@ -20,6 +20,7 @@ from src.core.game_state import (
     SystemState,
 )
 from src.core.registry import StaticDataRegistry
+from tests.setup_helpers import ApiClientFactory
 
 
 def _state() -> GameState:
@@ -312,9 +313,10 @@ def registry() -> StaticDataRegistry:
 
 
 @pytest.fixture
-def client(registry: StaticDataRegistry) -> TestClient:
-    app = create_app(registry=registry, store=EventStore(":memory:"), initial_state=_state())
-    return TestClient(app)
+def client(api_client: ApiClientFactory, registry: StaticDataRegistry) -> TestClient:
+    return api_client(
+        create_app(registry=registry, store=EventStore(":memory:"), initial_state=_state())
+    )
 
 
 def test_activity_endpoint_lists_players_and_entries(client: TestClient) -> None:

@@ -14,6 +14,7 @@ from src.core import chat
 from src.core.event_store import EventStore
 from src.core.game_state import GameState, Phase, PlayerState
 from src.core.registry import StaticDataRegistry
+from tests.setup_helpers import ApiClientFactory
 
 PLAYERS = ["p1", "p2", "p3"]
 
@@ -57,7 +58,7 @@ def test_dziennik_przycina_i_przezywa_json() -> None:
 
 
 @pytest.fixture
-def client() -> TestClient:
+def client(api_client: ApiClientFactory) -> TestClient:
     state = GameState(
         phase=Phase.ACTION,
         active_player_id="p1",
@@ -70,7 +71,7 @@ def client() -> TestClient:
         registry=StaticDataRegistry(), store=EventStore(":memory:"), initial_state=state,
         now=lambda: 123.0,
     )
-    return TestClient(app)
+    return api_client(app)
 
 
 def test_endpoint_szept_i_undo_nie_kasuje(client: TestClient) -> None:

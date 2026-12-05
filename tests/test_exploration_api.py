@@ -13,6 +13,7 @@ from src.core.event_store import EventStore
 from src.core.game_state import GameState, ProductionGrant, SystemState
 from src.core.registry import StaticDataRegistry
 from tests.rulings import ruling
+from tests.setup_helpers import enter_client
 from tests.test_exploration import _CULT, _IND, _grid, _state
 
 
@@ -23,7 +24,7 @@ def registry() -> StaticDataRegistry:
 
 def _client(registry: StaticDataRegistry, state: GameState) -> TestClient:
     app = create_app(registry=registry, store=EventStore(":memory:"), initial_state=state)
-    return TestClient(app)
+    return enter_client(app)
 
 
 def _established(registry: StaticDataRegistry) -> GameState:
@@ -112,7 +113,7 @@ def test_gamma_token_reaches_web_data_and_grid(registry: StaticDataRegistry) -> 
         pos_b: SystemState(position=pos_b, system_id=sys_b, wormhole_tokens=["GAMMA"]),
     }
     app = create_app(registry=registry, store=EventStore(":memory:"), initial_state=state)
-    client = TestClient(app)
+    client = enter_client(app)
     tiles = client.get("/api/public/game/g/web-data").json()["tileUnitData"]
     token = {"entityId": "gamma", "entityType": "token", "count": 1}
     assert token in tiles[pos_a]["space"]["neutral"]

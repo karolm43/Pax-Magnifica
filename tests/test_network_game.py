@@ -13,6 +13,7 @@ from src.core.event_store import EventStore
 from src.core.game_state import GameState, Phase, PlayerState
 from src.core.registry import StaticDataRegistry
 from src.core.visibility import HIDDEN_CARD, project_strict
+from tests.setup_helpers import ApiClientFactory, enter_client
 
 P2_SECRET = "zz_p2_private_card"
 DECK_CARD = "zz_top_of_deck"
@@ -89,15 +90,16 @@ def registry() -> StaticDataRegistry:
 
 
 @pytest.fixture
-def client(registry: StaticDataRegistry) -> TestClient:
-    app = create_app(
-        registry=registry,
-        store=EventStore(":memory:"),
-        initial_state=_state(),
-        network=True,
-        host_token=HOST,
+def client(api_client: ApiClientFactory, registry: StaticDataRegistry) -> TestClient:
+    return api_client(
+        create_app(
+            registry=registry,
+            store=EventStore(":memory:"),
+            initial_state=_state(),
+            network=True,
+            host_token=HOST,
+        )
     )
-    return TestClient(app)
 
 
 def _tokens(client: TestClient) -> dict[str, str]:
@@ -112,7 +114,7 @@ def _as(token: str) -> dict[str, str]:
 
 def test_local_mode_is_unchanged(registry: StaticDataRegistry) -> None:
     app = create_app(registry=registry, store=EventStore(":memory:"), initial_state=_state())
-    local = TestClient(app)
+    local = enter_client(app)
     assert local.get("/network/me").json()["network"] is False
     assert P2_SECRET in local.get("/state").text  # operator widzi wszystko, jak dotąd
 
@@ -232,7 +234,7 @@ def test_websocket_requires_token_and_sends_own_projection(client: TestClient) -
 def test_full_game_web_data_builds_for_every_seat(registry: StaticDataRegistry) -> None:
     """Prawdziwa gra (nowa gra przez API): web-data w projekcji ścisłej buduje się dla każdego
     miejsca i nie zawiera cudzych kart ani składu talii (zaślepki ``hidden``)."""
-    client = TestClient(
+    client = enter_client(
         create_app(registry=registry, store=EventStore(":memory:"), network=True, host_token=HOST)
     )
     players = [{"faction_id": "sol"}, {"faction_id": "arborec"}, {"faction_id": "hacan"}]
@@ -259,7 +261,7 @@ def test_full_game_web_data_builds_for_every_seat(registry: StaticDataRegistry) 
 
 
 def test_closed_lobby_blocks_other_computers(registry: StaticDataRegistry) -> None:
-    local = TestClient(create_app(registry=registry, store=EventStore(":memory:")))
+    local = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
     assert local.get("/state", headers=REMOTE).status_code == 403
     assert local.post("/lobby/join", json={"name": "Ania"}, headers=REMOTE).status_code == 403
     assert local.get("/factions", headers=REMOTE).status_code == 200  # dane statyczne jawne
@@ -267,7 +269,7 @@ def test_closed_lobby_blocks_other_computers(registry: StaticDataRegistry) -> No
 
 
 def test_lobby_join_assign_and_play(registry: StaticDataRegistry) -> None:
-    client = TestClient(create_app(registry=registry, store=EventStore(":memory:")))
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
     assert client.post("/lobby/open").json()["open"] is True
     joined = client.post("/lobby/join", json={"name": "  Ania  "}, headers=REMOTE).json()
     assert joined["name"] == "Ania"
@@ -294,7 +296,7 @@ def test_lobby_join_assign_and_play(registry: StaticDataRegistry) -> None:
 
 
 def test_kicked_member_loses_access(registry: StaticDataRegistry) -> None:
-    client = TestClient(create_app(registry=registry, store=EventStore(":memory:")))
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
     client.post("/lobby/open")
     joined = client.post("/lobby/join", json={"name": "Bartek"}, headers=REMOTE).json()
     client.post(f"/lobby/kick/{joined['member_id']}")
@@ -303,7 +305,7 @@ def test_kicked_member_loses_access(registry: StaticDataRegistry) -> None:
 
 
 def test_only_host_manages_lobby(registry: StaticDataRegistry) -> None:
-    client = TestClient(create_app(registry=registry, store=EventStore(":memory:")))
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
     client.post("/lobby/open")
     joined = client.post("/lobby/join", json={"name": "Ola"}, headers=REMOTE).json()
     ola = {SEAT_TOKEN_HEADER: joined["token"], **REMOTE}
@@ -321,7 +323,7 @@ def _slot(name: str, control: str = "HUMAN", **extra: object) -> dict[str, objec
 
 
 def test_live_draft_guests_edit_only_own_slot(registry: StaticDataRegistry) -> None:
-    client = TestClient(create_app(registry=registry, store=EventStore(":memory:")))
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
     client.post("/lobby/open", json={"reset": True})
     draft = {"slots": [_slot("Host"), _slot(""), _slot("", "BOT")], "mapString": "", "step": 0}
     res = client.put("/lobby/draft", json={"draft": draft})
@@ -357,7 +359,7 @@ def test_live_draft_guests_edit_only_own_slot(registry: StaticDataRegistry) -> N
 
 
 def test_new_lobby_forgets_old_guests(registry: StaticDataRegistry) -> None:
-    client = TestClient(create_app(registry=registry, store=EventStore(":memory:")))
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
     client.post("/lobby/open")
     joined = client.post("/lobby/join", json={"name": "Ola"}, headers=REMOTE).json()
     client.post("/lobby/open", json={"reset": True})
@@ -373,7 +375,7 @@ def test_network_setup_secrets_are_simultaneous_and_private(registry: StaticData
     app = create_app(
         registry=registry, store=EventStore(":memory:"), network=True, host_token=HOST
     )
-    client = TestClient(app)
+    client = enter_client(app)
     players = {"players": [{"faction_id": "sol"}, {"faction_id": "arborec"}]}
     assert client.post("/game/new", json=players).status_code == 200
     full = client.get("/state").json()["state"]
@@ -407,7 +409,7 @@ def test_network_setup_secrets_are_simultaneous_and_private(registry: StaticData
 
 def test_lobby_draft_carries_the_hosts_pax_choice(registry: StaticDataRegistry) -> None:
     """T-0084: the guest sees the host's PAX choice (and Shard copies) before the game starts."""
-    client = TestClient(create_app(registry=registry, store=EventStore(":memory:")))
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
     client.post("/lobby/open", json={"reset": True})
     draft = {
         "slots": [_slot("Host"), _slot("")],
@@ -456,7 +458,7 @@ def test_lobby_draft_carries_the_hosts_pax_choice(registry: StaticDataRegistry) 
 
 def test_host_swaps_player_numbers_with_owners(registry: StaticDataRegistry) -> None:
     """Host zmienia numer gracza: slot jedzie razem z osobą (właścicielem) i jej miejscem."""
-    client = TestClient(create_app(registry=registry, store=EventStore(":memory:")))
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
     client.post("/lobby/open", json={"reset": True})
     draft = {"slots": [_slot("Host", seat=0), _slot("", seat=1)], "mapString": "", "step": 0}
     assert client.put("/lobby/draft", json={"draft": draft}).status_code == 200

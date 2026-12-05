@@ -18,7 +18,7 @@ from src.api.app import create_app
 from src.core.event_store import EventStore
 from src.core.map_string import mecatol_system_id
 from src.core.registry import StaticDataRegistry
-from tests.setup_helpers import finish_setup
+from tests.setup_helpers import ApiClientFactory, enter_client, finish_setup
 
 # Prawdziwy map string AsyncTI4 (6 graczy, pierścień 3): rogi domowe jako "0".
 SAMPLE_MAP_STRING = (
@@ -33,9 +33,8 @@ def registry() -> StaticDataRegistry:
 
 
 @pytest.fixture
-def client(registry: StaticDataRegistry) -> TestClient:
-    app = create_app(registry=registry, store=EventStore(":memory:"))
-    return TestClient(app)
+def client(api_client: ApiClientFactory, registry: StaticDataRegistry) -> TestClient:
+    return api_client(create_app(registry=registry, store=EventStore(":memory:")))
 
 
 def _web_data(
@@ -522,7 +521,7 @@ def test_active_turn_player_survives_pass_in_action_phase(client: TestClient) ->
         store=EventStore(":memory:"),
         initial_state=state,
     )
-    c = TestClient(app)
+    c = enter_client(app)
     gs = c.get(
         "/api/public/game/g/web-data", params={"viewing_player": "p1"}
     ).json()["gameState"]

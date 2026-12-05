@@ -22,6 +22,7 @@ dev = [
     "httpx2>=2.16",
     "pytest-xdist>=3.8.0",
     "pytest-testmon>=2.3.0",
+    "pytest-timeout>=2.3",
 ]
 
 [build-system]
@@ -34,6 +35,10 @@ packages = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+# A stuck test fails with a traceback after 5 minutes instead of freezing the whole xdist run
+# (T-0090). The thread method works on every platform, including Windows' Proactor loop.
+timeout = 300
+timeout_method = "thread"
 
 [tool.ruff]
 line-length = 100
