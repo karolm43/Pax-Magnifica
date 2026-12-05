@@ -761,6 +761,150 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "standardization": ("registration", 2),
         },
     },
+    "src/core/hooks/agendas_pax_1.py": {
+        "<module>": {
+            "abolishment": ("registration", 1),
+            "arms_reduction": ("registration", 1),
+            "artifact": ("display", 7),  # effect keys / effect sources of the card
+            "cladenstine": ("registration", 1),
+            "classified": ("registration", 1),
+            "conscription": ("display", 2),  # top-voter declaration + deferred effect key
+            "constitution": ("registration", 1),
+            "conventions": ("registration", 1),
+            "miscount": ("display", 2),  # top-voter declaration + extra-votes effect key
+            "mutiny": ("registration", 1),
+            "schematics": ("registration", 1),
+        },
+        "_abolish_ready": {
+            "abolishment": ("display", 1),
+        },
+        "_artifact_attached": {
+            "artifact": ("display", 1),  # the attachment id on Mecatol Rex
+        },
+        "_constitution_note_inputs": {
+            "gift": ("display", 1),  # form key, collides with no component but reads as one
+        },
+        "_prophecy_can_take": {
+            "prophecy": ("display", 1),
+        },
+        "_token_distributions": {
+            "tactical": ("display", 1),  # command-token pool name
+        },
+        "abolishment_against": {
+            "abolishment": ("registration", 2),
+        },
+        "abolishment_outcome": {
+            "abolishment": ("display", 1),
+        },
+        "abolishment_repeal": {
+            "abolishment": ("registration", 2),
+        },
+        "arms_reduction_against": {
+            "arms_reduction": ("registration", 1),
+        },
+        "arms_reduction_for": {
+            "arms_reduction": ("registration", 1),
+        },
+        "arms_reduction_token": {
+            "arms_reduction": ("registration", 1),
+        },
+        "artifact_against": {
+            "artifact": ("display", 3),
+        },
+        "artifact_control_gained": {
+            "artifact": ("registration", 2),
+        },
+        "artifact_control_lost": {
+            "artifact": ("registration", 2),
+        },
+        "artifact_for": {
+            "artifact": ("display", 3),
+        },
+        "clandestine_against": {
+            "cladenstine": ("registration", 1),
+        },
+        "clandestine_for": {
+            "cladenstine": ("display", 2),
+        },
+        "clandestine_remove": {
+            "cladenstine": ("display", 1),
+        },
+        "classified_discarded": {
+            "classified": ("registration", 3),
+        },
+        "classified_leak": {
+            "classified": ("registration", 1),
+        },
+        "conscription_against": {
+            "conscription": ("registration", 3),
+        },
+        "conscription_exhaust": {
+            "conscription": ("registration", 3),
+        },
+        "conscription_for": {
+            "conscription": ("registration", 1),
+        },
+        "conscription_production": {
+            "conscription": ("display", 3),
+        },
+        "constitution_against": {
+            "constitution": ("registration", 1),
+        },
+        "constitution_for": {
+            "constitution": ("registration", 1),
+        },
+        "constitution_note": {
+            "gift": ("display", 1),
+        },
+        "conventions_against": {
+            "conventions": ("registration", 2),
+        },
+        "conventions_bombardment": {
+            "conventions": ("display", 3),
+        },
+        "conventions_for": {
+            "conventions": ("registration", 1),
+        },
+        "miscount": {
+            "miscount": ("registration", 1),
+        },
+        "miscount_extra_votes": {
+            "miscount": ("registration", 2),
+        },
+        "miscount_revote_done": {
+            "miscount": ("registration", 2),
+        },
+        "mutiny": {
+            "mutiny": ("registration", 2),
+        },
+        "prophecy": {
+            "prophecy": ("display", 2),
+        },
+        "prophecy_fighters": {
+            "prophecy": ("display", 3),
+        },
+        "prophecy_hits": {
+            "prophecy": ("display", 3),
+        },
+        "prophecy_prerequisites": {
+            "prophecy": ("display", 3),
+        },
+        "prophecy_return": {
+            "prophecy": ("display", 5),
+        },
+        "prophecy_take": {
+            "prophecy": ("display", 4),
+        },
+        "schematics": {
+            "schematics": ("registration", 1),
+        },
+        "schematics_prerequisites": {
+            "schematics": ("display", 3),
+        },
+        "schematics_sustain": {
+            "schematics": ("display", 3),
+        },
+    },
     "src/core/hooks/diplomacy_tokens.py": {
         "<module>": {
             "tactical": ("display", 1),
