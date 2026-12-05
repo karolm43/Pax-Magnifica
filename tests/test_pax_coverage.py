@@ -132,7 +132,8 @@ def test_report_names_the_political_secret_in_p7(pax: StaticDataRegistry) -> Non
 
 
 def test_a_card_with_a_fake_pax_hook_counts_as_coded(pax: StaticDataRegistry) -> None:
-    key = "public_objectives:become_legend"
+    # Every PAX public objective is coded after T-0108; a secret objective is still text-only.
+    key = "secret_objectives:btv"
     assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_TEXT_ONLY
     with rules_hooks.temporary_hooks():
         rules_hooks.register(
@@ -143,9 +144,7 @@ def test_a_card_with_a_fake_pax_hook_counts_as_coded(pax: StaticDataRegistry) ->
             variant="black_spectrum",
         )(lambda _state, _player, _ctx: True)
         assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_CODED
-        row = next(
-            row for row in _rows(pax) if "bsp_become_legend" in row.ids
-        )
+        row = next(row for row in _rows(pax) if "bsp_btv" in row.ids)
         assert pax_coverage.row_status(pax, row) == variants.PAX_STATUS_CODED
     assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_TEXT_ONLY
 
@@ -163,7 +162,7 @@ def test_a_numbers_only_card_read_from_data_counts_as_coded(
 def test_inherit_flag_without_a_delta_is_inherits_official(
     pax: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    key = "public_objectives:become_legend"
+    key = "secret_objectives:btv"
     monkeypatch.setattr(
         pax,
         "variant_plan",
@@ -219,7 +218,10 @@ def test_variant_payload_carries_pax_status_in_a_pax_game(
     public = entries["public_objectives"]
     assert isinstance(public, dict)
     assert public["amass_wealth"]["pax_status"] == variants.PAX_STATUS_CODED
-    assert public["become_legend"]["pax_status"] == variants.PAX_STATUS_TEXT_ONLY
+    assert public["become_legend"]["pax_status"] == variants.PAX_STATUS_CODED
+    secret = entries["secret_objectives"]
+    assert isinstance(secret, dict)
+    assert secret["btv"]["pax_status"] == variants.PAX_STATUS_TEXT_ONLY
 
 
 def test_an_official_game_has_no_pax_status_field() -> None:

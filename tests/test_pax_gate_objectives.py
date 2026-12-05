@@ -94,6 +94,21 @@ def _claims(state: GameState, player_id: str = "p1") -> list[str]:
     return [c.objective for c in state.players[player_id].private.claimable_objectives]
 
 
+def _make_inert(
+    pax: StaticDataRegistry,
+    monkeypatch: pytest.MonkeyPatch,
+    objective_id: str = "raise_fleet",
+) -> None:
+    """Point a public objective at a source that declares no logic (the interim state).
+
+    T-0108 codes every PAX public objective, so a real replaced public card is no longer
+    inert; the gate is still tested by simulating a content-set source with no declaration.
+    """
+    monkeypatch.setitem(
+        pax.variant_replaced, f"public_objectives:{objective_id}", "test_no_declaration"
+    )
+
+
 # --- The gate ---------------------------------------------------------------------------------
 
 
@@ -104,9 +119,10 @@ def test_official_game_keeps_every_objective_coded(official: StaticDataRegistry)
 
 
 def test_a_replaced_objective_without_variant_logic_is_inert(
-    pax: StaticDataRegistry,
+    pax: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Raise a Fleet is a changed-number PAX objective and has no variant declaration."""
+    """A source with no declaration leaves the card inert (R67 §67.8 interim state)."""
+    _make_inert(pax, monkeypatch)
     state = _status_state(["raise_fleet"])
     assert objective_progress.logic_for(pax, "raise_fleet") is None
     assert not objective_progress.is_coded(pax, "raise_fleet")
@@ -138,7 +154,12 @@ def test_official_changed_number_objective_still_uses_its_official_number(
 def test_inherit_official_keeps_the_official_logic(
     pax: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """With no delta declared, ``inherit_official`` falls back to the official evaluator."""
     key = "public_objectives:raise_fleet"
+    monkeypatch.delitem(
+        objective_progress._VARIANT_OBJECTIVES,  # noqa: SLF001
+        ("black_spectrum", key),
+    )
     monkeypatch.setattr(
         pax,
         "variant_plan",
@@ -203,7 +224,10 @@ def test_without_inherit_a_declaration_replaces_the_official_logic(
 # --- Score check (422) ------------------------------------------------------------------------
 
 
-def test_pax_inert_public_objective_cannot_be_scored(pax: StaticDataRegistry) -> None:
+def test_pax_inert_public_objective_cannot_be_scored(
+    pax: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _make_inert(pax, monkeypatch)
     state = _status_state(["raise_fleet"])
     with pytest.raises(ValueError, match="not yet coded for PAX"):
         objectives.score_public(state, pax, HexGrid(), "p1", "raise_fleet")
@@ -230,8 +254,10 @@ def test_numbers_only_objectives_are_variant_declarations(
         variants.pax_component_status(pax, "public_objectives:centralize_trade")
         == variants.PAX_STATUS_CODED
     )
+    # T-0108 codes every PAX public objective; a replaced secret objective stays text-only
+    # until its own stage ticket (T-0109).
     assert (
-        variants.pax_component_status(pax, "public_objectives:become_legend")
+        variants.pax_component_status(pax, "secret_objectives:btv")
         == variants.PAX_STATUS_TEXT_ONLY
     )
 
@@ -335,7 +361,10 @@ def test_pax_inert_objective_takes_no_payment(
     assert objective_payment.spend_goal("amass_wealth", state, pax) == 0
 
 
-def test_pax_inert_objective_has_no_bot_value(pax: StaticDataRegistry) -> None:
+def test_pax_inert_objective_has_no_bot_value(
+    pax: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _make_inert(pax, monkeypatch)
     state = _status_state(["raise_fleet"])
     ctx = EngineContext(registry=pax, grid=HexGrid())
     assert bot_evaluate.objective_progress_value(state, ctx, "p1") == 0.0
@@ -344,7 +373,10 @@ def test_pax_inert_objective_has_no_bot_value(pax: StaticDataRegistry) -> None:
 # --- Web data ---------------------------------------------------------------------------------
 
 
-def test_pax_web_data_shows_no_progress_or_highlight(pax: StaticDataRegistry) -> None:
+def test_pax_web_data_shows_no_progress_or_highlight(
+    pax: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _make_inert(pax, monkeypatch)
     state = _status_state(["raise_fleet"])
     entry = web_objectives._objective_entry(state, pax, HexGrid(), "raise_fleet", {})
     assert entry["progressThreshold"] == 0
@@ -367,8 +399,11 @@ def test_pax_web_data_shows_no_progress_or_highlight(pax: StaticDataRegistry) ->
     assert all(row.get("objectiveKey") != "raise_fleet" for row in chances)
 
 
-def test_imperial_options_do_not_mark_an_inert_objective_manual(pax: StaticDataRegistry) -> None:
+def test_imperial_options_do_not_mark_an_inert_objective_manual(
+    pax: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The Imperial primary options use the same shape as the status panel (no second gate)."""
+    _make_inert(pax, monkeypatch)
     state = _status_state(["raise_fleet"])
     options = imperial._public_options(state, CardContext(registry=pax, grid=HexGrid()), "p1")
     option = next(row for row in options if row["key"] == "raise_fleet")

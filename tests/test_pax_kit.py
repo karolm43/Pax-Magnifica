@@ -2,7 +2,7 @@
 
 Worked examples: E-Res Siphons (official 4 trade goods, PAX 3; state-level and through a
 real POST) and Centralize Galactic Trade (official cost 10, PAX 14). The negative case is a
-replaced PAX objective with no registration (``raise_fleet``): the kit refuses it as inert.
+replaced PAX secret objective with no registration (``btv``): the kit refuses it as inert.
 Probes pin the one registration predicate (leader unlock / window use variants) and the real
 map / real label paths.
 """
@@ -317,14 +317,14 @@ def test_a_case_for_an_uncoded_card_fails_the_registration_check(
         return None
 
     case = PaxCardCase(
-        component_key="public_objectives:raise_fleet",  # replaced, not declared for PAX
+        component_key="secret_objectives:btv",  # replaced, not declared for PAX
         act=lambda _game: None,
         expect_official=expect_nothing,
         expect_pax=expect_nothing,
         visible=False,
         same_in_both=True,
     )
-    with pytest.raises(UnregisteredPaxCardError, match="public_objectives:raise_fleet"):
+    with pytest.raises(UnregisteredPaxCardError, match="secret_objectives:btv"):
         run_pax_case(case, official=registry, pax=pax_registry)
 
 

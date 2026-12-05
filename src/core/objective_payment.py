@@ -19,8 +19,12 @@ from src.core.hex_grid import HexGrid
 from src.core.objective_progress import (
     SPEND_OBJECTIVES,
     View,
+    controlled_ready_planets,
+    diversify_plan,
+    has_tech_specialty,
     logic_for,
     mixed_spend_plan,
+    planet_traits,
     spend_planets,
     threshold,
 )
@@ -136,6 +140,14 @@ def auto_payment(
     goal = spend_goal(objective_id, state, registry)
     if kind is None or kind == "trade_goods":
         return ObjectivePayment(trade_goods=goal if kind else 0)
+    if kind == "planet_traits":
+        trait_plan = diversify_plan(
+            state, registry, controlled_ready_planets(state, registry, player_id)
+        )
+        if trait_plan is None:
+            raise ValueError("You cannot afford this objective.")
+        traits, specialty = trait_plan
+        return ObjectivePayment(planets=[*traits, specialty])
     if kind == "tokens":
         from_tactical = min(command_tokens.pool_count(state, player_id, "tactical"), goal)
         strategic = goal - from_tactical
@@ -230,6 +242,27 @@ def _validate_mixed(
         raise ValueError("Not enough trade goods.")
 
 
+def _validate_planet_traits(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    payment: ObjectivePayment,
+    goal: int,
+) -> None:
+    """PAX planet-exhaust cost: 3 different traits + 1 other planet with a specialty."""
+    if len(payment.planets) != goal or len(set(payment.planets)) != goal:
+        raise ValueError(f"You must exhaust exactly {goal} planets.")
+    ready = set(controlled_ready_planets(state, registry, player_id))
+    for planet_id in payment.planets:
+        if planet_id not in ready:
+            raise ValueError(f"Planet {planet_id} is not yours or is already exhausted.")
+    if diversify_plan(state, registry, payment.planets) is None:
+        raise ValueError(
+            "This objective needs 3 planets with different traits and 1 other planet "
+            "with a technology specialty."
+        )
+
+
 def _validate(
     state: GameState,
     registry: StaticDataRegistry,
@@ -250,6 +283,8 @@ def _validate(
             raise ValueError(f"You must discard exactly {goal} action cards.")
     elif kind == "mixed":
         _validate_mixed(state, registry, player_id, payment, goal)
+    elif kind == "planet_traits":
+        _validate_planet_traits(state, registry, player_id, payment, goal)
     elif kind in ("resources", "influence"):
         total = validate_payment(
             state, registry, player_id, kind, payment.planets, payment.trade_goods  # type: ignore[arg-type]
@@ -325,6 +360,8 @@ def _pay_for_objective(
         apply_payment(
             new_state, player_id, [*pay.resource_planets, *pay.influence_planets], pay.trade_goods
         )
+    elif kind == "planet_traits":
+        apply_payment(new_state, player_id, pay.planets, 0)
     else:
         apply_payment(new_state, player_id, pay.planets, pay.trade_goods)
     return new_state
@@ -354,6 +391,14 @@ def spend_spec(
     }
     if kind in ("resources", "influence"):
         spec["planets"] = ready_planet_values(state, registry, player_id, kind)  # type: ignore[arg-type]
+    elif kind == "planet_traits":
+        spec["planets"] = {
+            planet_id: {
+                "traits": sorted(planet_traits(state, registry, planet_id)),
+                "specialty": has_tech_specialty(state, registry, planet_id),
+            }
+            for planet_id in controlled_ready_planets(state, registry, player_id)
+        }
     elif kind == "mixed":
         spec["resourcePlanets"] = ready_planet_values(state, registry, player_id, "resources")
         spec["influencePlanets"] = ready_planet_values(state, registry, player_id, "influence")

@@ -30,6 +30,7 @@ from src.core import (
 )
 from src.core.components import ComponentCategory
 from src.core.faction_setup import OFF_BOARD_HOME
+from src.core.fracture import is_fracture_position
 from src.core.game_state import GameState, PlayerState, SystemState
 from src.core.hex_grid import HexGrid
 from src.core.legendary_planets import MECATOL_PLANETS
@@ -946,6 +947,360 @@ def _p_neighbours(v: View) -> int:
     return len(neighbors_by_player(v.state, v.grid).get(v.pid, set()))
 
 
+# --- PAX full-logic objectives (R67 §67.8 point 7) ------------------------------------------
+# The Black Spectrum replacements of the public objectives read differently from the official
+# cards, so each one gets its OWN evaluator/payment instead of ``inherit_official``
+# (``_combined_logic`` would keep the official condition, which the PAX text dropped). The
+# shared predicates below are the only place these conditions are expressed; the declarations
+# in ``_PAX_OBJECTIVES`` only pick a threshold and a predicate.
+
+
+def _fixed_threshold(amount: int) -> ObjectiveThresholdFn:
+    """A goal fixed by the PAX card text (the whole PAX text is the card's source)."""
+    def threshold(_state: GameState, _registry: StaticDataRegistry) -> int:
+        return amount
+
+    return threshold
+
+
+def _not_any_home(v: View, position: str) -> bool:
+    """A "non-home system": no player's home system, eliminated players included."""
+    return position not in v.all_homes()
+
+
+def _not_my_home(v: View, position: str) -> bool:
+    return position != v.my_home()
+
+
+def _not_fracture(position: str) -> bool:
+    return not is_fracture_position(position)
+
+
+def _no_other_players_units(v: View, position: str) -> bool:
+    """True when no other seated player has a unit in the system (neutral units are not players)."""
+    return all(
+        v.units_in(position, other) == 0
+        for other in v.state.players
+        if other != v.pid
+    )
+
+
+def _systems_with_units_where(v: View, predicate: Callable[[str], bool]) -> int:
+    return sum(
+        1 for pos in v.state.systems if v.units_in(pos) > 0 and predicate(pos)
+    )
+
+
+def _pax_legendary_or_anomaly(v: View) -> int:
+    """Legendary planet or anomaly, never Mecatol Rex, outside every home system."""
+
+    def counts(pos: str) -> bool:
+        legendary = any(
+            is_legendary(v.state, v.registry, planet_id)
+            for planet_id in v.planets_of_system(pos)
+        )
+        return legendary or v.is_anomaly(pos)
+
+    return _systems_with_units_where(
+        v, lambda pos: _not_any_home(v, pos) and counts(pos)
+    )
+
+
+def _pax_max_fleet_non_home(v: View) -> int:
+    return max(
+        (
+            v.non_fighter_ships_in(pos)
+            for pos in v.state.systems
+            if _not_any_home(v, pos)
+        ),
+        default=0,
+    )
+
+
+def _pax_edge(v: View) -> int:
+    return _systems_with_units_where(
+        v,
+        lambda pos: v.grid.is_edge(pos)
+        and _not_my_home(v, pos)
+        and _not_fracture(pos),
+    )
+
+
+def _pax_outer_rim(v: View) -> int:
+    return _systems_with_units_where(
+        v,
+        lambda pos: v.grid.is_edge(pos)
+        and _not_my_home(v, pos)
+        and _not_fracture(pos)
+        and _no_other_players_units(v, pos),
+    )
+
+
+def _pax_no_planet_systems(v: View) -> int:
+    return _systems_with_units_where(
+        v,
+        lambda pos: _not_fracture(pos) and not v.planets_of_system(pos),
+    )
+
+
+def _pax_intimidate(v: View) -> int:
+    mecatol = v.mecatol()
+    if mecatol is None:
+        return 0
+    return sum(
+        1
+        for pos in v.grid.neighbors(mecatol)
+        if v.ships_in(pos) > 0 and _not_fracture(pos)
+    )
+
+
+def _pax_non_home_planets(v: View) -> int:
+    """Planets outside The Fracture and the player's OWN home system.
+
+    The PAX text says "your home system", not "any home system" (official Expand Borders /
+    Subdue the Galaxy rulings use the stricter wording), so other players' home planets count.
+    """
+    def counts(planet_id: str) -> bool:
+        position = v.planet_pos.get(planet_id)
+        if position is None:  # an off-board planet card (Custodia Vigilia)
+            return True
+        return _not_fracture(position) and position != v.my_home()
+
+    return v.planets_with(counts)
+
+
+def _pax_engineer_marvel(v: View) -> int:
+    eliminated = {player.player_id for player in v.state.eliminated_players}
+    targets: set[str] = set()
+    mecatol = v.mecatol()
+    if mecatol is not None:
+        targets.add(mecatol)
+    targets.update(
+        pos for pid, pos in v.homes.items() if pid != v.pid and pid not in eliminated
+    )
+    for target in targets:
+        for pos in v.grid.neighbors(target):
+            ships = v.ships(pos)
+            if ships.get("flagship", 0) > 0 or ships.get("warsun", 0) > 0:
+                return 1
+    return 0
+
+
+def _total_non_fighter_ships(v: View) -> int:
+    return sum(v.non_fighter_ships_in(pos) for pos in v.state.systems)
+
+
+def _beats_n_neighbours(
+    v: View, value: Callable[[View], int], count: int
+) -> int:
+    """How many neighbours this player individually beats (progress for "each of N")."""
+    mine = value(v)
+    beaten = 0
+    for other_id in neighbors_by_player(v.state, v.grid).get(v.pid, set()):
+        other = View(v.state, v.registry, v.grid, other_id)
+        if mine > value(other):
+            beaten += 1
+    return min(beaten, count) if count else beaten
+
+
+def _pax_develop(v: View) -> int:
+    return _beats_n_neighbours(v, _total_non_fighter_ships, 2)
+
+
+def _pax_revolutionize(v: View) -> int:
+    return _beats_n_neighbours(v, _p_neighbours, 2)
+
+
+def _pax_master_science(v: View) -> int:
+    """Readied planets vs the combined total of the two WEAKEST neighbours."""
+    mine = len(v.ready_planets())
+    neighbours = neighbors_by_player(v.state, v.grid).get(v.pid, set())
+    if len(neighbours) < 2:
+        return 0
+    totals = sorted(
+        len(View(v.state, v.registry, v.grid, other).ready_planets())
+        for other in neighbours
+    )
+    return max(0, mine - (totals[0] + totals[1]))
+
+
+def _pax_raise_fleet(v: View) -> int:
+    """Two non-home systems with 2+ non-fighter ships, plus one other system with 5+.
+
+    "1 other system that is not your home system": the third system must differ from the two,
+    but may be another player's home system.
+    """
+    non_home = [
+        pos for pos in v.state.systems if _not_any_home(v, pos)
+    ]
+    two_ship = [pos for pos in non_home if v.non_fighter_ships_in(pos) >= 2]
+    third = [
+        pos
+        for pos in v.state.systems
+        if _not_my_home(v, pos) and v.non_fighter_ships_in(pos) >= 5
+    ]
+    for pos in third:
+        if len([candidate for candidate in two_ship if candidate != pos]) >= 2:
+            return 3
+    if len(two_ship) >= 2:
+        return 2
+    return 1 if two_ship or third else 0
+
+
+_DIVERSIFY_TRAITS = ("CULTURAL", "HAZARDOUS", "INDUSTRIAL")
+
+
+def planet_traits(state: GameState, registry: StaticDataRegistry, planet_id: str) -> set[str]:
+    return {
+        trait.upper()
+        for trait in planet_traits_with_attachments(state, registry, planet_id)
+    }
+
+
+def has_tech_specialty(
+    state: GameState, registry: StaticDataRegistry, planet_id: str
+) -> bool:
+    stats = planet_stats(state, registry, planet_id)
+    return bool(stats and stats.tech_specialties)
+
+
+def controlled_ready_planets(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[str]:
+    """Planets the player controls and has not exhausted (no ocean/relic pseudo-planets).
+
+    One helper for the PAX planet-exhaust payment and its progress bar; ``View``'s
+    ``ready_planets`` adds cards spent like planets, which a card that says "planets" cannot
+    use (RULES.md 62.26).
+    """
+    player = state.players.get(player_id)
+    if player is None:
+        return []
+    exhausted = set(player.exhausted_planets)
+    found: list[str] = []
+    for system in state.systems.values():
+        for planet_id, owner in system.planet_owners.items():
+            if (
+                owner == player_id
+                and planet_id not in exhausted
+                and not is_space_station(registry, planet_id)
+            ):
+                found.append(planet_id)
+    for planet_id, owner in state.offboard_planets.items():
+        if (
+            owner == player_id
+            and planet_id not in exhausted
+            and not is_space_station(registry, planet_id)
+        ):
+            found.append(planet_id)
+    return sorted(set(found))
+
+
+def _three_distinct_traits(
+    state: GameState,
+    registry: StaticDataRegistry,
+    planets: list[str],
+    traits: tuple[str, ...] = _DIVERSIFY_TRAITS,
+) -> list[str] | None:
+    """Pick one planet per trait (a planet with several traits may fill any one of them)."""
+    used: set[str] = set()
+    chosen: list[str] = []
+
+    def assign(index: int) -> bool:
+        if index == len(traits):
+            return True
+        for planet_id in planets:
+            if planet_id in used:
+                continue
+            if traits[index] not in planet_traits(state, registry, planet_id):
+                continue
+            used.add(planet_id)
+            chosen.append(planet_id)
+            if assign(index + 1):
+                return True
+            chosen.pop()
+            used.remove(planet_id)
+        return False
+
+    return list(chosen) if assign(0) else None
+
+
+def diversify_plan(
+    state: GameState, registry: StaticDataRegistry, planets: list[str]
+) -> tuple[list[str], str] | None:
+    """(3 planets with different traits, 1 other planet with a technology specialty)."""
+    ordered = sorted(set(planets))
+    for specialty_planet in ordered:
+        if not has_tech_specialty(state, registry, specialty_planet):
+            continue
+        rest = [planet_id for planet_id in ordered if planet_id != specialty_planet]
+        traits = _three_distinct_traits(state, registry, rest)
+        if traits is not None:
+            return traits, specialty_planet
+    return None
+
+
+def _pax_diversify(v: View) -> int:
+    ready = controlled_ready_planets(v.state, v.registry, v.pid)
+    if diversify_plan(v.state, v.registry, ready) is not None:
+        return len(_DIVERSIFY_TRAITS) + 1
+    traits = {
+        trait
+        for planet_id in ready
+        for trait in planet_traits(v.state, v.registry, planet_id)
+        if trait in _DIVERSIFY_TRAITS
+    }
+    return min(len(_DIVERSIFY_TRAITS), len(traits))
+
+
+_PAX_OBJECTIVES: dict[str, ObjectiveLogic] = {
+    "become_legend": ObjectiveLogic(
+        progress=_pax_legendary_or_anomaly, threshold=_fixed_threshold(5)
+    ),
+    "command_armada": ObjectiveLogic(
+        progress=_pax_max_fleet_non_home, threshold=_fixed_threshold(9)
+    ),
+    "control_borderlands": ObjectiveLogic(
+        progress=_pax_edge, threshold=_fixed_threshold(5)
+    ),
+    "deep_space": ObjectiveLogic(
+        progress=_pax_no_planet_systems, threshold=_fixed_threshold(3)
+    ),
+    "develop": ObjectiveLogic(progress=_pax_develop, threshold=_fixed_threshold(2)),
+    "diversify": ObjectiveLogic(
+        progress=_pax_diversify,
+        threshold=_fixed_threshold(4),
+        spend_kind="planet_traits",
+    ),
+    "engineer_marvel": ObjectiveLogic(
+        progress=_pax_engineer_marvel, threshold=_fixed_threshold(1)
+    ),
+    "expand_borders": ObjectiveLogic(
+        progress=_pax_non_home_planets, threshold=_fixed_threshold(7)
+    ),
+    "intimidate": ObjectiveLogic(progress=_pax_intimidate, threshold=_fixed_threshold(2)),
+    "make_history": ObjectiveLogic(
+        progress=_pax_legendary_or_anomaly, threshold=_fixed_threshold(3)
+    ),
+    "master_science": ObjectiveLogic(
+        progress=_pax_master_science, threshold=_fixed_threshold(1)
+    ),
+    "outer_rim": ObjectiveLogic(progress=_pax_outer_rim, threshold=_fixed_threshold(3)),
+    "raise_fleet": ObjectiveLogic(
+        progress=_pax_raise_fleet, threshold=_fixed_threshold(3)
+    ),
+    "revolutionize": ObjectiveLogic(
+        progress=_pax_revolutionize, threshold=_fixed_threshold(2)
+    ),
+    "subdue": ObjectiveLogic(
+        progress=_pax_non_home_planets, threshold=_fixed_threshold(11)
+    ),
+    "vast_territories": ObjectiveLogic(
+        progress=_pax_no_planet_systems, threshold=_fixed_threshold(5)
+    ),
+}
+
+
 _PROGRESS: dict[str, Callable[[View], int]] = {
     "push_boundaries": _p_push_boundaries,
     "outer_rim": _p_edge, "control_borderlands": _p_edge,
@@ -1034,3 +1389,17 @@ def evaluate(
     if value is None or goal <= 0:
         return value, goal, True
     return value, goal, value >= goal
+
+
+# --- PAX declarations (R67 §67.8 point 7) ---------------------------------------------------
+# Source id of the Black Spectrum content set. The entries above are FULL logic: in a PAX game
+# the official evaluator never runs for these objectives, so nothing from the official text
+# leaks through ``inherit_official``.
+_PAX_BLACK_SPECTRUM = "black_spectrum"
+
+for _objective_id, _objective_logic in _PAX_OBJECTIVES.items():
+    declare_variant_objective(
+        _PAX_BLACK_SPECTRUM,
+        f"{ComponentCategory.PUBLIC_OBJECTIVE.value}:{_objective_id}",
+        _objective_logic,
+    )
