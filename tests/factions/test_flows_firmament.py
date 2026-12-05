@@ -263,10 +263,12 @@ def test_pax_seethe_returns_a_captured_unit_through_the_api(
     flow.use("ability", "puppetsoftheblade")
     assert _me(flow)["faction"] == "obsidian"
     flow.player(lambda p: p.update(captured_units={flow.other: {"cruiser": 1}}))
+    # A second legal space zone makes the choice real (one answer would auto-resolve).
+    flow.space(flow.neighbor_of(flow.home), flow.me, {"destroyer": 1})
     flow.to_status()
     flow.accept(
         "Seethe: return captured units",
-        {"returns": [f"{flow.other}|cruiser>{flow.home}|space"]},
+        {"ships": [f"{flow.other}|cruiser>{flow.home}|space"]},
     )
     state = flow.state()
     assert state["players"][flow.me]["captured_units"] == {}

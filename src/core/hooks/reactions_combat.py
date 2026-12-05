@@ -1456,6 +1456,8 @@ def _salvage_pax_condition(
     combat = state.active_combat
     if combat is None or combat.kind != "space":
         return False
+    if player_id not in (combat.attacker, combat.defender):
+        return False  # only a participant in THAT combat gets the window (review fix)
     opponent = _opponent(combat, player_id)
     return window.subject == opponent and combat.pending_hits.get(opponent, 0) > 0
 

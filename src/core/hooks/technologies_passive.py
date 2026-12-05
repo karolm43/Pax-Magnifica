@@ -175,12 +175,11 @@ def revive(state: GameState, player_id: str, alias: str, count: int) -> None:
     _revive_roll(alias)(state, player_id, {"count": count})
 
 
-def _revive_roll(alias: str, *, captured: bool = False) -> Any:
+def _revive_roll(alias: str) -> Any:
     """Hook „po zniszczeniu piechoty rzuć kością” dla karty ``alias`` (próg z jej tekstu).
 
-    ``captured`` (PAX Infantry II family): the successful units are CAPTURED into the capture pool
-    (R_capture; the ticket's Reanimator model) instead of the official ``infantry_ii_on_card``
-    counter.
+    The successful units go on ``infantry_ii_on_card`` - the card's own pool, for the official
+    card and for the PAX family alike (per-source tracking, review fix; R67 §67.10).
     """
 
     def revive_roll(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
@@ -194,17 +193,11 @@ def _revive_roll(alias: str, *, captured: bool = False) -> Any:
         rng = dice.next_rng(state)
         results = [rng.randint(1, DIE_SIDES) for _ in range(rolls)]
         revived = count_hits(results, threshold)
-        if captured:
-            from src.core import capture  # lokalnie: capture importuje ten moduł (on_destroyed)
-
-            capture.capture_removed(state, player_id, player_id, "infantry", revived)
-        else:
-            state.players[player_id].infantry_ii_on_card += revived
-        what = "captured" if captured else f"placed on the {name} card"
+        state.players[player_id].infantry_ii_on_card += revived
         dice.record_table_roll(
             state, player_id, "infantry_ii", name, results,
             hits_on=threshold,
-            summary=f"{revived} infantry {what}" if revived else "",
+            summary=f"{revived} infantry placed on the {name} card" if revived else "",
         )
 
     return revive_roll
@@ -331,8 +324,15 @@ for _event, _moment, _where, _owns_turn in (
 # The PAX unit upgrades (bsp_infantry2, bsp_arborec_infantry2, bsp_sol_infantry2, bsp_cl2) replace
 # the official unit and technology in place, so the official hooks above are OFF and the version in
 # play is registered here for the replacement source (R67 §67.8 point 7). Text differences:
-# a successful revive roll CAPTURES the unit, and placement may target a war sun / flagship / a
-# planet with a structure (destinations read from the card text in ``assets/``).
+# a successful revive roll puts the unit on THIS card ("capture it", the card's own pool), and
+# placement may target a war sun / flagship / a planet with a structure (destinations read from
+# the card text in ``assets/``).
+#
+# Per-source model (review fix): the captured infantry live in ``PlayerState.infantry_ii_on_card``
+# - the card's own pool, exactly like the official Infantry II card - NOT in the shared
+# ``captured_tokens`` pool. The card therefore places only the infantry IT captured; tokens taken
+# by Reanimator, Salvage or Seethe stay on the sheet for those effects. Only one infantry upgrade
+# is in effect per player, so one counter is the whole per-source pool (R67 §67.10).
 
 PAX = variants.BLACK_SPECTRUM
 MAHACT_INFANTRY_II_ALIAS = "cl2"
@@ -436,7 +436,7 @@ def _pax_place_ready(alias: str, owns_turn: ConditionFn) -> ConditionFn:
         return (
             owns_turn(state, player_id, ctx)
             and card_in_effect(state, player_id, alias)
-            and state.players[player_id].captured_tokens.get("infantry", 0) > 0
+            and state.players[player_id].infantry_ii_on_card > 0
             and bool(pax_destinations(state, player_id, alias))
         )
 
@@ -446,12 +446,12 @@ def _pax_place_ready(alias: str, owns_turn: ConditionFn) -> ConditionFn:
 def pax_infantry_ii_inputs(
     state: GameState, _registry: Any, player_id: str, _ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
-    """One destination per captured infantry piece (the card's own pieces, Reanimator pool)."""
+    """One destination per infantry piece on THIS card (its own captured pool)."""
     alias = _pax_alias_in_effect(state, player_id)
     options = [oi.option(value, label) for value, label in pax_destinations(
         state, player_id, alias
     )]
-    waiting = state.players[player_id].captured_tokens.get("infantry", 0)
+    waiting = state.players[player_id].infantry_ii_on_card
     return [
         oi.choice(f"infantry_{i}", f"Captured Infantry {i} returns to", options)
         for i in range(1, waiting + 1)
@@ -468,12 +468,13 @@ def _pax_alias_in_effect(state: GameState, player_id: str) -> str:
 def pax_infantry_ii_place(
     state: GameState, player_id: str, ctx: Mapping[str, Any]
 ) -> None:
-    """Places every captured infantry piece on the destination the player chose."""
-    from src.core import capture  # lokalnie: capture importuje ten moduł
+    """Places every infantry piece on THIS card at the destination the player chose."""
+    from src.core import ability_notes  # lokalnie: unika cyklu importów
 
     alias = _pax_alias_in_effect(state, player_id)
     legal = dict(pax_destinations(state, player_id, alias))
-    waiting = state.players[player_id].captured_tokens.get("infantry", 0)
+    player = state.players[player_id]
+    waiting = player.infantry_ii_on_card
     params = ctx.get("params", {})
     targets = [params.get(f"infantry_{i}") for i in range(1, waiting + 1)]
     if any(target not in legal for target in targets):
@@ -481,11 +482,13 @@ def pax_infantry_ii_place(
     grouped: dict[str, int] = {}
     for target in targets:
         grouped[str(target)] = grouped.get(str(target), 0) + 1
-    from src.core import ability_notes  # lokalnie: unika cyklu importów
-
+    player.infantry_ii_on_card = 0
     for target, count in sorted(grouped.items()):
         position, _, zone = target.partition("|")
-        capture.place_captured(state, player_id, "infantry", position, zone, count)
+        system = state.systems.get(position)
+        if system is None:
+            raise ValueError("That system is not on the board.")
+        unit_ops.place_units(state, system, zone, player_id, "infantry", count)
         ability_notes.note(
             state, player_id, f"technologies:{alias}",
             f"places {count} captured infantry", position=position,
@@ -524,8 +527,8 @@ for _alias in REVIVE_ALIASES:
     on_event(
         GameEvent.UNIT_DESTROYED, Moment.AFTER, _pax_source(_alias),
         where={"base_type": "infantry"}, condition=_pax_revive_ready(_alias),
-        covers=f"technologies:{_alias}", label="Infantry II: capture roll", variant=PAX,
-    )(_revive_roll(_alias, captured=True))
+        covers=f"technologies:{_alias}", label="Infantry II: revive roll", variant=PAX,
+    )(_revive_roll(_alias))
 
 
 # --- "Gain that planet readied" ---------------------------------------------------------------
@@ -587,12 +590,18 @@ for _alias in REVIVE_ALIASES:
 SELF_ASSEMBLY_USED = f"technologies:{SELF_ASSEMBLY_ALIAS}:used"
 
 
-def _sar_capture(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+def _sar_capture_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """The capture offer: the owner's destroyed unit, the card ready, and nobody took it first.
+
+    ``captured_by`` is set by ``capture.on_destroyed`` when another effect (Devour, Reanimator,
+    Salvage, Seethe) already captured the unit; then this card cannot capture it.
+    """
     from src.core import capture  # lokalnie
 
     player = state.players.get(player_id)
     return (
         ctx.get("player") == player_id
+        and ctx.get("captured_by") is None
         and player is not None
         and SELF_ASSEMBLY_ALIAS in player.technologies
         and SELF_ASSEMBLY_ALIAS not in player.exhausted_technologies
@@ -600,37 +609,34 @@ def _sar_capture(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bo
     )
 
 
-# The capture itself is automatic (the existing one-capture chain, ``capture.on_destroyed``); the
-# exhaust is paid after it, and only when THIS card captured the unit (``captured_with``).
-@register(
-    rules_hooks.POINT_CAPTURE_DESTROYED, _source(SELF_ASSEMBLY_ALIAS), HookKind.PERMIT,
-    covers=f"technologies:{SELF_ASSEMBLY_ALIAS}", variant=PAX,
+@on_event(
+    GameEvent.UNIT_DESTROYED, Moment.AFTER, _source(SELF_ASSEMBLY_ALIAS),
+    condition=_sar_capture_ready, covers=f"technologies:{SELF_ASSEMBLY_ALIAS}",
+    label="Self-Assembly Routines: capture", optional=True, variant=PAX,
 )
 def self_assembly_capture(
     state: GameState, player_id: str, ctx: Mapping[str, Any]
-) -> bool:
-    """Self-Assembly Routines: your destroyed unit is captured (re-registered for PAX)."""
-    return _sar_capture(state, player_id, ctx)
-
-
-@on_event(
-    GameEvent.UNIT_DESTROYED, Moment.AFTER, _source(SELF_ASSEMBLY_ALIAS),
-    condition=lambda state, pid, ctx: ctx.get("captured_with") == (
-        f"technologies:{SELF_ASSEMBLY_ALIAS}"
-    ) and ctx.get("captured_by") == pid,
-    covers=f"technologies:{SELF_ASSEMBLY_ALIAS}", label="Self-Assembly Routines: exhaust",
-    variant=PAX,
-)
-def self_assembly_exhaust(
-    state: GameState, player_id: str, _ctx: Mapping[str, Any]
 ) -> None:
-    """Self-Assembly Routines: using the capture clause exhausts the card."""
-    from src.core import ability_notes, exhaust  # lokalnie: unika cyklu importów
+    """Self-Assembly Routines: may exhaust the card to capture the destroyed unit.
 
+    The exhaust is a commitment: the card is played through an explicit offer to its owner (and
+    the bot), not applied inside the automatic capture chain (review fix).
+    """
+    from src.core import ability_notes, capture, exhaust  # lokalnie: unika cyklu importów
+
+    base_type = str(ctx.get("base_type") or "")
+    count = int(ctx.get("count", 1))
+    taken = capture.capture_removed(state, player_id, player_id, base_type, count)
+    if taken <= 0:
+        raise ValueError("The unit cannot be captured.")
     exhaust.exhaust_technology(state, player_id, SELF_ASSEMBLY_ALIAS)
+    capture.note_capture(
+        state, player_id, f"technologies:{SELF_ASSEMBLY_ALIAS}", player_id, base_type,
+        taken, position=str(ctx.get("position") or "") or None,
+    )
     ability_notes.note(
         state, player_id, f"technologies:{SELF_ASSEMBLY_ALIAS}",
-        "captures a destroyed unit",
+        "exhausts the card to capture a destroyed unit",
     )
 
 
@@ -645,7 +651,7 @@ def _sar_combat_zone(ctx: Mapping[str, Any]) -> tuple[str, str] | None:
 
 
 def _sar_captured_types(state: GameState, player_id: str, zone: str) -> list[str]:
-    from src.core.unit_catalog import is_space_unit
+    from src.core import capture  # lokalnie: the ONE space⇔space predicate
 
     player = state.players.get(player_id)
     if player is None:
@@ -653,10 +659,10 @@ def _sar_captured_types(state: GameState, player_id: str, zone: str) -> list[str
     types: set[str] = set()
     for units in player.captured_units.values():
         for base_type, count in units.items():
-            if count > 0 and is_space_unit(base_type) == (zone == "space"):
+            if count > 0 and capture.space_zone_fits(base_type, zone):
                 types.add(base_type)
     for base_type, count in player.captured_tokens.items():
-        if count > 0 and is_space_unit(base_type) == (zone == "space"):
+        if count > 0 and capture.space_zone_fits(base_type, zone):
             types.add(base_type)
     return sorted(types)
 
@@ -674,47 +680,83 @@ def _sar_produce_ready(state: GameState, player_id: str, ctx: Mapping[str, Any])
     if active_effects.has_effect(state, player_id, SELF_ASSEMBLY_USED):
         return False
     zone = zone_info[1]
-    player = state.players.get(player_id)
-    if player is None:
+    if state.players.get(player_id) is None:
         return False
     for base_type in _sar_captured_types(state, player_id, zone):
-        owners = (
-            [capture.TOKEN]
-            if capture.is_token(base_type)
-            else [owner for owner, units in player.captured_units.items()
-                  if units.get(base_type, 0) > 0]
-        )
-        if any(
-            capture.can_produce_from_captured(state, player_id, base_type, owner=owner)
-            for owner in owners
-        ):
-            return True
+        for owner, count in _sar_owners(state, player_id, base_type).items():
+            if count > 0 and capture.can_produce_from_captured(
+                state, player_id, base_type, owner=owner
+            ):
+                return True
     return False
 
 
+def _sar_source_key(base_type: str) -> str:
+    return f"source_{base_type}"
+
+
 def sar_produce_inputs(
-    state: GameState, _registry: Any, player_id: str, ctx: Mapping[str, Any]
+    state: GameState, registry: Any, player_id: str, ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
-    """One captured unit to return; a unit of the same type is produced in this combat."""
-    from src.core import capture  # lokalnie
+    """One captured unit to return; a unit of the same type is produced in this combat.
+
+    A type whose reinforcements are empty asks where to take the produced piece from the board
+    (R_capture notes/6, like Seethe); a type with no legal source on the board is not offered.
+    """
+    from src.core import board_reinforcements, capture  # lokalnie
 
     zone_info = _sar_combat_zone(ctx)
     if zone_info is None:
         return []
     zone = zone_info[1]
-    player = state.players[player_id]
     options: list[dict[str, Any]] = []
+    needing: set[str] = set()
     for base_type in _sar_captured_types(state, player_id, zone):
-        if capture.is_token(base_type):
-            if capture.can_produce_from_captured(state, player_id, base_type):
-                options.append(oi.option(f"{capture.TOKEN}|{base_type}", base_type))
-            continue
-        for owner, units in sorted(player.captured_units.items()):
-            if units.get(base_type, 0) > 0 and capture.can_produce_from_captured(
+        for owner, count in _sar_owners(state, player_id, base_type).items():
+            if count <= 0 or not capture.can_produce_from_captured(
                 state, player_id, base_type, owner=owner
             ):
-                options.append(oi.option(f"{owner}|{base_type}", base_type))
-    return [oi.choice("unit", "Captured unit to return and reproduce", options)]
+                continue
+            options.append(oi.option(f"{owner}|{base_type}", base_type))
+            if not capture.is_token(base_type) and board_reinforcements.needs_board_source(
+                state, player_id, base_type
+            ):
+                needing.add(base_type)
+    inputs: list[dict[str, Any]] = [
+        oi.choice("unit", "Captured unit to return and reproduce", options)
+    ]
+    for base_type in sorted(needing):
+        board = board_reinforcements.map_source_options(
+            state, registry, player_id, base_type
+        )
+        if not board:
+            continue
+        unit_values = [
+            option["value"] for option in options
+            if str(option["value"]).endswith(f"|{base_type}")
+        ]
+        inputs.append(oi.choice(
+            _sar_source_key(base_type),
+            f"No {base_type} in reinforcements - take one from the board",
+            board,
+            hint="Click your unit on the map (a system without your command token).",
+            when=oi.when_in("unit", *unit_values),
+        ))
+    return inputs
+
+
+def _sar_owners(state: GameState, player_id: str, base_type: str) -> dict[str, int]:
+    """``{owner | capture.TOKEN: count}`` of ``base_type`` on the player's captured sheet."""
+    from src.core import capture  # lokalnie
+
+    player = state.players[player_id]
+    if capture.is_token(base_type):
+        return {capture.TOKEN: player.captured_tokens.get(base_type, 0)}
+    return {
+        owner: units.get(base_type, 0)
+        for owner, units in sorted(player.captured_units.items())
+        if units.get(base_type, 0) > 0
+    }
 
 
 @on_event(
@@ -728,7 +770,7 @@ def self_assembly_produce(
     state: GameState, player_id: str, ctx: Mapping[str, Any]
 ) -> None:
     """Self-Assembly Routines: return 1 captured unit, produce a unit of the same type."""
-    from src.core import ability_notes, active_effects, capture  # lokalnie
+    from src.core import ability_notes, active_effects, board_reinforcements, capture  # lokalnie
 
     zone_info = _sar_combat_zone(ctx)
     params = ctx.get("params", {})
@@ -737,9 +779,19 @@ def self_assembly_produce(
     if zone_info is None or not base_type:
         raise ValueError("Choose a captured unit to reproduce.")
     position, zone = zone_info
+    source = None
+    if not capture.is_token(base_type) and board_reinforcements.needs_board_source(
+        state, player_id, base_type
+    ):
+        source = str(params.get(_sar_source_key(base_type)) or "") or None
+        if source is None:
+            raise ValueError(
+                "No such unit in your reinforcements - choose one on the board "
+                "(a system without your command token)."
+            )
     capture.produce_from_captured(
         state, player_id, base_type, position, zone,
-        owner=None if owner == capture.TOKEN else owner,
+        owner=None if owner == capture.TOKEN else owner, source=source,
     )
     active_effects.add_effect(
         state, SELF_ASSEMBLY_USED, Duration.COMBAT, owner=player_id

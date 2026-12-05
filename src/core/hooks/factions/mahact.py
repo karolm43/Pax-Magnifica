@@ -582,30 +582,27 @@ def legionnaire_place(state: GameState, player_id: str, ctx: Mapping[str, Any]) 
 PAX = variants.BLACK_SPECTRUM
 
 
-@register(
-    rules_hooks.POINT_CAPTURE_DESTROYED, HookSource(SOURCE_UNIT, INFANTRY2), HookKind.PERMIT,
-    covers=f"units:{INFANTRY2}", variant=PAX,
-)
-def legionnaire2_capture_pax(
-    state: GameState, player_id: str, ctx: Mapping[str, Any]
-) -> bool:
-    """Crimson Legionnaire II: your destroyed infantry is captured (no roll)."""
-    return (
-        ctx.get("player") == player_id
-        and ctx.get("base_type") == _INFANTRY
-        and tp.card_in_effect(state, player_id, CL2)
-    )
-
-
 @on_event(
     GameEvent.UNIT_DESTROYED, Moment.AFTER, HookSource(SOURCE_UNIT, INFANTRY2),
     condition=_own_infantry, covers=f"units:{INFANTRY2}", variant=PAX,
-    label="Crimson Legionnaire II: gain or convert 1 commodity",
+    label="Crimson Legionnaire II: capture, then gain or convert 1 commodity",
 )
 def legionnaire2_commodity_pax(
     state: GameState, player_id: str, ctx: Mapping[str, Any]
 ) -> None:
-    """Crimson Legionnaire II: one commodity decision per destroyed unit (F_mahact 34)."""
+    """Crimson Legionnaire II: capture it (the card's own pool), then the commodity decision.
+
+    Per-source model (review fix, R67 §67.10): the captured infantry sit on this card's pool
+    (``infantry_ii_on_card``), not in the shared ``captured_tokens`` ring, so the card places only
+    the infantry it captured itself. One commodity decision per destroyed unit (F_mahact 34).
+    """
+    count = int(ctx.get("count", 1))
+    state.players[player_id].infantry_ii_on_card += count
+    ability_notes.note(
+        state, player_id, f"units:{INFANTRY2}",
+        f"captures {count} Crimson Legionnaire II on the card",
+        position=str(ctx.get("position") or "") or None,
+    )
     _legionnaire_picks(state, player_id, ctx)
 
 

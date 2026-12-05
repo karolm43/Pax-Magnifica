@@ -25,8 +25,10 @@ import pytest
 from src.core import (
     action_cards,
     battle,
+    board_reinforcements,
     capture,
     control,
+    reaction_cards,
     rules_hooks,
     timing,
     triggers,
@@ -333,7 +335,7 @@ def _lw2_case() -> PaxCardCase:
         _destroy_and_return(game.state)
         offers = [offer for offer in game.state.pending_offers if offer.player_id == "p1"]
         if offers:
-            waiting = game.state.players["p1"].captured_tokens.get("infantry", 0)
+            waiting = game.state.players["p1"].infantry_ii_on_card
             params = {
                 f"infantry_{i}": f"{BUILD}|{BUILD_PLANET}" for i in range(1, waiting + 1)
             }
@@ -369,10 +371,13 @@ def _cl2_case() -> PaxCardCase:
             game.state = triggers.accept_offer(
                 game.state, "p1", offers[0].id, {"pick": "gain"}
             )
+        triggers.fire(game.state, GameEvent.TURN, Moment.START, subject="p1",
+                      ctx={"player": "p1"})
 
-    def captured(run: PaxRun) -> tuple[int, int]:
+    def observed(run: PaxRun) -> tuple[int, int, int]:
         return (
-            int(run.after.players["p1"].captured_tokens.get("infantry", 0)),
+            _warsun_infantry(run),
+            int(run.after.players["p1"].infantry_ii_on_card),
             int(run.after.players["p1"].commodities),
         )
 
@@ -380,15 +385,16 @@ def _cl2_case() -> PaxCardCase:
         component_key="technologies:cl2",
         setup=_cl2_setup,
         act=act,
-        label="battle:destroy:field",
+        label="turn:start:p1",
         expect_official=lambda run: _check(
-            captured(run)[0] == 0 and run.after.players["p1"].infantry_ii_on_card == 1,
-            "official Crimson Legionnaire II: on the card, no capture",
+            observed(run) == (0, 1, 1),
+            "official Crimson Legionnaire II: on the card, no war sun placement",
         ),
         expect_pax=lambda run: _check(
-            captured(run) == (1, 1), "PAX Crimson Legionnaire II: captured + 1 commodity"
+            observed(run) == (1, 0, 1),
+            "PAX Crimson Legionnaire II: on the card, then placed by the war sun",
         ),
-        outcome=lambda run: captured(run)[0],
+        outcome=lambda run: observed(run)[0],
         visible=True,
     )
 
@@ -471,6 +477,9 @@ def _sar_case() -> PaxCardCase:
             game.state, game.state.systems[WARSUN], "space", "p1", "cruiser", 1,
             UnitCause.DESTROYED,
         )
+        offers = [offer for offer in game.state.pending_offers if offer.player_id == "p1"]
+        if offers:  # PAX: the explicit "exhaust to capture" offer; official: none
+            game.state = triggers.accept_offer(game.state, "p1", offers[0].id, {})
 
     def captured(run: PaxRun) -> int:
         return int(run.after.players["p1"].captured_units.get("p1", {}).get("cruiser", 0))
@@ -702,7 +711,7 @@ def test_pax_seethe_status_returns_and_replaces(
                 if offers:
                     state = triggers.accept_offer(
                         state, "p1", offers[0].id,
-                        {"returns": [f"p2|destroyer>{WARSUN}|space"]},
+                        {"ships": [f"p2|destroyer>{WARSUN}|space"]},
                     )
         if active:
             assert state.players["p1"].captured_units == {}
@@ -719,8 +728,8 @@ def test_pax_seethe_status_takes_a_unit_from_the_board_when_reinforcements_are_e
 ) -> None:
     state = _seethe_state(1)
     state.decks.content_set = "pax-1.0"
-    # Six destroyers on the board (cap 8 -> 2 in reinforcements); 8 more would leave none, so use
-    # the mech pool: 4 mechs on the board = no mech left in reinforcements.
+    # Use the mech pool: 4 mechs on the board = none left in reinforcements, so a board source
+    # is needed (R_capture notes/6).
     state.players["p1"].captured_units = {"p2": {"mech": 1}}
     state.systems[INFLUENCE].planet_units[INFLUENCE_PLANET]["p1"]["mech"] = 1
     state.systems[BUILD].planet_units[BUILD_PLANET]["p1"]["mech"] = 3
@@ -731,7 +740,7 @@ def test_pax_seethe_status_takes_a_unit_from_the_board_when_reinforcements_are_e
         take = f"p2|mech>{INFLUENCE}|{INFLUENCE_PLANET}"
         board = f"p2|mech|{BUILD}|{BUILD_PLANET}>{INFLUENCE}|{INFLUENCE_PLANET}"
         state = triggers.accept_offer(
-            state, "p1", offers[0].id, {"returns": [take], "take": [board]},
+            state, "p1", offers[0].id, {"ground": [take], "take_ground": [board]},
         )
     assert state.players["p1"].captured_units == {}
     assert unit_ops.count_in_zone(
@@ -740,6 +749,182 @@ def test_pax_seethe_status_takes_a_unit_from_the_board_when_reinforcements_are_e
     assert unit_ops.count_in_zone(
         state.systems[INFLUENCE], INFLUENCE_PLANET, "p1", "mech"
     ) == 2
+
+
+# ================================================================ review-fix clause tests
+
+
+def _blockade_p1(state: GameState) -> None:
+    """p1's dock on Build is blockaded by p2 (p1 has no ships in that system)."""
+    state.systems[BUILD].space_units = {"p2": {"destroyer": 1}}
+
+
+def test_on_destroyed_returns_none_when_the_blockade_refuses() -> None:
+    """The central point reports no capture, so no effect can pay for a refused one."""
+    state = _base(1)
+    _blockade_p1(state)
+    state.systems[FIELD].space_units = {"p2": {"destroyer": 1}}
+    state.active_combat = ActiveCombat(
+        kind="space", position=FIELD, attacker="p1", defender="p2",
+    )
+    # A synthetic PERMIT (e.g. Devour) agrees; the blockade rule still refuses p1.
+    with rules_hooks.temporary_hooks():
+        rules_hooks.register(
+            rules_hooks.POINT_CAPTURE_DESTROYED,
+            rules_hooks.HookSource(rules_hooks.SOURCE_FACTION, "sol"),
+            rules_hooks.HookKind.PERMIT,
+            covers="units:sol_mech",
+        )(lambda _state, _pid, _ctx: True)
+        result = capture.on_destroyed(
+            state, FIELD, "space", "p2", "destroyer", 1
+        )
+    assert result is None
+    assert state.players["p1"].captured_units == {}
+    assert not [n for n in state.ability_notes if "captured" in n.get("detail", "")]
+
+
+def test_pax_seethe_capture_marker_is_not_burned_by_a_refused_capture() -> None:
+    state = _seethe_state(1)
+    state.decks.content_set = "pax-1.0"
+    _blockade_p1(state)  # p2 blockades the Obsidian's dock -> may_capture_from is False
+    state.systems[FIELD].space_units = {"p2": {"destroyer": 1}}
+    state.active_combat = ActiveCombat(
+        kind="space", position=FIELD, attacker="p2", defender="p1",
+    )
+    pax = StaticDataRegistry(content_set="pax-1.0")
+    with bound_registry(pax):
+        unit_ops.remove_units(
+            state, state.systems[FIELD], "space", "p2", "destroyer", 1, UnitCause.DESTROYED
+        )
+        assert state.players["p1"].captured_units == {}
+        assert not any(
+            effect.key == "genericcards:seethe:combat" for effect in state.active_effects
+        )
+        # The blockade lifted: the first real capture still works this combat.
+        state.systems[BUILD].space_units = {}
+        state.systems[FIELD].space_units = {"p2": {"destroyer": 1}}
+        unit_ops.remove_units(
+            state, state.systems[FIELD], "space", "p2", "destroyer", 1, UnitCause.DESTROYED
+        )
+        assert state.players["p1"].captured_units == {"p2": {"destroyer": 1}}
+        assert any(
+            effect.key == "genericcards:seethe:combat" for effect in state.active_effects
+        )
+
+
+def test_pax_self_assembly_capture_is_an_explicit_offer() -> None:
+    state = _sar_state(1)
+    state.decks.content_set = "pax-1.0"
+    state.systems[WARSUN].space_units = {"p1": {"cruiser": 2}}
+    with bound_registry(StaticDataRegistry(content_set="pax-1.0")):
+        unit_ops.remove_units(
+            state, state.systems[WARSUN], "space", "p1", "cruiser", 1, UnitCause.DESTROYED
+        )
+        offers = [offer for offer in triggers.offers_for(state, "p1")]
+        assert offers and "Self-Assembly" in offers[0].label
+        assert state.players["p1"].captured_units == {}
+        assert "sar" not in state.players["p1"].exhausted_technologies
+        state = triggers.decline_offer(state, "p1", offers[0].id)
+        assert state.players["p1"].captured_units == {}
+        assert "sar" not in state.players["p1"].exhausted_technologies
+        unit_ops.remove_units(
+            state, state.systems[WARSUN], "space", "p1", "cruiser", 1, UnitCause.DESTROYED
+        )
+        offers = [offer for offer in triggers.offers_for(state, "p1")]
+        assert offers
+        state = triggers.accept_offer(state, "p1", offers[0].id, {})
+    assert state.players["p1"].captured_units == {"p1": {"cruiser": 1}}
+    assert "sar" in state.players["p1"].exhausted_technologies
+
+
+def test_pax_self_assembly_does_not_offer_a_unit_another_effect_captured() -> None:
+    state = _sar_state(1)
+    state.decks.content_set = "pax-1.0"
+    with rules_hooks.temporary_hooks():
+        rules_hooks.register(
+            rules_hooks.POINT_CAPTURE_DESTROYED,
+            rules_hooks.HookSource(rules_hooks.SOURCE_FACTION, "hacan"),
+            rules_hooks.HookKind.PERMIT,
+            covers="units:hacan_mech",
+        )(lambda _state, _pid, _ctx: True)
+        with bound_registry(StaticDataRegistry(content_set="pax-1.0")):
+            unit_ops.remove_units(
+                state, state.systems[WARSUN], "space", "p1", "cruiser", 1,
+                UnitCause.DESTROYED,
+            )
+    assert state.players["p2"].captured_units == {"p1": {"cruiser": 1}}
+    assert not [offer for offer in state.pending_offers if offer.player_id == "p1"]
+    assert "sar" not in state.players["p1"].exhausted_technologies
+
+
+def test_pax_self_assembly_reproduce_uses_a_board_source() -> None:
+    state = _base(1)
+    _techs(state, "p1", "sar")
+    state.decks.content_set = "pax-1.0"
+    state.players["p1"].captured_units = {"p2": {"mech": 1}}
+    state.systems[BUILD].planet_units[BUILD_PLANET] = {"p1": {"mech": 4}}
+    state.systems[FIELD].planet_units[FIELD_PLANET] = {
+        "p1": {"infantry": 1}, "p2": {"infantry": 1},
+    }
+    state.active_combat = ActiveCombat(
+        kind="ground", position=FIELD, planet=FIELD_PLANET, attacker="p1", defender="p2",
+    )
+    with bound_registry(StaticDataRegistry(content_set="pax-1.0")):
+        # Four mechs on the board = none in reinforcements; a board source is needed.
+        assert board_reinforcements.needs_board_source(state, "p1", "mech")
+        triggers.fire(
+            state, GameEvent.COMBAT_ROUND, Moment.END, subject="p1",
+            ctx={"player": "p1", "phase": "combat", "attacker": "p1",
+                 "defender": "p2", "position": FIELD, "planet": FIELD_PLANET,
+                 "kind": "ground"},
+        )
+        offers = [offer for offer in triggers.offers_for(state, "p1")]
+        assert offers
+        state = triggers.accept_offer(
+            state, "p1", offers[0].id,
+            {"unit": "p2|mech", "source_mech": f"{BUILD}|{BUILD_PLANET}"},
+        )
+    assert state.players["p1"].captured_units == {}
+    assert unit_ops.count_in_zone(state.systems[BUILD], BUILD_PLANET, "p1", "mech") == 3
+    assert unit_ops.count_in_zone(state.systems[FIELD], FIELD_PLANET, "p1", "mech") == 1
+
+
+def test_pax_salvage_needs_a_combat_participant() -> None:
+    state = _salvage_state(1, {"destroyer": 1})
+    state.players["p3"] = PlayerState(player_id="p3", color="green", faction="hacan")
+    state.seating_order = ["p1", "p2", "p3"]
+    with bound_registry(StaticDataRegistry(content_set="pax-1.0")):
+        assert reaction_cards.window_for(state, StaticDataRegistry(content_set="pax-1.0"),
+                                         "p3", "salvage") is None
+
+
+def test_pax_salvage_pays_nothing_for_a_blockade_refusal() -> None:
+    state = _salvage_state(1, {"destroyer": 1})
+    state.decks.content_set = "pax-1.0"
+    _blockade_p1(state)  # p2 blockades p1's dock: p1 cannot capture p2's ships
+    with bound_registry(StaticDataRegistry(content_set="pax-1.0")):
+        after = _play_salvage(state, StaticDataRegistry(content_set="pax-1.0"), "destroyer")
+    assert after.players["p1"].captured_units == {}
+    assert after.players["p1"].trade_goods == 0
+
+
+def test_pax_seethe_pairs_never_mix_a_kind_with_the_wrong_zone() -> None:
+    state = _seethe_state(1)
+    state.decks.content_set = "pax-1.0"
+    state.players["p1"].captured_units = {"p2": {"destroyer": 1, "mech": 1}}
+    from src.core.hooks import firmament_pax as fp
+
+    pax = StaticDataRegistry(content_set="pax-1.0")
+    with bound_registry(pax):
+        inputs = fp.seethe_status_inputs(state, pax, "p1", {})
+    pairs = [item for item in inputs if item.get("kind") == "pairs"]
+    keys = {item["key"] for item in pairs}
+    assert {"ships", "ground"} <= keys
+    for item in pairs:
+        is_ships = str(item["key"]).endswith("ships")
+        for target in item["targets"]:
+            zone = str(target["value"]).partition("|")[2]
+            assert (zone == "space") is is_ships
 
 
 CASES = {

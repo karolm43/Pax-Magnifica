@@ -20,6 +20,7 @@ from src.core.game_state import (
     MoveRecord,
     Phase,
     PlayerState,
+    PlotCard,
     SystemState,
 )
 from src.core.registry import StaticDataRegistry
@@ -1423,3 +1424,96 @@ def test_pax_note_giving_is_in_the_feed(pax_registry: StaticDataRegistry) -> Non
     fact = next(f for f in entry.facts if f.type == "ability_used")
     assert (fact.player_id, fact.victim, fact.value) == ("p1", "p3", "agendas:secret")
     assert any(f.type == "hand" and f.player_id == "p3" for f in entry.facts)
+
+
+# --- PAX capture effects (T-0112) -------------------------------------------------------------
+
+
+def _pax_capture_state() -> GameState:
+    return GameState(
+        round_number=2,
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        players={
+            "p1": PlayerState(player_id="p1", faction="obsidian", color="purple",
+                              home_position="104"),
+            "p2": PlayerState(player_id="p2", faction="sol", color="blue",
+                              home_position="105"),
+        },
+        systems={
+            "101": SystemState(
+                position="101", system_id="26", planet_owners={"lodor": "p2"},
+                planet_units={"lodor": {"p2": {"infantry": 2, "pds": 1}}},
+            ),
+            "102": SystemState(position="102", system_id="64"),
+        },
+    )
+
+
+def test_pax_seethe_capture_reaches_the_feed(pax_registry: StaticDataRegistry) -> None:
+    from src.core import triggers
+    from src.core.game_events import GameEvent, Moment
+
+    state = _pax_capture_state()
+    state.players["p1"].plots = [PlotCard(identifier=1, tokens=["p2"], plot="seethe")]
+    before = state.clone()
+    with bound_registry(pax_registry):
+        triggers.fire(
+            state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER, subject="p1",
+            ctx={"player": "p1", "ability": "obsidian:seethe_reveal", "target": "p1",
+                 "puppet": "p2"},
+        )
+        offer = next(o for o in state.pending_offers if o.player_id == "p1")
+        state = triggers.accept_offer(state, "p1", offer.id, {"planet": "lodor"})
+    entry = derive_activity("faction:ability:obsidian:seethe_reveal", before, state)
+    assert entry is not None
+    fact = next(
+        f for f in entry.facts
+        if f.type == "ability_used" and f.value == "genericcards:seethe"
+    )
+    assert (fact.lost, fact.victim, fact.position) == ({"infantry": 2}, "p2", "101")
+
+
+def test_pax_self_assembly_capture_reaches_the_feed(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    from src.core import triggers, unit_ops
+    from src.core.unit_ops import UnitCause
+
+    state = _pax_capture_state()
+    state.players["p1"].technologies = ["sar"]
+    state.systems["102"].space_units = {"p1": {"cruiser": 1}}
+    before = state.clone()
+    with bound_registry(pax_registry):
+        unit_ops.remove_units(
+            state, state.systems["102"], "space", "p1", "cruiser", 1, UnitCause.DESTROYED
+        )
+        offer = next(o for o in state.pending_offers if o.player_id == "p1")
+        state = triggers.accept_offer(state, "p1", offer.id, {})
+    entry = derive_activity("battle:destroy:102", before, state)
+    assert entry is not None
+    fact = next(
+        f for f in entry.facts
+        if f.type == "ability_used" and f.value == "technologies:sar"
+    )
+    assert (fact.lost, fact.victim, fact.position) == ({"cruiser": 1}, "p1", "102")
+
+
+def test_pax_readied_planet_reaches_the_feed(pax_registry: StaticDataRegistry) -> None:
+    from src.core import control
+
+    state = _pax_capture_state()
+    state.players["p1"].technologies = ["inf2"]
+    state.systems["101"].planet_units["lodor"]["p1"] = {"infantry": 4}
+    state.players["p1"].exhausted_planets = ["lodor"]
+    before = state.clone()
+    with bound_registry(pax_registry):
+        control.set_planet_control(state, "101", "lodor", "p1", pax_registry, exhausted=True)
+    entry = derive_activity("tactical:invasion:next", before, state)
+    assert entry is not None
+    fact = next(
+        f for f in entry.facts
+        if f.type == "ability_used" and f.value == "technologies:inf2"
+    )
+    assert (fact.planet, fact.position) == ("lodor", "101")
+    assert "lodor" not in state.players["p1"].exhausted_planets

@@ -123,6 +123,33 @@ def test_starlancer_konczy_ture_rywala(registry: StaticDataRegistry) -> None:
     assert flow.state()["active_player_id"] == flow.me  # the rival's turn ended
 
 
+@covers("technologies:cl2")
+def test_pax_crimson_legionnaire_returns_captured_infantry(
+    registry: StaticDataRegistry,
+) -> None:
+    """The PAX card's start-of-turn placement runs through the API; no offer when one answer."""
+    from src.core import variants
+
+    pax = StaticDataRegistry(content_set=variants.PAX)
+    flow = Flow(pax, "mahact", pax=True)
+    flow.player(lambda p: p.update(
+        technologies=[*p["technologies"], "cl2"], infantry_ii_on_card=1
+    ))
+    planet = flow.planets(flow.home)[0]
+    units_before = flow.state()["systems"][flow.home]["planet_units"][planet][flow.me][
+        "infantry"
+    ]
+    flow.other_turn()
+    flow.decline_all()
+    if flow.state().get("pending_window"):
+        flow.client.post("/window/close", json={})
+    flow.pass_and_end(flow.other)  # the turn of ``me`` starts: the captured infantry returns
+    me = _me(flow)
+    assert me["infantry_ii_on_card"] == 0
+    after = flow.state()["systems"][flow.home]["planet_units"][planet][flow.me]["infantry"]
+    assert after == units_before + 1
+
+
 @covers("breakthroughs:mahactbt")
 def test_vaults_of_the_heir_przez_api(registry: StaticDataRegistry) -> None:
     flow = Flow(registry, "mahact")

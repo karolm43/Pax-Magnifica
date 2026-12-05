@@ -196,6 +196,12 @@ def on_destroyed(
             if hook.kind is not rules_hooks.HookKind.PERMIT or not hook.fn(state, capturer, ctx):
                 continue
             taken = capture_removed(state, capturer, owner, base_type, count)
+            if taken <= 0:
+                # A PERMIT hook agreed, but the blockade rule (R_capture 6) refused the piece:
+                # the capture did not happen, so no effect may pay for it (Self-Assembly's
+                # exhaust, Salvage's trade goods, Seethe's once-per-combat marker). The next
+                # capturer may still take it.
+                continue
             note_capture(state, capturer, hook.covers or "", owner, base_type, taken,
                          position=position)
             return {"player": capturer, "component": hook.covers or ""}
@@ -317,11 +323,12 @@ def spend_captured(state: GameState, capturer: str, base_type: str, owner: str) 
     return_unit(state, capturer, TOKEN if is_token(base_type) else owner, base_type, 1)
 
 
-def _placement_zone(base_type: str, zone: str) -> bool:
-    """Statki only in space; ground forces and structures only on a planet.
+def space_zone_fits(base_type: str, zone: str) -> bool:
+    """ONE rule for "space unit ⇔ space zone": ships stand only in space, ground forces and
+    structures only on a planet (RULES.md 26).
 
-    A war sun / flagship may carry infantry (the PAX infantry cards place captured infantry in its
-    space area), so the caller passes the zone it knows is legal; a plain ship never lands.
+    Used by every capture placement (``place_captured``, ``produce_from_captured``, the PAX
+    infantry cards and Seethe) so the zone check is never re-implemented.
     """
     return is_space_unit(base_type) == (zone == "space")
 
@@ -358,7 +365,7 @@ def place_captured(
     system = state.systems.get(position)
     if player is None or system is None:
         raise ValueError("Unknown capturer or system.")
-    if not _placement_zone(base_type, zone) and not (
+    if not space_zone_fits(base_type, zone) and not (
         not is_space_unit(base_type) and zone == "space"
     ):
         # A PAX infantry card may place captured infantry in the space area of a war sun or a
@@ -403,7 +410,7 @@ def produce_from_captured(
     system = state.systems.get(position)
     if state.players.get(capturer) is None or system is None:
         raise ValueError("Unknown capturer or system.")
-    if not _placement_zone(base_type, zone):
+    if not space_zone_fits(base_type, zone):
         raise ValueError("That unit cannot be placed in that zone.")
     unit_owner = TOKEN if is_token(base_type) else str(owner or "")
     placed = min(int(count), _held_by(state, capturer, unit_owner, base_type))
@@ -427,7 +434,7 @@ def can_produce_from_captured(
     if _held_by(state, capturer, unit_owner, base_type) <= 0:
         return False
     if not is_token(base_type) and unit_owner == capturer:
-        return True
+        return not unit_ops.place_forbidden(state, capturer, base_type)
     return board_reinforcements.can_place(state, capturer, base_type)
 
 

@@ -171,3 +171,40 @@ Open questions:
 - A real decline offer for the automatic "may capture" clauses (destruction chain has no pause today).
 - Whether a ground force may be produced into a space combat by Self-Assembly when the capturer has a war sun
   there - the current reading offers only types that can stand in the combat's zone.
+
+### Review fixes (commit after ea972acf)
+
+1. **Refused capture pays nothing.** `capture.on_destroyed` returns `None` and skips the note when
+   `capture_removed` takes 0 (blockade, R_capture 6), and continues to the next capturer. The Seethe
+   once-per-combat marker moved out of the PERMIT into a `UNIT_DESTROYED/AFTER` hook conditioned on
+   `captured_with`/`captured_by`, so a refused capture does not burn it. Tests: the central point with a
+   blockaded dock, Seethe blocked then allowed in the same combat, Self-Assembly not offered when another
+   effect captured the unit, Salvage pays no trade good when the blockade refuses.
+2. **Self-contained tests committed.** `tests/factions/test_flows_mahact.py` (its leader hunks are T-0117,
+   committed as 34f36a67) and `tests/test_pax_literal_guard.py` (T-0115/T-0117/T-0122, all committed) are
+   committed whole with this fix. The literal guard's only remaining red is `agendas_pax_1.py` (untracked,
+   T-0123 - another lane). The cl2 flow scenario is included.
+3. **Self-Assembly reproduce with empty reinforcements:** the form now shows a per-type "take from the board"
+   choice (R_capture notes/6, like Seethe) and the effect passes it; a type with no legal board source is not
+   offered. Test moves a mech from the board to the combat planet.
+4. **Salvage window:** only a player who is the attacker or defender of that combat gets the window
+   (`_salvage_pax_condition`); a third player is tested to have no window.
+5. **Seethe pairs are kind-pure:** two pair fields (ships → space zones, ground forces → planet zones, plus
+   their board-source fields), so the form cannot express a ground force in space. The effect still validates
+   every pair. Test inspects the generated targets.
+6. **Self-Assembly's "may exhaust to capture" is an explicit offer** (`optional=True`, no inputs) to the
+   owner/bot; declining leaves the unit destroyed and the card ready; accepting captures and exhausts. Seethe's
+   free capture stays automatic (capturing is never harmful) - recorded.
+7. **One zone predicate:** `capture.space_zone_fits` is used by `place_captured`, `produce_from_captured`,
+   `firmament_pax` and `technologies_passive`.
+8. **Per-source infantry pool:** the PAX Infantry II family and Crimson Legionnaire II keep their captured
+   infantry on `PlayerState.infantry_ii_on_card` (the card's own pool), not in the shared `captured_tokens`
+   ring; the card places only what it captured itself, and tokens captured by Reanimator/Salvage/Seethe are
+   untouched. This supersedes the earlier "Reanimator model" reading. Test: the cl2 scenario now differs from
+   the official card through the PAX placement (war sun) and the shared-pool isolation.
+9. **Activity:** `tests/test_activity.py` now derives feed entries from the real PAX effects (Seethe reveal
+   capture with `lost`/`victim`, Self-Assembly capture, gained planet readied with `planet`/position).
+
+QA after fixes: batch command + `tests/test_activity.py` + `tests/factions/test_flow_coverage.py` +
+`tests/test_pax_literal_guard.py` -> see the commit report; the literal guard's only failure is the other
+lane's untracked `agendas_pax_1.py`. Full non-engine suite, `ruff` and `mypy` run once at the end.

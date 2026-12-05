@@ -320,10 +320,10 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         },
         "_resolve": {
             "covert": ("display", 1),
-            "pi": ("ownership", 2),
+            "pi": ("ownership", 3),
         },
         "cast_vote": {
-            "pi": ("ownership", 1),
+            "pi": ("ownership", 2),
         },
         "predictive_ready": {
             "pi": ("gated", 2),
@@ -363,7 +363,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     },
     "src/core/command_tokens.py": {
         "<module>": {
-            "tactical": ("display", 2),
+            "tactical": ("display", 3),
         },
         "return_board_token_to_pool": {
             "tactical": ("display", 1),
@@ -709,12 +709,12 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "<module>": {
             "disarmament": ("registration", 1),
             "economic_equality": ("registration", 1),
-            "execution": ("registration", 1),
+            "execution": ("display", 2),  # decorator + effect_key("execution", ...)
             "grant_reallocation": ("registration", 1),
             "incentive": ("registration", 1),
             "plowshares": ("registration", 1),
+            "redistribution": ("display", 1),  # effect_key("redistribution", ...)
             "secret": ("registration", 1),
-            "seed_empire": ("registration", 1),
             "standardization": ("registration", 1),
         },
         "_seed_apply": {
@@ -798,6 +798,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "bio": ("registration", 2),
         },
         "dirzuga_rophal": {
+            "arboreccommander": ("registration", 2),
+        },
+        "dirzuga_rophal_pax": {
             "arboreccommander": ("registration", 2),
         },
     },
@@ -933,6 +936,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "_seravus_unlocked": {
             "ghostcommander": ("registration", 1),
         },
+        "_seravus_unlocked_pax": {
+            "ghostcommander": ("registration", 1),
+        },
         "_taivra_ready": {
             "ghostagent": ("registration", 1),
         },
@@ -991,23 +997,28 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "scc": ("registration", 3),
         },
     },
-    "src/core/hooks/factions/keleres.py": {
-        "archon_token_inputs": {
-            "tactical": ("display", 1),
-        },
-    },
+    "src/core/hooks/factions/keleres.py": {},
     "src/core/hooks/factions/l1z1x.py": {
         "<module>": {
             "amd": ("registration", 1),
             "is": ("registration", 1),
-            "l1z1xagent": ("registration", 2),
-            "l1z1xcommander": ("registration", 1),
+            "l1z1xagent": ("registration", 3),
+            "l1z1xcommander": ("registration", 2),
             "sdn2": ("registration", 3),
         },
         "_agent_ready": {
             "l1z1xagent": ("registration", 1),
         },
         "_commander_unlocked": {
+            "l1z1xcommander": ("registration", 1),
+        },
+        "_commander_unlocked_pax": {
+            "l1z1xcommander": ("registration", 1),
+        },
+        "_pax_agent_ready": {
+            "l1z1xagent": ("registration", 1),
+        },
+        "_pax_two_ram_champion": {
             "l1z1xcommander": ("registration", 1),
         },
         "_swap": {
@@ -1019,6 +1030,12 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "i48s": {
             "l1z1xagent": ("registration", 4),
         },
+        "i48s_pax": {
+            "l1z1xagent": ("registration", 3),
+        },
+        "i48s_pax_remove": {
+            "l1z1xagent": ("registration", 3),
+        },
         "i48s_swap": {
             "l1z1xagent": ("registration", 2),
         },
@@ -1028,12 +1045,21 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "two_ram": {
             "l1z1xcommander": ("registration", 2),
         },
+        "two_ram_pax_dice": {
+            "l1z1xcommander": ("registration", 2),
+        },
+        "two_ram_pax_prevention": {
+            "l1z1xcommander": ("registration", 2),
+        },
+        "two_ram_pax_shield": {
+            "l1z1xcommander": ("registration", 2),
+        },
     },
     "src/core/hooks/factions/letnev.py": {
         "<module>": {
-            "letnevagent": ("registration", 3),
-            "letnevcommander": ("registration", 1),
-            "letnevhero": ("registration", 2),
+            "letnevagent": ("registration", 6),
+            "letnevcommander": ("registration", 2),
+            "letnevhero": ("registration", 3),
             "war_funding": ("registration", 3),
         },
         "_agent_ready": {
@@ -1041,6 +1067,39 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         },
         "_commander_unlocked": {
             "letnevcommander": ("registration", 1),
+        },
+        "_pax_agent_ready": {
+            "letnevagent": ("registration", 1),
+        },
+        "_pax_hero_refund": {
+            "letnevhero": ("registration", 1),
+        },
+        "_viscount_die_pax": {
+            "letnevagent": ("registration", 1),
+        },
+        "dark_matter_affinity_pax": {
+            "letnevhero": ("registration", 1),
+        },
+        "darktalon_treilla_pax_end": {
+            "letnevhero": ("registration", 4),
+        },
+        "darktalon_treilla_pax_tokens": {
+            "letnevhero": ("registration", 2),
+        },
+        "hero_no_fleet_limit_pax": {
+            "letnevhero": ("registration", 1),
+        },
+        "rear_admiral_farran_pax_gain": {
+            "letnevcommander": ("registration", 2),
+        },
+        "rear_admiral_farran_pax_start": {
+            "letnevcommander": ("registration", 3),
+        },
+        "viscount_unlenn_pax": {
+            "letnevagent": ("registration", 3),
+        },
+        "viscount_unlenn_pax_trade_goods": {
+            "letnevagent": ("registration", 3),
         },
         "_war_funding_condition": {
             "war_funding": ("registration", 1),
@@ -1066,9 +1125,12 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     },
     "src/core/hooks/factions/mahact.py": {
         "<module>": {
-            "cl2": ("registration", 2),
+            "cl2": ("registration", 9),
             "mahact_infantry2": ("registration", 1),
             "tactical": ("display", 2),
+        },
+        "legionnaire2_commodity_pax": {
+            "mahact_infantry2": ("registration", 3),
         },
         "legionnaire2_destroyed": {
             "mahact_infantry2": ("registration", 2),
@@ -1175,6 +1237,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         },
         "magmus_unlock": {
             "muaatcommander": ("registration", 3),
+        },
+        "_magmus_unlocked_pax": {
+            "muaatcommander": ("registration", 1),
         },
         "prototype_war_sun_shields": {
             "muaat_warsun2": ("registration", 2),
@@ -1295,14 +1360,26 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "<module>": {
             "ac2": ("registration", 1),
             "ms": ("registration", 2),
-            "solagent": ("registration", 3),
-            "solcommander": ("registration", 1),
+            "solagent": ("registration", 5),
+            "solcommander": ("registration", 2),
         },
         "_agent_ready": {
             "solagent": ("registration", 1),
         },
         "_commander_unlocked": {
             "solcommander": ("registration", 1),
+        },
+        "_evelyn_die_pax": {
+            "solagent": ("registration", 1),
+        },
+        "claire_gibson_pax_trade": {
+            "solcommander": ("registration", 3),
+        },
+        "claire_gibson_transport": {
+            "solcommander": ("registration", 2),
+        },
+        "evelyn_delouis_pax": {
+            "solagent": ("registration", 3),
         },
         "_support_condition": {
             "ms": ("registration", 1),
@@ -1394,6 +1471,21 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "ggrocuto_rinn": {
             "xxchaagent": ("registration", 1),
         },
+        "ggrocuto_rinn_pax": {
+            "xxchaagent": ("registration", 2),
+        },
+        "ggrocuto_rinn_pax_inputs": {
+            "xxchaagent": ("registration", 1),
+        },
+        "elder_qanoj_pax": {
+            "xxchacommander": ("registration", 3),
+        },
+        "qanoj_unblockable_pax": {
+            "xxchacommander": ("registration", 2),
+        },
+        "qanoj_votes_pax": {
+            "xxchacommander": ("registration", 2),
+        },
         "instinct_canceller": {
             "it": ("registration", 2),
         },
@@ -1414,14 +1506,29 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "<module>": {
             "ic": ("registration", 1),
             "yin_mech": ("registration", 2),
-            "yinhero": ("registration", 1),
+            "yinhero": ("registration", 2),
             "yso": ("registration", 1),
+        },
+        "_hero_blocker": {
+            "yinhero": ("registration", 1),
+        },
+        "_hero_blocker_pax": {
+            "yinhero": ("registration", 1),
+        },
+        "_pax_hero_blocks_action_cards": {
+            "yinhero": ("registration", 1),
         },
         "_scored_public": {
             "secret": ("display", 1),
         },
         "hero_inputs": {
             "yinhero": ("registration", 1),
+        },
+        "hero_inputs_pax": {
+            "yinhero": ("registration", 1),
+        },
+        "quantum_dissemination_pax": {
+            "yinhero": ("registration", 3),
         },
         "impulse_core": {
             "ic": ("registration", 2),
@@ -1447,9 +1554,6 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     "src/core/hooks/planets_legendary.py": {
         "<module>": {
             "emelpar": ("combo-stage", 1),
-        },
-        "_favour_inputs": {
-            "tactical": ("display", 1),
         },
         "_hyperion_inputs": {
             "tactical": ("display", 1),
@@ -1482,7 +1586,19 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "dh2": ("registration", 1),
             "dh3": ("registration", 1),
             "dh4": ("registration", 1),
+            "salvage": ("registration", 3),
+        },
+        "_salvage_effect": {
             "salvage": ("registration", 1),
+        },
+        "salvage_pax": {
+            "salvage": ("registration", 1),
+        },
+        "salvage_pax_capture": {
+            "salvage": ("registration", 2),
+        },
+        "salvage_pax_trade_goods": {
+            "salvage": ("registration", 3),
         },
     },
     "src/core/hooks/reactions_invasion.py": {
@@ -1741,43 +1857,87 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     },
     "src/core/hooks/technologies_passive.py": {
         "<module>": {
+            "cl2": ("registration", 1),
             "inf2": ("registration", 2),
             "lw2": ("registration", 2),
             "pa": ("registration", 1),
-            "sar": ("registration", 1),
+            "sar": ("registration", 2),
             "so2": ("registration", 2),
+        },
+        "_pax_alias_in_effect": {
+            "cl2": ("registration", 1),
+        },
+        "_register_pax_contexts": {
+            "cl2": ("registration", 1),
+            "sar": ("registration", 1),
+        },
+        "_sar_capture_ready": {
+            "sar": ("ownership", 2),
         },
         "psychoarchaeology_specialties": {
             "pa": ("registration", 1),
+        },
+        "self_assembly_capture": {
+            "sar": ("registration", 5),
+        },
+        "self_assembly_produce": {
+            "sar": ("registration", 3),
         },
         "self_assembly_trade_good": {
             "sar": ("registration", 1),
         },
     },
     "src/core/hooks/technologies_pax.py": {
-        # T-0110: the ten PAX generic technologies. Every literal keys a registration (source,
+        # T-0110 (ten cards) and T-0111 (nine more): every literal keys a registration (source,
         # covers or declaration); the PAX gate makes those registrations inert in an official game.
         "<module>": {
             "amd": ("registration", 4),
             "asc": ("registration", 4),
             "da": ("registration", 2),
+            "dxa": ("registration", 2),
+            "fl": ("registration", 3),
             "gd": ("registration", 2),
             "gls": ("registration", 4),
+            "hm": ("registration", 2),
+            "ie": ("registration", 3),
             "md": ("registration", 2),
             "nm": ("registration", 3),
+            "pa": ("registration", 3),
+            "pi": ("registration", 5),
             "ps": ("registration", 4),
             "sd2": ("registration", 2),
+            "sdn": ("registration", 4),
+            "sr": ("registration", 2),
             "st": ("registration", 3),
             "td": ("registration", 4),
+            "x89c4": ("registration", 3),
         },
         "_asc_round_ready": {
             "asc": ("registration", 1),
         },
+        "_dxa_available": {
+            "dxa": ("registration", 1),
+        },
+        "_dxa_marker_key": {
+            "dxa": ("registration", 1),
+        },
         "_gravity_ready_again": {
             "gd": ("registration", 1),
         },
+        "_hm_ready": {
+            "hm": ("registration", 1),
+        },
+        "_pa_targets": {
+            "pa": ("registration", 2),
+        },
+        "_scanlink_extra_ok": {
+            "sdn": ("registration", 1),
+        },
         "_td_combat_ready": {
             "td": ("registration", 1),
+        },
+        "_x89_ready": {
+            "x89c4": ("registration", 1),
         },
         "antimass_retreat_penalty": {
             "amd": ("registration", 2),
@@ -1785,8 +1945,20 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "assault_cannon_round": {
             "asc": ("registration", 3),
         },
+        "dacxive_pax_destroyed": {
+            "dxa": ("registration", 2),
+        },
+        "dacxive_pax_win": {
+            "dxa": ("registration", 2),
+        },
         "duranium_armor": {
             "da": ("registration", 2),
+        },
+        "fleet_logistics_pax": {
+            "fl": ("registration", 3),
+        },
+        "fleet_logistics_pax_inputs": {
+            "fl": ("registration", 1),
         },
         "gravity_drive_exhaust": {
             "gd": ("registration", 4),
@@ -1796,6 +1968,22 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         },
         "gravity_drive_ready": {
             "gd": ("registration", 3),
+        },
+        "hyper_metabolism_pax": {
+            "hm": ("registration", 3),
+        },
+        "hyper_metabolism_pax_inputs": {
+            "tactical": ("display", 1),
+        },
+        "hyper_metabolism_ready_cost": {
+            "hm": ("registration", 4),
+        },
+        "integrated_economy_pax": {
+            "ie": ("registration", 3),
+        },
+        "integrated_economy_pax_inputs": {
+            "ie": ("registration", 1),
+            "tactical": ("display", 1),
         },
         "magen_hits": {
             "md": ("registration", 2),
@@ -1809,11 +1997,32 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "neural_motivator_hand_limit": {
             "nm": ("registration", 2),
         },
+        "psychoarchaeology_pax": {
+            "pa": ("registration", 2),
+        },
+        "psychoarchaeology_pax_inputs": {
+            "pa": ("registration", 1),
+        },
+        "scanlink_extra_draw": {
+            "sdn": ("registration", 2),
+        },
+        "scanlink_extra_draw_cost": {
+            "sdn": ("registration", 3),
+        },
+        "sling_relay_pax": {
+            "sr": ("registration", 3),
+        },
+        "sling_relay_pax_inputs": {
+            "sr": ("registration", 1),
+        },
         "space_dock_two_home": {
             "sd2": ("registration", 2),
         },
         "transit_diodes_combat": {
             "td": ("registration", 3),
+        },
+        "x89_pax_destroy": {
+            "x89c4": ("registration", 3),
         },
     },
     "src/core/legendary_planets.py": {
