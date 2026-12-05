@@ -9,6 +9,7 @@ import { getFactionLore } from "@/entities/lore/factionLore";
 import { attribution, quoted } from "@/entities/lore/typography";
 import { getLeaderById } from "@/entities/lookup/leaders";
 import { breakthroughs } from "@/entities/data/breakthroughs";
+import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
 import { assetUrl } from "@/shared/assets/resolveAsset";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { seatColorStyle } from "@/domains/game-shell/components/FactionsInGame/seatColor";
@@ -66,7 +67,7 @@ import styles from "./KeyMomentStage.module.css";
 const DURATION: Record<KeyMoment["kind"], number> = {
   hero: 5600,
   fracture: 5200,
-  breakthrough: 4000,
+  breakthrough: 7000, // enough to read the whole ability text (T-0105)
   custodians: 4200,
   converter: 0, // bez sceny portretu: od razu efekt na planszy
   wormhole: 0, // Creuss wormhole token: board effect only
@@ -359,8 +360,11 @@ function FractureScene({ moment, player }: { moment: Extract<KeyMoment, { kind: 
   );
 }
 
-function BreakthroughScene({ moment, player }: { moment: Extract<KeyMoment, { kind: "breakthrough" }>; player: ActivityPlayer | undefined }) {
-  const bt = breakthroughs.find((b) => b.faction === player?.faction);
+/** The gained breakthrough, named by the fact's card id; old entries fall back to the faction. */
+export function BreakthroughScene({ moment, player }: { moment: Extract<KeyMoment, { kind: "breakthrough" }>; player: ActivityPlayer | undefined }) {
+  const bt =
+    (moment.breakthroughId ? getBreakthroughData(moment.breakthroughId) : undefined) ??
+    breakthroughs.find((b) => b.faction === player?.faction);
   return (
     <>
       <div className={styles.rings}>
@@ -371,7 +375,11 @@ function BreakthroughScene({ moment, player }: { moment: Extract<KeyMoment, { ki
       <div className={styles.centerCopy}>
         <span className={styles.eyebrow}>Breakthrough</span>
         <h2 className={styles.centerTitle}>{bt?.displayName ?? bt?.name ?? "Breakthrough"}</h2>
-        {bt?.text && <p className={styles.abilityText} data-center>{bt.text}</p>}
+        {bt?.text && (
+          <p className={styles.abilityText} data-center data-full>
+            {bt.text}
+          </p>
+        )}
         <Who player={player} id={moment.player} />
       </div>
     </>

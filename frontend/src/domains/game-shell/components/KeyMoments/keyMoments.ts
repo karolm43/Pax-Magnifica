@@ -34,8 +34,8 @@ export type KeyMoment =
     }
   /** The Fracture weszła do gry (`player` = kto ją wprowadził). */
   | { kind: "fracture"; seq: number; player: string | null }
-  /** Przełom frakcji zdobyty. */
-  | { kind: "breakthrough"; seq: number; player: string }
+  /** The faction's breakthrough was gained; `breakthroughId` = its card id from the fact (T-0105). */
+  | { kind: "breakthrough"; seq: number; player: string; breakthroughId?: string | null }
   /** Żeton Custodians zdjęty z Mecatol Rex. */
   | { kind: "custodians"; seq: number; player: string | null }
   /**
@@ -305,7 +305,7 @@ function playerMoments(entry: ActivityEntry, { isHero }: MomentContext): KeyMome
       if (known?.kind === "hero") known.planets = [...(known.planets ?? []), ...planets];
       else out.push({ kind: "hero", seq, player: f.player_id ?? a.actor_id, leaderId: f.value, planets });
     } else if (f.type === "breakthrough_unlocked" && f.player_id) {
-      out.push({ kind: "breakthrough", seq, player: f.player_id });
+      out.push({ kind: "breakthrough", seq, player: f.player_id, breakthroughId: f.value ?? null });
     } else if (f.type === "custodians_removed") {
       // Kto zdjął: gracz, który w tym samym wpisie zyskał punkt (żeton daje 1 VP), inaczej sprawca.
       const scorer = a.facts.find((x) => x.type === "vp" && (x.delta ?? 0) > 0)?.player_id;

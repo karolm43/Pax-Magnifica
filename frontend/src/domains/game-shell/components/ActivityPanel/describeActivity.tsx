@@ -42,6 +42,7 @@ import {
   resolveUnitName,
 } from "../GameEventPanel/eventFormatting";
 import { getLeaderById } from "@/entities/lookup/leaders";
+import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
 import { promissoryNotes } from "@/entities/data/promissoryNotes";
 import { Named, plotName } from "./Named";
 
@@ -1044,8 +1045,23 @@ function describeFact(
         ),
       };
     }
-    case "breakthrough_unlocked":
-      return { key, tone: "good", text: <>{prefix}unlocked their breakthrough</> };
+    case "breakthrough_unlocked": {
+      // Which breakthrough was gained (T-0105): the fact carries the card id. Old entries have
+      // no id (or an id outside the loaded data) - keep the generic line then.
+      const breakthrough = fact.value ? getBreakthroughData(fact.value) : undefined;
+      if (!breakthrough) {
+        return { key, tone: "good", text: <>{prefix}unlocked their breakthrough</> };
+      }
+      return {
+        key,
+        tone: "good",
+        text: (
+          <>
+            {prefix}unlocked <Named kind="breakthrough" id={breakthrough.alias} />
+          </>
+        ),
+      };
+    }
     case "strategy_card_gained":
       if (a.action === "strategy.pick") return null;
       return {

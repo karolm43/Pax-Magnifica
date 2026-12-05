@@ -135,9 +135,12 @@ describe("momentsForEntry (RULES.md 64)", () => {
   it("przełom przed Fracture w jednym wpisie", () => {
     const e = entry([
       fact({ type: "fracture_entered", player_id: "p2" }),
-      fact({ type: "breakthrough_unlocked", player_id: "p2" }),
+      fact({ type: "breakthrough_unlocked", player_id: "p2", value: "solbt" }),
     ]);
-    expect(momentsForEntry(e, isHero).map((m) => m.kind)).toEqual(["breakthrough", "fracture"]);
+    const moments = momentsForEntry(e, isHero);
+    expect(moments.map((m) => m.kind)).toEqual(["breakthrough", "fracture"]);
+    // The scene names the card from the fact (T-0105), not just the player's faction.
+    expect(moments[0]).toMatchObject({ kind: "breakthrough", player: "p2", breakthroughId: "solbt" });
   });
 
   it("God-Mode: tylko Fracture", () => {

@@ -11,8 +11,9 @@ która tłumaczy parę migawek na ustrukturyzowany wpis :class:`Activity`:
 - ``facts`` — skutki wyliczone z RÓŻNICY stanów (VP, technologie, planety, TG).
 
 Nazwy do wyświetlenia (planety, technologie, karty) rozwiązuje frontend z własnych
-lookupów — backend przekazuje wyłącznie identyfikatory. Moduł nie zna HTTP ani rejestru
-danych; zależy tylko od ``GameState`` (warstwa ``core``).
+lookupów — backend przekazuje wyłącznie identyfikatory. The module knows no HTTP; it reads
+``GameState`` (the ``core`` layer) and — for a card id only — the registry bound by the game
+through ``rules_hooks.bind_registry``.
 
 Etykiety czysto wewnętrzne (krok maszyny stanów, otwarcie okna czasowego…) nie tworzą
 wpisu, chyba że niosą widoczny skutek (``facts``) — wtedy trafiają do feedu jako
@@ -59,8 +60,10 @@ class ActivityFact(BaseModel):
     # "relic_fragment", "promissory_in_play", "promissory_traded" (a note changed hands;
     # value = the note id only once it is public in play, else None - R_promissory_notes
     # notes/3.1), "objective_revealed", "secret_scored".
-    # Zasoby/komponenty: "commodities", "cc" (value = pula), "hand" (value = ręka, tylko liczba),
-    # "relic", "frontier_card", "leader", "breakthrough_unlocked", "strategy_card_gained".
+    # Resources/components: "commodities", "cc" (value = the pool), "hand" (value = the hand,
+    # a count only), "relic", "frontier_card", "leader", "breakthrough_unlocked" (value = the id
+    # of the gained breakthrough, the same as ``breakthroughId`` in web-data; None when no static
+    # data is bound), "strategy_card_gained".
     # Plansza: "units" (value = typ, delta = zmiana liczby), "system_token", "law_enacted",
     # "law_repealed", "attached", "objective_scored", "effect", "speaker", "agenda_placement"
     # (Politics: value = "top"/"bottom", delta = how many viewed cards went there; no ids -
@@ -732,6 +735,20 @@ def _units_in(system: SystemState | None, pid: str) -> int:
     return total
 
 
+def _breakthrough_id(faction: str | None) -> str | None:
+    """Id of the faction's breakthrough (the same as ``breakthroughId`` in web-data).
+
+    The feed and the key-moment scene name the card, so the fact carries its id. The static
+    data registry is bound to the game (``rules_hooks.bind_registry``); without it (a pure feed
+    test) we return None — the frontend then shows the old, generic line.
+    """
+    registry = rules_hooks.bound_registry()
+    if registry is None or faction is None:
+        return None
+    breakthrough = registry.breakthrough_for_faction(faction)
+    return breakthrough.id if breakthrough is not None else None
+
+
 def _resource_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     """Zasoby i komponenty graczy: commodities, żetony dowodzenia, ręce (tylko LICZBY), liderzy.
 
@@ -781,7 +798,13 @@ def _resource_facts(before: GameState, after: GameState) -> list[ActivityFact]:
                     ActivityFact(type="leader_tg", player_id=pid, value=leader, delta=diff)
                 )
         if new.breakthrough_unlocked and not old.breakthrough_unlocked:
-            facts.append(ActivityFact(type="breakthrough_unlocked", player_id=pid))
+            facts.append(
+                ActivityFact(
+                    type="breakthrough_unlocked",
+                    player_id=pid,
+                    value=_breakthrough_id(new.faction),
+                )
+            )
         for number in new.strategy_cards:
             if number not in old.strategy_cards:
                 facts.append(

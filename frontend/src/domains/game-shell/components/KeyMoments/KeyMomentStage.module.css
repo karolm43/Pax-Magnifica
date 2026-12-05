@@ -165,6 +165,13 @@
   -webkit-line-clamp: 3;
 }
 
+/* Breakthrough (T-0105): the whole ability text, never clamped - the scene runs 7000 ms. */
+.abilityText[data-full] {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+}
+
 .centerCopy {
   position: relative;
   z-index: 2;

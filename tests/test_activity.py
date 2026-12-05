@@ -608,6 +608,20 @@ def test_wejscie_fracture_jako_fakt() -> None:
     assert again is None or all(f.type != "fracture_entered" for f in again.facts)
 
 
+def test_breakthrough_unlock_names_the_card(registry: StaticDataRegistry) -> None:
+    """Gaining a breakthrough carries the card id in ``value`` (T-0105) — feed and scene name it."""
+    from src.core import rules_hooks
+
+    rules_hooks.bind_registry(registry)
+    before = _state()
+    after = _state()
+    after.players["p2"].breakthrough_unlocked = True  # p2 = Sol
+    entry = derive_activity("expedition:breakthrough:p2", before, after)
+    assert entry is not None
+    fact = next(f for f in entry.facts if f.type == "breakthrough_unlocked")
+    assert (fact.player_id, fact.value) == ("p2", "solbt")
+
+
 def test_component_use_by_non_active_player() -> None:
     """Quash / Instinct Training używa gracz nieaktywny: aktorem jest on (RULES.md 62.9)."""
     before = _state()
