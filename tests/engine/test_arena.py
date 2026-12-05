@@ -28,8 +28,11 @@ from src.arena.match import (
     Match,
     MatchResult,
     SeatRecord,
+    arena_registry,
     arena_variants,
+    match_from_dict,
     match_rng_seed,
+    match_to_dict,
     play_match,
     rank_seats,
     replay_document,
@@ -37,7 +40,7 @@ from src.arena.match import (
 )
 from src.arena.report import build_report, render_text, report_dict, wilson_interval
 from src.arena.tournament import build_matches, run_tournament
-from src.core import elimination
+from src.core import elimination, variants
 from src.core.event_store import MAP_META_KEY, EventStore
 from src.core.game_state import GameState
 from src.core.hex_grid import HexGrid
@@ -278,6 +281,122 @@ def test_jobs_one_and_two_agree(tmp_path: Path) -> None:
 
     assert [result.outcome() for result in one] == [result.outcome() for result in two]
     assert [result.seed for result in one] == [match.seed for match in build_matches(config)]
+
+
+# --- Content set of the run (T-0079) -----------------------------------------------------------
+
+
+def test_default_run_plays_the_official_set(tmp_path: Path) -> None:
+    config = _config(tmp_path, step_limit=5)
+    assert config.content == "official"
+    assert config.content_set() == variants.OFFICIAL
+
+    match = build_matches(config)[0]
+    assert match.content_set == variants.OFFICIAL
+    registry = arena_registry(match.content_set)
+    assert registry.content_set == variants.OFFICIAL
+    assert registry.variant_plan.deck_cards == {}  # no PAX decks on the official set
+    assert registry.variant_replaced == {}
+
+    result = play_match(config, match)
+    assert result.content_set == variants.OFFICIAL
+    data = report_dict(build_report(config, [result]))
+    assert data["summary"]["content"] == "official"
+    assert data["summary"]["content_sets"] == {variants.OFFICIAL: 1}
+
+
+def test_a_pax_match_builds_the_pax_registry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A short PAX bot match completes without errors and reports ``pax-1.0``."""
+    seen: list[tuple[str, str]] = []
+    real_create = create_game
+
+    def capture(registry: Any, options: Any, rng: Any) -> tuple[GameState, HexGrid]:
+        seen.append((registry.content_set, options.content_set))
+        return real_create(registry, options, rng)
+
+    monkeypatch.setattr("src.arena.match.create_game", capture)
+    config = _config(tmp_path, content="pax", max_rounds=1, step_limit=8)
+    assert config.content_set() == variants.PAX
+
+    match = build_matches(config)[0]
+    assert match.content_set == variants.PAX
+    registry = arena_registry(match.content_set)
+    assert registry.content_set == variants.PAX
+    assert registry.variant_plan.deck_cards["relic"]  # the PAX relic deck is really there
+
+    result = play_match(config, match)
+
+    assert seen == [(variants.PAX, variants.PAX)]
+    assert result.content_set == variants.PAX
+    assert result.reason != "error"  # the short match stopped on a cap, not on a crash
+    assert result.stats["first"].errors == 0
+    assert result.stats["random"].errors == 0
+
+    report = build_report(config, [result])
+    assert [section.content_set for section in report.content_sets] == [variants.PAX]
+    text = render_text(report)
+    assert "Content: pax" in text
+    assert "pax-1.0:" in text
+    data = report_dict(report)
+    assert data["summary"]["content"] == "pax"
+    assert data["summary"]["content_sets"] == {variants.PAX: 1}
+    assert [section["content_set"] for section in data["content_sets"]] == [variants.PAX]
+
+
+def test_unknown_content_is_rejected(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="--content"):
+        _config(tmp_path, content="bsp").validate({"first", "random"})
+
+
+def test_match_content_set_survives_the_report_roundtrip() -> None:
+    match = Match(
+        seed=1,
+        start=0,
+        rotation=0,
+        factions=("sol",),
+        contestants=(Contestant("a", "first"),),
+        content_set=variants.PAX,
+    )
+    assert match_from_dict(match_to_dict(match)) == match
+
+
+def test_report_splits_statistics_per_content_set(tmp_path: Path) -> None:
+    """A report built from both sets keeps every match in its own section (T-0079)."""
+    config = _config(
+        tmp_path,
+        contestants=(Contestant("a", "first"), Contestant("b", "random")),
+        players=3,
+    )
+    official = _result(
+        labels=("a", "b", "a"),
+        vps=(3, 2, 1),
+        ranks=(1.0, 2.0, 3.0),
+        wins=(1.0, 0.0, 0.0),
+        reason="winner",
+    )
+    pax = replace(
+        _result(seed=2, labels=("a", "b", "a"), reason="max_rounds"),
+        content_set=variants.PAX,
+    )
+
+    report = build_report(config, [official, pax])
+
+    sections = {section.content_set: section for section in report.content_sets}
+    assert list(sections) == [variants.OFFICIAL, variants.PAX]  # stable, alphabetical
+    assert sections[variants.OFFICIAL].matches == 1
+    assert sections[variants.OFFICIAL].by_victory == 1
+    assert sections[variants.PAX].matches == 1
+    assert sections[variants.PAX].at_round_cap == 1
+    assert {row.label: row.seats for row in sections[variants.PAX].rows} == {"a": 2, "b": 1}
+
+    data = report_dict(report)
+    assert data["summary"]["content_sets"] == {variants.OFFICIAL: 1, variants.PAX: 1}
+    assert [row["label"] for row in data["content_sets"][1]["contestants"]] == ["a", "b"]
+    text = render_text(report)
+    assert "official: 1 match(es), 1 valid" in text
+    assert "pax-1.0: 1 match(es), 1 valid" in text
 
 
 # --- Counters for broken algorithms -----------------------------------------------------------

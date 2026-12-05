@@ -28,19 +28,20 @@ def build_matches(config: ArenaConfig) -> list[Match]:
     of seats (``ArenaConfig.lineup_starts``).
     """
     config.validate()
-    registry = arena_registry()
     starts = config.lineup_starts()
     contestants = config.contestants
     matches: list[Match] = []
     for index in range(config.games):
         base_seed = config.seed + index
-        factions = (
-            tuple(config.factions)
-            if config.factions is not None
-            else tuple(
-                lineup.sample_factions(registry, random.Random(base_seed), config.players)
+        content_set = config.content_set()
+        if config.factions is not None:
+            factions = tuple(config.factions)
+        else:
+            factions = tuple(
+                lineup.sample_factions(
+                    arena_registry(content_set), random.Random(base_seed), config.players
+                )
             )
-        )
         for start in starts:
             lineup_order = tuple(
                 contestants[(start + seat) % len(contestants)]
@@ -58,6 +59,7 @@ def build_matches(config: ArenaConfig) -> list[Match]:
                         rotation=rotation,
                         factions=factions,
                         contestants=rotated,
+                        content_set=content_set,
                     )
                 )
     return matches

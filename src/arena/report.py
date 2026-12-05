@@ -80,6 +80,19 @@ class ContestantRow:
 
 
 @dataclass
+class ContentReport:
+    """One content set's slice of the tournament: matches, endings and standings (T-0079)."""
+
+    content_set: str
+    matches: int
+    valid: int
+    invalid: int
+    by_victory: int
+    at_round_cap: int
+    rows: list[ContestantRow]
+
+
+@dataclass
 class PairRow:
     """How often every seat of ``above`` finished ahead of every seat of ``below``.
 
@@ -121,6 +134,7 @@ class Report:
     top_two_separated: bool
     by_victory: int
     at_round_cap: int
+    content_sets: list[ContentReport]
 
 
 def _mean(values: list[float]) -> float:
@@ -143,12 +157,12 @@ def _seat_rank(result: MatchResult, player_id: str) -> float:
     return float(rank) if rank is not None else float(len(result.seats))
 
 
-def build_report(config: ArenaConfig, results: list[MatchResult]) -> Report:
-    """Aggregates match results per seat; invalid matches count for nobody."""
-    valid = [result for result in results if result.valid]
-    labels = [contestant.label for contestant in config.contestants]
-    rows: list[ContestantRow] = []
+def _contestant_rows(
+    config: ArenaConfig, results: list[MatchResult]
+) -> list[ContestantRow]:
+    """Standings of one result slice (the whole run or one content set)."""
     fair_share = 1.0 / config.players
+    rows: list[ContestantRow] = []
     for contestant in config.contestants:
         label = contestant.label
         played = [result for result in results if any(s.label == label for s in result.seats)]
@@ -191,6 +205,39 @@ def build_report(config: ArenaConfig, results: list[MatchResult]) -> Report:
                 examples=[text for entry in stats for text in entry.examples][:5],
             )
         )
+    return rows
+
+
+def _content_reports(
+    config: ArenaConfig, results: list[MatchResult]
+) -> list[ContentReport]:
+    """One slice per content set, in a stable (alphabetical) order."""
+    groups: dict[str, list[MatchResult]] = {}
+    for result in results:
+        groups.setdefault(result.content_set, []).append(result)
+    reports: list[ContentReport] = []
+    for content_set in sorted(groups):
+        group = groups[content_set]
+        valid = [result for result in group if result.valid]
+        reports.append(
+            ContentReport(
+                content_set=content_set,
+                matches=len(group),
+                valid=len(valid),
+                invalid=len(group) - len(valid),
+                by_victory=sum(1 for result in valid if result.reason == "winner"),
+                at_round_cap=sum(1 for result in valid if result.reason == "max_rounds"),
+                rows=_contestant_rows(config, group),
+            )
+        )
+    return reports
+
+
+def build_report(config: ArenaConfig, results: list[MatchResult]) -> Report:
+    """Aggregates match results per seat; invalid matches count for nobody."""
+    valid = [result for result in results if result.valid]
+    labels = [contestant.label for contestant in config.contestants]
+    rows = _contestant_rows(config, results)
 
     pairs: list[PairRow] = []
     for first_index in range(len(labels)):
@@ -256,6 +303,7 @@ def build_report(config: ArenaConfig, results: list[MatchResult]) -> Report:
         top_two_separated=separated,
         by_victory=sum(1 for result in valid if result.reason == "winner"),
         at_round_cap=sum(1 for result in valid if result.reason == "max_rounds"),
+        content_sets=_content_reports(config, results),
     )
 
 
@@ -283,6 +331,7 @@ def render_text(report: Report) -> str:
         f"Arena: {config.games} base seed(s) x {lineups} line-up(s) x {config.players} "
         f"rotations = {matches} match(es), {config.players} players, seed {config.seed}, "
         f"jobs {config.jobs}",
+        f"Content: {config.content} (every match; --content official|pax)",
         f"Budget: {budget}; max rounds {config.max_rounds}, VP target {config.vp} "
         f"(the game's vps_to_win), step limit {config.step_limit}",
         f"Factions: {factions}",
@@ -307,6 +356,19 @@ def render_text(report: Report) -> str:
         f"Ended by victory: {report.by_victory}, at the round cap: {report.at_round_cap}, "
         f"invalid: {len(report.invalid)} (invalid matches count for nobody)"
     )
+    lines.append("Per content set (standings from that set's valid matches):")
+    for section in report.content_sets:
+        lines.append(
+            f"  {section.content_set}: {section.matches} match(es), {section.valid} valid, "
+            f"{section.invalid} invalid, {section.by_victory} by victory, "
+            f"{section.at_round_cap} at the round cap"
+        )
+        for row in section.rows:
+            lines.append(
+                f"    {row.label:<16} {row.algorithm:<10} seats {row.seats:>4} "
+                f"wins {row.wins:>5.1f} ({row.win_rate * 100:>5.1f}%) "
+                f"avgVP {row.avg_vp:>5.2f} fall {row.fallbacks:>4} err {row.errors:>3}"
+            )
     if report.top_two is not None:
         first, second = report.top_two
         verdict = (
@@ -346,6 +408,30 @@ def render_text(report: Report) -> str:
     return "\n".join(lines)
 
 
+def _contestant_dict(row: ContestantRow) -> dict[str, Any]:
+    """One standings row as JSON (shared by the whole run and each content set)."""
+    return {
+        "label": row.label,
+        "algorithm": row.algorithm,
+        "seats": row.seats,
+        "wins": row.wins,
+        "win_rate": row.win_rate,
+        "fair_share": row.fair_share,
+        "ci95": [row.ci_low, row.ci_high],
+        "avg_vp": row.avg_vp,
+        "avg_rank": row.avg_rank,
+        "decisions": row.decisions,
+        "avg_seconds": row.avg_seconds,
+        "p95_seconds": row.p95_seconds,
+        "max_seconds": row.max_seconds,
+        "fallbacks": row.fallbacks,
+        "errors": row.errors,
+        "rejected_composed": row.rejected_composed,
+        "rejected_generated": row.rejected_generated,
+        "examples": row.examples,
+    }
+
+
 def report_dict(report: Report) -> dict[str, Any]:
     """The machine-readable report (matches are the reproducible part: no timings)."""
     return {
@@ -361,29 +447,23 @@ def report_dict(report: Report) -> dict[str, Any]:
             "players": report.config.players,
             "base_seeds": report.config.games,
             "lineups": len(report.config.lineup_starts()),
+            "content": report.config.content,
+            "content_sets": {
+                section.content_set: section.matches for section in report.content_sets
+            },
         },
-        "contestants": [
+        "contestants": [_contestant_dict(row) for row in report.rows],
+        "content_sets": [
             {
-                "label": row.label,
-                "algorithm": row.algorithm,
-                "seats": row.seats,
-                "wins": row.wins,
-                "win_rate": row.win_rate,
-                "fair_share": row.fair_share,
-                "ci95": [row.ci_low, row.ci_high],
-                "avg_vp": row.avg_vp,
-                "avg_rank": row.avg_rank,
-                "decisions": row.decisions,
-                "avg_seconds": row.avg_seconds,
-                "p95_seconds": row.p95_seconds,
-                "max_seconds": row.max_seconds,
-                "fallbacks": row.fallbacks,
-                "errors": row.errors,
-                "rejected_composed": row.rejected_composed,
-                "rejected_generated": row.rejected_generated,
-                "examples": row.examples,
+                "content_set": section.content_set,
+                "matches": section.matches,
+                "valid": section.valid,
+                "invalid": section.invalid,
+                "by_victory": section.by_victory,
+                "at_round_cap": section.at_round_cap,
+                "contestants": [_contestant_dict(row) for row in section.rows],
             }
-            for row in report.rows
+            for section in report.content_sets
         ],
         "pairs": [
             {
@@ -483,6 +563,7 @@ def write_json(report: Report, path: Path) -> Path:
 
 
 __all__ = [
+    "ContentReport",
     "ContestantRow",
     "FactionRow",
     "PairRow",

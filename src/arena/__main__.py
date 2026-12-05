@@ -41,6 +41,7 @@ from src.arena.config import (
 )
 from src.arena.match import MatchResult, arena_registry, play_match, replay_document
 from src.arena.tournament import run_tournament
+from src.core.variants import OFFICIAL, PAX
 
 HASH_SEED = "0"
 """The fixed ``PYTHONHASHSEED`` of every arena process (see the module docstring)."""
@@ -126,6 +127,9 @@ def _parser() -> argparse.ArgumentParser:
                         help="seats at the table, 3..6 (default 3)")
     parser.add_argument("--factions", metavar="A,B,C", default=None,
                         help="fixed faction ids, one per seat (default: random per base seed)")
+    parser.add_argument("--content", choices=("official", "pax"), default="official",
+                        help="content set of every match: official or PAX 1.0 "
+                             "(default official)")
     parser.add_argument("--max-rounds", type=int, default=DEFAULT_MAX_ROUNDS, metavar="N",
                         help=f"safety cap; ends are ranked by VP (default {DEFAULT_MAX_ROUNDS})")
     parser.add_argument("--vp", type=int, default=10, metavar="N",
@@ -167,7 +171,8 @@ def _config_from_args(args: argparse.Namespace) -> ArenaConfig:
     factions: tuple[str, ...] | None = None
     if args.factions:
         factions = tuple(part.strip() for part in args.factions.split(",") if part.strip())
-        registry = arena_registry()
+        content_set = PAX if args.content == "pax" else OFFICIAL
+        registry = arena_registry(content_set)
         for faction in factions:
             definition = registry.factions.get(faction)
             if definition is None:
@@ -189,6 +194,7 @@ def _config_from_args(args: argparse.Namespace) -> ArenaConfig:
         out=args.out if args.out is not None else DEFAULT_OUT,
         save_games=args.save_games,
         autonomy=bool(getattr(args, "autonomy", True)),  # replays keep their own config
+        content=args.content,
     )
     config.validate(known)
     return config
@@ -257,7 +263,7 @@ def _run(config: ArenaConfig, quiet: bool) -> int:
     print(
         f"Playing {matches} match(es): {config.games} base seed(s) x {lineups} line-up(s) x "
         f"{config.players} seat rotations, {config.players} players, seed {config.seed}, "
-        f"jobs {config.jobs}"
+        f"jobs {config.jobs}, content {config.content}"
     )
     if config.time_limit is not None:
         print(

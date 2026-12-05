@@ -13,6 +13,10 @@ an arena worker) and its try order is ``DecisionResult.moves(legal)``. Rejected 
 fallbacks and algorithm errors are counted per contestant — an algorithm that raises is
 reported and the game continues with the safe default move.
 
+Every match carries the content set of the run (``official`` or ``pax-1.0``, T-0079); the match
+builds the matching registry, creates the game on that set and the report splits statistics by
+it, so an official number can never quietly mix with a PAX one.
+
 The match ends with the engine's winner (the VP target is ``state.vps_to_win``) or at
 ``max_rounds``. At the cap, seats tied on VP share the average rank and the top tie shares the
 win; there is no fake winner by initiative. ``stalled`` / ``error`` / ``step_limit`` make the
@@ -43,6 +47,7 @@ from src.core.hex_grid import HexGrid
 from src.core.new_game import NewGameOptions, create_game
 from src.core.registry import StaticDataRegistry
 from src.core.setup_service import PlayerSetupInput
+from src.core.sources import AGENDA_STANDARD
 from src.engine import compute, simulate
 from src.engine.actions import Action
 from src.engine.observation import observe
@@ -58,24 +63,26 @@ _HISTORY = 30
 _EXAMPLES = 5
 """Error/rejection texts kept per contestant in one match."""
 
-_REGISTRY: StaticDataRegistry | None = None
-_VARIANTS: tuple[list[str], str] | None = None
+_REGISTRIES: dict[str, StaticDataRegistry] = {}
 
 
-def arena_registry() -> StaticDataRegistry:
-    """One registry per process (the arena always plays the default module set)."""
-    global _REGISTRY, _VARIANTS
-    if _REGISTRY is None or _VARIANTS is None:
-        _VARIANTS = variants.resolve_new_game(None)
-        _REGISTRY = StaticDataRegistry(variant_ids=_VARIANTS[0])
-    return _REGISTRY
+def arena_registry(content_set: str = variants.OFFICIAL) -> StaticDataRegistry:
+    """One registry per content set per process (``official`` or ``pax-1.0``)."""
+    content_set = variants.validate_content_set(content_set)
+    registry = _REGISTRIES.get(content_set)
+    if registry is None:
+        registry = StaticDataRegistry(content_set=content_set)
+        _REGISTRIES[content_set] = registry
+    return registry
 
 
-def arena_variants() -> tuple[list[str], str]:
-    """``(variant ids, agenda variant)`` of the arena's default module set."""
-    arena_registry()
-    assert _VARIANTS is not None
-    return _VARIANTS
+def arena_variants(content_set: str = variants.OFFICIAL) -> tuple[list[str], str]:
+    """Legacy ``(variant ids, agenda variant)`` shape of a content set.
+
+    The eight variant modules are gone (T-0075); callers that still pass module ids only need
+    PAX for the non-official set. Kept for the engine tests that build a game by hand.
+    """
+    return ([variants.PAX] if content_set == variants.PAX else []), AGENDA_STANDARD
 
 
 @dataclass(frozen=True)
@@ -99,13 +106,18 @@ class Seat:
 
 @dataclass(frozen=True)
 class Match:
-    """One game: base seed, line-up start, rotation, factions and contestants by seat."""
+    """One game: base seed, line-up start, rotation, factions and contestants by seat.
+
+    ``content_set`` is ``official`` or ``pax-1.0`` — one base seed plays exactly one content
+    set, and the match list records it so a report can split statistics (T-0079).
+    """
 
     seed: int
     start: int
     rotation: int
     factions: tuple[str, ...]
     contestants: tuple[Contestant, ...]
+    content_set: str = variants.OFFICIAL
 
     @property
     def name(self) -> str:
@@ -170,6 +182,7 @@ class MatchResult:
     seconds: float
     failure_file: str | None = None
     save_file: str | None = None
+    content_set: str = variants.OFFICIAL
 
     @property
     def match(self) -> Match:
@@ -182,6 +195,7 @@ class MatchResult:
                 Contestant(label=seat.label, algorithm=seat.algorithm, params=dict(seat.params))
                 for seat in self.seats
             ),
+            content_set=self.content_set,
         )
 
     def outcome(self) -> dict[str, Any]:
@@ -190,6 +204,7 @@ class MatchResult:
             "seed": self.seed,
             "start": self.start,
             "rotation": self.rotation,
+            "content_set": self.content_set,
             "valid": self.valid,
             "reason": self.reason,
             "winner": self.winner,
@@ -327,8 +342,7 @@ def play_match(
     config.validate()
     now = clock if clock is not None else time.perf_counter
     started = now()
-    registry = arena_registry()
-    variant_ids, agenda_variant = arena_variants()
+    registry = arena_registry(match.content_set)
 
     if len(match.contestants) != len(match.factions):
         raise ValueError(
@@ -351,8 +365,7 @@ def play_match(
         # ``Seat`` is a frozen dataclass; the protocol only needs readable attributes.
         players=cast("Sequence[PlayerSetupInput]", seats),
         random_map=True,
-        variant_ids=variant_ids,
-        agenda_variant=agenda_variant,
+        content_set=match.content_set,
         # Arena contestants are autonomous seats by default (``--no-autonomy`` opts out).
         bot_autonomy=config.autonomy,
     )
@@ -540,6 +553,7 @@ def play_match(
         seat_wins={player_id: wins.get(player_id, 0.0) for player_id in seat_vps},
         stats=stats,
         seconds=now() - started,
+        content_set=match.content_set,
     )
     if not valid:
         result.failure_file = str(
@@ -620,6 +634,7 @@ def match_to_dict(match: Match) -> dict[str, Any]:
         "seed": match.seed,
         "start": match.start,
         "rotation": match.rotation,
+        "content_set": match.content_set,
         "factions": list(match.factions),
         "contestants": [
             {"label": c.label, "algorithm": c.algorithm, "params": c.params}
@@ -650,6 +665,7 @@ def match_from_dict(doc: Mapping[str, Any]) -> Match:
         rotation=int(doc.get("rotation", 0)),
         factions=tuple(str(f) for f in factions),
         contestants=contestants,
+        content_set=str(doc.get("content_set", variants.OFFICIAL)),
     )
 
 

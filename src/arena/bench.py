@@ -9,6 +9,9 @@ and prints, for a real position of round 1, 3 and 6 with 3 and 6 players:
 * ``apply`` - ``engine.actions.apply_and_settle`` of the default candidate;
 * ``determinize`` - ``engine.simulate.determinize`` (a private state for a playout).
 
+``--content official|pax`` (default official) builds every position on that content set and the
+table reports it per position, so a PAX regression cannot hide behind an official number (T-0079).
+
 ``legal`` is printed twice, ``cold`` (no hook memo scope, ``legal_actions(..., cache=False)``)
 and ``warm`` (the default). Both numbers come from the SAME position in the same run: other
 agents load the machine, so only the ratio means anything.
@@ -19,6 +22,7 @@ never part of ``pytest`` (``src/engine/CLAUDE.md`` "Tests & QA").
 
 from __future__ import annotations
 
+import argparse
 import functools
 import random
 import statistics
@@ -27,10 +31,12 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 
-from src.arena.match import Seat, arena_registry, arena_variants
+from src.arena.config import CONTENT_CHOICES
+from src.arena.match import Seat, arena_registry
 from src.core.game_state import GameState, Phase
 from src.core.new_game import NewGameOptions, create_game
 from src.core.setup_service import PlayerSetupInput
+from src.core.variants import OFFICIAL, PAX
 from src.engine import simulate
 from src.engine.actions import EngineContext, apply_and_settle
 from src.engine.legal import legal_actions
@@ -57,6 +63,7 @@ class Sample:
     round: int
     players: int
     phase: str
+    content_set: str
     observe: float
     legal_cold: float
     legal_warm: float
@@ -70,10 +77,11 @@ class Sample:
         return self.legal_cold / self.legal_warm if self.legal_warm else 0.0
 
 
-def table(factions: Sequence[str], seed: int) -> simulate.Table:
-    """A ready game (map, factions, decks) for ``seed`` - exactly what the arena plays."""
-    registry = arena_registry()
-    variant_ids, agenda_variant = arena_variants()
+def table(
+    factions: Sequence[str], seed: int, content_set: str = OFFICIAL
+) -> simulate.Table:
+    """A ready game (map, factions, decks) for ``seed`` on ``content_set`` - as the arena plays."""
+    registry = arena_registry(content_set)
     seats = [
         Seat(player_id=f"p{index + 1}", faction_id=faction, name=f"bench-{index + 1}")
         for index, faction in enumerate(factions)
@@ -81,8 +89,7 @@ def table(factions: Sequence[str], seed: int) -> simulate.Table:
     options = NewGameOptions(
         players=cast("Sequence[PlayerSetupInput]", seats),
         random_map=True,
-        variant_ids=variant_ids,
-        agenda_variant=agenda_variant,
+        content_set=content_set,
     )
     state, grid = create_game(registry, options, random.Random(seed))
     state.rng_seed = seed + 1  # dice/decisions inside the playout stay reproducible
@@ -110,9 +117,14 @@ def _waiting_to_act(state: GameState) -> bool:
     )
 
 
-def position(round_number: int, factions: Sequence[str], seed: int) -> simulate.Table:
+def position(
+    round_number: int,
+    factions: Sequence[str],
+    seed: int,
+    content_set: str = OFFICIAL,
+) -> simulate.Table:
     """Plays ``factions`` forward to the first action-phase position of ``round_number``."""
-    played = table(factions, seed)
+    played = table(factions, seed, content_set)
     simulate.playout(
         played,
         PASSIVE,
@@ -176,6 +188,7 @@ def measure(
         round=state.round_number,
         players=len(seats),
         phase=state.phase.value,
+        content_set=state.decks.content_set,
         observe=_best(observe_times),
         legal_cold=_best(cold),
         legal_warm=_best(warm),
@@ -187,7 +200,7 @@ def measure(
 
 
 _HEADER = (
-    f"{'round':>5} {'seats':>5} {'phase':<7} {'cand':>4} "
+    f"{'content':<10} {'round':>5} {'seats':>5} {'phase':<7} {'cand':>4} "
     f"{'observe':>9} {'legal cold':>11} {'legal warm':>11} {'x':>5} "
     f"{'waiting':>9} {'apply':>9} {'determinize':>12}"
 )
@@ -195,7 +208,8 @@ _HEADER = (
 
 def _row(sample: Sample) -> str:
     return (
-        f"{sample.round:>5} {sample.players:>5} {sample.phase:<7} {sample.candidates:>4} "
+        f"{sample.content_set:<10} {sample.round:>5} {sample.players:>5} {sample.phase:<7} "
+        f"{sample.candidates:>4} "
         f"{sample.observe * 1000:>9.2f} {sample.legal_cold * 1000:>11.2f} "
         f"{sample.legal_warm * 1000:>11.2f} {sample.speedup:>4.1f}x "
         f"{sample.waiting * 1000:>9.2f} {sample.apply * 1000:>9.2f} "
@@ -203,28 +217,72 @@ def _row(sample: Sample) -> str:
     )
 
 
-def run(seeds: dict[int, int] | None = None) -> list[Sample]:
-    """Measures every (players, round) position; times in the table are MILLISECONDS."""
+def _content_summary(samples: Sequence[Sample]) -> list[str]:
+    """Median timings per content set (a PAX run and an official run must be compared apart)."""
+    groups: dict[str, list[Sample]] = {}
+    for sample in samples:
+        groups.setdefault(sample.content_set, []).append(sample)
+    lines: list[str] = []
+    for content_set in sorted(groups):
+        group = groups[content_set]
+        medians = {
+            name: statistics.median([getattr(sample, name) for sample in group]) * 1000
+            for name in ("observe", "legal_cold", "legal_warm", "waiting", "apply")
+        }
+        lines.append(
+            f"  {content_set}: {len(group)} position(s), median observe "
+            f"{medians['observe']:.2f} ms, legal cold {medians['legal_cold']:.2f} ms, "
+            f"legal warm {medians['legal_warm']:.2f} ms, waiting {medians['waiting']:.2f} ms, "
+            f"apply {medians['apply']:.2f} ms"
+        )
+    return lines
+
+
+def run(
+    seeds: dict[int, int] | None = None, content: str = "official"
+) -> list[Sample]:
+    """Measures every (players, round) position on ``content``; times are MILLISECONDS."""
+    if content not in CONTENT_CHOICES:
+        raise ValueError(f"--content must be one of {', '.join(CONTENT_CHOICES)}.")
+    content_set = PAX if content == "pax" else OFFICIAL
     offsets = seeds or {3: 11, 6: 12}
     print(_HEADER)
     samples: list[Sample] = []
     for factions, seed_offset in ((THREE, offsets[3]), (SIX, offsets[6])):
         for index, round_number in enumerate(ROUNDS):
-            played = position(round_number, factions, seed_offset + index)
+            played = position(round_number, factions, seed_offset + index, content_set)
             sample = measure(played)
             samples.append(sample)
             print(_row(sample), flush=True)
+    summary = _content_summary(samples)
+    if summary:
+        print("Median per content set:")
+        for line in summary:
+            print(line)
     return samples
 
 
-def main() -> None:
-    """Entry point: ``uv run python -m src.arena.bench``."""
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="python -m src.arena.bench",
+        description="Measure the cost of one bot decision on seeded positions.",
+    )
+    parser.add_argument("--content", choices=CONTENT_CHOICES, default="official",
+                        help="content set of every position: official or PAX 1.0 "
+                             "(default official)")
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    """Entry point: ``uv run python -m src.arena.bench [--content official|pax]``."""
+    args = _parser().parse_args(list(argv) if argv is not None else None)
     print(
         "ms per operation, median of "
         f"{REPEATS} runs; 'cold' = no hook memo, 'warm' = the default "
-        "(same position, same run - only the ratio is meaningful on a busy machine)"
+        "(same position, same run - only the ratio is meaningful on a busy machine); "
+        f"content {args.content}"
     )
-    run()
+    run(content=args.content)
 
 
 if __name__ == "__main__":

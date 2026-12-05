@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from src.core import variants
 from src.engine.contestants import Contestant, parse_contestants
 
 DEFAULT_OUT = Path("arena_reports")
@@ -20,6 +21,9 @@ DEFAULT_OUT = Path("arena_reports")
 
 DEFAULT_GAMES = 10
 """Base seeds of a run (every base seed is played once per seat rotation)."""
+
+CONTENT_CHOICES: tuple[str, ...] = ("official", "pax")
+"""``--content`` values: the official game or PAX 1.0 (T-0079)."""
 
 DEFAULT_MAX_ROUNDS = 10
 """Safety cap; a normal game ends earlier by victory points."""
@@ -57,6 +61,12 @@ class ArenaConfig:
     save_games: bool = False
     # RULES.md 65.9: contestants play as autonomous seats by default (``--no-autonomy`` opts out).
     autonomy: bool = True
+    # Content set of the whole run (T-0079): official or pax.
+    content: str = "official"
+
+    def content_set(self) -> str:
+        """The state/registry content set of this run (``official`` or ``pax-1.0``)."""
+        return variants.PAX if self.content == "pax" else variants.OFFICIAL
 
     def validate(self, known_algorithms: Collection[str] | None = None) -> None:
         """Rejects an unusable run with a message for the user (``ValueError``).
@@ -65,6 +75,10 @@ class ArenaConfig:
         so they do not have to load the bot package.
         """
         known = _known(known_algorithms)
+        if self.content not in CONTENT_CHOICES:
+            raise ValueError(
+                f"--content must be one of {', '.join(CONTENT_CHOICES)} (got {self.content!r})."
+            )
         if not 3 <= self.players <= 6:
             raise ValueError(f"--players must be 3..6 (got {self.players}).")
         if not self.contestants:
@@ -157,6 +171,7 @@ def config_to_dict(config: ArenaConfig) -> dict[str, Any]:
         "out": str(config.out),
         "save_games": config.save_games,
         "autonomy": config.autonomy,
+        "content": config.content,
     }
 
 
@@ -189,11 +204,13 @@ def config_from_dict(doc: Mapping[str, Any]) -> ArenaConfig:
         out=Path(str(doc.get("out", DEFAULT_OUT))),
         save_games=bool(doc.get("save_games", False)),
         autonomy=bool(doc.get("autonomy", True)),
+        content=str(doc.get("content", "official")),
     )
 
 
 __all__ = [
     "ArenaConfig",
+    "CONTENT_CHOICES",
     "Contestant",
     "DEFAULT_GAMES",
     "DEFAULT_ITERATIONS",
