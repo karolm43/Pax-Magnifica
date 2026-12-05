@@ -1,7 +1,7 @@
 ---
 id: T-0108
 title: Code the 16 text-only PAX public objectives
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-05
@@ -183,6 +183,51 @@ Open questions:
   frontend ticket; today the spend is reachable through `ObjectivePayment`.
 - The `gls` guard failures and the settle-label failure belong to other lanes / the base tree and
   need their own tickets before a fully green run.
+
+### Review fixes
+
+Commit `96edca30` (local only, not pushed): `PAX objectives: fix review findings on homes, readied
+planets and neutral units`.
+
+- **1 (eliminated home):** `_pax_engineer_marvel` no longer filters eliminated players; `View.homes`
+  already keeps their home (`R_elimination` notes/35-36). Test now expects the flagship next to an
+  eliminated player's home to qualify.
+- **2 (master_science):** uses `controlled_ready_planets(..., include_coexistence=True)` for the
+  player and both neighbours — no ocean cards (R62.26), coexistence counts as control
+  (`R_coexistence` notes/36). The helper gained an explicit `include_coexistence` flag so the
+  diversify spend still requires real control. Added ocean-card and coexistence tests.
+- **3 (outer_rim):** `_no_other_players_units` now counts `NEUTRAL_PLAYER_ID` units as another
+  player's (`R_neutral_units` notes/19). Added a neutral-unit test.
+- **4 (duplicates):** removed `_systems_with_units_where` (uses the existing `_systems_with_units`),
+  removed `_DIVERSIFY_TRAITS` (uses `_TRAITS`), and `_p_tech_skips` now calls the shared
+  `has_tech_specialty` instead of an inline copy.
+- **5 (thresholds):** new `card_amounts.single_number_from_text`; 11 of the 16 PAX public
+  objectives read their goal from the PAX card text. `command_armada` (9 … 1), `diversify` (3 + 1),
+  `engineer_marvel` (no number), `master_science` (comparison) and `raise_fleet` (2/2/5/1) keep an
+  explicit goal. Added a test over the 11 text-driven cards.
+- **8 (user decision, kept):** *Expand Borders* / *Subdue the Galaxy* exclude only the scoring
+  player's own home and The Fracture; other players' home planets count. Cited in `docs/rules/R41.md`
+  and in the Decisions table.
+- **T-0109 secret objectives check:** `te` already uses `View.other_homes()`, which includes an
+  eliminated player's home (now pinned by a test). `eh`/`hrm` shared the same "your home system"
+  reading and used `View.in_non_home` (any home); changed `_pax_non_home_value` to exclude only the
+  player's own home and added one test per card. `gamf`/`mtm` already use `_not_my_home`; `btgk` has
+  no home condition; none of them touch readied planets or "other players' units", so findings 1-3
+  do not apply there.
+
+QA after the fixes:
+
+- `uv run pytest -q tests/test_pax_objectives_public.py tests/test_pax_objectives_secret.py
+  tests/test_objective_progress.py tests/test_objective_rulings.py tests/test_pax_gate_objectives.py`:
+  **252 passed**.
+- `uv run pytest -q -n auto --dist worksteal --ignore=tests/engine`: **8033 passed, 112 skipped,
+  1 failed** — only `tests/test_settle_label_classification.py`
+  (`reaction_settings.py:54`, foreign, untouched).
+- `uv run ruff check src tests`: **All checks passed**.
+- `uv run mypy src tests`: **Success, 754 source files**.
+
+Not committed here: `tests/test_pax_literal_guard.py` (still carries the T-0110/T-0111 hunks) and
+`docs/PAX_COVERAGE.md` (orchestrator-owned).
 
 ## Review findings (reviewer 2026-12-05, fix after T-0109 lands — same file)
 
