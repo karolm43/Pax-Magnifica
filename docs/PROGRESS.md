@@ -504,3 +504,42 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   cards. Bots get separate weights per mode; that decision belongs to bot stage 9.
 - Needs a server restart; friends need a newly built package.
 
+## PAX foundation, continued: the gate, the reports, the Alliance correction (2026-12-05, T-0076..T-0093)
+
+- **PAX in the lobby, a baseline for strength (T-0084, T-0085).** The lobby draft carries `pax`, so a PAX game can be
+  announced before it exists. `docs/plans/pax-baseline-stats.md` holds the AsyncTI4 baseline (29 580 TE player-games),
+  and `docs/plans/pax-strength-scan.md` reads every PAX card against the official card it replaces - correlation, not a
+  verdict, with X-89, Predictive Intelligence, Impulse Core and Silver Flame on the watch list.
+- **A shipped build looks shipped (T-0086).** `index.html` lost its dev comments and gained an English description;
+  `/docs`, `/redoc` and `/openapi.json` are closed outside development (`src/api/app.py`, `tests/test_bundle.py`).
+- **Card windows show the text the engine reads (T-0088, T-0089).** The AsyncTI4 `[Note ...]` review is recorded in
+  `docs/plans/card-text-notes.md`; `scripts/sync_card_texts.py` writes all 13 frontend card files from `assets/`, and
+  its `--check` fails when a popup and the engine disagree (`tests/test_card_text_sync.py`).
+- **The suite stopped hanging (T-0090).** A `TestClient` used without a context manager opened a thread, an event loop
+  and a socket pair per request, which could deadlock a whole xdist run in the Windows Proactor loop. `api_client` now
+  keeps one portal per test and closes it afterwards, and `pytest-timeout` (300 s, thread method) fails a stuck test
+  instead of freezing the run. The non-engine suite takes about 72 s.
+- **Alliance, and a wrong start (T-0076, T-0077, T-0091).** T-0076 gave each of the ten Black Spectrum factions its own
+  Alliance note because R67 §67.6 said so. `docs/rules_tirules` says those ten texts repeat the BSP commander text, so
+  they are reminders, not cards: §67.6 was corrected, and T-0091 restores the official Alliance with the per-faction
+  notes no longer dealt. T-0077 added the shape the rest of PAX needs - the official effect stays live and PAX
+  contributes a delta (`inherit_official`) instead of replacing the whole card.
+- **Coverage you can read (T-0078).** `uv run python -m src.audit.pax_coverage --write` regenerates
+  `docs/PAX_COVERAGE.md` (241 unique cards, copies share a row: category, source, change class, status, stage);
+  `src/api/pax_status.py` serves the same per game. The status is still too kind where official logic runs under PAX
+  text (audit §C1; F7 fixes it).
+- **The audit, and numbers from the card (T-0092, T-0093).** The 11 PAX spend/control public objectives and E-Res
+  Siphons read their amounts from the active set's card text (`src/core/card_amounts.py`). `docs/plans/pax-foundation-audit.md`
+  lists every silent official-logic path with file:line - objective evaluators, leader unlock predicates and `unlocks:`
+  hooks, plots, hardcoded numbers - and a fix proposal F1-F8; F1 + F2 + F6 + F7 form one gate ticket.
+- **Rulings outrank our R sections (77af579a).** `docs/rules_tirules` decides how a rule works; an R section that
+  disagrees is the bug and is fixed before any code. Corrected §67.6 was the first case.
+- **Decisions.** Keep every PAX card instead of cutting the strong ones; `docs/rules_tirules` over R sections;
+  R67 §67.8 point 7 - every app mechanism must serve the PAX card; PAX is not played before 1.0, and an uncoded card is
+  inert rather than half-official.
+- **Lesson.** T-0076 followed R67 §67.6 without asking the rulings; a card that changes a rule starts in
+  `docs/rules_tirules`.
+- Full check: non-engine pytest 6476 passed / 112 skipped, `ruff`, `mypy`, `tsc`, vitest green.
+- Next: the foundation fix F1 + F2 + F6 + F7 (one gate callable outside hooks, gated side registries, a catalogue-wide
+  guard test, truthful coverage status), then the card stages P2-P7.
+- Needs a server restart; friends need a newly built package.
