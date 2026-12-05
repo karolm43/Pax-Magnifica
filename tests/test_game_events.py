@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from src.audit import timing_catalog
+from src.core import variants
 from src.core.components import ComponentCategory
 from src.core.game_events import (
     EVENT_INFO,
@@ -181,18 +182,20 @@ def test_katalog_okien_jest_deterministyczny_i_pelny(registry: StaticDataRegistr
         "## 9. Przypadki szczególne",
     ):
         assert header in text
-    # Agendy Absol wchodzą tylko z modułem wariantu (core/variants) - katalog gry z modułem.
-    absol_text = timing_catalog.render_markdown(StaticDataRegistry(variant_ids=["absol_agendas"]))
-    assert "| `absol_conscription` |" in absol_text
+    # PAX 1.0: namesake Absol agendas are in-place errata on the official id.
+    pax_text = timing_catalog.render_markdown(StaticDataRegistry(content_set=variants.PAX))
+    assert "| `conscription` |" in pax_text
     assert "* pole okna bez dopasowania: **0**" in text
 
 
 def test_katalog_obejmuje_wszystkie_agendy() -> None:
-    registry = StaticDataRegistry(variant_ids=["absol_agendas"])
+    registry = StaticDataRegistry(content_set=variants.PAX)
     entries = [e for e in timing_catalog.collect(registry) if e.category == "agendas"]
-    assert len(entries) == len(registry.catalog.all(ComponentCategory.AGENDA))
+    agendas = registry.catalog.all(ComponentCategory.AGENDA)
+    assert len(entries) == len(agendas)
     assert all(e.kind == "agenda" for e in entries)
-    absol = [e for e in entries if e.source == "absol"]
-    assert len(absol) == 60
-    laws_with_phase = [e for e in absol if any(c.window for c in e.clauses)]
+    # 50 namesake agendas keep the official id (in-place errata); 10 are Absol-only cards.
+    assert "conscription" in agendas
+    assert sum(1 for e in entries if e.source == "absol") == 10
+    laws_with_phase = [e for e in entries if any(c.window for c in e.clauses)]
     assert laws_with_phase, "Agendy Absol mają klauzule czasowe w tekście"

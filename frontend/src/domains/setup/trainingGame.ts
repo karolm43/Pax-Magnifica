@@ -124,7 +124,14 @@ export async function startTrainingGame(options: StartTrainingOptions = {}): Pro
     draft: { slots, owners: ["host"], mapString, step: 0 },
   });
 
-  const request: NewGameRequest = toNewGameRequest(slots, mapString, new Map(), seats);
+  // The training game is always the official content set: the guide is written for it.
+  const request: NewGameRequest = toNewGameRequest(
+    slots,
+    mapString,
+    new Map(),
+    seats,
+    false,
+  );
   await createNewGame(request);
   await seatLobbyPlayers();
   // The human opens the strategy phase, so the live guide starts with their first pick.

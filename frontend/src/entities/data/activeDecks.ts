@@ -311,9 +311,9 @@ export const ACTIVE_DECK_IDS = {
 
 export type ActiveDeckKind = keyof typeof ACTIVE_DECK_IDS;
 
-// Moduły wariantów gry (assets/config/variants.json, silnik: core/variants.py).
-// Skład talii i teksty kart gry przychodzą z backendu (/variant-data); tu tylko opis
-// modułów do przełączników w Ustawieniach.
+// PAX 1.0 replaced the eight variant modules (core/variants.py content sets).
+// This list is empty; the PAX switch is T-0080. Card texts and deck composition
+// come from the backend (/variant-data).
 export type VariantModuleInfo = {
   id: string;
   name: string;
@@ -323,89 +323,8 @@ export type VariantModuleInfo = {
   default: boolean;
   /** Kategorie z erratami w miejscu (np. "genericcards" = ploty). */
   replaces: readonly string[];
-  /** Talie zastępowane W CAŁOŚCI (dwa takie moduły tej samej talii się wykluczają). */
+  /** Talie zastępowane W CAŁOŚCI. */
   wholeDecks: readonly ActiveDeckKind[];
 };
 
-export const VARIANT_MODULES: readonly VariantModuleInfo[] = [
-  {
-    id: "absol_agendas",
-    name: "Absol agenda deck",
-    description: "Replaces the agenda deck and the Political Secret promissory note with the Absol fan versions (60 agendas).",
-    source: "absol",
-    badge: "ABS",
-    default: false,
-    replaces: ["promissory_notes"],
-    wholeDecks: ["agenda"],
-  },
-  {
-    id: "absol_relics",
-    name: "Absol relics",
-    description: "Replaces the relic deck with the Absol fan relics (20 cards, rewritten texts).",
-    source: "absol",
-    badge: "ABS",
-    default: false,
-    replaces: [],
-    wholeDecks: ["relic"],
-  },
-  {
-    id: "absol_tech",
-    name: "Absol technologies and mechs",
-    description: "Absol rewrites of technologies and units (mechs, unit upgrades).",
-    source: "absol",
-    badge: "ABS",
-    default: false,
-    replaces: ["technologies", "units"],
-    wholeDecks: [],
-  },
-  {
-    id: "bsp_factions",
-    name: "Black Spectrum faction errata",
-    description: "Black Spectrum rewrites of technologies, units, leaders, breakthroughs and promissory notes.",
-    source: "black_spectrum",
-    badge: "BSP",
-    default: false,
-    replaces: ["breakthroughs", "leaders", "promissory_notes", "technologies", "units"],
-    wholeDecks: [],
-  },
-  {
-    id: "bsp_firmament_plots",
-    name: "Black Spectrum Firmament Plots",
-    description: "Replaces the Firmament / Obsidian plot cards with the Black Spectrum versions.",
-    source: "black_spectrum",
-    badge: "BSP",
-    default: false,
-    replaces: ["genericcards"],
-    wholeDecks: [],
-  },
-  {
-    id: "bsp_objectives",
-    name: "Black Spectrum objectives",
-    description: "Black Spectrum rewrites of public and secret objectives.",
-    source: "black_spectrum",
-    badge: "BSP",
-    default: false,
-    replaces: ["public_objectives", "secret_objectives"],
-    wholeDecks: [],
-  },
-  {
-    id: "bsp_cards",
-    name: "Black Spectrum decks",
-    description: "Black Spectrum action card, exploration and relic decks.",
-    source: "black_spectrum",
-    badge: "BSP",
-    default: false,
-    replaces: [],
-    wholeDecks: ["actionCard", "relic"],
-  },
-  {
-    id: "bsp_agendas",
-    name: "Black Spectrum agenda deck",
-    description: "Replaces the agenda deck with the Black Spectrum one (50 agendas).",
-    source: "black_spectrum",
-    badge: "BSP",
-    default: false,
-    replaces: [],
-    wholeDecks: ["agenda"],
-  },
-];
+export const VARIANT_MODULES: readonly VariantModuleInfo[] = [];

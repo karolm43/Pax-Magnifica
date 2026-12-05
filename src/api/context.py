@@ -94,11 +94,11 @@ class AppContext:
         # Lock tworzony tutaj, bo StateService nie jest async. Middleware ``_game_lock``
         # w app.py trzyma go na czas całego mutującego żądania HTTP (POST/PUT/PATCH/DELETE).
         self.game_lock: asyncio.Lock = asyncio.Lock()
-        # Rejestr danych bez modułów wariantów + rejestry dla zestawów modułów (budowane
-        # leniwie, raz na zestaw). ``registry`` zwraca rejestr BIEŻĄCEJ gry.
+        # Rejestr danych bez zestawu treści + rejestry per zestaw (budowane leniwie, raz na
+        # zestaw). ``registry`` zwraca rejestr BIEŻĄCEJ gry.
         self._base_registry = registry
-        self._variant_registries: dict[tuple[str, ...], StaticDataRegistry] = {
-            registry.variant_ids: registry
+        self._content_registries: dict[str, StaticDataRegistry] = {
+            registry.content_set: registry
         }
         self._grid = current_grid
         # Cache siatki zsynchronizowanej ze stanem: ``(seq, grid)``. Nowy wpis na każdy
@@ -112,29 +112,35 @@ class AppContext:
 
     @property
     def registry(self) -> StaticDataRegistry:
-        """Rejestr danych bieżącej gry: dane aktywnych źródeł + jej moduły wariantów.
+        """Rejestr danych bieżącej gry: dane aktywnych źródeł + jej zestaw treści.
 
-        Moduły (``GameState.decks.variants``) nakładają erraty i nowe komponenty
+        Zestaw (``GameState.decks.content_set``) nakłada erraty i nowe komponenty PAX
         (``core/variants.py``). Hooki (``rules_hooks``) czytają ten sam rejestr - wiążemy go
         przy zmianie.
         """
         state = self.service.current_state()
-        ids = variants.game_module_ids(state.decks.variants, state.decks.agenda_variant)
-        registry = self.registry_for(ids)
+        registry = self.registry_for(state.decks.content_set)
         if rules_hooks.bound_registry() is not registry:
             rules_hooks.bind_registry(registry)
         return registry
 
-    def registry_for(self, variant_ids: tuple[str, ...] | list[str]) -> StaticDataRegistry:
-        """Rejestr dla zestawu modułów (cache). Raises: ``VariantConfigError``."""
-        key = tuple(variant_ids)
-        found = self._variant_registries.get(key)
+    def registry_for(
+        self, content_set: str | tuple[str, ...] | list[str]
+    ) -> StaticDataRegistry:
+        """Rejestr dla zestawu treści (cache). Raises: ``VariantConfigError``.
+
+        A legacy module-id sequence (arena, T-0079) maps to PAX when non-empty.
+        """
+        if not isinstance(content_set, str):
+            content_set = variants.PAX if content_set else variants.OFFICIAL
+        key = variants.validate_content_set(content_set)
+        found = self._content_registries.get(key)
         if found is None:
             found = StaticDataRegistry(
                 enabled_sources=sorted(self._base_registry.enabled_sources),
-                variant_ids=key,
+                content_set=key,
             )
-            self._variant_registries[key] = found
+            self._content_registries[key] = found
         return found
 
     @property

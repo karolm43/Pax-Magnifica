@@ -6,8 +6,8 @@ w PoK, 3 nadliczbowe karty akcji, relikwia wycofana w TE). Silnik losuje z talii
 wybranej przez ``core.objectives.deck_card_ids`` (największa, kumulatywna talia danego
 typu), więc UI musi pokazywać DOKŁADNIE te same karty.
 
-Drugi blok pliku to opis modułów wariantów (``assets/config/variants.json``) - front buduje
-z nich przełączniki w Ustawieniach. Teksty i skład talii gry z modułami: ``/variant-data``.
+Drugi blok pliku to opis zestawów treści. Od PAX 1.0 lista modułów jest pusta: jest jeden
+przełącznik PAX (T-0080), a teksty i skład talii gry przychodzą z ``/variant-data``.
 
 Uruchomienie: ``uv run python scripts/gen_active_decks.py`` (po zmianie assetów/manifestu).
 Test ``tests/test_active_decks_sync.py`` pilnuje zgodności pliku z silnikiem.
@@ -15,14 +15,12 @@ Test ``tests/test_active_decks_sync.py`` pilnuje zgodności pliku z silnikiem.
 
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from src.core import variants  # noqa: E402
 from src.core.objectives import deck_card_ids  # noqa: E402
 from src.core.registry import StaticDataRegistry  # noqa: E402
 
@@ -40,11 +38,15 @@ DECK_KEYS: dict[str, str] = {
 
 
 def _render_modules() -> list[str]:
-    """Blok ``VARIANT_MODULES``: opis modułów manifestu (przełączniki w Ustawieniach)."""
-    lines = [
-        "// Moduły wariantów gry (assets/config/variants.json, silnik: core/variants.py).",
-        "// Skład talii i teksty kart gry przychodzą z backendu (/variant-data); tu tylko opis",
-        "// modułów do przełączników w Ustawieniach.",
+    """Blok ``VARIANT_MODULES``: empty since PAX replaced the eight fan modules.
+
+    The code type stays for the frontend until T-0080 replaces the old switch list with the
+    single PAX switch; no module data exists anymore (core/variants.py content sets).
+    """
+    return [
+        "// PAX 1.0 replaced the eight variant modules (core/variants.py content sets).",
+        "// This list is empty; the PAX switch is T-0080. Card texts and deck composition",
+        "// come from the backend (/variant-data).",
         "export type VariantModuleInfo = {",
         "  id: string;",
         "  name: string;",
@@ -54,28 +56,13 @@ def _render_modules() -> list[str]:
         "  default: boolean;",
         "  /** Kategorie z erratami w miejscu (np. \"genericcards\" = ploty). */",
         "  replaces: readonly string[];",
-        "  /** Talie zastępowane W CAŁOŚCI (dwa takie moduły tej samej talii się wykluczają). */",
+        "  /** Talie zastępowane W CAŁOŚCI. */",
         "  wholeDecks: readonly ActiveDeckKind[];",
         "};",
         "",
-        "export const VARIANT_MODULES: readonly VariantModuleInfo[] = [",
+        "export const VARIANT_MODULES: readonly VariantModuleInfo[] = [];",
+        "",
     ]
-    for module in variants.modules().values():
-        whole = [key for key, deck_type in DECK_KEYS.items() if deck_type in module.decks]
-        lines += [
-            "  {",
-            f"    id: {json.dumps(module.id)},",
-            f"    name: {json.dumps(module.name, ensure_ascii=False)},",
-            f"    description: {json.dumps(module.description, ensure_ascii=False)},",
-            f"    source: {json.dumps(module.source)},",
-            f"    badge: {json.dumps(module.badge)},",
-            f"    default: {json.dumps(module.default)},",
-            f"    replaces: {json.dumps(sorted(c.value for c in module.replaces))},",
-            f"    wholeDecks: {json.dumps(whole)},",
-            "  },",
-        ]
-    lines += ["];", ""]
-    return lines
 
 
 def render(registry: StaticDataRegistry) -> str:

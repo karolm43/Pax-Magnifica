@@ -12,8 +12,8 @@ Skład wpisów = karty, które SILNIK naprawdę używa (nie „wszystko z włąc
   (bez tych zastąpionych przełomami TE, np. ``iihq``).
 Pusty wpis karty, której silnik już nie używa, znika; wpis z tekstem zostaje (ostrzeżenie).
 
-Talia agend Absol: karty o tej samej nazwie co oficjalne dostają ALIAS (``LORE_ALIASES``) i
-czytają lore oficjalnej karty; tylko nowe karty Absol mają własne pola.
+Talia agend Absol: karty o tej samej nazwie co oficjalne są erratami W MIEJSCU (oficjalne id,
+tekst Absol) i czytają lore oficjalnej karty; tylko nowe karty Absol mają własne pola.
 
 Format wpisu (jedna linia, string JSON): ``"id": "tekst", // Nazwa karty``.
 Uruchomienie: ``uv run python scripts/gen_lore_template.py``.
@@ -21,6 +21,7 @@ Uruchomienie: ``uv run python scripts/gen_lore_template.py``.
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import sys
@@ -30,6 +31,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from src.core import variants  # noqa: E402
+from src.core.components import ComponentCategory  # noqa: E402
 from src.core.game_setup import common_promissory_note_ids  # noqa: E402
 from src.core.objectives import deck_card_ids  # noqa: E402
 from src.core.registry import StaticDataRegistry  # noqa: E402
@@ -253,14 +255,6 @@ PAX_ALIASES: dict[str, dict[str, str]] = {
     },
 }
 
-# Moduł talii agend Absol (assets/config/variants.json).
-ABSOL_AGENDAS = "absol_agendas"
-# Karty Absol przemianowane względem oficjalnych (ta sama karta, inna nazwa).
-ABSOL_RENAMED = {
-    "absol_leak": "classified",  # Classified Document Leak(s)
-    "absol_grant": "grant_reallocation",  # Research Grant (Re)allocation
-}
-
 HEADER = (
     "// Pola na lore (flavour) kart — WPISUJE UŻYTKOWNIK. Pusty string = brak"
     " (nic się nie wyświetla).",
@@ -374,28 +368,31 @@ def _used(registry: StaticDataRegistry) -> dict[str, set[str]]:
     }
 
 
-def _absol_agendas(official: set[str], labels: dict[str, str]) -> tuple[set[str], dict[str, str]]:
-    """Talia Absol: ``(nowe karty z własnym polem, alias absol_id -> id oficjalnej karty)``."""
-    registry = StaticDataRegistry(variant_ids=(ABSOL_AGENDAS,))
-    module = next(m for m in registry.variant_modules if m.id == ABSOL_AGENDAS)
-    by_name = {_norm(labels[a]): a for a in official if a in labels}
-    own: set[str] = set()
-    aliases: dict[str, str] = {}
-    for card in sorted(variants.variant_deck_ids(registry, module, "agenda")):
-        name = _norm(labels.get(card, card).removesuffix(" [Absol]"))
-        target = ABSOL_RENAMED.get(card) or by_name.get(name)
-        if target is None:  # nowa karta Absol; 4 kopie Emergency Session = 4 osobne pola
-            own.add(card)
-        else:
-            aliases[card] = target
-    return own, aliases
+def _absol_agendas() -> tuple[set[str], dict[str, str]]:
+    """Talia Absol: ``(nowe karty z własnym polem, aliasy)``.
+
+    Agendy Absol o oficjalnym odpowiedniku są erratami w miejscu (oficjalne id), więc nie
+    potrzebują aliasu; własne pola dostają tylko karty bez odpowiednika (m.in. 4 kopie
+    Emergency Session).
+    """
+    manifest = variants.pax_manifest()
+    if manifest is None:
+        return set(), {}
+    cards = manifest.cards.get(ComponentCategory.AGENDA, {})
+    replaced = manifest.replaces.get(ComponentCategory.AGENDA, {})
+    return {card for card in cards if card not in replaced}, {}
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Generate the card lore template.")
+    parser.add_argument(
+        "--check", action="store_true", help="build the template without writing the file"
+    )
+    args = parser.parse_args(argv)
     existing, comments = _existing()
     used = _used(StaticDataRegistry())
     labels = {kind: _labels(kind) for kind in KINDS}
-    absol_own, absol_aliases = _absol_agendas(used["agenda"], labels["agenda"])
+    absol_own, absol_aliases = _absol_agendas()
     used["agenda"] |= absol_own
     used["unit"] |= EXTRA_UNITS
     used["relic"] |= PAX_RELIC_OWN
@@ -454,6 +451,12 @@ def main() -> None:
         lines.append("  },")
     lines += ["};", ""]
 
+    if args.check:
+        print(
+            f"OK (bez zapisu; aliasy Absol: {len(absol_aliases)}, "
+            f"nowe Absol: {len(absol_own)})"
+        )
+        return
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("\n".join(lines), encoding="utf-8")
     print(f"zapisano {OUT.relative_to(ROOT)} (aliasy Absol: {len(absol_aliases)}, "

@@ -58,6 +58,7 @@ export default function Step_Faction({ factions, factionById, stage }: SetupStep
   const slots = useSetupStore((s) => s.slots);
   const setFaction = useSetupStore((s) => s.setFaction);
   const updateSlot = useSetupStore((s) => s.updateSlot);
+  const pax = useSetupStore((s) => s.pax);
 
   // Który gracz jest właśnie konfigurowany (indeks slotu).
   const [activeSlot, setActiveSlot] = useState(0);
@@ -396,6 +397,7 @@ export default function Step_Faction({ factions, factionById, stage }: SetupStep
             faction={previewFaction}
             onActiveFactionChange={setStageFaction}
             variantSwitch={variantSwitch}
+            pax={pax}
             // Wybór technologii startowych pokazujemy TYLKO, gdy oglądana frakcja jest
             // przypisana aktywnemu graczowi (wtedy zapis idzie do jego slotu). Scala to
             // dawny osobny krok „Technologie startowe" w ten panel. Frakcje z ODROCZONYM

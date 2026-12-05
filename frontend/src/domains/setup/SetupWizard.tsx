@@ -124,6 +124,8 @@ export default function SetupWizard({
 
   const slots = useSetupStore((s) => s.slots);
   const mapString = useSetupStore((s) => s.mapString);
+  const pax = useSetupStore((s) => s.pax);
+  const paxShardCopies = useSetupStore((s) => s.paxShardCopies);
   const currentStepIndex = useSetupStore((s) => s.currentStepIndex);
   const nextStep = useSetupStore((s) => s.nextStep);
   const prevStep = useSetupStore((s) => s.prevStep);
@@ -205,7 +207,14 @@ export default function SetupWizard({
     setError(null);
     setSubmitting(true);
     try {
-      const request = toNewGameRequest(slots, mapString, factionById, seatPositions);
+      const request = toNewGameRequest(
+        slots,
+        mapString,
+        factionById,
+        seatPositions,
+        pax,
+        paxShardCopies,
+      );
       await createNewGame(request);
       // Lobby: właściciele slotów (host, goście) siadają jako p{i+1}; goście same wchodzą do gry.
       if (networkLobby) await seatLobbyPlayers();

@@ -65,8 +65,8 @@ assets/*
 assets/config/*
 !assets/config/engine_config.json
 !assets/config/effects_status.json
-# Moduły wariantów gry (fanowskie talie, erraty, własne komponenty) - docs/WARIANTY.md.
-!assets/config/variants.json
+# Zestaw treści PAX 1.0 (lista kart; oficjalna gra bez nakładki) - docs/WARIANTY.md.
+!assets/config/pax.json
 !assets/data/
 !assets/systems/
 !assets/planets/

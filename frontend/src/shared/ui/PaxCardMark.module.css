@@ -1,0 +1,23 @@
+/* Plain PAX corner mark; T-0081 replaces it with the DLC icon and corner placement. */
+
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border: 1px solid rgb(var(--ds-sig-relic) / 0.7);
+  border-radius: 999px;
+  background: rgb(var(--ds-sig-relic) / 0.12);
+  font-family: var(--ds-font-display);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  color: rgb(var(--ds-sig-relic));
+}
+
+.note {
+  font-family: var(--ds-font-body, inherit);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  opacity: 0.85;
+}

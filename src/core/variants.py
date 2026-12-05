@@ -1,35 +1,29 @@
-"""Moduły wariantów gry: fanowskie zestawy, erraty komponentów, własne komponenty, parametry reguł.
+"""Game content sets: the official game and the PAX 1.0 fan expansion.
 
-Jedno miejsce prawdy to DANE: ``assets/config/variants.json`` (lista modułów). Kod nie zna
-żadnego konkretnego zestawu fanowskiego. Instrukcja krok po kroku: ``docs/WARIANTY.md``.
+A game picks exactly one content set — ``official`` or ``pax-1.0``. The official set is
+the plain catalog of the enabled sources, with no overlay at all. PAX 1.0 is described by
+``assets/config/pax.json``: the exact list of Absol/Black Spectrum component ids that enter
+the game (the ``**Wybór:**`` decisions in ``docs/plans/pax-karty.md``), the replacement target
+for entries whose data has no ``homebrewReplacesID``, its own agenda and relic decks, and the
+number of Shard of the Throne copies (1-3, chosen at game creation).
 
-Model (moduł ma ``source`` = pole ``source`` wpisów w plikach ``assets/data/<kategoria>/``;
-źródło NIE musi być w ``enabled_sources.json``):
+The overlay machinery from the former variant modules is reused:
 
-- ``replaces`` = [kategoria]: ERRATA W MIEJSCU. Wpis źródła z ``homebrewReplacesID`` nadpisuje
-  treść oficjalnego komponentu (tekst, liczby, wymagania…), a komponent ZACHOWUJE oficjalne id.
-  Dzięki temu cały silnik (listy frakcji, talie, wymagania technologii, statystyki jednostek)
-  od razu widzi nową wersję. Odwołania wewnątrz danych wariantu (``bsp_inf2``) są
-  przemapowane na id oficjalne (``inf2``). Rejestr zapisuje podmienione komponenty
-  (``registry.variant_replaced``), a ``rules_hooks`` wyłącza ich OFICJALNE hooki i włącza hooki
-  zarejestrowane z ``variant=<źródło>`` (brak = ręczna ewidencja, jak każda nieoprogramowana
-  karta). Kategorie: wartości ``ComponentCategory`` (``technologies``, ``units``, ``leaders``,
-  ``factions``, ``abilities``, ``breakthroughs``, ``relics``, ``action_cards``, ``agendas``,
-  ``explores``, ``promissory_notes``, ``public_objectives``, ``secret_objectives``,
-  ``genericcards`` (np. ploty Firmament), ``strategy_cards``…) albo ``"all"``.
-- ``adds`` = [kategoria]: NOWE komponenty źródła (bez ``homebrewReplacesID``) pod własnymi id.
-- ``decks`` = {typ talii: alias}: CAŁA talia danego typu w grze to talia wariantu.
-- ``rules`` = {klucz: wartość}: parametry reguł/setupu nadpisywane w grze (``rule_value``),
-  np. ``fracture.roll_success``.
+- a replacement entry (``homebrewReplacesID`` or a target from ``pax.json``) overwrites the
+  official component in place — same official id, new text/numbers; internal references are
+  remapped from the fan id to the official one (``bsp_inf2`` -> ``inf2``). The registry
+  records the source in ``registry.variant_replaced`` and ``rules_hooks`` disables the
+  official hook (until T-0077 adds effect inheritance).
+- an entry without a replacement target is a new component under its own id.
 
-Rejestr danych jest budowany PER ZESTAW MODUŁÓW (``StaticDataRegistry(variant_ids=...)``);
-``AppContext.registry`` zwraca rejestr bieżącej gry (``GameState.decks.variants``).
+The registry is built PER CONTENT SET (``StaticDataRegistry(content_set=...)``);
+``AppContext.registry`` returns the registry of the current game (``GameState.decks.content_set``).
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
@@ -54,6 +48,20 @@ _STALE_FIELDS = frozenset({"imageURL", "image", "imageUrl"})
 ALL = "all"
 EXPLORE = "explore"
 
+# Supported content sets (user decision 2026-12-05: one switch, no per-module toggles).
+# The PAX id is derived from ``pax.json.version`` (``pax-<version>``); the constant is the
+# current manifest's id and is kept for call sites and tests.
+OFFICIAL = "official"
+PAX = "pax-1.0"
+CONTENT_SETS: tuple[str, ...] = (OFFICIAL, PAX)
+
+
+def content_set_id(version: str) -> str:
+    """Content-set identifier derived from the manifest version (``pax-1.0``)."""
+    if not version:
+        raise VariantConfigError("pax.json: 'version' must be a non-empty string.")
+    return f"pax-{version}"
+
 # Typ talii (``DeckDef.deck_type`` / klucze ``decks``) -> kategoria kart w katalogu.
 DECK_TYPE_CATEGORY: Mapping[str, ComponentCategory] = {
     "agenda": ComponentCategory.AGENDA,
@@ -64,131 +72,163 @@ DECK_TYPE_CATEGORY: Mapping[str, ComponentCategory] = {
     "public_stage_1_objective": ComponentCategory.PUBLIC_OBJECTIVE,
     "public_stage_2_objective": ComponentCategory.PUBLIC_OBJECTIVE,
 }
-# Kategorie, które moduł może podmieniać/dodawać (bez ``decks`` - talie to osobny klucz).
+# Kategorie, które zestaw treści może podmieniać/dodawać (bez ``decks``).
 VARIANT_CATEGORIES: frozenset[ComponentCategory] = frozenset(ComponentCategory) - {
     ComponentCategory.DECK
 }
 
 
 class VariantConfigError(ValueError):
-    """Błędny manifest wariantów albo wybór modułów (nieznany / kolidujący)."""
+    """Błędny manifest zestawu treści albo wybór zestawu (nieznany / niespójny)."""
+
+
+# --- PAX 1.0 manifest -------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
-class VariantModule:
-    """Jeden moduł wariantu z ``variants.json``."""
+class ShardCopies:
+    """Allowed number of Shard of the Throne copies (user decision 2026-12-05)."""
 
-    id: str
-    name: str
-    source: str
-    description: str = ""
-    badge: str | None = None
-    decks: Mapping[str, str] = field(default_factory=dict)
-    replaces: frozenset[ComponentCategory] = frozenset()
-    adds: frozenset[ComponentCategory] = frozenset()
-    rules: Mapping[str, Any] = field(default_factory=dict)
-    default: bool = False
-
-    def deck_types(self) -> frozenset[str]:
-        """Typy talii zastępowanych w całości."""
-        return frozenset(self.decks)
+    default: int
+    min: int
+    max: int
 
 
-def _categories(module_id: str, key: str, raw: object) -> frozenset[ComponentCategory]:
-    """``replaces``/``adds``: lista kategorii (wartości ``ComponentCategory``) albo ``"all"``."""
+@dataclass(frozen=True)
+class PaxManifest:
+    """The PAX 1.0 card list parsed from ``assets/config/pax.json``."""
+
+    version: str
+    shard_copies: ShardCopies
+    # Kategoria -> {id wpisu: źródło}. Wpis może być erratą (``homebrewReplacesID``) albo nowym
+    # komponentem pod własnym id.
+    cards: Mapping[ComponentCategory, Mapping[str, str]]
+    # Kategoria -> {id wpisu: id oficjalne} tylko dla wpisów BEZ ``homebrewReplacesID``.
+    replaces: Mapping[ComponentCategory, Mapping[str, str]]
+    # Typ talii -> pełny skład talii. Talie nieobecne tutaj = oficjalny skład (erraty w miejscu).
+    decks: Mapping[str, tuple[str, ...]]
+    # Relic id repeated for extra Shard copies (``shard`` in PAX 1.0) and UI badges per source.
+    repeat_relic: str | None = None
+    badges: Mapping[str, str] = field(default_factory=dict)
+
+    def sources(self) -> frozenset[str]:
+        """Wszystkie źródła użyte przez karty PAX (absol, black_spectrum)."""
+        return frozenset(src for by_id in self.cards.values() for src in by_id.values())
+
+    @property
+    def content_set(self) -> str:
+        """Content-set id derived from the version (``pax-1.0``)."""
+        return content_set_id(self.version)
+
+
+def _pax_categories(raw: object, key: str) -> dict[ComponentCategory, dict[str, str]]:
     if raw is None:
-        return frozenset()
-    if raw == ALL:
-        return VARIANT_CATEGORIES
-    if not isinstance(raw, list) or not all(isinstance(v, str) for v in raw):
-        raise VariantConfigError(f"Variant {module_id!r}: {key!r} must be a list or 'all'.")
-    found: set[ComponentCategory] = set()
-    for value in raw:
-        if value == ALL:
-            return VARIANT_CATEGORIES
+        return {}
+    if not isinstance(raw, dict):
+        raise VariantConfigError(f"pax.json: {key!r} must be an object.")
+    result: dict[ComponentCategory, dict[str, str]] = {}
+    for category_name, entries in raw.items():
         try:
-            category = ComponentCategory(value)
+            category = ComponentCategory(category_name)
         except ValueError:
             raise VariantConfigError(
-                f"Variant {module_id!r}: unknown category {value!r} in {key!r}."
+                f"pax.json: unknown category {category_name!r} in {key!r}."
             ) from None
         if category is ComponentCategory.DECK:
-            raise VariantConfigError(f"Variant {module_id!r}: use 'decks' for whole decks.")
-        found.add(category)
-    return frozenset(found)
-
-
-def _parse_module(raw: object, index: int) -> VariantModule:
-    if not isinstance(raw, dict):
-        raise VariantConfigError(f"Variant module #{index} must be an object.")
-    module_id, name, source = raw.get("id"), raw.get("name"), raw.get("source")
-    if not (
-        isinstance(module_id, str) and module_id
-        and isinstance(name, str) and name
-        and isinstance(source, str) and source
-    ):
-        raise VariantConfigError(f"Variant module #{index} needs non-empty id, name and source.")
-    decks = raw.get("decks") or {}
-    if not isinstance(decks, dict) or not all(
-        isinstance(k, str) and isinstance(v, str) for k, v in decks.items()
-    ):
-        raise VariantConfigError(f"Variant {module_id!r}: 'decks' must map deck type -> alias.")
-    unknown = sorted(set(decks) - set(DECK_TYPE_CATEGORY))
-    if unknown:
-        raise VariantConfigError(f"Variant {module_id!r}: unknown deck types {unknown}.")
-    rules = raw.get("rules") or {}
-    if not isinstance(rules, dict):
-        raise VariantConfigError(f"Variant {module_id!r}: 'rules' must be an object.")
-    badge = raw.get("badge")
-    return VariantModule(
-        id=module_id,
-        name=name,
-        source=source,
-        description=str(raw.get("description") or ""),
-        badge=badge if isinstance(badge, str) and badge else None,
-        decks=dict(decks),
-        replaces=_categories(module_id, "replaces", raw.get("replaces")),
-        adds=_categories(module_id, "adds", raw.get("adds")),
-        rules=dict(rules),
-        default=raw.get("default") is True,
-    )
-
-
-def parse_modules(raw: object) -> dict[str, VariantModule]:
-    """Parsuje treść manifestu (``{"modules": [...]}``); kolejność modułów zachowana."""
-    entries = raw.get("modules", []) if isinstance(raw, dict) else raw
-    if not isinstance(entries, list):
-        raise VariantConfigError("variants.json: 'modules' must be a list.")
-    result: dict[str, VariantModule] = {}
-    for index, entry in enumerate(entries):
-        module = _parse_module(entry, index)
-        if module.id in result:
-            raise VariantConfigError(f"Duplicate variant module id {module.id!r}.")
-        result[module.id] = module
+            raise VariantConfigError("pax.json: use 'decks' for whole decks.")
+        if not isinstance(entries, dict) or not all(
+            isinstance(k, str) and isinstance(v, str) and k and v
+            for k, v in entries.items()
+        ):
+            raise VariantConfigError(
+                f"pax.json: {key}.{category_name} must map component id -> source."
+            )
+        result[category] = dict(entries)
     return result
 
 
-@cache
-def load_modules(path: Path = config.VARIANTS_PATH) -> Mapping[str, VariantModule]:
-    """Moduły z manifestu (brak pliku = brak wariantów). Wynik buforowany."""
-    if not path.is_file():
+def _pax_decks(raw: object) -> dict[str, tuple[str, ...]]:
+    if raw is None:
         return {}
-    return parse_modules(json.loads(path.read_text(encoding="utf-8")))
+    if not isinstance(raw, dict):
+        raise VariantConfigError("pax.json: 'decks' must be an object.")
+    result: dict[str, tuple[str, ...]] = {}
+    for deck_type, ids in raw.items():
+        if deck_type not in DECK_TYPE_CATEGORY:
+            raise VariantConfigError(f"pax.json: unknown deck type {deck_type!r}.")
+        if not isinstance(ids, list) or not all(isinstance(i, str) and i for i in ids):
+            raise VariantConfigError(
+                f"pax.json: deck {deck_type!r} must be a list of ids."
+            )
+        result[deck_type] = tuple(ids)
+    return result
 
 
-def modules() -> Mapping[str, VariantModule]:
-    """Moduły domyślnego manifestu ``assets/config/variants.json``."""
-    return load_modules(config.VARIANTS_PATH)
+def parse_pax(raw: object) -> PaxManifest:
+    """Parses a PAX manifest (pure; used by the loader and the tests)."""
+    if not isinstance(raw, dict):
+        raise VariantConfigError("pax.json must contain an object.")
+    version = raw.get("version")
+    if not isinstance(version, str) or not version:
+        raise VariantConfigError("pax.json: 'version' must be a non-empty string.")
+    content_set_id(version)  # validates the version shape early and derives the id
+    shard = raw.get("shard_copies")
+    if not isinstance(shard, dict):
+        raise VariantConfigError("pax.json: 'shard_copies' must be an object.")
+    default, minimum, maximum = (shard.get(key) for key in ("default", "min", "max"))
+    if not (
+        isinstance(default, int) and not isinstance(default, bool)
+        and isinstance(minimum, int) and not isinstance(minimum, bool)
+        and isinstance(maximum, int) and not isinstance(maximum, bool)
+    ):
+        raise VariantConfigError("pax.json: shard_copies default/min/max must be integers.")
+    copies = ShardCopies(default=default, min=minimum, max=maximum)
+    if not (0 < copies.min <= copies.max and copies.min <= copies.default <= copies.max):
+        raise VariantConfigError(
+            "pax.json: shard_copies must satisfy 0 < min <= default <= max."
+        )
+    repeat = raw.get("repeat_relic")
+    if repeat is not None and (not isinstance(repeat, str) or not repeat):
+        raise VariantConfigError("pax.json: 'repeat_relic' must be a non-empty id.")
+    badges = raw.get("badges") or {}
+    if not isinstance(badges, dict) or not all(
+        isinstance(k, str) and k and isinstance(v, str) and v for k, v in badges.items()
+    ):
+        raise VariantConfigError("pax.json: 'badges' must map source -> non-empty badge.")
+    return PaxManifest(
+        version=version,
+        shard_copies=copies,
+        cards=_pax_categories(raw.get("cards"), "cards"),
+        replaces=_pax_categories(raw.get("replaces"), "replaces"),
+        decks=_pax_decks(raw.get("decks")),
+        repeat_relic=repeat,
+        badges=dict(badges),
+    )
 
 
-def variant_sources(mods: Iterable[VariantModule] | None = None) -> frozenset[str]:
-    """Źródła modułów - ich talie nie biorą udziału w wyborze talii oficjalnej."""
-    return frozenset(m.source for m in (modules().values() if mods is None else mods))
+@cache
+def load_pax(path: Path = config.PAX_PATH) -> PaxManifest | None:
+    """PAX manifest from ``pax.json`` (``None`` when the file is absent). Cached."""
+    if not path.is_file():
+        return None
+    return parse_pax(json.loads(path.read_text(encoding="utf-8")))
 
 
-def default_module_ids() -> list[str]:
-    """Moduły włączone domyślnie (``"default": true``)."""
-    return [m.id for m in modules().values() if m.default]
+def pax_manifest() -> PaxManifest | None:
+    """PAX manifest of the default configuration file."""
+    return load_pax(config.PAX_PATH)
+
+
+def content_set_sources() -> frozenset[str]:
+    """Sources used by the PAX manifest (excluded from the official deck composition)."""
+    manifest = pax_manifest()
+    return manifest.sources() if manifest is not None else frozenset()
+
+
+def variant_sources(mods: Iterable[object] | None = None) -> frozenset[str]:
+    """Fan sources of the PAX set (kept for the deck/note filters; ``mods`` is ignored)."""
+    del mods
+    return content_set_sources()
 
 
 # --- Plan ładowania i nakładanie wpisów (loader i rejestr) -----------------------------------
@@ -198,26 +238,34 @@ E = TypeVar("E")
 
 @dataclass(frozen=True)
 class VariantLoadPlan:
-    """Co rejestr bierze ze źródeł modułów gry (spoza ``enabled_sources.json``).
+    """Co rejestr bierze ze źródeł zestawu treści (spoza ``enabled_sources.json``).
 
-    ``full``: kategoria -> źródła ładowane w całości (karty talii zastępowanych w całości);
-    ``adds``: kategoria -> źródła, których NOWE komponenty (bez ``homebrewReplacesID``)
-    wchodzą pod własnymi id; ``replacements``: kategoria -> źródła, których wpisy z
-    ``homebrewReplacesID`` nadpisują komponenty oficjalne; ``decks``: źródło -> typy talii.
+    ``full``/``adds``/``replacements``: kategoria -> źródła brane w całości / tylko nowe wpisy /
+    wpisy zastępujące oficjalne. ``selected``: kategoria -> dokładny zbiór id wpisów, które
+    wchodzą (pusty = brak filtra, zachowanie czystych testów). ``replaces``: id wpisu -> id
+    oficjalne, dla danych bez ``homebrewReplacesID``. ``decks``: źródło -> typy talii;
+    ``deck_cards``: typ talii -> pełny skład (PAX).
     """
 
     full: Mapping[ComponentCategory, frozenset[str]] = field(default_factory=dict)
     adds: Mapping[ComponentCategory, frozenset[str]] = field(default_factory=dict)
     replacements: Mapping[ComponentCategory, frozenset[str]] = field(default_factory=dict)
     decks: Mapping[str, frozenset[str]] = field(default_factory=dict)
-    # Odwołania w danych wariantu: id wpisu wariantu -> id oficjalne (``bsp_inf2`` -> ``inf2``).
+    deck_cards: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    selected: Mapping[ComponentCategory, frozenset[str]] = field(default_factory=dict)
+    replaces: Mapping[ComponentCategory, Mapping[str, str]] = field(default_factory=dict)
+    # PAX manifest values needed by deck building/UI (from pax.json, never hardcoded in core).
+    shard_copies: ShardCopies | None = None
+    repeat_relic: str | None = None
+    badges: Mapping[str, str] = field(default_factory=dict)
+    # Odwołania w danych wariantu: id wpisu -> id oficjalne (``bsp_inf2`` -> ``inf2``).
     id_map: Mapping[str, str] = field(default_factory=dict)
-    # Kolejność źródeł wg wyboru modułów: gdy dwa moduły poprawiają ten sam komponent,
-    # wygrywa moduł wybrany WCZEŚNIEJ.
+    # Kolejność źródeł wg wyboru: gdy dwa wpisy poprawiają ten sam komponent, wygrywa
+    # źródło wybrane WCZEŚNIEJ.
     source_order: tuple[str, ...] = ()
 
     def sources_for(self, category: ComponentCategory) -> frozenset[str]:
-        """Źródła modułów, które mają wpisy w danej kategorii."""
+        """Źródła zestawu, które mają wpisy w danej kategorii."""
         if category is ComponentCategory.DECK:
             return frozenset(self.decks)
         return (
@@ -232,26 +280,46 @@ class VariantLoadPlan:
             return frozenset(self.decks)
         return self.full.get(category, frozenset()) | self.adds.get(category, frozenset())
 
+    def _selected(self, category: ComponentCategory, entry_id: str | None) -> bool:
+        """Czy wpis jest na liście PAX (brak listy = brak filtra)."""
+        chosen = self.selected.get(category)
+        return chosen is None or (entry_id is not None and entry_id in chosen)
+
+    def target(
+        self, category: ComponentCategory, entry: Mapping[str, object]
+    ) -> str | None:
+        """Id oficjalnego komponentu zastępowanego przez wpis (albo ``None``)."""
+        own = _entry_id(entry)
+        override = self.replaces.get(category, {}).get(own) if own is not None else None
+        if override is not None:
+            return override
+        target = entry.get(REPLACES_FIELD)
+        return target if isinstance(target, str) else None
+
     def is_replacement(self, category: ComponentCategory, entry: Mapping[str, object]) -> bool:
         """Czy wpis to errata komponentu oficjalnego (nadpisanie w miejscu)."""
         source = entry.get("source")
         return (
             isinstance(source, str)
             and source in self.replacements.get(category, frozenset())
-            and isinstance(entry.get(REPLACES_FIELD), str)
+            and self.target(category, entry) is not None
+            and self._selected(category, _entry_id(entry))
         )
 
     def admits(self, category: ComponentCategory, entry: Mapping[str, object]) -> bool:
-        """Czy wpis źródła modułu wchodzi do rejestru pod WŁASNYM id."""
+        """Czy wpis źródła zestawu wchodzi do rejestru pod WŁASNYM id."""
         source = entry.get("source")
         if not isinstance(source, str):
             return False
         if category is ComponentCategory.DECK:
             return entry.get("type") in self.decks.get(source, frozenset())
+        if not self._selected(category, _entry_id(entry)):
+            return False
         if source in self.full.get(category, frozenset()):
             return True
-        return source in self.adds.get(category, frozenset()) and not isinstance(
-            entry.get(REPLACES_FIELD), str
+        return (
+            source in self.adds.get(category, frozenset())
+            and self.target(category, entry) is None
         )
 
     def overlay(
@@ -262,13 +330,13 @@ class VariantLoadPlan:
         replaced: dict[str, str] | None = None,
         emitted: dict[str, Mapping[str, object]] | None = None,
     ) -> Iterator[tuple[E, Mapping[str, object]]]:
-        """Nakłada moduły na wpisy kategorii (czysto, bez plików).
+        """Nakłada zestaw na wpisy kategorii (czysto, bez plików).
 
-        Wpisy źródeł modułów spoza ``enabled``: erraty nadpisują wpis oficjalny o id/alias =
-        ``homebrewReplacesID`` (wpis zachowuje oficjalne id i źródło), wpisy ``admits``
-        przechodzą bez zmian, reszta odpada. ``replaced`` (opcjonalnie) dostaje
-        ``"<kategoria>:<id oficjalne>" -> źródło`` każdej nałożonej erraty, a ``emitted``
-        - surowe wpisy, które moduły zmieniły lub dodały (``"<kategoria>:<id>" -> wpis``, dla UI).
+        Wpisy źródeł zestawu spoza ``enabled``: erraty nadpisują wpis oficjalny o id/alias =
+        cel (wpis zachowuje oficjalne id i źródło), wpisy ``admits`` przechodzą bez zmian,
+        reszta odpada. ``replaced`` (opcjonalnie) dostaje ``"<kategoria>:<id oficjalne>" ->
+        źródło`` każdej nałożonej erraty, a ``emitted`` - surowe wpisy, które zestaw zmienił
+        lub dodał (``"<kategoria>:<id>" -> wpis``, dla UI).
         """
         sources = self.sources_for(category)
         items = list(entries)
@@ -281,9 +349,9 @@ class VariantLoadPlan:
             source = entry.get("source")
             if not isinstance(source, str) or source not in sources or source in enabled:
                 kept.append((origin, entry))
-            elif self.is_replacement(category, entry):
-                target = entry.get(REPLACES_FIELD)
-                assert isinstance(target, str)
+                continue
+            target = self.target(category, entry)
+            if target is not None and self._selected(category, _entry_id(entry)):
                 known = errata.get(target)
                 if known is None or self._rank(entry) < self._rank(known):
                     errata[target] = entry
@@ -329,7 +397,7 @@ class VariantLoadPlan:
         return merged
 
     def _remapped(self, entry: Mapping[str, object]) -> Mapping[str, object]:
-        """Nowy komponent wariantu: jego odwołania do podmienionych wpisów -> id oficjalne."""
+        """Nowy komponent zestawu: jego odwołania do podmienionych wpisów -> id oficjalne."""
         if not self.id_map:
             return entry
         return {
@@ -347,7 +415,7 @@ def _entry_id(entry: Mapping[str, object]) -> str | None:
 
 
 def _remap(value: Any, id_map: Mapping[str, str]) -> Any:
-    """Zamienia napisy równe id wariantu na id oficjalne (rekurencyjnie w listach/słownikach)."""
+    """Zamienia napisy równe id wpisu zestawu na id oficjalne (rekurencyjnie)."""
     if isinstance(value, str):
         return id_map.get(value, value)
     if isinstance(value, list):
@@ -357,149 +425,147 @@ def _remap(value: Any, id_map: Mapping[str, str]) -> Any:
     return value
 
 
-def _scan_id_map(sources: Collection[str], data_dir: Path) -> dict[str, str]:
-    """Id wpisów-errat źródeł ``sources`` -> id oficjalne (ze wszystkich plików danych)."""
-    if not sources:
-        return {}
-    id_map: dict[str, str] = {}
+def _scan_id_map(
+    selected: Mapping[ComponentCategory, frozenset[str]],
+    overrides: Mapping[ComponentCategory, Mapping[str, str]],
+    data_dir: Path,
+) -> dict[str, str]:
+    """Id wpisów-errat zestawu -> id oficjalne (z danych i z jawnych mapowań ``pax.json``)."""
+    wanted = {entry_id for ids in selected.values() for entry_id in ids}
+    id_map: dict[str, str] = {
+        own: target for by_id in overrides.values() for own, target in by_id.items()
+    }
+    if not wanted:
+        return id_map
     for path in sorted(data_dir.rglob("*.json")):
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         for entry in raw if isinstance(raw, list) else [raw]:
-            if not isinstance(entry, dict) or entry.get("source") not in sources:
+            if not isinstance(entry, dict):
                 continue
             target, own = entry.get(REPLACES_FIELD), _entry_id(entry)
-            if isinstance(target, str) and own is not None and own != target:
+            if isinstance(target, str) and own is not None and own in wanted and own != target:
                 id_map.setdefault(own, target)
     return id_map
 
 
-def load_plan(
-    mods: Iterable[VariantModule], data_dir: Path = config.DATA_DIR
+def empty_plan() -> VariantLoadPlan:
+    """The official content set: no overlay at all."""
+    return VariantLoadPlan()
+
+
+def pax_plan(
+    manifest: PaxManifest, data_dir: Path = config.DATA_DIR
 ) -> VariantLoadPlan:
-    """Plan ładowania dla zestawu modułów gry."""
-    full: dict[ComponentCategory, set[str]] = {}
-    adds: dict[ComponentCategory, set[str]] = {}
-    replacements: dict[ComponentCategory, set[str]] = {}
-    decks: dict[str, set[str]] = {}
-    mods = list(mods)
-    for module in mods:
-        for deck_type in module.decks:
-            full.setdefault(DECK_TYPE_CATEGORY[deck_type], set()).add(module.source)
-            decks.setdefault(module.source, set()).add(deck_type)
-        for category in module.adds:
-            adds.setdefault(category, set()).add(module.source)
-        for category in module.replaces:
-            replacements.setdefault(category, set()).add(module.source)
-    replacing = {s for found in replacements.values() for s in found}
+    """Load plan of the PAX 1.0 manifest (one content set, no module pairs)."""
+    sources_by_category = {
+        category: frozenset(by_id.values()) for category, by_id in manifest.cards.items()
+    }
+    # Reuse ``adds``/``replacements`` as "which sources may appear here"; the exact id list in
+    # ``selected`` decides what actually enters the registry.
+    if "relic" in manifest.decks and manifest.repeat_relic is None:
+        raise VariantConfigError(
+            "pax.json: a relic deck needs 'repeat_relic' for the extra Shard copies."
+        )
     return VariantLoadPlan(
-        full={k: frozenset(v) for k, v in full.items()},
-        adds={k: frozenset(v) for k, v in adds.items()},
-        replacements={k: frozenset(v) for k, v in replacements.items()},
-        decks={k: frozenset(v) for k, v in decks.items()},
-        id_map=_scan_id_map(replacing, data_dir),
-        source_order=tuple(dict.fromkeys(m.source for m in mods)),
+        adds=sources_by_category,
+        replacements=sources_by_category,
+        deck_cards=manifest.decks,
+        selected={
+            category: frozenset(by_id) for category, by_id in manifest.cards.items()
+        },
+        replaces=manifest.replaces,
+        shard_copies=manifest.shard_copies,
+        repeat_relic=manifest.repeat_relic,
+        badges=manifest.badges,
+        id_map=_scan_id_map(
+            {category: frozenset(by_id) for category, by_id in manifest.cards.items()},
+            manifest.replaces,
+            data_dir,
+        ),
+        source_order=tuple(sorted(manifest.sources())),
     )
 
 
-# --- Wybór modułów w grze ---------------------------------------------------------------------
+# --- Wybór zestawu w grze ---------------------------------------------------------------------
 
 
-def validate_selection(module_ids: Iterable[str]) -> list[str]:
-    """Sprawdza wybór modułów gry: znane id, bez dwóch całych talii tego samego typu.
+def pax_content_set_id() -> str | None:
+    """The manifest's content-set id (``pax-<version>``) or ``None`` without a manifest."""
+    manifest = pax_manifest()
+    return manifest.content_set if manifest is not None else None
 
-    Zwraca listę bez duplikatów (kolejność zachowana). Raises: ``VariantConfigError``.
+
+def validate_content_set(content_set: str) -> str:
+    """Known content set: ``official`` or the manifest's ``pax-<version>``.
+
+    Raises: ``VariantConfigError`` naming the expected PAX id.
     """
-    known = modules()
-    chosen: list[str] = []
-    for module_id in module_ids:
-        if module_id not in known:
-            raise VariantConfigError(f"Unknown game variant: {module_id!r}.")
-        if module_id not in chosen:
-            chosen.append(module_id)
-    owners: dict[str, str] = {}
-    for module_id in chosen:
-        for deck_type in known[module_id].decks:
-            if deck_type in owners:
-                raise VariantConfigError(
-                    f"Variants {owners[deck_type]!r} and {module_id!r} both replace the "
-                    f"{deck_type} deck."
-                )
-            owners[deck_type] = module_id
-    return chosen
+    if content_set == OFFICIAL:
+        return content_set
+    expected = pax_content_set_id()
+    if expected is None:
+        raise VariantConfigError(
+            f"Unknown content set {content_set!r}: assets/config/pax.json is missing."
+        )
+    if content_set != expected:
+        raise VariantConfigError(
+            f"Unknown content set {content_set!r}; this build supports {OFFICIAL!r} "
+            f"and {expected!r}."
+        )
+    return content_set
 
 
-def module_for_agenda_variant(agenda_variant: str) -> VariantModule | None:
-    """Moduł odpowiadający staremu polu ``agenda_variant`` (np. "absol"); "standard" -> None.
+def validate_shard_copies(copies: int | None) -> int:
+    """Shard copy count from the manifest range (``None`` = the manifest default).
 
-    Raises: ``VariantConfigError`` dla nieznanego wariantu.
+    Raises: ``VariantConfigError`` outside ``min..max`` — the single source is ``pax.json``.
     """
-    if agenda_variant == AGENDA_STANDARD:
-        return None
-    for module in modules().values():
-        if module.source == agenda_variant and "agenda" in module.decks:
-            return module
-    raise VariantConfigError(f"Unknown agenda deck variant: {agenda_variant!r}.")
-
-
-def game_module_ids(
-    variant_ids: Iterable[str], agenda_variant: str = AGENDA_STANDARD
-) -> tuple[str, ...]:
-    """Id modułów gry: ``decks.variants`` + zgodność wstecz z ``decks.agenda_variant``.
-
-    Nieznane id (moduł usunięty z manifestu po zapisaniu gry) są pomijane.
-    """
-    known = modules()
-    result = [i for i in dict.fromkeys(variant_ids) if i in known]
-    try:
-        legacy = module_for_agenda_variant(agenda_variant)
-    except VariantConfigError:
-        legacy = None
-    if legacy is not None and legacy.id not in result:
-        result.append(legacy.id)
-    return tuple(result)
-
-
-def game_modules(
-    variant_ids: Iterable[str], agenda_variant: str = AGENDA_STANDARD
-) -> list[VariantModule]:
-    """Moduły gry (patrz ``game_module_ids``)."""
-    known = modules()
-    return [known[i] for i in game_module_ids(variant_ids, agenda_variant)]
+    manifest = pax_manifest()
+    if manifest is None:
+        raise VariantConfigError("PAX shard copies need assets/config/pax.json.")
+    allowed = manifest.shard_copies
+    value = allowed.default if copies is None else copies
+    if not allowed.min <= value <= allowed.max:
+        raise VariantConfigError(
+            f"PAX Shard of the Throne copies must be {allowed.min}-{allowed.max}, "
+            f"not {value}."
+        )
+    return value
 
 
 def resolve_new_game(
-    variant_ids: Iterable[str] | None, agenda_deck: str = AGENDA_STANDARD
+    variant_ids: Iterable[str] | None = None, agenda_deck: str = AGENDA_STANDARD
 ) -> tuple[list[str], str]:
-    """Wybór modułów nowej gry -> (``decks.variants``, ``decks.agenda_variant``).
+    """Deprecated legacy module selection (arena compatibility, T-0079 removes it).
 
-    ``variant_ids=None`` = moduły domyślne z manifestu. ``agenda_deck`` (stare pole API,
-    np. "absol") dokłada moduł talii agend tego źródła. Raises: ``VariantConfigError``.
+    The old fan modules are gone; any non-empty legacy selection maps to the single PAX set,
+    and the returned tuple is the historical ``(module ids, agenda variant)`` shape.
     """
-    ids = list(default_module_ids() if variant_ids is None else variant_ids)
-    legacy = module_for_agenda_variant(agenda_deck)
-    if legacy is not None:
-        ids.append(legacy.id)
-    chosen = validate_selection(ids)
-    known = modules()
-    agenda_owner = next((known[i] for i in chosen if "agenda" in known[i].decks), None)
-    return chosen, agenda_owner.source if agenda_owner is not None else AGENDA_STANDARD
+    del agenda_deck
+    legacy = list(variant_ids or [])
+    return ([pax_content_set_id() or PAX] if legacy else []), AGENDA_STANDARD
 
 
 def check_decks(registry: StaticDataRegistry) -> None:
-    """Sprawdza, że talie modułów rejestru istnieją w katalogu. Raises: ``VariantConfigError``."""
-    for module in registry.variant_modules:
-        for deck_type in module.decks:
-            variant_deck_ids(registry, module, deck_type)
+    """Checks that every PAX deck id exists in the registry catalog.
+
+    Raises: ``VariantConfigError`` (a PAX game cannot start with a missing card).
+    """
+    for deck_type, ids in registry.variant_plan.deck_cards.items():
+        category = DECK_TYPE_CATEGORY[deck_type]
+        missing = [card for card in ids if registry.catalog.get(category, card) is None]
+        if missing:
+            raise VariantConfigError(
+                f"PAX deck {deck_type!r} references missing components: "
+                f"{', '.join(missing[:10])}."
+            )
 
 
 def rule_value[T](registry: StaticDataRegistry, key: str, default: T) -> T:
-    """Parametr reguły/setupu: wartość z modułów gry (``rules``) albo ``default``.
-
-    Wartość z manifestu ma typ JSON; wołający podaje domyślną wartość tego samego kształtu.
-    """
+    """Rule/setup parameter from the content set (``rules``) or ``default``."""
     if key not in registry.variant_rules:
         return default
     return cast("T", registry.variant_rules[key])
@@ -509,7 +575,7 @@ def rule_value[T](registry: StaticDataRegistry, key: str, default: T) -> T:
 
 
 def official_deck_ids(registry: StaticDataRegistry, deck_type: str) -> list[str]:
-    """Karty NAJWIĘKSZEJ talii danego typu z aktywnych źródeł (talie modułów pominięte).
+    """Karty NAJWIĘKSZEJ talii danego typu z aktywnych źródeł (źródła PAX pominięte).
 
     Remis rozmiaru rozstrzyga priorytet źródła (RULES.md 14), potem alias.
     """
@@ -530,28 +596,33 @@ def official_deck_ids(registry: StaticDataRegistry, deck_type: str) -> list[str]
     return list(best.card_ids) if best is not None else []
 
 
-def variant_deck_ids(
-    registry: StaticDataRegistry, module: VariantModule, deck_type: str
+def game_deck_ids(
+    registry: StaticDataRegistry, deck_type: str, shard_copies: int | None = None
 ) -> list[str]:
-    """Karty talii modułu (``decks[deck_type]``). Brak talii w katalogu -> błąd."""
-    alias = module.decks[deck_type]
-    deck = registry.catalog.get(ComponentCategory.DECK, alias)
-    if not isinstance(deck, DeckDef) or not deck.card_ids:
-        raise VariantConfigError(
-            f"Variant {module.id!r}: deck {alias!r} is not available in the catalog."
-        )
-    return list(deck.card_ids)
+    """Skład talii ``deck_type`` w grze rejestru: talia PAX albo oficjalna.
 
-
-def game_deck_ids(registry: StaticDataRegistry, deck_type: str) -> list[str]:
-    """Skład talii ``deck_type`` w grze rejestru: talia modułu albo oficjalna.
-
-    Erraty pojedynczych kart są już w rejestrze (te same id), więc nie zmieniają listy.
+    PAX relic deck holds ONE Shard of the Throne; every copy above the first repeats the
+    manifest's ``repeat_relic`` id (``shard_copies``, chosen at game creation; ``None`` =
+    the manifest default).
     """
-    override = next((m for m in registry.variant_modules if deck_type in m.decks), None)
-    if override is not None:
-        return variant_deck_ids(registry, override, deck_type)
-    return official_deck_ids(registry, deck_type)
+    plan = registry.variant_plan
+    cards = plan.deck_cards.get(deck_type)
+    if not cards:
+        return official_deck_ids(registry, deck_type)
+    result = list(cards)
+    repeat = plan.repeat_relic
+    if deck_type == "relic" and repeat is not None:
+        allowed = plan.shard_copies
+        if allowed is None:
+            raise VariantConfigError("pax.json: the relic deck needs shard_copies.")
+        copies = allowed.default if shard_copies is None else shard_copies
+        if not allowed.min <= copies <= allowed.max:
+            raise VariantConfigError(
+                f"PAX Shard of the Throne copies must be {allowed.min}-{allowed.max}, "
+                f"not {copies}."
+            )
+        result.extend([repeat] * max(0, copies - 1))
+    return result
 
 
 def explore_deck_ids(registry: StaticDataRegistry, trait: str) -> list[str]:
@@ -562,9 +633,6 @@ def explore_deck_ids(registry: StaticDataRegistry, trait: str) -> list[str]:
         card = cards.get(card_id)
         return isinstance(card, ExplorationDef) and (card.type or "").lower() == trait
 
-    override = next((m for m in registry.variant_modules if EXPLORE in m.decks), None)
-    if override is not None:
-        return sorted(c for c in variant_deck_ids(registry, override, EXPLORE) if of_trait(c))
     fan = variant_sources()
     return sorted(c for c in cards if of_trait(c) and cards[c].source not in fan)
 
@@ -572,31 +640,12 @@ def explore_deck_ids(registry: StaticDataRegistry, trait: str) -> list[str]:
 # --- Widok dla UI -------------------------------------------------------------------------------
 
 
-def source_badges(mods: Iterable[VariantModule] | None = None) -> dict[str, str]:
-    """{źródło: plakietka} dla komponentów modułów (UI)."""
-    return {
-        m.source: m.badge
-        for m in (modules().values() if mods is None else mods)
-        if m.badge is not None
-    }
-
-
-def describe(mods: Sequence[VariantModule] | None = None) -> list[dict[str, object]]:
-    """Lista modułów do API/generatora frontu."""
-    return [
-        {
-            "id": m.id,
-            "name": m.name,
-            "description": m.description,
-            "source": m.source,
-            "badge": m.badge,
-            "deckTypes": sorted(m.deck_types()),
-            "replaces": sorted(c.value for c in m.replaces),
-            "adds": sorted(c.value for c in m.adds),
-            "default": m.default,
-        }
-        for m in (modules().values() if mods is None else mods)
-    ]
+def source_badges(registry: StaticDataRegistry | None = None) -> dict[str, str]:
+    """{source: badge} for PAX components; an official game advertises none (no leftovers)."""
+    if registry is not None and registry.content_set != PAX:
+        return {}
+    manifest = pax_manifest()
+    return dict(manifest.badges) if manifest is not None else {}
 
 
 # Typ talii -> klucz talii we froncie (``ActiveDeckKind`` + ``explore``).
@@ -612,7 +661,7 @@ UI_DECK_KEYS: Mapping[str, str] = {
 
 
 def ui_payload(registry: StaticDataRegistry) -> dict[str, object]:
-    """Dane dla UI gry z modułami: plakietki, wpisy zmienione/dodane i talie zastąpione w całości.
+    """Dane dla UI gry z zestawem treści: plakietki, wpisy zmienione/dodane i talie PAX.
 
     ``entries``: {kategoria: {id: surowy wpis}}; ``decks``: {klucz talii frontu: [id kart]}.
     """
@@ -621,14 +670,12 @@ def ui_payload(registry: StaticDataRegistry) -> dict[str, object]:
         category, _, component_id = key.partition(":")
         entries.setdefault(category, {})[component_id] = entry
     decks: dict[str, list[str]] = {}
-    for module in registry.variant_modules:
-        for deck_type in module.decks:
-            decks[UI_DECK_KEYS[deck_type]] = sorted(
-                set(variant_deck_ids(registry, module, deck_type))
-            )
+    for deck_type, ids in registry.variant_plan.deck_cards.items():
+        if deck_type in UI_DECK_KEYS:
+            decks[UI_DECK_KEYS[deck_type]] = sorted(set(ids))
     return {
-        "variants": list(registry.variant_ids),
-        "badges": source_badges(registry.variant_modules),
+        "variants": [registry.content_set] if registry.content_set != OFFICIAL else [],
+        "badges": source_badges(registry),
         "entries": entries,
         "decks": decks,
     }

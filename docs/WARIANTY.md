@@ -1,129 +1,117 @@
-# Game Variants: Fan Sets, Component Errata, Custom Components
+# Game Content Sets: Official and PAX 1.0
 
-How to plug in a fan set (Absol, Black Spectrum…), errata for any component, a custom
-component, or setup parameter changes. The mechanism is **variant modules**: data in
-`assets/config/variants.json`, logic in `src/core/variants.py`. The code knows nothing about any
-specific fan set.
+How a game picks its cards. There are exactly **two content sets** (user decision 2026-12-05):
+
+- `official` — the enabled sources (base game, Prophecy of Kings, the Codexes, Thunder's Edge), no overlay.
+- `pax-1.0` — the official game with a hand-picked list of Absol and Black Spectrum cards.
+
+The eight player-facing variant modules (`absol_*`, `bsp_*`) are gone. Rules source:
+`docs/rules/R67.md`; the chosen card list lives in `assets/config/pax.json`, logic in
+`src/core/variants.py`.
 
 ## How It Works
 
-- **Per-game selection.** Modules are enabled in Settings (General → Game variants). The toggle
-  list is generated from the manifest. Selection goes to `/game/new` (`variants`) and into
-  `GameState.decks.variants`.
-- **Per-game data registry.** `StaticDataRegistry(variant_ids=...)` overlays modules onto
-  active sources' data. `AppContext.registry` returns the current game's registry (built once per
-  module set) and attaches it to hooks. Registry without modules = pure official data.
-- **In-place errata (`replaces`).** A module source entry with a `homebrewReplacesID` field
-  overrides the official component's content: text, numbers, prerequisites, ability. The component
-  **keeps its official id**. Therefore the rest of the engine (faction techs, prerequisites, unit
-  stats, decks, player hands) immediately uses the new version. References inside variant data
+- **One switch per game.** `/game/new` takes `pax: bool` and `pax_shard_copies: int` (1-3,
+  default 3). The choice is stored in `GameState.decks.content_set`; it never changes during a
+  game and is saved with it.
+- **Per-game data registry.** `StaticDataRegistry(content_set=...)` overlays the PAX card list
+  on the enabled sources. `AppContext.registry` returns the current game's registry (built once
+  per content set) and attaches it to hooks. `official` = pure official data.
+- **In-place errata.** A PAX entry with `homebrewReplacesID` (or a target from the manifest's
+  `replaces` map) overwrites the official component's content: text, numbers, prerequisites,
+  ability. The component **keeps its official id**, so faction techs, prerequisites, unit
+  stats, decks and player hands immediately use the new version. References inside PAX data
   (e.g. `requiredTechId: "bsp_inf2"`) are remapped to official ids (`inf2`).
-  This covers every category: technologies, units (including mechs and flagships), factions,
-  abilities, leaders, breakthroughs, planets, strategy cards, action cards, agendas, relics,
-  explorations, promissory notes, objectives, and generic cards (e.g. Firmament/Obsidian plots).
-- **New components (`adds`).** Source entries without `homebrewReplacesID` enter under their own
-  ids.
-- **Full decks (`decks`).** A deck of a given type in the game becomes the module's deck from `assets/data/decks`.
-  Two modules touching the same deck are mutually exclusive.
-- **Rule and setup parameters (`rules`).** Values read by code via
-  `variants.rule_value(registry, key, default)`. Today:
-  - `fracture.roll_success` (d10 results introducing the Fracture, default `[1, 10]`),
-  - `fracture.ingress_per_synergy_color` (3),
-  - `fracture.ingress_per_color_no_synergy` (1),
-  - `fracture.neutral_setup` (neutral units on Fracture tiles).
+- **New components.** PAX entries without a replacement target enter under their own ids
+  (the Absol agendas, the 4 Absol-only relics, Plenary Orbital and Tyrant's Lament).
+- **Own decks.** `pax.json.decks.agenda` is the full 60-card Absol agenda deck;
+  `pax.json.decks.relic` is the 27-card PAX relic deck. Every other deck keeps the official
+  composition because its changed cards are replaced in place. The relic deck lists one Shard
+  of the Throne; `pax_shard_copies - 1` extra copies are appended when the deck is built
+  (`core/objectives.deck_card_ids`, `core/relics.ensure_relic_deck`).
+- **No module ordering.** The PAX manifest is a single list, so two sets patching the same
+  component cannot happen. Where two sources offer the same card, the manifest names one entry.
 
-  New parameter = constant in code replaced with `rule_value(...)` using that constant as default.
-- **Ordering.** When two modules patch the same component, the earlier-selected module wins.
+## Manifest (`assets/config/pax.json`)
+
+```json
+{
+  "version": "1.0",
+  "shard_copies": {"default": 3, "min": 1, "max": 3},
+  "cards": {
+    "technologies": {"bsp_st": "black_spectrum"},
+    "relics": {"absol_nanoforge": "absol"}
+  },
+  "replaces": {
+    "action_cards": {"bsp_bribery": "bribery"}
+  },
+  "decks": {
+    "agenda": ["absol_affirmation"],
+    "relic": ["codex", "dominusorb"]
+  }
+}
+```
+
+- `cards[category][id] = source` — the exact entries that enter PAX. The `source` must match the
+  entry's `source` field in `assets/data/<category>/`.
+- `replaces[category][id] = official id` — only for entries whose data has no
+  `homebrewReplacesID` (Black Spectrum action cards and explorations, the Absol Quantumcore).
+- `decks[type] = [ids]` — an explicit full deck composition. Only `agenda` and `relic` use it.
+- `shard_copies` — allowed copy count; the API/model enforces it.
+
+The card list was generated once from the `**Wybór:**` decisions in
+`docs/plans/pax-karty.md`; the parser was a throwaway and is not committed. From now on the
+manifest is the source of truth for *which* cards are in PAX; card texts and numbers always come
+from `assets/data`.
 
 ## Mechanics of an Errata'd Component
 
-Hooks are bound to component id (`covers="technologies:st"` or hook source).
+Hooks are bound to component id (`covers="technologies:st"` or the hook source).
 
-- When a module replaces a component, **official hooks for that component are disabled**
-  (`rules_hooks.variant_active`, `effect_for`, `inputs_for`, `ability_for`). The old
-  mechanic does not run under the new text.
-- Variant hooks run instead: the same decorator with `variant="<source>"`:
+- When PAX replaces a component, **official hooks for it are disabled**
+  (`rules_hooks.variant_active`, `effect_for`, `inputs_for`, `ability_for`). The old mechanic
+  does not run under the new text.
+- PAX hooks run instead: the same decorator with `variant="<source>"`:
   ```python
   @register(POINT_PRODUCTION_COST, HookSource(SOURCE_TECHNOLOGY, "st"), HookKind.MODIFY,
             covers="technologies:st", variant="black_spectrum")
   def bsp_sarween(state, player_id, ctx): ...
 
-  @register_effect("action_cards:sabotage", variant="black_spectrum")
-  def bsp_sabotage(state, registry, player_id, params): ...
+  @register_effect("action_cards:bribery", variant="black_spectrum")
+  def bsp_bribery(state, registry, player_id, params): ...
   ```
   Same for `on_event(..., variant=...)`, `register_effect_inputs`, `register_ability`.
-- Without a variant hook, the component acts as manual tracking, just like any unscripted
-  card.
-- Data numbers (cost, combat, move, unit capacity…) update automatically because the engine
-  reads them from the game registry.
+- Without a PAX hook the component is manual tracking, like any unscripted card. T-0077 adds
+  effect inheritance so a PAX card can reuse the official action.
 
 ## Text in UI
 
 - Backend: `/api/public/game/{id}/variant-data` returns entries modified and added by the
-  game's modules (`entries`), badges (`badges`), and fully replaced decks (`decks`).
-- Frontend: `entities/lookup/variantData.ts`. Fetches data once per module set (alongside
-  web-data). Every lookup function (`getTechData`, `getRelicData`, `getUnitData`,
-  `getLeaderById`, `getAgenda`, `getActionCard`, `getExploration`, objectives, PNs, breakthroughs,
-  abilities, strategy cards) overlays errata onto static data. Card pools get new cards
-  via `withVariantList`. Thus the frontend also displays cards missing from its
-  static data (Black Spectrum, custom components).
+  game's content set (`entries`), badges (`badges`), and explicit decks (`decks`).
+- Frontend: `entities/lookup/variantData.ts` overlays errata onto its static data. T-0080
+  replaces the old variant list with the PAX switch.
 
-## Recipe: Adding a Fan Set
+## Recipe: Changing the PAX List
 
-1. Check the data: entries in `assets/data/<category>/<source>.json` (do they have
-   `homebrewReplacesID`?) and decks in `assets/data/decks/<source>.json`.
-2. Add the module to `assets/config/variants.json`, e.g.:
-   ```json
-   {
-     "id": "bsp_factions",
-     "name": "Black Spectrum faction errata",
-     "description": "Black Spectrum rewrites of technologies, units, leaders…",
-     "source": "black_spectrum",
-     "badge": "BSP",
-     "replaces": ["technologies", "units", "leaders", "breakthroughs", "promissory_notes"]
-   }
-   ```
-3. `uv run python scripts/gen_active_decks.py` (toggle in Settings).
-4. Composition/text test in `tests/test_variants.py` (e.g. `StaticDataRegistry(variant_ids=[...])`).
-5. Mechanics: hooks with `variant="<source>"` for components whose effect changed.
-   Rulings for fan versions go into tests as usual.
-6. Restart backend (manifest is loaded on startup).
-
-## Recipe: Custom Errata or New Component
-
-1. File `assets/data/<category>/pax_errata.json` with entries using your own `source`
-   (e.g. `pax_errata`):
-   - errata: new id + `"homebrewReplacesID": "<official id>"` + changed fields,
-   - new component: new id without `homebrewReplacesID` (a card must also be in a deck: custom
-     deck in `assets/data/decks/` + `decks` in module).
-2. Module: `{"id": "pax_errata", "name": "…", "source": "pax_errata", "replaces": "all",
-   "adds": "all", "default": true}`. `default: true` enables the module in new games.
-3. Steps 3–6 from the recipe above.
-
-## Modules in Manifest (2026-11-18)
-
-| Module | What it does |
-|---|---|
-| `absol_agendas` | Absol agenda deck + Absol's Political Secret (errata `<color>_ps`) |
-| `absol_relics` | Absol relic deck (20) |
-| `absol_tech` | Absol technologies and units (errata + new) |
-| `bsp_factions` | Black Spectrum technologies, units, leaders, breakthroughs, promissory notes |
-| `bsp_firmament_plots` | Black Spectrum Firmament/Obsidian plots |
-| `bsp_objectives` | Black Spectrum public and secret objectives |
-| `bsp_cards` | Black Spectrum action, exploration, and relic decks |
-| `bsp_agendas` | Black Spectrum agenda deck (50) |
-
-Fan-version hooks do not exist yet. Errata'd components have the new text and data, and
-their effects are tracked manually until someone writes a hook with `variant=`.
+1. Decide the card in `docs/plans/pax-karty.md` (user decision) and record the rule in
+   `docs/rules/R67.md`.
+2. Add the entry id and its source to `pax.json.cards`. If the data lacks `homebrewReplacesID`
+   and the card should replace an official one, add `pax.json.replaces`.
+3. If the card changes a deck's composition, update `pax.json.decks` (otherwise the official
+   deck keeps the official id and picks up the new text automatically).
+4. Composition test in `tests/test_pax_content_set.py`; mechanics in `core/hooks/` plus
+   `tests/rulings_general/` as usual.
+5. Restart the backend (the manifest is cached per process).
 
 ## Limitations
 
 - Card images: errata removes the official `imageURL` (it would show old text). The UI shows
   text instead.
-- Fracture setup: modules can change parameters from the list above. Other setup steps (e.g.
-  different tiles) require a new `rule_value` parameter or hook.
-- Game wizard (faction picker) shows BSP plots when a module replacing `genericcards` with the
-  Black Spectrum source is selected in Settings. Other texts in the wizard are
-  official, because before game start there is no module-aware registry yet.
-- A fan deck with cards outside the engine's model (e.g. "Resolution" in BSP Agenda Pack) will
-  load, but such cards will not work in the agenda phase.
+- **Alliance notes:** the 10 Black Spectrum Alliance versions still share one official id
+  (`<color>_an`), so PAX currently shows one version for every colour. The per-faction choice is
+  T-0076.
+- **Effect inheritance:** until T-0077 a replaced card cannot reuse the official effect; its
+  official hook is off and the card is manual tracking.
+- A card outside the engine's model (e.g. "Resolution" in the BSP Agenda Pack) is not in PAX.
+- Old saves created with the removed modules are refused with a clear error; they are not
+  migrated (user decision 2026-12-05).

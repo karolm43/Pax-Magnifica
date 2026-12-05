@@ -115,6 +115,8 @@ class StaticDataRegistry:
         self,
         enabled_sources: list[str] | None = None,
         variant_ids: Sequence[str] = (),
+        *,
+        content_set: str | None = None,
     ) -> None:
         self._enabled: set[str] = set(
             enabled_sources
@@ -125,24 +127,32 @@ class StaticDataRegistry:
         validate_enabled_sources(self._enabled, known_source_ids())
         self._skipped: dict[str, int] = {}
 
-        # Moduły wariantów gry (core/variants.py, docs/WARIANTY.md): erraty komponentów w
-        # miejscu, nowe komponenty, całe talie i parametry reguł. Rejestr jest budowany PER
-        # ZESTAW MODUŁÓW; bez modułów = czyste dane aktywnych źródeł.
-        known_modules = variants.modules()
-        self.variant_ids: tuple[str, ...] = tuple(variants.validate_selection(variant_ids))
-        self.variant_modules: list[variants.VariantModule] = [
-            known_modules[i] for i in self.variant_ids
-        ]
-        self.variant_plan: variants.VariantLoadPlan = variants.load_plan(self.variant_modules)
+        # Zestaw treści gry (core/variants.py, docs/WARIANTY.md): oficjalny = czyste dane
+        # aktywnych źródeł; PAX 1.0 = lista kart z ``assets/config/pax.json`` nałożona na nie.
+        # Rejestr jest budowany PER ZESTAW TREŚCI. ``variant_ids`` to zgodność wstecz dla
+        # areny (T-0079): niepusta lista oznacza jedyny nieoficjalny zestaw, PAX.
+        if content_set is None:
+            content_set = variants.PAX if variant_ids else variants.OFFICIAL
+        self.content_set: str = variants.validate_content_set(content_set)
+        manifest = variants.pax_manifest() if self.content_set == variants.PAX else None
+        if self.content_set == variants.PAX and manifest is None:
+            raise variants.VariantConfigError(
+                "PAX 1.0 content set requires assets/config/pax.json."
+            )
+        self.variant_plan: variants.VariantLoadPlan = (
+            variants.pax_plan(manifest) if manifest is not None else variants.empty_plan()
+        )
+        # Zgodność wstecz dla kodu, który pytał o dawne moduły (arena, T-0079).
+        self.variant_ids: tuple[str, ...] = (
+            (self.content_set,) if self.content_set != variants.OFFICIAL else ()
+        )
         # "<kategoria>:<id oficjalne>" -> źródło erraty nałożonej w miejscu (rules_hooks
         # wyłącza oficjalne hooki takich komponentów, front dostaje ich nowy tekst).
         self.variant_replaced: dict[str, str] = {}
-        # Surowe wpisy zmienione/dodane przez moduły ("<kategoria>:<id>" -> wpis) - teksty i
+        # Surowe wpisy zmienione/dodane przez zestaw ("<kategoria>:<id>" -> wpis) - teksty i
         # dane dla UI (front ma statyczne dane tylko oficjalnych komponentów).
         self.variant_entries: dict[str, Mapping[str, object]] = {}
         self.variant_rules: dict[str, object] = {}
-        for module in self.variant_modules:
-            self.variant_rules.update(module.rules)
 
         self.units: dict[str, UnitDef] = {}
         self.planets: dict[str, PlanetDef] = {}
@@ -313,9 +323,9 @@ class StaticDataRegistry:
         self.system_index = {sid: i for i, sid in enumerate(sorted(self.systems))}
 
         # Dane statyczne dla hooków (liderzy, przełom, rodzina frakcji): rules_hooks.bind_registry.
-        # Rejestr z modułami wariantów NIE wiąże się sam - wiąże go gra, która go używa
-        # (``AppContext.registry``, ``/game/new``), inaczej podmieniłby dane innym grom.
-        if not self.variant_ids:
+        # Rejestr PAX NIE wiąże się sam - wiąże go gra, która go używa (``AppContext.registry``,
+        # ``/game/new``), inaczej podmieniłby dane innym grom.
+        if self.content_set == variants.OFFICIAL:
             rules_hooks.bind_registry(self)
 
     @property

@@ -127,6 +127,16 @@ describe("kolory i miejsca", () => {
     expect(request.players[0].home_position).toBe("307");
     expect(request.players[0].color).toBe("red");
   });
+
+  it("toNewGameRequest carries the PAX switch and the shard copies", () => {
+    const a = slot("sol", "red");
+    const pax = toNewGameRequest([a], "", NO_FACTION_DATA, undefined, true, 2);
+    expect(pax.pax).toBe(true);
+    expect(pax.pax_shard_copies).toBe(2);
+    const official = toNewGameRequest([a], "", NO_FACTION_DATA);
+    expect(official.pax).toBe(false);
+    expect(official.pax_shard_copies).toBeUndefined();
+  });
 });
 
 describe("resolveRandomFactions", () => {

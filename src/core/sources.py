@@ -24,9 +24,9 @@ SOURCE_PRIORITY: tuple[str, ...] = (
 )
 
 
-# Warianty gry (fanowskie talie, erraty, własne komponenty) są DANYMI: moduły w
-# ``assets/config/variants.json``, logika w ``core/variants.py`` (instrukcja: docs/WARIANTY.md).
-# Zgodność wstecz: ``DecksState.agenda_variant`` = "standard" albo źródło modułu talii agend.
+# Zestawy treści gry są DANYMI: lista kart PAX w ``assets/config/pax.json``, logika w
+# ``core/variants.py`` (instrukcja: docs/WARIANTY.md).
+# Zgodność wstecz: ``DecksState.agenda_variant`` = "standard" (inne wartości to usunięte moduły).
 AGENDA_STANDARD = "standard"
 
 

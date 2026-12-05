@@ -20,6 +20,7 @@ from __future__ import annotations
 import random
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Literal, cast
 
 from src.core import (
     bot_seat,
@@ -54,6 +55,12 @@ from src.core.setup_service import (
     resolve_players,
 )
 from src.core.sources import AGENDA_STANDARD
+from src.core.variants import (
+    OFFICIAL,
+    PAX,
+    validate_content_set,
+    validate_shard_copies,
+)
 
 # Default map string (6-player board) used when the request carries no map of its own.
 DEFAULT_MAP_STRING = (
@@ -86,14 +93,20 @@ class NewGameOptions:
     ``players`` follows the ``core/setup_service.PlayerSetupInput`` protocol, so the API
     DTO (``NewGamePlayer``) and the bot's own seat data both fit without ``core`` importing
     ``api``. ``chess_clock`` is ``(total_minutes, increment_seconds)`` or ``None`` for a game
-    without a clock (RULES.md 58). ``variant_ids``/``agenda_variant`` are already resolved by
-    the caller (``core/variants.resolve_new_game``) — core does not re-read the manifest.
+    without a clock (RULES.md 58). ``content_set`` is ``official`` or ``pax-1.0`` — the
+    caller builds the matching registry (``core/variants.py``), core does not re-read pax.json.
     """
 
     players: Sequence[PlayerSetupInput]
     map_string: str | None = None
     random_map: bool = False
     include_center: bool = True
+    # Content set of the game (``official`` or ``pax-1.0``) and the PAX relic copy count.
+    # ``pax_shard_copies`` is ``None`` for an official game (no PAX-only value in the state).
+    content_set: str = "official"
+    pax_shard_copies: int | None = None
+    # Deprecated legacy fields kept for the arena (T-0079 removes them): a non-empty
+    # ``variant_ids`` means the PAX content set, because the eight modules are gone.
     variant_ids: Sequence[str] = ()
     agenda_variant: str = AGENDA_STANDARD
     chess_clock: tuple[int, int] | None = None
@@ -209,8 +222,16 @@ def create_game(
     place_locked_mallice(grid, registry)
 
     new_state = GameState()
-    new_state.decks.variants = list(options.variant_ids)
-    new_state.decks.agenda_variant = options.agenda_variant
+    # Legacy arena callers pass module ids; the only non-official set left is PAX.
+    content_set = validate_content_set(
+        PAX if options.variant_ids else (options.content_set or OFFICIAL)
+    )
+    # PAX-only values: the copy count comes from pax.json and an official game stores None.
+    copies = validate_shard_copies(options.pax_shard_copies) if content_set == PAX else None
+    new_state.decks.content_set = cast(
+        "Literal['official', 'pax-1.0']", content_set
+    )
+    new_state.decks.pax_shard_copies = copies
     seating: list[str] = []  # seat order at the table (RULES.md 24)
     taken_corners: set[str] = set()  # off-board corners used by Ghost/Crimson
     taken_homes: set[str] = set()  # occupied home positions (R14.4)

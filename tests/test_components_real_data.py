@@ -49,8 +49,8 @@ def test_wszystkie_source_naleza_do_aktywnych(registry: StaticDataRegistry) -> N
     _Requirements: 5.1_
     """
     enabled = set(registry.report().enabled_sources)
-    # Wyjątek: moduły wariantów gry (assets/config/variants.json) - loader dociąga z ich
-    # źródeł WYŁĄCZNIE to, co przewiduje plan ładowania (core/variants.load_plan).
+    # Wyjątek: zestaw treści PAX (assets/config/pax.json) - loader dociąga z jego źródeł
+    # WYŁĄCZNIE to, co przewiduje plan ładowania (core/variants.pax_plan).
     plan = registry.variant_plan
     offending: dict[str, set[str]] = {}
     for category in CATEGORY_SPECS:

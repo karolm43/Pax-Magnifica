@@ -18,6 +18,8 @@ import { homeLobbiesUrl, readHome } from "@/domains/network/lobbyNavigation";
 import { cleanName, usePlayerName } from "@/domains/network/playerName";
 import { useSaves, type SaveEntry } from "@/domains/network/useLobby";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
+import { useSettingsStore } from "@/state/appStore";
+import { Switch } from "@/ds";
 import startStyles from "./StartScreen.module.css";
 import styles from "./MainMenu.module.css";
 
@@ -187,6 +189,9 @@ export default function MainMenu({
   onLoadClose,
 }: MainMenuProps) {
   const { data: me } = useNetworkMe();
+  // PAX 1.0 default for new games (this computer): the one DLC switch in the menu.
+  const paxDefault = useSettingsStore((state) => state.settings.paxDefault);
+  const updateSettings = useSettingsStore((state) => state.handlers.updateSettings);
   // Zapisy widzi tylko host / tryb lokalny (`/saves` = HostOnly).
   const { data: saves } = useSaves(!isGuest);
   const current = saves?.saves.find((s) => s.current && !s.broken && s.players.length > 0);
@@ -276,6 +281,16 @@ export default function MainMenu({
             onClick={onSettings}
           />
         </nav>
+
+        {/* Expansions (DLC): one plain switch today — PAX 1.0. Look comes in T-0081. */}
+        <section className={styles.dlc} aria-label="Expansions (DLC)">
+          <h2 className={styles.dlcTitle}>Expansions (DLC)</h2>
+          <Switch
+            checked={paxDefault}
+            onChange={(event) => updateSettings({ paxDefault: event.currentTarget.checked })}
+            label="PAX"
+          />
+        </section>
       </div>
 
       {!isGuest && (

@@ -7,7 +7,7 @@ import { explorations } from "@/entities/data/explorations";
 import { promissoryNotes } from "@/entities/data/promissoryNotes";
 import { isInGameDeck, isOfficialSource } from "@/entities/data/officialSources";
 import { lookupCardLore, lookupLoreOr } from "@/entities/lore/lookupLore";
-import { variantDeck, withVariantList } from "@/entities/lookup/variantData";
+import { variantDeck, withVariantList, type VariantCategory } from "@/entities/lookup/variantData";
 
 /** Jedna pozycja listy w przeglądarce puli kart. */
 export type PoolEntry = {
@@ -28,6 +28,8 @@ export type PoolEntry = {
   next?: boolean;
   /** Źródło karty (np. "absol") - fanowskie dostają plakietkę przy nazwie. */
   source?: string;
+  /** Kategoria wariant-data - do znacznika PAX (karta różni się od oficjalnej). */
+  paxCategory?: VariantCategory;
 };
 
 /** Grupa pozycji (np. „Laws", „Directives", „Stage I") z własnym kolorem sygnału. */
@@ -77,6 +79,7 @@ export function agendaPool(): PoolGroup[] {
       meta: a.type,
       flavor: lookupCardLore("agenda", a.alias) ?? undefined,
       source: a.source,
+      paxCategory: "agendas",
     };
     if ((a.type || "").toLowerCase() === "law") laws.push(entry);
     else directives.push(entry);
@@ -113,6 +116,7 @@ export function actionCardPool(): PoolGroup[] {
         copies: 1,
         flavor: lookupLoreOr("actionCard", c.alias, c.flavorText),
         source: c.source,
+        paxCategory: "action_cards",
       });
     }
   }
@@ -147,6 +151,7 @@ export function publicObjectivePool(stage: 1 | 2): PoolGroup[] {
       meta: `${o.phase} phase`,
       flavor: lookupCardLore("publicObjective", o.alias) ?? undefined,
       source: o.source,
+      paxCategory: "public_objectives" as const,
     }))
     .sort(byName);
   const title = stage === 1 ? "Stage I" : "Stage II";
@@ -167,6 +172,7 @@ export function secretObjectivePool(): PoolGroup[] {
       meta: `${o.phase} phase`,
       flavor: lookupCardLore("secretObjective", o.alias) ?? undefined,
       source: o.source,
+      paxCategory: "secret_objectives" as const,
     }))
     .sort(byName);
   return entries.length > 0
@@ -187,6 +193,7 @@ export function relicPool(): PoolGroup[] {
       text: r.text,
       flavor: lookupLoreOr("relic", r.alias, r.flavourText),
       source: r.source,
+      paxCategory: "relics" as const,
     }))
     .sort(byName);
   return entries.length > 0
@@ -228,6 +235,7 @@ export function explorationPool(type: string): PoolGroup[] {
         meta: card.resolution,
         copies: 1,
         flavor: lookupLoreOr("exploration", card.id, card.flavorText),
+        paxCategory: "explores",
       });
     }
   }

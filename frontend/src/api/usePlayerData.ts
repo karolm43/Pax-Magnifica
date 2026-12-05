@@ -1,7 +1,7 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { PlayerDataResponse } from "@/entities/data/types";
 import { config } from "@/config";
-import { gameVariantIds } from "@/entities/data/officialSources";
+import { isPaxGame, PAX_CONTENT_SET } from "@/entities/data/officialSources";
 import { setVariantData, type VariantPayload } from "@/entities/lookup/variantData";
 import { FALLBACK_POLL_MS, usePushStatus } from "./pushStatus";
 
@@ -59,21 +59,21 @@ async function fetchVariantData(gameId: string): Promise<VariantPayload> {
 }
 
 /**
- * Moduły wariantów gry (fanowskie zestawy, erraty): teksty i talie z `/variant-data`,
- * pobierane raz na zestaw modułów (klucz = lista modułów z `cardPool.variants`).
+ * PAX 1.0 game data: card texts and decks from `/variant-data`, fetched once per
+ * content set (key = PAX on/off from `cardPool.variants`).
  */
 function useVariantData(gameId: string, data: PlayerDataResponse | undefined) {
-  const ids = data ? gameVariantIds(data.cardPool) : [];
-  const key = ids.join(",");
+  const pax = data ? isPaxGame(data.cardPool) : false;
+  const key = pax ? PAX_CONTENT_SET : "official";
   const query = useQuery({
     queryKey: ["variantData", gameId, key],
     queryFn: () => fetchVariantData(gameId),
-    enabled: !!data && ids.length > 0,
+    enabled: !!data && pax,
     staleTime: Infinity,
     retry: false,
   });
-  if (data && ids.length === 0) setVariantData(null);
-  return { loading: ids.length > 0 && query.isLoading };
+  if (data && !pax) setVariantData(null);
+  return { loading: pax && query.isLoading };
 }
 
 /** The web-data document plus the variant payload it depends on (live via push / polling). */
@@ -98,10 +98,10 @@ export async function prefetchGameDocument(
       queryFn: () => fetchPlayerData(gameId),
       staleTime: Infinity,
     });
-    const ids = gameVariantIds(data.cardPool);
-    if (ids.length > 0) {
+    const pax = isPaxGame(data.cardPool);
+    if (pax) {
       await queryClient.prefetchQuery({
-        queryKey: ["variantData", gameId, ids.join(",")],
+        queryKey: ["variantData", gameId, PAX_CONTENT_SET],
         queryFn: () => fetchVariantData(gameId),
         staleTime: Infinity,
       });

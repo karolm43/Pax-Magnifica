@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import copy
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from src.core.expedition_state import ExpeditionState, FractureState
 
@@ -412,13 +412,38 @@ class DecksState(BaseModel):
     agenda_deck: list[str] = Field(default_factory=list)
     agenda_discard: list[str] = Field(default_factory=list)
     agenda_deck_seeded: bool = False
-    # Moduły wariantów gry (``assets/config/variants.json``, ``core/variants.py``): fanowskie
-    # talie, erraty kart, własne komponenty. Ustawiane raz w ``/game/new``; decydują o składzie
-    # talii (agendy, relikty, karty akcji, eksploracje, cele) i podmianie wspólnych notek.
+    # Zestaw treści gry (``core/variants.py``, ``docs/WARIANTY.md``): oficjalny albo PAX 1.0.
+    # Ustawiany raz w ``/game/new``; decyduje o rejestrze danych i składzie talii.
+    content_set: Literal["official", "pax-1.0"] = "official"
+    # Liczba kopii Shard of the Throne w talii reliktów PAX (zakres z ``pax.json``, wybór w
+    # lobby). ``None`` w grze oficjalnej: brak wartości „tylko PAX" w stanie (R67 67.1).
+    pax_shard_copies: int | None = None
+    # Usunięte moduły wariantów (zapisy przed PAX). Nowe gry zostawiają puste/standard; wczytanie
+    # zapisu z niepustą wartością kończy się czytelnym błędem (walidator niżej).
     variants: list[str] = Field(default_factory=list)
-    # Talia agend gry - "standard" albo źródło modułu talii agend (np. "absol"). Pole zgodności
-    # wstecz (front: ``cardPool.agendaVariant``); źródłem prawdy jest ``variants``.
     agenda_variant: str = "standard"
+
+    @model_validator(mode="after")
+    def _validate_content_set(self) -> DecksState:
+        """Refuse removed variant saves and validate the PAX copy count against ``pax.json``."""
+        if self.variants or self.agenda_variant != "standard":
+            raise ValueError(
+                "This save was created with a removed game variant "
+                f"(variants={self.variants!r}, agenda_variant={self.agenda_variant!r}). "
+                "Only the official game and PAX 1.0 are supported; start a new game."
+            )
+        # Local import: ``variants`` -> ``components`` -> ``game_state`` would be a cycle.
+        from src.core import variants
+
+        if self.content_set == "pax-1.0":
+            variants.validate_content_set(self.content_set)
+            variants.validate_shard_copies(self.pax_shard_copies)
+        elif self.pax_shard_copies is not None:
+            raise ValueError(
+                "An official game must not carry PAX Shard of the Throne copies "
+                f"(got {self.pax_shard_copies})."
+            )
+        return self
     # Prawa (laws) w grze: {id agendy: rozstrzygnięty wynik ("for" / id gracza / id planety…)}.
     # Prawo zostaje w grze po wyniku „For" albo „Elect" (R_agenda_card); dyrektywy i „Against"
     # trafiają na ``agenda_discard``. Efekty praw NIE są kodowane - to tylko ewidencja

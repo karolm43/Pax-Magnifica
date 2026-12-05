@@ -6,6 +6,8 @@ import { useMainTabStore, type MainTab } from "@/domains/navigation/mainTabStore
 import { useParams } from "react-router-dom";
 import { AppShell, Box, Tabs } from "@/ds";
 import { SiteHeader } from "@/layout/SiteHeader";
+import { PaxBadge } from "@/shared/ui/PaxBadge";
+import { isPaxGame } from "@/entities/data/officialSources";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import classes from "@/shared/ui/map/MapUI.module.css";
 import ScoreBoard from "@/domains/objectives/components/ScoreBoard/ScoreBoard";
@@ -190,6 +192,7 @@ function GameMapContent() {
     <AppShell header={{ height: APP_HEADER_HEIGHT, collapsed: clean }}>
       <Box style={{ display: "contents" }} data-chrome>
         <SiteHeader currentMapId={gameId}>
+          <PaxBadge pax={isPaxGame(data?.cardPool)} />
           <HeaderGameControls />
         </SiteHeader>
       </Box>

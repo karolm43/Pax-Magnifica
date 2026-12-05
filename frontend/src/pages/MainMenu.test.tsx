@@ -1,11 +1,13 @@
 /* Main menu for everybody (RULES.md 44.5b): host, visitor, visitor already in a lobby or game. */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NetworkMe } from "@/domains/network/useNetworkMe";
 import { NETWORK_ME_KEY } from "@/domains/network/useNetworkMe";
 import { SAVES_KEY } from "@/domains/network/useLobby";
+import { useSettingsStore } from "@/state/appStore";
 import MainMenu from "./MainMenu";
 
 function setup(me: NetworkMe) {
@@ -110,5 +112,19 @@ describe("MainMenu", () => {
     expect(nav.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(footer).getByText("Connected to host")).toBeInTheDocument();
     expect(within(nav).queryByText("Connected to host")).toBeNull();
+  });
+
+  // T-0080: one plain PAX switch in "Expansions (DLC)" sets the default for new games.
+  it("toggles the PAX default from the Expansions (DLC) section", async () => {
+    vi.stubGlobal("PointerEvent", MouseEvent);
+    useSettingsStore.getState().updateSettings({ paxDefault: false });
+    setup({ network: false, authenticated: true, player_id: null, host: true });
+    const section = screen.getByRole("region", { name: "Expansions (DLC)" });
+    const pax = within(section).getByRole("switch", { name: "PAX" });
+    expect(pax).not.toBeChecked();
+    await userEvent.setup().click(pax);
+    expect(useSettingsStore.getState().settings.paxDefault).toBe(true);
+    vi.unstubAllGlobals();
+    useSettingsStore.getState().updateSettings({ paxDefault: false });
   });
 });

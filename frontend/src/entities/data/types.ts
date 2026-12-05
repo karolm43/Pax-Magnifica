@@ -291,9 +291,9 @@ export type CardPoolData = {
   agendaDiscardSize: number;
   agendaDeck?: string[];
   agendaDiscard?: string[];
-  /** Talia agend gry: "standard" albo źródło modułu talii agend (np. "absol"). */
+  /** Legacy: "standard" (kept for older documents; content set lives in `variants`). */
   agendaVariant?: string;
-  /** Moduły wariantów gry (`assets/config/variants.json`), np. ["absol_relics"]. */
+  /** Content set of the game: `["pax-1.0"]` for a PAX game, `[]` for an official one. */
   variants?: string[];
   technologyDeck: string[];
 };

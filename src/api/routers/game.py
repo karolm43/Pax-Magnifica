@@ -28,6 +28,7 @@ from src.core import actor as actor_rules
 from src.core import (
     faction_support,
     objective_events,
+    rules_hooks,
     strategy_phase,
     variants,
 )
@@ -401,13 +402,14 @@ async def post_new_game(
     wynik jako nową partię. ``ValueError`` z walidacji → ``HTTPException(422)``.
     """
     try:
-        # Moduły wariantów gry (fanowskie zestawy, erraty) - core/variants.py, docs/WARIANTY.md.
-        # Cały setup idzie na rejestrze z nałożonymi modułami (frakcje, jednostki, techy, talie).
-        variant_ids, agenda_variant = variants.resolve_new_game(
-            request.variants, request.agenda_deck
-        )
-        registry = ctx.registry_for(variant_ids)
+        # Content set (core/variants.py, docs/WARIANTY.md): official or PAX 1.0. The whole
+        # setup runs on the registry with the selected card list overlaid.
+        content_set = variants.PAX if request.pax else variants.OFFICIAL
+        registry = ctx.registry_for(content_set)
         variants.check_decks(registry)
+        # ``create_game`` starts on this registry; bind it first so no setup lookup can fall
+        # back to the previous game's hooks.
+        rules_hooks.bind_registry(registry)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -418,8 +420,8 @@ async def post_new_game(
         map_string=request.map_string,
         random_map=request.random_map,
         include_center=request.include_center,
-        variant_ids=variant_ids,
-        agenda_variant=agenda_variant,
+        content_set=content_set,
+        pax_shard_copies=request.pax_shard_copies,
         chess_clock=(
             None
             if request.chess_clock is None

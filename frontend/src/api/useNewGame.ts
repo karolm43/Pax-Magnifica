@@ -76,8 +76,10 @@ export type NewGameRequest = {
   // Losowa mapa generowana przez backend (ma pierwszeństwo przed map_string).
   random_map?: boolean;
   include_center?: boolean;
-  // Talia agend: "standard" (PoK/TE) albo fanowska ("absol", "black_spectrum").
-  agenda_deck?: string;
+  // PAX 1.0 content set. Omitted -> `createNewGame` uses the start-screen default.
+  pax?: boolean;
+  // Shard of the Throne copies in a PAX relic deck (1-3, default 3).
+  pax_shard_copies?: number;
 };
 
 /*
@@ -167,9 +169,13 @@ export function useMapSeats(mapString: string | null) {
 
 /** Tworzy nową grę jednym żądaniem (POST /game/new). Rzuca przy błędzie HTTP. */
 export async function createNewGame(request: NewGameRequest): Promise<void> {
-  // Moduły wariantów (talie fanowskie, erraty) pochodzą z Ustawień (Game variants),
-  // nie z kreatora setupu.
+  // PAX 1.0 content set (core/variants.py): the setup wizard's explicit choice wins,
+  // otherwise the start-screen default from the menu.
   const settings = useSettingsStore.getState().settings;
+  const pax = request.pax ?? settings.paxDefault;
+  const paxShardCopies = pax
+    ? (request.pax_shard_copies ?? settings.paxShardCopies)
+    : settings.paxShardCopies;
   // Zegar szachowy (RULES.md 58) też pochodzi z Ustawień; null = gra bez zegara.
   const chessClock = settings.chessClockEnabled
     ? {
@@ -181,7 +187,6 @@ export async function createNewGame(request: NewGameRequest): Promise<void> {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      variants: settings.gameVariants,
       chess_clock: chessClock,
       // Stała długość okien reakcji (RULES.md 54.11) — ustawienie hosta.
       reaction_window_seconds: settings.reactionWindowSeconds,
@@ -189,6 +194,9 @@ export async function createNewGame(request: NewGameRequest): Promise<void> {
       quick_reaction_windows: true,
       reaction_bluff_seconds: 8,
       ...request,
+      // Compute after the spread, so an omitted flag still reaches the backend.
+      pax,
+      pax_shard_copies: paxShardCopies,
     }),
   });
   if (!response.ok) {

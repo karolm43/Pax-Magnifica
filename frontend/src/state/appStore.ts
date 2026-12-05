@@ -9,7 +9,6 @@ import {
   saveStoredChoice,
 } from "@/utils/localStorageSettings";
 import type { ControlTokenDisplayMode } from "@/entities/game/controlTokenDisplay";
-import { defaultVariantIds, variantModules } from "@/entities/data/officialSources";
 import {
   otherRoleCount,
   pickKey,
@@ -76,7 +75,8 @@ const DEFAULT_SETTINGS: Settings = {
   showPlayerAreaNeighborship: true,
   adminFastMode: false,
   factionFx: "full",
-  gameVariants: defaultVariantIds(),
+  paxDefault: false,
+  paxShardCopies: 3,
   freeUnitDrag: false,
   browseDecks: false,
   skipPhases: false,
@@ -102,18 +102,19 @@ function resolveControlTokenDisplayMode(
   return stored.showControlTokens ? "always" : "empty";
 }
 
-/**
- * Zapisane moduły wariantów (tylko znane id). Migracja: stare ustawienie `absolAgendas: true`
- * = moduł talii agend Absol.
- */
-function resolveGameVariants(stored: Record<string, unknown> | null): string[] {
-  const known = new Set(variantModules().map((m) => m.id));
-  const value = stored?.gameVariants;
-  if (Array.isArray(value)) {
-    return value.filter((id): id is string => typeof id === "string" && known.has(id));
-  }
-  if (stored?.absolAgendas === true && known.has("absol_agendas")) return ["absol_agendas"];
-  return defaultVariantIds();
+/** Shard of the Throne copies in a PAX relic deck (1-3, user decision 2026-12-05). */
+export const PAX_SHARD_COPIES_MIN = 1;
+export const PAX_SHARD_COPIES_MAX = 3;
+export const PAX_SHARD_COPIES_DEFAULT = 3;
+
+/** Saves an in-range integer count of Shard copies; anything else falls back to 3. */
+export function resolvePaxShardCopies(value: unknown): number {
+  return typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= PAX_SHARD_COPIES_MIN &&
+    value <= PAX_SHARD_COPIES_MAX
+    ? value
+    : PAX_SHARD_COPIES_DEFAULT;
 }
 
 function loadSettingsFromStorage(): Settings {
@@ -121,7 +122,10 @@ function loadSettingsFromStorage(): Settings {
   return {
     ...mergeStoredSettings(stored, DEFAULT_SETTINGS),
     controlTokenDisplayMode: resolveControlTokenDisplayMode(stored),
-    gameVariants: resolveGameVariants(stored),
+    // PAX default for new games (this computer). The removed `gameVariants` list is
+    // ignored on purpose: one content set replaced the eight variant modules.
+    paxDefault: stored?.paxDefault === true,
+    paxShardCopies: resolvePaxShardCopies(stored?.paxShardCopies),
     seatRotationSide: stored?.seatRotationSide === "bottom" ? "bottom" : "top",
     factionFx: FACTION_FX_LEVELS.includes(stored?.factionFx as FactionFxLevel)
       ? (stored?.factionFx as FactionFxLevel)
@@ -785,11 +789,13 @@ export type Settings = {
    */
   factionFx: FactionFxLevel;
   /*
-   * Moduły wariantów gry (fanowskie talie, erraty, własne komponenty) z
-   * `assets/config/variants.json` - id modułów. Czytane przy tworzeniu NOWEJ gry
-   * (`createNewGame` wysyła `variants`); zmiana nie wpływa na grę w toku.
+   * PAX 1.0 default for NEW games (this computer only): the start screen's "Expansions
+   * (DLC)" switch. `createNewGame` sends it when the setup wizard has no explicit choice;
+   * a game in progress keeps its content set.
    */
-  gameVariants: string[];
+  paxDefault: boolean;
+  /** Shard of the Throne copies in a new PAX game (1-3, default 3). */
+  paxShardCopies: number;
   /*
    * Swobodne przeciąganie jednostek (God-Mode). Wyłączone (domyślnie): drag na mapie
    * przenosi jednostki WYŁĄCZNIE do aktywnego systemu (walidowany ruch taktyczny).

@@ -79,8 +79,8 @@ NEUTRAL_SETUP: dict[str, dict[str, dict[str, int]]] = {
 }
 
 
-# Parametry setupu/reguł Fracture nadpisywalne przez moduły wariantów (``rules`` w
-# ``assets/config/variants.json``, core/variants.rule_value). Domyślnie wartości wyżej.
+# Parametry setupu/reguł Fracture nadpisywalne przez zestaw treści (``rules``,
+# core/variants.rule_value). Domyślnie wartości wyżej.
 RULE_ROLL_SUCCESS = "fracture.roll_success"
 RULE_INGRESS_SYNERGY = "fracture.ingress_per_synergy_color"
 RULE_INGRESS_NO_SYNERGY = "fracture.ingress_per_color_no_synergy"

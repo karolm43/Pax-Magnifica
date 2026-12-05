@@ -1,7 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { NumberInput, Switch, SegmentedControl, Tabs } from "@/ds";
 import { useSettingsStore } from "@/state/appStore";
-import { toggleVariant, variantModules } from "@/entities/data/officialSources";
 import { AppModal } from "@/shared/ui/AppModal";
 import type { ControlTokenDisplayMode } from "@/entities/game/controlTokenDisplay";
 import { CurrentGameClockControls } from "@/domains/clock/CurrentGameClockControls";
@@ -19,7 +18,6 @@ import styles from "./SettingsModal.module.css";
  * Ustawienia w pięciu zakładkach:
  *   - Game: to, co idzie do backendu przy tworzeniu NOWEJ partii (zegar, okna reakcji)
  *     + wiersze „Current game” dla trwającej partii (host);
- *   - Variants: moduły fanowskich talii i errat (też dla nowej partii);
  *   - Display: mapa i karty graczy (tylko ten komputer);
  *   - Sound: głośność;
  *   - Testing: przyspieszenia i gesty God-Mode omijające reguły.
@@ -156,9 +154,6 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
           <Tabs.Tab value="game" className={styles.tab}>
             Game
           </Tabs.Tab>
-          <Tabs.Tab value="variants" className={styles.tab}>
-            Variants
-          </Tabs.Tab>
           <Tabs.Tab value="display" className={styles.tab}>
             Display
           </Tabs.Tab>
@@ -281,29 +276,6 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
                 <CurrentGameQuickJitter gameId={gameId} />
               </SettingRow>
             )}
-          </SettingGroup>
-        </Tabs.Panel>
-
-        <Tabs.Panel value="variants" className={styles.panel}>
-          <p className={styles.intro}>
-            Optional fan-made decks and errata. Chosen modules apply to the next new game; a game
-            in progress keeps its decks. Two modules that replace the same deck cannot be on at
-            once.
-          </p>
-          <SettingGroup label="Fan decks and errata">
-            {variantModules().map((module) => (
-              <SwitchRow
-                key={module.id}
-                label={module.name}
-                description={module.description}
-                checked={settings.gameVariants.includes(module.id)}
-                onToggle={(checked) =>
-                  handlers.updateSettings({
-                    gameVariants: toggleVariant(settings.gameVariants, module, checked),
-                  })
-                }
-              />
-            ))}
           </SettingGroup>
         </Tabs.Panel>
 

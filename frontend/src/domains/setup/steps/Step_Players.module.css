@@ -247,6 +247,18 @@
   gap: 6px;
 }
 
+/* PAX shard copies: the same chips as the player count, three of them. */
+.dlcShards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: var(--ds-space-xs);
+}
+
+.dlcShards > div[role="radiogroup"] {
+  grid-template-columns: repeat(3, 1fr);
+}
+
 .countButton {
   padding: 10px 0;
   border: 1px solid var(--ds-h10);

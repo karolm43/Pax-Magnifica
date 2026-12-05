@@ -1,5 +1,4 @@
 // Podgląd wybranej frakcji na ekranie setupu (faction summary).
-import { selectedModulesReplace } from "@/entities/data/officialSources";
 //
 // Panel środkowy sceny: prosty nagłówek (lokalna ikona frakcji + nazwa + złożoność) oraz
 // bogate dane — zdolności, przełom (breakthrough), technologie frakcyjne, liderzy, weksel,
@@ -47,7 +46,6 @@ import {
   factionComponents,
 } from "./factionComponents";
 import { assetUrl } from "@/shared/assets/resolveAsset";
-import { useSettingsStore } from "@/state/appStore";
 import styles from "./FactionSummary.module.css";
 
 /** Kolejność slotów liderów — jak w panelu gracza (agent → commander → hero). */
@@ -360,6 +358,8 @@ export interface FactionSummaryProps {
    * wejściu/wyjściu w podgląd pochodnej (Obsidian). `Step_Faction` renderuje warstwy.
    */
   onActiveFactionChange?: (faction: FactionInfo | null) => void;
+  /** PAX game being created: shows the Black Spectrum plots (choice O keeps official cards). */
+  pax?: boolean;
 }
 
 /**
@@ -373,6 +373,7 @@ export function FactionSummary({
   startingTech,
   variantSwitch,
   onActiveFactionChange,
+  pax = false,
 }: FactionSummaryProps) {
   // Id frakcji pochodnej aktualnie oglądanej (np. "obsidian") albo null.
   const [derivedId, setDerivedId] = useState<string | null>(null);
@@ -420,7 +421,7 @@ export function FactionSummary({
         {derived.isError && (
           <Text c="red">Failed to load faction data.</Text>
         )}
-        {derived.data && <SummaryBody faction={derived.data} />}
+        {derived.data && <SummaryBody faction={derived.data} pax={pax} />}
       </div>
     );
   }
@@ -435,6 +436,7 @@ export function FactionSummary({
         variantSwitch={variantSwitch}
         derivedFactionId={derivedFactionId}
         onViewDerived={() => setDerivedId(derivedFactionId)}
+        pax={pax}
       />
       {footer && <div className={styles.footer}>{footer}</div>}
     </div>
@@ -448,12 +450,14 @@ function SummaryBody({
   variantSwitch,
   derivedFactionId,
   onViewDerived,
+  pax = false,
 }: {
   faction: FactionInfo;
   startingTech?: FactionSummaryProps["startingTech"];
   variantSwitch?: VariantSwitch;
   derivedFactionId?: string | null;
   onViewDerived?: () => void;
+  pax?: boolean;
 }) {
   // Liderzy w kanonicznej kolejności (agent → commander → hero), reszta na końcu.
   const leadersByType = (type: string) =>
@@ -480,12 +484,8 @@ function SummaryBody({
 
   // Specjalne żetony/karty frakcji (Sleepers, Plots, Breach, Void Tether...) — patrz
   // `factionComponents.ts`; puste dla frakcji bez własnych komponentów.
-  // Ploty Black Spectrum, gdy wybrany moduł wariantu (Ustawienia → Game variants) podmienia
-  // karty ogólne (genericcards) źródłem Black Spectrum.
-  const bspPlots = useSettingsStore((s) =>
-    selectedModulesReplace(s.settings.gameVariants, "genericcards", "black_spectrum"),
-  );
-  const components = factionComponents(faction.id, bspPlots);
+  // Ploty Black Spectrum only in a PAX game; an official game keeps the official cards.
+  const components = factionComponents(faction.id, pax);
   const componentPlanets = factionComponentPlanets(faction.id);
 
   // Flota startowa z pełnymi nazwami; łączymy pozycje tego samego typu. Trzymamy jako

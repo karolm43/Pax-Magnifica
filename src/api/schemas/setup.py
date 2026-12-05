@@ -220,10 +220,11 @@ class NewGameRequest(BaseModel):
     # Losowa mapa 6-osobowa (``core.map_string.random_map_string``); wygrywa z ``map_string``.
     random_map: bool = False
     include_center: bool = True
-    # Moduły wariantów gry (id z ``assets/config/variants.json``); None = moduły domyślne.
-    variants: list[str] | None = None
-    # Zgodność wstecz: talia agend "standard" albo źródło modułu talii agend (np. "absol").
-    agenda_deck: str = "standard"
+    # PAX 1.0 content set (Absol + Black Spectrum card list); False = official game.
+    pax: bool = False
+    # Number of Shard of the Throne copies in a PAX relic deck. ``None`` = the default from
+    # ``assets/config/pax.json`` (single source of the allowed range; core validates it).
+    pax_shard_copies: int | None = None
     # Zegar szachowy (RULES.md 58) — None = gra bez zegara.
     chess_clock: ChessClockConfig | None = None
     # Stała długość okien reakcji w s (RULES.md 54.11) — None = domyślna (20 s).

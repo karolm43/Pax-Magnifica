@@ -234,11 +234,13 @@ def card_pool_counts(state: GameState, registry: StaticDataRegistry) -> dict[str
         "actionCardDeck": sorted(state.decks.action_card_deck),
         "actionCardDiscard": list(state.decks.action_card_discard),
         "purgedCards": list(state.decks.purged),
-        # Talia agend ("standard" / źródło modułu, np. "absol") i moduły wariantów gry
-        # (core/variants) - front pokazuje właściwe pule kart.
-        "agendaVariant": state.decks.agenda_variant,
-        "variants": list(
-            variants.game_module_ids(state.decks.variants, state.decks.agenda_variant)
+        # Content set of the game (core/variants): the front shows the PAX pools when set.
+        # ``agendaVariant`` stays "standard" for the old UI; T-0080 replaces both fields.
+        "agendaVariant": "standard",
+        "variants": (
+            [state.decks.content_set]
+            if state.decks.content_set != variants.OFFICIAL
+            else []
         ),
     }
     # Agenda and relic decks: sorted contents (no order leak) + discard piles. Objective decks:

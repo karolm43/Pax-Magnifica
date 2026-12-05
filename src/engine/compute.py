@@ -242,22 +242,22 @@ def _worker_init(
     _WORKER.update(
         enabled=list(enabled_sources),
         clock=clock,
-        registries={(): base},
+        registries={base.content_set: base},
         placements=None,
         grid=None,
     )
 
 
 def _worker_registry(state: GameState) -> StaticDataRegistry:
-    """Registry of the game's variant set (same overlay the server uses), cached per worker."""
-    ids = tuple(variants.game_module_ids(state.decks.variants, state.decks.agenda_variant))
-    registries: dict[tuple[str, ...], StaticDataRegistry] = _WORKER["registries"]
-    registry = registries.get(ids)
+    """Registry of the game's content set (same overlay the server uses), cached per worker."""
+    content_set = variants.validate_content_set(state.decks.content_set)
+    registries: dict[str, StaticDataRegistry] = _WORKER["registries"]
+    registry = registries.get(content_set)
     if registry is None:
         registry = StaticDataRegistry(
-            enabled_sources=list(_WORKER["enabled"]), variant_ids=ids
+            enabled_sources=list(_WORKER["enabled"]), content_set=content_set
         )
-        registries[ids] = registry
+        registries[content_set] = registry
     if rules_hooks.bound_registry() is not registry:
         rules_hooks.bind_registry(registry)
     return registry
@@ -304,8 +304,8 @@ class Executor:
 
     In ``process`` mode the result waits at most ``deadline_s`` from the request; after that (or
     when the algorithm raises) the default move is returned - the game never waits forever.
-    Inline mode uses the injected ``registry`` (the current game's registry, variants included);
-    a worker builds it once per process and caches one registry per variant tuple.
+    Inline mode uses the injected ``registry`` (the current game's registry, content set
+    included); a worker builds it once per process and caches one registry per content set.
     """
 
     def __init__(

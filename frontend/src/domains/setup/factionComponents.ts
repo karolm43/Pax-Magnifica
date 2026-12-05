@@ -286,7 +286,7 @@ export function factionComponents(
   blackSpectrumPlots = false,
 ): FactionComponent[] {
   if (!factionId) return [];
-  // Firmament/Obsidian: ploty zależne od wariantu (Ustawienia → Game variants).
+  // Firmament/Obsidian: ploty zależne od zestawu treści (PAX 1.0 w tej grze).
   if (factionId === "firmament" || factionId === "obsidian") {
     return plotCardSet(blackSpectrumPlots);
   }

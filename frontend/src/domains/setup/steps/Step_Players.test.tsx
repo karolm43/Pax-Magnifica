@@ -1,8 +1,10 @@
 /* The lobby room (RULES.md 44.5a-44.5b): who sits where and what the host may change. */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLobbyRole } from "@/domains/network/setupSync";
+import { useSettingsStore } from "@/state/appStore";
 import { useSetupStore } from "../useSetupStore";
 import Step_Players from "./Step_Players";
 
@@ -38,6 +40,9 @@ describe("Step_Players as a lobby room", () => {
   beforeEach(() => {
     fetchMock.mockClear();
     vi.stubGlobal("fetch", fetchMock);
+    // jsdom has no PointerEvent, which the switch dispatches.
+    vi.stubGlobal("PointerEvent", MouseEvent);
+    useSettingsStore.getState().updateSettings({ paxDefault: false, paxShardCopies: 3 });
     useSetupStore.getState().reset();
     useSetupStore.getState().setPlayerCount(3);
   });
@@ -83,5 +88,33 @@ describe("Step_Players as a lobby room", () => {
     expect(within(invites).getByRole("button", { name: `Copy ${LINK}` })).toBeVisible();
     fireEvent.click(card(3).getByRole("button", { name: "Add a bot as Player 3" }));
     expect(screen.queryByRole("region", { name: "Invite friends" })).toBeNull();
+  });
+
+  // T-0080: one PAX switch at game creation; Shard copies only when PAX is on.
+  it("prefills the PAX switch and shard copies from the menu default", () => {
+    useSettingsStore.getState().updateSettings({ paxDefault: true, paxShardCopies: 2 });
+    useSetupStore.getState().reset();
+    setup({});
+    expect(screen.getByRole("switch", { name: "PAX" })).toBeChecked();
+    const group = screen.getByRole("radiogroup", { name: "Shard of the Throne copies" });
+    expect(within(group).getByRole("radio", { name: "2" })).toBeChecked();
+  });
+
+  it("shows the shard chips only with PAX on and writes them to the setup", async () => {
+    setup({});
+    expect(
+      screen.queryByRole("radiogroup", { name: "Shard of the Throne copies" }),
+    ).toBeNull();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("switch", { name: "PAX" }));
+    expect(useSetupStore.getState().pax).toBe(true);
+    const group = screen.getByRole("radiogroup", { name: "Shard of the Throne copies" });
+    await user.click(within(group).getByRole("radio", { name: "1" }));
+    expect(useSetupStore.getState().paxShardCopies).toBe(1);
+  });
+
+  it("keeps the PAX switch from a guest", () => {
+    setup({ isGuest: true, mySlot: 1, links: [] });
+    expect(screen.getByRole("switch", { name: "PAX" })).toHaveAttribute("data-disabled");
   });
 });

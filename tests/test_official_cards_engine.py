@@ -1,7 +1,7 @@
 """No manual fallback for official cards (user decision 2026-11-30, RULES.md 43, 51.6, 53).
 
 Every action card and agenda of the official decks of the enabled sources must be resolved by
-the engine. Fan variant decks (``assets/config/variants.json``) are not covered here.
+the engine. PAX 1.0 (``assets/config/pax.json``) is not covered here.
 """
 
 from __future__ import annotations

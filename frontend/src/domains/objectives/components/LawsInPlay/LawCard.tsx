@@ -8,6 +8,7 @@ import { LawDetailsCard } from "@/domains/cards/components/LawDetailsCard";
 import { searchKey, searchTarget } from "@/domains/search/searchKeys";
 import { getAgenda } from "@/entities/lookup/agendas";
 import { FanSourceBadge } from "@/shared/ui/FanSourceBadge";
+import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import { getTableName } from "@/entities/game/playerUtils";
 import styles from "./LawCard.module.css";
 
@@ -73,7 +74,8 @@ function LawCard({ law, playerData }: Props) {
           </span>
           <span className={styles.head}>
             <span className={styles.name}>
-              {law.name} <FanSourceBadge source={getAgenda(law.id)?.source} />
+              {law.name} <FanSourceBadge source={getAgenda(law.id)?.source} />{" "}
+              <PaxCardMark category="agendas" id={law.id} />
             </span>
             <Elected law={law} playerData={playerData} />
           </span>

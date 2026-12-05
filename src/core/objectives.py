@@ -55,25 +55,26 @@ def deck_card_ids(
     nowsze rozszerzenie wygrywa), potem alias - ``agendas_pok`` i ``agendas_base_game``
     mają po 50 kart, remis nie może wybrać przestarzałej talii base.
 
-    Ze ``state``: skład talii W TEJ GRZE - moduł wariantu rejestru gry
-    (``registry.variant_modules``, core/variants) może zastąpić całą talię. Erraty
+    Ze ``state``: skład talii W TEJ GRZE - zestaw treści rejestru gry
+    (``registry.variant_plan``, core/variants) może zastąpić całą talię. Erraty
     pojedynczych kart są nałożone w rejestrze (te same id).
     """
     if state is None:
         return variants.official_deck_ids(registry, deck_type)
-    return variants.game_deck_ids(registry, deck_type)
+    return variants.game_deck_ids(registry, deck_type, state.decks.pax_shard_copies)
 
 
 def agenda_deck_ids(registry: StaticDataRegistry, variant: str = AGENDA_STANDARD) -> list[str]:
-    """Karty talii agend dla starego pola ``agenda_variant`` (``standard`` albo np. ``absol``).
+    """Karty talii agend (zgodność wstecz: ``standard`` albo dawne ``absol``).
 
-    Rejestr musi mieć moduł tej talii (``StaticDataRegistry(variant_ids=...)``). Nieznany
-    wariant albo brak talii -> ``ValueError``. Nowy kod: ``deck_card_ids(..., state)``.
+    PAX 1.0 jest zestawem treści, nie modułem talii: rejestr PAX zwraca jego własną talię
+    agend dla ``absol``/``pax``, oficjalny — oficjalną. Nowy kod: ``deck_card_ids(..., state)``.
     """
-    module = variants.module_for_agenda_variant(variant)
-    if module is None:
+    if variant == AGENDA_STANDARD:
         return variants.official_deck_ids(registry, "agenda")
-    return variants.variant_deck_ids(registry, module, "agenda")
+    if registry.content_set == variants.PAX and variant in {"absol", "pax", variants.PAX}:
+        return variants.game_deck_ids(registry, "agenda")
+    raise variants.VariantConfigError(f"Unknown agenda deck variant: {variant!r}.")
 
 
 def _in_any_deck(registry: StaticDataRegistry, deck_type: str, card_id: str) -> bool:

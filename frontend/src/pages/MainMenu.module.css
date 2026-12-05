@@ -229,6 +229,29 @@
   background: linear-gradient(90deg, var(--ds-h22), transparent);
 }
 
+/* ── Expansions (DLC): plain switch under the navigation ───────────────── */
+
+.dlc {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-xs);
+  width: min(100%, 460px);
+  margin-left: 18px;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--ds-h10);
+}
+
+.dlcTitle {
+  margin: 0;
+  font-family: var(--ds-font-display);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgb(252 162 43 / 0.9);
+}
+
 /* ── Prawa kolumna: ostatnie gry ──────────────────────────────────────── */
 
 .right {

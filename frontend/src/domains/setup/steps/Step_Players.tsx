@@ -24,6 +24,8 @@ import { canEditSlot, swapPlayers, useLobbyRole } from "@/domains/network/setupS
 import { useLobbyActions } from "@/domains/network/useLobby";
 import { useState, type CSSProperties } from "react";
 import { useEngineConfig } from "@/api/useNewGame";
+import { Switch } from "@/ds";
+import { PaxBadge } from "@/shared/ui/PaxBadge";
 import { SetupToolbar } from "../SetupToolbar";
 import type { SetupStepProps } from "../SetupWizard";
 import {
@@ -353,6 +355,10 @@ export default function Step_Players({ stage, factionById }: SetupStepProps) {
   const mapString = useSetupStore((s) => s.mapString);
   const setPlayerCount = useSetupStore((s) => s.setPlayerCount);
   const setMapString = useSetupStore((s) => s.setMapString);
+  const pax = useSetupStore((s) => s.pax);
+  const setPax = useSetupStore((s) => s.setPax);
+  const paxShardCopies = useSetupStore((s) => s.paxShardCopies);
+  const setPaxShardCopies = useSetupStore((s) => s.setPaxShardCopies);
 
   const applyControlPreset = useSetupStore((s) => s.applyControlPreset);
   const swapSeat = useSetupStore((s) => s.swapSeat);
@@ -418,6 +424,10 @@ export default function Step_Players({ stage, factionById }: SetupStepProps) {
           </span>
         </div>
 
+        {/* Pre-game the content set lives only on the host's side (the lobby draft has no
+            PAX field yet), so a guest does not claim a badge they cannot verify. */}
+        <PaxBadge pax={pax && !(role.active && role.isGuest)} />
+
         {stage?.message && <span className={styles.topMessage}>{stage.message}</span>}
 
         <div className={styles.startZone}>
@@ -479,6 +489,44 @@ export default function Step_Players({ stage, factionById }: SetupStepProps) {
                 </button>
               ))}
             </div>
+          </section>
+
+          <section className={styles.section}>
+            <h2 className={styles.sectionTitle}>Expansions (DLC)</h2>
+            <Switch
+              checked={pax}
+              onChange={(event) => setPax(event.currentTarget.checked)}
+              label="PAX"
+              disabled={role.active && role.isGuest}
+            />
+            <p className={styles.hint}>
+              PAX 1.0 fan cards and a PAX relic deck for new games.
+            </p>
+            {pax && (
+              <div className={styles.dlcShards}>
+                <span className={styles.fieldLabel}>Shard of the Throne copies</span>
+                <div
+                  className={styles.countRow}
+                  role="radiogroup"
+                  aria-label="Shard of the Throne copies"
+                >
+                  {[1, 2, 3].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      role="radio"
+                      aria-checked={paxShardCopies === n}
+                      className={`${styles.countButton} ${
+                        paxShardCopies === n ? styles.countButtonOn : ""
+                      }`}
+                      onClick={() => setPaxShardCopies(n)}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
 
           <section className={styles.section}>

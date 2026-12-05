@@ -6,6 +6,7 @@ import {
 } from "@/domains/cards/components/CardDetailsModal/CardDetailsModal";
 import { cardSearchKey, searchTarget } from "@/domains/search/searchKeys";
 import { FanSourceBadge } from "@/shared/ui/FanSourceBadge";
+import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import styles from "./CardPoolBrowser.module.css";
 
 const NOTE = /(\[Note:[^\]]*\])/i;
@@ -67,6 +68,9 @@ export function CardPoolBrowser({ groups, renderActions, deckId }: Props) {
                   <header className={styles.header}>
                     <span className={styles.name}>{entry.name}</span>
                     <FanSourceBadge source={entry.source} />
+                    {entry.paxCategory && (
+                      <PaxCardMark category={entry.paxCategory} id={entry.alias} />
+                    )}
                     {entry.copies && entry.copies > 1 && (
                       <span className={styles.copies}>×{entry.copies}</span>
                     )}

@@ -16,6 +16,12 @@ import { hasDeferredStartingTech } from "./deferredTech";
 import { familyOfVariant, variantMentor, VARIANT_FAMILIES } from "./factionVariants";
 import type { FactionInfo, NewGamePlayer } from "@/api/useNewGame";
 import {
+  PAX_SHARD_COPIES_MAX,
+  PAX_SHARD_COPIES_MIN,
+  resolvePaxShardCopies,
+  useSettingsStore,
+} from "@/state/appStore";
+import {
   DEFAULT_PLAYER_COLORS,
   PLAYER_COLOR_OPTIONS,
   preferredColorsOf,
@@ -285,6 +291,10 @@ export interface SetupStore {
   slots: SetupSlot[];
   /** Opcjonalny map string (puste → mapa testowa po stronie backendu). */
   mapString: string;
+  /** PAX 1.0 content set for the game being created (host's choice). */
+  pax: boolean;
+  /** Shard of the Throne copies in a PAX relic deck (1-3). */
+  paxShardCopies: number;
   /** Indeks bieżącego kroku w `SETUP_STEPS` (0-bazowy). */
   currentStepIndex: number;
 
@@ -331,6 +341,10 @@ export interface SetupStore {
    */
   applyControlPreset: (preset: "HUMAN" | "BOT") => void;
   setMapString: (value: string) => void;
+  /** PAX switch in the game setup (host only; prefilled from the menu default). */
+  setPax: (value: boolean) => void;
+  /** Shard of the Throne copies (clamped to 1-3). */
+  setPaxShardCopies: (value: number) => void;
   goToStep: (index: number) => void;
   nextStep: () => void;
   prevStep: () => void;
@@ -342,10 +356,20 @@ function initialSlots(): SetupSlot[] {
   return resizeSlots([], DEFAULT_PLAYERS);
 }
 
+/** Defaults for a fresh wizard: the menu's PAX switch (this computer) applies. */
+function initialPax(): { pax: boolean; paxShardCopies: number } {
+  const settings = useSettingsStore.getState().settings;
+  return {
+    pax: settings.paxDefault,
+    paxShardCopies: resolvePaxShardCopies(settings.paxShardCopies),
+  };
+}
+
 export const useSetupStore = create<SetupStore>((set) => ({
   playerCount: DEFAULT_PLAYERS,
   slots: initialSlots(),
   mapString: "",
+  ...initialPax(),
   currentStepIndex: 0,
 
   setPlayerCount: (count) =>
@@ -460,6 +484,16 @@ export const useSetupStore = create<SetupStore>((set) => ({
 
   setMapString: (value) => set({ mapString: value }),
 
+  setPax: (value) => set({ pax: value }),
+
+  setPaxShardCopies: (value) =>
+    set({
+      paxShardCopies: Math.min(
+        PAX_SHARD_COPIES_MAX,
+        Math.max(PAX_SHARD_COPIES_MIN, Math.trunc(value)),
+      ),
+    }),
+
   goToStep: (index) =>
     set(() => ({
       currentStepIndex: Math.max(0, Math.min(index, SETUP_STEPS.length - 1)),
@@ -480,6 +514,7 @@ export const useSetupStore = create<SetupStore>((set) => ({
       playerCount: DEFAULT_PLAYERS,
       slots: initialSlots(),
       mapString: "",
+      ...initialPax(),
       currentStepIndex: 0,
     }),
 }));
@@ -681,7 +716,15 @@ export function toNewGameRequest(
   mapString: string,
   factionById: Map<string, FactionInfo>,
   seatPositions?: readonly string[],
-): { players: NewGamePlayer[]; map_string?: string; random_map?: boolean } {
+  pax = false,
+  paxShardCopies = 3,
+): {
+  players: NewGamePlayer[];
+  map_string?: string;
+  random_map?: boolean;
+  pax: boolean;
+  pax_shard_copies?: number;
+} {
   const players: NewGamePlayer[] = slots.map((slot) => {
     const name = slot.name.trim();
     const isRandom = slot.factionId === RANDOM_FACTION;
@@ -708,10 +751,19 @@ export function toNewGameRequest(
     return player;
   });
 
-  if (mapString.trim() === RANDOM_MAP) return { players, random_map: true };
+  if (mapString.trim() === RANDOM_MAP) {
+    return {
+      players,
+      random_map: true,
+      pax,
+      ...(pax ? { pax_shard_copies: resolvePaxShardCopies(paxShardCopies) } : {}),
+    };
+  }
   return {
     players,
     map_string: mapString.trim() || undefined,
+    pax,
+    ...(pax ? { pax_shard_copies: resolvePaxShardCopies(paxShardCopies) } : {}),
   };
 }
 

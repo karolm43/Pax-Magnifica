@@ -26,4 +26,10 @@ describe("SettingsModal", () => {
     await user.click(others);
     expect(useSettingsStore.getState().settings.showPlayerHands).toBe(false);
   });
+
+  // T-0080: the eight variant switches are gone; PAX lives in the menu and the setup wizard.
+  it("has no Variants tab", () => {
+    render(<SettingsModal opened onClose={() => {}} />);
+    expect(screen.queryByRole("tab", { name: "Variants" })).toBeNull();
+  });
 });
