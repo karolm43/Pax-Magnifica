@@ -963,6 +963,11 @@ def _fixed_threshold(amount: int) -> ObjectiveThresholdFn:
     return threshold
 
 
+def _player_count_threshold(state: GameState, _registry: StaticDataRegistry) -> int:
+    """Foster Cohesion: "all other players", i.e. one per other seated player (min 1)."""
+    return max(len(state.players) - 1, 1)
+
+
 def _not_any_home(v: View, position: str) -> bool:
     """A "non-home system": no player's home system, eliminated players included."""
     return position not in v.all_homes()
@@ -1122,6 +1127,218 @@ def _pax_master_science(v: View) -> int:
         for other in neighbours
     )
     return max(0, mine - (totals[0] + totals[1]))
+
+
+# --- PAX full-logic secret objectives (T-0109, R67 §67.8 point 7) ---------------------------
+# Same rule as the public objectives above: a replacement gets its OWN evaluator, never
+# ``inherit_official``. The shared predicates (``View``, ``_p_faction_techs``, ...) stay the
+# single place the condition is expressed; each helper below adds only the PAX wording.
+
+
+def _pax_faction_tech_colors(v: View) -> set[str]:
+    """Colours of the faction technologies that make up Adapt New Strategies' first half.
+
+    A copied Valefar technology lives in ``technologies`` with the copied card's faction, so it
+    is counted like ``_p_faction_techs`` counts it (the assimilator itself stays excluded - the
+    copied faction technology is what "counts" while the token is placed).
+    """
+    colors: set[str] = set()
+    for tech_id in v.player.technologies:
+        tech = v.registry.technologies.get(tech_id)
+        if tech is None or not tech.faction or tech_id in ("vax", "vay"):
+            continue
+        colors.update(
+            color.upper() for color in tech.types if color.upper() in _MAIN_TECH_COLORS
+        )
+    return colors
+
+
+def _planet_has_any_specialty(v: View, planet_id: str, colors: set[str]) -> bool:
+    stats = planet_stats(v.state, v.registry, planet_id)
+    if stats is None:
+        return False
+    return any(specialty.upper() in colors for specialty in stats.tech_specialties)
+
+
+def _pax_adapt_new_strategies(v: View) -> int:
+    """2 faction technologies + 2 planets whose specialty matches those technologies' colours."""
+    techs = _p_faction_techs(v)
+    colors = _pax_faction_tech_colors(v)
+    planets = sum(
+        1 for planet_id in v.owned if _planet_has_any_specialty(v, planet_id, colors)
+    )
+    return min(techs, planets, 2)
+
+
+def _pax_both_wormholes(v: View) -> int:
+    """1+ ships in an alpha system AND 1+ ships in a DIFFERENT beta system."""
+    alpha = {
+        pos for pos in v.state.systems
+        if v.ships_in(pos) > 0 and "ALPHA" in v.wormholes(pos)
+    }
+    beta = {
+        pos for pos in v.state.systems
+        if v.ships_in(pos) > 0 and "BETA" in v.wormholes(pos)
+    }
+    if any(a != b for a in alpha for b in beta):
+        return 2
+    return 1 if alpha or beta else 0
+
+
+def _pax_non_home_value(v: View, kind: str) -> int:
+    return sum(v.planet_value(p, kind) for p in v.owned if v.in_non_home(p))
+
+
+def _pax_foster_cohesion(v: View) -> int:
+    """All other players are neighbours, and two neighbours are not neighbours with each other."""
+    graph = neighbors_by_player(v.state, v.grid)
+    neighbours = graph.get(v.pid, set())
+    count = len(neighbours)
+    others = max(len(v.state.players) - 1, 0)
+    pair = any(
+        b not in graph.get(a, set())
+        for a in neighbours
+        for b in neighbours
+        if a != b
+    )
+    if not pair:
+        return min(count, max(others - 1, 0))
+    return min(count, others)
+
+
+def _dock_positions(v: View) -> list[str]:
+    """Systems where the player has a space dock (a Saar Floating Factory still sits in space)."""
+    positions: set[str] = set()
+    for position, system in v.state.systems.items():
+        if system.space_units.get(v.pid, {}).get("spacedock", 0) > 0:
+            positions.add(position)
+            continue
+        if any(
+            by_player.get(v.pid, {}).get("spacedock", 0) > 0
+            for by_player in system.planet_units.values()
+        ):
+            positions.add(position)
+    return sorted(positions)
+
+
+def _pax_space_docks(v: View) -> int:
+    """3 docks in pairwise non-adjacent systems (2 = a non-adjacent pair, 1 = any dock)."""
+    positions = _dock_positions(v)
+    adjacent = {position: set(v.grid.neighbors(position)) for position in positions}
+    for index, first in enumerate(positions):
+        for second_index in range(index + 1, len(positions)):
+            second = positions[second_index]
+            if second in adjacent[first]:
+                continue
+            for third in positions[second_index + 1:]:
+                if third not in adjacent[first] and third not in adjacent[second]:
+                    return 3
+    for index, first in enumerate(positions):
+        for second in positions[index + 1:]:
+            if second not in adjacent[first]:
+                return 2
+    return 1 if positions else 0
+
+
+def _pax_dreadnought_systems(v: View) -> int:
+    return min(
+        sum(
+            1 for position in v.state.systems
+            if _not_my_home(v, position)
+            and v.ships(position).get("dreadnought", 0) > 0
+        ),
+        5,
+    )
+
+
+def _pax_anomaly_systems(v: View) -> int:
+    """Ship systems matched to DISTINCT adjacent anomalies (a bipartite matching, capped at 3)."""
+    adjacency = {
+        position: {n for n in v.grid.neighbors(position) if v.is_anomaly(n)}
+        for position in v.state.systems
+        if v.ships_in(position) > 0
+    }
+    adjacency = {position: anomalies for position, anomalies in adjacency.items() if anomalies}
+    matched: dict[str, str] = {}
+
+    def augment(position: str, seen: set[str]) -> bool:
+        for anomaly in sorted(adjacency[position]):
+            if anomaly in seen:
+                continue
+            seen.add(anomaly)
+            if anomaly not in matched or augment(matched[anomaly], seen):
+                matched[anomaly] = position
+                return True
+        return False
+
+    count = sum(1 for position in sorted(adjacency) if augment(position, set()))
+    return min(count, 3)
+
+
+def _pax_master_laws(v: View) -> int:
+    """4 technologies of one colour + a planet with a specialty of that colour."""
+    counts = v.color_counts()
+    options: list[tuple[frozenset[str], int]] = [
+        (frozenset({color}), amount) for color, amount in counts.items()
+    ]
+    pair = v.synergy()
+    if pair is not None:
+        options.append((frozenset(pair), sum(counts[color] for color in pair)))
+    best = min(max(amount for _colors, amount in options), 3)
+    for colors, amount in options:
+        if amount < 4:
+            continue
+        if any(
+            _planet_has_any_specialty(v, planet_id, set(colors)) for planet_id in v.owned
+        ):
+            return 4
+    return best
+
+
+def _pax_mech_systems(v: View) -> int:
+    positions = {
+        position
+        for position, system in v.state.systems.items()
+        if _not_my_home(v, position)
+        and any(
+            by_player.get(v.pid, {}).get("mech", 0) > 0
+            for by_player in system.planet_units.values()
+        )
+    }
+    return min(len(positions), 4)
+
+
+def _pax_legendary_non_home(v: View) -> int:
+    count = 0
+    for planet_id in v.owned:
+        position = v.planet_pos.get(planet_id)
+        if (
+            is_legendary(v.state, v.registry, planet_id)
+            and (position is None or _not_my_home(v, position))
+        ):
+            count += 1
+    return min(count, 2)
+
+
+def _pax_note_owners(v: View) -> int:
+    """Promissory notes in the play area from at least 2 DIFFERENT players."""
+    from src.core.objective_events import _note_owner, other_players_notes  # lokalnie: cykl
+
+    owners = {
+        owner
+        for note_id in other_players_notes(v.state, v.registry, v.pid)
+        if (owner := _note_owner(v.state, v.registry, note_id)) is not None
+    }
+    return min(len(owners), 2)
+
+
+def _pax_threaten_enemies(v: View) -> int:
+    homes = set(v.other_homes())
+    best = 0
+    for position in v.state.systems:
+        if any(position in v.grid.neighbors(home) for home in homes):
+            best = max(best, v.non_fighter_ships_in(position))
+    return min(best, 3)
 
 
 def _pax_raise_fleet(v: View) -> int:
@@ -1300,6 +1517,43 @@ _PAX_OBJECTIVES: dict[str, ObjectiveLogic] = {
     ),
 }
 
+# The 13 status-phase Black Spectrum secrets. The five event secrets (btv, dyp, sar, uf, dp)
+# declare ``progress=None``: they only make the objective coded, so ``objective_events`` can
+# offer it; their condition is checked at the moment it happens (R67 §67.8 point 7).
+_PAX_SECRET_OBJECTIVES: dict[str, ObjectiveLogic] = {
+    "ans": ObjectiveLogic(
+        progress=_pax_adapt_new_strategies, threshold=_fixed_threshold(2)
+    ),
+    "btgk": ObjectiveLogic(progress=_pax_both_wormholes, threshold=_fixed_threshold(2)),
+    "eh": ObjectiveLogic(
+        progress=lambda v: _pax_non_home_value(v, "inf"), threshold=_fixed_threshold(12)
+    ),
+    "fc": ObjectiveLogic(
+        progress=_pax_foster_cohesion, threshold=_player_count_threshold
+    ),
+    "fwm": ObjectiveLogic(progress=_pax_space_docks, threshold=_fixed_threshold(3)),
+    "gamf": ObjectiveLogic(
+        progress=_pax_dreadnought_systems, threshold=_fixed_threshold(5)
+    ),
+    "hrm": ObjectiveLogic(
+        progress=lambda v: _pax_non_home_value(v, "res"), threshold=_fixed_threshold(12)
+    ),
+    "lsc": ObjectiveLogic(progress=_pax_anomaly_systems, threshold=_fixed_threshold(3)),
+    "mlp": ObjectiveLogic(progress=_pax_master_laws, threshold=_fixed_threshold(4)),
+    "mtm": ObjectiveLogic(progress=_pax_mech_systems, threshold=_fixed_threshold(4)),
+    "sai": ObjectiveLogic(
+        progress=_pax_legendary_non_home, threshold=_fixed_threshold(2)
+    ),
+    "sb": ObjectiveLogic(progress=_pax_note_owners, threshold=_fixed_threshold(2)),
+    "te": ObjectiveLogic(progress=_pax_threaten_enemies, threshold=_fixed_threshold(3)),
+    # Event-scored: ``objective_events`` offers them; no status-phase progress bar.
+    "btv": ObjectiveLogic(progress=None, threshold=_fixed_threshold(1)),
+    "dp": ObjectiveLogic(progress=None, threshold=_fixed_threshold(1)),
+    "dyp": ObjectiveLogic(progress=None, threshold=_fixed_threshold(1)),
+    "sar": ObjectiveLogic(progress=None, threshold=_fixed_threshold(1)),
+    "uf": ObjectiveLogic(progress=None, threshold=_fixed_threshold(1)),
+}
+
 
 _PROGRESS: dict[str, Callable[[View], int]] = {
     "push_boundaries": _p_push_boundaries,
@@ -1401,5 +1655,12 @@ for _objective_id, _objective_logic in _PAX_OBJECTIVES.items():
     declare_variant_objective(
         _PAX_BLACK_SPECTRUM,
         f"{ComponentCategory.PUBLIC_OBJECTIVE.value}:{_objective_id}",
+        _objective_logic,
+    )
+
+for _objective_id, _objective_logic in _PAX_SECRET_OBJECTIVES.items():
+    declare_variant_objective(
+        _PAX_BLACK_SPECTRUM,
+        f"{ComponentCategory.SECRET_OBJECTIVE.value}:{_objective_id}",
         _objective_logic,
     )

@@ -2,9 +2,9 @@
 
 Worked examples: E-Res Siphons (official 4 trade goods, PAX 3; state-level and through a
 real POST) and Centralize Galactic Trade (official cost 10, PAX 14). The negative case is a
-replaced PAX secret objective with no registration (``btv``): the kit refuses it as inert.
-Probes pin the one registration predicate (leader unlock / window use variants) and the real
-map / real label paths.
+replaced PAX secret objective with its declaration removed (``btv``): the kit refuses it as
+inert. Probes pin the one registration predicate (leader unlock / window use variants) and the
+real map / real label paths.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import pytest
 from src.core import (
     faction_components,
     leaders,
+    objective_progress,
     objectives,
     rules_hooks,
     triggers,
@@ -311,11 +312,19 @@ def _no_op_case(
 
 
 def test_a_case_for_an_uncoded_card_fails_the_registration_check(
-    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+    registry: StaticDataRegistry,
+    pax_registry: StaticDataRegistry,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def expect_nothing(_run: PaxRun) -> None:
         return None
 
+    # T-0109 codes every replaced secret objective; remove btv's declaration to reproduce
+    # the interim "replaced, not declared" state.
+    monkeypatch.delitem(
+        objective_progress._VARIANT_OBJECTIVES,  # noqa: SLF001
+        ("black_spectrum", "secret_objectives:btv"),
+    )
     case = PaxCardCase(
         component_key="secret_objectives:btv",  # replaced, not declared for PAX
         act=lambda _game: None,

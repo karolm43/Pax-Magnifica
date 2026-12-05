@@ -15,7 +15,7 @@ import pytest
 
 from src.api import pax_status
 from src.audit import pax_coverage
-from src.core import card_amounts, rules_hooks, variants
+from src.core import card_amounts, objective_progress, rules_hooks, variants
 from src.core.components import ComponentCategory
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import SOURCE_FACTION, HookKind, HookSource
@@ -131,9 +131,16 @@ def test_report_names_the_political_secret_in_p7(pax: StaticDataRegistry) -> Non
 # --- Status -----------------------------------------------------------------------------------
 
 
-def test_a_card_with_a_fake_pax_hook_counts_as_coded(pax: StaticDataRegistry) -> None:
-    # Every PAX public objective is coded after T-0108; a secret objective is still text-only.
+def test_a_card_with_a_fake_pax_hook_counts_as_coded(
+    pax: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Every PAX public objective is coded after T-0108 and every replaced secret after T-0109;
+    # delete one declaration to reproduce the interim text-only state.
     key = "secret_objectives:btv"
+    monkeypatch.delitem(
+        objective_progress._VARIANT_OBJECTIVES,  # noqa: SLF001
+        ("black_spectrum", key),
+    )
     assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_TEXT_ONLY
     with rules_hooks.temporary_hooks():
         rules_hooks.register(
@@ -147,6 +154,30 @@ def test_a_card_with_a_fake_pax_hook_counts_as_coded(pax: StaticDataRegistry) ->
         row = next(row for row in _rows(pax) if "bsp_btv" in row.ids)
         assert pax_coverage.row_status(pax, row) == variants.PAX_STATUS_CODED
     assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_TEXT_ONLY
+
+
+def test_a_partial_declaration_wins_over_coded(pax: StaticDataRegistry) -> None:
+    """T-0110 follow-up: a card with one not-automated clause is ``partial``, never ``coded``."""
+    key = "technologies:amd"
+    assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_CODED
+    with rules_hooks.temporary_hooks():
+        rules_hooks.declare_partial(key, "test clause")
+        assert (
+            variants.pax_component_status(pax, key) == variants.PAX_STATUS_PARTIAL
+        )
+        row = next(row for row in _rows(pax) if "bsp_amd" in row.ids)
+        assert pax_coverage.row_status(pax, row) == variants.PAX_STATUS_PARTIAL
+    assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_CODED
+
+
+def test_gls_is_partial_because_the_planetary_shield_clause_is_not_automated(
+    pax: StaticDataRegistry,
+) -> None:
+    key = "technologies:gls"
+    assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_PARTIAL
+    assert rules_hooks.partial_reason(key)
+    row = next(row for row in _rows(pax) if "bsp_gls" in row.ids)
+    assert pax_coverage.row_status(pax, row) == variants.PAX_STATUS_PARTIAL
 
 
 def test_a_numbers_only_card_read_from_data_counts_as_coded(
@@ -163,6 +194,10 @@ def test_inherit_flag_without_a_delta_is_inherits_official(
     pax: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     key = "secret_objectives:btv"
+    monkeypatch.delitem(
+        objective_progress._VARIANT_OBJECTIVES,  # noqa: SLF001
+        ("black_spectrum", key),
+    )
     monkeypatch.setattr(
         pax,
         "variant_plan",
@@ -210,6 +245,7 @@ def test_variant_payload_carries_pax_status_in_a_pax_game(
     assert statuses
     assert set(statuses) <= {
         variants.PAX_STATUS_CODED,
+        variants.PAX_STATUS_PARTIAL,
         variants.PAX_STATUS_INHERITS_OFFICIAL,
         variants.PAX_STATUS_TEXT_ONLY,
     }
@@ -219,9 +255,12 @@ def test_variant_payload_carries_pax_status_in_a_pax_game(
     assert isinstance(public, dict)
     assert public["amass_wealth"]["pax_status"] == variants.PAX_STATUS_CODED
     assert public["become_legend"]["pax_status"] == variants.PAX_STATUS_CODED
+    techs = entries["technologies"]
+    assert isinstance(techs, dict)
+    assert techs["gls"]["pax_status"] == variants.PAX_STATUS_PARTIAL
     secret = entries["secret_objectives"]
     assert isinstance(secret, dict)
-    assert secret["btv"]["pax_status"] == variants.PAX_STATUS_TEXT_ONLY
+    assert secret["btv"]["pax_status"] == variants.PAX_STATUS_CODED
 
 
 def test_an_official_game_has_no_pax_status_field() -> None:

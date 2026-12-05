@@ -573,7 +573,11 @@ GATED_REGISTRIES: tuple[GatedRegistry, ...] = (
     ),
     GatedRegistry(
         "objective_progress",
-        ("src/core/objective_progress.py",),
+        (
+            "src/core/objective_progress.py",
+            # Event secrets ask the same objective gate before choosing the official offer.
+            "src/core/objective_events.py",
+        ),
         _objectives_serve,
     ),
 )

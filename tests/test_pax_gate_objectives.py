@@ -233,7 +233,13 @@ def test_pax_inert_public_objective_cannot_be_scored(
         objectives.score_public(state, pax, HexGrid(), "p1", "raise_fleet")
 
 
-def test_pax_inert_event_objective_cannot_be_claimed(pax: StaticDataRegistry) -> None:
+def test_pax_inert_event_objective_cannot_be_claimed(
+    pax: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delitem(
+        objective_progress._VARIANT_OBJECTIVES,  # noqa: SLF001
+        ("black_spectrum", "secret_objectives:btv"),
+    )
     state = _event_state("btv")
     with pytest.raises(ValueError, match="not yet coded for PAX: Brave the Void"):
         objective_events.claim(state, pax, "p1", "btv")
@@ -254,11 +260,10 @@ def test_numbers_only_objectives_are_variant_declarations(
         variants.pax_component_status(pax, "public_objectives:centralize_trade")
         == variants.PAX_STATUS_CODED
     )
-    # T-0108 codes every PAX public objective; a replaced secret objective stays text-only
-    # until its own stage ticket (T-0109).
+    # T-0108 codes every PAX public objective, T-0109 every replaced secret objective.
     assert (
         variants.pax_component_status(pax, "secret_objectives:btv")
-        == variants.PAX_STATUS_TEXT_ONLY
+        == variants.PAX_STATUS_CODED
     )
 
 
@@ -304,15 +309,22 @@ def test_pax_numbers_only_objective_scores_with_the_pax_number(
 
 
 def test_pax_event_objective_gets_no_offer(
-    pax: StaticDataRegistry, official: StaticDataRegistry
+    pax: StaticDataRegistry,
+    official: StaticDataRegistry,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    for objective_id in ("dyp", "sar"):
+        monkeypatch.delitem(
+            objective_progress._VARIANT_OBJECTIVES,  # noqa: SLF001
+            ("black_spectrum", f"secret_objectives:{objective_id}"),
+        )
     combat = ActiveCombat(
         kind="space", position="000", attacker="p1", defender="p2", step=CombatStep.ROLL
     )
     pax_state = _event_state("dyp")
     rules_hooks.bind_registry(pax)
     objective_events.on_combat_end(pax_state, None, combat, "p1")
-    assert _claims(pax_state) == []  # dyp and sar are replaced and not coded yet
+    assert _claims(pax_state) == []  # dyp and sar simulated inert (no declaration)
 
     official_state = _event_state("dyp")
     rules_hooks.bind_registry(official)
@@ -324,7 +336,13 @@ def test_pax_event_objective_gets_no_offer(
     assert "sar" in _claims(official_sar)
 
 
-def test_pax_dictate_policy_gets_no_offer(pax: StaticDataRegistry) -> None:
+def test_pax_dictate_policy_gets_no_offer(
+    pax: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delitem(
+        objective_progress._VARIANT_OBJECTIVES,  # noqa: SLF001
+        ("black_spectrum", "secret_objectives:dp"),
+    )
     state = _event_state("dp")
     state.decks.agenda_laws = {"a": "for", "b": "for", "c": "for"}
     rules_hooks.bind_registry(pax)

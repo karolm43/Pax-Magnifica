@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from src.core import board_graph, objective_progress, rules_hooks, ship_roles
+from src.core import board_graph, objective_progress, rules_hooks, ship_roles, variants
 from src.core.components import ComponentCategory, PromissoryNoteDef
 from src.core.game_state import (
     AgendaStep,
@@ -51,10 +51,32 @@ EVENT_OBJECTIVES = frozenset({
 _FIGHTER = "fighter"
 _GROUND = ("infantry", "mech")
 _BIG_SHIPS = ("warsun", "flagship")
-_DYP_SHIPS = 3
-_DICTATE_LAWS = 3
+# Per-variant numbers, read from the card text of the version in play (R67 §67.8 point 7):
+# official Demonstrate Your Power 3 ships, Black Spectrum 5; Dictate Policy is 3 laws in both
+# (`assets/data/secret_objectives/*.json`). The source comes from ``registry.variant_replaced``.
+_DYP_SHIPS: dict[str, int] = {"official": 3, "black_spectrum": 5}
+_DICTATE_LAWS: dict[str, int] = {"official": 3, "black_spectrum": 3}
 _ELECT_PLAYER_KINDS = ("player", "player_techs")
 _ELECT_PLANET_KINDS = ("planet", "planet_non_home", "planet_non_home_not_mecatol")
+
+
+def _variant_value(
+    registry: StaticDataRegistry | None, objective_id: str, values: dict[str, int]
+) -> int:
+    """The number of the version in play for an event objective (official when not replaced)."""
+    source = (
+        registry.variant_replaced.get(f"secret_objectives:{objective_id}")
+        if registry is not None
+        else None
+    )
+    return values.get(source or "official", values["official"])
+
+
+def _official_active(registry: StaticDataRegistry | None, objective_id: str) -> bool:
+    """Does the OFFICIAL version of this event objective run in this content set?"""
+    return registry is None or variants.official_active(
+        registry, f"secret_objectives:{objective_id}"
+    )
 
 
 def _registry() -> StaticDataRegistry | None:
@@ -417,35 +439,101 @@ def _dyp_ships(state: GameState, position: str, player_id: str) -> int:
     return sum(n for bt, n in ships.items() if bt != _FIGHTER)
 
 
+def _space_units(state: GameState, position: str, player_id: str, base_type: str) -> int:
+    system = state.systems.get(position)
+    if system is None:
+        return 0
+    return system.space_units.get(player_id, {}).get(base_type, 0)
+
+
+def _ground_in_space(state: GameState, position: str, player_id: str) -> int:
+    """Ground forces carried in the space area (Brave the Void uses the active system)."""
+    system = state.systems.get(position)
+    if system is None:
+        return 0
+    units = system.space_units.get(player_id, {})
+    return sum(units.get(base_type, 0) for base_type in _GROUND)
+
+
+def _is_player(state: GameState, player_id: str | None) -> bool:
+    """A neutral is not a player ("against a player" - official handling)."""
+    return player_id is not None and player_id in state.players
+
+
 def on_combat_end(
     state: GameState, grid: HexGrid | None, combat: ActiveCombat, winner: str | None
 ) -> None:
-    """Koniec walki (zwycięzca albo remis): btv, dts, baf, sar, uf, dyp."""
+    """Koniec walki (zwycięzca albo remis): btv, dts, baf, sar, uf, dyp.
+
+    PAX (`R67 §67.8 point 7`) replaces four of them with their own condition: the wrapper here
+    only picks the version in play, the condition stays next to the official one.
+    """
+    registry = _registry()
     sides = [combat.attacker, combat.defender]
-    if combat.kind == "space" and _coded(_registry(), "dyp"):
+    dyp_official = _official_active(registry, "dyp")
+    if combat.kind == "space" and _coded(registry, "dyp") and dyp_official:
         for pid in sides:
-            if _dyp_ships(state, combat.position, pid) >= _DYP_SHIPS:
+            if _dyp_ships(state, combat.position, pid) >= _variant_value(
+                registry, "dyp", _DYP_SHIPS
+            ):
                 offer_secret_if_held(state, pid, "dyp", combat)  # nie trzeba wygrywać
     if winner is None:
         return
     loser = combat.defender if winner == combat.attacker else combat.attacker
-    if grid is not None and grid.anomalies_at(combat.position):
-        offer_secret_if_held(state, winner, "btv", combat)
+    both_players = _is_player(state, winner) and _is_player(state, loser)
+    if (
+        not dyp_official
+        and combat.kind == "space"
+        and both_players
+        and _coded(registry, "dyp")
+        and _dyp_ships(state, combat.position, winner)
+        >= _variant_value(registry, "dyp", _DYP_SHIPS)
+    ):
+        offer_secret_if_held(state, winner, "dyp", combat)  # PAX: must win + 5 ships
+    if _official_active(registry, "btv"):
+        if grid is not None and grid.anomalies_at(combat.position):
+            offer_secret_if_held(state, winner, "btv", combat)
+    elif (
+        combat.kind == "space"
+        and both_players
+        and _coded(registry, "btv")
+        and grid is not None
+        and grid.anomalies_at(combat.position)
+        and _ground_in_space(state, combat.position, winner) >= 3
+    ):
+        offer_secret_if_held(state, winner, "btv", combat)  # PAX: space + 3 ground forces
     if combat.position in _other_homes(state, winner):
         offer_secret_if_held(state, winner, "dts", combat)
     if winner == combat.attacker and loser in state.tactical_pn_owners:
         offer_secret_if_held(state, winner, "baf", combat)  # obrońca nie może zdobyć tego celu
     vps = {pid: p.victory_points for pid, p in state.players.items()}
-    if loser in vps and vps[loser] == max(vps.values()) and loser != winner:
-        offer_secret_if_held(state, winner, "sar", combat)
+    if _official_active(registry, "sar"):
+        if loser in vps and vps[loser] == max(vps.values()) and loser != winner:
+            offer_secret_if_held(state, winner, "sar", combat)
+    elif (
+        both_players
+        and winner in vps
+        and vps[loser] == max(vps.values())
+        and vps[loser] > vps[winner]
+    ):
+        offer_secret_if_held(state, winner, "sar", combat)  # PAX: strictly more than the winner
     system = state.systems.get(combat.position)
-    if (
+    if _official_active(registry, "uf"):
+        if (
+            combat.kind == "space"
+            and system is not None
+            and system.space_units.get(winner, {}).get("flagship", 0) > 0
+            and winner not in combat.flagships_destroyed
+        ):
+            offer_secret_if_held(state, winner, "uf", combat)
+    elif (
         combat.kind == "space"
+        and both_players
         and system is not None
         and system.space_units.get(winner, {}).get("flagship", 0) > 0
-        and winner not in combat.flagships_destroyed
+        and _space_units(state, combat.position, winner, _FIGHTER) >= 3
     ):
-        offer_secret_if_held(state, winner, "uf", combat)
+        offer_secret_if_held(state, winner, "uf", combat)  # PAX: flagship + 3 fighters
 
 
 # --- zniszczenie jednostek ----------------------------------------------------------------
@@ -581,11 +669,20 @@ def on_agenda_resolving(
         offer_secret_if_held(state, elected, "dtd")
 
 
-def on_laws_changed(state: GameState) -> None:
-    """Co najmniej 3 prawa w grze (po rozstrzygnięciu trzeciego / na starcie agendy): dp."""
-    if not _coded(_registry(), "dp"):
+def on_laws_changed(state: GameState, *, for_outcome: bool | None = None) -> None:
+    """At least 3 laws in play: dp.
+
+    Called after a law resolution (``for_outcome`` = whether the outcome was "For") and at the
+    start of the agenda phase (``for_outcome=None``). Official Dictate Policy accepts both
+    moments; the Black Spectrum text requires a "For" outcome and ignores the agenda-start one
+    (R67 §67.8 point 7, ``assets/data/secret_objectives/black_spectrum.json``).
+    """
+    registry = _registry()
+    if not _coded(registry, "dp"):
         return
-    if len(state.decks.agenda_laws) < _DICTATE_LAWS:
+    if not _official_active(registry, "dp") and for_outcome is not True:
+        return
+    if len(state.decks.agenda_laws) < _variant_value(registry, "dp", _DICTATE_LAWS):
         return
     if state.agenda is not None and state.agenda.step is AgendaStep.COMPLETE:
         return
