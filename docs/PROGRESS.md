@@ -471,3 +471,36 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - To check on screen after a server restart: sounds; a war sun and a ground combat inside the battle window; the flash at
   the map edge; two players over the network, including the hand fade; bots in a built package; many dice without a hitch;
   the Naaz-Rokha mech (Eidolon) at `/dev/fx`.
+
+## PAX foundation: one content set instead of eight variants (2026-12-05, T-0074, T-0075, T-0079, T-0080)
+
+- **Official or PAX, nothing else (T-0075, T-0080).** Game creation takes `pax` and, when PAX is on, the number of Shard
+  of the Throne copies (1-3, default 3); the eight variant switches and the Variants tab in Settings are gone. The start
+  menu has one "Expansions (DLC)" switch that only sets the default for new games. The set is fixed for the whole game
+  and saved with it (`decks.content_set`). An old save made with a removed variant (`absol_*`, `bsp_*`) is refused with
+  a message naming it, instead of loading with half of its cards.
+- **What PAX 1.0 contains (T-0074, `docs/rules/R67.md`).** 224 entries - 217 replace an official card, 7 are new Absol
+  agendas - plus a 27-relic deck (Absol over Black Spectrum over official, plus the 4 Absol-only relics; 29 cards with
+  the two extra Shards). Black Spectrum supplies objectives, technologies, leaders, mechs, breakthroughs, notes, action
+  cards, exploration and plots; Absol the 60-card agenda deck and the Political Secret.
+- **User decisions of 2026-12-05** (R67 67.5-67.7, plan "Potwierdzone"): Shard of the Throne in the Absol text, 3
+  copies by default, 1-3 in the lobby, several allowed per player and exactly one moves per trigger; relics Absol over
+  BSP over official; old variant saves rejected; 10 VP in both modes; the name "PAX 1.0" ("Pact of Amended
+  eXpansions") with our own SVG mark. Recorded with them: Space Dock II makes only its planet home, the "outside your
+  home system" choice belongs to the player, captured infantry ignore the pool, the Malevolency glyph is a data error,
+  the speaker breaks ties for the most votes.
+- **On screen (T-0080).** A "PAX 1.0" badge in the setup and the game header, a plain "PAX" corner mark on every card
+  whose PAX version differs from the official one, BSP plots only in a PAX game. Badge and mark are placeholders for
+  the design ticket T-0081.
+- **Bots (T-0079).** `python -m src.arena --content official|pax` and the bench take one content set per run, every
+  match records it, and the report and the bench table split their numbers by it. Default `official`, unchanged.
+- Full check: pytest 6400 passed / 112 skipped (non-engine), arena + greedy + legal_cache + bot_runner 75 passed,
+  `ruff src tests` and `mypy src tests` clean, `tsc` clean, vitest 1653 passed.
+- Known limits: all Shard copies share one relic id, so value-based relic code cannot tell them apart; guests see the
+  PAX badge only once the game exists (T-0084); no PAX card effect is coded yet - a replaced card shows the PAX text
+  but its official hook stays disabled, so it is tracked by hand until T-0077.
+- Next, in a new session: T-0076 (Alliance per faction), T-0077 (official effect plus a PAX delta), T-0078 (coverage
+  report and `pax_status`), T-0084 (PAX in the lobby before the game starts), then the 12 Black Spectrum numbers-only
+  cards. Bots get separate weights per mode; that decision belongs to bot stage 9.
+- Needs a server restart; friends need a newly built package.
+
