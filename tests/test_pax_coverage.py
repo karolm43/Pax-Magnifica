@@ -15,7 +15,7 @@ import pytest
 
 from src.api import pax_status
 from src.audit import pax_coverage
-from src.core import rules_hooks, variants
+from src.core import card_amounts, rules_hooks, variants
 from src.core.components import ComponentCategory
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import SOURCE_FACTION, HookKind, HookSource
@@ -102,6 +102,21 @@ def test_report_lists_exactly_the_12_numbers_only_cards(pax: StaticDataRegistry)
         assert f"`{entry_id}`" in section
 
 
+def test_text_amount_objectives_are_exactly_the_numbers_only_audit(
+    pax: StaticDataRegistry,
+) -> None:
+    """T-0092: one list in code; the audit derives the other, so a new erratum fails loudly."""
+    numbers = [
+        row for row in _rows(pax) if row.change_class == pax_coverage.CLASS_NUMBERS
+    ]
+    audited = {
+        row.official_id
+        for row in numbers
+        if row.category is ComponentCategory.PUBLIC_OBJECTIVE and row.official_id
+    }
+    assert audited == set(card_amounts.TEXT_AMOUNT_OBJECTIVES)
+
+
 def test_report_names_the_political_secret_in_p7(pax: StaticDataRegistry) -> None:
     rows = _rows(pax)
     secret = [
@@ -116,7 +131,7 @@ def test_report_names_the_political_secret_in_p7(pax: StaticDataRegistry) -> Non
 
 
 def test_a_card_with_a_fake_pax_hook_counts_as_coded(pax: StaticDataRegistry) -> None:
-    key = "public_objectives:amass_wealth"
+    key = "public_objectives:become_legend"
     assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_TEXT_ONLY
     with rules_hooks.temporary_hooks():
         rules_hooks.register(
@@ -128,16 +143,26 @@ def test_a_card_with_a_fake_pax_hook_counts_as_coded(pax: StaticDataRegistry) ->
         )(lambda _state, _player, _ctx: True)
         assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_CODED
         row = next(
-            row for row in _rows(pax) if "bsp_amass_wealth" in row.ids
+            row for row in _rows(pax) if "bsp_become_legend" in row.ids
         )
         assert pax_coverage.row_status(pax, row) == variants.PAX_STATUS_CODED
     assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_TEXT_ONLY
 
 
+def test_a_numbers_only_card_read_from_data_counts_as_coded(
+    pax: StaticDataRegistry,
+) -> None:
+    """T-0092: the 11 spend/control objectives read their amount from the card text."""
+    keys = ["public_objectives:amass_wealth", "public_objectives:centralize_trade"]
+    for key in keys:
+        assert variants.pax_component_status(pax, key) == variants.PAX_STATUS_CODED
+    assert variants.pax_component_status(pax, "technologies:ers") == variants.PAX_STATUS_CODED
+
+
 def test_inherit_flag_without_a_delta_is_inherits_official(
     pax: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    key = "public_objectives:amass_wealth"
+    key = "public_objectives:become_legend"
     monkeypatch.setattr(
         pax,
         "variant_plan",
@@ -192,7 +217,8 @@ def test_variant_payload_carries_pax_status_in_a_pax_game(
     assert isinstance(entries, dict)
     public = entries["public_objectives"]
     assert isinstance(public, dict)
-    assert public["amass_wealth"]["pax_status"] == variants.PAX_STATUS_TEXT_ONLY
+    assert public["amass_wealth"]["pax_status"] == variants.PAX_STATUS_CODED
+    assert public["become_legend"]["pax_status"] == variants.PAX_STATUS_TEXT_ONLY
 
 
 def test_an_official_game_has_no_pax_status_field() -> None:

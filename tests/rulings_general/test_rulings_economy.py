@@ -750,7 +750,7 @@ def test_trade_goods_are_gained_and_spent_at_any_time() -> None:
 def test_trade_goods_pay_an_effect_that_requires_trade_goods(
     registry: StaticDataRegistry,
 ) -> None:
-    goal = objective_payment.spend_goal("trade_routes", GameState())
+    goal = objective_payment.spend_goal("trade_routes", GameState(), registry)
     assert objective_payment.spend_kind("trade_routes") == "trade_goods"
     state = GameState(
         players={"p1": PlayerState(player_id="p1", color="red", trade_goods=goal + 1)}

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from src.core import objective_payment, objective_progress
+from src.api import web_objectives
+from src.core import card_amounts, objective_payment, objective_progress, variants
 from src.core.components import ComponentCategory
 from src.core.game_state import GameState, Phase, PlayerState, SystemState
 from src.core.hex_grid import Hex, HexGrid
@@ -15,6 +16,11 @@ from tests.rulings import ruling
 @pytest.fixture(scope="module")
 def registry() -> StaticDataRegistry:
     return StaticDataRegistry()
+
+
+@pytest.fixture(scope="module")
+def pax_registry() -> StaticDataRegistry:
+    return StaticDataRegistry(content_set=variants.PAX)
 
 
 def _state(**systems: SystemState) -> GameState:
@@ -34,12 +40,140 @@ def _progress(
     return objective_progress.progress(state, registry, grid or HexGrid(), "p1", objective)
 
 
+# The eleven "spend/control" objectives whose number is in the card text; (official, PAX).
+TEXT_AMOUNTS: dict[str, tuple[int, int]] = {
+    "amass_wealth": (3, 4),
+    "ancient_monuments": (3, 4),
+    "centralize_trade": (10, 14),
+    "galvanize": (6, 8),
+    "golden_age": (16, 20),
+    "lead": (3, 4),
+    "manipulate_law": (16, 20),
+    "monument": (8, 10),
+    "sway_council": (8, 10),
+    "trade_routes": (5, 7),
+    "vast_reserves": (6, 9),
+}
+
+
+def _parts(objective_id: str) -> int:
+    """One mixed objective's text repeats the amount three times (threshold = 3 x part)."""
+    return 3 if objective_id in card_amounts.MIXED_OBJECTIVES else 1
+
+
+# --- numbers from the card text (T-0092) -------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "objective_id,official,_pax",
+    [
+        (objective_id, official, pax)
+        for objective_id, (official, pax) in sorted(TEXT_AMOUNTS.items())
+    ],
+)
+def test_official_card_text_keeps_todays_numbers(
+    objective_id: str,
+    official: int,
+    _pax: int,
+    registry: StaticDataRegistry,
+) -> None:
+    """Guard: in an official game every parsed amount equals the old constant."""
+    state = _state()
+    assert objective_payment.spend_goal(objective_id, state, registry) == official
+    assert objective_progress.threshold(objective_id, state, registry) == official * _parts(
+        objective_id
+    )
+
+
+def test_pax_card_text_carries_the_pax_numbers(pax_registry: StaticDataRegistry) -> None:
+    for objective_id, (_official, pax) in TEXT_AMOUNTS.items():
+        assert card_amounts.spend_amount(pax_registry, objective_id) == pax, objective_id
+        assert card_amounts.threshold_from_text(pax_registry, objective_id) == pax * _parts(
+            objective_id
+        ), objective_id
+        assert objective_payment.spend_goal(objective_id, _state(), pax_registry) == pax
+
+
+@pytest.mark.parametrize("objective_id", sorted(TEXT_AMOUNTS))
+def test_pax_objective_refuses_the_official_amount_and_accepts_the_pax_amount(
+    objective_id: str,
+    pax_registry: StaticDataRegistry,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    official, pax = TEXT_AMOUNTS[objective_id]
+    parts = _parts(objective_id)
+    state = _state()
+    with monkeypatch.context() as patch:
+        patch.setitem(objective_progress._PROGRESS, objective_id, lambda _v: official * parts)
+        value, goal, ok = objective_progress.evaluate(
+            state, pax_registry, HexGrid(), "p1", objective_id
+        )
+        assert (value, goal, ok) == (official * parts, pax * parts, False)
+        patch.setitem(objective_progress._PROGRESS, objective_id, lambda _v: pax * parts)
+        value, goal, ok = objective_progress.evaluate(
+            state, pax_registry, HexGrid(), "p1", objective_id
+        )
+        assert (value, goal, ok) == (pax * parts, pax * parts, True)
+
+
+def test_pax_galvanize_spends_eight_command_tokens(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _state()
+    state.players["p1"].tactical_cc = 5
+    state.players["p1"].strategic_cc = 3
+    paid = objective_payment.pay_for_objective(
+        state, pax_registry, HexGrid(), "p1", "galvanize"
+    )
+    assert paid.players["p1"].tactical_cc == 0
+    assert paid.players["p1"].strategic_cc == 0
+    assert paid.players["p1"].cc_reinf == state.players["p1"].cc_reinf + 8
+
+
+def test_pax_web_data_progress_uses_the_pax_threshold(
+    pax_registry: StaticDataRegistry, registry: StaticDataRegistry
+) -> None:
+    """Centralize Galactic Trade: the viewer progress bar shows 14, not the official 10."""
+    state = _state()
+    entry = web_objectives._objective_entry(
+        state, pax_registry, HexGrid(), "centralize_trade", {}
+    )
+    assert entry["progressThreshold"] == 14
+    assert entry["factionProgress"] == {"p1": 0, "p2": 0}
+    official = web_objectives._objective_entry(
+        state, registry, HexGrid(), "centralize_trade", {}
+    )
+    assert official["progressThreshold"] == 10
+
+
+@pytest.mark.parametrize(
+    "objective_id,text,match",
+    [
+        ("monument", "Spend 8 and 10 resources.", "exactly one number"),
+        ("monument", "Spend some resources.", "Cannot read the amount"),
+        ("amass_wealth", "Spend 4 influence and 4 resources.", "one amount"),
+        ("amass_wealth", "Spend 4 influence, 5 resources, and 4 trade goods.", "one amount"),
+    ],
+)
+def test_card_amount_parser_rejects_a_wrong_shape(
+    objective_id: str,
+    text: str,
+    match: str,
+    registry: StaticDataRegistry,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(card_amounts, "objective_text", lambda _registry, _oid: text)
+    with pytest.raises(ValueError, match=match):
+        card_amounts.threshold_from_text(registry, objective_id)
+
+
 # ------------------------------------------------------------------ pokrycie wszystkich kart
 
 
 def test_every_status_objective_is_covered(registry: StaticDataRegistry) -> None:
     """Każdy cel fazy statusu z katalogu ma próg i ewaluator albo jawny wpis 'ręczny'."""
     missing: list[str] = []
+    state = _state()
     for category in (ComponentCategory.PUBLIC_OBJECTIVE, ComponentCategory.SECRET_OBJECTIVE):
         for objective_id, card in registry.catalog.all(category).items():
             if getattr(card, "phase", None) != "Status":
@@ -47,7 +181,7 @@ def test_every_status_objective_is_covered(registry: StaticDataRegistry) -> None
             has_rule = objective_id in objective_progress.MANUAL_OBJECTIVES or (
                 objective_id in objective_progress._PROGRESS
             )
-            has_goal = objective_id in objective_progress.THRESHOLDS or objective_id == "fc"
+            has_goal = objective_progress.threshold(objective_id, state, registry) > 0
             if not (has_rule and has_goal):
                 missing.append(objective_id)
     assert missing == []
@@ -194,7 +328,7 @@ def test_explicit_payment_uses_chosen_planets(registry: StaticDataRegistry) -> N
                                  planet_owners=dict.fromkeys(big, "p1")))
     state.players["p1"].trade_goods = 8
     chosen = big[-1]
-    need = objective_progress.threshold("monument", state)
+    need = objective_progress.threshold("monument", state, registry)
     pay = objective_payment.ObjectivePayment(
         planets=[chosen], trade_goods=max(0, need - registry.planets[chosen].resources)
     )
@@ -220,7 +354,7 @@ def test_explicit_token_payment_picks_pools(registry: StaticDataRegistry) -> Non
     state = _state()
     player = state.players["p1"]
     player.tactical_cc, player.fleet_cc, player.strategic_cc = 3, 3, 3
-    goal = objective_progress.threshold("lead", state)
+    goal = objective_progress.threshold("lead", state, registry)
     pay = objective_payment.ObjectivePayment(tokens={"fleet": goal})
     paid = objective_payment.pay_for_objective(state, registry, HexGrid(), "p1", "lead", pay)
     assert paid.players["p1"].fleet_cc == 3 - goal

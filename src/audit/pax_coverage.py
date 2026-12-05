@@ -7,7 +7,8 @@ The report is GENERATED, not hand-written - do not edit the output file.
 For every PAX entry of ``assets/config/pax.json`` the report shows its stage (P3-P7, plan
 chapter 10), source, official counterpart, change class and automation status:
 
-* ``coded`` - a PAX hook/effect/inputs/ability is registered (``rules_hooks``);
+* ``coded`` - a PAX hook/effect/inputs/ability is registered (``rules_hooks``), or the card is
+  numbers-only and its amount is read from the card text of the content set (``core/card_amounts``);
 * ``inherits-official`` - ``inherit_official`` set, no delta yet (R67.8, T-0077);
 * ``text-only`` - nothing coded, the card is manual tracking;
 * ``official`` - a card of a PAX deck kept from the official set (choice O).
@@ -576,7 +577,9 @@ _HEADER = [
     "**Status**: `coded` = a PAX hook/effect/inputs/ability is registered",
     "(`rules_hooks.variant_delta_registered`, T-0077); `inherits-official` = `inherit_official`",
     "is set but no delta exists yet; `text-only` = nothing coded (manual tracking); `official` =",
-    "a card of a PAX deck kept from the official set (choice O).",
+    "a card of a PAX deck kept from the official set (choice O). A numbers-only card whose number",
+    "is read from the card text of the content set (`core/card_amounts`) counts as `coded` - the",
+    "effect is in `core` and the data supplies the amount, so no per-card hook is needed.",
     "",
 ]
 

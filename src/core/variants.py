@@ -334,6 +334,21 @@ def content_set_sources() -> frozenset[str]:
     return manifest.sources() if manifest is not None else frozenset()
 
 
+def entry_source(entry_id: str) -> str | None:
+    """Source (``absol`` / ``black_spectrum``) of one PAX entry, or ``None`` when not selected.
+
+    Used by hooks whose effect must register a variant version of a card (``variant=<source>``);
+    the manifest is data, so the source name is never duplicated in Python.
+    """
+    manifest = pax_manifest()
+    if manifest is None:
+        return None
+    for by_id in manifest.cards.values():
+        if entry_id in by_id:
+            return by_id[entry_id]
+    return None
+
+
 def variant_sources(mods: Iterable[object] | None = None) -> frozenset[str]:
     """Fan sources of the PAX set (kept for the deck/note filters; ``mods`` is ignored)."""
     del mods
@@ -880,6 +895,8 @@ def pax_component_status(registry: StaticDataRegistry, component_key: str) -> st
 
     The variant lookup reads the hooks registry bound by the game (``rules_hooks.bind_registry``).
     A new component (own id, not an erratum) counts as coded when it has a normal registration.
+    A numbers-only erratum whose number is read from the card text of the content set
+    (``core/card_amounts``) also counts as coded - it needs no per-card hook.
     """
     from src.core import rules_hooks
 
@@ -891,8 +908,19 @@ def pax_component_status(registry: StaticDataRegistry, component_key: str) -> st
         if replaced is not None
         else component_key in rules_hooks.covered_components()
     )
-    if coded:
+    if coded or (replaced is not None and _numbers_from_card_text(component_key)):
         return PAX_STATUS_CODED
     if inherited:
         return PAX_STATUS_INHERITS_OFFICIAL
     return PAX_STATUS_TEXT_ONLY
+
+
+def _numbers_from_card_text(component_key: str) -> bool:
+    """True for a numbers-only objective whose amount is read from the active card text."""
+    from src.core import card_amounts
+
+    category, _, component_id = component_key.partition(":")
+    return (
+        category == ComponentCategory.PUBLIC_OBJECTIVE.value
+        and component_id in card_amounts.TEXT_AMOUNT_OBJECTIVES
+    )

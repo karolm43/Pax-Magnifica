@@ -101,6 +101,15 @@ Hooks are bound to component id (`covers="technologies:st"` or the hook source).
   Same for `on_event(..., variant=...)`, `register_effect_inputs`, `register_ability`.
 - Without a PAX hook the component is manual tracking, like any unscripted card.
 
+### Numbers-only errata (read from the card text)
+
+An erratum that only changes numbers ("Spend 10" -> "Spend 14") needs no table and no delta:
+`core/card_amounts.py` reads the amount from the card text of the active content set, so the same
+engine code enforces the official and the PAX number. The eleven PAX spend/control objectives and
+E-Res Siphons work this way in every mechanism (`threshold`, payment, web-data progress, Imperial,
+the bot). Do not add `inherit_official` for them - official hook plus delta would add both amounts.
+Keep the rule in `core/` and the numbers in `assets/`.
+
 ### Inheriting the official effect (`inherit_official`)
 
 Most PAX cards keep the official text and add a condition or an effect. Do not write those from

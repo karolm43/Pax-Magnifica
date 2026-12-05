@@ -47,7 +47,7 @@ def _objective_entry(
     entity_keys: dict[str, str],
 ) -> dict[str, Any]:
     definition = obj.objective_def(registry, objective_id)
-    goal = objective_progress.threshold(objective_id, state)
+    goal = objective_progress.threshold(objective_id, state, registry)
     progress: dict[str, int] = {}
     if goal > 0:
         for pid in state.players:

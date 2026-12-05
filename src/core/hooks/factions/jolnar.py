@@ -12,6 +12,7 @@ from typing import Any
 
 from src.core import (
     active_effects,
+    card_amounts,
     cooperative,
     economy,
     exhaust,
@@ -26,6 +27,7 @@ from src.core import (
     technology,
     triggers,
     unit_ops,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.game_events import Duration, GameEvent, Moment
@@ -70,7 +72,9 @@ BREAKTHROUGH = "jolnarbt"
 
 SCC_EFFECT = f"technologies:{SCC}"  # data: position - aktywny system połączony ze wszystkimi
 COMMANDER_USED = f"leaders:{COMMANDER}:used"  # data: kind - jeden przerzut na rodzaj rzutu
-_ERS_TRADE_GOODS = 4  # „gain 4 trade goods”
+# PAX E-Res Siphons is a Black Spectrum erratum (no ``inherit_official``): the variant hook below
+# implements that version and the official one is off, so exactly one fires per game (R67.8).
+_PAX_ERS_SOURCE = variants.entry_source("bsp_ers")
 _FLAGSHIP_NATURAL = 9  # „each result of 9 or 10, before applying modifiers”
 _FLAGSHIP_EXTRA = 2  # „produces 2 additional hits”
 _COMMANDER_TECHS = 8  # „Own 8 technologies.”
@@ -190,8 +194,17 @@ def _other_activated(state: GameState, player_id: str, ctx: Mapping[str, Any]) -
 )
 def e_res_siphons(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
     """E-Res Siphons: After another player activates a system that contains 1 or more of your
-    ships, gain 4 trade goods."""
-    economy.gain_trade_goods(state, player_id, _ERS_TRADE_GOODS)
+    ships, gain 4 trade goods (3 in PAX - the amount is read from the card text)."""
+    economy.gain_trade_goods(state, player_id, card_amounts.ers_trade_goods(_registry()))
+
+
+if _PAX_ERS_SOURCE is not None:
+    # Same rule for the PAX version: binding chooses exactly one active hook (``variant_active``).
+    on_event(
+        GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, HookSource(SOURCE_TECHNOLOGY, ERS),
+        condition=_other_activated, covers=f"technologies:{ERS}", label="E-Res Siphons",
+        variant=_PAX_ERS_SOURCE,
+    )(e_res_siphons)
 
 
 # --------------------------------------------------------------- Spatial Conduit Cylinder

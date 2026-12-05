@@ -18,7 +18,9 @@ split them (they are 'mixed' there).
 **Status**: `coded` = a PAX hook/effect/inputs/ability is registered
 (`rules_hooks.variant_delta_registered`, T-0077); `inherits-official` = `inherit_official`
 is set but no delta exists yet; `text-only` = nothing coded (manual tracking); `official` =
-a card of a PAX deck kept from the official set (choice O).
+a card of a PAX deck kept from the official set (choice O). A numbers-only card whose number
+is read from the card text of the content set (`core/card_amounts`) counts as `coded` - the
+effect is in `core` and the data supplies the amount, so no per-card hook is needed.
 
 ## Summary
 
@@ -26,9 +28,9 @@ Unique cards: **251** (copies of one card share a row; `Copies` column).
 
 | Status | Cards |
 |---|---:|
-| `coded` | 0 |
+| `coded` | 12 |
 | `inherits-official` | 0 |
-| `text-only` | 244 |
+| `text-only` | 232 |
 | `official` | 7 |
 
 | Change class | Cards |
@@ -68,33 +70,33 @@ is in this class - a unit's card text is not identical after masking.
 
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
-| `bsp_amass_wealth` | Amass Wealth | black_spectrum | `amass_wealth` | numbers only | `text-only` | 1 |
+| `bsp_amass_wealth` | Amass Wealth | black_spectrum | `amass_wealth` | numbers only | `coded` | 1 |
 | `bsp_become_legend` | Become a Legend | black_spectrum | `become_legend` | partly changed | `text-only` | 1 |
-| `bsp_centralize_trade` | Centralize Galactic Trade | black_spectrum | `centralize_trade` | numbers only | `text-only` | 1 |
+| `bsp_centralize_trade` | Centralize Galactic Trade | black_spectrum | `centralize_trade` | numbers only | `coded` | 1 |
 | `bsp_command_armada` | Command an Armada | black_spectrum | `command_armada` | official text + addition | `text-only` | 1 |
 | `bsp_control_borderlands` | Control the Borderlands | black_spectrum | `control_borderlands` | official text + addition | `text-only` | 1 |
 | `bsp_develop` | Develop Weaponry | black_spectrum | `develop` | mostly new | `text-only` | 1 |
 | `bsp_diversify` | Diversify Research | black_spectrum | `diversify` | mostly new | `text-only` | 1 |
 | `bsp_engineer_marvel` | Engineer a Marvel | black_spectrum | `engineer_marvel` | partly changed | `text-only` | 1 |
-| `bsp_monument` | Erect a Monument | black_spectrum | `monument` | numbers only | `text-only` | 1 |
+| `bsp_monument` | Erect a Monument | black_spectrum | `monument` | numbers only | `coded` | 1 |
 | `bsp_expand_borders` | Expand Borders | black_spectrum | `expand_borders` | partly changed | `text-only` | 1 |
 | `bsp_deep_space` | Explore Deep Space | black_spectrum | `deep_space` | official text + addition | `text-only` | 1 |
-| `bsp_golden_age` | Found a Golden Age | black_spectrum | `golden_age` | numbers only | `text-only` | 1 |
-| `bsp_galvanize` | Galvanize the People | black_spectrum | `galvanize` | numbers only | `text-only` | 1 |
-| `bsp_vast_reserves` | Hold Vast Reserves | black_spectrum | `vast_reserves` | numbers only | `text-only` | 1 |
+| `bsp_golden_age` | Found a Golden Age | black_spectrum | `golden_age` | numbers only | `coded` | 1 |
+| `bsp_galvanize` | Galvanize the People | black_spectrum | `galvanize` | numbers only | `coded` | 1 |
+| `bsp_vast_reserves` | Hold Vast Reserves | black_spectrum | `vast_reserves` | numbers only | `coded` | 1 |
 | `bsp_intimidate` | Intimidate Council | black_spectrum | `intimidate` | partly changed | `text-only` | 1 |
-| `bsp_lead` | Lead from the Front | black_spectrum | `lead` | numbers only | `text-only` | 1 |
+| `bsp_lead` | Lead from the Front | black_spectrum | `lead` | numbers only | `coded` | 1 |
 | `bsp_make_history` | Make History | black_spectrum | `make_history` | partly changed | `text-only` | 1 |
-| `bsp_manipulate_law` | Manipulate Galactic Law | black_spectrum | `manipulate_law` | numbers only | `text-only` | 1 |
+| `bsp_manipulate_law` | Manipulate Galactic Law | black_spectrum | `manipulate_law` | numbers only | `coded` | 1 |
 | `bsp_master_science` | Master the Sciences | black_spectrum | `master_science` | mostly new | `text-only` | 1 |
-| `bsp_trade_routes` | Negotiate Trade Routes | black_spectrum | `trade_routes` | numbers only | `text-only` | 1 |
+| `bsp_trade_routes` | Negotiate Trade Routes | black_spectrum | `trade_routes` | numbers only | `coded` | 1 |
 | `bsp_vast_territories` | Patrol Vast Territories | black_spectrum | `vast_territories` | official text + addition | `text-only` | 1 |
 | `bsp_outer_rim` | Populate the Outer Rim | black_spectrum | `outer_rim` | official text + addition | `text-only` | 1 |
 | `bsp_raise_fleet` | Raise a Fleet | black_spectrum | `raise_fleet` | official text + addition | `text-only` | 1 |
-| `bsp_ancient_monuments` | Reclaim Ancient Monuments | black_spectrum | `ancient_monuments` | numbers only | `text-only` | 1 |
+| `bsp_ancient_monuments` | Reclaim Ancient Monuments | black_spectrum | `ancient_monuments` | numbers only | `coded` | 1 |
 | `bsp_revolutionize` | Revolutionize Warfare | black_spectrum | `revolutionize` | mostly new | `text-only` | 1 |
 | `bsp_subdue` | Subdue the Galaxy | black_spectrum | `subdue` | partly changed | `text-only` | 1 |
-| `bsp_sway_council` | Sway the Council | black_spectrum | `sway_council` | numbers only | `text-only` | 1 |
+| `bsp_sway_council` | Sway the Council | black_spectrum | `sway_council` | numbers only | `coded` | 1 |
 
 ### secret_objectives (18)
 
@@ -136,7 +138,7 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_ds` | Dimensional Splicer | black_spectrum | `ds` | partly changed | `text-only` | 1 |
 | `bsp_dt2`, `bsp_cabal_spacedock2` | Dimensional Tear II | black_spectrum | `dt2` | official text + addition | `text-only` | 1 |
 | `bsp_da` | Duranium Armor | black_spectrum | `da` | partly changed | `text-only` | 1 |
-| `bsp_ers` | E-Res Siphons | black_spectrum | `ers` | numbers only | `text-only` | 1 |
+| `bsp_ers` | E-Res Siphons | black_spectrum | `ers` | numbers only | `coded` | 1 |
 | `bsp_fl` | Fleet Logistics | black_spectrum | `fl` | official text + addition | `text-only` | 1 |
 | `bsp_ffac2`, `bsp_saar_spacedock2` | Floating Factory II | black_spectrum | `ffac2` | official text + addition | `text-only` | 1 |
 | `bsp_gls` | Graviton Laser System | black_spectrum | `gls` | official text + addition | `text-only` | 1 |

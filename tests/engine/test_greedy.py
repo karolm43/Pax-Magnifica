@@ -330,7 +330,7 @@ def _partial_objective(
         if objective_id in state.objectives.revealed:
             continue
         value = objective_progress.progress(state, registry, grid, "p1", objective_id)
-        goal = objective_progress.threshold(objective_id, state)
+        goal = objective_progress.threshold(objective_id, state, registry)
         if value is not None and 0 < value < goal:
             return objective_id
     raise AssertionError("the fixture has no partially met objective")

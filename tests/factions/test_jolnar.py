@@ -17,9 +17,11 @@ from src.core import (
     leaders,
     movement,
     promissory_play,
+    rules_hooks,
     space_cannon,
     technology,
     triggers,
+    variants,
 )
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
@@ -206,6 +208,24 @@ def test_ers_cudza_aktywacja_daje_4_tg() -> None:
     triggers.fire(state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p1",
                   ctx={"player": "p1", "position": "102"})
     assert state.players["p1"].trade_goods == 7  # własna aktywacja - nic
+
+
+def test_pax_ers_daje_3_tg_i_dziala_dokladnie_jeden_hook(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0092: the PAX card text says 3; the variant hook replaces the official one."""
+    pax = StaticDataRegistry(content_set=variants.PAX)
+    rules_hooks.bind_registry(pax)
+    try:
+        state = _state()
+        state.systems["102"].space_units = {"p1": {"cruiser": 1}}
+        state.players["p1"].technologies = ["ers"]
+        triggers.fire(state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p2",
+                      ctx={"player": "p2", "position": "102"})
+        # p1 starts with 3 TG; exactly one hook may fire (both would add 4 + 3).
+        assert state.players["p1"].trade_goods == 6
+    finally:
+        rules_hooks.bind_registry(registry)
 
 
 @ruling("F_jol_nar/spatial-conduit-cylinder/3")

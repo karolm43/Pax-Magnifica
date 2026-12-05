@@ -19,7 +19,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import lru_cache
 
-from src.core import coexistence, command_tokens, payment, production, ship_roles
+from src.core import card_amounts, coexistence, command_tokens, payment, production, ship_roles
 from src.core.faction_setup import OFF_BOARD_HOME
 from src.core.game_state import GameState, PlayerState, SystemState
 from src.core.hex_grid import HexGrid
@@ -39,20 +39,23 @@ from src.core.planet_stats import (
 from src.core.registry import StaticDataRegistry
 from src.core.system_planets import planets_of_system
 
-# Progi z AsyncTI4 (``getObjectiveThreshold``); zgodne z tekstami kart w katalogu.
+# Thresholds from AsyncTI4 (``getObjectiveThreshold``); they match the card texts.
+# The text-amount family (``card_amounts.TEXT_AMOUNT_OBJECTIVES``) is NOT here: its threshold is
+# read from the card text, so a PAX number applies in every mechanism. The table stays for every
+# other objective until P3 - a number in the text is not always the threshold (``command_armada``
+# says "8 or more" and its digits sum to 9, not 8).
 THRESHOLDS: dict[str, int] = {
     # etap I
-    "push_boundaries": 2, "outer_rim": 3, "ancient_monuments": 3, "revolutionize": 3,
-    "deep_space": 3, "lead": 3, "research_outposts": 3, "infrastructure": 3,
+    "push_boundaries": 2, "outer_rim": 3, "revolutionize": 3,
+    "deep_space": 3, "research_outposts": 3, "infrastructure": 3,
     "make_history": 2, "corner": 4, "become_legend": 4, "master_science": 4,
-    "build_defenses": 4, "develop": 2, "diversify": 2, "monument": 8,
-    "command_armada": 8, "sway_council": 8, "expand_borders": 6, "intimidate": 2,
-    "trade_routes": 5, "amass_wealth": 9, "lost_outposts": 2, "engineer_marvel": 1,
-    "raise_fleet": 5,
+    "build_defenses": 4, "develop": 2, "diversify": 2,
+    "command_armada": 8, "expand_borders": 6, "intimidate": 2,
+    "lost_outposts": 2, "engineer_marvel": 1, "raise_fleet": 5,
     # etap II
-    "centralize_trade": 10, "conquer": 1, "brain_trust": 5, "golden_age": 16,
-    "galvanize": 6, "manipulate_law": 16, "subdue": 11, "unify_colonies": 6,
-    "supremacy": 1, "massive_cities": 7, "control_borderlands": 5, "vast_reserves": 18,
+    "conquer": 1, "brain_trust": 5,
+    "subdue": 11, "unify_colonies": 6,
+    "supremacy": 1, "massive_cities": 7, "control_borderlands": 5,
     "vast_territories": 5, "protect_border": 5, "distant_lands": 2,
     # tajne (faza statusu)
     "pem": 8, "sai": 1, "syc": 1, "sb": 1, "otf": 9, "mtm": 4, "hrm": 12, "eh": 12,
@@ -72,8 +75,14 @@ SPEND_OBJECTIVES = frozenset({
 })
 
 
-def threshold(objective_id: str, state: GameState) -> int:
-    """Próg celu (0 = nieznany cel — brak automatycznego sprawdzania)."""
+def threshold(objective_id: str, state: GameState, registry: StaticDataRegistry) -> int:
+    """Próg celu (0 = nieznany cel — brak automatycznego sprawdzania).
+
+    Text-driven objectives (the PAX numbers-only spend/control family, ``card_amounts``) read
+    the card of the given registry, so the active content set decides the number.
+    """
+    if objective_id in card_amounts.TEXT_AMOUNT_OBJECTIVES:
+        return card_amounts.threshold_from_text(registry, objective_id)
     if objective_id == "fc":
         return max(len(state.players) - 1, 1)
     return THRESHOLDS.get(objective_id, 0)
@@ -407,8 +416,9 @@ def _p_trade_goods(v: View) -> int:
     return v.payable_trade_goods()
 
 
-def _p_spend_both(goal: int) -> Callable[[View], int]:
+def _p_spend_both(objective_id: str) -> Callable[[View], int]:
     def progress(v: View) -> int:
+        goal = card_amounts.spend_amount(v.registry, objective_id)
         return threshold_progress_for_mixed(v, goal)
 
     return progress
@@ -759,7 +769,7 @@ _PROGRESS: dict[str, Callable[[View], int]] = {
     "intimidate": _p_intimidate,
     "lead": _p_command_tokens, "galvanize": _p_command_tokens,
     "trade_routes": _p_trade_goods, "centralize_trade": _p_trade_goods,
-    "amass_wealth": _p_spend_both(3), "vast_reserves": _p_spend_both(6),
+    "amass_wealth": _p_spend_both("amass_wealth"), "vast_reserves": _p_spend_both("vast_reserves"),
     "build_defenses": _p_structures, "massive_cities": _p_structures,
     "engineer_marvel": _p_engineer,
     "deep_space": _p_no_planet_systems, "vast_territories": _p_no_planet_systems,
@@ -815,7 +825,7 @@ def evaluate(
 ) -> tuple[int | None, int, bool]:
     """(postęp, próg, czy można zdobyć). Cel niemodelowany → można (potwierdza operator)."""
     value = progress(state, registry, grid, player_id, objective_id)
-    goal = threshold(objective_id, state)
+    goal = threshold(objective_id, state, registry)
     if value is None or goal <= 0:
         return value, goal, True
     return value, goal, value >= goal

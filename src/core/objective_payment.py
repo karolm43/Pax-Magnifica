@@ -13,7 +13,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.core import card_draw, command_tokens, economy, relic_fragments, spend_scope
+from src.core import card_amounts, card_draw, command_tokens, economy, relic_fragments, spend_scope
 from src.core.game_state import GameState
 from src.core.hex_grid import HexGrid
 from src.core.objective_progress import (
@@ -35,7 +35,7 @@ _TRADE_GOODS = {"trade_routes", "centralize_trade"}
 _TOKENS = {"lead", "galvanize"}
 _RESOURCES = {"monument", "golden_age"}
 _INFLUENCE = {"sway_council", "manipulate_law"}
-_MIXED = {"amass_wealth": 3, "vast_reserves": 6}
+_MIXED = card_amounts.MIXED_OBJECTIVES
 
 
 class ObjectivePayment(BaseModel):
@@ -60,10 +60,13 @@ class ObjectivePayment(BaseModel):
     fragments: list[str] = Field(default_factory=list)
 
 
-def spend_goal(objective_id: str, state: GameState) -> int:
+def spend_goal(objective_id: str, state: GameState, registry: StaticDataRegistry) -> int:
     """Ile trzeba wydać: przy celach mieszanych to próg KAŻDEJ części (Amass Wealth: po 3 zasoby,
-    wpływ i TG), a nie suma postępu (``threshold`` = 9 liczy wszystkie trzy części razem)."""
-    return _MIXED.get(objective_id) or threshold(objective_id, state)
+    wpływ i TG), a nie suma postępu (``threshold`` = 9 liczy wszystkie trzy części razem).
+    The number comes from the card text of ``registry`` (PAX erratum or official card)."""
+    if objective_id in _MIXED:
+        return card_amounts.spend_amount(registry, objective_id)
+    return threshold(objective_id, state, registry)
 
 
 def spend_kind(objective_id: str) -> str | None:
@@ -114,7 +117,7 @@ def auto_payment(
     """
     kind = spend_kind(objective_id)
     player = state.players[player_id]
-    goal = spend_goal(objective_id, state)
+    goal = spend_goal(objective_id, state, registry)
     if kind is None or kind == "trade_goods":
         return ObjectivePayment(trade_goods=goal if kind else 0)
     if kind == "tokens":
@@ -136,7 +139,7 @@ def auto_payment(
     if kind == "mixed":
         plan = mixed_spend_plan(
             ready, spend_planets(state, registry, player_id), player.trade_goods,
-            _MIXED[objective_id],
+            goal,
         )
         if plan is None:
             raise ValueError("You cannot afford this objective.")
@@ -220,7 +223,7 @@ def _validate(
     payment: ObjectivePayment,
 ) -> None:
     """Sprawdza jawną płatność gracza względem kosztu celu (``ValueError`` = 422)."""
-    goal = spend_goal(objective_id, state)
+    goal = spend_goal(objective_id, state, registry)
     if kind == "tokens":
         _validate_tokens(state, player_id, payment.tokens, goal, payment.scepter)
     elif kind == "fragments":
@@ -281,7 +284,7 @@ def _pay_for_objective(
     )
     if payment is not None:
         _validate(new_state, registry, player_id, objective_id, kind, pay)
-    goal = spend_goal(objective_id, new_state)
+    goal = spend_goal(objective_id, new_state, registry)
     if kind == "trade_goods":
         economy.spend_as_trade_goods(new_state, player_id, goal)
     elif kind == "tokens":
@@ -328,7 +331,7 @@ def spend_spec(
         return None
     spec: dict[str, Any] = {
         "kind": kind,
-        "goal": spend_goal(objective_id, state),
+        "goal": spend_goal(objective_id, state, registry),
         "tradeGoods": economy.spendable_trade_goods(state, player_id),
         "commodities": economy.lendable_commodities(state, player_id),
         "tradeGoodValue": trade_good_value(state, player_id),
