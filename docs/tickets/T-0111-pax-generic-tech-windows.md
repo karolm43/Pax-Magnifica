@@ -1,7 +1,7 @@
 ---
 id: T-0111
 title: Code 9 PAX generic technologies (exhaust, ACTION and new trigger windows)
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-05
