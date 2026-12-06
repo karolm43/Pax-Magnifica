@@ -8,6 +8,7 @@ prawa / odrzuceniu karty, PRZED riderami). Trwałe skutki praw - ``agendas_laws.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -221,13 +222,65 @@ def _arms_against_apply(state: GameState, pid: str, _ctx: Mapping[str, Any]) -> 
 
 
 # Ixthian Artifact - speaker rolls: 6-10 each player may research 2 techs; 1-5 Mecatol disaster.
-def _artifact_roll(state: GameState, speaker: str) -> int:
+_ARTIFACT_CARD = "artifact"  # the agenda id in the assets
+
+
+def artifact_hit_threshold(registry: StaticDataRegistry | None = None) -> int:
+    """Die result from which Ixthian Artifact's good outcome starts, read from the CARD TEXT.
+
+    The official card says "If the result is 6-10", the Absol (PAX) text "7-10" - a number from
+    ``assets/data``, never a code constant (T-0123). Falls back to the official 6 only when the
+    card's text states no "result is N-10" range.
+    """
+    reg = registry if registry is not None else bound_registry()
+    definition = agenda_phase.agenda_def(reg, _ARTIFACT_CARD)
+    if definition is None:  # pragma: no cover - data always holds the card
+        return _ARTIFACT_HIT
+    text = " ".join(
+        [definition.target or "", *(str(value) for value in (definition.texts or {}).values())]
+    ).lower()
+    match = re.search(r"result is (\d+)\s*-\s*10", text)
+    return int(match.group(1)) if match else _ARTIFACT_HIT
+
+
+def _artifact_roll(state: GameState, speaker: str, hits_on: int) -> int:
     value = next_rng(state).randint(1, DIE_SIDES)
     record_table_roll(
-        state, speaker, "agenda", "Ixthian Artifact", [value], hits_on=_ARTIFACT_HIT,
-        summary="6-10: research 2 technologies; 1-5: destruction around Mecatol Rex",
+        state, speaker, "agenda", "Ixthian Artifact", [value], hits_on=hits_on,
+        summary=(
+            f"{hits_on}-10: research 2 technologies; "
+            f"1-{hits_on - 1}: destruction around Mecatol Rex"
+        ),
     )
     return value
+
+
+def artifact_outcome(state: GameState, speaker: str, hits_on: int) -> None:
+    """The "For" effect of Ixthian Artifact: roll, then research or the Mecatol disaster.
+
+    ``hits_on`` = the good outcome's threshold from the card text
+    (:func:`artifact_hit_threshold`), so the official (6) and the Absol (7) versions share one
+    implementation (T-0123 review).
+    """
+    if _artifact_roll(state, speaker, hits_on) >= hits_on:
+        for player in strategy_phase.speaker_order(state):
+            schedule(state, "artifact", "research", player, scope=Duration.PHASE)
+        return
+    # 1-5: zniszcz wszystko w systemie Mecatol Rex, a sąsiedzi niszczą po 3 jednostki.
+    mecatol = next(
+        (pos for pos in state.systems if custodians.is_mecatol_position(state, pos)), None
+    )
+    if mecatol is None:
+        return
+    for player in list(state.players):
+        destroy_units(state, player, unit_instances(state, player, positions=[mecatol]))
+    for player in strategy_phase.speaker_order(state):
+        hit = [
+            pos for pos in sorted(board_graph.adjacent_positions(mecatol))
+            if unit_instances(state, player, positions=[pos])
+        ]
+        if hit:
+            schedule(state, "artifact", "losses", player, scope=Duration.PHASE, positions=hit)
 
 
 def _researchable(state: GameState, registry: StaticDataRegistry, player_id: str) -> list[str]:
@@ -294,25 +347,7 @@ def research_chosen(
 
 @on_outcome("artifact", outcome="for", once=True, label="Ixthian Artifact")
 def _artifact(state: GameState, pid: str, _ctx: Mapping[str, Any]) -> None:
-    if _artifact_roll(state, pid) >= _ARTIFACT_HIT:
-        for player in strategy_phase.speaker_order(state):
-            schedule(state, "artifact", "research", player, scope=Duration.PHASE)
-        return
-    # 1-5: zniszcz wszystko w systemie Mecatol Rex, a sąsiedzi niszczą po 3 jednostki.
-    mecatol = next(
-        (pos for pos in state.systems if custodians.is_mecatol_position(state, pos)), None
-    )
-    if mecatol is None:
-        return
-    for player in list(state.players):
-        destroy_units(state, player, unit_instances(state, player, positions=[mecatol]))
-    for player in strategy_phase.speaker_order(state):
-        hit = [
-            pos for pos in sorted(board_graph.adjacent_positions(mecatol))
-            if unit_instances(state, player, positions=[pos])
-        ]
-        if hit:
-            schedule(state, "artifact", "losses", player, scope=Duration.PHASE, positions=hit)
+    artifact_outcome(state, pid, artifact_hit_threshold())
 
 
 def _artifact_research_inputs(

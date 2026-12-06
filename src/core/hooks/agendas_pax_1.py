@@ -21,6 +21,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from src.core import (
+    ability_notes,
     active_effects,
     agenda_phase,
     agenda_tally,
@@ -40,7 +41,6 @@ from src.core import (
     variants,
 )
 from src.core.agenda_tally import RESOLVED, TopVoterQuery
-from src.core.dice import DIE_SIDES, next_rng, record_table_roll
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState
 from src.core.hooks import agendas_directives as official
@@ -103,9 +103,6 @@ _ARMS_DREADNOUGHT_TG = 2  # "2 trade goods for each dreadnought"
 _ARMS_CRUISER_TG = 1  # "1 trade good for each cruiser"
 _LEAK_CARDS = 2  # "or draw 2 action cards if they do not"
 _ABOLISH_COST = 6  # "may spend 6 influence"
-_ARTIFACT_HIT = 7  # 7-10 research, 1-6 disaster (official: 6-10 / 1-5)
-_ARTIFACT_TECHS = 2  # "may research 2 technologies"
-_ARTIFACT_LOSSES = 3  # "destroys 3 of their own units in each of those systems"
 _CLAND_TOKENS = 2  # "gains 2 command tokens"
 _POLITICS = "Politics"  # the strategy card both directives exhaust
 _PROPHECY_RETURN = 2  # "unless they produce 2 or more fighters"
@@ -248,13 +245,6 @@ def _discard_hand(state: GameState, player_id: str) -> None:
         card_draw.discard_action_cards(state, player_id, count)
 
 
-def _adjacent(position: str) -> set[str]:
-    """Systems adjacent to ``position`` on the map graph (pure adjacency, RULES.md 2)."""
-    from src.core import board_graph
-
-    return set(board_graph.adjacent_positions(position))
-
-
 def _mecatol_planet(state: GameState) -> str | None:
     """The Mecatol Rex planet card (registry data; falls back to the owner of the tile)."""
     registry = rules_hooks.bound_registry()
@@ -283,25 +273,41 @@ def _is_law(registry: StaticDataRegistry, card: str) -> bool:
 
 
 def _reveal_law_from_bottom(
-    state: GameState, registry: StaticDataRegistry
+    state: GameState,
+    registry: StaticDataRegistry,
+    card: str,
+    actor: str,
+    *,
+    mode: str = "bottom",
 ) -> tuple[str | None, list[str]]:
     """Draw from the bottom until a law; return ``(law, other cards)`` (MUTATES ``state``).
 
-    The other revealed agendas go back to the bottom shuffled among themselves (the rest of the
-    deck keeps its order, so nobody's knowledge of the top becomes wrong).
+    ``mode="bottom"`` (Judicial Abolishment reading: the text is silent) sends the other revealed
+    agendas back under the deck; ``mode="deck"`` shuffles them into the deck (New Constitution:
+    "shuffle the other revealed agendas back into the agenda deck"). When the deck holds no law at
+    all the search gives up and leaves a public note, because the card then does nothing.
     """
     others: list[str] = []
     law: str | None = None
     for _ in range(64):  # guard: a deck of agendas, never more
-        card = card_draw.draw_agenda(state, registry, bottom=True)
-        if card is None:
+        drawn = card_draw.draw_agenda(state, registry, bottom=True)
+        if drawn is None:
             break
-        if _is_law(registry, card):
-            law = card
+        if _is_law(registry, drawn):
+            law = drawn
             break
-        others.append(card)
-    if others:
+        others.append(drawn)
+    if mode == "deck":
+        card_draw.shuffle_agendas_into_deck(state, others)
+    else:
         card_draw.return_agendas_to_bottom(state, others)
+    if law is None:
+        ability_notes.note(
+            state,
+            actor,
+            covers(card),
+            "no law left in the agenda deck to reveal",
+        )
     return law, others
 
 
@@ -472,12 +478,24 @@ def _arms_place_inputs(
     ]
 
 
+def _arms_can_research(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    """A real choice: the voter has a unit upgrade in their deck to research (no dead "may")."""
+    registry = rules_hooks.bound_registry()
+    return (
+        player_id == ctx.get("player")
+        and registry is not None
+        and bool(_unit_upgrades(state, registry, player_id))
+    )
+
+
 @on_event(
     GameEvent.FACTION_ABILITY_USED,
     Moment.AFTER,
     _RULE,
     where={"ability": ARMS_RESEARCH},
-    condition=lambda _s, p, c: p == c.get("player"),
+    condition=_arms_can_research,
     optional=True,
     inputs=_arms_research_inputs,
     label="Arms Reduction: research 1 unit upgrade",
@@ -492,12 +510,26 @@ def arms_research(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
     fire_followup(state, ARMS_PLACE, pid, {"player": pid})
 
 
+def _arms_can_place(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    """A real choice: a system with only their units and ships left in their reinforcements."""
+    if player_id != ctx.get("player"):
+        return False
+    if not _only_units_systems(state, player_id):
+        return False
+    return any(
+        (left := reinforcements_left(state, player_id, base)) is None or left >= count
+        for base, count in _ARMS_PLACE.items()
+    )
+
+
 @on_event(
     GameEvent.FACTION_ABILITY_USED,
     Moment.AFTER,
     _RULE,
     where={"ability": ARMS_PLACE},
-    condition=lambda _s, p, c: p == c.get("player"),
+    condition=_arms_can_place,
     optional=True,
     inputs=_arms_place_inputs,
     label="Arms Reduction: place the ships",
@@ -568,7 +600,8 @@ def _parse_pools(value: str) -> dict[str, int]:
     Moment.AFTER,
     _RULE,
     where={"ability": CLAND_TOKENS},
-    condition=lambda _s, p, c: p == c.get("player"),
+    condition=lambda s, p, c: p == c.get("player")
+    and command_tokens.reinforcements(s, p) > 0,
     decide=True,
     inputs=_cland_token_inputs,
     label="Clandestine Operations: gain 2 command tokens",
@@ -721,40 +754,16 @@ def classified_discarded(state: GameState, _pid: str, ctx: Mapping[str, Any]) ->
 
 
 # =========================================================================================
-# Ixthian Artifact - speaker rolls; 7-10 research, 1-6 disaster; Against: attach to Mecatol
+# Ixthian Artifact - speaker rolls (threshold from the card text); Against: attach to Mecatol
 # =========================================================================================
-
-
-def _artifact_roll(state: GameState, speaker: str) -> int:
-    value = next_rng(state).randint(1, DIE_SIDES)
-    record_table_roll(
-        state, speaker, "agenda", "Ixthian Artifact", [value], hits_on=_ARTIFACT_HIT,
-        summary="7-10: research 2 technologies; 1-6: destruction around Mecatol Rex",
-    )
-    return value
 
 
 @on_outcome("artifact", outcome="for", once=True, variant=PAX, label="Ixthian Artifact")
 def artifact_for(state: GameState, pid: str, _ctx: Mapping[str, Any]) -> None:
-    """The speaker rolls: 7-10 every player may research 2 techs, 1-6 units around Mecatol die."""
-    if _artifact_roll(state, pid) >= _ARTIFACT_HIT:
-        for player in strategy_phase.speaker_order(state):
-            schedule(state, "artifact", "research", player, scope=Duration.PHASE)
-        return
-    mecatol = next(
-        (pos for pos in state.systems if custodians.is_mecatol_position(state, pos)), None
+    """The Absol "For" effect is the official one with its threshold read from the card text."""
+    official.artifact_outcome(  # noqa: SLF001 (the ONE implemented roll / research / disaster)
+        state, pid, official.artifact_hit_threshold(_registry())  # noqa: SLF001
     )
-    if mecatol is None:
-        return
-    for player in list(state.players):
-        destroy_units(state, player, unit_instances(state, player, positions=[mecatol]))
-    for player in strategy_phase.speaker_order(state):
-        hit = [
-            pos for pos in sorted(_adjacent(mecatol))
-            if unit_instances(state, player, positions=[pos])
-        ]
-        if hit:
-            schedule(state, "artifact", "losses", player, scope=Duration.PHASE, positions=hit)
 
 
 # The research / losses follow-ups are the official steps - their hooks are off in PAX because
@@ -920,22 +929,9 @@ def abolishment_outcome(state: GameState, pid: str, ctx: Mapping[str, Any]) -> N
     if not outcome or not law:
         return
     _put_law_in_play(state, law, outcome)
-    # "considered to have cast the most votes for that law": the law's own outcome effect
-    # resolves now, as if that player had won the vote (the speaker of that reading).
-    triggers_fire_law(state, law, outcome, pid)
-
-
-def triggers_fire_law(state: GameState, law: str, outcome: str, pid: str) -> None:
-    """Run the law's own outcome hooks as if it had just been resolved (R67 §67.8)."""
-    from src.core import triggers
-
-    triggers.fire(
-        state,
-        GameEvent.AGENDA_OUTCOME_RESOLVED,
-        Moment.DURING,
-        subject=pid,
-        ctx={"agenda": law, "outcome": outcome, "kind": "law", "speaker": pid},
-    )
+    # "considered to have cast the most votes for that law": the law resolves against its own
+    # one-vote tally (never the Abolishment tally), that player acting as its winner.
+    agenda_phase.resolve_revealed_law(state, law, outcome, pid)
 
 
 @on_outcome(
@@ -945,10 +941,12 @@ def abolishment_against(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> 
     """Reveal from the bottom until a law; the top "Against" voter picks its outcome."""
     del ctx
     registry = _registry()
-    law, _others = _reveal_law_from_bottom(state, registry)
+    top = agenda_tally.top_voter(state, "against")
+    law, _others = _reveal_law_from_bottom(
+        state, registry, "abolishment", top or state.speaker_id or ""
+    )
     if law is None:
         return
-    top = agenda_tally.top_voter(state, "against")
     definition = agenda_phase.agenda_def(registry, law)
     kind = agenda_phase.classify_target(definition.target if definition else None)
     if top is None or not agenda_phase.candidate_outcomes(state, registry, kind):
@@ -1015,11 +1013,15 @@ def constitution_for(state: GameState, _pid: str, _ctx: Mapping[str, Any]) -> No
     top = agenda_tally.top_voter(state, "for")
     if top is not None:
         strategy_phase.set_speaker(state, top)
-    law, _others = _reveal_law_from_bottom(state, _registry())
+    speaker = agenda_phase.agenda_speaker(state) or ""
+    law, _others = _reveal_law_from_bottom(
+        state, _registry(), "constitution", top or speaker, mode="deck"
+    )
     if law is None:
         return
     # Not in play yet: the vote decides whether it enters play (R_agenda_card).
     agenda_phase.schedule_revote(state, law, new_law=True)
+
 
 def _constitution_note_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str, ctx: Mapping[str, Any]
@@ -1374,7 +1376,7 @@ def _schematics_inputs(
     Moment.AFTER,
     _RULE,
     where={"ability": SCHEMATICS_GAIN},
-    condition=lambda _s, p, c: p == c.get("player"),
+    condition=lambda _s, p, c: p == c.get("player") and bool(c.get("options")),
     optional=True,
     inputs=_schematics_inputs,
     label="Publicize Weapon Schematics: gain a unit upgrade",

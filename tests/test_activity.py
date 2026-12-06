@@ -411,6 +411,26 @@ def test_godmode_without_effect_is_hidden() -> None:
     assert derive_activity("god-mode-patch", _state(), _state()) is None
 
 
+def test_pax_artifact_attaches_to_mecatol_rex_in_the_feed() -> None:
+    """Ixthian Artifact Against (T-0123): the card sits on Mecatol Rex and the feed names it."""
+    after = _state()
+    after.planet_attachments["mr"] = ["artifact"]
+    entry = derive_activity("agenda:confirm", _state(), after)
+    assert entry is not None
+    facts = {(f.type, f.value, f.detail) for f in entry.facts}
+    assert ("attached", "artifact", "mr") in facts
+
+
+def test_pax_revealed_law_enters_play_in_the_feed() -> None:
+    """Judicial Abolishment Against: the revealed law entering play is a feed fact."""
+    after = _state()
+    after.decks.agenda_laws = {"regulations": "for"}
+    entry = derive_activity("agenda:confirm", _state(), after)
+    assert entry is not None
+    facts = {(f.type, f.value, f.detail) for f in entry.facts}
+    assert ("law_enacted", "regulations", "for") in facts
+
+
 @pytest.fixture(scope="module")
 def registry() -> StaticDataRegistry:
     return StaticDataRegistry()

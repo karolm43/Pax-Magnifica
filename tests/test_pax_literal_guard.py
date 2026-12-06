@@ -423,6 +423,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     },
     "src/core/hooks/agendas_directives.py": {
         "<module>": {
+            "artifact": ("display", 1),  # _ARTIFACT_CARD: the id whose card text is read
             "covert": ("registration", 1),
             "secret": ("registration", 1),
             "tactical": ("display", 1),
@@ -450,7 +451,13 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "articles_war": ("registration", 1),
         },
         "_artifact": {
-            "artifact": ("registration", 3),
+            "artifact": ("registration", 1),
+        },
+        "artifact_hit_threshold": {
+            "artifact": ("display", 1),  # the card whose text states the die threshold
+        },
+        "artifact_outcome": {
+            "artifact": ("display", 2),  # the scheduled research / losses effects
         },
         "_artifact_losses": {
             "artifact": ("registration", 4),
@@ -791,7 +798,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "tactical": ("display", 1),  # command-token pool name
         },
         "abolishment_against": {
-            "abolishment": ("registration", 2),
+            "abolishment": ("registration", 3),
         },
         "abolishment_outcome": {
             "abolishment": ("display", 1),
@@ -818,7 +825,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "artifact": ("registration", 2),
         },
         "artifact_for": {
-            "artifact": ("display", 3),
+            "artifact": ("registration", 1),
         },
         "clandestine_against": {
             "cladenstine": ("registration", 1),
@@ -851,7 +858,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "constitution": ("registration", 1),
         },
         "constitution_for": {
-            "constitution": ("registration", 1),
+            "constitution": ("registration", 2),
         },
         "constitution_note": {
             "gift": ("display", 1),

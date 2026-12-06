@@ -517,14 +517,30 @@ def discard_agenda(state: GameState, agenda_id: str) -> None:
 def return_agendas_to_bottom(state: GameState, cards: list[str]) -> None:
     """Puts revealed agenda cards back at the BOTTOM of the deck, shuffled among themselves.
 
-    PAX New Constitution: "Shuffle the other revealed agendas back into the agenda deck". The
-    rest of the deck keeps its order, so nobody's knowledge of the top becomes wrong.
+    PAX Judicial Abolishment (T-0123) reading: the card text says nothing about the agendas
+    revealed while looking for a law, so they go back under the deck; the rest of the deck keeps
+    its order, so nobody's knowledge of the top becomes wrong.
     """
     if not cards:
         return
     shuffled = list(cards)
     next_rng(state).shuffle(shuffled)
     state.decks.agenda_deck = [*state.decks.agenda_deck, *shuffled]
+
+
+def shuffle_agendas_into_deck(state: GameState, cards: list[str]) -> None:
+    """Shuffles revealed agenda cards back INTO the deck (PAX New Constitution, T-0123).
+
+    "Shuffle the other revealed agendas back into the agenda deck": the cards are shuffled with
+    the rest of the deck (seedable RNG) and every peek is forgotten - nobody knows the order any
+    more (RULES.md 53.5.a1).
+    """
+    if not cards:
+        return
+    deck = [*state.decks.agenda_deck, *cards]
+    next_rng(state).shuffle(deck)
+    state.decks.agenda_deck = deck
+    _forget_agenda_deck(state)
 
 
 def take_agenda_from_discard(state: GameState, agenda_id: str) -> bool:

@@ -142,6 +142,9 @@ export function outcomeKind(agenda: AgendaPhaseData): ComponentKind | null {
       return "objective";
     case "strategy_card":
       return "strategy";
+    // PAX Publicize Weapon Schematics elects a unit upgrade; the outcome IS a technology id.
+    case "owned_unit_upgrade":
+      return "tech";
     default:
       return null;
   }

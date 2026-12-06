@@ -867,7 +867,7 @@ def test_artifact_disaster_three_or_fewer_units_all_destroyed(
         "102": SystemState(position="102", system_id=grid.system_id_at("102"),
                            space_units={"p1": {"cruiser": 3, "carrier": 2}}),
     }
-    monkeypatch.setattr(agendas_directives, "_artifact_roll", lambda _s, _p: 1)
+    monkeypatch.setattr(agendas_directives, "_artifact_roll", lambda _s, _p, _hits: 1)
     out = _resolve(registry, state, "for")
     assert out.systems["000"].space_units.get("p3", {}) == {}  # Mecatol: wszystko
     (field,) = _inputs(out, registry, "p1")  # wybór tylko tam, gdzie ma więcej niż 3 jednostki

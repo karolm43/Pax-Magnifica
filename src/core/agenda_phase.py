@@ -1281,6 +1281,44 @@ def block_voter_for_phase(state: GameState, player_id: str) -> None:
         agenda.phase_blocked = [*agenda.phase_blocked, player_id]
 
 
+def resolve_revealed_law(state: GameState, law: str, outcome: str, voter: str) -> None:
+    """Resolve a revealed law's outcome as the win of ``voter`` (PAX Judicial Abolishment, T-0123).
+
+    The law was revealed during another agenda's resolution, so it never took part in the current
+    vote: reading that tally would hand its "most votes" clauses to the Abolishment voters. The
+    Absol text says the top "Against" voter "is considered to have cast the most votes for that
+    law", so the law's outcome hooks run against a ONE-VOTE tally (only ``voter``, for ``outcome``)
+    and that player is also the "speaker" for the law's one-shot clauses. The real tally is put
+    back untouched afterwards.
+
+    Raises:
+        ValueError: No agenda phase state or the law is not in play.
+    """
+    agenda = state.agenda
+    if agenda is None:
+        raise ValueError("There is no agenda phase to resolve a revealed law in.")
+    if law not in state.decks.agenda_laws:
+        raise ValueError(f"{law} is not a law in play.")
+    saved_votes = dict(agenda.votes)
+    saved_order = list(agenda.vote_order)
+    saved_top = dict(agenda.top_voter_order)
+    agenda.votes = {voter: AgendaVote(outcome=outcome, votes=1)}
+    agenda.vote_order = [voter]
+    agenda.top_voter_order = {}
+    try:
+        triggers.fire(
+            state,
+            GameEvent.AGENDA_OUTCOME_RESOLVED,
+            Moment.DURING,
+            subject=voter,
+            ctx={"agenda": law, "outcome": outcome, "kind": "law", "speaker": voter},
+        )
+    finally:
+        agenda.votes = saved_votes
+        agenda.vote_order = saved_order
+        agenda.top_voter_order = saved_top
+
+
 def schedule_revote(state: GameState, law_id: str, *, new_law: bool = False) -> None:
     """After the speaker's "continue" the players vote again on ``law_id`` (Miscount Disclosed).
 

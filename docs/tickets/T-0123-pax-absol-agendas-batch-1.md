@@ -106,18 +106,23 @@ Night lanes as in T-0117. Never push.
 7. **Judicial Abolishment** becomes a Law. For is a repeating start-of-agenda-phase offer of the
    **speaker** (only when they can pay 6 influence and a law is in play); Against reveals from the
    bottom until a law, puts it into play with the outcome the top "Against" voter picks among that
-   law's possible outcomes, and then resolves that law's outcome effect once with the top voter as
-   the "speaker" of that resolution. ⚠ The non-law cards revealed on the way go back to the bottom
-   of the deck shuffled among themselves (the text is silent here; only New Constitution says
-   "shuffle back").
+   law's possible outcomes, and then resolves that law's outcome effect once through **its own
+   one-vote tally** (`agenda_phase.resolve_revealed_law`: the top voter is the only "voter" for the
+   chosen outcome and the "speaker" of that resolution, so the law's "most votes" clauses never read
+   the Abolishment vote and the real tally is restored afterwards). ⚠ The non-law cards revealed on
+   the way go back to the **bottom** of the deck shuffled among themselves (the text is silent here;
+   New Constitution says "shuffle back", so that card shuffles them into the deck instead). When the
+   deck holds no law the search stops and leaves an Activity note.
 8. **Mutiny**: "the speaker" in the unanimous clause is read after the token moved (the top "For"
    voter). The Against note is one note per "For" voter to the speaker ("must", but a hand with no
    note gives nothing); "the other player who cast the most votes Against" excludes the speaker.
 9. **New Constitution**: the revealed law is **not** in play while it is voted on — the revote
    decides whether it enters play (`agenda_phase.schedule_revote(..., new_law=True)`, a marker
-   effect, so the Miscount rule "the elected law remains in play" stays untouched). Against: each
-   "Against" / abstaining player chooses both the receiver (a "For" voter) and the note; skipped
-   when their hand has no promissory note.
+   effect, so the Miscount rule "the elected law remains in play" stays untouched). The other
+   revealed agendas are **shuffled into the deck** ("shuffle the other revealed agendas back into the
+   agenda deck", `card_draw.shuffle_agendas_into_deck`, seeded RNG, all deck peeks forgotten).
+   Against: each "Against" / abstaining player chooses both the receiver (a "For" voter) and the
+   note; skipped when their hand has no promissory note.
 10. **Miscount Disclosed** stores the elected law in an effect for the top voter
     (`agenda.vote_modifier` adds 1 vote per player only when the agenda being voted on is that law)
     and drops the effect when that law resolves. The "no laws in play ⇒ discard and reveal another"
@@ -187,4 +192,68 @@ Night lanes as in T-0117. Never push.
   for a law; they currently go back to the bottom of the deck shuffled among themselves.
 - Prophecy of Ixth "common play area" is modelled as the law in play whose value is not a player
   (`"for"`); a future law-token/attachment model (T-0125) may want an explicit seat value.
+
+### Review fixes
+
+1. **HIGH — Judicial Abolishment no longer leaks the Abolishment tally (fixed).** The revealed
+   law now resolves through `agenda_phase.resolve_revealed_law(state, law, outcome, top_voter)`:
+   a one-vote tally (only the top "Against" voter, for the chosen outcome) is swapped in for the
+   law's `AGENDA_OUTCOME_RESOLVED`/DURING hooks and the real tally is restored in a `finally`.
+   Test: `test_judicial_abolishment_resolves_the_law_in_its_own_tally` reveals **Conventions of
+   War**, where the Abolishment "For" leader (p1) differs from the top "Against" voter (p2).
+   The For clause pays p2, never p1; with the old fire it paid p1 (verified: the test fails when
+   `resolve_revealed_law` is replaced by the old plain trigger).
+2. **New Constitution shuffles, it does not stack (fixed).** `card_draw.shuffle_agendas_into_deck`
+   shuffles the other revealed agendas into the whole deck with the seedable RNG and forgets every
+   deck peek (RULES.md 53.5.a1). The bottom return stays only for Judicial Abolishment, where the
+   card text is silent (Decision 7). Test:
+   `test_new_constitution_shuffles_the_other_agendas_back` (deck holds the non-law card again, the
+   peek is gone) plus the existing revote test.
+3. **Ixthian Artifact For reuses the official path (fixed).** `agendas_directives.artifact_outcome(
+   state, speaker, hits_on)` is the ONE roll/research/disaster step; both cards call it, and
+   `artifact_hit_threshold(registry)` reads "result is N-10" from the card text (official 6, Absol
+   7) instead of a PAX copy. The PAX module keeps only the registration of the official research /
+   losses follow-ups. Tests: the kit case (roll 6: official researches, Absol disasters) and the
+   disaster / 7-10 direct tests.
+4. **No empty "may" offers (fixed).** The Arm Reduction research hook now requires a unit upgrade
+   in the voter's deck (`_arms_can_research`), the placement hook a system holding only their units
+   with the ships in reinforcements (`_arms_can_place`), and the Clandestine token / Publicize gain
+   hooks carry the same guard. Tests:
+   `test_arms_reduction_against_skips_offers_without_a_legal_answer` and
+   `test_arms_reduction_place_offer_needs_a_system_of_their_units`. Official hooks untouched (the
+   guard lives in the PAX module only).
+5. **Official tie-question label restored byte for byte (fixed).** `agenda_tally._query_label`
+   returns the old `"…for <target> (N votes each)?"` wording again; only the PAX-only `RESOLVED`
+   selector names the elected component. Covered by `tests/test_agenda_tally.py` (unchanged,
+   green) and the PAX question tests.
+6. **`predictive_exhausts_up_front` confirmed foreign (left in place).** It is T-0111's
+   Predictive-Intelligence helper (its docstring says so; `src/api/web_agenda.py` from `8252e567`
+   calls it). It rode into `08a6649d` inside the `agenda_phase.py` hunk because it was an
+   uncommitted hunk of that file at commit time; nothing was moved or changed here.
+7. **"If applicable" for a law without a modelled outcome.** Every law in both decks has a modelled
+   election (`test_every_law_elects_a_modelled_outcome`), so the top "Against" voter always gets
+   the outcome offer; the `# nobody to choose / no outcome model` fallback (law enters play "For")
+   is therefore unreachable with the shipped cards and stays defensive only, documented in §51.8.
+8. **Give-up is visible (fixed).** When the bottom search finds no law, `_reveal_law_from_bottom`
+   leaves an `ability_notes` fact ("no law left in the agenda deck to reveal") on the acting
+   player; test `test_judicial_abolishment_gives_up_with_a_note` asserts the note and that the
+   non-law card came back.
+9. **Frontend election rendering (fixed).** `agendaView.outcomeKind` maps
+   `owned_unit_upgrade` → `"tech"`, `Outcomes`/`outcomeLabel` show the technology name from the
+   data, and `AgendaKind` gained the variant. `tech_group` stays a prettified word (its outcome is
+   a technology COLOUR, not a tech id, so a tech card would be wrong). Tests:
+   `agendaView.test.ts` (+1) and the agenda vitest folder.
+10. **Activity line for the attached agenda (fixed in the renderer).** The backend fact carries ids
+    only (`attached`, `value="artifact"`, `detail="mr"`); `activity.py` gained no hunk (the file
+    already carries T-0120's relic facts), so `describeActivity.tsx`'s `attached` case now resolves
+    an agenda id to its name before falling back to "exploration card". New frontend test
+    `describeActivity.paxAgenda.test.tsx`; backend assertions
+    `test_pax_artifact_attaches_to_mecatol_rex_in_the_feed` /
+    `test_pax_revealed_law_enters_play_in_the_feed` in `tests/test_activity.py`.
+
+Review QA: `tests/test_pax_agendas_1.py` **34 passed**; batch command (with the literal guard
+reporting only foreign entries, see below) + `tests/test_agenda_tally.py`, the official agenda
+files, `tests/test_activity.py` and `tests/rulings_general/test_rulings_agendas.py` green;
+`npx tsc`, `npx eslint` and `npx vitest --run src/domains/agenda` green.
+
 

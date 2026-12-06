@@ -838,6 +838,8 @@ export type AgendaKind =
   | "secret_objective"
   | "public_objective"
   | "tech_group"
+  // PAX Publicize Weapon Schematics (T-0123): a unit upgrade some player owns.
+  | "owned_unit_upgrade"
   | "command_pool"
   | "manual";
 

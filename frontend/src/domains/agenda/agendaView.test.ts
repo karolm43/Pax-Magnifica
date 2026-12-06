@@ -208,6 +208,7 @@ describe("outcome colours and kinds", () => {
     expect(outcomeKind(make({ kind: "secret_objective" }))).toBe("objective");
     expect(outcomeKind(make({ kind: "public_objective" }))).toBe("objective");
     expect(outcomeKind(make({ kind: "strategy_card" }))).toBe("strategy");
+    expect(outcomeKind(make({ kind: "owned_unit_upgrade" }))).toBe("tech");
     expect(outcomeKind(make({ kind: "for_against" }))).toBeNull();
     expect(outcomeKind(make({ kind: "manual" }))).toBeNull();
   });

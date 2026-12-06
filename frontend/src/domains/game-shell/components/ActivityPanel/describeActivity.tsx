@@ -42,6 +42,7 @@ import {
   resolveUnitName,
 } from "../GameEventPanel/eventFormatting";
 import { getLeaderById } from "@/entities/lookup/leaders";
+import { getAgenda } from "@/entities/lookup/agendas";
 import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
 import { promissoryNotes } from "@/entities/data/promissoryNotes";
 import { Named, plotName } from "./Named";
@@ -1221,13 +1222,18 @@ function describeFact(
       };
     case "attached": {
       // Karta przy planecie: eksploracja / relikt, notka (Terraform) albo bohater (Geoform) - 62.18.
+      // A PAX agenda (Ixthian Artifact) is attached to a planet the same way, so an agenda id
+      // names itself instead of falling back to "an exploration card".
       const id = fact.value ?? "";
       const leader = getLeaderById(id);
       const note = leader ? undefined : promissoryNotes.find((n) => n.alias === id);
+      const agenda = leader || note ? undefined : getAgenda(id);
       const card = leader ? (
         <Named kind="leader" id={id} name={leader.name} />
       ) : note ? (
         <Named kind="promissory" id={id} name={note.name} />
+      ) : agenda ? (
+        <Named kind="agenda" id={id} name={agenda.name} />
       ) : (
         <Named kind="explore" id={id} name={exploreCardName(fact.value)} />
       );

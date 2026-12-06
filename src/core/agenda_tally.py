@@ -165,16 +165,20 @@ def _target_outcome(state: GameState, outcome: str, selected: str) -> str | None
 def _query_label(
     state: GameState, registry: Any, query: TopVoterQuery, target: str, best: int
 ) -> str:
-    """The speaker's question: which of the tied players cast the most votes for ``target``."""
-    votes = f" ({best} vote{'s' if best != 1 else ''} each)"
+    """The speaker's question: which of the tied players cast the most votes for ``target``.
+
+    The official wording is kept byte for byte; only the PAX-only ``RESOLVED`` selector (an
+    elected law / objective / technology) names a component instead of "the elected player".
+    """
+    votes = f" ({best} vote{'s' if best != 1 else ''} each)?"
     if query.outcome == RESOLVED:
         name = _component_name(registry, target)
-        return f"Speaker: who cast the most votes for {name}?{votes}"
+        return f"Speaker: who cast the most votes for {name}{votes}"
     if query.outcome == ELECTED and target in state.players:
-        return f"Speaker: who cast the most votes for the elected player?{votes}"
+        return f"Speaker: who cast the most votes for the elected player{votes}"
     if query.outcome == ELECTED:
-        return f"Speaker: who cast the most votes for the elected planet?{votes}"
-    return f"Speaker: who cast the most votes for {target}?{votes}"
+        return f"Speaker: who cast the most votes for the elected planet{votes}"
+    return f"Speaker: who cast the most votes for {target}{votes}"
 
 
 def _component_name(registry: Any, component_id: str) -> str:

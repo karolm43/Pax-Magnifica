@@ -22,6 +22,7 @@ from src.core import (
     technology,
     triggers,
 )
+from src.core.components import ComponentCategory
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import AgendaStep, GameState, SystemState
 from src.core.registry import StaticDataRegistry
@@ -220,6 +221,45 @@ def _setup_arms_against(state: GameState, registry: StaticDataRegistry) -> GameS
     unit_ops = __import__("src.core.unit_ops", fromlist=["place_units"])
     unit_ops.place_units(out, quiet, "space", "p2", "cruiser", 1, UnitCause.PLACED)
     return out
+
+
+def _resolve_against_pax(state: GameState, registry: StaticDataRegistry) -> GameState:
+    state = agenda_phase.reveal_agenda(state, registry, "p2")
+    for pid, outcome, planets in _votes(state, "against"):
+        state = agenda_phase.cast_vote(state, registry, pid, outcome, planets)
+    return agenda_phase.confirm_outcome(state, registry, "p2")
+
+
+def test_arms_reduction_against_skips_offers_without_a_legal_answer(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """No unit upgrade to research: no empty "may" offer is created (and nothing is placed)."""
+    out = _setup_arms_against(GameState(rng_seed=2026), pax_registry)
+    with BoundRegistry(pax_registry):
+        upgrades = [
+            tech.id
+            for tech in technology.tech_pool(out, pax_registry, "p2").values()
+            if technology.UNIT_UPGRADE in tech.types
+        ]
+        out.players["p2"].technologies = [*out.players["p2"].technologies, *upgrades]
+        state = _resolve_against_pax(out, pax_registry)
+    assert [o for o in state.pending_offers if o.player_id == "p2"] == []
+    assert state.systems["102"].space_units.get("p2", {}).get("dreadnought", 0) == 0
+
+
+def test_arms_reduction_place_offer_needs_a_system_of_their_units(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Research happens, but with no system holding only their units the place offer is skipped."""
+    out = _setup_arms_against(GameState(rng_seed=2026), pax_registry)
+    out.systems["102"].space_units = {}
+    with BoundRegistry(pax_registry):
+        state = _resolve_against_pax(out, pax_registry)
+        research = [o for o in state.pending_offers if o.player_id == "p2"]
+        assert len(research) == 1 and "research" in research[0].label
+        state = triggers.accept_offer(state, "p2", research[0].id, {"techs": ["cv2"]})
+    assert "cv2" in state.players["p2"].technologies
+    assert [o for o in state.pending_offers if o.player_id == "p2"] == []
 
 
 def test_arms_reduction_against(
@@ -788,6 +828,107 @@ def test_new_constitution_revote_puts_the_law_in_play(
         out = agenda_phase.decide_tie(out, pax_registry, "p1", "for")
         out = agenda_phase.confirm_outcome(out, pax_registry, "p1")
     assert out.decks.agenda_laws == {"checks": "for"}
+
+
+def test_new_constitution_shuffles_the_other_agendas_back(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Non-law agendas revealed on the way are shuffled INTO the deck and peeks are forgotten."""
+    out = _agenda_state(
+        pax_registry, card="constitution", owners=_by_planet(_three_planets(pax_registry))
+    )
+    out.decks.agenda_laws = {"checks": "for"}
+    # From the bottom: "mutiny" (a directive), then the law "checks"; "regulations" stays.
+    out.decks.agenda_deck = ["constitution", "regulations", "checks", "mutiny"]
+    out.players["p2"].private.agenda_peek = ["regulations"]
+    with BoundRegistry(pax_registry):
+        out = agenda_phase.reveal_agenda(out, pax_registry, "p2")
+        for pid, o, planets in _votes(out, "for"):
+            out = agenda_phase.cast_vote(out, pax_registry, pid, o, planets)
+        out = agenda_phase.confirm_outcome(out, pax_registry, "p2")
+    assert out.agenda is not None and out.agenda.revote_law == "checks"
+    assert "mutiny" in out.decks.agenda_deck
+    assert out.players["p2"].private.agenda_peek == []
+
+
+def test_every_law_elects_a_modelled_outcome(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """Judicial Abolishment's "if applicable": every law in either deck has a modelled election.
+
+    The fallback (a law with a free-text outcome enters play "For") stays defensive: this test
+    proves it is unreachable with the shipped cards.
+    """
+    state = _agenda_state(registry, card="constitution", owners={})
+    state.seating_order = ["p1", "p2", "p3"]
+    for reg in (registry, pax_registry):
+        for agenda_id in reg.catalog.all(ComponentCategory.AGENDA):
+            definition = agenda_phase.agenda_def(reg, agenda_id)
+            if definition is None or str(definition.type or "").strip().lower() != "law":
+                continue
+            kind = agenda_phase.classify_target(definition.target)
+            assert kind != "manual", f"{agenda_id}: no modelled election kind"
+            if kind in ("for_against", "player", "player_techs", "law"):
+                assert agenda_phase.candidate_outcomes(state, reg, kind), agenda_id
+
+
+def test_judicial_abolishment_resolves_the_law_in_its_own_tally(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The revealed law reads its own tally: its clauses see the top "Against" voter."""
+    used: set[str] = set()
+    owners = {
+        _free_planet(pax_registry, 2, used): "p1",
+        _free_planet(pax_registry, 3, used): "p2",
+        _free_planet(pax_registry, 1, used): "p3",
+    }
+    out = _agenda_state(pax_registry, card="abolishment", owners=owners)
+    out.decks.agenda_laws = {"checks": "for"}
+    out.decks.agenda_deck = ["abolishment", "conventions"]  # bottom: the revealed law
+    p1_culture = _trait_planets(pax_registry, "cultural", 3, used)
+    p2_culture = _trait_planets(pax_registry, "cultural", 2, used)
+    out.systems["102"] = SystemState(
+        position="102",
+        system_id="115",
+        planet_owners={
+            **{planet: "p1" for planet in p1_culture},
+            **{planet: "p2" for planet in p2_culture},
+        },
+    )
+    with BoundRegistry(pax_registry):
+        out = agenda_phase.reveal_agenda(out, pax_registry, "p2")
+        out = agenda_phase.cast_vote(out, pax_registry, "p3", "against", [_planet_of(out, "p3")])
+        out = agenda_phase.cast_vote(out, pax_registry, "p1", "for", [_planet_of(out, "p1")])
+        out = agenda_phase.cast_vote(out, pax_registry, "p2", "against", [_planet_of(out, "p2")])
+        out = agenda_phase.confirm_outcome(out, pax_registry, "p2")
+        offer = next(o for o in out.pending_offers if o.player_id == "p2")
+        out = triggers.accept_offer(out, "p2", offer.id, {"outcome": "for"})
+    assert out.decks.agenda_laws.get("conventions") == "for"
+    # Conventions of War For: 1 TG per cultural planet of ITS top voter - p2 (3 "Against" votes),
+    # never p1, who was the Abolishment's "For" leader.
+    assert out.players["p2"].trade_goods == len(p2_culture)
+    assert out.players["p1"].trade_goods == 0
+
+
+def test_judicial_abolishment_gives_up_with_a_note(pax_registry: StaticDataRegistry) -> None:
+    """No law left in the deck: the search stops and leaves a public note (no silent no-op)."""
+    out = _agenda_state(
+        pax_registry, card="abolishment", owners=_by_planet(_three_planets(pax_registry))
+    )
+    out.decks.agenda_laws = {"checks": "for"}
+    out.decks.agenda_deck = ["abolishment", "mutiny"]  # bottom: a directive, no law behind it
+    with BoundRegistry(pax_registry):
+        out = agenda_phase.reveal_agenda(out, pax_registry, "p2")
+        for pid, o, planets in _votes(out, "against"):
+            out = agenda_phase.cast_vote(out, pax_registry, pid, o, planets)
+        out = agenda_phase.confirm_outcome(out, pax_registry, "p2")
+    notes = [
+        note for note in out.ability_notes
+        if note.get("component") == "agendas:abolishment"
+    ]
+    assert notes, "the give-up must be visible in the Activity feed"
+    assert "mutiny" in out.decks.agenda_deck  # the non-law card came back
+    assert not [o for o in out.pending_offers if o.player_id == "p2"]
 
 
 def _setup_constitution_against(

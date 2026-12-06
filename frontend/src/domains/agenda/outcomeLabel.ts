@@ -1,5 +1,6 @@
 import { getAgenda } from "@/entities/lookup/agendas";
 import { getStrategyCardByInitiative } from "@/entities/lookup/strategyCards";
+import { getTechData } from "@/entities/lookup/tech";
 import {
   prettifyId,
   resolvePlanetName,
@@ -33,6 +34,9 @@ export function outcomeLabel(
     }
     case "law":
       return getAgenda(outcome)?.name ?? prettifyId(outcome);
+    case "owned_unit_upgrade":
+      // PAX Publicize Weapon Schematics: the elected outcome is a technology id.
+      return getTechData(outcome)?.name ?? prettifyId(outcome);
     default:
       return prettifyId(outcome);
   }
