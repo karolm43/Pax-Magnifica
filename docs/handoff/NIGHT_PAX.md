@@ -1,4 +1,4 @@
-# Night run 2026-12-07 — PAX orchestration (started automatically at 00:50)
+# Night run 2026-12-07 — PAX orchestration (started automatically at 00:52)
 
 You are the orchestrator in a fresh session. The user is asleep; nobody answers questions until morning.
 User decision 2026-12-06: this night you orchestrate **DeepSeek workers on PAX only**.
@@ -18,7 +18,7 @@ User decision 2026-12-06: this night you orchestrate **DeepSeek workers on PAX o
    `rulings` first; no rulings report ⇒ no ticket).
 
 ## Hard rules for tonight
-- The Claude limit is fresh at 00:50 (user 2026-12-06): work normally, as in a day session. Workers: `builder`,
+- The Claude limit is fresh at 00:52 (user 2026-12-06): work normally, as in a day session. Workers: `builder`,
   `reviewer`, `rulings`, `explore`, `scribe`, `briefer` on DeepSeek by default. Sonnet (`claude-agent/sonnet`) is
   allowed for builder/logic work on the big batches (T-0126, T-0119) if DeepSeek is out or struggles; Savant
   (`opencode-go/subq-savant-1.4-free`) for reviews. Never Sonnet or `designer` for anything graphic (PAX has no

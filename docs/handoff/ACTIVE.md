@@ -28,7 +28,7 @@
 
 ## B. PAX — waiting for DeepSeek (back 2026-12-07)
 
-**Night 2026-12-07 automated:** at 00:50 a fresh orchestrator session runs `docs/handoff/NIGHT_PAX.md`
+**Night 2026-12-07 automated:** at 00:52 a fresh orchestrator session runs `docs/handoff/NIGHT_PAX.md`
 (DeepSeek workers on PAX only). In the morning read what it wrote into this block and the tickets.
 
 Read `docs/tickets/QUEUE.md` first. To do, in order:

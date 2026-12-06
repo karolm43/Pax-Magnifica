@@ -2,7 +2,7 @@
 
 ## Night 2026-12-07 (automated)
 
-At 00:50 an automation starts a fresh `orchestrator` session (`opencode run --agent orchestrator`) with
+At 00:52 an automation starts a fresh `orchestrator` session (`opencode run --agent orchestrator`) with
 `docs/handoff/NIGHT_PAX.md`: it orchestrates DeepSeek workers on PAX (T-0116 review, T-0130 review, T-0126,
 T-0119), no Claude workers. Morning: review in a fresh session (`git status`, each `## Result`, `reviewer`).
 
