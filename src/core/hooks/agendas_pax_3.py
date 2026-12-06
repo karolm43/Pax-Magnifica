@@ -571,7 +571,8 @@ def regulations_against(state: GameState, _pid: str, _ctx: Mapping[str, Any]) ->
     if top is None:
         return
     left = command_tokens.reinforcements(state, top)
-    for _ in range(min(2, left)):
+    amount = card_amounts.law_command_tokens(_registry(), "regulations")
+    for _ in range(min(amount, left)):
         try:
             command_tokens.gain_from_reinforcements(state, top, {"fleet": 1})
         except ValueError:  # fleet cap / no token left

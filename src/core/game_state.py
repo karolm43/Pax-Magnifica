@@ -360,7 +360,7 @@ class AgendaPhaseState(BaseModel):
     # order of tied voters per (outcome, excluded players) question. Only ties are stored; vote
     # counts always decide first, and the voting order breaks ties the speaker has not ordered.
     top_voter_order: dict[str, list[str]] = Field(default_factory=dict)
-    # PAX Community Formation (T-0125): the card owner "is considered to have cast the most
+    # PAX Committee Formation (T-0125): the card owner "is considered to have cast the most
     # votes for the resolved outcome" after choosing without a vote -> ``{outcome: player}``.
     deemed_top_voter: dict[str, str] = Field(default_factory=dict)
     # Miscount Disclosed: prawo, nad którym głosuje się ponownie po „dalej” mówcy.

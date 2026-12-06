@@ -139,3 +139,15 @@ Skipped: `uv run python -m src.audit.pax_coverage --write` (the orchestrator reg
 
 Open: a new route needs a server restart. The Activity feed shows the spend through the existing ability note;
 a dedicated `describeActivity.tsx` line and a token display are the later UI ticket.
+
+### Review fixes
+
+- `src/core/card_amounts.py`: Fleet Regulations' "Against" count (2 command tokens) now parsed from
+  card text (`law_command_tokens`, plus aliases); `src/core/hooks/agendas_pax_3.py` uses it.
+- `src/engine/legal.py`: Nexus spend builds payment from ready influence planets plus trade goods
+  (so a player with 0 ready influence but ≥1 TG is offered an accepted spend); uses `card_amounts`.
+- `src/core/law_tokens.py`: `_MALLICE` reuses `core.nexus.ACTIVE_PLANET_ID`.
+- `src/core/game_state.py`: comment "Committee Formation".
+- `src/core/hooks/agendas_laws.py`: Nexus lookup matches exactly "Mallice - Nexus" / "Mallice - Locked Nexus".
+- `tests/test_pax_agendas_3.py`: added `test_nexus_sovereignty_spend_accepted_with_trade_goods_only`.
+- `tests/test_pax_literal_guard.py`: updated counts for the two new literal reads.

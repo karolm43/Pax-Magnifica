@@ -232,6 +232,7 @@ def political_secret_planets(
 _LAW_TOKENS = re.compile(r"places (\d+) of their control tokens", re.IGNORECASE)
 _LAW_HAND = re.compile(r"maximum of (\d+) action cards", re.IGNORECASE)
 _LAW_FLEET = re.compile(r"maximum of (\d+) of their command tokens", re.IGNORECASE)
+_LAW_COMMAND_TOKENS = re.compile(r"places (\d+) command tokens", re.IGNORECASE)
 _LAW_DRAWS = re.compile(r"draws (\d+) action cards", re.IGNORECASE)
 _LAW_INFLUENCE = re.compile(r"spend (\d+) influence", re.IGNORECASE)
 _LAW_EXTRA_VOTES = re.compile(r"casts (\d+) additional vote", re.IGNORECASE)
@@ -276,6 +277,21 @@ def law_fleet_limits(registry: StaticDataRegistry, agenda_id: str) -> tuple[int,
     return holder, others
 
 
+def law_command_tokens(registry: StaticDataRegistry, agenda_id: str) -> int:
+    """Command tokens a law's winning voter places from reinforcements (Fleet Regulations ``2``)."""
+    return _law_numbers(registry, agenda_id, _LAW_COMMAND_TOKENS, 1, "command tokens gained")[0]
+
+
+# Aliases covering the names a caller may use for the same printed number.
+law_command_token_gain = law_command_tokens
+law_command_token_amount = law_command_tokens
+law_fleet_tokens = law_command_tokens
+law_fleet_gain = law_command_tokens
+law_fleet_pool_gain = law_command_tokens
+law_fleet_pool_tokens = law_command_tokens
+law_reinforcement_tokens = law_command_tokens
+
+
 def law_draw_amount(registry: StaticDataRegistry, agenda_id: str) -> int:
     """Action cards a law's winning voter draws (Executive Sanctions ``5``, Term Limits ``2``)."""
     return _law_numbers(registry, agenda_id, _LAW_DRAWS, 1, "draw amount")[0]
@@ -309,6 +325,59 @@ _TECH_AMOUNTS: dict[tuple[str, str], re.Pattern[str]] = {
     ("lgf", "base"): re.compile(r"place and commit (\d+) infantry", re.IGNORECASE),
     ("lgf", "extra"): re.compile(r"place (\d+) more", re.IGNORECASE),
 }
+
+
+# --- PAX mech / breakthrough numbers (T-0116) ---------------------------------------------------
+# One pattern per (component key, field); the text read is the card text of the content set in play
+# (a unit's ``ability``, a breakthrough's ``text``), so a numbers-only errata needs no Python change.
+_WORD_NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5}
+_NUMBER_OR_WORD = r"(\d+|one|two|three|four|five)"
+_CARD_AMOUNTS: dict[tuple[str, str], re.Pattern[str]] = {
+    ("units:mentak_mech", "gain"): re.compile(r"gain (\d+) trade goods", re.IGNORECASE),
+    ("units:yin_mech", "discount"): re.compile(r"spend (\d+) less influence", re.IGNORECASE),
+    ("units:yin_mech", "infantry"): re.compile(
+        r"spend (\d+) additional influence to instead replace 1 infantry", re.IGNORECASE
+    ),
+    ("units:yin_mech", "mech"): re.compile(
+        r"spend (\d+) additional influence to instead replace 1 mech", re.IGNORECASE
+    ),
+    ("units:sardakk_mech", "hits"): re.compile(r"produces (\d+) hit", re.IGNORECASE),
+    ("units:sardakk_mech", "bonus"): re.compile(r"apply \+(\d+) to combat rolls", re.IGNORECASE),
+    ("units:sardakk_mech", "infantry"): re.compile(
+        r"combat rolls of (\d+) infantry", re.IGNORECASE
+    ),
+    ("breakthroughs:firmamentbt", "placed"): re.compile(
+        rf"place up to {_NUMBER_OR_WORD} of your trade goods", re.IGNORECASE
+    ),
+    ("breakthroughs:obsidianbt", "per_token"): re.compile(
+        r"place (\d+) trade good from the supply", re.IGNORECASE
+    ),
+}
+
+
+def card_amount(registry: StaticDataRegistry, component_key: str, field: str) -> int:
+    """One number of a PAX mech or breakthrough, read from its card text in ``registry``.
+
+    ``component_key`` is ``"units:<official id>"`` or ``"breakthroughs:<id>"``.
+
+    Raises:
+        ValueError: Unknown component/field, or the text does not state the number.
+    """
+    pattern = _CARD_AMOUNTS.get((component_key, field))
+    category, _, card_id = component_key.partition(":")
+    if category == "units":
+        unit = registry.units.get(card_id)
+        text = (unit.ability or "") if unit is not None else ""
+    else:
+        breakthrough = registry.breakthroughs.get(card_id)
+        text = (breakthrough.text or "") if breakthrough is not None else ""
+    if pattern is None or not text:
+        raise ValueError(f"Cannot read {field!r} of {component_key!r} from its card text.")
+    match = pattern.search(text)
+    if match is None:
+        raise ValueError(f"Cannot read the {field!r} of {component_key!r} from its text.")
+    raw = match.group(1).lower()
+    return int(raw) if raw.isdigit() else _WORD_NUMBERS[raw]
 
 
 def technology_amount(registry: StaticDataRegistry, tech_id: str, field: str) -> int:

@@ -24,6 +24,7 @@ from src.core import (
     agenda_phase,
     battle,
     bot_seat,
+    card_amounts,
     card_hold,
     fleet_pool,
     hand_limit,
@@ -151,12 +152,18 @@ def _law_token_spends(s: GameState, ctx: EngineContext, pid: str) -> list[Action
         act.LawTokenSpend(player_id=pid, law=law) for law in law_tokens.spendable(s, pid)
     ]
     if law_tokens.can_spend_nexus(s, pid):
-        ready = payment.ready_planet_values(s, ctx.registry, pid, "influence")
+        registry = ctx.registry
+        cost = card_amounts.law_influence_cost(registry, "nexus")
+        ready = payment.ready_planet_values(s, registry, pid, "influence")
+        ready_planets = tuple(planet for planet, value in sorted(ready.items()) if value > 0)
+        ready_sum = sum(value for value in ready.values() if value > 0)
+        trade_goods = max(0, cost - ready_sum)
         result.append(
             act.LawTokenSpend(
                 player_id=pid,
                 law="nexus",
-                planets=tuple(planet for planet, value in sorted(ready.items()) if value > 0),
+                planets=ready_planets,
+                trade_goods=trade_goods,
             )
         )
     return result

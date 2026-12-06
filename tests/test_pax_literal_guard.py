@@ -2906,7 +2906,7 @@ _T0125: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "nexus": ("registration", 4),
         },
         "regulations_against": {
-            "regulations": ("registration", 1),
+            "regulations": ("registration", 2),
         },
         "regulations_cap": {
             "regulations": ("registration", 5),
@@ -2983,7 +2983,7 @@ _T0125: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     },
     "src/engine/legal.py": {
         "_law_token_spends": {
-            "nexus": ("display", 1),
+            "nexus": ("display", 2),
         },
     },
 }

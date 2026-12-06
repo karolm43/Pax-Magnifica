@@ -22,7 +22,7 @@ creates any of these records or effects.
 
 from __future__ import annotations
 
-from src.core import ability_notes, active_effects, agenda_tally, payment, variants
+from src.core import ability_notes, active_effects, agenda_tally, nexus, payment, variants
 from src.core.game_events import Duration
 from src.core.game_state import GameState, Phase
 from src.core.registry import StaticDataRegistry
@@ -279,7 +279,7 @@ def spend(
 
 # --- Nexus Sovereignty: the Mallice owner spends influence ------------------------------------
 
-_MALLICE = "mallice"
+_MALLICE = nexus.ACTIVE_PLANET_ID
 
 
 def mallice_owner(state: GameState) -> str | None:

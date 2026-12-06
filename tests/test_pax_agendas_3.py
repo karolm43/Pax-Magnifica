@@ -20,6 +20,7 @@ from src.core import (
     command_tokens,
     hand_limit,
     law_tokens,
+    payment,
     rules_hooks,
     strategy_phase,
 )
@@ -702,6 +703,26 @@ def test_nexus_sovereignty_blocks_wormholes_in_the_nexus_until_ignored(
             rules_hooks.POINT_MOVEMENT_WORMHOLES_BLOCKED, state, "p2", ctx
         ) == frozenset()
         # the payment is spent: no second spend with Mallice exhausted
+        assert not law_tokens.can_spend_nexus(state, "p3")
+
+
+def test_nexus_sovereignty_spend_accepted_with_trade_goods_only(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _nexus_setup("nexus", {})(GameState(), pax_registry)
+    state.phase = Phase.ACTION
+    state.active_player_id = "p2"
+    state = _law_in_play(state, "nexus")
+    state.players["p3"].trade_goods = 1
+    # exhaust every ready influence planet so only trade goods can pay
+    ready = payment.ready_planet_values(state, pax_registry, "p3", "influence")
+    state.players["p3"].exhausted_planets = list(
+        set(state.players["p3"].exhausted_planets) | set(ready)
+    )
+    with BoundRegistry(pax_registry):
+        assert law_tokens.can_spend_nexus(state, "p3")
+        law_tokens.spend_law(state, "p3", "nexus", {"planets": [], "trade_goods": 1})
+        assert law_tokens.ignores(state, "nexus", "p2")
         assert not law_tokens.can_spend_nexus(state, "p3")
 
 

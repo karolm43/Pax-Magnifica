@@ -51,9 +51,9 @@ FLEET_REGULATIONS_CAP = 4  # Fleet Regulations: „cannot have more than 4 token
 _SANCTIONS_HAND = 3  # Executive Sanctions: „maximum of 3 action cards"
 _PROPHECY_FIGHTERS = 2  # Prophecy of Ixth: „unless they produce 2 or more fighters"
 _CRAFTY = "crafty"  # Yssaril: bez limitu kart - Executive Sanctions go nie dotyczy (C_agendas)
-# The tiles are "Mallice - Nexus" / "Mallice - Locked Nexus" (assets/data/systems): the nexus is
-# any tile whose name ends in " nexus" (the old exact match "wormhole nexus" never found it).
-_NEXUS_NAME = " nexus"
+# The tiles are "Mallice - Nexus" / "Mallice - Locked Nexus" (assets/data/systems): match those
+# exact names only, not any name ending in " nexus" (which also catches the hexagon variants).
+_NEXUS_NAMES = frozenset({"mallice - nexus", "mallice - locked nexus"})
 _ALPHA_BETA = frozenset({"ALPHA", "BETA"})
 
 
@@ -307,9 +307,7 @@ def _nexus_positions(state: GameState) -> set[str]:
     found = set()
     for position in board_graph.board_positions(state):  # nexus nie musi mieć wpisu w stanie
         definition = registry.systems.get(board_graph.system_id_at(state, position))
-        if definition is not None and (definition.name or "").strip().lower().endswith(
-            _NEXUS_NAME
-        ):
+        if definition is not None and (definition.name or "").strip().lower() in _NEXUS_NAMES:
             found.add(position)
     return found
 
