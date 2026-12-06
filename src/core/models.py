@@ -71,6 +71,10 @@ class UnitDef(_StaticModel):
     # this system as if they were in your home system". "planet" = the dock's own planet;
     # "system" = the owner's planets in the dock's system. Official units never set it.
     treated_home_scope: str | None = Field(default=None, alias="treatedHomeScope")
+    # Optional "counts as <base type>" for PAX relic units (T-0128): a unit that is a real
+    # instance of another base type for every rule (e.g. Plenary Orbital counts as a space dock).
+    # Read through ``unit_catalog.is_space_dock`` / ``space_dock_base_types`` - never by name.
+    counts_as: str | None = Field(default=None, alias="countsAs")
 
     upgrades_to_unit_id: str | None = Field(default=None, alias="upgradesToUnitId")
     upgrades_from_unit_id: str | None = Field(default=None, alias="upgradesFromUnitId")

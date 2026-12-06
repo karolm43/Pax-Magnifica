@@ -101,7 +101,12 @@ def _structure_count(state: GameState, player_id: str, planet_id: str, structure
     if position is None:
         return 0
     by_player = state.systems[position].planet_units.get(planet_id, {})
-    return by_player.get(player_id, {}).get(structure, 0)
+    counts = by_player.get(player_id, {})
+    if structure == "spacedock":
+        from src.core.unit_catalog import space_dock_base_types
+
+        return sum(counts.get(bt, 0) for bt in space_dock_base_types())
+    return counts.get(structure, 0)
 
 
 def board_structure_sources(

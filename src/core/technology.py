@@ -938,11 +938,16 @@ _DOCK = "spacedock"
 def _dock_planets(state: GameState, player_id: str, position: str) -> list[str]:
     """Planets the player controls in the system that hold no space dock of theirs (one space
     dock per planet)."""
+    from src.core.unit_catalog import is_space_dock
+
     system = state.systems[position]
     return sorted(
         planet for planet, owner in system.planet_owners.items()
         if owner == player_id
-        and system.planet_units.get(planet, {}).get(player_id, {}).get(_DOCK, 0) <= 0
+        and not any(
+            count > 0 and is_space_dock(bt)
+            for bt, count in system.planet_units.get(planet, {}).get(player_id, {}).items()
+        )
     )
 
 

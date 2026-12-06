@@ -550,10 +550,13 @@ def _p_legendary_or_anomaly(v: View) -> int:
 
 
 def _p_structures_outside_home(v: View) -> int:
+    from src.core.unit_catalog import space_dock_base_types
+
+    structures = tuple(["pds", *space_dock_base_types(v.registry)])
     return sum(
         1
         for pid in v.owned
-        if v.planet_pos.get(pid) != v.my_home() and v.unit_on(pid, _STRUCTURES) > 0
+        if v.planet_pos.get(pid) != v.my_home() and v.unit_on(pid, structures) > 0
     )
 
 
@@ -811,7 +814,9 @@ def _p_big_ground_stack(v: View) -> int:
     for system in v.state.systems.values():
         for by_player in system.planet_units.values():
             mine = by_player.get(v.pid, {})
-            if mine.get("spacedock", 0) > 0:
+            from src.core.unit_catalog import space_dock_base_types
+
+            if any(mine.get(bt, 0) > 0 for bt in space_dock_base_types(v.registry)):
                 continue
             best = max(best, sum(mine.get(t, 0) for t in _GROUND))
     return best
@@ -892,7 +897,9 @@ def _p_adjacent_to_anomaly(v: View) -> int:
 
 
 def _p_space_docks(v: View) -> int:
-    return v.count_units("spacedock")
+    from src.core.unit_catalog import space_dock_base_types
+
+    return v.count_units(*space_dock_base_types(v.registry))
 
 
 def _p_pds(v: View) -> int:
@@ -930,11 +937,15 @@ def _p_ship_systems(v: View) -> int:
 
 def _has_space_dock(system: SystemState, player_id: str) -> bool:
     """A space dock in the system: in space (Saar Floating Factory) or on any of its planets."""
-    if system.space_units.get(player_id, {}).get("spacedock", 0) > 0:
+    from src.core.unit_catalog import is_space_dock
+
+    space_counts = system.space_units.get(player_id, {})
+    if any(count > 0 and is_space_dock(bt) for bt, count in space_counts.items()):
         return True
     return any(
-        by_player.get(player_id, {}).get("spacedock", 0) > 0
+        count > 0 and is_space_dock(bt)
         for by_player in system.planet_units.values()
+        for bt, count in by_player.get(player_id, {}).items()
     )
 
 

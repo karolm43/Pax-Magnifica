@@ -472,9 +472,10 @@ def test_a_copied_technology_counts_for_objectives(registry: StaticDataRegistry)
 
 @ruling("R_units/rules-reference/1")
 def test_there_are_three_types_of_units(registry: StaticDataRegistry) -> None:
-    ships = {"fighter", "destroyer", "cruiser", "carrier", "dreadnought", "flagship", "warsun"}
+    ships = {"fighter", "destroyer", "cruiser", "carrier", "dreadnought", "flagship", "warsun",
+             "tyrantslament"}
     ground = {"infantry", "mech"}
-    structures = {"pds", "spacedock"}
+    structures = {"pds", "spacedock", "plenaryorbital"}
     assert {bt for bt in PLACEMENT_BY_BASE_TYPE if placement_of(bt) is Placement.SPACE} == ships
     assert {
         bt for bt in PLACEMENT_BY_BASE_TYPE if placement_of(bt) is Placement.PLANET

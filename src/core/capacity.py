@@ -167,10 +167,14 @@ def capacity_report(
         for base_type in list(report.cost):
             if base_type != _FIGHTER and report.cost[base_type] <= 0:
                 report.cost[base_type] = 1
+    from src.core.unit_catalog import is_space_dock  # local: avoids import cycle
+
     for by_player in system.planet_units.values():
-        docks = by_player.get(player_id, {}).get(_SPACEDOCK, 0)
-        if docks > 0:
-            capacity, _, _, _ = _variant_value(registry, faction, techs, _SPACEDOCK)
+        counts = by_player.get(player_id, {})
+        for base_type, docks in counts.items():
+            if docks <= 0 or not is_space_dock(base_type, registry):
+                continue
+            capacity, _, _, _ = _variant_value(registry, faction, techs, base_type)
             report.fighter_only += capacity * docks
     from src.core import rules_hooks  # local: the hooks package imports this module
 

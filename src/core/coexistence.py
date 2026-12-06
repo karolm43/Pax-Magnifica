@@ -20,7 +20,7 @@ from collections.abc import Iterable
 from src.core import active_effects
 from src.core.game_state import GameState, SystemState
 from src.core.neutral import NEUTRAL_PLAYER_ID
-from src.core.unit_catalog import is_space_unit
+from src.core.unit_catalog import is_space_dock, is_space_unit
 
 
 def players_on(system: SystemState | None, planet: str) -> set[str]:
@@ -42,7 +42,7 @@ STRUCTURES: frozenset[str] = frozenset({"pds", "spacedock"})
 
 def _has_ground_forces(units: dict[str, int]) -> bool:
     """Any infantry/mech on the planet (everything planet-bound that is not a structure)."""
-    return any(n > 0 and bt not in STRUCTURES for bt, n in units.items())
+    return any(n > 0 and bt != "pds" and not is_space_dock(bt) for bt, n in units.items())
 
 
 def exposed_structures(
@@ -66,7 +66,7 @@ def exposed_structures(
     ]
     if not others:
         return {}
-    return {bt: n for bt, n in own.items() if n > 0 and bt in STRUCTURES}
+    return {bt: n for bt, n in own.items() if n > 0 and (bt == "pds" or is_space_dock(bt))}
 
 
 def destroy_exposed_structures(

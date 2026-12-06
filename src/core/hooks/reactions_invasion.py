@@ -412,10 +412,14 @@ def docks_for_experimental(
         system = state.systems.get(position)
         if system is None or unit_abilities.blocked(state, player_id, position, registry):
             continue  # Quietus (62.28) / dok w bliźnie nie używa SPACE CANNON
-        if system.space_units.get(player_id, {}).get("spacedock", 0) > 0:
+        from src.core.unit_catalog import is_space_dock
+
+        space_counts = system.space_units.get(player_id, {})
+        if any(count > 0 and is_space_dock(bt) for bt, count in space_counts.items()):
             docks.append((position, "space"))
         for planet, by_player in sorted(system.planet_units.items()):
-            if by_player.get(player_id, {}).get("spacedock", 0) > 0:
+            planet_counts = by_player.get(player_id, {})
+            if any(count > 0 and is_space_dock(bt) for bt, count in planet_counts.items()):
                 docks.append((position, planet))
     return docks
 

@@ -255,11 +255,19 @@ def _dock_home(
     planets: set[str] = set()
     positions: set[str] = set()
     for position, system in state.systems.items():
+        from src.core.unit_catalog import is_space_dock
+
         planet_docks = [
             planet for planet, by_player in system.planet_units.items()
-            if by_player.get(player_id, {}).get("spacedock", 0) > 0
+            if any(
+                count > 0 and is_space_dock(bt)
+                for bt, count in by_player.get(player_id, {}).items()
+            )
         ]
-        space_docks = system.space_units.get(player_id, {}).get("spacedock", 0) > 0
+        space_docks = any(
+            count > 0 and is_space_dock(bt)
+            for bt, count in system.space_units.get(player_id, {}).items()
+        )
         if not planet_docks and not space_docks:
             continue
         if scope == "system":
@@ -329,10 +337,16 @@ def is_treated_home_dock(
     player = state.players.get(player_id)
     if system is None or player is None or state.active_player_id != player_id:
         return False
-    if system.space_units.get(player_id, {}).get("spacedock", 0) <= 0 and not any(
-        by_player.get(player_id, {}).get("spacedock", 0) > 0
+    from src.core.unit_catalog import is_space_dock
+
+    space_counts = system.space_units.get(player_id, {})
+    planet_has_dock = any(
+        count > 0 and is_space_dock(bt)
         for by_player in system.planet_units.values()
-    ):
+        for bt, count in by_player.get(player_id, {}).items()
+    )
+    has_space = any(count > 0 and is_space_dock(bt) for bt, count in space_counts.items())
+    if not (has_space or planet_has_dock):
         return False
     return position in _dock_home(state, registry, player_id)[1]
 
@@ -380,7 +394,9 @@ def is_home_for_player(
         return False
     if position in homes:
         return True
-    if base_type == "spacedock":
+    from src.core.unit_catalog import is_space_dock
+
+    if base_type is not None and is_space_dock(base_type, registry):
         return is_treated_home_dock(state, registry, player_id, position)
     return False
 

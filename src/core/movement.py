@@ -105,7 +105,10 @@ def structures_transported(state: GameState, player_id: str) -> bool:
 
 def is_free_cargo(state: GameState, player_id: str, base_type: str) -> bool:
     """Cargo that needs and uses no capacity: a transported structure (Miniaturization)."""
-    return base_type in _STRUCTURES and structures_transported(state, player_id)
+    from src.core.unit_catalog import is_space_dock
+
+    is_structure = base_type == "pds" or is_space_dock(base_type)
+    return is_structure and structures_transported(state, player_id)
 
 
 @dataclass(frozen=True)

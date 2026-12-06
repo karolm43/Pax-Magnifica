@@ -45,6 +45,7 @@ from src.core.planet_stats import influence_of, resources_of
 from src.core.registry import StaticDataRegistry
 from src.core.unit_catalog import (
     ASYNC_ID_BY_BASE_TYPE,
+    FLEET_CODE_TO_BASE_TYPE,
     PLACEMENT_BY_BASE_TYPE,
     UNIT_CAP_BY_ASYNC_ID,
     is_space_unit,
@@ -102,7 +103,10 @@ class Producer:
 # Struktury nie są "produkowane" przez PRODUCTION (to Construction) — poza zamówieniami.
 STRUCTURES = {"pds", "spacedock"}
 # Typy statków (producent w koegzystencji ich nie produkuje - R_coexistence 9).
-SHIP_TYPES = tuple(sorted(bt for bt in PLACEMENT_BY_BASE_TYPE if is_space_unit(bt)))
+SHIP_TYPES = tuple(sorted(
+    bt for bt in PLACEMENT_BY_BASE_TYPE
+    if is_space_unit(bt) and bt in set(FLEET_CODE_TO_BASE_TYPE.values())
+))
 
 def forbidden_types(state: GameState, player_id: str, producer_type: str) -> tuple[str, ...]:
     """Typy jednostek, których producent danego typu nie może produkować (hooki FORBID).
@@ -1108,8 +1112,11 @@ def sarween_home_docks(
     pax_turn = sarween_pax(registry) and state.active_player_id == player_id
     total = 0
     for position, system in state.systems.items():
+        from src.core.unit_catalog import is_space_dock
+
         for planet, by_player in system.planet_units.items():
-            docks = by_player.get(player_id, {}).get("spacedock", 0)
+            counts = by_player.get(player_id, {})
+            docks = sum(count for bt, count in counts.items() if is_space_dock(bt, registry))
             if docks <= 0:
                 continue
             if position in homes or (
@@ -1119,7 +1126,10 @@ def sarween_home_docks(
                 )
             ):
                 total += docks
-        space_docks = system.space_units.get(player_id, {}).get("spacedock", 0)
+        space_counts = system.space_units.get(player_id, {})
+        space_docks = sum(
+            count for bt, count in space_counts.items() if is_space_dock(bt, registry)
+        )
         if space_docks > 0 and pax_turn and board_graph.is_home_for_player(
             state, registry, player_id, position=position, base_type="spacedock"
         ):
@@ -1144,8 +1154,10 @@ def sarween_home_production(
     position = production_system(state)
     if position is None:
         return False
+    from src.core.unit_catalog import is_space_dock
+
     for producer in producers(state, registry, player_id, position):
-        if producer.base_type != "spacedock":
+        if not is_space_dock(producer.base_type, registry):
             continue
         if producer.zone == "space":
             if board_graph.is_home_for_player(
@@ -1451,7 +1463,21 @@ def produce(
     wanted: dict[str, int] = {}
     placed: list[tuple[ProductionOrder, str]] = []
     for o in orders:
-        if o.base_type in STRUCTURES or o.base_type not in ASYNC_ID_BY_BASE_TYPE:
+        from src.core.unit_catalog import is_space_dock
+
+        faction = None
+        techs: list[str] = []
+        if player_id in state.players:
+            faction = state.players[player_id].faction
+            techs = state.players[player_id].technologies
+        _unit = resolve_unit_variant(registry, faction, techs, o.base_type)
+        if (
+            o.base_type in STRUCTURES
+            or is_space_dock(o.base_type, registry)
+            or o.base_type not in ASYNC_ID_BY_BASE_TYPE
+            or _unit is None
+            or _unit.cost is None
+        ):
             raise ValueError(f"Unit {o.base_type} cannot be produced.")
         if is_space_unit(o.base_type):
             if o.zone not in (None, "space"):

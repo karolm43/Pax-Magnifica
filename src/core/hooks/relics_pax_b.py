@@ -50,7 +50,6 @@ from src.core.map_anomalies import SUPERNOVA
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import (
     POINT_AGENDA_VOTE_UNBLOCKABLE,
-    POINT_CAPACITY_SYSTEM_BONUS,
     POINT_COMBAT_DIRECT_HIT_IMMUNE,
     POINT_COMBAT_ROLL_MODIFIER,
     POINT_FLEET_POOL_CAPACITY,
@@ -984,9 +983,12 @@ def _orbital_planets(state: GameState, player_id: str) -> list[str]:
         if DMZ_ATTACHMENT in state.planet_attachments.get(planet, []):
             continue
         units = system.planet_units.get(planet, {})
+        from src.core.unit_catalog import is_space_dock
+
         has_dock = any(
-            by_player.get("spacedock", 0) or by_player.get(_ORBITAL, 0)
+            count > 0 and is_space_dock(bt)
             for by_player in units.values()
+            for bt, count in by_player.items()
         )
         if has_dock:
             continue
@@ -1042,18 +1044,6 @@ def plenary_deploy(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
 
 
 @register(
-    POINT_CAPACITY_SYSTEM_BONUS, _src(_ORBITAL_RELIC), HookKind.MODIFY,
-    covers=f"relics:{_ORBITAL_RELIC}", variant=_PLENARY,
-)
-def orbital_capacity(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> int:
-    """Plenary Orbital (PAX): Up to 8 fighters in this system do not count against your ships'
-    capacity."""
-    if _orbital_position(state, player_id) != ctx.get("position"):
-        return 0
-    return _orbital_value("capacity_value")
-
-
-@register(
     POINT_FLEET_POOL_CAPACITY, _src(_ORBITAL_RELIC), HookKind.MODIFY,
     covers=f"relics:{_ORBITAL_RELIC}", variant=_PLENARY,
 )
@@ -1097,10 +1087,13 @@ for _event in (GameEvent.UNIT_DESTROYED, GameEvent.UNIT_REMOVED):
 
 rules_hooks.declare_partial(
     f"relics:{_ORBITAL_RELIC}",
-    "The deploy, capacity, fleet-pool and purge-on-loss clauses are coded; 'this unit cannot be "
-    "affected by opponent's action cards' is not enforced: action cards select units by base type "
-    "or area, and no per-unit point filters their targets (Reactor Meltdown looks for 'spacedock' "
-    "only, so it cannot pick the orbital).",
+    "Catalog part now done: Plenary Orbital counts as a space dock in every rule "
+    "(takes the planet's "
+    "one dock slot, space-dock objectives, Sarween Tools, PRODUCTION, coexistence). The deploy, "
+    "capacity, fleet-pool and purge-on-loss clauses are coded; 'this unit cannot be affected by "
+    "opponent's action cards' is not enforced: action cards select units by base type or area, and "
+    "no per-unit point filters their targets (Reactor Meltdown looks for 'spacedock' only, so it "
+    "cannot pick the orbital).",
     variant=_PLENARY,
 )
 
@@ -1195,8 +1188,10 @@ for _event in (GameEvent.UNIT_DESTROYED, GameEvent.UNIT_REMOVED):
 
 rules_hooks.declare_partial(
     f"relics:{_LAMENT_RELIC}",
-    "The deploy, purge-on-loss and Direct Hit immunity are coded; the rest of 'not affected by "
-    "action cards, anomalies, or your faction abilities or technologies' would need a per-unit "
-    "filter in every movement, anomaly, combat-modifier and targeting hook (they are per player).",
+    "Catalog part now done: Tyrant's Lament is a real non-fighter ship (moves, fights, takes hits, "
+    "counts toward fleet pool and ships objectives, not producible). The deploy, purge-on-loss and "
+    "Direct Hit immunity are coded; the rest of 'not affected by action cards, anomalies, or your "
+    "faction abilities or technologies' would need a per-unit filter in every movement, anomaly, "
+    "combat-modifier and targeting hook (they are per player).",
     variant=_TYRANT,
 )
