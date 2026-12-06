@@ -164,11 +164,16 @@ Night lanes as in T-0117. Never push.
   (backend-only ticket; no frontend file changed). No new route, so no server-restart note.
 
 ### Commit / lane notes
-- Committed locally with only this ticket's files; nothing pushed.
+- Commit `09477f3b` (local; nothing pushed).
 - `docs/PAX_COVERAGE.md` left uncommitted (generated, orchestrator owns it).
-- The parallel lane was mid-edit on `sardakk.py` / relic files during part of this session
-  (transient `NameError` on import); its files were committed before this commit and are NOT in
-  it. No foreign hunks in the committed files.
+- The parallel lane was mid-edit on `sardakk.py` / relic / `hacan.py` / `winnu.py` / `xxcha.py`
+  during part of this session (transient `NameError` on import; its uncommitted hunks fail
+  `test_pax_literal_guard.py` in the dirty tree). Its files were committed before this commit and
+  are NOT in it. No foreign hunks in the committed files.
+- Clean-checkout guard: a detached worktree at `09477f3b` ran
+  `tests/test_pax_literal_guard.py tests/factions/test_flow_coverage.py
+  tests/test_pax_agendas_2.py` - **32 passed** (so the commit passes its own guards without the
+  parallel lane's dirty files).
 
 ### Open questions
 - The two partial clauses: is a follow-up ticket wanted for the Antiquities relic-instead choice
