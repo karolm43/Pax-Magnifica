@@ -18,9 +18,11 @@ User decision 2026-12-06: this night you orchestrate **DeepSeek workers on PAX o
    `rulings` first; no rulings report ⇒ no ticket).
 
 ## Hard rules for tonight
-- Workers: `builder`, `reviewer`, `rulings`, `explore`, `scribe`, `briefer` on their default DeepSeek models.
-  **No `designer`, no Sonnet, no Claude workers.** Keep your own turns short: delegate reading and verification.
-- If DeepSeek is out of quota: retry once; if still out, write that into ACTIVE.md and stop.
+- The Claude limit is fresh at 00:50 (user 2026-12-06): work normally, as in a day session. Workers: `builder`,
+  `reviewer`, `rulings`, `explore`, `scribe`, `briefer` on DeepSeek by default. Sonnet (`claude-agent/sonnet`) is
+  allowed for builder/logic work on the big batches (T-0126, T-0119) if DeepSeek is out or struggles; Savant
+  (`opencode-go/subq-savant-1.4-free`) for reviews. Never Sonnet or `designer` for anything graphic (PAX has no
+  visual work tonight). One Claude worker at a time.
 - Never code a TI4 rule from memory. Unsourced or ambiguous ⇒ the ticket goes `blocked` with the exact question,
   then move to the next ticket.
 - Commits: per QUEUE.md, only each batch's own files, staged hunk by hunk; never `git add .`; **never push**.
