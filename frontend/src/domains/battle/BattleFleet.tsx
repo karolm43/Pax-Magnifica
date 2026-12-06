@@ -11,6 +11,8 @@ import { BattleUnitHover } from "./BattleUnitHover";
 import { lookupUnit } from "@/entities/lookup/units";
 import { protoWarSunLevel } from "./protoWarSun";
 import {
+  destroyerLookOf,
+  infantryLookOf,
   resolveFactionUnit,
   superDreadnoughtLevel,
   type FactionUnit,
@@ -283,6 +285,10 @@ function ShipToken({
   const engineLength = (engines?.length ?? 0) * engineLengthFactor(factionUnit);
   // Size step in the battle window only (`FACTION_MOTION.battleScale`, CSS `--sdn-scale`).
   const hullScale = battleScaleOf(factionUnit);
+  // U1 faction infantry (T-0141): Letani Warrior / Crimson Legionnaire / Spec Ops, "look:level".
+  const inf = infantryLookOf(factionUnit);
+  // U1 faction destroyers (T-0142): Strike Wing Alpha / Exile / Linkship, "look:level".
+  const dd = destroyerLookOf(factionUnit);
   // Oś kadłuba MIERZONA z wyrenderowanego sprite'a (grafiki mają różne marginesy): środek
   // obrazka względem kadłuba (--ex/--ey) i odległość rufy od środka (--rear).
   const hullRef = useRef<HTMLSpanElement>(null);
@@ -355,7 +361,7 @@ function ShipToken({
     "--sq": place?.sq ?? 0,
     "--die-delay": `${dieDelay}ms`,
     "--ship-size": `${Math.round(size * SPRITE_RATIO)}px`,
-    ...(sdn && { "--sdn-scale": hullScale }),
+    ...((sdn || inf || dd) && { "--sdn-scale": hullScale }),
   } as CSSProperties;
   const common = {
     className: styles.ship,
@@ -369,6 +375,8 @@ function ShipToken({
     "data-heavy": heavy || undefined,
     "data-proto": (ship.asyncId === "ws" && proto) || undefined,
     "data-sdn": sdn || undefined,
+    "data-inf": inf ?? undefined,
+    "data-dd": dd ?? undefined,
     "data-faction-unit": factionUnit ? `${factionUnit.unitId}:${factionUnit.level}` : undefined,
     "data-sustained": justSustained || undefined,
     "data-mark": mark,
@@ -405,6 +413,14 @@ function ShipToken({
         {sdn === 2 && (
           // Super Dreadnought II: the Mindnet's faint red field under the hull.
           <span className={styles.sdnAura} data-sdn-aura="" aria-hidden="true" />
+        )}
+        {inf && (
+          // U1 infantry (T-0141): entrance on landing (::before) and the II aura (::after).
+          <span className={styles.infFx} data-inf-fx={inf} aria-hidden="true" />
+        )}
+        {dd && (
+          // U1 destroyers (T-0142): entrance as it settles (::before) and the II aura (::after).
+          <span className={styles.ddFx} data-dd-fx={dd} aria-hidden="true" />
         )}
         {!groundKind && ship.asyncId !== "ws" && (
           <span className={styles.wake} data-wake="" aria-hidden="true" />

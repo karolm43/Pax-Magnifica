@@ -1,6 +1,10 @@
 import type { CSSProperties } from "react";
 import { ENGINES, engineLengthFactor } from "@/shared/ui/Unit/engines";
-import { superDreadnoughtLevel, type FactionUnit } from "@/shared/ui/Unit/factionUnit";
+import {
+  destroyerLookOf,
+  superDreadnoughtLevel,
+  type FactionUnit,
+} from "@/shared/ui/Unit/factionUnit";
 import { getUnitSprite } from "@/shared/ui/Unit/unitSprites";
 import classes from "./FlightEngines.module.css";
 
@@ -61,7 +65,9 @@ export function FlightEngines({
   const size = sprite ? Math.min(sprite.width, sprite.height) : FALLBACK_SIZE;
   const flameLength = nozzles.length * engineLengthFactor(factionUnit);
   const sdn = superDreadnoughtLevel(factionUnit);
-  const sdnAttr = sdn ? { "data-sdn": sdn } : {};
+  // U1 destroyers (T-0142): Strike Wing Alpha / Exile / Linkship drive and launch look.
+  const dd = destroyerLookOf(factionUnit);
+  const sdnAttr = { ...(sdn && { "data-sdn": sdn }), ...(dd && { "data-dd": dd }) };
   const field = (diameter: number) =>
     ({ left: x, top: y, width: diameter, height: diameter, zIndex }) as CSSProperties;
   const thrust = throttled ? { "data-thrust": "" } : {};
@@ -101,8 +107,8 @@ export function FlightEngines({
           height: wakeHeight,
         }}
       />
-      {sdn && (
-        // Super Dreadnought launch: a red plasma ignition burst at the stern, once.
+      {(sdn || dd) && (
+        // Launch accent at the stern, once: Super Dreadnought red ignition; destroyers per look.
         <span
           data-sdn-ignite=""
           className={classes.ignite}

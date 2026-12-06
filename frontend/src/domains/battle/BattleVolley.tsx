@@ -158,6 +158,97 @@ export function relayOrigin(
   };
 }
 
+/** U1 infantry look of a shooter (`data-inf` from `BattleFleet`, T-0141): "letani:2" etc. */
+export function infOf(el: Element | null | undefined): string | undefined {
+  return el?.getAttribute("data-inf") ?? undefined;
+}
+
+/**
+ * U1 infantry II shots from off-hull points (T-0141, the `relayOrigin` grammar). Every second
+ * round of a version II leaves from somewhere else than the trooper:
+ * - Letani Warrior II: from a sprout BEHIND the warrior, low on the ground (lw2 flavour text,
+ *   `entities/lore/cardLore.ts`: pollen "taking root in the shell craters behind the advance").
+ * - Spec Ops II: from a flanking operative BESIDE the squad (so2 flavour text: "drop-troopers ...
+ *   cutting through the perimeter wire"; alternating flanks).
+ * Every other shooter (and version I) fires from its own position.
+ */
+export function infantryOrigin(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  size: number,
+  shot: number,
+  inf: string | undefined,
+): { x: number; y: number; relay: boolean } {
+  const sprout = inf === "letani:2";
+  if ((!sprout && inf !== "specops:2") || shot % 2 === 0) return { ...from, relay: false };
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const flank = shot % 4 === 1 ? 1 : -1;
+  const off = size * (sprout ? 0.3 : 0.95);
+  const back = size * (sprout ? 0.95 : 0.1);
+  return {
+    x: from.x + (-dy / len) * off * flank - (dx / len) * back,
+    // A sprout grows from the ground: a little lower than the warrior's gun.
+    y: from.y + (dx / len) * off * flank - (dy / len) * back + (sprout ? size * 0.25 : 0),
+    relay: true,
+  };
+}
+
+/** U1 destroyer look of a shooter (`data-dd` from `BattleFleet`, T-0142): "swa:2" etc. */
+export function ddOf(el: Element | null | undefined): string | undefined {
+  return el?.getAttribute("data-dd") ?? undefined;
+}
+
+/**
+ * U1 destroyer II shots from off-hull points (T-0142, the `relayOrigin` grammar). Every second
+ * shot of a version II leaves from somewhere else than the hull (lore: `entities/lore/cardLore.ts`):
+ * - Strike Wing Alpha II: a WINGMAN diving in ahead and beside the ship (swa2: "Gull-winged
+ *   interceptors dove in tight formation through the flak bursts"; alternating flanks).
+ * - Exile II: a breach that opens far out, two thirds of the way to the TARGET and off to one
+ *   side (crimson_destroyer: "drops out of a crimson breach, rakes the convoy's escorts").
+ * - Linkship II: from BEHIND the line, where the consortium's batteries sit (linkship2:
+ *   "feeding unified firing solutions ... straight to the consortium's heavy batteries").
+ * Version I and every other ship fire from the hull.
+ */
+export function destroyerOrigin(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  size: number,
+  shot: number,
+  dd: string | undefined,
+): { x: number; y: number; relay: boolean } {
+  if (!dd?.endsWith(":2") || shot % 2 === 0) return { ...from, relay: false };
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  const flank = shot % 4 === 1 ? 1 : -1;
+  // [sideways, forward] in multiples of the ship size (Exile: forward in path fractions).
+  const [side, ahead] = dd.startsWith("swa")
+    ? [size * 0.8, size * 0.45]
+    : dd.startsWith("exile")
+      ? [size * 0.9, len * 0.62]
+      : [size * 0.35, -size * 1.5];
+  return {
+    x: from.x + -uy * side * flank + ux * ahead,
+    y: from.y + ux * side * flank + uy * ahead,
+    relay: true,
+  };
+}
+
+/**
+ * Crimson Legionnaire shot sound (T-0141 feedback): muffled, not muted - "advance through artillery
+ * smoke in eerie silence" (mahact_infantry flavour text). Much quieter and slowed down (lower, duller);
+ * II a touch louder than I. Null for every other shooter. The pan is set by the caller.
+ */
+export function legionMuffle(inf: string | undefined): { gain: number; rate: number } | null {
+  if (inf === "legion:1") return { gain: 0.12, rate: 0.62 };
+  if (inf === "legion:2") return { gain: 0.18, rate: 0.55 };
+  return null;
+}
+
 /** Rodzaj broni pocisku: AFB = flak; rakiety z krążowników; reszta laser (co 3.) i plazma. */
 export function shotKind(
   s: {
@@ -168,6 +259,7 @@ export function shotKind(
     strafe?: boolean;
     orbital?: boolean;
     sdn?: string;
+    dd?: string;
   },
   n: number,
 ): ShotKind {
@@ -179,6 +271,8 @@ export function shotKind(
   if (s.strafe) return "plasma";
   // Super Dreadnought: every die is a bolt from its plasma batteries (lore: "plasma batteries").
   if (s.sdn) return "plasma";
+  // U1 destroyers (T-0142): every die is the unit's own round (look in CSS under `data-dd`).
+  if (s.dd) return "plasma";
   return n % 3 === 0 ? "laser" : "plasma";
 }
 
@@ -219,6 +313,10 @@ type Shot = {
   sdn?: string;
   /** Fired from a Super Dreadnought II relay point beside the hull (`relayOrigin`). */
   relay?: boolean;
+  /** U1 infantry look of the shooter ("letani:1", "legion:2", "specops:1", ...; T-0141). */
+  inf?: string;
+  /** U1 destroyer look of the shooter ("swa:1", "exile:2", "link:1", ...; T-0142). */
+  dd?: string;
   /** Walka naziemna: kula smugowa albo pocisk artylerii (łukiem). */
   ground?: "tracer" | "shell";
   /** Znak łuku pocisku artylerii (−1, gdy tor biegnie w lewo). */
@@ -316,12 +414,19 @@ export function VolleyLayer({
       if (plan && shooterEl && targetEl) {
         const base = shooterEl.getAttribute("data-base") ?? "";
         const sdn = sdnOf(shooterEl);
+        const inf = infOf(shooterEl);
+        const dd = ddOf(shooterEl);
         const arms = armsOf(base, bolt, sdn);
-        if (arms.ground) {
+        if (arms.ground && !inf?.startsWith("legion")) {
           recoil(shooterEl, arms.ground, bolt.from === "left" ? -1 : 1, plan.delayMs);
         }
         const sp = m.placed.get(shooterEl);
-        const from = relayOrigin(plan.from, plan.to, Math.min(sp?.w ?? 60, sp?.h ?? 60), bolt.shot, sdn);
+        const shipSize = Math.min(sp?.w ?? 60, sp?.h ?? 60);
+        const from = inf
+          ? infantryOrigin(plan.from, plan.to, shipSize, bolt.shot, inf)
+          : dd
+            ? destroyerOrigin(plan.from, plan.to, shipSize, bolt.shot, dd)
+            : relayOrigin(plan.from, plan.to, shipSize, bolt.shot, sdn);
         const dx = plan.to.x - from.x;
         const dy = plan.to.y - from.y;
         const len = Math.hypot(dx, dy) || 1;
@@ -347,6 +452,8 @@ export function VolleyLayer({
             sun: base === "ws",
             proto: shooterEl.getAttribute("data-proto") ?? undefined,
             sdn,
+            inf,
+            dd,
             cx: (from.x + plan.to.x) / 2 + (-dy / len) * bow,
             cy: (from.y + plan.to.y) / 2 + (dx / len) * bow,
           },
@@ -408,18 +515,24 @@ export function VolleyLayer({
       const base = shooter.dataset.base ?? "";
       const heavy = HEAVY_BASES.has(base) || (ground && base === "mf");
       const weapon = ground ? groundWeapon(base) : undefined;
-      if (weapon) recoil(shooter, weapon, bolt.from === "left" ? -1 : 1, bolt.delayMs);
+      const inf = infOf(shooter);
+      // Crimson Legionnaire "marches through artillery fire without breaking stride" (cl2
+      // flavour text): no recoil when it fires.
+      if (weapon && !inf?.startsWith("legion")) {
+        recoil(shooter, weapon, bolt.from === "left" ? -1 : 1, bolt.delayMs);
+      }
       const sdn = sdnOf(shooter);
-      const from = relayOrigin(
-        {
-          x: center0.x + ((tx - center0.x) / d0) * reach,
-          y: center0.y + ((ty - center0.y) / d0) * reach,
-        },
-        { x: tx, y: ty },
-        Math.min(sr?.w ?? 60, sr?.h ?? 60),
-        bolt.shot,
-        sdn,
-      );
+      const edge = {
+        x: center0.x + ((tx - center0.x) / d0) * reach,
+        y: center0.y + ((ty - center0.y) / d0) * reach,
+      };
+      const shipSize = Math.min(sr?.w ?? 60, sr?.h ?? 60);
+      const dd = ddOf(shooter);
+      const from = inf
+        ? infantryOrigin(edge, { x: tx, y: ty }, shipSize, bolt.shot, inf)
+        : dd
+          ? destroyerOrigin(edge, { x: tx, y: ty }, shipSize, bolt.shot, dd)
+          : relayOrigin(edge, { x: tx, y: ty }, shipSize, bolt.shot, sdn);
       const dx = tx - from.x;
       const dy = ty - from.y;
       const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
@@ -455,6 +568,8 @@ export function VolleyLayer({
           // Prototype War Sun (Muaat): gorętsza salwa (data-proto okrętu = poziom 1/2).
           proto: shooter.getAttribute("data-proto") ?? undefined,
           sdn,
+          inf,
+          dd,
           missile,
           cx: (from.x + tx) / 2 + (-dy / len0) * bow,
           cy: (from.y + ty) / 2 + (dx / len0) * bow,
@@ -481,8 +596,10 @@ export function VolleyLayer({
       ];
     });
     // Seria piechoty = kilka kul tuż po sobie (dźwięk serii gra raz, na pierwszą kulę).
+    // Crimson Legionnaire and Spec Ops fire ONE round per die (a sealed crimson pulse; an aimed
+    // shot), not a burst (T-0141).
     const rendered = list.flatMap((s) =>
-      s.ground === "tracer"
+      s.ground === "tracer" && !/^(legion|specops):/.test(s.inf ?? "")
         ? Array.from({ length: BURST }, (_, k) => ({
             ...s,
             id: `${s.id}-b${k}`,
@@ -526,8 +643,10 @@ export function VolleyLayer({
                       : kind,
                 {
                   pan,
-                  heavy: s.heavy && !s.ground,
-                  gain: kind === "tracer" ? 0.45 : s.heavy ? 1 : 0.55,
+                  ...(legionMuffle(s.inf) ?? {
+                    heavy: s.heavy && !s.ground,
+                    gain: kind === "tracer" ? 0.45 : s.heavy ? 1 : 0.55,
+                  }),
                 },
               ),
             s.delayMs,
@@ -606,6 +725,8 @@ export function VolleyLayer({
           data-kind={shotKind(s, n)}
           data-proto={s.proto}
           data-sdn={s.sdn}
+          data-inf={s.inf}
+          data-dd={s.dd}
           data-orbital={s.orbital || undefined}
           data-heavy={s.heavy || undefined}
           data-hit={s.hit || undefined}
@@ -637,6 +758,9 @@ export function VolleyLayer({
           data-proto={s.proto}
           data-sdn={s.sdn}
           data-relay={s.relay || undefined}
+          data-inf={s.inf}
+          data-dd={s.dd}
+          data-afb={s.afb || undefined}
           data-ground={s.ground}
           style={
             {
@@ -690,6 +814,8 @@ export function VolleyLayer({
             data-sun={s.sun || undefined}
             data-proto={s.proto}
             data-sdn={s.sdn}
+            data-inf={s.inf}
+            data-dd={s.dd}
             data-missile={s.missile || undefined}
             data-strafe={s.strafe || undefined}
             data-ground={s.ground || undefined}

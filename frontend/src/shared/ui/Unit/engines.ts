@@ -31,6 +31,18 @@ export const FACTION_MOTION: Record<
 > = {
   // Super Dreadnought (L1Z1X): red plasma drive, II hotter, longer and larger.
   l1z1x_dreadnought: { engine: { 1: 1.3, 2: 1.75 }, battleScale: { 1: 1.06, 2: 1.14 } },
+  // Faction infantry (T-0141): no engines (ground forces); a small size step, II larger.
+  // Looks in BattleOverlay.module.css under `data-inf` (Letani / Legionnaire / Spec Ops).
+  arborec_infantry: { engine: { 1: 1, 2: 1 }, battleScale: { 1: 1.04, 2: 1.1 } },
+  mahact_infantry: { engine: { 1: 1, 2: 1 }, battleScale: { 1: 1.04, 2: 1.1 } },
+  sol_infantry: { engine: { 1: 1, 2: 1 }, battleScale: { 1: 1.04, 2: 1.1 } },
+  // Faction destroyers (T-0142); looks under `data-dd` (BattleOverlay / FlightEngines CSS).
+  // Strike Wing Alpha (Argent): steady gold drive, a little longer on II.
+  argent_destroyer: { engine: { 1: 1.2, 2: 1.45 }, battleScale: { 1: 1.04, 2: 1.1 } },
+  // Exile (Crimson): baffled exhaust (exile2 "baffled exhaust ports"): short and dim, II shorter.
+  crimson_destroyer: { engine: { 1: 0.6, 2: 0.45 }, battleScale: { 1: 1.04, 2: 1.1 } },
+  // Linkship (Ral Nel, move 3/4): the longest, fastest-flickering destroyer drive.
+  ralnel_destroyer: { engine: { 1: 1.45, 2: 1.8 }, battleScale: { 1: 1.04, 2: 1.1 } },
 };
 
 /** Flame length factor of a faction unit at its version (1 = the base type's engines). */

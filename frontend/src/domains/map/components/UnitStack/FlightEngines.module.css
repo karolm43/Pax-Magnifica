@@ -117,6 +117,103 @@
   animation-duration: 0.22s;
 }
 
+/* U1 destroyers (T-0142, motion only; lore in `entities/lore/cardLore.ts`). Lengths from
+   `FACTION_MOTION` in engines.ts. Launch accent = `.ignite` restyled per look.
+   - Strike Wing Alpha (Argent): a steady gold drive that never wavers ("zealots who never break
+     formation"); launch: a gold chevron flash. II brighter.
+   - Exile (Crimson): baffled exhaust ("baffled exhaust ports"): short, dim iron-red, no glow;
+     launch: a crimson breach slit opens behind it ("drops out of a crimson breach"). II dimmer.
+   - Linkship (Ral Nel): a long thin signal-green drive with a fast data flicker; launch: two
+     telemetry rings ping out ("feeds live targeting telemetry"). II faster. */
+.engines[data-dd^="swa"] .flame {
+  background:
+    radial-gradient(ellipse 22% 50% at 6% 50%, #fff, rgba(254, 240, 138, 0.95) 60%, transparent),
+    linear-gradient(to right, #fffbeb, rgba(251, 191, 36, 0.92) 26%, rgba(180, 83, 9, 0.45) 62%, transparent);
+  box-shadow: 0 0 8px 2px rgba(245, 158, 11, 0.45);
+  animation: none;
+}
+
+.engines[data-dd="swa:2"] .flame {
+  box-shadow: 0 0 14px 3px rgba(251, 191, 36, 0.6);
+}
+
+.engines[data-dd^="swa"] .wake {
+  background: linear-gradient(to right, rgba(253, 230, 138, 0.42), rgba(217, 119, 6, 0.18) 40%, transparent);
+}
+
+.engines[data-dd^="swa"] .ignite {
+  border-radius: 0;
+  background:
+    linear-gradient(135deg, transparent 42%, #fde68a 46%, #fff 50%, #fde68a 54%, transparent 58%) left / 50% 100% no-repeat,
+    linear-gradient(45deg, transparent 42%, #fde68a 46%, #fff 50%, #fde68a 54%, transparent 58%) right / 50% 100% no-repeat;
+  box-shadow: none;
+  filter: drop-shadow(0 0 4px rgba(245, 158, 11, 0.9));
+}
+
+.engines[data-dd^="exile"] .flame {
+  background: linear-gradient(to right, rgba(120, 30, 30, 0.75), rgba(80, 14, 18, 0.45) 40%, transparent);
+  box-shadow: none;
+  filter: blur(1.6px);
+  opacity: 0.55;
+  animation-duration: 1.2s;
+}
+
+.engines[data-dd="exile:2"] .flame {
+  opacity: 0.35;
+}
+
+.engines[data-dd^="exile"] .wake {
+  background: linear-gradient(to right, rgba(60, 10, 14, 0.25), transparent 60%);
+}
+
+.engines[data-dd^="exile"] .ignite {
+  border-radius: 50%;
+  transform-origin: 50% 50%;
+  background: radial-gradient(ellipse 18% 50%, #fff 0%, #ff4d94 30%, rgba(190, 18, 60, 0.7) 55%, transparent 75%);
+  box-shadow: none;
+  filter: drop-shadow(0 0 6px rgba(255, 61, 139, 0.9));
+  animation-name: ddBreachSlit;
+}
+
+.engines[data-dd^="link"] .flame {
+  background:
+    radial-gradient(ellipse 20% 50% at 6% 50%, #fff, rgba(187, 247, 208, 0.95) 60%, transparent),
+    linear-gradient(to right, #f0fdf4, rgba(74, 222, 128, 0.9) 22%, rgba(21, 128, 61, 0.4) 60%, transparent);
+  box-shadow: 0 0 8px 1px rgba(74, 222, 128, 0.5);
+  animation-duration: 0.12s;
+  animation-timing-function: steps(2);
+}
+
+.engines[data-dd="link:2"] .flame {
+  animation-duration: 0.08s;
+  box-shadow: 0 0 12px 2px rgba(74, 222, 128, 0.7);
+}
+
+.engines[data-dd^="link"] .wake {
+  background: repeating-linear-gradient(to right, rgba(134, 239, 172, 0.45) 0 6px, transparent 6px 11px);
+}
+
+.engines[data-dd^="link"] .ignite {
+  background: none;
+  border: 2px solid rgba(134, 239, 172, 0.95);
+  box-shadow: 0 0 0 5px rgba(5, 46, 22, 0.2), 0 0 0 7px rgba(74, 222, 128, 0.7);
+}
+
+@keyframes ddBreachSlit {
+  0% {
+    opacity: 0;
+    transform: scale(0.2, 0.2);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1, 1.6);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.1, 1.8);
+  }
+}
+
 /* Spool up while the ship launches, full burn in flight, cut while it settles. */
 @keyframes flightBurn {
   0% {

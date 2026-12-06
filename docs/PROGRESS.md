@@ -646,3 +646,12 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - 8 more faction units joined U1 (16 in total now; the plan's `new` table has 39 entries): Hel-Titan, Saturn Engine, Dimensional Tear, Hybrid Crystal Fighter, Advanced Carrier, Helios, Exile, Linkship.
 - QA (designer): frontend tsc clean, vitest `src/shared/ui src/domains/battle src/domains/map` 68 files / 444 passed, `npm run build` OK. Backend skipped (docs and frontend only).
 - Next: the other 15 faction units with the T-0138 pattern, then the T-0133..T-0136 redraws.
+
+## Evening session 2026-12-06, second half: animation notes, U1 infantry, U1 destroyers in review (T-0139..T-0142)
+
+- T-0139 + T-0140 (done, builder): engine notes for 14 components that will be animated - position, planet, victim or units where they were missing; no behaviour change (committed cc733d9b). Review fixes: Galvanize reuses the `galvanized` fact instead of its own note, Lazax Gate Folding notes only when the ACTION places the infantry, Starlancer has no `victim` on the owner's own turn, Yin Ascendant keeps the display name.
+- T-0141 (done, designer): U1 infantry - Letani Warrior (green thorn burst, roots on landing), Crimson Legionnaire (one dark-red muffled pulse, no recoil, a dimming veil and muffled sound) and Spec Ops (cyan laser-sight round, a flanking operative on II); motion only, II auras and map halos.
+- T-0142 (review, designer): U1 destroyers built - Strike Wing Alpha (gold chevrons), Exile (rift slashes + cloak), Linkship (green data dashes + radar sweep); awaiting the user's verdict.
+- Work queue: 53 animations left in `docs/ANIMATIONS_PLAN.md` "Work queue", tickets T-0141..T-0152. PAX has no separate unit animations (user).
+- QA: backend 1951 passed on the touched areas, ruff and mypy clean; frontend tsc clean, vitest `shared/ui` + `battle` + `map` 475 passed.
+- Next: the user's verdict on T-0142, then T-0143 (space docks) and the rest of the queue.

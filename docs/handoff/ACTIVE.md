@@ -2,20 +2,26 @@
 
 ## A. Faction animations (current, user: "animations first; PAX waits for DeepSeek")
 
-- Plan: `docs/ANIMATIONS_PLAN.md` § "Decisions so far" (31 `new`, 15 redraws, drops). Old brief
-  `docs/handoff/ANIMATIONS_PAUSED.md` is superseded by this section.
-- Done and committed: T-0131 (five drops), T-0137 + T-0138 (Super Dreadnought, commit `40d3087e`). In review:
-  T-0132 (fact sheet, Savant; spot-check 2-3 rows before relying on it).
+- Plan: `docs/ANIMATIONS_PLAN.md` § "Decisions so far" → **"Work queue"** (53 animations left, ticket table
+  T-0141..T-0152 + redraws T-0133..T-0136). Old brief `docs/handoff/ANIMATIONS_PAUSED.md` is superseded.
+- Done and committed: T-0131, T-0137 + T-0138 (Super Dreadnought), T-0139 + T-0140 (backend animation notes,
+  `cc733d9b`), T-0141 (U1 infantry). **T-0142 (U1 destroyers) is committed at `status: review`: first ask the
+  user for the verdict** (stills `frontend/test-results/T-0142/all-II-flight.png`), plus the designer's three
+  questions in its `## Result` (muffled Exile sound? own anti-fighter barrage look for Exile/Linkship?). On
+  acceptance: status done, scribe pastes its R64 64.6 / ANIMATIONS_LORE rows.
+- Next designer ticket: T-0143 (space docks), then T-0144..T-0146, T-0147..T-0152 (notes from T-0139/T-0140 are in),
+  T-0133..T-0136. One designer at a time; new unit tickets add to the shared final reduced-motion block in
+  `BattleOverlay.module.css` (tests read the last block). PAX: no separate unit animations (user).
+- In review: T-0132 (fact sheet, Savant; spot-check 2-3 rows before relying on it).
+- Models this evening: Beam hit a rate limit (retry 740 s) and never started; Sonnet (`claude-agent/sonnet`) did
+  T-0139/T-0140 well; Savant reviewed well. Iceman Contributor Free (`opencode-go/iceman-contributor-free`) untested.
 - **U1 is now motion only** (user 2026-12-06, `docs/ANIMATIONS_PLAN.md` U1 bullets "Final how" + "Widened"): no hull
   parts; per unit and version: engines, own shot (off-hull shots work for infantry/PDS/docks), entrance, aura for II,
   battle-only size step, movement. Pattern + reusable resolver (`shared/ui/Unit/factionUnit.ts`, per-unit row in
   `engines.ts`) in T-0138 `## Result`. U1 covers 16 faction units (8 added: Hel-Titan, Saturn Engine, Dimensional
   Tear, Hybrid Crystal Fighter, Advanced Carrier, Helios, Exile, Linkship). Flagships/mechs out of U1.
-- Next, one designer (Opus) at a time, ask the Claude usage % before each start (26 % at 2026-12-06 evening):
-  the other 15 U1 units in tickets of 2-3 units (+ The Table's Grace), each unit's shot distinct from all others;
-  then T-0133..T-0136 redraws; then gap tickets for the 16 items in T-0132 "Gaps"; then the remaining `new` items.
-- Unanswered: PAX faction units (Absol, Black Spectrum) are not in U1 because those sources are disabled - ask.
-- OpenCode Go balance was empty at 2026-12-06 evening (explore failed); Savant still worked.
+- Ask the Claude usage % before each designer start. Each unit's shot must differ from all others (taken list:
+  T-0138, T-0141, T-0142 `## Result`).
 - Models: Beam (`opencode-go/beam-contributor`) only for small tickets and always re-check its diff (it left dead CSS
   in T-0131); Savant (`opencode-go/subq-savant-1.4-free`) for reading/review. The default DeepSeek agents have no
   quota: pass `model` explicitly.

@@ -58,6 +58,42 @@ export function resolveFactionUnit(
 /** The L1Z1X Super Dreadnought (`assets/data/units/pok.json`; II = `l1z1x_dreadnought2`, tech `sdn2`). */
 export const SUPER_DREADNOUGHT = "l1z1x_dreadnought";
 
+/**
+ * U1 faction infantry (T-0141), keyed by the version-I id (`assets/data/units/*.json`):
+ * Letani Warrior (Arborec), Crimson Legionnaire (Mahact), Spec Ops (Sol).
+ */
+export const FACTION_INFANTRY = {
+  arborec_infantry: "letani",
+  mahact_infantry: "legion",
+  sol_infantry: "specops",
+} as const;
+
+export type InfantryLook = (typeof FACTION_INFANTRY)[keyof typeof FACTION_INFANTRY];
+
+/** Infantry look of a faction unit (`"letani:2"` etc.), or null for every other unit. */
+export function infantryLookOf(unit: FactionUnit | null | undefined): `${InfantryLook}:${1 | 2}` | null {
+  const look = unit ? FACTION_INFANTRY[unit.unitId as keyof typeof FACTION_INFANTRY] : undefined;
+  return look && unit ? `${look}:${unit.level}` : null;
+}
+
+/**
+ * U1 faction destroyers (T-0142), keyed by the version-I id (`entities/data/units.ts`):
+ * Strike Wing Alpha (Argent), Exile (Crimson), Linkship (Ral Nel).
+ */
+export const FACTION_DESTROYERS = {
+  argent_destroyer: "swa",
+  crimson_destroyer: "exile",
+  ralnel_destroyer: "link",
+} as const;
+
+export type DestroyerLook = (typeof FACTION_DESTROYERS)[keyof typeof FACTION_DESTROYERS];
+
+/** Destroyer look of a faction unit (`"exile:2"` etc.), or null for every other unit. */
+export function destroyerLookOf(unit: FactionUnit | null | undefined): `${DestroyerLook}:${1 | 2}` | null {
+  const look = unit ? FACTION_DESTROYERS[unit.unitId as keyof typeof FACTION_DESTROYERS] : undefined;
+  return look && unit ? `${look}:${unit.level}` : null;
+}
+
 /** Super Dreadnought version of a faction unit, or null. */
 export function superDreadnoughtLevel(unit: FactionUnit | null | undefined): 1 | 2 | null {
   return unit?.unitId === SUPER_DREADNOUGHT ? unit.level : null;

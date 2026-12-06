@@ -102,6 +102,31 @@ sections below hold the same answers line by line; this list is the index.
     hull is welcome — auras, shots fired from unexpected points (not from the hull's own guns), distinctive
     movement animations. The designer is asked to invent something striking per unit, still in the existing
     battle fx grammar and within the drawing rules at the top.
+  - *PAX (user, 2026-12-06):* PAX has nothing to do with U1 — the same units get the same animations; no
+    separate PAX unit animations.
+
+### Work queue (2026-12-06 evening)
+
+53 animations left: 16 U1 faction units (15 + The Table's Grace; the Super Dreadnought is done), 22 other
+`new` items, 15 redraws. Backend notes first (builder), then designer tickets one at a time.
+
+| Ticket | Owner | Content |
+|---|---|---|
+| T-0139 | builder | engine notes for 10 gap items (Bastion, Empyrean, Keleres, Letnev, Mahact, Muaat, Naaz-Rokha) |
+| T-0140 | builder | engine notes for 6 gap items + check of 5 items without a usable note (Titans, Winnu, Yin, relics, Naalu, Nomad, Cabal) |
+| T-0141 | designer | U1 infantry: Letani Warrior, Crimson Legionnaire, Spec Ops |
+| T-0142 | designer | U1 destroyers: Strike Wing Alpha, Exile, Linkship |
+| T-0143 | designer | U1 space docks: Floating Factory, Dimensional Tear, 4X41C "Helios" |
+| T-0144 | designer | U1 Titans + Mentak: Saturn Engine, Hel-Titan, Corsair (The Table's Grace) |
+| T-0145 | designer | U1 heavy: Exotrireme, Prototype War Sun |
+| T-0146 | designer | U1 carrier + fighter: Advanced Carrier, Hybrid Crystal Fighter |
+| T-0147 | designer | Galvanize, Proxima Targeting VI, Vortex, Al'raith Ix Ianovar |
+| T-0148 | designer | Dark Pact, Blood Pact, I.I.H.Q. Modernization, Gravleash Maneuvers |
+| T-0149 | designer | Starlancer, Il Na Viroset, Stellar Genesis, Absolute Synergy |
+| T-0150 | designer | Telepathic, Memoria I, Terraform, Blood Ties |
+| T-0151 | designer | Lazax Gate Folding, Devotion, Yin Ascendant |
+| T-0152 | designer | relics: Shard of the Throne, The Obsidian, The Silver Flame |
+| T-0133..T-0136 | designer | the 15 redraws (already written) |
 - **P1 — ticked without a description.** A ticked line with no description is `new`; the designer
   proposes the look under the drawing rules at the top. Where `Now` already holds an idea, start from it.
 - **Removed stays removed.** `drop` on a line that is already `❌ REMOVED` means no animation, nothing to do.

@@ -277,6 +277,7 @@ export function UnitStack({
       {...dragProps}
       {...shipTag}
       data-sdn={superDreadnoughtLevel(factionUnit) ?? undefined}
+      data-faction-unit={factionUnit ? `${factionUnit.unitId}:${factionUnit.level}` : undefined}
       className={`${classes.stackWrapper} ${wrapperClass} ${dndEnabled ? classes.draggable : ""} ${isLoadTarget ? classes.loadTarget : ""} ${selectedCount > 0 ? classes.multiSelected : ""} ${inHand ? classes.inHand : ""}`}
       style={{
         left: `${x + (footprint.left + footprint.right) / 2}px`,

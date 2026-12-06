@@ -9,6 +9,12 @@
  *   ?view=battle&version=1|2&side=left|right&at=<ms>[&entry=1]
  *                                          L1Z1X vs Sol, an L1Z1X dreadnought salvo frozen at <ms>;
  *                                          `entry=1` plays the fleet arrival (the Super Dreadnought entrance)
+ *   ?view=ground&unit=letani|legion|specops|all&version=1|2&at=<ms>[&entry=1]
+ *                                          U1 faction infantry (T-0141) in a ground battle vs plain
+ *                                          infantry; `all` stacks the three looks
+ *   ?view=destroyer&unit=swa|exile|link|all&version=1|2&at=<ms>[&entry=1][&afb=1]
+ *                                          U1 faction destroyers (T-0142) vs plain Letnev destroyers
+ *   ?view=ddflight&at=<ms>                 map flight replay: plain destroyer + each look I and II
  *
  * `data-frozen` on the page root tells a screenshot script the frame is ready.
  */
@@ -30,6 +36,7 @@ import { usePageThemeClass } from "@/hooks/usePageThemeClass";
 import { FlightEngines } from "@/domains/map/components/UnitStack/FlightEngines";
 import { Unit } from "@/shared/ui/Unit";
 import { useFactionUnit } from "@/shared/ui/Unit/useFactionUnit";
+import { resolveFactionUnit } from "@/shared/ui/Unit/factionUnit";
 import { GameDataContext } from "@/state/GameContextProvider";
 import { SPOT, fxBoard, fxDocument } from "./DevFxPage.board";
 
@@ -252,6 +259,216 @@ function BattleView({
   );
 }
 
+/** U1 faction infantry (T-0141): faction, unit ids, colour and the card name. */
+const INFANTRY = {
+  letani: { faction: "arborec", ids: ["arborec_infantry", "arborec_infantry2"], color: "green", name: "Letani Warrior" },
+  legion: { faction: "mahact", ids: ["mahact_infantry", "mahact_infantry2"], color: "orange", name: "Crimson Legionnaire" },
+  specops: { faction: "sol", ids: ["sol_infantry", "sol_infantry2"], color: "blue", name: "Spec Ops" },
+} as const;
+
+type InfantryKey = keyof typeof INFANTRY;
+
+function infantryFleet(faction: string, name: string, count: number) {
+  const unit = unitRow("infantry", "gf", name, count, 7);
+  const side: BattleSide = { faction, playerId: faction, role: "attacker", units: [unit], unitCount: count, totalDice: count, expectedHits: 1, hp: count };
+  const views: ShipView[] = Array.from({ length: count }, (_, i) => ({
+    ship: { id: `infantry-${i}`, baseType: "infantry", asyncId: "gf", name, damaged: false, canSustain: false, unit },
+    dying: false,
+    dieDelay: 0,
+    leaving: false,
+    justSustained: false,
+  }));
+  return { side, views };
+}
+
+/** One ground battle: the faction infantry (attacker, left, drops in) vs plain Letnev infantry. */
+function GroundBattle({ look, version, entry, height }: { look: InfantryKey; version: 1 | 2; entry: boolean; height: string }) {
+  const u = INFANTRY[look];
+  const data = useMemo(
+    () =>
+      ({
+        playerData: [
+          { faction: u.faction, color: u.color, unitsOwned: [u.ids[version - 1]] },
+          { faction: "letnev", color: "purple", unitsOwned: ["infantry"] },
+        ],
+      }) as unknown as GameDataValue,
+    [u, version],
+  );
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    setBattleMuted(true);
+    setReady(true);
+  }, []);
+  const left = infantryFleet(u.faction, `${u.name} ${version === 1 ? "I" : "II"}`, 3);
+  const right = infantryFleet("letnev", "Infantry", 3);
+  const bolts: Bolt[] = [0, 1, 2, 3].map((n) => ({
+    id: `${look}-${n}`,
+    from: "left",
+    hit: n !== 2,
+    baseType: "infantry",
+    shot: n,
+    delayMs: n * 160,
+  }));
+  const volley: Volley = { id: 1, phase: "COMBAT", bolts, rolls: { left: [], right: [] }, diceMs: 0 };
+  const fleetProps = {
+    maxHp: 3,
+    isWinner: false,
+    skipEntry: !entry,
+    retreat: null,
+    assigning: false,
+    marks: {},
+    onToggle: () => {},
+    kind: "ground" as const,
+    flight: null,
+    hold: false,
+  };
+  return (
+    <GameDataContext.Provider value={data}>
+      {/* `transform` makes this box the containing block of the fixed battle overlay. */}
+      <div style={{ position: "relative", height, overflow: "hidden", transform: "translateZ(0)" }}>
+        <div
+          className={battleStyles.overlay}
+          data-kind="ground"
+          style={{ "--left-rgb": rgbOf(u.color), "--right-rgb": rgbOf("purple"), animation: "none" } as CSSProperties}
+        >
+          <div className={battleStyles.backdrop} style={{ backgroundImage: `url("${BATTLE_BACKGROUND.ground}")` }} />
+          <div className={battleStyles.field} ref={fieldRef}>
+            <BattleFleet {...fleetProps} side={left.side} views={left.views} align="left" name={u.faction} colorAlias={getColorAlias(u.color)} entryKey={`dev-${look}-left`} />
+            <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
+              {u.name} {version === 1 ? "I" : "II"} {entry ? "entrance" : "salvo"}
+            </div>
+            <BattleFleet {...fleetProps} side={right.side} views={right.views} align="right" name="letnev" colorAlias={getColorAlias("purple")} entryKey={`dev-${look}-right`} />
+            {ready && !entry && <VolleyLayer volley={volley} fieldRef={fieldRef} ground flight={null} />}
+          </div>
+        </div>
+      </div>
+    </GameDataContext.Provider>
+  );
+}
+
+type GameDataValue = Parameters<typeof GameDataContext.Provider>[0]["value"];
+
+/** U1 faction destroyers (T-0142): faction, unit ids, a clear player colour and the card name. */
+const DESTROYERS = {
+  swa: { faction: "argent", ids: ["argent_destroyer", "argent_destroyer2"], color: "orange", name: "Strike Wing Alpha" },
+  exile: { faction: "crimson", ids: ["crimson_destroyer", "crimson_destroyer2"], color: "red", name: "Exile" },
+  link: { faction: "ralnel", ids: ["ralnel_destroyer", "ralnel_destroyer2"], color: "blue", name: "Linkship" },
+} as const;
+
+type DestroyerKey = keyof typeof DESTROYERS;
+
+/** One space battle: three faction destroyers (left) vs three plain Letnev destroyers (purple). */
+function DestroyerBattle({ look, version, entry, afb, height }: { look: DestroyerKey; version: 1 | 2; entry: boolean; afb: boolean; height: string }) {
+  const u = DESTROYERS[look];
+  const data = useMemo(
+    () =>
+      ({
+        playerData: [
+          { faction: u.faction, color: u.color, unitsOwned: [u.ids[version - 1], "fighter"] },
+          { faction: "letnev", color: "purple", unitsOwned: ["destroyer", "fighter"] },
+        ],
+      }) as unknown as GameDataValue,
+    [u, version],
+  );
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    setBattleMuted(true);
+    setReady(true);
+  }, []);
+  const side = (faction: string, name: string, fighters: boolean) => {
+    const units = [unitRow("destroyer", "dd", name, 3, 8), ...(fighters ? [unitRow("fighter", "ff", "Fighter", 3, 9)] : [])];
+    const views: ShipView[] = units.flatMap((row) =>
+      Array.from({ length: row.count }, (_, i) => ({
+        ship: { id: `${row.baseType}-${i}`, baseType: row.baseType, asyncId: row.asyncId, name: row.name, damaged: false, canSustain: false, unit: row },
+        dying: false,
+        dieDelay: 0,
+        leaving: false,
+        justSustained: false,
+      })),
+    );
+    const s: BattleSide = { faction, playerId: faction, role: "attacker", units, unitCount: views.length, totalDice: 3, expectedHits: 1, hp: views.length };
+    return { side: s, views };
+  };
+  const left = side(u.faction, `${u.name} ${version === 1 ? "I" : "II"}`, false);
+  const right = side("letnev", "Destroyer", afb);
+  const bolts: Bolt[] = [0, 1, 2, 3].map((n) => ({
+    id: `${look}-${n}`,
+    from: "left",
+    hit: n !== 2,
+    baseType: "destroyer",
+    shot: n,
+    delayMs: n * 160,
+  }));
+  const volley: Volley = { id: 1, phase: afb ? "AFB" : "COMBAT", bolts, rolls: { left: [], right: [] }, diceMs: 0 };
+  const fleetProps = {
+    maxHp: 3,
+    isWinner: false,
+    skipEntry: !entry,
+    retreat: null,
+    assigning: false,
+    marks: {},
+    onToggle: () => {},
+    kind: "space" as const,
+    flight: null,
+    hold: false,
+  };
+  return (
+    <GameDataContext.Provider value={data}>
+      <div style={{ position: "relative", height, overflow: "hidden", transform: "translateZ(0)" }}>
+        <div
+          className={battleStyles.overlay}
+          data-kind="space"
+          style={{ "--left-rgb": rgbOf(u.color), "--right-rgb": rgbOf("purple"), animation: "none" } as CSSProperties}
+        >
+          <div className={battleStyles.backdrop} style={{ backgroundImage: `url("${BATTLE_BACKGROUND.space}")` }} />
+          <div className={battleStyles.stars} />
+          <div className={battleStyles.field} ref={fieldRef}>
+            <BattleFleet {...fleetProps} side={left.side} views={left.views} align="left" name={u.faction} colorAlias={getColorAlias(u.color)} entryKey={`dev-dd-${look}-left`} />
+            <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
+              {u.name} {version === 1 ? "I" : "II"} {entry ? "entrance" : afb ? "anti-fighter barrage" : "salvo"}
+            </div>
+            <BattleFleet {...fleetProps} side={right.side} views={right.views} align="right" name="letnev" colorAlias={getColorAlias("purple")} entryKey={`dev-dd-${look}-right`} />
+            {ready && !entry && <VolleyLayer volley={volley} fieldRef={fieldRef} ground={false} flight={null} />}
+          </div>
+        </div>
+      </div>
+    </GameDataContext.Provider>
+  );
+}
+
+/** Map flight replay: a plain destroyer, then each faction destroyer I and II, with production engines. */
+function DestroyerFlight() {
+  const rows: { label: string; faction: string; color: string; owned: string[] }[] = [
+    { label: "Destroyer (plain, Letnev)", faction: "letnev", color: "purple", owned: ["destroyer"] },
+    ...(Object.keys(DESTROYERS) as DestroyerKey[]).flatMap((k) =>
+      [0, 1].map((v) => ({
+        label: `${DESTROYERS[k].name} ${v === 0 ? "I" : "II"}`,
+        faction: DESTROYERS[k].faction,
+        color: DESTROYERS[k].color,
+        owned: [DESTROYERS[k].ids[v]],
+      })),
+    ),
+  ];
+  return (
+    <div style={{ position: "relative", width: 1100, height: 760, background: "#05070c", "--map-flight-duration": "1500ms" } as CSSProperties}>
+      {rows.map((r, i) => {
+        const colorAlias = getColorAlias(r.color);
+        const x = 160 + (i % 4) * 250;
+        const y = 150 + Math.floor(i / 4) * 330;
+        return (
+          <div key={r.label} style={{ position: "absolute", left: x, top: y }}>
+            <span style={{ ...caption, position: "absolute", left: -80, top: -110, width: 220 }}>{r.label}</span>
+            <FlightEngines unitType="dd" colorAlias={colorAlias} x={0} y={0} zIndex={1} factionUnit={resolveFactionUnit("dd", r.faction, { unitsOwned: r.owned })} />
+            <Unit unitType="dd" colorAlias={colorAlias} faction={r.faction} x={0} y={0} zIndex={2} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function DevUnitHardwarePage() {
   const themeClass = usePageThemeClass();
   const [params] = useSearchParams();
@@ -261,6 +478,10 @@ export function DevUnitHardwarePage() {
   const zoom = Number(params.get("zoom") ?? "1") || 1;
   const side = params.get("side") === "right" ? "right" : "left";
   const at = params.get("at");
+  const unitParam = params.get("unit") ?? "all";
+  const unit: InfantryKey | "all" = unitParam in INFANTRY ? (unitParam as InfantryKey) : "all";
+  const ddUnit: DestroyerKey | "all" = unitParam in DESTROYERS ? (unitParam as DestroyerKey) : "all";
+  const afb = params.get("afb") === "1";
   const rootRef = useRef<HTMLDivElement>(null);
   const [frozen, setFrozen] = useState(false);
 
@@ -285,7 +506,7 @@ export function DevUnitHardwarePage() {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [at, view, version, side, zoom, entry]);
+  }, [at, view, version, side, zoom, entry, unit, afb]);
 
   return (
     <div
@@ -301,6 +522,23 @@ export function DevUnitHardwarePage() {
         </div>
       )}
       {view === "battle" && <BattleView version={version} l1z1xSide={side} entry={entry} />}
+      {view === "ground" &&
+        (unit === "all" ? (
+          (Object.keys(INFANTRY) as InfantryKey[]).map((look) => (
+            <GroundBattle key={look} look={look} version={version} entry={entry} height="33.3vh" />
+          ))
+        ) : (
+          <GroundBattle look={unit} version={version} entry={entry} height="100vh" />
+        ))}
+      {view === "destroyer" &&
+        (ddUnit === "all" ? (
+          (Object.keys(DESTROYERS) as DestroyerKey[]).map((look) => (
+            <DestroyerBattle key={look} look={look} version={version} entry={entry} afb={afb} height="33.3vh" />
+          ))
+        ) : (
+          <DestroyerBattle look={ddUnit} version={version} entry={entry} afb={afb} height="100vh" />
+        ))}
+      {view === "ddflight" && <DestroyerFlight />}
     </div>
   );
 }

@@ -4424,3 +4424,985 @@
     animation: none;
   }
 }
+
+/* =====================================================================================
+   U1 FACTION INFANTRY (T-0141; rule U1 "Final how" + "Widened": motion only, the sprite stays
+   plain). Letani Warrior (Arborec), Crimson Legionnaire (Mahact), Spec Ops (Sol), I and II.
+   BattleFleet marks the trooper `data-inf="<look>:<level>"` and adds one `.infFx` span: its
+   ::before is the ENTRANCE (once, on landing for the attacker / on holding for the defender),
+   its ::after the II AURA. BattleVolley carries `data-inf` onto beam, muzzle and impact; II
+   off-hull shots use `infantryOrigin` (muzzle `data-relay`). Size step: `--sdn-scale`
+   from `FACTION_MOTION` (battle window only). Motifs, all from `entities/lore/cardLore.ts`:
+   - Letani: arborec_infantry "takes root wherever its sap spills"; lw2 "fine pollen drifted off
+     the Letani's shoulders, taking root in the shell craters behind the advance".
+   - Legionnaire: mahact_infantry "twisted to burn crimson inside bronze-sealed armor ...
+     eerie silence until their containment shells crack"; cl2 "marches through artillery fire
+     without breaking stride ... runic armor".
+   - Spec Ops: sol_infantry "First through the cloud deck"; so2 "Black-visored Federation
+     drop-troopers ... cutting through the perimeter wire".
+   ===================================================================================== */
+.ship[data-inf] .shipSprite :global(.unit-sprite) {
+  scale: var(--sdn-scale, 1);
+}
+
+.infFx {
+  --inf-at: 0.5s;
+  position: absolute;
+  top: calc(50% + var(--ey, 0px));
+  left: calc(50% + var(--ex, 0px));
+  width: var(--ship-size, 50px);
+  height: var(--ship-size, 50px);
+  margin: calc(var(--ship-size, 50px) * -0.5) 0 0 calc(var(--ship-size, 50px) * -0.5);
+  pointer-events: none;
+}
+
+/* Attacker: on touchdown of its drop (`groundDrop`, ~1.05 s into the fall). */
+.formation[data-formation="left"] .infFx {
+  --inf-at: calc(1.5s + var(--rank, 0) * 0.35s + var(--i, 0) * 0.14s);
+}
+
+.infFx::before,
+.infFx::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+.infFx::before {
+  opacity: 0;
+}
+
+/* -- Entrances (play only while the formation arrives) -- */
+
+/* Letani: roots spread through the soil under the warrior as it lands. */
+.infFx[data-inf-fx^="letani"]::before {
+  left: -90%;
+  right: -90%;
+  bottom: -20%;
+  height: 70%;
+  border-radius: 50%;
+  background:
+    repeating-conic-gradient(from 8deg, #d9f99d 0 2deg, rgba(132, 204, 22, 0.95) 2deg 6deg, transparent 6deg 24deg),
+    radial-gradient(ellipse, rgba(163, 230, 53, 0.55) 0%, transparent 45%);
+  mask: radial-gradient(ellipse, #000 35%, rgba(0, 0, 0, 0.7) 55%, transparent 72%);
+  filter: drop-shadow(0 0 4px rgba(163, 230, 53, 1));
+}
+
+.infFx[data-inf-fx="letani:2"]::before {
+  left: -140%;
+  right: -140%;
+  height: 95%;
+}
+
+/* Legionnaire: a dark-red veil damps the light around it as it lands, and the deep crimson burn
+   inside the sealed shell smoulders through it - muffled, not bright (feedback: "eerie silence"). */
+.infFx[data-inf-fx^="legion"]::before {
+  inset: -70%;
+  border-radius: 50%;
+  background:
+    repeating-conic-gradient(from 20deg, transparent 0 34deg, rgba(185, 28, 28, 0.7) 34deg 36deg, transparent 36deg 60deg),
+    radial-gradient(circle, rgba(153, 27, 27, 0.95) 0%, rgba(90, 6, 10, 0.85) 26%, rgba(30, 0, 4, 0.7) 48%, transparent 70%);
+  mask: radial-gradient(circle, #000 40%, transparent 70%);
+}
+
+.infFx[data-inf-fx="legion:2"]::before {
+  inset: -115%;
+}
+
+/* Spec Ops: a cold blue retro-burn under the trooper's feet as it comes through the cloud deck. */
+.infFx[data-inf-fx^="specops"]::before {
+  left: 5%;
+  right: 5%;
+  bottom: -40%;
+  height: 110%;
+  border-radius: 50% 50% 40% 40%;
+  mix-blend-mode: screen;
+  transform-origin: 50% 100%;
+  background: radial-gradient(ellipse at 50% 100%, #fff 0%, rgba(165, 243, 252, 0.95) 18%, rgba(34, 211, 238, 0.6) 40%, transparent 70%);
+  filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.9));
+}
+
+.infFx[data-inf-fx="specops:2"]::before {
+  left: -25%;
+  right: -25%;
+  height: 150%;
+}
+
+.overlay[data-kind="ground"] .formation:not([data-entered]) .infFx[data-inf-fx^="letani"]::before {
+  animation: infRoots 1.5s ease-out var(--inf-at) both;
+}
+
+.overlay[data-kind="ground"] .formation:not([data-entered]) .infFx[data-inf-fx^="legion"]::before {
+  animation: infBurn 1.2s ease-in-out var(--inf-at) both;
+}
+
+.overlay[data-kind="ground"] .formation:not([data-entered]) .infFx[data-inf-fx^="specops"]::before {
+  animation: infRetro 0.8s ease-out calc(var(--inf-at) - 0.25s) both;
+}
+
+/* Defenders already stand: nothing to drop from, so the entrance plays as they hold. */
+.overlay[data-kind="ground"] .formation[data-formation="right"]:not([data-entered]) .infFx[data-inf-fx^="specops"]::before {
+  animation-delay: var(--inf-at);
+}
+
+@keyframes infRoots {
+  0% { opacity: 0; transform: scale(0.15, 0.3); }
+  25% { opacity: 1; }
+  70% { opacity: 0.9; transform: scale(1.05); }
+  100% { opacity: 0; transform: scale(1.15); }
+}
+
+@keyframes infBurn {
+  0% { opacity: 0; transform: scale(0.6) rotate(0deg); }
+  22% { opacity: 1; transform: scale(1.05) rotate(6deg); }
+  38% { opacity: 0.45; }
+  52% { opacity: 1; transform: scale(1.12) rotate(10deg); }
+  100% { opacity: 0; transform: scale(0.9) rotate(14deg); }
+}
+
+@keyframes infRetro {
+  0% { opacity: 0; transform: scaleY(1.6); }
+  30% { opacity: 1; transform: scaleY(1.2); }
+  70% { opacity: 0.85; transform: scaleY(0.7); }
+  100% { opacity: 0; transform: scaleY(0.2); }
+}
+
+/* -- II auras (loop gently while the battle lasts) -- */
+
+/* Letani II: pollen drifts up off the shoulders. */
+.infFx[data-inf-fx="letani:2"]::after {
+  left: -40%;
+  right: -40%;
+  top: -70%;
+  height: 130%;
+  background:
+    radial-gradient(circle at 18% 70%, rgba(236, 252, 203, 0.95) 0 2.4px, transparent 3.6px),
+    radial-gradient(circle at 46% 40%, rgba(217, 249, 157, 0.9) 0 2px, transparent 3.2px),
+    radial-gradient(circle at 74% 62%, rgba(236, 252, 203, 0.95) 0 2.6px, transparent 3.8px),
+    radial-gradient(circle at 60% 88%, rgba(190, 242, 100, 0.9) 0 2px, transparent 3px),
+    radial-gradient(circle at 32% 92%, rgba(217, 249, 157, 0.9) 0 2px, transparent 3px),
+    radial-gradient(circle at 86% 30%, rgba(236, 252, 203, 0.85) 0 1.8px, transparent 2.8px),
+    radial-gradient(circle at 10% 24%, rgba(217, 249, 157, 0.85) 0 1.8px, transparent 2.8px);
+  filter: drop-shadow(0 0 3px rgba(163, 230, 53, 1));
+  animation: infPollen 3.4s linear infinite;
+  animation-delay: calc(var(--ph, 0) * -3.4s);
+}
+
+@keyframes infPollen {
+  0% { opacity: 0; transform: translate(0, 10px); }
+  20% { opacity: 1; }
+  80% { opacity: 0.8; }
+  100% { opacity: 0; transform: translate(calc(var(--dir, -1) * 6px), -14px); }
+}
+
+/* Legionnaire II: a crimson-and-bronze rune ring turns on the ground under it (runic armor). */
+.infFx[data-inf-fx="legion:2"]::after {
+  left: -75%;
+  right: -75%;
+  bottom: -40%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 3px dashed rgba(185, 28, 28, 0.95);
+  background: radial-gradient(circle, rgba(40, 0, 4, 0.55) 0%, rgba(60, 4, 8, 0.35) 55%, transparent 72%);
+  box-shadow:
+    0 0 0 4px rgba(127, 29, 29, 0.5),
+    0 0 12px 4px rgba(60, 4, 8, 0.7),
+    inset 0 0 14px 4px rgba(127, 29, 29, 0.45);
+  transform: scaleY(0.28);
+  transform-origin: 50% 100%;
+  animation: infRunes 7s linear infinite;
+}
+
+@keyframes infRunes {
+  from { transform: scaleY(0.28) rotate(0deg); }
+  to { transform: scaleY(0.28) rotate(360deg); }
+}
+
+/* Spec Ops II: a visor-cyan target reticle closes on the trooper now and then. */
+.infFx[data-inf-fx="specops:2"]::after {
+  inset: -22%;
+  --c: rgba(103, 232, 249, 0.95);
+  background:
+    linear-gradient(var(--c), var(--c)) top left / 9px 2px no-repeat,
+    linear-gradient(var(--c), var(--c)) top left / 2px 9px no-repeat,
+    linear-gradient(var(--c), var(--c)) top right / 9px 2px no-repeat,
+    linear-gradient(var(--c), var(--c)) top right / 2px 9px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom left / 9px 2px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom left / 2px 9px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom right / 9px 2px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom right / 2px 9px no-repeat;
+  filter: drop-shadow(0 0 3px rgba(34, 211, 238, 0.9));
+  animation: infReticle 2.8s ease-in-out infinite;
+  animation-delay: calc(var(--ph, 0) * -2.8s);
+}
+
+@keyframes infReticle {
+  0%, 100% { opacity: 0.25; transform: scale(1.18); }
+  45%, 60% { opacity: 1; transform: scale(1); }
+}
+
+/* -- Shots -- */
+
+/* Letani: a burst of green thorns (the sap hardened into spines), tipped amber. */
+.beam[data-kind="tracer"][data-inf^="letani"] .beamCore {
+  width: 24px;
+  height: 6px;
+  top: -3px;
+  border-radius: 0;
+  clip-path: polygon(0 40%, 70% 30%, 100% 50%, 70% 70%, 0 60%);
+  background: linear-gradient(90deg, rgba(77, 124, 15, 0.2), #65a30d 45%, #bef264 80%, #fde68a);
+  box-shadow: none;
+  filter: drop-shadow(0 0 3px rgba(132, 204, 22, 0.95));
+}
+
+.muzzle[data-inf^="letani"] {
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  background: radial-gradient(circle, #ecfccb 0%, rgba(132, 204, 22, 0.8) 40%, transparent 70%);
+}
+
+.impact[data-inf^="letani"] {
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  background:
+    repeating-conic-gradient(from 10deg, rgba(190, 242, 100, 0.95) 0 6deg, transparent 6deg 40deg),
+    radial-gradient(circle, #f7fee7 0%, rgba(101, 163, 13, 0.75) 30%, transparent 68%);
+  mask: radial-gradient(circle, #000 35%, transparent 70%);
+}
+
+.impact[data-inf="letani:2"] {
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+}
+
+/* Letani II off-hull shot: a sprout bursts from the ground behind the warrior and spits the
+   thorn (0.75 s, from 0.25 s before the shot). */
+.muzzle[data-relay][data-inf="letani:2"] {
+  width: 14px;
+  height: 34px;
+  margin: -30px 0 0 -7px;
+  border-radius: 50% 50% 20% 20%;
+  transform-origin: 50% 100%;
+  background: linear-gradient(to top, rgba(63, 98, 18, 0.95), #65a30d 45%, #d9f99d 85%, #fef9c3);
+  box-shadow: 0 0 10px 3px rgba(132, 204, 22, 0.6);
+  animation: infSprout 0.75s ease-out var(--delay) both;
+}
+
+@keyframes infSprout {
+  0% { opacity: 0; transform: scaleY(0.05); }
+  30% { opacity: 1; transform: scaleY(1.1); }
+  45% { transform: scaleY(0.95); filter: brightness(1.6); }
+  100% { opacity: 0; transform: scaleY(0.6); }
+}
+
+/* Legionnaire: one sealed DARK-red pulse per die - no burst, no recoil, a muted glow, and the
+   light around the trooper is damped by a dark-red veil as it fires (feedback: muffled, "eerie
+   silence"). II: bigger and deeper pulse, a wider veil, and the shell cracks. */
+.beam[data-kind="tracer"][data-inf^="legion"] .beamCore {
+  width: 24px;
+  height: 9px;
+  top: -4.5px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 65% 50%, #dc2626 0%, #991b1b 30%, rgba(69, 10, 10, 0.95) 60%, transparent 78%);
+  box-shadow:
+    0 0 0 1.5px rgba(127, 29, 29, 0.9),
+    0 0 8px 3px rgba(90, 6, 10, 0.65);
+}
+
+.beam[data-kind="tracer"][data-inf="legion:2"] .beamCore {
+  width: 36px;
+  height: 14px;
+  top: -7px;
+  background: radial-gradient(ellipse at 65% 50%, #ef4444 0%, #b91c1c 24%, #7f1d1d 50%, rgba(40, 0, 4, 0.95) 66%, transparent 80%);
+  box-shadow:
+    0 0 0 2px rgba(153, 27, 27, 0.95),
+    0 0 12px 5px rgba(90, 6, 10, 0.8),
+    -28px 0 18px 4px rgba(40, 0, 4, 0.6);
+}
+
+/* The veil: a dark-red dimming disc around the shooter, with a smouldering red core. */
+.muzzle[data-inf^="legion"] {
+  width: 90px;
+  height: 90px;
+  margin: -45px 0 0 -45px;
+  mix-blend-mode: normal;
+  background: radial-gradient(circle, rgba(185, 28, 28, 0.9) 0%, rgba(90, 6, 10, 0.75) 14%, rgba(30, 0, 4, 0.55) 40%, transparent 68%);
+  box-shadow: none;
+  animation: infVeil 0.7s ease-out var(--delay) both;
+}
+
+.muzzle[data-inf="legion:2"] {
+  width: 140px;
+  height: 140px;
+  margin: -70px 0 0 -70px;
+  background:
+    repeating-conic-gradient(from 15deg, rgba(220, 38, 38, 0.85) 0 4deg, transparent 4deg 45deg),
+    radial-gradient(circle, rgba(220, 38, 38, 0.95) 0%, rgba(110, 8, 14, 0.8) 14%, rgba(30, 0, 4, 0.62) 42%, transparent 68%);
+  mask: radial-gradient(circle, #000 45%, transparent 70%);
+}
+
+@keyframes infVeil {
+  0% { opacity: 0; transform: scale(0.5); }
+  25% { opacity: 1; transform: scale(1); }
+  70% { opacity: 0.8; }
+  100% { opacity: 0; transform: scale(1.1); }
+}
+
+.impact[data-inf^="legion"] {
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  mix-blend-mode: normal;
+  background: radial-gradient(circle, #dc2626 0%, rgba(127, 29, 29, 0.9) 24%, rgba(40, 0, 4, 0.6) 50%, transparent 70%);
+  filter: drop-shadow(0 0 5px rgba(90, 6, 10, 0.8));
+}
+
+.impact[data-inf="legion:2"] {
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+}
+
+/* Spec Ops: an aimed single round. A thin visor-cyan laser sight locks on first (0.3 s), then a
+   fast white-cyan round follows it. */
+.beam[data-kind="tracer"][data-inf^="specops"] .beamCore {
+  width: 34px;
+  height: 2px;
+  top: -1px;
+  background: linear-gradient(90deg, transparent, rgba(34, 211, 238, 0.7) 40%, #ecfeff 85%, #fff);
+  box-shadow: 0 0 6px 1px rgba(103, 232, 249, 0.85);
+}
+
+.beam[data-kind="tracer"][data-inf^="specops"] .beamLaser {
+  display: block;
+  top: -0.5px;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(103, 232, 249, 0.15), rgba(103, 232, 249, 0.85));
+  box-shadow: 0 0 3px rgba(34, 211, 238, 0.8);
+  animation: infSight 0.42s linear calc(var(--delay) - 300ms) both;
+}
+
+@keyframes infSight {
+  0% { opacity: 0; transform: scaleX(0.6); }
+  25% { opacity: 1; transform: scaleX(1); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: scaleX(1); }
+}
+
+.muzzle[data-inf^="specops"] {
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  background: radial-gradient(circle, #fff 0%, rgba(103, 232, 249, 0.85) 40%, transparent 70%);
+  animation-duration: 0.16s;
+}
+
+/* Spec Ops II off-hull shot: a flanking operative's black visor glints cyan beside the squad,
+   then fires (0.75 s, from 0.25 s before the shot). */
+.muzzle[data-relay][data-inf="specops:2"] {
+  width: 26px;
+  height: 7px;
+  margin: -3.5px 0 0 -13px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, rgba(8, 47, 73, 0.95), #67e8f9 40%, #fff 55%, #67e8f9 70%, rgba(8, 47, 73, 0.95));
+  box-shadow: 0 0 10px 3px rgba(34, 211, 238, 0.7);
+  animation: infVisor 0.75s ease-in-out var(--delay) both;
+}
+
+@keyframes infVisor {
+  0% { opacity: 0; transform: scaleX(0.1); }
+  25% { opacity: 1; transform: scaleX(1); }
+  40% { filter: brightness(1.8); }
+  100% { opacity: 0; transform: scaleX(0.4); }
+}
+
+.impact[data-inf^="specops"] {
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  background:
+    linear-gradient(rgba(207, 250, 254, 0.95), rgba(207, 250, 254, 0.95)) center / 100% 2px no-repeat,
+    linear-gradient(rgba(207, 250, 254, 0.95), rgba(207, 250, 254, 0.95)) center / 2px 100% no-repeat,
+    radial-gradient(circle, #fff 0%, rgba(34, 211, 238, 0.7) 28%, transparent 62%);
+  filter: drop-shadow(0 0 4px rgba(34, 211, 238, 0.9));
+}
+
+/* =====================================================================================
+   U1 FACTION DESTROYERS (T-0142; rule U1 "Final how" + "Widened": motion only, the sprite stays
+   plain). Strike Wing Alpha (Argent), Exile (Crimson), Linkship (Ral Nel), I and II.
+   BattleFleet marks the ship `data-dd="<look>:<level>"` and adds one `.ddFx` span: ::before is
+   the ENTRANCE (once, as the ship settles at the end of its `fleetFly` wave), ::after the II AURA.
+   BattleVolley carries `data-dd` onto beam, muzzle and impact; II off-hull shots use
+   `destroyerOrigin` (muzzle `data-relay`). Size step: `--sdn-scale` from `FACTION_MOTION`.
+   Reduced motion: the last block of this file. Motifs, all from `entities/lore/cardLore.ts`:
+   - Strike Wing Alpha: argent_destroyer "Gull-winged and flown by zealots who never break
+     formation ... clears the fighter screen"; swa2 "dove in tight formation through the flak
+     bursts, their twin autocannons raking both the enemy fighter screen and the troop transports".
+   - Exile: crimson_destroyer "painted dull iron-red, the Exile I drops out of a crimson breach,
+     rakes the convoy's escorts, and vanishes"; exile2 "Matte-black hull plates and baffled
+     exhaust ports let the Exile II slip past orbital sensor buoys".
+   - Linkship: ralnel_destroyer "feeds live targeting telemetry across the entire consortium
+     squadron"; linkship2 "Mast-mounted telemetry dishes ... feeding unified firing solutions ...
+     straight to the consortium's heavy batteries".
+   ===================================================================================== */
+.ship[data-dd] .shipSprite :global(.unit-sprite) {
+  scale: var(--sdn-scale, 1);
+}
+
+.ship[data-side="left"][data-dd] {
+  --dd-dir: to left;
+}
+
+.ship[data-side="right"][data-dd] {
+  --dd-dir: to right;
+}
+
+/* -- Engines -- */
+
+/* Strike Wing Alpha: a steady gold drive that never wavers (no flicker); II brighter, glowing. */
+.ship[data-dd^="swa"]:not([data-damaged]) .engine {
+  opacity: 0.92;
+  animation: none;
+  background: linear-gradient(var(--dd-dir), #fffbeb, rgba(251, 191, 36, 0.9) 28%, rgba(180, 83, 9, 0.4) 68%, transparent);
+}
+
+.ship[data-dd="swa:2"]:not([data-damaged]) .engine {
+  filter: blur(1px) drop-shadow(0 0 4px rgba(251, 191, 36, 0.85));
+}
+
+/* Exile: baffled exhaust - short, dim iron-red, no glow; II dimmer still. */
+.ship[data-dd^="exile"]:not([data-damaged]) .engine {
+  opacity: 0.42;
+  filter: blur(1.8px);
+  background: linear-gradient(var(--dd-dir), rgba(127, 29, 29, 0.85), rgba(69, 10, 10, 0.5) 45%, transparent);
+}
+
+.ship[data-dd="exile:2"]:not([data-damaged]) .engine {
+  opacity: 0.26;
+}
+
+/* Linkship: the longest, thinnest drive, a fast signal-green data flicker; II faster. */
+.ship[data-dd^="link"]:not([data-damaged]) .engine {
+  opacity: 0.9;
+  height: calc(var(--eh) * 0.7);
+  background: linear-gradient(var(--dd-dir), #f0fdf4, rgba(74, 222, 128, 0.92) 20%, rgba(21, 128, 61, 0.4) 62%, transparent);
+  animation: ddLinkFlicker 0.14s steps(2) infinite;
+}
+
+.ship[data-dd="link:2"]:not([data-damaged]) .engine {
+  animation-duration: 0.09s;
+  filter: blur(1px) drop-shadow(0 0 4px rgba(74, 222, 128, 0.8));
+}
+
+@keyframes ddLinkFlicker {
+  from {
+    opacity: 0.65;
+    transform: scaleX(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1.04);
+  }
+}
+
+.ship[data-dd^="swa"] .wake {
+  background: linear-gradient(var(--dd-dir), rgb(254 243 199 / 0.9), rgb(245 158 11 / 0.55) 22%, transparent);
+}
+
+.ship[data-dd^="exile"] .wake {
+  background: linear-gradient(var(--dd-dir), rgb(127 29 29 / 0.5), transparent 40%);
+}
+
+.ship[data-dd^="link"] .wake {
+  background: repeating-linear-gradient(var(--dd-dir), rgb(187 247 208 / 0.8) 0 7px, transparent 7px 12px);
+}
+
+/* -- Shots -- */
+
+/* Strike Wing Alpha: twin autocannon tracers side by side (two gold streaks); II longer and hotter. */
+.beam[data-dd^="swa"] .beamCore,
+.beam[data-dd^="swa"]:not([data-hit]) .beamCore {
+  width: 34px;
+  height: 2px;
+  top: -4.5px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, transparent, #fcd34d 55%, #fff);
+  box-shadow:
+    0 7px 0 0 #fcd34d,
+    0 0 6px 1px rgba(245, 158, 11, 0.8),
+    0 7px 6px 1px rgba(245, 158, 11, 0.8);
+}
+
+.beam[data-dd="swa:2"] .beamCore,
+.beam[data-dd="swa:2"]:not([data-hit]) .beamCore {
+  width: 52px;
+  height: 3px;
+  top: -5.5px;
+  box-shadow:
+    0 8px 0 0 #fde68a,
+    0 0 10px 2px rgba(251, 191, 36, 0.95),
+    0 8px 10px 2px rgba(251, 191, 36, 0.95);
+}
+
+/* Anti-fighter barrage: the twin guns rake the fighter screen - short twin flak darts. */
+.beam[data-dd^="swa"][data-kind="flak"] .beamCore,
+.beam[data-dd^="swa"][data-kind="flak"]:not([data-hit]) .beamCore {
+  width: 14px;
+  top: -3.5px;
+  height: 2px;
+  box-shadow:
+    0 5px 0 0 #fde68a,
+    0 0 5px 1px rgba(251, 191, 36, 0.9);
+}
+
+.muzzle[data-dd^="swa"] {
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  background:
+    radial-gradient(circle at 50% 36%, #fff 0 8%, rgba(252, 211, 77, 0.8) 18%, transparent 30%),
+    radial-gradient(circle at 50% 64%, #fff 0 8%, rgba(252, 211, 77, 0.8) 18%, transparent 30%);
+  animation-duration: 0.3s;
+}
+
+/* Strike Wing Alpha II wingman: a gold chevron dives in beside the ship, fires and pulls out. */
+.muzzle[data-relay][data-dd="swa:2"] {
+  width: 34px;
+  height: 26px;
+  margin: -13px 0 0 -17px;
+  border-radius: 0;
+  background:
+    linear-gradient(32deg, transparent 44%, #fde68a 47%, #fff 50%, #fde68a 53%, transparent 56%) left / 50% 100% no-repeat,
+    linear-gradient(-32deg, transparent 44%, #fde68a 47%, #fff 50%, #fde68a 53%, transparent 56%) right / 50% 100% no-repeat;
+  box-shadow: none;
+  filter: drop-shadow(0 0 5px rgba(245, 158, 11, 0.95));
+  animation: ddWingDive 0.75s ease-out var(--delay) both;
+}
+
+@keyframes ddWingDive {
+  0% {
+    opacity: 0;
+    transform: translate(0, -46px) scale(0.6);
+  }
+  33% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  55% {
+    opacity: 1;
+    filter: drop-shadow(0 0 9px rgba(251, 191, 36, 1)) brightness(1.6);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, 40px) scale(0.7);
+  }
+}
+
+/* Raking hits: three small gold flashes in a short row instead of one fireball. */
+.impact[data-dd^="swa"] {
+  width: 70px;
+  height: 70px;
+  margin: -35px 0 0 -35px;
+  background:
+    radial-gradient(circle at 30% 40%, #fff 0 4%, rgba(252, 211, 77, 0.85) 9%, transparent 17%),
+    radial-gradient(circle at 50% 52%, #fff 0 5%, rgba(252, 211, 77, 0.85) 11%, transparent 20%),
+    radial-gradient(circle at 70% 62%, #fff 0 4%, rgba(252, 211, 77, 0.85) 9%, transparent 17%);
+  filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.95));
+}
+
+.impact[data-dd^="swa"]::after {
+  border-color: rgba(253, 230, 138, 0.7);
+  border-width: 1px;
+}
+
+/* AFB hit: a gold flak starburst on the fighter. */
+.impact[data-dd^="swa"][data-afb] {
+  background:
+    repeating-conic-gradient(from 0deg, rgba(254, 243, 199, 0.95) 0 6deg, transparent 6deg 30deg),
+    radial-gradient(circle, #fff 0 10%, rgba(251, 191, 36, 0.8) 20%, transparent 46%);
+  -webkit-mask: radial-gradient(circle, #000 30%, transparent 62%);
+  mask: radial-gradient(circle, #000 30%, transparent 62%);
+}
+
+/* Exile: a thin crimson slash that rakes across (no bolt, no glow ball); II longer with a dark wake. */
+.beam[data-dd^="exile"] .beamCore,
+.beam[data-dd^="exile"]:not([data-hit]) .beamCore {
+  width: 78px;
+  height: 2px;
+  top: -1px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, transparent, rgba(190, 18, 60, 0.7) 40%, #ff4d94 85%, #fff);
+  box-shadow: 0 0 6px 1px rgba(255, 61, 139, 0.75);
+}
+
+.beam[data-dd="exile:2"] .beamCore,
+.beam[data-dd="exile:2"]:not([data-hit]) .beamCore {
+  width: 120px;
+  height: 3px;
+  top: -1.5px;
+  box-shadow:
+    0 0 8px 2px rgba(255, 61, 139, 0.85),
+    -70px 0 14px 3px rgba(30, 0, 8, 0.6);
+}
+
+/* Muzzle: a crimson breach slit tears open at the hull, the slash leaves it, it seals. */
+.muzzle[data-dd^="exile"] {
+  width: 12px;
+  height: 46px;
+  margin: -23px 0 0 -6px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(20, 0, 6, 0.95) 0 28%, #ff4d94 46%, rgba(190, 18, 60, 0.6) 62%, transparent 76%);
+  box-shadow: 0 0 10px 2px rgba(255, 61, 139, 0.6);
+  animation: ddBreach 0.55s ease-in-out var(--delay) both;
+}
+
+/* Exile II: the breach opens far out, close to the target, and the slash leaves it there. */
+.muzzle[data-relay][data-dd="exile:2"] {
+  width: 20px;
+  height: 78px;
+  margin: -39px 0 0 -10px;
+  box-shadow:
+    0 0 14px 4px rgba(255, 61, 139, 0.7),
+    0 0 30px 8px rgba(120, 6, 40, 0.45);
+  animation: ddBreach 0.75s ease-in-out var(--delay) both;
+}
+
+@keyframes ddBreach {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.05) scaleY(0.4);
+  }
+  30% {
+    opacity: 1;
+    transform: scaleX(1) scaleY(1);
+  }
+  60% {
+    opacity: 1;
+    transform: scaleX(1.15) scaleY(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(0.05) scaleY(1.1);
+  }
+}
+
+/* A cut, not a blast: two crossed crimson slashes. */
+.impact[data-dd^="exile"] {
+  width: 58px;
+  height: 58px;
+  margin: -29px 0 0 -29px;
+  mix-blend-mode: normal;
+  background:
+    linear-gradient(45deg, transparent 47%, #ff4d94 48.5%, #fff 50%, #ff4d94 51.5%, transparent 53%),
+    linear-gradient(-45deg, transparent 47%, rgba(255, 77, 148, 0.85) 48.5%, rgba(255, 220, 235, 0.9) 50%, rgba(255, 77, 148, 0.85) 51.5%, transparent 53%);
+  filter: drop-shadow(0 0 5px rgba(255, 61, 139, 0.9));
+}
+
+.impact[data-dd^="exile"]::after {
+  display: none;
+}
+
+.impact[data-dd="exile:2"] {
+  width: 84px;
+  height: 84px;
+  margin: -42px 0 0 -42px;
+}
+
+/* Linkship: a train of signal-green data packets along the firing line; II a longer train. */
+.beam[data-dd^="link"] .beamCore,
+.beam[data-dd^="link"]:not([data-hit]) .beamCore {
+  width: 46px;
+  height: 4px;
+  top: -2px;
+  border-radius: 1px;
+  background: repeating-linear-gradient(90deg, transparent 0 4px, #86efac 4px 11px, #fff 11px 13px, transparent 13px 16px);
+  box-shadow: none;
+  filter: drop-shadow(0 0 3px rgba(74, 222, 128, 0.95));
+}
+
+.beam[data-dd="link:2"] .beamCore,
+.beam[data-dd="link:2"]:not([data-hit]) .beamCore {
+  width: 80px;
+  height: 5px;
+  top: -2.5px;
+  filter: drop-shadow(0 0 5px rgba(74, 222, 128, 1));
+}
+
+/* Muzzle: a square handshake ping. */
+.muzzle[data-dd^="link"] {
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border-radius: 2px;
+  background: rgba(74, 222, 128, 0.18);
+  box-shadow: inset 0 0 0 2px #86efac, 0 0 8px 1px rgba(74, 222, 128, 0.8);
+}
+
+/* Linkship II: the shot comes from the batteries behind the line - a telemetry dish ping there. */
+.muzzle[data-relay][data-dd="link:2"] {
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle, #fff 0 2px, rgba(134, 239, 172, 0.85) 2px 4px, transparent 4px 9px);
+  -webkit-mask: radial-gradient(circle, #000 52%, transparent 70%);
+  mask: radial-gradient(circle, #000 52%, transparent 70%);
+  box-shadow: none;
+  animation: ddDishPing 0.75s ease-out var(--delay) both;
+}
+
+@keyframes ddDishPing {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(0.8);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+/* Impact: target-lock brackets snap closed on the hit, a small green flash inside. */
+.impact[data-dd^="link"] {
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  border-radius: 0;
+  background:
+    linear-gradient(#86efac, #86efac) 0 0 / 12px 2px no-repeat,
+    linear-gradient(#86efac, #86efac) 0 0 / 2px 12px no-repeat,
+    linear-gradient(#86efac, #86efac) 100% 0 / 12px 2px no-repeat,
+    linear-gradient(#86efac, #86efac) 100% 0 / 2px 12px no-repeat,
+    linear-gradient(#86efac, #86efac) 0 100% / 12px 2px no-repeat,
+    linear-gradient(#86efac, #86efac) 0 100% / 2px 12px no-repeat,
+    linear-gradient(#86efac, #86efac) 100% 100% / 12px 2px no-repeat,
+    linear-gradient(#86efac, #86efac) 100% 100% / 2px 12px no-repeat,
+    radial-gradient(circle, #fff 0 8%, rgba(74, 222, 128, 0.7) 18%, transparent 36%);
+  filter: drop-shadow(0 0 4px rgba(74, 222, 128, 0.95));
+  animation-name: ddLock;
+}
+
+.impact[data-dd^="link"]::after {
+  display: none;
+}
+
+.impact[data-dd="link:2"] {
+  width: 62px;
+  height: 62px;
+  margin: -31px 0 0 -31px;
+}
+
+@keyframes ddLock {
+  0% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+/* -- Entrance (::before) and II aura (::after) -- */
+
+.ddFx {
+  --dd-at: calc(var(--rank, 0) * 0.32s + var(--ph, 0) * 0.16s + 2.2s);
+  position: absolute;
+  top: calc(50% + var(--ey, 0px));
+  left: calc(50% + var(--ex, 0px));
+  width: var(--ship-size, 50px);
+  height: var(--ship-size, 50px);
+  margin: calc(var(--ship-size, 50px) * -0.5) 0 0 calc(var(--ship-size, 50px) * -0.5);
+  pointer-events: none;
+}
+
+.ddFx::before,
+.ddFx::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+.ddFx::before {
+  opacity: 0;
+}
+
+/* Strike Wing Alpha: a gold formation chevron streaks in from behind and folds onto the ship
+   (it dives in with the wing). Drawn as ">"; flipped for the right-hand fleet. */
+.ddFx[data-dd-fx^="swa"]::before {
+  inset: -30% -60%;
+  scale: calc(var(--dir, -1) * -1) 1;
+  background:
+    linear-gradient(28deg, transparent 46%, #fde68a 48%, #fff 50%, #fde68a 52%, transparent 54%) 0 0 / 100% 50% no-repeat,
+    linear-gradient(-28deg, transparent 46%, #fde68a 48%, #fff 50%, #fde68a 52%, transparent 54%) 0 100% / 100% 50% no-repeat;
+  filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.95));
+}
+
+.ddFx[data-dd-fx="swa:2"]::before {
+  inset: -55% -95%;
+  filter: drop-shadow(0 0 10px rgba(251, 191, 36, 1)) brightness(1.3);
+}
+
+/* Exile: a crimson breach tears open where it settles; it drops out of it, the breach seals. */
+.ddFx[data-dd-fx^="exile"]::before {
+  inset: -40% 28%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(15, 0, 5, 0.95) 0 34%, #ff4d94 50%, rgba(190, 18, 60, 0.6) 64%, transparent 76%);
+  box-shadow: 0 0 18px 6px rgba(255, 61, 139, 0.55);
+}
+
+.ddFx[data-dd-fx="exile:2"]::before {
+  inset: -70% 18%;
+  box-shadow:
+    0 0 24px 8px rgba(255, 61, 139, 0.7),
+    0 0 50px 14px rgba(120, 6, 40, 0.5);
+}
+
+/* Linkship: telemetry rings ping out as it joins the squadron's link (II: a third ring, twice). */
+.ddFx[data-dd-fx^="link"]::before {
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(134, 239, 172, 0.95);
+  box-shadow:
+    0 0 0 9px rgba(5, 46, 22, 0.15),
+    0 0 0 11px rgba(74, 222, 128, 0.75);
+}
+
+.ddFx[data-dd-fx="link:2"]::before {
+  box-shadow:
+    0 0 0 9px rgba(5, 46, 22, 0.15),
+    0 0 0 11px rgba(74, 222, 128, 0.8),
+    0 0 0 22px rgba(5, 46, 22, 0.1),
+    0 0 0 24px rgba(74, 222, 128, 0.6);
+}
+
+.formation:not([data-entered]) .ddFx[data-dd-fx^="swa"]::before {
+  animation: ddChevronIn 0.8s ease-out calc(var(--dd-at) - 0.25s) both;
+}
+
+.formation:not([data-entered]) .ddFx[data-dd-fx^="exile"]::before {
+  animation: ddBreach 1s ease-in-out calc(var(--dd-at) - 0.55s) both;
+}
+
+.formation:not([data-entered]) .ddFx[data-dd-fx^="link"]::before {
+  animation: ddPingOut 0.9s ease-out var(--dd-at) both;
+}
+
+.formation:not([data-entered]) .ddFx[data-dd-fx="link:2"]::before {
+  animation: ddPingOut 0.9s ease-out var(--dd-at) 2 both;
+}
+
+@keyframes ddChevronIn {
+  0% {
+    opacity: 0;
+    translate: calc(var(--dir, -1) * var(--ship-size, 50px) * 1.1) 0;
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 0;
+  }
+}
+
+@keyframes ddPingOut {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+
+/* II auras. Strike Wing Alpha II: a faint gold formation chevron under the hull, breathing. */
+.ddFx[data-dd-fx="swa:2"]::after {
+  inset: -10% -25%;
+  scale: calc(var(--dir, -1) * -1) 1;
+  background:
+    linear-gradient(28deg, transparent 45%, rgba(253, 224, 71, 0.55) 49%, rgba(253, 224, 71, 0.55) 51%, transparent 55%) 0 0 / 100% 50% no-repeat,
+    linear-gradient(-28deg, transparent 45%, rgba(253, 224, 71, 0.55) 49%, rgba(253, 224, 71, 0.55) 51%, transparent 55%) 0 100% / 100% 50% no-repeat;
+  filter: drop-shadow(0 0 4px rgba(245, 158, 11, 0.6));
+  animation: sdnAuraBreath 4s ease-in-out infinite;
+  animation-delay: calc(var(--ph, 0) * -4s);
+}
+
+/* Exile II: it slips out of sight - the hull fades to a shadow now and then, a crimson rim flickers. */
+.ship[data-dd="exile:2"]:not([data-dying]) .shipSprite :global(.unit-sprite) {
+  animation: ddCloak 6s ease-in-out infinite;
+  animation-delay: calc(var(--ph, 0) * -6s);
+}
+
+@keyframes ddCloak {
+  0%,
+  55%,
+  100% {
+    opacity: 1;
+    filter: none;
+  }
+  68%,
+  82% {
+    opacity: 0.32;
+    filter: drop-shadow(0 0 2px rgba(255, 61, 139, 0.9));
+  }
+}
+
+/* Linkship II: a telemetry dish sweep turning around the hull. */
+.ddFx[data-dd-fx="link:2"]::after {
+  inset: -35%;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(134, 239, 172, 0.55), rgba(74, 222, 128, 0.15) 50deg, transparent 70deg);
+  -webkit-mask: radial-gradient(circle, transparent 38%, #000 40%, #000 68%, transparent 70%);
+  mask: radial-gradient(circle, transparent 38%, #000 40%, #000 68%, transparent 70%);
+  box-shadow: inset 0 0 0 1px rgba(134, 239, 172, 0.25);
+  animation: ddSweep 2.6s linear infinite;
+  animation-delay: calc(var(--ph, 0) * -2.6s);
+}
+
+@keyframes ddSweep {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .infFx::before,
+  .infFx::after {
+    animation: none;
+  }
+
+  /* The entrance is invisible without its animation. */
+  .infFx::before {
+    display: none;
+  }
+
+  /* U1 destroyers (T-0142): same rule; the Exile II cloak stops on the visible hull. */
+  .ddFx::before,
+  .ddFx::after,
+  .ship[data-dd] .shipSprite :global(.unit-sprite) {
+    animation: none;
+  }
+
+  .ddFx::before {
+    display: none;
+  }
+}

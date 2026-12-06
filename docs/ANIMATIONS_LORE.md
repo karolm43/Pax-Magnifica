@@ -4,7 +4,7 @@ Facts for T-0043, step 4: what each of the 87 `/dev/fx` animations draws, what t
 says, and whether the picture belongs to that faction. Written for the orchestrator, who decides the
 verdicts; nothing here changes code, recipes or timings.
 
-**Counts.** 63 yes, 21 weak, 4 no (three of the weak ones were removed in T-0054). Every one of the 88 ids appears in exactly one table row (checked by
+**Counts.** 66 yes, 21 weak, 4 no (three of the weak ones were removed in T-0054). Every one of the 91 ids appears in exactly one table row (checked by
 a script over the tables, see the last section). Details of method and sources at the bottom.
 
 ## The `no` entries, worst first
@@ -56,6 +56,7 @@ mushroom bodies, green; no metal, no fire, no faces.
 |---|---|---|---|---|---|
 | `hero:arborechero` | Letani Miasmiala — produce any number of units in any systems with your ground forces (`assets/data/leaders/pok.json:890`). | Eight curved arms from the centre, each ending in a leaf ellipse; fourteen drifting dots; the system hex glows. No units are shown. | yes | Spores and vines are the Arborec's body, not decoration: the Flaah spore cloud and the Letani (`factions/base.json:3`). | Keep; let the arms read as Letani tendrils and sprout infantry chevrons where the production lands. |
 | `signature:abilities:mitosis` | Mitosis — status phase, place 1 infantry on any planet you control (`assets/data/abilities/base.json:3`). | Eight spore dots rising, a bold vine curl, one infantry chevron popping at its tip. | yes | Growth from spores is how the Arborec reproduce (`factions/base.json:3`); the single chevron is the one infantry the card places. | Keep; make the chevron grow out of a splitting pod so it reads as division. |
+| `units:arborec_infantry` | Letani Warrior I/II: the Arborec faction infantry upgrade (`arborec_infantry`, `arborec_infantry2`). | plain sprite. Shot: a burst of green thorns tipped amber. Entrance: roots spread through the soil under it on touchdown. II: every second thorn comes from a sprout that bursts from the ground behind it, pollen drifts up off it, faint green halo on the map. | yes | arborec_infantry 'takes root wherever its sap spills'; lw2 'fine pollen ... taking root in the shell craters behind the advance' (`entities/lore/cardLore.ts`). | Done in T-0141: motion only, no hull parts (U1). |
 
 ## The Argent Flight
 
@@ -225,6 +226,7 @@ sigils and helices, chains, crowns, thralls.
 |---|---|---|---|---|---|
 | `hero:mahacthero` | Airo Shir Aur — move a whole fleet into an adjacent system and forbid retreat (`leaders/pok.json:1110`). | Two rune rings and a double helix over the origin, a golden chain with motes, six chain links and a crown over the target. | yes | Gene-sorcery and compelled obedience are the faction's definition (`factions/pok.json:111`); the chain is obedience, the crown is their kingship. | Keep; make the helix crimson and gold like their emblem. |
 | `signature:abilities:edict` | Edict — take a rival's command token into your fleet pool (`abilities/pok.json:67`). | Two helices, a dashed ring, a command hex dragged across. | yes | Gene-sorcery plus the real command token the card takes. | Keep. |
+| `units:mahact_infantry` | Crimson Legionnaire I/II: the Mahact faction infantry upgrade (`mahact_infantry`, `mahact_infantry2`). | plain sprite. Shot: one sealed dark-red pulse with a muted glow, no burst, no recoil, and a muffled, dull report. As it fires and as it lands, a dark-red veil damps the light around it. II: a bigger, deeper pulse, a wider veil with crimson cracks, and a dark-red rune ring turning under it; a faint crimson halo on the map. | yes | mahact_infantry 'burn crimson inside bronze-sealed armor ... in eerie silence until their containment shells crack'; cl2 'marches through artillery fire without breaking stride ... runic armor' (`entities/lore/cardLore.ts`). | Done in T-0141: motion only, no hull parts (U1). |
 
 ## The Mentak Coalition
 
@@ -330,6 +332,7 @@ Humans of Jord with orbital yards and a large fleet; the first to fire in the Tw
 |---|---|---|---|---|---|
 | `hero:solhero` | Jace X — remove every one of your command tokens from the board (`leaders/pok.json:1267`). | A wide beam of light with a bright core; a hex command token rising in it. | yes | The card removes command tokens and the token is the real component; the beam is the Helio Array named in the card's flavour (`cardLore.ts:58`). | Keep; put the Sol symbol on the lifting token. |
 | `signature:abilities:orbital_drop` | Orbital Drop — 2 infantry on a planet you control (`abilities/base.json:208`). | Two capsules with burn trails, two dust rings, two infantry chevrons standing up. | yes | The card is exactly two infantry from orbit. | Keep. |
+| `units:sol_infantry` | Spec Ops I/II: the Sol faction infantry upgrade (`sol_infantry`, `sol_infantry2`). | plain sprite. Shot: one aimed round after a thin cyan laser sight locks on. Entrance: a blue retro-burn under its feet just before touchdown. II: every second round comes from a flanking operative whose visor glints cyan beside the squad, a cyan reticle closes on it, faint cyan halo on the map. | yes | sol_infantry 'First through the cloud deck'; so2 'Black-visored Federation drop-troopers ... cutting through the perimeter wire' (`entities/lore/cardLore.ts`). | Done in T-0141: motion only, no hull parts (U1). |
 
 ## The Titans of Ul
 
@@ -491,6 +494,6 @@ thing (a real token, machine, place, body or ritual) and reads in one second. Th
 
 ## Coverage check
 
-A script counted the first cell of every table row: 88 distinct ids, each appearing exactly once,
-equal to the catalogue plus the faction unit look (`31` signatures + `34` heroes + `22` tokens, moments and the relic + 1 unit). The run
+A script counted the first cell of every table row: 91 distinct ids, each appearing exactly once,
+equal to the catalogue plus the faction unit looks (`31` signatures + `34` heroes + `22` tokens, moments and the relic + 4 units). The run
 is reproducible with a three-line parser over the `| \`kind:key\` |` cells.
