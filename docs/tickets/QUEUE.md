@@ -1,43 +1,10 @@
 # Night queue — PAX card batches (2026-12-05 → 06)
 
-## Night 2026-12-07 (automated builder slots, DeepSeek)
+## Night 2026-12-07 (automated)
 
-Order (one ticket per slot, slots 00:50, 02:20, 03:50 Europe/Warsaw). Each slot: if any earlier ticket below is
-not `review` or `done`, or its own ticket is already `in-progress`, stop immediately.
-
-| # | Ticket | Owns (files) |
-|---|---|---|
-| 1 | T-0156 Proxima roll facts | `src/core/hooks/factions/bastion.py`, `galvanize.py`, battle view record, `frontend/src/domains/battle/ProximaVolley.tsx`, their tests |
-| 2 | T-0126 PAX Absol heavy agendas | the agenda modules and test files named in the ticket |
-| 3 | T-0119 PAX promissory notes | the promissory-note modules and test files named in the ticket |
-
-Builders follow the rules above (batch files only, stage own hunks, never push). Morning: review in a fresh
-session (`git status`, each `## Result`, then `reviewer`).
-
-Status at the end of the night (DeepSeek limit hit ~02:00): see the tables. `done` = committed and closed after a
-review round. Every batch goes through: builder → reviewer (DeepSeek) → fix round → close.
-
-Per batch (user decisions 2026-12-05): rulings report is in the ticket `## Context`; one `PaxCardCase` per card;
-during the batch only the batch test file + touched module tests; once at the end: full non-engine suite, `ruff`,
-`mypy`, `uv run python -m src.audit.pax_coverage --write`. Gap policy: text silent ⇒ closest official rule /
-ruling, recorded in the ticket's `## Decisions for review` for the user's morning review. A card with no
-reasonable analogue stays `text-only` (explained in `## Result`); the batch goes on. Green ⇒ the builder commits
-**only the batch's files** locally (not `docs/PAX_COVERAGE.md`; the orchestrator regenerates it), **never push**.
-**Stage only your own hunks of a shared file** — `git diff <file>` → drop foreign hunks → `git apply --cached`,
-check `git diff --cached <file>`. Every commit must pass its own guards on a clean checkout
-(`tests/test_pax_literal_guard.py`, `tests/factions/test_flow_coverage.py`).
-**A card with any un-automated clause is declared `partial`** (`rules_hooks.declare_partial(..., variant=)`), never
-`coded`; the user plays PAX only when every card fully works.
-
-Lessons from the reviews (apply in every batch): (1) each card's PAX rule goes into a `docs/rules/R<NN>.md` entry;
-(2) a `PaxCardCase` drives the real effect path (dice rolled, units moved, VP scored), not hook return values;
-(3) an offer is shown only when it has a legal answer (affordability, targets, the real ctx of the real firing site);
-(4) no copied helpers — payment, unit sets, structure checks, source ids come from their central module; (5) check
-`docs/rules_tirules/R_elimination.md`, `R_neutral_units.md`, `R_coexistence.md` for "another player", "home system"
-and "controlled planet"; (6) register every PAX hook with the entry's real source (`variants.required_entry_source`
-— `absol` vs `black_spectrum`) and test that each clause fires; (7) PaxCardCases for player-usable cards pass
-`mechanisms` (playability, bot-legal-moves); (8) no Activity fact streams for bulk status-phase readying; (9) card
-numbers via `card_amounts` where parseable.
+At 00:50 an automation starts a fresh `orchestrator` session (`opencode run --agent orchestrator`) with
+`docs/handoff/NIGHT_PAX.md`: it orchestrates DeepSeek workers on PAX (T-0116 review, T-0130 review, T-0126,
+T-0119), no Claude workers. Morning: review in a fresh session (`git status`, each `## Result`, `reviewer`).
 
 ## Done (13 batches + T-0127)
 
