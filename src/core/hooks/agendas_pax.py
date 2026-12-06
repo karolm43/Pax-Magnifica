@@ -810,10 +810,23 @@ def public_execution(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> Non
 # Incentive Program - reveal a stage I/II objective; the top voter scores or draws
 # =========================================================================================
 
+INCENTIVE_CHOICE = "agendas:incentive:choice"
+
+
+def _can_score_objective(
+    state: GameState, registry: StaticDataRegistry, grid: Any, player: str, card: str
+) -> bool:
+    """Whether ``player`` could score ``card`` right now (full scoring validation, no mutation)."""
+    try:
+        objectives.score_public(state.clone(), registry, grid, player, card, ignore_phase=True)
+    except ValueError:
+        return False
+    return True
+
 
 @on_outcome("incentive", once=True, variant=PAX, label="Incentive Program")
 def incentive_program(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> None:
-    """Reveal a stage I (For) / stage II (Against) objective; the top voter scores or draws."""
+    """Reveal a stage I/II objective; the top voter chooses to score or draw."""
     outcome = str(ctx.get("outcome") or "")
     card = objectives.reveal_from_stage(state, 1 if outcome == "for" else 2)
     if card is None:
@@ -823,14 +836,57 @@ def incentive_program(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> No
         return
     registry = _registry()
     grid = state_grid.grid_from_state(state, registry)
-    try:
-        scored = objectives.score_public(
-            state, registry, grid, top, card, ignore_phase=True
+    draw_count = 2 if outcome == "for" else 3
+    if not _can_score_objective(state, registry, grid, top, card):
+        card_draw.draw_action_cards(state, top, draw_count)
+        return
+    _fire(
+        state,
+        INCENTIVE_CHOICE,
+        top,
+        {"player": top, "card": card, "outcome": outcome, "draw_count": draw_count},
+    )
+
+
+def _incentive_choice_inputs(
+    state: GameState, registry: StaticDataRegistry, pid: str, ctx: Mapping[str, Any]
+) -> list[Input]:
+    outcome = str(ctx.get("outcome") or "")
+    draw_count = int(ctx.get("draw_count") or (2 if outcome == "for" else 3))
+    return [
+        _choice(
+            "take",
+            "Score the revealed objective, or draw action cards?",
+            [
+                _option("score", "Score the revealed objective"),
+                _option("draw", f"Draw {draw_count} action cards instead"),
+            ],
         )
-    except ValueError:
-        card_draw.draw_action_cards(state, top, 2 if outcome == "for" else 3)
+    ]
+
+
+@on_event(
+    GameEvent.FACTION_ABILITY_USED,
+    Moment.AFTER,
+    _PAX_RULE,
+    where={"ability": INCENTIVE_CHOICE},
+    condition=lambda _s, p, c: p == c.get("player"),
+    decide=True,
+    inputs=_incentive_choice_inputs,
+    label="Incentive Program: score or draw",
+)
+def incentive_choice(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
+    params = _params(ctx)
+    card = str(ctx.get("card") or "")
+    outcome = str(ctx.get("outcome") or "")
+    draw_count = int(ctx.get("draw_count") or (2 if outcome == "for" else 3))
+    if params.get("take") == "score":
+        registry = _registry()
+        grid = state_grid.grid_from_state(state, registry)
+        scored = objectives.score_public(state, registry, grid, pid, card, ignore_phase=True)
+        state.adopt(scored)
     else:
-        state.adopt(scored)  # the established pattern for a pure ``state -> state`` call
+        card_draw.draw_action_cards(state, pid, draw_count)
 
 
 # --- internal event helper ---------------------------------------------------------------------

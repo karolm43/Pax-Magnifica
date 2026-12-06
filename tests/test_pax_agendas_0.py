@@ -1004,14 +1004,54 @@ def test_incentive_program_scores(
         assert "amass_wealth" in run.after.objectives.scored
         assert run.after.players["p1"].private.action_cards == []
 
+    def answers(state: GameState, reg: StaticDataRegistry) -> GameState:
+        if state.pending_offers:
+            state = _answer(state, reg, {"take": "score"})
+        return state
+
     run_pax_case(
         _case(
             "agendas:incentive",
             setup=_setup_incentive_score,
-            act=_resolve(_for_votes),
+            act=_resolve(_for_votes, answers),
             expect_official=expect_official,
             expect_pax=expect_pax,
             outcome=points,
+        ),
+        official=registry,
+        pax=pax_registry,
+    )
+
+
+def test_incentive_program_top_voter_draws_instead(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """Absol: a top voter who can score may instead draw the action cards."""
+
+    def cards(run: PaxRun) -> int:
+        return len(run.after.players["p1"].private.action_cards)
+
+    def expect_official(run: PaxRun) -> None:
+        assert run.after.players["p1"].private.action_cards == []  # official only reveals
+
+    def expect_pax(run: PaxRun) -> None:
+        assert run.after.players["p1"].victory_points == 0
+        assert "amass_wealth" not in run.after.objectives.scored
+        assert len(run.after.players["p1"].private.action_cards) == 2
+
+    def answers(state: GameState, reg: StaticDataRegistry) -> GameState:
+        if state.pending_offers:
+            state = _answer(state, reg, {"take": "draw"})
+        return state
+
+    run_pax_case(
+        _case(
+            "agendas:incentive",
+            setup=_setup_incentive_score,
+            act=_resolve(_for_votes, answers),
+            expect_official=expect_official,
+            expect_pax=expect_pax,
+            outcome=cards,
         ),
         official=registry,
         pax=pax_registry,
