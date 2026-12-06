@@ -406,19 +406,21 @@ def test_instinct_training_window_use_and_hold_response_are_gated(
         official,
         key,
     )
-    # ``owned`` lists a technology only with a window use in play, so PAX has no row at all.
+    # ``owned`` lists a technology only with a window use in play; T-0114 codes the PAX card as
+    # its own window use (no strategy token), so PAX has that row too.
     rules_hooks.bind_registry(pax)
     pax_rows = {
         row["component_id"]: row
         for row in faction_components.playability(state, pax, "p1")
     }
-    assert "it" not in pax_rows
+    assert pax_rows["it"]["mode"] == "window"
     assert faction_components._flag(  # noqa: SLF001
         faction_components._HOLD_RESPONSES,  # noqa: SLF001
         faction_components._VARIANT_HOLD_RESPONSES,  # noqa: SLF001
         pax,
         key,
-    ) is False
+    )
+    assert "Replaced by the content set" not in str(pax_rows["it"]["reason"])
 
 
 def test_sardakk_hero_window_use_is_gated(
