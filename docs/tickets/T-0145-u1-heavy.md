@@ -206,3 +206,19 @@ edits, so the stills show the combined tree.
 ## Out of scope
 
 - `src/` (backend), sprite sheets, hull-attached parts, other U1 units, flagships and mechs.
+
+## Review (Savant, 2026-12-06)
+
+Scope: commit 4f5524ae, T-0145 parts only. Ran: `npx vitest --run` on heavyFx (15), cruiserTitanFx, destroyerFx, FlightEngines and map layers (156), shared/ui/Unit (8) - all pass; `npx tsc --noEmit -p tsconfig.app.json` and `npx eslint` on the changed files - clean.
+
+| severity | file:line | issue | fix |
+|---|---|---|---|
+| Medium | `frontend/src/domains/battle/BattleOverlay.module.css:6922-6929` vs `:6424-6438` and `:6388-6389` | The last reduced-motion block's `animation: none` loses on specificity for two new animations: the II collision vector (`.exoFx[data-exo-fx="2"]::after`, 0,2,0 vs `.exoFx::after`, 0,1,0) and the II engine lock (`.formation:not([data-entered]) .ship[data-exo="2"]:not([data-damaged]) .engine`, 0,6,0 vs 0,4,0) keep playing under reduced motion. `heavyFx.test.tsx:362-373` only regexes the source text, so it passes. | Repeat the exact selectors in the reduced block (or wrap the look selectors in `:where()`); assert the effective cascade, not only the text. |
+| Low | `frontend/src/domains/battle/BattleOverlay.module.css:2332-2338` | `.coronaRing[data-outer]` is dead: `BattleFleet.tsx` no longer renders a second `coronaRing` (replaced by `.pwsContain`). | Delete the rule. |
+| Low | `docs/rules/R64.md:214-232`, `docs/ANIMATIONS_LORE.md` | No Exotrireme / Prototype War Sun rows, though sibling U1 tickets' rows were pasted into the same commit; the ticket's `## Result` holds only a draft. | Paste the draft rows (or state explicitly that the orchestrator does it). |
+
+Verified clean: `sardakk_dreadnought/2`, `muaat_warsun/2` and `tf-pws` exist in `assets/data/units/*.json` and resolve through `unitsOwned` with the shared resolver; no remaining `protoWarSun.ts` importer; plain dreadnought/war sun and the Super Dreadnought, destroyer and cruiser looks are untouched (their tests are green); no new timers or per-frame state (`RAM_UNTIL` is a WeakMap); no faction `if`s outside `factionUnit.ts`; the dev page's literal stats follow its existing display rows (not game logic).
+
+Not checked: the 22 stills visually (only their presence), the full vitest suite, `npm run build`, e2e and a live game.
+
+Verdict: solid rework - fix the reduced-motion leak and the dead CSS rule before closing.
