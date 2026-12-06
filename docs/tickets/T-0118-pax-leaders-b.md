@@ -1,7 +1,7 @@
 ---
 id: T-0118
 title: Code 11 PAX leaders (Creuss, Mentak, Muaat, Winnu, Sardakk N'orr, Argent)
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-05

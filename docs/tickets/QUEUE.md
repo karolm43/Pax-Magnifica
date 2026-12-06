@@ -22,7 +22,10 @@ entry, not only into the ticket; (2) a `PaxCardCase` drives the real effect path
 scored), not hook return values; (3) an offer is shown only when it has a legal answer (affordability, targets);
 (4) no copied helpers — payment, unit sets, source ids come from their central module; (5) check
 `docs/rules_tirules/R_elimination.md`, `R_neutral_units.md`, `R_coexistence.md` for "another player", "home
-system" and "controlled planet" readings.
+system" and "controlled planet" readings; (6) register every PAX hook with the entry's real source (`absol` or
+`black_spectrum`, read from the replaced-by value — never assumed), and test that each clause actually fires;
+(7) PaxCardCases for player-usable cards pass `mechanisms` so playability and bot-legal-moves are exercised;
+(8) no Activity fact streams for bulk status-phase readying.
 
 ## Lane O — objectives, cards, leaders, notes
 
