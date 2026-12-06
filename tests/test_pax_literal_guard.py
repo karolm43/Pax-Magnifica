@@ -1009,7 +1009,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     },
     "src/core/hooks/factions/arborec.py": {
         "<module>": {
-            "arborec_mech": ("registration", 2),
+            "arborec_mech": ("registration", 4),
             "arboreccommander": ("registration", 1),
             "bio": ("registration", 1),
             "tactical": ("display", 1),
@@ -1102,7 +1102,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "assail": ("registration", 1),
             "enervate": ("registration", 1),
             "extract": ("registration", 1),
-            "firmament_mech": ("registration", 1),
+            "firmament_mech": ("registration", 3),
             "firmamentbt": ("registration", 1),
             "malevolency": ("registration", 1),
             "obsidian": ("registration", 1),
@@ -1403,7 +1403,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     },
     "src/core/hooks/factions/mentak.py": {
         "<module>": {
-            "mentak_mech": ("registration", 1),
+            "mentak_mech": ("registration", 3),
             "mentakagent": ("registration", 3),
             "mentakcommander": ("registration", 1),
             "mentakhero": ("registration", 4),
@@ -1426,6 +1426,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         },
         "pillage_reason": {
             "pop": ("gated", 2),
+        },
+        "moll_terminus_tg": {
+            "mentak_mech": ("registration", 4),
         },
         "promise_of_protection": {
             "pop": ("registration", 1),
@@ -1489,7 +1492,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "<module>": {
             "fires": ("registration", 1),
             "mr": ("registration", 1),
-            "muaat_mech": ("registration", 1),
+            "muaat_mech": ("registration", 3),
             "muaat_warsun2": ("registration", 1),
             "muaatcommander": ("registration", 3),
             "pws2": ("registration", 3),
@@ -1605,7 +1608,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     },
     "src/core/hooks/factions/sardakk.py": {
         "<module>": {
-            "sardakk_mech": ("registration", 1),
+            "sardakk_mech": ("registration", 5),
             "sardakkagent": ("registration", 3),
             "sardakkhero": ("registration", 6),
             "tekklar": ("registration", 3),
@@ -1714,7 +1717,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "<module>": {
             "htp": ("registration", 2),
             "lgf": ("registration", 1),
-            "winnu_mech": ("registration", 1),
+            "winnu_mech": ("registration", 3),
             "winnucommander": ("registration", 1),
             "winnuhero": ("registration", 2),
         },
@@ -1766,7 +1769,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "favor": ("registration", 1),
             "it": ("registration", 2),
             "xxchaagent": ("registration", 2),
-            "xxchabt": ("registration", 1),
+            "xxchabt": ("registration", 2),
             "xxchacommander": ("registration", 1),
         },
         "_agent_blocker": {
