@@ -1,20 +1,22 @@
 /*
- * Galvanize (T-0147): the white iron standard behind a galvanized unit in the battle window. Source:
- * the ability flavour (cardLore.ts "galvanize": "the Bastion commander raised the white iron
- * standard"); iron and gold of the emblem (assets/factions/bastion.png). The pole stands at the rear
- * of the unit (`--dir` of the ship: -1 left fleet, 1 right fleet), the swallowtail pennant flies
- * behind it and sways slowly (calm, T-0063). Sized by the ship slot (`--slot`), so it fits fighters,
- * infantry and dreadnoughts alike. The flare when the unit rolls is a Web Animation (galvanizeFx.ts).
+ * Galvanize (T-0147, T-0155): the white iron standard behind a galvanized unit in the battle window,
+ * on ground forces and on ships alike. Source: the ability flavour (cardLore.ts "galvanize": "the
+ * Bastion commander raised the white iron standard"); iron and gold of the emblem
+ * (assets/factions/bastion.png). The pole stands at the rear of the unit (`--dir` of the ship: -1 left
+ * fleet, 1 right fleet), the swallowtail pennant flies behind it and sways slowly (calm, T-0063).
+ * Sized by the ship slot (`--gs` = the slot clamped, so fighters/infantry still read and dreadnoughts do
+ * not get a mast), rising above the sprite so it reads at a glance; anchored above the HP pips, which
+ * stay in the grid flow below. The flare when the unit rolls is a Web Animation (galvanizeFx.ts).
  */
 
 .standard {
+  --gs: clamp(52px, var(--slot, 60px), 130px);
   position: absolute;
-  left: calc(50% + var(--dir, 1) * var(--slot, 60px) * 0.34);
-  bottom: 34%;
+  left: calc(50% + var(--dir, 1) * var(--slot, 60px) * 0.4);
+  bottom: 30%;
   width: 0;
-  height: calc(var(--slot, 60px) * 0.5);
-  min-height: 22px;
-  z-index: 0;
+  height: calc(var(--gs) * 0.95);
+  z-index: 2;
   pointer-events: none;
   transform-origin: 50% 100%;
 }
@@ -23,15 +25,15 @@
 .standard::before {
   content: "";
   position: absolute;
-  left: -1px;
+  left: calc(var(--gs) * -0.02);
   bottom: 0;
-  width: 2px;
+  width: calc(var(--gs) * 0.04);
   height: 100%;
-  border-radius: 1px;
-  background: linear-gradient(rgb(236 232 224), rgb(150 144 136));
+  border-radius: 2px;
+  background: linear-gradient(rgb(255 214 120) 0 6%, rgb(240 236 228) 6%, rgb(160 154 146));
   box-shadow:
-    0 0 0 1px rgb(8 10 18 / 0.55),
-    0 -2px 5px rgb(255 196 84 / 0.75);
+    0 0 0 1px rgb(8 10 18 / 0.7),
+    0 -3px 8px rgb(255 196 84 / 0.85);
 }
 
 /* The pennant: white iron cloth with the emblem's gold edge, a swallowtail flying to the rear. */
@@ -39,14 +41,18 @@
   content: "";
   position: absolute;
   left: 0;
-  top: 1px;
-  width: calc(var(--slot, 60px) * 0.24);
-  min-width: 11px;
-  height: calc(var(--slot, 60px) * 0.15);
-  min-height: 7px;
-  background: linear-gradient(180deg, rgb(244 240 232), rgb(196 190 180) 70%, rgb(255 196 84) 70%);
-  clip-path: polygon(0 0, 100% 0, 72% 50%, 100% 100%, 0 100%);
-  filter: drop-shadow(0 0 1px rgb(8 10 18)) drop-shadow(0 0 3px rgb(255 196 84 / 0.55));
+  top: calc(var(--gs) * 0.04);
+  width: calc(var(--gs) * 0.5);
+  height: calc(var(--gs) * 0.32);
+  background: linear-gradient(
+    180deg,
+    rgb(255 196 84) 0 9%,
+    rgb(250 247 240) 9%,
+    rgb(214 208 198) 82%,
+    rgb(255 196 84) 82%
+  );
+  clip-path: polygon(0 0, 100% 0, 70% 50%, 100% 100%, 0 100%);
+  filter: drop-shadow(0 0 1px rgb(8 10 18)) drop-shadow(0 0 5px rgb(255 196 84 / 0.6));
   transform-origin: 0 50%;
   transform: scaleX(var(--dir, 1));
   animation: galvSway 5.6s ease-in-out infinite;

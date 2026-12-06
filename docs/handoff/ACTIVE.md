@@ -7,7 +7,10 @@
   `frontend/test-results/T-0145/`). Its two questions are in `## Result`: per-unit bombardment look needs
   backend data (ticket or leave generic?); mod copies (absol/miltymod/pi) get looks but no size/halo rows.
   On acceptance: status done, paste its R64 64.6 + `ANIMATIONS_LORE.md` rows (scribe on Savant).
-- Left: ~33 animations. Tickets in order: T-0155 (Galvanize standard bigger + on ships, small), T-0146 (U1
+- T-0155 (Galvanize standard bigger, on ground and ships) is built and committed at `status: review`: show the
+  user `frontend/test-results/T-0155/`, then paste the Galvanize row update from its `## Result`.
+  A Savant review of T-0145 was launched at the end; if its findings are not in the T-0145 ticket, re-run it.
+- Left: ~33 animations. Tickets in order: T-0146 (U1
   Advanced Carrier + Hybrid Crystal Fighter), T-0148..T-0152 (22 signature items), T-0134..T-0136 (11 redraws).
   T-0156 (builder, Proxima roll facts) can run on DeepSeek any time.
 - Done this session: T-0132, T-0133, T-0142, T-0143, T-0144, T-0147, T-0153, T-0154.

@@ -12,10 +12,11 @@ import type { Volley } from "./useBattleFx";
 /** How long one flare of the standard lasts (ms). */
 export const FLARE_MS = 700;
 
-/** The standard of a galvanized unit flares (Web Animations, no React state). */
+/** The standard of a galvanized unit flares (Web Animations, no React state); still under reduced motion. */
 export function flareStandard(unit: Element, delayMs: number): void {
   const standard = unit.querySelector("[data-galv-standard]");
   if (!standard || typeof standard.animate !== "function") return;
+  if (globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
   standard.animate(
     [
       { filter: "brightness(1)", scale: "1" },

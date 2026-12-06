@@ -5,7 +5,8 @@
  *
  * `?show=` picks the effect:
  * - `galvanize` - a ground combat round: the Bastion's galvanized units carry the white iron standard
- *   and it flares as they roll (`GalvanizeRally` over the real `VolleyLayer`);
+ *   and it flares as they roll (`GalvanizeRally` over the real `VolleyLayer`); `galvanize-space` -
+ *   the same on galvanized ships in a space combat round (T-0155);
  * - `proxima` (`&roll=own` for the identical roll at the Bastion's own forces) - Proxima Targeting VI
  *   (`ProximaVolley`), one galvanized unit's ward taking a cancelled hit on the own roll;
  * - `alraith` - The Fracture opened by Al'raith Ix Ianovar (`FractureScene` with `via`).
@@ -57,9 +58,12 @@ const unitRow = (baseType: string, asyncId: string, count: number, galvanized: n
     afbDice: 0,
   }) as BattleUnit;
 
-/** Ground forces of one side: `galvanized` of the infantry and the mech carry a token. */
-function forces(faction: string, galvanized: boolean): { side: BattleSide; views: ShipView[] } {
-  const units = [unitRow("infantry", "gf", 3, galvanized ? 1 : 0), unitRow("mech", "mf", 1, galvanized ? 1 : 0)];
+/** Forces of one side: `galvanized` = one unit of each type carries a token (ground or ships). */
+function forces(faction: string, galvanized: boolean, space = false): { side: BattleSide; views: ShipView[] } {
+  const g = galvanized ? 1 : 0;
+  const units = space
+    ? [unitRow("cruiser", "ca", 2, g), unitRow("dreadnought", "dn", 1, g)]
+    : [unitRow("infantry", "gf", 3, g), unitRow("mech", "mf", 1, g)];
   const views = units.flatMap((unit) =>
     Array.from({ length: unit.count }, (_, i): ShipView => ({
       ship: {
@@ -114,7 +118,10 @@ function volleyOf(show: string, own: boolean): Volley {
   return {
     id: 1,
     phase: "COMBAT",
-    bolts: [bolt(0, true, "infantry", 700), bolt(1, false, "infantry", 860), bolt(2, true, "mech", 1000)],
+    bolts:
+      show === "galvanize-space"
+        ? [bolt(0, true, "cruiser", 700), bolt(1, false, "cruiser", 860), bolt(2, true, "dreadnought", 1000)]
+        : [bolt(0, true, "infantry", 700), bolt(1, false, "infantry", 860), bolt(2, true, "mech", 1000)],
     rolls: { left: [], right: [] },
     diceMs: 0,
   };
@@ -127,8 +134,9 @@ function GroundRound({ show, own }: { show: string; own: boolean }) {
     const t = window.setTimeout(() => setReady(true), 400);
     return () => window.clearTimeout(t);
   }, []);
-  const left = forces(BASTION.faction, true);
-  const right = forces(RIVAL.faction, false);
+  const space = show === "galvanize-space";
+  const left = forces(BASTION.faction, true, space);
+  const right = forces(RIVAL.faction, false, space);
   const volley = volleyOf(show, own);
   const fleet = (f: typeof left, align: "left" | "right", color: string) => (
     <BattleFleet
@@ -145,7 +153,7 @@ function GroundRound({ show, own }: { show: string; own: boolean }) {
       marks={{}}
       onToggle={() => {}}
       entryKey={`dev-${align}`}
-      kind="ground"
+      kind={space ? "space" : "ground"}
       flight={null}
       hold={false}
     />
@@ -155,7 +163,7 @@ function GroundRound({ show, own }: { show: string; own: boolean }) {
       <div
         className={battle.field}
         ref={fieldRef}
-        style={{ width: 1280, height: 640, backgroundImage: `url("${BATTLE_BACKGROUND.ground}")`, backgroundSize: "cover" }}
+        style={{ width: 1280, height: 640, backgroundImage: `url("${BATTLE_BACKGROUND[space ? "space" : "ground"]}")`, backgroundSize: "cover" }}
       >
         {fleet(left, "left", BASTION.color)}
         {fleet(right, "right", RIVAL.color)}
@@ -163,7 +171,7 @@ function GroundRound({ show, own }: { show: string; own: boolean }) {
           (volley.proxima ? (
             <ProximaVolley volley={volley} fieldRef={fieldRef} />
           ) : (
-            <VolleyLayer volley={volley} fieldRef={fieldRef} ground flight={null} />
+            <VolleyLayer volley={volley} fieldRef={fieldRef} ground={!space} flight={null} />
           ))}
         {ready && <GalvanizeRally volleys={[volley]} fieldRef={fieldRef} />}
       </div>

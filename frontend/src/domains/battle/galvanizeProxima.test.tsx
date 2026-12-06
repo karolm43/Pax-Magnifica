@@ -7,7 +7,7 @@ import type { BattleLogEntry, BattleSide, BattleUnit, BattleView } from "@/api/b
 import type { GameData } from "@/entities/game/types";
 import { GameDataContext } from "@/state/GameContextProvider";
 import { BattleFleet } from "./BattleFleet";
-import { rallyOf } from "./galvanizeFx";
+import { flareStandard, rallyOf } from "./galvanizeFx";
 import { LANCE_MS, LOCK_MS, ProximaVolley } from "./ProximaVolley";
 import { PROXIMA_LABEL, proximaOf, useVolley, type Bolt, type ShipView, type Volley } from "./useBattleFx";
 
@@ -156,12 +156,15 @@ const row = (galvanized: number): BattleUnit =>
     afbDice: 0,
   }) as BattleUnit;
 
-function drawFleet(galvanized: boolean) {
-  const unit = row(galvanized ? 1 : 0);
+function drawFleet(galvanized: boolean, kind: "ground" | "space" = "ground") {
+  const ground = kind === "ground";
+  const unit = ground
+    ? row(galvanized ? 1 : 0)
+    : ({ ...row(galvanized ? 1 : 0), baseType: "cruiser", asyncId: "ca", name: "Cruiser" } as BattleUnit);
   const data = { playerData: [{ faction: "bastion", color: "yellow", unitsOwned: [] }] } as unknown as GameData;
   const side: BattleSide = { faction: "bastion", playerId: "bastion", role: "defender", units: [unit], unitCount: 1, totalDice: 1, expectedHits: 0.3, hp: 1 };
   const view: ShipView = {
-    ship: { id: "gf-0", baseType: "infantry", asyncId: "gf", name: "Infantry", damaged: false, canSustain: false, unit, galvanized },
+    ship: { id: `${unit.asyncId}-0`, baseType: unit.baseType, asyncId: unit.asyncId, name: unit.name, damaged: false, canSustain: false, unit, galvanized },
     dying: false,
     dieDelay: 0,
     leaving: false,
@@ -182,8 +185,8 @@ function drawFleet(galvanized: boolean) {
         assigning={false}
         marks={{}}
         onToggle={() => {}}
-        entryKey={`t-0147-${galvanized}`}
-        kind="ground"
+        entryKey={`t-0147-${kind}-${galvanized}`}
+        kind={kind}
         flight={null}
         hold={false}
       />
@@ -211,6 +214,36 @@ describe("Galvanize in the battle window", () => {
     const plain = drawFleet(false);
     expect(plain.querySelector("[data-galvanized]")).toBeNull();
     expect(plain.querySelector("[data-galv-standard]")).toBeNull();
+  });
+
+  it("T-0155: a galvanized ship in space combat carries the standard too", () => {
+    const ship = drawFleet(true, "space");
+    expect(ship.querySelector('[data-galvanized][data-ship-base="cruiser"]')).not.toBeNull();
+    expect(ship.querySelectorAll("[data-galv-standard]")).toHaveLength(1);
+    expect(drawFleet(false, "space").querySelector("[data-galv-standard]")).toBeNull();
+  });
+
+  it("T-0155: the standard reads at battle size - it rises over the sprite, clear of the HP pips", () => {
+    // Height ~ one slot (clamped), pennant half a slot wide; anchored above the pips row.
+    expect(galvanizeCss).toMatch(/--gs: clamp\(52px, var\(--slot, 60px\), 130px\)/);
+    expect(galvanizeCss).toMatch(/height: calc\(var\(--gs\) \* 0\.95\)/);
+    expect(galvanizeCss).toMatch(/width: calc\(var\(--gs\) \* 0\.5\)/);
+    expect(galvanizeCss).toMatch(/bottom: 30%/);
+  });
+
+  it("T-0155: the flare is skipped under reduced motion", () => {
+    const unit = document.createElement("div");
+    const standard = document.createElement("span");
+    standard.setAttribute("data-galv-standard", "");
+    unit.append(standard);
+    const animate = vi.fn();
+    (standard as unknown as { animate: unknown }).animate = animate;
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("reduce") }));
+    flareStandard(unit, 0);
+    expect(animate).not.toHaveBeenCalled();
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    flareStandard(unit, 0);
+    expect(animate).toHaveBeenCalledTimes(1);
   });
 
   it("the standard flares for the galvanized units whose type fires, when their side opens fire", () => {

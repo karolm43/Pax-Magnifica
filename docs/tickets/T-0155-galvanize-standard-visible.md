@@ -1,7 +1,7 @@
 ---
 id: T-0155
 title: Galvanize standard - clearly visible, on ground forces and ships
-status: open
+status: review
 owner: designer
 scope: frontend
 created: 2026-12-06
@@ -48,3 +48,31 @@ npx vitest --run src/domains/battle src/styles
 ## Out of scope
 
 - Backend, Proxima Targeting VI, other T-0147 items, U1 unit looks.
+
+## Progress
+
+- Done: standard scaled up, space works, tests, stills, QA. Nothing open.
+
+## Result
+
+- **Standard reads at battle size** (`frontend/src/domains/battle/galvanizeFx.module.css`): sized by
+  `--gs = clamp(52px, --slot, 130px)`. The pole is ~0.95 slot tall and 0.04 slot thick, with a gold finial.
+  The swallowtail pennant is 0.5 × 0.32 slot, white iron cloth with gold edges top and bottom. It stands
+  at the unit's rear (0.4 slot from centre), `bottom: 30%`, z-index 2, so it rises above the sprite and the HP
+  pips below stay clear. The sway (5.6 s) and the flare when the side fires are unchanged.
+- **Space combat**: no backend gap. `src/api/routers/battle.py:94` already sends `galvanized` per unit
+  in space combat, and `BattleFleet` renders the standard for any `ship.galvanized`. No builder follow-up needed.
+- **Reduced motion**: `flareStandard` (`galvanizeFx.ts`) now skips the flare under `prefers-reduced-motion`
+  (the sway was already stopped in CSS).
+- **Dev page**: `/dev/scene-fx?show=galvanize-space` shows a space round with galvanized cruisers and a dreadnought
+  (`frontend/src/pages/DevSceneFxPage.tsx`, a small touch outside the listed files, needed for the stills).
+- **Tests** (`galvanizeProxima.test.tsx`, 13 tests): standard on a galvanized ship in space and absent on a plain
+  one, size and anchor in the CSS, flare skipped under reduced motion.
+- **Stills** in `frontend/test-results/T-0155/`: `galvanize-1-ground-rest`, `-2-ground-flare`, `-3-space-rest`,
+  `-4-space-flare` (.png). Taken on :8155/:5355; both servers are stopped.
+- **QA**: `tsc` clean; `eslint src/domains/battle src/pages/DevSceneFxPage.tsx` clean;
+  `vitest --run src/domains/battle src/styles`: 32 files, 253 tests passed. Skipped: `npm run build` (no
+  import/asset/Vite change) and backend QA (frontend only).
+- **R64 / LORE row update text (Galvanize)**: "A galvanized unit carries a white iron standard (gold finial, gold-edged
+  swallowtail pennant, about one slot tall) at its rear, on ground forces and on ships. It sways slowly and flares as
+  the unit's side rolls. Reduced motion: still, no flare."
