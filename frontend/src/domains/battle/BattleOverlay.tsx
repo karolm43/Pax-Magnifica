@@ -85,6 +85,8 @@ import { tutorialTarget } from "@/domains/tutorial/targets";
 import styles from "./BattleOverlay.module.css";
 import { BATTLE_BACKGROUND } from "./BattleVolley";
 import { VolleyLayer } from "./BattleVolley";
+import { ProximaVolley } from "./ProximaVolley";
+import { GalvanizeRally } from "./GalvanizeRally";
 import { AssaultCannonLayer } from "./BattleAssaultCannon";
 import { BattleAmbience } from "./BattleAmbience";
 import { useFlightDirector } from "./flightDirector";
@@ -723,15 +725,22 @@ function Battlefield({
           hold={holdFor(defender)}
           kind={view.kind === "ground" ? "ground" : "space"}
         />
-        {volleys.map((v) => (
-          <VolleyLayer
-            key={v.id}
-            volley={v}
-            fieldRef={fieldRef}
-            ground={view.kind === "ground"}
-            flight={flight}
-          />
-        ))}
+        {volleys.map((v) =>
+          // Proxima Targeting VI draws its own roll: it may aim at the roller's own forces (T-0147).
+          v.proxima ? (
+            <ProximaVolley key={v.id} volley={v} fieldRef={fieldRef} />
+          ) : (
+            <VolleyLayer
+              key={v.id}
+              volley={v}
+              fieldRef={fieldRef}
+              ground={view.kind === "ground"}
+              flight={flight}
+            />
+          ),
+        )}
+        {/* Galvanize (T-0147): galvanized units' standards flare as they roll. */}
+        <GalvanizeRally volleys={volleys} fieldRef={fieldRef} />
         <AssaultCannonLayer
           effects={view.effects ?? []}
           fieldRef={fieldRef}

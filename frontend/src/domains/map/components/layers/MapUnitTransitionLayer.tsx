@@ -4,10 +4,13 @@ import { useResolveColorAlias } from "../hooks/useResolveColorAlias";
 import classes from "./MapUnitTransitionLayer.module.css";
 import { CommandCounter } from "@/domains/map/components/CommandCounter";
 import { ControlToken } from "@/shared/ui/ControlToken";
-import { useEffect, type CSSProperties } from "react";
+import { useEffect, useMemo, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import type { FlightEffectKind } from "@/entities/replay/flightPath";
 import { WarSunGates, isGateEffect, type GateEffectKind } from "./WarSunGates";
+import { DockForge } from "./DockForge";
+import { forgeLookFor, planDockForges } from "@/entities/replay/dockForges";
+import type { MapCombatLaser, MapFlightEffect } from "@/entities/replay/types";
 
 const TOKEN_KIND_CLASS = {
   activation: classes.commandTokenPlacement,
@@ -52,6 +55,58 @@ const LASER_COLOR = {
   cannon: "#fbbf24",
 } as const;
 
+/**
+ * One board effect of a replay (wormhole swirl, anomaly pulse, Space Cannon flash...). Gates are
+ * drawn by `WarSunGates`. `data-look` = a U1 faction unit look (Hel-Titan cannon, T-0144).
+ */
+export function MapFlightEffectMark({ effect }: { effect: MapFlightEffect }) {
+  if (effect.kind === "gateIn" || effect.kind === "gateOut") return null;
+  return (
+    <span
+      className={`${classes.flightEffect} ${EFFECT_CLASS[effect.kind]}`}
+      data-look={effect.look}
+      style={
+        {
+          left: effect.x,
+          top: effect.y,
+          "--effect-delay": `${effect.delayMs}ms`,
+          "--effect-duration": `${effect.durationMs}ms`,
+        } as CSSProperties
+      }
+    />
+  );
+}
+
+/** One combat laser / Space Cannon bolt of a replay; `data-look` as above. */
+export function MapLaser({ laser }: { laser: MapCombatLaser }) {
+  const deltaX = laser.toX - laser.fromX;
+  const deltaY = laser.toY - laser.fromY;
+  const distance = Math.hypot(deltaX, deltaY);
+  const angle = (Math.atan2(deltaY, deltaX) * 180) / Math.PI;
+  return (
+    <span
+      className={classes.laserPath}
+      data-look={laser.look}
+      style={
+        {
+          left: laser.fromX,
+          top: laser.fromY,
+          width: distance,
+          transform: `rotate(${angle}deg)`,
+          "--laser-distance": `${distance}px`,
+          "--laser-delay": `${laser.delayMs}ms`,
+          "--laser-duration": `${laser.durationMs}ms`,
+          "--laser-color": LASER_COLOR[laser.color],
+        } as CSSProperties
+      }
+    >
+      <span
+        className={`${classes.laserBolt} ${laser.color === "cannon" ? classes.cannonBolt : ""}`}
+      />
+    </span>
+  );
+}
+
 function isTyping(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLElement &&
@@ -81,7 +136,10 @@ function useSkipShortcut(active: boolean, skip: (() => void) | undefined) {
 export function MapUnitTransitionLayer() {
   const mapReplay = useMapReplay();
   const { transitions, lasers, flightEffects, skip } = mapReplay;
-  const lawsInPlay = useGameData()?.lawsInPlay;
+  const gameData = useGameData();
+  const lawsInPlay = gameData?.lawsInPlay;
+  // U1 faction docks (T-0143): the production moment on the dock that made the new units.
+  const forges = useMemo(() => planDockForges(transitions, gameData), [transitions, gameData]);
   const resolveColorAlias = useResolveColorAlias();
   const hasContent =
     transitions.length > 0 ||
@@ -110,22 +168,9 @@ export function MapUnitTransitionLayer() {
           </button>,
           document.body,
         )}
-      {flightEffects.map((effect, index) =>
-        effect.kind === "gateIn" || effect.kind === "gateOut" ? null : (
-          <span
-            key={`${mapReplay.key}-effect-${index}`}
-            className={`${classes.flightEffect} ${EFFECT_CLASS[effect.kind]}`}
-            style={
-              {
-                left: effect.x,
-                top: effect.y,
-                "--effect-delay": `${effect.delayMs}ms`,
-                "--effect-duration": `${effect.durationMs}ms`,
-              } as CSSProperties
-            }
-          />
-        ),
-      )}
+      {flightEffects.map((effect, index) => (
+        <MapFlightEffectMark key={`${mapReplay.key}-effect-${index}`} effect={effect} />
+      ))}
       {mapReplay.commandTokens.map((token) => {
         const colorAlias = resolveColorAlias(token.faction);
         return (
@@ -154,34 +199,12 @@ export function MapUnitTransitionLayer() {
           </div>
         );
       })}
-      {lasers.map((laser, index) => {
-        const deltaX = laser.toX - laser.fromX;
-        const deltaY = laser.toY - laser.fromY;
-        const distance = Math.hypot(deltaX, deltaY);
-        const angle = (Math.atan2(deltaY, deltaX) * 180) / Math.PI;
-        return (
-          <span
-            key={`${mapReplay.key}-laser-${index}`}
-            className={classes.laserPath}
-            style={
-              {
-                left: laser.fromX,
-                top: laser.fromY,
-                width: distance,
-                transform: `rotate(${angle}deg)`,
-                "--laser-distance": `${distance}px`,
-                "--laser-delay": `${laser.delayMs}ms`,
-                "--laser-duration": `${laser.durationMs}ms`,
-                "--laser-color": LASER_COLOR[laser.color],
-              } as CSSProperties
-            }
-          >
-            <span
-              className={`${classes.laserBolt} ${laser.color === "cannon" ? classes.cannonBolt : ""}`}
-            />
-          </span>
-        );
-      })}
+      {lasers.map((laser, index) => (
+        <MapLaser key={`${mapReplay.key}-laser-${index}`} laser={laser} />
+      ))}
+      {forges.map((forge) => (
+        <DockForge key={`${mapReplay.key}-forge-${forge.key}`} forge={forge} />
+      ))}
       {transitions.map((transition, index) => {
         const { stack } = transition;
         const colorAlias = resolveColorAlias(stack.faction);
@@ -194,6 +217,7 @@ export function MapUnitTransitionLayer() {
             colorAlias={colorAlias}
             lawsInPlay={lawsInPlay}
             mapTransition={transition}
+            dockForge={forgeLookFor(transition, forges)}
           />
         );
       })}

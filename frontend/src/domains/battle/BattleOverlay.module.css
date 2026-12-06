@@ -1641,6 +1641,15 @@
   gap: 1px;
   color: var(--ds-ink-hi);
   font-size: 13px;
+  min-width: 0;
+}
+
+/* One line, so a long faction name never pushes its roll button below the other side's (T-0153). */
+.rollSideHead b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .rollSideHead small {
@@ -2265,8 +2274,8 @@
 /* ---- PROTOTYPE WAR SUN (Embers of Muaat, I i II) ----
    Zamiast wormhole: kuźnia gwiazdy (roztopione jądro z wirem żaru) wypluwa okręt; na polu
    bitwy war sun płonie w koronie plazmy z protuberancjami (II: druga, przeciwbieżna obręcz)
-   i sypie żużlem. Salwa: większa, bielsza kula żaru i szersza pożoga. Ginie zapadając się
-   w rozbłysku korony. */
+   i sypie żużlem. Ginie zapadając się w rozbłysku korony. The U1 rework (T-0145: I/II corona,
+   containment ring, entrance, prominence shot) is in the block at the end of this file. */
 .ship[data-proto] .portal {
   width: calc(var(--slot) * 0.78);
   height: calc(var(--slot) * 0.78);
@@ -2356,32 +2365,11 @@
   animation: coronaCollapse 1.4s ease-in calc(var(--die-delay, 0ms) + 300ms) both;
 }
 
+/* The Prototype War Sun's shot is not the war sun ball (T-0145): the ball is hidden and a
+   prominence stream (`.prominence`, U1 block at the end of this file) is drawn instead. The
+   aperture muzzle and the boiling impact live there too. */
 .beam[data-kind="sun"][data-proto] .beamCore {
-  width: 58px;
-  height: 30px;
-  top: -15px;
-  background: radial-gradient(ellipse at 72% 50%, #fff 0%, #fff4c2 26%, rgba(253, 186, 58, 0.95) 42%, rgba(240, 96, 26, 0.75) 60%, rgba(160, 20, 10, 0.35) 74%, transparent 80%);
-  box-shadow:
-    0 0 30px 12px rgba(249, 115, 22, 0.8),
-    -60px 0 34px 6px rgba(234, 88, 12, 0.5),
-    -120px 0 40px 4px rgba(185, 28, 28, 0.3),
-    -170px 0 44px 2px rgba(120, 15, 10, 0.18);
-}
-
-.muzzle[data-sun][data-proto] {
-  width: 110px;
-  height: 110px;
-  margin: -55px 0 0 -55px;
-  background: radial-gradient(circle, #fff 0%, #fff4c2 20%, rgba(253, 186, 58, 0.85) 38%, rgba(234, 88, 12, 0.45) 56%, transparent 72%);
-}
-
-.impact[data-sun][data-proto] {
-  width: 220px;
-  height: 220px;
-  margin: -110px 0 0 -110px;
-  background: radial-gradient(circle, #fff 0%, #fff4c2 14%, #fdba3a 28%, rgba(240, 96, 26, 0.85) 42%, rgba(160, 20, 10, 0.5) 58%, transparent 72%);
-  filter: drop-shadow(0 0 34px rgba(249, 115, 22, 1));
-  animation-duration: 1.9s;
+  display: none;
 }
 
 /* ---- SUPER DREADNOUGHT (L1Z1X, rule U1 pilot, T-0137) ----
@@ -5384,6 +5372,1514 @@
   }
 }
 
+/* =====================================================================================
+   U1 FACTION CRUISERS AND THE HEL-TITAN (T-0144; rule U1 "Final how" + "Widened": motion only,
+   the sprite stays plain). Saturn Engine I/II (Titans), the Corsair (Mentak, one version: the third
+   cruiser level from The Table's Grace) and the Hel-Titan I/II (Titans PDS, which fights here as a
+   ground force; its Space Cannon look is on the map: `layers/MapUnitTransitionLayer.module.css`).
+   BattleFleet marks the unit `data-ca="se:1|se:2|corsair"` / `data-pd="ht:1|ht:2"` and adds a
+   `.caFx` / `.pdFx` span: ::before is the ENTRANCE, ::after the AURA (Saturn Engine II, Corsair,
+   Hel-Titan II). BattleVolley carries the look onto beam, muzzle and impact; off-hull shots come
+   from `cruiserOrigin` / `titanOrigin` (muzzle `data-relay`, beam `data-off-hull`). Palette:
+   `assets/factions/titans.png` (magenta on silver), `mentak.png` (amber on black iron).
+   Motifs, all from `entities/lore/cardLore.ts`:
+   - Saturn Engine: titans_cruiser "Weathered stone plating wrapped around an ancient fusion core
+     ... crosses contested sectors at flank speed"; se2 "Stone-gray armor plates slid flush over the
+     radiator vents ... its reinforced spine built to take a dreadnought's broadside and keep closing".
+   - Corsair: mentak_cruiser3 "Let the admirals form their neat battle lines ... cutting through the
+     blockade's blind spot. We didn't come to trade broadsides with their escorts"; mentakbt "Every
+     captain who sits here takes a fair share of the prize".
+   - Hel-Titan: titans_pds "Centuries of lichen peel away from the monolith as its stone shoulders
+     split open, revealing both orbital plasma rails and armored legs built to hold the ground"; ht2
+     "Plasma barrels rose from the collarbone plates while internal bays began stamping out fresh
+     infantry".
+   ===================================================================================== */
+.ship[data-ca] .shipSprite :global(.unit-sprite),
+.ship[data-pd] .shipSprite :global(.unit-sprite) {
+  scale: var(--sdn-scale, 1);
+}
+
+.ship[data-side="left"][data-ca] {
+  --ca-dir: to left;
+}
+
+.ship[data-side="right"][data-ca] {
+  --ca-dir: to right;
+}
+
+/* -- Engines -- */
+
+/* Saturn Engine: the ancient fusion core throbs slowly in a magenta-white drive; II longer, faster,
+   glowing. */
+.ship[data-ca^="se"]:not([data-damaged]) .engine {
+  opacity: 0.9;
+  background: linear-gradient(var(--ca-dir), #fff5fb, rgba(244, 114, 182, 0.92) 26%, rgba(157, 23, 77, 0.45) 64%, transparent);
+  animation: caCoreThrob 1.6s ease-in-out infinite;
+  animation-delay: calc(var(--k, 0) * -0.1s + var(--ph, 0) * -1.6s);
+}
+
+.ship[data-ca="se:2"]:not([data-damaged]) .engine {
+  animation-duration: 1.05s;
+  filter: blur(1px) drop-shadow(0 0 5px rgba(236, 72, 153, 0.85));
+}
+
+@keyframes caCoreThrob {
+  0%,
+  100% {
+    opacity: 0.7;
+    transform: scaleX(0.82);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleX(1.14);
+  }
+}
+
+/* Corsair: a hot amber drive over black iron that kicks now and then - an afterburner jab, the
+   two nozzles out of step (it does not keep the neat line). */
+.ship[data-ca="corsair"]:not([data-damaged]) .engine {
+  opacity: 0.95;
+  background: linear-gradient(var(--ca-dir), #fffbeb, rgba(245, 158, 11, 0.95) 22%, rgba(120, 53, 15, 0.6) 55%, rgba(20, 12, 4, 0.35) 76%, transparent);
+  filter: blur(1px) drop-shadow(0 0 4px rgba(217, 119, 6, 0.8));
+  animation: caKick 2.3s ease-out infinite;
+  animation-delay: calc(var(--k, 0) * -0.7s + var(--ph, 0) * -2.3s);
+}
+
+@keyframes caKick {
+  0%,
+  52%,
+  100% {
+    opacity: 0.85;
+    transform: scaleX(1);
+  }
+  56% {
+    opacity: 1;
+    transform: scaleX(1.7);
+  }
+  72% {
+    transform: scaleX(1.05);
+  }
+}
+
+.ship[data-ca^="se"] .wake {
+  background: linear-gradient(var(--ca-dir), rgb(253 242 248 / 0.9), rgb(236 72 153 / 0.5) 24%, transparent);
+}
+
+.ship[data-ca="corsair"] .wake {
+  background: linear-gradient(var(--ca-dir), rgb(254 243 199 / 0.9), rgb(217 119 6 / 0.55) 20%, rgb(28 20 10 / 0.4) 45%, transparent);
+}
+
+/* -- Shots -- */
+
+/* Saturn Engine: a fusion lance - a broad magenta-white jet that pushes out from the bow and bites
+   as it reaches the target (keyed to the 0.9 s hit), then thins out. II broader with a hot core. */
+.beam[data-ca^="se"] .beamLaser {
+  height: 7px;
+  top: -3.5px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, rgba(251, 207, 232, 0.35), #fbcfe8 10%, #fff 45%, #f9a8d4 80%, rgba(236, 72, 153, 0.9));
+  box-shadow:
+    0 0 10px 3px rgba(236, 72, 153, 0.85),
+    0 0 26px 8px rgba(157, 23, 77, 0.4);
+  animation: caLance 1.15s cubic-bezier(0.3, 0.1, 0.4, 1) var(--delay) both;
+}
+
+.beam[data-ca="se:2"] .beamLaser {
+  height: 10px;
+  top: -5px;
+  background: linear-gradient(90deg, rgba(251, 207, 232, 0.4), #fde68a 12%, #fff 45%, #f9a8d4 78%, #ec4899);
+  box-shadow:
+    0 0 14px 4px rgba(236, 72, 153, 0.95),
+    0 0 36px 10px rgba(157, 23, 77, 0.45);
+}
+
+@keyframes caLance {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  8% {
+    opacity: 1;
+    transform: scaleX(0.05);
+  }
+  76% {
+    opacity: 1;
+    transform: scaleX(1) scaleY(1);
+  }
+  84% {
+    opacity: 1;
+    transform: scaleX(1) scaleY(1.7);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1) scaleY(0.15);
+  }
+}
+
+/* Muzzle: the fusion core blooms at the bow. */
+.muzzle[data-ca^="se"] {
+  width: 36px;
+  height: 36px;
+  margin: -18px 0 0 -18px;
+  background: radial-gradient(circle, #fff 0 14%, rgba(249, 168, 212, 0.9) 30%, rgba(190, 24, 93, 0.4) 55%, transparent 70%);
+  animation-duration: 0.9s;
+}
+
+/* Saturn Engine II "keeps closing": every second lance leaves from a point ahead of the bow - a
+   stone-grey dash runs from the hull to it (it closed in) and the lance fires from its tip. */
+.muzzle[data-relay][data-ca="se:2"] {
+  width: 90px;
+  height: 16px;
+  margin: -8px 0 0 -90px;
+  border-radius: 50%;
+  transform-origin: 100% 50%;
+  rotate: var(--angle, 0deg);
+  background: linear-gradient(90deg, transparent, rgba(148, 163, 184, 0.35) 30%, rgba(203, 213, 225, 0.8) 70%, #fbcfe8 92%, #fff);
+  filter: drop-shadow(0 0 6px rgba(236, 72, 153, 0.85));
+  animation: caClosing 0.8s ease-out var(--delay) both;
+}
+
+@keyframes caClosing {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.1);
+  }
+  35% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  70% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1) scaleY(0.3);
+  }
+}
+
+/* Hit: stone-grey shards burst from a magenta flash. */
+.impact[data-ca^="se"] {
+  width: 76px;
+  height: 76px;
+  margin: -38px 0 0 -38px;
+  background:
+    repeating-conic-gradient(from 10deg, rgba(203, 213, 225, 0.9) 0 5deg, transparent 5deg 40deg),
+    radial-gradient(circle, #fff 0 9%, rgba(249, 168, 212, 0.9) 20%, rgba(190, 24, 93, 0.45) 40%, transparent 62%);
+  -webkit-mask: radial-gradient(circle, #000 34%, transparent 66%);
+  mask: radial-gradient(circle, #000 34%, transparent 66%);
+  filter: drop-shadow(0 0 8px rgba(236, 72, 153, 0.9));
+}
+
+.impact[data-ca^="se"]::after {
+  border-color: rgba(203, 213, 225, 0.8);
+}
+
+.impact[data-ca="se:2"] {
+  width: 100px;
+  height: 100px;
+  margin: -50px 0 0 -50px;
+}
+
+/* Corsair: a dark dart with an amber tip - no broadside. */
+.beam[data-ca="corsair"] .beamCore,
+.beam[data-ca="corsair"]:not([data-hit]) .beamCore {
+  width: 40px;
+  height: 4px;
+  top: -2px;
+  border-radius: 2px 50% 50% 2px;
+  background: linear-gradient(90deg, transparent, rgba(28, 20, 10, 0.75) 35%, rgba(180, 83, 9, 0.95) 72%, #fde68a 90%, #fff);
+  box-shadow: 4px 0 8px 1px rgba(245, 158, 11, 0.85);
+}
+
+/* From the blind spot the dart waits in the shadow, then strikes fast (it still lands at 0.9 s). */
+.beam[data-ca="corsair"][data-off-hull] .beamCore {
+  animation-duration: 0.34s;
+  animation-delay: calc(var(--delay) + 0.56s);
+}
+
+.muzzle[data-ca="corsair"] {
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  background: radial-gradient(circle, #fff 0 10%, rgba(251, 191, 36, 0.9) 24%, rgba(41, 28, 12, 0.6) 48%, transparent 70%);
+  animation-duration: 0.45s;
+}
+
+/* Every second dart comes from the target's blind spot, behind it: a black-iron shadow with an
+   amber rim opens there, flares as the dart leaves, and closes. */
+.muzzle[data-relay][data-ca="corsair"] {
+  width: 54px;
+  height: 54px;
+  margin: -27px 0 0 -27px;
+  background: radial-gradient(circle, rgba(10, 8, 4, 0.92) 0 38%, rgba(41, 28, 12, 0.7) 52%, transparent 68%);
+  box-shadow:
+    inset 0 0 0 2px rgba(245, 158, 11, 0.85),
+    0 0 12px 2px rgba(217, 119, 6, 0.55);
+  animation: caBlindSpot 1.2s ease-in-out var(--delay) both;
+}
+
+@keyframes caBlindSpot {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  66% {
+    opacity: 1;
+    box-shadow:
+      inset 0 0 0 3px #fde68a,
+      0 0 18px 4px rgba(245, 158, 11, 0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+/* Hit: a small amber flash, and the prize - three brass glints fly back to the Corsair's side. */
+.impact[data-ca="corsair"] {
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  background: radial-gradient(circle, #fff 0 8%, rgba(251, 191, 36, 0.9) 20%, rgba(120, 53, 15, 0.5) 42%, transparent 64%);
+  filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.9));
+}
+
+.impact[data-ca="corsair"]::after {
+  inset: 30%;
+  border: 0;
+  background:
+    radial-gradient(circle at 20% 30%, #fde68a 0 9%, transparent 12%),
+    radial-gradient(circle at 70% 20%, #fff7d6 0 8%, transparent 11%),
+    radial-gradient(circle at 50% 80%, #fbbf24 0 10%, transparent 13%);
+  filter: drop-shadow(0 0 3px rgba(251, 191, 36, 1));
+  animation: caPrize 1.1s ease-out var(--delay) both;
+}
+
+@keyframes caPrize {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.6);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--back, 1) * 70px), -26px) scale(1.4);
+  }
+}
+
+/* Hel-Titan (ground battle): no arcing shell. The monolith charges its orbital plasma rail - a
+   magenta seam splits open where it stands - then a flat rail round streaks out (it lands at the
+   shell's 1.5 s) and the rail line lingers along its path. II thicker. */
+.beam[data-kind="shell"][data-pd] .beamCore,
+.beam[data-kind="shell"][data-pd]:not([data-hit]) .beamCore {
+  width: 46px;
+  height: 4px;
+  top: -2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, rgba(244, 114, 182, 0.8) 40%, #fdf2f8 85%, #fff);
+  box-shadow: 0 0 9px 2px rgba(236, 72, 153, 0.9);
+  animation: pdRail 1.5s linear var(--delay) both;
+}
+
+.beam[data-kind="shell"][data-pd="ht:2"] .beamCore,
+.beam[data-kind="shell"][data-pd="ht:2"]:not([data-hit]) .beamCore {
+  width: 60px;
+  height: 6px;
+  top: -3px;
+  box-shadow: 0 0 12px 3px rgba(236, 72, 153, 1);
+}
+
+.beam[data-kind="shell"][data-pd] .beamLaser {
+  display: block;
+  height: 2px;
+  top: -1px;
+  background: linear-gradient(90deg, rgba(236, 72, 153, 0.15), rgba(249, 168, 212, 0.85) 50%, rgba(253, 242, 248, 0.95));
+  box-shadow: 0 0 6px 1px rgba(236, 72, 153, 0.7);
+  animation: pdRailTrail 2.4s ease-out var(--delay) both;
+}
+
+.beam[data-kind="shell"][data-pd="ht:2"] .beamLaser {
+  height: 3px;
+  top: -1.5px;
+}
+
+@keyframes pdRail {
+  0%,
+  70% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  72% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  97% {
+    opacity: 1;
+    transform: translateX(calc(var(--len) - 46px));
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(calc(var(--len) - 46px));
+  }
+}
+
+@keyframes pdRailTrail {
+  0%,
+  45% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  62% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+.muzzle[data-pd] {
+  width: 22px;
+  height: 46px;
+  margin: -30px 0 0 -11px;
+  border-radius: 40%;
+  background: linear-gradient(90deg, transparent, rgba(148, 140, 130, 0.75) 30%, #f9a8d4 46%, #fff 50%, #f9a8d4 54%, rgba(148, 140, 130, 0.75) 70%, transparent);
+  filter: drop-shadow(0 0 6px rgba(236, 72, 153, 0.85));
+  animation: pdCharge 1.5s ease-in var(--delay) both;
+}
+
+@keyframes pdCharge {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.2);
+  }
+  20% {
+    opacity: 0.8;
+    transform: scaleX(0.5);
+  }
+  70% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  74% {
+    opacity: 1;
+    transform: scaleX(1.25);
+    filter: brightness(1.8) drop-shadow(0 0 12px rgba(236, 72, 153, 1));
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(0.3);
+  }
+}
+
+/* Hel-Titan II: every second round from a plasma barrel that rises above the monolith's shoulder. */
+.muzzle[data-relay][data-pd="ht:2"] {
+  width: 10px;
+  height: 34px;
+  margin: -6px 0 0 -5px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #fff, #f9a8d4 25%, rgba(148, 140, 130, 0.9) 45%, rgba(87, 83, 78, 0.9));
+  animation: pdBarrel 1.75s ease-out var(--delay) both;
+}
+
+@keyframes pdBarrel {
+  0% {
+    opacity: 0;
+    transform: translateY(26px) scaleY(0.3);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(0) scaleY(1);
+  }
+  72% {
+    filter: none;
+  }
+  76% {
+    filter: brightness(2) drop-shadow(0 0 10px rgba(236, 72, 153, 1));
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Hit: a narrow magenta plasma spike out of the ground, shale chips around its foot. */
+.impact[data-pd] {
+  width: 70px;
+  height: 96px;
+  margin: -72px 0 0 -35px;
+  border-radius: 40%;
+  mix-blend-mode: normal;
+  filter: drop-shadow(0 0 8px rgba(236, 72, 153, 0.85));
+  background:
+    radial-gradient(ellipse 18% 50% at 50% 70%, #fff 0 20%, rgba(249, 168, 212, 0.9) 45%, transparent 75%),
+    radial-gradient(circle at 25% 80%, rgba(168, 162, 158, 0.95) 0 4%, transparent 6%),
+    radial-gradient(circle at 75% 76%, rgba(120, 113, 108, 0.95) 0 4%, transparent 6%),
+    radial-gradient(circle at 40% 92%, rgba(168, 162, 158, 0.95) 0 3%, transparent 5%),
+    radial-gradient(ellipse 50% 22% at 50% 88%, rgba(190, 24, 93, 0.5), transparent 70%);
+  animation: pdSpike 1.3s ease-out var(--delay) both;
+}
+
+.impact[data-pd]::after {
+  inset: 62% 8% 4%;
+  border-color: rgba(168, 162, 158, 0.8);
+}
+
+.impact[data-pd="ht:2"] {
+  width: 90px;
+  height: 124px;
+  margin: -94px 0 0 -45px;
+}
+
+@keyframes pdSpike {
+  0% {
+    opacity: 0;
+    transform: scaleY(0.2);
+  }
+  18% {
+    opacity: 1;
+    transform: scaleY(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(1.2) translateY(-8px);
+  }
+}
+
+/* -- Entrance (::before) and aura (::after) -- */
+
+.caFx,
+.pdFx {
+  position: absolute;
+  top: calc(50% + var(--ey, 0px));
+  left: calc(50% + var(--ex, 0px));
+  width: var(--ship-size, 50px);
+  height: var(--ship-size, 50px);
+  margin: calc(var(--ship-size, 50px) * -0.5) 0 0 calc(var(--ship-size, 50px) * -0.5);
+  pointer-events: none;
+}
+
+.caFx {
+  --ca-at: calc(var(--rank, 0) * 0.32s + var(--ph, 0) * 0.16s + 2.2s);
+}
+
+/* The Hel-Titan cannot be transported: it is a defender that already stands (like infantry). */
+.pdFx {
+  --pd-at: 0.5s;
+}
+
+.formation[data-formation="left"] .pdFx {
+  --pd-at: calc(1.5s + var(--rank, 0) * 0.35s + var(--i, 0) * 0.14s);
+}
+
+.caFx::before,
+.caFx::after,
+.pdFx::before,
+.pdFx::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+.caFx::before,
+.pdFx::before {
+  opacity: 0;
+}
+
+/* Saturn Engine: it arrives at flank speed - magenta speed streaks behind the stern collapse into it
+   as it brakes (drawn on the stern half; flipped for the right-hand fleet). II: more streaks, twice. */
+.caFx[data-ca-fx^="se"]::before {
+  inset: 14% -230%;
+  scale: calc(var(--dir, -1) * -1) 1;
+  background: repeating-linear-gradient(180deg, transparent 0 10%, #fdf2f8 10% 22%, transparent 22% 36%);
+  -webkit-mask: linear-gradient(to right, transparent 0, #000 26%, #000 46%, transparent 50%);
+  mask: linear-gradient(to right, transparent 0, #000 26%, #000 46%, transparent 50%);
+  filter: drop-shadow(0 0 3px rgba(236, 72, 153, 1)) drop-shadow(0 0 8px rgba(236, 72, 153, 0.8));
+}
+
+.caFx[data-ca-fx="se:2"]::before {
+  inset: -4% -300%;
+  background: repeating-linear-gradient(180deg, transparent 0 6%, #fff 6% 13%, transparent 13% 21%);
+  filter: drop-shadow(0 0 4px rgba(236, 72, 153, 1)) drop-shadow(0 0 12px rgba(236, 72, 153, 0.9));
+}
+
+/* Corsair: it cuts in through the blind spot - a black-iron slash with amber edges draws itself
+   diagonally across where it settles, from low behind to high ahead. */
+.caFx[data-ca-fx="corsair"]::before {
+  inset: -45% -80%;
+  scale: calc(var(--dir, -1) * -1) 1;
+  background: linear-gradient(-24deg, transparent 47%, rgba(253, 230, 138, 0.95) 48.6%, rgba(12, 8, 2, 0.95) 50%, rgba(253, 230, 138, 0.95) 51.4%, transparent 53%);
+  filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.95));
+}
+
+.formation:not([data-entered]) .caFx[data-ca-fx^="se"]::before {
+  animation: caStreak 1s ease-out calc(var(--ca-at) - 0.4s) both;
+}
+
+.formation:not([data-entered]) .caFx[data-ca-fx="se:2"]::before {
+  animation: caStreak 0.8s ease-out calc(var(--ca-at) - 0.6s) 2 both;
+}
+
+.formation:not([data-entered]) .caFx[data-ca-fx="corsair"]::before {
+  animation: caCut 0.9s ease-out calc(var(--ca-at) - 0.35s) both;
+}
+
+@keyframes caStreak {
+  0% {
+    opacity: 0;
+    transform: scaleX(1.5);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(0.35);
+  }
+}
+
+@keyframes caCut {
+  0% {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+  }
+  20% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+  100% {
+    opacity: 0;
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* Hel-Titan: as the battle starts the monolith wakes - lichen, moss and shale chips peel off and
+   fall while a magenta seam glows down its middle (its shoulders splitting open). II wider. */
+.pdFx[data-pd-fx^="ht"]::before {
+  inset: -20% -15% -10%;
+  background-repeat: no-repeat;
+  background-image:
+    linear-gradient(90deg, transparent 45%, rgba(249, 168, 212, 0.95) 48%, #fff 50%, rgba(249, 168, 212, 0.95) 52%, transparent 55%),
+    radial-gradient(circle at 18% 20%, rgba(132, 204, 22, 0.95) 0 6%, transparent 8%),
+    radial-gradient(circle at 78% 28%, rgba(101, 163, 13, 0.9) 0 7%, transparent 9%),
+    radial-gradient(circle at 30% 46%, rgba(168, 162, 158, 0.95) 0 6%, transparent 8%),
+    radial-gradient(circle at 66% 52%, rgba(120, 113, 108, 0.95) 0 7.5%, transparent 9.5%),
+    radial-gradient(circle at 50% 14%, rgba(163, 230, 53, 0.85) 0 5%, transparent 7%),
+    radial-gradient(circle at 86% 64%, rgba(168, 162, 158, 0.9) 0 6%, transparent 8%);
+  filter: drop-shadow(0 0 3px rgba(236, 72, 153, 0.6));
+}
+
+.pdFx[data-pd-fx="ht:2"]::before {
+  inset: -45% -40% -10%;
+  filter: drop-shadow(0 0 6px rgba(236, 72, 153, 0.9)) brightness(1.15);
+}
+
+.overlay[data-kind="ground"] .formation:not([data-entered]) .pdFx::before {
+  animation: pdPeel 1.6s ease-in var(--pd-at) both;
+}
+
+@keyframes pdPeel {
+  0% {
+    opacity: 0;
+    background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    background-position: 0 0, 0 40px, -6px 46px, 0 38px, 5px 44px, 0 50px, 0 36px;
+  }
+}
+
+/* Auras. Saturn Engine II: a stone-grey brace arc on the bow, flaring now and then as if a broadside
+   breaks on it ("built to take a dreadnought's broadside"). */
+.caFx[data-ca-fx="se:2"]::after {
+  inset: -18% -22%;
+  border-radius: 50%;
+  scale: calc(var(--dir, -1) * -1) 1;
+  border-right: 3px solid rgba(226, 232, 240, 0.8);
+  filter: drop-shadow(0 0 4px rgba(236, 72, 153, 0.75));
+  animation: caBrace 4.6s ease-in-out infinite;
+  animation-delay: calc(var(--ph, 0) * -4.6s);
+}
+
+@keyframes caBrace {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+    transform: scale(1);
+  }
+  68% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  80% {
+    opacity: 0.4;
+    transform: scale(1);
+  }
+}
+
+/* Corsair: its share of the prize - three brass glints circling it slowly. */
+.caFx[data-ca-fx="corsair"]::after {
+  inset: -28%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 4%, #fde68a 0 2.6%, transparent 4%),
+    radial-gradient(circle at 92% 62%, #fbbf24 0 2.2%, transparent 3.6%),
+    radial-gradient(circle at 14% 70%, #fff7d6 0 2%, transparent 3.4%);
+  filter: drop-shadow(0 0 3px rgba(245, 158, 11, 1));
+  animation: caMotes 7s linear infinite;
+  animation-delay: calc(var(--ph, 0) * -7s);
+}
+
+@keyframes caMotes {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Hel-Titan II: its internal bays stamp out fresh infantry - a stone stamp presses down at its foot
+   every few seconds. */
+.pdFx[data-pd-fx="ht:2"]::after {
+  left: 22%;
+  right: 22%;
+  bottom: -8%;
+  height: 22%;
+  border: 2px solid rgba(249, 168, 212, 0.75);
+  border-radius: 2px;
+  background: rgba(87, 83, 78, 0.35);
+  animation: pdStamp 3.2s ease-in infinite;
+  animation-delay: calc(var(--ph, 0) * -3.2s);
+}
+
+@keyframes pdStamp {
+  0%,
+  62% {
+    opacity: 0;
+    transform: scale(1.4, 0.6) translateY(-30%);
+  }
+  70% {
+    opacity: 0.95;
+    transform: scale(1, 1) translateY(0);
+  }
+  74% {
+    transform: scale(1.12, 0.82);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.7, 1);
+  }
+}
+
+/* =====================================================================================
+   U1 HEAVY SHIPS (T-0145; rule U1 "Final how" + "Widened": motion only, the sprite stays plain).
+   Exotrireme I/II (Sardakk N'orr dreadnought, `data-exo="1|2"`) and Prototype War Sun I/II (Embers
+   of Muaat, `data-proto="1|2"`, now from the `resolveFactionUnit` resolver). BattleFleet adds an
+   `.exoFx` / `.pwsFx` span: ::before is the ENTRANCE, ::after the II AURA (Exotrireme) or the II slag
+   (Prototype War Sun). BattleVolley carries the look onto beam, muzzle and impact; off-hull shots come
+   from `exoOrigin` (a ram: the hull lunges, `ram`) and `protoOrigin` (slag rain from above the
+   target); the war sun's shot is a `.prominence` stream. Palette: `assets/factions/sardakk.png`
+   (steel on an ember-red glow), Muaat forge orange. Motifs, all from `entities/lore/cardLore.ts`:
+   - Exotrireme: sardakk_dreadnought "Carapace-thick armor plates and oversized ventral bomb-bays make
+     the Exotrireme I a blunt instrument built to crack planetary fortresses from high orbit"; exo2
+     "The N'orr captain locked the main thrusters to full burn and set a collision vector straight
+     into the opposing dreadnought's superstructure. Across the bridge, the brood-crew clamped their
+     mandibles shut and held course".
+   - Prototype War Sun: muaat_warsun "Rough-welded and radiating enough thermal glare to blind
+     standard optics, the Prototype War Sun still boils an ocean dry the moment its main aperture
+     opens"; pws2 "Slag rained from the orbital rings of Muaat as the refined sphere broke clear of the
+     gantry, its containment core burning brighter and faster than the original designs".
+   ===================================================================================== */
+.ship[data-exo] .shipSprite :global(.unit-sprite),
+.ship[data-proto] .shipSprite :global(.unit-sprite) {
+  scale: var(--sdn-scale, 1);
+}
+
+.ship[data-side="left"][data-exo] {
+  --exo-dir: to left;
+}
+
+.ship[data-side="right"][data-exo] {
+  --exo-dir: to right;
+}
+
+/* -- Exotrireme engines --
+   I: a short, heavy ember drive that heaves slowly, smoke-grey at the tail (a blunt instrument).
+   II: thrusters LOCKED to full burn - the longest dreadnought flame, white-hot, rigid (no breathing),
+   only a fast heat shimmer. */
+.ship[data-exo]:not([data-damaged]) .engine {
+  opacity: 0.9;
+  background: linear-gradient(var(--exo-dir), #ffedd5, rgba(251, 146, 60, 0.95) 24%, rgba(154, 52, 18, 0.7) 52%, rgba(87, 83, 78, 0.45) 74%, transparent);
+  animation: exoHeave 2.6s cubic-bezier(0.6, 0, 0.4, 1) infinite;
+  animation-delay: calc(var(--ph, 0) * -2.6s);
+}
+
+.ship[data-exo="2"]:not([data-damaged]) .engine {
+  opacity: 1;
+  background: linear-gradient(var(--exo-dir), #fff, #fff7ed 16%, rgba(253, 186, 116, 0.95) 34%, rgba(234, 88, 12, 0.8) 60%, rgba(124, 45, 18, 0.35) 82%, transparent);
+  filter: blur(1px) drop-shadow(0 0 6px rgba(249, 115, 22, 0.9));
+  animation: exoShimmer 0.14s linear infinite alternate;
+}
+
+@keyframes exoHeave {
+  0%,
+  100% {
+    opacity: 0.75;
+    transform: scaleX(0.85) scaleY(0.9);
+  }
+  45% {
+    opacity: 1;
+    transform: scaleX(1.12) scaleY(1.25);
+  }
+}
+
+@keyframes exoShimmer {
+  from {
+    transform: scaleY(0.94);
+  }
+  to {
+    transform: scaleY(1.06);
+  }
+}
+
+.ship[data-exo] .wake {
+  background: linear-gradient(var(--exo-dir), rgb(255 237 213 / 0.9), rgb(234 88 12 / 0.55) 22%, rgb(87 83 78 / 0.35) 50%, transparent);
+}
+
+/* -- Exotrireme shots --
+   A blunt carapace SLUG (dark steel, an ember nose) that drops out of the ventral bomb-bay below the
+   hull, then drives into the target; never a missile. II: bigger, with a full-burn thruster flame
+   behind it. */
+.beam[data-exo] .beamCore {
+  width: 30px;
+  height: 12px;
+  top: -6px;
+  border-radius: 40% 60% 60% 40%;
+  background: linear-gradient(90deg, transparent, rgba(68, 64, 60, 0.95) 28%, #78716c 58%, #fdba74 86%, #fff);
+  box-shadow: 0 0 8px 2px rgba(234, 88, 12, 0.7);
+  animation: exoSlug 0.9s cubic-bezier(0.5, 0, 0.75, 0.7) var(--delay) both;
+}
+
+.beam[data-exo]:not([data-hit]) .beamCore {
+  animation-name: beamMiss;
+}
+
+.beam[data-exo="2"] .beamCore {
+  width: 40px;
+  height: 15px;
+  top: -7.5px;
+  box-shadow:
+    0 0 10px 3px rgba(249, 115, 22, 0.85),
+    -16px 0 8px 2px rgba(255, 247, 237, 0.95),
+    -34px 0 14px 4px rgba(251, 146, 60, 0.7),
+    -60px 0 18px 3px rgba(154, 52, 18, 0.35);
+}
+
+/* Out of the bay (down, across the hull axis), then a heavy ram into the target at 0.9 s. */
+@keyframes exoSlug {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(4px, 10px);
+  }
+  30% {
+    transform: translate(calc(var(--len) * 0.12), 6px);
+  }
+  92% {
+    opacity: 1;
+    transform: translate(calc(var(--len) - 26px), 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--len) - 26px), 0);
+  }
+}
+
+/* Muzzle: the ventral bomb-bay - a flat ember slot under the hull opens and shuts. */
+.muzzle[data-exo] {
+  width: 38px;
+  height: 12px;
+  margin: 4px 0 0 -19px;
+  border-radius: 50%;
+  rotate: var(--angle, 0deg);
+  background: radial-gradient(ellipse, #fff7ed 0 14%, rgba(251, 146, 60, 0.95) 32%, rgba(41, 37, 36, 0.85) 58%, transparent 72%);
+  animation: exoBay 0.6s ease-out var(--delay) both;
+}
+
+@keyframes exoBay {
+  0% {
+    opacity: 0;
+    transform: scaleY(0.1);
+  }
+  30% {
+    opacity: 1;
+    transform: scaleY(1.2);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(0.1);
+  }
+}
+
+/* Exotrireme II ram: as the hull lunges, the brood-crew "clamped their mandibles shut" - two steel
+   mandibles with an ember edge snap shut at the bow, and the slug leaves from between them. */
+.muzzle[data-relay][data-exo="2"] {
+  width: 60px;
+  height: 60px;
+  margin: -30px 0 0 -30px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 237, 213, 0.9) 0 8%, transparent 22%);
+  box-shadow: none;
+  border: 5px solid transparent;
+  border-top-color: #e7e5e4;
+  border-bottom-color: #e7e5e4;
+  filter: drop-shadow(0 0 3px rgba(234, 88, 12, 1)) drop-shadow(0 0 8px rgba(234, 88, 12, 0.7));
+  rotate: var(--angle, 0deg);
+  animation: exoClamp 0.8s cubic-bezier(0.6, 0, 0.3, 1) var(--delay) both;
+}
+
+@keyframes exoClamp {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.7) scaleY(1.6);
+  }
+  /* The muzzle opens 0.25 s before the slug (`s.relay`): the jaws snap shut as it leaves (31 %). */
+  20% {
+    opacity: 1;
+    transform: scaleX(0.9) scaleY(1.35);
+  }
+  32% {
+    transform: scaleX(1.1) scaleY(0.18);
+    filter: brightness(2) drop-shadow(0 0 10px rgba(249, 115, 22, 1));
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1.25) scaleY(0.12);
+  }
+}
+
+/* Hit: the slug cracks the hull like a fortress wall - a dark crater with ember fracture lines that
+   HOLD for a beat instead of a fireball, and a dust-grey ring. II: larger; its ring caves IN
+   (the superstructure crumples). A ram hit is the largest. */
+.impact[data-exo] {
+  width: 86px;
+  height: 86px;
+  margin: -43px 0 0 -43px;
+  mix-blend-mode: normal;
+  background:
+    repeating-conic-gradient(from 7deg, rgba(254, 215, 170, 0.95) 0 1.6deg, transparent 1.6deg 31deg),
+    repeating-conic-gradient(from 21deg, rgba(234, 88, 12, 0.9) 0 1.2deg, transparent 1.2deg 47deg),
+    radial-gradient(circle, rgba(28, 25, 23, 0.95) 0 11%, rgba(124, 45, 18, 0.85) 17%, rgba(234, 88, 12, 0.35) 26%, transparent 34%);
+  -webkit-mask: radial-gradient(circle, #000 30%, transparent 68%);
+  mask: radial-gradient(circle, #000 30%, transparent 68%);
+  filter: drop-shadow(0 0 5px rgba(234, 88, 12, 0.9));
+  animation: exoCrack 1.3s ease-out var(--delay) both;
+}
+
+.impact[data-exo]::after {
+  border-color: rgba(168, 162, 158, 0.85);
+}
+
+.impact[data-exo="2"] {
+  width: 112px;
+  height: 112px;
+  margin: -56px 0 0 -56px;
+}
+
+.impact[data-exo="2"][data-relay-hit] {
+  width: 140px;
+  height: 140px;
+  margin: -70px 0 0 -70px;
+}
+
+.impact[data-exo="2"]::after {
+  inset: -10%;
+  border: 3px solid rgba(251, 146, 60, 0.9);
+  animation-name: exoCrumple;
+}
+
+@keyframes exoCrack {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  8% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes exoCrumple {
+  0% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.25);
+  }
+}
+
+/* -- Exotrireme entrance and aura -- */
+.exoFx {
+  --exo-at: calc(var(--rank, 0) * 0.32s + var(--ph, 0) * 0.16s + 2.2s);
+  position: absolute;
+  top: calc(50% + var(--ey, 0px));
+  left: calc(50% + var(--ex, 0px));
+  width: var(--ship-size, 50px);
+  height: var(--ship-size, 50px);
+  margin: calc(var(--ship-size, 50px) * -0.5) 0 0 calc(var(--ship-size, 50px) * -0.5);
+  pointer-events: none;
+}
+
+.exoFx::before,
+.exoFx::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+/* Entrance: it comes in like a re-entry from high orbit - a glowing ember BOW SHOCK (a heat cone in
+   front of the bow) that flattens and fades as it settles. II: the bow shock is whiter and the
+   thrusters lock to full burn: the flame jumps to more than twice its length and holds. */
+.exoFx::before {
+  inset: -30% -55%;
+  scale: calc(var(--dir, -1) * -1) 1;
+  opacity: 0;
+  border-radius: 50%;
+  background: radial-gradient(ellipse 34% 52% at 82% 50%, transparent 52%, #fff7ed 60%, rgba(253, 186, 116, 0.95) 66%, rgba(234, 88, 12, 0.6) 76%, transparent 90%);
+  filter: drop-shadow(0 0 6px rgba(249, 115, 22, 0.9));
+}
+
+.exoFx[data-exo-fx="2"]::before {
+  inset: -45% -75%;
+  background: radial-gradient(ellipse 34% 52% at 82% 50%, transparent 50%, #fff 58%, #fed7aa 64%, rgba(249, 115, 22, 0.75) 74%, transparent 90%);
+}
+
+.formation:not([data-entered]) .exoFx::before {
+  animation: exoShock 1.1s ease-out calc(var(--exo-at) - 0.55s) both;
+}
+
+.formation:not([data-entered]) .ship[data-exo="2"]:not([data-damaged]) .engine {
+  animation: exoLock 1.2s cubic-bezier(0.2, 0.8, 0.3, 1) calc(var(--rank, 0) * 0.32s + var(--ph, 0) * 0.16s + 2.1s) both;
+}
+
+@keyframes exoShock {
+  0% {
+    opacity: 0;
+    transform: translateX(22%) scale(1.25, 0.8);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(0) scale(0.85, 1.1);
+  }
+}
+
+@keyframes exoLock {
+  0% {
+    opacity: 0.4;
+    transform: scaleX(0.3);
+  }
+  30% {
+    opacity: 1;
+    transform: scaleX(2.3);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+/* Exotrireme II aura: the COLLISION VECTOR - a dashed ember course line runs from the bow straight at
+   the enemy line, its dashes flowing forward ("set a collision vector straight into the opposing
+   dreadnought's superstructure ... held course"). */
+.exoFx[data-exo-fx="2"]::after {
+  top: calc(50% - 1.5px);
+  left: 88%;
+  width: 150%;
+  height: 3px;
+  /* The ship's centre in this box: (50% - 88%) / 150% of its width; the flip turns about it. */
+  transform-origin: -25.3% 50%;
+  scale: calc(var(--dir, -1) * -1) 1;
+  background:
+    radial-gradient(circle at 100% 50%, #fed7aa 0 2px, transparent 3px) right / 8px 100% no-repeat,
+    repeating-linear-gradient(90deg, rgba(253, 186, 116, 0.9) 0 7px, transparent 7px 13px);
+  -webkit-mask: linear-gradient(90deg, transparent, #000 18%, #000 80%, transparent);
+  mask: linear-gradient(90deg, transparent, #000 18%, #000 80%, transparent);
+  filter: drop-shadow(0 0 3px rgba(234, 88, 12, 0.9));
+  animation: exoVector 1.3s linear infinite;
+}
+
+@keyframes exoVector {
+  0% {
+    opacity: 0.55;
+    background-position: right, 0 0;
+  }
+  50% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0.55;
+    background-position: right, 13px 0;
+  }
+}
+
+/* -- Prototype War Sun: corona, containment ring, entrance -- */
+/* I: a rough-welded prototype - the corona flickers unevenly (thermal glare). */
+.corona[data-pws-corona="1"] {
+  animation: coronaPulse 3.4s ease-in-out infinite, pwsFlicker 1.3s steps(1, end) infinite;
+}
+
+/* II: the refined sphere - a whiter core that burns "brighter and faster". */
+.corona[data-pws-corona="2"] {
+  background: radial-gradient(circle, rgba(255, 251, 235, 0.75) 0%, rgba(253, 224, 71, 0.5) 26%, rgba(249, 115, 22, 0.32) 48%, transparent 66%);
+  animation-duration: 1.9s;
+}
+
+.corona[data-pws-corona="2"] .coronaRing {
+  animation-duration: 12s;
+}
+
+@keyframes pwsFlicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  22% {
+    opacity: 0.62;
+  }
+  30% {
+    opacity: 1;
+  }
+  64% {
+    opacity: 0.78;
+  }
+  70% {
+    opacity: 1;
+  }
+}
+
+/* II containment ring: a thin tilted ring round the sphere with a white-hot point racing round it. */
+.pwsContain {
+  position: absolute;
+  inset: 2%;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 244, 194, 0.55);
+  background: conic-gradient(from 0deg, transparent 0 72%, rgba(255, 244, 194, 0.8) 86%, #fff 92%, transparent 94%);
+  -webkit-mask: radial-gradient(circle, transparent 62%, #000 65%, #000 71%, transparent 74%);
+  mask: radial-gradient(circle, transparent 62%, #000 65%, #000 71%, transparent 74%);
+  transform: rotate(-22deg) scaleY(0.32);
+  filter: drop-shadow(0 0 3px rgba(253, 224, 71, 0.95));
+  animation: protoSpin 1.1s linear infinite;
+}
+
+.ship[data-proto="2"] .portal {
+  background: radial-gradient(circle, #fff 0%, #fffbe8 20%, #fde68a 36%, #fb923c 52%, rgba(185, 28, 28, 0.7) 64%, rgba(80, 8, 4, 0.3) 71%, transparent 74%);
+}
+
+.pwsFx {
+  position: absolute;
+  top: calc(50% + var(--ey, 0px));
+  left: calc(50% + var(--ex, 0px));
+  width: var(--ship-size, 50px);
+  height: var(--ship-size, 50px);
+  margin: calc(var(--ship-size, 50px) * -0.5) 0 0 calc(var(--ship-size, 50px) * -0.5);
+  pointer-events: none;
+}
+
+.pwsFx::before,
+.pwsFx::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* Entrance I (the war sun breaks out of its star forge at 3.4 s, `emerge*`): a white THERMAL GLARE
+   blooms over the fleet as it comes out - "enough thermal glare to blind standard optics". */
+.pwsFx[data-pws-fx="1"]::before {
+  inset: -140%;
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  background: radial-gradient(circle, #fff 0 10%, rgba(255, 247, 214, 0.85) 22%, rgba(253, 186, 116, 0.4) 40%, transparent 62%);
+}
+
+.formation:not([data-entered]) .pwsFx[data-pws-fx="1"]::before {
+  animation: pwsGlare 1.6s ease-out 3.5s both;
+}
+
+/* Entrance II: it "broke clear of the gantry" - four dark gantry struts round it snap away outward
+   while slag drops fall from it (::after). */
+.pwsFx[data-pws-fx="2"]::before {
+  inset: -80%;
+  background:
+    linear-gradient(0deg, transparent 40%, #fdba74 41%, #44403c 43% 57%, #fdba74 59%, transparent 60%) center / 100% 16% no-repeat,
+    linear-gradient(90deg, transparent 40%, #fdba74 41%, #44403c 43% 57%, #fdba74 59%, transparent 60%) center / 16% 100% no-repeat;
+  -webkit-mask: radial-gradient(circle, transparent 30%, #000 34%, #000 68%, transparent 71%);
+  mask: radial-gradient(circle, transparent 30%, #000 34%, #000 68%, transparent 71%);
+  filter: drop-shadow(0 0 3px #fb923c) drop-shadow(0 0 8px rgba(249, 115, 22, 0.85));
+  rotate: 45deg;
+}
+
+.pwsFx[data-pws-fx="2"]::after {
+  inset: -20% -30% 10%;
+  background-repeat: no-repeat;
+  background-image:
+    radial-gradient(ellipse 3% 5% at 18% 30%, #fde68a 0 60%, transparent 100%),
+    radial-gradient(ellipse 3.5% 6% at 40% 20%, #fb923c 0 60%, transparent 100%),
+    radial-gradient(ellipse 2.5% 4.5% at 62% 34%, #fff4c2 0 60%, transparent 100%),
+    radial-gradient(ellipse 3.5% 6% at 82% 24%, #f97316 0 60%, transparent 100%),
+    radial-gradient(ellipse 3% 5% at 30% 50%, #fdba74 0 60%, transparent 100%);
+  filter: drop-shadow(0 0 3px rgba(249, 115, 22, 1));
+}
+
+.formation:not([data-entered]) .pwsFx[data-pws-fx="2"]::before {
+  animation: pwsGantry 1.3s ease-out 3.3s both;
+}
+
+.formation:not([data-entered]) .pwsFx[data-pws-fx="2"]::after {
+  animation: pwsSlagFall 1.8s ease-in 3.5s both;
+}
+
+@keyframes pwsGlare {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  14% {
+    opacity: 0.95;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+}
+
+@keyframes pwsGantry {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  15% {
+    opacity: 1;
+    transform: scale(0.82);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+@keyframes pwsSlagFall {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(70%);
+  }
+}
+
+/* -- Prototype War Sun shot: aperture, prominence, boil --
+   The main APERTURE opens on the sphere (dark iris blades turn open on a white-gold core), then a
+   PROMINENCE of plasma blobs loops high out of the sun and pours onto the target ("boils an ocean dry
+   the moment its main aperture opens"). I: five rough orange-red blobs and a glare flash at the
+   aperture. II: eight white-gold blobs, close together (the core "burning brighter and faster"). */
+.muzzle[data-sun][data-proto] {
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  background:
+    radial-gradient(circle, #fff 0 18%, #fde68a 26%, transparent 34%),
+    repeating-conic-gradient(from 0deg, rgba(41, 37, 36, 0.95) 0 36deg, rgba(251, 146, 60, 0.85) 36deg 45deg);
+  -webkit-mask: radial-gradient(circle, #000 60%, transparent 64%);
+  mask: radial-gradient(circle, #000 60%, transparent 64%);
+  filter: drop-shadow(0 0 8px rgba(249, 115, 22, 0.95));
+  animation: pwsAperture 1.2s ease-in-out var(--delay) both;
+}
+
+.muzzle[data-sun][data-proto="2"] {
+  width: 80px;
+  height: 80px;
+  margin: -40px 0 0 -40px;
+  background:
+    radial-gradient(circle, #fff 0 22%, #fffbe8 30%, transparent 38%),
+    repeating-conic-gradient(from 0deg, rgba(41, 37, 36, 0.95) 0 36deg, rgba(253, 224, 71, 0.9) 36deg 45deg);
+}
+
+/* I: thermal glare - a wide white bloom as the aperture opens. */
+.muzzle[data-sun][data-proto="1"]::before {
+  content: "";
+  position: absolute;
+  inset: -180%;
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.85) 0 8%, rgba(255, 237, 180, 0.4) 26%, transparent 55%);
+  opacity: 0;
+  animation: pwsShotGlare 1.2s ease-out var(--delay) both;
+}
+
+@keyframes pwsAperture {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) rotate(0deg);
+  }
+  35% {
+    opacity: 1;
+    transform: scale(1) rotate(30deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.15) rotate(70deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.3) rotate(90deg);
+  }
+}
+
+@keyframes pwsShotGlare {
+  0%,
+  40% {
+    opacity: 0;
+  }
+  52% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.prominence {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.prominence > i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(30px - var(--k, 0) * 2px);
+  height: calc(17px - var(--k, 0) * 1px);
+  border-radius: 50%;
+  offset-path: var(--path);
+  offset-rotate: auto;
+  opacity: 0;
+  background: radial-gradient(ellipse at 65% 50%, #fff4c2 0 18%, #fb923c 42%, rgba(185, 28, 28, 0.7) 66%, transparent 74%);
+  /* A glowing tail behind each blob (it faces along the path): the blobs merge into one stream. */
+  box-shadow:
+    0 0 10px 3px rgba(234, 88, 12, 0.65),
+    -14px 0 12px 2px rgba(220, 38, 38, 0.45);
+  animation: prominenceFlow var(--travel, 900ms) cubic-bezier(0.35, 0.1, 0.6, 1) var(--blob-delay) both;
+}
+
+/* I: a rough-welded prototype - every other blob runs darker and redder. */
+.prominence[data-proto="1"] > i:nth-child(even) {
+  background: radial-gradient(ellipse at 65% 50%, #fdba74 0 16%, #dc2626 46%, rgba(127, 29, 29, 0.6) 66%, transparent 74%);
+}
+
+.prominence[data-proto="2"] > i {
+  width: calc(32px - var(--k, 0) * 1.6px);
+  height: calc(18px - var(--k, 0) * 0.8px);
+  background: radial-gradient(ellipse at 65% 50%, #fff 0 24%, #fde68a 44%, rgba(249, 115, 22, 0.75) 66%, transparent 74%);
+  box-shadow:
+    0 0 14px 4px rgba(253, 224, 71, 0.6),
+    -14px 0 12px 2px rgba(249, 115, 22, 0.45);
+}
+
+.prominence:not([data-hit]) > i {
+  box-shadow: 0 0 6px 2px rgba(234, 88, 12, 0.45);
+}
+
+/* Prototype War Sun II slag rain: molten slag falls onto the target from high above - long drops
+   with a dark crust, out of a molten ring arc that opens over the target (the muzzle). */
+.prominence[data-proto="2"][data-off-hull] > i {
+  width: calc(20px - var(--k, 0) * 1.2px);
+  height: 8px;
+  border-radius: 30% 60% 60% 30%;
+  background: linear-gradient(90deg, transparent, rgba(68, 64, 60, 0.9) 30%, #f97316 66%, #fff4c2);
+  box-shadow: 0 0 8px 2px rgba(249, 115, 22, 0.7);
+}
+
+@keyframes prominenceFlow {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  8% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+
+.muzzle[data-relay][data-proto="2"] {
+  width: 76px;
+  height: 22px;
+  margin: -11px 0 0 -38px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 100%, rgba(253, 186, 116, 0.55) 0 30%, transparent 70%);
+  border: 0;
+  border-bottom: 3px solid #fdba74;
+  box-shadow: 0 6px 10px -4px rgba(249, 115, 22, 0.9);
+  -webkit-mask: none;
+  mask: none;
+  filter: drop-shadow(0 0 4px rgba(249, 115, 22, 0.9));
+  rotate: 0deg;
+  animation: pwsSlagRing 1.3s ease-in-out var(--delay) both;
+}
+
+@keyframes pwsSlagRing {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.3);
+  }
+  30% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1.15) translateY(4px);
+  }
+}
+
+/* Hit: the target BOILS - bright bubbles swell and burst round a molten core, and a steam puff rises
+   (not the war sun's fireball). II: whiter and larger. A slag hit splashes flat. */
+.impact[data-sun][data-proto] {
+  width: 120px;
+  height: 120px;
+  margin: -60px 0 0 -60px;
+  background:
+    radial-gradient(circle at 30% 38%, transparent 0 7%, #fff4c2 8% 10%, transparent 11%),
+    radial-gradient(circle at 66% 30%, transparent 0 5%, #fde68a 6% 8%, transparent 9%),
+    radial-gradient(circle at 58% 66%, transparent 0 8%, #fff4c2 9% 11%, transparent 12%),
+    radial-gradient(circle at 34% 70%, transparent 0 4%, #fdba74 5% 7%, transparent 8%),
+    radial-gradient(circle, #fff 0 8%, #fdba74 20%, rgba(234, 88, 12, 0.7) 36%, rgba(127, 29, 29, 0.35) 52%, transparent 64%);
+  filter: drop-shadow(0 0 16px rgba(249, 115, 22, 0.95));
+  animation: pwsBoil 1.9s ease-out var(--delay) both;
+}
+
+.impact[data-sun][data-proto="2"] {
+  width: 160px;
+  height: 160px;
+  margin: -80px 0 0 -80px;
+  filter: drop-shadow(0 0 22px rgba(253, 224, 71, 0.95)) brightness(1.15);
+}
+
+/* Steam rising from the boil instead of a shock ring. */
+.impact[data-sun][data-proto]::after {
+  inset: 20% 28% 30%;
+  border: 0;
+  background: radial-gradient(ellipse at 50% 70%, rgba(255, 255, 255, 0.7) 0 20%, rgba(231, 229, 228, 0.35) 46%, transparent 70%);
+  animation: pwsSteam 1.9s ease-out var(--delay) both;
+}
+
+.impact[data-sun][data-proto="2"][data-relay-hit] {
+  width: 150px;
+  height: 150px;
+  margin: -75px 0 0 -75px;
+  transform-origin: 50% 60%;
+  background: radial-gradient(ellipse 50% 22% at 50% 60%, #fff4c2 0 14%, #f97316 34%, rgba(68, 64, 60, 0.7) 58%, transparent 72%);
+  animation-name: pwsSplash;
+}
+
+@keyframes pwsBoil {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+    background-position: 0 0, 0 0, 0 0, 0 0, 0 0;
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  70% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.12);
+    background-position: 0 -14px, 0 -18px, 0 -10px, 0 -20px, 0 0;
+  }
+}
+
+@keyframes pwsSteam {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0.6);
+  }
+  35% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-60%) scale(1.5);
+  }
+}
+
+@keyframes pwsSplash {
+  0% {
+    opacity: 0;
+    transform: scale(0.3, 0.2);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1, 0.8);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.4, 0.6);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .infFx::before,
   .infFx::after {
@@ -5403,6 +6899,39 @@
   }
 
   .ddFx::before {
+    display: none;
+  }
+
+  /* U1 cruisers and the Hel-Titan (T-0144): same rule; the drives stop throbbing and kicking. */
+  .caFx::before,
+  .caFx::after,
+  .pdFx::before,
+  .pdFx::after,
+  .ship[data-ca]:not([data-damaged]) .engine {
+    animation: none;
+  }
+
+  .caFx::before,
+  .pdFx::before {
+    display: none;
+  }
+
+  /* U1 heavy ships (T-0145): same rule; the Exotrireme drives stop heaving / shimmering, the II
+     collision vector stands still, and the Prototype War Sun containment ring and flicker stop
+     (the corona, cinders and portal are already in the first reduced-motion block). */
+  .exoFx::before,
+  .exoFx::after,
+  .pwsFx::before,
+  .pwsFx::after,
+  .pwsContain,
+  .corona[data-pws-corona],
+  .ship[data-exo]:not([data-damaged]) .engine {
+    animation: none;
+  }
+
+  .exoFx::before,
+  .pwsFx::before,
+  .pwsFx::after {
     display: none;
   }
 }

@@ -183,7 +183,41 @@ export type Volley = {
   rolls: { left: BattleRoll[]; right: BattleRoll[] };
   /** Kiedy kości leżą już na stole (ms od początku salwy) — wtedy dopiero ruszają strzały. */
   diceMs: number;
+  /** A Proxima Targeting VI roll (T-0147): drawn by `ProximaVolley`, not by `VolleyLayer`. */
+  proxima?: ProximaRoll;
 };
+
+/**
+ * One Proxima Targeting VI BOMBARDMENT roll (RULES.md 62.27, `technologies:proxima`): `own` = the
+ * "identical roll against your own ground forces"; `cancelled` = hits the target's galvanized units
+ * cancelled ("Cancel 1 hit ... for each of your galvanized units present").
+ */
+export type ProximaRoll = { own: boolean; cancelled: number };
+
+/** The label the engine gives both Proxima rolls (`src/core/hooks/factions/bastion.py`). */
+export const PROXIMA_LABEL = "Proxima Targeting VI";
+const PROXIMA_OWN = "(own forces)";
+
+/**
+ * The Proxima roll a log entry records, or null for any other entry. The battle view carries neither
+ * the roll's target nor its cancelled hits (builder follow-up of T-0147), so the second roll is told
+ * by its label and the cancelled hits are the dice that hit minus the hits the roll kept.
+ */
+export function proximaOf(entry: BattleLogEntry): ProximaRoll | null {
+  if (entry.phase !== "BOMBARDMENT" || !entry.label?.startsWith(PROXIMA_LABEL)) return null;
+  const own = entry.label.includes(PROXIMA_OWN);
+  let rolled = 0;
+  let kept = 0;
+  for (const [side, rolls] of Object.entries(entry.rolls)) {
+    if (rolls.length === 0) continue;
+    rolled += rolls.reduce(
+      (n, roll) => n + roll.dice.filter((d) => d + roll.modifier >= roll.hitsOn).length,
+      0,
+    );
+    kept += entry.hits[side] ?? 0;
+  }
+  return { own, cancelled: Math.max(0, rolled - kept) };
+}
 
 function boltsFor(
   rollsOf: BattleRoll[],
@@ -246,6 +280,7 @@ export function useVolley(view: BattleView | undefined): Volley[] {
     right: BattleRoll[],
     /** Same key = same round (the other side's own roll may overlap); other key = queued. */
     roundKey: string,
+    proxima: ProximaRoll | null = null,
   ) => {
     const view = latest.current;
     if (!view?.attacker || !view.defender) return;
@@ -259,9 +294,9 @@ export function useVolley(view: BattleView | undefined): Volley[] {
     const startMs = volleyStartMs(countDice(left), countDice(right));
     busyUntil.current = Math.max(busyUntil.current, now + wait + startMs + ROUND_TAIL_MS);
     if (wait > 0) {
-      window.setTimeout(() => play(id, phase, left, right, diceMs, startMs), wait);
+      window.setTimeout(() => play(id, phase, left, right, diceMs, startMs, proxima), wait);
     } else {
-      play(id, phase, left, right, diceMs, startMs);
+      play(id, phase, left, right, diceMs, startMs, proxima);
     }
   };
 
@@ -272,6 +307,7 @@ export function useVolley(view: BattleView | undefined): Volley[] {
     right: BattleRoll[],
     diceMs: number,
     startMs: number,
+    proxima: ProximaRoll | null,
   ) => {
     const both = left.length > 0 && right.length > 0;
     setVolleys((list) => [
@@ -281,6 +317,7 @@ export function useVolley(view: BattleView | undefined): Volley[] {
         phase,
         rolls: { left, right },
         diceMs,
+        ...(proxima ? { proxima } : {}),
         bolts: [
           ...boltsFor(left, "left", id, startMs, 0),
           ...boltsFor(right, "right", id, startMs, both ? REPLY_MS : 0),
@@ -313,11 +350,15 @@ export function useVolley(view: BattleView | undefined): Volley[] {
       // Strony, które rzuciły wcześniej osobno (``early``), mają już swoją salwę.
       const early = new Set(entry.early ?? []);
       const side = (key: string) => (early.has(key) ? [] : (entry.rolls[key] ?? []));
+      const proxima = proximaOf(entry);
       launch(
         entry.phase,
         side(view.attacker.faction),
         side(view.defender.faction),
-        `${entry.phase === "COMBAT" ? "C" : entry.phase}:${entry.round}`,
+        // Proxima's roll at its own forces waits for the first one to land ("if you do, make an
+        // identical roll", T-0147): its own key queues it.
+        `${entry.phase === "COMBAT" ? "C" : entry.phase}:${entry.round}${proxima?.own ? ":own" : ""}`,
+        proxima,
       );
     }
   }, [length]);

@@ -1,7 +1,7 @@
 ---
 id: T-0142
 title: U1 destroyers - Strike Wing Alpha, Exile, Linkship
-status: review
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-06

@@ -27,7 +27,17 @@ import {
   type Flying,
   type VolleyPlan,
 } from "./manoeuvres";
-import { ORDER_MS, patrolOf, wardOf, wingOrder } from "./patrols";
+import {
+  BLEND_MS,
+  FIGHTER_BANK,
+  FIGHTER_MIN,
+  FIGHTER_TOP,
+  GROUND_MOVE_MS,
+  ORDER_MS,
+  patrolOf,
+  wardOf,
+  wingOrder,
+} from "./patrols";
 import type { Bolt } from "./useBattleFx";
 
 const FIELD: Field = {
@@ -172,7 +182,7 @@ describe("patrols", () => {
     }
   });
 
-  it("never jump: fighters dash, capital ships hardly leave their place", () => {
+  it("never jump: fighters cruise at a calm top speed, capital ships hardly leave their place", () => {
     for (const c of FLEETS) {
       const patrol = patrolOf(c, FIELD);
       let fastest = 0;
@@ -180,14 +190,59 @@ describe("patrols", () => {
         const [a, b] = [patrol(t), patrol(t + 50)];
         fastest = Math.max(fastest, Math.hypot(b.f - a.f, b.l - a.l));
       }
-      expect(fastest, c.key).toBeLessThan(c.asyncId === "ff" ? 70 : 20);
-      if (c.asyncId === "ff") expect(fastest, c.key).toBeGreaterThan(25);
+      // The old dash reached 25-70 px per 50 ms; a fighter now cruises at FIGHTER_TOP at most (and a
+      // little more while it leaves its place in the formation).
+      expect(fastest, c.key).toBeLessThan(c.asyncId === "ff" ? FIGHTER_TOP * 50 * 1.2 : 20);
+      if (c.asyncId === "ff") expect(fastest, c.key).toBeGreaterThan(8);
       if (c.asyncId === "dn" || c.asyncId === "cv") {
         for (let t = 0; t < 60_000; t += 500) {
           expect(Math.hypot(patrol(t).f, patrol(t).l)).toBeLessThan(16);
         }
       }
     }
+  });
+
+  it("fighters never stop dead and bank in wide arcs: no snap turn, they circle", () => {
+    for (const c of FLEETS.filter((x) => x.asyncId === "ff")) {
+      const patrol = patrolOf(c, FIELD);
+      let course: number | null = null;
+      let turned = 0;
+      for (let t = 2000; t < 60_000; t += 50) {
+        const [a, b] = [patrol(t), patrol(t + 50)];
+        const way = Math.hypot(b.f - a.f, b.l - a.l);
+        expect(way, `${c.key} at ${t}`).toBeGreaterThan(FIGHTER_MIN * 50 * 0.6);
+        const now = Math.atan2(b.l - a.l, b.f - a.f);
+        if (course !== null) {
+          const bend = Math.abs(((now - course + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
+          // The bank limit is FIGHTER_BANK * 50 ms; an edge of the half may tighten one turn a bit.
+          expect(bend, `${c.key} at ${t}`).toBeLessThan(0.35);
+          turned += bend;
+        }
+        course = now;
+      }
+      // Curves, not rails: at least one full circle per order.
+      expect(turned / (2 * Math.PI), c.key).toBeGreaterThan(58_000 / ORDER_MS);
+    }
+    expect(FIGHTER_BANK * 50).toBeLessThan(0.35);
+  });
+
+  it("ground troops move slowly and calmly; mechs are heavier than infantry", () => {
+    const fastest = (c: Craft) => {
+      const patrol = patrolOf(c, FIELD);
+      let top = 0;
+      for (let t = 0; t < 60_000; t += 50) {
+        const [a, b] = [patrol(t), patrol(t + 50)];
+        top = Math.max(top, Math.hypot(b.f - a.f, b.l - a.l));
+      }
+      return top;
+    };
+    const infantry = Math.max(...TROOPS.filter((c) => c.asyncId === "gf").map(fastest));
+    const mechs = Math.max(...TROOPS.filter((c) => c.asyncId === "mf").map(fastest));
+    expect(infantry).toBeLessThan(4);
+    expect(infantry).toBeGreaterThan(1);
+    expect(mechs).toBeLessThan(infantry / 2);
+    expect(GROUND_MOVE_MS.mf).toBeGreaterThan(GROUND_MOVE_MS.gf);
+    expect(GROUND_MOVE_MS.gf).toBeGreaterThanOrEqual(1000);
   });
 
   it("wings of one side always have different orders, and every wing gets all of them", () => {
@@ -219,7 +274,8 @@ describe("patrols", () => {
     for (const c of leaders("left")) {
       const patrol = patrolOf(c, FIELD);
       for (let n = 1; n < 12; n += 1) {
-        const t = n * ORDER_MS + 2400;
+        // Once the wing has banked over into its new orbit.
+        const t = n * ORDER_MS + BLEND_MS + 1000;
         const ward = wardOf(c, t);
         if (!ward) continue;
         checked += 1;
@@ -267,7 +323,23 @@ describe("planVolley", () => {
     }
   });
 
-  it("fighters dive around the column and slide back, fast; the others stay on their side", () => {
+  it("fighter runs are long sweeps, not jumps: no step is faster than a run allows", () => {
+    const p = plan(FLEETS.map(onPatrol));
+    const peaks = FLEETS.filter((x) => x.asyncId === "ff").map((c) => {
+      const track = p.tracks.get(c.key)!;
+      let top = 0;
+      for (let t = trackStart(track); t < trackEnd(track); t += 50) {
+        const [a, b] = [sampleTrack(track, t), sampleTrack(track, t + 50)];
+        top = Math.max(top, Math.hypot(b.f - a.f, b.l - a.l));
+      }
+      return top;
+    });
+    // Before T-0154 the peaks were 87 px per 50 ms at most and 69 on average.
+    expect(Math.max(...peaks)).toBeLessThan(68);
+    expect(peaks.reduce((a, b) => a + b, 0) / peaks.length).toBeLessThan(50);
+  });
+
+  it("fighters dive around the column and slide back on arcs; the others stay on their side", () => {
     const p = plan();
     for (const c of FLEETS) {
       const track = p.tracks.get(c.key);

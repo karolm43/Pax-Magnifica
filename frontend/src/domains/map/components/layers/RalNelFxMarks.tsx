@@ -3,8 +3,9 @@
  *
  * - **Signal Intrusion** (`HERO_BOARD_FX.ralnelhero`, 5.6 s, area `ralnel_signal` = the Ral Nel
  *   home and every system with their units): glitch slices tear each tile, signal bars spike,
- *   data packets stream in along the spokes and a "passed" padlock hangs over the system - at the
- *   flash (3 s) the lock shatters and a carrier ring rolls out.
+ *   data packets stream in along the spokes and the pass marker - the passed player's dead,
+ *   flat carrier trace - is eaten by the noise; at the flash (3 s) it jolts back to life (a beat,
+ *   then a strong steady wave spreading out), the signal bars fill and a carrier ring rolls out.
  * - **Survival Instinct** (`survival`, areas = the adjacent system, then the active one): an alarm
  *   pings in the active system, a beacon reaches the neighbour and two ship echoes answer along it.
  * - **Last Dispatch** (`dispatch`): a flagship echo pulls away, charges and fires a parting lance
@@ -42,11 +43,44 @@ export const PACKETS = seq(12, (i) => ({
   lag: 900 + ((i * 131) % 1700),
 }));
 
-/** Shards of the "passed" padlock flying off at the flash: direction (px), spin (deg). */
-export const LOCK_SHARDS = seq(6, (i) => {
-  const [dx, dy] = polar(i * 60 + 20, 70 + ((i * 17) % 30));
-  return { dx, dy, spin: (i % 2 ? 1 : -1) * (40 + i * 12) };
-});
+/**
+ * The pass marker: the passed player's carrier lies dead, a flat trace across the system. Pieces
+ * of it, left to right: x, width, how far the noise throws it (px, up or down) and when it starts
+ * to stutter (ms). The noise reaches the middle last.
+ */
+export const DEAD_TRACE = seq(12, (i) => ({
+  x: -108 + i * 18,
+  w: 18,
+  kick: (i % 2 ? 1 : -1) * (3 + ((i * 5) % 6)),
+  lag: Math.round(2000 - Math.abs(i - 5.5) * 90),
+}));
+
+/** Half the width of the trace (it runs from -108 to 108). */
+const HALF = 108;
+/** Height of the revived carrier's first beat and of its steady waves (px). */
+export const BEAT = { spike: 40, wave: 13 };
+
+/**
+ * The carrier revived at the flash, one half of it from the middle out (`side` 1 = right, -1 =
+ * left): a flatline brought back - one sharp beat in the middle, then a strong steady wave to the
+ * end. Drawn from the middle, so the life spreads outwards along the dead line.
+ */
+export function liveHalf(side: 1 | -1): string {
+  const beat: [number, number][] = [
+    [0, 0],
+    [4, -BEAT.spike],
+    [10, BEAT.spike * 0.45],
+    [15, 0],
+  ];
+  const steps = 28;
+  const wave = seq(steps, (k) => {
+    const x = 15 + ((k + 1) * (HALF - 15)) / steps;
+    return [x, -Math.sin(((x - 15) / 36) * Math.PI * 2) * BEAT.wave] as [number, number];
+  });
+  return [...beat, ...wave]
+    .map(([x, y], i) => `${i ? "L" : "M"} ${(x * side).toFixed(1)} ${y.toFixed(1)}`)
+    .join(" ");
+}
 
 /** Gradients (tone from `--tone` of the layer). */
 export function RalNelFxDefs() {
@@ -100,6 +134,7 @@ export function SignalMark({ tile, index }: { tile: Tile; index: number }) {
           />
         );
       })}
+      {/* Signal strength: empty while passed, filling bar by bar once the carrier is back. */}
       <g transform="translate(0 -70)">
         {seq(4, (i) => (
           <rect
@@ -109,25 +144,40 @@ export function SignalMark({ tile, index }: { tile: Tile; index: number }) {
             y={-i * 8 - 10}
             width={10}
             height={i * 8 + 10}
+            data-bar
             style={vars({ "--i": i })}
           />
         ))}
       </g>
-      <g className={classes.lock} data-lock>
-        <path className={classes.lockShackle} d="M -14 -6 L -14 -18 A 14 14 0 0 1 14 -18 L 14 -6" />
-        <rect className={classes.lockBody} x={-20} y={-6} width={40} height={30} rx={4} />
+      {/* Passed -> back in (T-0043, T-0133): the passed player's carrier is a dead flat trace. The
+          intrusion's noise eats it from the ends inwards; at the flash it jolts back to life - one
+          sharp beat in the middle and a strong steady wave spreading out to both ends, in the Ral
+          Nel green. No text, no lock. */}
+      <g className={classes.passTrace} data-pass>
+        {DEAD_TRACE.map((p, i) => (
+          <rect
+            key={i}
+            className={classes.traceBit}
+            x={p.x}
+            y={-2}
+            width={p.w + 0.5}
+            height={4}
+            data-trace
+            style={vars({ "--kick": `${p.kick}px`, "--lag": `${p.lag}ms` })}
+          />
+        ))}
+        {/* The scope's cursor runs along the flat line: nothing on the carrier. */}
+        <circle className={classes.traceBlip} cx={-108} r={4.5} />
       </g>
-      {LOCK_SHARDS.map((s, i) => (
-        <rect
-          key={i}
-          className={classes.lockShard}
-          x={-7}
-          y={-5}
-          width={14}
-          height={10}
-          style={vars({ "--dx": `${s.dx}px`, "--dy": `${s.dy}px`, "--spin": `${s.spin}deg` })}
-        />
-      ))}
+      <g data-live>
+        {([1, -1] as const).map((side) => (
+          <g key={side}>
+            <path className={classes.liveGlow} d={liveHalf(side)} pathLength={100} />
+            <path className={classes.liveWave} d={liveHalf(side)} pathLength={100} />
+          </g>
+        ))}
+      </g>
+
       <circle className={classes.carrierRing} r={60} />
     </g>
   );

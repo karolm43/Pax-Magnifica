@@ -70,6 +70,8 @@ export type MapFlightEffect = Omit<FlightEffect, "atMs"> & {
   delayMs: number;
   /** Whose flight it belongs to (the Prototype War Sun has its own gate). */
   faction?: string;
+  /** U1 faction unit look of the shooter (Hel-Titan Space Cannon: "ht:1" / "ht:2", T-0144). */
+  look?: string;
 };
 
 /**
@@ -131,6 +133,8 @@ export type MapCombatLaser = {
   delayMs: number;
   durationMs: number;
   color: "attacker" | "defender" | "cannon";
+  /** U1 faction unit look of the shooter (Hel-Titan Space Cannon: "ht:1" / "ht:2", T-0144). */
+  look?: string;
 };
 
 export type MapCommandTokenPlacement = {

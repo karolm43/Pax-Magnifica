@@ -1,7 +1,9 @@
 import type { CSSProperties } from "react";
 import { ENGINES, engineLengthFactor } from "@/shared/ui/Unit/engines";
 import {
+  cruiserLookOf,
   destroyerLookOf,
+  exotriremeLevel,
   superDreadnoughtLevel,
   type FactionUnit,
 } from "@/shared/ui/Unit/factionUnit";
@@ -67,7 +69,16 @@ export function FlightEngines({
   const sdn = superDreadnoughtLevel(factionUnit);
   // U1 destroyers (T-0142): Strike Wing Alpha / Exile / Linkship drive and launch look.
   const dd = destroyerLookOf(factionUnit);
-  const sdnAttr = { ...(sdn && { "data-sdn": sdn }), ...(dd && { "data-dd": dd }) };
+  // U1 cruisers (T-0144): Saturn Engine I/II and the Corsair drive and launch look.
+  const ca = cruiserLookOf(factionUnit);
+  // U1 Exotrireme (T-0145): heavy ember drive (I) / thrusters locked to full burn (II).
+  const exo = exotriremeLevel(factionUnit);
+  const sdnAttr = {
+    ...(sdn && { "data-sdn": sdn }),
+    ...(dd && { "data-dd": dd }),
+    ...(ca && { "data-ca": ca }),
+    ...(exo && { "data-exo": exo }),
+  };
   const field = (diameter: number) =>
     ({ left: x, top: y, width: diameter, height: diameter, zIndex }) as CSSProperties;
   const thrust = throttled ? { "data-thrust": "" } : {};
@@ -107,7 +118,7 @@ export function FlightEngines({
           height: wakeHeight,
         }}
       />
-      {(sdn || dd) && (
+      {(sdn || dd || ca || exo) && (
         // Launch accent at the stern, once: Super Dreadnought red ignition; destroyers per look.
         <span
           data-sdn-ignite=""

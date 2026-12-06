@@ -10,6 +10,7 @@ import type {
   MapFlightEffect,
 } from "@/entities/replay/types";
 import { allUnitStacks, stackHolder } from "@/entities/replay/unitState";
+import { resolveFactionUnit, titanLookOf } from "@/shared/ui/Unit/factionUnit";
 
 /**
  * Space Cannon Offense volley (Activity `spacecannon.fire`): every roll group fires bolts from
@@ -27,6 +28,23 @@ const MAX_BOLTS_PER_GROUP = 6;
 const MAX_BOLTS = 16;
 /** A missed bolt sails this far (px) to the side of its target. */
 const MISS_OFFSET_PX = 46;
+
+/** Hel-Titan: the monolith splits open this long before its first bolt, and stays open this long. */
+export const TITAN_OPEN_LEAD_MS = 360;
+const TITAN_OPEN_MS = 900;
+/** Hel-Titan II: the two raised plasma barrels sit this far (px) to either side of the planet. */
+export const TITAN_BARREL_PX = 13;
+
+/**
+ * U1 Hel-Titan (T-0144): a planet roll group of a Titans player who owns the Hel-Titan is fired by
+ * Hel-Titans (Titans PDS are Hel-Titans: `assets/data/units/pok.json` `titans_pds`). Space shooters
+ * and every other faction keep the plain amber slug.
+ */
+export function cannonLookOf(data: GameData, faction: string, zone: string): string | undefined {
+  if (zone === "space") return undefined;
+  const player = data.playerData?.find((p) => p.faction === faction);
+  return titanLookOf(resolveFactionUnit("pd", faction, player)) ?? undefined;
+}
 
 export type CannonVolleyPlan = {
   lasers: MapCombatLaser[];
@@ -78,24 +96,49 @@ export function buildCannonVolley(data: GameData, volley: LiveCannon): CannonVol
   const lasers: MapCombatLaser[] = [];
   const effects: MapFlightEffect[] = [];
   const targets = targetPoints(data, volley.targetFaction, volley.active);
-  const effect = (kind: FlightEffectKind, point: Point, delayMs: number) =>
+  const effect = (
+    kind: FlightEffectKind,
+    point: Point,
+    delayMs: number,
+    look?: string,
+    durationMs = EFFECT_DURATION_MS[kind],
+  ) =>
     effects.push({
       kind,
       x: point.x,
       y: point.y,
       delayMs: Math.round(delayMs),
-      durationMs: EFFECT_DURATION_MS[kind],
+      durationMs,
+      ...(look && { look }),
     });
   let bolt = 0;
   if (targets.length > 0) {
     for (const [group, shot] of volley.shots.entries()) {
-      const from = shooterPoint(data, volley.faction, shot.position, shot.zone);
-      if (!from) continue;
+      const planet = shooterPoint(data, volley.faction, shot.position, shot.zone);
+      if (!planet) continue;
+      const look = cannonLookOf(data, volley.faction, shot.zone);
+      // Hel-Titan: "Centuries of lichen peel away from the monolith as its stone shoulders split
+      // open, revealing ... orbital plasma rails" (titans_pds flavour text) - it opens before it fires.
+      if (look && bolt < MAX_BOLTS) {
+        const first = CANNON_DICE_LEAD_MS + bolt * BOLT_STAGGER_MS;
+        effect("cannonFlash", planet, first - TITAN_OPEN_LEAD_MS, `${look}:open`, TITAN_OPEN_MS);
+      }
       // Every group fires its dice; the hits come first so a hit is never dropped from the cap.
       const dice = Math.min(MAX_BOLTS_PER_GROUP, Math.max(shot.dice, shot.hits, 1));
       for (let die = 0; die < dice && bolt < MAX_BOLTS; die += 1, bolt += 1) {
         const hit = die < shot.hits;
         const aim = targets[(group + die) % targets.length];
+        // Hel-Titan II: "Plasma barrels rose from the collarbone plates" (ht2 flavour text) - its
+        // bolts leave from two raised barrels beside the planet, left and right in turn.
+        const reach = Math.hypot(aim.x - planet.x, aim.y - planet.y) || 1;
+        const flank = die % 2 === 0 ? 1 : -1;
+        const from =
+          look === "ht:2"
+            ? {
+                x: planet.x - ((aim.y - planet.y) / reach) * TITAN_BARREL_PX * flank,
+                y: planet.y + ((aim.x - planet.x) / reach) * TITAN_BARREL_PX * flank,
+              }
+            : planet;
         // A miss sails past the fleet, off to one side of the ship it was aimed at.
         const side = die % 2 === 0 ? 1 : -1;
         const length = Math.hypot(aim.x - from.x, aim.y - from.y) || 1;
@@ -114,10 +157,11 @@ export function buildCannonVolley(data: GameData, volley: LiveCannon): CannonVol
           delayMs,
           durationMs: BOLT_DURATION_MS,
           color: "cannon",
+          ...(look && { look }),
         });
-        effect("cannonFlash", from, delayMs);
+        effect("cannonFlash", from, delayMs, look);
         // Only a hit strikes: its flash lands as the bolt arrives.
-        if (hit) effect("cannonImpact", aim, delayMs + BOLT_DURATION_MS * 0.8);
+        if (hit) effect("cannonImpact", aim, delayMs + BOLT_DURATION_MS * 0.8, look);
       }
     }
   }

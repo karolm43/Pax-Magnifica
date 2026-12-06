@@ -15,6 +15,8 @@ import base from "./HeroBoardFxLayer.module.css";
 import fx from "./HeroFxMarks.module.css";
 import { YIN_COLORS, YIN_CORE, YIN_EGG, YIN_EGG_HALVES } from "@/shared/ui/SignatureMarks/yinEgg";
 import { POD, podSpots } from "./yinPodSpot";
+import { LEGION_MAX, LEGION_RANKS, SHADOW, legionSpots, type LegionShadow } from "./legionSpots";
+import { glassRim, type RimPiece } from "./saarGlassRim";
 import {
   MAP_GLYPH_SCALE,
   Piece,
@@ -245,17 +247,47 @@ function Aegis() {
   );
 }
 
-/** Letnev — Void Transference: celowniki zaciskają się na flocie, potem „lock”. */
-function Reticle() {
+/** Space units of the non-fighter ship types (Void Transference has no limit on those). */
+const CAPITAL_SHIPS = ["ws", "fs", "dn", "ca", "cv", "dd"];
+/** Every ship type of the board. */
+const ALL_SHIPS = [...CAPITAL_SHIPS, "ff"];
+
+/** The owner's ships of the given types standing in the system, one key per ship, at most `cap`. */
+function fleetOf(tile: Tile, owner: MarkOwner | undefined, ids: string[], cap: number): string[] {
+  const units = [owner?.faction, owner?.color].flatMap((key) => (key ? (tile.unitsByFaction[key] ?? []) : []));
+  return ids
+    .flatMap((id) => units.filter((u) => u.entityId === id).flatMap((u) => seq(Math.max(0, u.count), () => id)))
+    .slice(0, cap);
+}
+
+/** Most real ships of one system the shadows follow (two ranks of them = `LEGION_MAX`). */
+const LEGION_SHIPS = LEGION_MAX / LEGION_RANKS;
+
+/**
+ * Letnev — Darktalon Treilla (Void Transference: the fleet pool no longer limits non-fighter
+ * ships). Behind the Letnev fleet of each system rank after rank of its own shadows comes out of
+ * the dark: the Baron's armada that blots out a sun (`factions/base.json:341`, T-0043). Two ranks
+ * of shadows for each real non-fighter ship standing there (at most 8), each the sprite of the
+ * ship it follows, in black with a thin red rim; the first rank darker, the second fainter. They
+ * stand only in free space (`legionSpots`): planets, names, values and counts stay readable.
+ */
+function Legion({ owner, shadows = [] }: DrawProps) {
+  const sprite = owner?.color ? { color: owner.color, faction: owner.faction } : undefined;
   return (
-    <g className={fx.reticle}>
-      <Ring n={4} offset={45}>
-        {() => <path className={fx.bracket} d="M -28 -120 L -28 -134 L 28 -134 L 28 -120" />}
-      </Ring>
-      <circle className={fx.reticleRing} r={78} />
-      <path className={fx.crosshair} d="M -150 0 L -40 0 M 40 0 L 150 0 M 0 -150 L 0 -40 M 0 40 L 0 150" />
-      <circle className={fx.lockDot} r={10} />
-    </g>
+    <>
+      {shadows.map((s, i) => (
+        <g key={i} transform={`translate(${s.x} ${s.y})`}>
+          <g
+            className={fx.legionShadow}
+            data-shadow
+            data-rank={s.rank}
+            style={vars({ "--rank": s.rank, "--i": i % LEGION_SHIPS })}
+          >
+            <Piece unit={s.unit} owner={sprite} size={SHADOW.size} />
+          </g>
+        </g>
+      ))}
+    </>
   );
 }
 
@@ -299,21 +331,103 @@ function Grapple() {
   );
 }
 
-/** Argent Flight — Helix Protocol: podwójna spirala, po której pną się skrzydła. */
-function Helix() {
-  const strand = (phase: number) =>
-    `M 0 260 ${seq(26, (k) => {
-      const y = 260 - k * 21;
-      return `L ${(Math.sin(k * 0.55 + phase) * 52).toFixed(1)} ${y}`;
-    }).join(" ")}`;
+/** Most ships one flock draws (the ships that moved, evenly thinned out above it). */
+export const FLOCK_MAX = 6;
+/** Radius of the ring the flock settles on round the command token (a lone ship sits on it). */
+const FLOCK_SLOT = 62;
+
+/** The ships the hero really moved (fact `hero_ship`) as sprite keys, thinned out to `FLOCK_MAX`. */
+export function flockKeys(ships: Record<string, number>): string[] {
+  const all = Object.entries(ships).flatMap(([baseType, count]) =>
+    Array.from({ length: Math.max(0, count) }, () => asyncOfBase(baseType)),
+  );
+  return all.length <= FLOCK_MAX ? all : seq(FLOCK_MAX, (i) => all[Math.floor((i * all.length) / FLOCK_MAX)]);
+}
+
+/** Degrees a ship turns on its way in. */
+const FLOCK_SWEEP = 470;
+
+/**
+ * Where ship `i` of `n` ends (angle, radius) and the radius it starts from: all ships turn the same
+ * way from outside the system and end on different slots round the token, so the flock reads as one
+ * body folding in. Fixed numbers: everybody sees the same flight.
+ */
+export function flockOrbit(i: number, n: number) {
+  return {
+    slot: n === 1 ? 0 : -90 + (i * 360) / n,
+    slotR: n === 1 ? 0 : FLOCK_SLOT,
+    outer: 200 + (i % 3) * 14,
+  };
+}
+
+/**
+ * The tail a ship draws behind it, in the frame that turns with it (the ship at (0, 0) flies
+ * towards +y round a centre on its left): a tapered crescent along the arc it has just flown,
+ * wide at the ship and fading to a point. One filled shape, no polyline, so it stays smooth.
+ */
+const FLOCK_TAIL = (() => {
+  const R = 130; // radius of the arc the tail follows
+  const SPAN = 0.85; // radians of arc behind the ship (about two ship lengths)
+  const WIDTH = 10; // half-width at the ship
+  const steps = 10;
+  const side = (sign: number) =>
+    seq(steps + 1, (k) => {
+      const phi = (k / steps) * SPAN;
+      const w = WIDTH * (1 - k / steps) * sign;
+      // Centre line (R(cos phi - 1), -R sin phi); its normal points away from the arc's centre.
+      const x = R * (Math.cos(phi) - 1) + w * Math.cos(phi);
+      const y = -R * Math.sin(phi) - w * Math.sin(phi);
+      return `${x.toFixed(1)} ${y.toFixed(1)}`;
+    });
+  const left = side(1);
+  const right = side(-1).reverse();
+  return `M ${left.join(" L ")} L ${right.join(" L ")} Z`;
+})();
+
+/**
+ * Argent Flight — Mirik Aun Sissiri (Helix Protocol). The Shikrai are birds and fly in flocks
+ * (`factions/pok.json:3`, ANIMATIONS_LORE.md): the ships the hero really moved (`ships`, from the
+ * `hero_ship` facts) swirl in from the dark as one murmuration, each drawing a short soft tail,
+ * and settle round the command token that the card needs in the system (T-0043). Never more ships
+ * than moved; no line is left on the board once they land.
+ */
+function Flock({ owner, ships = [] }: DrawProps) {
+  const color = owner?.color;
   return (
-    <g className={fx.helix}>
-      <path className={fx.strand} d={strand(0)} pathLength={100} />
-      <path className={fx.strand} data-b d={strand(Math.PI)} pathLength={100} />
-      {seq(4, (i) => (
-        <path key={i} className={fx.chevron} d="M -22 10 L 0 -8 L 22 10" style={vars({ "--i": i })} />
-      ))}
-    </g>
+    <>
+      <g className={fx.flockToken} data-token>
+        <path className={fx.flockTokenHex} d={hex(26)} />
+      </g>
+      <circle className={fx.flockPing} r={40} />
+      {ships.map((unit, i) => {
+        const { slot, slotR, outer } = flockOrbit(i, ships.length);
+        return (
+          // Turn, fly in, stay upright: the nested groups share one clock. The tail sits in the
+          // turning frame, so it always trails the ship (a CSS offset path does not paint on a
+          // foreignObject).
+          <g key={i} transform={`rotate(${slot})`} style={vars({ "--i": i })} data-flight>
+            <g className={fx.flockTurn} style={vars({ "--sweep": `${FLOCK_SWEEP}deg` })}>
+              <g
+                className={fx.flockRadial}
+                data-radius={`${outer} ${slotR}`}
+                style={vars({ "--r0": `${outer}px`, "--r1": `${slotR}px` })}
+              >
+                <path className={fx.flockTail} d={FLOCK_TAIL} fill="url(#fxFlockTail)" data-tail />
+                {color ? (
+                  <g
+                    className={fx.flockUpright}
+                    data-ship
+                    style={vars({ "--sweep": `${FLOCK_SWEEP}deg`, "--slot": `${slot}deg` })}
+                  >
+                    <Piece unit={unit} owner={{ color, faction: owner.faction }} size={54} />
+                  </g>
+                ) : null}
+              </g>
+            </g>
+          </g>
+        );
+      })}
+    </>
   );
 }
 
@@ -470,19 +584,82 @@ function navigators(tile: Tile, owner: MarkOwner | undefined): string[] {
     .slice(0, WARP_SLOTS.length);
 }
 
-/** Saar — Armageddon Relay: fala uderzeniowa toczy się z doku na sąsiednie systemy. */
-function Blast() {
+/** True when the owner has a space dock in the system (in space or on a planet). */
+function hasDock(tile: Tile, owner: MarkOwner | undefined): boolean {
+  const keys = [owner?.faction, owner?.color].filter((k): k is string => !!k);
+  const lists = [tile.unitsByFaction, ...Object.values(tile.planets).map((p) => p.unitsByFaction)];
+  return lists.some((by) => keys.some((k) => by?.[k]?.some((u) => u.entityId === "sd" && u.count > 0)));
+}
+
+/** The planet of `tile` where the owner's dock stands; `undefined` = in space (or none). */
+function dockPlanet(tile: Tile, owner: MarkOwner | undefined): string | undefined {
+  const keys = [owner?.faction, owner?.color].filter((k): k is string => !!k);
+  return Object.entries(tile.planets).find(([, p]) =>
+    keys.some((k) => p.unitsByFaction?.[k]?.some((u) => u.entityId === "sd" && u.count > 0)),
+  )?.[0];
+}
+
+/**
+ * Where the owner's dock next to `tile` stands (its planet, else the system centre), relative to
+ * the tile centre; none = no dock near.
+ */
+function dockReach(
+  tile: Tile,
+  neighbors: Tile[] | undefined,
+  owner: MarkOwner | undefined,
+): { dx: number; dy: number } | undefined {
+  const dock = (neighbors ?? []).find((n) => hasDock(n, owner));
+  if (!dock) return undefined;
+  const from = center(tile);
+  const to = markPoint(dock, dockPlanet(dock, owner));
+  return { dx: Math.round(to.x - from.x), dy: Math.round(to.y - from.y) };
+}
+
+/** The few rim pieces whose outer edge catches a glint once the glass has cooled. */
+const glinting = (i: number) => i % 12 === 5;
+
+/**
+ * Saar — Gurno Aggero (Armageddon Relay). The floating dock next to the system fires its relay: the
+ * dock's hexes tighten, a lance crosses from the dock's planet to the system, a brief flash, and the
+ * blast leaves a band of glassed rock along the scorched edge of the system - the card's own
+ * flavour is a hemisphere "scoured down to ash and bedrock" (`cardLore.ts:49`, T-0043). The band
+ * glasses from the side the lance came in, glows white, cools through the Saar orange to amber
+ * glass with a few fine cracks and glints. It passes under unit stacks but never lies on planets,
+ * names, values or the system number (`glassRim`). `dock` is where the owner's dock stands;
+ * without it (an old entry) the lance comes from above.
+ */
+function Relay({ dock, rim = [], rimShift = { x: 0, y: 0 } }: DrawProps) {
+  const from = dock ?? { dx: 0, dy: -260 };
+  const inFrom = (Math.atan2(from.dy, from.dx) * 180) / Math.PI;
+  // How far round the rim from the lance's side (0 = first to glass, 1 = the far side).
+  const sweep = (angle: number) => Math.abs(((angle - inFrom + 540) % 360) - 180) / 180;
   return (
     <>
-      {seq(3, (i) => (
-        <path key={i} className={fx.relay} d={hex(110 - i * 25)} style={vars({ "--i": i })} />
-      ))}
-      <circle className={fx.blastCore} r={70} />
-      <circle className={fx.shock} r={120} />
-      <circle className={fx.shock} data-late r={120} />
-      <Ring n={14}>
-        {(i) => <path className={fx.debris} d="M -4 0 L 0 -14 L 5 -2 Z" style={vars({ "--dist": `${-170 - ((i * 53) % 140)}px` })} />}
-      </Ring>
+      <g transform={`translate(${from.dx} ${from.dy})`} data-relay>
+        {seq(2, (i) => (
+          <path key={i} className={fx.relay} d={hex(70 - i * 24)} style={vars({ "--i": i })} />
+        ))}
+      </g>
+      <path className={fx.relayBeam} d={`M ${from.dx} ${from.dy} L 0 0`} pathLength={100} />
+      <path className={fx.relayLance} data-lance d={`M ${from.dx} ${from.dy} L 0 0`} pathLength={100} />
+      <circle className={fx.relayCore} r={40} />
+      <g transform={`translate(${rimShift.x} ${rimShift.y})`} data-crust>
+        {rim.map((piece, i) => (
+          <g
+            key={i}
+            className={fx.crustHeat}
+            data-under={piece.under}
+            style={vars({ "--sweep": sweep(piece.angle).toFixed(2) })}
+          >
+            {/* The glass (one gradient over the whole band), the heat on it that cools away, a fine crack. */}
+            <path className={fx.crustPlate} data-plate d={piece.d} fill="url(#fxSaarGlass)" />
+            <path className={fx.crustHot} d={piece.d} />
+            <path className={fx.crustCrack} d={piece.edge} />
+            {piece.crack && <path className={fx.crustCrack} d={piece.crack} data-crack />}
+            {glinting(i) && <path className={fx.glint} d={piece.edge} data-glint />}
+          </g>
+        ))}
+      </g>
     </>
   );
 }
@@ -601,6 +778,19 @@ export function MarkDefs() {
         <stop offset="60%" style={c("rgb(var(--tone))", 0.18)} />
         <stop offset="100%" style={c("rgb(var(--tone))", 0)} />
       </radialGradient>
+      {/* Argent: a ship's tail, bright at the ship (bottom of its box), gone at the far end. */}
+      <linearGradient id="fxFlockTail" x1="0" y1="1" x2="0" y2="0">
+        <stop offset="0%" style={c("rgb(255 240 210)", 0.95)} />
+        <stop offset="35%" style={c("rgb(var(--tone))", 0.8)} />
+        <stop offset="100%" style={c("rgb(var(--tone))", 0)} />
+      </linearGradient>
+      {/* Saar: vitrified rock - smoky amber glass lit from the upper left, darkening to obsidian. */}
+      <linearGradient id="fxSaarGlass" gradientUnits="userSpaceOnUse" x1="-130" y1="-130" x2="130" y2="130">
+        <stop offset="0%" style={c("rgb(255 226 180)", 0.95)} />
+        <stop offset="28%" style={c("rgb(var(--tone))", 0.85)} />
+        <stop offset="55%" style={c("rgb(var(--tone))", 0.6)} />
+        <stop offset="100%" style={c("rgb(40 26 18)", 0.75)} />
+      </linearGradient>
       {/* Outline of a marked system: only the rim of the hex is tinted, the units in it stay readable. */}
       <radialGradient id="fxHexRim">
         <stop offset="80%" style={c("rgb(var(--tone))", 0)} />
@@ -625,8 +815,16 @@ type DrawProps = {
   pods?: number[];
   /** Where these pods stand, from the middle of the planet. */
   spots?: { x: number; y: number }[];
-  /** Flagship and dreadnoughts of the owner in the system (L1Z1X). */
+  /** Ships a mark draws: flagship and dreadnoughts (L1Z1X), the moved flock (Argent). */
   ships?: string[];
+  /** The Letnev shadows of this system and where they stand (`legionSpots`). */
+  shadows?: LegionShadow[];
+  /** Where the owner's dock stands, relative to this system (Saar's relay). */
+  dock?: { dx: number; dy: number };
+  /** Saar's band of glass along the free rim of the system (`glassRim`), from the tile centre... */
+  rim?: RimPiece[];
+  /** ...and where the tile centre is from the mark's spot. */
+  rimShift?: { x: number; y: number };
 };
 
 /** The units a signature note placed, as sprite keys in placing order (RULES.md 64.5). */
@@ -698,13 +896,13 @@ const DRAW: Record<
   crown: Crown,
   forge: Forge,
   aegis: Aegis,
-  reticle: Reticle,
+  legion: Legion,
   circuit: Circuit,
   grapple: Grapple,
-  helix: Helix,
+  flock: Flock,
   drop: Drop,
   warp: Warp,
-  blast: Blast,
+  relay: Relay,
   psi: Psi,
   awaken: Awaken,
 };
@@ -783,7 +981,21 @@ export function Mark({
             owner={owner}
             pods={pods}
             spots={planet && pods ? podSpots(tile, planet, pods.length) : undefined}
-            ships={mark === "warp" ? (heroShips ? heroShipKeys(heroShips) : navigators(tile, owner)) : undefined}
+            ships={
+              mark === "warp"
+                ? heroShips
+                  ? heroShipKeys(heroShips)
+                  : navigators(tile, owner)
+                : mark === "flock"
+                  ? heroShips
+                    ? flockKeys(heroShips)
+                    : fleetOf(tile, owner, ALL_SHIPS, FLOCK_MAX)
+                  : undefined
+            }
+            shadows={mark === "legion" ? legionSpots(tile, fleetOf(tile, owner, CAPITAL_SHIPS, LEGION_SHIPS)) : undefined}
+            dock={mark === "relay" ? dockReach(tile, neighbors, owner) : undefined}
+            rim={mark === "relay" ? glassRim(tile) : undefined}
+            rimShift={mark === "relay" ? { x: center(tile).x - c.x, y: center(tile).y - c.y } : undefined}
           />
         ) : (
           <Maw

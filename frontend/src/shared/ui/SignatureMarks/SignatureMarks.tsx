@@ -807,6 +807,79 @@ function DevourMaw({ rival }: GlyphProps) {
   );
 }
 
+/** Where the Vortex maw opens and where the chosen unit stands, from the system centre. */
+const VORTEX_MAW = { x: -46, y: -34 };
+const VORTEX_UNIT = { x: 44, y: 30 };
+
+/**
+ * Three shear lines from the maw's rim to the unit, side by side: each kinks twice across the line
+ * (a snap, not a curve) and they meet at both ends.
+ */
+const VORTEX_SHEAR = [-9, 0, 9].map((offset) => {
+  const from = { x: VORTEX_MAW.x + 22, y: VORTEX_MAW.y + 15 };
+  const to = { x: VORTEX_UNIT.x - 16, y: VORTEX_UNIT.y - 11 };
+  const [dx, dy] = [to.x - from.x, to.y - from.y];
+  const len = Math.hypot(dx, dy);
+  const [nx, ny] = [-dy / len, dx / len];
+  const at = (k: number, jag: number) =>
+    `${(from.x + dx * k + nx * (offset + jag)).toFixed(1)} ${(from.y + dy * k + ny * (offset + jag)).toFixed(1)}`;
+  return `M ${from.x} ${from.y} L ${at(0.38, 8)} L ${at(0.62, -8)} L ${to.x} ${to.y}`;
+});
+
+/**
+ * Cabal Vortex (map, T-0147). Source: the card flavour (`cardLore.ts` "vtx"): "a localized gravity
+ * shear snapped outward from Acheron's rift, seizing an unescorted frigate ... reeling the helpless
+ * vessel straight into the Cabal's maw". A red maw with the emblem's eye ring opens beside the unit,
+ * three shear lines snap out to it, and a GHOST of that unit is reeled in: the card captures a unit of
+ * that type from the rival's reinforcements, so the piece on the board stays where it is. The unit is
+ * the type the note names (`lost`, passed on as `owner.units`), drawn in the victim's colour; an old
+ * entry without it keeps the plain ship silhouette.
+ */
+function Vortex({ owner, rival }: GlyphProps) {
+  const unit = (owner?.units ?? [])[0];
+  const pull = { "--tx": `${VORTEX_MAW.x - VORTEX_UNIT.x}px`, "--ty": `${VORTEX_MAW.y - VORTEX_UNIT.y}px` };
+  return (
+    <>
+      <Frame impact={6} r={48} />
+      <g transform={`translate(${VORTEX_MAW.x} ${VORTEX_MAW.y})`} data-part="maw">
+        <circle className={cx(s.halo, s.bloom)} r={64} style={t(0, 9, { "--o": 1 })} />
+        <g className={s.fadeOut} style={t(8.5, 2)}>
+          <circle className={cx(s.body, s.pop)} r={26} style={t(0.4, 2)} />
+          <circle className={cx(s.strokeHot, s.pop)} r={13} style={t(1, 2)} />
+          <circle className={cx(s.fillHot, s.pop)} cx={9} cy={-9} r={4} style={t(1.4, 1.5)} />
+          {seq(4, (i) => (
+            <g key={i} transform={`rotate(${i * 90})`}>
+              <path className={cx(s.stroke, s.spin)} d="M 0 -30 Q 22 -30 30 -10" style={t(0.6 + i * 0.15, 8, { "--rot": "-200deg", "--origin": "0px 30px" })} />
+            </g>
+          ))}
+        </g>
+        <circle className={cx(s.stroke, s.implode)} r={34} style={t(8, 2)} />
+      </g>
+      {VORTEX_SHEAR.map((d, i) => (
+        <path
+          key={i}
+          className={cx(i === 1 ? s.strokeHot : s.stroke, s.drawOut)}
+          d={d}
+          pathLength={100}
+          style={t(2 + i * 0.2, 3)}
+        />
+      ))}
+      <g transform={`translate(${VORTEX_UNIT.x} ${VORTEX_UNIT.y})`} data-part="seized">
+        <circle className={cx(s.stroke, s.ring)} r={22} style={t(3, 3, { "--s1": 1.4 })} />
+        <g className={s.fadeIn} style={t(2.6, 1)}>
+          {unit ? (
+            <g className={s.swallow} style={t(4.4, 4, pull)}>
+              <Piece unit={unit} owner={rival} size={unit === "ff" || unit === "gf" ? 32 : 42} ghost />
+            </g>
+          ) : (
+            <path className={cx(s.fillTone, s.swallow)} d={SHIP} style={t(4.4, 4, pull)} />
+          )}
+        </g>
+      </g>
+    </>
+  );
+}
+
 /** Nomad The Thundarian: time ripples inward, the dice fly back up, the round counter unwinds. */
 function Rewind() {
   return (
@@ -966,6 +1039,7 @@ const GLYPHS = {
   watcher: Watcher,
   liberate: Liberate,
   mageon: Mageon,
+  vortex: Vortex,
   ambush: Ambush,
   munitions: Munitions,
   exotrireme: Exotrireme,

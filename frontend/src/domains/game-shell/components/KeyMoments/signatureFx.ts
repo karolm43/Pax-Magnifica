@@ -11,8 +11,16 @@
  * rare components), `B` = a micro mark (no dim, at most ~1 s, never blocks the queue) for
  * anything that can fire most rounds. `short` in the settings plays A as B.
  */
-import type { HeroFxRecipe } from "./heroBoardFx";
+import type { FxMark, HeroFxRecipe } from "./heroBoardFx";
 import type { BattleFxRecipe } from "@/domains/battle/battleSignatureStore";
+import type { SignatureGlyphName } from "@/shared/ui/SignatureMarks/SignatureMarks";
+
+/**
+ * A map signature drawn by a shared glyph whose name is not in `FxMark` yet (T-0147: `heroBoardFx.ts`
+ * was locked by T-0133 then). `HeroFxMarks` sends every `SIGNATURE_GLYPHS` name to the glyph at run
+ * time, so only the type is widened here. Fold the name into `FxMark` when that file is free.
+ */
+const glyphMark = (name: SignatureGlyphName): FxMark => name as FxMark;
 
 export type SignatureTier = "A" | "B";
 
@@ -273,6 +281,27 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
         { at: 0, name: "plasma", gain: 0.3, rate: 0.5 },
         { at: 260, name: "explosionHeavy", gain: 0.3, rate: 0.5, reverse: true, endIn: 800 },
         { at: 860, name: "arriveHeavy", gain: 0.25, rate: 0.6 },
+      ],
+    },
+  },
+  // Cabal - Vortex (ACTION: exhaust to capture 1 unit of a rival's unit type from their reinforcements,
+  // choosing a unit next to a Cabal space dock). Tier A over the chosen unit's system (the note's
+  // position): the maw opens, a gravity shear snaps out and reels a ghost of that unit in - the
+  // board piece stays (source: `cardLore.ts` "vtx"; T-0147). Red from `assets/factions/cabal.png`.
+  "technologies:vtx": {
+    tier: "A",
+    recipe: {
+      dim: 0.22,
+      target: "token",
+      mark: glyphMark("vortex"),
+      tone: "200 30 70",
+      ms: 2800,
+      area: { self: true, kinds: ["gain"] },
+      sounds: [
+        { at: 0, name: "warSunEnter", gain: 0.3, rate: 0.55 },
+        { at: 560, name: "laser", gain: 0.3, rate: 0.7 },
+        { at: 1250, name: "explosionHeavy", gain: 0.3, rate: 0.5, reverse: true, endIn: 900 },
+        { at: 2250, name: "arriveHeavy", gain: 0.25, rate: 0.6 },
       ],
     },
   },

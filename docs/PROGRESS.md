@@ -655,3 +655,20 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Work queue: 53 animations left in `docs/ANIMATIONS_PLAN.md` "Work queue", tickets T-0141..T-0152. PAX has no separate unit animations (user).
 - QA: backend 1951 passed on the touched areas, ruff and mypy clean; frontend tsc clean, vitest `shared/ui` + `battle` + `map` 475 passed.
 - Next: the user's verdict on T-0142, then T-0143 (space docks) and the rest of the queue.
+
+## Night session 2026-12-06: faction animations - destroyers, docks, Titans/Mentak, heroes, Bastion/Cabal, battle feel (T-0132..T-0156)
+
+- Done (user verdicts): T-0142 U1 destroyers (Strike Wing Alpha, Exile, Linkship); T-0143 U1 space docks (Floating
+  Factory, Dimensional Tear, Helios: production moment on the map, Floating Factory flight thrusters; replay now
+  waits for the forge); T-0144 U1 Saturn Engine, Corsair, Hel-Titan; T-0133 four map heroes redrawn on Opus
+  (Mirik Aun Sissiri flock, Darktalon Treilla shadows in free space, Gurno Aggero glass band, Director Nel
+  flatline revived); T-0147 Galvanize standard, Proxima Targeting VI volley, Vortex maw, Al'raith Fracture scene.
+- Battle feel from the user's play: T-0153 roll buttons level, faction name on one line; T-0154 fighters circle
+  slowly with momentum, ground combat calmer.
+- T-0132 fact sheet closed with a corrections block (several "no note" claims were stale after T-0139/T-0140).
+- In review: T-0145 U1 Exotrireme and Prototype War Sun (user verdict pending; doc rows not pasted yet).
+- New: T-0155 (designer, Galvanize standard bigger + on ships), T-0156 (builder, Proxima roll facts).
+- User decision: never Sonnet for anything graphic (T-0133 Sonnet attempt rejected); Opus designer only.
+- QA: frontend tsc, eslint, vitest (battle, map, shared/ui, game-shell, styles, entities/replay) and build green
+  per ticket; backend untouched except docs (`tests/test_tickets.py`, `tests/test_signature_fx_guard.py`).
+- Next: user verdict on T-0145, then T-0155, T-0146, T-0148..T-0152, T-0134..T-0136.

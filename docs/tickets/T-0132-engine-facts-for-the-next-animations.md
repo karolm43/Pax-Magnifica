@@ -1,7 +1,7 @@
 ---
 id: T-0132
 title: Fact sheet - what the engine sends for each planned animation and where its drawing lives
-status: review
+status: done
 owner: builder
 scope: docs
 created: 2026-12-06
@@ -60,6 +60,21 @@ uv run pytest -q tests/test_tickets.py
 - Any code change, any change to `docs/ANIMATIONS_PLAN.md` or `docs/rules/`.
 
 ## Result
+
+**Corrections (spot-check 2026-12-06, after T-0139/T-0140 landed) - these override the tables below.**
+Redraw rows checked (Argent, Letnev, Saar, Ral Nel heroes, Hylarim, header) are reliable. The "Note or fact
+today" column and the Gaps table are stale in places; re-grep before relying on a "NONE":
+1. Proxima Targeting VI: a note exists, `src/core/hooks/factions/bastion.py:473-476` (`technologies:proxima`,
+   "{hits} bombardment hits", position, victim).
+2. Gravleash Maneuvers: a note exists, `src/core/hooks/factions/letnev.py:906-909` (`breakthroughs:letnevbt`,
+   "bonus on {base_type}", position, units).
+3. Terraform: a note exists, `src/core/hooks/factions/titans.py:705-708` (`promissory_notes:terraform`,
+   "attached to {planet}", position, planet).
+4. Shard of the Throne: `covers="relics:shard"` already at `src/core/relics_passive.py:77`; the gain note has no position.
+5. Devotion: the detail is already `"1 hit on {target}"` (`yin.py:458`); drop that gap.
+6. Letani Warrior II battle row: the player is read at `BattleFleet.tsx:712-719,832`, not 661/665/778.
+7. Feed filter: `keyMoments.ts:477-480`, not 483-486.
+Dimensional Tear and Helios space docks have no row in the "New" table.
 
 Read-only audit (2026-12-06). No file outside this ticket was changed.
 

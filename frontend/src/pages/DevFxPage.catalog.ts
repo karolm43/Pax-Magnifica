@@ -153,6 +153,13 @@ const SIGNATURE_PLACE: Record<string, Placement> = {
     victim: { faction: "sol", color: RIVAL_COLOR },
   },
   "technologies:pm": { areas: at("gain", SPOT.home) },
+  // Vortex: the note's `lost` (the captured type) reaches the map mark as `units`
+  // (`signatureMapUnits`, T-0147); the ghost wears the victim's colour.
+  "technologies:vtx": {
+    units: [{ planet: null, units: { destroyer: 1 } }],
+    lost: { destroyer: 1 },
+    victim: { faction: "sol", color: RIVAL_COLOR },
+  },
   // The battle signatures that name the ships they take (RULES.md 64.5). Ambush: two cruisers
   // by default (`?units=destroyer:2` for the other option); the enemy side is a mock rival.
   "abilities:ambush": { units: [{ planet: null, units: { cruiser: 2 } }] },

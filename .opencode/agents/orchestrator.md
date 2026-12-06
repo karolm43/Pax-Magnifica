@@ -146,6 +146,9 @@ this session and burn it fast.
 - Split every frontend block: logic, state, data, tests, test setup, screenshots and QA runs go to
   `builder` / `explore`; `designer` gets only what is seen (layout, motion, drawing), because only
   it makes good-looking UI. The logic ticket comes first and leaves a working, plain interface.
+- **Never run `designer` (or any graphic work: UI, animation, drawing) on Sonnet** (user decision
+  2026-12-06, after T-0133 was rejected). Visual work runs on Opus only. Sonnet may take logic, tests
+  or reading when the free models fail.
 - Nobody here can see how much of the limit is used; only the user can (`/usage` in Claude Code).
   Before every `designer` start ask for the percentage and the reset time. From about 60 % start only
   a small ticket, from about 80 % none: write the handoff and give the rest to DeepSeek.

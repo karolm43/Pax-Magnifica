@@ -95,7 +95,7 @@ function RollSide({
   return (
     <section className={styles.rollSide} data-place={place} aria-label={`${name}: combat roll`}>
       <header className={styles.rollSideHead}>
-        <b>{name}</b>
+        <b title={name}>{name}</b>
         <small>
           {side.totalDice} {side.totalDice === 1 ? "die" : "dice"}
         </small>

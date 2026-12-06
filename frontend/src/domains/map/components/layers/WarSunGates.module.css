@@ -68,6 +68,84 @@
   animation: gateForge 2.6s linear infinite;
 }
 
+/* Prototype War Sun I (T-0145; muaat_warsun "Rough-welded and radiating enough thermal glare to
+   blind standard optics", `entities/lore/cardLore.ts`): the forge flickers unevenly and throws a
+   white glare bloom as it opens. */
+.gate[data-proto="1"] {
+  animation:
+    gateIn var(--gate-duration) ease-in-out var(--gate-delay) both,
+    gateGlare 0.34s steps(2, jump-none) var(--gate-delay) 4;
+}
+
+.gate[data-proto="1"][data-gate="gateOut"] {
+  animation-name: gateOut, gateGlare;
+}
+
+/* Prototype War Sun II (pws2 "Slag rained from the orbital rings of Muaat as the refined sphere broke
+   clear of the gantry, its containment core burning brighter and faster"): a whiter, faster forge;
+   four dark gantry struts break away outward and slag drops fall from its rim. */
+.gate[data-proto="2"] {
+  background: radial-gradient(
+    circle closest-side,
+    #fff 0%,
+    #fffbe8 26%,
+    #fde68a 44%,
+    #fb923c 66%,
+    rgba(185, 28, 28, 0.7) 84%,
+    rgba(80, 8, 4, 0.3) 94%,
+    transparent 100%
+  );
+  box-shadow:
+    0 0 36px 12px rgba(253, 230, 138, 0.6),
+    0 0 80px 22px rgba(249, 115, 22, 0.3);
+}
+
+.gate[data-proto="2"]::after {
+  animation-duration: 1.2s;
+}
+
+.gate[data-proto="2"]::before {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  border-radius: 50%;
+  background:
+    linear-gradient(0deg, transparent 40%, #fdba74 41%, #44403c 43% 57%, #fdba74 59%, transparent 60%) center / 100% 14% no-repeat,
+    linear-gradient(90deg, transparent 40%, #fdba74 41%, #44403c 43% 57%, #fdba74 59%, transparent 60%) center / 14% 100% no-repeat,
+    radial-gradient(circle at 26% 70%, #fde68a 0 2.5%, transparent 4%),
+    radial-gradient(circle at 70% 76%, #fb923c 0 3%, transparent 4.5%),
+    radial-gradient(circle at 52% 84%, #fff4c2 0 2%, transparent 3.5%);
+  -webkit-mask: radial-gradient(circle, transparent 30%, #000 34%);
+  mask: radial-gradient(circle, transparent 30%, #000 34%);
+  filter: drop-shadow(0 0 3px rgba(249, 115, 22, 0.9));
+  animation: gateGantry var(--gate-duration) ease-out var(--gate-delay) both;
+}
+
+@keyframes gateGlare {
+  0% {
+    filter: brightness(1);
+  }
+  100% {
+    filter: brightness(1.7) drop-shadow(0 0 18px rgba(255, 255, 255, 0.9));
+  }
+}
+
+@keyframes gateGantry {
+  0%,
+  20% {
+    opacity: 0;
+    transform: scale(0.6) translateY(0);
+  }
+  32% {
+    opacity: 1;
+    transform: scale(0.75) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.35) translateY(18%);
+  }
+}
+
 /* 1550 ms: open when the war sun starts to sink (GATE_SINK_AT), shut after it is gone. */
 @keyframes gateIn {
   0% {

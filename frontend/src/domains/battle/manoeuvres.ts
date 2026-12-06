@@ -116,7 +116,7 @@ export function victoryTrack(c: Flying, now: number, field: Field): Track {
   const [wish, outMs, backMs] = isGround(c)
     ? [60, 2800, 3600]
     : isFighter(c)
-      ? [170, 620, 900]
+      ? [170, 1150, 1500]
       : isCapital(c)
         ? [56, 2600, 3200]
         : [100, 1300, 1700];
@@ -178,9 +178,16 @@ export type VolleyPlan = {
   shots: PlannedShot[];
 };
 
-/** A dive lasts this long up to the shot, the way back after it (shortest, longest). */
-export const DIVE_MS = [850, 1100] as const;
-export const RUN_BACK_MS = [950, 1180] as const;
+/**
+ * A dive lasts this long up to the shot, the way back after it (shortest, longest). Slow enough to
+ * read as a fighter run, not a jump (T-0154); the way back still ends within 3.6 s of the first shot.
+ */
+export const DIVE_MS = [1500, 1900] as const;
+export const RUN_BACK_MS = [1450, 1700] as const;
+/** Time per px of the way (ms): a run takes about half a second more than the old dash. */
+const RUN_PACE = 2;
+/** After the shot the fighter banks away in a wide arc for this long. */
+const BREAK_MS = 320;
 /** The wings of a side attack one after the other: time between two waves and between wingmen. */
 const WAVE_MS = 260;
 const WAVES_MS = 820;
@@ -188,6 +195,9 @@ const WINGMAN_MS = 55;
 /** Escorts leave the line this long before their first shot and are back this long after the last. */
 const PUSH_MS = 750;
 const FALL_BACK_MS = 1150;
+/** Ground troops take longer for both: they advance and fall back calmly (T-0154). */
+const GROUND_PUSH_MS = 1250;
+export const GROUND_FALL_BACK_MS = 1800;
 
 type Order = { bolt: Bolt; shooter: Flying; target: Flying; at: number };
 
@@ -232,14 +242,15 @@ function attackRun(c: Flying, target: Flying, now: number, fireAt: number, field
   const f = Math.max(first + 20, Math.min(first + between(c.key, 22, 50, 130), tf - 120));
   const fan = (index - (count - 1) / 2) * 46;
   const fire = { f, l: inside((lane ? lane.l + (tl - lane.l) * 0.65 : tl) + fan, f) };
-  const turn = { f: f + 24, l: inside(fire.l + sign(wing, 200 + (seed % 991)) * 90, f + 24) };
+  // The break is a wide banking arc away from the line of fire, not a hop.
+  const turn = { f: f + 30, l: inside(fire.l + sign(wing, 200 + (seed % 991)) * 120, f + 30) };
 
   const way = (points: Pose[]) =>
     points.slice(1).map((p, i) => Math.hypot(p.f - points[i].f, p.l - points[i].l));
   const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
   const gates = lane ? [{ f: lane.near, l: lane.l }, { f: lane.far, l: lane.l }] : [];
   const pose = c.at(Math.max(now, fireAt - 1000));
-  const diveMs = clamp(sum(way([pose, ...gates, fire])), ...DIVE_MS);
+  const diveMs = clamp(sum(way([pose, ...gates, fire])) * RUN_PACE, ...DIVE_MS);
   const start = knotAt(c, Math.max(now, fireAt - diveMs));
 
   /** Points with times: every stretch takes its share of `ms` by its length. */
@@ -251,8 +262,8 @@ function attackRun(c: Flying, target: Flying, now: number, fireAt: number, field
     return points.map((p, i) => ({ ...p, t: (at += (ms * ways[i]) / total) }));
   };
   const back = [...gates].reverse();
-  const breakMs = 190;
-  const backMs = clamp(sum(way([turn, ...back, HOME])) * 1.1 + breakMs, ...RUN_BACK_MS);
+  const breakMs = BREAK_MS;
+  const backMs = clamp(sum(way([turn, ...back, HOME])) * RUN_PACE + breakMs, ...RUN_BACK_MS);
   return through(start, [
     ...timed(start, [...gates, fire], start.t, fireAt - start.t),
     { ...turn, t: fireAt + breakMs },
@@ -265,17 +276,17 @@ function pushOut(c: Flying, now: number, first: number, last: number, field: Fie
   const ground = isGround(c);
   const room = limits(c, c.home, field, c.size / 2 + 6).front;
   const far = ground
-    ? c.asyncId === "mf" ? 16 : between(c.key, 23, 46, 84)
+    ? c.asyncId === "mf" ? 14 : between(c.key, 23, 40, 70)
     : between(c.key, 23, 60, 105);
   const f = Math.min(far, room);
   const l = sign(c.key, 24) * Math.min(16, c.room);
-  const lead = ground ? 200 : 60;
+  const lead = ground ? 250 : 60;
   return {
     knots: [
-      knotAt(c, Math.max(now, first - PUSH_MS)),
+      knotAt(c, Math.max(now, first - (ground ? GROUND_PUSH_MS : PUSH_MS))),
       { t: first - lead, f, l: l * 0.4, vf: ground ? 0 : 30, vl: 0 },
-      { t: last + 300, f: ground ? f : f * 0.95, l, vf: ground ? 0 : -40, vl: 0 },
-      { t: last + FALL_BACK_MS, f: 0, l: 0, vf: 0, vl: 0 },
+      { t: last + (ground ? 400 : 300), f: ground ? f : f * 0.95, l, vf: ground ? 0 : -40, vl: 0 },
+      { t: last + (ground ? GROUND_FALL_BACK_MS : FALL_BACK_MS), f: 0, l: 0, vf: 0, vl: 0 },
     ],
   };
 }
@@ -384,7 +395,7 @@ export function planVolley({
   };
   const add = (key: string, pulse: Pulse) => pulses.set(key, [...(pulses.get(key) ?? []), pulse]);
   const busy = (key: string, t: number) =>
-    (pulses.get(key) ?? []).some((p) => p.shape === "swing" && Math.abs(p.t - t) < 600);
+    (pulses.get(key) ?? []).some((p) => p.shape === "swing" && Math.abs(p.t - t) < 760);
 
   // 2. Capital ships stay in the line and take every recoil.
   for (const own of volleys.values()) {
@@ -403,14 +414,15 @@ export function planVolley({
     const to = bolt.hit
       ? there
       : { x: there.x + (roll(200 + i) - 0.5) * 50, y: there.y + s * (target.size * 0.5 + 16 + roll(300 + i) * 26) };
-    const back = -(isGround(target) ? 14 : clamp(1500 / target.size, 10, 26));
+    const ground = isGround(target);
+    const back = -(ground ? 10 : clamp(1500 / target.size, 10, 26));
     if (bolt.hit) {
-      add(target.key, { t: lands, ms: 900, f: back, l: s * back * 0.5, shape: "kick" });
+      add(target.key, { t: lands, ms: ground ? 1200 : 900, f: back, l: s * back * 0.5, shape: "kick" });
     } else if (!busy(target.key, lands) && target.asyncId !== "ws") {
-      // A quick sidestep, away from the shot that passes beside it.
+      // A sidestep, away from the shot that passes beside it: a fighter rolls aside, not a twitch.
       const small = isFighter(target) || target.asyncId === "dd";
-      const step = isGround(target) ? 5 : small ? 24 : target.size * 0.3 + 6;
-      const ms = small ? 520 : 900;
+      const step = ground ? 4 : small ? 24 : target.size * 0.3 + 6;
+      const ms = isFighter(target) ? 720 : small ? 520 : ground ? 1100 : 900;
       add(target.key, {
         t: lands - ms * 0.45,
         ms,
@@ -425,7 +437,7 @@ export function planVolley({
       const track = tracks.get(guard.key);
       if ((track && lands > trackStart(track) - 300) || busy(guard.key, lands)) continue;
       const k = (guard.squad?.row ?? 0) % 2 === 0 ? 1 : -1;
-      add(guard.key, { t: lands - 300, ms: 520, f: 10, l: k * between(guard.key, 33, 16, 28), shape: "swing" });
+      add(guard.key, { t: lands - 380, ms: 720, f: 10, l: k * between(guard.key, 33, 16, 28), shape: "swing" });
     }
     const gun = toField(shooter, pose(shooter, at));
     const way = Math.hypot(to.x - gun.x, to.y - gun.y) || 1;

@@ -13,6 +13,9 @@ import { signatureRecipe } from "./signatureFx";
  */
 export type SignatureUnits = { planet: string | null; units: Record<string, number> };
 
+/** Al'raith Ix Ianovar, the Cabal breakthrough that opens The Fracture without a roll (T-0147). */
+export const ALRAITH = "cabalbt";
+
 export type KeyMoment =
   /** Bohater frakcji użyty (purge po rozpatrzeniu — R_leaders). */
   | {
@@ -32,8 +35,11 @@ export type KeyMoment =
       /** Gdzie zadziałał (fakty `area`): system, czyje zmiany, rodzaj zmiany. */
       areas?: HeroArea[];
     }
-  /** The Fracture weszła do gry (`player` = kto ją wprowadził). */
-  | { kind: "fracture"; seq: number; player: string | null }
+  /**
+   * The Fracture weszła do gry (`player` = kto ją wprowadził). `via` = the component that brought it
+   * in without a roll: Al'raith Ix Ianovar (`cabalbt`) has its own scene (T-0147).
+   */
+  | { kind: "fracture"; seq: number; player: string | null; via?: typeof ALRAITH }
   /** The faction's breakthrough was gained; `breakthroughId` = its card id from the fact (T-0105). */
   | { kind: "breakthrough"; seq: number; player: string; breakthroughId?: string | null }
   /** Żeton Custodians zdjęty z Mecatol Rex. */
@@ -267,9 +273,17 @@ export function momentsForEntry(entry: ActivityEntry, isHero: IsHero): KeyMoment
 
 /** The Fracture weszła do gry (`player` = kto ją wprowadził). */
 function fractureMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
+  // Al'raith Ix Ianovar puts The Fracture into play in the same step that unlocks it, without the
+  // roll (`src/core/expeditions.py` gain_breakthrough): both facts share one entry.
+  const alraith = a.facts.some((f) => f.type === "breakthrough_unlocked" && f.value === ALRAITH);
   return a.facts
     .filter((f) => f.type === "fracture_entered")
-    .map((f) => ({ kind: "fracture", seq, player: f.player_id ?? a.actor_id }));
+    .map((f) => ({
+      kind: "fracture",
+      seq,
+      player: f.player_id ?? a.actor_id,
+      ...(alraith ? { via: ALRAITH } : {}),
+    }));
 }
 
 /**
@@ -512,6 +526,16 @@ function signatureMoments(
     victim: slot.victim,
     lost: slot.lost,
   }));
+}
+
+/**
+ * The units a MAP signature draws: what its notes say was placed, else what they say was taken
+ * (`lost` - the unit type Vortex captured, T-0147). The map mark has no field of its own for taken
+ * units, so they travel as `units` and the glyph decides whose colour they wear.
+ */
+export function signatureMapUnits(m: Extract<KeyMoment, { kind: "signature" }>): SignatureUnits[] {
+  if (m.units.length > 0 || !m.lost) return m.units;
+  return [{ planet: m.planets[0] ?? null, units: m.lost }];
 }
 
 /** Board moments of the Crimson Rebellion (RULES.md 62.28), one per fact. */

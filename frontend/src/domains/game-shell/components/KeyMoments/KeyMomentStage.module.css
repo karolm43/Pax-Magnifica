@@ -387,6 +387,130 @@
   animation-delay: 1700ms;
 }
 
+/*
+ * Al'raith Ix Ianovar (Cabal breakthrough, T-0147): The Fracture opens without a roll. First the
+ * "low, grinding static" of the transponders (cardLore.ts "cabalbt") rolls over the screen around the
+ * Cabal's eye ring (assets/factions/cabal.png), then the violet tear splits the sky top to bottom
+ * through the eye. Everything after the static starts ~800 ms later than the generic scene.
+ */
+.stage[data-kind="fracture"][data-via="cabalbt"] {
+  --cabal: 200 30 40;
+  background: radial-gradient(ellipse at 50% 50%, rgb(40 4 16 / 0.62), rgb(2 2 10 / 0.95) 70%);
+  animation: stageIn 420ms ease both, shake 520ms linear 1500ms;
+}
+
+.stage[data-kind="fracture"][data-via="cabalbt"][data-leaving] {
+  animation: stageOut 450ms ease forwards;
+}
+
+.alraithStatic {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Thin bands of static, each flickering on its own beat and gone before the tear. */
+.alraithStatic i {
+  --i: 0;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(6% + var(--i) * 10.5%);
+  height: 3px;
+  background: repeating-linear-gradient(
+    90deg,
+    rgb(var(--cabal) / 0.5) 0 6px,
+    rgb(244 232 255 / 0.28) 6px 9px,
+    transparent 9px 17px
+  );
+  opacity: 0;
+  animation: alraithStatic 1500ms steps(6, end) calc(var(--i) * 45ms) both;
+}
+
+.alraithStatic i:nth-child(even) {
+  height: 2px;
+  animation-name: alraithStaticB;
+}
+
+/* The emblem's white eye ring on a red ground, pulsing with the static, split open by the tear. */
+.alraithEye {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: clamp(90px, 12vw, 160px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  border: 10px solid rgb(244 232 255 / 0.85);
+  box-shadow:
+    0 0 0 14px rgb(var(--cabal) / 0.55),
+    0 0 40px 18px rgb(var(--cabal) / 0.5);
+  opacity: 0;
+  animation: alraithEye 1700ms ease-in-out 150ms both;
+}
+
+.stage[data-via="cabalbt"] .riftFlash {
+  background: radial-gradient(ellipse 18% 60% at 50% 50%, rgb(var(--rift) / 0.9), transparent 70%);
+  animation-delay: 1500ms;
+}
+
+.stage[data-via="cabalbt"] .riftGlow,
+.stage[data-via="cabalbt"] .riftCore {
+  animation-delay: 1300ms, 2100ms;
+}
+
+.stage[data-via="cabalbt"] .riftGlow {
+  stroke: rgb(var(--rift) / 0.6);
+  stroke-width: 22;
+}
+
+.stage[data-via="cabalbt"] .fractureTitle {
+  animation-delay: 1900ms;
+}
+
+.stage[data-via="cabalbt"] .fractureTitle::before,
+.stage[data-via="cabalbt"] .fractureTitle::after {
+  animation-delay: 2000ms;
+}
+
+.stage[data-via="cabalbt"] .eyebrow {
+  color: rgb(255 120 130);
+  text-shadow: 0 0 12px rgb(var(--cabal) / 0.8);
+  animation-delay: 2100ms;
+}
+
+.stage[data-via="cabalbt"] .subline {
+  animation-delay: 2300ms;
+}
+
+.stage[data-via="cabalbt"] .who {
+  animation-delay: 2600ms;
+}
+
+@keyframes alraithStatic {
+  0% { opacity: 0; translate: 0 0; }
+  20% { opacity: 0.9; translate: -14px 0; }
+  45% { opacity: 0.25; translate: 9px 0; }
+  70% { opacity: 0.75; translate: -5px 0; }
+  100% { opacity: 0; translate: 0 0; }
+}
+
+@keyframes alraithStaticB {
+  0% { opacity: 0; translate: 0 0; }
+  30% { opacity: 0.6; translate: 11px 0; }
+  60% { opacity: 0.85; translate: -7px 0; }
+  100% { opacity: 0; translate: 0 0; }
+}
+
+@keyframes alraithEye {
+  0% { opacity: 0; scale: 0.6; }
+  30% { opacity: 0.85; scale: 1; }
+  55% { opacity: 0.55; scale: 0.97; }
+  75% { opacity: 0.95; scale: 1.03; }
+  100% { opacity: 0; scale: 1.25 0.2; }
+}
+
 /* --- Przełom i Custodians: rozchodzące się pierścienie ------------------------------------- */
 
 .rings {

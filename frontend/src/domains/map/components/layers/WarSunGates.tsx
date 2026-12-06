@@ -1,10 +1,9 @@
 import { useEffect, type CSSProperties } from "react";
 import { playBattleSound, preloadBattleSounds } from "@/domains/battle/battleSound";
-import { protoWarSunLevel } from "@/domains/battle/protoWarSun";
 import { getUnitSpriteDimensions } from "@/entities/data/renderedSpriteDimensions";
-import { lookupUnit } from "@/entities/lookup/units";
 import type { MapFlightEffect } from "@/entities/replay/types";
 import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
+import { protoWarSunLevel, resolveFactionUnit } from "@/shared/ui/Unit/factionUnit";
 import { useGameData } from "@/state/useGameContext";
 import classes from "./WarSunGates.module.css";
 
@@ -47,18 +46,20 @@ export function WarSunGates({
 
   const sprite = getUnitSpriteDimensions("ws");
   const size = sprite ? Math.max(sprite.width, sprite.height) : FALLBACK_SIZE;
-  const isProto = (faction: string | undefined) =>
-    faction !== undefined &&
-    protoWarSunLevel(
-      lookupUnit("ws", faction, players?.find((player) => player.faction === faction)),
-    ) !== null;
+  // Prototype War Sun I/II from the owner's `unitsOwned` (T-0145, rule U1 resolver).
+  const protoOf = (faction: string | undefined) =>
+    faction === undefined
+      ? null
+      : protoWarSunLevel(
+          resolveFactionUnit("ws", faction, players?.find((player) => player.faction === faction)),
+        );
 
   return effects.map((effect, index) => (
     <span
       key={`${replayKey}-gate-${index}`}
       aria-hidden="true"
       data-gate={effect.kind}
-      data-proto={isProto(effect.faction) || undefined}
+      data-proto={protoOf(effect.faction) ?? undefined}
       className={classes.gate}
       style={
         {

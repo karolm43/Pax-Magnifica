@@ -214,6 +214,233 @@
   }
 }
 
+/* U1 cruisers (T-0144, motion only; lore in `entities/lore/cardLore.ts`). Lengths from
+   `FACTION_MOTION` in engines.ts. Launch accent = `.ignite` restyled per look.
+   - Saturn Engine (Titans): the fusion core throbs slowly in a magenta-white drive ("an ancient
+     fusion core ... at flank speed"); launch: magenta speed streaks shoot out behind it. II faster.
+   - Corsair (Mentak): a hot amber drive over black iron with afterburner kicks; launch: a black
+     slash with amber edges ("cutting through the blockade's blind spot"). */
+.engines[data-ca^="se"] .flame {
+  background:
+    radial-gradient(ellipse 22% 50% at 6% 50%, #fff, rgba(251, 207, 232, 0.95) 60%, transparent),
+    linear-gradient(to right, #fff5fb, rgba(244, 114, 182, 0.92) 24%, rgba(157, 23, 77, 0.45) 60%, transparent);
+  box-shadow: 0 0 10px 2px rgba(236, 72, 153, 0.5);
+  animation: caFlameThrob 1.4s ease-in-out infinite;
+}
+
+.engines[data-ca="se:2"] .flame {
+  box-shadow: 0 0 14px 3px rgba(236, 72, 153, 0.65);
+  animation-duration: 0.95s;
+}
+
+.engines[data-ca^="se"] .wake {
+  background: linear-gradient(to right, rgba(251, 207, 232, 0.42), rgba(236, 72, 153, 0.2) 38%, transparent);
+}
+
+.engines[data-ca^="se"] .ignite {
+  border-radius: 0;
+  transform-origin: 0 50%;
+  background: repeating-linear-gradient(180deg, transparent 0 16%, rgba(251, 207, 232, 0.95) 16% 22%, transparent 22% 34%);
+  box-shadow: none;
+  filter: drop-shadow(0 0 4px rgba(236, 72, 153, 0.9));
+  animation-name: caStreakOut;
+}
+
+.engines[data-ca="corsair"] .flame {
+  background:
+    radial-gradient(ellipse 22% 50% at 6% 50%, #fff, rgba(254, 243, 199, 0.95) 60%, transparent),
+    linear-gradient(to right, #fffbeb, rgba(245, 158, 11, 0.95) 20%, rgba(120, 53, 15, 0.6) 50%, rgba(20, 12, 4, 0.35) 72%, transparent);
+  box-shadow: 0 0 10px 2px rgba(217, 119, 6, 0.55);
+  animation: caFlameKick 2s ease-out infinite;
+}
+
+.engines[data-ca="corsair"] .wake {
+  background: linear-gradient(to right, rgba(254, 243, 199, 0.4), rgba(217, 119, 6, 0.22) 30%, rgba(28, 20, 10, 0.18) 60%, transparent);
+}
+
+.engines[data-ca="corsair"] .ignite {
+  border-radius: 0;
+  background: linear-gradient(-24deg, transparent 44%, #fde68a 47.5%, #0c0802 50%, #fde68a 52.5%, transparent 56%);
+  box-shadow: none;
+  filter: drop-shadow(0 0 4px rgba(245, 158, 11, 0.95));
+}
+
+@keyframes caFlameThrob {
+  0%,
+  100% {
+    opacity: 0.75;
+    transform: scaleX(0.82);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleX(1.12);
+  }
+}
+
+@keyframes caFlameKick {
+  0%,
+  50%,
+  100% {
+    opacity: 0.9;
+    transform: scaleX(1);
+  }
+  55% {
+    opacity: 1;
+    transform: scaleX(1.6);
+  }
+  70% {
+    transform: scaleX(1.05);
+  }
+}
+
+@keyframes caStreakOut {
+  0% {
+    opacity: 0;
+    transform: scale(0.3, 1);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(2.6, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(3.2, 1);
+  }
+}
+
+/* Exotrireme (Sardakk, T-0145, rule U1: motion only; lore in `entities/lore/cardLore.ts`).
+   I: a short, heavy ember drive with a grey smoke tail that heaves slowly ("a blunt instrument").
+   II: thrusters "locked ... to full burn" (exo2): the longest white-hot flame, rigid, only a fast heat
+   shimmer. Launch accent: an ember bow shock flares at the BOW (the `.ignite` span moved forward by
+   its own width: stern centre 0.34 x size -> bow -0.36 x size = -117 % of its 0.6 x size). */
+.engines[data-exo] .flame {
+  background:
+    radial-gradient(ellipse 22% 50% at 6% 50%, #fff7ed, rgba(253, 186, 116, 0.9) 60%, transparent),
+    linear-gradient(to right, #ffedd5, rgba(251, 146, 60, 0.92) 22%, rgba(154, 52, 18, 0.6) 48%, rgba(87, 83, 78, 0.45) 72%, transparent);
+  box-shadow: 0 0 8px 2px rgba(234, 88, 12, 0.45);
+  animation: exoFlameHeave 2.2s cubic-bezier(0.6, 0, 0.4, 1) infinite;
+}
+
+.engines[data-exo="2"] .flame {
+  background:
+    radial-gradient(ellipse 26% 50% at 6% 50%, #fff, #fff7ed 60%, transparent),
+    linear-gradient(to right, #fff, #fff7ed 14%, rgba(253, 186, 116, 0.95) 32%, rgba(234, 88, 12, 0.8) 58%, rgba(124, 45, 18, 0.35) 82%, transparent);
+  box-shadow: 0 0 14px 4px rgba(249, 115, 22, 0.6);
+  animation: exoFlameShimmer 0.12s linear infinite alternate;
+}
+
+.engines[data-exo] .wake {
+  background: linear-gradient(to right, rgba(254, 215, 170, 0.4), rgba(234, 88, 12, 0.2) 30%, rgba(87, 83, 78, 0.16) 60%, transparent);
+}
+
+.engines[data-exo] .ignite {
+  translate: -117% 0;
+  border-radius: 50%;
+  background: radial-gradient(ellipse 40% 50% at 18% 50%, transparent 50%, #fff7ed 60%, rgba(253, 186, 116, 0.95) 68%, rgba(234, 88, 12, 0.5) 80%, transparent 92%);
+  box-shadow: none;
+  filter: drop-shadow(0 0 4px rgba(249, 115, 22, 0.95));
+  animation-duration: 0.9s;
+}
+
+.engines[data-exo="2"] .ignite {
+  background: radial-gradient(ellipse 40% 50% at 18% 50%, transparent 46%, #fff 56%, #fed7aa 66%, rgba(249, 115, 22, 0.7) 78%, transparent 92%);
+}
+
+@keyframes exoFlameHeave {
+  0%,
+  100% {
+    opacity: 0.8;
+    transform: scaleX(0.85) scaleY(0.9);
+  }
+  45% {
+    opacity: 1;
+    transform: scaleX(1.1) scaleY(1.2);
+  }
+}
+
+@keyframes exoFlameShimmer {
+  from {
+    transform: scaleY(0.94);
+  }
+  to {
+    transform: scaleY(1.06);
+  }
+}
+
+/* Floating Factory (Saar, T-0143, rule U1: motion only; `DockThrusters.tsx`). A dock is not a
+   ship: the art stays upright and the burners sit on the rim that trails the course (`--trail`).
+   I: two mismatched salvaged thrusters, sooty orange, one sputtering ("propelled by salvaged
+   thrusters"). II: five even, long white-orange burners on the ring and a gravel wake ("Massive
+   maneuvering thrusters ignited along the lower ring ... out of the asteroid belt"). */
+.dockEngines {
+  transform: rotate(var(--trail, 0deg));
+  animation-name: dockBurn;
+}
+
+.dockEngines .flame {
+  background:
+    radial-gradient(ellipse 22% 50% at 6% 50%, #fff7ed, rgba(253, 186, 116, 0.9) 60%, transparent),
+    linear-gradient(to right, rgba(254, 215, 170, 0.95), rgba(234, 88, 12, 0.85) 26%, rgba(68, 64, 60, 0.5) 62%, transparent);
+  box-shadow: 0 0 6px 1px rgba(234, 88, 12, 0.4);
+}
+
+/* The second salvaged burner sputters: it cuts out and catches again. */
+.dockEngines[data-dock="ffac:1"] [data-dock-nozzle="1"] .flame {
+  animation: dockSputter 0.9s steps(1, end) infinite;
+}
+
+.dockEngines[data-dock="ffac:2"] .flame {
+  background:
+    radial-gradient(ellipse 24% 50% at 6% 50%, #fff, rgba(254, 240, 138, 0.95) 60%, transparent),
+    linear-gradient(to right, #fff, rgba(253, 186, 116, 0.95) 16%, rgba(249, 115, 22, 0.85) 38%, rgba(154, 52, 18, 0.4) 68%, transparent);
+  box-shadow: 0 0 10px 2px rgba(249, 115, 22, 0.55);
+  animation-duration: 0.5s;
+}
+
+.gravel {
+  position: absolute;
+  transform-origin: 0 50%;
+  background:
+    radial-gradient(circle at 12% 30%, #a8a29e 0 2px, transparent 2.6px),
+    radial-gradient(circle at 30% 72%, #78716c 0 2.4px, transparent 3px),
+    radial-gradient(circle at 52% 40%, #a8a29e 0 1.6px, transparent 2.2px),
+    radial-gradient(circle at 70% 64%, #57534e 0 2px, transparent 2.6px),
+    radial-gradient(circle at 88% 36%, #78716c 0 1.4px, transparent 2px);
+  -webkit-mask: linear-gradient(to right, #000 30%, transparent);
+  mask: linear-gradient(to right, #000 30%, transparent);
+}
+
+.throttled .gravel {
+  opacity: 0;
+}
+
+@keyframes dockSputter {
+  0%, 30%, 55% { opacity: 1; transform: scaleX(1); }
+  22%, 48% { opacity: 0.15; transform: scaleX(0.4); }
+  80% { opacity: 0.6; transform: scaleX(0.7); }
+}
+
+@keyframes dockBurn {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--trail, 0deg)) scale(0.4);
+  }
+  14% {
+    opacity: 1;
+    transform: rotate(var(--trail, 0deg)) scale(1.15);
+  }
+  22%,
+  78% {
+    opacity: 1;
+    transform: rotate(var(--trail, 0deg)) scale(1);
+  }
+  90%,
+  100% {
+    opacity: 0;
+    transform: rotate(var(--trail, 0deg)) scale(0.5);
+  }
+}
+
 /* Spool up while the ship launches, full burn in flight, cut while it settles. */
 @keyframes flightBurn {
   0% {

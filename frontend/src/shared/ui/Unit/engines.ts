@@ -43,6 +43,26 @@ export const FACTION_MOTION: Record<
   crimson_destroyer: { engine: { 1: 0.6, 2: 0.45 }, battleScale: { 1: 1.04, 2: 1.1 } },
   // Linkship (Ral Nel, move 3/4): the longest, fastest-flickering destroyer drive.
   ralnel_destroyer: { engine: { 1: 1.45, 2: 1.8 }, battleScale: { 1: 1.04, 2: 1.1 } },
+  // Faction space docks (T-0143): no combat value, so never in the battle window (scale 1).
+  // Looks under `data-dock` (DockForge / DockThrusters CSS) and `data-faction-unit` (map halo).
+  // Floating Factory (Saar, move 1 / 2): salvaged thrusters; II "massive maneuvering thrusters".
+  saar_spacedock: { engine: { 1: 1, 2: 1.6 }, battleScale: { 1: 1, 2: 1 } },
+  // Dimensional Tear (Cabal) and 4X41C "Helios" (Bastion) never move and never fight: no row
+  // (the defaults are 1); their look is the production moment only.
+  // Faction cruisers and the Hel-Titan (T-0144); looks under `data-ca` / `data-pd`.
+  // Saturn Engine (Titans, move 2 / 3): an ancient fusion core at flank speed, II longer.
+  titans_cruiser: { engine: { 1: 1.25, 2: 1.6 }, battleScale: { 1: 1.05, 2: 1.12 } },
+  // Corsair (Mentak): a single, third cruiser level - longer and larger than any cruiser II.
+  mentak_cruiser3: { engine: { 1: 1.5, 2: 1.5 }, battleScale: { 1: 1.12, 2: 1.12 } },
+  // Hel-Titan (Titans PDS, a ground force too): a stone monolith, no engines; II larger.
+  titans_pds: { engine: { 1: 1, 2: 1 }, battleScale: { 1: 1.06, 2: 1.14 } },
+  // Heavy ships (T-0145); looks under `data-exo` / `data-proto`.
+  // Exotrireme (Sardakk, move 1 / 2): I a short, heavy ember drive; II "locked the main thrusters to
+  // full burn" (exo2) - the longest dreadnought drive. The "blunt instrument" is the largest dreadnought.
+  sardakk_dreadnought: { engine: { 1: 1.05, 2: 2.1 }, battleScale: { 1: 1.08, 2: 1.17 } },
+  // Prototype War Sun (Muaat): no engines (a war sun travels through its star forge); II larger.
+  muaat_warsun: { engine: { 1: 1, 2: 1 }, battleScale: { 1: 1.04, 2: 1.12 } },
+  "tf-pws": { engine: { 1: 1, 2: 1 }, battleScale: { 1: 1.04, 2: 1.12 } },
 };
 
 /** Flame length factor of a faction unit at its version (1 = the base type's engines). */

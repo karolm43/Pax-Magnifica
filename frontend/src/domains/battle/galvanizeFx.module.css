@@ -1,0 +1,64 @@
+/*
+ * Galvanize (T-0147): the white iron standard behind a galvanized unit in the battle window. Source:
+ * the ability flavour (cardLore.ts "galvanize": "the Bastion commander raised the white iron
+ * standard"); iron and gold of the emblem (assets/factions/bastion.png). The pole stands at the rear
+ * of the unit (`--dir` of the ship: -1 left fleet, 1 right fleet), the swallowtail pennant flies
+ * behind it and sways slowly (calm, T-0063). Sized by the ship slot (`--slot`), so it fits fighters,
+ * infantry and dreadnoughts alike. The flare when the unit rolls is a Web Animation (galvanizeFx.ts).
+ */
+
+.standard {
+  position: absolute;
+  left: calc(50% + var(--dir, 1) * var(--slot, 60px) * 0.34);
+  bottom: 34%;
+  width: 0;
+  height: calc(var(--slot, 60px) * 0.5);
+  min-height: 22px;
+  z-index: 0;
+  pointer-events: none;
+  transform-origin: 50% 100%;
+}
+
+/* The pole: white iron, a gold finial at the top. */
+.standard::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  bottom: 0;
+  width: 2px;
+  height: 100%;
+  border-radius: 1px;
+  background: linear-gradient(rgb(236 232 224), rgb(150 144 136));
+  box-shadow:
+    0 0 0 1px rgb(8 10 18 / 0.55),
+    0 -2px 5px rgb(255 196 84 / 0.75);
+}
+
+/* The pennant: white iron cloth with the emblem's gold edge, a swallowtail flying to the rear. */
+.standard::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 1px;
+  width: calc(var(--slot, 60px) * 0.24);
+  min-width: 11px;
+  height: calc(var(--slot, 60px) * 0.15);
+  min-height: 7px;
+  background: linear-gradient(180deg, rgb(244 240 232), rgb(196 190 180) 70%, rgb(255 196 84) 70%);
+  clip-path: polygon(0 0, 100% 0, 72% 50%, 100% 100%, 0 100%);
+  filter: drop-shadow(0 0 1px rgb(8 10 18)) drop-shadow(0 0 3px rgb(255 196 84 / 0.55));
+  transform-origin: 0 50%;
+  transform: scaleX(var(--dir, 1));
+  animation: galvSway 5.6s ease-in-out infinite;
+}
+
+@keyframes galvSway {
+  0%, 100% { transform: scaleX(var(--dir, 1)) skewY(-4deg) scaleY(1); }
+  50% { transform: scaleX(var(--dir, 1)) skewY(3deg) scaleY(0.92); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .standard::after {
+    animation: none;
+  }
+}

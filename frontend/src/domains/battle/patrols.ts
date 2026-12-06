@@ -27,14 +27,19 @@ export type Patrol = (ms: number, clock?: number) => Pose;
 // --- Fighters: every wing has an order for a few seconds, then the next one --------------------
 
 /**
- * - `form`: scattered fighters snap into a V or a line and hold it;
- * - `screen`: the wing stands in front of one of its large ships and weaves there;
- * - `sweep`: a fast pass along the front line in close formation;
- * - `feint`: a dash at the enemy and back.
+ * A wing never stops: it circles. Every order is an orbit - a centre and two radii - and the wing
+ * flies round it on one phase that runs on through all its orders (T-0154, user report
+ * 2026-12-06: fighters were erratic, too fast and stopped dead).
+ * - `form`: a calm, small circle in a V or a line in the middle of the own half;
+ * - `screen`: a tall, narrow loop in front of one of its large ships;
+ * - `sweep`: a long, flat loop up and down along the front line in close formation;
+ * - `feint`: a long loop out towards the enemy and back.
  */
 export type WingOrder = "form" | "screen" | "sweep" | "feint";
 const ORDERS: WingOrder[] = ["screen", "sweep", "form", "feint"];
-export const ORDER_MS = 3400;
+export const ORDER_MS = 6600;
+/** A new order does not snap: the wing banks over from the old orbit into the new one this long. */
+export const BLEND_MS = 3000;
 
 const turnOf = (clock: number) => Math.floor(Math.max(0, clock) / ORDER_MS);
 
@@ -56,14 +61,74 @@ export function wardOf(craft: Craft, clock: number): string | null {
 }
 
 type Shape = "vee" | "close" | "line" | "loose";
-/** The middle of the wing goes there, takes up the shape and stays for `hold` ms. */
-type Station = Pose & { shape: Shape; hold: number };
-type Leg = { t: number; ms: number; from: Pose; to: Pose; bow: number };
+/** The middle of the wing circles round `f`/`l` with the radii `rf`/`rl`, in the shape `shape`. */
+type Orbit = Pose & { rf: number; rl: number; shape: Shape };
 
-/** Average speed of a wing that changes its station (px per ms). */
-const WING_SPEED = 0.62;
-/** Every wingman follows the one before him this much later. */
-const WINGMAN_MS = 65;
+/** Every wingman follows the one before him this much later, on the same curve. */
+const WINGMAN_MS = 120;
+/** One lap of a wing round its orbit (ms): the shortest and the longest. */
+const LAP_MS = [5600, 6800] as const;
+/** The fighter leaves its place in the formation within this time. */
+const TAKE_OFF_MS = 1600;
+
+/**
+ * The flight model of a fighter on patrol: it chases its point on the orbit like a pilot, never
+ * like a cursor. Speed stays between the two limits (px per ms) and changes by at most `FIGHTER_PUSH`
+ * (px per ms²): momentum. The course turns by at most `FIGHTER_BANK` (rad per ms): a banking arc of
+ * 24 px at the lowest speed, ~90 px at the top one. It never stops dead.
+ */
+export const FIGHTER_TOP = 0.23;
+export const FIGHTER_MIN = 0.06;
+const FIGHTER_PUSH = 0.00022;
+export const FIGHTER_BANK = 0.0025;
+/** How quickly the pilot closes a gap to its point (1/ms), and the step of the model (ms). */
+const CHASE = 1 / 650;
+const STEP_MS = 20;
+const STEPS = Math.round(ORDER_MS / STEP_MS);
+
+/** Place, course (rad) and speed (px per ms) of a pilot. */
+type Flight = { f: number; l: number; course: number; speed: number };
+
+/** Edges of the free space in the fighter's frame, as `limits` gives them. */
+type Box = { front: number; back: number; up: number; down: number };
+/** Within this distance of an edge the pilot banks away from it (px): more than its widest arc. */
+const WALL = 130;
+/** The point it chases stays this far inside the edges (px). */
+const INSET = 36;
+
+/** One step of the pilot from the point `goal` to the point `next` it chases, inside `box`. */
+function steer(s: Flight, goal: Pose, next: Pose, box: Box): Flight {
+  const inside = (v: number, low: number, high: number) =>
+    low + INSET > high - INSET ? (high + low) / 2 : clamp(v, low + INSET, high - INSET);
+  const keep = (p: Pose) => ({ f: inside(p.f, -box.back, box.front), l: inside(p.l, -box.up, box.down) });
+  const [g, h] = [keep(goal), keep(next)];
+  const away = (gap: number) => 2 * FIGHTER_TOP * clamp(1 - gap / WALL, 0, 1) ** 2;
+  const wf = (h.f - g.f) / STEP_MS + (g.f - s.f) * CHASE + away(s.f + box.back) - away(box.front - s.f);
+  const wl = (h.l - g.l) / STEP_MS + (g.l - s.l) * CHASE + away(s.l + box.up) - away(box.down - s.l);
+  // Heading for an edge, the pilot throttles back: the nearer, the slower (never below the minimum).
+  const [cf, cl] = [Math.cos(s.course), Math.sin(s.course)];
+  const brake = (gap: number, toward: number) =>
+    toward > 0.05
+      ? (FIGHTER_MIN + (FIGHTER_TOP - FIGHTER_MIN) * clamp((gap - INSET) / (WALL - INSET), 0, 1)) / toward
+      : Infinity;
+  const cap = Math.min(
+    brake(box.front - s.f, cf),
+    brake(s.f + box.back, -cf),
+    brake(box.down - s.l, cl),
+    brake(s.l + box.up, -cl),
+  );
+  const wish = clamp(Math.min(Math.hypot(wf, wl), cap), FIGHTER_MIN, FIGHTER_TOP);
+  let bend = Math.atan2(wl, wf) - s.course;
+  bend -= Math.round(bend / (Math.PI * 2)) * Math.PI * 2;
+  const course = s.course + clamp(bend, -FIGHTER_BANK * STEP_MS, FIGHTER_BANK * STEP_MS);
+  const speed = s.speed + clamp(wish - s.speed, -FIGHTER_PUSH * STEP_MS, FIGHTER_PUSH * STEP_MS);
+  return {
+    f: s.f + Math.cos(course) * speed * STEP_MS,
+    l: s.l + Math.sin(course) * speed * STEP_MS,
+    course,
+    speed,
+  };
+}
 
 function fighterPatrol(craft: Craft, field: Field): Patrol {
   const squad = craft.squad ?? {
@@ -83,107 +148,128 @@ function fighterPatrol(craft: Craft, field: Field): Patrol {
   const front = Math.min(room.front, between(squad.key, 2, 60, 110));
   const vee = { f: dir * (craft.home.x - squad.home.x), l: craft.home.y - squad.home.y };
   const lag = squad.index * WINGMAN_MS;
+  // One phase for the whole battle: a new order changes the orbit, never the way round it.
+  const turning = sign(squad.key, 16);
+  const lap = between(squad.key, 15, ...LAP_MS);
+  const phase = between(squad.key, 17, 0, Math.PI * 2);
 
-  const stations = (turn: number): Station[] => {
-    if (turn < 0) return [{ ...HOME, shape: "vee", hold: 0 }];
-    const seed = `${squad.key}#${turn}`;
-    const s = sign(seed, 3);
-    const place = (f: number, l: number, shape: Shape, hold: number): Station => ({
-      f: clamp(f, -room.back, room.front),
-      l: clamp(l, -room.up, room.down),
+  /** The orbit, kept inside the own half: the radius shrinks before the circle meets an edge. */
+  const fit = (f: number, l: number, rf: number, rl: number, shape: Shape): Orbit => {
+    const wf = Math.min(rf, (room.front + room.back) / 2);
+    const wl = Math.min(rl, (room.up + room.down) / 2);
+    return {
+      f: clamp(f, wf - room.back, room.front - wf),
+      l: clamp(l, wl - room.up, room.down - wl),
+      rf: wf,
+      rl: wl,
       shape,
-      hold,
-    });
+    };
+  };
+
+  const orbitOf = (turn: number): Orbit => {
+    if (turn < 0) return { ...HOME, rf: 0, rl: 0, shape: "vee" };
+    const seed = `${squad.key}#${turn}`;
     switch (wingOrder(squad, turn * ORDER_MS)) {
-      case "form": {
-        const l = between(seed, 4, -90, 90);
-        const shape = seeded(seed, 5) < 0.5 ? "vee" : "line";
-        return [place(front * 0.3, l, "loose", 260), place(front * 0.7, l, shape, 0)];
-      }
+      case "form":
+        return fit(front * 0.45, between(seed, 4, -90, 90), 34, 46, seeded(seed, 5) < 0.5 ? "vee" : "line");
       case "screen": {
         const ward = wardAt(squad, turn);
         const f = ward ? dir * (ward.post.x - squad.home.x) : front * 0.5;
         const l = ward ? ward.post.y - squad.home.y : 0;
-        return [0, s, -s * 0.8, s * 0.5, -s, 0].map((k, i) =>
-          place(f + (i % 2) * 8, l + k * 44, "line", 90 + seeded(seed, 10 + i) * 140),
-        );
+        return fit(f, l, 22, 62, "line");
       }
-      case "sweep": {
-        const far = between(seed, 6, 200, 280);
-        return [
-          place(front, s * far, "close", 180),
-          place(front, -s * far, "close", 240),
-          place(front * 0.4, -s * far * 0.3, "vee", 0),
-        ];
-      }
-      case "feint": {
-        const l = between(seed, 7, -110, 110);
-        return [
-          place(front * 0.15, l, "close", 320),
-          place(Math.min(room.front, 240), l + s * 16, "close", 130),
-          place(-30, l - s * 70, "loose", 420),
-          place(front * 0.3, l - s * 40, "vee", 0),
-        ];
-      }
+      case "sweep":
+        return fit(front * 0.7, sign(seed, 3) * between(seed, 8, 0, 40), 46, between(seed, 6, 150, 210), "close");
+      case "feint":
+        return fit(Math.min(room.front, 240) - 100, between(seed, 7, -90, 90), 100, 44, "close");
     }
   };
-
-  /** The fighter's own place at a station of its wing. */
-  const spot = (at: Station, seed: string): Pose => {
-    const slot =
-      at.shape === "line"
-        ? { f: squad.row % 2 === 0 ? 5 : -5, l: (squad.row - (squad.count - 1) / 2) * craft.size }
-        : at.shape === "loose"
-          ? {
-              f: vee.f * 1.3 + between(craft.key + seed, 8, -18, 18),
-              l: vee.l * 1.3 + between(craft.key + seed, 9, -18, 18),
-            }
-          : { f: vee.f * (at.shape === "close" ? 0.85 : 1), l: vee.l * (at.shape === "close" ? 0.85 : 1) };
-    return { f: at.f + slot.f - vee.f, l: at.l + slot.l - vee.l };
+  const known = new Map<number, Orbit>();
+  const orbitAt = (turn: number) => {
+    let hit = known.get(turn);
+    if (!hit) {
+      if (known.size > 3) known.clear();
+      hit = orbitOf(turn);
+      known.set(turn, hit);
+    }
+    return hit;
   };
 
-  const legsOf = (turn: number): Leg[] => {
-    const before = stations(turn - 1);
-    let last = before[before.length - 1];
-    let from = spot(last, `${turn - 1}`);
-    let t = 0;
-    return stations(turn).map((next) => {
-      // Timed by the middle of the wing: the fighters arrive together.
-      const way = Math.hypot(next.f - last.f, next.l - last.l);
-      const ms = clamp(way / WING_SPEED, 300, 900);
-      const to = spot(next, `${turn}`);
-      // A fall-back is a curve, not a rail.
-      const back = last.f - next.f;
-      const leg = { t, ms, from, to, bow: back > 40 ? sign(`${squad.key}#${turn}`, 12) * back * 0.22 : 0 };
-      t += ms + next.hold;
-      last = next;
-      from = to;
-      return leg;
-    });
-  };
-  const known: { turn: number; legs: Leg[] }[] = [];
-  const legsAt = (turn: number) => {
-    const hit = known.find((k) => k.turn === turn);
-    if (hit) return hit.legs;
-    const legs = legsOf(turn);
-    known.unshift({ turn, legs });
-    known.length = Math.min(known.length, 3);
-    return legs;
+  /** The fighter's own place in the shape of its wing, relative to the middle of the wing. */
+  const slotOf = (shape: Shape, turn: number): Pose => {
+    if (shape === "line") {
+      return { f: squad.row % 2 === 0 ? 5 : -5, l: (squad.row - (squad.count - 1) / 2) * craft.size };
+    }
+    if (shape === "loose") {
+      return {
+        f: vee.f * 1.3 + between(`${craft.key}${turn}`, 8, -18, 18),
+        l: vee.l * 1.3 + between(`${craft.key}${turn}`, 9, -18, 18),
+      };
+    }
+    const k = shape === "close" ? 0.85 : 1;
+    return { f: vee.f * k, l: vee.l * k };
   };
 
-  const [pf, pl] = [between(craft.key, 13, 0, 6.28), between(craft.key, 14, 0, 6.28)];
+  /** The point the fighter chases: its slot on the orbit; a new order blends in over `BLEND_MS`. */
+  const goal = (time: number): Pose => {
+    const turn = turnOf(time);
+    const [a, b] = [orbitAt(turn - 1), orbitAt(turn)];
+    const w = smooth((time - turn * ORDER_MS) / BLEND_MS);
+    const mix = (x: number, y: number) => x + (y - x) * w;
+    const [sa, sb] = [slotOf(a.shape, turn - 1), slotOf(b.shape, turn)];
+    const th = turning * (time / lap) * Math.PI * 2 + phase;
+    return {
+      f: mix(a.f, b.f) + mix(a.rf, b.rf) * Math.cos(th) + mix(sa.f, sb.f) - vee.f,
+      l: mix(a.l, b.l) + mix(a.rl, b.rl) * Math.sin(th) + mix(sa.l, sb.l) - vee.l,
+    };
+  };
+
+  // The flight is integrated once and kept: the pilot at the start of every order, and the path of
+  // the last few orders in steps of `STEP_MS`. Pure in time - the same clock gives the same place.
+  const starts = new Map<number, Flight>([[0, { ...HOME, course: 0, speed: FIGHTER_MIN }]]);
+  const paths = new Map<number, Float64Array>();
+  const fly = (from: Flight, turn: number, keep: Float64Array | null): Flight => {
+    let s = from;
+    for (let i = 0; i < STEPS; i += 1) {
+      if (keep) [keep[i * 2], keep[i * 2 + 1]] = [s.f, s.l];
+      const t = turn * ORDER_MS + i * STEP_MS;
+      s = steer(s, goal(t), goal(t + STEP_MS), own);
+    }
+    if (keep) [keep[STEPS * 2], keep[STEPS * 2 + 1]] = [s.f, s.l];
+    return s;
+  };
+  const startOf = (turn: number): Flight => {
+    let at = turn;
+    while (!starts.has(at)) at -= 1;
+    let s = starts.get(at)!;
+    for (; at < turn; at += 1) {
+      s = fly(s, at, null);
+      starts.set(at + 1, s);
+    }
+    return s;
+  };
+  const pathOf = (turn: number) => {
+    let hit = paths.get(turn);
+    if (!hit) {
+      if (paths.size > 2) paths.clear();
+      hit = new Float64Array(STEPS * 2 + 2);
+      starts.set(turn + 1, fly(startOf(turn), turn, hit));
+      paths.set(turn, hit);
+    }
+    return hit;
+  };
+
   return (ms, clock = ms) => {
     const time = Math.max(0, clock - lag);
     const turn = turnOf(time);
-    const t = time - turn * ORDER_MS;
-    const legs = legsAt(turn);
-    const leg = legs.reduce((on, g) => (g.t <= t ? g : on));
-    const u = dash((t - leg.t) / leg.ms);
-    const w = smooth(ms / 800);
-    const f = leg.from.f + (leg.to.f - leg.from.f) * u + 2 * Math.sin(time / 230 + pf);
-    const l =
-      leg.from.l + (leg.to.l - leg.from.l) * u + leg.bow * Math.sin(Math.PI * u) + 3 * Math.sin(time / 190 + pl);
-    return { f: w * clamp(f, -own.back, own.front), l: w * clamp(l, -own.up, own.down) };
+    const path = pathOf(turn);
+    const at = Math.min(STEPS - 1e-9, (time - turn * ORDER_MS) / STEP_MS);
+    const i = Math.floor(at);
+    const u = at - i;
+    const f = path[i * 2] + (path[i * 2 + 2] - path[i * 2]) * u;
+    const l = path[i * 2 + 1] + (path[i * 2 + 3] - path[i * 2 + 1]) * u;
+    const up = smooth(ms / TAKE_OFF_MS);
+    return { f: up * clamp(f, -own.back, own.front), l: up * clamp(l, -own.up, own.down) };
   };
 }
 
@@ -239,28 +325,35 @@ function escortPatrol(craft: Craft, field: Field): Patrol {
   };
 }
 
-/** Infantry dashes from cover to cover, mechs take a few heavy steps; nobody slides or tilts. */
+/** Ground troops move from cover to cover this long (ms), and wait there `GROUND_WAIT_MS`. */
+export const GROUND_MOVE_MS = { gf: 1150, mf: 1900 } as const;
+const GROUND_WAIT_MS = [2600, 4600] as const;
+
+/**
+ * Infantry moves from cover to cover, mechs take a few heavy steps; nobody slides or tilts. Calm on
+ * purpose (T-0154): long, smooth moves, a short way, a small step bob, and mechs heavier still.
+ */
 function groundPatrol(craft: Craft, field: Field): Patrol {
   const mech = craft.asyncId === "mf";
   const { key } = craft;
   const room = limits(craft, craft.home, field, craft.size / 2);
-  const f = Math.min(mech ? 20 : 48, craft.room * 1.6, room.front);
-  const l = Math.min(mech ? 6 : 16, craft.room, room.up, room.down);
-  const stopMs = between(key, 1, 1700, 3400);
-  const dashMs = mech ? 1100 : 620;
+  const f = Math.min(mech ? 18 : 40, craft.room * 1.6, room.front);
+  const l = Math.min(mech ? 5 : 12, craft.room, room.up, room.down);
+  const stopMs = between(key, 1, ...GROUND_WAIT_MS);
+  const moveMs = mech ? GROUND_MOVE_MS.mf : GROUND_MOVE_MS.gf;
   const spot = (n: number) =>
     n <= 0
       ? HOME
       : { f: f * between(`${key}#${n}`, 2, -0.35, 1), l: l * between(`${key}#${n}`, 3, -1, 1) };
   return (ms) => {
     const n = Math.floor(ms / stopMs);
-    const u = clamp(((ms % stopMs) - stopMs + dashMs) / dashMs, 0, 1);
+    const u = clamp(((ms % stopMs) - stopMs + moveMs) / moveMs, 0, 1);
     const [a, b] = [spot(n), spot(n + 1)];
     const go = mech ? (Math.floor(u * 2) + smooth((u * 2) % 1)) / 2 : smooth(u);
-    const step = u > 0 && u < 1 ? Math.abs(Math.sin(u * Math.PI * (mech ? 2 : 4))) : 0;
+    const step = u > 0 && u < 1 ? Math.abs(Math.sin(u * Math.PI * (mech ? 2 : 3))) : 0;
     return {
       f: a.f + (b.f - a.f) * (u >= 1 ? 1 : go),
-      l: a.l + (b.l - a.l) * (u >= 1 ? 1 : go) - step * (mech ? 2 : 4),
+      l: a.l + (b.l - a.l) * (u >= 1 ? 1 : go) - step * (mech ? 1.5 : 2.5),
     };
   };
 }

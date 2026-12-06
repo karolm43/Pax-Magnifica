@@ -19,7 +19,9 @@ import { GalvanizeBadge } from "./UnitStack/GalvanizeBadge";
 import { LooseCargo } from "./UnitStack/LooseCargo";
 import { FlightEngines } from "./UnitStack/FlightEngines";
 import { useFactionUnit } from "@/shared/ui/Unit/useFactionUnit";
-import { superDreadnoughtLevel } from "@/shared/ui/Unit/factionUnit";
+import { dockLookOf, superDreadnoughtLevel } from "@/shared/ui/Unit/factionUnit";
+import { DockThrusters } from "./UnitStack/DockThrusters";
+import type { DockLookKey } from "@/entities/replay/dockForges";
 import {
   flightOptions,
   isVisibleFlight,
@@ -57,6 +59,11 @@ type UnitStackProps = {
   tilePosition?: string;
   /** Żeton-planeta wyczerpana (Avernus) - szary sprite. */
   exhausted?: boolean;
+  /**
+   * U1 faction dock (T-0143) that produced this `added` stack (`ffac:1`, `tear:2`, ...): the new
+   * units appear in that dock's own way (`planDockForges`, UnitStack.module.css).
+   */
+  dockForge?: DockLookKey | null;
 };
 
 export function UnitStack({
@@ -76,6 +83,7 @@ export function UnitStack({
   delayedDamageStates,
   tilePosition,
   exhausted = false,
+  dockForge = null,
 }: UnitStackProps) {
   const { entityId: unitType, faction, count, x, y, entityType } = stack;
   const isBadge = isBadgeUnit(unitType);
@@ -164,6 +172,10 @@ export function UnitStack({
   const enginesLit = rotateInFlight && isVisibleFlight(mapTransition);
   // Faction unit + version of this stack (rule U1, T-0138): its own flight engines.
   const factionUnit = useFactionUnit(unitType, faction);
+  // Floating Factory (Saar, T-0143): a dock that moves "as if it were a ship" - upright art,
+  // its own thrusters on the rim that trails the course (`DockThrusters`).
+  const dockLook = dockLookOf(factionUnit);
+  const dockFlying = !!dockLook?.startsWith("ffac") && isVisibleFlight(mapTransition);
   const flightRef = useMapFlightAnimation(
     flightOptions(mapTransition, x, y, rotateInFlight),
   );
@@ -218,6 +230,7 @@ export function UnitStack({
         {...handlers}
         {...dragProps}
         {...shipTag}
+        data-dock-forge={(mapTransition?.kind === "added" && dockForge) || undefined}
       >
         <UnitDragGhost ghost={unitDrag.ghost} faction={faction} colorAlias={colorAlias} />
         {selectedBadge}
@@ -278,6 +291,7 @@ export function UnitStack({
       {...shipTag}
       data-sdn={superDreadnoughtLevel(factionUnit) ?? undefined}
       data-faction-unit={factionUnit ? `${factionUnit.unitId}:${factionUnit.level}` : undefined}
+      data-dock-forge={(mapTransition?.kind === "added" && dockForge) || undefined}
       className={`${classes.stackWrapper} ${wrapperClass} ${dndEnabled ? classes.draggable : ""} ${isLoadTarget ? classes.loadTarget : ""} ${selectedCount > 0 ? classes.multiSelected : ""} ${inHand ? classes.inHand : ""}`}
       style={{
         left: `${x + (footprint.left + footprint.right) / 2}px`,
@@ -357,6 +371,23 @@ export function UnitStack({
             zIndex={baseZIndex + zIndexOffset}
           />
         );
+        if (dockFlying && mapTransition) {
+          return [
+            <DockThrusters
+              key={`${unitKey}-thrusters`}
+              colorAlias={colorAlias}
+              x={xPos}
+              y={yPos}
+              zIndex={baseZIndex + zIndexOffset - 1}
+              courseDeg={
+                (Math.atan2(mapTransition.toY - y, mapTransition.toX - x) * 180) / Math.PI
+              }
+              throttled={!!mapTransition.flightPath}
+              factionUnit={factionUnit}
+            />,
+            unit,
+          ];
+        }
         if (!enginesLit) return unit;
         return [
           <FlightEngines

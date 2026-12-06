@@ -521,7 +521,7 @@ export function HeroBoardFxLayer({
               victim={run.victim}
               pods={pods}
               heroShips={run.heroShips}
-              neighbors={recipe.mark === "maw" ? neighborTiles(tiles, tile) : undefined}
+              neighbors={recipe.mark === "maw" || recipe.mark === "relay" ? neighborTiles(tiles, tile) : undefined}
               owner={run}
               players={players}
             />

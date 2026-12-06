@@ -1,4 +1,5 @@
 import { buildCannonVolley } from "@/entities/replay/cannonVolley";
+import { forgesEndMs, planDockForges } from "@/entities/replay/dockForges";
 import type { GameData } from "@/entities/game/types";
 import type { Point } from "@/entities/data/types";
 import { getPlanetPositionsBySystemId } from "@/entities/lookup/planets";
@@ -170,6 +171,7 @@ function finalizeReplayPlan({
   showTacticalActivation = false,
   changedPositions = new Set<string>(),
   extraEffects = [],
+  extraEndMs = 0,
 }: {
   transitions: MapUnitTransition[];
   lasers: MapCombatLaser[];
@@ -184,6 +186,8 @@ function finalizeReplayPlan({
   changedPositions?: Set<string>;
   /** Board effects that belong to no flight (a Space Cannon volley). */
   extraEffects?: MapFlightEffect[];
+  /** Effects drawn beside the transitions that must finish too (U1 dock forges, T-0143). */
+  extraEndMs?: number;
 }): MapReplayPlan {
   const effects = [...collectFlightEffects(transitions), ...extraEffects];
   const arrivalLocations = new Set<string>();
@@ -207,6 +211,7 @@ function finalizeReplayPlan({
     changedPositions,
     durationMs: Math.max(
       0,
+      extraEndMs,
       changedPositions.size > 0 ? MAP_CHANGE_HIGHLIGHT_DURATION_MS : 0,
       ...transitions.map(mapUnitTransitionEnd),
       ...lasers.map(timedEventEnd),
@@ -759,6 +764,8 @@ function buildAuthoritativeMapReplay(
     focusPosition: chooseReplayFocusPosition(current, options),
     showTacticalActivation: activationCommandTokens.length > 0,
     changedPositions: options.changedPositions,
+    // A faction dock's production moment outlasts the 760 ms `added` slot (T-0143).
+    extraEndMs: forgesEndMs(planDockForges(transitions, current)),
   });
 }
 

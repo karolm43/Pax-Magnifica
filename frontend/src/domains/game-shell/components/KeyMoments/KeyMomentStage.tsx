@@ -24,6 +24,7 @@ import {
   STELLAR_CONVERTER,
   VOID_TETHER,
   momentsForEntry,
+  signatureMapUnits,
   type CrimsonFx,
   type KeyMoment,
   type ObsidianFx,
@@ -334,7 +335,46 @@ function durationOf(moment: KeyMoment): number {
 const RIFT_PATH =
   "M -20 340 L 140 318 L 230 372 L 360 300 L 470 352 L 560 262 L 650 330 L 760 286 L 850 352 L 980 296 L 1080 344 L 1220 300";
 
-function FractureScene({ moment, player }: { moment: Extract<KeyMoment, { kind: "fracture" }>; player: ActivityPlayer | undefined }) {
+/** Al'raith's tear: a jagged seam from the top of the screen to the bottom, through the eye. */
+const ALRAITH_TEAR =
+  "M 600 -20 L 584 90 L 618 170 L 590 250 L 612 320 L 586 400 L 620 470 L 592 560 L 606 660";
+
+/**
+ * The Fracture opened by Al'raith Ix Ianovar (`cabalbt`, T-0147) - no die, its own scene. Source: the
+ * card flavour (`cardLore.ts` "cabalbt"): "Long before the violet tear split the sky above Acheron,
+ * every long-range transponder in the sector began broadcasting a low, grinding static ... call it
+ * Al'Raith Ix Ianovar." Transponder static rolls over the screen around the Cabal's eye ring
+ * (`assets/factions/cabal.png`), then a violet tear splits the sky top to bottom through the eye -
+ * not the generic crack across the screen that follows a roll.
+ */
+function AlraithFractureScene({ moment, player }: { moment: Extract<KeyMoment, { kind: "fracture" }>; player: ActivityPlayer | undefined }) {
+  return (
+    <>
+      <div className={styles.alraithStatic} data-part="static">
+        {Array.from({ length: 9 }, (_, i) => (
+          <i key={i} style={{ "--i": i } as CSSProperties} />
+        ))}
+      </div>
+      <div className={styles.alraithEye} data-part="eye" />
+      <div className={styles.riftFlash} />
+      <svg className={styles.rift} viewBox="0 0 1200 640" preserveAspectRatio="none" aria-hidden="true">
+        <path className={styles.riftGlow} d={ALRAITH_TEAR} />
+        <path className={styles.riftCore} d={ALRAITH_TEAR} />
+      </svg>
+      <div className={styles.centerCopy}>
+        <span className={styles.eyebrow}>Al&apos;raith Ix Ianovar</span>
+        <h2 className={styles.fractureTitle} data-text="The Fracture">
+          The Fracture
+        </h2>
+        <span className={styles.subline}>enters play without a roll</span>
+        <Who player={player} id={moment.player} prefix="Opened by" />
+      </div>
+    </>
+  );
+}
+
+export function FractureScene({ moment, player }: { moment: Extract<KeyMoment, { kind: "fracture" }>; player: ActivityPlayer | undefined }) {
+  if (moment.via) return <AlraithFractureScene moment={moment} player={player} />;
   return (
     <>
       <div className={styles.riftFlash} />
@@ -725,7 +765,8 @@ export function KeyMomentStage() {
     const tryStart = () => {
       const waited = Date.now() - began;
       const busy = diceBusyUntil() - Date.now();
-      if (waited < DICE_GRACE_MS && current.kind === "fracture") {
+      // Al'raith Ix Ianovar opens The Fracture without a roll: no die to wait for (T-0147).
+      if (waited < DICE_GRACE_MS && current.kind === "fracture" && !current.via) {
         timer = window.setTimeout(tryStart, DICE_GRACE_MS - waited);
       } else if (busy > 0 && waited < DICE_MAX_WAIT_MS) {
         timer = window.setTimeout(tryStart, Math.min(busy, 400));
@@ -937,7 +978,7 @@ export function KeyMomentStage() {
         faction: owner?.faction ?? null,
         color: owner?.color ?? null,
         planets: current.planets,
-        units: current.units,
+        units: signatureMapUnits(current),
         victim: victim ? { faction: victim.faction, color: victim.color } : null,
         areas: current.positions.map((position) => ({
           position,
@@ -1025,6 +1066,7 @@ export function KeyMomentStage() {
       key={`${current.seq}-${current.kind}`}
       className={styles.stage}
       data-kind={current.kind}
+      data-via={current.kind === "fracture" ? current.via : undefined}
       data-leaving={shown === "leaving" || undefined}
       style={player?.color ? seatColorStyle(player.color) : undefined}
       role="status"

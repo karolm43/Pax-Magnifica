@@ -1,0 +1,241 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { act, render, renderHook } from "@testing-library/react";
+import { useEffect, useRef, useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { BattleLogEntry, BattleSide, BattleUnit, BattleView } from "@/api/boardQueries";
+import type { GameData } from "@/entities/game/types";
+import { GameDataContext } from "@/state/GameContextProvider";
+import { BattleFleet } from "./BattleFleet";
+import { rallyOf } from "./galvanizeFx";
+import { LANCE_MS, LOCK_MS, ProximaVolley } from "./ProximaVolley";
+import { PROXIMA_LABEL, proximaOf, useVolley, type Bolt, type ShipView, type Volley } from "./useBattleFx";
+
+/**
+ * T-0147: Galvanize (the white iron standard on galvanized units, flaring as they roll) and Proxima
+ * Targeting VI (gold targeting lines from orbit, also onto the Bastion's own ground forces; galvanized
+ * units' wards take the cancelled hits).
+ */
+
+const proximaCss = readFileSync(resolve(__dirname, "ProximaVolley.module.css"), "utf8");
+const galvanizeCss = readFileSync(resolve(__dirname, "galvanizeFx.module.css"), "utf8");
+
+const proximaEntry = (label: string, dice: number[], kept: number): BattleLogEntry =>
+  ({
+    round: 1,
+    phase: "BOMBARDMENT",
+    label,
+    rolls: { bastion: [{ baseType: "", asyncId: "", name: label, hitsOn: 8, modifier: 0, dice, hits: kept }], sol: [] },
+    hits: { bastion: kept, sol: 0 },
+    losses: {},
+    sustained: {},
+    retreat: null,
+  }) as BattleLogEntry;
+
+describe("proximaOf - which log entry is a Proxima roll", () => {
+  it("reads the roll at the opponent and the identical roll at the Bastion's own forces", () => {
+    expect(proximaOf(proximaEntry(PROXIMA_LABEL, [9, 2, 8], 2))).toEqual({ own: false, cancelled: 0 });
+    // Two dice hit (8, 10), one hit was kept: a galvanized unit cancelled the other.
+    expect(proximaOf(proximaEntry(`${PROXIMA_LABEL} (own forces)`, [8, 10, 3], 1))).toEqual({
+      own: true,
+      cancelled: 1,
+    });
+  });
+
+  it("is null for every other entry: Harrow, any bombardment, a combat round", () => {
+    const harrow = { ...proximaEntry("Harrow", [9], 1) };
+    expect(proximaOf(harrow)).toBeNull();
+    expect(proximaOf({ ...proximaEntry(PROXIMA_LABEL, [9], 1), phase: "COMBAT" })).toBeNull();
+    expect(proximaOf({ ...proximaEntry(PROXIMA_LABEL, [9], 1), label: undefined })).toBeNull();
+  });
+});
+
+describe("useVolley - the roll at the Bastion's own forces follows the first one", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const view = (log: BattleLogEntry[]): BattleView =>
+    ({ attacker: { faction: "bastion" }, defender: { faction: "sol" }, round: 1, log, sideRolls: {} }) as unknown as BattleView;
+
+  it("marks both volleys as Proxima and plays the own-forces roll after the first", () => {
+    const { result, rerender } = renderHook(({ v }) => useVolley(v), { initialProps: { v: view([]) } });
+    rerender({
+      v: view([
+        proximaEntry(PROXIMA_LABEL, [9, 2, 8], 2),
+        proximaEntry(`${PROXIMA_LABEL} (own forces)`, [8, 1, 1], 0),
+      ]),
+    });
+    expect(result.current).toHaveLength(1);
+    expect(result.current[0].proxima).toEqual({ own: false, cancelled: 0 });
+    act(() => {
+      vi.advanceTimersByTime(6000);
+    });
+    const own = result.current.find((v) => v.proxima?.own);
+    expect(own?.proxima).toEqual({ own: true, cancelled: 1 });
+  });
+});
+
+const bolt = (n: number, hit: boolean): Bolt => ({
+  id: `v1-left-${n}`,
+  from: "left",
+  hit,
+  baseType: "",
+  shot: n,
+  delayMs: 1000 + n * 150,
+});
+
+function drawProxima(own: boolean, cancelled: number, galvanized: boolean) {
+  const volley: Volley = {
+    id: 1,
+    phase: "BOMBARDMENT",
+    bolts: [bolt(0, true), bolt(1, true), bolt(2, false)],
+    rolls: { left: [], right: [] },
+    diceMs: 0,
+    proxima: { own, cancelled },
+  };
+  function Harness() {
+    const ref = useRef<HTMLDivElement>(null);
+    const [ready, setReady] = useState(false);
+    useEffect(() => setReady(true), []);
+    return (
+      <div>
+        <div ref={ref}>
+          <div data-ship-side="left" data-ship-base="infantry" data-own="" data-galvanized={galvanized || undefined} />
+          <div data-ship-side="right" data-ship-base="infantry" data-foe="" />
+        </div>
+        {ready && <ProximaVolley volley={volley} fieldRef={ref} />}
+      </div>
+    );
+  }
+  return render(<Harness />).container;
+}
+
+describe("ProximaVolley", () => {
+  it("one targeting line, crescent reticle and lance per die", () => {
+    const layer = drawProxima(false, 0, false).querySelector("[data-proxima]")!;
+    expect(layer.getAttribute("data-proxima")).toBe("foe");
+    expect(layer.querySelectorAll("[data-outcome]").length).toBeGreaterThanOrEqual(3);
+    expect(layer.querySelectorAll('[data-outcome="ward"]')).toHaveLength(0);
+  });
+
+  it("each cancelled hit ends on a galvanized unit's ward; misses stay misses", () => {
+    const layer = drawProxima(true, 1, true).querySelector("[data-proxima]")!;
+    expect(layer.getAttribute("data-proxima")).toBe("own");
+    const outcomes = [...layer.querySelectorAll(":scope > [data-outcome]")].map((el) => el.getAttribute("data-outcome"));
+    expect(outcomes).toEqual(["ward", "hit", "miss"]);
+  });
+
+  it("no galvanized unit present: no ward, whatever the log says", () => {
+    const layer = drawProxima(true, 1, false).querySelector("[data-proxima]")!;
+    expect(layer.querySelectorAll('[data-outcome="ward"]')).toHaveLength(0);
+  });
+
+  it("the line locks before its lance falls, and the layer goes under reduced motion", () => {
+    expect(LOCK_MS).toBeGreaterThan(LANCE_MS);
+    expect(proximaCss).toMatch(/prefers-reduced-motion: reduce\)\s*\{\s*\.layer\s*\{\s*display: none/);
+  });
+});
+
+const row = (galvanized: number): BattleUnit =>
+  ({
+    baseType: "infantry",
+    asyncId: "gf",
+    name: "Infantry",
+    count: 1,
+    damaged: 0,
+    galvanized,
+    hitsOn: 8,
+    baseHitsOn: 8,
+    modifier: 0,
+    dicePerUnit: 1,
+    totalDice: 1,
+    expectedHits: 0.3,
+    sustain: false,
+    sustainable: 0,
+    afbHitsOn: null,
+    afbDice: 0,
+  }) as BattleUnit;
+
+function drawFleet(galvanized: boolean) {
+  const unit = row(galvanized ? 1 : 0);
+  const data = { playerData: [{ faction: "bastion", color: "yellow", unitsOwned: [] }] } as unknown as GameData;
+  const side: BattleSide = { faction: "bastion", playerId: "bastion", role: "defender", units: [unit], unitCount: 1, totalDice: 1, expectedHits: 0.3, hp: 1 };
+  const view: ShipView = {
+    ship: { id: "gf-0", baseType: "infantry", asyncId: "gf", name: "Infantry", damaged: false, canSustain: false, unit, galvanized },
+    dying: false,
+    dieDelay: 0,
+    leaving: false,
+    justSustained: false,
+  };
+  return render(
+    <GameDataContext.Provider value={data}>
+      <BattleFleet
+        side={side}
+        views={[view]}
+        align="right"
+        name="Bastion"
+        colorAlias="yellow"
+        maxHp={1}
+        isWinner={false}
+        skipEntry
+        retreat={null}
+        assigning={false}
+        marks={{}}
+        onToggle={() => {}}
+        entryKey={`t-0147-${galvanized}`}
+        kind="ground"
+        flight={null}
+        hold={false}
+      />
+    </GameDataContext.Provider>,
+  ).container;
+}
+
+describe("Galvanize in the battle window", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("a galvanized unit carries the white iron standard; a plain one does not", () => {
+    const galvanized = drawFleet(true);
+    expect(galvanized.querySelector("[data-galvanized]")).not.toBeNull();
+    expect(galvanized.querySelectorAll("[data-galv-standard]")).toHaveLength(1);
+    const plain = drawFleet(false);
+    expect(plain.querySelector("[data-galvanized]")).toBeNull();
+    expect(plain.querySelector("[data-galv-standard]")).toBeNull();
+  });
+
+  it("the standard flares for the galvanized units whose type fires, when their side opens fire", () => {
+    const field = document.createElement("div");
+    field.innerHTML = `
+      <div data-ship-side="left" data-ship-base="cruiser" data-galvanized="true" id="a"></div>
+      <div data-ship-side="left" data-ship-base="cruiser" id="b"></div>
+      <div data-ship-side="left" data-ship-base="carrier" data-galvanized="true" id="c"></div>
+      <div data-ship-side="right" data-ship-base="cruiser" data-galvanized="true" id="d"></div>`;
+    const volley: Volley = {
+      id: 7,
+      phase: "COMBAT",
+      bolts: [
+        { id: "1", from: "left", hit: true, baseType: "cruiser", shot: 0, delayMs: 900 },
+        { id: "2", from: "left", hit: false, baseType: "cruiser", shot: 1, delayMs: 700 },
+      ],
+      rolls: { left: [], right: [] },
+      diceMs: 0,
+    };
+    expect(rallyOf(volley, field).map((r) => [r.unit.id, r.delayMs])).toEqual([["a", 700]]);
+    // A Proxima roll is the tech's own BOMBARDMENT, not a unit's roll.
+    expect(rallyOf({ ...volley, proxima: { own: false, cancelled: 0 } }, field)).toEqual([]);
+  });
+
+  it("the pennant's sway stops under reduced motion", () => {
+    expect(galvanizeCss).toMatch(/prefers-reduced-motion: reduce\)\s*\{\s*\.standard::after\s*\{\s*animation: none/);
+  });
+});

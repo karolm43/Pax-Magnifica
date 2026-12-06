@@ -238,6 +238,189 @@ export function destroyerOrigin(
   };
 }
 
+/** U1 cruiser look of a shooter (`data-ca` from `BattleFleet`, T-0144): "se:1", "se:2", "corsair". */
+export function caOf(el: Element | null | undefined): string | undefined {
+  return el?.getAttribute("data-ca") ?? undefined;
+}
+
+/** U1 Hel-Titan look of a shooter (`data-pd` from `BattleFleet`, T-0144): "ht:1" / "ht:2". */
+export function pdOf(el: Element | null | undefined): string | undefined {
+  return el?.getAttribute("data-pd") ?? undefined;
+}
+
+/**
+ * U1 cruiser shots from off-hull points (T-0144, the `relayOrigin` grammar; lore in
+ * `entities/lore/cardLore.ts`). Every second shot leaves from somewhere else than the hull:
+ * - Saturn Engine II: from a point straight AHEAD, on the line to the target - the ship has closed
+ *   in (se2: "its reinforced spine built to take a dreadnought's broadside and keep closing").
+ * - Corsair: from the target's BLIND SPOT, behind it and off to one side, so the shot comes back at
+ *   it from its own rear (mentak_cruiser3: "cutting through the blockade's blind spot ... We didn't
+ *   come to trade broadsides"). The Corsair has one version only.
+ * Saturn Engine I and every other ship fire from the hull.
+ */
+export function cruiserOrigin(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  size: number,
+  shot: number,
+  ca: string | undefined,
+): { x: number; y: number; relay: boolean } {
+  if ((ca !== "se:2" && ca !== "corsair") || shot % 2 === 0) return { ...from, relay: false };
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  if (ca === "se:2") {
+    const ahead = Math.min(size * 1.25, len * 0.45);
+    return { x: from.x + ux * ahead, y: from.y + uy * ahead, relay: true };
+  }
+  const flank = shot % 4 === 1 ? 1 : -1;
+  return {
+    x: to.x + ux * size * 1.3 - uy * size * 0.9 * flank,
+    y: to.y + uy * size * 1.3 + ux * size * 0.9 * flank,
+    relay: true,
+  };
+}
+
+/**
+ * U1 Hel-Titan II shots from off-hull points (T-0144): every second round leaves from a plasma
+ * barrel RAISED above the monolith, on alternating shoulders (ht2: "Plasma barrels rose from the
+ * collarbone plates"). Version I fires from its own position.
+ */
+export function titanOrigin(
+  from: { x: number; y: number },
+  size: number,
+  shot: number,
+  pd: string | undefined,
+): { x: number; y: number; relay: boolean } {
+  if (pd !== "ht:2" || shot % 2 === 0) return { ...from, relay: false };
+  const flank = shot % 4 === 1 ? 1 : -1;
+  return { x: from.x + flank * size * 0.32, y: from.y - size * 0.95, relay: true };
+}
+
+/** U1 Exotrireme level of a shooter (`data-exo` from `BattleFleet`, T-0145): "1" / "2". */
+export function exoOf(el: Element | null | undefined): string | undefined {
+  return el?.getAttribute("data-exo") ?? undefined;
+}
+
+/** Prototype War Sun level of a shooter (`data-proto` from `BattleFleet`): "1" / "2". */
+export function protoOf(el: Element | null | undefined): string | undefined {
+  return el?.getAttribute("data-proto") ?? undefined;
+}
+
+/** How far the Exotrireme II hull lunges forward on a ram shot (fraction of its size). */
+export const EXO_RAM = 0.55;
+
+/**
+ * U1 Exotrireme II ram (T-0145; exo2 flavour text, `entities/lore/cardLore.ts`: "locked the main
+ * thrusters to full burn and set a collision vector straight into the opposing dreadnought's
+ * superstructure"). Every second slug of a II is fired at the end of a RAM: the hull itself lunges
+ * at the target (`ram`), and the slug leaves from where its bow is at that moment, ahead of the
+ * resting hull. Version I and every other ship fire from the hull.
+ */
+export function exoOrigin(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  size: number,
+  shot: number,
+  exo: string | undefined,
+): { x: number; y: number; relay: boolean } {
+  if (exo !== "2" || shot % 2 === 0) return { ...from, relay: false };
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const reach = Math.min(size * EXO_RAM, len * 0.4);
+  return { x: from.x + (dx / len) * reach, y: from.y + (dy / len) * reach, relay: true };
+}
+
+/**
+ * Prototype War Sun II slag rain (T-0145; pws2 flavour text: "Slag rained from the orbital rings of
+ * Muaat"). Every second shot of a II does not leave the sun: molten slag falls onto the target from
+ * high ABOVE it (alternating a little left and right). Version I fires from the sun.
+ */
+export function protoOrigin(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  size: number,
+  shot: number,
+  proto: string | undefined,
+): { x: number; y: number; relay: boolean } {
+  if (proto !== "2" || shot % 2 === 0) return { ...from, relay: false };
+  const flank = shot % 4 === 1 ? 1 : -1;
+  return { x: to.x + flank * size * 0.3, y: Math.max(10, to.y - size * 2.3), relay: true };
+}
+
+/**
+ * The Exotrireme II hull lunges at its target and falls back (Web Animations on the `.hull`
+ * `translate`, added to its idle drift): it reaches the ram point as the slug leaves at `delayMs`.
+ */
+function ram(el: Element, ux: number, uy: number, reach: number, delayMs: number) {
+  // The whole hull lunges - sprite, engines and aura together - on top of its idle drift (`add`).
+  const sprite = el.querySelector(`.${styles.hull}`);
+  if (!sprite || typeof sprite.animate !== "function") return;
+  // One lunge at a time per hull: a second ram that starts while the first is still out would
+  // replace it mid-way (and snap the hull back); that shot still leaves from the ram point.
+  const start = performance.now() + delayMs - RAM_LEAD_MS;
+  if ((RAM_UNTIL.get(sprite) ?? -Infinity) > start) return;
+  RAM_UNTIL.set(sprite, start + RAM_MS);
+  const x = (ux * reach).toFixed(1);
+  const y = (uy * reach).toFixed(1);
+  sprite.animate(
+    [
+      { translate: "0 0" },
+      // Brace (draw back a little), then a hard, accelerating lunge that peaks as the slug leaves.
+      { translate: `${(-ux * reach * 0.12).toFixed(1)}px ${(-uy * reach * 0.12).toFixed(1)}px`, offset: 0.2, easing: "ease-in" },
+      { translate: `${x}px ${y}px`, offset: 0.42 },
+      { translate: `${x}px ${y}px`, offset: 0.55, easing: "ease-in-out" },
+      { translate: "0 0" },
+    ],
+    // A negative delay starts the lunge part-way, so it still peaks as the slug leaves.
+    { duration: RAM_MS, delay: delayMs - RAM_LEAD_MS, easing: "linear", composite: "add" },
+  );
+}
+
+/** Ram lunge length and how long before the shot it starts (it peaks at 42 %, as the slug leaves). */
+const RAM_MS = 820;
+const RAM_LEAD_MS = RAM_MS * 0.42;
+/** When each hull's current lunge ends (`performance.now()` ms). */
+const RAM_UNTIL = new WeakMap<Element, number>();
+
+/** Off-hull origin of a shot for every U1 look (version I and plain units: the hull). */
+function originOf(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  size: number,
+  shot: number,
+  el: { sdn?: string; inf?: string; dd?: string; ca?: string; pd?: string; exo?: string; proto?: string },
+): { x: number; y: number; relay: boolean } {
+  if (el.inf) return infantryOrigin(from, to, size, shot, el.inf);
+  if (el.dd) return destroyerOrigin(from, to, size, shot, el.dd);
+  if (el.ca) return cruiserOrigin(from, to, size, shot, el.ca);
+  if (el.pd) return titanOrigin(from, size, shot, el.pd);
+  if (el.exo) return exoOrigin(from, to, size, shot, el.exo);
+  if (el.proto) return protoOrigin(from, to, size, shot, el.proto);
+  return relayOrigin(from, to, size, shot, el.sdn);
+}
+
+/** Plasma blobs in one Prototype War Sun prominence (I / II) and the gap between them (ms). */
+export const PROMINENCE = { "1": { blobs: 7, gapMs: 30 }, "2": { blobs: 11, gapMs: 20 } } as const;
+
+/**
+ * Path of a Prototype War Sun shot (T-0145): a solar PROMINENCE that loops high out of the sun and
+ * pours onto the target (muaat_warsun: "boils an ocean dry the moment its main aperture opens"), or,
+ * for a II slag-rain shot, a short fall straight down onto it. CSS `offset-path` value.
+ */
+export function prominencePath(s: { x1: number; y1: number; tx: number; ty: number; relay?: boolean }, n: number): string {
+  const dx = s.tx - s.x1;
+  const dy = s.ty - s.y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const bow = (s.relay ? 0.08 : 0.42) * len * (n % 2 === 0 ? 1 : -1);
+  const cx = (s.x1 + s.tx) / 2 + (-dy / len) * bow;
+  const cy = (s.y1 + s.ty) / 2 + (dx / len) * bow;
+  return `path('M ${s.x1.toFixed(1)} ${s.y1.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${s.tx.toFixed(1)} ${s.ty.toFixed(1)}')`;
+}
+
 /**
  * Crimson Legionnaire shot sound (T-0141 feedback): muffled, not muted - "advance through artillery
  * smoke in eerie silence" (mahact_infantry flavour text). Much quieter and slowed down (lower, duller);
@@ -260,6 +443,8 @@ export function shotKind(
     orbital?: boolean;
     sdn?: string;
     dd?: string;
+    ca?: string;
+    exo?: string;
   },
   n: number,
 ): ShotKind {
@@ -273,6 +458,11 @@ export function shotKind(
   if (s.sdn) return "plasma";
   // U1 destroyers (T-0142): every die is the unit's own round (look in CSS under `data-dd`).
   if (s.dd) return "plasma";
+  // U1 cruisers (T-0144): the Saturn Engine's fusion lance is a beam that pushes out to the target;
+  // the Corsair fires a dart (looks in CSS under `data-ca`). Never a missile.
+  if (s.ca) return s.ca.startsWith("se") ? "laser" : "plasma";
+  // Exotrireme (T-0145): every die is a carapace slug from the ventral bay (look under `data-exo`).
+  if (s.exo) return "plasma";
   return n % 3 === 0 ? "laser" : "plasma";
 }
 
@@ -317,6 +507,12 @@ type Shot = {
   inf?: string;
   /** U1 destroyer look of the shooter ("swa:1", "exile:2", "link:1", ...; T-0142). */
   dd?: string;
+  /** U1 cruiser look of the shooter ("se:1", "se:2", "corsair"; T-0144). */
+  ca?: string;
+  /** U1 Hel-Titan look of the shooter ("ht:1", "ht:2"; T-0144). */
+  pd?: string;
+  /** U1 Exotrireme level of the shooter ("1", "2"; T-0145). */
+  exo?: string;
   /** Walka naziemna: kula smugowa albo pocisk artylerii (łukiem). */
   ground?: "tracer" | "shell";
   /** Znak łuku pocisku artylerii (−1, gdy tor biegnie w lewo). */
@@ -371,14 +567,15 @@ export function VolleyLayer({
   useLayoutEffect(() => {
     const field = fieldRef.current;
     if (!volley || !field) return;
-    const armsOf = (base: string, bolt: Bolt, sdn?: string) => ({
+    // `own` = a U1 unit with its own round (Super Dreadnought, faction cruiser): never a missile.
+    const armsOf = (base: string, bolt: Bolt, own?: string) => ({
       afb: volley.phase === "AFB",
       heavy: HEAVY_BASES.has(base) || (ground && base === "mf"),
       ground: ground ? groundWeapon(base) : undefined,
       missile:
         !ground &&
         volley.phase !== "AFB" &&
-        !sdn &&
+        !own &&
         (MISSILE_BASES.has(base) || (base === "dn" && bolt.shot % 2 === 1)),
       strafe: !ground && flight !== null && volley.phase !== "AFB" && base === "ff",
     });
@@ -390,9 +587,10 @@ export function VolleyLayer({
     const m = measureField(field);
     // Moving ships: the planner knows where the shooter is when it fires and where the target is
     // when the shot arrives.
-    const planned = flight?.launch(volley, (shooter, bolt) =>
-      travelOf(armsOf(shooter.asyncId, bolt, sdnOf(flight.element(shooter.key)))),
-    );
+    const planned = flight?.launch(volley, (shooter, bolt) => {
+      const el = flight.element(shooter.key);
+      return travelOf(armsOf(shooter.asyncId, bolt, sdnOf(el) ?? caOf(el) ?? exoOf(el)));
+    });
     const shotOf = new Map<string, PlannedShot>((planned ?? []).map((p) => [p.bolt.id, p]));
     const center = (el: Element) => {
       const p = m.placed.get(el);
@@ -416,20 +614,23 @@ export function VolleyLayer({
         const sdn = sdnOf(shooterEl);
         const inf = infOf(shooterEl);
         const dd = ddOf(shooterEl);
-        const arms = armsOf(base, bolt, sdn);
-        if (arms.ground && !inf?.startsWith("legion")) {
+        const ca = caOf(shooterEl);
+        const pd = pdOf(shooterEl);
+        const exo = exoOf(shooterEl);
+        const proto = protoOf(shooterEl);
+        const arms = armsOf(base, bolt, sdn ?? ca ?? exo);
+        if (arms.ground && !inf?.startsWith("legion") && !pd) {
           recoil(shooterEl, arms.ground, bolt.from === "left" ? -1 : 1, plan.delayMs);
         }
         const sp = m.placed.get(shooterEl);
         const shipSize = Math.min(sp?.w ?? 60, sp?.h ?? 60);
-        const from = inf
-          ? infantryOrigin(plan.from, plan.to, shipSize, bolt.shot, inf)
-          : dd
-            ? destroyerOrigin(plan.from, plan.to, shipSize, bolt.shot, dd)
-            : relayOrigin(plan.from, plan.to, shipSize, bolt.shot, sdn);
+        const from = originOf(plan.from, plan.to, shipSize, bolt.shot, { sdn, inf, dd, ca, pd, exo, proto });
         const dx = plan.to.x - from.x;
         const dy = plan.to.y - from.y;
         const len = Math.hypot(dx, dy) || 1;
+        if (exo && from.relay) {
+          ram(shooterEl, dx / len, dy / len, Math.hypot(from.x - plan.from.x, from.y - plan.from.y), plan.delayMs);
+        }
         const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
         const bow = (bolt.shot % 2 === 0 ? 1 : -1) * len * (0.16 + Math.random() * 0.12);
         return [
@@ -450,10 +651,13 @@ export function VolleyLayer({
             targetBase: targetEl.getAttribute("data-base") ?? "",
             victim: targetEl,
             sun: base === "ws",
-            proto: shooterEl.getAttribute("data-proto") ?? undefined,
+            proto,
             sdn,
             inf,
             dd,
+            ca,
+            pd,
+            exo,
             cx: (from.x + plan.to.x) / 2 + (-dy / len) * bow,
             cy: (from.y + plan.to.y) / 2 + (dx / len) * bow,
           },
@@ -516,9 +720,12 @@ export function VolleyLayer({
       const heavy = HEAVY_BASES.has(base) || (ground && base === "mf");
       const weapon = ground ? groundWeapon(base) : undefined;
       const inf = infOf(shooter);
+      const pd = pdOf(shooter);
+      const ca = caOf(shooter);
       // Crimson Legionnaire "marches through artillery fire without breaking stride" (cl2
-      // flavour text): no recoil when it fires.
-      if (weapon && !inf?.startsWith("legion")) {
+      // flavour text): no recoil when it fires. Hel-Titan: "armored legs built to hold the ground"
+      // (titans_pds flavour text) - the monolith does not rock either.
+      if (weapon && !inf?.startsWith("legion") && !pd) {
         recoil(shooter, weapon, bolt.from === "left" ? -1 : 1, bolt.delayMs);
       }
       const sdn = sdnOf(shooter);
@@ -528,18 +735,22 @@ export function VolleyLayer({
       };
       const shipSize = Math.min(sr?.w ?? 60, sr?.h ?? 60);
       const dd = ddOf(shooter);
-      const from = inf
-        ? infantryOrigin(edge, { x: tx, y: ty }, shipSize, bolt.shot, inf)
-        : dd
-          ? destroyerOrigin(edge, { x: tx, y: ty }, shipSize, bolt.shot, dd)
-          : relayOrigin(edge, { x: tx, y: ty }, shipSize, bolt.shot, sdn);
+      const exo = exoOf(shooter);
+      const proto = protoOf(shooter);
+      const from = originOf(edge, { x: tx, y: ty }, shipSize, bolt.shot, { sdn, inf, dd, ca, pd, exo, proto });
       const dx = tx - from.x;
       const dy = ty - from.y;
       const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+      if (exo && from.relay) {
+        const d = Math.hypot(dx, dy) || 1;
+        ram(shooter, dx / d, dy / d, Math.hypot(from.x - edge.x, from.y - edge.y), bolt.delayMs);
+      }
       const missile =
         !ground &&
         volley.phase !== "AFB" &&
         !sdn &&
+        !ca &&
+        !exo &&
         (MISSILE_BASES.has(base) || (base === "dn" && bolt.shot % 2 === 1));
       // Łuk rakiety: punkt kontrolny odsunięty w bok od połowy toru (na przemian góra/dół).
       const len0 = Math.hypot(dx, dy) || 1;
@@ -565,11 +776,14 @@ export function VolleyLayer({
           victim,
           heavy,
           sun: shooter.getAttribute("data-base") === "ws",
-          // Prototype War Sun (Muaat): gorętsza salwa (data-proto okrętu = poziom 1/2).
-          proto: shooter.getAttribute("data-proto") ?? undefined,
+          // Prototype War Sun (Muaat, T-0145): a prominence instead of the sun ball (level 1/2).
+          proto,
           sdn,
           inf,
           dd,
+          ca,
+          pd,
+          exo,
           missile,
           cx: (from.x + tx) / 2 + (-dy / len0) * bow,
           cy: (from.y + ty) / 2 + (dx / len0) * bow,
@@ -727,6 +941,10 @@ export function VolleyLayer({
           data-sdn={s.sdn}
           data-inf={s.inf}
           data-dd={s.dd}
+          data-ca={s.ca}
+          data-pd={s.pd}
+          data-exo={s.exo}
+          data-off-hull={s.relay || undefined}
           data-orbital={s.orbital || undefined}
           data-heavy={s.heavy || undefined}
           data-hit={s.hit || undefined}
@@ -750,6 +968,35 @@ export function VolleyLayer({
           <span className={styles.beamLaser} />
         </span>
       ))}
+      {shots.list.flatMap((s, n) => {
+        // Prototype War Sun (T-0145): the shot is a stream of plasma blobs along a prominence.
+        const look = s.sun && !s.afb ? s.proto : undefined;
+        if (look !== "1" && look !== "2") return [];
+        const { blobs, gapMs } = PROMINENCE[look];
+        return [
+          <span
+            key={`${s.id}-prominence`}
+            className={styles.prominence}
+            data-proto={look}
+            data-off-hull={s.relay || undefined}
+            data-hit={s.hit || undefined}
+            style={
+              {
+                "--path": prominencePath(s, n),
+                "--delay": `${s.delayMs}ms`,
+                "--travel": `${TRAVEL_MS}ms`,
+              } as CSSProperties
+            }
+          >
+            {Array.from({ length: blobs }, (_, k) => (
+              <i
+                key={k}
+                style={{ "--k": k, "--blob-delay": `${s.delayMs + k * gapMs}ms` } as CSSProperties}
+              />
+            ))}
+          </span>,
+        ];
+      })}
       {shots.list.map((s) => (
         <span
           key={`${s.id}-muzzle`}
@@ -760,12 +1007,17 @@ export function VolleyLayer({
           data-relay={s.relay || undefined}
           data-inf={s.inf}
           data-dd={s.dd}
+          data-ca={s.ca}
+          data-pd={s.pd}
+          data-exo={s.exo}
           data-afb={s.afb || undefined}
           data-ground={s.ground}
           style={
             {
               left: s.x1,
               top: s.y1,
+              // Direction of the shot, for muzzles drawn along it (Saturn Engine II closing dash).
+              "--angle": `${s.angle}deg`,
               // War sun „ładuje" żar ~0,6 s przed wystrzałem; a Super Dreadnought II relay eye
               // opens 0.25 s before its bolt.
               "--delay": `${s.sun ? s.delayMs - 600 : s.relay ? s.delayMs - 250 : s.delayMs}ms`,
@@ -816,6 +1068,11 @@ export function VolleyLayer({
             data-sdn={s.sdn}
             data-inf={s.inf}
             data-dd={s.dd}
+            data-ca={s.ca}
+            data-pd={s.pd}
+            data-exo={s.exo}
+            // Hit of an off-hull shot of a T-0145 unit (Exotrireme II ram, Prototype War Sun II slag).
+            data-relay-hit={s.relay && (s.exo || s.proto) ? "" : undefined}
             data-missile={s.missile || undefined}
             data-strafe={s.strafe || undefined}
             data-ground={s.ground || undefined}
@@ -825,6 +1082,8 @@ export function VolleyLayer({
                 left: s.tx,
                 top: s.ty,
                 "--delay": `${s.delayMs + travelOf(s)}ms`,
+                // Towards the shooter's side (Corsair prize glints fly back to it).
+                "--back": s.target === "right" ? -1 : 1,
               } as CSSProperties
             }
           />

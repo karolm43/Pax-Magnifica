@@ -580,6 +580,130 @@
   }
 }
 
+/* U1 Hel-Titan Space Cannon (T-0144; `cannonVolley.ts` `cannonLookOf`, `data-look="ht:1|ht:2"`).
+   Lore (`entities/lore/cardLore.ts`): titans_pds "Centuries of lichen peel away from the monolith as
+   its stone shoulders split open, revealing ... orbital plasma rails"; ht2 "Plasma barrels rose from
+   the collarbone plates". The planet's monolith splits open on a magenta seam before the first bolt
+   (`:open`), each bolt is a magenta rail round that leaves its rail line glowing behind it, and a hit
+   is a magenta burst with a stone-grey shock ring. II: twin barrels beside the planet (the bolts
+   leave left and right in turn), thicker rounds, a wider split and a bigger burst. */
+.laserPath[data-look^="ht"] .cannonBolt {
+  top: -2px;
+  width: 64px;
+  height: 4px;
+  background: linear-gradient(90deg, transparent, rgba(244, 114, 182, 0.85) 40%, #fdf2f8 85%, #fff);
+  box-shadow:
+    0 0 8px rgba(236, 72, 153, 0.95),
+    0 0 16px rgba(190, 24, 93, 0.6);
+}
+
+.laserPath[data-look="ht:2"] .cannonBolt {
+  top: -3px;
+  width: 84px;
+  height: 6px;
+}
+
+.laserPath[data-look^="ht"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -1px;
+  width: 100%;
+  height: 2px;
+  border-radius: 2px;
+  opacity: 0;
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, rgba(236, 72, 153, 0.2), rgba(249, 168, 212, 0.85));
+  box-shadow: 0 0 5px rgba(236, 72, 153, 0.8);
+  animation: htRailTrail calc(var(--laser-duration) + 700ms) ease-out var(--laser-delay) forwards;
+}
+
+.laserPath[data-look="ht:2"]::before {
+  top: -1.5px;
+  height: 3px;
+}
+
+.cannonFlash[data-look^="ht"] {
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  background: radial-gradient(circle, #fff 0 14%, rgba(249, 168, 212, 0.9) 30%, rgba(190, 24, 93, 0.4) 55%, transparent 72%);
+}
+
+.cannonFlash[data-look$=":open"] {
+  width: 46px;
+  height: 58px;
+  margin: -36px 0 0 -23px;
+  border-radius: 30%;
+  mix-blend-mode: normal;
+  background:
+    linear-gradient(90deg, transparent 0, rgba(168, 162, 158, 0.95) 12%, rgba(120, 113, 108, 0.95) 40%, transparent 44% 56%, rgba(120, 113, 108, 0.95) 60%, rgba(168, 162, 158, 0.95) 88%, transparent),
+    linear-gradient(90deg, transparent 42%, #f9a8d4 46%, #fff 50%, #f9a8d4 54%, transparent 58%);
+  filter: drop-shadow(0 0 6px rgba(236, 72, 153, 0.8));
+  animation-name: htOpen;
+  animation-timing-function: ease-out;
+}
+
+.cannonFlash[data-look="ht:2:open"] {
+  width: 62px;
+  height: 76px;
+  margin: -48px 0 0 -31px;
+  filter: drop-shadow(0 0 10px rgba(236, 72, 153, 1));
+}
+
+.cannonImpact[data-look^="ht"] {
+  background:
+    radial-gradient(circle, #fff 0 8%, transparent 14%),
+    radial-gradient(circle, rgba(251, 207, 232, 0.95) 0%, rgba(236, 72, 153, 0.75) 30%, rgba(131, 24, 67, 0.4) 55%, transparent 72%);
+}
+
+.cannonImpact[data-look^="ht"]::after {
+  border-color: rgba(214, 211, 209, 0.9);
+}
+
+.cannonImpact[data-look="ht:2"] {
+  width: 110px;
+  height: 110px;
+  margin: -55px 0 0 -55px;
+}
+
+@keyframes htRailTrail {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  10% {
+    opacity: 1;
+  }
+  42% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes htOpen {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.5);
+  }
+  25% {
+    opacity: 1;
+    transform: scaleX(0.8);
+  }
+  55% {
+    opacity: 1;
+    transform: scaleX(1.25);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1.35);
+  }
+}
+
 /* Gravity Drive: space buckles as the ship lifts off - rings are sucked in toward the hull,
    then a shockwave rolls out. */
 .gravityDrive {

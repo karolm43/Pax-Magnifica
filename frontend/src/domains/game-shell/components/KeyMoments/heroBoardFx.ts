@@ -36,13 +36,13 @@ export type FxMark =
   | "forge" // Naaz-Rokha: kuźnia reliktu
   | "aegis" // Xxcha: kopuła tarczy
   | "nova" // Muaat: supernowa
-  | "reticle" // Letnev: namierzanie floty
+  | "legion" // Letnev (Darktalon Treilla): rank after rank of ship shadows fills the system
   | "circuit" // Jol-Nar: ścieżki obwodu i węzły danych
   | "grapple" // Mentak: haki abordażowe
-  | "helix" // Argent Flight: podwójna spirala skrzydeł
+  | "flock" // Argent Flight (Mirik Aun Sissiri): the moved ships swirl as one flock and settle on the command token
   | "drop" // Yin: amber gestation pods crack open, identical brothers step out
   | "warp" // L1Z1X: wyjście z ciemnej przestrzeni (siatka materializacji)
-  | "blast" // Saar: fala Armageddon Relay
+  | "relay" // Saar (Gurno Aggero): a dock relay fires, a ring of vitrified rock spreads
   | "psi" // Naalu: fale psioniczne i oko
   | "maw" // Cabal: wir Event Horizon wciągający sąsiednie systemy
   | "awaken" // Titans: przebudzenie Elysium
@@ -392,18 +392,22 @@ export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
       { at: 2800, name: "warSunEnter", gain: 0.4, rate: 1.1 },
     ],
   },
-  // Void Transference: brak limitu floty — plansza ciemnieje pod cieniami okrętów, a nad
-  // flotami Letnev zaciskają się czerwone celowniki baronii.
+  // Void Transference (no limit on non-fighter ships): the board darkens under ship shadows (the
+  // armada that blots out a sun, factions/base.json:341) and behind each Letnev fleet two ranks of
+  // its own shadows come out of the dark, two for each real non-fighter ship, in free space only
+  // (T-0043, T-0133).
   letnevhero: {
     dim: 0.6,
     shadows: ["dn", "fs", "dn", "ca", "dn"],
     target: "ships",
-    mark: "reticle",
+    mark: "legion",
     tone: "255 70 60",
     ms: 5200,
     sounds: [
       { at: 0, name: "fleetEnter", gain: 0.7, rate: 0.7 },
-      { at: 1400, name: "arriveHeavy", gain: 0.6, rate: 0.8 },
+      { at: 1000, name: "arrive", gain: 0.4, rate: 0.7 },
+      { at: 1700, name: "arrive", gain: 0.45, rate: 0.6 },
+      { at: 2400, name: "arriveHeavy", gain: 0.6, rate: 0.8 },
     ],
   },
   // Overgrowth: produkcja wszędzie, gdzie są siły naziemne — zieleń i zarodniki wyrastają z planet.
@@ -514,19 +518,20 @@ export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
     ms: 4400,
     sounds: [{ at: 300, name: "sustain", gain: 0.5, rate: 0.8 }],
   },
-  // Helix Protocol: skrzydła Argent przeskakują do systemów z żetonami — cienie niszczycieli
-  // i podwójna spirala nad flotami.
+  // Helix Protocol (move any ships to systems with your command token): the Shikrai are birds and
+  // fly in flocks (factions/pok.json:3, ANIMATIONS_LORE.md) - the ships that really arrived (fact
+  // `hero_ship`) swirl in as one murmuration and settle on the command token. No stand-in shadows:
+  // every ship drawn is one the card moved (T-0043).
   argenthero: {
     dim: 0.4,
-    shadows: ["dd", "dd", "fs", "dd"],
     area: { self: true, kinds: ["gain"] },
     target: "ships",
-    mark: "helix",
+    mark: "flock",
     tone: "255 150 60",
     ms: 4600,
     sounds: [
       { at: 0, name: "fleetEnter", gain: 0.6, rate: 1.2 },
-      { at: 1300, name: "arrive", gain: 0.5 },
+      { at: 2700, name: "arrive", gain: 0.5 },
     ],
   },
   // Dannel of the Tenth commits up to 3 infantry: one small pod (Yin Spinner, cardLore.ts) for each
@@ -563,19 +568,22 @@ export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
       { at: 1200, name: "arriveHeavy", gain: 0.7 },
     ],
   },
-  // Armageddon Relay: fala uderzeniowa i odłamki w wybranym systemie przy doku Saar (tam, gdzie
-  // zginęła piechota i myśliwce rywali); bez strat — w systemach z dokami.
+  // Armageddon Relay: in the system next to a Saar dock (where the rivals lost their infantry and
+  // fighters; without losses, the dock systems) the floating dock's relay fires a lance and a ring
+  // of vitrified rock spreads - the card's own flavour is a hemisphere "scoured down to ash and
+  // bedrock" (cardLore.ts:49, T-0043).
   saarhero: {
     dim: 0.45,
     area: { self: false, kinds: ["loss"] },
     target: "docks",
-    mark: "blast",
+    mark: "relay",
     tone: "230 150 60",
     ms: 4400,
     quake: [{ at: 700, px: 6, ms: 700 }],
     sounds: [
       { at: 200, name: "missile", gain: 0.5, rate: 0.8 },
       { at: 700, name: "explosionHeavy", gain: 0.8, rate: 0.8 },
+      { at: 1500, name: "armorHit", gain: 0.3, rate: 1.6 },
     ],
   },
   // Perfect Synthesis: Forge Legend — skan archeologów, runiczne pierścienie zgrywają się,
@@ -932,9 +940,13 @@ export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
   crimsonhero: { ...FRAGMENT_REALITY },
   // Director Nel - Signal Intrusion (RULES.md 62.29): the whole board fills with static, a
   // corrupted carrier wave rolls across; over the Ral Nel home and every system with their units
-  // signal bars spike, glitch slices tear the tile and data packets stream back in - at the flash
-  // the "PASSED" lock shatters and the turn is theirs again. Sound: modem-like chirps (reversed
-  // power-down + sustain blips), a rising hum, the lock breaking.
+  // signal bars spike, glitch slices tear the tile and data packets stream back in - the pass
+  // marker, the passed player's dead flat carrier trace, is eaten by the noise and at the flash
+  // jolts back to life - a sharp beat, then a strong green wave spreading out to both ends - and
+  // the empty signal bars fill: passed, then back in (T-0133).
+  // Signal intrusion is Ral Nel's own tech (te_factions.json:308), the card says "no longer be
+  // passed" (T-0043). Sound: modem-like chirps (reversed power-down + sustain blips), a rising
+  // hum, the carrier coming back.
   ralnelhero: {
     dim: 0.5,
     sweep: "static",

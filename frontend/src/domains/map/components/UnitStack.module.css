@@ -95,6 +95,118 @@
   filter: drop-shadow(0 0 2px rgba(134, 239, 172, 0.9)) drop-shadow(0 0 5px rgba(21, 128, 61, 0.55));
 }
 
+/* U1 cruisers and Hel-Titan at rest on the map (T-0144): one faint static halo each (Saturn Engine II
+   fusion magenta, Hel-Titan II stone grey with a magenta seam, the Corsair - the top cruiser level -
+   amber on black iron). No motion on the map. */
+.stackWrapper[data-faction-unit="titans_cruiser:2"] :global(.unit-sprite) {
+  filter: drop-shadow(0 0 2px rgba(249, 168, 212, 0.9)) drop-shadow(0 0 5px rgba(190, 24, 93, 0.55));
+}
+
+.stackWrapper[data-faction-unit="titans_pds:2"] :global(.unit-sprite) {
+  filter: drop-shadow(0 0 2px rgba(214, 211, 209, 0.95)) drop-shadow(0 0 5px rgba(236, 72, 153, 0.5));
+}
+
+.stackWrapper[data-faction-unit^="mentak_cruiser3:"] :global(.unit-sprite) {
+  filter: drop-shadow(0 0 2px rgba(251, 191, 36, 0.9)) drop-shadow(0 0 5px rgba(41, 28, 12, 0.85));
+}
+
+/* U1 space docks II at rest on the map (T-0143): one faint static halo each (Floating Factory
+   molten smelter orange, Dimensional Tear violet haze, Helios plasma blue). No motion on the map. */
+.stackWrapper[data-faction-unit="saar_spacedock:2"] :global(.unit-sprite) {
+  filter: drop-shadow(0 0 2px rgba(253, 186, 116, 0.9)) drop-shadow(0 0 5px rgba(194, 65, 12, 0.55));
+}
+
+.stackWrapper[data-faction-unit="cabal_spacedock:2"] :global(.unit-sprite) {
+  filter: drop-shadow(0 0 2px rgba(216, 180, 254, 0.9)) drop-shadow(0 0 6px rgba(109, 40, 217, 0.6));
+}
+
+.stackWrapper[data-faction-unit="bastion_spacedock:2"] :global(.unit-sprite) {
+  filter: drop-shadow(0 0 2px rgba(186, 230, 253, 0.9)) drop-shadow(0 0 5px rgba(37, 99, 235, 0.55));
+}
+
+/* U1 heavy ships II at rest on the map (T-0145): one faint static halo each (Exotrireme II steel with
+   an ember edge, as on the Sardakk badge; Prototype War Sun II the white-gold of its refined core).
+   No motion on the map. */
+.stackWrapper[data-faction-unit="sardakk_dreadnought:2"] :global(.unit-sprite) {
+  filter: drop-shadow(0 0 1.5px rgba(231, 229, 228, 0.95)) drop-shadow(0 0 5px rgba(234, 88, 12, 0.6));
+}
+
+.stackWrapper[data-faction-unit="muaat_warsun:2"] :global(.unit-sprite) {
+  filter: drop-shadow(0 0 2px rgba(255, 251, 235, 0.95)) drop-shadow(0 0 6px rgba(253, 224, 71, 0.55));
+}
+
+/* U1 space docks (T-0143): units produced at a faction dock appear in that dock's way, with the
+   production moment drawn on the dock (`layers/DockForge`). Same 760 ms slot as the plain pop.
+   - Floating Factory: welded out hot - a white-orange weld glow that cools.
+   - Dimensional Tear: crawls out of the tear - squeezed thin, violet-to-flesh glow, then whole.
+   - Helios: dropped onto the assembly rails from above - a plasma-blue flash as it lands. */
+.mapTransitionAdded[data-dock-forge^="ffac"] {
+  filter: drop-shadow(0 0 6px rgba(251, 146, 60, 0.95)) drop-shadow(0 0 2px #fff7ed);
+  animation-name: mapUnitWelded;
+}
+
+.mapTransitionAdded[data-dock-forge^="tear"] {
+  filter: drop-shadow(0 0 7px rgba(192, 132, 252, 0.95)) drop-shadow(0 0 3px rgba(244, 114, 182, 0.8));
+  animation-name: mapUnitCrawlOut;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.3, 1);
+}
+
+.mapTransitionAdded[data-dock-forge^="helios"] {
+  filter: drop-shadow(0 0 6px rgba(96, 165, 250, 0.95)) drop-shadow(0 0 2px #e0f2fe);
+  animation-name: mapUnitRailDrop;
+  animation-timing-function: cubic-bezier(0.5, 0, 0.7, 1);
+}
+
+@keyframes mapUnitWelded {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.8);
+    filter: brightness(2.2) drop-shadow(0 0 8px rgba(251, 146, 60, 1));
+  }
+  60% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.03);
+    filter: brightness(1.3) drop-shadow(0 0 5px rgba(251, 146, 60, 0.8));
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+    filter: brightness(1) drop-shadow(0 0 0 transparent);
+  }
+}
+
+@keyframes mapUnitCrawlOut {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translateY(-18px) scale(0.12, 0.85);
+  }
+  35% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translateY(-10px) scale(0.45, 1.05);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@keyframes mapUnitRailDrop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translateY(-26px);
+  }
+  20% {
+    opacity: 1;
+  }
+  72% {
+    transform: translate(-50%, -50%) translateY(2px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translateY(0);
+  }
+}
+
 .mapTransition {
   pointer-events: none;
   will-change: transform, opacity;

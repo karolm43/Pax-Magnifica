@@ -9,10 +9,13 @@ import {
 import { useGameData } from "@/state/useGameContext";
 import { BattleUnitHover } from "./BattleUnitHover";
 import { lookupUnit } from "@/entities/lookup/units";
-import { protoWarSunLevel } from "./protoWarSun";
 import {
+  cruiserLookOf,
   destroyerLookOf,
+  exotriremeLevel,
   infantryLookOf,
+  protoWarSunLevel,
+  titanLookOf,
   resolveFactionUnit,
   superDreadnoughtLevel,
   type FactionUnit,
@@ -32,6 +35,7 @@ import type { Mark, ShipEntity } from "./battleAssign";
 import type { ShipView } from "./useBattleFx";
 import type { FlightDirector } from "./flightDirector";
 import styles from "./BattleOverlay.module.css";
+import galvanizeFx from "./galvanizeFx.module.css";
 import { ENGINES, battleScaleOf, engineLengthFactor } from "@/shared/ui/Unit/engines";
 import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 import {
@@ -215,7 +219,6 @@ function ShipToken({
   side,
   colorAlias,
   faction,
-  proto = null,
   factionUnit = null,
   tag,
   mark,
@@ -254,8 +257,6 @@ function ShipToken({
   side: "left" | "right";
   colorAlias: string;
   faction: string;
-  /** Prototype War Sun I/II (Muaat) — własna oprawa okrętu i salwy. */
-  proto?: 1 | 2 | null;
   /** Faction unit + version of this ship (rule U1): its own engines, entrance and salvo. */
   factionUnit?: FactionUnit | null;
   mark: Mark | undefined;
@@ -289,6 +290,14 @@ function ShipToken({
   const inf = infantryLookOf(factionUnit);
   // U1 faction destroyers (T-0142): Strike Wing Alpha / Exile / Linkship, "look:level".
   const dd = destroyerLookOf(factionUnit);
+  // U1 faction cruisers (T-0144): Saturn Engine I/II and the Corsair, "se:1" | "se:2" | "corsair".
+  const ca = cruiserLookOf(factionUnit);
+  // U1 Hel-Titan (T-0144): the Titans PDS fighting as a ground force, "ht:1" | "ht:2".
+  const pd = titanLookOf(factionUnit);
+  // U1 heavy ships (T-0145): Exotrireme I/II (Sardakk dreadnought) and Prototype War Sun I/II
+  // (Muaat; from the resolver, so a battle without player data shows version I, not II).
+  const exo = exotriremeLevel(factionUnit);
+  const proto = ship.asyncId === "ws" ? protoWarSunLevel(factionUnit) : null;
   // Oś kadłuba MIERZONA z wyrenderowanego sprite'a (grafiki mają różne marginesy): środek
   // obrazka względem kadłuba (--ex/--ey) i odległość rufy od środka (--rear).
   const hullRef = useRef<HTMLSpanElement>(null);
@@ -361,7 +370,7 @@ function ShipToken({
     "--sq": place?.sq ?? 0,
     "--die-delay": `${dieDelay}ms`,
     "--ship-size": `${Math.round(size * SPRITE_RATIO)}px`,
-    ...((sdn || inf || dd) && { "--sdn-scale": hullScale }),
+    ...((sdn || inf || dd || ca || pd || exo || proto) && { "--sdn-scale": hullScale }),
   } as CSSProperties;
   const common = {
     className: styles.ship,
@@ -372,11 +381,16 @@ function ShipToken({
     // Jednostki naziemne giną inaczej niż okręty: piechota pada, mech wybucha i zostaje wrak.
     "data-ground": groundKind ?? undefined,
     "data-damaged": ship.damaged || undefined,
+    // Galvanize (T-0147): the volley finds the units whose standard flares / whose ward holds.
+    "data-galvanized": ship.galvanized || undefined,
     "data-heavy": heavy || undefined,
-    "data-proto": (ship.asyncId === "ws" && proto) || undefined,
+    "data-proto": proto || undefined,
+    "data-exo": exo || undefined,
     "data-sdn": sdn || undefined,
     "data-inf": inf ?? undefined,
     "data-dd": dd ?? undefined,
+    "data-ca": ca ?? undefined,
+    "data-pd": pd ?? undefined,
     "data-faction-unit": factionUnit ? `${factionUnit.unitId}:${factionUnit.level}` : undefined,
     "data-sustained": justSustained || undefined,
     "data-mark": mark,
@@ -400,15 +414,24 @@ function ShipToken({
         {ship.asyncId === "ws" && (
           <span className={styles.portal} aria-hidden="true" />
         )}
-        {ship.asyncId === "ws" && proto && (
-          // Korona plazmy Prototype War Sun: żar, protuberancje (II: druga obręcz), żużel.
-          <span className={styles.corona} aria-hidden="true">
+        {proto && (
+          // Prototype War Sun corona (T-0145): I a rough, flickering thermal glare that sheds cinders;
+          // II a smooth bright core inside a fast tilted containment ring (pws2 "containment core").
+          <span className={styles.corona} data-pws-corona={proto} aria-hidden="true">
             <span className={styles.coronaRing} />
-            {proto === 2 && <span className={styles.coronaRing} data-outer />}
+            {proto === 2 && <span className={styles.pwsContain} data-pws-contain="" />}
             {[0, 1, 2, 3, 4].map((k) => (
               <span key={k} className={styles.cinder} style={{ "--k": k } as CSSProperties} />
             ))}
           </span>
+        )}
+        {proto && (
+          // Prototype War Sun entrance (::before, I glare / II gantry breaking) and II slag (::after).
+          <span className={styles.pwsFx} data-pws-fx={proto} aria-hidden="true" />
+        )}
+        {exo && (
+          // U1 Exotrireme (T-0145): bow-shock entrance (::before) and the II collision vector (::after).
+          <span className={styles.exoFx} data-exo-fx={exo} aria-hidden="true" />
         )}
         {sdn === 2 && (
           // Super Dreadnought II: the Mindnet's faint red field under the hull.
@@ -421,6 +444,14 @@ function ShipToken({
         {dd && (
           // U1 destroyers (T-0142): entrance as it settles (::before) and the II aura (::after).
           <span className={styles.ddFx} data-dd-fx={dd} aria-hidden="true" />
+        )}
+        {ca && (
+          // U1 cruisers (T-0144): entrance as it settles (::before) and the aura (::after).
+          <span className={styles.caFx} data-ca-fx={ca} aria-hidden="true" />
+        )}
+        {pd && (
+          // U1 Hel-Titan (T-0144): the monolith wakes (::before) and the II aura (::after).
+          <span className={styles.pdFx} data-pd-fx={pd} aria-hidden="true" />
         )}
         {!groundKind && ship.asyncId !== "ws" && (
           <span className={styles.wake} data-wake="" aria-hidden="true" />
@@ -480,7 +511,11 @@ function ShipToken({
         </span>
       )}
       {ship.galvanized && !dying && (
-        <GalvanizedIcon size={16} className={styles.galvanizedMark} />
+        <>
+          {/* Galvanize (T-0147): the white iron standard behind the unit (galvanizeFx.module.css). */}
+          <span className={galvanizeFx.standard} data-galv-standard="" aria-hidden="true" />
+          <GalvanizedIcon size={16} className={styles.galvanizedMark} />
+        </>
       )}
       <span
         className={styles.pips}
@@ -710,9 +745,9 @@ export function BattleFleet({
   const { formationRef, box } = useFormationBox();
   const gameData = useGameData();
   const player = gameData?.playerData?.find((p) => p.faction === side.faction);
-  const proto = protoWarSunLevel(lookupUnit("ws", side.faction, player));
   // Faction unit + version per ship type (rule U1): keys the engines, entrance and shot motion.
   const factionUnitFor = (asyncId: string) => resolveFactionUnit(asyncId, side.faction, player);
+  const proto = protoWarSunLevel(factionUnitFor("ws"));
   // Podpisy: flagowiec zawsze; inne jednostki, gdy dane mają je jako frakcyjne (asset JSON).
   const tagKind = (asyncId: string): UnitTag["kind"] | null => {
     if (asyncId === "fs") return "flagship";
@@ -929,7 +964,6 @@ export function BattleFleet({
               side={align}
               colorAlias={colorAlias}
               faction={side.faction}
-              proto={proto}
               factionUnit={factionUnitFor(view.ship.asyncId)}
               tag={tagOf(view.ship.asyncId, view.ship.name)}
               onHover={onHover}

@@ -229,37 +229,17 @@ g:nth-child(3n) > .vineArm {
   animation: flicker 2200ms ease calc(var(--d) + 1100ms) both;
 }
 
-/* --- Letnev: celownik ---------------------------------------------------------------------- */
-.reticle {
-  filter: drop-shadow(0 0 8px rgb(var(--tone)));
-}
-.bracket {
-  fill: none;
-  stroke: rgb(var(--tone));
-  stroke-width: 7;
-  stroke-linejoin: miter;
+/* --- Letnev: ranks of ship shadows ---------------------------------------------------------- */
+/* Beats (ms): the first rank comes out of the dark from 900 (one shadow every 160), the second
+   rank from 2000, as the board-wide shadows pass; the sounds at 1000 / 1700 / 2400 follow them.
+   The shadows stay until the layer fades: first rank 0.9, second 0.55. */
+.legionShadow {
+  --o: calc(0.9 - var(--rank) * 0.35);
+  filter: brightness(0) drop-shadow(0 0 0.8px rgb(var(--tone))) drop-shadow(0 0 0.8px rgb(var(--tone)))
+    drop-shadow(0 0 5px rgb(var(--tone) / 0.6));
   opacity: 0;
-  animation: bracketClose 1100ms cubic-bezier(0.6, 0, 0.2, 1) calc(var(--d) + 400ms) both,
-    lockBlink 240ms steps(2) calc(var(--d) + 1500ms) 4;
-}
-.reticleRing {
-  fill: none;
-  stroke: rgb(var(--tone) / 0.85);
-  stroke-width: 3;
-  stroke-dasharray: 14 10;
-  opacity: 0;
-  animation: spinIn 1400ms ease-out calc(var(--d) + 300ms) both;
-}
-.crosshair {
-  stroke: rgb(var(--tone) / 0.9);
-  stroke-width: 2;
-  opacity: 0;
-  animation: crossIn 900ms ease calc(var(--d) + 600ms) both;
-}
-.lockDot {
-  fill: rgb(255 220 210);
-  opacity: 0;
-  animation: lockPop 700ms cubic-bezier(0.3, 1.6, 0.5, 1) calc(var(--d) + 1500ms) both;
+  animation: legionIn 1300ms cubic-bezier(0.25, 0.6, 0.3, 1)
+    calc(var(--d) + 900ms + var(--rank) * 1100ms + var(--i) * 160ms) both;
 }
 
 /* --- Jol-Nar: obwody ----------------------------------------------------------------------- */
@@ -335,32 +315,53 @@ g:nth-child(3n) > .vineArm {
   animation: plunder 1200ms ease-out calc(var(--d) + 1900ms) both;
 }
 
-/* --- Argent: spirala ----------------------------------------------------------------------- */
-.helix {
-  animation: helixTurn var(--fx-ms) linear both;
+/* --- Argent: the flock ---------------------------------------------------------------------- */
+/* Beats (ms): ship `--i` flies its spiral 250 + i*110 .. +2600 (all settle by ~3500), its tail
+   grows with the speed and is gone as it lands; the command token blooms at 1800, a ping at 3000
+   as the flock lands. The sound of `argenthero` is at 2700. */
+.flockTurn,
+.flockRadial,
+.flockUpright,
+.flockTail {
+  animation-duration: 2600ms;
+  animation-timing-function: cubic-bezier(0.4, 0.05, 0.25, 1);
+  animation-delay: calc(var(--d) + 250ms + var(--i) * 110ms);
+  animation-fill-mode: both;
 }
-.strand {
-  fill: none;
-  stroke: rgb(var(--tone));
-  stroke-width: 5;
-  stroke-linecap: round;
-  stroke-dasharray: 100;
-  stroke-dashoffset: 100;
-  filter: drop-shadow(0 0 8px rgb(var(--tone)));
-  animation: draw 1300ms cubic-bezier(0.3, 0, 0.3, 1) calc(var(--d) + 300ms) both;
+.flockTurn {
+  animation-name: flockTurn;
 }
-.strand[data-b] {
-  stroke: rgb(255 230 190);
-  animation-delay: calc(var(--d) + 450ms);
+.flockRadial {
+  animation-name: flockRadial;
 }
-.chevron {
-  fill: none;
-  stroke: rgb(255 240 210);
-  stroke-width: 5;
-  stroke-linejoin: round;
-  filter: drop-shadow(0 0 8px rgb(var(--tone)));
+/* Cancels the turn and the slot angle, so the sprite never spins; it also fades in and glows. */
+.flockUpright {
+  animation-name: flockUpright;
+  filter: drop-shadow(0 0 6px rgb(var(--tone) / 0.7));
+}
+/* Linear clock: the tail's own keyframes follow the eased speed of the flight (slow, fast, slow). */
+.flockTail {
+  animation-name: flockTail;
+  animation-timing-function: linear;
+  filter: blur(0.6px) drop-shadow(0 0 4px rgb(var(--tone) / 0.8));
   opacity: 0;
-  animation: chevronUp 1300ms cubic-bezier(0.3, 0, 0.6, 1) calc(var(--d) + 1000ms + var(--i) * 260ms) both;
+}
+.flockToken {
+  opacity: 0;
+  animation: flockSettle 700ms cubic-bezier(0.3, 1.4, 0.5, 1) calc(var(--d) + 1800ms) both;
+}
+.flockTokenHex {
+  fill: rgb(var(--tone) / 0.18);
+  stroke: rgb(255 240 210 / 0.9);
+  stroke-width: 2.5;
+  filter: drop-shadow(0 0 6px rgb(var(--tone)));
+}
+.flockPing {
+  fill: none;
+  stroke: rgb(255 240 210 / 0.8);
+  stroke-width: 3;
+  opacity: 0;
+  animation: psiWave 1100ms ease-out calc(var(--d) + 3000ms) both;
 }
 
 /* --- Yin: one small pod for each infantry --------------------------------------------------- */
@@ -457,7 +458,12 @@ g:nth-child(3n) > .vineArm {
   animation: warpShip 800ms steps(1, end) calc(var(--d) + 1150ms + var(--i) * 280ms) both;
 }
 
-/* --- Saar: fala uderzeniowa ---------------------------------------------------------------- */
+/* --- Saar: Armageddon Relay ----------------------------------------------------------------- */
+/* Beats (ms): the dock's hexes tighten 0-700 (sound "missile" 200), the lance crosses 400-820,
+   impact 700 (a brief small flash, quake, "explosionHeavy"); the band of glass along the free rim
+   glasses from the lance's side round to the far side 760-1460, each piece white-hot then cooling
+   through orange to dark translucent glass over 1.9 s ("armorHit" crackle 1500); a few glints
+   2700-3500. The glass stays, quiet, until the layer fades. */
 .relay {
   fill: rgb(var(--tone) / 0.15);
   stroke: rgb(255 210 150);
@@ -466,30 +472,65 @@ g:nth-child(3n) > .vineArm {
   opacity: 0;
   animation: relayCharge 700ms ease-in calc(var(--d)) both;
 }
-.blastCore {
+.relayBeam,
+.relayLance {
+  fill: none;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  opacity: 0;
+  animation: relayLance 420ms cubic-bezier(0.6, 0, 0.9, 0.6) calc(var(--d) + 400ms) both;
+}
+.relayBeam {
+  stroke: rgb(var(--tone) / 0.55);
+  stroke-width: 22;
+  filter: blur(6px);
+}
+.relayLance {
+  stroke: rgb(255 238 205);
+  stroke-width: 5;
+  filter: drop-shadow(0 0 6px rgb(var(--tone)));
+}
+.relayCore {
   fill: rgb(255 230 180);
-  filter: blur(6px) drop-shadow(0 0 20px rgb(var(--tone))) drop-shadow(0 0 50px rgb(var(--tone)));
+  filter: blur(6px) drop-shadow(0 0 14px rgb(var(--tone)));
   opacity: 0;
-  animation: blastCore 900ms ease-out calc(var(--d) + 650ms) both;
+  animation: relayCore 600ms ease-out calc(var(--d) + 650ms) both;
 }
-.shock {
-  fill: rgb(var(--tone) / 0.12);
-  stroke: rgb(255 220 170);
-  stroke-width: 10;
-  vector-effect: non-scaling-stroke;
-  filter: drop-shadow(0 0 10px rgb(var(--tone)));
+/* One piece of the band: hidden until the glassing reaches it. */
+.crustHeat {
+  --start: calc(var(--d) + 760ms + var(--sweep) * 700ms);
   opacity: 0;
-  animation: shock 1800ms cubic-bezier(0.1, 0.6, 0.3, 1) calc(var(--d) + 700ms) both;
+  animation: rimIn 240ms ease-out var(--start) both;
 }
-.shock[data-late] {
-  stroke-width: 3;
-  animation-delay: calc(var(--d) + 950ms);
+/* The glass: a translucent gradient body (`#fxSaarGlass`), no outline of its own; one continuous
+   line along the rim and the few cracks glow, then cool to a faint warm line. */
+.crustPlate {
+  stroke: none;
 }
-.debris {
-  fill: rgb(255 200 130);
-  filter: drop-shadow(0 0 4px rgb(var(--tone)));
+/* Under a unit stack the band goes faint, so the units read through it (the layer is on top). */
+.crustHeat[data-under] {
+  --rim-o: 0.6;
+}
+.crustCrack {
+  fill: none;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  animation: seamCool 2000ms cubic-bezier(0.3, 0, 0.4, 1) var(--start) both;
+}
+/* The heat on top of the glass: white, the Saar orange, then gone. */
+.crustHot {
   opacity: 0;
-  animation: debris 1500ms cubic-bezier(0.1, 0.7, 0.4, 1) calc(var(--d) + 720ms) both;
+  animation: plateCool 1900ms cubic-bezier(0.3, 0, 0.5, 1) var(--start) both;
+}
+.glint {
+  fill: none;
+  stroke: rgb(255 238 205);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 3px rgb(255 238 205));
+  opacity: 0;
+  animation: glint 700ms ease-out calc(var(--d) + 2700ms + var(--sweep) * 600ms) both;
 }
 
 /* --- Naalu: oko i fale psioniczne ---------------------------------------------------------- */
@@ -739,23 +780,6 @@ g:nth-child(3n) > .vineArm {
   80% { opacity: 1; }
   100% { opacity: 0; rotate: 40deg; }
 }
-@keyframes bracketClose {
-  0% { opacity: 0; translate: 0 -90px; }
-  30% { opacity: 1; }
-  100% { opacity: 1; translate: 0 30px; }
-}
-@keyframes lockBlink {
-  0% { stroke: rgb(var(--tone)); }
-  100% { stroke: rgb(255 230 220); }
-}
-@keyframes spinIn {
-  0% { opacity: 0; rotate: -120deg; scale: 1.8; }
-  100% { opacity: 1; rotate: 60deg; scale: 1; }
-}
-@keyframes crossIn {
-  0% { opacity: 0; scale: 1.6; }
-  100% { opacity: 1; scale: 1; }
-}
 @keyframes lockPop {
   0% { opacity: 0; scale: 0; }
   100% { opacity: 1; scale: 1; }
@@ -792,15 +816,36 @@ g:nth-child(3n) > .vineArm {
   30% { opacity: 1; scale: 1.1; }
   100% { opacity: 0; scale: 0.2; }
 }
-@keyframes helixTurn {
-  from { rotate: -8deg; }
-  to { rotate: 8deg; }
+@keyframes flockTurn {
+  from { rotate: calc(var(--sweep) * -1); }
+  to { rotate: 0deg; }
 }
-@keyframes chevronUp {
-  0% { opacity: 0; translate: 0 220px; }
-  20% { opacity: 1; }
-  80% { opacity: 1; }
-  100% { opacity: 0; translate: 0 -260px; }
+@keyframes flockRadial {
+  from { translate: var(--r0) 0; }
+  to { translate: var(--r1) 0; }
+}
+@keyframes flockUpright {
+  0% { opacity: 0; rotate: calc(var(--sweep) - var(--slot)); }
+  12% { opacity: 1; }
+  100% { opacity: 1; rotate: calc(var(--slot) * -1); }
+}
+/* Length follows the speed of the eased flight: short at the start, longest mid-flight, gone on landing. */
+@keyframes flockTail {
+  0% { opacity: 0; scale: 1 0.2; }
+  15% { opacity: 0.9; scale: 1 0.8; }
+  45% { opacity: 1; scale: 1 1; }
+  75% { opacity: 0.7; scale: 1 0.55; }
+  92% { opacity: 0; scale: 1 0.15; }
+  100% { opacity: 0; scale: 1 0.1; }
+}
+@keyframes flockSettle {
+  0% { opacity: 0; scale: 0.3; }
+  100% { opacity: 1; scale: 1; }
+}
+/* A shadow comes out of the dark: it thickens in place and settles a little, never slides far. */
+@keyframes legionIn {
+  0% { opacity: 0; translate: -10px 8px; scale: 0.9; }
+  100% { opacity: var(--o); translate: 0 0; scale: 1; }
 }
 @keyframes podImpact {
   0% { opacity: 0; scale: 0.2; }
@@ -870,10 +915,36 @@ g:nth-child(3n) > .vineArm {
   80% { opacity: 1; scale: 0.6; rotate: 90deg; }
   100% { opacity: 0; scale: 0.2; rotate: 120deg; }
 }
-@keyframes blastCore {
+@keyframes relayCore {
   0% { opacity: 0; scale: 0.1; }
   15% { opacity: 1; scale: 1.2; }
   100% { opacity: 0; scale: 1.6; }
+}
+@keyframes relayLance {
+  0% { opacity: 1; stroke-dashoffset: 100; }
+  60% { opacity: 1; stroke-dashoffset: 0; }
+  100% { opacity: 0; stroke-dashoffset: 0; }
+}
+@keyframes rimIn {
+  from { opacity: 0; }
+  to { opacity: var(--rim-o, 1); }
+}
+/* Molten white, the Saar orange, then cooled away: the smoky glass under it shows. */
+@keyframes plateCool {
+  0% { opacity: 0.7; fill: rgb(255 238 205); }
+  30% { opacity: 0.65; fill: rgb(var(--tone)); }
+  100% { opacity: 0; fill: rgb(var(--tone)); }
+}
+/* The edge keeps a faint warm line once cooled, so the glassed rim still reads on a dark board. */
+@keyframes seamCool {
+  0% { stroke: rgb(255 238 205); }
+  40% { stroke: rgb(var(--tone) / 0.9); }
+  100% { stroke: rgb(255 226 180 / 0.85); }
+}
+@keyframes glint {
+  0% { opacity: 0; }
+  30% { opacity: 0.95; }
+  100% { opacity: 0; }
 }
 @keyframes shock {
   0% { opacity: 0; scale: 0.3; }

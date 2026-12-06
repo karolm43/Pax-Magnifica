@@ -77,6 +77,12 @@ const devRoutes = import.meta.env.DEV
             Component: m.DevUnitHardwarePage,
           })),
       },
+      {
+        // Battle-window rolls and key-moment scenes that /dev/fx cannot show (T-0147).
+        path: "/dev/scene-fx",
+        lazy: () =>
+          import("./pages/DevSceneFxPage").then((m) => ({ Component: m.DevSceneFxPage })),
+      },
     ]
   : [];
 

@@ -4,6 +4,11 @@
 
 /* -------------------------------------------------------- Signal Intrusion */
 
+/* Beats (ms): passed 0-2950 - the dead flat trace lies still 200-1500 with a cursor sweeping it, the
+   signal bars are empty stubs, the noise eats the trace 1500-2950 (ends first). Flash 3000: the dead
+   trace is gone in 150 ms and the carrier jolts back - a sharp beat in the middle, the strong wave
+   running out to both ends by 3350; the bars fill one by one 3050-3500; the wave and bars hold until
+   about 4900 and fade with the layer. The fog stays low (at most 0.15, 0.45 at the flash). */
 .carrierGlow {
   opacity: 0;
   animation: carrierGlow var(--fx-ms) ease both;
@@ -11,9 +16,9 @@
 
 @keyframes carrierGlow {
   0% { opacity: 0; scale: 0.4; }
-  20% { opacity: 0.35; scale: 0.8; }
-  52% { opacity: 0.5; scale: 0.9; }
-  55% { opacity: 1; scale: 1.4; }
+  20% { opacity: 0.1; scale: 0.8; }
+  52% { opacity: 0.15; scale: 0.9; }
+  55% { opacity: 0.45; scale: 1.3; }
   100% { opacity: 0; scale: 1.2; }
 }
 
@@ -45,73 +50,115 @@
   100% { opacity: 0; translate: 0 0; scale: 0.4; }
 }
 
+/* Empty stubs while passed (grey), then each bar fills in the green and holds. */
 .bar {
-  fill: rgb(var(--tone));
+  fill: rgb(235 255 248 / 0.5);
   transform-box: fill-box;
   transform-origin: bottom;
   opacity: 0;
-  animation: bar 2600ms ease calc(400ms + var(--i) * 140ms) both;
+  animation:
+    barIdle 400ms ease-out 400ms both,
+    barFill 380ms cubic-bezier(0.3, 1.5, 0.5, 1) calc(3050ms + var(--i) * 140ms) forwards,
+    barFade 700ms ease-in 4900ms forwards;
 }
 
-@keyframes bar {
-  0% { opacity: 0; scale: 1 0.1; }
-  20% { opacity: 1; scale: 1 1; }
-  35% { scale: 1 0.35; }
-  50% { scale: 1 1.1; }
-  65% { scale: 1 0.5; }
-  85% { opacity: 1; scale: 1 1; }
+@keyframes barIdle {
+  from { opacity: 0; scale: 1 0.18; }
+  to { opacity: 0.6; scale: 1 0.18; }
+}
+
+@keyframes barFill {
+  from { opacity: 0.6; scale: 1 0.18; fill: rgb(235 255 248 / 0.5); filter: none; }
+  to { opacity: 1; scale: 1 1; fill: rgb(var(--tone)); filter: drop-shadow(0 0 4px rgb(var(--tone))); }
+}
+
+@keyframes barFade {
+  from { opacity: 1; scale: 1 1; fill: rgb(var(--tone)); }
+  to { opacity: 0; scale: 1 1; fill: rgb(var(--tone)); }
+}
+
+.passTrace {
+  opacity: 0;
+  animation: traceDead 2950ms linear 200ms both;
+}
+
+@keyframes traceDead {
+  0% { opacity: 0; scale: 0 1; }
+  14% { opacity: 1; scale: 1 1; }
+  95% { opacity: 1; scale: 1 1; }
   100% { opacity: 0; scale: 1 1; }
 }
 
-.lock {
+.traceBit {
+  fill: rgb(235 255 248 / 0.6);
+  animation: traceStutter 1000ms steps(5, jump-none) var(--lag) both;
+}
+
+/* Two sweeps of the cursor along the dead line, 600-2400; it is gone before the noise. */
+.traceBlip {
+  fill: rgb(235 255 248);
+  filter: drop-shadow(0 0 4px rgb(235 255 248 / 0.6));
   opacity: 0;
-  animation: lock 3000ms ease 200ms both;
+  animation: traceBlip 900ms linear 600ms 2;
 }
 
-@keyframes lock {
-  0% { opacity: 0; scale: 1.6; }
-  15% { opacity: 1; scale: 1; }
-  80% { opacity: 1; translate: 0 0; }
-  85% { translate: -3px 0; }
-  90% { translate: 3px 0; }
-  95% { translate: -2px 0; opacity: 1; }
-  100% { opacity: 0; translate: 0 0; }
+@keyframes traceBlip {
+  0% { opacity: 0; translate: 0 0; }
+  10% { opacity: 1; }
+  90% { opacity: 1; }
+  100% { opacity: 0; translate: 216px 0; }
 }
 
-.lockShackle {
+/* The noise eats the trace: its pieces jump and fade to almost nothing. */
+@keyframes traceStutter {
+  0% { translate: 0 0; opacity: 1; }
+  25% { translate: 0 var(--kick); opacity: 0.5; }
+  50% { translate: 0 calc(var(--kick) * -1); opacity: 0.8; }
+  75% { translate: 0 calc(var(--kick) * 0.5); opacity: 0.3; }
+  100% { translate: 0 calc(var(--kick) * 0.4); opacity: 0.15; }
+}
+
+/* The revived carrier: drawn from the middle out, strong, held, then gone with the layer. */
+.liveWave,
+.liveGlow {
   fill: none;
-  stroke: rgb(255 120 110);
-  stroke-width: 6;
-}
-
-.lockBody {
-  fill: rgb(255 120 110 / 0.85);
-  stroke: rgb(255 226 220);
-  stroke-width: 2;
-}
-
-.lockShard {
-  fill: rgb(255 150 140);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
   opacity: 0;
-  animation: lockShard 900ms ease-out 3000ms both;
+  animation: liveWave 2500ms linear 3000ms forwards;
 }
 
-@keyframes lockShard {
-  0% { opacity: 1; translate: 0 0; rotate: 0deg; }
-  100% { opacity: 0; translate: var(--dx) var(--dy); rotate: var(--spin); }
+.liveWave {
+  stroke: rgb(var(--tone));
+  stroke-width: 4;
+}
+
+.liveGlow {
+  stroke: rgb(var(--tone) / 0.45);
+  stroke-width: 12;
+  filter: blur(4px);
+}
+
+@keyframes liveWave {
+  0% { opacity: 1; stroke-dashoffset: 100; animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1); }
+  14% { opacity: 1; stroke-dashoffset: 0; animation-timing-function: linear; }
+  76% { opacity: 1; stroke-dashoffset: 0; }
+  100% { opacity: 0; stroke-dashoffset: 0; }
 }
 
 .carrierRing {
   fill: none;
   stroke: rgb(var(--tone));
-  stroke-width: 5;
+  stroke-width: 3;
   opacity: 0;
-  animation: carrierRing 1400ms ease-out 3000ms both;
+  animation: carrierRing 1400ms ease-out 3000ms forwards;
 }
 
 @keyframes carrierRing {
-  0% { opacity: 1; scale: 0.3; }
-  100% { opacity: 0; scale: 3; stroke-width: 1; }
+  0% { opacity: 0.8; scale: 0.3; }
+  100% { opacity: 0; scale: 2.6; stroke-width: 1; }
 }
 
 /* ------------------------------------------------------- Survival Instinct */
@@ -243,6 +290,11 @@
   .answer,
   .gridDot,
   .scan,
+  .passTrace,
+  .traceBit,
+  .traceBlip,
+  .liveGlow,
+  .liveWave,
   .debris {
     animation: none;
     opacity: 0;

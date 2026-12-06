@@ -15,6 +15,29 @@
  *   ?view=destroyer&unit=swa|exile|link|all&version=1|2&at=<ms>[&entry=1][&afb=1]
  *                                          U1 faction destroyers (T-0142) vs plain Letnev destroyers
  *   ?view=ddflight&at=<ms>                 map flight replay: plain destroyer + each look I and II
+ *   ?view=dock&unit=ffac|tear|helios|all&version=1|2&at=<ms>
+ *                                          U1 space docks (T-0143): the production moment (plain dock
+ *                                          first with `all`); a cruiser and fighters appear at 600 ms
+ *   ?view=dockflight&at=<ms>               Floating Factory I and II flying east and north-west
+ *   ?view=cruiser&unit=se|corsair|all&version=1|2&at=<ms>[&entry=1]
+ *                                          U1 cruisers (T-0144) vs plain Letnev cruisers; the Corsair
+ *                                          has one version (`version` is ignored for it)
+ *   ?view=titan&version=1|2&at=<ms>[&entry=1]
+ *                                          Hel-Titans (T-0144) defending a ground battle and firing
+ *   ?view=all144&version=1|2&at=<ms>[&entry=1]
+ *                                          Saturn Engine, Corsair and Hel-Titan stacked
+ *   ?view=caflight&at=<ms>                 map flight: plain cruiser, Saturn Engine I/II, Corsair
+ *   ?view=cannon&at=<ms>                   map Space Cannon: plain PDS, Hel-Titan I, Hel-Titan II
+ *                                          (bolts from 2600 ms)
+ *   ?view=heavy&unit=exo|pws|all&version=1|2&at=<ms>[&entry=1]
+ *                                          U1 heavy ships (T-0145) vs plain Letnev dreadnoughts + war sun;
+ *                                          the war sun entrance runs 10 s (it emerges at 3.4-8.2 s)
+ *   ?view=all145&version=1|2&at=<ms>[&entry=1]
+ *                                          Exotrireme vs Prototype War Sun (both fire), and below the
+ *                                          Super Dreadnought vs plain ships, to compare the three
+ *   ?view=heavyflight&at=<ms>              map: plain dreadnought + Exotrireme I/II flight engines, and the
+ *                                          war sun gates (plain, Prototype War Sun I, II)
+ *   ?view=heavyrest                        map at rest: Exotrireme I/II, Prototype War Sun I/II stacks
  *
  * `data-frozen` on the page root tells a screenshot script the frame is ready.
  */
@@ -38,7 +61,17 @@ import { Unit } from "@/shared/ui/Unit";
 import { useFactionUnit } from "@/shared/ui/Unit/useFactionUnit";
 import { resolveFactionUnit } from "@/shared/ui/Unit/factionUnit";
 import { GameDataContext } from "@/state/GameContextProvider";
+import { UnitStack } from "@/domains/map/components/UnitStack";
+import { DockThrusters } from "@/domains/map/components/UnitStack/DockThrusters";
+import { DockForge } from "@/domains/map/components/layers/DockForge";
+import { forgeLookFor, planDockForges } from "@/entities/replay/dockForges";
+import type { EntityStack } from "@/entities/positioning";
+import type { MapUnitTransition } from "@/entities/replay/types";
 import { SPOT, fxBoard, fxDocument } from "./DevFxPage.board";
+import { MapFlightEffectMark, MapLaser } from "@/domains/map/components/layers/MapUnitTransitionLayer";
+import { buildCannonVolley } from "@/entities/replay/cannonVolley";
+import { WarSunGates } from "@/domains/map/components/layers/WarSunGates";
+import type { GameData } from "@/entities/game/types";
 
 const L1Z1X_COLOR = "red";
 const SOL_COLOR = "blue";
@@ -469,6 +502,484 @@ function DestroyerFlight() {
   );
 }
 
+/** U1 faction space docks (T-0143): faction, unit ids, a clear player colour and the card name. */
+const DOCKS = {
+  ffac: { faction: "saar", ids: ["saar_spacedock", "saar_spacedock2"], color: "orange", name: "Floating Factory" },
+  tear: { faction: "cabal", ids: ["cabal_spacedock", "cabal_spacedock2"], color: "red", name: "Dimensional Tear" },
+  helios: { faction: "bastion", ids: ["bastion_spacedock", "bastion_spacedock2"], color: "blue", name: '4X41C "Helios"' },
+} as const;
+
+type DockKey = keyof typeof DOCKS;
+
+/** Where the produced units appear, relative to the dock (map px). */
+const PRODUCED = [
+  { entityId: "ca", dx: 64, dy: 6 },
+  { entityId: "ff", dx: -58, dy: 30 },
+];
+
+/**
+ * One production moment through the production path: `planDockForges` over a one-tile board with
+ * the dock, then `DockForge` and the produced stacks as `added` map transitions (`UnitStack`).
+ * `look=null` = a plain dock (the generic gold pop, no forge).
+ */
+function DockProduction({ look, version, x, y }: { look: DockKey | null; version: 1 | 2; x: number; y: number }) {
+  const d = look ? DOCKS[look] : { faction: "letnev", ids: ["spacedock", "spacedock2"], color: "purple", name: "Space Dock" };
+  const dock = { entityId: "sd", entityType: "unit", count: 1, faction: d.faction, x: 0, y: 0 } as EntityStack;
+  const data = {
+    playerData: [{ faction: d.faction, color: d.color, unitsOwned: [d.ids[version - 1], "cruiser", "fighter"] }],
+    tiles: { "000": { properties: { x, y }, entityPlacements: [dock] } },
+  } as unknown as GameDataValue;
+  const transitions: MapUnitTransition[] = PRODUCED.map((p, i) => ({
+    kind: "added",
+    stack: { entityId: p.entityId, entityType: "unit", count: p.entityId === "ff" ? 2 : 1, faction: d.faction, x: x + p.dx, y: y + p.dy } as EntityStack,
+    toX: x + p.dx,
+    toY: y + p.dy,
+    locationKey: ["000", "space", d.faction, "unit", p.entityId].join("\u0000"),
+    delayMs: 600 + i * 120,
+  }));
+  const forges = planDockForges(transitions, data as unknown as Parameters<typeof planDockForges>[1]);
+  const colorAlias = getColorAlias(d.color);
+  return (
+    <GameDataContext.Provider value={data}>
+      <span style={{ ...caption, position: "absolute", left: x - 120, top: y - 130, width: 240, textAlign: "center" }}>
+        {d.name} {version === 1 ? "I" : "II"}
+      </span>
+      <UnitStack stack={{ ...dock, x, y }} stackKey={`dock-${d.faction}`} colorAlias={colorAlias} />
+      {forges.map((forge) => (
+        <DockForge key={forge.key} forge={forge} />
+      ))}
+      {transitions.map((t, i) => (
+        <UnitStack key={i} stack={t.stack} stackKey={`made-${i}`} colorAlias={colorAlias} mapTransition={t} dockForge={forgeLookFor(t, forges)} />
+      ))}
+    </GameDataContext.Provider>
+  );
+}
+
+/** Production moment: a plain dock, then each faction dock (`unit`) or all three, at one version. */
+function DockView({ unit, version }: { unit: DockKey | "all"; version: 1 | 2 }) {
+  const looks: (DockKey | null)[] = unit === "all" ? [null, "ffac", "tear", "helios"] : [unit];
+  return (
+    <div style={{ position: "relative", width: 1200, height: 360, background: "#05070c" }}>
+      {looks.map((look, i) => (
+        <DockProduction key={look ?? "plain"} look={look} version={version} x={150 + i * 300} y={200} />
+      ))}
+    </div>
+  );
+}
+
+/** Floating Factory I and II on a flight replay, flying east and north-west (thrusters trail). */
+function DockFlight() {
+  const rows = [
+    { version: 1 as const, course: 0 },
+    { version: 2 as const, course: 0 },
+    { version: 1 as const, course: -135 },
+    { version: 2 as const, course: -135 },
+  ];
+  const d = DOCKS.ffac;
+  const colorAlias = getColorAlias(d.color);
+  return (
+    <div style={{ position: "relative", width: 1100, height: 420, background: "#05070c", "--map-flight-duration": "1500ms" } as CSSProperties}>
+      {rows.map((r, i) => (
+        <div key={i} style={{ position: "absolute", left: 160 + i * 250, top: 220 }}>
+          <span style={{ ...caption, position: "absolute", left: -100, top: -150, width: 200, textAlign: "center" }}>
+            {d.name} {r.version === 1 ? "I" : "II"} - {r.course === 0 ? "east" : "north-west"}
+          </span>
+          <DockThrusters colorAlias={colorAlias} x={0} y={0} zIndex={1} courseDeg={r.course} factionUnit={resolveFactionUnit("sd", d.faction, { unitsOwned: [d.ids[r.version - 1]] })} />
+          <Unit unitType="sd" colorAlias={colorAlias} faction={d.faction} x={0} y={0} zIndex={2} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * U1 faction cruisers (T-0144): faction, unit ids, a clear player colour and the card name. The
+ * Corsair (Mentak, flipped The Table's Grace) has one version: both entries are `mentak_cruiser3`.
+ */
+const CRUISERS = {
+  se: { faction: "titans", ids: ["titans_cruiser", "titans_cruiser2"], color: "blue", name: "Saturn Engine" },
+  corsair: { faction: "mentak", ids: ["mentak_cruiser3", "mentak_cruiser3"], color: "red", name: "Corsair" },
+} as const;
+
+type CruiserKey = keyof typeof CRUISERS;
+
+const cruiserName = (look: CruiserKey, version: 1 | 2) =>
+  `${CRUISERS[look].name}${look === "corsair" ? "" : version === 1 ? " I" : " II"}`;
+
+/** A row of `count` identical units for a dev battle side. */
+function devSide(faction: string, rows: BattleUnit[]) {
+  const views: ShipView[] = rows.flatMap((row) =>
+    Array.from({ length: row.count }, (_, i) => ({
+      ship: { id: `${row.baseType}-${i}`, baseType: row.baseType, asyncId: row.asyncId, name: row.name, damaged: false, canSustain: false, unit: row },
+      dying: false,
+      dieDelay: 0,
+      leaving: false,
+      justSustained: false,
+    })),
+  );
+  const side: BattleSide = { faction, playerId: faction, role: "attacker", units: rows, unitCount: views.length, totalDice: views.length, expectedHits: 1, hp: views.length };
+  return { side, views };
+}
+
+const devFleetProps = (entry: boolean, kind: "space" | "ground") => ({
+  maxHp: 3,
+  isWinner: false,
+  skipEntry: !entry,
+  retreat: null,
+  assigning: false,
+  marks: {},
+  onToggle: () => {},
+  kind,
+  flight: null,
+  hold: false,
+});
+
+/** One space battle: three faction cruisers (left) vs three plain Letnev cruisers (purple). */
+function CruiserBattle({ look, version, entry, height }: { look: CruiserKey; version: 1 | 2; entry: boolean; height: string }) {
+  const u = CRUISERS[look];
+  const data = useMemo(
+    () =>
+      ({
+        playerData: [
+          { faction: u.faction, color: u.color, unitsOwned: [u.ids[version - 1]] },
+          { faction: "letnev", color: "purple", unitsOwned: ["cruiser"] },
+        ],
+      }) as unknown as GameDataValue,
+    [u, version],
+  );
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    setBattleMuted(true);
+    setReady(true);
+  }, []);
+  const left = devSide(u.faction, [unitRow("cruiser", "ca", cruiserName(look, version), 3, 7)]);
+  const right = devSide("letnev", [unitRow("cruiser", "ca", "Cruiser", 3, 7)]);
+  const bolts: Bolt[] = [0, 1, 2, 3].map((n) => ({ id: `${look}-${n}`, from: "left", hit: n !== 2, baseType: "cruiser", shot: n, delayMs: n * 160 }));
+  const volley: Volley = { id: 1, phase: "COMBAT", bolts, rolls: { left: [], right: [] }, diceMs: 0 };
+  const props = devFleetProps(entry, "space");
+  return (
+    <GameDataContext.Provider value={data}>
+      <div style={{ position: "relative", height, overflow: "hidden", transform: "translateZ(0)" }}>
+        <div className={battleStyles.overlay} data-kind="space" style={{ "--left-rgb": rgbOf(u.color), "--right-rgb": rgbOf("purple"), animation: "none" } as CSSProperties}>
+          <div className={battleStyles.backdrop} style={{ backgroundImage: `url("${BATTLE_BACKGROUND.space}")` }} />
+          <div className={battleStyles.stars} />
+          <div className={battleStyles.field} ref={fieldRef}>
+            <BattleFleet {...props} side={left.side} views={left.views} align="left" name={u.faction} colorAlias={getColorAlias(u.color)} entryKey={`dev-ca-${look}-left`} />
+            <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
+              {cruiserName(look, version)} {entry ? "entrance" : "salvo"}
+            </div>
+            <BattleFleet {...props} side={right.side} views={right.views} align="right" name="letnev" colorAlias={getColorAlias("purple")} entryKey={`dev-ca-${look}-right`} />
+            {ready && !entry && <VolleyLayer volley={volley} fieldRef={fieldRef} ground={false} flight={null} />}
+          </div>
+        </div>
+      </div>
+    </GameDataContext.Provider>
+  );
+}
+
+/**
+ * One ground battle: Letnev infantry (purple, attacker, drops in on the left) vs two Hel-Titans
+ * (Titans PDS fighting as ground forces: defenders, right). The Hel-Titans fire the salvo.
+ */
+function TitanBattle({ version, entry, height }: { version: 1 | 2; entry: boolean; height: string }) {
+  const data = useMemo(
+    () =>
+      ({
+        playerData: [
+          { faction: "titans", color: "blue", unitsOwned: [version === 1 ? "titans_pds" : "titans_pds2", "infantry"] },
+          { faction: "letnev", color: "purple", unitsOwned: ["infantry"] },
+        ],
+      }) as unknown as GameDataValue,
+    [version],
+  );
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    setBattleMuted(true);
+    setReady(true);
+  }, []);
+  const left = devSide("letnev", [unitRow("infantry", "gf", "Infantry", 3, 8)]);
+  const right = devSide("titans", [unitRow("pds", "pd", `Hel-Titan ${version === 1 ? "I" : "II"}`, 2, version === 1 ? 7 : 6)]);
+  const bolts: Bolt[] = [0, 1, 2, 3].map((n) => ({ id: `ht-${n}`, from: "right", hit: n !== 2, baseType: "pds", shot: n, delayMs: n * 160 }));
+  const volley: Volley = { id: 1, phase: "COMBAT", bolts, rolls: { left: [], right: [] }, diceMs: 0 };
+  const props = devFleetProps(entry, "ground");
+  return (
+    <GameDataContext.Provider value={data}>
+      <div style={{ position: "relative", height, overflow: "hidden", transform: "translateZ(0)" }}>
+        <div className={battleStyles.overlay} data-kind="ground" style={{ "--left-rgb": rgbOf("purple"), "--right-rgb": rgbOf("blue"), animation: "none" } as CSSProperties}>
+          <div className={battleStyles.backdrop} style={{ backgroundImage: `url("${BATTLE_BACKGROUND.ground}")` }} />
+          <div className={battleStyles.field} ref={fieldRef}>
+            <BattleFleet {...props} side={left.side} views={left.views} align="left" name="letnev" colorAlias={getColorAlias("purple")} entryKey="dev-ht-left" />
+            <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
+              Hel-Titan {version === 1 ? "I" : "II"} {entry ? "entrance" : "salvo"}
+            </div>
+            <BattleFleet {...props} side={right.side} views={right.views} align="right" name="titans" colorAlias={getColorAlias("blue")} entryKey="dev-ht-right" />
+            {ready && !entry && <VolleyLayer volley={volley} fieldRef={fieldRef} ground flight={null} />}
+          </div>
+        </div>
+      </div>
+    </GameDataContext.Provider>
+  );
+}
+
+/** Map flight replay: a plain cruiser, Saturn Engine I and II and the Corsair, production engines. */
+function CruiserFlight() {
+  const rows = [
+    { label: "Cruiser (plain, Letnev)", faction: "letnev", color: "purple", owned: "cruiser" },
+    { label: "Saturn Engine I", faction: "titans", color: "blue", owned: "titans_cruiser" },
+    { label: "Saturn Engine II", faction: "titans", color: "blue", owned: "titans_cruiser2" },
+    { label: "Corsair", faction: "mentak", color: "red", owned: "mentak_cruiser3" },
+  ];
+  return (
+    <div style={{ position: "relative", width: 1100, height: 400, background: "#05070c", "--map-flight-duration": "1500ms" } as CSSProperties}>
+      {rows.map((r, i) => {
+        const colorAlias = getColorAlias(r.color);
+        return (
+          <div key={r.label} style={{ position: "absolute", left: 160 + i * 250, top: 200 }}>
+            <span style={{ ...caption, position: "absolute", left: -80, top: -110, width: 220 }}>{r.label}</span>
+            <FlightEngines unitType="ca" colorAlias={colorAlias} x={0} y={0} zIndex={1} factionUnit={resolveFactionUnit("ca", r.faction, { unitsOwned: [r.owned] })} />
+            <Unit unitType="ca" colorAlias={colorAlias} faction={r.faction} x={0} y={0} zIndex={2} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Space Cannon Offense on the map through the production path (`buildCannonVolley`, `MapLaser`,
+ * `MapFlightEffectMark`): a plain PDS (Letnev), Hel-Titan I and Hel-Titan II fire 3 dice (2 hits)
+ * from a planet at two Sol cruisers. Bolts leave after the dice lead (`CANNON_DICE_LEAD_MS`).
+ */
+function CannonView() {
+  const panels = [
+    { label: "PDS (plain, Letnev)", faction: "letnev", color: "purple", owned: "pds" },
+    { label: "Hel-Titan I", faction: "titans", color: "blue", owned: "titans_pds" },
+    { label: "Hel-Titan II", faction: "titans", color: "blue", owned: "titans_pds2" },
+  ];
+  return (
+    <div style={{ position: "relative", width: 1200, height: 560, background: "#05070c" }}>
+      {panels.map((p, i) => {
+        const px = 200 + i * 400;
+        const shooter = { x: px, y: 420 };
+        const ships = [
+          { entityId: "ca", entityType: "unit", count: 1, faction: "sol", x: -60, y: 0 },
+          { entityId: "ca", entityType: "unit", count: 1, faction: "sol", x: 60, y: 20 },
+        ];
+        const data = {
+          playerData: [
+            { faction: p.faction, color: p.color, unitsOwned: [p.owned] },
+            { faction: "sol", color: "green", unitsOwned: ["cruiser"] },
+          ],
+          tiles: {
+            s: { systemId: "dev", properties: { x: shooter.x - TILE_WIDTH / 2, y: shooter.y - TILE_HEIGHT / 2 }, entityPlacements: [] },
+            t: { systemId: "dev", properties: { x: px, y: 130 }, entityPlacements: ships },
+          },
+        } as unknown as GameData;
+        const plan = buildCannonVolley(data, {
+          kind: "cannon",
+          faction: p.faction,
+          targetFaction: "sol",
+          active: "t",
+          shots: [{ position: "s", zone: "dev_planet", dice: 3, hits: 2 }],
+        });
+        return (
+          <div key={p.label}>
+            <span style={{ ...caption, position: "absolute", left: px - 120, top: 500, width: 240, textAlign: "center" }}>{p.label}</span>
+            <Unit unitType="pd" colorAlias={getColorAlias(p.color)} faction={p.faction} x={shooter.x} y={shooter.y} zIndex={2} />
+            {ships.map((s, k) => (
+              <Unit key={k} unitType="ca" colorAlias={getColorAlias("green")} faction="sol" x={px + s.x} y={130 + s.y} zIndex={2} />
+            ))}
+            <div style={{ position: "absolute", inset: 0, zIndex: 5 }}>
+              {plan.effects.map((e, k) => (
+                <MapFlightEffectMark key={`e${k}`} effect={e} />
+              ))}
+              {plan.lasers.map((l, k) => (
+                <MapLaser key={`l${k}`} laser={l} />
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * U1 heavy ships (T-0145): faction, unit ids, player colour, card name, base type and dice per unit
+ * (`assets/data/units/pok.json`: Exotrireme 1 die @5, Prototype War Sun 3 dice @3).
+ */
+const HEAVY_SHIPS = {
+  exo: { faction: "sardakk", ids: ["sardakk_dreadnought", "sardakk_dreadnought2"], color: "red", name: "Exotrireme", base: "dreadnought", asyncId: "dn", count: 2, hitsOn: 5 },
+  pws: { faction: "muaat", ids: ["muaat_warsun", "muaat_warsun2"], color: "orange", name: "Prototype War Sun", base: "warsun", asyncId: "ws", count: 1, hitsOn: 3 },
+} as const;
+
+type HeavyKey = keyof typeof HEAVY_SHIPS;
+
+const heavyName = (look: HeavyKey, version: 1 | 2) => `${HEAVY_SHIPS[look].name} ${version === 1 ? "I" : "II"}`;
+
+/** Bolts of one side: four dice fired 160 ms apart, the third a miss. */
+const devBolts = (key: string, from: "left" | "right", baseType: string, offsetMs = 0): Bolt[] =>
+  [0, 1, 2, 3].map((n) => ({ id: `${key}-${n}`, from, hit: n !== 2, baseType, shot: n, delayMs: offsetMs + n * 160 }));
+
+/**
+ * One space battle of U1 heavy ships (T-0145). `left`/`right` = a heavy look or a plain fleet
+ * (Letnev dreadnoughts + war sun, purple). Every side with `fires` shoots one volley.
+ */
+function HeavyBattle({
+  left,
+  right,
+  version,
+  entry,
+  height,
+  title,
+}: {
+  left: HeavyKey | "plain" | "sdn";
+  right: HeavyKey | "plain";
+  version: 1 | 2;
+  entry: boolean;
+  height: string;
+  title: string;
+}) {
+  const sideOf = (look: HeavyKey | "plain" | "sdn") => {
+    if (look === "plain") {
+      return {
+        faction: "letnev",
+        color: "purple",
+        owned: ["dreadnought", "warsun"],
+        rows: [unitRow("dreadnought", "dn", "Dreadnought", 2, 5), unitRow("warsun", "ws", "War Sun", 1, 3)],
+        fires: "dreadnought",
+      };
+    }
+    if (look === "sdn") {
+      return {
+        faction: "l1z1x",
+        color: "blue",
+        owned: [version === 1 ? "l1z1x_dreadnought" : "l1z1x_dreadnought2"],
+        rows: [unitRow("dreadnought", "dn", `Super Dreadnought ${version === 1 ? "I" : "II"}`, 2, 5)],
+        fires: "dreadnought",
+      };
+    }
+    const u = HEAVY_SHIPS[look];
+    return {
+      faction: u.faction,
+      color: u.color,
+      owned: [u.ids[version - 1]],
+      rows: [unitRow(u.base, u.asyncId, heavyName(look, version), u.count, u.hitsOn)],
+      fires: u.base,
+    };
+  };
+  const l = sideOf(left);
+  const r = sideOf(right);
+  const data = {
+    playerData: [
+      { faction: l.faction, color: l.color, unitsOwned: l.owned },
+      { faction: r.faction, color: r.color, unitsOwned: r.owned },
+    ],
+  } as unknown as GameDataValue;
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    setBattleMuted(true);
+    setReady(true);
+  }, []);
+  const ls = devSide(l.faction, l.rows);
+  const rs = devSide(r.faction, r.rows);
+  // The heavy ships fire; a plain side only fires back when both sides are heavy (all145).
+  const bolts = [
+    ...(left !== "plain" ? devBolts(`l-${left}`, "left", l.fires) : []),
+    ...(right !== "plain" ? devBolts(`r-${right}`, "right", r.fires, 80) : []),
+  ];
+  const volley: Volley = { id: 1, phase: "COMBAT", bolts, rolls: { left: [], right: [] }, diceMs: 0 };
+  const props = devFleetProps(entry, "space");
+  return (
+    <GameDataContext.Provider value={data}>
+      <div style={{ position: "relative", height, overflow: "hidden", transform: "translateZ(0)" }}>
+        <div className={battleStyles.overlay} data-kind="space" style={{ "--left-rgb": rgbOf(l.color), "--right-rgb": rgbOf(r.color), animation: "none" } as CSSProperties}>
+          <div className={battleStyles.backdrop} style={{ backgroundImage: `url("${BATTLE_BACKGROUND.space}")` }} />
+          <div className={battleStyles.stars} />
+          <div className={battleStyles.field} ref={fieldRef}>
+            <BattleFleet {...props} side={ls.side} views={ls.views} align="left" name={l.faction} colorAlias={getColorAlias(l.color)} entryKey={`dev-heavy-${left}-${right}-left`} />
+            <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
+              {title} {entry ? "entrance" : "salvo"}
+            </div>
+            <BattleFleet {...props} side={rs.side} views={rs.views} align="right" name={r.faction} colorAlias={getColorAlias(r.color)} entryKey={`dev-heavy-${left}-${right}-right`} />
+            {ready && !entry && <VolleyLayer volley={volley} fieldRef={fieldRef} ground={false} flight={null} />}
+          </div>
+        </div>
+      </div>
+    </GameDataContext.Provider>
+  );
+}
+
+/**
+ * Map flight of the heavy ships (T-0145): a plain dreadnought and Exotrireme I / II with their
+ * production engines (history burn), and the war sun gates - plain war sun, Prototype War Sun I and
+ * II - through the production `WarSunGates` (each with its own player data).
+ */
+function HeavyFlight() {
+  const ships = [
+    { label: "Dreadnought (plain, Letnev)", faction: "letnev", color: "purple", owned: "dreadnought" },
+    { label: "Exotrireme I", faction: "sardakk", color: "red", owned: "sardakk_dreadnought" },
+    { label: "Exotrireme II", faction: "sardakk", color: "red", owned: "sardakk_dreadnought2" },
+  ];
+  const gates = [
+    { label: "War sun gate (plain, Letnev)", faction: "letnev", color: "purple", owned: "warsun" },
+    { label: "Prototype War Sun I gate", faction: "muaat", color: "orange", owned: "muaat_warsun" },
+    { label: "Prototype War Sun II gate", faction: "muaat", color: "orange", owned: "muaat_warsun2" },
+  ];
+  return (
+    <div style={{ position: "relative", width: 1100, height: 760, background: "#05070c", "--map-flight-duration": "1500ms" } as CSSProperties}>
+      {ships.map((r, i) => {
+        const colorAlias = getColorAlias(r.color);
+        return (
+          <div key={r.label} style={{ position: "absolute", left: 200 + i * 340, top: 200 }}>
+            <span style={{ ...caption, position: "absolute", left: -110, top: -130, width: 260 }}>{r.label}</span>
+            <FlightEngines unitType="dn" colorAlias={colorAlias} x={0} y={0} zIndex={1} factionUnit={resolveFactionUnit("dn", r.faction, { unitsOwned: [r.owned] })} />
+            <Unit unitType="dn" colorAlias={colorAlias} faction={r.faction} x={0} y={0} zIndex={2} />
+          </div>
+        );
+      })}
+      {gates.map((g, i) => {
+        const x = 200 + i * 340;
+        const value = { playerData: [{ faction: g.faction, color: g.color, unitsOwned: [g.owned] }] } as unknown as GameDataValue;
+        return (
+          <GameDataContext.Provider key={g.label} value={value}>
+            <span style={{ ...caption, position: "absolute", left: x - 130, top: 690, width: 260, textAlign: "center" }}>{g.label}</span>
+            <WarSunGates effects={[{ kind: "gateOut", x, y: 540, delayMs: 0, durationMs: 1600, faction: g.faction }]} replayKey={1} />
+            <Unit unitType="ws" colorAlias={getColorAlias(g.color)} faction={g.faction} x={x} y={540} zIndex={150} />
+          </GameDataContext.Provider>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Map at rest (T-0145): plain sprites through `UnitStack`; only the II stacks get a faint halo. */
+function HeavyRest() {
+  const stacks = [
+    { label: "Exotrireme I", faction: "sardakk", color: "red", owned: "sardakk_dreadnought", unit: "dn" },
+    { label: "Exotrireme II", faction: "sardakk", color: "red", owned: "sardakk_dreadnought2", unit: "dn" },
+    { label: "Prototype War Sun I", faction: "muaat", color: "orange", owned: "muaat_warsun", unit: "ws" },
+    { label: "Prototype War Sun II", faction: "muaat", color: "orange", owned: "muaat_warsun2", unit: "ws" },
+  ];
+  return (
+    <div style={{ position: "relative", width: 1100, height: 320, background: "#05070c" }}>
+      {stacks.map((s, i) => {
+        const x = 150 + i * 260;
+        const value = { playerData: [{ faction: s.faction, color: s.color, unitsOwned: [s.owned] }] } as unknown as GameDataValue;
+        return (
+          <GameDataContext.Provider key={s.label} value={value}>
+            <span style={{ ...caption, position: "absolute", left: x - 120, top: 60, width: 240, textAlign: "center" }}>{s.label}</span>
+            <UnitStack stack={{ entityId: s.unit, entityType: "unit", count: 1, faction: s.faction, x, y: 190 } as EntityStack} stackKey={`rest-${i}`} colorAlias={getColorAlias(s.color)} />
+          </GameDataContext.Provider>
+        );
+      })}
+    </div>
+  );
+}
+
 export function DevUnitHardwarePage() {
   const themeClass = usePageThemeClass();
   const [params] = useSearchParams();
@@ -482,6 +993,9 @@ export function DevUnitHardwarePage() {
   const unit: InfantryKey | "all" = unitParam in INFANTRY ? (unitParam as InfantryKey) : "all";
   const ddUnit: DestroyerKey | "all" = unitParam in DESTROYERS ? (unitParam as DestroyerKey) : "all";
   const afb = params.get("afb") === "1";
+  const dockUnit: DockKey | "all" = unitParam in DOCKS ? (unitParam as DockKey) : "all";
+  const caUnit: CruiserKey | "all" = unitParam in CRUISERS ? (unitParam as CruiserKey) : "all";
+  const heavyUnit: HeavyKey | "all" = unitParam in HEAVY_SHIPS ? (unitParam as HeavyKey) : "all";
   const rootRef = useRef<HTMLDivElement>(null);
   const [frozen, setFrozen] = useState(false);
 
@@ -539,6 +1053,42 @@ export function DevUnitHardwarePage() {
           <DestroyerBattle look={ddUnit} version={version} entry={entry} afb={afb} height="100vh" />
         ))}
       {view === "ddflight" && <DestroyerFlight />}
+      {view === "dock" && <DockView unit={dockUnit} version={version} />}
+      {view === "dockflight" && <DockFlight />}
+      {view === "cruiser" &&
+        (caUnit === "all" ? (
+          (Object.keys(CRUISERS) as CruiserKey[]).map((look) => (
+            <CruiserBattle key={look} look={look} version={version} entry={entry} height="50vh" />
+          ))
+        ) : (
+          <CruiserBattle look={caUnit} version={version} entry={entry} height="100vh" />
+        ))}
+      {view === "titan" && <TitanBattle version={version} entry={entry} height="100vh" />}
+      {view === "all144" && (
+        <>
+          <CruiserBattle look="se" version={version} entry={entry} height="33.3vh" />
+          <CruiserBattle look="corsair" version={version} entry={entry} height="33.3vh" />
+          <TitanBattle version={version} entry={entry} height="33.3vh" />
+        </>
+      )}
+      {view === "caflight" && <CruiserFlight />}
+      {view === "cannon" && <CannonView />}
+      {view === "heavy" &&
+        (heavyUnit === "all" ? (
+          (Object.keys(HEAVY_SHIPS) as HeavyKey[]).map((look) => (
+            <HeavyBattle key={look} left={look} right="plain" version={version} entry={entry} height="50vh" title={heavyName(look, version)} />
+          ))
+        ) : (
+          <HeavyBattle left={heavyUnit} right="plain" version={version} entry={entry} height="100vh" title={heavyName(heavyUnit, version)} />
+        ))}
+      {view === "all145" && (
+        <>
+          <HeavyBattle left="exo" right="pws" version={version} entry={entry} height="50vh" title={`${heavyName("exo", version)} vs ${heavyName("pws", version)}`} />
+          <HeavyBattle left="sdn" right="plain" version={version} entry={entry} height="50vh" title={`Super Dreadnought ${version === 1 ? "I" : "II"} vs plain dreadnoughts + war sun`} />
+        </>
+      )}
+      {view === "heavyflight" && <HeavyFlight />}
+      {view === "heavyrest" && <HeavyRest />}
     </div>
   );
 }

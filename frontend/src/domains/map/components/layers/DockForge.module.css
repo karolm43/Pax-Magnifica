@@ -1,0 +1,310 @@
+/* Production moment of a U1 faction space dock (T-0143, rule U1 "Final how": motion only).
+   Centred on the dock (~43 px sprite, `--s`), drawn once from `--forge-delay`; it never loops and
+   never blocks (map replay layer, Skip/Esc ends the replay). Lore in DockForge.tsx. */
+.forge {
+  --s: 44px;
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  /* Above the dock and the produced units: the dock is seen working. */
+  z-index: 1000;
+}
+
+/* Zero specificity (`:where`): each part's own `animation-delay` (the `--k` stagger) wins. */
+:where(.forge > span) {
+  position: absolute;
+  opacity: 0;
+  animation-delay: var(--forge-delay, 0ms);
+  animation-fill-mode: both;
+}
+
+/* ---- Floating Factory (Saar): arc welds stutter around the hull, sparks fall. ---- */
+.weld {
+  --a: calc(var(--k) * 360deg / var(--n) - 70deg);
+  left: 0;
+  top: 0;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  translate: calc(cos(var(--a)) * var(--s) * 0.62) calc(sin(var(--a)) * var(--s) * 0.62);
+  background: radial-gradient(circle, #fff 0 22%, #fde68a 34%, rgba(249, 115, 22, 0.85) 55%, transparent 72%);
+  filter: drop-shadow(0 0 4px rgba(251, 146, 60, 0.95));
+  animation-name: weldStutter;
+  animation-duration: 1.5s;
+  animation-timing-function: steps(1, end);
+  animation-delay: calc(var(--forge-delay, 0ms) + var(--k) * 140ms);
+}
+
+/* Falling sparks under each weld. */
+.weld::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 60%;
+  width: 14px;
+  height: 18px;
+  margin-left: -7px;
+  background:
+    radial-gradient(circle at 20% 10%, #fde68a 0 1.2px, transparent 2px),
+    radial-gradient(circle at 70% 30%, #fff 0 1px, transparent 1.8px),
+    radial-gradient(circle at 40% 70%, #fb923c 0 1.2px, transparent 2px),
+    radial-gradient(circle at 85% 90%, #fdba74 0 1px, transparent 1.8px);
+  animation: sparkFall 0.5s linear infinite;
+}
+
+[data-dock="ffac:2"] .weld {
+  width: 13px;
+  height: 13px;
+  margin: -6.5px 0 0 -6.5px;
+  animation-duration: 2s;
+}
+
+/* II: the ore smelters glow molten under the dock while it works. */
+.smelter {
+  left: 0;
+  top: 0;
+  width: calc(var(--s) * 1.5);
+  height: calc(var(--s) * 0.55);
+  margin: calc(var(--s) * 0.2) 0 0 calc(var(--s) * -0.75);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(255, 237, 213, 0.75), rgba(249, 115, 22, 0.55) 40%, rgba(154, 52, 18, 0.25) 66%, transparent 76%);
+  filter: blur(2px);
+  animation-name: smelterGlow;
+  animation-duration: 2.2s;
+  animation-timing-function: ease-in-out;
+}
+
+@keyframes weldStutter {
+  0% { opacity: 0; transform: scale(0.6); }
+  8% { opacity: 1; transform: scale(1.15); }
+  14% { opacity: 0.25; transform: scale(0.8); }
+  22% { opacity: 1; transform: scale(1); }
+  34% { opacity: 0.4; transform: scale(0.9); }
+  44% { opacity: 1; transform: scale(1.2); }
+  58% { opacity: 0.2; transform: scale(0.8); }
+  70% { opacity: 0.95; transform: scale(1); }
+  86%, 100% { opacity: 0; transform: scale(0.6); }
+}
+
+@keyframes sparkFall {
+  from { transform: translateY(0); opacity: 1; }
+  to { transform: translateY(12px); opacity: 0; }
+}
+
+@keyframes smelterGlow {
+  0% { opacity: 0; transform: scale(0.6); }
+  30%, 70% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.1); }
+}
+
+/* ---- Dimensional Tear (Cabal): a jagged violet wound opens above it, the rim swirls and
+   pulls debris in, then it seals. II wider, with violet haze bleeding out. ---- */
+.wound,
+.rim,
+.haze {
+  left: 0;
+  top: 0;
+}
+
+.wound {
+  width: calc(var(--s) * 0.5);
+  height: calc(var(--s) * 1.2);
+  margin: calc(var(--s) * -1.9) 0 0 calc(var(--s) * -0.25);
+  /* A jagged slit: zig-zag edges, not a smooth ellipse (the Exile's breach) or a ring. */
+  clip-path: polygon(50% 0, 62% 14%, 54% 26%, 72% 40%, 58% 52%, 70% 66%, 56% 80%, 50% 100%, 42% 82%, 30% 68%, 44% 54%, 26% 40%, 46% 28%, 36% 14%);
+  background: linear-gradient(to bottom, #1e0533, #f5d0fe 30%, #fff 50%, #e879f9 68%, #2e1065);
+  filter: drop-shadow(0 0 5px rgba(192, 132, 252, 1));
+  transform-origin: 50% 50%;
+  animation-name: woundOpen;
+  animation-duration: 1.7s;
+  animation-timing-function: cubic-bezier(0.3, 0.7, 0.4, 1);
+}
+
+.rim {
+  width: calc(var(--s) * 1.1);
+  height: calc(var(--s) * 1.45);
+  margin: calc(var(--s) * -2.02) 0 0 calc(var(--s) * -0.55);
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent, rgba(167, 139, 250, 0.65), transparent 30%, rgba(126, 34, 206, 0.6), transparent 60%, rgba(216, 180, 254, 0.6), transparent 85%);
+  -webkit-mask: radial-gradient(ellipse, transparent 30%, #000 46%, #000 62%, transparent 72%);
+  mask: radial-gradient(ellipse, transparent 30%, #000 46%, #000 62%, transparent 72%);
+  animation-name: rimSwirl;
+  animation-duration: 1.7s;
+  animation-timing-function: linear;
+}
+
+/* Debris specks spiral in from around the dock and vanish into the wound. */
+.debris {
+  --a: calc(var(--k) * 360deg / var(--n) + 20deg);
+  left: 0;
+  top: calc(var(--s) * -1.3);
+  width: 4px;
+  height: 3px;
+  margin: -1.5px 0 0 -2px;
+  border-radius: 1px;
+  background: #a8a29e;
+  box-shadow: 0 0 3px rgba(192, 132, 252, 0.9);
+  animation-name: debrisIn;
+  animation-duration: 1.4s;
+  animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.6);
+  animation-delay: calc(var(--forge-delay, 0ms) + 150ms + var(--k) * 70ms);
+}
+
+[data-dock="tear:2"] .wound {
+  width: calc(var(--s) * 0.72);
+  height: calc(var(--s) * 1.6);
+  margin: calc(var(--s) * -2.1) 0 0 calc(var(--s) * -0.36);
+  animation-duration: 2.3s;
+}
+
+[data-dock="tear:2"] .rim {
+  width: calc(var(--s) * 1.5);
+  height: calc(var(--s) * 1.9);
+  margin: calc(var(--s) * -2.25) 0 0 calc(var(--s) * -0.75);
+  animation-duration: 2.3s;
+}
+
+[data-dock="tear:2"] .debris {
+  animation-duration: 1.8s;
+}
+
+.haze {
+  width: calc(var(--s) * 2.6);
+  height: calc(var(--s) * 2.2);
+  margin: calc(var(--s) * -2.4) 0 0 calc(var(--s) * -1.3);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(192, 132, 252, 0.4), rgba(109, 40, 217, 0.22) 45%, transparent 70%);
+  filter: blur(4px);
+  animation-name: hazeBleed;
+  animation-duration: 2.6s;
+  animation-timing-function: ease-out;
+}
+
+@keyframes woundOpen {
+  0% { opacity: 0; transform: scaleX(0.05) scaleY(0.3); }
+  20% { opacity: 1; transform: scaleX(0.4) scaleY(1); }
+  40%, 72% { opacity: 1; transform: scaleX(1) scaleY(1); }
+  100% { opacity: 0; transform: scaleX(0.05) scaleY(1.05); }
+}
+
+@keyframes rimSwirl {
+  0% { opacity: 0; transform: rotate(0deg) scale(0.5); }
+  25%, 72% { opacity: 1; }
+  100% { opacity: 0; transform: rotate(-300deg) scale(0.8); }
+}
+
+@keyframes debrisIn {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateX(calc(var(--s) * 0.9)) rotate(0deg);
+  }
+  15% { opacity: 1; }
+  100% {
+    opacity: 0;
+    transform: rotate(calc(var(--a) - 220deg)) translateX(0) rotate(360deg);
+  }
+}
+
+@keyframes hazeBleed {
+  0% { opacity: 0; transform: scale(0.4); }
+  35%, 70% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.25); }
+}
+
+/* ---- 4X41C "Helios" (Bastion): plasma gantry rails light up under the dock and a plasma bead
+   cycles along each; II doubles the rails and flares two shield pylons at their ends. ---- */
+.rail {
+  left: 0;
+  top: 0;
+  width: calc(var(--s) * 1.7);
+  height: 3px;
+  margin-left: calc(var(--s) * -0.85);
+  margin-top: calc(var(--s) * 0.32 + var(--k) * 6px);
+  border-radius: 2px;
+  background: linear-gradient(to right, transparent, rgba(147, 197, 253, 0.9) 12%, #e0f2fe 50%, rgba(147, 197, 253, 0.9) 88%, transparent);
+  box-shadow: 0 0 6px rgba(59, 130, 246, 0.85);
+  transform-origin: 50% 50%;
+  animation-name: railLight;
+  animation-duration: 1.6s;
+  animation-timing-function: ease-out;
+  animation-delay: calc(var(--forge-delay, 0ms) + var(--k) * 90ms);
+}
+
+.bead {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 35%, #7dd3fc 60%, transparent 75%);
+  filter: drop-shadow(0 0 4px #38bdf8);
+  animation: beadCycle 0.55s linear infinite;
+  animation-direction: alternate;
+}
+
+.rail:nth-child(even) .bead {
+  animation-delay: -0.27s;
+}
+
+[data-dock="helios:2"] .rail {
+  animation-duration: 2.1s;
+}
+
+.pylon {
+  left: 0;
+  top: 0;
+  width: 14px;
+  height: 16px;
+  margin-top: calc(var(--s) * 0.32 - 4px);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: radial-gradient(circle, #fff 0 20%, rgba(125, 211, 252, 0.85) 45%, rgba(30, 64, 175, 0.5) 80%);
+  animation-name: pylonFlare;
+  animation-duration: 2.1s;
+  animation-timing-function: steps(1, end);
+}
+
+.pylon[data-end="left"] {
+  margin-left: calc(var(--s) * -0.85 - 14px);
+}
+
+.pylon[data-end="right"] {
+  margin-left: calc(var(--s) * 0.85);
+}
+
+@keyframes railLight {
+  0% { opacity: 0; transform: scaleX(0.1); }
+  18% { opacity: 1; transform: scaleX(1); }
+  78% { opacity: 1; transform: scaleX(1); }
+  100% { opacity: 0; transform: scaleX(1); }
+}
+
+@keyframes beadCycle {
+  from { left: 6%; }
+  to { left: 94%; }
+}
+
+@keyframes pylonFlare {
+  0% { opacity: 0; }
+  14% { opacity: 1; }
+  24% { opacity: 0.35; }
+  34% { opacity: 1; }
+  52% { opacity: 0.45; }
+  62% { opacity: 1; }
+  86%, 100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .forge,
+  .forge *,
+  .forge *::after {
+    animation: none !important;
+  }
+
+  .forge {
+    display: none;
+  }
+}
