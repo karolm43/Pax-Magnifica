@@ -19,9 +19,9 @@ from typing import Any
 import pytest
 
 from src.core import (
+    action_cards,
     battle,
     board_graph,
-    card_amounts,
     command_tokens,
     control,
     economy,
@@ -34,7 +34,6 @@ from src.core import (
 from src.core.components import ComponentCategory
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import (
-    ActiveCombat,
     GameState,
     Phase,
     PlayerState,
@@ -1043,12 +1042,16 @@ def _splicer_real(
         system.damaged_units = {"space": {"p2": dict(p2_damaged)}}
     state.players["p1"].technologies = ["ds"]
     grid = state_grid.grid_from_state(state, registry)
+    previous_provider = board_graph._PROVIDER
     board_graph.bind_grid_provider(lambda: grid)
     rules_hooks.bind_registry(registry)
-    state = battle.start_combat(state, grid, registry)
-    offer = next(o for o in state.pending_offers if "Dimensional Splicer" in o.label)
-    state = triggers.accept_offer(state, "p1", offer.id, params)
-    state = battle.resume_after_triggers(state, grid, registry)
+    try:
+        state = battle.start_combat(state, grid, registry)
+        offer = next(o for o in state.pending_offers if "Dimensional Splicer" in o.label)
+        state = triggers.accept_offer(state, "p1", offer.id, params)
+        state = battle.resume_after_triggers(state, grid, registry)
+    finally:
+        board_graph.bind_grid_provider(previous_provider)
     return state, grid, registry
 
 
@@ -1078,9 +1081,12 @@ def test_splicer_shields_cancel_one() -> None:
             registry, {"cruiser": 2, "dreadnought": 1},
             {"target1": "cruiser", "target2": "dreadnought"},
         )
-        state.active_combat.pending_hits["p2"] = 1
+        state.players["p2"].private.action_cards = ["sh1"]
+        played, _ = action_cards.play_action_card(state, registry, "p2", "sh1", {"count": 1})
+        assert played.active_combat is not None
+        assert played.active_combat.pending_hits["p2"] == 1
         out = battle.assign_combat_hits(
-            state, grid, registry, "p2", sustain={}, destroy=plan, destroy_damaged={}
+            played, grid, registry, "p2", sustain={}, destroy=plan, destroy_damaged={}
         )
         assert out is not None
 
@@ -1092,9 +1098,12 @@ def test_splicer_shields_cancel_both() -> None:
         registry, {"cruiser": 2, "dreadnought": 1},
         {"target1": "cruiser", "target2": "dreadnought"},
     )
-    state.active_combat.pending_hits["p2"] = 0
+    state.players["p2"].private.action_cards = ["sh1"]
+    played, _ = action_cards.play_action_card(state, registry, "p2", "sh1", {"count": 2})
+    assert played.active_combat is not None
+    assert played.active_combat.pending_hits["p2"] == 0
     out = battle.assign_combat_hits(
-        state, grid, registry, "p2", sustain={}, destroy={}, destroy_damaged={}
+        played, grid, registry, "p2", sustain={}, destroy={}, destroy_damaged={}
     )
     assert out is not None
 
@@ -1108,6 +1117,7 @@ def test_splicer_hit_shield_cancels() -> None:
         {"target1": "cruiser", "target2": "dreadnought"},
     )
     from src.core.battle_units import assign_units
+    assert state.active_combat is not None
     units = {u.base_type: dataclasses.replace(u, shield=True) if u.base_type == "cruiser" else u
              for u in assign_units(state, grid, registry, "p2")}
     # one hit cancelled by the shield: required drops to 1
@@ -1144,6 +1154,7 @@ def test_splicer_per_type_and_plain() -> None:
         {"target1": "cruiser", "target2": "dreadnought"},
     )
     battle.add_start_hits(state, "p2", 1, only=["cruiser"], label="Other")
+    assert state.active_combat is not None
     state.active_combat.pending_hits["p2"] = 3
     with pytest.raises(ValueError):
         battle.assign_combat_hits(
@@ -1159,7 +1170,6 @@ def test_splicer_per_type_and_plain() -> None:
 def test_impulse_core_pax_refuses_fourth_ship() -> None:
     """Impulse Core PAX: the ACTION is refused when destroying a 4th ship."""
     registry = _pax()
-    from src.core.hooks.factions import yin
     sid = _system_id(registry)
     state = _base(1, p1="yin")
     state.players["p1"].technologies = ["ic"]
@@ -1173,7 +1183,7 @@ def test_impulse_core_pax_refuses_fourth_ship() -> None:
         assert effect is not None
         with pytest.raises(ValueError, match="Destroy 1 to 3"):
             effect(state, registry, "p1", {
-                "system": f"000|101|p2",
+                "system": "000|101|p2",
                 "ships:cruiser": 4,
             })
 

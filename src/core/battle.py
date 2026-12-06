@@ -360,7 +360,6 @@ def _add_hit_target(
     cur_plain_count: int = 0
     cur_plain_damaged: bool | None = None
     cur_per_type: dict[str, int] = {}
-    cur_per_damaged: dict[str, bool] = {}
     if current is not None:
         if "plain_types" in current:
             cur_plain_types = set(current.get("plain_types") or [])
@@ -371,23 +370,13 @@ def _add_hit_target(
             cur_plain_count = int(current.get("count", 0))
         cur_plain_damaged = current.get("plain_damaged", current.get("damaged"))
         cur_per_type = dict(current.get("per_type") or {})
-        cur_per_damaged = dict(current.get("per_type_damaged") or {})
 
     if per_type is not None:
-        # Typed (per-unit) hit: merge per-type counts and their damaged states.
+        # Typed (per-unit) hit: merge per-type counts. The key may carry the damaged state
+        # (``type:damaged``); a plain key means "undamaged/any" for that pick.
         for key, value in per_type.items():
-            base = str(key)
-            hurt: bool | None = damaged
-            count = amount
-            if isinstance(value, dict):
-                count = int(value.get("count", value.get("hits", amount)))
-                if "damaged" in value or "hurt" in value:
-                    hurt = bool(value.get("damaged", value.get("hurt")))
-            else:
-                count = int(value)
-            cur_per_type[base] = cur_per_type.get(base, 0) + count
-            if hurt is not None:
-                cur_per_damaged[base] = bool(hurt)
+            key_str = str(key)
+            cur_per_type[key_str] = cur_per_type.get(key_str, 0) + int(value)
     else:
         # Plain hit: merge types / count (old behaviour).
         cur_plain_types |= set(types or [])
@@ -395,7 +384,8 @@ def _add_hit_target(
         if damaged is not None:
             cur_plain_damaged = damaged
 
-    compat_types = sorted(cur_plain_types | set(cur_per_type))
+    per_bases = {str(k).split(":")[0] for k in cur_per_type}
+    compat_types = sorted(cur_plain_types | per_bases)
     compat_count = cur_plain_count + sum(cur_per_type.values())
     target: dict[str, Any] = {
         "types": compat_types,
@@ -405,7 +395,6 @@ def _add_hit_target(
         "plain_count": cur_plain_count,
         "plain_damaged": cur_plain_damaged,
         "per_type": (cur_per_type or None),
-        "per_type_damaged": (cur_per_damaged or None),
     }
     # Backward-compatible global damaged flag (plain entries / first typed hit).
     if damaged is not None and current is None:
@@ -468,7 +457,9 @@ def _check_hit_targets(
             able = sum(u.count - u.damaged for bt, u in units.items() if bt in plain_types)
             landed = sum(_n(sustain, bt) + _n(destroy, bt) for bt in plain_types)
         else:
-            able = sum(u.count + (u.sustainable or 0) for bt, u in units.items() if bt in plain_types)
+            able = sum(
+                u.count + (u.sustainable or 0) for bt, u in units.items() if bt in plain_types
+            )
             landed = sum(
                 _n(part, bt) for part in (sustain, destroy, destroy_damaged) for bt in plain_types
             )
@@ -488,30 +479,20 @@ def _check_hit_targets(
 
     # ---- Per-type exact requirement -----------------------------------------------
     per_type = target.get("per_type")
-    per_damaged_map = target.get("per_type_damaged") or {}
     global_damaged = target.get("damaged")
     reqs: list[tuple[str, int, bool | None]] = []
     if isinstance(per_type, dict):
         for key, value in per_type.items():
             base = str(key)
             hurt: bool | None = None
-            count = 1
-            if isinstance(value, dict):
-                count = int(value.get("count", value.get("hits", 1)))
-                if "damaged" in value or "hurt" in value:
-                    hurt = bool(value.get("damaged", value.get("hurt")))
-            else:
-                # key may carry the damaged state
-                if base.endswith(":damaged"):
-                    base = base[: -len(":damaged")]
-                    hurt = True
-                elif base.endswith(":undamaged"):
-                    base = base[: -len(":undamaged")]
-                    hurt = False
-                count = int(value)
-            if base in per_damaged_map:
-                hurt = bool(per_damaged_map[base])
-            elif hurt is None and isinstance(global_damaged, bool):
+            if base.endswith(":damaged"):
+                base = base[: -len(":damaged")]
+                hurt = True
+            elif base.endswith(":undamaged"):
+                base = base[: -len(":undamaged")]
+                hurt = False
+            count = int(value)
+            if hurt is None and isinstance(global_damaged, bool):
                 hurt = global_damaged
             reqs.append((base, count, hurt))
 
@@ -539,7 +520,7 @@ def _check_hit_targets(
         if need_total < 0:
             need_total = 0
         if need_total > 0:
-            total_landed = sum(l for (_, _, _, _, l) in parsed)
+            total_landed = sum(item[4] for item in parsed)
             full = (need_total == total_cap) and shielded == 0 and required >= total_cap
             if full:
                 for base, count, hurt, able_r, landed_r in parsed:
@@ -550,8 +531,9 @@ def _check_hit_targets(
                         names = units[base].name if base in units else base
                         need_r = min(count, able_r)
                         raise ValueError(
-                            f"Assign {need_r} hit(s) from {target.get('label', 'this effect')} to the "
-                            f"{state_word}{names}."
+                            "Assign " + str(need_r) + " hit(s) from "
+                            + str(target.get("label", "this effect")) + " to the "
+                            + state_word + names + "."
                         )
                 # if full and all minimums met, skip the total check
                 total_landed = total_cap
