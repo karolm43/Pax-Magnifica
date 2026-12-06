@@ -74,7 +74,10 @@ from src.core.unit_ops import UnitCause
 
 _CODEX_MAX = 3  # „up to 3 action cards”
 _SILVER_FLAME_WIN = 10  # „if the result is a 10” (0 na d10 = 10)
-_ABS = variants.ABSOL  # PAX source of the Absol relic texts
+_CODEX_SOURCE = variants.required_entry_source("absol_codex")
+_DYNAMIS_SOURCE = variants.required_entry_source("absol_dynamiscore")
+_JR_SOURCE = variants.required_entry_source("absol_jr")
+_TEARS_SOURCE = variants.required_entry_source("absol_prophetstears")
 _TEARS_MAX = 2  # The Prophet's Tears PAX ACTION: "Research 2 technologies"
 _DYNAMIS_MAX = 10  # "max 10 trade goods"
 
@@ -164,8 +167,8 @@ def codex(
 # PAX The Codex keeps the official ACTION and adds the end-of-turn exchange. The official effect
 # is off under PAX text (no ``inherit_official``), so both registrations repeat for the Absol
 # source (R67.8).
-register_effect("relics:codex", variant=_ABS)(codex)
-register_effect_inputs("relics:codex", variant=_ABS)(codex_inputs)
+register_effect("relics:codex", variant=_CODEX_SOURCE)(codex)
+register_effect_inputs("relics:codex", variant=_CODEX_SOURCE)(codex_inputs)
 
 
 def _action_card_name(registry: StaticDataRegistry, card_id: str) -> str:
@@ -213,7 +216,7 @@ def codex_end_inputs(
     covers="relics:codex",
     label="The Codex: exhaust to discard up to 3 action cards and draw as many",
     inputs=codex_end_inputs,
-    variant=_ABS,
+    variant=_CODEX_SOURCE,
 )
 def codex_end_of_turn(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     """The Codex (PAX): at the end of your turn, exhaust to swap up to 3 action cards."""
@@ -239,15 +242,15 @@ def dynamis_core(
     """Dynamis Core: ACTION: Gain trade goods equal to your commodity value, then purge this
     card.
 
-    Commodity value liczymy PRZED purge (z bonusem karty); po purge nadmiar commodities wraca do
-    puli (``on_lost``, C_relics).
+    The commodity value is read BEFORE the purge (including the card's +2); after the purge any
+    excess commodities return to the supply (``on_lost``, C_relics).
     """
     del registry, params
     economy.gain_trade_goods(state, player_id, economy.commodity_value(state, player_id))
     relics.purge_relic(state, player_id, "dynamiscore")
 
 
-@register_effect("relics:dynamiscore", variant=_ABS)
+@register_effect("relics:dynamiscore", variant=_DYNAMIS_SOURCE)
 def dynamis_core_pax(
     state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
 ) -> None:
@@ -683,11 +686,7 @@ _PAX_DECLINE = "decline"
 
 
 def _pax_planet_owner(state: GameState, planet: str) -> str | None:
-    for system in state.systems.values():
-        owner = system.planet_owners.get(planet)
-        if owner is not None:
-            return owner
-    return None
+    return objectives.planet_owners(state).get(planet)
 
 
 def _pax_structure_count(state: GameState, planet: str) -> int:
@@ -701,12 +700,11 @@ def _pax_structure_count(state: GameState, planet: str) -> int:
 
 
 def _pax_jr_planets(state: GameState) -> list[str]:
-    return sorted({
+    return sorted(
         planet
-        for system in state.systems.values()
-        for planet, owner in system.planet_owners.items()
+        for planet, owner in objectives.planet_owners(state).items()
         if owner in state.players
-    })
+    )
 
 
 def _pax_jr_structures(
@@ -718,7 +716,16 @@ def _pax_jr_structures(
     ]
 
 
-@blocker(_TITAN, variant=_ABS)
+def _pax_jr_can_do(
+    state: GameState, registry: StaticDataRegistry, planet: str, controller: str
+) -> bool:
+    """A planet is offered only when the controller can place a structure or has one to count."""
+    return bool(_pax_jr_structures(state, registry, planet, controller)) or (
+        _pax_structure_count(state, planet) > 0
+    )
+
+
+@blocker(_TITAN, variant=_JR_SOURCE)
 def _titan_blocker_pax(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> str | None:
@@ -726,10 +733,10 @@ def _titan_blocker_pax(
     return _titan_blocker(state, registry, player_id)
 
 
-relic_actions.declare_agent_relic(_TITAN, variant=_ABS)
+relic_actions.declare_agent_relic(_TITAN, variant=_JR_SOURCE)
 
 
-@register_effect_inputs("relics:titanprototype", variant=_ABS)
+@register_effect_inputs("relics:titanprototype", variant=_JR_SOURCE)
 def titan_prototype_pax_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[dict[str, Any]]:
@@ -743,7 +750,7 @@ def titan_prototype_pax_inputs(
     answers = []
     for planet in _pax_jr_planets(state):
         controller = _pax_planet_owner(state, planet)
-        if controller is None:
+        if controller is None or not _pax_jr_can_do(state, registry, planet, controller):
             continue
         planets.append(
             oi.option(
@@ -774,7 +781,7 @@ def titan_prototype_pax_inputs(
     return [oi.choice("planet", "Planet", planets), *answers]
 
 
-@register_effect("relics:titanprototype", variant=_ABS)
+@register_effect("relics:titanprototype", variant=_JR_SOURCE)
 def jr_xs455_o_pax(
     state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
 ) -> None:
@@ -783,9 +790,13 @@ def jr_xs455_o_pax(
     """
     planet = _text(params, "planet", "Choose a planet.")
     controller = _pax_planet_owner(state, planet)
-    if controller is None or planet not in _pax_jr_planets(state):
-        raise ValueError("Choose a planet controlled by a player ('planet').")
-    answer = str(params.get(f"answer_{planet}", _PAX_DECLINE))
+    if (
+        controller is None
+        or planet not in _pax_jr_planets(state)
+        or not _pax_jr_can_do(state, registry, planet, controller)
+    ):
+        raise ValueError("Choose a planet where the controller can place or gain something.")
+    answer = _text(params, f"answer_{planet}", "Choose that player's answer.")
     if answer != _PAX_DECLINE and answer not in STRUCTURE_LIMIT_PER_PLANET:
         raise ValueError("Choose a legal structure for that planet or decline.")
     _exhaust_titan(state, player_id)
@@ -813,7 +824,7 @@ def _tears_techs(
     ]
 
 
-@register_effect_inputs("relics:prophetstears", variant=_ABS)
+@register_effect_inputs("relics:prophetstears", variant=_TEARS_SOURCE)
 def prophetstears_pax_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[dict[str, Any]]:
@@ -825,16 +836,17 @@ def prophetstears_pax_inputs(
         )
         for tech in _tears_techs(state, registry, player_id)
     ]
-    count = min(_TEARS_MAX, len(options))
+    if len(options) < _TEARS_MAX:
+        return []  # "Research 2 technologies": no legal answer, so no offer
     return [
         oi.multi(
-            "technologies", "Technologies to research", options, count, count,
+            "technologies", "Technologies to research", options, _TEARS_MAX, _TEARS_MAX,
             "Research 2 technologies; faction abilities cannot prevent it.",
         )
     ]
 
 
-@register_effect("relics:prophetstears", variant=_ABS)
+@register_effect("relics:prophetstears", variant=_TEARS_SOURCE)
 def prophetstears_pax(
     state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
 ) -> None:
@@ -845,7 +857,7 @@ def prophetstears_pax(
     engine grants directly, so no faction ability (Nekro Propagation) can replace it.
     """
     chosen = list(params.get("technologies", []))
-    if len(chosen) != min(_TEARS_MAX, len(_tears_techs(state, registry, player_id))):
+    if len(chosen) != _TEARS_MAX:
         raise ValueError(f"Research exactly {_TEARS_MAX} technologies.")
     if len(set(chosen)) != len(chosen):
         raise ValueError("Choose 2 different technologies.")

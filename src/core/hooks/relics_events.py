@@ -40,7 +40,8 @@ from src.core.rules_hooks import (
 _TOMB_ATTACHMENT = "tombofemphidia"  # attachment „Tomb of Emphidia” (tekst karty)
 _DOMINUS_EFFECT = "relics:dominusorb"
 _DOMINUS_MOVE = "relics:dominusorb:move"
-_ABS = variants.ABSOL
+_DOMINUS_SOURCE = variants.required_entry_source("absol_dominusorb")
+_EMPHIDIA_SOURCE = variants.required_entry_source("absol_emphidia")
 
 
 def _src(relic_id: str) -> HookSource:
@@ -251,7 +252,7 @@ def neuraloop(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     condition=_own,
     covers="relics:dominusorb",
     label="Dominus Orb: +1 to the move value of 1 of your ships",
-    variant=_ABS,
+    variant=_DOMINUS_SOURCE,
 )
 def dominus_move_pax(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
     """Dominus Orb (PAX): after you activate a system, 1 of your ships gets +1 move this action.
@@ -280,7 +281,7 @@ on_event(
     condition=_own,
     covers="relics:dominusorb",
     label="Dominus Orb: purge to move units out of systems with your command tokens",
-    variant=_ABS,
+    variant=_DOMINUS_SOURCE,
 )(dominus_orb)
 
 
@@ -341,7 +342,7 @@ def pax_emphidia_inputs(
     covers="relics:emphidia",
     label="The Crown of Emphidia: explore 1 planet you control in the active system",
     inputs=pax_emphidia_inputs,
-    variant=_ABS,
+    variant=_EMPHIDIA_SOURCE,
 )
 def emphidia_explore_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     """The Crown of Emphidia (PAX): explore a controlled planet in the active system, no exhaust."""
@@ -366,7 +367,7 @@ def emphidia_explore_pax(state: GameState, player_id: str, ctx: Mapping[str, Any
     condition=_controls_tomb,
     covers="relics:emphidia",
     label="The Crown of Emphidia: purge for 1 victory point (Tomb of Emphidia)",
-    variant=_ABS,
+    variant=_EMPHIDIA_SOURCE,
 )
 def emphidia_tomb_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     """The Crown of Emphidia (PAX): at the START of the status phase, purge for 1 VP."""

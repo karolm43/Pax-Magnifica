@@ -15,6 +15,7 @@ from src.core import (
     agenda_phase,
     command_tokens,
     economy,
+    exploration,
     offer_inputs,
     rules_hooks,
     technology,
@@ -446,63 +447,110 @@ def test_swords_to_plowshares(
 
 
 def _explorable_by_influence(
-    registry: StaticDataRegistry, want: int, used: set[str]
+    registry: StaticDataRegistry, want: int, used: set[str], trait: str = ""
 ) -> str:
     from src.core import exploration
     from src.core.planet_stats import influence_of
 
     empty = GameState()
     for pid in sorted(registry.planets):
+        traits = exploration.planet_traits(registry, pid)
         if (
             pid not in used
             and influence_of(empty, registry, pid) == want
-            and exploration.planet_traits(registry, pid)
+            and traits
+            and (not trait or trait in traits)
         ):
             used.add(pid)
             return pid
-    raise AssertionError(f"no free explorable planet with influence {want}")
+    raise AssertionError(f"no free explorable planet with influence {want} ({trait})")
 
 
 def _setup_plowshares_multi(state: GameState, registry: StaticDataRegistry) -> GameState:
-    """p1 owns an explorable planet in each of two systems, with 2 infantry on each."""
+    """p1 owns a cultural planet in each of two systems, with 2 infantry on each."""
     used: set[str] = set()
     planets = {
-        "p1": _explorable_by_influence(registry, 3, used),
-        "p2": _explorable_by_influence(registry, 2, used),
-        "p3": _explorable_by_influence(registry, 1, used),
+        "p1": _explorable_by_influence(registry, 3, used, "cultural"),
+        "p2": _explorable_by_influence(registry, 2, used, "cultural"),
+        "p3": _explorable_by_influence(registry, 1, used, "cultural"),
     }
     out = _agenda_state(registry, card="plowshares", owners=_by_planet(planets))
-    second = _explorable_by_influence(registry, 2, used)
+    second = _explorable_by_influence(registry, 2, used, "cultural")
     out.systems["202"] = SystemState(position="202", system_id="2")
     out.systems["202"].planet_owners[second] = "p1"
     unit_ops.place_units(
         out, out.systems["101"], planets["p1"], "p1", "infantry", 2, UnitCause.PLACED
     )
     unit_ops.place_units(out, out.systems["202"], second, "p1", "infantry", 2, UnitCause.PLACED)
+    # A simple card so the test can resolve every drawn card: place 1 infantry on the planet.
+    out.decks.exploration_deck["cultural"] = ["mo1", "mo2"]
     return out
+
+
+def _explore_everything(state: GameState, registry: StaticDataRegistry) -> GameState:
+    """Drive the multi-system queue: draw and resolve a card for every waiting planet."""
+    del registry
+    marker = rules_hooks.bound_registry()
+    assert marker is not None
+    while state.exploration is not None:
+        ex = state.exploration
+        if ex.current is not None:
+            option = next(
+                (o for o in exploration.options_for(state, marker) if o.enabled), None
+            )
+            if option is None:
+                break
+            state = exploration.resolve(state, marker, option.id)
+        elif ex.queue:
+            state = exploration.draw(state, marker, ex.queue[0])
+        else:
+            break
+    return state
+
+
+def _assert_no_exploration(run: PaxRun) -> None:
+    assert run.after.exploration is None, "official Swords never explores"
 
 
 def test_swords_to_plowshares_explores_planets_in_several_systems(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
-    """T-0120: the top "For" voter's exploration window queues planets from different systems."""
+    """T-0120: the top "For" voter's window queues and explores planets from different systems."""
+
+    def p1_planets(state: GameState, player: str) -> list[str]:
+        return [
+            planet
+            for system in state.systems.values()
+            for planet, owner in system.planet_owners.items()
+            if owner == player
+        ]
+
+    def expect_pax(run: PaxRun) -> None:
+        ex = run.after.exploration
+        assert ex is not None
+        assert len(ex.log) == 2, "both queued planets were explored"
+        assert {entry["planet"] for entry in ex.log} == set(p1_planets(run.after, "p1"))
+        assert {ex.planet_positions[p] for p in p1_planets(run.after, "p1")} == {
+            "101", "202"
+        }
+        # Mercenary Outfit placed 1 infantry on each explored planet (Swords left 1 of 2).
+        for planet in p1_planets(run.after, "p1"):
+            system = next(s for s in run.after.systems.values() if planet in s.planet_owners)
+            assert system.planet_units[planet]["p1"]["infantry"] == 2
+
     result = run_pax_case(
         _case(
             "agendas:plowshares",
             setup=_setup_plowshares_multi,
-            act=_resolve(_for_votes),
-            expect_official=lambda _run: None,
-            expect_pax=lambda _run: None,
-            outcome=lambda run: run.after.exploration is not None,
+            act=_resolve(_for_votes, _explore_everything),
+            expect_official=lambda run: _assert_no_exploration(run),
+            expect_pax=expect_pax,
+            outcome=lambda run: bool(run.after.exploration and run.after.exploration.log),
         ),
         official=registry,
         pax=pax_registry,
     )
-    ex = result.pax.after.exploration
-    assert ex is not None
-    assert len(ex.queue) == 2
-    positions = {ex.planet_positions[planet] for planet in ex.queue}
-    assert positions == {"101", "202"}
+    assert result.pax.after.exploration is not None
 
 
 def _setup_plowshares_against(state: GameState, registry: StaticDataRegistry) -> GameState:

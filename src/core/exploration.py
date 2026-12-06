@@ -274,28 +274,24 @@ def _gap(state: GameState, player_id: str) -> int:
 
 
 def _controlled_planets(state: GameState, player_id: str) -> list[str]:
-    """Planety kontrolowane przez gracza (central ``card_helpers.controlled``)."""
+    """Planets the player controls (central ``card_helpers.controlled``)."""
     from src.core.hooks.card_helpers import controlled  # local: hooks import exploration
 
     return controlled(state, player_id)
 
 
 def _planet_name(registry: StaticDataRegistry, planet: str) -> str:
-    """Nazwa planety do etykiety wyboru (id, gdy katalog jej nie zna)."""
+    """Planet name for a choice label (the id when the catalog does not know it)."""
     from src.core.hooks import card_labels  # local: hooks import exploration
 
     return card_labels.planet_name(registry, planet)
 
 
 def _industrial_planets(state: GameState, registry: StaticDataRegistry, player_id: str) -> int:
-    """Liczba kontrolowanych planet z cechą industrial (także z attachmentów)."""
-    from src.core import planet_stats  # lokal: unika cyklu przy starcie pakietu
+    """Controlled planets with the industrial trait (attachments included)."""
+    from src.core.hooks.card_helpers import with_trait  # local: hooks import exploration
 
-    return sum(
-        1
-        for planet in _controlled_planets(state, player_id)
-        if "industrial" in {t.lower() for t in planet_stats.traits(state, registry, planet)}
-    )
+    return len(with_trait(state, registry, player_id, "industrial"))
 
 
 def _opts_mercenary(
@@ -757,22 +753,25 @@ def register_instant(
 
 
 # PAX Black Spectrum cards (the official ids keep the PAX text, so the name in the merged entry
-# carries the copy suffix). One handler serves every copy.
+# carries the copy suffix). One handler serves every copy; the source comes from the manifest.
+_WAREHOUSES_SOURCE = variants.required_entry_source("bsp_abandoned_warehouses1")
+_FREELANCERS_SOURCE = variants.required_entry_source("bsp_freelancers1")
+_DMZ_SOURCE = variants.required_entry_source("bsp_demilitarized_zone")
 for _copy in range(1, 5):
     register_instant(
         f"abandoned warehouses ({_copy})",
         _opts_warehouses_pax,
         _apply_warehouses_pax,
-        variant=variants.BLACK_SPECTRUM,
+        variant=_WAREHOUSES_SOURCE,
     )
 for _copy in range(1, 4):
     register_instant(
         f"freelancers ({_copy})",
         _opts_freelancers_pax,
         _apply_freelancers_pax,
-        variant=variants.BLACK_SPECTRUM,
+        variant=_FREELANCERS_SOURCE,
     )
-register_attach("Demilitarized Zone", variant=variants.BLACK_SPECTRUM)
+register_attach("Demilitarized Zone", variant=_DMZ_SOURCE)
 
 
 def _card_key(card_id: str) -> str:
@@ -1298,6 +1297,7 @@ def resolve(
     new_cur = new_ex.current
     assert new_cur is not None
     card = _card_def(registry, new_cur.card_id)
+    card_position = new_ex.position  # the DMZ's own system: _auto may move on to the next planet
     kind = (card.resolution or "").lower()
 
     if kind == "attach":
@@ -1355,12 +1355,12 @@ def resolve(
     if (
         kind == "attach"
         and card.attachment_id == "dmz"
-        and new_ex.position in new_state.systems
+        and card_position in new_state.systems
     ):
         # C_exploration_cards: siły zawrócone na orbitę bez miejsca -> usunięcie nadwyżki.
         from src.core import capacity  # lokalnie: capacity jest wyżej w zależnościach
 
-        new_state = capacity.open_capacity_check(new_state, registry, new_ex.position)
+        new_state = capacity.open_capacity_check(new_state, registry, card_position)
     return new_state
 
 

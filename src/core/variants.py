@@ -290,6 +290,21 @@ def entry_source(entry_id: str) -> str | None:
     return None
 
 
+def required_entry_source(entry_id: str) -> str:
+    """Like :func:`entry_source` but never ``None`` (a registration must not fall back to official).
+
+    Raises:
+        VariantConfigError: The entry is not selected by the PAX manifest.
+    """
+    source = entry_source(entry_id)
+    if source is None:
+        raise VariantConfigError(
+            f"assets/config/pax.json does not select {entry_id!r}; a PAX registration needs its "
+            "real source."
+        )
+    return source
+
+
 def variant_sources(mods: Iterable[object] | None = None) -> frozenset[str]:
     """Fan sources of the PAX set (kept for the deck/note filters; ``mods`` is ignored)."""
     del mods

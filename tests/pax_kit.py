@@ -98,6 +98,7 @@ MECHANISMS: frozenset[str] = frozenset(
         "combat-preview",
         "production-preview",
         "move-preview",
+        "relic-playability",
     }
 )
 
@@ -541,6 +542,11 @@ def _exercise_mechanism(mechanism: str, case: PaxCardCase, game: PaxGame) -> Non
         pending_offer_labels(game, player_id)
     elif mechanism in _PREVIEW_MECHANISMS:
         web_data(game)
+    elif mechanism == "relic-playability":
+        from src.core import relic_cards  # local: the kit imports core lazily
+
+        with bound_registry(game.registry):
+            relic_cards.playability(game.state, game.registry, player_id)
     elif mechanism == "bot-legal-moves":
         bot_legal_moves(game, player_id)
     elif mechanism in MECHANISMS:

@@ -414,6 +414,11 @@ def _dmz_state() -> GameState:
                 system_id="18",
                 planet_units={"cult": {"p1": {"infantry": 1}}},
             ),
+            "001": SystemState(
+                position="001",
+                system_id="19",
+                planet_owners={"dest": "p1"},
+            ),
         },
         exploration=ExplorationState(
             player_id="p1",
@@ -425,19 +430,19 @@ def _dmz_state() -> GameState:
 
 
 def _dmz_serves(registry: StaticDataRegistry) -> bool:
-    """Runs the official DMZ attach branch (it moves ground forces to orbit)."""
+    """Runs the attach resolution: the PAX branch moves the unit to another controlled planet."""
     card = registry.catalog.get(ComponentCategory.EXPLORATION, "dmz")
     if not isinstance(card, ExplorationDef):
         return False
     state = _dmz_state()
     ex = state.exploration
     assert ex is not None and ex.current is not None
-    summary = exploration._apply_attach(  # noqa: SLF001
-        state, registry, ex, ex.current, card
+    exploration._apply_attach(  # noqa: SLF001
+        state, registry, ex, ex.current, card, "attach", "dest"
     )
-    # PAX text has its own branch ("remove units and place them..."); only the official branch
-    # returns the "structures to reinforcements" summary.
-    return summary.startswith("Attached. Structures returned to reinforcements")
+    moved = state.systems["001"].planet_units.get("dest", {})
+    # The official branch ignores the destination; only the PAX branch places a unit there.
+    return not any(units for units in moved.values())
 
 
 def _exploration_serve(registry: StaticDataRegistry, key: str) -> bool:

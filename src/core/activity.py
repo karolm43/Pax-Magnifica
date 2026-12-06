@@ -91,7 +91,8 @@ class ActivityFact(BaseModel):
     # "carried" (cargo of that move: value = unit type, delta = count, detail = source zone
     # "space" / planet id), "rift_lost" (a ship / its cargo removed by a gravity rift roll on
     # that move: value = unit type, delta = count, detail = the rift system), "gravity_drive"
-    # (that move's ship type that spent the Gravity Drive bonus: value = unit type),
+    # (that move's ship type that spent the one-ship +1 bonus: value = unit type, detail =
+    # "relics:dominusorb" when the PAX Dominus Orb supplied it, else Gravity Drive),
     # "cannon_shot" (one Space Cannon Offense roll group, ``spacecannon.fire``: value = target
     # player, detail = shooter zone "space" / planet id, delta = hits, dice = dice thrown,
     # route = [shooter system, active system]).
@@ -791,12 +792,13 @@ def _resource_facts(before: GameState, after: GameState) -> list[ActivityFact]:
             if relic not in new.relics:
                 facts.append(ActivityFact(type="relic", player_id=pid, value=relic, detail="lost"))
         for relic in new.exhausted_relics:
-            if relic not in old.exhausted_relics:
+            if relic not in old.exhausted_relics and relic in new.relics:
                 facts.append(
                     ActivityFact(type="relic", player_id=pid, value=relic, detail="exhausted")
                 )
         for relic in old.exhausted_relics:
-            if relic not in new.exhausted_relics:
+            # A relic that left play is "lost", not "readied": suppress the ready fact then.
+            if relic not in new.exhausted_relics and relic in new.relics:
                 facts.append(
                     ActivityFact(type="relic", player_id=pid, value=relic, detail="ready")
                 )
@@ -985,6 +987,13 @@ def _supernova_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     ]
 
 
+def _dominus_move_active(state: GameState, player_id: str) -> bool:
+    """Did this move use the PAX Dominus Orb +1 (it rides the shared one-ship boost slot)?"""
+    from src.core import active_effects  # local: keeps the activity import list small
+
+    return bool(active_effects.effects_for(state, player_id, "relics:dominusorb:move"))
+
+
 def _movement_facts(
     action: str, subject: str | None, actor: str | None, before: GameState | None, after: GameState
 ) -> list[ActivityFact]:
@@ -1021,7 +1030,10 @@ def _movement_facts(
                 for loss in record.lost
             )
             facts.extend(
-                ActivityFact(type="gravity_drive", player_id=actor, value=base_type)
+                ActivityFact(
+                    type="gravity_drive", player_id=actor, value=base_type,
+                    detail=("relics:dominusorb" if _dominus_move_active(after, actor) else None),
+                )
                 for base_type in record.boosted
             )
         old = before.systems.get(subject)

@@ -13,9 +13,12 @@ import pytest
 
 from src.core import (
     exploration,
+    movement,
+    production,
     relic_actions,
     relic_cards,
     relics,
+    rules_hooks,
     technology,
     triggers,
     variants,
@@ -31,9 +34,10 @@ from src.core.game_state import (
     SystemState,
     TacticalStep,
 )
+from src.core.hex_grid import HexGrid
 from src.core.objectives import deck_card_ids
 from src.core.registry import StaticDataRegistry
-from tests.pax_kit import PaxCardCase, PaxGame, run_pax_case
+from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, run_pax_case
 
 # --- Scenario helpers -------------------------------------------------------------------------
 
@@ -118,6 +122,19 @@ def _fire(state: GameState, event: GameEvent, moment: Moment, player: str) -> No
 def _accept_first(state: GameState, player: str, params: dict[str, Any]) -> GameState:
     offer = state.pending_offers[0]
     return triggers.accept_offer(state, player, offer.id, params)
+
+
+def _accept_component_offer(
+    state: GameState, player: str, component_key: str, params: dict[str, Any]
+) -> GameState:
+    """Accept the first offer of ``player`` owned by the hook covering ``component_key``."""
+    for offer in state.pending_offers:
+        if offer.player_id != player:
+            continue
+        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        if hook is not None and rules_hooks.hook_component_key(hook) == component_key:
+            return triggers.accept_offer(state, player, offer.id, params)
+    return state
 
 
 # --- Abandoned Warehouses ---------------------------------------------------------------------
@@ -216,6 +233,12 @@ def _freelancers_act(game: PaxGame) -> GameState:
     return exploration.resolve(game.state, game.registry, "produce")
 
 
+def _freelancers_cost(run: PaxRun) -> float:
+    return production.order_cost(
+        run.after, run.registry, "p1", [production.ProductionOrder("infantry", 1)]
+    )
+
+
 def _freelancers_case() -> PaxCardCase:
     return PaxCardCase(
         component_key="explores:frln1",
@@ -223,18 +246,14 @@ def _freelancers_case() -> PaxCardCase:
         act=_freelancers_act,
         label="exploration:resolve:produce",
         expect_official=lambda run: _check(
-            run.after.production_grant is not None
-            and run.after.production_grant.cost_delta == 0.0,
-            "official Freelancers: no cost reduction",
+            _freelancers_cost(run) == 1.0,
+            "official Freelancers: infantry still costs 1",
         ),
         expect_pax=lambda run: _check(
-            run.after.production_grant is not None
-            and run.after.production_grant.cost_delta == -1.0,
-            "PAX Freelancers: cost reduced by 1",
+            _freelancers_cost(run) == 0.0,
+            "PAX Freelancers: the granted unit costs 1 less",
         ),
-        outcome=lambda run: (
-            run.after.production_grant.cost_delta if run.after.production_grant else None
-        ),
+        outcome=_freelancers_cost,
     )
 
 
@@ -297,6 +316,7 @@ def _dynamis_case() -> PaxCardCase:
         setup=_dynamis_setup,
         act=_dynamis_act,
         label="relic:dynamiscore",
+        mechanisms=("playability", "relic-playability", "bot-legal-moves"),
         expect_official=lambda run: _check(
             run.after.players["p1"].trade_goods == 5,  # commodity value 3 + 2
             "official Dynamis Core: TG equal to the commodity value",
@@ -327,7 +347,9 @@ def _codex_act(game: PaxGame) -> GameState:
     _fire(game.state, GameEvent.TURN, Moment.END, "p1")
     if game.state.pending_offers:
         card = game.state.players["p1"].private.action_cards[0]
-        return _accept_first(game.state, "p1", {"cards": [card]})
+        return _accept_component_offer(
+            game.state, "p1", "relics:codex", {"cards": [card]}
+        )
     return game.state
 
 
@@ -337,6 +359,7 @@ def _codex_case() -> PaxCardCase:
         setup=_codex_setup,
         act=_codex_act,
         label="turn:pass",
+        mechanisms=("playability", "relic-playability", "bot-legal-moves"),
         expect_official=lambda run: _check(
             "codex" not in run.after.players["p1"].exhausted_relics,
             "official Codex: no end-of-turn clause",
@@ -352,10 +375,26 @@ def _codex_case() -> PaxCardCase:
 # --- Dominus Orb ------------------------------------------------------------------------------
 
 
+def _dominus_grid() -> HexGrid:
+    """000 -> 101 -> 201: a dreadnought (move 1) can reach 201 only with the +1."""
+    grid = HexGrid()
+    for position, system_id in (("000", "18"), ("101", "20"), ("201", "27")):
+        grid.place_system(position, system_id, anomalies=set())
+    grid.build_edges()
+    return grid
+
+
 def _dominus_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
     state = _base_state(registry)
     state.players["p1"].relics = ["dominusorb"]
-    state.systems["000"].space_units["p1"] = {"cruiser": 1}
+    state.systems = {
+        "000": SystemState(
+            position="000", system_id="18", space_units={"p1": {"dreadnought": 1}}
+        ),
+        "101": SystemState(position="101", system_id="20"),
+        "201": SystemState(position="201", system_id="27"),
+    }
+    state.active_system = "201"
     return state
 
 
@@ -364,21 +403,29 @@ def _dominus_act(game: PaxGame) -> GameState:
     return game.state
 
 
+def _dominus_reaches(run: PaxRun) -> bool:
+    ok, _reason = movement.can_move(
+        run.after, _dominus_grid(), run.registry, "000", "dreadnought", "p1", boost=True
+    )
+    return ok
+
+
 def _dominus_case() -> PaxCardCase:
     return PaxCardCase(
         component_key="relics:dominusorb",
         setup=_dominus_setup,
         act=_dominus_act,
-        label="tactical:activate:000",
+        label="tactical:activate:201",
         expect_official=lambda run: _check(
-            not _has_effect(run.after, "relics:dominusorb:move"),
+            not _has_effect(run.after, "relics:dominusorb:move")
+            and not _dominus_reaches(run),
             "official Dominus Orb: no +1 move clause",
         ),
         expect_pax=lambda run: _check(
-            _has_effect(run.after, "relics:dominusorb:move"),
-            "PAX Dominus Orb: +1 move effect after activation",
+            _has_effect(run.after, "relics:dominusorb:move") and _dominus_reaches(run),
+            "PAX Dominus Orb: the one-ship +1 makes the dreadnought reach the system",
         ),
-        outcome=lambda run: _has_effect(run.after, "relics:dominusorb:move"),
+        outcome=_dominus_reaches,
     )
 
 
@@ -415,6 +462,16 @@ def _emphidia_act(game: PaxGame) -> GameState:
     return game.state
 
 
+def _emphidia_explored(run: PaxRun) -> bool:
+    ex = run.after.exploration
+    return (
+        ex is not None
+        and ex.player_id == "p1"
+        and ex.current is not None
+        and ex.current.planet in run.after.players["p1"].controlled_planets
+    )
+
+
 def _emphidia_case() -> PaxCardCase:
     return PaxCardCase(
         component_key="relics:emphidia",
@@ -422,14 +479,55 @@ def _emphidia_case() -> PaxCardCase:
         act=_emphidia_act,
         label="tactical:activate:000",
         expect_official=lambda run: _check(
-            "emphidia" in run.after.players["p1"].exhausted_relics,
-            "official Emphidia: exhausts to explore",
+            "emphidia" in run.after.players["p1"].exhausted_relics
+            and _emphidia_explored(run),
+            "official Emphidia: exhausts to explore a controlled planet",
         ),
         expect_pax=lambda run: _check(
-            "emphidia" not in run.after.players["p1"].exhausted_relics,
+            "emphidia" not in run.after.players["p1"].exhausted_relics
+            and _emphidia_explored(run),
             "PAX Emphidia: explores without exhausting",
         ),
         outcome=lambda run: "emphidia" in run.after.players["p1"].exhausted_relics,
+    )
+
+
+def _emphidia_tomb_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
+    state = _base_state(registry)
+    state.phase = Phase.STATUS
+    state.players["p1"].relics = ["emphidia"]
+    planet = _planets(state, "000")[0]
+    state.planet_attachments[planet] = ["toe"]
+    return state
+
+
+def _emphidia_tomb_act(game: PaxGame) -> GameState:
+    triggers.fire(
+        game.state, GameEvent.PHASE, Moment.START, subject="p1",
+        ctx={"player": "p1", "phase": "status"},
+    )
+    if game.state.pending_offers:
+        return _accept_component_offer(game.state, "p1", "relics:emphidia", {})
+    return game.state
+
+
+def _emphidia_tomb_case() -> PaxCardCase:
+    return PaxCardCase(
+        component_key="relics:emphidia",
+        setup=_emphidia_tomb_setup,
+        act=_emphidia_tomb_act,
+        label="phase:next",
+        expect_official=lambda run: _check(
+            run.after.players["p1"].victory_points == 0
+            and "emphidia" in run.after.players["p1"].relics,
+            "official Emphidia: the Tomb clause runs at the END of the status phase",
+        ),
+        expect_pax=lambda run: _check(
+            run.after.players["p1"].victory_points == 1
+            and "emphidia" not in run.after.players["p1"].relics,
+            "PAX Emphidia: purges for 1 VP at the START of the status phase",
+        ),
+        outcome=lambda run: run.after.players["p1"].victory_points,
     )
 
 
@@ -505,6 +603,7 @@ def _jr_case() -> PaxCardCase:
         setup=_jr_setup,
         act=_jr_act,
         label="relic:titanprototype",
+        mechanisms=("playability", "relic-playability", "bot-legal-moves"),
         expect_official=lambda run: _check(
             run.after.players["p2"].trade_goods == 1,
             "official JR-XS455-O: decline gives 1 trade good",
@@ -515,6 +614,20 @@ def _jr_case() -> PaxCardCase:
         ),
         outcome=lambda run: run.after.players["p2"].trade_goods,
     )
+
+
+def test_jr_missing_answer_is_rejected(pax_registry: StaticDataRegistry) -> None:
+    """T-0120 review: no implicit decline; the controller's answer must be in the form."""
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        state = _jr_setup(GameState(), pax_registry)
+        planet = _jr_target(state)
+        with pytest.raises(ValueError):
+            relic_cards.play_relic(
+                state, pax_registry, "p1", "titanprototype", {"planet": planet}
+            )
+    finally:
+        rules_hooks.bind_registry(None)
 
 
 # --- The Prophet's Tears ----------------------------------------------------------------------
@@ -546,6 +659,7 @@ def _tears_case() -> PaxCardCase:
         setup=_tears_setup,
         act=_tears_act,
         label="relic:prophetstears",
+        mechanisms=("playability", "relic-playability", "bot-legal-moves"),
         expect_official=lambda run: _check(
             len(run.after.players["p1"].technologies) == 0,
             "official Prophet's Tears: no ACTION",
@@ -556,6 +670,83 @@ def _tears_case() -> PaxCardCase:
             "PAX Prophet's Tears: research 2 technologies and purge",
         ),
         outcome=lambda run: len(run.after.players["p1"].technologies),
+    )
+
+
+def _tears_passive_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
+    state = _base_state(registry)
+    state.players["p1"].relics = ["prophetstears"]
+    state.decks.action_card_deck = list(deck_card_ids(registry, "action_card"))
+    return state
+
+
+def _tears_passive_act(game: PaxGame) -> GameState:
+    triggers.fire(
+        game.state, GameEvent.TECHNOLOGY_RESEARCH, Moment.WHEN, subject="p1",
+        ctx={"player": "p1", "technology": "sar", "unit_upgrade": False},
+    )
+    if game.state.pending_offers:
+        return _accept_component_offer(
+            game.state, "p1", "relics:prophetstears", {}
+        )
+    return game.state
+
+
+def _tears_passive_case() -> PaxCardCase:
+    return PaxCardCase(
+        component_key="relics:prophetstears",
+        setup=_tears_passive_setup,
+        act=_tears_passive_act,
+        label="tech:research",
+        expect_official=lambda run: _check(
+            "prophetstears" in run.after.players["p1"].exhausted_relics
+            and len(run.after.players["p1"].private.action_cards)
+            == len(run.before.players["p1"].private.action_cards) + 1,
+            "official Prophet's Tears: exhaust to draw 1 action card",
+        ),
+        expect_pax=lambda run: _check(
+            "prophetstears" in run.after.players["p1"].exhausted_relics
+            and len(run.after.players["p1"].private.action_cards)
+            == len(run.before.players["p1"].private.action_cards) + 1,
+            "PAX Prophet's Tears: the passive draw clause fires",
+        ),
+        outcome=lambda run: len(run.after.players["p1"].private.action_cards),
+        same_in_both=True,
+    )
+
+
+def _tears_faction_act(game: PaxGame) -> GameState:
+    triggers.fire(
+        game.state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER, subject="p1",
+        ctx={
+            "player": "p1",
+            "ability": technology.RESEARCH_REPLACED,
+            "target": "p1",
+            "technology": "sar",
+        },
+    )
+    if game.state.pending_offers:
+        return _accept_component_offer(
+            game.state, "p1", "relics:prophetstears", {}
+        )
+    return game.state
+
+
+def _tears_faction_case() -> PaxCardCase:
+    return PaxCardCase(
+        component_key="relics:prophetstears",
+        setup=_tears_passive_setup,
+        act=_tears_faction_act,
+        label="faction:ability",
+        expect_official=lambda run: _check(
+            "prophetstears" not in run.after.players["p1"].exhausted_relics,
+            "official Prophet's Tears: no faction-ability clause",
+        ),
+        expect_pax=lambda run: _check(
+            "prophetstears" in run.after.players["p1"].exhausted_relics,
+            "PAX Prophet's Tears: a faction ability replacing research draws a card",
+        ),
+        outcome=lambda run: "prophetstears" in run.after.players["p1"].exhausted_relics,
     )
 
 
@@ -596,9 +787,80 @@ CASES = {
     "prophetstears": _tears_case,
 }
 
+# Extra clauses of the same cards (R67 67.8 point 6: each clause gets a real effect path).
+EXTRA_CASES = {
+    "emphidia_tomb": _emphidia_tomb_case,
+    "prophetstears_passive": _tears_passive_case,
+    "prophetstears_faction": _tears_faction_case,
+}
+
+# Every key registered in this ticket: the PAX registration must use the entry's manifest source.
+PAX_KEYS = (
+    "explores:aw1",
+    "explores:dmz",
+    "explores:frln1",
+    "relics:obsidian",
+    "relics:dynamiscore",
+    "relics:codex",
+    "relics:dominusorb",
+    "relics:emphidia",
+    "relics:heartofixth",
+    "relics:titanprototype",
+    "relics:prophetstears",
+)
+
 
 @pytest.mark.parametrize("card", sorted(CASES))
 def test_each_card(
     card: str, registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
     run_pax_case(CASES[card](), official=registry, pax=pax_registry)
+
+
+@pytest.mark.parametrize("case", sorted(EXTRA_CASES))
+def test_extra_clause(
+    case: str, registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    run_pax_case(EXTRA_CASES[case](), official=registry, pax=pax_registry)
+
+
+@pytest.mark.parametrize("key", PAX_KEYS)
+def test_registration_uses_the_entry_source(
+    key: str, pax_registry: StaticDataRegistry
+) -> None:
+    """No PAX registration may use a literal source (the Prophet's Tears bug, T-0120 review)."""
+    source = pax_registry.variant_replaced[key]
+    rules_hooks.ensure_loaded()
+    hooks = [
+        hook
+        for hook in rules_hooks.all_hooks()
+        if hook.variant is not None
+        and rules_hooks.hook_component_key(hook) == key
+    ]
+    if key == "relics:titanprototype":
+        # JR-XS455-O has no event hook of its own: blocker + agent + effect/inputs.
+        assert (source, "titanprototype") in relic_actions._VARIANT_BLOCKERS  # noqa: SLF001
+        assert (source, "titanprototype") in relic_actions._VARIANT_AGENT_RELICS  # noqa: SLF001
+        assert (source, key) in rules_hooks._VARIANT_EFFECTS  # noqa: SLF001
+        assert (source, key) in rules_hooks._VARIANT_INPUTS  # noqa: SLF001
+    else:
+        assert hooks or key.startswith("explores:"), key
+        assert {hook.variant for hook in hooks} <= {source}, key
+    if key.startswith("explores:"):
+        card = pax_registry.catalog.get(ComponentCategory.EXPLORATION, key.partition(":")[2])
+        assert isinstance(card, ExplorationDef)
+        name = (card.name or "").lower()
+        assert exploration.variant_attach_registered(source, name) or (
+            source, name
+        ) in exploration._VARIANT_INSTANT  # noqa: SLF001
+    assert variants.pax_registered(pax_registry, key)
+
+
+def test_prophets_tears_ignore_prerequisite_is_registered(pax_registry: StaticDataRegistry) -> None:
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        state = _base_state(pax_registry)
+        state.players["p1"].relics = ["prophetstears"]
+        assert "prophetstears" in technology.ignore_prerequisite_relics(state, "p1")
+    finally:
+        rules_hooks.bind_registry(None)

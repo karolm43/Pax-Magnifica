@@ -211,12 +211,13 @@ declare_data_driven("relics:thetriad")
 
 
 # --- PAX versions (R67.8) ---------------------------------------------------------------------
-_BLACK = variants.BLACK_SPECTRUM
+_HEART_SOURCE = variants.required_entry_source("bsp_heartofixth")
+_TEARS_SOURCE = variants.required_entry_source("absol_prophetstears")
 
 
 register(
     POINT_DIE_ADJUST, _src("heartofixth"), HookKind.FORBID, covers="relics:heartofixth",
-    variant=_BLACK,
+    variant=_HEART_SOURCE,
 )(_ready_ids("heartofixth"))
 
 
@@ -227,7 +228,7 @@ register(
     condition=lambda _s, pid, ctx: ctx.get("player") == pid,
     covers="relics:heartofixth",
     label="Heart of Ixth: ready at the end of your turn",
-    variant=_BLACK,
+    variant=_HEART_SOURCE,
 )
 def heart_of_ixth_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
     """Heart of Ixth (PAX): At the end of your turn, ready this card."""
@@ -237,7 +238,7 @@ def heart_of_ixth_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any
 
 register(
     POINT_TECHNOLOGY_IGNORE_PREREQUISITE, _src("prophetstears"), HookKind.FORBID,
-    covers="relics:prophetstears", variant=_BLACK,
+    covers="relics:prophetstears", variant=_TEARS_SOURCE,
 )(_ready_ids("prophetstears"))
 
 
@@ -258,7 +259,7 @@ def _pax_tears_ready(state: GameState, player_id: str) -> bool:
     ),
     covers="relics:prophetstears",
     label="The Prophet's Tears: exhaust to draw 1 action card",
-    variant=_BLACK,
+    variant=_TEARS_SOURCE,
 )
 def prophets_tears_draw_pax(
     state: GameState, player_id: str, _ctx: Mapping[str, Any]
@@ -281,7 +282,7 @@ def prophets_tears_draw_pax(
     ),
     covers="relics:prophetstears",
     label="The Prophet's Tears: a faction ability replaced the research - draw 1 action card",
-    variant=_BLACK,
+    variant=_TEARS_SOURCE,
 )
 def prophets_tears_faction_pax(
     state: GameState, player_id: str, _ctx: Mapping[str, Any]

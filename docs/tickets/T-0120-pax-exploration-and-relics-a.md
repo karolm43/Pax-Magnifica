@@ -148,29 +148,65 @@ Changed files:
 - `docs/rules/R46.md`, `docs/rules/R59.md`, `docs/rules/R51.md` — PAX card entries and the stale
   "manual fallback" wording fixed (R51 was already in HEAD via the T-0123 commit).
 
-QA (this session):
+QA (this session, review fixes included):
 
-- `uv run pytest -q tests/test_pax_relics_a.py tests/test_relics.py tests/test_exploration.py
-  tests/test_pax_agendas_0.py tests/test_pax_literal_guard.py tests/test_activity.py
-  tests/test_pax_coverage.py tests/test_pax_gate_exploration_tech.py
-  tests/test_pax_gate_notes_relics_agendas.py` — **250 passed**.
-- `uv run pytest -q -n auto --dist worksteal --ignore=tests/engine` — **8332 passed, 112 skipped,
-  5 failed**; every failure is another lane's (`test_pax_leaders_b`, `test_pax_gate_leaders`,
-  `test_pax_catalogue_guard` leader leak probe, `test_settle_label_classification`) and none names
-  a file changed here. Our own catalogue/portal probes for `explores:dmz` and
-  `relics:titanprototype` pass.
-- Clean-checkout guard check (temporary worktree at the commit): `tests/test_pax_literal_guard.py`,
-  `tests/test_pax_relics_a.py`, `tests/factions/test_flow_coverage.py` — **26 passed**.
+- Isolated clean checkout at the review-fix commit: `tests/test_pax_relics_a.py
+  tests/test_pax_agendas_0.py tests/test_activity.py tests/test_pax_catalogue_guard.py
+  tests/test_pax_gate_exploration_tech.py tests/test_pax_literal_guard.py
+  tests/factions/test_flow_coverage.py tests/test_relics.py tests/test_exploration.py` —
+  **1451 passed**.
+  `python -m src.audit.pax_coverage --write` reports all 11 cards `coded`.
+- In the shared tree the same focused batch is blocked while T-0124's uncommitted
+  `agendas_pax_2.py` raises `NameError: effect_source` at import; no failure names a file changed
+  here.
+- `uv run pytest -q -n auto --dist worksteal --ignore=tests/engine` — **8378 passed, 112
+  skipped, 1 failed**; the only failure is `test_settle_label_classification.py` (another lane's
+  label, explicitly not ours). Every test file changed here is green in the full run.
 - `uv run ruff check src tests` — all checks passed.
-- `uv run mypy src tests` — success, 768 files.
-- `uv run python -m src.audit.pax_coverage --write` — all 11 cards `coded` (report not committed).
-- Frontend: `npx tsc --noEmit -p tsconfig.app.json`, `npx eslint
-  src/domains/game-shell/components/ActivityPanel/describeActivity.tsx`, `npx vitest --run
-  src/domains/game-shell/components/ActivityPanel` — all green.
+- `uv run mypy src tests` — 770 files, only 2 errors in another lane's
+  `tests/test_pax_agendas_2.py` (`agenda_phase.Duration` export); every file changed here is clean.
+- Frontend: `npx tsc --noEmit -p tsconfig.app.json`, `npx eslint` on the changed files,
+  `npx vitest --run src/domains` — **1333 passed**, no errors.
+- `python -m src.audit.pax_coverage --write` — all 11 cards `coded` (report not committed).
 
 Skipped: `tests/engine` (unchanged, slow per project policy). `docs/PAX_COVERAGE.md` regenerated
 but left uncommitted per QUEUE.
 
 Open questions: none beyond the readings above; the DMZ "all owners' units" and JR "all owners'
 structures" counts are the two most likely to need a user ruling.
+
+### Review fixes
+
+- **Prophet's Tears source** — every PAX registration now takes its source from the manifest
+  (`variants.required_entry_source(<entry id>)`), not a literal. The Prophet's Tears passive hooks
+  were wrongly registered as `black_spectrum`; they are `absol` now. `test_pax_relics_a.py` audits
+  all eleven keys (hook variants, effects/inputs, explores instantiations) against
+  `registry.variant_replaced` and proves the passive draw, the faction path and the
+  "ignore 1 prerequisite" hook fire (`test_prophets_tears_*`).
+- **Relic activity facts** — the status-phase bulk ready emits one `relic`/`ready` fact per relic;
+  purging an exhausted relic is only `lost` (no spurious `ready`). Tests in `tests/test_activity.py`.
+- **Action/passive cases** — the four ACTION relics (Dynamis Core, Codex, JR-XS455-O, Prophet's
+  Tears) run `relic-playability` and `bot-legal-moves` in the kit (new mechanism in `tests/pax_kit.py`);
+  Emphidia's status-START VP and the Tears passive/faction path have their own `PaxCardCase`s.
+- **Effect-level assertions** — Freelancers asserts the produced infantry's real cost (1 → 0),
+  Dominus Orb asserts a dreadnought reaches a distance-2 system only with the +1, Emphidia asserts
+  the exploration window actually opened on a controlled planet.
+- **Swords to Plowshares** — the multi-system test now drives the queue to the end (both cards
+  drawn and resolved) and checks both systems gained the explored planet's result.
+- **DMZ capacity** — the capacity window uses the system the DMZ was attached in, not the next
+  queued planet's system (`tests/test_pax_gate_exploration_tech` pins it).
+- **Prophet's Tears ACTION** — offered only when exactly two technologies can be researched; the
+  effect requires two. Recorded above.
+- **Central helpers** — the industrial-planet count uses `card_helpers.with_trait`; JR's planet
+  lookup uses `objectives.planet_owners`.
+- **JR-XS455-O** — a missing controller answer is a `ValueError`/422 (no implicit decline), and a
+  planet is offered only when the controller can place something or has structures to count.
+- **Dominus Orb label** — its one-ship move fact carries `detail="relics:dominusorb"` and the
+  ActivityPanel says "Dominus Orb", not Gravity Drive.
+- **Catalogue guard** — the DMZ probe compares the destination planet's units (official branch
+  ignores it) instead of an English summary prefix.
+- **English only** — new comments/docstrings translated (`exploration.py`, `relics_actions.py`).
+- **Frontend** — `describeActivity.relics.test.tsx` covers exhausted/readied relic labels and the
+  Dominus Orb source label.
+
 

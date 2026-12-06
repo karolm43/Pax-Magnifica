@@ -162,12 +162,13 @@ def obsidian_gained(state: GameState, player_id: str, ctx: Mapping[str, Any]) ->
 
 # PAX reprint of The Obsidian - identical text, so the same logic is registered for the Absol
 # source; with no ``inherit_official`` the official hooks are off under PAX text (R67.8).
-_ABS = variants.ABSOL
+_OBSIDIAN = variants.required_entry_source("absol_obsidian")
+_DYNAMIS = variants.required_entry_source("absol_dynamiscore")
 
 
 @register(
     POINT_SECRET_OBJECTIVE_LIMIT, _src("obsidian"), HookKind.MODIFY, covers="relics:obsidian",
-    variant=_ABS,
+    variant=_OBSIDIAN,
 )
 def obsidian_limit_pax(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> int:
     """The Obsidian (PAX): 1 additional scored or unscored secret objective."""
@@ -183,7 +184,7 @@ def obsidian_limit_pax(_state: GameState, _player_id: str, _ctx: Mapping[str, An
     label="The Obsidian: draw 1 secret objective",
     inputs=obsidian_inputs,
     decide=True,
-    variant=_ABS,
+    variant=_OBSIDIAN,
 )
 def obsidian_gained_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     """The Obsidian (PAX): when gained, draw 1 secret objective."""
@@ -207,14 +208,14 @@ def dynamis_lost(state: GameState, player_id: str) -> None:
 
 @register(
     POINT_COMMODITY_VALUE, _src("dynamiscore"), HookKind.MODIFY, covers="relics:dynamiscore",
-    variant=_ABS,
+    variant=_DYNAMIS,
 )
 def dynamis_bonus_pax(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> int:
     """Dynamis Core (PAX): commodity value +2 (the passive text is unchanged)."""
     return _DYNAMIS_BONUS
 
 
-@relics.on_lost("dynamiscore", variant=_ABS)
+@relics.on_lost("dynamiscore", variant=_DYNAMIS)
 def dynamis_lost_pax(state: GameState, player_id: str) -> None:
     """Dynamis Core (PAX): excess commodities return to the supply when the card leaves play."""
     dynamis_lost(state, player_id)

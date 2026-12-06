@@ -37,6 +37,7 @@ from src.core.game_state import (
     InvasionPhase,
     InvasionState,
     PlayerState,
+    SystemState,
     TacticalStep,
 )
 from src.core.registry import StaticDataRegistry
@@ -98,6 +99,32 @@ def test_pax_dmz_moves_units_to_another_controlled_planet(
     assert system.planet_units[_IND]["p1"] == {"infantry": 2, "pds": 1}
     assert not system.space_units.get("p1")
     assert kept.planet_attachments == {_CULT: ["dmz"]}
+
+
+def test_pax_dmz_capacity_check_uses_its_own_system(
+    monkeypatch: pytest.MonkeyPatch, pax: StaticDataRegistry
+) -> None:
+    """T-0120 review: ``_auto`` may draw the next queued planet first; capacity still checks the
+    system the DMZ was attached in."""
+    from src.core import capacity
+
+    state = _state(planets={_CULT: {"infantry": 1}})
+    state.systems["001"] = SystemState(position="001", system_id="107")
+    card_state = _with_card(state, pax, "Demilitarized Zone")
+    assert card_state.exploration is not None
+    card_state.exploration.queue = [_IND]
+    card_state.exploration.planet_positions[_IND] = "001"
+    calls: list[str] = []
+
+    def check(current: GameState, registry: StaticDataRegistry, position: str) -> GameState:
+        calls.append(position)
+        return current
+
+    monkeypatch.setattr(capacity, "open_capacity_check", check)
+    done = exploration.resolve(card_state, pax, "attach")
+    assert done.exploration is not None
+    assert done.exploration.position == "001"  # the next card's system
+    assert calls == ["000"]  # capacity checked the DMZ's system
 
 
 def test_pax_dmz_still_blocks_placement(pax: StaticDataRegistry) -> None:

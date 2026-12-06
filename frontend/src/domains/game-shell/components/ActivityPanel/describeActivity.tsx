@@ -1782,16 +1782,19 @@ function describeFact(
           </>
         ),
       };
-    case "gravity_drive":
+    case "gravity_drive": {
+      const source =
+        fact.detail === "relics:dominusorb" ? "Dominus Orb" : "Gravity Drive";
       return {
         key,
         tone: "info",
         text: (
           <>
-            {prefix}used Gravity Drive on a {resolveUnitName(fact.value ?? "")}
+            {prefix}used {source} on a {resolveUnitName(fact.value ?? "")}
           </>
         ),
       };
+    }
     case "cannon_shot":
       // The volley replays on the map; the feed already names the shot (`spacecannon.fire`).
       return null;

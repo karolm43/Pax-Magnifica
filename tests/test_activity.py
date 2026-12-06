@@ -914,6 +914,56 @@ def test_ruch_floty_niesie_uzycie_gravity_drive() -> None:
     ]
 
 
+def test_dominus_orb_move_fact_names_its_source() -> None:
+    """The PAX Dominus Orb rides the shared one-ship boost; its fact names the relic, not Gravity
+    Drive (T-0120 review)."""
+    from src.core import active_effects
+
+    before = _state()
+    after = _state()
+    after.systems["000"] = SystemState(
+        position="000", system_id="18", space_units={"p1": {"cruiser": 1}}
+    )
+    after.active_system = "000"
+    after.last_move = MoveRecord(
+        player_id="p1", route=["202", "101", "000"], hops=["lane", "lane"],
+        ships={"cruiser": 1}, boosted=["cruiser"],
+    )
+    active_effects.add_effect(
+        after, "relics:dominusorb:move", Duration.TACTICAL_ACTION, owner="p1"
+    )
+    entry = derive_activity("tactical:move:202", before, after)
+    assert entry is not None
+    facts = [f for f in entry.facts if f.type == "gravity_drive"]
+    assert [(f.value, f.detail) for f in facts] == [("cruiser", "relics:dominusorb")]
+
+
+def test_bulk_relic_ready_emits_one_fact_per_relic() -> None:
+    """The status phase readies every relic: each one is a ``relic`` / ``ready`` fact."""
+    before = _state()
+    before.players["p1"].relics = ["codex", "obsidian"]
+    before.players["p1"].exhausted_relics = ["codex", "obsidian"]
+    after = _state()
+    after.players["p1"].relics = ["codex", "obsidian"]
+    entry = derive_activity("phase:next", before, after)
+    assert entry is not None
+    ready = [
+        f.value for f in entry.facts if f.type == "relic" and f.detail == "ready"
+    ]
+    assert ready == ["codex", "obsidian"]
+
+
+def test_purging_an_exhausted_relic_is_lost_without_a_ready_fact() -> None:
+    before = _state()
+    before.players["p1"].relics = ["codex"]
+    before.players["p1"].exhausted_relics = ["codex"]
+    after = _state()
+    entry = derive_activity("relic:codex", before, after)
+    assert entry is not None
+    relic_facts = [f for f in entry.facts if f.type == "relic"]
+    assert [(f.value, f.detail) for f in relic_facts] == [("codex", "lost")]
+
+
 def test_strzal_space_cannon_niesie_grupy_rzutow_do_odtworzenia() -> None:
     """``spacecannon.fire`` carries one ``cannon_shot`` per roll group (shooter system and zone,
     target player, hits) so every client can replay the volley; a pass carries none."""
