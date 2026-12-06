@@ -76,7 +76,7 @@ from src.core.rules_hooks import (
     register_effect_inputs,
 )
 from src.core.state_grid import grid_from_state
-from src.core.unit_catalog import is_space_unit
+from src.core.unit_catalog import is_space_dock, is_space_unit
 from src.core.unit_ops import UnitCause
 
 _MJETS = ("mjets1", "mjets2", "mjets3", "mjets4")
@@ -412,8 +412,6 @@ def docks_for_experimental(
         system = state.systems.get(position)
         if system is None or unit_abilities.blocked(state, player_id, position, registry):
             continue  # Quietus (62.28) / dok w bliźnie nie używa SPACE CANNON
-        from src.core.unit_catalog import is_space_dock
-
         space_counts = system.space_units.get(player_id, {})
         if any(count > 0 and is_space_dock(bt) for bt, count in space_counts.items()):
             docks.append((position, "space"))

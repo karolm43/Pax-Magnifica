@@ -25,6 +25,7 @@ from src.core.faction_setup import OFF_BOARD_HOME
 from src.core.game_state import GameState, SystemState
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
+from src.core.unit_catalog import is_space_dock
 
 GridProvider = Callable[[], HexGrid]
 
@@ -255,8 +256,6 @@ def _dock_home(
     planets: set[str] = set()
     positions: set[str] = set()
     for position, system in state.systems.items():
-        from src.core.unit_catalog import is_space_dock
-
         planet_docks = [
             planet for planet, by_player in system.planet_units.items()
             if any(
@@ -337,8 +336,6 @@ def is_treated_home_dock(
     player = state.players.get(player_id)
     if system is None or player is None or state.active_player_id != player_id:
         return False
-    from src.core.unit_catalog import is_space_dock
-
     space_counts = system.space_units.get(player_id, {})
     planet_has_dock = any(
         count > 0 and is_space_dock(bt)
@@ -394,8 +391,6 @@ def is_home_for_player(
         return False
     if position in homes:
         return True
-    from src.core.unit_catalog import is_space_dock
-
     if base_type is not None and is_space_dock(base_type, registry):
         return is_treated_home_dock(state, registry, player_id, position)
     return False

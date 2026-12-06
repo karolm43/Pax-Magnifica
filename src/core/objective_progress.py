@@ -50,6 +50,7 @@ from src.core.planet_stats import (
 )
 from src.core.registry import StaticDataRegistry
 from src.core.system_planets import planets_of_system
+from src.core.unit_catalog import is_space_dock, space_dock_base_types
 
 # Thresholds from AsyncTI4 (``getObjectiveThreshold``); they match the card texts.
 # The text-amount family (``card_amounts.TEXT_AMOUNT_OBJECTIVES``) is NOT here: its threshold is
@@ -550,8 +551,6 @@ def _p_legendary_or_anomaly(v: View) -> int:
 
 
 def _p_structures_outside_home(v: View) -> int:
-    from src.core.unit_catalog import space_dock_base_types
-
     structures = tuple(["pds", *space_dock_base_types(v.registry)])
     return sum(
         1
@@ -814,8 +813,6 @@ def _p_big_ground_stack(v: View) -> int:
     for system in v.state.systems.values():
         for by_player in system.planet_units.values():
             mine = by_player.get(v.pid, {})
-            from src.core.unit_catalog import space_dock_base_types
-
             if any(mine.get(bt, 0) > 0 for bt in space_dock_base_types(v.registry)):
                 continue
             best = max(best, sum(mine.get(t, 0) for t in _GROUND))
@@ -897,8 +894,6 @@ def _p_adjacent_to_anomaly(v: View) -> int:
 
 
 def _p_space_docks(v: View) -> int:
-    from src.core.unit_catalog import space_dock_base_types
-
     return v.count_units(*space_dock_base_types(v.registry))
 
 
@@ -937,8 +932,6 @@ def _p_ship_systems(v: View) -> int:
 
 def _has_space_dock(system: SystemState, player_id: str) -> bool:
     """A space dock in the system: in space (Saar Floating Factory) or on any of its planets."""
-    from src.core.unit_catalog import is_space_dock
-
     space_counts = system.space_units.get(player_id, {})
     if any(count > 0 and is_space_dock(bt) for bt, count in space_counts.items()):
         return True

@@ -64,6 +64,7 @@ from src.core.movement_paths import route_through as route_through
 from src.core.movement_paths import shortest_legal_path as shortest_legal_path
 from src.core.movement_paths import wormhole_link_blocked as wormhole_link_blocked
 from src.core.registry import StaticDataRegistry
+from src.core.unit_catalog import is_space_dock
 from src.core.unit_ops import UnitCause
 
 # Jednostki, które mogą być ŁADUNKIEM transportu (R_transport): myśliwce i siły
@@ -105,8 +106,6 @@ def structures_transported(state: GameState, player_id: str) -> bool:
 
 def is_free_cargo(state: GameState, player_id: str, base_type: str) -> bool:
     """Cargo that needs and uses no capacity: a transported structure (Miniaturization)."""
-    from src.core.unit_catalog import is_space_dock
-
     is_structure = base_type == "pds" or is_space_dock(base_type)
     return is_structure and structures_transported(state, player_id)
 

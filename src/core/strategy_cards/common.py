@@ -7,6 +7,7 @@ from typing import Any
 from src.core import command_tokens, exhaust, rules_hooks, unit_ops
 from src.core.command_tokens import POOLS
 from src.core.game_state import GameState
+from src.core.unit_catalog import space_dock_base_types
 from src.core.unit_ops import UnitCause
 
 
@@ -103,8 +104,6 @@ def _structure_count(state: GameState, player_id: str, planet_id: str, structure
     by_player = state.systems[position].planet_units.get(planet_id, {})
     counts = by_player.get(player_id, {})
     if structure == "spacedock":
-        from src.core.unit_catalog import space_dock_base_types
-
         return sum(counts.get(bt, 0) for bt in space_dock_base_types())
     return counts.get(structure, 0)
 

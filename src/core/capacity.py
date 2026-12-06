@@ -19,6 +19,7 @@ from src.core.combat import resolve_unit_variant
 from src.core.game_state import CombatStep, GameState, WindowType
 from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.registry import StaticDataRegistry
+from src.core.unit_catalog import is_space_dock
 from src.core.unit_ops import UnitCause
 
 # Ładunek zajmujący pojemność (R_capacity: „fighters and ground forces"). Kolejność = wyświetlanie.
@@ -167,8 +168,6 @@ def capacity_report(
         for base_type in list(report.cost):
             if base_type != _FIGHTER and report.cost[base_type] <= 0:
                 report.cost[base_type] = 1
-    from src.core.unit_catalog import is_space_dock  # local: avoids import cycle
-
     for by_player in system.planet_units.values():
         counts = by_player.get(player_id, {})
         for base_type, docks in counts.items():

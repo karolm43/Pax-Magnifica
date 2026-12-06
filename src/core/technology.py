@@ -32,6 +32,7 @@ from src.core.models import TechnologyDef
 from src.core.planet_stats import planet_stats
 from src.core.registry import StaticDataRegistry
 from src.core.sources import source_rank
+from src.core.unit_catalog import is_space_dock
 
 # Litera prerekwizytu w ``requirements`` → kolor technologii (konwencja danych AsyncTI4,
 # sprawdzana testem względem kolorów technologii generycznych).
@@ -938,8 +939,6 @@ _DOCK = "spacedock"
 def _dock_planets(state: GameState, player_id: str, position: str) -> list[str]:
     """Planets the player controls in the system that hold no space dock of theirs (one space
     dock per planet)."""
-    from src.core.unit_catalog import is_space_dock
-
     system = state.systems[position]
     return sorted(
         planet for planet, owner in system.planet_owners.items()

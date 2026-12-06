@@ -73,6 +73,7 @@ from src.core.rules_hooks import (
 from src.core.state_grid import grid_from_state
 from src.core.strategy_cards import common as structures
 from src.core.system_planets import board_planets
+from src.core.unit_catalog import is_space_dock
 from src.core.unit_ops import UnitCause
 
 # Manifest sources - never a literal (R67.8; T-0120 review fix).
@@ -983,7 +984,6 @@ def _orbital_planets(state: GameState, player_id: str) -> list[str]:
         if DMZ_ATTACHMENT in state.planet_attachments.get(planet, []):
             continue
         units = system.planet_units.get(planet, {})
-        from src.core.unit_catalog import is_space_dock
 
         has_dock = any(
             count > 0 and is_space_dock(bt)

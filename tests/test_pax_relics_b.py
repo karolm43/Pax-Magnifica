@@ -15,6 +15,7 @@ from src.core import (
     agenda_phase,
     battle,
     capacity,
+    coexistence,
     command_tokens,
     exhaust,
     fleet_pool,
@@ -26,7 +27,9 @@ from src.core import (
     relic_planets,
     relics,
     rules_hooks,
+    ship_roles,
     status_phase,
+    strategy_cards,
     tactical,
     triggers,
     unit_ops,
@@ -1041,6 +1044,125 @@ def test_lament_is_immune_to_direct_hit(pax_registry: StaticDataRegistry) -> Non
         assert not rules_hooks.permits(
             rules_hooks.POINT_COMBAT_DIRECT_HIT_IMMUNE, state, "p1", {"base_type": "cruiser"},
         )
+
+
+# --- T-0128: catalog readers ---------------------------------------------------------------
+
+
+def test_tyrant_counts_toward_fleet_pool(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    state.systems["000"].space_units["p1"] = {"tyrantslament": 1}
+    with bound_registry(pax_registry):
+        report = fleet_pool.fleet_report(state, "000", "p1", pax_registry)
+    assert "tyrantslament" in report.ships
+
+
+def test_tyrant_counts_as_ship_for_objective(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    state.systems["000"].space_units["p1"] = {"tyrantslament": 1}
+    with bound_registry(pax_registry):
+        ships = ship_roles.space_ships(state, pax_registry, "p1", "000")
+    assert ships.get("tyrantslament", 0) == 1
+
+
+def test_tyrant_cannot_be_produced(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    state.active_system = "000"
+    state.tactical_step = TacticalStep.MOVEMENT
+    state.systems["000"].space_units["p1"] = {}
+    state.systems["000"].planet_units[_planets(state, "000")[0]] = {"p1": {"spacedock": 1}}
+    from src.core.production import ProductionOrder, validate_production
+
+    with bound_registry(pax_registry):
+        with pytest.raises(ValueError):
+            validate_production(
+                state, HexGrid(), pax_registry, "p1",
+                [ProductionOrder("tyrantslament", 1)],
+            )
+
+
+def test_tyrant_starts_space_combat(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    state.active_system = "000"
+    state.tactical_step = TacticalStep.SPACE_COMBAT
+    state.systems["000"].space_units["p1"] = {"tyrantslament": 1}
+    state.systems["000"].space_units["p2"] = {"cruiser": 1}
+    with bound_registry(pax_registry):
+        after = battle.start_combat(state, HexGrid(), pax_registry)
+        assert after.active_combat is not None
+        after = battle.resolve_afb(after, HexGrid(), pax_registry)
+        after = battle.resume_after_triggers(after, HexGrid(), pax_registry)
+        after = battle.roll_round(after, HexGrid(), pax_registry)
+    combat = after.active_combat
+    assert combat is not None
+    assert any(
+        len(entry.get("dice", [])) == 3
+        for entry in combat.rolls.get("p1", [])
+    )
+
+
+def test_tyrant_purges_when_removed_captured(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    state.players["p1"].relics = ["absol_tyrantslament"]
+    state.systems["000"].space_units["p1"] = {"tyrantslament": 1}
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        unit_ops.remove_units(
+            state, state.systems["000"], "space", "p1", "tyrantslament", 1,
+            UnitCause.REMOVED,
+        )
+        assert "absol_tyrantslament" not in state.players["p1"].relics
+        assert "absol_tyrantslament" in state.decks.purged
+    finally:
+        rules_hooks.bind_registry(None)
+
+
+def test_plenary_blocks_second_space_dock(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    planet = _planets(state, "000")[0]
+    state.systems["000"].planet_units[planet] = {"p1": {"plenaryorbital": 1}}
+    with bound_registry(pax_registry):
+        problem = strategy_cards.common.structure_problem(
+            state, "p1", planet, "spacedock",
+        )
+    assert problem is not None
+
+
+def test_plenary_counts_for_space_dock_objective(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    planet = _planets(state, "000")[0]
+    state.systems["000"].planet_units[planet] = {"p1": {"plenaryorbital": 1}}
+    from src.core.objective_progress import _has_space_dock
+
+    with bound_registry(pax_registry):
+        assert _has_space_dock(state.systems["000"], "p1") is True
+
+
+def test_plenary_keeps_structure_for_coexistence(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    planet = _planets(state, "000")[0]
+    state.systems["000"].planet_units[planet] = {"p1": {"plenaryorbital": 1}}
+    state.systems["000"].planet_units[planet]["p2"] = {"infantry": 1}
+    with bound_registry(pax_registry):
+        exposed = coexistence.exposed_structures(state.systems["000"], planet, "p1")
+    assert "plenaryorbital" in exposed
+
+
+def test_plenary_purges_when_destroyed(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    state.players["p1"].relics = ["absol_plenaryorbital"]
+    planet = _planets(state, "000")[0]
+    state.systems["000"].planet_units[planet] = {"p1": {"plenaryorbital": 1}}
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        unit_ops.remove_units(
+            state, state.systems["000"], planet, "p1", "plenaryorbital", 1,
+            UnitCause.DESTROYED,
+        )
+        assert "absol_plenaryorbital" not in state.players["p1"].relics
+        assert "absol_plenaryorbital" in state.decks.purged
+    finally:
+        rules_hooks.bind_registry(None)
 
 
 # --- the kit ----------------------------------------------------------------------------------

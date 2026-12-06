@@ -48,6 +48,7 @@ from src.core.unit_catalog import (
     FLEET_CODE_TO_BASE_TYPE,
     PLACEMENT_BY_BASE_TYPE,
     UNIT_CAP_BY_ASYNC_ID,
+    is_space_dock,
     is_space_unit,
 )
 from src.core.unit_ops import UnitCause
@@ -944,6 +945,13 @@ def validate_production(
     orders = [o for o in orders if o.count > 0]
     if not orders:
         return
+    for o in orders:
+        if (
+            o.base_type in STRUCTURES
+            or is_space_dock(o.base_type, registry)
+            or o.base_type not in set(FLEET_CODE_TO_BASE_TYPE.values())
+        ):
+            raise ValueError(f"Unit {o.base_type} cannot be produced.")
 
     # Granty „wolne” (Sling Relay, Integrated Economy) mają własne ograniczenia typu i kosztu.
     free_grant = active_grant(state, player_id)
@@ -1112,8 +1120,6 @@ def sarween_home_docks(
     pax_turn = sarween_pax(registry) and state.active_player_id == player_id
     total = 0
     for position, system in state.systems.items():
-        from src.core.unit_catalog import is_space_dock
-
         for planet, by_player in system.planet_units.items():
             counts = by_player.get(player_id, {})
             docks = sum(count for bt, count in counts.items() if is_space_dock(bt, registry))
@@ -1154,8 +1160,6 @@ def sarween_home_production(
     position = production_system(state)
     if position is None:
         return False
-    from src.core.unit_catalog import is_space_dock
-
     for producer in producers(state, registry, player_id, position):
         if not is_space_dock(producer.base_type, registry):
             continue
@@ -1465,18 +1469,10 @@ def produce(
     for o in orders:
         from src.core.unit_catalog import is_space_dock
 
-        faction = None
-        techs: list[str] = []
-        if player_id in state.players:
-            faction = state.players[player_id].faction
-            techs = state.players[player_id].technologies
-        _unit = resolve_unit_variant(registry, faction, techs, o.base_type)
         if (
             o.base_type in STRUCTURES
             or is_space_dock(o.base_type, registry)
-            or o.base_type not in ASYNC_ID_BY_BASE_TYPE
-            or _unit is None
-            or _unit.cost is None
+            or o.base_type not in set(FLEET_CODE_TO_BASE_TYPE.values())
         ):
             raise ValueError(f"Unit {o.base_type} cannot be produced.")
         if is_space_unit(o.base_type):
