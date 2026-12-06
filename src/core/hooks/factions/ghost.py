@@ -435,7 +435,7 @@ def _assign_splicer_hit(
         raise ValueError("Choose 1 of your opponent's ships in the active system.")
     battle.add_start_hits(
         state, _opponent(combat, player_id), 1, only=[target], damaged=hurt, chooser=player_id,
-        label="Dimensional Splicer",
+        label="Dimensional Splicer", per_type={target: 1},
     )
 
 

@@ -19,18 +19,22 @@ from typing import Any
 import pytest
 
 from src.core import (
+    battle,
     board_graph,
+    card_amounts,
     command_tokens,
     control,
     economy,
     rules_hooks,
     spend_scope,
+    state_grid,
     triggers,
     variants,
 )
 from src.core.components import ComponentCategory
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import (
+    ActiveCombat,
     GameState,
     Phase,
     PlayerState,
@@ -1023,6 +1027,77 @@ def test_dimensional_splicer_pax_creuss_assigns_every_hit() -> None:
     target = combat.hit_targets["p2"]
     assert target["types"] == ["cruiser"] and target["count"] == 2
     assert target["chooser"] == "p1", "the Creuss player assigns the hits"
+
+
+def _splicer_combat(
+    registry: StaticDataRegistry, p2_units: dict[str, int], per_type: dict[str, int]
+) -> tuple[GameState, Any, StaticDataRegistry]:
+    state = _base(1, p1="ghost")
+    state.phase = Phase.ACTION
+    state.tactical_step = TacticalStep.SPACE_COMBAT
+    state.active_system = "000"
+    system = _add(state, "000", "82b", ["mallice"])
+    system.space_units = {"p1": {"destroyer": 1}, "p2": dict(p2_units)}
+    state.active_combat = ActiveCombat(attacker="p1", defender="p2", position="000", kind="space")
+    state.players["p1"].technologies = ["ds"]
+    grid = state_grid.grid_from_state(state, registry)
+    board_graph.bind_grid_provider(lambda: grid)
+    combat = state.active_combat
+    combat.start_hits = {"p2": sum(per_type.values())}
+    combat.hit_targets = {
+        "p2": {
+            "types": sorted(per_type),
+            "count": sum(per_type.values()),
+            "label": "Dimensional Splicer",
+            "per_type": dict(per_type),
+            "chooser": "p1",
+        }
+    }
+    state = battle._open_start_assign(state, grid, registry)
+    return state, grid, registry
+
+
+def test_splicer_two_types_exact_enforcement() -> None:
+    """PAX Splicer: two hits on two different types must land one on each type."""
+    registry = _pax()
+    state, grid, registry = _splicer_combat(
+        registry, {"cruiser": 2, "dreadnought": 1}, {"cruiser": 1, "dreadnought": 1}
+    )
+    with pytest.raises(ValueError):
+        battle.assign_combat_hits(
+            state, grid, registry, "p2", sustain={}, destroy={"cruiser": 2}, destroy_damaged={}
+        )
+    out = battle.assign_combat_hits(
+        state, grid, registry, "p2", sustain={}, destroy={"cruiser": 1, "dreadnought": 1},
+        destroy_damaged={},
+    )
+    assert out is not None
+
+
+def test_splicer_named_type_can_sustain() -> None:
+    """PAX Splicer: the named ship may use SUSTAIN DAMAGE instead of being lost."""
+    registry = _pax()
+    state, grid, registry = _splicer_combat(
+        registry, {"dreadnought": 1}, {"dreadnought": 1}
+    )
+    out = battle.assign_combat_hits(
+        state, grid, registry, "p2", sustain={"dreadnought": 1}, destroy={}, destroy_damaged={}
+    )
+    assert out is not None
+    # destroying it is also legal
+    state2, grid2, registry2 = _splicer_combat(
+        registry, {"dreadnought": 1}, {"dreadnought": 1}
+    )
+    out2 = battle.assign_combat_hits(
+        state2, grid2, registry2, "p2", sustain={}, destroy={"dreadnought": 1}, destroy_damaged={}
+    )
+    assert out2 is not None
+
+
+def test_impulse_core_pax_three_ship_limit() -> None:
+    """Impulse Core PAX: the ACTION destroys up to 3 ships, read from the card text."""
+    registry = _pax()
+    assert card_amounts.technology_amount(registry, "ic", "ships") == 3
 
 
 def test_scepter_of_emelpar_blocks_magmus() -> None:

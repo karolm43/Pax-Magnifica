@@ -267,6 +267,7 @@ def add_start_hits(
     damaged: bool | None = None,
     chooser: str = "",
     label: str = "",
+    per_type: dict[str, int] | None = None,
 ) -> None:
     """Trafienia z rzutu „na starcie walki” przeciw ``against`` (Ambush) — MUTUJE ``state``.
 
@@ -281,9 +282,10 @@ def add_start_hits(
         _note_extra_hits(state, combat, against)
         total = combat.start_hits.get(against, 0) + amount
         combat.start_hits = {**combat.start_hits, against: total}
-        if only:
+        if only or per_type:
             _add_hit_target(
-                combat, against, only, amount, label, damaged=damaged, chooser=chooser
+                combat, against, only or list((per_type or {}).keys()), amount, label,
+                damaged=damaged, chooser=chooser, per_type=per_type,
             )
 
 
@@ -315,6 +317,7 @@ def add_round_end_hits(
     chooser: str = "",
     label: str = "",
     bombardment: bool = False,
+    per_type: dict[str, int] | None = None,
 ) -> None:
     """Trafienia „po rundzie walki” przeciw ``against`` (Devotion) — MUTUJE ``state``.
 
@@ -333,7 +336,8 @@ def add_round_end_hits(
     combat.round_end_hits = {
         **combat.round_end_hits, against: combat.round_end_hits.get(against, 0) + amount
     }
-    _add_hit_target(combat, against, only, amount, label, damaged=damaged, chooser=chooser)
+    _add_hit_target(combat, against, only, amount, label, damaged=damaged, chooser=chooser,
+                    per_type=per_type)
     if bombardment and against not in combat.round_end_bombardment:
         combat.round_end_bombardment = [*combat.round_end_bombardment, against]
 
@@ -347,11 +351,38 @@ def _add_hit_target(
     *,
     damaged: bool | None = None,
     chooser: str = "",
+    per_type: dict[str, int] | None = None,
 ) -> None:
     current = combat.hit_targets.get(against)
-    count = amount + (int(current["count"]) if current else 0)
-    merged = sorted(set(types) | set(current["types"] if current else []))
-    target: dict[str, Any] = {"types": merged, "count": count, "label": label or "this effect"}
+    # Per-type exact counts (PAX Dimensional Splicer and similar): when both the old and the new
+    # entry carry a ``per_type`` map, merge the counts per type instead of collapsing into
+    # "N hits on any of these types".
+    if per_type is not None and current is not None and isinstance(current.get("per_type"), dict):
+        merged_per = dict(current["per_type"])
+        for key, value in per_type.items():
+            merged_per[key] = merged_per.get(key, 0) + int(value)
+        merged_types = sorted(set(merged_per))
+        merged_count = sum(merged_per.values())
+        target: dict[str, Any] = {
+            "types": merged_types, "count": merged_count,
+            "label": label or current.get("label") or "this effect",
+            "per_type": merged_per,
+        }
+    elif per_type is not None and current is None:
+        merged_per = {key: int(value) for key, value in per_type.items()}
+        merged_types = sorted(set(merged_per) | set(types or []))
+        merged_count = sum(merged_per.values()) if merged_per else amount
+        if merged_count < amount:
+            merged_count = amount
+        target = {
+            "types": merged_types, "count": merged_count,
+            "label": label or "this effect", "per_type": merged_per,
+        }
+    else:
+        # Old merge: one entry per victim, union of types and summed count.
+        count = amount + (int(current["count"]) if current else 0)
+        merged = sorted(set(types) | set(current["types"] if current else []))
+        target = {"types": merged, "count": count, "label": label or "this effect"}
     # Stan uszkodzenia ma sens tylko dla jednego, wskazanego statku (bez łączenia celów).
     if damaged is not None and current is None:
         target["damaged"] = damaged
@@ -388,6 +419,36 @@ def _check_hit_targets(
     # Hits cancelled by a hit shield (Quantum Manipulator, F_nomad 1: AFB hits too) are not
     # assigned to anything, so they are not directed hits any more.
     shielded = sum(_n(sustain, bt) for bt, u in units.items() if u.shield)
+
+    per_type = target.get("per_type")
+    # Per-type exact targets (PAX Dimensional Splicer): each named type must take its own hits.
+    if isinstance(per_type, dict) and per_type:
+        for bt, need_raw in per_type.items():
+            if bt not in units:
+                continue
+            u = units[bt]
+            if damaged is True:
+                able_t = u.damaged
+                landed_t = max(0, _n(destroy_damaged, bt) - _n(sustain, bt))
+            elif damaged is False:
+                able_t = u.count - u.damaged
+                landed_t = _n(sustain, bt) + _n(destroy, bt)
+            else:
+                able_t = u.count + (u.sustainable or 0)
+                landed_t = _n(sustain, bt) + _n(destroy, bt) + _n(destroy_damaged, bt)
+            need_t = min(int(need_raw), able_t)
+            if need_t <= 0:
+                continue
+            if landed_t < need_t:
+                names = units[bt].name
+                state_word = (
+                    "damaged " if damaged is True else "undamaged " if damaged is False else ""
+                )
+                raise ValueError(
+                    f"Assign {need_t} hit(s) from {target.get('label', 'this effect')} to the "
+                    f"{state_word}{names}."
+                )
+        return
 
     if damaged is True:
         # Wskazany USZKODZONY statek: tylko zniszczenie uszkodzonego, który nie użył teraz
