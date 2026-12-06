@@ -53,6 +53,7 @@ from src.core.game_state import (
     TacticalStep,
 )
 from src.core.hex_grid import HexGrid
+from src.core.hooks import reactions_invasion, technologies_combat
 from src.core.registry import StaticDataRegistry
 from src.core.unit_ops import UnitCause
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, bound_registry, run_pax_case
@@ -1156,6 +1157,35 @@ def test_plenary_counts_for_space_dock_objective(pax_registry: StaticDataRegistr
             state, pax_registry, HexGrid(), "p1", "fwm"
         )
     assert value is not None and value >= 1
+
+
+def test_plenary_counts_for_build_defenses_objective(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    planet = _planets(state, "000")[0]
+    state.systems["000"].planet_units[planet] = {"p1": {"plenaryorbital": 1}}
+    with bound_registry(pax_registry):
+        value, goal, scoreable = objective_progress.evaluate(
+            state, pax_registry, HexGrid(), "p1", "build_defenses"
+        )
+    assert value is not None and value >= 1
+
+
+def test_experimental_docks_include_plenary(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    planet = _planets(state, "000")[0]
+    state.active_system = "000"
+    state.systems["000"].planet_units[planet] = {"p2": {"plenaryorbital": 1}}
+    with bound_registry(pax_registry):
+        docks = reactions_invasion.docks_for_experimental(state, pax_registry, "p2")
+    assert any(zone == planet for (_pos, zone) in docks)
+
+
+def test_magen_structures_on_includes_plenary(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    planet = _planets(state, "000")[0]
+    state.systems["000"].planet_units[planet] = {"p1": {"plenaryorbital": 1}}
+    with bound_registry(pax_registry):
+        assert technologies_combat._structures_on(state.systems["000"], planet, "p1") >= 1
 
 
 def test_plenary_keeps_structure_for_coexistence(pax_registry: StaticDataRegistry) -> None:
