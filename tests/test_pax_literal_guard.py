@@ -1555,7 +1555,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "sardakkhero": ("registration", 1),
         },
         "pax_hero_hits": {
-            "sardakkhero": ("registration", 1),
+            "sardakkhero": ("registration", 3),
         },
         "pax_hero_skips_bombardment": {
             "sardakkhero": ("registration", 1),

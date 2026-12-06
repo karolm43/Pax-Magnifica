@@ -78,10 +78,18 @@ LossPlan = tuple[dict[str, int], dict[str, int], dict[str, int]]
 
 
 def _unit_capacity(
-    registry: StaticDataRegistry, faction: str | None, technologies: Sequence[str], base_type: str
+    registry: StaticDataRegistry,
+    faction: str | None,
+    technologies: Sequence[str],
+    base_type: str,
+    *,
+    state: GameState | None = None,
+    player_id: str = "",
 ) -> int:
     """Capacity of one ship of the player (``movement.ship_capacity``: RULES 32.3 T1)."""
-    return movement.ship_capacity(registry, faction, list(technologies), base_type)
+    return movement.ship_capacity(
+        registry, faction, list(technologies), base_type, state=state, player_id=player_id
+    )
 
 
 def _unit_cost(
@@ -102,6 +110,8 @@ def loss_plans(
     registry: StaticDataRegistry | None = None,
     faction: str | None = None,
     technologies: Sequence[str] = (),
+    state: GameState | None = None,
+    player_id: str = "",
 ) -> list[LossPlan]:
     """The one hit-assignment planner (combat, Space Cannon, bombardment, planet defense).
 
@@ -126,7 +136,12 @@ def loss_plans(
 
     def capacity_last(unit: CombatUnit) -> tuple[Any, ...]:
         room = (
-            _unit_capacity(registry, faction, technologies, unit.base_type) if registry else 0
+            _unit_capacity(
+                registry, faction, technologies, unit.base_type,
+                state=state, player_id=player_id,
+            )
+            if registry
+            else 0
         )
         return (unit.base_type not in wanted, room > 0, room, -unit.hits_on, unit.base_type)
 
@@ -649,8 +664,10 @@ def _move_variants(
     # The fleet without its last capacity ship, when units would stay behind: drop the carrier
     # with the smallest capacity (the "last" one to load).
     carriers = sorted(
-        (bt for bt in ships if _unit_capacity(ctx.registry, faction, technologies, bt) > 0),
-        key=lambda bt: (_unit_capacity(ctx.registry, faction, technologies, bt), bt),
+        (bt for bt in ships if _unit_capacity(
+            ctx.registry, faction, technologies, bt, state=s, player_id=pid) > 0),
+        key=lambda bt: (_unit_capacity(
+            ctx.registry, faction, technologies, bt, state=s, player_id=pid), bt),
     )
     if carriers:
         carrier = carriers[0]
@@ -738,7 +755,8 @@ def _cargo(
     faction = player.faction
     technologies = list(player.technologies)
     room = sum(
-        count * _unit_capacity(ctx.registry, faction, technologies, base_type)
+        count * _unit_capacity(
+            ctx.registry, faction, technologies, base_type, state=s, player_id=pid)
         for base_type, count in ships.items()
     )
     if room <= 0:
@@ -1117,6 +1135,7 @@ def space_cannon_window(obs: Observation, ctx: EngineContext) -> list[Action]:
                 registry=ctx.registry,
                 faction=faction,
                 technologies=technologies,
+                state=s, player_id=target,
             )
         ]
     window = s.pending_window
@@ -1237,6 +1256,7 @@ def _planet_losses(
             registry=ctx.registry,
             faction=player.faction if player is not None else None,
             technologies=list(player.technologies) if player is not None else [],
+            state=s, player_id=units_owner,
         )
     )
     if cls is tac.InvasionBombardAssign:

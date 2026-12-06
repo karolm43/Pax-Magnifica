@@ -472,10 +472,22 @@ def _capacity_used(
 
 
 def ship_capacity(
-    registry: StaticDataRegistry, faction_id: str | None, technologies: list[str], base_type: str
+    registry: StaticDataRegistry,
+    faction_id: str | None,
+    technologies: list[str],
+    base_type: str,
+    *,
+    state: GameState | None = None,
+    player_id: str = "",
 ) -> int:
-    """Transport capacity of one ship of the player (public: Ahk Ravin, RULES.md 62.28)."""
-    return _capacity_provided(registry, faction_id, technologies, base_type)
+    """Transport capacity of one ship of the player (public: Ahk Ravin, RULES.md 62.28).
+
+    ``state`` + ``player_id`` add the central ``capacity.bonus`` hook (PAX Magmus); without
+    them the printed variant capacity is returned (loss-planner heuristics).
+    """
+    return _capacity_provided(
+        registry, faction_id, technologies, base_type, state=state, player_id=player_id
+    )
 
 
 def cargo_capacity_used(

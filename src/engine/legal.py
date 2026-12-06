@@ -421,7 +421,7 @@ def _assign_hits(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
         units, required, cancels, set(target.get("types", [])),
         int(count) if count is not None else None,
         registry=ctx.registry, faction=player.faction,
-        technologies=list(player.technologies),
+        technologies=list(player.technologies), state=s, player_id=pid,
     )
     return [
         act.BattleAssign(

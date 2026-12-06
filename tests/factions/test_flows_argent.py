@@ -148,3 +148,47 @@ def test_wing_transfer_zetony_i_ruch_na_koniec_akcji(registry: StaticDataRegistr
     assert flow.state()["systems"][position]["space_units"][flow.me] == {
         "carrier": 1, "cruiser": 1,
     }
+
+
+# ------------------------------------------------------------------ PAX leaders B (T-0118)
+
+
+@pytest.fixture(scope="module")
+def pax_registry() -> StaticDataRegistry:
+    from src.core import variants
+
+    return StaticDataRegistry(content_set=variants.PAX)
+
+
+def test_pax_trrakan_remote_space_cannon(pax_registry: StaticDataRegistry) -> None:
+    """A PDS in an adjacent system with the Argent's command token fires at the active system."""
+    flow = Flow(pax_registry, "argent", pax=True)
+    flow.player(lambda p: p["leader_states"].update(argentcommander="unlocked"))
+    pds_system, target = flow.plain_pair()
+    flow.set_tile(pds_system, "19")  # Wellon
+    flow.ground(pds_system, "wellon", flow.me, {"pds": 1})
+    flow.edit(lambda s: s["systems"][pds_system].update(command_tokens=[flow.me]))
+    flow.space(target, flow.other, {"cruiser": 1})
+    flow.pass_and_end(flow.me)  # the rival activates the system
+    flow.activate(target)
+    flow.to_step("SPACE_CANNON")
+    panel = flow.client.get(
+        "/tactical/space-cannon", params={"player_id": flow.me}
+    ).json()
+    argent = next(row for row in panel["sides"] if row["playerId"] == flow.me)
+    assert any(shot["remote"] for shot in argent["shooters"])
+    me_faction = str(flow.state()["players"][flow.me]["faction"])
+    # The rival passes first (if it is first in the queue), then the Argent fires.
+    for _ in range(4):
+        panel = flow.client.get(
+            "/tactical/space-cannon", params={"player_id": flow.me}
+        ).json()
+        if not panel["isOpen"] or panel["current"] == me_faction:
+            break
+        flow.post("/tactical/space-cannon/pass", {"faction": panel["current"]})
+    flow.post("/tactical/space-cannon/fire", {"faction": me_faction})
+    panel = flow.client.get(
+        "/tactical/space-cannon", params={"player_id": flow.me}
+    ).json()
+    assert any(entry["roller"] == me_faction and not entry["passed"]
+               for entry in panel["log"])

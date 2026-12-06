@@ -128,3 +128,39 @@ def test_pax_mathis_is_not_an_action(pax_registry: StaticDataRegistry) -> None:
     row = flow.playable()["winnuhero"]
     assert row["playable"] is False
     assert "secondary" in str(row["reason"])
+
+
+@covers("leaders:winnuhero")
+def test_pax_mathis_after_a_real_secondary(pax_registry: StaticDataRegistry) -> None:
+    """After the real secondary window closes, the offer performs that card's primary."""
+    flow = Flow(pax_registry, "winnu", pax=True)
+
+    def ready(p: Json) -> None:
+        p["leader_states"].update(winnuhero="unlocked")
+        p.update(strategic_cc=1)
+
+    flow.player(ready)
+    flow.pass_and_end(flow.me)
+    flow.player(lambda p: p.update(strategy_cards=[3]), flow.other)
+    flow.post("/strategy/play", {"player_id": flow.other, "initiative": 3})
+    state = flow.state()
+    speaker = state["speaker_id"]
+    chosen = next(pid for pid in state["players"] if pid != speaker)
+    flow.post("/strategy/primary-step",
+              {"player_id": flow.other, "payload": {"player": chosen}})
+    state = flow.state()
+    peeked = list(state["decks"]["agenda_deck"][:2])
+    flow.post("/strategy/primary-step",
+              {"player_id": flow.other, "payload": {"top": peeked, "bottom": []}})
+    state = flow.state()
+    assert state["pending_window"] is not None
+    assert state["pending_window"]["window_type"] == "STRATEGY_SECONDARY"
+    flow.post("/strategy/secondary",
+              {"player_id": flow.me, "execute": True, "payload": {}})
+    assert flow.has_offer("Mathis Mathinus")
+    flow.accept("Mathis Mathinus")
+    state = flow.state()
+    assert state["players"][flow.me]["leader_states"]["winnuhero"] == "purged"
+    # The primary starts after the secondary window is closed.
+    assert state["pending_window"] is None
+    assert state["pending_strategy"] is not None

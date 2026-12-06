@@ -18,6 +18,7 @@ from src.core import (
     ability_notes,
     active_effects,
     battle,
+    board_graph,
     command_tokens,
     cooperative,
     direct_move,
@@ -486,16 +487,20 @@ for _point in (POINT_SPACE_CANNON_EXTRA_DICE, POINT_BOMBARDMENT_EXTRA_DICE,
           covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM)
 def trrakan_remote_ability(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
     """PAX Trrakan: your units in systems that contain your command tokens and are adjacent to
-    the active system may roll their unit abilities (read by ``space_cannon.fires_remotely``)."""
-    position = str(ctx.get("position") or "")
-    active = str(ctx.get("active") or "")
-    system = state.systems.get(position)
-    if system is None or player_id not in system.command_tokens:
-        return False
+    the active system may roll their unit abilities (read by ``space_cannon.fires_remotely``).
+    Without a map there is no remote fire (never "everything adjacent")."""
     grid = ctx.get("grid")
-    if grid is not None and active and not grid.are_adjacent(position, active):
+    active = str(ctx.get("active") or "")
+    position = str(ctx.get("position") or "")
+    system = state.systems.get(position)
+    if (
+        grid is None
+        or not active
+        or system is None
+        or player_id not in system.command_tokens
+    ):
         return False
-    return True
+    return position in board_graph.neighbors_for_player(state, grid, player_id, active)
 
 
 # ---------------------------------------------------------- Strike Wing Ambuscade (notka)

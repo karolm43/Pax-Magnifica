@@ -55,6 +55,7 @@ from src.core.rules_hooks import (
     POINT_MOVEMENT_EXTRA_ADJACENT,
     POINT_MOVEMENT_MOVE_VALUE,
     POINT_MOVEMENT_MOVES_SEPARATELY,
+    POINT_MOVEMENT_PASS_FOREIGN_SHIPS,
     POINT_MOVEMENT_PASSAGE_BLOCKED,
     POINT_MOVEMENT_WORMHOLE_LAWS_IMMUNE,
     POINT_PRODUCTION_COST,
@@ -662,9 +663,12 @@ def taivra_link(state: GameState, _player_id: str, ctx: Mapping[str, Any]) -> se
 
 
 def _pax_taivra_types(state: GameState, registry: StaticDataRegistry) -> list[str]:
-    """Wormhole types present anywhere on the game board, in a stable order."""
-    grid = _grid(state, registry)
-    return [kind for kind in _WORMHOLE_TYPES if grid.wormhole_positions(kind)]
+    """Wormhole types present anywhere on the game board (same source as the trigger: printed,
+    token, unit and action wormholes - ``board_graph.wormholes_at``)."""
+    found: set[str] = set()
+    for position in state.systems:
+        found |= board_graph.wormholes_at(state, registry, position)
+    return [kind for kind in _WORMHOLE_TYPES if kind in found]
 
 
 def pax_taivra_inputs(
@@ -682,7 +686,7 @@ def pax_taivra_inputs(
 
 
 def pax_taivra_choices(state: GameState, ctx: Mapping[str, Any]) -> tuple[list[str], list[str]]:
-    """``(include, exclude)`` from the offer params; every offered type must be answered."""
+    """``(include, exclude)`` from the offer params; a missing answer leaves the type unchanged."""
     params = ctx.get("params") or {}
     include: list[str] = []
     exclude: list[str] = []
@@ -692,10 +696,6 @@ def pax_taivra_choices(state: GameState, ctx: Mapping[str, Any]) -> tuple[list[s
             include.append(kind)
         elif answer == "exclude":
             exclude.append(kind)
-        else:
-            raise ValueError("Choose for every wormhole type present on the board.")
-    if not include and not exclude:
-        raise ValueError("No wormhole type is present on the game board.")
     return include, exclude
 
 
@@ -939,17 +939,30 @@ def _pax_seravus_flagship(state: GameState, player_id: str, position: str) -> bo
 
 
 def _pax_allow_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
-    """Another player activates a system while the owner has a flagship on the board."""
+    """Another player activates while they can pass through a flagship system on the way."""
     activator = ctx.get("player")
-    return (
-        isinstance(activator, str)
-        and activator != player_id
-        and leaders.is_ready(state, _registry(), player_id, COMMANDER)
-        and any(
-            system.space_units.get(player_id, {}).get(_PAX_GATE, 0) > 0
-            for system in state.systems.values()
+    active = str(ctx.get("position") or "")
+    grid = board_graph.bound_grid()
+    if not isinstance(activator, str) or activator == player_id or not active or grid is None:
+        return False
+    if not leaders.is_ready(state, _registry(), player_id, COMMANDER):
+        return False
+    for position, system in state.systems.items():
+        if position == active:
+            continue  # a pass-through system, not the destination
+        if system.space_units.get(player_id, {}).get(_PAX_GATE, 0) <= 0:
+            continue
+        if not rules_hooks.permits(
+            POINT_MOVEMENT_PASS_FOREIGN_SHIPS, state, activator, {"position": position}
+        ):
+            continue  # without an effect allowing the pass, the flagship already blocks
+        reachable = grid.are_adjacent(position, active) or any(
+            grid.are_adjacent(position, other) and _has_units(state, activator, other)
+            for other in state.systems
         )
-    )
+        if reachable:
+            return True
+    return False
 
 
 @on_event(

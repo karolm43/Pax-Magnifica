@@ -727,7 +727,10 @@ def second_inputs(
 
 def _capacity(state: GameState, player_id: str, base_type: str) -> int:
     player = state.players[player_id]
-    return movement.ship_capacity(_registry(), player.faction, player.technologies, base_type)
+    return movement.ship_capacity(
+        _registry(), player.faction, player.technologies, base_type,
+        state=state, player_id=player_id,
+    )
 
 
 def cargo_units(

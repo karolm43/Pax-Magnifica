@@ -18,11 +18,9 @@ from typing import Any
 import pytest
 
 from src.core import (
-    battle,
     board_graph,
     capacity,
     faction_components,
-    invasion,
     leaders,
     rules_hooks,
     space_cannon,
@@ -240,6 +238,88 @@ def test_sai_seravus_pax_blocks_passage_past_the_flagship() -> None:
         data={"mover": "p2"},
     )
     assert passage_blocked(state, SYSTEM, "p2") is False
+
+
+def _bind_state_grid(state: GameState, registry: StaticDataRegistry) -> Any:
+    previous = board_graph._PROVIDER  # noqa: SLF001 - the tests own the map binding
+    board_graph.bind_grid_provider(lambda: state_grid.grid_from_state(state, registry))
+    return previous
+
+
+def test_sai_consent_needs_a_mover_that_can_pass() -> None:
+    """No Offer unless the mover can pass foreign ships through a reachable flagship system."""
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    rules_hooks.bind_registry(registry)
+    state = GameState(
+        phase=Phase.ACTION, active_player_id="p2",
+        players=_two_players("ghost", "sol"), systems={}, rng_seed=1,
+    )
+    state.players["p1"].leader_states = {"ghostcommander": leaders.UNLOCKED}
+    system = _system(state, SYSTEM, "115")
+    system.space_units = {"p1": {"flagship": 1}}
+    _system(state, "101", "01")
+    _system(state, "103", "19")
+    state.systems["101"].space_units = {"p2": {"cruiser": 1}}
+    previous = _bind_state_grid(state, registry)
+    try:
+        _fire(
+            state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p2",
+            ctx={"player": "p2", "position": "103"},
+        )
+        assert not any(o.label.startswith("Sai Seravus") for o in state.pending_offers)
+        state.players["p2"].technologies = ["lwd"]  # Light/Wave Deflector
+        _fire(
+            state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p2",
+            ctx={"player": "p2", "position": "103"},
+        )
+        assert any(o.label.startswith("Sai Seravus") for o in state.pending_offers)
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+
+def test_taivra_missing_answer_leaves_the_type_untouched() -> None:
+    """A missing answer is not an error: that type keeps its old treatment."""
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    rules_hooks.bind_registry(registry)
+    state = GameState(
+        phase=Phase.ACTION, active_player_id="p1",
+        players=_two_players("ghost", "sol"), systems={}, rng_seed=1,
+    )
+    state.players["p1"].leader_states = {"ghostagent": leaders.UNLOCKED}
+    state.active_player_id = "p1"
+    state.active_system = SYSTEM
+    state.tactical_step = TacticalStep.MOVEMENT
+    _system(state, SYSTEM, "102")  # Andeara: ALPHA
+    _system(state, "103", "82b")  # Mallice: ALPHA/BETA/GAMMA
+    ghost_hooks.emissary_taivra_pax(
+        state, "p1", {"position": SYSTEM, "params": {"type:ALPHA": "exclude"}}
+    )
+    assert "ALPHA" not in board_graph.wormhole_list(state, registry, SYSTEM)
+    assert "GAMMA" in board_graph.wormhole_list(state, registry, "103")
+
+
+def test_trrakan_remote_needs_a_grid() -> None:
+    """Without a map nothing is "adjacent": the remote shooter list stays empty."""
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    rules_hooks.bind_registry(registry)
+    state = GameState(
+        phase=Phase.ACTION, active_player_id="p1",
+        players=_two_players("argent", "sol"), systems={}, rng_seed=1,
+    )
+    state.players["p1"].leader_states = {"argentcommander": leaders.UNLOCKED}
+    active = _system(state, SYSTEM, "115")
+    active.space_units = {"p1": {"cruiser": 1}}
+    other = _system(state, OTHER, "01")
+    other.command_tokens = ["p1"]
+    other.planet_owners = {JORD: "p1"}
+    other.planet_units = {JORD: {"p1": {"pds": 1}}}
+    state.active_system = SYSTEM
+    state.tactical_step = TacticalStep.SPACE_CANNON
+    grid = state_grid.grid_from_state(state, registry)
+    shooters = space_cannon.offense_shooters(state, grid, registry, "p1")
+    shooter = next(s for s in shooters if s.position == OTHER)
+    assert space_cannon.fires_remotely(state, "p1", SYSTEM, OTHER, shooter, None) is False
+    assert space_cannon.fires_remotely(state, "p1", SYSTEM, OTHER, shooter, grid) is True
 
 
 # --- mentakagent: both draw, then one explores --------------------------------------------------
@@ -629,8 +709,8 @@ def _sardakk_hero_case() -> PaxCardCase:
     )
 
 
-def test_shval_pax_hits_reach_the_defender() -> None:
-    """The stored hits become start-of-combat hits on the chosen planet's ground combat."""
+def test_shval_pax_hits_are_assigned_immediately() -> None:
+    """The hits are produced at once: the defender's mandatory assignment, no "No hits"."""
     registry = StaticDataRegistry(content_set=variants.PAX)
     rules_hooks.bind_registry(registry)
     state = GameState(
@@ -641,15 +721,18 @@ def test_shval_pax_hits_reach_the_defender() -> None:
     state, _ = faction_components.play(
         state, registry, "p1", "leader", "sardakkhero", {"planet": "industrex"}
     )
-    grid = state_grid.grid_from_state(state, registry)
-    state = invasion.begin_invasion(state, grid, registry)
-    assert state.invasion is not None
-    assert state.invasion.phase.value == "COMMIT"
-    state = invasion.commit_ground_forces(state, registry, {"industrex": {"infantry": 1}})
-    state = battle.start_combat(state, grid, registry, "industrex")
-    combat = state.active_combat
-    assert combat is not None
-    assert combat.pending_hits.get("p2") == 1  # the hit is waiting for the defender to assign
+    offer = next(o for o in state.pending_offers if o.label.startswith("Sh'val"))
+    assert offer.mandatory
+    hook = rules_hooks.hook_by_seq(offer.hook_seq)
+    assert hook is not None
+    assert hook.inputs is not None
+    inputs = hook.inputs(state, registry, "p2", offer.ctx)
+    assert inputs and not any("No hits" in str(row.get("label")) for row in inputs)
+    destroy = next(row for row in inputs if row["key"] == "destroy:infantry")
+    assert destroy["max"] >= 1
+    hook.fn(state, "p2", {**offer.ctx, "params": {"destroy:infantry": 1}})
+    assert state.systems[SYSTEM].planet_units["industrex"]["p2"]["infantry"] == 1
+    assert state.active_combat is None  # resolved without waiting for a ground combat
 
 
 # --- argentcommander: remote SPACE CANNON -------------------------------------------------------
@@ -668,24 +751,37 @@ def _argent_commander_setup(state: GameState, _registry: StaticDataRegistry) -> 
     state.tactical_step = TacticalStep.SPACE_CANNON
 
 
-def _argent_commander_act(_game: PaxGame) -> None:
-    """Passive card: the shooter list is read directly by the two expect functions."""
-    return None
+def _argent_commander_act(game: PaxGame) -> None:
+    """Fire the remote shooters that the PAX commander adds (no shooters in an official game)."""
+    registry = game.registry
+    rules_hooks.bind_registry(registry)
+    grid = state_grid.grid_from_state(game.state, registry)
+    shooters = [
+        s for s in space_cannon.offense_shooters(game.state, grid, registry, "p1")
+        if s.remote
+    ]
+    if shooters:
+        game.state, _rolls, _hits = space_cannon.roll_cannon(game.state, shooters, "p2")
 
 
 def _argent_commander_case() -> PaxCardCase:
-    def remote(run: PaxRun) -> int:
+    def remote(run: PaxRun) -> tuple[int, int]:
         registry = run.game.registry
         rules_hooks.bind_registry(registry)
         grid = state_grid.grid_from_state(run.after, registry)
         shooters = space_cannon.offense_shooters(run.after, grid, registry, "p1")
-        return sum(1 for shooter in shooters if shooter.remote)
+        return (
+            run.after.rng_counter,
+            sum(1 for shooter in shooters if shooter.remote),
+        )
 
     def expect_official(run: PaxRun) -> None:
-        assert remote(run) == 0  # a PDS without DEEP SPACE CANNON cannot fire from next door
+        assert remote(run) == (0, 0)  # a PDS without DEEP SPACE CANNON cannot fire from next door
 
     def expect_pax(run: PaxRun) -> None:
-        assert remote(run) == 1
+        counter, remote_shots = remote(run)
+        assert remote_shots == 1
+        assert counter > 0  # the remote shot actually rolled dice
 
     return PaxCardCase(
         component_key="leaders:argentcommander",

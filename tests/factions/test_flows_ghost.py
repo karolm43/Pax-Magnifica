@@ -317,8 +317,9 @@ def test_pax_sai_seravus_may_allow_passage(pax_registry: StaticDataRegistry) -> 
     flow = Flow(pax_registry, "ghost", pax=True)
     flow.player(lambda p: p["leader_states"].update(ghostcommander="unlocked"))
     flow.space(flow.home, flow.me, {"flagship": 1})
+    flow.player(lambda p: p.update(technologies=["lwd"]), flow.other)  # can pass foreign ships
     flow.pass_and_end(flow.me)
-    position, _ = flow.plain_pair()
+    position = next(iter(flow.grid().neighbors(flow.home)))  # the flagship system is on the way
     flow.activate(position)
     flow.accept("Sai Seravus")
     effects = [e for e in flow.state()["active_effects"] if e["key"].endswith(":pax_allow")]

@@ -935,11 +935,6 @@ def sleeper_on_direct_hit(state: GameState, player_id: str, ctx: Mapping[str, An
 # ------------------------------------------------------ Ipswitch PAX (lock + same salvage)
 
 
-def _pax_opponent(state: GameState, player_id: str) -> str:
-    combat = _my_space_combat(state, player_id)
-    return _opponent(combat, player_id) if combat is not None else ""
-
-
 @on_event(
     GameEvent.COMBAT, Moment.START, HookSource(SOURCE_LEADER, HERO),
     optional=True, condition=_hero_ready, covers=f"leaders:{HERO}",

@@ -134,3 +134,33 @@ Night lanes as in T-0117 (shared faction files: leave files with foreign hunks u
 - Not run: `tests/engine/` (untouched; slow simulation suite).
 - Open: none for the 11 cards; the `--write` report needs the orchestrator's regeneration after
   the other lanes' commits.
+
+### Review fixes
+
+- **Sh'val PAX hits are immediate.** No "No hits" option when a defender is present. The defender
+  gets a mandatory assignment offer (Sustain Damage / destroy counts, `battle.plan_losses` +
+  `apply_losses`); the hits are applied at the moment the card resolves, not deferred to a later
+  ground combat. Tested (destroy 1 infantry, no combat started).
+- **`capacity.bonus` is read by `movement.ship_capacity`** (optional `state`/`player_id`) and by
+  the bot planner (`legal_tactical._unit_capacity` via `loss_plans` state/player), so the movement
+  limit, Ahk Ravin (`crimson._capacity`) and the bot agree.
+- **Taivra offer source = trigger source.** Types come from `board_graph.wormholes_at` (printed,
+  token, unit and action wormholes, Hil Colish); a missing answer leaves that type unchanged
+  instead of raising (tested).
+- **Trrakan remote needs a grid** and uses `board_graph.neighbors_for_player`; without a grid the
+  shooter list is empty (tested in the PaxCardCase and the Space Cannon flow).
+- **Sai Seravus consent only when the mover can pass** foreign ships through a reachable flagship
+  system (`movement.pass_foreign_ships`, Light/Wave Deflector in the flow); no offer otherwise
+  (tested).
+- **Dead helper removed** (`mentak._pax_opponent`).
+- **Flows drive the effects:** the Argent flow fires the remote PDS shot through the real Space
+  Cannon endpoints; the Winnu flow plays a real Politics secondary (primary steps, secondary
+  window) and shows the Mathis offer after the window closes; `_argent_commander_act` rolls the
+  remote shot (RNG counter behind the outcome).
+- **Mathis inside the secondary window:** the real state machine is tested; the offer is accepted
+  after the secondary window closes (`pending_window` is None, `pending_strategy` opens).
+- QA after fixes: batch command **367 passed**; `test_flow_coverage.py` + `test_capacity.py` +
+  `test_space_cannon.py` + `test_retreat.py` green; full non-engine **8370 passed, 8 failed, 112
+  skipped** (all 8 are other lanes: `test_pax_relics_a` T-0120, five `test_pax_agendas_2` and
+  the literal guard's `agendas_pax_2` entries T-0124, one `test_settle_label_classification`);
+  `ruff` clean; `mypy` shows only `tests/test_pax_agendas_2.py` (T-0124).
