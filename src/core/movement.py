@@ -74,7 +74,6 @@ from src.core.unit_ops import UnitCause
 _CARGO_BASE_TYPES = frozenset({"fighter", "infantry", "mech"})
 CARGO_BASE_TYPES = _CARGO_BASE_TYPES  # publiczny alias (podgląd trasy)
 _FIGHTER = "fighter"  # Gravleash: „non-fighter ships”
-_STRUCTURES = frozenset({"pds", "spacedock"})
 _FLAGSHIP = "flagship"  # Ahk-Syl Siven: the flagship and what it transports (RULES.md 62.21)
 
 
@@ -101,6 +100,19 @@ def structures_transported(state: GameState, player_id: str) -> bool:
     capacity (PERMIT ``movement.structures_transported`` - Miniaturization, RULES.md 62.29)."""
     return player_id in state.players and rules_hooks.permits(
         rules_hooks.POINT_MOVEMENT_STRUCTURES_TRANSPORTED, state, player_id
+    )
+
+
+def planet_cargo_forbidden(state: GameState, player_id: str) -> frozenset[str]:
+    """Ground forces of the player that cannot be transported off a planet (PAX Letani Behemoth).
+
+    The ONE reader of FORBID ``movement.planet_cargo_forbidden``: tactical pickup, retreat and
+    the route preview all ask it.
+    """
+    if player_id not in state.players:
+        return frozenset()
+    return frozenset(
+        rules_hooks.forbidden(rules_hooks.POINT_MOVEMENT_PLANET_CARGO_FORBIDDEN, state, player_id)
     )
 
 
@@ -148,6 +160,7 @@ def route_cargo(
     # ``carrier`` = a moving ship that may pick up units where the others may not (the flagship
     # under Ahk-Syl Siven, RULES.md 62.21).
     result: list[RouteCargo] = []
+    stays_on_planet = planet_cargo_forbidden(state, player_id)
     for position in route:
         system = state.systems.get(position)
         if system is None:
@@ -179,6 +192,8 @@ def route_cargo(
                     continue
                 if base_type == "fighter" and zone != "space":
                     continue
+                if zone != "space" and base_type in stays_on_planet:
+                    continue  # PAX Letani Behemoth: cannot be transported off a planet
                 result.append(
                     RouteCargo(
                         position=position,
@@ -1063,6 +1078,12 @@ def move_fleet(
             # Myśliwiec stoi w przestrzeni — nie zbiera się go z planety.
             if item.base_type == "fighter" and item.from_zone != "space":
                 raise ValueError("Fighters can only be picked up from space.")
+            if item.from_zone != "space" and item.base_type in planet_cargo_forbidden(
+                state, player_id
+            ):
+                raise ValueError(
+                    f"Unit {item.base_type} cannot be transported while it is on a planet."
+                )
             pickup_pos = item.from_position or from_pos
             # Pickup po drodze: system musi leżeć na wybranej trasie (R_transport), poza celem.
             # Aktywny system (koniec trasy) też jest punktem poboru, ale tylko z planet.
@@ -1249,6 +1270,10 @@ def _load_in_active_system(
             raise ValueError("Only ground forces can be loaded from planets of the active system.")
         if item.from_zone == "space" or item.from_position not in (None, active):
             raise ValueError("Choose ground forces on planets of the active system.")
+        if item.base_type in planet_cargo_forbidden(state, player_id):
+            raise ValueError(
+                f"Unit {item.base_type} cannot be transported while it is on a planet."
+            )
         key = (item.from_zone, item.base_type)
         wanted[key] = wanted.get(key, 0) + item.count
     for (zone, base_type), count in wanted.items():

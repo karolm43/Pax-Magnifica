@@ -19,13 +19,21 @@ from src.core.game_state import GameState, SystemState
 from src.core.unit_catalog import is_space_unit
 
 SPACE = "space"
-_STRUCTURES = ("pds", "spacedock")
 _GROUND = ("infantry", "mech")
 
 
 def floats(state: GameState, player_id: str, base_type: str) -> bool:
     """Czy struktura ``base_type`` gracza stoi w przestrzeni i rusza się jak statek."""
-    if base_type not in _STRUCTURES or player_id not in state.players:
+    from src.core import rules_hooks
+    from src.core.unit_catalog import is_structure
+
+    reg = rules_hooks.bound_registry()
+    if player_id not in state.players:
+        return False
+    if reg is None:
+        if base_type not in ("pds", "spacedock"):
+            return False
+    elif not is_structure(base_type, reg):
         return False
     return rules_hooks.permits(
         rules_hooks.POINT_UNIT_FLOATING_STRUCTURE, state, player_id, {"base_type": base_type}
@@ -121,9 +129,19 @@ def floating_in(state: GameState, player_id: str, position: str) -> dict[str, in
     system = state.systems.get(position)
     if system is None:
         return {}
+    from src.core import rules_hooks
+    from src.core.unit_catalog import is_structure
+
+    reg = rules_hooks.bound_registry()
+    if reg is None:
+        allowed = ("pds", "spacedock")
+        return {
+            bt: n for bt, n in system.space_units.get(player_id, {}).items()
+            if n > 0 and bt in allowed and floats(state, player_id, bt)
+        }
     return {
         bt: n for bt, n in system.space_units.get(player_id, {}).items()
-        if n > 0 and bt in _STRUCTURES and floats(state, player_id, bt)
+        if n > 0 and is_structure(bt, reg) and floats(state, player_id, bt)
     }
 
 
@@ -133,9 +151,19 @@ def space_structures(state: GameState, player_id: str, position: str) -> dict[st
     system = state.systems.get(position)
     if system is None:
         return {}
+    from src.core import rules_hooks
+    from src.core.unit_catalog import is_structure
+
+    reg = rules_hooks.bound_registry()
+    if reg is None:
+        allowed = ("pds", "spacedock")
+        return {
+            bt: n for bt, n in system.space_units.get(player_id, {}).items()
+            if n > 0 and bt in allowed
+        }
     return {
         bt: n for bt, n in system.space_units.get(player_id, {}).items()
-        if n > 0 and bt in _STRUCTURES
+        if n > 0 and is_structure(bt, reg)
     }
 
 

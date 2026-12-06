@@ -259,12 +259,12 @@ def _dock_home(
         planet_docks = [
             planet for planet, by_player in system.planet_units.items()
             if any(
-                count > 0 and is_space_dock(bt)
+                count > 0 and is_space_dock(bt, registry)
                 for bt, count in by_player.get(player_id, {}).items()
             )
         ]
         space_docks = any(
-            count > 0 and is_space_dock(bt)
+            count > 0 and is_space_dock(bt, registry)
             for bt, count in system.space_units.get(player_id, {}).items()
         )
         if not planet_docks and not space_docks:
@@ -338,11 +338,11 @@ def is_treated_home_dock(
         return False
     space_counts = system.space_units.get(player_id, {})
     planet_has_dock = any(
-        count > 0 and is_space_dock(bt)
+        count > 0 and is_space_dock(bt, registry)
         for by_player in system.planet_units.values()
         for bt, count in by_player.get(player_id, {}).items()
     )
-    has_space = any(count > 0 and is_space_dock(bt) for bt, count in space_counts.items())
+    has_space = any(count > 0 and is_space_dock(bt, registry) for bt, count in space_counts.items())
     if not (has_space or planet_has_dock):
         return False
     return position in _dock_home(state, registry, player_id)[1]
@@ -371,7 +371,7 @@ def is_home_for_player(
     - ``planet`` lies in one of the player's HOME systems (always) or is a planet the player
       treats as home through a PAX dock while they are the active player (R67.7);
     - ``position`` is one of the player's HOME systems (always);
-    - ``base_type == "spacedock"`` and the player's dock at ``position`` is the treated one.
+    - ``base_type`` is a space dock and the player's dock at ``position`` is the treated one.
 
     A position alone NEVER makes the whole treated system home: a caller that asks about a planet
     passes ``planet=``. The treated part comes only from a registered PAX hook, so an official

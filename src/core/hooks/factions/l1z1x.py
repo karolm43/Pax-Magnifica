@@ -93,7 +93,6 @@ AGENT_SWAP = "i48s_swap"  # decyzja aktywnego gracza po wyczerpaniu agenta
 UPLINK_LATER = f"breakthroughs:{BREAKTHROUGH}:after_explore"  # efekt: piechota po eksploracji
 _INHERITANCE_COST = 2  # „spend 2 resources”
 _COMMANDER_DREADNOUGHTS = 4  # „Have 4 dreadnoughts on the game board.”
-_STRUCTURES = ("pds", "spacedock")
 _SPACE = "space"
 _NONE = "none"
 _NOW = "now"
@@ -129,9 +128,19 @@ def _foreign_structures(
     for owner, units in system.planet_units.get(planet, {}).items():
         if owner == player_id:
             continue
-        for bt in _STRUCTURES:
-            if units.get(bt, 0) > 0:
-                found.setdefault(bt, {})[owner] = units[bt]
+        from src.core import rules_hooks
+        from src.core.unit_catalog import is_structure
+
+        reg = rules_hooks.bound_registry()
+        candidates = list(units)
+        for bt in candidates:
+            if units.get(bt, 0) <= 0:
+                continue
+            if reg is not None and not is_structure(bt, reg):
+                continue
+            if reg is None and bt not in ("pds", "spacedock"):
+                continue
+            found.setdefault(bt, {})[owner] = units[bt]
     return found
 
 

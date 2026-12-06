@@ -37,7 +37,6 @@ def players_on(system: SystemState | None, planet: str) -> set[str]:
 
 # Structures that R_pds/4 and R_space_dock/4 destroy when left without ground forces
 # (``capture.STRUCTURES`` holds the same set for its own purposes).
-STRUCTURES: frozenset[str] = frozenset({"pds", "spacedock"})
 
 
 def _has_ground_forces(units: dict[str, int]) -> bool:

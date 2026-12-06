@@ -727,8 +727,6 @@ def _p_influence(v: View) -> int:
 
 
 def _p_structures(v: View) -> int:
-    from src.core.unit_catalog import space_dock_base_types
-
     return v.count_units("pds", *space_dock_base_types(v.registry))
 
 

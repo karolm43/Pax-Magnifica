@@ -94,7 +94,7 @@ relic's own hooks.
 ## QA
 
 ```bash
-uv run pytest -q tests/test_pax_relics_b.py tests/test_fleet_pool.py tests/test_unit_catalog*.py
+uv run pytest -q tests/test_pax_relics_b.py tests/test_fleet_pool.py tests/test_unit_states.py
 uv run pytest -q tests/test_pax_literal_guard.py tests/test_no_hardcoded_data_guard.py tests/factions/test_flow_coverage.py tests/test_activity.py
 uv run pytest -q -n auto --dist worksteal --ignore=tests/engine
 uv run ruff check src tests
@@ -165,7 +165,7 @@ Per-reader handling:
 - reactions_invasion.py: Plenary enumerated as a dock.
 - relics_pax_b.py: ad-hoc dock check replaced by predicate; capacity hook removed (catalog handles it).
 
-Latest commit: `ce5eadb`.
+Latest commit: `9832ac5`.
 Skipped: frontend QA (out of scope, no frontend changes). Engine tests ignored per QA contract.
 
 Open questions: none.
