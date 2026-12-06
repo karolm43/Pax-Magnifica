@@ -251,9 +251,16 @@ Night lanes as in T-0117. Never push.
     `test_pax_artifact_attaches_to_mecatol_rex_in_the_feed` /
     `test_pax_revealed_law_enters_play_in_the_feed` in `tests/test_activity.py`.
 
-Review QA: `tests/test_pax_agendas_1.py` **34 passed**; batch command (with the literal guard
-reporting only foreign entries, see below) + `tests/test_agenda_tally.py`, the official agenda
-files, `tests/test_activity.py` and `tests/rulings_general/test_rulings_agendas.py` green;
-`npx tsc`, `npx eslint` and `npx vitest --run src/domains/agenda` green.
+Review QA: `tests/test_pax_agendas_1.py` **34 passed**; batch command **79 passed** (the literal
+guard's foreign entries landed in the sibling lane meanwhile);
+`tests/test_agenda_tally.py`, the official agenda files, `tests/test_activity.py`,
+`tests/rulings_general/test_rulings_agendas.py`, `tests/test_central_points.py` green;
+`npx tsc --noEmit -p tsconfig.app.json`, `npx eslint <changed>`, `npx vitest --run
+src/domains/agenda src/domains/game-shell/components/ActivityPanel` (127 passed) and `npm run build`
+green. Full non-engine suite: **8329 passed, 112 skipped, 8 failed** — every failure is another
+lane's (T-0118 leaders ×6, T-0120 relics/exploration catalogue checks ×1, the known
+`test_settle_label_classification`); `ruff`/`mypy` fail only on `src/core/exploration.py:930`
+(`_position_of_planet`, T-0120's mid-edit).
+
 
 
