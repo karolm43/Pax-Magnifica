@@ -144,6 +144,10 @@ QA:
 - `uv run ruff check` on changed src files — no issues.
 - `uv run mypy` on changed src files — no issues.
 
+Follow-up commit `1a2260b`: added real-path tests (Tyrant combat/fleet-pool/objective/produce/purge;
+Plenary dock-block/objective/coexistence/purge), moved unit_catalog imports to module level,
+simplified produce() rejection. Guards green on clean checkout.
+
 Skipped: frontend QA (out of scope, no frontend changes). Engine tests ignored per QA contract.
 
 Open questions: none.
