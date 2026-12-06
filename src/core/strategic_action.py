@@ -53,6 +53,10 @@ MUST_RESOLVE_KEY = "must_resolve"
 # Klucz kontekstu okna: respondent, który „follow" i czeka na koniec produkcji z karty
 # (Warfare TE); kolejka stoi, dopóki produkcja się nie zakończy.
 _AWAIT_PRODUCTION_KEY = "await_production"
+# Internal FACTION_ABILITY_USED ability fired once a STRATEGY_SECONDARY window closes (the ctx
+# carries the closed window's context). The PAX Galactic Crisis Pact uses it to offer the top
+# voter the primary only AFTER the free secondary is over (T-0124).
+SECONDARY_CLOSED = "strategy:secondary:closed"
 
 
 def _spec(initiative: int) -> CardSpec:
@@ -791,6 +795,15 @@ def _advance_window(state: GameState, player_id: str) -> GameState:
     if timing.is_window_complete(new_state):
         new_state = timing.close_window(new_state)
         new_state.secondary_queue = {}  # nothing left to queue for this card (RULES.md 30.13)
+        # Notify the cards that waited for the whole secondary window (PAX Galactic Crisis
+        # Pact): the window is closed, no responder is pending any more.
+        triggers.fire(
+            new_state,
+            GameEvent.FACTION_ABILITY_USED,
+            Moment.AFTER,
+            subject=player_id,
+            ctx={"ability": SECONDARY_CLOSED, "player": player_id, **context},
+        )
         chain = [int(i) for i in str(context.get(CHAIN_KEY, "")).split(",") if i]
         if chain and new_state.pending_window is None:
             begin_strategize_secondary(

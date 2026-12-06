@@ -30,6 +30,7 @@ from src.core import (
     active_effects,
     agenda_phase,
     agenda_tally,
+    card_amounts,
     command_tokens,
     exploration,
     exploration_frontier,
@@ -42,6 +43,7 @@ from src.core import (
     triggers,
     variants,
 )
+from src.core.agenda_tally import RESOLVED, TopVoterQuery
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, Phase
 from src.core.hooks import agendas_laws as official_laws
@@ -58,6 +60,7 @@ from src.core.hooks.agendas_common import (
     bound_registry,
     covers,
     effect_key,
+    effect_source,
     fire_followup,
     is_elected,
     on_outcome,
@@ -79,6 +82,7 @@ CRISIS_PRIMARY = "agendas:crisis:pax:primary"
 
 # Effect keys (deferred/used markers of a card).
 ARBITER_USED = effect_key("arbiter", "pax_used")
+CRISIS_PACT = effect_key("crisis", "pax_pact")
 
 
 def _war_used_key() -> str:
@@ -87,10 +91,7 @@ def _war_used_key() -> str:
 
 WAR_USED = _war_used_key()
 
-# Card numbers (texts: assets/data/agendas/absol.json).
-_INDUSTRY_PRODUCTION = 4  # "increases the PRODUCTION value of their space docks by 4"
-_ARBITER_TOKEN = 1  # "spend 1 command token from their strategy pool"
-_ARBITER_MAX = 8  # "and up to 8 influence"
+# The card numbers are read from the card text (``core.card_amounts``), never kept here.
 _SPACE_DOCK = "spacedock"
 
 # The strategy card each minister follows for free (action names from the assets).
@@ -159,6 +160,11 @@ def _register_free_secondary(card: str, strategy_name: str) -> None:
 
 for _minister, _strategy in _FREE_CARDS:
     _register_free_secondary(_minister, _strategy)
+
+
+# The only card in this batch that reads "the player who cast the most votes for the elected
+# strategy card": a tie goes to the speaker (R67 67.7), like every other PAX "most votes" read.
+agenda_tally.declare_top_voter("crisis", [TopVoterQuery(RESOLVED)], variant=PAX)
 
 
 # =========================================================================================
@@ -347,7 +353,11 @@ def industry_production(state: GameState, player_id: str, ctx: Mapping[str, Any]
     """The owner's space docks have PRODUCTION +4 (the PAX dock variants included)."""
     if _owner(state, "minister_industry") != player_id:
         return 0
-    return _INDUSTRY_PRODUCTION if ctx.get("base_type") == _SPACE_DOCK else 0
+    return (
+        card_amounts.industry_production_bonus(_registry(), "minister_industry")
+        if ctx.get("base_type") == _SPACE_DOCK
+        else 0
+    )
 
 
 # =========================================================================================
@@ -519,15 +529,97 @@ def war_action(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None
 
 @on_outcome("crisis", once=True, variant=PAX, label="Galactic Crisis Pact")
 def crisis_pact(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
-    """The Absol card is the official free-secondary window plus the top voter's primary.
+    """The official free-secondary window, plus the top voter's alternative primary.
 
-    The primary offer is created together with the window (the top voter is already known) and
-    answered after the window closes; the effect refuses to resolve while the secondary is open.
+    The marker remembers who the top voter is and whether they already followed the secondary;
+    the primary offer is created only when the secondary window closes (T-0124 review).
     """
     _official_crisis(state, player_id, ctx)  # noqa: SLF001
     initiative = int(ctx.get("outcome") or 0)
-    top = agenda_tally.top_voter(state, str(initiative)) if initiative else None
-    if top is not None and command_tokens.can_spend_strategy_token(state, top):
+    if not initiative:
+        return
+    top = agenda_tally.top_voter(state, str(initiative))
+    if top is None:
+        return
+    active_effects.add_effect(
+        state,
+        CRISIS_PACT,
+        Duration.PHASE,
+        data={"initiative": initiative, "top": top, "followed": ""},
+    )
+
+
+def _crisis_effect(state: GameState) -> Any:
+    for effect in state.active_effects:
+        if effect.key == CRISIS_PACT:
+            return effect
+    return None
+
+
+@on_event(
+    GameEvent.STRATEGIC_ACTION,
+    Moment.AFTER,
+    effect_source("crisis", "pax_pact"),
+    condition=lambda s, p, c: _is_top_follower(s, p, c),
+    covers=covers("crisis"),
+    variant=PAX,
+    label="Galactic Crisis Pact: the top voter followed",
+)
+def crisis_followed(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """Remember that the top voter resolved the free secondary (no primary for them then)."""
+    del ctx
+    effect = _crisis_effect(state)
+    if effect is not None:
+        effect.data["followed"] = player_id
+
+
+def _is_top_follower(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    if ctx.get("ability") != "secondary" or ctx.get("player") != player_id:
+        return False
+    effect = _crisis_effect(state)
+    if effect is None:
+        return False
+    return (
+        str(effect.data.get("top")) == player_id
+        and int(ctx.get("initiative") or 0) == int(effect.data.get("initiative") or 0)
+    )
+
+
+def _crisis_close_applies(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    del player_id
+    effect = _crisis_effect(state)
+    if effect is None:
+        return False
+    return int(ctx.get("initiative") or 0) == int(effect.data.get("initiative") or 0)
+
+
+@on_event(
+    GameEvent.FACTION_ABILITY_USED,
+    Moment.AFTER,
+    _RULE,
+    where={"ability": strategic_action.SECONDARY_CLOSED},
+    condition=_crisis_close_applies,
+    label="Galactic Crisis Pact: the top voter may resolve the primary",
+)
+def crisis_close(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """The secondary window closed: the top voter (who did not follow) may buy the primary."""
+    del ctx
+    effect = _crisis_effect(state)
+    if effect is None:
+        return
+    top = str(effect.data.get("top") or "")
+    initiative = int(effect.data.get("initiative") or 0)
+    followed = bool(effect.data.get("followed"))
+    # The marker lives only for its own secondary window: remove it even when the top voter
+    # followed, so a later agenda's Crisis Pact is never read against a stale marker.
+    active_effects.remove_effect(state, effect.id)
+    if (
+        not followed
+        and top in state.players
+        and command_tokens.can_spend_strategy_token(state, top)
+    ):
         fire_followup(
             state, CRISIS_PRIMARY, top, {"player": top, "initiative": initiative}
         )
@@ -559,10 +651,8 @@ def crisis_primary(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
     initiative = int(ctx.get("initiative") or 0)
     if not initiative:
         raise ValueError("No elected strategy card to resolve.")
-    if state.pending_window is not None or state.pending_strategy is not None:
-        raise ValueError(
-            "Finish the Galactic Crisis Pact secondary window before resolving the primary."
-        )
+    if state.pending_strategy is not None:
+        raise ValueError("Another primary ability is already being resolved.")
     source = _params(ctx).get("token_source") or command_tokens.SOURCE_POOL
     command_tokens.spend_strategy_token(state, player_id, source=source)
     strategic_action.begin_overrule_primary(
@@ -603,6 +693,11 @@ def _arbiter_targets(state: GameState, player_id: str) -> list[tuple[int, str]]:
     return found
 
 
+def _arbiter_limits() -> tuple[int, int]:
+    """``(command token cost, influence cap)`` from the Arbiter card text."""
+    return card_amounts.arbiter_swap_amounts(_registry(), "arbiter")
+
+
 def _arbiter_pax_ready(
     state: GameState, player_id: str, ctx: Mapping[str, Any]
 ) -> bool:
@@ -613,10 +708,11 @@ def _arbiter_pax_ready(
     targets = _arbiter_targets(state, player_id)
     if not targets:
         return False
+    _token_cost, max_influence = _arbiter_limits()
     cheapest = min(initiative for initiative, _owner_id in targets)
     return (
         command_tokens.can_spend_strategy_token(state, player_id)
-        and cheapest <= _ARBITER_MAX
+        and cheapest <= max_influence
         and payment.can_pay(state, _registry(), player_id, "influence", cheapest)
     )
 
@@ -624,11 +720,12 @@ def _arbiter_pax_ready(
 def _arbiter_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str, _ctx: Mapping[str, Any]
 ) -> list[Input]:
+    _token_cost, max_influence = _arbiter_limits()
     own = sorted(state.players[player_id].strategy_cards)
     targets = [
         (initiative, owner)
         for initiative, owner in _arbiter_targets(state, player_id)
-        if initiative <= _ARBITER_MAX
+        if initiative <= max_influence
         and payment.can_pay(state, registry, player_id, "influence", initiative)
     ]
     if not own or not targets:
@@ -641,9 +738,9 @@ def _arbiter_inputs(
         ),
         _number(
             "influence",
-            f"Influence to spend (1-{_ARBITER_MAX}; caps the other card's initiative)",
+            f"Influence to spend (1-{max_influence}; caps the other card's initiative)",
             1,
-            _ARBITER_MAX,
+            max_influence,
         ),
         _choice(
             "swap",
@@ -659,7 +756,7 @@ def _arbiter_inputs(
         ),
     ]
     # One payment block per possible amount; only the chosen amount's block applies.
-    for amount in range(1, _ARBITER_MAX + 1):
+    for amount in range(1, max_influence + 1):
         inputs += payment.payment_inputs(
             state, registry, player_id, "influence", amount,
             when=when_in("influence", amount),
@@ -681,45 +778,43 @@ def _arbiter_inputs(
 )
 def arbiter_swap(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     """Spend 1 token + up to 8 influence to take a strategy card by its initiative."""
+    token_cost, max_influence = _arbiter_limits()
     params = _params(ctx)
     mine = int(str(params.get("mine") or 0))
     influence = int(params.get("influence") or 0)
     raw = str(params.get("swap") or "")
     initiative_raw, _, other = raw.partition("|")
     initiative = int(initiative_raw or 0)
-    if not _ARBITER_TOKEN <= influence <= _ARBITER_MAX:
-        raise ValueError(f"Spend 1-{_ARBITER_MAX} influence ('influence').")
+    if not 1 <= influence <= max_influence:
+        raise ValueError(f"Spend 1-{max_influence} influence ('influence').")
     if initiative < 1 or initiative > influence:
         raise ValueError(
             "Choose a strategy card with an initiative no higher than the influence spent."
         )
-    me = state.players[player_id]
     them = state.players.get(other)
     if them is None or other == player_id:
         raise ValueError("Choose another player's strategy card ('swap').")
-    if mine not in me.strategy_cards or initiative not in them.strategy_cards:
+    if mine not in state.players[player_id].strategy_cards or initiative not in them.strategy_cards:
         raise ValueError("Choose strategy cards you both currently hold ('mine', 'swap').")
     planets = [str(p) for p in params.get("planets") or ()]
     trade_goods = int(params.get("trade_goods") or 0)
     paid = payment.validate_payment(
         state, _registry(), player_id, "influence", planets, trade_goods
     )
-    if paid < influence or paid > _ARBITER_MAX:
+    if paid < influence or paid > max_influence:
         raise ValueError(
-            f"Spend {influence}-{_ARBITER_MAX} influence (you chose {paid})."
+            f"Spend {influence}-{max_influence} influence (you chose {paid})."
         )
     if initiative > paid:
         raise ValueError(
             "Choose a strategy card with an initiative no higher than the influence spent."
         )
     source = params.get("token_source") or command_tokens.SOURCE_POOL
-    command_tokens.spend_strategy_token(state, player_id, source=source)
+    for _ in range(token_cost):
+        command_tokens.spend_strategy_token(state, player_id, source=source)
     payment.apply_payment(state, player_id, planets, trade_goods)
-    me.strategy_cards = sorted(
-        [card for card in me.strategy_cards if card != mine] + [initiative]
-    )
-    them.strategy_cards = sorted(
-        [card for card in them.strategy_cards if card != initiative] + [mine]
+    official_laws.swap_strategy_cards(  # noqa: SLF001 (the ONE swap both cards use)
+        state, player_id, mine, other, initiative
     )
     active_effects.add_effect(state, ARBITER_USED, Duration.PHASE, owner=player_id)
     ability_notes.note(
@@ -789,7 +884,7 @@ def absol_political_secret(
         raise ValueError("The other player has no readied planet that could vote.")
     active_effects.add_effect(
         state,
-        agenda_phase.PAX_POLITICAL_SECRET,
+        promissory_play.effect_key(_TEMPLATE),
         Duration.AGENDA,
         owner=player_id,
         data={"giver": owner},

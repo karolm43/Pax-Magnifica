@@ -17,7 +17,12 @@ import pytest
 from src.core import (
     active_effects,
     agenda_phase,
+    agenda_tally,
+    board_graph,
     command_tokens,
+    economy,
+    exploration,
+    production,
     promissory_play,
     rules_hooks,
     strategic_action,
@@ -25,7 +30,9 @@ from src.core import (
     triggers,
 )
 from src.core.game_events import Duration, GameEvent, Moment
-from src.core.game_state import GameState, Phase, PlayerState
+from src.core.game_state import GameState, Phase, PlayerState, SystemState, WindowType
+from src.core.hex_grid import HexGrid
+from src.core.planet_stats import influence_of
 from src.core.registry import StaticDataRegistry
 from tests.pax_kit import PaxCardCase, PaxRun, run_pax_case
 from tests.test_pax_agendas_0 import (
@@ -311,6 +318,101 @@ def test_minister_industry_free_construction_secondary(
     )
 
 
+def test_minister_industry_production_bonus_on_a_real_producer(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """The law's +4 reaches the real PRODUCTION producer (not only the hook return value)."""
+
+    def state_for(reg: StaticDataRegistry) -> GameState:
+        out = _agenda_state(reg, card="minister_industry", owners={})
+        planet = next(
+            planet
+            for planet in sorted(reg.planets)
+            if influence_of(GameState(), reg, planet) > 0
+        )
+        out.phase = Phase.ACTION
+        out.decks.agenda_laws = {"minister_industry": "p1"}
+        out.systems["101"] = SystemState(
+            position="101",
+            system_id="1",
+            planet_owners={planet: "p1"},
+            planet_units={planet: {"p1": {"spacedock": 1}}},
+        )
+        return out
+
+    with BoundRegistry(registry):
+        official = production.producers(state_for(registry), registry, "p1", "101")
+    with BoundRegistry(pax_registry):
+        pax = production.producers(state_for(pax_registry), pax_registry, "p1", "101")
+    assert len(official) == 1 and len(pax) == 1
+    assert pax[0].per_unit == official[0].per_unit + 4
+
+
+def test_minister_commerce_trade_goods_per_neighbour(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The official replenish clause is re-registered for PAX and counts neighbours."""
+    out = _agenda_state(pax_registry, card="minister_commerce", owners={})
+    out.phase = Phase.ACTION
+    out.decks.agenda_laws = {"minister_commerce": "p1"}
+    out.players["p1"].commodities = 0
+    out.players["p1"].commodity_value = 4
+    out.systems["000"] = SystemState(
+        position="000", system_id="18", space_units={"p1": {"cruiser": 1}}
+    )
+    out.systems["101"] = SystemState(
+        position="101", system_id="20", space_units={"p2": {"cruiser": 1}}
+    )
+    grid = HexGrid()
+    grid.place_system("000", "18")
+    grid.place_system("101", "20")
+    grid.build_edges()
+    previous = board_graph._PROVIDER  # noqa: SLF001 (the demo provider is restored below)
+    board_graph.bind_grid_provider(lambda: grid)
+    try:
+        with BoundRegistry(pax_registry):
+            economy.replenish_commodities(out, "p1")
+    finally:
+        board_graph.bind_grid_provider(previous)
+    assert out.players["p1"].trade_goods == 1  # p2 is the only neighbour
+
+
+def test_minister_exploration_post_tactical_exploration(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The post-tactical offer really opens an exploration window for the owner."""
+    out = _agenda_state(pax_registry, card="minister_exploration", owners={})
+    out.phase = Phase.ACTION
+    out.decks.agenda_laws = {"minister_exploration": "p1"}
+    planet = next(
+        planet
+        for planet in sorted(pax_registry.planets)
+        if exploration.planet_traits(pax_registry, planet, out)
+    )
+    out.systems["101"] = SystemState(
+        position="101",
+        system_id="1",
+        planet_owners={planet: "p1"},
+        planet_units={planet: {"p1": {"infantry": 1}}},
+    )
+    with BoundRegistry(pax_registry):
+        state = out.clone()
+        triggers.fire(
+            state, GameEvent.TACTICAL_ACTION, Moment.END, subject="p1",
+            ctx={"position": "101", "player": "p1"},
+        )
+        offer = next(
+            offer
+            for offer in state.pending_offers
+            if "Minister of Exploration" in offer.label
+        )
+        accepted = triggers.accept_offer(
+            state, "p1", offer.id, {"target": f"planet:{planet}"}
+        )
+    assert accepted.exploration is not None
+    assert accepted.exploration.player_id == "p1"
+
+
 def test_minister_exploration_extra_leadership_token(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
@@ -474,15 +576,23 @@ def _crisis_votes(state: GameState) -> list[tuple[str, str, list[str]]]:
     ]
 
 
-def _resolve_crisis_secondaries(state: GameState, registry: StaticDataRegistry) -> GameState:
-    while state.pending_window is not None:
+def _resolve_crisis_window(state: GameState, registry: StaticDataRegistry) -> GameState:
+    """Answer every responder of the free-secondary window with PAS; stop when it closes."""
+    while (
+        state.pending_window is not None
+        and state.pending_window.window_type is WindowType.STRATEGY_SECONDARY
+    ):
         responder = state.pending_window.current_responder
         if responder is None:
             break
         state = strategic_action.resolve_secondary(
             state, registry, responder, execute=False
         )
-    return _answer_all_single(state, registry)
+    return state
+
+
+def _resolve_crisis_secondaries(state: GameState, registry: StaticDataRegistry) -> GameState:
+    return _answer_all_single(_resolve_crisis_window(state, registry), registry)
 
 
 def test_crisis_pact_top_voter_buys_the_primary(
@@ -550,6 +660,87 @@ def _fire_strategy_chosen(state: GameState) -> GameState:
     return out
 
 
+def _setup_crisis_tie(registry: StaticDataRegistry) -> GameState:
+    out = _agenda_state(registry, card="crisis", owners={})
+    empty = GameState()
+    three = [
+        planet
+        for planet in sorted(registry.planets)
+        if influence_of(empty, registry, planet) == 3
+    ][:2]
+    one = next(
+        planet
+        for planet in sorted(registry.planets)
+        if influence_of(empty, registry, planet) == 1
+    )
+    out.systems["101"].planet_owners = {
+        three[0]: "p1", three[1]: "p2", one: "p3",
+    }
+    out.players["p1"].strategic_cc = 1
+    return out
+
+
+def test_crisis_top_voter_who_follows_gets_no_primary(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Buying the primary is an ALTERNATIVE to the free secondary, never both."""
+    out = _crisis_game(GameState(rng_seed=2026), pax_registry)
+    out.players["p1"].strategic_cc = 1
+    with BoundRegistry(pax_registry):
+        state = agenda_phase.reveal_agenda(out, pax_registry, "p2")
+        state = _conclude(state, _crisis_votes(state))
+        while state.pending_window is not None:
+            responder = state.pending_window.current_responder
+            assert responder is not None
+            if responder == "p1":
+                state = strategic_action.resolve_secondary(
+                    state, pax_registry, "p1", execute=True, payload={}
+                )
+            else:
+                state = strategic_action.resolve_secondary(
+                    state, pax_registry, responder, execute=False
+                )
+        assert not [
+            offer
+            for offer in state.pending_offers
+            if "Galactic Crisis Pact" in offer.label
+        ]
+        assert state.pending_strategy is None
+        # The marker lived only for its own window - it must not leak into a later agenda.
+        assert not [
+            effect
+            for effect in state.active_effects
+            if effect.key == "agendas:crisis:pax_pact"
+        ]
+
+
+def test_crisis_tie_goes_to_the_speaker(pax_registry: StaticDataRegistry) -> None:
+    """A tied "most votes" for the elected card is the speaker's call (R67 67.7)."""
+    out = _setup_crisis_tie(pax_registry)
+    with BoundRegistry(pax_registry):
+        state = agenda_phase.reveal_agenda(out, pax_registry, "p2")
+        for pid, outcome, planets in (
+            ("p3", "2", [_planet_of(state, "p3")]),
+            ("p1", "1", [_planet_of(state, "p1")]),
+            ("p2", "1", [_planet_of(state, "p2")]),
+        ):
+            state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        assert any("most votes" in offer.label for offer in state.pending_offers)
+        state = _answer_all_single(state, pax_registry)  # speaker picks p1
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        state = _resolve_crisis_window(state, pax_registry)
+        primary = [
+            offer
+            for offer in state.pending_offers
+            if "resolve the primary" in offer.label
+        ]
+        assert len(primary) == 1 and primary[0].player_id == "p1"
+        state = _answer_all_single(state, pax_registry)
+        assert state.pending_strategy is not None
+        assert state.pending_strategy.owner_id == "p1"
+
+
 def test_arbiter_paid_swap_and_notes(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
@@ -614,6 +805,13 @@ def test_arbiter_gives_notes_in_vote_order(pax_registry: StaticDataRegistry) -> 
     with BoundRegistry(pax_registry):
         state = agenda_phase.reveal_agenda(out, pax_registry, "p2")
         state = _conclude(state, _all_for_p1_votes(state))
+        queue = next(
+            effect
+            for effect in state.active_effects
+            if effect.key == agenda_tally.GIVE_NOTES_KEY
+        )
+        # p2 cast 2 votes, p3 cast 1: most votes first.
+        assert queue.data["queue"] == ["p2", "p3"]
         state = _answer_all_single(state, pax_registry)
     got = set(state.players["p2"].private.promissory_notes) | set(
         state.players["p3"].private.promissory_notes
@@ -732,6 +930,40 @@ def test_free_secondary_needs_the_owner_law(pax_registry: StaticDataRegistry) ->
     state = GameState(players={"p1": PlayerState(player_id="p1", color="red")})
     with BoundRegistry(pax_registry):
         assert not strategic_action.secondary_without_token(state, "p1", 8)
+
+
+def test_several_political_secrets_use_their_own_giver(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Two notes from different givers: 3 planets of EACH giver in the same vote."""
+    out = _agenda_state(pax_registry, card="minister_antiquities", owners={})
+    planets = [
+        planet
+        for planet in sorted(pax_registry.planets)
+        if influence_of(GameState(), pax_registry, planet) > 0
+    ][:7]
+    out.systems["101"].planet_owners = {
+        **{planet: "p2" for planet in planets[:4]},
+        **{planet: "p3" for planet in planets[4:7]},
+    }
+    out.players["p1"].private.promissory_notes = ["p2_ps", "p3_ps"]
+    with BoundRegistry(pax_registry):
+        state = agenda_phase.reveal_agenda(out, pax_registry, "p2")
+        state = agenda_phase.abstain(state, pax_registry, "p3")
+        state, _ = promissory_play.play(state, pax_registry, "p1", "p2_ps")
+        state, _ = promissory_play.play(state, pax_registry, "p1", "p3_ps")
+        assert agenda_phase.pax_political_secret_givers(state, "p1") == ["p2", "p3"]
+        rows = agenda_phase.voting_planets(state, pax_registry, "p1")
+        p2_planets = [row["planet"] for row in rows if row.get("owner") == "p2"]
+        p3_planets = [row["planet"] for row in rows if row.get("owner") == "p3"]
+        assert len(p2_planets) == 4 and len(p3_planets) == 3
+        voted = agenda_phase.cast_vote(
+            state, pax_registry, "p1", "p2", [*p2_planets[:3], *p3_planets[:3]]
+        )
+        assert sorted(voted.players["p2"].exhausted_planets) == sorted(p2_planets[:3])
+        assert sorted(voted.players["p3"].exhausted_planets) == sorted(p3_planets)
+        with pytest.raises(ValueError, match="at most 3"):
+            agenda_phase.cast_vote(state, pax_registry, "p1", "p2", p2_planets[:4])
 
 
 # =========================================================================================

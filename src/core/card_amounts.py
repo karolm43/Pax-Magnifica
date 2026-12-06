@@ -143,3 +143,83 @@ def ers_trade_goods(registry: StaticDataRegistry) -> int:
     if match is None:
         raise ValueError("Cannot read the E-Res Siphons amount from its card text.")
     return int(match.group(1))
+
+
+# --- agenda / promissory-note numbers (PAX Absol ministers, T-0124) --------------------------
+# The PAX ministers, Imperial Arbiter and Absol's Political Secret state their numbers in the
+# card text; these parsers keep the Python hooks free of card constants (R41.5).
+
+_AGENDA_INDUSTRY = re.compile(
+    r"PRODUCTION value of their space docks by (\d+)", re.IGNORECASE
+)
+_AGENDA_ARBITER_TOKEN = re.compile(
+    r"spend (\d+) command token from their strategy pool", re.IGNORECASE
+)
+_AGENDA_ARBITER_INFLUENCE = re.compile(r"up to (\d+) influence", re.IGNORECASE)
+_POLITICAL_SECRET_PLANETS = re.compile(
+    r"exhaust up to (\d+) of the .*? player's planets", re.IGNORECASE
+)
+
+
+def _card_text(
+    registry: StaticDataRegistry, category: ComponentCategory, card_id: str
+) -> str:
+    card = registry.catalog.get(category, card_id)
+    texts = getattr(card, "texts", None)
+    return " ".join(str(v) for v in texts.values()) if texts else ""
+
+
+def _one_number(
+    text: str, pattern: re.Pattern[str], card_id: str, what: str
+) -> int:
+    match = pattern.search(text)
+    if match is None:
+        raise ValueError(f"Cannot read the {what} of card {card_id!r} from its text.")
+    return int(match.group(1))
+
+
+def industry_production_bonus(
+    registry: StaticDataRegistry, agenda_id: str
+) -> int:
+    """PRODUCTION bonus the Minister of Industry law gives its owner's space docks.
+
+    Raises:
+        ValueError: The agenda text does not state the bonus (bad data / wrong card).
+    """
+    return _one_number(
+        _card_text(registry, ComponentCategory.AGENDA, agenda_id),
+        _AGENDA_INDUSTRY,
+        agenda_id,
+        "PRODUCTION bonus",
+    )
+
+
+def arbiter_swap_amounts(
+    registry: StaticDataRegistry, agenda_id: str
+) -> tuple[int, int]:
+    """``(command token cost, maximum influence)`` of the Imperial Arbiter swap.
+
+    Raises:
+        ValueError: The agenda text does not state both numbers (bad data / wrong card).
+    """
+    text = _card_text(registry, ComponentCategory.AGENDA, agenda_id)
+    return (
+        _one_number(text, _AGENDA_ARBITER_TOKEN, agenda_id, "command token cost"),
+        _one_number(text, _AGENDA_ARBITER_INFLUENCE, agenda_id, "influence cap"),
+    )
+
+
+def political_secret_planets(
+    registry: StaticDataRegistry, template: str
+) -> int:
+    """How many of the giver's planets Absol's Political Secret lets the holder exhaust.
+
+    Raises:
+        ValueError: The note text does not state the number (bad data / wrong card).
+    """
+    return _one_number(
+        _card_text(registry, ComponentCategory.PROMISSORY_NOTE, template),
+        _POLITICAL_SECRET_PLANETS,
+        template,
+        "planet cap",
+    )

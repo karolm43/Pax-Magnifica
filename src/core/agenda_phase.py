@@ -28,6 +28,7 @@ from src.core import (
     active_effects,
     agenda_riders,
     agenda_tally,
+    card_amounts,
     card_draw,
     chronicle_log,
     economy,
@@ -103,11 +104,11 @@ COVERT_LEGISLATION_KEY = f"{ComponentCategory.AGENDA.value}:{COVERT_LEGISLATION}
 
 # PAX Absol's Political Secret (R51 §51.9): "When you cast votes: You may exhaust up to 3 of the
 # <color> player's planets and cast votes as if you controlled the exhausted planets." Playing
-# the note adds this marker effect for its holder; ``voting_planets`` lists the giver's planets
-# on the holder's ballot and ``cast_vote`` exhausts them as the giver's (M7, T-0124). One source
-# of truth for the cap and the marker key.
-PAX_POLITICAL_SECRET = "promissory_notes:pax_political_secret"
-PAX_POLITICAL_SECRET_PLANETS = 3
+# the note adds this marker effect (its real note key, ``promissory_play.effect_key``) for the
+# holder; ``voting_planets`` lists the givers' planets on the holder's ballot and ``cast_vote``
+# exhausts them as the givers' (M7, T-0124). The cap is read from the card text
+# (``card_amounts.political_secret_planets``) - no number in Python.
+PAX_POLITICAL_SECRET = f"{ComponentCategory.PROMISSORY_NOTE.value}:<color>_ps"
 
 
 def covert_legislation_active(registry: StaticDataRegistry) -> bool:
@@ -591,19 +592,36 @@ def _planets_of(
     return sorted(result, key=lambda r: (-int(r["influence"]), str(r["planet"])))
 
 
-def pax_political_secret_giver(state: GameState, player_id: str) -> str | None:
-    """The <color> player whose planets ``player_id`` may use with Absol's Political Secret."""
+def pax_political_secret_givers(state: GameState, player_id: str) -> list[str]:
+    """The <color> players whose planets ``player_id`` may use with Absol's Political Secret.
+
+    One marker per note; several givers can be active in the same vote (one note from each).
+    """
+    givers: list[str] = []
     for effect in state.active_effects:
         if effect.key != PAX_POLITICAL_SECRET or effect.owner != player_id:
             continue
         giver = effect.data.get("giver")
-        if giver in state.players:
-            return str(giver)
-    return None
+        if giver in state.players and giver != player_id and giver not in givers:
+            givers.append(str(giver))
+    return givers
+
+
+def pax_political_secret_giver(state: GameState, player_id: str) -> str | None:
+    """The first <color> player whose planets ``player_id`` may use (single-note helper)."""
+    givers = pax_political_secret_givers(state, player_id)
+    return givers[0] if givers else None
+
+
+def pax_political_secret_cap(registry: StaticDataRegistry) -> int:
+    """How many planets of EACH giver Absol's Political Secret allows (read from the card)."""
+    return card_amounts.political_secret_planets(
+        registry, PAX_POLITICAL_SECRET.partition(":")[2]
+    )
 
 
 def _clear_pax_political_secret(state: GameState, player_id: str) -> None:
-    """The note's vote window is spent with the holder's vote/abstention (MUTATES ``state``)."""
+    """The notes' vote window is spent with the holder's vote/abstention (MUTATES ``state``)."""
     for effect in list(state.active_effects):
         if effect.key == PAX_POLITICAL_SECRET and effect.owner == player_id:
             active_effects.remove_effect(state, effect.id)
@@ -612,11 +630,10 @@ def _clear_pax_political_secret(state: GameState, player_id: str) -> None:
 def voting_planets(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[dict[str, Any]]:
-    """Planets that give ``player_id`` votes, plus the giver's planets under Absol's Political
+    """Planets that give ``player_id`` votes, plus the givers' planets under Absol's Political
     Secret (those rows carry ``owner``; the holder exhausts them as the giver's, R51 §51.9)."""
     result = _planets_of(state, registry, player_id)
-    giver = pax_political_secret_giver(state, player_id)
-    if giver is not None and giver != player_id:
+    for giver in pax_political_secret_givers(state, player_id):
         result.extend(
             {**row, "owner": giver} for row in _planets_of(state, registry, giver)
         )
@@ -764,11 +781,17 @@ def cast_vote(
                 f"Planet {planet} cannot give votes (not yours, exhausted or 0 influence)."
             )
     foreign_picked = [planet for planet in planets if planet in foreign]
-    if len(foreign_picked) > PAX_POLITICAL_SECRET_PLANETS:
-        raise ValueError(
-            "Absol's Political Secret: exhaust at most "
-            f"{PAX_POLITICAL_SECRET_PLANETS} planets of the other player."
-        )
+    cap = pax_political_secret_cap(registry) if foreign_picked else 0
+    per_giver: dict[str, int] = {}
+    for planet in foreign_picked:
+        giver = foreign[planet]
+        per_giver[giver] = per_giver.get(giver, 0) + 1
+    for giver, count in per_giver.items():
+        if count > cap:
+            raise ValueError(
+                "Absol's Political Secret: exhaust at most "
+                f"{cap} planets of each other player ({giver})."
+            )
     votes = sum(usable[p] for p in planets) + trade_goods
     if use_predictive:
         votes += predictive_votes(state, registry, player_id)

@@ -262,17 +262,29 @@ def _arbiter_inputs(
     return [_choice("swap", "Strategy cards to swap", options)]
 
 
+def swap_strategy_cards(
+    state: GameState, player_id: str, mine: int, other: str, theirs: int
+) -> None:
+    """Swap one of ``player_id``'s strategy cards with another player's (MUTATES ``state``).
+
+    The ONE swap for Imperial Arbiter (official and PAX text, T-0124).
+    """
+    me, them = state.players.get(player_id), state.players.get(other)
+    if me is None or them is None or other == player_id:
+        raise ValueError("Choose another player's strategy card to swap with.")
+    if mine not in me.strategy_cards or theirs not in them.strategy_cards:
+        raise ValueError("Choose 2 strategy cards to swap.")
+    me.strategy_cards = sorted([c for c in me.strategy_cards if c != mine] + [theirs])
+    them.strategy_cards = sorted([c for c in them.strategy_cards if c != theirs] + [mine])
+
+
 @on_event(GameEvent.STRATEGY_CARD_CHOSEN, Moment.AFTER, agenda_source("arbiter"),
           condition=_arbiter_ready, optional=True, inputs=_arbiter_inputs,
           covers=covers("arbiter"), label="Imperial Arbiter")
 def _arbiter(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
     mine_raw, other, theirs_raw = str(_params(ctx).get("swap") or "||").split("|")
     mine, theirs = int(mine_raw or 0), int(theirs_raw or 0)
-    me, them = state.players[pid], state.players.get(other)
-    if them is None or mine not in me.strategy_cards or theirs not in them.strategy_cards:
-        raise ValueError("Choose 2 strategy cards to swap ('swap').")
-    me.strategy_cards = sorted([c for c in me.strategy_cards if c != mine] + [theirs])
-    them.strategy_cards = sorted([c for c in them.strategy_cards if c != theirs] + [mine])
+    swap_strategy_cards(state, pid, mine, other, theirs)
     agenda_phase.remove_law(state, "arbiter")
 
 

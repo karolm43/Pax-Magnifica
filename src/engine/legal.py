@@ -600,29 +600,43 @@ def _votes(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
     assert agenda is not None
     required = agenda_phase.required_outcomes(s, pid)
     outcomes = [o for o in agenda.outcomes if not required or o in required]
-    ready = [
-        str(row["planet"])
+    rows = [
+        row
         for row in agenda_phase.voting_planets(s, ctx.registry, pid)
         if not row["exhausted"]
     ]
+    own = [str(row["planet"]) for row in rows if not row.get("owner")]
+    foreign: dict[str, list[str]] = {}
+    for row in rows:
+        owner = row.get("owner")
+        if owner:
+            foreign.setdefault(str(owner), []).append(str(row["planet"]))
+    # Absol's Political Secret: at most ``cap`` planets of EACH other player (card text); a
+    # "vote with everything" candidate must stay legal for the referee.
+    cap = agenda_phase.pax_political_secret_cap(ctx.registry) if foreign else 0
+    capped_foreign = [planet for planets in foreign.values() for planet in planets[:cap]]
+    every_legal = [*own, *capped_foreign]
     tg = agenda_phase.trade_goods_as_votes(s, pid)
     spends: list[tuple[list[str], bool, int]]
     if agenda_phase.single_vote(s, pid):  # Representative Government: exactly 1 vote
         spends = [([], False, 0)]
     else:
         spends = []
-        if ready:
-            spends.append((ready, False, 0))
-            if len(ready) > 1:
-                spends.append((ready[:1], False, 0))
+        if every_legal:
+            spends.append((every_legal, False, 0))
+            if len(every_legal) > 1:
+                spends.append((every_legal[:1], False, 0))
+        if capped_foreign:
+            # The secret's planets alone (the holder keeps their own planets unexhausted).
+            spends.append((capped_foreign, False, 0))
         if agenda_phase.predictive_ready(s, pid):
             # Predictive Intelligence adds 3 votes, so this one is legal without planets.
-            spends.append((ready, True, 0))
+            spends.append((every_legal, True, 0))
         if tg > 0:
             # Executive Order (RULES.md 62.25): trade goods count as votes, alone or on top.
             spends.append(([], False, tg))
-            if ready:
-                spends.append((ready, False, tg))
+            if every_legal:
+                spends.append((every_legal, False, tg))
     votes: list[Action] = [
         act.AgendaVote(
             player_id=pid, outcome=o, planets=list(planets), use_predictive=pi, trade_goods=goods

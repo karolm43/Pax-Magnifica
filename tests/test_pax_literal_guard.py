@@ -919,6 +919,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "<module>": {
             "<color>_ps": ("registration", 1),
             "arbiter": ("display", 1),  # ARBITER_USED effect key
+            "crisis": ("registration", 2),  # CRISIS_PACT + declare_top_voter
             "minister_antiquities": ("registration", 1),
             "minister_commerce": ("registration", 3),
             "minister_exploration": ("registration", 1),
@@ -927,6 +928,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "minister_policy": ("registration", 1),
             "minister_sciences": ("registration", 3),
             "minister_war": ("registration", 1),
+        },
+        "_arbiter_limits": {
+            "arbiter": ("registration", 1),
         },
         "_commerce_ready": {
             "minister_commerce": ("registration", 1),
@@ -953,13 +957,16 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "minister_war": ("display", 1),
         },
         "absol_political_secret": {
-            "<color>_ps": ("registration", 2),
+            "<color>_ps": ("registration", 3),
         },
         "arbiter_elected": {
             "arbiter": ("registration", 2),
         },
         "arbiter_swap": {
             "arbiter": ("registration", 3),
+        },
+        "crisis_followed": {
+            "crisis": ("registration", 2),
         },
         "crisis_pact": {
             "crisis": ("registration", 1),
@@ -974,7 +981,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "minister_exploration": ("registration", 3),
         },
         "industry_production": {
-            "minister_industry": ("registration", 3),
+            "minister_industry": ("registration", 4),
         },
         "peace_end_turn": {
             "minister_peace": ("registration", 3),

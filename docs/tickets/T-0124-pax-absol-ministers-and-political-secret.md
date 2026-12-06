@@ -85,20 +85,21 @@ Night lanes as in T-0117. Never push.
    `coded`. The `## Done when` line ("the 11 cards coded") is therefore met for nine, with the
    two clauses above explained.
 3. **M7 (Political Secret).** The note is played in a new `AGENDA_VOTES_CAST/WHEN` window while
-   the holder is the current voter; the official note still reacts at the reveal. The played
-   note leaves the marker `agenda_phase.PAX_POLITICAL_SECRET` for its holder; the holder's
-   ballot (`voting_planets`) lists the giver's planets (rows carry `owner`) and `cast_vote`
-   exhausts them **as the giver's** while the influence counts as the **holder's** votes. The
-   holder picks the planets (up to 3), the marker is spent by their vote or abstention, and the
-   note returns to the giver through `promissory_play` ("Then return this card"). No frontend
-   label was added: the ballot already renders the planets the backend returns; a "borrowed"
-   badge would be a design change.
+   the holder is the current voter; the official note is not part of the PAX set. The played
+   note leaves one marker per note under the note's real effect key
+   (`promissory_play.effect_key`, `promissory_notes:<color>_ps`) for its holder, remembering the
+   giver; the holder's ballot (`voting_planets`) lists each giver's planets (rows carry `owner`)
+   and `cast_vote` exhausts them **as the giver's** while the influence counts as the
+   **holder's** votes. The holder picks the planets (up to 3 **per giver**, so two notes allow
+   3 + 3), the markers are spent by their vote or abstention, and the note returns to the giver
+   through `promissory_play` ("Then return this card"). No frontend label was added: the ballot
+   already renders the planets the backend returns; a "borrowed" badge would be a design change.
 4. **Galactic Crisis Pact "primary instead".** The free secondary is the official window
-   (reused, not copied). The top voter's offer is created together with that window (the count
-   is already known) and answered after the window closes; the effect spends 1 strategy token
-   and calls `strategic_action.begin_overrule_primary` (no secondary of its own). ⚠ "Instead" is
-   read as the alternative use of the token: the engine does not forbid the top voter from also
-   following the free secondary. "Command tokens placed by the ability are placed from
+   (reused, not copied). The top voter's offer is created only when that window closes (a marker
+   remembers the top voter and whether they followed); the effect spends 1 strategy token and
+   calls `strategic_action.begin_overrule_primary` (no secondary of its own). "Instead" is
+   **exclusive**: a top voter who resolved the free secondary does not get the primary offer
+   (review decision, 2026-12-06). "Command tokens placed by the ability are placed from
    reinforcements" needs no new code: the engine's Diplomacy placement already does exactly that
    and the TE Warfare secondary places no token.
 5. **Imperial Arbiter.** The elected player gives one note to each **other** player who voted for
@@ -183,3 +184,46 @@ Night lanes as in T-0117. Never push.
   paid influence to equal the declared amount and reject any overpay?
 - Galactic Crisis Pact: should the top voter be barred from following the free secondary when
   they buy the primary (the text's "instead"), which would need the window to skip them?
+
+### Review fixes
+
+Applied on top of `09477f3b` after the reviewer's findings (commit in this session):
+
+1. **Crisis Pact is exclusive.** A top voter who resolves the free secondary can no longer buy
+   the primary. The primary offer is created only when the secondary window closes, by a
+   `FACTION_ABILITY_USED` internal event fired from `strategic_action._advance_window`
+   (`SECONDARY_CLOSED`). A `Duration.PHASE` marker remembers the top voter and whether they
+   followed; the marker is removed when the window closes, even if they followed, so a later
+   agenda never reads a stale marker. No offer exists while the window is open, so
+   `accept_offer` can no longer 422.
+2. **Crisis top voter declared.** `agenda_tally.declare_top_voter("crisis", [TopVoterQuery(RESOLVED)],
+   variant=PAX)` - a tied "most votes for the elected strategy card" goes to the speaker (R67 67.7).
+3. **Bot ballot legality.** `engine.legal._votes` builds "vote with everything" from the
+   holder's own planets plus at most the card's cap of **each** giver's planets (and a variant
+   with only the borrowed planets). Every generated `AgendaVote` is accepted by `cast_vote`.
+   Fast test: `tests/engine/test_legal_pax_political_secret.py`.
+4. **Political Secret key and per-giver cap.** The marker now uses
+   `promissory_play.effect_key(<color>_ps)` (no invented key), one marker per note; several notes
+   from different givers allow 3 planets of each. The cap is read from the card text
+   (`card_amounts.political_secret_planets`). Direct test with two givers added.
+5. **Card numbers from text.** `card_amounts` gained `industry_production_bonus`,
+   `arbiter_swap_amounts` and `political_secret_planets`; the `_INDUSTRY_PRODUCTION`,
+   `_ARBITER_TOKEN`, `_ARBITER_MAX` and `PAX_POLITICAL_SECRET_PLANETS` constants are gone. Tests
+   prove the Industry +4 reaches `production.producers` and the Commerce neighbour TG reaches
+   `economy.replenish_commodities`.
+6. **One Arbiter swap.** The official `agendas_laws._arbiter` and the PAX `arbiter_swap` both call
+   `agendas_laws.swap_strategy_cards`; the PAX hook spends the token count read from the card and
+   caps targets at the card's influence. A vote-order test asserts the note queue is
+   `["p2", "p3"]` for 2 vs 1 votes.
+7. **Exploration post-tactical test** fires a real `TACTICAL_ACTION/END` and accepts the offer,
+   proving the `exploration` window opens for the owner.
+8. **R51 §51.9** now states that the official Political Secret is not in PAX, the real marker key,
+   the per-giver cap and the two-note 3 + 3 case (removed the "official note reacts at reveal" line).
+
+QA re-run in this session: batch **255 passed**; engine fast files (`test_actions_parity`,
+`test_parity_*`, `test_legal_*`) **136 passed**; guards/neighbours **1696 passed**; full
+non-engine **8436 passed, 112 skipped, 2 failed** - both pre-existing at HEAD `5a3d1445`
+(`test_settle_label_classification` and `test_pax_gate_leaders::test_instinct_training...`, another
+lane; the second passes at `09477f3b` + this patch in a clean worktree). `ruff src tests` green;
+`mypy src tests` reports 2 errors in `src/core/hooks/relics_pax_b.py` (another lane's untracked
+file); my 8 files are mypy-clean. Audit: nine `coded`, two `partial` (unchanged).
