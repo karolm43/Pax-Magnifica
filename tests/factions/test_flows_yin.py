@@ -401,3 +401,62 @@ def test_pax_yin_spinner_pays_research_with_commodities(
     assert "amd" in state["players"][flow.me]["technologies"]
     assert state["players"][flow.me]["commodities"] == 0
     assert state["players"][flow.me]["trade_goods"] == 0
+
+
+# ------------------------------------------------------------------ PAX mechs (T-0116)
+
+
+def _pax_combat(flow: Flow, mine: dict[str, int], theirs: dict[str, int]) -> str:
+    """``me`` lands ``mine`` on a rival's planet holding ``theirs`` and starts the ground combat."""
+    position, _ = flow.plain_pair()
+    flow.set_tile(position, _TILE)
+    planet = flow.planets(position)[0]
+    flow.ground(position, planet, flow.other, theirs)
+    flow.space(position, flow.me, {"carrier": 1, **mine})
+    flow.activate(position)
+    flow.to_step("INVASION")
+    if flow.state()["invasion"] is None:
+        flow.post("/tactical/invasion/begin")
+    while flow.state()["invasion"]["phase"] != "COMMIT":
+        flow.post("/tactical/invasion/next")
+    flow.post("/tactical/invasion/commit", {"commits": [
+        {"planet": planet, "baseType": bt, "count": n} for bt, n in mine.items()
+    ]})
+    for _ in range(4):
+        if flow.state()["invasion"]["phase"] == "GROUND_COMBAT":
+            break
+        flow.post("/tactical/invasion/next")
+    flow.post("/tactical/battle/start", {"planet": planet})
+    return planet
+
+
+def test_pax_moyin_ashes_discount_and_deploy_options(pax_registry: StaticDataRegistry) -> None:
+    """PAX: with a Moyin's Ashes on the planet Indoctrination costs 1 less (infantry 1, mech 2)."""
+    flow = Flow(pax_registry, "yin", pax=True)
+    planet = _pax_combat(flow, {"infantry": 1, "mech": 1}, {"infantry": 2})
+    offer = flow.offer("Indoctrination")
+    options = {o["value"]: o["label"] for o in offer["inputs"][0]["options"]}
+    assert list(options) == ["infantry", "mech"]
+    assert "(1 influence)" in options["infantry"] and "(2 influence)" in options["mech"]
+    flow.accept("Indoctrination", {
+        "unit": "mech", "planets": _influence_planets(flow, flow.me, 2), "trade_goods": 0,
+    })
+    here = next(s for s in flow.state()["systems"].values() if planet in s["planet_units"])
+    assert here["planet_units"][planet][flow.other] == {"infantry": 1}
+    assert here["planet_units"][planet][flow.me].get("mech") == 2
+
+
+def test_pax_moyin_ashes_replaces_a_mech_with_a_mech(pax_registry: StaticDataRegistry) -> None:
+    """PAX DEPLOY: 2 additional influence to replace 1 MECH with 1 mech (3 with the discount) -
+    an option the official card does not have, usable against an opponent with only mechs."""
+    flow = Flow(pax_registry, "yin", pax=True)
+    planet = _pax_combat(flow, {"infantry": 1, "mech": 1}, {"mech": 1})
+    offer = flow.offer("Indoctrination")
+    assert [o["value"] for o in offer["inputs"][0]["options"]] == ["mech_for_mech"]
+    flow.accept("Indoctrination", {
+        "unit": "mech_for_mech", "planets": _influence_planets(flow, flow.me, 3),
+        "trade_goods": 0,
+    })
+    here = next(s for s in flow.state()["systems"].values() if planet in s["planet_units"])
+    assert not here["planet_units"][planet].get(flow.other)
+    assert here["planet_units"][planet][flow.me].get("mech") == 2

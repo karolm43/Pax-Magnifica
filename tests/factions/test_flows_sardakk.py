@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
 
 from src.core.registry import StaticDataRegistry
@@ -180,3 +182,45 @@ def test_pax_valkyrie_commits_from_planets(pax_registry: StaticDataRegistry) -> 
     })
     state_invasion = flow.state()["invasion"]
     assert state_invasion["committed"]["starpoint"]["infantry"] == 2
+
+
+# ------------------------------------------------------------------ PAX mechs (T-0116)
+
+
+def _lose_the_carrier(position: str, player: str) -> Callable[[Json], None]:
+    def edit(state: Json) -> None:
+        state["systems"][position]["space_units"][player].pop("carrier")
+
+    return edit
+
+
+def test_pax_valkyrie_stays_on_the_ships_after_the_space_combat(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Valkyrie Exoskeleton: after a space combat the mech in the space area does not count
+    against capacity while the Sardakk still has ships there. The carrier is lost after the combat
+    (God-Mode edit), so the mech is over capacity: the official game removes it when the action
+    moves on, the PAX card keeps it until the invasion is over."""
+    for registry, pax in ((StaticDataRegistry(), False), (pax_registry, True)):
+        flow = Flow(registry, "sardakk", pax=pax)
+        position, near = flow.plain_pair()
+        flow.set_tile(position, "26")  # a planet to invade
+        flow.space(near, flow.me, {"carrier": 1, "cruiser": 2, "mech": 1})
+        flow.space(position, flow.other, {"destroyer": 1})
+        flow.activate(position)
+        flow.decline_all()
+        flow.to_step("MOVEMENT")
+        flow.move(near, position, {"carrier": 1, "cruiser": 2},
+                  [{"baseType": "mech", "count": 1, "fromZone": "space"}])
+        flow.to_step("SPACE_COMBAT")
+        flow.start_space_combat()
+        flow.fight()
+        flow.edit(_lose_the_carrier(position, flow.me))
+        flow.post("/tactical/step/next")
+        state = flow.state()
+        mine = state["systems"][position]["space_units"].get(flow.me, {})
+        assert mine.get("cruiser", 0) > 0, "the Sardakk won with ships left"
+        assert (mine.get("mech", 0) == 1) is pax, (pax, mine)
+        # PAX: the mech is still there to land; official: nothing left to invade with.
+        assert (state["tactical_step"] == "INVASION") is pax, state["tactical_step"]
+        flow.close()

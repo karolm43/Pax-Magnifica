@@ -207,3 +207,25 @@ def test_pax_hegemonic_trade_policy_does_not_exhaust(pax_registry: StaticDataReg
     state = flow.state()
     assert "htp" not in state["players"][flow.me]["exhausted_technologies"]
     assert any(e["key"] == "technologies:htp:swap" for e in state["active_effects"])
+
+
+# ------------------------------------------------------------------ PAX mechs (T-0116)
+
+
+@covers("units:winnu_mech")
+def test_pax_reclaimer_places_an_infantry_on_mecatol_rex(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Reclaimer: on Mecatol Rex (or a legendary planet) the offer also lists 1 infantry."""
+    flow = Flow(pax_registry, "winnu", pax=True)
+    planet = _take_mecatol(flow, {"infantry": 1, "mech": 1})
+    offer = flow.offer("Reclaimer")
+    values = [o["value"] for item in offer["inputs"] for o in item["options"]]
+    assert "infantry" in values and "pds" in values
+    flow.accept("Reclaimer", {f"place:{planet}:0": "infantry"})
+    position = next(
+        p for p, system in flow.state()["systems"].items()
+        if system["planet_owners"].get(planet) == flow.me
+    )
+    units = flow.state()["systems"][position]["planet_units"][planet][flow.me]
+    assert units.get("mech") == 1 and units.get("infantry", 0) >= 1 and not units.get("pds")

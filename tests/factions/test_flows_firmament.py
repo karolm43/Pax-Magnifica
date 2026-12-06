@@ -284,3 +284,30 @@ def test_vos_hollow_during_a_space_combat(registry: StaticDataRegistry) -> None:
         pytest.skip("No ship was destroyed with this seed.")
     flow.accept("Vos Hollow")
     assert _me(flow)["leader_states"].get("obsidianagent") == "exhausted"
+
+
+# ------------------------------------------------------------------ PAX mechs / breakthroughs
+
+
+@covers("units:firmament_mech", "breakthroughs:firmamentbt")
+def test_pax_status_phase_end_viper_deploy_and_sowing(pax_registry: StaticDataRegistry) -> None:
+    """PAX: at the END of the status phase The Sowing places trade goods and the Viper EX-23 is
+    deployed into coexistence on a non-home planet of a player with no scored secrets."""
+    flow = Flow(pax_registry, "firmament", pax=True)
+    position, _ = flow.plain_pair()
+    flow.set_tile(position, "26")
+    planet = flow.planets(position)[0]
+    flow.ground(position, planet, flow.other, {"infantry": 1})
+    flow.player(lambda p: p.update(breakthrough_unlocked=True, trade_goods=4))
+    flow.to_status()
+    flow.finish_status()
+    flow.accept("The Sowing", {"amount": 2})
+    offer = flow.offer("Viper EX-23")
+    assert f"{position}|{planet}" in [o["value"] for o in offer["inputs"][0]["options"]]
+    flow.accept("Viper EX-23", {"planet": f"{position}|{planet}"})
+    state = flow.state()
+    assert state["players"][flow.me]["breakthrough_tg"] == 2
+    system = state["systems"][position]
+    assert system["planet_units"][planet][flow.me] == {"mech": 1}
+    assert system["planet_owners"][planet] == flow.other
+    assert flow.me in system["coexisting"][planet]

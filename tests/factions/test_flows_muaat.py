@@ -241,3 +241,26 @@ def test_pax_magmus_makes_a_supernova_a_producer(pax_registry: StaticDataRegistr
         producer for producer in view["producers"] if producer.get("sourceId") == "mr"
     ]
     assert magmus and int(magmus[0]["value"]) == 5
+
+
+# ------------------------------------------------------------------ PAX mechs (T-0116)
+
+
+@covers("units:muaat_mech")
+def test_pax_ember_colossus_answers_the_flagship_ability(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Ember Colossus: the flagship's ACTION (The Inferno) also lets a Colossus in the system
+    place an infantry - the offer pops up after the ACTION."""
+    flow = Flow(pax_registry, "muaat", pax=True)
+    planet = flow.planets(flow.home)[0]
+    flow.ground(flow.home, planet, flow.me, {"mech": 1})
+    flow.space(flow.home, flow.me, {"flagship": 1})
+    flow.player(lambda p: p.update(strategic_cc=2))
+    flow.use("unit", "muaat_flagship")
+    offer = flow.offer("Ember Colossus")
+    flow.accept("Ember Colossus", {"mechs": [offer["inputs"][0]["options"][0]["value"]]})
+    assert flow.state()["systems"][flow.home]["planet_units"][planet][flow.me] == {
+        "mech": 1, "infantry": 1}
+    notes = [n for n in flow.state()["ability_notes"] if n["component"] == "units:muaat_mech"]
+    assert notes, "the Activity feed names the Colossus"

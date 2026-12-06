@@ -256,3 +256,37 @@ def test_pax_sleeper_cell_locks_ship_moving_abilities(pax_registry: StaticDataRe
     flow.accept("Sleeper Cell")
     effects = [e for e in flow.state()["active_effects"] if e["key"].endswith(":pax_lock")]
     assert effects and effects[-1]["data"]["opponent"] == flow.other
+
+
+# ------------------------------------------------------------------ PAX mechs (T-0116)
+
+
+def test_pax_moll_terminus_pays_for_destroyed_structures(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Moll Terminus: taking a planet and destroying its structures gains 2 trade goods once
+    the invasion step closes."""
+    flow = Flow(pax_registry, "mentak", pax=True)
+    position, _ = flow.plain_pair()
+    flow.set_tile(position, "26")
+    planet = flow.planets(position)[0]
+    flow.ground(position, planet, flow.other, {"spacedock": 1})
+    flow.space(position, flow.me, {"carrier": 1, "mech": 1, "infantry": 1})
+    flow.player(lambda p: p.update(trade_goods=0))
+    flow.activate(position)
+    flow.to_step("INVASION")
+    if flow.state()["invasion"] is None:
+        flow.post("/tactical/invasion/begin")
+    flow.post("/tactical/invasion/commit", {"commits": [
+        {"planet": planet, "baseType": "mech", "count": 1},
+        {"planet": planet, "baseType": "infantry", "count": 1},
+    ]})
+    for _ in range(8):
+        if flow.state()["invasion"] is None:
+            break
+        flow.post("/tactical/invasion/next", ok=False)
+    state = flow.state()
+    assert state["systems"][position]["planet_owners"][planet] == flow.me
+    assert state["players"][flow.me]["trade_goods"] == 2
+    notes = [n for n in state["ability_notes"] if n["component"] == "units:mentak_mech"]
+    assert notes and notes[-1]["planet"] == planet

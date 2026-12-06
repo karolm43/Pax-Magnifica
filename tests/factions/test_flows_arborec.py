@@ -177,3 +177,30 @@ def test_pax_bioplasmosis_moves_ground_forces_and_structures(
     landed = flow.state()["systems"][position]["planet_units"]["starpoint"][flow.me]
     assert landed == {"mech": 1, "pds": 1}
     assert "bio" in flow.state()["players"][flow.me]["exhausted_technologies"]
+
+
+# ------------------------------------------------------------------ PAX mechs (T-0116)
+
+
+def test_pax_letani_behemoth_cannot_be_transported(pax_registry: StaticDataRegistry) -> None:
+    """PAX Letani Behemoth: a move that tries to pick it up from its planet is refused (422) while
+    its neighbour infantry rides along."""
+    flow = Flow(pax_registry, "arborec", pax=True)
+    target, source = flow.plain_pair()
+    flow.set_tile(source, "26")
+    planet = flow.planets(source)[0]
+    flow.ground(source, planet, flow.me, {"mech": 1, "infantry": 1})
+    flow.space(source, flow.me, {"carrier": 1})
+    flow.activate(target)
+    flow.decline_all()
+    flow.to_step("MOVEMENT")
+    refused = flow.client.post("/tactical/move", json={
+        "faction": "arborec", "fromPosition": source,
+        "ships": [{"baseType": "carrier", "count": 1}],
+        "cargo": [{"baseType": "mech", "count": 1, "fromZone": planet}],
+        "route": [source, target],
+    })
+    assert refused.status_code == 422 and "transported" in refused.text
+    flow.move(source, target, {"carrier": 1},
+              [{"baseType": "infantry", "count": 1, "fromZone": planet}])
+    assert flow.state()["systems"][source]["planet_units"][planet][flow.me] == {"mech": 1}
