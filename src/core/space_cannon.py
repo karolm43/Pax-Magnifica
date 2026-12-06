@@ -318,6 +318,28 @@ def zone_shooters(
     ]
 
 
+def fires_remotely(
+    state: GameState,
+    player_id: str,
+    active: str,
+    position: str,
+    shooter: SpaceCannonShooter,
+    grid: HexGrid | None = None,
+) -> bool:
+    """May ``shooter`` in ``position`` use SPACE CANNON against the ``active`` system?
+
+    DEEP SPACE CANNON does it on its own (RULES.md 38.2); a PERMIT hook adds groups without it
+    (PAX Trrakan: units in systems with the owner's command tokens adjacent to the active
+    system). ONE reader for ``offense_shooters`` and the range lens ``coverage``.
+    """
+    if shooter.deep:
+        return True
+    return rules_hooks.permits(
+        rules_hooks.POINT_SPACE_CANNON_REMOTE, state, player_id,
+        {"position": position, "active": active, "grid": grid},
+    )
+
+
 def offense_shooters(
     state: GameState,
     grid: HexGrid,
@@ -340,7 +362,7 @@ def offense_shooters(
         result.extend(
             replace(s, remote=True)
             for s in _system_shooters(state, registry, player_id, neighbor)
-            if s.deep
+            if fires_remotely(state, player_id, active, neighbor, s, grid)
         )
     deferred = deferred_dock_shooters(state, registry, player_id)
     result.extend(
@@ -512,7 +534,12 @@ def coverage(
             # The shooter's adjacency (RULES.md 61.7) - the same layers as ``offense_shooters``.
             neighbors = board_graph.neighbors_for_player(state, grid, player_id, position)
             for neighbor in sorted(neighbors):
-                covering.extend(s for s in positions.get(neighbor, []) if s.deep)
+                covering.extend(
+                    s for s in positions.get(neighbor, [])
+                    if fires_remotely(
+                        state, player_id, position, neighbor, s, grid
+                    )
+                )
             if not covering:
                 continue
             count = sum(s.count for s in covering)

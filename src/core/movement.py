@@ -432,16 +432,25 @@ def _capacity_provided(
     faction_id: str | None,
     technologies: list[str],
     base_type: str,
+    *,
+    state: GameState | None = None,
+    player_id: str = "",
 ) -> int:
     """Pojemność transportowa jednego statku ``base_type`` (wariant gracza) — RULES.md 32.3 T1.
 
     Czyta ``capacityValue`` z WARIANTU jednostki (uwzględnia ulepszenia). Zwraca 0,
     gdy jednostka nie ma pojemności (np. destroyer, cruiser) lub jest nieznana.
+    ``state`` + ``player_id`` add the ``capacity.bonus`` hook (PAX Magmus).
     """
     unit = resolve_unit_variant(registry, faction_id, technologies, base_type)
     if unit is None or unit.capacity_value is None:
         return 0
-    return max(unit.capacity_value, 0)
+    base = max(unit.capacity_value, 0)
+    if state is not None and player_id:
+        from src.core import capacity  # locally: capacity imports movement? no, keep it small
+
+        base += capacity.unit_capacity_bonus(state, player_id, base_type)
+    return max(base, 0)
 
 
 def _capacity_used(
@@ -754,7 +763,8 @@ def _resolve_rift_losses(
 
     def provided() -> int:
         return sum(
-            _capacity_provided(registry, faction_id, technologies, bt) * n
+            _capacity_provided(registry, faction_id, technologies, bt, state=state,
+                               player_id=player_id) * n
             for bt, n in survivors.items()
         )
 
@@ -1073,7 +1083,9 @@ def move_fleet(
                     _capacity_used(registry, faction_id, technologies, bt) * n
                     for (pos, bt, _zone), n in needed_by_key.items() if pos == pickup_pos
                 )
-        if exempt_cargo > _capacity_provided(registry, faction_id, technologies, _FLAGSHIP):
+        if exempt_cargo > _capacity_provided(
+            registry, faction_id, technologies, _FLAGSHIP, state=state, player_id=player_id
+        ):
             raise ValueError(
                 "Only your flagship may transport units out of systems that contain your "
                 "command tokens - they do not fit in it."
@@ -1095,7 +1107,8 @@ def move_fleet(
 
         # T1/T5: ładunek ≤ wolna pojemność statków ruszających.
         provided = sum(
-            _capacity_provided(registry, faction_id, technologies, bt) * c
+            _capacity_provided(registry, faction_id, technologies, bt, state=state,
+                               player_id=player_id) * c
             for bt, c in ships.items()
         )
         # Structures under Miniaturization ride any ship and use no capacity (RULES.md 62.29).

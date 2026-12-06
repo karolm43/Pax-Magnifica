@@ -459,7 +459,13 @@ def wormhole_list(state: GameState, registry: StaticDataRegistry, position: str)
     if system is not None:
         found += [wh.upper() for wh in system.token_wormholes()]
     found += unit_wormholes(state).get(position, [])
-    found += sorted(action_wormholes(state, position))
+    action = action_wormholes(state, position)
+    # "-TYPE" = the ACTIVE player treats the system as if it did not contain that wormhole
+    # (PAX Emissary Taivra, R67.8); "TYPE" adds one, as for Lazax Gate Folding.
+    excluded = {entry[1:] for entry in action if entry.startswith("-")}
+    if excluded:
+        found = [kind for kind in found if kind not in excluded]
+    found += sorted(entry for entry in action if not entry.startswith("-"))
     return found
 
 

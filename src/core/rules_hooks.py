@@ -347,6 +347,18 @@ POINT_COMBAT_AFB_INFANTRY_KILL = "combat.afb_infantry_kill"
 # PERMIT -> inni gracze (``ctx["mover"]``) nie mogą przelatywać statkami przez system
 # ``ctx["position"]``. Pytany KAŻDY gracz poza ruszającym (Aerie Hololattice).
 POINT_MOVEMENT_PASSAGE_BLOCKED = "movement.passage_blocked"
+# PERMIT -> in the space combat in ``ctx["position"]`` the player cannot resolve abilities that
+# would move ships (retreats stay allowed - unlike ``ActiveCombat.no_retreat``); the ONE reader
+# is ``retreat.ships_move_destinations`` (PAX Ipswitch, R67.8).
+POINT_MOVEMENT_SHIP_ABILITIES_LOCKED = "movement.ship_abilities_locked"
+# MODIFY -> extra capacity of each unit of ``ctx["base_type"]`` in ``ctx["position"]`` (PAX
+# Magmus: war suns gain +1 per war sun/flagship/supernova); read by ``capacity.capacity_report``
+# and ``movement._capacity_provided``.
+POINT_CAPACITY_BONUS = "capacity.bonus"
+# PERMIT -> the group in ``ctx["position"]`` may use its SPACE CANNON against the active system
+# without DEEP SPACE CANNON (PAX Trrakan: systems with your command tokens adjacent to the
+# active system); read only by ``space_cannon.fires_remotely``.
+POINT_SPACE_CANNON_REMOTE = "space_cannon.remote"
 # MODIFY -> wartość PRODUCTION samej PLANETY gracza (``ctx["planet"]``, ``position``) - planeta
 # produkuje „jak jednostka” (Aerie Hololattice: planeta ze strukturą gracza = PRODUCTION 1).
 POINT_PRODUCTION_PLANET_VALUE = "production.planet_value"

@@ -20,6 +20,7 @@ from src.core import (
     card_draw,
     cooperative,
     economy,
+    exploration,
     faction_components,
     leaders,
     promissory_notes,
@@ -28,6 +29,7 @@ from src.core import (
 )
 from src.core import offer_inputs as oi
 from src.core.combat import resolve_unit_variant
+from src.core.components import ComponentCategory
 from src.core.dice import DIE_SIDES, next_rng
 from src.core.fleet_pool import unit_name
 from src.core.game_events import Duration, GameEvent, Moment
@@ -39,6 +41,7 @@ from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import (
     POINT_COMBAT_SUSTAIN_DENIED,
     POINT_MOVEMENT_PASS_FOREIGN_SHIPS,
+    POINT_MOVEMENT_SHIP_ABILITIES_LOCKED,
     POINT_PAYMENT_TRADE_GOOD_VALUE,
     SOURCE_EFFECT,
     SOURCE_FACTION,
@@ -70,7 +73,10 @@ CORSAIR = "mentak_cruiser3"
 
 PILLAGE = "pillage"
 SMENTARION = "smentarion"  # ``FACTION_ABILITY_USED``: przeciwnik wybiera notkę dla S'ula Mentarion
+SMENTARION_PAX = "smentarion_pax"  # PAX: note AND 1 action card from the victim
 SLEEPER = f"leaders:{HERO}:sleeper"  # efekt Sleeper Cell na czas walki (data: seen)
+SLEEPER_PAX = f"leaders:{HERO}:pax_sleeper"  # PAX Sleeper Cell combat effect (data: seen)
+SLEEPER_PAX_LOCK = f"leaders:{HERO}:pax_lock"  # PAX: the opponent cannot move ships
 _AMBUSH_SHIPS = ("cruiser", "destroyer")  # „up to 2 of your cruisers or destroyers”
 _AMBUSH_MAX = 2
 _PILLAGE_MIN_TG = 3  # „If they have 3 or more trade goods”
@@ -488,6 +494,80 @@ def suffi_an(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     card_draw.draw_action_card(state, target)
 
 
+# ------------------------------------------------------------------------ Suffi An PAX
+# "Then, you may allow 1 of these players to explore 1 of their planets."
+
+_PAX_EXPLORE = "none"
+
+
+def _pax_explore_options(
+    state: GameState, registry: StaticDataRegistry, players: list[str]
+) -> list[dict[str, Any]]:
+    """``player|position|planet`` for every controlled planet with a trait of those players."""
+    if state.exploration is not None:
+        return []  # another exploration must be finished first
+    found: list[dict[str, Any]] = []
+    for pid in players:
+        for position, system in sorted(state.systems.items()):
+            for planet, owner in sorted(system.planet_owners.items()):
+                if owner != pid or not exploration.explorable(registry, planet, state):
+                    continue
+                name = (
+                    registry.planets[planet].name if planet in registry.planets else planet
+                )
+                found.append(oi.option(f"{pid}|{position}|{planet}", f"{pid}: {name}"))
+    return found
+
+
+def pax_suffi_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str, ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    target = str(ctx.get("target") or "")
+    options = _pax_explore_options(state, registry, [player_id, target])
+    if not options:
+        return []
+    return [oi.choice(
+        "explorer", "Allow a player to explore 1 of their planets",
+        options + [oi.option(_PAX_EXPLORE, "Do not explore")],
+    )]
+
+
+cooperative.register_pull(f"leaders:{AGENT}", _pillaged, mutual=True,
+                          variant=variants.BLACK_SPECTRUM)
+
+
+@on_event(
+    GameEvent.FACTION_ABILITY_USED, Moment.AFTER, HookSource(SOURCE_LEADER, AGENT),
+    where={"ability": PILLAGE}, optional=True, condition=_agent_ready,
+    inputs=pax_suffi_inputs, covers=f"leaders:{AGENT}", variant=variants.BLACK_SPECTRUM,
+    label="Suffi An: both draw 1 action card, then explore",
+)
+def suffi_an_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """PAX Suffi An: after Pillage, exhaust this card; you and that player each draw 1 action
+    card. Then, you may allow 1 of these players to explore 1 of their planets."""
+    target = str(ctx.get("target") or "")
+    if target not in state.players:
+        raise ValueError("Unknown Pillage target.")
+    registry = _registry()
+    faction_components.pay_cost(state, registry, player_id, "leader", AGENT)
+    card_draw.draw_action_card(state, player_id)
+    card_draw.draw_action_card(state, target)
+    choice = str((ctx.get("params") or {}).get("explorer") or _PAX_EXPLORE)
+    if choice == _PAX_EXPLORE:
+        return
+    explorer, position, planet = choice.split("|", 2)
+    system = state.systems.get(position)
+    if (
+        explorer not in (player_id, target)
+        or system is None
+        or system.planet_owners.get(planet) != explorer
+        or not exploration.explorable(registry, planet, state)
+        or state.exploration is not None
+    ):
+        raise ValueError("Allow 1 of those players to explore 1 of their planets.")
+    exploration.start_exploration(state, registry, explorer, position, [planet])
+
+
 # ------------------------------------------------------------------ S'ula Mentarion (commander)
 
 
@@ -559,6 +639,81 @@ def sula_mentarion_give(state: GameState, player_id: str, ctx: Mapping[str, Any]
     promissory_notes.transfer(state, str(ctx["target"]), player_id, note)
 
 
+# -------------------------------------------------------- S'ula Mentarion PAX (note + card)
+
+
+def _action_card_name(registry: StaticDataRegistry, card_id: str) -> str:
+    card = registry.catalog.get(ComponentCategory.ACTION_CARD, card_id)
+    return str(getattr(card, "name", None) or card_id)
+
+
+def _pax_commander_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    if ctx.get("kind") != _SPACE or ctx.get("winner") != player_id:
+        return False
+    other = str(ctx.get("defender") if ctx.get("attacker") == player_id else ctx.get("attacker"))
+    victim = state.players.get(other)
+    if victim is None:
+        return False
+    return bool(
+        promissory_notes.giveable(state, other, player_id)
+        or victim.private.action_cards
+    )
+
+
+@on_event(
+    GameEvent.COMBAT_WON, Moment.AFTER, HookSource(SOURCE_LEADER, COMMANDER),
+    optional=True, condition=_pax_commander_ready, covers=f"leaders:{COMMANDER}",
+    variant=variants.BLACK_SPECTRUM, label="S'ula Mentarion: take a note and an action card",
+)
+def sula_mentarion_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """PAX S'ula Mentarion: after you win a space combat, force the opponent to give you 1
+    promissory note and 1 action card from their hand, if able."""
+    other = ctx.get("defender") if ctx.get("attacker") == player_id else ctx.get("attacker")
+    faction_components.ability_used(state, player_id, SMENTARION_PAX, str(other))
+
+
+def pax_note_choice_inputs(
+    state: GameState, registry: StaticDataRegistry, decider: str, ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    owner = str(ctx.get("player") or "")
+    inputs: list[dict[str, Any]] = []
+    hand = promissory_notes.giveable(state, decider, owner)
+    if hand:
+        inputs.append(oi.choice(
+            "note", "Promissory note you give to the Mentak player",
+            [oi.option(n, _note_label(state, registry, n), f"{n}#{i}")
+             for i, n in enumerate(hand)],
+        ))
+    cards = list(dict.fromkeys(state.players[decider].private.action_cards))
+    if cards:
+        inputs.append(oi.choice(
+            "card", "Action card you give to the Mentak player",
+            [oi.option(card, _action_card_name(registry, card), ref=("actionCard", card))
+             for card in cards],
+        ))
+    return inputs
+
+
+@on_event(
+    GameEvent.FACTION_ABILITY_USED, Moment.AFTER, HookSource(SOURCE_LEADER, COMMANDER),
+    where={"ability": SMENTARION_PAX}, decide=True, decider=_target_decides,
+    inputs=pax_note_choice_inputs, covers=f"leaders:{COMMANDER}",
+    variant=variants.BLACK_SPECTRUM, label="S'ula Mentarion: give a note and an action card",
+)
+def sula_mentarion_pax_give(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """The opponent chooses the note and the action card they give ("if able" per piece)."""
+    if ctx.get("player") != player_id:
+        return
+    params = ctx.get("params") or {}
+    victim = str(ctx["target"])
+    note = str(params.get("note") or "")
+    if note:
+        promissory_notes.transfer(state, victim, player_id, note)
+    card = str(params.get("card") or "")
+    if card:
+        card_draw.transfer_action_card(state, victim, player_id, card)
+
+
 # --------------------------------------------------- Ipswitch, Loose Cannon — Sleeper Cell (hero)
 
 
@@ -596,9 +751,11 @@ def sleeper_cell(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> N
     )
 
 
-def _sleeper_pending(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
+def _sleeper_pending(
+    state: GameState, player_id: str, _ctx: Mapping[str, Any], key: str = SLEEPER
+) -> bool:
     combat = _my_space_combat(state, player_id)
-    effect = next(iter(active_effects.effects_for(state, player_id, SLEEPER)), None)
+    effect = next(iter(active_effects.effects_for(state, player_id, key)), None)
     return (
         combat is not None
         and effect is not None
@@ -609,10 +766,10 @@ def _sleeper_pending(state: GameState, player_id: str, _ctx: Mapping[str, Any]) 
 _NO_SOURCE = "none"
 
 
-def _fresh_sleepers(state: GameState, player_id: str) -> list[str]:
+def _fresh_sleepers(state: GameState, player_id: str, key: str = SLEEPER) -> list[str]:
     """Typy statków do postawienia: statki przeciwnika zniszczone od ostatniego sprawdzenia."""
     combat = _my_space_combat(state, player_id)
-    effect = next(iter(active_effects.effects_for(state, player_id, SLEEPER)), None)
+    effect = next(iter(active_effects.effects_for(state, player_id, key)), None)
     if combat is None or effect is None:
         return []
     seen = int(effect.data.get("seen", 0))
@@ -638,13 +795,13 @@ def _sleeper_type_ok(state: GameState, player_id: str, base_type: str) -> bool:
     return unit is not None and unit.cost is not None and is_space_unit(base_type)
 
 
-def sleeper_inputs(
-    state: GameState, registry: Any, player_id: str, _ctx: Mapping[str, Any]
+def _sleeper_input_options(
+    state: GameState, registry: Any, player_id: str, key: str = SLEEPER
 ) -> list[dict[str, Any]]:
     """Pusta rezerwa: skąd zdjąć statek (F_mentak) - albo go nie stawiać (wybór gracza)."""
     inputs: list[dict[str, Any]] = []
     left: dict[str, int | None] = {}
-    for index, base_type in enumerate(_fresh_sleepers(state, player_id)):
+    for index, base_type in enumerate(_fresh_sleepers(state, player_id, key)):
         if base_type not in left:
             left[base_type] = reinforcements_left(state, player_id, base_type)
         stock = left[base_type]
@@ -662,18 +819,27 @@ def sleeper_inputs(
     return inputs
 
 
+def sleeper_inputs(
+    state: GameState, registry: Any, player_id: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    return _sleeper_input_options(state, registry, player_id)
+
+
 def _place_sleepers(
-    state: GameState, player_id: str, ctx: Mapping[str, Any] | None = None
+    state: GameState,
+    player_id: str,
+    ctx: Mapping[str, Any] | None = None,
+    key: str = SLEEPER,
 ) -> None:
     """Stawia statki za statki przeciwnika zniszczone od ostatniego sprawdzenia (bez kosztu).
 
     Pusta rezerwa: statek zdjęty z systemu bez żetonu Mentaka, gdy gracz tak wybrał
     (F_mentak, R_component_limitations - ``core.board_reinforcements``)."""
     combat = _my_space_combat(state, player_id)
-    effect = next(iter(active_effects.effects_for(state, player_id, SLEEPER)), None)
+    effect = next(iter(active_effects.effects_for(state, player_id, key)), None)
     if combat is None or effect is None:
         return
-    fresh = _fresh_sleepers(state, player_id)
+    fresh = _fresh_sleepers(state, player_id, key)
     effect.data = {**effect.data, "seen": len(combat.destroyed_all)}
     system = state.systems[combat.position]
     params = (ctx or {}).get("params") or {}
@@ -764,6 +930,147 @@ def sleeper_on_direct_hit(state: GameState, player_id: str, ctx: Mapping[str, An
         )
         data["early"] = [*(data.get("early") or []), index]
     effect.data = data
+
+
+# ------------------------------------------------------ Ipswitch PAX (lock + same salvage)
+
+
+def _pax_opponent(state: GameState, player_id: str) -> str:
+    combat = _my_space_combat(state, player_id)
+    return _opponent(combat, player_id) if combat is not None else ""
+
+
+@on_event(
+    GameEvent.COMBAT, Moment.START, HookSource(SOURCE_LEADER, HERO),
+    optional=True, condition=_hero_ready, covers=f"leaders:{HERO}",
+    variant=variants.BLACK_SPECTRUM, label="Ipswitch: Sleeper Cell",
+)
+def sleeper_cell_pax(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
+    """PAX Ipswitch: at the start of a space combat, purge this card; your opponent cannot
+    resolve abilities that would move ships during this combat, and destroyed opposing ships
+    are replaced with matching ships from your reinforcements."""
+    combat = _my_space_combat(state, player_id)
+    if combat is None:
+        raise ValueError("Sleeper Cell is used at the start of a space combat you fight in.")
+    faction_components.pay_cost(state, _registry(), player_id, "leader", HERO)
+    opponent = _opponent(combat, player_id)
+    active_effects.add_effect(
+        state, SLEEPER_PAX, Duration.COMBAT, owner=player_id,
+        data={"seen": len(combat.destroyed_all)},
+    )
+    active_effects.add_effect(
+        state, SLEEPER_PAX_LOCK, Duration.COMBAT, owner=None,
+        data={"opponent": opponent, "position": combat.position},
+    )
+    ability_notes.note(
+        state, player_id, f"leaders:{HERO}", "Sleeper Cell",
+        position=combat.position, victim=opponent,
+    )
+
+
+def _sleeper_pending_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    return _sleeper_pending(state, player_id, ctx, SLEEPER_PAX)
+
+
+def pax_sleeper_inputs(
+    state: GameState, registry: Any, player_id: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    return _sleeper_input_options(state, registry, player_id, SLEEPER_PAX)
+
+
+@on_event(
+    GameEvent.COMBAT_ROUND, Moment.END, HookSource(SOURCE_EFFECT, SLEEPER_PAX),
+    condition=_sleeper_pending_pax, decide=True, inputs=pax_sleeper_inputs,
+    covers=f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM,
+    label="Sleeper Cell: place ships",
+)
+def sleeper_pax_after_losses(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """Ships destroyed in the round are replaced after both sides assigned losses (F_mentak)."""
+    _place_sleepers(state, player_id, ctx, SLEEPER_PAX)
+
+
+@on_event(
+    GameEvent.COMBAT_ROUND, Moment.START, HookSource(SOURCE_EFFECT, SLEEPER_PAX),
+    condition=_sleeper_pending_pax, decide=True, inputs=pax_sleeper_inputs,
+    covers=f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM,
+    label="Sleeper Cell: place ships",
+)
+def sleeper_pax_before_round(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """Losses from Ambush (before round 1) - ships before the round's dice."""
+    _place_sleepers(state, player_id, ctx, SLEEPER_PAX)
+
+
+def _pax_own_direct_hit(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    return (
+        ctx.get("player") == player_id
+        and ctx.get("card") in DIRECT_HIT
+        and _my_space_combat(state, player_id) is not None
+        and any(active_effects.effects_for(state, player_id, SLEEPER_PAX))
+    )
+
+
+@on_event(
+    GameEvent.ACTION_CARD_PLAYED, Moment.WHEN, HookSource(SOURCE_EFFECT, SLEEPER_PAX),
+    condition=_pax_own_direct_hit, covers=f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM,
+    label="Sleeper Cell: Direct Hit",
+)
+def sleeper_pax_direct_hit(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
+    """Mentak's Direct Hit: the destroyed ship is replaced at once, before other ships use
+    SUSTAIN DAMAGE (F_mentak 7.1)."""
+    for effect in active_effects.effects_for(state, player_id, SLEEPER_PAX):
+        effect.data = {**effect.data, "direct_hit": True}
+
+
+def _pax_direct_hit_loss(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    effect = next(iter(active_effects.effects_for(state, player_id, SLEEPER_PAX)), None)
+    return (
+        effect is not None
+        and bool(effect.data.get("direct_hit"))
+        and ctx.get("player") != player_id
+        and ctx.get("zone") == _SPACE
+        and _my_space_combat(state, player_id) is not None
+    )
+
+
+@on_event(
+    GameEvent.UNIT_DESTROYED, Moment.AFTER, HookSource(SOURCE_EFFECT, SLEEPER_PAX),
+    condition=_pax_direct_hit_loss, covers=f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM,
+    label="Sleeper Cell: place ship",
+)
+def sleeper_pax_on_direct_hit(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """F_mentak 7.1: after the Mentak's Direct Hit the ship of that type is placed at once
+    (the empty-reinforcement source choice stays for the end of the round)."""
+    combat = _my_space_combat(state, player_id)
+    effect = next(iter(active_effects.effects_for(state, player_id, SLEEPER_PAX)), None)
+    if combat is None or effect is None:
+        return
+    data = {k: v for k, v in effect.data.items() if k != "direct_hit"}
+    base_type = str(ctx.get("base_type"))
+    index = len(combat.destroyed_all) - 1
+    if (
+        index >= int(data.get("seen", 0))
+        and _sleeper_type_ok(state, player_id, base_type)
+        and not board_reinforcements.needs_board_source(state, player_id, base_type)
+    ):
+        place_units(
+            state, state.systems[combat.position], _SPACE, player_id, base_type, 1,
+            UnitCause.PLACED,
+        )
+        data["early"] = [*(data.get("early") or []), index]
+    effect.data = data
+
+
+@register(POINT_MOVEMENT_SHIP_ABILITIES_LOCKED, HookSource(SOURCE_EFFECT, SLEEPER_PAX_LOCK),
+          HookKind.PERMIT, covers=f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM)
+def sleeper_pax_lock(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """PAX Ipswitch: the opponent cannot resolve abilities that would move ships during this
+    combat (retreats stay allowed - the card names abilities)."""
+    position = str(ctx.get("position") or "")
+    return any(
+        effect.data.get("opponent") == player_id
+        and effect.data.get("position") == position
+        for effect in active_effects.effects_for(state, player_id, SLEEPER_PAX_LOCK)
+    )
 
 
 # ------------------------------------------------------------------- Fourth Moon, Moll Terminus

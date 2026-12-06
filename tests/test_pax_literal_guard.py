@@ -963,7 +963,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "ah": ("registration", 1),
             "ambuscade": ("registration", 2),
             "amd": ("registration", 1),
-            "argentcommander": ("registration", 3),
+            "argentcommander": ("registration", 5),
         },
         "_ambuscade_condition": {
             "ambuscade": ("registration", 1),
@@ -982,6 +982,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         },
         "strike_wing_ambuscade": {
             "ambuscade": ("registration", 1),
+        },
+        "trrakan_remote_ability": {
+            "argentcommander": ("registration", 2),
         },
     },
     "src/core/hooks/factions/bastion.py": {
@@ -1080,12 +1083,15 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     "src/core/hooks/factions/ghost.py": {
         "<module>": {
             "ds": ("registration", 1),
-            "ghostagent": ("registration", 3),
-            "ghostcommander": ("registration", 1),
+            "ghostagent": ("registration", 4),
+            "ghostcommander": ("registration", 2),
             "iff": ("registration", 2),
         },
         "_iff_condition": {
             "iff": ("registration", 1),
+        },
+        "_pax_allow_ready": {
+            "ghostcommander": ("registration", 1),
         },
         "_seravus_unlocked": {
             "ghostcommander": ("registration", 1),
@@ -1105,11 +1111,32 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "emissary_taivra": {
             "ghostagent": ("registration", 4),
         },
+        "emissary_taivra_pax": {
+            "ghostagent": ("registration", 4),
+        },
         "iff_inputs": {
             "iff": ("registration", 1),
         },
+        "pax_taivra_action_wormholes": {
+            "ghostagent": ("registration", 1),
+        },
+        "pax_taivra_adjacent": {
+            "ghostagent": ("registration", 1),
+        },
+        "pax_taivra_cut": {
+            "ghostagent": ("registration", 1),
+        },
         "sai_seravus": {
             "ghostcommander": ("registration", 3),
+        },
+        "sai_seravus_pax": {
+            "ghostcommander": ("registration", 3),
+        },
+        "sai_seravus_pax_allow": {
+            "ghostcommander": ("registration", 3),
+        },
+        "sai_seravus_pax_gate": {
+            "ghostcommander": ("registration", 2),
         },
     },
     "src/core/hooks/factions/hacan.py": {
@@ -1302,9 +1329,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     "src/core/hooks/factions/mentak.py": {
         "<module>": {
             "mentak_mech": ("registration", 1),
-            "mentakagent": ("registration", 2),
+            "mentakagent": ("registration", 3),
             "mentakcommander": ("registration", 1),
-            "mentakhero": ("registration", 2),
+            "mentakhero": ("registration", 4),
             "pop": ("gated", 1),
         },
         "_activated_mentak_system": {
@@ -1340,13 +1367,34 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "sleeper_cell": {
             "mentakhero": ("registration", 4),
         },
+        "sleeper_cell_pax": {
+            "mentakhero": ("registration", 4),
+        },
         "sleeper_direct_hit": {
             "mentakhero": ("registration", 1),
         },
         "sleeper_on_direct_hit": {
             "mentakhero": ("registration", 1),
         },
+        "sleeper_pax_after_losses": {
+            "mentakhero": ("registration", 1),
+        },
+        "sleeper_pax_before_round": {
+            "mentakhero": ("registration", 1),
+        },
+        "sleeper_pax_direct_hit": {
+            "mentakhero": ("registration", 1),
+        },
+        "sleeper_pax_lock": {
+            "mentakhero": ("registration", 1),
+        },
+        "sleeper_pax_on_direct_hit": {
+            "mentakhero": ("registration", 1),
+        },
         "suffi_an": {
+            "mentakagent": ("registration", 3),
+        },
+        "suffi_an_pax": {
             "mentakagent": ("registration", 3),
         },
         "sula_mentarion": {
@@ -1355,6 +1403,12 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "sula_mentarion_give": {
             "mentakcommander": ("registration", 1),
         },
+        "sula_mentarion_pax": {
+            "mentakcommander": ("registration", 2),
+        },
+        "sula_mentarion_pax_give": {
+            "mentakcommander": ("registration", 2),
+        },
     },
     "src/core/hooks/factions/muaat.py": {
         "<module>": {
@@ -1362,7 +1416,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "mr": ("registration", 1),
             "muaat_mech": ("registration", 1),
             "muaat_warsun2": ("registration", 1),
-            "muaatcommander": ("registration", 1),
+            "muaatcommander": ("registration", 3),
             "pws2": ("registration", 3),
         },
         "_fires_blocker": {
@@ -1379,6 +1433,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         },
         "magmus": {
             "muaatcommander": ("registration", 3),
+        },
+        "magmus_pax_capacity": {
+            "muaatcommander": ("registration", 2),
         },
         "magmus_reactor_move": {
             "mr": ("registration", 2),
@@ -1474,8 +1531,8 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     "src/core/hooks/factions/sardakk.py": {
         "<module>": {
             "sardakk_mech": ("registration", 1),
-            "sardakkagent": ("registration", 2),
-            "sardakkhero": ("registration", 2),
+            "sardakkagent": ("registration", 3),
+            "sardakkhero": ("registration", 6),
             "tekklar": ("registration", 3),
             "vpw": ("registration", 1),
         },
@@ -1485,8 +1542,23 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "_hero_window": {
             "sardakkhero": ("registration", 1),
         },
+        "_pax_agent_ready": {
+            "sardakkagent": ("registration", 1),
+        },
         "_tekklar_condition": {
             "tekklar": ("registration", 1),
+        },
+        "pax_hero_blocks_action_cards": {
+            "sardakkhero": ("registration", 1),
+        },
+        "pax_hero_effect_inputs": {
+            "sardakkhero": ("registration", 1),
+        },
+        "pax_hero_hits": {
+            "sardakkhero": ("registration", 1),
+        },
+        "pax_hero_skips_bombardment": {
+            "sardakkhero": ("registration", 1),
         },
         "supremacy_inputs": {
             "tactical": ("display", 1),
@@ -1494,14 +1566,23 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "tekklar_conditioning": {
             "sardakkhero": ("registration", 1),
         },
+        "tekklar_conditioning_pax": {
+            "sardakkhero": ("registration", 2),
+        },
         "tekklar_legion": {
             "tekklar": ("registration", 1),
         },
         "tro_exhaust": {
             "sardakkagent": ("registration", 3),
         },
+        "tro_exhaust_pax": {
+            "sardakkagent": ("registration", 3),
+        },
         "tro_place": {
             "sardakkagent": ("registration", 2),
+        },
+        "tro_place_pax": {
+            "sardakkagent": ("registration", 3),
         },
         "valkyrie_exoskeleton": {
             "sardakk_mech": ("registration", 2),
@@ -1565,6 +1646,12 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "_commander_unlocked": {
             "winnucommander": ("registration", 1),
         },
+        "_mathis_pax_blocker": {
+            "winnuhero": ("registration", 1),
+        },
+        "_mathis_pax_ready": {
+            "winnuhero": ("registration", 1),
+        },
         "hegemonic_trade_policy": {
             "htp": ("registration", 3),
         },
@@ -1576,6 +1663,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         },
         "imperial_seal": {
             "winnuhero": ("registration", 1),
+        },
+        "imperial_seal_pax": {
+            "winnuhero": ("registration", 4),
         },
         "lazax_gate_folding": {
             "lgf": ("registration", 2),
@@ -1590,6 +1680,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "winnu_mech": ("registration", 2),
         },
         "rickar_rickani": {
+            "winnucommander": ("registration", 2),
+        },
+        "rickar_rickani_pax": {
             "winnucommander": ("registration", 2),
         },
     },

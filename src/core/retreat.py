@@ -374,9 +374,22 @@ def ships_move_destinations(
     To NIE odwrót (O4 bez wymogu własnej obecności): wystarczy, że w celu nie ma statków
     innego gracza; nadal odpadają supernowa i pole asteroid bez Antimass Deflectors (mgławica
     dozwolona - R_nebula notes/2). Benediction: a combatant cannot move its ships out
-    (``ship_movement_locked`` - RULES.md 62.23).
+    (``ship_movement_locked`` - RULES.md 62.23). PAX Ipswitch: the opponent cannot resolve
+    ship-moving abilities during the combat (``movement.ship_abilities_locked``) - retreats
+    stay allowed.
     """
     if ship_movement_locked(state, position, player_id):
+        return []
+    combat = state.active_combat
+    if (
+        combat is not None
+        and combat.position == position
+        and player_id in (combat.attacker, combat.defender)
+        and rules_hooks.permits(
+            rules_hooks.POINT_MOVEMENT_SHIP_ABILITIES_LOCKED, state, player_id,
+            {"position": position},
+        )
+    ):
         return []
     can_enter_asteroids = _can_enter_asteroids(state, player_id)
     result: list[str] = []

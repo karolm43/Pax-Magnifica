@@ -16,6 +16,7 @@ from src.core import (
     active_effects,
     board_graph,
     cooperative,
+    custodians,
     exhaust,
     faction_components,
     leaders,
@@ -25,6 +26,7 @@ from src.core import (
     ship_roles,
     strategic_action,
     unit_ops,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.game_events import Duration, GameEvent, Moment
@@ -496,9 +498,15 @@ def rickar_rickani(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
     system, your home system, and each system that contains a legendary planet.
     (Raz +2 — F_winnu.)"""
     position = str(ctx.get("position") or "")
+    return _COMMANDER_BONUS if _special_combat_system(state, player_id, position) else 0
+
+
+def _special_combat_system(state: GameState, player_id: str, position: str) -> bool:
+    """Mecatol Rex, the player's home system or a system with a legendary planet (one condition
+    is enough - F_winnu 46-47)."""
     found = _mecatol(state)
     registry = rules_hooks.bound_registry()
-    special = (
+    return bool(
         (found is not None and position == found[0])
         or position == state.players[player_id].home_position
         or (
@@ -506,7 +514,32 @@ def rickar_rickani(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
             and any(is_legendary(state, registry, p) for p in _system_planets(state, position))
         )
     )
-    return _COMMANDER_BONUS if special else 0
+
+
+def _custodians_holder(state: GameState) -> str | None:
+    """The player who took the Custodians token to their play area (Custodians VP key)."""
+    scored = state.objectives.scored.get(custodians.SCORE_KEY) or []
+    return scored[-1] if scored else None
+
+
+@register(
+    POINT_COMBAT_ROLL_MODIFIER, HookSource(SOURCE_LEADER, COMMANDER), HookKind.MODIFY,
+    covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM,
+)
+def rickar_rickani_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> int:
+    """PAX Rickar Rickani: +2 in the special systems AND +2 for the flagship against the player
+    holding the Custodians token (other than the Winnu) - one bonus only, like F_winnu 46-47."""
+    position = str(ctx.get("position") or "")
+    if _special_combat_system(state, player_id, position):
+        return _COMMANDER_BONUS
+    if ctx.get("base_type") != "flagship":
+        return 0
+    holder = _custodians_holder(state)
+    combat = state.active_combat
+    if holder is None or holder == player_id or combat is None:
+        return 0
+    opponent = combat.defender if combat.attacker == player_id else combat.attacker
+    return _COMMANDER_BONUS if holder == opponent else 0
 
 
 # ------------------------------------------------- Mathis Mathinus — Imperial Seal (hero)
@@ -555,6 +588,47 @@ def imperial_seal(
     strategic_action.begin_hero_primary(
         state, registry, player_id, initiative, chosen, grid=board_graph.bound_grid()
     )
+
+
+# ---------------------------------------------------- Mathis Mathinus PAX (after a secondary)
+
+
+def _mathis_pax_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    return (
+        ctx.get("player") == player_id
+        and ctx.get("ability") == "secondary"
+        and int(ctx.get("initiative") or 0) in CARDS
+        and leaders.is_ready(state, _registry(), player_id, HERO)
+    )
+
+
+@faction_components.blocker("leader", HERO, variant=variants.BLACK_SPECTRUM)
+def _mathis_pax_blocker(
+    _state: GameState, _registry: StaticDataRegistry, _player_id: str
+) -> str | None:
+    return ("Mathis Mathinus is used after you perform the secondary ability of a strategy "
+            "card, not as an ACTION.")
+
+
+@on_event(
+    GameEvent.STRATEGIC_ACTION, Moment.AFTER, HookSource(SOURCE_LEADER, HERO),
+    optional=True, condition=_mathis_pax_ready, covers=f"leaders:{HERO}",
+    variant=variants.BLACK_SPECTRUM, label="Mathis Mathinus: perform the primary",
+)
+def imperial_seal_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """PAX Mathis Mathinus: after you perform the secondary ability of a strategy card, purge
+    this card to perform the primary ability of that strategy card (no secondary of others -
+    unlike the official ACTION)."""
+    initiative = int(ctx.get("initiative") or 0)
+    if initiative not in CARDS:
+        raise ValueError("Choose a strategy card.")
+    registry = _registry()
+    faction_components.pay_cost(state, registry, player_id, "leader", HERO)
+    strategic_action.begin_hero_primary(
+        state, registry, player_id, initiative, [], grid=board_graph.bound_grid()
+    )
+    ability_notes.note(state, player_id, f"leaders:{HERO}",
+                       f"performed the primary of {initiative}")
 
 
 # ------------------------------------------------------------- Acquiescence (notka)

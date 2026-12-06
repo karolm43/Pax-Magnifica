@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from src.core.registry import StaticDataRegistry
-from tests.factions.flow_harness import Flow, covers
+from tests.factions.flow_harness import Flow, Json, covers
 
 
 @pytest.fixture(scope="module")
@@ -96,3 +96,50 @@ def test_norr_supremacy_po_wygranej(registry: StaticDataRegistry) -> None:
     flow.start_space_combat()
     flow.fight(stop=lambda: flow.has_offer("Supremacy"))
     assert flow.has_offer("Supremacy")
+
+
+# ------------------------------------------------------------------ PAX leaders B (T-0118)
+
+
+@pytest.fixture(scope="module")
+def pax_registry() -> StaticDataRegistry:
+    from src.core import variants
+
+    return StaticDataRegistry(content_set=variants.PAX)
+
+
+@covers("leaders:sardakkagent")
+def test_pax_tro_removes_the_command_token_instead(pax_registry: StaticDataRegistry) -> None:
+    """PAX T'ro: instead of placing 2 infantry, remove fleet-pool tokens' worth of infantry."""
+    flow = Flow(pax_registry, "sardakk", pax=True)
+    flow.clear_space(flow.home)
+    planet = flow.planets(flow.home)[0]
+    flow.ground(flow.home, planet, flow.me, {"infantry": 1})
+    flow.player(lambda p: p.update(fleet_cc=1))
+    flow.activate(flow.home)
+    flow.end_turn()
+    flow.accept("T'ro")
+    decision = flow.offer("T'ro")
+    params: Json = {"choice": "remove"}
+    remove_input = next(
+        (row for row in decision["inputs"] if row["key"] == "remove"), None
+    )
+    if remove_input is not None:
+        params["remove"] = [remove_input["options"][0]["value"]]
+    flow.accept("T'ro", params)
+    system = flow.state()["systems"][flow.home]
+    assert flow.me not in system["command_tokens"]
+
+
+@covers("leaders:sardakkhero")
+def test_pax_shval_returns_ships_at_once(pax_registry: StaticDataRegistry) -> None:
+    flow = Flow(pax_registry, "sardakk", pax=True)
+    flow.player(lambda p: p["leader_states"].update(sardakkhero="unlocked"))
+    source, target = flow.plain_pair()
+    flow.space(source, flow.me, {"cruiser": 1})
+    flow.activate(target)
+    flow.move(source, target, {"cruiser": 1})
+    flow.use("leader", "sardakkhero")
+    state = flow.state()
+    assert state["tactical_step"] == "INVASION"
+    assert state["systems"][target]["space_units"].get(flow.me, {}).get("cruiser", 0) == 0

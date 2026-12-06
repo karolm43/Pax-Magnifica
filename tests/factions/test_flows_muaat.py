@@ -199,3 +199,21 @@ def test_pax_prototype_war_sun_supernova() -> None:
         and effect["data"].get("position") == flow.home
         for effect in effects
     )
+
+
+# ------------------------------------------------------------------ PAX leaders B (T-0118)
+
+
+@pytest.fixture(scope="module")
+def pax_registry() -> StaticDataRegistry:
+    return StaticDataRegistry(content_set=variants.PAX)
+
+
+@covers("leaders:muaatcommander")
+def test_pax_magmus_gains_a_trade_good(pax_registry: StaticDataRegistry) -> None:
+    flow = Flow(pax_registry, "muaat", pax=True)
+    flow.player(lambda p: p.update(strategic_cc=1, trade_goods=0))
+    flow.player(lambda p: p["leader_states"].update(muaatcommander="unlocked"))
+    flow.use("ability", "star_forge", {"position": flow.home, "unit": "fighters"})
+    flow.accept("Magmus")
+    assert flow.state()["players"][flow.me]["trade_goods"] == 1

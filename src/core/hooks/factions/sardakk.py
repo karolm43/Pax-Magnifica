@@ -30,6 +30,7 @@ from src.core import (
     technology,
     triggers,
     unit_ops,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.fleet_pool import unit_name
@@ -40,6 +41,7 @@ from src.core.hooks import card_labels
 from src.core.reaction_cards import OpenWindow
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import (
+    POINT_ACTION_CARDS_FORBIDDEN,
     POINT_COMBAT_EXTRA_HITS,
     POINT_COMBAT_ROLL_MODIFIER,
     POINT_INVASION_COMMIT_FROM_PLANETS,
@@ -73,6 +75,9 @@ TEKKLAR = "tekklar"
 BREAKTHROUGH = "sardakkbt"
 
 HERO_EFFECT = f"leaders:{HERO}"  # Tekklar Conditioning w toku (do końca akcji taktycznej)
+PAX_HERO_EFFECT = f"leaders:{HERO}:pax"  # PAX: skip to Commit Ground Forces (this action)
+PAX_HITS = f"leaders:{HERO}:pax_hits"  # PAX: hits for the defender's ground forces
+PAX_CARD_BLOCK = f"leaders:{HERO}:pax_no_cards"  # PAX: other players cannot play action cards
 COMMANDER_USED = f"leaders:{COMMANDER}:used"  # jedno użycie G'hom Sek'kus na inwazję
 TEKKLAR_BONUS = f"promissory_notes:{TEKKLAR}"
 TEKKLAR_PENALTY = f"promissory_notes:{TEKKLAR}:penalty"
@@ -302,6 +307,7 @@ def _agent_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bo
 
 # Cooperative agent (RULES.md 54.15): helps "that player" - requested, not pushed.
 cooperative.register_pull(f"leaders:{AGENT}")
+cooperative.register_pull(f"leaders:{AGENT}", variant=variants.BLACK_SPECTRUM)
 
 
 @on_event(
@@ -356,6 +362,157 @@ def tro_place(state: GameState, _player_id: str, ctx: Mapping[str, Any]) -> None
         raise ValueError("Choose a planet you control in the active system.")
     unit_ops.place_units(state, system, str(planet), target, "infantry", _AGENT_INFANTRY,
                          UnitCause.PLACED)
+
+
+# ------------------------------------------------------------------------ T'ro PAX
+
+
+def _pax_infantry_in_system(
+    state: GameState, player_id: str, position: str
+) -> list[tuple[str, str, int]]:
+    """``(zone, label, count)`` of the player's infantry in the active system."""
+    system = state.systems.get(position)
+    if system is None:
+        return []
+    found: list[tuple[str, str, int]] = []
+    space = system.space_units.get(player_id, {}).get("infantry", 0)
+    if space > 0:
+        found.append(("space", "in space", space))
+    for planet, by_player in sorted(system.planet_units.items()):
+        count = by_player.get(player_id, {}).get("infantry", 0)
+        if count > 0:
+            found.append((planet, planet, count))
+    return found
+
+
+def _pax_remove_count(state: GameState, player_id: str) -> int:
+    return command_tokens.pool_count(state, player_id, "fleet")
+
+
+def _pax_can_remove(state: GameState, player_id: str, position: str) -> bool:
+    system = state.systems.get(position)
+    if system is None or player_id not in system.command_tokens:
+        return False
+    need = _pax_remove_count(state, player_id)
+    return sum(count for _zone, _label, count in _pax_infantry_in_system(
+        state, player_id, position
+    )) >= need
+
+
+def _pax_agent_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    target = ctx.get("player")
+    position = ctx.get("position")
+    if (
+        not isinstance(target, str)
+        or not isinstance(position, str)
+        or not leaders.is_ready(state, _registry(), player_id, AGENT)
+    ):
+        return False
+    return bool(_agent_planets(state, target, position)) or _pax_can_remove(
+        state, target, position
+    )
+
+
+def pax_tro_inputs(
+    state: GameState, registry: Any, decider: str, ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    position = str(ctx["position"])
+    options = [
+        oi.option(f"place|{planet}", f"Place 2 infantry on "
+                  f"{registry.planets[planet].name if planet in registry.planets else planet}")
+        for planet in _agent_planets(state, decider, position)
+    ]
+    need = _pax_remove_count(state, decider)
+    if _pax_can_remove(state, decider, position):
+        options.append(oi.option(
+            "remove",
+            f"Remove {need} infantry from the active system and your command token",
+        ))
+    options.append(oi.option(_NONE, "Do nothing"))
+    inputs = [oi.choice("choice", "T'ro", options, always=True)]
+    if _pax_can_remove(state, decider, position) and need > 0:
+        chips = [
+            oi.option(f"{zone}|{index}", f"Infantry {label} #{index + 1}")
+            for zone, label, count in _pax_infantry_in_system(state, decider, position)
+            for index in range(count)
+        ]
+        inputs.append(oi.multi(
+            "remove", "Infantry you remove", chips, need, need,
+            when=oi.when_in("choice", "remove"),
+        ))
+    return inputs
+
+
+@on_event(
+    GameEvent.TACTICAL_ACTION, Moment.END, HookSource(SOURCE_LEADER, AGENT),
+    optional=True, condition=_pax_agent_ready, covers=f"leaders:{AGENT}",
+    variant=variants.BLACK_SPECTRUM,
+    label="T'ro: place 2 infantry or remove your command token",
+)
+def tro_exhaust_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """PAX T'ro: at the end of a player's tactical action, exhaust this card; that player may
+    place 2 infantry on a planet they control, or instead remove infantry equal to their fleet
+    pool tokens to remove their command token from that system."""
+    faction_components.pay_cost(
+        state, _registry(), player_id, "leader", AGENT,
+        {"target": ctx["player"], "position": ctx["position"]},
+    )
+
+
+@on_event(
+    GameEvent.COMPONENT_EXHAUSTED, Moment.AFTER, HookSource(SOURCE_LEADER, AGENT),
+    where={"component": f"leaders:{AGENT}"}, condition=_agent_granted, decide=True,
+    decider=_agent_target, inputs=pax_tro_inputs, covers=f"leaders:{AGENT}",
+    variant=variants.BLACK_SPECTRUM, label="T'ro: place 2 infantry or remove the token",
+)
+def tro_place_pax(state: GameState, _player_id: str, ctx: Mapping[str, Any]) -> None:
+    """The active player chooses: 2 infantry on a planet they control, or the alternative."""
+    target = str(ctx["decider"])
+    position = str(ctx["position"])
+    system = state.systems.get(position)
+    if system is None:
+        return
+    params = ctx.get("params") or {}
+    choice = str(params.get("choice") or _NONE)
+    if choice.startswith("place|"):
+        planet = choice[len("place|"):]
+        if system.planet_owners.get(planet) != target:
+            raise ValueError("Choose a planet you control in the active system.")
+        unit_ops.place_units(state, system, planet, target, "infantry", _AGENT_INFANTRY,
+                             UnitCause.PLACED)
+        return
+    if choice == "remove" and _pax_can_remove(state, target, position):
+        need = _pax_remove_count(state, target)
+        picks = [str(value) for value in params.get("remove") or []]
+        if len(picks) != need:
+            raise ValueError(f"Remove exactly {need} infantry.")
+        removed: dict[tuple[str, int], str] = {}
+        for pick in picks:
+            zone, _, index = pick.partition("|")
+            if not index.isdigit():
+                raise ValueError("Choose infantry from the active system.")
+            key = (zone, int(index))
+            if key in removed:
+                raise ValueError("Each infantry can be removed only once.")
+            removed[key] = zone
+        counts: dict[str, int] = {}
+        for zone, _ in removed:
+            counts[zone] = counts.get(zone, 0) + 1
+        for zone, count in counts.items():
+            available = (
+                system.space_units.get(target, {}).get("infantry", 0)
+                if zone == "space"
+                else system.planet_units.get(zone, {}).get(target, {}).get("infantry", 0)
+            )
+            if count > available:
+                raise ValueError("Choose only your infantry in the active system.")
+        for zone, count in counts.items():
+            unit_ops.remove_units(state, system, zone, target, "infantry", count,
+                                  UnitCause.REMOVED)
+        command_tokens.remove_from_board(state, system, target)
+        return
+    if choice != _NONE:
+        raise ValueError("Choose where to place the infantry or remove your command token.")
 
 
 # --------------------------------------------------------------------------- G'hom Sek'kus
@@ -564,6 +721,158 @@ def hero_return_ships(state: GameState, player_id: str, ctx: Mapping[str, Any]) 
                     state, system, "space", player_id, base_type, count, UnitCause.REMOVED
                 )
     active_effects.remove_by_key(state, HERO_EFFECT, owner=player_id)
+
+
+# ------------------------------------------------------------------ Sh'val, Harbinger PAX
+
+
+def _pax_hero_window(state: GameState, _registry: StaticDataRegistry, player_id: str) -> str | None:
+    return _hero_window(state, _registry, player_id)
+
+
+faction_components.window_use("leader", HERO, variant=variants.BLACK_SPECTRUM)(
+    _pax_hero_window
+)
+
+
+def _pax_hero_targets(
+    state: GameState, player_id: str, position: str
+) -> list[tuple[str, list[str]]]:
+    """``(planet, owners with ground forces other than the player)`` in the active system."""
+    system = state.systems.get(position)
+    if system is None:
+        return []
+    found: list[tuple[str, list[str]]] = []
+    for planet, by_player in sorted(system.planet_units.items()):
+        others = sorted(
+            owner for owner, units in by_player.items()
+            if owner != player_id and any(count > 0 for count in units.values())
+        )
+        if others:
+            found.append((planet, others))
+    return found
+
+
+def pax_hero_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    position = str(state.active_system or "")
+    options = [
+        oi.option(planet, card_labels.describe_planet(state, registry, planet))
+        for planet, _owners in _pax_hero_targets(state, player_id, position)
+    ]
+    if not options:
+        return []
+    options.append(oi.option(_NONE, "No hits (no defender's ground forces)"))
+    return [oi.choice("planet", "Defender's ground forces that take the hits", options)]
+
+
+@register_effect_inputs(f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM)
+def pax_hero_effect_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[dict[str, Any]]:
+    return pax_hero_inputs(state, registry, player_id, {})
+
+
+@register_effect(f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM)
+def tekklar_conditioning_pax(
+    state: GameState, _registry_: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+) -> None:
+    """PAX Sh'val: after the Move Ships step, purge this card; other players cannot play action
+    cards during this action, you skip to Commit Ground Forces, each of your ships in the active
+    system returns to your reinforcements and each ship removed produces 1 hit to the defender's
+    ground forces (target planet chosen with the card)."""
+    position = str(state.active_system or "")
+    system = state.systems.get(position)
+    if state.tactical_step is not TacticalStep.MOVEMENT or system is None:
+        raise ValueError("Use Tekklar Conditioning right after you move ships into the active "
+                         "system.")
+    active_effects.add_effect(
+        state, PAX_CARD_BLOCK, Duration.TACTICAL_ACTION, owner=None,
+        data={"except": player_id},
+    )
+    hits = 0
+    for base_type, count in sorted(system.space_units.get(player_id, {}).items()):
+        if count > 0 and is_space_unit(base_type):
+            unit_ops.remove_units(
+                state, system, "space", player_id, base_type, count, UnitCause.REMOVED
+            )
+            hits += count
+    planet = str(params.get("planet") or _NONE)
+    if hits and planet != _NONE:
+        targets = {p for p, _owners in _pax_hero_targets(state, player_id, position)}
+        if planet not in targets:
+            raise ValueError("Choose a planet with the defender's ground forces.")
+        active_effects.add_effect(
+            state, PAX_HITS, Duration.TACTICAL_ACTION, owner=player_id,
+            data={"position": position, "planet": planet, "hits": hits},
+        )
+    active_effects.add_effect(
+        state, PAX_HERO_EFFECT, Duration.TACTICAL_ACTION, owner=player_id,
+    )
+    triggers.drop_offers(state, GameEvent.SHIPS_MOVED, Moment.AFTER)
+    ion_storm.flip_used(state)  # end of the Move Ships step, like tactical.set_step
+    state.tactical_step = TacticalStep.INVASION
+    state.active_combat = None
+    state.invasion = None
+    state.exploration = None
+    ability_notes.note(
+        state, player_id, f"leaders:{HERO}", f"{hits} ship(s) returned, system {position}"
+    )
+
+
+@register(POINT_INVASION_SKIP_BOMBARDMENT, HookSource(SOURCE_EFFECT, PAX_HERO_EFFECT),
+          HookKind.PERMIT, covers=f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM)
+def pax_hero_skips_bombardment(
+    _state: GameState, _player_id: str, _ctx: Mapping[str, Any]
+) -> bool:
+    return True
+
+
+@register(POINT_ACTION_CARDS_FORBIDDEN, HookSource(SOURCE_EFFECT, PAX_CARD_BLOCK),
+          HookKind.FORBID, covers=f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM)
+def pax_hero_blocks_action_cards(
+    state: GameState, player_id: str, _ctx: Mapping[str, Any]
+) -> frozenset[str]:
+    for effect in active_effects.effects_for(state, player_id, PAX_CARD_BLOCK):
+        if effect.data.get("except") != player_id:
+            return frozenset({"Sh'val, Harbinger: other players cannot play action cards "
+                              "during this action."})
+    return frozenset()
+
+
+def _pax_hits_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    position = str(ctx.get("position") or "")
+    planet = str(ctx.get("planet") or "")
+    return (
+        ctx.get("kind") == "ground"
+        and ctx.get("attacker") == player_id
+        and any(
+            effect.data.get("position") == position
+            and effect.data.get("planet") == planet
+            for effect in active_effects.effects_for(state, player_id, PAX_HITS)
+        )
+    )
+
+
+@on_event(
+    GameEvent.COMBAT, Moment.START, HookSource(SOURCE_EFFECT, PAX_HITS),
+    condition=_pax_hits_ready, covers=f"leaders:{HERO}", variant=variants.BLACK_SPECTRUM,
+    label="Tekklar Conditioning: hits to the defenders",
+)
+def pax_hero_hits(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """Hits produced for the defender's ground forces on the chosen planet are assigned in the
+    combat's normal start-of-combat assignment."""
+    effect = next(
+        (e for e in active_effects.effects_for(state, player_id, PAX_HITS)
+         if e.data.get("position") == str(ctx.get("position") or "")
+         and e.data.get("planet") == str(ctx.get("planet") or "")),
+        None,
+    )
+    if effect is None:
+        return
+    battle.add_start_hits(state, str(ctx["defender"]), int(effect.data.get("hits") or 0))
+    active_effects.remove_effect(state, effect.id)
 
 
 # ------------------------------------------------------------------ N'orr Supremacy (BT)

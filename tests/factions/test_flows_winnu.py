@@ -108,3 +108,23 @@ def test_acquiescence_w_oknie_secondary_winnu(registry: StaticDataRegistry) -> N
     players = flow.state()["players"]
     assert "acq" in players[flow.me]["private"]["promissory_notes"]  # wraca do Winnu
     assert "acq" not in players[flow.other]["private"]["promissory_notes"]
+
+
+# ------------------------------------------------------------------ PAX leaders B (T-0118)
+
+
+@pytest.fixture(scope="module")
+def pax_registry() -> StaticDataRegistry:
+    from src.core import variants
+
+    return StaticDataRegistry(content_set=variants.PAX)
+
+
+@covers("leaders:winnuhero")
+def test_pax_mathis_is_not_an_action(pax_registry: StaticDataRegistry) -> None:
+    """PAX Mathis Mathinus is used after a secondary, so the ACTION button must be refused."""
+    flow = Flow(pax_registry, "winnu", pax=True)
+    flow.player(lambda p: p["leader_states"].update(winnuhero="unlocked"))
+    row = flow.playable()["winnuhero"]
+    assert row["playable"] is False
+    assert "secondary" in str(row["reason"])

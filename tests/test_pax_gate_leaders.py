@@ -335,18 +335,19 @@ def test_replaced_leader_has_no_manual_unlock(
         leaders.claim_unlock(state, pax, "p1", "xxchaagent")
 
 
-def test_uncoded_pax_leader_ability_is_inert(
+def test_coded_pax_leader_ability_is_live(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
-    """T-0118 owns the Sardakk abilities: until then the PAX card stays inert."""
+    """T-0118 coded the Sardakk abilities: the PAX agent is no longer inert."""
     state = _state("sardakk", leader_states={"sardakkagent": leaders.UNLOCKED})
     rules_hooks.bind_registry(pax)
     rows = {
         row["component_id"]: row
         for row in faction_components.playability(state, pax, "p1")
     }
-    assert rows["sardakkagent"]["playable"] is False
-    assert "Replaced by the content set" in str(rows["sardakkagent"]["reason"])
+    assert rows["sardakkagent"]["playable"] is False  # an agent is passive
+    assert "Replaced by the content set" not in str(rows["sardakkagent"]["reason"])
+    assert variants.pax_registered(pax, "leaders:sardakkagent")
 
 
 # --- L2/L3: faction-component side registries --------------------------------------------------
@@ -430,10 +431,10 @@ def test_sardakk_hero_window_use_is_gated(
         == "window"
     )
     rules_hooks.bind_registry(pax)
+    # T-0118 codes the PAX hero as its own window use (after the Move Ships step).
     assert (
         faction_components.form(state, pax, "p1", "leader", "sardakkhero")["mode"]
-        == "passive"
+        == "window"
     )
     rows = {row["component_id"]: row for row in faction_components.playability(state, pax, "p1")}
-    assert rows["sardakkhero"]["playable"] is False
-    assert "Replaced by the content set" in str(rows["sardakkhero"]["reason"])
+    assert "Replaced by the content set" not in str(rows["sardakkhero"]["reason"])

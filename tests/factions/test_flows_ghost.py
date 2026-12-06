@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from src.core import variants
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 from tests.factions.flow_harness import Flow, Json, covers
@@ -15,6 +16,11 @@ ALPHA, BETA = "creussalpha", "creussbeta"
 @pytest.fixture(scope="module")
 def registry() -> StaticDataRegistry:
     return StaticDataRegistry()
+
+
+@pytest.fixture(scope="module")
+def pax_registry() -> StaticDataRegistry:
+    return StaticDataRegistry(content_set=variants.PAX)
 
 
 def _me(flow: Flow) -> Json:
@@ -282,3 +288,38 @@ def test_iff_w_umowie_wiazace_tylko_gdy_notka_juz_w_rece(registry: StaticDataReg
     assert state["transaction_tables"] == []
     entries = flow.client.get("/history/activity").json()["entries"]
     assert any(e["activity"]["action"] == "transaction.agreed" for e in entries)
+
+
+# ------------------------------------------------------------------ PAX leaders B (T-0118)
+
+
+@covers("leaders:ghostagent")
+def test_pax_taivra_reshapes_wormholes(pax_registry: StaticDataRegistry) -> None:
+    """PAX Emissary Taivra: the active system treats each type as present or absent."""
+    flow = Flow(pax_registry, "ghost", pax=True)
+    flow.player(lambda p: p["leader_states"].update(ghostagent="unlocked"))
+    grid = flow.grid()
+    position = next(
+        pos for kind in ("ALPHA", "BETA", "GAMMA")
+        for pos in sorted(grid.wormhole_positions(kind))
+    )
+    flow.activate(position)
+    offer = flow.offer("Emissary Taivra")
+    params = {row["key"]: "include" for row in offer["inputs"]}
+    flow.accept("Emissary Taivra", params)
+    effects = [e for e in flow.state()["active_effects"] if e["key"].endswith(":pax_link")]
+    assert effects and effects[-1]["data"]["include"]
+
+
+@covers("leaders:ghostcommander")
+def test_pax_sai_seravus_may_allow_passage(pax_registry: StaticDataRegistry) -> None:
+    """PAX Sai Seravus: the owner may let another player pass the flagship's system."""
+    flow = Flow(pax_registry, "ghost", pax=True)
+    flow.player(lambda p: p["leader_states"].update(ghostcommander="unlocked"))
+    flow.space(flow.home, flow.me, {"flagship": 1})
+    flow.pass_and_end(flow.me)
+    position, _ = flow.plain_pair()
+    flow.activate(position)
+    flow.accept("Sai Seravus")
+    effects = [e for e in flow.state()["active_effects"] if e["key"].endswith(":pax_allow")]
+    assert effects and effects[-1]["data"]["mover"] == flow.other

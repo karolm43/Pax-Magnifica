@@ -49,14 +49,17 @@ from src.core.production import reinforcements_left
 from src.core.reaction_cards import OpenWindow
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import (
+    POINT_ADJACENCY_CUT_FOR_PLAYER,
     POINT_ADJACENCY_EXTRA_FOR_PLAYER,
     POINT_BOARD_UNIT_WORMHOLES,
     POINT_MOVEMENT_EXTRA_ADJACENT,
     POINT_MOVEMENT_MOVE_VALUE,
     POINT_MOVEMENT_MOVES_SEPARATELY,
+    POINT_MOVEMENT_PASSAGE_BLOCKED,
     POINT_MOVEMENT_WORMHOLE_LAWS_IMMUNE,
     POINT_PRODUCTION_COST,
     POINT_PRODUCTION_SYSTEM_VALUE,
+    POINT_SYSTEM_ACTION_WORMHOLES,
     SOURCE_BREAKTHROUGH,
     SOURCE_EFFECT,
     SOURCE_FACTION,
@@ -89,8 +92,11 @@ MECH = "ghost_mech"
 BREAKTHROUGH = "ghostbt"
 
 TAIVRA_LINK = f"leaders:{AGENT}:link"  # global effect: the hub system of this tactical action
+PAX_TAIVRA_LINK = f"leaders:{AGENT}:pax_link"  # PAX: per-type include/exclude of the hub
+PAX_ALLOW = f"leaders:{COMMANDER}:pax_allow"  # PAX: the owner lets a mover pass the flagship
 IFF_PLAYED = f"promissory_notes:{IFF}:played"  # once per timing window (R_abilities)
 _LINKED = ("ALPHA", "BETA")  # Quantum Entanglement / Slipstream / Sai Seravus unlock
+_WORMHOLE_TYPES = ("ALPHA", "BETA", "GAMMA", "DELTA", "EPSILON", "ZETA", "ETA", "IOTA", "THETA")
 _DELTA = "DELTA"
 _SPACE = "space"
 _FIGHTER = "fighter"
@@ -629,7 +635,7 @@ def emissary_taivra(state: GameState, player_id: str, ctx: Mapping[str, Any]) ->
 
 def _wormhole_positions(grid: HexGrid) -> set[str]:
     found: set[str] = set()
-    for kind in ("ALPHA", "BETA", "GAMMA", "DELTA", "EPSILON", "ZETA", "ETA", "IOTA", "THETA"):
+    for kind in _WORMHOLE_TYPES:
         found |= grid.wormhole_positions(kind)
     return found
 
@@ -649,6 +655,165 @@ def taivra_link(state: GameState, _player_id: str, ctx: Mapping[str, Any]) -> se
         found |= wormholes - {position}
     if position in wormholes:
         found |= hubs - {position}
+    return found
+
+
+# ------------------------------------------------- Emissary Taivra PAX (per-type include/exclude)
+
+
+def _pax_taivra_types(state: GameState, registry: StaticDataRegistry) -> list[str]:
+    """Wormhole types present anywhere on the game board, in a stable order."""
+    grid = _grid(state, registry)
+    return [kind for kind in _WORMHOLE_TYPES if grid.wormhole_positions(kind)]
+
+
+def pax_taivra_inputs(
+    state: GameState, registry: StaticDataRegistry, _player_id: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """One include/exclude answer per wormhole type present on the board (no "Auto")."""
+    options = [
+        oi.option("include", "Treat the active system as containing it"),
+        oi.option("exclude", "Treat the active system as if it did not contain it"),
+    ]
+    return [
+        oi.choice(f"type:{kind}", f"{kind.title()} wormhole", options, always=True)
+        for kind in _pax_taivra_types(state, registry)
+    ]
+
+
+def pax_taivra_choices(state: GameState, ctx: Mapping[str, Any]) -> tuple[list[str], list[str]]:
+    """``(include, exclude)`` from the offer params; every offered type must be answered."""
+    params = ctx.get("params") or {}
+    include: list[str] = []
+    exclude: list[str] = []
+    for kind in _pax_taivra_types(state, _registry()):
+        answer = str(params.get(f"type:{kind}") or "")
+        if answer == "include":
+            include.append(kind)
+        elif answer == "exclude":
+            exclude.append(kind)
+        else:
+            raise ValueError("Choose for every wormhole type present on the board.")
+    if not include and not exclude:
+        raise ValueError("No wormhole type is present on the game board.")
+    return include, exclude
+
+
+@on_event(
+    GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, HookSource(SOURCE_LEADER, AGENT),
+    optional=True, condition=_taivra_ready, inputs=pax_taivra_inputs,
+    covers=f"leaders:{AGENT}", variant=variants.BLACK_SPECTRUM,
+    label="Emissary Taivra: reshape wormholes",
+)
+def emissary_taivra_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """PAX Emissary Taivra: after a player activates a system with a non-delta wormhole, exhaust
+    this card; during this tactical action every player treats the active system as containing
+    each chosen wormhole type or as if it did not contain it (R67.8)."""
+    include, exclude = pax_taivra_choices(state, ctx)
+    position = str(ctx.get("position") or "")
+    if not position:
+        raise ValueError("The activated system is missing.")
+    faction_components.pay_cost(state, _registry(), player_id, "leader", AGENT,
+                                {"position": position})
+    active_effects.add_effect(
+        state, PAX_TAIVRA_LINK, Duration.TACTICAL_ACTION, owner=None,
+        data={"position": position, "include": include, "exclude": exclude},
+    )
+    ability_notes.note(
+        state, player_id, f"leaders:{AGENT}",
+        f"system {position}: +{', '.join(include) or 'none'}; "
+        f"-{', '.join(exclude) or 'none'}",
+    )
+
+
+@register(POINT_SYSTEM_ACTION_WORMHOLES, HookSource(SOURCE_EFFECT, PAX_TAIVRA_LINK),
+          HookKind.FORBID, covers=f"leaders:{AGENT}", variant=variants.BLACK_SPECTRUM)
+def pax_taivra_action_wormholes(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> set[str]:
+    """Adds the included types and marks the excluded ones with a leading ``-`` (board_graph)."""
+    position = str(ctx.get("position") or "")
+    found: set[str] = set()
+    for effect in active_effects.effects_for(state, player_id, PAX_TAIVRA_LINK):
+        if effect.data.get("position") != position:
+            continue
+        found |= {str(kind).upper() for kind in effect.data.get("include") or []}
+        found |= {f"-{str(kind).upper()}" for kind in effect.data.get("exclude") or []}
+    return found
+
+
+def _pax_taivra_effects(state: GameState, player_id: str) -> list[Any]:
+    return active_effects.effects_for(state, player_id, PAX_TAIVRA_LINK)
+
+
+@register(POINT_MOVEMENT_EXTRA_ADJACENT, HookSource(SOURCE_EFFECT, PAX_TAIVRA_LINK),
+          HookKind.FORBID, covers=f"leaders:{AGENT}", variant=variants.BLACK_SPECTRUM)
+def pax_taivra_adjacent(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> set[str]:
+    """The hub is adjacent to every system with an INCLUDED type (and back) this action."""
+    grid = board_graph.bound_grid()
+    position = str(ctx.get("position") or "")
+    if grid is None or not position:
+        return set()
+    found: set[str] = set()
+    for effect in _pax_taivra_effects(state, player_id):
+        hub = str(effect.data.get("position") or "")
+        linked = set().union(*(
+            grid.wormhole_positions(str(kind).upper())
+            for kind in effect.data.get("include") or []
+        )) if effect.data.get("include") else set()
+        if position == hub:
+            found |= linked - {hub}
+        elif position in linked:
+            found.add(hub)
+    return found - {position}
+
+
+def _pax_taivra_cut_pairs(
+    state: GameState, registry: StaticDataRegistry, grid: HexGrid, effect: Any
+) -> set[frozenset[str]]:
+    """Edges that exist ONLY through an excluded wormhole type (geometry stays adjacent)."""
+    hub = str(effect.data.get("position") or "")
+    if not hub:
+        return set()
+    hub_types = board_graph.wormholes_at(state, registry, hub)
+    included = set().union(*(
+        grid.wormhole_positions(str(kind).upper())
+        for kind in effect.data.get("include") or []
+    )) if effect.data.get("include") else set()
+    excluded = [str(kind).upper() for kind in effect.data.get("exclude") or []]
+    pairs: set[frozenset[str]] = set()
+    for kind in excluded:
+        if kind not in hub_types:
+            continue
+        for other in grid.wormhole_positions(kind):
+            if other == hub or other in included or grid.linked_without_wormhole(hub, other):
+                continue
+            if any(
+                group - set(excluded)
+                and any(hub in grid.wormhole_positions(t) for t in group)
+                and any(other in grid.wormhole_positions(t) for t in group)
+                for group in grid.linked_wormholes
+            ):
+                continue  # Wormhole Reconstruction still links them through another type
+            pairs.add(frozenset((hub, other)))
+    return pairs
+
+
+@register(POINT_ADJACENCY_CUT_FOR_PLAYER, HookSource(SOURCE_EFFECT, PAX_TAIVRA_LINK),
+          HookKind.FORBID, covers=f"leaders:{AGENT}", variant=variants.BLACK_SPECTRUM)
+def pax_taivra_cut(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> set[str]:
+    """Every player treats the hub as not containing an excluded type: its wormhole edges to
+    other systems of that type are cut (the card says "you make players")."""
+    grid = board_graph.bound_grid()
+    position = str(ctx.get("position") or "")
+    if grid is None or not position:
+        return set()
+    registry = _registry()
+    found: set[str] = set()
+    for effect in _pax_taivra_effects(state, player_id):
+        for pair in _pax_taivra_cut_pairs(state, registry, grid, effect):
+            if position in pair:
+                found |= pair - {position}
     return found
 
 
@@ -757,6 +922,114 @@ def sai_seravus(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> Non
     if count <= 0:
         return
     if count > seravus_limit(state, player_id, ctx):
+        raise ValueError("Too many fighters for your ships and their unused capacity.")
+    position = str(ctx["position"])
+    place_from_reinforcements(state, state.systems[position], _SPACE, player_id, _FIGHTER, count)
+    ability_notes.note(state, player_id, f"leaders:{COMMANDER}", f"placed {count} fighter(s)")
+
+
+# ------------------------------------------------------------ Sai Seravus PAX (flagship gate)
+
+_PAX_GATE = "flagship"  # the unit whose system other players may not pass
+
+
+def _pax_seravus_flagship(state: GameState, player_id: str, position: str) -> bool:
+    system = state.systems.get(position)
+    return bool(system is not None and system.space_units.get(player_id, {}).get(_PAX_GATE, 0) > 0)
+
+
+def _pax_allow_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """Another player activates a system while the owner has a flagship on the board."""
+    activator = ctx.get("player")
+    return (
+        isinstance(activator, str)
+        and activator != player_id
+        and leaders.is_ready(state, _registry(), player_id, COMMANDER)
+        and any(
+            system.space_units.get(player_id, {}).get(_PAX_GATE, 0) > 0
+            for system in state.systems.values()
+        )
+    )
+
+
+@on_event(
+    GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, HookSource(SOURCE_LEADER, COMMANDER),
+    optional=True, condition=_pax_allow_ready, covers=f"leaders:{COMMANDER}",
+    variant=variants.BLACK_SPECTRUM, label="Sai Seravus: allow them past your flagship",
+)
+def sai_seravus_pax_allow(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """PAX Sai Seravus: "... unless you allow it" - the owner lets a named player move through
+    the system with the flagship for this tactical action."""
+    mover = str(ctx.get("player") or "")
+    active_effects.add_effect(
+        state, PAX_ALLOW, Duration.TACTICAL_ACTION, owner=player_id, data={"mover": mover},
+    )
+    ability_notes.note(state, player_id, f"leaders:{COMMANDER}",
+                       f"{mover} may pass the flagship system")
+
+
+@register(POINT_MOVEMENT_PASSAGE_BLOCKED, HookSource(SOURCE_LEADER, COMMANDER), HookKind.PERMIT,
+          covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM)
+def sai_seravus_pax_gate(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """PAX Sai Seravus: game effects cannot let other players pass a system containing the
+    owner's flagship unless the owner allows it (the permission is the allow offer above)."""
+    mover = str(ctx.get("mover") or "")
+    if not mover or mover == player_id:
+        return False
+    if not _pax_seravus_flagship(state, player_id, str(ctx.get("position") or "")):
+        return False
+    return not any(
+        effect.key == PAX_ALLOW and effect.owner == player_id
+        and effect.data.get("mover") == mover
+        for effect in state.active_effects
+    )
+
+
+def pax_seravus_limit(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> int:
+    """How many fighters the PAX commander may place after this move (non-fighter ships)."""
+    if ctx.get("player") != player_id:
+        return 0
+    registry = _registry()
+    route = [str(p) for p in ctx.get("route") or []]
+    position = str(ctx.get("position") or "")
+    if not position or not moved_through_wormhole(state, registry, route):
+        return 0
+    ships = ctx.get("ships") or {}
+    non_fighters = sum(
+        int(count) for base_type, count in ships.items()
+        if count > 0 and base_type != _FIGHTER and is_space_unit(base_type)
+    )
+    left = reinforcements_left(state, player_id, _FIGHTER)
+    limit = min(non_fighters, _fighter_room(state, registry, player_id, position))
+    return limit if left is None else min(limit, left)
+
+
+def _pax_seravus_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    return pax_seravus_limit(state, player_id, ctx) > 0
+
+
+def pax_seravus_inputs(
+    state: GameState, _registry_: Any, player_id: str, ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """How many fighters - the player's manual choice (no "Auto")."""
+    most = pax_seravus_limit(state, player_id, ctx)
+    return [oi.number("fighters", "Fighters to place with your ships", 0, most)]
+
+
+@on_event(
+    GameEvent.SHIPS_MOVED, Moment.AFTER, HookSource(SOURCE_LEADER, COMMANDER),
+    optional=True, condition=_pax_seravus_ready, inputs=pax_seravus_inputs,
+    covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM,
+    label="Sai Seravus: place fighters",
+)
+def sai_seravus_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """PAX Sai Seravus: after your ships move, for each non-fighter ship that moved through 1+
+    wormholes place 1 fighter from your reinforcements with it (capacity still checked -
+    F_creuss seravus 84-86; fighters one at a time)."""
+    count = int((ctx.get("params") or {}).get("fighters", 0) or 0)
+    if count <= 0:
+        return
+    if count > pax_seravus_limit(state, player_id, ctx):
         raise ValueError("Too many fighters for your ships and their unused capacity.")
     position = str(ctx["position"])
     place_from_reinforcements(state, state.systems[position], _SPACE, player_id, _FIGHTER, count)

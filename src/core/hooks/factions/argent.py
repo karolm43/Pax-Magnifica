@@ -26,6 +26,7 @@ from src.core import (
     promissory_play,
     rules_hooks,
     unit_ops,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.combat import resolve_unit_variant
@@ -48,6 +49,7 @@ from src.core.rules_hooks import (
     POINT_SPACE_CANNON_EXTRA_DICE,
     POINT_SPACE_CANNON_GRANTED,
     POINT_SPACE_CANNON_OFFENSE_IMMUNE,
+    POINT_SPACE_CANNON_REMOTE,
     SOURCE_BREAKTHROUGH,
     SOURCE_EFFECT,
     SOURCE_FACTION,
@@ -473,8 +475,27 @@ for _point in (POINT_SPACE_CANNON_EXTRA_DICE, POINT_BOMBARDMENT_EXTRA_DICE,
     # Bombardment) albo najcelniejsza grupa AFB (``battle._afb_bonus_unit``).
     register(_point, HookSource(SOURCE_LEADER, COMMANDER), HookKind.MODIFY,
              covers=f"leaders:{COMMANDER}")(_one_more_die)
+    # PAX reconciliation: the replaced commander keeps the same extra-die text.
+    register(_point, HookSource(SOURCE_LEADER, COMMANDER), HookKind.MODIFY,
+             covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM)(_one_more_die)
     # Strike Wing Ambuscade (zagrana notka): ta sama premia przy najbliższym rzucie posiadacza.
     register(_point, HookSource(SOURCE_EFFECT, AMBUSCADE_DIE), HookKind.MODIFY)(_one_more_die)
+
+
+@register(POINT_SPACE_CANNON_REMOTE, HookSource(SOURCE_LEADER, COMMANDER), HookKind.PERMIT,
+          covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM)
+def trrakan_remote_ability(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """PAX Trrakan: your units in systems that contain your command tokens and are adjacent to
+    the active system may roll their unit abilities (read by ``space_cannon.fires_remotely``)."""
+    position = str(ctx.get("position") or "")
+    active = str(ctx.get("active") or "")
+    system = state.systems.get(position)
+    if system is None or player_id not in system.command_tokens:
+        return False
+    grid = ctx.get("grid")
+    if grid is not None and active and not grid.are_adjacent(position, active):
+        return False
+    return True
 
 
 # ---------------------------------------------------------- Strike Wing Ambuscade (notka)

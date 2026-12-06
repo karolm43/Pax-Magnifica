@@ -192,3 +192,67 @@ def test_sleeper_cell_ponad_pule_floty_usuwa_od_razu(registry: StaticDataRegistr
     flow.fight()
     ships = flow.state()["systems"][state["active_combat"]["position"]]["space_units"][flow.me]
     assert sum(n for bt, n in ships.items() if bt != "fighter") <= 3
+
+
+# ------------------------------------------------------------------ PAX leaders B (T-0118)
+
+
+@pytest.fixture(scope="module")
+def pax_registry() -> StaticDataRegistry:
+    return StaticDataRegistry(content_set=variants.PAX)
+
+
+@covers("leaders:mentakagent")
+def test_pax_suffi_an_allows_an_exploration(pax_registry: StaticDataRegistry) -> None:
+    """PAX Suffi An: both draw, then one of them may explore 1 of their planets."""
+    from src.core import exploration
+
+    flow = Flow(pax_registry, "mentak", pax=True)
+    position, _ = flow.plain_pair()
+    flow.set_tile(position, "19")  # Wellon: industrial
+    flow.ground(position, "wellon", flow.me, {"infantry": 1})
+    assert exploration.explorable(flow.registry, "wellon")
+    _pillage_by_transaction(flow)
+    flow.accept("Pillage", {"take": "trade_good"})
+    flow.accept("Suffi An", {"explorer": f"{flow.me}|{position}|wellon"})
+    state = flow.state()
+    assert state["exploration"] is not None
+    assert state["players"][flow.me]["leader_states"]["mentakagent"] == "exhausted"
+
+
+@covers("leaders:mentakcommander")
+def test_pax_sula_mentarion_takes_note_and_card(pax_registry: StaticDataRegistry) -> None:
+    flow = Flow(pax_registry, "mentak", pax=True)
+    flow.player(lambda p: p["leader_states"].update(mentakcommander="unlocked"))
+    flow.player(lambda p: p.update(strategic_cc=1), flow.other)
+
+    def cards(p: Json) -> None:
+        p["private"]["action_cards"] = ["direct_hit"]
+
+    flow.player(cards, flow.other)
+    flow.space_combat({"dreadnought": 3}, {"destroyer": 1})
+    flow.fight()
+    flow.accept("Mentarion")
+    offer = flow.offer("give a note and an action card", flow.other)
+    chosen = {row["key"]: row["options"][0]["value"] for row in offer["inputs"]}
+    flow.accept("give a note and an action card", chosen, pid=flow.other)
+    mine = flow.state()["players"][flow.me]
+    assert chosen["note"] in (
+        mine["private"]["promissory_notes"] + mine["promissory_notes_in_play"]
+    )
+    assert chosen["card"] in mine["private"]["action_cards"]
+
+
+@covers("leaders:mentakhero")
+def test_pax_sleeper_cell_locks_ship_moving_abilities(pax_registry: StaticDataRegistry) -> None:
+    flow = Flow(pax_registry, "mentak", pax=True)
+
+    def hero(p: Json) -> None:
+        p["leader_states"].update(mentakhero="unlocked")
+        p.update(fleet_cc=8)
+
+    flow.player(hero)
+    flow.space_combat({"dreadnought": 3}, {"destroyer": 2})
+    flow.accept("Sleeper Cell")
+    effects = [e for e in flow.state()["active_effects"] if e["key"].endswith(":pax_lock")]
+    assert effects and effects[-1]["data"]["opponent"] == flow.other

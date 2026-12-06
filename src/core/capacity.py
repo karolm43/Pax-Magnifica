@@ -112,6 +112,25 @@ def _variant_value(
     return max(capacity or 0, 0), max(used, 0), float(unit.cost or 0), unit.name
 
 
+def unit_capacity_bonus(
+    state: GameState, player_id: str, base_type: str, position: str = ""
+) -> int:
+    """Extra capacity per unit of ``base_type`` (hook MODIFY ``capacity.bonus``).
+
+    ONE reader for every card that raises capacity (PAX Magmus: war suns gain +1 per war sun,
+    flagship and supernova with the owner's units). Zero in an official game.
+    """
+    from src.core import rules_hooks  # locally: avoids an import cycle
+
+    return max(
+        0,
+        rules_hooks.modify(
+            rules_hooks.POINT_CAPACITY_BONUS, state, player_id, 0,
+            {"base_type": base_type, "position": position},
+        ),
+    )
+
+
 def capacity_report(
     state: GameState, registry: StaticDataRegistry, position: str, player_id: str
 ) -> CapacityReport:
@@ -139,7 +158,9 @@ def capacity_report(
             report.unit_cost[base_type] = cost
             report.names[base_type] = name
         else:
-            report.general += capacity * count
+            report.general += (capacity + unit_capacity_bonus(
+                state, player_id, base_type, position
+            )) * count
     if report.general <= 0:
         # Siła naziemna o zerowym capacityUsed (Aerie Sentinel) nie liczy się do pojemności tylko
         # przy statku gracza z pojemnością w tej przestrzeni (F_argent) - bez niego jak zwykle 1.

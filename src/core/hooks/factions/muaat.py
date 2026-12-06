@@ -49,6 +49,7 @@ from src.core.hooks.card_helpers import place_from_reinforcements
 from src.core.production import reinforcements_left
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import (
+    POINT_CAPACITY_BONUS,
     POINT_ELIMINATION_HAS_PRODUCTION,
     POINT_MOVEMENT_INTO_SUPERNOVA,
     POINT_MOVEMENT_THROUGH_SUPERNOVA,
@@ -627,6 +628,42 @@ def magmus(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
     Oferta powstaje w chwili wydania (odblokowany wcześniej - F_muaat magmus 4), a gracz odpowiada
     po rozstrzygnięciu secondary (1); każdy żeton osobno (2, C_objectives)."""
     economy.gain_trade_goods(state, player_id, 1, cause=f"leaders:{COMMANDER}")
+
+
+# ------------------------------------------------------------ Magmus PAX (war-sun capacity)
+
+
+def magmus_pax_capacity_value(state: GameState, player_id: str) -> int:
+    """+1 capacity per own war sun, own flagship and supernova holding the owner's units."""
+    registry = _registry()
+    extra = map_anomalies.extra_anomalies(state)
+    total = 0
+    for position, system in state.systems.items():
+        units = system.space_units.get(player_id, {})
+        total += int(units.get(_WARSUN, 0)) + int(units.get("flagship", 0))
+        is_supernova = _is_supernova(state, registry, position) or (
+            _SUPERNOVA in extra.get(position, set())
+        )
+        if is_supernova and _has_units(state, player_id, position):
+            total += 1
+    return total
+
+
+@register(POINT_CAPACITY_BONUS, HookSource(SOURCE_LEADER, COMMANDER), HookKind.MODIFY,
+          covers=f"leaders:{COMMANDER}", variant=variants.BLACK_SPECTRUM)
+def magmus_pax_capacity(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> int:
+    """PAX Magmus: your war suns gain +1 capacity for each of your war suns and flagships on the
+    game board and for each supernova that contains your units."""
+    if ctx.get("base_type") != _WARSUN:
+        return 0
+    return magmus_pax_capacity_value(state, player_id)
+
+
+on_event(
+    GameEvent.STRATEGY_TOKEN_SPENT, Moment.AFTER, HookSource(SOURCE_LEADER, COMMANDER),
+    optional=True, condition=_own_event, covers=f"leaders:{COMMANDER}",
+    variant=variants.BLACK_SPECTRUM, label="Magmus: gain 1 trade good",
+)(magmus)
 
 
 # --------------------------------------------------- Adjudicator Ba'al — Nova Seed (hero)

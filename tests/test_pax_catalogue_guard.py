@@ -894,14 +894,14 @@ def test_a_variant_declaration_counts_only_in_pax(pax: StaticDataRegistry) -> No
         assert key not in rules_hooks.covered_components(official)
 
 
-def test_a_passive_pax_leader_is_not_implemented_by_its_official_hook(
+def test_a_passive_pax_leader_is_implemented_by_its_pax_hook(
     pax: StaticDataRegistry,
 ) -> None:
-    """A passive leader (no ACTION, no window) is ``implemented`` only through a PAX hook."""
+    """A passive leader (no ACTION, no window) is ``implemented`` through its PAX hook."""
     state = _leader_state("ghost")
     info = faction_components.form(state, pax, "p1", "leader", "ghostcommander")
     assert info["mode"] == "passive"
-    assert info["implemented"] is False
+    assert info["implemented"] is True  # T-0118 codes the PAX commander
     official = StaticDataRegistry()
     rules_hooks.bind_registry(official)
     try:

@@ -1,0 +1,793 @@
+"""PAX leaders B: Creuss, Mentak, Muaat, Winnu, Sardakk N'orr, Argent (T-0118, R67 §67.8).
+
+Each PAX card gets one :class:`PaxCardCase`: the same setup and act run once in an official game
+and once in a PAX game. The cases drive the real registration path of the content set (the hook,
+effect or window the game uses) and assert the state a player would see. Unlock predicates and
+the two clause-level cases (Sai Seravus' flagship gate, Sh'val's hits) have their own tests.
+
+The PAX texts come from ``assets/data/leaders/black_spectrum.json``; the rulings and fallbacks are
+recorded in the ticket's ``## Decisions for review`` and R61 §61.9.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from contextlib import contextmanager
+from typing import Any
+
+import pytest
+
+from src.core import (
+    battle,
+    board_graph,
+    capacity,
+    faction_components,
+    invasion,
+    leaders,
+    rules_hooks,
+    space_cannon,
+    state_grid,
+    variants,
+)
+from src.core.game_events import GameEvent, Moment
+from src.core.game_state import (
+    ActiveCombat,
+    GameState,
+    Phase,
+    PlayerState,
+    SystemState,
+    TacticalStep,
+)
+from src.core.hooks.factions import ghost as ghost_hooks
+from src.core.registry import StaticDataRegistry
+from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, run_pax_case
+
+PAX = variants.BLACK_SPECTRUM
+SYSTEM = "102"
+OTHER = "103"
+PRIMOR = "primor"  # legendary planet on system 65
+JORD = "jord"  # cultural planet on system 01
+
+
+# --- Helpers -----------------------------------------------------------------------------------
+
+
+def _players(state: GameState, faction: str, other: str = "sol") -> None:
+    state.players["p1"].faction = faction
+    state.players["p2"].faction = other
+
+
+def _system(state: GameState, position: str = SYSTEM, system_id: str = "115") -> SystemState:
+    system = SystemState(position=position, system_id=system_id)
+    state.systems[position] = system
+    return system
+
+
+def _fire(
+    state: GameState,
+    event: GameEvent,
+    moment: Moment,
+    *,
+    subject: str,
+    ctx: Mapping[str, Any],
+) -> None:
+    rules_hooks.ensure_loaded()
+    from src.core import triggers
+
+    triggers.fire(state, event, moment, subject=subject, ctx=dict(ctx))
+
+
+def _offer(state: GameState, prefix: str) -> Any:
+    return next((o for o in state.pending_offers if o.label.startswith(prefix)), None)
+
+
+def _accept(state: GameState, prefix: str, params: Mapping[str, Any] | None = None) -> None:
+    offer = _offer(state, prefix)
+    assert offer is not None, [o.label for o in state.pending_offers]
+    hook = rules_hooks.hook_by_seq(offer.hook_seq)
+    assert hook is not None
+    hook.fn(state, offer.owner_id or offer.player_id, {**offer.ctx, "params": dict(params or {})})
+    state.pending_offers = [o for o in state.pending_offers if o.id != offer.id]
+
+
+def _accept_if(state: GameState, prefix: str, params: Mapping[str, Any] | None = None) -> bool:
+    if _offer(state, prefix) is None:
+        return False
+    _accept(state, prefix, params)
+    return True
+
+
+def _pax(game: PaxGame) -> bool:
+    return game.registry.content_set == variants.PAX
+
+
+@contextmanager
+def _with_map(game: PaxGame) -> Any:
+    """Bind the case's own map (another test may leave a stale provider in a full run)."""
+    previous = board_graph._PROVIDER  # noqa: SLF001 - the kit owns no grid binding
+    board_graph.bind_grid_provider(
+        lambda: state_grid.grid_from_state(game.state, game.registry)
+    )
+    try:
+        yield
+    finally:
+        board_graph.bind_grid_provider(previous)
+
+
+def _effect(state: GameState, component: str) -> Any:
+    effect = rules_hooks.effect_for(f"leaders:{component}")
+    assert effect is not None, component
+    return effect
+
+
+# --- ghostagent: per-type include/exclude -------------------------------------------------------
+
+
+def _ghost_agent_setup(state: GameState, _registry: StaticDataRegistry) -> None:
+    _players(state, "ghost", "sol")
+    state.players["p1"].leader_states = {"ghostagent": leaders.UNLOCKED}
+    state.active_player_id = "p1"
+    state.active_system = SYSTEM
+    state.tactical_step = TacticalStep.MOVEMENT
+    system = _system(state, SYSTEM, "102")  # Andeara: ALPHA wormhole
+    system.space_units = {"p1": {"cruiser": 1}}
+
+
+def _ghost_agent_act(game: PaxGame) -> None:
+    with _with_map(game):
+        _fire(
+            game.state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p1",
+            ctx={"player": "p1", "position": SYSTEM},
+        )
+        if _pax(game):
+            _accept(game.state, "Emissary Taivra", {"type:ALPHA": "exclude"})
+        else:
+            _accept(game.state, "Emissary Taivra")
+
+
+def _ghost_agent_case() -> PaxCardCase:
+    def wormholes(run: PaxRun) -> tuple[str, ...]:
+        rules_hooks.bind_registry(run.game.registry)
+        return tuple(sorted(board_graph.wormhole_list(run.after, run.registry, SYSTEM)))
+
+    def expect_official(run: PaxRun) -> None:
+        assert "ALPHA" in wormholes(run)
+
+    def expect_pax(run: PaxRun) -> None:
+        assert "ALPHA" not in wormholes(run)  # "as if it did not contain it"
+
+    return PaxCardCase(
+        component_key="leaders:ghostagent",
+        setup=_ghost_agent_setup,
+        act=_ghost_agent_act,
+        expect_official=expect_official,
+        expect_pax=expect_pax,
+        outcome=wormholes,
+        mechanisms=("windows-offers",),
+        visible=False,
+    )
+
+
+# --- ghostcommander: a fighter per non-fighter ship through a wormhole --------------------------
+
+
+def _ghost_commander_setup(state: GameState, _registry: StaticDataRegistry) -> None:
+    _players(state, "ghost", "sol")
+    state.players["p1"].leader_states = {"ghostcommander": leaders.UNLOCKED}
+    state.active_player_id = "p1"
+    state.active_system = "501"
+    state.tactical_step = TacticalStep.MOVEMENT
+    start = _system(state, "101", "39")  # Alpha Wormhole
+    start.space_units = {}
+    target = _system(state, "501", "39")  # Alpha Wormhole, far away in the position table
+    target.space_units = {"p1": {"carrier": 1}}
+
+
+def _ghost_commander_act(game: PaxGame) -> None:
+    with _with_map(game):
+        _fire(
+            game.state, GameEvent.SHIPS_MOVED, Moment.AFTER, subject="p1",
+            ctx={"player": "p1", "position": "501", "route": ["101", "501"],
+                 "ships": {"destroyer": 1}, "mover": "p1"},
+        )
+        _accept_if(game.state, "Sai Seravus", {"fighters": 1})
+
+
+def _ghost_commander_case() -> PaxCardCase:
+    def fighters(run: PaxRun) -> int:
+        return int(
+            run.after.systems["501"].space_units.get("p1", {}).get("fighter", 0)
+        )
+
+    def expect_official(run: PaxRun) -> None:
+        assert fighters(run) == 0  # a destroyer has no capacity value
+
+    def expect_pax(run: PaxRun) -> None:
+        assert fighters(run) == 1  # non-fighter ship through a wormhole
+
+    return PaxCardCase(
+        component_key="leaders:ghostcommander",
+        setup=_ghost_commander_setup,
+        act=_ghost_commander_act,
+        expect_official=expect_official,
+        expect_pax=expect_pax,
+        outcome=fighters,
+        mechanisms=("windows-offers",),
+        visible=False,
+    )
+
+
+def test_sai_seravus_pax_blocks_passage_past_the_flagship() -> None:
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    rules_hooks.bind_registry(registry)
+    state = GameState(
+        phase=Phase.ACTION, active_player_id="p1",
+        players=_two_players("ghost", "sol"), systems={}, rng_seed=1,
+    )
+    state.players["p1"].leader_states = {"ghostcommander": leaders.UNLOCKED}
+    system = _system(state, SYSTEM, "115")
+    system.space_units = {"p1": {"flagship": 1}}
+    from src.core.movement_paths import passage_blocked
+
+    assert passage_blocked(state, SYSTEM, "p2") is True
+    assert passage_blocked(state, SYSTEM, "p1") is False
+    # The owner allowed this mover for the action.
+    from src.core import active_effects
+    from src.core.game_events import Duration
+
+    active_effects.add_effect(
+        state, ghost_hooks.PAX_ALLOW, Duration.TACTICAL_ACTION, owner="p1",
+        data={"mover": "p2"},
+    )
+    assert passage_blocked(state, SYSTEM, "p2") is False
+
+
+# --- mentakagent: both draw, then one explores --------------------------------------------------
+
+
+def _mentak_agent_setup(state: GameState, _registry: StaticDataRegistry) -> None:
+    _players(state, "mentak", "sol")
+    state.players["p1"].leader_states = {"mentakagent": leaders.UNLOCKED}
+    system = _system(state, SYSTEM, "115")
+    system.planet_owners = {PRIMOR: "p1"}
+    system.planet_units = {PRIMOR: {"p1": {"infantry": 1}}}
+
+
+def _mentak_agent_act(game: PaxGame) -> None:
+    _fire(
+        game.state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER, subject="p1",
+        ctx={"player": "p1", "ability": "pillage", "target": "p2"},
+    )
+    _accept(game.state, "Suffi An", {"explorer": f"p1|{SYSTEM}|{PRIMOR}"})
+
+
+def _mentak_agent_case() -> PaxCardCase:
+    def exploring(run: PaxRun) -> bool:
+        return run.after.exploration is not None
+
+    def expect_official(run: PaxRun) -> None:
+        assert exploring(run) is False
+
+    def expect_pax(run: PaxRun) -> None:
+        assert exploring(run) is True
+
+    return PaxCardCase(
+        component_key="leaders:mentakagent",
+        setup=_mentak_agent_setup,
+        act=_mentak_agent_act,
+        expect_official=expect_official,
+        expect_pax=expect_pax,
+        outcome=exploring,
+        mechanisms=("windows-offers",),
+        visible=False,
+    )
+
+
+# --- mentakcommander: a note AND an action card -------------------------------------------------
+
+
+def _mentak_commander_setup(state: GameState, _registry: StaticDataRegistry) -> None:
+    _players(state, "mentak", "sol")
+    state.players["p1"].leader_states = {"mentakcommander": leaders.UNLOCKED}
+    state.players["p2"].private.promissory_notes = ["ceasefire"]
+    state.players["p2"].private.action_cards = ["direct_hit", "skilled_retreat"]
+
+
+def _mentak_commander_act(game: PaxGame) -> None:
+    _fire(
+        game.state, GameEvent.COMBAT_WON, Moment.AFTER, subject="p1",
+        ctx={"kind": "space", "winner": "p1", "attacker": "p1", "defender": "p2",
+             "position": SYSTEM},
+    )
+    _accept(game.state, "S'ula Mentarion")
+    _accept_if(game.state, "S'ula Mentarion",
+               {"note": "ceasefire", "card": "direct_hit"})
+
+
+def _mentak_commander_case() -> PaxCardCase:
+    def spoils(run: PaxRun) -> tuple[int, bool]:
+        player = run.after.players["p1"]
+        return (
+            len(player.private.action_cards),
+            "ceasefire" in player.private.promissory_notes,
+        )
+
+    def expect_official(run: PaxRun) -> None:
+        assert spoils(run) == (0, True)  # note only
+
+    def expect_pax(run: PaxRun) -> None:
+        assert spoils(run) == (1, True)  # note and 1 action card
+
+    return PaxCardCase(
+        component_key="leaders:mentakcommander",
+        setup=_mentak_commander_setup,
+        act=_mentak_commander_act,
+        expect_official=expect_official,
+        expect_pax=expect_pax,
+        outcome=spoils,
+        mechanisms=("windows-offers",),
+        visible=False,
+    )
+
+
+# --- mentakhero: the opponent cannot move ships during the combat --------------------------------
+
+
+def _mentak_hero_setup(state: GameState, _registry: StaticDataRegistry) -> None:
+    _players(state, "mentak", "sol")
+    state.players["p1"].leader_states = {"mentakhero": leaders.UNLOCKED}
+    system = _system(state, SYSTEM, "115")
+    system.space_units = {"p1": {"cruiser": 1}, "p2": {"cruiser": 1}}
+    other = _system(state, OTHER, "01")
+    other.space_units = {}
+    state.active_system = SYSTEM
+    state.tactical_step = TacticalStep.SPACE_COMBAT
+    state.active_combat = ActiveCombat(
+        kind="space", position=SYSTEM, attacker="p1", defender="p2"
+    )
+
+
+def _mentak_hero_act(game: PaxGame) -> None:
+    _fire(
+        game.state, GameEvent.COMBAT, Moment.START, subject="p1",
+        ctx={"kind": "space", "position": SYSTEM, "attacker": "p1", "defender": "p2"},
+    )
+    _accept_if(game.state, "Ipswitch")
+    combat = game.state.active_combat
+    assert combat is not None
+    combat.destroyed_all.append({"player": "p2", "base_type": "cruiser"})
+    _fire(
+        game.state, GameEvent.COMBAT_ROUND, Moment.END, subject="p1",
+        ctx={"kind": "space", "position": SYSTEM, "round": 1, "phase": "combat"},
+    )
+    _accept_if(game.state, "Sleeper Cell: place ships")
+
+
+def _mentak_hero_case() -> PaxCardCase:
+    def retreats(run: PaxRun) -> int:
+        from src.core import retreat
+
+        rules_hooks.bind_registry(run.game.registry)
+        grid = state_grid.grid_from_state(run.after, run.registry)
+        return len(retreat.ships_move_destinations(run.after, grid, SYSTEM, "p2"))
+
+    def expect_official(run: PaxRun) -> None:
+        assert retreats(run) >= 1  # p2 may still use ship-moving abilities
+
+    def expect_pax(run: PaxRun) -> None:
+        assert retreats(run) == 0  # "your opponent cannot resolve abilities that move ships"
+
+    return PaxCardCase(
+        component_key="leaders:mentakhero",
+        setup=_mentak_hero_setup,
+        act=_mentak_hero_act,
+        expect_official=expect_official,
+        expect_pax=expect_pax,
+        outcome=retreats,
+        mechanisms=("windows-offers",),
+        visible=False,
+    )
+
+
+# --- muaatcommander: war-sun capacity -----------------------------------------------------------
+
+
+def _muaat_commander_setup(state: GameState, _registry: StaticDataRegistry) -> None:
+    _players(state, "muaat", "sol")
+    state.players["p1"].leader_states = {"muaatcommander": leaders.UNLOCKED}
+    first = _system(state, SYSTEM, "115")
+    first.space_units = {"p1": {"warsun": 1}}
+    second = _system(state, OTHER, "01")
+    second.space_units = {"p1": {"warsun": 1, "flagship": 1}}
+    nova = _system(state, "104", "81")  # Muaat Nova Seed supernova tile
+    nova.space_units = {"p1": {"destroyer": 1}}
+
+
+def _muaat_commander_act(game: PaxGame) -> None:
+    _fire(
+        game.state, GameEvent.STRATEGY_TOKEN_SPENT, Moment.AFTER, subject="p1",
+        ctx={"player": "p1"},
+    )
+    _accept_if(game.state, "Magmus")
+
+
+def _muaat_commander_case() -> PaxCardCase:
+    def general(run: PaxRun) -> int:
+        rules_hooks.bind_registry(run.game.registry)
+        return capacity.capacity_report(
+            run.after, run.registry, SYSTEM, "p1"
+        ).general
+
+    def expect_official(run: PaxRun) -> None:
+        assert general(run) == 6  # war sun data capacity, no bonus
+
+    def expect_pax(run: PaxRun) -> None:
+        # 2 war suns + 1 flagship + 1 supernova with units = +4 per war sun.
+        assert general(run) == 10
+
+    return PaxCardCase(
+        component_key="leaders:muaatcommander",
+        setup=_muaat_commander_setup,
+        act=_muaat_commander_act,
+        expect_official=expect_official,
+        expect_pax=expect_pax,
+        outcome=general,
+        mechanisms=("windows-offers",),
+        visible=False,
+    )
+
+
+# --- winnucommander: the flagship against the Custodians holder ---------------------------------
+
+
+def _winnu_commander_setup(state: GameState, _registry: StaticDataRegistry) -> None:
+    _players(state, "winnu", "sol")
+    state.players["p1"].leader_states = {"winnucommander": leaders.UNLOCKED}
+    state.players["p1"].home_position = "101"
+    system = _system(state, SYSTEM, "01")  # Jord: not legendary
+    system.space_units = {"p1": {"flagship": 1}}
+    state.active_combat = ActiveCombat(
+        kind="space", position=SYSTEM, attacker="p1", defender="p2"
+    )
+    state.objectives.scored = {"custodians": ["p2"]}
+
+
+def _winnu_commander_act(game: PaxGame) -> None:
+    _fire(
+        game.state, GameEvent.COMBAT, Moment.START, subject="p1",
+        ctx={"kind": "space", "position": SYSTEM, "attacker": "p1", "defender": "p2"},
+    )
+
+
+def _winnu_commander_case() -> PaxCardCase:
+    def modifier(run: PaxRun) -> int:
+        rules_hooks.bind_registry(run.game.registry)
+        return rules_hooks.modify(
+            rules_hooks.POINT_COMBAT_ROLL_MODIFIER, run.after, "p1", 0,
+            {"kind": "space", "base_type": "flagship", "position": SYSTEM,
+             "defender": "p2"},
+        )
+
+    def expect_official(run: PaxRun) -> None:
+        assert modifier(run) == 0
+
+    def expect_pax(run: PaxRun) -> None:
+        assert modifier(run) == 2
+
+    return PaxCardCase(
+        component_key="leaders:winnucommander",
+        setup=_winnu_commander_setup,
+        act=_winnu_commander_act,
+        expect_official=expect_official,
+        expect_pax=expect_pax,
+        outcome=modifier,
+        mechanisms=("combat-preview",),
+        visible=False,
+    )
+
+
+# --- winnuhero: after a secondary, perform that primary -----------------------------------------
+
+
+def _winnu_hero_setup(state: GameState, _registry: StaticDataRegistry) -> None:
+    _players(state, "winnu", "sol")
+    state.players["p1"].leader_states = {"winnuhero": leaders.UNLOCKED}
+    state.players["p1"].strategy_cards = [1]
+    state.players["p1"].tactical_cc = 0
+    state.players["p1"].fleet_cc = 0
+    state.players["p1"].strategic_cc = 0
+
+
+def _winnu_hero_act(game: PaxGame) -> None:
+    _fire(
+        game.state, GameEvent.STRATEGIC_ACTION, Moment.AFTER, subject="p1",
+        ctx={"player": "p1", "ability": "secondary", "initiative": 1},
+    )
+    _accept_if(game.state, "Mathis Mathinus")
+
+
+def _winnu_hero_case() -> PaxCardCase:
+    def performing(run: PaxRun) -> bool:
+        # Leadership's primary has steps: opening them is the effect ("perform the primary").
+        return run.after.pending_strategy is not None
+
+    def expect_official(run: PaxRun) -> None:
+        assert performing(run) is False
+
+    def expect_pax(run: PaxRun) -> None:
+        assert performing(run) is True
+
+    return PaxCardCase(
+        component_key="leaders:winnuhero",
+        setup=_winnu_hero_setup,
+        act=_winnu_hero_act,
+        expect_official=expect_official,
+        expect_pax=expect_pax,
+        outcome=performing,
+        mechanisms=("windows-offers", "playability"),
+        visible=False,
+    )
+
+
+# --- sardakkagent: 2 infantry or remove the command token ---------------------------------------
+
+
+def _sardakk_agent_setup(state: GameState, _registry: StaticDataRegistry) -> None:
+    _players(state, "sardakk", "sol")
+    state.players["p1"].leader_states = {"sardakkagent": leaders.UNLOCKED}
+    state.active_player_id = "p1"
+    system = _system(state, SYSTEM, "115")
+    system.command_tokens = ["p1"]
+    system.planet_owners = {PRIMOR: "p1"}
+    system.planet_units = {PRIMOR: {"p1": {"infantry": 1}}}
+    system.space_units = {"p1": {"infantry": 2}}
+    state.players["p1"].fleet_cc = 2
+
+
+def _sardakk_agent_act(game: PaxGame) -> None:
+    _fire(
+        game.state, GameEvent.TACTICAL_ACTION, Moment.END, subject="p1",
+        ctx={"player": "p1", "position": SYSTEM},
+    )
+    _accept(game.state, "T'ro")
+    if _pax(game):
+        _accept(game.state, "T'ro", {"choice": "remove",
+                                      "remove": ["space|0", "space|1"]})
+    else:
+        _accept(game.state, "T'ro", {"planet": PRIMOR})
+
+
+def _sardakk_agent_case() -> PaxCardCase:
+    def token_and_infantry(run: PaxRun) -> tuple[bool, int]:
+        system = run.after.systems[SYSTEM]
+        return (
+            "p1" in system.command_tokens,
+            int(system.planet_units[PRIMOR]["p1"]["infantry"]),
+        )
+
+    def expect_official(run: PaxRun) -> None:
+        assert token_and_infantry(run) == (True, 3)  # 2 placed on top of the 1 already there
+
+    def expect_pax(run: PaxRun) -> None:
+        assert token_and_infantry(run) == (False, 1)
+
+    return PaxCardCase(
+        component_key="leaders:sardakkagent",
+        setup=_sardakk_agent_setup,
+        act=_sardakk_agent_act,
+        expect_official=expect_official,
+        expect_pax=expect_pax,
+        outcome=token_and_infantry,
+        mechanisms=("windows-offers",),
+        visible=False,
+    )
+
+
+# --- sardakkhero: ships return at once + hits ---------------------------------------------------
+
+
+def _sardakk_hero_setup(state: GameState, _registry: StaticDataRegistry) -> None:
+    _players(state, "sardakk", "sol")
+    state.players["p1"].leader_states = {"sardakkhero": leaders.UNLOCKED}
+    state.active_player_id = "p1"
+    state.active_system = SYSTEM
+    state.tactical_step = TacticalStep.MOVEMENT
+    state.tactical_moved = True
+    system = _system(state, SYSTEM, "115")
+    system.space_units = {"p1": {"carrier": 1, "infantry": 2}}
+    system.planet_owners = {"industrex": "p2"}
+    system.planet_units = {"industrex": {"p2": {"infantry": 2}}}
+
+
+def _sardakk_hero_act(game: PaxGame) -> None:
+    state, _implemented = faction_components.play(
+        game.state, game.registry, "p1", "leader", "sardakkhero",
+        {"planet": "industrex"},
+    )
+    game.state = state
+
+
+def _sardakk_hero_case() -> PaxCardCase:
+    def carrier(run: PaxRun) -> int:
+        return int(run.after.systems[SYSTEM].space_units.get("p1", {}).get("carrier", 0))
+
+    def expect_official(run: PaxRun) -> None:
+        assert carrier(run) == 1  # official returns ships only after ground forces land
+
+    def expect_pax(run: PaxRun) -> None:
+        assert carrier(run) == 0  # returned immediately
+
+    return PaxCardCase(
+        component_key="leaders:sardakkhero",
+        setup=_sardakk_hero_setup,
+        act=_sardakk_hero_act,
+        expect_official=expect_official,
+        expect_pax=expect_pax,
+        outcome=carrier,
+        mechanisms=("playability",),
+        visible=False,
+    )
+
+
+def test_shval_pax_hits_reach_the_defender() -> None:
+    """The stored hits become start-of-combat hits on the chosen planet's ground combat."""
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    rules_hooks.bind_registry(registry)
+    state = GameState(
+        phase=Phase.ACTION, active_player_id="p1",
+        players=_two_players("sardakk", "sol"), systems={}, rng_seed=1,
+    )
+    _sardakk_hero_setup(state, registry)
+    state, _ = faction_components.play(
+        state, registry, "p1", "leader", "sardakkhero", {"planet": "industrex"}
+    )
+    grid = state_grid.grid_from_state(state, registry)
+    state = invasion.begin_invasion(state, grid, registry)
+    assert state.invasion is not None
+    assert state.invasion.phase.value == "COMMIT"
+    state = invasion.commit_ground_forces(state, registry, {"industrex": {"infantry": 1}})
+    state = battle.start_combat(state, grid, registry, "industrex")
+    combat = state.active_combat
+    assert combat is not None
+    assert combat.pending_hits.get("p2") == 1  # the hit is waiting for the defender to assign
+
+
+# --- argentcommander: remote SPACE CANNON -------------------------------------------------------
+
+
+def _argent_commander_setup(state: GameState, _registry: StaticDataRegistry) -> None:
+    _players(state, "argent", "sol")
+    state.players["p1"].leader_states = {"argentcommander": leaders.UNLOCKED}
+    active = _system(state, SYSTEM, "115")
+    active.space_units = {"p1": {"cruiser": 1}}
+    other = _system(state, OTHER, "01")
+    other.command_tokens = ["p1"]
+    other.planet_owners = {JORD: "p1"}
+    other.planet_units = {JORD: {"p1": {"pds": 1}}}
+    state.active_system = SYSTEM
+    state.tactical_step = TacticalStep.SPACE_CANNON
+
+
+def _argent_commander_act(_game: PaxGame) -> None:
+    """Passive card: the shooter list is read directly by the two expect functions."""
+    return None
+
+
+def _argent_commander_case() -> PaxCardCase:
+    def remote(run: PaxRun) -> int:
+        registry = run.game.registry
+        rules_hooks.bind_registry(registry)
+        grid = state_grid.grid_from_state(run.after, registry)
+        shooters = space_cannon.offense_shooters(run.after, grid, registry, "p1")
+        return sum(1 for shooter in shooters if shooter.remote)
+
+    def expect_official(run: PaxRun) -> None:
+        assert remote(run) == 0  # a PDS without DEEP SPACE CANNON cannot fire from next door
+
+    def expect_pax(run: PaxRun) -> None:
+        assert remote(run) == 1
+
+    return PaxCardCase(
+        component_key="leaders:argentcommander",
+        setup=_argent_commander_setup,
+        act=_argent_commander_act,
+        expect_official=expect_official,
+        expect_pax=expect_pax,
+        outcome=remote,
+        mechanisms=("combat-preview",),
+        visible=False,
+    )
+
+
+# --- The cases ---------------------------------------------------------------------------------
+
+
+def _two_players(faction: str, other: str) -> dict[str, Any]:
+    return {
+        "p1": PlayerState(player_id="p1", color="red", faction=faction),
+        "p2": PlayerState(player_id="p2", color="blue", faction=other),
+    }
+
+
+CASES = pytest.mark.parametrize(
+    "case",
+    [
+        _ghost_agent_case,
+        _ghost_commander_case,
+        _mentak_agent_case,
+        _mentak_commander_case,
+        _mentak_hero_case,
+        _muaat_commander_case,
+        _winnu_commander_case,
+        _winnu_hero_case,
+        _sardakk_agent_case,
+        _sardakk_hero_case,
+        _argent_commander_case,
+    ],
+)
+
+
+@CASES
+def test_pax_leader_card(
+    case: Any, registry: StaticDataRegistry, pax_registry: StaticDataRegistry,
+) -> None:
+    run_pax_case(case(), official=registry, pax=pax_registry)
+
+
+# --- Unlocks -----------------------------------------------------------------------------------
+
+
+def test_pax_leaders_b_unlock_on_their_printed_conditions(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    def state_with(faction: str) -> GameState:
+        return GameState(
+            phase=Phase.ACTION, active_player_id="p1",
+            players=_two_players(faction, "sol"), systems={}, rng_seed=1,
+        )
+
+    # Mentak commander: 4 cruisers (same text).
+    mentak = state_with("mentak")
+    system = SystemState(position="101", system_id="101")
+    system.space_units = {"p1": {"cruiser": 4}}
+    mentak.systems["101"] = system
+    fn = leaders.unlock_predicate(pax_registry, "mentakcommander")
+    assert fn is not None and fn(mentak, pax_registry, "p1") is True
+
+    # Winnu commander: control Mecatol Rex (same text).
+    checks = leaders.unlock_predicate(pax_registry, "winnucommander")
+    assert checks is not None
+
+    # Argent commander: 6 units with a combat ability (same text).
+    argent = state_with("argent")
+    system = SystemState(position="101", system_id="101")
+    system.space_units = {"p1": {"destroyer": 6}}
+    argent.systems["101"] = system
+    argent_fn = leaders.unlock_predicate(pax_registry, "argentcommander")
+    assert argent_fn is not None and argent_fn(argent, pax_registry, "p1") is True
+
+    # The three "Have 3 scored objectives." heroes.
+    for leader_id in ("mentakhero", "winnuhero", "sardakkhero"):
+        state = state_with("mentak" if leader_id.startswith("mentak") else "sol")
+        state.objectives.scored = {
+            "amass_wealth": ["p1"], "ancient_monuments": ["p1"], "become_legend": ["p1"],
+        }
+        predicate = leaders.unlock_predicate(pax_registry, leader_id)
+        assert predicate is not None, leader_id
+        assert predicate(state, pax_registry, "p1") is True, leader_id
+
+
+@pytest.mark.parametrize(
+    "leader_id",
+    [
+        "ghostagent", "ghostcommander", "mentakagent", "mentakcommander", "mentakhero",
+        "muaatcommander", "winnucommander", "winnuhero", "sardakkagent", "sardakkhero",
+        "argentcommander",
+    ],
+)
+def test_every_pax_leader_b_has_a_registration(
+    leader_id: str, pax_registry: StaticDataRegistry
+) -> None:
+    key = f"leaders:{leader_id}"
+    assert variants.pax_component_status(pax_registry, key) == variants.PAX_STATUS_CODED
+    assert variants.pax_registered(pax_registry, key)
