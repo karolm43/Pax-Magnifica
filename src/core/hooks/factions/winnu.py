@@ -397,6 +397,12 @@ def lazax_gate_folding_action(
         unit_ops.place_units(
             state, state.systems[found[0]], found[1], player_id, "infantry", 1, UnitCause.PLACED
         )
+        # Animation note (RULES.md 64.5), only when the action had an effect. The passive wormhole
+        # part writes none: the frontend draws it as a static mark from public state.
+        ability_notes.note(
+            state, player_id, f"technologies:{LGF}", "infantry placed on Mecatol Rex",
+            position=found[0], planet=found[1], units={"infantry": 1},
+        )
 
 
 # ----------------------------------------------------------- Lazax Gate Folding PAX (T-0114)

@@ -653,7 +653,7 @@ def absolute_synergy(
             left -= take
     breakthrough.flip(state, player_id)
     ability_notes.note(state, player_id, f"breakthroughs:{BREAKTHROUGH}",
-                       f"Eidolon Maximum in system {position}")
+                       f"Eidolon Maximum in system {position}", position=position)
 
 
 # ------------------------------------------------------------------- Eidolon Maximum

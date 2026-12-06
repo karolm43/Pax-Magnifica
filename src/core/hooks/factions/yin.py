@@ -455,7 +455,7 @@ def devotion(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     # cruiser/destroyer and the rival it hits. The target ship is not named - the hit may be
     # cancelled by SUSTAIN DAMAGE, so claiming a destroyed ship would be false.
     ability_notes.note(
-        state, player_id, f"abilities:{DEVOTION}", "1 hit",
+        state, player_id, f"abilities:{DEVOTION}", f"1 hit on {target}",
         position=combat.position, units={ship: 1}, victim=victim,
     )
     faction_components.ability_used(state, player_id, DEVOTION, victim)

@@ -903,6 +903,10 @@ def gravleash(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
         state, GRAVLEASH, Duration.COMBAT_ROUND, owner=player_id,
         data={"base_type": base_type, "position": str(ctx.get("position"))},
     )
+    ability_notes.note(
+        state, player_id, f"breakthroughs:{BREAKTHROUGH}", f"bonus on {base_type}",
+        position=str(ctx.get("position")), units={base_type: 1},
+    )
 
 
 def _gravleash_effect(state: GameState, player_id: str) -> Any:

@@ -74,6 +74,7 @@ def _gained(relic_id: str) -> dict[str, str]:
     _src("shard"),
     where=_gained("shard"),
     condition=_own_event,
+    covers="relics:shard",
     label="Shard of the Throne: gain 1 victory point",
 )
 def shard_gained(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:

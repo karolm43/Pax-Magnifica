@@ -470,6 +470,10 @@ def proxima_targeting(state: GameState, player_id: str, _ctx: Mapping[str, Any])
             state, player_id, player_id, _PROXIMA_HITS_ON, dice, label=f"{label} (own forces)"
         )
         battle.add_round_start_hits(state, player_id, own, bombardment=True)
+    ability_notes.note(
+        state, player_id, f"technologies:{PROXIMA}", f"{hits} bombardment hits",
+        position=_combat_position(state), victim=opponent,
+    )
 
 
 # ======================================================== 4X41C "Helios" V1 / V2 (space dock)

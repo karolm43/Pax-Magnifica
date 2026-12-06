@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from src.core import (
+    ability_notes,
     board_graph,
     card_draw,
     control,
@@ -548,6 +549,10 @@ def the_silver_flame(
             if won
             else "The Silver Flame consumes your home system."
         ),
+    )
+    ability_notes.note(
+        state, player_id, "relics:thesilverflame", f"rolled {result}",
+        position=player.home_position,
     )
     relics.purge_relic(state, player_id, "thesilverflame")
     if won:

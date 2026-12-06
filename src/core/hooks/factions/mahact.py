@@ -809,7 +809,8 @@ def il_na_viroset_note(state: GameState, player_id: str, ctx: Mapping[str, Any])
     if ctx.get("player") == player_id:
         ability_notes.note(state, player_id, f"leaders:{COMMANDER}",
                            f"activates system {ctx.get('position')} again: both command tokens "
-                           "return, the turn ends")
+                           "return, the turn ends",
+                           position=str(ctx.get("position") or ""))
 
 
 # ========================================================================= Airo Shir Aur (hero)
@@ -1124,7 +1125,9 @@ def starlancer(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None
         command_tokens.take_foreign_fleet_token(state, player_id, activator)
     command_tokens.return_to_reinforcements(state, activator, 1)
     ability_notes.note(state, player_id, f"units:{MECH}",
-                       f"ends {_name(state, activator)}'s turn")
+                       f"ends {_name(state, activator)}'s turn",
+                       position=str(ctx.get("position") or ""),
+                       victim=None if activator == player_id else activator)
     triggers.drop_offers(state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER)
     if state.active_system is not None:
         _adopt(state, tactical.end_tactical_action(state))

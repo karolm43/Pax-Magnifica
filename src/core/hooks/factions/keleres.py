@@ -1238,7 +1238,9 @@ def iihq_custodia_vigilia(state: GameState, player_id: str, _ctx: Mapping[str, A
     ability card (the planet card is gained exhausted - custodia-vigilia 1)."""
     control.gain_offboard_planet(state, CUSTODIAN_FAVOUR_PLANET, player_id, exhausted=True)
     ability_notes.note(state, player_id, f"breakthroughs:{BREAKTHROUGH}",
-                       "gains the Custodia Vigilia planet card")
+                       "gains the Custodia Vigilia planet card",
+                       position=_mecatol_position(state, _registry()),
+                       planet=CUSTODIAN_FAVOUR_PLANET)
 
 
 @register(POINT_NEIGHBORS_EXTRA, HookSource(SOURCE_BREAKTHROUGH, BREAKTHROUGH), HookKind.FORBID,

@@ -702,6 +702,10 @@ def terraform(
     if planet not in terraform_targets(state, player_id):
         raise ValueError("Choose a non-home planet you control other than Mecatol Rex.")
     exploration.attach_to_planet(state, planet, TERRAFORM)
+    ability_notes.note(
+        state, player_id, f"promissory_notes:{TERRAFORM}", f"attached to {planet}",
+        position=faction_tokens.planet_position(state, planet), planet=planet,
+    )
 
 
 # --------------------------------------------------------------------- Slumberstate Computing

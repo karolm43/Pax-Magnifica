@@ -919,6 +919,8 @@ def stellar_genesis(state: GameState, player_id: str, ctx: Mapping[str, Any]) ->
     system.added_planets = [*system.added_planets, AVERNUS]
     control.set_planet_control(state, position, AVERNUS, player_id, registry)
     exhaust.ready_planets(state, player_id, [AVERNUS])  # „ready it”
+    ability_notes.note(state, player_id, f"breakthroughs:{BREAKTHROUGH}",
+                       f"places Avernus in system {position}", position=position, planet=AVERNUS)
     exploration.start_exploration(state, registry, player_id, position, [AVERNUS])
 
 
@@ -969,7 +971,7 @@ def move_avernus(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> No
     unit_ops.clear_planet(origin, AVERNUS)
     control.relocate_planet(state, AVERNUS, source, dest)
     ability_notes.note(state, player_id, f"breakthroughs:{BREAKTHROUGH}",
-                       f"Avernus moved to system {dest}")
+                       f"Avernus moved to system {dest}", position=dest)
 
 # --- PAX mechs (T-0116) ---
 rules_hooks.declare_data_driven("units:muaat_mech", variant="black_spectrum")

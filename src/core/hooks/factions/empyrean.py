@@ -539,7 +539,8 @@ def dark_pact_bonus(state: GameState, player_id: str, ctx: Mapping[str, Any]) ->
     cause = str(ctx.get("cause") or "transaction")
     economy.gain_trade_goods(state, player_id, 1, cause=cause)
     economy.gain_trade_goods(state, owner, 1, cause=cause)
-    ability_notes.note(state, player_id, f"promissory_notes:{DARK_PACT}", "you each gain 1 TG")
+    ability_notes.note(state, player_id, f"promissory_notes:{DARK_PACT}", "you each gain 1 TG",
+                       victim=owner)
 
 
 def _blood_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
@@ -567,7 +568,8 @@ def blood_pact_votes(state: GameState, player_id: str, _ctx: Mapping[str, Any]) 
     additional votes for that outcome (both must cast >= 1 vote - F_empyrean blood-pact 1)."""
     agenda_phase.add_votes(state, _registry(), player_id, _BLOOD_VOTES)
     active_effects.add_effect(state, BLOOD_DONE, Duration.AGENDA, owner=player_id)
-    ability_notes.note(state, player_id, f"promissory_notes:{BLOOD_PACT}", "+4 votes")
+    ability_notes.note(state, player_id, f"promissory_notes:{BLOOD_PACT}", "+4 votes",
+                       victim=_note_owner(state, BLOOD_PACT))
 
 
 def _activated_empyrean_system(note: str) -> Any:
