@@ -1,7 +1,7 @@
 ---
 id: T-0123
 title: Code 12 Absol agendas (directives and revotes)
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-05
