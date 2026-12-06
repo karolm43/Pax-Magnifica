@@ -169,6 +169,7 @@ SETTLED: set[str] = {
     "reaction-settings:jitter",
     "reaction-settings:prefs",
     "reaction-settings:quick:",
+    "reaction-settings:strategy-window:",
     "reaction-settings:watch",
     "reaction-settings:window:",
     "relic:",

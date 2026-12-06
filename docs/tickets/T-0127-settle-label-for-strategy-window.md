@@ -1,7 +1,7 @@
 ---
 id: T-0127
 title: Classify the strategy-window reaction-settings commit label
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-06
@@ -41,3 +41,24 @@ uv run mypy <changed>
 ## Out of scope
 
 - Any behaviour change of the strategy-card pause; PAX files.
+
+## Result
+
+Changed files:
+
+- `tests/test_settle_label_classification.py` — added `"reaction-settings:strategy-window:"` to
+  `SETTLED`, next to the other `reaction-settings:*` prefixes (`quick:`, `watch`, `window:`). The
+  label is not in `LIMITS_EXEMPT_LABELS`, so the full settlement classification is correct.
+- `docs/tickets/T-0127-settle-label-for-strategy-window.md` — status + this result.
+
+QA (run in this session):
+
+- `uv run pytest -q tests/test_settle_label_classification.py` → 2 passed (was 1 failed before the fix).
+- `uv run ruff check tests/test_settle_label_classification.py` → No issues found.
+- `uv run mypy tests/test_settle_label_classification.py` → No issues found.
+- `uv run pytest -q tests/test_tickets.py` → 3 passed (ticket format after the status change).
+
+Skipped: no other QA needed — the change is one table entry and touches no runtime code.
+
+Open questions: none.
+
