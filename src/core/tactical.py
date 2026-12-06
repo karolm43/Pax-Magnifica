@@ -24,6 +24,7 @@ from src.core import (
     command_tokens,
     control,
     custodians,
+    exhaust,
     ion_storm,
     objective_events,
     production,
@@ -120,14 +121,22 @@ def activate_system(
         timing.require_ready_for_action(state)
 
     # R: nie można aktywować systemu z własnym żetonem dowodzenia - chyba że hook na to pozwala
-    # (Il Na Viroset, RULES.md 62.23: oba żetony wracają do rezerwy, tura się kończy).
+    # (Il Na Viroset, RULES.md 62.23: oba żetony wracają do rezerwy, tura się kończy;
+    # Luxarch Treatise (PAX): normalna akcja taktyczna, 1 żeton z puli do rezerwy, bez nowego
+    # żetonu i bez końca tury).
     existing = state.systems.get(position)
+    enablers: list[str] = []
     if not free and existing is not None and active_id in existing.command_tokens:
-        if can_activate_own_token(state, active_id, position):
-            return _activate_own_token(state, position)
-        raise ValueError(
-            "Cannot activate a system that already contains your command token."
-        )
+        enablers = sorted(rules_hooks.forbidden(
+            rules_hooks.POINT_TACTICAL_ACTIVATE_OWN_TOKEN_NORMAL, state, active_id,
+            {"position": position},
+        ))
+        if not enablers:
+            if can_activate_own_token(state, active_id, position):
+                return _activate_own_token(state, position)
+            raise ValueError(
+                "Cannot activate a system that already contains your command token."
+            )
 
     # Zdolność INNEGO gracza zabrania aktywacji tego systemu (Chaos Mapping, RULES.md 62.14).
     blocked_by = next(
@@ -169,9 +178,14 @@ def activate_system(
 
     # Zużycie z puli taktycznej (gwarantowane > 0 przez walidację), potem żeton w przestrzeni
     # systemu (bez duplikatu — już sprawdzone wyżej; ``place_token`` emituje zdarzenie).
-    if not free:
+    if not free and enablers:
+        # Luxarch Treatise: the token from the tactics pool is returned (no second token in the
+        # system) and the relic is exhausted - the activation itself runs exactly as normal.
+        command_tokens.spend_to_reinforcements(new_state, active_id, "tactical")
+        exhaust.exhaust_relic(new_state, active_id, enablers[0])
+    elif not free:
         command_tokens.spend_from_pool(new_state, active_id, "tactical")
-    if not free and active_id not in system.command_tokens:
+    if not free and not enablers and active_id not in system.command_tokens:
         command_tokens.place_token(new_state, system, active_id)
     # RULES.md 31.7: aktywacja systemu rozpoczyna AKCJĘ TAKTYCZNĄ — liczy się jako
     # akcja tury, więc gracz będzie mógł zakończyć turę (End turn).

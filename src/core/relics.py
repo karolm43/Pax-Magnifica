@@ -11,6 +11,7 @@ Talia powstaje leniwie z największej talii typu ``relic`` aktywnych źródeł (
 from __future__ import annotations
 
 import random
+from collections import Counter
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -94,9 +95,18 @@ def ensure_relic_deck(
     decks = state.decks
     if decks.relic_deck_seeded:
         return
-    # Relikty już leżące u graczy nie wracają do talii (np. stan z God-Mode).
-    held = {relic for player in state.players.values() for relic in player.relics}
-    cards = [c for c in deck_card_ids(registry, _RELIC_DECK, state) if c not in held]
+    # Relikty już leżące u graczy nie wracają do talii (np. stan z God-Mode). Duplicate cards
+    # (Shard of the Throne copies) are COUNTED, not collapsed: a player holding one copy only
+    # takes ONE copy out of the deck.
+    held: Counter[str] = Counter(
+        relic for player in state.players.values() for relic in player.relics
+    )
+    cards = []
+    for card in deck_card_ids(registry, _RELIC_DECK, state):
+        if held[card] > 0:
+            held[card] -= 1
+            continue
+        cards.append(card)
     (rng or next_rng(state)).shuffle(cards)
     decks.relic_deck = cards
     decks.relic_discard = []
@@ -187,12 +197,23 @@ def _remove(
     relic_id: str,
     registry: StaticDataRegistry | None = None,
 ) -> None:
-    """Zdejmuje relikt ze strefy gracza (także ze stanu wyczerpania) i odpala efekt utraty."""
+    """Zdejmuje JEDNĄ kopię reliktu ze strefy gracza (także ze stanu wyczerpania) i odpala
+    efekt utraty.
+
+    Duplicate cards (Shard of the Throne copies) stay distinct entries in ``PlayerState.relics``:
+    losing the card takes exactly ONE copy, the player keeps the rest (R67 §67.4). The loss
+    effect fires once per copy taken.
+    """
     player = state.players[player_id]
     if relic_id not in player.relics:
         raise ValueError(f"{player_id} does not have the relic {relic_label(relic_id)}.")
-    player.relics = [r for r in player.relics if r != relic_id]
-    player.exhausted_relics = [r for r in player.exhausted_relics if r != relic_id]
+    index = player.relics.index(relic_id)
+    player.relics = [*player.relics[:index], *player.relics[index + 1:]]
+    if relic_id in player.exhausted_relics:
+        index = player.exhausted_relics.index(relic_id)
+        player.exhausted_relics = [
+            *player.exhausted_relics[:index], *player.exhausted_relics[index + 1:]
+        ]
     for lost in lost_effects_for(registry, relic_id):
         lost(state, player_id)
 

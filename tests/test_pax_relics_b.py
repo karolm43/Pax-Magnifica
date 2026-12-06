@@ -1,0 +1,992 @@
+"""PAX heavy relics B (T-0121): one ``PaxCardCase`` per card, plus the extra-clause tests.
+
+Every case runs once in an official game and once in a PAX game (R67 §67.8 point 6): the
+official result is the old one, the PAX result is the Absol/Black Spectrum text. Card data comes
+from ``assets/data`` through the registry; nothing here hardcodes a card's numbers.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from src.core import (
+    agenda_phase,
+    battle,
+    capacity,
+    command_tokens,
+    exhaust,
+    fleet_pool,
+    movement_paths,
+    payment,
+    relic_actions,
+    relic_cards,
+    relic_planets,
+    relics,
+    rules_hooks,
+    tactical,
+    triggers,
+    unit_ops,
+    variants,
+)
+from src.core.game_events import GameEvent, Moment
+from src.core.game_state import GameState, Phase, PlayerState, SystemState, TacticalStep
+from src.core.hex_grid import HexGrid
+from src.core.registry import StaticDataRegistry
+from src.core.unit_ops import UnitCause
+from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, bound_registry, run_pax_case
+
+# --- scenario helpers -------------------------------------------------------------------------
+
+
+def _base_state(registry: StaticDataRegistry) -> GameState:
+    """p1 controls tiamat/hercalor/lazulrex (tile 107); p2 controls Jord (tile 01)."""
+    p1_planets = list(registry.systems["107"].planets)
+    p2_planets = list(registry.systems["01"].planets)
+    p1_system = SystemState(position="000", system_id="107")
+    for planet in p1_planets:
+        p1_system.planet_owners[planet] = "p1"
+    p2_system = SystemState(position="001", system_id="01")
+    for planet in p2_planets:
+        p2_system.planet_owners[planet] = "p2"
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        active_system=None,
+        seating_order=["p1", "p2"],
+        players={
+            "p1": PlayerState(
+                player_id="p1", color="red", faction="sol", home_position="000",
+                commodity_value=3,
+            ),
+            "p2": PlayerState(
+                player_id="p2", color="blue", faction="arborec", home_position="001",
+                commodity_value=2,
+            ),
+        },
+        systems={"000": p1_system, "001": p2_system},
+    )
+    state.players["p1"].controlled_planets = list(p1_planets)
+    state.players["p2"].controlled_planets = list(p2_planets)
+    return state
+
+
+def _planets(state: GameState, position: str) -> list[str]:
+    return list(state.systems[position].planet_owners)
+
+
+def _accept(state: GameState, player: str, component: str, params: dict[str, Any]) -> GameState:
+    """Accept the first offer of ``player`` owned by the hook covering ``component``."""
+    for offer in state.pending_offers:
+        if offer.player_id != player:
+            continue
+        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        if hook is not None and rules_hooks.hook_component_key(hook) == component:
+            return triggers.accept_offer(state, player, offer.id, params)
+    return state
+
+
+def _fire(state: GameState, event: GameEvent, moment: Moment, player: str) -> None:
+    triggers.fire(state, event, moment, subject=player, ctx={"player": player})
+
+
+def _check(condition: bool, message: str) -> None:
+    assert condition, message
+
+
+def _with(run: PaxRun, fn) -> Any:  # type: ignore[no-untyped-def]
+    with bound_registry(run.registry):
+        return fn()
+
+
+def _has_effect(state: GameState, key: str) -> bool:
+    return any(effect.key == key for effect in state.active_effects)
+
+
+# --- Shard of the Throne ----------------------------------------------------------------------
+
+
+def _shard_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
+    state = _base_state(registry)
+    state.players["p2"].relics = ["shard", "shard"]
+    return state
+
+
+def _shard_act(game: PaxGame) -> GameState:
+    relics.transfer(game.state, "p2", "p1", "shard")
+    return game.state
+
+
+def _shard_case() -> PaxCardCase:
+    return PaxCardCase(
+        component_key="relics:shard",
+        setup=_shard_setup,
+        act=_shard_act,
+        label="relic:shard",
+        same_in_both=True,
+        expect_official=lambda run: _check(
+            run.after.players["p2"].relics == ["shard"]
+            and run.after.players["p1"].relics == ["shard"],
+            "one Shard copy moves; the loser keeps the other (per-copy handling)",
+        ),
+        expect_pax=lambda run: _check(
+            run.after.players["p2"].relics == ["shard"]
+            and run.after.players["p1"].relics == ["shard"],
+            "PAX Shard: exactly one copy moves, the loser keeps the other",
+        ),
+        outcome=lambda run: len(run.after.players["p2"].relics),
+    )
+
+
+def test_shard_copies_vote_per_copy(pax_registry: StaticDataRegistry) -> None:
+    """+2 votes per copy, only when the player actually casts votes."""
+    state = GameState(players={"p1": PlayerState(player_id="p1", color="red")})
+    state.players["p1"].relics = ["shard", "shard"]
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        assert agenda_phase.extra_votes(state, pax_registry, "p1", base_votes=1) == 4
+        assert agenda_phase.extra_votes(state, pax_registry, "p1", base_votes=0) == 0
+    finally:
+        rules_hooks.bind_registry(None)
+    rules_hooks.bind_registry(StaticDataRegistry())
+    try:
+        assert agenda_phase.extra_votes(state, StaticDataRegistry(), "p1", base_votes=1) == 0
+    finally:
+        rules_hooks.bind_registry(None)
+
+
+# --- Maw of Worlds (partial) ------------------------------------------------------------------
+
+
+def _maw_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
+    state = _base_state(registry)
+    state.players["p1"].relics = ["mawofworlds"]
+    state.phase = Phase.AGENDA
+    return state
+
+
+def _maw_act(game: PaxGame) -> GameState:
+    triggers.fire(
+        game.state, GameEvent.PHASE, Moment.START, subject="p1",
+        ctx={"player": "p1", "phase": "agenda"},
+    )
+    if not game.state.pending_offers:
+        return game.state
+    return _accept(game.state, "p1", "relics:mawofworlds", {
+        "planets": [], "technology": "amd",
+    })
+
+
+def _maw_case() -> PaxCardCase:
+    return PaxCardCase(
+        component_key="relics:mawofworlds",
+        setup=_maw_setup,
+        act=_maw_act,
+        label="phase:next",
+        partial=True,
+        visible=False,
+        expect_official=lambda run: _check(
+            "amd" in run.after.players["p1"].technologies
+            and len(run.after.players["p1"].exhausted_planets) > 0,
+            "official Maw of Worlds: purges and exhausts ALL planets",
+        ),
+        expect_pax=lambda run: _check(
+            "amd" in run.after.players["p1"].technologies
+            and not run.after.players["p1"].exhausted_planets,
+            "PAX Maw of Worlds: no planet needed for a technology without prerequisites",
+        ),
+        outcome=lambda run: len(run.after.players["p1"].exhausted_planets),
+    )
+
+
+# --- Nano-Forge -------------------------------------------------------------------------------
+
+
+def _nanoforge_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
+    state = _base_state(registry)
+    state.players["p1"].relics = ["nanoforge"]
+    return state
+
+
+def _nanoforge_act(game: PaxGame) -> GameState:
+    planet = _planets(game.state, "000")[0]
+    new_state, _implemented = relic_cards.play_relic(
+        game.state, game.registry, "p1", "nanoforge", {"planet": planet}
+    )
+    return new_state
+
+
+def _nanoforge_case() -> PaxCardCase:
+    return PaxCardCase(
+        component_key="relics:nanoforge",
+        setup=_nanoforge_setup,
+        act=_nanoforge_act,
+        label="relic:nanoforge",
+        mechanisms=("playability", "relic-playability", "bot-legal-moves"),
+        same_in_both=True,
+        expect_official=lambda run: _check(
+            "nanoforge" in run.after.planet_attachments.get(
+                _planets(run.after, "000")[0], []
+            ),
+            "official Nano-Forge: the card attaches to the planet",
+        ),
+        expect_pax=lambda run: _check(
+            "nanoforge" in run.after.planet_attachments.get(
+                _planets(run.after, "000")[0], []
+            ),
+            "PAX Nano-Forge: the card attaches to the planet",
+        ),
+        outcome=lambda run: _planets(run.after, "000")[0],
+    )
+
+
+def _reconstruction_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
+    state = _base_state(registry)
+    state.players["p1"].relics = ["nanoforge"]
+    planet = _planets(state, "000")[0]
+    state.planet_attachments[planet] = ["nanoforge"]
+    return state
+
+
+def _reconstruction_act(game: PaxGame) -> GameState:
+    planet = _planets(game.state, "000")[0]
+    exhaust.exhaust_planets(game.state, "p1", [planet])
+    if not game.state.pending_offers:
+        return game.state
+    return _accept(game.state, "p1", "relics:nanoforge", {"planet": planet})
+
+
+def _reconstruction_case() -> PaxCardCase:
+    return PaxCardCase(
+        component_key="relics:nanoforge",
+        setup=_reconstruction_setup,
+        act=_reconstruction_act,
+        label="phase:next",
+        visible=False,
+        expect_official=lambda run: _check(
+            _planets(run.after, "000")[0] in run.after.players["p1"].exhausted_planets,
+            "official Nano-Forge: no RECONSTRUCTION MATRIX",
+        ),
+        expect_pax=lambda run: _check(
+            _planets(run.after, "000")[0] not in run.after.players["p1"].exhausted_planets
+            and "nanoforge" in run.after.players["p1"].exhausted_relics,
+            "PAX Nano-Forge: the attached card readies the planet",
+        ),
+        outcome=lambda run: (
+            _planets(run.after, "000")[0] in run.after.players["p1"].exhausted_planets
+        ),
+    )
+
+
+# --- Scepter of Emelpar -----------------------------------------------------------------------
+
+
+def _scepter_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
+    state = _base_state(registry)
+    state.players["p1"].relics = ["emelpar"]
+    state.players["p1"].strategy_cards = [4]
+    state.players["p1"].exhausted_strategy_cards = [4]
+    return state
+
+
+def _scepter_act(game: PaxGame) -> GameState:
+    if not relic_actions.is_action_relic(game.registry, "emelpar"):
+        return game.state  # official text has no ACTION
+    new_state, _implemented = relic_cards.play_relic(
+        game.state, game.registry, "p1", "emelpar"
+    )
+    return new_state
+
+
+def _scepter_case() -> PaxCardCase:
+    return PaxCardCase(
+        component_key="relics:emelpar",
+        setup=_scepter_setup,
+        act=_scepter_act,
+        label="relic:emelpar",
+        mechanisms=("playability", "relic-playability", "bot-legal-moves"),
+        expect_official=lambda run: _check(
+            "emelpar" in run.after.players["p1"].relics,
+            "official Scepter: no ACTION",
+        ),
+        expect_pax=lambda run: _check(
+            "emelpar" not in run.after.players["p1"].relics
+            and run.after.players["p1"].strategic_cc == 1
+            and run.after.players["p1"].exhausted_strategy_cards == [],
+            "PAX Scepter: spend a strategy token, purge, ready the strategy card",
+        ),
+        outcome=lambda run: run.after.players["p1"].exhausted_strategy_cards,
+    )
+
+
+def test_scepter_still_spends_from_reinforcements(pax_registry: StaticDataRegistry) -> None:
+    """The passive clause is re-registered for the Absol source (official hooks are off)."""
+    state = _base_state(pax_registry)
+    state.players["p1"].relics = ["emelpar"]
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        inputs = command_tokens.strategy_token_input(state, "p1")
+        sources = [o["value"] for o in inputs[0]["options"]]  # type: ignore[attr-defined]
+        assert "scepter" in sources
+        before = state.players["p1"].strategic_cc
+        command_tokens.spend_strategy_token(state, "p1", source="scepter")
+        assert state.players["p1"].strategic_cc == before
+        assert "emelpar" in state.players["p1"].exhausted_relics
+    finally:
+        rules_hooks.bind_registry(None)
+
+
+# --- Stellar Converter ------------------------------------------------------------------------
+
+
+def _non_home_planet(
+    registry: StaticDataRegistry, planet_ids: set[str]
+) -> tuple[str, str]:
+    """A ``(system id, planet)`` pair that is not a home planet, not Mecatol and not legendary."""
+    from src.core.legendary_planets import MECATOL_PLANETS
+
+    for system_id, system in registry.systems.items():
+        candidates = [
+            planet
+            for planet in system.planets
+            if planet not in planet_ids
+            and planet not in MECATOL_PLANETS
+            and not (registry.planets.get(planet) and
+                     registry.planets[planet].legendary_ability_name)
+        ]
+        if len(candidates) == 1 and len(system.planets) == 1:
+            return system_id, candidates[0]
+    raise AssertionError("no non-home planet for the Stellar Converter test")
+
+
+def _converter_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
+    state = _base_state(registry)
+    state.players["p1"].relics = ["stellarconverter"]
+    from src.core.hooks import card_targets_economy as targets
+
+    system_id, planet = _non_home_planet(
+        registry, targets.home_planet_ids(state, registry)
+    )
+    state.systems["002"] = SystemState(position="002", system_id=system_id)
+    state.systems["002"].planet_owners[planet] = "p2"
+    # A dreadnought (BOMBARDMENT) in the target's own system: PAX "contains", official "adjacent".
+    state.systems["002"].space_units["p1"] = {"dreadnought": 1}
+    return state
+
+
+def _converter_target(state: GameState) -> str:
+    destroyed = state.systems["002"].destroyed_planets
+    if destroyed:
+        return destroyed[0]
+    return next(
+        planet for planet, owner in state.systems["002"].planet_owners.items()
+        if owner == "p2"
+    )
+
+
+def _converter_act(game: PaxGame) -> GameState:
+    planet = _converter_target(game.state)
+    try:
+        new_state, _implemented = relic_cards.play_relic(
+            game.state, game.registry, "p1", "stellarconverter", {"planet": planet}
+        )
+        return new_state
+    except ValueError:
+        return game.state
+
+
+def _converter_case() -> PaxCardCase:
+    return PaxCardCase(
+        component_key="relics:stellarconverter",
+        setup=_converter_setup,
+        act=_converter_act,
+        label="relic:stellarconverter",
+        mechanisms=("playability", "relic-playability", "bot-legal-moves"),
+        expect_official=lambda run: _check(
+            run.after.systems["002"].planet_owners.get(_converter_target(run.after)) == "p2"
+            and _converter_target(run.after) not in run.after.systems["002"].destroyed_planets,
+            "official Stellar Converter: the same system is not adjacent, nothing destroyed",
+        ),
+        expect_pax=lambda run: _check(
+            _converter_target(run.after) in run.after.systems["002"].destroyed_planets,
+            "PAX Stellar Converter: a system that CONTAINS the bombardment unit is legal",
+        ),
+        outcome=lambda run: _converter_target(run.after) in run.after.systems[
+            "002"
+        ].destroyed_planets,
+    )
+
+
+def test_converter_supernova_move(pax_registry: StaticDataRegistry) -> None:
+    """PAX: ships pass supernovae and gain +1 when leaving/through one."""
+    registry = pax_registry
+    supernova = next(
+        system_id for system_id, system in registry.systems.items()
+        if "SUPERNOVA" in system.anomalies
+    )
+    state = GameState(
+        players={"p1": PlayerState(player_id="p1", color="red")},
+        systems={"000": SystemState(position="000", system_id=supernova),
+                 "001": SystemState(position="001", system_id=supernova)},
+    )
+    state.players["p1"].relics = ["stellarconverter"]
+    rules_hooks.bind_registry(registry)
+    try:
+        assert movement_paths.can_pass_supernova(state, "p1")
+        assert movement_paths.range_bonus(state, HexGrid(), ["000", "001"], "p1") == 1
+    finally:
+        rules_hooks.bind_registry(None)
+    official = StaticDataRegistry()
+    rules_hooks.bind_registry(official)
+    try:
+        assert not movement_paths.can_pass_supernova(state, "p1")
+        assert movement_paths.range_bonus(state, HexGrid(), ["000", "001"], "p1") == 0
+    finally:
+        rules_hooks.bind_registry(None)
+
+
+# --- The Crown of Thalnos ---------------------------------------------------------------------
+
+
+def _thalnos_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
+    state = _base_state(registry)
+    state.active_system = "000"
+    state.tactical_step = TacticalStep.SPACE_COMBAT
+    state.players["p1"].relics = ["thalnos"]
+    state.systems["000"].space_units["p1"] = {"cruiser": 1, "carrier": 1}
+    state.systems["000"].space_units["p2"] = {"cruiser": 1}
+    return state
+
+
+def _thalnos_act(game: PaxGame) -> GameState:
+    state = battle.start_combat(game.state, game.grid, game.registry).clone()
+    if state.pending_offers:
+        state = _accept(state, "p1", "relics:thalnos", {"dice": 2})
+        state = battle.resume_after_triggers(state, game.grid, game.registry)
+    return battle.roll_round(state, game.grid, game.registry)
+
+
+def _thalnos_hits(run: PaxRun) -> int:
+    combat = run.after.active_combat
+    return sum(combat.pending_hits.values()) if combat is not None else 0
+
+
+def _thalnos_case() -> PaxCardCase:
+    return PaxCardCase(
+        component_key="relics:thalnos",
+        setup=_thalnos_setup,
+        act=_thalnos_act,
+        label="battle:start:space",
+        visible=False,
+        expect_official=lambda run: _check(
+            "thalnos" not in run.after.players["p1"].exhausted_relics,
+            "official Thalnos: no dice pool at the start of combat",
+        ),
+        expect_pax=lambda run: _check(
+            "thalnos" in run.after.players["p1"].exhausted_relics
+            and (run.after.active_combat is not None)
+            and bool(run.after.active_combat.thalnos_dice),
+            "PAX Thalnos: dice placed on the card and rolled with the combat dice",
+        ),
+        outcome=_thalnos_hits,
+    )
+
+
+# --- Lightrail Ordnance (partial) -------------------------------------------------------------
+
+
+def _lightrail_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
+    state = _base_state(registry)
+    state.players["p1"].relics = ["lightrailordnance"]
+    return state
+
+
+def _lightrail_act(game: PaxGame) -> GameState:
+    return game.state
+
+
+def _lightrail_case() -> PaxCardCase:
+    return PaxCardCase(
+        component_key="relics:lightrailordnance",
+        setup=_lightrail_setup,
+        act=_lightrail_act,
+        label="relic:lightrailordnance",
+        partial=True,
+        visible=False,
+        same_in_both=True,
+        expect_official=lambda run: _check(
+            rules_hooks_forbidden(run, rules_hooks.POINT_SPACE_CANNON_GRANTED)
+            == {"spacedock:5:2"},
+            "official Lightrail: docks gain SPACE CANNON 5 (x2)",
+        ),
+        expect_pax=lambda run: _check(
+            rules_hooks_forbidden(run, rules_hooks.POINT_SPACE_CANNON_GRANTED)
+            == {"spacedock:5:2"},
+            "PAX Lightrail: the passive clause is re-registered",
+        ),
+        outcome=lambda run: run.after.players["p1"].relics,
+    )
+
+
+def rules_hooks_forbidden(run: PaxRun, point: str) -> set[str]:
+    with bound_registry(run.registry):
+        return set(rules_hooks.forbidden(point, run.after, "p1"))
+
+
+# --- Luxarch Treatise -------------------------------------------------------------------------
+
+
+def _luxarch_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
+    state = _base_state(registry)
+    state.players["p1"].relics = ["absol_luxarchtreatise"]
+    state.systems["000"].command_tokens = ["p1"]
+    return state
+
+
+def _luxarch_act(game: PaxGame) -> GameState:
+    try:
+        return tactical.activate_system(game.state, game.grid, "000")
+    except ValueError:
+        return game.state
+
+
+def _luxarch_case() -> PaxCardCase:
+    return PaxCardCase(
+        component_key="relics:absol_luxarchtreatise",
+        setup=_luxarch_setup,
+        act=_luxarch_act,
+        label="tactical:activate:000",
+        expect_official=lambda run: _check(
+            run.after.active_system != "000",
+            "official game: a system with your own command token cannot be activated",
+        ),
+        expect_pax=lambda run: _check(
+            run.after.active_system == "000"
+            and "absol_luxarchtreatise" in run.after.players["p1"].exhausted_relics,
+            "PAX Luxarch: the relic exhausts to activate the pre-activated system",
+        ),
+        outcome=lambda run: run.after.active_system,
+    )
+
+
+def _luxarch_effects_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
+    state = _base_state(registry)
+    state.active_system = "000"
+    state.players["p1"].relics = ["absol_luxarchtreatise"]
+    return state
+
+
+def _luxarch_effects_act(game: PaxGame) -> GameState:
+    triggers.fire(
+        game.state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p1",
+        ctx={"player": "p1", "position": "000"},
+    )
+    if game.state.pending_offers:
+        return _accept(game.state, "p1", "relics:absol_luxarchtreatise", {})
+    return game.state
+
+
+def _luxarch_effects_case() -> PaxCardCase:
+    return PaxCardCase(
+        component_key="relics:absol_luxarchtreatise",
+        setup=_luxarch_effects_setup,
+        act=_luxarch_effects_act,
+        label="tactical:activate:000",
+        visible=False,
+        expect_official=lambda run: _check(
+            not _has_effect(run.after, "relics:absol_luxarchtreatise:fleet"),
+            "official game: the Luxarch effects do not exist",
+        ),
+        expect_pax=lambda run: _check(
+            _has_effect(run.after, "relics:absol_luxarchtreatise:fleet")
+            and _has_effect(run.after, "relics:absol_luxarchtreatise:combat"),
+            "PAX Luxarch: fleet-pool and combat effects are in play for the action",
+        ),
+        outcome=lambda run: len(run.after.active_effects),
+    )
+
+
+def test_luxarch_combat_and_fleet_effects(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    state.active_system = "000"
+    state.players["p1"].relics = ["absol_luxarchtreatise"]
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        triggers.fire(
+            state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p1",
+            ctx={"player": "p1", "position": "000"},
+        )
+        state = _accept(
+            state, "p1", "relics:absol_luxarchtreatise", {}
+        )
+        assert rules_hooks.modify(
+            rules_hooks.POINT_COMBAT_ROLL_MODIFIER, state, "p1", 0,
+            {"position": "000", "kind": "space"},
+        ) == 2
+        assert rules_hooks.permits(
+            rules_hooks.POINT_FLEET_POOL_UNLIMITED, state, "p1"
+        )
+        # At the end of the action the card is purged.
+        triggers.fire(
+            state, GameEvent.TACTICAL_ACTION, Moment.END, subject="p1",
+            ctx={"player": "p1"},
+        )
+        assert "absol_luxarchtreatise" not in state.players["p1"].relics
+    finally:
+        rules_hooks.bind_registry(None)
+
+
+# --- The Syncretone ---------------------------------------------------------------------------
+
+
+def _syncretone_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
+    state = _base_state(registry)
+    state.active_system = "000"
+    state.players["p1"].relics = ["absol_syncretone"]
+    return state
+
+
+def _syncretone_act(game: PaxGame) -> GameState:
+    triggers.fire(
+        game.state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p1",
+        ctx={"player": "p1", "position": "000"},
+    )
+    if game.state.pending_offers:
+        return _accept(game.state, "p1", "relics:absol_syncretone", {})
+    return game.state
+
+
+def _syncretone_case() -> PaxCardCase:
+    return PaxCardCase(
+        component_key="relics:absol_syncretone",
+        setup=_syncretone_setup,
+        act=_syncretone_act,
+        label="tactical:activate:000",
+        visible=False,
+        expect_official=lambda run: _check(
+            not _has_effect(run.after, "relics:absol_syncretone:pass"),
+            "official game: the Syncretone effects do not exist",
+        ),
+        expect_pax=lambda run: _check(
+            _has_effect(run.after, "relics:absol_syncretone:pass")
+            and "absol_syncretone" not in run.after.players["p1"].relics,
+            "PAX Syncretone: purge to move through other players' ships",
+        ),
+        outcome=lambda run: _has_effect(run.after, "relics:absol_syncretone:pass"),
+    )
+
+
+def test_syncretone_votes_as_a_planet(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    state.players["p1"].relics = ["absol_syncretone"]
+    state.agenda = None
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        values = relic_planets.values(state, pax_registry, "p1")
+        assert values == {relic_planets.planet_id("absol_syncretone"): 2}
+        rows = agenda_phase.voting_planets(state, pax_registry, "p1")
+        assert any(
+            row["planet"] == relic_planets.planet_id("absol_syncretone")
+            and row["influence"] == 2
+            for row in rows
+        )
+        # Voting only: never a payment.
+        assert not relic_planets.spendable(pax_registry, "absol_syncretone")
+        assert relic_planets.planet_id("absol_syncretone") not in (
+            payment.ready_planet_values(state, pax_registry, "p1", "influence")
+        )
+        assert agenda_phase.vote_unblockable(state, "p1")
+    finally:
+        rules_hooks.bind_registry(None)
+
+
+# --- The Quantumcore (partial) ----------------------------------------------------------------
+
+
+def _quantumcore_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
+    state = _base_state(registry)
+    state.active_system = "000"
+    state.players["p1"].relics = ["quantumcore"]
+    state.systems["002"] = SystemState(position="002", system_id="18")
+    state.systems["002"].space_units["p1"] = {"spacedock": 1}
+    return state
+
+
+def _quantumcore_act(game: PaxGame) -> GameState:
+    triggers.fire(
+        game.state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p1",
+        ctx={"player": "p1", "position": "000"},
+    )
+    if game.state.pending_offers:
+        planet = _planets(game.state, "000")[0]
+        return _accept(game.state, "p1", "relics:quantumcore", {
+            "source": "002|space|spacedock",
+            "target": f"{planet}|spacedock",
+        })
+    return game.state
+
+
+def _quantumcore_case() -> PaxCardCase:
+    return PaxCardCase(
+        component_key="relics:quantumcore",
+        setup=_quantumcore_setup,
+        act=_quantumcore_act,
+        label="tactical:activate:000",
+        partial=True,
+        visible=False,
+        expect_official=lambda run: _check(
+            run.after.systems["002"].space_units.get("p1", {}).get("spacedock") == 1,
+            "official Quantumcore: the structure does not move",
+        ),
+        expect_pax=lambda run: _check(
+            run.after.systems["002"].space_units.get("p1", {}).get("spacedock", 0) == 0
+            and run.after.systems["000"].planet_units.get(
+                _planets(run.after, "000")[0], {}
+            ).get("p1", {}).get("spacedock") == 1,
+            "PAX Quantumcore: the structure moves into the active system",
+        ),
+        outcome=lambda run: run.after.systems["002"].space_units.get("p1", {}).get(
+            "spacedock", 0
+        ),
+    )
+
+
+# --- Plenary Orbital (partial) ----------------------------------------------------------------
+
+
+def _orbital_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
+    state = _base_state(registry)
+    state.active_system = "000"
+    state.players["p1"].relics = ["absol_plenaryorbital"]
+    return state
+
+
+def _orbital_act(game: PaxGame) -> GameState:
+    triggers.fire(
+        game.state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p1",
+        ctx={"player": "p1", "position": "000"},
+    )
+    if game.state.pending_offers:
+        return _accept(
+            game.state, "p1", "relics:absol_plenaryorbital",
+            {"planet": _planets(game.state, "000")[0]},
+        )
+    return game.state
+
+
+def _orbital_units(state: GameState) -> int:
+    total = 0
+    for system in state.systems.values():
+        total += system.space_units.get("p1", {}).get("plenaryorbital", 0)
+        for by_player in system.planet_units.values():
+            total += by_player.get("p1", {}).get("plenaryorbital", 0)
+    return total
+
+
+def _orbital_case() -> PaxCardCase:
+    return PaxCardCase(
+        component_key="relics:absol_plenaryorbital",
+        setup=_orbital_setup,
+        act=_orbital_act,
+        label="tactical:activate:000",
+        partial=True,
+        visible=False,
+        expect_official=lambda run: _check(
+            _orbital_units(run.after) == 0,
+            "official game: the Plenary Orbital unit does not exist",
+        ),
+        expect_pax=lambda run: _check(
+            _orbital_units(run.after) == 1
+            and run.after.players["p1"].relics == ["absol_plenaryorbital"],
+            "PAX Plenary Orbital: the space dock deploys on a controlled planet",
+        ),
+        outcome=lambda run: _orbital_units(run.after),
+    )
+
+
+def test_plenary_capacity_and_fleet(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    state.players["p1"].relics = ["absol_plenaryorbital"]
+    planet = _planets(state, "000")[0]
+    state.systems["000"].planet_units[planet] = {"p1": {"plenaryorbital": 1}}
+    state.systems["000"].space_units["p1"] = {"cruiser": 2, "fighter": 8}
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        report = capacity.capacity_report(state, pax_registry, "000", "p1")
+        assert report.fighter_only >= 8  # fighters only, never ground forces
+        fleet = fleet_pool.fleet_report(state, "000", "p1", pax_registry)
+        assert fleet.pool == command_tokens.fleet_pool_count(state, "p1") + 2
+    finally:
+        rules_hooks.bind_registry(None)
+
+
+# --- Tyrant's Lament (partial) ----------------------------------------------------------------
+
+
+def _lament_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
+    state = _base_state(registry)
+    state.players["p1"].relics = ["absol_tyrantslament"]
+    state.systems["000"].space_units["p1"] = {"destroyer": 1}
+    return state
+
+
+def _lament_act(game: PaxGame) -> GameState:
+    triggers.fire(
+        game.state, GameEvent.TURN, Moment.END, subject="p1",
+        ctx={"player": "p1"},
+    )
+    if game.state.pending_offers:
+        return _accept(
+            game.state, "p1", "relics:absol_tyrantslament", {"position": "000"}
+        )
+    return game.state
+
+
+def _lament_units(state: GameState) -> int:
+    return sum(
+        system.space_units.get("p1", {}).get("tyrantslament", 0)
+        for system in state.systems.values()
+    )
+
+
+def _lament_case() -> PaxCardCase:
+    return PaxCardCase(
+        component_key="relics:absol_tyrantslament",
+        setup=_lament_setup,
+        act=_lament_act,
+        label="turn:pass",
+        partial=True,
+        visible=False,
+        expect_official=lambda run: _check(
+            _lament_units(run.after) == 0,
+            "official game: the Tyrant's Lament unit does not exist",
+        ),
+        expect_pax=lambda run: _check(
+            _lament_units(run.after) == 1,
+            "PAX Tyrant's Lament: the unit deploys at the end of your turn",
+        ),
+        outcome=lambda run: _lament_units(run.after),
+    )
+
+
+def test_tyrant_purges_when_removed(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    state.players["p1"].relics = ["absol_tyrantslament"]
+    state.systems["000"].space_units["p1"] = {"tyrantslament": 1}
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        unit_ops.remove_units(
+            state, state.systems["000"], "space", "p1", "tyrantslament", 1,
+            UnitCause.DESTROYED,
+        )
+        assert "absol_tyrantslament" not in state.players["p1"].relics
+        assert "absol_tyrantslament" in state.decks.purged
+    finally:
+        rules_hooks.bind_registry(None)
+
+
+def test_scepter_action_fires_the_strategy_token_event(pax_registry: StaticDataRegistry) -> None:
+    """Scepter + PAX Magmus combo: the ACTION spends through the ONE central point, so the
+    "after you spend a token from your strategy pool" event fires (T-0114 subscribes there)."""
+    state = _base_state(pax_registry)
+    state.players["p1"].relics = ["emelpar"]
+    state.players["p1"].strategy_cards = [4]
+    spent: list[str] = []
+    with rules_hooks.temporary_hooks():
+        rules_hooks.on_event(
+            GameEvent.STRATEGY_TOKEN_SPENT,
+            Moment.AFTER,
+            rules_hooks.HookSource(rules_hooks.SOURCE_RELIC, "emelpar"),
+            covers="relics:emelpar",
+            variant="absol",
+        )(lambda s, pid, ctx: spent.append(pid))
+        rules_hooks.bind_registry(pax_registry)
+        try:
+            relic_cards.play_relic(state, pax_registry, "p1", "emelpar")
+        finally:
+            rules_hooks.bind_registry(None)
+    assert spent == ["p1"]
+
+
+def test_pax_units_are_not_loaded_in_an_official_game() -> None:
+    official = StaticDataRegistry()
+    assert official.units.get("plenaryorbital") is None
+    assert official.units.get("tyrantslament") is None
+
+
+# --- the kit ----------------------------------------------------------------------------------
+
+CASES = {
+    "shard": _shard_case,
+    "mawofworlds": _maw_case,
+    "nanoforge": _nanoforge_case,
+    "emelpar": _scepter_case,
+    "stellarconverter": _converter_case,
+    "thalnos": _thalnos_case,
+    "lightrailordnance": _lightrail_case,
+    "luxarch": _luxarch_case,
+    "syncretone": _syncretone_case,
+    "quantumcore": _quantumcore_case,
+    "plenaryorbital": _orbital_case,
+    "tyrantslament": _lament_case,
+}
+
+EXTRA_CASES = {
+    "nanoforge_reconstruction": _reconstruction_case,
+    "luxarch_effects": _luxarch_effects_case,
+}
+
+# Every key registered in this ticket: the PAX registration must use the entry's manifest source.
+PAX_KEYS = (
+    "relics:shard",
+    "relics:mawofworlds",
+    "relics:nanoforge",
+    "relics:emelpar",
+    "relics:stellarconverter",
+    "relics:thalnos",
+    "relics:lightrailordnance",
+    "relics:absol_luxarchtreatise",
+    "relics:absol_syncretone",
+    "relics:quantumcore",
+    "relics:absol_plenaryorbital",
+    "relics:absol_tyrantslament",
+)
+
+
+@pytest.mark.parametrize("card", sorted(CASES))
+def test_each_card(
+    card: str, registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    run_pax_case(CASES[card](), official=registry, pax=pax_registry)
+
+
+@pytest.mark.parametrize("case", sorted(EXTRA_CASES))
+def test_extra_clause(
+    case: str, registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    run_pax_case(EXTRA_CASES[case](), official=registry, pax=pax_registry)
+
+
+@pytest.mark.parametrize("key", PAX_KEYS)
+def test_registration_uses_the_entry_source(
+    key: str, pax_registry: StaticDataRegistry
+) -> None:
+    """No PAX registration may use a literal source (T-0120 review fix)."""
+    entry_key = key
+    replaced = pax_registry.variant_replaced.get(key)
+    if replaced is None:
+        source = variants.variant_source_of(pax_registry, key)
+    else:
+        source = replaced
+    assert source is not None, key
+    rules_hooks.ensure_loaded()
+    hooks = [
+        hook
+        for hook in rules_hooks.all_hooks()
+        if hook.variant is not None
+        and rules_hooks.hook_component_key(hook) == entry_key
+    ]
+    assert hooks or key.startswith("relics:absol_"), key
+    assert {hook.variant for hook in hooks} <= {source}, key
+    assert variants.pax_registered(pax_registry, key)

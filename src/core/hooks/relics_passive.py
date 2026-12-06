@@ -33,6 +33,7 @@ from src.core.hooks import card_labels
 from src.core.hooks.card_helpers import controlled_cards
 from src.core.planet_stats import is_legendary
 from src.core.rules_hooks import (
+    POINT_AGENDA_VOTE_MODIFIER,
     POINT_COMMODITY_VALUE,
     POINT_MOVEMENT_ENTER_ASTEROIDS,
     POINT_MOVEMENT_IGNORE_ANOMALIES_KEEP_RIFT,
@@ -116,6 +117,64 @@ def shard_passes(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> No
     rozstrzygnie.
     """
     relics.transfer(state, player_id, str(ctx["player"]), "shard")
+
+
+# Shard of the Throne (PAX): the official hooks are off under the Absol text, so every clause is
+# registered again for the Absol source. The three copies share the card id - each copy in
+# ``PlayerState.relics`` is its own entry, so a gain/loss effect fires once per copy and exactly
+# one copy moves on a transfer (R67 §67.4).
+_SHARD = variants.required_entry_source("absol_shardofthethrone1")
+
+
+@on_event(
+    GameEvent.COMPONENT_GAINED,
+    Moment.WHEN,
+    _src("shard"),
+    where=_gained("shard"),
+    condition=_own_event,
+    covers="relics:shard",
+    label="Shard of the Throne: gain 1 victory point",
+    variant=_SHARD,
+)
+def shard_gained_pax(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
+    """Shard of the Throne (PAX): When you gain this card, gain 1 victory point (per copy)."""
+    objectives.award_points(state, player_id, 1, source="relics:shard")
+
+
+@relics.on_lost("shard", variant=_SHARD)
+def shard_lost_pax(state: GameState, player_id: str) -> None:
+    """Shard of the Throne (PAX): When you lose this card, lose 1 victory point (per copy)."""
+    objectives.award_points(state, player_id, -1, source="relics:shard")
+
+
+@on_event(
+    GameEvent.PLANET_CONTROL_GAINED,
+    Moment.AFTER,
+    _src("shard"),
+    condition=_shard_planet_taken,
+    covers="relics:shard",
+    label="Shard of the Throne: one copy passes to the new controller",
+    variant=_SHARD,
+)
+def shard_passes_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """Shard of the Throne (PAX): that player gains ONE Shard of the Throne from your play area;
+    the loser keeps the other copies and loses 1 VP (R67 §67.4)."""
+    relics.transfer(state, player_id, str(ctx["player"]), "shard")
+
+
+@register(
+    POINT_AGENDA_VOTE_MODIFIER,
+    _src("shard"),
+    HookKind.MODIFY,
+    covers="relics:shard",
+    variant=_SHARD,
+)
+def shard_votes(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> int:
+    """Shard of the Throne (PAX): When you cast votes during the agenda phase, you cast 2
+    additional votes (per copy). No regular votes = no additional votes (F_hacan: Gila)."""
+    if int(ctx.get("base_votes") or 0) <= 0:
+        return 0
+    return 2 * state.players[player_id].relics.count("shard")
 
 
 # --- The Obsidian ----------------------------------------------------------------------------

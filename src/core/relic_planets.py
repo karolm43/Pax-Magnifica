@@ -22,6 +22,11 @@ ValueFn = Callable[[Any, Any, str], int]
 _VALUES: dict[str, ValueFn] = {}
 # PAX versions: (źródło modułu, id reliktu) -> wartość (R67.8).
 _VARIANT_VALUES: dict[tuple[str, str], ValueFn] = {}
+# Relics that only act as a planet for VOTING (the Syncretone: "as if it were a planet with an
+# influence value ..." - it is never a resource/influence card to spend). Registration order:
+# the id is excluded from payments/production while it stays in the vote list.
+_VOTE_ONLY: set[str] = set()
+_VARIANT_VOTE_ONLY: set[tuple[str, str]] = set()
 
 
 def _bound(registry: Any) -> Any:
@@ -34,11 +39,12 @@ def _bound(registry: Any) -> Any:
 
 
 def register(
-    relic_id: str, *, variant: str | None = None
+    relic_id: str, *, variant: str | None = None, spendable: bool = True
 ) -> Callable[[ValueFn], ValueFn]:
     """Rejestruje relikt jako pseudo-planetę o podanej funkcji wartości.
 
     ``variant`` = źródło modułu wariantu (``variants.entry_active``, R67.8).
+    ``spendable=False`` = the card only votes (the Syncretone): it never appears in payments.
     """
     if variant is not None:
         def decorate_variant(fn: ValueFn) -> ValueFn:
@@ -48,6 +54,8 @@ def register(
                     f"Relic planet already registered for {relic_id} ({variant})."
                 )
             _VARIANT_VALUES[stored] = fn
+            if not spendable:
+                _VARIANT_VOTE_ONLY.add(stored)
             return fn
 
         return decorate_variant
@@ -56,9 +64,28 @@ def register(
         if relic_id in _VALUES:
             raise ValueError(f"Relic planet already registered for {relic_id}.")
         _VALUES[relic_id] = fn
+        if not spendable:
+            _VOTE_ONLY.add(relic_id)
         return fn
 
     return decorate
+
+
+def spendable(registry: Any, relic_id: str) -> bool:
+    """Czy pseudo-planeta reliktu może być WYDANA (``False`` = tylko głosuje, Syncretone)."""
+    reg = _bound(registry)
+    if reg is not None:
+        from src.core import relic_actions, variants
+
+        key = relic_actions.effect_key(relic_id)
+        current = reg.variant_replaced.get(key)
+        if current is None:
+            own = variants.variant_source_of(reg, key)
+            if own is not None:
+                return (own, relic_id) not in _VARIANT_VOTE_ONLY
+        else:
+            return (current, relic_id) not in _VARIANT_VOTE_ONLY
+    return relic_id not in _VOTE_ONLY
 
 
 def value_for(registry: Any, relic_id: str) -> ValueFn | None:

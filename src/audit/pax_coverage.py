@@ -323,6 +323,21 @@ def collect_rows(
         return []
     enabled = frozenset(config.load_enabled_sources())
     tables = _load_entries(data_dir, enabled)
+    # PAX-only units that a relic card brings into play (Plenary Orbital, Tyrant's Lament): the
+    # unit id is covered by its relic's row, not by an extra card row (the plan counts cards).
+    relic_units: dict[str, str] = {}
+    units = manifest.cards.get(ComponentCategory.UNIT, {})
+    for entry_id in units:
+        entry = tables[ComponentCategory.UNIT].get(entry_id)
+        if entry is None or entry.get("baseType") == _MECH_BASE_TYPE:
+            continue
+        if entry.get("homebrewReplacesID") or entry_id in manifest.replaces.get(
+            ComponentCategory.UNIT, {}
+        ):
+            continue  # a unit upgrade (handled under its technology)
+        name = str(entry.get("name") or "")
+        if name:
+            relic_units[name] = entry_id
     rows: list[PaxRow] = []
     for category, chosen in manifest.cards.items():
         table = tables[category]
@@ -331,7 +346,8 @@ def collect_rows(
             entry = table.get(entry_id)
             if entry is None:
                 continue
-            # A unit upgrade is counted under its technology (plan: 46 techs incl. 11 upgrades).
+            # A unit upgrade is counted under its technology (plan: 46 techs incl. 11 upgrades);
+            # a relic's own unit is covered by the relic row below.
             if category is ComponentCategory.UNIT and entry.get("baseType") != _MECH_BASE_TYPE:
                 continue
             groups.setdefault(_group_name(entry, entry_id), []).append(entry_id)
@@ -345,6 +361,19 @@ def collect_rows(
                 else CLASS_NO_OFFICIAL
             )
             ids = tuple(group)
+            keys = tuple(
+                _status_key(manifest, category, i, table[i])
+                for i in ids
+                if i in table
+            )
+            if category is ComponentCategory.RELIC:
+                unit_id = relic_units.get(_COPY_SUFFIX.sub("", str(entry.get("name") or "")))
+                if unit_id is not None:
+                    ids += (unit_id,)
+                    keys += (_status_key(
+                        manifest, ComponentCategory.UNIT, unit_id,
+                        tables[ComponentCategory.UNIT][unit_id],
+                    ),)
             if category is ComponentCategory.TECHNOLOGY:
                 ids += _unit_ids_for_tech(
                     tables[ComponentCategory.UNIT],
@@ -352,11 +381,11 @@ def collect_rows(
                     group[0],
                     official_id,
                 )
-            keys = tuple(
-                _status_key(manifest, category, i, table[i])
-                for i in ids
-                if i in table
-            )
+                keys = tuple(
+                    _status_key(manifest, category, i, table[i])
+                    for i in ids
+                    if i in table
+                )
             rows.append(
                 PaxRow(
                     stage=_stage_of(category, official_id),

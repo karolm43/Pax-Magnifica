@@ -45,7 +45,7 @@ from src.core.battle_units import side_units as side_units
 from src.core.battle_units import sustain_cancels as sustain_cancels
 from src.core.battle_units import sustain_denied as sustain_denied
 from src.core.damage import damaged_count, forget_sustain_spent, set_damaged
-from src.core.dice import count_hits, roll_dice
+from src.core.dice import count_hits, record_table_roll, roll_dice
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
     ActiveCombat,
@@ -63,6 +63,10 @@ from src.core.unit_catalog import is_space_unit
 from src.core.unit_ops import UnitCause
 
 # ------------------------------------------------------------------------------- start
+
+# The Crown of Thalnos (PAX): the lowest result on the card's dice that produces a hit for its
+# owner; every lower result produces a hit for the opponent.
+_THALNOS_HIT = 5
 
 
 def start_combat(
@@ -1092,6 +1096,28 @@ def roll_round(
             ctx={"kind": "combat", "player": pid, "hits": hits_by[pid]},
         )
     combat.rolls = rolls
+    # The Crown of Thalnos (PAX): dice placed on the card at the start of combat are rolled in
+    # addition to the combat dice. Each 5-10 is 1 hit for the owner, each 1-4 is 1 hit for the
+    # opponent. The roll is a physical table roll with the same results (dice.py).
+    thalnos: dict[str, dict[str, Any]] = {}
+    for owner, count in sorted(combat.thalnos_dice.items()):
+        if count <= 0 or owner not in sides:
+            continue
+        new_state, dice = roll_dice(new_state, count)
+        owner_hits = sum(1 for die in dice if die >= _THALNOS_HIT)
+        opponent = combat.defender if owner == combat.attacker else combat.attacker
+        hits_by[owner] = hits_by.get(owner, 0) + owner_hits
+        hits_by[opponent] = hits_by.get(opponent, 0) + (count - owner_hits)
+        record_table_roll(
+            new_state, owner, "relic", "The Crown of Thalnos", dice,
+            hit_values=[_THALNOS_HIT, *range(_THALNOS_HIT + 1, 11)],
+            summary=(
+                f"The Crown of Thalnos: {owner_hits} hit(s) for you, "
+                f"{count - owner_hits} for your opponent."
+            ),
+        )
+        thalnos[owner] = {"dice": dice, "hits": owner_hits, "opponentHits": count - owner_hits}
+    combat = _combat(new_state)
     combat.pending_hits = {
         combat.defender: hits_by[combat.attacker],
         combat.attacker: hits_by[combat.defender],
@@ -1104,6 +1130,7 @@ def roll_round(
             "early": early,
             "hits": hits_by,
             "extra": extra_by,
+            "thalnos": thalnos,
             "losses": {},
             "sustained": {},
         }

@@ -172,6 +172,15 @@ def capacity_report(
         if docks > 0:
             capacity, _, _, _ = _variant_value(registry, faction, techs, _SPACEDOCK)
             report.fighter_only += capacity * docks
+    from src.core import rules_hooks  # local: the hooks package imports this module
+
+    report.fighter_only += max(
+        0,
+        rules_hooks.modify(
+            rules_hooks.POINT_CAPACITY_SYSTEM_BONUS, state, player_id, 0,
+            {"position": position},
+        ),
+    )  # Plenary Orbital: a flat "fighters that do not count" in this system
     return report
 
 

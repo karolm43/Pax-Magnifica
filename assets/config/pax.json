@@ -303,7 +303,9 @@
       "bsp_sol_infantry2": "black_spectrum",
       "bsp_spacedock2": "black_spectrum",
       "bsp_winnu_mech": "black_spectrum",
-      "bsp_yin_mech": "black_spectrum"
+      "bsp_yin_mech": "black_spectrum",
+      "plenaryorbital": "absol",
+      "tyrantslament": "absol"
     }
   },
   "replaces": {

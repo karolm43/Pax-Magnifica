@@ -987,6 +987,10 @@ class ActiveCombat(BaseModel):
     # Gracze, którzy w tej walce użyją nadanego AFB (Metali Void Armaments: „you may resolve AFB
     # 6 (x3)"): zgoda z oferty na starcie walki; rzut dopisuje ``battle.resolve_afb``.
     afb_extra: list[str] = Field(default_factory=list)
+    # The Crown of Thalnos (PAX): dice placed on the card at the start of combat,
+    # ``{player: dice count}``; rolled in addition to the combat dice each round (battle.roll_round)
+    # and removed when the combat closes (the ActiveCombat is dropped).
+    thalnos_dice: dict[str, int] = Field(default_factory=dict)
     # Dodatkowe kości AFB (commander Argent, Strike Wing Ambuscade): wybór gracza przed rzutem
     # ``{gracz: {źródło: base_type | "auto" | "none"}}``; brak wpisu = „auto” (RULES.md 62.11).
     afb_picks: dict[str, dict[str, str]] = Field(default_factory=dict)

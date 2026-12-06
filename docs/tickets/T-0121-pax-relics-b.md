@@ -1,7 +1,7 @@
 ---
 id: T-0121
 title: Code the 12 heavy PAX relics, including Shard copies, Plenary Orbital and Tyrant's Lament
-status: open
+status: review
 owner: builder
 scope: backend
 created: 2026-12-05
@@ -80,3 +80,127 @@ Night lanes as in T-0117. Never push.
 - T-0120 cards, agendas (Covert stays inert), frontend.
 
 ## Decisions for review
+
+Gap policy (2026-12-05): text silent ⇒ the closest official ruling/reading, recorded here.
+
+- **Shard copies (identity).** R67.4 says the relic is ONE entry and copies 2-3 only change the
+  deck size; the three asset ids are three copies of the same text. State therefore keeps ONE id
+  (`shard`) repeated as separate entries in `PlayerState.relics` (the engine's duplicate-card
+  model, like Emergency Session / Direct Hit). `_remove` / `transfer` take exactly one entry, the
+  loss effect fires once per copy, `ensure_relic_deck` subtracts as many copies as players hold,
+  and votes are +2 per copy (only when the player casts regular votes - Gila precedent). Official
+  games still have the single `shard`. A per-copy id scheme would split the VP source and every
+  Shard hook three ways for no rules difference.
+- **Maw of Worlds - partial.** The agenda clause is fully coded ("any number of planets, a
+  technology with the same number of prerequisites"; the prerequisites are a price, C_relics).
+  "When you would exhaust a technology or legendary planet card, you may exhaust this card
+  instead" has no decision point: `core/exhaust.py` is called deep inside payments/effects and a
+  pending offer cannot stop the already-running exhaustion. Needs a "would exhaust" window/toggle
+  design, like `spend_forms` for commodities.
+- **Quantumcore - partial.** The structure move (movement step, source system without your
+  command token, target planet you control in the active system) is coded. The card prints a
+  technology with [Cybernetic][Warfare] icons but the asset text does not NAME it - the user must
+  rule which card that is (it is not derivable: several technologies have a YR prerequisite pair).
+  "Return the committed units to the space area" has no invasion model (undoing a commit).
+- **Lightrail Ordnance - partial.** The space-dock SPACE CANNON 5 (x2) with adjacent systems is
+  re-registered. "Purge this card at any time" needs an at-any-time player action (route/UI); the
+  engine has no ANY_TIME action for relics and the ticket excludes frontend work.
+- **Plenary Orbital / Tyrant's Lament - partial.** Deploy, purge-on-destroy/remove, the orbital's
+  PRODUCTION/PLANETARY SHIELD (unit data), capacity (+8 fighters only) and fleet pool (+2
+  non-fighter ships in that system) are coded. "Cannot be affected by opponent's action cards" and
+  the Tyrant's "not affected by action cards, anomalies, or your faction abilities or
+  technologies" need per-unit effect-immunity points; the engine's immunity hooks are per player
+  or per damage type, so no analogue exists.
+- **Stellar Converter.** PAX widens the target to a system that CONTAINS or is ADJACENT to the
+  bombardment unit and allows legendary planets. "Not a planet you control" is kept from the
+  official note (the PAX text is silent); the legendary ability card is not a separate object, so
+  losing the planet purges it. Supernova movement: passing is a PERMIT; the +1 applies when the
+  route starts in or passes a supernova (the destination never counts, like a gravity rift).
+- **Luxarch Treatise.** The pre-activated activation spends one tactics token to the
+  reinforcements, places no second token and does NOT end the turn (Il Na Viroset's closest
+  ruling minus its "both tokens return / turn ends" text). Clause 2 keeps the card in the play
+  area while the two tactical-action effects live and purges it at `TACTICAL_ACTION/END`.
+- **The Syncretone.** Votes as a pseudo-planet worth the number of players, voting ONLY (never a
+  payment; `relic_planets.register(..., spendable=False)`). "Even if you are prevented from
+  voting" is the closest ruling: `agenda.vote_unblockable` (Elder Qanoj) - the player then votes
+  normally, not only with the relic.
+- **The Crown of Thalnos.** The dice pool is handled for SPACE combat ("capacity of your ships");
+  a ground combat has no ship capacity. The dice are rolled with the combat dice each round as a
+  physical table roll (existing dice stage); 5-10 = 1 hit for the owner, 1-4 = 1 hit for the
+  opponent; the dice are dropped with the combat (`ActiveCombat.thalnos_dice`).
+- **Nano-Forge.** "Take the corresponding legendary planet ability card" = this card's own
+  RECONSTRUCTION MATRIX reminder; the relic stays attached to the planet, so no separate ability
+  card object is created. The attached card's exhausted state lives in `exhausted_relics`.
+- **Scepter of Emelpar + PAX Magmus.** The ACTION spends the strategy token through
+  `command_tokens.spend_strategy_token`, the one central point, so Magmus's "after you spend a
+  token" trigger fires; tested from this side with a temporary hook (muaat.py untouched, T-0114).
+
+## Result
+
+Changed files:
+
+- `src/core/relics.py` - Shard copies: one entry removed per loss/transfer, the deck subtracts
+  held copies (Counter), not the whole card.
+- `src/core/variants.py` - `variant_source_of`: a component PAX adds under its own id is gated
+  as that source (`entry_active` / `active_entries`), so its variant hooks/effects/side tables
+  run in PAX and nowhere else; `pax_component_status` reads the partial flag for own ids too.
+- `src/core/relic_planets.py` - `register(..., spendable=False)` and `spendable()`: the
+  Syncretone votes only, never a payment.
+- `src/core/payment.py`, `src/core/production.py` - skip non-spendable relic pseudo-planets.
+- `src/core/capacity.py` - `capacity.system_bonus` reader (flat fighters-only capacity).
+- `src/core/rules_hooks.py` - new points `capacity.system_bonus`,
+  `tactical.activate_own_token_normal`.
+- `src/core/tactical.py` - pre-activated activation path for Luxarch (one token to the
+  reinforcements, no second token, no turn end).
+- `src/core/battle.py`, `src/core/game_state.py` - Thalnos dice pool (`ActiveCombat.thalnos_dice`),
+  rolled each round with a table roll, hits for either side.
+- `src/core/hooks/relics_passive.py` - Shard PAX hooks (gain/loss/one-copy transfer/+2 votes per
+  copy).
+- `src/core/hooks/relics_actions.py` - the destruction step factored into `destroy_planet`, used
+  by the official and the PAX Stellar Converter.
+- `src/core/hooks/relics_pax_b.py` (new) - Maw, Nanoforge + RECONSTRUCTION MATRIX, Scepter,
+  Stellar Converter + supernovae, Thalnos, Lightrail, Luxarch, Syncretone, Quantumcore structure
+  move, Plenary Orbital and Tyrant's Lament deploy/protection/purge; `declare_partial` for the
+  five partial cards.
+- `src/core/hooks/__init__.py` - imports `relics_pax_b` (own hunk; the shared file also holds
+  T-0124's `agendas_pax_2` line, staged separately).
+- `src/audit/pax_coverage.py` - a relic's own PAX unit id is covered by the relic's row
+  (Plenary Orbital, Tyrant's Lament), so the manifest-id guard stays honest.
+- `assets/config/pax.json` - the two PAX-only relic units (`plenaryorbital`, `tyrantslament`).
+- `tests/test_pax_relics_b.py` (new) - 12 `PaxCardCase`s (one per card), 2 extra-clause cases,
+  the entry-source audit, and the clause tests (Shard votes, Scepter passive + Magmus event,
+  supernova move, Syncretone votes, Plenary capacity/fleet, Tyrant purge, official units absent).
+- `tests/test_pax_literal_guard.py` - classifications for the new relic ids (own hunks).
+- `tests/test_pax_gate_notes_relics_agendas.py` - the interim-state Shard assertions now expect
+  the coded PAX Shard (loss costs 1 VP), with T-0121 named.
+- `docs/rules/R59.md` - official entries scoped (Nanoforge ability card, Stellar Converter
+  "contains or is adjacent"), Shard per-copy, new §59.10 for all 12 PAX relics.
+- `docs/rules/R67.md` - the two relic units in 67.2 and a new §67.11 (statuses and gaps).
+
+QA (this session, isolated worktree from HEAD `18e984a4` + this ticket; the shared tree cannot
+import because T-0124's untracked `agendas_pax_2.py` raises `NameError: effect_source`):
+
+- `uv run pytest -q tests/test_pax_relics_b.py tests/test_relics.py tests/test_pax_literal_guard.py
+  tests/test_activity.py tests/test_pax_catalogue_guard.py tests/test_variants.py
+  tests/test_pax_content_set.py tests/factions/test_flow_coverage.py` - **1423 passed**.
+- `uv run pytest -q -n auto --dist worksteal --ignore=tests/engine` - **8413 passed, 112
+  skipped, 1 failed**; the only failure is `test_settle_label_classification.py` (another lane's
+  label, explicitly not ours). Re-run after the last edit: same.
+- `uv run ruff check src tests` - all checks passed.
+- `uv run mypy src tests` - 772 files, success.
+- `uv run python -m src.audit.pax_coverage --write` - Shard/Scepter/Stellar/Thalnos/Luxarch/
+  Syncretone/Nanoforge `coded`; Maw, Quantumcore, Lightrail, Plenary Orbital, Tyrant's Lament
+  `partial` with the reasons above (report not committed).
+- `pax_coverage` + demo-map asset check in the worktree: the worktree lacked git-ignored tile
+  images; `assets/tiles` was copied from the shared tree to run `test_demo_map`.
+
+Skipped: `tests/engine` (per project policy; untouched). Frontend: no changes - no new Activity
+fact type was added (relic exhausted/ready already covered by T-0120; the Thalnos dice use the
+existing table-roll stage and the battle log).
+
+Open questions: the Maw "would exhaust instead" window, the Quantumcore printed technology (which
+card is it?), the Lightrail at-any-time action, and the per-unit action-card/anomaly immunity for
+Plenary Orbital and Tyrant's Lament.
+
+Commit: `T-0121: PAX heavy relics B with per-copy Shard and two relic units` (local only).
+

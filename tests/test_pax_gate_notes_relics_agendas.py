@@ -218,13 +218,16 @@ def test_official_shard_loss_loses_a_victory_point(official: StaticDataRegistry)
     assert state.players["p1"].victory_points == 4
 
 
-def test_pax_shard_loss_does_not_run_the_official_penalty(pax: StaticDataRegistry) -> None:
-    """R67 §67.8 "Interim state": the Absol Shard is inert until P6, even though its text repeats
-    the official "lose 1 VP" clause; that shared part returns as inherit_official/PAX code later."""
+def test_pax_shard_loss_runs_the_pax_registration(pax: StaticDataRegistry) -> None:
+    """T-0121: the Absol Shard text is coded, so its loss clause costs 1 VP in a PAX game.
+
+    (The interim state of T-0101 made the card inert until its stage ticket; R67 §67.8 "Interim
+    state" says the shared clause returns with the PAX registration.)
+    """
     rules_hooks.bind_registry(pax)
     state = _relic_state("shard")
     relics.transfer(state, "p1", "p2", "shard")
-    assert state.players["p1"].victory_points == 5
+    assert state.players["p1"].victory_points == 4
 
 
 def test_relic_planet_value_is_gated(
@@ -545,7 +548,7 @@ def test_explicit_registry_beats_the_bound_one(
     rules_hooks.bind_registry(official)
     transfer_state = _relic_state("shard")
     relics.transfer(transfer_state, "p1", "p2", "shard", registry=pax)
-    assert transfer_state.players["p1"].victory_points == 5
+    assert transfer_state.players["p1"].victory_points == 4  # PAX Shard is coded (T-0121)
 
     rules_hooks.bind_registry(pax)
     transfer_state = _relic_state("shard")

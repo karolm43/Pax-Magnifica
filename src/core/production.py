@@ -260,6 +260,8 @@ def pay_value(
     Freelancers), więc wartość to większa z dwóch.
     """
     if relic_planets.is_pseudo(planet_id):  # The Triad: resources and influence are equal
+        if not relic_planets.spendable(registry, relic_planets.relic_of(planet_id)):
+            return 0  # The Syncretone votes only; it is never a payment
         return relic_planets.values(state, registry, player_id).get(planet_id, 0)
     resources = resources_of(state, registry, planet_id)
     grant = active_grant(state, player_id)

@@ -1954,6 +1954,11 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "tactical": ("display", 1),
         },
     },
+    "src/core/battle.py": {
+        "roll_round": {
+            "thalnos": ("display", 1),  # combat-log key of the card's dice
+        },
+    },
     "src/core/hooks/relics_actions.py": {
         "<module>": {
             "titanprototype": ("registration", 3),
@@ -2095,11 +2100,71 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "shard_gained": {
             "shard": ("registration", 2),
         },
+        "shard_gained_pax": {
+            "shard": ("registration", 2),
+        },
         "shard_lost": {
+            "shard": ("registration", 1),
+        },
+        "shard_lost_pax": {
             "shard": ("registration", 1),
         },
         "shard_passes": {
             "shard": ("registration", 2),
+        },
+        "shard_passes_pax": {
+            "shard": ("registration", 2),
+        },
+        "shard_votes": {
+            "shard": ("registration", 2),
+        },
+    },
+    "src/core/hooks/relics_pax_b.py": {
+        "<module>": {
+            "emelpar": ("registration", 3),
+        },
+        "_maw_condition": {
+            "mawofworlds": ("ownership", 1),
+        },
+        "_nanoforge_attached": {
+            "nanoforge": ("display", 1),  # attachment id on the planet
+        },
+        "_nanoforge_ready": {
+            "nanoforge": ("ownership", 1),
+        },
+        "_thalnos_ready": {
+            "thalnos": ("ownership", 1),
+        },
+        "converter_supernova_bonus": {
+            "stellarconverter": ("registration", 1),
+        },
+        "converter_through_supernova": {
+            "stellarconverter": ("registration", 1),
+        },
+        "lightrail_grant": {
+            "lightrailordnance": ("registration", 1),
+        },
+        "maw_of_worlds_pax": {
+            "mawofworlds": ("registration", 2),
+        },
+        "nanoforge": {
+            "nanoforge": ("registration", 2),
+        },
+        "quantumcore_move": {
+            # decorator registration + the "do you hold this relic" ownership read
+            "quantumcore": ("registration", 2),
+        },
+        "reconstruction_matrix": {
+            "nanoforge": ("registration", 2),
+        },
+        "scepter_action": {
+            "emelpar": ("registration", 1),
+        },
+        "stellar_converter_pax": {
+            "stellarconverter": ("registration", 1),
+        },
+        "thalnos_dice": {
+            "thalnos": ("registration", 2),
         },
     },
     "src/core/hooks/technologies.py": {
@@ -2600,7 +2665,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "tactical": ("display", 2),
         },
         "activate_system": {
-            "tactical": ("display", 2),
+            "tactical": ("display", 3),
         },
     },
     "src/core/tech_effects.py": {

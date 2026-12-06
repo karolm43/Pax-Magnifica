@@ -703,6 +703,20 @@ def official_active(registry: StaticDataRegistry, component_key: str) -> bool:
     return entry_active(registry, component_key, None)
 
 
+def variant_source_of(registry: StaticDataRegistry, component_key: str) -> str | None:
+    """Source of the variant entry that owns this component id (a component PAX adds), or None.
+
+    A NEW component (no official counterpart) is emitted by the overlay under its own id into
+    ``registry.variant_entries``; that id exists only in the content set, so its version is the
+    variant's - the gate must treat it like a replaced component (R67.8 point 7).
+    """
+    entry = registry.variant_entries.get(component_key)
+    if entry is None:
+        return None
+    raw = entry.get(VARIANT_SOURCE_FIELD) or entry.get("source")
+    return raw if isinstance(raw, str) else None
+
+
 def entry_active(
     registry: StaticDataRegistry, component_key: str, variant: str | None
 ) -> bool:
@@ -717,6 +731,10 @@ def entry_active(
     (leader unlocks, faction components, cooperative pulls) delegate here.
     """
     current = registry.variant_replaced.get(component_key)
+    if current is None:
+        own = variant_source_of(registry, component_key)
+        if own is not None:
+            return variant == own
     if variant == current:
         return True
     return (
@@ -747,7 +765,10 @@ def active_entries[V](
     """
     current = registry.variant_replaced.get(component_key)
     if current is None:
-        return [official] if official is not None else []
+        own = variant_source_of(registry, component_key)
+        if own is None:
+            return [official] if official is not None else []  # untouched component
+        current = own  # a component only the content set adds has no official version
     entries: list[V] = []
     if official is not None and entry_active(registry, component_key, None):
         entries.append(official)
@@ -990,7 +1011,9 @@ def pax_component_status(registry: StaticDataRegistry, component_key: str) -> st
     from src.core import rules_hooks
 
     rules_hooks.ensure_loaded()
-    source = registry.variant_replaced.get(component_key)
+    source = registry.variant_replaced.get(component_key) or variant_source_of(
+        registry, component_key
+    )
     if source is not None and rules_hooks.is_partial(component_key, source):
         # Some clauses are automated, some are not: never call it done (T-0110 follow-up).
         return PAX_STATUS_PARTIAL

@@ -489,6 +489,17 @@ def stellar_converter(
             "Choose a non-home, non-legendary planet (not Mecatol Rex) in a system adjacent to "
             "your unit with BOMBARDMENT ('planet')."
         )
+    destroy_planet(state, registry, planet)
+    relics.purge_relic(state, player_id, "stellarconverter")
+
+
+def destroy_planet(state: GameState, registry: StaticDataRegistry, planet: str) -> None:
+    """The Stellar Converter destruction step: every unit on the planet is destroyed, the planet
+    loses its controller and leaves the game with its attachments and legendary ability card.
+
+    The legendary ability card is not a separate object (``core/legendary_planets``): it exists
+    with the planet's controller, so losing control while the planet leaves the game purges it.
+    """
     system = _system_with_planet(state, registry, planet)
     for owner, units in list(system.planet_units.get(planet, {}).items()):
         for base_type, count in list(units.items()):
@@ -500,7 +511,6 @@ def stellar_converter(
     exploration.purge_planet_attachments(state, planet)
     faction_tokens.clear_zone(state, system.position, planet)  # sleeper wraca (RULES.md 61.6)
     system.destroyed_planets = [*system.destroyed_planets, planet]
-    relics.purge_relic(state, player_id, "stellarconverter")
 
 
 # --- The Silver Flame ------------------------------------------------------------------------
