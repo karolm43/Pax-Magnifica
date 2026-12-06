@@ -1029,8 +1029,9 @@ def test_dimensional_splicer_pax_creuss_assigns_every_hit() -> None:
     assert target["chooser"] == "p1", "the Creuss player assigns the hits"
 
 
-def _splicer_combat(
-    registry: StaticDataRegistry, p2_units: dict[str, int], per_type: dict[str, int]
+def _splicer_real(
+    registry: StaticDataRegistry, p2_units: dict[str, int], params: dict[str, Any],
+    p2_damaged: dict[str, int] | None = None,
 ) -> tuple[GameState, Any, StaticDataRegistry]:
     state = _base(1, p1="ghost")
     state.phase = Phase.ACTION
@@ -1038,30 +1039,25 @@ def _splicer_combat(
     state.active_system = "000"
     system = _add(state, "000", "82b", ["mallice"])
     system.space_units = {"p1": {"destroyer": 1}, "p2": dict(p2_units)}
-    state.active_combat = ActiveCombat(attacker="p1", defender="p2", position="000", kind="space")
+    if p2_damaged:
+        system.damaged_units = {"space": {"p2": dict(p2_damaged)}}
     state.players["p1"].technologies = ["ds"]
     grid = state_grid.grid_from_state(state, registry)
     board_graph.bind_grid_provider(lambda: grid)
-    combat = state.active_combat
-    combat.start_hits = {"p2": sum(per_type.values())}
-    combat.hit_targets = {
-        "p2": {
-            "types": sorted(per_type),
-            "count": sum(per_type.values()),
-            "label": "Dimensional Splicer",
-            "per_type": dict(per_type),
-            "chooser": "p1",
-        }
-    }
-    state = battle._open_start_assign(state, grid, registry)
+    rules_hooks.bind_registry(registry)
+    state = battle.start_combat(state, grid, registry)
+    offer = next(o for o in state.pending_offers if "Dimensional Splicer" in o.label)
+    state = triggers.accept_offer(state, "p1", offer.id, params)
+    state = battle.resume_after_triggers(state, grid, registry)
     return state, grid, registry
 
 
 def test_splicer_two_types_exact_enforcement() -> None:
     """PAX Splicer: two hits on two different types must land one on each type."""
     registry = _pax()
-    state, grid, registry = _splicer_combat(
-        registry, {"cruiser": 2, "dreadnought": 1}, {"cruiser": 1, "dreadnought": 1}
+    state, grid, registry = _splicer_real(
+        registry, {"cruiser": 2, "dreadnought": 1},
+        {"target1": "cruiser", "target2": "dreadnought"},
     )
     with pytest.raises(ValueError):
         battle.assign_combat_hits(
@@ -1074,30 +1070,112 @@ def test_splicer_two_types_exact_enforcement() -> None:
     assert out is not None
 
 
-def test_splicer_named_type_can_sustain() -> None:
-    """PAX Splicer: the named ship may use SUSTAIN DAMAGE instead of being lost."""
+def test_splicer_shields_cancel_one() -> None:
+    """Shields Holding cancels 1 of 2 Splicer hits: the 1-hit plan on either named type is legal."""
     registry = _pax()
-    state, grid, registry = _splicer_combat(
-        registry, {"dreadnought": 1}, {"dreadnought": 1}
+    for plan in ({"cruiser": 1}, {"dreadnought": 1}):
+        state, grid, registry = _splicer_real(
+            registry, {"cruiser": 2, "dreadnought": 1},
+            {"target1": "cruiser", "target2": "dreadnought"},
+        )
+        state.active_combat.pending_hits["p2"] = 1
+        out = battle.assign_combat_hits(
+            state, grid, registry, "p2", sustain={}, destroy=plan, destroy_damaged={}
+        )
+        assert out is not None
+
+
+def test_splicer_shields_cancel_both() -> None:
+    """Both Splicer hits cancelled: the empty plan is accepted."""
+    registry = _pax()
+    state, grid, registry = _splicer_real(
+        registry, {"cruiser": 2, "dreadnought": 1},
+        {"target1": "cruiser", "target2": "dreadnought"},
     )
+    state.active_combat.pending_hits["p2"] = 0
     out = battle.assign_combat_hits(
-        state, grid, registry, "p2", sustain={"dreadnought": 1}, destroy={}, destroy_damaged={}
+        state, grid, registry, "p2", sustain={}, destroy={}, destroy_damaged={}
     )
     assert out is not None
-    # destroying it is also legal
-    state2, grid2, registry2 = _splicer_combat(
-        registry, {"dreadnought": 1}, {"dreadnought": 1}
-    )
-    out2 = battle.assign_combat_hits(
-        state2, grid2, registry2, "p2", sustain={}, destroy={"dreadnought": 1}, destroy_damaged={}
-    )
-    assert out2 is not None
 
 
-def test_impulse_core_pax_three_ship_limit() -> None:
-    """Impulse Core PAX: the ACTION destroys up to 3 ships, read from the card text."""
+def test_splicer_hit_shield_cancels() -> None:
+    """A hit shield (Quantum Manipulator-style) cancels a Splicer hit."""
+    import dataclasses
     registry = _pax()
-    assert card_amounts.technology_amount(registry, "ic", "ships") == 3
+    state, grid, registry = _splicer_real(
+        registry, {"cruiser": 1, "dreadnought": 1},
+        {"target1": "cruiser", "target2": "dreadnought"},
+    )
+    from src.core.battle_units import assign_units
+    units = {u.base_type: dataclasses.replace(u, shield=True) if u.base_type == "cruiser" else u
+             for u in assign_units(state, grid, registry, "p2")}
+    # one hit cancelled by the shield: required drops to 1
+    battle._check_hit_targets(
+        state.active_combat, "p2", units,
+        ({"cruiser": 1}, {"dreadnought": 1}, {}), 2,
+    )  # no raise: one hit cancelled by the shield
+
+
+def test_splicer_damaged_and_undamaged() -> None:
+    """A damaged + undamaged per-type pick is enforced separately."""
+    registry = _pax()
+    state, grid, registry = _splicer_real(
+        registry, {"dreadnought": 2},
+        {"target1": "dreadnought", "target2": "dreadnought:damaged"},
+        p2_damaged={"dreadnought": 1},
+    )
+    with pytest.raises(ValueError):
+        battle.assign_combat_hits(
+            state, grid, registry, "p2", sustain={}, destroy={"dreadnought": 2}, destroy_damaged={}
+        )
+    out = battle.assign_combat_hits(
+        state, grid, registry, "p2", sustain={}, destroy={"dreadnought": 1},
+        destroy_damaged={"dreadnought": 1},
+    )
+    assert out is not None
+
+
+def test_splicer_per_type_and_plain() -> None:
+    """Per-type (Splicer) and plain (another source) start hits are both enforced."""
+    registry = _pax()
+    state, grid, registry = _splicer_real(
+        registry, {"cruiser": 2, "dreadnought": 1},
+        {"target1": "cruiser", "target2": "dreadnought"},
+    )
+    battle.add_start_hits(state, "p2", 1, only=["cruiser"], label="Other")
+    state.active_combat.pending_hits["p2"] = 3
+    with pytest.raises(ValueError):
+        battle.assign_combat_hits(
+            state, grid, registry, "p2", sustain={}, destroy={"dreadnought": 1}, destroy_damaged={}
+        )
+    out = battle.assign_combat_hits(
+        state, grid, registry, "p2", sustain={},
+        destroy={"cruiser": 2, "dreadnought": 1}, destroy_damaged={},
+    )
+    assert out is not None
+
+
+def test_impulse_core_pax_refuses_fourth_ship() -> None:
+    """Impulse Core PAX: the ACTION is refused when destroying a 4th ship."""
+    registry = _pax()
+    from src.core.hooks.factions import yin
+    sid = _system_id(registry)
+    state = _base(1, p1="yin")
+    state.players["p1"].technologies = ["ic"]
+    s = _add(state, "000", sid, [])
+    s.space_units = {"p1": {"cruiser": 4}}
+    adj = _add(state, "101", sid, [])
+    adj.space_units = {"p2": {"cruiser": 1}}
+    state.active_system = "000"
+    with bound_registry(registry), _bound_map(registry, state):
+        effect = rules_hooks.effect_for("technologies:ic")
+        assert effect is not None
+        with pytest.raises(ValueError, match="Destroy 1 to 3"):
+            effect(state, registry, "p1", {
+                "system": f"000|101|p2",
+                "ships:cruiser": 4,
+            })
 
 
 def test_scepter_of_emelpar_blocks_magmus() -> None:

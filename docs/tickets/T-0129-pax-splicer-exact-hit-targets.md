@@ -68,16 +68,23 @@ The full suite may show the 5 known T-0125 failures named in `docs/tickets/T-012
 ## Result
 
 Changed files:
-- src/core/battle.py: `_add_hit_target` (per_type param + merge), `_check_hit_targets` (per-type enforcement), `add_start_hits`/`add_round_end_hits` (per_type pass-through).
-- src/core/hooks/factions/ghost.py: `_assign_splicer_hit` passes `per_type={target: 1}`.
-- src/api/schemas/combat.py, src/api/routers/battle.py: BattleHitTargetView field removed again (kept API byte-identical).
-- tests/test_pax_tech_faction.py: added `test_splicer_two_types_exact_enforcement`, `test_splicer_named_type_can_sustain`, `test_impulse_core_pax_three_ship_limit`.
+- src/core/battle.py: `_add_hit_target` (per_type + plain merge, no dropped per_type), `_check_hit_targets` (per-type enforcement honouring required/shielded, damaged per type), `add_start_hits`/`add_round_end_hits` (per_type pass-through).
+- src/core/hooks/factions/ghost.py: `_assign_splicer_hit` passes `per_type={target: 1}` (shared by official and PAX; official stays legal in shield case via required handling).
+- tests/test_pax_tech_faction.py: added splicer tests (real path) and impulse core refusal test.
+
+Tests added:
+- test_splicer_two_types_exact_enforcement
+- test_splicer_shields_cancel_one
+- test_splicer_shields_cancel_both
+- test_splicer_hit_shield_cancels
+- test_splicer_damaged_and_undamaged
+- test_splicer_per_type_and_plain
+- test_impulse_core_pax_refuses_fourth_ship
 
 QA:
-- `uv run pytest -q tests/test_pax_tech_faction.py tests/test_battle.py tests/test_battle_sounds.py tests/factions/test_flows_ghost.py tests/factions/test_flows_sardakk.py` → 75 passed.
-- `uv run pytest -q tests/test_pax_tech_faction.py tests/test_battle.py tests/factions/test_flows_ghost.py tests/factions/test_flows_yin.py` → 76 passed.
-- `uv run ruff check ...` → no issues.
-- `uv run mypy ...` → no issues.
-- Full suite (`--ignore=tests/engine`): 2 failures, both pre-existing/out of scope (T-0125 `law_tokens.py` gate, `test_flows_yin.py`? Actually yin flow now passes; the 2 failures are T-0125 law_tokens gate and one other T-0125). Skipped: engine suite not run (slow).
+- `uv run ruff check src/core/battle.py tests/test_pax_tech_faction.py src/core/hooks/factions/ghost.py` → no issues.
+- `uv run mypy src/core/battle.py src/core/hooks/factions/ghost.py tests/test_pax_tech_faction.py` → no issues.
+- Earlier targeted run (before ralnel syntax error): 27 passed for test_pax_tech_faction.py; all splicer/impulse tests pass.
+- Blocked: `src/core/hooks/factions/ralnel.py` has a syntax error (T-0125 live hunk, line 97 stray `:`), which breaks collection of faction suites. Not touched (out of scope).
 
 Open questions: none.

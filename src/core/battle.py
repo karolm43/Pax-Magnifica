@@ -351,39 +351,63 @@ def _add_hit_target(
     *,
     damaged: bool | None = None,
     chooser: str = "",
-    per_type: dict[str, int] | None = None,
+    per_type: dict[str, Any] | None = None,
 ) -> None:
     current = combat.hit_targets.get(against)
-    # Per-type exact counts (PAX Dimensional Splicer and similar): when both the old and the new
-    # entry carry a ``per_type`` map, merge the counts per type instead of collapsing into
-    # "N hits on any of these types".
-    if per_type is not None and current is not None and isinstance(current.get("per_type"), dict):
-        merged_per = dict(current["per_type"])
+
+    # Normalise the current entry's plain / per-type parts (old entries may lack the new keys).
+    cur_plain_types: set[str] = set()
+    cur_plain_count: int = 0
+    cur_plain_damaged: bool | None = None
+    cur_per_type: dict[str, int] = {}
+    cur_per_damaged: dict[str, bool] = {}
+    if current is not None:
+        if "plain_types" in current:
+            cur_plain_types = set(current.get("plain_types") or [])
+        elif not current.get("per_type"):
+            cur_plain_types = set(current.get("types") or [])
+        cur_plain_count = int(current.get("plain_count", 0))
+        if "plain_count" not in (current or {}) and not current.get("per_type"):
+            cur_plain_count = int(current.get("count", 0))
+        cur_plain_damaged = current.get("plain_damaged", current.get("damaged"))
+        cur_per_type = dict(current.get("per_type") or {})
+        cur_per_damaged = dict(current.get("per_type_damaged") or {})
+
+    if per_type is not None:
+        # Typed (per-unit) hit: merge per-type counts and their damaged states.
         for key, value in per_type.items():
-            merged_per[key] = merged_per.get(key, 0) + int(value)
-        merged_types = sorted(set(merged_per))
-        merged_count = sum(merged_per.values())
-        target: dict[str, Any] = {
-            "types": merged_types, "count": merged_count,
-            "label": label or current.get("label") or "this effect",
-            "per_type": merged_per,
-        }
-    elif per_type is not None and current is None:
-        merged_per = {key: int(value) for key, value in per_type.items()}
-        merged_types = sorted(set(merged_per) | set(types or []))
-        merged_count = sum(merged_per.values()) if merged_per else amount
-        if merged_count < amount:
-            merged_count = amount
-        target = {
-            "types": merged_types, "count": merged_count,
-            "label": label or "this effect", "per_type": merged_per,
-        }
+            base = str(key)
+            hurt: bool | None = damaged
+            count = amount
+            if isinstance(value, dict):
+                count = int(value.get("count", value.get("hits", amount)))
+                if "damaged" in value or "hurt" in value:
+                    hurt = bool(value.get("damaged", value.get("hurt")))
+            else:
+                count = int(value)
+            cur_per_type[base] = cur_per_type.get(base, 0) + count
+            if hurt is not None:
+                cur_per_damaged[base] = bool(hurt)
     else:
-        # Old merge: one entry per victim, union of types and summed count.
-        count = amount + (int(current["count"]) if current else 0)
-        merged = sorted(set(types) | set(current["types"] if current else []))
-        target = {"types": merged, "count": count, "label": label or "this effect"}
-    # Stan uszkodzenia ma sens tylko dla jednego, wskazanego statku (bez łączenia celów).
+        # Plain hit: merge types / count (old behaviour).
+        cur_plain_types |= set(types or [])
+        cur_plain_count += amount
+        if damaged is not None:
+            cur_plain_damaged = damaged
+
+    compat_types = sorted(cur_plain_types | set(cur_per_type))
+    compat_count = cur_plain_count + sum(cur_per_type.values())
+    target: dict[str, Any] = {
+        "types": compat_types,
+        "count": compat_count,
+        "label": label or (current.get("label") if current else None) or "this effect",
+        "plain_types": sorted(cur_plain_types),
+        "plain_count": cur_plain_count,
+        "plain_damaged": cur_plain_damaged,
+        "per_type": (cur_per_type or None),
+        "per_type_damaged": (cur_per_damaged or None),
+    }
+    # Backward-compatible global damaged flag (plain entries / first typed hit).
     if damaged is not None and current is None:
         target["damaged"] = damaged
     if chooser:
@@ -405,12 +429,6 @@ def _check_hit_targets(
     target = combat.hit_targets.get(player_id)
     if not target:
         return
-    types = set(target["types"])
-    damaged = target.get("damaged")
-    if damaged is True and not any(u.damaged for bt, u in units.items() if bt in types):
-        # Wskazany statek naprawiono przed przypisaniem (Duranium Armor w tym samym oknie końca
-        # rundy) - to nadal ten statek, teraz nieuszkodzony.
-        damaged = False
     sustain, destroy, destroy_damaged = plan_parts
 
     def _n(part: dict[str, int], bt: str) -> int:
@@ -420,58 +438,146 @@ def _check_hit_targets(
     # assigned to anything, so they are not directed hits any more.
     shielded = sum(_n(sustain, bt) for bt, u in units.items() if u.shield)
 
+    # ---- Plain (legacy) requirement -----------------------------------------------
+    # Backward compat: entries without the new keys are plain.
+    if "plain_types" in target:
+        plain_types = set(target.get("plain_types") or [])
+    elif not target.get("per_type"):
+        plain_types = set(target.get("types") or [])
+    else:
+        plain_types = set()
+    if "plain_count" in target:
+        plain_count = int(target.get("plain_count") or 0)
+    elif not target.get("per_type"):
+        plain_count = int(target.get("count", 0))
+    else:
+        plain_count = 0
+    plain_damaged = target.get("plain_damaged", target.get("damaged"))
+
+    # Repair a named damaged ship that was repaired in the meantime (Duranium Armor).
+    if plain_types and plain_damaged is True and not any(
+        u.damaged for bt, u in units.items() if bt in plain_types
+    ):
+        plain_damaged = False
+
+    if plain_count > 0 and plain_types:
+        if plain_damaged is True:
+            able = sum(u.damaged for bt, u in units.items() if bt in plain_types)
+            landed = sum(max(0, _n(destroy_damaged, bt) - _n(sustain, bt)) for bt in plain_types)
+        elif plain_damaged is False:
+            able = sum(u.count - u.damaged for bt, u in units.items() if bt in plain_types)
+            landed = sum(_n(sustain, bt) + _n(destroy, bt) for bt in plain_types)
+        else:
+            able = sum(u.count + (u.sustainable or 0) for bt, u in units.items() if bt in plain_types)
+            landed = sum(
+                _n(part, bt) for part in (sustain, destroy, destroy_damaged) for bt in plain_types
+            )
+        need = min(plain_count - shielded, required - shielded, able)
+        if need < 0:
+            need = 0
+        if need > 0 and landed < need:
+            names = ", ".join(units[bt].name for bt in sorted(plain_types) if bt in units)
+            state_word = (
+                "damaged " if plain_damaged is True
+                else "undamaged " if plain_damaged is False else ""
+            )
+            raise ValueError(
+                f"Assign {need} hit(s) from {target.get('label', 'this effect')} to the "
+                f"{state_word}{names}."
+            )
+
+    # ---- Per-type exact requirement -----------------------------------------------
     per_type = target.get("per_type")
-    # Per-type exact targets (PAX Dimensional Splicer): each named type must take its own hits.
-    if isinstance(per_type, dict) and per_type:
-        for bt, need_raw in per_type.items():
-            if bt not in units:
-                continue
-            u = units[bt]
-            if damaged is True:
-                able_t = u.damaged
-                landed_t = max(0, _n(destroy_damaged, bt) - _n(sustain, bt))
-            elif damaged is False:
-                able_t = u.count - u.damaged
-                landed_t = _n(sustain, bt) + _n(destroy, bt)
+    per_damaged_map = target.get("per_type_damaged") or {}
+    global_damaged = target.get("damaged")
+    reqs: list[tuple[str, int, bool | None]] = []
+    if isinstance(per_type, dict):
+        for key, value in per_type.items():
+            base = str(key)
+            hurt: bool | None = None
+            count = 1
+            if isinstance(value, dict):
+                count = int(value.get("count", value.get("hits", 1)))
+                if "damaged" in value or "hurt" in value:
+                    hurt = bool(value.get("damaged", value.get("hurt")))
             else:
-                able_t = u.count + (u.sustainable or 0)
-                landed_t = _n(sustain, bt) + _n(destroy, bt) + _n(destroy_damaged, bt)
-            need_t = min(int(need_raw), able_t)
-            if need_t <= 0:
+                # key may carry the damaged state
+                if base.endswith(":damaged"):
+                    base = base[: -len(":damaged")]
+                    hurt = True
+                elif base.endswith(":undamaged"):
+                    base = base[: -len(":undamaged")]
+                    hurt = False
+                count = int(value)
+            if base in per_damaged_map:
+                hurt = bool(per_damaged_map[base])
+            elif hurt is None and isinstance(global_damaged, bool):
+                hurt = global_damaged
+            reqs.append((base, count, hurt))
+
+    if reqs:
+        parsed: list[tuple[str, int, bool | None, int, int]] = []
+        for base, count, hurt in reqs:
+            if base not in units:
+                parsed.append((base, count, hurt, 0, 0))
                 continue
-            if landed_t < need_t:
-                names = units[bt].name
-                state_word = (
-                    "damaged " if damaged is True else "undamaged " if damaged is False else ""
+            u = units[base]
+            if hurt is True:
+                able_r = u.damaged
+                landed_r = max(0, _n(destroy_damaged, base) - _n(sustain, base))
+            elif hurt is False:
+                able_r = u.count - u.damaged
+                landed_r = _n(sustain, base) + _n(destroy, base)
+            else:
+                able_r = u.count + (u.sustainable or 0)
+                landed_r = _n(sustain, base) + _n(destroy, base) + _n(destroy_damaged, base)
+            parsed.append((base, count, hurt, able_r, landed_r))
+
+        total_cap = sum(c for (_, c, _, _, _) in parsed)
+        total_able = sum(a for (_, _, _, a, _) in parsed)
+        need_total = min(total_cap, required, total_able) - shielded
+        if need_total < 0:
+            need_total = 0
+        if need_total > 0:
+            total_landed = sum(l for (_, _, _, _, l) in parsed)
+            full = (need_total == total_cap) and shielded == 0 and required >= total_cap
+            if full:
+                for base, count, hurt, able_r, landed_r in parsed:
+                    if landed_r < min(count, able_r):
+                        state_word = (
+                            "damaged " if hurt is True else "undamaged " if hurt is False else ""
+                        )
+                        names = units[base].name if base in units else base
+                        need_r = min(count, able_r)
+                        raise ValueError(
+                            f"Assign {need_r} hit(s) from {target.get('label', 'this effect')} to the "
+                            f"{state_word}{names}."
+                        )
+                # if full and all minimums met, skip the total check
+                total_landed = total_cap
+            # partial / cancelled case
+            if not full and total_landed < need_total:
+                # Report the first deficient type.
+                for base, count, hurt, able_r, landed_r in parsed:
+                    if landed_r < min(count, able_r):
+                        state_word = (
+                            "damaged " if hurt is True else "undamaged " if hurt is False else ""
+                        )
+                        names = units[base].name if base in units else base
+                        need_r = min(count, able_r)
+                        if need_r > 0 and landed_r < need_r:
+                            raise ValueError(
+                                f"Assign {need_r} hit(s) from {target.get('label', 'this effect')} "
+                                f"to the {state_word}{names}."
+                            )
+                # Fallback generic.
+                names = ", ".join(
+                    units[b].name for (b, _, _, _, _) in parsed if b in units
                 )
                 raise ValueError(
-                    f"Assign {need_t} hit(s) from {target.get('label', 'this effect')} to the "
-                    f"{state_word}{names}."
+                    f"Assign {need_total} hit(s) from {target.get('label', 'this effect')} to the "
+                    f"{names}."
                 )
-        return
-
-    if damaged is True:
-        # Wskazany USZKODZONY statek: tylko zniszczenie uszkodzonego, który nie użył teraz
-        # Sustain Damage (inne statki nie anulują tego trafienia - F_yin).
-        able = sum(u.damaged for bt, u in units.items() if bt in types)
-        landed = sum(max(0, _n(destroy_damaged, bt) - _n(sustain, bt)) for bt in types)
-    elif damaged is False:
-        # Wskazany NIEUSZKODZONY statek: jego Sustain Damage albo zniszczenie.
-        able = sum(u.count - u.damaged for bt, u in units.items() if bt in types)
-        landed = sum(_n(sustain, bt) + _n(destroy, bt) for bt in types)
-    else:
-        able = sum(u.count + (u.sustainable or 0) for bt, u in units.items() if bt in types)
-        landed = sum(_n(part, bt) for part in (sustain, destroy, destroy_damaged) for bt in types)
-    need = min(int(target["count"]) - shielded, required - shielded, able)
-    if need <= 0:
-        return
-    if landed < need:
-        names = ", ".join(units[bt].name for bt in sorted(types) if bt in units)
-        state_word = "damaged " if damaged is True else "undamaged " if damaged is False else ""
-        raise ValueError(
-            f"Assign {need} hit(s) from {target.get('label', 'this effect')} to the "
-            f"{state_word}{names}."
-        )
 
 
 def _open_start_assign(
