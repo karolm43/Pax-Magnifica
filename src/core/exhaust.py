@@ -195,24 +195,41 @@ def exhaust_technology(state: GameState, player_id: str, tech_id: str) -> None:
             player.exhausted_technologies = [*player.exhausted_technologies, card]
 
 
+def ready_cost(state: GameState, player_id: str, tech_id: str) -> int:
+    """Influence a game effect must spend to ready ``tech_id`` (0 = free).
+
+    The ONE reader of the MODIFY hook ``technology.ready_cost`` (PAX Hyper Metabolism: 2
+    influence during the action phase, T-0111). A card no longer in play (returned to the deck)
+    has no cost. An effect that offers a technology to ready must drop an unaffordable card from
+    its options and collect the payment through ``payment`` before calling
+    ``ready_technology(..., paid=...)``.
+    """
+    from src.core import rules_hooks  # local: the hooks package imports this module
+
+    player = state.players.get(player_id)
+    if player is None or tech_id not in player.technologies:
+        return 0
+    return int(
+        rules_hooks.modify(
+            rules_hooks.POINT_TECHNOLOGY_READY_COST, state, player_id, 0,
+            {"technology": tech_id},
+        )
+    )
+
+
 def ready_technology(
     state: GameState, player_id: str, tech_id: str, *, paid: int = 0
 ) -> None:
     """Odświeża jedną technologię gracza (np. Bio-Stims); Valefar - obie karty.
 
-    ``paid`` = influence the caller already spent to ready this card; a game effect asks
-    ``technology.ready_cost`` (MODIFY hook) when the technology must be paid for (PAX Hyper
-    Metabolism: 2 influence during the action phase, T-0111). A card no longer in play (returned
-    to the deck, ``technology.return_technology``) is not readied by an effect - no cost.
+    ``paid`` = influence the caller already spent to ready this card; ``ready_cost`` says what
+    the card asks for (PAX Hyper Metabolism: 2 influence during the action phase, T-0111). A
+    card no longer in play (returned to the deck, ``technology.return_technology``) is not
+    readied by an effect - no cost.
     """
-    from src.core import rules_hooks  # local: the hooks package imports this module
-
     player = _player(state, player_id)
-    cost = rules_hooks.modify(
-        rules_hooks.POINT_TECHNOLOGY_READY_COST, state, player_id, 0,
-        {"technology": tech_id},
-    )
-    if tech_id in player.technologies and cost > paid:
+    cost = ready_cost(state, player_id, tech_id)
+    if cost > paid:
         raise ValueError(
             f"Readying {tech_id} costs {cost} influence - pay it to ready the card."
         )

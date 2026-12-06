@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from src.api import web_agenda
 from src.core import (
     agenda_phase,
     board_graph,
@@ -38,9 +39,13 @@ from src.core.game_state import (
     TacticalStep,
 )
 from src.core.hex_grid import HexGrid
+from src.core.hooks import planets_legendary
+from src.core.hooks.factions import l1z1x
 from src.core.production import ProductionOrder
 from src.core.registry import StaticDataRegistry
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, bound_registry, run_pax_case
+from tests.test_legendary_planets import _end_turn_offer
+from tests.test_legendary_planets import _state as legendary_state
 
 # ===================================================================================== helpers
 
@@ -900,3 +905,238 @@ def test_pax_hyper_metabolism_ready_costs_two_influence_in_the_action_phase(
             exhaust.ready_technology(state, "p1", "hm")
         exhaust.ready_technology(state, "p1", "hm", paid=2)
     assert state.players["p1"].exhausted_technologies == []
+
+
+# ================================================================================= review fixes
+
+
+def test_pax_dacxive_ignores_another_players_infantry(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """'YOUR infantry': another player's loss on the planet must not trigger the card."""
+    state = _dxa_state(1)
+    _techs(state, "p1", "dxa")
+    state.players["p1"].actions_this_turn = 1
+    state.players["p1"].took_action_this_turn = True
+    with bound_registry(pax_registry):
+        unit_ops.remove_units(
+            state, state.systems["000"], "wellon", "p2", "infantry", 1,
+            unit_ops.UnitCause.DESTROYED,
+        )
+    assert not [o for o in state.pending_offers if o.player_id == "p1"]
+
+
+def _two_specialty_state(techs: tuple[str, ...], exhausted: list[str]) -> GameState:
+    """p1 controls two BIOTIC planets (New Albion, Neutera); HM needs both symbols."""
+    system = SystemState(position="102", system_id="119")
+    system.planet_owners["newalbion"] = "p1"
+    system.planet_owners["neutera"] = "p1"
+    state = _state({"102": system}, techs=techs, trade_goods=2)
+    state.players["p1"].controlled_planets = ["newalbion", "neutera"]
+    state.players["p1"].exhausted_technologies = list(exhausted)
+    return state
+
+
+def test_pax_psychoarchaeology_drops_an_unaffordable_hyper_metabolism(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _two_specialty_state(("pa", "hm"), ["hm"])
+    state.players["p1"].exhausted_planets = ["neutera"]  # only 1 influence left to pay with
+    state.players["p1"].trade_goods = 0
+    with bound_registry(pax_registry):
+        info = technology_abilities.form(state, pax_registry, "p1", "pa")
+    assert "newalbion|hm" not in _option_values(info["inputs"])
+    assert info["inputs"][0]["options"] == []
+
+
+def test_pax_psychoarchaeology_pays_the_hyper_metabolism_ready_cost(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _two_specialty_state(("pa", "hm"), ["hm"])
+    with bound_registry(pax_registry):
+        info = technology_abilities.form(state, pax_registry, "p1", "pa")
+        assert "newalbion|hm" in _option_values(info["inputs"])
+        blocks = [item for item in info["inputs"] if "payment" in item]
+        assert [block["payment"]["cost"] for block in blocks] == [2]
+        assert "newalbion|hm" in blocks[0]["when"]["in"]
+        assert blocks[0]["when"]["key"] == "target"
+        out = technology_abilities.use_free_ability(
+            state, pax_registry, "p1", "pa",
+            {"target": "newalbion|hm", "planets": [], "trade_goods": 2},
+        )
+    assert "hm" not in out.players["p1"].exhausted_technologies
+    assert out.players["p1"].trade_goods == 0
+    assert out.players["p1"].exhausted_planets == ["newalbion"]
+
+
+def test_acropolis_offers_hyper_metabolism_only_when_payable(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = legendary_state(pax_registry, owned=("emelpar",))
+    state.players["p2"].technologies = ["hm"]
+    state.players["p2"].exhausted_technologies = ["hm"]
+    with bound_registry(pax_registry):
+        inputs = planets_legendary._acropolis_inputs(  # noqa: SLF001
+            state, pax_registry, "p1", "emelpar"
+        )
+        assert "tech|p2|hm" not in _option_values(inputs)
+        assert not [item for item in inputs if "payment" in item]
+
+    state.systems["101"].planet_owners["accoen"] = "p2"
+    state.players["p2"].controlled_planets.append("accoen")
+    with bound_registry(pax_registry):
+        inputs = planets_legendary._acropolis_inputs(  # noqa: SLF001
+            state, pax_registry, "p1", "emelpar"
+        )
+        assert "tech|p2|hm" in _option_values(inputs)
+        assert [item["payment"]["cost"] for item in inputs if "payment" in item] == [2]
+        offer = _end_turn_offer(state)
+        done = triggers.accept_offer(
+            state, "p1", offer,
+            {"target": "tech|p2|hm", "planets": ["accoen"], "trade_goods": 0},
+        )
+    assert "hm" not in done.players["p2"].exhausted_technologies
+    assert "accoen" in done.players["p2"].exhausted_planets
+
+
+def test_space_dock_two_inputs_drop_an_unaffordable_hyper_metabolism(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _hm_state(1)
+    state.players["p1"].technologies = ["sdn2", "hm"]
+    state.players["p1"].exhausted_technologies = ["hm"]
+    with bound_registry(pax_registry):
+        inputs = l1z1x.sdn2_inputs(state, pax_registry, "p1", {})
+        assert _option_values(inputs) == []
+        state.players["p1"].trade_goods = 2
+        inputs = l1z1x.sdn2_inputs(state, pax_registry, "p1", {})
+        assert "hm" in _option_values(inputs)
+        assert [item["payment"]["cost"] for item in inputs if "payment" in item] == [2]
+
+
+def test_pax_fleet_logistics_pays_the_chosen_ship_half_cost(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The widget form shows one payment block per cost, only for the chosen ship."""
+    state = _state(
+        {
+            "000": SystemState(
+                position="000", system_id="19",
+                space_units={"p1": {"destroyer": 1, "dreadnought": 1}},
+            ),
+            "101": SystemState(
+                position="101", system_id="102", space_units={"p1": {"destroyer": 1}}
+            ),
+        },
+        trade_goods=3,
+    )
+    _techs(state, "p1", "fl")
+    with bound_registry(pax_registry), _grid_bound(_grid()):
+        info = technology_abilities.form(state, pax_registry, "p1", "fl")
+        by_value = {
+            value: block["payment"]["cost"]
+            for block in info["inputs"]
+            if "payment" in block
+            for value in block["when"]["in"]
+        }
+        assert by_value["000|destroyer|101"] == 1
+        assert by_value["000|dreadnought|101"] == 2
+        ran = technology_abilities.run_action_effect(
+            state, pax_registry, "p1", "fl",
+            {"move": "000|destroyer|101", "planets": [], "trade_goods": 1},
+        )
+    assert ran is True
+    assert state.players["p1"].trade_goods == 2  # half of the destroyer's cost 1
+    assert state.systems["101"].space_units["p1"]["destroyer"] == 2
+
+
+def test_pax_fleet_logistics_never_moves_a_fighter(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _state(
+        {
+            "000": SystemState(
+                position="000", system_id="19",
+                space_units={"p1": {"fighter": 1, "carrier": 1}},
+            ),
+            "101": SystemState(
+                position="101", system_id="102", space_units={"p1": {"destroyer": 1}}
+            ),
+        },
+        trade_goods=3,
+    )
+    _techs(state, "p1", "fl")
+    with bound_registry(pax_registry), _grid_bound(_grid()):
+        info = technology_abilities.form(state, pax_registry, "p1", "fl")
+    assert not any(value.startswith("000|fighter|") for value in _option_values(info["inputs"]))
+
+
+def test_pax_scanlink_keeps_the_card_ready_with_distant_suns(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Naaz-Rokha's own permit allows the extra draw: Scanlink must not be exhausted."""
+    state = _sdn_state(1)
+    _techs(state, "p1", "sdn")
+    state.players["p1"].faction = "naaz"
+    state.systems["102"].planet_units["andeara"]["p1"]["mech"] = 1
+    with bound_registry(pax_registry):
+        out = exploration.draw(
+            state, pax_registry, "andeara", "industrial", extra=True
+        )
+    assert "sdn" not in out.players["p1"].exhausted_technologies
+
+    without_mech = _sdn_state(1)
+    _techs(without_mech, "p1", "sdn")
+    without_mech.players["p1"].faction = "naaz"
+    with bound_registry(pax_registry):
+        paid = exploration.draw(
+            without_mech, pax_registry, "andeara", "industrial", extra=True
+        )
+    assert "sdn" in paid.players["p1"].exhausted_technologies
+
+
+def test_pax_integrated_economy_action_needs_a_strategy_token(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _ie_state(1)
+    _techs(state, "p1", "ie")
+    state.players["p1"].strategic_cc = 0
+    state.players["p1"].cc_reinf = 0
+    with bound_registry(pax_registry):
+        info = technology_abilities.form(state, pax_registry, "p1", "ie")
+        assert info["inputs"][0]["options"] == []
+        state.players["p1"].strategic_cc = 1
+        info = technology_abilities.form(state, pax_registry, "p1", "ie")
+        assert info["inputs"][0]["options"] != []
+
+
+def test_bio_stims_payment_uses_the_computed_per_target_cost(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    from src.core.hooks import technologies_choices
+
+    state = _hm_state(1)
+    state.players["p1"].technologies = ["hm", "bs"]
+    state.players["p1"].exhausted_technologies = ["hm"]
+    state.players["p1"].trade_goods = 2
+    with bound_registry(pax_registry):
+        inputs = technologies_choices.bio_stims_inputs(state, pax_registry, "p1", {})
+    blocks = [item for item in inputs if "payment" in item]
+    assert [block["payment"]["cost"] for block in blocks] == [2]
+    assert blocks[0]["when"] == {"key": "target", "in": ["tech:hm"]}
+
+
+def test_official_agenda_payload_keeps_the_predictive_votes_constant(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _agenda_state(1)
+    state.players["p1"].technologies = ["pi"]
+    state.players["p1"].exhausted_technologies = ["pi"]
+    with bound_registry(registry):
+        revealed = agenda_phase.reveal_agenda(state, registry, "p2")
+        payload = web_agenda.build_agenda_payload(revealed, registry)
+    assert payload is not None
+    predictive = payload["voters"]["p1"]["predictive"]
+    assert predictive["ready"] is False
+    assert predictive["votes"] == agenda_phase.PREDICTIVE_VOTES  # official constant, as before
+    assert predictive["exhaustUpFront"] is False

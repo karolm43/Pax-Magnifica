@@ -880,12 +880,30 @@ def scanlink_extra_draw(
 def scanlink_extra_draw_cost(
     state: GameState, player_id: str, ctx: Mapping[str, Any]
 ) -> None:
-    """Scanlink PAX: the additional card exhausts the card (commit before the draw)."""
+    """Scanlink PAX: the additional card exhausts the card (commit before the draw).
+
+    Only when Scanlink's own permit is what allows that extra draw: another free source (Naaz-
+    Rokha Distant Suns, ``hooks/factions/naaz.py``) leaves the card ready (T-0111 review).
+    """
     if not ctx.get("extra"):
         return
     planet = str(ctx.get("planet") or "")
-    if _scanlink_extra_ok(state, player_id, planet):
+    if _scanlink_extra_ok(state, player_id, planet) and not _other_extra_draw_permit(
+        state, player_id, ctx
+    ):
         exhaust.exhaust_technology(state, player_id, SCANLINK)
+
+
+def _other_extra_draw_permit(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    """Does another card allow this extra draw without paying Scanlink's exhaust cost?"""
+    return any(
+        hook.kind is HookKind.PERMIT
+        and hook.source != _src(SCANLINK)
+        and bool(hook.fn(state, player_id, ctx))
+        for hook in rules_hooks.hooks_at(POINT_EXPLORATION_EXTRA_DRAW, state, player_id)
+    )
 
 
 # --- Psychoarchaeology ------------------------------------------------------------------------
@@ -951,6 +969,8 @@ def _pa_targets(
                 continue  # "ready 1 technology" needs an exhausted one
             if technology.prerequisites(tech).get(color, 0) > matching[color]:
                 continue
+            if not payment.can_ready_tech(state, registry, player_id, tech_id):
+                continue  # PAX Hyper Metabolism is offered only when its cost can be paid
             if (planet, tech_id) in seen:
                 continue
             seen.add((planet, tech_id))
@@ -963,8 +983,9 @@ def psychoarchaeology_pax_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[dict[str, Any]]:
     """One planet with a technology specialty and one matching exhausted technology."""
+    targets = _pa_targets(state, registry, player_id)
     options = []
-    for planet, tech_id, color in _pa_targets(state, registry, player_id):
+    for planet, tech_id, color in targets:
         planet_name = registry.planets[planet].name if planet in registry.planets else planet
         tech = registry.technologies.get(tech_id)
         options.append(
@@ -974,9 +995,22 @@ def psychoarchaeology_pax_inputs(
                 meta={"planet": planet, "technology": tech_id},
             )
         )
-    return [
+    inputs = [
         oi.choice("target", "Planet to exhaust and technology to ready", options)
     ]
+    # A costly target (PAX Hyper Metabolism) shows its payment only when chosen.
+    blocks: dict[int, list[str]] = {}
+    for planet, tech_id, _color in targets:
+        cost = exhaust.ready_cost(state, player_id, tech_id)
+        if cost:
+            blocks.setdefault(cost, []).append(f"{planet}|{tech_id}")
+    for _cost, values in sorted(blocks.items()):
+        tech_ids = [value.partition("|")[2] for value in values]
+        inputs += payment.ready_payment_inputs(
+            state, registry, player_id, tech_ids,
+            when=oi.when_in("target", *values),
+        )
+    return inputs
 
 
 @register_ability(PSYCHOARCHAEOLOGY, variant=PAX)
@@ -1004,9 +1038,10 @@ def psychoarchaeology_pax(
     planet, _, tech_id = raw.partition("|")
     if (planet, tech_id) not in {(p, t) for p, t, _c in _pa_targets(state, registry, player_id)}:
         raise ValueError("Choose a planet with a technology specialty and a matching technology.")
+    cost = payment.pay_ready_cost(state, registry, player_id, params, tech_id)
     exhaust.exhaust_technology(state, player_id, PSYCHOARCHAEOLOGY)
     exhaust.exhaust_planets(state, player_id, [planet])
-    exhaust.ready_technology(state, player_id, tech_id)
+    exhaust.ready_technology(state, player_id, tech_id, paid=cost)
 
 
 # --- Predictive Intelligence ------------------------------------------------------------------
@@ -1094,7 +1129,8 @@ def dacxive_pax_win(state: GameState, player_id: str, ctx: Mapping[str, Any]) ->
 
 def _dxa_destroyed_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
     return (
-        ctx.get("base_type") == "infantry"
+        ctx.get("player") == player_id  # "YOUR infantry": not another player's loss
+        and ctx.get("base_type") == "infantry"
         and ctx.get("zone") not in (None, "space")
         and int(ctx.get("count") or 0) > 0
         and _dxa_available(state, player_id, str(ctx.get("zone") or ""))
@@ -1237,15 +1273,15 @@ def _ie_systems(
 def integrated_economy_pax_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[dict[str, Any]]:
-    inputs = [
-        oi.choice(
-            "system", "System whose units use PRODUCTION",
-            [
-                oi.option(position, f"System {position}")
-                for position in _ie_systems(state, registry, player_id)
-            ],
-        )
+    systems = [
+        oi.option(position, f"System {position}")
+        for position in _ie_systems(state, registry, player_id)
     ]
+    if not command_tokens.can_spend_strategy_token(state, player_id):
+        # The ACTION costs 1 strategy token: without one there is no legal answer, so the
+        # technology form must not offer the use (T-0111 review).
+        return [oi.choice("system", "System whose units use PRODUCTION", [])]
+    inputs = [oi.choice("system", "System whose units use PRODUCTION", systems)]
     inputs += command_tokens.strategy_token_input(state, player_id)
     if command_tokens.reinforcements(state, player_id) > 0:
         inputs.append(
@@ -1325,6 +1361,8 @@ def _fl_options(
         for base_type, count in sorted(system.space_units.get(player_id, {}).items()):
             if count <= 0 or not is_space_unit(base_type):
                 continue
+            if base_type == _FIGHTER:
+                continue  # a fighter has no move value; the ACTION moves a real ship
             cost = _fl_cost(state, registry, player_id, base_type)
             if cost and not payment.can_pay(state, registry, player_id, "resources", cost):
                 continue
@@ -1362,11 +1400,18 @@ def fleet_logistics_pax_inputs(
     options = inputs[0].get("options", []) if inputs else []
     if not options:
         return inputs
-    most = max(int(option.get("meta", {}).get("cost", 0)) for option in options)
-    if most:
+    # One payment block per cost, shown only for the chosen move: the player pays the HALF COST
+    # OF THAT SHIP, not the most expensive option in the list (T-0111 review).
+    blocks: dict[int, list[str]] = {}
+    for option in options:
+        cost = int(option.get("meta", {}).get("cost", 0))
+        if cost:
+            blocks.setdefault(cost, []).append(str(option["value"]))
+    for _cost, values in sorted(blocks.items()):
         inputs += payment.payment_inputs(
-            state, registry, player_id, "resources", most,
-            hint="Spend half the ship's cost (rounded up); a bigger ship costs more.",
+            state, registry, player_id, "resources", _cost,
+            hint="Spend half the chosen ship's cost (rounded up).",
+            when=oi.when_in("move", *values),
         )
     return inputs
 

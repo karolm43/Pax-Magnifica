@@ -31,6 +31,7 @@ from src.core import (
     extra_dice,
     faction_components,
     leaders,
+    payment,
     production,
     rules_hooks,
     triggers,
@@ -352,6 +353,7 @@ def _sdn2_dreadnoughts(state: GameState, player_id: str, position: str) -> int:
 
 def _sdn2_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
     player = state.players.get(player_id)
+    registry = _registry()
     if player is None or _SDN2 not in player.technologies:
         return False
     if ctx.get("player") not in (None, player_id):
@@ -360,15 +362,22 @@ def _sdn2_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> boo
     gained = _sdn2_gained(state, player_id, position)
     if not gained or len(gained) < _sdn2_dreadnoughts(state, player_id, position):
         return False
-    return bool(player.exhausted_technologies) and command_tokens.can_spend_strategy_token(
-        state, player_id
+    readyable = any(
+        payment.can_ready_tech(state, registry, player_id, tech_id)
+        for tech_id in player.exhausted_technologies
     )
+    return readyable and command_tokens.can_spend_strategy_token(state, player_id)
 
 
 def sdn2_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str, _ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
     player = state.players[player_id]
+    techs = [
+        tech_id
+        for tech_id in sorted(player.exhausted_technologies)
+        if payment.can_ready_tech(state, registry, player_id, tech_id)
+    ]
     options = [
         oi.option(
             tech_id,
@@ -377,11 +386,22 @@ def sdn2_inputs(
             else tech_id,
             ref=("tech", tech_id),
         )
-        for tech_id in sorted(player.exhausted_technologies)
+        for tech_id in techs
     ]
     inputs: list[dict[str, Any]] = [oi.choice(
         "technology", "Exhausted technology to ready", options,
     )]
+    # A costly technology (PAX Hyper Metabolism) shows its payment only when chosen.
+    blocks: dict[int, list[str]] = {}
+    for tech_id in techs:
+        cost = exhaust.ready_cost(state, player_id, tech_id)
+        if cost:
+            blocks.setdefault(cost, []).append(tech_id)
+    for _cost, idents in sorted(blocks.items()):
+        inputs += payment.ready_payment_inputs(
+            state, registry, player_id, idents,
+            when=oi.when_in("technology", *idents),
+        )
     return inputs + command_tokens.strategy_token_input(state, player_id)
 
 
@@ -408,7 +428,8 @@ def super_dreadnought_two(
     if technology not in player.exhausted_technologies:
         raise ValueError("Choose 1 of your exhausted technologies.")
     command_tokens.spend_strategy_token(state, player_id, source=params.get("token_source"))
-    exhaust.ready_technology(state, player_id, technology)
+    cost = payment.pay_ready_cost(state, registry, player_id, params, technology)
+    exhaust.ready_technology(state, player_id, technology, paid=cost)
     tech = registry.technologies.get(technology)
     name = tech.name if tech is not None else technology
     ability_notes.note(state, player_id, f"technologies:{_SDN2}", f"readied {name}")

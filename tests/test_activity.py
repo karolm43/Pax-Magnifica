@@ -1517,3 +1517,19 @@ def test_pax_readied_planet_reaches_the_feed(pax_registry: StaticDataRegistry) -
     )
     assert (fact.planet, fact.position) == ("lodor", "101")
     assert "lodor" not in state.players["p1"].exhausted_planets
+
+
+def test_tech_exhausted_and_tech_readied_facts_from_the_pax_batch() -> None:
+    """T-0111 review: PAX exhaust / ready windows leave the two visible technology facts."""
+    before = _state()
+    before.players["p1"].technologies = ["hm", "pi"]
+    before.players["p1"].exhausted_technologies = ["pi"]
+    after = before.clone()
+    after.players["p1"].exhausted_technologies = ["hm"]
+    entry = derive_activity("offer:accept:of1", before, after)
+    assert entry is not None
+    facts = {(fact.type, fact.player_id, fact.value) for fact in entry.facts}
+    assert facts == {
+        ("tech_exhausted", "p1", "hm"),
+        ("tech_readied", "p1", "pi"),
+    }

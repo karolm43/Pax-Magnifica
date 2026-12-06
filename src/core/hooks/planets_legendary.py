@@ -27,6 +27,7 @@ from src.core import (
     exploration,
     legendary_planets,
     objectives,
+    payment,
     secret_objectives,
     turn_flow,
     unit_ops,
@@ -351,7 +352,12 @@ def _acropolis_targets(
     found: list[tuple[str, str, str]] = []
     for owner, player in state.players.items():
         found += [("planet", owner, p) for p in player.exhausted_planets]
-        found += [("tech", owner, t) for t in player.exhausted_technologies]
+        found += [
+            ("tech", owner, t)
+            for t in player.exhausted_technologies
+            # A costly card (PAX Hyper Metabolism) is offered only when the owner can pay it.
+            if payment.can_ready_tech(state, registry, owner, t)
+        ]
         found += [("relic", owner, r) for r in player.exhausted_relics]
         found += [("legendary", owner, p) for p in player.exhausted_legendaries if p != own_planet]
         found += [
@@ -387,7 +393,8 @@ def _acropolis_label(
 def _acropolis_inputs(
     state: GameState, registry: StaticDataRegistry, _pid: str, planet: str
 ) -> Inputs:
-    return [
+    targets = _acropolis_targets(state, registry, planet)
+    inputs: Inputs = [
         oi.choice(
             "target", "Component to ready",
             [
@@ -395,10 +402,25 @@ def _acropolis_inputs(
                     f"{kind}|{owner}|{ident}",
                     _acropolis_label(state, registry, kind, owner, ident),
                 )
-                for kind, owner, ident in _acropolis_targets(state, registry, planet)
+                for kind, owner, ident in targets
             ],
         )
     ]
+    # A costly technology (PAX Hyper Metabolism) shows its payment only when chosen.
+    blocks: dict[tuple[str, int], list[str]] = {}
+    for kind, owner, ident in targets:
+        if kind != "tech":
+            continue
+        cost = exhaust.ready_cost(state, owner, ident)
+        if cost:
+            blocks.setdefault((owner, cost), []).append(ident)
+    for (owner, _cost), idents in sorted(blocks.items()):
+        values = [f"tech|{owner}|{ident}" for ident in idents]
+        inputs += payment.ready_payment_inputs(
+            state, registry, owner, idents,
+            when=oi.when_in("target", *values),
+        )
+    return inputs
 
 
 def _acropolis(
@@ -411,7 +433,8 @@ def _acropolis(
     if kind == "planet":
         exhaust.ready_planets(state, owner, [ident])
     elif kind == "tech":
-        exhaust.ready_technology(state, owner, ident)
+        cost = payment.pay_ready_cost(state, registry, owner, params, ident)
+        exhaust.ready_technology(state, owner, ident, paid=cost)
     elif kind == "relic":
         exhaust.ready_relic(state, owner, ident)
     elif kind == "legendary":

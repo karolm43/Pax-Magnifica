@@ -213,7 +213,13 @@ def build_agenda_payload(state: GameState, registry: StaticDataRegistry) -> dict
             "predictive": {
                 "owned": agenda_phase.PREDICTIVE_INTELLIGENCE in state.players[pid].technologies,
                 "ready": agenda_phase.predictive_ready(state, pid, registry),
-                "votes": agenda_phase.predictive_votes(state, registry, pid),
+                # The official card's value is the constant +3 (the toggle is gated by ``ready``);
+                # the PAX card reports 1 per structure and 0 without one.
+                "votes": (
+                    agenda_phase.PREDICTIVE_VOTES
+                    if not agenda_phase.predictive_exhausts_up_front(registry)
+                    else agenda_phase.predictive_votes(state, registry, pid)
+                ),
                 # PAX text: exhausted when the votes are cast (then readied on a win), not on a
                 # losing outcome - the ballot toggle labels the option from this flag.
                 "exhaustUpFront": agenda_phase.predictive_exhausts_up_front(registry),

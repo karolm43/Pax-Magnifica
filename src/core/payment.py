@@ -140,13 +140,16 @@ def payment_inputs(
     trade_goods_key: str = "trade_goods",
     required: bool = False,
     auto_trade_goods: bool = True,
+    when: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Form fields for spending ``cost`` influence/resources (ready planets + trade goods).
 
     ONE implementation for every card that asks the player to pay a fixed amount (Firmament
     plots, Sol/Letnev/Keleres DEPLOY, PAX Duranium Armor / Gravity Drive). ``kind`` picks the
     planet value; trade goods are always 1 each. ``auto_trade_goods`` fills the gap with trade
-    goods for the "Auto" answer; ``required`` marks a mandatory cost decision.
+    goods for the "Auto" answer; ``required`` marks a mandatory cost decision. ``when`` makes the
+    fields depend on an earlier answer (``offer_inputs.when_in``), so a payment block can match
+    the CHOSEN option's cost (PAX Fleet Logistics / Psychoarchaeology, T-0111).
     """
     from src.core.hooks.card_labels import planet_name  # local: avoids a hooks import cycle
 
@@ -161,7 +164,7 @@ def payment_inputs(
         if auto_trade_goods
         else None
     )
-    return [
+    items = [
         oi.payment_planets(
             planets, kind, cost, hint=hint, trade_goods_key=trade_goods_key,
             required=required,
@@ -174,6 +177,10 @@ def payment_inputs(
             auto=auto,
         ),
     ]
+    if when is not None:
+        for item in items:
+            item["when"] = dict(when)
+    return items
 
 
 def can_pay(
@@ -205,3 +212,56 @@ def pay_cost(
     if paid < cost:
         raise ValueError(f"Spend {cost} {kind} (you chose {paid}).")
     apply_payment(state, player_id, planets, trade_goods)
+
+
+# --- Ready-cost payment (PAX Hyper Metabolism, T-0111) ----------------------------------------
+
+
+def can_ready_tech(
+    state: GameState, registry: StaticDataRegistry, player_id: str, tech_id: str
+) -> bool:
+    """Can the player pay what a game effect asks to ready ``tech_id`` (0 = always)?"""
+    cost = exhaust.ready_cost(state, player_id, tech_id)
+    return not cost or can_pay(state, registry, player_id, "influence", cost)
+
+
+def ready_payment_inputs(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    tech_ids: list[str],
+    *,
+    when: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """Payment fields for the largest ready cost among ``tech_ids`` (one block per group).
+
+    The caller groups the card's ``tech`` options by their ``exhaust.ready_cost`` and conditions
+    each block on those options (``offer_inputs.when_in``), so the form shows the cost of the
+    CHOSEN technology (PAX Hyper Metabolism, T-0111).
+    """
+    cost = max((exhaust.ready_cost(state, player_id, tech_id) for tech_id in tech_ids), default=0)
+    if not cost:
+        return []
+    return payment_inputs(
+        state, registry, player_id, "influence", cost,
+        hint=f"Spend {cost} influence to ready the technology.",
+        when=when,
+    )
+
+
+def pay_ready_cost(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    params: Any,
+    tech_id: str,
+) -> int:
+    """Pay the card's ready cost through the central payment point; returns the amount paid.
+
+    The value feeds ``exhaust.ready_technology(..., paid=...)`` so the effect cannot ready a
+    costly card for free.
+    """
+    cost = exhaust.ready_cost(state, player_id, tech_id)
+    if cost:
+        pay_cost(state, registry, player_id, params, "influence", cost)
+    return cost

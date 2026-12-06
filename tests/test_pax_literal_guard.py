@@ -2071,6 +2071,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "_hm_ready": {
             "hm": ("registration", 1),
         },
+        "_other_extra_draw_permit": {
+            "sdn": ("registration", 1),
+        },
         "_pa_targets": {
             "pa": ("registration", 2),
         },

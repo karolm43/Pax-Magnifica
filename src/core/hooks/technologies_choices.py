@@ -59,20 +59,6 @@ def dacxive_animators(state: GameState, player_id: str, ctx: Mapping[str, Any]) 
 # --- Bio-Stims -------------------------------------------------------------------------------
 
 
-def _ready_cost(state: GameState, player_id: str, tech_id: str) -> int:
-    """Influence a game effect must spend to ready ``tech_id`` (0 = free).
-
-    The ONE reader is the MODIFY hook ``technology.ready_cost`` (PAX Hyper Metabolism: 2
-    influence in the action phase, T-0111); ``exhaust.ready_technology`` charges it.
-    """
-    return int(
-        rules_hooks.modify(
-            rules_hooks.POINT_TECHNOLOGY_READY_COST, state, player_id, 0,
-            {"technology": tech_id},
-        )
-    )
-
-
 def _bio_stims_targets(state: GameState, registry: Any, player_id: str) -> list[dict[str, Any]]:
     """Wyczerpane planety ze specjalnością technologii i wyczerpane INNE technologie gracza."""
     player = state.players[player_id]
@@ -88,9 +74,10 @@ def _bio_stims_targets(state: GameState, registry: Any, player_id: str) -> list[
     for tech_id in player.exhausted_technologies:
         if tech_id == BIO_STIMS_ALIAS:
             continue
-        cost = _ready_cost(state, player_id, tech_id)
-        if cost and not payment.can_pay(state, registry, player_id, "influence", cost):
-            continue  # no legal answer: the card cannot be readied now
+        # PAX Hyper Metabolism is offered only when its 2-influence cost can be paid (T-0111).
+        if not payment.can_ready_tech(state, registry, player_id, tech_id):
+            continue
+        cost = exhaust.ready_cost(state, player_id, tech_id)
         tech = registry.technologies.get(tech_id)
         label = f"{tech.name if tech else tech_id} - ready technology"
         if cost:
@@ -116,26 +103,33 @@ def bio_stims_inputs(
     state: GameState, registry: Any, player_id: str, _ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
     """Co odświeżyć: planetę ze specjalnością albo inną technologię (liczy silnik)."""
-    targets = _bio_stims_targets(state, registry, player_id)
     inputs = [
         oi.choice(
             "target", "Ready one of your exhausted components",
-            targets,
+            _bio_stims_targets(state, registry, player_id),
         )
     ]
-    costs = [
-        _ready_cost(state, player_id, tech_id)
-        for tech_id in state.players[player_id].exhausted_technologies
-        if tech_id != BIO_STIMS_ALIAS
-    ]
-    if any(costs):
-        # A costly ready target (PAX Hyper Metabolism): the payment appears with it.
-        inputs += payment.payment_inputs(
-            state, registry, player_id, "influence", 2,
-            hint="Spend the influence to ready the card (only when the chosen target asks for it).",
-            required=False,
-        )
+    inputs += _ready_cost_blocks(state, registry, player_id)
     return inputs
+
+
+def _ready_cost_blocks(
+    state: GameState, registry: Any, player_id: str
+) -> list[dict[str, Any]]:
+    """Payment blocks for the costly technologies in this form, one per cost (conditioned)."""
+    blocks: dict[int, list[str]] = {}
+    for tech_id in state.players[player_id].exhausted_technologies:
+        cost = exhaust.ready_cost(state, player_id, tech_id)
+        if cost:
+            blocks.setdefault(cost, []).append(tech_id)
+    found: list[dict[str, Any]] = []
+    for _cost, tech_ids in sorted(blocks.items()):
+        values = [f"tech:{tech_id}" for tech_id in tech_ids]
+        found += payment.ready_payment_inputs(
+            state, registry, player_id, tech_ids,
+            when=oi.when_in("target", *values),
+        )
+    return found
 
 
 @on_event(
@@ -158,9 +152,9 @@ def bio_stims(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     if kind == "planet":
         exhaust.ready_planets(state, player_id, [ident])
     elif kind == "tech":
-        cost = _ready_cost(state, player_id, ident)
-        if cost and registry is not None:
-            payment.pay_cost(
-                state, registry, player_id, ctx.get("params", {}), "influence", cost
-            )
+        if registry is None:
+            raise ValueError("No content set is bound - cannot ready a technology.")
+        cost = payment.pay_ready_cost(
+            state, registry, player_id, ctx.get("params", {}), ident
+        )
         exhaust.ready_technology(state, player_id, ident, paid=cost)
