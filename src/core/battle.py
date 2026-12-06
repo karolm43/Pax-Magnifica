@@ -381,7 +381,7 @@ def _add_hit_target(
         # Plain hit: merge types / count (old behaviour).
         cur_plain_types |= set(types or [])
         cur_plain_count += amount
-        if damaged is not None:
+        if damaged is not None and cur_plain_damaged is None:
             cur_plain_damaged = damaged
 
     per_bases = {str(k).split(":")[0] for k in cur_per_type}

@@ -81,7 +81,7 @@ Tests added:
 - test_splicer_per_type_and_plain
 - test_impulse_core_pax_refuses_fourth_ship
 
-Final commit: 6bbaaea. ruff/mypy clean (output verified).
+Final commit: (see new commit). ruff/mypy clean; pytest 28 passed.
 
 QA:
 - `uv run ruff check src/core/battle.py tests/test_pax_tech_faction.py src/core/hooks/factions/ghost.py` → no issues.

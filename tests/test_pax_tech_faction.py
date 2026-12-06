@@ -1044,12 +1044,12 @@ def _splicer_real(
     grid = state_grid.grid_from_state(state, registry)
     previous_provider = board_graph._PROVIDER
     board_graph.bind_grid_provider(lambda: grid)
-    rules_hooks.bind_registry(registry)
     try:
-        state = battle.start_combat(state, grid, registry)
-        offer = next(o for o in state.pending_offers if "Dimensional Splicer" in o.label)
-        state = triggers.accept_offer(state, "p1", offer.id, params)
-        state = battle.resume_after_triggers(state, grid, registry)
+        with bound_registry(registry):
+            state = battle.start_combat(state, grid, registry)
+            offer = next(o for o in state.pending_offers if "Dimensional Splicer" in o.label)
+            state = triggers.accept_offer(state, "p1", offer.id, params)
+            state = battle.resume_after_triggers(state, grid, registry)
     finally:
         board_graph.bind_grid_provider(previous_provider)
     return state, grid, registry
@@ -1109,33 +1109,46 @@ def test_splicer_shields_cancel_both() -> None:
 
 
 def test_splicer_hit_shield_cancels() -> None:
-    """A hit shield (Quantum Manipulator-style) cancels a Splicer hit."""
-    import dataclasses
+    """A real hit-shield unit (Nomad mech) cancels a Splicer hit."""
     registry = _pax()
-    state, grid, registry = _splicer_real(
-        registry, {"cruiser": 1, "dreadnought": 1},
-        {"target1": "cruiser", "target2": "dreadnought"},
-    )
-    from src.core.battle_units import assign_units
-    assert state.active_combat is not None
-    units = {u.base_type: dataclasses.replace(u, shield=True) if u.base_type == "cruiser" else u
-             for u in assign_units(state, grid, registry, "p2")}
-    # one hit cancelled by the shield: required drops to 1
-    battle._check_hit_targets(
-        state.active_combat, "p2", units,
-        ({"cruiser": 1}, {"dreadnought": 1}, {}), 2,
-    )  # no raise: one hit cancelled by the shield
+    state = _base(1, p1="ghost")
+    state.phase = Phase.ACTION
+    state.tactical_step = TacticalStep.SPACE_COMBAT
+    state.active_system = "000"
+    system = _add(state, "000", "82b", ["mallice"])
+    system.space_units = {"p1": {"destroyer": 1}, "p2": {"cruiser": 1, "dreadnought": 1, "mech": 1}}
+    state.players["p1"].technologies = ["ds"]
+    state.players["p2"].faction = "nomad"
+    grid = state_grid.grid_from_state(state, registry)
+    previous_provider = board_graph._PROVIDER
+    board_graph.bind_grid_provider(lambda: grid)
+    try:
+        with bound_registry(registry):
+            state = battle.start_combat(state, grid, registry)
+            offer = next(o for o in state.pending_offers if "Dimensional Splicer" in o.label)
+            state = triggers.accept_offer(state, "p1", offer.id, {
+                "target1": "cruiser", "target2": "dreadnought",
+            })
+            state = battle.resume_after_triggers(state, grid, registry)
+            assert state.active_combat is not None
+            out = battle.assign_combat_hits(
+                state, grid, registry, "p2",
+                sustain={"mech": 1}, destroy={"dreadnought": 1}, destroy_damaged={},
+            )
+            assert out is not None
+    finally:
+        board_graph.bind_grid_provider(previous_provider)
 
 
 def test_splicer_damaged_and_undamaged() -> None:
     """A damaged + undamaged per-type pick is enforced separately."""
     registry = _pax()
     state, grid, registry = _splicer_real(
-        registry, {"dreadnought": 2},
+        registry, {"dreadnought": 3},
         {"target1": "dreadnought", "target2": "dreadnought:damaged"},
         p2_damaged={"dreadnought": 1},
     )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="damaged Dreadnought"):
         battle.assign_combat_hits(
             state, grid, registry, "p2", sustain={}, destroy={"dreadnought": 2}, destroy_damaged={}
         )
