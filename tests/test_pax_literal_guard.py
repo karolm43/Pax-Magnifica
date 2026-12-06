@@ -2831,6 +2831,161 @@ _T0114: dict[str, dict[str, dict[str, int]]] = {
 }
 
 
+# T-0125 (Absol laws with control tokens): every read of a replaced law id by the batch-3 hooks,
+# `core.law_tokens` and the readers they touch. It overrides an older entry for the same key.
+_T0125: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
+    "src/core/agenda_phase.py": {
+        "_planets_of": {
+            "rep_govt": ("display", 1),
+        },
+    },
+    "src/core/hooks/agendas_laws.py": {
+        "_articles": {
+            "articles_war": ("registration", 2),
+        },
+    },
+    "src/core/hooks/agendas_pax_3.py": {
+        "<module>": {
+            "articles_war": ("registration", 2),
+            "censure": ("registration", 1),
+            "checks": ("registration", 3),
+            "nexus": ("registration", 1),
+            "regulations": ("registration", 1),
+            "rep_govt": ("registration", 1),
+            "sanctions": ("registration", 1),
+            "shared_research": ("registration", 2),
+            "travel_ban": ("registration", 1),
+            "warrant": ("registration", 6),
+        },
+        "_committee_ready": {
+            "committee": ("registration", 1),
+        },
+        "_limits_note_inputs": {
+            "gift": ("display", 1),
+        },
+        "articles_against": {
+            "articles_war": ("registration", 1),
+        },
+        "articles_for": {
+            "articles_war": ("registration", 2),
+        },
+        "censure": {
+            "censure": ("registration", 1),
+        },
+        "censure_ban": {
+            "censure": ("registration", 3),
+        },
+        "censure_lost": {
+            "censure": ("registration", 3),
+        },
+        "censure_speaker": {
+            "censure": ("registration", 3),
+        },
+        "checks_against": {
+            "checks": ("registration", 1),
+        },
+        "checks_for": {
+            "checks": ("registration", 2),
+        },
+        "committee_choose": {
+            "committee": ("registration", 4),
+        },
+        "committee_elected": {
+            "committee": ("registration", 2),
+        },
+        "limits_note": {
+            "gift": ("display", 1),
+        },
+        "nexus_against": {
+            "nexus": ("registration", 1),
+        },
+        "nexus_blocked": {
+            "nexus": ("registration", 4),
+        },
+        "regulations_against": {
+            "regulations": ("registration", 1),
+        },
+        "regulations_cap": {
+            "regulations": ("registration", 5),
+        },
+        "regulations_for": {
+            "regulations": ("registration", 4),
+        },
+        "rep_govt_against": {
+            "rep_govt": ("registration", 1),
+        },
+        "rep_govt_end": {
+            "rep_govt": ("registration", 2),
+        },
+        "rep_govt_exhaust": {
+            "rep_govt": ("registration", 2),
+        },
+        "rep_govt_for": {
+            "rep_govt": ("registration", 1),
+        },
+        "rep_govt_votes": {
+            "rep_govt": ("registration", 3),
+        },
+        "sanctions_against": {
+            "sanctions": ("registration", 2),
+        },
+        "sanctions_for": {
+            "sanctions": ("registration", 2),
+        },
+        "sanctions_limit": {
+            "sanctions": ("registration", 5),
+        },
+        "shared_against": {
+            "shared_research": ("registration", 1),
+        },
+        "shared_for": {
+            "shared_research": ("registration", 1),
+        },
+        "shared_ignore_anomalies": {
+            "shared_research": ("registration", 3),
+        },
+        "travel_ban_against": {
+            "travel_ban": ("registration", 1),
+        },
+        "travel_ban_blocked": {
+            "travel_ban": ("registration", 4),
+            "wormhole_recon": ("combo-stage", 1),
+        },
+        "travel_ban_for": {
+            "travel_ban": ("registration", 2),
+        },
+        "warrant_elected": {
+            "warrant": ("registration", 4),
+        },
+    },
+    "src/core/law_tokens.py": {
+        "<module>": {
+            "articles_war": ("registration", 2),
+            "checks": ("registration", 2),
+            "nexus": ("registration", 1),
+            "regulations": ("registration", 1),
+            "sanctions": ("registration", 1),
+            "travel_ban": ("registration", 2),
+            "warrant": ("registration", 1),
+        },
+        "can_spend_nexus": {
+            "nexus": ("registration", 3),
+        },
+        "spend_law": {
+            "nexus": ("registration", 1),
+        },
+        "spend_nexus": {
+            "nexus": ("registration", 3),
+        },
+    },
+    "src/engine/legal.py": {
+        "_law_token_spends": {
+            "nexus": ("display", 1),
+        },
+    },
+}
+
+
 def _expected() -> dict[tuple[str, str, str], tuple[str, int]]:
     expected: dict[tuple[str, str, str], tuple[str, int]] = {
         (file, scope, literal): (class_name, count)
@@ -2842,6 +2997,10 @@ def _expected() -> dict[tuple[str, str, str], tuple[str, int]]:
         for scope, literals in scopes.items():
             for literal, count in literals.items():
                 expected[(file, scope, literal)] = ("registration", count)
+    for file_, scopes_ in _T0125.items():
+        for scope_, literals_ in scopes_.items():
+            for literal_, (class_, count_) in literals_.items():
+                expected[(file_, scope_, literal_)] = (class_, count_)
     return expected
 
 

@@ -283,7 +283,13 @@ POINT_PAYMENT_TRADE_GOOD_VALUE = "payment.trade_good_value"
 # --- Prawa agend (RULES.md 51.6) ---
 # PERMIT -> gracz głosuje 1 głosem bez wyczerpywania planet, bez dodatkowych głosów
 # (Representative Government).
-POINT_AGENDA_SINGLE_VOTE = "agenda.single_vote"
+POINT_AGENDA_SINGLE_VOTE = "agenda.single_vote"  # PERMIT -> 1 vote, no planets, no extras
+# PERMIT -> glosy = liczba wyczerpanych planet, nie wplyw; Mecatol Rex wiecej (PAX
+# Representative Government "For", T-0125). Czytane przez ``agenda_phase.votes_by_planet_count``.
+POINT_AGENDA_PLANET_COUNT_VOTES = "agenda.votes_by_planet_count"
+# FORBID -> powody, dla ktorych gracz nie moze przyjac/zabrac zetonu mowcy (PAX Political Censure
+# i Term Limits, T-0125). Czytane przez ``strategy_phase.set_speaker``.
+POINT_CANNOT_TAKE_SPEAKER = "speaker.cannot_take"
 # MODIFY -> delta limitu kart akcji w ręce (ctx: base; Executive Sanctions).
 POINT_HAND_LIMIT = "hand_limit.action_cards"
 # PERMIT -> the player has no action card hand limit at all; read BEFORE ``POINT_HAND_LIMIT``, so

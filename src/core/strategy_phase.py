@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import random
 
-from src.core import active_effects, economy, exhaust, rules_hooks, triggers
+from src.core import active_effects, economy, exhaust, law_tokens, rules_hooks, triggers
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState
 from src.core.models import StrategyCardDef
@@ -24,6 +24,10 @@ from src.core.registry import StaticDataRegistry
 # Klucze efektów kart reakcji wpływających na wybór/zwrot kart strategii (RULES.md 53.7).
 DISGRACE_KEY = "action_cards:disgrace"  # Public Disgrace: data["forbidden"] = zakazane inicjatywy
 STABILITY_KEY = "action_cards:stability"  # Political Stability: karty strategii nie wracają
+# PAX Representative Government "Against" (T-0125): its voters cannot choose Politics unless it
+# is the only unchosen card. ``data["forbidden"]`` = initiatives (the PAX hook reads the number
+# from the card text); inert in an official game (no such effect is ever created).
+REP_GOVT_BLOCK_KEY = "agendas:rep_govt:pax"
 
 
 def retains_strategy_cards(state: GameState, player_id: str) -> bool:
@@ -32,9 +36,11 @@ def retains_strategy_cards(state: GameState, player_id: str) -> bool:
 
 
 def forbidden_picks(state: GameState, player_id: str) -> set[int]:
-    """Inicjatywy, których gracz nie może teraz wybrać (Public Disgrace)."""
+    """Inicjatywy, których gracz nie może teraz wybrać (Public Disgrace / PAX Rep. Government)."""
     forbidden: set[int] = set()
     for effect in active_effects.effects_for(state, player_id, DISGRACE_KEY):
+        forbidden.update(int(i) for i in effect.data.get("forbidden", []))
+    for effect in active_effects.effects_for(state, player_id, REP_GOVT_BLOCK_KEY):
         forbidden.update(int(i) for i in effect.data.get("forbidden", []))
     return forbidden
 
@@ -265,8 +271,11 @@ def pick_strategy_card(
         raise ValueError(f"Allowed number of cards exceeded ({allowed}).")
     holder = player_id
     if giving:
+        # PAX Checks and Balances (T-0125): a token holder may discard the token to keep the
+        # chosen card - the marker was set by the spend route before the pick.
+        keeping = law_tokens.keeps_chosen_card(state, player_id)
         eligible = card_recipients(state, player_id)
-        if eligible:
+        if eligible and not keeping:
             if recipient not in eligible:
                 raise ValueError(
                     "Checks and Balances: give the chosen strategy card to another player "
@@ -297,6 +306,8 @@ def pick_strategy_card(
     )
     if fired.replaced:  # „instead of”: wybór nie następuje, gracz wybiera ponownie
         return new_state
+    if giving:
+        law_tokens.take_keep_chosen_card(new_state, player_id)  # the token was spent for this pick
     # The previous choice is final now that another player chooses: its trade goods are gained.
     collect_pick_trade_goods(new_state)
     player = new_state.players[holder]
@@ -466,6 +477,12 @@ def set_speaker(state: GameState, player_id: str | None) -> None:
     """
     if player_id is not None and player_id not in state.players:
         raise ValueError(f"Unknown player: {player_id}")
+    if player_id is not None and rules_hooks.forbidden(
+        rules_hooks.POINT_CANNOT_TAKE_SPEAKER, state, player_id
+    ):
+        # PAX Political Censure / Term Limits (T-0125): the player cannot take the token, so a
+        # gift of it simply does not happen (the card text says "may not", not "discard").
+        return
     state.speaker_id = player_id
     if player_id is not None:
         triggers.fire(

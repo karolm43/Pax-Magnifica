@@ -121,6 +121,13 @@ HTTP: dict[str, tuple[str, Callable[[Any], Body]]] = {
     "agenda_rider": ("/agenda/rider", lambda a: {"player_id": a.player_id, "card": a.card}),
     "agenda_discard": ("/agenda/discard", _pid),
     "agenda_continue": ("/agenda/continue", _pid),
+    "law_token_spend": (
+        "/agenda/law-token/spend",
+        lambda a: {
+            "player_id": a.player_id, "law": a.law,
+            "planets": list(a.planets), "trade_goods": a.trade_goods,
+        },
+    ),
     # --- B5: akcja taktyczna, walka, Space Cannon, inwazja, eksploracja, karty akcji ---
     "tactical_activate": ("/tactical/activate", lambda a: {"position": a.position}),
     "tactical_move": (

@@ -225,6 +225,78 @@ def political_secret_planets(
     )
 
 
+# --- Absol law numbers (PAX laws with control tokens, T-0125) --------------------------------
+# The laws state their token counts, hand/fleet limits, draws, extra votes and influence in
+# their text; these parsers keep the hooks free of card constants (R41.5, the T-0124 lesson).
+
+_LAW_TOKENS = re.compile(r"places (\d+) of their control tokens", re.IGNORECASE)
+_LAW_HAND = re.compile(r"maximum of (\d+) action cards", re.IGNORECASE)
+_LAW_FLEET = re.compile(r"maximum of (\d+) of their command tokens", re.IGNORECASE)
+_LAW_DRAWS = re.compile(r"draws (\d+) action cards", re.IGNORECASE)
+_LAW_INFLUENCE = re.compile(r"spend (\d+) influence", re.IGNORECASE)
+_LAW_EXTRA_VOTES = re.compile(r"casts (\d+) additional vote", re.IGNORECASE)
+_LAW_SECRETS = re.compile(r"draws (\d+) secret objectives", re.IGNORECASE)
+
+
+def _law_numbers(
+    registry: StaticDataRegistry,
+    agenda_id: str,
+    pattern: re.Pattern[str],
+    count: int,
+    what: str,
+) -> tuple[int, ...]:
+    # The printed text only (``text1`` ...): ``mapText`` rewords the same clauses and would double
+    # every number.
+    card = registry.catalog.get(ComponentCategory.AGENDA, agenda_id)
+    texts = getattr(card, "texts", None) or {}
+    printed = " ".join(str(v) for k, v in texts.items() if str(k).startswith("text"))
+    numbers = tuple(int(match) for match in pattern.findall(printed))
+    if len(numbers) != count:
+        raise ValueError(
+            f"Cannot read the {what} of law {agenda_id!r} from its text "
+            f"(expected {count} number(s), got {numbers})."
+        )
+    return numbers
+
+
+def law_control_token_count(registry: StaticDataRegistry, agenda_id: str) -> int:
+    """Control tokens a law's winning voter places on it (``3`` Articles / Travel, ``1`` …)."""
+    return _law_numbers(registry, agenda_id, _LAW_TOKENS, 1, "control token count")[0]
+
+
+def law_hand_limits(registry: StaticDataRegistry, agenda_id: str) -> tuple[int, int]:
+    """``(holder limit, other players' limit)`` of Executive Sanctions (``5`` / ``3``)."""
+    holder, others = _law_numbers(registry, agenda_id, _LAW_HAND, 2, "hand limits")
+    return holder, others
+
+
+def law_fleet_limits(registry: StaticDataRegistry, agenda_id: str) -> tuple[int, int]:
+    """``(holder cap, other players' cap)`` of Fleet Regulations (``5`` / ``4``)."""
+    holder, others = _law_numbers(registry, agenda_id, _LAW_FLEET, 2, "fleet pool limits")
+    return holder, others
+
+
+def law_draw_amount(registry: StaticDataRegistry, agenda_id: str) -> int:
+    """Action cards a law's winning voter draws (Executive Sanctions ``5``, Term Limits ``2``)."""
+    return _law_numbers(registry, agenda_id, _LAW_DRAWS, 1, "draw amount")[0]
+
+
+def law_influence_cost(registry: StaticDataRegistry, agenda_id: str) -> int:
+    """Influence a law's "at any time" clause costs (Nexus Sovereignty ``1``)."""
+    return _law_numbers(registry, agenda_id, _LAW_INFLUENCE, 1, "influence cost")[0]
+
+
+def law_extra_votes(registry: StaticDataRegistry, agenda_id: str) -> int:
+    """Extra votes an exhausted Mecatol Rex gives under Representative Government (``1``)."""
+    return _law_numbers(registry, agenda_id, _LAW_EXTRA_VOTES, 1, "extra votes")[0]
+
+
+def law_secret_objectives(registry: StaticDataRegistry, agenda_id: str) -> int:
+    """Secret objectives a law's elected player draws (Search Warrant ``2``)."""
+    return _law_numbers(registry, agenda_id, _LAW_SECRETS, 1, "secret objective count")[0]
+
+
+
 # --- faction technology numbers (PAX faction technologies, T-0114) -----------------------------
 # The cards state the numbers; one pattern per (technology, field), so a numbers-only errata of a
 # card needs no Python change. Only the PAX texts are read: the hooks using these run under PAX.

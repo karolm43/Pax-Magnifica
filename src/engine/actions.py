@@ -29,6 +29,7 @@ from src.core import (
     fleet_pool,
     game_setup,
     hand_limit,
+    law_tokens,
     objective_events,
     offers,
     phase_flow,
@@ -260,6 +261,15 @@ class AgendaContinue(_Base):
     kind: Literal["agenda_continue"] = "agenda_continue"
 
 
+class LawTokenSpend(_Base):
+    """PAX Absol law spend (T-0125): discard a control token / pay Nexus' influence."""
+
+    kind: Literal["law_token_spend"] = "law_token_spend"
+    law: str
+    planets: tuple[str, ...] = ()
+    trade_goods: int = 0
+
+
 Action = Annotated[
     SetupSecret
     | SetupCustodians
@@ -295,6 +305,7 @@ Action = Annotated[
     | AgendaRider
     | AgendaDiscard
     | AgendaContinue
+    | LawTokenSpend
     | tac.TacticalAction
     | cmp.RelicPlay
     | cmp.RelicForge
@@ -490,6 +501,13 @@ _HANDLERS: dict[str, tuple[Guard | None, Apply]] = {
     "agenda_continue": (
         _claimed("Continue agenda"),
         lambda s, c, a: agenda_phase.continue_agenda(s, c.registry, a.player_id),
+    ),
+    "law_token_spend": (
+        _claimed("Spend a law token"),
+        lambda s, c, a: law_tokens.spend_law(
+            s, a.player_id, a.law,
+            {"planets": list(a.planets), "trade_goods": a.trade_goods},
+        ),
     ),
 }
 

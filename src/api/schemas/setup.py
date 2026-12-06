@@ -469,6 +469,21 @@ class AgendaRiderRequest(BaseModel):
     card: str
 
 
+class LawTokenSpendRequest(BaseModel):
+    """PAX Absol law spend (T-0125): a control token, or Nexus Sovereignty's influence.
+
+    ``planets`` / ``trade_goods`` are the payment of the Nexus clause (influence); they are
+    ignored by the control-token laws.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    player_id: str
+    law: str
+    planets: list[str] = Field(default_factory=list)
+    trade_goods: int = 0
+
+
 class EpilogueVoteRequest(BaseModel):
     """Głos w epilogu: ``choice`` = ``honorable`` albo ``dishonorable`` (walidacja w core)."""
 
@@ -540,6 +555,7 @@ __all__ = [
     "AgendaOutcomeRequest",
     "AgendaRiderRequest",
     "AgendaVoteRequest",
+    "LawTokenSpendRequest",
     "ChessClockConfig",
     "EngineConfigInfo",
     "MapSeatView",

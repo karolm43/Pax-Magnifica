@@ -27,9 +27,11 @@ from src.core import (
     card_hold,
     fleet_pool,
     hand_limit,
+    law_tokens,
     objective_events,
     objectives,
     offer_inputs,
+    payment,
     reaction_pause,
     rules_hooks,
     strategic_action,
@@ -114,6 +116,8 @@ def _enumerate(obs: Observation, ctx: EngineContext, *, reactions: bool) -> list
             # „During X: you may…” - użycie poza akcją tury (okna, zdolności, stacje, jeńcy).
             extra_any_time = [a for a in lc.any_time(scan) if a not in base]
             base = [*base, *extra_any_time]
+            # PAX Absol laws (T-0125): a control-token spend / Nexus influence has no window.
+            base = [*base, *(_law_token_spends(s, ctx, pid) if pid in s.players else [])]
             if auto:
                 # AFTER the safe default: table proposals and available boosts (RULES.md 65.9).
                 base = [*base, *(a for a in lsoc.proposals(scan) if a not in base)]
@@ -134,6 +138,28 @@ def _enumerate(obs: Observation, ctx: EngineContext, *, reactions: bool) -> list
     plays = lsoc.reaction_plays(scan) if auto else lt.reaction_card_plays(obs, ctx)
     extra = [a for a in plays if a not in base]
     return [*base, *extra]
+
+
+def _law_token_spends(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
+    """PAX Absol law spends the bot may make right now (control token / Nexus influence).
+
+    The route and this list share ``core.law_tokens`` conditions, so every candidate is accepted
+    by the referee. Nexus influence is paid with every ready influence planet (overpay is legal;
+    only affordability is checked, as for every other "spend N" form).
+    """
+    result: list[Action] = [
+        act.LawTokenSpend(player_id=pid, law=law) for law in law_tokens.spendable(s, pid)
+    ]
+    if law_tokens.can_spend_nexus(s, pid):
+        ready = payment.ready_planet_values(s, ctx.registry, pid, "influence")
+        result.append(
+            act.LawTokenSpend(
+                player_id=pid,
+                law="nexus",
+                planets=tuple(planet for planet, value in sorted(ready.items()) if value > 0),
+            )
+        )
+    return result
 
 
 def _legal_actions(obs: Observation, ctx: EngineContext, scan: lc.Scan) -> list[Action]:

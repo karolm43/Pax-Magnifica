@@ -33,6 +33,7 @@ from src.core import (
     chronicle_log,
     economy,
     exhaust,
+    law_tokens,
     objective_events,
     objectives,
     planet_stats,
@@ -415,8 +416,11 @@ def extra_votes(
 
     ``base_votes`` = głosy z planet i kart, zanim doliczy się efekty (ctx hooka). Efekt
     „cast N additional votes" bez zwykłych głosów nie działa (F_hacan: Gila przy 0 głosach).
+    Representative Government (PAX): "Players cannot cast additional votes from other sources" -
+    no modifier applies at all.
     """
-    del registry
+    if votes_by_planet_count(state, player_id):
+        return 0
     agenda_id = state.agenda.agenda_id if state.agenda is not None else None
     return rules_hooks.modify(
         rules_hooks.POINT_AGENDA_VOTE_MODIFIER,
@@ -425,6 +429,15 @@ def extra_votes(
         0,
         {"agenda_id": agenda_id, "base_votes": base_votes},
     )
+
+
+# PAX Representative Government (T-0125): votes = number of planets exhausted (Mecatol Rex one
+# more), never influence and never an additional-vote source.
+def votes_by_planet_count(state: GameState, player_id: str) -> bool:
+    """Does the player vote by the number of planets (PAX Representative Government "For")?"""
+    if is_executive(state):
+        return False  # Executive Order: its player spends resources as votes (RULES.md 62.25)
+    return rules_hooks.permits(rules_hooks.POINT_AGENDA_PLANET_COUNT_VOTES, state, player_id)
 
 
 # The part of that spend paid with commodities (RULES.md 62.25) - refunded as commodities.
@@ -565,19 +578,28 @@ def _planets_of(
     result: list[dict[str, Any]] = []
     # Executive Order: its player spends resources as if they were votes (RULES.md 62.25).
     as_resources = executive_player(state) == player_id
+    # PAX Representative Government "For" (T-0125): every controlled planet votes 1 (Mecatol
+    # Rex one more from the card text), no matter its influence - so 0-influence planets count.
+    planet_count = votes_by_planet_count(state, player_id)
+    mecatol_extra = (
+        card_amounts.law_extra_votes(registry, "rep_govt") if planet_count else 0
+    )
     for planet, owner in objectives.planet_owners(state).items():
         if owner != player_id:
             continue
-        value = influence_of(state, registry, planet) + per_planet
-        if as_resources:
-            value = max(value, resources_of(state, registry, planet) + per_planet)
+        if planet_count:
+            value = 1 + (mecatol_extra if _is_mecatol(registry, planet) else 0)
+        else:
+            value = influence_of(state, registry, planet) + per_planet
+            if as_resources:
+                value = max(value, resources_of(state, registry, planet) + per_planet)
         if value > 0:
             result.append(
                 {"planet": planet, "influence": value, "exhausted": planet in exhausted}
             )
     for card in player.ocean_cards:  # ocean cards vote like planets (R_agenda_phase)
-        value = influence_of(state, registry, card) + per_planet
-        if as_resources:
+        value = 1 if planet_count else influence_of(state, registry, card) + per_planet
+        if not planet_count and as_resources:
             value = max(value, resources_of(state, registry, card) + per_planet)
         result.append({"planet": card, "influence": value, "exhausted": card in exhausted})
     for pseudo, value in relic_planets.values(state, registry, player_id).items():
@@ -585,7 +607,7 @@ def _planets_of(
             result.append(
                 {
                     "planet": pseudo,
-                    "influence": value + per_planet,
+                    "influence": 1 if planet_count else value + per_planet,
                     "exhausted": relic_planets.relic_of(pseudo) in player.exhausted_relics,
                 }
             )
@@ -752,10 +774,15 @@ def cast_vote(
     agenda = _require_agenda(state, AgendaStep.VOTE)
     _require_votable(state, player_id)
     lone_vote = single_vote(state, player_id)
+    planet_count = votes_by_planet_count(state, player_id)
     if lone_vote and (planets or use_predictive):
         raise ValueError(
             "Representative Government: you cannot exhaust planets or cast additional votes - "
             "you cast exactly 1 vote."
+        )
+    if planet_count and use_predictive:
+        raise ValueError(
+            "Representative Government: players cannot cast additional votes."
         )
     if use_predictive and not predictive_ready(state, player_id, registry):
         raise ValueError("Predictive Intelligence is not ready (not owned or exhausted).")
@@ -797,7 +824,7 @@ def cast_vote(
         votes += predictive_votes(state, registry, player_id)
     if lone_vote:
         votes = 1
-    else:
+    elif not planet_count:
         votes += extra_votes(state, registry, player_id, base_votes=votes)
     if votes <= 0:
         raise ValueError("Casting zero votes is the same as abstaining - abstain instead.")
@@ -1062,6 +1089,7 @@ def _clear_round_of_voting(work: GameState) -> None:
     agenda.pending_by_speaker = False
     agenda.pending_riders = []
     agenda.top_voter_order = {}
+    agenda.deemed_top_voter = {}
     agenda.covert_card = None
     agenda.resolving = None
     if is_executive(work):
@@ -1335,6 +1363,7 @@ def remove_law(state: GameState, law_id: str) -> None:
     ctx = {"law": law_id, "outcome": state.decks.agenda_laws[law_id]}
     triggers.fire(state, GameEvent.LAW_DISCARDED, Moment.WHEN, ctx=ctx)
     del state.decks.agenda_laws[law_id]
+    law_tokens.clear(state, law_id)  # PAX control tokens go back to their players
     card_draw.discard_agenda(state, law_id)
     triggers.fire(state, GameEvent.LAW_DISCARDED, Moment.AFTER, ctx=ctx)
 
@@ -1380,9 +1409,11 @@ def resolve_revealed_law(state: GameState, law: str, outcome: str, voter: str) -
     saved_votes = dict(agenda.votes)
     saved_order = list(agenda.vote_order)
     saved_top = dict(agenda.top_voter_order)
+    saved_deemed = dict(agenda.deemed_top_voter)
     agenda.votes = {voter: AgendaVote(outcome=outcome, votes=1)}
     agenda.vote_order = [voter]
     agenda.top_voter_order = {}
+    agenda.deemed_top_voter = {}
     try:
         triggers.fire(
             state,
@@ -1395,6 +1426,7 @@ def resolve_revealed_law(state: GameState, law: str, outcome: str, voter: str) -
         agenda.votes = saved_votes
         agenda.vote_order = saved_order
         agenda.top_voter_order = saved_top
+        agenda.deemed_top_voter = saved_deemed
 
 
 def schedule_revote(state: GameState, law_id: str, *, new_law: bool = False) -> None:
@@ -1429,9 +1461,17 @@ def _take_new_revote(state: GameState, law_id: str | None) -> bool:
 
 
 def elect_without_vote(
-    state: GameState, registry: StaticDataRegistry, outcome: str
+    state: GameState,
+    registry: StaticDataRegistry,
+    outcome: str,
+    *,
+    deemed_top: str | None = None,
 ) -> GameState:
     """Committee Formation: wynik wybrany bez głosowania (riders zagrane wcześniej działają).
+
+    ``deemed_top`` (PAX): the card owner is "considered to have cast the most votes for the
+    resolved outcome", so the "most votes" reads of other cards see them as that outcome's top
+    voter even though nobody voted.
 
     Raises:
         ValueError: Poza głosowaniem albo ``outcome`` spoza wyników agendy.
@@ -1440,6 +1480,10 @@ def elect_without_vote(
     if outcome not in agenda.outcomes:
         raise ValueError(f"{outcome!r} is not a possible outcome of this agenda.")
     agenda.blocked = list(agenda.vote_order)  # nikt już nie głosuje nad tą agendą
+    if deemed_top is not None:
+        if deemed_top not in state.players:
+            raise ValueError(f"Unknown player: {deemed_top}")
+        agenda.deemed_top_voter = {**agenda.deemed_top_voter, outcome: deemed_top}
     return _conclude(state, registry, outcome, by_speaker=False)
 
 

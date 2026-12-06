@@ -377,6 +377,19 @@ def record_public_score(state: GameState, player_id: str, objective_id: str) -> 
     scorers.append(player_id)
 
 
+def clear_public_scores(state: GameState) -> list[str]:
+    """PAX Checks and Balances "Against" (T-0125): removes every control token from the public
+    objectives (the ids in ``revealed``), WITHOUT touching victory points; they may be scored again.
+
+    Other point records in ``scored`` (custodians, ...) are not objectives and stay.
+    Returns the objective ids that lost a token.
+    """
+    cleared = [oid for oid in state.objectives.revealed if state.objectives.scored.get(oid)]
+    for oid in cleared:
+        del state.objectives.scored[oid]
+    return cleared
+
+
 def has_scored_public(state: GameState, player_id: str, objective_id: str) -> bool:
     """Czy gracz już zdobył dany cel publiczny (każdy cel tylko raz na grę)."""
     return player_id in state.objectives.scored.get(objective_id, [])

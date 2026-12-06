@@ -86,6 +86,14 @@ def declared_queries(card: str | None, registry: Any = None) -> tuple[TopVoterQu
     return ()
 
 
+def card_variant_active(registry: Any, card: str, variant: str) -> bool:
+    """Is the ``variant`` (fan source) text of agenda ``card`` the one in play in this game?
+
+    The ONE gate read of the PAX law modules that are not hook registrations (``law_tokens``).
+    """
+    return variants.entry_active(registry, f"agendas:{card}", variant)
+
+
 def _counts(state: GameState) -> dict[str, int]:
     agenda = state.agenda
     if agenda is None:
@@ -119,6 +127,13 @@ def voters_ranked(
         for pid, vote in agenda.votes.items()
         if vote.outcome == outcome and pid not in excluded
     ]
+    if not voters:
+        # PAX Committee Formation: its owner chose the elected player without a vote and "is
+        # considered to have cast the most votes for the resolved outcome" (T-0125).
+        deemed = agenda.deemed_top_voter.get(outcome)
+        if deemed in state.players and deemed not in excluded:
+            return [deemed]
+        return []
     return sorted(
         voters,
         key=lambda pid: (

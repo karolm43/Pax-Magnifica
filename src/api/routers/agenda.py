@@ -16,11 +16,12 @@ from src.api.schemas import (
     AgendaOutcomeRequest,
     AgendaRiderRequest,
     AgendaVoteRequest,
+    LawTokenSpendRequest,
     StateEnvelope,
     TurnActionRequest,
 )
 from src.core import actor as actor_rules
-from src.core import agenda_phase, spend_scope
+from src.core import agenda_phase, law_tokens, spend_scope
 from src.core.game_state import GameState
 
 router = APIRouter(prefix="/agenda", tags=["agenda"])
@@ -200,3 +201,32 @@ async def post_continue(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return await commit_state(ctx, new_state, "agenda:continue")
+
+
+@router.post("/law-token/spend", response_model=StateEnvelope)
+async def post_law_token_spend(
+    actor: ActorId,
+    request: LawTokenSpendRequest, ctx: AppContext = Depends(get_ctx)
+) -> StateEnvelope:
+    """PAX Absol law spend (T-0125): discard a control token, or pay Nexus' influence.
+
+    "At any time" clauses (Enforced Travel Ban, Nexus Sovereignty) and the tactical-action token
+    of Articles of War have no engine window of their own, so the player (and the bot) uses this
+    route; the card-specific legality lives in ``core.law_tokens``.
+    """
+    actor_rules.check(
+        ctx.service.current_state(), actor, request.player_id, None, "Spend a law token"
+    )
+    state = ctx.service.current_state().clone()
+    try:
+        state = law_tokens.spend_law(
+            state,
+            request.player_id,
+            request.law,
+            {"planets": list(request.planets), "trade_goods": request.trade_goods},
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await commit_state(
+        ctx, state, f"agenda:law-token:{request.player_id}:{request.law}"
+    )

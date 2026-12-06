@@ -83,6 +83,7 @@ SETTLED: set[str] = {
     "agenda:continue",
     "agenda:decide:",
     "agenda:discard",
+    "agenda:law-token:",
     "agenda:reveal",
     "agenda:rider:",
     "agenda:vote:",

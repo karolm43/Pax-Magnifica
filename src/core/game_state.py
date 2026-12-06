@@ -360,6 +360,9 @@ class AgendaPhaseState(BaseModel):
     # order of tied voters per (outcome, excluded players) question. Only ties are stored; vote
     # counts always decide first, and the voting order breaks ties the speaker has not ordered.
     top_voter_order: dict[str, list[str]] = Field(default_factory=dict)
+    # PAX Community Formation (T-0125): the card owner "is considered to have cast the most
+    # votes for the resolved outcome" after choosing without a vote -> ``{outcome: player}``.
+    deemed_top_voter: dict[str, str] = Field(default_factory=dict)
     # Miscount Disclosed: prawo, nad którym głosuje się ponownie po „dalej” mówcy.
     revote_law: str | None = None
     # Agenda, przy której ktoś już zagrał kartę w oknie „after an agenda is revealed” (ridery,
@@ -453,6 +456,11 @@ class DecksState(BaseModel):
     # trafiają na ``agenda_discard``. Efekty praw NIE są kodowane - to tylko ewidencja
     # (RULES.md 51).
     agenda_laws: dict[str, str] = Field(default_factory=dict)
+    # PAX Absol law control tokens (T-0125): {law id: {player id: count}}. The physical token
+    # supply is not counted anywhere in the engine (the Firmament plot tokens are seats too),
+    # so this record is the whole state; ``core.law_tokens`` is the ONE place it changes and
+    # ``agenda_phase.remove_law`` returns the tokens when the law leaves play.
+    agenda_law_tokens: dict[str, dict[str, int]] = Field(default_factory=dict)
     # Talie eksploracji (RULES.md 46): klucz = "cultural"/"hazardous"/"industrial"/"frontier".
     # Talia powstaje LENIWIE przy pierwszym dobraniu (brak klucza = jeszcze niezasiana);
     # pusta talia tasuje się z własnego stosu odrzuconych. Karty, które się purge'ują

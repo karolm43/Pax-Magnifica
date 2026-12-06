@@ -181,3 +181,9 @@ def mark_plot_scored(state: GameState, player_id: str, objective: str) -> None:
         state.objectives.plot_scored = {
             **state.objectives.plot_scored, objective: [*scorers, player_id]
         }
+
+
+def clear_all_tokens(state: GameState) -> None:
+    """PAX Checks and Balances "Against" (T-0125): the Firmament tokens lying on scored secrets
+    leave with those cards (the secrets go back to the deck)."""
+    state.objectives.plot_scored = {}

@@ -189,3 +189,20 @@ def release_scored(state: GameState, player_id: str, objective_id: str) -> None:
     """
     player = state.players[player_id]
     player.scored_secrets = [s for s in player.scored_secrets if s != objective_id]
+
+
+def return_scored_to_deck(state: GameState, player_id: str) -> list[str]:
+    """PAX Checks and Balances "Against" (T-0125): every SCORED secret goes back to the deck.
+
+    The victory points stay with the players ("Players do not gain or lose victory points as a
+    result"): only the cards leave ``scored_secrets``. The deck is shuffled once at the end.
+    Returns the objective ids that were returned.
+    """
+    player = state.players[player_id]
+    cards = list(player.scored_secrets)
+    if not cards:
+        return []
+    player.scored_secrets = []
+    state.decks.secret_objective_deck = [*state.decks.secret_objective_deck, *cards]
+    next_rng(state).shuffle(state.decks.secret_objective_deck)
+    return cards

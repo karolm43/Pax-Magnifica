@@ -51,7 +51,9 @@ FLEET_REGULATIONS_CAP = 4  # Fleet Regulations: „cannot have more than 4 token
 _SANCTIONS_HAND = 3  # Executive Sanctions: „maximum of 3 action cards"
 _PROPHECY_FIGHTERS = 2  # Prophecy of Ixth: „unless they produce 2 or more fighters"
 _CRAFTY = "crafty"  # Yssaril: bez limitu kart - Executive Sanctions go nie dotyczy (C_agendas)
-_NEXUS_NAME = "wormhole nexus"
+# The tiles are "Mallice - Nexus" / "Mallice - Locked Nexus" (assets/data/systems): the nexus is
+# any tile whose name ends in " nexus" (the old exact match "wormhole nexus" never found it).
+_NEXUS_NAME = " nexus"
 _ALPHA_BETA = frozenset({"ALPHA", "BETA"})
 
 
@@ -305,7 +307,9 @@ def _nexus_positions(state: GameState) -> set[str]:
     found = set()
     for position in board_graph.board_positions(state):  # nexus nie musi mieć wpisu w stanie
         definition = registry.systems.get(board_graph.system_id_at(state, position))
-        if definition is not None and (definition.name or "").strip().lower() == _NEXUS_NAME:
+        if definition is not None and (definition.name or "").strip().lower().endswith(
+            _NEXUS_NAME
+        ):
             found.add(position)
     return found
 
@@ -352,7 +356,16 @@ def _shared_research(state: GameState, _pid: str, _ctx: Mapping[str, Any]) -> bo
 # Articles of War - For: all mechs lose their printed abilities except SUSTAIN DAMAGE.
 @register_unit_ability_filter
 def _articles(state: GameState, _pid: str) -> frozenset[str]:
-    return frozenset({"mech"}) if _law_for(state, "articles_war") else frozenset()
+    if not _law_for(state, "articles_war"):
+        return frozenset()
+    # PAX (T-0125): a player whose control token lies on the Absol card may discard it to ignore
+    # the law during one tactical action. The marker exists only in a PAX game; official play has
+    # no such effect, so this branch never fires there.
+    from src.core import law_tokens
+
+    if law_tokens.ignores(state, "articles_war", _pid):
+        return frozenset()
+    return frozenset({"mech"})
 
 
 # Conventions of War - For: no BOMBARDMENT against units on cultural planets.
