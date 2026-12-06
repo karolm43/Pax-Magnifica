@@ -13,7 +13,7 @@ komponentów (``registry.catalog``); tu modelujemy tylko ich skutki. Zakres: tal
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 from src.core import (
@@ -273,6 +273,31 @@ def _gap(state: GameState, player_id: str) -> int:
     return economy.commodity_gap(state, player_id)
 
 
+def _controlled_planets(state: GameState, player_id: str) -> list[str]:
+    """Planety kontrolowane przez gracza (central ``card_helpers.controlled``)."""
+    from src.core.hooks.card_helpers import controlled  # local: hooks import exploration
+
+    return controlled(state, player_id)
+
+
+def _planet_name(registry: StaticDataRegistry, planet: str) -> str:
+    """Nazwa planety do etykiety wyboru (id, gdy katalog jej nie zna)."""
+    from src.core.hooks import card_labels  # local: hooks import exploration
+
+    return card_labels.planet_name(registry, planet)
+
+
+def _industrial_planets(state: GameState, registry: StaticDataRegistry, player_id: str) -> int:
+    """Liczba kontrolowanych planet z cechą industrial (także z attachmentów)."""
+    from src.core import planet_stats  # lokal: unika cyklu przy starcie pakietu
+
+    return sum(
+        1
+        for planet in _controlled_planets(state, player_id)
+        if "industrial" in {t.lower() for t in planet_stats.traits(state, registry, planet)}
+    )
+
+
 def _opts_mercenary(
     state: GameState, ex: ExplorationState, cur: ExploreCurrent
 ) -> list[ExploreOption]:
@@ -337,6 +362,81 @@ def _apply_freelancers(
         free=_grant_detached(state, ex),
     )
     return "Production opened: 1 unit in this system, influence counts as resources."
+
+
+def _opts_freelancers_pax(
+    state: GameState, ex: ExplorationState, cur: ExploreCurrent
+) -> list[ExploreOption]:
+    """PAX Freelancers: the same production, one cheaper ("its cost reduced by 1")."""
+    return [
+        ExploreOption(
+            "produce",
+            "Produce 1 unit in this system at cost -1 (influence counts as resources)",
+            True,
+            "",
+        ),
+        _SKIP,
+    ]
+
+
+def _apply_freelancers_pax(
+    state: GameState, ex: ExplorationState, cur: ExploreCurrent, option: str, param: str | None
+) -> str:
+    if option == "skip":
+        return "Declined."
+    state.production_grant = ProductionGrant(
+        player_id=ex.player_id,
+        position=ex.position,
+        units=1,
+        influence_as_resources=True,
+        source="Freelancers",
+        free=_grant_detached(state, ex),
+        cost_delta=-1.0,
+    )
+    return "Production opened: 1 unit in this system at cost -1, influence counts as resources."
+
+
+def _opts_warehouses_pax(
+    state: GameState, ex: ExplorationState, cur: ExploreCurrent
+) -> list[ExploreOption]:
+    """PAX Abandoned Warehouses: 1 TG, optional 1 commodity converted, then 1 per industrial."""
+    player = state.players[ex.player_id]
+    convertible = player.commodities > 0
+    return [
+        ExploreOption(
+            "resolve",
+            "Gain 1 trade good, then 1 commodity per industrial planet you control",
+            True,
+            "",
+        ),
+        ExploreOption(
+            "convert",
+            "Gain 1 trade good, convert 1 commodity to a trade good, then the industrial "
+            "commodities",
+            convertible,
+            "" if convertible else "You have no commodities.",
+        ),
+    ]
+
+
+def _apply_warehouses_pax(
+    state: GameState, ex: ExplorationState, cur: ExploreCurrent, option: str, param: str | None
+) -> str:
+    del param
+    registry = bound_registry()
+    economy.gain_trade_goods(state, ex.player_id, 1)
+    converted = False
+    if option == "convert":
+        if state.players[ex.player_id].commodities <= 0:
+            raise ValueError("You have no commodities to convert.")
+        economy.convert_commodities_to_trade_goods(state, ex.player_id, 1)
+        converted = True
+    count = _industrial_planets(state, registry, ex.player_id)
+    gained = economy.gain_commodities(state, ex.player_id, count)
+    lead = "Gained 1 trade good"
+    if converted:
+        lead += ", converted 1 commodity"
+    return f"{lead}; gained {gained} commodit{'y' if gained == 1 else 'ies'} ({count} industrial)."
 
 
 def _opts_enigmatic(
@@ -621,6 +721,20 @@ _INSTANT_APPLY: dict[str, _Apply] = {
 # replaced card (R67 §67.8 point 7). The table is keyed by name because one card has many copies
 # with different ids (frln1/2/3); the version in play is decided by the card id, see below.
 _VARIANT_INSTANT: dict[tuple[str, str], tuple[_Options, _Apply]] = {}
+# PAX attach handlers: (source, card name lower-case) whose "Attach" resolution has its own
+# clause (Demilitarized Zone). The handler lives in ``_apply_attach``; the declaration makes the
+# card "coded" for the PAX gate (``variants.pax_registered``).
+_VARIANT_ATTACH: set[tuple[str, str]] = set()
+
+
+def register_attach(name: str, *, variant: str) -> None:
+    """Declares the PAX version of an ``Attach`` exploration card (R67.8)."""
+    _VARIANT_ATTACH.add((variant, name.lower()))
+
+
+def variant_attach_registered(variant: str, name: str) -> bool:
+    """Is a PAX ``Attach`` handler declared for this card name?"""
+    return (variant, name.lower()) in _VARIANT_ATTACH
 
 
 def register_instant(
@@ -640,6 +754,25 @@ def register_instant(
         _INSTANT_APPLY[key] = apply
         return
     _VARIANT_INSTANT[(variant, key)] = (options, apply)
+
+
+# PAX Black Spectrum cards (the official ids keep the PAX text, so the name in the merged entry
+# carries the copy suffix). One handler serves every copy.
+for _copy in range(1, 5):
+    register_instant(
+        f"abandoned warehouses ({_copy})",
+        _opts_warehouses_pax,
+        _apply_warehouses_pax,
+        variant=variants.BLACK_SPECTRUM,
+    )
+for _copy in range(1, 4):
+    register_instant(
+        f"freelancers ({_copy})",
+        _opts_freelancers_pax,
+        _apply_freelancers_pax,
+        variant=variants.BLACK_SPECTRUM,
+    )
+register_attach("Demilitarized Zone", variant=variants.BLACK_SPECTRUM)
 
 
 def _card_key(card_id: str) -> str:
@@ -725,16 +858,18 @@ def _apply_inert(
 
 def _apply_attach(
     state: GameState, registry: StaticDataRegistry, ex: ExplorationState, cur: ExploreCurrent,
-    card: ExplorationDef,
+    card: ExplorationDef, option: str = "attach", param: str | None = None,
 ) -> str:
-    """Attach: karta zostaje przy planecie. Oficjalny DMZ dodatkowo czyści planetę."""
+    """Attach: karta zostaje przy planecie. Oficjalny DMZ dodatkowo czyści planetę.
+
+    PAX DMZ (Absol text): remove the units from this planet and place them on another planet you
+    control; ground forces may instead go to the space area of this system.
+    """
     state.planet_attachments.setdefault(cur.planet, []).append(cur.card_id)
     if card.attachment_id != "dmz":
         return "Attached to the planet."
     if not _official_card(registry, card.id):
-        # PAX DMZ changes the text ("remove units and place them on another planet..."); the
-        # official effect (ground forces to orbit, structures to reinforcements) must not run.
-        return "Attached to the planet."
+        return _apply_pax_dmz(state, ex, cur, option, param)
     system = _system(state, ex)
     for player_id in list(system.planet_units.get(cur.planet, {})):
         units = system.planet_units[cur.planet][player_id]
@@ -753,6 +888,81 @@ def _apply_attach(
                 )
     clear_zone_damage(system, cur.planet)
     return "Attached. Structures returned to reinforcements, ground forces moved to orbit."
+
+
+def _pax_dmz_destinations(state: GameState, player_id: str, planet: str) -> list[str]:
+    """PAX DMZ: planets the explorer controls, other than the explored one.
+
+    A Demilitarized Zone planet cannot receive units, and a space station is not a planet
+    (R_space_stations notes/12), so neither is a legal destination.
+    """
+    from src.core import planet_stats  # local: avoids a package-startup cycle
+
+    registry = rules_hooks.bound_registry()
+    return [
+        candidate
+        for candidate in _controlled_planets(state, player_id)
+        if candidate != planet
+        and not planet_stats.is_demilitarized(state, candidate)
+        and not (registry is not None and planet_stats.is_space_station(registry, candidate))
+    ]
+
+
+def _apply_pax_dmz(
+    state: GameState,
+    ex: ExplorationState,
+    cur: ExploreCurrent,
+    option: str,
+    param: str | None,
+) -> str:
+    """PAX DMZ: move the removed units to another controlled planet / ground forces to space."""
+    system = _system(state, ex)
+    destinations = _pax_dmz_destinations(state, ex.player_id, cur.planet)
+    to_space = option == "attach_space"
+    if destinations:
+        if param not in destinations:
+            raise ValueError("Choose another planet you control for the removed units.")
+        destination = param
+    else:
+        if to_space or param is not None:
+            raise ValueError("You control no other planet, so the units cannot be placed.")
+        destination = None
+    dest_system = None
+    if destination is not None:
+        from src.core.hooks.card_helpers import system_of_planet_or_none  # local cycle
+
+        dest_system = system_of_planet_or_none(state, destination)
+        if dest_system is None:
+            raise ValueError(f"Planet {destination} is not on the board.")
+    for owner in list(system.planet_units.get(cur.planet, {})):
+        units = system.planet_units[cur.planet][owner]
+        for base_type, count in list(units.items()):
+            if count <= 0:
+                continue
+            if to_space and base_type in _GROUND:
+                unit_ops.take_units(
+                    state, system, cur.planet, owner, base_type, count, UnitCause.MOVED
+                )
+                unit_ops.place_units(
+                    state, system, "space", owner, base_type, count, UnitCause.MOVED
+                )
+            elif dest_system is not None and destination is not None:
+                unit_ops.take_units(
+                    state, system, cur.planet, owner, base_type, count, UnitCause.MOVED
+                )
+                unit_ops.place_units(
+                    state, dest_system, destination, owner, base_type, count, UnitCause.MOVED
+                )
+            else:
+                unit_ops.take_units(
+                    state, system, cur.planet, owner, base_type, count, UnitCause.REMOVED
+                )
+    clear_zone_damage(system, cur.planet)
+    if to_space:
+        return f"Attached. Ground forces moved to space; other units to {destination}."
+    if destination is not None:
+        return f"Attached. Units moved to {destination}."
+    return "Attached. The units had nowhere to go and were removed."
 
 
 _ION_STORM_ATTACHMENTS = frozenset({"ionalpha", "ionbeta"})
@@ -795,6 +1005,7 @@ def _apply_token(
         # R_exploration: gracz, który przejmuje niczyją planetę, ją eksploruje (Mirage: cultural).
         if "mirage" not in ex.queue and explorable(registry, "mirage"):
             ex.queue = [*ex.queue, "mirage"]
+            ex.planet_positions["mirage"] = ex.position
         return (
             "Mirage placed in the system; you gained it, ready, and now explore it. "
             "The card is purged.",
@@ -833,6 +1044,30 @@ def options_for(
     kind = (card.resolution or "").lower()
 
     if kind == "attach":
+        if card.attachment_id == "dmz" and _replaced(registry, card.id):
+            destinations = _pax_dmz_destinations(state, ex.player_id, cur.planet)
+            if not destinations:
+                return [
+                    ExploreOption(
+                        "attach",
+                        "Attach; the units have nowhere to go and are removed",
+                    )
+                ]
+            params = tuple(
+                (planet, _planet_name(registry, planet)) for planet in destinations
+            )
+            return [
+                ExploreOption(
+                    "attach",
+                    "Attach; move the units to another planet you control",
+                    params=params,
+                ),
+                ExploreOption(
+                    "attach_space",
+                    "Attach; ground forces to space, other units to another planet you control",
+                    params=params,
+                ),
+            ]
         return [ExploreOption("attach", "Attach to the planet")]
     if kind == "fragment":
         return [ExploreOption("keep", "Place in your play area")]
@@ -897,6 +1132,7 @@ def _draw_for(
     state: GameState, registry: StaticDataRegistry, planet: str, deck: str, extra: bool = False
 ) -> None:
     ex = _exp(state)
+    ex.position = ex.planet_positions.get(planet, ex.position)
     _gain_pending(state, registry, planet)
     card_id = _draw_card(state, registry, deck)
     candidates: list[str] = []
@@ -932,11 +1168,14 @@ def start_exploration(
     planets: list[str],
     *,
     gain: dict[str, bool] | None = None,
+    positions: Mapping[str, str] | None = None,
 ) -> None:
     """Jak ``begin_exploration``, ale MUTUJE ``state`` (dla kodu pracującego na swoim klonie).
 
     ``gain`` = planets not yet gained (``{planet: exhaust}``): each is gained right before its
     exploration card is drawn (R_exploration: one at a time, in the player's order).
+    ``positions`` = system of every planet when the window spans several systems (Swords to
+    Plowshares, PAX); planets not listed use ``position``.
     """
     targets = [p for p in planets if explorable(registry, p, state)]
     if not targets:
@@ -949,6 +1188,8 @@ def start_exploration(
         raise ValueError("Another player's exploration must be finished first.")
     ex = state.exploration
     ex.queue = [*ex.queue, *(p for p in targets if p not in ex.queue)]
+    for planet in targets:
+        ex.planet_positions[planet] = (positions or {}).get(planet, position)
     for planet, exhausted in (gain or {}).items():
         if planet in targets:
             ex.pending_gain[planet] = exhausted
@@ -963,8 +1204,9 @@ def _gain_pending(state: GameState, registry: StaticDataRegistry, planet: str) -
     if planet not in ex.pending_gain:
         return
     exhausted = ex.pending_gain.pop(planet)
+    position = ex.planet_positions.get(planet, ex.position)
     control.set_planet_control(
-        state, ex.position, planet, ex.player_id, registry, exhausted=exhausted
+        state, position, planet, ex.player_id, registry, exhausted=exhausted
     )
 
 
@@ -1059,7 +1301,9 @@ def resolve(
     kind = (card.resolution or "").lower()
 
     if kind == "attach":
-        summary = _apply_attach(new_state, registry, new_ex, new_cur, card)
+        summary = _apply_attach(
+            new_state, registry, new_ex, new_cur, card, option_id, param
+        )
         fate = "attached"
     elif kind == "fragment":
         relic_fragments.gain(new_state, new_ex.player_id, new_cur.card_id)
@@ -1111,7 +1355,6 @@ def resolve(
     if (
         kind == "attach"
         and card.attachment_id == "dmz"
-        and _official_card(registry, card.id)
         and new_ex.position in new_state.systems
     ):
         # C_exploration_cards: siły zawrócone na orbitę bez miejsca -> usunięcie nadwyżki.

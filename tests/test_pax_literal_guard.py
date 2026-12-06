@@ -389,6 +389,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "_apply_attach": {
             "dmz": ("display", 1),
         },
+        "options_for": {
+            "dmz": ("display", 1),
+        },
         "resolve": {
             "dmz": ("display", 1),
         },
@@ -1785,22 +1788,37 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     },
     "src/core/hooks/relics_actions.py": {
         "<module>": {
-            "titanprototype": ("registration", 2),
+            "titanprototype": ("registration", 3),
+        },
+        "_codex_end_can_use": {
+            "codex": ("ownership", 1),
+        },
+        "_exhaust_titan": {
+            "titanprototype": ("ownership", 3),
         },
         "_titan_blocker": {
             "titanprototype": ("registration", 3),
         },
+        "_titan_blocker_pax": {
+            "titanprototype": ("registration", 1),
+        },
         "codex": {
             "codex": ("registration", 1),
+        },
+        "codex_end_of_turn": {
+            "codex": ("registration", 3),
         },
         "dynamis_core": {
             "dynamiscore": ("registration", 1),
         },
-        "jr_xs455_o": {
-            "titanprototype": ("registration", 3),
+        "dynamis_core_pax": {
+            "dynamiscore": ("registration", 1),
         },
         "nano_forge": {
             "nanoforge": ("registration", 2),
+        },
+        "prophetstears_pax": {
+            "prophetstears": ("registration", 1),
         },
         "stellar_converter": {
             "stellarconverter": ("registration", 1),
@@ -1809,14 +1827,20 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     "src/core/hooks/relics_combat.py": {
         "<module>": {
             "emelpar": ("registration", 2),
-            "heartofixth": ("registration", 2),
-            "prophetstears": ("registration", 2),
+            "heartofixth": ("registration", 4),
+            "prophetstears": ("registration", 4),
         },
         "_own_research": {
             "prophetstears": ("registration", 1),
         },
+        "_pax_tears_ready": {
+            "prophetstears": ("ownership", 1),
+        },
         "crown_of_thalnos": {
             "thalnos": ("registration", 1),
+        },
+        "heart_of_ixth_ready": {
+            "heartofixth": ("registration", 3),
         },
         "lightrail_ordnance": {
             "lightrailordnance": ("registration", 1),
@@ -1824,13 +1848,25 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "prophets_tears_draw": {
             "prophetstears": ("registration", 3),
         },
+        "prophets_tears_draw_pax": {
+            "prophetstears": ("registration", 2),
+        },
+        "prophets_tears_faction_pax": {
+            "prophetstears": ("registration", 2),
+        },
     },
     "src/core/hooks/relics_events.py": {
+        "<module>": {
+            "dominusorb": ("registration", 1),
+        },
         "_after_own_tactical": {
             "emphidia": ("registration", 1),
         },
         "_holds_relic": {
             "nanoforge": ("registration", 1),
+        },
+        "dominus_move_pax": {
+            "dominusorb": ("registration", 1),
         },
         "dominus_orb": {
             "dominusorb": ("registration", 2),
@@ -1838,8 +1874,14 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "emphidia_explore": {
             "emphidia": ("registration", 2),
         },
+        "emphidia_explore_pax": {
+            "emphidia": ("registration", 1),
+        },
         "emphidia_tomb": {
             "emphidia": ("registration", 2),
+        },
+        "emphidia_tomb_pax": {
+            "emphidia": ("registration", 1),
         },
         "neuraloop": {
             "nanoforge": ("registration", 1),
@@ -1852,7 +1894,13 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "dynamis_bonus": {
             "dynamiscore": ("registration", 1),
         },
+        "dynamis_bonus_pax": {
+            "dynamiscore": ("registration", 1),
+        },
         "dynamis_lost": {
+            "dynamiscore": ("registration", 1),
+        },
+        "dynamis_lost_pax": {
             "dynamiscore": ("registration", 1),
         },
         "maw_of_worlds": {
@@ -1861,7 +1909,13 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "obsidian_gained": {
             "obsidian": ("registration", 2),
         },
+        "obsidian_gained_pax": {
+            "obsidian": ("registration", 2),
+        },
         "obsidian_limit": {
+            "obsidian": ("registration", 1),
+        },
+        "obsidian_limit_pax": {
             "obsidian": ("registration", 1),
         },
         "quantumcore_gained": {

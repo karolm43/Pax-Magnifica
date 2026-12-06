@@ -172,14 +172,6 @@ agenda_tally.declare_top_voter(
     ],
     variant=PAX,
 )
-rules_hooks.declare_partial(
-    "agendas:plowshares",
-    "exploring the removed infants' planets across several systems (one exploration window at a "
-    "time); a single system is opened",
-    variant=PAX,
-)
-
-
 # =========================================================================================
 # Archived Secret - the elected player draws 2 secret objectives, then gives 1 note
 # =========================================================================================
@@ -280,13 +272,12 @@ def plowshares_for(state: GameState, _pid: str, _ctx: Mapping[str, Any]) -> None
     planets = [p for p in removed.get(top, []) if exploration.explorable(registry, p, state)]
     if not planets:
         return
-    system = system_of_planet(state, planets[0])
-    # The exploration window opens in ONE system at a time (``ExplorationState.position``);
-    # the card's "every planet" across systems is the one clause kept partial (R67 §67.8).
-    in_system = [
-        p for p in planets if system_of_planet(state, p).position == system.position
-    ]
-    exploration.start_exploration(state, registry, top, system.position, in_system)
+    positions = {
+        planet: system_of_planet(state, planet).position for planet in planets
+    }
+    exploration.start_exploration(
+        state, registry, top, positions[planets[0]], planets, positions=positions
+    )
 
 
 @on_outcome("plowshares", outcome="against", once=True, variant=PAX, label="Swords to Plowshares")

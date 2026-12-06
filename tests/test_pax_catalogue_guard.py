@@ -309,7 +309,14 @@ def _relic_agents_serve(registry: StaticDataRegistry, key: str) -> bool:
     """The real lookup: ``relic_actions.is_agent_relic`` (reads the bound registry)."""
     if not key.startswith("relics:"):
         return False
-    return relic_actions.is_agent_relic(key.partition(":")[2])
+    relic_id = key.partition(":")[2]
+    if not relic_actions.is_agent_relic(relic_id):
+        return False
+    current = registry.variant_replaced.get(key)
+    if current is not None:
+        # A PAX agent registration is not the OFFICIAL entry (T-0120, JR-XS455-O).
+        return (current, relic_id) not in relic_actions._VARIANT_AGENT_RELICS  # noqa: SLF001
+    return relic_id in relic_actions._AGENT_RELICS  # noqa: SLF001
 
 
 def _relic_lost_serve(registry: StaticDataRegistry, key: str) -> bool:
@@ -425,9 +432,12 @@ def _dmz_serves(registry: StaticDataRegistry) -> bool:
     state = _dmz_state()
     ex = state.exploration
     assert ex is not None and ex.current is not None
-    exploration._apply_attach(state, registry, ex, ex.current, card)  # noqa: SLF001
-    remaining = state.systems["000"].planet_units.get("cult", {}).get("p1", {})
-    return remaining != {"infantry": 1}
+    summary = exploration._apply_attach(  # noqa: SLF001
+        state, registry, ex, ex.current, card
+    )
+    # PAX text has its own branch ("remove units and place them..."); only the official branch
+    # returns the "structures to reinforcements" summary.
+    return summary.startswith("Attached. Structures returned to reinforcements")
 
 
 def _exploration_serve(registry: StaticDataRegistry, key: str) -> bool:

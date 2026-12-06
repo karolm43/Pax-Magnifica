@@ -1,7 +1,7 @@
 ---
 id: T-0120
 title: Code PAX exploration cards and 8 PAX relics with small deltas
-status: open
+status: review
 owner: builder
 scope: backend
 created: 2026-12-05
@@ -83,3 +83,94 @@ Night lanes as in T-0117. Never push.
 - Relics B (T-0121), Shard of the Throne, agendas, frontend.
 
 ## Decisions for review
+
+Gap policy (2026-12-05): text silent ⇒ the closest official ruling, recorded here.
+
+- **Heart of Ixth "any die"** — the engine exposes the ±1 window only for combat dice
+  (`battle.adjust_die_with_relic`; C_relics.md:47 covers the 0 = 10 face). Space Cannon,
+  bombardment and "on the table" rolls remain outside it, exactly as the official relic today.
+  This is the known R59.5 gap, not a new one.
+- **Abandoned Warehouses commodity cap** — the "1 commodity per industrial planet" gain is capped
+  by commodity value (`economy.gain_commodities`, C_exploration_cards.md:8); no overflow to TG.
+- **Demilitarized Zone (no ruling exists)** — the units of **every** owner on the planet are
+  removed (the text says "units", not "your units") and placed with their owners preserved; ground
+  forces may go to the space area instead. A destination must be another planet the explorer
+  controls, excluding a planet with a DMZ or a space station. With no legal destination the units
+  are removed. Structures follow the units (they cannot go to space). This is a reading; the
+  official "structures to reinforcements / ground forces to orbit" branch is off.
+- **Freelancers cost −1** — the flat discount rides `ProductionGrant.cost_delta` (the same grant
+  field family as T-0111's `cost_multiplier`), applied to the order total and never below 0.
+- **Prophet's Tears "instead of a faction ability"** — when a faction ability replaces the
+  research (Nekro Propagation), only "draw 1 action card" applies; there is no prerequisite to
+  ignore because no research happens. The action's "Research 2 technologies, faction abilities
+  cannot prevent" is implemented as a free direct grant (no prerequisites, like Maw of Worlds /
+  Book of Latvinia), so Propagation cannot replace it.
+- **Dynamis Core "printed commodity value"** — the faction-sheet base
+  (`PlayerState.commodity_value`), not the value modified by the card's own +2 or a law
+  (Economic Equality); the amount is `min(10, 2 × printed)`.
+- **JR-XS455-O "each structure on that planet"** — all structures on the planet are counted
+  (any owner), with the controller gaining that many TG when they decline. Planets without a
+  controller are not offered (there is no player to answer). The controller's answer is supplied
+  in the form, mirroring the official relic's assumption (RULES.md 59).
+- **Dominus Orb "+1 to 1 of your ships"** — implemented through the existing one-ship movement
+  `boost` window (the player picks the ship while moving; spent once per tactical action), so the
+  ruling "the unit must still reach the active system" (C_relics.md:39) holds. Gravity Drive's
+  own PAX +1 can stack because they are separate abilities.
+- **Swords to Plowshares** — the multi-position exploration queue is implemented
+  (`ExplorationState.planet_positions`); the `partial` declaration is dropped and the outcome test
+  checks planets from two systems in one window.
+- **PAX status probes** — `tests/test_pax_catalogue_guard.py` now distinguishes a PAX agent-relic
+  registration from the official one and detects the official DMZ branch by its summary; without
+  that, JR-XS455-O and DMZ would be false "official leak" reports.
+
+## Result
+
+Changed files:
+
+- `src/core/game_state.py` — `ProductionGrant.cost_delta`, `ExplorationState.planet_positions`.
+- `src/core/production.py` — applies `cost_delta` to the order total.
+- `src/core/exploration.py` — PAX Abandoned Warehouses / Freelancers / Demilitarized Zone
+  (variant registrations, attach handler), multi-position queue.
+- `src/core/activity.py` — relic exhausted/ready facts.
+- `src/core/variants.py` — `pax_registered` recognizes PAX attach registrations.
+- `src/core/hooks/relics_passive.py` — PAX Obsidian and Dynamis Core passive/loss.
+- `src/core/hooks/relics_actions.py` — PAX Codex (ACTION + end of turn), Dynamis ACTION,
+  JR-XS455-O (blocker, agent, inputs, ACTION), Prophet's Tears ACTION.
+- `src/core/hooks/relics_events.py` — PAX Dominus Orb and Crown of Emphidia.
+- `src/core/hooks/relics_combat.py` — PAX Heart of Ixth and Prophet's Tears windows.
+- `src/core/hooks/agendas_pax.py` — Swords to Plowshares drops `partial`, multi-system window.
+- `frontend/.../describeActivity.tsx` — relic exhausted/ready labels.
+- `tests/test_pax_relics_a.py` (new) — 11 `PaxCardCase`s (3 exploration cards, 8 relics).
+- `tests/test_pax_agendas_0.py` — partial flags removed; multi-system outcome test added.
+- `tests/test_pax_gate_exploration_tech.py`, `tests/test_pax_gate_notes_relics_agendas.py`,
+  `tests/test_pax_catalogue_guard.py`, `tests/test_pax_literal_guard.py` — updated expectations
+  and gate probes for the newly coded cards.
+- `docs/rules/R46.md`, `docs/rules/R59.md`, `docs/rules/R51.md` — PAX card entries and the stale
+  "manual fallback" wording fixed (R51 was already in HEAD via the T-0123 commit).
+
+QA (this session):
+
+- `uv run pytest -q tests/test_pax_relics_a.py tests/test_relics.py tests/test_exploration.py
+  tests/test_pax_agendas_0.py tests/test_pax_literal_guard.py tests/test_activity.py
+  tests/test_pax_coverage.py tests/test_pax_gate_exploration_tech.py
+  tests/test_pax_gate_notes_relics_agendas.py` — **250 passed**.
+- `uv run pytest -q -n auto --dist worksteal --ignore=tests/engine` — **8332 passed, 112 skipped,
+  5 failed**; every failure is another lane's (`test_pax_leaders_b`, `test_pax_gate_leaders`,
+  `test_pax_catalogue_guard` leader leak probe, `test_settle_label_classification`) and none names
+  a file changed here. Our own catalogue/portal probes for `explores:dmz` and
+  `relics:titanprototype` pass.
+- Clean-checkout guard check (temporary worktree at the commit): `tests/test_pax_literal_guard.py`,
+  `tests/test_pax_relics_a.py`, `tests/factions/test_flow_coverage.py` — **26 passed**.
+- `uv run ruff check src tests` — all checks passed.
+- `uv run mypy src tests` — success, 768 files.
+- `uv run python -m src.audit.pax_coverage --write` — all 11 cards `coded` (report not committed).
+- Frontend: `npx tsc --noEmit -p tsconfig.app.json`, `npx eslint
+  src/domains/game-shell/components/ActivityPanel/describeActivity.tsx`, `npx vitest --run
+  src/domains/game-shell/components/ActivityPanel` — all green.
+
+Skipped: `tests/engine` (unchanged, slow per project policy). `docs/PAX_COVERAGE.md` regenerated
+but left uncommitted per QUEUE.
+
+Open questions: none beyond the readings above; the DMZ "all owners' units" and JR "all owners'
+structures" counts are the two most likely to need a user ruling.
+

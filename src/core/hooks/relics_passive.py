@@ -24,6 +24,7 @@ from src.core import (
     rules_hooks,
     secret_objectives,
     technology,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.game_events import GameEvent, Moment
@@ -159,6 +160,36 @@ def obsidian_gained(state: GameState, player_id: str, ctx: Mapping[str, Any]) ->
     secret_objectives.draw(state, player_id, give_back)
 
 
+# PAX reprint of The Obsidian - identical text, so the same logic is registered for the Absol
+# source; with no ``inherit_official`` the official hooks are off under PAX text (R67.8).
+_ABS = variants.ABSOL
+
+
+@register(
+    POINT_SECRET_OBJECTIVE_LIMIT, _src("obsidian"), HookKind.MODIFY, covers="relics:obsidian",
+    variant=_ABS,
+)
+def obsidian_limit_pax(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> int:
+    """The Obsidian (PAX): 1 additional scored or unscored secret objective."""
+    return _OBSIDIAN_BONUS
+
+
+@on_event(
+    GameEvent.COMPONENT_GAINED,
+    Moment.WHEN,
+    _src("obsidian"),
+    where=_gained("obsidian"),
+    condition=_own_event,
+    label="The Obsidian: draw 1 secret objective",
+    inputs=obsidian_inputs,
+    decide=True,
+    variant=_ABS,
+)
+def obsidian_gained_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """The Obsidian (PAX): when gained, draw 1 secret objective."""
+    obsidian_gained(state, player_id, ctx)
+
+
 # --- Dynamis Core (część pasywna; ACTION w relics_actions) -----------------------------------
 
 
@@ -172,6 +203,21 @@ def dynamis_bonus(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -
 def dynamis_lost(state: GameState, player_id: str) -> None:
     """Po utracie karty nadmiar commodities wraca do puli (C_relics)."""
     economy.cap_commodities(state, player_id)
+
+
+@register(
+    POINT_COMMODITY_VALUE, _src("dynamiscore"), HookKind.MODIFY, covers="relics:dynamiscore",
+    variant=_ABS,
+)
+def dynamis_bonus_pax(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> int:
+    """Dynamis Core (PAX): commodity value +2 (the passive text is unchanged)."""
+    return _DYNAMIS_BONUS
+
+
+@relics.on_lost("dynamiscore", variant=_ABS)
+def dynamis_lost_pax(state: GameState, player_id: str) -> None:
+    """Dynamis Core (PAX): excess commodities return to the supply when the card leaves play."""
+    dynamis_lost(state, player_id)
 
 
 # --- Circlet of the Void (część pasywna; ACTION w relics_actions) ----------------------------

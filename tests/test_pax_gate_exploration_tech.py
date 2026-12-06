@@ -40,7 +40,7 @@ from src.core.game_state import (
     TacticalStep,
 )
 from src.core.registry import StaticDataRegistry
-from tests.test_exploration import _CULT, _state, _with_card
+from tests.test_exploration import _CULT, _IND, _state, _with_card
 
 SOURCE = "black_spectrum"
 
@@ -72,10 +72,11 @@ def _card(registry: StaticDataRegistry, card_id: str) -> ExplorationDef:
 # --- E1: exploration handlers ------------------------------------------------------------------
 
 
-def test_pax_dmz_does_not_run_the_official_branch(
+def test_pax_dmz_moves_units_to_another_controlled_planet(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
     state = _state(planets={_CULT: {"infantry": 2, "pds": 1}})
+    state.systems["000"].planet_owners[_IND] = "p1"
 
     # Official: unchanged - structures return, ground forces go to orbit (then capacity removes
     # them, RULES.md 39.6 C5).
@@ -85,15 +86,16 @@ def test_pax_dmz_does_not_run_the_official_branch(
     assert done.systems["000"].planet_units.get(_CULT, {}) == {}
 
     # PAX: the card keeps the official id (``explores:dmz``) but carries the PAX text; the
-    # official "units to orbit, structures removed" branch must not run.
+    # units are placed on another planet the player controls.
     assert pax.variant_replaced["explores:dmz"] == SOURCE
     assert "another planet" in (_card(pax, "dmz").texts.get("text") or "")
 
     kept = exploration.resolve(
-        _with_card(state.clone(), pax, "Demilitarized Zone"), pax, "attach"
+        _with_card(state.clone(), pax, "Demilitarized Zone"), pax, "attach", param=_IND
     )
     system = kept.systems["000"]
-    assert system.planet_units[_CULT]["p1"] == {"infantry": 2, "pds": 1}
+    assert system.planet_units.get(_CULT, {}) == {}
+    assert system.planet_units[_IND]["p1"] == {"infantry": 2, "pds": 1}
     assert not system.space_units.get("p1")
     assert kept.planet_attachments == {_CULT: ["dmz"]}
 
@@ -113,7 +115,7 @@ def test_pax_dmz_still_blocks_placement(pax: StaticDataRegistry) -> None:
     assert _CULT not in invasion.deploy_planets(kept, pax)
 
 
-def test_pax_instant_card_is_inert_not_resolved_by_hand(
+def test_pax_instant_card_is_coded_not_inert(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
     state = _state(planets={_CULT: {"infantry": 1}})
@@ -125,11 +127,13 @@ def test_pax_instant_card_is_inert_not_resolved_by_hand(
 
     pax_card = _with_card(state.clone(), pax, "Freelancers (1)")
     pax_options = {o.id for o in exploration.options_for(pax_card, pax)}
-    assert pax_options == {"inert"}
-    done = exploration.resolve(pax_card, pax, "inert")
+    assert "produce" in pax_options and "inert" not in pax_options
+    done = exploration.resolve(pax_card, pax, "produce")
     assert done.exploration is not None
+    grant = done.production_grant
+    assert grant is not None and grant.cost_delta == -1.0
     entry = done.exploration.log[-1]
-    assert entry["summary"] == "No effect - this PAX card is inert until its PAX stage ticket."
+    assert "cost -1" in entry["summary"]
     assert entry["fate"] == "discarded"
 
 
@@ -246,6 +250,13 @@ def test_inherit_official_runs_the_official_handler_first(
         assert done.exploration.log[-1]["summary"] == "PAX delta."
     finally:
         exploration._VARIANT_INSTANT.pop((SOURCE, "freelancers (1)"), None)  # noqa: SLF001
+        # The production PAX handler was replaced by this test's probe; put it back.
+        exploration.register_instant(
+            "Freelancers (1)",
+            exploration._opts_freelancers_pax,  # noqa: SLF001
+            exploration._apply_freelancers_pax,  # noqa: SLF001
+            variant=SOURCE,
+        )
 
 
 # --- T3: technology window table ---------------------------------------------------------------
@@ -458,10 +469,10 @@ def test_official_tech_contexts_cover_the_pool(official: StaticDataRegistry) -> 
     assert set(technology.generic_pool(official)) <= set(tech_effects.TECH_CONTEXTS)
 
 
-def test_pax_replaced_explores_without_registration_are_inert(
+def test_pax_replaced_explores_are_registered(
     pax: StaticDataRegistry,
 ) -> None:
-    """Every replaced instant card without a PAX registration is inert (no official handler)."""
+    """Every replaced instant card has a PAX handler (no interim inert card is left)."""
     replaced = {
         key.partition(":")[2]
         for key in pax.variant_replaced
@@ -473,5 +484,6 @@ def test_pax_replaced_explores_without_registration_are_inert(
         if (card.resolution or "").lower() != "instant":
             continue
         checked.append(card_id)
-        assert exploration._instant_handler(pax, card) == (None, None)  # noqa: SLF001
+        options, apply = exploration._instant_handler(pax, card)  # noqa: SLF001
+        assert options is not None and apply is not None, card_id
     assert checked, "the PAX overlay replaces no instant exploration card"

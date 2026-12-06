@@ -1143,6 +1143,9 @@ class ProductionGrant(BaseModel):
     # Multiplier on the printed cost of every ordered unit ("the cost of that ship is doubled",
     # PAX Sling Relay, T-0111). 1 = no change; the doubled total is still paid normally.
     cost_multiplier: float = 1.0
+    # Flat change of the order's total cost ("with its cost reduced by 1", PAX Freelancers,
+    # T-0120). Applied after ``cost_override``/``cost_multiplier`` and never below 0.
+    cost_delta: float = 0.0
     ships_only: bool = False
     # ``mandatory`` = karta nie może być użyta bez produkcji (Sling Relay) - ``skip_grant`` odmawia.
     mandatory: bool = False
@@ -1188,6 +1191,9 @@ class ExplorationState(BaseModel):
     player_id: str
     position: str
     queue: list[str] = Field(default_factory=list)
+    # System of every queued planet. One exploration window may span several systems (Swords to
+    # Plowshares, PAX); ``position`` is the system of the card being resolved right now.
+    planet_positions: dict[str, str] = Field(default_factory=dict)
     current: ExploreCurrent | None = None
     log: list[dict[str, Any]] = Field(default_factory=list)
     # Zdarzenia „po eksploracji planety” czekające na koniec produkcji z karty (Freelancers):

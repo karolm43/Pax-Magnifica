@@ -790,6 +790,16 @@ def _resource_facts(before: GameState, after: GameState) -> list[ActivityFact]:
         for relic in old.relics:
             if relic not in new.relics:
                 facts.append(ActivityFact(type="relic", player_id=pid, value=relic, detail="lost"))
+        for relic in new.exhausted_relics:
+            if relic not in old.exhausted_relics:
+                facts.append(
+                    ActivityFact(type="relic", player_id=pid, value=relic, detail="exhausted")
+                )
+        for relic in old.exhausted_relics:
+            if relic not in new.exhausted_relics:
+                facts.append(
+                    ActivityFact(type="relic", player_id=pid, value=relic, detail="ready")
+                )
         for card in new.frontier_cards:
             if card not in old.frontier_cards:
                 facts.append(ActivityFact(type="frontier_card", player_id=pid, value=card))

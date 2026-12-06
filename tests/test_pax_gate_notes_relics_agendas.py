@@ -176,26 +176,28 @@ def test_note_registry_takes_a_variant_registration(
 # --- R1: relic blockers, agent relics, on-lost and relic planets -------------------------------
 
 
-def test_titan_prototype_blocker_and_agent_relic_are_off_in_pax(
+def test_titan_prototype_blocker_and_agent_relic_have_a_pax_delta(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
     assert relic_actions.blocker_for(official, "titanprototype") is not None
-    assert relic_actions.blocker_for(pax, "titanprototype") is None
+    assert relic_actions.blocker_for(pax, "titanprototype") is not None
 
     rules_hooks.bind_registry(official)
     assert relic_actions.is_agent_relic("titanprototype") is True
     rules_hooks.bind_registry(pax)
-    assert relic_actions.is_agent_relic("titanprototype") is False
+    assert relic_actions.is_agent_relic("titanprototype") is True
 
 
-def test_dynamis_core_on_lost_is_gated(
+def test_dynamis_core_on_lost_has_a_pax_delta(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
-    assert relics.lost_effect_for(official, "dynamiscore") is not None
-    assert relics.lost_effect_for(pax, "dynamiscore") is None
+    official_effect = relics.lost_effect_for(official, "dynamiscore")
+    pax_effect = relics.lost_effect_for(pax, "dynamiscore")
+    assert official_effect is not None
+    assert pax_effect is not None and pax_effect is not official_effect
 
 
-def test_dynamis_core_on_lost_caps_commodities_only_in_official(
+def test_dynamis_core_on_lost_caps_commodities_in_both(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
     rules_hooks.bind_registry(official)
@@ -206,7 +208,7 @@ def test_dynamis_core_on_lost_caps_commodities_only_in_official(
     rules_hooks.bind_registry(pax)
     state = _relic_state("dynamiscore")
     relics.transfer(state, "p1", "p2", "dynamiscore")
-    assert state.players["p1"].commodities == 4
+    assert state.players["p1"].commodities == 2
 
 
 def test_official_shard_loss_loses_a_victory_point(official: StaticDataRegistry) -> None:

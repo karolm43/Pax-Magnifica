@@ -1032,17 +1032,22 @@ function describeFact(
         ),
       };
     case "relic":
-      return {
-        key,
-        tone: fact.detail === "lost" ? "bad" : "card",
-        text: (
-          <>
-            {prefix}
-            {fact.detail === "lost" ? "lost relic " : "gained relic "}
-            <b>{resolveCardName("CARD_PLAY_RELIC", fact.value ?? "")}</b>
-          </>
-        ),
-      };
+      {
+        const lost = fact.detail === "lost";
+        const exhausted = fact.detail === "exhausted";
+        const ready = fact.detail === "ready";
+        return {
+          key,
+          tone: lost ? "bad" : "card",
+          text: (
+            <>
+              {prefix}
+              {lost ? "lost relic " : exhausted ? "exhausted relic " : ready ? "readied relic " : "gained relic "}
+              <b>{resolveCardName("CARD_PLAY_RELIC", fact.value ?? "")}</b>
+            </>
+          ),
+        };
+      }
     case "frontier_card":
       return {
         key,

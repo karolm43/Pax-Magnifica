@@ -948,7 +948,10 @@ def pax_registered(registry: StaticDataRegistry, component_key: str) -> bool:
         card = registry.catalog.get(ComponentCategory.EXPLORATION, component_id)
         if isinstance(card, ExplorationDef):
             name = (card.name or "").lower()
-            if name and (source, name) in exploration._VARIANT_INSTANT:  # noqa: SLF001
+            if name and (
+                (source, name) in exploration._VARIANT_INSTANT  # noqa: SLF001
+                or exploration.variant_attach_registered(source, name)
+            ):
                 return True
     return False
 

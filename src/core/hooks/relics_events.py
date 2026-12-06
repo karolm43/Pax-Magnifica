@@ -18,6 +18,7 @@ from src.core import (
     relics,
     rules_hooks,
     triggers,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.game_events import Duration, GameEvent, Moment
@@ -27,6 +28,7 @@ from src.core.hooks.card_helpers import controlled
 from src.core.planet_stats import attachment_defs
 from src.core.rules_hooks import (
     POINT_MOVEMENT_IGNORE_OWN_CC,
+    POINT_MOVEMENT_MOVE_VALUE,
     SOURCE_EFFECT,
     SOURCE_RELIC,
     HookKind,
@@ -37,6 +39,8 @@ from src.core.rules_hooks import (
 
 _TOMB_ATTACHMENT = "tombofemphidia"  # attachment „Tomb of Emphidia” (tekst karty)
 _DOMINUS_EFFECT = "relics:dominusorb"
+_DOMINUS_MOVE = "relics:dominusorb:move"
+_ABS = variants.ABSOL
 
 
 def _src(relic_id: str) -> HookSource:
@@ -233,3 +237,137 @@ def neuraloop(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
         triggers.fire(
             state, GameEvent.OBJECTIVE_REVEALED, Moment.AFTER, ctx={"objective": new_id}
         )
+
+
+# --- PAX versions (R67.8) ---------------------------------------------------------------------
+# The official hooks are off under PAX text (no ``inherit_official``), so every clause of the
+# Absol text is registered for the Absol source.
+
+
+@on_event(
+    GameEvent.SYSTEM_ACTIVATED,
+    Moment.AFTER,
+    _src("dominusorb"),
+    condition=_own,
+    covers="relics:dominusorb",
+    label="Dominus Orb: +1 to the move value of 1 of your ships",
+    variant=_ABS,
+)
+def dominus_move_pax(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
+    """Dominus Orb (PAX): after you activate a system, 1 of your ships gets +1 move this action.
+
+    The one-ship bonus rides the existing movement ``boost`` window (the player picks the ship
+    when moving); the effect lives for this tactical action only.
+    """
+    active_effects.add_effect(
+        state, _DOMINUS_MOVE, Duration.TACTICAL_ACTION, owner=player_id
+    )
+
+
+@register(POINT_MOVEMENT_MOVE_VALUE, HookSource(SOURCE_EFFECT, _DOMINUS_MOVE), HookKind.MODIFY)
+def dominus_move_value(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> int:
+    """+1 move for one ship while the activation's Dominus Orb effect is in play."""
+    if not ctx.get("boost"):
+        return 0
+    return 1 if active_effects.effects_for(state, player_id, _DOMINUS_MOVE) else 0
+
+
+on_event(
+    GameEvent.SYSTEM_ACTIVATED,
+    Moment.AFTER,
+    _src("dominusorb"),
+    optional=True,
+    condition=_own,
+    covers="relics:dominusorb",
+    label="Dominus Orb: purge to move units out of systems with your command tokens",
+    variant=_ABS,
+)(dominus_orb)
+
+
+def _pax_emphidia_planets(
+    state: GameState, registry: Any, player_id: str
+) -> list[str]:
+    """Planets you control in the ACTIVE system that contain at least 1 of your units."""
+    position = state.active_system
+    if position is None:
+        return []
+    system = state.systems.get(position)
+    if system is None:
+        return []
+    found = []
+    for planet, owner in system.planet_owners.items():
+        if owner != player_id:
+            continue
+        units = system.planet_units.get(planet, {}).get(player_id, {})
+        if not any(count > 0 for count in units.values()):
+            continue
+        if exploration.explorable(registry, planet, state):
+            found.append(planet)
+    return sorted(found)
+
+
+def _pax_emphidia_condition(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    registry = rules_hooks.bound_registry()
+    return (
+        ctx.get("player") == player_id
+        and registry is not None
+        and bool(_pax_emphidia_planets(state, registry, player_id))
+    )
+
+
+def pax_emphidia_inputs(
+    state: GameState, registry: Any, decider: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """Planets of the active system the player controls and has units on."""
+    return [
+        oi.choice(
+            "planet", "Planet to explore",
+            [
+                oi.option(p, card_labels.describe_planet(state, registry, p))
+                for p in _pax_emphidia_planets(state, registry, decider)
+            ],
+        )
+    ]
+
+
+@on_event(
+    GameEvent.TACTICAL_ACTION,
+    Moment.END,
+    _src("emphidia"),
+    optional=True,
+    condition=_pax_emphidia_condition,
+    covers="relics:emphidia",
+    label="The Crown of Emphidia: explore 1 planet you control in the active system",
+    inputs=pax_emphidia_inputs,
+    variant=_ABS,
+)
+def emphidia_explore_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """The Crown of Emphidia (PAX): explore a controlled planet in the active system, no exhaust."""
+    registry = rules_hooks.bound_registry()
+    planet = str(ctx.get("params", {}).get("planet", ""))
+    if planet not in _pax_emphidia_planets(state, registry, player_id):
+        raise ValueError(
+            "Choose a planet you control in the active system that has your units ('planet')."
+        )
+    position = state.active_system
+    if position is None:
+        raise ValueError("There is no active system to explore.")
+    exploration.start_exploration(state, registry, player_id, position, [planet])
+
+
+@on_event(
+    GameEvent.PHASE,
+    Moment.START,
+    _src("emphidia"),
+    optional=True,
+    where={"phase": "status"},
+    condition=_controls_tomb,
+    covers="relics:emphidia",
+    label="The Crown of Emphidia: purge for 1 victory point (Tomb of Emphidia)",
+    variant=_ABS,
+)
+def emphidia_tomb_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """The Crown of Emphidia (PAX): at the START of the status phase, purge for 1 VP."""
+    emphidia_tomb(state, player_id, ctx)

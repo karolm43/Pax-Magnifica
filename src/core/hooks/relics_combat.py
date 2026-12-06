@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from src.core import card_draw, exhaust, relic_planets, relics
+from src.core import card_draw, exhaust, relic_planets, relics, technology, variants
 from src.core.components import ComponentCategory, ExplorationDef
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState
@@ -208,3 +208,89 @@ def triad_value(state: GameState, registry: Any, player_id: str) -> int:
 # The Triad: „This card can be readied and spent as if it were a planet card.” - płatności i
 # głosowanie widzą pseudo-planetę ``relic:thetriad`` (``relic_planets``).
 declare_data_driven("relics:thetriad")
+
+
+# --- PAX versions (R67.8) ---------------------------------------------------------------------
+_BLACK = variants.BLACK_SPECTRUM
+
+
+register(
+    POINT_DIE_ADJUST, _src("heartofixth"), HookKind.FORBID, covers="relics:heartofixth",
+    variant=_BLACK,
+)(_ready_ids("heartofixth"))
+
+
+@on_event(
+    GameEvent.TURN,
+    Moment.END,
+    _src("heartofixth"),
+    condition=lambda _s, pid, ctx: ctx.get("player") == pid,
+    covers="relics:heartofixth",
+    label="Heart of Ixth: ready at the end of your turn",
+    variant=_BLACK,
+)
+def heart_of_ixth_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
+    """Heart of Ixth (PAX): At the end of your turn, ready this card."""
+    if "heartofixth" in state.players[player_id].relics:
+        exhaust.ready_relic(state, player_id, "heartofixth")
+
+
+register(
+    POINT_TECHNOLOGY_IGNORE_PREREQUISITE, _src("prophetstears"), HookKind.FORBID,
+    covers="relics:prophetstears", variant=_BLACK,
+)(_ready_ids("prophetstears"))
+
+
+def _pax_tears_ready(state: GameState, player_id: str) -> bool:
+    return relics.is_ready(state, player_id, "prophetstears")
+
+
+@on_event(
+    GameEvent.TECHNOLOGY_RESEARCH,
+    Moment.WHEN,
+    _src("prophetstears"),
+    optional=True,
+    condition=lambda s, pid, ctx: (
+        ctx.get("player") == pid
+        and _pax_tears_ready(s, pid)
+        # A faction ability replacing the research gets its own offer below (one offer only).
+        and not technology.research_replaced(s, pid)
+    ),
+    covers="relics:prophetstears",
+    label="The Prophet's Tears: exhaust to draw 1 action card",
+    variant=_BLACK,
+)
+def prophets_tears_draw_pax(
+    state: GameState, player_id: str, _ctx: Mapping[str, Any]
+) -> None:
+    """The Prophet's Tears (PAX): when you research, exhaust to draw 1 action card."""
+    if not _pax_tears_ready(state, player_id):
+        raise ValueError("The Prophet's Tears is exhausted.")
+    exhaust.exhaust_relic(state, player_id, "prophetstears")
+    card_draw.draw_action_card(state, player_id)
+
+
+@on_event(
+    GameEvent.FACTION_ABILITY_USED,
+    Moment.AFTER,
+    _src("prophetstears"),
+    where={"ability": technology.RESEARCH_REPLACED},
+    optional=True,
+    condition=lambda s, pid, ctx: (
+        ctx.get("player") == pid and _pax_tears_ready(s, pid)
+    ),
+    covers="relics:prophetstears",
+    label="The Prophet's Tears: a faction ability replaced the research - draw 1 action card",
+    variant=_BLACK,
+)
+def prophets_tears_faction_pax(
+    state: GameState, player_id: str, _ctx: Mapping[str, Any]
+) -> None:
+    """The Prophet's Tears (PAX): "or use a faction ability instead of researching" (Nekro
+    Propagation): exhaust to draw 1 action card; ignoring a prerequisite has no meaning when no
+    research happens.
+    """
+    if not _pax_tears_ready(state, player_id):
+        raise ValueError("The Prophet's Tears is exhausted.")
+    exhaust.exhaust_relic(state, player_id, "prophetstears")
+    card_draw.draw_action_card(state, player_id)

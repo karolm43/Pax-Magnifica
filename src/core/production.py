@@ -1291,6 +1291,10 @@ def order_cost(
         # "the cost of that ship is doubled" (PAX Sling Relay, T-0111): the printed total is
         # multiplied, and the doubled cost is paid like any other.
         base_cost *= grant.cost_multiplier
+    if grant is not None and grant.player_id == player_id and grant.cost_delta:
+        # A flat discount or surcharge on the whole order ("its cost reduced by 1", PAX
+        # Freelancers, T-0120); never below zero.
+        base_cost = max(0.0, base_cost + grant.cost_delta)
     if exhaust_aida:
         if not aida_ready(state, player_id):
             raise ValueError("AI Development Algorithm is not ready.")
