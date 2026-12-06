@@ -47,6 +47,18 @@ def _pool_unit(state: GameState, player_id: str, base_type: str) -> bool:
     )
 
 
+def non_fighter_ships(state: GameState, position: str, player_id: str) -> int:
+    """The player's non-fighter ships in the space area that count against the fleet pool."""
+    system = state.systems.get(position)
+    if system is None:
+        return 0
+    return sum(
+        count
+        for base_type, count in system.space_units.get(player_id, {}).items()
+        if count > 0 and base_type != _FIGHTER and _pool_unit(state, player_id, base_type)
+    )
+
+
 @dataclass
 class FleetReport:
     """Stan fleet pool gracza w jednym systemie."""

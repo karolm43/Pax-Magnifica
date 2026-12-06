@@ -147,11 +147,13 @@ def structure_problem(
     structure: str,
     *,
     allow_board: bool = False,
+    from_board: bool = False,
 ) -> str | None:
     """Powód, dla którego nie wolno położyć struktury (None = wolno).
 
     ``allow_board`` — przy pustej rezerwie wolno wziąć strukturę z planszy
     (``board_structure_sources``); wołający musi wtedy podać źródło w ``place_structure``.
+    ``from_board`` = the piece is MOVED from the board (Quantumcore): no reinforcement check.
     """
     from src.core import planet_stats, production  # local: avoids a package-startup cycle
 
@@ -174,6 +176,8 @@ def structure_problem(
         state, player_id, planet_id, structure
     ) >= STRUCTURE_LIMIT_PER_PLANET[structure]:
         return f"{planet_id} already has the maximum number of {structure}."
+    if from_board:
+        return None
     left = production.reinforcements_left(state, player_id, structure)
     if left is not None and left <= 0:
         if allow_board and board_structure_sources(state, player_id, structure, planet_id):

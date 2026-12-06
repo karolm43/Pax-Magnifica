@@ -204,3 +204,61 @@ Plenary Orbital and Tyrant's Lament.
 
 Commit: `T-0121: PAX heavy relics B with per-copy Shard and two relic units` (local only).
 
+
+## Review findings on 9986254a (reviewer 2026-12-06) — to fix
+
+1. CRITICAL Maw of Worlds: the real "start of the agenda phase" fire passes only `{"phase": "agenda"}`
+   (`status_phase.py:519`); `relics_pax_b.py:201` requires `ctx["player"]` so the offer never appears. Match
+   the real ctx like the official (`relics_passive.py:432-433`); test through the real status → agenda transition.
+2. HIGH Quantumcore: the printed technology is the Absol technology "Quantumcore"
+   (`assets/data/technologies/absol.json:154-161`). Add it to the PAX manifest (`assets/config/pax.json`
+   `cards.technologies`; keep guards/coverage green) and grant it via `technology.grant_technology`; keep only the
+   truly unmodelled part partial, with an exact reason.
+3. HIGH use the central structure check (`strategy_cards/common.py:144-182`, incl. `POINT_PDS_UNLIMITED`) instead of
+   the copy at `relics_pax_b.py:768-787`.
+4. MEDIUM Plenary Orbital fleet pool counts what its text says (not fighters) (`relics_pax_b.py:1003-1009`).
+5. MEDIUM Thalnos: add the hits before `COMBAT_ROLL/AFTER` fires and record the dice in `combat.rolls`
+   (`battle.py:1093-1119`).
+6. MEDIUM Thalnos offer only to the combat's attacker/defender (`relics_pax_b.py:547-552`).
+7. MEDIUM read orbital capacity / fleet bonus from `assets/data/units/absol.json`; one `_THALNOS_HIT` constant.
+8. LOW `POINT_SPACE_CANNON_GRANTED` constant, not the string (`relics_pax_b.py:605`).
+9. LOW `card_helpers.system_of_planet`; a public Nano-Forge planets helper instead of the private import.
+10. LOW Lightrail "at any time": existing any-time event + legal-move path (`game_events.py:146,752`,
+    `src/engine/legal_components.py:262`) — finish if the route exists; Plenary / Tyrant: add the missing per-unit
+    point next to `POINT_COMBAT_DIRECT_HIT_IMMUNE` / `ABILITY_HIT_IMMUNE` / `UNIT_ABILITIES_LOST` and finish if
+    feasible; otherwise keep partial with a precise reason. Maw's "would exhaust" partial stands.
+11. LOW Shard votes through the real vote path; `tests/test_activity.py` assertion for the Thalnos roll.
+
+### Review fixes
+
+1. Maw: the offer matches the real `{"phase": "agenda"}` fire; tested through `finish_status`.
+2. Quantumcore: manifest gains `absol_techquantumcore`; the relic grants it; both printed abilities are
+   on the technology (move + return via `invasion.parley_return`, then purge technology and relic). Relic
+   and technology are fully coded; `pax_coverage` counts the technology in the relic row.
+3. Structure move uses `structure_problem(..., from_board=True)`.
+4./7. Orbital fleet bonus counts non-fighter ships (`fleet_pool.non_fighter_ships`); numbers come from the
+   unit data (`UnitDef.fleet_supply_bonus` added); one `_THALNOS_HIT` in `battle.py`.
+5. Thalnos dice are a `combat.rolls` entry added before `COMBAT_ROLL/AFTER`; rerolls recount both sides.
+   The separate table roll was replaced (it would animate the same dice twice); feed = ability note.
+6. Offered only to the attacker/defender. 8./9. Constant used; private copy and helper removed,
+   `relics_actions.nanoforge_planets` is public.
+10. Tyrant: Direct Hit immunity added. Lightrail: no any-time route for relics exists, stays partial.
+    Plenary and the rest of Tyrant stay partial (reasons in `declare_partial`).
+11. Shard vote through `cast_vote`; Activity test for the Thalnos roll.
+
+Decisions for review: Quantumcore return follows Parley (returned units cannot land elsewhere);
+"purge this card" purges technology and relic; the two-colour technology counts as its first colour in
+the engine's single-colour reader; Thalnos dice can be rerolled like combat dice.
+
+Open (found, not in scope): `tyrantslament` / `plenaryorbital` are missing from
+`unit_catalog.PLACEMENT_BY_BASE_TYPE`, so the Lament is not treated as a ship by combat/fleet readers
+and the orbital not as a space dock by base-type readers. Needs its own ticket before these two are
+playable. Frontend: no sprite for the `crownDice` roll entry.
+
+QA (review fixes): the six targeted files - 1403 passed, 1 failed (literal guard: only uncommitted
+foreign files are unclassified). Full non-engine suite in the shared tree: 8456 passed, 112 skipped,
+8 failed. Two were the Nano-Forge helper rename in `tests/rulings_general` (fixed); the other six
+(flow coverage, agenda deck variants, PAX agendas 1, hardcoded data guard, settle label, literal guard)
+come from uncommitted foreign hunks: a clean checkout of the commit had only the two rename failures.
+`ruff` and `mypy` on the changed files: clean. Changed files also: `battle_rerolls.py`,
+`fleet_pool.py`, `models.py`, `strategy_cards/common.py`, `audit/pax_coverage.py`.

@@ -736,7 +736,7 @@ def test_sixth_expedition_places_thunders_edge_before_the_final_ingress(
 def test_attachments_may_go_to_fracture_planets(registry: StaticDataRegistry) -> None:
     state, _grid_ = _fracture(registry)
     control.set_planet_control(state, "frac1", "cocytus", "p1", registry)
-    assert "cocytus" in relics_actions._nanoforge_planets(state, registry, "p1")
+    assert "cocytus" in relics_actions.nanoforge_planets(state, registry, "p1")
     exploration.attach_to_planet(state, "cocytus", "nanoforge")
     assert "nanoforge" in state.planet_attachments.get("cocytus", [])
 

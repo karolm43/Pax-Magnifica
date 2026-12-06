@@ -10,12 +10,13 @@ listed in ``docs/rules/R59.md`` (§59.10) and in the ticket's ``## Decisions for
 
 - Maw of Worlds: "When you would exhaust a technology or legendary planet card, you may exhaust
   this card instead" has no "would exhaust" decision window in ``core/exhaust.py``;
-- The Quantumcore: the technology printed with two prerequisite icons is not named in the asset
-  text, and returning committed ground forces from a planet to space is not modelled;
 - Lightrail Ordnance: "purge this card at any time" needs an at-any-time player action;
-- Plenary Orbital and Tyrant's Lament: no per-unit effect-immunity point exists for "cannot be
-  affected by opponent's action cards" / "not affected by anomalies, faction abilities or
-  technologies".
+- Plenary Orbital: no per-unit point for "cannot be affected by opponent's action cards";
+- Tyrant's Lament: only Direct Hit immunity is coded of "not affected by action cards, anomalies,
+  or your faction abilities or technologies".
+
+The Quantumcore relic gains the Absol technology of the same name, which carries the printed
+abilities.
 """
 
 from __future__ import annotations
@@ -29,6 +30,8 @@ from src.core import (
     capacity,
     custodians,
     exhaust,
+    fleet_pool,
+    invasion,
     relic_actions,
     relic_planets,
     relics,
@@ -39,7 +42,7 @@ from src.core import (
 )
 from src.core import offer_inputs as oi
 from src.core.game_events import Duration, GameEvent, Moment
-from src.core.game_state import GameState
+from src.core.game_state import GameState, SystemState
 from src.core.hooks import card_helpers, card_labels, relics_actions
 from src.core.hooks import card_targets_economy as targets
 from src.core.legendary_planets import MECATOL_PLANETS
@@ -48,16 +51,19 @@ from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import (
     POINT_AGENDA_VOTE_UNBLOCKABLE,
     POINT_CAPACITY_SYSTEM_BONUS,
+    POINT_COMBAT_DIRECT_HIT_IMMUNE,
     POINT_COMBAT_ROLL_MODIFIER,
     POINT_FLEET_POOL_CAPACITY,
     POINT_FLEET_POOL_UNLIMITED,
     POINT_MOVEMENT_PASS_FOREIGN_SHIPS,
     POINT_MOVEMENT_ROUTE_BONUS,
     POINT_MOVEMENT_THROUGH_SUPERNOVA,
+    POINT_SPACE_CANNON_GRANTED,
     POINT_STRATEGY_TOKEN_FROM_REINFORCEMENTS,
     POINT_TACTICAL_ACTIVATE_OWN_TOKEN_NORMAL,
     SOURCE_EFFECT,
     SOURCE_RELIC,
+    SOURCE_TECHNOLOGY,
     HookKind,
     HookSource,
     on_event,
@@ -66,6 +72,7 @@ from src.core.rules_hooks import (
     register_effect_inputs,
 )
 from src.core.state_grid import grid_from_state
+from src.core.strategy_cards import common as structures
 from src.core.system_planets import board_planets
 from src.core.unit_ops import UnitCause
 
@@ -73,6 +80,8 @@ from src.core.unit_ops import UnitCause
 _MAW = variants.required_entry_source("absol_mawofworlds")
 _NANOFORGE = variants.required_entry_source("absol_nanoforge")
 _QUANTUMCORE = variants.required_entry_source("absol_quantumcore")
+_QUANTUMCORE_TECH = "absol_techquantumcore"  # the technology the relic grants
+_QUANTUMCORE_TECH_SOURCE = variants.required_entry_source(_QUANTUMCORE_TECH)
 _EMELPAR = variants.required_entry_source("absol_emelpar")
 _CONVERTER = variants.required_entry_source("absol_stellarconverter")
 _THALNOS = variants.required_entry_source("absol_thalnos")
@@ -88,11 +97,8 @@ _SYNCRETONE_PASS = "relics:absol_syncretone:pass"
 _LUXARCH_BONUS = 2  # "add +2 to the results of your ships' combat rolls"
 _ORBITAL = "plenaryorbital"  # unit base type (assets/data/units/absol.json)
 _ORBITAL_RELIC = "absol_plenaryorbital"
-_ORBITAL_CAPACITY = 8  # "Up to 8 fighters ... do not count against your ships' capacity"
-_ORBITAL_FLEET = 2  # "Up to 2 non-fighter ships ... do not count against your fleet pool"
 _LAMENT = "tyrantslament"
 _LAMENT_RELIC = "absol_tyrantslament"
-_THALNOS_HIT = 5  # "For each result of 5-10, you produce 1 additional hit"
 
 
 def _src(relic_id: str) -> HookSource:
@@ -114,13 +120,6 @@ def _ready_ids(relic_id: str) -> Any:
         return {relic_id} if relics.is_ready(state, player_id, relic_id) else set()
 
     return hook
-
-
-def _position_of_planet(state: GameState, planet: str) -> str | None:
-    for position, system in state.systems.items():
-        if planet in system.planet_owners:
-            return position
-    return None
 
 
 def _supernova_position(state: GameState, registry: StaticDataRegistry, position: str) -> bool:
@@ -197,8 +196,9 @@ def maw_inputs(
 
 def _maw_condition(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
     registry = rules_hooks.bound_registry()
+    # The real status -> agenda transition fires ``{"phase": "agenda"}`` only (no player).
     return (
-        ctx.get("player") == player_id
+        ctx.get("phase") == "agenda"
         and _ready(state, player_id, "mawofworlds")
         and registry is not None
         and _maw_legal(state, registry, player_id)
@@ -255,12 +255,6 @@ rules_hooks.declare_partial(
 # ============================================================ Nano-Forge
 
 
-def _nanoforge_planets(
-    state: GameState, registry: StaticDataRegistry, player_id: str
-) -> list[str]:
-    return relics_actions._nanoforge_planets(state, registry, player_id)  # noqa: SLF001
-
-
 def _nanoforge_attached(state: GameState, player_id: str) -> list[str]:
     return [
         planet
@@ -290,7 +284,7 @@ def nanoforge_inputs(
                         state, registry, planet, effect="+2 resources, +2 influence, legendary"
                     ),
                 )
-                for planet in _nanoforge_planets(state, registry, player_id)
+                for planet in relics_actions.nanoforge_planets(state, registry, player_id)
             ],
         )
     ]
@@ -310,7 +304,7 @@ def nanoforge(
     from src.core import exploration
 
     planet = params.get("planet")
-    if not isinstance(planet, str) or planet not in _nanoforge_planets(
+    if not isinstance(planet, str) or planet not in relics_actions.nanoforge_planets(
         state, registry, player_id
     ):
         raise ValueError("Choose 1 non-legendary, non-home planet you control ('planet').")
@@ -545,8 +539,11 @@ def _thalnos_capacity(
 
 
 def _thalnos_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    combat = state.active_combat
     return (
         ctx.get("kind") == "space"
+        and combat is not None
+        and player_id in (combat.attacker, combat.defender)
         and _ready(state, player_id, "thalnos")
         and state.active_system is not None
     )
@@ -602,7 +599,7 @@ def thalnos_dice(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> No
 
 
 @register(
-    "space_cannon.granted", _src("lightrailordnance"), HookKind.FORBID,
+    POINT_SPACE_CANNON_GRANTED, _src("lightrailordnance"), HookKind.FORBID,
     covers="relics:lightrailordnance", variant=_LIGHTRAIL,
 )
 def lightrail_grant(
@@ -615,8 +612,9 @@ def lightrail_grant(
 
 rules_hooks.declare_partial(
     "relics:lightrailordnance",
-    "The passive re-registered; 'purge this card at any time to destroy 1 of your space docks' "
-    "needs an at-any-time player action that the engine does not have.",
+    "The passive is re-registered; 'purge this card at any time to destroy 1 of your space "
+    "docks' has no route: the ANY_TIME event is only a timing-catalog class that nothing fires, "
+    "/relic/play is a turn action and the any-time legal moves cover no relic.",
     variant=_LIGHTRAIL,
 )
 
@@ -743,7 +741,32 @@ def syncretone_pass(
     return True
 
 
-# ============================================================ The Quantumcore (partial)
+# ============================================================ The Quantumcore
+
+
+@on_event(
+    GameEvent.COMPONENT_GAINED,
+    Moment.WHEN,
+    _src("quantumcore"),
+    where={"component": "relics:quantumcore"},
+    condition=_own,
+    covers="relics:quantumcore",
+    label="The Quantumcore: gain the Quantumcore technology",
+    variant=_QUANTUMCORE,
+)
+def quantumcore_gained_pax(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
+    """The Quantumcore (PAX): Gain the following technology immediately: [Cybernetic][Warfare] ...
+
+    The printed text is the Absol technology Quantumcore; its abilities are registered on the
+    technology below. A purged copy cannot be gained again.
+    """
+    player = state.players[player_id]
+    if _QUANTUMCORE_TECH not in player.purged_technologies:
+        technology.grant_technology(state, player_id, _QUANTUMCORE_TECH)
+
+
+def _tech_src() -> HookSource:
+    return HookSource(SOURCE_TECHNOLOGY, _QUANTUMCORE_TECH)
 
 
 def _structure_sources(
@@ -756,58 +779,34 @@ def _structure_sources(
         if player_id in system.command_tokens:
             continue
         for base_type, count in sorted(system.space_units.get(player_id, {}).items()):
-            if count > 0 and base_type in ("spacedock", "pds"):
+            if count > 0 and base_type in structures.STRUCTURE_LIMIT_PER_PLANET:
                 result.append((position, "space", base_type))
         for planet, by_player in sorted(system.planet_units.items()):
             for base_type, count in sorted(by_player.get(player_id, {}).items()):
-                if count > 0 and base_type in ("spacedock", "pds"):
+                if count > 0 and base_type in structures.STRUCTURE_LIMIT_PER_PLANET:
                     result.append((position, planet, base_type))
     return result
 
 
-def _slot_problem(state: GameState, registry: StaticDataRegistry, player_id: str,
-                  planet: str, base_type: str) -> str | None:
-    """Can one more ``base_type`` structure be placed on ``planet`` if the piece comes from the
-    board (a MOVE)? Limits and placement bans only - the reinforcements are not the source."""
-    from src.core import planet_stats
-    from src.core.strategy_cards.common import DMZ_ATTACHMENT, STRUCTURE_LIMIT_PER_PLANET
-
-    position = _position_of_planet(state, planet)
-    if position is None or state.systems[position].planet_owners.get(planet) != player_id:
-        return f"You do not control {planet}."
-    if planet_stats.is_space_station(registry, planet):
-        return "Structures cannot be placed on a space station."
-    if DMZ_ATTACHMENT in state.planet_attachments.get(planet, []):
-        return "Structures cannot be placed on a planet with the Demilitarized Zone."
-    system = state.systems[position]
-    owner_units: dict[str, dict[str, int]] = system.planet_units.get(planet, {})
-    count = owner_units.get(player_id, {}).get(base_type, 0)
-    if count >= STRUCTURE_LIMIT_PER_PLANET.get(base_type, 1):
-        return f"{planet} already has the maximum number of {base_type}."
-    return None
-
-
 def _structure_targets(state: GameState, player_id: str) -> list[tuple[str, str]]:
     """``(planet, base type)`` you control in the active system where that structure fits."""
-    registry = rules_hooks.bound_registry()
-    position = state.active_system
-    system = state.systems.get(position) if position is not None else None
-    if system is None or registry is None:
+    system = state.systems.get(state.active_system or "")
+    if system is None:
         return []
-    result: list[tuple[str, str]] = []
-    for planet, owner in sorted(system.planet_owners.items()):
-        if owner != player_id:
-            continue
-        for base_type in ("spacedock", "pds"):
-            if _slot_problem(state, registry, player_id, planet, base_type) is None:
-                result.append((planet, base_type))
-    return result
+    return [
+        (planet, base_type)
+        for planet, owner in sorted(system.planet_owners.items())
+        if owner == player_id
+        for base_type in structures.STRUCTURE_LIMIT_PER_PLANET
+        if structures.structure_problem(
+            state, player_id, planet, base_type, from_board=True
+        ) is None
+    ]
 
 
-def _quantumcore_legal(state: GameState, player_id: str) -> bool:
-    return bool(_structure_sources(state, player_id)) and bool(
-        _structure_targets(state, player_id)
-    )
+def _quantumcore_moves(state: GameState, player_id: str) -> bool:
+    movable = {base_type for _pos, _zone, base_type in _structure_sources(state, player_id)}
+    return any(base_type in movable for _planet, base_type in _structure_targets(state, player_id))
 
 
 def quantumcore_inputs(
@@ -820,7 +819,7 @@ def quantumcore_inputs(
         )
         for position, zone, base_type in _structure_sources(state, player_id)
     ]
-    targets = [
+    targets_ = [
         oi.option(
             f"{planet}|{base_type}",
             f"{base_type.upper()} on {card_labels.planet_name(registry, planet)}",
@@ -829,27 +828,23 @@ def quantumcore_inputs(
     ]
     return [
         oi.choice("source", "Structure to move", sources),
-        oi.choice("target", "Planet in the active system", targets),
+        oi.choice("target", "Planet in the active system", targets_),
     ]
 
 
 @on_event(
     GameEvent.SYSTEM_ACTIVATED,
     Moment.AFTER,
-    _src("quantumcore"),
+    _tech_src(),
     optional=True,
-    condition=lambda s, pid, ctx: (
-        ctx.get("player") == pid
-        and "quantumcore" in s.players[pid].relics
-        and _quantumcore_legal(s, pid)
-    ),
-    covers="relics:quantumcore",
-    label="The Quantumcore: move 1 structure into the active system",
+    condition=lambda s, pid, ctx: ctx.get("player") == pid and _quantumcore_moves(s, pid),
+    covers=f"technologies:{_QUANTUMCORE_TECH}",
+    label="Quantumcore: move 1 structure into the active system",
     inputs=quantumcore_inputs,
-    variant=_QUANTUMCORE,
+    variant=_QUANTUMCORE_TECH_SOURCE,
 )
 def quantumcore_move(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
-    """The Quantumcore (PAX): During the movement step of your tactical actions, you may move 1 of
+    """Quantumcore (PAX): During the movement step of your tactical actions, you may move 1 of
     your structures from a system that does not contain 1 of your command tokens to a planet you
     control in the active system."""
     params = ctx.get("params", {})
@@ -861,28 +856,89 @@ def quantumcore_move(state: GameState, player_id: str, ctx: Mapping[str, Any]) -
     if len(parts) != 3 or tuple(parts) not in _structure_sources(state, player_id):
         raise ValueError("That structure cannot move ('source').")
     position, zone, base_type = parts
-    if "|" not in target:
-        raise ValueError("Choose a planet and the structure slot ('target').")
-    planet, _slot = target.split("|", 1)
+    planet = target.split("|", 1)[0]
     if (planet, base_type) not in _structure_targets(state, player_id):
         raise ValueError("Choose a planet you control in the active system ('target').")
-    system = state.systems[position]
-    unit_ops.remove_units(
-        state, system, zone, player_id, base_type, 1, UnitCause.MOVED
-    )
     active = state.systems.get(state.active_system or "")
     if active is None:
         raise ValueError("There is no active system for the structure.")
+    unit_ops.remove_units(
+        state, state.systems[position], zone, player_id, base_type, 1, UnitCause.MOVED
+    )
     unit_ops.place_units(state, active, planet, player_id, base_type, 1, UnitCause.MOVED)
 
 
-rules_hooks.declare_partial(
-    "relics:quantumcore",
-    "The technology printed with the prerequisite icons is not named in the card data (the user "
-    "must rule which one); 'return the committed units to the space area' has no invasion model. "
-    "The structure move is coded.",
-    variant=_QUANTUMCORE,
+def _units_on(system: SystemState, planet: str, player_id: str) -> dict[str, int]:
+    return system.planet_units.get(planet, {}).get(player_id, {})
+
+
+def _return_choices(state: GameState, player_id: str) -> list[tuple[str, str]]:
+    """``(planet, structure)``: planets an opponent just committed to that hold your structures."""
+    inv = state.invasion
+    if inv is None or inv.attacker == player_id:
+        return []
+    system = state.systems.get(inv.position)
+    if system is None:
+        return []
+    return [
+        (planet, base_type)
+        for planet in sorted(inv.last_commit)
+        for base_type, count in sorted(_units_on(system, planet, player_id).items())
+        if count > 0 and base_type in structures.STRUCTURE_LIMIT_PER_PLANET
+    ]
+
+
+def quantumcore_return_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    return [
+        oi.choice(
+            "structure", "Structure to destroy",
+            [
+                oi.option(
+                    f"{planet}|{base_type}",
+                    f"{base_type.upper()} on {card_labels.planet_name(registry, planet)}",
+                )
+                for planet, base_type in _return_choices(state, player_id)
+            ],
+        )
+    ]
+
+
+@on_event(
+    GameEvent.UNITS_COMMITTED,
+    Moment.AFTER,
+    _tech_src(),
+    optional=True,
+    condition=lambda s, pid, ctx: ctx.get("player") != pid and bool(_return_choices(s, pid)),
+    covers=f"technologies:{_QUANTUMCORE_TECH}",
+    label="Quantumcore: destroy a structure to return the committed units to space",
+    inputs=quantumcore_return_inputs,
+    variant=_QUANTUMCORE_TECH_SOURCE,
 )
+def quantumcore_return(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """Quantumcore (PAX): When an opponent commits ground forces to a planet that contains 1 or
+    more of your structures, you may destroy 1 structure on that planet to return the committed
+    units to the space area. If you do, purge this card.
+
+    The return is the central Parley one (``invasion.parley_return``): the closest official
+    ruling, so the returned units cannot land on another planet in this invasion. "This card" is
+    the technology and the relic that granted it.
+    """
+    planet, _sep, base_type = str(ctx.get("params", {}).get("structure", "")).partition("|")
+    if (planet, base_type) not in _return_choices(state, player_id):
+        raise ValueError(
+            "Choose one of your structures on a planet just committed to ('structure')."
+        )
+    inv = state.invasion
+    assert inv is not None
+    unit_ops.remove_units(
+        state, state.systems[inv.position], planet, player_id, base_type, 1, UnitCause.DESTROYED
+    )
+    invasion.parley_return(state, planet)
+    technology.purge_technology(state, player_id, _QUANTUMCORE_TECH)
+    if "quantumcore" in state.players[player_id].relics:
+        relics.purge_relic(state, player_id, "quantumcore")
 
 
 # ============================================================ Plenary Orbital (partial)
@@ -896,6 +952,13 @@ def _orbital_position(state: GameState, player_id: str) -> str | None:
             if by_player.get(player_id, {}).get(_ORBITAL, 0) > 0:
                 return position
     return None
+
+
+def _orbital_value(field: str) -> int:
+    """A number of the orbital's own unit card (``assets/data/units/absol.json``)."""
+    registry = rules_hooks.bound_registry()
+    unit = registry.units.get(_ORBITAL) if registry is not None else None
+    return int(getattr(unit, field) or 0) if unit is not None else 0
 
 
 def _orbital_planets(state: GameState, player_id: str) -> list[str]:
@@ -987,7 +1050,7 @@ def orbital_capacity(state: GameState, player_id: str, ctx: Mapping[str, Any]) -
     capacity."""
     if _orbital_position(state, player_id) != ctx.get("position"):
         return 0
-    return _ORBITAL_CAPACITY
+    return _orbital_value("capacity_value")
 
 
 @register(
@@ -996,16 +1059,13 @@ def orbital_capacity(state: GameState, player_id: str, ctx: Mapping[str, Any]) -
 )
 def orbital_fleet(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> int:
     """Plenary Orbital (PAX): Up to 2 non-fighter ships in this system do not count against your
-    fleet pool (the pool is raised by the ships present, at most 2)."""
+    fleet pool (the pool is raised by the non-fighter ships present, at most 2)."""
     position = str(ctx.get("position") or "")
     if _orbital_position(state, player_id) != position:
         return 0
-    system = state.systems.get(position)
-    if system is None:
-        return 0
     return min(
-        _ORBITAL_FLEET,
-        sum(count for count in system.space_units.get(player_id, {}).values() if count > 0),
+        _orbital_value("fleet_supply_bonus"),
+        fleet_pool.non_fighter_ships(state, position, player_id),
     )
 
 
@@ -1038,7 +1098,9 @@ for _event in (GameEvent.UNIT_DESTROYED, GameEvent.UNIT_REMOVED):
 rules_hooks.declare_partial(
     f"relics:{_ORBITAL_RELIC}",
     "The deploy, capacity, fleet-pool and purge-on-loss clauses are coded; 'this unit cannot be "
-    "affected by opponent's action cards' has no per-unit effect-immunity point.",
+    "affected by opponent's action cards' is not enforced: action cards select units by base type "
+    "or area, and no per-unit point filters their targets (Reactor Meltdown looks for 'spacedock' "
+    "only, so it cannot pick the orbital).",
     variant=_PLENARY,
 )
 
@@ -1109,6 +1171,15 @@ def lament_deploy(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> N
     unit_ops.place_units(state, system, "space", player_id, _LAMENT, 1, UnitCause.PLACED)
 
 
+@register(
+    POINT_COMBAT_DIRECT_HIT_IMMUNE, _src(_LAMENT_RELIC), HookKind.PERMIT,
+    covers=f"relics:{_LAMENT_RELIC}", variant=_TYRANT,
+)
+def lament_direct_hit(_state: GameState, _player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """Tyrant's Lament (PAX): This unit is not affected by action cards (Direct Hit)."""
+    return ctx.get("base_type") == _LAMENT
+
+
 for _event in (GameEvent.UNIT_DESTROYED, GameEvent.UNIT_REMOVED):
     on_event(
         _event,
@@ -1124,7 +1195,8 @@ for _event in (GameEvent.UNIT_DESTROYED, GameEvent.UNIT_REMOVED):
 
 rules_hooks.declare_partial(
     f"relics:{_LAMENT_RELIC}",
-    "The deploy and purge-on-loss clauses are coded; 'not affected by action cards, anomalies, or "
-    "your faction abilities or technologies' has no per-unit effect-immunity point.",
+    "The deploy, purge-on-loss and Direct Hit immunity are coded; the rest of 'not affected by "
+    "action cards, anomalies, or your faction abilities or technologies' would need a per-unit "
+    "filter in every movement, anomaly, combat-modifier and targeting hook (they are per player).",
     variant=_TYRANT,
 )

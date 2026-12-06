@@ -18,6 +18,7 @@ from src.core import (
     command_tokens,
     exhaust,
     fleet_pool,
+    invasion,
     movement_paths,
     payment,
     relic_actions,
@@ -25,13 +26,26 @@ from src.core import (
     relic_planets,
     relics,
     rules_hooks,
+    status_phase,
     tactical,
     triggers,
     unit_ops,
     variants,
 )
 from src.core.game_events import GameEvent, Moment
-from src.core.game_state import GameState, Phase, PlayerState, SystemState, TacticalStep
+from src.core.game_state import (
+    AgendaPhaseState,
+    AgendaStep,
+    GameState,
+    InvasionPhase,
+    InvasionState,
+    Phase,
+    PlayerState,
+    StatusPhaseState,
+    StatusStep,
+    SystemState,
+    TacticalStep,
+)
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 from src.core.unit_ops import UnitCause
@@ -701,29 +715,19 @@ def test_syncretone_votes_as_a_planet(pax_registry: StaticDataRegistry) -> None:
         rules_hooks.bind_registry(None)
 
 
-# --- The Quantumcore (partial) ----------------------------------------------------------------
+# --- The Quantumcore --------------------------------------------------------------------------
+
+_QC_TECH = "absol_techquantumcore"
 
 
 def _quantumcore_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
     state = _base_state(registry)
-    state.active_system = "000"
-    state.players["p1"].relics = ["quantumcore"]
-    state.systems["002"] = SystemState(position="002", system_id="18")
-    state.systems["002"].space_units["p1"] = {"spacedock": 1}
+    state.players["p2"].relics = ["quantumcore"]
     return state
 
 
 def _quantumcore_act(game: PaxGame) -> GameState:
-    triggers.fire(
-        game.state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p1",
-        ctx={"player": "p1", "position": "000"},
-    )
-    if game.state.pending_offers:
-        planet = _planets(game.state, "000")[0]
-        return _accept(game.state, "p1", "relics:quantumcore", {
-            "source": "002|space|spacedock",
-            "target": f"{planet}|spacedock",
-        })
+    relics.transfer(game.state, "p2", "p1", "quantumcore")
     return game.state
 
 
@@ -732,24 +736,56 @@ def _quantumcore_case() -> PaxCardCase:
         component_key="relics:quantumcore",
         setup=_quantumcore_setup,
         act=_quantumcore_act,
-        label="tactical:activate:000",
-        partial=True,
+        label="component-use:relic:quantumcore",
         visible=False,
         expect_official=lambda run: _check(
-            run.after.systems["002"].space_units.get("p1", {}).get("spacedock") == 1,
-            "official Quantumcore: the structure does not move",
+            _QC_TECH not in run.after.players["p1"].technologies,
+            "official Quantumcore: no Absol technology",
         ),
         expect_pax=lambda run: _check(
-            run.after.systems["002"].space_units.get("p1", {}).get("spacedock", 0) == 0
-            and run.after.systems["000"].planet_units.get(
-                _planets(run.after, "000")[0], {}
-            ).get("p1", {}).get("spacedock") == 1,
-            "PAX Quantumcore: the structure moves into the active system",
+            _QC_TECH in run.after.players["p1"].technologies,
+            "PAX Quantumcore: the printed technology is gained",
         ),
-        outcome=lambda run: run.after.systems["002"].space_units.get("p1", {}).get(
-            "spacedock", 0
-        ),
+        outcome=lambda run: _QC_TECH in run.after.players["p1"].technologies,
     )
+
+
+def test_quantumcore_technology_moves_a_structure(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    state.active_system = "000"
+    state.players["p1"].technologies = [_QC_TECH]
+    state.systems["002"] = SystemState(position="002", system_id="18")
+    state.systems["002"].space_units["p1"] = {"spacedock": 1}
+    planet = _planets(state, "000")[0]
+    with bound_registry(pax_registry):
+        _fire(state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, "p1")
+        state = _accept(state, "p1", f"technologies:{_QC_TECH}", {
+            "source": "002|space|spacedock", "target": f"{planet}|spacedock",
+        })
+    assert not state.systems["002"].space_units.get("p1", {}).get("spacedock")
+    assert state.systems["000"].planet_units[planet]["p1"]["spacedock"] == 1
+
+
+def test_quantumcore_returns_committed_units(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    planet = _planets(state, "000")[0]
+    state.active_player_id = "p2"
+    state.active_system = "000"
+    state.tactical_step = TacticalStep.INVASION
+    state.invasion = InvasionState(position="000", attacker="p2", phase=InvasionPhase.COMMIT)
+    state.players["p1"].technologies = [_QC_TECH]
+    state.players["p1"].relics = ["quantumcore"]
+    state.systems["000"].planet_units[planet] = {"p1": {"pds": 1}}
+    state.systems["000"].space_units["p2"] = {"carrier": 1, "infantry": 2}
+    with bound_registry(pax_registry):
+        state = invasion.commit_ground_forces(state, pax_registry, {planet: {"infantry": 2}})
+        state = _accept(state, "p1", f"technologies:{_QC_TECH}", {"structure": f"{planet}|pds"})
+    system = state.systems["000"]
+    assert system.space_units["p2"]["infantry"] == 2
+    assert not system.planet_units.get(planet, {}).get("p1", {}).get("pds")
+    assert state.invasion is not None and not state.invasion.committed
+    assert _QC_TECH in state.players["p1"].purged_technologies
+    assert "quantumcore" not in state.players["p1"].relics
 
 
 # --- Plenary Orbital (partial) ----------------------------------------------------------------
@@ -915,6 +951,98 @@ def test_pax_units_are_not_loaded_in_an_official_game() -> None:
     assert official.units.get("tyrantslament") is None
 
 
+def test_maw_is_offered_at_the_real_agenda_phase_start(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _base_state(pax_registry)
+    state.players["p1"].relics = ["mawofworlds"]
+    state.phase = Phase.STATUS
+    state.status = StatusPhaseState(step=StatusStep.COMPLETE)
+    state.custodians_removed = True
+    state.speaker_id = "p1"
+    state.players["p1"].strategy_cards = [1, 3]
+    state.players["p2"].strategy_cards = [2, 4]
+    with bound_registry(pax_registry):
+        after = status_phase.finish_status(state, pax_registry)
+        assert after.phase is Phase.AGENDA
+        after = _accept(after, "p1", "relics:mawofworlds", {"planets": [], "technology": "amd"})
+    assert "amd" in after.players["p1"].technologies
+    assert "mawofworlds" not in after.players["p1"].relics
+
+
+def test_shard_copies_count_in_a_real_vote(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    state.players["p1"].relics = ["shard", "shard"]
+    state.phase = Phase.AGENDA
+    state.agenda = AgendaPhaseState(
+        step=AgendaStep.VOTE, agenda_id="x", kind="for_against",
+        outcomes=["for", "against"], vote_order=["p1", "p2"],
+    )
+    planet = _planets(state, "000")[0]
+    influence = pax_registry.planets[planet].influence
+    with bound_registry(pax_registry):
+        after = agenda_phase.cast_vote(state, pax_registry, "p1", "for", [planet])
+    assert after.agenda is not None
+    assert after.agenda.votes["p1"].votes == influence + 4
+
+
+def _thalnos_fight(registry: StaticDataRegistry) -> GameState:
+    state = _thalnos_setup(_base_state(registry), registry)
+    with bound_registry(registry):
+        state = battle.start_combat(state, HexGrid(), registry)
+        state = _accept(state, "p1", "relics:thalnos", {"dice": 2})
+        state = battle.resume_after_triggers(state, HexGrid(), registry)
+        return battle.roll_round(state, HexGrid(), registry)
+
+
+def test_thalnos_dice_are_combat_rolls(pax_registry: StaticDataRegistry) -> None:
+    state = _thalnos_fight(pax_registry)
+    combat = state.active_combat
+    assert combat is not None
+    entry = next(e for e in combat.rolls["p1"] if battle.is_thalnos_entry(e))
+    assert len(entry["dice"]) == 2
+    assert entry["hits"] == sum(1 for die in entry["dice"] if die >= 5)
+    for owner, other in (("p1", "p2"), ("p2", "p1")):
+        own = sum(e["hits"] for e in combat.rolls[owner])
+        backfire = battle.thalnos_backfire(combat, combat.rolls)[owner]
+        assert combat.pending_hits.get(other, 0) == own + backfire
+
+
+def test_thalnos_is_offered_only_to_a_side(pax_registry: StaticDataRegistry) -> None:
+    state = _thalnos_setup(_base_state(pax_registry), pax_registry)
+    state.players["p3"] = PlayerState(player_id="p3", color="green", faction="hacan")
+    state.seating_order.append("p3")
+    state.players["p3"].relics = ["thalnos"]
+    state.players["p1"].relics = []
+    with bound_registry(pax_registry):
+        after = battle.start_combat(state, HexGrid(), pax_registry)
+    assert not [o for o in after.pending_offers if o.player_id == "p3"]
+
+
+def test_orbital_fleet_bonus_ignores_fighters(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    state.players["p1"].relics = ["absol_plenaryorbital"]
+    planet = _planets(state, "000")[0]
+    state.systems["000"].planet_units[planet] = {"p1": {"plenaryorbital": 1}}
+    state.systems["000"].space_units["p1"] = {"fighter": 3, "cruiser": 1}
+    with bound_registry(pax_registry):
+        fleet = fleet_pool.fleet_report(state, "000", "p1", pax_registry)
+    assert fleet.pool == command_tokens.fleet_pool_count(state, "p1") + 1
+
+
+def test_lament_is_immune_to_direct_hit(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    state.players["p1"].relics = ["absol_tyrantslament"]
+    with bound_registry(pax_registry):
+        assert rules_hooks.permits(
+            rules_hooks.POINT_COMBAT_DIRECT_HIT_IMMUNE, state, "p1",
+            {"base_type": "tyrantslament"},
+        )
+        assert not rules_hooks.permits(
+            rules_hooks.POINT_COMBAT_DIRECT_HIT_IMMUNE, state, "p1", {"base_type": "cruiser"},
+        )
+
+
 # --- the kit ----------------------------------------------------------------------------------
 
 CASES = {
@@ -951,6 +1079,7 @@ PAX_KEYS = (
     "relics:quantumcore",
     "relics:absol_plenaryorbital",
     "relics:absol_tyrantslament",
+    "technologies:absol_techquantumcore",
 )
 
 

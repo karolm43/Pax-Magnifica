@@ -45,7 +45,7 @@ from src.core.battle_units import side_units as side_units
 from src.core.battle_units import sustain_cancels as sustain_cancels
 from src.core.battle_units import sustain_denied as sustain_denied
 from src.core.damage import damaged_count, forget_sustain_spent, set_damaged
-from src.core.dice import count_hits, record_table_roll, roll_dice
+from src.core.dice import count_hits, roll_dice
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
     ActiveCombat,
@@ -67,6 +67,7 @@ from src.core.unit_ops import UnitCause
 # The Crown of Thalnos (PAX): the lowest result on the card's dice that produces a hit for its
 # owner; every lower result produces a hit for the opponent.
 _THALNOS_HIT = 5
+_CROWN_ENTRY = "crownDice"  # roll entry of the dice on The Crown of Thalnos
 
 
 def start_combat(
@@ -1077,6 +1078,7 @@ def roll_round(
         waiting = new_state.clone()
         _combat(waiting).side_rolls = rolls
         return waiting
+    new_state, thalnos = _roll_thalnos(new_state, combat, rolls, hits_by)
     extra_by = _extra_hits(state, combat, hits_by)
     for pid, extra in extra_by.items():
         hits_by[pid] += extra
@@ -1096,27 +1098,13 @@ def roll_round(
             ctx={"kind": "combat", "player": pid, "hits": hits_by[pid]},
         )
     combat.rolls = rolls
-    # The Crown of Thalnos (PAX): dice placed on the card at the start of combat are rolled in
-    # addition to the combat dice. Each 5-10 is 1 hit for the owner, each 1-4 is 1 hit for the
-    # opponent. The roll is a physical table roll with the same results (dice.py).
-    thalnos: dict[str, dict[str, Any]] = {}
-    for owner, count in sorted(combat.thalnos_dice.items()):
-        if count <= 0 or owner not in sides:
-            continue
-        new_state, dice = roll_dice(new_state, count)
-        owner_hits = sum(1 for die in dice if die >= _THALNOS_HIT)
-        opponent = combat.defender if owner == combat.attacker else combat.attacker
-        hits_by[owner] = hits_by.get(owner, 0) + owner_hits
-        hits_by[opponent] = hits_by.get(opponent, 0) + (count - owner_hits)
-        record_table_roll(
-            new_state, owner, "relic", "The Crown of Thalnos", dice,
-            hit_values=[_THALNOS_HIT, *range(_THALNOS_HIT + 1, 11)],
-            summary=(
-                f"The Crown of Thalnos: {owner_hits} hit(s) for you, "
-                f"{count - owner_hits} for your opponent."
-            ),
+    for owner, result in thalnos.items():
+        ability_notes.note(
+            new_state, owner, "relics:thalnos",
+            f"The Crown of Thalnos rolled {result['dice']}: {result['hits']} hit(s) for you, "
+            f"{result['opponentHits']} for your opponent.",
+            position=combat.position,
         )
-        thalnos[owner] = {"dice": dice, "hits": owner_hits, "opponentHits": count - owner_hits}
     combat = _combat(new_state)
     combat.pending_hits = {
         combat.defender: hits_by[combat.attacker],
@@ -1130,7 +1118,7 @@ def roll_round(
             "early": early,
             "hits": hits_by,
             "extra": extra_by,
-            "thalnos": thalnos,
+            _CROWN_ENTRY: thalnos,
             "losses": {},
             "sustained": {},
         }
@@ -1145,6 +1133,67 @@ def roll_round(
         combat.resume = _RESUME_ASSIGN
         return new_state
     return _open_assign(new_state, grid, registry)
+
+
+def is_thalnos_entry(entry: Mapping[str, Any]) -> bool:
+    return bool(entry.get(_CROWN_ENTRY))
+
+
+def thalnos_log(entry: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """The per-owner Crown of Thalnos results of a combat log entry."""
+    return dict(entry.get(_CROWN_ENTRY) or {})
+
+
+def thalnos_entry_hits(entry: Mapping[str, Any]) -> int:
+    """Hits a Crown of Thalnos roll produces for its owner (each success, no unit modifiers)."""
+    dice = [int(d) for d in entry.get("dice", [])]
+    bonus = list(entry.get("bonus") or [0] * len(dice))
+    return sum(1 for d, b in zip(dice, bonus, strict=False) if d + b >= _THALNOS_HIT)
+
+
+def thalnos_backfire(
+    combat: ActiveCombat, rolls: Mapping[str, list[dict[str, Any]]]
+) -> dict[str, int]:
+    """Hits each side gets from the OPPONENT's failed Crown of Thalnos dice."""
+    sides = (combat.attacker, combat.defender)
+    result = dict.fromkeys(sides, 0)
+    for owner, entries in rolls.items():
+        other = combat.defender if owner == combat.attacker else combat.attacker
+        for entry in entries:
+            if entry.get(_CROWN_ENTRY):
+                result[other] += len(entry["dice"]) - thalnos_entry_hits(entry)
+    return result
+
+
+def _roll_thalnos(
+    state: GameState,
+    combat: ActiveCombat,
+    rolls: dict[str, list[dict[str, Any]]],
+    hits_by: dict[str, int],
+) -> tuple[GameState, dict[str, dict[str, Any]]]:
+    """The Crown of Thalnos (PAX): the dice on the card are rolled with the combat dice.
+
+    Each success is 1 hit for the owner, each failure 1 hit for the opponent. The dice join the
+    owner's ``rolls`` (physical dice, rerollable like the others); ``rolls`` and ``hits_by`` are
+    updated in place, before anything reacts to the roll.
+    """
+    results: dict[str, dict[str, Any]] = {}
+    for owner, count in sorted(combat.thalnos_dice.items()):
+        if count <= 0 or owner not in rolls:
+            continue
+        state, dice = roll_dice(state, count)
+        opponent = combat.defender if owner == combat.attacker else combat.attacker
+        entry: dict[str, Any] = {
+            "baseType": _CROWN_ENTRY, "name": "The Crown of Thalnos", "hitsOn": _THALNOS_HIT,
+            "modifier": 0, "dice": dice, _CROWN_ENTRY: True,
+        }
+        entry["hits"] = thalnos_entry_hits(entry)
+        rolls[owner] = [*rolls[owner], entry]
+        backfire = count - entry["hits"]
+        hits_by[owner] += entry["hits"]
+        hits_by[opponent] += backfire
+        results[owner] = {"dice": dice, "hits": entry["hits"], "opponentHits": backfire}
+    return state, results
 
 
 def _dice_bonus(unit: CombatUnit, dice: int) -> list[int]:

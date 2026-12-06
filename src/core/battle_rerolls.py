@@ -18,8 +18,12 @@ from src.core.battle import (
     _auto_assign_neutral,
     _extra_hits,
     _remove_units,
+    is_thalnos_entry,
     natural_extra_hits,
     note_destroyed,
+    thalnos_backfire,
+    thalnos_entry_hits,
+    thalnos_log,
 )
 from src.core.battle_units import _combat, required_hits, side_units
 from src.core.dice import DIE_SIDES, next_rng, record_table_roll, roll_dice
@@ -40,6 +44,8 @@ def _entry_hits(
     state: GameState, player_id: str, combat: ActiveCombat, entry: dict[str, Any]
 ) -> int:
     """Trafienia wpisu rzutu z uwzględnieniem poprawek pojedynczych kości (``bonus``)."""
+    if is_thalnos_entry(entry):
+        return thalnos_entry_hits(entry)
     dice = [int(d) for d in entry.get("dice", [])]
     bonus = list(entry.get("bonus") or [0] * len(dice))
     modifier = int(entry.get("modifier", 0))
@@ -85,6 +91,8 @@ def _refresh_after_dice_change(
     for pid, entries in combat.rolls.items():
         for entry in entries:
             entry["hits"] = _entry_hits(state, pid, combat, entry)
+    backfire = thalnos_backfire(combat, combat.rolls)
+    hits_by = {pid: hits + backfire[pid] for pid, hits in hits_by.items()}
     extra = _extra_hits(state, combat, hits_by)
     hits_by = {pid: hits + extra[pid] for pid, hits in hits_by.items()}
     combat.pending_hits = {
@@ -129,11 +137,17 @@ def _recount_dice(state: GameState, combat: ActiveCombat, owner: str) -> int:
         for pid in (combat.attacker, combat.defender)
     }
     last: dict[str, Any] = combat.log[-1] if combat.log else {}
+    backfire = thalnos_backfire(combat, combat.rolls)
+    dice_hits = {pid: hits + backfire[pid] for pid, hits in dice_hits.items()}
+    crown = thalnos_log(last)
+    old_backfire = int((crown.get(owner) or {}).get("opponentHits", 0))
     before = {str(k): int(v) for k, v in (last.get("extra") or {}).items()}
     extra = _extra_hits(state, combat, dice_hits)
     total = dice_hits[owner] + extra[owner]
     combat.pending_hits[opponent] = total
-    delta = extra[opponent] - before.get(opponent, 0)
+    delta = extra[opponent] - before.get(opponent, 0) + backfire[opponent] - old_backfire
+    if owner in crown:
+        crown[owner]["opponentHits"] = backfire[opponent]
     if delta:
         combat.pending_hits[owner] = max(0, combat.pending_hits.get(owner, 0) + delta)
         window = state.pending_window

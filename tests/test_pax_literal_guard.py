@@ -1954,11 +1954,6 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "tactical": ("display", 1),
         },
     },
-    "src/core/battle.py": {
-        "roll_round": {
-            "thalnos": ("display", 1),  # combat-log key of the card's dice
-        },
-    },
     "src/core/hooks/relics_actions.py": {
         "<module>": {
             "titanprototype": ("registration", 3),
@@ -2150,8 +2145,11 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "nanoforge": {
             "nanoforge": ("registration", 2),
         },
-        "quantumcore_move": {
-            # decorator registration + the "do you hold this relic" ownership read
+        "quantumcore_gained_pax": {
+            "quantumcore": ("registration", 1),  # decorator source of the gain hook
+        },
+        "quantumcore_return": {
+            # "purge this card": the relic that granted the technology, if still held
             "quantumcore": ("registration", 2),
         },
         "reconstruction_matrix": {

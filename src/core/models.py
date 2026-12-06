@@ -35,6 +35,8 @@ class UnitDef(_StaticModel):
     cost: float | None = None
     move_value: int | None = Field(default=None, alias="moveValue")
     capacity_value: int | None = Field(default=None, alias="capacityValue")
+    # "N non-fighter ships in this system do not count against your fleet pool" (Plenary Orbital).
+    fleet_supply_bonus: int | None = Field(default=None, alias="fleetSupplyBonus")
     # Wartość PRODUCTION jednostki (ile jednostek może wyprodukować). Może być liczbą
     # (np. Saar dok = 5) ALBO modyfikatorem względem planety jako string (np. bazowy dok
     # "+2" = wartość zasobów planety + 2; ``basic_production="res"``). RULES.md 33.2.

@@ -237,6 +237,7 @@
       "bsp_uf": "black_spectrum"
     },
     "technologies": {
+      "absol_techquantumcore": "absol",
       "bsp_ac2": "black_spectrum",
       "bsp_ah": "black_spectrum",
       "bsp_amd": "black_spectrum",

@@ -338,6 +338,19 @@ def collect_rows(
         name = str(entry.get("name") or "")
         if name:
             relic_units[name] = entry_id
+    # PAX-only technologies that a relic prints and grants (Quantumcore): same rule.
+    relic_names = {
+        str(tables[ComponentCategory.RELIC].get(i, {}).get("name") or "")
+        for i in manifest.cards.get(ComponentCategory.RELIC, {})
+    }
+    relic_techs: dict[str, str] = {}
+    for entry_id in manifest.cards.get(ComponentCategory.TECHNOLOGY, {}):
+        entry = tables[ComponentCategory.TECHNOLOGY].get(entry_id)
+        if entry is None or entry.get("homebrewReplacesID"):
+            continue
+        name = str(entry.get("name") or "")
+        if any(name and relic.endswith(name) for relic in relic_names):
+            relic_techs[name] = entry_id
     rows: list[PaxRow] = []
     for category, chosen in manifest.cards.items():
         table = tables[category]
@@ -350,6 +363,8 @@ def collect_rows(
             # a relic's own unit is covered by the relic row below.
             if category is ComponentCategory.UNIT and entry.get("baseType") != _MECH_BASE_TYPE:
                 continue
+            if category is ComponentCategory.TECHNOLOGY and entry_id in relic_techs.values():
+                continue  # covered by the relic row below
             groups.setdefault(_group_name(entry, entry_id), []).append(entry_id)
         for group in groups.values():
             entry = table[group[0]]
@@ -374,6 +389,14 @@ def collect_rows(
                         manifest, ComponentCategory.UNIT, unit_id,
                         tables[ComponentCategory.UNIT][unit_id],
                     ),)
+                tech_name = str(entry.get("name") or "")
+                for name, tech_id in relic_techs.items():
+                    if tech_name.endswith(name):
+                        ids += (tech_id,)
+                        keys += (_status_key(
+                            manifest, ComponentCategory.TECHNOLOGY, tech_id,
+                            tables[ComponentCategory.TECHNOLOGY][tech_id],
+                        ),)
             if category is ComponentCategory.TECHNOLOGY:
                 ids += _unit_ids_for_tech(
                     tables[ComponentCategory.UNIT],

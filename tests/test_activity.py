@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
+from src.core import battle, triggers
 from src.core.activity import derive_activity, public_card_facts
 from src.core.event_store import EventStore
 from src.core.game_events import Duration
@@ -22,7 +23,9 @@ from src.core.game_state import (
     PlayerState,
     PlotCard,
     SystemState,
+    TacticalStep,
 )
+from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 from tests.pax_kit import bound_registry
 from tests.setup_helpers import ApiClientFactory
@@ -1603,3 +1606,27 @@ def test_tech_exhausted_and_tech_readied_facts_from_the_pax_batch() -> None:
         ("tech_exhausted", "p1", "hm"),
         ("tech_readied", "p1", "pi"),
     }
+
+
+def test_thalnos_roll_reaches_the_feed(pax_registry: StaticDataRegistry) -> None:
+    state = _state()
+    state.active_system = "101"
+    state.tactical_step = TacticalStep.SPACE_COMBAT
+    state.systems["101"] = SystemState(
+        position="101", system_id="27",
+        space_units={"p1": {"carrier": 1}, "p2": {"cruiser": 1}},
+    )
+    state.players["p1"].relics = ["thalnos"]
+    with bound_registry(pax_registry):
+        before = battle.start_combat(state, HexGrid(), pax_registry).clone()
+        assert before.active_combat is not None
+        offer = next(o for o in before.pending_offers if o.player_id == "p1")
+        before = triggers.accept_offer(before, "p1", offer.id, {"dice": 2})
+        before = battle.resume_after_triggers(before, HexGrid(), pax_registry)
+        after = battle.roll_round(before, HexGrid(), pax_registry)
+    entry = derive_activity("battle:roll", before, after)
+    assert entry is not None
+    assert ("ability_used", "p1", "relics:thalnos") in {
+        (f.type, f.player_id, f.value) for f in entry.facts
+    }
+

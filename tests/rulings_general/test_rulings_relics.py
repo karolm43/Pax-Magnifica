@@ -830,7 +830,7 @@ def test_triad_is_not_a_planet_for_other_effects(registry: StaticDataRegistry) -
     owned = [p for s in state.systems.values() for p in s.planet_owners]
     assert triad not in owned and triad not in state.players["p1"].controlled_planets
     assert not exploration.explorable(registry, triad)
-    assert triad not in relics_actions._nanoforge_planets(state, registry, "p1")
+    assert triad not in relics_actions.nanoforge_planets(state, registry, "p1")
     assert triad not in agenda_phase.candidate_outcomes(state, registry, "planet")
     uprising = card_targets_economy.uprising_targets(state, registry, "p2")
     assert triad not in str(uprising)

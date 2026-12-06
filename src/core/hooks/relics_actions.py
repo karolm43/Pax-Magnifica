@@ -354,7 +354,7 @@ def circlet_of_the_void(
 # --- Nano-Forge ------------------------------------------------------------------------------
 
 
-def _nanoforge_planets(state: GameState, registry: StaticDataRegistry, player_id: str) -> list[str]:
+def nanoforge_planets(state: GameState, registry: StaticDataRegistry, player_id: str) -> list[str]:
     """Own non-legendary, non-home planets a card can be attached to."""
     homes = targets.home_planet_ids(state, registry)
     return [
@@ -381,7 +381,7 @@ def nanoforge_inputs(
                         state, registry, planet, effect="+2 resources, +2 influence, legendary"
                     ),
                 )
-                for planet in _nanoforge_planets(state, registry, player_id)
+                for planet in nanoforge_planets(state, registry, player_id)
             ],
         )
     ]
@@ -399,7 +399,7 @@ def nano_forge(
     od zmiany kontroli; wartości i legendarność liczy ``planet_stats`` z attachmentu ``nanoforge``.
     """
     planet = _text(params, "planet", "Choose 1 non-legendary, non-home planet you control.")
-    if planet not in _nanoforge_planets(state, registry, player_id):
+    if planet not in nanoforge_planets(state, registry, player_id):
         raise ValueError("Choose 1 non-legendary, non-home planet you control ('planet').")
     relics.detach(state, player_id, "nanoforge")
     exploration.attach_to_planet(state, planet, "nanoforge")
