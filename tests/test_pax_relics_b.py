@@ -15,6 +15,7 @@ from src.core import (
     agenda_phase,
     battle,
     capacity,
+    capture,
     coexistence,
     command_tokens,
     exhaust,
@@ -22,6 +23,7 @@ from src.core import (
     invasion,
     movement_paths,
     payment,
+    production,
     relic_actions,
     relic_cards,
     relic_planets,
@@ -1101,6 +1103,32 @@ def test_tyrant_starts_space_combat(pax_registry: StaticDataRegistry) -> None:
     )
 
 
+def test_tyrant_sustains_a_hit(pax_registry: StaticDataRegistry) -> None:
+    for seed in range(1, 400):
+        state = _base_state(pax_registry)
+        state.rng_seed = seed
+        state.active_system = "000"
+        state.tactical_step = TacticalStep.SPACE_COMBAT
+        state.systems["000"].space_units["p1"] = {"tyrantslament": 1}
+        state.systems["000"].space_units["p2"] = {"cruiser": 6}
+        with bound_registry(pax_registry):
+            started = battle.start_combat(state, HexGrid(), pax_registry)
+            started = battle.resolve_afb(started, HexGrid(), pax_registry)
+            rolled = battle.roll_round(started, HexGrid(), pax_registry)
+            combat = rolled.active_combat
+            if combat is None or combat.pending_hits.get("p1", 0) != 1:
+                continue
+            after = battle.assign_combat_hits(
+                rolled, HexGrid(), pax_registry, "p1",
+                sustain={"tyrantslament": 1}, destroy={}, destroy_damaged={},
+            )
+            damaged = after.systems["000"].damaged_units.get("space", {}).get("p1", {})
+            assert damaged.get("tyrantslament", 0) == 1
+            assert after.systems["000"].space_units["p1"].get("tyrantslament", 0) == 1
+            return
+    raise AssertionError("no seed produced exactly one hit on Tyrant")
+
+
 def test_tyrant_purges_when_removed_captured(pax_registry: StaticDataRegistry) -> None:
     state = _base_state(pax_registry)
     state.players["p1"].relics = ["absol_tyrantslament"]
@@ -1146,6 +1174,29 @@ def test_plenary_keeps_structure_for_coexistence(pax_registry: StaticDataRegistr
     with bound_registry(pax_registry):
         exposed = coexistence.exposed_structures(state.systems["000"], planet, "p1")
     assert "plenaryorbital" in exposed
+
+
+def test_tyrant_purges_when_captured(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    state.players["p1"].relics = ["absol_tyrantslament"]
+    state.systems["000"].space_units["p1"] = {"tyrantslament": 1}
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        taken = capture.from_board(state, "p2", "p1", "000", "space", "tyrantslament", 1)
+        assert taken == 1
+        assert "absol_tyrantslament" not in state.players["p1"].relics
+        assert "absol_tyrantslament" in state.decks.purged
+    finally:
+        rules_hooks.bind_registry(None)
+
+
+def test_plenary_sarween_counts_it(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    planet = _planets(state, "000")[0]
+    state.systems["000"].planet_units[planet] = {"p1": {"plenaryorbital": 1}}
+    with bound_registry(pax_registry):
+        count = production.sarween_home_docks(state, pax_registry, "p1")
+    assert count >= 1
 
 
 def test_plenary_purges_when_destroyed(pax_registry: StaticDataRegistry) -> None:

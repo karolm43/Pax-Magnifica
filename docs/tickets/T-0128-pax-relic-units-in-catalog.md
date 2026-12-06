@@ -148,6 +148,24 @@ Follow-up commit `1a2260b`: added real-path tests (Tyrant combat/fleet-pool/obje
 Plenary dock-block/objective/coexistence/purge), moved unit_catalog imports to module level,
 simplified produce() rejection. Guards green on clean checkout.
 
+Per-reader handling:
+- fleet_pool.py: Tyrant counts (PLACEMENT SPACE) in counts_toward_pool/non_fighter_ships; Plenary fleet bonus via hook uses non_fighter_ships which now includes Tyrant.
+- combat.py / battle_units.py / ship_roles.py: Tyrant is a space unit (is_space_unit) -> fights, rolls 3 dice, takes/sustains hits; Plenary planet placement -> not a ship.
+- objective_events.py: Tyrant counts as ship (_is_ship uses PLACEMENT); Plenary counts as space dock via objective_progress.
+- web_data.py: no unit-type classification change needed; space_units/planet_units serialize by zone automatically.
+- strategy_cards/common.py: Plenary counts toward the one-dock-per-planet limit.
+- objective_progress.py: Plenary counts for space-dock objectives and coexistence/ground-stack checks.
+- coexistence.py: Plenary is a structure (exposed/destroyed rules).
+- capture.py: Plenary is a structure (not capturable); docks include Plenary.
+- movement.py: Plenary is a structure for transported-structure rule.
+- capacity.py: Plenary's dock capacity counted via space-dock base types.
+- board_graph.py: Plenary treated as dock for home/treated checks.
+- production.py: Tyrant excluded from SHIP_TYPES and produce(); Plenary excluded (space dock) from production.
+- technology.py: Plenary blocks dock placement on its planet.
+- reactions_invasion.py: Plenary enumerated as a dock.
+- relics_pax_b.py: ad-hoc dock check replaced by predicate; capacity hook removed (catalog handles it).
+
+Latest commit: `fb17eaa`.
 Skipped: frontend QA (out of scope, no frontend changes). Engine tests ignored per QA contract.
 
 Open questions: none.
