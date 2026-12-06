@@ -915,6 +915,74 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "schematics": ("display", 3),
         },
     },
+    "src/core/hooks/agendas_pax_2.py": {
+        "<module>": {
+            "<color>_ps": ("registration", 1),
+            "arbiter": ("display", 1),  # ARBITER_USED effect key
+            "minister_antiquities": ("registration", 1),
+            "minister_commerce": ("registration", 3),
+            "minister_exploration": ("registration", 1),
+            "minister_industry": ("registration", 1),
+            "minister_peace": ("registration", 1),
+            "minister_policy": ("registration", 1),
+            "minister_sciences": ("registration", 3),
+            "minister_war": ("registration", 1),
+        },
+        "_commerce_ready": {
+            "minister_commerce": ("registration", 1),
+        },
+        "_exploration_token_ready": {
+            "minister_exploration": ("registration", 1),
+        },
+        "_explore_ready": {
+            "minister_exploration": ("registration", 1),
+        },
+        "_pax_political_secret_note": {
+            "<color>_ps": ("registration", 1),
+        },
+        "_peace_ready": {
+            "minister_peace": ("registration", 1),
+        },
+        "_political_secret_condition": {
+            "<color>_ps": ("registration", 1),
+        },
+        "_war_ready": {
+            "minister_war": ("registration", 1),
+        },
+        "_war_used_key": {
+            "minister_war": ("display", 1),
+        },
+        "absol_political_secret": {
+            "<color>_ps": ("registration", 2),
+        },
+        "arbiter_elected": {
+            "arbiter": ("registration", 2),
+        },
+        "arbiter_swap": {
+            "arbiter": ("registration", 3),
+        },
+        "crisis_pact": {
+            "crisis": ("registration", 1),
+        },
+        "crisis_primary": {
+            "crisis": ("registration", 1),
+        },
+        "exploration_after_tactical": {
+            "minister_exploration": ("registration", 3),
+        },
+        "exploration_extra_token": {
+            "minister_exploration": ("registration", 3),
+        },
+        "industry_production": {
+            "minister_industry": ("registration", 3),
+        },
+        "peace_end_turn": {
+            "minister_peace": ("registration", 3),
+        },
+        "war_action": {
+            "minister_war": ("registration", 3),
+        },
+    },
     "src/core/hooks/diplomacy_tokens.py": {
         "<module>": {
             "tactical": ("display", 1),

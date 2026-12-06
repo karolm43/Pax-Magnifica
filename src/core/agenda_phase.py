@@ -101,6 +101,14 @@ _PLANET_TRAITS = ("cultural", "hazardous", "industrial")
 COVERT_LEGISLATION = "covert"
 COVERT_LEGISLATION_KEY = f"{ComponentCategory.AGENDA.value}:{COVERT_LEGISLATION}"
 
+# PAX Absol's Political Secret (R51 §51.9): "When you cast votes: You may exhaust up to 3 of the
+# <color> player's planets and cast votes as if you controlled the exhausted planets." Playing
+# the note adds this marker effect for its holder; ``voting_planets`` lists the giver's planets
+# on the holder's ballot and ``cast_vote`` exhausts them as the giver's (M7, T-0124). One source
+# of truth for the cap and the marker key.
+PAX_POLITICAL_SECRET = "promissory_notes:pax_political_secret"
+PAX_POLITICAL_SECRET_PLANETS = 3
+
 
 def covert_legislation_active(registry: StaticDataRegistry) -> bool:
     """Is the OFFICIAL Covert Legislation in play? A PAX replacement has its own branch."""
@@ -536,10 +544,10 @@ def predictive_exhausts_up_front(
     )
 
 
-def voting_planets(
+def _planets_of(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[dict[str, Any]]:
-    """Planety gracza dające głosy: ``{planet, influence, exhausted}`` (głosy > 0).
+    """Planety ``player_id`` dające głosy: ``{planet, influence, exhausted}`` (głosy > 0).
 
     ``influence`` = GŁOSY z planety: wpływ z danych po attachmentach (``planet_stats``) plus
     głosy za każdą wyczerpaną planetę (hook MODIFY ``agenda.votes_per_planet`` - Elder Qanoj: +1,
@@ -580,6 +588,38 @@ def voting_planets(
                     "exhausted": relic_planets.relic_of(pseudo) in player.exhausted_relics,
                 }
             )
+    return sorted(result, key=lambda r: (-int(r["influence"]), str(r["planet"])))
+
+
+def pax_political_secret_giver(state: GameState, player_id: str) -> str | None:
+    """The <color> player whose planets ``player_id`` may use with Absol's Political Secret."""
+    for effect in state.active_effects:
+        if effect.key != PAX_POLITICAL_SECRET or effect.owner != player_id:
+            continue
+        giver = effect.data.get("giver")
+        if giver in state.players:
+            return str(giver)
+    return None
+
+
+def _clear_pax_political_secret(state: GameState, player_id: str) -> None:
+    """The note's vote window is spent with the holder's vote/abstention (MUTATES ``state``)."""
+    for effect in list(state.active_effects):
+        if effect.key == PAX_POLITICAL_SECRET and effect.owner == player_id:
+            active_effects.remove_effect(state, effect.id)
+
+
+def voting_planets(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[dict[str, Any]]:
+    """Planets that give ``player_id`` votes, plus the giver's planets under Absol's Political
+    Secret (those rows carry ``owner``; the holder exhausts them as the giver's, R51 §51.9)."""
+    result = _planets_of(state, registry, player_id)
+    giver = pax_political_secret_giver(state, player_id)
+    if giver is not None and giver != player_id:
+        result.extend(
+            {**row, "owner": giver} for row in _planets_of(state, registry, giver)
+        )
     return sorted(result, key=lambda r: (-int(r["influence"]), str(r["planet"])))
 
 
@@ -711,16 +751,24 @@ def cast_vote(
         )
     if len(set(planets)) != len(planets):
         raise ValueError("The same planet was selected twice.")
-    usable = {
-        row["planet"]: int(row["influence"])
-        for row in voting_planets(state, registry, player_id)
-        if not row["exhausted"]
-    }
+    usable_rows = [
+        row for row in voting_planets(state, registry, player_id) if not row["exhausted"]
+    ]
+    usable = {row["planet"]: int(row["influence"]) for row in usable_rows}
+    # Absol's Political Secret: the giver's planets on this ballot are exhausted as the giver's
+    # (the holder casts their influence as their own votes), at most 3 of them (R51 §51.9).
+    foreign = {row["planet"]: str(row["owner"]) for row in usable_rows if row.get("owner")}
     for planet in planets:
         if planet not in usable:
             raise ValueError(
                 f"Planet {planet} cannot give votes (not yours, exhausted or 0 influence)."
             )
+    foreign_picked = [planet for planet in planets if planet in foreign]
+    if len(foreign_picked) > PAX_POLITICAL_SECRET_PLANETS:
+        raise ValueError(
+            "Absol's Political Secret: exhaust at most "
+            f"{PAX_POLITICAL_SECRET_PLANETS} planets of the other player."
+        )
     votes = sum(usable[p] for p in planets) + trade_goods
     if use_predictive:
         votes += predictive_votes(state, registry, player_id)
@@ -754,7 +802,13 @@ def cast_vote(
         techs=[PREDICTIVE_INTELLIGENCE] if use_predictive else [],
     )
     work.agenda.last_vote_by = player_id
-    exhaust.exhaust_planets(work, player_id, planets)  # R_agenda_phase: wyczerpanie = głos
+    local_picked = [planet for planet in planets if planet not in foreign]
+    exhaust.exhaust_planets(work, player_id, local_picked)  # R_agenda_phase: głos = wyczerpanie
+    for giver in sorted({foreign[planet] for planet in foreign_picked}):
+        exhaust.exhaust_planets(
+            work, giver, [p for p in foreign_picked if foreign[p] == giver]
+        )
+    _clear_pax_political_secret(work, player_id)
     if use_predictive and not variants.official_active(registry, PREDICTIVE_INTELLIGENCE_KEY):
         # PAX text: the card is exhausted WHEN the votes are cast (then readied if the outcome
         # is resolved - ``_resolve``); the official card exhausts only when its outcome loses.
@@ -780,6 +834,7 @@ def abstain(state: GameState, registry: StaticDataRegistry, player_id: str) -> G
     assert work.agenda is not None
     work.agenda.abstained.append(player_id)
     _refund_vote_effects(work, player_id)
+    _clear_pax_political_secret(work, player_id)  # the note's vote window is spent
     work.agenda.last_vote_by = None  # okno „po głosach poprzednika" zamknięte
     if not is_executive(work):
         work.players[player_id].passed = True

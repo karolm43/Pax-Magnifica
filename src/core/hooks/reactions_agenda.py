@@ -157,6 +157,19 @@ def agenda_windows(state: GameState) -> list[OpenWindow]:
             windows.append(OpenWindow(GameEvent.AGENDA_REVEALED, Moment.WHEN, dict(ctx)))
         windows.append(OpenWindow(GameEvent.AGENDA_REVEALED, Moment.AFTER, dict(ctx)))
     if agenda.step in _VOTING_STEPS:
+        if agenda.step is AgendaStep.VOTE:
+            voter = agenda_phase.current_voter(state)
+            if voter is not None:
+                # "When you cast votes" (PAX Absol's / Black Spectrum Political Secret): the
+                # moment the current voter is about to cast, before the ballot is recorded. The
+                # window itself is public; no official card or note uses this moment.
+                windows.append(
+                    OpenWindow(
+                        GameEvent.AGENDA_VOTES_CAST,
+                        Moment.WHEN,
+                        {**base, "player": voter},
+                    )
+                )
         last = agenda.last_vote_by
         if last is not None and last in agenda.votes:
             cast = agenda.votes[last]
