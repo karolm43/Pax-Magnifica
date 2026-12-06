@@ -4,7 +4,7 @@ Facts for T-0043, step 4: what each of the 87 `/dev/fx` animations draws, what t
 says, and whether the picture belongs to that faction. Written for the orchestrator, who decides the
 verdicts; nothing here changes code, recipes or timings.
 
-**Counts.** 62 yes, 21 weak, 4 no (three of the weak ones were removed in T-0054). Every one of the 87 ids appears in exactly one table row (checked by
+**Counts.** 63 yes, 21 weak, 4 no (three of the weak ones were removed in T-0054). Every one of the 88 ids appears in exactly one table row (checked by
 a script over the tables, see the last section). Details of method and sources at the bottom.
 
 ## The `no` entries, worst first
@@ -202,6 +202,7 @@ red, circuits, hex grids, glitches, red eyes, assimilation of machines.
 |---|---|---|---|---|---|
 | `hero:l1z1xhero` | The Helmsman — move the flagship and any dreadnoughts into a system with no rival ships (`leaders/pok.json:1068`). | Honeycomb cells, a large red eye with a turning iris, the real flagship and dreadnoughts tearing into place, glitch bars. | yes | Hex materialisation is the Mindnet's machine space, and the red eye is their own "vacant red eyes" (`factions/base.json:274`). | Done in T-0057. |
 | `signature:abilities:assimilate` | Assimilate — replace each PDS and dock on a gained planet with yours (`abilities/base.json:79`). | Six circuit paths crawling in, three glitch bars, a hex flipping, a scan ring. | yes | The Mindnet takes machines over and rebuilds them (`base.json:274`); the hex flip is the tile changing hands. | Keep. |
+| `units:l1z1x_dreadnought` | Super Dreadnought I/II: the L1Z1X faction dreadnought upgrade (`sdn2`). | plain sprite. Red plasma drive (II hotter, longer). Battle window: slightly larger hull (II more). Entrance: a red optical-array sweep runs bow to stern as it arrives, then the drive ignites (II: two sweeps and a bow flare). Shot: red plasma-battery bolts (II triple with ion wake and shock ring); II fires every second bolt from a red optical eye that opens in space beside it (Mindnet relay). II: red bow glow and a faint red field in battle, a faint static red halo on the map. | yes | sdn2 flavour text: 'black iron and red optical arrays ... plasma batteries' (`entities/lore/cardLore.ts`). | Done in T-0138: motion only and a battle-only size step, no hull parts (U1). |
 
 ## The Barony of Letnev
 
@@ -490,6 +491,6 @@ thing (a real token, machine, place, body or ritual) and reads in one second. Th
 
 ## Coverage check
 
-A script counted the first cell of every table row: 87 distinct ids, each appearing exactly once,
-equal to the catalogue (`31` signatures + `34` heroes + `22` tokens, moments and the relic). The run
+A script counted the first cell of every table row: 88 distinct ids, each appearing exactly once,
+equal to the catalogue plus the faction unit look (`31` signatures + `34` heroes + `22` tokens, moments and the relic + 1 unit). The run
 is reproducible with a three-line parser over the `| \`kind:key\` |` cells.

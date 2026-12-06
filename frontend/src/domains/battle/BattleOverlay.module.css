@@ -2430,6 +2430,40 @@
     0 0 18px 6px rgba(227, 34, 44, 0.6);
 }
 
+/* Super Dreadnought II relay (T-0138, `relayOrigin` in BattleVolley.tsx): a red optical array
+   opens in empty space beside the hull - a dark pupil in a red iris with a bright rim - stares
+   for a beat, fires, and closes. 0.75 s, starting 0.25 s before its bolt. */
+.muzzle[data-relay] {
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  background: radial-gradient(circle, rgba(20, 0, 2, 0.95) 0 16%, #ff5a48 22%, rgba(227, 34, 44, 0.85) 38%, rgba(120, 8, 14, 0.4) 58%, transparent 72%);
+  box-shadow:
+    0 0 0 2px rgba(255, 140, 120, 0.85),
+    0 0 18px 6px rgba(227, 34, 44, 0.65);
+  animation: sdnRelayEye 0.75s ease-in-out var(--delay) both;
+}
+
+@keyframes sdnRelayEye {
+  0% {
+    opacity: 0;
+    transform: scaleX(1) scaleY(0.05);
+  }
+  25% {
+    opacity: 1;
+    transform: scaleX(1) scaleY(1);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.18);
+    filter: brightness(1.6);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1.1) scaleY(0.05);
+  }
+}
+
 .impact[data-sdn] {
   background: radial-gradient(circle, #fff 0%, #ffd2c8 16%, rgba(227, 34, 44, 0.85) 38%, rgba(110, 8, 14, 0.45) 56%, transparent 72%);
   filter: drop-shadow(0 0 14px rgba(227, 34, 44, 0.95));
@@ -2445,6 +2479,207 @@
 
 .impact[data-sdn="2"]::after {
   border: 3px solid rgba(255, 128, 108, 0.9);
+}
+
+/* Super Dreadnought motion (T-0138, rule U1 "Final how": motion only, the sprite stays plain).
+   Engines burn L1Z1X red with a restless flicker (I) or hotter and longer (II; length from
+   `FACTION_ENGINES` in `shared/ui/Unit/engines.ts`), and II's red optical array glows slowly on
+   the bow. Reduced motion stops every animation here (list below). */
+/* Size step in the battle window only (I a little larger than a plain dreadnought, II larger
+   again); the battle unit table and the map draw the plain sprite. `--sdn-scale` is set by
+   BattleFleet from `FACTION_MOTION`, which also pushes the engines back by the same factor. */
+.ship[data-sdn] .shipSprite :global(.unit-sprite) {
+  scale: var(--sdn-scale, 1);
+}
+
+/* II's Mindnet aura: a faint red field under the hull, breathing slowly. */
+.sdnAura {
+  position: absolute;
+  top: calc(50% + var(--ey, 0px));
+  left: calc(50% + var(--ex, 0px));
+  width: calc(var(--ship-size, 50px) * 1.5);
+  height: calc(var(--ship-size, 50px) * 1.5);
+  margin: calc(var(--ship-size, 50px) * -0.75) 0 0 calc(var(--ship-size, 50px) * -0.75);
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(227, 34, 44, 0.28) 0%, rgba(160, 14, 20, 0.16) 42%, transparent 68%);
+  box-shadow: inset 0 0 0 1px rgba(255, 96, 84, 0.18);
+  animation: sdnAuraBreath 5s ease-in-out infinite;
+  animation-delay: calc(var(--ph, 0) * -5s);
+}
+
+@keyframes sdnAuraBreath {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+.ship[data-sdn]:not([data-damaged]) .engine {
+  opacity: 0.85;
+  animation: sdnEngineFlicker 0.9s ease-in-out infinite alternate;
+  animation-delay: calc(var(--k, 0) * -0.3s + var(--ph, 0) * -0.9s);
+}
+
+.ship[data-side="left"][data-sdn] .engine {
+  background: linear-gradient(to left, rgba(255, 236, 228, 0.95), rgba(227, 34, 44, 0.75) 30%, rgba(120, 8, 14, 0.35) 70%, transparent);
+}
+
+.ship[data-side="right"][data-sdn] .engine {
+  background: linear-gradient(to right, rgba(255, 236, 228, 0.95), rgba(227, 34, 44, 0.75) 30%, rgba(120, 8, 14, 0.35) 70%, transparent);
+}
+
+.ship[data-side="left"][data-sdn="2"] .engine {
+  background: linear-gradient(to left, #fff, rgba(255, 196, 120, 0.95) 14%, rgba(255, 64, 48, 0.85) 38%, rgba(140, 10, 16, 0.4) 72%, transparent);
+  filter: blur(1.4px) drop-shadow(0 0 4px rgba(255, 64, 48, 0.8));
+}
+
+.ship[data-side="right"][data-sdn="2"] .engine {
+  background: linear-gradient(to right, #fff, rgba(255, 196, 120, 0.95) 14%, rgba(255, 64, 48, 0.85) 38%, rgba(140, 10, 16, 0.4) 72%, transparent);
+  filter: blur(1.4px) drop-shadow(0 0 4px rgba(255, 64, 48, 0.8));
+}
+
+.ship[data-side="left"][data-sdn] .wake {
+  background: linear-gradient(to left, rgb(255 230 220 / 0.9), rgb(227 34 44 / 0.6) 22%, transparent);
+}
+
+.ship[data-side="right"][data-sdn] .wake {
+  background: linear-gradient(to right, rgb(255 230 220 / 0.9), rgb(227 34 44 / 0.6) 22%, transparent);
+}
+
+.sdnArray {
+  position: absolute;
+  left: calc(50% - var(--ship-size, 50px) * 0.36);
+  top: calc(50% - var(--ship-size, 50px) * 0.36);
+  width: calc(var(--ship-size, 50px) * 0.3);
+  height: calc(var(--ship-size, 50px) * 0.3);
+  border-radius: 50%;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background: radial-gradient(circle, rgba(255, 120, 100, 0.85) 0%, rgba(227, 34, 44, 0.5) 38%, transparent 70%);
+  opacity: 0.35;
+  animation: sdnArrayGlow 3.6s ease-in-out infinite;
+  animation-delay: calc(var(--ph, 0) * -3.6s);
+}
+
+@keyframes sdnEngineFlicker {
+  0% {
+    transform: scaleX(0.9) scaleY(0.92);
+    opacity: 0.75;
+  }
+  40% {
+    transform: scaleX(1.08) scaleY(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(0.97) scaleY(0.96);
+    opacity: 0.88;
+  }
+}
+
+@keyframes sdnArrayGlow {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+/* ENTRANCE (once, when the fleet arrives): as the Super Dreadnought settles at the end of its
+   `fleetFly` wave, its red optical array sweeps the hull bow to stern - the Mindnet waking the
+   ship (sdn2 flavour text: "black iron and red optical arrays") - and the plasma drive ignites
+   long, then settles into its flicker. II: a second, brighter sweep and the bow array flares.
+   0.8 s in all (2.2 s .. 3.0 s after its wave starts), timed to the ship's own wave (`--rank`, `--ph` as in `fleetFly`). */
+.sdnArrive {
+  --sdn-at: calc(var(--rank, 0) * 0.32s + var(--ph, 0) * 0.16s + 2.2s);
+  position: absolute;
+  top: calc(50% + var(--ey, 0px) - var(--ship-size, 50px) * 0.42);
+  left: calc(50% + var(--ex, 0px) - 5px);
+  width: 10px;
+  height: calc(var(--ship-size, 50px) * 0.84);
+  border-radius: 5px;
+  pointer-events: none;
+  opacity: 0;
+  mix-blend-mode: screen;
+  background: linear-gradient(to bottom, transparent, rgba(255, 150, 130, 0.95) 22%, #fff 50%, rgba(255, 150, 130, 0.95) 78%, transparent);
+  box-shadow:
+    0 0 12px 6px rgba(227, 34, 44, 0.8),
+    0 0 28px 10px rgba(160, 14, 20, 0.45);
+}
+
+.sdnArrive[data-sweep="2"] {
+  --sdn-at: calc(var(--rank, 0) * 0.32s + var(--ph, 0) * 0.16s + 2.38s);
+  box-shadow:
+    0 0 16px 8px rgba(255, 64, 48, 0.9),
+    0 0 36px 14px rgba(227, 34, 44, 0.5);
+}
+
+.formation:not([data-entered]) .sdnArrive {
+  animation: sdnSweep 0.62s cubic-bezier(0.4, 0, 0.3, 1) var(--sdn-at) both;
+}
+
+.formation:not([data-entered]) .ship[data-sdn]:not([data-damaged]) .engine {
+  animation: sdnIgnite 0.65s ease-out calc(var(--rank, 0) * 0.32s + var(--ph, 0) * 0.16s + 2.35s) both;
+}
+
+.formation:not([data-entered]) .sdnArray {
+  animation: sdnArrayWake 0.8s ease-out calc(var(--rank, 0) * 0.32s + var(--ph, 0) * 0.16s + 2.2s) both;
+}
+
+/* Bow (towards the enemy, -dir) to stern (+dir). */
+@keyframes sdnSweep {
+  0% {
+    opacity: 0;
+    transform: translateX(calc(var(--dir, -1) * var(--ship-size, 50px) * -0.44)) scaleY(0.4);
+  }
+  18% {
+    opacity: 1;
+    transform: translateX(calc(var(--dir, -1) * var(--ship-size, 50px) * -0.34)) scaleY(1);
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(calc(var(--dir, -1) * var(--ship-size, 50px) * 0.44)) scaleY(0.6);
+  }
+}
+
+@keyframes sdnIgnite {
+  0% {
+    opacity: 0.3;
+    transform: scaleX(0.4);
+  }
+  35% {
+    opacity: 1;
+    transform: scaleX(1.9);
+  }
+  100% {
+    opacity: 0.85;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes sdnArrayWake {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.5);
+  }
+  100% {
+    opacity: 0.3;
+    transform: scale(1);
+  }
 }
 
 @keyframes protoSpin {
@@ -3220,6 +3455,9 @@
   .rank,
   .hull,
   .engine,
+  .sdnArray,
+  .sdnArrive,
+  .sdnAura,
   .portal,
   .corona,
   .coronaRing,

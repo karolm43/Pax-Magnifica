@@ -130,6 +130,34 @@ export function sdnOf(el: Element | null | undefined): string | undefined {
   return el?.getAttribute("data-sdn") ?? undefined;
 }
 
+/**
+ * Super Dreadnought II "Mindnet relay" (T-0138, rule U1 widened: shots from unexpected points).
+ * Lore: the sdn2 flavour text's "red optical arrays" (`entities/lore/cardLore.ts`). Every second
+ * bolt of a II leaves NOT from the hull but from a red optical array that opens in space beside it
+ * (alternating flanks, a little behind the ship). Version I and every other ship fire from the hull.
+ * Returns the origin and whether it is a relay point.
+ */
+export function relayOrigin(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  shipSize: number,
+  shot: number,
+  sdn: string | undefined,
+): { x: number; y: number; relay: boolean } {
+  if (sdn !== "2" || shot % 2 === 0) return { ...from, relay: false };
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const flank = shot % 4 === 1 ? 1 : -1;
+  const off = shipSize * 0.85;
+  const back = shipSize * 0.35;
+  return {
+    x: from.x + (-dy / len) * off * flank - (dx / len) * back,
+    y: from.y + (dx / len) * off * flank - (dy / len) * back,
+    relay: true,
+  };
+}
+
 /** Rodzaj broni pocisku: AFB = flak; rakiety z krążowników; reszta laser (co 3.) i plazma. */
 export function shotKind(
   s: {
@@ -189,6 +217,8 @@ type Shot = {
   proto?: string;
   /** Super Dreadnought (L1Z1X, level "1"/"2"): plasma battery bolts, never a missile. */
   sdn?: string;
+  /** Fired from a Super Dreadnought II relay point beside the hull (`relayOrigin`). */
+  relay?: boolean;
   /** Walka naziemna: kula smugowa albo pocisk artylerii (łukiem). */
   ground?: "tracer" | "shell";
   /** Znak łuku pocisku artylerii (−1, gdy tor biegnie w lewo). */
@@ -290,8 +320,10 @@ export function VolleyLayer({
         if (arms.ground) {
           recoil(shooterEl, arms.ground, bolt.from === "left" ? -1 : 1, plan.delayMs);
         }
-        const dx = plan.to.x - plan.from.x;
-        const dy = plan.to.y - plan.from.y;
+        const sp = m.placed.get(shooterEl);
+        const from = relayOrigin(plan.from, plan.to, Math.min(sp?.w ?? 60, sp?.h ?? 60), bolt.shot, sdn);
+        const dx = plan.to.x - from.x;
+        const dy = plan.to.y - from.y;
         const len = Math.hypot(dx, dy) || 1;
         const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
         const bow = (bolt.shot % 2 === 0 ? 1 : -1) * len * (0.16 + Math.random() * 0.12);
@@ -299,8 +331,9 @@ export function VolleyLayer({
           {
             ...arms,
             id: bolt.id,
-            x1: plan.from.x,
-            y1: plan.from.y,
+            x1: from.x,
+            y1: from.y,
+            relay: from.relay || undefined,
             tx: plan.to.x,
             ty: plan.to.y,
             len,
@@ -314,8 +347,8 @@ export function VolleyLayer({
             sun: base === "ws",
             proto: shooterEl.getAttribute("data-proto") ?? undefined,
             sdn,
-            cx: (plan.from.x + plan.to.x) / 2 + (-dy / len) * bow,
-            cy: (plan.from.y + plan.to.y) / 2 + (dx / len) * bow,
+            cx: (from.x + plan.to.x) / 2 + (-dy / len) * bow,
+            cy: (from.y + plan.to.y) / 2 + (dx / len) * bow,
           },
         ];
       }
@@ -376,14 +409,20 @@ export function VolleyLayer({
       const heavy = HEAVY_BASES.has(base) || (ground && base === "mf");
       const weapon = ground ? groundWeapon(base) : undefined;
       if (weapon) recoil(shooter, weapon, bolt.from === "left" ? -1 : 1, bolt.delayMs);
-      const from = {
-        x: center0.x + ((tx - center0.x) / d0) * reach,
-        y: center0.y + ((ty - center0.y) / d0) * reach,
-      };
+      const sdn = sdnOf(shooter);
+      const from = relayOrigin(
+        {
+          x: center0.x + ((tx - center0.x) / d0) * reach,
+          y: center0.y + ((ty - center0.y) / d0) * reach,
+        },
+        { x: tx, y: ty },
+        Math.min(sr?.w ?? 60, sr?.h ?? 60),
+        bolt.shot,
+        sdn,
+      );
       const dx = tx - from.x;
       const dy = ty - from.y;
       const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
-      const sdn = sdnOf(shooter);
       const missile =
         !ground &&
         volley.phase !== "AFB" &&
@@ -398,6 +437,7 @@ export function VolleyLayer({
           id: bolt.id,
           x1: from.x,
           y1: from.y,
+          relay: from.relay || undefined,
           tx,
           ty,
           len: Math.hypot(dx, dy),
@@ -596,13 +636,15 @@ export function VolleyLayer({
           data-sun={s.sun || undefined}
           data-proto={s.proto}
           data-sdn={s.sdn}
+          data-relay={s.relay || undefined}
           data-ground={s.ground}
           style={
             {
               left: s.x1,
               top: s.y1,
-              // War sun „ładuje" żar ~0,6 s przed wystrzałem.
-              "--delay": `${s.sun ? s.delayMs - 600 : s.delayMs}ms`,
+              // War sun „ładuje" żar ~0,6 s przed wystrzałem; a Super Dreadnought II relay eye
+              // opens 0.25 s before its bolt.
+              "--delay": `${s.sun ? s.delayMs - 600 : s.relay ? s.delayMs - 250 : s.delayMs}ms`,
             } as CSSProperties
           }
         />

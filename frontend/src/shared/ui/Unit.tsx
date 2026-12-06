@@ -15,9 +15,6 @@ import { DimensionalTearToken } from "./Unit/overlays/DimensionalTearToken";
 import { SpecialUnitsOverlay } from "./Unit/overlays/SpecialUnitsOverlay";
 import { assetUrl } from "@/shared/assets/resolveAsset";
 import { getUnitSprite } from "./Unit/unitSprites";
-import { UnitHardwareOverlay } from "./Unit/hardware/UnitHardwareOverlay";
-import { useUnitHardware } from "./Unit/hardware/useUnitHardware";
-import type { UnitHardware } from "./Unit/hardware/unitHardware";
 
 type UnitProps = {
   unitType: string;
@@ -38,11 +35,6 @@ type UnitProps = {
   /** Show faction-specific tokens like dimensional tear. Defaults to true. */
   showFactionTokens?: boolean;
   damageMarkerDelayMs?: number;
-  /**
-   * Hull hardware of a faction unit upgrade (rule U1). Omitted = resolved from the owner's
-   * owned units in the game (`useUnitHardware`); `null` = none (e.g. a plain reference icon).
-   */
-  hardware?: UnitHardware | null;
 };
 
 export function Unit({
@@ -62,13 +54,7 @@ export function Unit({
   scaleSprite,
   showFactionTokens = true,
   damageMarkerDelayMs,
-  hardware: hardwareProp,
 }: UnitProps) {
-  const resolvedHardware = useUnitHardware(unitType, faction);
-  const hardware = hardwareProp === undefined ? resolvedHardware : hardwareProp;
-  const hardwareLayer = hardware && (
-    <UnitHardwareOverlay hardware={hardware} colorAlias={colorAlias} />
-  );
   const defaultAlt = computeDefaultAlt(alt, faction, colorAlias, unitType);
   const tokenSuffix = computeTokenSuffix(colorAlias);
   const urlColor = computeUrlColor(unitType, colorAlias);
@@ -112,19 +98,14 @@ export function Unit({
           alt={defaultAlt}
           className={className}
           scaled={scaleSprite}
-        >
-          {hardwareLayer}
-        </SpriteUnitImage>
+        />
       ) : (
-        <>
-          <BaseUnitImage
-            urlColor={urlColor}
-            unitType={unitType}
-            alt={defaultAlt}
-            className={className}
-          />
-          {hardwareLayer}
-        </>
+        <BaseUnitImage
+          urlColor={urlColor}
+          unitType={unitType}
+          alt={defaultAlt}
+          className={className}
+        />
       )}
       <SpecialUnitsOverlay faction={faction} unitType={unitType} />
       {!fighterOrInfantry && <DecalImage path={decalPath} />}

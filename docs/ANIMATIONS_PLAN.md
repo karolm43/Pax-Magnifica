@@ -82,20 +82,43 @@ sections below hold the same answers line by line; this list is the index.
     adds more or bigger hardware than version I. Motion stays only in the battle shot effect.
   - *Pilot first (orchestrator's proposal, not yet confirmed by the user):* one unit, judged by the user,
     before the other seven.
+  - *Pilot verdict (user, 2026-12-06, on T-0137):* rejected — the flat vector parts (solid black/grey plates,
+    thin antennae with dots) do not match the style of the raster unit sprites and stand out too much. The
+    look must **not stand out from the sprite style**. First try hardware that is sprite-native (same texture,
+    shading and white sticker outline as the sprite); if that cannot be made to blend in, drop the parts and
+    tell versions apart with **scale, engine colour and animation** instead. Rework: T-0138.
+  - *Shots and scope (user, 2026-12-06):* every faction unit has its own shot effect, different from every
+    other unit's (the T-0137 plasma bolts may stay for the Super Dreadnought). Every faction unit must stand
+    out — the user wants all of them covered, not only the eight ticked below (list being checked).
+    "Faction unit" here = a faction unit that replaces a base unit type (I and II). Flagships and mechs are
+    out of U1: they already differ per faction.
+  - *Final "how" (user, 2026-12-06, after T-0138 stills):* no hull parts and no scale — sprite-native parts
+    looked good on the Super Dreadnought but cannot work for every unit (infantry, fighters, PDS, docks). Every
+    faction unit, I and II, is told apart by **motion only**: its own engine look (colour, length, flicker), its
+    own shot effect, and optionally a special entrance (arriving in battle / on the map flight) or a special
+    effect in the battle window. The sprite at rest on the map stays the plain sprite. This replaces the
+    "physical hardware" how above.
+  - *Widened (user, 2026-12-06, same day):* size may differ after all, and any effect that is not part of the
+    hull is welcome — auras, shots fired from unexpected points (not from the hull's own guns), distinctive
+    movement animations. The designer is asked to invent something striking per unit, still in the existing
+    battle fx grammar and within the drawing rules at the top.
 - **P1 — ticked without a description.** A ticked line with no description is `new`; the designer
   proposes the look under the drawing rules at the top. Where `Now` already holds an idea, start from it.
 - **Removed stays removed.** `drop` on a line that is already `❌ REMOVED` means no animation, nothing to do.
 
-### Next block — `new` (31)
+### Next block — `new` (39)
 
 | Faction | Component | Look |
 |---|---|---|
 | Arborec | Letani Warrior II (`lw2`) | U1, I and II |
 | Argent | Strike Wing Alpha II (`swa2`) | U1, I and II |
+| Bastion | 4X41C "Helios" V2 (`helios2`) | U1, I and II |
 | Bastion | Galvanize | galvanized units look different in battle, own effect from the lore |
 | Bastion | Proxima Targeting VI (`proxima`) | Harrow-style bombardment shots at your own ground forces; galvanized units cancel hits |
+| Cabal | Dimensional Tear II (`dt2`) | U1, I and II (the Dimensional Tear token stays) |
 | Cabal | Vortex (`vtx`) | P1, start from the `Now` idea |
 | Cabal | Al'raith Ix Ianovar (`cabalbt`) | its own Fracture entry, not the generic one |
+| Crimson | Exile II (`exile2`) | U1, I and II |
 | Empyrean | Dark Pact | simple animation on the note in hand |
 | Empyrean | Blood Pact | simple animation on the note in hand |
 | Keleres | I.I.H.Q. Modernization (`keleresbt`) | P1 |
@@ -107,12 +130,17 @@ sections below hold the same answers line by line; this list is the index.
 | Mentak | The Table's Grace (`mentakbt`) | Cruiser II carrying the card: new look and battle effect |
 | Muaat | Prototype War Sun II (`pws2`) | U1, I and II |
 | Muaat | Stellar Genesis (`muaatbt`) | P1 |
+| Naalu | Hybrid Crystal Fighter II (`hcf2`) | U1, I and II |
 | Naalu | Telepathic | P1 |
 | Naaz-Rokha | Absolute Synergy (`naazbt`) | P1 |
 | Nomad | Memoria I | P1 |
+| Ral Nel | Linkship II (`linkship2`) | U1, I and II |
 | Saar | Floating Factory II (`ffac2`) | U1, I and II |
 | Sardakk | Exotrireme II (`exo2`) | U1, I and II; the live sacrifice animation stays |
+| Sol | Advanced Carrier II (`ac2`) | U1, I and II |
 | Sol | Spec Ops II (`so2`) | U1, I and II |
+| Titans | Hel-Titan II (`ht2`) | U1, I and II |
+| Titans | Saturn Engine II (`se2`) | U1, I and II |
 | Titans | Terraform | P1 |
 | Winnu | Blood Ties | P1 |
 | Winnu | Lazax Gate Folding (`lgf`) | alpha + beta marks on the system, connections via `WormholeLinkLayer` |
@@ -271,11 +299,11 @@ Asset paths: `assets/data/factions/pok.json:3` (faction block).
   - Now: ⚪ NONE
   - Decision: new
   - How it should look: Battle window: show the incoming BOMBARDMENT shots in the style planned for the L1Z1X Harrow (targeting lines from orbit), but aimed at your own ground forces, and show your galvanized units cancelling the hits. Same family as Harrow, visibly different.
-- [ ] **4X41C "Helios" V2 (`helios2`)** · Faction tech
+- [x] **4X41C "Helios" V2 (`helios2`)** · Faction tech
   - Card: "This unit's PRODUCTION value is equal to 4 more than the resource value of this planet."
   - Now: ⚪ NONE
-  - Decision:
-  - How it should look:
+  - Decision: new (user 2026-12-06: every faction unit stands out)
+  - How it should look: Faction unit rule U1 (see "Shared rules from the user's answers"). Covers 4X41C "Helios" V1 and V2.
 - [ ] **The Egeiro** · Flagship
   - Card: "Apply +1 to the result of each of this unit's combat rolls for each non-home system that contains a planet you control."
   - Now: ⚪ NONE
@@ -331,11 +359,11 @@ Asset paths: `assets/data/factions/te_factions.json:3` (faction block).
   - Now: ⚪ NONE
   - Decision:
   - How it should look:
-- [ ] **Dimensional Tear II (`dt2`)** · Faction tech
+- [x] **Dimensional Tear II (`dt2`)** · Faction tech
   - Card: "PRODUCTION 7. This system is a gravity rift; your ships do not roll for this gravity rift..."
   - Now: ⚪ NONE
-  - Decision:
-  - How it should look:
+  - Decision: new (user 2026-12-06: every faction unit stands out)
+  - How it should look: Faction unit rule U1 (see "Shared rules from the user's answers"). Covers Dimensional Tear I and II.
 - [x] **Vortex (`vtx`)** · Faction tech
   - Card: "ACTION: Exhaust this card to choose another player's non-structure unit in a system that is adjacent to 1 or more of your space docks. Capture 1 unit of that type..."
   - Now: ➕ READY (T-0064) — idea: the Cabal's dark maw opens over the system and one rival sprite is pulled in (recommended, map)
@@ -486,11 +514,11 @@ Asset paths: `assets/data/factions/base.json:66` (faction block).
   - Now: ❌ REMOVED (T-0054) (idea if it returns: a ship re-forming in the breach light over the home dock)
   - Decision:
   - How it should look:
-- [ ] **Exile II (`exile2`)** · Faction tech
+- [x] **Exile II (`exile2`)** · Faction tech
   - Card: "ANTI-FIGHTER BARRAGE 6 (x3). At the end of any player's combat ... you may place 1 active or inactive breach in that system."
   - Now: ⚪ NONE (the breach token is the animation)
-  - Decision:
-  - How it should look:
+  - Decision: new (user 2026-12-06: every faction unit stands out)
+  - How it should look: Faction unit rule U1 (see "Shared rules from the user's answers"). Covers Exile I and II.
 - [ ] **Quietus** · Flagship
   - Card: "While this unit is in a system that contains an active breach, other players' units in systems with active breaches lose all of their unit abilities."
   - Now: ⚪ NONE
@@ -1342,11 +1370,11 @@ Asset paths: `assets/data/factions/base.json:475` (faction block).
   - Now: ⚪ NONE
   - Decision:
   - How it should look:
-- [ ] **Hybrid Crystal Fighter II (`hcf2`)** · Faction tech
+- [x] **Hybrid Crystal Fighter II (`hcf2`)** · Faction tech
   - Card: Unit upgrade — "Cost 1(x2), Combat 7, Move 2. This unit may move without being transported..."
   - Now: ⚪ NONE
-  - Decision:
-  - How it should look:
+  - Decision: new (user 2026-12-06: every faction unit stands out)
+  - How it should look: Faction unit rule U1 (see "Shared rules from the user's answers"). Covers Hybrid Crystal Fighter I and II.
 - [ ] **Matriarch** · Flagship
   - Card: "During an invasion in this system, you may commit fighters to planets as if they were ground forces."
   - Now: ⚪ NONE
@@ -1597,11 +1625,11 @@ Asset paths: `assets/data/factions/pok.json:147` (faction block).
   - Now: ❌ REMOVED (T-0054) (idea if it returns: a PDS assembling out of a lattice of invoice-like tiles)
   - Decision:
   - How it should look:
-- [ ] **Linkship II (`linkship2`)** · Faction tech
+- [x] **Linkship II (`linkship2`)** · Faction tech
   - Card: "This unit can use the SPACE CANNON ability of one of your structures in its space area..."
   - Now: ⚪ NONE
-  - Decision:
-  - How it should look:
+  - Decision: new (user 2026-12-06: every faction unit stands out)
+  - How it should look: Faction unit rule U1 (see "Shared rules from the user's answers"). Covers Linkship I and II.
 - [ ] **Last Dispatch** · Flagship
   - Card: "When this unit retreats, you may destroy 1 ship in the active system that does not have SUSTAIN DAMAGE."
   - Now: 🟢 KEEP (T-0043) (plays as the `dispatch` moment)
@@ -1772,11 +1800,11 @@ Asset paths: `assets/data/factions/base.json:737` (faction block).
   - Now: ⚪ NONE
   - Decision: new
   - How it should look: Faction unit rule U1 (see "Shared rules from the user's answers"). Covers Spec Ops I and II.
-- [ ] **Advanced Carrier II (`ac2`)** · Faction tech
+- [x] **Advanced Carrier II (`ac2`)** · Faction tech
   - Card: Unit upgrade — "Cost 3, Combat 9, Move 2, Capacity 8, SUSTAIN DAMAGE."
   - Now: ⚪ NONE
-  - Decision:
-  - How it should look:
+  - Decision: new (user 2026-12-06: every faction unit stands out)
+  - How it should look: Faction unit rule U1 (see "Shared rules from the user's answers"). Covers Advanced Carrier I and II.
 - [ ] **Genesis** · Flagship
   - Card: "At the end of the status phase, place 1 infantry from your reinforcements in this system's space area."
   - Now: ⚪ NONE — rejected: automatic and frequent (once per round)
@@ -1832,16 +1860,16 @@ Asset paths: `assets/data/factions/base.json:801` (faction block).
   - Now: ⚪ NONE
   - Decision:
   - How it should look:
-- [ ] **Hel-Titan II (`ht2`)** · Faction tech
+- [x] **Hel-Titan II (`ht2`)** · Faction tech
   - Card: "This unit is treated as both a structure and a ground force. It cannot be transported."
   - Now: ⚪ NONE
-  - Decision:
-  - How it should look:
-- [ ] **Saturn Engine II (`se2`)** · Faction tech
+  - Decision: new (user 2026-12-06: every faction unit stands out)
+  - How it should look: Faction unit rule U1 (see "Shared rules from the user's answers"). Covers Hel-Titan I and II.
+- [x] **Saturn Engine II (`se2`)** · Faction tech
   - Card: Unit upgrade — "Cost 2, Combat 6, Move 3, Capacity 2, SUSTAIN DAMAGE."
   - Now: ⚪ NONE
-  - Decision:
-  - How it should look:
+  - Decision: new (user 2026-12-06: every faction unit stands out)
+  - How it should look: Faction unit rule U1 (see "Shared rules from the user's answers"). Covers Saturn Engine I and II.
 - [ ] **Ouranos** · Flagship
   - Card: "DEPLOY: After you activate a system that contains 1 or more of your PDS, you may replace 1 of those PDS with this unit."
   - Now: ⚪ NONE

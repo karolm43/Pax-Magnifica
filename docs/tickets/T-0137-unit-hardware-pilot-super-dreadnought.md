@@ -1,7 +1,7 @@
 ---
 id: T-0137
 title: Unit hardware pilot - L1Z1X Super Dreadnought I and II
-status: review
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-06
@@ -114,6 +114,11 @@ src/domains/map src/styles` â†’ 69 files, 439 passed; full `npx vitest --run` â†
   `hardware={{kind:"super-dreadnought",level:2}}` where the Super Dreadnought II card should show II.
 - `protoWarSunLevel(lookupUnit(...))` (`BattleFleet.tsx`) shows level II when no player data is loaded, because `lookupUnit`
   then prefers the upgrade. I did not change it; the new resolver avoids that problem.
+
+## Outcome
+
+The user rejected this look on 2026-12-06 (flat parts clash with the sprite style). T-0138 deleted the hull
+parts and replaced them with a motion-only look; this ticket is closed as superseded.
 
 ## Out of scope
 

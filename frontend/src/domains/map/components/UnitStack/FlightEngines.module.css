@@ -65,6 +65,58 @@
   );
 }
 
+/* Super Dreadnought (L1Z1X, T-0138, rule U1 "Final how": motion only): the plasma drive burns
+   L1Z1X red; II hotter (white-amber core) and longer (`FACTION_ENGINES` in engines.ts), with a
+   faster flicker. At launch a red ignition burst flares once at the stern (the battle window's
+   entrance, in small). Reduced motion hides the whole engine group (below). */
+.ignite {
+  position: absolute;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(circle, #fff 0%, rgba(255, 150, 130, 0.9) 22%, rgba(227, 34, 44, 0.55) 48%, transparent 70%);
+  box-shadow: 0 0 0 2px rgba(255, 96, 84, 0.55);
+  animation: sdnIgnite 0.7s ease-out var(--map-transition-delay, 0ms) both;
+}
+
+.engines[data-sdn="2"] .ignite {
+  box-shadow: 0 0 0 2px rgba(255, 128, 108, 0.8), 0 0 16px 4px rgba(255, 64, 48, 0.6);
+  animation-duration: 0.85s;
+}
+
+@keyframes sdnIgnite {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+}
+
+.engines[data-sdn] .flame {
+  background:
+    radial-gradient(ellipse 22% 50% at 6% 50%, rgba(255, 255, 255, 1), rgba(255, 210, 200, 0.9) 60%, transparent),
+    linear-gradient(to right, rgba(255, 228, 220, 0.95), rgba(239, 68, 68, 0.88) 24%, rgba(153, 27, 27, 0.45) 58%, transparent);
+  box-shadow: 0 0 10px 2px rgba(227, 34, 44, 0.45);
+}
+
+.engines[data-sdn] .wake {
+  background: linear-gradient(to right, rgba(252, 165, 165, 0.42), rgba(227, 34, 44, 0.2) 35%, rgba(127, 29, 29, 0.07) 70%, transparent);
+}
+
+.engines[data-sdn="2"] .flame {
+  background:
+    radial-gradient(ellipse 24% 50% at 6% 50%, #fff, rgba(255, 214, 150, 0.95) 60%, transparent),
+    linear-gradient(to right, #fff, rgba(255, 190, 110, 0.95) 14%, rgba(255, 64, 48, 0.9) 36%, rgba(153, 27, 27, 0.45) 66%, transparent);
+  box-shadow: 0 0 14px 3px rgba(255, 64, 48, 0.55);
+  animation-duration: 0.22s;
+}
+
 /* Spool up while the ship launches, full burn in flight, cut while it settles. */
 @keyframes flightBurn {
   0% {

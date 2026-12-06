@@ -18,6 +18,8 @@ import { useMapFlightAnimation } from "./UnitStack/useMapFlightAnimation";
 import { GalvanizeBadge } from "./UnitStack/GalvanizeBadge";
 import { LooseCargo } from "./UnitStack/LooseCargo";
 import { FlightEngines } from "./UnitStack/FlightEngines";
+import { useFactionUnit } from "@/shared/ui/Unit/useFactionUnit";
+import { superDreadnoughtLevel } from "@/shared/ui/Unit/factionUnit";
 import {
   flightOptions,
   isVisibleFlight,
@@ -160,6 +162,8 @@ export function UnitStack({
     !travelsByGate(unitType) &&
     getGenericUnitDataByAsyncId(unitType)?.isShip === true;
   const enginesLit = rotateInFlight && isVisibleFlight(mapTransition);
+  // Faction unit + version of this stack (rule U1, T-0138): its own flight engines.
+  const factionUnit = useFactionUnit(unitType, faction);
   const flightRef = useMapFlightAnimation(
     flightOptions(mapTransition, x, y, rotateInFlight),
   );
@@ -272,6 +276,7 @@ export function UnitStack({
       {...handlers}
       {...dragProps}
       {...shipTag}
+      data-sdn={superDreadnoughtLevel(factionUnit) ?? undefined}
       className={`${classes.stackWrapper} ${wrapperClass} ${dndEnabled ? classes.draggable : ""} ${isLoadTarget ? classes.loadTarget : ""} ${selectedCount > 0 ? classes.multiSelected : ""} ${inHand ? classes.inHand : ""}`}
       style={{
         left: `${x + (footprint.left + footprint.right) / 2}px`,
@@ -365,6 +370,7 @@ export function UnitStack({
               mapTransition?.flightPath?.some((leg) => leg.anomaly === "asteroid") ?? false
             }
             gravityDrive={mapTransition?.gravityDrive ?? false}
+            factionUnit={factionUnit}
           />,
           unit,
         ];

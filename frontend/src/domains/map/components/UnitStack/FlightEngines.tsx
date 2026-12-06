@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
-import { ENGINES } from "@/shared/ui/Unit/engines";
+import { ENGINES, engineLengthFactor } from "@/shared/ui/Unit/engines";
+import { superDreadnoughtLevel, type FactionUnit } from "@/shared/ui/Unit/factionUnit";
 import { getUnitSprite } from "@/shared/ui/Unit/unitSprites";
 import classes from "./FlightEngines.module.css";
 
@@ -38,6 +39,7 @@ export function FlightEngines({
   throttled = false,
   deflectors = false,
   gravityDrive = false,
+  factionUnit = null,
 }: {
   unitType: string;
   colorAlias: string;
@@ -47,11 +49,19 @@ export function FlightEngines({
   throttled?: boolean;
   deflectors?: boolean;
   gravityDrive?: boolean;
+  /**
+   * Faction unit + version of the flying ship (rule U1, T-0138): its own engine length and look.
+   * Super Dreadnought: red plasma drive, II hotter and longer, and a red ignition burst at launch.
+   */
+  factionUnit?: FactionUnit | null;
 }) {
   const nozzles = ENGINES[unitType];
   if (!nozzles) return null;
   const sprite = getUnitSprite(colorAlias, unitType);
   const size = sprite ? Math.min(sprite.width, sprite.height) : FALLBACK_SIZE;
+  const flameLength = nozzles.length * engineLengthFactor(factionUnit);
+  const sdn = superDreadnoughtLevel(factionUnit);
+  const sdnAttr = sdn ? { "data-sdn": sdn } : {};
   const field = (diameter: number) =>
     ({ left: x, top: y, width: diameter, height: diameter, zIndex }) as CSSProperties;
   const thrust = throttled ? { "data-thrust": "" } : {};
@@ -79,6 +89,7 @@ export function FlightEngines({
       className={`${classes.engines} ${throttled ? classes.throttled : ""}`}
       aria-hidden="true"
       style={{ left: x, top: y, zIndex } as CSSProperties}
+      {...sdnAttr}
     >
       <span
         {...thrust}
@@ -90,6 +101,19 @@ export function FlightEngines({
           height: wakeHeight,
         }}
       />
+      {sdn && (
+        // Super Dreadnought launch: a red plasma ignition burst at the stern, once.
+        <span
+          data-sdn-ignite=""
+          className={classes.ignite}
+          style={{
+            left: size * REAR - size * 0.3,
+            top: -size * 0.3,
+            width: size * 0.6,
+            height: size * 0.6,
+          }}
+        />
+      )}
       {nozzles.offsets.map((offset, index) => (
         <span
           key={index}
@@ -98,7 +122,7 @@ export function FlightEngines({
           style={{
             left: size * REAR,
             top: offset * size - nozzles.height,
-            width: size * nozzles.length * 2.6,
+            width: size * flameLength * 2.6,
             height: nozzles.height * 2,
           }}
         >

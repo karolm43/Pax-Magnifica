@@ -1,0 +1,64 @@
+import { units } from "@/entities/data/units";
+import { getUnitData } from "@/entities/lookup/units";
+
+/**
+ * Rule U1 (docs/ANIMATIONS_PLAN.md, "Shared rules from the user's answers" -> "Final how"): a faction
+ * unit that replaces a base unit type is told apart by MOTION only (engines, shot effect, entrance),
+ * keyed by the faction unit and its version. The sprite itself stays plain.
+ *
+ * `unitId` is the version-I id (`l1z1x_dreadnought`) for both versions, so motion tables are keyed
+ * per faction unit; `level` is 1, or 2 once the upgrade is owned.
+ */
+export type FactionUnit = { unitId: string; level: 1 | 2 };
+
+type UnitLike = {
+  id: string;
+  asyncId?: string;
+  baseType?: string;
+  faction?: string | null;
+  upgradesFromUnitId?: string | null;
+};
+
+/** Flagships and mechs already differ per faction: they are out of U1. */
+const NOT_U1 = new Set(["flagship", "mech"]);
+
+/** Faction unit + version of a unit record, or null for a generic unit / flagship / mech. */
+export function factionUnitOf(unit: UnitLike | null | undefined): FactionUnit | null {
+  if (!unit?.faction || NOT_U1.has(unit.baseType ?? "")) return null;
+  return unit.upgradesFromUnitId
+    ? { unitId: unit.upgradesFromUnitId, level: 2 }
+    : { unitId: unit.id, level: 1 };
+}
+
+/**
+ * Faction unit of a unit on the board / in the battle window. The version comes from the OWNER's
+ * owned units in web-data (`playerData.unitsOwned`, `src/api/web_players.py`), e.g. `l1z1x_dreadnought2`
+ * once `sdn2` is researched; this also covers a Nekro player who assimilated an upgrade. Without
+ * player data (setup screen, dev page) the faction's own base unit of that type is assumed (version I).
+ */
+export function resolveFactionUnit(
+  unitType: string,
+  faction: string | undefined,
+  player?: { unitsOwned?: string[] } | null,
+): FactionUnit | null {
+  const owned = player?.unitsOwned ?? [];
+  for (const id of owned) {
+    const unit = getUnitData(id);
+    if (unit?.asyncId === unitType) return factionUnitOf(unit);
+  }
+  if (owned.length > 0 || !faction) return null;
+  const f = faction.toLowerCase();
+  const base = units.filter(
+    (u) => u.asyncId === unitType && u.faction?.toLowerCase() === f && !u.upgradesFromUnitId,
+  );
+  const unit = base.find((u) => u.id === `${f}_${u.baseType}`) ?? base[0];
+  return factionUnitOf(unit);
+}
+
+/** The L1Z1X Super Dreadnought (`assets/data/units/pok.json`; II = `l1z1x_dreadnought2`, tech `sdn2`). */
+export const SUPER_DREADNOUGHT = "l1z1x_dreadnought";
+
+/** Super Dreadnought version of a faction unit, or null. */
+export function superDreadnoughtLevel(unit: FactionUnit | null | undefined): 1 | 2 | null {
+  return unit?.unitId === SUPER_DREADNOUGHT ? unit.level : null;
+}

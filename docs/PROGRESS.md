@@ -638,3 +638,11 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   Waiting for the user's verdict (orchestrator suggests thicker version II parts for 40 % zoom).
 - QA: tsc, eslint, targeted vitest green (designer: full vitest 1719 passed, `npm run build` OK). Backend untouched.
 - Next: user verdict on T-0137, then T-0133..T-0136 one designer at a time, then gap tickets from T-0132.
+
+## Evening session 2026-12-06: Super Dreadnought U1 pilot closed (T-0137, T-0138)
+
+- User verdicts 2026-12-06: hull parts are rejected for every faction unit (they cannot work for infantry, fighters, PDS or docks), and the scale is dropped. U1 is now motion only plus an optional size step: engine look (colour, length, flicker), own shot effect, aura, shots from unexpected points, entrance, distinctive movement (`docs/ANIMATIONS_PLAN.md` U1 bullets).
+- T-0137 (done) is superseded by T-0138 (done): the SVG hull hardware and the look switch are deleted (`shared/ui/Unit/hardware/`). The Super Dreadnought I/II look is now motion: entrance sweep + drive ignition, battle-only size step (I x1.06, II x1.14), II aura and bow glow, II Mindnet-relay shots from beside the hull, II static map halo, flight ignition. New resolver `shared/ui/Unit/factionUnit.ts` (+ `useFactionUnit.ts`) keyed by the version-I id from `unitsOwned`; motion numbers per unit in `engines.ts` `FACTION_MOTION`.
+- 8 more faction units joined U1 (16 in total now; the plan's `new` table has 39 entries): Hel-Titan, Saturn Engine, Dimensional Tear, Hybrid Crystal Fighter, Advanced Carrier, Helios, Exile, Linkship.
+- QA (designer): frontend tsc clean, vitest `src/shared/ui src/domains/battle src/domains/map` 68 files / 444 passed, `npm run build` OK. Backend skipped (docs and frontend only).
+- Next: the other 15 faction units with the T-0138 pattern, then the T-0133..T-0136 redraws.

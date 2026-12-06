@@ -10,7 +10,11 @@ import { useGameData } from "@/state/useGameContext";
 import { BattleUnitHover } from "./BattleUnitHover";
 import { lookupUnit } from "@/entities/lookup/units";
 import { protoWarSunLevel } from "./protoWarSun";
-import { resolveUnitHardware } from "@/shared/ui/Unit/hardware/unitHardware";
+import {
+  resolveFactionUnit,
+  superDreadnoughtLevel,
+  type FactionUnit,
+} from "@/shared/ui/Unit/factionUnit";
 import { playBattleSound, preloadBattleSounds } from "./battleSound";
 import {
   allowSound,
@@ -26,7 +30,7 @@ import type { Mark, ShipEntity } from "./battleAssign";
 import type { ShipView } from "./useBattleFx";
 import type { FlightDirector } from "./flightDirector";
 import styles from "./BattleOverlay.module.css";
-import { ENGINES } from "@/shared/ui/Unit/engines";
+import { ENGINES, battleScaleOf, engineLengthFactor } from "@/shared/ui/Unit/engines";
 import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 import {
   ARC,
@@ -210,7 +214,7 @@ function ShipToken({
   colorAlias,
   faction,
   proto = null,
-  sdn = null,
+  factionUnit = null,
   tag,
   mark,
   selectable,
@@ -250,8 +254,8 @@ function ShipToken({
   faction: string;
   /** Prototype War Sun I/II (Muaat) — własna oprawa okrętu i salwy. */
   proto?: 1 | 2 | null;
-  /** Super Dreadnought I/II (L1Z1X, rule U1) — the dreadnoughts' plasma battery salvo. */
-  sdn?: 1 | 2 | null;
+  /** Faction unit + version of this ship (rule U1): its own engines, entrance and salvo. */
+  factionUnit?: FactionUnit | null;
   mark: Mark | undefined;
   selectable: boolean;
   onToggle: (ship: ShipEntity) => void;
@@ -273,6 +277,12 @@ function ShipToken({
   const heavy = HEAVY.has(ship.asyncId);
   const groundKind = groundKindOf(ship.asyncId);
   const engines = ENGINES[ship.asyncId];
+  // Super Dreadnought I/II (L1Z1X, rule U1, T-0138): red engines (II hotter and longer), its own
+  // entrance and salvo, II's optical array glow. Told apart by motion only; the sprite stays plain.
+  const sdn = superDreadnoughtLevel(factionUnit);
+  const engineLength = (engines?.length ?? 0) * engineLengthFactor(factionUnit);
+  // Size step in the battle window only (`FACTION_MOTION.battleScale`, CSS `--sdn-scale`).
+  const hullScale = battleScaleOf(factionUnit);
   // Oś kadłuba MIERZONA z wyrenderowanego sprite'a (grafiki mają różne marginesy): środek
   // obrazka względem kadłuba (--ex/--ey) i odległość rufy od środka (--rear).
   const hullRef = useRef<HTMLSpanElement>(null);
@@ -292,8 +302,9 @@ function ShipToken({
     );
     // Obrazek obrócony ~45°: kadłub leży wzdłuż przekątnej; rufa ≈ 0,5 × przekątnej boku.
     const side = (img.offsetWidth + img.offsetHeight) / 2;
-    hull.style.setProperty("--rear", `${(side * 0.5).toFixed(1)}px`);
-  }, [size]);
+    // A larger faction unit (battle scale) has its stern further back.
+    hull.style.setProperty("--rear", `${(side * 0.5 * hullScale).toFixed(1)}px`);
+  }, [size, hullScale]);
   // Dźwięki zdarzeń okrętu: Sustain Damage i zniszczenie (wybuch opóźniony jak animacja).
   // Mech przyjmuje trafienie na pancerz (metaliczny łomot), okręt na tarczę energetyczną.
   useEffect(() => {
@@ -344,6 +355,7 @@ function ShipToken({
     "--sq": place?.sq ?? 0,
     "--die-delay": `${dieDelay}ms`,
     "--ship-size": `${Math.round(size * SPRITE_RATIO)}px`,
+    ...(sdn && { "--sdn-scale": hullScale }),
   } as CSSProperties;
   const common = {
     className: styles.ship,
@@ -356,7 +368,8 @@ function ShipToken({
     "data-damaged": ship.damaged || undefined,
     "data-heavy": heavy || undefined,
     "data-proto": (ship.asyncId === "ws" && proto) || undefined,
-    "data-sdn": (ship.asyncId === "dn" && sdn) || undefined,
+    "data-sdn": sdn || undefined,
+    "data-faction-unit": factionUnit ? `${factionUnit.unitId}:${factionUnit.level}` : undefined,
     "data-sustained": justSustained || undefined,
     "data-mark": mark,
     "data-wing": place ? "" : undefined,
@@ -389,6 +402,10 @@ function ShipToken({
             ))}
           </span>
         )}
+        {sdn === 2 && (
+          // Super Dreadnought II: the Mindnet's faint red field under the hull.
+          <span className={styles.sdnAura} data-sdn-aura="" aria-hidden="true" />
+        )}
         {!groundKind && ship.asyncId !== "ws" && (
           <span className={styles.wake} data-wake="" aria-hidden="true" />
         )}
@@ -408,7 +425,7 @@ function ShipToken({
               {
                 "--off": off,
                 "--k": k,
-                "--el": engines.length,
+                "--el": engineLength,
                 "--eh": `${(engines.height * Math.max(1, fit)).toFixed(1)}px`,
               } as CSSProperties
             }
@@ -423,8 +440,22 @@ function ShipToken({
               faction={faction}
               scaleSprite
             />
+            {sdn === 2 && (
+              // The Mindnet's red optical array (sdn2 flavour text) glowing slowly on the bow.
+              <span className={styles.sdnArray} data-sdn-array="" aria-hidden="true" />
+            )}
           </span>
         </span>
+        {/* Super Dreadnought entrance: the optical array sweeps the hull as it arrives (II twice). */}
+        {sdn &&
+          Array.from({ length: sdn }, (_, k) => (
+            <span
+              key={`sweep-${k}`}
+              className={styles.sdnArrive}
+              data-sweep={k + 1}
+              aria-hidden="true"
+            />
+          ))}
       </span>
       {tag && (
         <span className={styles.unitTag} title={tag.name}>
@@ -664,7 +695,8 @@ export function BattleFleet({
   const gameData = useGameData();
   const player = gameData?.playerData?.find((p) => p.faction === side.faction);
   const proto = protoWarSunLevel(lookupUnit("ws", side.faction, player));
-  const sdn = resolveUnitHardware("dn", side.faction, player)?.level ?? null;
+  // Faction unit + version per ship type (rule U1): keys the engines, entrance and shot motion.
+  const factionUnitFor = (asyncId: string) => resolveFactionUnit(asyncId, side.faction, player);
   // Podpisy: flagowiec zawsze; inne jednostki, gdy dane mają je jako frakcyjne (asset JSON).
   const tagKind = (asyncId: string): UnitTag["kind"] | null => {
     if (asyncId === "fs") return "flagship";
@@ -882,7 +914,7 @@ export function BattleFleet({
               colorAlias={colorAlias}
               faction={side.faction}
               proto={proto}
-              sdn={sdn}
+              factionUnit={factionUnitFor(view.ship.asyncId)}
               tag={tagOf(view.ship.asyncId, view.ship.name)}
               onHover={onHover}
               mark={marks[view.ship.id]}

@@ -1,12 +1,14 @@
 /**
- * /dev/units - hull hardware of the faction unit upgrades (rule U1, pilot T-0137) for stills.
- * Production components only: `MapTile` over the `/dev/fx` board excerpt, `BattleFleet` +
- * `VolleyLayer` inside the battle window's CSS, `Unit` for the icon gallery.
+ * /dev/units - motion of the faction units (rule U1 "Final how", pilot T-0137, rework T-0138) for
+ * stills. Production components only: `MapTile` over the `/dev/fx` board excerpt, `Unit` +
+ * `FlightEngines` for a ship in flight, `BattleFleet` + `VolleyLayer` inside the battle window's CSS.
  *
- *   ?view=gallery                          Sol dreadnought | Super Dreadnought I | II at three sizes
- *   ?view=map&zoom=1|0.4                   the map, version I and II side by side (Sol dn next to them)
- *   ?view=battle&version=1|2&side=left|right&at=<ms>
- *                                          L1Z1X vs Sol, an L1Z1X dreadnought salvo frozen at <ms>
+ *   ?view=map&zoom=1|0.4                   the map at rest, version I and II side by side (plain sprites)
+ *   ?view=flight&at=<ms>                   the same map with a Sol dreadnought and the Super Dreadnought
+ *                                          launching on a flight replay (history burn), frozen at <ms>
+ *   ?view=battle&version=1|2&side=left|right&at=<ms>[&entry=1]
+ *                                          L1Z1X vs Sol, an L1Z1X dreadnought salvo frozen at <ms>;
+ *                                          `entry=1` plays the fleet arrival (the Super Dreadnought entrance)
  *
  * `data-frozen` on the page root tells a screenshot script the frame is ready.
  */
@@ -22,11 +24,12 @@ import type { Bolt, ShipView, Volley } from "@/domains/battle/useBattleFx";
 import battleStyles from "@/domains/battle/BattleOverlay.module.css";
 import { MapTile } from "@/domains/map/components/MapTile";
 import type { PlayerDataResponse } from "@/entities/data/types";
-import type { GameData } from "@/entities/game/types";
 import { TILE_HEIGHT, TILE_WIDTH } from "@/entities/geometry/tilePositioning";
 import { getColorAlias, resolvePrimaryRgb } from "@/entities/lookup/colors";
 import { usePageThemeClass } from "@/hooks/usePageThemeClass";
+import { FlightEngines } from "@/domains/map/components/UnitStack/FlightEngines";
 import { Unit } from "@/shared/ui/Unit";
+import { useFactionUnit } from "@/shared/ui/Unit/useFactionUnit";
 import { GameDataContext } from "@/state/GameContextProvider";
 import { SPOT, fxBoard, fxDocument } from "./DevFxPage.board";
 
@@ -74,7 +77,19 @@ function boardOf(version: 1 | 2) {
 
 const PANEL = { width: 780, height: 900 };
 
-function MapPanel({ version, zoom }: { version: 1 | 2; zoom: number }) {
+/** A dreadnought on a flight replay: the stack art and its engines, as `UnitStack` draws them. */
+function FlyingDreadnought({ faction, color, x, y }: { faction: string; color: string; x: number; y: number }) {
+  const factionUnit = useFactionUnit("dn", faction);
+  const colorAlias = getColorAlias(color);
+  return (
+    <div style={{ position: "absolute", left: x, top: y, zIndex: 900, "--map-flight-duration": "1500ms" } as CSSProperties}>
+      <FlightEngines unitType="dn" colorAlias={colorAlias} x={0} y={0} zIndex={1} factionUnit={factionUnit} />
+      <Unit unitType="dn" colorAlias={colorAlias} faction={faction} x={0} y={0} zIndex={2} />
+    </div>
+  );
+}
+
+function MapPanel({ version, zoom, flight = false }: { version: 1 | 2; zoom: number; flight?: boolean }) {
   const { board, client } = useMemo(() => boardOf(version), [version]);
   const tiles = Object.values(board.tiles);
   const stage = tiles.find((t) => t.position === SPOT.stage)!;
@@ -88,13 +103,19 @@ function MapPanel({ version, zoom }: { version: 1 | 2; zoom: number }) {
         <figure style={{ margin: 0 }}>
           <figcaption style={caption}>
             Super Dreadnought {version === 1 ? "I" : "II"} (L1Z1X, red) next to a Sol dreadnought (blue) -
-            map {Math.round(zoom * 100)} %
+            map {Math.round(zoom * 100)} %{flight ? ", flight replay" : ""}
           </figcaption>
           <div style={{ ...PANEL, position: "relative", overflow: "hidden", background: "#05070c" }}>
             <div style={{ position: "absolute", left: 0, top: 0, width: 2000, height: 2000, transformOrigin: "0 0", transform }}>
               {tiles.map((tile) => (
                 <MapTile key={`${tile.position}-${tile.systemId}`} mapTile={tile} />
               ))}
+              {flight && (
+                <>
+                  <FlyingDreadnought faction="sol" color={SOL_COLOR} x={cx - 110} y={cy - 40} />
+                  <FlyingDreadnought faction="l1z1x" color={L1Z1X_COLOR} x={cx + 50} y={cy - 40} />
+                </>
+              )}
             </div>
           </div>
         </figure>
@@ -104,44 +125,6 @@ function MapPanel({ version, zoom }: { version: 1 | 2; zoom: number }) {
 }
 
 const caption: CSSProperties = { color: "#e5e7eb", font: "600 15px system-ui", padding: "6px 0" };
-
-function Gallery() {
-  const sizes = [77, 44, 26];
-  const items: { label: string; faction: string; color: string; hardware?: null; owned: string[] }[] = [
-    { label: "Sol dreadnought (plain)", faction: "sol", color: SOL_COLOR, owned: ["dreadnought"] },
-    { label: "Super Dreadnought I", faction: "l1z1x", color: L1Z1X_COLOR, owned: OWNED[1] },
-    { label: "Super Dreadnought II", faction: "l1z1x", color: L1Z1X_COLOR, owned: OWNED[2] },
-    { label: "L1Z1X red, no hardware", faction: "l1z1x", color: L1Z1X_COLOR, hardware: null, owned: OWNED[2] },
-  ];
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: `repeat(${items.length}, 220px)`, gap: 24, padding: 24 }}>
-      {items.map((item) => {
-        const data = { playerData: [{ faction: item.faction, color: item.color, unitsOwned: item.owned }] } as unknown as GameData;
-        return (
-          <GameDataContext.Provider key={item.label} value={data}>
-            <div style={{ display: "grid", justifyItems: "center", gap: 18 }}>
-              <span style={caption}>{item.label}</span>
-              {sizes.map((size) => (
-                <div
-                  key={size}
-                  style={{ "--unit-fit": `${size}px`, display: "grid", placeItems: "center", width: 110, height: 110, background: "#1b2230" } as CSSProperties}
-                >
-                  <Unit
-                    unitType="dn"
-                    colorAlias={getColorAlias(item.color)}
-                    faction={item.faction}
-                    scaleSprite
-                    {...(item.hardware === null ? { hardware: null } : {})}
-                  />
-                </div>
-              ))}
-            </div>
-          </GameDataContext.Provider>
-        );
-      })}
-    </div>
-  );
-}
 
 const unitRow = (baseType: string, asyncId: string, name: string, count: number, hitsOn: number): BattleUnit =>
   ({
@@ -203,7 +186,16 @@ const rgbOf = (color: string) => {
   return c ? `${c.red} ${c.green} ${c.blue}` : "200 200 200";
 };
 
-function BattleView({ version, l1z1xSide }: { version: 1 | 2; l1z1xSide: "left" | "right" }) {
+function BattleView({
+  version,
+  l1z1xSide,
+  entry,
+}: {
+  version: 1 | 2;
+  l1z1xSide: "left" | "right";
+  /** Play the fleet arrival (and the Super Dreadnought entrance) instead of a salvo. */
+  entry: boolean;
+}) {
   const { board } = useMemo(() => boardOf(version), [version]);
   const fieldRef = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
@@ -227,7 +219,7 @@ function BattleView({ version, l1z1xSide }: { version: 1 | 2; l1z1xSide: "left" 
   const fleetProps = {
     maxHp: 7,
     isWinner: false,
-    skipEntry: true,
+    skipEntry: !entry,
     retreat: null,
     assigning: false,
     marks: {},
@@ -248,12 +240,12 @@ function BattleView({ version, l1z1xSide }: { version: 1 | 2; l1z1xSide: "left" 
         <div className={battleStyles.field} ref={fieldRef}>
           <BattleFleet {...fleetProps} side={left.side} views={left.views} align="left" name={left.side.faction} colorAlias={getColorAlias(left.color)} entryKey="dev-units-left" />
           <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
-            Super Dreadnought {version === 1 ? "I" : "II"} salvo
+            Super Dreadnought {version === 1 ? "I" : "II"} {entry ? "entrance" : "salvo"}
             <br />
             L1Z1X on the {l1z1xSide}
           </div>
           <BattleFleet {...fleetProps} side={right.side} views={right.views} align="right" name={right.side.faction} colorAlias={getColorAlias(right.color)} entryKey="dev-units-right" />
-          {ready && <VolleyLayer volley={volley} fieldRef={fieldRef} ground={false} flight={null} />}
+          {ready && !entry && <VolleyLayer volley={volley} fieldRef={fieldRef} ground={false} flight={null} />}
         </div>
       </div>
     </GameDataContext.Provider>
@@ -263,7 +255,8 @@ function BattleView({ version, l1z1xSide }: { version: 1 | 2; l1z1xSide: "left" 
 export function DevUnitHardwarePage() {
   const themeClass = usePageThemeClass();
   const [params] = useSearchParams();
-  const view = params.get("view") ?? "gallery";
+  const view = params.get("view") ?? "battle";
+  const entry = params.get("entry") === "1";
   const version = params.get("version") === "1" ? 1 : 2;
   const zoom = Number(params.get("zoom") ?? "1") || 1;
   const side = params.get("side") === "right" ? "right" : "left";
@@ -292,7 +285,7 @@ export function DevUnitHardwarePage() {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [at, view, version, side, zoom]);
+  }, [at, view, version, side, zoom, entry]);
 
   return (
     <div
@@ -301,14 +294,13 @@ export function DevUnitHardwarePage() {
       data-frozen={frozen || undefined}
       style={{ minHeight: "100vh", background: "#0b0f17" }}
     >
-      {view === "gallery" && <Gallery />}
-      {view === "map" && (
+      {(view === "map" || view === "flight") && (
         <div style={{ display: "flex", gap: 16, padding: 16 }}>
-          <MapPanel version={1} zoom={zoom} />
-          <MapPanel version={2} zoom={zoom} />
+          <MapPanel version={1} zoom={zoom} flight={view === "flight"} />
+          <MapPanel version={2} zoom={zoom} flight={view === "flight"} />
         </div>
       )}
-      {view === "battle" && <BattleView version={version} l1z1xSide={side} />}
+      {view === "battle" && <BattleView version={version} l1z1xSide={side} entry={entry} />}
     </div>
   );
 }
