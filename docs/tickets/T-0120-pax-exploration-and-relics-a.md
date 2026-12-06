@@ -1,7 +1,7 @@
 ---
 id: T-0120
 title: Code PAX exploration cards and 8 PAX relics with small deltas
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-05
