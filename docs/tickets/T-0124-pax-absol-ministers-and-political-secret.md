@@ -1,7 +1,7 @@
 ---
 id: T-0124
 title: Code the 8 Absol ministers, Galactic Crisis Pact, Imperial Arbiter and Absol's Political Secret
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-05
