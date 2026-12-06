@@ -1,7 +1,7 @@
 ---
 id: T-0114
 title: Code the 14 PAX faction technologies
-status: open
+status: review
 owner: builder
 scope: backend
 created: 2026-12-05
@@ -89,3 +89,41 @@ Night lanes as in T-0110: commit only this ticket's files, not `docs/PAX_COVERAG
 - Generic techs (T-0110/T-0111), capture (T-0112), docks (T-0113), mechs, leaders, frontend.
 
 ## Decisions for review
+- **l4**: the text says "2 or more trade goods" without saying per payment. Read as ONE spend (a payment of 4 trade goods is one spend, two spends of 1+1 give nothing). Only trade goods paid as a COST trigger it (`economy.spend_trade_goods`, `taken=True` = a gift in a transaction is not a spend); commodities spent as trade goods do not count. New PERSISTENT point `payment.trade_goods_paid` (the existing `payment.trade_goods_spent` is asked of the commodity LENDER only, so it could not serve).
+- **scc**: the PAX wording "treat each of your unit as if they were adjacent to systems that contain your structures" is read as: a system with the owner's units is adjacent to every system with the owner's structures (not: the active system is adjacent to everything). It may be used after ANY player's activation (text), even though only the owner's own movement uses the adjacency.
+- **lgf**: "place 1 more if you don't have custodians token" is read as "if the Custodians token is not on Mecatol Rex any more" (2 infantry with the token, 3 without). With the token still on Mecatol the ACTION still has to remove it (6 influence, R 52) before committing; the PAX text drops only the control requirement (F_winnu 2.1).
+- **bio**: "a path of adjacent systems containing your units" uses the movement adjacency layer (`board_graph.neighbors_for_player`), so wormholes count as adjacency. The ACTION moves structures and ground forces alike but never to a space area; control is recomputed on every touched planet.
+- **ic**: the hits are assigned by the target player (normal hit-assignment rule: the owner of the hit units assigns), constrained to non-fighter ships while such ships can take them; SUSTAIN DAMAGE is theirs. "Then, you may produce a number of infantry in your home system" is read as a FREE placement from reinforcements (Arborec Mitosis / Yin Spinner reading of "produce"), on one planet the player controls in the home system, up to the number of destroyed ships. A production grant would need PRODUCTION and resources the text does not mention.
+- **ds**: "Assign these hits to your opponent's ships" is read as: the hits are produced untyped and the opponent assigns them in the normal ASSIGN step (SUSTAIN DAMAGE, Shields Holding). The official card lets the Creuss player pick the exact ship; the PAX text drops "and assign it to 1 of your opponent's ships", so the normal rule (the hit owner assigns) applies.
+- **ah**: "unless you allow it" uses the existing allow/deny offer pattern (`SYSTEM_ACTIVATED` after another player's activation, one allow per mover per tactical action, `technologies:ah:pax_allow`), modelled on PAX Sai Seravus. The move-out clause is a PERMIT on `movement.ignore_own_command_token` whose context now carries the source system (the hook checks that THAT system has both a structure and a token).
+- **is**: "gain 1 non-faction technology owned by that player" GAINS a copy (never removes it from the owner) and excludes unit upgrades (the text does not include them). The window is `Planet Control Gained` WHEN, before L1Z1X Assimilate replaces the structures; the answer therefore reads the planet's previous controller from the window context, not the live structures.
+- **mr**: the commodity clause is offered once per action (a production places its orders in several `UNIT_PLACED` calls, and the clause is "after you place 1 or more units"). Two separate placements in one action still give one commodity.
+- **vpw**: clause 1 reuses the G'hom Sek'kus source set (planets in the active system and adjacent systems without the owner's command token), destinations = planets in the active system, and adds the same rift roll; the card is NOT exhausted (the text has no exhaust). The window is open during the invasion's Commit Ground Forces step after the first commit.
+- **yso**: "spend resources to research" is gated by a payment purpose (`spend_scope.research`, set by `technology.pay_research` and by the research form), so Yin commodities never become trade goods in another payment. Only the standard research payments are covered; research forms of action cards that build their inputs without `research_view` get no toggle (no card gap).
+- **outside-combat hits**: the engine has no general "hits outside a combat" window; IC uses the Sh'val path (`combat_units` / `plan_losses` / `apply_losses`), DS uses the start-of-combat hits. Both are real assignment paths (SUSTAIN DAMAGE windows included).
+
+## Result
+
+Status `review`. This commit (`git log -1 --stat` on the T-0114 message) holds the whole block. All 14 cards are `coded` (`variants.pax_component_status` for each `technologies:<id>` in the PAX registry).
+
+Changed files (all were clean before this block):
+
+- `src/core/hooks/factions/arborec.py` (bio: cost hook + ACTION), `argent.py` (ah: allow offer, block, move-out), `ghost.py` (ds), `hacan.py` (pm), `jolnar.py` (scc), `l1z1x.py` (is), `letnev.py` (l4), `muaat.py` (mr), `sardakk.py` (vpw), `winnu.py` (lgf, htp), `xxcha.py` (it), `yin.py` (yso, ic).
+- `src/core/hooks/technologies_pax.py` (window badges for the 14).
+- `src/core/rules_hooks.py` (new PERSISTENT point `payment.trade_goods_paid`), `src/core/economy.py` (runs it for the spender), `src/core/spend_scope.py` (payment purpose `research`), `src/core/technology.py` (research payment in that scope), `src/core/strategy_cards/technology.py` (research form commodities), `src/core/movement.py` + `src/core/movement_paths.py` (the ignore-own-CC permit now carries the source system).
+- `tests/test_pax_tech_faction.py` (new: 14 `PaxCardCase`s), `tests/factions/test_flows_argent.py`, `test_flows_l1z1x.py`, `test_flows_muaat.py`, `test_flows_winnu.py` (`@covers` for the four components the flow guard requires), `tests/test_pax_literal_guard.py` (`_T0114` table merged over `_ALLOWED` - the shared file keeps the other lane's entries), `docs/rules/R62.md` (§62.31).
+
+QA (run in this session):
+
+- `uv run pytest -q tests/test_pax_tech_faction.py` - 14 passed.
+- Batch command from the ticket (`tests/test_pax_tech_faction.py tests/factions -k "arborec or ... or argent" tests/test_pax_literal_guard.py`) - 734 passed, 1083 deselected. NOTE: the `-k` filter deselects every test of the literal guard, so it is run separately.
+- `uv run pytest -q tests/test_pax_literal_guard.py` - 12 passed.
+- `uv run pytest -q tests/factions/test_flow_coverage.py` with the four flow files - passed (52 passed together with the cases).
+- `uv run ruff check` on all changed files - clean.
+- `uv run mypy` on the changed source files and the new test - clean.
+
+Skipped / not run:
+
+- The full non-engine suite, `ruff check src tests` and `mypy src tests`: another lane was editing the tree at the time (its new modules failed to import mid-write), so only the targeted runs above were made.
+- No frontend change (no new Activity fact), so no frontend QA.
+- Flow scenarios were added only for the four components `test_flow_coverage.py` demands (ah/is/mr/lgf); the other cards' player-visible paths are the `PaxCardCase`s (see the decisions).

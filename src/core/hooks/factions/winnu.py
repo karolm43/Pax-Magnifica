@@ -19,7 +19,9 @@ from src.core import (
     custodians,
     exhaust,
     faction_components,
+    invasion,
     leaders,
+    payment,
     production,
     promissory_play,
     rules_hooks,
@@ -32,6 +34,7 @@ from src.core import offer_inputs as oi
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, TacticalStep, WindowType
 from src.core.hooks import card_labels
+from src.core.hooks.card_helpers import place_from_reinforcements
 from src.core.legendary_planets import MECATOL_PLANETS
 from src.core.planet_stats import is_legendary
 from src.core.reaction_cards import OpenWindow, window_provider
@@ -360,6 +363,126 @@ def lazax_gate_folding_action(
         )
 
 
+# ----------------------------------------------------------- Lazax Gate Folding PAX (T-0114)
+# PAX text: (1) after you activate a system, exhaust to treat Mecatol Rex as adjacent to each
+# system with your structures; (2) ACTION: exhaust to place and commit 2 infantry to Mecatol Rex
+# (3 if the Custodians token is gone) and resolve an invasion there - no Mecatol control needed
+# (PAX overrides F_winnu 2.1: the ACTION is unconditional).
+
+_PAX_LGF = variants.BLACK_SPECTRUM
+_LGF_LINK = "technologies:lgf:pax_link"
+
+
+def _structure_systems(state: GameState, player_id: str) -> set[str]:
+    """Systems that contain 1 or more of the player's structures (planets or space)."""
+    found: set[str] = set()
+    for position, system in state.systems.items():
+        zones = [system.space_units, *system.planet_units.values()]
+        if any(
+            by_player.get(player_id, {}).get(bt, 0) > 0
+            for by_player in zones
+            for bt in _STRUCTURES
+        ):
+            found.add(position)
+    return found
+
+
+@register(
+    POINT_MOVEMENT_EXTRA_ADJACENT, HookSource(SOURCE_EFFECT, _LGF_LINK), HookKind.FORBID,
+    covers=f"technologies:{LGF}", variant=_PAX_LGF,
+)
+def lazax_gate_pax_adjacency(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> set[str]:
+    """During the tactical action: Mecatol Rex is adjacent to each system with your structures."""
+    if not active_effects.has_effect(state, player_id, _LGF_LINK):
+        return set()
+    found = _mecatol(state)
+    if found is None:
+        return set()
+    mecatol = found[0]
+    position = str(ctx.get("position"))
+    structures = _structure_systems(state, player_id)
+    if position == mecatol:
+        return structures - {mecatol}
+    return {mecatol} if position in structures else set()
+
+
+def _lgf_link_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    player = state.players.get(player_id)
+    return (
+        player is not None
+        and LGF in player.technologies
+        and LGF not in player.exhausted_technologies
+        and ctx.get("player") == player_id
+        and _mecatol(state) is not None
+        and bool(_structure_systems(state, player_id))
+    )
+
+
+@on_event(
+    GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, HookSource(SOURCE_TECHNOLOGY, LGF),
+    optional=True, condition=_lgf_link_ready, covers=f"technologies:{LGF}",
+    variant=_PAX_LGF, label="Lazax Gate Folding: Mecatol Rex is adjacent",
+)
+def lazax_gate_pax_link(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
+    """Lazax Gate Folding PAX: exhaust to link Mecatol Rex with your structure systems for this
+    tactical action."""
+    exhaust.exhaust_technology(state, player_id, LGF)
+    active_effects.add_effect(state, _LGF_LINK, Duration.TACTICAL_ACTION, owner=player_id)
+
+
+def _lgf_action_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[dict[str, Any]]:
+    if not custodians.on_board(state):
+        return []
+    cost = custodians.removal_cost(state, player_id)
+    return payment.payment_inputs(
+        state, registry, player_id, "influence", cost,
+        hint="Remove the Custodians token to commit ground forces to Mecatol Rex.",
+    )
+
+
+register_effect_inputs(f"technologies:{LGF}", variant=_PAX_LGF)(_lgf_action_inputs)
+
+
+@register_effect(f"technologies:{LGF}", variant=_PAX_LGF)
+def lazax_gate_pax_action(
+    state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+) -> None:
+    """Lazax Gate Folding PAX ACTION: exhaust to place and commit 2 infantry (3 without the
+    Custodians token) to Mecatol Rex and resolve an invasion on that planet.
+
+    The Custodians token must be removed first, as with any landing on Mecatol Rex (6 influence,
+    RULES.md 52); the count is fixed before the removal.
+    """
+    player = state.players[player_id]
+    if LGF not in player.technologies:
+        raise ValueError("You do not have Lazax Gate Folding.")
+    if LGF in player.exhausted_technologies:
+        raise ValueError("Lazax Gate Folding is exhausted.")
+    if state.invasion is not None:
+        raise ValueError("Another invasion is in progress.")
+    found = _mecatol(state)
+    if found is None:
+        raise ValueError("Mecatol Rex is not on the board.")
+    position, planet = found
+    had_token = custodians.on_board(state)
+    exhaust.exhaust_technology(state, player_id, LGF)
+    if had_token:
+        planets, trade_goods = payment.parse_payment(dict(params))
+        paid = custodians.remove_token(state, registry, player_id, planets, trade_goods)
+        state.adopt(paid)
+    count = 2 if had_token else 3
+    place_from_reinforcements(
+        state, state.systems[position], planet, player_id, "infantry", count
+    )
+    invasion.start_component_invasion(
+        state, player_id, f"technologies:{LGF}", {position: {planet: {"infantry": count}}}
+    )
+
+
 # ---------------------------------------------------------- Hegemonic Trade Policy
 
 
@@ -415,6 +538,23 @@ def hegemonic_trade_policy(
 
 @register(POINT_PLANET_SWAP_VALUES, HookSource(SOURCE_EFFECT, HTP_SWAP), HookKind.FORBID)
 def htp_swapped(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> set[str]:
+    effects = active_effects.effects_for(state, player_id, HTP_SWAP)
+    return {str(e.data.get("planet")) for e in effects}
+
+
+# ------------------------------------------------------ Hegemonic Trade Policy PAX (T-0114)
+# PAX text is identical to the official card, so the version in play re-registers the same three
+# pieces for the replacement source (the official ones are off under a replaced component).
+
+register_ability_inputs(HTP, variant=variants.BLACK_SPECTRUM)(htp_inputs)
+register_ability(HTP, variant=variants.BLACK_SPECTRUM)(hegemonic_trade_policy)
+
+
+@register(
+    POINT_PLANET_SWAP_VALUES, HookSource(SOURCE_EFFECT, HTP_SWAP), HookKind.FORBID,
+    covers=f"technologies:{HTP}", variant=variants.BLACK_SPECTRUM,
+)
+def htp_swapped_pax(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> set[str]:
     effects = active_effects.effects_for(state, player_id, HTP_SWAP)
     return {str(e.data.get("planet")) for e in effects}
 

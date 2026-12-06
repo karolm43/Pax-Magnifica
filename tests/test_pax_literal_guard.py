@@ -2677,13 +2677,96 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
 }
 
 
+# T-0114 (PAX faction technologies): every read below is a registration or an ownership read of
+# the card the function implements/uses (``covers=``/``variant=`` keys, "do you own it", exhaust).
+# Merged over ``_ALLOWED`` so two lanes editing this guard at once never overwrite each other.
+_T0114: dict[str, dict[str, dict[str, int]]] = {
+    "src/core/hooks/factions/arborec.py": {
+        "<module>": {"bio": 2},
+        "_bio_pax_ready": {"bio": 2},
+        "bioplasmosis_pax": {"bio": 4},
+        "bioplasmosis_production_cost": {"bio": 3},
+    },
+    "src/core/hooks/factions/argent.py": {
+        "<module>": {"ah": 3},
+        "_ah_allow_ready": {"ah": 1},
+        "_ah_move_ready": {"ah": 2},
+        "hololattice_allow": {"ah": 3},
+        "hololattice_blocks_pax": {"ah": 2},
+        "hololattice_leaves_token_systems": {"ah": 2},
+        "hololattice_move": {"ah": 3},
+    },
+    "src/core/hooks/factions/ghost.py": {
+        "dimensional_splicer_pax": {"ds": 3},
+    },
+    "src/core/hooks/factions/hacan.py": {
+        "<module>": {"pm": 2},
+        "production_biomes_pax": {"pm": 4},
+    },
+    "src/core/hooks/factions/jolnar.py": {
+        "_scc_pax_ready": {"scc": 2},
+        "conduit_pax_adjacency": {"scc": 1},
+        "spatial_conduit_pax": {"scc": 3},
+    },
+    "src/core/hooks/factions/l1z1x.py": {
+        "<module>": {"is": 3},
+        "_inheritance_ready": {"is": 2},
+        "inheritance_systems_pax_gain": {"is": 4},
+    },
+    "src/core/hooks/factions/letnev.py": {
+        "l4_disruptors_pax": {"l4": 1},
+    },
+    "src/core/hooks/factions/muaat.py": {
+        "<module>": {"mr": 4},
+        "_magmus_commodity_ready": {"mr": 1},
+        "magmus_reactor_commodity": {"mr": 2},
+    },
+    "src/core/hooks/factions/sardakk.py": {
+        "<module>": {"vpw": 5},
+        "_vpw_commit_window": {"vpw": 1},
+        "valkyrie_commit_pax": {"vpw": 1},
+    },
+    "src/core/hooks/factions/winnu.py": {
+        "<module>": {"htp": 4, "lgf": 2},
+        "_lgf_link_ready": {"lgf": 2},
+        "htp_swapped_pax": {"htp": 1},
+        "lazax_gate_pax_action": {"lgf": 5},
+        "lazax_gate_pax_adjacency": {"lgf": 1},
+        "lazax_gate_pax_link": {"lgf": 3},
+    },
+    "src/core/hooks/factions/xxcha.py": {
+        "_instinct_pax_ready": {"it": 2},
+        "_instinct_pax_window": {"it": 1},
+        "instinct_canceller_pax": {"it": 2},
+        "instinct_training_pax": {"it": 1},
+    },
+    "src/core/hooks/factions/yin.py": {
+        "<module>": {"ic": 2, "yso": 3},
+        "impulse_core_pax": {"ic": 4},
+        "impulse_pax_hits": {"ic": 3},
+        "yin_spinner_research_commodities": {"yso": 2},
+    },
+    "src/core/hooks/technologies_pax.py": {
+        "<module>": {
+            "ah": 1, "bio": 1, "ds": 1, "htp": 1, "ic": 1, "is": 1, "it": 1, "l4": 1,
+            "lgf": 1, "mr": 1, "pm": 1, "scc": 1, "vpw": 1, "yso": 1,
+        },
+    },
+}
+
+
 def _expected() -> dict[tuple[str, str, str], tuple[str, int]]:
-    return {
+    expected: dict[tuple[str, str, str], tuple[str, int]] = {
         (file, scope, literal): (class_name, count)
         for file, scopes in _ALLOWED.items()
         for scope, literals in scopes.items()
         for literal, (class_name, count) in literals.items()
     }
+    for file, scopes in _T0114.items():
+        for scope, literals in scopes.items():
+            for literal, count in literals.items():
+                expected[(file, scope, literal)] = ("registration", count)
+    return expected
 
 
 def test_every_occurrence_is_classified_with_its_count() -> None:

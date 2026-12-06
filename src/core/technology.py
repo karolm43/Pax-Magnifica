@@ -1442,7 +1442,10 @@ def pay_research(
     Raises:
         ValueError: Planeta skipu płaci jednocześnie albo za mało zasobów.
     """
-    from src.core import payment  # lokalnie: payment -> relic_planets -> ... (bez cyklu)
+    from src.core import (
+        payment,  # lokalnie: payment -> relic_planets -> ... (bez cyklu)
+        spend_scope,  # lokalnie: spend_scope jest liściem importów
+    )
 
     cost = max(0, cost - research_discount(state, player_id))
     consume_research_discount(state, player_id)
@@ -1459,11 +1462,16 @@ def pay_research(
             "A planet exhausted for its technology specialty cannot also pay resources: "
             + ", ".join(sorted(overlap))
         )
-    paid = payment.validate_payment(state, registry, player_id, "resources", planets, trade_goods)
-    if paid < cost:
-        raise ValueError(f"Spend at least {cost} resources (you chose {paid}).")
-    before = state.players[player_id].commodities
-    payment.apply_payment(state, player_id, planets, trade_goods)
+    with spend_scope.research():
+        # The ONE research payment: a card that keys off "spend resources to research"
+        # (PAX Yin Spinner: commodities as resources) reads the purpose here (R67.8, T-0114).
+        paid = payment.validate_payment(
+            state, registry, player_id, "resources", planets, trade_goods
+        )
+        if paid < cost:
+            raise ValueError(f"Spend at least {cost} resources (you chose {paid}).")
+        before = state.players[player_id].commodities
+        payment.apply_payment(state, player_id, planets, trade_goods)
     state.last_research_payment = {
         "player": player_id, "cost": cost, "planets": list(planets),
         "trade_goods": trade_goods, "reduced": False,

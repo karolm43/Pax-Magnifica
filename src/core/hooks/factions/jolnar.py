@@ -264,6 +264,70 @@ def conduit_adjacency(state: GameState, player_id: str, ctx: Mapping[str, Any]) 
     return found
 
 
+# ------------------------------------------------- Spatial Conduit Cylinders PAX (T-0114)
+# PAX text: "You may exhaust this card after a player activates a system; treat each of your unit
+# as if they were adjacent to systems that contain your structures during this tactical action."
+# (Official: the active system is adjacent to every system with your UNITS.)
+
+_PAX_SCC = variants.BLACK_SPECTRUM
+_SCC_PAX_EFFECT = "technologies:scc:pax"
+_STRUCTURES = ("pds", "spacedock")
+
+
+def _structure_systems(state: GameState, player_id: str) -> set[str]:
+    """Systems that contain 1 or more of the player's structures."""
+    found: set[str] = set()
+    for position, system in state.systems.items():
+        zones = [system.space_units, *system.planet_units.values()]
+        for by_player in zones:
+            units = by_player.get(player_id, {})
+            if any(units.get(bt, 0) > 0 for bt in _STRUCTURES):
+                found.add(position)
+                break
+    return found
+
+
+def _scc_pax_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
+    player = state.players.get(player_id)
+    return (
+        player is not None
+        and SCC in player.technologies
+        and SCC not in player.exhausted_technologies
+        and bool(_structure_systems(state, player_id))
+        and bool(_unit_positions(state, player_id))
+    )
+
+
+@on_event(
+    GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, HookSource(SOURCE_TECHNOLOGY, SCC),
+    optional=True, condition=_scc_pax_ready, covers=f"technologies:{SCC}",
+    variant=_PAX_SCC, label="Spatial Conduit Cylinders: structures are adjacent",
+)
+def spatial_conduit_pax(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
+    """Spatial Conduit Cylinders PAX: exhaust after any player activates a system; during this
+    tactical action each of your units is adjacent to the systems that contain your structures."""
+    exhaust.exhaust_technology(state, player_id, SCC)
+    active_effects.add_effect(
+        state, _SCC_PAX_EFFECT, Duration.TACTICAL_ACTION, owner=player_id
+    )
+
+
+@register(
+    POINT_MOVEMENT_EXTRA_ADJACENT, HookSource(SOURCE_EFFECT, _SCC_PAX_EFFECT), HookKind.FORBID,
+    covers=f"technologies:{SCC}", variant=_PAX_SCC,
+)
+def conduit_pax_adjacency(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> set[str]:
+    """For one of your units, the systems that contain your structures are adjacent (movement)."""
+    if not active_effects.has_effect(state, player_id, _SCC_PAX_EFFECT):
+        return set()
+    position = str(ctx.get("position"))
+    if position not in _unit_positions(state, player_id):
+        return set()
+    return _structure_systems(state, player_id) - {position}
+
+
 # ------------------------------------------------------------------- Research Agreement
 
 

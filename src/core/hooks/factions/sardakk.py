@@ -170,6 +170,20 @@ def valkyrie_particle_weave(_state: GameState, _player_id: str, ctx: Mapping[str
     return 1 if ctx.get("kind") == "ground" and int(ctx.get("opponent_hits", 0)) > 0 else 0
 
 
+# --------------------------------------------------------- Valkyrie Particle Weave PAX (T-0114)
+# Clause 2 keeps the official text (re-registered for the replacement source). Clause 1 is new:
+# a re-timed G'hom Sek'kus - after committing at least 1 ground force, commit 1 more from each
+# planet in the active system and each adjacent system without your command token.
+
+_PAX_VPW = variants.BLACK_SPECTRUM
+_VPW_COMMIT_USED = f"technologies:{VPW}:committed"
+
+register(
+    POINT_COMBAT_EXTRA_HITS, HookSource(SOURCE_TECHNOLOGY, VPW), HookKind.MODIFY,
+    covers=f"technologies:{VPW}", variant=_PAX_VPW,
+)(valkyrie_particle_weave)
+
+
 # ------------------------------------------------------------------------------ Exotrireme II
 
 
@@ -667,6 +681,54 @@ def ghom_sekkus(
     if moves:
         invasion.apply_commit_from_planets(state, registry, moves)
     active_effects.add_effect(state, COMMANDER_USED, Duration.INVASION, owner=player_id)
+
+
+# --------------------------------------- Valkyrie Particle Weave PAX: commit from planets (T-0114)
+
+
+@faction_components.window_use("technology", VPW, variant=_PAX_VPW)
+def _vpw_commit_window(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> str | None:
+    inv = state.invasion
+    if inv is None or inv.phase is not InvasionPhase.COMMIT or inv.attacker != player_id:
+        return "Use Valkyrie Particle Weave during your Commit Ground Forces step."
+    if not inv.committed:
+        return "Commit at least 1 ground force to a planet first."
+    if active_effects.has_effect(state, player_id, _VPW_COMMIT_USED):
+        return "Valkyrie Particle Weave was already used in this invasion."
+    if not _commander_sources(state, registry, player_id):
+        return "You have no ground forces on eligible planets."
+    return None
+
+
+register_effect_inputs(f"technologies:{VPW}", variant=_PAX_VPW)(commander_inputs)
+
+
+@register_effect(f"technologies:{VPW}", variant=_PAX_VPW)
+def valkyrie_commit_pax(
+    state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+) -> None:
+    """Valkyrie Particle Weave PAX: after you committed at least 1 ground force to a planet, you
+    may commit 1 ground force from each planet in the active system and each planet in adjacent
+    systems that do not contain 1 of your command tokens.
+
+    Same sources, destinations and rift roll as G'hom Sek'kus (``_commander_sources`` /
+    ``apply_commit_from_planets``, F_norr ghom-sekkus 1-8); the card is not exhausted for it.
+    """
+    moves: list[tuple[str, str, str, str]] = []
+    for key, value in params.items():
+        if not key.startswith("src:") or value in (None, _NONE):
+            continue
+        _, position, planet = key.split(":", 2)
+        base_type, dest = str(value).split(">", 1)
+        moves.append((position, planet, base_type, dest))
+    if not moves:
+        raise ValueError("Choose at least 1 ground force to commit.")
+    moves = _rift_survivors(state, player_id, moves)
+    if moves:
+        invasion.apply_commit_from_planets(state, registry, moves)
+    active_effects.add_effect(state, _VPW_COMMIT_USED, Duration.INVASION, owner=player_id)
 
 
 # ----------------------------------------------------------------- Sh'val, Harbinger (hero)

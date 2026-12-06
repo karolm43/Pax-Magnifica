@@ -15,7 +15,9 @@ from src.core import (
     ability_notes,
     board_graph,
     command_tokens,
+    control,
     cooperative,
+    exhaust,
     faction_components,
     faction_units,
     leaders,
@@ -35,6 +37,7 @@ from src.core.production import reinforcements_left
 from src.core.reaction_cards import OpenWindow
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import (
+    POINT_PRODUCTION_COST,
     POINT_PRODUCTION_FORBIDS,
     SOURCE_FACTION,
     SOURCE_LEADER,
@@ -275,6 +278,174 @@ def bioplasmosis(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> No
         unit_ops.place_units(
             state, state.systems[dst_pos], dst, player_id, "infantry", count, UnitCause.MOVED
         )
+
+
+# ----------------------------------------------------------- Bioplasmosis PAX (T-0114)
+# PAX text: (1) production in a system connected to the home system by a path of adjacent systems
+# containing your units costs 1 less; (2) ACTION: exhaust to move any number of ground forces or
+# structures from planets you control to 1 or more planets you control in the same or adjacent
+# systems (no status phase, no infantry-only limit).
+
+_PAX_BIO = variants.BLACK_SPECTRUM
+_BIO_MOVABLE = (*_GROUND, "pds", "spacedock")
+
+
+def _bio_has_units(state: GameState, player_id: str, position: str) -> bool:
+    """Any of the player's units (space or planets) in ``position``."""
+    system = state.systems.get(position)
+    if system is None:
+        return False
+    if any(n > 0 for n in system.space_units.get(player_id, {}).values()):
+        return True
+    return any(
+        n > 0
+        for by_player in system.planet_units.values()
+        for n in by_player.get(player_id, {}).values()
+    )
+
+
+def _bio_connected(
+    state: GameState, registry: StaticDataRegistry, player_id: str, position: str
+) -> bool:
+    """Is ``position`` reachable from the player's home system through systems with their units?"""
+    homes = board_graph.home_positions_by_player(state, registry).get(player_id, [])
+    if not homes:
+        return False
+    grid = board_graph.bound_grid()
+    if grid is None:
+        return position in homes
+    seen = set(homes)
+    frontier = list(homes)
+    while frontier:
+        current = frontier.pop()
+        for dest in sorted(
+            board_graph.neighbors_for_player(state, grid, player_id, current)
+        ):
+            if dest in seen or not _bio_has_units(state, player_id, dest):
+                continue
+            seen.add(dest)
+            frontier.append(dest)
+    return position in seen
+
+
+@register(
+    POINT_PRODUCTION_COST, HookSource(SOURCE_TECHNOLOGY, BIOPLASMOSIS), HookKind.MODIFY,
+    covers=f"technologies:{BIOPLASMOSIS}", variant=_PAX_BIO,
+)
+def bioplasmosis_production_cost(
+    state: GameState, player_id: str, _ctx: Mapping[str, Any]
+) -> float:
+    """Bioplasmosis PAX: 1 less for a production connected to the home system by your units."""
+    registry = rules_hooks.bound_registry()
+    player = state.players.get(player_id)
+    if registry is None or player is None or BIOPLASMOSIS not in player.technologies:
+        return 0.0
+    if production.production_player(state) != player_id:
+        return 0.0
+    position = production.production_system(state)
+    if position is None or not _bio_connected(state, registry, player_id, position):
+        return 0.0
+    return -1.0
+
+
+def _bio_pax_routes(
+    state: GameState, player_id: str
+) -> list[tuple[str, str, str, str, dict[str, int]]]:
+    """``(source position, planet, dest position, planet, movable units)`` pairs."""
+    controlled = _controlled(state, player_id)
+    routes: list[tuple[str, str, str, str, dict[str, int]]] = []
+    for position, planet in controlled:
+        units = state.systems[position].planet_units.get(planet, {}).get(player_id, {})
+        movable = {bt: units.get(bt, 0) for bt in _BIO_MOVABLE if units.get(bt, 0) > 0}
+        if not movable:
+            continue
+        near = {position, *board_graph.adjacent_positions(position)}
+        for dest_pos, dest in controlled:
+            if dest_pos in near and (dest_pos, dest) != (position, planet):
+                routes.append((position, planet, dest_pos, dest, movable))
+    return routes
+
+
+def _bio_pax_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
+    player = state.players.get(player_id)
+    return (
+        player is not None
+        and BIOPLASMOSIS in player.technologies
+        and BIOPLASMOSIS not in player.exhausted_technologies
+        and bool(_bio_pax_routes(state, player_id))
+    )
+
+
+def _bio_pax_prefix(src_pos: str, src: str, dst_pos: str, dst: str) -> str:
+    return f"bio2:{src_pos}:{src}:{dst_pos}:{dst}"
+
+
+def bio_pax_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[dict[str, Any]]:
+    """For every planet pair (same or adjacent system): how many of each movable type to move."""
+    inputs: list[dict[str, Any]] = []
+    for src_pos, src, dst_pos, dst, movable in _bio_pax_routes(state, player_id):
+        for base_type, count in sorted(movable.items()):
+            name = unit_name(state, registry, player_id, base_type)
+            inputs.append(
+                oi.number(
+                    f"{_bio_pax_prefix(src_pos, src, dst_pos, dst)}:{base_type}",
+                    f"{name}: {_planet_name(registry, src)} -> {_planet_name(registry, dst)}",
+                    0,
+                    count,
+                    meta=oi.route_meta(src, dst),
+                )
+            )
+    return inputs
+
+
+register_effect_inputs(f"technologies:{BIOPLASMOSIS}", variant=_PAX_BIO)(bio_pax_inputs)
+
+
+@register_effect(f"technologies:{BIOPLASMOSIS}", variant=_PAX_BIO)
+def bioplasmosis_pax(
+    state: GameState, _registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+) -> None:
+    """Bioplasmosis PAX ACTION: exhaust to move any number of ground forces or structures from
+    planets you control to 1 or more planets you control in the same or adjacent systems."""
+    player = state.players[player_id]
+    if BIOPLASMOSIS not in player.technologies:
+        raise ValueError("You do not have Bioplasmosis.")
+    if BIOPLASMOSIS in player.exhausted_technologies:
+        raise ValueError("Bioplasmosis is exhausted.")
+    allowed = {
+        (src_pos, src, dst_pos, dst): movable
+        for src_pos, src, dst_pos, dst, movable in _bio_pax_routes(state, player_id)
+    }
+    moves: list[tuple[str, str, str, str, str, int]] = []
+    for key, value in params.items():
+        if not key.startswith("bio2:") or not value:
+            continue
+        _, src_pos, src, dst_pos, dst, base_type = key.split(":", 5)
+        movable = allowed.get((src_pos, src, dst_pos, dst))
+        if movable is None or base_type not in movable:
+            raise ValueError("Choose a legal planet pair and unit type.")
+        count = int(value)
+        if count > movable[base_type]:
+            raise ValueError("You cannot move more units than the planet holds.")
+        moves.append((src_pos, src, dst_pos, dst, base_type, count))
+    if not moves:
+        raise ValueError("Choose at least 1 unit to move.")
+    exhaust.exhaust_technology(state, player_id, BIOPLASMOSIS)
+    for src_pos, src, _dst_pos, _dst, base_type, count in moves:  # remove everything first
+        unit_ops.remove_units(
+            state, state.systems[src_pos], src, player_id, base_type, count, UnitCause.MOVED
+        )
+    touched: set[tuple[str, str]] = set()
+    for src_pos, src, dst_pos, dst, base_type, count in moves:
+        unit_ops.place_units(
+            state, state.systems[dst_pos], dst, player_id, base_type, count, UnitCause.MOVED
+        )
+        touched.add((src_pos, src))
+        touched.add((dst_pos, dst))
+    for position, planet in sorted(touched):
+        control.recompute_from_units(state, position, planet)
 
 
 # -------------------------------------------------------------------- Letani Ospha (agent)

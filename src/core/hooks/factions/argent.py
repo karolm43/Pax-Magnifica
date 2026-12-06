@@ -22,6 +22,7 @@ from src.core import (
     command_tokens,
     cooperative,
     direct_move,
+    exhaust,
     faction_components,
     leaders,
     promissory_play,
@@ -45,6 +46,7 @@ from src.core.rules_hooks import (
     POINT_COMBAT_AFB_EXTRA_DICE,
     POINT_COMBAT_AFB_INFANTRY_KILL,
     POINT_COMBAT_AFB_RAID,
+    POINT_MOVEMENT_IGNORE_OWN_CC,
     POINT_MOVEMENT_PASSAGE_BLOCKED,
     POINT_PRODUCTION_PLANET_VALUE,
     POINT_SPACE_CANNON_EXTRA_DICE,
@@ -248,6 +250,136 @@ def hololattice_production(state: GameState, player_id: str, ctx: Mapping[str, A
     planet = str(ctx.get("planet"))
     units = system.planet_units.get(planet, {}).get(player_id, {}) if system else {}
     return 1 if any(units.get(bt, 0) > 0 for bt in _STRUCTURES) else 0
+
+
+# -------------------------------------------------------------- Aerie Hololattice PAX (T-0114)
+# PAX clauses: (1) the pass block has "unless you allow it" - the owner's allow offer; (2) the
+# PRODUCTION 1 clause is the official text; (3) after you activate a system, exhaust to let your
+# units move out of systems that contain both your structures and your command tokens.
+
+_PAX_AH = variants.BLACK_SPECTRUM
+_AH_ALLOW = "technologies:ah:pax_allow"
+_AH_MOVE = "technologies:ah:pax_move"
+
+register(
+    POINT_PRODUCTION_PLANET_VALUE, HookSource(SOURCE_TECHNOLOGY, HOLOLATTICE), HookKind.MODIFY,
+    covers=f"technologies:{HOLOLATTICE}", variant=_PAX_AH,
+)(hololattice_production)
+
+
+def _ah_structure_systems(state: GameState, player_id: str) -> set[str]:
+    return {
+        position
+        for position, system in state.systems.items()
+        if _has_structure(state, player_id, system)
+    }
+
+
+def _ah_allowed(state: GameState, player_id: str, mover: str) -> bool:
+    return any(
+        effect.key == _AH_ALLOW and effect.owner == player_id
+        and effect.data.get("mover") == mover
+        for effect in state.active_effects
+    )
+
+
+def _ah_has_ships(state: GameState, player_id: str, position: str) -> bool:
+    system = state.systems.get(position)
+    return bool(system is not None and any(
+        n > 0 for n in system.space_units.get(player_id, {}).values()
+    ))
+
+
+def _ah_allow_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """Another player activates while one of the owner's structure systems could be passed."""
+    player = state.players.get(player_id)
+    mover = ctx.get("player")
+    active = str(ctx.get("position") or "")
+    if player is None or HOLOLATTICE not in player.technologies:
+        return False
+    if not isinstance(mover, str) or mover == player_id or not active:
+        return False
+    if _ah_allowed(state, player_id, mover):
+        return False
+    for position in sorted(_ah_structure_systems(state, player_id) - {active}):
+        near = board_graph.adjacent_positions(position)
+        if active in near or any(_ah_has_ships(state, mover, other) for other in near):
+            return True
+    return False
+
+
+@on_event(
+    GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, HookSource(SOURCE_TECHNOLOGY, HOLOLATTICE),
+    optional=True, condition=_ah_allow_ready, covers=f"technologies:{HOLOLATTICE}",
+    variant=_PAX_AH, label="Aerie Hololattice: let them pass",
+)
+def hololattice_allow(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """Aerie Hololattice PAX: "... unless you allow it" - the owner lets a named player pass the
+    systems with their structures for this tactical action."""
+    mover = str(ctx.get("player") or "")
+    active_effects.add_effect(
+        state, _AH_ALLOW, Duration.TACTICAL_ACTION, owner=player_id, data={"mover": mover}
+    )
+    ability_notes.note(state, player_id, f"technologies:{HOLOLATTICE}",
+                       f"{mover} may pass your structure systems")
+
+
+@register(
+    POINT_MOVEMENT_PASSAGE_BLOCKED, HookSource(SOURCE_TECHNOLOGY, HOLOLATTICE), HookKind.PERMIT,
+    covers=f"technologies:{HOLOLATTICE}", variant=_PAX_AH,
+)
+def hololattice_blocks_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """PAX block: other players cannot move ships through a system with your structures unless
+    you allowed that player in this tactical action."""
+    mover = str(ctx.get("mover") or "")
+    if not mover or mover == player_id:
+        return False
+    if not _has_structure(state, player_id, state.systems.get(str(ctx.get("position") or ""))):
+        return False
+    return not _ah_allowed(state, player_id, mover)
+
+
+def _ah_move_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    player = state.players.get(player_id)
+    if player is None or HOLOLATTICE not in player.technologies:
+        return False
+    if HOLOLATTICE in player.exhausted_technologies or ctx.get("player") != player_id:
+        return False
+    # A legal answer: a system with both a structure and a command token of the owner, holding
+    # one of their ships that is not the system of this activation.
+    for position in _ah_structure_systems(state, player_id) - {str(state.active_system or "")}:
+        system = state.systems[position]
+        if player_id in system.command_tokens and _ah_has_ships(state, player_id, position):
+            return True
+    return False
+
+
+@on_event(
+    GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, HookSource(SOURCE_TECHNOLOGY, HOLOLATTICE),
+    optional=True, condition=_ah_move_ready, covers=f"technologies:{HOLOLATTICE}",
+    variant=_PAX_AH, label="Aerie Hololattice: move out of your token systems",
+)
+def hololattice_move(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
+    """Aerie Hololattice PAX: after you activate a system, exhaust this card; during this
+    tactical action your units can move out of systems with both your structures and your tokens."""
+    exhaust.exhaust_technology(state, player_id, HOLOLATTICE)
+    active_effects.add_effect(state, _AH_MOVE, Duration.TACTICAL_ACTION, owner=player_id)
+
+
+@register(
+    POINT_MOVEMENT_IGNORE_OWN_CC, HookSource(SOURCE_TECHNOLOGY, HOLOLATTICE), HookKind.PERMIT,
+    covers=f"technologies:{HOLOLATTICE}", variant=_PAX_AH,
+)
+def hololattice_leaves_token_systems(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    """The unit may leave a system that holds both the owner's structures and their token."""
+    if not active_effects.has_effect(state, player_id, _AH_MOVE):
+        return False
+    system = state.systems.get(str(ctx.get("position") or ""))
+    if system is None or player_id not in system.command_tokens:
+        return False
+    return _has_structure(state, player_id, system)
 
 
 # ------------------------------------------------------------- Strike Wing Alpha II (tech)

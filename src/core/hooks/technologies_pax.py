@@ -1646,3 +1646,33 @@ tech_effects.register_contexts(
 tech_effects.register_contexts(
     "hm", TechContexts(("status", "turn"), exhausts=True), variant=PAX
 )
+
+
+# --- Faction technologies (T-0114) --------------------------------------------------------------
+# Window badges for the 14 PAX faction technologies: where the card is relevant, and whether it is
+# exhausted for its use. The rules live in ``core/hooks/factions/*``.
+
+tech_effects.register_contexts(
+    "bio", TechContexts(("production", "turn"), exhausts=True), variant=PAX
+)
+tech_effects.register_contexts("pm", TechContexts(("turn",), exhausts=True), variant=PAX)
+tech_effects.register_contexts("yso", TechContexts(("production", "technology")), variant=PAX)
+tech_effects.register_contexts("it", TechContexts(("turn",), exhausts=True), variant=PAX)
+tech_effects.register_contexts("l4", TechContexts(("production", "turn")), variant=PAX)
+tech_effects.register_contexts("ic", TechContexts(("turn",), exhausts=True), variant=PAX)
+tech_effects.register_contexts(
+    "is", TechContexts(("technology", "invasion"), exhausts=True), variant=PAX
+)
+tech_effects.register_contexts("scc", TechContexts(("movement",), exhausts=True), variant=PAX)
+tech_effects.register_contexts(
+    "lgf", TechContexts(("movement", "turn"), exhausts=True), variant=PAX
+)
+tech_effects.register_contexts("htp", TechContexts(("production",), exhausts=True), variant=PAX)
+tech_effects.register_contexts("vpw", TechContexts(("invasion", "combat")), variant=PAX)
+tech_effects.register_contexts(
+    "mr", TechContexts(("movement", "production", "turn")), variant=PAX
+)
+tech_effects.register_contexts("ds", TechContexts(("combat",)), variant=PAX)
+tech_effects.register_contexts(
+    "ah", TechContexts(("movement", "production", "turn"), exhausts=True), variant=PAX
+)

@@ -42,6 +42,7 @@ from src.core.rules_hooks import (
     POINT_FLEET_POOL_CAPACITY,
     POINT_FLEET_POOL_UNLIMITED,
     POINT_MOVEMENT_MATCH_HIGHEST,
+    POINT_PAYMENT_TRADE_GOODS_PAID,
     POINT_SPACE_CANNON_DEFENSE_IMMUNE,
     POINT_STRIPS_PLANETARY_SHIELD,
     SOURCE_BREAKTHROUGH,
@@ -234,6 +235,29 @@ def non_euclidean_shielding(_state: GameState, _player_id: str, _ctx: Mapping[st
 def l4_disruptors(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> bool:
     """L4 Disruptors: During an invasion, units cannot use SPACE CANNON against your units."""
     return True
+
+
+# -------------------------------------------------------------- L4 Disruptors PAX (T-0114)
+# PAX text: "After you spend 2 or more trade goods, gain 1 trade good." The official SPACE CANNON
+# clause is gone (the official hook is off under the replaced component).
+
+_PAX_L4 = variants.BLACK_SPECTRUM
+_L4_SPENT = 2
+
+
+@register(
+    POINT_PAYMENT_TRADE_GOODS_PAID, HookSource(SOURCE_TECHNOLOGY, "l4"), HookKind.PERSISTENT,
+    covers="technologies:l4", variant=_PAX_L4,
+)
+def l4_disruptors_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """L4 Disruptors PAX: after you spend 2 or more trade goods, gain 1 trade good.
+
+    One gain per spend (a payment of 4 trade goods is one spend), and only for trade goods paid as
+    a cost - a gift in a transaction is not a spend.
+    """
+    if ctx.get("player") != player_id or int(ctx.get("amount") or 0) < _L4_SPENT:
+        return
+    economy.gain_trade_goods(state, player_id, 1)
 
 
 # ---------------------------------------------------------------------------- Arc Secundus

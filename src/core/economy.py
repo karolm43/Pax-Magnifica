@@ -103,6 +103,13 @@ def spend_trade_goods(
     if amount > player.trade_goods:
         raise ValueError(f"Not enough trade goods: {amount} > {player.trade_goods}.")
     player.trade_goods -= amount
+    if amount > 0 and not taken:
+        # "After you spend N trade goods" (PAX L4 Disruptors): the ONE place trade goods are paid
+        # as a cost. A gift (``taken``) is not a spend (R_trade_goods).
+        rules_hooks.run_persistent(
+            rules_hooks.POINT_PAYMENT_TRADE_GOODS_PAID, state, player_id,
+            {"player": player_id, "amount": amount},
+        )
 
 
 def refund_trade_goods(state: GameState, player_id: str, amount: int) -> None:

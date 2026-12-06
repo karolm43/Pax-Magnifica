@@ -217,3 +217,27 @@ def test_pax_magmus_gains_a_trade_good(pax_registry: StaticDataRegistry) -> None
     flow.use("ability", "star_forge", {"position": flow.home, "unit": "fighters"})
     flow.accept("Magmus")
     assert flow.state()["players"][flow.me]["trade_goods"] == 1
+
+
+# ------------------------------------------------------------------ PAX technologies (T-0114)
+
+
+@covers("technologies:mr")
+def test_pax_magmus_makes_a_supernova_a_producer(pax_registry: StaticDataRegistry) -> None:
+    """PAX Magmus Reactor: a supernova with Muaat units gains PRODUCTION 5 in the
+    production view."""
+    flow = Flow(pax_registry, "muaat", pax=True)
+    flow.player(lambda p: p["technologies"].append("mr"))
+    position, _ = flow.plain_pair()
+    supernova = next(
+        sid for sid, system in pax_registry.systems.items() if system.is_supernova
+    )
+    flow.set_tile(position, supernova)
+    flow.space(position, flow.me, {"carrier": 1})
+    flow.activate(position)
+    flow.to_step("PRODUCTION")
+    view = flow.client.get("/tactical/production/view").json()
+    magmus = [
+        producer for producer in view["producers"] if producer.get("sourceId") == "mr"
+    ]
+    assert magmus and int(magmus[0]["value"]) == 5

@@ -23,6 +23,7 @@ from src.core import (
     production,
     promissory_notes,
     rules_hooks,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.agenda_phase import (
@@ -277,6 +278,48 @@ def production_biomes(
     # Public note for the faction signature (RULES.md 64.5): the harvest rises over the home.
     ability_notes.note(state, player_id, f"technologies:{BIOMES}",
                        f"gains {_BIOMES_GAIN} trade goods, another player gains {_BIOMES_OTHER}",
+                       position=player.home_position)
+
+
+# --------------------------------------------------- Production Biomes PAX (T-0114)
+# PAX text: "ACTION: Exhaust this card to gain 3 trade goods and choose 1 other player; that
+# player gains 2 trade goods." No strategy token, so the token input disappears.
+
+_PAX_BIOMES_GAIN = 3
+
+
+def _biomes_other_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[dict[str, Any]]:
+    options = [
+        oi.option(pid, _name(registry, state, pid)) for pid in state.players if pid != player_id
+    ]
+    return [oi.choice("player", "Player who gains 2 trade goods", options)]
+
+
+register_effect_inputs(f"technologies:{BIOMES}", variant=variants.BLACK_SPECTRUM)(
+    _biomes_other_inputs
+)
+
+
+@register_effect(f"technologies:{BIOMES}", variant=variants.BLACK_SPECTRUM)
+def production_biomes_pax(
+    state: GameState, _registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+) -> None:
+    """Production Biomes PAX: exhaust to gain 3 trade goods and choose 1 other player; that
+    player gains 2 trade goods (no strategy token)."""
+    other = str(params.get("player") or "")
+    if other not in state.players or other == player_id:
+        raise ValueError("Choose another player.")
+    player = state.players[player_id]
+    if BIOMES in player.exhausted_technologies:
+        raise ValueError("Production Biomes is exhausted.")
+    exhaust.exhaust_technology(state, player_id, BIOMES)
+    economy.gain_trade_goods(state, player_id, _PAX_BIOMES_GAIN)
+    economy.gain_trade_goods(state, other, _BIOMES_OTHER)
+    ability_notes.note(state, player_id, f"technologies:{BIOMES}",
+                       f"gains {_PAX_BIOMES_GAIN} trade goods, another player gains "
+                       f"{_BIOMES_OTHER}",
                        position=player.home_position)
 
 

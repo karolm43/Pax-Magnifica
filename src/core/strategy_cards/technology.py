@@ -156,6 +156,16 @@ def _holder(state: GameState, registry: StaticDataRegistry, player_id: str) -> d
     }
 
 
+def _research_commodities(state: GameState, player_id: str) -> int:
+    """Commodities the player may spend as resources in THIS research payment (T-0114).
+
+    ``economy.lendable_commodities`` asks the lender hook; a card whose text is tied to research
+    (PAX Yin Spinner) answers only inside the research purpose scope.
+    """
+    with spend_scope.research():
+        return economy.lendable_commodities(state, player_id)
+
+
 def research_view(
     state: GameState,
     registry: StaticDataRegistry,
@@ -211,7 +221,9 @@ def research_view(
             else ready_planet_values(state, registry, player_id, "resources")
         ),
         "trade_goods": player.trade_goods,
-        "commodities": economy.lendable_commodities(state, player_id),
+        # Research is the purpose of this payment: a card that lets the player spend commodities
+        # as resources WHEN RESEARCHING (PAX Yin Spinner) answers the lender hook here (T-0114).
+        "commodities": _research_commodities(state, player_id),
         "trade_good_value": payment.trade_good_value(state, player_id),
         "trade_goods_only": trade_goods_only,
         # Zniżka z Doctor Sucaban (już odjęta od ``cost``) i planety płacące specjalnością.
@@ -272,9 +284,11 @@ def _follow_blocked(state: GameState, player_id: str, view: dict[str, Any]) -> s
     cost = int(view["cost"])
     if cost <= 0 or view["compound_planets"]:
         return None
+    with spend_scope.research():
+        affordable = economy.affordable_trade_goods(state, player_id)
     available = (
         sum(view["planets"].values())
-        + economy.affordable_trade_goods(state, player_id) * int(view["trade_good_value"])
+        + affordable * int(view["trade_good_value"])
         + len(view["cost_discounts"])
     )
     if available >= cost:

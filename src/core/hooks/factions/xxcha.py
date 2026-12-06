@@ -355,6 +355,63 @@ def instinct_training(
     card_hold.cancel_by_component(state)
 
 
+# ------------------------------------------------- Instinct Training PAX (T-0114)
+# PAX text: "You may exhaust this card when another player plays an action card; cancel that
+# action card." No strategy token, so the token input and the token cost disappear.
+
+_PAX_INSTINCT = variants.BLACK_SPECTRUM
+
+
+def _instinct_pax_ready(state: GameState, player_id: str) -> bool:
+    player = state.players[player_id]
+    return (
+        INSTINCT in player.technologies
+        and INSTINCT not in player.exhausted_technologies
+    )
+
+
+@register(
+    POINT_ACTION_CARD_CANCELLER, HookSource(SOURCE_TECHNOLOGY, INSTINCT), HookKind.PERMIT,
+    covers=f"technologies:{INSTINCT}", variant=_PAX_INSTINCT,
+)
+def instinct_canceller_pax(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    """PAX: a ready Instinct Training alone opens the cancel window (no strategy token)."""
+    return ctx.get("player") != player_id and _instinct_pax_ready(state, player_id)
+
+
+@faction_components.window_use(
+    "technology", INSTINCT, holds=True, variant=_PAX_INSTINCT
+)
+def _instinct_pax_window(
+    state: GameState, _registry: StaticDataRegistry, player_id: str
+) -> str | None:
+    held = state.held_play
+    if held is None:
+        return "Instinct Training is used when another player plays an action card."
+    target_player, _card = card_hold.target_of(held)
+    if target_player == player_id:
+        return "You cannot cancel your own action card."
+    if not card_hold.can_respond(held, player_id):
+        return "You can no longer respond to this card."
+    if not _instinct_pax_ready(state, player_id):
+        return "Instinct Training is exhausted."
+    return None
+
+
+@register_effect(f"technologies:{INSTINCT}", variant=_PAX_INSTINCT)
+def instinct_training_pax(
+    state: GameState, _registry: StaticDataRegistry, player_id: str, _params: Mapping[str, Any]
+) -> None:
+    """Instinct Training PAX: exhaust this card to cancel another player's action card.
+
+    F_xxcha: also Sabotage; the cancelled card's costs are not paid; a cancelled ACTION card gives
+    the action back. The exhaust is paid by the window use (``faction_components.pay_cost``).
+    """
+    card_hold.cancel_by_component(state)
+
+
 # ---------------------------------------------------------- Nullification Field (tech)
 
 

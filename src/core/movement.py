@@ -325,7 +325,7 @@ def can_move(
         from_pos != active
         and source is not None
         and player_id in source.command_tokens
-        and not _ignores_own_command_token(state, player_id, base_type)
+        and not _ignores_own_command_token(state, player_id, base_type, from_pos)
     ):
         return False, "A ship cannot move out of a system containing its own command token (R3)."
 
@@ -1084,9 +1084,13 @@ def move_fleet(
                 pickup_pos != active
                 and pickup_system is not None
                 and player_id in pickup_system.command_tokens
-                and not (transport_cc or _ignores_own_command_token(state, player_id))
+                and not (transport_cc or _ignores_own_command_token(
+                    state, player_id, position=pickup_pos
+                ))
             ):
-                if not (transport_cc or _ignores_own_command_token(state, player_id, carrier)):
+                if not (transport_cc or _ignores_own_command_token(
+                    state, player_id, carrier, pickup_pos
+                )):
                     raise ValueError(
                         "Cannot pick up units from a system containing your own command token "
                         "(T4)."

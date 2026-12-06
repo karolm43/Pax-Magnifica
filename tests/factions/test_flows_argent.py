@@ -192,3 +192,26 @@ def test_pax_trrakan_remote_space_cannon(pax_registry: StaticDataRegistry) -> No
     ).json()
     assert any(entry["roller"] == me_faction and not entry["passed"]
                for entry in panel["log"])
+
+
+# ------------------------------------------------------------------ PAX technologies (T-0114)
+
+
+@covers("technologies:ah")
+def test_pax_hololattice_allows_a_passage(pax_registry: StaticDataRegistry) -> None:
+    """PAX Aerie Hololattice: "unless you allow it" - the owner's allow offer is real.
+
+    A rival activates the system next to the Argent's structure system; the Argent may let them
+    through, and only then does the passage stop being blocked.
+    """
+    flow = Flow(pax_registry, "argent", pax=True)
+    flow.player(lambda p: p["technologies"].append("ah"))
+    flow.ground(flow.home, flow.planets(flow.home)[0], flow.me, {"pds": 1})
+    neighbor = flow.neighbor_of(flow.home)
+    flow.space(neighbor, flow.other, {"destroyer": 1})
+    flow.pass_and_end(flow.me)
+    flow.activate(neighbor)
+    assert flow.has_offer("Aerie Hololattice", flow.me)
+    flow.accept("Aerie Hololattice", pid=flow.me)
+    effects = [e for e in flow.state()["active_effects"] if e["key"].endswith(":pax_allow")]
+    assert effects and effects[0]["data"]["mover"] == flow.other

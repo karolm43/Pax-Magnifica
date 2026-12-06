@@ -318,3 +318,56 @@ def test_pax_2ram_bonus_offer_at_space_combat_start(pax_registry: StaticDataRegi
     flow.start_space_combat()
     assert flow.has_offer("2RAM")
     flow.accept("2RAM: dreadnought bonus")
+
+
+# ------------------------------------------------------------------ PAX technologies (T-0114)
+
+
+@covers("technologies:is")
+def test_pax_inheritance_systems_gains_a_technology(pax_registry: StaticDataRegistry) -> None:
+    """PAX Inheritance Systems: after the invasion, gain a non-faction technology of the owner.
+
+    The captured planet held the rival's space dock and the rival owns Sarween Tools: the offer
+    appears when control changes (before Assimilate replaces the structure) and grants the
+    technology.
+    """
+    flow = Flow(pax_registry, "l1z1x", pax=True)
+    flow.player(lambda p: p["technologies"].append("is"))
+    flow.player(lambda p: p["technologies"].append("sar"), flow.other)
+    position, _ = flow.plain_pair()
+    flow.set_tile(position, "27")  # New Albion + Starpoint
+    target = "starpoint"
+
+    def invasion(s: Json) -> None:
+        system = s["systems"][position]
+        system["planet_units"] = {
+            "newalbion": {flow.me: {"infantry": 1}},
+            target: {flow.other: {"infantry": 1, "spacedock": 1}},
+        }
+        system["planet_owners"] = {"newalbion": flow.me, target: flow.other}
+        system["space_units"] = {flow.me: {"carrier": 1, "infantry": 2}}
+
+    flow.edit(invasion)
+    flow.activate(position)
+    flow.decline_all()
+    flow.to_step("INVASION")
+    if flow.state()["invasion"] is None:
+        flow.post("/tactical/invasion/begin")
+    flow.post("/tactical/invasion/commit", {"commits": [
+        {"planet": target, "baseType": "infantry", "count": 2},
+    ]})
+    for _ in range(4):
+        if flow.state()["invasion"]["phase"] == "GROUND_COMBAT":
+            break
+        flow.post("/tactical/invasion/next")
+    flow.post("/tactical/battle/start", {"planet": target})
+    _win_ground_combat(flow)
+    for _ in range(6):
+        if flow.has_offer("Inheritance Systems", flow.me):
+            break
+        flow.post("/tactical/invasion/next", ok=False)
+    assert flow.has_offer("Inheritance Systems", flow.me)
+    flow.accept("Inheritance Systems", {"technology": "sar"})
+    state = flow.state()
+    assert "sar" in state["players"][flow.me]["technologies"]
+    assert "is" in state["players"][flow.me]["exhausted_technologies"]

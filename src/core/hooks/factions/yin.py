@@ -23,6 +23,7 @@ from src.core import (
     cooperative,
     custodians,
     economy,
+    exhaust,
     faction_components,
     floating_structures,
     invasion,
@@ -32,6 +33,7 @@ from src.core import (
     promissory_play,
     rules_hooks,
     ship_roles,
+    spend_scope,
     unit_ops,
     variants,
 )
@@ -47,6 +49,7 @@ from src.core.reaction_cards import OpenWindow
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import (
     POINT_ACTION_CARDS_FORBIDDEN,
+    POINT_PAYMENT_COMMODITIES_AS_TG,
     POINT_TECHNOLOGY_INFANTRY_SKIP,
     POINT_TECHNOLOGY_VIRTUAL_PREREQUISITES,
     SOURCE_BREAKTHROUGH,
@@ -419,6 +422,288 @@ def impulse_core(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> No
     battle.add_start_hits(state, victim, 1, only=non_fighters or None, label="Impulse Core")
 
 
+# ---------------------------------------------------------------- Impulse Core PAX (T-0114)
+# PAX text: ACTION: exhaust to choose a system; destroy up to 3 of your cruisers or destroyers
+# there; for each destroyed ship produce 1 hit against another player's units in 1 adjacent
+# system (that player assigns them to non-fighter ships if able); then you may produce infantry in
+# your home system, up to the number of your ships destroyed.
+
+_PAX_IC = variants.BLACK_SPECTRUM
+_IC_HITS = "technologies:ic:pax_hits"
+_IC_HITS_ABILITY = "technologies:ic:pax_hits_ability"
+_IC_MAX_SHIPS = 3
+
+
+def _ic_ships(state: GameState, player_id: str, position: str) -> dict[str, int]:
+    system = state.systems.get(position)
+    if system is None:
+        return {}
+    own = system.space_units.get(player_id, {})
+    return {bt: own.get(bt, 0) for bt in _SACRIFICE if own.get(bt, 0) > 0}
+
+
+def _ic_targets(state: GameState, player_id: str) -> list[tuple[str, str, str]]:
+    """``(system, adjacent system, victim)`` the ACTION can hit now."""
+    found: list[tuple[str, str, str]] = []
+    for position in sorted(state.systems):
+        if not _ic_ships(state, player_id, position):
+            continue
+        for target in sorted(board_graph.adjacent_positions(position)):
+            system = state.systems.get(target)
+            if system is None:
+                continue
+            for victim, units in sorted(system.space_units.items()):
+                if victim == player_id:
+                    continue
+                if any(n > 0 and is_space_unit(bt) for bt, n in units.items()):
+                    found.append((position, target, victim))
+    return found
+
+
+def _ic_home_planets(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[str]:
+    """Planets of the player's home system that the player controls."""
+    found: list[str] = []
+    homes = board_graph.home_positions_by_player(state, registry).get(player_id, [])
+    for position in homes:
+        system = state.systems.get(position)
+        if system is None:
+            continue
+        found.extend(
+            planet for planet, owner in sorted(system.planet_owners.items())
+            if owner == player_id
+        )
+    return found
+
+
+def impulse_pax_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[dict[str, Any]]:
+    targets = _ic_targets(state, player_id)
+    options = []
+    for position, target, victim in targets:
+        other = state.players.get(victim)
+        options.append(
+            oi.option(
+                f"{position}|{target}|{victim}",
+                f"{position} -> {target} ({other.color if other else victim})",
+                meta={"position": position, "target": target},
+            )
+        )
+    if not options:
+        return [oi.choice("system", "System with your cruisers or destroyers", [])]
+    inputs: list[dict[str, Any]] = [
+        oi.choice("system", "Your ship system and the adjacent target", options)
+    ]
+    for base_type in _SACRIFICE:
+        inputs.append(
+            oi.number(
+                f"ships:{base_type}",
+                f"Destroy your {unit_name(state, registry, player_id, base_type)}",
+                0, _IC_MAX_SHIPS,
+            )
+        )
+    planets = _ic_home_planets(state, registry, player_id)
+    if planets:
+        inputs.append(
+            oi.choice(
+                "planet", "Planet in your home system for the infantry",
+                [
+                    oi.option(
+                        p,
+                        registry.planets[p].name if p in registry.planets else p,
+                        meta={"planet": p},
+                    )
+                    for p in planets
+                ],
+            )
+        )
+        inputs.append(oi.number("infantry", "Infantry to produce there", 0, 3))
+    return inputs
+
+
+register_effect_inputs(f"technologies:{IMPULSE}", variant=_PAX_IC)(impulse_pax_inputs)
+
+
+@register_effect(f"technologies:{IMPULSE}", variant=_PAX_IC)
+def impulse_core_pax(
+    state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+) -> None:
+    """Impulse Core PAX ACTION: destroy up to 3 of your cruisers/destroyers in a system, produce
+    1 hit per destroyed ship against another player in an adjacent system (they assign it to
+    non-fighter ships if able), then produce infantry in your home system."""
+    player = state.players[player_id]
+    if IMPULSE not in player.technologies:
+        raise ValueError("You do not have Impulse Core.")
+    if IMPULSE in player.exhausted_technologies:
+        raise ValueError("Impulse Core is exhausted.")
+    raw = str(params.get("system") or "")
+    position, _, rest = raw.partition("|")
+    target, _, victim = rest.partition("|")
+    if (position, target, victim) not in _ic_targets(state, player_id):
+        raise ValueError("Choose a system with your cruisers or destroyers next to another player.")
+    available = _ic_ships(state, player_id, position)
+    counts = {
+        bt: int(params.get(f"ships:{bt}") or 0)
+        for bt in _SACRIFICE
+    }
+    if any(counts[bt] > available.get(bt, 0) for bt in counts):
+        raise ValueError("You cannot destroy more ships than you have there.")
+    destroyed = sum(counts.values())
+    if not 1 <= destroyed <= _IC_MAX_SHIPS:
+        raise ValueError("Destroy 1 to 3 of your cruisers or destroyers.")
+    infantry = int(params.get("infantry") or 0)
+    planet = str(params.get("planet") or "")
+    if infantry > destroyed:
+        raise ValueError("Produce at most 1 infantry per destroyed ship.")
+    if infantry and planet not in _ic_home_planets(state, registry, player_id):
+        raise ValueError("Produce the infantry on a planet you control in your home system.")
+    left = reinforcements_left(state, player_id, "infantry")
+    if infantry and left is not None and left < infantry:
+        raise ValueError("Not enough infantry in your reinforcements.")
+    exhaust.exhaust_technology(state, player_id, IMPULSE)
+    for base_type, count in sorted(counts.items()):
+        if count > 0:
+            unit_ops.remove_units(
+                state, state.systems[position], _SPACE, player_id, base_type, count,
+                UnitCause.DESTROYED,
+            )
+    home_position = ""
+    if infantry and planet:
+        home_position = system_of_planet(state, planet).position
+    active_effects.add_effect(
+        state, _IC_HITS, Duration.TURN, owner=player_id,
+        data={"position": target, "victim": victim, "actor": player_id, "hits": destroyed,
+              "infantry": infantry, "planet": planet, "home": home_position},
+    )
+    faction_components.ability_used(state, player_id, _IC_HITS_ABILITY, victim)
+
+
+def _ic_hits_effect(state: GameState, victim: str) -> Any:
+    """The stored Impulse Core hits waiting for ``victim``'s assignment."""
+    return next(
+        (
+            effect
+            for effect in state.active_effects
+            if effect.key == _IC_HITS and effect.data.get("victim") == victim
+        ),
+        None,
+    )
+
+
+def _ic_decider(state: GameState, owner: str, _ctx: Mapping[str, Any]) -> str:
+    """The player whose units take the hits (the effect names the owner who made them)."""
+    for effect in state.active_effects:
+        if effect.key == _IC_HITS and effect.data.get("actor") == owner:
+            victim = str(effect.data.get("victim") or owner)
+            if victim in state.players:
+                return victim
+    return owner
+
+
+def _ic_victim_units(
+    state: GameState, registry: StaticDataRegistry, decider: str, position: str
+) -> dict[str, Any]:
+    return {
+        unit.base_type: unit
+        for unit in battle.combat_units(
+            state, board_graph.bound_grid(), registry, kind=_SPACE, position=position,
+            planet=None, player_id=decider,
+        )
+    }
+
+
+def _ic_hits_inputs(
+    state: GameState, registry: StaticDataRegistry, decider: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    effect = _ic_hits_effect(state, decider)
+    if effect is None or decider not in state.players:
+        return []
+    units = _ic_victim_units(state, registry, decider, str(effect.data.get("position")))
+    hits = min(int(effect.data.get("hits") or 0), sum(u.count for u in units.values()))
+    non_fighter = any(bt != "fighter" for bt in units)
+    inputs: list[dict[str, Any]] = []
+    for base_type, unit in sorted(units.items()):
+        if non_fighter and base_type == "fighter" and hits <= sum(
+            u.count for bt, u in units.items() if bt != "fighter"
+        ):
+            continue  # "must assign these hits to non-fighter ships, if able"
+        if unit.sustainable > 0:
+            inputs.append(oi.number(
+                f"sustain:{base_type}", f"SUSTAIN DAMAGE on {unit.name}", 0, unit.sustainable
+            ))
+        undamaged = unit.count - unit.damaged
+        if undamaged > 0:
+            inputs.append(oi.number(
+                f"destroy:{base_type}", f"Destroy {unit.name}", 0, undamaged
+            ))
+        if unit.damaged > 0:
+            inputs.append(oi.number(
+                f"destroy_damaged:{base_type}", f"Destroy damaged {unit.name}", 0, unit.damaged
+            ))
+    return inputs
+
+
+@on_event(
+    GameEvent.FACTION_ABILITY_USED, Moment.AFTER, HookSource(SOURCE_TECHNOLOGY, IMPULSE),
+    where={"ability": _IC_HITS_ABILITY}, decide=True, decider=_ic_decider,
+    inputs=_ic_hits_inputs, covers=f"technologies:{IMPULSE}", variant=_PAX_IC,
+    label="Impulse Core: assign hits",
+)
+def impulse_pax_hits(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """The victim of Impulse Core PAX assigns the produced hits to their ships in that system.
+
+    Hits go to non-fighter ships while such ships are there ("if able"); SUSTAIN DAMAGE and the
+    special hit rules are the owner's normal assignment. After that, the Impulse Core player may
+    produce the infantry in their home system.
+    """
+    from src.core.invasion_common import _sustain_events  # shared sustain event path
+
+    registry = rules_hooks.bound_registry()
+    victim = str(ctx.get("decider") or "")
+    effect = _ic_hits_effect(state, victim)
+    if effect is None or registry is None:
+        return
+    position = str(effect.data.get("position"))
+    units = _ic_victim_units(state, registry, victim, position)
+    if not units:
+        active_effects.remove_effect(state, effect.id)
+        return
+    params = ctx.get("params") or {}
+    sustain = {bt: int(params.get(f"sustain:{bt}") or 0) for bt in units}
+    destroy = {bt: int(params.get(f"destroy:{bt}") or 0) for bt in units}
+    destroy_damaged = {bt: int(params.get(f"destroy_damaged:{bt}") or 0) for bt in units}
+    hits = int(effect.data.get("hits") or 0)
+    required = min(hits, sum(unit.count for unit in units.values()))
+    cancels = battle.sustain_cancels(state, victim)
+    assigned_non_fighter = sum(
+        (sustain[bt] * cancels + destroy[bt] + destroy_damaged[bt])
+        for bt in units if bt != "fighter"
+    )
+    available_non_fighter = sum(u.count for bt, u in units.items() if bt != "fighter")
+    if assigned_non_fighter < min(required, available_non_fighter):
+        raise ValueError("Assign these hits to non-fighter ships while any of them can take them.")
+    plan = battle.plan_losses(units, sustain, destroy, destroy_damaged, required, cancels)
+    battle.apply_losses(
+        state, position, _SPACE, victim, units, plan,
+        battle.LossParts(sustain, destroy, destroy_damaged),
+    )
+    _sustain_events(
+        state, victim, battle.sustained_of(plan, sustain), position, _SPACE
+    )
+    infantry = int(effect.data.get("infantry") or 0)
+    planet = str(effect.data.get("planet") or "")
+    home = str(effect.data.get("home") or "")
+    active_effects.remove_effect(state, effect.id)
+    if infantry > 0 and planet and home in state.systems:
+        place_from_reinforcements(
+            state, state.systems[home], planet, player_id, "infantry", infantry
+        )
+    ability_notes.note(state, player_id, f"technologies:{IMPULSE}", f"{required} hit(s) assigned",
+                       victim=victim)
+
+
 # ------------------------------------------------------------------------ Yin Spinner Ω (tech)
 
 
@@ -478,6 +763,34 @@ def yin_spinner(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> Non
     if not 1 <= count <= _SPINNER_MAX:
         raise ValueError("Place 1 or 2 infantry.")
     place_from_reinforcements(state, state.systems[position], zone, player_id, "infantry", count)
+
+
+# ------------------------------------------------------------------- Yin Spinner PAX (T-0114)
+# The placement clause is the official text, so it re-registers the same event for the PAX
+# version. The addition is the research payment clause.
+
+on_event(
+    GameEvent.UNITS_PRODUCED, Moment.AFTER, HookSource(SOURCE_TECHNOLOGY, SPINNER),
+    optional=True, condition=_spinner_ready, inputs=spinner_inputs,
+    covers=f"technologies:{SPINNER}", label="Yin Spinner",
+    variant=variants.BLACK_SPECTRUM,
+)(yin_spinner)
+
+
+@register(
+    POINT_PAYMENT_COMMODITIES_AS_TG, HookSource(SOURCE_TECHNOLOGY, SPINNER), HookKind.PERMIT,
+    covers=f"technologies:{SPINNER}", variant=variants.BLACK_SPECTRUM,
+)
+def yin_spinner_research_commodities(
+    _state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    """Yin Spinner PAX: when you spend resources to research a technology, you may spend
+    commodities as if they were resources.
+
+    Only that payment: the hook answers inside ``spend_scope.research()`` (set by the ONE research
+    payment, ``technology.pay_research``), so commodities never become trade goods elsewhere.
+    """
+    return ctx.get("spender") == player_id and spend_scope.in_research()
 
 
 # ------------------------------------------------------------- Greyfire Mutagen Ω (notka)

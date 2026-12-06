@@ -294,6 +294,74 @@ def magmus_reactor_survives(state: GameState, player_id: str, _ctx: Mapping[str,
     )
 
 
+# ---------------------------------------------------------------- Magmus Reactor PAX (T-0114)
+# The two official clauses keep their text, so they re-register for the replacement source. The
+# addition is the commodity after a placement in or next to a supernova.
+
+_PAX_MAGMUS = variants.BLACK_SPECTRUM
+_MAGMUS_COMMODITY = f"technologies:{MAGMUS_REACTOR}:commodity"
+
+for _point, _kind in (
+    (POINT_MOVEMENT_INTO_SUPERNOVA, HookKind.PERMIT),
+    (POINT_PRODUCTION_SYSTEM_VALUE, HookKind.MODIFY),
+    (POINT_ELIMINATION_HAS_PRODUCTION, HookKind.PERMIT),
+):
+    register(
+        _point, HookSource(SOURCE_TECHNOLOGY, MAGMUS_REACTOR), _kind,
+        covers=f"technologies:{MAGMUS_REACTOR}", variant=_PAX_MAGMUS,
+    )({
+        POINT_MOVEMENT_INTO_SUPERNOVA: magmus_reactor_move,
+        POINT_PRODUCTION_SYSTEM_VALUE: magmus_reactor_production,
+        POINT_ELIMINATION_HAS_PRODUCTION: magmus_reactor_survives,
+    }[_point])
+
+
+def _near_supernova(
+    state: GameState, registry: StaticDataRegistry, position: str
+) -> bool:
+    """Does ``position`` hold a supernova or lie next to one?"""
+    return any(
+        _is_supernova(state, registry, pos)
+        for pos in {position, *board_graph.adjacent_positions(position)}
+    )
+
+
+def _magmus_commodity_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    registry = rules_hooks.bound_registry()
+    player = state.players.get(player_id)
+    if registry is None or player is None or MAGMUS_REACTOR not in player.technologies:
+        return False
+    if ctx.get("player") != player_id:
+        return False
+    position = str(ctx.get("position") or "")
+    if position not in state.systems or not _near_supernova(state, registry, position):
+        return False
+    # One commodity per action: a production places its orders in several UNIT_PLACED calls.
+    action = player.actions_this_turn
+    return not any(
+        int(effect.data.get("action", -1)) == action
+        for effect in active_effects.effects_for(state, player_id, _MAGMUS_COMMODITY)
+    )
+
+
+@on_event(
+    GameEvent.UNIT_PLACED, Moment.AFTER, HookSource(SOURCE_TECHNOLOGY, MAGMUS_REACTOR),
+    optional=True, condition=_magmus_commodity_ready,
+    covers=f"technologies:{MAGMUS_REACTOR}", variant=_PAX_MAGMUS,
+    label="Magmus Reactor: gain 1 commodity",
+)
+def magmus_reactor_commodity(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> None:
+    """Magmus Reactor PAX: after you place 1 or more units in a system that contains or is
+    adjacent to a supernova, you may gain 1 commodity."""
+    economy.gain_commodities(state, player_id, 1)
+    active_effects.add_effect(
+        state, _MAGMUS_COMMODITY, Duration.TURN, owner=player_id,
+        data={"action": state.players[player_id].actions_this_turn, "silent": True},
+    )
+
+
 # Prototype War Sun I/II: liczby i „lose PLANETARY SHIELD” z danych (``disablesPlanetaryShield`` -
 # ``invasion._attacker_ignores_shield``, jak war sun ogólny); war sun Muaat bez technologii.
 rules_hooks.declare_data_driven(f"technologies:{PROTOTYPE_WAR_SUN}")

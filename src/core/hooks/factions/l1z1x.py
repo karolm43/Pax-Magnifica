@@ -34,6 +34,7 @@ from src.core import (
     payment,
     production,
     rules_hooks,
+    technology,
     triggers,
     unit_ops,
     variants,
@@ -303,6 +304,129 @@ def inheritance_systems(_state: GameState, _player_id: str, _ctx: Mapping[str, A
     Zapłata OSOBNO od kosztu badania (F_lizix: nadwyżka kosztu Technology przepada) - skip
     ``paid:is|<planety>|<tg>`` w ``technology.plan_research``."""
     return {f"{INHERITANCE}:{_INHERITANCE_COST}"}
+
+
+# ------------------------------------------------- Inheritance Systems PAX (T-0114)
+# PAX text: clause 1 is the official clause (re-registered for the replacement source); clause 2
+# is new: after an invasion that gained a planet with another player's structures, exhaust the
+# card to gain 1 non-faction technology that player owns.
+
+_PAX_INHERITANCE = variants.BLACK_SPECTRUM
+
+register(
+    POINT_TECHNOLOGY_PAID_IGNORE_ALL, HookSource(SOURCE_TECHNOLOGY, INHERITANCE),
+    HookKind.FORBID, covers=f"technologies:{INHERITANCE}", variant=_PAX_INHERITANCE,
+)(inheritance_systems)
+
+
+def _inheritance_targets(
+    state: GameState, registry: StaticDataRegistry, player_id: str, owners: list[str]
+) -> list[tuple[str, str]]:
+    """``(technology, owner)`` pairs the invasion clause can take from ``owners``.
+
+    A "non-faction technology" is one with no faction in the data; unit upgrades are excluded (the
+    PAX text does not include them). The technology is GAINED, never taken from its owner.
+    """
+    player = state.players[player_id]
+    found: list[tuple[str, str]] = []
+    for owner in owners:
+        other = state.players.get(owner)
+        if other is None or owner == player_id:
+            continue
+        for tech_id in sorted(other.technologies):
+            tech = registry.technologies.get(tech_id)
+            if tech is None or tech.faction or technology.upgraded_base_type(tech):
+                continue
+            if tech_id in player.technologies or tech_id in player.purged_technologies:
+                continue
+            found.append((tech_id, owner))
+    return found
+
+
+def _inheritance_owners(state: GameState, player_id: str, planet: str) -> list[str]:
+    """Owners of the foreign structures on ``planet`` (live - asked before Assimilate)."""
+    return sorted(
+        {
+            owner
+            for _bt, by_owner in _foreign_structures(state, player_id, planet).items()
+            for owner in by_owner
+        }
+    )
+
+
+def _inheritance_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    player = state.players.get(player_id)
+    registry = rules_hooks.bound_registry()
+    planet = str(ctx.get("planet") or "")
+    if player is None or registry is None or INHERITANCE not in player.technologies:
+        return False
+    if INHERITANCE in player.exhausted_technologies:
+        return False
+    invasion = state.invasion
+    if invasion is None or invasion.attacker != player_id:
+        return False
+    owners = _inheritance_owners(state, player_id, planet)
+    if not owners:
+        return False
+    ctx_owner = ctx.get("previous")
+    # The owner of the structures may not be the planet's previous controller (coexistence).
+    if isinstance(ctx_owner, str) and ctx_owner in owners:
+        return bool(_inheritance_targets(state, registry, player_id, [ctx_owner]))
+    return bool(_inheritance_targets(state, registry, player_id, owners))
+
+
+def inheritance_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str, ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    # The answer comes later (Assimilate may already have replaced the structures), so the form
+    # reads the planet's PREVIOUS controller from the window context, not the live structures.
+    owners = [str(ctx.get("previous") or "")]
+    options = []
+    for tech_id, owner in _inheritance_targets(state, registry, player_id, owners):
+        tech = registry.technologies.get(tech_id)
+        options.append(
+            oi.option(
+                tech_id,
+                f"{tech.name if tech is not None else tech_id} (from {owner})",
+                ref=("tech", tech_id),
+                meta={"owner": owner},
+            )
+        )
+    return [oi.choice("technology", "Non-faction technology to gain", options)]
+
+
+@on_event(
+    GameEvent.PLANET_CONTROL_GAINED, Moment.WHEN, HookSource(SOURCE_TECHNOLOGY, INHERITANCE),
+    optional=True, condition=_inheritance_ready, inputs=inheritance_inputs,
+    covers=f"technologies:{INHERITANCE}", variant=_PAX_INHERITANCE,
+    label="Inheritance Systems: gain a technology",
+)
+def inheritance_systems_pax_gain(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> None:
+    """Inheritance Systems PAX: after an invasion in which you gained control of a planet that
+    contains 1+ structures of another player, exhaust this card to gain 1 non-faction technology
+    owned by that player.
+
+    The window is ``Planet Control Gained`` / WHEN, i.e. before Assimilate replaces those
+    structures (same event, AFTER).
+    """
+    registry = _registry()
+    planet = str(ctx.get("planet") or "")
+    tech_id = str(ctx.get("params", {}).get("technology") or "")
+    owners = [str(ctx.get("previous") or "")]
+    if registry is None or tech_id not in {
+        t for t, _owner in _inheritance_targets(state, registry, player_id, owners)
+    }:
+        raise ValueError("Choose a non-faction technology of that player.")
+    exhaust.exhaust_technology(state, player_id, INHERITANCE)
+    technology.grant_technology(state, player_id, tech_id)
+    tech = registry.technologies.get(tech_id)
+    ability_notes.note(
+        state, player_id, f"technologies:{INHERITANCE}",
+        f"gained {tech.name if tech is not None else tech_id}",
+        planet=planet, victim=str(ctx.get("previous") or "") or None,
+    )
 
 
 # Super Dreadnought II: liczby z danych ``l1z1x_dreadnought2``; „cannot be destroyed by Direct Hit”

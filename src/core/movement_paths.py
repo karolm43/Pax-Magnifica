@@ -238,14 +238,19 @@ def _neighbors_for_move(
     return result
 
 
-def _ignores_own_command_token(state: GameState, player_id: str, base_type: str = "") -> bool:
+def _ignores_own_command_token(
+    state: GameState, player_id: str, base_type: str = "", position: str = ""
+) -> bool:
     """Czy gracz może ruszać i transportować jednostki z systemów ze SWOIM żetonem (Dominus Orb).
 
     ``base_type`` = the moving ship (or the carrier of a pickup): Ahk-Syl Siven lets only the
-    flagship and the units it transports leave such systems (RULES.md 62.21).
+    flagship and the units it transports leave such systems (RULES.md 62.21). ``position`` = the
+    system the unit leaves, so a card can require a property of THAT system (PAX Aerie
+    Hololattice: "both your structures and your command tokens", T-0114).
     """
     return rules_hooks.permits(
-        rules_hooks.POINT_MOVEMENT_IGNORE_OWN_CC, state, player_id, {"base_type": base_type}
+        rules_hooks.POINT_MOVEMENT_IGNORE_OWN_CC, state, player_id,
+        {"base_type": base_type, "position": position},
     )
 
 

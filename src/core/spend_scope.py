@@ -26,6 +26,10 @@ NO = "no"
 
 _OPTED_IN: ContextVar[frozenset[str]] = ContextVar("commodities_opted_in", default=frozenset())
 _POTENTIAL: ContextVar[bool] = ContextVar("commodities_potential", default=False)
+# Purpose of the payment in progress ("research"): a card whose text ties a payment to one kind
+# of spend ("when you spend resources to research a technology" - PAX Yin Spinner) reads this.
+# The scope spends nothing by itself; it only tells a hook what the money is being spent on.
+_RESEARCH: ContextVar[bool] = ContextVar("research_spend", default=False)
 
 
 def chosen(params: Mapping[str, Any] | None) -> bool:
@@ -57,6 +61,21 @@ def potential(enabled: bool = True) -> Iterator[None]:
 
 def opted_in(player_id: str) -> bool:
     return player_id in _OPTED_IN.get()
+
+
+@contextmanager
+def research(enabled: bool = True) -> Iterator[None]:
+    """The spend in progress pays a technology's research cost (read by :func:`in_research`)."""
+    token = _RESEARCH.set(enabled)
+    try:
+        yield
+    finally:
+        _RESEARCH.reset(token)
+
+
+def in_research() -> bool:
+    """Is the payment being resolved a research payment?"""
+    return _RESEARCH.get()
 
 
 def is_potential() -> bool:

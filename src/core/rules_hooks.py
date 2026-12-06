@@ -355,6 +355,10 @@ POINT_MOVEMENT_SHIP_ABILITIES_LOCKED = "movement.ship_abilities_locked"
 # Magmus: war suns gain +1 per war sun/flagship/supernova); read by ``capacity.capacity_report``
 # and ``movement._capacity_provided``.
 POINT_CAPACITY_BONUS = "capacity.bonus"
+# MODIFY -> flat capacity the player gets in ``ctx["position"]`` (not per unit): Plenary Orbital
+# "Up to 8 fighters in this system do not count against your ships' capacity". Read by
+# ``capacity.capacity_report`` (one reader for the whole system).
+POINT_CAPACITY_SYSTEM_BONUS = "capacity.system_bonus"
 # PERMIT -> the group in ``ctx["position"]`` may use its SPACE CANNON against the active system
 # without DEEP SPACE CANNON (PAX Trrakan: systems with your command tokens adjacent to the
 # active system); read only by ``space_cannon.fires_remotely``.
@@ -405,6 +409,11 @@ POINT_TACTICAL_ACTIVATION_BLOCKED = "tactical.activation_blocked"
 # PERMIT -> the active player may activate a system that already holds their own command token
 # (Il Na Viroset; ctx: position) - ``tactical.activate_system`` returns both tokens, ends the turn.
 POINT_TACTICAL_ACTIVATE_OWN_TOKEN = "tactical.activate_own_token"
+# FORBID (set of ready relic ids) -> the active player may activate a system that already holds
+# their own command token as a NORMAL tactical action: one tactics token is returned to the
+# reinforcements (no second token is placed) and the turn does not end (unlike Il Na Viroset).
+# The engine exhausts the returned relic. Luxarch Treatise (PAX).
+POINT_TACTICAL_ACTIVATE_OWN_TOKEN_NORMAL = "tactical.activate_own_token_normal"
 # FORBID -> outcomes the player must vote for (Genetic Recombination; ctx: agenda) - checked in
 # ``agenda_phase.cast_vote`` / ``abstain``.
 POINT_AGENDA_REQUIRED_OUTCOME = "agenda.required_outcome"
@@ -521,6 +530,11 @@ POINT_INVASION_COMMIT_BLOCKED = "invasion.commit_blocked"
 # commodities as trade goods through ``economy.spend_as_trade_goods`` (ctx: spender, amount,
 # commodities) - the lender pays its cost at that moment (Xander Alexin Victori III exhausts).
 POINT_PAYMENT_TRADE_GOODS_SPENT = "payment.trade_goods_spent"
+# PERSISTENT -> run for the SPENDER right after ``ctx["amount"]`` trade goods were paid as a COST
+# (not commodities, not a gift: ``taken=False``; ctx: player, amount) - the ONE reader is
+# ``economy.spend_trade_goods``. PAX L4 Disruptors ("After you spend 2 or more trade goods, gain 1
+# trade good", T-0114). A payment of N trade goods is ONE spend.
+POINT_PAYMENT_TRADE_GOODS_PAID = "payment.trade_goods_paid"
 # PERSISTENT -> the agenda is discarded without effect (Deadly Plot - ``agenda_phase.void_agenda``;
 # ctx: agenda) before its predictions expire (Operation Archon still pays, F_keleres odlynn 3).
 POINT_AGENDA_VOIDED = "agenda.voided"

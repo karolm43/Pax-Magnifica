@@ -164,3 +164,28 @@ def test_pax_mathis_after_a_real_secondary(pax_registry: StaticDataRegistry) -> 
     # The primary starts after the secondary window is closed.
     assert state["pending_window"] is None
     assert state["pending_strategy"] is not None
+
+
+# ------------------------------------------------------------------ PAX technologies (T-0114)
+
+
+@covers("technologies:lgf")
+def test_pax_lazax_gate_folding_action_lands_on_mecatol(pax_registry: StaticDataRegistry) -> None:
+    """PAX Lazax Gate Folding ACTION: place and commit infantry to Mecatol Rex and invade it.
+
+    No Mecatol control is needed (the PAX text drops it); the Custodians token is already gone, so
+    3 infantry land.
+    """
+    flow = Flow(pax_registry, "winnu", pax=True)
+    flow.player(lambda p: p["technologies"].append("lgf"))
+    flow.post("/god-mode/patch", {"custodians_removed": True})
+    position, _ = flow.plain_pair()
+    flow.set_tile(position, "18")  # Mecatol Rex
+    flow.post("/tactical/component-action", {
+        "player_id": flow.me, "component_id": "lgf", "params": {},
+    })
+    state = flow.state()
+    assert state["invasion"] is not None
+    landed = state["systems"][position]["planet_units"]["mr"][flow.me]
+    assert landed["infantry"] == 3
+    assert "lgf" in state["players"][flow.me]["exhausted_technologies"]

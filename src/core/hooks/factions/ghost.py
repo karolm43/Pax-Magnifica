@@ -418,6 +418,52 @@ def dimensional_splicer(state: GameState, player_id: str, ctx: Mapping[str, Any]
                        position=combat.position)
 
 
+# ------------------------------------------------------- Dimensional Splicer PAX (T-0114)
+# PAX text: hits equal to half the number of wormholes in that system, rounded up (the official
+# card produces exactly one hit even with several wormholes - F_creuss 2 is overridden).
+
+_PAX_SPLICER = variants.BLACK_SPECTRUM
+
+
+def _pax_splicer_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    combat = _space_combat(state, player_id)
+    return (
+        ctx.get("kind") == _SPACE
+        and combat is not None
+        and bool(board_graph.wormholes_at(state, _registry(), combat.position))
+        and _has_ships(state, player_id, combat.position)
+        and bool(_enemy_targets(state, combat, player_id))
+    )
+
+
+@on_event(
+    GameEvent.COMBAT, Moment.START, HookSource(SOURCE_TECHNOLOGY, SPLICER),
+    optional=True, condition=_pax_splicer_ready,
+    covers=f"technologies:{SPLICER}", variant=_PAX_SPLICER, label="Dimensional Splicer",
+)
+def dimensional_splicer_pax(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> None:
+    """Dimensional Splicer PAX: at the start of a space combat in a system with a wormhole and 1+
+    of your ships, you may produce ceil(wormholes / 2) hits against your opponent's ships there.
+
+    The hits are produced untyped and assigned by the opponent in the normal ASSIGN step (SUSTAIN
+    DAMAGE, Shields Holding), like every other ability that produces several hits.
+    """
+    combat = _space_combat(state, player_id)
+    if combat is None:
+        raise ValueError("Dimensional Splicer is used at the start of a space combat you fight in.")
+    wormholes = board_graph.wormholes_at(state, _registry(), combat.position)
+    hits = -(-len(wormholes) // 2)
+    if hits <= 0:
+        return
+    battle.add_start_hits(
+        state, _opponent(combat, player_id), hits, label="Dimensional Splicer"
+    )
+    ability_notes.note(state, player_id, f"technologies:{SPLICER}", f"{hits} hit(s)",
+                       position=combat.position)
+
+
 # ============================================================================= Wormhole Generator
 
 
