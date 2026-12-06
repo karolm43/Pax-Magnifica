@@ -187,7 +187,7 @@ Night lanes as in T-0117. Never push.
 
 ### Review fixes
 
-Applied on top of `09477f3b` after the reviewer's findings (commit in this session):
+Applied on top of `09477f3b` after the reviewer's findings (commit `2147a5bd`, local):
 
 1. **Crisis Pact is exclusive.** A top voter who resolves the free secondary can no longer buy
    the primary. The primary offer is created only when the secondary window closes, by a
