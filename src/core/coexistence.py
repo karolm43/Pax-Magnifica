@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from src.core import active_effects
+from src.core import active_effects, rules_hooks
 from src.core.game_state import GameState, SystemState
 from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.unit_catalog import is_space_dock, is_space_unit
@@ -42,7 +42,10 @@ STRUCTURES: frozenset[str] = frozenset({"pds", "spacedock"})
 
 def _has_ground_forces(units: dict[str, int]) -> bool:
     """Any infantry/mech on the planet (everything planet-bound that is not a structure)."""
-    return any(n > 0 and bt != "pds" and not is_space_dock(bt) for bt, n in units.items())
+    reg = rules_hooks.bound_registry()
+    if reg is None:
+        return any(n > 0 and bt != "pds" and bt != "spacedock" for bt, n in units.items())
+    return any(n > 0 and bt != "pds" and not is_space_dock(bt, reg) for bt, n in units.items())
 
 
 def exposed_structures(
@@ -66,7 +69,10 @@ def exposed_structures(
     ]
     if not others:
         return {}
-    return {bt: n for bt, n in own.items() if n > 0 and (bt == "pds" or is_space_dock(bt))}
+    reg = rules_hooks.bound_registry()
+    if reg is None:
+        return {bt: n for bt, n in own.items() if n > 0 and (bt == "pds" or bt == "spacedock")}
+    return {bt: n for bt, n in own.items() if n > 0 and (bt == "pds" or is_space_dock(bt, reg))}
 
 
 def destroy_exposed_structures(

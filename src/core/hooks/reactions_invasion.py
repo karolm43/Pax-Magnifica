@@ -412,14 +412,30 @@ def docks_for_experimental(
         system = state.systems.get(position)
         if system is None or unit_abilities.blocked(state, player_id, position, registry):
             continue  # Quietus (62.28) / dok w bliźnie nie używa SPACE CANNON
+        reg = registry
         space_counts = system.space_units.get(player_id, {})
-        if any(count > 0 and is_space_dock(bt) for bt, count in space_counts.items()):
+        if any(count > 0 and is_space_dock(bt, reg) for bt, count in space_counts.items()):
             docks.append((position, "space"))
         for planet, by_player in sorted(system.planet_units.items()):
             planet_counts = by_player.get(player_id, {})
-            if any(count > 0 and is_space_dock(bt) for bt, count in planet_counts.items()):
+            if any(count > 0 and is_space_dock(bt, reg) for bt, count in planet_counts.items()):
                 docks.append((position, planet))
     return docks
+
+
+def _experimental_dock_base_type(state: GameState, player_id: str, position: str, zone: str,
+                                registry: StaticDataRegistry) -> str:
+    system = state.systems.get(position)
+    if system is None:
+        return "spacedock"
+    if zone == "space":
+        counts = system.space_units.get(player_id, {})
+    else:
+        counts = system.planet_units.get(zone, {}).get(player_id, {})
+    for base_type, count in counts.items():
+        if count > 0 and is_space_dock(base_type, registry):
+            return base_type
+    return "spacedock"
 
 
 def _experimental_ready(
@@ -838,12 +854,13 @@ def experimental(
     hits_on = _number("experimental", r"SPACE CANNON\s+(\d+)")
     dice_count = _number("experimental", r"SPACE CANNON\s+\d+\(x(\d+)\)")
     position, zone = chosen
-    unit = invasion.unit_variant(state, registry, player_id, "spacedock")
+    base_type = _experimental_dock_base_type(state, player_id, position, zone, registry)
+    unit = invasion.unit_variant(state, registry, player_id, base_type)
     shooter = space_cannon.SpaceCannonShooter(
         player_id=player_id,
-        base_type="spacedock",
-        unit_id=unit.id if unit is not None else "spacedock",
-        name=unit_name(state, registry, player_id, "spacedock"),
+        base_type=base_type,
+        unit_id=unit.id if unit is not None else base_type,
+        name=unit_name(state, registry, player_id, base_type),
         count=1,
         hits_on=hits_on,
         dice_per_unit=dice_count,

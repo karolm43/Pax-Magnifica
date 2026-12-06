@@ -165,7 +165,7 @@ Per-reader handling:
 - reactions_invasion.py: Plenary enumerated as a dock.
 - relics_pax_b.py: ad-hoc dock check replaced by predicate; capacity hook removed (catalog handles it).
 
-Latest commit: `fb17eaa`.
+Latest commit: `ce5eadb`.
 Skipped: frontend QA (out of scope, no frontend changes). Engine tests ignored per QA contract.
 
 Open questions: none.

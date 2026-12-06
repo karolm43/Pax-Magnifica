@@ -727,7 +727,9 @@ def _p_influence(v: View) -> int:
 
 
 def _p_structures(v: View) -> int:
-    return v.count_units(*_STRUCTURES)
+    from src.core.unit_catalog import space_dock_base_types
+
+    return v.count_units("pds", *space_dock_base_types(v.registry))
 
 
 def _p_engineer(v: View) -> int:
@@ -932,11 +934,22 @@ def _p_ship_systems(v: View) -> int:
 
 def _has_space_dock(system: SystemState, player_id: str) -> bool:
     """A space dock in the system: in space (Saar Floating Factory) or on any of its planets."""
+    from src.core import rules_hooks
+
+    reg = rules_hooks.bound_registry()
     space_counts = system.space_units.get(player_id, {})
-    if any(count > 0 and is_space_dock(bt) for bt, count in space_counts.items()):
+    if reg is None:
+        if any(count > 0 and bt == "spacedock" for bt, count in space_counts.items()):
+            return True
+        return any(
+            count > 0 and bt == "spacedock"
+            for by_player in system.planet_units.values()
+            for bt, count in by_player.get(player_id, {}).items()
+        )
+    if any(count > 0 and is_space_dock(bt, reg) for bt, count in space_counts.items()):
         return True
     return any(
-        count > 0 and is_space_dock(bt)
+        count > 0 and is_space_dock(bt, reg)
         for by_player in system.planet_units.values()
         for bt, count in by_player.get(player_id, {}).items()
     )

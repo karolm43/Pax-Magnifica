@@ -19,10 +19,10 @@ from src.core.game_state import GameState
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 from src.core.system_planets import planets_of_system
+from src.core.unit_catalog import is_structure
 from src.core.unit_ops import UnitCause
 
 _SPACE = "space"
-_STRUCTURES = ("pds", "spacedock")
 
 
 def replace_tile(
@@ -47,7 +47,7 @@ def replace_tile(
             for base_type, count in list(units.items()):
                 if count <= 0:
                     continue
-                if base_type not in _STRUCTURES:
+                if not is_structure(base_type, registry):
                     unit_ops.transfer_units(
                         state, system, planet, system, _SPACE, owner, base_type, count
                     )

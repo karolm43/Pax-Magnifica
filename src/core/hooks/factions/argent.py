@@ -85,7 +85,6 @@ RAID_FORMATION = battle.AFB_RAID  # „raid_formation” - id zdolności w danyc
 AGENT_PLACE = "trilossa_place"  # decyzja gracza produkującego (agent Argent)
 AMBUSCADE_DIE = f"promissory_notes:{AMBUSCADE}:die"  # efekt: +1 kość przy najbliższym rzucie
 WING_TRANSFER = f"breakthroughs:{BREAKTHROUGH}:transfer"  # efekt: akcja z Wing Transfer
-_STRUCTURES = ("pds", "spacedock")
 _GROUND_FORCES = ("infantry", "mech")
 _SWA_KILL_FROM = 9  # „each result of 9 or 10”
 _COMMANDER_UNITS = 6  # „Have 6 units that have ANTI-FIGHTER BARRAGE, SPACE CANNON, or BOMBARDMENT”
@@ -105,10 +104,20 @@ def _registry() -> StaticDataRegistry:
 def _has_structure(state: GameState, player_id: str, system: SystemState | None) -> bool:
     if system is None:
         return False
+    from src.core import rules_hooks
+    from src.core.unit_catalog import is_structure
+
+    reg = rules_hooks.bound_registry()
+    if reg is None:
+        return any(
+            by_player.get(player_id, {}).get(bt, 0) > 0
+            for by_player in system.planet_units.values()
+            for bt in ("pds", "spacedock")
+        )
     return any(
-        by_player.get(player_id, {}).get(bt, 0) > 0
+        count > 0 and is_structure(bt, reg)
         for by_player in system.planet_units.values()
-        for bt in _STRUCTURES
+        for bt, count in by_player.get(player_id, {}).items()
     )
 
 
@@ -249,7 +258,13 @@ def hololattice_production(state: GameState, player_id: str, ctx: Mapping[str, A
     system = state.systems.get(str(ctx.get("position")))
     planet = str(ctx.get("planet"))
     units = system.planet_units.get(planet, {}).get(player_id, {}) if system else {}
-    return 1 if any(units.get(bt, 0) > 0 for bt in _STRUCTURES) else 0
+    from src.core import rules_hooks
+    from src.core.unit_catalog import is_structure
+
+    reg = rules_hooks.bound_registry()
+    if reg is None:
+        return 1 if any(units.get(bt, 0) > 0 for bt in ("pds", "spacedock")) else 0
+    return 1 if any(count > 0 and is_structure(bt, reg) for bt, count in units.items()) else 0
 
 
 # -------------------------------------------------------------- Aerie Hololattice PAX (T-0114)

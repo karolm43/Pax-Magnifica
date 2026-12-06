@@ -71,7 +71,7 @@ from src.core.rules_hooks import (
 )
 from src.core.state_grid import grid_from_state
 from src.core.strategy_cards.common import DMZ_ATTACHMENT, STRUCTURE_LIMIT_PER_PLANET
-from src.core.unit_catalog import is_space_unit
+from src.core.unit_catalog import is_space_unit, is_structure
 from src.core.unit_ops import UnitCause
 
 FACTION = "ralnel"
@@ -94,7 +94,6 @@ SIGNAL_AREAS = f"leaders:{HERO}"  # KeyMoment areas (``ralnel_signal``)
 ALARUM_USES = f"units:{MECH}:uses"  # {position, planet, round, used, arrived}
 
 _SPACE = "space"
-_STRUCTURES = ("pds", "spacedock")
 _GROUND = ("infantry", "mech")
 _SURVIVAL_SHIPS = 2  # "up to 2 of your ships"
 _OJZ_SHIPS = 2  # "up to 2 of your ships"
@@ -226,7 +225,14 @@ def structures_ride(_state: GameState, _player_id: str, _ctx: Mapping[str, Any])
 def no_abilities_in_space(_state: GameState, _player_id: str, ctx: Mapping[str, Any]) -> bool:
     """Miniaturization: While your structures are in the space area, they cannot use their unit
     abilities (SPACE CANNON, PLANETARY SHIELD, PRODUCTION, the dock's fighter capacity)."""
-    return ctx.get("zone") == _SPACE and ctx.get("base_type") in _STRUCTURES
+    from src.core import rules_hooks
+    from src.core.unit_catalog import is_structure
+
+    reg = rules_hooks.bound_registry()
+    base_type = ctx.get("base_type")
+    if reg is None:
+        return ctx.get("zone") == _SPACE and base_type in ("pds", "spacedock")
+    return ctx.get("zone") == _SPACE and isinstance(base_type, str) and is_structure(base_type, reg)
 
 
 def _in_space(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> list[str]:
@@ -306,7 +312,9 @@ def _landing_options(
         system = state.systems.get(source)
         units = (system.space_units.get(player_id, {}) if zone == _SPACE
                  else system.planet_units.get(zone, {}).get(player_id, {})) if system else {}
-        for bt in _STRUCTURES:
+        for bt in list(units):
+            if not is_structure(bt, registry):
+                continue
             name = unit_name(state, registry, player_id, bt)
             for i in range(units.get(bt, 0)):
                 for planet in planets:
@@ -963,7 +971,14 @@ def nanolink_options(state: GameState, player_id: str, position: str) -> list[di
         for zone in zones:
             units = (system.space_units.get(player_id, {}) if zone == _SPACE
                      else system.planet_units[zone].get(player_id, {}))
-            if any(units.get(bt, 0) > 0 for bt in _STRUCTURES):
+            from src.core import rules_hooks
+
+            reg = rules_hooks.bound_registry()
+            if reg is None:
+                hit = any(count > 0 and bt in ("pds", "spacedock") for bt, count in units.items())
+            else:
+                hit = any(count > 0 and is_structure(bt, reg) for bt, count in units.items())
+            if hit:
                 sources.append((p, zone))
     return _landing_options(state, player_id, sources, position)
 

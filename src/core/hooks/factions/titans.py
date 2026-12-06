@@ -76,7 +76,6 @@ SNAPSHOT = "abilities:awaken:snapshot"  # żetony i PDS w chwili aktywacji (Dura
 CONSENT = f"breakthroughs:{BREAKTHROUGH}"  # prośba Slumberstate do kontrolera planety
 _PDS = "pds"
 _SPACE = "space"
-_STRUCTURES = ("pds", "spacedock")
 _PDS_PER_PLANET = 2  # F_ul mech 3: „cannot place a PDS on a planet that already has two”
 _STRUCTURES_TO_UNLOCK = 5  # „Have 5 structures on the game board.”
 _SUPPLY = "supply"
@@ -372,7 +371,10 @@ def _settle_planet(state: GameState, player_id: str, position: str, planet: str)
         return
     for pid in others:
         for base_type, count in list(system.planet_units.get(planet, {}).get(pid, {}).items()):
-            if count > 0 and base_type in _STRUCTURES:
+            from src.core.unit_catalog import is_structure
+
+            reg = _registry()
+            if count > 0 and is_structure(base_type, reg):
                 unit_ops.remove_units(state, system, planet, pid, base_type, count,
                                       UnitCause.DESTROYED)
     if system.planet_owners.get(planet) != player_id:
@@ -601,7 +603,8 @@ def _commander_unlocked(state: GameState, _registry: StaticDataRegistry, player_
         zones = [system.space_units, *(units for units in system.planet_units.values())]
         for zone in zones:
             by_type = zone.get(player_id, {})
-            total += sum(by_type.get(bt, 0) for bt in _STRUCTURES)
+            from src.core.unit_catalog import is_structure
+            total += sum(count for bt, count in by_type.items() if is_structure(bt, _registry))
     return total >= _STRUCTURES_TO_UNLOCK
 
 

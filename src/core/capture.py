@@ -19,7 +19,7 @@ from typing import Any
 
 from src.core import board_reinforcements, exhaust, planet_stats, rules_hooks, ship_roles, unit_ops
 from src.core.game_state import GameState, SystemState
-from src.core.unit_catalog import is_space_dock, is_space_unit
+from src.core.unit_catalog import is_space_dock, is_space_unit, is_structure
 from src.core.unit_ops import UnitCause
 
 TOKEN_TYPES = ("fighter", "infantry")  # żetony zastępcze: przechwytywane jako żeton z puli
@@ -29,7 +29,10 @@ TOKEN = "token"  # „właściciel” żetonu przy zwrocie / wydaniu (parametry 
 
 def capturable(base_type: str) -> bool:
     """R_capture: przechwytuje się jednostki inne niż struktury."""
-    return base_type not in STRUCTURES and not is_space_dock(base_type)
+    reg = rules_hooks.bound_registry()
+    if reg is not None and is_structure(base_type, reg):
+        return False
+    return base_type not in STRUCTURES
 
 
 def is_token(base_type: str) -> bool:
@@ -74,17 +77,25 @@ def total_held(state: GameState, capturer: str) -> int:
 
 def _space_docks(state: GameState, player_id: str) -> list[str]:
     """Pozycje systemów z dokiem gracza (na planecie albo w przestrzeni — Floating Factory)."""
+    reg = rules_hooks.bound_registry()
     found: list[str] = []
     for position, system in state.systems.items():
         space_counts = system.space_units.get(player_id, {})
         planet_counts = [
             by_player.get(player_id, {}) for by_player in system.planet_units.values()
         ]
-        has_dock = any(
-            count > 0 and is_space_dock(bt)
-            for counts in [space_counts, *planet_counts]
-            for bt, count in (counts or {}).items()
-        )
+        if reg is None:
+            has_dock = any(
+                count > 0 and bt == "spacedock"
+                for counts in [space_counts, *planet_counts]
+                for bt, count in (counts or {}).items()
+            )
+        else:
+            has_dock = any(
+                count > 0 and is_space_dock(bt, reg)
+                for counts in [space_counts, *planet_counts]
+                for bt, count in (counts or {}).items()
+            )
         if has_dock:
             found.append(position)
     return sorted(found)

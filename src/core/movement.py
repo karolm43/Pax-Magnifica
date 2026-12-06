@@ -106,7 +106,13 @@ def structures_transported(state: GameState, player_id: str) -> bool:
 
 def is_free_cargo(state: GameState, player_id: str, base_type: str) -> bool:
     """Cargo that needs and uses no capacity: a transported structure (Miniaturization)."""
-    is_structure = base_type == "pds" or is_space_dock(base_type)
+    from src.core import rules_hooks as _rh
+
+    reg = _rh.bound_registry()
+    if reg is None:
+        is_structure = base_type in ("pds", "spacedock")
+    else:
+        is_structure = base_type == "pds" or is_space_dock(base_type, reg)
     return is_structure and structures_transported(state, player_id)
 
 

@@ -22,6 +22,7 @@ from src.core import (
     fleet_pool,
     invasion,
     movement_paths,
+    objective_progress,
     payment,
     production,
     relic_actions,
@@ -915,16 +916,13 @@ def test_tyrant_purges_when_removed(pax_registry: StaticDataRegistry) -> None:
     state = _base_state(pax_registry)
     state.players["p1"].relics = ["absol_tyrantslament"]
     state.systems["000"].space_units["p1"] = {"tyrantslament": 1}
-    rules_hooks.bind_registry(pax_registry)
-    try:
+    with bound_registry(pax_registry):
         unit_ops.remove_units(
             state, state.systems["000"], "space", "p1", "tyrantslament", 1,
             UnitCause.DESTROYED,
         )
         assert "absol_tyrantslament" not in state.players["p1"].relics
         assert "absol_tyrantslament" in state.decks.purged
-    finally:
-        rules_hooks.bind_registry(None)
 
 
 def test_scepter_action_fires_the_strategy_token_event(pax_registry: StaticDataRegistry) -> None:
@@ -1059,6 +1057,15 @@ def test_tyrant_counts_toward_fleet_pool(pax_registry: StaticDataRegistry) -> No
     assert "tyrantslament" in report.ships
 
 
+def test_tyrant_over_fleet_pool_shows_excess(pax_registry: StaticDataRegistry) -> None:
+    state = _base_state(pax_registry)
+    state.players["p1"].fleet_cc = 0
+    state.systems["000"].space_units["p1"] = {"tyrantslament": 1}
+    with bound_registry(pax_registry):
+        report = fleet_pool.fleet_report(state, "000", "p1", pax_registry)
+    assert report.excess >= 1
+
+
 def test_tyrant_counts_as_ship_for_objective(pax_registry: StaticDataRegistry) -> None:
     state = _base_state(pax_registry)
     state.systems["000"].space_units["p1"] = {"tyrantslament": 1}
@@ -1129,22 +1136,6 @@ def test_tyrant_sustains_a_hit(pax_registry: StaticDataRegistry) -> None:
     raise AssertionError("no seed produced exactly one hit on Tyrant")
 
 
-def test_tyrant_purges_when_removed_captured(pax_registry: StaticDataRegistry) -> None:
-    state = _base_state(pax_registry)
-    state.players["p1"].relics = ["absol_tyrantslament"]
-    state.systems["000"].space_units["p1"] = {"tyrantslament": 1}
-    rules_hooks.bind_registry(pax_registry)
-    try:
-        unit_ops.remove_units(
-            state, state.systems["000"], "space", "p1", "tyrantslament", 1,
-            UnitCause.REMOVED,
-        )
-        assert "absol_tyrantslament" not in state.players["p1"].relics
-        assert "absol_tyrantslament" in state.decks.purged
-    finally:
-        rules_hooks.bind_registry(None)
-
-
 def test_plenary_blocks_second_space_dock(pax_registry: StaticDataRegistry) -> None:
     state = _base_state(pax_registry)
     planet = _planets(state, "000")[0]
@@ -1160,10 +1151,11 @@ def test_plenary_counts_for_space_dock_objective(pax_registry: StaticDataRegistr
     state = _base_state(pax_registry)
     planet = _planets(state, "000")[0]
     state.systems["000"].planet_units[planet] = {"p1": {"plenaryorbital": 1}}
-    from src.core.objective_progress import _has_space_dock
-
     with bound_registry(pax_registry):
-        assert _has_space_dock(state.systems["000"], "p1") is True
+        value, goal, scoreable = objective_progress.evaluate(
+            state, pax_registry, HexGrid(), "p1", "fwm"
+        )
+    assert value is not None and value >= 1
 
 
 def test_plenary_keeps_structure_for_coexistence(pax_registry: StaticDataRegistry) -> None:
@@ -1180,14 +1172,11 @@ def test_tyrant_purges_when_captured(pax_registry: StaticDataRegistry) -> None:
     state = _base_state(pax_registry)
     state.players["p1"].relics = ["absol_tyrantslament"]
     state.systems["000"].space_units["p1"] = {"tyrantslament": 1}
-    rules_hooks.bind_registry(pax_registry)
-    try:
+    with bound_registry(pax_registry):
         taken = capture.from_board(state, "p2", "p1", "000", "space", "tyrantslament", 1)
         assert taken == 1
         assert "absol_tyrantslament" not in state.players["p1"].relics
         assert "absol_tyrantslament" in state.decks.purged
-    finally:
-        rules_hooks.bind_registry(None)
 
 
 def test_plenary_sarween_counts_it(pax_registry: StaticDataRegistry) -> None:
@@ -1196,7 +1185,7 @@ def test_plenary_sarween_counts_it(pax_registry: StaticDataRegistry) -> None:
     state.systems["000"].planet_units[planet] = {"p1": {"plenaryorbital": 1}}
     with bound_registry(pax_registry):
         count = production.sarween_home_docks(state, pax_registry, "p1")
-    assert count >= 1
+    assert count == 1
 
 
 def test_plenary_purges_when_destroyed(pax_registry: StaticDataRegistry) -> None:
@@ -1204,16 +1193,13 @@ def test_plenary_purges_when_destroyed(pax_registry: StaticDataRegistry) -> None
     state.players["p1"].relics = ["absol_plenaryorbital"]
     planet = _planets(state, "000")[0]
     state.systems["000"].planet_units[planet] = {"p1": {"plenaryorbital": 1}}
-    rules_hooks.bind_registry(pax_registry)
-    try:
+    with bound_registry(pax_registry):
         unit_ops.remove_units(
             state, state.systems["000"], planet, "p1", "plenaryorbital", 1,
             UnitCause.DESTROYED,
         )
         assert "absol_plenaryorbital" not in state.players["p1"].relics
         assert "absol_plenaryorbital" in state.decks.purged
-    finally:
-        rules_hooks.bind_registry(None)
 
 
 # --- the kit ----------------------------------------------------------------------------------

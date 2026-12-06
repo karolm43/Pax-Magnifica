@@ -271,7 +271,6 @@ def conduit_adjacency(state: GameState, player_id: str, ctx: Mapping[str, Any]) 
 
 _PAX_SCC = variants.BLACK_SPECTRUM
 _SCC_PAX_EFFECT = "technologies:scc:pax"
-_STRUCTURES = ("pds", "spacedock")
 
 
 def _structure_systems(state: GameState, player_id: str) -> set[str]:
@@ -281,7 +280,15 @@ def _structure_systems(state: GameState, player_id: str) -> set[str]:
         zones = [system.space_units, *system.planet_units.values()]
         for by_player in zones:
             units = by_player.get(player_id, {})
-            if any(units.get(bt, 0) > 0 for bt in _STRUCTURES):
+            from src.core import rules_hooks
+            from src.core.unit_catalog import is_structure
+
+            reg = rules_hooks.bound_registry()
+            if reg is None:
+                hit = any(units.get(bt, 0) > 0 for bt in ("pds", "spacedock"))
+            else:
+                hit = any(count > 0 and is_structure(bt, reg) for bt, count in units.items())
+            if hit:
                 found.add(position)
                 break
     return found

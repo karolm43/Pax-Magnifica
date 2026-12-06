@@ -137,7 +137,13 @@ def _survivors(state: GameState, combat: ActiveCombat) -> int:
         return 0
     if combat.kind == "ground" and combat.planet:
         units = system.planet_units.get(combat.planet, {}).get(combat.winner, {})
-        return sum(n for bt, n in units.items() if bt not in _STRUCTURES)
+        from src.core import rules_hooks
+        from src.core.unit_catalog import is_structure
+
+        reg = rules_hooks.bound_registry()
+        if reg is None:
+            return sum(n for bt, n in units.items() if bt not in ("pds", "spacedock"))
+        return sum(n for bt, n in units.items() if not is_structure(bt, reg))
     return sum(system.space_units.get(combat.winner, {}).values())
 
 
@@ -293,7 +299,6 @@ def _race_highlights(state: GameState, who: _Namer, add: _Adder) -> None:
         )
 
 
-_STRUCTURES = ("pds", "spacedock")
 _MECATOL_IDS = ("mr", "mrte")
 
 
@@ -362,9 +367,15 @@ def _board_highlights(
         for per_player in system.planet_units.values():
             for pid, units in per_player.items():
                 presence.setdefault(pid, set()).add(position)
-                structures[pid] = structures.get(pid, 0) + sum(
-                    n for bt, n in units.items() if bt in _STRUCTURES
-                )
+                from src.core import rules_hooks
+                from src.core.unit_catalog import is_structure
+
+                reg = rules_hooks.bound_registry()
+                if reg is None:
+                    inc = sum(n for bt, n in units.items() if bt in ("pds", "spacedock"))
+                else:
+                    inc = sum(n for bt, n in units.items() if is_structure(bt, reg))
+                structures[pid] = structures.get(pid, 0) + inc
     builder = _top(structures)
     if builder and structures[builder[0]] >= _p("master_builder", "min_structures"):
         add(

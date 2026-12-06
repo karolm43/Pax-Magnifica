@@ -9,6 +9,7 @@ na flagach ``isShip``/``isStructure`` z danych AsyncTI4 — są one błędne dla
 from __future__ import annotations
 
 from enum import StrEnum
+from functools import cache
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -153,58 +154,35 @@ def placement_allows_zone(base_type: str, zone: str) -> bool:
     return not zone_is_space(zone)
 
 
-def _resolve_registry(registry: StaticDataRegistry | None) -> StaticDataRegistry | None:
-    if registry is not None:
-        return registry
-    try:
-        from src.core import rules_hooks  # local: avoid import cycle at module load
-
-        from typing import cast
-
-        bound = rules_hooks.bound_registry()
-        return cast("StaticDataRegistry | None", bound)
-    except Exception:
-        return None
+@cache
+def _space_dock_base_types_cached(registry: StaticDataRegistry) -> tuple[str, ...]:
+    found: set[str] = {"spacedock"}
+    for unit in registry.units.values():
+        if unit.counts_as == "spacedock":
+            found.add(unit.base_type)
+    return tuple(sorted(found))
 
 
-def is_space_dock(base_type: str, registry: StaticDataRegistry | None = None) -> bool:
-    """Whether ``base_type`` counts as a space dock for every rule (RULES.md: a unit counts as
-    its base unit type; PAX relic units may declare ``countsAs: "spacedock"`` in their data).
-
-    The official ``"spacedock"`` base type is always a dock. A PAX relic unit (e.g. Plenary
-    Orbital) is a dock only when its data entry carries ``countsAs: "spacedock"``. The fact comes
-    from data through the registry, never from a hardcoded base-type name in the caller.
-    """
-    if base_type == "spacedock":
-        return True
-    resolved = _resolve_registry(registry)
-    if resolved is None:
-        return False
-    for unit in resolved.units.values():
-        if unit.base_type == base_type and getattr(unit, "counts_as", None) == "spacedock":
-            return True
-    return False
-
-
-def space_dock_base_types(registry: StaticDataRegistry | None = None) -> list[str]:
-    """Base types that count as a space dock in the given (or bound) registry.
+def space_dock_base_types(registry: StaticDataRegistry) -> list[str]:
+    """Base types that count as a space dock in ``registry``.
 
     Always includes the official ``"spacedock"``; adds any PAX relic base type whose data entry
-    carries ``countsAs: "spacedock"``. Returns a sorted list (deterministic for callers).
+    carries ``countsAs: "spacedock"``. Memoized per registry.
     """
-    found: set[str] = {"spacedock"}
-    resolved = _resolve_registry(registry)
-    if resolved is not None:
-        for unit in resolved.units.values():
-            if getattr(unit, "counts_as", None) == "spacedock":
-                found.add(unit.base_type)
-    return sorted(found)
+    return list(_space_dock_base_types_cached(registry))
 
 
-def is_structure_unit(base_type: str, registry: StaticDataRegistry | None = None) -> bool:
-    """Whether ``base_type`` is a structure (PDS or any space dock) for coexistence/capture/
-    movement rules. Structures are never captured and are destroyed when left without ground
-    forces next to an enemy."""
-    if base_type == "pds":
+def is_space_dock(base_type: str, registry: StaticDataRegistry) -> bool:
+    """Whether ``base_type`` counts as a space dock in ``registry``."""
+    if base_type == "spacedock":
         return True
-    return is_space_dock(base_type, registry)
+    return base_type in _space_dock_base_types_cached(registry)
+
+
+def is_structure(base_type: str, registry: StaticDataRegistry) -> bool:
+    """Whether ``base_type`` is a structure in ``registry`` (data ``isStructure`` or counts-as
+    space dock)."""
+    for unit in registry.units.values():
+        if unit.base_type == base_type:
+            return bool(unit.is_structure) or unit.counts_as == "spacedock"
+    return False

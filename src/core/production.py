@@ -45,7 +45,6 @@ from src.core.planet_stats import influence_of, resources_of
 from src.core.registry import StaticDataRegistry
 from src.core.unit_catalog import (
     ASYNC_ID_BY_BASE_TYPE,
-    FLEET_CODE_TO_BASE_TYPE,
     PLACEMENT_BY_BASE_TYPE,
     UNIT_CAP_BY_ASYNC_ID,
     is_space_dock,
@@ -104,10 +103,7 @@ class Producer:
 # Struktury nie są "produkowane" przez PRODUCTION (to Construction) — poza zamówieniami.
 STRUCTURES = {"pds", "spacedock"}
 # Typy statków (producent w koegzystencji ich nie produkuje - R_coexistence 9).
-SHIP_TYPES = tuple(sorted(
-    bt for bt in PLACEMENT_BY_BASE_TYPE
-    if is_space_unit(bt) and bt in set(FLEET_CODE_TO_BASE_TYPE.values())
-))
+SHIP_TYPES = tuple(sorted(bt for bt in PLACEMENT_BY_BASE_TYPE if is_space_unit(bt)))
 
 def forbidden_types(state: GameState, player_id: str, producer_type: str) -> tuple[str, ...]:
     """Typy jednostek, których producent danego typu nie może produkować (hooki FORBID).
@@ -946,10 +942,13 @@ def validate_production(
     if not orders:
         return
     for o in orders:
+        producible = any(
+            u.cost is not None for u in registry.units.values() if u.base_type == o.base_type
+        )
         if (
             o.base_type in STRUCTURES
             or is_space_dock(o.base_type, registry)
-            or o.base_type not in set(FLEET_CODE_TO_BASE_TYPE.values())
+            or not producible
         ):
             raise ValueError(f"Unit {o.base_type} cannot be produced.")
 
@@ -1467,14 +1466,6 @@ def produce(
     wanted: dict[str, int] = {}
     placed: list[tuple[ProductionOrder, str]] = []
     for o in orders:
-        from src.core.unit_catalog import is_space_dock
-
-        if (
-            o.base_type in STRUCTURES
-            or is_space_dock(o.base_type, registry)
-            or o.base_type not in set(FLEET_CODE_TO_BASE_TYPE.values())
-        ):
-            raise ValueError(f"Unit {o.base_type} cannot be produced.")
         if is_space_unit(o.base_type):
             if o.zone not in (None, "space"):
                 raise ValueError(f"Ship {o.base_type} can only be placed in space.")

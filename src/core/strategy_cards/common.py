@@ -104,7 +104,11 @@ def _structure_count(state: GameState, player_id: str, planet_id: str, structure
     by_player = state.systems[position].planet_units.get(planet_id, {})
     counts = by_player.get(player_id, {})
     if structure == "spacedock":
-        return sum(counts.get(bt, 0) for bt in space_dock_base_types())
+        from src.core import rules_hooks
+
+        reg = rules_hooks.bound_registry()
+        base_types = space_dock_base_types(reg) if reg is not None else ["spacedock"]
+        return sum(counts.get(bt, 0) for bt in base_types)
     return counts.get(structure, 0)
 
 

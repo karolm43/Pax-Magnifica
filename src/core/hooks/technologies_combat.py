@@ -43,7 +43,6 @@ X89_ALIAS = "x89c4"  # X-89 Bacterial Weapon ΩΩ (codex4); x89_base i x89 są z
 rules_hooks.declare_superseded("technologies:md_base", "technologies:md_c1")
 rules_hooks.declare_superseded("technologies:x89_base", "technologies:x89")
 
-_STRUCTURES = ("pds", "spacedock")
 _GROUND = ("infantry", "mech")
 _FIGHTER = "fighter"
 
@@ -291,8 +290,14 @@ def assault_cannon(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
 
 
 def _structures_on(system: Any, zone: str, player_id: str) -> int:
+    from src.core import rules_hooks
+    from src.core.unit_catalog import is_structure
+
     units = system.planet_units.get(zone, {}).get(player_id, {})
-    return sum(units.get(bt, 0) for bt in _STRUCTURES)
+    reg = rules_hooks.bound_registry()
+    if reg is None:
+        return sum(units.get(bt, 0) for bt in ("pds", "spacedock"))
+    return sum(count for bt, count in units.items() if is_structure(bt, reg))
 
 
 @on_event(

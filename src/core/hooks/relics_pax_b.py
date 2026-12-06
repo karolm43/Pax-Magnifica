@@ -964,7 +964,7 @@ def _orbital_value(field: str) -> int:
 def _orbital_planets(state: GameState, player_id: str) -> list[str]:
     """Controlled planets of the active system other than a home planet, Mecatol Rex, one with a
     space dock, or a planet where a structure may not be placed."""
-    from src.core import planet_stats
+    from src.core import planet_stats, rules_hooks
     from src.core.strategy_cards.common import DMZ_ATTACHMENT
 
     registry = rules_hooks.bound_registry()
@@ -985,11 +985,19 @@ def _orbital_planets(state: GameState, player_id: str) -> list[str]:
             continue
         units = system.planet_units.get(planet, {})
 
-        has_dock = any(
-            count > 0 and is_space_dock(bt)
-            for by_player in units.values()
-            for bt, count in by_player.items()
-        )
+        reg = rules_hooks.bound_registry()
+        if reg is None:
+            has_dock = any(
+                count > 0 and bt == "spacedock"
+                for by_player in units.values()
+                for bt, count in by_player.items()
+            )
+        else:
+            has_dock = any(
+                count > 0 and is_space_dock(bt, reg)
+                for by_player in units.values()
+                for bt, count in by_player.items()
+            )
         if has_dock:
             continue
         result.append(planet)
