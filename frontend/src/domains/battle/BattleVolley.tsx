@@ -122,8 +122,16 @@ function flinch(el: Element, away: number, delayMs: number, heavy: boolean) {
   );
 }
 
+/**
+ * Super Dreadnought level of a shooter (`data-sdn` from `BattleFleet`, rule U1 pilot T-0137):
+ * "1"/"2", or undefined for every other ship.
+ */
+export function sdnOf(el: Element | null | undefined): string | undefined {
+  return el?.getAttribute("data-sdn") ?? undefined;
+}
+
 /** Rodzaj broni pocisku: AFB = flak; rakiety z krążowników; reszta laser (co 3.) i plazma. */
-function shotKind(
+export function shotKind(
   s: {
     afb: boolean;
     sun: boolean;
@@ -131,6 +139,7 @@ function shotKind(
     missile?: boolean;
     strafe?: boolean;
     orbital?: boolean;
+    sdn?: string;
   },
   n: number,
 ): ShotKind {
@@ -140,6 +149,8 @@ function shotKind(
   if (s.sun) return "sun"; // war sun: słoneczny ogień
   if (s.missile) return "missile";
   if (s.strafe) return "plasma";
+  // Super Dreadnought: every die is a bolt from its plasma batteries (lore: "plasma batteries").
+  if (s.sdn) return "plasma";
   return n % 3 === 0 ? "laser" : "plasma";
 }
 
@@ -176,6 +187,8 @@ type Shot = {
   sun: boolean;
   /** Prototype War Sun Muaat (poziom "1"/"2") — gorętsza kula, większa pożoga. */
   proto?: string;
+  /** Super Dreadnought (L1Z1X, level "1"/"2"): plasma battery bolts, never a missile. */
+  sdn?: string;
   /** Walka naziemna: kula smugowa albo pocisk artylerii (łukiem). */
   ground?: "tracer" | "shell";
   /** Znak łuku pocisku artylerii (−1, gdy tor biegnie w lewo). */
@@ -230,13 +243,14 @@ export function VolleyLayer({
   useLayoutEffect(() => {
     const field = fieldRef.current;
     if (!volley || !field) return;
-    const armsOf = (base: string, bolt: Bolt) => ({
+    const armsOf = (base: string, bolt: Bolt, sdn?: string) => ({
       afb: volley.phase === "AFB",
       heavy: HEAVY_BASES.has(base) || (ground && base === "mf"),
       ground: ground ? groundWeapon(base) : undefined,
       missile:
         !ground &&
         volley.phase !== "AFB" &&
+        !sdn &&
         (MISSILE_BASES.has(base) || (base === "dn" && bolt.shot % 2 === 1)),
       strafe: !ground && flight !== null && volley.phase !== "AFB" && base === "ff",
     });
@@ -248,7 +262,9 @@ export function VolleyLayer({
     const m = measureField(field);
     // Moving ships: the planner knows where the shooter is when it fires and where the target is
     // when the shot arrives.
-    const planned = flight?.launch(volley, (shooter, bolt) => travelOf(armsOf(shooter.asyncId, bolt)));
+    const planned = flight?.launch(volley, (shooter, bolt) =>
+      travelOf(armsOf(shooter.asyncId, bolt, sdnOf(flight.element(shooter.key)))),
+    );
     const shotOf = new Map<string, PlannedShot>((planned ?? []).map((p) => [p.bolt.id, p]));
     const center = (el: Element) => {
       const p = m.placed.get(el);
@@ -269,7 +285,8 @@ export function VolleyLayer({
       const targetEl = plan && flight?.element(plan.target);
       if (plan && shooterEl && targetEl) {
         const base = shooterEl.getAttribute("data-base") ?? "";
-        const arms = armsOf(base, bolt);
+        const sdn = sdnOf(shooterEl);
+        const arms = armsOf(base, bolt, sdn);
         if (arms.ground) {
           recoil(shooterEl, arms.ground, bolt.from === "left" ? -1 : 1, plan.delayMs);
         }
@@ -296,6 +313,7 @@ export function VolleyLayer({
             victim: targetEl,
             sun: base === "ws",
             proto: shooterEl.getAttribute("data-proto") ?? undefined,
+            sdn,
             cx: (plan.from.x + plan.to.x) / 2 + (-dy / len) * bow,
             cy: (plan.from.y + plan.to.y) / 2 + (dx / len) * bow,
           },
@@ -365,9 +383,11 @@ export function VolleyLayer({
       const dx = tx - from.x;
       const dy = ty - from.y;
       const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+      const sdn = sdnOf(shooter);
       const missile =
         !ground &&
         volley.phase !== "AFB" &&
+        !sdn &&
         (MISSILE_BASES.has(base) || (base === "dn" && bolt.shot % 2 === 1));
       // Łuk rakiety: punkt kontrolny odsunięty w bok od połowy toru (na przemian góra/dół).
       const len0 = Math.hypot(dx, dy) || 1;
@@ -394,6 +414,7 @@ export function VolleyLayer({
           sun: shooter.getAttribute("data-base") === "ws",
           // Prototype War Sun (Muaat): gorętsza salwa (data-proto okrętu = poziom 1/2).
           proto: shooter.getAttribute("data-proto") ?? undefined,
+          sdn,
           missile,
           cx: (from.x + tx) / 2 + (-dy / len0) * bow,
           cy: (from.y + ty) / 2 + (dx / len0) * bow,
@@ -544,6 +565,7 @@ export function VolleyLayer({
           hidden={s.missile || undefined}
           data-kind={shotKind(s, n)}
           data-proto={s.proto}
+          data-sdn={s.sdn}
           data-orbital={s.orbital || undefined}
           data-heavy={s.heavy || undefined}
           data-hit={s.hit || undefined}
@@ -573,6 +595,7 @@ export function VolleyLayer({
           className={styles.muzzle}
           data-sun={s.sun || undefined}
           data-proto={s.proto}
+          data-sdn={s.sdn}
           data-ground={s.ground}
           style={
             {
@@ -624,6 +647,7 @@ export function VolleyLayer({
             data-afb={s.afb || undefined}
             data-sun={s.sun || undefined}
             data-proto={s.proto}
+            data-sdn={s.sdn}
             data-missile={s.missile || undefined}
             data-strafe={s.strafe || undefined}
             data-ground={s.ground || undefined}

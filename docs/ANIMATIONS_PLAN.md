@@ -308,7 +308,7 @@ Asset paths: `assets/data/factions/pok.json:3` (faction block).
   - How it should look:
 - [ ] **The Icon (`bastionbt`)** · Breakthrough
   - Card: "When you produce ships, you may exhaust this card to place those ships in a system that contains 1 of your command tokens, at least 1 of your ground forces..."
-  - Now: 🔁 REDRAW (T-0043) — planned: white iron standard on the spire, ships streaming to it, no phoenix (the standard is sourced in `cardLore.ts:439`; the phoenix is Earth myth)
+  - Now: ❌ REMOVED (T-0131)
   - Decision: drop
   - How it should look: Delete the live animation and its planned redraw; the card stays in the game.
 
@@ -468,7 +468,7 @@ Asset paths: `assets/data/factions/base.json:66` (faction block).
 
 - [ ] **Sundered** · Ability
   - Card: "You cannot use wormholes other than epsilon wormholes. Other players' units that move or are placed into your home system are destroyed."
-  - Now: 🔁 REDRAW (T-0043) — planned: the intruders' hulls shredding into red static — needs a battle version (units can be placed there in a combat. Claws were the N'orr's)
+  - Now: ❌ REMOVED (T-0131)
   - Decision: drop
   - How it should look: Delete the live animation and its planned redraw; the ability stays in the game.
 - [ ] **Incursion** · Ability
@@ -508,8 +508,8 @@ Asset paths: `assets/data/factions/base.json:66` (faction block).
   - How it should look:
 - [ ] **Ahk Ravin** · Agent
   - Card: "ACTION: Exhaust this card to choose 1 player. That player may swap the position of 2 of their ships in any systems..."
-  - Now: 🔁 REDRAW (T-0043) — planned: two identical ship echoes swapping in a red shimmer (mirrorswap moment. No glass plane: the card is a positions swap, duplication is theirs)
-  - Decision:drop
+  - Now: ❌ REMOVED (T-0131)
+  - Decision: drop
   - How it should look:
 - [ ] **Ahk Siever** · Commander
   - Card: "At the end of a combat between any players: Gain 1 commodity or convert 1 of your commodities to a trade good."
@@ -761,8 +761,8 @@ each side has its own hero.
   - How it should look:
 - [ ] **Neural Parasite (Obsidian) (`parasite-obs`)** · Faction tech
   - Card: "At the start of your turn, destroy 1 of another player's infantry in or adjacent to a system that contains your infantry."
-  - Now: 🔁 REDRAW (T-0043) — planned: a violet filament from your infantry's shadow into the rival's (the needle was a medical icon; the Obsidian are cosmic horror)
-  - Decision:drop
+  - Now: ❌ REMOVED (T-0131)
+  - Decision: drop
   - How it should look:
 - [ ] **Heaven's Hollow** · Flagship (Obsidian)
   - Card: No printed ability (`te_units.json:275`) — the flipped side of Heaven's Eye.
@@ -801,8 +801,8 @@ each side has its own hero.
   - How it should look:
 - [ ] **Seethe** · Moment (plot card)
   - Card: "When this card is revealed, destroy all units on a non-home planet controlled by the puppeted player."
-  - Now: 🔁 REDRAW (T-0043) — planned: the puppeted player's infantry dissolving in the blisters (the targets are invisible today; the blisters are the lore's black tar)
-  - Decision:drop
+  - Now: ❌ REMOVED (T-0131)
+  - Decision: drop
   - How it should look:
 
 Asset paths: `assets/data/factions/te_factions.json:131` (Firmament), `assets/data/factions/te_factions.json:198` (Obsidian); the plot cards are in `assets/data/genericcards/firmament_plots.json`.

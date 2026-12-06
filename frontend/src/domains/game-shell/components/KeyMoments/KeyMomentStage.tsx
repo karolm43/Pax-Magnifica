@@ -35,7 +35,6 @@ import {
   HERO_BOARD_FX,
   RELIC_BOARD_FX,
   DIVE_BOARD_FX,
-  ICON_BOARD_FX,
   OBSIDIAN_BOARD_FX,
   RALNEL_BOARD_FX,
   TETHER_BOARD_FX,
@@ -482,31 +481,6 @@ function TetherCaption({ moment, player }: { moment: Extract<KeyMoment, { kind: 
   );
 }
 
-/** Last Bastion The Icon (RULES.md 62.27): board effect with a small caption. */
-function IconCaption({
-  moment,
-  player,
-}: {
-  moment: Extract<KeyMoment, { kind: "icon" }>;
-  player: ActivityPlayer | undefined;
-}) {
-  return (
-    <div
-      className={styles.boardCaption}
-      style={player?.color ? seatColorStyle(player.color) : undefined}
-      role="status"
-      aria-live="polite"
-    >
-      <span className={styles.eyebrow}>The Icon</span>
-      <h2 className={styles.captionTitle}>Rally to the standard</h2>
-      <span className={styles.subline}>
-        The ships just produced are placed in another system
-      </span>
-      <Who player={player} id={moment.player} />
-    </div>
-  );
-}
-
 const CRIMSON_CAPTION: Record<CrimsonFx, { eyebrow: string; title: string; text: string }> = {
   breachopen: { eyebrow: "Breach", title: "A breach opens", text: "" },
   breachignite: {
@@ -516,16 +490,6 @@ const CRIMSON_CAPTION: Record<CrimsonFx, { eyebrow: string; title: string; text:
   },
   breachquiet: { eyebrow: "Incursion", title: "The breach falls silent", text: "It no longer links systems" },
   breachseal: { eyebrow: "Incursion", title: "The breach is sealed", text: "It returns to the reinforcements" },
-  mirrorswap: {
-    eyebrow: "Ahk Ravin",
-    title: "Ships trade places",
-    text: "A swap is not a move - anomalies and wormholes do not matter",
-  },
-  sundered: {
-    eyebrow: "Sundered",
-    title: "Ahk Creuxx takes no visitors",
-    text: "Other players' units that move or are placed there are destroyed",
-  },
   sever: {
     eyebrow: "Sever",
     title: "The wormholes are cut",
@@ -608,11 +572,6 @@ const OBSIDIAN_CAPTION: Record<ObsidianFx, { eyebrow: string; title: string; tex
     eyebrow: "The Blade's Orchestra",
     title: "The puppets take the stage",
     text: "Every plot is revealed · marionette strings to each puppeted home",
-  },
-  seethe: {
-    eyebrow: "Seethe",
-    title: "A puppet's world burns",
-    text: "Every unit on the planet is destroyed",
   },
 };
 
@@ -773,7 +732,7 @@ export function KeyMomentStage() {
       } else {
         const boardOnly =
           current.kind === "obsidian"
-            ? current.fx !== "orchestra"
+            ? false
             : [
                 "converter", "wormhole", "tether", "tide", "dive", "icon", "crimson", "ralnel",
                 "signature",
@@ -805,9 +764,7 @@ export function KeyMomentStage() {
               ? TIDE_BOARD_FX
               : current?.kind === "dive"
                 ? DIVE_BOARD_FX
-                : current?.kind === "icon"
-                  ? ICON_BOARD_FX
-                  : current?.kind === "crimson"
+                : current?.kind === "crimson"
                     ? CRIMSON_BOARD_FX[current.fx]
                     : current?.kind === "ralnel"
                       ? RALNEL_BOARD_FX[current.fx]
@@ -917,7 +874,7 @@ export function KeyMomentStage() {
           ...(current.from ?? []).map((position) => ({ position, self: true, kind: "loss" as const })),
         ],
       });
-    } else if (current.kind === "tide" || current.kind === "dive" || current.kind === "icon") {
+    } else if (current.kind === "tide" || current.kind === "dive") {
       const spots =
         current.kind === "tide" ? [current.position] : [current.from, current.to];
       playFx({
@@ -926,11 +883,6 @@ export function KeyMomentStage() {
         faction: owner?.faction ?? null,
         color: owner?.color ?? null,
         areas: spots.map((position) => ({ position, self: true, kind: "gain" as const })),
-        // The Icon: the produced ship types the note names (RULES.md 62.27) - data for the redraw.
-        units:
-          current.kind === "icon" && current.units
-            ? [{ planet: null, units: current.units }]
-            : undefined,
       });
     } else if (current.kind === "crimson") {
       playFx({
@@ -1028,9 +980,6 @@ export function KeyMomentStage() {
         {(current.kind === "tide" || current.kind === "dive") && (
           <OceanCaption moment={current} player={player} />
         )}
-        {current.kind === "icon" && (
-          <IconCaption moment={current} player={player} />
-        )}
         {current.kind === "crimson" && <CrimsonCaption moment={current} player={player} />}
         {current.kind === "ralnel" && <RalNelCaption moment={current} player={player} />}
         {current.kind === "obsidian" && <ObsidianCaption moment={current} player={player} />}
@@ -1061,7 +1010,6 @@ export function KeyMomentStage() {
     case "tether":
     case "tide":
     case "dive":
-    case "icon":
     case "crimson":
     case "ralnel":
     case "signature":

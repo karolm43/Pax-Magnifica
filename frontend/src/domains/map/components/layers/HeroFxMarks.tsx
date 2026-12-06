@@ -688,7 +688,7 @@ function victimOwner(victim: MarkOwner | null | undefined): SignatureOwner | und
 // Own components in the layer: Nova Seed, Stellar Converter, Creuss (`CreussFxMarks`), Empyrean
 // (`EmpyreanFxMarks`), Nomad (`NomadFxMarks`), Yssaril (`YssarilFxMarks`), Firmament (`FirmamentFxMarks`).
 const DRAW: Record<
-  Exclude<FxMark, "nova" | "maw" | "converter" | "rift" | "portal" | "voideye" | "tether" | "timewarp" | "keyhole" | "benediction" | "devour" | "overwing" | "covenant" | "archon" | "wavefunction" | "tide" | "dive" | "apollo" | "icon" | "fragment" | "breach" | "mirrorswap" | "sundered" | "sever" | "signal" | "survival" | "dispatch" | "coil" | "orchestra" | "seethe" | "eternity" | SignatureGlyphName>,
+  Exclude<FxMark, "nova" | "maw" | "converter" | "rift" | "portal" | "voideye" | "tether" | "timewarp" | "keyhole" | "benediction" | "devour" | "overwing" | "covenant" | "archon" | "wavefunction" | "tide" | "dive" | "apollo" | "fragment" | "breach" | "sever" | "signal" | "survival" | "dispatch" | "coil" | "orchestra" | "eternity" | SignatureGlyphName>,
   (props: DrawProps) => ReactNode
 > = {
   bloom: Bloom,
@@ -725,7 +725,7 @@ export function Mark({
   marks = 1,
   outline = true,
 }: {
-  mark: Exclude<FxMark, "nova" | "converter" | "rift" | "portal" | "voideye" | "tether" | "timewarp" | "keyhole" | "benediction" | "devour" | "overwing" | "covenant" | "archon" | "wavefunction" | "tide" | "dive" | "apollo" | "icon" | "fragment" | "breach" | "mirrorswap" | "sundered" | "sever" | "signal" | "survival" | "dispatch" | "coil" | "orchestra" | "seethe" | "eternity">;
+  mark: Exclude<FxMark, "nova" | "converter" | "rift" | "portal" | "voideye" | "tether" | "timewarp" | "keyhole" | "benediction" | "devour" | "overwing" | "covenant" | "archon" | "wavefunction" | "tide" | "dive" | "apollo" | "fragment" | "breach" | "sever" | "signal" | "survival" | "dispatch" | "coil" | "orchestra" | "eternity">;
   tile: Tile;
   index: number;
   /** The planet the effect happens on (RULES.md 64.5); without it the mark keeps the system centre. */

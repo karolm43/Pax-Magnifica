@@ -10,6 +10,7 @@ import { useGameData } from "@/state/useGameContext";
 import { BattleUnitHover } from "./BattleUnitHover";
 import { lookupUnit } from "@/entities/lookup/units";
 import { protoWarSunLevel } from "./protoWarSun";
+import { resolveUnitHardware } from "@/shared/ui/Unit/hardware/unitHardware";
 import { playBattleSound, preloadBattleSounds } from "./battleSound";
 import {
   allowSound,
@@ -209,6 +210,7 @@ function ShipToken({
   colorAlias,
   faction,
   proto = null,
+  sdn = null,
   tag,
   mark,
   selectable,
@@ -248,6 +250,8 @@ function ShipToken({
   faction: string;
   /** Prototype War Sun I/II (Muaat) — własna oprawa okrętu i salwy. */
   proto?: 1 | 2 | null;
+  /** Super Dreadnought I/II (L1Z1X, rule U1) — the dreadnoughts' plasma battery salvo. */
+  sdn?: 1 | 2 | null;
   mark: Mark | undefined;
   selectable: boolean;
   onToggle: (ship: ShipEntity) => void;
@@ -352,6 +356,7 @@ function ShipToken({
     "data-damaged": ship.damaged || undefined,
     "data-heavy": heavy || undefined,
     "data-proto": (ship.asyncId === "ws" && proto) || undefined,
+    "data-sdn": (ship.asyncId === "dn" && sdn) || undefined,
     "data-sustained": justSustained || undefined,
     "data-mark": mark,
     "data-wing": place ? "" : undefined,
@@ -659,6 +664,7 @@ export function BattleFleet({
   const gameData = useGameData();
   const player = gameData?.playerData?.find((p) => p.faction === side.faction);
   const proto = protoWarSunLevel(lookupUnit("ws", side.faction, player));
+  const sdn = resolveUnitHardware("dn", side.faction, player)?.level ?? null;
   // Podpisy: flagowiec zawsze; inne jednostki, gdy dane mają je jako frakcyjne (asset JSON).
   const tagKind = (asyncId: string): UnitTag["kind"] | null => {
     if (asyncId === "fs") return "flagship";
@@ -876,6 +882,7 @@ export function BattleFleet({
               colorAlias={colorAlias}
               faction={side.faction}
               proto={proto}
+              sdn={sdn}
               tag={tagOf(view.ship.asyncId, view.ship.name)}
               onHover={onHover}
               mark={marks[view.ship.id]}

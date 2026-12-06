@@ -485,22 +485,6 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
       ],
     },
   },
-  // Obsidian - Neural Parasite (start of turn: destroy 1 rival infantry nearby). Tier B: a violet
-  // needle drops and the infantry withers.
-  "technologies:parasite-obs": {
-    tier: "B",
-    recipe: {
-      target: "token",
-      mark: "parasite",
-      tone: "176 92 255",
-      ms: 1200,
-      area: { self: true, kinds: ["gain"] },
-      sounds: [
-        { at: 0, name: "laser", gain: 0.3, rate: 0.5 },
-        { at: 320, name: "infantryDeath", gain: 0.25, rate: 0.8 },
-      ],
-    },
-  },
   // Empyrean - Watcher (remove the mech to cancel a rival's action card). Tier B: an eye opens over
   // the mech and the cancelled card shatters.
   "units:empyrean_mech": {

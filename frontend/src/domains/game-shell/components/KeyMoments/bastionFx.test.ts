@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ActivityEntry, ActivityFact } from "@/api/useBoardEditor";
 import type { Tile } from "@/entities/game/types";
-import { HERO_BOARD_FX, ICON_BOARD_FX, fxTargets } from "./heroBoardFx";
+import { HERO_BOARD_FX, fxTargets } from "./heroBoardFx";
 import { momentsForEntry } from "./keyMoments";
 
 const fact = (f: Partial<ActivityFact> & { type: string }): ActivityFact => ({
@@ -73,7 +73,7 @@ describe("Last Bastion board effects (RULES.md 62.27)", () => {
     // The tokens are on the board from the feed entry itself (`UnitStack`, `GalvanizeBadge`).
   });
 
-  it("The Icon's rally joins the producing system and the rally system", () => {
+  it("The Icon's rally keeps its feed line but plays no board moment (T-0131)", () => {
     const moments = momentsForEntry(
       entry([fact({
         type: "icon_rally", player_id: "p1", value: "101", detail: "103",
@@ -81,11 +81,7 @@ describe("Last Bastion board effects (RULES.md 62.27)", () => {
       })], "tactical"),
       isHero,
     );
-    expect(moments).toEqual([{
-      kind: "icon", seq: 21, player: "p1", from: "101", to: "103",
-      units: { cruiser: 1, destroyer: 2 },
-    }]);
-    expect(ICON_BOARD_FX.mark).toBe("icon");
+    expect(moments).toEqual([]);
   });
 
   it("God-Mode edits galvanize nothing on the board", () => {

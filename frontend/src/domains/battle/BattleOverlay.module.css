@@ -2384,6 +2384,69 @@
   animation-duration: 1.9s;
 }
 
+/* ---- SUPER DREADNOUGHT (L1Z1X, rule U1 pilot, T-0137) ----
+   Motif: the sdn2 flavour text (`entities/lore/cardLore.ts`): "red optical arrays ... plasma batteries".
+   Every die is a red plasma bolt from the hull batteries (no missiles). I: a twin bolt from the
+   twin battery. II: a heavier triple bolt with a long ion wake, a ringed muzzle flash and a wider
+   impact with a hard shock ring. Same beamTravel/muzzleFlash/impactFlash grammar; reduced motion
+   hides the whole volley layer like every other shot. */
+.beam[data-kind="plasma"][data-sdn] .beamCore {
+  width: 40px;
+  height: 9px;
+  top: -4.5px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 70% 50%, #fff 0%, #ffd2c8 22%, rgba(227, 34, 44, 0.95) 48%, rgba(120, 8, 14, 0.5) 70%, transparent 78%);
+  box-shadow:
+    0 8px 0 -1.5px rgba(255, 96, 84, 0.92),
+    0 0 12px 3px rgba(227, 34, 44, 0.7),
+    -30px 0 14px 2px rgb(var(--rgb) / 0.35);
+}
+
+.beam[data-kind="plasma"][data-sdn="2"] .beamCore {
+  width: 60px;
+  height: 13px;
+  top: -6.5px;
+  box-shadow:
+    0 -11px 0 -2px rgba(255, 112, 96, 0.95),
+    0 11px 0 -2px rgba(255, 112, 96, 0.95),
+    0 0 20px 6px rgba(227, 34, 44, 0.85),
+    -52px 0 26px 6px rgba(160, 14, 20, 0.45),
+    -104px 0 30px 4px rgb(var(--rgb) / 0.25);
+}
+
+.muzzle[data-sdn] {
+  width: 38px;
+  height: 38px;
+  margin: -19px 0 0 -19px;
+  background: radial-gradient(circle, #fff 0%, rgba(255, 128, 108, 0.9) 25%, rgba(227, 34, 44, 0.55) 50%, transparent 72%);
+}
+
+.muzzle[data-sdn="2"] {
+  width: 62px;
+  height: 62px;
+  margin: -31px 0 0 -31px;
+  box-shadow:
+    0 0 0 2px rgba(255, 96, 84, 0.65),
+    0 0 18px 6px rgba(227, 34, 44, 0.6);
+}
+
+.impact[data-sdn] {
+  background: radial-gradient(circle, #fff 0%, #ffd2c8 16%, rgba(227, 34, 44, 0.85) 38%, rgba(110, 8, 14, 0.45) 56%, transparent 72%);
+  filter: drop-shadow(0 0 14px rgba(227, 34, 44, 0.95));
+}
+
+.impact[data-sdn="2"] {
+  width: 128px;
+  height: 128px;
+  margin: -64px 0 0 -64px;
+  filter: drop-shadow(0 0 24px rgba(227, 34, 44, 1));
+  animation-duration: 1.5s;
+}
+
+.impact[data-sdn="2"]::after {
+  border: 3px solid rgba(255, 128, 108, 0.9);
+}
+
 @keyframes protoSpin {
   to {
     rotate: 360deg;

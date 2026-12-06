@@ -625,3 +625,16 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - QA: 8579 passed, 112 skipped; ruff and mypy clean; PAX coverage 190 coded / 16 partial / 28 text-only.
 - Model lesson: Beam fine for small precise tickets but over-reports and skips tests; Savant a strong reviewer; Sonnet best quality.
 - Next: T-0119, T-0126, immunity points for the two relic units, partial-card mechanics.
+
+## Evening session 2026-12-06: faction animation block resumed (T-0131..T-0137)
+
+- The paused animation plan (`docs/ANIMATIONS_PLAN.md` § "Decisions so far") is split into tickets: T-0131 drops,
+  T-0132 fact sheet, T-0133..T-0136 redraws (15 lines), T-0137 unit-hardware pilot. New items get tickets after T-0132.
+- T-0131 (done, Beam): The Icon, Sundered, Ahk Ravin's swap, Neural Parasite (Obsidian) and Seethe no longer animate;
+  cards, facts and the Activity feed unchanged; their CSS, glyphs, captions and `/dev/fx` entries removed.
+- T-0132 (review, Savant): read-only fact sheet - 16 of the 31 new items lack an engine note field (Gaps table).
+- T-0137 (review, designer/Opus): L1Z1X dreadnought gets SVG hull hardware for Super Dreadnought I/II on map and in
+  battle, version read from `playerData.unitsOwned`; red plasma bolts per version; dev page `/dev/units`.
+  Waiting for the user's verdict (orchestrator suggests thicker version II parts for 40 % zoom).
+- QA: tsc, eslint, targeted vitest green (designer: full vitest 1719 passed, `npm run build` OK). Backend untouched.
+- Next: user verdict on T-0137, then T-0133..T-0136 one designer at a time, then gap tickets from T-0132.

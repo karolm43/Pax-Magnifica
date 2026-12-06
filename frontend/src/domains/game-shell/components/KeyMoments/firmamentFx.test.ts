@@ -74,7 +74,7 @@ describe("Firmament / Obsidian board effects (RULES.md 62.30)", () => {
     expect(moment.kind === "obsidian" && [moment.from, moment.to]).toEqual(["firmament", "obsidian"]);
   });
 
-  it("Seethe burns the chosen system", () => {
+  it("Seethe keeps its feed line but plays no board moment (T-0131)", () => {
     const moments = momentsForEntry(
       entry([fact({
         type: "obsidian_fx", player_id: "p1", value: "101", detail: "obsidian_seethe",
@@ -82,12 +82,7 @@ describe("Firmament / Obsidian board effects (RULES.md 62.30)", () => {
       })]),
       isHero,
     );
-    expect(moments).toEqual([
-      {
-        kind: "obsidian", seq: 44, player: "p1", fx: "seethe", position: "101", puppets: [],
-        planet: "arinam", units: { infantry: 2, pds: 1 },
-      },
-    ]);
+    expect(moments).toEqual([]);
   });
 
   it("the heroes aim at their own areas with their own marks", () => {

@@ -163,7 +163,7 @@ export type KeyMoment =
     };
 
 /** Board effects of the Obsidian (`OBSIDIAN_BOARD_FX`). */
-export type ObsidianFx = "orchestra" | "seethe";
+export type ObsidianFx = "orchestra";
 
 /** Board effects of the Ral Nel Consortium (`RALNEL_BOARD_FX`). */
 export type RalNelFx = "survival" | "dispatch";
@@ -174,8 +174,6 @@ export type CrimsonFx =
   | "breachignite"
   | "breachquiet"
   | "breachseal"
-  | "mirrorswap"
-  | "sundered"
   | "sever";
 
 /** Sever token id (`assets/data/tokens`, backend `faction_tokens.SEVER`). */
@@ -247,7 +245,6 @@ const MOMENT_HANDLERS: MomentHandler[] = [
   wormholeMoments,
   tetherMoments,
   deepwroughtMoments,
-  bastionMoments,
   crimsonMoments,
   ralnelMoments,
   obsidianMoments,
@@ -456,20 +453,6 @@ function deepwroughtMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
   return out;
 }
 
-/** Last Bastion (RULES.md 62.27): The Icon's rally. */
-function bastionMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
-  const out: KeyMoment[] = [];
-  for (const f of a.facts) {
-    if (f.type === "icon_rally" && f.value && f.detail) {
-      out.push({
-        kind: "icon", seq, player: f.player_id, from: f.value, to: f.detail,
-        ...(f.units ? { units: f.units } : {}),
-      });
-    }
-  }
-  return out;
-}
-
 /**
  * Faction signature moments (RULES.md 64.5): a PUBLIC `ability_used` note whose component has a
  * recipe in `SIGNATURE_FX`. Hero notes are skipped (the hero scene owns them), and several notes
@@ -539,21 +522,9 @@ function crimsonMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
   for (const f of a.facts) {
     const base = { kind: "crimson" as const, seq, player: f.player_id ?? a.actor_id, to: null, side: null };
     const count = f.delta ?? 1;
-    if (f.type === "crimson_swap" && f.value && f.detail) {
-      out.push({
-        ...base, fx: "mirrorswap", position: f.value, to: f.detail, count: 1,
-        ...(f.units ? { units: f.units } : {}),
-      });
-      continue;
-    }
     const position = f.position;
     if (!position) continue;
-    if (f.type === "sundered") {
-      out.push({
-        ...base, fx: "sundered", position, count,
-        ...(f.units ? { lost: f.units } : {}),
-      });
-    } else if (swapped) {
+    if (swapped) {
       continue;
     } else if (f.type === "breach_placed" || f.type === "breach_removed" || f.type === "breach_flipped") {
       const side = f.value === "active" ? "active" : "inactive";
@@ -612,16 +583,6 @@ function obsidianMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
       from: flip?.detail ?? "firmament",
       to: flip?.value ?? "obsidian",
     });
-  }
-  for (const f of fx) {
-    if (f.detail === "obsidian_seethe" && f.value) {
-      out.push({
-        kind: "obsidian", seq, player: f.player_id ?? a.actor_id, fx: "seethe",
-        position: f.value, puppets: [],
-        ...(f.planet ? { planet: f.planet } : {}),
-        ...(f.units ? { units: f.units } : {}),
-      });
-    }
   }
   return out;
 }

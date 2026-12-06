@@ -9,8 +9,6 @@
  *   then the puppeted homes): the home cracks into black glass and turns over (the tile flips
  *   under the flash at 2.6 s), then marionette strings snap taut from it to each puppet's home,
  *   where a puppeteer's cross-bar jerks.
- * - **Seethe** (`OBSIDIAN_BOARD_FX.seethe`, 3.2 s): blisters boil on the planet, a pressure ring
- *   swells and bursts at 1.9 s.
  * - **Sharsiss Hollow - Eternity's End** (`HERO_BOARD_FX.obsidianhero`, 5 s, area
  *   `obsidian_eternity`): a faceted shell of black glass (the Obsidian's material, `factionLore.ts`)
  *   seals each Obsidian system, glows at its edges and bursts at the flash (2.4 s) - the planets the
@@ -99,11 +97,7 @@ export const FACETS = (() => {
   });
 })();
 
-/** Blisters boiling on a planet: position, size, delay (ms). */
-export const BLISTERS = seq(11, (i) => {
-  const [x, y] = polar(i * 33 + ((i * 7) % 19), 20 + ((i * 23) % 60));
-  return { x, y, r: 7 + ((i * 5) % 9), lag: (i * 137) % 1500 };
-});
+
 
 const HEX = seq(6, (i) => polar(i * 60, 118).join(" ")).join(" ");
 
@@ -241,27 +235,7 @@ export function OrchestraMark({ home, puppets }: { home: Tile; puppets: Tile[] }
   );
 }
 
-/** Seethe: the puppet's planet boils over. */
-export function SeetheMark({ tile }: { tile: Tile }) {
-  const c = shapeCentre(tile);
-  return (
-    <g transform={`translate(${c.x} ${c.y})`} data-seethe>
-      <circle className={classes.heat} r={110} fill="url(#fxObsidianGlow)" />
-      {BLISTERS.map((b, i) => (
-        <circle
-          key={i}
-          className={classes.blister}
-          cx={b.x}
-          cy={b.y}
-          r={b.r}
-          style={vars({ "--lag": `${b.lag}ms` })}
-        />
-      ))}
-      <circle className={classes.pressure} r={60} />
-      <circle className={classes.burst} r={120} fill="url(#fxObsidianGlow)" />
-    </g>
-  );
-}
+
 
 /** The planets the hero readies in this system: those its owner controls. */
 function readiedPlanets(tile: Tile, owner?: { faction: string | null; color: string | null }): string[] {

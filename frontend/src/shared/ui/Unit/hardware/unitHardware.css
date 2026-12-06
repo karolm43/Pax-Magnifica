@@ -1,0 +1,20 @@
+/*
+ * Hull hardware (rule U1) sits exactly on the sprite frame: the SVG viewBox is the frame, so it
+ * scales with --unit-fit, map zoom and the battle --ship-size, and rotates with the sprite.
+ * Parts may stick out of the frame (a lance past the nose), hence overflow: visible. Static by
+ * design: no animation here, so reduced motion needs nothing.
+ */
+.unit-hardware {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 0.5px 0.6px rgba(0, 0, 0, 0.75));
+}
+
+/* Host for the overlay when the unit is drawn from a sprite sheet. */
+.unit-sprite--hardware {
+  position: relative;
+}

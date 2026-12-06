@@ -90,28 +90,36 @@ describe("Crimson Rebellion board effects (RULES.md 62.28)", () => {
     ]);
   });
 
-  it("Ahk Ravin's swap, Sundered and the sever token", () => {
+  it("the sever token still plays", () => {
     const moments = momentsForEntry(
       entry([
-        fact({ type: "crimson_swap", player_id: "p2", value: "101", detail: "103",
-               units: { cruiser: 1, destroyer: 1 } }),
-        fact({ type: "sundered", player_id: "p2", position: "tr", delta: 3,
-               units: { infantry: 2, destroyer: 1 } }),
         fact({ type: "faction_token", player_id: "p2", value: "severed", detail: "space", position: "104" }),
       ]),
       isHero,
     );
-    expect(moments).toEqual([
-      crimson({
-        fx: "mirrorswap", player: "p2", position: "101", to: "103",
-        units: { cruiser: 1, destroyer: 1 },
-      }),
-      crimson({
-        fx: "sundered", player: "p2", position: "tr", count: 3,
-        lost: { infantry: 2, destroyer: 1 },
-      }),
-      crimson({ fx: "sever", position: "104" }),
-    ]);
+    expect(moments).toEqual([crimson({ fx: "sever", position: "104" })]);
+  });
+
+  it("Ahk Ravin's swap keeps its feed line but plays no board moment (T-0131)", () => {
+    const moments = momentsForEntry(
+      entry([
+        fact({ type: "crimson_swap", player_id: "p2", value: "101", detail: "103",
+               units: { cruiser: 1, destroyer: 1 } }),
+      ]),
+      isHero,
+    );
+    expect(moments).toEqual([]);
+  });
+
+  it("Sundered keeps its feed line but plays no board moment (T-0131)", () => {
+    const moments = momentsForEntry(
+      entry([
+        fact({ type: "sundered", player_id: "p2", position: "tr", delta: 3,
+               units: { infantry: 2, destroyer: 1 } }),
+      ]),
+      isHero,
+    );
+    expect(moments).toEqual([]);
   });
 
   it("every recipe aims at its own system and its sounds end with it", () => {

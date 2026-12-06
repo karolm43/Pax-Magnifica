@@ -7,7 +7,6 @@ import {
   CRIMSON_BOARD_FX,
   DIVE_BOARD_FX,
   HERO_BOARD_FX,
-  ICON_BOARD_FX,
   OBSIDIAN_BOARD_FX,
   RALNEL_BOARD_FX,
   RELIC_BOARD_FX,
@@ -135,11 +134,6 @@ const SIGNATURE_PLACE: Record<string, Placement> = {
   "abilities:liberate": { planets: ["arinam"], units: [{ planet: "arinam", units: { infantry: 1 } }] },
   "abilities:peace_accords": { planets: ["arinam"] },
   "breakthroughs:saarbt": { planets: ["arinam"] },
-  "technologies:parasite-obs": {
-    planets: ["meer"],
-    lost: { infantry: 1 },
-    victim: { faction: "sol", color: RIVAL_COLOR },
-  },
   "units:empyrean_mech": {
     planets: ["arinam"],
     victim: { faction: "sol", color: RIVAL_COLOR },
@@ -346,11 +340,6 @@ const CRIMSON_PLACE: Record<string, Placement & { heroId?: string }> = {
   breachignite: { heroId: "breachignite:active" },
   breachquiet: { heroId: "breachquiet:inactive" },
   breachseal: { heroId: "breachseal:inactive" },
-  mirrorswap: {
-    areas: at("gain", SPOT.asteroids, SPOT.wormhole),
-    units: [{ planet: null, units: { cruiser: 1, destroyer: 1 } }],
-  },
-  sundered: { areas: at("gain", SPOT.home), lost: { infantry: 2, destroyer: 1 } },
   sever: { areas: at("gain", SPOT.wormhole) },
 };
 const RALNEL_PLACE: Record<string, Placement> = {
@@ -361,12 +350,6 @@ const OBSIDIAN_PLACE: Record<string, Placement> = {
     areas: at("gain", SPOT.home, SPOT.rivalHome),
     replaced: [{ position: SPOT.home, from: homeSystemOf("firmament") }],
     focus: [],
-  },
-  // Seethe burns one puppeted planet; the excerpt's stage has a rival infantry and PDS there.
-  seethe: {
-    areas: at("gain", SPOT.stage),
-    planets: ["arinam"],
-    units: [{ planet: "arinam", units: { infantry: 2, pds: 1 } }],
   },
 };
 
@@ -405,15 +388,6 @@ function momentEntries(): FxEntry[] {
       text: componentOf("units:deepwrought_mech").text,
       recipe: DIVE_BOARD_FX,
       areas: at("gain", SPOT.stage, SPOT.home),
-    }),
-    momentEntry({
-      key: "icon",
-      faction: "bastion",
-      name: "The Icon",
-      text: componentOf("breakthroughs:bastionbt").text,
-      recipe: ICON_BOARD_FX,
-      areas: at("gain", SPOT.home, SPOT.stage),
-      units: [{ planet: null, units: { cruiser: 1, destroyer: 2 } }],
     }),
     ...Object.entries(CRIMSON_BOARD_FX).map(([key, recipe]) =>
       momentEntry({ key, faction: "crimson", name: humanize(key), recipe, ...CRIMSON_PLACE[key] }),

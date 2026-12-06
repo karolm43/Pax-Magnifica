@@ -257,4 +257,11 @@ describe("phaseSweep", () => {
   it("faza bez paska (setup, finished)", () => {
     expect(phaseSweep({ phase: "agenda", round: 9 }, { phase: "finished", round: 9 })).toBeNull();
   });
+
+  it("Neural Parasite (Obsidian) keeps its feed line but plays no signature moment (T-0131)", () => {
+    const e = entry([
+      fact({ type: "ability_used", player_id: "p1", value: "technologies:parasite-obs", position: "101" }),
+    ]);
+    expect(momentsForEntry(e, isHero)).toEqual([]);
+  });
 });

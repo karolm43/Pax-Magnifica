@@ -8,12 +8,14 @@ type SpriteUnitImageProps = {
   alt: string;
   className?: string;
   scaled?: boolean;
+  /** Layers drawn on the sprite frame itself (hull hardware, rule U1); the frame becomes their box. */
+  children?: React.ReactNode;
 };
 
 export function SpriteUnitImage(
   props: SpriteUnitImageProps,
 ): React.ReactElement {
-  const { sprite, alt, className, scaled } = props;
+  const { sprite, alt, className, scaled, children } = props;
   const { x, y, width, height, sheetWidth, sheetHeight } = sprite;
 
   const style = {
@@ -39,8 +41,10 @@ export function SpriteUnitImage(
       role="img"
       aria-label={alt}
       style={style}
-      className={cx("unit-sprite", className)}
-    />
+      className={cx("unit-sprite", children != null && "unit-sprite--hardware", className)}
+    >
+      {children}
+    </div>
   );
 }
 

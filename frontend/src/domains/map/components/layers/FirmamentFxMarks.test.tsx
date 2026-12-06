@@ -2,14 +2,12 @@ import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { Tile } from "@/entities/game/types";
 import {
-  BLISTERS,
   COIL_PATH,
   CRACKS,
   CoilMark,
   EternityMark,
   OrchestraMark,
   FACETS,
-  SeetheMark,
 } from "./FirmamentFxMarks";
 
 const tile = (position: string, x: number): Tile =>
@@ -59,13 +57,7 @@ describe("Firmament / Obsidian board marks (RULES.md 62.30)", () => {
     expect(none.container.querySelectorAll("[data-string]")).toHaveLength(0);
   });
 
-  it("Seethe boils a planet; Sharsiss Hollow cracks an obsidian shell", () => {
-    const seethe = render(
-      <svg>
-        <SeetheMark tile={tile("101", 100)} />
-      </svg>,
-    );
-    expect(seethe.container.querySelectorAll("circle")).toHaveLength(BLISTERS.length + 3);
+  it("Sharsiss Hollow cracks an obsidian shell", () => {
     const eternity = render(
       <svg>
         <EternityMark tile={tile("104", 100)} index={1} />

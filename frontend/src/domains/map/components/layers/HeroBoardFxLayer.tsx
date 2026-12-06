@@ -27,18 +27,16 @@ import { BenedictionMark, MahactFxDefs } from "./MahactFxMarks";
 import { DevourMark, NekroFxDefs } from "./NekroFxMarks";
 import { ArchonMark, CovenantMark, KeleresFxDefs, OverwingMark } from "./KeleresFxMarks";
 import { DeepwroughtFxDefs, DiveMark, TideMark, WaveCollapseMark } from "./DeepwroughtFxMarks";
-import { ApolloMark, BastionFxDefs, IconMark } from "./BastionFxMarks";
+import { ApolloMark, BastionFxDefs } from "./BastionFxMarks";
 import {
   BreachMark,
   CrimsonFxDefs,
   FragmentMark,
-  MirrorSwapMark,
   SeverMark,
-  SunderedMark,
   type BreachStage,
 } from "./CrimsonFxMarks";
 import { DispatchMark, RalNelFxDefs, SignalMark, SurvivalMark } from "./RalNelFxMarks";
-import { CoilMark, EternityMark, FirmamentFxDefs, OrchestraMark, SeetheMark } from "./FirmamentFxMarks";
+import { CoilMark, EternityMark, FirmamentFxDefs, OrchestraMark } from "./FirmamentFxMarks";
 import classes from "./HeroBoardFxLayer.module.css";
 
 /**
@@ -409,12 +407,10 @@ export function HeroBoardFxLayer({
           <KeleresFxDefs />
         ) : recipe.mark === "wavefunction" || recipe.mark === "tide" || recipe.mark === "dive" ? (
           <DeepwroughtFxDefs />
-        ) : recipe.mark === "apollo" || recipe.mark === "icon" ? (
+        ) : recipe.mark === "apollo" ? (
           <BastionFxDefs />
         ) : recipe.mark === "fragment" ||
           recipe.mark === "breach" ||
-          recipe.mark === "mirrorswap" ||
-          recipe.mark === "sundered" ||
           recipe.mark === "sever" ? (
           <CrimsonFxDefs />
         ) : recipe.mark === "signal" ||
@@ -423,7 +419,6 @@ export function HeroBoardFxLayer({
           <RalNelFxDefs />
         ) : recipe.mark === "coil" ||
           recipe.mark === "orchestra" ||
-          recipe.mark === "seethe" ||
           recipe.mark === "eternity" ? (
           <FirmamentFxDefs />
         ) : (
@@ -435,14 +430,6 @@ export function HeroBoardFxLayer({
         {/* Eanautic: the two systems in the order of the areas (left, home). */}
         {recipe.mark === "dive" && areaTiles.length >= 2 && (
           <DiveMark from={areaTiles[0]} to={areaTiles[1]} />
-        )}
-        {/* The Icon: the producing system, then the rally system (order of the areas). */}
-        {recipe.mark === "icon" && areaTiles.length >= 2 && (
-          <IconMark from={areaTiles[0]} to={areaTiles[1]} />
-        )}
-        {/* Ahk Ravin: the systems of the two swapped ships. */}
-        {recipe.mark === "mirrorswap" && areaTiles.length >= 2 && (
-          <MirrorSwapMark a={areaTiles[0]} b={areaTiles[1]} />
         )}
         {/* Survival Instinct: the adjacent system, then the active one (order of the areas). */}
         {recipe.mark === "survival" && areaTiles.length >= 2 && (
@@ -463,14 +450,12 @@ export function HeroBoardFxLayer({
           <WormholePortalMark key={`closing-${tile.position}`} tile={tile} token={run.heroId} closing />
         ))}
         {targets.map((tile, index) =>
-          recipe.mark === "rift" || recipe.mark === "tether" || recipe.mark === "benediction" || recipe.mark === "dive" || recipe.mark === "icon" || recipe.mark === "mirrorswap" || recipe.mark === "survival" || recipe.mark === "orchestra" ? null : recipe.mark === "signal" ? (
+          recipe.mark === "rift" || recipe.mark === "tether" || recipe.mark === "benediction" || recipe.mark === "dive" || recipe.mark === "survival" || recipe.mark === "orchestra" ? null : recipe.mark === "signal" ? (
             <SignalMark key={tile.position} tile={tile} index={index} />
           ) : recipe.mark === "coil" ? (
             <CoilMark key={tile.position} tile={tile} index={index} />
           ) : recipe.mark === "eternity" ? (
             <EternityMark key={tile.position} tile={tile} index={index} owner={run} />
-          ) : recipe.mark === "seethe" ? (
-            <SeetheMark key={tile.position} tile={tile} />
           ) : recipe.mark === "dispatch" ? (
             <DispatchMark key={tile.position} tile={tile} />
           ) : recipe.mark === "fragment" ? (
@@ -482,8 +467,6 @@ export function HeroBoardFxLayer({
               stage={run.heroId.split(":")[0] as BreachStage}
               active={run.heroId.endsWith(":active")}
             />
-          ) : recipe.mark === "sundered" ? (
-            <SunderedMark key={tile.position} tile={tile} />
           ) : recipe.mark === "sever" ? (
             <SeverMark key={tile.position} tile={tile} />
           ) : recipe.mark === "apollo" ? (

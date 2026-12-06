@@ -1,7 +1,7 @@
 /* The Firmament / The Obsidian board effects (RULES.md 62.30). `--tone` / `--fx-ms` come from the
    hero layer; per-element delays in `--i` / `--k` / `--lag`. Timings match the recipes in
    `heroBoardFx.ts`: Sharsiss 5.2 s (flash 3.2 s = 62 %), The Blade's Orchestra 6.2 s (flash
-   2.6 s = 42 %, strings from 3.4 s), Seethe 3.2 s (burst 1.9 s = 59 %), Sharsiss Hollow 5 s
+   2.6 s = 42 %, strings from 3.4 s), Sharsiss Hollow 5 s
    (flash 2.4 s = 48 %). */
 
 /* ----------------------------------------------------------------- Sharsiss: the coil */
@@ -307,62 +307,6 @@
   100% { opacity: 0; }
 }
 
-/* ------------------------------------------------------------------------------- Seethe */
-
-.heat {
-  opacity: 0;
-  animation: heat var(--fx-ms) ease both;
-}
-
-@keyframes heat {
-  0% { opacity: 0; scale: 0.6; }
-  50% { opacity: 0.55; scale: 0.9; }
-  59% { opacity: 1; scale: 1.25; }
-  100% { opacity: 0; scale: 1.4; }
-}
-
-.blister {
-  fill: rgb(var(--tone) / 0.75);
-  stroke: rgb(255 220 255 / 0.8);
-  stroke-width: 1.5;
-  transform-box: fill-box;
-  transform-origin: center;
-  opacity: 0;
-  animation: blister 520ms ease-in var(--lag) 2 both;
-}
-
-@keyframes blister {
-  0% { opacity: 0; scale: 0.2; }
-  70% { opacity: 1; scale: 1.1; }
-  100% { opacity: 0; scale: 1.5; }
-}
-
-.pressure {
-  fill: none;
-  stroke: rgb(var(--tone));
-  stroke-width: 5;
-  opacity: 0;
-  animation: pressure var(--fx-ms) ease-in both;
-}
-
-@keyframes pressure {
-  0%, 15% { opacity: 0; scale: 0.4; }
-  55% { opacity: 1; scale: 1.15; }
-  59% { opacity: 0; scale: 1.9; }
-  100% { opacity: 0; }
-}
-
-.burst {
-  opacity: 0;
-  animation: burst var(--fx-ms) ease-out both;
-}
-
-@keyframes burst {
-  0%, 57% { opacity: 0; scale: 0.2; }
-  60% { opacity: 1; scale: 1.1; }
-  100% { opacity: 0; scale: 1.6; }
-}
-
 /* ---------------------------------------------------------------------- Sharsiss Hollow */
 
 /* The wrapper flies at the burst, the facet inside closes and heats up before it. */
@@ -451,7 +395,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .coil, .coilReveal, .head, .tongueFork, .dagger, .stab, .seal, .glass, .crack, .turn,
-  .flipGlow, .hand, .string, .puppet, .puppetGlow, .heat, .blister, .pressure, .burst,
+  .flipGlow, .hand, .string, .puppet, .puppetGlow,
   .facetFly, .facet, .shellFlash, .corona, .tongue {
     animation-duration: 1ms;
   }

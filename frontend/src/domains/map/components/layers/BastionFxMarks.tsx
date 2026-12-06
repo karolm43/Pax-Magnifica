@@ -5,8 +5,6 @@
  *   where the galvanized unit fell): an artificial sun opens - an iris of targeting rings rotates
  *   and locks, sun-lances fire outward one by one (one per rival unit's die) and burst; at the flash
  *   (3 s) a phoenix halo flares over the system and embers rise as the light burns down.
- * - **The Icon** (`ICON_BOARD_FX`, 3.4 s): a golden trail runs from the producing system, ship
- *   chevrons follow it and in the rally system a phoenix standard rises in a column of light.
  *
  * Fixed layouts (no `Math.random` in render - everybody sees the same effect).
  */
@@ -84,35 +82,4 @@ export function ApolloMark({ tile }: { tile: Tile }) {
   );
 }
 
-/** The Icon: the produced ships rally from `from` to the standard raised in `to`. */
-export function IconMark({ from, to }: { from: Tile; to: Tile }) {
-  const a = shapeCentre(from);
-  const b = shapeCentre(to);
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const trail = `M ${a.x} ${a.y} Q ${a.x + dx / 2 + dy * 0.18} ${a.y + dy / 2 - dx * 0.18} ${b.x} ${b.y}`;
-  return (
-    <g>
-      <g transform={`translate(${a.x} ${a.y})`}>
-        <circle className={classes.launch} r={70} />
-      </g>
-      <path className={classes.trail} d={trail} pathLength={100} />
-      {seq(5, (i) => (
-        <path key={i} className={classes.chevron} d="M -9 7 L 0 -9 L 9 7 L 0 2 Z"
-          style={vars({ "--i": i, offsetPath: `path("${trail}")` })} />
-      ))}
-      <g transform={`translate(${b.x} ${b.y})`}>
-        <rect className={classes.column} x={-26} y={-240} width={52} height={250}
-          fill="url(#fxBastionColumn)" />
-        <g className={classes.standard}>
-          <line className={classes.pole} x1={0} y1={40} x2={0} y2={-110} />
-          <path className={classes.banner} d="M 0 -108 L 70 -96 L 54 -74 L 70 -52 L 0 -60 Z" />
-          <path className={classes.bannerBird} d={PHOENIX} transform="translate(30 -80) scale(0.22)" />
-        </g>
-        {seq(3, (i) => (
-          <circle key={i} className={classes.rally} r={60} style={vars({ "--i": i })} />
-        ))}
-      </g>
-    </g>
-  );
-}
+

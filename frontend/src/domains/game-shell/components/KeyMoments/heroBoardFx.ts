@@ -62,18 +62,14 @@ export type FxMark =
   | "tide" // Deepwrought (Oceanbound): water ripples where coexistence begins
   | "dive" // Deepwrought (Eanautic): a mech dives and surfaces in its home system
   | "apollo" // Last Bastion (Lyra Keen): a solar AI eye opens, sun-lances strike every rival unit
-  | "icon" // Last Bastion (The Icon): a phoenix standard rises, produced ships rally along its trail
   | "fragment" // Crimson (Homesick Phantom): reality breaks like a mirror, a phantom fleet steps out
   | "breach" // Crimson: a rift in space is torn open, set ablaze, quenched or stitched shut
-  | "mirrorswap" // Crimson (Ahk Ravin): two ships trade places across a mirror plane
-  | "sundered" // Crimson: claws rake Ahk Creuxx, the intruders burn to ash
   | "sever" // Crimson (Sever): a blade splits a wormhole swirl in two
   | "signal" // Ral Nel (Director Nel): a corrupted carrier wave, packets hijack the turn order
   | "survival" // Ral Nel (Survival Instinct): an alarm ping, ships answer from the next system
   | "dispatch" // Ral Nel (Last Dispatch): a parting lance from the retreating flagship
   | "coil" // Firmament (Sharsiss): a shadow serpent coils around a home, a knife flashes in its back
   | "orchestra" // Obsidian (The Blade's Orchestra): the home turns to black glass, strings to puppets
-  | "seethe" // Obsidian (Seethe): the planet boils over in violet fire
   | "eternity" // Obsidian (Sharsiss Hollow): an obsidian shell cracks, the planets burn awake
   | "starforge" // Muaat Star Forge: the war sun's core swells, ships are forged out along ember trails
   | "orbitaldrop" // Sol Orbital Drop: two heavy capsules land in dust, infantry chevrons stand up
@@ -89,7 +85,6 @@ export type FxMark =
   | "peace" // Xxcha Peace Accords: a shell seal settles, olive branches unfold
   | "toll" // Keleres Artemiris: the Tribunii seal flashes, two influence chips fly away
   | "plot" // Firmament: a face-down plot card slides in, a rival's control token is pinned
-  | "parasite" // Obsidian Neural Parasite: a violet needle, the rival infantry withers
   | "watcher" // Empyrean Watcher: an eye opens, the cancelled action card shatters
   | "liberate" // Last Bastion Liberate: a rally flag is planted, an infantry drops in
   | "mageon"; // Yssaril Mageon Implants: a shadow claw lifts a face-down card from a rival's home
@@ -166,34 +161,13 @@ export const DIVE_BOARD_FX: HeroFxRecipe = {
   ],
 };
 
-/**
- * The Icon (RULES.md 62.27): in the system the ships rally to a phoenix standard rises in a column
- * of light; a golden trail runs from the producing system and ship chevrons follow it.
- */
-export const ICON_BOARD_FX: HeroFxRecipe = {
-  dim: 0.22,
-  target: "border",
-  mark: "icon",
-  tone: "255 196 84",
-  ms: 3400,
-  area: { self: true, kinds: ["gain"] },
-  sounds: [
-    { at: 0, name: "warSunEnter", gain: 0.3, rate: 1.2 },
-    { at: 500, name: "fleetEnter", gain: 0.45, rate: 1.1 },
-    { at: 1900, name: "arriveHeavy", gain: 0.45, rate: 1.0 },
-    { at: 2000, name: "sustain", gain: 0.3, rate: 1.3 },
-  ],
-};
-
 const CRIMSON_TONE = "226 46 62";
 const CRIMSON_AREA: HeroFxRecipe["area"] = { self: true, kinds: ["gain"] };
 
 /**
  * Crimson Rebellion (RULES.md 62.28) - no portrait, each effect plays over its own system(s):
  * a breach torn open (a ripping crack, the token drops), set ablaze (a rising hiss, an eruption),
- * quenched (a falling tone) or stitched shut (five quick ticks and a thud); Ahk Ravin's mirror
- * swap (two matching chimes, then both ships land at once - no engines, it is not a move);
- * Ahk Creuxx raking its intruders; and the Sever blade.
+ * quenched (a falling tone) or stitched shut (five quick ticks and a thud); and the Sever blade.
  */
 export const CRIMSON_BOARD_FX: Record<CrimsonFx, HeroFxRecipe> = {
   breachopen: {
@@ -249,37 +223,6 @@ export const CRIMSON_BOARD_FX: Record<CrimsonFx, HeroFxRecipe> = {
       { at: 750, name: "diceClack", gain: 0.3, rate: 1.9 },
       { at: 900, name: "diceClack", gain: 0.3, rate: 2.0 },
       { at: 1750, name: "podLand", gain: 0.35, rate: 0.8 },
-    ],
-  },
-  mirrorswap: {
-    dim: 0.26,
-    target: "border",
-    mark: "mirrorswap",
-    tone: "240 96 120",
-    ms: 3200,
-    area: CRIMSON_AREA,
-    sounds: [
-      { at: 0, name: "sustain", gain: 0.35, rate: 0.8 },
-      { at: 200, name: "sustain", gain: 0.35, rate: 1.2 },
-      { at: 800, name: "warSunEnter", gain: 0.3, rate: 1.8 },
-      { at: 2450, name: "arrive", gain: 0.4, rate: 1.2 },
-      { at: 2450, name: "arrive", gain: 0.4, rate: 0.8 },
-    ],
-  },
-  sundered: {
-    dim: 0.36,
-    target: "border",
-    mark: "sundered",
-    tone: "255 34 48",
-    ms: 2800,
-    quake: [{ at: 650, px: 5, ms: 500 }],
-    area: CRIMSON_AREA,
-    sounds: [
-      { at: 350, name: "armorHit", gain: 0.45, rate: 0.6 },
-      { at: 460, name: "armorHit", gain: 0.45, rate: 0.65 },
-      { at: 570, name: "armorHit", gain: 0.45, rate: 0.7 },
-      { at: 680, name: "explosionHeavy", gain: 0.65, rate: 0.7 },
-      { at: 1300, name: "explosion", gain: 0.35, rate: 0.6 },
     ],
   },
   sever: {
@@ -347,8 +290,6 @@ const OBSIDIAN_TONE = "176 92 255";
  *   homes; the home tile flips under the flash): the board falls dark, the home tile cracks into
  *   black glass and turns over, then marionette strings snap taut from it to every puppet's home -
  *   a puppeteer's cross-bar jerks above each one.
- * - **Seethe** (`seethe`): the puppet's planet boils - bubbling violet blisters, a pressure ring,
- *   a burst that leaves nothing standing.
  */
 export const OBSIDIAN_BOARD_FX: Record<ObsidianFx, HeroFxRecipe> = {
   orchestra: {
@@ -373,24 +314,8 @@ export const OBSIDIAN_BOARD_FX: Record<ObsidianFx, HeroFxRecipe> = {
       { at: 4600, name: "mechStep", gain: 0.45, rate: 0.6 },
     ],
   },
-  seethe: {
-    dim: 0.3,
-    target: "token",
-    mark: "seethe",
-    tone: "214 64 255",
-    ms: 3200,
-    flashAt: 1900,
-    quake: [{ at: 1900, px: 4, ms: 450 }],
-    area: { self: true, kinds: ["gain"] },
-    sounds: [
-      { at: 0, name: "plasma", gain: 0.3, rate: 0.5 },
-      { at: 600, name: "groundBlast", gain: 0.3, rate: 1.5 },
-      { at: 1100, name: "groundBlast", gain: 0.3, rate: 1.3 },
-      { at: 1900, name: "explosionHeavy", gain: 0.55, rate: 0.8 },
-      { at: 2300, name: "infantryDeath", gain: 0.25, rate: 0.8 },
-    ],
-  },
 };
+
 
 // Homesick Phantom - Fragment Reality (RULES.md 62.28): shadows of the phantom fleet cross the
 // darkened board; over the combat's system reality cracks like a mirror, its shards drift apart

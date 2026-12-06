@@ -2,16 +2,12 @@ import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { Tile } from "@/entities/game/types";
 import {
-  ASHES,
   BreachMark,
-  CLAWS,
   CRACKS,
   FLAMES,
   FragmentMark,
-  MirrorSwapMark,
   SHARDS,
   SeverMark,
-  SunderedMark,
   tearPath,
 } from "./CrimsonFxMarks";
 
@@ -56,15 +52,7 @@ describe("Crimson Rebellion board marks (RULES.md 62.28)", () => {
     expect(tearPath(168, 26).startsWith("M 0 -84")).toBe(true);
   });
 
-  it("the swap crosses both ways, Sundered rakes, Sever leaves its token", () => {
-    const swap = render(
-      <svg><MirrorSwapMark a={tile("101", 0)} b={tile("103", 400)} /></svg>,
-    ).container;
-    expect(swap.querySelectorAll("[data-echo]")).toHaveLength(6);
-    expect(swap.querySelectorAll("line")).toHaveLength(1);
-    const claws = render(<svg><SunderedMark tile={tile("tr", 0)} /></svg>).container;
-    expect(claws.querySelectorAll("path")).toHaveLength(CLAWS.length);
-    expect(claws.querySelectorAll("circle")).toHaveLength(ASHES.length + 1);
+  it("Sever leaves its token", () => {
     const cut = render(<svg><SeverMark tile={tile("102", 0)} /></svg>).container;
     expect(cut.querySelector("image")?.getAttribute("href")).toMatch(/token_severed/);
   });

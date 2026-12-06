@@ -525,22 +525,6 @@ function Plot() {
   );
 }
 
-/** Obsidian Neural Parasite: a violet needle drops onto rival infantry, which withers. */
-function Parasite() {
-  return (
-    <>
-      <Frame impact={2.5} />
-      <path className={cx(s.strokeHot, s.drawOut)} d="M 0 -92 L 0 -18" pathLength={100} style={t(0.5, 2.5)} />
-      <path className={cx(s.body, s.wither)} d={CHEVRON} style={t(3, 3, { "--sx": 0.6, "--sy": 0.1, "--origin": "center bottom" })} />
-      {seq(6, (i) => (
-        <g key={i} transform={`rotate(${i * 60 + 30})`}>
-          <circle className={cx(s.fillTone, s.depart)} cy={-6} r={2.5} style={t(3 + i * 0.1, 3, { "--ty": "-30px" })} />
-        </g>
-      ))}
-    </>
-  );
-}
-
 /** Empyrean Watcher: an eye opens over the mech, gazes, and the cancelled card shatters. */
 function Watcher() {
   const shards = [
@@ -979,7 +963,6 @@ const GLYPHS = {
   peace: PeaceSeal,
   toll: Toll,
   plot: Plot,
-  parasite: Parasite,
   watcher: Watcher,
   liberate: Liberate,
   mageon: Mageon,

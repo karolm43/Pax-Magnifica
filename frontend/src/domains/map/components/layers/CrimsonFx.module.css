@@ -1,6 +1,6 @@
 /* The Crimson Rebellion board effects (RULES.md 62.28). `--tone` / `--fx-ms` come from the hero
    layer; per-element delays in `--i` / `--lag`. Timings match the recipes in `heroBoardFx.ts`:
-   Fragment Reality 6 s (flash 3.1 s), breaches 2.4 s, swap 3.2 s, Sundered 2.8 s, Sever 2.8 s. */
+   Fragment Reality 6 s (flash 3.1 s), breaches 2.4 s, Sever 2.8 s. */
 
 /* ------------------------------------------------------ Fragment Reality */
 
@@ -236,112 +236,6 @@
   35% { opacity: 1; scale: 1.15 1.05; }
   75% { opacity: 1; scale: 1 1; }
   100% { opacity: 0; scale: 1 1; }
-}
-
-/* -------------------------------------------------------------- Ahk Ravin */
-
-.mirrorRing {
-  fill: none;
-  stroke: rgb(var(--tone));
-  stroke-width: 3;
-  stroke-dasharray: 22 12;
-  opacity: 0;
-  animation: mirrorRing var(--fx-ms) ease calc(var(--i) * 90ms) both;
-}
-
-@keyframes mirrorRing {
-  0% { opacity: 0; scale: 1.5; rotate: 0deg; }
-  25%, 70% { opacity: 0.9; scale: 1; }
-  100% { opacity: 0; scale: 0.6; rotate: 160deg; }
-}
-
-.mirrorPlane {
-  stroke: rgb(255 226 210);
-  stroke-width: 4;
-  stroke-dasharray: 100;
-  stroke-dashoffset: 100;
-  filter: drop-shadow(0 0 10px rgb(var(--tone)));
-  animation: mirrorPlane var(--fx-ms) ease 200ms both;
-}
-
-@keyframes mirrorPlane {
-  0% { opacity: 0; stroke-dashoffset: 100; }
-  25% { opacity: 1; stroke-dashoffset: 0; }
-  75% { opacity: 1; stroke-dashoffset: 0; }
-  100% { opacity: 0; stroke-dashoffset: -100; }
-}
-
-.swapArc {
-  fill: none;
-  stroke: rgb(var(--tone) / 0.55);
-  stroke-width: 2;
-  stroke-dasharray: 4 5;
-  opacity: 0;
-  animation: swapArc var(--fx-ms) ease 500ms both;
-}
-
-@keyframes swapArc {
-  0%, 100% { opacity: 0; }
-  30%, 60% { opacity: 1; }
-}
-
-.swapShip {
-  fill: rgb(255 226 210 / 0.8);
-  stroke: rgb(var(--tone));
-  stroke-width: 2;
-  offset-rotate: auto 90deg;
-  opacity: 0;
-  animation: swapShip 1.7s cubic-bezier(0.6, 0, 0.3, 1) calc(800ms + var(--i) * 110ms) both;
-}
-
-@keyframes swapShip {
-  0% { offset-distance: 0%; opacity: 0; }
-  15% { opacity: calc(1 - var(--i) * 0.3); }
-  85% { opacity: calc(1 - var(--i) * 0.3); }
-  100% { offset-distance: 100%; opacity: 0; }
-}
-
-/* --------------------------------------------------------------- Sundered */
-
-.wrath {
-  opacity: 0;
-  animation: wrath var(--fx-ms) ease both;
-}
-
-@keyframes wrath {
-  0% { opacity: 0; scale: 1.3; }
-  20% { opacity: 0.4; scale: 1; }
-  30% { opacity: 0.95; scale: 1.15; }
-  100% { opacity: 0; scale: 0.8; }
-}
-
-.claw {
-  fill: rgb(255 226 210);
-  stroke: rgb(var(--tone));
-  stroke-width: 3;
-  transform-box: fill-box;
-  transform-origin: top;
-  opacity: 0;
-  filter: drop-shadow(0 0 10px rgb(var(--tone)));
-  animation: claw 1.3s ease-out var(--lag) both;
-}
-
-@keyframes claw {
-  0% { opacity: 1; scale: 1 0; }
-  18% { opacity: 1; scale: 1 1; }
-  100% { opacity: 0; scale: 0.3 1; }
-}
-
-.ash {
-  fill: rgb(var(--tone));
-  opacity: 0;
-  animation: ash 1.5s ease-out var(--lag) both;
-}
-
-@keyframes ash {
-  0% { opacity: 0; translate: 0 0; }
-  15% { opacity: 1; }
-  100% { opacity: 0; translate: var(--drift) -84px; }
 }
 
 /* ------------------------------------------------------------------ Sever */

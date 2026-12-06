@@ -70,6 +70,13 @@ const devRoutes = import.meta.env.DEV
         lazy: () =>
           import("./pages/DevFxPage").then((m) => ({ Component: m.DevFxPage })),
       },
+      {
+        path: "/dev/units",
+        lazy: () =>
+          import("./pages/DevUnitHardwarePage").then((m) => ({
+            Component: m.DevUnitHardwarePage,
+          })),
+      },
     ]
   : [];
 

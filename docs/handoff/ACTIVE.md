@@ -1,4 +1,24 @@
-# PAX — brief for a NEW orchestrator (after the 2026-12-06 day session)
+# Two blocks open — read both (updated 2026-12-06 evening)
+
+## A. Faction animations (current, user: "animations first; PAX waits for DeepSeek")
+
+- Plan: `docs/ANIMATIONS_PLAN.md` § "Decisions so far" (31 `new`, 15 redraws, drops). Old brief
+  `docs/handoff/ANIMATIONS_PAUSED.md` is superseded by this section.
+- Done and committed: T-0131 (five drops). In review: T-0132 (fact sheet, Savant; spot-check 2-3 rows before
+  relying on it), T-0137 (Super Dreadnought I/II pilot, stills in `frontend/test-results/T-0137/`).
+- **Open question for the user (asked, not answered):** accept the pilot, or first make version II parts thicker
+  (at 40 % zoom II reads only as "darker with spikes"; thin antennae with dots look like legs). Designer's two
+  smaller questions are in T-0137 `## Result` (Super Dreadnought II card outside a game shows version I; Prototype
+  War Sun shows II without player data - pre-existing).
+- Next, one designer (Opus) at a time, ask the Claude usage % before each start: T-0137 fix or the other 7 U1 units
+  (+ The Table's Grace), T-0133, T-0134, T-0135, T-0136. Then gap tickets for the 16 items in T-0132 "Gaps"
+  (backend notes, small builder tickets), then designer tickets for the 31 new items in groups of 3-4.
+- Models: Beam (`opencode-go/beam-contributor`) only for small tickets and always re-check its diff (it left dead CSS
+  in T-0131); Savant (`opencode-go/subq-savant-1.4-free`) for reading/review. The default DeepSeek agents have no
+  quota: pass `model` explicitly.
+- Each designer ticket ends with R64 / `ANIMATIONS_LORE.md` row texts in `## Result`; scribe pastes them.
+
+## B. PAX — brief (after the 2026-12-06 day session, waiting for DeepSeek)
 
 Talk to the user in Polish. Never push. Do not resume old sessions; the memory is the tickets,
 `docs/tickets/QUEUE.md` (read it first) and `docs/PROGRESS.md` (last section).

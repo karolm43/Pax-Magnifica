@@ -8,9 +8,6 @@
  * - **Breach** (`CRIMSON_BOARD_FX`): `breachopen` tears a rift and drops the inactive token,
  *   `breachignite` sets it ablaze and flips the token to its active side, `breachquiet` flips it
  *   back while the fire dies, `breachseal` stitches the rift shut.
- * - **Ahk Ravin** (`mirrorswap`): the two systems are joined by a mirror plane and two ship
- *   echoes trade places along crossing arcs. A swap, not a flight: no engine trails.
- * - **Sundered** (`sundered`): crimson claws rake Ahk Creuxx and the intruders burn away.
  * - **Sever** (`sever`): a blade cuts across the system, the wormhole swirl splits and dies and
  *   the sever token stays.
  *
@@ -72,13 +69,7 @@ export const FLAMES = seq(8, (i) => ({
   h: 40 + ((i * 19) % 38),
   lag: 500 + ((i * 83) % 520),
 }));
-/** Claw strokes over Ahk Creuxx: x offset and delay (ms). */
-export const CLAWS = seq(4, (i) => ({ x: -66 + i * 44, lag: 350 + i * 110 }));
-/** Ashes of the destroyed units: position, drift, delay (ms). */
-export const ASHES = seq(16, (i) => {
-  const [x, y] = polar(i * 67, 20 + ((i * 31) % 78));
-  return { x, y, drift: ((i * 41) % 60) - 30, lag: 900 + ((i * 59) % 700) };
-});
+
 
 /** A ship silhouette (wedge hull with two fins), nose up, centred on (0, 0). */
 const SHIP = "M 0 -22 L 8 2 L 18 16 L 6 12 L 0 18 L -6 12 L -18 16 L -8 2 Z";
@@ -213,84 +204,6 @@ export function BreachMark({ tile, stage, active }: { tile: Tile; stage: BreachS
           stage === "breachseal" ? classes.tokenGone : classes.tokenDrop,
         )
       )}
-    </g>
-  );
-}
-
-/** Ahk Ravin: the ships of `a` and `b` trade places across a mirror plane. */
-export function MirrorSwapMark({ a, b }: { a: Tile; b: Tile }) {
-  const p = shapeCentre(a);
-  const q = shapeCentre(b);
-  const dx = q.x - p.x;
-  const dy = q.y - p.y;
-  const length = Math.hypot(dx, dy) || 1;
-  const mid = { x: p.x + dx / 2, y: p.y + dy / 2 };
-  const arc = (sign: number, from: typeof p, to: typeof p) =>
-    `M ${from.x} ${from.y} Q ${mid.x + sign * dy * 0.28} ${mid.y - sign * dx * 0.28} ${to.x} ${to.y}`;
-  const paths = [arc(1, p, q), arc(1, q, p)];
-  const plane = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
-  return (
-    <g>
-      {[p, q].map((end, i) => (
-        <g key={i} transform={`translate(${end.x} ${end.y})`}>
-          <circle className={classes.mirrorRing} r={74} style={vars({ "--i": i })} />
-          <circle className={classes.mirrorRing} r={50} style={vars({ "--i": i + 2 })} />
-        </g>
-      ))}
-      <g transform={`translate(${mid.x} ${mid.y}) rotate(${plane})`}>
-        <line
-          className={classes.mirrorPlane}
-          x1={-Math.min(170, length / 2)}
-          x2={Math.min(170, length / 2)}
-          y1={0}
-          y2={0}
-          pathLength={100}
-        />
-      </g>
-      {paths.map((d, i) => (
-        <g key={i}>
-          <path className={classes.swapArc} d={d} pathLength={100} />
-          {seq(3, (k) => (
-            <path
-              key={k}
-              className={classes.swapShip}
-              d={SHIP}
-              data-echo
-              style={vars({ "--i": k, offsetPath: `path("${d}")` })}
-            />
-          ))}
-        </g>
-      ))}
-    </g>
-  );
-}
-
-/** Sundered: the intruders in Ahk Creuxx are torn apart. */
-export function SunderedMark({ tile }: { tile: Tile }) {
-  const c = shapeCentre(tile);
-  return (
-    <g transform={`translate(${c.x} ${c.y})`}>
-      <circle className={classes.wrath} r={160} fill="url(#fxCrimsonGlow)" />
-      <g transform="rotate(24)">
-        {CLAWS.map((k, i) => (
-          <path
-            key={i}
-            className={classes.claw}
-            d={`M ${k.x - 14} -126 Q ${k.x + 20} 0 ${k.x - 6} 126 Q ${k.x + 6} 0 ${k.x - 14} -126 Z`}
-            style={vars({ "--lag": `${k.lag}ms` })}
-          />
-        ))}
-      </g>
-      {ASHES.map((a, i) => (
-        <circle
-          key={i}
-          className={classes.ash}
-          cx={a.x}
-          cy={a.y}
-          r={2 + (i % 3)}
-          style={vars({ "--lag": `${a.lag}ms`, "--drift": `${a.drift}px` })}
-        />
-      ))}
     </g>
   );
 }
