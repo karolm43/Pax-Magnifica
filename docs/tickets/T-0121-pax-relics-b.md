@@ -1,7 +1,7 @@
 ---
 id: T-0121
 title: Code the 12 heavy PAX relics, including Shard copies, Plenary Orbital and Tyrant's Lament
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-05

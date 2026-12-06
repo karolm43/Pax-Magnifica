@@ -1,57 +1,52 @@
-# PAX — brief for a NEW orchestrator (2026-12-05)
+# PAX night run — brief for a NEW orchestrator (2026-12-06 morning)
 
-Talk to the user in Polish. Never push. Do not resume the old session; the memory is the tickets.
+Talk to the user in Polish. Never push. Do not resume the night session; the memory is the tickets and
+`docs/tickets/QUEUE.md` (read it first — it has the full status, the per-batch rules and the review lessons).
 
 ## Stan
-The PAX foundation gate is committed (`8aecd145`, tickets T-0094..T-0101, T-0107). A parallel session holds
-uncommitted T-0102..T-0106 work; its changes and test failures are theirs, not ours. 12 PAX cards coded,
-222 text-only.
+- DeepSeek (OpenCode Go) limit ran out ~02:00; one fix round finished on Claude Sonnet afterwards.
+- PAX DLC look shipped: `PaxDlcTile` + star-crowned `PaxIcon` + card marks (T-0081, `fd1ae557`).
+- 13 PAX card batches committed and closed after a DeepSeek review + fix round each (T-0108..T-0113, T-0115,
+  T-0117, T-0118, T-0120..T-0124) plus T-0127 (settle-label guard). ~16 cards are honestly `partial`.
+- **Working tree is dirty on purpose:** T-0114 review fixes (half) and T-0125 (half) — see QUEUE.md "Interrupted".
+  Do not commit or revert those hunks by hand; resume the two builder sessions named there after the DeepSeek reset.
 
-## Zrobione
-- One PAX gate in `src/core/` (`variants.official_active` / `entry_active` / `active_entries` / `pax_registered`);
-  a replaced PAX card without PAX registration is inert (R67 §67.8 "Interim state").
-- Guards: `tests/test_pax_catalogue_guard.py`, `tests/test_pax_literal_guard.py`.
-- Card test kit `tests/pax_kit.py`; recipe in `docs/WARIANTY.md` ("Testing a PAX card").
-- Plan + audit docs: `docs/plans/pax-dodatek-plan.md`, `docs/plans/pax-foundation-audit.md`; state in last
-  `docs/PROGRESS.md` entry.
+## Do zrobienia (in order)
+1. After the DeepSeek reset: resume `ses_db71dc0b1ffe9nj4ZVXiiEIvJf` (T-0114 fixes) and `ses_db6f0251bfferTHrKtXSLmENjm`
+   (T-0125) with "continue from the working tree, then commit own hunks"; review T-0125 with `reviewer`.
+2. Then T-0116 (mechs + breakthroughs), T-0119 (notes), T-0126 (heavy Absol agendas) — tickets ready.
+3. Morning Claude review (Sonnet) of the shared-mechanic commits — list in QUEUE.md; ask the user for the usage % first.
+4. New ticket: Tyrant's Lament / Plenary Orbital missing from `unit_catalog.PLACEMENT_BY_BASE_TYPE`.
+5. Regenerate `docs/PAX_COVERAGE.md` once the tree is clean and commit it.
+6. Then the partial-card mechanics list (QUEUE.md "Follow-ups").
 
-## Do zrobienia
-1. PAX stage tickets P2..P7 per `docs/plans/pax-dodatek-plan.md` ch. 10 — **batches, not one card per ticket**
-   (user decision 2026-12-05): one ticket = 5-15 cards sharing one mechanism (e.g. the changed-number objectives,
-   the unit upgrades, one faction's leaders), ~20-30 tickets total. Rulings agent once per batch. Each card still
-   meets R67 §67.8 (7 points) and gets its own `PaxCardCase` in the batch's test file (`tests/pax_kit.py`). QA during
-   the batch: only the batch test file + the touched module's tests (seconds); full non-engine suite, ruff and mypy
-   **once at the end of the batch**, never after every card. First step of the next session: split the 222
-   text-only cards (`docs/PAX_COVERAGE.md`) into batches in `docs/tickets/QUEUE.md`. Class C combos from T-0107 Context
-   (Helmsman/Helix + Antimass Deflectors, Cabal spacedock2, Naalu gift, Bastion helios2, Emelpar, Winnu
-   Imperator) are checked inside that card's stage ticket.
-2. Cards are good night-queue material (builder only) — append to `docs/tickets/QUEUE.md`.
-3. Then T-0087 (error messages); T-0082/T-0083 lore; T-0081 designer (ask Claude usage % first).
+## Decyzje (this night)
+- Gap policy: PAX text silent ⇒ closest official rule / ruling of the official card, recorded in each ticket's
+  `## Decisions for review` for the user. A card with an un-automated clause is `partial`, never `coded`.
+- Retreat exists only in space combat (Antimass Deflectors PAX penalty).
+- Expand Borders / Subdue the Galaxy PAX: only YOUR home system and The Fracture are excluded.
+- Space Dock II "treated as home": only during the owner's turn, only via `board_graph.is_home_for_player`;
+  global home sets stay the true home.
+- Galactic Crisis Pact: the top voter's primary is instead of the free secondary.
+- Top-voter tie: the speaker decides after the count-reaction window (vote-changing cards resolve first).
+- Self-Assembly Routines capture is an explicit offer; PAX Bioplasmosis moves all ground forces (mechs too).
+- Builders commit per batch locally after green QA (user consent 2026-12-05); never push.
+- Claude fallback: Sonnet builders, one at a time, 1-2 batches max.
 
-## Decyzje
-- User does not play PAX until every card works — no manual fallback, uncoded cards stay inert.
-- Report format: `.opencode/agents/orchestrator.md` "How to report" — status line with tickets done/left,
-  player terms, in-game names, no file lists.
-- `docs/rules_tirules` outranks our R sections.
-- Absol Shard and Covert stay inert until P6.
-
-## Otwarte pytania
-- Shard copies share relic id `shard` — blocks P6.
-- BSP commanders' PAX unlock predicates unresolved — P5 debt.
-- `tests/engine` not re-run under the 300 s timeout; check once.
-- DMZ in PAX still attaches from PAX data (accepted: data-driven, same clause) ⚠️ ASSUMPTION.
+## Otwarte pytania (for the user)
+- Every ticket's `## Decisions for review` (the readings made overnight).
+- Support for the Throne vs VP lost to Absol agendas (T-0119).
+- BSP: Shard per-copy identity is done; DMZ attaches from PAX data (accepted).
 
 ## Pliki
-docs/PROGRESS.md
+docs/tickets/QUEUE.md
+docs/tickets/T-0114-pax-faction-technologies.md
+docs/tickets/T-0125-pax-absol-laws-with-tokens.md
+docs/tickets/T-0116-pax-mechs-and-breakthroughs.md
+docs/tickets/T-0119-pax-promissory-notes.md
+docs/tickets/T-0126-pax-absol-heavy-agendas.md
 docs/rules/R67.md
-docs/WARIANTY.md
 docs/PAX_COVERAGE.md
-docs/plans/pax-foundation-audit.md
-docs/plans/pax-dodatek-plan.md
-tests/pax_kit.py
-.opencode/agents/orchestrator.md
 
 ## Parallel session (do NOT stage)
-T-0102..T-0106 tickets + their uncommitted hunks, incl. one in `docs/pokrycie_hookow/hooki.md`
-(Cabal ruling 1.2→2.2); `docs/ANIMATIONS_PLAN.md`; `tmp_cmd_scan*.py`. Its
-`tests/test_settle_label_classification.py` failure is theirs.
+`docs/ANIMATIONS_PLAN.md` (if still modified), `tmp_cmd_scan*.py`.
