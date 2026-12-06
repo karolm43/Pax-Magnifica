@@ -4,15 +4,18 @@
 
 - Plan: `docs/ANIMATIONS_PLAN.md` § "Decisions so far" (31 `new`, 15 redraws, drops). Old brief
   `docs/handoff/ANIMATIONS_PAUSED.md` is superseded by this section.
-- Done and committed: T-0131 (five drops). In review: T-0132 (fact sheet, Savant; spot-check 2-3 rows before
-  relying on it), T-0137 (Super Dreadnought I/II pilot, stills in `frontend/test-results/T-0137/`).
-- **Open question for the user (asked, not answered):** accept the pilot, or first make version II parts thicker
-  (at 40 % zoom II reads only as "darker with spikes"; thin antennae with dots look like legs). Designer's two
-  smaller questions are in T-0137 `## Result` (Super Dreadnought II card outside a game shows version I; Prototype
-  War Sun shows II without player data - pre-existing).
-- Next, one designer (Opus) at a time, ask the Claude usage % before each start: T-0137 fix or the other 7 U1 units
-  (+ The Table's Grace), T-0133, T-0134, T-0135, T-0136. Then gap tickets for the 16 items in T-0132 "Gaps"
-  (backend notes, small builder tickets), then designer tickets for the 31 new items in groups of 3-4.
+- Done and committed: T-0131 (five drops), T-0137 + T-0138 (Super Dreadnought, commit `40d3087e`). In review:
+  T-0132 (fact sheet, Savant; spot-check 2-3 rows before relying on it).
+- **U1 is now motion only** (user 2026-12-06, `docs/ANIMATIONS_PLAN.md` U1 bullets "Final how" + "Widened"): no hull
+  parts; per unit and version: engines, own shot (off-hull shots work for infantry/PDS/docks), entrance, aura for II,
+  battle-only size step, movement. Pattern + reusable resolver (`shared/ui/Unit/factionUnit.ts`, per-unit row in
+  `engines.ts`) in T-0138 `## Result`. U1 covers 16 faction units (8 added: Hel-Titan, Saturn Engine, Dimensional
+  Tear, Hybrid Crystal Fighter, Advanced Carrier, Helios, Exile, Linkship). Flagships/mechs out of U1.
+- Next, one designer (Opus) at a time, ask the Claude usage % before each start (26 % at 2026-12-06 evening):
+  the other 15 U1 units in tickets of 2-3 units (+ The Table's Grace), each unit's shot distinct from all others;
+  then T-0133..T-0136 redraws; then gap tickets for the 16 items in T-0132 "Gaps"; then the remaining `new` items.
+- Unanswered: PAX faction units (Absol, Black Spectrum) are not in U1 because those sources are disabled - ask.
+- OpenCode Go balance was empty at 2026-12-06 evening (explore failed); Savant still worked.
 - Models: Beam (`opencode-go/beam-contributor`) only for small tickets and always re-check its diff (it left dead CSS
   in T-0131); Savant (`opencode-go/subq-savant-1.4-free`) for reading/review. The default DeepSeek agents have no
   quota: pass `model` explicitly.
