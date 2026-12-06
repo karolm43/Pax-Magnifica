@@ -28,6 +28,10 @@
 
 ## B. PAX — waiting for DeepSeek (back 2026-12-07)
 
+**Night 2026-12-07 automated:** builder slots at 00:50 (T-0156), 02:20 (T-0126), 03:50 (T-0119), see QUEUE.md
+"Night 2026-12-07". In the morning: `git status`, each ticket's `## Result`, then `reviewer` (Savant if DeepSeek
+is out). If a slot found DeepSeek still out of quota, its ticket stays `open`; run it by hand.
+
 Read `docs/tickets/QUEUE.md` first. To do, in order:
 1. T-0116 independent review: re-run `reviewer` on `98c3eee^..b399f469` (T-0116 files), fix findings, close.
 2. T-0130 independent review (`cbf34d96`, small), close.

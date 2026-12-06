@@ -1,5 +1,19 @@
 # Night queue — PAX card batches (2026-12-05 → 06)
 
+## Night 2026-12-07 (automated builder slots, DeepSeek)
+
+Order (one ticket per slot, slots 00:50, 02:20, 03:50 Europe/Warsaw). Each slot: if any earlier ticket below is
+not `review` or `done`, or its own ticket is already `in-progress`, stop immediately.
+
+| # | Ticket | Owns (files) |
+|---|---|---|
+| 1 | T-0156 Proxima roll facts | `src/core/hooks/factions/bastion.py`, `galvanize.py`, battle view record, `frontend/src/domains/battle/ProximaVolley.tsx`, their tests |
+| 2 | T-0126 PAX Absol heavy agendas | the agenda modules and test files named in the ticket |
+| 3 | T-0119 PAX promissory notes | the promissory-note modules and test files named in the ticket |
+
+Builders follow the rules above (batch files only, stage own hunks, never push). Morning: review in a fresh
+session (`git status`, each `## Result`, then `reviewer`).
+
 Status at the end of the night (DeepSeek limit hit ~02:00): see the tables. `done` = committed and closed after a
 review round. Every batch goes through: builder → reviewer (DeepSeek) → fix round → close.
 
