@@ -1427,9 +1427,6 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "pillage_reason": {
             "pop": ("gated", 2),
         },
-        "moll_terminus_tg": {
-            "mentak_mech": ("registration", 4),
-        },
         "promise_of_protection": {
             "pop": ("registration", 1),
         },
@@ -2989,6 +2986,49 @@ _T0125: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
 }
 
 
+# T-0116 (PAX mechs and breakthroughs): the PAX hooks of the eight mechs and the three breakthroughs
+# key their registrations / Activity notes / card-text lookups by the replaced ids; the two scopes
+# that read the PAX gate itself are ``gated``. It overrides an older entry for the same key.
+_T0116: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
+    "src/core/hooks/factions/arborec.py": {
+        "<module>": {"arborec_mech": ("registration", 3)},
+        "letani_is_a_structure": {"arborec_mech": ("registration", 2)},
+        "letani_not_from_space_docks": {"arborec_mech": ("registration", 2)},
+        "letani_stays_on_its_planet": {"arborec_mech": ("registration", 2)},
+    },
+    "src/core/hooks/factions/firmament.py": {
+        "<module>": {"firmament_mech": ("registration", 1)},
+    },
+    "src/core/hooks/factions/mentak.py": {
+        "<module>": {"mentak_mech": ("registration", 2)},
+        "moll_terminus_system": {"mentak_mech": ("registration", 2)},
+        "moll_terminus_trade_goods": {"mentak_mech": ("registration", 5)},
+    },
+    "src/core/hooks/factions/sardakk.py": {
+        "_pax_hit_count": {"sardakk_mech": ("registration", 1)},
+        "valkyrie_destroyed_hit": {"sardakk_mech": ("registration", 3)},
+        "valkyrie_exoskeleton_pax": {"sardakk_mech": ("registration", 2)},
+        "valkyrie_infantry_bonus": {"sardakk_mech": ("registration", 3)},
+        "valkyrie_space_combat_fought": {"sardakk_mech": ("registration", 2)},
+    },
+    "src/core/hooks/factions/winnu.py": {
+        "<module>": {"winnu_mech": ("registration", 4)},
+        "_pax_reclaimer": {"winnu_mech": ("gated", 1)},
+        "reclaimer": {"winnu_mech": ("registration", 3)},
+    },
+    "src/core/hooks/factions/xxcha.py": {
+        "<module>": {"xxchabt": ("registration", 1)},
+        "archons_gift_secondary": {"xxchabt": ("registration", 2)},
+        "archons_gift_swap": {"xxchabt": ("registration", 2)},
+    },
+    "src/core/hooks/factions/yin.py": {
+        "<module>": {"yin_mech": ("registration", 4)},
+        "_mech_version": {"yin_mech": ("gated", 2)},
+        "indoctrination_cost": {"yin_mech": ("registration", 1)},
+    },
+}
+
+
 def _expected() -> dict[tuple[str, str, str], tuple[str, int]]:
     expected: dict[tuple[str, str, str], tuple[str, int]] = {
         (file, scope, literal): (class_name, count)
@@ -3004,6 +3044,10 @@ def _expected() -> dict[tuple[str, str, str], tuple[str, int]]:
         for scope_, literals_ in scopes_.items():
             for literal_, (class_, count_) in literals_.items():
                 expected[(file_, scope_, literal_)] = (class_, count_)
+    for file_6, scopes_6 in _T0116.items():
+        for scope_6, literals_6 in scopes_6.items():
+            for literal_6, (class_6, count_6) in literals_6.items():
+                expected[(file_6, scope_6, literal_6)] = (class_6, count_6)
     return expected
 
 

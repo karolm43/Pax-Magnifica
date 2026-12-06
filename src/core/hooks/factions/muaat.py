@@ -86,6 +86,7 @@ BREAKTHROUGH = "muaatbt"
 AVERNUS = "avernus"
 
 STAR_FORGE_KEY = f"abilities:{STAR_FORGE}"  # ``FACTION_ABILITY_USED`` (ctx ``ability``)
+INFERNO_KEY = f"units:{FLAGSHIP}"  # flagship ACTION as ``FACTION_ABILITY_USED`` (PAX Colossus)
 UMBAT_PRODUCE = "umbat_produce"  # decyzja wybranego gracza po wyczerpaniu Umbata
 NOVA_SEED_TILE = "81"  # kafel „Nova Seed” (assets/systems/81.json: supernowa Muaat)
 WAR_SUN_TECH = "ws"  # ogólne ulepszenie war suna (Fires of the Gashlai: „your war sun ... card”)
@@ -503,6 +504,12 @@ def the_inferno(
         raise ValueError("The Inferno is not on the game board.")
     command_tokens.spend_strategy_token(state, player_id, source=params.get("token_source"))
     place_from_reinforcements(state, state.systems[position], _SPACE, player_id, "cruiser", 1)
+    # PAX Ember Colossus reads "your flagship's ability in this system or an adjacent system".
+    triggers.fire(
+        state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER, subject=player_id,
+        ctx={"player": player_id, "ability": INFERNO_KEY, "position": position,
+             "source": INFERNO_KEY},
+    )
 
 
 # ------------------------------------------------------------------ Ember Colossus (mech)
@@ -966,16 +973,14 @@ def move_avernus(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> No
 
 # --- PAX mechs (T-0116) ---
 rules_hooks.declare_data_driven("units:muaat_mech", variant="black_spectrum")
-# Re-register the unchanged Star Forge trigger for the PAX version.
-on_event(
-    GameEvent.FACTION_ABILITY_USED, Moment.AFTER, HookSource(SOURCE_UNIT, MECH),
-    where={"ability": STAR_FORGE_KEY}, optional=True, condition=_colossus_ready,
-    inputs=colossus_inputs, covers=f"units:{MECH}", variant="black_spectrum",
-    label="Ember Colossus: place infantry",
-)(ember_colossus)
-# PAX delta: also triggers on the flagship's ability (not yet wired).
-rules_hooks.declare_partial(
-    "units:muaat_mech",
-    "PAX delta: trigger on the flagship's ability in addition to Star Forge",
-    variant="black_spectrum",
-)
+# PAX Ember Colossus: "When you use your STAR FORGE faction ability or your flagship's ability in
+# this system or an adjacent system, you may place 1 infantry ... with this unit." The Star Forge
+# clause repeats the official one; the flagship clause is the delta (F_muaat.md:84 - any use of
+# an ability counts, F_muaat.md:67 - each Colossus places one).
+for _ability in (STAR_FORGE_KEY, INFERNO_KEY):
+    on_event(
+        GameEvent.FACTION_ABILITY_USED, Moment.AFTER, HookSource(SOURCE_UNIT, MECH),
+        where={"ability": _ability}, optional=True, condition=_colossus_ready,
+        inputs=colossus_inputs, covers=f"units:{MECH}", variant=variants.BLACK_SPECTRUM,
+        label="Ember Colossus: place infantry",
+    )(ember_colossus)

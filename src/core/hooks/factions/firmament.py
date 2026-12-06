@@ -27,6 +27,7 @@ from src.core import (
     active_effects,
     board_graph,
     breakthrough,
+    card_amounts,
     coexistence,
     command_tokens,
     control,
@@ -45,6 +46,7 @@ from src.core import (
     technology,
     triggers,
     unit_ops,
+    variants,
 )
 from src.core import offer_inputs as oi
 from src.core.activity import ORCHESTRA_EFFECT, SEETHE_EFFECT
@@ -54,6 +56,7 @@ from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState
 from src.core.hex_grid import HexGrid
 from src.core.hooks import card_labels
+from src.core.hooks.card_helpers import place_from_reinforcements
 from src.core.neighbors import neighbors_of
 from src.core.production import reinforcements_left
 from src.core.reaction_cards import OpenWindow
@@ -1037,12 +1040,11 @@ def _hollow_ready(_state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
     return ctx.get("player") == player_id and bool(ctx.get("previous"))
 
 
-@on_event(GameEvent.FACTION_IN_PLAY, Moment.AFTER, HookSource(SOURCE_UNIT, MECH_O),
-          condition=_hollow_ready, covers=f"units:{MECH_O}", label="Viper Hollow")
-def viper_hollow(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
-    """Viper Hollow: If this unit was coexisting when this card flipped to this side, gain control
-    of its planet; the other player's units are now coexisting."""
+def _hollow_take(state: GameState, player_id: str) -> list[str]:
+    """Viper Hollow's shared clause: for each planet where the player's mech was coexisting, gain
+    control of it and make the former controller coexist. Returns the planets gained."""
     registry = _registry()
+    gained: list[str] = []
     for position, system in sorted(state.systems.items()):
         for planet, by in sorted(system.planet_units.items()):
             if by.get(player_id, {}).get("mech", 0) <= 0:
@@ -1055,6 +1057,16 @@ def viper_hollow(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> N
             coexistence.choose(state, position, planet, owner)
             ability_notes.note(state, player_id, f"units:{MECH_O}",
                                f"gains control of {_planet_name(planet)}")
+            gained.append(planet)
+    return gained
+
+
+@on_event(GameEvent.FACTION_IN_PLAY, Moment.AFTER, HookSource(SOURCE_UNIT, MECH_O),
+          condition=_hollow_ready, covers=f"units:{MECH_O}", label="Viper Hollow")
+def viper_hollow(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
+    """Viper Hollow: If this unit was coexisting when this card flipped to this side, gain control
+    of its planet; the other player's units are now coexisting."""
+    _hollow_take(state, player_id)
 
 
 # ======================================================================= The Sowing / Reaping
@@ -1098,11 +1110,6 @@ on_event(GameEvent.COMPONENT_GAINED, Moment.WHEN, _SOW, optional=True, condition
 on_event(GameEvent.PHASE, Moment.START, _SOW, where={"phase": "status"}, optional=True,
          condition=_sowing_status, inputs=sowing_inputs,
          label="The Sowing: place trade goods")(_sow)
-# PAX (T-0116): timing moves to the END of the status phase.
-on_event(GameEvent.PHASE, Moment.END, _SOW, where={"phase": "status"}, optional=True,
-         condition=_sowing_status, inputs=sowing_inputs,
-         covers=f"breakthroughs:{SOWING}", variant="black_spectrum",
-         label="The Sowing: place trade goods")(_sow)
 
 
 def _all_puppets(state: GameState, player_id: str) -> set[str]:
@@ -1132,6 +1139,9 @@ def _reaping_status(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -
 
 @on_event(GameEvent.PHASE, Moment.START, HookSource(SOURCE_BREAKTHROUGH, REAPING),
           where={"phase": "status"}, condition=_reaping_status, label="The Reaping")
+@on_event(GameEvent.PHASE, Moment.START, HookSource(SOURCE_BREAKTHROUGH, REAPING),
+          where={"phase": "status"}, condition=_reaping_status, label="The Reaping",
+          covers=f"breakthroughs:{REAPING}", variant="black_spectrum")
 def reaping_harvest(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
     """The Reaping: At the start of the status phase, gain all trade goods on this card, then gain
     an equal number of trade goods from the supply. (Two separate gains - x-the-reaping 2.)"""
@@ -1342,35 +1352,168 @@ def malevolency_status(state: GameState, player_id: str, _ctx: Mapping[str, Any]
     hand - x-malevolency 1.)"""
     command_tokens.remove_fleet_tokens(state, player_id, 1, "Malevolency")
 
-# --- PAX mechs/breakthroughs (T-0116) ---
-rules_hooks.declare_data_driven("units:firmament_mech", variant="black_spectrum")
-rules_hooks.declare_data_driven("units:obsidian_mech", variant="black_spectrum")
-rules_hooks.declare_data_driven("breakthroughs:firmamentbt", variant="black_spectrum")
-rules_hooks.declare_data_driven("breakthroughs:obsidianbt", variant="black_spectrum")
-rules_hooks.declare_partial("units:firmament_mech", "PAX Viper EX-23", variant="black_spectrum")
+# --- PAX mechs/breakthroughs (T-0116) ---------------------------------------------------------
+# Viper EX-23 / Viper Hollow / The Sowing / The Reaping: the official clauses re-register for the
+# Black Spectrum card, the deltas follow. Every number comes from the PAX card text
+# (``card_amounts``).
+_PAX = variants.BLACK_SPECTRUM
 
-# Re-register the unchanged Viper EX-23 hooks for the PAX version.
+# Viper EX-23: "When ground forces are committed to this planet, you may choose for your units to
+# coexist ..." is the official clause.
 on_event(
     GameEvent.UNITS_COMMITTED, Moment.AFTER, HookSource(SOURCE_UNIT, MECH_F),
-    covers=f"units:{MECH_F}", variant="black_spectrum", label="Viper EX-23",
+    covers=f"units:{MECH_F}", variant=_PAX, label="Viper EX-23",
 )(viper_commit)
 on_event(
     GameEvent.FACTION_ABILITY_USED, Moment.AFTER, HookSource(SOURCE_UNIT, MECH_F),
     where={"ability": VIPER_CHOICE}, condition=_is_target, decide=True,
-    inputs=viper_inputs, covers=f"units:{MECH_F}", variant="black_spectrum",
-    label="Viper EX-23",
+    inputs=viper_inputs, covers=f"units:{MECH_F}", variant=_PAX, label="Viper EX-23",
 )(viper_choice)
 
 
-def _reaping_win_pax(state, player_id, ctx):
-    return _reaping_win(state, player_id, ctx)
+def viper_deploy_targets(state: GameState, player_id: str) -> list[tuple[str, str]]:
+    """``(position, planet)`` a Viper EX-23 may be deployed onto at the end of the status phase:
+    "a non-home planet controlled by another player who has no secret objectives scored". A home
+    system is any player's, an eliminated one too (R_elimination notes)."""
+    registry = _registry()
+    found: list[tuple[str, str]] = []
+    for position, system in sorted(state.systems.items()):
+        if board_graph.is_home_system(state, registry, position):
+            continue
+        for planet, owner in sorted(system.planet_owners.items()):
+            other = state.players.get(owner) if owner is not None else None
+            if other is not None and owner != player_id and not other.scored_secrets:
+                found.append((position, planet))
+    return found
+
+
+def _viper_deploy_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
+    return (
+        state.players[player_id].faction == FACTION
+        and reinforcements_left(state, player_id, "mech") != 0
+        and bool(viper_deploy_targets(state, player_id))
+    )
+
+
+def viper_deploy_inputs(
+    state: GameState, registry: Any, decider: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    return [oi.choice("planet", "Planet to place the Viper EX-23 on (it coexists there)", [
+        oi.option(f"{position}|{planet}", _planet_name(planet), ref=("planet", planet))
+        for position, planet in viper_deploy_targets(state, decider)
+    ])]
 
 
 @on_event(
-    GameEvent.COMBAT_WON, Moment.AFTER, HookSource(SOURCE_BREAKTHROUGH, REAPING),
-    condition=_reaping_win_pax, covers=f"breakthroughs:{REAPING}",
-    variant="black_spectrum", label="The Reaping",
+    GameEvent.PHASE, Moment.END, HookSource(SOURCE_UNIT, MECH_F), where={"phase": "status"},
+    optional=True, condition=_viper_deploy_ready, inputs=viper_deploy_inputs,
+    covers=f"units:{MECH_F}", variant=_PAX, label="Viper EX-23: DEPLOY",
 )
-def reaping_win_pax(state, player_id, _ctx):
-    amount = max(1, len(plots.in_play(state, player_id)))
+def viper_deploy(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """Viper EX-23 PAX - DEPLOY: At the end of the status phase, you may place this unit into
+    coexistence on a non-home planet controlled by another player who has no secret objectives
+    scored. The planet's controller keeps it and the mech coexists at once (R_coexistence 14,
+    17)."""
+    position, _, planet = str(_params(ctx).get("planet") or "").partition("|")
+    if (position, planet) not in viper_deploy_targets(state, player_id):
+        raise ValueError("Choose a non-home planet of a player with no scored secret objectives.")
+    place_from_reinforcements(state, state.systems[position], planet, player_id, "mech", 1)
+    coexistence.choose(state, position, planet, player_id)
+    ability_notes.note(
+        state, player_id, f"units:{MECH_F}", f"deployed into coexistence on {_planet_name(planet)}",
+        position=position, planet=planet, units={"mech": 1},
+    )
+
+
+# Viper Hollow PAX: "... gain control of its planet and ready it; the other player's units are now
+# coexisting." The official clause (``_hollow_take``) plus readying the planet.
+@on_event(
+    GameEvent.FACTION_IN_PLAY, Moment.AFTER, HookSource(SOURCE_UNIT, MECH_O),
+    condition=_hollow_ready, covers=f"units:{MECH_O}", variant=_PAX, label="Viper Hollow",
+)
+def viper_hollow_pax(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
+    """Viper Hollow PAX: If this unit was coexisting when this card flipped to this side, gain
+    control of its planet and ready it; the other player's units are now coexisting."""
+    gained = _hollow_take(state, player_id)
+    if gained:
+        exhaust.ready_planets(state, player_id, gained)
+
+
+# The Sowing PAX: "At the end of the status phase, place 1 trade good from the supply on this card
+# for each secret objective you have scored that another player has also scored. Then, you may
+# place up to three of your trade goods on this card." (No "when you gain this card" clause.)
+def _shared_secrets(state: GameState, player_id: str) -> int:
+    """Secret objectives the player scored that another player has also scored (same card)."""
+    others = {
+        secret for pid, other in state.players.items() if pid != player_id
+        for secret in other.scored_secrets
+    }
+    return sum(1 for secret in state.players[player_id].scored_secrets if secret in others)
+
+
+def _sowing_supply_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
+    return _shared_secrets(state, player_id) > 0
+
+
+@on_event(
+    GameEvent.PHASE, Moment.END, _SOW, where={"phase": "status"},
+    condition=_sowing_supply_ready, covers=f"breakthroughs:{SOWING}", variant=_PAX,
+    label="The Sowing: trade goods from the supply",
+)
+def sowing_supply(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
+    """The Sowing PAX, sentence 1: 1 trade good from the supply per shared scored secret."""
+    each = card_amounts.card_amount(_registry(), f"breakthroughs:{SOWING}", "per_secret")
+    amount = each * _shared_secrets(state, player_id)
     breakthrough.add_trade_goods(state, player_id, amount)
+    ability_notes.note(state, player_id, f"breakthroughs:{SOWING}",
+                       f"{amount} trade good(s) from the supply onto The Sowing")
+
+
+def _sowing_most(state: GameState, player_id: str) -> int:
+    most = card_amounts.card_amount(_registry(), f"breakthroughs:{SOWING}", "placed")
+    return min(most, state.players[player_id].trade_goods)
+
+
+def sowing_pax_inputs(
+    state: GameState, _registry_: Any, decider: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    return [oi.number("amount", "Trade goods to place on The Sowing", 1,
+                      _sowing_most(state, decider))]
+
+
+def _sowing_pax_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
+    return _sowing_most(state, player_id) > 0
+
+
+@on_event(
+    GameEvent.PHASE, Moment.END, _SOW, where={"phase": "status"}, optional=True,
+    condition=_sowing_pax_ready, inputs=sowing_pax_inputs, covers=f"breakthroughs:{SOWING}",
+    variant=_PAX, label="The Sowing: place trade goods",
+)
+def sowing_place(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """The Sowing PAX, sentence 2: you may place up to three of your trade goods on this card."""
+    amount = int(_params(ctx).get("amount") or 0)
+    if not 1 <= amount <= _sowing_most(state, player_id):
+        raise ValueError("Place 1 to 3 of your trade goods on The Sowing.")
+    economy.spend_trade_goods(state, player_id, amount)
+    breakthrough.add_trade_goods(state, player_id, amount)
+    ability_notes.note(state, player_id, f"breakthroughs:{SOWING}",
+                       f"places {amount} trade good(s) on The Sowing")
+
+
+# The Reaping PAX: "After you win a combat against a puppeted player, place 1 trade good from the
+# supply on this card for each control token of that player on a plot card." The harvest at the
+# start of the status phase is the official clause (stacked on ``reaping_harvest``).
+@on_event(
+    GameEvent.COMBAT_WON, Moment.AFTER, HookSource(SOURCE_BREAKTHROUGH, REAPING),
+    condition=_reaping_win, covers=f"breakthroughs:{REAPING}", variant=_PAX,
+    label="The Reaping",
+)
+def reaping_win_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    opponent = str(ctx.get("defender") if ctx.get("attacker") == player_id else ctx.get("attacker"))
+    each = card_amounts.card_amount(_registry(), f"breakthroughs:{REAPING}", "per_token")
+    amount = each * plots.token_count(state, player_id, opponent)
+    if amount > 0:
+        breakthrough.add_trade_goods(state, player_id, amount)
+        ability_notes.note(state, player_id, f"breakthroughs:{REAPING}",
+                           f"{amount} trade good(s) from the supply onto The Reaping")

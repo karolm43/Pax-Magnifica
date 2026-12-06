@@ -190,6 +190,23 @@ def begin_invasion(
     return new_state
 
 
+def destroyed_structures(inv: InvasionState) -> dict[str, dict[str, dict[str, int]]]:
+    """Structures the attacker destroyed taking planets in this invasion (``INVASION/END`` ctx).
+
+    ``{planet: {owner: {base_type: count}}}`` read from the Establish Control results
+    (``destroyedStructures``), so only planets taken by THIS invasion appear - not other control
+    changes of the tactical action (``GameState.control_changes``).
+    """
+    found: dict[str, dict[str, dict[str, int]]] = {}
+    for result in inv.results:
+        by_owner = result.get("destroyedStructures") or {}
+        if by_owner:
+            found[str(result["planet"])] = {
+                owner: dict(units) for owner, units in by_owner.items()
+            }
+    return found
+
+
 def clear_invasion(state: GameState) -> GameState:
     """Zamyka inwazję (wyjście z kroku, koniec akcji) — nie rusza jednostek.
 
@@ -198,16 +215,11 @@ def clear_invasion(state: GameState) -> GameState:
     new_state = state.clone()
     custodians.return_token(new_state)  # abandoned landing (RULES.md 52)
     position = new_state.invasion.position if new_state.invasion is not None else None
-    destroyed_by_planet: dict[str, Any] = {}
-    for change in getattr(new_state, "control_changes", []) or []:
-        destroyed = change.get("destroyed")
-        if destroyed:
-            destroyed_by_planet[str(change.get("planet"))] = destroyed
     if new_state.invasion is not None:
         triggers.fire(
             new_state, GameEvent.INVASION, Moment.END, subject=new_state.invasion.attacker,
             ctx={"position": new_state.invasion.position, "player": new_state.invasion.attacker,
-                 "destroyed": destroyed_by_planet},
+                 "destroyed": destroyed_structures(new_state.invasion)},
         )
     new_state.invasion = None
     if position is not None:  # units lost after Establish Control (R_coexistence notes 7)

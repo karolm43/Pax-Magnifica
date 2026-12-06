@@ -326,6 +326,10 @@ POINT_TECHNOLOGY_SC_FREE = "technology.strategy_card_free"
 # PERMIT -> gracz wydaje wpływ jak zasoby i zasoby jak wpływ (Archon's Gift): planeta wnosi do
 # płatności większą z dwóch wartości; tylko WYDAWANIE, nie inne efekty (F_xxcha).
 POINT_PAYMENT_FLEX_SPEND = "payment.flex_spend"
+# PERMIT -> "when you exhaust a planet, you may swap its resource and influence values for that
+# exhaustion" (PAX Archon's Gift). Read by ``payment.planet_swap`` (spending and agenda votes);
+# ``payment.flex_spend`` answers true for it too, so every spending reader serves both cards.
+POINT_PAYMENT_PLANET_SWAP = "payment.planet_swap"
 # MODIFY -> dodatkowe głosy za KAŻDĄ planetę wyczerpaną do głosowania (Elder Qanoj: +1; planeta
 # z 0 wpływu też może wtedy głosować - F_xxcha).
 POINT_AGENDA_VOTES_PER_PLANET = "agenda.votes_per_planet"
@@ -494,6 +498,14 @@ POINT_BREAKTHROUGH_FRACTURE_NO_ROLL = "breakthrough.fracture_no_roll"
 # FORBID (typy struktur) -> struktury gracza, które są TEŻ siłami naziemnymi (Hel-Titan: ``pds``) -
 # ``ship_roles.structure_ground_forces`` (obrońcy planety, walka naziemna, bombardowanie).
 POINT_UNIT_STRUCTURE_GROUND_FORCES = "units.structure_ground_forces"
+# FORBID (typy sił naziemnych) -> siły naziemne gracza, które są TEŻ strukturami (PAX Letani
+# Behemoth: ``mech``) - the opposite direction of the point above (F_ul.md:42-46 is the template).
+# The ONE reader is ``ship_roles.ground_force_structures``.
+POINT_UNIT_GROUND_FORCE_STRUCTURES = "units.ground_force_structures"
+# FORBID -> base types of the player's ground forces that cannot be transported while on a planet
+# (PAX Letani Behemoth). The ONE reader is ``movement.planet_cargo_forbidden``; retreat and the
+# route preview read it too.
+POINT_MOVEMENT_PLANET_CARGO_FORBIDDEN = "movement.planet_cargo_forbidden"
 # PERMIT -> gracz może postawić 1 mecha i 1 piechotę zamiast PDS (Hecatoncheires: DEPLOY) -
 # ``strategy_cards.common.place_structure(instead_mech=True)``.
 POINT_STRUCTURE_PDS_AS_MECH = "structures.pds_as_mech"

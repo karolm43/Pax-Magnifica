@@ -50,7 +50,7 @@ from src.core.rules_hooks import (
     register_effect,
     register_effect_inputs,
 )
-from src.core.unit_catalog import is_space_unit
+from src.core.unit_catalog import is_space_dock, is_space_unit
 from src.core.unit_ops import UnitCause
 
 FACTION = "arborec"
@@ -899,15 +899,44 @@ def psychospore(
         unit_ops.place_units(state, system, zone, player_id, "infantry", 1, UnitCause.PLACED)
 
 # --- PAX mechs (T-0116) ---
-rules_hooks.declare_data_driven("units:arborec_mech", variant="black_spectrum")
-# PAX Letani Behemoth: treated as both a structure and a ground force.
-rules_hooks.register(
-    rules_hooks.POINT_UNIT_STRUCTURE_GROUND_FORCES, HookSource(SOURCE_UNIT, MECH),
-    HookKind.FORBID, covers=f"units:{MECH}", variant="black_spectrum",
-)(lambda _state, _player_id, _ctx: {"mech"})
-# PAX deltas not yet automated: no transport, not a structure for scoring.
-rules_hooks.declare_partial(
-    "units:arborec_mech",
-    "PAX delta: no transport and not a structure for scoring objectives",
-    variant="black_spectrum",
+# PAX Letani Behemoth: "This unit cannot be produced by Space Docks. It is treated as both a
+# structure and a ground force, but it cannot be treated as a structure for the purpose of scoring
+# objectives. When this unit is on a planet, it cannot be transported." The PRODUCTION value and the
+# PLANETARY SHIELD are card data; the DEPLOY of the official card is gone (``_mech_deploy_active``).
+_PAX = variants.BLACK_SPECTRUM
+_MECH_TYPE = "mech"
+rules_hooks.declare_data_driven(f"units:{MECH}", variant=_PAX)
+
+
+@register(
+    POINT_PRODUCTION_FORBIDS, HookSource(SOURCE_UNIT, MECH), HookKind.FORBID,
+    covers=f"units:{MECH}", variant=_PAX,
 )
+def letani_not_from_space_docks(
+    _state: GameState, _player_id: str, ctx: Mapping[str, Any]
+) -> tuple[str, ...]:
+    """Letani Behemoth PAX: cannot be produced by Space Docks (any unit that counts as one)."""
+    producer = str(ctx.get("producer_type") or "")
+    return (_MECH_TYPE,) if is_space_dock(producer, _registry()) else ()
+
+
+@register(
+    rules_hooks.POINT_UNIT_GROUND_FORCE_STRUCTURES, HookSource(SOURCE_UNIT, MECH),
+    HookKind.FORBID, covers=f"units:{MECH}", variant=_PAX,
+)
+def letani_is_a_structure(
+    _state: GameState, _player_id: str, _ctx: Mapping[str, Any]
+) -> set[str]:
+    """Letani Behemoth PAX: treated as both a structure and a ground force (F_ul.md:42-46)."""
+    return {_MECH_TYPE}
+
+
+@register(
+    rules_hooks.POINT_MOVEMENT_PLANET_CARGO_FORBIDDEN, HookSource(SOURCE_UNIT, MECH),
+    HookKind.FORBID, covers=f"units:{MECH}", variant=_PAX,
+)
+def letani_stays_on_its_planet(
+    _state: GameState, _player_id: str, _ctx: Mapping[str, Any]
+) -> set[str]:
+    """Letani Behemoth PAX: when this unit is on a planet, it cannot be transported."""
+    return {_MECH_TYPE}

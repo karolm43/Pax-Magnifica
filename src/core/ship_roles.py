@@ -191,6 +191,21 @@ def structure_ground_forces(state: GameState, player_id: str) -> frozenset[str]:
     )
 
 
+def ground_force_structures(state: GameState, player_id: str) -> frozenset[str]:
+    """Ground forces of the player that are ALSO structures (PAX Letani Behemoth: ``mech``).
+
+    Hook FORBID ``units.ground_force_structures``. The unit keeps every ground-force role (it
+    defends, fights and holds the planet); readers that ask "is this a structure" (capture,
+    structures destroyed when a planet is taken) add these types. Objective scoring does not
+    (the card says so) because it reads its own ``pds`` / space dock lists.
+    """
+    if player_id not in state.players:
+        return frozenset()
+    return frozenset(
+        rules_hooks.forbidden(rules_hooks.POINT_UNIT_GROUND_FORCE_STRUCTURES, state, player_id)
+    )
+
+
 def movable_ground_force_types(state: GameState, player_id: str) -> tuple[str, ...]:
     """Ground forces that effects like Decoy Operation / Transit Diodes may relocate without
     transporting: infantry, mechs and structure-ground-forces (Hel-Titan; F_ul heltitan 2)."""

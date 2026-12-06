@@ -36,6 +36,7 @@ from src.core import (
     law_tokens,
     objective_events,
     objectives,
+    payment,
     planet_stats,
     relic_planets,
     rules_hooks,
@@ -577,7 +578,9 @@ def _planets_of(
     )
     result: list[dict[str, Any]] = []
     # Executive Order: its player spends resources as if they were votes (RULES.md 62.25).
-    as_resources = executive_player(state) == player_id
+    # PAX Archon's Gift: the planet's resource and influence values may be swapped when it is
+    # exhausted - voting exhausts it, so the larger value counts (``payment.planet_swap``).
+    as_resources = executive_player(state) == player_id or payment.planet_swap(state, player_id)
     # PAX Representative Government "For" (T-0125): every controlled planet votes 1 (Mecatol
     # Rex one more from the card text), no matter its influence - so 0-influence planets count.
     planet_count = votes_by_planet_count(state, player_id)

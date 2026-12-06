@@ -37,6 +37,7 @@ from src.core.movement import (
     _capacity_used,
     can_enter_supernova,
     fire_ships_moved,
+    planet_cargo_forbidden,
     rift_exit_losses,
     wormhole_link_blocked,
 )
@@ -265,11 +266,12 @@ def retreat_load(
         )
 
     items = [item(bt, "space", n) for bt, n in space.items()]
+    stays = planet_cargo_forbidden(state, player_id)  # PAX Letani Behemoth
     for planet, by_player in sorted(system.planet_units.items()):
         if system.planet_owners.get(planet) != player_id:
             continue
         for base_type, count in sorted(by_player.get(player_id, {}).items()):
-            if base_type in _GROUND_FORCES and count > 0:
+            if base_type in _GROUND_FORCES and base_type not in stays and count > 0:
                 items.append(item(base_type, planet, count))
     return RetreatLoad(capacity, tuple(items), fighters if capacity > 0 else 0)
 
@@ -500,6 +502,10 @@ def retreat_in_place(
             if item.from_zone != "space":
                 if item.base_type not in _GROUND_FORCES:
                     raise ValueError("Only ground forces can be picked up from a planet.")
+                if item.base_type in planet_cargo_forbidden(state, player_id):
+                    raise ValueError(
+                        f"{item.base_type} cannot be transported while it is on a planet."
+                    )
                 if src0.planet_owners.get(item.from_zone) != player_id:
                     raise ValueError(
                         "You can only take ground forces from planets you control "

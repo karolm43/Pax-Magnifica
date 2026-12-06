@@ -17,6 +17,7 @@ from src.core import (
     active_effects,
     battle,
     board_reinforcements,
+    card_amounts,
     card_draw,
     cooperative,
     economy,
@@ -83,6 +84,7 @@ _PILLAGE_MIN_TG = 3  # „If they have 3 or more trade goods”
 _COMMANDER_CRUISERS = 4  # „Have 4 cruisers on the game board.”
 _TAKE_TG, _TAKE_COMMODITY = "trade_good", "commodity"
 _FIGHTER = "fighter"
+_MECH_TYPE = "mech"
 _SPACE = "space"
 
 
@@ -1140,30 +1142,60 @@ def corsair_passage(state: GameState, player_id: str, ctx: Mapping[str, Any]) ->
     )
 
 # --- PAX mechs (T-0116) ---
-rules_hooks.declare_data_driven("units:mentak_mech", variant="black_spectrum")
-# Re-register the unchanged sustain-denial clause for the PAX version.
-rules_hooks.register(
-    rules_hooks.POINT_COMBAT_SUSTAIN_DENIED, HookSource(SOURCE_UNIT, MECH),
-    HookKind.PERMIT, covers=f"units:{MECH}", variant="black_spectrum",
-)(moll_terminus)
+# PAX Moll Terminus: "Other players' ground forces in this system cannot use SUSTAIN DAMAGE. After
+# an invasion in which you destroy 1 or more structures on this planet, gain 2 trade goods."
+rules_hooks.declare_data_driven(f"units:{MECH}", variant=variants.BLACK_SPECTRUM)
+
+
+@register(
+    POINT_COMBAT_SUSTAIN_DENIED, HookSource(SOURCE_UNIT, MECH), HookKind.PERMIT,
+    covers=f"units:{MECH}", variant=variants.BLACK_SPECTRUM,
+)
+def moll_terminus_system(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """Moll Terminus PAX: other players' ground forces anywhere in this system (every planet, not
+    only the Moll's own) cannot use SUSTAIN DAMAGE - the card says "in this system"."""
+    system = state.systems.get(str(ctx.get("position")))
+    if system is None or str(ctx.get("zone") or _SPACE) == _SPACE:
+        return False
+    return any(
+        by_player.get(player_id, {}).get(_MECH_TYPE, 0) > 0
+        for by_player in system.planet_units.values()
+    )
+
+
+def _moll_planets(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> list[str]:
+    """Planets of the invaded system where the attacker's Moll Terminus stands and where the
+    attacker destroyed another player's structures (``invasion.destroyed_structures``)."""
+    system = state.systems.get(str(ctx.get("position")))
+    if system is None or ctx.get("player") != player_id:
+        return []
+    return [
+        planet for planet, by_owner in sorted(dict(ctx.get("destroyed") or {}).items())
+        if any(owner != player_id and sum(units.values()) > 0 for owner, units in by_owner.items())
+        and system.planet_units.get(planet, {}).get(player_id, {}).get(_MECH_TYPE, 0) > 0
+    ]
 
 
 def _moll_tg_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
-    if ctx.get("player") != player_id:
-        return False
-    destroyed = ctx.get("destroyed") or {}
-    for planet, _d in destroyed.items():
-        for _position, system in state.systems.items():
-            if system.planet_units.get(planet, {}).get(player_id, {}).get("mech", 0) > 0:
-                return True
-    return False
+    return bool(_moll_planets(state, player_id, ctx))
 
 
 @on_event(
     GameEvent.INVASION, Moment.END, HookSource(SOURCE_UNIT, MECH),
-    condition=_moll_tg_ready, covers=f"units:{MECH}", variant="black_spectrum",
-    label="Moll Terminus",
+    condition=_moll_tg_ready, covers=f"units:{MECH}", variant=variants.BLACK_SPECTRUM,
+    label="Moll Terminus: gain trade goods",
 )
-def moll_terminus_tg(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
-    economy.gain_trade_goods(state, player_id, 2, cause=f"units:{MECH}")
-    ability_notes.note(state, player_id, f"units:{MECH}", "gains 2 trade goods")
+def moll_terminus_trade_goods(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> None:
+    """Moll Terminus PAX: after an invasion in which you destroy 1 or more structures on this
+    planet, gain 2 trade goods. One gain of ``card_amounts`` per planet whose Moll Terminus
+    qualifies (a Moll's planet is the card's "this planet"; F_mentak.md:26 - each gain is its own,
+    so Pillage may answer each)."""
+    amount = card_amounts.card_amount(_registry(), f"units:{MECH}", "gain")
+    for planet in _moll_planets(state, player_id, ctx):
+        economy.gain_trade_goods(state, player_id, amount, cause=f"units:{MECH}")
+        ability_notes.note(
+            state, player_id, f"units:{MECH}", f"gains {amount} trade goods",
+            position=str(ctx.get("position")), planet=planet,
+        )

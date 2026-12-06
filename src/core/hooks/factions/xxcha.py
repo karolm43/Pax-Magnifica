@@ -892,15 +892,36 @@ def archons_gift(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) ->
     return True
 
 # --- PAX breakthroughs (T-0116) ---
-rules_hooks.declare_data_driven("breakthroughs:xxchabt", variant="black_spectrum")
-# Re-register the unchanged flex-spend clause for the PAX version.
-rules_hooks.register(
-    rules_hooks.POINT_PAYMENT_FLEX_SPEND, HookSource(SOURCE_BREAKTHROUGH, BREAKTHROUGH),
-    HookKind.PERMIT, covers=f"breakthroughs:{BREAKTHROUGH}", variant="black_spectrum",
-)(archons_gift)
-# PAX delta (planet swap + free secondary while coexisting) not yet automated.
-rules_hooks.declare_partial(
-    "breakthroughs:xxchabt",
-    "PAX delta: planet resource/influence swap on exhaust and free secondary while coexisting",
-    variant="black_spectrum",
+# PAX Archon's Gift: "When you exhaust a planet, you may swap its resource and influence values for
+# that exhaustion. While your units are coexisting on a planet another player controls, you may
+# resolve the secondary ability of that player's strategy card without spending a command token."
+_PAX = variants.BLACK_SPECTRUM
+
+
+@register(
+    rules_hooks.POINT_PAYMENT_PLANET_SWAP, HookSource(SOURCE_BREAKTHROUGH, BREAKTHROUGH),
+    HookKind.PERMIT, covers=f"breakthroughs:{BREAKTHROUGH}", variant=_PAX,
 )
+def archons_gift_swap(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> bool:
+    """Archon's Gift PAX, clause 1: swap a planet's resource and influence values for that
+    exhaustion (spending and voting read ``payment.planet_swap``; the larger value is used)."""
+    return True
+
+
+@register(
+    rules_hooks.POINT_STRATEGY_SECONDARY_FREE, HookSource(SOURCE_BREAKTHROUGH, BREAKTHROUGH),
+    HookKind.PERMIT, covers=f"breakthroughs:{BREAKTHROUGH}", variant=_PAX,
+)
+def archons_gift_secondary(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """Archon's Gift PAX, clause 2: while your units coexist on a planet another player controls,
+    the secondary ability of THAT player's strategy card costs no command token (the card still
+    stays optional - ``strategic_action.secondary_without_token``)."""
+    owner = str(ctx.get("owner") or "")
+    if not owner or owner == player_id:
+        return False
+    return any(
+        system.planet_owners.get(planet) == owner
+        and player_id in coexistence.coexisting_players(state, position, planet)
+        for position, system in state.systems.items()
+        for planet in system.planet_units
+    )

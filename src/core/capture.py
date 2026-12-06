@@ -27,10 +27,18 @@ STRUCTURES = ("pds", "spacedock")
 TOKEN = "token"  # „właściciel” żetonu przy zwrocie / wydaniu (parametry API)
 
 
-def capturable(base_type: str) -> bool:
-    """R_capture: przechwytuje się jednostki inne niż struktury."""
+def capturable(base_type: str, state: GameState | None = None, owner: str | None = None) -> bool:
+    """R_capture: przechwytuje się jednostki inne niż struktury.
+
+    With ``state`` and ``owner`` a ground force that its owner treats as a structure (PAX Letani
+    Behemoth, ``ship_roles.ground_force_structures``) is not capturable either.
+    """
     reg = rules_hooks.bound_registry()
     if reg is not None and is_structure(base_type, reg):
+        return False
+    if state is not None and owner is not None and base_type in (
+        ship_roles.ground_force_structures(state, owner)
+    ):
         return False
     return base_type not in STRUCTURES
 
@@ -132,7 +140,7 @@ def may_capture_from(state: GameState, capturer: str, owner: str) -> bool:
 
 
 def _add(state: GameState, capturer: str, owner: str, base_type: str, count: int) -> int:
-    if count <= 0 or not capturable(base_type) or capturer not in state.players:
+    if count <= 0 or not capturable(base_type, state, owner) or capturer not in state.players:
         return 0
     if not may_capture_from(state, capturer, owner):
         return 0
@@ -203,7 +211,7 @@ def on_destroyed(
         ``unit_ops`` puts it into the ``UNIT_DESTROYED`` context so a card that paid a cost can
         see whether its own hook did the capturing (Self-Assembly Routines: exhaust only then).
     """
-    if not capturable(base_type) or count <= 0:
+    if not capturable(base_type, state, owner) or count <= 0:
         return None
     ctx: dict[str, Any] = {
         "player": owner, "base_type": base_type, "position": position, "zone": zone,
@@ -229,7 +237,7 @@ def can_capture_from_reinforcements(
     state: GameState, capturer: str, owner: str, base_type: str
 ) -> bool:
     """Czy w rezerwie ``owner`` jest sztuka do przechwycenia (myśliwce/piechota: zawsze)."""
-    if not capturable(base_type) or not may_capture_from(state, capturer, owner):
+    if not capturable(base_type, state, owner) or not may_capture_from(state, capturer, owner):
         return False
     if is_token(base_type):
         return True
@@ -260,7 +268,10 @@ def from_board(
     system = state.systems[position]
     have = unit_ops.count_in_zone(system, zone, owner, base_type)
     take = min(count, have)
-    if take <= 0 or not capturable(base_type) or not may_capture_from(state, capturer, owner):
+    if (
+        take <= 0 or not capturable(base_type, state, owner)
+        or not may_capture_from(state, capturer, owner)
+    ):
         return 0
     unit_ops.remove_units(state, system, zone, owner, base_type, take, unit_ops.UnitCause.REMOVED)
     return _add(state, capturer, owner, base_type, take)

@@ -329,7 +329,8 @@ _TECH_AMOUNTS: dict[tuple[str, str], re.Pattern[str]] = {
 
 # --- PAX mech / breakthrough numbers (T-0116) ---------------------------------------------------
 # One pattern per (component key, field); the text read is the card text of the content set in play
-# (a unit's ``ability``, a breakthrough's ``text``), so a numbers-only errata needs no Python change.
+# (a unit's ``ability``, a breakthrough's ``text``), so a numbers-only errata needs no Python
+# change.
 _WORD_NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5}
 _NUMBER_OR_WORD = r"(\d+|one|two|three|four|five)"
 _CARD_AMOUNTS: dict[tuple[str, str], re.Pattern[str]] = {
@@ -343,11 +344,11 @@ _CARD_AMOUNTS: dict[tuple[str, str], re.Pattern[str]] = {
     ),
     ("units:sardakk_mech", "hits"): re.compile(r"produces (\d+) hit", re.IGNORECASE),
     ("units:sardakk_mech", "bonus"): re.compile(r"apply \+(\d+) to combat rolls", re.IGNORECASE),
-    ("units:sardakk_mech", "infantry"): re.compile(
-        r"combat rolls of (\d+) infantry", re.IGNORECASE
-    ),
     ("breakthroughs:firmamentbt", "placed"): re.compile(
         rf"place up to {_NUMBER_OR_WORD} of your trade goods", re.IGNORECASE
+    ),
+    ("breakthroughs:firmamentbt", "per_secret"): re.compile(
+        r"place (\d+) trade good from the supply", re.IGNORECASE
     ),
     ("breakthroughs:obsidianbt", "per_token"): re.compile(
         r"place (\d+) trade good from the supply", re.IGNORECASE

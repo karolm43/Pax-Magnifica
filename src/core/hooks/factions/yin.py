@@ -139,29 +139,100 @@ def _ground_units(state: GameState, combat: ActiveCombat, player_id: str) -> dic
     return {bt: n for bt, n in units.items() if n > 0 and bt in _GROUND_FORCES}
 
 
+def _replace_unit(
+    state: GameState, combat: ActiveCombat, victim: str, player_id: str, removed: str,
+    base_type: str,
+) -> None:
+    """Replaces 1 ground force of ``victim`` (``removed``) in the ground combat with the player's
+    ``base_type`` from reinforcements (MUTATES)."""
+    system = state.systems[combat.position]
+    planet = combat.planet or ""
+    unit_ops.remove_units(state, system, planet, victim, removed, 1, UnitCause.REMOVED)
+    place_from_reinforcements(state, system, planet, player_id, base_type, 1)
+
+
 def _replace_infantry(
     state: GameState, combat: ActiveCombat, victim: str, player_id: str, base_type: str
 ) -> None:
     """Zastępuje 1 piechotę ``victim`` w walce naziemnej jednostką gracza z rezerwy (MUTUJE)."""
-    system = state.systems[combat.position]
-    planet = combat.planet or ""
-    unit_ops.remove_units(state, system, planet, victim, "infantry", 1, UnitCause.REMOVED)
-    place_from_reinforcements(state, system, planet, player_id, base_type, 1)
+    _replace_unit(state, combat, victim, player_id, "infantry", base_type)
 
 
 # ------------------------------------------------------------------------------ Indoctrination
 
 
-def _indoctrination_types(state: GameState, player_id: str) -> list[str]:
-    """Czym Yin zastąpi piechotę: piechota (2 wpływu) i/lub mech Moyin's Ashes (3 wpływu)."""
+MECH_FOR_MECH = "mech_for_mech"  # PAX Moyin's Ashes: replace 1 opposing mech with 1 mech
+
+
+def _mech_version(registry: StaticDataRegistry) -> str | None:
+    """Which Moyin's Ashes is in play: ``"official"``, ``"pax"`` (Black Spectrum) or ``None``."""
+    if variants.official_active(registry, f"units:{MECH}"):
+        return "official"
+    if variants.entry_active(registry, f"units:{MECH}", variants.BLACK_SPECTRUM):
+        return "pax"
+    return None
+
+
+def _moyin_on(state: GameState, player_id: str, combat: ActiveCombat) -> bool:
+    """Does the player have a Moyin's Ashes ON the combat's planet (PAX "on this planet")?"""
+    system = state.systems.get(combat.position)
+    units = system.planet_units.get(combat.planet or "", {}).get(player_id, {}) if system else {}
+    return units.get("mech", 0) > 0
+
+
+def indoctrination_cost(
+    state: GameState, registry: StaticDataRegistry, player_id: str,
+    combat: ActiveCombat | None, unit: str,
+) -> int:
+    """Influence one Indoctrination costs for the replacement ``unit`` (``infantry`` / ``mech`` /
+    ``mech_for_mech``).
+
+    Official card: +1 for a mech instead of infantry. PAX Moyin's Ashes: 1 less when the Yin has a
+    Moyin's Ashes on the planet of the combat ("on this planet"), +1 for a mech replacing
+    infantry, +2 for a mech replacing a mech - the numbers come from the card text.
+    """
+    cost = _INDOCTRINATION_COST
+    if _mech_version(registry) == "pax":
+        key = f"units:{MECH}"
+        if combat is not None and _moyin_on(state, player_id, combat):
+            cost -= card_amounts.card_amount(registry, key, "discount")
+        if unit == "mech":
+            cost += card_amounts.card_amount(registry, key, "infantry")
+        elif unit == MECH_FOR_MECH:
+            cost += card_amounts.card_amount(registry, key, "mech")
+        return max(0, cost)
+    return cost + (_MECH_EXTRA if unit == "mech" else 0)
+
+
+def _indoctrination_types(
+    state: GameState, player_id: str, combat: ActiveCombat | None = None
+) -> list[str]:
+    """What the Yin can replace with: infantry, a Moyin's Ashes (DEPLOY) and, under PAX, a mech
+    for an opposing mech - each only with a target, a unit in reinforcements and the influence.
+    Without ``combat`` (a bare reserve/funds question) every target is assumed present."""
+    registry = _registry()
     funds = sum(
-        payment.ready_planet_values(state, _registry(), player_id, "influence").values()
+        payment.ready_planet_values(state, registry, player_id, "influence").values()
     ) + economy.spendable_trade_goods(state, player_id)
+    theirs = (
+        _ground_units(state, combat, _opponent(combat, player_id))
+        if combat is not None else {"infantry": 1, "mech": 1}
+    )
+    version = _mech_version(registry)
     found: list[str] = []
-    if _left(state, player_id, "infantry") > 0 and funds >= _INDOCTRINATION_COST:
-        found.append("infantry")
-    if _left(state, player_id, "mech") > 0 and funds >= _INDOCTRINATION_COST + _MECH_EXTRA:
-        found.append("mech")
+    for unit, target, own in (
+        ("infantry", "infantry", "infantry"),
+        ("mech", "infantry", "mech"),
+        (MECH_FOR_MECH, "mech", "mech"),
+    ):
+        if unit != "infantry" and version is None:
+            continue
+        if unit == MECH_FOR_MECH and version != "pax":
+            continue
+        if theirs.get(target, 0) <= 0 or _left(state, player_id, own) <= 0:
+            continue
+        if funds >= indoctrination_cost(state, registry, player_id, combat, unit):
+            found.append(unit)
     return found
 
 
@@ -169,38 +240,46 @@ def _indoctrination_ready(state: GameState, player_id: str, ctx: Mapping[str, An
     combat = _my_combat(state, player_id, "ground")
     if ctx.get("kind") != "ground" or combat is None:
         return False
-    victim = _opponent(combat, player_id)
-    # F_yin: same mechy (albo myśliwce Naalu) przeciwnika = nie ma czego zastąpić.
-    return _ground_units(state, combat, victim).get("infantry", 0) > 0 and bool(
-        _indoctrination_types(state, player_id)
-    )
+    # F_yin: only mechs (or Naalu fighters) of the opponent = nothing to replace, unless the PAX
+    # Moyin's Ashes may replace a mech (``MECH_FOR_MECH``).
+    return bool(_indoctrination_types(state, player_id, combat))
 
 
 def indoctrination_inputs(
     state: GameState, registry: Any, player_id: str, _ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
-    """Jednostka zastępcza (piechota / mech za +1 wpływu) i płatność wpływem."""
+    """Replacement unit (infantry / mech for infantry / PAX mech for mech) and the influence."""
     player = state.players[player_id]
+    combat = _my_combat(state, player_id, "ground")
+    if combat is None:
+        return []
+    types = _indoctrination_types(state, player_id, combat)
+    costs = {bt: indoctrination_cost(state, registry, player_id, combat, bt) for bt in types}
     labels = {
-        "infantry": f"Infantry ({_INDOCTRINATION_COST} influence)",
-        "mech": f"Moyin's Ashes - DEPLOY ({_INDOCTRINATION_COST + _MECH_EXTRA} influence)",
+        "infantry": "Infantry replaces infantry",
+        "mech": "Moyin's Ashes - DEPLOY: mech replaces infantry",
+        MECH_FOR_MECH: "Moyin's Ashes - DEPLOY: mech replaces mech",
     }
     units = [
-        oi.option(bt, labels[bt], meta=oi.unit_meta(bt, player_id, player.faction, player.color, 1))
-        for bt in _indoctrination_types(state, player_id)
+        oi.option(
+            bt, f"{labels[bt]} ({costs[bt]} influence)",
+            meta=oi.unit_meta("infantry" if bt == "infantry" else "mech", player_id,
+                              player.faction, player.color, 1),
+        )
+        for bt in types
     ]
     ready = payment.ready_planet_values(state, registry, player_id, "influence")
     planets = [(p, _planet_name(registry, p), v) for p, v in sorted(ready.items())]
     spendable = economy.spendable_trade_goods(state, player_id)
+    cheapest, dearest = min(costs.values(), default=0), max(costs.values(), default=0)
     return [
-        oi.choice("unit", "Replace 1 of your opponent's infantry with", units),
+        oi.choice("unit", "Replace 1 of your opponent's units with", units),
         oi.payment_planets(
-            planets, "influence", _INDOCTRINATION_COST,
-            hint=f"Pay {_INDOCTRINATION_COST} influence ({_INDOCTRINATION_COST + _MECH_EXTRA} "
-                 "for a mech).",
+            planets, "influence", cheapest,
+            hint="Pay the influence shown on the chosen option "
+                 f"({', '.join(f'{costs[bt]} for {bt}' for bt in types)}).",
         ),
-        oi.number("trade_goods", "Trade goods to spend", 0,
-                  min(spendable, _INDOCTRINATION_COST + _MECH_EXTRA)),
+        oi.number("trade_goods", "Trade goods to spend", 0, min(spendable, dearest)),
     ]
 
 
@@ -221,24 +300,24 @@ def indoctrination(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
         raise ValueError("Indoctrination is used at the start of a ground combat you fight in.")
     params = ctx.get("params", {})
     unit = str(params.get("unit") or "infantry")
-    if unit not in _indoctrination_types(state, player_id):
-        raise ValueError("You cannot replace the infantry with that unit.")
+    if unit not in _indoctrination_types(state, player_id, combat):
+        raise ValueError("You cannot replace your opponent's unit with that unit.")
     victim = _opponent(combat, player_id)
-    if _ground_units(state, combat, victim).get("infantry", 0) <= 0:
-        raise ValueError("Your opponent has no infantry in this combat.")
-    cost = _INDOCTRINATION_COST + (_MECH_EXTRA if unit == "mech" else 0)
+    registry = _registry()
+    cost = indoctrination_cost(state, registry, player_id, combat, unit)
     planets = [str(p) for p in params.get("planets") or []]
     trade_goods = int(params.get("trade_goods") or 0)
-    registry = _registry()
     paid = payment.validate_payment(state, registry, player_id, "influence", planets, trade_goods)
     if paid < cost:
         raise ValueError(f"Spend at least {cost} influence (you chose {paid}).")
     payment.apply_payment(state, player_id, planets, trade_goods)
-    _replace_infantry(state, combat, victim, player_id, unit)
+    placed = "infantry" if unit == "infantry" else "mech"
+    removed = "mech" if unit == MECH_FOR_MECH else "infantry"
+    _replace_unit(state, combat, victim, player_id, removed, placed)
     ability_notes.note(
         state, player_id, f"abilities:{INDOCTRINATION}",
-        "replaced 1 infantry with a mech" if unit == "mech" else "replaced 1 infantry",
-        position=combat.position, planet=combat.planet, units={unit: 1}, victim=victim,
+        f"replaced 1 {removed} with a mech" if placed == "mech" else "replaced 1 infantry",
+        position=combat.position, planet=combat.planet, units={placed: 1}, victim=victim,
     )
     faction_components.ability_used(state, player_id, INDOCTRINATION, victim)
 
@@ -1391,9 +1470,7 @@ def yin_ascendant_scored(state: GameState, player_id: str, _ctx: Mapping[str, An
     gain_alliance(state, player_id)
 
 # --- PAX mechs (T-0116) ---
-rules_hooks.declare_data_driven("units:yin_mech", variant="black_spectrum")
-rules_hooks.declare_partial(
-    "units:yin_mech",
-    "PAX delta: 1 less influence on indoctrination (cost numbers)",
-    variant="black_spectrum",
-)
+# PAX Moyin's Ashes: the discount and both DEPLOY options are explicit choices inside the
+# Indoctrination decision (``indoctrination_cost`` / ``_indoctrination_types`` read the card text).
+rules_hooks.declare_data_driven(f"units:{MECH}", variant=variants.BLACK_SPECTRUM)
+rules_hooks.declare_player_option(f"units:{MECH}", variant=variants.BLACK_SPECTRUM)

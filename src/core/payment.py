@@ -64,7 +64,16 @@ def flex_spend(state: GameState, player_id: str) -> bool:
     JEDYNE miejsce tej decyzji: hook PERMIT ``payment.flex_spend``. Dotyczy tylko wydawania
     (płatności, produkcja), nie wartości planety w innych efektach (F_xxcha).
     """
-    return rules_hooks.permits(rules_hooks.POINT_PAYMENT_FLEX_SPEND, state, player_id)
+    return rules_hooks.permits(
+        rules_hooks.POINT_PAYMENT_FLEX_SPEND, state, player_id
+    ) or planet_swap(state, player_id)
+
+
+def planet_swap(state: GameState, player_id: str) -> bool:
+    """May the player swap a planet's resource and influence values when exhausting it (PAX
+    Archon's Gift)? The swap only ever helps, so the larger value is used - for spending
+    (``flex_spend``) and for agenda votes (``agenda_phase._planets_of``)."""
+    return rules_hooks.permits(rules_hooks.POINT_PAYMENT_PLANET_SWAP, state, player_id)
 
 
 def trade_good_value(state: GameState, player_id: str) -> int:

@@ -15,6 +15,7 @@ from src.core import (
     active_effects,
     battle,
     board_graph,
+    card_amounts,
     command_tokens,
     cooperative,
     faction_components,
@@ -1071,34 +1072,149 @@ def norr_supremacy(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
         technology.apply_research(state, player_id, plan)
 
 # --- PAX mechs (T-0116) ---
-rules_hooks.declare_data_driven("units:sardakk_mech", variant="black_spectrum")
-# Re-register the unchanged sustain-hit clause for the PAX version.
-on_event(
-    GameEvent.UNIT_SUSTAIN_DAMAGE, Moment.AFTER, HookSource(SOURCE_UNIT, MECH),
-    condition=_mech_sustained, covers=f"units:{MECH}", variant="black_spectrum",
-    label="Valkyrie Exoskeleton",
-)(valkyrie_exoskeleton)
-# PAX capacity exemption: the mech does not count against capacity after space combat
-# when the owner has ships in the system.
-def _valkyrie_capacity_exempt(state, player_id, ctx):
-    if ctx.get("base_type") != "mech":
-        return False
-    system = state.systems.get(str(ctx.get("position") or ""))
+#
+# PAX Valkyrie Exoskeleton, three clauses:
+#   1. "After space combat, if you have ships in this system, this unit does not count against your
+#      ships' capacity, but does after invasion."  -> ``capacity.cargo_exempt`` (read by
+#      ``capacity.capacity_report``); the window opens at the end of a space combat in the system
+#      (marker effect) and closes with the invasion step.
+#   2. "After this unit uses SUSTAIN DAMAGE or is destroyed during Ground Combat, it produces 1
+#      hit."
+#   3. "If you are the active player, apply +1 to combat rolls of 1 infantry in this system."
+_PAX = variants.BLACK_SPECTRUM
+_FOUGHT = f"units:{MECH}:space_combat"  # marker: space combat fought in ``data["position"]``
+rules_hooks.declare_data_driven(f"units:{MECH}", variant=_PAX)
+
+
+def _valkyries_in(state: GameState, player_id: str, position: str) -> int:
+    system = state.systems.get(position)
     if system is None:
+        return 0
+    return system.space_units.get(player_id, {}).get("mech", 0) + sum(
+        by_player.get(player_id, {}).get("mech", 0) for by_player in system.planet_units.values()
+    )
+
+
+def _space_combat_ended(_state: GameState, _player_id: str, ctx: Mapping[str, Any]) -> bool:
+    return ctx.get("kind") == "space"
+
+
+@on_event(
+    GameEvent.COMBAT, Moment.END, HookSource(SOURCE_UNIT, MECH),
+    condition=_space_combat_ended, covers=f"units:{MECH}", variant=_PAX,
+    label="Valkyrie Exoskeleton: space combat fought",
+)
+def valkyrie_space_combat_fought(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> None:
+    """Marks the system of a space combat: from now to the end of the invasion step the owner's
+    mechs there do not count against capacity while they keep ships (clause 1)."""
+    position = str(ctx.get("position") or "")
+    if any(
+        effect.data.get("position") == position
+        for effect in active_effects.effects_for(state, player_id, _FOUGHT)
+    ):
+        return
+    active_effects.add_effect(
+        state, _FOUGHT, Duration.TACTICAL_ACTION, owner=player_id,
+        data={"position": position, "silent": True},
+    )
+
+
+def _valkyrie_capacity_exempt(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    """Clause 1: a mech in the system's space area after a space combat there, while the owner
+    still has ships in it, until the invasion step is over ("but does after invasion")."""
+    position = str(ctx.get("position") or "")
+    system = state.systems.get(position)
+    if ctx.get("base_type") != "mech" or system is None:
+        return False
+    if state.invasion_resolved or state.tactical_step in (None, TacticalStep.PRODUCTION):
+        return False
+    if not any(
+        effect.data.get("position") == position
+        for effect in active_effects.effects_for(state, player_id, _FOUGHT)
+    ):
         return False
     return any(
-        n > 0 and is_space_unit(bt)
-        for bt, n in system.space_units.get(player_id, {}).items()
+        n > 0 and is_space_unit(bt) for bt, n in system.space_units.get(player_id, {}).items()
     )
 
 
 rules_hooks.register(
     rules_hooks.POINT_CAPACITY_CARGO_EXEMPT, HookSource(SOURCE_UNIT, MECH),
-    HookKind.PERMIT, covers=f"units:{MECH}", variant="black_spectrum",
+    HookKind.PERMIT, covers=f"units:{MECH}", variant=_PAX,
 )(_valkyrie_capacity_exempt)
-# PAX deltas not yet automated: hit when destroyed during ground combat, +1 infantry roll.
-rules_hooks.declare_partial(
-    "units:sardakk_mech",
-    "PAX delta: hit when destroyed during ground combat and +1 infantry combat roll",
-    variant="black_spectrum",
+
+
+def _pax_hit_count(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> int:
+    """Hits one use produces: the card's number per mech that sustained / was destroyed."""
+    return card_amounts.card_amount(_registry(), f"units:{MECH}", "hits") * int(
+        ctx.get("count", 1)
+    )
+
+
+@on_event(
+    GameEvent.UNIT_SUSTAIN_DAMAGE, Moment.AFTER, HookSource(SOURCE_UNIT, MECH),
+    condition=_mech_sustained, covers=f"units:{MECH}", variant=_PAX,
+    label="Valkyrie Exoskeleton",
 )
+def valkyrie_exoskeleton_pax(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> None:
+    """PAX Valkyrie Exoskeleton: after this unit uses SUSTAIN DAMAGE during ground combat it
+    produces 1 hit (the official clause, number from the card text)."""
+    opponent = _combat_opponent(state, player_id)
+    if opponent is not None:
+        battle.add_combat_hits(state, opponent, _pax_hit_count(state, player_id, ctx))
+
+
+def _mech_destroyed_in_ground_combat(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    combat = state.active_combat
+    return (
+        ctx.get("player") == player_id
+        and ctx.get("base_type") == "mech"
+        and combat is not None
+        and combat.kind == "ground"
+        and combat.position == ctx.get("position")
+        and combat.planet == ctx.get("zone")
+    )
+
+
+@on_event(
+    GameEvent.UNIT_DESTROYED, Moment.AFTER, HookSource(SOURCE_UNIT, MECH),
+    condition=_mech_destroyed_in_ground_combat, covers=f"units:{MECH}", variant=_PAX,
+    label="Valkyrie Exoskeleton: hit when destroyed",
+)
+def valkyrie_destroyed_hit(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> None:
+    """PAX Valkyrie Exoskeleton: when this unit is destroyed during ground combat it produces 1
+    hit (added to the hits of the roll step in progress, like the sustain hit - F_norr.md:62)."""
+    opponent = _combat_opponent(state, player_id)
+    if opponent is not None:
+        battle.add_combat_hits(state, opponent, _pax_hit_count(state, player_id, ctx))
+        ability_notes.note(
+            state, player_id, f"units:{MECH}", "produces a hit as it is destroyed",
+            position=str(ctx.get("position")), planet=str(ctx.get("zone")),
+        )
+
+
+@register(
+    rules_hooks.POINT_COMBAT_SINGLE_UNIT_BONUS, HookSource(SOURCE_UNIT, MECH), HookKind.MODIFY,
+    covers=f"units:{MECH}", variant=_PAX,
+)
+def valkyrie_infantry_bonus(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> int:
+    """PAX Valkyrie Exoskeleton: if you are the active player, apply +1 to the combat rolls of 1
+    infantry in this system. One infantry per system, however many Valkyries stand there (the
+    card names one infantry; recorded in the ticket's decisions)."""
+    if state.active_player_id != player_id or ctx.get("base_type") != "infantry":
+        return 0
+    if _valkyries_in(state, player_id, str(ctx.get("position") or "")) <= 0:
+        return 0
+    return card_amounts.card_amount(_registry(), f"units:{MECH}", "bonus")

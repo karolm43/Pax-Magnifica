@@ -123,6 +123,15 @@ def token_holders(state: GameState, owner_id: str) -> set[str]:
     return {pid for card in state.players[owner_id].plots for pid in card.tokens}
 
 
+def token_count(state: GameState, owner_id: str, token_owner: str) -> int:
+    """Control tokens of ``token_owner`` lying on the plot cards of ``owner_id`` (PAX The Reaping:
+    "for each control token of that player on a plot card")."""
+    player = state.players.get(owner_id)
+    if player is None:
+        return 0
+    return sum(card.tokens.count(token_owner) for card in player.plots)
+
+
 def puppeted(state: GameState, owner_id: str, plot: str) -> list[str]:
     """Marionettes: the puppeted players of the REVEALED plot ``plot`` (empty while facedown)."""
     player = state.players.get(owner_id)

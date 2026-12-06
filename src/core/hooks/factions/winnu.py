@@ -35,7 +35,7 @@ from src.core import offer_inputs as oi
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, TacticalStep, WindowType
 from src.core.hooks import card_labels
-from src.core.hooks.card_helpers import place_from_reinforcements
+from src.core.hooks.card_helpers import place_from_reinforcements, system_of_planet
 from src.core.legendary_planets import MECATOL_PLANETS
 from src.core.planet_stats import is_legendary
 from src.core.reaction_cards import OpenWindow, window_provider
@@ -253,10 +253,31 @@ def _reclaimers_on(state: GameState, player_id: str, planet: str) -> int:
     return 0
 
 
+_INFANTRY = "infantry"
+
+
+def _pax_reclaimer() -> bool:
+    """Is the PAX Reclaimer in play? Its text adds the infantry alternative (R67 §67.8)."""
+    return variants.entry_active(_registry(), f"units:{MECH}", variants.BLACK_SPECTRUM)
+
+
+def _infantry_instead(state: GameState, player_id: str, planet: str) -> bool:
+    """PAX Reclaimer: "If the planet is legendary or Mecatol Rex, you may instead place 1
+    infantry" - only with an infantry in the reinforcements."""
+    return (
+        _pax_reclaimer()
+        and (planet in MECATOL_PLANETS or is_legendary(state, _registry(), planet))
+        and production.reinforcements_left(state, player_id, _INFANTRY) != 0
+    )
+
+
 def _reclaimer_planets(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> list[str]:
     return [
         planet for planet in ctx.get("gained") or []
-        if _reclaimers_on(state, player_id, planet) and _structure_options(state, player_id, planet)
+        if _reclaimers_on(state, player_id, planet) and (
+            _structure_options(state, player_id, planet)
+            or _infantry_instead(state, player_id, planet)
+        )
     ]
 
 
@@ -279,6 +300,8 @@ def reclaimer_inputs(
             for s in _structure_options(state, player_id, planet)
             for value, label in _variants(state, registry, player_id, planet, s)
         ]
+        if _infantry_instead(state, player_id, planet):
+            options.append(oi.option(_INFANTRY, "1 infantry instead of a structure"))
         name = _planet_name(registry, planet)
         for index in range(_reclaimers_on(state, player_id, planet)):
             inputs.append(oi.choice(
@@ -306,6 +329,18 @@ def reclaimer(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     if any(planet not in planets or "+" in value for planet, value in picks):
         raise ValueError("Choose a planet you gained with a Reclaimer on it.")
     for planet, value in picks:
+        if value == _INFANTRY:
+            if not _infantry_instead(state, player_id, planet):
+                raise ValueError("Infantry instead of a structure: legendary planet or Mecatol.")
+            place_from_reinforcements(
+                state, system_of_planet(state, planet), planet, player_id, _INFANTRY, 1
+            )
+            ability_notes.note(
+                state, player_id, f"units:{MECH}",
+                f"placed 1 infantry on {_planet_name(_registry(), planet)}",
+                planet=planet, units={_INFANTRY: 1},
+            )
+            continue
         _place_parts(state, player_id, planet, value)
 
 
@@ -913,17 +948,12 @@ def imperator_move(state: GameState, _player_id: str, ctx: Mapping[str, Any]) ->
     return 1 if any(is_legendary(state, registry, p) for p in _system_planets(state, active)) else 0
 
 # --- PAX mechs (T-0116) ---
-rules_hooks.declare_data_driven("units:winnu_mech", variant="black_spectrum")
-# Re-register the unchanged Reclaimer trigger for the PAX version.
+# PAX Reclaimer: the official trigger plus "If the planet is legendary or Mecatol Rex, you may
+# instead place 1 infantry" (``_infantry_instead`` offers it only under the PAX card).
+rules_hooks.declare_data_driven(f"units:{MECH}", variant=variants.BLACK_SPECTRUM)
 on_event(
     GameEvent.TACTICAL_ACTION, Moment.END, HookSource(SOURCE_UNIT, MECH),
     optional=True, condition=_reclaimer_ready, inputs=reclaimer_inputs,
-    covers=f"units:{MECH}", variant="black_spectrum",
-    label="Reclaimer: PDS or space dock",
+    covers=f"units:{MECH}", variant=variants.BLACK_SPECTRUM,
+    label="Reclaimer: PDS, space dock or infantry",
 )(reclaimer)
-# PAX delta: infantry option on legendary/Mecatol Rex planets (not yet automated).
-rules_hooks.declare_partial(
-    "units:winnu_mech",
-    "PAX delta: infantry placement on legendary/Mecatol Rex planets",
-    variant="black_spectrum",
-)
