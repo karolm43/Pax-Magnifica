@@ -1336,3 +1336,12 @@ def malevolency_status(state: GameState, player_id: str, _ctx: Mapping[str, Any]
     command token from your fleet pool and return it to your reinforcements. (Mandatory, from the
     hand - x-malevolency 1.)"""
     command_tokens.remove_fleet_tokens(state, player_id, 1, "Malevolency")
+
+# --- PAX mechs/breakthroughs (T-0116) ---
+rules_hooks.declare_data_driven("units:firmament_mech", variant="black_spectrum")
+rules_hooks.declare_data_driven("units:obsidian_mech", variant="black_spectrum")
+rules_hooks.declare_data_driven("breakthroughs:firmamentbt", variant="black_spectrum")
+rules_hooks.declare_data_driven("breakthroughs:obsidianbt", variant="black_spectrum")
+rules_hooks.declare_partial("units:firmament_mech", "PAX Viper EX-23", variant="black_spectrum")
+rules_hooks.declare_partial("breakthroughs:firmamentbt", "PAX The Sowing", variant="black_spectrum")
+rules_hooks.declare_partial("breakthroughs:obsidianbt", "PAX The Reaping", variant="black_spectrum")

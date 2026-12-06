@@ -1069,3 +1069,7 @@ def norr_supremacy(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
         skips = [str(skip) for skip in raw] if isinstance(raw, list) else []
         plan = technology.plan_research(state, registry, player_id, reward[5:], skips)
         technology.apply_research(state, player_id, plan)
+
+# --- PAX mechs (T-0116) ---
+rules_hooks.declare_data_driven("units:sardakk_mech", variant="black_spectrum")
+rules_hooks.declare_partial("units:sardakk_mech", "PAX Valkyrie", variant="black_spectrum")

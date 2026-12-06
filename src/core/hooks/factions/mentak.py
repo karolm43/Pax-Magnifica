@@ -1138,3 +1138,7 @@ def corsair_passage(state: GameState, player_id: str, ctx: Mapping[str, Any]) ->
         if pid != player_id
         for bt, n in units.items()
     )
+
+# --- PAX mechs (T-0116) ---
+rules_hooks.declare_data_driven("units:mentak_mech", variant="black_spectrum")
+rules_hooks.declare_partial("units:mentak_mech", "PAX Moll Terminus", variant="black_spectrum")

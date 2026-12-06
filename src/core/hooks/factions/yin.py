@@ -1389,3 +1389,7 @@ def yin_ascendant_scored(state: GameState, player_id: str, _ctx: Mapping[str, An
     """Yin Ascendant: ... or score a public objective, gain the alliance ability of a random,
     unused faction."""
     gain_alliance(state, player_id)
+
+# --- PAX mechs (T-0116) ---
+rules_hooks.declare_data_driven("units:yin_mech", variant="black_spectrum")
+rules_hooks.declare_partial("units:yin_mech", "PAX Moyin Ashes", variant="black_spectrum")

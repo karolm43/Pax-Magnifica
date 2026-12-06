@@ -897,3 +897,7 @@ def psychospore(
     command_tokens.remove_from_board(state, system, player_id)
     if _infantry_left(state, player_id):
         unit_ops.place_units(state, system, zone, player_id, "infantry", 1, UnitCause.PLACED)
+
+# --- PAX mechs (T-0116) ---
+rules_hooks.declare_data_driven("units:arborec_mech", variant="black_spectrum")
+rules_hooks.declare_partial("units:arborec_mech", "PAX Letani Behemoth", variant="black_spectrum")

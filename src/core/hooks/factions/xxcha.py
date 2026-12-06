@@ -890,3 +890,7 @@ def archons_gift(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) ->
     Hegemony / Hoard Raw Materials, Mining Initiative ani Uprising (``planet_stats`` bez zmian).
     """
     return True
+
+# --- PAX breakthroughs (T-0116) ---
+rules_hooks.declare_data_driven("breakthroughs:xxchabt", variant="black_spectrum")
+rules_hooks.declare_partial("breakthroughs:xxchabt", "PAX Archons Gift", variant="black_spectrum")

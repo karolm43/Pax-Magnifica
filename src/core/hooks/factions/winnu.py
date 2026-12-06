@@ -912,3 +912,6 @@ def imperator_move(state: GameState, _player_id: str, ctx: Mapping[str, Any]) ->
         return 0
     return 1 if any(is_legendary(state, registry, p) for p in _system_planets(state, active)) else 0
 
+# --- PAX mechs (T-0116) ---
+rules_hooks.declare_data_driven("units:winnu_mech", variant="black_spectrum")
+rules_hooks.declare_partial("units:winnu_mech", "PAX Reclaimer", variant="black_spectrum")
