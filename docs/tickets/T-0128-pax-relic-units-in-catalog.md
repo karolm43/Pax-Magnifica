@@ -1,7 +1,7 @@
 ---
 id: T-0128
 title: PAX relic units — Tyrant's Lament is a ship, Plenary Orbital is a space dock
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-06

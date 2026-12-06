@@ -1,7 +1,7 @@
 ---
 id: T-0125
 title: Absol law control tokens plus 12 Absol laws and voting changes
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-05
@@ -116,7 +116,7 @@ Night lanes as in T-0117. Never push. A new route needs a server restart — not
 
 ## Result
 
-Status: review. Commit: see the report (local only, not pushed).
+status: done. Commit: see the report (local only, not pushed).
 
 Changed files: `src/core/law_tokens.py` (new, M3 + spend), `src/core/hooks/agendas_pax_3.py` (new, 12 cards),
 `src/core/{agenda_phase,agenda_tally,card_amounts,game_state,objectives,plots,rules_hooks,secret_objectives,strategy_phase}.py`,

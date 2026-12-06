@@ -1,7 +1,7 @@
 ---
 id: T-0129
 title: PAX Dimensional Splicer — each hit lands on the exact ship type the Creuss player named
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-06

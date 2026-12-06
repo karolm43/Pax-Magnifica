@@ -1,7 +1,7 @@
 ---
 id: T-0114
 title: Code the 14 PAX faction technologies
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-05

@@ -612,3 +612,16 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   changes, so read its diff before staging.
 - Next: visual polish of the decision window and the strategy banner (designer), then the PAX card stages P2-P7
   from the section above.
+
+## Day session 2026-12-06: PAX review fixes, Absol laws, Tyrant's Lament/Plenary Orbital, Splicer targets, PAX mechs and breakthroughs, Incentive Program (T-0114, T-0125, T-0128, T-0129, T-0116, T-0130)
+
+- No DeepSeek quota: builders were Claude Sonnet (T-0114 review fixes, T-0125, T-0116 rework) and the free Beam model (T-0128, T-0129, T-0130, T-0125 review fixes); reviews and rulings reports by the free SubQ Savant model.
+- T-0114 PAX faction technology review fixes, incl. user decisions: Lazax Gate Folding grants an extra infantry unless the Winnu hold the Custodians token; Dimensional Splicer targeting is assigned by the Creuss player.
+- T-0125 Absol laws with control tokens (12 laws; Search Warrant and Shared Research partial); official Nexus Sovereignty tile lookup fixed.
+- T-0128 Tyrant's Lament is a ship and Plenary Orbital a space dock everywhere (data-driven counts-as).
+- T-0129 Splicer exact per-hit targets recorded in battle hit targets.
+- T-0116 8 PAX mechs + 3 breakthroughs, all coded (status review).
+- T-0130 Incentive Program choice (status review).
+- QA: 8579 passed, 112 skipped; ruff and mypy clean; PAX coverage 190 coded / 16 partial / 28 text-only.
+- Model lesson: Beam fine for small precise tickets but over-reports and skips tests; Savant a strong reviewer; Sonnet best quality.
+- Next: T-0119, T-0126, immunity points for the two relic units, partial-card mechanics.

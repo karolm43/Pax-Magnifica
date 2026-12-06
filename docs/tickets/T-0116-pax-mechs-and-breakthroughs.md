@@ -1,7 +1,7 @@
 ---
 id: T-0116
 title: Code the 8 PAX mechs and 3 PAX breakthroughs
-status: open
+status: review
 owner: builder
 scope: backend
 created: 2026-12-05
@@ -49,9 +49,9 @@ Viper Hollow (Obsidian); breakthroughs Archon's Gift (Xxcha), The Reaping (Obsid
 
 ## Steps
 
-1. Faction hooks above — PAX registrations; new gates (Letani structure/ground force, Valkyrie capacity, Moll
+1. Faction hooks above - PAX registrations; new gates (Letani structure/ground force, Valkyrie capacity, Moll
    destroyed structures in the invasion ctx) as central points, not `if faction ==`.
-2. `tests/test_pax_mechs_breakthroughs.py` (new) — one `PaxCardCase` per card; flow scenarios.
+2. `tests/test_pax_mechs_breakthroughs.py` (new) - one `PaxCardCase` per card; flow scenarios.
 3. R62 / R67 PAX entries.
 
 ## Done when
@@ -81,4 +81,119 @@ Night lanes: commit only this ticket's files, not `docs/PAX_COVERAGE.md`; never 
 
 - Unit upgrades (T-0112/T-0113), faction techs (T-0114), leaders, frontend.
 
+## Result
+
+Reworked from the Beam draft (`98c3eee6`, `d9c6161a`, `d30230e9`) by a Sonnet builder. Commits:
+`1ab6ae9f` (code + tests + literal guard), `d47fea17` (API flows + R67 ?67.12), `b399f469` (catalogue
+guard + a map-binding fix in a test). Nothing pushed.
+
+### Per card: all 11 are `coded` (none `partial`)
+
+| Card | Status | What the PAX version does (all numbers from the card text) |
+|---|---|---|
+| Ember Colossus | coded | Star Forge clause re-registered; the flagship's ACTION (The Inferno) now fires `FACTION_ABILITY_USED` and also triggers it |
+| Letani Behemoth | coded | no space-dock production (any producer that counts as a dock), structure + ground force (`units.ground_force_structures`, read by capture), no transport off a planet (`movement.planet_cargo_forbidden`: pickup, route preview, retreat), never a structure for objectives |
+| Moll Terminus | coded | sustain denial in the whole system; `INVASION/END` ctx built by `invasion.destroyed_structures` from the Establish Control results; 2 TG per qualifying planet |
+| Moyin's Ashes | coded | discount on the combat planet, mech-for-infantry and mech-for-mech options, the official mech DEPLOY gated off under PAX |
+| Reclaimer | coded | official trigger + infantry on legendary / Mecatol Rex |
+| Valkyrie Exoskeleton | coded | capacity window after a space combat (`capacity.cargo_exempt`), hit on sustain and on destruction in ground combat, +1 to one infantry for the active player |
+| Viper EX-23 | coded | official coexistence choice + DEPLOY at the end of the status phase (non-home planet, owner with no scored secret) |
+| Viper Hollow | coded | official clause + readies the planet (the PAX text is NOT identical to the official one: "and ready it") |
+| The Sowing | coded | end of the status phase: supply TG per shared scored secret, then up to 3 own TG; no "when you gain" clause |
+| The Reaping | coded | 1 TG per control token of the defeated puppeted player on plot cards; harvest clause re-registered |
+| Archon's Gift | coded | planet swap for spending and agenda votes (`payment.planet_swap`), free secondary while coexisting on that player's planet |
+
+Defects of the draft fixed: Moll TG hardcoded -> `card_amounts`; `getattr(new_state, "control_changes")`
+-> `invasion.destroyed_structures(inv)` (Establish Control results of this invasion only); whole-board
+mech scan -> the planets of the invaded system; The Reaping used `len(plots.in_play)` -> `plots.token_count`;
+The Sowing timing re-registered only moved the official hook -> the real PAX sentences; Viper Hollow was
+declared "identical" but the PAX text adds "ready it"; Letani registered `structure_ground_forces`
+(the opposite direction) -> new `units.ground_force_structures`; Valkyrie capacity predicate had no window
+(now: space combat in the system, ships left, until the invasion/production step); Archon's Gift re-used the
+spend-only flex for a text that says "when you exhaust a planet".
+
+### Tests (all green)
+
+- `tests/test_pax_mechs_breakthroughs.py` - 43 tests, each a `PaxCardCase` run in an official and a PAX
+  game (or a plain assertion over the same run): `test_ember_colossus_flagship_ability`,
+  `test_ember_colossus_star_forge_adjacent`, `test_letani_cannot_be_produced_by_a_space_dock`,
+  `test_letani_cannot_be_transported_off_a_planet`, `test_letani_is_a_structure_and_a_ground_force`,
+  `test_letani_is_not_a_structure_for_scoring_objectives`,
+  `test_moll_terminus_trade_goods_for_destroyed_structures`,
+  `test_moll_terminus_needs_a_destroyed_structure_on_its_planet`,
+  `test_moll_terminus_denies_sustain_damage_in_the_whole_system`, five `test_moyin_ashes_*`,
+  `test_reclaimer_infantry_on_mecatol_rex`, `..._on_a_legendary_planet`,
+  `..._offers_no_infantry_on_an_ordinary_planet`, `test_valkyrie_hit_when_destroyed`,
+  `test_valkyrie_hit_after_sustain_damage`, `test_valkyrie_gives_the_active_player_an_infantry_bonus`,
+  `test_valkyrie_does_not_count_against_capacity_after_space_combat`,
+  `test_viper_ex23_deploys_into_coexistence_at_the_end_of_the_status_phase`,
+  `test_viper_ex23_deploy_targets_exclude_home_planets_and_players_with_secrets`,
+  `test_viper_hollow_readies_the_planet_it_takes`, `test_the_sowing_*` (2), `test_the_reaping_*` (3),
+  `test_archons_gift_*` (4), and `test_no_card_of_the_batch_is_partial[11 keys]`. Acts drive
+  `faction_components.play`, `production.produce`, `movement.move_fleet`, the invasion steps +
+  `clear_invasion`, `battle.start_combat`, `tactical.end_tactical_action`, `turn_flow.next_round`, `_fight`
+  and `unit_ops.remove_units`; the Valkyrie sustain / space-combat-end clauses and the Reaping win
+  fire the combat events the engine fires (the convention of `tests/factions`).
+- API flows (`tests/factions/test_flows_<faction>.py`): `test_pax_ember_colossus_answers_the_flagship_ability`,
+  `test_pax_moyin_ashes_discount_and_deploy_options`, `test_pax_moyin_ashes_replaces_a_mech_with_a_mech`,
+  `test_pax_reclaimer_places_an_infantry_on_mecatol_rex`,
+  `test_pax_status_phase_end_viper_deploy_and_sowing`, `test_pax_moll_terminus_pays_for_destroyed_structures`,
+  `test_pax_letani_behemoth_cannot_be_transported`, `test_pax_valkyrie_stays_on_the_ships_after_the_space_combat`.
+  Only `units:muaat_mech`, `units:winnu_mech`, `units:firmament_mech`, `breakthroughs:firmamentbt` are
+  `@covers` (the guard accepts only components that are interactive in the official game).
+- Guards: `tests/test_pax_literal_guard.py` (`_T0116` table), `tests/test_pax_catalogue_guard.py`
+  (winnu / yin listed as direct gate callers).
+
+### QA (run in this session)
+
+- `uv run pytest -q -n auto tests/test_pax_mechs_breakthroughs.py tests/factions tests/test_pax_literal_guard.py
+  tests/test_activity.py tests/test_no_hardcoded_data_guard.py -k "muaat or ... or coverage"` - 644 passed
+  after the Yin helper fix.
+- `uv run pytest -q -n auto --dist worksteal --ignore=tests/engine` - **8579 passed, 112 skipped** (twice;
+  the first run found the catalogue guard and an adjacency-binding flake in my own test, both fixed).
+- `uv run ruff check src tests` - clean. `uv run mypy src tests` - clean (778 files).
+- Skipped: `tests/engine` (slow, out of the ticket QA); `src.audit.pax_coverage --write` (the ticket
+  forbids committing `docs/PAX_COVERAGE.md`; the orchestrator regenerates it). The coverage status of the
+  11 cards is pinned by `test_no_card_of_the_batch_is_partial`.
+- Guards on a clean checkout of `b399f469` (git worktree): literal guard, flow coverage, catalogue guard, `test_pax_mechs_breakthroughs`, activity, hardcoded-data guard, `test_tickets` - 1369 passed.
+
+### Other builders' commits swept up hunks of this ticket
+
+`ec4376df` (T-0125) committed my `card_amounts.py` block and `57432178` (T-0128 re-review) committed my
+`movement.py` / `retreat`-side gate hunk before `rules_hooks.py` had the new points, so those two HEADs
+referenced `POINT_MOVEMENT_PLANET_CARGO_FORBIDDEN` before it existed (a code path only reached by a
+mech move; no guard saw it). `1ab6ae9f` completes them; nothing was rewritten.
+
+### Open questions
+
+None blocking. See `## Decisions for review`.
+
 ## Decisions for review
+
+1. **Moll Terminus "destroy structures on this planet"** counts structures removed when the attacker
+   takes the planet (Establish Control, R_invasion 5.1). A Letani Behemoth (a structure too) killed in
+   the ground combat is NOT counted: ground-combat losses are not tracked per planet and no ruling
+   treats a destroyed ground-force structure there. One gain of 2 per planet whose Moll qualifies
+   (F_mentak.md:26).
+2. **Moyin's Ashes "1 less influence"** is applied once per use when the Yin has a Moyin's Ashes ON the
+   combat planet ("on this planet"); the mech-for-mech option makes Indoctrination possible against an
+   opponent with only mechs (the official F_yin.md:10 ruling belongs to the official card).
+3. **Valkyrie +1 to "1 infantry in this system"**: one infantry per system, several Valkyries do not
+   add a second infantry (the card names one; `POINT_COMBAT_SINGLE_UNIT_BONUS` is per unit type).
+4. **Valkyrie capacity window** ends when the invasion step is closed or the production step starts, and
+   it needs ships of the owner in the system. A system with no invasion keeps the mech until the action
+   leaves the combat step (the next capacity check removes it).
+5. **Valkyrie hit when destroyed** is added only while a hit assignment is running
+   (`battle.add_combat_hits` needs the ASSIGN step); a Valkyrie destroyed by an effect outside the
+   assignment (e.g. an action card) produces no hit.
+6. **Archon's Gift swap**: the larger of the two values is used automatically for spending and votes
+   (the swap can only help; "Auto" is allowed for spending, and the vote value is a derived number, not a
+   decision). Other readers of a planet's values (effects that count influence without exhausting) are
+   unchanged.
+7. **The Sowing "another player has also scored"** = the same secret objective card in the scored list
+   of another player (cards can be scored twice only through the Firmament/Obsidian effects).
+8. **Letani Behemoth "cannot be produced by Space Docks"** is a FORBID on every producer that counts as a
+   space dock (`unit_catalog.is_space_dock`); the Letani's own PRODUCTION 2 and every other producer can
+   still produce it. The card's data PRODUCTION/PLANETARY SHIELD values are used as printed.
+9. Yin `_indoctrination_types(state, player)` keeps working without a combat (official tests); the cost
+   and the targets are exact only with the combat.

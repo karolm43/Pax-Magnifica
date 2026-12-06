@@ -46,8 +46,9 @@ War Funding.
   convoys commodity cap applies (official commodity rules), reduction before orders; ragh — structure limits apply,
   the player picks the dock; fires — only a real research (not gaining without research); antivirus — the holder's
   own cards are unaffected; gift — holder is highest initiative ⇒ `F_naalu.md:27`; pop — no cruiser/destroyer on
-  the board ⇒ nothing happens. **Left for the user, do not decide:** Support for the Throne vs VP lost to Absol
-  agendas (Absol is not coded yet) — note it as open in `## Result`. A card with no reasonable analogue stays
+  the board ⇒ nothing happens. **User decision 2026-12-06:** Support for the Throne vs VP lost to Absol agendas —
+  a VP lost to an agenda is a plain VP loss and never touches the tokens on Support for the Throne; when the note is
+  later returned, its holder still loses VP equal to the tokens on it. A card with no reasonable analogue stays
   `text-only`.
 - Every note pops up automatically (`AGENTS.md` "Every player-usable component"), Activity entries, API flow in
   `tests/factions/test_flows_<faction>.py` (guard `test_flow_coverage.py`). Kit `tests/pax_kit.py`.

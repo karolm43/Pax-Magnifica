@@ -16,7 +16,9 @@ implementation decisions. Relics are classified by the same diff; the plan's tab
 split them (they are 'mixed' there).
 
 **Status**: `coded` = a PAX hook/effect/inputs/ability is registered
-(`rules_hooks.variant_delta_registered`, T-0077); `inherits-official` = `inherit_official`
+(`rules_hooks.variant_delta_registered`, T-0077); `partial` = some clauses automated but
+the card declared a clause not automated yet (`rules_hooks.declare_partial`, T-0110);
+`inherits-official` = `inherit_official`
 is set but no delta exists yet; `text-only` = nothing coded (manual tracking); `official` =
 a card of a PAX deck kept from the official set (choice O). A numbers-only card whose number
 is read from the card text of the content set (`core/card_amounts`) counts as `coded` - the
@@ -28,9 +30,10 @@ Unique cards: **241** (copies of one card share a row; `Copies` column).
 
 | Status | Cards |
 |---|---:|
-| `coded` | 12 |
+| `partial` | 16 |
+| `coded` | 190 |
 | `inherits-official` | 0 |
-| `text-only` | 222 |
+| `text-only` | 28 |
 | `official` | 7 |
 
 | Change class | Cards |
@@ -71,55 +74,55 @@ is in this class - a unit's card text is not identical after masking.
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
 | `bsp_amass_wealth` | Amass Wealth | black_spectrum | `amass_wealth` | numbers only | `coded` | 1 |
-| `bsp_become_legend` | Become a Legend | black_spectrum | `become_legend` | partly changed | `text-only` | 1 |
+| `bsp_become_legend` | Become a Legend | black_spectrum | `become_legend` | partly changed | `coded` | 1 |
 | `bsp_centralize_trade` | Centralize Galactic Trade | black_spectrum | `centralize_trade` | numbers only | `coded` | 1 |
-| `bsp_command_armada` | Command an Armada | black_spectrum | `command_armada` | official text + addition | `text-only` | 1 |
-| `bsp_control_borderlands` | Control the Borderlands | black_spectrum | `control_borderlands` | official text + addition | `text-only` | 1 |
-| `bsp_develop` | Develop Weaponry | black_spectrum | `develop` | mostly new | `text-only` | 1 |
-| `bsp_diversify` | Diversify Research | black_spectrum | `diversify` | mostly new | `text-only` | 1 |
-| `bsp_engineer_marvel` | Engineer a Marvel | black_spectrum | `engineer_marvel` | partly changed | `text-only` | 1 |
+| `bsp_command_armada` | Command an Armada | black_spectrum | `command_armada` | official text + addition | `coded` | 1 |
+| `bsp_control_borderlands` | Control the Borderlands | black_spectrum | `control_borderlands` | official text + addition | `coded` | 1 |
+| `bsp_develop` | Develop Weaponry | black_spectrum | `develop` | mostly new | `coded` | 1 |
+| `bsp_diversify` | Diversify Research | black_spectrum | `diversify` | mostly new | `coded` | 1 |
+| `bsp_engineer_marvel` | Engineer a Marvel | black_spectrum | `engineer_marvel` | partly changed | `coded` | 1 |
 | `bsp_monument` | Erect a Monument | black_spectrum | `monument` | numbers only | `coded` | 1 |
-| `bsp_expand_borders` | Expand Borders | black_spectrum | `expand_borders` | partly changed | `text-only` | 1 |
-| `bsp_deep_space` | Explore Deep Space | black_spectrum | `deep_space` | official text + addition | `text-only` | 1 |
+| `bsp_expand_borders` | Expand Borders | black_spectrum | `expand_borders` | partly changed | `coded` | 1 |
+| `bsp_deep_space` | Explore Deep Space | black_spectrum | `deep_space` | official text + addition | `coded` | 1 |
 | `bsp_golden_age` | Found a Golden Age | black_spectrum | `golden_age` | numbers only | `coded` | 1 |
 | `bsp_galvanize` | Galvanize the People | black_spectrum | `galvanize` | numbers only | `coded` | 1 |
 | `bsp_vast_reserves` | Hold Vast Reserves | black_spectrum | `vast_reserves` | numbers only | `coded` | 1 |
-| `bsp_intimidate` | Intimidate Council | black_spectrum | `intimidate` | partly changed | `text-only` | 1 |
+| `bsp_intimidate` | Intimidate Council | black_spectrum | `intimidate` | partly changed | `coded` | 1 |
 | `bsp_lead` | Lead from the Front | black_spectrum | `lead` | numbers only | `coded` | 1 |
-| `bsp_make_history` | Make History | black_spectrum | `make_history` | partly changed | `text-only` | 1 |
+| `bsp_make_history` | Make History | black_spectrum | `make_history` | partly changed | `coded` | 1 |
 | `bsp_manipulate_law` | Manipulate Galactic Law | black_spectrum | `manipulate_law` | numbers only | `coded` | 1 |
-| `bsp_master_science` | Master the Sciences | black_spectrum | `master_science` | mostly new | `text-only` | 1 |
+| `bsp_master_science` | Master the Sciences | black_spectrum | `master_science` | mostly new | `coded` | 1 |
 | `bsp_trade_routes` | Negotiate Trade Routes | black_spectrum | `trade_routes` | numbers only | `coded` | 1 |
-| `bsp_vast_territories` | Patrol Vast Territories | black_spectrum | `vast_territories` | official text + addition | `text-only` | 1 |
-| `bsp_outer_rim` | Populate the Outer Rim | black_spectrum | `outer_rim` | official text + addition | `text-only` | 1 |
-| `bsp_raise_fleet` | Raise a Fleet | black_spectrum | `raise_fleet` | official text + addition | `text-only` | 1 |
+| `bsp_vast_territories` | Patrol Vast Territories | black_spectrum | `vast_territories` | official text + addition | `coded` | 1 |
+| `bsp_outer_rim` | Populate the Outer Rim | black_spectrum | `outer_rim` | official text + addition | `coded` | 1 |
+| `bsp_raise_fleet` | Raise a Fleet | black_spectrum | `raise_fleet` | official text + addition | `coded` | 1 |
 | `bsp_ancient_monuments` | Reclaim Ancient Monuments | black_spectrum | `ancient_monuments` | numbers only | `coded` | 1 |
-| `bsp_revolutionize` | Revolutionize Warfare | black_spectrum | `revolutionize` | mostly new | `text-only` | 1 |
-| `bsp_subdue` | Subdue the Galaxy | black_spectrum | `subdue` | partly changed | `text-only` | 1 |
+| `bsp_revolutionize` | Revolutionize Warfare | black_spectrum | `revolutionize` | mostly new | `coded` | 1 |
+| `bsp_subdue` | Subdue the Galaxy | black_spectrum | `subdue` | partly changed | `coded` | 1 |
 | `bsp_sway_council` | Sway the Council | black_spectrum | `sway_council` | numbers only | `coded` | 1 |
 
 ### secret_objectives (18)
 
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
-| `bsp_ans` | Adapt New Strategies | black_spectrum | `ans` | partly changed | `text-only` | 1 |
-| `bsp_btgk` | Become the Gatekeeper | black_spectrum | `btgk` | official text + addition | `text-only` | 1 |
-| `bsp_btv` | Brave the Void | black_spectrum | `btv` | official text + addition | `text-only` | 1 |
-| `bsp_dyp` | Demonstrate Your Power | black_spectrum | `dyp` | partly changed | `text-only` | 1 |
-| `bsp_dp` | Dictate Policy | black_spectrum | `dp` | partly changed | `text-only` | 1 |
-| `bsp_eh` | Establish Hegemony | black_spectrum | `eh` | official text + addition | `text-only` | 1 |
-| `bsp_fc` | Foster Cohesion | black_spectrum | `fc` | official text + addition | `text-only` | 1 |
-| `bsp_fwm` | Fuel the War Machine | black_spectrum | `fwm` | partly changed | `text-only` | 1 |
-| `bsp_gamf` | Gather a Mighty Fleet | black_spectrum | `gamf` | partly changed | `text-only` | 1 |
-| `bsp_hrm` | Hoard Raw Materials | black_spectrum | `hrm` | official text + addition | `text-only` | 1 |
-| `bsp_lsc` | Learn the Secrets of the Cosmos | black_spectrum | `lsc` | official text + addition | `text-only` | 1 |
-| `bsp_mlp` | Master the Laws of Physics | black_spectrum | `mlp` | official text + addition | `text-only` | 1 |
-| `bsp_mtm` | Mechanize The Military | black_spectrum | `mtm` | partly changed | `text-only` | 1 |
-| `bsp_sai` | Seize an Icon | black_spectrum | `sai` | partly changed | `text-only` | 1 |
-| `bsp_sar` | Spark a Rebellion | black_spectrum | `sar` | official text + addition | `text-only` | 1 |
-| `bsp_sb` | Strengthen Bonds | black_spectrum | `sb` | partly changed | `text-only` | 1 |
-| `bsp_te` | Threaten Enemies | black_spectrum | `te` | official text + addition | `text-only` | 1 |
-| `bsp_uf` | Unveil Flagship | black_spectrum | `uf` | mostly new | `text-only` | 1 |
+| `bsp_ans` | Adapt New Strategies | black_spectrum | `ans` | partly changed | `coded` | 1 |
+| `bsp_btgk` | Become the Gatekeeper | black_spectrum | `btgk` | official text + addition | `coded` | 1 |
+| `bsp_btv` | Brave the Void | black_spectrum | `btv` | official text + addition | `coded` | 1 |
+| `bsp_dyp` | Demonstrate Your Power | black_spectrum | `dyp` | partly changed | `coded` | 1 |
+| `bsp_dp` | Dictate Policy | black_spectrum | `dp` | partly changed | `coded` | 1 |
+| `bsp_eh` | Establish Hegemony | black_spectrum | `eh` | official text + addition | `coded` | 1 |
+| `bsp_fc` | Foster Cohesion | black_spectrum | `fc` | official text + addition | `coded` | 1 |
+| `bsp_fwm` | Fuel the War Machine | black_spectrum | `fwm` | partly changed | `coded` | 1 |
+| `bsp_gamf` | Gather a Mighty Fleet | black_spectrum | `gamf` | partly changed | `coded` | 1 |
+| `bsp_hrm` | Hoard Raw Materials | black_spectrum | `hrm` | official text + addition | `coded` | 1 |
+| `bsp_lsc` | Learn the Secrets of the Cosmos | black_spectrum | `lsc` | official text + addition | `coded` | 1 |
+| `bsp_mlp` | Master the Laws of Physics | black_spectrum | `mlp` | official text + addition | `coded` | 1 |
+| `bsp_mtm` | Mechanize The Military | black_spectrum | `mtm` | partly changed | `coded` | 1 |
+| `bsp_sai` | Seize an Icon | black_spectrum | `sai` | partly changed | `coded` | 1 |
+| `bsp_sar` | Spark a Rebellion | black_spectrum | `sar` | official text + addition | `coded` | 1 |
+| `bsp_sb` | Strengthen Bonds | black_spectrum | `sb` | partly changed | `coded` | 1 |
+| `bsp_te` | Threaten Enemies | black_spectrum | `te` | official text + addition | `coded` | 1 |
+| `bsp_uf` | Unveil Flagship | black_spectrum | `uf` | mostly new | `coded` | 1 |
 
 ## P4 - Technologies and mechs (54)
 
@@ -127,65 +130,65 @@ is in this class - a unit's card text is not identical after masking.
 
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
-| `bsp_helios2`, `bsp_bastion_spacedock2` | 4X41C "Helios" V2 | black_spectrum | `helios2` | official text + addition | `text-only` | 1 |
-| `bsp_ac2`, `bsp_sol_carrier2` | Advanced Carrier II | black_spectrum | `ac2` | official text + addition | `text-only` | 1 |
-| `bsp_ah` | Aerie Hololattice | black_spectrum | `ah` | official text + addition | `text-only` | 1 |
-| `bsp_amd` | Antimass Deflectors | black_spectrum | `amd` | official text + addition | `text-only` | 1 |
-| `bsp_asc` | Assault Cannon | black_spectrum | `asc` | official text + addition | `text-only` | 1 |
-| `bsp_bio` | Bioplasmosis | black_spectrum | `bio` | partly changed | `text-only` | 1 |
-| `bsp_cl2`, `bsp_mahact_infantry2` | Crimson Legionnaire II | black_spectrum | `cl2` | partly changed | `text-only` | 1 |
-| `bsp_dxa` | Dacxive Animators | black_spectrum | `dxa` | partly changed | `text-only` | 1 |
-| `bsp_ds` | Dimensional Splicer | black_spectrum | `ds` | partly changed | `text-only` | 1 |
-| `bsp_dt2`, `bsp_cabal_spacedock2` | Dimensional Tear II | black_spectrum | `dt2` | official text + addition | `text-only` | 1 |
-| `bsp_da` | Duranium Armor | black_spectrum | `da` | partly changed | `text-only` | 1 |
+| `bsp_helios2`, `bsp_bastion_spacedock2` | 4X41C "Helios" V2 | black_spectrum | `helios2` | official text + addition | `coded` | 1 |
+| `bsp_ac2`, `bsp_sol_carrier2` | Advanced Carrier II | black_spectrum | `ac2` | official text + addition | `coded` | 1 |
+| `bsp_ah` | Aerie Hololattice | black_spectrum | `ah` | official text + addition | `coded` | 1 |
+| `bsp_amd` | Antimass Deflectors | black_spectrum | `amd` | official text + addition | `coded` | 1 |
+| `bsp_asc` | Assault Cannon | black_spectrum | `asc` | official text + addition | `coded` | 1 |
+| `bsp_bio` | Bioplasmosis | black_spectrum | `bio` | partly changed | `coded` | 1 |
+| `bsp_cl2`, `bsp_mahact_infantry2` | Crimson Legionnaire II | black_spectrum | `cl2` | partly changed | `coded` | 1 |
+| `bsp_dxa` | Dacxive Animators | black_spectrum | `dxa` | partly changed | `coded` | 1 |
+| `bsp_ds` | Dimensional Splicer | black_spectrum | `ds` | partly changed | `coded` | 1 |
+| `bsp_dt2`, `bsp_cabal_spacedock2` | Dimensional Tear II | black_spectrum | `dt2` | official text + addition | `coded` | 1 |
+| `bsp_da` | Duranium Armor | black_spectrum | `da` | partly changed | `coded` | 1 |
 | `bsp_ers` | E-Res Siphons | black_spectrum | `ers` | numbers only | `coded` | 1 |
-| `bsp_fl` | Fleet Logistics | black_spectrum | `fl` | official text + addition | `text-only` | 1 |
-| `bsp_ffac2`, `bsp_saar_spacedock2` | Floating Factory II | black_spectrum | `ffac2` | official text + addition | `text-only` | 1 |
-| `bsp_gls` | Graviton Laser System | black_spectrum | `gls` | official text + addition | `text-only` | 1 |
-| `bsp_gd` | Gravity Drive | black_spectrum | `gd` | official text + addition | `text-only` | 1 |
-| `bsp_htp` | Hegemonic Trade Policy | black_spectrum | `htp` | partly changed | `text-only` | 1 |
-| `bsp_hm` | Hyper Metabolism | black_spectrum | `hm` | partly changed | `text-only` | 1 |
-| `bsp_ic` | Impulse Core | black_spectrum | `ic` | partly changed | `text-only` | 1 |
-| `bsp_inf2`, `bsp_infantry2` | Infantry II | black_spectrum | `inf2` | partly changed | `text-only` | 1 |
-| `bsp_is` | Inheritance Systems | black_spectrum | `is` | partly changed | `text-only` | 1 |
-| `bsp_it` | Instinct Training | black_spectrum | `it` | partly changed | `text-only` | 1 |
-| `bsp_ie` | Integrated Economy | black_spectrum | `ie` | mostly new | `text-only` | 1 |
-| `bsp_l4` | L4 Disruptors | black_spectrum | `l4` | mostly new | `text-only` | 1 |
-| `bsp_lgf` | Lazax Gate Folding | black_spectrum | `lgf` | mostly new | `text-only` | 1 |
-| `bsp_lw2`, `bsp_arborec_infantry2` | Letani Warrior II | black_spectrum | `lw2` | partly changed | `text-only` | 1 |
-| `bsp_md` | Magen Defense Grid | black_spectrum | `md` | mostly new | `text-only` | 1 |
-| `bsp_mr` | Magmus Reactor | black_spectrum | `mr` | official text + addition | `text-only` | 1 |
-| `bsp_nm` | Neural Motivator | black_spectrum | `nm` | official text + addition | `text-only` | 1 |
-| `bsp_ps` | Plasma Scoring | black_spectrum | `ps` | partly changed | `text-only` | 1 |
-| `bsp_pi` | Predictive Intelligence | black_spectrum | `pi` | partly changed | `text-only` | 1 |
-| `bsp_pm` | Production Biomes | black_spectrum | `pm` | partly changed | `text-only` | 1 |
-| `bsp_pws2`, `bsp_muaat_warsun2` | Prototype War Sun II | black_spectrum | `pws2` | official text + addition | `text-only` | 1 |
-| `bsp_pa` | Psychoarchaeology | black_spectrum | `pa` | mostly new | `text-only` | 1 |
-| `bsp_st` | Sarween Tools | black_spectrum | `st` | official text + addition | `text-only` | 1 |
-| `bsp_sdn` | Scanlink Drone Network | black_spectrum | `sdn` | official text + addition | `text-only` | 1 |
-| `bsp_sar` | Self-Assembly Routines | black_spectrum | `sar` | mostly new | `text-only` | 1 |
-| `bsp_sr` | Sling Relay | black_spectrum | `sr` | official text + addition | `text-only` | 1 |
-| `bsp_sd2`, `bsp_spacedock2` | Space Dock II | black_spectrum | `sd2` | official text + addition | `text-only` | 1 |
-| `bsp_scc` | Spatial Conduit Cylinders | black_spectrum | `scc` | partly changed | `text-only` | 1 |
-| `bsp_so2`, `bsp_sol_infantry2` | Spec Ops II | black_spectrum | `so2` | partly changed | `text-only` | 1 |
-| `bsp_sdn2`, `bsp_l1z1x_dreadnought2` | Super Dreadnought II | black_spectrum | `sdn2` | official text + addition | `text-only` | 1 |
-| `bsp_td` | Transit Diodes | black_spectrum | `td` | official text + addition | `text-only` | 1 |
-| `bsp_vpw` | Valkyrie Particle Weave | black_spectrum | `vpw` | official text + addition | `text-only` | 1 |
-| `bsp_x89c4` | X-89 Bacterial Weapon | black_spectrum | `x89c4` | mostly new | `text-only` | 1 |
-| `bsp_yso` | Yin Spinner | black_spectrum | `yso` | official text + addition | `text-only` | 1 |
+| `bsp_fl` | Fleet Logistics | black_spectrum | `fl` | official text + addition | `coded` | 1 |
+| `bsp_ffac2`, `bsp_saar_spacedock2` | Floating Factory II | black_spectrum | `ffac2` | official text + addition | `coded` | 1 |
+| `bsp_gls` | Graviton Laser System | black_spectrum | `gls` | official text + addition | `partial` | 1 |
+| `bsp_gd` | Gravity Drive | black_spectrum | `gd` | official text + addition | `coded` | 1 |
+| `bsp_htp` | Hegemonic Trade Policy | black_spectrum | `htp` | partly changed | `coded` | 1 |
+| `bsp_hm` | Hyper Metabolism | black_spectrum | `hm` | partly changed | `coded` | 1 |
+| `bsp_ic` | Impulse Core | black_spectrum | `ic` | partly changed | `coded` | 1 |
+| `bsp_inf2`, `bsp_infantry2` | Infantry II | black_spectrum | `inf2` | partly changed | `coded` | 1 |
+| `bsp_is` | Inheritance Systems | black_spectrum | `is` | partly changed | `coded` | 1 |
+| `bsp_it` | Instinct Training | black_spectrum | `it` | partly changed | `coded` | 1 |
+| `bsp_ie` | Integrated Economy | black_spectrum | `ie` | mostly new | `partial` | 1 |
+| `bsp_l4` | L4 Disruptors | black_spectrum | `l4` | mostly new | `coded` | 1 |
+| `bsp_lgf` | Lazax Gate Folding | black_spectrum | `lgf` | mostly new | `coded` | 1 |
+| `bsp_lw2`, `bsp_arborec_infantry2` | Letani Warrior II | black_spectrum | `lw2` | partly changed | `coded` | 1 |
+| `bsp_md` | Magen Defense Grid | black_spectrum | `md` | mostly new | `coded` | 1 |
+| `bsp_mr` | Magmus Reactor | black_spectrum | `mr` | official text + addition | `coded` | 1 |
+| `bsp_nm` | Neural Motivator | black_spectrum | `nm` | official text + addition | `coded` | 1 |
+| `bsp_ps` | Plasma Scoring | black_spectrum | `ps` | partly changed | `coded` | 1 |
+| `bsp_pi` | Predictive Intelligence | black_spectrum | `pi` | partly changed | `coded` | 1 |
+| `bsp_pm` | Production Biomes | black_spectrum | `pm` | partly changed | `coded` | 1 |
+| `bsp_pws2`, `bsp_muaat_warsun2` | Prototype War Sun II | black_spectrum | `pws2` | official text + addition | `partial` | 1 |
+| `bsp_pa` | Psychoarchaeology | black_spectrum | `pa` | mostly new | `coded` | 1 |
+| `bsp_st` | Sarween Tools | black_spectrum | `st` | official text + addition | `coded` | 1 |
+| `bsp_sdn` | Scanlink Drone Network | black_spectrum | `sdn` | official text + addition | `coded` | 1 |
+| `bsp_sar` | Self-Assembly Routines | black_spectrum | `sar` | mostly new | `coded` | 1 |
+| `bsp_sr` | Sling Relay | black_spectrum | `sr` | official text + addition | `coded` | 1 |
+| `bsp_sd2`, `bsp_spacedock2` | Space Dock II | black_spectrum | `sd2` | official text + addition | `coded` | 1 |
+| `bsp_scc` | Spatial Conduit Cylinders | black_spectrum | `scc` | partly changed | `coded` | 1 |
+| `bsp_so2`, `bsp_sol_infantry2` | Spec Ops II | black_spectrum | `so2` | partly changed | `coded` | 1 |
+| `bsp_sdn2`, `bsp_l1z1x_dreadnought2` | Super Dreadnought II | black_spectrum | `sdn2` | official text + addition | `coded` | 1 |
+| `bsp_td` | Transit Diodes | black_spectrum | `td` | official text + addition | `coded` | 1 |
+| `bsp_vpw` | Valkyrie Particle Weave | black_spectrum | `vpw` | official text + addition | `coded` | 1 |
+| `bsp_x89c4` | X-89 Bacterial Weapon | black_spectrum | `x89c4` | mostly new | `partial` | 1 |
+| `bsp_yso` | Yin Spinner | black_spectrum | `yso` | official text + addition | `coded` | 1 |
 
 ### units (8)
 
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
-| `bsp_muaat_mech` | Ember Colossus | black_spectrum | `muaat_mech` | official text + addition | `text-only` | 1 |
-| `bsp_arborec_mech` | Letani Behemoth | black_spectrum | `arborec_mech` | mostly new | `text-only` | 1 |
-| `bsp_mentak_mech` | Moll Terminus | black_spectrum | `mentak_mech` | official text + addition | `text-only` | 1 |
-| `bsp_yin_mech` | Moyin's Ashes | black_spectrum | `yin_mech` | partly changed | `text-only` | 1 |
-| `bsp_winnu_mech` | Reclaimer | black_spectrum | `winnu_mech` | partly changed | `text-only` | 1 |
-| `bsp_sardakk_mech` | Valkyrie Exoskeleton | black_spectrum | `sardakk_mech` | partly changed | `text-only` | 1 |
-| `bsp_firmament_mech` | Viper EX-23 | black_spectrum | `firmament_mech` | official text + addition | `text-only` | 1 |
-| `bsp_obsidian_mech` | Viper Hollow | black_spectrum | `obsidian_mech` | official text + addition | `text-only` | 1 |
+| `bsp_muaat_mech` | Ember Colossus | black_spectrum | `muaat_mech` | official text + addition | `coded` | 1 |
+| `bsp_arborec_mech` | Letani Behemoth | black_spectrum | `arborec_mech` | mostly new | `coded` | 1 |
+| `bsp_mentak_mech` | Moll Terminus | black_spectrum | `mentak_mech` | official text + addition | `coded` | 1 |
+| `bsp_yin_mech` | Moyin's Ashes | black_spectrum | `yin_mech` | partly changed | `coded` | 1 |
+| `bsp_winnu_mech` | Reclaimer | black_spectrum | `winnu_mech` | partly changed | `coded` | 1 |
+| `bsp_sardakk_mech` | Valkyrie Exoskeleton | black_spectrum | `sardakk_mech` | partly changed | `coded` | 1 |
+| `bsp_firmament_mech` | Viper EX-23 | black_spectrum | `firmament_mech` | official text + addition | `coded` | 1 |
+| `bsp_obsidian_mech` | Viper Hollow | black_spectrum | `obsidian_mech` | official text + addition | `coded` | 1 |
 
 ## P5 - Leaders, breakthroughs, notes and plot cards (45)
 
@@ -193,36 +196,36 @@ is in this class - a unit's card text is not identical after masking.
 
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
-| `bsp_l1z1xcommander` | 2RAM | black_spectrum | `l1z1xcommander` | mostly new | `text-only` | 1 |
-| `bsp_solcommander` | Claire Gibson | black_spectrum | `solcommander` | partly changed | `text-only` | 1 |
-| `bsp_yinhero` | Dannel of the Tenth | black_spectrum | `yinhero` | partly changed | `text-only` | 1 |
-| `bsp_letnevhero` | Darktalon Treilla | black_spectrum | `letnevhero` | official text + addition | `text-only` | 1 |
-| `bsp_arboreccommander` | Dirzuga Rophal | black_spectrum | `arboreccommander` | official text + addition | `text-only` | 1 |
-| `bsp_xxchacommander` | Elder Qanoj | black_spectrum | `xxchacommander` | official text + addition | `text-only` | 1 |
-| `bsp_ghostagent` | Emissary Taivra | black_spectrum | `ghostagent` | mostly new | `text-only` | 1 |
-| `bsp_solagent` | Evelyn DeLouis | black_spectrum | `solagent` | official text + addition | `text-only` | 1 |
-| `bsp_xxchaagent` | Ggrocuto Rinn | black_spectrum | `xxchaagent` | mostly new | `text-only` | 1 |
-| `bsp_l1z1xagent` | I48S | black_spectrum | `l1z1xagent` | partly changed | `text-only` | 1 |
-| `bsp_mentakhero` | Ipswitch, Loose Cannon | black_spectrum | `mentakhero` | partly changed | `text-only` | 1 |
-| `bsp_muaatcommander` | Magmus | black_spectrum | `muaatcommander` | official text + addition | `text-only` | 1 |
-| `bsp_winnuhero` | Mathis Mathinus | black_spectrum | `winnuhero` | mostly new | `text-only` | 1 |
-| `bsp_letnevcommander` | Rear Admiral Farran | black_spectrum | `letnevcommander` | official text + addition | `text-only` | 1 |
-| `bsp_winnucommander` | Rickar Rickani | black_spectrum | `winnucommander` | official text + addition | `text-only` | 1 |
-| `bsp_mentakcommander` | S'ula Mentarion | black_spectrum | `mentakcommander` | official text + addition | `text-only` | 1 |
-| `bsp_ghostcommander` | Sai Seravus | black_spectrum | `ghostcommander` | partly changed | `text-only` | 1 |
-| `bsp_sardakkhero` | Sh'val, Harbinger | black_spectrum | `sardakkhero` | mostly new | `text-only` | 1 |
-| `bsp_mentakagent` | Suffi An | black_spectrum | `mentakagent` | official text + addition | `text-only` | 1 |
-| `bsp_sardakkagent` | T'ro | black_spectrum | `sardakkagent` | official text + addition | `text-only` | 1 |
-| `bsp_argentcommander` | Trrakan Aun Zulok | black_spectrum | `argentcommander` | official text + addition | `text-only` | 1 |
-| `bsp_letnevagent` | Viscount Unlenn | black_spectrum | `letnevagent` | official text + addition | `text-only` | 1 |
+| `bsp_l1z1xcommander` | 2RAM | black_spectrum | `l1z1xcommander` | mostly new | `coded` | 1 |
+| `bsp_solcommander` | Claire Gibson | black_spectrum | `solcommander` | partly changed | `partial` | 1 |
+| `bsp_yinhero` | Dannel of the Tenth | black_spectrum | `yinhero` | partly changed | `coded` | 1 |
+| `bsp_letnevhero` | Darktalon Treilla | black_spectrum | `letnevhero` | official text + addition | `coded` | 1 |
+| `bsp_arboreccommander` | Dirzuga Rophal | black_spectrum | `arboreccommander` | official text + addition | `coded` | 1 |
+| `bsp_xxchacommander` | Elder Qanoj | black_spectrum | `xxchacommander` | official text + addition | `coded` | 1 |
+| `bsp_ghostagent` | Emissary Taivra | black_spectrum | `ghostagent` | mostly new | `coded` | 1 |
+| `bsp_solagent` | Evelyn DeLouis | black_spectrum | `solagent` | official text + addition | `coded` | 1 |
+| `bsp_xxchaagent` | Ggrocuto Rinn | black_spectrum | `xxchaagent` | mostly new | `coded` | 1 |
+| `bsp_l1z1xagent` | I48S | black_spectrum | `l1z1xagent` | partly changed | `coded` | 1 |
+| `bsp_mentakhero` | Ipswitch, Loose Cannon | black_spectrum | `mentakhero` | partly changed | `coded` | 1 |
+| `bsp_muaatcommander` | Magmus | black_spectrum | `muaatcommander` | official text + addition | `coded` | 1 |
+| `bsp_winnuhero` | Mathis Mathinus | black_spectrum | `winnuhero` | mostly new | `coded` | 1 |
+| `bsp_letnevcommander` | Rear Admiral Farran | black_spectrum | `letnevcommander` | official text + addition | `coded` | 1 |
+| `bsp_winnucommander` | Rickar Rickani | black_spectrum | `winnucommander` | official text + addition | `coded` | 1 |
+| `bsp_mentakcommander` | S'ula Mentarion | black_spectrum | `mentakcommander` | official text + addition | `coded` | 1 |
+| `bsp_ghostcommander` | Sai Seravus | black_spectrum | `ghostcommander` | partly changed | `coded` | 1 |
+| `bsp_sardakkhero` | Sh'val, Harbinger | black_spectrum | `sardakkhero` | mostly new | `coded` | 1 |
+| `bsp_mentakagent` | Suffi An | black_spectrum | `mentakagent` | official text + addition | `coded` | 1 |
+| `bsp_sardakkagent` | T'ro | black_spectrum | `sardakkagent` | official text + addition | `coded` | 1 |
+| `bsp_argentcommander` | Trrakan Aun Zulok | black_spectrum | `argentcommander` | official text + addition | `coded` | 1 |
+| `bsp_letnevagent` | Viscount Unlenn | black_spectrum | `letnevagent` | official text + addition | `coded` | 1 |
 
 ### breakthroughs (3)
 
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
-| `bsp_xxchabt` | Archon's Gift | black_spectrum | `xxchabt` | partly changed | `text-only` | 1 |
-| `bsp_obsidianbt` | The Reaping | black_spectrum | `obsidianbt` | official text + addition | `text-only` | 1 |
-| `bsp_firmamentbt` | The Sowing | black_spectrum | `firmamentbt` | partly changed | `text-only` | 1 |
+| `bsp_xxchabt` | Archon's Gift | black_spectrum | `xxchabt` | partly changed | `coded` | 1 |
+| `bsp_obsidianbt` | The Reaping | black_spectrum | `obsidianbt` | official text + addition | `coded` | 1 |
+| `bsp_firmamentbt` | The Sowing | black_spectrum | `firmamentbt` | partly changed | `coded` | 1 |
 
 ### promissory_notes (15)
 
@@ -248,11 +251,11 @@ is in this class - a unit's card text is not identical after masking.
 
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
-| `bsp_assail` | Assail | black_spectrum | `assail` | official text + addition | `text-only` | 1 |
-| `bsp_enervate` | Enervate | black_spectrum | `enervate` | partly changed | `text-only` | 1 |
-| `bsp_extract` | Extract | black_spectrum | `extract` | official text + addition | `text-only` | 1 |
-| `bsp_seethe` | Seethe | black_spectrum | `seethe` | partly changed | `text-only` | 1 |
-| `bsp_siphon` | Siphon | black_spectrum | `siphon` | official text + addition | `text-only` | 1 |
+| `bsp_assail` | Assail | black_spectrum | `assail` | official text + addition | `partial` | 1 |
+| `bsp_enervate` | Enervate | black_spectrum | `enervate` | partly changed | `partial` | 1 |
+| `bsp_extract` | Extract | black_spectrum | `extract` | official text + addition | `coded` | 1 |
+| `bsp_seethe` | Seethe | black_spectrum | `seethe` | partly changed | `coded` | 1 |
+| `bsp_siphon` | Siphon | black_spectrum | `siphon` | official text + addition | `coded` | 1 |
 
 ## P6 - Action cards, exploration and relics (39)
 
@@ -260,23 +263,23 @@ is in this class - a unit's card text is not identical after masking.
 
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
-| `bsp_bribery` | Bribery | black_spectrum | `bribery` | partly changed | `text-only` | 1 |
-| `bsp_confusing_legal` | Confusing Legal Text | black_spectrum | `confusing` | official text + addition | `text-only` | 1 |
-| `bsp_construction_rider` | Construction Rider | black_spectrum | `const_rider` | partly changed | `text-only` | 1 |
-| `bsp_direct_hit1`, `bsp_direct_hit2`, `bsp_direct_hit3`, `bsp_direct_hit4` | Direct Hit | black_spectrum | `dh1` | partly changed | `text-only` | 4 |
-| `bsp_ghost_squad` | Ghost Squad | black_spectrum | `ghost_squad` | official text + addition | `text-only` | 1 |
-| `bsp_hack_election` | Hack Election | black_spectrum | `hack` | mostly new | `text-only` | 1 |
-| `bsp_overrule` | Overrule | black_spectrum | `overrule` | partly changed | `text-only` | 1 |
-| `bsp_salvage` | Salvage | black_spectrum | `salvage` | partly changed | `text-only` | 1 |
-| `bsp_tactical_bombardment` | Tactical Bombardment | black_spectrum | `tactical` | official text + addition | `text-only` | 1 |
+| `bsp_bribery` | Bribery | black_spectrum | `bribery` | partly changed | `coded` | 1 |
+| `bsp_confusing_legal` | Confusing Legal Text | black_spectrum | `confusing` | official text + addition | `partial` | 1 |
+| `bsp_construction_rider` | Construction Rider | black_spectrum | `const_rider` | partly changed | `coded` | 1 |
+| `bsp_direct_hit1`, `bsp_direct_hit2`, `bsp_direct_hit3`, `bsp_direct_hit4` | Direct Hit | black_spectrum | `dh1` | partly changed | `coded` | 4 |
+| `bsp_ghost_squad` | Ghost Squad | black_spectrum | `ghost_squad` | official text + addition | `coded` | 1 |
+| `bsp_hack_election` | Hack Election | black_spectrum | `hack` | mostly new | `coded` | 1 |
+| `bsp_overrule` | Overrule | black_spectrum | `overrule` | partly changed | `coded` | 1 |
+| `bsp_salvage` | Salvage | black_spectrum | `salvage` | partly changed | `coded` | 1 |
+| `bsp_tactical_bombardment` | Tactical Bombardment | black_spectrum | `tactical` | official text + addition | `coded` | 1 |
 
 ### explores (3)
 
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
-| `bsp_abandoned_warehouses1`, `bsp_abandoned_warehouses2`, `bsp_abandoned_warehouses3`, `bsp_abandoned_warehouses4` | Abandoned Warehouses | black_spectrum | `aw1` | partly changed | `text-only` | 4 |
-| `bsp_demilitarized_zone` | Demilitarized Zone | black_spectrum | `dmz` | partly changed | `text-only` | 1 |
-| `bsp_freelancers1`, `bsp_freelancers2`, `bsp_freelancers3` | Freelancers | black_spectrum | `frln1` | official text + addition | `text-only` | 3 |
+| `bsp_abandoned_warehouses1`, `bsp_abandoned_warehouses2`, `bsp_abandoned_warehouses3`, `bsp_abandoned_warehouses4` | Abandoned Warehouses | black_spectrum | `aw1` | partly changed | `coded` | 4 |
+| `bsp_demilitarized_zone` | Demilitarized Zone | black_spectrum | `dmz` | partly changed | `coded` | 1 |
+| `bsp_freelancers1`, `bsp_freelancers2`, `bsp_freelancers3` | Freelancers | black_spectrum | `frln1` | official text + addition | `coded` | 3 |
 
 ### relics (27)
 
@@ -284,31 +287,31 @@ is in this class - a unit's card text is not identical after masking.
 |---|---|---|---|---|---|---:|
 | `bookoflatvinia` | Book of Latvinia | official | `bookoflatvinia` | — | `official` | 1 |
 | `circletofthevoid` | Circlet of the Void | official | `circletofthevoid` | — | `official` | 1 |
-| `absol_dominusorb` | Dominus Orb | absol | `dominusorb` | official text + addition | `text-only` | 1 |
-| `absol_dynamiscore` | Dynamis Core | absol | `dynamiscore` | official text + addition | `text-only` | 1 |
-| `bsp_heartofixth` | Heart of Ixth | black_spectrum | `heartofixth` | official text + addition | `text-only` | 1 |
-| `absol_jr` | JR-XS455-0 | absol | `titanprototype` | partly changed | `text-only` | 1 |
-| `bsp_lightrailordnance` | Lightrail Ordnance | black_spectrum | `lightrailordnance` | official text + addition | `text-only` | 1 |
-| `absol_luxarchtreatise` | Luxarch Treatise | absol | — | no official counterpart | `text-only` | 1 |
-| `absol_mawofworlds` | Maw of Worlds | absol | `mawofworlds` | official text + addition | `text-only` | 1 |
+| `absol_dominusorb` | Dominus Orb | absol | `dominusorb` | official text + addition | `coded` | 1 |
+| `absol_dynamiscore` | Dynamis Core | absol | `dynamiscore` | official text + addition | `coded` | 1 |
+| `bsp_heartofixth` | Heart of Ixth | black_spectrum | `heartofixth` | official text + addition | `coded` | 1 |
+| `absol_jr` | JR-XS455-0 | absol | `titanprototype` | partly changed | `coded` | 1 |
+| `bsp_lightrailordnance` | Lightrail Ordnance | black_spectrum | `lightrailordnance` | official text + addition | `partial` | 1 |
+| `absol_luxarchtreatise` | Luxarch Treatise | absol | — | no official counterpart | `coded` | 1 |
+| `absol_mawofworlds` | Maw of Worlds | absol | `mawofworlds` | official text + addition | `partial` | 1 |
 | `metalivoidarmaments` | Metali Void Armaments | official | `metalivoidarmaments` | — | `official` | 1 |
 | `metalivoidshielding` | Metali Void Shielding | official | `metalivoidshielding` | — | `official` | 1 |
-| `absol_nanoforge` | Nanoforge | absol | `nanoforge` | official text + addition | `text-only` | 1 |
+| `absol_nanoforge` | Nanoforge | absol | `nanoforge` | official text + addition | `coded` | 1 |
 | `neuraloop` | Neuraloop | official | `neuraloop` | — | `official` | 1 |
-| `absol_plenaryorbital` | Plenary Orbital | absol | — | no official counterpart | `text-only` | 1 |
-| `absol_quantumcore` | Quantumcore | absol | `quantumcore` | mostly new | `text-only` | 1 |
-| `absol_emelpar` | Scepter of Emelpar | absol | `emelpar` | official text + addition | `text-only` | 1 |
-| `absol_shardofthethrone1`, `absol_shardofthethrone2`, `absol_shardofthethrone3` | Shard of the Throne | absol | `shard` | official text + addition | `text-only` | 3 |
-| `absol_stellarconverter` | Stellar Converter | absol | `stellarconverter` | official text + addition | `text-only` | 1 |
-| `absol_codex` | The Codex | absol | `codex` | official text + addition | `text-only` | 1 |
-| `absol_emphidia` | The Crown of Emphidia | absol | `emphidia` | partly changed | `text-only` | 1 |
-| `absol_thalnos` | The Crown of Thalnos | absol | `thalnos` | mostly new | `text-only` | 1 |
-| `absol_obsidian` | The Obsidian | absol | `obsidian` | identical reprint | `text-only` | 1 |
-| `absol_prophetstears` | The Prophet's Tears | absol | `prophetstears` | partly changed | `text-only` | 1 |
+| `absol_plenaryorbital`, `plenaryorbital` | Plenary Orbital | absol | — | no official counterpart | `partial` | 1 |
+| `absol_quantumcore`, `absol_techquantumcore` | Quantumcore | absol | `quantumcore` | mostly new | `coded` | 1 |
+| `absol_emelpar` | Scepter of Emelpar | absol | `emelpar` | official text + addition | `coded` | 1 |
+| `absol_shardofthethrone1`, `absol_shardofthethrone2`, `absol_shardofthethrone3` | Shard of the Throne | absol | `shard` | official text + addition | `coded` | 3 |
+| `absol_stellarconverter` | Stellar Converter | absol | `stellarconverter` | official text + addition | `coded` | 1 |
+| `absol_codex` | The Codex | absol | `codex` | official text + addition | `coded` | 1 |
+| `absol_emphidia` | The Crown of Emphidia | absol | `emphidia` | partly changed | `coded` | 1 |
+| `absol_thalnos` | The Crown of Thalnos | absol | `thalnos` | mostly new | `coded` | 1 |
+| `absol_obsidian` | The Obsidian | absol | `obsidian` | identical reprint | `coded` | 1 |
+| `absol_prophetstears` | The Prophet's Tears | absol | `prophetstears` | partly changed | `coded` | 1 |
 | `thesilverflame` | The Silver Flame | official | `thesilverflame` | — | `official` | 1 |
-| `absol_syncretone` | The Syncretone | absol | — | no official counterpart | `text-only` | 1 |
+| `absol_syncretone` | The Syncretone | absol | — | no official counterpart | `coded` | 1 |
 | `thetriad` | The Triad | official | `thetriad` | — | `official` | 1 |
-| `absol_tyrantslament` | Tyrant's Lament | absol | — | no official counterpart | `text-only` | 1 |
+| `absol_tyrantslament`, `tyrantslament` | Tyrant's Lament | absol | — | no official counterpart | `partial` | 1 |
 
 ## P7 - Absol agendas and Political Secret (58)
 
@@ -316,7 +319,7 @@ is in this class - a unit's card text is not identical after masking.
 
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
-| `absol_<color>_ps` | Absol's Political Secret | absol | `<color>_ps` | mostly new | `text-only` | 1 |
+| `absol_<color>_ps` | Absol's Political Secret | absol | `<color>_ps` | mostly new | `coded` | 1 |
 
 ### agendas (57)
 
@@ -324,58 +327,58 @@ is in this class - a unit's card text is not identical after masking.
 |---|---|---|---|---|---|---:|
 | `absol_affirmation` | Affimation of Divine Right | absol | — | no official counterpart | `text-only` | 1 |
 | `absol_revolution` | Anti-Intellectual Revolution | absol | `revolution` | mostly new | `text-only` | 1 |
-| `absol_secret` | Archived Secret | absol | `secret` | partly changed | `text-only` | 1 |
-| `absol_standardization` | Armed Forces Standardization | absol | `standardization` | official text + addition | `text-only` | 1 |
-| `absol_reduction` | Arms Reduction | absol | `arms_reduction` | partly changed | `text-only` | 1 |
-| `absol_articleswar` | Articles of War | absol | `articles_war` | mostly new | `text-only` | 1 |
-| `absol_checks` | Checks and Balances | absol | `checks` | mostly new | `text-only` | 1 |
-| `absol_operations` | Clandestine Operations | absol | `cladenstine` | partly changed | `text-only` | 1 |
-| `absol_leak` | Classified Document Leak | absol | `classified` | partly changed | `text-only` | 1 |
-| `absol_redistribution` | Colonial Redistribution | absol | `redistribution` | official text + addition | `text-only` | 1 |
-| `absol_formation` | Committee Formation | absol | `committee` | official text + addition | `text-only` | 1 |
-| `absol_disarmament` | Compensated Disarmament | absol | `disarmament` | partly changed | `text-only` | 1 |
-| `absol_conventionswar` | Conventions of War | absol | `conventions` | mostly new | `text-only` | 1 |
+| `absol_secret` | Archived Secret | absol | `secret` | partly changed | `coded` | 1 |
+| `absol_standardization` | Armed Forces Standardization | absol | `standardization` | official text + addition | `coded` | 1 |
+| `absol_reduction` | Arms Reduction | absol | `arms_reduction` | partly changed | `coded` | 1 |
+| `absol_articleswar` | Articles of War | absol | `articles_war` | mostly new | `coded` | 1 |
+| `absol_checks` | Checks and Balances | absol | `checks` | mostly new | `coded` | 1 |
+| `absol_operations` | Clandestine Operations | absol | `cladenstine` | partly changed | `coded` | 1 |
+| `absol_leak` | Classified Document Leak | absol | `classified` | partly changed | `coded` | 1 |
+| `absol_redistribution` | Colonial Redistribution | absol | `redistribution` | official text + addition | `coded` | 1 |
+| `absol_formation` | Committee Formation | absol | `committee` | official text + addition | `coded` | 1 |
+| `absol_disarmament` | Compensated Disarmament | absol | `disarmament` | partly changed | `coded` | 1 |
+| `absol_conventionswar` | Conventions of War | absol | `conventions` | mostly new | `coded` | 1 |
 | `absol_covert` | Covert Legislation | absol | `covert` | official text + addition | `text-only` | 1 |
 | `absol_spending` | Discretionary Spending | absol | — | no official counterpart | `text-only` | 1 |
-| `absol_equality` | Economic Equality | absol | `economic_equality` | partly changed | `text-only` | 1 |
+| `absol_equality` | Economic Equality | absol | `economic_equality` | partly changed | `coded` | 1 |
 | `absol_emergency1`, `absol_emergency2`, `absol_emergency3`, `absol_emergency4` | Emergency Session | absol | — | no official counterpart | `text-only` | 4 |
-| `absol_travelban` | Enforced Travel Ban | absol | `travel_ban` | partly changed | `text-only` | 1 |
-| `absol_sanctions` | Executive Sanctions | absol | `sanctions` | partly changed | `text-only` | 1 |
-| `absol_regulations` | Fleet Regulations | absol | `regulations` | partly changed | `text-only` | 1 |
-| `absol_crisis` | Galactic Crisis Pact | absol | `crisis` | official text + addition | `text-only` | 1 |
+| `absol_travelban` | Enforced Travel Ban | absol | `travel_ban` | partly changed | `coded` | 1 |
+| `absol_sanctions` | Executive Sanctions | absol | `sanctions` | partly changed | `coded` | 1 |
+| `absol_regulations` | Fleet Regulations | absol | `regulations` | partly changed | `coded` | 1 |
+| `absol_crisis` | Galactic Crisis Pact | absol | `crisis` | official text + addition | `coded` | 1 |
 | `absol_defenseact` | Homeland Defense Act | absol | `defense_act` | partly changed | `text-only` | 1 |
 | `absol_hyperlane` | Hyperlane Development Program | absol | — | no official counterpart | `text-only` | 1 |
-| `absol_arbiter` | Imperial Arbiter | absol | `arbiter` | partly changed | `text-only` | 1 |
-| `absol_incentive` | Incentive Program | absol | `incentive` | official text + addition | `text-only` | 1 |
-| `absol_artifact` | Ixthian Artifact | absol | `artifact` | official text + addition | `text-only` | 1 |
-| `absol_abolishment` | Judicial Abolishment | absol | `abolishment` | partly changed | `text-only` | 1 |
-| `absol_minsantique` | Minister of Antiquities | absol | `minister_antiquities` | partly changed | `text-only` | 1 |
-| `absol_minscomm` | Minister of Commerce | absol | `minister_commerce` | partly changed | `text-only` | 1 |
-| `absol_minsexp` | Minister of Exploration | absol | `minister_exploration` | partly changed | `text-only` | 1 |
-| `absol_minsindus` | Minister of Industry | absol | `minister_industry` | mostly new | `text-only` | 1 |
-| `absol_minspeace` | Minister of Peace | absol | `minister_peace` | mostly new | `text-only` | 1 |
-| `absol_minspolicy` | Minister of Policy | absol | `minister_policy` | partly changed | `text-only` | 1 |
-| `absol_minssci` | Minister of Sciences | absol | `minister_sciences` | partly changed | `text-only` | 1 |
-| `absol_minswar` | Minister of War | absol | `minister_war` | mostly new | `text-only` | 1 |
-| `absol_miscount` | Miscount Disclosed | absol | `miscount` | official text + addition | `text-only` | 1 |
-| `absol_mutiny` | Mutiny | absol | `mutiny` | partly changed | `text-only` | 1 |
-| `absol_constitution` | New Constitution | absol | `constitution` | mostly new | `text-only` | 1 |
-| `absol_nexus` | Nexus Sovereignty | absol | `nexus` | official text + addition | `text-only` | 1 |
+| `absol_arbiter` | Imperial Arbiter | absol | `arbiter` | partly changed | `coded` | 1 |
+| `absol_incentive` | Incentive Program | absol | `incentive` | official text + addition | `coded` | 1 |
+| `absol_artifact` | Ixthian Artifact | absol | `artifact` | official text + addition | `coded` | 1 |
+| `absol_abolishment` | Judicial Abolishment | absol | `abolishment` | partly changed | `coded` | 1 |
+| `absol_minsantique` | Minister of Antiquities | absol | `minister_antiquities` | partly changed | `partial` | 1 |
+| `absol_minscomm` | Minister of Commerce | absol | `minister_commerce` | partly changed | `coded` | 1 |
+| `absol_minsexp` | Minister of Exploration | absol | `minister_exploration` | partly changed | `coded` | 1 |
+| `absol_minsindus` | Minister of Industry | absol | `minister_industry` | mostly new | `coded` | 1 |
+| `absol_minspeace` | Minister of Peace | absol | `minister_peace` | mostly new | `coded` | 1 |
+| `absol_minspolicy` | Minister of Policy | absol | `minister_policy` | partly changed | `partial` | 1 |
+| `absol_minssci` | Minister of Sciences | absol | `minister_sciences` | partly changed | `coded` | 1 |
+| `absol_minswar` | Minister of War | absol | `minister_war` | mostly new | `coded` | 1 |
+| `absol_miscount` | Miscount Disclosed | absol | `miscount` | official text + addition | `coded` | 1 |
+| `absol_mutiny` | Mutiny | absol | `mutiny` | partly changed | `coded` | 1 |
+| `absol_constitution` | New Constitution | absol | `constitution` | mostly new | `coded` | 1 |
+| `absol_nexus` | Nexus Sovereignty | absol | `nexus` | official text + addition | `coded` | 1 |
 | `absol_pax` | Pax Magnifica, Bellum Gloriosum | absol | — | no official counterpart | `text-only` | 1 |
-| `absol_censure` | Political Censure | absol | `censure` | partly changed | `text-only` | 1 |
+| `absol_censure` | Political Censure | absol | `censure` | partly changed | `coded` | 1 |
 | `absol_sites` | Preservation of Historical Sites | absol | — | no official counterpart | `text-only` | 1 |
-| `absol_prophecy` | Prophecy of Ixth | absol | `prophecy` | partly changed | `text-only` | 1 |
-| `absol_execution` | Public Execution | absol | `execution` | partly changed | `text-only` | 1 |
-| `absol_schematics` | Publicize Weapon Schematics | absol | `schematics` | partly changed | `text-only` | 1 |
+| `absol_prophecy` | Prophecy of Ixth | absol | `prophecy` | partly changed | `coded` | 1 |
+| `absol_execution` | Public Execution | absol | `execution` | partly changed | `coded` | 1 |
+| `absol_schematics` | Publicize Weapon Schematics | absol | `schematics` | partly changed | `coded` | 1 |
 | `absol_agreement` | Rearmament Agreement | absol | `rearmament` | official text + addition | `text-only` | 1 |
-| `absol_conscription` | Regulated Conscription | absol | `conscription` | official text + addition | `text-only` | 1 |
-| `absol_government` | Representative Government | absol | `rep_govt` | partly changed | `text-only` | 1 |
-| `absol_grant` | Research Grant Allocation | absol | `grant_reallocation` | mostly new | `text-only` | 1 |
-| `absol_warrant` | Search Warrant | absol | `warrant` | partly changed | `text-only` | 1 |
-| `absol_seeds` | Seed of an Empire | absol | `seed_empire` | official text + addition | `text-only` | 1 |
-| `absol_shared` | Shared Research | absol | `shared_research` | partly changed | `text-only` | 1 |
-| `absol_swords` | Swords to Plowshares | absol | `plowshares` | partly changed | `text-only` | 1 |
-| `absol_limits` | Term Limits | absol | — | no official counterpart | `text-only` | 1 |
+| `absol_conscription` | Regulated Conscription | absol | `conscription` | official text + addition | `coded` | 1 |
+| `absol_government` | Representative Government | absol | `rep_govt` | partly changed | `coded` | 1 |
+| `absol_grant` | Research Grant Allocation | absol | `grant_reallocation` | mostly new | `coded` | 1 |
+| `absol_warrant` | Search Warrant | absol | `warrant` | partly changed | `partial` | 1 |
+| `absol_seeds` | Seed of an Empire | absol | `seed_empire` | official text + addition | `coded` | 1 |
+| `absol_shared` | Shared Research | absol | `shared_research` | partly changed | `partial` | 1 |
+| `absol_swords` | Swords to Plowshares | absol | `plowshares` | partly changed | `coded` | 1 |
+| `absol_limits` | Term Limits | absol | — | no official counterpart | `coded` | 1 |
 | `absol_measures` | Unconventional Measures | absol | `unconventional` | partly changed | `text-only` | 1 |
 | `absol_recon` | Wormhole Reconstruction | absol | `wormhole_recon` | partly changed | `text-only` | 1 |
 | `absol_whresearch` | Wormhole Research | absol | `wormhole_research` | partly changed | `text-only` | 1 |

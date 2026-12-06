@@ -45,23 +45,39 @@ numbers via `card_amounts` where parseable.
 | T-0124 | Absol ministers, Crisis Pact, Arbiter, Political Secret (11) | Minister of Antiquities, Minister of Policy |
 | T-0127 | Settle-label guard fix (infra) | — |
 
-## Interrupted mid-work by the DeepSeek limit (uncommitted hunks in the tree)
+## Day session 2026-12-06 (Sonnet + free Beam / Savant, no DeepSeek)
 
-| Ticket | State | Resume |
-|---|---|---|
-| T-0114 | Faction technologies committed (`5a3d1445`, `45f2e7bf`); **review-fix round half done**, hunks in faction hooks, `economy.py`, `movement.py`, `transaction`-related, flows, `test_pax_tech_faction.py`, `R62.md` | Send "continue the review fixes, then commit own hunks" to builder session `ses_db71dc0b1ffe9nj4ZVXiiEIvJf` (findings are in that session; summary in this file's history and the ticket) |
-| T-0125 | Absol law tokens **half built**, nothing committed: new `src/core/law_tokens.py`, `hooks/agendas_pax_3.py`, hunks in `agenda_phase.py`, `agenda_tally.py`, `game_state.py`, `rules_hooks.py`, `api/routers/agenda.py`, `api/bot_http.py`, `api/schemas/setup.py`, `engine/legal.py`, `engine/actions.py`, `agendas_laws.py`, `plots.py`, `secret_objectives.py`, `strategy_phase.py`, `card_amounts.py` | Send "continue T-0125 from the working tree" to builder session `ses_db6f0251bfferTHrKtXSLmENjm` |
+| Ticket | Batch | State | Partial cards |
+|---|---|---|---|
+| T-0114 | Faction technologies review fixes (Sonnet `4d699126`) | done | — |
+| T-0125 | Absol laws with control tokens, 12 laws (Sonnet `0c74064b`, Beam fixes `ec4376df`) | done | Search Warrant, Shared Research |
+| T-0128 | Tyrant's Lament = ship, Plenary Orbital = space dock (Beam, 5 rounds, last `e988f5a8`) | done | (immunity clauses stay partial) |
+| T-0129 | Dimensional Splicer exact per-hit targets (Beam, 4 rounds, last `1e820215`) | done | — |
+| T-0116 | 8 PAX mechs + 3 breakthroughs (Sonnet rework `1ab6ae9f`, `d47fea17`, `b399f469`) | review — Savant review pending/see ticket | — (all 11 coded) |
+| T-0130 | Incentive Program: top voter chooses score vs draw (Beam, `cbf34d96`) | review — no independent review yet | — |
 
-Which hunk belongs to which of the two: T-0114 = faction hooks / economy / movement / flows / R62 /
-`technologies_pax.py` / `test_pax_tech_faction.py`; T-0125 = everything agenda / law / api / engine listed above.
+Full non-engine suite after the session: 8579 passed, 112 skipped; `ruff check src tests` and `mypy src tests`
+clean. `docs/PAX_COVERAGE.md`: 190 coded, 16 partial, 28 text-only (= T-0119 + T-0126).
 
 ## Still open
 
-| Ticket | Batch | Depends on |
+| Ticket | Batch | Note |
 |---|---|---|
-| T-0116 | Mechs + breakthroughs (11) | T-0114 fixes committed (same faction files) |
-| T-0119 | Promissory notes (15) | T-0114 fixes committed |
-| T-0126 | Heavy Absol agendas: Emergency Session, Pax Magnifica, Absol-only (13) | T-0125 |
+| T-0119 | Promissory notes (15) | big batch: DeepSeek or Sonnet, never Beam |
+| T-0126 | Heavy Absol agendas: Emergency Session, Pax Magnifica, Absol-only (13) | big batch: DeepSeek or Sonnet; T-0125 done |
+| (no ticket) | Tyrant's Lament / Plenary Orbital immunity points | see follow-ups |
+| (no tickets) | Missing mechanics of the partial cards | see "Follow-ups found during the night" |
+
+**T-0116 Beam attempt rejected (2026-12-06):** `98c3eee`, `d9c6161`, `d30230e` are thin — 7 cards still
+partial, the 4 "coded" ones (Moll Terminus, The Sowing, The Reaping, Viper Hollow) have hardcoded numbers, an
+`INVASION/END` ctx built with `getattr(..., "control_changes")`, a whole-board mech scan instead of the invaded
+system, and no real-path tests, flows or R67 entries. Treat none of them as done. Rework from the ticket with a
+stronger builder (DeepSeek or Sonnet) and review the four "coded" cards again. Same for T-0119 / T-0126: big
+batches do not go to Beam; Beam is fine for small, precise tickets.
+
+Model trial 2026-12-06: T-0114 fixes by Sonnet (`4d699126`) — Beam reviewer found 1 real should-fix (Splicer merge,
+already flagged by Sonnet itself) + 1 false positive (Bioplasmosis vs the official-card ruling) + 2 nits; the night
+DeepSeek commit had 13 findings. Savant: rulings report for T-0128 accurate, file:line throughout.
 
 ## Morning review plan (user decision 2026-12-05)
 
@@ -73,6 +89,34 @@ vote order), T-0125 (law control tokens, once committed). Ask the user for the C
 
 Builders may run on Claude Sonnet (`claude-agent/sonnet`): one at a time, at most 1-2 batches, then stop and write
 the handoff. Never Opus for builders. Used once on 2026-12-06 (T-0121 review fixes, `4d57839e`).
+
+## User answers to the night readings (2026-12-06)
+
+All curated readings from the `## Decisions for review` sections are accepted as built, except:
+- **Lazax Gate Folding PAX (Winnu)**: extra infantry while the Custodians token is still on Mecatol Rex OR held by
+  another player (i.e. the Winnu player does not hold it). Fix in the T-0114 review round
+  (`docs/handoff/T-0114-review-fixes.md`).
+- **Dimensional Splicer PAX (Creuss)**: "Assign these hits to your opponent's ships in that system" — the Creuss
+  player assigns. Fix in the T-0114 review round.
+- **Incentive Program (Absol, T-0122)**: the top voter chooses between scoring the objective (when able) and the
+  action-card draw; no automatic scoring. Needs a fix ticket.
+- **Public Execution (Absol)**: the elected player may vote (no Absol clause); our base asset text keeps the
+  official voting ban for the base card. Accepted as built.
+- **Luxarch Treatise**: the pre-activation is simply a second activation of the active system; the turn does not
+  end. Accepted as built.
+- **Support for the Throne vs Absol VP loss**: a plain VP loss, tokens untouched (T-0119).
+
+## Follow-ups from 2026-12-06 day session
+
+- T-0129 nits (after `1e82021`): Splicer passes `:damaged` for a hurt pick but a plain key (not `:undamaged`) for an
+  undamaged one, so an "undamaged" pick accepts a damaged ship; the damaged/undamaged negative test should assert
+  the target-check message, not a `plan_losses` error; the shield test is not a regression test.
+- T-0128 (after `5743217`, blocker fixed, clean checkout green): regression tests still missing for the Plenary in
+  Build Defenses / Construct Massive Cities (`_p_structures`), Experimental Battlestation firing from a Plenary, and
+  Magen Defense Grid; the Sarween test parks the Plenary on a home planet; `winnu.py:91`, `reactions_tactical.py:138`,
+  `arborec.py:290` keep official structure tuples.
+- Tyrant's Lament full immunity (anomalies — user decision 3 in T-0128 —, action cards, own faction abilities and
+  technologies) and Plenary Orbital "cannot be affected by opponent's action cards": needs per-unit immunity points.
 
 ## Follow-ups found during the night
 
@@ -88,6 +132,6 @@ the handoff. Never Opus for builders. Used once on 2026-12-06 (T-0121 review fix
 - Hyper Metabolism vs other "ready a technology" effects: settled in T-0111 review fixes (pay or not a target).
 - Frontend: `ObjectiveSpendForm` has no `planet_traits` branch for PAX Diversify Research (T-0108); no sprite for
   the Crown of Thalnos roll entry (T-0121).
-- Support for the Throne vs VP lost to Absol agendas — user decision pending (T-0119).
+- Support for the Throne vs VP lost to Absol agendas — decided 2026-12-06: plain VP loss, tokens untouched (T-0119).
 - Builder debris in the repo root, never staged: `paxdump*.txt`, `tmp_pax_debug.py`, `own.patch` — delete after
   checking they are not needed (`tmp_cmd_scan*.py` belong to another session).
