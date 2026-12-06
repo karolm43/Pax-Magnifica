@@ -223,3 +223,31 @@ def political_secret_planets(
         template,
         "planet cap",
     )
+
+
+# --- faction technology numbers (PAX faction technologies, T-0114) -----------------------------
+# The cards state the numbers; one pattern per (technology, field), so a numbers-only errata of a
+# card needs no Python change. Only the PAX texts are read: the hooks using these run under PAX.
+_TECH_AMOUNTS: dict[tuple[str, str], re.Pattern[str]] = {
+    ("l4", "spent"): re.compile(r"spend (\d+) or more trade goods", re.IGNORECASE),
+    ("l4", "gain"): re.compile(r"gain (\d+) trade good", re.IGNORECASE),
+    ("pm", "gain"): re.compile(r"gain (\d+) trade goods", re.IGNORECASE),
+    ("pm", "other"): re.compile(r"that player gains (\d+) trade goods", re.IGNORECASE),
+    ("ic", "ships"): re.compile(r"up to (\d+) of your cruisers", re.IGNORECASE),
+    ("lgf", "base"): re.compile(r"place and commit (\d+) infantry", re.IGNORECASE),
+    ("lgf", "extra"): re.compile(r"place (\d+) more", re.IGNORECASE),
+}
+
+
+def technology_amount(registry: StaticDataRegistry, tech_id: str, field: str) -> int:
+    """One number of a faction technology from its text in the content set in play.
+
+    Raises:
+        ValueError: Unknown technology/missing pattern, or the text does not state the number.
+    """
+    pattern = _TECH_AMOUNTS.get((tech_id, field))
+    tech = registry.technologies.get(tech_id)
+    if pattern is None or tech is None:
+        raise ValueError(f"Cannot read {field!r} of technology {tech_id!r} from its card text.")
+    return _one_number(tech.text or "", pattern, tech_id, field)
+

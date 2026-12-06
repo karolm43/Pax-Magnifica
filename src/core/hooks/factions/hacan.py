@@ -14,6 +14,7 @@ from src.core import (
     ability_notes,
     active_effects,
     battle_rerolls,
+    card_amounts,
     command_tokens,
     cooperative,
     economy,
@@ -283,18 +284,17 @@ def production_biomes(
 
 # --------------------------------------------------- Production Biomes PAX (T-0114)
 # PAX text: "ACTION: Exhaust this card to gain 3 trade goods and choose 1 other player; that
-# player gains 2 trade goods." No strategy token, so the token input disappears.
-
-_PAX_BIOMES_GAIN = 3
-
+# player gains 2 trade goods." No strategy token, so the token input disappears; the numbers
+# come from the card text.
 
 def _biomes_other_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[dict[str, Any]]:
+    other_gain = card_amounts.technology_amount(registry, BIOMES, "other")
     options = [
         oi.option(pid, _name(registry, state, pid)) for pid in state.players if pid != player_id
     ]
-    return [oi.choice("player", "Player who gains 2 trade goods", options)]
+    return [oi.choice("player", f"Player who gains {other_gain} trade goods", options)]
 
 
 register_effect_inputs(f"technologies:{BIOMES}", variant=variants.BLACK_SPECTRUM)(
@@ -304,7 +304,7 @@ register_effect_inputs(f"technologies:{BIOMES}", variant=variants.BLACK_SPECTRUM
 
 @register_effect(f"technologies:{BIOMES}", variant=variants.BLACK_SPECTRUM)
 def production_biomes_pax(
-    state: GameState, _registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+    state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
 ) -> None:
     """Production Biomes PAX: exhaust to gain 3 trade goods and choose 1 other player; that
     player gains 2 trade goods (no strategy token)."""
@@ -314,12 +314,13 @@ def production_biomes_pax(
     player = state.players[player_id]
     if BIOMES in player.exhausted_technologies:
         raise ValueError("Production Biomes is exhausted.")
+    gain = card_amounts.technology_amount(registry, BIOMES, "gain")
+    other_gain = card_amounts.technology_amount(registry, BIOMES, "other")
     exhaust.exhaust_technology(state, player_id, BIOMES)
-    economy.gain_trade_goods(state, player_id, _PAX_BIOMES_GAIN)
-    economy.gain_trade_goods(state, other, _BIOMES_OTHER)
+    economy.gain_trade_goods(state, player_id, gain)
+    economy.gain_trade_goods(state, other, other_gain)
     ability_notes.note(state, player_id, f"technologies:{BIOMES}",
-                       f"gains {_PAX_BIOMES_GAIN} trade goods, another player gains "
-                       f"{_BIOMES_OTHER}",
+                       f"gains {gain} trade goods, another player gains {other_gain}",
                        position=player.home_position)
 
 

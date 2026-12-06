@@ -324,3 +324,27 @@ def test_pax_sai_seravus_may_allow_passage(pax_registry: StaticDataRegistry) -> 
     flow.accept("Sai Seravus")
     effects = [e for e in flow.state()["active_effects"] if e["key"].endswith(":pax_allow")]
     assert effects and effects[-1]["data"]["mover"] == flow.other
+
+
+# ------------------------------------------------------------------ PAX technologies (T-0114)
+
+
+@covers("technologies:ds")
+def test_pax_dimensional_splicer_hits_per_wormhole(pax_registry: StaticDataRegistry) -> None:
+    """PAX Dimensional Splicer: ceil(wormholes / 2) hits at the start of the space combat."""
+    flow = Flow(pax_registry, "ghost", pax=True)
+    flow.player(lambda p: p["technologies"].append("ds"))
+    position, _ = flow.plain_pair()
+    flow.set_tile(position, "82b")  # Mallice, Nexus: alpha + beta + gamma
+    flow.space(position, flow.me, {"destroyer": 1})
+    flow.space(position, flow.other, {"cruiser": 2})
+    flow.activate(position)
+    flow.decline_all()  # the Creuss agent's wormhole offer (own activation)
+    flow.to_step("SPACE_COMBAT")
+    flow.start_space_combat()
+    assert flow.has_offer("Dimensional Splicer", flow.me)
+    flow.accept("Dimensional Splicer", pid=flow.me)
+    view = flow.battle()
+    rival = flow.state()["players"][flow.other]["faction"]
+    assert view["step"] == "ASSIGN"
+    assert int((view.get("required") or {}).get(rival, 0)) == 2

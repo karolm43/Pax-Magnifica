@@ -332,3 +332,72 @@ def test_pax_dannel_excludes_legendary_planets(pax_registry: StaticDataRegistry)
         "planet1": f"{position}|{planet}", "planet2": "none", "planet3": "none",
     })
     assert flow.state()["systems"][position]["planet_units"].get(planet, {}).get(flow.me)
+
+
+# ------------------------------------------------------------------ PAX technologies (T-0114)
+
+
+@covers("technologies:ic")
+def test_pax_impulse_core_hits_an_adjacent_system(pax_registry: StaticDataRegistry) -> None:
+    """PAX Impulse Core ACTION: destroy 2 ships, 2 hits into the adjacent system."""
+    flow = Flow(pax_registry, "yin", pax=True)
+    flow.player(lambda p: p["technologies"].append("ic"))
+    home_planet = flow.planets(flow.home)[0]
+    flow.ground(flow.home, home_planet, flow.me, {"infantry": 1})
+    source, target = flow.plain_pair()
+    flow.space(source, flow.me, {"cruiser": 1, "destroyer": 1})
+    flow.space(target, flow.other, {"destroyer": 1})
+    flow.post("/tactical/component-action", {
+        "player_id": flow.me,
+        "component_id": "ic",
+        "params": {
+            "system": f"{source}|{target}|{flow.other}",
+            "ships:cruiser": 1,
+            "ships:destroyer": 1,
+            "planet": home_planet,
+            "infantry": 1,
+        },
+    })
+    assert flow.has_offer("Impulse Core", flow.other)
+    flow.accept("Impulse Core", {"destroy:destroyer": 1}, pid=flow.other)
+    state = flow.state()
+    assert "destroyer" not in state["systems"][target]["space_units"].get(flow.other, {})
+    assert state["systems"][flow.home]["planet_units"][home_planet][flow.me][
+        "infantry"
+    ] == 2
+
+
+@covers("technologies:yso")
+def test_pax_yin_spinner_pays_research_with_commodities(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Yin Spinner: commodities pay the Technology secondary's 4 resources."""
+    flow = Flow(pax_registry, "yin", pax=True)
+
+    def ready(p: Json) -> None:
+        p["technologies"].append("yso")
+        p.update(strategic_cc=1, commodities=2, trade_goods=2)
+
+    flow.player(ready)
+    flow.pass_and_end(flow.me)  # the rival holds Technology
+    flow.player(lambda p: p.update(strategy_cards=[7]), flow.other)
+    flow.post("/strategy/play", {"player_id": flow.other, "initiative": 7})
+    for _ in range(4):  # the free research and then the paid one: both declined
+        if flow.state()["pending_strategy"] is None:
+            break
+        flow.post("/strategy/primary-step", {"player_id": flow.other, "payload": {"tech": None}})
+    flow.post("/strategy/secondary", {
+        "player_id": flow.me,
+        "execute": True,
+        "payload": {
+            "tech": "amd",
+            "skips": [],
+            "planets": [],
+            "trade_goods": 4,
+            "commodities_as_trade_goods": True,
+        },
+    })
+    state = flow.state()
+    assert "amd" in state["players"][flow.me]["technologies"]
+    assert state["players"][flow.me]["commodities"] == 0
+    assert state["players"][flow.me]["trade_goods"] == 0

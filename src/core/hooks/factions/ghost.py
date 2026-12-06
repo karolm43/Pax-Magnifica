@@ -367,6 +367,15 @@ def splicer_inputs(
     ⚠️ ASSUMPTION "Auto" (RULES.md 62.19): the most expensive ship that cannot cancel the hit
     (damaged or without SUSTAIN DAMAGE), else the most expensive ship.
     """
+    return _target_inputs(
+        state, registry, player_id, "target", "Opponent's ship you assign the hit to"
+    )
+
+
+def _target_inputs(
+    state: GameState, registry: Any, player_id: str, key: str, label: str
+) -> list[dict[str, Any]]:
+    """One ``key`` choice over the opponent's ships (shared by the official and PAX forms)."""
     combat = state.active_combat
     if combat is None:
         return []
@@ -388,7 +397,7 @@ def splicer_inputs(
         cost = float(unit.cost or 0) if unit is not None else 0.0
         ranked.append((cancels, -cost, value))
     auto = min(ranked)[2] if ranked else None
-    return [oi.choice("target", "Opponent's ship you assign the hit to", options, auto=auto)]
+    return [oi.choice(key, label, options, auto=auto)]
 
 
 @on_event(
@@ -405,17 +414,29 @@ def dimensional_splicer(state: GameState, player_id: str, ctx: Mapping[str, Any]
     combat = _space_combat(state, player_id)
     if combat is None:
         raise ValueError("Dimensional Splicer is used at the start of a space combat you fight in.")
-    raw = str((ctx.get("params") or {}).get("target") or "")
+    params = ctx.get("params") or {}
+    _assign_splicer_hit(state, combat, player_id, str(params.get("target") or ""))
+    ability_notes.note(state, player_id, f"technologies:{SPLICER}", "1 hit",
+                       position=combat.position)
+
+
+def _split_target(raw: str) -> tuple[str, bool]:
     hurt = raw.endswith(_DAMAGED_SUFFIX)
-    target = raw[: -len(_DAMAGED_SUFFIX)] if hurt else raw
+    return (raw[: -len(_DAMAGED_SUFFIX)] if hurt else raw), hurt
+
+
+def _assign_splicer_hit(
+    state: GameState, combat: ActiveCombat, player_id: str, raw: str
+) -> None:
+    """One Splicer hit on the exact opponent ship the Creuss player named (official assignment
+    path: the hit's owner still decides SUSTAIN DAMAGE in the ASSIGN step)."""
+    target, hurt = _split_target(raw)
     if (target, hurt) not in _enemy_targets(state, combat, player_id):
         raise ValueError("Choose 1 of your opponent's ships in the active system.")
     battle.add_start_hits(
         state, _opponent(combat, player_id), 1, only=[target], damaged=hurt, chooser=player_id,
         label="Dimensional Splicer",
     )
-    ability_notes.note(state, player_id, f"technologies:{SPLICER}", "1 hit",
-                       position=combat.position)
 
 
 # ------------------------------------------------------- Dimensional Splicer PAX (T-0114)
@@ -436,30 +457,51 @@ def _pax_splicer_ready(state: GameState, player_id: str, ctx: Mapping[str, Any])
     )
 
 
+def _pax_hits(state: GameState, player_id: str) -> int:
+    combat = _space_combat(state, player_id)
+    if combat is None:
+        return 0
+    return -(-len(board_graph.wormholes_at(state, _registry(), combat.position)) // 2)
+
+
+def _pax_splicer_inputs(
+    state: GameState, registry: Any, player_id: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """One ship choice per hit: the Creuss player assigns every hit (PAX card text)."""
+    hits = _pax_hits(state, player_id)
+    inputs: list[dict[str, Any]] = []
+    for index in range(1, hits + 1):
+        inputs += _target_inputs(
+            state, registry, player_id, f"target{index}",
+            f"Opponent's ship for hit {index} of {hits}",
+        )
+    return inputs
+
+
 @on_event(
     GameEvent.COMBAT, Moment.START, HookSource(SOURCE_TECHNOLOGY, SPLICER),
-    optional=True, condition=_pax_splicer_ready,
+    optional=True, condition=_pax_splicer_ready, inputs=_pax_splicer_inputs,
     covers=f"technologies:{SPLICER}", variant=_PAX_SPLICER, label="Dimensional Splicer",
 )
 def dimensional_splicer_pax(
     state: GameState, player_id: str, ctx: Mapping[str, Any]
 ) -> None:
     """Dimensional Splicer PAX: at the start of a space combat in a system with a wormhole and 1+
-    of your ships, you may produce ceil(wormholes / 2) hits against your opponent's ships there.
+    of your ships, you may produce ceil(wormholes / 2) hits and assign them to your opponent's
+    ships there.
 
-    The hits are produced untyped and assigned by the opponent in the normal ASSIGN step (SUSTAIN
-    DAMAGE, Shields Holding), like every other ability that produces several hits.
+    The Creuss player assigns each hit to an exact ship (``chooser``), as on the official card;
+    the hit's owner still decides SUSTAIN DAMAGE in the ASSIGN step (the official path is reused).
     """
     combat = _space_combat(state, player_id)
     if combat is None:
         raise ValueError("Dimensional Splicer is used at the start of a space combat you fight in.")
-    wormholes = board_graph.wormholes_at(state, _registry(), combat.position)
-    hits = -(-len(wormholes) // 2)
+    hits = _pax_hits(state, player_id)
     if hits <= 0:
         return
-    battle.add_start_hits(
-        state, _opponent(combat, player_id), hits, label="Dimensional Splicer"
-    )
+    params = ctx.get("params") or {}
+    for index in range(1, hits + 1):
+        _assign_splicer_hit(state, combat, player_id, str(params.get(f"target{index}") or ""))
     ability_notes.note(state, player_id, f"technologies:{SPLICER}", f"{hits} hit(s)",
                        position=combat.position)
 

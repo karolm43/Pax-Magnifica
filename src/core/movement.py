@@ -139,12 +139,14 @@ def route_cargo(
     technologies = player.technologies if player is not None else []
     # ``carrier`` = a moving ship that may pick up units where the others may not (the flagship
     # under Ahk-Syl Siven, RULES.md 62.21).
-    ignore_cc = _ignores_own_command_token(state, player_id, carrier)
     result: list[RouteCargo] = []
     for position in route:
         system = state.systems.get(position)
         if system is None:
             continue
+        # Per system: a card can allow leaving only systems that meet a property of THAT system
+        # (PAX Aerie Hololattice: both structures and a command token, T-0114).
+        ignore_cc = _ignores_own_command_token(state, player_id, carrier, position)
         # Cel trasy (aktywny system): T4 go nie dotyczy, a ładunek w jego przestrzeni już tam jest -
         # do zabrania zostają tylko siły naziemne z planet (np. do inwazji na inną planetę).
         is_destination = position == route[-1]

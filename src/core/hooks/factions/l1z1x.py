@@ -22,6 +22,7 @@ from src.core import (
     active_effects,
     battle,
     board_reinforcements,
+    coexistence,
     combat_bombardment,
     command_tokens,
     cooperative,
@@ -44,7 +45,7 @@ from src.core.combat import resolve_unit_variant
 from src.core.fleet_pool import unit_name
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, InvasionPhase, Phase, StatusStep
-from src.core.hooks.card_helpers import system_of_planet
+from src.core.hooks.card_helpers import system_of_planet, system_of_planet_or_none
 from src.core.movement_paths import _ignores_anomalies
 from src.core.planet_stats import influence_of
 from src.core.reaction_cards import OpenWindow, window_provider
@@ -354,6 +355,25 @@ def _inheritance_owners(state: GameState, player_id: str, planet: str) -> list[s
     )
 
 
+def _inheritance_answer_owners(
+    state: GameState, player_id: str, planet: str, ctx: Mapping[str, Any]
+) -> list[str]:
+    """Players whose technologies the clause may take, as the answer sees them.
+
+    The live structures (also coexisting players' ones), the planet's previous controller and
+    every player with units on the planet: a coexisting owner keeps its ground forces after
+    Assimilate replaces the structures, so its technologies stay on the list.
+    """
+    system = system_of_planet_or_none(state, planet)
+    owners = set(_inheritance_owners(state, player_id, planet))
+    if isinstance(ctx.get("previous"), str):
+        owners.add(str(ctx["previous"]))
+    if system is not None:
+        owners |= coexistence.players_on(system, planet)
+    owners.discard(player_id)
+    return sorted(owner for owner in owners if owner in state.players)
+
+
 def _inheritance_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
     player = state.players.get(player_id)
     registry = rules_hooks.bound_registry()
@@ -368,19 +388,23 @@ def _inheritance_ready(state: GameState, player_id: str, ctx: Mapping[str, Any])
     owners = _inheritance_owners(state, player_id, planet)
     if not owners:
         return False
-    ctx_owner = ctx.get("previous")
-    # The owner of the structures may not be the planet's previous controller (coexistence).
-    if isinstance(ctx_owner, str) and ctx_owner in owners:
-        return bool(_inheritance_targets(state, registry, player_id, [ctx_owner]))
-    return bool(_inheritance_targets(state, registry, player_id, owners))
+    # The offer must have an answer: some owner of the planet's structures (coexisting players
+    # included) or its previous controller owns a non-faction technology the L1Z1X lacks.
+    return bool(
+        _inheritance_targets(
+            state, registry, player_id,
+            _inheritance_answer_owners(state, player_id, planet, ctx),
+        )
+    )
 
 
 def inheritance_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str, ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
-    # The answer comes later (Assimilate may already have replaced the structures), so the form
-    # reads the planet's PREVIOUS controller from the window context, not the live structures.
-    owners = [str(ctx.get("previous") or "")]
+    # The answer may come after Assimilate replaced the structures, so the form reads the owners
+    # of the planet's foreign structures, its previous controller and the coexisting players.
+    planet = str(ctx.get("planet") or "")
+    owners = _inheritance_answer_owners(state, player_id, planet, ctx)
     options = []
     for tech_id, owner in _inheritance_targets(state, registry, player_id, owners):
         tech = registry.technologies.get(tech_id)
@@ -414,7 +438,7 @@ def inheritance_systems_pax_gain(
     registry = _registry()
     planet = str(ctx.get("planet") or "")
     tech_id = str(ctx.get("params", {}).get("technology") or "")
-    owners = [str(ctx.get("previous") or "")]
+    owners = _inheritance_answer_owners(state, player_id, planet, ctx)
     if registry is None or tech_id not in {
         t for t, _owner in _inheritance_targets(state, registry, player_id, owners)
     }:

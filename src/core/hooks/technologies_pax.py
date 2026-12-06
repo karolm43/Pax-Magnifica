@@ -1667,7 +1667,7 @@ tech_effects.register_contexts("scc", TechContexts(("movement",), exhausts=True)
 tech_effects.register_contexts(
     "lgf", TechContexts(("movement", "turn"), exhausts=True), variant=PAX
 )
-tech_effects.register_contexts("htp", TechContexts(("production",), exhausts=True), variant=PAX)
+tech_effects.register_contexts("htp", TechContexts(("production",)), variant=PAX)
 tech_effects.register_contexts("vpw", TechContexts(("invasion", "combat")), variant=PAX)
 tech_effects.register_contexts(
     "mr", TechContexts(("movement", "production", "turn")), variant=PAX

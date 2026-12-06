@@ -105,3 +105,27 @@ def test_spatial_conduit_po_aktywacji(registry: StaticDataRegistry) -> None:
     flow.space(target, flow.me, {"cruiser": 1})
     flow.activate(target)
     assert flow.has_offer("Spatial Conduit")
+
+
+# ------------------------------------------------------------------ PAX technologies (T-0114)
+
+
+@pytest.fixture(scope="module")
+def pax_registry() -> StaticDataRegistry:
+    from src.core import variants
+
+    return StaticDataRegistry(content_set=variants.PAX)
+
+
+@covers("technologies:scc")
+def test_pax_spatial_conduit_reacts_to_any_activation(pax_registry: StaticDataRegistry) -> None:
+    """PAX Spatial Conduit: exhaust after ANY player activates a system; structures are adjacent."""
+    flow = Flow(pax_registry, "jolnar", pax=True)
+    flow.player(lambda p: p["technologies"].append("scc"))
+    flow.ground(flow.home, flow.planets(flow.home)[0], flow.me, {"pds": 1})
+    target, _ = flow.plain_pair()
+    flow.activate(target)  # no Jol-Nar unit in the active system
+    assert flow.has_offer("Spatial Conduit", flow.me)
+    flow.accept("Spatial Conduit", pid=flow.me)
+    effects = [e for e in flow.state()["active_effects"] if e["key"].endswith(":scc:pax")]
+    assert effects, "the PAX adjacency effect is in play"

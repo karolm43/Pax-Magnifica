@@ -20,6 +20,7 @@ from src.core import (
     active_effects,
     battle,
     board_graph,
+    card_amounts,
     cooperative,
     custodians,
     economy,
@@ -431,7 +432,13 @@ def impulse_core(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> No
 _PAX_IC = variants.BLACK_SPECTRUM
 _IC_HITS = "technologies:ic:pax_hits"
 _IC_HITS_ABILITY = "technologies:ic:pax_hits_ability"
-_IC_MAX_SHIPS = 3
+
+
+def _ic_max_ships(registry: StaticDataRegistry | None) -> int:
+    """How many ships the ACTION may destroy, from the PAX card text (3)."""
+    if registry is None:
+        return 0
+    return card_amounts.technology_amount(registry, IMPULSE, "ships")
 
 
 def _ic_ships(state: GameState, player_id: str, position: str) -> dict[str, int]:
@@ -501,7 +508,7 @@ def impulse_pax_inputs(
             oi.number(
                 f"ships:{base_type}",
                 f"Destroy your {unit_name(state, registry, player_id, base_type)}",
-                0, _IC_MAX_SHIPS,
+                0, _ic_max_ships(registry),
             )
         )
     planets = _ic_home_planets(state, registry, player_id)
@@ -551,8 +558,9 @@ def impulse_core_pax(
     if any(counts[bt] > available.get(bt, 0) for bt in counts):
         raise ValueError("You cannot destroy more ships than you have there.")
     destroyed = sum(counts.values())
-    if not 1 <= destroyed <= _IC_MAX_SHIPS:
-        raise ValueError("Destroy 1 to 3 of your cruisers or destroyers.")
+    limit = _ic_max_ships(registry)
+    if not 1 <= destroyed <= limit:
+        raise ValueError(f"Destroy 1 to {limit} of your cruisers or destroyers.")
     infantry = int(params.get("infantry") or 0)
     planet = str(params.get("planet") or "")
     if infantry > destroyed:

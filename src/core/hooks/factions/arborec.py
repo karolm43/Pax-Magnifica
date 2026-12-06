@@ -351,15 +351,25 @@ def bioplasmosis_production_cost(
 def _bio_pax_routes(
     state: GameState, player_id: str
 ) -> list[tuple[str, str, str, str, dict[str, int]]]:
-    """``(source position, planet, dest position, planet, movable units)`` pairs."""
+    """``(source position, planet, dest position, planet, movable units)`` pairs.
+
+    Adjacency is the movement layer (``neighbors_for_player``), so wormholes connect systems - the
+    same rule the production clause uses.
+    """
     controlled = _controlled(state, player_id)
+    grid = board_graph.bound_grid()
     routes: list[tuple[str, str, str, str, dict[str, int]]] = []
     for position, planet in controlled:
         units = state.systems[position].planet_units.get(planet, {}).get(player_id, {})
         movable = {bt: units.get(bt, 0) for bt in _BIO_MOVABLE if units.get(bt, 0) > 0}
         if not movable:
             continue
-        near = {position, *board_graph.adjacent_positions(position)}
+        if grid is not None:
+            near = {position, *board_graph.neighbors_for_player(
+                state, grid, player_id, position
+            )}
+        else:
+            near = {position, *board_graph.adjacent_positions(position)}
         for dest_pos, dest in controlled:
             if dest_pos in near and (dest_pos, dest) != (position, planet):
                 routes.append((position, planet, dest_pos, dest, movable))
@@ -433,14 +443,13 @@ def bioplasmosis_pax(
     if not moves:
         raise ValueError("Choose at least 1 unit to move.")
     exhaust.exhaust_technology(state, player_id, BIOPLASMOSIS)
-    for src_pos, src, _dst_pos, _dst, base_type, count in moves:  # remove everything first
-        unit_ops.remove_units(
-            state, state.systems[src_pos], src, player_id, base_type, count, UnitCause.MOVED
-        )
     touched: set[tuple[str, str]] = set()
     for src_pos, src, dst_pos, dst, base_type, count in moves:
-        unit_ops.place_units(
-            state, state.systems[dst_pos], dst, player_id, base_type, count, UnitCause.MOVED
+        # The central move: damage and galvanized chips travel with the units, and the source
+        # planet settles its control after the units leave.
+        unit_ops.transfer_units(
+            state, state.systems[src_pos], src, state.systems[dst_pos], dst, player_id,
+            base_type, count, settle=False,
         )
         touched.add((src_pos, src))
         touched.add((dst_pos, dst))

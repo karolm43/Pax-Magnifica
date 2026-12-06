@@ -150,3 +150,30 @@ def test_pax_dirzuga_reduces_the_cost_to_one(pax_registry: StaticDataRegistry) -
         {"baseType": "cruiser", "count": 1, "zone": "space"},
     ], "spend": {"planets": [], "trade_goods": 1}})
     assert flow.state()["players"][flow.me]["trade_goods"] == 4  # paid the reduced cost of 1
+
+
+# ------------------------------------------------------------------ PAX technologies (T-0114)
+
+
+@covers("technologies:bio")
+def test_pax_bioplasmosis_moves_ground_forces_and_structures(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Bioplasmosis ACTION: a mech and a structure move to another planet of the player."""
+    flow = Flow(pax_registry, "arborec", pax=True)
+    flow.player(lambda p: p["technologies"].append("bio"))
+    position, _ = flow.plain_pair()
+    flow.set_tile(position, "27")  # New Albion + Starpoint
+    flow.ground(position, "newalbion", flow.me, {"mech": 1, "pds": 1})
+    flow.ground(position, "starpoint", flow.me, {})
+    flow.post("/tactical/component-action", {
+        "player_id": flow.me,
+        "component_id": "bio",
+        "params": {
+            f"bio2:{position}:newalbion:{position}:starpoint:mech": 1,
+            f"bio2:{position}:newalbion:{position}:starpoint:pds": 1,
+        },
+    })
+    landed = flow.state()["systems"][position]["planet_units"]["starpoint"][flow.me]
+    assert landed == {"mech": 1, "pds": 1}
+    assert "bio" in flow.state()["players"][flow.me]["exhausted_technologies"]

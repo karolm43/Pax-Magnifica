@@ -2751,6 +2751,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
 # the card the function implements/uses (``covers=``/``variant=`` keys, "do you own it", exhaust).
 # Merged over ``_ALLOWED`` so two lanes editing this guard at once never overwrite each other.
 _T0114: dict[str, dict[str, dict[str, int]]] = {
+    "src/core/card_amounts.py": {
+        "<module>": {"ic": 1, "l4": 2, "lgf": 2, "pm": 2},
+    },
     "src/core/hooks/factions/arborec.py": {
         "<module>": {"bio": 2},
         "_bio_pax_ready": {"bio": 2},
@@ -2771,7 +2774,8 @@ _T0114: dict[str, dict[str, dict[str, int]]] = {
     },
     "src/core/hooks/factions/hacan.py": {
         "<module>": {"pm": 2},
-        "production_biomes_pax": {"pm": 4},
+        "_biomes_other_inputs": {"pm": 1},
+        "production_biomes_pax": {"pm": 6},
     },
     "src/core/hooks/factions/jolnar.py": {
         "_scc_pax_ready": {"scc": 2},
@@ -2784,12 +2788,12 @@ _T0114: dict[str, dict[str, dict[str, int]]] = {
         "inheritance_systems_pax_gain": {"is": 4},
     },
     "src/core/hooks/factions/letnev.py": {
-        "l4_disruptors_pax": {"l4": 1},
+        "l4_disruptors_pax": {"l4": 3},
     },
     "src/core/hooks/factions/muaat.py": {
         "<module>": {"mr": 4},
         "_magmus_commodity_ready": {"mr": 1},
-        "magmus_reactor_commodity": {"mr": 2},
+        "magmus_reactor_commodity": {"mr": 3},
     },
     "src/core/hooks/factions/sardakk.py": {
         "<module>": {"vpw": 5},
@@ -2797,10 +2801,11 @@ _T0114: dict[str, dict[str, dict[str, int]]] = {
         "valkyrie_commit_pax": {"vpw": 1},
     },
     "src/core/hooks/factions/winnu.py": {
-        "<module>": {"htp": 4, "lgf": 2},
+        "<module>": {"htp": 3, "lgf": 2},
         "_lgf_link_ready": {"lgf": 2},
+        "hegemonic_trade_policy_pax": {"htp": 1},
         "htp_swapped_pax": {"htp": 1},
-        "lazax_gate_pax_action": {"lgf": 5},
+        "lazax_gate_pax_action": {"lgf": 7},
         "lazax_gate_pax_adjacency": {"lgf": 1},
         "lazax_gate_pax_link": {"lgf": 3},
     },
@@ -2812,6 +2817,7 @@ _T0114: dict[str, dict[str, dict[str, int]]] = {
     },
     "src/core/hooks/factions/yin.py": {
         "<module>": {"ic": 2, "yso": 3},
+        "_ic_max_ships": {"ic": 1},
         "impulse_core_pax": {"ic": 4},
         "impulse_pax_hits": {"ic": 3},
         "yin_spinner_research_commodities": {"yso": 2},

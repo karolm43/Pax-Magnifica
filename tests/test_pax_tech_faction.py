@@ -20,6 +20,7 @@ import pytest
 
 from src.core import (
     board_graph,
+    command_tokens,
     control,
     economy,
     rules_hooks,
@@ -27,7 +28,8 @@ from src.core import (
     triggers,
     variants,
 )
-from src.core.game_events import GameEvent, Moment
+from src.core.components import ComponentCategory
+from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import (
     GameState,
     Phase,
@@ -170,6 +172,7 @@ def _pm_case() -> PaxCardCase:
 
     return PaxCardCase(
         component_key="technologies:pm",
+        mechanisms=("playability", "bot-legal-moves"),
         setup=_pm_setup,
         act=_pm_act,
         expect_official=official,
@@ -210,6 +213,7 @@ def _it_case() -> PaxCardCase:
 
     return PaxCardCase(
         component_key=key,
+        mechanisms=("playability", "windows-offers"),
         setup=_it_setup,
         act=_it_act,
         expect_official=lambda run: _check(
@@ -254,6 +258,7 @@ def _yso_case() -> PaxCardCase:
 
     return PaxCardCase(
         component_key="technologies:yso",
+        mechanisms=("playability", "bot-legal-moves"),
         setup=_yso_setup,
         act=_yso_act,
         expect_official=lambda run: _check(
@@ -320,6 +325,7 @@ def _ic_case() -> PaxCardCase:
 
     return PaxCardCase(
         component_key="technologies:ic",
+        mechanisms=("playability", "bot-legal-moves", "windows-offers"),
         setup=_ic_setup,
         act=_ic_act,
         expect_official=lambda run: _check(
@@ -404,6 +410,7 @@ def _is_act(game: PaxGame) -> None:
 def _is_case() -> PaxCardCase:
     return PaxCardCase(
         component_key="technologies:is",
+        mechanisms=("windows-offers", "bot-legal-moves"),
         setup=_is_setup,
         act=_is_act,
         expect_official=lambda run: _check(
@@ -460,6 +467,7 @@ def _scc_case() -> PaxCardCase:
 
     return PaxCardCase(
         component_key="technologies:scc",
+        mechanisms=("windows-offers",),
         setup=_scc_setup,
         act=_scc_act,
         expect_official=lambda run: _check(
@@ -499,6 +507,7 @@ def _lgf_case() -> PaxCardCase:
 
     return PaxCardCase(
         component_key="technologies:lgf",
+        mechanisms=("playability", "bot-legal-moves", "windows-offers"),
         setup=_lgf_setup,
         act=_lgf_act,
         expect_official=lambda run: _check(
@@ -563,6 +572,7 @@ def _vpw_case() -> PaxCardCase:
 
     return PaxCardCase(
         component_key="technologies:vpw",
+        mechanisms=("playability",),
         setup=_vpw_setup,
         act=_vpw_act,
         expect_official=lambda run: _check(
@@ -604,6 +614,7 @@ def _mr_act(game: PaxGame) -> None:
 def _mr_case() -> PaxCardCase:
     return PaxCardCase(
         component_key="technologies:mr",
+        mechanisms=("windows-offers",),
         setup=_mr_setup,
         act=_mr_act,
         expect_official=lambda run: _check(
@@ -641,7 +652,10 @@ def _ds_act(game: PaxGame) -> None:
             ctx={"kind": "space", "position": "000", "attacker": "p1", "defender": "p2"},
         )
         if any("Dimensional Splicer" in offer.label for offer in game.state.pending_offers):
-            game.state = _answer(game.state, "Dimensional Splicer")
+            # The Creuss player names the ship: ``target`` (official), ``targetN`` (PAX hits).
+            game.state = _answer(game.state, "Dimensional Splicer", {
+                "target": "cruiser", "target1": "cruiser", "target2": "cruiser",
+            })
 
     _with_map(game, run)
 
@@ -653,6 +667,7 @@ def _ds_case() -> PaxCardCase:
 
     return PaxCardCase(
         component_key="technologies:ds",
+        mechanisms=("windows-offers",),
         setup=_ds_setup,
         act=_ds_act,
         expect_official=lambda run: _check(hits(run) == 1, "official Splicer: 1 hit"),
@@ -704,6 +719,7 @@ def _ah_case() -> PaxCardCase:
 
     return PaxCardCase(
         component_key="technologies:ah",
+        mechanisms=("windows-offers",),
         setup=_ah_setup,
         act=_ah_act,
         expect_official=lambda run: _check(
@@ -764,6 +780,7 @@ def _bio_case() -> PaxCardCase:
 
     return PaxCardCase(
         component_key="technologies:bio",
+        mechanisms=("playability", "bot-legal-moves"),
         setup=_bio_setup,
         act=_bio_act,
         expect_official=lambda run: _check(
@@ -820,17 +837,230 @@ def _htp_case() -> PaxCardCase:
         setup=_htp_setup,
         act=_htp_act,
         expect_official=lambda run: _check(
-            swapped_planet(run) in swapped(run), "official Hegemonic Trade Policy swaps"
+            swapped_planet(run) in swapped(run)
+            and "htp" in run.after.players["p1"].exhausted_technologies,
+            "official Hegemonic Trade Policy swaps and exhausts the card",
         ),
         expect_pax=lambda run: _check(
             swapped_planet(run) in swapped(run)
-            and "htp" in run.after.players["p1"].exhausted_technologies,
-            "PAX Hegemonic Trade Policy: the identical clause re-registered",
+            and "htp" not in run.after.players["p1"].exhausted_technologies,
+            "PAX Hegemonic Trade Policy swaps without exhausting (no exhaust in its text)",
         ),
         same_in_both=True,
         outcome=lambda run: swapped(run),
         visible=False,
     )
+
+
+
+# ------------------------------------------------------------- plain tests (review round)
+
+def _pax() -> StaticDataRegistry:
+    return StaticDataRegistry(content_set=variants.PAX)
+
+
+def _notes(state: GameState, component: str) -> list[dict[str, Any]]:
+    return [n for n in state.ability_notes if n.get("component") == component]
+
+
+@contextmanager
+def _bound_map(registry: StaticDataRegistry, state: GameState) -> Iterator[None]:
+    """Bind the map of ``state`` for the core helpers that read ``board_graph``."""
+    from src.core import state_grid
+
+    grid = state_grid.grid_from_state(state, registry)
+    board_graph.bind_grid_provider(lambda: grid)
+    try:
+        yield
+    finally:
+        board_graph.bind_grid_provider(None)
+
+
+def test_l4_a_gift_is_not_a_spend() -> None:
+    """A trade-good gift in a transaction is not spending them as a cost (L4, R62 62.31)."""
+    registry = _pax()
+    gave = _base(1, p1="letnev")
+    _tech(gave, "p1", "l4")
+    gave.players["p1"].trade_goods = 3
+    with bound_registry(registry):
+        economy.give_to_player(gave, "p1", "p2", trade_goods=2)
+    assert gave.players["p1"].trade_goods == 1, "the gift must not pay a trade good back"
+    assert not _notes(gave, "technologies:l4")
+
+    spent = _base(1, p1="letnev")
+    _tech(spent, "p1", "l4")
+    spent.players["p1"].trade_goods = 3
+    with bound_registry(registry):
+        economy.spend_trade_goods(spent, "p1", 2)
+    assert spent.players["p1"].trade_goods == 2, "2 spent, 1 gained back"
+    notes = _notes(spent, "technologies:l4")
+    assert notes and "1 trade good" in notes[0]["detail"], "the gain reaches the Activity feed"
+
+
+def test_magmus_commodity_is_once_per_action() -> None:
+    """The commodity marker lives for the tactical action, not the owner's action counter."""
+    registry = _pax()
+    state = _base(1, p1="muaat")
+    _tech(state, "p1", "mr")
+    state.players["p1"].commodity_value = 4
+    state.tactical_step = TacticalStep.PRODUCTION
+    supernova = next(
+        sid for sid, system in registry.systems.items() if system.is_supernova
+    )
+    _add(state, "000", supernova, [])
+
+    def place() -> None:
+        triggers.fire(
+            state, GameEvent.UNIT_PLACED, Moment.AFTER, subject="p1",
+            ctx={"player": "p1", "position": "000", "base_type": "fighter", "zone": "space",
+                 "count": 1},
+        )
+        offers = [
+            offer for offer in state.pending_offers
+            if "Magmus Reactor" in offer.label
+        ]
+        if offers:
+            state.adopt(triggers.accept_offer(state, "p1", offers[0].id, {}))
+
+    with bound_registry(registry), _bound_map(registry, state):
+        place()
+        assert state.players["p1"].commodities == 1
+        assert _notes(state, "technologies:mr"), "the commodity reaches the Activity feed"
+        place()  # same action, another placement: no second commodity
+        assert state.players["p1"].commodities == 1
+        from src.core import active_effects
+
+        active_effects.expire(state, Duration.TACTICAL_ACTION)  # a new action starts
+        place()
+    assert state.players["p1"].commodities == 2
+
+
+def test_bioplasmosis_moves_a_mech_and_a_structure() -> None:
+    """PAX Bioplasmosis moves ground forces (mechs included) and structures."""
+    registry = _pax()
+    state = _base(1, p1="arborec")
+    _tech(state, "p1", "bio")
+    state.players["p1"].home_position = "000"
+    home = _add(state, "000", _system_id(registry), [])
+    h_planet = registry.systems[home.system_id].planets[0]
+    home.planet_units[h_planet] = {"p1": {"mech": 1, "pds": 1, "infantry": 1}}
+    home.planet_owners[h_planet] = "p1"
+    near = _add(state, "101", _system_id(registry), [])
+    g_planet = registry.systems[near.system_id].planets[0]
+    near.planet_units[g_planet] = {}
+    near.planet_owners[g_planet] = "p1"
+    with bound_registry(registry), _bound_map(registry, state):
+        effect = rules_hooks.effect_for("technologies:bio")
+        assert effect is not None
+        effect(state, registry, "p1", {
+            f"bio2:000:{h_planet}:101:{g_planet}:mech": 1,
+            f"bio2:000:{h_planet}:101:{g_planet}:pds": 1,
+        })
+    moved = state.systems["101"].planet_units[g_planet]["p1"]
+    assert moved == {"mech": 1, "pds": 1}
+    assert state.systems["000"].planet_units[h_planet]["p1"] == {"infantry": 1}
+
+
+def _lgf_infantry(token: str, holder: str | None) -> int:
+    """Infantry the PAX LGF ACTION places; ``token`` is ``board`` (on Mecatol) or ``gone``."""
+    registry = _pax()
+    state = _base(1, p1="winnu")
+    _tech(state, "p1", "lgf")
+    mecatol = _add(state, "000", "18", ["mr"])
+    mecatol.planet_units["mr"] = {}
+    mecatol.planet_owners["mr"] = "p2"
+    params: dict[str, Any] = {}
+    if token == "gone":
+        state.custodians_removed = True
+        if holder is not None:
+            state.objectives.scored["custodians"] = [holder]
+    else:
+        state.players["p1"].trade_goods = 6
+        params = {"trade_goods": 6}
+    with bound_registry(registry):
+        effect = rules_hooks.effect_for("technologies:lgf")
+        assert effect is not None
+        effect(state, registry, "p1", params)
+    return int(state.systems["000"].planet_units["mr"]["p1"]["infantry"])
+
+
+def test_lgf_extra_infantry_unless_the_winnu_hold_the_custodians_token() -> None:
+    """User decision 2026-12-06: 1 more infantry whenever the Winnu do not hold the token."""
+    assert _lgf_infantry("board", None) == 3, "token still on Mecatol Rex"
+    assert _lgf_infantry("gone", "p2") == 3, "another player holds the token"
+    assert _lgf_infantry("gone", "p1") == 2, "the Winnu hold the token"
+
+
+def test_dimensional_splicer_pax_creuss_assigns_every_hit() -> None:
+    """User decision 2026-12-06: the Creuss player assigns the hits to the opponent's ships."""
+    registry = _pax()
+    state = _base(1, p1="ghost")
+    _tech(state, "p1", "ds")
+    system = _add(state, "000", "82b", ["mallice"])
+    system.space_units = {"p1": {"destroyer": 1}, "p2": {"cruiser": 1, "dreadnought": 1}}
+    state.active_system = "000"
+    from src.core.game_state import ActiveCombat
+
+    state.active_combat = ActiveCombat(
+        attacker="p1", defender="p2", position="000", kind="space"
+    )
+    with bound_registry(registry), _bound_map(registry, state):
+        triggers.fire(
+            state, GameEvent.COMBAT, Moment.START, subject="p1",
+            ctx={"kind": "space", "position": "000", "attacker": "p1", "defender": "p2"},
+        )
+        offer = next(o for o in state.pending_offers if "Dimensional Splicer" in o.label)
+        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        assert hook is not None and hook.inputs is not None
+        assert [i["key"] for i in hook.inputs(state, registry, "p1", offer.ctx)] == [
+            "target1", "target2",
+        ]
+        state.adopt(triggers.accept_offer(
+            state, "p1", offer.id, {"target1": "cruiser", "target2": "cruiser"}
+        ))
+    combat = state.active_combat
+    assert combat is not None and combat.start_hits.get("p2") == 2
+    target = combat.hit_targets["p2"]
+    assert target["types"] == ["cruiser"] and target["count"] == 2
+    assert target["chooser"] == "p1", "the Creuss player assigns the hits"
+
+
+def test_scepter_of_emelpar_blocks_magmus() -> None:
+    """F_muaat magmus 5: a token spent with the Scepter is not "from your strategy pool"."""
+    registry = _pax()
+    state = _base(1, p1="muaat")
+    state.players["p1"].leader_states = {"muaatcommander": "unlocked"}
+    state.players["p1"].relics = ["emelpar"]
+    state.players["p1"].cc_reinf = 1
+    state.players["p1"].strategic_cc = 1
+    with bound_registry(registry):
+        command_tokens.spend_strategy_token(state, "p1", source="scepter")
+        assert state.players["p1"].trade_goods == 0
+        assert not any("Magmus" in offer.label for offer in state.pending_offers)
+
+        command_tokens.spend_strategy_token(state, "p1")
+    assert any("Magmus" in offer.label for offer in state.pending_offers)
+
+
+def test_imperator_counts_sftt_notes_in_both_games() -> None:
+    """Class C combo: the Winnu Imperator breakthrough counts a *_sftt note under PAX too."""
+    from src.core.game_state import ActiveCombat
+
+    for registry in (StaticDataRegistry(), _pax()):
+        notes = registry.catalog.all(ComponentCategory.PROMISSORY_NOTE)
+        note = next((nid for nid in sorted(notes) if nid.endswith("sftt")), "")
+        assert note, "the registry has an sftt note template"
+        state = _base(1, p1="winnu")
+        state.players["p1"].breakthrough_unlocked = True
+        state.players["p2"].promissory_notes_in_play = [note]
+        state.active_combat = ActiveCombat(
+            attacker="p1", defender="p2", position="000", kind="space"
+        )
+        with bound_registry(registry):
+            bonus = rules_hooks.modify(
+                rules_hooks.POINT_COMBAT_ROLL_MODIFIER, state, "p1", 0, {"kind": "space"}
+            )
+        assert bonus == 1, f"{registry.content_set}: Imperator counts the sftt note"
 
 
 # ============================================================================ the suite

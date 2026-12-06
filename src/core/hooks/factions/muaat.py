@@ -336,12 +336,10 @@ def _magmus_commodity_ready(state: GameState, player_id: str, ctx: Mapping[str, 
     position = str(ctx.get("position") or "")
     if position not in state.systems or not _near_supernova(state, registry, position):
         return False
-    # One commodity per action: a production places its orders in several UNIT_PLACED calls.
-    action = player.actions_this_turn
-    return not any(
-        int(effect.data.get("action", -1)) == action
-        for effect in active_effects.effects_for(state, player_id, _MAGMUS_COMMODITY)
-    )
+    # One commodity per action: a production places its orders in several UNIT_PLACED calls. The
+    # marker lives for the tactical action (or the turn for a placement outside one), so the
+    # scope, not ``actions_this_turn``, decides ("once per action", T-0114 review).
+    return not active_effects.has_effect(state, player_id, _MAGMUS_COMMODITY)
 
 
 @on_event(
@@ -351,14 +349,18 @@ def _magmus_commodity_ready(state: GameState, player_id: str, ctx: Mapping[str, 
     label="Magmus Reactor: gain 1 commodity",
 )
 def magmus_reactor_commodity(
-    state: GameState, player_id: str, ctx: Mapping[str, Any]
+    state: GameState, player_id: str, _ctx: Mapping[str, Any]
 ) -> None:
     """Magmus Reactor PAX: after you place 1 or more units in a system that contains or is
     adjacent to a supernova, you may gain 1 commodity."""
     economy.gain_commodities(state, player_id, 1)
+    ability_notes.note(state, player_id, f"technologies:{MAGMUS_REACTOR}",
+                       "gained 1 commodity after placing units next to a supernova")
+    scope = (
+        Duration.TACTICAL_ACTION if state.tactical_step is not None else Duration.TURN
+    )
     active_effects.add_effect(
-        state, _MAGMUS_COMMODITY, Duration.TURN, owner=player_id,
-        data={"action": state.players[player_id].actions_this_turn, "silent": True},
+        state, _MAGMUS_COMMODITY, scope, owner=player_id, data={"silent": True}
     )
 
 

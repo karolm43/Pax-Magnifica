@@ -15,6 +15,7 @@ from src.core import (
     ability_notes,
     active_effects,
     board_graph,
+    card_amounts,
     cooperative,
     custodians,
     exhaust,
@@ -451,11 +452,11 @@ register_effect_inputs(f"technologies:{LGF}", variant=_PAX_LGF)(_lgf_action_inpu
 def lazax_gate_pax_action(
     state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
 ) -> None:
-    """Lazax Gate Folding PAX ACTION: exhaust to place and commit 2 infantry (3 without the
-    Custodians token) to Mecatol Rex and resolve an invasion on that planet.
+    """Lazax Gate Folding PAX ACTION: exhaust to place and commit 2 infantry (1 more unless you
+    hold the Custodians token) to Mecatol Rex and resolve an invasion on that planet.
 
-    The Custodians token must be removed first, as with any landing on Mecatol Rex (6 influence,
-    RULES.md 52); the count is fixed before the removal.
+    The Custodians token must be removed first while it is on Mecatol Rex, as with any landing
+    there (6 influence, RULES.md 52); the count is fixed before the removal.
     """
     player = state.players[player_id]
     if LGF not in player.technologies:
@@ -469,12 +470,17 @@ def lazax_gate_pax_action(
         raise ValueError("Mecatol Rex is not on the board.")
     position, planet = found
     had_token = custodians.on_board(state)
+    # "place 1 more if you don't have the custodians token": read BEFORE the removal below, which
+    # would hand the token to the Winnu (the token still on Mecatol Rex or held by another player
+    # both count as "don't have").
+    count = card_amounts.technology_amount(registry, LGF, "base")
+    if _custodians_holder(state) != player_id:
+        count += card_amounts.technology_amount(registry, LGF, "extra")
     exhaust.exhaust_technology(state, player_id, LGF)
     if had_token:
         planets, trade_goods = payment.parse_payment(dict(params))
         paid = custodians.remove_token(state, registry, player_id, planets, trade_goods)
         state.adopt(paid)
-    count = 2 if had_token else 3
     place_from_reinforcements(
         state, state.systems[position], planet, player_id, "infantry", count
     )
@@ -543,11 +549,26 @@ def htp_swapped(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> se
 
 
 # ------------------------------------------------------ Hegemonic Trade Policy PAX (T-0114)
-# PAX text is identical to the official card, so the version in play re-registers the same three
-# pieces for the replacement source (the official ones are off under a replaced component).
+# PAX text: "When 1 or more of your units use PRODUCTION, you may swap the influence and resource
+# values of 1 planet you control during this use of PRODUCTION." No exhaust and no readiness check
+# (the official card exhausts itself), so the swap works whenever the condition holds.
 
 register_ability_inputs(HTP, variant=variants.BLACK_SPECTRUM)(htp_inputs)
-register_ability(HTP, variant=variants.BLACK_SPECTRUM)(hegemonic_trade_policy)
+
+
+@register_ability(HTP, variant=variants.BLACK_SPECTRUM)
+def hegemonic_trade_policy_pax(
+    state: GameState, _registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+) -> None:
+    """Hegemonic Trade Policy PAX: swap the values of 1 planet you control during a PRODUCTION use
+    of your units - the card is not exhausted for it."""
+    if _producing(state, player_id) is None:
+        raise ValueError("Use Hegemonic Trade Policy when your units use PRODUCTION.")
+    planet = str(params.get("planet") or "")
+    if planet not in _controlled(state, player_id):
+        raise ValueError("Choose a planet you control.")
+    scope = Duration.TACTICAL_ACTION if state.tactical_step is not None else Duration.TURN
+    active_effects.add_effect(state, HTP_SWAP, scope, owner=player_id, data={"planet": planet})
 
 
 @register(

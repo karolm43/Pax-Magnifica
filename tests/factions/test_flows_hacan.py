@@ -154,3 +154,28 @@ def test_masters_of_trade_follow_trade_bez_zetonu(registry: StaticDataRegistry) 
     state = flow.state()
     assert state["players"][flow.me]["strategic_cc"] == 0
     assert state["pending_window"] is None
+
+# ------------------------------------------------------------------ PAX technologies (T-0114)
+
+
+@pytest.fixture(scope="module")
+def pax_registry() -> StaticDataRegistry:
+    from src.core import variants
+
+    return StaticDataRegistry(content_set=variants.PAX)
+
+
+def test_pax_production_biomes_needs_no_strategy_token(pax_registry: StaticDataRegistry) -> None:
+    """PAX Production Biomes: exhaust for 3 trade goods, the other player gains 2, no token."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    flow.player(lambda p: p["technologies"].append("pm"))
+    tokens = flow.state()["players"][flow.me]["strategic_cc"]
+    before = flow.state()["players"][flow.me]["trade_goods"]
+    flow.post("/tactical/component-action", {
+        "player_id": flow.me, "component_id": "pm", "params": {"player": flow.other},
+    })
+    state = flow.state()
+    assert state["players"][flow.me]["trade_goods"] == before + 3
+    assert state["players"][flow.other]["trade_goods"] >= 2
+    assert state["players"][flow.me]["strategic_cc"] == tokens
+    assert "pm" in state["players"][flow.me]["exhausted_technologies"]

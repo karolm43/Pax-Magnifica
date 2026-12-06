@@ -143,3 +143,40 @@ def test_pax_shval_returns_ships_at_once(pax_registry: StaticDataRegistry) -> No
     state = flow.state()
     assert state["tactical_step"] == "INVASION"
     assert state["systems"][target]["space_units"].get(flow.me, {}).get("cruiser", 0) == 0
+
+
+# ------------------------------------------------------------------ PAX technologies (T-0114)
+
+
+def test_pax_valkyrie_commits_from_planets(pax_registry: StaticDataRegistry) -> None:
+    """PAX Valkyrie Particle Weave clause 1: after the first commit, one more ground force."""
+    flow = Flow(pax_registry, "sardakk", pax=True)
+    flow.player(lambda p: p["technologies"].append("vpw"))
+    position, _ = flow.plain_pair()
+    flow.set_tile(position, "27")  # New Albion + Starpoint
+
+    def invasion(s: Json) -> None:
+        system = s["systems"][position]
+        system["planet_units"] = {
+            "newalbion": {flow.me: {"infantry": 2}},
+            "starpoint": {flow.other: {"infantry": 1}},
+        }
+        system["planet_owners"] = {"newalbion": flow.me, "starpoint": flow.other}
+        system["space_units"] = {flow.me: {"carrier": 1, "infantry": 1}}
+
+    flow.edit(invasion)
+    flow.activate(position)
+    flow.decline_all()
+    flow.to_step("INVASION")
+    if flow.state()["invasion"] is None:
+        flow.post("/tactical/invasion/begin")
+    flow.post("/tactical/invasion/commit", {"commits": [
+        {"planet": "starpoint", "baseType": "infantry", "count": 1},
+    ]})
+    assert f"{flow.me}:vpw" in flow.available()
+    flow.use("technology", "vpw", {
+        f"src:{position}:newalbion": "infantry>starpoint",
+        f"src:{position}:starpoint": "none",
+    })
+    state_invasion = flow.state()["invasion"]
+    assert state_invasion["committed"]["starpoint"]["infantry"] == 2

@@ -276,3 +276,16 @@ def test_pax_qanoj_moves_a_unit_into_coexistence(pax_registry: StaticDataRegistr
         "move": f"{flow.home}|{home_planet}|infantry|{position}|{planet}",
     })
     assert flow.me in flow.state()["systems"][position]["coexisting"][planet]
+
+
+# ------------------------------------------------------------------ PAX technologies (T-0114)
+
+
+@covers("technologies:it")
+def test_pax_instinct_training_uses_its_own_window(pax_registry: StaticDataRegistry) -> None:
+    """PAX Instinct Training cancels another player's action card without a strategy token."""
+    flow = Flow(pax_registry, "xxcha", pax=True)
+    flow.player(lambda p: p["technologies"].append("it"))
+    row = flow.playable()["it"]
+    assert row["mode"] == "window"
+    assert "action card" in str(row["reason"])

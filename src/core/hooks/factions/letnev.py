@@ -13,6 +13,7 @@ from src.core import (
     ability_notes,
     active_effects,
     battle_rerolls,
+    card_amounts,
     command_tokens,
     cooperative,
     economy,
@@ -242,7 +243,6 @@ def l4_disruptors(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -
 # clause is gone (the official hook is off under the replaced component).
 
 _PAX_L4 = variants.BLACK_SPECTRUM
-_L4_SPENT = 2
 
 
 @register(
@@ -253,11 +253,19 @@ def l4_disruptors_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) 
     """L4 Disruptors PAX: after you spend 2 or more trade goods, gain 1 trade good.
 
     One gain per spend (a payment of 4 trade goods is one spend), and only for trade goods paid as
-    a cost - a gift in a transaction is not a spend.
+    a cost - a gift in a transaction is not a spend. The numbers come from the card text.
     """
-    if ctx.get("player") != player_id or int(ctx.get("amount") or 0) < _L4_SPENT:
+    if ctx.get("player") != player_id:
         return
-    economy.gain_trade_goods(state, player_id, 1)
+    registry = rules_hooks.bound_registry()
+    if registry is None or int(ctx.get("amount") or 0) < card_amounts.technology_amount(
+        registry, "l4", "spent"
+    ):
+        return
+    gain = card_amounts.technology_amount(registry, "l4", "gain")
+    economy.gain_trade_goods(state, player_id, gain)
+    ability_notes.note(state, player_id, "technologies:l4",
+                       f"spent trade goods: gained {gain} trade good")
 
 
 # ---------------------------------------------------------------------------- Arc Secundus

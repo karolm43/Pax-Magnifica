@@ -189,3 +189,21 @@ def test_pax_lazax_gate_folding_action_lands_on_mecatol(pax_registry: StaticData
     landed = state["systems"][position]["planet_units"]["mr"][flow.me]
     assert landed["infantry"] == 3
     assert "lgf" in state["players"][flow.me]["exhausted_technologies"]
+
+
+def test_pax_hegemonic_trade_policy_does_not_exhaust(pax_registry: StaticDataRegistry) -> None:
+    """PAX Hegemonic Trade Policy has no exhaust: the swap leaves the card ready."""
+    flow = Flow(pax_registry, "winnu", pax=True)
+    flow.player(lambda p: p["technologies"].append("htp"))
+    position, _ = flow.plain_pair()
+    flow.set_tile(position, "27")  # New Albion + Starpoint
+    flow.ground(position, "newalbion", flow.me, {"spacedock": 1})
+    flow.space(position, flow.me, {"carrier": 1})
+    flow.activate(position)
+    flow.to_step("PRODUCTION")
+    flow.post("/technology/ability", {
+        "actor_id": flow.me, "tech_id": "htp", "params": {"planet": "newalbion"},
+    })
+    state = flow.state()
+    assert "htp" not in state["players"][flow.me]["exhausted_technologies"]
+    assert any(e["key"] == "technologies:htp:swap" for e in state["active_effects"])

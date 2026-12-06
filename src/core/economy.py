@@ -84,13 +84,15 @@ def release_from_leader(state: GameState, player_id: str, leader_id: str) -> int
 
 
 def spend_trade_goods(
-    state: GameState, player_id: str, amount: int, *, taken: bool = False
+    state: GameState, player_id: str, amount: int, *, taken: bool = False,
+    spent: bool = True,
 ) -> None:
     """Gracz traci ``amount`` trade goods (wydaje je); za mało → ``ValueError``.
 
     ``taken=True``: another player's effect takes them (Pillage) - not the player spending, so a
     pending Pillage decision does not block it (F_mentak pillage: one Pillage per trade good
-    gained one at a time)."""
+    gained one at a time). ``spent=False``: a hand-over to another player (a transaction gift),
+    which is not spending them as a cost (R_trade_goods, PAX L4 Disruptors)."""
     if amount < 0:
         raise ValueError("The amount of trade goods to spend cannot be negative.")
     player = _player(state, player_id)
@@ -103,9 +105,9 @@ def spend_trade_goods(
     if amount > player.trade_goods:
         raise ValueError(f"Not enough trade goods: {amount} > {player.trade_goods}.")
     player.trade_goods -= amount
-    if amount > 0 and not taken:
+    if amount > 0 and not taken and spent:
         # "After you spend N trade goods" (PAX L4 Disruptors): the ONE place trade goods are paid
-        # as a cost. A gift (``taken``) is not a spend (R_trade_goods).
+        # as a cost. A gift (``spent=False``) or a take (``taken``) is not a spend (R_trade_goods).
         rules_hooks.run_persistent(
             rules_hooks.POINT_PAYMENT_TRADE_GOODS_PAID, state, player_id,
             {"player": player_id, "amount": amount},
@@ -353,7 +355,7 @@ def give_to_player(
         raise ValueError(f"Not enough trade goods: {trade_goods} > {giver.trade_goods}.")
     if commodities > giver.commodities:
         raise ValueError(f"Not enough commodities: {commodities} > {giver.commodities}.")
-    spend_trade_goods(state, giver_id, trade_goods, taken=taken)
+    spend_trade_goods(state, giver_id, trade_goods, taken=taken, spent=False)
     spend_commodities(state, giver_id, commodities)
     gain_trade_goods(
         state, receiver_id, trade_goods + commodities, cause=cause, from_supply=False
