@@ -203,3 +203,51 @@ T-0123) were left unstaged and landed later in their own commits (`8aa7fa19`, `0
 3. Integrated Economy clause 1 and X-89 clause 2 stay `partial` until the production window offers
    an adjacent placement per produced unit and the engine has a "would be destroyed" step for
    ground forces.
+
+### Review fixes
+
+Commit `29a3d2f1` (own hunks only; the literal-guard hunk was split out, the T-0120 / T-0118 hunks
+in that file stayed unstaged).
+
+1. **Dacxive destroyed trigger.** `_dxa_destroyed_ready` now requires `ctx["player"] == player_id`
+   ("your infantry"). Test destroys another player's infantry and asserts no offer.
+2. **Hyper Metabolism ready cost on every "ready a technology" effect.** `exhaust.ready_cost` is
+   the one reader; `payment.can_ready_tech` / `ready_payment_inputs` / `pay_ready_cost` are the
+   shared helpers. Psychoarchaeology, Acropolis (`planets_legendary`), Super Dreadnought II
+   (`l1z1x`) and Bio-Stims drop an unaffordable HM from their options, show its payment block only
+   for that target and pay through `payment`. `technology.return_technology` / `purge_technology`
+   stay free (the card is out of play before the ready). Tests: PA positive + negative, Acropolis
+   negative/positive in a PAX game, SDN2 inputs, Bio-Stims block cost.
+3. **Fleet Logistics payment.** One payment block per cost, conditioned (`when`) on the move
+   options of that cost, so the chosen ship's half cost is paid (never the max of the list). Test
+   through `technology_abilities.form` + `run_action_effect` with a destroyer (1) and a dreadnought
+   (2) in the same system.
+4. **Scanlink extra draw vs Distant Suns.** The PERSISTENT hook charges the exhaust only when no
+   other permit (Naaz-Rokha `distant_suns`) allows the same draw; test with and without the mech.
+5. **Integrated Economy ACTION gate.** Inputs return an empty system choice when
+   `command_tokens.can_spend_strategy_token` is false, so the widget blocks the use; test switches
+   the token on and off.
+6. **Bio-Stims payment field.** The block uses the computed per-target cost (2 for HM) and is
+   conditioned on `target`, no hardcoded amount.
+7. **Fleet Logistics fighters.** A fighter is never a move option (the text does not let it move
+   on its own); test with a fighter + carrier.
+8. **Official ballot payload.** `predictive.votes` stays the constant 3 for an official game (the
+   toggle is gated by `ready`); server-side payload test with an exhausted official PI.
+9. **Activity facts.** `tests/test_activity.py` asserts `tech_exhausted` and `tech_readied` for
+   this batch's windows.
+
+QA (this round):
+
+- Ticket batch + `tests/test_activity.py` -> **242 passed, 2 failed**; both failures are the
+  literal guard seeing other lanes' in-progress files (`relics_actions.py` stale entry).
+- `tests/factions -k "naaz or l1z1x"` -> **108 passed**.
+- Official neighbours (`test_exploration`, `test_exploration_api`, `test_production`,
+  `test_agenda_phase`, `test_agenda_effects`, `test_legendary_planets`) -> **142 passed**.
+- Self-contained worktree at `29a3d2f1`: `test_pax_tech_generic_b`, `test_activity`,
+  `test_legendary_planets`, `test_production`, `test_agenda_phase` -> **183 passed**.
+- Full non-engine suite -> **8300 passed, 18 failed, 112 skipped**. All failures are other lanes:
+  T-0120 (`explores:dmz`, `relics:titanprototype`, `test_pax_relics_a`), T-0118
+  (`test_pax_gate_leaders`, `test_pax_leaders_b`), T-0126 (`artifact_disaster`), the literal guard
+  on their files, and `test_settle_label_classification`.
+- `ruff` / `mypy` on every changed file -> clean; the repo-wide runs show only the foreign
+  `test_pax_leaders_b.py` / `test_pax_relics_a.py` / `test_pax_agendas_1.py` errors.
