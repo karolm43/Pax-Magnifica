@@ -1098,6 +1098,11 @@ on_event(GameEvent.COMPONENT_GAINED, Moment.WHEN, _SOW, optional=True, condition
 on_event(GameEvent.PHASE, Moment.START, _SOW, where={"phase": "status"}, optional=True,
          condition=_sowing_status, inputs=sowing_inputs,
          label="The Sowing: place trade goods")(_sow)
+# PAX (T-0116): timing moves to the END of the status phase.
+on_event(GameEvent.PHASE, Moment.END, _SOW, where={"phase": "status"}, optional=True,
+         condition=_sowing_status, inputs=sowing_inputs,
+         covers=f"breakthroughs:{SOWING}", variant="black_spectrum",
+         label="The Sowing: place trade goods")(_sow)
 
 
 def _all_puppets(state: GameState, player_id: str) -> set[str]:
@@ -1343,5 +1348,29 @@ rules_hooks.declare_data_driven("units:obsidian_mech", variant="black_spectrum")
 rules_hooks.declare_data_driven("breakthroughs:firmamentbt", variant="black_spectrum")
 rules_hooks.declare_data_driven("breakthroughs:obsidianbt", variant="black_spectrum")
 rules_hooks.declare_partial("units:firmament_mech", "PAX Viper EX-23", variant="black_spectrum")
-rules_hooks.declare_partial("breakthroughs:firmamentbt", "PAX The Sowing", variant="black_spectrum")
-rules_hooks.declare_partial("breakthroughs:obsidianbt", "PAX The Reaping", variant="black_spectrum")
+
+# Re-register the unchanged Viper EX-23 hooks for the PAX version.
+on_event(
+    GameEvent.UNITS_COMMITTED, Moment.AFTER, HookSource(SOURCE_UNIT, MECH_F),
+    covers=f"units:{MECH_F}", variant="black_spectrum", label="Viper EX-23",
+)(viper_commit)
+on_event(
+    GameEvent.FACTION_ABILITY_USED, Moment.AFTER, HookSource(SOURCE_UNIT, MECH_F),
+    where={"ability": VIPER_CHOICE}, condition=_is_target, decide=True,
+    inputs=viper_inputs, covers=f"units:{MECH_F}", variant="black_spectrum",
+    label="Viper EX-23",
+)(viper_choice)
+
+
+def _reaping_win_pax(state, player_id, ctx):
+    return _reaping_win(state, player_id, ctx)
+
+
+@on_event(
+    GameEvent.COMBAT_WON, Moment.AFTER, HookSource(SOURCE_BREAKTHROUGH, REAPING),
+    condition=_reaping_win_pax, covers=f"breakthroughs:{REAPING}",
+    variant="black_spectrum", label="The Reaping",
+)
+def reaping_win_pax(state, player_id, _ctx):
+    amount = max(1, len(plots.in_play(state, player_id)))
+    breakthrough.add_trade_goods(state, player_id, amount)

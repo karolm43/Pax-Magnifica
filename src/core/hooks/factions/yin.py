@@ -1392,4 +1392,8 @@ def yin_ascendant_scored(state: GameState, player_id: str, _ctx: Mapping[str, An
 
 # --- PAX mechs (T-0116) ---
 rules_hooks.declare_data_driven("units:yin_mech", variant="black_spectrum")
-rules_hooks.declare_partial("units:yin_mech", "PAX Moyin Ashes", variant="black_spectrum")
+rules_hooks.declare_partial(
+    "units:yin_mech",
+    "PAX delta: 1 less influence on indoctrination (cost numbers)",
+    variant="black_spectrum",
+)

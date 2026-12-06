@@ -365,6 +365,9 @@ POINT_CAPACITY_BONUS = "capacity.bonus"
 # "Up to 8 fighters in this system do not count against your ships' capacity". Read by
 # ``capacity.capacity_report`` (one reader for the whole system).
 POINT_CAPACITY_SYSTEM_BONUS = "capacity.system_bonus"
+# PERMIT -> a unit type of the hook owner that does NOT count against capacity in
+# ``ctx["position"]`` (Valkyrie Exoskeleton PAX). Read by ``capacity.capacity_report``.
+POINT_CAPACITY_CARGO_EXEMPT = "capacity.cargo_exempt"
 # PERMIT -> the group in ``ctx["position"]`` may use its SPACE CANNON against the active system
 # without DEEP SPACE CANNON (PAX Trrakan: systems with your command tokens adjacent to the
 # active system); read only by ``space_cannon.fires_remotely``.

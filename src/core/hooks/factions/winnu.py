@@ -914,4 +914,16 @@ def imperator_move(state: GameState, _player_id: str, ctx: Mapping[str, Any]) ->
 
 # --- PAX mechs (T-0116) ---
 rules_hooks.declare_data_driven("units:winnu_mech", variant="black_spectrum")
-rules_hooks.declare_partial("units:winnu_mech", "PAX Reclaimer", variant="black_spectrum")
+# Re-register the unchanged Reclaimer trigger for the PAX version.
+on_event(
+    GameEvent.TACTICAL_ACTION, Moment.END, HookSource(SOURCE_UNIT, MECH),
+    optional=True, condition=_reclaimer_ready, inputs=reclaimer_inputs,
+    covers=f"units:{MECH}", variant="black_spectrum",
+    label="Reclaimer: PDS or space dock",
+)(reclaimer)
+# PAX delta: infantry option on legendary/Mecatol Rex planets (not yet automated).
+rules_hooks.declare_partial(
+    "units:winnu_mech",
+    "PAX delta: infantry placement on legendary/Mecatol Rex planets",
+    variant="black_spectrum",
+)

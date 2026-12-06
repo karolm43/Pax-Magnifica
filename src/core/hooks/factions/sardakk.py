@@ -1072,4 +1072,33 @@ def norr_supremacy(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
 
 # --- PAX mechs (T-0116) ---
 rules_hooks.declare_data_driven("units:sardakk_mech", variant="black_spectrum")
-rules_hooks.declare_partial("units:sardakk_mech", "PAX Valkyrie", variant="black_spectrum")
+# Re-register the unchanged sustain-hit clause for the PAX version.
+on_event(
+    GameEvent.UNIT_SUSTAIN_DAMAGE, Moment.AFTER, HookSource(SOURCE_UNIT, MECH),
+    condition=_mech_sustained, covers=f"units:{MECH}", variant="black_spectrum",
+    label="Valkyrie Exoskeleton",
+)(valkyrie_exoskeleton)
+# PAX capacity exemption: the mech does not count against capacity after space combat
+# when the owner has ships in the system.
+def _valkyrie_capacity_exempt(state, player_id, ctx):
+    if ctx.get("base_type") != "mech":
+        return False
+    system = state.systems.get(str(ctx.get("position") or ""))
+    if system is None:
+        return False
+    return any(
+        n > 0 and is_space_unit(bt)
+        for bt, n in system.space_units.get(player_id, {}).items()
+    )
+
+
+rules_hooks.register(
+    rules_hooks.POINT_CAPACITY_CARGO_EXEMPT, HookSource(SOURCE_UNIT, MECH),
+    HookKind.PERMIT, covers=f"units:{MECH}", variant="black_spectrum",
+)(_valkyrie_capacity_exempt)
+# PAX deltas not yet automated: hit when destroyed during ground combat, +1 infantry roll.
+rules_hooks.declare_partial(
+    "units:sardakk_mech",
+    "PAX delta: hit when destroyed during ground combat and +1 infantry combat roll",
+    variant="black_spectrum",
+)

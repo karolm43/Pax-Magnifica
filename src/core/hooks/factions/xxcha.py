@@ -893,4 +893,14 @@ def archons_gift(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) ->
 
 # --- PAX breakthroughs (T-0116) ---
 rules_hooks.declare_data_driven("breakthroughs:xxchabt", variant="black_spectrum")
-rules_hooks.declare_partial("breakthroughs:xxchabt", "PAX Archons Gift", variant="black_spectrum")
+# Re-register the unchanged flex-spend clause for the PAX version.
+rules_hooks.register(
+    rules_hooks.POINT_PAYMENT_FLEX_SPEND, HookSource(SOURCE_BREAKTHROUGH, BREAKTHROUGH),
+    HookKind.PERMIT, covers=f"breakthroughs:{BREAKTHROUGH}", variant="black_spectrum",
+)(archons_gift)
+# PAX delta (planet swap + free secondary while coexisting) not yet automated.
+rules_hooks.declare_partial(
+    "breakthroughs:xxchabt",
+    "PAX delta: planet resource/influence swap on exhaust and free secondary while coexisting",
+    variant="black_spectrum",
+)

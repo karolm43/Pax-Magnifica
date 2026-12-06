@@ -1141,4 +1141,29 @@ def corsair_passage(state: GameState, player_id: str, ctx: Mapping[str, Any]) ->
 
 # --- PAX mechs (T-0116) ---
 rules_hooks.declare_data_driven("units:mentak_mech", variant="black_spectrum")
-rules_hooks.declare_partial("units:mentak_mech", "PAX Moll Terminus", variant="black_spectrum")
+# Re-register the unchanged sustain-denial clause for the PAX version.
+rules_hooks.register(
+    rules_hooks.POINT_COMBAT_SUSTAIN_DENIED, HookSource(SOURCE_UNIT, MECH),
+    HookKind.PERMIT, covers=f"units:{MECH}", variant="black_spectrum",
+)(moll_terminus)
+
+
+def _moll_tg_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    if ctx.get("player") != player_id:
+        return False
+    destroyed = ctx.get("destroyed") or {}
+    for planet, _d in destroyed.items():
+        for _position, system in state.systems.items():
+            if system.planet_units.get(planet, {}).get(player_id, {}).get("mech", 0) > 0:
+                return True
+    return False
+
+
+@on_event(
+    GameEvent.INVASION, Moment.END, HookSource(SOURCE_UNIT, MECH),
+    condition=_moll_tg_ready, covers=f"units:{MECH}", variant="black_spectrum",
+    label="Moll Terminus",
+)
+def moll_terminus_tg(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    economy.gain_trade_goods(state, player_id, 2, cause=f"units:{MECH}")
+    ability_notes.note(state, player_id, f"units:{MECH}", "gains 2 trade goods")

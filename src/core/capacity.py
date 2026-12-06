@@ -154,6 +154,13 @@ def capacity_report(
         if unit_abilities.zone_lost(state, player_id, base_type, "space"):
             continue  # Miniaturization: a space dock in a space area gives no room (62.29)
         if base_type in CARGO_TYPES:
+            from src.core import rules_hooks  # local: avoids cycle
+
+            if rules_hooks.permits(
+                rules_hooks.POINT_CAPACITY_CARGO_EXEMPT, state, player_id,
+                {"base_type": base_type, "position": position},
+            ):
+                continue
             report.cargo[base_type] = count
             report.cost[base_type] = used
             report.unit_cost[base_type] = cost

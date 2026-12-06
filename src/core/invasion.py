@@ -198,10 +198,16 @@ def clear_invasion(state: GameState) -> GameState:
     new_state = state.clone()
     custodians.return_token(new_state)  # abandoned landing (RULES.md 52)
     position = new_state.invasion.position if new_state.invasion is not None else None
+    destroyed_by_planet: dict[str, Any] = {}
+    for change in getattr(new_state, "control_changes", []) or []:
+        destroyed = change.get("destroyed")
+        if destroyed:
+            destroyed_by_planet[str(change.get("planet"))] = destroyed
     if new_state.invasion is not None:
         triggers.fire(
             new_state, GameEvent.INVASION, Moment.END, subject=new_state.invasion.attacker,
-            ctx={"position": new_state.invasion.position, "player": new_state.invasion.attacker},
+            ctx={"position": new_state.invasion.position, "player": new_state.invasion.attacker,
+                 "destroyed": destroyed_by_planet},
         )
     new_state.invasion = None
     if position is not None:  # units lost after Establish Control (R_coexistence notes 7)

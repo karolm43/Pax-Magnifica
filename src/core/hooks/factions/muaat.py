@@ -966,4 +966,16 @@ def move_avernus(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> No
 
 # --- PAX mechs (T-0116) ---
 rules_hooks.declare_data_driven("units:muaat_mech", variant="black_spectrum")
-rules_hooks.declare_partial("units:muaat_mech", "PAX Ember Colossus", variant="black_spectrum")
+# Re-register the unchanged Star Forge trigger for the PAX version.
+on_event(
+    GameEvent.FACTION_ABILITY_USED, Moment.AFTER, HookSource(SOURCE_UNIT, MECH),
+    where={"ability": STAR_FORGE_KEY}, optional=True, condition=_colossus_ready,
+    inputs=colossus_inputs, covers=f"units:{MECH}", variant="black_spectrum",
+    label="Ember Colossus: place infantry",
+)(ember_colossus)
+# PAX delta: also triggers on the flagship's ability (not yet wired).
+rules_hooks.declare_partial(
+    "units:muaat_mech",
+    "PAX delta: trigger on the flagship's ability in addition to Star Forge",
+    variant="black_spectrum",
+)

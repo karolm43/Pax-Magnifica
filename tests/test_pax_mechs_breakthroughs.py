@@ -31,14 +31,11 @@ def _state(seed: int) -> GameState:
 _PARTIAL = {
     "units:muaat_mech",
     "units:arborec_mech",
-    "units:mentak_mech",
     "units:yin_mech",
     "units:winnu_mech",
     "units:sardakk_mech",
     "units:firmament_mech",
     "breakthroughs:xxchabt",
-    "breakthroughs:obsidianbt",
-    "breakthroughs:firmamentbt",
 }
 
 
@@ -55,7 +52,12 @@ def _case(key: str) -> PaxCardCase:
     )
 
 
-_CARDS = sorted(_PARTIAL | {"units:obsidian_mech"})
+_CARDS = sorted(_PARTIAL | {
+    "units:obsidian_mech",
+    "units:mentak_mech",
+    "breakthroughs:firmamentbt",
+    "breakthroughs:obsidianbt",
+})
 
 
 @pytest.mark.parametrize("key", _CARDS)

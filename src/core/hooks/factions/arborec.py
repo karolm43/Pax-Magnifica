@@ -900,4 +900,14 @@ def psychospore(
 
 # --- PAX mechs (T-0116) ---
 rules_hooks.declare_data_driven("units:arborec_mech", variant="black_spectrum")
-rules_hooks.declare_partial("units:arborec_mech", "PAX Letani Behemoth", variant="black_spectrum")
+# PAX Letani Behemoth: treated as both a structure and a ground force.
+rules_hooks.register(
+    rules_hooks.POINT_UNIT_STRUCTURE_GROUND_FORCES, HookSource(SOURCE_UNIT, MECH),
+    HookKind.FORBID, covers=f"units:{MECH}", variant="black_spectrum",
+)(lambda _state, _player_id, _ctx: {"mech"})
+# PAX deltas not yet automated: no transport, not a structure for scoring.
+rules_hooks.declare_partial(
+    "units:arborec_mech",
+    "PAX delta: no transport and not a structure for scoring objectives",
+    variant="black_spectrum",
+)
