@@ -513,6 +513,9 @@ GATED_REGISTRIES: tuple[GatedRegistry, ...] = (
             "src/core/rules_hooks.py",
             # A faction hook body asks the gate directly before serving the official clause.
             "src/core/hooks/factions/arborec.py",
+            # T-0116: Indoctrination / Reclaimer pick the official or the PAX clause of their mech.
+            "src/core/hooks/factions/winnu.py",
+            "src/core/hooks/factions/yin.py",
         ),
         _hooks_serve,
     ),

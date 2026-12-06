@@ -18,6 +18,7 @@ import pytest
 from src.core import (
     agenda_phase,
     battle,
+    board_graph,
     capture,
     control,
     faction_components,
@@ -221,11 +222,15 @@ def test_ember_colossus_flagship_ability(
 
 def _forge_act(game: PaxGame) -> GameState:
     """Star Forge from the home war sun; the Colossus in an ADJACENT system answers."""
-    after, _ = faction_components.play(
-        game.state, game.registry, "p1", "ability", "star_forge",
-        {"position": _HOME, "unit": "destroyer"},
-    )
-    return _accept(after, "p1", "Ember Colossus", {"mechs": [f"{_PLAIN}|vefutii|0"]})
+    board_graph.bind_grid_provider(lambda: game.grid)  # adjacency reads the bound map
+    try:
+        after, _ = faction_components.play(
+            game.state, game.registry, "p1", "ability", "star_forge",
+            {"position": _HOME, "unit": "destroyer"},
+        )
+        return _accept(after, "p1", "Ember Colossus", {"mechs": [f"{_PLAIN}|vefutii|0"]})
+    finally:
+        board_graph.bind_grid_provider(None)
 
 
 def _forge_setup(state: GameState, _registry: StaticDataRegistry) -> None:
