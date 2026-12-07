@@ -1,0 +1,46 @@
+# PAX 1.0 rulings (our own)
+
+Official TI4 has `docs/rules_tirules/` (tirules2.com). PAX 1.0 has no such corpus, so we write one. These
+rulings apply **only in a PAX 1.0 game** (`decks.content_set == "pax-1.0"`); an official game never reads them.
+User decision 2026-12-07.
+
+Authority order inside a PAX game: card text in `assets/` (PAX entry) → `docs/rules_pax/` → `docs/rules_tirules/`
+(for everything PAX did not change) → `docs/rules/R<NN>.md` (our summary; R67 = PAX).
+
+## Files
+
+Same names as `docs/rules_tirules/`: `C_<component>.md` (e.g. `C_relics.md`), `F_<faction>.md`, `R_<mechanic>.md`.
+One `##` heading per card (the card's PAX name), optional `###` for a sub-topic.
+
+## A point
+
+```
+- [A] <ruling, one sentence, English>
+  src: card relics/<id>; tirules C_relics.md#<Heading>
+```
+
+- **Class** (first token):
+  - `[A]` the official ruling carried over: the PAX card keeps the official text (or only numbers / an addition
+    that does not touch this point). `src` must cite the official ruling's file and heading.
+  - `[B]` analogy: no ruling for this card, but an official ruling for a component that works the same way.
+    `src` cites that ruling and a one-line "why the same".
+  - `[C?]` proposed new ruling: a new interaction nobody ruled on. Written with a one-line reasoning; it is
+    **not** in force until reviewed. After review it becomes `[C]` (orchestrator decision, the card text
+    decides it) or `[U]` (user decision, `src` includes `user 2026-MM-DD`).
+- **`src`** (second line, mandatory, `; `-separated):
+  - `card <category>/<id>` — a PAX entry in `assets/data/<category>/` (`<id>` = the entry's alias/id).
+  - `tirules <file>#<heading>` — an existing file and `##` heading of `docs/rules_tirules/`.
+  - `rules R<NN>.md §<n>` — our summary section.
+  - `ticket T-<nnnn>` — a decision recorded in a ticket.
+  - `user <date>` — the user's decision.
+- A point without a `src` that resolves is not a ruling. Never state a TI4 rule from memory.
+
+## Open questions
+
+Each file ends with `## Open questions`: numbered questions for the user, each naming the `[C?]` points it
+would settle. Answers turn `[C?]` into `[U]`.
+
+## Coverage
+
+Like tirules: every `[A]`, `[B]`, `[C]`, `[U]` point needs a test or an explicit status (guard to be added after
+the pilot, T-0185). `[C?]` points are not coded.
