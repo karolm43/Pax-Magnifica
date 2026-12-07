@@ -1102,3 +1102,14 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   force a swap). The feed records the system the ship left. Military Support needed no change (infantry are
   unlimited).
 - QA: ticket set 62 passed; ruff, mypy clean; independent review, 8 findings fixed; anti-vacuity recorded.
+
+## 2026-12-08, night block 2: Firmament plots and Myru Vos follow the rulings (T-0200)
+
+- Seethe captures every unit except the Obsidian's own; captured ground forces return to a planet the Obsidian
+  controls or to a space area with spare capacity, one choice per unit type. Extract skips unit upgrades; Sowing
+  reads secrets scored through plots.
+- Myru Vos protects the ship types that moved, per type; Space Cannon targets, required hits, loss assignment and
+  the panel's targets all honour it, for every shooter.
+- Malevolency always reveals and reports the real number of fleet-pool tokens removed (0 when the pool is empty).
+- QA: targeted set 273 passed; ruff, mypy clean; independent review, 11 findings fixed; anti-vacuity recorded.
+  Open for the user: Seethe taking all of a puppet's ground forces can hand control to a coexisting Obsidian.

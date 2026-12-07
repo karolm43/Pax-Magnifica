@@ -28,6 +28,7 @@ from src.core import (
     ability_notes,
     active_effects,
     board_reinforcements,
+    capacity,
     capture,
     payment,
     relics,
@@ -540,6 +541,8 @@ def extract_pax_options(
         tech = registry.technologies.get(tech_id)
         if tech is None or tech.faction or not tech.types:
             continue
+        if technology.is_unit_upgrade(registry, tech_id):
+            continue  # "non-unit upgrade": the Obsidian names a technology with a colour
         options.append(tech_id)
     return options
 
@@ -650,8 +653,9 @@ def seethe_reveal_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) 
     """Seethe PAX: capture every capturable unit on the puppeted player's non-home planet.
 
     Structures are not capturable and stay (R_capture: only non-fighter ships/mechs go on the
-    sheet, fighters/infantry become tokens); a unit the capturer cannot take (blockade) stays.
-    Every player's units on the planet are captured (the official Seethe assumption, R62 495).
+    sheet, fighters/infantry become tokens); a unit the capturer cannot take (blockade) stays and
+    the Obsidian's OWN units are never captured (F_firmament Seethe 2). Every other player's
+    units on the planet are captured (the official Seethe assumption, R62 495).
     """
     planet = str(_params(ctx).get("planet") or "")
     puppet = str(ctx.get("puppet"))
@@ -663,6 +667,7 @@ def seethe_reveal_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) 
     present = [
         (owner, base_type, count)
         for owner, units in sorted(system.planet_units.get(planet, {}).items())
+        if owner != player_id  # never the Obsidian's own units
         for base_type, count in sorted(units.items())
         if count > 0
     ]
@@ -744,10 +749,11 @@ def _has_any_unit(system_units: Mapping[str, Mapping[str, int]], owner: str) -> 
     return any(count > 0 for count in system_units.get(owner, {}).values())
 
 
-def seethe_zones(state: GameState, player_id: str) -> list[tuple[str, str]]:
+def seethe_zones(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[tuple[str, str]]:
     """Destination zones: ``(value "<position>|<zone>", label)`` in systems that hold the
     Obsidian's units and no other player's units."""
-    registry = _registry()
     found: list[tuple[str, str]] = []
     for position, system in sorted(state.systems.items()):
         if any(
@@ -787,85 +793,150 @@ def _seethe_kind(base_type: str) -> str:
     return _SHIPS if capture.space_zone_fits(base_type, _SPACE) else _GROUND
 
 
-def _seethe_return_options(state: GameState, player_id: str, kind: str) -> list[dict[str, Any]]:
-    options: list[dict[str, Any]] = []
-    for puppet, units in sorted(seethe_captured(state, player_id).items()):
-        for base_type, count in sorted(units.items()):
-            if count <= 0 or _seethe_kind(base_type) != kind:
-                continue
-            if not board_reinforcements.can_place(state, player_id, base_type):
-                continue  # never offer what cannot be placed (empty pool, no board source)
-            options.append(oi.option(
-                f"{puppet}|{base_type}", f"{base_type} ({puppet})", meta={"count": count},
-            ))
-    return options
+def _seethe_types(state: GameState, player_id: str, kind: str) -> list[str]:
+    """The captured types of one kind, in a stable order."""
+    return sorted({
+        base_type
+        for units in seethe_captured(state, player_id).values()
+        for base_type, count in units.items()
+        if count > 0 and _seethe_kind(base_type) == kind
+    })
 
 
-def _seethe_zone_options(zones: list[tuple[str, str]], kind: str) -> list[dict[str, Any]]:
-    """Zones of one kind: ships only in space, ground forces only on a planet."""
+def _seethe_sources(
+    state: GameState, player_id: str, base_type: str
+) -> list[dict[str, Any]]:
+    """Captured pieces of ONE type that can be returned (the pool must be able to place them)."""
+    if not board_reinforcements.can_place(state, player_id, base_type):
+        return []  # never offer what cannot be placed (empty pool, no board source)
     return [
-        oi.option(value, label) for value, label in zones
-        if (value.partition("|")[2] == _SPACE) == (kind == _SHIPS)
+        oi.option(f"{puppet}|{base_type}", f"{base_type} ({puppet})",
+                  meta={"count": int(units.get(base_type, 0))})
+        for puppet, units in sorted(seethe_captured(state, player_id).items())
+        if int(units.get(base_type, 0)) > 0
     ]
 
 
-def _seethe_take_options(
-    state: GameState, registry: Any, player_id: str, kind: str
+def _seethe_return_options(state: GameState, player_id: str, kind: str) -> list[dict[str, Any]]:
+    return [
+        option
+        for base_type in _seethe_types(state, player_id, kind)
+        for option in _seethe_sources(state, player_id, base_type)
+    ]
+
+
+def _seethe_space_ground_fits(
+    state: GameState, registry: StaticDataRegistry, player_id: str, position: str,
+    base_type: str,
+) -> bool:
+    """Can a ground force of ``base_type`` stand in this space area?
+
+    A ground force belongs on a planet (RULES.md 26), so the space destination the PAX Seethe
+    ruling allows needs a ship with room: the player's own ships there and free capacity for one
+    more ground force (tirules R_capacity.md#Rules Reference: the ships' capacity in a system
+    limits the fighters and ground forces in its space area).
+    """
+    report = capacity.capacity_report(state, registry, position, player_id)
+    if report.general <= 0:
+        return False  # no ship with capacity in the space area
+    cargo = dict(report.cargo)
+    cargo[base_type] = cargo.get(base_type, 0) + 1
+    return report.excess_for(cargo) == 0
+
+
+def _seethe_targets(
+    state: GameState, registry: StaticDataRegistry, player_id: str,
+    zones: list[tuple[str, str]], kind: str, base_type: str = "",
 ) -> list[dict[str, Any]]:
+    """Legal destinations for ONE captured piece.
+
+    A ship goes only to space; a ground force goes to a planet the Obsidian controls in that
+    system, or to its space area when the Obsidian's ships there have the capacity for THIS type
+    (F_firmament Seethe 6, user decision 2026-12-07). The target list is built per captured type,
+    so the form never pairs a mech with a space area that only fits infantry.
+    """
     options: list[dict[str, Any]] = []
-    for puppet, units in sorted(seethe_captured(state, player_id).items()):
-        for base_type, count in sorted(units.items()):
-            if count <= 0 or _seethe_kind(base_type) != kind:
-                continue
-            if not board_reinforcements.needs_board_source(state, player_id, base_type):
-                continue
-            for source, label in board_reinforcements.source_options(
-                state, registry, player_id, base_type
-            ):
-                options.append(oi.option(
-                    f"{puppet}|{base_type}|{source}", f"{base_type} from {label}",
-                ))
+    for value, label in zones:
+        position, _, zone = value.partition("|")
+        if kind == _SHIPS:
+            if zone == _SPACE:
+                options.append(oi.option(value, label))
+        elif zone != _SPACE or _seethe_space_ground_fits(
+            state, registry, player_id, position, base_type
+        ):
+            options.append(oi.option(value, label))
     return options
 
 
+def _seethe_take_options(
+    state: GameState, registry: StaticDataRegistry, player_id: str, base_type: str
+) -> list[dict[str, Any]]:
+    """Units of ``base_type`` the Obsidian must take from the board (reinforcements empty)."""
+    if not board_reinforcements.needs_board_source(state, player_id, base_type):
+        return []
+    return [
+        oi.option(f"{puppet}|{base_type}|{source}", f"{base_type} from {label}")
+        for puppet, units in sorted(seethe_captured(state, player_id).items())
+        if int(units.get(base_type, 0)) > 0
+        for source, label in board_reinforcements.source_options(
+            state, registry, player_id, base_type
+        )
+    ]
+
+
+def _seethe_field_types(key: str, state: GameState, player_id: str) -> list[str]:
+    """Types a pair field stands for: all ships in one field, one type per ground field."""
+    if key == _SHIPS:
+        return _seethe_types(state, player_id, _SHIPS)
+    return [key.partition(":")[2]] if key.startswith(f"{_GROUND}:") else []
+
+
 def seethe_status_inputs(
-    state: GameState, registry: Any, player_id: str, _ctx: Mapping[str, Any]
+    state: GameState, registry: StaticDataRegistry, player_id: str, _ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
     """Which captured units return and where each replacement unit is placed.
 
-    Two pair fields (ships / ground forces), each with the matching zone list, so every pair the
-    form can express is legal: a ground force can never be sent to space. The first kind with a
-    legal answer requires one pair; the other stays optional (the card allows mixing).
+    One pair field per returnable type (all ships together; each ground type on its own, because
+    the space area that fits a mech need not fit an infantry). Every pair the form can express is
+    legal: a ship only in space, a ground force on a planet the Obsidian controls or in a space
+    area with room for its own type. The first field requires one pair; the rest stay optional
+    (the card allows mixing).
     """
-    zones = seethe_zones(state, player_id)
-    sources = {
-        kind: _seethe_return_options(state, player_id, kind)
-        for kind in (_SHIPS, _GROUND)
-    }
-    targets = {
-        kind: _seethe_zone_options(zones, kind) for kind in (_SHIPS, _GROUND)
-    }
-    usable = [kind for kind in (_SHIPS, _GROUND) if sources[kind] and targets[kind]]
-    if not usable:
+    zones = seethe_zones(state, registry, player_id)
+    fields: list[tuple[str, str, list[dict[str, Any]], list[dict[str, Any]], int, str]] = []
+    ships = _seethe_return_options(state, player_id, _SHIPS)
+    ship_targets = _seethe_targets(state, registry, player_id, zones, _SHIPS)
+    if ships and ship_targets:
+        total = sum(int((option.get("meta") or {}).get("count", 0)) for option in ships)
+        fields.append((_SHIPS, "Captured ships to return and replace", ships, ship_targets,
+                       total, "System"))
+    for base_type in _seethe_types(state, player_id, _GROUND):
+        sources = _seethe_sources(state, player_id, base_type)
+        targets = _seethe_targets(state, registry, player_id, zones, _GROUND, base_type)
+        if not sources or not targets:
+            continue
+        total = sum(int((option.get("meta") or {}).get("count", 0)) for option in sources)
+        fields.append((f"{_GROUND}:{base_type}", f"Captured {base_type} to return and replace",
+                       sources, targets, total, "Planet or space area"))
+    if not fields:
         return []
-    required = usable[0]
     inputs: list[dict[str, Any]] = []
-    for kind in usable:
-        total = sum(int((option.get("meta") or {}).get("count", 0))
-                    for option in sources[kind])
+    for index, (key, label, sources, targets, total, target_label) in enumerate(fields):
         inputs.append(oi.pairs(
-            kind, "Captured units to return and replace", sources[kind], targets[kind],
-            1 if kind == required else 0, total,
-            source_label="Captured unit",
-            target_label="System" if kind == _SHIPS else "Planet",
+            key, label, sources, targets, 1 if index == 0 else 0, total,
+            source_label="Captured unit", target_label=target_label,
             distinct_targets=False,
         ))
-        takes = _seethe_take_options(state, registry, player_id, kind)
+        takes = [
+            option
+            for base_type in _seethe_field_types(key, state, player_id)
+            for option in _seethe_take_options(state, registry, player_id, base_type)
+        ]
         if takes:
             inputs.append(oi.pairs(
-                f"take_{kind}", "Empty reinforcements - take these units from the board",
-                takes, targets[kind], 0, len(takes),
-                source_label="Unit on the board", target_label="System",
+                f"take_{key}", "Empty reinforcements - take these units from the board",
+                takes, targets, 0, len(takes),
+                source_label="Unit on the board", target_label=target_label,
                 distinct_targets=False,
             ))
     return inputs
@@ -875,11 +946,7 @@ def _seethe_status_ready(state: GameState, player_id: str, _ctx: Mapping[str, An
     registry = rules_hooks.bound_registry()
     if registry is None:
         return False
-    return any(
-        _seethe_return_options(state, player_id, kind)
-        and _seethe_zone_options(seethe_zones(state, player_id), kind)
-        for kind in (_SHIPS, _GROUND)
-    )
+    return bool(seethe_status_inputs(state, registry, player_id, {}))
 
 
 def _take_source(
@@ -899,23 +966,28 @@ def _take_source(
 @on_event(
     GameEvent.PHASE, Moment.START, _src(), where={"phase": "status"},
     condition=_seethe_status_ready, covers=f"genericcards:{fm.SEETHE}",
-    decide=True, inputs=seethe_status_inputs, variant=PAX, label="Seethe: return captured units",
+    optional=True, inputs=seethe_status_inputs, variant=PAX,
+    label="Seethe: return captured units",
 )
 def seethe_status_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
-    """Seethe PAX: return captured units; each returns a unit of the same type from your pieces."""
+    """Seethe PAX: return captured units; each returns a unit of the same type from your pieces.
+
+    Optional (F_firmament Seethe 5): the Obsidian may keep every captured unit, so this hook is
+    an offer to decline rather than a decision the engine enforces.
+    """
     params = _params(ctx)
+    registry = _registry()
     captured = seethe_captured(state, player_id)
-    zone_values = {value for value, _label in seethe_zones(state, player_id)}
-    ship_returns = list(params.get(_SHIPS) or [])
-    ground_returns = list(params.get(_GROUND) or [])
-    returns = [str(value) for value in [*ship_returns, *ground_returns]]
+    zone_values = {value for value, _label in seethe_zones(state, registry, player_id)}
+    returns = [
+        str(value)
+        for key, values in params.items()
+        if (key == _SHIPS or key.startswith(f"{_GROUND}:")) and isinstance(values, list)
+        for value in values
+    ]
     if not returns:
         raise ValueError("Choose at least one captured unit to return.")
-    take_values = {
-        kind: [str(value) for value in (params.get(f"take_{kind}") or [])]
-        for kind in (_SHIPS, _GROUND)
-    }
-    used: dict[str, set[int]] = {_SHIPS: set(), _GROUND: set()}
+    used: dict[str, set[int]] = {}
     placed = 0
     first_position = ""
     first_planet = None
@@ -925,15 +997,24 @@ def seethe_status_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) 
         position, _, zone = target.partition("|")
         if puppet not in captured or base_type not in captured[puppet]:
             raise ValueError("Choose a captured unit of a puppeted player.")
-        if target not in zone_values or not capture.space_zone_fits(base_type, zone):
-            raise ValueError("Place the unit in a legal system (ships in space, ground forces "
-                             "on a planet you control).")
+        if target not in zone_values:
+            raise ValueError("Place the unit in a legal system.")
+        if not capture.space_zone_fits(base_type, zone) and not (
+            zone == _SPACE
+            and _seethe_space_ground_fits(state, registry, player_id, position, base_type)
+        ):
+            raise ValueError(
+                "Place the unit in a legal system (ships in space, ground forces on a planet "
+                "you control or in a space area with room for them)."
+            )
         capture.return_unit(state, player_id, puppet, base_type, 1)
         source_on_board = None
         if board_reinforcements.needs_board_source(state, player_id, base_type):
             kind = _seethe_kind(base_type)
+            take_key = f"take_{_SHIPS}" if kind == _SHIPS else f"take_{_GROUND}:{base_type}"
+            takes = [str(item) for item in (params.get(take_key) or [])]
             source_on_board = _take_source(
-                take_values[kind], base_type, target, used[kind]
+                takes, base_type, target, used.setdefault(take_key, set())
             )
             if source_on_board is None:
                 raise ValueError(

@@ -550,13 +550,17 @@ def malevolency_give_pax(
 def malevolency_status(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
     """Reveal the card, remove 1 fleet-pool token, keep it in your own hand.
 
-    The holder test (in hand, not Obsidian, a token to remove) is the official
-    ``firmament._malevolency_holder``, not a second copy here.
+    The holder test (in hand, not Obsidian) is the official ``firmament._malevolency_holder``,
+    not a second copy here. The reveal is mandatory and public, so the note reports the number of
+    tokens really removed (0 with an empty fleet pool, F_firmament x-malevolency 3).
     """
-    command_tokens.remove_fleet_tokens(
-        state, player_id, _amount(MALEVOLENCY, "fleet_tokens"), "Malevolency"
+    wanted = _amount(MALEVOLENCY, "fleet_tokens")
+    removed = min(wanted, command_tokens.fleet_pool_count(state, player_id))
+    command_tokens.remove_fleet_tokens(state, player_id, wanted, "Malevolency")
+    _note(
+        state, player_id, MALEVOLENCY,
+        f"revealed it and removed {removed} fleet-pool token(s)",
     )
-    _note(state, player_id, MALEVOLENCY, "revealed it and removed 1 fleet-pool token")
 
 
 # =============================================================================== Military Support

@@ -650,7 +650,6 @@ def _seethe_state(seed: int) -> GameState:
     ]
     state.systems[FIELD].planet_units = {
         FIELD_PLANET: {
-            "p1": {"infantry": 1},
             "p2": {"infantry": 1, "pds": 1},
         },
     }
@@ -687,12 +686,39 @@ def _seethe_case() -> PaxCardCase:
             "official Seethe: destroys every unit on the planet",
         ),
         expect_pax=lambda run: _check(
-            captured(run) == 2 and pds_left(run) == 1,
-            "PAX Seethe: captures the units, the structure stays",
+            captured(run) == 1 and pds_left(run) == 1,
+            "PAX Seethe: captures the puppet's unit and the structure stays",
         ),
         outcome=captured,
         visible=True,
     )
+
+
+def test_pax_seethe_reveal_never_captures_the_obsidians_own_units(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """F_firmament Seethe 2 (user 2026-12-07): the reveal takes the units of OTHER players only.
+
+    The Obsidian's own infantry stands on the planet too (a coexisting unit in a PAX game); the
+    capture leaves it where it is and takes only the puppeted player's pieces.
+    """
+    del registry  # the PAX registry drives the clause
+    state = _seethe_state(1)
+    state.decks.content_set = "pax-1.0"
+    state.systems[FIELD].planet_units[FIELD_PLANET]["p1"] = {"infantry": 1}
+    with bound_registry(pax_registry):
+        triggers.fire(
+            state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER, subject="p1",
+            ctx={"player": "p1", "ability": "obsidian:seethe_reveal", "target": "p1",
+                 "puppet": "p2"},
+        )
+        offers = [offer for offer in state.pending_offers if offer.player_id == "p1"]
+        assert offers
+        state = triggers.accept_offer(state, "p1", offers[0].id, {"planet": FIELD_PLANET})
+    assert state.players["p1"].captured_tokens.get("infantry") == 1  # only the puppet's unit
+    assert unit_ops.count_in_zone(
+        state.systems[FIELD], FIELD_PLANET, "p1", "infantry"
+    ) == 1  # its own unit stayed
 
 
 def test_pax_seethe_status_returns_and_replaces(
@@ -723,6 +749,46 @@ def test_pax_seethe_status_returns_and_replaces(
             assert state.players["p1"].captured_units == {"p2": {"destroyer": 1}}
 
 
+def test_pax_seethe_status_is_optional(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """F_firmament Seethe 5 (user 2026-12-07): the Obsidian may keep every captured unit."""
+    del registry  # the PAX registry drives the clause
+    state = _seethe_state(1)
+    state.decks.content_set = "pax-1.0"
+    state.players["p1"].captured_units = {"p2": {"destroyer": 1}}
+    with bound_registry(pax_registry):
+        triggers.fire(state, GameEvent.PHASE, Moment.START, ctx={"phase": "status"})
+        offers = [offer for offer in state.pending_offers if offer.player_id == "p1"]
+        assert offers, "the status return is offered"
+        assert not offers[0].mandatory, "the return is optional"
+        state = triggers.decline_offer(state, "p1", offers[0].id)
+    assert state.players["p1"].captured_units == {"p2": {"destroyer": 1}}
+    assert unit_ops.count_in_zone(state.systems[WARSUN], "space", "p1", "destroyer") == 0
+
+
+def test_pax_seethe_returns_a_ground_force_into_a_space_area_with_room(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """F_firmament Seethe 6 (user 2026-12-07): a returned ground force may go to space when the
+    Obsidian's ships there have the capacity for it (C_capacity)."""
+    del registry  # the PAX registry drives the clause
+    state = _seethe_state(1)
+    state.decks.content_set = "pax-1.0"
+    state.players["p1"].captured_units = {"p2": {"mech": 1}}
+    state.systems[BUILD].space_units["p1"] = {"carrier": 1}  # capacity 4, room for 1 mech
+    with bound_registry(pax_registry):
+        triggers.fire(state, GameEvent.PHASE, Moment.START, ctx={"phase": "status"})
+        offers = [offer for offer in state.pending_offers if offer.player_id == "p1"]
+        assert offers
+        state = triggers.accept_offer(
+            state, "p1", offers[0].id,
+            {"ground:mech": [f"p2|mech>{BUILD}|space"]},
+        )
+    assert state.players["p1"].captured_units == {}
+    assert unit_ops.count_in_zone(state.systems[BUILD], "space", "p1", "mech") == 1
+
+
 def test_pax_seethe_status_takes_a_unit_from_the_board_when_reinforcements_are_empty(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
@@ -740,7 +806,8 @@ def test_pax_seethe_status_takes_a_unit_from_the_board_when_reinforcements_are_e
         take = f"p2|mech>{INFLUENCE}|{INFLUENCE_PLANET}"
         board = f"p2|mech|{BUILD}|{BUILD_PLANET}>{INFLUENCE}|{INFLUENCE_PLANET}"
         state = triggers.accept_offer(
-            state, "p1", offers[0].id, {"ground": [take], "take_ground": [board]},
+            state, "p1", offers[0].id,
+            {"ground:mech": [take], "take_ground:mech": [board]},
         )
     assert state.players["p1"].captured_units == {}
     assert unit_ops.count_in_zone(
@@ -909,22 +976,29 @@ def test_pax_salvage_pays_nothing_for_a_blockade_refusal() -> None:
 
 
 def test_pax_seethe_pairs_never_mix_a_kind_with_the_wrong_zone() -> None:
+    """A ship goes to space; a ground force goes to a controlled planet OR a space area with
+    room for it (F_firmament Seethe 6, user decision 2026-12-07). Each captured type gets its own
+    pair field, so a type is never paired with a zone that fits only another type."""
     state = _seethe_state(1)
     state.decks.content_set = "pax-1.0"
     state.players["p1"].captured_units = {"p2": {"destroyer": 1, "mech": 1}}
+    state.systems[BUILD].space_units["p1"] = {"carrier": 1}  # capacity 4 in BUILD
     from src.core.hooks import firmament_pax as fp
 
     pax = StaticDataRegistry(content_set="pax-1.0")
     with bound_registry(pax):
         inputs = fp.seethe_status_inputs(state, pax, "p1", {})
-    pairs = [item for item in inputs if item.get("kind") == "pairs"]
-    keys = {item["key"] for item in pairs}
-    assert {"ships", "ground"} <= keys
-    for item in pairs:
-        is_ships = str(item["key"]).endswith("ships")
-        for target in item["targets"]:
-            zone = str(target["value"]).partition("|")[2]
-            assert (zone == "space") is is_ships
+    pairs = {
+        str(item["key"]): item for item in inputs if item.get("kind") == "pairs"
+    }
+    ships = {target["value"] for target in pairs["ships"]["targets"]}
+    assert ships == {f"{BUILD}|space", f"{INFLUENCE}|space", f"{WARSUN}|space"}
+    assert "ground" not in pairs  # one field per captured type, not one shared ground list
+    mech = {target["value"] for target in pairs["ground:mech"]["targets"]}
+    assert {f"{BUILD}|{BUILD_PLANET}", f"{INFLUENCE}|{INFLUENCE_PLANET}"} <= mech
+    assert f"{BUILD}|space" in mech  # the carrier can carry the returned mech
+    assert f"{INFLUENCE}|space" not in mech  # no ship there to carry it
+    assert f"{WARSUN}|space" not in mech  # a cruiser alone has no capacity
 
 
 CASES = {

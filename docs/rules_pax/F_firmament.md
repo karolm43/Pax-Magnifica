@@ -77,8 +77,8 @@ Official rulings: none for this plot card; the PAX card replaces destruction wit
   src: card genericcards/bsp_seethe; ticket T-0115
 - [C] The status-phase return is optional; the Obsidian may keep every captured unit.
   src: card genericcards/bsp_seethe; ticket T-0115
-- [U] A returned ship is placed in the space area of the chosen system. A returned ground force goes to a planet the Obsidian controls in that system, or to the space area of that system when the Obsidian chooses.
-  src: card genericcards/bsp_seethe; ticket T-0115; user 2026-12-07
+- [U] A returned ship is placed in the space area of the chosen system. A returned ground force goes to a planet the Obsidian controls in that system, or to the space area of that system when the Obsidian chooses, provided the Obsidian's ships there have the capacity for it (a ground force in a space area counts against capacity like any other cargo).
+  src: card genericcards/bsp_seethe; tirules R_capacity.md#Rules Reference; ticket T-0115; user 2026-12-07
 
 ## o Plots Within Plots
 
@@ -185,6 +185,8 @@ Official rulings: none for this plot card; the PAX card replaces destruction wit
   src: card leaders/firmamentagent; tirules F_firmament.md#o Myru Vos (Agent)
 - [C] The protection covers only the ships that move, so a ship of the mover that was already in the active system can still be shot at.
   src: card leaders/firmamentagent; tirules F_firmament.md#o Myru Vos (Agent)
+- [C] The engine applies the protection per ship TYPE, not per individual ship: identical ships of one type are interchangeable, so once any number of that type moved, Space Cannon skips that type and still shoots the other types the mover has in the system.
+  src: card leaders/firmamentagent; tirules R_units.md#Rules Reference; ticket T-0200
 
 ## x Vos Hollow (Agent)
 
@@ -265,10 +267,3 @@ Not rulings: clauses and readings where the engine does not match the points abo
 
 - Assail: "treat your flagship as if it had the text ability of 1 of the puppeted players' flagship" has no route; the reveal and the +1 are coded (`src/core/hooks/firmament_pax.py:354-359` is the declared partial, `src/core/hooks/firmament_pax.py:336-352` the reveal).
 - Enervate: the reveal resolves one borrowed strategic action, not one per puppeted player (`src/core/hooks/firmament_pax.py:425-430` returns after the first puppet; the partial is declared at `src/core/hooks/firmament_pax.py:436-441`).
-- Extract: `extract_pax_options` skips a technology without a colour, so a unit upgrade, which carries `UNITUPGRADE` in `types` (`src/core/technology.py:46`), is still offered (`src/core/hooks/firmament_pax.py:538-544`).
-- Seethe: the status-phase return is forced whenever a legal pair exists, so the Obsidian cannot keep its captured units (`src/core/hooks/firmament_pax.py:899-903` opens a mandatory offer, `src/core/hooks/firmament_pax.py:852-862` requires one pair).
-- The Sowing: a secret scored through Plots Within Plots is kept in `objectives.plot_scored` (`src/core/objectives.py:533-546`), so `_shared_secrets` counts only `scored_secrets` and misses it (`src/core/hooks/factions/firmament.py:1446-1452`).
-- Malevolency: the status clause is skipped when the holder has no fleet pool token, so the mandatory reveal never happens (`src/core/hooks/factions/firmament.py:1340-1343`), and the removal publishes no note for the reveal (`src/core/hooks/factions/firmament.py:1349-1353`).
-- Myru Vos: the immunity hook answers true for every shot in that tactical action (`src/core/hooks/factions/firmament.py:845-848`), so space cannon is barred against every ship of the mover in the system, including ships that did not move (`src/core/space_cannon.py:726-729`).
-- Seethe: the reveal captures the Obsidian's own units on the planet too, because the loop takes every owner's units and `capture.from_board` accepts the capturer as the owner (`src/core/hooks/firmament_pax.py:663-678`, `src/core/capture.py:137-139`).
-- Seethe: a returned ground force can only go to a planet, because the ground zone list drops the space area and `space_zone_fits` refuses a ground force there (`src/core/hooks/firmament_pax.py:804-809` and `:928`, `src/core/capture.py:361`).

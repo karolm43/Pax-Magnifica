@@ -366,6 +366,67 @@ def test_api_fire_and_pass_resolve_window(registry: StaticDataRegistry) -> None:
     assert panel["log"][0]["passed"] is True
 
 
+def test_api_panel_and_assign_honour_a_per_ship_immunity(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0200 (F_firmament Myru Vos 2): the panel must not offer the immune ship, so the UI's
+    Auto assignment can never send a loss the engine rejects."""
+    from src.core import active_effects
+    from src.core.game_events import Duration
+    from src.core.hooks.factions import firmament as fm
+
+    state = _state(pds={"p2": 12}, ships={"p1": {"cruiser": 1, "destroyer": 1}})
+    state.tactical_step = TacticalStep.MOVEMENT
+    # The Myru Vos effect (the Obsidian exhausted the agent when p1 activated the system) with
+    # the cruiser as the ship that moved.
+    active_effects.add_effect(
+        state, fm.MYRU_EFFECT, Duration.TACTICAL_ACTION, owner="p1",
+        data={"by": "p9", "ships": {"cruiser": 1}},
+    )
+    client = _client(registry, state)
+    assert client.post("/tactical/step/next").status_code == 200
+    fired = client.post("/tactical/space-cannon/fire", json={"faction": "p2"})
+    assert fired.status_code == 200, fired.text
+
+    panel: dict[str, Any] = client.get("/tactical/space-cannon").json()
+    assert panel["pending"] is not None
+    listed = [ship["baseType"] for ship in panel["targetShips"]]
+    assert listed == ["destroyer"]  # the moved cruiser is immune and not offered
+
+    rejected = client.post(
+        "/tactical/space-cannon/assign",
+        json={"faction": "p1", "losses": [{"baseType": "cruiser", "count": 1}]},
+    )
+    assert rejected.status_code == 422
+    assigned = client.post(
+        "/tactical/space-cannon/assign",
+        json={"faction": "p1", "losses": [{"baseType": "destroyer", "count": 1}]},
+    )
+    assert assigned.status_code == 200, assigned.text
+
+
+def test_active_player_cannot_target_a_fully_immune_fleet(
+    registry: StaticDataRegistry,
+) -> None:
+    """A per-ship immunity also limits the ACTIVE player's own Space Cannon (T-0200): a target
+    fleet whose every ship type is protected is not a legal target, a mixed fleet still is."""
+    from src.core import active_effects
+    from src.core.game_events import Duration
+    from src.core.hooks.factions import firmament as fm
+
+    state = _state(
+        active="p1", pds={"p1": 1},
+        ships={"p1": {"destroyer": 1}, "p2": {"cruiser": 1}},
+    )
+    active_effects.add_effect(
+        state, fm.MYRU_EFFECT, Duration.TACTICAL_ACTION, owner="p2",
+        data={"ships": {"cruiser": 1}},
+    )
+    assert space_cannon.offense_targets(state, "p1") == []  # everything p2 has is protected
+    state.systems["000"].space_units["p2"]["destroyer"] = 1
+    assert space_cannon.offense_targets(state, "p1") == ["p2"]  # the destroyer is shootable
+
+
 def test_web_data_exposes_space_cannon_range(registry: StaticDataRegistry) -> None:
     """Kontrakt web-data: ``tileUnitData[pos].pds`` = pokrycie ostrzałem (soczewka mapy)."""
     state = _state(

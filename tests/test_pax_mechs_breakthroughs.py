@@ -1231,6 +1231,40 @@ def test_the_sowing_without_shared_secrets_only_offers_the_placement(
     )
 
 
+def test_the_sowing_counts_a_secret_scored_through_plots_within_plots(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """F_firmament o-the-sowing 3: a foreign secret scored through Plots Within Plots counts,
+    because the Firmament has scored it (``objectives.plot_scored``, R62 §62.30)."""
+
+    def setup(state: GameState, reg: StaticDataRegistry) -> GameState:
+        fresh = _sowing_setup(state, reg)
+        fresh.players["p1"].scored_secrets = ["c"]  # own, also scored by p2
+        fresh.players["p2"].scored_secrets = ["a", "c"]
+        # Exactly what objectives.record_foreign_secret writes for a Plots Within Plots score.
+        fresh.objectives.plot_scored = {"a": ["p1"]}
+        return fresh
+
+    def act(game: PaxGame) -> GameState:
+        after = _status_end(game)
+        if _offers(after, "p1", "The Sowing"):
+            after = _accept(after, "p1", "The Sowing", {"amount": 1})
+        return after
+
+    def pax(run: PaxRun) -> None:
+        player = run.after.players["p1"]
+        # 2 shared secrets (the plot one + the own one) from the supply, then 1 placed.
+        _check(player.breakthrough_tg == 2 + 1, "the plot-scored secret counts")
+        _check(player.trade_goods == 5 - 1, "1 of the player's own trade goods was placed")
+
+    _run(
+        _case("breakthroughs:firmamentbt", _fm_factory, setup=setup, act=act,
+              official=lambda run: None, pax=pax,
+              outcome=lambda run: run.after.players["p1"].breakthrough_tg),
+        registry, pax_registry,
+    )
+
+
 # ============================================================================ The Reaping
 
 

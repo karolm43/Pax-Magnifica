@@ -38,6 +38,7 @@ from src.core import (
     fracture,
     invasion,
     leaders,
+    objectives,
     payment,
     plots,
     promissory_notes,
@@ -258,8 +259,8 @@ def deal_plots(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None
 def score_foreign(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
     """Plots Within Plots: You can score secret objectives already scored by other players if you
     fulfill their requirements; this does not count against your secret objective limit or the
-    number you can score in a round. (⚠️ ASSUMPTION 62.30: only while a plot card is in the hand -
-    the score places one.)"""
+    number you can score in a round. (User decision 2026-12-07, F_firmament plots-within-plots 4:
+    the plot card goes into the play area, so the player needs one in its hand.)"""
     return bool(state.players[player_id].private.plot_hand)
 
 
@@ -837,15 +838,46 @@ def myru_vos(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     mover = str(ctx.get("player"))
     faction_components.pay_cost(state, _registry(), player_id, "leader", AGENT_F, ctx)
     active_effects.add_effect(state, MYRU_EFFECT, Duration.TACTICAL_ACTION, owner=mover,
-                              data={"by": player_id})
+                              data={"by": player_id, "ships": {}})
     ability_notes.note(state, player_id, f"leaders:{AGENT_F}",
                        f"hides {_player_name(state, mover)}'s moving ships")
 
 
+@on_event(GameEvent.SHIPS_MOVED, Moment.AFTER, HookSource(SOURCE_EFFECT, MYRU_EFFECT),
+          label="Myru Vos: the moving ships")
+def myru_record_moved(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """Remember WHICH ships moved: the immunity covers only those (F_firmament myru-vos 2).
+
+    The effect is created on activation, before the move, so the list is filled here; several
+    moves in one tactical action add up (each separate move is protected).
+    """
+    ships = ctx.get("ships") or {}
+    moved = {str(bt): int(n) for bt, n in ships.items() if int(n) > 0}
+    if not moved:
+        return
+    for effect in active_effects.effects_for(state, player_id, MYRU_EFFECT):
+        total = dict(effect.data.get("ships") or {})
+        for base_type, count in moved.items():
+            total[base_type] = int(total.get(base_type, 0)) + count
+        active_effects.amend(state, effect.id, data={"ships": total})
+
+
 @register(POINT_SPACE_CANNON_OFFENSE_IMMUNE, HookSource(SOURCE_EFFECT, MYRU_EFFECT),
           HookKind.PERMIT)
-def myru_cannon(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> bool:
-    return True
+def myru_cannon(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """Space Cannon cannot touch the ships that MOVED, not the whole fleet: a ship of the mover
+    already in the active system can still be shot at (myru-vos 2).
+
+    The point is always asked per ship type (``space_cannon.cannon_immunity`` passes
+    ``base_type``); a missing type matches nothing, so the answer can never become whole-fleet.
+    """
+    moved = {
+        str(base_type)
+        for effect in active_effects.effects_for(state, player_id, MYRU_EFFECT)
+        for base_type, count in (effect.data.get("ships") or {}).items()
+        if int(count) > 0
+    }
+    return str(ctx.get("base_type") or "") in moved
 
 
 @register(POINT_MOVEMENT_PASS_FOREIGN_SHIPS, HookSource(SOURCE_EFFECT, MYRU_EFFECT),
@@ -1337,10 +1369,9 @@ def malevolency_give(
 
 def _malevolency_holder(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
     player = state.players[player_id]
-    return (
-        MALEVOLENCY in player.private.promissory_notes and player.faction != OBSIDIAN
-        and command_tokens.fleet_pool_count(state, player_id) > 0
-    )
+    # Mandatory even with an empty fleet pool: the card is REVEALED and removes nothing
+    # (F_firmament x-malevolency 3, user decision 2026-12-07).
+    return MALEVOLENCY in player.private.promissory_notes and player.faction != OBSIDIAN
 
 
 @on_event(GameEvent.PHASE, Moment.END, _ANY_PLAYER, where={"phase": "status"},
@@ -1349,8 +1380,15 @@ def _malevolency_holder(state: GameState, player_id: str, _ctx: Mapping[str, Any
 def malevolency_status(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
     """Malevolency: At the end of the status phase, if you are not the Obsidian player, remove 1
     command token from your fleet pool and return it to your reinforcements. (Mandatory, from the
-    hand - x-malevolency 1.)"""
+    hand - x-malevolency 1; the resolution is public, so an empty pool still writes a note.)"""
+    fleet = command_tokens.fleet_pool_count(state, player_id)
     command_tokens.remove_fleet_tokens(state, player_id, 1, "Malevolency")
+    detail = (
+        "removes 1 command token from the fleet pool"
+        if fleet > 0
+        else "the fleet pool is empty - nothing is removed"
+    )
+    ability_notes.note(state, player_id, f"promissory_notes:{MALEVOLENCY}", detail)
 
 # --- PAX mechs/breakthroughs (T-0116) ---------------------------------------------------------
 # Viper EX-23 / Viper Hollow / The Sowing / The Reaping: the official clauses re-register for the
@@ -1444,12 +1482,16 @@ def viper_hollow_pax(state: GameState, player_id: str, _ctx: Mapping[str, Any]) 
 # for each secret objective you have scored that another player has also scored. Then, you may
 # place up to three of your trade goods on this card." (No "when you gain this card" clause.)
 def _shared_secrets(state: GameState, player_id: str) -> int:
-    """Secret objectives the player scored that another player has also scored (same card)."""
+    """Secret objectives the player scored that another player has also scored (same card).
+
+    A foreign secret scored through Plots Within Plots counts: the Firmament has scored it
+    (F_firmament o-the-sowing 3), so the read goes through ``objectives.secrets_scored``.
+    """
     others = {
         secret for pid, other in state.players.items() if pid != player_id
         for secret in other.scored_secrets
     }
-    return sum(1 for secret in state.players[player_id].scored_secrets if secret in others)
+    return sum(1 for secret in objectives.secrets_scored(state, player_id) if secret in others)
 
 
 def _sowing_supply_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:

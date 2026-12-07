@@ -22,6 +22,7 @@ from src.core import (
     plots,
     promissory_notes,
     rules_hooks,
+    space_cannon,
     status_phase,
     strategic_action,
     technology,
@@ -543,23 +544,38 @@ def test_obsidian_neural_parasite_destroys_an_adjacent_infantry(
 
 @ruling("leaders:firmamentagent#1", "leaders:firmamentagent#2", "leaders:firmamentagent#3",
         "F_firmament/o-myru-vos/1")
-def test_myru_vos_hides_the_moving_ships(registry: StaticDataRegistry) -> None:
+def test_myru_vos_hides_only_the_moving_ships(registry: StaticDataRegistry) -> None:
+    """F_firmament Myru Vos 2 (user 2026-12-07): the protection covers only the ships that moved,
+    so a ship of the mover already in the active system can still be shot at."""
     state = _state(registry)
     state.active_player_id = "p2"
     state.active_system = TARMANN
+    state.systems[TARMANN].space_units = {"p2": {"destroyer": 1, "cruiser": 1}}
     triggers.fire(state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p2",
                   ctx={"player": "p2", "position": TARMANN})
     done = _accept(state, "p1", "Myru Vos")
     assert leaders.state_of(done, registry, "p1", fm.AGENT_F) == leaders.EXHAUSTED
-    assert rules_hooks.permits(rules_hooks.POINT_SPACE_CANNON_OFFENSE_IMMUNE, done, "p2",
-                               {"shooter": "p3"})
+    triggers.fire(done, GameEvent.SHIPS_MOVED, Moment.AFTER, subject="p2",
+                  ctx={"player": "p2", "position": TARMANN, "from": VEFUT,
+                       "ships": {"cruiser": 1}, "kind": "tactical"})
+    immune = {"base_type": "cruiser", "shooter": "p3"}
+    assert rules_hooks.permits(rules_hooks.POINT_SPACE_CANNON_OFFENSE_IMMUNE, done, "p2", immune)
+    assert not rules_hooks.permits(rules_hooks.POINT_SPACE_CANNON_OFFENSE_IMMUNE, done, "p2",
+                                   {**immune, "base_type": "destroyer"})
+    # Space Cannon Offense still aims at the mover: only the ship that did not move is hittable.
+    assert space_cannon.offense_targets(done, "p3") == ["p2"]
+    assert space_cannon.offense_ships(done, "p2") == {"destroyer": 1}
+    assert set(space_cannon.combat_view(done, "p2", registry)) == {"destroyer"}
     ctx = {"position": VEFUT, "from": LODOR, "base_type": "cruiser"}
     assert rules_hooks.permits(rules_hooks.POINT_MOVEMENT_PASS_FOREIGN_SHIPS, done, "p2",
                                {**ctx, "transporting": False})
     assert not rules_hooks.permits(rules_hooks.POINT_MOVEMENT_PASS_FOREIGN_SHIPS, done, "p2",
                                    {**ctx, "transporting": True})
+    # Without the move (effect only) nothing is protected; the whole fleet stays shootable.
     assert not rules_hooks.permits(rules_hooks.POINT_SPACE_CANNON_OFFENSE_IMMUNE, done, "p3",
                                    {"shooter": "p1"})
+    # The question is always per ship type: a call without one protects nothing (never the fleet).
+    assert not rules_hooks.permits(rules_hooks.POINT_SPACE_CANNON_OFFENSE_IMMUNE, done, "p2", {})
 
 
 # ============================================================================ Captain Aroz
@@ -818,3 +834,26 @@ def test_malevolency_is_passed_on_and_bleeds_fleet_tokens(registry: StaticDataRe
     fleet = back.players["p1"].fleet_cc
     triggers.fire(back, GameEvent.PHASE, Moment.END, ctx={"phase": "status"})
     assert back.players["p1"].fleet_cc == fleet
+
+
+@ruling("promissory_notes:malevolency#1", "promissory_notes:malevolency#2",
+        "F_firmament/x-malevolency/1")
+def test_malevolency_is_revealed_even_with_an_empty_fleet_pool(
+    registry: StaticDataRegistry,
+) -> None:
+    """The official status clause is mandatory and public (F_firmament x-malevolency 1): an empty
+    fleet pool still resolves and says so (the PAX card replaces this hook with its own reveal)."""
+    state = _obsidian(registry)
+    state.players["p2"].private.promissory_notes = [fm.MALEVOLENCY]
+    state.players["p2"].fleet_cc = 0
+    notes = len(state.ability_notes)
+    triggers.fire(state, GameEvent.PHASE, Moment.END, ctx={"phase": "status"})
+    assert state.players["p2"].fleet_cc == 0
+    assert fm.MALEVOLENCY in state.players["p2"].private.promissory_notes  # stays in the hand
+    added = state.ability_notes[notes:]
+    assert any(
+        note["player"] == "p2"
+        and note["component"] == f"promissory_notes:{fm.MALEVOLENCY}"
+        and "empty" in note["detail"]
+        for note in added
+    ), added

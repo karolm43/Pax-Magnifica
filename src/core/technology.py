@@ -251,6 +251,16 @@ def _infantry_skip_ready(state: GameState, player_id: str, tech: TechnologyDef) 
 CAPTURED_SKIP_PREFIX = "captured:"  # ``captured:<właściciel | token>`` - Riftmeld (RULES.md 62.17)
 
 
+def is_unit_upgrade(registry: StaticDataRegistry, technology_id: str) -> bool:
+    """Is ``technology_id`` a unit upgrade card (``UNITUPGRADE`` in ``types``)?
+
+    THE check for a "non-unit upgrade" clause (PAX Extract, ``C_technology``): a unit upgrade has
+    no colour, so an effect that names a technology with a colour skips it.
+    """
+    tech = registry.technologies.get(technology_id)
+    return tech is not None and UNIT_UPGRADE in tech.types
+
+
 def upgraded_base_type(tech: TechnologyDef) -> str | None:
     """Typ bazowy jednostki, którą ulepsza ``tech`` (jednostka z danych z ``requiredTechId``)."""
     if UNIT_UPGRADE not in tech.types:

@@ -394,6 +394,30 @@ def test_extract_reveal_returns_the_technology_in_pax(
             assert "gd" not in state.players["p1"].technologies
 
 
+def test_extract_never_offers_a_unit_upgrade(
+    official: StaticDataRegistry, pax: StaticDataRegistry
+) -> None:
+    """"Non-unit upgrade": the Obsidian names a technology with a colour (F_firmament Extract 1)."""
+    del official  # the PAX registry drives the clause
+    rules_hooks.bind_registry(pax)
+    state = _obsidian(pax, (fm.EXTRACT, "p2"))
+    state.players["p2"].technologies = ["gd", "nm", "dd2"]  # two colours + a unit upgrade
+    _fire_ability(state, fm.EXTRACT_REVEAL, "p2")
+    offers = _offers(state, "p1", "Extract")
+    assert offers
+    hook = rules_hooks.hook_by_seq(offers[0].hook_seq)
+    assert hook is not None and hook.inputs is not None
+    inputs = hook.inputs(state, pax, "p1", offers[0].ctx)
+    values = [
+        option["value"] for item in inputs if item["key"] == "technology"
+        for option in item["options"]
+    ]
+    assert values == ["gd", "nm"]
+    assert "dd2" not in values
+    with pytest.raises(ValueError, match="valid option"):
+        triggers.accept_offer(state, "p1", offers[0].id, {"technology": "dd2"})
+
+
 def test_extract_charges_four_in_both_versions(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:

@@ -146,7 +146,7 @@ def _build_panel(ctx: AppContext, state: GameState) -> SpaceCannonPanelResponse:
     pending: SpaceCannonPendingHelp | None = None
     ships: list[SpaceCannonShipHelp] = []
     if pending_core is not None:
-        target_ships = space_cannon.target_ships(state, pending_core.target)
+        target_ships = space_cannon.offense_ships(state, pending_core.target)
         pending = SpaceCannonPendingHelp(
             roller=key(pending_core.roller),
             target=key(pending_core.target),

@@ -702,12 +702,39 @@ def target_ships(state: GameState, player_id: str) -> dict[str, int]:
     }
 
 
+def cannon_immunity(state: GameState, player_id: str) -> set[str]:
+    """Ship types of ``player_id`` in the active system Space Cannon Offense cannot touch.
+
+    Asked of the unit's OWNER, per ship type (PERMIT ``space_cannon.offense_immune``): a hook may
+    protect the whole fleet (Quetzecoatl, Solar Flare) or only named ships (Myru Vos protects the
+    ships that moved, F_firmament myru-vos 2).
+    """
+    return {
+        base_type
+        for base_type in target_ships(state, player_id)
+        if rules_hooks.permits(
+            rules_hooks.POINT_SPACE_CANNON_OFFENSE_IMMUNE, state, player_id,
+            {"base_type": base_type, "position": state.active_system},
+        )
+    }
+
+
+def offense_ships(state: GameState, player_id: str) -> dict[str, int]:
+    """``target_ships`` minus the ships Space Cannon Offense cannot touch (S3/S7)."""
+    immune = cannon_immunity(state, player_id)
+    return {
+        base_type: count
+        for base_type, count in target_ships(state, player_id).items()
+        if base_type not in immune
+    }
+
+
 def offense_targets(state: GameState, player_id: str) -> list[str]:
     """Players ``player_id`` may aim Space Cannon at (S3).
 
-    The ACTIVE player chooses any player with ships in the active system; the neutral group is
-    one of them ("Neutral units are considered to be another player's ships", R_neutral_units
-    notes/8) and is listed last (it is not seated).
+    The ACTIVE player chooses any player with ships in the active system that an immunity hook
+    does not hide from that shot; the neutral group is one of them ("Neutral units are considered
+    to be another player's ships", R_neutral_units notes/8) and is listed last (it is not seated).
     """
     active_id = state.active_player_id
     if active_id is None:
@@ -716,18 +743,15 @@ def offense_targets(state: GameState, player_id: str) -> list[str]:
         targets = [
             pid
             for pid in _table_order(state)
-            if pid != active_id and target_ships(state, pid)
+            if pid != active_id and offense_ships(state, pid)
         ]
-        if target_ships(state, NEUTRAL_PLAYER_ID):
+        if offense_ships(state, NEUTRAL_PLAYER_ID):
             targets.append(NEUTRAL_PLAYER_ID)
         return targets
-    # Solar Flare: inni gracze nie mogą używać Space Cannon Offense przeciw statkom właściciela
-    # hooka (aktywnego gracza). Space Cannon Defense (inwazja) tego nie dotyczy.
-    if rules_hooks.permits(
-        rules_hooks.POINT_SPACE_CANNON_OFFENSE_IMMUNE, state, active_id, {"shooter": player_id}
-    ):
-        return []
-    return [active_id] if target_ships(state, active_id) else []
+    # Solar Flare / Myru Vos: an immunity hook protects the ACTIVE player's ships from Space
+    # Cannon Offense (a per-ship immunity leaves the other ships shotable); Space Cannon Defense
+    # (the invasion) is not affected.
+    return [active_id] if offense_ships(state, active_id) else []
 
 
 def offense_queue(
@@ -964,7 +988,7 @@ def fire_offense(
         ctx={"ability": "space_cannon", "player": player_id, "hits": total_hits,
              "target": target_id},
     )
-    if total_hits == 0 or not target_ships(rolled, target_id):
+    if total_hits == 0 or not offense_ships(rolled, target_id):
         return _advance(rolled)
     return _set_context(
         rolled,
@@ -1000,7 +1024,11 @@ def pass_offense(state: GameState, player_id: str) -> GameState:
 def combat_view(
     state: GameState, target_id: str, registry: StaticDataRegistry | None
 ) -> dict[str, battle.CombatUnit]:
-    """Statki celu jako jednostki walki (Sustain Damage, uszkodzenia) — do przypisania strat."""
+    """Statki celu jako jednostki walki (Sustain Damage, uszkodzenia) — do przypisania strat.
+
+    Ships protected from Space Cannon Offense (an immunity hook: Quetzecoatl, Solar Flare, the
+    Myru Vos moving ships) are not targets, so they are left out of the hittable view.
+    """
     reg = registry if registry is not None else rules_hooks.bound_registry()
     active = state.active_system
     if reg is None or active is None:
@@ -1008,7 +1036,12 @@ def combat_view(
     units = battle.combat_units(
         state, None, reg, kind="space", position=active, planet=None, player_id=target_id
     )
-    return {u.base_type: u for u in battle.ability_hit_targets(state, target_id, units)}
+    immune = cannon_immunity(state, target_id)
+    return {
+        u.base_type: u
+        for u in battle.ability_hit_targets(state, target_id, units)
+        if u.base_type not in immune
+    }
 
 
 def required_hits(
@@ -1023,7 +1056,7 @@ def required_hits(
         return 0
     units = combat_view(state, target_id, registry)
     if not units:
-        return min(pending.hits, sum(target_ships(state, target_id).values()))
+        return min(pending.hits, sum(offense_ships(state, target_id).values()))
     cancels = battle.sustain_cancels(state, target_id)
     absorbable = sum(
         u.count + (cancels * u.sustainable if u.sustain else 0) for u in units.values()
@@ -1071,13 +1104,15 @@ def assign_hits(
                 if pending.target == NEUTRAL_PLAYER_ID
                 else "Only the targeted player assigns the hits."
             )
-    ships = target_ships(state, target_id)
+    ships = offense_ships(state, target_id)
     destroy = {bt: c for bt, c in (losses or {}).items() if c > 0}
     sustained = {bt: c for bt, c in (sustain or {}).items() if c > 0}
     destroyed_damaged = {bt: c for bt, c in (destroy_damaged or {}).items() if c > 0}
     for base_type in set(destroy) | set(sustained) | set(destroyed_damaged):
         if base_type not in ships:
-            raise ValueError(f"Cannot assign hits to {base_type}: only 0 in the system.")
+            raise ValueError(
+                f"Cannot assign hits to {base_type}: only 0 in the system that can take them."
+            )
     units = combat_view(state, target_id, registry)
     required = required_hits(state, target_id, registry)
     plan = battle.plan_losses(
@@ -1269,7 +1304,7 @@ def reroll_pending(
     window = _window(state)
     context = dict(window.context)
     context["log"] = json.dumps(log)
-    if total == 0 or not target_ships(state, pending.target):
+    if total == 0 or not offense_ships(state, pending.target):
         window.context = {k: v for k, v in context.items() if k not in _PENDING_KEYS}
         _advance_in_place(state)
         return total

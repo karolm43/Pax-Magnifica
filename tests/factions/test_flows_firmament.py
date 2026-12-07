@@ -429,3 +429,94 @@ def test_pax_siphon_cannot_take_a_relic_unit_card(
     state = flow.state()
     assert "quantumcore" in state["players"][flow.me]["relics"]
     assert "absol_plenaryorbital" in state["players"][flow.other]["relics"]
+
+
+# ------------------------------------------------- T-0200: the ruling fixes through the API
+
+
+def test_pax_seethe_status_return_is_an_offer_the_obsidian_may_decline(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """F_firmament Seethe 5 (user 2026-12-07): the Obsidian may keep every captured unit."""
+    flow = Flow(pax_registry, "firmament", pax=True)
+    _placed_plot(flow, "seethe")
+    flow.use("ability", "puppetsoftheblade")
+    flow.player(lambda p: p.update(captured_units={flow.other: {"cruiser": 1}}))
+    flow.space(flow.neighbor_of(flow.home), flow.me, {"destroyer": 1})
+    flow.to_status()
+    offer = flow.offer("Seethe: return captured units")
+    assert not offer["mandatory"], "the return is optional"
+    flow.post("/offers/decline", {"actor_id": flow.me, "offer_id": offer["id"]})
+    assert flow.state()["players"][flow.me]["captured_units"] == {
+        flow.other: {"cruiser": 1}
+    }
+
+
+def test_pax_seethe_returns_a_ground_force_into_a_space_area(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """F_firmament Seethe 6: a returned ground force may go to the space area of the chosen
+    system when the Obsidian's ships there have the capacity for it."""
+    flow = Flow(pax_registry, "firmament", pax=True)
+    _placed_plot(flow, "seethe")
+    flow.use("ability", "puppetsoftheblade")
+    flow.player(lambda p: p.update(captured_units={flow.other: {"mech": 1}}))
+    flow.space(flow.home, flow.me, {"carrier": 1})  # capacity 4 for the returning mech
+    flow.to_status()
+    flow.accept(
+        "Seethe: return captured units",
+        {"ground:mech": [f"{flow.other}|mech>{flow.home}|space"]},
+    )
+    state = flow.state()
+    assert state["players"][flow.me]["captured_units"] == {}
+    assert state["systems"][flow.home]["space_units"][flow.me]["mech"] == 1
+
+
+def test_pax_malevolency_is_revealed_with_an_empty_fleet_pool(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """F_firmament x-malevolency 3: the reveal is mandatory and public; an empty fleet pool
+    reveals the card and removes nothing."""
+    flow = Flow(pax_registry, "firmament", pax=True)
+    flow.give_note("malevolency", flow.other)
+
+    def empty_pool(s: Json) -> None:
+        s["players"][flow.other]["fleet_cc"] = 0
+        for system in s["systems"].values():  # no ships, so no fleet-pool window
+            system["space_units"].pop(flow.other, None)
+
+    flow.edit(empty_pool)
+    flow.to_status()
+    flow.finish_status()
+    state = flow.state()
+    assert state["players"][flow.other]["fleet_cc"] == 0
+    notes = [
+        note for note in state["ability_notes"]
+        if note["component"] == "promissory_notes:malevolency"
+        and note["player"] == flow.other
+    ]
+    assert notes, "the empty pool still reveals the card (a public note)"
+    assert "removed 0" in notes[-1]["detail"], notes[-1]["detail"]
+    # The revelation is PUBLIC: the Activity feed carries it.
+    assert any(
+        fact["type"] == "ability_used" and fact["player_id"] == flow.other
+        and "revealed" in (fact.get("detail") or "")
+        for fact in _facts(flow)
+    )
+
+
+@covers("breakthroughs:firmamentbt")
+def test_pax_sowing_counts_a_secret_scored_through_plots_within_plots(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """F_firmament o-the-sowing 3: a secret scored through Plots Within Plots counts."""
+    flow = Flow(pax_registry, "firmament", pax=True)
+    flow.player(lambda p: p.update(breakthrough_unlocked=True, trade_goods=0))
+    state = flow.state()
+    state["players"][flow.other]["scored_secrets"] = ["a"]
+    state["objectives"]["plot_scored"] = {"a": [flow.me]}
+    resp = flow.client.put("/state", json=state)
+    assert resp.status_code == 200, resp.text
+    flow.to_status()
+    flow.finish_status()
+    assert flow.state()["players"][flow.me]["breakthrough_tg"] == 1

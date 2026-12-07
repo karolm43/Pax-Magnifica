@@ -502,6 +502,21 @@ def from_plots_scored(state: GameState, player_id: str, objective_id: str) -> bo
     return player_id in state.objectives.plot_scored.get(objective_id, [])
 
 
+def secrets_scored(state: GameState, player_id: str) -> set[str]:
+    """Every secret objective ``player_id`` has scored, in ONE read (read-only).
+
+    The player's own secrets plus a foreign one scored through Plots Within Plots (kept in
+    ``objectives.plot_scored``, R62 §62.30). THE reader for "secret objectives you have scored"
+    (PAX The Sowing), so an effect never has to know where the score was recorded.
+    """
+    own = set(state.players[player_id].scored_secrets)
+    return own | {
+        objective_id
+        for objective_id, scorers in state.objectives.plot_scored.items()
+        if player_id in scorers
+    }
+
+
 def scoreable_foreign_secrets(
     state: GameState, registry: StaticDataRegistry, grid: HexGrid, player_id: str
 ) -> list[str]:
