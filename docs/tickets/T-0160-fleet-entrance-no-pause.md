@@ -1,7 +1,7 @@
 ---
 id: T-0160
 title: Fleet entrance - fly straight into the final formation, faction effects on arrival, no dead pause
-status: review
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-07
@@ -183,3 +183,6 @@ no issues; `npx vitest --run src/domains/battle` 33 files / 299 tests passed; fr
 Skipped: `npm run build` and the sibling folders (`shared/ui`, `map`, `pages`) - no import, asset or
 Vite change; no e2e, no stills (no look change).
 
+### User verdict (2026-12-07)
+
+- Accepted.

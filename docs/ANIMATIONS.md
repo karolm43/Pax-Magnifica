@@ -12,6 +12,9 @@ marks in the app audit (section 2) and a manual look at all signatures in a real
 Sources in this order: card text in `assets/`, `frontend/src/entities/lore/`, the art of the card, then the internet (wiki, official art). Name the source in the recipe comment.
 Facts per animation: `docs/ANIMATIONS_LORE.md`.
 
+**Scope rule (user, 2026-12-07):** mechs and flagships never get special animations (too many). The only flagship
+animation is its shared death (T-0175). Readying Cronos/Tallin Hollow in The Blade's Orchestra is not drawn.
+
 **Tone rule (user, 2026-12-07):** "the animations are getting too 'mobile' - too fast or too over the top ... I do
 not want the game to be candy; this is Twilight Imperium." Most of the existing work is fine; the direction for all
 new and reworked animations is:

@@ -165,5 +165,5 @@ shot-geometry ticket; it was clean on the final run.
 ### Orchestrator decision (user, 2026-12-07)
 
 - Accepted as is ("jest dobrze"): 14 s total (6 s scene + 8 s board), plot cards show a blade, no name.
-- Hollows readying stays undrawn until the engine emits a fact; builder follow-up, not ticketed yet.
+- Hollows readying is dropped for good (user, 2026-12-07): no follow-up.
 - Committed together with T-0162: both edit `heroBoardFx.ts`, `HeroBoardFxLayer.tsx` and `DevFxPage*`.

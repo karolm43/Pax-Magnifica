@@ -1,7 +1,7 @@
 ---
 id: T-0161
 title: Redraw three map heroes - Xxekir Grom, Rin, Conservator Procyon
-status: review
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-07
@@ -174,3 +174,7 @@ env flake, not touched here.)
 - R64 row update for `jolnarhero`: "over the Jol-Nar home system one laboratory tank fills with water; ..." (the
   rest as drafted above); LORE "Now" cell likewise "over the Jol-Nar home system" instead of "over each Jol-Nar system".
 - Still open: `docs/ANIMATIONS_UNITS_HEROES.md` §2 rows for these three are not updated (not my file to edit).
+
+### User verdict (2026-12-07)
+
+- Accepted.
