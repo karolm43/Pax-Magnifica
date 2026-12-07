@@ -169,10 +169,15 @@ def _answer(state: GameState, registry: StaticDataRegistry, params: dict[str, An
 
 def _answer_all_single(state: GameState, registry: StaticDataRegistry) -> GameState:
     """Answers every pending offer with its first legal option (test shortcut, not the bot)."""
-    for _ in range(10):
+    for _ in range(20):
         if not state.pending_offers:
             return state
-        offer = state.pending_offers[0]
+        window = state.pending_window
+        responder = window.current_responder if window is not None else None
+        offer = next(
+            (o for o in state.pending_offers if responder is None or o.player_id == responder),
+            state.pending_offers[0],
+        )
         hook = rules_hooks.hook_by_seq(offer.hook_seq)
         inputs = (
             hook.inputs(state, registry, offer.player_id, offer.ctx)
@@ -1049,6 +1054,65 @@ def test_incentive_program_top_voter_draws_instead(
             "agendas:incentive",
             setup=_setup_incentive_score,
             act=_resolve(_for_votes, answers),
+            expect_official=expect_official,
+            expect_pax=expect_pax,
+            outcome=cards,
+        ),
+        official=registry,
+        pax=pax_registry,
+    )
+
+
+def _setup_incentive_against_score(
+    state: GameState, registry: StaticDataRegistry
+) -> GameState:
+    out = _agenda_state(registry, card="incentive", owners=_by_planet(_three_planets(registry)))
+    # 20 TG pay Centralize Galactic Trade's 14 trade goods (the PAX text), so p1 can score it.
+    out.players["p1"].trade_goods = 20
+    out.decks.action_card_deck = [
+        "bribery", "hack", "salvage", "veto", "overrule", "publicize",
+    ]
+    out.objectives.stage2_deck = ["centralize_trade"]
+    return out
+
+
+def _p1_against_votes(state: GameState) -> list[tuple[str, str, list[str]]]:
+    """p1 (3) and p3 (1) vote Against, p2 (2) For - Against wins with p1 as the top voter."""
+    return [
+        ("p3", "against", [_planet_of(state, "p3")]),
+        ("p1", "against", [_planet_of(state, "p1")]),
+        ("p2", "for", [_planet_of(state, "p2")]),
+    ]
+
+
+def test_incentive_program_against_draws_three(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """Absol: the top Against voter can score the stage II objective but draws 3 instead."""
+
+    def cards(run: PaxRun) -> int:
+        return len(run.after.players["p1"].private.action_cards)
+
+    def expect_official(run: PaxRun) -> None:
+        assert list(run.after.objectives.revealed) == ["centralize_trade"]
+        assert run.after.players["p1"].private.action_cards == []
+
+    def expect_pax(run: PaxRun) -> None:
+        assert list(run.after.objectives.revealed) == ["centralize_trade"]
+        assert run.after.players["p1"].victory_points == 0
+        assert "centralize_trade" not in run.after.objectives.scored
+        assert len(run.after.players["p1"].private.action_cards) == 3
+
+    def answers(state: GameState, reg: StaticDataRegistry) -> GameState:
+        if state.pending_offers:
+            state = _answer(state, reg, {"take": "draw"})
+        return state
+
+    run_pax_case(
+        _case(
+            "agendas:incentive",
+            setup=_setup_incentive_against_score,
+            act=_resolve(_p1_against_votes, answers),
             expect_official=expect_official,
             expect_pax=expect_pax,
             outcome=cards,

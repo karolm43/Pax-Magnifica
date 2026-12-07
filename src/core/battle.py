@@ -20,7 +20,6 @@ from src.core import (
     chronicle,
     coexistence,
     combat_start_offers,
-    entropic_scar,
     extra_dice,
     floating_structures,
     objective_events,
@@ -30,6 +29,7 @@ from src.core import (
     timing,
     triggers,
     unit_abilities,
+    unit_immunity,
     unit_ops,
     unit_states,
     variants,
@@ -58,7 +58,7 @@ from src.core.hex_grid import HexGrid
 from src.core.movement import CargoPickup
 from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.registry import StaticDataRegistry
-from src.core.retreat import perform_retreat, retreat_destinations
+from src.core.retreat import movable_ships, perform_retreat, retreat_destinations
 from src.core.unit_catalog import is_space_unit
 from src.core.unit_ops import UnitCause
 
@@ -232,12 +232,13 @@ def _after_start(state: GameState, grid: HexGrid, registry: StaticDataRegistry) 
         return _after_losses(state, grid, registry)
     if any(n > 0 for n in combat.start_hits.values()):
         return _open_start_assign(state, grid, registry)
-    # Entropic Scar: AFB (także nadany komponentem) nie działa przeciw jednostkom w bliźnie.
-    has_afb = combat.kind == "space" and not entropic_scar.unit_abilities_blocked(
-        state, combat.position, registry
-    ) and (
+    # Entropic Scar: ``combat_units`` drops AFB of the units in the scar (and keeps it for an
+    # anomaly-immune unit - PAX Tyrant's Lament). AFB granted by a component uses the same per-unit
+    # check: it runs when at least one of the player's units may use unit abilities here.
+    has_afb = combat.kind == "space" and (
         any(
-            pid in combat.afb_extra and not unit_abilities.lost(state, pid, combat.position)
+            pid in combat.afb_extra
+            and _granted_afb_allowed(state, grid, registry, pid, combat.position)
             for pid in (attacker, defender)
         )
         or any(
@@ -402,6 +403,45 @@ def _add_hit_target(
     if chooser:
         target["chooser"] = chooser
     combat.hit_targets = {**combat.hit_targets, against: target}
+
+
+def _check_card_hits(
+    state: GameState,
+    player_id: str,
+    units: dict[str, CombatUnit],
+    plan_parts: tuple[dict[str, int], dict[str, int], dict[str, int]],
+) -> None:
+    """Reject assigning action-card hits to units immune to action cards (Tyrant's Lament).
+
+    ``card_hits[player]`` of the pending pool may only be covered by units that are NOT immune;
+    the ordinary dice part may go anywhere. Every hit that lands on an immune unit (a cancelled
+    one included - SUSTAIN DAMAGE cannot cancel a card hit for it) consumes that dice part.
+    """
+    combat = _combat(state)
+    card = max(0, combat.card_hits.get(player_id, 0))
+    if card <= 0:
+        return
+    pending = max(0, combat.pending_hits.get(player_id, 0))
+    dice = max(0, pending - min(card, pending))
+    cancels = sustain_cancels(state, player_id)
+    sustain, destroy, destroy_damaged = plan_parts
+
+    def hits_on(base_type: str) -> int:
+        return (
+            max(0, sustain.get(base_type, 0)) * cancels
+            + max(0, destroy.get(base_type, 0))
+            + max(0, destroy_damaged.get(base_type, 0))
+        )
+
+    on_immune = sum(
+        hits_on(base_type)
+        for base_type in units
+        if unit_immunity.immune_to_action_card(state, player_id, base_type)
+    )
+    if on_immune > dice:
+        raise ValueError(
+            "Hits produced by an action card cannot be assigned to units immune to action cards."
+        )
 
 
 def _check_hit_targets(
@@ -581,6 +621,7 @@ def _open_start_assign(
     if not queue:
         combat.start_assign = False
         combat.pending_hits = {}
+        combat.card_hits = {}
         return _after_start(state, grid, registry)
     combat.step = CombatStep.ASSIGN
     return timing.open_window(
@@ -770,12 +811,17 @@ def resolve_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -
         all_units = side_units(new_state, grid, registry, pid)
         afb_units = [u for u in all_units if u.afb_hits_on]
         bonus = afb_extra_by_type(new_state, pid, afb_units)
-        # Assail (RULES.md 62.30): +1 to unit ability rolls against the puppeted player.
-        vs = rules_hooks.roll_vs(
-            new_state, pid, combat.defender if pid == combat.attacker else combat.attacker, "afb"
-        )
+        opponent_id = combat.defender if pid == combat.attacker else combat.attacker
         for unit in afb_units:
             assert unit.afb_hits_on is not None
+            # Assail (RULES.md 62.30): +1 to unit ability rolls against the puppeted player; the
+            # owner's own abilities skip a unit immune to them (PAX Tyrant's Lament).
+            vs = rules_hooks.roll_vs(
+                new_state, pid, opponent_id, "afb",
+                without_owner_unit_sources=unit_immunity.ignores_owner_abilities(
+                    new_state, pid, unit.base_type
+                ),
+            )
             extra = bonus.get(unit.base_type, 0)
             # The champion rolls its own AFB below (The Cavalry, RULES.md 62.21).
             rolling = unit.count - (1 if unit.champion_afb_hits_on is not None else 0)
@@ -792,15 +838,22 @@ def resolve_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -
         for unit in all_units:
             if unit.champion_afb_hits_on is None or unit.count <= 0:
                 continue
+            vs = rules_hooks.roll_vs(
+                new_state, pid, opponent_id, "afb",
+                without_owner_unit_sources=unit_immunity.ignores_owner_abilities(
+                    new_state, pid, unit.base_type
+                ),
+            )
             new_state, dice = roll_dice(new_state, unit.champion_afb_dice)
             hits = count_hits([d + vs for d in dice], unit.champion_afb_hits_on)
             total += hits
             entry = _roll_entry(unit, dice, unit.champion_afb_hits_on, hits, modifier=vs)
             entry["name"] = _champion_name(unit)
             entries.append(entry)
-        # Quietus shuts down granted unit abilities too (R_abilities notes/12.1, 62.28).
-        if pid in combat.afb_extra and not unit_abilities.lost(
-            new_state, pid, combat.position
+        # Quietus shuts down granted unit abilities too (R_abilities notes/12.1, 62.28); the
+        # Entropic Scar is per unit - an anomaly-immune unit keeps the grant usable (Tyrant).
+        if pid in combat.afb_extra and _granted_afb_allowed(
+            new_state, grid, registry, pid, combat.position
         ):
             # AFB nadany komponentem (Metali Void Armaments): gracz zgodził się go użyć w ofercie
             # na starcie walki; hook podaje próg i liczbę kości.
@@ -838,6 +891,23 @@ def _champion_name(unit: CombatUnit) -> str:
     return f"{unit.name} ({unit.champion_label})" if unit.champion_label else unit.name
 
 
+def _granted_afb_allowed(
+    state: GameState,
+    grid: HexGrid,
+    registry: StaticDataRegistry,
+    player_id: str,
+    position: str,
+) -> bool:
+    """Whether component-granted AFB may be used here: at least one of the player's units in the
+    combat may use unit abilities (Entropic Scar / Quietus checked per unit type)."""
+    return any(
+        not unit_abilities.blocked_for(
+            state, player_id, unit.base_type, position, registry
+        )
+        for unit in side_units(state, grid, registry, player_id)
+    )
+
+
 def afb_extra_sources(state: GameState, player_id: str) -> list[extra_dice.ExtraDie]:
     """Źródła dodatkowych kości AFB gracza (commander Argent, Strike Wing Ambuscade)."""
     return extra_dice.sources(state, player_id, rules_hooks.POINT_COMBAT_AFB_EXTRA_DICE)
@@ -859,7 +929,11 @@ def afb_extra_by_type(
         e.key: chosen.get(e.key) or extra_dice.AUTO for e in sources
     }
     picks = {k: (v if v in groups or v == "none" else extra_dice.AUTO) for k, v in picks.items()}
-    return extra_dice.assign(sources, groups, picks)
+    immune = {
+        u.base_type for u in units
+        if unit_immunity.ignores_owner_abilities(state, player_id, u.base_type)
+    }
+    return extra_dice.assign_for_units(sources, groups, picks, immune)
 
 
 def set_afb_picks(
@@ -1087,6 +1161,9 @@ def _apply_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) ->
             rules_hooks.POINT_COMBAT_AFB_ALL_SHIPS, new_state, pid
         ):
             waylay_hits[opponent] = hits_by[pid]
+            # Waylay is an action card: units immune to action cards cannot take these hits
+            # (PAX Tyrant's Lament, ``core/unit_immunity``).
+            combat.card_hits[opponent] = combat.card_hits.get(opponent, 0) + hits_by[pid]
             continue
         fighters = _units_map(new_state.systems.get(combat.position), zone, opponent).get(
             _FIGHTER, 0
@@ -1131,6 +1208,7 @@ def _apply_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) ->
             )
         combat.afb_assign = False
         combat.pending_hits = {}
+        combat.card_hits = {}
     return _after_losses(new_state, grid, registry)
 
 
@@ -1401,6 +1479,7 @@ def rewind_roll_step(state: GameState) -> None:
     combat.rolls = {}
     combat.side_rolls = {}
     combat.pending_hits = {}
+    combat.card_hits = {}
     combat.hit_targets = {}
     combat.stepwise_assign = []
     combat.sustained_ships = []
@@ -1790,6 +1869,9 @@ def assign_combat_hits(
     plan = plan_losses(
         units, sustain, destroy, destroy_damaged, required, sustain_cancels(state, player_id)
     )
+    _check_card_hits(
+        state, player_id, units, (sustain, destroy, destroy_damaged)
+    )
     _check_hit_targets(combat, player_id, units, (sustain, destroy, destroy_damaged), required)
 
     new_state = state.clone()
@@ -1827,6 +1909,7 @@ def assign_combat_hits(
             entry["sustained"].get(player_id, {}), sustained_of(plan, sustain)
         )
     combat.pending_hits[player_id] = 0
+    combat.card_hits[player_id] = 0
 
     new_state = timing.respond_current(new_state, player_id)
     _settle_assigned(new_state, registry, player_id)
@@ -1963,6 +2046,14 @@ def sustain_one(
         raise ValueError("There are no hits left to cover - confirm the assignment.")
     cancels = sustain_cancels(state, player_id)
     cancelled = min(cancels, required)
+    if (
+        unit_immunity.immune_to_action_card(state, player_id, base_type)
+        and combat.pending_hits.get(player_id, 0)
+        - combat.card_hits.get(player_id, 0) < cancelled
+    ):
+        raise ValueError(
+            "An action card's hits cannot be cancelled by a unit immune to action cards."
+        )
     plan = plan_losses(units, {base_type: 1}, {}, {}, cancelled, cancels)
 
     new_state = state.clone()
@@ -1986,6 +2077,9 @@ def sustain_one(
             entry["sustained"].get(player_id, {}), {base_type: 1}
         )
     combat.pending_hits[player_id] = max(0, combat.pending_hits.get(player_id, 0) - cancelled)
+    combat.card_hits[player_id] = min(
+        combat.card_hits.get(player_id, 0), combat.pending_hits[player_id]
+    )
     return new_state
 
 
@@ -2044,19 +2138,24 @@ def _hits_produced(state: GameState, combat: ActiveCombat, against: str, amount:
     )
 
 
-def add_combat_hits(state: GameState, against: str, amount: int) -> None:
+def add_combat_hits(
+    state: GameState, against: str, amount: int, *, by_action_card: bool = False
+) -> None:
     """Dodatkowe trafienia przeciw ``against`` w bieżącym kroku przypisywania (MUTUJE ``state``).
 
     Punkt centralny dla efektów „produces 1 hit” po rzutach (mech Sardakk, RULES.md 62.1): trafienia
     dołączają do bieżącego kroku Roll Dice; gdy ``against`` już przypisał straty, wraca na koniec
     kolejki okna przypisywania. W wstrzymaniu po Sustain Damage (``sustain_hold``, Reflective
-    Shielding) otwiera nowe okno przypisania dla ``against``.
+    Shielding) otwiera nowe okno przypisania dla ``against``. ``by_action_card`` marks the hits as
+    a card's (units immune to action cards cannot take them - PAX Tyrant's Lament).
     """
     combat = _combat(state)
     if amount <= 0 or combat.step is not CombatStep.ASSIGN:
         return
     _note_extra_hits(state, combat, against)
     combat.pending_hits[against] = combat.pending_hits.get(against, 0) + amount
+    if by_action_card:
+        combat.card_hits[against] = combat.card_hits.get(against, 0) + amount
     _hits_produced(state, combat, against, amount)
     window = state.pending_window
     if window is None and combat.sustain_hold:
@@ -2081,6 +2180,7 @@ def _after_losses(state: GameState, grid: HexGrid, registry: StaticDataRegistry)
         # bez zdarzeń końca rundy (to nie runda walki).
         combat.start_assign = False
         combat.pending_hits = {}
+        combat.card_hits = {}
         combat.hit_targets = {}
         combat.step = CombatStep.ROLL
         return _after_start(new_state, grid, registry)
@@ -2090,6 +2190,7 @@ def _after_losses(state: GameState, grid: HexGrid, registry: StaticDataRegistry)
         combat.round_start_assign = False
         combat.round_end_bombardment = []
         combat.pending_hits = {}
+        combat.card_hits = {}
         combat.hit_targets = {}
         if any(
             not side_units(new_state, grid, registry, pid)
@@ -2104,6 +2205,7 @@ def _after_losses(state: GameState, grid: HexGrid, registry: StaticDataRegistry)
         combat.round_end_assign = False
         combat.round_end_bombardment = []
         combat.pending_hits = {}
+        combat.card_hits = {}
         combat.hit_targets = {}
         if new_state.pending_offers:
             combat.resume = f"round_end:{combat.step.value}"
@@ -2158,7 +2260,10 @@ def _retreat_due(state: GameState, grid: HexGrid, registry: StaticDataRegistry) 
     sides = (combat.attacker, combat.defender)
     if any(not side_units(state, grid, registry, pid) for pid in sides):
         return False
-    return bool(retreat_destinations(state, grid, combat.position, combat.retreating[0]))
+    return bool(retreat_destinations(
+        state, grid, combat.position, combat.retreating[0],
+        movable_ships(state, registry, combat.position, combat.retreating[0]),
+    ))
 
 
 def _open_round_end_assign(
@@ -2181,6 +2286,7 @@ def _open_round_end_assign(
         combat.round_end_assign = False
         combat.round_end_bombardment = []
         combat.pending_hits = {}
+        combat.card_hits = {}
         combat.hit_targets = {}
         return _finish_round(state, grid, registry)
     combat.step = CombatStep.ASSIGN
@@ -2205,6 +2311,7 @@ def _finish_round(state: GameState, grid: HexGrid, registry: StaticDataRegistry)
         combat.winner = alive[0] if alive else None
         combat.outcome = "winner" if alive else "draw"
         combat.pending_hits = {}
+        combat.card_hits = {}
         combat.retreating = []
         chronicle.record_battle(new_state, combat)
         end_ctx = {
@@ -2227,6 +2334,7 @@ def _finish_round(state: GameState, grid: HexGrid, registry: StaticDataRegistry)
             return capacity.open_capacity_check(new_state, registry, combat.position)
         return new_state
     combat.pending_hits = {}
+    combat.card_hits = {}
     if combat.step is CombatStep.AFB or combat.afb_assign:
         # AFB nie zmienia numeru rundy (to 1. runda) — dalej Announce Retreats (39.5).
         return _begin_round(new_state, grid)
@@ -2235,7 +2343,10 @@ def _finish_round(state: GameState, grid: HexGrid, registry: StaticDataRegistry)
     # O3: krok Retreat — ogłoszony odwrót MUSI się odbyć, o ile wciąż jest dozwolony cel.
     if combat.retreating and combat.step is not CombatStep.RETREAT:
         pid = combat.retreating[0]
-        if retreat_destinations(new_state, grid, combat.position, pid):
+        if retreat_destinations(
+            new_state, grid, combat.position, pid,
+            movable_ships(new_state, registry, combat.position, pid),
+        ):
             combat.step = CombatStep.RETREAT
             return new_state
         combat.retreating = []  # brak celu — odwrót nie następuje, walka trwa
@@ -2261,7 +2372,10 @@ def _stalemate_forced(
         return False
     attacker = combat.attacker
     combat.effects.append({"kind": "stalemate", "player": attacker})
-    if retreat_destinations(state, grid, combat.position, attacker):
+    if retreat_destinations(
+        state, grid, combat.position, attacker,
+        movable_ships(state, registry, combat.position, attacker),
+    ):
         combat.retreating = [attacker]
         return False
     for unit in sides[attacker]:
@@ -2293,6 +2407,7 @@ def end_combat_as_draw(state: GameState) -> None:
     combat.winner = None
     combat.outcome = "draw"
     combat.pending_hits = {}
+    combat.card_hits = {}
     combat.retreating = []
     combat.afb_assign = False
     # A combat can end in the "start of a combat round" moment (Skilled Retreat is played there).
@@ -2317,6 +2432,7 @@ def begin_round_in_place(state: GameState, grid: HexGrid) -> None:
     combat = _combat(state)
     combat.retreating = []
     combat.afb_assign = False
+    combat.card_hits = {}
     triggers.fire(
         state, GameEvent.COMBAT_ROUND, Moment.START,
         ctx={
@@ -2346,7 +2462,12 @@ def _open_round(state: GameState, grid: HexGrid) -> None:
             pid
             for pid in (combat.defender, combat.attacker)
             if pid != NEUTRAL_PLAYER_ID
-            and retreat_destinations(state, grid, combat.position, pid)
+            and retreat_destinations(
+                state, grid, combat.position, pid,
+                movable_ships(
+                    state, rules_hooks.bound_registry(), combat.position, pid
+                ),
+            )
         ]
         if combat.kind == "space"
         else []
@@ -2370,6 +2491,7 @@ def _open_round_start_assign(state: GameState, grid: HexGrid) -> bool:
     combat.start_hits = {}
     if registry is None:
         combat.pending_hits = {}
+        combat.card_hits = {}
         return False
     combat.round_start_assign = True
     for pid in list(combat.pending_hits):
@@ -2384,6 +2506,7 @@ def _open_round_start_assign(state: GameState, grid: HexGrid) -> bool:
         combat.round_start_assign = False
         combat.round_end_bombardment = []
         combat.pending_hits = {}
+        combat.card_hits = {}
         return False
     combat.step = CombatStep.ASSIGN
     timing.set_pending_window(state, timing.open_window(
@@ -2393,7 +2516,12 @@ def _open_round_start_assign(state: GameState, grid: HexGrid) -> bool:
 
 
 def announce_retreat(
-    state: GameState, grid: HexGrid, player_id: str, *, announce: bool
+    state: GameState,
+    grid: HexGrid,
+    player_id: str,
+    *,
+    announce: bool,
+    registry: StaticDataRegistry | None = None,
 ) -> GameState:
     """Gracz ogłasza odwrót (``announce=True``) albo walczy dalej (39.5 O2).
 
@@ -2418,7 +2546,13 @@ def announce_retreat(
     new_state = state.clone()
     combat = _combat(new_state)
     if announce:
-        if not retreat_destinations(new_state, grid, combat.position, player_id):
+        if not retreat_destinations(
+            new_state, grid, combat.position, player_id,
+            movable_ships(
+                new_state, registry or rules_hooks.bound_registry(),
+                combat.position, player_id,
+            ),
+        ):
             raise ValueError("There is no eligible system to retreat to.")
         combat.retreating = [*combat.retreating, player_id]
         reaction_prefs.note_change(new_state, player_id, "announced a retreat")  # RULES.md 54.13
@@ -2516,14 +2650,23 @@ def close_combat(state: GameState) -> GameState:
     if combat.source:
         new_state.active_system = None  # component combat outside a tactical action (62.23)
     # Wynik walki naziemnej zapamiętujemy w inwazji — Establish Control potrzebuje wiedzieć,
-    # czy był remis (obrońca zachowuje kontrolę — RULES.md 40.1 I8).
+    # czy był remis (obrońca zachowuje kontrolę — RULES.md 40.1 I8). ``losses`` = what each side
+    # lost (per base type, from ``combat.log``), so ``invasion.destroyed_structures`` can count a
+    # ground force that is also a structure (PAX Letani Behemoth) destroyed in this combat.
     if combat.kind == "ground" and combat.planet and new_state.invasion is not None:
+        losses: dict[str, dict[str, int]] = {}
+        for entry in combat.log:
+            for player_id, by_type in (entry.get("losses") or {}).items():
+                bucket = losses.setdefault(player_id, {})
+                for base_type, count in by_type.items():
+                    bucket[base_type] = bucket.get(base_type, 0) + int(count)
         new_state.invasion.combat_results[combat.planet] = {
             "attacker": combat.attacker,
             "defender": combat.defender,
             "winner": combat.winner,
             "outcome": combat.outcome,
             "rounds": combat.round,
+            "losses": {pid: dict(by_type) for pid, by_type in losses.items() if by_type},
         }
     return new_state
 

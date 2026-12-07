@@ -59,6 +59,7 @@ from src.api.app import create_app
 from src.api.web_data import build_web_data
 from src.core import (
     activity,
+    board_graph,
     faction_components,
     objective_payment,
     objective_progress,
@@ -284,6 +285,24 @@ def bound_registry(registry: StaticDataRegistry) -> Iterator[None]:
         rules_hooks.bind_registry(previous)
 
 
+@contextmanager
+def bound_map_grid(grid: HexGrid) -> Iterator[None]:
+    """Bind the game's map for the block and restore the previous provider afterwards.
+
+    Some note effects read the map through ``board_graph.bound_grid`` (neighbors, ranges). A
+    preceding API test may have left a provider from its own map bound on this xdist worker, so a
+    case must run against the map it built, not the leaked one.
+    """
+    previous = board_graph.bound_grid()
+    board_graph.bind_grid_provider(lambda: grid)
+    try:
+        yield
+    finally:
+        board_graph.bind_grid_provider(
+            (lambda: previous) if previous is not None else None
+        )
+
+
 def default_state(seed: int) -> GameState:
     """Two-player ACTION baseline: p1 (red) and p2 (blue), reproducible RNG."""
     return GameState(
@@ -355,7 +374,7 @@ def paired_games(
 
 def _run_half(game: PaxGame, case: PaxCardCase) -> PaxRun:
     """Run the case's act in one game and record state + the real Activity entry."""
-    with bound_registry(game.registry):
+    with bound_registry(game.registry), bound_map_grid(game.grid):
         before = game.state.clone()
         returned = case.act(game)
         if returned is not None and game._client is not None:

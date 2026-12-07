@@ -35,6 +35,7 @@ from src.core import (
     strategy_cards,
     tactical,
     triggers,
+    unit_immunity,
     unit_ops,
     variants,
 )
@@ -53,7 +54,7 @@ from src.core.game_state import (
     TacticalStep,
 )
 from src.core.hex_grid import HexGrid
-from src.core.hooks import reactions_invasion, technologies_combat
+from src.core.hooks import reactions_combat, reactions_invasion, technologies_combat
 from src.core.registry import StaticDataRegistry
 from src.core.unit_ops import UnitCause
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, bound_registry, run_pax_case
@@ -471,7 +472,13 @@ def test_converter_supernova_move(pax_registry: StaticDataRegistry) -> None:
 
 
 def _thalnos_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
+    # The kit's seeded state is replaced by the shared scenario; keep its RNG seed, or each half
+    # seeds itself from ``secrets`` and the thalnos dice (and the comparison) are random - the
+    # official/PAX outcomes then coincide by chance (~15%: two dice below the hit value) under any
+    # worker scheduling (T-0176 full-suite flake, root cause here, not in the kit).
+    seed, counter = state.rng_seed, state.rng_counter
     state = _base_state(registry)
+    state.rng_seed, state.rng_counter = seed, counter
     state.active_system = "000"
     state.tactical_step = TacticalStep.SPACE_COMBAT
     state.players["p1"].relics = ["thalnos"]
@@ -833,7 +840,6 @@ def _orbital_case() -> PaxCardCase:
         setup=_orbital_setup,
         act=_orbital_act,
         label="tactical:activate:000",
-        partial=True,
         visible=False,
         expect_official=lambda run: _check(
             _orbital_units(run.after) == 0,
@@ -899,7 +905,6 @@ def _lament_case() -> PaxCardCase:
         setup=_lament_setup,
         act=_lament_act,
         label="turn:pass",
-        partial=True,
         visible=False,
         expect_official=lambda run: _check(
             _lament_units(run.after) == 0,
@@ -1038,13 +1043,10 @@ def test_lament_is_immune_to_direct_hit(pax_registry: StaticDataRegistry) -> Non
     state = _base_state(pax_registry)
     state.players["p1"].relics = ["absol_tyrantslament"]
     with bound_registry(pax_registry):
-        assert rules_hooks.permits(
-            rules_hooks.POINT_COMBAT_DIRECT_HIT_IMMUNE, state, "p1",
-            {"base_type": "tyrantslament"},
-        )
-        assert not rules_hooks.permits(
-            rules_hooks.POINT_COMBAT_DIRECT_HIT_IMMUNE, state, "p1", {"base_type": "cruiser"},
-        )
+        # Direct Hit is an action card: the general per-unit immunity covers it (T-0176).
+        assert unit_immunity.immune_to_action_card(state, "p1", "tyrantslament")
+        assert not unit_immunity.immune_to_action_card(state, "p1", "cruiser")
+        assert reactions_combat._direct_hit_immune(state, "p1", "tyrantslament")  # noqa: SLF001
 
 
 # --- T-0128: catalog readers ---------------------------------------------------------------

@@ -577,6 +577,13 @@ def _build_player_data(
                 # od licznika ręki ``pnCount`` (ręka tajna). Puste do czasu logiki
                 # zagrywania notek; dziś zasilane przez God-Mode.
                 "promissoryNotesInPlayArea": list(player.promissory_notes_in_play),
+                # Control tokens on those notes (PAX Support for the Throne, R67.5 D1): the
+                # cards are faceup and every token is public - {note id: [player id, ...]}.
+                "promissoryTokens": {
+                    note_id: list(state.promissory_tokens.get(note_id, ()))
+                    for note_id in player.promissory_notes_in_play
+                    if state.promissory_tokens.get(note_id)
+                },
                 # Prawa w strefie gracza (wygrane wybory „Elect Player", RULES.md 51) - jawne.
                 "lawsOwned": agenda_phase.owned_laws(state, registry, player_id),
                 # Własna FRAKCYJNA notka gracza (loadout — każdy zaczyna z jedną,

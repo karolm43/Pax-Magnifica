@@ -109,6 +109,35 @@ def prerequisites(tech: TechnologyDef) -> Counter[str]:
     )
 
 
+def prerequisite_multiplier(
+    state: GameState, player_id: str, tech_id: str | None = None
+) -> int:
+    """How many times every PRINTED prerequisite applies to the player (at least 1).
+
+    Hook MODIFY ``technology.prerequisite_multiplier`` (ctx: ``technology``); the PAX Absol
+    Anti-Intellectual Revolution doubles every technology's prerequisites while its "For" is in
+    play (R51 §51.11). The printed card value is never changed: only the requirement check.
+    """
+    extra = rules_hooks.modify(
+        rules_hooks.POINT_TECHNOLOGY_PREREQUISITE_MULTIPLIER,
+        state,
+        player_id,
+        0,
+        {"technology": tech_id or ""},
+    )
+    return max(1, 1 + int(extra))
+
+
+def required_prerequisites(
+    state: GameState, player_id: str, tech: TechnologyDef
+) -> Counter[str]:
+    """The technology's prerequisites as they apply NOW (printed × the multiplier)."""
+    factor = prerequisite_multiplier(state, player_id, tech.id)
+    if factor == 1:
+        return prerequisites(tech)
+    return Counter({color: count * factor for color, count in prerequisites(tech).items()})
+
+
 def tech_color(tech: TechnologyDef) -> str | None:
     """Kolor technologii (BIOTIC/…) albo None dla ulepszeń jednostek / bez koloru."""
     return next((t for t in tech.types if t in COLORS), None)
@@ -161,7 +190,7 @@ def missing_prerequisites(
     jednego koloru pary pokrywa niedobór drugiego.
     """
     have = owned_colors(state, registry, player_id) + virtual_prerequisites(state, player_id)
-    need = prerequisites(tech)
+    need = required_prerequisites(state, player_id, tech)
     missing = Counter({c: n - have[c] for c, n in need.items() if n > have[c]})
     pair = synergy(state, registry, player_id)
     if pair is not None:
@@ -1097,7 +1126,11 @@ def plan_with_skips(
 
     tech = registry.technologies.get(tech_id)
     # Więcej skipów niż symboli prerekwizytów nic nie da (zbędny skip = błąd planu).
-    most = min(len(skips), sum(prerequisites(tech).values()) if tech is not None else 0)
+    most = min(
+        len(skips),
+        sum(required_prerequisites(state, player_id, tech).values())
+        if tech is not None else 0,
+    )
     for size in range(most + 1):
         for subset in combinations(skips, size):
             try:

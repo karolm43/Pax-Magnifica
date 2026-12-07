@@ -19,6 +19,7 @@ from src.core import (
     promissory_notes,
     promissory_play,
     rules_hooks,
+    variants,
 )
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, Phase, SystemState
@@ -156,6 +157,29 @@ def return_on_activation(template: str) -> None:
 
 _return_on_activation(SUPPORT, _SUPPORT_VP)
 _return_on_activation(ALLIANCE, 0)
+
+
+def settle_eliminated(
+    state: GameState, registry: StaticDataRegistry, owner_id: str
+) -> None:
+    """Official Support for the Throne: the holder loses 1 VP when the owner is eliminated.
+
+    The card text says "or if the <color> player is eliminated, lose 1 victory point and return
+    this card"; ``elimination._settle_notes`` calls this BEFORE the card is moved. A no-op for
+    the PAX version (its tokens are settled by ``promissory_pax.settle_eliminated``).
+    """
+    if variants.replaced_by(registry, promissory_play.effect_key(SUPPORT)) is not None:
+        return
+    for holder in sorted(state.players):
+        if holder == owner_id:
+            continue
+        for _note_id, owner in promissory_play.notes_in_play(
+            state, registry, holder, SUPPORT
+        ):
+            if owner == owner_id:
+                objectives.award_points(
+                    state, holder, -_SUPPORT_VP, source=objectives.SOURCE_SFTT
+                )
 
 
 # ---------------------------------------------------------------------------- Alliance

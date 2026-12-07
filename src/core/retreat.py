@@ -23,6 +23,7 @@ from src.core import (
     floating_structures,
     ion_storm,
     rules_hooks,
+    unit_immunity,
     unit_ops,
     unit_states,
 )
@@ -136,18 +137,66 @@ def ship_movement_locked(state: GameState, position: str, player_id: str) -> boo
     )
 
 
+def movable_ships(
+    state: GameState,
+    registry: StaticDataRegistry | None,
+    position: str,
+    player_id: str,
+) -> dict[str, int]:
+    """Ships that retreat on their own from ``position`` (a move value; the ONE list).
+
+    Heavy structures that move as ships (Floating Factory) count too. Used by the destination
+    check (an all-anomaly-immune fleet may retreat into a supernova/asteroid field) and by
+    ``retreat_in_place``; a missing registry (no data bound) means "unknown" - empty.
+    """
+    reg = registry if registry is not None else rules_hooks.bound_registry()
+    player = state.players.get(player_id)
+    system = state.systems.get(position)
+    if reg is None or player is None or system is None:
+        return {}
+    movers: dict[str, int] = {}
+    for base_type, count in sorted(system.space_units.get(player_id, {}).items()):
+        if count <= 0:
+            continue
+        unit = player_variant(reg, player, base_type)
+        if (
+            unit is not None
+            and (unit.move_value or 0) > 0
+            and floating_structures.moves_as_ship(state, player_id, base_type)
+        ):
+            movers[base_type] = count
+    return movers
+
+
+def _no_anomaly_effect(state: GameState, player_id: str, ships: dict[str, int] | None) -> bool:
+    """Whether EVERY retreating ship is immune to anomalies (PAX Tyrant's Lament).
+
+    A mixed fleet is not: a normal ship in it still cannot enter a supernova/asteroid field.
+    """
+    if not ships:
+        return False
+    return all(
+        count <= 0 or unit_immunity.immune_to_anomaly(state, player_id, base_type)
+        for base_type, count in ships.items()
+    )
+
+
 def retreat_destinations(
-    state: GameState, grid: HexGrid, position: str, player_id: str
+    state: GameState, grid: HexGrid, position: str, player_id: str,
+    ships: dict[str, int] | None = None,
 ) -> list[str]:
     """Systemy, do których gracz może się wycofać z walki w ``position`` (O4), posortowane.
 
     Hook PERMIT ``retreat.anywhere`` (Dark Energy Tap) znosi wymóg własnej obecności: wolno
     wycofać się do sąsiedniego systemu, w którym nie ma jednostek żadnego innego gracza
-    (statków, sił naziemnych ani struktur).
+    (statków, sił naziemnych ani struktur). ``ships`` = the retreating ships; a fleet whose every
+    ship is immune to anomalies may retreat into a supernova/asteroid field (Tyrant's Lament).
     """
     if ship_movement_locked(state, position, player_id):
         return []  # Benediction: no ship-moving effect of a combatant (RULES.md 62.23)
-    can_enter_asteroids = _can_enter_asteroids(state, player_id)
+    no_anomaly = _no_anomaly_effect(state, player_id, ships)
+    can_enter_asteroids = _can_enter_asteroids(state, player_id) or no_anomaly
+    into_supernova = can_enter_supernova(state, player_id) or no_anomaly
     anywhere = rules_hooks.permits(rules_hooks.POINT_RETREAT_ANYWHERE, state, player_id)
     result: list[str] = []
     # Tactical-action adjacency (SCC, Lazax Gate Folding) and the retreating player's own
@@ -159,7 +208,7 @@ def retreat_destinations(
         ):
             continue
         anomalies = grid.anomalies_at(neighbor)
-        if _SUPERNOVA in anomalies and not can_enter_supernova(state, player_id):
+        if _SUPERNOVA in anomalies and not into_supernova:
             continue  # R_space_combat: odwrót do supernowej tylko z Magmus Reactor
         if _ASTEROID in anomalies and not can_enter_asteroids:
             continue
@@ -442,13 +491,6 @@ def retreat_in_place(
         ValueError: Niedozwolony cel, zły ładunek (przekroczona pojemność, porzucanie ładunku
             przy wolnej pojemności, planeta nie gracza), zła pula żetonów.
     """
-    allowed = (
-        destinations
-        if destinations is not None
-        else retreat_destinations(state, grid, position, player_id)
-    )
-    if destination not in allowed:
-        raise ValueError(f"Your ships cannot retreat to system {destination}.")
     if token_pool == AUTO_POOL:
         token_pool = None  # "Auto": tactic -> fleet -> strategy (user decision 2026-11-30)
     if token_pool is not None and token_pool not in TOKEN_POOLS:
@@ -462,21 +504,22 @@ def retreat_in_place(
     # O5: statki z wartością ruchu wycofują się same; myśliwce bez ruchu i siły naziemne
     # w przestrzeni to ładunek; statki bez ruchu zostają w systemie. Myśliwiec z własnym ruchem
     # (Fighter II) może zamiast tego jechać jako ładunek - wybór gracza (R_gravity_rift notes/8.1).
-    movers: dict[str, int] = {}
-    space_cargo: dict[str, int] = {}
-    for base_type, count in sorted(src0.space_units.get(player_id, {}).items()):
-        if count <= 0:
-            continue
-        unit = (
-            player_variant(registry, player, base_type) if player is not None
-            else resolve_unit_variant(registry, faction, techs, base_type)
-        )
-        # Struktura pływająca wycofuje się jak statek (Floating Factory, RULES.md 62.14).
-        mover = floating_structures.moves_as_ship(state, player_id, base_type)
-        if mover and unit is not None and (unit.move_value or 0) > 0:
-            movers[base_type] = count
-        elif base_type in _CARGO_BASE_TYPES:
-            space_cargo[base_type] = count
+    movers = movable_ships(state, registry, position, player_id)
+    space_cargo: dict[str, int] = {
+        base_type: count
+        for base_type, count in sorted(src0.space_units.get(player_id, {}).items())
+        if count > 0 and base_type in _CARGO_BASE_TYPES and base_type not in movers
+    }
+
+    # The destination list needs the actual movers: an all-anomaly-immune fleet may retreat into a
+    # supernova/asteroid field, a mixed one may not (Tyrant's Lament, T-0176).
+    allowed = (
+        destinations
+        if destinations is not None
+        else retreat_destinations(state, grid, position, player_id, movers)
+    )
+    if destination not in allowed:
+        raise ValueError(f"Your ships cannot retreat to system {destination}.")
 
     def capacity_of(ships_of: dict[str, int]) -> int:
         return sum(

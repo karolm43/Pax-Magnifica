@@ -13,6 +13,7 @@ from src.core import (
     rules_hooks,
     ship_roles,
     unit_abilities,
+    unit_immunity,
     unit_states,
 )
 from src.core.combat import resolve_unit_variant
@@ -170,15 +171,10 @@ def combat_units(
     # Wariant gracza albo neutralnych (ulepszone jednostki - RULES.md 50.3).
     faction, techs, breakthrough, flipped = variant_key(state, registry, player_id)
     zone = _zone(kind, planet)
-    terrain_modifier = (
-        1
-        if defender and kind == "space" and grid is not None
-        and _NEBULA in grid.anomalies_at(position)
-        else 0
-    )
-    # Entropic Scar (RULES.md 1.5): w bliźnie żadna zdolność jednostek (tu AFB) nie działa.
-    # Quietus (RULES.md 62.28): other players' units may have lost theirs - no AFB either.
-    scar = unit_abilities.blocked(state, player_id, position, registry)
+    if defender and kind == "space" and grid is not None:
+        nebula_bonus = 1 if _NEBULA in grid.anomalies_at(position) else 0
+    else:
+        nebula_bonus = 0
     as_ships = (
         ship_roles.space_ground_variants(state, registry, player_id, position)
         if kind == "space" else {}
@@ -224,7 +220,7 @@ def combat_units(
         spread[bt] = ([(zone, main)] if main else []) + here
         in_zone[bt] = (sum(n for _, n in spread[bt]), spread[bt][0][0])
     for base_type, (count, unit_zone) in sorted(in_zone.items()):
-        no_sustain = sustain_denied(state, player_id, position, unit_zone)
+        no_sustain = sustain_denied(state, player_id, position, unit_zone, base_type)
         if base_type in as_ships:
             unit = registry.units.get(as_ships[base_type])
         elif base_type not in as_ground and is_space_unit(base_type) != (kind == "space"):
@@ -235,23 +231,45 @@ def combat_units(
             ))  # Articles of War: a mech loses AFB (RULES.md 51.6)
         if unit is None or unit.combat_hits_on is None:
             continue
+        # Per-unit immunity (PAX Tyrant's Lament, ``core/unit_immunity``): the owner's own
+        # faction abilities and technologies skip the unit, and an anomaly (nebula, entropic
+        # scar) does not touch it either. Other ships in the same system keep everything.
+        ignore_owner = unit_immunity.ignores_owner_abilities(state, player_id, base_type)
+        anomaly_immune = unit_immunity.immune_to_anomaly(state, player_id, base_type)
+        # Entropic Scar (RULES.md 1.5): no unit ability (here AFB) in the scar - except for an
+        # anomaly-immune unit. Quietus (RULES.md 62.28): other players' units may have lost
+        # theirs - no AFB either.
+        scar = unit_abilities.blocked_for(
+            state, player_id, base_type, position, registry
+        )
         # Hooki MODIFY: +N do wyniku rzutu i dodatkowe kości (zdolności, technologie) obok
         # terenu (mgławica).
         hook_ctx = {
             "kind": kind, "position": position, "planet": planet,
             "defender": defender, "base_type": base_type,
         }
-        modifier = terrain_modifier + rules_hooks.modify(
-            rules_hooks.POINT_COMBAT_ROLL_MODIFIER, state, player_id, 0, hook_ctx
-        ) + rules_hooks.roll_vs(state, player_id, _opponent(state, player_id), "combat")
+        modifier = (
+            (0 if anomaly_immune else nebula_bonus)
+            + rules_hooks.modify(
+                rules_hooks.POINT_COMBAT_ROLL_MODIFIER, state, player_id, 0, hook_ctx,
+                without_owner_unit_sources=ignore_owner,
+            )
+            + rules_hooks.roll_vs(
+                state, player_id, _opponent(state, player_id), "combat",
+                without_owner_unit_sources=ignore_owner,
+            )
+        )
         extra_dice = rules_hooks.modify(
-            rules_hooks.POINT_COMBAT_EXTRA_DICE, state, player_id, 0, hook_ctx
+            rules_hooks.POINT_COMBAT_EXTRA_DICE, state, player_id, 0, hook_ctx,
+            without_owner_unit_sources=ignore_owner,
         )
         bonus_dice = rules_hooks.modify(
-            rules_hooks.POINT_COMBAT_BONUS_DICE, state, player_id, 0, hook_ctx
+            rules_hooks.POINT_COMBAT_BONUS_DICE, state, player_id, 0, hook_ctx,
+            without_owner_unit_sources=ignore_owner,
         )
         single_bonus = rules_hooks.modify(
-            rules_hooks.POINT_COMBAT_SINGLE_UNIT_BONUS, state, player_id, 0, hook_ctx
+            rules_hooks.POINT_COMBAT_SINGLE_UNIT_BONUS, state, player_id, 0, hook_ctx,
+            without_owner_unit_sources=ignore_owner,
         )
         champion = (
             _champion(state, player_id, base_type, hook_ctx)
@@ -373,7 +391,9 @@ def damaged_with_sustain(
         lost = base_type in rules_hooks.forbidden(
             rules_hooks.POINT_UNIT_SUSTAIN_LOST, state, player_id
         )
-        return 0 if lost or sustain_denied(state, player_id, position, zone) else damaged
+        return 0 if lost or sustain_denied(
+            state, player_id, position, zone, base_type
+        ) else damaged
     combat = state.active_combat
     if (
         combat is None or combat.kind != "space" or combat.position != position
@@ -432,8 +452,16 @@ def hit_shields(
 def assign_units(
     state: GameState, grid: HexGrid, registry: StaticDataRegistry, player_id: str
 ) -> list[CombatUnit]:
-    """Rows of the player's hit assignment: units in the combat + hit shields (62.21)."""
-    return [*side_units(state, grid, registry, player_id), *hit_shields(state, registry, player_id)]
+    """Rows of the player's hit assignment: units in the combat + hit shields (62.21).
+
+    Units immune to action cards stay in the list: ordinary dice hits may still hit them. The
+    card-made part of the pool is capped in :func:`required_hits` and checked in
+    ``battle.assign_combat_hits`` (PAX Tyrant's Lament, ``core/unit_immunity``).
+    """
+    return [
+        *side_units(state, grid, registry, player_id),
+        *hit_shields(state, registry, player_id),
+    ]
 
 
 def ability_hit_targets(
@@ -446,16 +474,20 @@ def ability_hit_targets(
     return [u for u in units if u.base_type not in immune] if immune else units
 
 
-def sustain_denied(state: GameState, player_id: str, position: str, zone: str) -> bool:
+def sustain_denied(
+    state: GameState, player_id: str, position: str, zone: str, base_type: str
+) -> bool:
     """Czy jednostki gracza w strefie systemu tracą SUSTAIN DAMAGE (hook innego gracza).
 
     Punkt ``combat.sustain_denied`` pytany o KAŻDEGO innego gracza (Fourth Moon: statki w
-    systemie, Moll Terminus: siły naziemne na planecie — RULES.md 62.8). Jedno miejsce dla walki,
-    Space Cannon i inwazji (wszystkie biorą jednostki z ``combat_units``).
+    systemie, Moll Terminus: siły naziemne w całym systemie - także gdy Moll stoi w przestrzeni,
+    RULES.md 62.8). Jedno miejsce dla walki, Space Cannon i inwazji (wszystkie biorą jednostki z
+    ``combat_units``). ``base_type`` = the unit whose SUSTAIN DAMAGE is checked: an anomaly-immune
+    unit (PAX Tyrant's Lament) keeps it in an Entropic Scar (``unit_abilities.blocked_for``).
     """
-    if unit_abilities.blocked(state, player_id, position):
+    if unit_abilities.blocked_for(state, player_id, base_type, position):
         return True  # Entropic Scar (RULES.md 1.5) or Quietus (62.28): SUSTAIN DAMAGE is lost
-    ctx = {"victim": player_id, "position": position, "zone": zone}
+    ctx = {"victim": player_id, "position": position, "zone": zone, "base_type": base_type}
     return any(
         rules_hooks.permits(rules_hooks.POINT_COMBAT_SUSTAIN_DENIED, state, other, ctx)
         for other in state.players
@@ -483,11 +515,27 @@ def side_units(
 def required_hits(
     state: GameState, grid: HexGrid, registry: StaticDataRegistry, player_id: str
 ) -> int:
-    """Ile trafień gracz musi pokryć: min(trafienia, jednostki + Sustain Damage) — W7."""
+    """Ile trafień gracz musi pokryć: min(trafienia, jednostki + Sustain Damage) — W7.
+
+    Hits produced by an action card cannot go to a unit immune to action cards, so the card part
+    is capped by the absorbable hits of the NON-immune rows (PAX Tyrant's Lament). The dice part
+    still reaches every unit.
+    """
     combat = _combat(state)
     pending = combat.pending_hits.get(player_id, 0)
+    card = min(pending, max(0, combat.card_hits.get(player_id, 0)))
     units = assign_units(state, grid, registry, player_id)
-    return min(pending, absorbable_hits(units, sustain_cancels(state, player_id)))
+    cancels = sustain_cancels(state, player_id)
+    capacity = absorbable_hits(units, cancels)
+    if card <= 0:
+        return min(pending, capacity)
+    safe = [
+        unit for unit in units
+        if not unit_immunity.immune_to_action_card(state, player_id, unit.base_type)
+    ]
+    safe_capacity = absorbable_hits(safe, cancels)
+    dice = pending - card
+    return min(pending, capacity, dice + safe_capacity)
 
 
 def absorbable_hits(units: list[CombatUnit], cancels: int) -> int:

@@ -27,6 +27,7 @@ from src.core import (
     technology,
     timing,
     triggers,
+    unit_immunity,
     unit_ops,
     variants,
 )
@@ -40,6 +41,7 @@ from src.core.planet_stats import resources_of
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import on_event, register_effect, register_effect_inputs
 from src.core.state_grid import grid_from_state
+from src.core.unit_catalog import is_space_dock
 from src.core.unit_ops import UnitCause
 
 _REVEAL = 3  # „Reveal the top 3 cards”
@@ -264,7 +266,7 @@ def unstable_planet(
     if count > have:
         raise ValueError(f"There are only {have} infantry on that planet ('count').")
     exhaust.exhaust_planets(state, owner, [planet])
-    if count:
+    if count and not unit_immunity.immune_to_action_card(state, owner, "infantry", player_id):
         unit_ops.remove_units(state, system, planet, owner, "infantry", count, UnitCause.DESTROYED)
 
 
@@ -482,7 +484,16 @@ def reactor_meltdown(
     owner = _text(params, "owner", "Choose the owner of the space dock.")
     if (planet, owner) not in targets.meltdown_targets(state, registry, player_id):
         raise ValueError("Choose another player's space dock in a non-home system.")
-    unit_ops.remove_units(
-        state, system_of_planet(state, planet), planet, owner, targets.SPACE_DOCK, 1,
-        UnitCause.DESTROYED,
-    )
+    system = system_of_planet(state, planet)
+    docks = [
+        base_type
+        for base_type, count in system.planet_units.get(planet, {}).get(owner, {}).items()
+        if count > 0 and is_space_dock(base_type, registry)
+    ]
+    docks = [
+        base_type for base_type in docks
+        if not unit_immunity.immune_to_action_card(state, owner, base_type, player_id)
+    ]
+    if not docks:
+        raise ValueError("That space dock cannot be affected by this action card.")
+    unit_ops.remove_units(state, system, planet, owner, docks[0], 1, UnitCause.DESTROYED)

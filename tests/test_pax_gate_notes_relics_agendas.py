@@ -122,8 +122,14 @@ def _note_state() -> GameState:
 def test_replaced_note_condition_is_not_reachable_in_pax(
     official: StaticDataRegistry, pax: StaticDataRegistry, template: str
 ) -> None:
-    assert promissory_play.condition_for(official, template) is not None
-    assert promissory_play.condition_for(pax, template) is None
+    """T-0119 codes the PAX text: the official condition is never served under PAX."""
+    official_condition = promissory_play.condition_for(official, template)
+    pax_condition = promissory_play.condition_for(pax, template)
+    assert official_condition is not None
+    assert pax_condition is not None
+    assert pax_condition is not official_condition
+    # The official evaluator is not reachable at all under the replaced note (R67.8).
+    assert official_condition not in promissory_play.conditions_for(pax, template)
 
 
 def test_replaced_note_action_blocker_is_not_reachable_in_pax(
@@ -133,16 +139,19 @@ def test_replaced_note_action_blocker_is_not_reachable_in_pax(
     assert promissory_play.action_blocker_for(pax, "fires") is None
 
 
-def test_replaced_note_without_a_pax_registration_is_not_playable(
+def test_replaced_note_with_a_pax_registration_is_not_inert(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
-    """R67 §67.8 "Interim state": an inert card is never playable (fail closed, no manual)."""
+    """T-0119 codes Fires of the Gashlai; an inert note is still never playable (fail closed).
+
+    The note's PAX effect runs from its registration (the free-prerequisite hook), so the
+    interim "Replaced by the content set" refusal no longer applies; an official game is
+    unchanged.
+    """
     state = _note_state()
+    assert not promissory_play.inert(pax, "fires")
     pax_rows = {row["note_id"]: row for row in promissory_play.playability(state, pax, "p2")}
-    assert pax_rows["fires"]["playable"] is False
-    assert promissory_play.REPLACED_REASON in str(pax_rows["fires"]["reason"])
-    with pytest.raises(ValueError, match="Replaced by the content set"):
-        promissory_play.play(state, pax, "p2", "fires")
+    assert promissory_play.REPLACED_REASON not in str(pax_rows["fires"]["reason"])
 
     official_rows = {
         row["note_id"]: row for row in promissory_play.playability(state, official, "p2")

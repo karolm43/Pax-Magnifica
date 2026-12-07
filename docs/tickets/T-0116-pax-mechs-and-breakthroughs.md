@@ -1,7 +1,7 @@
 ---
 id: T-0116
 title: Code the 8 PAX mechs and 3 PAX breakthroughs
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-05
@@ -197,3 +197,83 @@ None blocking. See `## Decisions for review`.
    still produce it. The card's data PRODUCTION/PLANETARY SHIELD values are used as printed.
 9. Yin `_indoctrination_types(state, player)` keeps working without a combat (official tests); the cost
    and the targets are exact only with the combat.
+
+## Review (2026-12-07, independent `reviewer`)
+
+No blockers; PAX gating, central points and the INVASION/END ctx hold up (1853 targeted tests green at `b399f469`).
+**User decision 2026-12-07 (overrides decision 1 above):** a Letani Behemoth (a structure) destroyed in the ground
+combat on that planet counts for Moll Terminus — any structure the Mentak player destroys on the planet during
+that invasion, ground combat included; still one gain of 2 TG per planet.
+
+Fix round:
+
+1. Should-fix: `hooks/factions/mentak.py` ~1160 — PAX Moll sustain denial scans only planets; a Moll in the space
+   area must count too (scan space + planets like `sardakk.py` `_valkyries_in` / `muaat.py` `_colossi`).
+   Update the `battle_units.py` ~449 docstring and R67 §67.12 wording; add a test with the Moll in space.
+2. Should-fix: the user decision above — count Letani Behemoths destroyed in the ground combat on that planet
+   (`ship_roles.ground_force_structures`); test with a real ground combat; rewrite decision 1 in R67 §67.12.
+3. Should-fix: `tests/test_pax_mechs_breakthroughs.py` ~1034 — the Viper Hollow "ready it" test uses an illegal
+   state (p1 exhausted marker on a planet p2 owns). Use a legal state; if control transfer already readies the
+   planet, say so in R67 §67.12 and keep the call only if it changes something.
+4. Nit: `tests/test_pax_literal_guard.py` — the T-0116 bumps in `_ALLOWED` (arborec, firmament, mentak, winnu,
+   xxchabt, yin) contradict `_T0116`; keep one correct number per key. Also fix the pre-existing red
+   `winnu.py 'lgf'` x3→x4 (from `cc733d9b`).
+5. Nit: `ship_roles.py` ~194 stale docstring (only `capture.capturable` reads it).
+6. Nit: `"black_spectrum"` literals in `firmament.py` ~1144 and `muaat.py` ~974 → `variants.BLACK_SPECTRUM`.
+7. Nit: note at `game_events.FACTION_ABILITY_USED` that a flagship/unit ACTION also emits it (The Inferno), so
+   listeners filter by `ability`.
+8. Nit: R67 §67.12 decision 2 — justify by the explicit PAX text, not by `F_yin.md:10`.
+9. Follow-up, not in this round: end-to-end ground-combat test for the Valkyrie "destroyed ⇒ hit" clause.
+
+## Result (fix round)
+
+Status: `review`. Items 1–8 done; item 9 stays a follow-up. Not committed.
+
+Changed files:
+
+- `src/core/hooks/factions/mentak.py` — PAX Moll deny scans the space area too; docstring says so.
+- `src/core/battle.py` — `close_combat` now stores the ground combat's per-type `losses` in
+  `invasion.combat_results[planet]` (the only place a closed combat's log is still readable; a
+  neighbour of `invasion.py`, not in the original list — item 2 needed it).
+- `src/core/invasion.py` — `destroyed_structures(state, inv)` also merges the ground-combat losses
+  that are structures (`ship_roles.ground_force_structures`), so a Letani Behemoth killed in the
+  combat counts for the `INVASION/END` ctx.
+- `src/core/hooks/factions/firmament.py` — Viper Hollow PAX drops the redundant `ready_planets`;
+  `"black_spectrum"` → `variants.BLACK_SPECTRUM` (The Reaping).
+- `src/core/hooks/factions/muaat.py` — `"black_spectrum"` → `variants.BLACK_SPECTRUM`.
+- `src/core/ship_roles.py` — `ground_force_structures` docstring: the two real readers
+  (`capture.capturable`, `invasion.destroyed_structures`).
+- `src/core/battle_units.py` — `sustain_denied` docstring: Moll denies in the whole system, also
+  from the space area.
+- `src/core/game_events.py` — comment at `FACTION_ABILITY_USED`: a flagship/unit ACTION (The
+  Inferno) emits it too, so listeners filter by `ability`; the catalog text is unchanged.
+- `tests/test_pax_mechs_breakthroughs.py` — new `test_moll_terminus_in_space_denies_sustain_damage_in_the_system`
+  and `test_moll_terminus_counts_a_letani_destroyed_in_ground_combat` (real ground combat, p2
+  Arborec, the Moll is never hit); Viper Hollow test rebuilt on a legal state (p2 owns and has
+  exhausted lodor) and asserts both games ready the planet.
+- `tests/test_pax_literal_guard.py` — removed the six `_ALLOWED` entries superseded by `_T0116`
+  (arborec, firmament, mentak, winnu, xxchabt, yin), one number per key; `winnu.py
+  lazax_gate_folding_action lgf` 3 → 4.
+- `docs/rules/R67.md` §67.12 — Moll (space Moll + ground-combat Letani, user decision
+  2026-12-07), Moyin's Ashes (justified by the PAX text, no official ruling), Viper Hollow (control
+  transfer already readies).
+
+QA (run in this session):
+
+- `uv run pytest -q tests/test_pax_mechs_breakthroughs.py tests/factions/test_mentak.py
+  tests/factions/test_flows_mentak.py tests/factions/test_arborec.py` — **102 passed**.
+- Neighbour sweep: `tests/test_invasion.py tests/test_coexistence.py
+  tests/factions/test_firmament.py tests/rulings_general/test_rulings_r_abilities_coex.py
+  tests/factions/test_rulings_titans.py tests/test_activity.py` — **198 passed**.
+- `uv run ruff check <changed files>` — clean; `uv run mypy <changed files>` — clean.
+- `tests/test_pax_literal_guard.py` — 11 passed, 1 failed only on other lanes' uncommitted work
+  (`agendas_pax_4.py` T-0126, `mentak.py:_place_sleepers` T-0172). Every T-0116 entry and the
+  winnu `lgf` count match.
+
+Skipped: full suite / `tests/engine` / the full `ruff src tests` + `mypy src tests` — the
+orchestrator runs them at the end.
+
+Open question (not blocking): the ground-combat merge reads the combat log, i.e. units destroyed
+by hit assignment. A ground-force structure removed by a bespoke effect outside that assignment
+would not be counted; no such effect exists in the batch, so it is not coded.
+

@@ -25,6 +25,7 @@ from src.core import (
     payment,
     planet_stats,
     secret_objectives,
+    unit_immunity,
 )
 from src.core.components import ComponentCategory
 from src.core.fleet_pool import unit_name
@@ -372,7 +373,9 @@ def lucky_inputs(state: GameState, registry: StaticDataRegistry, player_id: str)
             continue
         for owner in _others(state, player_id):
             for base_type in _SHOOTABLE:
-                if count_in_zone(system, "space", owner, base_type) > 0:
+                if count_in_zone(system, "space", owner, base_type) > 0 and not (
+                    unit_immunity.immune_to_action_card(state, owner, base_type, player_id)
+                ):
                     target = {"position": system.position, "owner": owner, "base_type": base_type}
                     ship = unit_name(state, registry, owner, base_type)
                     label = (
@@ -449,7 +452,9 @@ def scuttle_inputs(state: GameState, registry: StaticDataRegistry, player_id: st
     options = []
     for system in state.systems.values():
         for base_type, count in sorted(system.space_units.get(player_id, {}).items()):
-            if base_type == "fighter":
+            if base_type == "fighter" or unit_immunity.immune_to_action_card(
+                state, player_id, base_type, player_id
+            ):
                 continue
             for index in range(count):
                 value = {"position": system.position, "base_type": base_type}

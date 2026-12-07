@@ -160,8 +160,34 @@ def _outlives(state: GameState, registry: StaticDataRegistry, note: str) -> bool
     return promissory_play.outlives_owner(promissory_play.resolve(state, registry, note)[0])
 
 
+def _support_held_by_another(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> bool:
+    """Does another player hold this player's Support for the Throne (in a play area)?"""
+    from src.core import promissory_play  # local: promissory_play imports component_action
+
+    for holder in state.players:
+        if holder == player_id:
+            continue
+        for note_id in state.players[holder].promissory_notes_in_play:
+            try:
+                template, owner = promissory_play.resolve(state, registry, note_id)
+            except ValueError:  # pragma: no cover - note ids in play always resolve
+                continue
+            if template == "<color>_sftt" and owner == player_id:
+                return True
+    return False
+
+
 def _settle_notes(state: GameState, registry: StaticDataRegistry, player_id: str) -> None:
     """R_elimination 4 / 4.1: cudze notki wracają do właścicieli, notki gracza do pudełka."""
+    if _support_held_by_another(state, registry, player_id):
+        # Support for the Throne loses its VP before the card is moved. The hooks package is
+        # imported only when such a card is actually on the table (never on a plain elimination).
+        from src.core.hooks import promissory_generic, promissory_pax
+
+        promissory_generic.settle_eliminated(state, registry, player_id)
+        promissory_pax.settle_eliminated(state, registry, player_id)
     me = state.players[player_id]
     for note in list(me.private.promissory_notes):
         owner = note_owner(state, registry, note)

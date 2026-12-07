@@ -190,13 +190,21 @@ def begin_invasion(
     return new_state
 
 
-def destroyed_structures(inv: InvasionState) -> dict[str, dict[str, dict[str, int]]]:
-    """Structures the attacker destroyed taking planets in this invasion (``INVASION/END`` ctx).
+def destroyed_structures(
+    state: GameState, inv: InvasionState
+) -> dict[str, dict[str, dict[str, int]]]:
+    """Structures the attacker destroyed on the invaded planets in this invasion (``INVASION/END``
+    ctx).
 
-    ``{planet: {owner: {base_type: count}}}`` read from the Establish Control results
-    (``destroyedStructures``), so only planets taken by THIS invasion appear - not other control
-    changes of the tactical action (``GameState.control_changes``).
+    ``{planet: {owner: {base_type: count}}}`` = structures removed by Establish Control
+    (``destroyedStructures``), plus ground combat losses that are also structures (PAX Letani
+    Behemoth, ``ship_roles.ground_force_structures``; user decision 2026-12-07: any structure the
+    attacker destroys on the planet during the invasion counts, ground combat included). Only
+    planets taken by THIS invasion appear - not other control changes of the tactical action
+    (``GameState.control_changes``).
     """
+    from src.core import ship_roles  # lokalnie: ship_roles -> rules_hooks -> hooki
+
     found: dict[str, dict[str, dict[str, int]]] = {}
     for result in inv.results:
         by_owner = result.get("destroyedStructures") or {}
@@ -204,6 +212,20 @@ def destroyed_structures(inv: InvasionState) -> dict[str, dict[str, dict[str, in
             found[str(result["planet"])] = {
                 owner: dict(units) for owner, units in by_owner.items()
             }
+    for planet, combat_result in inv.combat_results.items():
+        for owner, by_type in (combat_result.get("losses") or {}).items():
+            if owner == inv.attacker:
+                continue
+            structures = {
+                base_type: count
+                for base_type, count in by_type.items()
+                if count > 0 and base_type in ship_roles.ground_force_structures(state, owner)
+            }
+            if not structures:
+                continue
+            destroyed = found.setdefault(planet, {}).setdefault(owner, {})
+            for base_type, count in structures.items():
+                destroyed[base_type] = destroyed.get(base_type, 0) + count
     return found
 
 
@@ -219,7 +241,7 @@ def clear_invasion(state: GameState) -> GameState:
         triggers.fire(
             new_state, GameEvent.INVASION, Moment.END, subject=new_state.invasion.attacker,
             ctx={"position": new_state.invasion.position, "player": new_state.invasion.attacker,
-                 "destroyed": destroyed_structures(new_state.invasion)},
+                 "destroyed": destroyed_structures(new_state, new_state.invasion)},
         )
     new_state.invasion = None
     if position is not None:  # units lost after Establish Control (R_coexistence notes 7)

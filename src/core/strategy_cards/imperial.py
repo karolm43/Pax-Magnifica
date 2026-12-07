@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.core import objective_progress, objectives, triggers
+from src.core import objective_progress, objectives, rules_hooks, triggers
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState
 from src.core.map_string import is_mecatol_system
@@ -74,12 +74,20 @@ def _on_step(
         _adopt(state, scored)
         draft["scored"] = objective
     if controls_mecatol(state, owner_id):
-        objectives.award_points(state, owner_id, 1, source=objectives.SOURCE_IMPERIAL)
-        draft["gained"] = "victory_point"
-        triggers.fire(
-            state, GameEvent.IMPERIAL_VICTORY_POINT, Moment.AFTER, subject=owner_id,
-            ctx={"player": owner_id},
+        blocked = bool(
+            rules_hooks.forbidden(rules_hooks.POINT_IMPERIAL_MECATOL_VP, state, owner_id)
         )
+        if not blocked:
+            objectives.award_points(state, owner_id, 1, source=objectives.SOURCE_IMPERIAL)
+            draft["gained"] = "victory_point"
+            triggers.fire(
+                state, GameEvent.IMPERIAL_VICTORY_POINT, Moment.AFTER, subject=owner_id,
+                ctx={"player": owner_id},
+            )
+        else:
+            # PAX Affirmation of Divine Right "Against": the Imperial point for Mecatol Rex is
+            # blocked; the card grants nothing in its place (R51 §51.11).
+            draft["gained"] = "blocked"
     else:
         draw_secret(state, owner_id, give_back)
         draft["gained"] = "secret_objective"
@@ -116,6 +124,9 @@ def _options(
     }
     if step is not None:
         result["mecatol"] = controls_mecatol(state, player_id)
+        result["mecatolVPBlocked"] = result["mecatol"] and bool(
+            rules_hooks.forbidden(rules_hooks.POINT_IMPERIAL_MECATOL_VP, state, player_id)
+        )
         result["home_controlled"] = objectives.controls_home_planets(
             state, ctx.registry, player_id
         )

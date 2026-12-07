@@ -1591,6 +1591,19 @@ def produce(
 
         new_state = capacity.open_capacity_check(new_state, registry, active)
         new_state = fleet_pool.open_fleet_pool_check(new_state, active)
+    if (
+        state.production_grant is not None
+        and state.production_grant.standalone
+        and state.production_grant.source
+        and new_state.production_grant is None
+    ):
+        # The single card-granted window is over (PAX Discretionary Spending / Pax Magnifica).
+        rules_hooks.run_persistent(
+            rules_hooks.POINT_PRODUCTION_FINISHED,
+            new_state,
+            player_id,
+            {"source": state.production_grant.source, "produced": True},
+        )
     return new_state
 
 
@@ -1605,10 +1618,22 @@ def skip_grant(state: GameState) -> GameState:
         )
     new_state = state.clone()
     restore = state.production_grant.restore_used
+    source = state.production_grant.source
+    standalone = state.production_grant.standalone
     new_state.production_grant = next_grant(state.production_grant)
     if restore is not None and new_state.production_grant is None:
         new_state.production_used = restore  # the interrupted production resumes (ASN, 62.25)
     _grant_finished(new_state)
+    if standalone and source and new_state.production_grant is None:
+        # "Finish production" on a card-granted window (PAX Discretionary Spending / Pax Magnifica).
+        from src.core import rules_hooks
+
+        rules_hooks.run_persistent(
+            rules_hooks.POINT_PRODUCTION_FINISHED,
+            new_state,
+            state.production_grant.player_id if state.production_grant else "",
+            {"source": source, "produced": False},
+        )
     return new_state
 
 

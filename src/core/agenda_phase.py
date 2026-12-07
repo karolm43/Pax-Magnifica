@@ -25,6 +25,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from src.core import (
+    ability_notes,
     active_effects,
     agenda_riders,
     agenda_tally,
@@ -63,6 +64,14 @@ from src.core.registry import StaticDataRegistry
 
 # Liczba agend rozstrzyganych w jednej fazie agendy (R_agenda_phase, kroki 1-2).
 AGENDAS_PER_PHASE = 2
+# PAX Emergency Session (R67 §67.8, T-0126): the card is not an agenda. It waits in the common
+# play area (one phase-long effect per copy) and grants one additional agenda after the phase's
+# own agendas; several copies stack, one agenda each. It is discarded with its last agenda.
+EMERGENCY_SESSION_KEY = "agenda:emergency_session"
+EMERGENCY_SESSION_TYPE = "agenda phase"
+# PAX Pax Magnifica, Bellum Gloriosum "Against": after its outcome the phase jumps to the Ready
+# Planets step, so the remaining agendas (Emergency Session extras included) are not resolved.
+SKIP_TO_READY_KEY = "agenda:skip_to_ready"
 # Maksymalna długość wyniku wpisywanego ręcznie (rodzaje wyników bez modelu - ``manual``).
 _MANUAL_MAX = 80
 
@@ -146,6 +155,77 @@ def agenda_def(registry: StaticDataRegistry, agenda_id: str) -> AgendaDef | None
 def effective_card(agenda: AgendaPhaseState) -> str | None:
     """Karta, której wyniki i efekt się rozstrzyga (ukryta przy Covert Legislation)."""
     return agenda.covert_card or agenda.agenda_id
+
+
+def emergency_session(registry: StaticDataRegistry, agenda_id: str | None) -> bool:
+    """Is this card an Emergency Session (PAX, T-0126)?
+
+    An Emergency Session is a card of the agenda deck whose printed type is "Agenda Phase": it
+    is not an agenda (nobody votes on it); it is placed in the common play area and grants one
+    additional agenda after the phase's own agendas. Only a PAX registry holds such cards.
+    """
+    if not agenda_id:
+        return False
+    definition = agenda_def(registry, agenda_id)
+    return (
+        definition is not None
+        and (definition.type or "").strip().lower() == EMERGENCY_SESSION_TYPE
+    )
+
+
+def agendas_this_phase(state: GameState) -> int:
+    """How many agendas this phase resolves: the two base ones plus one per Emergency Session."""
+    extra = sum(1 for e in state.active_effects if e.key == EMERGENCY_SESSION_KEY)
+    return AGENDAS_PER_PHASE + extra
+
+
+def skip_to_ready_planets(state: GameState) -> None:
+    """Mark the phase to go straight to the Ready Planets step (MUTATES; PAX card effect).
+
+    Pax Magnifica, Bellum Gloriosum "Against" (R51 §51.11): after the outcome resolves the
+    speaker readies planets instead of revealing the remaining agendas.
+    """
+    active_effects.add_effect(state, SKIP_TO_READY_KEY, Duration.PHASE, data={})
+
+
+def _skips_to_ready(state: GameState) -> bool:
+    return any(e.key == SKIP_TO_READY_KEY for e in state.active_effects)
+
+
+def _place_emergency_session(work: GameState, card: str) -> None:
+    """The revealed Emergency Session goes to the common play area (phase-long marker, MUTATES)."""
+    active_effects.add_effect(
+        work, EMERGENCY_SESSION_KEY, Duration.PHASE, data={"card": card}
+    )
+    assert work.agenda is not None
+    work.agenda.history.append(
+        {"number": work.agenda.agenda_number, "agenda": card, "emergency": True}
+    )
+    ability_notes.note(
+        work,
+        agenda_speaker(work) or work.active_player_id or "",
+        f"agendas:{card}",
+        "places Emergency Session in the common play area (1 additional agenda this phase)",
+    )
+
+
+def _discard_emergency_sessions(work: GameState) -> None:
+    """Discards every Emergency Session in the common play area (end of the agenda phase)."""
+    cards = [
+        str(effect.data.get("card") or "")
+        for effect in work.active_effects
+        if effect.key == EMERGENCY_SESSION_KEY
+    ]
+    active_effects.remove_by_key(work, EMERGENCY_SESSION_KEY)
+    if work.agenda is None:
+        return
+    for card in cards:
+        if not card:
+            continue
+        card_draw.discard_agenda(work, card)
+        work.agenda.history.append(
+            {"number": work.agenda.agenda_number, "agenda": card, "discarded": True}
+        )
 
 
 def _card_text(definition: AgendaDef) -> str:
@@ -1134,6 +1214,19 @@ def _open_top_agenda(
         bottom = False  # a replacement is revealed from the top (Executive Order: bottom first)
         if card is None:
             raise ValueError("The agenda deck is empty.")
+        if emergency_session(registry, card):
+            # PAX Emergency Session: not an agenda - it waits in the common play area and the
+            # speaker reveals the next card for the same agenda slot (T-0126).
+            if is_executive(work):
+                # Executive Order draws outside the agenda phase: the card grants nothing there.
+                card_draw.discard_agenda(work, card)
+                assert work.agenda is not None
+                work.agenda.history.append(
+                    {"number": work.agenda.agenda_number, "agenda": card, "discarded": True}
+                )
+            else:
+                _place_emergency_session(work, card)
+            continue
         hidden: str | None = None
         if card == COVERT_LEGISLATION and covert_legislation_active(registry):
             hidden = card_draw.draw_agenda(work, registry)
@@ -1249,6 +1342,10 @@ def continue_agenda(state: GameState, registry: StaticDataRegistry, player_id: s
     agenda = _require_agenda(state, AgendaStep.RESOLVED)
     _require_speaker(state, player_id)
     turn_flow.require_no_open_decisions(state)
+    if state.production_grant is not None and state.production_grant.standalone:
+        # A card-granted production window opened by an agenda effect (PAX Discretionary
+        # Spending / Pax Magnifica) must finish before the phase moves on (R51 §51.11).
+        raise ValueError("Finish the production window first.")
     chooser = agenda_riders.chooser(state)
     if chooser is not None:
         raise ValueError(f"{chooser} must choose the order of their successful riders first.")
@@ -1269,18 +1366,26 @@ def continue_agenda(state: GameState, registry: StaticDataRegistry, player_id: s
         return _open_card(work, registry, player_id, revote)
     if is_executive(work):
         return _end_executive(work)
-    if agenda.agenda_number < AGENDAS_PER_PHASE:
+    if agenda.agenda_number < agendas_this_phase(work) and not _skips_to_ready(work):
         work.agenda.agenda_number += 1
         _clear_round_of_voting(work)
         work.agenda.step = AgendaStep.REVEAL
     else:
-        work.agenda.resolving = None  # efekt drugiej agendy skończony (karta zostaje na podglądzie)
-        _ready_all_planets(work)
-        work.agenda.step = AgendaStep.COMPLETE
-        for player in work.players.values():
-            player.passed = True
+        _complete_agenda_phase(work)
     work.active_player_id = agenda_speaker(work) or work.active_player_id
     return work
+
+
+def _complete_agenda_phase(work: GameState) -> None:
+    """Ready Planets + the end of the phase (also the PAX "skip to Ready Planets" landing)."""
+    assert work.agenda is not None
+    work.agenda.resolving = None  # efekt ostatniej agendy skończony (karta zostaje na podglądzie)
+    _discard_emergency_sessions(work)  # PAX: "Then discard this card" (T-0126)
+    active_effects.remove_by_key(work, SKIP_TO_READY_KEY)
+    _ready_all_planets(work)
+    work.agenda.step = AgendaStep.COMPLETE
+    for player in work.players.values():
+        player.passed = True
 
 
 # --- Executive Order (RULES.md 62.25) -------------------------------------------------------
@@ -1333,6 +1438,7 @@ def skip_agenda(state: GameState, registry: StaticDataRegistry) -> GameState:
     """Tryb testowy (God-Mode ``/phase/skip``): pomija głosowania, odświeża planety, nowa runda."""
     del registry
     work = state.clone()
+    _discard_emergency_sessions(work)
     _ready_all_planets(work)
     return turn_flow.next_round(work)
 

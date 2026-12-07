@@ -899,3 +899,45 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - QA: backend non-engine suite 8737 passed / 112 skipped; frontend `vitest` over `src/api`, `domains/library`,
   `domains/setup`, `domains/cards`, `shared/ui`, `pages` 302 passed; `tsc` and `eslint` clean.
 - Next: restart the backend, then check the chip and the picker against a PAX game.
+
+## 2026-12-07, eleventh block: PAX card batch - mechs, notes, Absol agendas, relic immunity (T-0116, T-0119, T-0126, T-0130, T-0176)
+
+- T-0116, mechs and breakthroughs: all 11 cards `coded`, none `partial`. The fix round widened the Moll Terminus
+  sustain deny to the space area and made a Letani Behemoth destroyed in the ground combat on its planet count for
+  the 2 TG (user decision 2026-12-07, R67 67.12); `battle.close_combat` now keeps the ground combat's per-type
+  losses in `invasion.combat_results`, which is what `invasion.destroyed_structures` reads for the INVASION/END ctx.
+- T-0119, promissory notes: all 15 PAX notes in the new `core/hooks/promissory_pax.py`; `promissory_play.py` learned
+  any-subject notes, a window override and place-on-receive, and `game_state.promissory_tokens` holds the counters.
+  Official fix: Support for the Throne settles through `elimination._settle_notes` ->
+  `promissory_pax.settle_eliminated` before the card moves, so the holder loses VP equal to the tokens it holds.
+  Also fixed in that round: Gift of Prescience places its "0" token when received in the action phase, Promise of
+  Protection's inverted condition (the Mentak must be another player), Creuss Iff adjacency across wormhole types,
+  and Military Support popping up at the strategy declaration and at the secondary window.
+- T-0126, Absol heavy agendas: new `core/hooks/agendas_pax_4.py` (nine names, twelve deck entries) plus the central
+  points it needed - four new points and `production.finished` in `rules_hooks.py`, Anti-Intellectual Revolution's
+  prerequisite multiplier in `technology.py`, Preservation of Historical Sites' exploration cost in `exploration.py`
+  (paid inside `start_exploration`), the legendary PERMIT in `planet_stats.py`, Imperial's Mecatol VP block.
+  Emergency Session's extra agendas are counted by `agenda_phase.agendas_this_phase`, which
+  `api/web_agenda.totalAgendas` follows, and `skip_to_ready_planets` was added for the batch; Affirmation of Divine
+  Right hands the strategy phase over with one internal note decision per giver instead of
+  `agenda_tally.queue_notes` (no `AgendaPhaseState` exists there), and the Custodians VP is scored once per game
+  (`custodians.py`). No batch card is `partial`.
+- T-0130, Incentive Program: the top voter now chooses - score the revealed objective or draw - through an
+  `INCENTIVE_CHOICE` offer whose ctx carries the one computed `draw_count`; an unknown answer is a 422 instead of a
+  silent draw. A seat that cannot score still draws directly, and the offer has an API flow in `test_flows_agenda.py`
+  plus Activity assertions for both answers.
+- T-0176, Tyrant's Lament and Plenary Orbital: new central point `core/unit_immunity.py` (`is_immune`,
+  `immune_to_action_card`, `immune_to_anomaly`, `ignores_owner_abilities`) behind `rules_hooks.POINT_UNIT_IMMUNITY`
+  and `OWNER_UNIT_SOURCES`, with `without_owner_unit_sources` threaded through movement routes, retreat, battle
+  rolls, Space Cannon and AFB; card hits are tracked per combat (`ActiveCombat.card_hits`) so an immune hull cannot
+  absorb them. `assets/data/units/absol.json` sets `canBeDirectHit: false`; both relics are `coded` (R67 67.11a).
+- Opus review of the shared core files on 2026-12-07 found no behaviour change for official games. Notes left
+  unfixed: `production.skip_grant` imports `rules_hooks` locally a second time; `exploration.start_exploration` pays
+  the PAX exploration cost before the "another player's exploration" ValueError, and returns early (skipping `_auto`)
+  when every target is already queued; `elimination._support_held_by_another` compares the literal `"<color>_sftt"`
+  instead of the SUPPORT constant; `planet_stats._law_legendary` asks the speaker's hooks.
+- QA is per ticket - each `## Result` lists its own files, counts and skipped checks; the full suite,
+  `ruff src tests` and `mypy src tests` belong to the end-of-block run.
+- Follow-ups: T-0130 item 7 (a read-only `objectives.can_score` instead of a dry run on a clone), T-0116 item 9
+  (an end-to-end Valkyrie "destroyed -> hit" ground combat), T-0176's Antimass-style target technology on a mixed
+  fleet, `movement_paths._RIFT_SEARCH_CAP`. Next: T-0190, then T-0186, T-0187, T-0188 and T-0189.

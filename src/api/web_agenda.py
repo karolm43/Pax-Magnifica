@@ -228,7 +228,7 @@ def build_agenda_payload(state: GameState, registry: StaticDataRegistry) -> dict
     return {
         "step": agenda.step.value,
         "agendaNumber": agenda.agenda_number,
-        "totalAgendas": agenda_phase.AGENDAS_PER_PHASE,
+        "totalAgendas": agenda_phase.agendas_this_phase(state),
         "card": _card(registry, agenda.agenda_id),
         # Covert Legislation: głosuje się nad ukrytą agendą (treść widzi tylko mówca).
         "covert": agenda.covert_card is not None,

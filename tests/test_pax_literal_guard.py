@@ -1009,7 +1009,6 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     },
     "src/core/hooks/factions/arborec.py": {
         "<module>": {
-            "arborec_mech": ("registration", 4),
             "arboreccommander": ("registration", 1),
             "bio": ("registration", 1),
             "tactical": ("display", 1),
@@ -1102,7 +1101,6 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "assail": ("registration", 1),
             "enervate": ("registration", 1),
             "extract": ("registration", 1),
-            "firmament_mech": ("registration", 3),
             "firmamentbt": ("registration", 1),
             "malevolency": ("registration", 1),
             "obsidian": ("registration", 1),
@@ -1403,7 +1401,6 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     },
     "src/core/hooks/factions/mentak.py": {
         "<module>": {
-            "mentak_mech": ("registration", 3),
             "mentakagent": ("registration", 3),
             "mentakcommander": ("registration", 1),
             "mentakhero": ("registration", 4),
@@ -1720,7 +1717,6 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "<module>": {
             "htp": ("registration", 2),
             "lgf": ("registration", 1),
-            "winnu_mech": ("registration", 3),
             "winnucommander": ("registration", 1),
             "winnuhero": ("registration", 2),
         },
@@ -1752,7 +1748,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "lgf": ("registration", 2),
         },
         "lazax_gate_folding_action": {
-            "lgf": ("registration", 3),
+            "lgf": ("registration", 4),
         },
         "lazax_gate_wormholes": {
             "lgf": ("registration", 2),
@@ -1772,7 +1768,6 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "favor": ("registration", 1),
             "it": ("registration", 2),
             "xxchaagent": ("registration", 2),
-            "xxchabt": ("registration", 2),
             "xxchacommander": ("registration", 1),
         },
         "_agent_blocker": {
@@ -1833,7 +1828,6 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     "src/core/hooks/factions/yin.py": {
         "<module>": {
             "ic": ("registration", 1),
-            "yin_mech": ("registration", 2),
             "yinhero": ("registration", 2),
             "yso": ("registration", 1),
         },
@@ -1887,6 +1881,90 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "tactical": ("display", 1),
         },
     },
+    "src/core/elimination.py": {
+        # T-0119: the Support for the Throne settlement is keyed by its template.
+        "_support_held_by_another": {"<color>_sftt": ("registration", 1)},
+    },
+    "src/core/hooks/promissory_pax.py": {
+        # T-0119: every literal is the note's own id keying its PAX registration (effect,
+        # condition, hook or the template it resolves from a hand). ``promissory_play`` gates
+        # each of them on the replacement source (R67.8 point 7).
+        "<module>": {
+            "<color>_sftt": ("registration", 2),
+            "ambuscade": ("registration", 2),
+            "antivirus": ("registration", 2),
+            "convoys": ("registration", 2),
+            "favor": ("registration", 4),
+            "fires": ("registration", 2),
+            "gift": ("registration", 4),
+            "iff": ("registration", 2),
+            "malevolency": ("registration", 2),
+            "ms": ("registration", 3),
+            "pop": ("registration", 2),
+            "ragh": ("registration", 2),
+            "spynet": ("registration", 2),
+            "tekklar": ("registration", 2),
+            "war_funding": ("registration", 3),
+        },
+        "_ambuscade_condition_pax": {"ambuscade": ("registration", 2)},
+        "_antivirus_ban": {"antivirus": ("registration", 1)},
+        "_antivirus_condition": {"antivirus": ("registration", 2)},
+        "_convoys_condition": {"convoys": ("registration", 1)},
+        "_convoys_grant_finished": {"convoys": ("registration", 1)},
+        "_convoys_reduction": {"convoys": ("registration", 1)},
+        "_favor_produce": {"favor": ("registration", 1)},
+        "_favor_condition": {"favor": ("registration", 2)},
+        "_fires_condition": {"fires": ("registration", 2)},
+        "_fires_ignores": {"fires": ("registration", 2)},
+        "_gift_holders": {"gift": ("registration", 1)},
+        "_iff_adjacent": {"iff": ("registration", 1)},
+        "_iff_condition": {"iff": ("registration", 2)},
+        "_iff_move": {"iff": ("registration", 1)},
+        "_iff_unstoppable": {"iff": ("registration", 1)},
+        "_malevolency_condition_pax": {"malevolency": ("registration", 1)},
+        "_ms_condition": {"ms": ("registration", 2)},
+        "_own_sftt_given_away": {"<color>_sftt": ("registration", 1)},
+        "_pop_condition": {"pop": ("registration", 2)},
+        "_ragh_condition": {"ragh": ("registration", 2)},
+        "_sftt_holders": {"<color>_sftt": ("registration", 1)},
+        "_sftt_lose": {"<color>_sftt": ("registration", 1)},
+        "_spy_condition": {"spynet": ("registration", 3)},
+        "_tekklar_condition": {"tekklar": ("registration", 2)},
+        "_tekklar_modifier": {"tekklar": ("registration", 3)},
+        "_war_funding_condition": {"war_funding": ("registration", 2)},
+        "antivirus": {"antivirus": ("registration", 2)},
+        "convoys_inputs": {"convoys": ("registration", 2)},
+        "creuss_iff": {"iff": ("registration", 2)},
+        "favor_inputs": {"favor": ("registration", 1)},
+        "favor_outcome": {"favor": ("registration", 1)},
+        "fires_returns": {"fires": ("registration", 2)},
+        "gift_highest_turn": {"gift": ("registration", 2)},
+        "gift_received_action_phase": {"gift": ("registration", 5)},
+        "gift_returns": {"gift": ("registration", 1)},
+        "gift_strategy_phase": {"gift": ("registration", 2)},
+        "malevolency_give_pax": {"malevolency": ("registration", 1)},
+        "malevolency_inputs_pax": {"malevolency": ("registration", 1)},
+        "malevolency_status": {"malevolency": ("registration", 3)},
+        "military_support": {"ms": ("registration", 3)},
+        "ms_inputs": {"ms": ("registration", 2)},
+        "settle_eliminated": {"<color>_sftt": ("registration", 3)},
+        "political_favor": {"favor": ("registration", 2)},
+        "pop_inputs": {"pop": ("registration", 2)},
+        "promise_of_protection": {"pop": ("registration", 2)},
+        "ragh_call": {"ragh": ("registration", 2)},
+        "ragh_inputs": {"ragh": ("registration", 1)},
+        "spy_net": {"spynet": ("registration", 3)},
+        "spy_net_pick": {"spynet": ("registration", 1)},
+        "spy_net_show": {"spynet": ("registration", 2)},
+        "spy_show_inputs": {"spynet": ("registration", 1)},
+        "support_activation": {"<color>_sftt": ("registration", 1)},
+        "support_tokens": {"<color>_sftt": ("registration", 2)},
+        "strike_wing_ambuscade_pax": {"ambuscade": ("registration", 1)},
+        "tekklar_legion": {"tekklar": ("registration", 2)},
+        "trade_convoys": {"convoys": ("registration", 4)},
+        "war_funding_inputs": {"war_funding": ("registration", 1)},
+        "war_funding_pax": {"war_funding": ("registration", 1)},
+    },
     "src/core/hooks/promissory_generic.py": {
         "<module>": {
             "<color>_ps": ("registration", 1),
@@ -1894,6 +1972,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         },
         "political_secret": {
             "<color>_ps": ("registration", 1),
+        },
+        "settle_eliminated": {
+            "<color>_sftt": ("registration", 2),
         },
         "support_received": {
             "<color>_sftt": ("registration", 1),
@@ -2994,7 +3075,8 @@ _T0125: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
 
 # T-0116 (PAX mechs and breakthroughs): the PAX hooks of the eight mechs and the three breakthroughs
 # key their registrations / Activity notes / card-text lookups by the replaced ids; the two scopes
-# that read the PAX gate itself are ``gated``. It overrides an older entry for the same key.
+# that read the PAX gate itself are ``gated``. The entries it replaces were removed from
+# ``_ALLOWED``, so every key here has one number.
 _T0116: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
     "src/core/hooks/factions/arborec.py": {
         "<module>": {"arborec_mech": ("registration", 3)},
@@ -3035,6 +3117,55 @@ _T0116: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
 }
 
 
+# T-0126 (heavy Absol agendas): the batch-4 hooks key their registrations / Activity notes /
+# card-text lookups by the replaced ids of the three cards that keep the official id.
+_T0126: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
+    "src/core/hooks/agendas_pax_4.py": {
+        "<module>": {
+            "defense_act": ("registration", 4),
+            "rearmament": ("registration", 5),
+            "revolution": ("registration", 2),
+        },
+        "_destroy_to_worth_six": {
+            "revolution": ("registration", 1),
+        },
+        "_revolution_threshold": {
+            "revolution": ("registration", 1),
+        },
+        "defense_for": {
+            "defense_act": ("registration", 4),
+        },
+        "defense_extra_pds": {
+            "defense_act": ("registration", 4),
+        },
+        "defense_note": {
+            "defense_act": ("registration", 3),
+        },
+        "defense_note_choice": {
+            "defense_act": ("registration", 1),
+        },
+        "rearm_against_tokens": {
+            "rearmament": ("registration", 5),
+        },
+        "rearm_extra": {
+            "rearmament": ("registration", 4),
+        },
+        "revolution_against": {
+            "revolution": ("registration", 1),
+        },
+        "revolution_against_exhaust": {
+            "revolution": ("registration", 1),
+        },
+        "revolution_double_prerequisites": {
+            "revolution": ("registration", 3),
+        },
+        "revolution_for": {
+            "revolution": ("registration", 2),
+        },
+    },
+}
+
+
 def _expected() -> dict[tuple[str, str, str], tuple[str, int]]:
     expected: dict[tuple[str, str, str], tuple[str, int]] = {
         (file, scope, literal): (class_name, count)
@@ -3054,6 +3185,10 @@ def _expected() -> dict[tuple[str, str, str], tuple[str, int]]:
         for scope_6, literals_6 in scopes_6.items():
             for literal_6, (class_6, count_6) in literals_6.items():
                 expected[(file_6, scope_6, literal_6)] = (class_6, count_6)
+    for file_7, scopes_7 in _T0126.items():
+        for scope_7, literals_7 in scopes_7.items():
+            for literal_7, (class_7, count_7) in literals_7.items():
+                expected[(file_7, scope_7, literal_7)] = (class_7, count_7)
     return expected
 
 

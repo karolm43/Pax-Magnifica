@@ -97,12 +97,15 @@ def remove_token(
     payment.apply_payment(new_state, player_id, planets, trade_goods)
     new_state.custodians_removed = True
     objectives_state = new_state.objectives
-    objectives_state.custom_points.setdefault(SCORE_KEY, 1)
-    objectives_state.scored.setdefault(SCORE_KEY, []).append(player_id)
-    objectives.award_points(
-        new_state, player_id, objectives_state.custom_points[SCORE_KEY],
-        source=objectives.SOURCE_CUSTODIANS,
-    )
+    # The point is scored ONCE per game (T-0126 Decision 5): the token can come back to Mecatol
+    # Rex (PAX Affirmation of Divine Right discarded), but removing it again never scores again.
+    if not objectives_state.scored.get(SCORE_KEY):
+        objectives_state.custom_points.setdefault(SCORE_KEY, 1)
+        objectives_state.scored.setdefault(SCORE_KEY, []).append(player_id)
+        objectives.award_points(
+            new_state, player_id, objectives_state.custom_points[SCORE_KEY],
+            source=objectives.SOURCE_CUSTODIANS,
+        )
     return new_state
 
 

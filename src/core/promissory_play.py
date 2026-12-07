@@ -50,11 +50,29 @@ _PURGE_SELF = re.compile(r"\bpurge this card\b", re.IGNORECASE)
 # Notki, których okno nie ma relacji „you"/„the <color> player" do podmiotu (np. „After you and
 # your opponent roll dice" — dotyczy obu stron walki); warunek notki sprawdza resztę.
 _ANY_SUBJECT: set[str] = set()
+# PAX versions of the same allowance: (źródło modułu, szablon) - an official note may not be
+# variant-scoped, so the PAX text gets its own entry (R67.8).
+_VARIANT_ANY_SUBJECT: set[tuple[str, str]] = set()
 
 
-def any_subject(template: str) -> None:
-    """Okno notki pasuje niezależnie od podmiotu zdarzenia (warunek notki pilnuje reszty)."""
+def any_subject(template: str, *, variant: str | None = None) -> None:
+    """Okno notki pasuje niezależnie od podmiotu zdarzenia (warunek notki pilnuje reszty).
+
+    ``variant`` = źródło modułu wariantu (jak :func:`condition`): the allowance holds only
+    while that module's version of the note is in play.
+    """
+    if variant is not None:
+        _VARIANT_ANY_SUBJECT.add((variant, template))
+        return
     _ANY_SUBJECT.add(template)
+
+
+def any_subject_active(registry: StaticDataRegistry, template: str) -> bool:
+    """Does the note in play ignore the window's subject (official or PAX registration)?"""
+    if template in _ANY_SUBJECT:
+        return True
+    source = registry.variant_replaced.get(effect_key(template))
+    return source is not None and (source, template) in _VARIANT_ANY_SUBJECT
 
 
 NoteCondition = Callable[
@@ -251,10 +269,16 @@ def _faction_owner(
 ) -> str | None:
     if not faction:
         return None
+    from src.core import faction_support  # local: registry imports this module
+
     for pid, player in state.players.items():
         own = registry.factions.get(player.faction or "")
         family = registry.faction_family(own) if own is not None else None
-        if faction in (player.faction, family):
+        # A note of another id of the same hook module belongs to that player (the Obsidian is
+        # the Firmament's late-game form: faction_support.MODULE_VARIANTS - 62.30).
+        if faction in (player.faction, family) or faction in faction_support.faction_ids(
+            player.faction or ""
+        ):
             return pid
     return None
 
@@ -278,7 +302,25 @@ def is_action(registry: StaticDataRegistry, template: str) -> bool:
     return _ACTION.search(text) is not None
 
 
+# PAX window overrides: a replaced note whose PAX text starts with a clause that is not its
+# timing window (Gift of Prescience: "When you receive this card ...") declares its real timing
+# points here, so playability and the drill-down do not parse the wrong first clause (R67.8).
+_VARIANT_POINTS: dict[tuple[str, str], tuple[tuple[Any, Moment], ...]] = {}
+
+
+def window_override(
+    template: str, points: list[tuple[Any, Moment]], *, variant: str
+) -> None:
+    """Declare the PAX reaction windows of a replaced note (empty = no reaction window)."""
+    _VARIANT_POINTS[(variant, template)] = tuple(points)
+
+
 def _points(registry: StaticDataRegistry, template: str) -> list[tuple[Any, Moment]]:
+    source = registry.variant_replaced.get(effect_key(template))
+    if source is not None:
+        override = _VARIANT_POINTS.get((source, template))
+        if override is not None:
+            return list(override)
     card = note_def(registry, template)
     ref = classify_window(_window_text(" ".join(card.texts.values())))
     return [(ref.event, ref.moment)] if ref is not None else []
@@ -370,7 +412,7 @@ def _reaction_window(
     for window in reaction_cards.open_windows(state):
         if (window.event, window.moment) not in points:
             continue
-        if template not in _ANY_SUBJECT and not _subject_ok(
+        if not any_subject_active(registry, template) and not _subject_ok(
             window_text, owner, player_id, window
         ):
             continue
@@ -554,6 +596,23 @@ def _dispose(
         promissory_notes.return_from_hand(state, holder, owner, note_id)
 
 
+# Notes placed in the play area when RECEIVED although the data flag is false: the PAX text
+# says so in its first clause (Gift of Prescience, R67.8). Same variant gate as a hook.
+_VARIANT_RECEIVED: set[tuple[str, str]] = set()
+
+
+def place_on_receive(template: str, *, variant: str) -> None:
+    """The replaced note is placed faceup in the receiver's play area on receipt."""
+    _VARIANT_RECEIVED.add((variant, template))
+
+
+def _placed_on_receive(registry: StaticDataRegistry, template: str) -> bool:
+    if note_def(registry, template).play_immediately:
+        return True
+    source = registry.variant_replaced.get(effect_key(template))
+    return source is not None and (source, template) in _VARIANT_RECEIVED
+
+
 def on_received(state: GameState, receiver_id: str, note_id: str) -> None:
     """„When you receive this card… place it faceup in your play area" (MUTUJE ``state``).
 
@@ -567,8 +626,7 @@ def on_received(state: GameState, receiver_id: str, note_id: str) -> None:
         template, owner = resolve(state, registry, note_id)
     except ValueError:
         return
-    card = note_def(registry, template)
-    if not card.play_immediately or owner == receiver_id or owner is None:
+    if not _placed_on_receive(registry, template) or owner == receiver_id or owner is None:
         return
     promissory_notes.place_in_play(state, receiver_id, note_id)
     effect = rules_hooks.effect_for(effect_key(template))

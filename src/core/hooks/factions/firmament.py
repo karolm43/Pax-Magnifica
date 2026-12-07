@@ -1141,7 +1141,7 @@ def _reaping_status(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -
           where={"phase": "status"}, condition=_reaping_status, label="The Reaping")
 @on_event(GameEvent.PHASE, Moment.START, HookSource(SOURCE_BREAKTHROUGH, REAPING),
           where={"phase": "status"}, condition=_reaping_status, label="The Reaping",
-          covers=f"breakthroughs:{REAPING}", variant="black_spectrum")
+          covers=f"breakthroughs:{REAPING}", variant=variants.BLACK_SPECTRUM)
 def reaping_harvest(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
     """The Reaping: At the start of the status phase, gain all trade goods on this card, then gain
     an equal number of trade goods from the supply. (Two separate gains - x-the-reaping 2.)"""
@@ -1426,17 +1426,18 @@ def viper_deploy(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> No
 
 
 # Viper Hollow PAX: "... gain control of its planet and ready it; the other player's units are now
-# coexisting." The official clause (``_hollow_take``) plus readying the planet.
+# coexisting." The official clause (``_hollow_take``) already gains the planet READIED:
+# ``control.set_planet_control`` only exhausts a planet when the caller says so (invasion), so
+# "and ready it" adds no second step (T-0116 fix round 3; R67 §67.12).
 @on_event(
     GameEvent.FACTION_IN_PLAY, Moment.AFTER, HookSource(SOURCE_UNIT, MECH_O),
     condition=_hollow_ready, covers=f"units:{MECH_O}", variant=_PAX, label="Viper Hollow",
 )
 def viper_hollow_pax(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
     """Viper Hollow PAX: If this unit was coexisting when this card flipped to this side, gain
-    control of its planet and ready it; the other player's units are now coexisting."""
-    gained = _hollow_take(state, player_id)
-    if gained:
-        exhaust.ready_planets(state, player_id, gained)
+    control of its planet and ready it; the other player's units are now coexisting. The shared
+    clause already transfers the planet readied, so no extra step is needed."""
+    _hollow_take(state, player_id)
 
 
 # The Sowing PAX: "At the end of the status phase, place 1 trade good from the supply on this card

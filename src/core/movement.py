@@ -23,6 +23,7 @@ from src.core import (
     rules_hooks,
     timing,
     triggers,
+    unit_immunity,
     unit_ops,
     unit_states,
 )
@@ -243,14 +244,18 @@ def _effective_move_value(
     if not move_value or move_value <= 0:
         return None
     # R7 (R_nebula, RULES.md 32.1): statek ZACZYNAJĄCY krok ruchu w mgławicy traktuje swoją
-    # wartość ruchu jako 1; inne efekty (Gravity Drive — hook niżej) mogą ją podnieść.
+    # wartość ruchu jako 1; inne efekty (Gravity Drive — hook niżej) mogą ją podnieść. A unit
+    # immune to anomalies (PAX Tyrant's Lament) keeps its value - the nebula does not touch it.
     if (
         _NEBULA in grid.anomalies_at(from_pos)
-        and not _ignores_anomalies(state, player_id)
+        and not _ignores_anomalies(state, player_id, base_type)
         and not rules_hooks.permits(rules_hooks.POINT_MOVEMENT_NEBULA_IGNORED, state, player_id)
     ):  # Voidborn (RULES.md 62.20): nebulae do not affect the player's movement
         move_value = 1
-    if single:
+    # The owner's own faction abilities and technologies skip an immune unit (Tyrant's Lament:
+    # movement techs and roll/move bonuses); relics, laws and card effects still apply.
+    ignore_owner = unit_immunity.ignores_owner_abilities(state, player_id, base_type)
+    if single and not ignore_owner:
         # Wartość JEDNEGO statku podniesiona do zadanej (Captain Mendosa, RULES.md 62.14): po
         # regule mgławicy (F_saar mendosa 3), przed premiami MODIFY. ``single=False`` = stos
         # większy niż 1 sztuka - premia dotyczy tylko jednego statku.
@@ -262,12 +267,14 @@ def _effective_move_value(
                 "base_type": base_type, "boost": boost, "tempesta": tempesta,
                 "imperator": imperator, "from": from_pos,
             },
+            without_owner_unit_sources=ignore_owner,
         )
     )
     others = [bt for bt in companions or () if bt != base_type]
     if (
         others
         and base_type != _FIGHTER
+        and not ignore_owner
         and rules_hooks.permits(rules_hooks.POINT_MOVEMENT_MATCH_HIGHEST, state, player_id)
     ):
         # F_letnev: premia jednego statku (Gravity Drive, Ionian Fuel Refinery) podnosi też
@@ -342,7 +349,7 @@ def can_move(
             f"Unit {base_type} has no move value "
             "(porusza się transportem — capacity, TODO)."
         )
-    ignore_anomalies = _ignores_anomalies(state, player_id)
+    ignore_anomalies = _ignores_anomalies(state, player_id, base_type)
 
     # R3: start nie z własnym CC (wyjątek: aktywny system).
     source = state.systems.get(from_pos)
@@ -371,7 +378,7 @@ def can_move(
             from_pos,
             active,
             player_id,
-            can_enter_asteroids=_can_enter_asteroids(state, player_id),
+            can_enter_asteroids=_can_enter_asteroids(state, player_id, base_type),
             ignore_anomalies=ignore_anomalies,
             base_type=base_type,
         )
@@ -704,6 +711,8 @@ def roll_rift_exit(
     rolls: list[int] = []
     lost: dict[str, int] = {}
     for base_type in sorted(units):
+        if unit_immunity.immune_to_anomaly(state, player_id, base_type):
+            continue  # not affected by anomalies: no rift roll (PAX Tyrant's Lament)
         results = [rng.randint(1, DIE_SIDES) for _ in range(units[base_type])]
         rolls.extend(results)
         gone = sum(1 for r in results if r <= _RIFT_REMOVED_ON)
@@ -826,6 +835,8 @@ def _resolve_rift_losses(
         if node not in rifts:
             continue
         for base_type in sorted(survivors):
+            if unit_immunity.immune_to_anomaly(state, player_id, base_type):
+                continue  # not affected by anomalies: no rift roll (PAX Tyrant's Lament)
             results = [rng.randint(1, DIE_SIDES) for _ in range(survivors[base_type])]
             rolls.extend(results)
             gone = sum(1 for r in results if r <= _RIFT_REMOVED_ON)

@@ -124,6 +124,66 @@ def explorable(
     return bool(planet_traits(registry, planet_id, state))
 
 
+def exploration_cost(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    planet_id: str,
+) -> int:
+    """Influence the player must spend to explore ``planet_id`` (0 unless a hook adds it).
+
+    Hook MODIFY ``exploration.planet_cost`` per trait (PAX Preservation of Historical Sites: 1 for
+    industrial, 2 for cultural planets, R51 §51.11). The numbers come from the card text at the
+    registration; this gate only asks the hook.
+    """
+    from src.core import rules_hooks  # lokalnie: rules_hooks importuje exploration przez hooki
+
+    total = 0
+    for trait in planet_traits(registry, planet_id, state):
+        total += int(
+            rules_hooks.modify(
+                rules_hooks.POINT_EXPLORATION_PLANET_COST,
+                state,
+                player_id,
+                0,
+                {"planet": planet_id, "trait": trait},
+            )
+        )
+    return max(0, total)
+
+
+def pay_exploration_cost(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    planet_id: str,
+) -> bool:
+    """Charge the planet's exploration cost from ready planets, then trade goods (MUTATES).
+
+    Spending is the only place the engine may pick for the player ("Auto", user decision): the
+    smallest ready influence planets go first, then trade goods. ``False`` = cannot pay, so the
+    planet is not explored ("Players must spend ... to explore").
+    """
+    from src.core import economy, payment  # lokalnie: unika cyklu importów
+
+    cost = exploration_cost(state, registry, player_id, planet_id)
+    if cost <= 0:
+        return True
+    ready = payment.ready_planet_values(state, registry, player_id, "influence")
+    chosen: list[str] = []
+    paid = 0
+    for planet, value in sorted(ready.items(), key=lambda item: (item[1], item[0])):
+        if paid >= cost:
+            break
+        chosen.append(planet)
+        paid += value
+    trade_goods = max(0, cost - paid)
+    if trade_goods > economy.spendable_trade_goods(state, player_id):
+        return False
+    payment.apply_payment(state, player_id, chosen, trade_goods)
+    return True
+
+
 def _system(state: GameState, ex: ExplorationState) -> SystemState:
     system = state.systems.get(ex.position)
     if system is None:
@@ -1181,6 +1241,19 @@ def start_exploration(
         return
     if player_id not in state.players:
         raise ValueError(f"Unknown player: {player_id}.")
+    queued = (
+        set(state.exploration.queue)
+        if state.exploration is not None and state.exploration.player_id == player_id
+        else set()
+    )
+    targets = [
+        planet
+        for planet in targets
+        if planet not in queued
+        and pay_exploration_cost(state, registry, player_id, planet)
+    ]
+    if not targets:
+        return  # the player cannot pay the exploration cost (PAX Preservation of Historical Sites)
     if state.exploration is None:
         state.exploration = ExplorationState(player_id=player_id, position=position)
     elif state.exploration.player_id != player_id:

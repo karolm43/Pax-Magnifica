@@ -105,6 +105,9 @@ POINT_BOMBARDMENT_CANCEL_HITS = "bombardment.cancel_hits"
 # MODIFY -> resource value bonus of a planet (asked of its CONTROLLER; ctx: planet) - 4X41C
 # "Helios" (RULES.md 62.27). Read in ``planet_stats``, so every reader of planet values sees it.
 POINT_PLANET_RESOURCE_BONUS = "planet.resource_bonus"
+# PERMIT -> the planet counts as legendary (ctx: planet). PAX Affirmation of Divine Right "For":
+# "Mecatol Rex is a legendary planet" (R51 §51.11); read in ``planet_stats.is_legendary``.
+POINT_PLANET_LEGENDARY = "planet.legendary"
 # PERMIT -> "Sabotage" cannot cancel the hook owner's action cards (Nip and Tuck, RULES.md 62.27);
 # other cancels still work. ctx: player (who plays), card.
 POINT_ACTION_CARD_SABOTAGE_IMMUNE = "action_cards.sabotage_immune"
@@ -165,6 +168,9 @@ POINT_STRATEGY_SECONDARY_FREE = "strategy.secondary_free"
 POINT_PRODUCTION_FREE = "production.free"
 # PERMIT -> zdjęcie żetonu Custodians bez wydawania wpływu (Blood Ties, RULES.md 62.7).
 POINT_CUSTODIANS_FREE = "custodians.free"
+# FORBID -> the Imperial primary cannot give its victory point for controlling Mecatol Rex (PAX
+# Affirmation of Divine Right "Against", R51 §51.11).
+POINT_IMPERIAL_MECATOL_VP = "imperial.mecatol_vp"
 # Planety z zamienionymi wartościami zasobów i wpływu (Hegemonic Trade Policy); FORBID jako zbiór
 # id planet, pytamy KONTROLUJĄCEGO planetę (RULES.md 62.7).
 POINT_PLANET_SWAP_VALUES = "planet.swap_values"
@@ -228,6 +234,9 @@ POINT_COMBAT_NATURAL_EXTRA_HITS = "combat.natural_extra_hits"
 # MODIFY -> ile brakujących symboli prerekwizytów badanie ignoruje bez kosztu (ctx: unit_upgrade
 # = "true" | "false"); Analytical (RULES.md 62.3).
 POINT_TECHNOLOGY_FREE_IGNORES = "technology.free_prerequisite_ignores"
+# MODIFY -> extra multiplier of every printed prerequisite (ctx: technology id); Anti-Intellectual
+# Revolution, PAX Absol "double the prerequisites on all technologies" (R51 §51.11).
+POINT_TECHNOLOGY_PREREQUISITE_MULTIPLIER = "technology.prerequisite_multiplier"
 # PERMIT -> po wydaniu żetonu na secondary karty strategii gracz rozstrzyga primary (ctx:
 # initiative); Brilliant (RULES.md 62.3).
 POINT_STRATEGY_SECONDARY_AS_PRIMARY = "strategy.secondary_as_primary"
@@ -379,6 +388,11 @@ POINT_SPACE_CANNON_REMOTE = "space_cannon.remote"
 # MODIFY -> wartość PRODUCTION samej PLANETY gracza (``ctx["planet"]``, ``position``) - planeta
 # produkuje „jak jednostka” (Aerie Hololattice: planeta ze strukturą gracza = PRODUCTION 1).
 POINT_PRODUCTION_PLANET_VALUE = "production.planet_value"
+# PERSISTENT -> a card-granted production window is finished (produced or "Finish production"),
+# ctx: source (the card's ``covers`` key), produced (bool). Fired by ``production.produce`` when the
+# grant is consumed and by ``production.skip_grant``; PAX Discretionary Spending / Pax Magnifica
+# continue their agenda step through it (R51 §51.11).
+POINT_PRODUCTION_FINISHED = "production.finished"
 # --- L1Z1X Mindnet (RULES.md 62.12) ---
 # PERMIT -> przy przejęciu planety cudze struktury NIE są niszczone od razu (Assimilate wymienia je
 # w hooku „gain control”; czego nie wymieni, niszczy sam).
@@ -398,6 +412,10 @@ POINT_COMBAT_HITS_TO_NON_FIGHTERS = "combat.hits_to_non_fighters"
 # action card (Magen Defense Grid PAX: war suns). Asked of the unit's owner in
 # ``hooks/reactions_combat._direct_hit_immune``.
 POINT_COMBAT_DIRECT_HIT_IMMUNE = "combat.direct_hit_immune"
+# PERMIT -> the hook owner's unit type (ctx: base_type) is untouched by an effect of
+# ``ctx["kind"]`` ("action_card" / "anomaly" / "owner_ability", see ``core/unit_immunity``) coming
+# from ``ctx["source_player"]``; asked of the unit's owner (PAX Tyrant's Lament, Plenary Orbital).
+POINT_UNIT_IMMUNITY = "unit.immunity"
 # FORBID jako zbiór "<karta>:<koszt>": wyczerpanie karty i OSOBNA zapłata kosztu zasobami ignoruje
 # WSZYSTKIE prerekwizyty badanej technologii (Inheritance Systems: "is:2").
 POINT_TECHNOLOGY_PAID_IGNORE_ALL = "technology.paid_ignore_all"
@@ -442,6 +460,9 @@ POINT_OBJECTIVES_IGNORE_HOME_CONTROL = "objectives.ignore_home_control"
 # PERMIT -> gracz eksplorujący planetę ``ctx["planet"]`` może dobrać 1 dodatkową kartę i wybrać
 # jedną do rozstrzygnięcia (Distant Suns) - ``exploration.extra_draw_allowed``.
 POINT_EXPLORATION_EXTRA_DRAW = "exploration.extra_draw"
+# MODIFY -> influence a player must spend to explore the planet (ctx: planet, trait); PAX
+# Preservation of Historical Sites "For" (R51 §51.11). Read in ``exploration.start_exploration``.
+POINT_EXPLORATION_PLANET_COST = "exploration.planet_cost"
 # FORBID (zbiór id wariantów) -> siły naziemne gracza w PRZESTRZENI systemu ``ctx["position"]``,
 # które teraz walczą w walce kosmicznej jak statki, z wartościami podanego wariantu (Z-Grav
 # Eidolon, Eidolon Maximum) - ``ship_roles`` (walka kosmiczna, Assault Cannon, cele).
@@ -620,6 +641,11 @@ SOURCE_UNIT = "unit"
 # a hook sam sprawdza warunek (np. statki w bliźnie). Rejestracja: ``declare_rule_source``.
 SOURCE_RULE = "rule"
 _RULE_SOURCES: set[str] = set()
+# Sources that are "your faction abilities or technologies" for a unit (PAX Tyrant's Lament:
+# they do not apply to it, R67). The card text names only faction abilities and technologies, so
+# generic technologies and faction technologies/unit upgrades are in; leaders, breakthroughs,
+# relics, laws and effects are NOT - they still apply to the unit.
+OWNER_UNIT_SOURCES = frozenset({SOURCE_FACTION, SOURCE_TECHNOLOGY})
 
 
 def declare_rule_source(rule_id: str) -> HookSource:
@@ -1955,14 +1981,26 @@ def run_persistent(
     return count
 
 
-def roll_vs(state: GameState, roller: str, opponent: str | None, kind: str) -> int:
+def roll_vs(
+    state: GameState,
+    roller: str,
+    opponent: str | None,
+    kind: str,
+    *,
+    without_owner_unit_sources: bool = False,
+) -> int:
     """+N to each die ``roller`` rolls against ``opponent`` (``POINT_ROLL_VS_PLAYER``; Assail).
 
     ``kind`` = combat / afb / space_cannon / bombardment. No opponent or the roller itself = 0.
+    ``without_owner_unit_sources`` skips the roller's own faction abilities/technologies (a unit
+    immune to them, Tyrant's Lament).
     """
     if not opponent or opponent == roller or roller not in state.players:
         return 0
-    return modify(POINT_ROLL_VS_PLAYER, state, roller, 0, {"kind": kind, "opponent": opponent})
+    return modify(
+        POINT_ROLL_VS_PLAYER, state, roller, 0, {"kind": kind, "opponent": opponent},
+        without_owner_unit_sources=without_owner_unit_sources,
+    )
 
 
 def modify[N: (int, float)](
@@ -1971,14 +2009,21 @@ def modify[N: (int, float)](
     player_id: str,
     base: N,
     ctx: Mapping[str, Any] | None = None,
+    *,
+    without_owner_unit_sources: bool = False,
 ) -> N:
     """Przepuszcza ``base`` przez hooki MODIFY (każdy: ``fn(...) -> delta`` dodawana do wyniku).
 
     Typ wyniku = typ ``base`` (int dla liczb całkowitych, float dla kosztów ułamkowych).
+    ``without_owner_unit_sources`` skips the player's faction abilities and technologies for one
+    unit type (its ``ctx["base_type"]``; Tyrant's Lament - see ``OWNER_UNIT_SOURCES``).
     """
     context = ctx or {}
+    hooks = hooks_at(point, state, player_id)
+    if without_owner_unit_sources:
+        hooks = [h for h in hooks if h.source.kind not in OWNER_UNIT_SOURCES]
     total = float(base)
-    for hook in hooks_at(point, state, player_id):
+    for hook in hooks:
         if hook.kind is HookKind.MODIFY:
             total += float(hook.fn(state, player_id, context))
     result: int | float = int(total) if isinstance(base, int) else total

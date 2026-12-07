@@ -28,7 +28,7 @@
         "spaceCannonHitsOn": 5,
         "spaceCannonDieCount": 3,
         "sustainDamage": true,
-        "canBeDirectHit": true,
+        "canBeDirectHit": false,
         "isShip": true,
         "ability": "DEPLOY: At the end of your turn, you may place this unit in any system that contains your ships.\nWhen this unit is removed or captured, purge this card.\nThis unit is not affected by action cards, anomalies, or your faction abilities or technologies.",
         "imageURL": "https://cdn.statically.io/gh/AsyncTI4/TI4_map_generator_bot/master/src/main/resources/hover_images/units/absol/TyrantsLament.jpg?raw=true"

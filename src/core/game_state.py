@@ -1040,6 +1040,10 @@ class ActiveCombat(BaseModel):
     # Wymagany cel trafień czekających na przypisanie (Impulse Core, Devotion - RULES.md 62.10):
     # ``{gracz: {"types": [base_type…], "count": n}}`` - co najmniej ``n`` trafień na te typy.
     hit_targets: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    # Pending hits produced by an ACTION CARD (Reflective Shielding, Waylay): while a player has
+    # such hits, units immune to action cards cannot be assigned them (PAX Tyrant's Lament,
+    # ``core/unit_immunity``). Cleared with the hits (``battle.assign_combat_hits``).
+    card_hits: dict[str, int] = Field(default_factory=dict)
     # Trafienia po rundzie (Devotion) czekające na przypisanie / krok ASSIGN dla nich: po nim runda
     # kończy się bez ponownych zdarzeń końca rundy (``battle.add_round_end_hits``).
     round_end_hits: dict[str, int] = Field(default_factory=dict)
@@ -1895,6 +1899,11 @@ class GameState(BaseModel):
     # zapłaty = 3 żetony). Niewiążące dla silnika, tylko pamięć stołu. Format:
     # ``{holder_id: {issuer_id: liczba}}`` — kto trzyma czyje żetony. Wpisy z zerem znikają.
     debt_tokens: dict[str, dict[str, int]] = Field(default_factory=dict)
+    # Control tokens lying ON a promissory note (PAX Support for the Throne, R67.5 D1):
+    # ``{note id: [player id, ...]}``, one entry per token in placement order. PUBLIC: the
+    # card lies faceup in a play area and every token is visible. Changed only by that note's
+    # PAX hooks (``core/hooks/promissory_pax.py``) - the ONE place that owns the tokens.
+    promissory_tokens: dict[str, list[str]] = Field(default_factory=dict)
 
     # Cele publiczne, talie wspólne i stan fazy statusu (RULES.md 41). ``status`` = None
     # poza fazą statusu (i dla stanów wprowadzonych God-Mode bez inicjalizacji kroków).

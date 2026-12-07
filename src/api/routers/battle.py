@@ -50,6 +50,7 @@ from src.core import battle, battle_rerolls, board_edit, faction_components, ion
 from src.core.game_state import CombatStep, GameState, WindowType
 from src.core.movement import CargoPickup
 from src.core.retreat import (
+    movable_ships,
     require_choices,
     retreat_destinations,
     retreat_load,
@@ -160,7 +161,10 @@ def _build(ctx: AppContext, state: GameState) -> BattleResponse:
                     is not None,
                     token_pools=token_pool_choices(state, pos, pid),
                 )
-                for pos in retreat_destinations(state, grid, combat.position, pid)
+                for pos in retreat_destinations(
+                    state, grid, combat.position, pid,
+                    movable_ships(state, ctx.registry, combat.position, pid),
+                )
             ]
             for pid in (combat.attacker, combat.defender)
         }
@@ -513,7 +517,8 @@ async def post_battle_announce_retreat(
     try:
         player_id = board_edit.resolve_player_id(request.faction, state)
         new_state = battle.announce_retreat(
-            state, ctx.current_grid, player_id, announce=request.announce
+            state, ctx.current_grid, player_id, announce=request.announce,
+            registry=ctx.registry,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

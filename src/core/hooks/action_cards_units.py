@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from src.core import board_reinforcements, economy, unit_ops
+from src.core import board_reinforcements, economy, unit_immunity, unit_ops
 from src.core.dice import DIE_SIDES, next_rng, record_table_roll
 from src.core.fleet_pool import unit_cost
 from src.core.game_state import GameState, SystemState
@@ -67,12 +67,14 @@ def lucky_shot(
         raise ValueError("Choose a dreadnought, cruiser or destroyer ('base_type').")
     if unit_ops.count_in_zone(system, "space", owner, str(base_type)) < 1:
         raise ValueError(f"{owner} has no {base_type} in that system.")
+    if unit_immunity.immune_to_action_card(state, owner, str(base_type), player_id):
+        raise ValueError(f"{base_type} cannot be affected by this action card.")
     unit_ops.remove_units(state, system, "space", owner, str(base_type), 1, UnitCause.DESTROYED)
 
 
 @register_effect("action_cards:cripple")
 def cripple_defenses(
-    state: GameState, _registry: StaticDataRegistry, _player_id: str, params: Mapping[str, Any]
+    state: GameState, _registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
 ) -> None:
     """Cripple Defenses: Choose 1 planet. Destroy each PDS on that planet."""
     planet = params.get("planet")
@@ -80,6 +82,8 @@ def cripple_defenses(
         raise ValueError("Choose 1 planet ('planet').")
     system = system_of_planet(state, planet)
     for owner in list(system.planet_units.get(planet, {})):
+        if unit_immunity.immune_to_action_card(state, owner, "pds", player_id):
+            continue
         count = unit_ops.count_in_zone(system, planet, owner, "pds")
         if count:
             unit_ops.remove_units(state, system, planet, owner, "pds", count, UnitCause.DESTROYED)
@@ -100,9 +104,11 @@ def plague(
     if owner is None or owner == player_id:
         raise ValueError("Choose 1 planet controlled by another player ('planet').")
     infantry = unit_ops.count_in_zone(system, planet, owner, "infantry")
+    blocked = unit_immunity.immune_to_action_card(state, owner, "infantry", player_id)
     rng = next_rng(state)
     results = [rng.randint(1, DIE_SIDES) for _ in range(infantry)]
     hits = sum(1 for value in results if value >= _PLAGUE_HITS_ON)
+    destroyed = 0 if blocked else hits
     if results:
         record_table_roll(
             state,
@@ -111,10 +117,12 @@ def plague(
             "Plague",
             results,
             hits_on=_PLAGUE_HITS_ON,
-            summary=f"{hits} of {infantry} infantry destroyed.",
+            summary=f"{destroyed} of {infantry} infantry destroyed.",
         )
-    if hits:
-        unit_ops.remove_units(state, system, planet, owner, "infantry", hits, UnitCause.DESTROYED)
+    if destroyed:
+        unit_ops.remove_units(
+            state, system, planet, owner, "infantry", destroyed, UnitCause.DESTROYED
+        )
 
 
 def refit_shortfall(state: GameState, player_id: str, count: int) -> int:
@@ -199,7 +207,11 @@ def scuttle(
     for position, base_type in set(chosen):
         system = state.systems.get(position)
         have = unit_ops.count_in_zone(system, "space", player_id, base_type)
-        if base_type == "fighter" or have < chosen.count((position, base_type)):
+        if (
+            base_type == "fighter"
+            or have < chosen.count((position, base_type))
+            or unit_immunity.immune_to_action_card(state, player_id, base_type, player_id)
+        ):
             raise ValueError(f"You do not have that non-fighter ship ({base_type}) in {position}.")
     gained = 0.0
     for position, base_type in chosen:

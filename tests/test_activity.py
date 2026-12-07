@@ -6,15 +6,17 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
-from src.core import battle, triggers
+from src.core import battle, promissory_play, triggers, variants
 from src.core.activity import derive_activity, public_card_facts
 from src.core.event_store import EventStore
 from src.core.game_events import Duration
 from src.core.game_state import (
+    ActiveCombat,
     ActiveEffect,
     AgendaPhaseState,
     AgendaStep,
     AgendaVote,
+    CombatStep,
     GameState,
     MoveCargo,
     MoveLoss,
@@ -1521,6 +1523,61 @@ def test_pax_note_giving_is_in_the_feed(pax_registry: StaticDataRegistry) -> Non
     assert any(f.type == "hand" and f.player_id == "p3" for f in entry.facts)
 
 
+def test_pax_incentive_choice_answer_reaches_the_feed(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0130: the top voter's score-or-draw answer leaves a public hand-count fact."""
+    from src.core import triggers
+    from src.core.game_events import GameEvent, Moment
+
+    state = _state()
+    state.decks.action_card_deck = ["bribery", "hack", "salvage"]
+    before = state.clone()
+    with bound_registry(pax_registry):
+        triggers.fire(
+            state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER, subject="p1",
+            ctx={"ability": "agendas:incentive:choice", "player": "p1",
+                 "card": "lead", "outcome": "for", "draw_count": 2},
+        )
+        offer = next(o for o in state.pending_offers if o.player_id == "p1")
+        after = triggers.accept_offer(state, "p1", offer.id, {"take": "draw"})
+    entry = derive_activity(f"offer:accept:{offer.id}", before, after)
+    assert entry is not None
+    assert ("hand", "p1", "action_cards", 2) in {
+        (fact.type, fact.player_id, fact.value, fact.delta) for fact in entry.facts
+    }
+
+
+def test_pax_incentive_choice_score_reaches_the_feed(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0130: answering "score" leaves the public objective-scored fact."""
+    from src.core import triggers
+    from src.core.game_events import GameEvent, Moment
+
+    state = GameState(
+        phase=Phase.AGENDA,
+        round_number=3,
+        active_player_id="p1",
+        players={"p1": PlayerState(player_id="p1", color="p1")},
+    )
+    state.objectives.revealed.append("lead")
+    before = state.clone()
+    with bound_registry(pax_registry):
+        triggers.fire(
+            state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER, subject="p1",
+            ctx={"ability": "agendas:incentive:choice", "player": "p1",
+                 "card": "lead", "outcome": "for", "draw_count": 2},
+        )
+        offer = next(o for o in state.pending_offers if o.player_id == "p1")
+        after = triggers.accept_offer(state, "p1", offer.id, {"take": "score"})
+    entry = derive_activity(f"offer:accept:{offer.id}", before, after)
+    assert entry is not None
+    assert ("objective_scored", "p1", "lead") in {
+        (fact.type, fact.player_id, fact.value) for fact in entry.facts
+    }
+
+
 # --- PAX capture effects (T-0112) -------------------------------------------------------------
 
 
@@ -1652,3 +1709,24 @@ def test_thalnos_roll_reaches_the_feed(pax_registry: StaticDataRegistry) -> None
         (f.type, f.player_id, f.value) for f in entry.facts
     }
 
+
+
+def test_pax_promissory_note_play_reaches_the_feed() -> None:
+    """A PAX note played through ``promissory_play`` is a visible feed entry (T-0119)."""
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    state = _state()
+    state.players["p2"].faction = "nekro"
+    state.players["p3"] = PlayerState(player_id="p3", faction="arborec", color="green")
+    state.seating_order = ["p1", "p2", "p3"]
+    state.active_combat = ActiveCombat(
+        position="101", attacker="p1", defender="p3", kind="space", step=CombatStep.ROLL
+    )
+    state.players["p1"].private.promissory_notes = ["antivirus"]
+    with bound_registry(registry):
+        before = state.clone()
+        after, _implemented = promissory_play.play(state, registry, "p1", "antivirus")
+    entry = derive_activity("promissory:p1:antivirus", before, after)
+    assert entry is not None
+    assert (entry.kind, entry.action) == ("tactical", "promissory.play")
+    assert entry.actor_id == "p1"
+    assert any(f.type == "ability_used" for f in entry.facts)

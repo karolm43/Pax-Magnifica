@@ -11,7 +11,7 @@ efektu trwałego, komponent z klucza efektu (``promissory_notes:ambuscade:die`` 
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -29,6 +29,9 @@ class ExtraDie:
     key: str
     name: str
     dice: int
+    # The source is the player's own faction ability/technology (a unit immune to them ignores
+    # it - PAX Tyrant's Lament, ``unit_immunity.OWNER_ABILITY``).
+    owner_unit: bool = False
 
 
 def _source_key(hook: rules_hooks.Hook) -> str:
@@ -56,7 +59,11 @@ def sources(
         key = _source_key(hook)
         name = describe_component(registry, key)[0] if registry is not None else ""
         prior = found.get(key)
-        found[key] = ExtraDie(key, name or key, dice + (prior.dice if prior else 0))
+        owner_unit = hook.source.kind in rules_hooks.OWNER_UNIT_SOURCES
+        found[key] = ExtraDie(
+            key, name or key, dice + (prior.dice if prior else 0),
+            owner_unit=owner_unit or bool(prior and prior.owner_unit),
+        )
     return list(found.values())
 
 
@@ -91,6 +98,34 @@ def assign(
         if target not in groups:
             raise ValueError(f"{source.name}: choose one of the units that roll.")
         result[target] = result.get(target, 0) + source.dice
+    return result
+
+
+def assign_for_units(
+    extra: Sequence[ExtraDie],
+    groups: Mapping[str, int],
+    picks: Mapping[str, str] | None,
+    immune_groups: Collection[str],
+) -> dict[str, int]:
+    """``assign``, but an OWNER-unit source cannot be given to an ``immune_groups`` group.
+
+    A unit type immune to its owner's faction abilities/technologies skips those dice; every other
+    source (leader, breakthrough, card effect) still reaches it. Group keys are base types or
+    shooter keys - whatever the caller's ``groups`` uses.
+    """
+    owner = [source for source in extra if source.owner_unit]
+    other = [source for source in extra if not source.owner_unit]
+    safe = {key: value for key, value in groups.items() if key not in immune_groups}
+    chosen = dict(picks or {})
+    owner_keys = {source.key for source in owner}
+    other_keys = {source.key for source in other}
+    owner_picks = {
+        key: (value if value in safe or value == "none" else AUTO)
+        for key, value in chosen.items() if key in owner_keys
+    }
+    other_picks = {key: value for key, value in chosen.items() if key in other_keys}
+    result = assign(other, groups, other_picks)
+    result.update(assign(owner, safe, owner_picks))
     return result
 
 

@@ -205,7 +205,21 @@ def is_legendary(state: GameState, registry: StaticDataRegistry, planet_id: str)
     planet = registry.planets.get(planet_id)
     if planet is not None and planet.legendary_ability_name:
         return True
+    if _law_legendary(state, planet_id):
+        return True
     return any(a.is_legendary for a in attachment_defs(state, registry, planet_id))
+
+
+def _law_legendary(state: GameState, planet_id: str) -> bool:
+    """PERMIT ``planet.legendary`` (PAX Affirmation of Divine Right "For": Mecatol Rex)."""
+    from src.core import rules_hooks  # lokalnie: planet_stats jest importowany przez moduły
+
+    owner = state.speaker_id or next(iter(state.players), "")
+    if not owner:
+        return False
+    return rules_hooks.permits(
+        rules_hooks.POINT_PLANET_LEGENDARY, state, owner, {"planet": planet_id}
+    )
 
 
 def resources_of(state: GameState, registry: StaticDataRegistry, planet_id: str) -> int:

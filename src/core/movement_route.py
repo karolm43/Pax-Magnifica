@@ -125,10 +125,26 @@ def route_report(
     )]
 
     def first_route(waypoints: list[str]) -> list[str] | None:
+        ships = [bt for bt in kinds if bt]
         for kind in kinds:
             found = movement.route_through(state, grid, from_pos, waypoints, player_id, kind)
-            if found is not None:
-                return found
+            if found is None:
+                continue
+            # A route that crosses an ANOMALY must be legal for EVERY moving ship type: the Tyrant
+            # may cross a supernova alone, but not with a destroyer moving with it (T-0176). A
+            # per-unit ability on one hull (Corsair cruising through other players' ships) is not
+            # a map effect - the preview still offers its route and marks the other ships
+            # unreachable (report.ships[].reachable).
+            if (
+                kind
+                and any(grid.anomalies_at(node) for node in found[1:])
+                and not all(
+                    movement.route_error(state, grid, found, player_id, bt) is None
+                    for bt in ships
+                )
+            ):
+                continue
+            return found
         return None
 
     shortest = first_route([])

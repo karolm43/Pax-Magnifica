@@ -143,6 +143,21 @@ def test_support_for_the_throne_vp_i_zwrot(registry: StaticDataRegistry) -> None
     assert "red_sftt" not in state.players["p2"].promissory_notes_in_play
 
 
+def test_official_sftt_loses_vp_when_the_owner_is_eliminated(
+    registry: StaticDataRegistry,
+) -> None:
+    """Official card text: "or if the <color> player is eliminated, lose 1 victory point"."""
+    from src.core import elimination
+
+    state = _state()
+    state.players["p1"].private.promissory_notes.append("red_sftt")
+    promissory_notes.transfer(state, "p1", "p2", "red_sftt")
+    assert state.players["p2"].victory_points == 1
+    elimination.eliminate(state, registry, "p1")
+    assert state.players["p2"].victory_points == 0
+    assert "red_sftt" not in state.players["p2"].promissory_notes_in_play
+
+
 def test_wlasna_sftt_wraca_do_reki_bez_vp(registry: StaticDataRegistry) -> None:
     state = _state()
     state.players["p2"].private.promissory_notes.append("red_sftt")

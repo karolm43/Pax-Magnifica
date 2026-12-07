@@ -38,6 +38,7 @@ from src.core import (
     timing,
     triggers,
     unit_abilities,
+    unit_immunity,
     variants,
 )
 from src.core.combat import resolve_unit_variant
@@ -206,13 +207,15 @@ def _system_shooters(
 
     shooters: list[SpaceCannonShooter] = []
     pds_off: bool | None = None  # liczone leniwie: tylko gdy gracz w ogóle ma PDS
-    if unit_abilities.blocked(state, player_id, position, registry):
-        groups = []  # Entropic Scar (RULES.md 1.5) or Quietus (62.28): no SPACE CANNON
     for zone, by_type in groups:
         for base_type in sorted(by_type):
             count = by_type[base_type]
             if count <= 0:
                 continue
+            if unit_abilities.blocked_for(
+                state, player_id, base_type, position, registry
+            ):
+                continue  # Entropic Scar (RULES.md 1.5) or Quietus (62.28)
             if unit_abilities.zone_lost(state, player_id, base_type, zone):
                 continue  # Miniaturization: a structure in a space area (RULES.md 62.29)
             if base_type == "pds":
@@ -566,6 +569,9 @@ def plasma_extra_dice(state: GameState, shooter: SpaceCannonShooter) -> int:
         rules_hooks.modify(
             rules_hooks.POINT_SPACE_CANNON_EXTRA_DICE, state, shooter.player_id, 0,
             {"base_type": shooter.base_type, "zone": shooter.zone},
+            without_owner_unit_sources=unit_immunity.ignores_owner_abilities(
+                state, shooter.player_id, shooter.base_type
+            ),
         ),
     )
 
@@ -589,6 +595,10 @@ def cannon_extra(
     bonus: dict[str, int] = {}
     for owner in sorted({s.player_id for s in shooters}):
         mine = {s.key: s.hits_on for s in shooters if s.player_id == owner}
+        immune = {
+            s.key for s in shooters
+            if unit_immunity.ignores_owner_abilities(state, s.player_id, s.base_type)
+        }
         extra = extra_dice.sources(state, owner, rules_hooks.POINT_SPACE_CANNON_EXTRA_DICE)
         if plasma_unit:
             if plasma_unit not in mine:
@@ -602,7 +612,7 @@ def cannon_extra(
                 k: v for k, v in (extra_picks or {}).items()
                 if k in keys and (v in mine or v in (extra_dice.AUTO, "none"))
             }
-        bonus.update(extra_dice.assign(extra, mine, picks))
+        bonus.update(extra_dice.assign_for_units(extra, mine, picks, immune))
     return bonus
 
 
@@ -634,9 +644,22 @@ def roll_cannon(
     total_hits = 0
     for shooter in shooters:
         extra = bonus.get(shooter.key, 0)
+        ignore_owner = unit_immunity.ignores_owner_abilities(
+            state, shooter.player_id, shooter.base_type
+        )
+        # The target's own technology (Antimass Deflectors: -1 to Space Cannon rolls against its
+        # units) skips a target fleet made only of units immune to their owner's techs (Tyrant).
+        target_system = state.systems.get(state.active_system or "")
+        target_units = (
+            target_system.space_units.get(target_id, {}) if target_system is not None else {}
+        )
+        target_ignores = unit_immunity.all_ignore_owner_abilities(
+            state, target_id, target_units
+        )
         modifier = rules_hooks.modify(
             rules_hooks.POINT_SPACE_CANNON_ROLL_MODIFIER, state, target_id, 0,
             {"shooter": shooter.player_id, "base_type": shooter.base_type},
+            without_owner_unit_sources=target_ignores,
         ) + rules_hooks.modify(
             rules_hooks.POINT_SPACE_CANNON_SHOOTER_MODIFIER, state, shooter.player_id, 0,
             {
@@ -645,8 +668,10 @@ def roll_cannon(
                 "base_type": shooter.base_type,
                 "target": target_id,
             },
+            without_owner_unit_sources=ignore_owner,
         ) + rules_hooks.roll_vs(
-            state, shooter.player_id, target_id, "space_cannon"
+            state, shooter.player_id, target_id, "space_cannon",
+            without_owner_unit_sources=ignore_owner,
         ) + gls_bonus
         rolled, dice = roll_dice(rolled, shooter.total_dice + extra)
         hits = count_hits([d + modifier for d in dice], shooter.hits_on)

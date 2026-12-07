@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from src.core.registry import StaticDataRegistry
-from tests.factions.flow_harness import Flow
+from tests.factions.flow_harness import Flow, Json
 
 
 @pytest.fixture(scope="module")
@@ -155,3 +155,236 @@ def test_hack_election_przez_api_glosujacy_ostatni(registry: StaticDataRegistry)
     assert agenda["voteOrder"][-1] == flow.me
     assert agenda["currentVoter"] != flow.me
     assert "hack" not in flow.state()["players"][flow.me]["private"]["action_cards"]
+
+
+# ============================================================================ PAX (Absol) agendas
+
+
+def _to_pax_agenda(flow: Flow, deck: list[str], objective: str) -> str:
+    """Status → agenda (PAX deck) + the stage I objective Incentive Program will reveal."""
+    speaker = _to_agenda(flow, deck, {})
+    service = flow.client.app.state.ctx.service  # type: ignore[attr-defined]
+    state = service.current_state().clone()
+    state.objectives.stage1_deck = [objective]
+    service.replace_state(state, label="test")
+    return speaker
+
+
+def _vote_for_me(flow: Flow) -> None:
+    """The rival abstains and ``flow.me`` votes For with every home planet: For wins."""
+    while flow.state()["agenda"]["step"] == "VOTE":
+        agenda = flow.state()["agenda"]
+        pending = [
+            pid for pid in agenda["vote_order"]
+            if pid not in agenda["votes"]
+            and pid not in agenda["abstained"]
+            and pid not in agenda["blocked"]
+        ]
+        if not pending:
+            return
+        if pending[0] == flow.me:
+            # Only planets with influence can be exhausted to vote; arretze has 0.
+            planets = [
+                planet for planet in flow.planets(flow.home)
+                if (flow.registry.planets[planet].influence or 0) > 0
+            ]
+            flow.post("/agenda/vote", {
+                "player_id": flow.me, "outcome": "for", "planets": planets,
+            })
+        else:
+            flow.post("/agenda/abstain", {"player_id": pending[0]})
+
+
+def test_pax_incentive_program_offer_przez_api(pax_registry: StaticDataRegistry) -> None:
+    """T-0130: the top voter answers score-or-draw over ``POST /offers/accept``.
+
+    A legal top voter sees a mandatory two-way choice (score first, draw second), an unknown
+    answer is rejected (422), and "draw" keeps the VP but deals the two action cards.
+    """
+    flow = Flow(pax_registry, "hacan", pax=True)
+    speaker = _to_pax_agenda(flow, ["incentive", "mutiny"], "lead")
+    flow.post("/agenda/reveal", {"player_id": speaker})
+    _vote_for_me(flow)
+    if flow.state()["agenda"]["step"] == "COUNTED":
+        flow.post("/agenda/confirm", {"player_id": speaker})
+
+    offer = flow.offer("Incentive Program")
+    assert offer["mandatory"]
+    field = offer["inputs"][0]
+    assert field["kind"] == "choice"
+    assert [option["value"] for option in field["options"]] == ["score", "draw"]
+    bad = flow.post("/offers/accept", {
+        "actor_id": flow.me, "offer_id": offer["id"], "params": {"take": "bogus"},
+    }, ok=False)
+    assert bad.status_code == 422
+
+    before = flow.state()["players"][flow.me]
+    flow.accept("Incentive Program", {"take": "draw"})
+    after = flow.state()["players"][flow.me]
+    assert after["victory_points"] == before["victory_points"]
+    assert len(after["private"]["action_cards"]) == len(before["private"]["action_cards"]) + 2
+
+
+# ---------------------------------------------------- T-0126 heavy cards over the API
+
+
+def _vote_against_me(flow: Flow) -> None:
+    """The rival abstains and ``flow.me`` votes Against with every home planet: Against wins."""
+    while flow.state()["agenda"]["step"] == "VOTE":
+        agenda = flow.state()["agenda"]
+        pending = [
+            pid for pid in agenda["vote_order"]
+            if pid not in agenda["votes"]
+            and pid not in agenda["abstained"]
+            and pid not in agenda["blocked"]
+        ]
+        if not pending:
+            return
+        if pending[0] == flow.me:
+            planets = [
+                planet for planet in flow.planets(flow.home)
+                if (flow.registry.planets[planet].influence or 0) > 0
+            ]
+            flow.post("/agenda/vote", {
+                "player_id": flow.me, "outcome": "against", "planets": planets,
+            })
+        else:
+            flow.post("/agenda/abstain", {"player_id": pending[0]})
+
+
+def _menu_voter(flow: Flow) -> str | None:
+    for pid in (flow.me, flow.other):
+        if flow.has_offer("Discretionary Spending", pid):
+            return str(pid)
+    return None
+
+
+def _home_spacedock(flow: Flow, planet: str) -> None:
+    def put(state: Json) -> None:
+        units = state["systems"][flow.home].setdefault("planet_units", {})
+        units.setdefault(planet, {}).setdefault(flow.me, {})["spacedock"] = 1
+        state["systems"][flow.home].setdefault("planet_owners", {})[planet] = flow.me
+
+    flow.edit(put)
+
+
+def test_pax_discretionary_spending_menu_and_production_through_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The paid menu chain: research, then a real production window, then "done"; phase moves."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    speaker = _to_pax_agenda(flow, ["absol_spending", "mutiny"], "lead")
+    planet = flow.planets(flow.home)[0]
+    _home_spacedock(flow, planet)
+    flow.edit(lambda s: s["players"][flow.me].__setitem__("trade_goods", 12))
+    flow.post("/agenda/reveal", {"player_id": speaker})
+    _vote_for_me(flow)
+    if flow.state()["agenda"]["step"] == "COUNTED":
+        flow.post("/agenda/confirm", {"player_id": speaker})
+
+    goods_before = flow.state()["players"][flow.me]["trade_goods"]
+    for _ in range(8):
+        voter = _menu_voter(flow)
+        if not voter:
+            break
+        if voter != flow.me:
+            flow.accept("Discretionary Spending", {"item": "done"}, pid=voter)
+            continue
+        offer = flow.offer("Discretionary Spending", flow.me)
+        values = [option["value"] for option in offer["inputs"][0]["options"]]
+        if "production" in values:
+            flow.accept(
+                "Discretionary Spending",
+                {"item": "production", "production_position": flow.home},
+                pid=flow.me,
+            )
+            view = flow.client.get("/tactical/production/view").json()
+            assert view["active"], "the menu opened the real production window"
+            flow.post("/tactical/production/skip-grant", {})
+            continue
+        flow.accept("Discretionary Spending", {"item": "done"}, pid=flow.me)
+
+    assert flow.state()["players"][flow.me]["trade_goods"] == goods_before
+    assert not flow.state().get("production_grant")
+    flow.post("/agenda/continue", {"player_id": speaker})
+    assert flow.state()["agenda"]["step"] in ("REVEAL", "COMPLETE")
+
+
+def test_pax_magnifica_production_window_through_api(pax_registry: StaticDataRegistry) -> None:
+    """Against: every player in vote order may open PRODUCTION, then the phase skips to Ready."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    speaker = _to_pax_agenda(flow, ["absol_pax", "mutiny"], "lead")
+    planet = flow.planets(flow.home)[0]
+    _home_spacedock(flow, planet)
+    flow.post("/agenda/reveal", {"player_id": speaker})
+    _vote_against_me(flow)
+    if flow.state()["agenda"]["step"] == "COUNTED":
+        flow.post("/agenda/confirm", {"player_id": speaker})
+
+    for _ in range(6):
+        player = next(
+            (pid for pid in (flow.me, flow.other)
+             if flow.has_offer("Pax Magnifica: use PRODUCTION", pid)),
+            "",
+        )
+        if not player:
+            break
+        if player == flow.me:
+            flow.accept(
+                "Pax Magnifica: use PRODUCTION", {"position": flow.home}, pid=player
+            )
+            assert flow.client.get("/tactical/production/view").json()["active"]
+            flow.post("/tactical/production/skip-grant", {})
+        else:
+            flow.accept("Pax Magnifica: use PRODUCTION", {"position": "none"}, pid=player)
+    flow.post("/agenda/continue", {"player_id": speaker})
+    assert flow.state()["agenda"]["step"] == "COMPLETE"
+
+
+def test_pax_homeland_defense_extra_pds_through_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The law places its PDS and immediately offers the additional PDS on the same planet."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    speaker = _to_pax_agenda(flow, ["defense_act", "mutiny"], "lead")
+    planet = flow.planets(flow.home)[0]
+    flow.post("/agenda/reveal", {"player_id": speaker})
+    _vote_for_me(flow)
+    if flow.state()["agenda"]["step"] == "COUNTED":
+        flow.post("/agenda/confirm", {"player_id": speaker})
+
+    flow.accept("Homeland Defense Act: place a PDS", {"planet": planet})
+    flow.accept("Homeland Defense Act: place an additional PDS", {})
+    units = flow.state()["systems"][flow.home]["planet_units"][planet][flow.me]
+    assert units["pds"] == 2
+
+
+def test_pax_ceasefire_gift_through_api(pax_registry: StaticDataRegistry) -> None:
+    """For: the giver reveals their own Ceasefire and picks the receiver over the API."""
+    flow = Flow(pax_registry, "hacan", "sol", "letnev", pax=True)
+    speaker = _to_pax_agenda(flow, ["absol_pax", "mutiny"], "lead")
+    service = flow.client.app.state.ctx.service  # type: ignore[attr-defined]
+    hand = service.current_state().players[flow.me].private.promissory_notes
+    note = next(note for note in hand if note.endswith("_cf"))
+    flow.post("/agenda/reveal", {"player_id": speaker})
+    _vote_for_me(flow)
+    if flow.state()["agenda"]["step"] == "COUNTED":
+        flow.post("/agenda/confirm", {"player_id": speaker})
+
+    # three players: the receiver is a real choice; answer every giver (the responder first,
+    # then the remaining offers once the reaction window closes)
+    window = flow.client.get("/api/public/game/test/web-data").json()[
+        "gameState"
+    ]["pendingWindow"]
+    responder = window["currentResponderId"] if window else None
+    order = ([responder] if responder else []) + [flow.me, flow.other, flow.third]
+    for pid in order:
+        if not flow.has_offer("Give a Ceasefire promissory note", pid):
+            continue
+        receiver = flow.other if pid == flow.me else flow.me
+        flow.accept(
+            "Give a Ceasefire promissory note", {"receiver": receiver}, pid=pid
+        )
+    assert note in flow.state()["players"][flow.other]["private"]["promissory_notes"]
+    assert note not in flow.state()["players"][flow.me]["private"]["promissory_notes"]
+

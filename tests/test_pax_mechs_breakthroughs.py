@@ -495,6 +495,128 @@ def test_moll_terminus_denies_sustain_damage_in_the_whole_system(
     )
 
 
+def _moll_space_setup(state: GameState, _registry: StaticDataRegistry) -> None:
+    system = state.systems["000"]
+    _owner(state, "000", "maaluuk", "p1")
+    system.planet_units["maaluuk"] = {"p1": {"infantry": 1}}
+    system.space_units["p1"] = {"mech": 1, "infantry": 3}  # the Moll stays in the space area
+    system.planet_units["druaa"] = {"p2": {"mech": 1}}  # ANOTHER planet of the same system
+    system.planet_owners["druaa"] = "p2"
+    state.players["p2"].controlled_planets = ["druaa"]
+
+
+def _moll_space_act(game: PaxGame) -> GameState:
+    state = invasion.begin_invasion(game.state, game.grid, game.registry)
+    state = invasion.commit_ground_forces(state, game.registry, {"druaa": {"infantry": 3}})
+    state = invasion.advance(state, game.grid, game.registry)
+    return battle.start_combat(state, game.grid, game.registry, "druaa")
+
+
+def test_moll_terminus_in_space_denies_sustain_damage_in_the_system(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """PAX: a Moll Terminus in the SPACE area still denies SUSTAIN DAMAGE to the players'
+    ground forces on every planet of the system (review fix 1)."""
+
+    def sustain(run: PaxRun) -> bool:
+        with bound_registry(run.registry):
+            units = battle.side_units(run.after, run.game.grid, run.registry, "p2")
+        return any(u.sustain for u in units if u.base_type == "mech")
+
+    def official(run: PaxRun) -> None:
+        _check(sustain(run), "the official Moll only reaches its own planet")
+
+    def pax(run: PaxRun) -> None:
+        _check(not sustain(run), "the Moll in orbit denies sustain on the planet")
+
+    _run(
+        _case("units:mentak_mech", _mentak, setup=_moll_space_setup, act=_moll_space_act,
+              official=official, pax=pax, outcome=sustain),
+        registry, pax_registry,
+    )
+
+
+def _mentak_arborec(seed: int) -> GameState:
+    state = _mentak(seed)
+    state.players["p2"].faction = "arborec"  # the defender's Letani is a structure only in PAX
+    return state
+
+
+def _fight_keeping(state: GameState, grid: Any, registry: StaticDataRegistry, planet: str,
+                   *, keep: str, kill: str) -> GameState:
+    """Real ground combat; ``keep`` never takes a hit, ``kill`` does (the Moll stays alive)."""
+    state = battle.start_combat(state, grid, registry, planet)
+    for _ in range(40):
+        combat = state.active_combat
+        if combat is None or combat.step is CombatStep.DONE:
+            break
+        state = battle.roll_round(state, grid, registry)
+        while state.pending_window is not None:
+            player_id = state.pending_window.current_responder
+            assert player_id is not None
+            need = battle.required_hits(state, grid, registry, player_id)
+            units = battle.side_units(state, grid, registry, player_id)
+            preferred = kill if player_id != "p1" else keep
+            destroy: dict[str, int] = {}
+            left = need
+            for unit in sorted(units, key=lambda u: u.base_type != preferred):
+                take = min(unit.count, left)
+                if take:
+                    destroy[unit.base_type] = destroy.get(unit.base_type, 0) + take
+                    left -= take
+                if left <= 0:
+                    break
+            state = battle.assign_combat_hits(
+                state, grid, registry, player_id, sustain={}, destroy=destroy,
+                destroy_damaged={},
+            )
+    return battle.close_combat(state)
+
+
+def test_moll_terminus_counts_a_letani_destroyed_in_ground_combat(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """User decision 2026-12-07: a Letani Behemoth (a structure too) destroyed in the ground
+    combat on that planet counts for Moll Terminus - one gain of 2 (review fix 2)."""
+
+    def setup(state: GameState, _r: StaticDataRegistry) -> None:
+        system = state.systems["000"]
+        system.space_units["p1"] = {"mech": 1, "infantry": 6}
+        system.planet_units["maaluuk"] = {"p2": {"mech": 1}}  # the Letani Behemoth
+        system.planet_owners["maaluuk"] = "p2"
+        state.players["p2"].controlled_planets = ["maaluuk"]
+
+    def act(game: PaxGame) -> GameState:
+        state = invasion.begin_invasion(game.state, game.grid, game.registry)
+        state = invasion.commit_ground_forces(
+            state, game.registry, {"maaluuk": {"mech": 1, "infantry": 6}}
+        )
+        state = invasion.advance(state, game.grid, game.registry)
+        state = _fight_keeping(state, game.grid, game.registry, "maaluuk",
+                               keep="infantry", kill="mech")
+        while state.invasion is not None and state.invasion.phase is not InvasionPhase.ESTABLISH:
+            state = invasion.advance(state, game.grid, game.registry)
+        return invasion.clear_invasion(state)
+
+    def official(run: PaxRun) -> None:
+        _check(run.after.systems["000"].planet_owners["maaluuk"] == "p1", "planet taken")
+        _check(_on(run, "000", "maaluuk", "p2") == {}, "the Letani fell in the combat")
+        _check(run.after.players["p1"].trade_goods == 0, "the official Moll gains nothing")
+
+    def pax(run: PaxRun) -> None:
+        _check(run.after.systems["000"].planet_owners["maaluuk"] == "p1", "planet taken")
+        _check(_on(run, "000", "maaluuk", "p2") == {}, "the Letani fell in the combat")
+        _check(run.after.players["p1"].trade_goods == 2,
+               "2 trade goods for the destroyed structure")
+        _check(_noted(run, "units:mentak_mech"), "Activity note")
+
+    _run(
+        _case("units:mentak_mech", _mentak_arborec, setup=setup, act=act, official=official,
+              pax=pax, outcome=lambda run: run.after.players["p1"].trade_goods),
+        registry, pax_registry,
+    )
+
+
 # ================================================================================ Moyin's Ashes
 
 
@@ -1006,13 +1128,16 @@ def test_viper_hollow_readies_the_planet_it_takes(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
     """PAX: "... gain control of its planet and ready it; the other player's units are now
-    coexisting"."""
+    coexisting". Gaining control already readies the planet (only an invasion exhausts it), so
+    the PAX clause adds no second step - a legal state proves both games end the same way."""
 
     def setup(state: GameState, reg: StaticDataRegistry) -> GameState:
         fresh = _fm_setup(state, reg)
         fresh.systems["101"].planet_owners = {"lodor": "p2"}
         fresh.systems["101"].planet_units = {"lodor": {"p2": {"infantry": 1}, "p1": {"mech": 1}}}
         fresh.systems["101"].coexisting = {"lodor": ["p1"]}
+        fresh.players["p2"].controlled_planets.append("lodor")
+        fresh.players["p2"].exhausted_planets = ["lodor"]  # legal: p2 controls the planet
         plots.place(fresh, "p1", "assail", "p2")
         return fresh
 
@@ -1022,23 +1147,17 @@ def test_viper_hollow_readies_the_planet_it_takes(
         effect(game.state, game.registry, "p1", {})
         return game.state
 
-    def official(run: PaxRun) -> None:
+    def readied(run: PaxRun) -> None:
         _check(run.after.systems["101"].planet_owners["lodor"] == "p1", "control taken")
-        _check("lodor" in run.after.players["p1"].exhausted_planets, "official: stays exhausted")
-
-    def pax(run: PaxRun) -> None:
-        _check(run.after.systems["101"].planet_owners["lodor"] == "p1", "control taken")
-        _check("lodor" not in run.after.players["p1"].exhausted_planets, "PAX: readied")
+        _check("lodor" not in run.after.players["p1"].exhausted_planets, "the planet is readied")
+        _check("lodor" not in run.after.players["p2"].exhausted_planets,
+               "the former controller's marker is gone")
         _check("p2" in run.after.systems["101"].coexisting["lodor"], "p2 now coexists")
 
-    def exhausted(state: GameState, reg: StaticDataRegistry) -> GameState:
-        fresh = setup(state, reg)
-        fresh.players["p1"].exhausted_planets = ["lodor"]
-        return fresh
-
     _run(
-        _case("units:obsidian_mech", _fm_factory, setup=exhausted, act=act, official=official,
-              pax=pax, outcome=lambda run: "lodor" in run.after.players["p1"].exhausted_planets),
+        _case("units:obsidian_mech", _fm_factory, setup=setup, act=act, official=readied,
+              pax=readied, outcome=lambda run: "lodor" in run.after.players["p1"].exhausted_planets,
+              same_in_both=True),
         registry, pax_registry,
     )
 

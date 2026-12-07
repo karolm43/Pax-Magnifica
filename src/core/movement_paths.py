@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections import deque
 
-from src.core import board_graph, rules_hooks, ship_roles
+from src.core import board_graph, rules_hooks, ship_roles, unit_immunity
 from src.core.game_state import GameState, MoveCargo, MoveLoss, MoveRecord
 from src.core.hex_grid import HexGrid
 from src.core.unit_catalog import is_space_unit
@@ -83,7 +83,7 @@ def _node_passable_intermediate(
     „przelot przez obce statki" (In The Silence Of Space: dotyczy statków z wybranego systemu).
     """
     anomalies = set() if ignore_anomalies else grid.anomalies_at(position)
-    if _SUPERNOVA in anomalies and not can_pass_supernova(state, player_id):
+    if _SUPERNOVA in anomalies and not can_pass_supernova(state, player_id, base_type):
         return False  # Gashlai Physiology: przelot przez supernowe (RULES.md 62.13)
     if _ASTEROID in anomalies and not can_enter_asteroids:
         return False
@@ -116,7 +116,8 @@ def _target_passable(
 
     Cel może mieć obce statki (tam dojdzie do walki). Supernowa blokuje (poza ``into_supernova``
     — Magmus Reactor), a asteroid wymaga Antimass. Nebula jako cel jest dozwolona (wejście tylko
-    do aktywnego — a cel nim jest). ``ignore_anomalies`` (Nav Suite) pomija te blokady.
+    do aktywnego — a cel nim jest). ``ignore_anomalies`` (Nav Suite) pomija te blokady; a unit
+    immune to anomalies (PAX Tyrant's Lament) reaches every flag through the caller's values.
     """
     if ignore_anomalies:
         return True
@@ -254,9 +255,11 @@ def _ignores_own_command_token(
     )
 
 
-def _ignores_anomalies(state: GameState, player_id: str) -> bool:
-    """Czy gracz ignoruje efekty anomalii w RUCHU (Nav Suite: tylko w kroku Movement; Circlet of
-    the Void) - blokady przejazdu, mgławica, rzut za szczelinę."""
+def _ignores_anomalies(state: GameState, player_id: str, base_type: str = "") -> bool:
+    """Czy jednostka gracza ignoruje efekty anomalii w RUCHU (Nav Suite: tylko w kroku Movement;
+    Circlet of the Void, PAX Tyrant's Lament - per unit type, other ships keep them)."""
+    if base_type and unit_immunity.immune_to_anomaly(state, player_id, base_type):
+        return True
     return rules_hooks.permits(
         rules_hooks.POINT_MOVEMENT_IGNORE_ANOMALIES, state, player_id
     ) or rules_hooks.permits(
@@ -291,7 +294,7 @@ def shortest_legal_path(
             to_pos,
             can_enter_asteroids=can_enter_asteroids,
             ignore_anomalies=ignore_anomalies,
-            into_supernova=can_enter_supernova(state, player_id),
+            into_supernova=can_enter_supernova(state, player_id, base_type),
         ):
             return None
     elif not _node_passable_intermediate(
@@ -380,8 +383,8 @@ def route_through(
     active = state.active_system
     if active is None:
         return None
-    ast = _can_enter_asteroids(state, player_id)
-    ignore = _ignores_anomalies(state, player_id)
+    ast = _can_enter_asteroids(state, player_id, base_type)
+    ignore = _ignores_anomalies(state, player_id, base_type)
     stops = [from_pos, *[v for v in dict.fromkeys(via) if v not in (from_pos, active)], active]
     path = [from_pos]
     for start, end in zip(stops, stops[1:], strict=False):
@@ -430,8 +433,8 @@ def route_error(
         visited = visited[1:]
     if len(set(visited)) != len(visited):
         return "The route cannot visit the same system twice."
-    ast = _can_enter_asteroids(state, player_id)
-    ignore = _ignores_anomalies(state, player_id)
+    ast = _can_enter_asteroids(state, player_id, base_type)
+    ignore = _ignores_anomalies(state, player_id, base_type)
     for start, end in zip(route, route[1:], strict=False):
         if end not in _neighbors_for_move(grid, state, start, player_id, base_type):
             return f"Systems {start} and {end} are not adjacent (R4)."
@@ -450,7 +453,7 @@ def route_error(
             return f"The route passes through system {node}, which blocks movement (R4/R6)."
     if not _target_passable(
         grid, active, can_enter_asteroids=ast, ignore_anomalies=ignore,
-        into_supernova=can_enter_supernova(state, player_id),
+        into_supernova=can_enter_supernova(state, player_id, base_type),
     ):
         return "The active system cannot be entered (R6)."
     return None
@@ -474,11 +477,11 @@ def legal_routes(
     active = state.active_system
     if active is None or from_pos == active or max_len < 1:
         return []
-    ast = _can_enter_asteroids(state, player_id)
-    ignore = _ignores_anomalies(state, player_id)
+    ast = _can_enter_asteroids(state, player_id, base_type)
+    ignore = _ignores_anomalies(state, player_id, base_type)
     target_ok = _target_passable(
         grid, active, can_enter_asteroids=ast, ignore_anomalies=ignore,
-        into_supernova=can_enter_supernova(state, player_id),
+        into_supernova=can_enter_supernova(state, player_id, base_type),
     )
     if not target_ok:
         return []
@@ -536,28 +539,35 @@ def legal_routes(
 
 
 def rift_nodes(
-    state: GameState, grid: HexGrid, route: list[str], player_id: str
+    state: GameState, grid: HexGrid, route: list[str], player_id: str, base_type: str = ""
 ) -> list[str]:
     """Systemy trasy będące gravity rift, z których statek WYCHODZI albo przez które przelatuje -
     każdy daje +1 do ruchu.
 
     Cel trasy (aktywny system) się nie liczy: wejście do szczeliny nie daje +1 ani rzutu
     (R_gravity_rift). Nav Suite ignoruje efekty anomalii, więc zwraca pustą listę („Those ships
-    will not get +1”, C_action_cards); Circlet of the Void premię zachowuje (C_relics).
+    will not get +1”, C_action_cards); Circlet of the Void premię zachowuje (C_relics). A unit
+    immune to anomalies (PAX Tyrant's Lament) gets nothing either - ``base_type``.
     """
+    if base_type and unit_immunity.immune_to_anomaly(state, player_id, base_type):
+        return []
     if rules_hooks.permits(rules_hooks.POINT_MOVEMENT_IGNORE_ANOMALIES, state, player_id):
         return []
     return [node for node in route[:-1] if _GRAVITY_RIFT in grid.anomalies_at(node)]
 
 
-def rift_bonus(state: GameState, grid: HexGrid, route: list[str], player_id: str) -> int:
+def rift_bonus(
+    state: GameState, grid: HexGrid, route: list[str], player_id: str, base_type: str = ""
+) -> int:
     """Premia ruchu z gravity rift na trasie: +1 za każdą RÓŻNĄ szczelinę, z której statek wychodzi
     lub przez którą przelatuje (ta sama szczelina wielokrotnie = +1 raz, ale rzut za każde wyjście
     - R_gravity_rift notes/2, F_vuilraith dimensional-tear/2), plus JEDNO +1, gdy jest choć jedna
     szczelina i działa efekt Crucible (F_vuilraith crucible/2)."""
-    nodes = set(rift_nodes(state, grid, route, player_id))
+    nodes = set(rift_nodes(state, grid, route, player_id, base_type))
     # Nav Suite zeruje zwykłe +1, ale Crucible nadal daje swoje +1 (F_vuilraith Crucible 6).
     through = any(_GRAVITY_RIFT in grid.anomalies_at(node) for node in route[:-1])
+    if base_type and unit_immunity.immune_to_anomaly(state, player_id, base_type):
+        return 0  # no rift bonus for a unit immune to anomalies (PAX Tyrant's Lament)
     extra = through and rules_hooks.permits(
         rules_hooks.POINT_MOVEMENT_RIFT_EXTRA_BONUS, state, player_id
     )
@@ -569,9 +579,12 @@ def range_bonus(
 ) -> int:
     """Everything the ROUTE adds to a ship's move value: gravity rifts and hooks MODIFY
     ``movement.route_bonus`` (D.W.S. Luminous: +1 per own system passed, RULES.md 62.26)."""
-    return rift_bonus(state, grid, route, player_id) + int(rules_hooks.modify(
+    return rift_bonus(state, grid, route, player_id, base_type) + int(rules_hooks.modify(
         rules_hooks.POINT_MOVEMENT_ROUTE_BONUS, state, player_id, 0,
         {"route": list(route), "base_type": base_type},
+        without_owner_unit_sources=bool(
+            base_type and unit_immunity.ignores_owner_abilities(state, player_id, base_type)
+        ),
     ))
 
 
@@ -703,22 +716,26 @@ def _rift_hops(
     return None
 
 
-def _can_enter_asteroids(state: GameState, player_id: str) -> bool:
+def _can_enter_asteroids(state: GameState, player_id: str, base_type: str = "") -> bool:
     """Czy gracz może wchodzić w pola asteroid (hook PERMIT, np. Antimass Deflectors)."""
+    if base_type and unit_immunity.immune_to_anomaly(state, player_id, base_type):
+        return True
     return rules_hooks.permits(rules_hooks.POINT_MOVEMENT_ENTER_ASTEROIDS, state, player_id)
 
 
-def can_enter_supernova(state: GameState, player_id: str) -> bool:
+def can_enter_supernova(state: GameState, player_id: str, base_type: str = "") -> bool:
     """Czy jednostki gracza wchodzą DO supernowej (Magmus Reactor; R_space_combat: także odwrót)."""
+    if base_type and unit_immunity.immune_to_anomaly(state, player_id, base_type):
+        return True
     return rules_hooks.permits(rules_hooks.POINT_MOVEMENT_INTO_SUPERNOVA, state, player_id)
 
 
-def can_pass_supernova(state: GameState, player_id: str) -> bool:
+def can_pass_supernova(state: GameState, player_id: str, base_type: str = "") -> bool:
     """Czy statki gracza przelatują PRZEZ supernowe (Gashlai Physiology; wejście daje też Magmus
     Reactor - przelot to wejście i wyjście)."""
     return rules_hooks.permits(
         rules_hooks.POINT_MOVEMENT_THROUGH_SUPERNOVA, state, player_id
-    ) or can_enter_supernova(state, player_id)
+    ) or can_enter_supernova(state, player_id, base_type)
 
 
 def build_move_record(

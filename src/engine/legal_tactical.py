@@ -1049,7 +1049,8 @@ def combat(obs: Observation, ctx: EngineContext) -> list[Action]:
         )
         result: list[Action] = []
         for destination in retreat.retreat_destinations(
-            s, ctx.grid, fight.position, pid
+            s, ctx.grid, fight.position, pid,
+            retreat.movable_ships(s, ctx.registry, fight.position, pid),
         ):
             pools = retreat.token_pool_choices(s, destination, pid)
             result.append(

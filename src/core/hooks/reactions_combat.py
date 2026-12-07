@@ -42,6 +42,7 @@ from src.core import (
     technology,
     timing,
     triggers,
+    unit_immunity,
     unit_ops,
     unit_states,
     variants,
@@ -201,6 +202,21 @@ def _ships(state: GameState, player_id: str, position: str) -> dict[str, int]:
         bt: n
         for bt, n in system.space_units.get(player_id, {}).items()
         if n > 0 and is_space_unit(bt)
+    }
+
+
+def _card_ships(
+    state: GameState, owner_id: str, position: str, card_player: str = ""
+) -> dict[str, int]:
+    """Ships of ``owner_id`` an action card of ``card_player`` may destroy or hit.
+
+    A unit immune to action cards is not a target (PAX Tyrant's Lament, Plenary Orbital;
+    ``core/unit_immunity``).
+    """
+    return {
+        bt: n
+        for bt, n in _ships(state, owner_id, position).items()
+        if not unit_immunity.immune_to_action_card(state, owner_id, bt, card_player)
     }
 
 
@@ -803,6 +819,10 @@ def _register_shields_holding(card_id: str) -> None:
         if pending <= 0:
             raise ValueError("You have no hits to cancel.")
         combat.pending_hits[player_id] = pending - min(count, pending)
+        # Cancelled hits leave the pool: the card-made part cannot exceed what is left.
+        combat.card_hits[player_id] = min(
+            combat.card_hits.get(player_id, 0), combat.pending_hits[player_id]
+        )
         combat.effects.append(_shields_mark(combat, player_id))
 
     register_effect(f"action_cards:{card_id}")(effect)
@@ -831,7 +851,9 @@ def _courageous_condition(
     if combat is None or combat.kind != "space" or window.subject != player_id:
         return False
     opponent = _opponent(combat, player_id)
-    return opponent != NEUTRAL_PLAYER_ID and bool(_ships(state, opponent, combat.position))
+    return opponent != NEUTRAL_PLAYER_ID and bool(
+        _card_ships(state, opponent, combat.position, player_id)
+    )
 
 
 @register_effect("action_cards:courageous")
@@ -873,7 +895,7 @@ def courageous(
     if hits <= 0:
         return
     opponent = _opponent(combat, player_id)
-    options = _courageous_options(state, registry, opponent, combat.position)
+    options = _courageous_options(state, registry, opponent, combat.position, player_id)
     kinds = {str(o["value"]).split("#")[0] for o in options}
     if hits >= len(options) or len(kinds) == 1:  # nothing to choose
         _courageous_destroy(state, opponent, [str(o["value"]) for o in options[:hits]])
@@ -894,13 +916,14 @@ def courageous(
 
 
 def _courageous_options(
-    state: GameState, registry: StaticDataRegistry, owner_id: str, position: str
+    state: GameState, registry: StaticDataRegistry, owner_id: str, position: str,
+    card_player: str = "",
 ) -> list[dict[str, Any]]:
     """One option per ship in the space area, cheapest first (damaged before undamaged), so the
     first N options are the "Auto" pick (galvanized ships last within a type). Value:
     ``<type>[*][!]#<n>`` (``!`` = damaged, ``*`` = galvanized - RULES.md 62.27)."""
     system = state.systems.get(position)
-    ships = _ships(state, owner_id, position)
+    ships = _card_ships(state, owner_id, position, card_player)
     player = state.players[owner_id]
     options: list[dict[str, Any]] = []
     for ship in sorted(ships, key=lambda bt: (unit_cost(state, registry, owner_id, bt), bt)):
@@ -929,6 +952,8 @@ def _courageous_destroy(state: GameState, owner_id: str, picked: list[str]) -> N
     for value in picked:
         key = value.split("#")[0]
         ship = key.rstrip("!*")
+        if unit_immunity.immune_to_action_card(state, owner_id, ship):
+            raise ValueError(f"{ship} cannot be affected by this action card.")
         one = unit_states.exact(
             unit_states.read(system, "space", owner_id, ship),
             galvanized="*" in key, damaged=key.endswith("!"),
@@ -1003,8 +1028,9 @@ _DIRECT_HIT_IMMUNE = 'cannot be destroyed by "direct hit"'
 
 
 def _direct_hit_immune(state: GameState, player_id: str, base_type: str) -> bool:
-    """Wariant jednostki gracza ma w tekście „cannot be destroyed by "Direct Hit"” (dane) albo
-    hook PERMIT ``combat.direct_hit_immune`` tego typu chroni (PAX Magen: war suny)."""
+    """Wariant jednostki gracza ma w tekście „cannot be destroyed by "Direct Hit"” (dane), hook
+    PERMIT ``combat.direct_hit_immune`` tego typu chroni (PAX Magen: war suny), albo jednostka jest
+    nietykalna dla kart akcji (PAX Tyrant's Lament, ``unit.immunity``)."""
     registry = rules_hooks.bound_registry()
     player = state.players.get(player_id)
     if registry is None or player is None:
@@ -1013,6 +1039,8 @@ def _direct_hit_immune(state: GameState, player_id: str, base_type: str) -> bool
         rules_hooks.POINT_COMBAT_DIRECT_HIT_IMMUNE, state, player_id,
         {"base_type": base_type},
     ):
+        return True
+    if unit_immunity.immune_to_action_card(state, player_id, base_type):
         return True
     unit = resolve_unit_variant(
         registry, player.faction, player.technologies, base_type, player.breakthrough_unlocked,
@@ -1308,7 +1336,7 @@ def _reflective_condition(
     # C_action_cards reflective-shielding 1, 2.
     return (
         opponent != NEUTRAL_PLAYER_ID
-        and bool(_ships(state, opponent, combat.position))
+        and bool(_card_ships(state, opponent, combat.position, player_id))
         and window.ctx.get("base_type") in [
             str(e["base_type"]) for e in combat.sustained_ships if e["player"] == player_id
         ]
@@ -1329,7 +1357,7 @@ def reflective_shielding(
     opponent = _opponent(combat, player_id)
     base_type = _window_ship(params)
     _consume_sustain(combat, player_id, base_type)
-    battle.add_combat_hits(state, opponent, _REFLECTIVE_HITS)
+    battle.add_combat_hits(state, opponent, _REFLECTIVE_HITS, by_action_card=True)
 
 
 def _window_ship(params: Mapping[str, Any]) -> str:

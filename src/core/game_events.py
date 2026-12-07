@@ -280,6 +280,8 @@ EVENT_INFO: dict[GameEvent, EventInfo] = {
         "battle / invasion / space_cannon",
     ),
     GameEvent.FACTION_ABILITY_USED: EventInfo(
+        # A flagship / unit ACTION also emits it (The Inferno, T-0116), so every listener filters
+        # by ``ability`` and never treats the event as a faction-ability-only signal.
         "Zdolność frakcji użyta (np. Pillage przeciw graczowi).", ("player", "ability", "target"),
         "faction_components.ability_used",
     ),

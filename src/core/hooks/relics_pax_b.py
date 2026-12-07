@@ -10,13 +10,17 @@ listed in ``docs/rules/R59.md`` (§59.10) and in the ticket's ``## Decisions for
 
 - Maw of Worlds: "When you would exhaust a technology or legendary planet card, you may exhaust
   this card instead" has no "would exhaust" decision window in ``core/exhaust.py``;
-- Lightrail Ordnance: "purge this card at any time" needs an at-any-time player action;
-- Plenary Orbital: no per-unit point for "cannot be affected by opponent's action cards";
-- Tyrant's Lament: only Direct Hit immunity is coded of "not affected by action cards, anomalies,
-  or your faction abilities or technologies".
+- Lightrail Ordnance: "purge this card at any time" needs an at-any-time player action.
+
+The Plenary Orbital and Tyrant's Lament have no partial clause: their per-unit immunity is coded
+(T-0176).
 
 The Quantumcore relic gains the Absol technology of the same name, which carries the printed
 abilities.
+
+Two cards print a per-unit "not affected by ..." clause; they register it at
+``rules_hooks.POINT_UNIT_IMMUNITY`` (read by ``core/unit_immunity``) instead of naming the card in
+every central point (T-0176).
 """
 
 from __future__ import annotations
@@ -37,6 +41,7 @@ from src.core import (
     relics,
     rules_hooks,
     technology,
+    unit_immunity,
     unit_ops,
     variants,
 )
@@ -50,7 +55,6 @@ from src.core.map_anomalies import SUPERNOVA
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import (
     POINT_AGENDA_VOTE_UNBLOCKABLE,
-    POINT_COMBAT_DIRECT_HIT_IMMUNE,
     POINT_COMBAT_ROLL_MODIFIER,
     POINT_FLEET_POOL_CAPACITY,
     POINT_FLEET_POOL_UNLIMITED,
@@ -60,6 +64,7 @@ from src.core.rules_hooks import (
     POINT_SPACE_CANNON_GRANTED,
     POINT_STRATEGY_TOKEN_FROM_REINFORCEMENTS,
     POINT_TACTICAL_ACTIVATE_OWN_TOKEN_NORMAL,
+    POINT_UNIT_IMMUNITY,
     SOURCE_EFFECT,
     SOURCE_RELIC,
     SOURCE_TECHNOLOGY,
@@ -941,7 +946,7 @@ def quantumcore_return(state: GameState, player_id: str, ctx: Mapping[str, Any])
         relics.purge_relic(state, player_id, "quantumcore")
 
 
-# ============================================================ Plenary Orbital (partial)
+# ============================================================ Plenary Orbital
 
 
 def _orbital_position(state: GameState, player_id: str) -> str | None:
@@ -1093,20 +1098,27 @@ for _event in (GameEvent.UNIT_DESTROYED, GameEvent.UNIT_REMOVED):
     )(_orbital_lost)
 
 
-rules_hooks.declare_partial(
-    f"relics:{_ORBITAL_RELIC}",
-    "Catalog part now done: Plenary Orbital counts as a space dock in every rule "
-    "(takes the planet's "
-    "one dock slot, space-dock objectives, Sarween Tools, PRODUCTION, coexistence). The deploy, "
-    "capacity, fleet-pool and purge-on-loss clauses are coded; 'this unit cannot be affected by "
-    "opponent's action cards' is not enforced: action cards select units by base type or area, and "
-    "no per-unit point filters their targets (Reactor Meltdown looks for 'spacedock' only, so it "
-    "cannot pick the orbital).",
-    variant=_PLENARY,
+@register(
+    POINT_UNIT_IMMUNITY, _src(_ORBITAL_RELIC), HookKind.PERMIT,
+    covers=f"relics:{_ORBITAL_RELIC}", variant=_PLENARY,
 )
+def orbital_card_immunity(
+    _state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    """Plenary Orbital (PAX): this unit cannot be affected by an opponent's action cards.
+
+    User decision 2026-12-07: "opponent" outside combat is any player other than the owner, so the
+    owner's own action cards affect the orbital normally. A card with no known source player is
+    treated as an opponent's (the safe reading).
+    """
+    return (
+        ctx.get("base_type") == _ORBITAL
+        and ctx.get("kind") == unit_immunity.ACTION_CARD
+        and ctx.get("source_player") != player_id
+    )
 
 
-# ============================================================ Tyrant's Lament (partial)
+# ============================================================ Tyrant's Lament
 
 
 def _lament_systems(state: GameState, player_id: str) -> list[str]:
@@ -1173,12 +1185,23 @@ def lament_deploy(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> N
 
 
 @register(
-    POINT_COMBAT_DIRECT_HIT_IMMUNE, _src(_LAMENT_RELIC), HookKind.PERMIT,
+    POINT_UNIT_IMMUNITY, _src(_LAMENT_RELIC), HookKind.PERMIT,
     covers=f"relics:{_LAMENT_RELIC}", variant=_TYRANT,
 )
-def lament_direct_hit(_state: GameState, _player_id: str, ctx: Mapping[str, Any]) -> bool:
-    """Tyrant's Lament (PAX): This unit is not affected by action cards (Direct Hit)."""
-    return ctx.get("base_type") == _LAMENT
+def lament_immunity(_state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """Tyrant's Lament (PAX): not affected by action cards, anomalies, or the owner's own faction
+    abilities and technologies.
+
+    Asked of the unit's owner, so ``source_player`` is that owner for faction/tech effects; any
+    other player's ability or technology reaches the ship normally (user decision 2026-12-07).
+    "Action cards" has no "opponent's" qualifier, so cards of every player are blocked.
+    """
+    if ctx.get("base_type") != _LAMENT:
+        return False
+    kind = ctx.get("kind")
+    if kind in (unit_immunity.ACTION_CARD, unit_immunity.ANOMALY):
+        return True
+    return kind == unit_immunity.OWNER_ABILITY and ctx.get("source_player") == player_id
 
 
 for _event in (GameEvent.UNIT_DESTROYED, GameEvent.UNIT_REMOVED):
@@ -1192,14 +1215,3 @@ for _event in (GameEvent.UNIT_DESTROYED, GameEvent.UNIT_REMOVED):
         label="Tyrant's Lament: purge this card when the unit is destroyed or removed",
         variant=_TYRANT,
     )(_lament_lost)
-
-
-rules_hooks.declare_partial(
-    f"relics:{_LAMENT_RELIC}",
-    "Catalog part now done: Tyrant's Lament is a real non-fighter ship (moves, fights, takes hits, "
-    "counts toward fleet pool and ships objectives, not producible). The deploy, purge-on-loss and "
-    "Direct Hit immunity are coded; the rest of 'not affected by action cards, anomalies, or your "
-    "faction abilities or technologies' would need a per-unit filter in every movement, anomaly, "
-    "combat-modifier and targeting hook (they are per player).",
-    variant=_TYRANT,
-)

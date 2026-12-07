@@ -1173,11 +1173,12 @@ rules_hooks.declare_data_driven(f"units:{MECH}", variant=variants.BLACK_SPECTRUM
 )
 def moll_terminus_system(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
     """Moll Terminus PAX: other players' ground forces anywhere in this system (every planet, not
-    only the Moll's own) cannot use SUSTAIN DAMAGE - the card says "in this system"."""
+    only the Moll's own) cannot use SUSTAIN DAMAGE - the card says "in this system". A Moll in the
+    space area of the system counts too (it denies ground forces on every planet)."""
     system = state.systems.get(str(ctx.get("position")))
     if system is None or str(ctx.get("zone") or _SPACE) == _SPACE:
         return False
-    return any(
+    return system.space_units.get(player_id, {}).get(_MECH_TYPE, 0) > 0 or any(
         by_player.get(player_id, {}).get(_MECH_TYPE, 0) > 0
         for by_player in system.planet_units.values()
     )

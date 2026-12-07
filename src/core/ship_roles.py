@@ -195,9 +195,10 @@ def ground_force_structures(state: GameState, player_id: str) -> frozenset[str]:
     """Ground forces of the player that are ALSO structures (PAX Letani Behemoth: ``mech``).
 
     Hook FORBID ``units.ground_force_structures``. The unit keeps every ground-force role (it
-    defends, fights and holds the planet); readers that ask "is this a structure" (capture,
-    structures destroyed when a planet is taken) add these types. Objective scoring does not
-    (the card says so) because it reads its own ``pds`` / space dock lists.
+    defends, fights and holds the planet), and it is a structure for the two readers that remove
+    a structure: ``capture.capturable`` (never captured) and ``invasion.destroyed_structures``
+    (a structure destroyed in the ground combat counts for the INVASION/END context). Objective
+    scoring does not read it (the card says so; it counts its own ``pds`` / space dock lists).
     """
     if player_id not in state.players:
         return frozenset()

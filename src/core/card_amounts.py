@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 
-from src.core.components import ComponentCategory, ObjectiveDef
+from src.core.components import ComponentCategory, ObjectiveDef, PromissoryNoteDef
 from src.core.registry import StaticDataRegistry
 
 # Official ids of the "spend/control" objectives whose amount is a number in the card text.
@@ -237,6 +237,25 @@ _LAW_DRAWS = re.compile(r"draws (\d+) action cards", re.IGNORECASE)
 _LAW_INFLUENCE = re.compile(r"spend (\d+) influence", re.IGNORECASE)
 _LAW_EXTRA_VOTES = re.compile(r"casts (\d+) additional vote", re.IGNORECASE)
 _LAW_SECRETS = re.compile(r"draws (\d+) secret objectives", re.IGNORECASE)
+# Preservation of Historical Sites: "spend 1 influence to explore industrial planets and 2
+# influence to explore cultural planets" (the two numbers only; the traits are rule words).
+_LAW_EXPLORE = re.compile(
+    r"spend (\d+) influence to explore industrial planets and (\d+) influence to explore "
+    r"cultural planets",
+    re.IGNORECASE,
+)
+# Anti-Intellectual Revolution "Against": "combined cost of at least 6 resources".
+_LAW_REVOLUTION_UNITS = re.compile(
+    r"combined cost of at least (\d+) resources", re.IGNORECASE
+)
+# Pax Magnifica: "adds 2 command tokens" (For: strategy pool, Against: fleet pool).
+_LAW_PAX_TOKENS = re.compile(r"adds (\d+) command tokens", re.IGNORECASE)
+# Hyperlane Development Program "Against": "All players return 3 trade goods".
+_LAW_HYPERLANE_TRADE_GOODS = re.compile(r"return (\d+) trade goods", re.IGNORECASE)
+# Preservation of Historical Sites "For": "gains 2 trade goods for each legendary planet".
+_LAW_SITES_TRADE_GOODS = re.compile(
+    r"gains (\d+) trade goods for each legendary", re.IGNORECASE
+)
 
 
 def _law_numbers(
@@ -312,6 +331,91 @@ def law_secret_objectives(registry: StaticDataRegistry, agenda_id: str) -> int:
     return _law_numbers(registry, agenda_id, _LAW_SECRETS, 1, "secret objective count")[0]
 
 
+def law_exploration_costs(registry: StaticDataRegistry, agenda_id: str) -> tuple[int, int]:
+    """``(industrial, cultural)`` influence cost to explore a planet (Sites: ``1`` / ``2``)."""
+    card = registry.catalog.get(ComponentCategory.AGENDA, agenda_id)
+    texts = getattr(card, "texts", None) or {}
+    printed = " ".join(str(v) for k, v in texts.items() if str(k).startswith("text"))
+    match = _LAW_EXPLORE.search(printed)
+    if match is None:
+        raise ValueError(
+            f"Cannot read the exploration costs of law {agenda_id!r} from its text."
+        )
+    return int(match.group(1)), int(match.group(2))
+
+
+_SPENDING_TECHS = re.compile(
+    r"research up to (\d+) technologies \((\d+) each\)", re.IGNORECASE
+)
+_SPENDING_STRUCTURE = re.compile(
+    r"place 1 structure on a planet they control \((\d+)\)", re.IGNORECASE
+)
+_SPENDING_CARD = re.compile(r"draw 1 action card \((\d+)\)", re.IGNORECASE)
+_SPENDING_EXPLORE = re.compile(
+    r"explore a planet they control or a frontier token in a system that contains their "
+    r"ships \((\d+)\)",
+    re.IGNORECASE,
+)
+
+
+def law_spending_menu(registry: StaticDataRegistry, agenda_id: str) -> dict[str, int]:
+    """The printed prices of Discretionary Spending's paid menu (T-0126).
+
+    Keys: ``max_techs``, ``tech_cost``, ``structure_cost``, ``card_cost``, ``explore_cost``.
+    The card's own text is the only source (``mapText`` rewords the menu and would double the
+    numbers).
+    """
+    card = registry.catalog.get(ComponentCategory.AGENDA, agenda_id)
+    texts = getattr(card, "texts", None) or {}
+    printed = " ".join(str(v) for k, v in texts.items() if str(k).startswith("text"))
+    techs = _SPENDING_TECHS.search(printed)
+    structure = _SPENDING_STRUCTURE.search(printed)
+    action_card = _SPENDING_CARD.search(printed)
+    explore = _SPENDING_EXPLORE.search(printed)
+    if None in (techs, structure, action_card, explore):
+        raise ValueError(
+            f"Cannot read the paid menu of law {agenda_id!r} from its text."
+        )
+    assert techs is not None and structure is not None
+    assert action_card is not None and explore is not None
+    return {
+        "max_techs": int(techs.group(1)),
+        "tech_cost": int(techs.group(2)),
+        "structure_cost": int(structure.group(1)),
+        "card_cost": int(action_card.group(1)),
+        "explore_cost": int(explore.group(1)),
+    }
+
+
+def law_revolution_units(registry: StaticDataRegistry, agenda_id: str) -> int:
+    """Resource value of units Anti-Intellectual Revolution destroys (``6``)."""
+    return _law_numbers(
+        registry, agenda_id, _LAW_REVOLUTION_UNITS, 1, "unit value"
+    )[0]
+
+
+def law_pax_tokens(registry: StaticDataRegistry, agenda_id: str) -> tuple[int, int]:
+    """``(For, Against)`` command tokens Pax Magnifica adds (``2`` and ``2``)."""
+    for_tokens, against_tokens = _law_numbers(
+        registry, agenda_id, _LAW_PAX_TOKENS, 2, "command tokens"
+    )
+    return for_tokens, against_tokens
+
+
+def law_hyperlane_trade_goods(registry: StaticDataRegistry, agenda_id: str) -> int:
+    """Trade goods Hyperlane Development Program returns from every player (``3``)."""
+    return _law_numbers(
+        registry, agenda_id, _LAW_HYPERLANE_TRADE_GOODS, 1, "trade goods returned"
+    )[0]
+
+
+def law_sites_trade_goods(registry: StaticDataRegistry, agenda_id: str) -> int:
+    """Trade goods Preservation of Historical Sites pays per planet (``2``)."""
+    return _law_numbers(
+        registry, agenda_id, _LAW_SITES_TRADE_GOODS, 1, "trade goods per planet"
+    )[0]
+
+
 
 # --- faction technology numbers (PAX faction technologies, T-0114) -----------------------------
 # The cards state the numbers; one pattern per (technology, field), so a numbers-only errata of a
@@ -353,13 +457,35 @@ _CARD_AMOUNTS: dict[tuple[str, str], re.Pattern[str]] = {
     ("breakthroughs:obsidianbt", "per_token"): re.compile(
         r"place (\d+) trade good from the supply", re.IGNORECASE
     ),
+    # PAX promissory notes (T-0119): the note's own numbers, never a Python constant.
+    ("promissory_notes:ms", "infantry"): re.compile(r"place (\d+) infantry", re.IGNORECASE),
+    ("promissory_notes:convoys", "reduction"): re.compile(
+        r"by up to (\d+), to a minimum", re.IGNORECASE
+    ),
+    ("promissory_notes:convoys", "commodity"): re.compile(
+        r"gain (\d+) commodit", re.IGNORECASE
+    ),
+    ("promissory_notes:favor", "ships"): re.compile(r"produce (\d+) ship", re.IGNORECASE),
+    ("promissory_notes:spynet", "cards"): re.compile(
+        r"shows you (\d+) action cards", re.IGNORECASE
+    ),
+    ("promissory_notes:malevolency", "fleet_tokens"): re.compile(
+        r"remove (\d+) command token", re.IGNORECASE
+    ),
+    ("promissory_notes:tekklar", "bonus"): re.compile(
+        r"apply \+(\d+) to the result of each of your units", re.IGNORECASE
+    ),
+    ("promissory_notes:tekklar", "active_bonus"): re.compile(
+        r"apply an additional \+(\d+)", re.IGNORECASE
+    ),
 }
 
 
 def card_amount(registry: StaticDataRegistry, component_key: str, field: str) -> int:
-    """One number of a PAX mech or breakthrough, read from its card text in ``registry``.
+    """One number of a PAX mech, breakthrough or promissory note, read from its card text.
 
-    ``component_key`` is ``"units:<official id>"`` or ``"breakthroughs:<id>"``.
+    ``component_key`` is ``"units:<official id>"``, ``"breakthroughs:<id>"`` or
+    ``"promissory_notes:<official id>"``.
 
     Raises:
         ValueError: Unknown component/field, or the text does not state the number.
@@ -369,6 +495,9 @@ def card_amount(registry: StaticDataRegistry, component_key: str, field: str) ->
     if category == "units":
         unit = registry.units.get(card_id)
         text = (unit.ability or "") if unit is not None else ""
+    elif category == "promissory_notes":
+        note = registry.catalog.get(ComponentCategory.PROMISSORY_NOTE, card_id)
+        text = " ".join(note.texts.values()) if isinstance(note, PromissoryNoteDef) else ""
     else:
         breakthrough = registry.breakthroughs.get(card_id)
         text = (breakthrough.text or "") if breakthrough is not None else ""

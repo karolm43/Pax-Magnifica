@@ -17,7 +17,7 @@ from src.core.models import TechnologyDef
 from src.core.planet_stats import planet_stats
 from src.core.registry import StaticDataRegistry
 from src.core.state_grid import grid_from_state
-from src.core.unit_catalog import is_space_unit
+from src.core.unit_catalog import is_space_dock, is_space_unit
 
 FOCUSED_COST = 4  # Focused Research: „Spend 4 trade goods”
 
@@ -239,7 +239,11 @@ def bombardment_systems(
 def meltdown_targets(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[tuple[str, str]]:
-    """Cudze doki poza systemami domowymi: ``(planeta, właściciel)``."""
+    """Cudze doki poza systemami domowymi: ``(planeta, właściciel)``.
+
+    A space dock is identified by the catalog (``is_space_dock``), so the PAX Plenary Orbital is a
+    real candidate; the card effect then refuses to change it when it is immune (T-0176).
+    """
     homes = home_positions(state, registry)
     result: list[tuple[str, str]] = []
     for position, system in state.systems.items():
@@ -247,7 +251,12 @@ def meltdown_targets(
             continue
         for planet, by_player in system.planet_units.items():
             for owner, units in by_player.items():
-                if owner != player_id and owner in state.players and units.get(SPACE_DOCK, 0) > 0:
+                if owner == player_id or owner not in state.players:
+                    continue
+                if any(
+                    count > 0 and is_space_dock(base_type, registry)
+                    for base_type, count in units.items()
+                ):
                     result.append((planet, owner))
     return result
 

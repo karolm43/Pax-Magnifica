@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.core import entropic_scar, rules_hooks
+from src.core import entropic_scar, rules_hooks, unit_immunity
 from src.core.game_state import GameState
 
 
@@ -37,6 +37,24 @@ def blocked(
     return entropic_scar.unit_abilities_blocked(state, position, registry) or lost(
         state, owner, position
     )
+
+
+def blocked_for(
+    state: GameState,
+    owner: str,
+    base_type: str,
+    position: str | None,
+    registry: Any = None,
+) -> bool:
+    """As :func:`blocked`, but a unit immune to anomalies keeps its abilities in an Entropic Scar.
+
+    "Not affected by anomalies" (PAX Tyrant's Lament, ``core/unit_immunity``) - the scar is an
+    anomaly, while a player's "lost abilities" effect (Quietus) still applies (it is not one).
+    """
+    scar = entropic_scar.unit_abilities_blocked(state, position, registry)
+    if scar and unit_immunity.immune_to_anomaly(state, owner, base_type):
+        scar = False
+    return scar or lost(state, owner, position)
 
 
 def zone_lost(state: GameState, owner: str, base_type: str, zone: str) -> bool:

@@ -30,10 +30,10 @@ Unique cards: **241** (copies of one card share a row; `Copies` column).
 
 | Status | Cards |
 |---|---:|
-| `partial` | 16 |
-| `coded` | 190 |
+| `partial` | 14 |
+| `coded` | 216 |
 | `inherits-official` | 0 |
-| `text-only` | 28 |
+| `text-only` | 4 |
 | `official` | 7 |
 
 | Change class | Cards |
@@ -231,21 +231,21 @@ is in this class - a unit's card text is not identical after masking.
 
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
-| `bsp_antivirus` | Antivirus | black_spectrum | `antivirus` | mostly new | `text-only` | 1 |
-| `bsp_iff` | Creuss Iff | black_spectrum | `iff` | mostly new | `text-only` | 1 |
-| `bsp_fires` | Fires of the Gashlai | black_spectrum | `fires` | mostly new | `text-only` | 1 |
-| `bsp_gift` | Gift of Prescience | black_spectrum | `gift` | official text + addition | `text-only` | 1 |
-| `bsp_malevolency` | Malevolency | black_spectrum | `malevolency` | partly changed | `text-only` | 1 |
-| `bsp_ms` | Military Support | black_spectrum | `ms` | mostly new | `text-only` | 1 |
-| `bsp_favor` | Political Favor | black_spectrum | `favor` | mostly new | `text-only` | 1 |
-| `bsp_pop` | Promise of Protection | black_spectrum | `pop` | mostly new | `text-only` | 1 |
-| `bsp_ragh` | Ragh's Call | black_spectrum | `ragh` | mostly new | `text-only` | 1 |
-| `bsp_spynet` | Spy Net | black_spectrum | `spynet` | partly changed | `text-only` | 1 |
-| `bsp_ambuscade` | Strike Wing Ambuscade | black_spectrum | `ambuscade` | official text + addition | `text-only` | 1 |
-| `<color>_bsp_sftt` | Support for the Throne | black_spectrum | `<color>_sftt` | partly changed | `text-only` | 1 |
-| `bsp_tekklar` | Tekklar Legion | black_spectrum | `tekklar` | partly changed | `text-only` | 1 |
-| `bsp_convoys` | Trade Convoys | black_spectrum | `convoys` | mostly new | `text-only` | 1 |
-| `bsp_war_funding` | War Funding | black_spectrum | `war_funding` | partly changed | `text-only` | 1 |
+| `bsp_antivirus` | Antivirus | black_spectrum | `antivirus` | mostly new | `coded` | 1 |
+| `bsp_iff` | Creuss Iff | black_spectrum | `iff` | mostly new | `coded` | 1 |
+| `bsp_fires` | Fires of the Gashlai | black_spectrum | `fires` | mostly new | `coded` | 1 |
+| `bsp_gift` | Gift of Prescience | black_spectrum | `gift` | official text + addition | `coded` | 1 |
+| `bsp_malevolency` | Malevolency | black_spectrum | `malevolency` | partly changed | `coded` | 1 |
+| `bsp_ms` | Military Support | black_spectrum | `ms` | mostly new | `coded` | 1 |
+| `bsp_favor` | Political Favor | black_spectrum | `favor` | mostly new | `coded` | 1 |
+| `bsp_pop` | Promise of Protection | black_spectrum | `pop` | mostly new | `coded` | 1 |
+| `bsp_ragh` | Ragh's Call | black_spectrum | `ragh` | mostly new | `coded` | 1 |
+| `bsp_spynet` | Spy Net | black_spectrum | `spynet` | partly changed | `coded` | 1 |
+| `bsp_ambuscade` | Strike Wing Ambuscade | black_spectrum | `ambuscade` | official text + addition | `coded` | 1 |
+| `<color>_bsp_sftt` | Support for the Throne | black_spectrum | `<color>_sftt` | partly changed | `coded` | 1 |
+| `bsp_tekklar` | Tekklar Legion | black_spectrum | `tekklar` | partly changed | `coded` | 1 |
+| `bsp_convoys` | Trade Convoys | black_spectrum | `convoys` | mostly new | `coded` | 1 |
+| `bsp_war_funding` | War Funding | black_spectrum | `war_funding` | partly changed | `coded` | 1 |
 
 ### genericcards (5)
 
@@ -298,7 +298,7 @@ is in this class - a unit's card text is not identical after masking.
 | `metalivoidshielding` | Metali Void Shielding | official | `metalivoidshielding` | — | `official` | 1 |
 | `absol_nanoforge` | Nanoforge | absol | `nanoforge` | official text + addition | `coded` | 1 |
 | `neuraloop` | Neuraloop | official | `neuraloop` | — | `official` | 1 |
-| `absol_plenaryorbital`, `plenaryorbital` | Plenary Orbital | absol | — | no official counterpart | `partial` | 1 |
+| `absol_plenaryorbital`, `plenaryorbital` | Plenary Orbital | absol | — | no official counterpart | `coded` | 1 |
 | `absol_quantumcore`, `absol_techquantumcore` | Quantumcore | absol | `quantumcore` | mostly new | `coded` | 1 |
 | `absol_emelpar` | Scepter of Emelpar | absol | `emelpar` | official text + addition | `coded` | 1 |
 | `absol_shardofthethrone1`, `absol_shardofthethrone2`, `absol_shardofthethrone3` | Shard of the Throne | absol | `shard` | official text + addition | `coded` | 3 |
@@ -311,7 +311,7 @@ is in this class - a unit's card text is not identical after masking.
 | `thesilverflame` | The Silver Flame | official | `thesilverflame` | — | `official` | 1 |
 | `absol_syncretone` | The Syncretone | absol | — | no official counterpart | `coded` | 1 |
 | `thetriad` | The Triad | official | `thetriad` | — | `official` | 1 |
-| `absol_tyrantslament`, `tyrantslament` | Tyrant's Lament | absol | — | no official counterpart | `partial` | 1 |
+| `absol_tyrantslament`, `tyrantslament` | Tyrant's Lament | absol | — | no official counterpart | `coded` | 1 |
 
 ## P7 - Absol agendas and Political Secret (58)
 
@@ -325,8 +325,8 @@ is in this class - a unit's card text is not identical after masking.
 
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
-| `absol_affirmation` | Affimation of Divine Right | absol | — | no official counterpart | `text-only` | 1 |
-| `absol_revolution` | Anti-Intellectual Revolution | absol | `revolution` | mostly new | `text-only` | 1 |
+| `absol_affirmation` | Affimation of Divine Right | absol | — | no official counterpart | `coded` | 1 |
+| `absol_revolution` | Anti-Intellectual Revolution | absol | `revolution` | mostly new | `coded` | 1 |
 | `absol_secret` | Archived Secret | absol | `secret` | partly changed | `coded` | 1 |
 | `absol_standardization` | Armed Forces Standardization | absol | `standardization` | official text + addition | `coded` | 1 |
 | `absol_reduction` | Arms Reduction | absol | `arms_reduction` | partly changed | `coded` | 1 |
@@ -339,15 +339,15 @@ is in this class - a unit's card text is not identical after masking.
 | `absol_disarmament` | Compensated Disarmament | absol | `disarmament` | partly changed | `coded` | 1 |
 | `absol_conventionswar` | Conventions of War | absol | `conventions` | mostly new | `coded` | 1 |
 | `absol_covert` | Covert Legislation | absol | `covert` | official text + addition | `text-only` | 1 |
-| `absol_spending` | Discretionary Spending | absol | — | no official counterpart | `text-only` | 1 |
+| `absol_spending` | Discretionary Spending | absol | — | no official counterpart | `coded` | 1 |
 | `absol_equality` | Economic Equality | absol | `economic_equality` | partly changed | `coded` | 1 |
-| `absol_emergency1`, `absol_emergency2`, `absol_emergency3`, `absol_emergency4` | Emergency Session | absol | — | no official counterpart | `text-only` | 4 |
+| `absol_emergency1`, `absol_emergency2`, `absol_emergency3`, `absol_emergency4` | Emergency Session | absol | — | no official counterpart | `coded` | 4 |
 | `absol_travelban` | Enforced Travel Ban | absol | `travel_ban` | partly changed | `coded` | 1 |
 | `absol_sanctions` | Executive Sanctions | absol | `sanctions` | partly changed | `coded` | 1 |
 | `absol_regulations` | Fleet Regulations | absol | `regulations` | partly changed | `coded` | 1 |
 | `absol_crisis` | Galactic Crisis Pact | absol | `crisis` | official text + addition | `coded` | 1 |
-| `absol_defenseact` | Homeland Defense Act | absol | `defense_act` | partly changed | `text-only` | 1 |
-| `absol_hyperlane` | Hyperlane Development Program | absol | — | no official counterpart | `text-only` | 1 |
+| `absol_defenseact` | Homeland Defense Act | absol | `defense_act` | partly changed | `coded` | 1 |
+| `absol_hyperlane` | Hyperlane Development Program | absol | — | no official counterpart | `coded` | 1 |
 | `absol_arbiter` | Imperial Arbiter | absol | `arbiter` | partly changed | `coded` | 1 |
 | `absol_incentive` | Incentive Program | absol | `incentive` | official text + addition | `coded` | 1 |
 | `absol_artifact` | Ixthian Artifact | absol | `artifact` | official text + addition | `coded` | 1 |
@@ -364,13 +364,13 @@ is in this class - a unit's card text is not identical after masking.
 | `absol_mutiny` | Mutiny | absol | `mutiny` | partly changed | `coded` | 1 |
 | `absol_constitution` | New Constitution | absol | `constitution` | mostly new | `coded` | 1 |
 | `absol_nexus` | Nexus Sovereignty | absol | `nexus` | official text + addition | `coded` | 1 |
-| `absol_pax` | Pax Magnifica, Bellum Gloriosum | absol | — | no official counterpart | `text-only` | 1 |
+| `absol_pax` | Pax Magnifica, Bellum Gloriosum | absol | — | no official counterpart | `coded` | 1 |
 | `absol_censure` | Political Censure | absol | `censure` | partly changed | `coded` | 1 |
-| `absol_sites` | Preservation of Historical Sites | absol | — | no official counterpart | `text-only` | 1 |
+| `absol_sites` | Preservation of Historical Sites | absol | — | no official counterpart | `coded` | 1 |
 | `absol_prophecy` | Prophecy of Ixth | absol | `prophecy` | partly changed | `coded` | 1 |
 | `absol_execution` | Public Execution | absol | `execution` | partly changed | `coded` | 1 |
 | `absol_schematics` | Publicize Weapon Schematics | absol | `schematics` | partly changed | `coded` | 1 |
-| `absol_agreement` | Rearmament Agreement | absol | `rearmament` | official text + addition | `text-only` | 1 |
+| `absol_agreement` | Rearmament Agreement | absol | `rearmament` | official text + addition | `coded` | 1 |
 | `absol_conscription` | Regulated Conscription | absol | `conscription` | official text + addition | `coded` | 1 |
 | `absol_government` | Representative Government | absol | `rep_govt` | partly changed | `coded` | 1 |
 | `absol_grant` | Research Grant Allocation | absol | `grant_reallocation` | mostly new | `coded` | 1 |

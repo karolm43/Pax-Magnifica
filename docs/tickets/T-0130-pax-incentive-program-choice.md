@@ -1,7 +1,7 @@
 ---
 id: T-0130
 title: PAX Incentive Program — the top voter chooses between scoring and drawing cards
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-06
@@ -82,3 +82,59 @@ QA:
 - `uv run ruff check src/core/hooks/agendas_pax.py tests/test_pax_agendas_0.py` → All checks passed.
 - `uv run mypy src/core/hooks/agendas_pax.py tests/test_pax_agendas_0.py` → Success: no issues found.
 - Full-suite guards (`test_flow_coverage`, `test_activity`, `test_pax_literal_guard`) verified on clean detached worktree of the commit.
+
+## Review (2026-12-07, independent `reviewer`)
+
+Behaviour correct and matches the user decision; no blockers. Bot gets both answers; official game untouched.
+Fix round, to run **after T-0126** (same files: `agendas_pax.py`, `R51.md`, `test_pax_agendas_0.py`):
+
+1. Should-fix: API flow scenario for the offer over `POST /offers/accept` in `tests/test_flows_agenda.py`
+   (ticket step 4 was skipped; `test_flow_coverage` does not guard agendas).
+2. Should-fix: Activity assertion for the offer answer in `tests/test_activity.py` (pattern at ~1440-1499,
+   Archivied Secret PAX offer).
+3. Nit: 2/3 draw count written three times; the `or (2 if outcome == "for" else 3)` fallbacks
+   (`agendas_pax.py` ~855, ~882) are dead code.
+4. Nit: `R51.md` ~172 — say the score-or-draw choice is a user decision (2026-12-06, QUEUE.md) that overrides the
+   literal "draw if they do not" text.
+5. Nit: test the Against branch (stage II, draw 3).
+6. Nit: unknown/missing `take` falls through to "draw" (`agendas_pax.py` ~883) — reject it instead.
+7. Follow-up, not in this round: `_can_score_objective` dry-runs the mutating scoring on a clone; a read-only
+   `objectives.can_score(...)` would fit the central-point rule. `grid: Any` → `HexGrid`.
+
+## Result (fix round, 2026-12-07)
+
+Status: `review`. Items 1–6 done; item 7 stays a follow-up.
+
+1. API flow scenario — `tests/test_flows_agenda.py`: `test_pax_incentive_program_offer_przez_api`
+   (PAX 2-player game, real agenda vote, `POST /offers/accept`); checks the mandatory choice
+   (score first, draw second), the 422 on an unknown answer, and the draw answer (VP unchanged,
+   +2 cards).
+2. Activity — `tests/test_activity.py`: `test_pax_incentive_choice_answer_reaches_the_feed` (draw
+   leaves the public `hand` fact) and `test_pax_incentive_choice_score_reaches_the_feed` (score
+   leaves `objective_scored`).
+3. Dead 2/3 fallbacks removed; `draw_count` is computed once in `incentive_program` and carried in
+   the offer ctx (`int(ctx["draw_count"])` in both readers).
+4. `docs/rules/R51.md` — the Incentive Program reading now names the 2026-12-06 user decision
+   (`docs/tickets/QUEUE.md`) that overrides the literal "draw if they do not" text.
+5. `tests/test_pax_agendas_0.py` — `test_incentive_program_against_draws_three`: stage II
+   (`centralize_trade`), top Against voter can score, answers "draw", 3 cards, no VP.
+6. `src/core/hooks/agendas_pax.py` — `incentive_choice` rejects an unknown/missing `take` with
+   `ValueError` (HTTP 422) instead of silently drawing.
+
+Changed files:
+- `src/core/hooks/agendas_pax.py`
+- `docs/rules/R51.md`
+- `tests/test_pax_agendas_0.py`
+- `tests/test_flows_agenda.py`
+- `tests/test_activity.py`
+- `docs/tickets/T-0130-pax-incentive-program-choice.md`
+
+QA (this session):
+- `uv run pytest -q tests/test_pax_agendas_0.py tests/test_flows_agenda.py tests/test_activity.py`
+  → 113 passed.
+- `uv run ruff check src/core/hooks/agendas_pax.py tests/test_pax_agendas_0.py
+  tests/test_flows_agenda.py tests/test_activity.py` → No issues found.
+- `uv run mypy src/core/hooks/agendas_pax.py tests/test_pax_agendas_0.py
+  tests/test_flows_agenda.py tests/test_activity.py` → Success: no issues found.
+
+Skipped: full suite and the `tests/engine/` run — the orchestrator runs them at the end.

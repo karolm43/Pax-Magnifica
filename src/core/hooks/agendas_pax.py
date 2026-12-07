@@ -851,8 +851,7 @@ def incentive_program(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> No
 def _incentive_choice_inputs(
     state: GameState, registry: StaticDataRegistry, pid: str, ctx: Mapping[str, Any]
 ) -> list[Input]:
-    outcome = str(ctx.get("outcome") or "")
-    draw_count = int(ctx.get("draw_count") or (2 if outcome == "for" else 3))
+    draw_count = int(ctx["draw_count"])
     return [
         _choice(
             "take",
@@ -878,15 +877,17 @@ def _incentive_choice_inputs(
 def incentive_choice(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
     params = _params(ctx)
     card = str(ctx.get("card") or "")
-    outcome = str(ctx.get("outcome") or "")
-    draw_count = int(ctx.get("draw_count") or (2 if outcome == "for" else 3))
-    if params.get("take") == "score":
+    draw_count = int(ctx["draw_count"])
+    take = params.get("take")
+    if take == "score":
         registry = _registry()
         grid = state_grid.grid_from_state(state, registry)
         scored = objectives.score_public(state, registry, grid, pid, card, ignore_phase=True)
         state.adopt(scored)
-    else:
+    elif take == "draw":
         card_draw.draw_action_cards(state, pid, draw_count)
+    else:
+        raise ValueError("Choose whether to score the objective or draw action cards.")
 
 
 # --- internal event helper ---------------------------------------------------------------------

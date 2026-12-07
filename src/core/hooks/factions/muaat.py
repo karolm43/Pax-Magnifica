@@ -974,7 +974,7 @@ def move_avernus(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> No
                        f"Avernus moved to system {dest}", position=dest)
 
 # --- PAX mechs (T-0116) ---
-rules_hooks.declare_data_driven("units:muaat_mech", variant="black_spectrum")
+rules_hooks.declare_data_driven("units:muaat_mech", variant=variants.BLACK_SPECTRUM)
 # PAX Ember Colossus: "When you use your STAR FORGE faction ability or your flagship's ability in
 # this system or an adjacent system, you may place 1 infantry ... with this unit." The Star Forge
 # clause repeats the official one; the flagship clause is the delta (F_muaat.md:84 - any use of
