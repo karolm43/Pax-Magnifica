@@ -53,8 +53,8 @@ const feature: LoreMap = {};
 
 /** Faction units (flagships, mechs, unique ships/ground forces). */
 const unit: LoreMap = {
-  "plenaryorbital": "Fighters came off the Plenary's launch rails in continuous streams, and two borrowed cruisers sat in its cradle bays without once touching the fleet ledger. On the market deck, a Hacan broker sold the ring's spare berths by the hour.", // Plenary Orbital [ABS]
-  "tyrantslament": "The *Tyrant's Lament* crossed the Cormund shear without a scratch, running lights dark and guns cold. The picket captain hailed it three times, then ordered his own ships to change course.", // Tyrant's Lament [ABS]
+  "plenaryorbital": "The ring was raised to seat every delegation of the Lazax Plenary at once, and its berths still hold that many hulls. No foreign writ has ever been served aboard it.", // Plenary Orbital [ABS]
+  "tyrantslament": "It keeps no admiral's doctrine and heeds no court's decree. Fleets that chart a way around a dying star find the black hull already waiting on the far side.", // Tyrant's Lament [ABS]
 };
 
 /** Action cards. */
@@ -66,9 +66,9 @@ const actionCard: LoreMap = {
 const relic: LoreMap = {
   "lightrailordnance": "A single sparkle was the only warning the Yin fleet had before a massive hole had been punched through the hull of the Van Hague.\nThen, searing light.", // Lightrail Ordnance [BSP]
   "absol_luxarchtreatise": "The brass-bound Treatise lay open on the admiral's plotting table, its margins crowded with the fleet orders of a war ten thousand years old. She ran a finger down a Lazax supply route, then gave the order to throw the entire reserve fleet down it.", // Luxarch Treatise [ABS]
-  "absol_plenaryorbital": "The berthing charter ran to forty pages, and the planetary governor signed every one before the ring's shadow had cleared her capital. By dusk the orbital hung overhead, and the yard crews were already sliding a fresh hull out of its cradle.", // Plenary Orbital [ABS]
+  "absol_plenaryorbital": "\"Every treaty of the Empire was signed beneath that ring,\" Elder Qanoj said, watching the Plenary settle into its new orbit. \"None of them was ever broken there.\"", // Plenary Orbital [ABS]
   "absol_syncretone": "The Syncretone sat on the clerk's tray like a dropped button, and the tally board above the chamber swung sharply the moment it was entered. Two days later, a Hacan convoy slipped through a Letnev blockade without a shot fired.", // The Syncretone [ABS]
-  "absol_tyrantslament": "The orbital battery over Resculon fired three times and hit nothing. The black dreadnought came on through the debris, its guns already warm.", // Tyrant's Lament [ABS]
+  "absol_tyrantslament": "The last emperor of the Lazax laid its keel to mourn a throne he had already lost. When the court fled Mecatol, the *Tyrant's Lament* stayed behind, and no decree written since has bound it.", // Tyrant's Lament [ABS]
 };
 
 /** Exploration cards. */
