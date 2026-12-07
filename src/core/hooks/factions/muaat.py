@@ -371,14 +371,6 @@ rules_hooks.declare_data_driven(f"technologies:{PROTOTYPE_WAR_SUN}")
 rules_hooks.declare_data_driven("units:muaat_warsun")
 rules_hooks.declare_data_driven("units:muaat_warsun2")
 rules_hooks.declare_data_driven("units:muaat_warsun2", variant=variants.BLACK_SPECTRUM)
-# Partial: the card lets the owner assign a hit to this unit; the engine opens the choice only
-# after a SUSTAIN DAMAGE use, so an undamaged war sun's deliberate hit assignment is not a
-# separate input yet (T-0113 review item 6).
-rules_hooks.declare_partial(
-    f"technologies:{PROTOTYPE_WAR_SUN}",
-    "assigning a hit to an undamaged war sun without SUSTAIN DAMAGE is not a separate input",
-    variant=variants.BLACK_SPECTRUM,
-)
 
 # PAX Prototype War Sun II: "Other players' units in this system lose PLANETARY SHIELD" is broader
 # than the ordinary war sun's attacking-only ignore (``invasion_common._attacker_ignores_shield``).
@@ -419,6 +411,22 @@ def _pws_supernova_ready(state: GameState, player_id: str, ctx: Mapping[str, Any
     )
 
 
+def _pws_supernova_destroyed(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """A hit was assigned to this war sun without SUSTAIN DAMAGE, so it was destroyed.
+
+    The card asks only for a hit to be assigned; SUSTAIN DAMAGE is one way to assign it (and
+    cancel it), a plain destruction is the other. ``ctx["assigned"]`` is set by
+    ``unit_ops.remove_units`` exactly when the owner's own loss assignment destroyed the unit,
+    so a war sun destroyed by some other effect does not open the offer.
+    """
+    return (
+        _pws_supernova_ready(state, player_id, ctx)
+        and bool(ctx.get("assigned"))
+        and ctx.get("zone") == _SPACE
+        and int(ctx.get("count") or 0) > 0
+    )
+
+
 def pws2_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str, _ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
@@ -443,10 +451,12 @@ def prototype_war_sun_supernova(
     """Prototype War Sun II PAX: assign a hit to this unit to treat 1 system (not Mecatol Rex) that
     contains your flagship as a supernova for the duration of that action.
 
-    The hit is assigned by the normal rules (SUSTAIN DAMAGE - the war sun has it), so the window is
-    a unit that used SUSTAIN DAMAGE; the system is a separate choice. The effect lasts to the end of
-    the tactical action (``Duration.TACTICAL_ACTION``) - a component action has no such scope, so
-    it expires with the turn instead.
+    The hit is assigned by the normal rules: an undamaged war sun uses SUSTAIN DAMAGE and the
+    offer opens here (this trigger), a destroyed one opens the same offer from
+    ``prototype_war_sun_supernova_destroyed`` (a hit assigned without SUSTAIN DAMAGE). The
+    system is a separate choice. The effect lasts to the end of the action: the tactical action
+    (``Duration.TACTICAL_ACTION``) or, for a combat a component action started, that combat
+    (``Duration.COMBAT`` - the component action is over when its combat is).
     """
     position = str((ctx.get("params") or {}).get("position") or "")
     if position not in _flagship_systems(state, player_id):
@@ -454,12 +464,26 @@ def prototype_war_sun_supernova(
     active_effects.add_effect(
         state,
         map_anomalies.SUPERNOVA_EFFECT,
-        Duration.TACTICAL_ACTION if state.active_system is not None else Duration.TURN,
+        Duration.TACTICAL_ACTION if state.tactical_step is not None else Duration.COMBAT,
         owner=player_id,
         data={"position": position, "silent": True},
     )
     ability_notes.note(state, player_id, f"technologies:{PROTOTYPE_WAR_SUN}",
                        f"supernova in system {position}")
+
+
+@on_event(
+    GameEvent.UNIT_DESTROYED, Moment.AFTER, HookSource(SOURCE_UNIT, PROTOTYPE_WAR_SUN_UNIT),
+    optional=True, condition=_pws_supernova_destroyed, inputs=pws2_inputs,
+    covers=f"technologies:{PROTOTYPE_WAR_SUN}", variant=variants.BLACK_SPECTRUM,
+    label="Prototype War Sun II: supernova",
+)
+def prototype_war_sun_supernova_destroyed(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> None:
+    """Prototype War Sun II PAX: the assigned hit had no SUSTAIN DAMAGE to cancel it, so the war
+    sun is destroyed; the owner still gets the supernova for the rest of the action."""
+    prototype_war_sun_supernova(state, player_id, ctx)
 
 
 # ------------------------------------------------------------------ The Inferno (flagowiec)

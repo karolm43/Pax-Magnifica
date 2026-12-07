@@ -1124,3 +1124,14 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - The feed shows "strategy card exhausted / readied"; web-data reports exhausted separately from played.
 - QA: targeted set 276 passed; ruff, mypy, tsc clean; ActivityPanel vitest 66 passed; independent review, 9
   findings fixed; anti-vacuity recorded.
+
+## 2026-12-08, night block 4: Prototype War Sun II, X-89 Bacterial Weapon, Dimensional Splicer (T-0205)
+
+- Prototype War Sun II: a war sun destroyed by an assigned hit (not one that used SUSTAIN DAMAGE, not one destroyed
+  by another effect) opens the supernova offer; the effect lasts for the tactical action, or for the combat when a
+  component action started it (marked as an assumption, question for the user).
+- X-89 Bacterial Weapon (PAX): in ground combat Assign Hits the owner may exhaust it to save half, rounded up, of the
+  ground forces that would really be destroyed (after SUSTAIN DAMAGE). Bombardment, Space Cannon and other
+  destruction paths are not offered yet, so the card stays partial.
+- Dimensional Splicer needed no change; a test pins two hits on two ship types.
+- QA: targeted set 238 passed; ruff, mypy clean; independent review, 9 findings fixed; anti-vacuity recorded.

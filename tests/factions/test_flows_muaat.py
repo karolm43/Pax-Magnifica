@@ -201,6 +201,37 @@ def test_pax_prototype_war_sun_supernova() -> None:
     )
 
 
+@covers("technologies:pws2")
+def test_pax_prototype_war_sun_supernova_after_a_destroying_hit() -> None:
+    """PAX Prototype War Sun II: a hit assigned without SUSTAIN DAMAGE (the war sun is already
+    damaged) destroys it and still opens the supernova offer for the rest of the action."""
+    pax = StaticDataRegistry(content_set=variants.PAX)
+    flow = Flow(pax, "muaat", pax=True)
+    flow.player(lambda p: p["technologies"].append("pws2"))
+    flow.space(flow.home, flow.me, {"flagship": 1})
+    position, _ = flow.plain_pair()
+    flow.space(position, flow.me, {"warsun": 1})
+    flow.space(position, flow.other, {"dreadnought": 3})
+
+    def damage(s: Json) -> None:
+        s["systems"][position]["damaged_units"] = {"space": {flow.me: {"warsun": 1}}}
+
+    flow.edit(damage)
+    flow.activate(position)
+    flow.to_step("SPACE_COMBAT")
+    flow.start_space_combat()
+    flow.fight(stop=lambda: flow.has_offer("Prototype War Sun II: supernova"))
+    assert flow.has_offer("Prototype War Sun II: supernova")
+    assert "warsun" not in flow.state()["systems"][position]["space_units"].get(flow.me, {})
+    flow.accept("Prototype War Sun II: supernova", {"position": flow.home})
+    effects = flow.state().get("active_effects", [])
+    assert any(
+        effect["key"] == "units:muaat_warsun2:supernova"
+        and effect["data"].get("position") == flow.home
+        for effect in effects
+    )
+
+
 # ------------------------------------------------------------------ PAX leaders B (T-0118)
 
 

@@ -109,10 +109,12 @@ Scope: the PAX space dock and ship upgrades (T-0113) and the PAX mechs (T-0116).
   src: card units/bsp_muaat_warsun2; tirules R_supernova.md#Notes
 - [C] The chosen system must contain the owner's flagship, must not be the Mecatol Rex system and must not already be a supernova.
   src: card units/bsp_muaat_warsun2; ticket T-0113
-- [C] The effect lasts until the end of that action, tactical or component.
-  src: card units/bsp_muaat_warsun2; ticket T-0113
-- [C] Assigning the hit follows the normal SUSTAIN DAMAGE rules, because the war sun has SUSTAIN DAMAGE.
-  src: card units/bsp_muaat_warsun2; ticket T-0113
+- [C] The effect lasts until the end of that action, tactical or component. ⚠️ ASSUMPTION (no ruling source): a combat that a component action started ends that action, so the effect expires with the combat.
+  src: card units/bsp_muaat_warsun2; ticket T-0113; ticket T-0205
+- [C] Any hit assigned to the war sun opens the offer, with or without SUSTAIN DAMAGE: an undamaged war sun may use SUSTAIN DAMAGE and keep the hit cancelled, and a hit assigned without it destroys the war sun.
+  src: card units/bsp_muaat_warsun2; ticket T-0205
+- [C] A war sun destroyed by an effect that did not assign a hit to it was not a hit assignment and does not open the offer.
+  src: card units/bsp_muaat_warsun2; ticket T-0205
 - [C] The system stays a supernova for the rest of the action even if the flagship leaves it.
   src: card units/bsp_muaat_warsun2; ticket T-0113
 - [B] Units already in that system are unharmed: a supernova only stops movement into or through it.
@@ -234,7 +236,4 @@ None.
 
 ## Implementation gaps
 
-Not rulings: two places where the engine does not match the points above (fix tickets to follow).
-
-- Prototype War Sun II: assigning a hit to an undamaged war sun that does not use SUSTAIN DAMAGE has no separate input, so the supernova offer opens only after a SUSTAIN DAMAGE use (`src/core/hooks/factions/muaat.py:434-436`; declared partial in `docs/rules/R67.md` §67.9).
-- Prototype War Sun II: in a component action the supernova effect is added with `Duration.TURN`, so it lasts past the end of that action (`src/core/hooks/factions/muaat.py:457`), while the point above and `ticket T-0113` end it with the action. R67 §67.9 ("expires with the turn") is wrong against the card ("for the duration of that action"); the card wins.
+None.

@@ -186,6 +186,9 @@ def start_combat(
 
 # The Roll Dice step of a combat round (``COMBAT_STEP`` ctx ``step``; The Thundarian 62.21).
 ROLL_DICE_STEP = "roll_dice"
+# The Assign Hits step (``COMBAT_STEP`` ctx ``step``): "when your ground forces would be
+# destroyed" offers (X-89 Bacterial Weapon PAX in ``hooks/technologies_pax.py``).
+ASSIGN_HITS_STEP = "assign_hits"
 _RESUME_ROLL = "roll"  # after "start of the Roll Dice step" decisions: back to step ROLL
 
 # Zdolność Assault Cannon (``hooks/technologies_combat``) - osobny etap startu walki.
@@ -701,6 +704,9 @@ def resume_after_triggers(
         return _apply_afb(new_state, grid, registry)
     if resume == _RESUME_ASSIGN:
         return _open_assign(new_state, grid, registry)
+    if resume == _RESUME_ASSIGN_X89:
+        combat.step = CombatStep.ASSIGN
+        return _open_assign(new_state, grid, registry, x89_offered=True)
     if resume == _RESUME_ROLL:
         combat.step = CombatStep.ROLL  # back at the Roll Dice step (The Thundarian)
         if any(
@@ -1114,6 +1120,7 @@ def _raid_formation(
 
 _RESUME_AFB = "afb_apply"
 _RESUME_ASSIGN = "assign"  # po ofertach „po rzucie”: otwórz przypisanie strat
+_RESUME_ASSIGN_X89 = "assign_x89"  # po ofertach X-89: otwórz przypisanie bez pytania drugi raz
 _RESUME_RETREAT = "retreat"  # po decyzjach ze strat (Brother Milor): krok Retreat albo koniec rundy
 
 
@@ -1555,9 +1562,20 @@ def _direct_hits_to_non_fighters(
             _add_hit_target(combat, victim, targets, hits, " / ".join(names))
 
 
-def _open_assign(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -> GameState:
-    """Okno przypisania strat po rzutach rundy (albo koniec rundy, gdy nikt nie ma trafień)."""
+def _open_assign(state: GameState, grid: HexGrid, registry: StaticDataRegistry,
+                 *, x89_offered: bool = False) -> GameState:
+    """Okno przypisania strat po rzutach rundy (albo koniec rundy, gdy nikt nie ma trafień).
+
+    ``x89_offered`` = the resume after the X-89 Bacterial Weapon prevention offers: the offers
+    were made for this Assign Hits step already, so a declined card does not ask again.
+    """
     combat = _combat(state)
+    if not x89_offered:
+        _offer_ground_force_prevention(state, grid, registry)
+        if state.pending_offers:
+            combat.step = CombatStep.TRIGGERS
+            combat.resume = _RESUME_ASSIGN_X89
+            return state
     _direct_hits_to_non_fighters(state, grid, registry, combat)
     queue = [
         pid
@@ -1575,6 +1593,38 @@ def _open_assign(state: GameState, grid: HexGrid, registry: StaticDataRegistry) 
         queue,
         context={"position": combat.position},
     )
+
+
+def _offer_ground_force_prevention(
+    state: GameState, grid: HexGrid, registry: StaticDataRegistry
+) -> None:
+    """``COMBAT_STEP`` "assign_hits" before hits are assigned: "when your ground forces would be
+    destroyed" windows (X-89 Bacterial Weapon PAX).
+
+    Fired only in a ground combat (the card says "on a planet"). ``destroyed`` counts the ground
+    forces that the pending hits would actually destroy after every SUSTAIN DAMAGE the owner could
+    use, so a hit a mech can cancel does not open the offer. The owner decides before submitting
+    the assignment, so the remaining hits (and so the surviving units) stay their choice."""
+    combat = _combat(state)
+    if combat.kind != "ground":
+        return
+    for pid in (combat.defender, combat.attacker):
+        hits = required_hits(state, grid, registry, pid)
+        if hits <= 0:
+            continue
+        units = assign_units(state, grid, registry, pid)
+        sustainable = sum(u.sustainable for u in units) * sustain_cancels(state, pid)
+        destroyed = max(0, hits - sustainable)
+        if destroyed <= 0:
+            continue
+        triggers.fire(
+            state, GameEvent.COMBAT_STEP, Moment.START, subject=pid,
+            ctx={
+                "step": ASSIGN_HITS_STEP, "player": pid, "kind": combat.kind,
+                "position": combat.position, "planet": combat.planet or "",
+                "hits": hits, "destroyed": destroyed,
+            },
+        )
 
 
 # -------------------------------------------------------------------------- straty

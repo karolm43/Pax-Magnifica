@@ -114,6 +114,7 @@ _SUPERNOVA = "SUPERNOVA"
 _GROUND = GROUND_FORCES
 _WAR_SUN = "warsun"
 _FIGHTER = "fighter"
+# ``battle.ASSIGN_HITS_STEP`` is read in the condition (local import: battle imports this package).
 
 
 def _src(alias: str) -> HookSource:
@@ -1492,10 +1493,57 @@ def x89_pax_destroy(state: GameState, player_id: str, ctx: Mapping[str, Any]) ->
             )
 
 
+def _x89_prevention_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """"When 1+ of your ground forces on a planet would be destroyed": this Assign Hits step."""
+    from src.core import battle  # local: battle imports the hook package
+
+    if ctx.get("step") != battle.ASSIGN_HITS_STEP or ctx.get("kind") != "ground":
+        return False
+    if ctx.get("player") != player_id or not _ready(state, player_id, X89):
+        return False
+    system = state.systems.get(str(ctx.get("position") or ""))
+    planet = str(ctx.get("planet") or "")
+    if int(ctx.get("destroyed") or 0) <= 0 or system is None or not planet:
+        return False
+    forces = system.planet_units.get(planet, {}).get(player_id, {})
+    return any(count > 0 and base_type in _GROUND for base_type, count in forces.items())
+
+
+@on_event(
+    GameEvent.COMBAT_STEP,
+    Moment.START,
+    _src(X89),
+    optional=True,
+    condition=_x89_prevention_ready,
+    covers=f"technologies:{X89}",
+    label="X-89 Bacterial Weapon: half of the destroyed ground forces survive",
+    variant=PAX,
+)
+def x89_pax_prevent(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """X-89 PAX: exhaust to stop half (rounded up) of the ground forces that this Assign Hits step
+    would destroy.
+
+    ``ctx["destroyed"]`` counts them after every SUSTAIN DAMAGE the owner could use. The offer
+    comes before the owner submits the assignment: the remaining hits are assigned by the owner,
+    so the owner picks which units survive (the PAX ruling on the second clause).
+    """
+    combat = state.active_combat
+    hits = int(ctx.get("hits") or 0)
+    destroyed = int(ctx.get("destroyed") or 0)
+    if combat is None or hits <= 0 or destroyed <= 0:
+        return
+    survivors = -(-destroyed // 2)  # rounded up
+    exhaust.exhaust_technology(state, player_id, X89)
+    combat.pending_hits[player_id] = max(0, hits - survivors)
+    combat.card_hits[player_id] = min(
+        combat.card_hits.get(player_id, 0), combat.pending_hits[player_id]
+    )
+
+
 rules_hooks.declare_partial(
     f"technologies:{X89}",
-    "'when your ground forces would be destroyed, half (rounded up) are not destroyed' has no "
-    "destruction-prevention step for ground forces in the engine",
+    "clause 2 opens only in a ground combat's Assign Hits step; bombardment, Space Cannon, "
+    "AFB, the other Assign Hits windows and action-card destruction do not offer it",
     variant=PAX,
 )
 

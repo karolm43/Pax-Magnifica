@@ -34,6 +34,7 @@ from src.core import (
 from src.core.components import ComponentCategory
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import (
+    ActiveCombat,
     GameState,
     Phase,
     PlayerState,
@@ -680,6 +681,34 @@ def _ds_case() -> PaxCardCase:
         outcome=hits,
         visible=False,
     )
+
+
+def test_pax_dimensional_splicer_keeps_each_hit_on_its_named_ship(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Two hits, two different ship types: the shared hit machinery must not merge them."""
+    state = _base(1, p1="creuss")
+    _tech(state, "p1", "ds")
+    system = _add(state, "000", "82b", ["mallice"])
+    system.space_units = {"p1": {"destroyer": 1}, "p2": {"cruiser": 1, "destroyer": 1}}
+    state.active_combat = ActiveCombat(
+        kind="space", position="000", attacker="p1", defender="p2"
+    )
+    with bound_registry(pax_registry):
+        triggers.fire(
+            state, GameEvent.COMBAT, Moment.START, subject="p1",
+            ctx={"kind": "space", "position": "000", "attacker": "p1", "defender": "p2"},
+        )
+        offer = next(o for o in state.pending_offers if "Dimensional Splicer" in o.label)
+        state = triggers.accept_offer(
+            state, "p1", offer.id, {"target1": "cruiser", "target2": "destroyer"},
+        )
+    combat = state.active_combat
+    assert combat is not None
+    target = combat.hit_targets["p2"]
+    assert target["per_type"] == {"cruiser": 1, "destroyer": 1}
+    assert target["plain_count"] == 0
+    assert sorted(target["types"]) == ["cruiser", "destroyer"]
 
 
 # ============================================================================ Aerie Hololattice

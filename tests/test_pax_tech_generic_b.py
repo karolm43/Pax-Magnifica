@@ -19,9 +19,12 @@ import pytest
 from src.api import web_agenda
 from src.core import (
     agenda_phase,
+    battle,
     board_graph,
+    damage,
     exhaust,
     exploration,
+    offers,
     production,
     rules_hooks,
     technology_abilities,
@@ -30,7 +33,9 @@ from src.core import (
 )
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
+    ActiveCombat,
     AgendaPhaseState,
+    CombatStep,
     ExplorationState,
     GameState,
     Phase,
@@ -576,7 +581,7 @@ def _x89_case() -> PaxCardCase:
         outcome=_x89_remaining,
         label="offer:accept:of1",
         visible=True,
-        partial=True,
+        partial=True,  # clause 2 covers only the ground combat Assign Hits step
     )
 
 
@@ -871,6 +876,110 @@ def test_pax_x89_needs_the_active_players_tactical_action(
                  "position": "000", "count": 1},
         )
     assert not [o for o in state.pending_offers if o.player_id == "p1"]
+
+
+def _x89_ground_combat_state(
+    seed: int,
+    *,
+    mine: dict[str, int] | None = None,
+    hits: int = 3,
+    card_hits: int = 0,
+) -> GameState:
+    """p1 has ground forces on Wellon and covers ``hits`` ground-combat hits; p2 has 1 infantry."""
+    units = dict(mine or {"infantry": 3})
+    system = _wellon_system("000", {"p1": units, "p2": {"infantry": 1}})
+    state = _state({"000": system}, seed=seed)
+    _techs(state, "p1", "x89c4")
+    state.active_system = "000"
+    combat = ActiveCombat(
+        kind="ground", position="000", planet="wellon", attacker="p1", defender="p2"
+    )
+    combat.step = CombatStep.ROLL
+    combat.pending_hits = {"p1": hits}
+    if card_hits:
+        combat.card_hits = {"p1": card_hits}
+    state.active_combat = combat
+    return state
+
+
+def test_pax_x89_half_of_the_destroyed_ground_forces_survive(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _x89_ground_combat_state(1)
+    grid = _grid()
+    with bound_registry(pax_registry), _grid_bound(grid):
+        state = battle._open_assign(state, grid, pax_registry)
+        offer = next(o for o in state.pending_offers if "X-89" in o.label)
+        state = offers.accept(state, grid, pax_registry, "p1", offer.id)
+        # ceil(3 / 2) = 2 units are not destroyed: 1 hit is left to assign.
+        assert battle.required_hits(state, grid, pax_registry, "p1") == 1
+        state = battle.assign_combat_hits(
+            state, grid, pax_registry, "p1",
+            sustain={}, destroy={"infantry": 1}, destroy_damaged={},
+        )
+    assert state.systems["000"].planet_units["wellon"]["p1"]["infantry"] == 2
+    assert "x89c4" in state.players["p1"].exhausted_technologies
+
+
+def test_pax_x89_does_not_offer_when_sustain_can_cancel_every_hit(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """1 mech, 1 hit: the mech can use SUSTAIN DAMAGE, so no ground force would be destroyed."""
+    state = _x89_ground_combat_state(1, mine={"mech": 1}, hits=1)
+    grid = _grid()
+    with bound_registry(pax_registry), _grid_bound(grid):
+        state = battle._open_assign(state, grid, pax_registry)
+    assert not [o for o in state.pending_offers if "X-89" in o.label]
+    assert state.pending_window is not None
+    assert state.players["p1"].exhausted_technologies == []
+
+
+def test_pax_x89_mixed_ground_forces_count_the_real_losses(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """1 mech + 2 infantry, 3 hits: the mech's SUSTAIN DAMAGE leaves 2 real losses (ceil 2 / 2 = 1
+    survives), so 1 infantry is destroyed and the mech ends damaged."""
+    state = _x89_ground_combat_state(1, mine={"mech": 1, "infantry": 2}, hits=3)
+    grid = _grid()
+    with bound_registry(pax_registry), _grid_bound(grid):
+        state = battle._open_assign(state, grid, pax_registry)
+        offer = next(o for o in state.pending_offers if "X-89" in o.label)
+        state = offers.accept(state, grid, pax_registry, "p1", offer.id)
+        state = battle.assign_combat_hits(
+            state, grid, pax_registry, "p1",
+            sustain={"mech": 1}, destroy={"infantry": 1}, destroy_damaged={},
+        )
+    planet = state.systems["000"]
+    assert planet.planet_units["wellon"]["p1"]["infantry"] == 1
+    assert damage.damaged_count(planet, "wellon", "p1", "mech") == 1
+    assert "x89c4" in state.players["p1"].exhausted_technologies
+
+
+def test_pax_x89_keeps_card_hits_within_the_pending_hits(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _x89_ground_combat_state(1, hits=3, card_hits=2)
+    grid = _grid()
+    with bound_registry(pax_registry), _grid_bound(grid):
+        state = battle._open_assign(state, grid, pax_registry)
+        offer = next(o for o in state.pending_offers if "X-89" in o.label)
+        state = offers.accept(state, grid, pax_registry, "p1", offer.id)
+    combat = state.active_combat
+    assert combat is not None
+    assert combat.pending_hits["p1"] == 1
+    assert combat.card_hits["p1"] <= combat.pending_hits["p1"]
+
+
+def test_official_x89_has_no_destruction_prevention_offer(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _x89_ground_combat_state(1)
+    grid = _grid()
+    with bound_registry(registry), _grid_bound(grid):
+        state = battle._open_assign(state, grid, registry)
+    assert not [o for o in state.pending_offers if "X-89" in o.label]
+    assert state.pending_window is not None
+
 
 
 def test_pax_hyper_metabolism_readies_free_in_the_status_phase(

@@ -19,8 +19,10 @@ from typing import Any
 import pytest
 
 from src.core import (
+    battle,
     board_graph,
     capacity,
+    damage,
     floating_structures,
     map_anomalies,
     movement,
@@ -28,9 +30,12 @@ from src.core import (
     planet_stats,
     production,
     triggers,
+    unit_ops,
 )
-from src.core.game_events import GameEvent, Moment
+from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import (
+    ActiveCombat,
+    CombatStep,
     GameState,
     InvasionPhase,
     InvasionState,
@@ -524,7 +529,6 @@ def _pws2_case() -> PaxCardCase:
         ),
         outcome=supernova,
         visible=True,
-        partial=True,  # a hit on an undamaged war sun is not a separate input yet
     )
 
 
@@ -595,4 +599,118 @@ def test_pax_cabal_rift_is_re_registered(
             found = map_anomalies.extra_anomalies(state)
             assert map_anomalies.GRAVITY_RIFT in found.get(DOCK_SYSTEM, set())
             assert movement_paths.rolls_at(state, "p1", DOCK_SYSTEM) is False
+
+
+# ------------------------------------------------- Prototype War Sun II without SUSTAIN DAMAGE
+
+
+def _pws2_combat_state(seed: int, *, tactical: bool = True) -> GameState:
+    """p1 (Muaat) has a damaged war sun in the active system and the flagship in 001.
+
+    A damaged war sun cannot use SUSTAIN DAMAGE, so the assigned hit destroys it - the second
+    way to assign a hit that the card allows.
+    """
+    state = _state(seed, faction="muaat")
+    _techs(state, "p1", "pws2")
+    state.tactical_step = TacticalStep.SPACE_COMBAT if tactical else None
+    state.active_system = DOCK_SYSTEM
+    state.systems["001"] = SystemState(
+        position="001", system_id="19", space_units={"p1": {"flagship": 1}}
+    )
+    system = state.systems[DOCK_SYSTEM]
+    system.space_units = {"p1": {"warsun": 1}, "p2": {"dreadnought": 1}}
+    damage.set_damaged(system, "space", "p1", "warsun", 1)
+    combat = ActiveCombat(kind="space", position=DOCK_SYSTEM, attacker="p1", defender="p2")
+    combat.step = CombatStep.ROLL
+    combat.pending_hits = {"p1": 1}
+    state.active_combat = combat
+    return state
+
+
+def _accept_pws2(state: GameState) -> GameState:
+    offer = next(
+        (o for o in state.pending_offers if "Prototype War Sun II" in o.label), None
+    )
+    assert offer is not None, [o.label for o in state.pending_offers]
+    return triggers.accept_offer(state, "p1", offer.id, {"position": "001"})
+
+
+def test_pax_war_sun_hit_without_sustain_still_offers_the_supernova(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _pws2_combat_state(1)
+    grid = _grid()
+    with bound_registry(pax_registry):
+        state = battle._open_assign(state, grid, pax_registry)
+        state = battle.assign_combat_hits(
+            state, grid, pax_registry, "p1",
+            sustain={}, destroy={}, destroy_damaged={"warsun": 1},
+        )
+        assert "warsun" not in state.systems[DOCK_SYSTEM].space_units.get("p1", {})
+        state = _accept_pws2(state)
+        found = map_anomalies.extra_anomalies(state)
+    assert map_anomalies.SUPERNOVA in found.get("001", set())
+
+
+def test_pax_war_sun_destroyed_by_an_effect_does_not_offer_the_supernova(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _pws2_combat_state(2)
+    with bound_registry(pax_registry):
+        unit_ops.remove_units(
+            state, state.systems[DOCK_SYSTEM], "space", "p1", "warsun", 1,
+            unit_ops.UnitCause.DESTROYED,
+        )
+        offered = [o for o in state.pending_offers if "Prototype War Sun II" in o.label]
+    assert not offered
+
+
+def test_pax_war_sun_supernova_ends_with_the_tactical_action(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _pws2_combat_state(4)
+    grid = _grid()
+    with bound_registry(pax_registry):
+        state = battle._open_assign(state, grid, pax_registry)
+        state = battle.assign_combat_hits(
+            state, grid, pax_registry, "p1",
+            sustain={}, destroy={}, destroy_damaged={"warsun": 1},
+        )
+        state = _accept_pws2(state)
+        effect = next(e for e in state.active_effects if e.key == map_anomalies.SUPERNOVA_EFFECT)
+        assert effect.scope == Duration.TACTICAL_ACTION.value
+        triggers.fire(
+            state, GameEvent.TACTICAL_ACTION, Moment.END, subject="p1",
+            ctx={"player": "p1", "position": DOCK_SYSTEM},
+        )
+        assert map_anomalies.SUPERNOVA not in map_anomalies.extra_anomalies(state).get(
+            "001", set()
+        )
+
+
+def test_pax_war_sun_supernova_ends_with_the_component_action_combat(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _pws2_combat_state(3, tactical=False)
+    grid = _grid()
+    with bound_registry(pax_registry):
+        state = battle._open_assign(state, grid, pax_registry)
+        state = battle.assign_combat_hits(
+            state, grid, pax_registry, "p1",
+            sustain={}, destroy={}, destroy_damaged={"warsun": 1},
+        )
+        state = _accept_pws2(state)
+        effect = next(e for e in state.active_effects if e.key == map_anomalies.SUPERNOVA_EFFECT)
+        assert effect.scope == Duration.COMBAT.value
+        assert map_anomalies.SUPERNOVA in map_anomalies.extra_anomalies(state).get(
+            "001", set()
+        )
+        triggers.fire(
+            state, GameEvent.COMBAT, Moment.END, subject="p1",
+            ctx={"kind": "space", "position": DOCK_SYSTEM},
+        )
+        assert map_anomalies.SUPERNOVA not in map_anomalies.extra_anomalies(state).get(
+            "001", set()
+        )
+
 

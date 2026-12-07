@@ -1495,7 +1495,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "muaat_mech": ("registration", 3),
             "muaat_warsun2": ("registration", 1),
             "muaatcommander": ("registration", 3),
-            "pws2": ("registration", 3),
+            "pws2": ("registration", 2),
         },
         "_fires_blocker": {
             "fires": ("registration", 1),
@@ -1537,6 +1537,10 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "prototype_war_sun_supernova": {
             "muaat_warsun2": ("registration", 1),
             "pws2": ("registration", 2),
+        },
+        "prototype_war_sun_supernova_destroyed": {
+            "muaat_warsun2": ("registration", 1),
+            "pws2": ("registration", 1),
         },
     },
     "src/core/hooks/factions/naalu.py": {
@@ -2474,6 +2478,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "_x89_ready": {
             "x89c4": ("registration", 1),
         },
+        "_x89_prevention_ready": {
+            "x89c4": ("registration", 1),
+        },
         "antimass_retreat_penalty": {
             "amd": ("registration", 2),
         },
@@ -2557,6 +2564,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "td": ("registration", 3),
         },
         "x89_pax_destroy": {
+            "x89c4": ("registration", 3),
+        },
+        "x89_pax_prevent": {
             "x89c4": ("registration", 3),
         },
     },

@@ -248,8 +248,8 @@ Official rulings dropped: the X-89 Bacterial Weapon ΩΩ rulings describe the of
   src: card technologies/bsp_x89c4; ticket T-0111
 - [C] The first clause needs the player to be the active player, the planet to be in the active system and a tactical action to be running. A destruction caused by a third party during that action also counts.
   src: card technologies/bsp_x89c4; ticket T-0111
-- [C] The owner of those ground forces chooses which half, rounded up, survives.
-  src: card technologies/bsp_x89c4; ticket T-0111
+- [C] The owner of those ground forces chooses which half, rounded up, survives. The engine offers the second clause only at the start of an Assign Hits step for a ground combat: exhausting it cancels ceil(destroyed / 2) of the hits (after every SUSTAIN DAMAGE the owner could use) before the owner assigns the rest, so the owner picks the survivors. Bombardment, Space Cannon, AFB, the other Assign Hits windows and action-card destruction do not offer it.
+  src: card technologies/bsp_x89c4; ticket T-0111; ticket T-0205
 
 ## Hyper Metabolism
 
@@ -552,7 +552,5 @@ Not rulings: clauses whose text is clear but that have no engine route yet (fix 
 
 - Graviton Laser System: "your units with PLANETARY SHIELD gain SUSTAIN DAMAGE" is not automated, because there is no structure hit-assignment model (`src/core/hooks/technologies_pax.py:239`).
 - Integrated Economy: "for every 2 of your structures, place 1 produced unit in an adjacent system" has no placement field in the production window (`src/core/hooks/technologies_pax.py:1332`).
-- X-89 Bacterial Weapon: "when your ground forces would be destroyed, half of those, rounded up, are not destroyed" has no destruction-prevention step for ground forces (`src/core/hooks/technologies_pax.py:1495`).
-- Prototype War Sun II: assigning a hit to an undamaged war sun without SUSTAIN DAMAGE is not a separate input (`src/core/hooks/factions/muaat.py:377`).
-- Dimensional Splicer: the shared hit machinery keeps one entry per victim, so hits on different ship types merge into one typed requirement (`src/core/battle.py:405`).
+- X-89 Bacterial Weapon: clause 2 ("half of those ground forces, rounded up, are not destroyed") is offered only in a ground combat's Assign Hits step (`src/core/hooks/technologies_pax.py:x89_pax_prevent`). Bombardment, Space Cannon, AFB, the other Assign Hits windows and action-card destruction have no destruction-prevention step and do not offer it.
 

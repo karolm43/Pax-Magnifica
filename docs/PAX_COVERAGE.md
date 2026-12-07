@@ -30,8 +30,8 @@ Unique cards: **241** (copies of one card share a row; `Copies` column).
 
 | Status | Cards |
 |---|---:|
-| `partial` | 14 |
-| `coded` | 217 |
+| `partial` | 13 |
+| `coded` | 218 |
 | `inherits-official` | 0 |
 | `text-only` | 3 |
 | `official` | 7 |
@@ -162,7 +162,7 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_ps` | Plasma Scoring | black_spectrum | `ps` | partly changed | `coded` | 1 |
 | `bsp_pi` | Predictive Intelligence | black_spectrum | `pi` | partly changed | `coded` | 1 |
 | `bsp_pm` | Production Biomes | black_spectrum | `pm` | partly changed | `coded` | 1 |
-| `bsp_pws2`, `bsp_muaat_warsun2` | Prototype War Sun II | black_spectrum | `pws2` | official text + addition | `partial` | 1 |
+| `bsp_pws2`, `bsp_muaat_warsun2` | Prototype War Sun II | black_spectrum | `pws2` | official text + addition | `coded` | 1 |
 | `bsp_pa` | Psychoarchaeology | black_spectrum | `pa` | mostly new | `coded` | 1 |
 | `bsp_st` | Sarween Tools | black_spectrum | `st` | official text + addition | `coded` | 1 |
 | `bsp_sdn` | Scanlink Drone Network | black_spectrum | `sdn` | official text + addition | `coded` | 1 |
