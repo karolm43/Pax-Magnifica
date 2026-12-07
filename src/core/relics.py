@@ -86,6 +86,85 @@ def lost_effect_for(
     return entries[-1] if entries else None
 
 
+# PAX relic units (R67.8, user decision 2026-12-07): a relic card that places ONE fixed unit and
+# the unit leave play together. The card registers the pair here. Purging the card removes the
+# unit, and ``transfer`` refuses to move such a card at all (the unit keeps it in play). The
+# reverse trip (a destroyed unit purges its card) is the card's own hook.
+_VARIANT_UNIT_OF_RELIC: dict[tuple[str, str], str] = {}
+
+
+def link_unit(relic_id: str, base_type: str, *, variant: str) -> None:
+    """Registers the unit ``relic_id`` places (``variant`` = the card version's source)."""
+    _VARIANT_UNIT_OF_RELIC[(variant, relic_id)] = base_type
+
+
+def _required_registry(registry: StaticDataRegistry | None) -> StaticDataRegistry:
+    """The game's static data: the argument, else the hooks' bound one (never a guess).
+
+    Raises:
+        ValueError: Neither was given, so a relic card cannot be resolved against the catalog.
+    """
+    from src.core import rules_hooks  # locally: keeps the module import graph acyclic
+
+    reg = registry if registry is not None else rules_hooks.bound_registry()
+    if reg is None:
+        raise ValueError(
+            "The static data registry is not bound: pass the game's registry."
+        )
+    return reg
+
+
+def unit_of_relic(registry: StaticDataRegistry, relic_id: str) -> str | None:
+    """The unit base type the card in play places, or ``None`` (not a relic unit card)."""
+    from src.core import relic_actions, variants  # locally: keeps the import graph acyclic
+
+    entries = variants.active_entries(
+        registry, relic_actions.effect_key(relic_id), None,
+        _VARIANT_UNIT_OF_RELIC, relic_id,
+    )
+    return entries[-1] if entries else None
+
+
+def take_refused(
+    state: GameState,
+    registry: StaticDataRegistry | None,
+    giver_id: str,
+    receiver_id: str,
+    relic_id: str,
+) -> bool:
+    """Would passing this card to ``receiver_id`` reach a unit that refuses the effect?
+
+    A relic UNIT card is one fixed piece: its unit ignores another player's faction abilities
+    (plots count as one - ``unit_immunity.OPPONENT_FACTION_ABILITY``), so no clause may take the
+    card away from its owner (C_relics "Plenary Orbital", "Tyrant's Lament"). :func:`transfer`
+    enforces it, and an offer's inputs ask first so the card is never even listed.
+    """
+    from src.core import unit_immunity  # locally: keeps the import graph acyclic
+
+    base_type = unit_of_relic(_required_registry(registry), relic_id)
+    if base_type is None:
+        return False
+    return unit_immunity.immune_to_faction_ability(
+        state, giver_id, base_type, receiver_id
+    )
+
+
+def _remove_linked_unit(
+    state: GameState, player_id: str, relic_id: str, registry: StaticDataRegistry | None
+) -> None:
+    """Takes the card's unit off the board (one fixed piece; mutates ``state``)."""
+    base_type = unit_of_relic(_required_registry(registry), relic_id)
+    if base_type is None:
+        return
+    from src.core import unit_ops  # locally: unit_ops imports triggers/activity
+
+    for system in state.systems.values():
+        for zone in ("space", *sorted(system.planet_units)):
+            count = unit_ops.count_in_zone(system, zone, player_id, base_type)
+            if count > 0:
+                unit_ops.remove_units(state, system, zone, player_id, base_type, count)
+
+
 def ensure_relic_deck(
     state: GameState, registry: StaticDataRegistry, rng: random.Random | None = None
 ) -> None:
@@ -231,12 +310,20 @@ def transfer(
     Dawca traci kartę (efekt utraty), odbiorca ją zdobywa (hook „when you gain”). Karta trafia
     do odbiorcy GOTOWA. ``registry`` = the game's static data (omitted = the hooks' bound one).
 
+    A relic UNIT card is never moved: its unit refuses another player's effect, so no clause may
+    take the card (``take_refused``). Every caller that moves a relic goes through this guard.
+
     Raises:
-        ValueError: Gracz nie ma tego reliktu.
+        ValueError: Gracz nie ma tego reliktu / karta należy do jednostki.
     """
     giver = state.players[giver_id]
     if relic_id not in giver.relics:
         raise ValueError(f"{giver_id} does not have the relic {relic_label(relic_id)}.")
+    if take_refused(state, registry, giver_id, receiver_id, relic_id):
+        raise ValueError(
+            f"{relic_label(relic_id)} cannot be taken: its unit is not affected by another "
+            "player's faction abilities."
+        )
     _remove(state, giver_id, relic_id, registry)
     receiver = state.players[receiver_id]
     receiver.relics = [*receiver.relics, relic_id]
@@ -252,10 +339,14 @@ def purge_relic(
 ) -> None:
     """Purge reliktu gracza: karta wychodzi z gry na stałe (nie wraca do talii ani stosu).
 
+    A relic UNIT card takes its unit off the board with it (``link_unit``; user decision
+    2026-12-07), so every purge path - Neuraloop, Lightrail, The Silver Flame - gets the removal.
+
     Mutuje ``state``. ``registry`` as in :func:`transfer`. Raises:
         ValueError: Gracz nie ma tego reliktu.
     """
     _remove(state, player_id, relic_id, registry)
+    _remove_linked_unit(state, player_id, relic_id, registry)
     state.decks.purged = [*state.decks.purged, relic_id]
 
 

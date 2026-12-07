@@ -1730,3 +1730,26 @@ def test_pax_promissory_note_play_reaches_the_feed() -> None:
     assert (entry.kind, entry.action) == ("tactical", "promissory.play")
     assert entry.actor_id == "p1"
     assert any(f.type == "ability_used" for f in entry.facts)
+
+
+def test_purging_a_relic_unit_card_takes_the_unit_off_the_board(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0186: purging Tyrant's Lament removes the ship, and the feed shows both leaving play."""
+    from src.core import relics
+
+    state = _state()
+    state.players["p1"].relics = ["absol_tyrantslament"]
+    state.systems["101"] = SystemState(
+        position="101", system_id="27", space_units={"p1": {"tyrantslament": 1}},
+    )
+    before = state.clone()
+    with bound_registry(pax_registry):
+        relics.purge_relic(state, "p1", "absol_tyrantslament", registry=pax_registry)
+    entry = derive_activity("offer:accept:of7", before, state)
+    assert entry is not None
+    facts = {(fact.type, fact.player_id, fact.value) for fact in entry.facts}
+    assert ("units", "p1", "tyrantslament") in facts
+    assert ("relic", "p1", "absol_tyrantslament") in facts
+    lost = next(f for f in entry.facts if f.type == "units")
+    assert lost.delta == -1

@@ -5,7 +5,7 @@ Core never names a card: the answers come from hooks the cards register at
 Every central point that would touch one specific unit type asks this module first, so the rest of
 that unit's fleet is unaffected - the immunity is per unit type, never per player.
 
-Three kinds of immunity (the card texts, ``assets/data/units/absol.json``):
+Four kinds of immunity (the card texts, ``assets/data/units/absol.json``):
 
 - ``ACTION_CARD`` - "not affected by action cards": the unit cannot be chosen as a card's target
   and hits produced by a card cannot be assigned to it (user decision 2026-12-07). For the
@@ -17,6 +17,11 @@ Three kinds of immunity (the card texts, ``assets/data/units/absol.json``):
   abilities or technologies") do not apply to it. Leaders and breakthroughs are not faction
   abilities or technologies and apply normally, as do other players' abilities and techs. The
   unit's own printed abilities and statistics stay.
+- ``OPPONENT_FACTION_ABILITY`` - another player's faction ability. The plots are printed on the
+  faction sheet, so a plot clause counts as a faction ability (user decision 2026-12-07): Assail
+  and Siphon ask with this kind. The Plenary Orbital refuses it for opponents and allows its
+  owner; the Tyrant's Lament refuses it from every player (its owner's own faction abilities are
+  already out through ``OWNER_ABILITY``).
 """
 
 from __future__ import annotations
@@ -29,6 +34,7 @@ from src.core.game_state import GameState
 ACTION_CARD = "action_card"
 ANOMALY = "anomaly"
 OWNER_ABILITY = "owner_ability"
+OPPONENT_FACTION_ABILITY = "opponent_faction_ability"
 
 
 def is_immune(
@@ -84,6 +90,22 @@ def ignores_owner_abilities(
     """The owner's faction abilities and technologies do not apply to the unit."""
     return is_immune(
         state, player_id, base_type, OWNER_ABILITY, source_player=player_id
+    )
+
+
+def immune_to_faction_ability(
+    state: GameState,
+    player_id: str,
+    base_type: str,
+    source_player: str | None = None,
+) -> bool:
+    """Another player's faction ability (a plot clause included) does not reach the unit.
+
+    ``source_player`` = the player whose ability is reaching the unit (the plot's controller).
+    """
+    return is_immune(
+        state, player_id, base_type, OPPONENT_FACTION_ABILITY,
+        source_player=source_player,
     )
 
 

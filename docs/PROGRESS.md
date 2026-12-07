@@ -941,3 +941,16 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Follow-ups: T-0130 item 7 (a read-only `objectives.can_score` instead of a dry run on a clone), T-0116 item 9
   (an end-to-end Valkyrie "destroyed -> hit" ground combat), T-0176's Antimass-style target technology on a mixed
   fleet, `movement_paths._RIFT_SEARCH_CAP`. Next: T-0190, then T-0186, T-0187, T-0188 and T-0189.
+
+## 2026-12-07, twelfth block: Relic units and plots (T-0186)
+
+- Plots are faction abilities (user decision 2026-12-07), so `unit_immunity` gained the
+  `OPPONENT_FACTION_ABILITY` kind: the Plenary Orbital refuses another player's and allows its owner's, the
+  Tyrant's Lament refuses every player's - in Assail, Siphon and the Seethe capture permit, all
+  through `firmament_pax._plot_immune`, no per-card if.
+- Purging a relic-unit card removes the unit: `relics.link_unit` / `unit_of_relic` (variant-aware) hold
+  the two pairs and `purge_relic` takes the hull off the board, so Neuraloop, Lightrail and The Silver
+  Flame all get it; `relics.take_refused` and `relics.transfer` refuse to move a relic-unit card at
+  all. Rules: `docs/rules/R67.md` 67.11b, `docs/rules/R59.md` 59.10.
+- QA: non-engine suite 8792 passed / 112 skipped, `ruff` and `mypy` clean; independent DeepSeek
+  review, 7 findings fixed. Next: T-0187, T-0188, T-0189.

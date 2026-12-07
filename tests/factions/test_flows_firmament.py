@@ -286,6 +286,64 @@ def test_vos_hollow_during_a_space_combat(registry: StaticDataRegistry) -> None:
     assert _me(flow)["leader_states"].get("obsidianagent") == "exhausted"
 
 
+def test_pax_seethe_never_captures_the_tyrants_lament(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0186: Seethe is a plot (a faction ability), so it can neither take the relic ship nor
+    place it back afterwards."""
+    flow = Flow(pax_registry, "firmament", pax=True)
+
+    def put(p: Json) -> None:
+        p["private"]["plot_hand"] = [x for x in p["private"]["plot_hand"] if x != "seethe"]
+        p["private"]["plot_identities"] = {"1": "seethe"}
+        p["plots"] = [{"identifier": 1, "tokens": [flow.other], "plot": "seethe"}]
+
+    flow.player(put)
+    flow.player(lambda p: p.update(relics=["absol_tyrantslament"]), pid=flow.other)
+    flow.use("ability", "puppetsoftheblade")
+    flow.player(lambda p: p.update(fleet_cc=8))
+    position, _ = flow.plain_pair()
+    flow.space(position, flow.me, {"dreadnought": 3})
+
+    def damaged_tyrant(state: Json) -> None:
+        system = state["systems"][position]
+        system["space_units"][flow.other] = {"tyrantslament": 1}
+        system["damaged_units"] = {"space": {flow.other: {"tyrantslament": 1}}}
+
+    flow.edit(damaged_tyrant)
+    flow.edit(active=flow.other)  # Seethe captures only for the DEFENDING Obsidian
+    flow.activate(position)
+    flow.post("/tactical/step/next")  # MOVEMENT -> SPACE_CANNON (the Tyrant's own cannon)
+    _pass_space_cannon(flow)
+    flow.to_step("SPACE_COMBAT")
+    flow.start_space_combat()
+    flow.fight()
+    state = flow.state()
+    assert state["systems"][position]["space_units"].get(flow.other) in (None, {})
+    assert (state["players"][flow.me].get("captured_units") or {}) == {}
+    assert "absol_tyrantslament" in state["decks"]["purged"]
+    # Nothing was captured, so the status clause has nothing to place back: no Seethe offer.
+    flow.to_status()
+    assert not flow.has_offer("Seethe"), flow.offers()
+    assert flow.state()["systems"][position]["space_units"].get(flow.me, {}).get(
+        "tyrantslament", 0
+    ) == 0
+
+
+def _pass_space_cannon(flow: Flow) -> None:
+    """The Tyrant's own SPACE CANNON opens a window; its owner passes so the combat is clean."""
+    for _ in range(4):
+        state = flow.state()
+        window = state.get("pending_window") or {}
+        if window.get("window_type") != "SPACE_CANNON":
+            return
+        queued = window["queue"][window["cursor"]]
+        flow.post(
+            "/tactical/space-cannon/pass",
+            {"faction": state["players"][queued]["faction"]},
+        )
+
+
 # ------------------------------------------------------------------ PAX mechs / breakthroughs
 
 
@@ -311,3 +369,63 @@ def test_pax_status_phase_end_viper_deploy_and_sowing(pax_registry: StaticDataRe
     assert system["planet_units"][planet][flow.me] == {"mech": 1}
     assert system["planet_owners"][planet] == flow.other
     assert flow.me in system["coexisting"][planet]
+
+
+# ------------------------------------------------ PAX relic units and the plots (T-0186)
+
+
+def _placed_plot(flow: Flow, plot: str) -> None:
+    """``plot`` in the Firmament's play area, revealed, with the rival's control token."""
+    def put(p: Json) -> None:
+        p["private"]["plot_hand"] = [x for x in p["private"]["plot_hand"] if x != plot]
+        p["private"]["plot_identities"] = {"1": plot}
+        p["plots"] = [{"identifier": 1, "tokens": [flow.other], "plot": plot}]
+
+    flow.player(put)
+
+
+def test_pax_assail_cannot_name_the_tyrants_lament(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A plot counts as a faction ability, so Assail never offers the immune relic ship."""
+    flow = Flow(pax_registry, "firmament", pax=True)
+    _placed_plot(flow, "assail")
+    position = flow.neighbor_of(flow.home)
+    flow.space(position, flow.other, {"tyrantslament": 1, "destroyer": 2})
+    flow.player(lambda p: p.update(relics=["absol_tyrantslament"]), pid=flow.other)
+    flow.use("ability", "puppetsoftheblade")
+    offer = flow.offer("Assail")
+    values = [option["value"] for option in offer["inputs"][0]["options"]]
+    assert "tyrantslament" not in values
+    assert "destroyer" in values
+    # The puppeted player picks WHICH destroyers die; the Tyrant is never a candidate there too.
+    flow.accept("Assail", {"ship_type": "destroyer"})
+    pick = flow.offer("Assail: ships to destroy", pid=flow.other)
+    options = [option["value"] for option in pick["inputs"][0]["options"]]
+    assert all("tyrantslament" not in value for value in options)
+    flow.accept(
+        "Assail: ships to destroy",
+        {"ships": [value for value in options if value.startswith(f"{position}|")]},
+        pid=flow.other,
+    )
+    units = flow.state()["systems"][position]["space_units"][flow.other]
+    assert units["tyrantslament"] == 1
+    assert units.get("destroyer", 0) == 0
+
+
+def test_pax_siphon_cannot_take_a_relic_unit_card(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The Plenary Orbital card stays with its owner: an opponent's plot cannot touch it."""
+    flow = Flow(pax_registry, "firmament", pax=True)
+    _placed_plot(flow, "siphon")
+    flow.player(
+        lambda p: p.update(relics=["absol_plenaryorbital", "quantumcore"]), pid=flow.other
+    )
+    flow.use("ability", "puppetsoftheblade")
+    offer = flow.offer("Siphon")
+    assert [option["value"] for option in offer["inputs"][0]["options"]] == ["quantumcore"]
+    flow.accept("Siphon", {"relic": "quantumcore"})
+    state = flow.state()
+    assert "quantumcore" in state["players"][flow.me]["relics"]
+    assert "absol_plenaryorbital" in state["players"][flow.other]["relics"]

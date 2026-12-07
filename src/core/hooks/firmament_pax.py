@@ -35,6 +35,7 @@ from src.core import (
     strategic_action,
     technology,
     triggers,
+    unit_immunity,
     unit_ops,
     unit_states,
     variants,
@@ -99,6 +100,18 @@ def _player_name(state: GameState, player_id: str) -> str:
     return str(color).title() if color else player_id
 
 
+def _plot_immune(
+    state: GameState, player_id: str, owner: str, base_type: str
+) -> bool:
+    """Does the unit ``owner`` holds refuse this plot?
+
+    A plot counts as a faction ability, so every plot clause that would touch one specific unit
+    asks the same central immunity (``unit_immunity.OPPONENT_FACTION_ABILITY``): the Tyrant's
+    Lament and the Plenary Orbital never lose anything to a plot.
+    """
+    return unit_immunity.immune_to_faction_ability(state, owner, base_type, player_id)
+
+
 def _unit_label(state: GameState, registry: StaticDataRegistry, player_id: str, base_type: str
                 ) -> str:
     from src.core.combat import resolve_unit_variant  # local: avoids an import cycle
@@ -114,18 +127,28 @@ def _unit_label(state: GameState, registry: StaticDataRegistry, player_id: str, 
 # ===================================================================================== Assail
 
 
-def assail_ship_types(state: GameState, puppet: str) -> list[str]:
-    """Non-fighter ship types the puppeted player has on the board."""
+def assail_ship_types(
+    state: GameState, puppet: str, source_player: str
+) -> list[str]:
+    """Non-fighter ship types the puppeted player has on the board and Assail may touch.
+
+    A plot counts as a faction ability (``unit_immunity.OPPONENT_FACTION_ABILITY``), so a relic
+    unit immune to it - the Tyrant's Lament - is not a candidate (C_relics "Tyrant's Lament",
+    user decision 2026-12-07).
+    """
     found: dict[str, int] = {}
     for system in state.systems.values():
         for base_type, count in system.space_units.get(puppet, {}).items():
-            if count > 0 and base_type != _FIGHTER and is_space_unit(base_type):
-                found[base_type] = found.get(base_type, 0) + count
+            if count <= 0 or base_type == _FIGHTER or not is_space_unit(base_type):
+                continue
+            if _plot_immune(state, source_player, puppet, base_type):
+                continue
+            found[base_type] = found.get(base_type, 0) + count
     return sorted(found)
 
 
 def _assail_inputs(
-    state: GameState, registry: StaticDataRegistry, _decider: str, ctx: Mapping[str, Any]
+    state: GameState, registry: StaticDataRegistry, decider: str, ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
     puppet = str(ctx.get("puppet"))
     return [oi.choice(
@@ -133,7 +156,7 @@ def _assail_inputs(
         f"Assail: a ship type of {_player_name(state, puppet)} - half of them are destroyed",
         [
             oi.option(base_type, _unit_label(state, registry, puppet, base_type))
-            for base_type in assail_ship_types(state, puppet)
+            for base_type in assail_ship_types(state, puppet, decider)
         ],
         always=True,
     )]
@@ -153,7 +176,7 @@ def assail_reveal(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> N
     """
     puppet = str(ctx.get("puppet"))
     base_type = str(_params(ctx).get("ship_type") or "")
-    if base_type not in assail_ship_types(state, puppet):
+    if base_type not in assail_ship_types(state, puppet, player_id):
         raise ValueError("Choose a non-fighter ship type the puppeted player has on the board.")
     total = sum(
         system.space_units.get(puppet, {}).get(base_type, 0)
@@ -317,7 +340,7 @@ def _assail_note(
 def assail_reveal_trigger(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
     """The Blade's Orchestra revealed Assail: each puppeted player resolves its reveal clause."""
     for puppet in fm.puppeted(state, player_id, fm.ASSAIL):
-        if assail_ship_types(state, puppet):
+        if assail_ship_types(state, puppet, player_id):
             _fire(state, player_id, ASSAIL_REVEAL, puppet)
 
 
@@ -432,14 +455,31 @@ register(
 # ===================================================================================== Siphon
 
 
+def siphon_relics(state: GameState, player_id: str, puppet: str) -> list[str]:
+    """The puppeted player's relic cards Siphon may take.
+
+    A relic unit card is one fixed piece and its unit refuses the plot (a plot counts as a
+    faction ability), so neither the Plenary Orbital nor the Tyrant's Lament is offered - the
+    refusal itself lives in ``relics.take_refused`` (the same guard ``relics.transfer`` uses).
+    """
+    registry = _registry()
+    return [
+        relic for relic in state.players[puppet].relics
+        if not relics.take_refused(state, registry, puppet, player_id, relic)
+    ]
+
+
 def _siphon_inputs(
-    state: GameState, registry: StaticDataRegistry, _decider: str, ctx: Mapping[str, Any]
+    state: GameState, registry: StaticDataRegistry, decider: str, ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
     puppet = str(ctx.get("puppet"))
     return [oi.choice(
         "relic",
         f"Siphon: take 1 of {_player_name(state, puppet)}'s relics",
-        [oi.option(relic, relics.relic_label(relic)) for relic in state.players[puppet].relics],
+        [
+            oi.option(relic, relics.relic_label(relic))
+            for relic in siphon_relics(state, decider, puppet)
+        ],
         always=True,
     )]
 
@@ -453,8 +493,8 @@ def siphon_reveal(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> N
     """Siphon: take 1 of the puppeted player's relics."""
     puppet = str(ctx.get("puppet"))
     relic = str(_params(ctx).get("relic") or "")
-    if relic not in state.players[puppet].relics:
-        raise ValueError("Choose a relic the puppeted player has.")
+    if relic not in siphon_relics(state, player_id, puppet):
+        raise ValueError("Choose a relic the puppeted player has that this plot may take.")
     relics.transfer(state, puppet, player_id, relic, registry=_registry())
 
 
@@ -464,7 +504,7 @@ def siphon_reveal(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> N
 )
 def siphon_reveal_trigger(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
     for puppet in fm.puppeted(state, player_id, fm.SIPHON):
-        if state.players[puppet].relics:
+        if siphon_relics(state, player_id, puppet):
             _fire(state, player_id, SIPHON_REVEAL, puppet)
 
 
@@ -648,15 +688,24 @@ def seethe_reveal_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) 
     covers=f"genericcards:{fm.SEETHE}", variant=PAX,
 )
 def seethe_capture(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
-    """Seethe PAX: once per combat, the defending Obsidian captures a destroyed puppet unit."""
+    """Seethe PAX: once per combat, the defending Obsidian captures a destroyed puppet unit.
+
+    A relic unit is not a candidate: the plot counts as a faction ability and the Tyrant's Lament
+    (the only relic ship) refuses it, so a destroyed Tyrant stays destroyed - it is never captured
+    and can never be placed back by the status clause (user decision 2026-12-07).
+    """
     combat = state.active_combat
     if combat is None or combat.defender != player_id:
         return False
     if str(ctx.get("position") or "") != combat.position:
         return False
-    if ctx.get("player") not in fm.puppeted(state, player_id, fm.SEETHE):
+    owner = str(ctx.get("player") or "")
+    if owner not in fm.puppeted(state, player_id, fm.SEETHE):
         return False
-    if not capture.capturable(str(ctx.get("base_type") or "")):
+    base_type = str(ctx.get("base_type") or "")
+    if not capture.capturable(base_type):
+        return False
+    if _plot_immune(state, player_id, owner, base_type):
         return False
     return not active_effects.has_effect(state, player_id, SEETHE_COMBAT)
 

@@ -19,15 +19,20 @@ from src.core import (
     battle_units,
     movement,
     movement_route,
+    offers,
+    plots,
     reaction_cards,
     rules_hooks,
     timing,
+    triggers,
     unit_immunity,
 )
+from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
     ActiveCombat,
     CombatStep,
     GameState,
+    PendingOffer,
     Phase,
     PlayerState,
     SystemState,
@@ -42,6 +47,7 @@ from src.core.hooks import (
     card_targets_economy,
     reactions_combat,
 )
+from src.core.hooks.factions import firmament as fm
 from src.core.hooks.technologies_combat import GRAVITY_DRIVE_ALIAS
 from src.core.registry import StaticDataRegistry
 from tests.pax_kit import bound_registry
@@ -680,3 +686,106 @@ def test_unit_immunity_is_false_for_an_unknown_unit(pax_registry: StaticDataRegi
     with bound_registry(pax_registry):
         assert not unit_immunity.immune_to_action_card(state, "p1", "")
         assert not unit_immunity.immune_to_action_card(state, "p9", TYRANT)
+
+
+# --- plots are faction abilities (T-0186) -----------------------------------------------------
+
+
+def _plot_state(registry: StaticDataRegistry, plot: str, puppet: str = "p2") -> GameState:
+    """p1 = the Obsidian with ``plot`` facedown in play and ``puppet``'s control token on it."""
+    state = _base_state(registry)
+    state.players["p1"].faction = fm.OBSIDIAN
+    state.players["p1"].private.plot_hand = [plot]
+    plots.place(state, "p1", plot, puppet)
+    return state
+
+
+def _reveal_plots(state: GameState) -> None:
+    """The Blade's Orchestra: the Obsidian comes into play, flips its plots, clauses resolve."""
+    triggers.fire(
+        state, GameEvent.FACTION_IN_PLAY, Moment.AFTER, subject="p1",
+        ctx={"player": "p1", "faction": fm.OBSIDIAN, "previous": fm.FACTION,
+             "position": "000"},
+    )
+
+
+def _offered_values(
+    state: GameState, registry: StaticDataRegistry, offer: PendingOffer
+) -> set[str]:
+    view = offers.offer_view(state, registry, offer)
+    return {
+        str(option["value"])
+        for choice in view["inputs"]
+        for option in choice["options"]
+    }
+
+
+def test_tyrant_is_immune_to_plots_of_every_player(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _tyrant_state(pax_registry)
+    with bound_registry(pax_registry):
+        assert unit_immunity.immune_to_faction_ability(state, "p1", TYRANT, "p2")
+        assert unit_immunity.immune_to_faction_ability(state, "p1", TYRANT, "p1")
+        assert not unit_immunity.immune_to_faction_ability(state, "p1", "destroyer", "p2")
+
+
+def test_plenary_refuses_an_opponents_faction_ability_and_allows_its_owner(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state, _planet = _orbital_state(pax_registry)
+    with bound_registry(pax_registry):
+        assert unit_immunity.immune_to_faction_ability(state, "p1", ORBITAL, "p2")
+        assert not unit_immunity.immune_to_faction_ability(state, "p1", ORBITAL, "p1")
+        # A source with no known player is read as an opponent's (the safe reading).
+        assert unit_immunity.immune_to_faction_ability(state, "p1", ORBITAL)
+
+
+def test_assail_does_not_offer_the_tyrant_type(pax_registry: StaticDataRegistry) -> None:
+    state = _plot_state(pax_registry, fm.ASSAIL)
+    state.players["p2"].relics = [TYRANT_RELIC]
+    state.systems["000"].space_units["p2"] = {TYRANT: 1, "destroyer": 2}
+    with bound_registry(pax_registry):
+        _reveal_plots(state)
+        offer = next(o for o in triggers.offers_for(state, "p1") if "Assail" in o.label)
+        assert _offered_values(state, pax_registry, offer) == {"destroyer"}
+        with pytest.raises(ValueError):
+            triggers.accept_offer(state, "p1", offer.id, {"ship_type": TYRANT})
+
+
+def test_siphon_cannot_take_a_relic_unit_card(pax_registry: StaticDataRegistry) -> None:
+    state = _plot_state(pax_registry, fm.SIPHON)
+    state.players["p2"].relics = [ORBITAL_RELIC, TYRANT_RELIC, "quantumcore"]
+    with bound_registry(pax_registry):
+        _reveal_plots(state)
+        offer = next(o for o in triggers.offers_for(state, "p1") if "Siphon" in o.label)
+        assert _offered_values(state, pax_registry, offer) == {"quantumcore"}
+        with pytest.raises(ValueError):
+            triggers.accept_offer(state, "p1", offer.id, {"relic": ORBITAL_RELIC})
+        with pytest.raises(ValueError):
+            triggers.accept_offer(state, "p1", offer.id, {"relic": TYRANT_RELIC})
+        after = triggers.accept_offer(state, "p1", offer.id, {"relic": "quantumcore"})
+    assert "quantumcore" in after.players["p1"].relics
+    assert ORBITAL_RELIC in after.players["p2"].relics
+    assert TYRANT_RELIC in after.players["p2"].relics
+
+
+def test_seethe_capture_never_takes_the_tyrant(pax_registry: StaticDataRegistry) -> None:
+    """Seethe is a plot too: its combat capture permits nothing for a relic unit."""
+    state = _plot_state(pax_registry, fm.SEETHE)
+    state.players["p2"].relics = [TYRANT_RELIC]
+    state.systems["000"].space_units["p2"] = {TYRANT: 1, "cruiser": 1}
+    state.active_combat = ActiveCombat(
+        kind="space", position="000", attacker="p2", defender="p1",
+    )
+    with bound_registry(pax_registry):
+        _reveal_plots(state)
+        assert not rules_hooks.permits(
+            rules_hooks.POINT_CAPTURE_DESTROYED, state, "p1",
+            {"player": "p2", "base_type": TYRANT, "position": "000"},
+        )
+        assert rules_hooks.permits(
+            rules_hooks.POINT_CAPTURE_DESTROYED, state, "p1",
+            {"player": "p2", "base_type": "cruiser", "position": "000"},
+        )
+

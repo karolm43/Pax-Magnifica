@@ -23,6 +23,7 @@ from src.core import (
     invasion,
     movement_paths,
     objective_progress,
+    objectives,
     payment,
     production,
     relic_actions,
@@ -54,7 +55,7 @@ from src.core.game_state import (
     TacticalStep,
 )
 from src.core.hex_grid import HexGrid
-from src.core.hooks import reactions_combat, reactions_invasion, technologies_combat
+from src.core.hooks import reactions_combat, reactions_invasion, relics_events, technologies_combat
 from src.core.registry import StaticDataRegistry
 from src.core.unit_ops import UnitCause
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, bound_registry, run_pax_case
@@ -1232,6 +1233,66 @@ def test_plenary_purges_when_destroyed(pax_registry: StaticDataRegistry) -> None
         )
         assert "absol_plenaryorbital" not in state.players["p1"].relics
         assert "absol_plenaryorbital" in state.decks.purged
+
+
+def _reveal_objectives(state: GameState, registry: StaticDataRegistry) -> None:
+    """A revealed stage I objective with one card left in its deck (Neuraloop's window)."""
+    deck = objectives.deck_card_ids(registry, "public_stage_1_objective")
+    state.objectives.revealed = [deck[0]]
+    state.objectives.stage1_deck = [deck[1]]
+    state.objectives.stage2_deck = []
+    state.decks.secret_objective_deck = []
+
+
+def test_neuraloop_purging_the_tyrant_card_removes_the_ship(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0186 (user decision 2026-12-07): a relic unit card takes its unit off the board."""
+    state = _base_state(pax_registry)
+    state.players["p1"].relics = ["neuraloop", "absol_tyrantslament"]
+    state.systems["000"].space_units["p1"] = {"tyrantslament": 1, "destroyer": 1}
+    _reveal_objectives(state, pax_registry)
+    with bound_registry(pax_registry):
+        offered = {
+            option["value"]
+            for option in relics_events.neuraloop_inputs(
+                state, pax_registry, "p1", {}
+            )[0]["options"]
+        }
+        assert "relic:absol_tyrantslament" in offered  # the card itself is still a choice
+        relics_events.neuraloop(
+            state, "p1",
+            {"objective": state.objectives.revealed[0],
+             "params": {"relic": "relic:absol_tyrantslament"}},
+        )
+    assert state.systems["000"].space_units["p1"] == {"destroyer": 1}
+    assert "absol_tyrantslament" in state.decks.purged
+
+
+def test_purging_the_plenary_card_removes_the_orbital(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _base_state(pax_registry)
+    state.players["p1"].relics = ["absol_plenaryorbital"]
+    planet = _planets(state, "000")[0]
+    state.systems["000"].planet_units[planet] = {"p1": {"plenaryorbital": 1}}
+    with bound_registry(pax_registry):
+        relics.purge_relic(state, "p1", "absol_plenaryorbital", registry=pax_registry)
+    assert state.systems["000"].planet_units[planet].get("p1", {}).get(
+        "plenaryorbital", 0
+    ) == 0
+    assert "absol_plenaryorbital" in state.decks.purged
+
+
+def test_an_official_game_has_no_relic_unit_link(registry: StaticDataRegistry) -> None:
+    """No PAX link: the same purge in an official game leaves the unit alone."""
+    state = _base_state(registry)
+    state.players["p1"].relics = ["absol_plenaryorbital"]
+    planet = _planets(state, "000")[0]
+    state.systems["000"].planet_units[planet] = {"p1": {"plenaryorbital": 1}}
+    with bound_registry(registry):
+        relics.purge_relic(state, "p1", "absol_plenaryorbital", registry=registry)
+    assert state.systems["000"].planet_units[planet]["p1"]["plenaryorbital"] == 1
 
 
 # --- the kit ----------------------------------------------------------------------------------

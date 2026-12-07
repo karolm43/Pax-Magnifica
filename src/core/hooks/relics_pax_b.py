@@ -105,6 +105,12 @@ _ORBITAL_RELIC = "absol_plenaryorbital"
 _LAMENT = "tyrantslament"
 _LAMENT_RELIC = "absol_tyrantslament"
 
+# Each card places ONE fixed piece (user decision 2026-12-07): purging the card takes the unit off
+# the board (``relics.purge_relic``), and a clause that would move the card asks the unit's
+# immunity first. One central link, so no module repeats the relic -> unit pair.
+relics.link_unit(_ORBITAL_RELIC, _ORBITAL, variant=_PLENARY)
+relics.link_unit(_LAMENT_RELIC, _LAMENT, variant=_TYRANT)
+
 
 def _src(relic_id: str) -> HookSource:
     return HookSource(SOURCE_RELIC, relic_id)
@@ -1105,15 +1111,18 @@ for _event in (GameEvent.UNIT_DESTROYED, GameEvent.UNIT_REMOVED):
 def orbital_card_immunity(
     _state: GameState, player_id: str, ctx: Mapping[str, Any]
 ) -> bool:
-    """Plenary Orbital (PAX): this unit cannot be affected by an opponent's action cards.
+    """Plenary Orbital (PAX): this unit cannot be affected by an opponent's action cards or an
+    opponent's faction abilities (plots included).
 
     User decision 2026-12-07: "opponent" outside combat is any player other than the owner, so the
-    owner's own action cards affect the orbital normally. A card with no known source player is
-    treated as an opponent's (the safe reading).
+    owner's own cards and faction abilities affect the orbital normally. A card with no known
+    source player is treated as an opponent's (the safe reading).
     """
     return (
         ctx.get("base_type") == _ORBITAL
-        and ctx.get("kind") == unit_immunity.ACTION_CARD
+        and ctx.get("kind") in (
+            unit_immunity.ACTION_CARD, unit_immunity.OPPONENT_FACTION_ABILITY,
+        )
         and ctx.get("source_player") != player_id
     )
 
@@ -1190,7 +1199,7 @@ def lament_deploy(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> N
 )
 def lament_immunity(_state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
     """Tyrant's Lament (PAX): not affected by action cards, anomalies, or the owner's own faction
-    abilities and technologies.
+    abilities and technologies, and not by plots (a plot counts as a faction ability).
 
     Asked of the unit's owner, so ``source_player`` is that owner for faction/tech effects; any
     other player's ability or technology reaches the ship normally (user decision 2026-12-07).
@@ -1199,7 +1208,10 @@ def lament_immunity(_state: GameState, player_id: str, ctx: Mapping[str, Any]) -
     if ctx.get("base_type") != _LAMENT:
         return False
     kind = ctx.get("kind")
-    if kind in (unit_immunity.ACTION_CARD, unit_immunity.ANOMALY):
+    if kind in (
+        unit_immunity.ACTION_CARD, unit_immunity.ANOMALY,
+        unit_immunity.OPPONENT_FACTION_ABILITY,
+    ):
         return True
     return kind == unit_immunity.OWNER_ABILITY and ctx.get("source_player") == player_id
 
