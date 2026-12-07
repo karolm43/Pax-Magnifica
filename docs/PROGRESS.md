@@ -1144,3 +1144,11 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   previous card's secondary window closes (ordering marked as an assumption, question for the user).
 - PAX_COVERAGE: 11 partial / 220 coded.
 - QA: targeted set 201 passed; ruff, mypy clean; independent review, 7 findings fixed; anti-vacuity recorded.
+
+## 2026-12-08, night block 6: PAX agenda history and Imperial window tell the truth (T-0211)
+
+- An Emergency Session is its own readable row in the agenda history ("Grants one extra agenda this phase")
+  instead of a blank outcome.
+- The Imperial window no longer promises the Mecatol Rex point when a law blocks it; it says so and shows the
+  secret-objective draw (and the over-limit return picker) instead. Plain UI; the look comes later.
+- QA: tsc clean; vitest agenda + strategy 79 passed; anti-vacuity recorded.

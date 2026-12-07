@@ -4,7 +4,11 @@ import { Button } from "@/ds";
 import { publicObjectives } from "@/entities/data/publicObjectives";
 import { getSecretObjectiveData } from "@/entities/lookup/secretObjectives";
 import { ComponentInfoButton } from "@/domains/cards/components/ComponentInfo";
-import type { ObjectivePaymentBody, StatusObjectiveOption } from "@/entities/data/types";
+import type {
+  ImperialOptions,
+  ObjectivePaymentBody,
+  StatusObjectiveOption,
+} from "@/entities/data/types";
 import { ObjectiveRow } from "@/domains/game-shell/components/StatusPhasePanel/StatusPhasePanel";
 import statusStyles from "@/domains/game-shell/components/StatusPhasePanel/StatusPhasePanel.module.css";
 import { ConfirmButton, Hint, PromptShell, Section } from "../PromptParts";
@@ -76,10 +80,12 @@ function ReturnPicker({
 }
 
 export function ImperialPrimary({ prompt, shell, busy, submit }: PrimaryViewProps) {
-  const o = prompt.options;
+  const o = prompt.options as ImperialOptions;
   const mecatol = o.mecatol === true;
+  const vpBlocked = mecatol && o.mecatolVPBlocked === true;
+  const drawsSecret = o.will_draw === true;
   const homeOk = o.home_controlled !== false;
-  const overLimit = o.over_limit === true && !mecatol;
+  const overLimit = o.over_limit === true && drawsSecret;
   const [giveBack, setGiveBack] = useState<string | null>(null);
   const blocked = overLimit && giveBack == null;
   const rows = [...optionsOf(prompt)].sort((a, b) => Number(b.ready) - Number(a.ready));
@@ -104,9 +110,19 @@ export function ImperialPrimary({ prompt, shell, busy, submit }: PrimaryViewProp
     >
       <Hint>
         You may immediately score <b>1 public objective</b> whose requirements you meet. Then{" "}
-        {mecatol ? (
+        {mecatol && !vpBlocked ? (
           <>
             you control Mecatol Rex, so you <b>gain 1 victory point</b>.
+          </>
+        ) : mecatol ? (
+          <>
+            you control Mecatol Rex, but a law in play blocks the <b>Mecatol Rex victory point</b>.
+            {drawsSecret ? (
+              <>
+                {" "}
+                Instead, you <b>draw 1 secret objective</b>.
+              </>
+            ) : null}
           </>
         ) : (
           <>

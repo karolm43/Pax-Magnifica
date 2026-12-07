@@ -52,19 +52,23 @@ export function AgendaHistory({
           {agenda.history.map((h, i) => (
             <div key={`${h.agenda}-${i}`} className={styles.historyRow}>
               <b>{getAgenda(h.agenda)?.name ?? prettifyId(h.agenda)}</b>
-              <span>
-                {h.vetoed
-                  ? "vetoed"
-                  : h.voided
-                    ? "discarded without effect"
-                    : h.discarded
-                      ? "discarded"
-                      : `${outcomeLabel(
-                          { ...agenda, kind: h.kind ?? agenda.kind },
-                          h.outcome ?? "",
-                          lookOf,
-                        )}${h.bySpeaker ? " (speaker)" : ""}${h.stays ? " · law in play" : ""}`}
-              </span>
+              {h.emergency ? (
+                <span>Grants one extra agenda this phase.</span>
+              ) : (
+                <span>
+                  {h.vetoed
+                    ? "vetoed"
+                    : h.voided
+                      ? "discarded without effect"
+                      : h.discarded
+                        ? "discarded"
+                        : `${outcomeLabel(
+                            { ...agenda, kind: h.kind ?? agenda.kind },
+                            h.outcome ?? "",
+                            lookOf,
+                          )}${h.bySpeaker ? " (speaker)" : ""}${h.stays ? " · law in play" : ""}`}
+                </span>
+              )}
               {(h.riders ?? []).map((r, j) => (
                 <span key={`${r.card}-${j}`} className={styles.riderResult}>
                   {lookOf(r.player).name}:{" "}

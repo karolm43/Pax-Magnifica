@@ -784,6 +784,22 @@ export type StatusObjectiveOption = {
   spend?: ObjectiveSpend | null;
 };
 
+/**
+ * Primary options of the Imperial strategy card (`core/strategy_cards/imperial._options`).
+ * A PAX law can forbid the Mecatol Rex victory point; the primary then draws a secret
+ * objective instead (``will_draw``).
+ */
+export type ImperialOptions = {
+  mecatol?: boolean;
+  mecatolVPBlocked?: boolean;
+  will_draw?: boolean;
+  over_limit?: boolean;
+  home_controlled?: boolean;
+  unscored?: string[];
+  secret_deck?: number;
+  public_options?: StatusObjectiveOption[];
+};
+
 export type StatusStepName = "SCORE_OBJECTIVES" | "REDISTRIBUTE" | "COMPLETE";
 
 /**
@@ -911,6 +927,8 @@ export type AgendaHistoryEntry = {
   number: number;
   agenda: string;
   kind?: AgendaKind;
+  /** PAX Emergency Session: the card grants one extra agenda this phase and has no outcome. */
+  emergency?: boolean;
   outcome?: string;
   bySpeaker?: boolean;
   stays?: boolean;
