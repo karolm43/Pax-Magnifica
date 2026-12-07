@@ -843,6 +843,68 @@ type Blast = {
   power: number;
 };
 
+/** A shift in field px: how far a point has to travel to reach its new time. */
+type Move = { x: number; y: number };
+
+/**
+ * T-0194: a broadside round whose time the regroup moved is moved in space by the same amount -
+ * `move.launch` for the hull it leaves, `move.land` for the point it reaches. The path stays the
+ * same shape; only its ends slide along the motion of the shooter and of the target.
+ */
+function retime(s: Shot, move: { launch: Move; land: Move }): Shot {
+  const x1 = s.x1 + move.launch.x;
+  const y1 = s.y1 + move.launch.y;
+  const tx = s.tx + move.land.x;
+  const ty = s.ty + move.land.y;
+  const dx = tx - x1;
+  const dy = ty - y1;
+  return {
+    ...s,
+    x1,
+    y1,
+    tx,
+    ty,
+    len: Math.hypot(dx, dy) || 1,
+    angle: (Math.atan2(dy, dx) * 180) / Math.PI,
+    // The gun furniture (broadside spread) is rigid with the hull, so it slides with it.
+    gun: s.gun ? { ...s.gun, x: s.gun.x + move.launch.x, y: s.gun.y + move.launch.y } : undefined,
+    // A Tyrant round is never a missile, so the arc control point is never read; slide it anyway.
+    cx: s.cx + (move.launch.x + move.land.x) / 2,
+    cy: s.cy + (move.launch.y + move.land.y) / 2,
+  };
+}
+
+/**
+ * T-0194: the flight is planned for the times the rounds had before `tyrantBroadside` (T-0179)
+ * regrouped them into a broadside, so a regrouped round would reach the point its target had
+ * already left - its bolt, hit flinch and sound would drift apart. Re-aims every moved round at the
+ * place its target will be when it lands and the place its own hull will be when it fires, off the
+ * plan the director just made (`locate`). Anything whose time did not change is returned as planned.
+ */
+function retimeBroadside(
+  list: Shot[],
+  plans: Map<string, PlannedShot>,
+  flight: FlightDirector | null,
+): Shot[] {
+  // A director that cannot sample a unit's place (a hand-made one in tests) leaves the plan alone.
+  if (!flight || typeof flight.locate !== "function") return list;
+  const move = (key: string, fromMs: number, toMs: number): Move => {
+    const el = flight.element(key);
+    const from = el ? flight.locate(el, fromMs) : null;
+    const to = el ? flight.locate(el, toMs) : null;
+    return from && to ? { x: to.x - from.x, y: to.y - from.y } : { x: 0, y: 0 };
+  };
+  return list.map((s) => {
+    const plan = plans.get(s.id);
+    if (!plan || s.delayMs === plan.delayMs) return s;
+    const travelMs = travelOf(s);
+    return retime(s, {
+      launch: move(plan.shooter, plan.delayMs, s.delayMs),
+      land: move(plan.target, plan.delayMs + travelMs, s.delayMs + travelMs),
+    });
+  });
+}
+
 /**
  * Warstwa salwy: każdy pocisk startuje z KONKRETNEGO okrętu (typ, który rzucał kością) i
  * leci do okrętu przeciwnika — trafienie kończy się rozbłyskiem na celu, pudło mija cel.
@@ -907,7 +969,7 @@ export function VolleyLayer({
     const shipsOf = (side: string, base: string) => m.byBase.get(`${side}|${base}`) ?? [];
     // Tyrant's Lament rounds regroup into broadsides of three (T-0179) before sounds and flinches
     // are timed, so everything below follows the regrouped times.
-    const list = tyrantBroadside(volley.bolts.flatMap((bolt): Shot[] => {
+    const fired = volley.bolts.flatMap((bolt): Shot[] => {
       const enemy = bolt.from === "left" ? "right" : "left";
       const own = shipsOf(bolt.from, bolt.baseType);
       const pool = own.length ? own : ships(bolt.from);
@@ -1124,7 +1186,10 @@ export function VolleyLayer({
           cy: (from.y + ty) / 2 + (dx / len0) * bow,
         },
       ];
-    }));
+    });
+    // T-0194: the broadside regrouped some rounds after the flight was planned for their old time -
+    // re-aim those at the moment they now leave, so bolt, flinch and sound meet on the target.
+    const list = retimeBroadside(tyrantBroadside(fired), shotOf, flight);
     // Rozbłysk w środku formacji każdej strony, która została trafiona (siła ~ liczba trafień).
     const blasts = (["left", "right"] as const).flatMap((side): Blast[] => {
       // Planned shots burst on the ship they hit; a fireball between the ships would hide them.

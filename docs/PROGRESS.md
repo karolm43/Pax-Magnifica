@@ -1020,3 +1020,10 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - QA: rules_content + rules_api + actor_guard 366 passed, guard set green, ruff + mypy clean; frontend tsc,
   eslint, vitest `src/domains/rules` 21 passed, `npm run build` built. Two DeepSeek reviews, all findings
   fixed. Backend restart needed (new route param + DTO field).
+## 2026-12-07, seventeenth block: Tyrant broadside flight timing (T-0194)
+
+- `frontend/src/domains/battle/BattleVolley.tsx`: the broadside's regrouped bolts are re-aimed for their new fire
+  time (`retimeBroadside` over `FlightDirector.locate`), so bolt, flinch and sound line up; non-Tyrant volleys
+  and the T-0193 hull flinch unchanged.
+- QA: tsc, eslint clean; vitest `src/domains/battle` 411 passed (re-run by the orchestrator); the new test fails
+  without the fix.

@@ -2,7 +2,8 @@
  * Tyrant's Lament in battle (T-0179): it drops out of warp in its slot instead of flying in, and every
  * die it rolls - combat and Anti-Fighter Barrage - is its own round: a dark slug without the side's
  * colour, fired in rippled broadsides of three from gun points on its own hull. Also the T-0180
- * follow-up: its hit points go dark at the hit, not with the shared warm flare.
+ * follow-up: its hit points go dark at the hit, not with the shared warm flare. T-0194: a regrouped
+ * round is planned for the moment it actually leaves, so its bolt, flinch and sound agree.
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -20,10 +21,20 @@ import {
   tyrantBroadside,
   unitShotSound,
 } from "./BattleVolley";
+import type { FlightDirector } from "./flightDirector";
 import { hullRatio, ranks, shipSize } from "./formationLayout";
 import styles from "./BattleOverlay.module.css";
+import type { PlannedShot } from "./manoeuvres";
 import tyrantFx from "./TyrantLament.module.css";
 import type { Bolt, ShipView, Volley } from "./useBattleFx";
+
+const sounds = vi.hoisted(() => ({ play: vi.fn() }));
+vi.mock("./battleSound", async (original) => ({
+  ...(await original<typeof import("./battleSound")>()),
+  playBattleSound: sounds.play,
+  preloadBattleSounds: () => {},
+}));
+
 
 const strip = (css: string) => css.replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
 const tyCss = strip(readFileSync(resolve(__dirname, "TyrantLament.module.css"), "utf8"));
@@ -360,5 +371,189 @@ describe("Tyrant's Lament sound and death pips (T-0179)", () => {
     const body = rule(overlayCss, '.ship[data-dying][data-relic="tyrantslament"] .pips');
     expect(body).toMatch(/animation:\s*tyrantPipsOut [\d.]+s ease-in calc\(1\.1s \+ var\(--die-delay, 0ms\)\)/);
     expect(keyframes(overlayCss, "tyrantPipsOut")).not.toMatch(/filter|brightness/);
+  });
+});
+
+// ---------------------------------------------------------------- the flight path (T-0194)
+
+/** `TRAVEL_MS` in `BattleVolley.tsx`: the flight of a space round (not flak, not a missile). */
+const TRAVEL = 900;
+
+type Spot = { x: number; y: number };
+
+/**
+ * T-0194: the broadside regroups the Tyrant's rounds by up to `2 * TYRANT_RIPPLE_MS` after the
+ * flight was planned for the times they had before, so the bolt reached the point its target had
+ * already left while the flinch and the sound followed the regrouped time. This director plans and
+ * reports from one moving world (`locate`), so a path aimed at the old time can be told apart from
+ * a path aimed at the new one.
+ */
+function movingFlight(world: { shooter: Spot; target: Spot; vx: number }) {
+  const els: Record<string, Element | null> = { shooter: null, target: null };
+  const at = (key: string, ms: number): Spot =>
+    key === "target" ? { x: world.target.x + world.vx * ms, y: world.target.y } : { ...world.shooter };
+  const flight = {
+    launch: (v: Volley) =>
+      v.bolts.map((bolt): PlannedShot => {
+        // The plan a director would hand over before the broadside regrouped anything.
+        const gun = at("shooter", bolt.delayMs);
+        return {
+          bolt,
+          shooter: "shooter",
+          target: "target",
+          from: { x: gun.x + 59, y: gun.y },
+          to: at("target", bolt.delayMs + TRAVEL),
+          gun,
+          delayMs: bolt.delayMs,
+        };
+      }),
+    element: (key: string) => els[key] ?? null,
+    locate: (el: Element, ms: number) => at(el === els.target ? "target" : "shooter", ms),
+  } as unknown as FlightDirector;
+  return { flight, els };
+}
+
+const shotBolt = (n: number, from: "left" | "right", baseType: string): Bolt => ({
+  id: `t-0194-${from}-${n}`,
+  from,
+  hit: true,
+  baseType,
+  shot: n,
+  delayMs: 100 + n * 300,
+});
+
+/** The target keeps sliding left: 0.3 px per ms of the volley. */
+const targetX = (ms: number) => 1300 - 0.3 * ms;
+
+describe("Tyrant's Lament broadside flight (T-0194)", () => {
+  /** The `Element.prototype.animate` stand-in every hit flinch writes into. */
+  let animate: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    sounds.play.mockClear();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    animate = vi.fn(() => ({}) as Animation);
+    (Element.prototype as unknown as { animate: unknown }).animate = animate;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const raw = this.getAttribute("data-rect");
+      const [x, y, w, h] = raw ? raw.split(",").map(Number) : [0, 0, 0, 0];
+      return { x, y, left: x, top: y, width: w, height: h, right: x + w, bottom: y + h, toJSON: () => ({}) } as DOMRect;
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    delete (Element.prototype as unknown as { animate?: unknown }).animate;
+  });
+
+  /** A volley of one ship, with moving ships: the plan is made, then the rounds are drawn. */
+  function draw(opts: { ship: { base: string; async: string; relic?: string }; bolts: Bolt[] }) {
+    const shooter: Box = { x: 300, y: 300, w: 118, h: 112 };
+    const target: Box = { x: 1300, y: 200, w: 40, h: 40 };
+    const rect = (b: Box) => `${b.x - b.w / 2},${b.y - b.h / 2},${b.w},${b.h}`;
+    const { flight, els } = movingFlight({ shooter: { x: 300, y: 300 }, target: { x: 1300, y: 200 }, vx: -0.3 });
+    const volley: Volley = { id: 3, phase: "COMBAT", bolts: opts.bolts, rolls: { left: [], right: [] }, diceMs: 0 };
+    function Harness() {
+      const ref = useRef<HTMLDivElement>(null);
+      const [ready, setReady] = useState(false);
+      useEffect(() => setReady(true), []);
+      return (
+        <div>
+          <div ref={ref} data-field data-rect="0,0,1600,900">
+            <div data-formation="left" />
+            <div data-formation="right" />
+            <div
+              ref={(el) => {
+                els.shooter = el;
+              }}
+              data-ship-side="left"
+              data-ship-base={opts.ship.base}
+              data-base={opts.ship.async}
+              data-relic={opts.ship.relic}
+              data-rect={rect(shooter)}
+            />
+            <div
+              ref={(el) => {
+                els.target = el;
+              }}
+              data-ship-side="right"
+              data-ship-base="fighter"
+              data-base="ff"
+              data-rect={rect(target)}
+            >
+              <span className={styles.shipSprite} />
+            </div>
+          </div>
+          {ready && <VolleyLayer volley={volley} fieldRef={ref} ground={false} flight={flight} />}
+        </div>
+      );
+    }
+    return render(<Harness />).container;
+  }
+
+  const num = (el: Element, prop: string) => Number.parseFloat((el as HTMLElement).style.getPropertyValue(prop));
+  const byDelay = (els: Element[]) => [...els].sort((a, b) => num(a, "--delay") - num(b, "--delay"));
+
+  it("each bolt is planned for its regrouped time: launch, arrival, flinch and sound agree", () => {
+    const container = draw({
+      ship: { base: "tyrantslament", async: "tyrantslament", relic: "tyrantslament" },
+      bolts: [0, 1, 2].map((shot) => shotBolt(shot, "left", "tyrantslament")),
+    });
+    const beams = byDelay([...container.querySelectorAll("[data-kind='tyrant']")]);
+    const impacts = byDelay([...container.querySelectorAll("[data-ty-impact]")]);
+    expect(beams).toHaveLength(3);
+    expect(impacts).toHaveLength(3);
+
+    // The three dice (100, 400, 700) leave as one broadside: 100, 220, 340.
+    const launches = beams.map((b) => num(b, "--delay"));
+    expect(launches).toEqual([100, 100 + TYRANT_RIPPLE_MS, 100 + 2 * TYRANT_RIPPLE_MS]);
+
+    // Each round lands where the target will be at its OWN launch time plus its flight - the plan
+    // was made for the time before the broadside regrouped it.
+    const arrivals = impacts.map((i) => num(i, "--delay"));
+    expect(arrivals).toEqual(launches.map((launch) => launch + TRAVEL));
+    impacts.forEach((impact, k) => {
+      expect(Number.parseFloat((impact as HTMLElement).style.left)).toBeCloseTo(targetX(arrivals[k]), 6);
+      expect(Number.parseFloat((impact as HTMLElement).style.top)).toBeCloseTo(200, 6);
+    });
+
+    // The hull flinches at that same arrival.
+    const flinches = animate.mock.calls
+      .map(([, opts]) => Number((opts as KeyframeAnimationOptions).delay))
+      .sort((a, b) => a - b);
+    expect(flinches).toEqual(arrivals);
+
+    // The hit is heard on arrival, at its own regrouped time - not on the old one.
+    const heard = (name: string) => sounds.play.mock.calls.filter(([sound]) => sound === name).length;
+    vi.advanceTimersByTime(launches[2]);
+    expect(heard("plasma")).toBe(3);
+    expect(heard("impact")).toBe(0);
+    vi.advanceTimersByTime(arrivals[0] - launches[2]);
+    expect(heard("impact")).toBe(1);
+    vi.advanceTimersByTime(TYRANT_RIPPLE_MS);
+    expect(heard("impact")).toBe(2);
+    vi.advanceTimersByTime(TYRANT_RIPPLE_MS);
+    expect(heard("impact")).toBe(3);
+  });
+
+  it("a volley without the Tyrant keeps its planned times and places exactly", () => {
+    const container = draw({
+      ship: { base: "destroyer", async: "dd" },
+      bolts: [0, 1, 2].map((shot) => shotBolt(shot, "left", "destroyer")),
+    });
+    const beams = byDelay([...container.querySelectorAll("[data-kind]")]);
+    const impacts = byDelay([...container.querySelectorAll(`.${styles.impact}`)]);
+    expect(beams).toHaveLength(3);
+    expect(impacts).toHaveLength(3);
+    // No regrouping: the dice keep the times they were planned with...
+    const launches = beams.map((b) => num(b, "--delay"));
+    expect(launches).toEqual([100, 400, 700]);
+    const arrivals = impacts.map((i) => num(i, "--delay"));
+    expect(arrivals).toEqual([100 + TRAVEL, 400 + TRAVEL, 700 + TRAVEL]);
+    // ...and the places the plan gave them: nothing here is re-aimed.
+    impacts.forEach((impact, k) => {
+      expect(Number.parseFloat((impact as HTMLElement).style.left)).toBeCloseTo(targetX(launches[k] + TRAVEL), 6);
+    });
   });
 });
