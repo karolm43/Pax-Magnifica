@@ -207,7 +207,8 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
     },
   },
   // Letnev - Munitions Reserves (spend 2 TG at the start of a combat round to re-roll dice). Tier
-  // B: shell casings eject, the chosen dice are reloaded with a mechanical clack and re-thrown.
+  // B (T-0136; source: `cardLore.ts` "munitions", "double the plasma charge"): two trade goods
+  // press into two shells that slide into the breech and settle. The dice re-roll on the stage.
   "abilities:munitions": {
     tier: "B",
     recipe: {
@@ -216,9 +217,9 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
       tone: "255 190 90",
       ms: 1200,
       sounds: [
-        { at: 0, name: "diceClack", gain: 0.45, rate: 1.25 },
-        { at: 260, name: "diceClack", gain: 0.4, rate: 0.95 },
-        { at: 700, name: "diceThrow", gain: 0.4, rate: 1.15 },
+        { at: 20, name: "diceClack", gain: 0.4, rate: 0.9 },
+        { at: 300, name: "diceClack", gain: 0.35, rate: 0.75 },
+        { at: 760, name: "armorHit", gain: 0.35, rate: 0.7 },
       ],
     },
   },
@@ -242,7 +243,9 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
     },
   },
   // Jol-Nar - J.N.S. Hylarim (each natural 9/10 on this ship's combat roll produces 2 extra
-  // hits). Tier B: the die flares blue and splits into three lances over Jol-Nar's own fleet.
+  // hits). Tier B (T-0136; source: `cardLore.ts` "jolnar_flagship", reactor draw routed into the
+  // experimental arrays): the die burns on the flagship's hull, the bow dish discharges one lance
+  // from the hull that splits into three prongs.
   "units:jolnar_flagship": {
     tier: "B",
     recipe: {
@@ -251,10 +254,10 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
       tone: "90 180 255",
       ms: 1200,
       sounds: [
-        { at: 0, name: "diceClack", gain: 0.4, rate: 1.1 },
-        { at: 240, name: "sustain", gain: 0.3, rate: 1.7 },
-        { at: 340, name: "laser", gain: 0.3, rate: 1.9 },
-        { at: 420, name: "laser", gain: 0.25, rate: 2.1 },
+        { at: 60, name: "diceClack", gain: 0.35, rate: 1 },
+        { at: 160, name: "sustain", gain: 0.3, rate: 1.2 },
+        { at: 540, name: "laser", gain: 0.3, rate: 1.4 },
+        { at: 660, name: "laser", gain: 0.22, rate: 1.7 },
       ],
     },
   },

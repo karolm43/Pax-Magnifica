@@ -921,32 +921,63 @@ function Ambush({ owner }: GlyphProps) {
   );
 }
 
-/** Letnev Munitions Reserves: spent casings eject, the chosen dice are reloaded and re-thrown. */
+/** Munitions Reserves layout: the two trade goods, the shells' resting place, the breech block. */
+export const MUNITIONS = { coinX: -92, lanes: [-30, 30], shellX: 28, breechX: 58 } as const;
+/** One shell seen side-on, nose towards +x (the breech), around its own centre. */
+const SHELL = "M -20 -8 L 8 -8 Q 20 -8 23 0 Q 20 8 8 8 L -20 8 Z";
+
+/**
+ * Letnev Munitions Reserves (T-0136). Source: the card (spend 2 trade goods to re-roll dice,
+ * `abilities/base.json:102`) and its flavour (`cardLore.ts` "munitions": "Break open the reserve
+ * lockers and double the plasma charge ... The Baron pays for dead cruisers, not full magazines").
+ * Two trade-good coins press flat, each becomes a shell that slides heavily into the breech and
+ * settles; the charge glows at its base. Exactly two coins and two shells - the cost is always 2.
+ * No ejected casings (a generic gun icon, `docs/ANIMATIONS_LORE.md`), no dice: the real dice are
+ * re-rolled on the stage.
+ */
 function Munitions() {
+  const { coinX, lanes, shellX, breechX } = MUNITIONS;
   return (
     <>
-      <Frame impact={4} />
-      <circle className={cx(s.stroke, s.draw)} r={40} pathLength={100} style={t(0, 2)} />
-      {seq(3, (i) => (
-        <rect
-          key={i}
-          className={cx(s.fillTone, s.depart)}
-          x={-4}
-          y={-12}
-          width={8}
-          height={22}
-          rx={3}
-          style={t(1 + i * 0.25, 3, { "--tx": `${-40 - i * 18}px`, "--ty": `${-60 - i * 14}px`, "--rot": `${-150 - i * 40}deg` })}
-        />
-      ))}
-      {[52, 96].map((x, i) => (
-        <g key={x} className={s.fall} style={t(4 + i * 0.3, 2, { "--ty": "-60px" })}>
-          <g className={s.body}>
-            <Die x={x} y={0} />
+      {lanes.map((y, i) => (
+        <g key={y} transform={`translate(${coinX} ${y})`} data-part="coin">
+          <g className={s.arrive} style={t(0.2 + i * 0.3, 2, { "--ty": "-22px", "--e": "var(--e-io)" })}>
+            <g className={s.wither} style={t(3 + i * 0.4, 1.8, { "--sx": 0.25, "--sy": 1, "--e": "var(--e-in)" })}>
+              <circle className={s.body} r={15} />
+              <circle className={s.stroke} r={8} />
+            </g>
           </g>
-          <circle className={s.fillHot} cx={x} r={4} />
         </g>
       ))}
+      {lanes.map((y, i) => (
+        <g key={y} transform={`translate(${shellX} ${y})`} data-part="shell">
+          <g
+            className={s.arrive}
+            style={t(3.8 + i * 0.4, 3.6, { "--tx": `${coinX - shellX}px`, "--e": "var(--e-io)" })}
+          >
+            <path className={s.body} d={SHELL} />
+            <path className={s.stroke} d="M -8 -8 L -8 8" />
+            <rect className={cx(s.fillHot, s.fadeIn)} x={-20} y={-5} width={4} height={10} rx={1.5} style={t(7.8 + i * 0.3, 1.4)} />
+          </g>
+        </g>
+      ))}
+      <g transform={`translate(${breechX} 0)`} data-part="breech">
+        <g className={s.fadeIn} style={t(0.4, 1.6)}>
+          <g className={s.breakOff} style={t(7.6, 1.6, { "--tx": "5px", "--e": "var(--e-io)" })}>
+            <rect className={s.body} x={-18} y={-58} width={42} height={116} rx={5} />
+            {lanes.map((y) => (
+              <path key={y} className={s.strokeDash} d={`M -18 ${y - 11} L 10 ${y - 11} M -18 ${y + 11} L 10 ${y + 11}`} />
+            ))}
+          </g>
+        </g>
+        <path
+          className={cx(s.strokeHot, s.drawOut)}
+          d="M -13 -52 L -13 52"
+          pathLength={100}
+          style={t(7.8, 2.6)}
+          data-part="seal"
+        />
+      </g>
     </>
   );
 }
@@ -986,18 +1017,105 @@ function Exotrireme({ rival }: GlyphProps) {
   );
 }
 
-/** Jol-Nar J.N.S. Hylarim: a natural 9/10 flares blue and splits into three lances. */
-function Hylarim() {
+/**
+ * Hylarim layout: the flagship's centre and sprite box, the die on its hull, the bow dish (its
+ * focus is where the lance leaves - on the hull), the point where the shaft splits, the prong tips.
+ * The tines bend out and run parallel (a trident, not an arrowhead) and stop short of the enemy
+ * line across the gap (the glyph is drawn at 1x over the owner's panel; overflow is visible).
+ */
+export const HYLARIM = {
+  hull: { x: -44, y: 0, size: 96 },
+  die: { x: -52, y: 2, size: 24 },
+  dish: { x: -6 },
+  fork: { x: 150, y: 0 },
+  bend: 34,
+  tips: [
+    { x: 320, y: -26 },
+    { x: 336, y: 0 },
+    { x: 320, y: 26 },
+  ],
+} as const;
+
+/**
+ * Jol-Nar J.N.S. Hylarim (T-0136). Source: the card (each natural 9 or 10 on this ship's combat
+ * roll produces 2 extra hits, `units/pok.json:319`) and its flavour (`cardLore.ts`
+ * "jolnar_flagship": "Route auxiliary reactor draw straight into the experimental arrays ... one
+ * clean strike will shear both dreadnoughts"). The die burns on the flagship's hull, the charge
+ * runs along the hull into the bow dish, and the dish discharges ONE lance that splits into three
+ * prongs - the hit and its two extra hits. The lance leaves from the dish on the own hull (T-0169).
+ */
+function Hylarim({ owner }: GlyphProps) {
+  const { hull, die, dish, fork, bend, tips } = HYLARIM;
+  const from = dish.x + 2;
   return (
     <>
-      <Frame impact={3} />
-      <g className={cx(s.body, s.pop)} style={t(0, 1.5)}>
-        <Die x={-50} y={0} size={44} />
+      <Frame impact={5.4} r={26} />
+      <g transform={`translate(${hull.x} ${hull.y})`} data-part="hull">
+        <g className={s.fadeOut} style={t(10, 2)}>
+          <g className={s.fadeIn} style={t(0, 1.5)}>
+            <Piece unit="fs" owner={owner} size={hull.size} heading={TO_ENEMY} />
+          </g>
+        </g>
       </g>
-      <circle className={cx(s.fillHot, s.flash)} cx={-50} r={30} style={t(2, 2)} />
-      {[-60, 0, 60].map((y, i) => (
-        <path key={y} className={cx(s.strokeHot, s.drawOut)} d={`M -26 0 L 150 ${y}`} pathLength={100} style={t(3 + i * 0.2, 2.5)} />
-      ))}
+      <g className={s.fadeOut} style={t(9.4, 2)}>
+        <g transform={`translate(${die.x} ${die.y})`} data-part="die">
+          <circle className={cx(s.halo, s.bloom)} r={die.size} style={t(1.4, 5, { "--o": 1 })} />
+          <g className={cx(s.body, s.fadeIn)} style={t(0.6, 1.4)}>
+            <Die x={0} y={0} size={die.size} />
+          </g>
+          <rect
+            className={cx(s.strokeHot, s.draw)}
+            x={-die.size / 2}
+            y={-die.size / 2}
+            width={die.size}
+            height={die.size}
+            rx={die.size * 0.2}
+            pathLength={100}
+            style={t(1.4, 2)}
+          />
+        </g>
+        <path
+          className={cx(s.strokeHot, s.draw)}
+          d={`M ${die.x + die.size / 2} ${die.y} L ${dish.x - 10} 0`}
+          pathLength={100}
+          style={t(3.4, 1.6)}
+          data-part="conduit"
+        />
+        <path
+          className={cx(s.strokeBold, s.draw)}
+          d={`M ${dish.x} -18 Q ${dish.x - 14} 0 ${dish.x} 18`}
+          pathLength={100}
+          style={t(2.4, 2)}
+          data-part="dish"
+        />
+        <circle className={cx(s.fillHot, s.fadeIn)} cx={from} r={4} style={t(4.6, 0.8)} />
+      </g>
+      <g data-part="lance">
+        <g data-part="shaft">
+          {[s.strokeBold, s.strokeHot].map((look) => (
+            <path
+              key={look}
+              className={cx(look, s.drawOut)}
+              d={`M ${from} 0 L ${fork.x} ${fork.y}`}
+              pathLength={100}
+              style={t(5.4, 3.4)}
+            />
+          ))}
+        </g>
+        {tips.map((tip, k) => (
+          <g key={k} data-part="prong">
+            {[s.stroke, s.strokeHot].map((look) => (
+              <path
+                key={look}
+                className={cx(look, s.drawOut)}
+                d={`M ${fork.x} ${fork.y} L ${fork.x + bend} ${tip.y} L ${tip.x} ${tip.y}`}
+                pathLength={100}
+                style={t(6.6 + k * 0.15, 3.2)}
+              />
+            ))}
+          </g>
+        ))}
+      </g>
     </>
   );
 }
@@ -1582,6 +1700,8 @@ const BATTLE_GLYPH_SCALE: Partial<Record<SignatureGlyphName, number>> = {
   splicer: 1.3,
   seraphs: 1.4,
   salvage: 1.4,
+  // Two coins, two shells and the breech: the shells as long as a cruiser beside them.
+  munitions: 1.3,
   // One mech, one card and a wing: drawn as large as the ships it stands among.
   watcher: 1.5,
 };

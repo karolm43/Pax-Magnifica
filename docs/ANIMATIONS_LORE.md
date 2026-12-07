@@ -4,7 +4,7 @@ Facts for T-0043, step 4: what each of the 87 `/dev/fx` animations draws, what t
 says, and whether the picture belongs to that faction. Written for the orchestrator, who decides the
 verdicts; nothing here changes code, recipes or timings.
 
-**Counts.** 66 yes, 21 weak, 4 no (three of the weak ones were removed in T-0054). Every one of the 91 ids appears in exactly one table row (checked by
+**Counts.** 68 yes, 19 weak, 4 no (three of the weak ones were removed in T-0054, two were redrawn in T-0136). Every one of the 91 ids appears in exactly one table row (checked by
 a script over the tables, see the last section). Details of method and sources at the bottom.
 
 ## The `no` entries, worst first
@@ -29,18 +29,16 @@ a script over the tables, see the last section). Details of method and sources a
 7. `moment:seethe` — a boiling planet for a card that destroys infantry; the targets are invisible.
 8. `moment:mirrorswap` — a glass mirror plane; the card is a positions swap.
 9. `hero:jolnarhero` — a printed circuit and a chip: any sci-fi faction.
-10. `signature:units:jolnar_flagship` — a die and three beams: any faction with a combat roll.
-11. `signature:abilities:munitions` — shell casings and dice: generic gun culture.
-12. `hero:letnevhero` — a red targeting reticle: generic lock-on (the ship shadows are good).
-13. `hero:mentakhero` — boarding hooks: genre pirates, not the card's salvage.
-14. `hero:xxchahero-te` — a plain force dome; the Xxcha carapace is the natural version.
-15. `signature:abilities:peace_accords` — an olive branch: Earth's peace emblem.
-16. `hero:saarhero` — an abstract blast ring with no Saar material in it.
-17. `hero:empyreanhero` — an eye for a faceless watcher (the mist and frontier token are good).
-18. `hero:ralnelhero` — a padlock labelled for the pass rule: a pun on the pass token.
-19. `signature:technologies:parasite-obs` — a syringe needle: medical icon, not cosmic horror.
-20. `signature:technologies:mi` — a shadow claw: generic thief.
-21. `signature:breakthroughs:deepwroughtbt` — a lab beam and a chip: no ocean, no enclave.
+10. `hero:letnevhero` — a red targeting reticle: generic lock-on (the ship shadows are good).
+11. `hero:mentakhero` — boarding hooks: genre pirates, not the card's salvage.
+12. `hero:xxchahero-te` — a plain force dome; the Xxcha carapace is the natural version.
+13. `signature:abilities:peace_accords` — an olive branch: Earth's peace emblem.
+14. `hero:saarhero` — an abstract blast ring with no Saar material in it.
+15. `hero:empyreanhero` — an eye for a faceless watcher (the mist and frontier token are good).
+16. `hero:ralnelhero` — a padlock labelled for the pass rule: a pun on the pass token.
+17. `signature:technologies:parasite-obs` — a syringe needle: medical icon, not cosmic horror.
+18. `signature:technologies:mi` — a shadow claw: generic thief.
+19. `signature:breakthroughs:deepwroughtbt` — a lab beam and a chip: no ocean, no enclave.
 
 ---
 
@@ -186,7 +184,7 @@ Motifs: water and tanks, blue, virtual code, laboratories, the Hylar body.
 | id | card — what it does | what the SVG draws | fits? | reason (source) | idea from the lore |
 |---|---|---|---|---|---|
 | `hero:jolnarhero` | Rin — replace each non-unit-upgrade technology with one of the same colour (`leaders/pok.json:1001`). | Eight circuit traces with nodes around a chip and a chip core. | weak | A printed circuit is a generic computer icon; nothing in it is the aquatic Hylar or the Universities (`factions/base.json:203`). | A laboratory tank with technology cards swapping through the water. |
-| `signature:units:jolnar_flagship` | J.N.S. Hylarim — each natural 9 or 10 produces 2 extra hits (`units/pok.json:319`). | One die, a flash, three beams. | weak | The die is the game's generic die and three beams only say "hits"; the Hylar and the flagship are absent. | The Hylarim's dish firing a three-pronged lance, the die result burning on its hull. |
+| `signature:units:jolnar_flagship` | J.N.S. Hylarim — each natural 9 or 10 produces 2 extra hits (`units/pok.json:319`). | The Jol-Nar flagship sprite (owner colour, fleet angle) fades in, one die sits on its hull with its edge burning, the charge runs along the hull into the bow dish, and from the dish's focus on the hull one shaft leaves and splits into three parallel tines - the hit and its two extra hits (T-0136). | yes | The card's three hits are drawn as three tines and the flagship itself is on screen; the die burning on the hull is the natural 9/10, so the picture is Jol-Nar's own (`cardLore.ts` jolnar_flagship: "route auxiliary reactor draw straight into the experimental arrays"). | Done in T-0136: the dish's three-pronged lance and the die result burning on the hull. |
 
 ## The Council Keleres
 
@@ -222,7 +220,7 @@ instrument light, discipline.
 | id | card — what it does | what the SVG draws | fits? | reason (source) | idea from the lore |
 |---|---|---|---|---|---|
 | `hero:letnevhero` | Darktalon Treilla — no limit on non-fighter ships for a round (`leaders/pok.json:1090`). | Board-wide ship shadows. Two ranks of black, red-rimmed shadows of the real fleet (2 per non-fighter ship, at most 8) come out of the dark in the free space of each Letnev system (T-0133). | yes | The shadows are the Baron's own image — an armada blotting out a sun (`factions/base.json:341`) — but the reticle is a stock lock-on and says nothing about an unlimited fleet. | Done in T-0133. |
-| `signature:abilities:munitions` | Munitions Reserves — spend 2 trade goods to re-roll dice in a combat round (`abilities/base.json:102`). | A circle, three shell casings ejected, two dice falling. | weak | The card is ammunition and dice, but a casing is a generic military icon; the Letnev's motif is darkness and massed metal (`base.json:341`). | The two spent trade goods becoming two shells dropping into the breach. |
+| `signature:abilities:munitions` | Munitions Reserves — spend 2 trade goods to re-roll dice in a combat round (`abilities/base.json:102`). | Two trade-good coins drop in and press flat, each becomes a shell that slides heavily into a breech block, the block takes one short recoil as a hot seal line draws along its face, and the charge glows at each shell's base; no casings, and the real dice re-roll on the stage (T-0136). | yes | Two trade goods are the card's own cost and the shells are the Letnev's massed metal (`base.json:341`); `cardLore.ts` munitions: "double the plasma charge". | Done in T-0136: the two spent trade goods became two shells loaded into a breech, no casings. |
 
 ## The Mahact Gene-Sorcerers
 

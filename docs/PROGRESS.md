@@ -954,3 +954,30 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   all. Rules: `docs/rules/R67.md` 67.11b, `docs/rules/R59.md` 59.10.
 - QA: non-engine suite 8792 passed / 112 skipped, `ruff` and `mypy` clean; independent DeepSeek
   review, 7 findings fixed. Next: T-0187, T-0188, T-0189.
+
+## 2026-12-07, thirteenth block: Hylarim and Munitions Reserves redrawn (T-0136, accepted)
+
+- J.N.S. Hylarim (Jol-Nar, tier B, 1.2 s, battle window, the owner's panel): the flagship sprite (owner colour,
+  fleet angle) fades in; one die sits on its hull with its edge burning hot, the charge runs along the hull into
+  the bow dish, and from the dish's focus on the hull ellipse (`HULL_REACH`, T-0169) one shaft leaves and splits
+  into three parallel tines - the hit and its two extra hits. The first arrowhead read backwards when mirrored
+  and was replaced.
+- Munitions Reserves (Letnev, tier B, 1.2 s, battle window, the owner's panel): two trade-good coins drop in and
+  press flat, each becomes a shell that slides heavily into a breech block (`e-io`, no overshoot); the block takes
+  one 5 px recoil, a hot seal line draws along its face, the charge glows at each shell's base. No casings and no
+  dice - the real dice re-roll on the stage.
+- Files: `SignatureMarks.tsx` (`Hylarim()`, `Munitions()`; new `HYLARIM` and `MUNITIONS` layouts,
+  `BATTLE_GLYPH_SCALE.munitions = 1.3`), the recipe comments and sounds in `signatureFx.ts`, new
+  `battleRedraw.test.tsx` (one behaviour test per glyph, mirrored and not, plus one tone-rule test each). The
+  R64 §64.5 rows and both `docs/ANIMATIONS_LORE.md` rows now read the new drawing, and both left the weak list.
+- QA (in `frontend/`): `tsc` clean; `eslint` on SignatureMarks, KeyMoments and battle clean; `vitest` over
+  shared/ui, game-shell and battle 950 tests passed (130 files). `src/domains/map`, `src/pages` and `src/styles`
+  were outside the narrowed scope and untouched, so that part of the block was skipped; `npm run build` skipped.
+- Stills in `frontend/test-results/T-0136/` (Hylarim 200/450/650/850 ms, Munitions 150/450/700/950 ms, both
+  sides), shot on `/dev/fx` with a temporary Vite on :5391 against an isolated `scripts/e2e_server.py --port
+  8191`; git-ignored, not committed, both servers stopped, :5173 and :8000 untouched.
+- Open for the orchestrator: the Hylarim draws its own sprite over the owner's panel, where the real flagship
+  also stands - the glyph has no layout coordinates for the real ship (Ambush and Raid do the same); the sounds
+  were retimed and Munitions' `diceThrow` became `armorHit` for the breech clunk.
+- Accepted by the user 2026-12-07. That closes the redraw list of T-0134, T-0135 and T-0136; the mech/flagship
+  scope rule and the freeze on every other animation still stand.
