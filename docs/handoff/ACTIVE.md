@@ -15,18 +15,14 @@ game).
   `e1ce34c0` ABS/BSP badges removed + even library headers, `94b0d496` relic-unit lore, `25dcef09` T-0083,
   `786c0a71` T-0082, `7bfa74b5` T-0190, `8f11ce2c` T-0194, `757ec5f6` T-0193, `5d457be1` T-0136, `6862ec8f` T-0188,
   `ec1510b2` T-0187, `2002f9fd` T-0186, `be7376fb` T-0192 (ticket guard), `06bca045` PAX batch.
-- In flight at handoff (check `git status` and each ticket's `## Result` first; a running builder may still finish):
-  - T-0191 PAX Covert Legislation - builder (files `assets/config/pax.json`, `src/core/agenda_phase.py`,
-    `hooks/agendas_pax_4.py`, `active_effects.py`, several tests). Verify (reviewer + targeted QA + full non-engine
-    suite), then commit.
-  - T-0195 Rules browser: PAX topics in the normal groups, one gold-seal PAX mark - builder.
-  - Components library QoL (no ticket): keep the open card across the PAX toggle; PAX marks on PAX-changed techs and
-    units - builder. Review the screenshots, commit with a PROGRESS line.
-  - Untracked probe scripts `tools/_probe_t0191*.py` (if present) are T-0191 debris - delete after it lands.
+- Also committed before the handoff: `a4f33c33` T-0210 (PAX leaders keep only their own window), `9a9b1b56` T-0191
+  (Covert Legislation), `8abb1a3c` anti-vacuity rule, `f1305f85` T-0195 (Rules browser grouping, one seal),
+  `c1a42651` Components library comparison + PAX marks on techs, `74fc180f` night tickets.
+- Tree clean, nothing in flight. Non-engine suite at the last run: 8866 passed / 112 skipped.
 
 ## Plan for tonight
 
-1. Finish the three in-flight items above.
+1. (Nothing in flight; start the lanes.)
 2. Lanes in `docs/tickets/QUEUE.md` "Night 2026-12-08": A agendas (T-0189 -> T-0197 -> T-0198 -> T-0196),
    B Firmament + relics (T-0200 -> T-0201 -> T-0199), C cards + leaders (T-0203 -> T-0204 -> T-0202),
    D tech + misc (T-0205 -> T-0206 -> T-0207 -> T-0208 -> T-0209). Run lanes in parallel, one ticket per lane.
