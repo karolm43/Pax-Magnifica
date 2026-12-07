@@ -61,6 +61,12 @@ const queryClient = new QueryClient({
 const devRoutes = import.meta.env.DEV
   ? [
       {
+        // One menu of every animation preview (T-0157): no query parameters to remember.
+        path: "/dev",
+        lazy: () =>
+          import("./pages/DevIndexPage").then((m) => ({ Component: m.DevIndexPage })),
+      },
+      {
         path: "/dev/ui",
         lazy: () =>
           import("./pages/DevUiPage").then((m) => ({ Component: m.DevUiPage })),

@@ -1,0 +1,116 @@
+/* /dev - the animation menu: readable columns of large clickable cards (T-0157). */
+.root {
+  min-height: 100dvh;
+  background: var(--ds-page);
+  color: var(--ds-ink);
+  font-family: var(--ds-font-text);
+}
+
+.header {
+  padding: 28px 32px 8px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--ds-font-display);
+  font-size: 24px;
+  color: var(--ds-ink-hi);
+}
+
+.lead {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--ds-ink-lo);
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  max-width: 1180px;
+  padding: 16px 32px 48px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-family: var(--ds-font-display);
+  font-size: 16px;
+  color: var(--ds-ink-hi);
+}
+
+.note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ds-ink-lo);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 10px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-deck);
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--ds-ink-hi);
+  text-decoration: none;
+}
+
+.head:hover .label,
+.head:focus-visible .label {
+  color: rgb(var(--ds-sig-tech, 120 170 255));
+}
+
+.label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.id {
+  flex: none;
+  font-family: ui-monospace, "IBM Plex Mono", monospace;
+  font-size: 11px;
+  color: var(--ds-ink-lo);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  padding: 4px 10px;
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-h10);
+  color: var(--ds-ink);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.chip:hover,
+.chip:focus-visible {
+  border-color: var(--ds-h35);
+  background: var(--ds-h22);
+  color: var(--ds-ink-hi);
+}

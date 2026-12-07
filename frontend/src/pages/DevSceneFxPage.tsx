@@ -28,6 +28,7 @@ import type { GameData } from "@/entities/game/types";
 import { getColorAlias } from "@/entities/lookup/colors";
 import { usePageThemeClass } from "@/hooks/usePageThemeClass";
 import { GameDataContext } from "@/state/GameContextProvider";
+import { DevBackLink } from "./DevBackLink";
 
 const BASTION = { faction: "bastion", color: "yellow" };
 const RIVAL = { faction: "sol", color: "blue" };
@@ -198,6 +199,29 @@ function AlraithScene() {
   );
 }
 
+/*
+ * T-0157: the menu at `/dev` needs one entry per scene. This list is that single source of truth
+ * and `DevIndexPage.test.tsx` fails when a `show` comparison in this file is missing from it.
+ */
+
+/** One `/dev/scene-fx` scene: its `?show=` id, a menu label and whether `?roll=` applies. */
+export type SceneView = {
+  /** `?show=<id>` */
+  id: string;
+  /** Short English label for the menu. */
+  label: string;
+  /** `?roll=own` shows the identical roll at the Bastion's own forces. */
+  roll: boolean;
+};
+
+/** Every scene of `/dev/scene-fx`, the default (`galvanize`) first. */
+export const SCENE_VIEWS: SceneView[] = [
+  { id: "galvanize", label: "Galvanize rally: ground round", roll: false },
+  { id: "galvanize-space", label: "Galvanize rally: space round", roll: false },
+  { id: "proxima", label: "Proxima Targeting VI volley", roll: true },
+  { id: "alraith", label: "Al'raith Ix Ianovar: The Fracture", roll: false },
+];
+
 export function DevSceneFxPage() {
   const themeClass = usePageThemeClass();
   const [params] = useSearchParams();
@@ -226,6 +250,7 @@ export function DevSceneFxPage() {
 
   return (
     <div ref={rootRef} className={themeClass} data-frozen={frozenAt ?? undefined} style={{ padding: 16 }}>
+      <DevBackLink />
       <h1 style={{ margin: "0 0 8px", fontSize: 16 }}>Scene fx: {show}{show === "proxima" ? ` (${own ? "own forces" : "opponent"})` : ""}</h1>
       {show === "alraith" ? <AlraithScene /> : <GroundRound show={show} own={own} />}
     </div>

@@ -14,6 +14,10 @@ own motion, and version II is clearly the bigger show. Units: Advanced Carrier I
 
 ## Context
 
+- **Tone rule (user, 2026-12-07) - binding:** `docs/ANIMATIONS.md` "Tone rule". Not "mobile", not candy: slow and
+  heavy, one clear idea per effect, single faction-palette light, quiet loops. Fighters especially: calm, no
+  swarming sparkle (see also T-0154). `## Result` says how the work follows the rule.
+
 - Rule U1 as decided: `docs/ANIMATIONS_PLAN.md` U1 bullets "Final how", "Widened", "PAX". No hull-attached parts;
   tools are engines (colour, length, flicker), a shot per version that differs from every other unit's shot,
   shots from off-hull points, an entrance timed to the fly-in, an aura for II, a battle-only size step, movement.

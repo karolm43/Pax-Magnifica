@@ -1,0 +1,24 @@
+/* The fixed "Back to /dev" chip (T-0157): small, above the preview, never part of the animation. */
+.link {
+  position: fixed;
+  top: 10px;
+  right: 10px;
+  z-index: var(--z-toast, 3100);
+  padding: 4px 10px;
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-deck);
+  color: var(--ds-ink);
+  font-family: var(--ds-font-text);
+  font-size: 12px;
+  line-height: 1.4;
+  text-decoration: none;
+  opacity: 0.75;
+}
+
+.link:hover,
+.link:focus-visible {
+  opacity: 1;
+  border-color: var(--ds-h35);
+  color: var(--ds-ink-hi);
+}

@@ -3,16 +3,15 @@
 ## A. Faction animations (current; user: "animations first; PAX waits for DeepSeek")
 
 - Plan: `docs/ANIMATIONS_PLAN.md` § "Work queue". Last session summary: `docs/PROGRESS.md` last section.
-- **First: ask the user for the T-0145 verdict** (U1 Exotrireme + Prototype War Sun, `status: review`; stills
-  `frontend/test-results/T-0145/`). Its two questions are in `## Result`: per-unit bombardment look needs
-  backend data (ticket or leave generic?); mod copies (absol/miltymod/pi) get looks but no size/halo rows.
-  On acceptance: status done, paste its R64 64.6 + `ANIMATIONS_LORE.md` rows (scribe on Savant).
-- T-0155 (Galvanize standard bigger, on ground and ships) is built and committed at `status: review`: show the
-  user `frontend/test-results/T-0155/`, then paste the Galvanize row update from its `## Result`.
-  A Savant review of T-0145 was launched at the end; if its findings are not in the T-0145 ticket, re-run it.
-- Left: ~33 animations. Tickets in order: T-0146 (U1
-  Advanced Carrier + Hybrid Crystal Fighter), T-0148..T-0152 (22 signature items), T-0134..T-0136 (11 redraws).
-  T-0156 (builder, Proxima roll facts) can run on DeepSeek any time.
+- User's animation inbox: `docs/ANIMATIONS_FEEDBACK.md` (Polish; only the user writes `Nowe`). Read it before
+  picking the next ticket: open entries become tickets first. Triage is a DeepSeek job (scribe/explore), the
+  visual fix stays with an Opus designer.
+- 2026-12-07: T-0145, T-0155 (+ Last Bastion emblem on the pennant), T-0156, T-0157 (`/dev` preview menu) done.
+  User decision: bombardment keeps the generic orbital lance (no per-unit look).
+- Next: T-0146 (designer, Opus; U1 Advanced Carrier + Hybrid Crystal Fighter), then T-0148..T-0152 (22 signature
+  items), T-0134..T-0136 (11 redraws). New preview views must be added to `UNIT_VIEWS` / `SCENE_VIEWS` (guard test).
+- Note from T-0156 review: with X-89 the Proxima window draws one ward per hitting die, so hits > dice cannot be
+  shown (visual follow-up, not ticketed).
 - Done this session: T-0132, T-0133, T-0142, T-0143, T-0144, T-0147, T-0153, T-0154.
 - **User decision 2026-12-06: never Sonnet for anything graphic** (also in `.opencode/agents/orchestrator.md`).
   Visual work = Opus `designer` only. Two Opus designers in parallel worked well when their file sets did not

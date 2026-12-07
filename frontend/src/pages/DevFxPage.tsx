@@ -36,6 +36,7 @@ import { usePageThemeClass } from "@/hooks/usePageThemeClass";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { Unit } from "@/shared/ui/Unit";
 import { GameDataContext } from "@/state/GameContextProvider";
+import { DevBackLink } from "./DevBackLink";
 import { OWNER_COLOR, RIVAL_COLOR, fxBoard, fxDocument, rivalOf } from "./DevFxPage.board";
 import { FX_CATALOG, fxByFaction, fxEntry, type FxEntry } from "./DevFxPage.catalog";
 import styles from "./DevFxPage.module.css";
@@ -353,6 +354,7 @@ export function DevFxPage() {
 
   return (
     <div className={cx(styles.root, themeClass)}>
+      <DevBackLink />
       <nav className={styles.list} aria-label="Animations">
         <h1 className={styles.title}>Faction animations</h1>
         {fxByFaction().map(([faction, entries]) => (

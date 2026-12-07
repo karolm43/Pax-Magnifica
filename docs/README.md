@@ -29,6 +29,7 @@ its own factions, so a human can play a full game against the computer.
 | [`bot/ARENA.md`](bot/ARENA.md) | You write a bot algorithm, compare algorithms in the arena or play against one. |
 | [`bot/FUZZER.md`](bot/FUZZER.md) | You run or extend the game fuzzer. |
 | [`ANIMATIONS.md`](ANIMATIONS.md) | You add or change an animation. Contract: `rules/R64.md` §64.4–64.5. |
+| [`ANIMATIONS_FEEDBACK.md`](ANIMATIONS_FEEDBACK.md) | You triage animation feedback: the user's inbox, Polish, written by the user only; the orchestrator turns each open entry into a ticket. |
 | [`UI_WYBOR_FRAKCJI.md`](UI_WYBOR_FRAKCJI.md) | You change the faction picker or the "Players" setup step. |
 | [`WARIANTY.md`](WARIANTY.md) | You add a fan deck, an erratum or a custom component. |
 

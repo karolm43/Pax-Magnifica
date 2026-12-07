@@ -72,6 +72,7 @@ import { MapFlightEffectMark, MapLaser } from "@/domains/map/components/layers/M
 import { buildCannonVolley } from "@/entities/replay/cannonVolley";
 import { WarSunGates } from "@/domains/map/components/layers/WarSunGates";
 import type { GameData } from "@/entities/game/types";
+import { DevBackLink } from "./DevBackLink";
 
 const L1Z1X_COLOR = "red";
 const SOL_COLOR = "blue";
@@ -980,6 +981,84 @@ function HeavyRest() {
   );
 }
 
+/*
+ * T-0157: the menu at `/dev` needs one entry per preview. This list is that single source of truth
+ * and `DevIndexPage.test.tsx` fails when a `view` comparison in this file is missing from it.
+ */
+
+/** One `/dev/units` preview: its `?view=` id, a menu label and the extra params the view reads. */
+export type UnitView = {
+  /** `?view=<id>` */
+  id: string;
+  /** Short English label for the menu. */
+  label: string;
+  /** `?version=1|2` picks the card version: I or II. */
+  version: boolean;
+  /** `?entry=1` plays the fleet arrival (the entrance of a ship). */
+  entry: boolean;
+  /** `?afb=1` fires the Anti-Fighter Barrage before the round. */
+  afb: boolean;
+  /** `?unit=` choices; `null` when the view always shows the same units. `all` stacks every look. */
+  units: { id: string; label: string }[] | null;
+};
+
+/** The looks of one faction table (card names) plus `all`. */
+function looksOf(table: Record<string, { name: string }>): { id: string; label: string }[] {
+  return [
+    ...Object.entries(table).map(([id, look]) => ({ id, label: look.name })),
+    { id: "all", label: "All looks" },
+  ];
+}
+
+function unitView(
+  id: string,
+  label: string,
+  extra: Partial<Pick<UnitView, "version" | "entry" | "afb" | "units">> = {},
+): UnitView {
+  return { id, label, version: false, entry: false, afb: false, units: null, ...extra };
+}
+
+/** Every preview of `/dev/units`, in the order the page documentation lists them. */
+export const UNIT_VIEWS: UnitView[] = [
+  unitView("map", "Map at rest (I and II)"),
+  unitView("flight", "Map flight: Super Dreadnought"),
+  unitView("battle", "Space battle: L1Z1X dreadnought salvo", { version: true, entry: true }),
+  unitView("ground", "Ground battle: faction infantry", {
+    version: true,
+    entry: true,
+    units: looksOf(INFANTRY),
+  }),
+  unitView("destroyer", "Space battle: faction destroyers", {
+    version: true,
+    entry: true,
+    afb: true,
+    units: looksOf(DESTROYERS),
+  }),
+  unitView("ddflight", "Map flight: destroyers"),
+  unitView("dock", "Space dock production", { version: true, units: looksOf(DOCKS) }),
+  unitView("dockflight", "Map flight: Floating Factory"),
+  unitView("cruiser", "Space battle: faction cruisers", {
+    version: true,
+    entry: true,
+    units: looksOf(CRUISERS),
+  }),
+  unitView("titan", "Ground battle: Hel-Titan", { version: true, entry: true }),
+  unitView("all144", "Stack: Saturn Engine, Corsair, Hel-Titan", { version: true, entry: true }),
+  unitView("caflight", "Map flight: Saturn Engine and Corsair"),
+  unitView("cannon", "Map Space Cannon: Hel-Titan"),
+  unitView("heavy", "Space battle: heavy ships", {
+    version: true,
+    entry: true,
+    units: looksOf(HEAVY_SHIPS),
+  }),
+  unitView("all145", "Stack: Exotrireme, Prototype War Sun, Super Dreadnought", {
+    version: true,
+    entry: true,
+  }),
+  unitView("heavyflight", "Map flight: Exotrireme and war sun gates"),
+  unitView("heavyrest", "Map at rest: heavy ships"),
+];
+
 export function DevUnitHardwarePage() {
   const themeClass = usePageThemeClass();
   const [params] = useSearchParams();
@@ -1029,6 +1108,7 @@ export function DevUnitHardwarePage() {
       data-frozen={frozen || undefined}
       style={{ minHeight: "100vh", background: "#0b0f17" }}
     >
+      <DevBackLink />
       {(view === "map" || view === "flight") && (
         <div style={{ display: "flex", gap: 16, padding: 16 }}>
           <MapPanel version={1} zoom={zoom} flight={view === "flight"} />

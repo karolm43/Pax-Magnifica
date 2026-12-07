@@ -12,6 +12,21 @@ marks in the app audit (section 2) and a manual look at all signatures in a real
 Sources in this order: card text in `assets/`, `frontend/src/entities/lore/`, the art of the card, then the internet (wiki, official art). Name the source in the recipe comment.
 Facts per animation: `docs/ANIMATIONS_LORE.md`.
 
+**Tone rule (user, 2026-12-07):** "the animations are getting too 'mobile' - too fast or too over the top ... I do
+not want the game to be candy; this is Twilight Imperium." Most of the existing work is fine; the direction for all
+new and reworked animations is:
+- **Weight over speed.** Big hardware moves slowly and heavily; no snappy, bouncy or elastic easing, no overshoot
+  "pop" on arrival. Prefer the longer end of any timing range; a hit lands with weight, not with a flash burst.
+- **Restraint.** One clear idea per effect. No confetti-like particle sprays, no stacked glows and rainbow
+  gradients, no screen-wide flashes for ordinary events. Light is a single tone from the faction palette, dimmer
+  than the sprite it belongs to.
+- **Grounded, militaristic, sci-fi wargame.** Smoke, heat, metal, beams and shadow - not sparkles, hearts, stars,
+  bubbly UI pulses or cartoon squash-and-stretch.
+- **Loops stay quiet.** Idle auras and sways are slow (several seconds per cycle) and low amplitude; nothing on
+  the board blinks or pulses for attention.
+- Every designer ticket states in `## Result` how it follows this rule, and the orchestrator checks it on the
+  stills before acceptance. User complaints about specific animations live in `docs/ANIMATIONS_FEEDBACK.md`.
+
 ## 1. Open ideas per faction
 
 Tier A = board effect with a light dim, 2.8 s. Tier B = micro mark, at most 1.2 s, never blocks; anything

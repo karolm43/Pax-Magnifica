@@ -672,3 +672,28 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - QA: frontend tsc, eslint, vitest (battle, map, shared/ui, game-shell, styles, entities/replay) and build green
   per ticket; backend untouched except docs (`tests/test_tickets.py`, `tests/test_signature_fx_guard.py`).
 - Next: user verdict on T-0145, then T-0155, T-0146, T-0148..T-0152, T-0134..T-0136.
+
+## 2026-12-07: four animation tickets accepted - U1 heavy, Galvanize standard, Proxima roll facts, /dev menu
+
+- T-0145 (user verdict 2026-12-07): U1 Exotrireme I/II and Prototype War Sun I/II, motion only, no hull parts.
+  Review fixes closed: every animated selector of both looks is repeated in the last reduced-motion block with
+  `animation: none` (the II collision vector and the II engine lock outranked the old stop), the dead
+  `.coronaRing[data-outer]` rule is gone, and `heavyFx.test.tsx` parses the CSS and checks the cascade instead of
+  the source text. The II-without-player-data Prototype War Sun bug is fixed by the `factionUnit` resolver.
+- T-0155: the Galvanize standard is sized to the slot (~one slot tall), on ground forces and on ships, and the
+  swallowtail pennant bears the Last Bastion emblem (from the ability's `faction`, iron and gold). Sway and
+  flare unchanged; reduced motion stills both.
+- T-0156: each Proxima Targeting VI roll carries `target` (`own` / `enemy`) and `cancelled` in the battle log
+  (`combat_bombardment.fixed_roll`), so a hit doubler no longer reads as 0 cancelled; the battle view reads the
+  facts and falls back to the label/dice guess on an old save (`target` off the two values, `cancelled: null`).
+- T-0157: `http://localhost:5173/dev` is one menu of every animation preview - the faction-animation catalogue,
+  one card per faction-unit view (I / II, entrance, unit looks) and one per battle scene - with a "Back to /dev"
+  link on each page. `UNIT_VIEWS` / `SCENE_VIEWS` are the single source of truth and a guard test fails when a
+  `view` / `show` branch is missing. Dev-only: the shipped build has no `/dev*` routes.
+- New `docs/ANIMATIONS_FEEDBACK.md`: the user's animation inbox (Polish). The orchestrator reads it first and
+  turns each open entry into a ticket before the next planned one.
+- Docs: the Exotrireme and Prototype War Sun rows are in `docs/rules/R64.md` §64.6 and `docs/ANIMATIONS_LORE.md`,
+  the 64.5 bullet and the lore row for Galvanize carry the emblem, and the work queue marks all four done.
+- Block QA: this block was documentation only (no code, no tests re-run). The signature guard
+  (`tests/test_signature_fx_guard.py`) and the ticket guard (`tests/test_tickets.py`) pass.
+- Next: T-0146 (designer, Opus) - U1 carrier and fighter: Advanced Carrier, Hybrid Crystal Fighter.

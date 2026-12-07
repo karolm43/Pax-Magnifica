@@ -110,6 +110,10 @@ sections below hold the same answers line by line; this list is the index.
 53 animations left: 16 U1 faction units (15 + The Table's Grace; the Super Dreadnought is done), 22 other
 `new` items, 15 redraws. Backend notes first (builder), then designer tickets one at a time.
 
+Before picking the next ticket, read the `Nowe` section of `docs/ANIMATIONS_FEEDBACK.md`: open entries become
+tickets first. Triage (entry -> ticket draft) is done by a DeepSeek worker (scribe/explore); only the visual fix
+runs on an Opus designer.
+
 | Ticket | Owner | Content |
 |---|---|---|
 | T-0139 | builder | engine notes for 10 gap items (Bastion, Empyrean, Keleres, Letnev, Mahact, Muaat, Naaz-Rokha) |
@@ -118,7 +122,7 @@ sections below hold the same answers line by line; this list is the index.
 | T-0142 | designer | U1 destroyers: Strike Wing Alpha, Exile, Linkship |
 | T-0143 | designer | U1 space docks: Floating Factory, Dimensional Tear, 4X41C "Helios" |
 | T-0144 | designer | U1 Titans + Mentak: Saturn Engine, Hel-Titan, Corsair (The Table's Grace) |
-| T-0145 | designer | U1 heavy: Exotrireme, Prototype War Sun |
+| T-0145 | designer | U1 heavy: Exotrireme, Prototype War Sun — done 2026-12-07 |
 | T-0146 | designer | U1 carrier + fighter: Advanced Carrier, Hybrid Crystal Fighter |
 | T-0147 | designer | Galvanize, Proxima Targeting VI, Vortex, Al'raith Ix Ianovar |
 | T-0148 | designer | Dark Pact, Blood Pact, I.I.H.Q. Modernization, Gravleash Maneuvers |
@@ -130,6 +134,18 @@ sections below hold the same answers line by line; this list is the index.
 - **P1 — ticked without a description.** A ticked line with no description is `new`; the designer
   proposes the look under the drawing rules at the top. Where `Now` already holds an idea, start from it.
 - **Removed stays removed.** `drop` on a line that is already `❌ REMOVED` means no animation, nothing to do.
+
+### Done — accepted by the user 2026-12-07
+
+- T-0145 U1 heavy: Exotrireme I/II, Prototype War Sun I/II. Rows pasted into `docs/rules/R64.md` §64.6 and
+  `docs/ANIMATIONS_LORE.md`.
+- T-0155 Galvanize standard: bigger, on ground forces and on ships, the pennant bearing the Last Bastion emblem.
+- T-0156 Proxima Targeting VI roll facts: each roll's `target` (`own` / `enemy`) and `cancelled` come from the
+  engine; an old save keeps the label/dice guess.
+- T-0157 `/dev` menu: every animation preview in one clickable list, with a "Back to /dev" link on each page, and
+  a guard test that fails when a new `view` / `show` branch is missing from the lists.
+- **Every animation can be previewed at `http://localhost:5173/dev`** (dev server only): one card per faction-unit
+  view (I / II, entrance, unit looks) and one per battle scene. No query parameters to remember.
 
 ### Next block — `new` (39)
 
