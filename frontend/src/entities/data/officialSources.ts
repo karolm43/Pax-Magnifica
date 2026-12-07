@@ -6,7 +6,7 @@
  * base + pok + codex1–4 + thunders_edge.
  */
 import { ACTIVE_DECK_IDS, type ActiveDeckKind } from "./activeDecks";
-import { variantBadge, variantDeck } from "@/entities/lookup/variantData";
+import { variantDeck } from "@/entities/lookup/variantData";
 
 export const OFFICIAL_SOURCES: ReadonlySet<string> = new Set([
   "base",
@@ -62,9 +62,4 @@ export function isInGameDeck(kind: ActiveDeckKind, alias: string, source: string
   const deck = variantDeck(kind);
   if (deck) return deck.has(alias);
   return isOfficialSource(source) && isInActiveDeck(kind, alias);
-}
-
-/** Krótka plakietka źródła fanowskiej karty (np. "ABS" dla Absol); `null` = oficjalna. */
-export function fanSourceBadge(source: string | undefined): string | null {
-  return variantBadge(source) ?? null;
 }

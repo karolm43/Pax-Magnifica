@@ -114,11 +114,6 @@ export function variantDeck(kind: VariantDeckKey): ReadonlySet<string> | undefin
   return deckSets.get(kind);
 }
 
-/** Plakietka źródła modułu gry (np. "BSP") albo `undefined`. */
-export function variantBadge(source: string | undefined): string | undefined {
-  return source ? current.badges[source] : undefined;
-}
-
 /** Źródło wariantu, z którego pochodzi wpis (errata: `variantSource`, nowy: `source`). */
 export function variantSourceOf(entry: { source?: string; variantSource?: unknown }): string | undefined {
   return typeof entry.variantSource === "string" ? entry.variantSource : entry.source;

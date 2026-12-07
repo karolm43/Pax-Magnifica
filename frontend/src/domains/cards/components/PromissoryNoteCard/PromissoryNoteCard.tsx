@@ -6,7 +6,6 @@ import { useGameData } from "@/state/useGameContext";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
 import { CardLore } from "@/shared/ui/DetailsCard/CardLore";
 import { FactionIcon } from "@/shared/ui/FactionIcon";
-import { FanSourceBadge } from "@/shared/ui/FanSourceBadge";
 import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import { showLeader } from "@/entities/lookup/showLeader";
 import { resolvePromissoryNoteText } from "@/entities/game/playerUtils";
@@ -81,8 +80,7 @@ export function PromissoryNoteCard({ promissoryNoteId }: Props) {
       <DetailsCard.Title
         title={
           <>
-            {displayName} <FanSourceBadge source={noteData.noteData.source} />{" "}
-            <PaxCardMark
+            {displayName} <PaxCardMark
               category="promissory_notes"
               id={noteData.noteData.alias}
             />

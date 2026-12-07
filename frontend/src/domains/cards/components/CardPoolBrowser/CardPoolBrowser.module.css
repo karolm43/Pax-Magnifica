@@ -28,11 +28,16 @@
 
 /* Pasek tytułu — tinted w kolorze grupy, nazwa + liczba kopii. */
 .header {
+  /* One height for every title row: reserve the PAX mark's 22 px disc plus the 6 px vertical
+     padding and the 1 px bottom border (border-box), so a marked card's header does not grow
+     taller than an unmarked one and neighbouring grid cards keep their rows aligned. */
+  --card-header-min: 35px;
   display: flex;
   /* centre, not baseline: the PAX mark is a 22 px disc and must sit on the name's line (T-0183) */
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: var(--card-header-min);
   padding: 6px 10px;
   background: linear-gradient(180deg, rgb(var(--dk) / 0.32), rgb(var(--dk) / 0.14));
   border-bottom: 1px solid rgb(var(--dk) / 0.45);

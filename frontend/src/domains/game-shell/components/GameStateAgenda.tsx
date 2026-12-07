@@ -1,6 +1,5 @@
 import { IconGavel } from "@tabler/icons-react";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
-import { FanSourceBadge } from "@/shared/ui/FanSourceBadge";
 import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import { agendas } from "@/entities/data/agendas";
 import type { GamePhase, GameStateAgenda } from "@/entities/data/types";
@@ -31,7 +30,6 @@ function AgendaHeading({
           <IconGavel size={12} />
         </span>
         <b>{displayName ?? "Agenda not revealed"}</b>
-        <FanSourceBadge source={agendaData?.source} />
         {agenda && <PaxCardMark category="agendas" id={agenda.id} />}
       </span>
       {(target || agendaData?.text1) && (

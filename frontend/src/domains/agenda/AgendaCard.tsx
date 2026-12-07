@@ -2,7 +2,6 @@ import { IconGavel, IconScale } from "@tabler/icons-react";
 import type { AgendaPhaseData } from "@/entities/data/types";
 import { getAgenda } from "@/entities/lookup/agendas";
 import { lookupCardLore } from "@/entities/lore/lookupLore";
-import { FanSourceBadge } from "@/shared/ui/FanSourceBadge";
 import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import { tutorialTarget } from "@/domains/tutorial/targets";
 import type { ResultStamp } from "./agendaView";
@@ -58,8 +57,7 @@ export function AgendaCard({
           {kicker ?? type ?? "Agenda"}
         </span>
         <b>
-          {name} <FanSourceBadge source={data?.source} />{" "}
-          <PaxCardMark category="agendas" id={card.id} />
+          {name} <PaxCardMark category="agendas" id={card.id} />
         </b>
         {target ? <small>{target}</small> : null}
       </header>

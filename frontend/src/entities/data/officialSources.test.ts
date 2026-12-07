@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  fanSourceBadge,
   isInActiveDeck,
   isInGameDeck,
   isOfficialSource,
@@ -43,8 +42,6 @@ describe("official sources and the PAX content set", () => {
     });
     expect(getTechData("st")?.text).toBe("PAX text");
     expect(getTechData("st")?.name).toBe(official?.name);
-    expect(fanSourceBadge("black_spectrum")).toBe("BSP");
-    expect(fanSourceBadge("pok")).toBeNull();
     expect(withVariant("relics", "codex", undefined)).toBeUndefined();
   });
 
