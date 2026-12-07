@@ -1,72 +1,80 @@
-# Master plan - a working, verified app (updated 2026-12-07, night)
+# Night session 2026-12-08 - PAX phases 3+4, then 5 (written 2026-12-07 late evening)
 
-User goal (2026-12-07): **a working, checked application** - PAX fully coded and audited, then the whole app
-verified end to end. One orchestrator session runs the plan; workers are DeepSeek (`builder`, `reviewer`,
-`rulings`, `scribe`, `explore`, `briefer`); `designer` (Opus) only for visual tickets, one at a time, after
-asking the user for the limit %. Stage explicit files only, never push.
+You are the Opus orchestrator in a fresh session. The user is asleep; the Claude limit is fresh (100 %), so you may
+run `designer` freely (one at a time) for phase 5. Talk to the user in Polish in the morning report. Never push.
 
-## State
+## Goal (user, 2026-12-07)
 
-- Tree clean at `06bca045` (PAX batch T-0116/T-0119/T-0126/T-0130/T-0176, Opus review of the shared core: no
-  behaviour change for official games; non-engine suite 8737 passed / 0 failed). `66b908aa` = PAX fuzzer (T-0184).
-- Untracked and not ours: `tmp_cmd_scan.py`, `tmp_cmd_scan2.py` (leave). Not committed by design:
-  `fuzz_reports/pax/`, `frontend/test-results/`.
-- Old briefs (animation pause, night run, T-0114 fix round) moved to `docs/archive/handoff/`.
+A working, verified app. Tonight: every engine gap found by the PAX rulings corpus is fixed (phases 3+4); if time is
+left, phase 5 (PAX windows in the frontend). The morning brings phase 6 (full verification + the user's manual PAX
+game).
 
-## Plan (in order; tick here as phases close)
+## State at handoff
 
-1. **PAX fuzzer fixes - T-0190** (in progress): Economic Equality commodity cap, AFB deadlock in the bot
-   generator, Checks and Balances VP source; replay the six seeds. Covert Legislation is NOT in T-0190 (phase 4).
-2. **PAX relic rulings follow-ups**: T-0186 (relic units vs plots) -> T-0187 (relic ruling fixes; shared files,
-   serial) -> T-0188 (rules browser shows PAX rulings) -> T-0189 (Absol: strategy cards exhausted by agendas,
-   all-abstain speaker, missing-voter fallback).
-3. **PAX rulings areas** (`docs/rules_pax/README.md` format; read `SOURCE_absol_faq.md` + `R_absol_rules.md`
-   first): Absol agendas -> Obsidian/Firmament -> leaders -> techs/mechs/breakthroughs -> notes -> action cards ->
-   objectives/exploration. Per area: `rulings` draft -> Opus review of `[B]`/`[C?]` -> user answers -> `[U]` ->
-   `humanizer` pass on the wording (players read it, README "Style") -> fix tickets. `C_relics.md` gets the same
-   wording pass once. T-0185 "### Absol FAQ pass" lists engine gaps that need tickets.
-4. **"Nothing manual" block**: Covert Legislation first (`absol_covert` lacks `inherit_official`; 7 of 150 fuzz
-   games stall), 3 text-only agendas, 14 partial cards (QUEUE.md "Follow-ups found during the night" + GLS,
-   Prototype War Sun II, Integrated Economy, X-89, Claire Gibson, Assail, Enervate, Confusing Legal Text,
-   Lightrail Ordnance, Maw of Worlds, Minister of Antiquities, Minister of Policy, Search Warrant, Shared Research).
-5. **PAX frontend windows** (logic ticket for `builder` first, then a small `designer` ticket): Hyperlane
-   Development Program passage consent; Trade Convoys in production; Military Support in the strategy window;
-   Imperial `mecatolVPBlocked`; Support for the Throne `promissoryTokens`; Emergency Session row in
-   `AgendaHistory.tsx`; `ObjectiveSpendForm` `planet_traits`; Crown of Thalnos roll sprite. Same phase: PAX
-   lore T-0082 (audit + PAX lore map) then T-0083 (texts, `humanizer` Lore Mode). Before phase 6: T-0087
-   (player-facing error messages, checked with `humanizer`).
-6. **Full verification gate**: backend full suite incl. `tests/engine`, ruff, mypy `src tests`; fuzzer official
-   + `--content pax` (150+ games each, zero stalls); frontend tsc, eslint, vitest, `npm run build`, `npm run e2e`;
-   one manual PAX game by the user. Every failure becomes a ticket.
-7. **Base-game audit per mechanic** (separate project after PAX): movement, space combat, invasion, production,
-   agenda, strategy cards, then factions - `rulings` report per mechanic, one ticket each, Opus judges only the
-   discrepancies.
+- Committed today (latest first): `66e2c416` rulings corpus (9 files, ~1150 points, 8 user answers as [U]),
+  `e1ce34c0` ABS/BSP badges removed + even library headers, `94b0d496` relic-unit lore, `25dcef09` T-0083,
+  `786c0a71` T-0082, `7bfa74b5` T-0190, `8f11ce2c` T-0194, `757ec5f6` T-0193, `5d457be1` T-0136, `6862ec8f` T-0188,
+  `ec1510b2` T-0187, `2002f9fd` T-0186, `be7376fb` T-0192 (ticket guard), `06bca045` PAX batch.
+- In flight at handoff (check `git status` and each ticket's `## Result` first; a running builder may still finish):
+  - T-0191 PAX Covert Legislation - builder (files `assets/config/pax.json`, `src/core/agenda_phase.py`,
+    `hooks/agendas_pax_4.py`, `active_effects.py`, several tests). Verify (reviewer + targeted QA + full non-engine
+    suite), then commit.
+  - T-0195 Rules browser: PAX topics in the normal groups, one gold-seal PAX mark - builder.
+  - Components library QoL (no ticket): keep the open card across the PAX toggle; PAX marks on PAX-changed techs and
+    units - builder. Review the screenshots, commit with a PROGRESS line.
+  - Untracked probe scripts `tools/_probe_t0191*.py` (if present) are T-0191 debris - delete after it lands.
 
-Side track (animations, needs the limit %): T-0136 J.N.S. Hylarim + Munitions Reserves (the last unfrozen redraw);
-T-0148..T-0152 stay frozen.
+## Plan for tonight
 
-## Follow-ups (not ticketed yet)
+1. Finish the three in-flight items above.
+2. Lanes in `docs/tickets/QUEUE.md` "Night 2026-12-08": A agendas (T-0189 -> T-0197 -> T-0198 -> T-0196),
+   B Firmament + relics (T-0200 -> T-0201 -> T-0199), C cards + leaders (T-0203 -> T-0204 -> T-0202),
+   D tech + misc (T-0205 -> T-0206 -> T-0207 -> T-0208 -> T-0209). Run lanes in parallel, one ticket per lane.
+   Every ticket: builder -> independent `reviewer` -> fix round -> your targeted QA -> PROGRESS entry -> commit
+   (explicit paths). Every ticket cites the `docs/rules_pax/*.md` points it implements; update the file's
+   `## Implementation gaps` entry when fixed; `uv run python -m src.audit.pax_coverage --write` when a card leaves
+   `partial`/`text-only`.
+3. One `scribe` pass of `docs/rules_pax/C_relics.md` with the humanizer skill (wording only, classes and src kept).
+4. Phase 5 if time is left - PAX windows in the frontend. Split each into a logic ticket (`builder`: data, state,
+   tests, a plain working UI) and then a `designer` ticket (look and motion only, Opus, one at a time):
+   Hyperlane Development Program foreign-ship passage consent offer; Trade Convoys in the production window;
+   Military Support in the strategy window; Imperial window `mecatolVPBlocked`; Support for the Throne tokens
+   (`promissoryTokens` in web-data); Emergency Session row in `AgendaHistory.tsx` (`{"emergency": true}` renders
+   blank); a board marker for a placed relic (`placedRelics`, Luxarch); Crown of Thalnos roll sprite; any window the
+   night tickets list in their Results (Integrated Economy placement, Graviton sustain, PWS2 hit choice).
+5. Before stopping: full suite once (`uv run pytest -q -n auto --dist worksteal --ignore=tests/engine`, plus
+   `tests/engine/test_legal_windows.py` and `tests/engine/test_fuzz_games.py` if engine files changed), ruff + mypy
+   `src tests`, frontend tsc/eslint/vitest on touched folders; `uv run python -m tests.engine.fuzz --corpus --jobs 6`;
+   then overwrite this file with the morning brief (done, blocked, decisions for the user).
 
-- PAX: T-0130 item 7 (read-only `objectives.can_score`); T-0116 item 9 (Valkyrie end to end); T-0176 Antimass-style
-  target tech on a mixed fleet keeps one -1; `movement_paths._RIFT_SEARCH_CAP` limits Hyperlane long routes;
-  QUEUE.md T-0128/T-0129; four minor notes from the Opus review (PROGRESS, PAX batch entry).
-- Animations: T-0172 findings 3/6/7; T-0178 faint Orbital aura on bright planets; T-0179 broadside die timings and
-  aura flinch; ANIMATIONS_LORE header counts stale since T-0134; T-0134 Mageon always 3 cards.
+## Rules for tonight
+
+- DeepSeek rate limit: max 4 DeepSeek agents at once; overflow (reviews, rulings checks) on
+  `opencode/subq-savant-1.4-free#high` via the `model` parameter. If a DeepSeek agent hits "Rate limit exceeded" it
+  retries by itself - do not start more.
+- Rulings are the authority: `docs/rules_pax/*.md` (our corpus, in force), `docs/rules_tirules/` (official),
+  `docs/rules_pax/SOURCE_absol_faq.md` (official for Absol). An unsourced rule question -> ticket `blocked` with the
+  question; collect them for the morning; never guess.
+- DeepSeek builders cut corners (dead clauses, tests calling private helpers, "coded" claims): every ticket gets an
+  independent reviewer; tests must drive the real path (API flow for player-usable components).
+- Commit discipline: explicit paths, never `git add .`, English messages, a PROGRESS entry per ticket; never push.
+- Designer: animations need a vitest test; tone rule `docs/ANIMATIONS.md`; stills to `frontend/test-results/<ticket>/`;
+  servers on free ports only (never :5173/:8000). The user accepts visuals in the morning - commit them, list them.
 
 ## Decisions (user, 2026-12-07)
 
-- PAX must be finished (all coded) and audited; the base-game audit comes later.
-- PAX rulings are our own corpus (`rulings` drafts, Opus reviews `[B]`/`[C?]` - mandatory, user answers);
-  shown in the Rules browser only in PAX (T-0188).
-- Relic units: plots count as faction abilities (Assail cannot pick Tyrant's Lament, Siphon cannot take
-  Tyrant/Plenary); Plenary Orbital is immune to opponents' action cards and faction abilities, the owner's apply;
-  purging a relic-unit card removes the unit. "Not affected by action cards" = not a target and no card-made hits;
-  Tyrant ignores every anomaly and its owner's faction abilities and technologies (not leaders/breakthroughs).
-- Thalnos space combat only; Quantumcore may move the Plenary; Luxarch goes to the out-of-play area. Obsidian
-  loss: discard 1 unscored over limit, no VP lost. Siphon take = lose/gain.
-- Moll Terminus (PAX): a Letani Behemoth destroyed in ground combat on that planet counts as a destroyed structure.
-- Galactic events (TE optional mode) are skipped. Builders run targeted QA; the orchestrator runs the full suite.
-- Animations: units and heroes only (`docs/ANIMATIONS.md`); mechs/flagships get no new special animations except
-  the listed deaths and unfrozen redraws; heavy deaths ~2.45 s.
-- DeepSeek builders cut corners: every batch gets an independent `reviewer` and a re-verify; every card ticket
-  gets a `rulings` report first.
+- PAX must be finished and audited; base-game audit later. The whole rulings corpus first, then the fixes (done).
+- Rulings answers ([U]): Seethe captures every unit except the Obsidian's own; returned ground forces to a planet or
+  the space area; Plots Within Plots needs a plot card in hand; Elder Qanoj ground forces only; Mathis' primary is not
+  a strategic action; Arms Reduction Against places ships even without research; Moyin's Ashes discount 1 in total;
+  Tactical Bombardment hits are assigned by the card's player.
+- Absol FAQ outranks orchestrator decisions (Affirmation draws a secret objective; Research Grant is a normal research).
+- No "ABS"/"BSP" badges; the PAX mark is the only marker. Rules browser: PAX rulings in the tirules style.
+- Humanizer gate for player-facing text: rulings, lore, error messages (T-0087).
+- Animations: units and heroes only; T-0148..T-0152 stay frozen.
+
+## Still open, not tonight unless asked
+
+T-0087 (player-facing error messages - touches core files everywhere, run when no lane holds core), phase 6 gate,
+base-game audit. Follow-ups: `cardLore.ts` 50 stale Absol agenda aliases (T-0082 note); T-0172 findings 3/6/7;
+ANIMATIONS_LORE header counts.

@@ -1,5 +1,23 @@
 # Night queue — PAX card batches (2026-12-05 → 06)
 
+## Night 2026-12-08 - PAX phases 3+4 (engine fixes from the rulings), then phase 5
+
+Run by a fresh Opus orchestrator session from `docs/handoff/ACTIVE.md`. Four lanes own disjoint files; at most
+4 DeepSeek agents at once (rate limit), overflow on `opencode/subq-savant-1.4-free#high`. Inside a lane, one ticket at
+a time, each: builder -> reviewer -> fix round -> orchestrator QA -> commit. A ticket that needs a file owned by
+another lane's open ticket stops (`blocked`) instead of editing it. `tests/test_activity.py`: append only.
+
+| Lane | Order | Owns (main files) |
+|---|---|---|
+| A agendas | T-0191 (finish/verify) -> T-0189 -> T-0197 -> T-0198 -> T-0196 | `agenda_phase.py`, `exhaust.py`, `status_phase.py`, `strategy_cards/*`, `hooks/agendas_*` |
+| B Firmament + relics | T-0200 -> T-0201 -> T-0199 (T-0199 only after T-0189 is committed: `exhaust.py`) | `firmament_pax.py`, `factions/firmament.py`, `capture.py`, `hooks/relics_pax_b.py` |
+| C cards + leaders | T-0203 -> T-0204 -> T-0202 | `promissory_pax.py`, `reactions_*`, `action_cards_*`, `invasion_defense.py`, leader parts of `factions/*`, `movement.py`, `invasion.py` |
+| D tech + misc | T-0205 -> T-0206 -> T-0207 -> T-0208 -> T-0209 | `factions/muaat.py`, `technologies_pax.py`, `battle.py`, `production.py`, `exploration.py`, `variants.py`, frontend spend form |
+
+Also open: T-0195 (Rules browser grouping, builder was running at handoff), the Components library QoL work (keep the
+open card across the PAX toggle, PAX marks on techs/units - builder was running, no ticket; commit with a PROGRESS
+line), one `scribe` pass of `docs/rules_pax/C_relics.md` with the humanizer (wording only).
+
 ## Night 2026-12-07 (automated)
 
 At 00:52 an automation starts a fresh `orchestrator` session (`opencode run --agent orchestrator`) with
