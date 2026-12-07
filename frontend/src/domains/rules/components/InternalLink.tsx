@@ -19,6 +19,7 @@ import type { ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { IconExternalLink } from "@tabler/icons-react";
 import { Anchor } from "@/ds";
+import { topicHref } from "@/domains/rules/topicHref";
 import type { LinkTarget } from "@/domains/rules/types";
 
 export type InternalLinkProps = {
@@ -39,11 +40,8 @@ export function InternalLink({ target, children }: InternalLinkProps) {
   const [searchParams] = useSearchParams();
 
   if (target.kind === "internal") {
-    // Zachowaj kontekst powrotu (`?from=...`) na docelowej ścieżce, jeśli obecny.
-    const from = searchParams.get("from");
-    const to = from
-      ? `/rules/${target.slug}?from=${encodeURIComponent(from)}`
-      : `/rules/${target.slug}`;
+    // Zachowaj kontekst powrotu (`?from=...`) i grę (`?game=...`) na docelowej ścieżce.
+    const to = topicHref(target.slug, searchParams);
 
     return (
       <Anchor

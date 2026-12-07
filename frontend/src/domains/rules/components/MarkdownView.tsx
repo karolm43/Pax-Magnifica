@@ -35,13 +35,24 @@ import { Anchor, Box, Text } from "@/ds";
 import { mapLink } from "@/domains/rules/linkMapper";
 import { InternalLink } from "@/domains/rules/components/InternalLink";
 import { ComponentLink } from "@/domains/rules/components/ComponentLink";
+import { PaxHeadingMark } from "@/domains/rules/components/PaxHeadingMark";
 import { resolveComponentLink } from "@/domains/rules/componentLinks";
+import type { PaxHeading } from "@/domains/rules/types";
 
 /** Marker rulingu Dane Beltramiego w treści pozycji listy (lustro `DANE_MARKER`). */
 const DANE_MARKER = "_[Dane ruling]_";
 
 /** Trwała etykieta prezentowana przy pozycjach oznaczonych jako ruling Dane. */
 const DANE_LABEL = "ruling Dane Beltramiego";
+
+/**
+ * Klucz dopasowania nagłówka: spacje sklejone, wielkość liter bez znaczenia. Backend
+ * wysyła tekst nagłówka dokładnie taki, jaki jest w Markdown, więc to tylko zabezpieczenie
+ * przed różnicami w białych znakach.
+ */
+function headingKey(text: string): string {
+  return text.replace(/\s+/g, " ").trim().toLowerCase();
+}
 
 export type MarkdownViewProps = {
   /** Surowa treść Markdown tematu do wyrenderowania. */
@@ -51,6 +62,12 @@ export type MarkdownViewProps = {
    * hiperłącza na Internal/External spójnie z backendowym `map_link`.
    */
   knownSlugs: Set<string> | ReadonlySet<string>;
+  /**
+   * Nagłówki tematu przejęte z rulingów PAX 1.0 (`TopicContent.paxHeadings`).
+   * Nagłówek z tej listy dostaje znacznik PAX; puste/brak = brak znaczników
+   * (temat oficjalny).
+   */
+  paxHeadings?: readonly PaxHeading[];
   /**
    * Slug aktualnie renderowanego tematu. Zmiana wartości resetuje scroll obszaru
    * treści na początek (Req 4.5). Opcjonalny — gdy brak, reset scrolla leży po
@@ -94,13 +111,28 @@ function childrenToText(children: ReactNode): string {
 /**
  * Buduje mapę nadpisanych komponentów Markdown dla danego zbioru znanych slugów.
  *
- * Wydzielone do czystej funkcji, aby `knownSlugs` było jedyną zależnością mapy
- * (react-markdown odczytuje `components` przy każdym renderze).
+ * Wydzielone do czystej funkcji, aby `knownSlugs` i `paxHeadings` były jedynymi
+ * zależnościami mapy (react-markdown odczytuje `components` przy każdym renderze).
  */
 function buildComponents(
   knownSlugs: Set<string> | ReadonlySet<string>,
+  paxHeadings: readonly PaxHeading[],
 ): Components {
+  const paxByHeading = new Map(
+    paxHeadings.map((mark) => [headingKey(mark.heading), mark]),
+  );
   return {
+    // Nagłówek sekcji przejętej z rulingów PAX dostaje znacznik PAX (T-0188).
+    h2({ children }) {
+      const mark = paxByHeading.get(headingKey(childrenToText(children)));
+      return (
+        <h2>
+          {children}
+          {mark ? <PaxHeadingMark mark={mark} /> : null}
+        </h2>
+      );
+    },
+
     // Hiperłącze: klasyfikacja przez Link_Mapper → InternalLink (internal/external).
     a({ href, children }) {
       // Brak href (teoretycznie) → zwykły, nieaktywny odnośnik (bezpieczny fallback).
@@ -199,6 +231,7 @@ function stripDaneMarker(children: ReactNode): ReactNode {
 export function MarkdownView({
   markdown,
   knownSlugs,
+  paxHeadings,
   slug,
   scrollViewportRef,
 }: MarkdownViewProps) {
@@ -218,7 +251,10 @@ export function MarkdownView({
   }, [slug, scrollViewportRef]);
 
   return (
-    <Markdown remarkPlugins={[remarkGfm]} components={buildComponents(knownSlugs)}>
+    <Markdown
+      remarkPlugins={[remarkGfm]}
+      components={buildComponents(knownSlugs, paxHeadings ?? [])}
+    >
       {markdown}
     </Markdown>
   );

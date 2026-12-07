@@ -1006,3 +1006,17 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - QA: non-engine suite 8818 passed / 112 skipped; ruff + mypy `src tests` clean; frontend tsc, eslint,
   ActivityPanel vitest 64 passed. Independent DeepSeek review: 8 findings + 4 leftovers fixed, re-verified.
 - Follow-up (phase 5): a board marker for a placed relic.
+## 2026-12-07, sixteenth block: PAX rulings in the Rules browser (T-0188)
+
+- `src/core/rules_content.py` overlays `docs/rules_pax/` on the official topic when the content set is PAX
+  (`?content_set=` on the rules routes, `config.RULES_PAX_DIR`): a PAX section replaces the official one and
+  gets the PAX mark; a carry-over-only section stays official and unmarked; a mixed section shows the official
+  body first, then the PAX points. Class tags, `src:`, `[C?]` points, open questions, `Serves:`,
+  `Official rulings dropped:`, `Reasoning:` and ticket ids never reach players. PAX slugs come only from the
+  corpus list (README/traversal 404).
+- Frontend Rules screen: in a game it loads the game document (content set + variant data), in the menu a PAX chip
+  like the Components library; navigation keeps the game id; `PaxHeadingMark` reuses the PAX card mark; an
+  attribution line marks our own PAX 1.0 rulings.
+- QA: rules_content + rules_api + actor_guard 366 passed, guard set green, ruff + mypy clean; frontend tsc,
+  eslint, vitest `src/domains/rules` 21 passed, `npm run build` built. Two DeepSeek reviews, all findings
+  fixed. Backend restart needed (new route param + DTO field).

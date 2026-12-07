@@ -4,12 +4,20 @@
  *
  * Based on `docs/rules_tirules/SOURCE.md`: rules text © Fantasy Flight Games; the dump comes
  * from the tirules repository (GPL-3.0), scraped from tirules2.com. Links open in a new tab.
+ *
+ * A page with PAX 1.0 rulings carries a second line (T-0188): the dump attribution is wrong
+ * for our own PAX text, so the reader is told that the marked sections are ours.
  */
 
-import { Anchor, Text } from "@/ds";
+import { Box, Text, Anchor } from "@/ds";
 
 /** Rules source site (attribution link, opens in a new tab). */
 const TIRULES_URL = "https://www.tirules2.com/";
+
+export type AttributionNoticeProps = {
+  /** `true` when the open topic shows PAX 1.0 rulings (merged page or PAX-only topic). */
+  pax?: boolean;
+};
 
 /**
  * Renderuje trwały baner atrybucji z linkiem „tirules2.com" jako External_Link.
@@ -18,27 +26,33 @@ const TIRULES_URL = "https://www.tirules2.com/";
  * strony (`RulesBrowserPage`, zadanie 10.1), aby był widoczny przez cały czas
  * korzystania z przeglądarki Zasad.
  */
-export function AttributionNotice() {
+export function AttributionNotice({ pax = false }: AttributionNoticeProps) {
   return (
-    <Text
-      size="xs"
+    <Box
       role="contentinfo"
       aria-label="Rules content attribution and license"
-      style={{ color: "var(--ds-ink-lo)", paddingTop: "var(--ds-space-xs)", opacity: 0.8 }}
+      style={{ paddingTop: "var(--ds-space-xs)", opacity: 0.8 }}
     >
-      Rules © Fantasy Flight Games · via{" "}
-      <Anchor href={TIRULES_URL} target="_blank" rel="noopener noreferrer">
-        tirules2.com
-      </Anchor>{" "}
-      (
-      <Anchor
-        href="https://github.com/dangothemango/tirules"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        GPL-3.0
-      </Anchor>
-      )
-    </Text>
+      <Text size="xs" style={{ color: "var(--ds-ink-lo)" }}>
+        Rules © Fantasy Flight Games · via{" "}
+        <Anchor href={TIRULES_URL} target="_blank" rel="noopener noreferrer">
+          tirules2.com
+        </Anchor>{" "}
+        (
+        <Anchor
+          href="https://github.com/dangothemango/tirules"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          GPL-3.0
+        </Anchor>
+        )
+      </Text>
+      {pax ? (
+        <Text size="xs" style={{ color: "var(--ds-ink-lo)" }}>
+          Sections marked with the PAX symbol are Custodian Engine&apos;s own PAX 1.0 rulings.
+        </Text>
+      ) : null}
+    </Box>
   );
 }

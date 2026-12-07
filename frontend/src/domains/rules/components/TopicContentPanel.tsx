@@ -125,6 +125,7 @@ export function TopicContentPanel({
             <MarkdownView
               markdown={topicBody(topic.markdown)}
               knownSlugs={knownSlugs}
+              paxHeadings={topic.paxHeadings}
               slug={topic.slug}
               scrollViewportRef={scrollViewportRef}
             />
@@ -133,6 +134,7 @@ export function TopicContentPanel({
           <MarkdownView
             markdown={topicBody(topic.markdown)}
             knownSlugs={knownSlugs}
+            paxHeadings={topic.paxHeadings}
             slug={topic.slug}
             scrollViewportRef={scrollViewportRef}
           />

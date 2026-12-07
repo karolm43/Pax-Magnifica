@@ -27,6 +27,7 @@ import {
   MAX_QUERY_LENGTH,
   useRulesSearch,
 } from "@/domains/rules/hooks/useRulesSearch";
+import { topicHref } from "@/domains/rules/topicHref";
 import type { TopicGroup } from "@/domains/rules/types";
 
 export type TopicIndexPanelProps = {
@@ -35,18 +36,6 @@ export type TopicIndexPanelProps = {
   /** Slug aktualnie otwartego tematu (do oznaczenia aktywnej pozycji) lub `null`. */
   activeSlug: string | null;
 };
-
-/**
- * Buduje ścieżkę docelową pozycji, zachowując kontekst powrotu `?from=...`.
- *
- * Jeśli bieżący adres ma parametr `from`, propagujemy go na `/rules/<slug>`, aby
- * powrót działał również po nawigacji przez indeks (spójnie z `InternalLink`).
- */
-function topicHref(slug: string, from: string | null): string {
-  return from
-    ? `/rules/${slug}?from=${encodeURIComponent(from)}`
-    : `/rules/${slug}`;
-}
 
 /** Styl pojedynczej pozycji indeksu zależny od stanu aktywności (tokeny DS). */
 function entryStyle(active: boolean): React.CSSProperties {
@@ -69,7 +58,6 @@ export function TopicIndexPanel({ groups, activeSlug }: TopicIndexPanelProps) {
   const { query, setQuery, filteredGroups, hasResults } =
     useRulesSearch(groups);
   const [searchParams] = useSearchParams();
-  const from = searchParams.get("from");
 
   return (
     <Stack gap="sm" style={{ height: "100%" }}>
@@ -104,7 +92,7 @@ export function TopicIndexPanel({ groups, activeSlug }: TopicIndexPanelProps) {
                     return (
                       <li key={entry.slug}>
                         <RouterNavLink
-                          to={topicHref(entry.slug, from)}
+                          to={topicHref(entry.slug, searchParams)}
                           style={entryStyle(active)}
                           aria-current={active ? "page" : undefined}
                         >

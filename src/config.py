@@ -23,6 +23,10 @@ ASSETS_DIR: Path = PROJECT_ROOT / "assets"
 # Offline'owy zrzut reguł TI4 (tirules2.com) — źródło treści przeglądarki Zasad.
 RULES_DIR: Path = PROJECT_ROOT / "docs" / "rules_tirules"
 
+# PAX 1.0 rulings (our own, docs/rules_pax/README.md) — read only in a PAX game, same
+# file names as the dump; a slug with no dump file is a PAX-only topic.
+RULES_PAX_DIR: Path = PROJECT_ROOT / "docs" / "rules_pax"
+
 DATA_DIR: Path = ASSETS_DIR / "data"
 SYSTEMS_DIR: Path = ASSETS_DIR / "systems"
 PLANETS_DIR: Path = ASSETS_DIR / "planets"

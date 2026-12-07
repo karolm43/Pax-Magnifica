@@ -11,6 +11,13 @@ tematów (``list_topic_slugs``/``parse_title``/``group_of``), mapowanie linków
 
 Modele są niemutowalne (``frozen=True``), bo treść reguł jest tylko do odczytu i
 nie dotyka ``GameState`` — router API wyłącznie ją serwuje, nie commituje stanu.
+
+PAX games additionally overlay our own rulings (``docs/rules_pax/``, same slug as the
+dump file) through ``load_topic(..., pax_dir=...)`` / ``load_index(..., pax_dir=...)``:
+a ``##`` heading present in the PAX file replaces that official section, PAX-only
+headings are appended, and the class tags / ``src:`` lines / ``[C?]`` points / working
+notes never reach a player. An official game passes no ``pax_dir`` and reads the dump
+untouched.
 """
 
 from __future__ import annotations
@@ -52,6 +59,70 @@ TIRULES_URL_RE: re.Pattern[str] = re.compile(
 #: Marker pozycji noty będącej rulingiem Dane Beltramiego w zrzucie (Req 7.4).
 DANE_MARKER: str = "_[Dane ruling]_"
 
+# --- PAX 1.0 rulings overlay (``docs/rules_pax/``) ----------------------
+#
+# PAX games read their own rulings (``docs/rules_pax/``, same file names as the dump);
+# an official game never touches these files. Each PAX point carries internal metadata
+# that players must not see: a class tag (``[A]``/``[B]``/``[C]``/``[U]``, ``[C?]`` = not
+# in force) and a ``src:`` line. ``[C?]`` points, ``## Open questions`` and
+# ``## Implementation gaps`` are working notes and are dropped entirely.
+
+#: ``##`` heading of a topic file (level 2 only).
+_H2_RE: re.Pattern[str] = re.compile(r"^##[ \t]+(.+?)[ \t]*$")
+
+#: Start of a Markdown list item, with its leading whitespace (group 1).
+_LIST_ITEM_RE: re.Pattern[str] = re.compile(r"^([ \t]*[-*+][ \t]+)")
+
+#: Class tag opening a PAX point — stripped, the point itself stays.
+_POINT_TAG_RE: re.Pattern[str] = re.compile(r"^([ \t]*[-*+][ \t]+)\[(?:A|B|C|C\?|U)\][ \t]+")
+
+#: A tagged PAX point: class tag (group 1) and its text (group 2).
+_POINT_RE: re.Pattern[str] = re.compile(
+    r"^[ \t]*[-*+][ \t]+\[(A|B|C|C\?|U)\][ \t]+(.*)$"
+)
+
+#: The carry-over point: a PAX card keeps the official rulings, so the section says so
+#: instead of restating them (``## Book of Latvinia``). Such a point is dropped; when it
+#: was the section's only in-force point the official section is shown unchanged and
+#: unmarked (user decision 2026-12-07). In a mixed section the official body comes first,
+#: then the PAX points (reviewer decision 2026-12-07).
+PAX_CARRY_OVER_RE: re.Pattern[str] = re.compile(
+    r"^All official rulings apply unchanged\b"
+)
+
+#: A PAX point that is not in force yet (``[C?]``) — dropped with its continuation lines.
+_NOT_IN_FORCE_RE: re.Pattern[str] = re.compile(r"^[ \t]*[-*+][ \t]+\[C\?\][ \t]")
+
+#: A PAX ``src:`` line (internal citation) — dropped.
+_SRC_LINE_RE: re.Pattern[str] = re.compile(r"^[ \t]*src[ \t]*:")
+
+#: A paragraph of internal notes in the PAX files — ``Serves: <component>``,
+#: ``Official rulings dropped: <why>``, ``Reasoning: <why>`` — dropped with its wrapped
+#: continuation lines.
+_PAX_METADATA_RE: re.Pattern[str] = re.compile(
+    r"^[ \t]*(?:Serves[ \t]*:|Official rulings dropped[ \t]*:|Reasoning[ \t]*:)"
+)
+
+#: The reasoning tail of a PAX point (``… Reasoning: <why>``) — internal, never shown.
+_PAX_REASONING_RE: re.Pattern[str] = re.compile(r"\s+Reasoning[ \t]*:.*$")
+
+#: A ticket id quoted in PAX text (``T-0185``) — internal, never shown.
+_TICKET_ID_RE: re.Pattern[str] = re.compile(r"\s*\bT-\d{4}\b")
+
+#: A ``card <category>/<id>`` reference inside a ``src:`` line.
+_SRC_CARD_RE: re.Pattern[str] = re.compile(r"\bcard[ \t]+([a-z_]+)/([A-Za-z0-9_]+)")
+
+#: Typographic dashes and quotes normalised away when headings are matched — the dump
+#: writes ``Nano–Forge``/``The Prophet’s Tears`` where the PAX files write ASCII.
+_DASH_RE: re.Pattern[str] = re.compile("[\u2010\u2011\u2012\u2013\u2014\u2212]")
+_QUOTE_RE: re.Pattern[str] = re.compile("[\u2018\u2019\u02bc]")
+
+#: PAX sections that are our working notes, never shown to players.
+_PAX_DROPPED_SECTIONS: frozenset[str] = frozenset(
+    {"open questions", "implementation gaps"}
+)
+
+
 
 # --- Modele danych (frozen dataclassy, bez zależności HTTP) -------------
 
@@ -88,6 +159,25 @@ class TopicGroup:
 
 
 @dataclass(frozen=True)
+class PaxHeadingMark:
+    """A topic heading whose rulings come from the PAX corpus (PAX game only).
+
+    Attributes:
+        heading: The heading text exactly as it appears in the merged ``markdown``
+            (``## <heading>``), so the client can mark that heading.
+        category: Component category of the section's first ``card`` source
+            (``relics``, ``units``, …), or ``None`` when the section cites no card
+            (a general or a mechanic section).
+        component_id: Component id (front ``alias``) of that same source, or
+            ``None`` when the section cites no card.
+    """
+
+    heading: str
+    category: str | None = None
+    component_id: str | None = None
+
+
+@dataclass(frozen=True)
 class TopicContent:
     """Treść pojedynczego tematu gotowa do renderowania na froncie.
 
@@ -98,6 +188,8 @@ class TopicContent:
         markdown: Surowa treść pliku ``.md`` do renderowania po stronie klienta.
         is_empty_note: ``True`` dla tematu F/C bez not poza nagłówkiem i blockquote
             źródła (Req 7.3); zawsze ``False`` dla grupy Reguły.
+        pax_headings: Headings whose body comes from ``docs/rules_pax/`` (empty for an
+            official topic, so an official page is byte-for-byte the dump file).
     """
 
     slug: str
@@ -105,6 +197,7 @@ class TopicContent:
     group: str
     markdown: str
     is_empty_note: bool
+    pax_headings: tuple[PaxHeadingMark, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -361,51 +454,6 @@ def _topic_path(rules_dir: Path, slug: str) -> Path:
     return rules_dir / f"{slug}.md"
 
 
-def load_index(rules_dir: Path) -> list[TopicGroup]:
-    """Buduje Topic_Index: pełną, rozłączną partycję plików tematów po grupach.
-
-    Skanuje ``rules_dir`` (przez ``list_topic_slugs``), dla każdego slug czyta tytuł
-    z pierwszego nagłówka ``# `` (``parse_title`` nad treścią pliku; fallback na slug)
-    i przypisuje grupę po prefiksie (``group_of``). Zwraca listę grup w stałej
-    kolejności Reguły → Frakcje → Komponenty (``_GROUP_ORDER``), każda z etykietą po
-    polsku i krotką pozycji w deterministycznej kolejności slugów (Req 2.1–2.5, 2.3).
-
-    Grupy bez pozycji są pomijane — w realnym zrzucie wszystkie trzy są niepuste, ale
-    pominięcie pustej grupy zachowuje niezmiennik „każda pozycja indeksu ma swój plik"
-    bez sztucznych, pustych nagłówków grup.
-
-    Funkcja jest czysta: jedyny efekt uboczny to odczyt katalogu i plików tematów z
-    przekazanego ``rules_dir``; nie czyta stanu globalnego ani nie importuje HTTP.
-
-    Args:
-        rules_dir: Katalog zrzutu reguł (``config.RULES_DIR``).
-
-    Returns:
-        Lista ``TopicGroup`` w kolejności Reguły → Frakcje → Komponenty; każda grupa
-        zawiera pozycje posortowane jak ``list_topic_slugs``. Pusta lista, gdy katalog
-        nie zawiera żadnych plików tematów.
-    """
-    # Grupujemy slugi według klucza grupy, zachowując deterministyczną kolejność
-    # z list_topic_slugs (posortowaną alfabetycznie).
-    by_group: dict[str, list[TopicIndexEntry]] = {key: [] for key in _GROUP_ORDER}
-    for slug in list_topic_slugs(rules_dir):
-        group = group_of(slug)
-        markdown = _topic_path(rules_dir, slug).read_text(encoding="utf-8")
-        title = parse_title(markdown, slug)
-        by_group[group].append(TopicIndexEntry(slug=slug, title=title, group=group))
-
-    # Budujemy grupy w stałej kolejności Reguły → Frakcje → Komponenty; pomijamy puste.
-    return [
-        TopicGroup(
-            group=key,
-            label=_GROUP_LABELS[key],
-            entries=tuple(by_group[key]),
-        )
-        for key in _GROUP_ORDER
-        if by_group[key]
-    ]
-
-
 def _is_empty_note(markdown: str) -> bool:
     """Rozstrzyga, czy treść tematu F/C nie zawiera żadnej pozycji noty (Req 7.3).
 
@@ -430,38 +478,453 @@ def _is_empty_note(markdown: str) -> bool:
     return True
 
 
-def load_topic(rules_dir: Path, slug: str) -> TopicContent:
+# --- PAX 1.0 rulings overlay: pure merge helpers ------------------------
+
+
+def list_pax_topic_slugs(pax_dir: Path | None) -> list[str]:
+    """Slugs of the PAX ruling files in ``pax_dir``, sorted deterministically.
+
+    Args:
+        pax_dir: PAX rulings directory (``config.RULES_PAX_DIR``) or ``None``.
+
+    Returns:
+        Sorted slugs of the ``R_``/``F_``/``C_`` files, empty when the directory is
+        missing (a packaged install without the PAX corpus) or holds no topics.
+    """
+    if pax_dir is None or not pax_dir.is_dir():
+        return []
+    return sorted(
+        path.stem
+        for path in pax_dir.glob("*.md")
+        if path.name.startswith(RULE_PREFIXES)
+    )
+
+
+def _heading_key(text: str) -> str:
+    """Normalises a heading for matching between the dump and the PAX files.
+
+    The dump writes ``Nano–Forge``, ``JR–XS455–O`` and ``The Prophet’s Tears`` where the
+    PAX files write ASCII. Dashes and quotes collapse to ASCII, whitespace collapses to
+    single spaces, the comparison is case-insensitive and a leading ``The`` is ignored
+    (the PAX file names the same card ``Quantumcore`` where the dump says
+    ``The Quantumcore``).
+
+    Args:
+        text: Heading text without the ``##`` marker.
+
+    Returns:
+        The normalised key used to pair a PAX section with an official one.
+    """
+    key = _QUOTE_RE.sub("'", _DASH_RE.sub("-", text))
+    key = " ".join(key.split()).casefold()
+    if key.startswith("the "):
+        key = key[4:]
+    return key
+
+
+def _split_sections(
+    markdown: str,
+) -> tuple[list[str], list[tuple[str, str, list[str]]]]:
+    """Splits a topic file into its preamble and its ``##`` sections.
+
+    Args:
+        markdown: Raw topic file text (dump or PAX).
+
+    Returns:
+        ``(preamble_lines, sections)`` where each section is
+        ``(heading_text, heading_line, body_lines)`` and ``body_lines`` excludes the
+        heading itself.
+    """
+    preamble: list[str] = []
+    sections: list[tuple[str, str, list[str]]] = []
+    heading: str | None = None
+    heading_line = ""
+    body: list[str] = []
+    for line in markdown.splitlines():
+        match = _H2_RE.match(line)
+        if match is not None:
+            if heading is not None:
+                sections.append((heading, heading_line, body))
+            heading = match.group(1).strip()
+            heading_line = line
+            body = []
+        elif heading is None:
+            preamble.append(line)
+        else:
+            body.append(line)
+    if heading is not None:
+        sections.append((heading, heading_line, body))
+    return preamble, sections
+
+
+def _tidy(lines: Sequence[str]) -> list[str]:
+    """Trailing-whitespace trim, collapse repeated blank lines, drop outer blanks."""
+    out: list[str] = []
+    for line in lines:
+        stripped = line.rstrip()
+        if not stripped and (not out or not out[-1]):
+            continue
+        out.append(stripped)
+    while out and not out[-1]:
+        out.pop()
+    return out
+
+
+def _first_card_ref(lines: Sequence[str]) -> tuple[str | None, str | None]:
+    """First ``card <category>/<id>`` cited by the section's ``src:`` lines."""
+    for line in lines:
+        if _SRC_LINE_RE.match(line) is None:
+            continue
+        match = _SRC_CARD_RE.search(line)
+        if match is not None:
+            return match.group(1), match.group(2)
+    return None, None
+
+
+def _is_carry_over_point(line: str) -> bool:
+    """A carry-over point: ``- [A] All official rulings apply unchanged …``."""
+    match = _POINT_RE.match(line)
+    if match is None:
+        return False
+    return match.group(1) == "A" and PAX_CARRY_OVER_RE.match(match.group(2)) is not None
+
+
+def _player_text(line: str) -> str:
+    """One player-facing line: no reasoning tail and no ticket id."""
+    text = _PAX_REASONING_RE.sub("", line)
+    text = _TICKET_ID_RE.sub("", text)
+    return re.sub(r"[ \t]{2,}", " ", text).rstrip()
+
+
+def _strip_pax_body(lines: Sequence[str]) -> list[str]:
+    """Player-facing body of a PAX section: no class tags, no internal metadata.
+
+    Removed: ``src:`` lines, the ``[C?]`` points that are not in force yet (with their
+    continuation lines), the carry-over points, the ``Reasoning: …`` tails and the
+    internal-note paragraphs (``Serves: …``, ``Official rulings dropped: …``, with their
+    wrapped continuation lines). ``[A]``/``[B]``/``[C]``/``[U]`` points keep their text
+    without the tag.
+
+    Args:
+        lines: Section body lines as written in the PAX file.
+
+    Returns:
+        The body with internal metadata removed and blank lines tidied.
+    """
+    kept: list[str] = []
+    dropping = False
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            kept.append("")
+            dropping = False
+            continue
+        if _SRC_LINE_RE.match(line):
+            continue
+        if _LIST_ITEM_RE.match(line) is not None:
+            dropping = _NOT_IN_FORCE_RE.match(line) is not None
+            if not dropping and not _is_carry_over_point(line):
+                kept.append(_player_text(_POINT_TAG_RE.sub(r"\1", line)))
+            continue
+        if dropping:
+            continue  # continuation of a point that is not in force
+        if _PAX_METADATA_RE.match(line):
+            dropping = True  # internal note: its wrapped second line goes too
+            continue
+        kept.append(_player_text(line))
+    return _tidy(kept)
+
+
+@dataclass(frozen=True)
+class _PaxSection:
+    """One player-facing PAX section (see ``_pax_sections``)."""
+
+    heading: str
+    body: list[str]
+    category: str | None
+    component_id: str | None
+    has_carry_over: bool
+
+    @property
+    def carry_over_only(self) -> bool:
+        """``True`` when the section only said the official rulings still apply."""
+        return self.has_carry_over and not self.body
+
+
+def _pax_sections(markdown: str) -> list[_PaxSection]:
+    """Player-facing PAX sections in file order, with their card reference.
+
+    Drops the working-note sections (``## Open questions``, ``## Implementation gaps``)
+    and sections left empty once ``[C?]`` points and metadata are removed — except a
+    carry-over section, which is kept with an empty body so the merge can leave the
+    official section untouched.
+
+    Args:
+        markdown: Raw PAX topic file text.
+
+    Returns:
+        One ``_PaxSection`` per section that has player-facing content or is carry-over.
+    """
+    _, sections = _split_sections(markdown)
+    out: list[_PaxSection] = []
+    for heading, _line, body in sections:
+        if _heading_key(heading) in _PAX_DROPPED_SECTIONS:
+            continue
+        stripped = _strip_pax_body(body)
+        has_carry_over = any(_is_carry_over_point(line) for line in body)
+        if not stripped and not has_carry_over:
+            continue
+        category, component_id = _first_card_ref(body)
+        out.append(
+            _PaxSection(
+                heading=heading,
+                body=stripped,
+                category=category,
+                component_id=component_id,
+                has_carry_over=has_carry_over,
+            )
+        )
+    return out
+
+
+def _render_topic(
+    preamble: Sequence[str], sections: Sequence[tuple[str, list[str]]]
+) -> str:
+    """Rebuilds a topic file from its preamble and ``(heading_line, body)`` sections."""
+    parts: list[str] = []
+    head = "\n".join(_tidy(preamble))
+    if head:
+        parts.append(head)
+    for heading_line, body in sections:
+        text = "\n".join(_tidy(body))
+        line = heading_line.rstrip()
+        parts.append(f"{line}\n\n{text}" if text else line)
+    return "\n\n".join(parts) + "\n"
+
+
+def _merge_with_pax(
+    official: str, pax: str
+) -> tuple[str, tuple[PaxHeadingMark, ...]]:
+    """Overlays the PAX sections of a topic on the official dump text.
+
+    A ``##`` heading present in both files replaces the official body with the PAX
+    rulings of that card. When the PAX section also carries the
+    ``All official rulings apply unchanged`` point the official body is kept first and
+    only the points that add something follow it (``## Neuraloop``), because that point
+    must never hide the dump's rulings. A PAX heading the dump lacks is appended in the
+    PAX file's order and everything the PAX file does not mention keeps the official
+    text. A carry-over-only section replaces nothing and is not marked.
+
+    Args:
+        official: Raw official topic file text.
+        pax: Raw PAX topic file text for the same slug.
+
+    Returns:
+        ``(markdown, pax_headings)`` — the merged body and the headings to mark as PAX.
+    """
+    preamble, official_sections = _split_sections(official)
+    pax_sections = _pax_sections(pax)
+    by_key = {_heading_key(section.heading): section for section in pax_sections}
+
+    merged: list[tuple[str, list[str]]] = []
+    marks: list[PaxHeadingMark] = []
+    official_keys = {_heading_key(heading) for heading, *_ in official_sections}
+
+    for heading, heading_line, body in official_sections:
+        replacement = by_key.get(_heading_key(heading))
+        if replacement is None or replacement.carry_over_only:
+            merged.append((heading_line, body))
+            continue
+        if replacement.has_carry_over:
+            # Official rulings first, then only the PAX points that add to them.
+            merged.append((heading_line, [*_tidy(body), "", *replacement.body]))
+        else:
+            merged.append((heading_line, replacement.body))
+        marks.append(
+            PaxHeadingMark(
+                heading=heading,
+                category=replacement.category,
+                component_id=replacement.component_id,
+            )
+        )
+
+    for section in pax_sections:
+        if section.carry_over_only or _heading_key(section.heading) in official_keys:
+            continue
+        merged.append((f"## {section.heading}", section.body))
+        marks.append(
+            PaxHeadingMark(
+                heading=section.heading,
+                category=section.category,
+                component_id=section.component_id,
+            )
+        )
+
+    return _render_topic(preamble, merged), tuple(marks)
+
+
+def _pax_only_topic(markdown: str) -> tuple[str, tuple[PaxHeadingMark, ...]]:
+    """Player-facing text of a PAX topic the dump does not have (``R_absol_rules``).
+
+    The PAX preamble (authority order, source notes, class legend) is internal and is
+    dropped; the ``# `` title and the ruling sections stay.
+
+    Args:
+        markdown: Raw PAX topic file text.
+
+    Returns:
+        ``(markdown, pax_headings)`` for the whole topic.
+    """
+    preamble, _sections = _split_sections(markdown)
+    title_line = next((line for line in preamble if _H1_RE.match(line) is not None), None)
+    head = [title_line] if title_line is not None else []
+    pax_sections = [section for section in _pax_sections(markdown) if not section.carry_over_only]
+    merged = [(f"## {section.heading}", section.body) for section in pax_sections]
+    marks = tuple(
+        PaxHeadingMark(
+            heading=section.heading,
+            category=section.category,
+            component_id=section.component_id,
+        )
+        for section in pax_sections
+    )
+    return _render_topic(head, merged), marks
+
+
+def _pax_topic_path(pax_dir: Path | None, slug: str) -> Path | None:
+    """PAX file for ``slug``, or ``None`` when it is not a topic of the PAX corpus.
+
+    Only slugs that ``list_pax_topic_slugs`` reports are accepted — a ``README.md``, a
+    ``SOURCE_*.md`` or a traversing slug (``..``, path separators) never names a topic,
+    so the router answers 404 exactly as for the dump.
+
+    Args:
+        pax_dir: PAX rulings directory (``config.RULES_PAX_DIR``) or ``None``.
+        slug: Topic slug requested by the client.
+
+    Returns:
+        The topic file, or ``None`` when the slug is not in the PAX corpus.
+    """
+    if pax_dir is None or slug not in list_pax_topic_slugs(pax_dir):
+        return None
+    return pax_dir / f"{slug}.md"
+
+
+def load_index(rules_dir: Path, pax_dir: Path | None = None) -> list[TopicGroup]:
+    """Buduje Topic_Index: pełną, rozłączną partycję plików tematów po grupach.
+
+    Skanuje ``rules_dir`` (przez ``list_topic_slugs``), dla każdego slug czyta tytuł
+    z pierwszego nagłówka ``# `` (``parse_title`` nad treścią pliku; fallback na slug)
+    i przypisuje grupę po prefiksie (``group_of``). Zwraca listę grup w stałej
+    kolejności Reguły → Frakcje → Komponenty (``_GROUP_ORDER``), każda z etykietą po
+    polsku i krotką pozycji w deterministycznej kolejności slugów (Req 2.1–2.5, 2.3).
+
+    Grupy bez pozycji są pomijane — w realnym zrzucie wszystkie trzy są niepuste, ale
+    pominięcie pustej grupy zachowuje niezmiennik „każda pozycja indeksu ma swój plik"
+    bez sztucznych, pustych nagłówków grup.
+
+    Z ``pax_dir`` (gra PAX 1.0) indeks dostaje dodatkowo tematy, które istnieją tylko
+    w korpusie PAX (np. ``R_absol_rules``); tytuły tematów wspólnych zostają zrzutowe.
+
+    Funkcja jest czysta: jedyny efekt uboczny to odczyt katalogu i plików tematów z
+    przekazanych katalogów; nie czyta stanu globalnego ani nie importuje HTTP.
+
+    Args:
+        rules_dir: Katalog zrzutu reguł (``config.RULES_DIR``).
+        pax_dir: Katalog rulingów PAX (``config.RULES_PAX_DIR``) albo ``None`` dla gry
+            oficjalnej.
+
+    Returns:
+        Lista ``TopicGroup`` w kolejności Reguły → Frakcje → Komponenty; każda grupa
+        zawiera pozycje posortowane po slug. Pusta lista, gdy katalog nie zawiera
+        żadnych plików tematów.
+    """
+    by_group: dict[str, list[TopicIndexEntry]] = {key: [] for key in _GROUP_ORDER}
+    official_slugs = list_topic_slugs(rules_dir)
+    for slug in official_slugs:
+        group = group_of(slug)
+        markdown = _topic_path(rules_dir, slug).read_text(encoding="utf-8")
+        title = parse_title(markdown, slug)
+        by_group[group].append(TopicIndexEntry(slug=slug, title=title, group=group))
+
+    for slug in list_pax_topic_slugs(pax_dir):
+        if slug in official_slugs:
+            continue
+        pax_path = _pax_topic_path(pax_dir, slug)
+        if pax_path is None:  # pragma: no cover - list_pax_topic_slugs just found it
+            continue
+        group = group_of(slug)
+        markdown, _marks = _pax_only_topic(pax_path.read_text(encoding="utf-8"))
+        title = parse_title(markdown, slug)
+        by_group[group].append(TopicIndexEntry(slug=slug, title=title, group=group))
+
+    # Budujemy grupy w stałej kolejności Reguły → Frakcje → Komponenty; pomijamy puste.
+    return [
+        TopicGroup(
+            group=key,
+            label=_GROUP_LABELS[key],
+            entries=tuple(sorted(by_group[key], key=lambda entry: entry.slug)),
+        )
+        for key in _GROUP_ORDER
+        if by_group[key]
+    ]
+
+
+def load_topic(
+    rules_dir: Path, slug: str, pax_dir: Path | None = None
+) -> TopicContent:
     """Czyta treść pojedynczego tematu i waliduje slug (ochrona przed path traversal).
 
     Slug jest akceptowany wyłącznie, gdy należy do zbioru realnych slugów zwróconych
-    przez ``list_topic_slugs`` — to odrzuca próby path-traversal (``..``, separatory
-    ścieżki) oraz nazwy spoza zrzutu, bo tylko istniejące pliki ``R_``/``F_``/``C_``
-    trafiają do tej listy. Dla nieznanego slug podnosi ``FileNotFoundError`` (Req 6.3,
-    Property 9) — router API mapuje go na HTTP 404.
+    przez ``list_topic_slugs`` (zrzut) albo ``list_pax_topic_slugs`` (korpus PAX) — to
+    odrzuca próby path-traversal (``..``, separatory ścieżki) oraz nazwy spoza korpusu,
+    bo tylko pliki ``R_``/``F_``/``C_`` trafiają do tych list. ``README.md`` i
+    ``SOURCE_*.md`` korpusu PAX nie są tematami. Dla nieznanego slug podnosi
+    ``FileNotFoundError`` (Req 6.3, Property 9) — router API mapuje go na HTTP 404.
 
     Tytuł wyznacza ``parse_title`` (pierwszy nagłówek ``# `` lub slug jako fallback),
     grupę — ``group_of`` (prefiks). ``is_empty_note`` jest ustawiane tylko dla grup
     Frakcje/Komponenty (``_is_empty_note``); dla grupy Reguły zawsze ``False`` (Req 7.3).
 
+    Z ``pax_dir`` (gra PAX 1.0) treść tematu jest scalona z rulingami PAX: najpierw
+    oficjalne rulingi karty, potem punkty PAX, które coś dodają (bez tagów klas, linii
+    ``src:``, uzasadnień i not wewnętrznych); nowe sekcje PAX są dopisane, a karta,
+    której PAX nie zmienił, zostaje oficjalna i bez znacznika. Bez ``pax_dir`` zwracana
+    jest nietknięta treść zrzutu. Nagłówki z punktami PAX trafiają do ``pax_headings``.
+
     Funkcja jest czysta: jedyny efekt uboczny to odczyt listy plików i treści z
-    przekazanego ``rules_dir``; nie importuje FastAPI/HTTP.
+    przekazanych katalogów; nie importuje FastAPI/HTTP.
 
     Args:
         rules_dir: Katalog zrzutu reguł (``config.RULES_DIR``).
         slug: Topic_Slug żądanego tematu (nazwa pliku bez ``.md``).
+        pax_dir: Katalog rulingów PAX (``config.RULES_PAX_DIR``) albo ``None`` dla gry
+            oficjalnej.
 
     Returns:
-        ``TopicContent`` z surowym ``markdown``, tytułem, grupą i flagą
-        ``is_empty_note``.
+        ``TopicContent`` z surowym ``markdown``, tytułem, grupą, flagą
+        ``is_empty_note`` i nagłówkami PAX do oznaczenia.
 
     Raises:
         FileNotFoundError: Gdy ``slug`` nie odpowiada żadnemu realnemu tematowi w
-            ``rules_dir`` (nieznany slug albo próba path-traversal).
+            ``rules_dir`` ani w ``pax_dir`` (nieznany slug albo próba path-traversal).
     """
+    pax_path = _pax_topic_path(pax_dir, slug)
+    pax_headings: tuple[PaxHeadingMark, ...]
     if slug not in list_topic_slugs(rules_dir):
-        raise FileNotFoundError(f"No topic with slug: {slug!r}")
+        if pax_path is None:
+            raise FileNotFoundError(f"No topic with slug: {slug!r}")
+        markdown, pax_headings = _pax_only_topic(
+            pax_path.read_text(encoding="utf-8")
+        )
+    else:
+        markdown = _topic_path(rules_dir, slug).read_text(encoding="utf-8")
+        pax_headings = ()
+        if pax_path is not None:
+            markdown, pax_headings = _merge_with_pax(
+                markdown, pax_path.read_text(encoding="utf-8")
+            )
 
-    markdown = _topic_path(rules_dir, slug).read_text(encoding="utf-8")
     title = parse_title(markdown, slug)
     group = group_of(slug)
     # Pusta nota dotyczy wyłącznie grup F/C; grupa Reguły zawsze ma is_empty_note=False.
@@ -473,4 +936,5 @@ def load_topic(rules_dir: Path, slug: str) -> TopicContent:
         group=group,
         markdown=markdown,
         is_empty_note=is_empty_note,
+        pax_headings=pax_headings,
     )

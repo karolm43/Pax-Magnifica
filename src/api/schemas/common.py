@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from src.core.activity import Activity
 from src.core.game_state import GameState
 from src.core.rules_content import (
+    PaxHeadingMark,
     TopicContent,
     TopicGroup,
     TopicIndexEntry,
@@ -275,6 +276,29 @@ class RulesIndexResponse(BaseModel):
         return cls(groups=[TopicGroupDTO.from_core(group) for group in groups])
 
 
+class PaxHeadingDTO(BaseModel):
+    """DTO a PAX-marked heading (mirror of ``PaxHeadingMark``).
+
+    ``category``/``id`` name the section's first ``card`` source so the client can show
+    the card's PAX mark; both are ``None`` for a general or mechanic section.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    heading: str
+    category: str | None = None
+    id: str | None = None
+
+    @classmethod
+    def from_core(cls, mark: PaxHeadingMark) -> PaxHeadingDTO:
+        """Buduje DTO z core'owego znacznika nagłówka ``PaxHeadingMark``."""
+        return cls(
+            heading=mark.heading,
+            category=mark.category,
+            id=mark.component_id,
+        )
+
+
 class TopicContentDTO(BaseModel):
     """DTO treści pojedynczego tematu (lustro ``TopicContent``).
 
@@ -289,6 +313,7 @@ class TopicContentDTO(BaseModel):
     group: str
     markdown: str
     is_empty_note: bool
+    pax_headings: list[PaxHeadingDTO] = Field(default_factory=list)
 
     @classmethod
     def from_core(cls, topic: TopicContent) -> TopicContentDTO:
@@ -299,6 +324,7 @@ class TopicContentDTO(BaseModel):
             group=topic.group,
             markdown=topic.markdown,
             is_empty_note=topic.is_empty_note,
+            pax_headings=[PaxHeadingDTO.from_core(mark) for mark in topic.pax_headings],
         )
 
 
@@ -314,6 +340,7 @@ __all__ = [
     "MapStringRequest",
     "MapTile",
     "MapView",
+    "PaxHeadingDTO",
     "PlanetUnits",
     "PlayActionCardRequest",
     "RulesIndexResponse",

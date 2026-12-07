@@ -46,6 +46,8 @@ export type RulesIndex = {
  * - `markdown`: surowa treść pliku `.md` do renderowania klient-side.
  * - `isEmptyNote`: `true` dla tematu F/C bez not poza nagłówkiem i blockquote
  *   źródła (zawsze `false` dla grupy Reguły). Mapowane z DTO `is_empty_note`.
+ * - `paxHeadings`: nagłówki, których treść pochodzi z rulingów PAX 1.0
+ *   (`docs/rules_pax/`); puste dla tematu oficjalnego. Mapowane z DTO `pax_headings`.
  */
 export type TopicContent = {
   slug: string;
@@ -53,6 +55,19 @@ export type TopicContent = {
   group: TopicGroupKey;
   markdown: string;
   isEmptyNote: boolean;
+  paxHeadings: PaxHeading[];
+};
+
+/**
+ * Nagłówek tematu przejęty z rulingów PAX 1.0 — dostaje znacznik PAX.
+ * - `heading`: tekst nagłówka dokładnie tak, jak występuje w `markdown` (`## <heading>`).
+ * - `category` / `id`: komponent z pierwszej linii `src:` tej sekcji (np. `relics` /
+ *   `absol_dominusorb`), żeby pokazać znacznik karty; `null` dla sekcji ogólnej.
+ */
+export type PaxHeading = {
+  heading: string;
+  category: string | null;
+  id: string | null;
 };
 
 /**

@@ -30,21 +30,27 @@ import styles from "./HeaderGameControls.module.css";
  */
 export function HeaderGameControls() {
   const navigate = useNavigate();
+  const params = useParams<{ mapid: string }>();
   const { data: me } = useNetworkMe();
   const isHost = !me?.network || me.host;
+  // Gra, której dotyczy przeglądarka Zasad — ta sama, którą pokazuje widok planszy.
+  const gameId = params.mapid ?? DEFAULT_GAME_ID;
 
   return (
     <Group gap={6} wrap="nowrap" visibleFrom="sm">
       {isHost && <GodModeMenu />}
       {/* Gra sieciowa: linki zaproszeń hosta (dawniej pływający przycisk na planszy). */}
       <InvitesButton className={hud.hudButton} labelClassName={hud.hudLabel} />
-      {/* Przeglądarka Zasad TI4; `from=game` daje w niej powrót „Wróć do gry". */}
+      {/* Przeglądarka Zasad TI4; `from=game` daje w niej powrót „Wróć do gry", a `game`
+          — zbiór treści gry (PAX 1.0 czyta własne rulingi; T-0188). */}
       <Button
         variant="default"
         size="xs"
         className={hud.hudButton}
         leftSection={<IconBook2 size={14} />}
-        onClick={() => navigate("/rules?from=game")}
+        onClick={() =>
+          navigate(`/rules?from=game&game=${encodeURIComponent(gameId)}`)
+        }
         title="Open the Rules browser"
       >
         <span className={hud.hudLabel}>Rules</span>

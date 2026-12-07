@@ -329,7 +329,7 @@ Official rulings dropped: none - the PAX entry is an identical reprint of the of
 
 ## Metali Void Armaments
 
-- [A] The `C_relics.md#Metali Void Armaments` heading is empty and the card is unchanged, so nothing is carried.
+- [A] All official rulings apply unchanged.
   src: card relics/metalivoidarmaments; tirules C_relics.md#Metali Void Armaments
 - [C] Its ANTI-FIGHTER BARRAGE 6 (x3) hits must be assigned to fighters unless an opponent plays Waylay, and Waylay cannot make the Tyrant's Lament eligible. Reasoning: the immunity covers card-driven eligibility.
   src: card relics/metalivoidarmaments; tirules R_anti_fighter_barrage.md#Rules Reference; ticket T-0176; ticket T-0185
