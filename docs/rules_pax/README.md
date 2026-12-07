@@ -38,6 +38,11 @@ One `##` heading per card (the card's PAX name), optional `###` for a sub-topic.
     Absol FAQ answer is `[A]`; a user decision that contradicts it goes back to the user. Read it before drafting
     any Absol area.
 - A point without a `src` that resolves is not a ruling. Never state a TI4 rule from memory.
+- **Style (user decision 2026-12-07):** players read these points in the Rules browser (T-0188), so every
+  ruling sentence is checked with the `humanizer` skill (`.agents/skills/humanizer/SKILL.md`) in the neutral
+  reference register of the tirules: short plain sentences, active voice, no dashes, no stock AI words, no
+  staging. The check never changes a rule's meaning, a card name, a number or a `src` line; class tags and `src`
+  stay as they are.
 
 ## Open questions
 

@@ -14,6 +14,10 @@ PAX game never shows a card without lore.
 
 ## Context
 
+- **Style gate (user decision 2026-12-07):** every text is written and then checked with the `humanizer` skill
+  (`.agents/skills/humanizer/SKILL.md`, section "Pax Magnifica Lore Mode (TI4)": 1-3 sentences, concrete objects,
+  places and named characters, end on an action or a line of dialogue, no one-line moral, no dashes, no
+  not-X-but-Y). Its lore exceptions (Nekro machine logs, epigraph litanies, `cardLore.ts` formatting) apply.
 - Input: `docs/PAX_LORE_AUDIT.md` and the empty entries in `frontend/src/entities/lore/paxLore.ts` (T-0082).
 - Voice and length: the existing entries in `frontend/src/entities/lore/cardLore.ts` (1-3 sentences, in-world,
   no game terms, no puns); faction lore in `frontend/src/entities/lore/factionLore.ts`; motifs in

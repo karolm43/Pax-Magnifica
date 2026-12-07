@@ -23,7 +23,8 @@ asking the user for the limit %. Stage explicit files only, never push.
 3. **PAX rulings areas** (`docs/rules_pax/README.md` format; read `SOURCE_absol_faq.md` + `R_absol_rules.md`
    first): Absol agendas -> Obsidian/Firmament -> leaders -> techs/mechs/breakthroughs -> notes -> action cards ->
    objectives/exploration. Per area: `rulings` draft -> Opus review of `[B]`/`[C?]` -> user answers -> `[U]` ->
-   fix tickets. T-0185 "### Absol FAQ pass" lists engine gaps that need tickets.
+   `humanizer` pass on the wording (players read it, README "Style") -> fix tickets. `C_relics.md` gets the same
+   wording pass once. T-0185 "### Absol FAQ pass" lists engine gaps that need tickets.
 4. **"Nothing manual" block**: Covert Legislation first (`absol_covert` lacks `inherit_official`; 7 of 150 fuzz
    games stall), 3 text-only agendas, 14 partial cards (QUEUE.md "Follow-ups found during the night" + GLS,
    Prototype War Sun II, Integrated Economy, X-89, Claire Gibson, Assail, Enervate, Confusing Legal Text,
@@ -31,7 +32,9 @@ asking the user for the limit %. Stage explicit files only, never push.
 5. **PAX frontend windows** (logic ticket for `builder` first, then a small `designer` ticket): Hyperlane
    Development Program passage consent; Trade Convoys in production; Military Support in the strategy window;
    Imperial `mecatolVPBlocked`; Support for the Throne `promissoryTokens`; Emergency Session row in
-   `AgendaHistory.tsx`; `ObjectiveSpendForm` `planet_traits`; Crown of Thalnos roll sprite.
+   `AgendaHistory.tsx`; `ObjectiveSpendForm` `planet_traits`; Crown of Thalnos roll sprite. Same phase: PAX
+   lore T-0082 (audit + PAX lore map) then T-0083 (texts, `humanizer` Lore Mode). Before phase 6: T-0087
+   (player-facing error messages, checked with `humanizer`).
 6. **Full verification gate**: backend full suite incl. `tests/engine`, ruff, mypy `src tests`; fuzzer official
    + `--content pax` (150+ games each, zero stalls); frontend tsc, eslint, vitest, `npm run build`, `npm run e2e`;
    one manual PAX game by the user. Every failure becomes a ticket.
@@ -40,7 +43,7 @@ asking the user for the limit %. Stage explicit files only, never push.
    discrepancies.
 
 Side track (animations, needs the limit %): T-0136 J.N.S. Hylarim + Munitions Reserves (the last unfrozen redraw);
-T-0148..T-0152 stay frozen. Open older tickets: T-0082/T-0083 (PAX lore), T-0087 (player-facing errors).
+T-0148..T-0152 stay frozen.
 
 ## Follow-ups (not ticketed yet)
 

@@ -15,6 +15,10 @@ message ends the same way.
 
 ## Context
 
+- **Style gate (user decision 2026-12-07):** every rewritten message is checked with the `humanizer` skill
+  (`.agents/skills/humanizer/SKILL.md`, neutral technical register): plain words, active voice with the player as
+  the subject, no dashes, no stock AI words, no staged run-ups. The message says what is wrong and, when the
+  player can fix it, what to do.
 - Audit 2026-12-05: ~120 `raise ValueError` sites sampled in `src/core/`, routers pass `detail=str(exc)`
   (e.g. `src/api/routers/board.py:36`). ~100 are fine. Worst: `visibility.py:343` ("fill_hidden: unknown player
   'p1'."), `agenda_phase.py:288` ("It is not p2's turn to vote (now: p1)."), `board_edit.py:47` ("Unknown asyncId"),
