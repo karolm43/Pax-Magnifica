@@ -89,6 +89,27 @@ def get_variant_data(game_id: str, ctx: AppContext = Depends(get_ctx)) -> dict[s
     return annotate_variant_payload(ctx.registry)
 
 
+@router.get("/api/public/variant-data/{content_set}")
+def get_variant_data_for_content_set(
+    content_set: str, ctx: AppContext = Depends(get_ctx)
+) -> dict[str, object]:
+    """Variant data of a content set, available without a running game of that set.
+
+    The payload is the same one the game-scoped route serves (``variants``, ``badges``,
+    ``entries``, ``decks``, with ``pax_status`` on PAX entries), so the main-menu Components
+    library and the faction picker can show PAX texts before a PAX game exists.
+
+    Read-only, public static card data - no actor. The registry is looked up/built for the
+    content set only; the registry of the game in memory is left untouched. An unknown
+    content set raises ``VariantConfigError`` (a ``ValueError``) -> HTTP 422.
+    """
+    try:
+        registry = ctx.registry_for(content_set)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return annotate_variant_payload(registry)
+
+
 @router.get("/api/public/game/{game_id}/web-data")
 def get_web_data(
     request: Request,

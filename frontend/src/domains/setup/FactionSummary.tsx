@@ -17,7 +17,7 @@
 // `Breakthrough`, `UnitDetailsCard`) — identyfikatory rozwiązywane po danych AsyncTI4,
 // spójnie z grą. Działa na etapie setupu (hooki stanu gry degradują do undefined).
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button, Stack, Text } from "@/ds";
 import { IconArrowLeft, IconCards, IconChevronRight } from "@tabler/icons-react";
 import { type FactionInfo, useFaction } from "@/api/useNewGame";
@@ -37,6 +37,12 @@ import { getUnitData } from "@/entities/lookup/units";
 import { getColorAlias } from "@/entities/lookup/colors";
 import { getTechData } from "@/entities/lookup/tech";
 import { getPlanetData } from "@/entities/lookup/planets";
+import {
+  variantData,
+  withVariant,
+  type VariantCategory,
+} from "@/entities/lookup/variantData";
+import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import { useDisclosure } from "@/hooks/useDisclosure";
 import { deferredStartingTechNotice, hasDeferredStartingTech } from "./deferredTech";
 import { breakthroughComponents } from "./breakthroughComponents";
@@ -106,6 +112,29 @@ function Section({
   );
 }
 
+/**
+ * A faction component chip with the PAX mark pinned to its top-right corner when the PAX
+ * content set changed that component (T-0183). The shared chips stay untouched, so the mark
+ * shows only in the faction preview, where "what does PAX change for this faction" is the
+ * question. Without a variant entry `PaxCardMark` renders nothing and the wrapper is inert.
+ */
+function PaxTagged({
+  category,
+  id,
+  children,
+}: {
+  category: VariantCategory;
+  id: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <span className={styles.paxTagged}>
+      {children}
+      <PaxCardMark category={category} id={id} className={styles.paxTag} />
+    </span>
+  );
+}
+
 /** Pojedyncza jednostka frakcyjna: sprite (neutralny kolor) + podgląd `UnitDetailsCard`. */
 function FactionUnit({ unitId }: { unitId: string }) {
   const { opened, setOpened, toggle } = useDisclosure(false);
@@ -115,6 +144,7 @@ function FactionUnit({ unitId }: { unitId: string }) {
   const label = cleanUnitName(unitData.name || unitData.baseType);
 
   return (
+    <PaxTagged category="units" id={unitId}>
     <SmoothPopover opened={opened} onChange={setOpened}>
       <SmoothPopover.Target>
         <button
@@ -139,6 +169,7 @@ function FactionUnit({ unitId }: { unitId: string }) {
         <UnitDetailsCard unitId={unitId} />
       </SmoothPopover.Dropdown>
     </SmoothPopover>
+    </PaxTagged>
   );
 }
 
@@ -381,7 +412,23 @@ export function FactionSummary({
 
   // Aktualnie pokazywana frakcja (bazowa albo pochodna). Zgłaszamy ją w górę, by
   // `Step_Faction` pokazał właściwą postać/lore w wysuwanej kolumnie.
-  const activeFaction = derivedId ? derived.data ?? null : faction;
+  //
+  // PAX may change a faction's own record. The memo reads the current variant payload as a
+  // dependency so the object identity is stable between renders (the `onActiveFactionChange`
+  // effect below would otherwise fire on every render and loop through `Step_Faction`).
+  const factionVariants = variantData().entries.factions;
+  const shownFaction = useMemo(
+    () => (faction ? withVariant("factions", faction.id, faction) ?? faction : null),
+    [faction, factionVariants],
+  );
+  const shownDerived = useMemo(
+    () =>
+      derived.data
+        ? withVariant("factions", derived.data.id, derived.data) ?? derived.data
+        : null,
+    [derived.data, factionVariants],
+  );
+  const activeFaction = derivedId ? shownDerived : shownFaction;
   const activeFactionId = activeFaction?.id ?? null;
   useEffect(() => {
     // Zależność po id (stabilne), nie po obiekcie `activeFaction`.
@@ -415,13 +462,13 @@ export function FactionSummary({
           onClick={() => setDerivedId(null)}
           className={styles.backButton}
         >
-          Back to {faction.name}
+          Back to {shownFaction?.name ?? faction.name}
         </Button>
         {derived.isLoading && <Text c="dimmed">Loading…</Text>}
         {derived.isError && (
           <Text c="red">Failed to load faction data.</Text>
         )}
-        {derived.data && <SummaryBody faction={derived.data} pax={pax} />}
+        {shownDerived && <SummaryBody faction={shownDerived} pax={pax} />}
       </div>
     );
   }
@@ -431,7 +478,7 @@ export function FactionSummary({
   return (
     <div className={styles.summary}>
       <SummaryBody
-        faction={faction}
+        faction={shownFaction ?? faction}
         startingTech={startingTech}
         variantSwitch={variantSwitch}
         derivedFactionId={derivedFactionId}
@@ -577,7 +624,9 @@ function SummaryBody({
           <Section title="Faction abilities">
             <div className={styles.chipRow}>
               {faction.abilities.map((id) => (
-                <Ability key={id} id={id} />
+                <PaxTagged key={id} category="abilities" id={id}>
+                  <Ability id={id} />
+                </PaxTagged>
               ))}
             </div>
           </Section>
@@ -586,7 +635,9 @@ function SummaryBody({
         {faction.breakthrough && (
           <Section title="Breakthrough">
             <div className={styles.chipRow}>
-              <Breakthrough breakthroughId={faction.breakthrough} unlocked />
+              <PaxTagged category="breakthroughs" id={faction.breakthrough}>
+                <Breakthrough breakthroughId={faction.breakthrough} unlocked />
+              </PaxTagged>
             </div>
           </Section>
         )}
@@ -612,7 +663,9 @@ function SummaryBody({
           <Section title="Faction technologies">
             <div className={styles.chipRow}>
               {faction.faction_tech.map((id) => (
-                <Tech key={id} techId={id} unresearched />
+                <PaxTagged key={id} category="technologies" id={id}>
+                  <Tech techId={id} unresearched />
+                </PaxTagged>
               ))}
             </div>
           </Section>
@@ -653,8 +706,8 @@ function SummaryBody({
                   | "commander"
                   | "hero";
                 return (
+                  <PaxTagged key={id} category="leaders" id={id}>
                   <LeaderChip
-                    key={id}
                     id={id}
                     type={type}
                     exhausted={false}
@@ -664,6 +717,7 @@ function SummaryBody({
                     locked={false}
                     active={false}
                   />
+                  </PaxTagged>
                 );
               })}
             </div>
@@ -674,7 +728,9 @@ function SummaryBody({
           <Section title="Faction promissory note">
             <div className={styles.chipRow}>
               {faction.promissory_notes.map((id) => (
-                <PromissoryNote key={id} promissoryNoteId={id} />
+                <PaxTagged key={id} category="promissory_notes" id={id}>
+                  <PromissoryNote promissoryNoteId={id} />
+                </PaxTagged>
               ))}
             </div>
           </Section>

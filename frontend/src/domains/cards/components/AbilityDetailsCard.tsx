@@ -1,6 +1,7 @@
 import { getAbility, getAbilityKind } from "@/entities/lookup/abilities";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
 import { CardLore } from "@/shared/ui/DetailsCard/CardLore";
+import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import { ABILITY_KIND_LABEL, AbilityMark } from "./AbilityMark";
 
 type Props = {
@@ -17,7 +18,11 @@ export function AbilityDetailsCard({ abilityId }: Props) {
   return (
     <DetailsCard width={340} color="violet">
       <DetailsCard.Title
-        title={ability.name}
+        title={
+          <>
+            {ability.name} <PaxCardMark category="abilities" id={abilityId} />
+          </>
+        }
         type={`${ABILITY_KIND_LABEL[kind]} ability`}
         meta={[ability.faction]}
         icon={

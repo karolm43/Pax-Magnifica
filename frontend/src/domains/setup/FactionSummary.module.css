@@ -330,6 +330,31 @@
   -webkit-box-orient: vertical;
 }
 
+/* ── PAX mark on a changed component (T-0183) ─────────────────────────── */
+
+/* The wrapper takes the chip's place in its row/grid; the mark hangs off its corner. */
+.paxTagged {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.paxTagged > * {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.paxTagged > .paxTag {
+  --pax-mark-size: 18px;
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  z-index: 2;
+  flex: none;
+  margin: 0;
+  pointer-events: auto;
+}
+
 /* ── Liderzy ──────────────────────────────────────────────────────────── */
 
 .leaderGrid {

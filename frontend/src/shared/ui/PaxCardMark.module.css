@@ -1,24 +1,36 @@
 /* PAX mark on a card face (T-0081): the PAX icon on a small gold disc.
    Text-only cards: dashed ring and a dot, so "not automated yet" is visible at a glance. */
 
+/* T-0183: the disc scales with the title it sits beside (22 px on body text, ~23 px on a
+   details-card heading, 26 px cap on the agenda card) and its centre sits on the optical
+   centre of the capitals. The box is an inline-block whose only child is a block SVG, so it
+   has no line box and its baseline is its bottom edge - `vertical-align` can then place it
+   exactly: bottom = cap centre (0.36em above the baseline) minus half the disc. In a flex
+   row (deck browser header) `align-self: center` does the same job. */
 .mark {
+  --pax-mark-size: clamp(22px, 1.3em, 26px);
   position: relative;
   flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
+  align-self: center;
+  display: inline-block;
+  box-sizing: border-box;
+  width: var(--pax-mark-size);
+  height: var(--pax-mark-size);
+  padding: calc(var(--pax-mark-size) * 0.13);
+  margin-inline: 0.1em;
   border: 1px solid rgb(var(--ds-sig-relic) / 0.75);
   border-radius: 50%;
   background: rgb(12 10 4 / 0.82);
   box-shadow: 0 0 6px rgb(var(--ds-sig-relic) / 0.25);
   color: rgb(var(--ds-sig-relic));
-  vertical-align: middle;
+  vertical-align: calc(0.36em - var(--pax-mark-size) / 2);
   line-height: 0;
 }
 
 .mark svg {
   display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .corner {
@@ -26,6 +38,7 @@
   top: 5px;
   right: 5px;
   z-index: 2;
+  margin: 0;
   pointer-events: auto;
 }
 

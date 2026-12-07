@@ -1,5 +1,12 @@
 /* Biblioteka komponentów (menu główne → Components): nawigacja sekcji + treść. */
 
+/* Pasek nad treścią z przełącznikiem PAX (sam chip jest komponentem DS). */
+.libraryBar {
+  display: flex;
+  justify-content: flex-end;
+  padding-bottom: 12px;
+}
+
 .layout {
   display: grid;
   grid-template-columns: 210px minmax(0, 1fr);

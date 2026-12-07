@@ -877,3 +877,25 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Open: on a bright planet the Orbital's halo is faint (lever: the aura alpha in `RelicLook.module.css`); rank 5
   shares the back line, so in a real fleet the arrival lands around 5 s; the broadside regroups the Tyrant's bolt
   times by a few hundred ms and its flinch and sounds move with them; `flinch` brightens the gold aura ring.
+
+## 2026-12-07, tenth block: PAX texts outside a running game (T-0181..T-0183)
+
+- Until now the PAX card texts reached the UI only through `/api/public/game/{id}/variant-data`, which answers from
+  the game in memory, so the main-menu Components library and the faction picker in setup and the lobby showed
+  official cards. T-0181 adds a public `GET /api/public/variant-data/{content_set}` (`pax-1.0` / `official`,
+  unknown set -> 422) with the same payload shape; it builds and caches a registry per content set through
+  `ctx.registry_for`, and the registry bound to the running game stays as it was. A **server restart is needed**
+  before the route exists.
+- T-0182: new `useContentSetVariantData(pax)` applies the payload during render (a cached query does not re-run
+  `queryFn`, so on/off/on used to lose it), clears it on PAX off and returns `{ loading }`. The library gets a plain
+  "PAX 1.0" toggle chip that starts at the menu default (`paxDefault`); its window body is mounted only while the
+  library is open, so the start screen and setup no longer fight over the shared variant-data singleton, and each
+  open re-reads the default. The setup wizard - local and network lobby share the store - feeds the same hook from
+  `useSetupStore.pax`. `PaxCardMark` added to the unit and ability details cards.
+- T-0183: the mark is `clamp(22px, 1.3em, 26px)` (was 20 px), centred on the capitals of the title line instead of
+  `vertical-align: middle`, and centred in the deck browser header (`align-items: baseline` pushed it 3 px low).
+  The faction chips in the picker carry an 18 px mark when PAX changed that component, shared chips untouched.
+  Measured in the app with PAX on: deck mark 0.0 px off the name, 22 of 30 factions marked, nothing clipped.
+- QA: backend non-engine suite 8737 passed / 112 skipped; frontend `vitest` over `src/api`, `domains/library`,
+  `domains/setup`, `domains/cards`, `shared/ui`, `pages` 302 passed; `tsc` and `eslint` clean.
+- Next: restart the backend, then check the chip and the picker against a PAX game.

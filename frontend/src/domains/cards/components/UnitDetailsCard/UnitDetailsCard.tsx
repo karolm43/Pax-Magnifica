@@ -5,6 +5,7 @@ import { getUnitData, isNekroFlagship } from "@/entities/lookup/units";
 import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
 import { CardLore } from "@/shared/ui/DetailsCard/CardLore";
+import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import { unitLoreId } from "@/entities/lore/lookupLore";
 import { FactionIcon } from "@/shared/ui/FactionIcon";
 import { useGameData } from "@/state/useGameContext";
@@ -81,7 +82,11 @@ export function UnitDetailsCard({
   return (
     <DetailsCard width={380}>
       <DetailsCard.Title
-        title={unitData.name}
+        title={
+          <>
+            {unitData.name} <PaxCardMark category="units" id={unitId} />
+          </>
+        }
         type={isUpgraded ? "Upgraded unit" : "Unit"}
         meta={[owner ? <UnitOwner key="owner" owner={owner} /> : null]}
         icon={

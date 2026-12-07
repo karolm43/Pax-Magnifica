@@ -24,6 +24,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useSettingsStore } from "@/state/appStore";
 import { DEFAULT_GAME_ID } from "@/config";
 import { prefetchGameDocument } from "@/api/usePlayerData";
+import { useContentSetVariantData } from "@/api/useContentSetVariantData";
+import { withVariant } from "@/entities/lookup/variantData";
 import {
   useFactions,
   useEngineConfig,
@@ -130,6 +132,15 @@ export default function SetupWizard({
   const nextStep = useSetupStore((s) => s.nextStep);
   const prevStep = useSetupStore((s) => s.prevStep);
 
+  // The faction picker shows the content set's cards before a game exists (the network lobby
+  // feeds the same `pax` through the shared draft). `loading` is in the memo deps so the
+  // faction objects pick up the payload the moment the query lands.
+  const { loading: paxLoading } = useContentSetVariantData(pax);
+  const factionList = useMemo(
+    () => (factions ?? []).map((f) => withVariant("factions", f.id, f) ?? f),
+    [factions, pax, paxLoading],
+  );
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Uczestnicy do planszy otwierającej; `null` = intro nie jest pokazywane.
@@ -158,9 +169,9 @@ export default function SetupWizard({
   // Mapa frakcji po id — do walidacji (liczba wymaganych tech) i mapowania żądania.
   const factionById = useMemo(() => {
     const map = new Map<string, FactionInfo>();
-    for (const f of factions ?? []) map.set(f.id, f);
+    for (const f of factionList) map.set(f.id, f);
     return map;
-  }, [factions]);
+  }, [factionList]);
 
   const step = currentStep(currentStepIndex);
   const isLastStep = currentStepIndex >= SETUP_STEPS.length - 1;
@@ -274,7 +285,7 @@ export default function SetupWizard({
   return (
     <>
       <StepComponent
-        factions={factions ?? []}
+        factions={factionList}
         factionById={factionById}
         stage={
           isGuest

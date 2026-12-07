@@ -9,9 +9,12 @@
  * `StrategyCardDetailsCard`, jednostki = `UnitDetailsCard`.
  */
 import { useMemo, useState, type ReactNode } from "react";
-import { TextInput } from "@/ds";
+import { PaxIcon, TextInput, ToggleChip } from "@/ds";
 import { AppModal } from "@/shared/ui/AppModal";
+import { useContentSetVariantData } from "@/api/useContentSetVariantData";
 import { useFactions, type FactionInfo } from "@/api/useNewGame";
+import { withVariant, variantData } from "@/entities/lookup/variantData";
+import { useSettingsStore } from "@/state/appStore";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon/CircularFactionIcon";
 import { FactionSummary } from "@/domains/setup/FactionSummary";
 import {
@@ -131,20 +134,31 @@ function SectionHead({ title, hint }: { title: string; hint: string }) {
 }
 
 /** Frakcje: lista wg dodatków (jak w kreatorze) + pełny opis frakcji obok. */
-function FactionsSection() {
+function FactionsSection({ pax }: { pax: boolean }) {
   const { data: factions = [], isLoading, isError } = useFactions();
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
+  // PAX may change a faction's own record (name, component lists). The variant payload is a
+  // dependency so the list picks it up the moment the content set is applied.
+  const factionVariants = variantData().entries.factions;
+  const paxFactions = useMemo(
+    () => factions.map((f) => withVariant("factions", f.id, f) ?? f),
+    [factions, factionVariants],
+  );
+
   const sections = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const sorted = [...factions]
+    const sorted = [...paxFactions]
       .sort((a, b) => a.name.localeCompare(b.name))
       .filter((f) => !q || f.name.toLowerCase().includes(q) || f.id.includes(q));
     return groupByExpansion(sorted);
-  }, [factions, query]);
+  }, [paxFactions, query]);
 
-  const byId = useMemo(() => new Map(factions.map((f) => [f.id, f])), [factions]);
+  const byId = useMemo(
+    () => new Map(paxFactions.map((f) => [f.id, f])),
+    [paxFactions],
+  );
   const selected: FactionInfo | null =
     (selectedId ? byId.get(selectedId) : null) ?? null;
 
@@ -205,14 +219,22 @@ function FactionsSection() {
         </div>
       </div>
       <div className={styles.factionDetail} key={selected?.id ?? "none"}>
-        <FactionSummary faction={selected} variantSwitch={variantSwitch} />
+        <FactionSummary faction={selected} variantSwitch={variantSwitch} pax={pax} />
       </div>
     </div>
   );
 }
 
-function DeckSection({ id, title }: { id: DeckSectionId; title: string }) {
-  const groups = useMemo(() => DECKS[id](), [id]);
+function DeckSection({
+  id,
+  title,
+  pax,
+}: {
+  id: DeckSectionId;
+  title: string;
+  pax: boolean;
+}) {
+  const groups = useMemo(() => DECKS[id](), [id, pax]);
   const [query, setQuery] = useState("");
   const visible = filterGroups(groups, query);
   const shown = cardCount(visible);
@@ -238,7 +260,15 @@ function DeckSection({ id, title }: { id: DeckSectionId; title: string }) {
   );
 }
 
-function SectionBody({ id, label }: { id: SectionId; label: string }): ReactNode {
+function SectionBody({
+  id,
+  label,
+  pax,
+}: {
+  id: SectionId;
+  label: string;
+  pax: boolean;
+}): ReactNode {
   switch (id) {
     case "factions":
       return (
@@ -247,7 +277,7 @@ function SectionBody({ id, label }: { id: SectionId; label: string }): ReactNode
             title="Factions"
             hint="Every playable faction: abilities, technologies, leaders, units, promissory note and starting setup."
           />
-          <FactionsSection />
+          <FactionsSection pax={pax} />
         </>
       );
     case "strategy":
@@ -289,33 +319,54 @@ function SectionBody({ id, label }: { id: SectionId; label: string }): ReactNode
         </>
       );
     default:
-      return <DeckSection key={id} id={id} title={label} />;
+      return <DeckSection key={id} id={id} title={label} pax={pax} />;
   }
 }
 
 type Props = { opened: boolean; onClose: () => void };
 
-/** Okno biblioteki komponentów: nawigacja sekcji po lewej, treść po prawej. */
-export function ComponentsLibrary({ opened, onClose }: Props) {
+/**
+ * The window's body. Mounted only while the library is open: its PAX hook writes the module
+ * variant payload, and `StartScreen` keeps this window mounted next to `SetupWizard`. A closed
+ * window (menu default = official) would otherwise clear the PAX payload the wizard applied,
+ * depending on render order. Being mounted per open also re-reads `paxDefault` every time.
+ */
+function LibraryWindow({ onClose }: { onClose: () => void }) {
   const [section, setSection] = useState<SectionId>("factions");
+  // PAX 1.0 starts at the menu default; the chip switches the whole library to the content set.
+  const [pax, setPax] = useState(
+    () => useSettingsStore.getState().settings.paxDefault,
+  );
+  const { loading } = useContentSetVariantData(pax);
   const counts = useMemo(() => {
     const result: Partial<Record<SectionId, number>> = {};
     for (const id of Object.keys(DECKS) as DeckSectionId[]) {
       result[id] = cardCount(DECKS[id]());
     }
     return result;
-  }, []);
+  }, [pax, loading]);
   const label =
     NAV.flatMap((g) => g.items).find((item) => item.id === section)?.label ?? "";
 
   return (
     <AppModal
-      opened={opened}
+      opened
       onClose={onClose}
       title="Components"
       size="min(1360px, 96vw)"
       centered
     >
+      <div className={styles.libraryBar}>
+        <ToggleChip
+          checked={pax}
+          onChange={(event) => setPax(event.currentTarget.checked)}
+          label={
+            <>
+              <PaxIcon size={14} /> PAX 1.0
+            </>
+          }
+        />
+      </div>
       <div className={styles.layout}>
         <nav className={styles.nav} aria-label="Component categories">
           {NAV.map((group) => (
@@ -339,9 +390,19 @@ export function ComponentsLibrary({ opened, onClose }: Props) {
           ))}
         </nav>
         <div className={styles.content}>
-          <SectionBody id={section} label={label} />
+          {loading ? (
+            <p className={styles.empty}>Loading PAX components…</p>
+          ) : (
+            <SectionBody id={section} label={label} pax={pax} />
+          )}
         </div>
       </div>
     </AppModal>
   );
+}
+
+/** Okno biblioteki komponentów: nawigacja sekcji po lewej, treść po prawej. */
+export function ComponentsLibrary({ opened, onClose }: Props) {
+  if (!opened) return null;
+  return <LibraryWindow onClose={onClose} />;
 }

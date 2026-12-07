@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 
 from src.api.app import create_app
 from src.api.schemas.setup import NewGameRequest
-from src.core import variants
+from src.core import rules_hooks, variants
 from src.core.components import CATEGORY_SPECS, ComponentCategory
 from src.core.exploration import deck_card_ids as explore_deck_ids
 from src.core.game_state import GameState
@@ -241,6 +241,75 @@ def test_variant_data_badges_only_in_pax() -> None:
     assert pax["badges"] == {"absol": "ABS", "black_spectrum": "BSP"}
     assert pax["variants"] == [variants.PAX]
     assert pax["entries"]
+
+
+def test_variant_data_by_content_set_without_a_pax_game() -> None:
+    """T-0181: PAX texts reach the UI while no PAX game exists (the game in memory is official)."""
+    app = create_app(registry=StaticDataRegistry())
+    client = TestClient(app)
+    # The default game is official: the content-set route must not need a PAX game.
+    response = client.get("/api/public/variant-data/pax-1.0")
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["variants"] == [variants.PAX]
+    assert payload["badges"] == {"absol": "ABS", "black_spectrum": "BSP"}
+    assert payload["entries"]
+    statuses = {
+        entry["pax_status"]
+        for by_id in payload["entries"].values()
+        for entry in by_id.values()
+    }
+    assert statuses
+    assert statuses <= {
+        variants.PAX_STATUS_CODED,
+        variants.PAX_STATUS_PARTIAL,
+        variants.PAX_STATUS_INHERITS_OFFICIAL,
+        variants.PAX_STATUS_TEXT_ONLY,
+    }
+
+    # The official set has no variant entries at all.
+    official = client.get("/api/public/variant-data/official")
+    assert official.status_code == 200
+    assert official.json() == {"variants": [], "badges": {}, "entries": {}, "decks": {}}
+
+    # The game-scoped route still answers for the game's own (official) content set.
+    scoped = client.get("/api/public/game/test/variant-data").json()
+    assert scoped["variants"] == [] and scoped["entries"] == {}
+
+    # A PAX game gets exactly the payload the game-less route served.
+    created = client.post(
+        "/game/new", json={"players": [{"faction_id": "sol"}, {"faction_id": "hacan"}], "pax": True}
+    )
+    assert created.status_code == 200, created.text
+    assert client.get("/api/public/game/test/variant-data").json() == payload
+
+
+def test_variant_data_by_content_set_keeps_the_game_registry() -> None:
+    """The game-less route must not rebind the current game's registry (T-0181)."""
+    app = create_app(registry=StaticDataRegistry())
+    client = TestClient(app)
+    created = client.post(
+        "/game/new", json={"players": [{"faction_id": "sol"}, {"faction_id": "hacan"}]}
+    )
+    assert created.status_code == 200, created.text
+    game_registry = app.state.ctx.registry
+    assert game_registry.content_set == variants.OFFICIAL
+    assert rules_hooks.bound_registry() is game_registry
+
+    assert client.get("/api/public/variant-data/pax-1.0").status_code == 200
+
+    # Building/serving the PAX payload leaves the bound registry of the running game alone.
+    assert rules_hooks.bound_registry() is game_registry
+    assert app.state.ctx.registry.content_set == variants.OFFICIAL
+    scoped = client.get("/api/public/game/test/variant-data").json()
+    assert scoped["variants"] == [] and scoped["entries"] == {}
+
+
+def test_variant_data_unknown_content_set_is_rejected() -> None:
+    app = create_app(registry=StaticDataRegistry())
+    client = TestClient(app)
+    response = client.get("/api/public/variant-data/pax-9.9")
+    assert response.status_code == 422
 
 
 # --- Manifest values are the single source -----------------------------------------------------

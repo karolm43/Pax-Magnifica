@@ -41,7 +41,8 @@ export function PaxCardMark({ category, id, corner, className }: Props) {
       aria-label={label}
       data-text-only={textOnly || undefined}
     >
-      <PaxIcon size={14} />
+      {/* The CSS sizes the icon to the disc (T-0183); 18 is only the attribute fallback. */}
+      <PaxIcon size={18} />
     </span>
   );
 }

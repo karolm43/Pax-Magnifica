@@ -29,7 +29,8 @@
 /* Pasek tytułu — tinted w kolorze grupy, nazwa + liczba kopii. */
 .header {
   display: flex;
-  align-items: baseline;
+  /* centre, not baseline: the PAX mark is a 22 px disc and must sit on the name's line (T-0183) */
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
   padding: 6px 10px;
