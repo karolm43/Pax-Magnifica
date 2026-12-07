@@ -16,6 +16,8 @@ both on the map and in the battle window.
 
 - **2026-12-07 (user: units and heroes only for now; flagships and mechs excluded):** Conservator Procyon moved to
   T-0161. The Watcher (mech) is excluded; Sever stays here, frozen.
+- **2026-12-07, later (user): unfrozen.** Scope now = Watcher (map + battle) and Sever (Procyon is done in T-0161).
+  The Watcher is an explicit exception to the mech/flagship scope rule (`docs/ANIMATIONS.md`). Tone rule binding.
 
 - Motifs (`docs/ANIMATIONS_PLAN.md`, `🔁 REDRAW (T-0043) — planned:`; `docs/ANIMATIONS_LORE.md`):
   - **Empyrean — Watcher** (mech, map + battle): the black wing closing over the played card until it turns to

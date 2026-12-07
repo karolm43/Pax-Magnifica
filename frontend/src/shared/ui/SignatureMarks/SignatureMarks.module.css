@@ -153,6 +153,12 @@
   filter: blur(12px);
 }
 
+/* A narrow band of the same shadow (a lip things come out of): too thin for the wide blur. */
+.shadeTight {
+  fill: rgb(0 0 0 / 0.85);
+  filter: blur(4px);
+}
+
 /* --- Motion primitives ------------------------------------------------------------------------- */
 
 .bloom,

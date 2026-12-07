@@ -84,12 +84,12 @@ export type FxMark =
   | "reclamation" // Winnu Reclamation: the imperial sigil stamps Mecatol, structures rise
   | "deorbit" // Saar Deorbit Barrage: asteroid chunks rain out of the field onto the planet
   | "biomes" // Hacan Production Biomes: golden stalks grow, coins fountain over the home
-  | "peace" // Xxcha Peace Accords: a shell seal settles, olive branches unfold
+  | "peace" // Xxcha Peace Accords: a shell rim closes round the planet, garden fronds unfurl
   | "toll" // Keleres Artemiris: the Tribunii seal flashes, two influence chips fly away
   | "plot" // Firmament: a face-down plot card slides in, a rival's control token is pinned
   | "watcher" // Empyrean Watcher: an eye opens, the cancelled action card shatters
   | "liberate" // Last Bastion Liberate: a rally flag is planted, an infantry drops in
-  | "mageon"; // Yssaril Mageon Implants: a shadow claw lifts a face-down card from a rival's home
+  | "mageon"; // Yssaril Mageon Implants: a face-down hand slides out of the shadow, one card peels away
 
 /** `pod`: the landing of that pod of the Yin hero, heard only when so many really land. */
 export type HeroFxSound = { at: number; name: SoundName; pod?: number } & SoundOpts;

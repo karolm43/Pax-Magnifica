@@ -16,6 +16,9 @@ play only on the map (hidden by the battle window) get a battle-window version.
 
 - **2026-12-07 (user: units and heroes only for now; flagships and mechs excluded):** Lyra Keen and Ipswitch moved
   to T-0162. J.N.S. Hylarim (flagship) is excluded; Munitions Reserves stays here, frozen.
+- **2026-12-07, later (user): unfrozen.** Scope now = J.N.S. Hylarim and Munitions Reserves (Lyra Keen and Ipswitch
+  are done in T-0162). Hylarim is an explicit exception to the mech/flagship scope rule (`docs/ANIMATIONS.md`).
+  Tone rule binding. Shots start on their own hull (T-0169).
 
 - Motifs (`docs/ANIMATIONS_PLAN.md`, `🔁 REDRAW (T-0043) — planned:`; `docs/ANIMATIONS_LORE.md`):
   - **Jol-Nar — J.N.S. Hylarim** (flagship, battle): the dish firing a three-pronged lance, the die burning on the hull.

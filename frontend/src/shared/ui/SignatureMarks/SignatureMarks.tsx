@@ -460,27 +460,153 @@ function Biomes() {
   );
 }
 
-/** Xxcha Peace Accords: a shell seal settles over the planet, olive branches unfold around it. */
+type Pt = [number, number];
+/** A point at radius `r` and angle `deg` (0 = +x, clockwise on screen). */
+const polar = (r: number, deg: number): Pt => [r * Math.cos((deg * Math.PI) / 180), r * Math.sin((deg * Math.PI) / 180)];
+const poly = (pts: Pt[]) => `M ${pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(" L ")} Z`;
+/** `pts` drawn toward their centroid by `f`. */
+const shrink = (pts: Pt[], f: number): Pt[] => {
+  const [mx, my] = pts.reduce(([sx, sy], [x, y]) => [sx + x / pts.length, sy + y / pts.length], [0, 0]);
+  return pts.map(([x, y]) => [mx + (x - mx) * f, my + (y - my) * f]);
+};
+
+/** The Peace Accords shell: twelve marginal scutes in a ring round the planet (inner, outer radius). */
+export const PEACE_SHELL = { inner: 43, outer: 54, scutes: 12 };
+/** Leaflet pairs along each garden frond, the base pair first. */
+export const PEACE_PINNAE = 8;
+
+/**
+ * The garden fern fronds: where each leaves the shell rim (`from`, deg), how far it arches out
+ * (`p1`, `p2`: control and tip of its stem) and its size. Unequal on purpose - a pair of matching
+ * branches would read as a laurel wreath, the symbol T-0043 removed.
+ */
+const PEACE_FRONDS: { from: number; p1: Pt; p2: Pt; size: number }[] = [
+  { from: 196, p1: [-102, -40], p2: [-94, 10], size: 0.9 },
+  { from: 336, p1: [90, -50], p2: [92, -10], size: 0.75 },
+  { from: 250, p1: [-30, -90], p2: [4, -84], size: 0.55 },
+];
+
+/** One marginal scute `k` of the ring: a plate between the inner and outer radius, bulged at the rim. */
+const peaceScute = (k: number): Pt[] => {
+  const a = (360 / PEACE_SHELL.scutes) * k;
+  const b = a + 360 / PEACE_SHELL.scutes;
+  return [
+    polar(PEACE_SHELL.inner, a),
+    polar(PEACE_SHELL.outer, a),
+    polar(PEACE_SHELL.outer + 3, (a + b) / 2),
+    polar(PEACE_SHELL.outer, b),
+    polar(PEACE_SHELL.inner, b),
+  ];
+};
+
+/**
+ * One fern frond from under the shell rim: an arching stem that droops at the end and still curls
+ * into a fiddlehead at its tip, with narrow leaflets standing out almost square from it on both
+ * sides, longest at the base.
+ */
+function peaceFrond({ from, p1, p2, size }: (typeof PEACE_FRONDS)[number]) {
+  const p0 = polar(PEACE_SHELL.outer - 4, from);
+  const at = (u: number): Pt => [
+    (1 - u) ** 2 * p0[0] + 2 * (1 - u) * u * p1[0] + u ** 2 * p2[0],
+    (1 - u) ** 2 * p0[1] + 2 * (1 - u) * u * p1[1] + u ** 2 * p2[1],
+  ];
+  const tangent = (u: number): Pt => {
+    const dx = 2 * (1 - u) * (p1[0] - p0[0]) + 2 * u * (p2[0] - p1[0]);
+    const dy = 2 * (1 - u) * (p1[1] - p0[1]) + 2 * u * (p2[1] - p1[1]);
+    const len = Math.hypot(dx, dy) || 1;
+    return [dx / len, dy / len];
+  };
+  // The fiddlehead: the stem keeps turning the way it bends and winds in by 3/4 of a turn.
+  const [d0, d1] = [tangent(0.7), tangent(1)];
+  const turn = Math.sign(d0[0] * d1[1] - d0[1] * d1[0]) || 1;
+  const r = 7 * size;
+  const n: Pt = turn > 0 ? [-d1[1], d1[0]] : [d1[1], -d1[0]];
+  const centre: Pt = [p2[0] + n[0] * r, p2[1] + n[1] * r];
+  const a0 = Math.atan2(p2[1] - centre[1], p2[0] - centre[0]);
+  const curl = seq(10, (i) => {
+    const k = (i + 1) / 10;
+    const a = a0 + turn * k * 1.5 * Math.PI;
+    const rk = r * (1 - 0.55 * k);
+    return `L ${(centre[0] + Math.cos(a) * rk).toFixed(1)} ${(centre[1] + Math.sin(a) * rk).toFixed(1)}`;
+  }).join(" ");
+  const pt = (p: Pt) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
+  const stem = `M ${pt(p0)} Q ${pt(p1)} ${pt(p2)} ${curl}`;
+  const pinnae = seq(PEACE_PINNAE, (j) => {
+    const u = 0.16 + (j * 0.74) / PEACE_PINNAE;
+    const [x, y] = at(u);
+    const [dx, dy] = tangent(u);
+    // Each leaflet stands out nearly square to the stem, leaning a little towards the tip.
+    return { x, y, angle: (Math.atan2(dy, dx) * 180) / Math.PI, length: (20 - j * 1.9) * size };
+  });
+  return { stem, pinnae };
+}
+
+/**
+ * Xxcha Peace Accords (gain an empty planet next to yours, `abilities/base.json:240`): the planet is
+ * taken into the kingdom's shell and its garden. The Xxcha are shelled reptiles and gardeners
+ * (`factions/base.json:938`; "Let us walk through the gardens", `factionLore.ts:1391`; the leafy
+ * forests and flower gardens of Archon Ren, `factionLore.ts:1423`), and the charter is signed, not
+ * fought (`cardLore.ts:497`). Two halves of a carapace rim of marginal scutes slide in slowly from
+ * the sides and close round the planet - its middle stays free for the unit count - then three
+ * unequal fern fronds unfurl from under the rim, leaflet pair by pair, their tips still curled. No
+ * olive branch or wreath (T-0043), no pop.
+ */
 function PeaceSeal() {
+  const half = (left: boolean) =>
+    seq(PEACE_SHELL.scutes, (k) => k).filter((k) => {
+      const mid = (360 / PEACE_SHELL.scutes) * (k + 0.5);
+      return left === (mid > 90 && mid < 270);
+    });
   return (
     <>
-      <Frame impact={2.5} />
-      <path className={cx(s.strokeBold, s.draw)} d={hex(44)} pathLength={100} style={t(0.5, 2.5)} />
-      <circle className={cx(s.body, s.stamp)} r={22} style={t(0.5, 2)} />
-      {[-1, 1].map((dir) => (
-        <path key={dir} className={cx(s.stroke, s.draw)} d={`M 0 36 Q ${dir * 52} 22 ${dir * 40} -26`} pathLength={100} style={t(2.5, 2.5)} />
+      <Frame impact={5} r={PEACE_SHELL.outer} />
+      {PEACE_FRONDS.map((frond, f) => {
+        const { stem, pinnae } = peaceFrond(frond);
+        const start = 5.2 + f * 0.5;
+        return (
+          <g key={f} data-part="frond">
+            <path className={cx(s.stroke, s.draw)} d={stem} pathLength={100} style={t(start, 3.2, { "--e": "var(--e-io)" })} />
+            {pinnae.map(({ x, y, angle, length }, j) =>
+              ([-1, 1] as const).map((side) => (
+                <g key={`${j}${side}`} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(angle + side * 72).toFixed(1)})`}>
+                  <path
+                    className={cx(s.fillSoft, s.rise)}
+                    data-part="leaflet"
+                    d={`M 0 0 Q ${(length * 0.45).toFixed(1)} ${(-length * 0.13).toFixed(1)} ${length.toFixed(1)} 0 Q ${(length * 0.45).toFixed(1)} ${(length * 0.13).toFixed(1)} 0 0 Z`}
+                    style={t(start + 0.4 + j * 0.4, 2, { "--ty": "0px", "--origin": "left center" })}
+                  />
+                </g>
+              )),
+            )}
+          </g>
+        );
+      })}
+      {([true, false] as const).map((left) => (
+        <g
+          key={String(left)}
+          className={s.arrive}
+          data-part="shell"
+          style={t(0.6, 4.4, { "--tx": `${left ? -70 : 70}px`, "--e": "var(--e-io)" })}
+        >
+          {/* Dimmer than the planet and the pieces under it (tone rule, docs/ANIMATIONS.md). */}
+          {half(left).map((k) => (
+            <g key={k} opacity={0.8}>
+              <path className={s.fillSoft} d={poly(peaceScute(k))} />
+              {/* A growth ring inside each plate, as on the hero's shell (Xxekir Grom). */}
+              <path className={s.fillSoft} d={poly(shrink(peaceScute(k), 0.5))} />
+            </g>
+          ))}
+        </g>
       ))}
-      {seq(6, (i) => (
-        <ellipse
-          key={i}
-          className={cx(s.fillTone, s.pop)}
-          cx={(i % 2 ? 1 : -1) * (34 + (i >> 1) * 4)}
-          cy={20 - (i >> 1) * 18}
-          rx={6}
-          ry={3}
-          style={t(3.5 + i * 0.12, 1.5)}
-        />
-      ))}
+      {/* Where the halves meet: the seams, drawn once and gone. */}
+      {[-90, 90].map((deg) => {
+        const seam = [polar(PEACE_SHELL.inner, deg), polar(PEACE_SHELL.outer, deg)]
+          .map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`)
+          .join(" L ");
+        return (
+          <path key={deg} className={cx(s.strokeHot, s.drawOut)} data-part="seam" d={`M ${seam}`} pathLength={100} style={t(5, 2.5)} />
+        );
+      })}
     </>
   );
 }
@@ -572,25 +698,69 @@ function Liberate({ owner }: GlyphProps) {
   );
 }
 
-/** Yssaril Mageon Implants: a shadow claw dips into the rival's home and lifts a face-down card. */
-function Mageon() {
+/**
+ * The hand Mageon Implants fans out of the shadow: a stylised hand of three face-down cards (the
+ * note does not carry the victim's hand size), and the one card the card text takes.
+ */
+export const MAGEON_HAND = 3;
+
+/** A face-down action card: the dark back with a thin inner border, never its face (RULES.md 64.1). */
+function CardBack() {
   return (
     <>
-      <Frame impact={3} />
-      <ellipse className={cx(s.shade, s.fadeIn)} rx={56} ry={40} style={t(0, 2)} />
-      {seq(3, (i) => (
-        <path
-          key={i}
-          className={cx(s.stroke, s.drawOut)}
-          d={`M ${-22 + i * 22} -88 Q ${-14 + i * 22} -30 ${-26 + i * 22} -6`}
-          pathLength={100}
-          style={t(1 + i * 0.2, 3)}
-        />
-      ))}
-      <g className={s.depart} style={t(4, 4, { "--ty": "-70px", "--rot": "-12deg" })}>
-        <g className={s.body}>
-          <Card y={10} />
-        </g>
+      <g className={s.body}>
+        <Card />
+      </g>
+      <rect className={s.fillSoft} x={-9} y={-15} width={18} height={30} rx={2} />
+    </>
+  );
+}
+
+/**
+ * Yssaril Mageon Implants (look at a rival's action cards and take 1, `technologies/pok.json:720`):
+ * the implant is a sliver of wetware under an aide's collar that copies every dispatch to a
+ * Yssaril slate (`cardLore.ts:367`); the Guild of Spies works unseen (`factions/base.json:1067`).
+ * Over the victim's home a pool of shadow gathers, the rival's hand slides out of it face-down as a
+ * fan, one card peels away and leaves, the rest sink back into the dark. No claw (T-0043), no shared
+ * halo or ring: a spy's work makes no light. Everything leaves the unit count before the end.
+ */
+function Mageon() {
+  const taken = Math.floor(MAGEON_HAND / 2);
+  const fan = seq(MAGEON_HAND, (i) => {
+    const k = i - (MAGEON_HAND - 1) / 2;
+    return { i, x: k * 26, y: -6 + Math.abs(k) * 6, angle: k * 15 };
+  });
+  // The card taken is drawn last: it lies on top of the fan as it peels away.
+  const order = [...fan.filter(({ i }) => i !== taken), fan[taken]];
+  return (
+    <>
+      <g className={s.fadeOut} style={t(8, 3)} data-part="shadow">
+        <ellipse className={cx(s.shade, s.fadeIn)} cy={22} rx={78} ry={36} style={t(0, 1.6)} />
+      </g>
+      {order.map(({ i, x, y, angle }) => {
+        const peels = i === taken;
+        return (
+          <g key={i} transform={`translate(${x} ${y}) rotate(${angle})`} data-part={peels ? "taken" : "kept"}>
+            <g className={s.fadeOut} style={peels ? t(9, 2.5) : t(6.4, 2)}>
+              <g
+                className={s.breakOff}
+                style={
+                  peels
+                    ? t(4.6, 5.4, { "--tx": "40px", "--ty": "-72px", "--rot": "16deg", "--e": "var(--e-io)" })
+                    : t(5.6, 2.8, { "--ty": "30px", "--e": "var(--e-in)" })
+                }
+              >
+                <g className={s.arrive} style={t(0.8 + i * 0.35, 3, { "--ty": "30px", "--e": "var(--e-io)" })}>
+                  <CardBack />
+                </g>
+              </g>
+            </g>
+          </g>
+        );
+      })}
+      {/* The near lip of the shadow lies over the foot of the hand: the cards come out of the dark. */}
+      <g className={s.fadeOut} style={t(8, 3)} data-part="shadow">
+        <ellipse className={cx(s.shadeTight, s.fadeIn)} cy={22} rx={60} ry={11} style={t(0, 1.2)} />
       </g>
     </>
   );

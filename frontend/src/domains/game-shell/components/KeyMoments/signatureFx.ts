@@ -462,8 +462,9 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
       ],
     },
   },
-  // Xxcha - Peace Accords (after Diplomacy: annex an empty planet next to yours). Tier A: a shell
-  // seal settles softly over the planet and olive branches unfold.
+  // Xxcha - Peace Accords (after Diplomacy: annex an empty planet next to yours). Tier A over the
+  // planet: two halves of a Xxcha shell rim close slowly round it, then garden fronds unfurl from
+  // under the shell (T-0134; `factions/base.json:938`, `factionLore.ts:1391`, `:1423`).
   "abilities:peace_accords": {
     tier: "A",
     recipe: {
@@ -474,9 +475,10 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
       ms: 2800,
       area: { self: true, kinds: ["gain"] },
       sounds: [
-        { at: 0, name: "sustain", gain: 0.35, rate: 0.8 },
-        { at: 560, name: "armorHit", gain: 0.3, rate: 0.6 },
-        { at: 1200, name: "sustain", gain: 0.3, rate: 1.2 },
+        { at: 0, name: "sustain", gain: 0.3, rate: 0.7 },
+        // The two halves of the shell meet (beat 5 of 12).
+        { at: 1170, name: "armorHit", gain: 0.3, rate: 0.55 },
+        { at: 1400, name: "sustain", gain: 0.25, rate: 1 },
       ],
     },
   },
@@ -562,7 +564,8 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
   // Deepwrought and Crimson keep their other moments: Visionaria Select (Deepwrought) and
   // Subatomic Splicer (Crimson) were puns or stock icons and are gone (T-0043 drop verdict).
   // Yssaril - Mageon Implants (ACTION: look at a rival's action cards and take 1). Tier B over the
-  // victim's home: a shadow claw lifts a FACE-DOWN card - which card never shows (RULES.md 64.1).
+  // victim's home: the rival's hand slides FACE-DOWN out of a pool of shadow, one card peels away
+  // and the rest sink back (T-0134; `cardLore.ts:367`) - which card never shows (RULES.md 64.1).
   "technologies:mi": {
     tier: "B",
     recipe: {
@@ -572,8 +575,9 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
       ms: 1200,
       area: { self: true, kinds: ["gain"] },
       sounds: [
-        { at: 0, name: "mechStep", gain: 0.25, rate: 1.7 },
-        { at: 520, name: "retreat", gain: 0.25, rate: 1.4 },
+        { at: 80, name: "diceClack", gain: 0.2, rate: 0.7 },
+        // The taken card peels away (beat 4.6 of 12).
+        { at: 460, name: "retreat", gain: 0.25, rate: 1.4 },
       ],
     },
   },

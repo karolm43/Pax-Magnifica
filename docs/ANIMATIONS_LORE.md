@@ -381,7 +381,7 @@ Archons, patient defence.
 | id | card — what it does | what the SVG draws | fits? | reason (source) | idea from the lore |
 |---|---|---|---|---|---|
 | `hero:xxchahero-te` | Xxekir Grom — place up to 4 PDS or mechs on planets you control (`leaders/te_leaders.json:208`). | Three concentric domes with base ellipses and a hex line pattern. | weak | A force dome is a generic shield icon; the Xxcha are shelled reptiles and gardeners (`factions/base.json:938`) and their carapace is the natural dome. | Draw the dome as a Xxcha shell with growth rings. |
-| `signature:abilities:peace_accords` | Peace Accords — annex an empty adjacent planet (`abilities/base.json:240`). | A hex ring, a shell disc stamped down, two curved branches with six leaves. | weak | The shell seal is theirs (`base.json:938`), but the olive branch is Earth's peace emblem, not Xxcha flora. | Xxcha garden fronds and a shell seal closing over the new planet. |
+| `signature:abilities:peace_accords` | Peace Accords — annex an empty adjacent planet (`abilities/base.json:240`). | A carapace rim of 12 marginal scutes with growth rings closes round the planet in two halves; three unequal fern fronds with fiddlehead tips unfurl from under it (T-0134). | yes | The shell seal is theirs (`base.json:938`), but the olive branch is Earth's peace emblem, not Xxcha flora. | Done in T-0134. [Sources: `factions/base.json:938` shelled reptiles; `factionLore.ts:1391` "walk through the gardens"; `factionLore.ts:1423` the leafy forests and flower gardens of Archon Ren; `cardLore.ts:497` the charter.] |
 
 ## The Yin Brotherhood
 
@@ -404,7 +404,7 @@ Motifs: jungle fronds, shadow, keys and locks, stolen action cards.
 | id | card — what it does | what the SVG draws | fits? | reason (source) | idea from the lore |
 |---|---|---|---|---|---|
 | `hero:yssarilhero` | Kyver, Blade and Key — each player shows a card; take it or make them discard 3 (`leaders/pok.json:1355`). | Nine jungle fronds, an eye slit, a keyhole with a key, a blade slash, a card rising, three shards. | yes | The Yssaril are swamp-dwellers and spies, and the card is named "Kyver, Blade and Key" (`factions/base.json:1067`); the fronds are the Fianni swamps. | Keep. |
-| `signature:technologies:mi` | Mageon Implants — look at a rival's hand and take a card (`technologies/pok.json:720`). | A shade ellipse, three curved claw strokes, a face-down card lifted. | weak | A shadow claw is a generic thief icon; the Yssaril are spies, not beasts (`base.json:1067`). | A hand of cards sliding out of the rival's shadow, one peeling away. |
+| `signature:technologies:mi` | Mageon Implants — look at a rival's hand and take a card (`technologies/pok.json:720`). | A pool of shadow; a fan of three face-down cards rises out of its dark lip, one peels away, the rest sink back (T-0134). | yes | A shadow claw is a generic thief icon; the Yssaril are spies, not beasts (`base.json:1067`). | Done in T-0134. [Sources: `technologies/pok.json:720` card text; `cardLore.ts:367` the hidden wetware implant; `factions/base.json:1067` the Guild of Spies.] |
 
 ---
 

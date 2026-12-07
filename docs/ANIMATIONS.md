@@ -14,6 +14,10 @@ Facts per animation: `docs/ANIMATIONS_LORE.md`.
 
 **Scope rule (user, 2026-12-07):** mechs and flagships never get special animations (too many). The only flagship
 animation is its shared death (T-0175). Readying Cronos/Tallin Hollow in The Blade's Orchestra is not drawn.
+Exception (user, 2026-12-07, later): the two live mech/flagship ability animations already queued for a redraw,
+Empyrean Watcher (T-0135) and J.N.S. Hylarim (T-0136), are unfrozen and redrawn; no other mech or flagship gets one.
+The non-unit redraws Peace Accords, Mageon Implants (T-0134), Sever (T-0135) and Munitions Reserves (T-0136) are
+unfrozen too; the other non-unit animations stay frozen.
 
 **Tone rule (user, 2026-12-07):** "the animations are getting too 'mobile' - too fast or too over the top ... I do
 not want the game to be candy; this is Twilight Imperium." Most of the existing work is fine; the direction for all

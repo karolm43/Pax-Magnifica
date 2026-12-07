@@ -808,3 +808,28 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Open: `DevUnitHardwarePage.tsx:1329` still labels the heavy row's flagship "Flagship (slot T-0175)", and the doc
   comment above it (`:1320`) still says both slots show the shared death. Next: T-0172 rework; the Tyrant's Lament
   work is already ticketed as T-0179/T-0180.
+
+## 2026-12-07, seventh block: Peace Accords and Mageon Implants redrawn (T-0134, accepted)
+
+- Peace Accords (Xxcha, tier A, 2.8 s, on the annexed planet): two halves of a carapace rim - 12 marginal
+  scutes with one growth ring each - slide in slowly and close round the planet at beat 5, where a thin seam
+  and the shared ring mark the meeting; then three unequal fern fronds with fiddlehead tips unfurl from under
+  it. Mageon Implants (Yssaril, tier B, 1.2 s, over the victim's home): a pool of shadow, a fan of three
+  face-down cards rises out of its dark lip, the middle card peels away and fades, the other two sink back;
+  nothing is left by the end.
+- Gone: the olive branch and the wreath (Peace), the claw and every hot light (Mageon). The tone rule holds -
+  one tone per glyph, ease in-out, no `pop`, `stamp`, `flash` or `glitch`, neither glyph loops; the shell uses
+  the soft look at 0.8 and Mageon makes no light. One new shared look, `.shadeTight` in
+  `SignatureMarks.module.css` (the 12 px `.shade` blur swallowed a thin band).
+- Files: `SignatureMarks.tsx` (`PeaceSeal`, `Mageon`, `CardBack`; exports `PEACE_SHELL`, `PEACE_PINNAE`,
+  `MAGEON_HAND`), `SignatureMarks.module.css`, the recipe comments and sounds of `abilities:peace_accords` and
+  `technologies:mi` in `signatureFx.ts`, two `FxMark` comments in `heroBoardFx.ts`, new
+  `redrawnSignatures.test.tsx` (6 tests). The R64 §64.5 rows and both `docs/ANIMATIONS_LORE.md` rows now read
+  the new drawing.
+- Unfrozen (user, 2026-12-07): six redraws - T-0134, T-0135 (Watcher, Sever) and T-0136 (Hylarim, Munitions
+  Reserves). The mech/flagship scope rule and the freeze on every other animation still stand; the exception
+  is written into the scope rule in `docs/ANIMATIONS.md`.
+- QA: `tsc`, `eslint` (KeyMoments, SignatureMarks, map layers, pages) and `vitest` over game-shell, shared/ui,
+  map, pages and styles green (125 of 125 files); 22 stills in `frontend/test-results/T-0134/`, 0 console
+  errors. `npm run build` skipped (edits inside existing files only).
+- Next: T-0135 and T-0136.
