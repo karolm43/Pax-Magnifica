@@ -710,9 +710,6 @@ None.
 Not rulings: where the engine disagrees with a point above (fix tickets to follow).
 
 - Unconventional Measures, Wormhole Reconstruction and Wormhole Research have no PAX registration, so in a PAX game they resolve with no effect (`docs/PAX_COVERAGE.md:382-384`, status `text-only`; the only hooks are the official ones at `src/core/hooks/agendas_directives.py:826-827`, `src/core/hooks/agendas_laws.py:341-344`, `src/core/hooks/agendas_directives.py:1078-1079` and `src/core/hooks/agendas_directives.py:861-879`).
-- An exhausted strategy card keeps its trade goods: `src/core/exhaust.py:79-84` sets the exhaustion and never returns the tokens (the trade goods sit on the card, `src/core/strategy_phase.py:354-355`).
-- The speaker is not recorded as the top voter when all players abstain: `src/core/agenda_tally.py:146-151` returns no top voter, and `src/core/agenda_phase.py:1654-1661` records a deemed top voter only for Committee Formation.
-- A missing voter's action is skipped instead of taken by the speaker: `src/core/hooks/agendas_pax.py:184-186` and `:200-202` return without handing the action to the speaker.
 - Affirmation of Divine Right against the Imperial primary: `src/core/strategy_cards/imperial.py:76-90` blocks the Mecatol Rex victory point and grants nothing, while the Absol FAQ has the player draw a secret objective; the T-0126 decision that nothing is granted in its place is superseded by the FAQ (an official source).
 - Research Grant Reallocation researches without prerequisites: `src/core/hooks/agendas_pax.py:524-551` offers any technology and grants it at `:535`, while the ruling has the elected player research normally, so the T-0122 free-gain reading is superseded.
 - Mutiny's "all players voted For" check counts players who could not vote: `src/core/hooks/agendas_pax_1.py:979` compares the For voters with every player instead of the players who voted or abstained.

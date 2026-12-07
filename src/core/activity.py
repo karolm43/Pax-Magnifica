@@ -64,7 +64,9 @@ class ActivityFact(BaseModel):
     # Resources/components: "commodities", "cc" (value = the pool), "hand" (value = the hand,
     # a count only), "relic", "frontier_card", "leader", "breakthrough_unlocked" (value = the id
     # of the gained breakthrough, the same as ``breakthroughId`` in web-data; None when no static
-    # data is bound), "strategy_card_gained".
+    # data is bound), "strategy_card_gained", "strategy_card_exhausted" (a card in the common play
+    # area, value = initiative, detail = "trade_goods" when its trade goods went to the supply -
+    # PAX 8.23) and "strategy_card_readied" (PAX 81.6a).
     # Plansza: "units" (value = typ, delta = zmiana liczby), "system_token", "law_enacted",
     # "law_repealed", "attached", "objective_scored", "effect", "speaker", "agenda_placement"
     # (Politics: value = "top"/"bottom", delta = how many viewed cards went there; no ids -
@@ -854,6 +856,25 @@ def _resource_facts(before: GameState, after: GameState) -> list[ActivityFact]:
                 ActivityFact(type="strategy_card_returned", player_id=pid, value=str(number))
                 for number in old.strategy_cards
                 if number not in new.strategy_cards
+            )
+    # PAX Absol 8.23/84.1d/81.6a (T-0189): a strategy card in the common play area exhausted by an
+    # agenda (its trade goods first go back to the supply) and readied in status step 6. It has no
+    # owner, so the fact carries no player; ``detail = "trade_goods"`` marks the 8.23 return.
+    for number in after.exhausted_pool_strategy_cards:
+        if number in before.exhausted_pool_strategy_cards:
+            continue
+        returned = before.strategy_card_tg.get(number, 0) > 0
+        facts.append(
+            ActivityFact(
+                type="strategy_card_exhausted",
+                value=str(number),
+                detail="trade_goods" if returned else "pool",
+            )
+        )
+    for number in before.exhausted_pool_strategy_cards:
+        if number not in after.exhausted_pool_strategy_cards:
+            facts.append(
+                ActivityFact(type="strategy_card_readied", value=str(number))
             )
     return facts
 

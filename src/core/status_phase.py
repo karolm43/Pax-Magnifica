@@ -461,6 +461,8 @@ def finalize_status(state: GameState, registry: StaticDataRegistry) -> GameState
         exhaust.ready_all_strategy_cards(state, player_id)
         exhaust.ready_breakthrough(state, player_id)
         exhaust.ready_all_leaders(state, player_id)
+    # PAX Absol 81.6a (T-0189): exhausted strategy cards in the common play area ready too.
+    exhaust.ready_all_pool_strategy_cards(state)
     _log(state.status, 6, "readied_cards")
     announce_step(state, 7)
     repair_all(state)

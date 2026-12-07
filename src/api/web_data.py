@@ -36,6 +36,7 @@ from src.api.web_tiles import _build_tile_unit_data, _ring_count
 from src.core import actor as actor_rules
 from src.core import (
     board_graph,
+    exhaust,
     faction_tokens,
     game_clock,
     initiative_zero,
@@ -66,6 +67,11 @@ def _build_strategy_cards(
     Pola zgodne z typem frontendu (``StrategyCard``): ``initiative``, ``name``, ``id``,
     ``picked``, ``played``, ``exhausted``, ``tradeGoods``, ``pickedByFaction``.
     ``pickedByFaction`` używa klucza tożsamości (spójnie z ``playerData[].faction``).
+
+    Semantics (T-0189): ``played`` = the card's OWNER played it this round (always False for an
+    unpicked card); ``exhausted`` = the card is exhausted from any source - the owner played it or
+    a PAX agenda exhausted it in the common play area (Absol 84.1d). ``tradeGoods`` is the counter
+    on the card (0 after an agenda-exhausted card returned them to the supply, 8.23).
     """
     owner_by_init: dict[int, str] = {}
     exhausted_by_init: dict[int, bool] = {}
@@ -76,14 +82,19 @@ def _build_strategy_cards(
     cards: list[dict[str, Any]] = []
     for card in registry.strategy_card_set():
         owner_id = owner_by_init.get(card.initiative)
-        exhausted = exhausted_by_init.get(card.initiative, False)
+        owner_exhausted = owner_id is not None and exhausted_by_init.get(card.initiative, False)
+        # PAX 84.1d (T-0189): an unchosen card can be exhausted in the common play area.
+        pool_exhausted = owner_id is None and exhaust.pool_strategy_card_exhausted(
+            state, card.initiative
+        )
+        exhausted = owner_exhausted or pool_exhausted
         cards.append(
             {
                 "initiative": card.initiative,
                 "name": card.name,
                 "id": card.id,
                 "picked": owner_id is not None,
-                "played": exhausted,
+                "played": owner_exhausted,
                 "exhausted": exhausted,
                 "tradeGoods": state.strategy_card_tg.get(card.initiative, 0),
                 "pickedByFaction": (

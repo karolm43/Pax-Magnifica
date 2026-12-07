@@ -18,7 +18,7 @@ from src.api.schemas import (
     StrategySecondaryRequest,
 )
 from src.core import actor as actor_rules
-from src.core import strategic_action, strategy_phase
+from src.core import exhaust, strategic_action, strategy_phase
 
 router = APIRouter()
 
@@ -46,6 +46,13 @@ def get_strategy_cards(ctx: AppContext = Depends(get_ctx)) -> list[StrategyCardI
             exhausted_by_init[init] = init in player.exhausted_strategy_cards
     cards: list[StrategyCardInfo] = []
     for card in card_set:
+        owner_id = owner_by_init.get(card.initiative)
+        exhausted = (
+            exhausted_by_init.get(card.initiative, False)
+            if owner_id is not None
+            # PAX 84.1d (T-0189): an unchosen card can be exhausted in the common play area.
+            else exhaust.pool_strategy_card_exhausted(state, card.initiative)
+        )
         cards.append(
             StrategyCardInfo(
                 initiative=card.initiative,
@@ -55,8 +62,8 @@ def get_strategy_cards(ctx: AppContext = Depends(get_ctx)) -> list[StrategyCardI
                 secondary_texts=list(card.secondary_texts),
                 colour_hex_code=card.colour_hex_code,
                 trade_goods=state.strategy_card_tg.get(card.initiative, 0),
-                picked_by=owner_by_init.get(card.initiative),
-                exhausted=exhausted_by_init.get(card.initiative, False),
+                picked_by=owner_id,
+                exhausted=exhausted,
             )
         )
     return cards

@@ -27,7 +27,7 @@ from src.core.game_events import GameEvent, Moment
 from src.core.game_state import AgendaStep, GameState, SystemState
 from src.core.registry import StaticDataRegistry
 from src.core.unit_ops import UnitCause
-from tests.pax_kit import PaxCardCase, PaxRun, run_pax_case
+from tests.pax_kit import PaxCardCase, PaxRun, run_pax_case, web_data
 from tests.test_pax_agendas_0 import (
     BoundRegistry,
     _agenda_state,
@@ -344,6 +344,7 @@ def _setup_clandestine_politics(
 ) -> GameState:
     out = _setup_clandestine(state, registry)
     out.players["p2"].strategy_cards = [3]  # Politics
+    out.strategy_card_tg[3] = 2  # trade goods waiting on the held card
     return out
 
 
@@ -360,10 +361,12 @@ def test_clandestine_operations_against(
     def expect_official(run: PaxRun) -> None:
         assert fleets(run) == (2, 2, 2)
         assert run.after.players["p2"].exhausted_strategy_cards == []
+        assert run.after.strategy_card_tg[3] == 2  # official: the card keeps its trade goods
 
     def expect_pax(run: PaxRun) -> None:
         assert fleets(run) == (2, 2, 2)
         assert run.after.players["p2"].exhausted_strategy_cards == [3]
+        assert run.after.strategy_card_tg[3] == 0  # 8.23: returned to the supply first
 
     _run(
         _case(
@@ -377,6 +380,118 @@ def test_clandestine_operations_against(
         registry,
         pax_registry,
     )
+
+
+def _setup_clandestine_pool(
+    state: GameState, registry: StaticDataRegistry
+) -> GameState:
+    """Nobody holds Politics: the card waits in the common play area with 2 trade goods."""
+    out = _setup_clandestine(state, registry)
+    out.strategy_card_tg[3] = 2
+    return out
+
+
+def test_clandestine_operations_against_exhausts_the_pool_card(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """PAX 8.23/84.1d: an unchosen Politics card is exhausted in the pool, its TG go to supply."""
+
+    def expect_official(run: PaxRun) -> None:
+        assert run.after.exhausted_pool_strategy_cards == []
+        assert run.after.strategy_card_tg[3] == 2
+
+    def expect_pax(run: PaxRun) -> None:
+        assert run.after.exhausted_pool_strategy_cards == [3]
+        assert run.after.strategy_card_tg[3] == 0
+        assert run.after.players["p2"].exhausted_strategy_cards == []
+        # web-data shows the exhausted pool card (frontend look is a later ticket); "played"
+        # keeps meaning "the owner played it", so an unowned card reports it as False.
+        data = web_data(run.game)
+        politics = next(c for c in data["strategyCards"] if c["initiative"] == 3)
+        assert politics["picked"] is False
+        assert politics["played"] is False
+        assert politics["exhausted"] is True
+
+    _run(
+        _case(
+            "agendas:cladenstine",
+            setup=_setup_clandestine_pool,
+            act=_resolve(lambda state: _votes(state, "against")),
+            expect_official=expect_official,
+            expect_pax=expect_pax,
+            outcome=lambda run: run.after.exhausted_pool_strategy_cards,
+        ),
+        registry,
+        pax_registry,
+    )
+
+
+def _vote_all(flow: Any, outcome: str) -> None:
+    """Every voter in the agenda's vote order casts ``outcome`` with one usable planet.
+
+    The planets come from the same public payload the voting panel renders
+    (``gameState.agendaPhase.voters``), so the test drives the real ballot.
+    """
+    state = flow.state()
+    payload = flow.client.get("/api/public/game/test/web-data").json()
+    voters = payload["gameState"]["agendaPhase"]["voters"]
+    for pid in state["agenda"]["vote_order"]:
+        usable = [
+            row["planet"]
+            for row in voters[pid]["planets"]
+            if not row["exhausted"] and int(row["influence"]) > 0
+        ]
+        if usable:
+            flow.post(
+                "/agenda/vote",
+                {"player_id": pid, "outcome": outcome, "planets": [usable[0]]},
+            )
+        else:
+            flow.post("/agenda/abstain", {"player_id": pid})
+
+
+def test_pool_exhaustion_through_the_api_blocks_the_strategic_action(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0189: agenda exhausts Politics in the pool -> /round/next -> pick it -> play is 422."""
+    from tests.factions.flow_harness import Flow
+
+    with Flow(pax_registry, "hacan", third="letnev", pax=True) as flow:
+        flow.post("/god-mode/patch", {"custodians_removed": True})
+        flow.to_status()
+        flow.finish_status()
+        state = flow.state()
+        assert state["phase"] == "AGENDA"
+        speaker = state["speaker_id"]
+        # The two agendas this phase votes on (the same ids the PAX cards register under).
+        service = flow.client.app.state.ctx.service  # type: ignore[attr-defined]
+        work = service.current_state().clone()
+        work.decks.agenda_deck = ["cladenstine", "economic_equality"]
+        work.decks.agenda_deck_seeded = True
+        service.replace_state(work, label="test")
+        for _ in range(2):
+            flow.post("/agenda/reveal", {"player_id": speaker})
+            _vote_all(flow, "against")
+            flow.post("/agenda/confirm", {"player_id": speaker})
+            # Clandestine Operations removes a fleet-pool token: resolve any fleet excess first.
+            while flow.resolve_fleet_pool():
+                pass
+            flow.post("/agenda/continue", {"player_id": speaker})
+        assert flow.state()["agenda"]["step"] == "COMPLETE"
+        # The "Against" of Clandestine Operations exhausted Politics (initiative 3) in the pool.
+        assert flow.state()["exhausted_pool_strategy_cards"] == [3]
+        flow.post("/round/next")
+        assert flow.state()["phase"] == "STRATEGY"
+        # First pick: the exhausted card, which the strategy phase may still choose (84.1d).
+        for initiative in (3, 8, 4, 5, 6, 7):
+            picker = flow.state()["active_player_id"]
+            flow.post("/strategy/pick", {"player_id": picker, "initiative": initiative})
+        flow.post("/phase/next", {"player_id": speaker})
+        assert flow.state()["phase"] == "ACTION"
+        holder = flow.state()["active_player_id"]
+        resp = flow.post("/strategy/play", {"player_id": holder, "initiative": 3}, ok=False)
+        assert resp.status_code == 422
+        assert "already played this round" in resp.json()["detail"]
 
 
 # =========================================================================================

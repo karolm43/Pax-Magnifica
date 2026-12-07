@@ -134,21 +134,113 @@ def voters_ranked(
         if deemed in state.players and deemed not in excluded:
             return [deemed]
         return []
-    return sorted(
+    ranked = sorted(
         voters,
         key=lambda pid: (
             -agenda.votes[pid].votes,
             stored_index.get(pid, len(stored_index) + order_index.get(pid, 0)),
         ),
     )
+    return _with_declared_role(state, outcome, excluded, ranked)
+
+
+# --- Confusing Legal Text (PAX): the declared role ranks first -------------------------------
+# PAX text: "You may choose to be treated as either the dissenter or the proponent, if able. The
+# previous dissenter or proponent is treated as having the most votes after you."
+# C_action_cards (Confusing Legal Text): "treated as" changes the role and the rank for the rest
+# of that agenda, no votes move, and it overrides the rule that the proponent is the player who
+# cast the most votes. The rank lives HERE - the one "most votes" read (``voters_ranked``) - so
+# every agenda that rewards "the proponent"/"the dissenter" sees the change.
+ROLE_EFFECT = "action_cards:confusing_role"
+# Roles the card may assign (the two words of its own text).
+PROPONENT = "proponent"
+DISSENTER = "dissenter"
+
+
+def roles(state: GameState, player_id: str) -> dict[str, str]:
+    """Roles PAX Confusing Legal Text may make ``player_id`` hold: ``{role: ranked outcome}``.
+
+    "if able": the proponent exists when somebody voted for the outcome about to resolve, the
+    dissenter when the player voted for a different outcome (``C_action_cards``: the proponent
+    cast the most votes for the resolved outcome, the dissenter for another outcome).
+    """
+    agenda = state.agenda
+    if agenda is None or player_id not in state.players:
+        return {}
+    outcome = agenda.pending_outcome
+    if outcome is None:
+        return {}
+    found: dict[str, str] = {}
+    if any(vote.outcome == outcome for vote in agenda.votes.values()):
+        found[PROPONENT] = outcome
+    vote = agenda.votes.get(player_id)
+    if vote is not None and vote.outcome != outcome:
+        found[DISSENTER] = vote.outcome
+    return found
+
+
+def declare_role(state: GameState, player_id: str, role: str, outcome: str) -> None:
+    """Make ``player_id`` the proponent/dissenter of ``outcome`` for the rest of the agenda."""
+    active_effects.add_effect(
+        state, ROLE_EFFECT, Duration.AGENDA, owner=player_id,
+        data={"role": role, "outcome": outcome},
+    )
+
+
+def declared_role(state: GameState, outcome: str) -> str | None:
+    """The player PAX Confusing Legal Text treats as holding ``outcome``'s role (else ``None``)."""
+    for effect in state.active_effects:
+        if effect.key != ROLE_EFFECT or effect.data.get("outcome") != outcome:
+            continue
+        owner = str(effect.owner)
+        if owner in state.players:
+            return owner
+    return None
+
+
+def _with_declared_role(
+    state: GameState, outcome: str, excluded: set[str], ranked: list[str]
+) -> list[str]:
+    """The declared proponent/dissenter first, the previous holder second (``ranked`` order)."""
+    forced = declared_role(state, outcome)
+    if forced is None or forced in excluded or forced not in ranked:
+        return ranked
+    return [forced, *[pid for pid in ranked if pid != forced]]
 
 
 def top_voter(
     state: GameState, outcome: str, exclude: Iterable[str] = ()
 ) -> str | None:
-    """The player who cast the most votes for ``outcome`` (``None`` when nobody voted)."""
+    """The player who cast the most votes for ``outcome`` (``None`` when nobody voted).
+
+    PAX Absol 8.18b (T-0189): "if resolving the outcome requires a player that has cast votes for
+    a different outcome to take an action and no player has cast votes for that different
+    outcome, the speaker performs that action instead." A plain "most votes for <outcome>" read
+    of a resolved agenda therefore names the speaker when nobody voted for that outcome. An
+    "other top voter" read (``exclude`` given) still has no answer then - there is no such other
+    voter - and an official game is unchanged.
+    """
     ranked = voters_ranked(state, outcome, exclude)
-    return ranked[0] if ranked else None
+    if ranked:
+        return ranked[0]
+    if exclude:
+        return None
+    return _speaker_for_skipped_outcome(state, outcome)
+
+
+def _speaker_for_skipped_outcome(state: GameState, outcome: str) -> str | None:
+    """The 8.18b fallback: the speaker acts for an outcome nobody voted for (PAX only)."""
+    agenda = state.agenda
+    if agenda is None or agenda.resolved_outcome is None:
+        return None
+    if outcome not in agenda.outcomes:
+        return None
+    from src.core import agenda_phase, exhaust  # local: agenda_phase imports this module
+
+    if not exhaust.pax_rules_active(state):
+        return None
+    speaker = agenda_phase.agenda_speaker(state)
+    return speaker if speaker in state.players else None
 
 
 def elected_exclusion(state: GameState, outcome: str) -> tuple[str, ...]:

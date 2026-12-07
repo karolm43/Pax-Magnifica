@@ -1113,3 +1113,14 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Malevolency always reveals and reports the real number of fleet-pool tokens removed (0 when the pool is empty).
 - QA: targeted set 273 passed; ruff, mypy clean; independent review, 11 findings fixed; anti-vacuity recorded.
   Open for the user: Seethe taking all of a puppet's ground forces can hand control to a coexisting Obsidian.
+
+## 2026-12-08, night block 3: Absol exhausted strategy cards and abstain outcomes (T-0189)
+
+- A strategy card in the common play area can be exhausted by an agenda (PAX 8.23): its trade goods go to the
+  supply, a player who picks it carries the exhausted marker and cannot play it this round, undo returns the
+  marker, an exhausted unchosen card gains no trade good (84.2b), and status step 6 readies it (81.6a). Moving to
+  the next round no longer readies it early (Political Stability path).
+- When nobody voted the resolved outcome, the speaker counts as its top voter (8.14c / 8.18b, Absol FAQ).
+- The feed shows "strategy card exhausted / readied"; web-data reports exhausted separately from played.
+- QA: targeted set 276 passed; ruff, mypy, tsc clean; ActivityPanel vitest 66 passed; independent review, 9
+  findings fixed; anti-vacuity recorded.

@@ -314,6 +314,9 @@ def pick_strategy_card(
     new_state.strategy_choices[player_id] = new_state.strategy_choices.get(player_id, 0) + 1
     # Lista kart utrzymywana rosnąco (R5.1) — ustala poprawną inicjatywę tur.
     player.strategy_cards = sorted([*player.strategy_cards, initiative])
+    # PAX 84.1d: an exhausted card may be picked; it keeps its initiative value and stays
+    # exhausted for its holder (no strategic action with it this round - T-0189).
+    exhaust.take_pool_strategy_card(new_state, holder, initiative)
     # The trade goods stay on the card until the choice is final (``collect_pick_trade_goods``).
     new_state.last_strategy_pick = {
         "round": new_state.round_number, "picker": player_id, "holder": holder,
@@ -375,6 +378,7 @@ def undo_last_pick(state: GameState) -> None:
     if pick.get("collected"):
         raise ValueError("That strategy card choice is already final.")
     state.players[holder].strategy_cards = [i for i in cards if i != initiative]
+    exhaust.return_strategy_card_to_pool(state, holder, initiative)
     state.strategy_choices[picker] = max(0, state.strategy_choices.get(picker, 0) - 1)
     state.last_strategy_pick = None
     state.active_player_id = picker
@@ -411,6 +415,9 @@ def accumulate_unpicked_tg(
     spoza zbioru wybranych licznik TG rośnie o 1. Wywoływane przy przejściu do nowej
     rundy (karty wracają do puli, niechciane zyskują TG).
 
+    PAX 84.2b (T-0189): an unchosen card that is exhausted gets no trade good (its marker is set
+    only in a PAX game - an official card is never in that state).
+
     Guard (R7.5): akumulacja ma sens dopiero po zakończeniu fazy strategii.
     Sprawdzenie na WEJŚCIU, przed ``clone`` — liczniki TG pozostają bez zmian przy
     błędzie.
@@ -446,10 +453,13 @@ def accumulate_unpicked_tg(
     new_state = state.clone()
     picked = picked_initiatives(new_state)
     for initiative in available_initiatives(registry, set_alias):
-        if initiative not in picked:
-            new_state.strategy_card_tg[initiative] = (
-                new_state.strategy_card_tg.get(initiative, 0) + 1
-            )
+        if initiative in picked:
+            continue
+        if exhaust.pool_strategy_card_exhausted(new_state, initiative):
+            continue  # PAX 84.2b: no trade good on an exhausted unchosen card
+        new_state.strategy_card_tg[initiative] = (
+            new_state.strategy_card_tg.get(initiative, 0) + 1
+        )
     return new_state
 
 
@@ -509,6 +519,10 @@ def reset_strategy_cards(state: GameState) -> GameState:
     Używane na starcie nowej fazy strategii: karty wracają do puli, ``strategy_cards``
     i ``exhausted_strategy_cards`` graczy są czyszczone. Trade goods na kartach
     (``strategy_card_tg``) NIE są czyszczone — akumulują się między rundami.
+
+    PAX 81.6a (T-0189): an exhausted card in the common play area is NOT readied here. Readying
+    is status step 6 only (``status_phase.finalize_status``); a round that skips the status phase
+    leaves the marker on the card, exactly as the Absol FAQ has it.
     """
     new_state = state.clone()
     new_state.strategy_choices = {}

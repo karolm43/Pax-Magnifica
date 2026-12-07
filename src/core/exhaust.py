@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from src.core import relic_planets
+from src.core import relic_planets, variants
 from src.core.game_state import GameState, PlayerState
 
 
@@ -77,8 +77,33 @@ def ready_all_planets(state: GameState, player_id: str) -> None:
 
 
 def exhaust_strategy_card(state: GameState, player_id: str, initiative: int) -> None:
-    """Oznacza kartę strategii (numer inicjatywy) jako zagraną/wyczerpaną (idempotentnie)."""
+    """Marks the player's strategy card (initiative) exhausted (idempotent).
+
+    PAX Absol 8.23 (T-0189): exhausting a strategy card first returns its trade goods to the
+    supply, then exhausts it. In an official game the counter is untouched.
+    """
     player = _player(state, player_id)
+    if pax_rules_active(state):
+        _return_card_trade_goods(state, initiative)
+    _add_exhausted(player, initiative)
+
+
+def pax_rules_active(state: GameState) -> bool:
+    """Are the Absol PAX rule changes in force for this game?
+
+    The rules of T-0189 (8.23, 81.6a, 84.1d, 84.2b, 8.14c, 8.18b) change the whole rule set, not
+    one component, so the game's content set is the source of truth (no registry needed).
+    """
+    return state.decks.content_set == variants.PAX
+
+
+def _return_card_trade_goods(state: GameState, initiative: int) -> None:
+    """The trade goods on a strategy card go back to the supply (PAX 8.23; 0 keeps the dict)."""
+    if state.strategy_card_tg.get(initiative, 0):
+        state.strategy_card_tg[initiative] = 0
+
+
+def _add_exhausted(player: PlayerState, initiative: int) -> None:
     if initiative not in player.exhausted_strategy_cards:
         player.exhausted_strategy_cards = [*player.exhausted_strategy_cards, initiative]
 
@@ -95,12 +120,69 @@ def exhaust_strategy_card_by_initiative(state: GameState, initiative: int) -> st
     """Wyczerpuje kartę strategii wskazaną numerem inicjatywy (np. „exhaust the Imperial card").
 
     ``exhaust_strategy_card`` wymaga właściciela; ta funkcja go odnajduje (M2, R67 67.8).
-    Zwraca właściciela albo ``None``, gdy karta leży w puli (nie ma kogo wyczerpać).
+    Zwraca właściciela albo ``None``, gdy karta leży w puli. A PAX agenda may also exhaust a card
+    in the common play area (T-0189; 8.23/84.1d). In an official game a pool card can be
+    exhausted too (an eliminated player's cards return there whether exhausted or not,
+    ``docs/rules_tirules/R_elimination.md``), so this function leaves the pool's marker untouched
+    and only the PAX rule writes it.
     """
     owner = strategy_card_owner(state, initiative)
     if owner is not None:
         exhaust_strategy_card(state, owner, initiative)
+    elif pax_rules_active(state):
+        exhaust_pool_strategy_card(state, initiative)
     return owner
+
+
+def pool_strategy_card_exhausted(state: GameState, initiative: int) -> bool:
+    """Is the strategy card lying in the common play area exhausted (PAX 84.1d)?"""
+    return initiative in state.exhausted_pool_strategy_cards
+
+
+def exhaust_pool_strategy_card(state: GameState, initiative: int) -> None:
+    """Exhausts an unchosen strategy card in the common play area (PAX 8.23/84.1d, T-0189)."""
+    _return_card_trade_goods(state, initiative)
+    if initiative not in state.exhausted_pool_strategy_cards:
+        state.exhausted_pool_strategy_cards = [
+            *state.exhausted_pool_strategy_cards, initiative
+        ]
+
+
+def take_pool_strategy_card(state: GameState, player_id: str, initiative: int) -> None:
+    """A picked exhausted pool card stays exhausted for its new holder (PAX 84.1d, T-0189).
+
+    The picker still gains the trade goods lying on the card (RULES.md 13) - this moves only the
+    exhausted marker, it does not run the "return the trade goods" step of 8.23 again.
+    """
+    if initiative not in state.exhausted_pool_strategy_cards:
+        return
+    state.exhausted_pool_strategy_cards = [
+        i for i in state.exhausted_pool_strategy_cards if i != initiative
+    ]
+    _add_exhausted(_player(state, player_id), initiative)
+
+
+def return_strategy_card_to_pool(state: GameState, player_id: str, initiative: int) -> None:
+    """A card taken back during the strategy phase keeps its exhausted state in the pool.
+
+    Public Disgrace undoes the pick (``strategy_phase.undo_last_pick``); an already exhausted card
+    returns to the common play area with its marker (PAX 84.1d), not ready.
+    """
+    player = _player(state, player_id)
+    if initiative not in player.exhausted_strategy_cards:
+        return
+    player.exhausted_strategy_cards = [
+        i for i in player.exhausted_strategy_cards if i != initiative
+    ]
+    if initiative not in state.exhausted_pool_strategy_cards:
+        state.exhausted_pool_strategy_cards = [
+            *state.exhausted_pool_strategy_cards, initiative
+        ]
+
+
+def ready_all_pool_strategy_cards(state: GameState) -> None:
+    """Readies the exhausted strategy cards in the common play area (PAX 81.6a, status step 6)."""
+    state.exhausted_pool_strategy_cards = []
 
 
 def ready_strategy_card(state: GameState, player_id: str, initiative: int) -> None:

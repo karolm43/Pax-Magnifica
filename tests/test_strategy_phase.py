@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from src.core import strategy_phase
+from src.core import exhaust, strategy_phase
 from src.core.game_state import GameState, PlayerState
 from src.core.models import StrategyCardDef
 from src.core.registry import StaticDataRegistry
@@ -381,3 +381,101 @@ def test_validate_set_rejects_missing_card_field() -> None:
     fake = _FakeRegistry(cards)
     with pytest.raises(ValueError, match="missing name field"):
         strategy_phase.validate_strategy_card_set(fake)  # type: ignore[arg-type]
+
+# --- PAX Absol strategy-card exhaustion (T-0189, 8.23 / 84.1d / 84.2b) ------------------------
+
+
+def _pax_state() -> GameState:
+    """The 3-player strategy state of a PAX game (the content set is the rule gate)."""
+    state = _state()
+    state.decks.content_set = "pax-1.0"
+    return state
+
+
+def test_pax_picked_exhausted_pool_card_stays_exhausted(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """84.1d: an exhausted card in the pool may be picked; it keeps its initiative and marker."""
+    state = _pax_state()
+    state.exhausted_pool_strategy_cards = [3]
+    picked = strategy_phase.pick_strategy_card(state, pax_registry, "p1", 3)
+    assert picked.players["p1"].strategy_cards == [3]
+    assert picked.exhausted_pool_strategy_cards == []
+    assert picked.players["p1"].exhausted_strategy_cards == [3]
+
+
+def test_pax_agenda_exhaust_returns_the_card_trade_goods() -> None:
+    """8.23: exhausting a pool card first returns its trade goods to the supply."""
+    state = _pax_state()
+    state.strategy_card_tg = {3: 2}
+    assert exhaust.exhaust_strategy_card_by_initiative(state, 3) is None
+    assert state.exhausted_pool_strategy_cards == [3]
+    assert state.strategy_card_tg[3] == 0
+
+
+def test_official_agenda_exhaust_leaves_the_pool_card_alone() -> None:
+    """Official: a card in the pool has no exhausted state and keeps its trade goods."""
+    state = _state()
+    state.strategy_card_tg = {3: 2}
+    assert exhaust.exhaust_strategy_card_by_initiative(state, 3) is None
+    assert state.exhausted_pool_strategy_cards == []
+    assert state.strategy_card_tg[3] == 2
+
+
+def _picked_everything(state: GameState) -> GameState:
+    """p1..p3 hold two cards each (Pick_Count 2): initiatives 7 and 8 stay unchosen."""
+    state.players["p1"].strategy_cards = [1, 2]
+    state.players["p2"].strategy_cards = [3, 4]
+    state.players["p3"].strategy_cards = [5, 6]
+    return state
+
+
+def test_pax_unchosen_exhausted_card_gets_no_trade_good(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """84.2b: the speaker places no trade good on an unchosen card that is exhausted."""
+    official = _picked_everything(_state())
+    official_acc = strategy_phase.accumulate_unpicked_tg(official, registry)
+    # Official: no exhaustion state exists, both unchosen cards gain the trade good.
+    assert official_acc.strategy_card_tg[7] == 1
+    assert official_acc.strategy_card_tg[8] == 1
+    state = _picked_everything(_pax_state())
+    state.exhausted_pool_strategy_cards = [7]
+    acc = strategy_phase.accumulate_unpicked_tg(state, pax_registry)
+    assert acc.strategy_card_tg.get(7, 0) == 0  # exhausted: no trade good
+    assert acc.strategy_card_tg[8] == 1
+
+
+def test_pax_close_round_cards_skips_an_exhausted_unchosen_card(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """84.2b through the round-end path (``close_round_cards`` = ``POST /round/next``).
+
+    The cards are still held (the status phase was skipped / Political Stability keeps them), so
+    the round end really accumulates trade goods; initiative 7 was exhausted by an agenda.
+    """
+    from src.core import active_effects
+    from src.core.game_events import Duration
+
+    state = _picked_everything(_pax_state())
+    active_effects.add_effect(state, strategy_phase.STABILITY_KEY, Duration.ROUND, owner="p1")
+    exhaust.exhaust_pool_strategy_card(state, 7)
+    closed = strategy_phase.close_round_cards(state, pax_registry)
+    assert closed.strategy_card_tg.get(7, 0) == 0  # exhausted: no trade good
+    assert closed.strategy_card_tg[8] == 1
+    assert closed.exhausted_pool_strategy_cards == [7]  # readying is status step 6 only
+
+
+def test_pax_undone_pick_returns_the_exhausted_card_to_the_pool(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Public Disgrace undoes the pick: the marker goes back to the pool with the card."""
+    state = _pax_state()
+    state.exhausted_pool_strategy_cards = [3]
+    picked = strategy_phase.pick_strategy_card(state, pax_registry, "p1", 3)
+    assert picked.exhausted_pool_strategy_cards == []
+    assert picked.players["p1"].exhausted_strategy_cards == [3]
+    strategy_phase.undo_last_pick(picked)
+    assert picked.players["p1"].strategy_cards == []
+    assert picked.exhausted_pool_strategy_cards == [3]
+    assert 3 not in picked.players["p1"].exhausted_strategy_cards

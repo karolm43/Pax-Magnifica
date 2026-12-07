@@ -1803,3 +1803,33 @@ def test_purging_a_placed_relic_is_visible() -> None:
     assert entry is not None
     relic_facts = [(f.value, f.detail) for f in entry.facts if f.type == "relic"]
     assert relic_facts == [("absol_luxarchtreatise", "purged")]
+
+
+def test_pax_pool_strategy_card_exhaustion_is_visible() -> None:
+    """T-0189: an agenda-exhausted pool card reaches the feed, with its returned trade goods."""
+    from src.core import exhaust
+
+    before = _state()
+    before.decks.content_set = "pax-1.0"
+    before.strategy_card_tg = {3: 2}
+    after = before.clone()
+    exhaust.exhaust_pool_strategy_card(after, 3)  # the call the Absol agenda makes
+    entry = derive_activity("agenda:confirm", before, after)
+    assert entry is not None
+    facts = {(f.type, f.player_id, f.value, f.detail) for f in entry.facts}
+    assert ("strategy_card_exhausted", None, "3", "trade_goods") in facts
+
+
+def test_pax_pool_strategy_card_readying_is_visible() -> None:
+    """T-0189: the status step 6 readying of a pool card reaches the feed."""
+    from src.core import exhaust
+
+    before = _state()
+    before.decks.content_set = "pax-1.0"
+    before.exhausted_pool_strategy_cards = [3]
+    after = before.clone()
+    exhaust.ready_all_pool_strategy_cards(after)
+    entry = derive_activity("phase:next", before, after)
+    assert entry is not None
+    facts = {(f.type, f.player_id, f.value, f.detail) for f in entry.facts}
+    assert ("strategy_card_readied", None, "3", None) in facts

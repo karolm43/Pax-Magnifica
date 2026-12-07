@@ -201,6 +201,8 @@ function detailSystem(a: Activity, ctx: ActivityContext): ReactNode {
 const UPDATE_VERB: Record<string, string> = {
   tech: "researched a technology",
   tech_lost: "lost a technology",
+  strategy_card_exhausted: "exhausted a strategy card",
+  strategy_card_readied: "readied a strategy card",
   planet_gained: "gained a planet",
   planet_lost: "lost a planet",
   units: "changed the forces on the board",
@@ -739,6 +741,26 @@ function describeFact(
             {prefix}readied <Named kind="tech" id={fact.value ?? ""} name={resolveTechName(fact.value ?? "")} />
           </>
         ),
+      };
+    case "strategy_card_exhausted": {
+      // PAX Absol 8.23/84.1d (T-0189): a card in the common play area - no owner, so no prefix.
+      return {
+        key,
+        tone: "info",
+        text: (
+          <>
+            {prefix}exhausted <b>{strategyCardName(ctx, fact.value)}</b>
+            {fact.detail === "trade_goods" && <> (its trade goods returned to the supply)</>}
+          </>
+        ),
+      };
+    }
+    case "strategy_card_readied":
+      // PAX Absol 81.6a (T-0189): the card in the common play area readied in status step 6.
+      return {
+        key,
+        tone: "good",
+        text: <>{prefix}readied <b>{strategyCardName(ctx, fact.value)}</b></>,
       };
     case "repaired": {
       const where =

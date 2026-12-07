@@ -13,6 +13,7 @@ from typing import Any
 
 from src.core import (
     agenda_phase,
+    agenda_tally,
     command_tokens,
     economy,
     exploration,
@@ -709,6 +710,120 @@ def test_economic_equality_against(pax_registry: StaticDataRegistry) -> None:
     assert out.players["p3"].trade_goods == 0
     assert "economic_equality" not in out.decks.agenda_laws
     assert "economic_equality" in out.decks.agenda_discard
+
+
+# --- Vote outcomes nobody voted for (Absol 8.14c / 8.18b, T-0189) ------------------------------
+
+
+def _abstain_all_then(
+    state: GameState, registry: StaticDataRegistry, outcome: str
+) -> GameState:
+    """Every player abstains, then the speaker resolves the empty tie ``outcome``."""
+    state = agenda_phase.reveal_agenda(state, registry, "p2")
+    while (voter := agenda_phase.current_voter(state)) is not None:
+        state = agenda_phase.abstain(state, registry, voter)
+    tie = agenda_phase.decide_tie(state, registry, "p2", outcome)
+    return agenda_phase.confirm_outcome(tie, registry, "p2")
+
+
+def _abstain_all_then_against(state: GameState, registry: StaticDataRegistry) -> GameState:
+    return _abstain_all_then(state, registry, "against")
+
+
+def test_all_abstain_speaker_is_the_top_voter(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """PAX 8.14c: with no votes at all the speaker is the resolved outcome's top voter."""
+
+    def expect_official(run: PaxRun) -> None:
+        assert run.after.agenda is not None
+        assert run.after.agenda.deemed_top_voter == {}
+        # The official directive returns every player's trade goods; no top voter exists.
+        assert run.after.players["p2"].trade_goods == 0
+        assert run.after.players["p1"].trade_goods == 0
+
+    def expect_pax(run: PaxRun) -> None:
+        assert run.after.agenda is not None
+        assert run.after.agenda.deemed_top_voter == {"against": "p2"}
+        # The "Against" clause now reads the speaker as its top voter: p2 doubles 4 -> 8 (p1
+        # loses 1 per 3 gained, 4 // 3 = 1).
+        assert run.after.players["p2"].trade_goods == 8
+        assert run.after.players["p1"].trade_goods == 0
+
+    run_pax_case(
+        _case(
+            "agendas:economic_equality",
+            setup=_setup_equality,
+            act=lambda game: _abstain_all_then_against(game.state, game.registry),
+            expect_official=expect_official,
+            expect_pax=expect_pax,
+            outcome=lambda run: run.after.players["p2"].trade_goods,
+        ),
+        official=registry,
+        pax=pax_registry,
+    )
+
+
+def _setup_secret_note(state: GameState, registry: StaticDataRegistry) -> GameState:
+    out = _agenda_state(registry, card="secret", owners=_by_planet(_three_planets(registry)))
+    out.decks.secret_objective_deck = [
+        "form_a_bond", "make_an_example", "amass_wealth", "diversify",
+    ]
+    out.players["p1"].private.promissory_notes = ["grn_an"]
+    return out
+
+
+def test_all_abstain_speaker_takes_the_other_top_voters_note(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """PAX 8.18b on the cited hooks: the speaker takes the missing "other top voter" action."""
+
+    def expect_official(run: PaxRun) -> None:
+        assert run.after.players["p2"].private.promissory_notes == []
+
+    def expect_pax(run: PaxRun) -> None:
+        # p1 is elected: 2 secret objectives, then 1 note to the deemed top voter (the speaker).
+        assert len(run.after.players["p1"].private.secret_objectives) == 2
+        assert run.after.players["p2"].private.promissory_notes == ["grn_an"]
+
+    run_pax_case(
+        _case(
+            "agendas:secret",
+            setup=_setup_secret_note,
+            act=lambda game: _answer_all_single(
+                _abstain_all_then(game.state, game.registry, "p1"), game.registry
+            ),
+            expect_official=expect_official,
+            expect_pax=expect_pax,
+            outcome=lambda run: run.after.players["p2"].private.promissory_notes,
+        ),
+        official=registry,
+        pax=pax_registry,
+    )
+
+
+def _all_against_then_confirm(state: GameState, registry: StaticDataRegistry) -> GameState:
+    """Everyone votes "Against"; nobody votes "For"."""
+    state = agenda_phase.reveal_agenda(state, registry, "p2")
+    owners = state.systems["101"].planet_owners
+    planet_of = {pid: planet for planet, pid in owners.items()}
+    assert state.agenda is not None
+    for pid in state.agenda.vote_order:
+        state = agenda_phase.cast_vote(state, registry, pid, "against", [planet_of[pid]])
+    return agenda_phase.confirm_outcome(state, registry, "p2")
+
+
+def test_outcome_nobody_voted_for_is_the_speaker(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """PAX 8.18b: a clause reading an outcome nobody voted for is performed by the speaker."""
+    with BoundRegistry(pax_registry):
+        pax = _all_against_then_confirm(_setup_equality(GameState(), pax_registry), pax_registry)
+        assert pax.agenda is not None and pax.agenda.resolved_outcome == "against"
+        assert agenda_tally.top_voter(pax, "for") == "p2"  # the speaker acts for "For"
+    with BoundRegistry(registry):
+        official = _all_against_then_confirm(_setup_equality(GameState(), registry), registry)
+        assert agenda_tally.top_voter(official, "for") is None  # official: no such player
 
 
 # --- Research Grant Allocation -----------------------------------------------------------------

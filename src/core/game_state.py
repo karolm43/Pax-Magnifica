@@ -1885,6 +1885,13 @@ class GameState(BaseModel):
     # Niewybrane karty akumulują +1 TG na koniec fazy strategii; wybór przekazuje
     # TG graczowi i zeruje licznik (RULES.md 13).
     strategy_card_tg: dict[int, int] = Field(default_factory=dict)
+    # Strategy cards lying in the common play area (the pool) that are exhausted (PAX Absol
+    # 8.23/81.6a/84.1d, T-0189). A PAX agenda may exhaust an unchosen card: the marker follows
+    # the card to the holder when it is picked (``core.exhaust.take_pool_strategy_card``),
+    # readies in status step 6 and collects no trade good while it is exhausted (84.2b). Only a
+    # PAX game fills it (``core.exhaust`` checks the content set), so an official game is
+    # unchanged.
+    exhausted_pool_strategy_cards: list[int] = Field(default_factory=list)
     # Ile kart strategii WYBRAŁ każdy gracz w tej fazie strategii (Checks and Balances: wybrana
     # karta trafia do innego gracza, więc wybory ≠ posiadane karty - RULES.md 51.6).
     strategy_choices: dict[str, int] = Field(default_factory=dict)

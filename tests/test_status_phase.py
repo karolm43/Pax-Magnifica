@@ -6,7 +6,7 @@ import random
 
 import pytest
 
-from src.core import fleet_pool, objectives, status_phase, turn_flow
+from src.core import exhaust, fleet_pool, objectives, status_phase, turn_flow
 from src.core.game_state import (
     GameState,
     Phase,
@@ -280,6 +280,23 @@ def test_ready_and_repair_run_at_the_end(registry: StaticDataRegistry) -> None:
     assert done.exhausted_strategy_cards == []
     assert done.leader_states == {"agent": "unlocked", "hero": "locked"}
     assert state.systems["101"].damaged_units == {}
+
+
+def test_pax_status_step_six_readies_a_pool_card_exhausted_by_an_agenda(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Absol 81.6a (T-0189): an agenda-exhausted pool card readies in status step 6."""
+    state = _finish_all_scoring(_enter_status(_state(pax_registry)), pax_registry)
+    # The call the Absol agenda outcomes make (``agendas_pax_*._exhaust_politics``).
+    exhaust.exhaust_pool_strategy_card(state, 7)
+    assert exhaust.pool_strategy_card_exhausted(state, 7)
+    for pid in ("p1", "p2", "p3"):
+        player = state.players[pid]
+        state = status_phase.redistribute(
+            state, pax_registry, pid, player.tactical_cc + 2, player.fleet_cc,
+            player.strategic_cc,
+        )
+    assert not exhaust.pool_strategy_card_exhausted(state, 7)
 
 
 def test_fleet_excess_reported_after_reducing_fleet_pool(registry: StaticDataRegistry) -> None:
