@@ -642,6 +642,22 @@ def ggrocuto_rinn_pax(
     )
 
 
+@faction_components.window_use(
+    "leader", AGENT, variant=variants.BLACK_SPECTRUM, standing=True
+)
+def _pax_agent_available(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> str | None:
+    """PAX Ggrocuto Rinn: "At any time: You may exhaust this card to ready any planet."
+
+    The PAX card prints its window at the start of the text (T-0210), so it is a window use and
+    not an ACTION: the agent is offered outside the turn's action, and the action button is gone.
+    """
+    if not leaders.is_ready(state, registry, player_id, AGENT):
+        return "Ggrocuto Rinn is exhausted."
+    return None
+
+
 # ----------------------------------------------------------------- Elder Qanoj (commander)
 
 

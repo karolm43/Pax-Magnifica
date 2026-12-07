@@ -122,12 +122,17 @@ def pax_registry() -> StaticDataRegistry:
 
 @covers("leaders:winnuhero")
 def test_pax_mathis_is_not_an_action(pax_registry: StaticDataRegistry) -> None:
-    """PAX Mathis Mathinus is used after a secondary, so the ACTION button must be refused."""
+    """PAX Mathis Mathinus is used after a secondary, so the ACTION button must be refused.
+
+    Its window starts the PAX text (T-0210), so the card is passive here: the only way to use it
+    is the offer after the secondary (``test_pax_mathis_after_a_real_secondary``).
+    """
     flow = Flow(pax_registry, "winnu", pax=True)
     flow.player(lambda p: p["leader_states"].update(winnuhero="unlocked"))
     row = flow.playable()["winnuhero"]
     assert row["playable"] is False
-    assert "secondary" in str(row["reason"])
+    assert row["mode"] == "passive"
+    assert "works on its own" in str(row["reason"])
 
 
 @covers("leaders:winnuhero")

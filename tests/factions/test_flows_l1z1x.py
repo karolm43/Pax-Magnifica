@@ -320,6 +320,80 @@ def test_pax_2ram_bonus_offer_at_space_combat_start(pax_registry: StaticDataRegi
     flow.accept("2RAM: dreadnought bonus")
 
 
+@covers("leaders:l1z1xagent")
+def test_pax_i48s_is_offered_after_bombardment_through_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX I48S: offered only after a BOMBARDMENT roll destroys ground forces (T-0210).
+
+    The card's window is "After a player's BOMBARDMENT roll destroys 1 or more ground forces",
+    not the official "After a player activates a system": no offer at activation, an offer once
+    the defender assigns the bombardment losses.
+    """
+    flow = Flow(pax_registry, "l1z1x", pax=True)
+    flow.player(lambda p: p["leader_states"].update(l1z1xagent="unlocked"))
+    flow.player(lambda p: p.update(cc_reinf=2))  # the bombarding player's token for the reward
+    position, _ = flow.plain_pair()
+    flow.set_tile(position, "26")  # Lodor: one planet, no shield
+    planet = flow.planets(position)[0]
+    # Three dreadnoughts guarantee hits on the fixed test seed; two infantry are cargo.
+    flow.space(position, flow.me, {"dreadnought": 3, "infantry": 2})
+    flow.ground(position, planet, flow.other, {"infantry": 5})
+
+    flow.activate(position)
+    flow.decline_all()
+    assert not flow.has_offer("I48S")  # the official activation window is gone
+
+    flow.to_step("INVASION")
+    if flow.state()["invasion"] is None:
+        flow.post("/tactical/invasion/begin")
+    invasion = flow.client.get("/tactical/invasion").json()
+    groups = invasion["bombard"]["groups"]
+    assert groups and not flow.has_offer("I48S")  # nothing destroyed yet
+    flow.post(
+        "/tactical/invasion/bombard",
+        {
+            "assignments": [
+                {"baseType": g["baseType"], "planet": planet, "count": g["count"]}
+                for g in groups
+            ]
+        },
+    )
+
+    invasion = flow.client.get("/tactical/invasion").json()
+    pending = invasion["bombard"]["pending"]
+    assert pending, invasion["bombard"]  # the fixed seed rolls at least one hit
+    hit = pending[0]
+    assert hit["planet"] == planet and hit["required"] >= 1
+    # The planet's defender covers the hits; the destroyed infantry fire UNIT_DESTROYED/AFTER.
+    flow.post(
+        "/tactical/invasion/bombard/assign",
+        {
+            "planet": planet,
+            "faction": hit["defender"],
+            "destroy": [{"baseType": "infantry", "count": hit["required"]}],
+        },
+    )
+
+    assert flow.has_offer("I48S")
+    offer = flow.offer("I48S")
+    assert offer["text"].startswith(
+        "After a player's BOMBARDMENT roll destroys 1 or more ground forces:"
+    )
+    assert "After a player activates a system" not in offer["text"]
+    flow.accept("I48S")
+    strategic_before = int(flow.state()["players"][flow.me]["strategic_cc"])
+    assert flow.has_offer("I48S: remove your infantry")
+    # The bombarding player removes 2 of their OWN infantry (here: the cargo in the space area).
+    flow.accept("I48S: remove your infantry", {"zone": "space"})
+    state = flow.state()
+    assert state["players"][flow.me]["leader_states"]["l1z1xagent"] == "exhausted"
+    assert int(state["players"][flow.me]["strategic_cc"]) == strategic_before + 1
+    assert state["systems"][position]["space_units"][flow.me].get("infantry", 0) == 0
+    left = state["systems"][position]["planet_units"][planet][flow.other]["infantry"]
+    assert left == 5 - hit["required"]
+
+
 # ------------------------------------------------------------------ PAX technologies (T-0114)
 
 

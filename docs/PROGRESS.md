@@ -1084,3 +1084,12 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - QA: non-engine suite 8836 passed / 112 skipped; fuzz games 14 passed; PAX replays mixed 11/33/35 and combat 14 OK
   (11 and 14 added to the corpus); DeepSeek review, LOW findings fixed. Follow-up: `card_draw._forget_drawn_agenda`
   clears `agenda_peek` on a bottom draw.
+## 2026-12-07, twenty-fourth block: PAX cards keep only their own timing window (T-0210)
+
+- 17 PAX leaders in `assets/data/leaders/black_spectrum.json` carried the official `abilityWindow`; the PAX
+  window (first clause of `abilityText`) moved into the field verbatim (14) or the field was cleared where the card
+  has no single window (Claire Gibson, 2RAM, Elder Qanoj). I48S is now offered after a BOMBARDMENT roll destroys
+  ground forces; Ggrocuto Rinn is a standing "at any time" use; Mathis Mathinus a triggered offer.
+- `tests/test_pax_windows_guard.py` pins it for leaders and action cards; I48S API flow; leader popover vitest.
+- QA: non-engine suite 8866 passed / 112 skipped; `src.audit` OK; tsc, vitest player 47 passed; anti-vacuity runs
+  recorded in the ticket.

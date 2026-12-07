@@ -1773,6 +1773,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "_agent_blocker": {
             "xxchaagent": ("registration", 1),
         },
+        "_pax_agent_available": {
+            "xxchaagent": ("registration", 2),
+        },
         "_commander_unlocked": {
             "xxchacommander": ("registration", 1),
         },
