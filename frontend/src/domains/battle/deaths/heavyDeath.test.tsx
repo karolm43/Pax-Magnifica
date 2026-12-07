@@ -70,8 +70,10 @@ describe("heavy-death scaffold (T-0173)", () => {
     for (const small of ["ff", "dd", "ca", "cv", "gf", "mf"]) expect(heavyDeathClassOf(small)).toBeNull();
     expect(Object.keys(HEAVY_DEATHS).sort()).toEqual(["dreadnought", "flagship", "warsun"]);
     expect(heavyDeathOf("dn")).toEqual({ kind: "dreadnought", recipe: dreadnoughtDeath });
-    expect(heavyDeathOf("ws")).toBeNull();
-    expect(heavyDeathOf("fs")).toBeNull();
+    // The war sun has its own recipe since T-0174 (`WarSunDeath.test.tsx`).
+    expect(heavyDeathOf("ws")?.kind).toBe("warsun");
+    // The flagship has its own recipe since T-0175 (`FlagshipDeath.test.tsx`).
+    expect(heavyDeathOf("fs")?.kind).toBe("flagship");
     expect(heavyDeathOf("ca")).toBeNull();
   });
 
@@ -275,8 +277,6 @@ describe("dying ships in the battle window (T-0173)", () => {
     for (const [base, id] of [
       ["fighter", "ff"],
       ["cruiser", "ca"],
-      ["warsun", "ws"],
-      ["flagship", "fs"],
     ] as const) {
       const c = drawDying(base, id);
       const ship = c.querySelector<HTMLElement>(`[data-ship-id='${base}-0']`)!;

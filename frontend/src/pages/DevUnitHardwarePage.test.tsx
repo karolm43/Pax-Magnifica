@@ -217,4 +217,17 @@ describe("/dev/units death preview (T-0166)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("?unit=pws: a Prototype War Sun I left and II right die with the war sun death (T-0174)", () => {
+    vi.useFakeTimers();
+    try {
+      renderPage("?view=death&unit=pws");
+      expect(rows().map(shipsIn)).toEqual(["warsun", "warsun"]);
+      expect(playDeath().map(dyingIn)).toEqual([1, 1]);
+      // Both sides; the real fleet (proto level, the war sun recipe) is covered in `WarSunDeath.test.tsx`.
+      expect(rows().map((r) => r.getAttribute("data-align"))).toEqual(["left", "right"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

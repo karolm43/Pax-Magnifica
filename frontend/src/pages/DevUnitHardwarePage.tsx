@@ -51,6 +51,7 @@
  *   ?view=death                            unit death (T-0166): a space row (fighter, cruiser, dreadnought)
  *                                          and a ground row (infantry, mech) stand alive for ~1 s, then die
  *                                          in the battle window's flash; Replay plays it again
+ *   ?view=death&unit=pws                   war sun death (T-0174): Prototype War Sun I left, II right
  *
  * `data-frozen` on the page root tells a screenshot script the frame is ready. The "Replay" chip
  * remounts the preview with fresh arrival keys, so the entrance and the salvo play again.
@@ -1316,16 +1317,16 @@ function DeathRow({
 /**
  * Heavy deaths (T-0173), both sides: a plain Dreadnought I and a war sun on the left (Letnev), a
  * Super Dreadnought II and a flagship on the right (L1Z1X). The dreadnoughts die in hull blasts and
- * the reactor; the war sun (T-0174) and the flagship (T-0175) slots still show the shared death.
+ * the reactor; the war sun (T-0174) and the flagship (T-0175) die with their own heavy deaths.
  */
 function HeavyDeathRow({ height }: { height: string }) {
   const left = devSide("letnev", [
     unitRow("dreadnought", "dn", "Dreadnought I", 1, 5),
-    unitRow("warsun", "ws", "War Sun (slot T-0174)", 1, 3),
+    unitRow("warsun", "ws", "War Sun", 1, 3),
   ]);
   const right = devSide("l1z1x", [
     unitRow("dreadnought", "dn", "Super Dreadnought II", 1, 4),
-    unitRow("flagship", "fs", "Flagship (slot T-0175)", 1, 5),
+    unitRow("flagship", "fs", "Flagship", 1, 5),
   ]);
   const leftViews = useDeathPreview(left.views);
   const rightViews = useDeathPreview(right.views);
@@ -1370,6 +1371,66 @@ function HeavyDeathRow({ height }: { height: string }) {
               align="right"
               name="l1z1x"
               colorAlias={getColorAlias("blue")}
+              entryKey={rightKey}
+            />
+          </div>
+        </div>
+      </div>
+    </GameDataContext.Provider>
+  );
+}
+
+/**
+ * War sun deaths (T-0174), `?view=death&unit=pws`: a Prototype War Sun I on the left (Muaat) and a
+ * Prototype War Sun II on the right (a player owning `muaat_warsun2`, e.g. assimilated), so the
+ * corona falter and the death read on both sides. The plain war sun dies in the heavy row above.
+ */
+function WarSunDeathRow({ height }: { height: string }) {
+  const left = devSide("muaat", [unitRow("warsun", "ws", "Prototype War Sun I", 1, 3)]);
+  const right = devSide("nekro", [unitRow("warsun", "ws", "Prototype War Sun II", 1, 3)]);
+  const leftViews = useDeathPreview(left.views);
+  const rightViews = useDeathPreview(right.views);
+  const leftKey = useEntryKey("dev-death-ws-left");
+  const rightKey = useEntryKey("dev-death-ws-right");
+  useEffect(() => setBattleMuted(true), []);
+  const data = {
+    playerData: [
+      { faction: "muaat", color: "orange", unitsOwned: ["muaat_warsun"] },
+      { faction: "nekro", color: "red", unitsOwned: ["muaat_warsun2"] },
+    ],
+  } as unknown as GameDataValue;
+  return (
+    <GameDataContext.Provider value={data}>
+      <div style={{ position: "relative", height, overflow: "hidden", transform: "translateZ(0)" }}>
+        <div
+          className={battleStyles.overlay}
+          data-kind="space"
+          style={{ "--left-rgb": rgbOf("orange"), "--right-rgb": rgbOf("red"), animation: "none" } as CSSProperties}
+        >
+          <div className={battleStyles.backdrop} style={{ backgroundImage: `url("${BATTLE_BACKGROUND.space}")` }} />
+          <div className={battleStyles.stars} />
+          <div className={battleStyles.field}>
+            <BattleFleet
+              {...devFleetProps(false, "space")}
+              maxHp={leftViews.length}
+              side={left.side}
+              views={leftViews}
+              align="left"
+              name="muaat"
+              colorAlias={getColorAlias("orange")}
+              entryKey={leftKey}
+            />
+            <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>
+              Prototype War Sun I | Prototype War Sun II
+            </div>
+            <BattleFleet
+              {...devFleetProps(false, "space")}
+              maxHp={rightViews.length}
+              side={right.side}
+              views={rightViews}
+              align="right"
+              name="nekro"
+              colorAlias={getColorAlias("red")}
               entryKey={rightKey}
             />
           </div>
@@ -1625,7 +1686,7 @@ export function UnitPreview({
       )}
       {view === "cfflight" && <CarrierFighterFlight />}
       {view === "cfrest" && <CarrierFighterRest />}
-      {view === "death" && <DeathView height={stackHeight} />}
+      {view === "death" && (unitParam === "pws" ? <WarSunDeathRow height={stackHeight ?? height} /> : <DeathView height={stackHeight} />)}
     </>
   );
 }

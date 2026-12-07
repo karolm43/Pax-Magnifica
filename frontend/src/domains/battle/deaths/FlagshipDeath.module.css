@@ -1,4 +1,279 @@
-/* FLAGSHIP DEATH - reserved for T-0175 (see `FlagshipDeath.tsx`). Until then the flagship uses the
-   shared death of `BattleOverlay.module.css`. Contract: `deaths/heavyDeath.ts`; example:
-   `DreadnoughtDeath.module.css` (a `.dying` class setting `--death-hull-at`, layers delayed by
-   `var(--die-delay, 0ms)`, all ending by 2.45 s, a reduced-motion block that hides them). */
+/* FLAGSHIP DEATH (T-0175). The command ship breaks along its spine: bulkheads vent one after another
+   from the stern to the bow, a fire seam runs down the keel behind them, the bridge goes last, then
+   one long blast the length of the hull. After it: nothing.
+   Tone rule (docs/ANIMATIONS.md): physical fire and light - white-hot metal and amber fire, one
+   flattened shock ring; no sparkle, no bounce, no rainbow, no smoke cloud left behind, no loop.
+   It differs from the dreadnought on purpose: the dreadnought's blasts are round and close in on a
+   centre reactor; here the vents are narrow jets across the hull, they walk in one line, the light
+   travels stern -> bow, and the main blast is stretched along the keel (a ship-length rupture, not
+   a reactor ball).
+   Layers sit in the ship slot like the shared `.explosion` (centre = hull centre, `--hull-h` /
+   `--slot` from the ship, `--dir` -1 = left fleet facing right) and start at
+   `<s> + var(--die-delay, 0ms)`. The last layers (`.mainBlast`, `.mainBlast::after`) end at 2.45 s =
+   `DYING_MS` (asserted in `FlagshipDeath.test.tsx`). */
+
+/* On the dying ship element: the hull holds through the vents and flares out with the main blast. */
+.dying {
+  --death-hull-at: 1.95s;
+}
+
+/* The hull losing its spine: it darkens from heat, jolts at each vent and settles a little lower as
+   it breaks - weight, not a shake. `translate` / `filter` only, the sprite keeps its own rotation. */
+.dying :global(.unit-sprite) {
+  animation: fsStrain 0.85s cubic-bezier(0.45, 0, 0.7, 1) calc(1.1s + var(--die-delay, 0ms)) both;
+}
+
+/* A bulkhead venting: a narrow jet of fire across the hull at one point of the spine (`--along`
+   -1..1 = stern..bow, mirrored per side), one after another from the stern (`--k`). */
+.vent {
+  position: absolute;
+  --b: calc(min(var(--slot), 190px) * 0.6);
+  left: calc(50% - var(--dir, -1) * var(--along, 0) * var(--slot) * 0.34);
+  top: calc(var(--hull-h, var(--slot)) / 2 + var(--across, 0) * var(--hull-h, var(--slot)) * 0.1);
+  z-index: 3;
+  width: calc(var(--b) * 0.42);
+  height: calc(var(--b) * 1.15);
+  margin: calc(var(--b) * -0.575) 0 0 calc(var(--b) * -0.21);
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse, #fffbeb 0%, rgba(253, 214, 140, 0.9) 24%, rgba(234, 108, 30, 0.5) 52%, transparent 72%);
+  filter: drop-shadow(0 0 5px rgba(251, 146, 60, 0.7));
+  animation: fsVent 0.38s ease-out calc(1.1s + var(--k, 0) * 0.13s + var(--die-delay, 0ms)) both;
+}
+
+/* The fire seam: a hot line along the keel that grows from the stern towards the bow behind the
+   vents and is swallowed by the main blast. */
+.seam {
+  position: absolute;
+  --w: calc(var(--slot) * 0.74);
+  left: 50%;
+  top: calc(var(--hull-h, var(--slot)) / 2);
+  z-index: 3;
+  width: var(--w);
+  height: calc(min(var(--slot), 190px) * 0.035 + 1px);
+  margin: calc((min(var(--slot), 190px) * 0.035 + 1px) / -2) 0 0 calc(var(--w) / -2);
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  opacity: 0;
+  /* Stern end of the line: left for the left fleet (`--dir` -1), right for the right fleet. */
+  transform-origin: calc(50% + var(--dir, -1) * 50%) 50%;
+  /* A crack of heat through the plating, soft at both ends - not a bar. */
+  background: linear-gradient(90deg, transparent, rgba(251, 146, 60, 0.55) 18%, rgba(255, 236, 200, 0.85) 50%, rgba(251, 146, 60, 0.55) 82%, transparent);
+  filter: blur(0.6px) drop-shadow(0 0 3px rgba(251, 146, 60, 0.7));
+  animation: fsSeam 0.85s ease-in calc(1.1s + var(--die-delay, 0ms)) both;
+}
+
+/* The bridge goes last: a hard white flash at the bow just before the hull breaks. */
+.bridge {
+  position: absolute;
+  --c: calc(min(var(--slot), 190px) * 0.46);
+  left: calc(50% - var(--dir, -1) * 0.86 * var(--slot) * 0.34);
+  top: calc(var(--hull-h, var(--slot)) / 2);
+  z-index: 4;
+  width: var(--c);
+  height: var(--c);
+  margin: calc(var(--c) / -2) 0 0 calc(var(--c) / -2);
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle, #ffffff 0%, rgba(255, 246, 225, 0.92) 30%, rgba(251, 170, 80, 0.45) 55%, transparent 72%);
+  animation: fsBridge 0.32s ease-out calc(1.72s + var(--die-delay, 0ms)) both;
+}
+
+/* The main blast: one long rupture stretched along the keel, bigger than the shared heavy death. */
+.mainBlast {
+  position: absolute;
+  --fx: calc(min(var(--slot), 190px) * 1.15 * 1.75);
+  left: 50%;
+  top: calc(var(--hull-h, var(--slot)) / 2);
+  z-index: 4;
+  width: calc(var(--fx) * 1.1);
+  height: calc(var(--fx) * 0.62);
+  margin: calc(var(--fx) * -0.31) 0 0 calc(var(--fx) * -0.55);
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  opacity: 0;
+  filter: drop-shadow(0 0 16px rgba(251, 146, 60, 0.8));
+  background: radial-gradient(ellipse, rgba(255, 252, 240, 1) 0%, rgba(255, 226, 160, 0.92) 22%, rgba(249, 115, 22, 0.58) 44%, rgba(154, 52, 18, 0.22) 60%, transparent 70%);
+  animation: fsBlast 0.5s ease-out calc(1.95s + var(--die-delay, 0ms)) both;
+}
+
+/* The white core flash of the main blast, also stretched along the hull. */
+.mainBlast::before {
+  content: "";
+  position: absolute;
+  inset: 22% 16%;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(ellipse, #ffffff 0%, rgba(255, 250, 235, 0.95) 40%, transparent 70%);
+  animation: fsCore 0.3s ease-out calc(1.95s + var(--die-delay, 0ms)) both;
+}
+
+/* One flattened shock ring in the plane of the fleet - the last thing on screen. */
+.mainBlast::after {
+  content: "";
+  position: absolute;
+  inset: 30%;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 237, 213, 0.9);
+  box-shadow: 0 0 12px rgba(251, 146, 60, 0.6);
+  opacity: 0;
+  animation: fsRing 0.48s cubic-bezier(0.1, 0.7, 0.3, 1) calc(1.97s + var(--die-delay, 0ms)) both;
+}
+
+@keyframes fsStrain {
+  0% {
+    translate: 0 0;
+    filter: none;
+  }
+  6% {
+    translate: 1px 0;
+    filter: brightness(1.2);
+  }
+  16% {
+    translate: 0 0.5px;
+    filter: brightness(0.92);
+  }
+  22% {
+    translate: -1px 0.5px;
+    filter: brightness(1.05);
+  }
+  37% {
+    translate: 0 1px;
+    filter: brightness(0.82) sepia(0.15);
+  }
+  52% {
+    translate: 1px 1.5px;
+    filter: brightness(0.9) sepia(0.22);
+  }
+  67% {
+    translate: 0 2px;
+    filter: brightness(0.7) sepia(0.3);
+  }
+  80% {
+    translate: -0.5px 2.5px;
+    filter: brightness(1.1) sepia(0.3) drop-shadow(0 0 4px rgba(255, 240, 205, 0.6));
+  }
+  100% {
+    translate: 0 3px;
+    filter: brightness(0.7) sepia(0.4) drop-shadow(0 0 6px rgba(251, 146, 60, 0.7));
+  }
+}
+
+@keyframes fsVent {
+  0% {
+    opacity: 0;
+    transform: scale(0.4, 0.2);
+  }
+  24% {
+    opacity: 1;
+    transform: scale(1, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.15, 1.35);
+  }
+}
+
+@keyframes fsSeam {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  15% {
+    opacity: 0.75;
+  }
+  90% {
+    opacity: 0.9;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes fsBridge {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+
+@keyframes fsBlast {
+  0% {
+    opacity: 0;
+    transform: scale(0.35, 0.25);
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.35, 1.25);
+  }
+}
+
+@keyframes fsCore {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+
+@keyframes fsRing {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  15% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.6, 2.2);
+    border-width: 0.5px;
+  }
+}
+
+/* Reduced motion: the ship is simply gone (the shared rule hides the hull); nothing is drawn. */
+@media (prefers-reduced-motion: reduce) {
+  .dying :global(.unit-sprite),
+  .vent,
+  .seam,
+  .bridge,
+  .mainBlast,
+  .mainBlast::before,
+  .mainBlast::after {
+    animation: none;
+  }
+
+  .vent,
+  .seam,
+  .bridge,
+  .mainBlast {
+    display: none;
+  }
+}

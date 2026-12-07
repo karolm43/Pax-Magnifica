@@ -788,3 +788,23 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Scope rule (user): mechs and flagships get no special animations; only the flagship death.
 - QA: `tsc`, `eslint src/domains/battle src/pages`, `vitest src/domains/battle src/pages` (423) green; build OK.
 - Next (new session): T-0174 war sun death and T-0175 flagship death in parallel; T-0172 (Ipswitch fact) rework.
+
+## 2026-12-07, sixth block: war sun and flagship deaths (T-0174, T-0175, accepted)
+
+- War sun death (T-0174; plain War Sun and Prototype War Sun I/II, both sides): the containment core fails from
+  the inside out. Five white-hot seams open from the core through the hull, 0.1 s apart, and the PWS corona
+  falters and is drawn into the core (it overrides the shared `coronaCollapse`). The hull stays still - no jolt,
+  no translate. A light ring contracts onto the core at 1.72 s, one shell bursts at 1.98 s (2x the shared size),
+  and the slot is empty at 2.45 s (`DYING_MS`), with no smoke or wreck.
+- Flagship death (T-0175; one death for every faction, faction-neutral palette): five bulkheads vent from stern
+  to bow, 130 ms apart, behind a keel heat crack growing aft to fore; the bridge flashes last at 1.72 s, the hull
+  flares at 1.95 s with one blast stretched along the keel and a flattened ring. Empty at 2.45 s.
+- Dev preview: `/dev/units?view=death&unit=pws` puts Prototype War Sun I on the left and II on the right; the
+  plain war sun stays second in the heavy row, whose label is now "War Sun" (was "War Sun (slot T-0174)").
+- QA (in `frontend/`): `tsc`, `eslint src/domains/battle src/pages` and `vitest src/domains/battle src/pages`
+  (46 files, 444 tests) green. Frames in `frontend/test-results/T-0174/` and `T-0175/` (git-ignored).
+- No R64 / `docs/ANIMATIONS_LORE.md` rows: neither doc catalogues deaths, and the T-0173 dreadnought death
+  (`d0c5e3b1`) added none, so the two new deaths follow that.
+- Open: `DevUnitHardwarePage.tsx:1329` still labels the heavy row's flagship "Flagship (slot T-0175)", and the doc
+  comment above it (`:1320`) still says both slots show the shared death. Next: T-0172 rework; the Tyrant's Lament
+  work is already ticketed as T-0179/T-0180.
