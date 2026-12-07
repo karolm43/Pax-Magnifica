@@ -27,7 +27,7 @@ play only on the map (hidden by the battle window) get a battle-window version.
     battle version (it fires when a galvanized unit dies in combat).
   - **Mentak — Ipswitch, Loose Cannon** (hero): a wreck's plates pulled across on chains, re-welded in Mentak
     orange (no hooks); needs a battle version (it fires at combat start).
-- "Every effect must be visible — a battle window hides the map" (`docs/handoff/ANIMATIONS_PAUSED.md` § Decyzje).
+- "Every effect must be visible — a battle window hides the map" (`docs/archive/handoff/ANIMATIONS_PAUSED.md` § Decyzje).
 - Facts and `file:line`: `T-0132` `## Result`, table "Redraw". Battle surface: `BattleFxRecipe`,
   `BATTLE_MARKS`, `domains/battle/BattleSignatureFx.tsx`; ships keep the fleet angle (T-0057/T-0063 step 6).
 

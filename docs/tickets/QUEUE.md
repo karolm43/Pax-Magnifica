@@ -3,7 +3,7 @@
 ## Night 2026-12-07 (automated)
 
 At 00:52 an automation starts a fresh `orchestrator` session (`opencode run --agent orchestrator`) with
-`docs/handoff/NIGHT_PAX.md`: it orchestrates DeepSeek workers on PAX (T-0116 review, T-0130 review, T-0126,
+`docs/archive/handoff/NIGHT_PAX.md`: it orchestrates DeepSeek workers on PAX (T-0116 review, T-0130 review, T-0126,
 T-0119), no Claude workers. Morning: review in a fresh session (`git status`, each `## Result`, `reviewer`).
 
 ## Done (13 batches + T-0127)
@@ -76,7 +76,7 @@ the handoff. Never Opus for builders. Used once on 2026-12-06 (T-0121 review fix
 All curated readings from the `## Decisions for review` sections are accepted as built, except:
 - **Lazax Gate Folding PAX (Winnu)**: extra infantry while the Custodians token is still on Mecatol Rex OR held by
   another player (i.e. the Winnu player does not hold it). Fix in the T-0114 review round
-  (`docs/handoff/T-0114-review-fixes.md`).
+  (`docs/archive/handoff/T-0114-review-fixes.md`).
 - **Dimensional Splicer PAX (Creuss)**: "Assign these hits to your opponent's ships in that system" — the Creuss
   player assigns. Fix in the T-0114 review round.
 - **Incentive Program (Absol, T-0122)**: the top voter chooses between scoring the objective (when able) and the
