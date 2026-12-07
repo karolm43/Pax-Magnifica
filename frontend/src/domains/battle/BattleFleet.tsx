@@ -25,7 +25,6 @@ import {
 import { playBattleSound, preloadBattleSounds } from "./battleSound";
 import {
   allowSound,
-  GroundDeathFx,
   groundKindOf,
   scheduleGroundDeathSounds,
 } from "./GroundDeathFx";
@@ -310,7 +309,12 @@ function ShipToken({
     const hull = hullRef.current;
     const img = hull?.querySelector<HTMLElement>(".unit-sprite, img");
     if (!hull || !img) return;
-    const h = hull.getBoundingClientRect();
+    // Measured against the `.emerge` layer, which the grid centres on the hull: on mount a war sun is at
+    // the 0 % frame of its emergence (`translate: ∓0.8 slot`), and measuring against the hull baked that
+    // offset into `--ex` for good, so every part placed by it fired ~93 px off the sun (T-0168). The
+    // translate moves `.emerge` and the sprite together, so it cancels out here.
+    const frame = hull.querySelector<HTMLElement>(`.${styles.emerge}`) ?? hull;
+    const h = frame.getBoundingClientRect();
     const r = img.getBoundingClientRect();
     hull.style.setProperty(
       "--ex",
@@ -335,7 +339,7 @@ function ShipToken({
   }, [justSustained, side, heavy, groundKind]);
   useEffect(() => {
     if (!dying) return;
-    // Piechota i mech mają własne sekwencje śmierci (okrzyk/upadek; reaktor/wybuch/wrak).
+    // Infantry and mechs keep their own samples (a cry; a ground blast), at the same flash.
     if (groundKind) {
       return scheduleGroundDeathSounds(
         groundKind,
@@ -604,47 +608,22 @@ function ShipToken({
           ))}
         </span>
       )}
-      {dying && groundKind && (
-        <GroundDeathFx kind={groundKind} seed={ship.id} size={size} />
+      {/* Unit death (T-0165): one flash and the unit is gone - fireball, core flash, shock ring,
+          a thin smoke puff; heavy hulls add ONE secondary pop. Ground units use the same recipe. */}
+      {dying && <span className={styles.explosion} aria-hidden="true" />}
+      {dying && <span className={styles.deathSmoke} aria-hidden="true" />}
+      {dying && heavy && (
+        <span
+          className={styles.chain}
+          aria-hidden="true"
+          style={
+            {
+              "--x": `${50 + jitter(ship.id, 400, 28)}%`,
+              "--y": `${50 + jitter(ship.id, 430, 20)}%`,
+            } as CSSProperties
+          }
+        />
       )}
-      {dying && !groundKind && (
-        <span className={styles.explosion} aria-hidden="true" />
-      )}
-      {/* Ciężkie okręty: łańcuch wtórnych detonacji wzdłuż kadłuba (w trakcie konania,
-          przed wybuchem reaktora) i rozbłysk, który oświetla cały panel floty. */}
-      {dying &&
-        heavy &&
-        [0, 1, 2].map((i) => (
-          <span
-            key={`c${i}`}
-            className={styles.chain}
-            aria-hidden="true"
-            style={
-              {
-                "--x": `${50 + jitter(ship.id, 400 + i, 28)}%`,
-                "--y": `${50 + jitter(ship.id, 430 + i, 20)}%`,
-                "--d": `${1.25 + i * 0.32}s`,
-              } as CSSProperties
-            }
-          />
-        ))}
-      {dying && heavy && <span className={styles.lightFlash} aria-hidden="true" />}
-      {dying &&
-        !groundKind &&
-        Array.from({ length: heavy ? 14 : 7 }, (_, i) => (
-          <span
-            key={i}
-            className={styles.debris}
-            aria-hidden="true"
-            style={
-              {
-                "--dx": `${jitter(ship.id, 10 + i, size)}px`,
-                "--dy": `${jitter(ship.id, 40 + i, size)}px`,
-                "--rot": `${jitter(ship.id, 70 + i, 540)}deg`,
-              } as CSSProperties
-            }
-          />
-        ))}
     </>
   );
 

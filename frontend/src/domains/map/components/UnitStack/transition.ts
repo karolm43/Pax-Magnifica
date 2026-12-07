@@ -3,7 +3,6 @@ import {
   cargoRideDuration,
   flightDuration,
   flightPathDuration,
-  travelsByGate,
   type FlightLeg,
 } from "@/entities/replay/flightPath";
 import type { useMapFlightAnimation } from "./useMapFlightAnimation";
@@ -76,8 +75,6 @@ export function transitionDelayStyle(
     "--map-transition-delay": `${transition.delayMs ?? 0}ms`,
     "--map-appear-delay": `${transition.appearAtMs ?? 0}ms`,
     "--map-start-rotation": `${transition.startRotationDeg ?? 0}deg`,
-    // Wrecks tumble as they vanish; a war sun never turns.
-    "--map-tumble": travelsByGate(transition.stack.entityId) ? "0deg" : "210deg",
   } as React.CSSProperties;
 }
 

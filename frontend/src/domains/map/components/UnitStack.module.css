@@ -286,13 +286,14 @@
   filter: drop-shadow(0 0 7px rgba(167, 139, 250, 0.95));
 }
 
+/* A destroyed unit on the board (T-0165): the battle window's language at map size - it flares warm
+   white and is gone, no tumble, no shrink. */
 .mapTransitionRemoved {
   opacity: 0;
-  color: rgba(251, 146, 120, 0.92);
-  filter: grayscale(0.35) drop-shadow(0 0 6px rgba(251, 146, 120, 0.92));
+  color: rgba(253, 200, 120, 0.95);
   animation:
     mapUnitAppear 1ms step-end var(--map-appear-delay, 0ms) forwards,
-    mapUnitRemoved 780ms ease-out var(--map-transition-delay, 0ms) forwards;
+    mapUnitRemoved 360ms ease-out var(--map-transition-delay, 0ms) forwards;
 }
 
 .mapTransitionAdded {
@@ -338,14 +339,20 @@
 
 @keyframes mapUnitRemoved {
   0% {
-    opacity: 0.72;
+    opacity: 1;
+    filter: none;
     transform: translate(-50%, -50%) rotate(var(--map-start-rotation, 0deg));
   }
+  55% {
+    opacity: 1;
+    filter: brightness(3) saturate(0.5) drop-shadow(0 0 8px rgba(253, 200, 120, 0.95));
+    transform: translate(-50%, -50%) rotate(var(--map-start-rotation, 0deg));
+  }
+  56%,
   100% {
     opacity: 0;
-    transform: translate(-50%, -50%)
-      rotate(calc(var(--map-start-rotation, 0deg) + var(--map-tumble, 210deg)))
-      scale(0.58);
+    filter: brightness(3) saturate(0.5);
+    transform: translate(-50%, -50%) rotate(var(--map-start-rotation, 0deg));
   }
 }
 

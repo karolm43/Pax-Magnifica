@@ -149,8 +149,8 @@ describe("no unit turns", () => {
   it("no animation of a ship in the stylesheet rotates it", () => {
     const css = readFileSync(resolve(__dirname, "BattleOverlay.module.css"), "utf-8");
     const names = [
-      ...["fleetFly", "shipRetreat", "shipDie", "shipIdle", "shipIdleHeavy", "hitJolt", "emergeLeft", "emergeRight"],
-      ...["infantryIdle", "mechIdle", "infantryFall", "mechDie", "groundDrop", "victorAdvance"],
+      ...["fleetFly", "shipRetreat", "unitFlashOut", "shipIdle", "shipIdleHeavy", "hitJolt", "emergeLeft", "emergeRight"],
+      ...["infantryIdle", "mechIdle", "groundDrop", "victorAdvance"],
     ];
     for (const name of names) {
       const from = css.indexOf(`@keyframes ${name} {`);

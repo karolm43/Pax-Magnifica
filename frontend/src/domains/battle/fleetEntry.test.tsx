@@ -181,7 +181,8 @@ describe("fleetEntry constants against the CSS", () => {
 
   it("war sun emergence: the same 10 s everywhere, landing on the 82 % stop", () => {
     const emerge = seconds(/animation: emergeLeft ([\d.]+)s/, "emergeLeft");
-    for (const name of ["emergeRight", "portalOpen", "coronaIn"]) {
+    // `coronaIn` is no longer a 10 s track: it starts at `--emerge-clear` (T-0168, warSunEmergence.test.tsx).
+    for (const name of ["emergeRight", "portalOpen", "emergeSlide"]) {
       expect(seconds(new RegExp(`animation: ${name} (\\d+(?:\\.\\d+)?)s`), name)).toBe(emerge);
     }
     expect(emerge).toBe(10_000);
@@ -256,6 +257,8 @@ describe("fleetFly CSS (one continuous move)", () => {
       '.formation:not([data-emerged]) .ship[data-side="left"][data-base="ws"] .emerge',
       '.formation:not([data-emerged]) .ship[data-side="right"][data-base="ws"] .emerge',
       ".formation:not([data-emerged]) .ship[data-proto] .corona",
+      // T-0168: the Prototype War Sun entrance host rides the emergence (`emergeSlide`).
+      '.formation:not([data-emerged]) .ship[data-base="ws"] .pwsFx',
     ]);
   });
 });

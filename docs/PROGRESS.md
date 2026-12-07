@@ -718,3 +718,30 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   corrections, the badge-halo and sound notes, the plan and the handoff updated. No code, no tests run.
 - Next: T-0148..T-0152 (signature tickets), then the user's open entries in `docs/ANIMATIONS_FEEDBACK.md`, then
   T-0134..T-0136 (redraws).
+
+## 2026-12-07, second block: unit death as a flash, /dev death preview, fx audit tools, Prototype War Sun entrance (T-0163, T-0165..T-0168)
+
+- Unit death, battle and map (T-0165): at the hit (1.1 s + 280 ms stagger) the sprite flares warm white and is
+  gone in 0.2 s; a white-cored fireball (0.5 s, heavy 0.7 s), one shock ring and a thinning smoke puff follow, and
+  the unit is dropped at 2.45 s (`DYING_MS`, was 3.8 s). Falling, tumbling, crumpling and kneeling are gone, as are
+  the 900 px panel flash and the debris, for ships, infantry and mechs alike. On the board a removal is a 360 ms
+  flare instead of the 780 ms tumble, and `MAP_UNIT_REMOVED_MS` makes the replay wait exactly that long.
+- Death can be watched and filmed (T-0166): `/dev/units?view=death` plays a space row (fighter, cruiser,
+  dreadnought) and a ground row (infantry, mech) that stand for 1 s and then die with the real stagger; Replay
+  re-runs it. Sheets in `frontend/test-results/T-0165/`.
+- Two audit tools replace eyeballing stills (T-0163, T-0167): `npm run fx:sheets -- --base <url>` films every
+  `/dev/units` preview and writes one contact sheet per battle row with the measured ms under each frame (96
+  sheets, 6.6 min); `npm run fx:geometry -- --base <url>` samples the same previews at 10 Hz and reports shots that
+  start off their hull (>24 px), parts off the sprite centre (>20 %), hard-edged boxes, clips that cut a visible
+  child and stray glows, into `report.md` / `report.json`. First run: 78 findings (26 off-hull, 42 off-centre,
+  10 hard edge). Both read `UNIT_VIEWS`, with vitest guards against drift.
+- Prototype War Sun entrance (T-0168, and the plain War Sun): the pale rectangle was the sprite's brightened drop
+  shadow cut by `clip-path: inset(...)`, now a feathered mask on a padded box. `--ex/--ey` were measured on mount
+  against the moving `.emerge` and baked in -93 px, which left the gantry and slag beside the sun; they are measured
+  against `.emerge` now, and the corona and `.pwsFx` ride the sprite on a shared `emergeSlide`. The II ring and
+  gantry and the I glare start when the sun's centre clears the forge (`EMERGE_CLEAR_MS`, 4.84 s, derived from the
+  eased keyframes) instead of at 3.0-3.5 s. Geometry: the heavy and all145 entrance views go from 3-5 off-centre and
+  2-3 hard edge to 0; zoom frames in `frontend/test-results/T-0168/`.
+- QA: per ticket, frontend `tsc`, `eslint`, targeted `vitest` and `npm run build` green; backend untouched
+  (`tests/test_tickets.py`, `tests/test_signature_fx_guard.py` pass).
+- Next: T-0169 (off-hull shots from the geometry report), then T-0164 and T-0162 (running).

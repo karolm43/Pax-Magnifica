@@ -1,7 +1,7 @@
 ---
 id: T-0165
 title: Unit death in the battle window - a short heavy flash and the unit is gone, no falling or sinking
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-07
@@ -76,6 +76,62 @@ npm run build
    small flash-and-gone in the same language, sized for the map; no tumble, no shrink. Residual removals
    (`.mapTransitionResidualRemoved`) and retreats stay. Reduced motion already hides the map transition layer.
    Test the new keyframes (no rotate/scale-down) and add a map still.
+
+## Progress
+
+- Done: battle CSS death block rewritten (`.explosion`/`.deathSmoke`/one `.chain`, `unitFlashOut`, last
+  reduced-motion stop), `BattleFleet.tsx` death layers, `GroundDeathFx.tsx` sounds only (component +
+  `GroundCombat.module.css` removed), `DYING_MS` 2450 exported, map `mapUnitRemoved` flash, `--map-tumble`
+  dropped, tests `unitDeath.test.ts` + edits in `groundCombatFx.test.ts`, `manoeuvres.test.ts`.
+- QA green (below). Frames skipped, see Result.
+
+## Result
+
+Files (all `frontend/src/`):
+- `domains/battle/BattleOverlay.module.css` - `shipDie`, `infantryFall`, `mechDie`, `debrisFly`, `.debris`,
+  `.lightFlash` removed. New death block: `.explosion` (fireball 0.5 s, heavy 0.7 s) + `::before` core flash
+  0.3 s + `::after` shock ring 0.6 s (scale 2.6, was 4.2) + `.deathSmoke` 1.2 s puff + ONE heavy `.chain` pop;
+  `--blast` sizes it (fighter/infantry 0.7, heavy 1.25, mech 1.1 with a darker fireball and black smoke,
+  infantry puff in dust colour). `unitFlashOut` (0.2 s, opacity + filter only) on `.hull`/`.pips`/`.unitTag`/
+  `.markBadge` at `1.1s + --die-delay`, selector (0,8,0) placed after the flying-drift stop. `.ship[data-dying]`
+  = `animation: none` (the slot never moves). Prototype War Sun `coronaCollapse` 1.4 s -> 0.8 s (spent by the hit).
+  Reduced motion: same selectors in the LAST block, `animation: none; visibility: hidden` (placed before the
+  T-0160 fleet-entry stop, which `fleetEntry.test.tsx` requires to close the block).
+- `domains/battle/BattleFleet.tsx` - death layers for every unit (ground too), debris/lightFlash/3x chain gone.
+- `domains/battle/GroundDeathFx.tsx` - sounds only: infantry cry / mech `groundBlast` at 1100 ms + stagger; no
+  `bodyFall`, `mechPowerDown`, `mechCollapse`. The `GroundDeathFx` component and `GroundCombat.module.css`
+  are deleted.
+- `domains/battle/useBattleFx.ts` - `DYING_MS` 3800 -> 2450, exported; stagger unchanged.
+- `domains/map/components/UnitStack.module.css` - `mapUnitRemoved` 780 ms tumble/shrink -> 360 ms flare-and-gone
+  (rotation fixed at `--map-start-rotation`); `UnitStack/transition.ts` drops `--map-tumble`.
+- Tests: new `domains/battle/unitDeath.test.ts` (no transform in `unitFlashOut`; old keyframes gone; DYING_MS =
+  max end of the CSS death layers = `.deathSmoke` end; last-block reduced-motion stop; `useDyingShips` drops the
+  unit at DYING_MS + stagger; ground sounds at 1100 ms + offset; map keyframes without scale/tumble).
+  Updated `groundCombatFx.test.ts`, `manoeuvres.test.ts` (keyframe list).
+
+QA (frontend/): `tsc` clean; `eslint src/domains/battle src/domains/map src/pages` clean; `vitest --run
+src/domains/battle src/domains/map src/shared/ui src/pages` 85 files / 658 tests passed; `npm run build` ok.
+
+Skipped: frames. No `/dev/units` preview shows a dying unit (every view has `dying: false`), so
+`fx:sheets` cannot capture one, and a hand-driven battle to a kill was too expensive for the limit. No servers
+were started.
+
+Orchestrator decides:
+- Add a `?view=death` preview (fighter, cruiser, dreadnought; infantry + mech) to `DevUnitHardwarePage` so
+  the frames can be taken, or accept the change without stills.
+- `entities/replay/historicalMapTransitions.ts:88` still budgets 780 ms for a map removal (out of my scope).
+  The unit is gone at about 200 ms, so the board waits about 0.4 s longer than it needs to. Shorten it to 360?
+- `docs/ANIMATIONS.md:88` still names `battle/GroundCombat`: change it to `BattleOverlay.module.css` (death block).
+
+R64 row (unit death): "Unit destroyed (any type, battle window + board) - tier B, never blocks. At the hit
+(1.1 s + 280 ms stagger) the sprite flares warm white and is gone in 0.2 s. A fireball with a white core
+(0.5 s, heavy 0.7 s) and one thin shock ring follow, then a smoke puff that thins out by 2.45 s (`DYING_MS`).
+Heavy hulls add one secondary pop. A mech's blast is darker and the infantry puff is dust. Board: a 360 ms
+flare-and-gone. Reduced motion: the unit is not drawn."
+
+Tone rule: one flash in warm white/amber, a brief ring (2.6x rather than 4.2x), a little smoke. There is no
+debris, the 900 px panel light is gone, and heavy ships keep a single extra pop. The size scales with the
+unit, so a fighter's flash stays small.
 
 ## Out of scope
 

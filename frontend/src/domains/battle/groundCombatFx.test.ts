@@ -48,13 +48,8 @@ describe("walka naziemna", () => {
     expect(groundKindOf("dd")).toBeNull();
   });
 
-  it("sekwencje śmierci mieszczą się w czasie konania jednostki (3,8 s)", () => {
-    const all = [
-      ...Object.values(GROUND_DEATH_TIMING.infantry),
-      ...Object.values(GROUND_DEATH_TIMING.mech),
-    ];
-    for (const ms of all) expect(ms).toBeLessThan(3800);
-    expect(GROUND_DEATH_TIMING.mech.blast).toBeGreaterThan(GROUND_DEATH_TIMING.mech.powerDown);
+  it("ground death sounds play at the flash (1.1 s), no fall or collapse sound (T-0165)", () => {
+    expect(GROUND_DEATH_TIMING).toEqual({ infantry: { cry: 1100 }, mech: { blast: 1100 } });
   });
 
   it("ginący oddział nie robi chóru: limit krzyków w oknie czasu", () => {

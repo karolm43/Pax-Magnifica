@@ -8,9 +8,10 @@
  * of its own battle as siblings.
  */
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { DevUnitHardwarePage } from "./DevUnitHardwarePage";
+import { DIE_STAGGER_MS } from "@/domains/battle/useBattleFx";
+import { DEATH_ALIVE_MS, DevUnitHardwarePage } from "./DevUnitHardwarePage";
 
 vi.mock("@/domains/battle/BattleFleet", () => ({
   BattleFleet: ({
@@ -20,12 +21,15 @@ vi.mock("@/domains/battle/BattleFleet", () => ({
   }: {
     align: string;
     entryKey: string;
-    views: { ship: { baseType: string } }[];
+    views: { ship: { baseType: string }; dying: boolean; dieDelay: number }[];
   }) => (
     <div
       data-fleet={entryKey}
       data-align={align}
       data-ships={views.map((view) => view.ship.baseType).join(" ")}
+      // The death preview (T-0166): how many of the side's units are dying, and their stagger.
+      data-dying={views.filter((view) => view.dying).length}
+      data-delays={views.map((view) => view.dieDelay).join(",")}
     />
   ),
 }));
@@ -150,6 +154,56 @@ describe("/dev/units salvos (T-0158)", () => {
       const { unmount } = renderPage(search);
       expectEveryShipFires(search);
       unmount();
+    }
+  });
+});
+
+describe("/dev/units death preview (T-0166)", () => {
+  /** The two rows of `?view=death`, in DOM order: space, then ground. */
+  const rows = () => [...document.querySelectorAll("[data-fleet]")];
+  const shipsIn = (row: Element) => row.getAttribute("data-ships") ?? "";
+  const dyingIn = (row: Element) => Number(row.getAttribute("data-dying") ?? "0");
+  const delaysIn = (row: Element) =>
+    (row.getAttribute("data-delays") ?? "").split(",").map(Number);
+
+  /** Mount `?view=death`, run the alive beat and return the rows as they stand afterwards. */
+  function playDeath() {
+    act(() => void vi.advanceTimersByTime(DEATH_ALIVE_MS));
+    return rows();
+  }
+
+  it("stands the units alive, then kills both rows with the dying stagger", () => {
+    vi.useFakeTimers();
+    try {
+      renderPage("?view=death");
+      // Alive at mount: the preview shows what is about to die, not corpses.
+      expect(rows().map(shipsIn)).toEqual(["fighter cruiser dreadnought", "infantry mech"]);
+      expect(rows().map(dyingIn)).toEqual([0, 0]);
+
+      const [space, ground] = playDeath();
+      expect([dyingIn(space), dyingIn(ground)]).toEqual([3, 2]);
+      // Staggered one unit after another, exactly as `useDyingShips` lays out a lost squadron.
+      expect(delaysIn(space)).toEqual([0, DIE_STAGGER_MS, 2 * DIE_STAGGER_MS]);
+      expect(delaysIn(ground)).toEqual([0, DIE_STAGGER_MS]);
+      // Both are dying: the look itself comes from `BattleFleet` + the battle CSS (T-0165).
+      expect(space.getAttribute("data-align")).toBe("left");
+      expect(ground.getAttribute("data-align")).toBe("left");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("Replay arms the death sequence again", () => {
+    vi.useFakeTimers();
+    try {
+      renderPage("?view=death");
+      expect(playDeath().map(dyingIn)).toEqual([3, 2]);
+
+      fireEvent.click(screen.getByRole("button", { name: /Replay/ }));
+      expect(rows().map(dyingIn)).toEqual([0, 0]);
+      expect(playDeath().map(dyingIn)).toEqual([3, 2]);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

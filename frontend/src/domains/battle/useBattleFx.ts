@@ -16,7 +16,12 @@ import { countDice, diceLandMs, volleyStartMs } from "./diceRoll";
  *   pocisków do animacji (strona, tor, trafienie, opóźnienie).
  */
 
-const DYING_MS = 3800;
+/**
+ * Life of a destroyed unit on the field (T-0165): the bolts land at 1.1 s, the flash and the shock
+ * follow, and the smoke puff (`.deathSmoke`, 1.2 s from 1.25 s) is the last layer, gone at 2.45 s.
+ * Must equal the CSS total (asserted in `unitDeath.test.ts`); the stagger is added per unit.
+ */
+export const DYING_MS = 2450;
 /**
  * Zgony jednej salwy NIE w tej samej chwili: kolejne egzemplarze giną co tyle ms (wybuchy
  * i dźwięki nie nakładają się w jeden huk), najwyżej `DIE_STAGGER_MAX` kroków.

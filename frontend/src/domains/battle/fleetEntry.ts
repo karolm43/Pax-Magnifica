@@ -21,10 +21,51 @@ export const WAVE_RANK_MS = 320;
 export const WAVE_PHASE_MS = 160;
 /** The longest faction entrance ends this long after its ship landed (see the CSS anchors). */
 export const FX_TAIL_MS = 400;
-/** War sun emergence (`emergeLeft/Right`, `portalOpen`, `coronaIn`: 10 s) plus a margin. */
+/** War sun emergence (`emergeLeft/Right`, `emergeSlide`, `portalOpen`: 10 s) plus a margin. */
 export const EMERGE_MS = 10400;
 /** Moment the war sun has slid into its slot (82 % of `emerge*`): its arrival sound. */
 export const EMERGE_LAND_MS = 8200;
+
+/** `emergeLeft/Right` slide: it starts at the 34 % stop and lands at the 82 % stop. */
+export const EMERGE_SLIDE_STOPS = [0.34, 0.82] as const;
+/** The emergence curve (`cubic-bezier(0.3, 0.1, 0.2, 1)`, applied per keyframe segment). */
+export const EMERGE_CURVE = [0.3, 0.1, 0.2, 1] as const;
+/** Share of the sprite still behind the forge opening at the two slide stops (mask edge, T-0168). */
+export const EMERGE_HIDDEN = [0.92, 0.1] as const;
+
+/** CSS `cubic-bezier(x1, y1, x2, y2)` at time fraction `x` (bisection on the curve parameter). */
+export function cubicBezierAt(x: number, [x1, y1, x2, y2]: readonly number[]): number {
+  const coord = (s: number, a: number, b: number) => 3 * (1 - s) ** 2 * s * a + 3 * (1 - s) * s ** 2 * b + s ** 3;
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 60; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (coord(mid, x1, x2) < x) lo = mid;
+    else hi = mid;
+  }
+  return coord((lo + hi) / 2, y1, y2);
+}
+
+/**
+ * Moment the war sun's centre clears the forge opening: the hidden share of the sprite (eased from
+ * `EMERGE_HIDDEN[0]` to `[1]` over the slide) reaches one half. The Prototype War Sun's corona, II ring,
+ * II gantry/slag and I glare start here (CSS `--emerge-clear`, T-0168), on arrival as in T-0160.
+ */
+export function emergeClearMs(): number {
+  const [from, to] = EMERGE_SLIDE_STOPS;
+  const [start, end] = EMERGE_HIDDEN;
+  const target = (start - 0.5) / (start - end); // eased progress at which half the sprite is out
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 60; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (cubicBezierAt(mid, EMERGE_CURVE) < target) lo = mid;
+    else hi = mid;
+  }
+  return (from + ((lo + hi) / 2) * (to - from)) * (EMERGE_MS - 400);
+}
+
+export const EMERGE_CLEAR_MS = emergeClearMs();
 
 /** Ground attackers: `groundDrop` starts at 0.5 s + rank * 0.35 s + index * 0.14 s and lasts 1.15 s. */
 export const DROP_START_MS = 500;

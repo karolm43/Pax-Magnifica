@@ -379,6 +379,10 @@
   --fly-at: calc(var(--rank, 0) * 0.32s + var(--ph, 0) * 0.16s);
   --arrive-at: calc(var(--fly-at) + 3.4s);
   --wave-arrive-at: calc(var(--rank, 0) * 0.32s + 0.16s + 3.4s);
+  /* War sun: the moment its centre clears the forge opening (half the sprite out of the mask edge on
+     the `emergeLeft/Right` curve) = `EMERGE_CLEAR_MS` in `fleetEntry.ts` (T-0168). The Prototype War
+     Sun's corona, II ring, II gantry/slag and I glare start here: effects on arrival, as T-0160. */
+  --emerge-clear: 4.84s;
 }
 
 /* Slow and heavy (docs/ANIMATIONS.md, Tone): a long brake on one curve, every control point inside
@@ -395,6 +399,43 @@
 
 .formation:not([data-emerged]) .ship[data-side="right"][data-base="ws"] .emerge {
   animation: emergeRight 10s cubic-bezier(0.3, 0.1, 0.2, 1) both;
+}
+
+/* The slit that hides the part still "behind" the wormhole is a SOFT mask, not a `clip-path: inset()`
+   (T-0168): a clip cut the sprite's drop-shadow glow at the box edges, so a pale hard-edged rectangle
+   came out of the wormhole. The padding (cancelled by the margin, so the sprite does not move) gives
+   the glow room inside the mask box; the mask image is twice that box wide with a feathered edge at
+   its middle, and `emergeLeft/Right` slide it so the edge stays on the slit (see `--emerge-pad`). */
+.formation:not([data-emerged]) .ship[data-base="ws"] .emerge {
+  --emerge-pad: calc(var(--slot) * 0.35);
+  padding: var(--emerge-pad);
+  margin: calc(var(--emerge-pad) * -1);
+  -webkit-mask-image: linear-gradient(90deg, var(--emerge-mask));
+  mask-image: linear-gradient(90deg, var(--emerge-mask));
+  -webkit-mask-size: 200% 100%;
+  mask-size: 200% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+/* At rest (reduced motion, or a war sun destroyed mid-emergence) the edge lies outside the sprite. */
+.formation:not([data-emerged]) .ship[data-side="left"][data-base="ws"] .emerge {
+  --emerge-mask: transparent 48%, #000 52%;
+  -webkit-mask-position: 100% 0;
+  mask-position: 100% 0;
+}
+
+.formation:not([data-emerged]) .ship[data-side="right"][data-base="ws"] .emerge {
+  --emerge-mask: #000 48%, transparent 52%;
+  -webkit-mask-position: 0% 0;
+  mask-position: 0% 0;
+}
+
+/* The war sun's own parts (Prototype War Sun corona, entrance/slag host) ride the emergence with the
+   sprite: the same translate, curve and clock as `emergeLeft/Right`, so they are on the sun in every
+   frame instead of waiting at the slot (corona) or at the sun's 0 % position (T-0168). */
+.formation:not([data-emerged]) .ship[data-base="ws"] .pwsFx {
+  animation: emergeSlide 10s cubic-bezier(0.3, 0.1, 0.2, 1) both;
 }
 
 /* Szereg: rozmiary, kolumny i odstępy liczy `planFormation` (formationLayout.ts) - mała flota
@@ -938,10 +979,12 @@
   filter: grayscale(0.7) brightness(0.6);
 }
 
-/* Zniszczony: najpierw dolatują pociski, potem wybuch (opóźnienie). */
+/* Destroyed (T-0165): the bolts land first (1.1 s), then one short heavy flash and the unit is
+   gone. The slot itself never moves; the sprite flashes out (`unitFlashOut`, death block after the
+   ground section) while the blast layers in the slot play on. */
 .ship[data-dying] {
   pointer-events: none;
-  animation: shipDie 2.6s ease-in calc(1.1s + var(--die-delay, 0ms)) both;
+  animation: none;
 }
 
 /* Only without manoeuvres (faction animations "short" / "off"): the ranks sway in place. */
@@ -960,16 +1003,21 @@
 }
 
 .formation[data-entered] .ship[data-dying] {
-  animation: shipDie 2.6s ease-in calc(1.1s + var(--die-delay, 0ms)) both;
+  animation: none;
 }
 
-/* Okręt zniszczony, zanim flota skończyła wlot (Assault Cannon i inne efekty startu walki):
-   śmierć wygrywa z animacją wlotu — inaczej ginący statek wlatywał na pole drugi raz. */
+/* A ship destroyed before its fleet finished the fly-in (Assault Cannon and other start-of-combat
+   effects): death beats the entrance - it flashes out in its slot instead of flying in again. */
 .formation:not([data-entered]) .ship[data-dying] {
-  animation: shipDie 2.6s ease-in calc(1.1s + var(--die-delay, 0ms)) both;
+  animation: none;
 }
 
 .formation:not([data-emerged]) .ship[data-dying][data-base="ws"][data-side] .emerge {
+  animation: none;
+}
+
+/* Its parts stand with it in the slot (T-0168: they ride the emergence, `emergeSlide`). */
+.formation:not([data-emerged]) .ship[data-dying][data-base="ws"] .pwsFx {
   animation: none;
 }
 
@@ -1049,49 +1097,110 @@
   background: linear-gradient(90deg, rgba(29, 78, 216, 0.92), rgba(185, 28, 28, 0.92));
 }
 
+/* UNIT DEATH (T-0165, tone rule of docs/ANIMATIONS.md: weight, not a firework). At the hit
+   (`1.1s + --die-delay`) one warm white/amber fireball with a white core, a brief shock ring and a
+   thin smoke puff that thins out within ~1.2 s. No debris storm, no panel-wide light. Size from
+   `--blast`: fighter and infantry small, dreadnought/flagship/war sun larger and a beat longer
+   (plus ONE secondary pop). Every death layer ends by 2.45 s = `DYING_MS` in `useBattleFx.ts`. */
 .explosion {
   position: absolute;
-  /* Koło na środku kadłuba; duży okręt małej floty nie wybucha na cały ekran (górna granica). */
-  --fx: calc(min(var(--slot), 170px) * 1.4);
+  --blast: 1;
+  /* Centred on the hull; a big ship of a small fleet does not blow up across the screen. */
+  --fx: calc(min(var(--slot), 170px) * 1.15 * var(--blast));
   left: 50%;
   top: calc(var(--hull-h, var(--slot)) / 2);
+  z-index: 3;
   width: var(--fx);
   height: var(--fx);
   margin: calc(var(--fx) / -2) 0 0 calc(var(--fx) / -2);
   border-radius: 50%;
   mix-blend-mode: screen;
-  filter: drop-shadow(0 0 18px rgba(251, 146, 60, 0.9));
-  background: radial-gradient(circle, rgba(255, 245, 220, 0.95) 0%, rgba(251, 191, 36, 0.8) 22%, rgba(234, 88, 12, 0.55) 45%, transparent 70%);
-  animation: explode 2.2s ease-out calc(1.1s + var(--die-delay, 0ms)) both;
   pointer-events: none;
+  opacity: 0;
+  filter: drop-shadow(0 0 12px rgba(251, 146, 60, 0.8));
+  background: radial-gradient(circle, rgba(255, 248, 230, 0.98) 0%, rgba(253, 200, 90, 0.85) 24%, rgba(234, 88, 12, 0.5) 46%, transparent 68%);
+  animation: explode 0.5s ease-out calc(1.1s + var(--die-delay, 0ms)) both;
 }
 
-/* Błysk rdzenia: krótki biały „flash frame" na początku wybuchu. */
+/* Core flash: the short white flash frame at the hit. */
 .explosion::before {
   content: "";
   position: absolute;
-  inset: 22%;
+  inset: 18%;
   border-radius: 50%;
-  background: radial-gradient(circle, #ffffff 0%, rgba(255, 250, 235, 0.9) 35%, transparent 70%);
+  background: radial-gradient(circle, #ffffff 0%, rgba(255, 250, 235, 0.92) 38%, transparent 70%);
   opacity: 0;
-  animation: coreFlash 0.45s ease-out calc(1.1s + var(--die-delay, 0ms)) both;
+  animation: coreFlash 0.3s ease-out calc(1.1s + var(--die-delay, 0ms)) both;
 }
 
-/* Fala uderzeniowa: cienki pierścień uciekający daleko poza kadłub. */
+/* Shock: one thin ring, just past the hull, gone in a blink. */
 .explosion::after {
   content: "";
   position: absolute;
   inset: 30%;
   border-radius: 50%;
   border: 2px solid rgba(255, 237, 213, 0.85);
-  box-shadow:
-    0 0 14px rgba(251, 146, 60, 0.7),
-    inset 0 0 10px rgba(251, 146, 60, 0.45);
+  box-shadow: 0 0 10px rgba(251, 146, 60, 0.6);
   opacity: 0;
-  animation: shockwave 1.4s cubic-bezier(0.1, 0.7, 0.3, 1) calc(1.15s + var(--die-delay, 0ms)) both;
+  animation: shockwave 0.6s cubic-bezier(0.1, 0.7, 0.3, 1) calc(1.12s + var(--die-delay, 0ms)) both;
 }
 
-/* Ciężkie okręty: wtórne detonacje wzdłuż kadłuba, zanim pęknie reaktor. */
+/* A thin smoke puff where the unit was; it thins out and is the last thing on screen. */
+.deathSmoke {
+  position: absolute;
+  --fx: calc(min(var(--slot), 170px) * 0.95 * var(--blast, 1));
+  left: 50%;
+  top: calc(var(--hull-h, var(--slot)) / 2);
+  z-index: 2;
+  width: var(--fx);
+  height: var(--fx);
+  margin: calc(var(--fx) / -2) 0 0 calc(var(--fx) / -2);
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  filter: blur(3px);
+  background: radial-gradient(circle, rgba(120, 116, 112, 0.55) 0%, rgba(80, 78, 76, 0.3) 45%, transparent 70%);
+  animation: deathSmoke 1.2s ease-out calc(1.25s + var(--die-delay, 0ms)) both;
+}
+
+.ship[data-base="ff"] .explosion,
+.ship[data-base="ff"] .deathSmoke,
+.ship[data-ground="infantry"] .explosion,
+.ship[data-ground="infantry"] .deathSmoke {
+  --blast: 0.7;
+}
+
+.ship[data-heavy] .explosion,
+.ship[data-heavy] .deathSmoke {
+  --blast: 1.25;
+}
+
+/* Heavy hulls hold the fireball a beat longer. */
+.ship[data-heavy] .explosion {
+  animation-duration: 0.7s;
+}
+
+.ship[data-heavy] .explosion::after {
+  animation-duration: 0.75s;
+}
+
+/* A mech: a slightly bigger, darker blast (fire into black smoke, not a space flash). */
+.ship[data-ground="mech"] .explosion {
+  --blast: 1.1;
+  background: radial-gradient(circle, rgba(255, 244, 214, 0.95) 0%, rgba(251, 146, 60, 0.85) 22%, rgba(154, 52, 18, 0.65) 44%, rgba(60, 34, 20, 0.35) 58%, transparent 70%);
+}
+
+.ship[data-ground="mech"] .deathSmoke {
+  --blast: 1.1;
+  background: radial-gradient(circle, rgba(52, 48, 44, 0.7) 0%, rgba(36, 34, 32, 0.4) 45%, transparent 70%);
+}
+
+/* Infantry on the ground: the puff is dust, not smoke. */
+.ship[data-ground="infantry"] .deathSmoke {
+  background: radial-gradient(circle, rgba(190, 170, 136, 0.55) 0%, rgba(140, 118, 90, 0.3) 45%, transparent 70%);
+}
+
+/* Heavy ships: ONE secondary pop on the hull a beat after the core flash. */
 .chain {
   position: absolute;
   left: var(--x);
@@ -1105,52 +1214,35 @@
   pointer-events: none;
   opacity: 0;
   background: radial-gradient(circle, #fffbeb 0%, rgba(253, 186, 116, 0.9) 30%, rgba(234, 88, 12, 0.5) 55%, transparent 72%);
-  animation: chainPop 0.7s ease-out calc(var(--d) + var(--die-delay, 0ms)) both;
-}
-
-/* Światło wybuchu ciężkiego okrętu rozlewa się na cały panel floty. */
-.lightFlash {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  z-index: -1;
-  width: 900px;
-  height: 900px;
-  margin: -450px 0 0 -450px;
-  border-radius: 50%;
-  pointer-events: none;
-  mix-blend-mode: screen;
-  opacity: 0;
-  background: radial-gradient(circle, rgba(255, 196, 120, 0.32), rgba(251, 146, 60, 0.1) 35%, transparent 65%);
-  animation: lightFlash 1.6s ease-out calc(1.15s + var(--die-delay, 0ms)) both;
+  animation: chainPop 0.45s ease-out calc(1.32s + var(--die-delay, 0ms)) both;
 }
 
 @keyframes coreFlash {
   0% {
     opacity: 0;
-    transform: scale(0.4);
+    transform: scale(0.5);
   }
-  25% {
+  30% {
     opacity: 1;
     transform: scale(1);
   }
   100% {
     opacity: 0;
-    transform: scale(1.5);
+    transform: scale(1.3);
   }
 }
 
 @keyframes shockwave {
   0% {
     opacity: 0;
-    transform: scale(0.4);
+    transform: scale(0.5);
   }
-  12% {
-    opacity: 0.95;
+  15% {
+    opacity: 0.9;
   }
   100% {
     opacity: 0;
-    transform: scale(4.2);
+    transform: scale(2.6);
     border-width: 0.5px;
   }
 }
@@ -1166,102 +1258,40 @@
   }
   100% {
     opacity: 0;
+    transform: scale(1.4);
+  }
+}
+
+@keyframes deathSmoke {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  25% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 0;
     transform: scale(1.5);
   }
 }
 
-@keyframes lightFlash {
+/* The sprite at the hit: it flares warm white and is gone at the peak - no jitter, no shrink, no
+   fall. Only opacity and filter change; the slot stays where it is. */
+@keyframes unitFlashOut {
   0% {
-    opacity: 0;
-  }
-  15% {
     opacity: 1;
+    filter: none;
   }
+  55% {
+    opacity: 1;
+    filter: brightness(3.2) saturate(0.5) drop-shadow(0 0 10px rgba(253, 200, 120, 0.95));
+  }
+  56%,
   100% {
     opacity: 0;
+    filter: brightness(3.2) saturate(0.5);
   }
-}
-
-/* Okruchy kadłuba rozlatujące się przy zniszczeniu. */
-.debris {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 6px;
-  height: 3px;
-  border-radius: 1px;
-  background: rgba(200, 205, 215, 0.9);
-  box-shadow: 0 0 6px rgba(251, 146, 60, 0.9);
-  opacity: 0;
-  pointer-events: none;
-  animation: debrisFly 2.2s ease-out calc(1.5s + var(--die-delay, 0ms)) both;
-}
-
-@keyframes debrisFly {
-  0% {
-    opacity: 0;
-    transform: translate(0, 0) rotate(0);
-  }
-  10% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(var(--dx), var(--dy)) rotate(var(--rot));
-  }
-}
-
-/* ŚMIERĆ JEDNOSTEK NAZIEMNYCH — piechota i mech giną inaczej (efekty: `GroundDeathFx` +
-   `GroundCombat.module.css`). Sam szyk/slot stoi w miejscu (pył i wrak zostają na ziemi);
-   rusza się tylko kadłub (`.hull`) ze sprite'em. Kierunek upadku: od wroga (`--dir`). */
-.ship[data-dying][data-ground],
-.formation[data-entered] .ship[data-dying][data-ground] {
-  animation: none;
-}
-
-.ship[data-dying][data-ground] .pips,
-.ship[data-dying][data-ground] .unitTag {
-  visibility: hidden;
-}
-
-/* PIECHOTA: odrzut od trafienia, upadek na plecy, chwila w bezruchu, zniknięcie. */
-.overlay .ship[data-dying][data-ground="infantry"] .hull {
-  transform-origin: 50% 88%;
-  animation: infantryFall 2.7s cubic-bezier(0.4, 0, 0.6, 1) calc(1.1s + var(--die-delay, 0ms)) both;
-}
-
-/* MECH: drży pod ostrzałem i żarzy się, osuwa na kolana, wybucha; zostaje ciemny wrak. */
-.overlay .ship[data-dying][data-ground="mech"] .hull {
-  transform-origin: 50% 92%;
-  animation: mechDie 2.7s linear calc(1.1s + var(--die-delay, 0ms)) both;
-}
-
-@keyframes infantryFall {
-  /* Trafienie: biało-czerwony błysk i odrzut od wroga, potem żołnierz kuli się i zapada
-     w kurz (bez kładzenia żetonu na boku — wyglądało jak przewrócona flaga). */
-  0% { opacity: 1; transform: none; filter: none; }
-  5% { transform: translateX(calc(var(--dir) * 6px)); filter: brightness(2.4) sepia(0.6) hue-rotate(-30deg); }
-  12% { transform: translateX(calc(var(--dir) * 9px)); filter: brightness(1.2); }
-  26% { transform: translate(calc(var(--dir) * 11px), 7px) scale(0.92, 0.62); filter: brightness(0.7); }
-  34% { opacity: 1; transform: translate(calc(var(--dir) * 11px), 9px) scale(0.94, 0.56); filter: grayscale(0.5) brightness(0.5); }
-  62% { opacity: 0.55; transform: translate(calc(var(--dir) * 11px), 11px) scale(0.94, 0.5); filter: grayscale(0.9) brightness(0.35) blur(0.5px); }
-  100% { opacity: 0; transform: translate(calc(var(--dir) * 11px), 13px) scale(0.94, 0.42); filter: grayscale(1) brightness(0.25) blur(1px); }
-}
-
-@keyframes mechDie {
-  0% { opacity: 1; transform: none; filter: none; }
-  3% { transform: translateX(calc(var(--dir) * 5px)); filter: brightness(2.2); }
-  7% { transform: translateX(calc(var(--dir) * -2px)); filter: brightness(1); }
-  12% { transform: translate(2px, 1px); filter: drop-shadow(0 0 6px rgba(239, 68, 68, 0.6)); }
-  16% { transform: translate(-2px, 0); }
-  21% { transform: translate(1px, 2px); filter: brightness(1.3) drop-shadow(0 0 10px rgba(239, 68, 68, 0.8)); }
-  26% { transform: translate(-1px, 2px); filter: brightness(0.9) drop-shadow(0 0 6px rgba(239, 68, 68, 0.5)); }
-  31% { transform: translate(calc(var(--dir) * 2px), 4px) scaleY(0.96); filter: brightness(1.5) drop-shadow(0 0 14px rgba(239, 68, 68, 0.9)); }
-  36% { transform: translate(0, 6px) scaleY(0.92); filter: brightness(3) drop-shadow(0 0 22px rgba(251, 146, 60, 1)); }
-  44% { transform: translate(calc(var(--dir) * 6px), 13px) scaleY(0.84); filter: grayscale(0.6) brightness(0.35); }
-  48% { transform: translate(calc(var(--dir) * 6px), 11px) scaleY(0.86); }
-  85% { opacity: 1; transform: translate(calc(var(--dir) * 6px), 13px) scaleY(0.84); filter: grayscale(0.8) brightness(0.3); }
-  100% { opacity: 0; transform: translate(calc(var(--dir) * 6px), 14px) scaleY(0.84); filter: grayscale(1) brightness(0.2); }
 }
 
 /* Spis jednostek strony. */
@@ -2330,8 +2360,9 @@
   animation: coronaPulse 3.4s ease-in-out infinite;
 }
 
+/* `emergeSlide`: the corona comes out of the forge on the sun, not at the slot (T-0168). */
 .formation:not([data-emerged]) .ship[data-proto] .corona {
-  animation: coronaIn 10s ease-out both, coronaPulse 3.4s ease-in-out infinite;
+  animation: coronaIn 2.5s ease-out var(--emerge-clear) both, coronaPulse 3.4s ease-in-out infinite, emergeSlide 10s cubic-bezier(0.3, 0.1, 0.2, 1) both;
 }
 
 .coronaRing {
@@ -2368,8 +2399,11 @@
     drop-shadow(0 0 4px rgba(255, 237, 180, 0.8));
 }
 
-.ship[data-dying][data-proto] .corona {
-  animation: coronaCollapse 1.4s ease-in calc(var(--die-delay, 0ms) + 300ms) both;
+/* The corona collapses while the bolts fly in and is spent by the hit (1.1 s), when the hull flashes
+   out (T-0165). */
+.ship[data-dying][data-proto] .corona,
+.formation:not([data-emerged]) .ship[data-dying][data-proto] .corona {
+  animation: coronaCollapse 0.8s ease-in calc(var(--die-delay, 0ms) + 300ms) both;
 }
 
 /* The Prototype War Sun's shot is not the war sun ball (T-0145): the ball is hidden and a
@@ -2696,12 +2730,11 @@
   }
 }
 
+/* From `--emerge-clear` (the sun's centre out of the forge) the corona and its II ring fade in. */
 @keyframes coronaIn {
-  0%,
-  30% {
+  0% {
     opacity: 0;
   }
-  55%,
   100% {
     opacity: 1;
   }
@@ -3095,12 +3128,18 @@
 
 /* Wysunięcie z wormhole: okręt jedzie do przodu, a część „za szczeliną" jest jeszcze ukryta
    (clip-path odsłania od dziobu). Lewa strona leci w prawo, prawa w lewo. */
+/* The feathered mask edge (`.emerge` during the emergence, T-0168) sits where the old
+   `clip-path: inset()` cut: 92 % of the sprite hidden at the start, 10 % at the 82 % stop, none at the
+   end. With the mask box padded by 0.35 slot on each side (B = 1.7 slot) and the mask image 2B wide
+   with its edge in the middle, the edge lies at B x (1 - p) for `mask-position: p`, i.e.
+   p = 1 - (0.35 + hidden) / 1.7 on the left and p = 1 - (0.35 + 1 - hidden) / 1.7 on the right. */
 @keyframes emergeLeft {
   0%,
   34% {
     opacity: 0;
     translate: calc(var(--slot) * -0.8) 0;
-    clip-path: inset(0 0 0 92%);
+    -webkit-mask-position: 25.3% 0;
+    mask-position: 25.3% 0;
     filter: brightness(2.2);
   }
   38% {
@@ -3108,13 +3147,15 @@
   }
   82% {
     translate: 0 0;
-    clip-path: inset(0 0 0 10%);
+    -webkit-mask-position: 73.5% 0;
+    mask-position: 73.5% 0;
     filter: brightness(1.3);
   }
   100% {
     opacity: 1;
     translate: 0 0;
-    clip-path: inset(0 0 0 0);
+    -webkit-mask-position: 100% 0;
+    mask-position: 100% 0;
     filter: none;
   }
 }
@@ -3124,7 +3165,8 @@
   34% {
     opacity: 0;
     translate: calc(var(--slot) * 0.8) 0;
-    clip-path: inset(0 92% 0 0);
+    -webkit-mask-position: 74.7% 0;
+    mask-position: 74.7% 0;
     filter: brightness(2.2);
   }
   38% {
@@ -3132,14 +3174,29 @@
   }
   82% {
     translate: 0 0;
-    clip-path: inset(0 10% 0 0);
+    -webkit-mask-position: 26.5% 0;
+    mask-position: 26.5% 0;
     filter: brightness(1.3);
   }
   100% {
     opacity: 1;
     translate: 0 0;
-    clip-path: inset(0 0 0 0);
+    -webkit-mask-position: 0% 0;
+    mask-position: 0% 0;
     filter: none;
+  }
+}
+
+/* The sprite's translate alone, for the parts that ride the emergence with it (corona, `.pwsFx`):
+   same keyframe stops, so the same curve puts them on the sprite in every frame. */
+@keyframes emergeSlide {
+  0%,
+  34% {
+    translate: calc(var(--slot) * 0.8 * var(--dir, -1)) 0;
+  }
+  82%,
+  100% {
+    translate: 0 0;
   }
 }
 
@@ -3285,46 +3342,18 @@
   }
 }
 
-@keyframes shipDie {
-  0% {
-    opacity: 1;
-    transform: none;
-  }
-  12% {
-    transform: translate(3px, -2px);
-    filter: brightness(2.2) drop-shadow(0 0 16px rgba(251, 191, 36, 1));
-  }
-  24% {
-    transform: translate(-4px, 2px);
-    filter: brightness(1.2) drop-shadow(0 0 10px rgba(220, 38, 38, 0.9));
-  }
-  38% {
-    transform: translate(4px, 3px);
-    filter: brightness(3) drop-shadow(0 0 26px rgba(251, 191, 36, 1));
-  }
-  60% {
-    opacity: 1;
-    transform: translate(-1px, 2px) scale(1.03);
-    filter: brightness(1.6) drop-shadow(0 0 20px rgba(234, 88, 12, 0.9));
-  }
-  100% {
-    opacity: 0;
-    transform: scale(0.8);
-    filter: brightness(0.4);
-  }
-}
-
 @keyframes explode {
   0% {
     opacity: 0;
-    transform: scale(0.3);
+    transform: scale(0.35);
   }
-  25% {
+  18% {
     opacity: 1;
+    transform: scale(1);
   }
   100% {
     opacity: 0;
-    transform: scale(2.8);
+    transform: scale(1.35);
   }
 }
 
@@ -3461,7 +3490,6 @@
   .smoke,
   .retreatTag,
   .sustainSpark,
-  .debris,
   .muzzle,
   .blast,
   .sustainFx,
@@ -3469,7 +3497,7 @@
   .die,
   .result,
   .chain,
-  .lightFlash,
+  .deathSmoke,
   .explosion::before,
   .explosion::after,
   .ship[data-mark]::before {
@@ -3567,6 +3595,17 @@
 .overlay[data-kind="ground"] .ship[data-ground="mech"]:not([data-dying]) .hull {
   animation: mechIdle 5.6s ease-in-out infinite;
   animation-delay: calc(var(--ph, 0) * -5.6s);
+}
+
+/* UNIT DEATH, the sprite (T-0165): every unit - ship, fighter, war sun, infantry, mech - flares and
+   is gone at the hit. The hull selector matches the flying-ship drift stop above
+   (`.overlay[data-flying][data-kind="space"] ... .hull`, 0,8,0) and comes later, so it wins in space,
+   on the ground and mid-entrance alike. The repeated stop is in the LAST reduced-motion block. */
+.overlay[data-kind] .formation .ship[data-dying][data-side][data-base] .hull,
+.ship[data-dying] .pips,
+.ship[data-dying] .unitTag,
+.ship[data-dying] .markBadge {
+  animation: unitFlashOut 0.2s ease-out calc(1.1s + var(--die-delay, 0ms)) both;
 }
 
 /* Atmosfera: dryfujący dym/pył i błyski odległej artylerii na horyzoncie. */
@@ -6534,7 +6573,7 @@
   opacity: 0;
 }
 
-/* Entrance I (the war sun breaks out of its star forge at 3.4 s, `emerge*`): a white THERMAL GLARE
+/* Entrance I (the war sun clears its star forge at `--emerge-clear`, `emerge*`): a white THERMAL GLARE
    blooms over the fleet as it comes out - "enough thermal glare to blind standard optics". */
 .pwsFx[data-pws-fx="1"]::before {
   inset: -140%;
@@ -6543,8 +6582,9 @@
   background: radial-gradient(circle, #fff 0 10%, rgba(255, 247, 214, 0.85) 22%, rgba(253, 186, 116, 0.4) 40%, transparent 62%);
 }
 
+/* Timed from `--emerge-clear` (T-0168): the glare blooms once the sun's centre is out of the forge. */
 .formation:not([data-emerged]) .pwsFx[data-pws-fx="1"]::before {
-  animation: pwsGlare 1.6s ease-out 3.5s both;
+  animation: pwsGlare 1.6s ease-out calc(var(--emerge-clear) + 0.2s) both;
 }
 
 /* Entrance II: it "broke clear of the gantry" - four dark gantry struts round it snap away outward
@@ -6572,12 +6612,14 @@
   filter: drop-shadow(0 0 3px rgba(249, 115, 22, 1));
 }
 
+/* Timed from `--emerge-clear` (T-0168): the gantry breaks as the sun's centre clears the forge, the
+   slag follows 0.2 s later (the old 3.3 s / 3.5 s pair kept its spacing). */
 .formation:not([data-emerged]) .pwsFx[data-pws-fx="2"]::before {
-  animation: pwsGantry 1.3s ease-out 3.3s both;
+  animation: pwsGantry 1.3s ease-out var(--emerge-clear) both;
 }
 
 .formation:not([data-emerged]) .pwsFx[data-pws-fx="2"]::after {
-  animation: pwsSlagFall 1.8s ease-in 3.5s both;
+  animation: pwsSlagFall 1.8s ease-in calc(var(--emerge-clear) + 0.2s) both;
 }
 
 @keyframes pwsGlare {
@@ -7478,13 +7520,24 @@
     animation: none;
   }
 
+  /* Unit death (T-0165): no flash - a destroyed unit is simply not drawn (the blast layers stay at
+     their resting opacity 0, stopped in the first block). Same selectors as the flash-out rule. */
+  .overlay[data-kind] .formation .ship[data-dying][data-side][data-base] .hull,
+  .ship[data-dying] .pips,
+  .ship[data-dying] .unitTag,
+  .ship[data-dying] .markBadge {
+    animation: none;
+    visibility: hidden;
+  }
+
   /* Fleet entrance (T-0160): the ships stand in their slots and the war sun stands out of its
      wormhole - the fly-in and the emergence rules repeated verbatim (they outrank `.ship`, `.emerge`
      and `.corona` of the first block). */
   .formation:not([data-entered]) .ship:not([data-base="ws"]),
   .formation:not([data-emerged]) .ship[data-side="left"][data-base="ws"] .emerge,
   .formation:not([data-emerged]) .ship[data-side="right"][data-base="ws"] .emerge,
-  .formation:not([data-emerged]) .ship[data-proto] .corona {
+  .formation:not([data-emerged]) .ship[data-proto] .corona,
+  .formation:not([data-emerged]) .ship[data-base="ws"] .pwsFx {
     animation: none;
   }
 }

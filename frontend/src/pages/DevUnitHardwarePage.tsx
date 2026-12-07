@@ -47,6 +47,9 @@
  *   ?view=cfflight&at=<ms>                 map: plain carrier + Advanced Carrier I/II flight engines, and
  *                                          fighter groups flying alone (plain, crystal I, crystal II)
  *   ?view=cfrest                           map at rest: Advanced Carrier I/II, crystal fighter I/II badges
+ *   ?view=death                            unit death (T-0166): a space row (fighter, cruiser, dreadnought)
+ *                                          and a ground row (infantry, mech) stand alive for ~1 s, then die
+ *                                          in the battle window's flash; Replay plays it again
  *
  * `data-frozen` on the page root tells a screenshot script the frame is ready. The "Replay" chip
  * remounts the preview with fresh arrival keys, so the entrance and the salvo play again.
@@ -68,7 +71,12 @@ import { DEFAULT_GAME_ID } from "@/config";
 import { BattleFleet } from "@/domains/battle/BattleFleet";
 import { BATTLE_BACKGROUND, VolleyLayer } from "@/domains/battle/BattleVolley";
 import { setBattleMuted } from "@/domains/battle/battleSound";
-import type { Bolt, ShipView, Volley } from "@/domains/battle/useBattleFx";
+import {
+  DIE_STAGGER_MS,
+  type Bolt,
+  type ShipView,
+  type Volley,
+} from "@/domains/battle/useBattleFx";
 import battleStyles from "@/domains/battle/BattleOverlay.module.css";
 import { MapTile } from "@/domains/map/components/MapTile";
 import type { PlayerDataResponse } from "@/entities/data/types";
@@ -1198,6 +1206,109 @@ function CarrierFighterRest() {
   );
 }
 
+/** How long the death preview stands alive before its units die (T-0166). */
+export const DEATH_ALIVE_MS = 1000;
+
+/**
+ * The death preview's own timing (T-0166): the units are mounted alive and, after `DEATH_ALIVE_MS`,
+ * every one of them is marked `dying` with the stagger `useDyingShips` gives a destroyed squadron
+ * (`DIE_STAGGER_MS`). The look itself is the production one - `BattleFleet` renders the ships,
+ * `BattleOverlay.module.css` (T-0165) flashes them out. The wrecks stay in the DOM (the CSS ends at
+ * `opacity: 0`), so Replay remounts the view and the whole sequence plays again.
+ */
+function useDeathPreview(views: ShipView[]): ShipView[] {
+  const [dead, setDead] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDead(true), DEATH_ALIVE_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (!dead) return views;
+  return views.map((view, index) => ({
+    ...view,
+    dying: true,
+    dieDelay: index * DIE_STAGGER_MS,
+  }));
+}
+
+/**
+ * One death row of `/dev/units?view=death` (T-0166): a side stands in the battle window for a
+ * moment and then dies. `kind` picks the window's space or ground death layers, the very CSS a real
+ * battle runs.
+ */
+function DeathRow({
+  kind,
+  faction,
+  color,
+  label,
+  rows,
+  height,
+}: {
+  kind: "space" | "ground";
+  faction: string;
+  color: string;
+  label: string;
+  rows: BattleUnit[];
+  height: string;
+}) {
+  const fleet = devSide(faction, rows);
+  const views = useDeathPreview(fleet.views);
+  const entryKey = useEntryKey(`dev-death-${kind}`);
+  useEffect(() => setBattleMuted(true), []);
+  return (
+    <div style={{ position: "relative", height, overflow: "hidden", transform: "translateZ(0)" }}>
+      <div
+        className={battleStyles.overlay}
+        data-kind={kind}
+        style={{ "--left-rgb": rgbOf(color), "--right-rgb": rgbOf(color), animation: "none" } as CSSProperties}
+      >
+        <div className={battleStyles.backdrop} style={{ backgroundImage: `url("${BATTLE_BACKGROUND[kind]}")` }} />
+        {kind === "space" && <div className={battleStyles.stars} />}
+        <div className={battleStyles.field}>
+          <BattleFleet
+            {...devFleetProps(false, kind)}
+            maxHp={views.length}
+            side={fleet.side}
+            views={views}
+            align="left"
+            name={faction}
+            colorAlias={getColorAlias(color)}
+            entryKey={entryKey}
+          />
+          <div style={{ alignSelf: "center", textAlign: "center", ...caption }}>{label}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Unit death (T-0166): a space row and a ground row, both dying ~1 s after the mount. */
+function DeathView() {
+  return (
+    <>
+      <DeathRow
+        kind="space"
+        faction="sol"
+        color="blue"
+        label="Fighter, cruiser, dreadnought"
+        rows={[
+          unitRow("fighter", "ff", "Fighter", 1, 9),
+          unitRow("cruiser", "ca", "Cruiser", 1, 7),
+          unitRow("dreadnought", "dn", "Dreadnought", 1, 5),
+        ]}
+        height="50vh"
+      />
+      <DeathRow
+        kind="ground"
+        faction="sol"
+        color="blue"
+        label="Infantry, mech"
+        rows={[unitRow("infantry", "gf", "Infantry", 1, 8), unitRow("mech", "mf", "Mech", 1, 6)]}
+        height="50vh"
+      />
+    </>
+  );
+}
+
 /*
  * T-0157: the menu at `/dev` needs one entry per preview. This list is that single source of truth
  * and `DevIndexPage.test.tsx` fails when a `view` comparison in this file is missing from it.
@@ -1285,6 +1396,7 @@ export const UNIT_VIEWS: UnitView[] = [
   }),
   unitView("cfflight", "Map flight: Advanced Carrier and crystal fighters"),
   unitView("cfrest", "Map at rest: carrier and fighter"),
+  unitView("death", "Unit death: flash and gone"),
 ];
 
 export function DevUnitHardwarePage() {
@@ -1422,6 +1534,7 @@ export function DevUnitHardwarePage() {
           )}
           {view === "cfflight" && <CarrierFighterFlight />}
           {view === "cfrest" && <CarrierFighterRest />}
+          {view === "death" && <DeathView />}
         </Fragment>
       </EntryNonceContext.Provider>
     </div>

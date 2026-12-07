@@ -68,6 +68,13 @@ const TOKEN_REMOVED_DURATION_MS = 420;
 /** Pause after the activation token lands before units start moving. */
 const ACTIVATION_SETTLE_MS = 80;
 const DEATH_DURATION_MS = 240;
+/**
+ * How long a destroyed stack stays on the board (T-0166): exactly the warm flare of
+ * `mapUnitRemoved` in `src/domains/map/components/UnitStack.module.css` (T-0165). The replay waits this
+ * long for a removal, so the board never sits empty after the flash; `mapRemovalTiming.test.ts`
+ * reads the CSS rule so the two numbers cannot drift.
+ */
+export const MAP_UNIT_REMOVED_MS = 360;
 /** Share of the laser volley elapsed before damage markers appear. */
 const DAMAGE_LASER_FRACTION = 0.55;
 
@@ -85,7 +92,7 @@ function mapUnitTransitionDuration(transition: MapUnitTransition): number {
   if (transition.badgeCountChange) return 240;
   if (transition.sourceHold) return 0;
   if (transition.residualAsset && transition.kind === "removed") return 420;
-  if (transition.kind === "removed") return 780;
+  if (transition.kind === "removed") return MAP_UNIT_REMOVED_MS;
   if (transition.kind === "added") return 760;
   if (transition.cargoRide) return cargoRideDuration(transition.cargoRide);
   if (transition.flightPath) {

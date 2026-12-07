@@ -85,7 +85,7 @@ Rows marked "?" need a look before deciding.
 | Planet control change | `ControlTokensLayer`, `PlanetOwnerBadge` | ? | | |
 | Space combat | `battle/BattleOverlay`, `BattleAmbience`, `useBattleFx`, `manoeuvres` + `flightDirector` | beams, missiles, shields, sustain, explosions; patrols between rounds, attack runs, evasion, drifting wrecks, turn and burn on retreat, victory sweep | | |
 | Space cannon / AFB / bombardment | `SpaceCannonStepPanel`, `BattleOverlay` | beam shot, die pop, AC charge/beam/impact | | |
-| Ground combat / invasion | `battle/GroundCombat`, `invasion/InvasionOverlay` | drop, dust, shells, mech blast | | |
+| Ground combat / invasion | `battle/BattleOverlay.module.css` (unit death block, T-0165), `battle/GroundDeathFx.tsx` (sounds), `invasion/InvasionOverlay` | drop, dust, shells; death = flash and gone (T-0165) | | |
 | Dice | `dice/` 3D stage, `DiceTray`, `TableRoll` | physical d10, toast | | |
 | Production | `production/ProductionOverlay` | prod-in | | |
 | Technology research | `technology/TechnologyOverlay` | tech-in, can-research pulse | | |
