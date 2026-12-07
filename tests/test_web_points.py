@@ -105,3 +105,25 @@ def test_breakdown_marks_ready_public_objective(registry: StaticDataRegistry) ->
     assert [e["objectiveKey"] for e in ready] == ["raise_fleet"]
     # Bez Imperial w ręce nie ma żetonu Imperial.
     assert not any(e["type"] == "IMPERIAL" for e in _entries(state, registry, "p2"))
+
+
+def test_breakdown_does_not_credit_a_plot_only_scorer(registry: StaticDataRegistry) -> None:
+    """A Firmament token is a scorer WITHOUT a point - it must not show as SCORED (T-0190).
+
+    ``make_secret_public`` records the token holder next to the owner in ``scored`` (RULES.md
+    62.30); the point track used to show that player a VP they never had, while ``victory_points``
+    (and ``fuzz.recomputed_vp``) did not.
+    """
+    state = _state()
+    state.objectives.revealed = ["centralize_trade"]
+    state.objectives.scored = {"centralize_trade": ["p1", "p2"]}
+    state.objectives.plot_scored = {"centralize_trade": ["p2"]}
+    state.players["p1"].victory_points = 2  # the real scorer
+    state.players["p2"].victory_points = 0  # only the token
+
+    def scored(pid: str) -> list[dict[str, Any]]:
+        return [e for e in _entries(state, registry, pid) if e["state"] == "SCORED"]
+
+    assert [e["objectiveKey"] for e in scored("p1")] == ["centralize_trade"]
+    assert all(e.get("objectiveKey") != "centralize_trade" for e in scored("p2"))
+    assert sum(e["pointValue"] for e in scored("p2")) == 0  # no "OTHER" gap either

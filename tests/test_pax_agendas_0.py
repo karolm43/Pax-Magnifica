@@ -648,6 +648,27 @@ def test_economic_equality_for(
     )
 
 
+def test_economic_equality_returns_commodities_above_the_pinned_value(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The pinned commodity value is a MAXIMUM: a player with sheet value 4 keeps only 3.
+
+    R_commodities/rules-reference/2 (the commodity value is a maximum) and
+    C_relics/dynamis-core/1 (a lowered value returns the excess); RULES.md 51.7 (T-0190, fuzz
+    mixed seeds 11 and 39: ``p1.commodities 4 > value 3``).
+    """
+    state = _setup_equality(GameState(), pax_registry)
+    state.players["p2"].commodity_value = 4  # the faction sheet
+    state.players["p2"].commodities = 4
+    with BoundRegistry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        for pid, outcome, planets in _for_votes(state):
+            state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        assert economy.commodity_value(state, "p2") == 3  # pinned by the law
+    assert state.players["p2"].commodities == 3  # the excess went back to the supply
+
+
 def test_commodity_value_is_set_by_the_law(pax_registry: StaticDataRegistry) -> None:
     """The law sets the value to 3, not a delta: another modifier does not change it."""
     out = _setup_equality(GameState(), pax_registry)

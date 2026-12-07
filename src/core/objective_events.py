@@ -293,7 +293,9 @@ def claim(
     else:
         objectives.record_public_score(new_state, player_id, objective_id)
     note_combat_objective(_scoring_combat(new_state, player_id), player_id)
-    objectives.award_points(new_state, player_id, definition.points or 1)
+    objectives.award_points(
+        new_state, player_id, objectives.objective_worth(registry, objective_id)
+    )
     private = new_state.players[player_id].private
     private.claimable_objectives = [
         c for c in private.claimable_objectives

@@ -162,8 +162,7 @@ def _objective_type(registry: StaticDataRegistry, objective_id: str) -> str:
 
 
 def _points(registry: StaticDataRegistry, objective_id: str) -> int:
-    definition = obj.objective_def(registry, objective_id)
-    return definition.points if definition and definition.points else 1
+    return obj.objective_worth(registry, objective_id)
 
 
 def _name(registry: StaticDataRegistry, objective_id: str) -> str:
@@ -175,10 +174,16 @@ def _scored_entries(
     state: GameState, registry: StaticDataRegistry, player_id: str, player: PlayerState
 ) -> list[dict[str, Any]]:
     entries: list[dict[str, Any]] = []
+    plot_scored = state.objectives.plot_scored
     for oid in state.objectives.revealed:
-        if player_id in state.objectives.scored.get(oid, []):
-            entries.append(_entry(_objective_type(registry, oid), "SCORED",
-                                  _points(registry, oid), _name(registry, oid), objective_key=oid))
+        if player_id not in state.objectives.scored.get(oid, []):
+            continue
+        if player_id in plot_scored.get(oid, []):
+            # A Firmament control token is a scorer WITHOUT a point (RULES.md 62.30); counting it
+            # showed a VP the player never had (same exclusion as ``fuzz.recomputed_vp``).
+            continue
+        entries.append(_entry(_objective_type(registry, oid), "SCORED",
+                              _points(registry, oid), _name(registry, oid), objective_key=oid))
     for oid in player.scored_secrets:
         entries.append(_entry("SECRET", "SCORED", _points(registry, oid),
                               _name(registry, oid), objective_key=oid))

@@ -46,7 +46,6 @@ def _objective_entry(
     objective_id: str,
     entity_keys: dict[str, str],
 ) -> dict[str, Any]:
-    definition = obj.objective_def(registry, objective_id)
     goal = objective_progress.threshold(objective_id, state, registry)
     progress: dict[str, int] = {}
     if goal > 0:
@@ -60,7 +59,7 @@ def _objective_entry(
     return {
         "key": objective_id,
         "name": _name_of(registry, objective_id),
-        "pointValue": (definition.points if definition and definition.points else 1),
+        "pointValue": obj.objective_worth(registry, objective_id),
         "revealed": True,
         "scoredFactions": _scored_factions(state, objective_id, entity_keys),
         "peekingFactions": [],

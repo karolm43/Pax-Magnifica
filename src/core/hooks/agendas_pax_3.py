@@ -87,6 +87,9 @@ ARTICLES_PLACE = "agendas:articles_war:pax:place"
 NEXUS_DESTROY = "agendas:nexus:pax:destroy"
 LIMITS_NOTE = "agendas:limits:pax:note"
 SHARED_PLACE = "agendas:shared_research:pax:place"
+# Checks and Balances "Against": the ledger key of the points whose card records were cleared
+# (``point_sources``: one row per player, value = public + secret VP kept; T-0190).
+CHECKS_VP_SOURCE = "agendas:checks"
 
 # Effect keys (deferred state of a multi-step card).
 REP_GOVT_KEY = strategy_phase.REP_GOVT_BLOCK_KEY
@@ -374,11 +377,44 @@ register(
 
 @on_outcome("checks", outcome="against", once=True, variant=PAX, label="Checks and Balances")
 def checks_against(state: GameState, _pid: str, _ctx: Mapping[str, Any]) -> None:
-    """Remove the control tokens from the public objectives; scored secret objectives go back."""
-    objectives.clear_public_scores(state)
+    """Remove the control tokens from the public objectives; scored secret objectives go back.
+
+    The players do not gain or lose victory points (the card's own text, RULES.md 51.10), but the
+    card records that kept the points disappear - so the kept points move to the
+    ``point_sources`` ledger under ``CHECKS_VP_SOURCE`` (bookkeeping only, like the Custodians
+    token and ``agendas:mutiny``): the panel and the fuzzer's ``recomputed_vp`` must still find
+    every point (T-0190, fuzz combat seed 14).
+    """
+    public = objectives.clear_public_scores(state)
+    # A Firmament control token is a scorer WITHOUT a victory point (RULES.md 62.30): snapshot it
+    # before the tokens are cleared, then mirror the VP only (``recomputed_vp`` skips the same
+    # players).
+    plot_only = {
+        objective_id: set(state.objectives.plot_scored.get(objective_id, ()))
+        for objective_id in public
+    }
+    returned = {
+        player: secret_objectives.return_scored_to_deck(state, player)
+        for player in strategy_phase.speaker_order(state)
+    }
     plots.clear_all_tokens(state)  # the Firmament tokens lay on the scored secrets that return
-    for player in strategy_phase.speaker_order(state):
-        secret_objectives.return_scored_to_deck(state, player)
+    if not public and not any(returned.values()):
+        return
+    registry = _registry()  # only when a point record actually disappeared
+    kept: dict[str, int] = {}
+    for objective_id, scorers in public.items():
+        worth = objectives.objective_worth(registry, objective_id)
+        for pid in scorers:
+            if pid in plot_only[objective_id]:
+                continue
+            kept[pid] = kept.get(pid, 0) + worth
+    for player, objective_ids in returned.items():
+        for objective_id in objective_ids:
+            kept[player] = kept.get(player, 0) + objectives.objective_worth(
+                registry, objective_id
+            )
+    for pid, points in kept.items():
+        objectives.record_point_source(state, pid, points, source=CHECKS_VP_SOURCE)
 
 
 # =========================================================================================

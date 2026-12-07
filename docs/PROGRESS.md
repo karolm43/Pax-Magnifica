@@ -1027,3 +1027,15 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   and the T-0193 hull flinch unchanged.
 - QA: tsc, eslint clean; vitest `src/domains/battle` 411 passed (re-run by the orchestrator); the new test fails
   without the fix.
+## 2026-12-07, eighteenth block: PAX fuzzer fixes (T-0190)
+
+- Economic Equality "For" returns commodities above the pinned value through `economy.cap_commodities`
+  (`R_commodities/rules-reference/2`, `C_relics/dynamis-core/1`; R51 51.7).
+- Bot AFB generator: nobody fires while any seat with an AFB extra-dice source has not picked; both fire once all
+  picked (official games could reach it too: Argent commander, Strike Wing Ambuscade).
+- Checks and Balances "Against": kept public and secret VP get a bookkeeping row `agendas:checks`
+  (`objectives.record_point_source`, no VP change); plot-only scorers excluded. `objectives.objective_worth` is
+  now the one "points or 1" rule (five copies removed); the points panel no longer credits a plot-only scorer.
+- QA: non-engine suite 8818 passed / 112 skipped; engine legal windows, fuzz games, scoring 39 passed; ruff and
+  mypy clean; fuzz corpus 10 games, 0 failed (PAX seeds 9, 16, 39, 42 added). Seeds 11 and 14 stall on Covert
+  Legislation and move to T-0191.

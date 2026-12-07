@@ -20,8 +20,10 @@ from src.core import (
     command_tokens,
     hand_limit,
     law_tokens,
+    objectives,
     payment,
     rules_hooks,
+    secret_objectives,
     strategy_phase,
 )
 from src.core.game_events import Duration
@@ -259,6 +261,8 @@ def test_checks_and_balances_against_clears_tokens_and_returns_secrets(
             "amass_wealth", "diversify", "make_an_example"
         ]
         assert after.players["p1"].victory_points == 3
+        # both halves keep their provenance in the ledger (T-0190): public and secret points
+        assert set(after.objectives.point_sources["agendas:checks"]) == {"p1", "p2"}
 
     _run(
         _case(
@@ -272,6 +276,80 @@ def test_checks_and_balances_against_clears_tokens_and_returns_secrets(
         registry,
         pax_registry,
     )
+
+
+def test_checks_and_balances_against_keeps_the_vp_provenance(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """One public and one scored secret objective: the kept points move to the ledger.
+
+    Card text "Players do not gain or lose victory points as a result of this" (RULES.md 51.10):
+    the VP stay, the card records go, so ``agendas:checks`` must hold public + secret points and
+    the fuzzer's ``recomputed_vp`` must still equal ``victory_points`` (T-0190, fuzz combat
+    seed 14: ``p3.victory_points 1 != recomputed 0``).
+    """
+    state = _agenda_state(pax_registry, card="checks", owners=_against_owners(pax_registry))
+    public, secret = "centralize_trade", "ans"  # 2 VP public, 1 VP secret
+    state.objectives.revealed = [public]
+    objectives.record_public_score(state, "p1", public)
+    objectives.award_points(state, "p1", objectives.objective_worth(pax_registry, public))
+    state.players["p1"].private.secret_objectives = [secret]
+    secret_objectives.score(state, "p1", secret)
+    objectives.award_points(state, "p1", objectives.objective_worth(pax_registry, secret))
+    before = state.players["p1"].victory_points
+    with BoundRegistry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        for pid, outcome, planets in _against_votes(state):
+            state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+
+    kept = (
+        objectives.objective_worth(pax_registry, public)
+        + objectives.objective_worth(pax_registry, secret)
+    )
+    assert state.objectives.point_sources["agendas:checks"] == {"p1": kept}
+    assert state.objectives.scored.get(public) is None
+    assert state.players["p1"].scored_secrets == []
+    assert state.players["p1"].victory_points == before == kept
+    from tests.engine import fuzz as fuzzmod  # heavy module: only this test needs the recompute
+
+    assert fuzzmod.recomputed_vp(state, pax_registry) == {
+        pid: player.victory_points for pid, player in state.players.items()
+    }
+
+
+def test_checks_and_balances_does_not_ledger_a_plot_only_score(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A Firmament token is a scorer WITHOUT a victory point: the ledger mirrors VP only.
+
+    ``make_secret_public`` turns a plotted scored secret into a public objective and records the
+    token holder as a scorer too (RULES.md 62.30); the Checks and Balances ledger must not credit
+    that player with points they never had.
+    """
+    state = _agenda_state(pax_registry, card="checks", owners=_against_owners(pax_registry))
+    secret = "ans"  # 1 VP, owned and scored by p1
+    state.players["p1"].private.secret_objectives = [secret]
+    secret_objectives.score(state, "p1", secret)
+    objectives.award_points(state, "p1", objectives.objective_worth(pax_registry, secret))
+    state.objectives.plot_scored = {secret: ["p2"]}  # p2 scored it without a point
+    objectives.make_secret_public(state, secret)
+    assert secret in state.objectives.revealed
+    assert state.objectives.scored[secret] == ["p1", "p2"]
+    with BoundRegistry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        for pid, outcome, planets in _against_votes(state):
+            state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+
+    worth = objectives.objective_worth(pax_registry, secret)
+    assert state.objectives.point_sources["agendas:checks"] == {"p1": worth}
+    assert state.players["p2"].victory_points == 0
+    from tests.engine import fuzz as fuzzmod
+
+    assert fuzzmod.recomputed_vp(state, pax_registry) == {
+        pid: player.victory_points for pid, player in state.players.items()
+    }
 
 
 def _strategy_state(pax_registry: StaticDataRegistry) -> GameState:

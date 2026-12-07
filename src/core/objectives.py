@@ -108,6 +108,16 @@ def objective_stage(registry: StaticDataRegistry, objective_id: str) -> int | No
     return None
 
 
+def objective_worth(registry: StaticDataRegistry, objective_id: str) -> int:
+    """Victory points a scored objective is worth (a missing definition counts as 1).
+
+    The same rule the points panel (``api/web_points.py``) and the fuzzer's ``recomputed_vp``
+    use, so a bookkeeping ledger row always reconciles with ``victory_points``.
+    """
+    definition = objective_def(registry, objective_id)
+    return (definition.points if definition is not None else 0) or 1
+
+
 def setup_objectives(
     state: GameState,
     registry: StaticDataRegistry,
@@ -347,6 +357,24 @@ LOSABLE_POINT_SOURCES = frozenset(
 )
 
 
+def record_point_source(
+    state: GameState, player_id: str, points: int, *, source: str
+) -> None:
+    """Bookkeeping row in ``ObjectivesState.point_sources`` WITHOUT changing victory points.
+
+    For points whose card record disappears while the VP stay (Checks and Balances "Against":
+    the public/secret scores are cleared, the points are not - RULES.md 51.10), so the points
+    panel and the fuzzer's ``recomputed_vp`` still see where the point came from.
+    ``award_points`` uses it for every point it adds or removes (``source`` = the ledger key).
+    """
+    ledger = state.objectives.point_sources.setdefault(source, {})
+    net = ledger.get(player_id, 0) + points
+    if net:
+        ledger[player_id] = net
+    else:
+        ledger.pop(player_id, None)
+
+
 def award_points(
     state: GameState, player_id: str, points: int, *, source: str | None = None
 ) -> None:
@@ -360,12 +388,7 @@ def award_points(
     player = state.players[player_id]
     player.victory_points += points
     if source is not None:
-        ledger = state.objectives.point_sources.setdefault(source, {})
-        net = ledger.get(player_id, 0) + points
-        if net:
-            ledger[player_id] = net
-        else:
-            ledger.pop(player_id, None)
+        record_point_source(state, player_id, points, source=source)
     if state.winner_id is None and player.victory_points >= state.vps_to_win:
         state.winner_id = player_id
         state.end_reason = "victory_points"
@@ -377,14 +400,19 @@ def record_public_score(state: GameState, player_id: str, objective_id: str) -> 
     scorers.append(player_id)
 
 
-def clear_public_scores(state: GameState) -> list[str]:
+def clear_public_scores(state: GameState) -> dict[str, list[str]]:
     """PAX Checks and Balances "Against" (T-0125): removes every control token from the public
     objectives (the ids in ``revealed``), WITHOUT touching victory points; they may be scored again.
 
     Other point records in ``scored`` (custodians, ...) are not objectives and stay.
-    Returns the objective ids that lost a token.
+    Returns ``{objective id: scorers that lost their token}`` - the caller needs the scorers to
+    keep the VP provenance in ``point_sources`` (T-0190).
     """
-    cleared = [oid for oid in state.objectives.revealed if state.objectives.scored.get(oid)]
+    cleared = {
+        oid: list(state.objectives.scored[oid])
+        for oid in state.objectives.revealed
+        if state.objectives.scored.get(oid)
+    }
     for oid in cleared:
         del state.objectives.scored[oid]
     return cleared
@@ -614,7 +642,7 @@ def score_public(
     _ensure_requirements(state, registry, grid, player_id, objective_id)
     new_state = pay_for_objective(state, registry, grid, player_id, objective_id, payment)
     record_public_score(new_state, player_id, objective_id)
-    award_points(new_state, player_id, definition.points or 1)
+    award_points(new_state, player_id, objective_worth(registry, objective_id))
     # „When you score a public objective” (Yin Ascendant, RULES.md 62.10).
     triggers.fire(
         new_state, GameEvent.OBJECTIVE_SCORED, Moment.AFTER, subject=player_id,
@@ -649,7 +677,7 @@ def score_secret(
     _ensure_requirements(state, registry, grid, player_id, objective_id)
     new_state = pay_for_objective(state, registry, grid, player_id, objective_id, payment)
     secret_objectives.score(new_state, player_id, objective_id)
-    award_points(new_state, player_id, definition.points or 1)
+    award_points(new_state, player_id, objective_worth(registry, objective_id))
     return new_state
 
 

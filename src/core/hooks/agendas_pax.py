@@ -304,9 +304,13 @@ def plowshares_against(state: GameState, _pid: str, _ctx: Mapping[str, Any]) -> 
 @on_outcome("economic_equality", outcome="for", once=True, variant=PAX,
             label="Economic Equality")
 def equality_for(state: GameState, _pid: str, _ctx: Mapping[str, Any]) -> None:
-    """Each player returns all trade goods; the top "For" voter replenishes commodities."""
+    """Each player returns all trade goods, keeps at most the pinned 3 commodities, top "For"
+    voter replenishes (R_commodities/rules-reference/2: the commodity value is a maximum;
+    C_relics/dynamis-core/1: a lowered value returns the excess, RULES.md 51.7)."""
     for pid in list(state.players):
         official._return_trade_goods(state, pid)  # noqa: SLF001 (same forced return as official)
+        # The law is already recorded as "for", so ``commodity_value`` is the pinned 3 here.
+        economy.cap_commodities(state, pid)
     top = agenda_tally.top_voter(state, "for")
     if top is not None:
         economy.replenish_commodities(state, top)

@@ -40,6 +40,34 @@
    "rounds": 4,
    "note": "station commodity value: effective value vs raw sheet field (fixed)",
    "params": {"faction": "arborec"}
+  },
+  {
+   "seed": 9,
+   "scenario": "mixed",
+   "rounds": 4,
+   "content": "pax",
+   "note": "AFB step deadlocked when both seats had an extra-dice source and had picked (fixed)"
+  },
+  {
+   "seed": 16,
+   "scenario": "mixed",
+   "rounds": 4,
+   "content": "pax",
+   "note": "AFB step deadlocked when both seats had an extra-dice source and had picked (fixed)"
+  },
+  {
+   "seed": 39,
+   "scenario": "mixed",
+   "rounds": 4,
+   "content": "pax",
+   "note": "Economic Equality left commodities above the pinned value 3 (fixed)"
+  },
+  {
+   "seed": 42,
+   "scenario": "mixed",
+   "rounds": 4,
+   "content": "pax",
+   "note": "AFB step deadlocked when both seats had an extra-dice source and had picked (fixed)"
   }
  ]
 }

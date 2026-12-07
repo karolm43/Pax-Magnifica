@@ -1064,9 +1064,11 @@ def combat(obs: Observation, ctx: EngineContext) -> list[Action]:
     if pid not in sides:
         return []
     if fight.step is CombatStep.AFB:
-        # AFB rolls for both sides at once: either side's bot may fire it, but not while a human
-        # opponent still has an extra-dice choice to make (RULES.md 62.11).
-        if any(_seat_with_afb_choice(s, other) for other in sides if other != pid):
+        # AFB rolls for both sides at once: either side's bot may fire it, but not while ANY seat
+        # with an extra-dice choice of its own has not stored that pick (RULES.md 62.11). Firing
+        # early would resolve that seat's dice on the AUTO fallback and skip its choice; once every
+        # such seat has picked, both sides get ``BattleAfb`` (T-0190).
+        if any(_seat_with_afb_choice(s, ctx, seat) for seat in sides):
             return []
         return [tac.BattleAfb(player_id=pid)]
     if fight.step is CombatStep.ROLL:
@@ -1079,16 +1081,27 @@ def combat(obs: Observation, ctx: EngineContext) -> list[Action]:
     return []  # TRIGGERS (oferty), ASSIGN / ANNOUNCE (okna)
 
 
-def _seat_with_afb_choice(s: GameState, pid: str) -> bool:
-    """The seat has an extra AFB dice choice of its own to make (a person or an autonomous bot).
+def _seat_with_afb_choice(s: GameState, ctx: EngineContext, pid: str) -> bool:
+    """The seat has an extra AFB dice choice of its own left to make (a person or a bot seat).
 
     A passive bot never chooses extra dice, so its side can fire at once (RULES.md 65.9);
-    an autonomous seat must be asked first, exactly like a person.
+    an autonomous seat must be asked first, exactly like a person. A seat that already stored
+    its pick (``ActiveCombat.afb_picks``) is NOT still choosing. Neither is a seat that has an
+    extra-dice source but no AFB unit to assign it to: ``battle.set_afb_picks`` and the
+    ``afb_extra_dice`` generator both need an AFB group, so there is no choice to make (fuzz
+    mixed seed 9: a source on a fleet without AFB units).
     """
     player = s.players.get(pid)
     if player is None or bot_seat.engine_decides(player):
         return False
-    return bool(battle.afb_extra_sources(s, pid))
+    combat = s.active_combat
+    if combat is not None and pid in combat.afb_picks:
+        return False
+    if not battle.afb_extra_sources(s, pid):
+        return False
+    return any(
+        unit.afb_hits_on for unit in battle.side_units(s, ctx.grid, ctx.registry, pid)
+    )
 
 
 def retreat_window(obs: Observation) -> list[Action]:

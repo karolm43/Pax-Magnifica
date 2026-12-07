@@ -10,6 +10,7 @@ import pytest
 
 from src.core import battle, space_cannon, timing, turn_flow
 from src.core.game_state import (
+    ActiveEffect,
     AgendaPhaseState,
     AgendaStep,
     BonusTurn,
@@ -21,6 +22,7 @@ from src.core.game_state import (
     ProductionGrant,
     WindowType,
 )
+from src.core.hex_grid import HexGrid
 from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.registry import StaticDataRegistry
 from src.engine import actions as act
@@ -188,6 +190,107 @@ def test_defender_bot_fires_anti_fighter_barrage(registry: StaticDataRegistry) -
     assert [a.kind for a in candidates] == ["battle_afb"]
     after = act.apply_action(started, ctx, candidates[0])
     assert after.active_combat is None or after.active_combat.step is not CombatStep.AFB
+
+
+def _afb_choice_battle(
+    registry: StaticDataRegistry,
+    units: dict[str, dict[str, int]] | None = None,
+) -> tuple[GameState, HexGrid, act.EngineContext]:
+    """A space battle at the AFB step where BOTH seats have an extra-dice source (Ambuscade)."""
+    grid = _grid()
+    ctx = act.EngineContext(registry=registry, grid=grid)
+    state = _state(units or {"p1": {"destroyer": 2}, "p2": {"destroyer": 2}})
+    state.active_effects = [
+        ActiveEffect(
+            id="eff-afb-1", key="promissory_notes:ambuscade:die", scope="game", owner="p1"
+        ),
+        ActiveEffect(
+            id="eff-afb-2", key="promissory_notes:ambuscade:die", scope="game", owner="p2"
+        ),
+    ]
+    started = battle.start_combat(state, grid, registry)
+    combat = started.active_combat
+    assert combat is not None and combat.step is CombatStep.AFB
+    return started, grid, ctx
+
+
+def _kinds(state: GameState, ctx: act.EngineContext, pid: str) -> list[str]:
+    return [a.kind for a in legal_actions(observe(state, ctx, pid), ctx)]
+
+
+def test_afb_both_sides_pick_and_still_get_a_legal_action(
+    registry: StaticDataRegistry,
+) -> None:
+    """A seat that already stored its AFB extra-die pick is NOT still choosing.
+
+    Regression (T-0190, fuzz mixed seeds 9/16/42, PAX Plasma Scoring): both seats had an
+    extra-dice source and both had picked, yet each withheld the other's ``battle_afb`` as if the
+    other were still choosing - nobody had a legal action and the AFB step deadlocked.
+    """
+    started, grid, ctx = _afb_choice_battle(registry)
+    for pid in ("p1", "p2"):
+        started = battle.set_afb_picks(
+            started, grid, registry, pid, {"promissory_notes:ambuscade": "destroyer"}
+        )
+    combat = started.active_combat
+    assert combat is not None and combat.step is CombatStep.AFB
+    assert set(combat.afb_picks) == {"p1", "p2"}
+
+    for pid in ("p1", "p2"):
+        kinds = _kinds(started, ctx, pid)
+        assert "battle_afb" in kinds, f"{pid} has no legal action in the AFB step: {kinds}"
+
+    fired = legal_actions(observe(started, ctx, "p2"), ctx)[0]
+    after = act.apply_action(started, ctx, fired)
+    assert after.active_combat is None or after.active_combat.step is not CombatStep.AFB
+
+
+def test_afb_one_pick_missing_blocks_everybodys_fire(
+    registry: StaticDataRegistry,
+) -> None:
+    """While ONE seat still has its extra-dice choice, NOBODY fires (it would skip that choice).
+
+    p1 picked, p2 did not: p1 has no action (its pick is stored, firing is blocked) and p2 is
+    offered only ``afb_extra_dice`` - not ``battle_afb`` with the AUTO fallback (T-0190 review).
+    """
+    started, grid, ctx = _afb_choice_battle(registry)
+    started = battle.set_afb_picks(
+        started, grid, registry, "p1", {"promissory_notes:ambuscade": "destroyer"}
+    )
+
+    assert _kinds(started, ctx, "p1") == []
+    assert set(_kinds(started, ctx, "p2")) == {"afb_extra_dice"}
+
+
+def test_afb_no_pick_yet_nobody_fires(registry: StaticDataRegistry) -> None:
+    """Before ANY pick both seats choose first; no ``BattleAfb`` is generated for either side."""
+    started, _, ctx = _afb_choice_battle(registry)
+
+    for pid in ("p1", "p2"):
+        kinds = _kinds(started, ctx, pid)
+        assert set(kinds) == {"afb_extra_dice"}
+        assert "battle_afb" not in kinds
+
+
+def test_afb_source_without_an_afb_unit_is_not_a_choice(
+    registry: StaticDataRegistry,
+) -> None:
+    """A source on a fleet with no AFB unit cannot be assigned - the other side may still fire.
+
+    Fuzz mixed seed 9: the defender had Plasma Scoring but only a carrier/dreadnought, so its
+    ``afb_extra_dice`` generator returned nothing; treating it as "still choosing" would deadlock.
+    """
+    started, grid, ctx = _afb_choice_battle(
+        registry, {"p1": {"destroyer": 2}, "p2": {"carrier": 1}}
+    )
+    started = battle.set_afb_picks(
+        started, grid, registry, "p1", {"promissory_notes:ambuscade": "destroyer"}
+    )
+
+    assert "battle_afb" in _kinds(started, ctx, "p1")
+    # p2 may fire for the pair even though it has no AFB dice of its own.
+    assert "battle_afb" in _kinds(started, ctx, "p2")
+    assert "afb_extra_dice" not in _kinds(started, ctx, "p2")
 
 
 # --- Dodatkowa akcja spasowanego gracza (Puppets on a String, Jupiter Brain) -------------------
