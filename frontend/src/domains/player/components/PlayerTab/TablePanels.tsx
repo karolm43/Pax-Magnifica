@@ -4,6 +4,7 @@ import { Nombox } from "@/domains/player/components/composition/Nombox";
 import { OmenDice } from "@/domains/player/components/OmenDice";
 import { PlayerCardPlanetsArea } from "@/domains/player/components/PlayerCardPlanetsArea";
 import { ObjectivesRack } from "@/domains/player/components/PlayerCardShared/ObjectivesRack";
+import { PaxHoldings } from "@/domains/player/components/PlayerCardShared/PaxHoldings";
 import { getPlayerCardLayoutFields } from "@/domains/player/components/PlayerCardShared/getPlayerCardLayoutFields";
 import { usePlayerCardComputedData } from "@/domains/player/components/PlayerCardShared/usePlayerCardComputedData";
 import { PlotCardsList } from "@/domains/player/components/PlotCardsList";
@@ -174,9 +175,24 @@ function PlanetsPanel({ player, empire }: { player: PlayerData; empire?: EmpireS
   );
 }
 
-function CardsInPlayPanel({ player, own }: { player: PlayerData; own: boolean }) {
+function CardsInPlayPanel({
+  player,
+  players,
+  own,
+}: {
+  player: PlayerData;
+  players: PlayerData[];
+  own: boolean;
+}) {
   const fields = getPlayerCardLayoutFields(player);
   const { promissoryNotes } = usePlayerCardComputedData(player);
+  // Notes with tokens sit in PaxHoldings with their token counts; the rack keeps the rest.
+  const tokenNoteIds = new Set(
+    Object.entries(fields.promissoryTokens ?? {})
+      .filter(([, holders]) => holders.length > 0)
+      .map(([noteId]) => noteId),
+  );
+  const rackNotes = promissoryNotes.filter((noteId) => !tokenNoteIds.has(noteId));
   const captured = Boolean(fields.nombox && Object.keys(fields.nombox).length > 0);
   const plots = Array.isArray(fields.plotCards) ? fields.plotCards : [];
   // Unscored secrets lie in the hand piece; here only those everybody (or this viewer) has seen.
@@ -186,6 +202,7 @@ function CardsInPlayPanel({ player, own }: { player: PlayerData; own: boolean })
     Object.keys(fields.secretsScored ?? {}).length > 0 ||
     Object.keys(seenSecrets).length > 0 ||
     (fields.relics?.length ?? 0) > 0 ||
+    (fields.placedRelics?.length ?? 0) > 0 ||
     promissoryNotes.length > 0;
   const omen = (player.omenDice?.length ?? 0) > 0;
   return (
@@ -198,12 +215,13 @@ function CardsInPlayPanel({ player, own }: { player: PlayerData; own: boolean })
           flow
           secretsScored={fields.secretsScored ?? {}}
           knownUnscoredSecrets={seenSecrets}
-          promissoryNotes={promissoryNotes}
+          promissoryNotes={rackNotes}
           relics={fields.relics ?? []}
           laws={fields.lawsOwned}
           exhaustedRelics={fields.exhaustedRelics}
         />
       )}
+      <PaxHoldings player={player} players={players} />
       {plots.length > 0 && (
         <div role="group" aria-label="Plots">
           <span className={styles.label}>Plots</span>
@@ -225,11 +243,14 @@ function CardsInPlayPanel({ player, own }: { player: PlayerData; own: boolean })
 export function TablePieces({
   gameId,
   player,
+  players,
   own,
   empire,
 }: {
   gameId: string;
   player: PlayerData;
+  /** Every seated player, so token holders can be named. */
+  players: PlayerData[];
   /** The shown player is the desk player (their hand is visible). */
   own: boolean;
   empire?: EmpireStats;
@@ -247,7 +268,7 @@ export function TablePieces({
       </div>
       <div className={styles.cardRow}>
         <PlanetsPanel player={player} empire={empire} />
-        <CardsInPlayPanel player={player} own={own} />
+        <CardsInPlayPanel player={player} players={players} own={own} />
         <HandPanel gameId={gameId} player={player} own={own} />
       </div>
     </div>

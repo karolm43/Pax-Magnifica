@@ -1152,3 +1152,10 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - The Imperial window no longer promises the Mecatol Rex point when a law blocks it; it says so and shows the
   secret-objective draw (and the over-limit return picker) instead. Plain UI; the look comes later.
 - QA: tsc clean; vitest agenda + strategy 79 passed; anti-vacuity recorded.
+
+## 2026-12-08, night block 7: PAX holdings in the player panel (T-0212)
+
+- The player panel shows relics placed next to the board (Luxarch Treatise) with the usual relic chip, and the
+  Support for the Throne control tokens on that player's notes (whose token, how many) with the usual note chip.
+  Nothing renders in an official game. No map marker: the engine ties a placed relic to no system (decision).
+- QA: vitest player 49 passed; eslint clean; anti-vacuity recorded.

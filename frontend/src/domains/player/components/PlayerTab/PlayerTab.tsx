@@ -105,7 +105,7 @@ export function PlayerTab() {
       </div>
       <Playmat label={`${playerName(player)}: play area`}>
         <PlayerBoard player={player} empire={empire} />
-        <TablePieces gameId={gameId} player={player} own={isDesk} empire={empire} />
+        <TablePieces gameId={gameId} player={player} players={players} own={isDesk} empire={empire} />
       </Playmat>
       <Advisor player={player} scouting={scouting} tips={tips} empire={empire} compare={compare} />
     </div>

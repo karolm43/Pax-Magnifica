@@ -10,12 +10,14 @@ import { Ability } from "@/domains/player/components/Ability";
 import { Tech } from "@/domains/player/components/Tech";
 import { Leaders } from "@/domains/player/components/Leaders";
 import { ObjectivesRack } from "@/domains/player/components/PlayerCardShared/ObjectivesRack";
+import { PaxHoldings } from "@/domains/player/components/PlayerCardShared/PaxHoldings";
 import { buildTechElementsForType, techCategories, getBreakthroughSynergy } from "@/domains/player/components/Tech/TechGridShared";
 import { PlayerCardUnitsArea } from "@/domains/player/components/PlayerCardUnitsArea";
 import { PlayerCardPlanetsArea } from "@/domains/player/components/PlayerCardPlanetsArea";
 import { ResourceInfluenceCompact } from "@/domains/player/components/ResourceInfluenceTable";
 import { StoresStrip } from "@/domains/player/components/PlayerCardShared/StoresStrip";
 import { useSettingsStore } from "@/state/appStore";
+import { useGameData } from "@/state/useGameContext";
 import { getTableName } from "@/entities/game/playerUtils";
 import styles from "./PlayerCardSidebar.module.css";
 
@@ -50,6 +52,7 @@ function Block({
  */
 export default function PlayerCardSidebar(props: Props) {
   const settings = useSettingsStore((state) => state.settings);
+  const players = useGameData()?.playerData ?? [];
   const playerData = props.playerData;
   const player = getPlayerCardLayoutFields(playerData);
   const {
@@ -163,11 +166,14 @@ export default function PlayerCardSidebar(props: Props) {
             secretsScored={player.secretsScored}
             knownUnscoredSecrets={player.knownUnscoredSecrets}
             soCount={player.soCount}
-            promissoryNotes={promissoryNotes}
+            promissoryNotes={promissoryNotes.filter(
+              (noteId) => !(player.promissoryTokens?.[noteId]?.length),
+            )}
             relics={player.relics}
             laws={player.lawsOwned}
             exhaustedRelics={player.exhaustedRelics}
           />
+          <PaxHoldings player={playerData} players={players} />
         </Block>
 
         <Block label="Tech" meta={techs.length}>

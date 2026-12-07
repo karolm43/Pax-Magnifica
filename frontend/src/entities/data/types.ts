@@ -1194,6 +1194,11 @@ export type PlayerData = {
   followedSCs: number[];
   unfollowedSCs: number[];
   promissoryNotesInPlayArea: string[];
+  /**
+   * PAX Support for the Throne: control tokens on faceup notes in this player's play area,
+   * keyed by note id -> player ids holding a token on that copy.
+   */
+  promissoryTokens?: Record<string, string[]>;
   /** Prawa w strefie gracza (wygrane wybory „Elect Player", RULES.md 51) - id agend. */
   lawsOwned?: string[];
   customPromissoryNotes?: string[];
@@ -1208,6 +1213,11 @@ export type PlayerData = {
   exhaustedPlanetAbilities: string[];
   fragments: string[];
   relics: string[];
+  /**
+   * Relics placed next to the board (Luxarch Treatise), out of the play area; the backend
+   * exposes the card ids only, with no system.
+   */
+  placedRelics?: string[];
   /** Karty frontier leżące u gracza (Enigmatic Device) - w ręce, zakładka Action cards. */
   frontierCards?: string[];
   exhaustedRelics: string[];
