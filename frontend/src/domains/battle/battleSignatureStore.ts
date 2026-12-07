@@ -32,6 +32,9 @@ export const BATTLE_MARKS = [
   "indoctrinate",
   "edict",
   "watcher",
+  // Heroes that resolve inside a combat (T-0162): Lyra Keen and Ipswitch, Loose Cannon.
+  "seraphs",
+  "salvage",
 ] as const;
 export type BattleFxMark = (typeof BATTLE_MARKS)[number];
 

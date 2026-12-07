@@ -5,10 +5,9 @@
  *   = the homes of the players whose control tokens went on a plot): a serpent winds twice around
  *   each home and tightens; at the flash (3.2 s) the sword Obsidian comes down and pins a plot card
  *   with a control token beside the planet.
- * - **The Blade's Orchestra** (`OBSIDIAN_BOARD_FX.orchestra`, 6.2 s, areas = the flipped home,
- *   then the puppeted homes): the home cracks into black glass and turns over (the tile flips
- *   under the flash at 2.6 s), then marionette strings snap taut from it to each puppet's home,
- *   where a puppeteer's cross-bar jerks.
+ * - **The Blade's Orchestra** (`OBSIDIAN_BOARD_FX.orchestra`, 8 s, areas = the flipped home,
+ *   then the puppeted homes): three beats - the home turns over (2.2 s edge-on, lands 2.7 s), the
+ *   revealed plot cards turn face up (3.8 s), one cut falls on every puppet's home (5.6 s).
  * - **Sharsiss Hollow - Eternity's End** (`HERO_BOARD_FX.obsidianhero`, 5 s, area
  *   `obsidian_eternity`): a faceted shell of black glass (the Obsidian's material, `factionLore.ts`)
  *   seals each Obsidian system, glows at its edges and bursts at the flash (2.4 s) - the planets the
@@ -58,13 +57,6 @@ const COIL_BACK = seq(30, (k) => {
   return `${linePath([polar(angle - 5.5, r), polar(angle, r + w), polar(angle + 5.5, r), polar(angle, r - w)])} Z`;
 }).join(" ");
 
-/** Cracks of black glass radiating from the centre: angle (deg), length, delay (ms). */
-export const CRACKS = seq(9, (i) => ({
-  angle: i * 40 + ((i * 17) % 23),
-  length: 70 + ((i * 29) % 60),
-  lag: 400 + ((i * 173) % 1400),
-}));
-
 /**
  * The black-glass shell as a cut stone over the whole hex: an outer ring of 12 facets and 6 round an
  * off-centre point. Each knows its shade (light from the upper left), when it closes and where it
@@ -99,7 +91,40 @@ export const FACETS = (() => {
 
 
 
-const HEX = seq(6, (i) => polar(i * 60, 118).join(" ")).join(" ");
+const hexPoints = (r: number) => seq(6, (i) => polar(i * 60, r).join(" ")).join(" ");
+/** The slab of black glass over the whole home tile, and its cut face (centre to each corner). */
+const SLAB = hexPoints(164);
+const SLAB_INNER = hexPoints(132);
+const SLAB_FACETS = seq(6, (i) => {
+  const [x, y] = polar(i * 60, 164);
+  return `M 0 0 L ${x} ${y}`;
+}).join(" ");
+
+/** Card size and the widest the row of revealed plots may get (board px). */
+const PLOT = { w: 58, h: 82 };
+const PLOT_ROW = 300;
+/** The plot cards turn one after another, the whole row within this (ms). */
+const PLOT_STAGGER = 200;
+const PLOT_STAGGER_MAX = 800;
+
+/**
+ * Where the revealed plot cards lie over the home: a shallow fan centred a little above the
+ * middle, and when each one turns. Fixed - every player sees the same row.
+ */
+export function plotLayout(count: number) {
+  const n = Math.max(0, Math.floor(count));
+  const gap = n > 1 ? Math.min(PLOT.w + 18, PLOT_ROW / (n - 1)) : 0;
+  const step = n > 1 ? Math.min(PLOT_STAGGER, PLOT_STAGGER_MAX / (n - 1)) : 0;
+  return seq(n, (k) => {
+    const off = k - (n - 1) / 2;
+    return {
+      x: Number((off * gap).toFixed(1)),
+      y: Number((-24 + Math.abs(off) * 6).toFixed(1)),
+      tilt: Number((off * 4).toFixed(1)),
+      lag: Math.round(k * step),
+    };
+  });
+}
 
 /** Gradients (tone from `--tone` of the layer). */
 export function FirmamentFxDefs() {
@@ -184,50 +209,98 @@ export function CoilMark({ tile, index }: { tile: Tile; index: number }) {
   );
 }
 
-/** The Blade's Orchestra: the home turns to black glass, strings run to every puppet's home. */
-export function OrchestraMark({ home, puppets }: { home: Tile; puppets: Tile[] }) {
+/** The blade on a revealed plot card (the sword Obsidian, `factionLore.ts`), centred on (0, 0). */
+const PLOT_BLADE = "M 0 26 L -5 14 L -4 -24 L 4 -24 L 5 14 Z M -12 -24 L 12 -24 L 9 -29 L -9 -29 Z";
+/** The face-down back: two nested diamonds, as on the Firmament's plot mark. */
+const PLOT_BACK = "M 0 -26 L 17 0 L 0 26 L -17 0 Z M 0 -15 L 10 0 L 0 15 L -10 0 Z";
+
+/**
+ * The Blade's Orchestra (card: "Flip your home system ... and all of your in-play plot cards";
+ * lore, `cardLore.ts`: "every cut falls in rhythm") in three beats on the `ORCHESTRA_BEATS` clock:
+ * 1. a slab of black glass settles on the home and turns over like the tile it covers - edge-on the
+ *    Obsidian side is swapped in underneath (`revealAt`), and it drops back down with a thud;
+ * 2. the revealed plot cards (`plots`, from the `plot_revealed` facts) rise out of the home face
+ *    down and turn face up, one after another;
+ * 3. a string runs from the home to every puppet's home, they snap taut together and ONE blade cut
+ *    falls on every puppet on the same beat - no per-puppet delay, however many there are.
+ */
+export function OrchestraMark({
+  home,
+  puppets,
+  plots = 0,
+}: {
+  home: Tile;
+  puppets: Tile[];
+  plots?: number;
+}) {
   const h = shapeCentre(home);
-  const hand = { x: h.x, y: h.y - 150 };
+  const anchor = { x: h.x, y: h.y - 30 };
   return (
     <g data-orchestra>
-      <g transform={`translate(${h.x} ${h.y})`}>
-        <polygon className={classes.glass} points={HEX} fill="url(#fxObsidianGlass)" />
-        {CRACKS.map((k, i) => {
-          const [x, y] = polar(k.angle, k.length);
-          return (
-            <line
-              key={i}
-              className={classes.crack}
-              x1={0}
-              y1={0}
-              x2={x}
-              y2={y}
-              pathLength={100}
-              style={vars({ "--lag": `${k.lag}ms` })}
-            />
-          );
-        })}
-        <polygon className={classes.turn} points={HEX} />
-        <circle className={classes.flipGlow} r={130} fill="url(#fxObsidianGlow)" />
-      </g>
-      <g className={classes.hand} transform={`translate(${hand.x} ${hand.y})`}>
-        <rect className={classes.bar} x={-40} y={-4} width={80} height={8} rx={3} />
-        <rect className={classes.bar} x={-4} y={-30} width={8} height={60} rx={3} />
-      </g>
-      {puppets.map((tile, i) => {
-        const p = shapeCentre(tile);
-        const top = { x: p.x, y: p.y - 110 };
-        const d = `M ${hand.x} ${hand.y} Q ${(hand.x + top.x) / 2} ${Math.min(hand.y, top.y) - 80} ${top.x} ${top.y}`;
-        return (
-          <g key={tile.position} style={vars({ "--i": i })} data-string>
-            <path className={classes.string} d={d} pathLength={100} />
-            <g className={classes.puppet} transform={`translate(${top.x} ${top.y})`}>
-              <rect className={classes.bar} x={-34} y={-3} width={68} height={6} rx={3} />
-              {[-28, 0, 28].map((x) => (
-                <line key={x} className={classes.thread} x1={x} y1={0} x2={x * 1.6} y2={110} />
-              ))}
+      {/* Beat 1: the home turns over. */}
+      <g transform={`translate(${h.x} ${h.y})`} data-slab>
+        <g className={classes.slab}>
+          <polygon className={classes.slabShadow} points={SLAB} />
+          <g className={classes.slabLift}>
+            <g className={classes.slabTurn}>
+              <g className={classes.faceFront}>
+                <polygon className={classes.slabFront} points={SLAB} fill="url(#fxObsidianGlass)" />
+                <polygon className={classes.slabLine} points={SLAB_INNER} />
+              </g>
+              <g className={classes.faceBack}>
+                <polygon className={classes.slabBack} points={SLAB} />
+                <path className={classes.slabLine} d={SLAB_FACETS} />
+              </g>
             </g>
-            <circle className={classes.puppetGlow} cx={p.x} cy={p.y} r={90} fill="url(#fxObsidianGlow)" />
+          </g>
+        </g>
+        <polygon className={classes.landRing} points={SLAB} />
+        <polygon className={classes.rim} points={SLAB} />
+      </g>
+      {/* Beat 3 (drawn under the cards): the strings to the puppets. */}
+      {puppets.map((tile) => {
+        const p = shapeCentre(tile);
+        const sag = Math.max(anchor.y, p.y) + 130;
+        return (
+          <g key={tile.position} data-string>
+            <path
+              className={classes.stringSlack}
+              d={`M ${anchor.x} ${anchor.y} Q ${(anchor.x + p.x) / 2} ${sag} ${p.x} ${p.y}`}
+              pathLength={100}
+            />
+            <path className={classes.stringTaut} d={`M ${anchor.x} ${anchor.y} L ${p.x} ${p.y}`} />
+          </g>
+        );
+      })}
+      {/* Beat 2: the plot cards turn face up. */}
+      <g transform={`translate(${h.x} ${h.y})`}>
+        {plotLayout(plots).map((card, k) => (
+          <g key={k} transform={`translate(${card.x} ${card.y}) rotate(${card.tilt})`}>
+            <g className={classes.plot} data-plot>
+              <g className={classes.plotTurn} style={vars({ "--lag": `${card.lag}ms` })}>
+                <rect
+                  className={classes.plotCard}
+                  x={-PLOT.w / 2}
+                  y={-PLOT.h / 2}
+                  width={PLOT.w}
+                  height={PLOT.h}
+                  rx={5}
+                />
+                <path className={classes.plotBack} d={PLOT_BACK} />
+                <path className={classes.plotFace} d={PLOT_BLADE} />
+              </g>
+            </g>
+          </g>
+        ))}
+      </g>
+      {/* Beat 3: one cut per puppet, every one on the same beat (no per-index delay). */}
+      {puppets.map((tile) => {
+        const p = shapeCentre(tile);
+        const d = `M ${p.x + 92} ${p.y - 108} L ${p.x - 92} ${p.y + 108}`;
+        return (
+          <g key={tile.position} data-cut>
+            <path className={classes.wound} d={d} />
+            <path className={classes.cut} d={d} pathLength={100} />
           </g>
         );
       })}

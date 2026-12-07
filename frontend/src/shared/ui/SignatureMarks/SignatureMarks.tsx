@@ -30,8 +30,11 @@ export type SignatureOwner = {
   units?: string[];
 };
 
-/** `rival` = whose unit the effect takes (Indoctrination). */
-type GlyphProps = { owner?: SignatureOwner; rival?: SignatureOwner };
+/**
+ * `rival` = whose unit the effect takes (Indoctrination). `surface`: a glyph drawn on both turns
+ * its ships to the fleet angle only in the battle window (on the map the sprites stand as they do).
+ */
+type GlyphProps = { owner?: SignatureOwner; rival?: SignatureOwner; surface?: "map" | "battle" };
 
 type Vars = Record<string, string | number>;
 
@@ -1021,6 +1024,241 @@ function Eidolon({ owner }: GlyphProps) {
   );
 }
 
+/**
+ * One Seraph, upright around its own centre: an angular helm, a broad armoured torso that tapers to a
+ * point (it hovers, it does not stand), raised pauldrons and a mantle of ragged plates hanging from
+ * them, and the eye of Apollo in the helm. Source: `factionLore.ts` "The Seraphs" - "a pair of
+ * massive, hovering guardians of ragged metal" left by the Apollo weapon.
+ */
+const SERAPH = {
+  hull: "M -6 -44 L 6 -44 L 9 -33 L 15 -27 L 11 10 L 0 44 L -11 10 L -15 -27 L -9 -33 Z",
+  plates: [
+    // Pauldrons, then the ragged mantle hanging from each.
+    "M -15 -29 L -32 -23 L -29 -10 L -14 -14 Z",
+    "M 15 -29 L 32 -23 L 29 -10 L 14 -14 Z",
+    "M -29 -10 L -35 16 L -29 12 L -27 26 L -21 17 L -18 30 L -13 2 L -14 -14 Z",
+    "M 29 -10 L 35 16 L 29 12 L 27 26 L 21 17 L 18 30 L 13 2 L 14 -14 Z",
+  ],
+  seam: "M 0 -24 L 0 26",
+  eyeY: -37,
+};
+/** Where the two Seraphs hover (the owner's side of the glyph). */
+const SERAPH_AT = [
+  { x: -66, y: -42 },
+  { x: -66, y: 42 },
+];
+/** Most destroyed pieces Lyra Keen's glyph draws (two columns at the enemy end). */
+const APOLLO_MAX = 6;
+
+/** Where destroyed piece `i` of `n` stands: two staggered columns at the enemy end. */
+function apolloSpot(i: number, n: number) {
+  return { x: 58 + (i % 2) * 26, y: n === 1 ? 0 : -62 + (124 * i) / (n - 1) };
+}
+
+/**
+ * Last Bastion - Lyra Keen, Entity 4X41A "Apollo" (map and battle). When a galvanized unit dies the
+ * two Seraphs (Helios and Hyperion, `factionLore.ts`) rise slowly out of the dark, their eyes light,
+ * and a lance goes from one of them to every rival piece the dice destroyed; each one comes apart in
+ * a few burning shards - "the remains of Nekro hulls whose atoms were undergoing a rapid and violent
+ * disintegration" (`cardLore.ts` crisis). Replaces the phoenix (an Earth myth, T-0043).
+ * The pieces are the note's `lost` in the victim's colour (`rival.units`; on the map they travel as
+ * `owner.units`); `[]` = every die missed, the lances fall short; absent = an old entry, two plain
+ * silhouettes.
+ */
+function Seraphs({ owner, rival, surface = "battle" }: GlyphProps) {
+  const known = rival?.units ?? owner?.units;
+  const pieces = (known ?? ["", ""]).slice(0, APOLLO_MAX);
+  const lance = (i: number) => 3.6 + i * 0.45;
+  return (
+    <>
+      <Frame impact={4.4} r={46} />
+      {SERAPH_AT.map(({ x, y }, k) => (
+        <g key={k} transform={`translate(${x} ${y})`} data-part="seraph">
+          <ellipse className={cx(s.strokeDash, s.fadeIn)} cy={46} rx={16} ry={3.5} style={t(1.6 + k * 0.4, 2)} />
+          <g className={s.rise} style={t(0.3 + k * 0.4, 3.2, { "--ty": "22px", "--e": "var(--e-io)" })}>
+            {SERAPH.plates.map((d) => (
+              <path key={d} className={s.body} d={d} />
+            ))}
+            <path className={s.body} d={SERAPH.hull} />
+            <path className={s.strokeDash} d={SERAPH.seam} />
+          </g>
+          <ellipse className={cx(s.fillHot, s.fadeIn)} cy={SERAPH.eyeY} rx={4} ry={2} style={t(3 + k * 0.2, 0.8)} />
+        </g>
+      ))}
+      {pieces.length === 0
+        ? SERAPH_AT.map(({ x, y }, k) => (
+            <path
+              key={k}
+              className={cx(s.strokeHot, s.drawOut)}
+              d={`M ${x} ${y + SERAPH.eyeY} L ${x + 120} ${y * 0.6}`}
+              pathLength={100}
+              style={t(lance(k), 2)}
+              data-part="miss"
+            />
+          ))
+        : pieces.map((unit, i) => {
+            const spot = apolloSpot(i, pieces.length);
+            // The nearer Seraph fires, so the lances never cross.
+            const from = SERAPH_AT[spot.y < 0 || (spot.y === 0 && i % 2 === 0) ? 0 : 1];
+            const hit = lance(i) + 0.6;
+            const path = `M ${from.x} ${from.y + SERAPH.eyeY} L ${spot.x} ${spot.y}`;
+            return (
+              <g key={i}>
+                <path className={cx(s.stroke, s.drawOut)} d={path} pathLength={100} style={t(lance(i), 2)} />
+                <path className={cx(s.strokeHot, s.drawOut)} d={path} pathLength={100} style={t(lance(i), 2)} />
+                <g transform={`translate(${spot.x} ${spot.y})`} data-part="destroyed">
+                  <g className={s.wither} style={t(hit, 2.6, { "--sx": 0.55, "--sy": 0.55 })}>
+                    {unit ? (
+                      <Piece
+                        unit={unit}
+                        owner={rival}
+                        size={30}
+                        heading={surface === "battle" ? enemyHeading(unit) : undefined}
+                      />
+                    ) : (
+                      <path className={s.body} d={SHIP} />
+                    )}
+                  </g>
+                  <circle className={cx(s.fillHot, s.flash)} r={9} style={t(hit, 1.6)} />
+                  {seq(3, (k) => (
+                    <rect
+                      key={k}
+                      className={cx(s.fillTone, s.depart)}
+                      x={-2}
+                      y={-2}
+                      width={4}
+                      height={4}
+                      style={t(hit + 0.2, 2.6, {
+                        "--tx": `${14 + k * 8}px`,
+                        "--ty": `${(k - 1) * 16}px`,
+                        "--rot": `${90 + k * 60}deg`,
+                      })}
+                    />
+                  ))}
+                </g>
+              </g>
+            );
+          })}
+    </>
+  );
+}
+
+/** Most plate sets Ipswitch draws in one glyph. */
+const SALVAGE_MAX = 4;
+/** The three plates of one wreck, where each sits in the re-welded hull, and its offset at the far end. */
+const SALVAGE_PLATES = [
+  { d: "M -24 -14 L 6 -6 L 2 0 L -14 0 Z", dx: 6, ty: -14 },
+  { d: "M -24 14 L 6 6 L 2 0 L -14 0 Z", dx: 6, ty: 14 },
+  { d: "M 6 -6 L 24 0 L 6 6 L 2 0 Z", dx: -8, ty: 0 },
+];
+const CHAIN_FROM = -84;
+/**
+ * Where the chains bite. On the map inside +-90 (drawn 1.9x the chain stays inside the hex); in the
+ * battle window (the glyph drawn 1.4x over the Mentak panel, which lets marks overflow) they cross
+ * the gap to the enemy's front rank, where the wrecks are.
+ */
+export const SALVAGE_REACH = { map: 84, battle: 290 } as const;
+/** Space between chain links. */
+const LINK_STEP = 15.3;
+/** Where the hauled plates are welded, on the Mentak end of their chain. */
+const WELD_X = -26;
+
+/**
+ * Mentak - Ipswitch, Loose Cannon, Sleeper Cell (map and battle). At the start of the combat chains
+ * pay out link by link from the Mentak side and flat clamps bite on the far end - the claim on
+ * every wreck to come. For each ship really taken a wreck's three plates are hauled back along a
+ * chain, welded at the seams in Mentak orange, and the ship of that type stands in the owner's
+ * colour. Source: the card ("place 1 ship of that type from your reinforcements") and the mutiny
+ * flavour (`cardLore.ts` mentakhero: "The ship is ours!"); no hooks (genre pirates, T-0043).
+ * The taken types are the note's `lost` (`rival.units`; on the map `owner.units`); none = no ship
+ * taken yet - the hero is used at combat START - so an empty berth waits between the chains.
+ */
+function Salvage({ owner, rival, surface = "battle" }: GlyphProps) {
+  const taken = (rival?.units ?? owner?.units ?? []).slice(0, SALVAGE_MAX);
+  const lanes = taken.length > 0 ? taken.map((_, k) => (k - (taken.length - 1) / 2) * 46) : [-34, 34];
+  const reach = SALVAGE_REACH[surface];
+  const links = Math.round((reach - CHAIN_FROM) / LINK_STEP) + 1;
+  // The chain pays out over the same 2 beats however long it is.
+  const linkBeat = 2 / links;
+  return (
+    <>
+      <Frame impact={3.2} r={40} />
+      {lanes.map((y, k) => (
+        <g key={k} data-part="chain">
+          {seq(links, (i) => {
+            const x = CHAIN_FROM + ((reach - CHAIN_FROM) * i) / (links - 1);
+            return (
+              <g key={i} transform={`translate(${x.toFixed(1)} ${y})`}>
+                <ellipse
+                  className={cx(s.stroke, s.fadeIn)}
+                  rx={7.5}
+                  ry={i % 2 ? 1.6 : 4}
+                  style={t(0.4 + k * 0.2 + i * linkBeat, 0.6)}
+                />
+              </g>
+            );
+          })}
+          <g transform={`translate(${reach + 10} ${y})`} data-part="clamp">
+            <path
+              className={cx(s.body, s.fadeIn)}
+              d="M -4 -13 L 6 -13 L 6 13 L -4 13 L -4 8 L 1 8 L 1 -8 L -4 -8 Z"
+              style={t(2.4 + k * 0.2, 0.8)}
+            />
+            <circle className={cx(s.stroke, s.ring)} r={14} style={t(3 + k * 0.2, 2.5, { "--s1": 1.5 })} />
+          </g>
+        </g>
+      ))}
+      {taken.length === 0 ? (
+        // On the map the berth leaves the middle (the unit count) after a moment.
+        <g className={surface === "map" ? s.fadeOut : undefined} style={surface === "map" ? t(8, 1.5) : undefined}>
+          <path
+            className={cx(s.strokeDash, s.fadeIn)}
+            d={`M ${WELD_X - 28} -18 L ${WELD_X - 34} -18 L ${WELD_X - 34} 18 L ${WELD_X - 28} 18 M ${WELD_X + 28} -18 L ${WELD_X + 34} -18 L ${WELD_X + 34} 18 L ${WELD_X + 28} 18`}
+            style={t(4, 1.6)}
+            data-part="berth"
+          />
+        </g>
+      ) : (
+        taken.map((unit, k) => {
+          // A slow haul (3 beats), the weld once the last plate is in, then the ship stands.
+          const at = 4 + k * 0.8;
+          const weld = at + 3.5;
+          return (
+            <g key={k} transform={`translate(${WELD_X} ${lanes[k]})`} data-part="plates">
+              <g className={s.fadeOut} style={t(weld + 0.4, 1)}>
+                {SALVAGE_PLATES.map(({ d, dx, ty }, p) => (
+                  <g
+                    key={p}
+                    className={s.arrive}
+                    style={t(at + p * 0.25, 3, {
+                      "--tx": `${reach - WELD_X + dx}px`,
+                      "--ty": `${ty}px`,
+                      "--e": "var(--e-io)",
+                    })}
+                  >
+                    <path className={s.body} d={d} />
+                  </g>
+                ))}
+                <path
+                  className={cx(s.strokeHot, s.draw)}
+                  d="M -14 0 L 2 0 L 6 -6 M 2 0 L 6 6"
+                  pathLength={100}
+                  style={t(weld, 0.8)}
+                  data-part="weld"
+                />
+                <circle className={cx(s.fillHot, s.flash)} cx={2} r={7} style={t(weld, 1.2)} />
+              </g>
+              <g className={s.fadeIn} style={t(weld + 0.4, 1.4)} data-part="taken">
+                <Piece unit={unit} owner={owner} size={40} heading={surface === "battle" ? TO_ENEMY : undefined} />
+              </g>
+            </g>
+          );
+        })
+      )}
+    </>
+  );
+}
+
 const GLYPHS = {
   starforge: StarForge,
   orbitaldrop: OrbitalDrop,
@@ -1050,6 +1288,8 @@ const GLYPHS = {
   raid: Raid,
   splicer: Splicer,
   eidolon: Eidolon,
+  seraphs: Seraphs,
+  salvage: Salvage,
 } satisfies Record<string, (props: GlyphProps) => ReactElement>;
 
 export type SignatureGlyphName = keyof typeof GLYPHS;
@@ -1074,6 +1314,8 @@ const BATTLE_GLYPH_SCALE: Partial<Record<SignatureGlyphName, number>> = {
   devourmaw: 1.5,
   rewind: 1.3,
   splicer: 1.3,
+  seraphs: 1.4,
+  salvage: 1.4,
 };
 
 /**
@@ -1103,7 +1345,7 @@ export function SignatureGlyph({
   const transform = surface === "map" ? `scale(${scale})` : battle;
   return (
     <g className={s.sig} data-sig={name} data-surface={surface} transform={transform}>
-      <Draw owner={owner} rival={rival} />
+      <Draw owner={owner} rival={rival} surface={surface} />
     </g>
   );
 }

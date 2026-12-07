@@ -37,6 +37,7 @@ import {
   RELIC_BOARD_FX,
   DIVE_BOARD_FX,
   OBSIDIAN_BOARD_FX,
+  ORCHESTRA_SCENE_MS,
   RALNEL_BOARD_FX,
   TETHER_BOARD_FX,
   TIDE_BOARD_FX,
@@ -45,6 +46,7 @@ import {
   useHeroFx,
   veiledPlanetsForQueue,
 } from "./heroBoardFx";
+import { heroBattleRecipe, heroMapUnits } from "./heroBattleFx";
 import { getPlanetData } from "@/entities/lookup/planets";
 import {
   signatureRecipe,
@@ -82,10 +84,8 @@ const DURATION: Record<KeyMoment["kind"], number> = {
 };
 /** Wygaszanie sceny (zgodne z CSS `.leaving`). */
 const LEAVE_MS = 450;
-/** The Blade's Orchestra: the Firmament portrait ignites into the Obsidian one. */
-const OBSIDIAN_SCENE_MS = 5200;
-/** In that scene: the flash that cracks the Firmament and reveals the Obsidian. */
-const OBSIDIAN_FLASH_MS = 2400;
+/** The Blade's Orchestra portrait scene (`ORCHESTRA_SCENE_MS`, the CSS keeps the same clock). */
+const OBSIDIAN_SCENE_MS = ORCHESTRA_SCENE_MS;
 /** Rzut d10 (np. na wejście Fracture) najpierw ląduje i chwilę widać wynik. */
 const DICE_READ_MS = 1400;
 /** Rzut z `gameState.tableRoll` startuje chwilę po wpisie feedu — dajemy mu czas pojawić się. */
@@ -206,37 +206,47 @@ function HeroScene({ moment, player }: { moment: Extract<KeyMoment, { kind: "her
   );
 }
 
-/**
- * Cracks of black glass over the Firmament portrait (viewBox 0 0 100 100, the vortex sits
- * around 20 % / 38 % of the frame). Fixed — everybody sees the same shatter.
- */
-const OBSIDIAN_CRACKS = [
-  "M 20 38 L 12 30 L 14 21",
-  "M 20 38 L 27 29 L 34 31",
-  "M 20 38 L 9 39 L 3 46",
-  "M 20 38 L 31 40 L 38 47",
-  "M 20 38 L 16 49 L 19 59",
-  "M 20 38 L 25 47 L 23 56",
-  "M 20 38 L 15 34 L 8 35",
-  "M 20 38 L 29 34 L 36 26",
-  "M 20 38 L 24 43 L 33 44",
-  "M 20 38 L 13 43 L 6 41",
-];
+/** Lore quote of a faction without its quotation marks, and its author. */
+function factionQuote(id: string) {
+  const lore = getFactionLore(id);
+  const quote = lore?.quote?.trim().replace(/^["“”„«»]+|["“”„«»]+$/g, "").trim();
+  const author = lore?.quoteAuthor?.trim().replace(/^[—–-]\s*/, "");
+  return quote ? `${quoted(quote)}${author ? ` ${attribution(author)}` : ""}` : null;
+}
 
 /**
- * The Blade's Orchestra (RULES.md 62.30): the Firmament's own portrait is on stage — the
- * violet galaxy behind the cloaked founders — until the flash cracks it into black glass and
- * the Obsidian portrait ignites underneath (the same figures before a burning vortex). The
- * copy flips with it: "The Firmament" becomes "The Obsidian", the ACTION text becomes the
- * orchestra's reveal, and marionette strings drop onto the founders. Then the board effect
- * (home tile flip + strings to the puppeted homes) takes over.
+ * The scene's strings (viewBox 0 0 100 100): from the figure off the right edge, one per puppet,
+ * all above the copy so no line crosses the text.
  */
-function ObsidianScene({
+function sceneStrings(count: number) {
+  const n = Math.max(0, Math.floor(count));
+  return Array.from({ length: n }, (_, k) => {
+    const y = n > 1 ? 8 + (k * 12) / (n - 1) : 14;
+    return { slack: `M 32 30 Q 66 32 100 ${y}`, taut: `M 32 30 L 100 ${y}` };
+  });
+}
+
+/**
+ * The Blade's Orchestra (RULES.md 62.30) - the faction's turning point, in the same three beats as
+ * the board (`ORCHESTRA_BEATS`, here on a 6000 ms clock; source: the card text and
+ * `cardLore.ts` bladesorchestra "every cut falls in rhythm"):
+ * 1. the Firmament portrait (violet galaxy behind the cloaked founders) turns over like a card -
+ *    edge-on at 2000 ms the Obsidian portrait (the same figures before a burning vortex) and copy
+ *    come up, landing heavily at 2400 ms;
+ * 2. the revealed plot cards (`moment.plots`) turn face up in the copy, one after another;
+ * 3. one string per puppet runs from the figure off-stage, they snap taut and a single blade
+ *    stroke cuts them all on the same beat (4800 ms).
+ * Everything is CSS on one clock (no timers), so `/dev/fx` can freeze any frame. `still` (reduced
+ * motion) shows only the final picture: the Obsidian portrait and copy with the cards face up.
+ */
+export function ObsidianScene({
   moment,
   player,
+  still = false,
 }: {
   moment: Extract<KeyMoment, { kind: "obsidian" }>;
   player: ActivityPlayer | undefined;
+  still?: boolean;
 }) {
   const { data: factions } = useFactions();
   const fromId = moment.from ?? "firmament";
@@ -244,84 +254,128 @@ function ObsidianScene({
   const factionOf = (id: string) =>
     factions?.find((f) => f.id === id) ?? ({ id, leaders: [] } as unknown as FactionInfo);
   const [figureCx, setFigureCx] = useState<number | null>(null);
-  const [flipped, setFlipped] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setFlipped(true), OBSIDIAN_FLASH_MS);
-    return () => window.clearTimeout(timer);
-  }, []);
-  const lore = getFactionLore(flipped ? toId : fromId);
-  const quote = lore?.quote?.trim().replace(/^["“”„«»]+|["“”„«»]+$/g, "").trim();
-  const author = lore?.quoteAuthor?.trim().replace(/^[—–-]\s*/, "");
   const frame = figureCx !== null ? ({ "--figure-cx": `${figureCx}px` } as CSSProperties) : undefined;
+  const plots = Math.max(0, moment.plots ?? 0);
+  const strings = still ? [] : sceneStrings(moment.puppets.length);
+  const fromQuote = factionQuote(fromId);
+  const toQuote = factionQuote(toId);
   return (
-    <>
+    <div className={styles.obsidianScene} data-static={still || undefined}>
       <div className={styles.obsidianGlow} />
       <div className={styles.obsidianPortraitZone} style={frame}>
-        {/* The Obsidian waits underneath (measured for the copy's left edge), revealed at the flash. */}
+        {/* The Obsidian side (measured for the copy's left edge) comes up as the portrait turns. */}
         <div className={styles.obsidianTo}>
           <FactionPortraitLayer faction={factionOf(toId)} onFigureCenter={setFigureCx} softEdge />
         </div>
-        <div className={styles.obsidianFrom}>
-          <FactionPortraitLayer faction={factionOf(fromId)} softEdge />
-        </div>
-        <div className={styles.obsidianFlash} />
-        <svg
-          className={styles.obsidianCracks}
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-        >
-          {OBSIDIAN_CRACKS.map((d, i) => (
-            <path
-              key={i}
-              d={d}
-              pathLength={100}
-              vectorEffect="non-scaling-stroke"
-              style={{ "--i": i } as CSSProperties}
-            />
-          ))}
-        </svg>
+        {!still && (
+          <div className={styles.obsidianFrom}>
+            <FactionPortraitLayer faction={factionOf(fromId)} softEdge />
+          </div>
+        )}
+      </div>
+      {strings.length > 0 && (
         <svg
           className={styles.obsidianStrings}
           viewBox="0 0 100 100"
           preserveAspectRatio="none"
           aria-hidden="true"
+          data-strings={strings.length}
         >
-          <line className={styles.obsidianBar} x1="7" y1="13" x2="37" y2="13" vectorEffect="non-scaling-stroke" />
-          <line x1="12" y1="13" x2="11" y2="64" vectorEffect="non-scaling-stroke" />
-          <line x1="20" y1="13" x2="19" y2="59" vectorEffect="non-scaling-stroke" />
-          <line x1="28" y1="13" x2="29" y2="62" vectorEffect="non-scaling-stroke" />
-          <line x1="34" y1="13" x2="35" y2="60" vectorEffect="non-scaling-stroke" />
+          {strings.map((s, k) => (
+            <g key={k}>
+              <path className={styles.obsidianSlack} d={s.slack} vectorEffect="non-scaling-stroke" />
+              <path className={styles.obsidianTaut} d={s.taut} vectorEffect="non-scaling-stroke" />
+            </g>
+          ))}
+          {/* One stroke cuts every string at once (grows from its top end). */}
+          <path className={styles.obsidianSlash} d="M 84 2 L 76 30" vectorEffect="non-scaling-stroke" />
         </svg>
-      </div>
+      )}
       <div className={styles.heroCopy} style={frame}>
-        <div key={flipped ? "obsidian" : "firmament"} className={styles.obsidianCopySwap}>
-          <span className={styles.eyebrow}>
-            {flipped ? "The Blade's Orchestra" : "Puppets of the Blade"}
-          </span>
-          <h2 className={styles.heroName}>{flipped ? "The Obsidian" : "The Firmament"}</h2>
-          <span className={styles.heroTitle}>
-            {flipped ? "The Blade Revealed" : "No More Emperors"}
-          </span>
-          <span className={styles.rule} />
-          <span className={styles.ability}>
-            {flipped ? "Every puppet, revealed" : "Purge the Firmament"}
-          </span>
-          <p className={styles.abilityText}>
-            {flipped
-              ? "Every plot card in play is revealed. Each player with a token on a revealed plot is a puppet of the Obsidian."
-              : "Purge The Firmament's faction sheet, leaders, planet cards, and promissory note. Then, gain all of the faction components for The Obsidian."}
-          </p>
-          {quote && (
-            <p className={styles.heroLore}>
-              {quoted(quote)}
-              {author ? ` ${attribution(author)}` : ""}
-            </p>
+        <div className={styles.obsidianCopyStack}>
+          {!still && (
+            <div className={styles.obsidianCopyFrom} aria-hidden="true">
+              <span className={styles.eyebrow}>Puppets of the Blade</span>
+              <h2 className={styles.heroName}>The Firmament</h2>
+              <span className={styles.heroTitle}>No More Emperors</span>
+              <span className={styles.rule} />
+              <span className={styles.ability}>Purge the Firmament</span>
+              <p className={styles.abilityText}>
+                Purge The Firmament's faction sheet, leaders, planet cards, and promissory note. Then,
+                gain all of the faction components for The Obsidian.
+              </p>
+              {fromQuote && <p className={styles.heroLore}>{fromQuote}</p>}
+            </div>
           )}
+          <div className={styles.obsidianCopyTo}>
+            <span className={styles.eyebrow}>The Blade's Orchestra</span>
+            <h2 className={styles.heroName}>The Obsidian</h2>
+            <span className={styles.heroTitle}>The Blade Revealed</span>
+            <span className={styles.rule} />
+            <span className={styles.ability}>Every puppet, revealed</span>
+            <p className={styles.abilityText}>
+              Every plot card in play is revealed. Each player with a token on a revealed plot is a
+              puppet of the Obsidian.
+            </p>
+            {plots > 0 && (
+              <div
+                className={styles.obsidianPlots}
+                role="img"
+                aria-label={`${plots} plot card${plots > 1 ? "s" : ""} revealed`}
+              >
+                {Array.from({ length: plots }, (_, k) => (
+                  <span
+                    key={k}
+                    className={styles.obsidianPlot}
+                    style={{ "--k": Math.min(k * 200, (800 * k) / Math.max(1, plots - 1)) } as CSSProperties}
+                  >
+                    <span className={styles.obsidianPlotBack} />
+                    <span className={styles.obsidianPlotFace} />
+                  </span>
+                ))}
+              </div>
+            )}
+            {toQuote && <p className={styles.heroLore}>{toQuote}</p>}
+          </div>
         </div>
         <Who player={player} id={moment.player} />
       </div>
-    </>
+    </div>
+  );
+}
+
+/**
+ * `/dev/fx`: The Blade's Orchestra portrait scene without a game - the same full-screen stage,
+ * letterbox and scene the game shows, for a made-up moment (`puppets` home positions, `plots`).
+ */
+export function ObsidianScenePreview({
+  puppets,
+  plots,
+  still = false,
+}: {
+  puppets: string[];
+  plots: number;
+  still?: boolean;
+}) {
+  const moment: Extract<KeyMoment, { kind: "obsidian" }> = {
+    kind: "obsidian",
+    seq: 0,
+    player: null,
+    fx: "orchestra",
+    position: "",
+    puppets,
+    plots,
+    from: "firmament",
+    to: "obsidian",
+  };
+  return (
+    <div className={styles.stage} data-kind="obsidian" data-preview role="region" aria-label="Portrait scene">
+      <div className={styles.letterbox} data-top />
+      <div className={styles.letterbox} />
+      <div className={styles.scene}>
+        <ObsidianScene moment={moment} player={undefined} still={still} />
+      </div>
+    </div>
   );
 }
 
@@ -792,9 +846,11 @@ export function KeyMomentStage() {
   // window while it is open and on the map otherwise.
   const battleOpen = gameState?.activeCombat != null || gameState?.activeInvasion != null;
   // Przepis efektu na planszy (bohaterowie z wpisem w HERO_BOARD_FX, relikty z RELIC_BOARD_FX).
+  // A hero that resolves inside a combat (Lyra Keen, Ipswitch - T-0162) draws over the battle
+  // field while the window is open, on the map otherwise.
   const baseRecipe =
     current?.kind === "hero"
-      ? HERO_BOARD_FX[current.leaderId]
+      ? (heroBattleRecipe(current.leaderId, battleOpen) ?? HERO_BOARD_FX[current.leaderId])
       : current?.kind === "converter"
         ? RELIC_BOARD_FX[STELLAR_CONVERTER]
         : current?.kind === "wormhole"
@@ -848,17 +904,22 @@ export function KeyMomentStage() {
     if (shown !== "board" || !current || !recipe) return;
     // In-battle signature (F2): the battle window draws it over its own field, not the map.
     if (isBattleRecipe(recipe)) {
-      const victim =
-        current.kind === "signature" && current.victim
-          ? feed?.players[current.victim]
-          : undefined;
+      const victimId =
+        current.kind === "signature" || current.kind === "hero" ? current.victim : undefined;
+      const victim = victimId ? feed?.players[victimId] : undefined;
       playBattleFx({
-        component: current.kind === "signature" ? current.ability : current.kind,
+        component:
+          current.kind === "signature"
+            ? current.ability
+            : current.kind === "hero"
+              ? `leaders:${current.leaderId}`
+              : current.kind,
         recipe,
         faction: owner?.faction ?? null,
         color: owner?.color ?? null,
         units: current.kind === "signature" ? mergedUnits(current.units) : null,
-        lost: current.kind === "signature" ? current.lost : null,
+        lost:
+          current.kind === "signature" || current.kind === "hero" ? (current.lost ?? null) : null,
         victim: victim
           ? { faction: victim.faction, color: victim.color }
           : null,
@@ -869,6 +930,7 @@ export function KeyMomentStage() {
       };
     }
     if (current.kind === "hero") {
+      const heroVictim = current.victim ? feed?.players[current.victim] : undefined;
       playFx({
         heroId: current.leaderId,
         recipe,
@@ -879,6 +941,10 @@ export function KeyMomentStage() {
         heroUnits: current.heroUnits,
         heroShips: current.heroShips,
         heroTechs: current.heroTechs,
+        // A combat hero on the map (T-0162): the pieces it took, in the victim's colour.
+        units: heroMapUnits(current.leaderId, current.lost),
+        lost: current.lost ?? null,
+        victim: heroVictim ? { faction: heroVictim.faction, color: heroVictim.color } : null,
         // A deferred hero (Arborec production) lands where its production happened.
         areas: [
           ...(current.areas ?? []),
@@ -950,6 +1016,7 @@ export function KeyMomentStage() {
         faction: owner?.faction ?? null,
         color: owner?.color ?? null,
         replaced: current.replaced,
+        plots: current.plots,
         planets: current.planet ? [current.planet] : undefined,
         units: current.units ? [{ planet: current.planet ?? null, units: current.units }] : undefined,
         areas: [current.position, ...current.puppets].map((position) => ({
@@ -1059,7 +1126,7 @@ export function KeyMomentStage() {
     case "obsidian":
       // The Blade's Orchestra gets the faction portraits; Seethe stays board-only.
       if (current.fx !== "orchestra") return null;
-      scene = <ObsidianScene moment={current} player={player} />;
+      scene = <ObsidianScene moment={current} player={player} still={reduced} />;
       break;
   }
   return (

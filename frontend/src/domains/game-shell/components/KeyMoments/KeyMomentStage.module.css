@@ -704,9 +704,11 @@
 /* --- The Firmament -> The Obsidian (Puppets of the Blade, RULES.md 62.30) ------------------ */
 
 /*
- * The faction portraits from the setup / victory scenes carry the moment: the violet galaxy of
- * the Firmament cracks at the flash and the burning vortex of the Obsidian ignites underneath.
- * Copy and portrait flip together, then marionette strings drop onto the founders.
+ * The Blade's Orchestra, three beats on a 6000 ms clock (`ORCHESTRA_SCENE_MS`): the Firmament
+ * portrait turns over like a card (edge-on 2000, lands 2400 with a shake) and the Obsidian side
+ * comes up with its copy; the revealed plot cards turn face up from 3200; one string per puppet
+ * runs off-stage, snaps taut at 4500 and a single stroke cuts them all at 4800 (second shake).
+ * No flash and no cracks: the weight is the dark, the slow turn and the two shakes.
  */
 .stage[data-kind="obsidian"] {
   --obsidian: 176 92 255;
@@ -714,7 +716,17 @@
   background:
     radial-gradient(ellipse 58% 72% at 24% 46%, rgb(58 16 88 / 0.88), rgb(3 2 10 / 0.96) 68%),
     radial-gradient(ellipse 42% 58% at 80% 74%, rgb(96 32 10 / 0.32), transparent 72%);
-  animation: stageIn 420ms ease both, shake 520ms linear 2400ms;
+  animation: stageIn 420ms ease both, shake 520ms linear 2400ms, shake 520ms linear 4800ms;
+}
+
+/* /dev/fx shows the scene without a game (it is still the full-screen stage). */
+.stage[data-preview] {
+  z-index: 50;
+}
+
+.obsidianScene {
+  position: absolute;
+  inset: 0;
 }
 
 .obsidianGlow {
@@ -735,7 +747,7 @@
     radial-gradient(ellipse 44% 60% at 22% 50%, rgb(255 120 44 / 0.55), transparent 70%),
     radial-gradient(ellipse 70% 40% at 30% 84%, rgb(255 80 20 / 0.25), transparent 72%);
   opacity: 0;
-  animation: obsidianEmber 2400ms ease 2400ms both;
+  animation: obsidianEmber 1800ms ease 2200ms both;
 }
 
 .obsidianPortraitZone {
@@ -750,75 +762,114 @@
   --t-portrait-unblur: 0.9s;
   --t-portrait-glow: 2.2s;
   filter: drop-shadow(0 0 38px rgb(150 90 255 / 0.35));
-  animation: obsidianZoneGlow 2400ms ease 2400ms both;
+  animation: obsidianZoneGlow 1800ms ease 2200ms both;
 }
 
 .obsidianTo,
 .obsidianFrom {
   position: absolute;
   inset: 0;
+  transform-origin: var(--figure-cx, 22vw) 60%;
 }
 
-/* The Obsidian waits hidden (its image is loaded and measured from the start). */
+/* Beat 1: the portrait turns over - the Firmament side goes edge-on (1600-2000 ms, a slow start
+   that speeds up), the Obsidian side comes down onto the table (2000-2400 ms) and stays. */
 .obsidianTo {
   z-index: 0;
   opacity: 0;
-  animation: obsidianToIn 760ms cubic-bezier(0.2, 0.8, 0.2, 1) 2400ms forwards;
+  animation: obsidianTurnIn 400ms cubic-bezier(0.35, 0, 0.75, 1) 2000ms forwards;
 }
 
-/* The Firmament burns out under the flash. */
 .obsidianFrom {
   z-index: 1;
-  animation: obsidianFromOut 900ms ease 2400ms forwards;
+  animation: obsidianTurnAway 400ms cubic-bezier(0.5, 0, 0.9, 0.6) 1600ms forwards;
 }
 
-/* Burst at the galaxy's core. */
-.obsidianFlash {
-  position: absolute;
-  left: 20%;
-  top: 38%;
-  width: 34vmin;
-  height: 34vmin;
-  translate: -50% -50%;
-  z-index: 2;
-  pointer-events: none;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    #fff 0%,
-    rgb(214 170 255 / 0.85) 26%,
-    rgb(255 120 40 / 0.5) 48%,
-    transparent 72%
-  );
+/* The two copies sit on top of each other and change on the same beat. */
+.obsidianCopyStack {
+  display: grid;
+}
+
+.obsidianCopyFrom,
+.obsidianCopyTo {
+  grid-area: 1 / 1;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 10px;
+}
+
+.obsidianCopyFrom {
+  animation: fadeOut 300ms ease 1700ms forwards;
+}
+
+.obsidianCopyTo {
   opacity: 0;
-  animation: obsidianBurst 1200ms cubic-bezier(0.15, 0.7, 0.2, 1) 2400ms both;
+  animation: obsidianCopyIn 500ms cubic-bezier(0.3, 0, 0.3, 1) 2000ms forwards;
 }
 
-.obsidianCracks {
+.obsidianCopyTo .eyebrow {
+  color: rgb(var(--obsidian));
+  text-shadow: 0 0 12px rgb(var(--obsidian) / 0.75);
+}
+
+.obsidianCopyTo .heroName {
+  text-shadow: 0 0 30px rgb(var(--obsidian) / 0.85), 0 3px 0 rgb(0 0 0 / 0.6);
+}
+
+.obsidianCopyTo .rule {
+  background: linear-gradient(90deg, rgb(var(--obsidian)), transparent);
+}
+
+.obsidianCopyTo .ability {
+  color: rgb(214 162 255);
+}
+
+/* Beat 2: the revealed plot cards come up face down, then turn face up one after another
+   (`--k` = the card's lag in ms, at most 800 ms for the whole row). */
+.obsidianPlots {
+  display: flex;
+  gap: 10px;
+  margin: 4px 0;
+  opacity: 0;
+  animation: fadeIn 400ms ease 2800ms both;
+}
+
+.obsidianPlot {
+  position: relative;
+  width: 34px;
+  height: 48px;
+  border: 1.5px solid rgb(var(--obsidian) / 0.85);
+  border-radius: 4px;
+  background: rgb(18 12 34);
+  animation: obsidianPlotTurn 600ms linear calc(3200ms + var(--k, 0) * 1ms) both;
+}
+
+/* Face down: two nested diamonds (the plot back). */
+.obsidianPlotBack {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 3;
-  overflow: visible;
-  pointer-events: none;
+  left: 50%;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  translate: -50% -50%;
+  rotate: 45deg;
+  border: 1.5px solid rgb(var(--obsidian) / 0.6);
+  box-shadow: inset 0 0 0 3px rgb(18 12 34), inset 0 0 0 4.5px rgb(var(--obsidian) / 0.6);
+  animation: obsidianFaceDown 600ms step-end calc(3200ms + var(--k, 0) * 1ms) both;
 }
 
-.obsidianCracks path {
-  fill: none;
-  stroke: rgb(255 236 255 / 0.92);
-  stroke-width: 1.6px;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  filter: drop-shadow(0 0 5px rgb(176 92 255 / 0.9));
-  stroke-dasharray: 100;
-  stroke-dashoffset: 100;
-  animation:
-    obsidianCrack 900ms cubic-bezier(0.5, 0, 0.2, 1) calc(2400ms + var(--i) * 70ms) forwards,
-    fadeOut 900ms ease 3800ms forwards;
+/* Face up: the blade. */
+.obsidianPlotFace {
+  position: absolute;
+  inset: 4px;
+  background: rgb(var(--obsidian) / 0.85);
+  clip-path: polygon(50% 94%, 41% 72%, 43% 22%, 28% 22%, 31% 14%, 69% 14%, 72% 22%, 57% 22%, 59% 72%);
+  opacity: 0;
+  animation: obsidianFaceUp 600ms step-end calc(3200ms + var(--k, 0) * 1ms) both;
 }
 
-/* Marionette strings drop onto the founders after the flip. */
+/* Beat 3: the strings run out slack from the figure, snap taut, and one stroke cuts them all. */
 .obsidianStrings {
   position: absolute;
   inset: 0;
@@ -826,43 +877,58 @@
   height: 100%;
   z-index: 4;
   pointer-events: none;
-  opacity: 0;
-  animation:
-    fadeIn 700ms ease 3300ms both,
-    puppetJerk 2400ms ease-in-out 4000ms 1 both;
 }
 
-.obsidianStrings line {
+.obsidianSlack,
+.obsidianTaut {
+  fill: none;
   stroke: rgb(226 208 255 / 0.55);
-  stroke-width: 1.1px;
-  filter: drop-shadow(0 0 4px rgb(176 92 255 / 0.8));
+  stroke-width: 1.2px;
 }
 
-.obsidianStrings .obsidianBar {
-  stroke: rgb(245 232 255 / 0.8);
-  stroke-width: 2.4px;
+/* `non-scaling-stroke` ignores `pathLength`, so nothing here is drawn in with a dash. */
+.obsidianSlack {
+  opacity: 0;
+  animation: obsidianSlack 700ms ease 3900ms both;
 }
 
-/* The copy changes with the portrait; the wrapper remounts so the entrance replays. */
-.obsidianCopySwap {
-  display: contents;
+.obsidianTaut {
+  stroke: rgb(236 222 255 / 0.8);
+  stroke-width: 1.6px;
+  filter: drop-shadow(0 0 3px rgb(var(--obsidian) / 0.6));
+  opacity: 0;
+  animation: obsidianTaut 1000ms linear 4500ms both;
 }
 
-.obsidianCopySwap .eyebrow {
-  color: rgb(var(--obsidian));
-  text-shadow: 0 0 12px rgb(var(--obsidian) / 0.75);
+.obsidianSlash {
+  fill: none;
+  stroke: rgb(var(--obsidian));
+  stroke-width: 2.6px;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.9));
+  transform-box: fill-box;
+  transform-origin: 100% 0%;
+  animation:
+    obsidianSlash 150ms cubic-bezier(0.6, 0, 1, 1) 4800ms both,
+    fadeOut 500ms ease 5400ms forwards;
 }
 
-.obsidianCopySwap .heroName {
-  text-shadow: 0 0 30px rgb(var(--obsidian) / 0.85), 0 3px 0 rgb(0 0 0 / 0.6);
+/* Reduced motion: only the last picture - nothing moves, nothing is drawn in. */
+.obsidianScene[data-static] *,
+.obsidianScene[data-static] *::after {
+  animation: none !important;
 }
 
-.obsidianCopySwap .rule {
-  background: linear-gradient(90deg, rgb(var(--obsidian)), transparent);
+.obsidianScene[data-static] .obsidianTo,
+.obsidianScene[data-static] .obsidianCopyTo,
+.obsidianScene[data-static] .obsidianPlots,
+.obsidianScene[data-static] .obsidianPlotFace,
+.obsidianScene[data-static] .obsidianGlow::after {
+  opacity: 1;
 }
 
-.obsidianCopySwap .ability {
-  color: rgb(214 162 255);
+.obsidianScene[data-static] .obsidianPlotBack {
+  opacity: 0;
 }
 
 @keyframes obsidianEmber {
@@ -875,36 +941,60 @@
   to { filter: drop-shadow(0 0 44px rgb(255 120 44 / 0.4)); }
 }
 
-@keyframes obsidianToIn {
-  from { opacity: 0; transform: scale(1.04); }
+@keyframes obsidianTurnAway {
+  0% { transform: scaleX(1); filter: brightness(1); opacity: 1; }
+  99% { transform: scaleX(0.02); filter: brightness(0.35); opacity: 1; }
+  100% { transform: scaleX(0.02); filter: brightness(0.35); opacity: 0; }
+}
+
+@keyframes obsidianTurnIn {
+  from { opacity: 1; transform: scaleX(0.02); filter: brightness(0.35); }
+  to { opacity: 1; transform: scaleX(1); filter: brightness(1); }
+}
+
+@keyframes obsidianCopyIn {
+  from { opacity: 0; translate: 0 8px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes obsidianPlotTurn {
+  0% { transform: scaleX(1); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  50% { transform: scaleX(0.02); animation-timing-function: cubic-bezier(0.2, 0.4, 0.5, 1); }
+  100% { transform: scaleX(1); }
+}
+
+@keyframes obsidianFaceDown {
+  0% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+@keyframes obsidianFaceUp {
+  0% { opacity: 0; }
+  50%, 100% { opacity: 1; }
+}
+
+@keyframes obsidianSlack {
+  0% { opacity: 0; }
+  60% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes obsidianSlash {
+  from { opacity: 1; transform: scale(0); }
   to { opacity: 1; transform: scale(1); }
 }
 
-@keyframes obsidianFromOut {
-  0% { opacity: 1; filter: brightness(1) saturate(1); }
-  30% { opacity: 1; filter: brightness(2.6) saturate(0.2); }
-  100% { opacity: 0; filter: brightness(0.15) saturate(0); }
-}
-
-@keyframes obsidianBurst {
-  0% { opacity: 0; transform: scale(0.2); }
-  18% { opacity: 1; transform: scale(1.1); }
-  100% { opacity: 0; transform: scale(2.2); }
-}
-
-@keyframes obsidianCrack {
-  to { stroke-dashoffset: 0; }
+/* Taut from 4600 ms until the slash has passed through them (~4950 ms), then gone. */
+@keyframes obsidianTaut {
+  0% { opacity: 0; }
+  10% { opacity: 1; }
+  44% { opacity: 1; }
+  47%, 100% { opacity: 0; }
 }
 
 @keyframes fadeOut {
   to { opacity: 0; }
-}
-
-@keyframes puppetJerk {
-  0%, 100% { transform: translate(0, 0); }
-  8% { transform: translate(-2px, 1px); }
-  16% { transform: translate(2px, -1px); }
-  24% { transform: translate(0, 0); }
 }
 
 @media (max-width: 820px) {
@@ -912,7 +1002,6 @@
     --portrait-w: 100%;
     opacity: 0.4;
   }
-  .obsidianCracks,
   .obsidianStrings {
     display: none;
   }

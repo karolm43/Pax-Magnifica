@@ -40,7 +40,7 @@ export type FxMark =
   | "nova" // Muaat: supernowa
   | "legion" // Letnev (Darktalon Treilla): rank after rank of ship shadows fills the system
   | "labtank" // Jol-Nar (Rin): a laboratory tank, each swapped technology card sinks and its replacement settles
-  | "grapple" // Mentak: haki abordażowe
+  | "salvage" // Mentak (Ipswitch): chains haul a wreck's plates across, welded into a Mentak ship (shared glyph)
   | "flock" // Argent Flight (Mirik Aun Sissiri): the moved ships swirl as one flock and settle on the command token
   | "drop" // Yin: amber gestation pods crack open, identical brothers step out
   | "warp" // L1Z1X: wyjście z ciemnej przestrzeni (siatka materializacji)
@@ -63,7 +63,7 @@ export type FxMark =
   | "wavefunction" // Deepwrought: interfering waves collapse a technology card into shards
   | "tide" // Deepwrought (Oceanbound): water ripples where coexistence begins
   | "dive" // Deepwrought (Eanautic): a mech dives and surfaces in its home system
-  | "apollo" // Last Bastion (Lyra Keen): a solar AI eye opens, sun-lances strike every rival unit
+  | "seraphs" // Last Bastion (Lyra Keen): the two Seraphs rise, a lance to every rival piece destroyed (shared glyph)
   | "fragment" // Crimson (Homesick Phantom): reality breaks like a mirror, a phantom fleet steps out
   | "breach" // Crimson: a rift in space is torn open, set ablaze, quenched or stitched shut
   | "sever" // Crimson (Sever): a blade splits a wormhole swirl in two
@@ -287,33 +287,63 @@ export const RALNEL_BOARD_FX: Record<RalNelFx, HeroFxRecipe> = {
 const OBSIDIAN_TONE = "176 92 255";
 
 /**
+ * The Blade's Orchestra in three beats (ms from the start; `FirmamentFx.module.css` keyframes are
+ * written against the same numbers on an 8000 ms clock). Source: the card text
+ * (`te_abilities.json` bladesorchestra: "Flip your home system ... and all of your in-play plot
+ * cards") and its lore (`cardLore.ts` bladesorchestra: "every cut falls in rhythm").
+ */
+export const ORCHESTRA_BEATS = {
+  /** Beat 1: the home tile is edge-on - the Obsidian side is swapped in underneath. */
+  turn: 2200,
+  /** ...and lands face up, with weight. */
+  land: 2700,
+  /** Beat 2: the revealed plot cards turn face up (the first one; the rest follow 200 ms apart). */
+  plots: 3800,
+  /** The strings to the puppeted homes snap taut. */
+  taut: 5300,
+  /** Beat 3: one cut on every puppeted home, all on this beat. */
+  cut: 5600,
+} as const;
+
+/**
+ * Its portrait scene before the board (`ObsidianScene`): the same three beats - portrait edge-on
+ * 2000 / lands 2400, plots face up from 3200, strings taut 4500 and one cut 4800.
+ */
+export const ORCHESTRA_SCENE_MS = 6000;
+
+/**
  * The Obsidian (RULES.md 62.30) - board effects without a portrait:
  * - **The Blade's Orchestra** (`orchestra`, areas = the flipped home first, then the puppeted
- *   homes; the home tile flips under the flash): the board falls dark, the home tile cracks into
- *   black glass and turns over, then marionette strings snap taut from it to every puppet's home -
- *   a puppeteer's cross-bar jerks above each one.
+ *   homes; `plots` = cards revealed): the board falls dark under the mist; (1) a slab of black glass
+ *   settles on the home and turns over like a tile - edge-on the Obsidian side is swapped in, it
+ *   lands with a thud; (2) the revealed plot cards rise out of the home face down and turn face up;
+ *   (3) strings run from the home to every puppet's home, snap taut, and one blade cut falls on
+ *   every puppet at the same instant. No flash: weight comes from the dark, the quakes and the sound.
  */
 export const OBSIDIAN_BOARD_FX: Record<ObsidianFx, HeroFxRecipe> = {
   orchestra: {
-    dim: 0.55,
+    dim: 0.6,
     sweep: "mist",
     target: "token",
     mark: "orchestra",
     tone: OBSIDIAN_TONE,
-    ms: 6200,
-    flashAt: 2600,
-    revealAt: 2600,
-    quake: [{ at: 2600, px: 5, ms: 600 }],
+    ms: 8000,
+    revealAt: ORCHESTRA_BEATS.turn,
+    quake: [
+      { at: ORCHESTRA_BEATS.land, px: 4, ms: 520 },
+      { at: ORCHESTRA_BEATS.cut, px: 5, ms: 640 },
+    ],
     area: { self: true, kinds: ["gain"] },
     sounds: [
-      { at: 0, name: "mechPowerDown", gain: 0.45, rate: 0.55, reverse: true },
-      { at: 900, name: "warSunEnter", gain: 0.4, rate: 0.6 },
-      { at: 2550, name: "armorHit", gain: 0.55, rate: 0.6 },
-      { at: 2600, name: "explosionHeavy", gain: 0.5, rate: 0.7 },
-      { at: 3600, name: "laser", gain: 0.3, rate: 0.5 },
-      { at: 3800, name: "laser", gain: 0.3, rate: 0.45 },
-      { at: 4000, name: "laser", gain: 0.3, rate: 0.4 },
-      { at: 4600, name: "mechStep", gain: 0.45, rate: 0.6 },
+      { at: 0, name: "mechPowerDown", gain: 0.45, rate: 0.5, reverse: true },
+      { at: 1800, name: "warSunEnter", gain: 0.35, rate: 0.5 },
+      { at: ORCHESTRA_BEATS.land, name: "armorHit", gain: 0.5, rate: 0.5 },
+      { at: ORCHESTRA_BEATS.land, name: "explosionHeavy", gain: 0.45, rate: 0.55 },
+      { at: ORCHESTRA_BEATS.plots, name: "mechStep", gain: 0.45, rate: 0.55 },
+      { at: ORCHESTRA_BEATS.taut, name: "laser", gain: 0.22, rate: 0.4 },
+      { at: ORCHESTRA_BEATS.cut, name: "armorHit", gain: 0.6, rate: 0.45 },
+      { at: ORCHESTRA_BEATS.cut, name: "explosionHeavy", gain: 0.5, rate: 0.5 },
+      { at: 6600, name: "mechPowerDown", gain: 0.3, rate: 0.6 },
     ],
   },
 };
@@ -468,18 +498,24 @@ export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
       { at: 2500, name: "sustain", gain: 0.4, rate: 1.5 },
     ],
   },
-  // Sleeper Cell: zniszczone statki wroga wracają jako Mentak — haki abordażowe wbijają się
-  // w system walki i ściągają łup.
+  // Ipswitch, Loose Cannon - Sleeper Cell (T-0162; the battle version is `HERO_BATTLE_FX`): over
+  // the combat system chains pay out and clamp onto the far side; every ship really taken comes
+  // back as a wreck's plates hauled along a chain and welded in Mentak orange into a ship of that
+  // type (shared glyph `salvage`). Used at combat start, so the real moment usually takes none
+  // yet and shows the empty berth. Sound: a slow chain rattle, the clamp, a hiss of the weld.
   mentakhero: {
-    dim: 0.4,
+    dim: 0.35,
     target: "active",
-    mark: "grapple",
+    mark: "salvage",
     tone: "255 140 60",
-    ms: 4200,
+    ms: 4800,
     sounds: [
-      { at: 300, name: "missile", gain: 0.5, rate: 1.2 },
-      { at: 900, name: "impact", gain: 0.6 },
-      { at: 1100, name: "impact", gain: 0.5, rate: 0.8 },
+      { at: 0, name: "mechPowerDown", gain: 0.35, rate: 0.7, reverse: true },
+      { at: 300, name: "diceClack", gain: 0.25, rate: 0.7 },
+      { at: 600, name: "diceClack", gain: 0.25, rate: 0.75 },
+      { at: 900, name: "diceClack", gain: 0.25, rate: 0.7 },
+      { at: 1250, name: "armorHit", gain: 0.45, rate: 0.6 },
+      { at: 3000, name: "plasma", gain: 0.3, rate: 0.7 },
     ],
   },
   // Brood Swarm: prosto do lądowania — rój N'orr nurkuje w system inwazji, szpony tną planetę
@@ -918,31 +954,28 @@ export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
       { at: 3900, name: "diceThrow", gain: 0.35, rate: 1.3 },
     ],
   },
-  // Lyra Keen - Entity 4X41A "Apollo" (RULES.md 62.27): the board dawns gold; over the system where
-  // the galvanized unit fell an artificial sun opens - an iris of targeting rings locks, then
-  // sun-lances fire outward one by one at every rival unit (each its own die), each striking a
-  // burst; at the flash a phoenix halo flares and the light burns down. Sound: a rising solar hum,
-  // a lock-on chirp, staccato lances, a heavy impact and a low aftershock.
+  // Lyra Keen - Entity 4X41A "Apollo" (RULES.md 62.27, T-0162; the battle version is
+  // `HERO_BATTLE_FX`): over the system where the galvanized unit fell the two Seraphs (Helios and
+  // Hyperion, "hovering guardians of ragged metal", factionLore.ts) rise out of the dark, their
+  // eyes light, and a lance goes to every rival piece the dice destroyed (the note's `lost`); each
+  // comes apart in burning shards (cardLore.ts crisis). Shared glyph `seraphs`; the phoenix is gone
+  // (T-0043). Sound: a low hum as they rise, the dice, one lance per pair of kills, a heavy break.
   bastionhero: {
-    dim: 0.55,
-    sweep: "dawn",
+    dim: 0.45,
     area: { self: true, kinds: ["bastion_apollo"] },
     target: "active",
-    mark: "apollo",
+    mark: "seraphs",
     tone: "255 196 84",
-    ms: 6000,
-    flashAt: 3000,
-    quake: [{ at: 3000, px: 6, ms: 700 }],
+    ms: 5200,
+    // 12-beat clock at 5.2 s: lances from beat 3.6 (1560 ms), the first piece breaks at 4.2.
+    quake: [{ at: 1850, px: 3, ms: 500 }],
     sounds: [
-      { at: 0, name: "warSunEnter", gain: 0.5, rate: 0.8 },
-      { at: 900, name: "diceClack", gain: 0.4, rate: 2.4 },
-      { at: 1500, name: "laser", gain: 0.45, rate: 1.4 },
-      { at: 1800, name: "laser", gain: 0.45, rate: 1.6 },
-      { at: 2100, name: "laser", gain: 0.45, rate: 1.8 },
-      { at: 2400, name: "laser", gain: 0.45, rate: 2.0 },
-      { at: 3000, name: "explosionHeavy", gain: 0.8, rate: 0.75 },
-      { at: 3060, name: "impact", gain: 0.6, rate: 0.6 },
-      { at: 4300, name: "warSunEnter", gain: 0.3, rate: 0.5 },
+      { at: 0, name: "warSunEnter", gain: 0.45, rate: 0.6 },
+      { at: 1100, name: "diceClack", gain: 0.35, rate: 1.4 },
+      { at: 1560, name: "laser", gain: 0.4, rate: 1.1 },
+      { at: 1850, name: "explosionHeavy", gain: 0.55, rate: 0.65 },
+      { at: 1950, name: "laser", gain: 0.4, rate: 1.2 },
+      { at: 3800, name: "warSunEnter", gain: 0.25, rate: 0.45 },
     ],
   },
   // Homesick Phantom - Fragment Reality. Its Codex IV preview "A Tall Stranger" (`redcreusshero`)
@@ -1231,6 +1264,8 @@ export type HeroFxRun = {
   /** How many technologies the hero swapped (Rin): the tank shows that many cards; absent = none
    *  swapped (the `tech` facts are as old as the feed), the tank stays empty. */
   heroTechs?: number;
+  /** The Blade's Orchestra: how many plot cards turned face up (`plot_revealed`); absent = none. */
+  plots?: number;
   /** Units a board moment destroyed (Sundered, RULES.md 64.5): carried for the next redraw; the
    *  current map marks do not draw them yet. */
   lost?: Record<string, number> | null;

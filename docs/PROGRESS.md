@@ -759,3 +759,18 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - QA: `tsc`, `eslint src/domains/battle`, `vitest src/domains/battle` (new `shotOrigin.test.tsx`) and
   `npm run build` green; `fx:geometry` on 8 salvo views clean; frames in `frontend/test-results/T-0169/`.
 - Next: T-0164 and T-0162 (running).
+
+## 2026-12-07, fourth block: The Blade's Orchestra, Lyra Keen and Ipswitch redrawn (T-0164, T-0162)
+
+- The Blade's Orchestra (T-0164) plays in three beats: on the board (8 s) a black-glass slab turns the home tile
+  over to its Obsidian side and lands with a quake, one card per revealed plot turns face up, strings snap taut to
+  every puppeted home and one cut falls on all of them at once; the portrait scene (6 s) repeats the beats. The
+  nine cracks, flashes and jerking puppets are gone. Preview `/dev/fx?fx=moment:orchestra` (`&scene=1`).
+- Lyra Keen (T-0162): two Seraphs rise and lance every rival piece the dice destroyed (glyph `seraphs`, the
+  phoenix is gone). Ipswitch, Loose Cannon: chains clamp onto the enemy and each ship taken is hauled across as
+  plates welded in Mentak orange (glyph `salvage`). Both now also play inside the battle window
+  (`heroBattleFx.ts`), attacker and defender sides.
+- Removed: `BastionFxMarks*` (phoenix) and the old `Grapple` hook drawing.
+- Open: Ipswitch shows an empty berth in real games until the engine reports the ships taken (T-0172); the
+  Orchestra does not draw Cronos/Tallin Hollow readying (no fact yet).
+- QA: `tsc` clean, `eslint` on the touched folders clean, `vitest` game-shell, map, shared/ui, DevFxPage green.

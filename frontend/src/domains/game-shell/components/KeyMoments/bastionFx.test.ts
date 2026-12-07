@@ -55,8 +55,9 @@ describe("Last Bastion board effects (RULES.md 62.27)", () => {
     );
     expect(hero.kind).toBe("hero");
     const recipe = HERO_BOARD_FX.bastionhero;
-    expect(recipe.mark).toBe("apollo");
-    expect(recipe.flashAt).toBeLessThan(recipe.ms);
+    // T-0162: the two Seraphs (shared glyph), no board-wide flash (tone rule).
+    expect(recipe.mark).toBe("seraphs");
+    expect(recipe.flashAt).toBeUndefined();
     expect(recipe.sounds?.every((s) => s.at < recipe.ms)).toBe(true);
     const owner = { faction: "bastion", color: null, areas: hero.kind === "hero" ? hero.areas : [] };
     expect(fxTargets(recipe, [tile("101"), tile("102")], owner, null)).toEqual(["102"]);

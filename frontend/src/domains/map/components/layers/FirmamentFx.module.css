@@ -1,8 +1,7 @@
 /* The Firmament / The Obsidian board effects (RULES.md 62.30). `--tone` / `--fx-ms` come from the
    hero layer; per-element delays in `--i` / `--k` / `--lag`. Timings match the recipes in
-   `heroBoardFx.ts`: Sharsiss 5.2 s (flash 3.2 s = 62 %), The Blade's Orchestra 6.2 s (flash
-   2.6 s = 42 %, strings from 3.4 s), Sharsiss Hollow 5 s
-   (flash 2.4 s = 48 %). */
+   `heroBoardFx.ts`: Sharsiss 5.2 s (flash 3.2 s = 62 %), The Blade's Orchestra 8 s (beats in
+   its own section below), Sharsiss Hollow 5 s (flash 2.4 s = 48 %). */
 
 /* ----------------------------------------------------------------- Sharsiss: the coil */
 
@@ -181,130 +180,250 @@
   stroke-width: 3;
 }
 
-/* ------------------------------------------------- The Blade's Orchestra: glass and strings */
+/* ---------------------------------- The Blade's Orchestra: three beats on an 8000 ms clock */
+/* `ORCHESTRA_BEATS` (heroBoardFx.ts) in per cent of 8000 ms: turn 2200 = 27.5 %, land 2700 =
+   33.75 %, plots 3800 = 47.5 %, taut 5300 = 66.25 %, cut 5600 = 70 %. Heavy easing only: slow
+   in, a fall that accelerates, no overshoot. */
 
-.glass {
+/* Beat 1 - the slab of black glass settles, turns over, drops back down and clears. */
+.slab {
   opacity: 0;
-  animation: glass var(--fx-ms) ease both;
+  animation: slab var(--fx-ms) linear both;
 }
 
-@keyframes glass {
+@keyframes slab {
   0% { opacity: 0; }
-  25% { opacity: 0.85; }
-  41% { opacity: 0.95; scale: 1; }
-  43% { opacity: 0.4; scale: 1.05; }
-  80% { opacity: 0.25; }
-  100% { opacity: 0; }
+  15% { opacity: 1; }
+  36.25% { opacity: 1; }
+  46%, 100% { opacity: 0; }
 }
 
-.crack {
-  stroke: rgb(var(--tone));
-  stroke-width: 2.5;
-  stroke-dasharray: 100;
-  stroke-dashoffset: 100;
-  filter: drop-shadow(0 0 5px rgb(var(--tone)));
-  animation: crack 900ms ease-out var(--lag) both;
+.slabShadow {
+  fill: rgb(2 1 6 / 0.6);
+  animation: slabShadow var(--fx-ms) both;
 }
 
-@keyframes crack {
-  to { stroke-dashoffset: 0; }
+@keyframes slabShadow {
+  0%, 22.5% { translate: 0 0; animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
+  27.5% { translate: 10px 18px; animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.5); }
+  33.75%, 100% { translate: 0 0; }
 }
 
-.turn {
-  fill: none;
-  stroke: rgb(var(--tone) / 0.9);
-  stroke-width: 4;
+.slabLift {
+  animation: slabLift var(--fx-ms) both;
+}
+
+@keyframes slabLift {
+  0%, 22.5% { translate: 0 0; animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
+  27.5% { translate: 0 -18px; animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.5); }
+  33.75%, 100% { translate: 0 0; }
+}
+
+.slabTurn {
   transform-box: fill-box;
   transform-origin: center;
+  animation: slabTurn var(--fx-ms) both;
+}
+
+@keyframes slabTurn {
+  0%, 22.5% { scale: 1 1; animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  27.5% { scale: 0.02 1; animation-timing-function: cubic-bezier(0.35, 0, 0.75, 1); }
+  33.75%, 100% { scale: 1 1; }
+}
+
+/* The Firmament face until edge-on, then the Obsidian face. */
+.faceFront {
+  animation: faceFront var(--fx-ms) step-end both;
+}
+
+.faceBack {
   opacity: 0;
-  animation: turn var(--fx-ms) ease-in-out both;
+  animation: faceBack var(--fx-ms) step-end both;
 }
 
-@keyframes turn {
-  0%, 30% { opacity: 0; scale: 1 1; }
-  34% { opacity: 1; }
-  42% { scale: -1 1; opacity: 1; }
-  52% { opacity: 0; scale: -1 1; }
-  100% { opacity: 0; }
+@keyframes faceFront {
+  0% { opacity: 1; }
+  27.5%, 100% { opacity: 0; }
 }
 
-.flipGlow {
-  opacity: 0;
-  animation: flipGlow var(--fx-ms) ease both;
+@keyframes faceBack {
+  0% { opacity: 0; }
+  27.5%, 100% { opacity: 1; }
 }
 
-@keyframes flipGlow {
-  0%, 38% { opacity: 0; scale: 0.4; }
-  42% { opacity: 1; scale: 1.2; }
-  70% { opacity: 0.2; scale: 1.5; }
-  100% { opacity: 0; }
+.slabFront {
+  stroke: rgb(var(--tone) / 0.55);
+  stroke-width: 2;
 }
 
-.hand {
-  opacity: 0;
-  animation: hand var(--fx-ms) ease both;
+.slabBack {
+  fill: rgb(8 4 16 / 0.96);
+  stroke: rgb(var(--tone) / 0.8);
+  stroke-width: 3;
+  stroke-linejoin: round;
 }
 
-@keyframes hand {
-  0%, 48% { opacity: 0; translate: 0 -40px; }
-  55% { opacity: 1; translate: 0 0; }
-  70% { rotate: -8deg; }
-  80% { rotate: 6deg; }
-  92% { opacity: 1; rotate: 0deg; }
-  100% { opacity: 0; }
-}
-
-.bar {
-  fill: rgb(30 18 52);
-  stroke: rgb(var(--tone));
+.slabLine {
+  fill: none;
+  stroke: rgb(var(--tone) / 0.35);
   stroke-width: 1.5;
 }
 
-.string {
+/* One low ring of displaced dust where the slab lands - no light burst. */
+.landRing {
   fill: none;
-  stroke: rgb(var(--tone));
+  stroke: rgb(var(--tone) / 0.5);
+  stroke-width: 6;
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: landRing var(--fx-ms) cubic-bezier(0.2, 0.6, 0.3, 1) both;
+}
+
+@keyframes landRing {
+  0%, 33.75% { opacity: 0; scale: 1; }
+  34.5% { opacity: 0.5; scale: 1; }
+  46%, 100% { opacity: 0; scale: 1.22; }
+}
+
+/* The turned home stays outlined while the strings run from it. */
+.rim {
+  fill: none;
+  stroke: rgb(var(--tone) / 0.7);
+  stroke-width: 3;
+  opacity: 0;
+  animation: rim var(--fx-ms) ease both;
+}
+
+@keyframes rim {
+  0%, 33.75% { opacity: 0; }
+  37% { opacity: 0.8; }
+  70% { opacity: 0.6; }
+  85%, 100% { opacity: 0; }
+}
+
+/* Beat 2 - the plot cards rise out of the home together, then turn one after another. */
+.plot {
+  opacity: 0;
+  animation: plotRise var(--fx-ms) both;
+}
+
+@keyframes plotRise {
+  0%, 40% { opacity: 0; translate: 0 36px; animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1); }
+  45% { opacity: 1; translate: 0 0; }
+  84% { opacity: 1; translate: 0 0; }
+  92%, 100% { opacity: 0; translate: 0 -6px; }
+}
+
+.plotTurn {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: plotTurn var(--fx-ms) var(--lag, 0ms) both;
+}
+
+@keyframes plotTurn {
+  0%, 47.5% { scale: 1 1; animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  51.25% { scale: 0.02 1; animation-timing-function: cubic-bezier(0.2, 0.4, 0.5, 1); }
+  55%, 100% { scale: 1 1; }
+}
+
+.plotCard {
+  fill: rgb(18 12 34);
+  stroke: rgb(var(--tone) / 0.85);
+  stroke-width: 2.5;
+}
+
+.plotBack {
+  fill: none;
+  stroke: rgb(var(--tone) / 0.6);
   stroke-width: 2;
+  animation: faceDown var(--fx-ms) var(--lag, 0ms) step-end both;
+}
+
+.plotFace {
+  fill: rgb(var(--tone) / 0.85);
+  stroke: rgb(12 6 24);
+  stroke-width: 1.5;
+  opacity: 0;
+  animation: faceUp var(--fx-ms) var(--lag, 0ms) step-end both;
+}
+
+@keyframes faceDown {
+  0% { opacity: 1; }
+  51.25%, 100% { opacity: 0; }
+}
+
+@keyframes faceUp {
+  0% { opacity: 0; }
+  51.25%, 100% { opacity: 1; }
+}
+
+/* Beat 3 - the strings run out slack, snap taut together, and are cut with the puppets. */
+.stringSlack {
+  fill: none;
+  stroke: rgb(var(--tone) / 0.6);
+  stroke-width: 2.2;
   stroke-dasharray: 100;
   stroke-dashoffset: 100;
-  filter: drop-shadow(0 0 4px rgb(var(--tone)));
-  animation: string var(--fx-ms) ease-out calc(var(--i) * 180ms) both;
+  animation: stringSlack var(--fx-ms) both;
 }
 
-@keyframes string {
-  0%, 55% { stroke-dashoffset: 100; opacity: 1; }
-  68% { stroke-dashoffset: 0; }
-  92% { opacity: 1; }
-  100% { stroke-dashoffset: 0; opacity: 0; }
+@keyframes stringSlack {
+  0%, 55% { stroke-dashoffset: 100; opacity: 1; animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
+  65% { stroke-dashoffset: 0; opacity: 1; }
+  66.25% { opacity: 1; }
+  67.5%, 100% { stroke-dashoffset: 0; opacity: 0; }
 }
 
-.puppet {
+.stringTaut {
+  fill: none;
+  stroke: rgb(var(--tone) / 0.85);
+  stroke-width: 2.8;
+  filter: drop-shadow(0 0 3px rgb(var(--tone) / 0.5));
   opacity: 0;
-  animation: puppet var(--fx-ms) ease calc(var(--i) * 180ms) both;
+  animation: stringTaut var(--fx-ms) both;
 }
 
-@keyframes puppet {
-  0%, 64% { opacity: 0; translate: 0 -20px; }
-  70% { opacity: 1; translate: 0 0; rotate: -10deg; }
-  76% { rotate: 9deg; translate: 0 6px; }
-  82% { rotate: -6deg; translate: 0 0; }
-  92% { opacity: 1; rotate: 0deg; }
-  100% { opacity: 0; }
+@keyframes stringTaut {
+  0%, 66.25% { opacity: 0; }
+  67.5% { opacity: 1; }
+  71% { opacity: 1; }
+  78%, 100% { opacity: 0; }
 }
 
-.thread {
-  stroke: rgb(var(--tone) / 0.6);
-  stroke-width: 1.2;
+/* The cut: same keyframes, same moment, for every puppet. */
+.cut {
+  fill: none;
+  stroke: rgb(var(--tone));
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: cut var(--fx-ms) both;
 }
 
-.puppetGlow {
+@keyframes cut {
+  0%, 70% { stroke-dashoffset: 100; opacity: 1; animation-timing-function: cubic-bezier(0.6, 0, 1, 1); }
+  72% { stroke-dashoffset: 0; opacity: 1; }
+  85% { stroke-dashoffset: 0; opacity: 1; }
+  95%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+/* The dark gash the blade leaves in the system. */
+.wound {
+  fill: none;
+  stroke: rgb(8 4 16 / 0.9);
+  stroke-width: 20;
+  stroke-linecap: round;
   opacity: 0;
-  animation: puppetGlow var(--fx-ms) ease calc(var(--i) * 180ms) both;
+  animation: wound var(--fx-ms) ease both;
 }
 
-@keyframes puppetGlow {
-  0%, 66% { opacity: 0; }
-  74% { opacity: 0.6; }
-  100% { opacity: 0; }
+@keyframes wound {
+  0%, 71% { opacity: 0; }
+  73% { opacity: 0.85; }
+  85% { opacity: 0.85; }
+  95%, 100% { opacity: 0; }
 }
 
 /* ---------------------------------------------------------------------- Sharsiss Hollow */
@@ -394,9 +513,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .coil, .coilReveal, .head, .tongueFork, .dagger, .stab, .seal, .glass, .crack, .turn,
-  .flipGlow, .hand, .string, .puppet, .puppetGlow,
+  .coil, .coilReveal, .head, .tongueFork, .dagger, .stab, .seal,
   .facetFly, .facet, .shellFlash, .corona, .tongue {
     animation-duration: 1ms;
+  }
+  /* The Blade's Orchestra: every part jumps to its final frame (the board is left clean). */
+  .slab, .slabShadow, .slabLift, .slabTurn, .faceFront, .faceBack, .landRing, .rim,
+  .plot, .plotTurn, .plotBack, .plotFace, .stringSlack, .stringTaut, .cut, .wound {
+    animation-duration: 1ms;
+    animation-delay: 0ms;
   }
 }

@@ -38,6 +38,10 @@ export type KeyMoment =
       /** How many technologies the hero swapped (Rin's Genetic Memory: one `tech` fact of the
        *  hero's player per card swapped in, RULES.md 64.4); absent = none swapped. */
       heroTechs?: number;
+      /** From the hero's own `ability_used` note in the entry (RULES.md 64.4): the player it took
+       *  pieces from and the pieces it destroyed (Lyra Keen's Apollo, T-0162); absent = none. */
+      victim?: string | null;
+      lost?: Record<string, number> | null;
       /** Gdzie zadziałał (fakty `area`): system, czyje zmiany, rodzaj zmiany. */
       areas?: HeroArea[];
     }
@@ -148,6 +152,8 @@ export type KeyMoment =
       /** Orchestra only: the faction that flipped (`faction_flipped` detail -> value). */
       from?: string;
       to?: string;
+      /** Orchestra only: how many plot cards turned face up (`plot_revealed` facts); absent = none. */
+      plots?: number;
       /** Seethe: the burnt planet and the units that vanished (RULES.md 62.30/64.5). */
       planet?: string;
       units?: Record<string, number>;
@@ -371,6 +377,18 @@ function playerMoments(entry: ActivityEntry, { isHero }: MomentContext): KeyMome
   if (hero?.kind === "hero" && hero.leaderId === JOLNAR_HERO) {
     const swapped = a.facts.filter((f) => f.type === "tech" && f.player_id === hero.player).length;
     if (swapped > 0) hero.heroTechs = swapped;
+  }
+  // The hero's own note (`ability_used` = `leaders:<hero>`): whose pieces it took and which ones
+  // it destroyed (Apollo's `lost`, T-0064) - the battle and map glyphs draw those pieces (T-0162).
+  if (hero?.kind === "hero") {
+    for (const f of a.facts) {
+      if (f.type !== "ability_used" || f.value !== `leaders:${hero.leaderId}`) continue;
+      if (f.victim) hero.victim = f.victim;
+      if (f.lost) {
+        const lost = hero.lost ?? (hero.lost = {});
+        for (const [baseType, count] of Object.entries(f.lost)) lost[baseType] = (lost[baseType] ?? 0) + count;
+      }
+    }
   }
   return out;
 }
@@ -607,14 +625,20 @@ function obsidianMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
     const replaced = a.facts
       .filter((f) => f.type === "tile_replaced" && f.value === home.value && f.detail?.includes(">"))
       .map((f) => ({ position: f.value ?? "", from: (f.detail ?? "").split(">")[0] }));
+    const player = home.player_id ?? a.actor_id;
+    // The plot cards the flip turned face up (public once revealed, RULES.md 62.30).
+    const plots = a.facts.filter(
+      (f) => f.type === "plot_revealed" && (f.player_id ?? a.actor_id) === player,
+    ).length;
     out.push({
       kind: "obsidian",
       seq,
-      player: home.player_id ?? a.actor_id,
+      player,
       fx: "orchestra",
       position: home.value,
       puppets: fx.filter((f) => f.detail === "obsidian_marionette").map((f) => f.value ?? ""),
       ...(replaced.length > 0 ? { replaced } : {}),
+      ...(plots > 0 ? { plots } : {}),
       // The portrait scene shows the old faction turning into the new one.
       from: flip?.detail ?? "firmament",
       to: flip?.value ?? "obsidian",

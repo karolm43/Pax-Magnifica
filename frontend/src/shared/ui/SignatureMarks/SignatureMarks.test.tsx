@@ -2,7 +2,7 @@ import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { SIGNATURE_FX, isBattleRecipe } from "@/domains/game-shell/components/KeyMoments/signatureFx";
-import { MAP_GLYPH_SCALE, SIGNATURE_GLYPHS, SignatureGlyph } from "./SignatureMarks";
+import { MAP_GLYPH_SCALE, SALVAGE_REACH, SIGNATURE_GLYPHS, SignatureGlyph } from "./SignatureMarks";
 
 const MOTION = /(^|\s)_?(bloom|ring|implode|pop|stamp|flash|spin|swallow|wither|rise|arrive|fall|depart|draw|drawOut|fadeIn|fadeOut|glitch)/;
 
@@ -221,6 +221,112 @@ describe("signature glyphs", () => {
         .getAttribute("transform");
     expect(transformOf("map")).toBe(`scale(${MAP_GLYPH_SCALE})`);
     expect(transformOf("battle")).toBeNull();
+  });
+
+  describe("hero glyphs drawn on both surfaces (T-0162)", () => {
+    type Who = { color: string; faction: string; units?: string[] };
+    const draw = (
+      name: "seraphs" | "salvage",
+      props: { owner?: Who; rival?: Who; surface?: "map" | "battle" } = {},
+    ) =>
+      render(
+        <svg>
+          <SignatureGlyph name={name} {...props} />
+        </svg>,
+      ).container;
+    const parts = (root: HTMLElement, name: string) => [...root.querySelectorAll<SVGElement>(`[data-part="${name}"]`)];
+    const units = (root: HTMLElement) => [...root.querySelectorAll("[data-unit]")].map((el) => el.getAttribute("data-unit"));
+    const turn = (root: HTMLElement) =>
+      (root.querySelector("[data-unit]")!.firstElementChild as HTMLElement).style.transform;
+    const beat = (el: Element) => Number((el as HTMLElement).style.getPropertyValue("--at"));
+
+    it("Lyra Keen: two Seraphs, and the pieces the dice destroyed in the victim's colour", () => {
+      const rival = { color: "blue", faction: "sol", units: ["dd", "dd", "gf"] };
+      const root = draw("seraphs", { rival, owner: { color: "yellow", faction: "bastion" } });
+      expect(parts(root, "seraph")).toHaveLength(2);
+      expect(parts(root, "destroyed")).toHaveLength(3);
+      expect(units(root)).toEqual(["dd", "dd", "gf"]);
+      expect(root.querySelector<HTMLElement>('[data-unit] [role="img"]')!.style.backgroundImage).toContain("blu");
+      // Each lance lands later than the one before; the pieces come apart in that order.
+      const withers = parts(root, "destroyed").map((el) => beat(el.firstElementChild!));
+      expect(withers).toEqual([...withers].sort((a, b) => a - b));
+      // In the battle window the enemy ships keep the fleet angle; on the map they stand as they do.
+      expect(turn(root)).toBe("rotate(-45deg)");
+      expect(turn(draw("seraphs", { rival, surface: "map" }))).toBe("");
+      // On the map the pieces travel as the owner's units, drawn in the victim's colour.
+      const map = draw("seraphs", {
+        surface: "map",
+        owner: { color: "yellow", faction: "bastion", units: ["ca"] },
+        rival: { color: "blue", faction: "sol" },
+      });
+      expect(units(map)).toEqual(["ca"]);
+      expect(map.querySelector<HTMLElement>('[data-unit] [role="img"]')!.style.backgroundImage).toContain("blu");
+    });
+
+    it("Lyra Keen: every die missed - the lances fall short; an old entry - two silhouettes", () => {
+      const missed = draw("seraphs", { rival: { color: "blue", faction: "sol", units: [] } });
+      expect(parts(missed, "destroyed")).toHaveLength(0);
+      expect(parts(missed, "miss")).toHaveLength(2);
+      const old = draw("seraphs");
+      expect(parts(old, "destroyed")).toHaveLength(2);
+      expect(units(old)).toEqual([]);
+      const many = draw("seraphs", { rival: { color: "blue", faction: "sol", units: Array(9).fill("ff") } });
+      expect(parts(many, "destroyed")).toHaveLength(6);
+    });
+
+    it("Ipswitch at combat start: chains and clamps, an empty berth, no plates", () => {
+      const root = draw("salvage", { owner: { color: "orange", faction: "mentak" }, rival: { color: "blue", faction: "sol" } });
+      expect(parts(root, "chain")).toHaveLength(2);
+      expect(parts(root, "clamp")).toHaveLength(2);
+      expect(parts(root, "berth")).toHaveLength(1);
+      expect(parts(root, "plates")).toHaveLength(0);
+      expect(units(root)).toEqual([]);
+      // In the window the chains cross the gap to the enemy line; on the map they stay in the hex.
+      const clampX = (el: HTMLElement) =>
+        Number(/translate\(([-\d.]+)/.exec(parts(el, "clamp")[0].getAttribute("transform")!)![1]);
+      const map = draw("salvage", { surface: "map" });
+      expect(clampX(root)).toBe(SALVAGE_REACH.battle + 10);
+      expect(clampX(map)).toBe(SALVAGE_REACH.map + 10);
+      expect((SALVAGE_REACH.map + 10) * MAP_GLYPH_SCALE).toBeLessThan(190);
+      // The berth leaves the unit count on the map, the chains pay out over the same beats.
+      expect(parts(map, "berth")[0].parentElement!.getAttribute("class")).toMatch(/fadeOut/);
+      const lastLink = (el: HTMLElement) => {
+        const links = parts(el, "chain")[0].querySelectorAll("ellipse");
+        return beat(links[links.length - 1]);
+      };
+      expect(lastLink(root)).toBeCloseTo(lastLink(map), 0);
+    });
+
+    it("Ipswitch: one plate set per ship really taken, welded into that ship in the owner's colour", () => {
+      const root = draw("salvage", {
+        owner: { color: "red", faction: "mentak" },
+        rival: { color: "blue", faction: "sol", units: ["dd", "ca"] },
+      });
+      expect(parts(root, "plates")).toHaveLength(2);
+      expect(parts(root, "chain")).toHaveLength(2);
+      expect(parts(root, "berth")).toHaveLength(0);
+      expect(units(root)).toEqual(["dd", "ca"]);
+      // The new ship is the Mentak player's, not the victim's.
+      expect(root.querySelector<HTMLElement>('[data-unit] [role="img"]')!.style.backgroundImage).toContain("red");
+      // The seam is welded before the ship stands; the ships face the enemy only in the window.
+      for (const set of parts(root, "plates")) {
+        const weld = set.querySelector('[data-part="weld"]')!;
+        const taken = set.querySelector('[data-part="taken"]')!;
+        expect(beat(weld)).toBeLessThan(beat(taken));
+        expect(beat(taken) + Number((taken as HTMLElement).style.getPropertyValue("--len"))).toBeLessThanOrEqual(12);
+      }
+      expect(turn(root)).toBe("rotate(135deg)");
+      expect(
+        turn(draw("salvage", { surface: "map", owner: { color: "orange", faction: "mentak", units: ["dd"] } })),
+      ).toBe("");
+      const many = draw("salvage", { rival: { color: "blue", faction: "sol", units: Array(7).fill("dd") } });
+      expect(parts(many, "plates")).toHaveLength(4);
+    });
+
+    it.each(["seraphs", "salvage"] as const)("%s keeps the tone rule: no overshoot pop or stamp", (name) => {
+      const root = draw(name, { rival: { color: "blue", faction: "sol", units: ["dd", "ca"] } });
+      expect(root.querySelector('[class*="pop"], [class*="stamp"], [class*="glitch"]')).toBeNull();
+    });
   });
 
   it("covers every signature recipe, map and battle alike", () => {

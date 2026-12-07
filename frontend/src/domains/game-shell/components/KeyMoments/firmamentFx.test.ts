@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { ActivityEntry, ActivityFact } from "@/api/useBoardEditor";
 import type { Tile } from "@/entities/game/types";
-import { HERO_BOARD_FX, OBSIDIAN_BOARD_FX, coversForQueue, fxTargets } from "./heroBoardFx";
+import {
+  HERO_BOARD_FX,
+  OBSIDIAN_BOARD_FX,
+  ORCHESTRA_BEATS,
+  coversForQueue,
+  fxTargets,
+} from "./heroBoardFx";
 import { momentsForEntry } from "./keyMoments";
 
 const fact = (f: Partial<ActivityFact> & { type: string }): ActivityFact => ({
@@ -61,9 +67,45 @@ describe("Firmament / Obsidian board effects (RULES.md 62.30)", () => {
         to: "obsidian",
       },
     ]);
-    // The home keeps showing the Firmament side until the flip under the flash.
+    // The home keeps showing the Firmament side until the slab over it is edge-on.
     expect(coversForQueue(moments)).toEqual({ "104": "96a" });
-    expect(OBSIDIAN_BOARD_FX.orchestra.revealAt).toBe(OBSIDIAN_BOARD_FX.orchestra.flashAt);
+    expect(OBSIDIAN_BOARD_FX.orchestra.revealAt).toBe(ORCHESTRA_BEATS.turn);
+  });
+
+  it("The Blade's Orchestra: the plot count comes from the owner's plot_revealed facts", () => {
+    const [moment] = momentsForEntry(
+      entry([
+        fact({ type: "obsidian_fx", player_id: "p1", value: "104", detail: "obsidian_orchestra" }),
+        fact({ type: "plot_revealed", player_id: "p1", value: "seethe", delta: 1 }),
+        fact({ type: "plot_revealed", player_id: "p1", value: "extract", delta: 2 }),
+        fact({ type: "plot_revealed", player_id: "p1", value: "assassinate", delta: 3 }),
+        // Somebody else's plot in the same entry is not the Obsidian's.
+        fact({ type: "plot_revealed", player_id: "p2", value: "seethe", delta: 4 }),
+      ]),
+      isHero,
+    );
+    expect(moment.kind === "obsidian" && moment.plots).toBe(3);
+  });
+
+  it("The Blade's Orchestra: three beats with a low, heavy sound and a quake on the landing and the cut", () => {
+    const recipe = OBSIDIAN_BOARD_FX.orchestra;
+    const { land, plots, taut, cut } = ORCHESTRA_BEATS;
+    // Longer than an ordinary signature, no idle loop beyond it, no flash (tone rule).
+    expect(recipe.ms).toBeGreaterThanOrEqual(7000);
+    expect(recipe.ms).toBeLessThanOrEqual(9000);
+    expect(recipe.flashAt).toBeUndefined();
+    expect(recipe.dim).toBeGreaterThanOrEqual(0.55);
+    expect(recipe.sweep).toBe("mist");
+    expect(recipe.quake?.map((q) => q.at)).toEqual([land, cut]);
+    const at = (ms: number) => recipe.sounds?.filter((s) => s.at === ms) ?? [];
+    for (const beat of [land, plots, cut]) {
+      expect(at(beat).length, `sound on ${beat}`).toBeGreaterThan(0);
+      // Low: every sample on a beat is pitched down.
+      expect(at(beat).every((s) => (s.rate ?? 1) <= 0.6)).toBe(true);
+    }
+    expect(at(taut).length).toBe(1);
+    // One cut beat, however many puppets: the sounds do not depend on the areas.
+    expect(recipe.sounds?.some((s) => s.pod !== undefined)).toBe(false);
   });
 
   it("defaults to the Firmament -> Obsidian pair when the flip fact is missing", () => {

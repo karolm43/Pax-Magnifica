@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as boardFx from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
 import { useHeroFx, fxTargets } from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
 import { SIGNATURE_FX } from "@/domains/game-shell/components/KeyMoments/signatureFx";
+import { HERO_BATTLE_FX } from "@/domains/game-shell/components/KeyMoments/heroBattleFx";
 import { useBattleSignatureFx } from "@/domains/battle/battleSignatureStore";
 import { DevFxPage } from "./DevFxPage";
 import { SPOT, fxBoard, fxDocument } from "./DevFxPage.board";
@@ -29,8 +30,11 @@ function renderPage(search = "") {
 
 /** Every recipe of every `*_BOARD_FX` export: a table of recipes or a single recipe. */
 function boardRecipes(): [string, unknown][] {
-  return Object.entries(boardFx)
-    .filter(([name]) => name.endsWith("_BOARD_FX"))
+  return Object.entries(boardFx as Record<string, unknown>)
+    .filter(
+      (pair): pair is [string, object] =>
+        pair[0].endsWith("_BOARD_FX") && typeof pair[1] === "object" && pair[1] !== null,
+    )
     .flatMap(([name, value]): [string, unknown][] =>
       "mark" in value
         ? [[name, value]]
@@ -44,6 +48,8 @@ describe("/dev/fx catalogue", () => {
     const tables: [string, unknown][] = [
       ...Object.entries(SIGNATURE_FX).map(([key, s]): [string, unknown] => [key, s.recipe]),
       ...boardRecipes(),
+      // Heroes that also play inside the battle window (T-0162).
+      ...Object.entries(HERO_BATTLE_FX).map(([key, recipe]): [string, unknown] => [`battle.${key}`, recipe]),
     ];
     expect(tables.length).toBeGreaterThan(70);
     expect(tables.filter(([, recipe]) => !listed.has(recipe as never)).map(([key]) => key)).toEqual([]);
@@ -126,6 +132,46 @@ describe("DevFxPage", () => {
     expect(run?.heroUnits).toEqual({ mr: 3 });
     expect(run?.areas?.map((a) => a.position)).toEqual([SPOT.mecatol]);
     expect(document.querySelectorAll('[data-planet="mr"] [data-part="pod"]')).toHaveLength(3);
+  });
+
+  it("plays Lyra Keen and Ipswitch both on the map and in the battle window (T-0162)", () => {
+    const { unmount } = renderPage("?fx=hero:bastionhero:battle&at=2400");
+    const battle = useBattleSignatureFx.getState().run;
+    expect(battle?.component).toBe("leaders:bastionhero");
+    expect(battle?.recipe.mark).toBe("seraphs");
+    expect(battle?.lost).toEqual({ infantry: 2, destroyer: 2, pds: 1 });
+    expect(document.querySelectorAll('[data-sig="seraphs"] [data-part="destroyed"]')).toHaveLength(5);
+    unmount();
+    renderPage("?fx=hero:bastionhero&at=2400");
+    expect(useHeroFx.getState().run?.recipe.mark).toBe("seraphs");
+    expect(document.querySelectorAll('[data-sig="seraphs"] [data-unit]')).toHaveLength(5);
+  });
+
+  it("Ipswitch shows the empty berth, or a plate set per ship of ?units=", () => {
+    const { unmount } = renderPage("?fx=hero:mentakhero:battle&at=2400");
+    expect(useBattleSignatureFx.getState().run?.component).toBe("leaders:mentakhero");
+    expect(document.querySelectorAll('[data-sig="salvage"] [data-part="berth"]')).toHaveLength(1);
+    unmount();
+    renderPage("?fx=hero:mentakhero:battle&at=2400&units=destroyer,cruiser");
+    expect(document.querySelectorAll('[data-sig="salvage"] [data-part="plates"]')).toHaveLength(2);
+  });
+
+  it("plays The Blade's Orchestra on the board with its plots, and its portrait scene with ?scene=1", () => {
+    const { unmount } = renderPage("?fx=moment:orchestra&at=6000");
+    const run = useHeroFx.getState().run;
+    expect(run?.plots).toBe(3);
+    expect(document.querySelectorAll("[data-plot]")).toHaveLength(3);
+    expect(document.querySelectorAll("[data-cut]")).toHaveLength(2);
+    unmount();
+    // The faction portrait measures its figure (jsdom has no ResizeObserver).
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    renderPage("?fx=moment:orchestra&scene=1&at=3000");
+    expect(screen.getByRole("region", { name: "Portrait scene" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "3 plot cards revealed" })).toBeInTheDocument();
+    // The scene alone: nothing plays on the board under it.
+    expect(useHeroFx.getState().run).toBeNull();
+    expect(screen.getByRole("slider", { name: "Time" })).toHaveAttribute("max", "6000");
+    vi.unstubAllGlobals();
   });
 
   it("is unmounted clean: no effect stays in the stores of the game", () => {

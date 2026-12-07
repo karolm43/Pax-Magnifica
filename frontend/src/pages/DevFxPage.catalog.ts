@@ -16,6 +16,10 @@ import {
   type HeroFxRecipe,
   type HeroFxRun,
 } from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
+import {
+  HERO_BATTLE_FX,
+  heroMapUnits,
+} from "@/domains/game-shell/components/KeyMoments/heroBattleFx";
 import type { HeroArea, SignatureUnits } from "@/domains/game-shell/components/KeyMoments/keyMoments";
 import {
   SIGNATURE_FX,
@@ -48,9 +52,19 @@ export type FxEntry = {
   surface: "map" | "battle";
   scene: FxScene;
   /** What the stage passes to `useHeroFx.play` besides the recipe and the owner. */
+  /** The moment also has a portrait scene the page can show (`?scene=1`). */
+  portrait?: "obsidian";
   run: Pick<
     HeroFxRun,
-    "heroId" | "areas" | "planets" | "replaced" | "heroUnits" | "heroShips" | "heroTechs" | "victim"
+    | "heroId"
+    | "areas"
+    | "planets"
+    | "replaced"
+    | "heroUnits"
+    | "heroShips"
+    | "heroTechs"
+    | "victim"
+    | "plots"
   > & {
     units?: SignatureUnits[];
     /** Units an in-battle signature destroyed or captured (Exotrireme II, Devour). */
@@ -109,6 +123,9 @@ type Placement = {
   /** How many technologies a hero swapped (Rin, RULES.md 64.4). */
   heroTechs?: number;
   replaced?: HeroFxRun["replaced"];
+  /** How many plot cards the moment revealed (The Blade's Orchestra). */
+  plots?: number;
+  portrait?: FxEntry["portrait"];
   focus?: string[];
 };
 
@@ -219,7 +236,8 @@ const HERO_PLACE: Record<string, Placement> = {
     lost: { infantry: 2, destroyer: 2, pds: 1 },
     victim: { faction: "sol", color: RIVAL_COLOR },
   },
-  // Sleeper Cell salvages the rival's wrecks in the combat system.
+  // Sleeper Cell salvages the rival's wrecks in the combat system. The real note (combat start)
+  // takes no ship yet: the empty berth; `?units=destroyer,cruiser` previews the plate sets.
   mentakhero: {
     areas: at("gain", SPOT.stage),
     victim: { faction: "sol", color: RIVAL_COLOR },
@@ -294,7 +312,8 @@ function heroEntries(): FxEntry[] {
         heroId: key,
         areas: place.areas,
         planets: place.planets,
-        units: place.units,
+        // A combat hero's taken pieces reach its map glyph as `units` (as in the game, T-0162).
+        units: place.units ?? heroMapUnits(key, place.lost),
         lost: place.lost,
         victim: place.victim,
         heroUnits: place.heroUnits,
@@ -302,6 +321,27 @@ function heroEntries(): FxEntry[] {
         heroTechs: place.heroTechs,
         replaced: place.replaced,
       },
+      focus: [],
+    };
+  });
+}
+
+/**
+ * The battle-window version of a hero that resolves in a combat (T-0162): the same glyph over the
+ * mock battle field, with the note's facts of the map entry (`lost`, `victim`).
+ */
+function heroBattleEntries(): FxEntry[] {
+  return Object.entries(HERO_BATTLE_FX).map(([key, recipe]) => {
+    const { lost, victim } = HERO_PLACE[key] ?? {};
+    return {
+      id: `hero:${key}:battle`,
+      kind: "hero" as const,
+      ...componentOf(`leaders:${key}`),
+      tier: null,
+      recipe,
+      surface: "battle" as const,
+      scene: {},
+      run: { heroId: `leaders:${key}`, lost, victim },
       focus: [],
     };
   });
@@ -331,6 +371,7 @@ function momentEntry(spec: MomentSpec): FxEntry {
     recipe: spec.recipe,
     surface: "map",
     scene: spec.scene ?? {},
+    ...(spec.portrait ? { portrait: spec.portrait } : {}),
     run: {
       heroId: spec.heroId ?? spec.key,
       areas,
@@ -339,6 +380,7 @@ function momentEntry(spec: MomentSpec): FxEntry {
       lost: spec.lost,
       victim: spec.victim,
       replaced: spec.replaced,
+      plots: spec.plots,
     },
     focus: spec.focus ?? areas.map((a) => a.position),
   };
@@ -358,9 +400,13 @@ const RALNEL_PLACE: Record<string, Placement> = {
   survival: { areas: at("gain", SPOT.asteroids, SPOT.stage) },
 };
 const OBSIDIAN_PLACE: Record<string, Placement> = {
+  // Two puppets (the empty system stands in for a second rival home) so the one-beat cut shows,
+  // and three revealed plots.
   orchestra: {
-    areas: at("gain", SPOT.home, SPOT.rivalHome),
+    areas: at("gain", SPOT.home, SPOT.rivalHome, SPOT.empty),
     replaced: [{ position: SPOT.home, from: homeSystemOf("firmament") }],
+    plots: 3,
+    portrait: "obsidian",
     focus: [],
   },
 };
@@ -428,7 +474,12 @@ function momentEntries(): FxEntry[] {
 }
 
 /** Every animation, grouped by the page: signatures first, then the hero, then the rest. */
-export const FX_CATALOG: FxEntry[] = [...signatureEntries(), ...heroEntries(), ...momentEntries()];
+export const FX_CATALOG: FxEntry[] = [
+  ...signatureEntries(),
+  ...heroEntries(),
+  ...heroBattleEntries(),
+  ...momentEntries(),
+];
 
 export function fxEntry(id: string | null): FxEntry | undefined {
   return FX_CATALOG.find((entry) => entry.id === id);

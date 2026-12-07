@@ -417,24 +417,6 @@ function LabTank({ techs = 0 }: DrawProps) {
   );
 }
 
-/** Mentak — Sleeper Cell: haki abordażowe na łańcuchach wbijają się i ściągają łup. */
-function Grapple() {
-  return (
-    <>
-      <Ring n={5} offset={18}>
-        {() => (
-          <g className={fx.hookArm}>
-            <path className={fx.chain} d="M 0 -460 L 0 -64" pathLength={100} />
-            <path className={fx.hook} d="M -16 -78 Q -16 -54 0 -54 Q 16 -54 16 -78 M 0 -54 L 0 -92" />
-            <circle className={fx.spark} cy={-60} r={18} />
-          </g>
-        )}
-      </Ring>
-      <circle className={fx.plunder} r={44} />
-    </>
-  );
-}
-
 /** Most ships one flock draws (the ships that moved, evenly thinned out above it). */
 export const FLOCK_MAX = 6;
 /** Radius of the ring the flock settles on round the command token (a lone ship sits on it). */
@@ -1006,7 +988,6 @@ const DRAW: Record<
   carapace: Carapace,
   legion: Legion,
   labtank: LabTank,
-  grapple: Grapple,
   flock: Flock,
   drop: Drop,
   warp: Warp,

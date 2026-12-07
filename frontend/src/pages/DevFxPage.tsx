@@ -9,9 +9,12 @@
  * excerpt, `&short=1` the "Short" version, `&side=right` the battle owner as the defender.
  *
  * Only the board effect plays here, not the hero's portrait scene or the caption of a moment
- * (`KeyMomentStage` needs a game for those).
+ * (`KeyMomentStage` needs a game for those). Exception: an entry with `portrait` (The Blade's
+ * Orchestra) shows its portrait scene with `&scene=1` - full screen, as in the game - and its
+ * reduced-motion picture with `&still=1`.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import cx from "clsx";
@@ -21,7 +24,12 @@ import { DEFAULT_GAME_ID } from "@/config";
 import { BattleSignatureFx } from "@/domains/battle/BattleSignatureFx";
 import { useBattleSignatureFx } from "@/domains/battle/battleSignatureStore";
 import { BATTLE_BACKGROUND } from "@/domains/battle/BattleVolley";
-import { useHeroFx, type HeroFxRecipe } from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
+import {
+  ORCHESTRA_SCENE_MS,
+  useHeroFx,
+  type HeroFxRecipe,
+} from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
+import { ObsidianScenePreview } from "@/domains/game-shell/components/KeyMoments/KeyMomentStage";
 import type { SignatureUnits } from "@/domains/game-shell/components/KeyMoments/keyMoments";
 import {
   isBattleRecipe,
@@ -286,7 +294,13 @@ export function DevFxPage() {
   const wholeBoard = params.get("camera") === "board";
   const defending = params.get("side") === "right";
   const units = params.get("units");
-  const ms = short ? Math.min(entry.recipe.ms, SHORT_MS) : entry.recipe.ms;
+  const scene = entry.portrait !== undefined && params.get("scene") === "1";
+  const still = params.get("still") === "1";
+  const ms = scene
+    ? ORCHESTRA_SCENE_MS
+    : short
+      ? Math.min(entry.recipe.ms, SHORT_MS)
+      : entry.recipe.ms;
 
   const setParam = (changes: Record<string, string | null>) =>
     setParams(
@@ -302,7 +316,8 @@ export function DevFxPage() {
     );
 
   useEffect(() => {
-    play(entry, { at, speed, short, sound, units });
+    // The portrait scene is plain CSS: nothing to start in the stores, only its length to keep.
+    if (!scene) play(entry, { at, speed, short, sound, units });
     if (at !== null) return stopAll;
     // Like the stage: the effect is taken off when its time is up.
     const timer = window.setTimeout(() => {
@@ -313,13 +328,17 @@ export function DevFxPage() {
       window.clearTimeout(timer);
       stopAll();
     };
-  }, [entry, at, speed, short, sound, units, loop, ms, take]);
+  }, [entry, at, speed, short, sound, units, loop, ms, take, scene]);
 
   // Slow motion and freeze: every CSS / Web animation of the stage, right after it was created
   // and before it is painted. The layers themselves know nothing about it.
   const runId = useHeroFx((s) => s.run?.id);
   const battleRunId = useBattleSignatureFx((s) => s.run?.id);
-  const running = entry.surface === "battle" ? battleRunId : runId;
+  const running = scene
+    ? `scene-${take}-${still}`
+    : entry.surface === "battle"
+      ? battleRunId
+      : runId;
   const [frozenAt, setFrozenAt] = useState<number | null>(null);
   useLayoutEffect(() => {
     const stage = stageRef.current;
@@ -327,8 +346,13 @@ export function DevFxPage() {
       setFrozenAt(null);
       return;
     }
+    // The portrait scene is full screen in a portal of its own: the whole document's animations.
+    const animations = () =>
+      scene && typeof document.getAnimations === "function"
+        ? document.getAnimations()
+        : stage.getAnimations({ subtree: true });
     const apply = () => {
-      for (const animation of stage.getAnimations({ subtree: true })) {
+      for (const animation of animations()) {
         if (at === null) animation.playbackRate = speed;
         else {
           animation.pause();
@@ -343,7 +367,7 @@ export function DevFxPage() {
       setFrozenAt(at);
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [running, at, speed]);
+  }, [running, at, speed, scene]);
 
   const nameOf = (faction: string) =>
     faction ? (factions?.find((f) => f.id === faction)?.name ?? faction) : "Relics";
@@ -401,7 +425,18 @@ export function DevFxPage() {
           aria-label="Stage"
           data-frozen={frozenAt ?? undefined}
         >
-          {entry.surface === "battle" ? (
+          {scene ? (
+            // Full screen as in the game, above the page (its own stacking context would clip it).
+            createPortal(
+              <ObsidianScenePreview
+                key={`${entry.id}-${take}-${still}`}
+                puppets={(entry.run.areas ?? []).slice(1).map((a) => a.position)}
+                plots={entry.run.plots ?? 0}
+                still={still}
+              />,
+              document.body,
+            )
+          ) : entry.surface === "battle" ? (
             <BattleStage entry={entry} defending={defending} />
           ) : (
             <MapStage entry={entry} wholeBoard={wholeBoard} />
@@ -437,6 +472,20 @@ export function DevFxPage() {
               label="Short"
               checked={short}
               onChange={(e) => setParam({ short: e.currentTarget.checked ? "1" : null })}
+            />
+          )}
+          {entry.portrait && (
+            <Switch
+              label="Portrait scene"
+              checked={scene}
+              onChange={(e) => setParam({ scene: e.currentTarget.checked ? "1" : null, at: null })}
+            />
+          )}
+          {scene && (
+            <Switch
+              label="Reduced motion"
+              checked={still}
+              onChange={(e) => setParam({ still: e.currentTarget.checked ? "1" : null })}
             />
           )}
           {entry.surface === "battle" ? (

@@ -27,7 +27,6 @@ import { BenedictionMark, MahactFxDefs } from "./MahactFxMarks";
 import { DevourMark, NekroFxDefs } from "./NekroFxMarks";
 import { ArchonMark, CovenantMark, KeleresFxDefs, OverwingMark } from "./KeleresFxMarks";
 import { DeepwroughtFxDefs, DiveMark, TideMark, WaveCollapseMark } from "./DeepwroughtFxMarks";
-import { ApolloMark, BastionFxDefs } from "./BastionFxMarks";
 import {
   BreachMark,
   CrimsonFxDefs,
@@ -407,8 +406,6 @@ export function HeroBoardFxLayer({
           <KeleresFxDefs />
         ) : recipe.mark === "wavefunction" || recipe.mark === "tide" || recipe.mark === "dive" ? (
           <DeepwroughtFxDefs />
-        ) : recipe.mark === "apollo" ? (
-          <BastionFxDefs />
         ) : recipe.mark === "fragment" ||
           recipe.mark === "breach" ||
           recipe.mark === "sever" ? (
@@ -437,7 +434,7 @@ export function HeroBoardFxLayer({
         )}
         {/* The Blade's Orchestra: the flipped home first, then the puppeted homes. */}
         {recipe.mark === "orchestra" && areaTiles.length >= 1 && (
-          <OrchestraMark home={areaTiles[0]} puppets={areaTiles.slice(1)} />
+          <OrchestraMark home={areaTiles[0]} puppets={areaTiles.slice(1)} plots={run.plots} />
         )}
         {recipe.mark === "rift" && <SingularityRiftMark targets={targets} replaced={run.replaced ?? []} />}
         {recipe.mark === "tether" && targets.length >= 2 && (
@@ -469,8 +466,6 @@ export function HeroBoardFxLayer({
             />
           ) : recipe.mark === "sever" ? (
             <SeverMark key={tile.position} tile={tile} />
-          ) : recipe.mark === "apollo" ? (
-            <ApolloMark key={tile.position} tile={tile} />
           ) : recipe.mark === "wavefunction" ? (
             <WaveCollapseMark key={tile.position} tile={tile} index={index} />
           ) : recipe.mark === "tide" ? (
