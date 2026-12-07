@@ -30,8 +30,8 @@ Unique cards: **241** (copies of one card share a row; `Copies` column).
 
 | Status | Cards |
 |---|---:|
-| `partial` | 13 |
-| `coded` | 218 |
+| `partial` | 11 |
+| `coded` | 220 |
 | `inherits-official` | 0 |
 | `text-only` | 3 |
 | `official` | 7 |
@@ -251,8 +251,8 @@ is in this class - a unit's card text is not identical after masking.
 
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
-| `bsp_assail` | Assail | black_spectrum | `assail` | official text + addition | `partial` | 1 |
-| `bsp_enervate` | Enervate | black_spectrum | `enervate` | partly changed | `partial` | 1 |
+| `bsp_assail` | Assail | black_spectrum | `assail` | official text + addition | `coded` | 1 |
+| `bsp_enervate` | Enervate | black_spectrum | `enervate` | partly changed | `coded` | 1 |
 | `bsp_extract` | Extract | black_spectrum | `extract` | official text + addition | `coded` | 1 |
 | `bsp_seethe` | Seethe | black_spectrum | `seethe` | partly changed | `coded` | 1 |
 | `bsp_siphon` | Siphon | black_spectrum | `siphon` | official text + addition | `coded` | 1 |

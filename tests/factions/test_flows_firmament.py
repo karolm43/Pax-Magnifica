@@ -520,3 +520,84 @@ def test_pax_sowing_counts_a_secret_scored_through_plots_within_plots(
     flow.to_status()
     flow.finish_status()
     assert flow.state()["players"][flow.me]["breakthrough_tg"] == 1
+
+
+# ---------------------------------------- T-0201: Assail's flagship copy and the Enervate loop
+
+
+def _placed_plot_tokens(flow: Flow, plot: str, tokens: list[str]) -> None:
+    """``plot`` revealed in the Firmament's play area with the control tokens of ``tokens``."""
+    def put(p: Json) -> None:
+        p["private"]["plot_hand"] = [x for x in p["private"]["plot_hand"] if x != plot]
+        p["private"]["plot_identities"] = {"1": plot}
+        p["plots"] = [{"identifier": 1, "tokens": list(tokens), "plot": plot}]
+
+    flow.player(put)
+
+
+def test_pax_assail_copies_a_puppet_flagship_at_the_start_of_the_turn(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """F_firmament Assail 3: the start of the Obsidian's turn offers one puppeted flagship."""
+    flow = Flow(pax_registry, "firmament", other="mentak", pax=True)
+    _placed_plot(flow, "assail")
+    flow.clear_space(flow.other_home)  # no non-fighter ships: the reveal clause has no target
+    flow.use("ability", "puppetsoftheblade")
+    position = flow.neighbor_of(flow.home)
+    flow.space(position, flow.me, {"flagship": 1})
+    flow.space(position, flow.other, {"flagship": 1})
+    flow.end_turn(flow.me)
+    flow.pass_and_end(flow.other)  # back to the Obsidian: the turn-start offer appears
+    offer = flow.offer("Assail: copy")
+    assert not offer["mandatory"], "the copy is optional"
+    values = [option["value"] for option in offer["inputs"][0]["options"]]
+    assert values == [flow.other]
+    flow.accept("Assail: copy", {"puppet": flow.other})
+    state = flow.state()
+    copied = [
+        effect for effect in state["active_effects"]
+        if effect["key"] == "genericcards:assail:flagship"
+    ]
+    assert copied and copied[0]["data"] == {
+        "puppet": flow.other, "unit": "mentak_flagship", "silent": True,
+    }
+    assert any(
+        fact["type"] == "ability_used" and "flagship text ability" in (fact.get("detail") or "")
+        for fact in _facts(flow)
+    )
+
+
+def test_pax_enervate_performs_one_borrowed_strategic_action_per_puppet(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """F_firmament Plot cards 4: the Enervate reveal resolves once for each puppeted player."""
+    flow = Flow(pax_registry, "firmament", third="hacan", pax=True)
+    _placed_plot_tokens(flow, "enervate", [flow.other, flow.third])
+    flow.player(lambda p: p.update(strategy_cards=[1], exhausted_strategy_cards=[]), flow.other)
+    flow.player(lambda p: p.update(strategy_cards=[8], exhausted_strategy_cards=[]), flow.third)
+    flow.use("ability", "puppetsoftheblade")
+    offer = flow.offer("Enervate")
+    assert [option["value"] for option in offer["inputs"][0]["options"]] == [1]
+    flow.accept("Enervate", {"initiative": 1})
+    state = flow.state()
+    assert state["pending_strategy"]["initiative"] == 1
+    assert state["players"][flow.other]["exhausted_strategy_cards"] == [1]
+    flow.post("/strategy/primary-step",
+              {"player_id": flow.me, "payload": {"planets": [], "trade_goods": 0}})
+    flow.post("/strategy/primary-step", {"player_id": flow.me, "payload": {"tactical": 3}})
+    # Everybody passes the secondary: its close starts the second puppeted player's action.
+    state = flow.state()
+    while (
+        state.get("pending_window")
+        and state["pending_window"]["window_type"] == "STRATEGY_SECONDARY"
+    ):
+        window = state["pending_window"]
+        responder = window["queue"][window["cursor"]]
+        flow.post("/strategy/secondary", {"player_id": responder, "execute": False})
+        state = flow.state()
+    offer = flow.offer("Enervate")
+    assert [option["value"] for option in offer["inputs"][0]["options"]] == [8]
+    flow.accept("Enervate", {"initiative": 8})
+    state = flow.state()
+    assert state["players"][flow.third]["exhausted_strategy_cards"] == [8]
+    assert state["pending_strategy"]["initiative"] == 8

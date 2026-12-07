@@ -1833,3 +1833,78 @@ def test_pax_pool_strategy_card_readying_is_visible() -> None:
     assert entry is not None
     facts = {(f.type, f.player_id, f.value, f.detail) for f in entry.facts}
     assert ("strategy_card_readied", None, "3", None) in facts
+
+
+# --- PAX Assail and Enervate (T-0201) ---------------------------------------------------------
+
+
+def _pax_plot_state(plot: str, puppet: str = "p2") -> GameState:
+    """The Obsidian with ``plot`` revealed for ``puppet`` and both flagships on the board."""
+    state = GameState(
+        round_number=2,
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        players={
+            "p1": PlayerState(player_id="p1", faction="obsidian", color="purple",
+                              home_position="104"),
+            "p2": PlayerState(player_id="p2", faction="mentak", color="blue",
+                              home_position="105", strategy_cards=[1]),
+        },
+        systems={
+            "101": SystemState(position="101", system_id="26"),
+            "102": SystemState(position="102", system_id="64"),
+        },
+    )
+    state.players["p1"].plots = [PlotCard(identifier=1, tokens=[puppet], plot=plot)]
+    state.systems["101"].space_units = {
+        "p1": {"flagship": 1}, "p2": {"flagship": 1},
+    }
+    return state
+
+
+def test_pax_assail_flagship_copy_reaches_the_feed(pax_registry: StaticDataRegistry) -> None:
+    """T-0201: the start-of-turn copy of a puppeted flagship ability is a public note."""
+    from src.core import triggers
+    from src.core.game_events import GameEvent, Moment
+
+    state = _pax_plot_state("assail")
+    before = state.clone()
+    with bound_registry(pax_registry):
+        triggers.fire(
+            state, GameEvent.TURN, Moment.START, subject="p1", ctx={"player": "p1"},
+        )
+        offer = next(o for o in state.pending_offers if o.player_id == "p1")
+        state = triggers.accept_offer(state, "p1", offer.id, {"puppet": "p2"})
+    entry = derive_activity("turn:start:p1", before, state)
+    assert entry is not None
+    fact = next(
+        f for f in entry.facts
+        if f.type == "ability_used" and f.value == "abilities:marionettes"
+    )
+    assert "copies" in (fact.detail or "")
+    # The effect is bookkeeping (`silent`): the note is the only feed line for the copy.
+    assert not any(f.type == "effect" for f in entry.facts), entry.facts
+
+
+def test_pax_enervate_reveal_reaches_the_feed(pax_registry: StaticDataRegistry) -> None:
+    """T-0201: performing a puppeted player's strategy card is a public note."""
+    from src.core import triggers
+    from src.core.game_events import GameEvent, Moment
+
+    state = _pax_plot_state("enervate")
+    before = state.clone()
+    with bound_registry(pax_registry):
+        triggers.fire(
+            state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER, subject="p1",
+            ctx={"player": "p1", "ability": "pax_enervate_reveal", "target": "p1",
+                 "puppet": "p2"},
+        )
+        offer = next(o for o in state.pending_offers if o.player_id == "p1")
+        state = triggers.accept_offer(state, "p1", offer.id, {"initiative": 1})
+    entry = derive_activity("faction:ability:pax_enervate_reveal", before, state)
+    assert entry is not None
+    fact = next(
+        f for f in entry.facts
+        if f.type == "ability_used" and f.value == "abilities:marionettes"
+    )
+    assert "Enervate" in (fact.detail or "")

@@ -10,11 +10,15 @@ Texts: the Black Spectrum plot cards from ``registry.catalog`` (``genericcards``
 ``black_spectrum``).
 
 Decisions recorded in the ticket's ``## Decisions for review``:
-* Assail's "treat your flagship as if it had the text ability of a puppeted flagship" has no
-  ability-copy mechanism in ``core/`` - the card is declared PARTIAL (``declare_partial``).
-* "When this card is revealed" resolves once per puppeted player (R62 62.30 assumption); the
-  Enervate strategic action is the exception: only the first puppeted player with a READY
-  strategy card is offered (two primary resolutions cannot be open at once).
+* Assail's "treat your flagship as if it had the text ability of a puppeted flagship" reuses the
+  central borrowed-ability registry (``rules_hooks.register_unit_source_provider``, the Valefar
+  Assimilator Z pattern): an effect of that turn names the puppeted flagship's unit id, so its
+  ``SOURCE_UNIT`` hooks run for the Obsidian. A puppeted flagship without a text ability gives
+  nothing (F_firmament Assail 3).
+* "When this card is revealed" resolves once per puppeted player (R62 62.30). Enervate queues
+  the puppeted players and resolves one borrowed strategic action per window: the next one
+  starts when the previous secondary window closes (``strategic_action.SECONDARY_CLOSED``), so
+  two primaries are never open at once.
 * The puppeted player's ships destroyed by Assail are taken from systems in map order (no form
   for another player's unit removal in a plot decision).
 """
@@ -43,7 +47,7 @@ from src.core import (
 )
 from src.core import offer_inputs as oi
 from src.core.game_events import Duration, GameEvent, Moment
-from src.core.game_state import GameState
+from src.core.game_state import ActiveEffect, GameState
 from src.core.hooks.factions import firmament as fm
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import SOURCE_FACTION, HookKind, HookSource, on_event, register
@@ -56,7 +60,9 @@ OBSIDIAN = fm.OBSIDIAN
 # Ability events of the reveal decisions (the Obsidian's own, like Seethe's).
 ASSAIL_REVEAL = "pax_assail_reveal"
 ASSAIL_PICK = "pax_assail_pick"  # the puppeted player's "which ships" decision
+ASSAIL_COPY = f"genericcards:{fm.ASSAIL}:flagship"  # the copied flagship text (that turn)
 ENERVATE_REVEAL = "pax_enervate_reveal"
+ENERVATE_QUEUE = f"genericcards:{fm.ENERVATE}:queue"  # puppets still waiting for their action
 SIPHON_REVEAL = "pax_siphon_reveal"
 EXTRACT_REVEAL = fm.EXTRACT_REVEAL  # already fired by The Blade's Orchestra
 
@@ -352,12 +358,102 @@ register(
     covers=f"genericcards:{fm.ASSAIL}", variant=PAX,
 )(fm.assail)
 
-rules_hooks.declare_partial(
-    f"genericcards:{fm.ASSAIL}",
-    "flagship ability copy ('treat your flagship as if it had the text ability of a puppeted "
-    "flagship') has no unit-ability proxy in core",
-    variant=PAX,
+
+# --- "treat your flagship as if it had the text ability of a puppeted flagship" ---------------
+
+
+def assail_flagship_variant(
+    state: GameState, registry: StaticDataRegistry, puppet: str
+) -> Any:
+    """The puppeted player's CURRENT flagship variant (``None`` without one).
+
+    Variant-aware like the Valefar Assimilator Z copy: the puppeted player's technologies and
+    flipped breakthrough decide the flagship (RULES.md 61.3).
+    """
+    from src.core.combat import resolve_unit_variant  # local: avoids an import cycle
+
+    player = state.players.get(puppet)
+    if player is None:
+        return None
+    return resolve_unit_variant(
+        registry, player.faction, player.technologies, "flagship",
+        player.breakthrough_unlocked, player.breakthrough_flipped,
+    )
+
+
+def _assail_copy_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
+    """The Obsidian's turn start, with a puppet flagship to copy and no copy made this turn."""
+    registry = rules_hooks.bound_registry()
+    if (
+        ctx.get("player") != player_id
+        or registry is None
+        or active_effects.has_effect(state, player_id, ASSAIL_COPY)
+    ):
+        return False
+    return oi.has_legal_answer(_assail_copy_inputs(state, registry, player_id, ctx))
+
+
+def _assail_copy_inputs(
+    state: GameState, registry: StaticDataRegistry, decider: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """One option per puppeted player whose flagship prints a text ability.
+
+    A flagship without an ability is not offered: there is nothing to copy, so the form would
+    only have a do-nothing answer (F_firmament Assail 3).
+    """
+    options: list[dict[str, Any]] = []
+    for puppet in fm.puppeted(state, decider, fm.ASSAIL):
+        unit = assail_flagship_variant(state, registry, puppet)
+        if unit is None or not unit.ability:
+            continue
+        options.append(oi.option(puppet, f"{_player_name(state, puppet)} - {unit.name}"))
+    return [oi.choice(
+        "puppet",
+        "Assail: 1 of the puppeted players' flagship whose text ability your flagship copies",
+        options, always=True,
+    )]
+
+
+@on_event(
+    GameEvent.TURN, Moment.START, _src(), optional=True, condition=_assail_copy_ready,
+    inputs=_assail_copy_inputs, covers=f"genericcards:{fm.ASSAIL}", variant=PAX,
+    label="Assail: copy a puppeted flagship",
 )
+def assail_copy(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
+    """Assail: At the start of your turn, you may treat your flagship as if it had the text
+    ability of 1 of the puppeted players' flagship until the end of that turn.
+
+    F_firmament Assail 3: the copied ability reads its "you" as the Obsidian, and a puppeted
+    flagship without an ability gives nothing (it is never an option). The ability itself is the
+    borrowed unit text (``assail_copied_flagship``), never an ``if faction`` branch.
+    """
+    puppet = str(_params(ctx).get("puppet") or "")
+    unit = assail_flagship_variant(state, _registry(), puppet)
+    if puppet not in fm.puppeted(state, player_id, fm.ASSAIL) or unit is None or not unit.ability:
+        raise ValueError("Choose a puppeted player whose flagship has a text ability.")
+    active_effects.add_effect(
+        state, ASSAIL_COPY, Duration.TURN, owner=player_id,
+        data={"puppet": puppet, "unit": unit.id, "silent": True},
+    )
+    ability_notes.note(
+        state, player_id, f"abilities:{fm.MARIONETTES}",
+        f"Assail: copies {_player_name(state, puppet)}'s flagship text ability",
+    )
+
+
+@rules_hooks.register_unit_source_provider
+def assail_copied_flagship(state: GameState, player_id: str) -> list[str]:
+    """Assail: the chosen puppeted flagship's hooks act for the Obsidian's flagship this turn.
+
+    The central borrowed-ability registry (``rules_hooks.register_unit_source_provider``, the
+    Valefar Assimilator Z pattern) adds that unit's ``SOURCE_UNIT`` hooks to the Obsidian; each
+    hook reads its "you" as the Obsidian and finds the Obsidian's own flagship on the board.
+    """
+    return [
+        str(effect.data.get("unit") or "")
+        for effect in active_effects.effects_for(state, player_id, ASSAIL_COPY)
+        if effect.data.get("unit")
+    ]
 
 
 # =================================================================================== Enervate
@@ -414,9 +510,51 @@ def enervate_reveal(state: GameState, player_id: str, ctx: Mapping[str, Any]) ->
         raise ValueError("Choose a readied strategy card ('initiative').")
     if initiative not in enervate_cards(state, puppet):
         raise ValueError("Choose a READY strategy card of the puppeted player.")
+    effect = _enervate_queue(state, player_id)
+    if effect is not None:
+        # The next delivered SECONDARY_CLOSED of this card continues with the next puppet.
+        active_effects.amend(state, effect.id, data={"initiative": initiative})
+    ability_notes.note(
+        state, player_id, f"abilities:{fm.MARIONETTES}",
+        f"Enervate: performs {_player_name(state, puppet)}'s "
+        f"{registry_strategy_name(_registry(), initiative)}",
+    )
     strategic_action.begin_borrowed_primary(
         state, _registry(), player_id, initiative, card_owner=puppet,
     )
+    if state.pending_strategy is None and state.pending_window is None:
+        # Safety net only: this needs an EMPTY response queue, i.e. a table with no other player
+        # to resolve the secondary. A revealed plot always has at least one puppeted player, who
+        # is always in that queue, so the branch cannot run in a real Enervate reveal; it would
+        # also be safe there (the borrowed primary is fully applied before the next one starts).
+        _enervate_advance(state, player_id)
+
+
+def _enervate_queue(state: GameState, player_id: str) -> ActiveEffect | None:
+    """The Enervate queue effect of that player (``None`` = no reveal in progress)."""
+    effects = active_effects.effects_for(state, player_id, ENERVATE_QUEUE)
+    return effects[0] if effects else None
+
+
+def _enervate_advance(state: GameState, player_id: str) -> None:
+    """Starts the next queued puppeted player's borrowed strategic action (MUTATES).
+
+    One borrowed primary at a time: this runs at the reveal and again when a borrowed card's
+    secondary window closes (``strategic_action.SECONDARY_CLOSED``).
+    """
+    effect = _enervate_queue(state, player_id)
+    if effect is None:
+        return
+    puppets = [str(puppet) for puppet in effect.data.get("puppets") or []]
+    for index, puppet in enumerate(puppets):
+        if not enervate_cards(state, puppet):
+            continue  # that puppeted card got exhausted meanwhile
+        active_effects.amend(
+            state, effect.id, data={"puppets": puppets[index + 1:], "initiative": 0},
+        )
+        _fire(state, player_id, ENERVATE_REVEAL, puppet)
+        return
+    active_effects.remove_effect(state, effect.id)
 
 
 @on_event(
@@ -424,22 +562,39 @@ def enervate_reveal(state: GameState, player_id: str, ctx: Mapping[str, Any]) ->
     covers=f"genericcards:{fm.ENERVATE}", condition=_entered, variant=PAX, label="Enervate",
 )
 def enervate_reveal_trigger(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
-    """One puppeted player's strategic action (two primaries cannot be open at once)."""
-    for puppet in fm.puppeted(state, player_id, fm.ENERVATE):
-        if enervate_cards(state, puppet):
-            _fire(state, player_id, ENERVATE_REVEAL, puppet)
-            return
+    """The reveal resolves once per puppeted player (F_firmament Plot cards 4, Marionettes)."""
+    puppets = [
+        puppet for puppet in fm.puppeted(state, player_id, fm.ENERVATE)
+        if enervate_cards(state, puppet)
+    ]
+    if not puppets:
+        return
+    active_effects.add_effect(
+        state, ENERVATE_QUEUE, Duration.TURN, owner=player_id,
+        data={"puppets": puppets, "initiative": 0, "silent": True},
+    )
+    _enervate_advance(state, player_id)
 
 
-# PARTIAL: with several control tokens on the plot, the reveal clause resolves for ONE puppeted
-# player; a second strategic action would need to wait for the first primary's secondary window
-# to close, which no hook point offers. The rest of the card is coded.
-rules_hooks.declare_partial(
-    f"genericcards:{fm.ENERVATE}",
-    "several puppeted players: the reveal resolves one borrowed strategic action, not one per "
-    "puppet (two primaries cannot be open at once)",
-    variant=PAX,
+def _enervate_close_ready(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    """The secondary window of THIS borrowed card just closed."""
+    effect = _enervate_queue(state, player_id)
+    return effect is not None and int(effect.data.get("initiative") or 0) == int(
+        ctx.get("initiative") or 0
+    )
+
+
+@on_event(
+    GameEvent.FACTION_ABILITY_USED, Moment.AFTER, _src(),
+    where={"ability": strategic_action.SECONDARY_CLOSED},
+    condition=_enervate_close_ready, covers=f"genericcards:{fm.ENERVATE}", variant=PAX,
+    label="Enervate: next puppeted player",
 )
+def enervate_next(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> None:
+    """That borrowed strategic action is over: the next puppeted player performs theirs."""
+    _enervate_advance(state, player_id)
 
 
 # "perform the secondary without a token; Leadership: the primary instead" - official hooks.

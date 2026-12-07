@@ -1135,3 +1135,12 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   destruction paths are not offered yet, so the card stays partial.
 - Dimensional Splicer needed no change; a test pins two hits on two ship types.
 - QA: targeted set 238 passed; ruff, mypy clean; independent review, 9 findings fixed; anti-vacuity recorded.
+
+## 2026-12-08, night block 5: PAX plots Assail and Enervate fully coded (T-0201)
+
+- Assail: at the start of the Obsidian's turn they may copy the text ability of a puppet's current flagship until
+  the end of that turn (only flagships with a printed ability are offered); the feed shows one clean line.
+- Enervate: every puppet with a ready strategy card performs its primary in turn, each one starting when the
+  previous card's secondary window closes (ordering marked as an assumption, question for the user).
+- PAX_COVERAGE: 11 partial / 220 coded.
+- QA: targeted set 201 passed; ruff, mypy clean; independent review, 7 findings fixed; anti-vacuity recorded.

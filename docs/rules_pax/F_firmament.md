@@ -42,6 +42,8 @@ Official rulings: no tirules heading covers this plot card, so nothing is carrie
   src: card genericcards/bsp_enervate; ticket T-0115
 - [C] "Each other player" means every player except the Obsidian, so the puppeted player may resolve the secondary of their own card.
   src: card genericcards/bsp_enervate; ticket T-0115
+- [C?] ⚠️ ASSUMPTION: with several puppeted players their strategic actions resolve one at a time, in the order of the plot's control tokens; the next puppeted player starts when the previous borrowed card's secondary ability window has closed, because two primary abilities can never be open at once.
+  src: card genericcards/bsp_enervate; rules R62.md §62.30; ticket T-0201; user decision pending
 
 ## Siphon
 
@@ -265,5 +267,4 @@ None.
 
 Not rulings: clauses and readings where the engine does not match the points above (fix tickets to follow).
 
-- Assail: "treat your flagship as if it had the text ability of 1 of the puppeted players' flagship" has no route; the reveal and the +1 are coded (`src/core/hooks/firmament_pax.py:354-359` is the declared partial, `src/core/hooks/firmament_pax.py:336-352` the reveal).
-- Enervate: the reveal resolves one borrowed strategic action, not one per puppeted player (`src/core/hooks/firmament_pax.py:425-430` returns after the first puppet; the partial is declared at `src/core/hooks/firmament_pax.py:436-441`).
+- Enervate: the order of several puppeted players' strategic actions (one at a time, the next after the previous card's secondary window closes) is an ⚠️ ASSUMPTION (`## Enervate`, T-0201 open question), not a reviewed ruling.

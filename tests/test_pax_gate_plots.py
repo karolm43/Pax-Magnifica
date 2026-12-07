@@ -25,7 +25,7 @@ from src.core import (
     variants,
 )
 from src.core.game_events import GameEvent, Moment
-from src.core.game_state import GameState, Phase, PlayerState, SystemState
+from src.core.game_state import GameState, Phase, PlayerState, SystemState, WindowType
 from src.core.hooks.factions import firmament as fm
 from src.core.registry import StaticDataRegistry
 
@@ -298,6 +298,110 @@ def test_enervate_secondary_and_leadership_follow_the_version_in_play(
         assert leadership.as_primary(state, "p1") is active
 
 
+def _pass_secondaries(
+    state: GameState, registry: StaticDataRegistry
+) -> GameState:
+    """Every responder in the open strategy secondary window passes."""
+    while (
+        state.pending_window is not None
+        and state.pending_window.window_type is WindowType.STRATEGY_SECONDARY
+    ):
+        responder = state.pending_window.current_responder
+        assert responder is not None
+        state = strategic_action.resolve_secondary(
+            state, registry, responder, execute=False
+        )
+    return state
+
+
+def _enervate_state(registry: StaticDataRegistry) -> GameState:
+    """The Obsidian with Enervate revealed for p2 (Leadership 1) and p3 (Imperial 8)."""
+    state = _obsidian(registry, (fm.ENERVATE, "p2"))
+    plots.add_token(state, "p1", 1, "p3")
+    state.players["p1"].strategy_cards = []
+    state.players["p2"].strategy_cards = [1]
+    state.players["p3"].strategy_cards = [8]
+    triggers.fire(
+        state, GameEvent.FACTION_IN_PLAY, Moment.AFTER, subject="p1",
+        ctx={"player": "p1", "previous": "firmament"},
+    )
+    offer = next(o for o in _offers(state, "p1", "Enervate") if o.mandatory)
+    return triggers.accept_offer(state, "p1", offer.id, {"initiative": 1})
+
+
+def _accept_enervate(state: GameState, initiative: int) -> GameState:
+    """The Obsidian's Enervate decision: the puppeted player's readied card to perform."""
+    offer = next(o for o in _offers(state, "p1", "Enervate") if o.mandatory)
+    return triggers.accept_offer(state, "p1", offer.id, {"initiative": initiative})
+
+
+def test_enervate_resolves_one_borrowed_action_per_puppeted_player(
+    pax: StaticDataRegistry,
+) -> None:
+    """F_firmament Plot cards 4: the reveal resolves once for every puppeted player; the next
+    action starts when the previous secondary window closes (never two primaries at once)."""
+    from src.core.hooks import firmament_pax
+
+    rules_hooks.bind_registry(pax)
+    state = _enervate_state(pax)
+    assert state.pending_strategy is not None
+    assert (state.pending_strategy.owner_id, state.pending_strategy.initiative) == ("p1", 1)
+    assert state.players["p2"].exhausted_strategy_cards == [1]
+    state = strategic_action.submit_primary_step(
+        state, pax, "p1", {"planets": [], "trade_goods": 0}
+    )
+    state = strategic_action.submit_primary_step(
+        state, pax, "p1", {"tactical": 3}
+    )
+    assert state.pending_window is not None
+    state = _pass_secondaries(state, pax)
+    # The close of the first borrowed action asked for the second puppeted player's card.
+    assert state.players["p3"].exhausted_strategy_cards == []
+    assert state.pending_strategy is None
+    state = _accept_enervate(state, 8)
+    assert state.players["p3"].exhausted_strategy_cards == [8]
+    assert state.pending_strategy is not None
+    assert state.pending_strategy.initiative == 8
+    assert any(e.key == firmament_pax.ENERVATE_QUEUE for e in state.active_effects)
+    state = strategic_action.submit_primary_step(state, pax, "p1", {"objective": None})
+    state = _pass_secondaries(state, pax)
+    assert not any(e.key == firmament_pax.ENERVATE_QUEUE for e in state.active_effects)
+    notes = [
+        note for note in state.ability_notes
+        if note.get("component") == f"abilities:{fm.MARIONETTES}"
+        and "Enervate" in str(note.get("detail") or "")
+    ]
+    assert len(notes) == 2, notes
+
+
+def test_enervate_skips_a_puppet_without_a_readied_card(pax: StaticDataRegistry) -> None:
+    """A puppeted player with no readied strategy card has no action to perform."""
+    rules_hooks.bind_registry(pax)
+    state = _obsidian(pax, (fm.ENERVATE, "p2"))
+    plots.add_token(state, "p1", 1, "p3")
+    state.players["p2"].strategy_cards = [1]
+    state.players["p3"].strategy_cards = [8]
+    state.players["p3"].exhausted_strategy_cards = [8]
+    triggers.fire(
+        state, GameEvent.FACTION_IN_PLAY, Moment.AFTER, subject="p1",
+        ctx={"player": "p1", "previous": "firmament"},
+    )
+    offer = next(o for o in _offers(state, "p1", "Enervate") if o.mandatory)
+    state = triggers.accept_offer(state, "p1", offer.id, {"initiative": 1})
+    assert state.pending_strategy is not None and state.pending_strategy.initiative == 1
+    state = strategic_action.submit_primary_step(
+        state, pax, "p1", {"planets": [], "trade_goods": 0}
+    )
+    state = strategic_action.submit_primary_step(
+        state, pax, "p1", {"tactical": 3}
+    )
+    state = _pass_secondaries(state, pax)
+    assert state.pending_strategy is None
+    from src.core.hooks import firmament_pax
+
+    assert not any(e.key == firmament_pax.ENERVATE_QUEUE for e in state.active_effects)
+
+
 # --- Siphon ------------------------------------------------------------------------------------
 
 
@@ -369,6 +473,64 @@ def test_assail_modifier_follows_the_version_in_play(
         expected = 1 if active else 0
         for kind in ("combat", "afb", "space_cannon", "bombardment"):
             assert rules_hooks.roll_vs(state, "p1", "p2", kind) == expected
+
+
+def test_assail_turn_start_copies_the_chosen_puppet_flagship(
+    pax: StaticDataRegistry,
+) -> None:
+    """F_firmament Assail 3: at the start of the turn the Obsidian's flagship borrows the text
+    ability of 1 puppeted player's flagship until the end of that turn."""
+    rules_hooks.bind_registry(pax)
+    state = _obsidian(pax, (fm.ASSAIL, "p2"))
+    state.players["p2"].faction = "mentak"  # Fourth Moon: other ships cannot use SUSTAIN DAMAGE
+    state.systems[LODOR].space_units = {"p1": {"flagship": 1}, "p2": {"flagship": 1}}
+    ctx = {"position": LODOR, "zone": "space"}
+    assert not rules_hooks.permits(rules_hooks.POINT_COMBAT_SUSTAIN_DENIED, state, "p1", ctx)
+    triggers.fire(state, GameEvent.TURN, Moment.START, subject="p1", ctx={"player": "p1"})
+    offers = _offers(state, "p1", "Assail: copy")
+    assert offers and not offers[0].mandatory, "the copy is optional"
+    hook = rules_hooks.hook_by_seq(offers[0].hook_seq)
+    assert hook is not None and hook.inputs is not None
+    inputs = hook.inputs(state, pax, "p1", offers[0].ctx)
+    values = [
+        option["value"] for item in inputs if item["key"] == "puppet"
+        for option in item["options"]
+    ]
+    assert values == ["p2"]
+    state = triggers.accept_offer(state, "p1", offers[0].id, {"puppet": "p2"})
+    assert rules_hooks.HookSource(
+        rules_hooks.SOURCE_UNIT, "mentak_flagship"
+    ) in rules_hooks.owned_sources(state, "p1")
+    assert rules_hooks.permits(rules_hooks.POINT_COMBAT_SUSTAIN_DENIED, state, "p1", ctx)
+    # "until the end of that turn": the borrow expires with the turn.
+    triggers.fire(state, GameEvent.TURN, Moment.END, subject="p1", ctx={"player": "p1"})
+    assert not rules_hooks.permits(rules_hooks.POINT_COMBAT_SUSTAIN_DENIED, state, "p1", ctx)
+
+
+def test_assail_never_offers_a_puppet_flagship_without_a_text_ability(
+    pax: StaticDataRegistry,
+) -> None:
+    """F_firmament Assail 3: a puppeted flagship without an ability gives nothing - it is not a
+    legal choice, and with no other flagship the offer does not appear at all."""
+    rules_hooks.bind_registry(pax)
+    state = _obsidian(pax, (fm.ASSAIL, "p2"))
+    state.players["p2"].faction = "saar"  # the Saar flagship prints no ability
+    state.systems[LODOR].space_units = {"p1": {"flagship": 1}, "p2": {"flagship": 1}}
+    triggers.fire(state, GameEvent.TURN, Moment.START, subject="p1", ctx={"player": "p1"})
+    assert _offers(state, "p1", "Assail: copy") == []
+    # A second puppet whose flagship has a printed ability is the only option.
+    plots.add_token(state, "p1", 1, "p3")
+    state.players["p3"].faction = "mentak"
+    triggers.fire(state, GameEvent.TURN, Moment.START, subject="p1", ctx={"player": "p1"})
+    offers = _offers(state, "p1", "Assail: copy")
+    assert offers
+    hook = rules_hooks.hook_by_seq(offers[0].hook_seq)
+    assert hook is not None and hook.inputs is not None
+    inputs = hook.inputs(state, pax, "p1", offers[0].ctx)
+    options = [option for item in inputs if item["key"] == "puppet" for option in item["options"]]
+    assert [option["value"] for option in options] == ["p3"]
+    with pytest.raises(ValueError, match="valid option"):
+        triggers.accept_offer(state, "p1", offers[0].id, {"puppet": "p2"})
 
 
 # --- Extract -----------------------------------------------------------------------------------
