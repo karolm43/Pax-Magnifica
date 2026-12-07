@@ -52,14 +52,30 @@ def _playable(flow: Flow, template: str, pid: str | None = None) -> tuple[bool, 
 
 
 def _advance_to_round_start(flow: Flow) -> None:
-    for _ in range(5):
+    """Move a fresh space combat to the start-of-round window.
+
+    The Announce Retreats step (``COMBAT_RETREAT``) comes first when a side has a legal retreat
+    destination; both sides decline it, so ``COMBAT_ROUND/START`` (the note's window) opens.
+    """
+    for _ in range(8):
         step = flow.battle().get("step")
+        window = flow.state().get("pending_window") or {}
+        if window.get("window_type") == "COMBAT_RETREAT":
+            combat = flow.state().get("active_combat") or {}
+            for pid in (combat.get("attacker"), combat.get("defender")):
+                if pid:
+                    faction = flow.state()["players"][pid]["faction"]
+                    flow.post(
+                        "/tactical/battle/announce-retreat",
+                        {"faction": faction, "announce": False}, ok=False,
+                    )
+            continue
         if step == "AFB":
             flow.post("/tactical/battle/afb")
         elif step == "TRIGGERS":
             flow.decline_all()
         if step in (None, "DONE", "ROLL"):
-            break
+            return
 
 
 @covers("promissory_notes:antivirus")
@@ -107,8 +123,18 @@ def test_pax_military_support_when_sol_performs_a_strategy_card(
     flow.post("/strategy/play", {"player_id": flow.me, "initiative": 1})
     playable, reason = _playable(flow, note)
     assert playable, reason
-    flow.play_note(flow.other, note, {"planet": flow.planets(_home(flow, flow.other))[0]})
+    planet = flow.planets(_home(flow, flow.other))[0]
+    before = (
+        flow.state()["systems"][_home(flow, flow.other)]["planet_units"]
+        .get(planet, {}).get(flow.other, {}).get("infantry", 0)
+    )
+    flow.play_note(flow.other, note, {"planet": planet})
     assert note in flow.state()["players"][flow.me]["private"]["promissory_notes"]
+    after = (
+        flow.state()["systems"][_home(flow, flow.other)]["planet_units"]
+        .get(planet, {}).get(flow.other, {}).get("infantry", 0)
+    )
+    assert after == before + 2
 
 
 @covers("promissory_notes:convoys")
@@ -125,6 +151,22 @@ def test_pax_trade_convoys_at_the_production_step(
     before = int(flow.state()["players"][flow.other]["commodities"])
     flow.play_note(flow.other, note, {"reduce": 1})
     assert int(flow.state()["players"][flow.other]["commodities"]) == before + 1
+    assert note in flow.state()["players"][flow.me]["private"]["promissory_notes"]
+
+
+@covers("promissory_notes:convoys")
+def test_pax_trade_convoys_accepts_a_zero_reduction(pax_registry: StaticDataRegistry) -> None:
+    """A 0 reduction is a legal play: no commodities, and the card still returns (C_notes)."""
+    flow = Flow(pax_registry, "hacan", other="sol", pax=True)
+    note = _give(flow, "convoys")
+    flow.other_turn()
+    flow.activate(_home(flow, flow.other))
+    flow.to_step("PRODUCTION")
+    playable, reason = _playable(flow, note)
+    assert playable, reason
+    before = int(flow.state()["players"][flow.other]["commodities"])
+    flow.play_note(flow.other, note, {"reduce": 0})
+    assert int(flow.state()["players"][flow.other]["commodities"]) == before
     assert note in flow.state()["players"][flow.me]["private"]["promissory_notes"]
 
 
@@ -147,6 +189,35 @@ def test_pax_spy_net_owner_shows_and_holder_picks(
     assert mine[0] in flow.state()["players"][flow.other]["private"]["action_cards"]
     assert mine[1] not in flow.state()["players"][flow.me]["private"]["action_cards"]
     assert note in flow.state()["players"][flow.me]["private"]["promissory_notes"]
+
+
+@covers("promissory_notes:spynet")
+def test_pax_spy_net_shows_two_copies_of_one_action_card(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Two copies in the Yssaril hand are two showable cards (C_notes: Spy Net)."""
+    flow = Flow(pax_registry, "yssaril", other="sol", pax=True)
+    note = _give(flow, "spynet")
+    mine = ["sabotage", "sabotage", "bribery"]
+    flow.player(lambda p: p["private"].update(action_cards=list(mine)))
+    flow.other_turn()
+    playable, reason = _playable(flow, note)
+    assert playable, reason
+    flow.play_note(flow.other, note)
+    show = flow.offer("show 2", flow.me)
+    field = next(item for item in show["inputs"] if item["key"] == "cards")
+    ids = [str(o["id"]) for o in field["options"] if o["value"] == "sabotage"]
+    values = {str(o["id"]): str(o["value"]) for o in field["options"]}
+    assert ids == ["sabotage#1", "sabotage#2"]  # a unique option id per copy
+    flow.accept("show 2", {"cards": [values[i] for i in ids]}, pid=flow.me)
+    pick = flow.offer("take 1", flow.other)
+    option = pick["inputs"][0]["options"][0]
+    flow.accept("take 1", {"card": option["value"]}, pid=flow.other)
+    state = flow.state()
+    assert state["players"][flow.other]["private"]["action_cards"].count("sabotage") == 1
+    assert state["players"][flow.me]["private"]["action_cards"] == ["bribery"]
+    assert state["decks"]["action_card_discard"].count("sabotage") == 1
+    assert note in state["players"][flow.me]["private"]["promissory_notes"]
 
 
 @covers("promissory_notes:favor")
@@ -299,6 +370,46 @@ def test_pax_promise_of_protection_against_a_third_player(
     flow.play_note(flow.other, note, {"ship": f"{flow.home}|space|cruiser"})
     state = flow.state()
     assert state["systems"][flow.home]["space_units"].get(flow.me, {}).get("cruiser", 0) == 0
+    assert note in state["players"][flow.me]["private"]["promissory_notes"]
+
+
+@covers("promissory_notes:pop")
+def test_pax_promise_of_protection_takes_the_holders_ship_from_the_board(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The holder's cruiser pool is empty: the ship comes from their own board instead."""
+    from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE, UNIT_CAP_BY_ASYNC_ID
+
+    flow = Flow(pax_registry, "mentak", other="sol", third="hacan", pax=True)
+    note = _give(flow, "pop")
+    cap = UNIT_CAP_BY_ASYNC_ID[ASYNC_ID_BY_BASE_TYPE["cruiser"]]
+    combat, source = flow.plain_pair()
+    flow.space(combat, flow.other, {"cruiser": 1})
+    flow.space(combat, flow.third, {"cruiser": 1})
+    flow.space(flow.home, flow.me, {"cruiser": 1})
+    # The holder's whole cruiser pool on the board, in a system without their token; the fleet
+    # pool token count is raised so the board stack does not open a removal window.
+    flow.space(source, flow.other, {"cruiser": cap})
+    flow.player(lambda p: p.update(fleet_cc=cap), flow.other)
+    flow.edit(active=flow.other)
+    flow.post("/tactical/activate", {"position": combat})
+    flow.decline_all()
+    flow.to_step("SPACE_COMBAT")
+    flow.start_space_combat()
+    _advance_to_round_start(flow)
+    playable, reason = _playable(flow, note)
+    assert playable, reason
+    form = flow.client.get(
+        f"/promissory/{note}/form", params={"player_id": flow.other}
+    ).json()
+    field = next(item for item in form["inputs"] if item["key"] == "source_cruiser")
+    source_value = next(str(o["value"]) for o in field["options"] if o["value"] != "none")
+    flow.play_note(flow.other, note, {
+        "ship": f"{flow.home}|space|cruiser", "source_cruiser": source_value,
+    })
+    state = flow.state()
+    assert state["systems"][source]["space_units"][flow.other]["cruiser"] == cap - 1
+    assert state["systems"][combat]["space_units"][flow.other]["cruiser"] == 2
     assert note in state["players"][flow.me]["private"]["promissory_notes"]
 
 

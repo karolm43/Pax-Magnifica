@@ -25,6 +25,7 @@ ticket's ``## Decisions for review``:
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping
 from typing import Any, cast
 
@@ -33,6 +34,7 @@ from src.core import (
     active_effects,
     agenda_phase,
     board_graph,
+    board_reinforcements,
     card_amounts,
     card_draw,
     command_tokens,
@@ -435,12 +437,16 @@ def _gift_holder(state: GameState) -> str | None:
 @on_event(GameEvent.PHASE, Moment.END, _RULE, where={"phase": "strategy"}, variant=PAX,
           covers=_key(GIFT), label="Gift of Prescience")
 def gift_strategy_phase(state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> None:
-    """At the end of the strategy phase: the holder places the Naalu "0" token."""
-    if state.phase is not Phase.STRATEGY or initiative_zero.holder(state) is not None:
+    """At the end of the strategy phase: the holder places the Naalu "0" token.
+
+    ``initiative_zero.place`` moves the single token, so a token the Naalu placed with
+    Telepathic earlier in the round comes to the Gift's holder (F_naalu telepathic; C_notes).
+    """
+    if state.phase is not Phase.STRATEGY:
         return
     holder = _gift_holder(state)
-    if holder is None:
-        return
+    if holder is None or initiative_zero.holder(state) == holder:
+        return  # already first: no re-placement and no repeated feed note
     _gift_place(state, holder)
     _note(state, holder, GIFT, "is first in the initiative order")
 
@@ -454,13 +460,15 @@ def gift_received_action_phase(
     mid-action); the "0" token is placed when the card enters the play area."""
     if ctx.get("player") != player_id or state.phase is not Phase.ACTION:
         return
-    if ctx.get("component") != _key(GIFT) or initiative_zero.holder(state) is not None:
+    if ctx.get("component") != _key(GIFT):
         return
     note_id = _held(state, player_id, GIFT)
     template, owner = (None, None)
     if note_id is not None:
         template, owner = promissory_play.resolve(state, _registry(), note_id)
     if template != GIFT or owner is None or owner == player_id:
+        return
+    if initiative_zero.holder(state) == player_id:
         return
     _gift_place(state, player_id)
     _note(state, player_id, GIFT, "is first in the initiative order")
@@ -490,11 +498,9 @@ def gift_highest_turn(state: GameState, player_id: str, ctx: Mapping[str, Any]) 
         return
     if ctx.get("player") != player_id or not _highest_initiative(state, player_id):
         return
-    if initiative_zero.holder(state) is not None:
-        return
     holder = _gift_holder(state)
-    if holder is None:
-        return
+    if holder is None or initiative_zero.holder(state) == holder:
+        return  # already first: no re-placement and no repeated feed note
     _gift_place(state, holder)
     _note(state, holder, GIFT, "is first in the initiative order")
 
@@ -791,10 +797,9 @@ on_event(
 POP_ACTIVE = "promissory_notes:bsp_pop:active"
 
 
-def _mentak_ship_options(
-    state: GameState, registry: StaticDataRegistry, owner: str
-) -> list[dict[str, Any]]:
-    options: list[dict[str, Any]] = []
+def _mentak_ships(state: GameState, owner: str) -> list[tuple[str, str, str]]:
+    """``(system, zone, base type)`` of the owner's cruisers and destroyers on the board."""
+    found: list[tuple[str, str, str]] = []
     for position, system in sorted(state.systems.items()):
         zones: list[tuple[str, str, dict[str, int]]] = [
             (position, "space", system.space_units.get(owner, {}))
@@ -805,21 +810,34 @@ def _mentak_ship_options(
         ]
         for pos, zone, units in zones:
             for base_type in _CRUISERS:
-                if units.get(base_type, 0) <= 0:
-                    continue
-                label = f"{base_type.title()} in {pos}" + (
-                    f"/{zone}" if zone != "space" else ""
-                )
-                options.append(
-                    oi.option(f"{pos}|{zone}|{base_type}", label,
-                              meta=oi.unit_meta(base_type, owner, None, None, 1))
-                )
+                if units.get(base_type, 0) > 0:
+                    found.append((pos, zone, base_type))
+    return found
+
+
+def _mentak_ship_options(
+    state: GameState, owner: str, *, holder: str | None = None
+) -> list[dict[str, Any]]:
+    """The owner's cruisers/destroyers; ``holder`` keeps only the types that player can place.
+
+    A type the holder cannot place (no ship in reinforcements and none on the board) cannot be
+    chosen, but the condition still names it differently from a Mentak player with no ship at all.
+    """
+    options: list[dict[str, Any]] = []
+    for pos, zone, base_type in _mentak_ships(state, owner):
+        if holder is not None and not board_reinforcements.can_place(state, holder, base_type):
+            continue
+        label = f"{base_type.title()} in {pos}" + (f"/{zone}" if zone != "space" else "")
+        options.append(
+            oi.option(f"{pos}|{zone}|{base_type}", label,
+                      meta=oi.unit_meta(base_type, owner, None, None, 1))
+        )
     return options
 
 
 @promissory_play.condition(POP, variant=PAX)
 def _pop_condition(
-    state: GameState, registry: StaticDataRegistry, player_id: str, _window: OpenWindow
+    state: GameState, _registry_: StaticDataRegistry, player_id: str, _window: OpenWindow
 ) -> str | None:
     combat = state.active_combat
     if combat is None or combat.kind != "space":
@@ -830,29 +848,59 @@ def _pop_condition(
         return "You have no opponent in this combat."
     if opponent == owner:
         return "Promise of Protection is played against a player other than the Mentak."
-    if not _mentak_ship_options(state, registry, owner):
+    if not _mentak_ship_options(state, owner):
         return "The Mentak player has no cruiser or destroyer on the board."
+    if not _mentak_ship_options(state, owner, holder=player_id):
+        return (
+            "You cannot place a cruiser or destroyer: none is left in your reinforcements and "
+            "none can be taken from the board."
+        )
     return None
 
 
 @register_effect_inputs(_key(POP), variant=PAX)
 def pop_inputs(
-    state: GameState, registry: StaticDataRegistry, _player_id: str
+    state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[dict[str, Any]]:
     owner = _owner_of(state, POP)
     if owner is None:
         return []
-    return [
-        oi.choice("ship", "Mentak cruiser or destroyer to remove",
-                  _mentak_ship_options(state, registry, owner), always=True)
+    ships = _mentak_ship_options(state, owner, holder=player_id)
+    inputs = [
+        oi.choice("ship", "Mentak cruiser or destroyer to remove", ships, always=True)
     ]
+    for base_type in _CRUISERS:
+        # The board swap is a choice, never forced (R_component_limitations): the field appears
+        # only for the chosen type, and only when the pool is empty.
+        values = [str(o["value"]) for o in ships if str(o["value"]).endswith(f"|{base_type}")]
+        if not values or not board_reinforcements.needs_board_source(
+            state, player_id, base_type
+        ):
+            continue
+        sources = board_reinforcements.source_options(state, registry, player_id, base_type)
+        if not sources:
+            continue
+        inputs.append(
+            oi.choice(
+                f"source_{base_type}",
+                f"No {base_type} in your reinforcements - take one from the board?",
+                [oi.option(_NONE, "Do not place it")]
+                + [oi.option(value, label) for value, label in sources],
+                when=oi.when_in("ship", *values),
+            )
+        )
+    return inputs
 
 
 @register_effect(_key(POP), variant=PAX)
 def promise_of_protection(
     state: GameState, _registry_: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
 ) -> None:
-    """Promise of Protection: the Mentak removes a cruiser/destroyer; you place one of that type."""
+    """Promise of Protection: the Mentak removes a cruiser/destroyer; you place one of that type.
+
+    With the holder's pool empty the ship comes from their own board if they choose so; the
+    removal+placement swap is never forced (R_component_limitations).
+    """
     combat = state.active_combat
     owner = _owner(params)
     opponent = _combat_opponent(state, player_id)
@@ -862,21 +910,45 @@ def promise_of_protection(
             "the Mentak."
         )
     raw = str(params.get("ship") or "")
-    position, _, rest = raw.partition("|")
+    ship_position, _, rest = raw.partition("|")
     zone, _, base_type = rest.partition("|")
-    system = state.systems.get(position)
+    system = state.systems.get(ship_position)
     if system is None or base_type not in _CRUISERS:
         raise ValueError("Choose one of the Mentak player's cruisers or destroyers.")
-    unit_ops.remove_units(state, system, zone, owner, base_type, 1, UnitCause.REMOVED)
     active_system = state.systems.get(combat.position)
+    if active_system is None:
+        raise ValueError("The combat system is not on the map.")
+    empty = board_reinforcements.needs_board_source(state, player_id, base_type)
+    source = _NONE
+    if empty:
+        source = str(params.get(f"source_{base_type}") or _NONE)
+        if source != _NONE and source not in board_reinforcements.board_sources(
+            state, player_id, base_type
+        ):
+            raise ValueError(
+                f"Choose one of your own {base_type}s from the board, or 'Do not place it'."
+            )
+    unit_ops.remove_units(state, system, zone, owner, base_type, 1, UnitCause.REMOVED)
     placed = 0
-    if active_system is not None:
+    note_position = ship_position  # the system the removed unit left
+    detail = f"removed a Mentak {base_type} in {ship_position}"
+    if not empty:
+        board_reinforcements.place_unit(
+            state, active_system, "space", player_id, base_type
+        )
         placed = 1
-        unit_ops.place_units(state, active_system, "space", player_id, base_type, 1)
+        note_position = combat.position
+        detail += f"; placed 1 {base_type}"
+    elif source != _NONE:
+        board_reinforcements.place_unit(
+            state, active_system, "space", player_id, base_type, source=source
+        )
+        placed = 1
+        note_position = source.partition("|")[0]
+        detail += f"; took your {base_type} from {note_position}"
     active_effects.add_effect(state, POP_ACTIVE, Duration.COMBAT_ROUND, owner=player_id)
-    _note(state, player_id, POP, f"removed a Mentak {base_type}; placed 1 {base_type}",
-          position=combat.position, victim=owner, lost={base_type: 1},
-          units={base_type: placed})
+    _note(state, player_id, POP, detail, position=note_position, victim=owner,
+          lost={base_type: 1}, units={base_type: 1} if placed else {})
     note_id = str(params.get("__note") or "")
     if note_id:
         promissory_notes.return_from_hand(state, player_id, owner, note_id)
@@ -1002,7 +1074,7 @@ def _spy_condition(
     if owner is None:
         return "The Yssaril player is not in the game."
     amount = _amount(SPY_NET, "cards")
-    if len(set(state.players[owner].private.action_cards)) < amount:
+    if len(state.players[owner].private.action_cards) < amount:
         return f"The Yssaril player has fewer than {amount} action cards."
     del registry
     return None
@@ -1021,7 +1093,7 @@ def spy_net(
     if owner not in state.players:
         raise ValueError("The Yssaril player is not in the game.")
     amount = _amount(SPY_NET, "cards")
-    if len(set(state.players[owner].private.action_cards)) < amount:
+    if len(state.players[owner].private.action_cards) < amount:
         raise ValueError(f"The Yssaril player has fewer than {amount} action cards.")
     active_effects.add_effect(state, SPY_PLAYED, Duration.TURN, owner=player_id)
     _note(state, player_id, SPY_NET, f"sees {amount} action cards of {_player_name(state, owner)}")
@@ -1043,10 +1115,14 @@ def spy_show_inputs(
     if owner not in state.players:
         return []
     amount = _amount(SPY_NET, "cards")
-    cards = [
-        _action_card_option(registry, card)
-        for card in dict.fromkeys(state.players[owner].private.action_cards)
-    ]
+    # Every card counts, so two copies of one action card are two showable cards (C_notes). Each
+    # copy gets its own option id (``offer_inputs.option`` needs unique ids); the value stays the
+    # card id, which is what the effect reads.
+    seen: Counter[str] = Counter()
+    cards = []
+    for card in state.players[owner].private.action_cards:
+        seen[card] += 1
+        cards.append(_action_card_option(registry, card, option_id=f"{card}#{seen[card]}"))
     return [
         oi.multi("cards", f"{_player_name(state, owner)}: choose {amount} cards to show",
                  cards, amount, amount)
@@ -1065,11 +1141,14 @@ def spy_net_show(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> No
     owner = str(ctx.get("owner") or player_id)
     amount = _amount(SPY_NET, "cards")
     chosen = [str(card) for card in _params(ctx).get("cards") or ()]
-    if len(chosen) != amount or len(set(chosen)) != amount:
+    if len(chosen) != amount:
         raise ValueError(f"Choose exactly {amount} action cards to show.")
-    hand = set(state.players[owner].private.action_cards)
-    if any(card not in hand for card in chosen):
-        raise ValueError("Choose action cards from your hand.")
+    # Cards, not names: showing two copies of one action card takes two cards from the hand.
+    left = Counter(state.players[owner].private.action_cards)
+    for card in chosen:
+        if left[card] <= 0:
+            raise ValueError("Choose action cards from your hand.")
+        left[card] -= 1
     holder = str(ctx.get("holder") or ctx.get("target") or "")
     triggers.fire(
         state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER, subject=holder,
@@ -1082,12 +1161,14 @@ def _spy_decider(_state: GameState, _owner: str, ctx: Mapping[str, Any]) -> str:
     return str(ctx["target"])
 
 
-def _action_card_option(registry: StaticDataRegistry, card: str) -> dict[str, Any]:
+def _action_card_option(
+    registry: StaticDataRegistry, card: str, *, option_id: str | None = None
+) -> dict[str, Any]:
     from src.core.components import ComponentCategory
 
     card_def = registry.catalog.get(ComponentCategory.ACTION_CARD, card)
     name = getattr(card_def, "name", None)
-    return oi.option(card, str(name or card), ref=("actionCard", card))
+    return oi.option(card, str(name or card), option_id=option_id, ref=("actionCard", card))
 
 
 def spy_pick_inputs(
@@ -1098,7 +1179,8 @@ def spy_pick_inputs(
         state.players[owner].private.action_cards if owner in state.players else []
     )
     cards = [str(card) for card in ctx.get("cards") or () if card in hand]
-    options = [_action_card_option(registry, card) for card in cards]
+    # Two shown copies of one card are one choice: taking "that card" is the same card either way.
+    options = [_action_card_option(registry, card) for card in dict.fromkeys(cards)]
     return [oi.choice("card", f"{_player_name(state, owner)}'s shown action cards: take 1",
                       options, always=True)]
 
@@ -1118,7 +1200,8 @@ def spy_net_pick(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> No
     if card not in shown or card not in state.players[owner].private.action_cards:
         raise ValueError("Take one of the two shown action cards.")
     card_draw.transfer_action_card(state, owner, player_id, card)
-    other = [c for c in shown if c != card]
+    other = list(shown)
+    other.remove(card)  # one copy taken; every other shown card (even a duplicate) is discarded
     if other:
         card_draw.discard_chosen_action_cards(state, owner, other)
 
@@ -1254,8 +1337,7 @@ def trade_convoys(
     chosen = int(params.get("reduce") or 0)
     amount = _amount(CONVOYS, "reduction")
     reduced = max(0, min(chosen, limit, amount))
-    if reduced <= 0:
-        raise ValueError("Choose at least 1 point of PRODUCTION to reduce.")
+    # A 0 reduction is a legal play: the card returns and no commodity is gained (C_notes).
     # The reduction belongs to THIS production: it must survive every split order of the same
     # step (the capacity is consumed, not refunded) and end with it - a tactical production at
     # the end of the action, a card-granted one at "finish" (``_convoys_grant_finished``).
@@ -1372,9 +1454,14 @@ def _own_sftt_given_away(state: GameState, holder: str, owner: str) -> bool:
     )
 
 
-def _any_other_token(state: GameState, note_id: str) -> bool:
+def _other_player_token(state: GameState, holder: str) -> bool:
+    """Does another PLAYER have a control token on any Support for the Throne?
+
+    The card asks for another player's token; further copies held by the same player (and
+    that player's own tokens on other copies) do not block the extra token (C_notes).
+    """
     return any(
-        holders for other, holders in state.promissory_tokens.items() if other != note_id
+        token != holder for tokens in state.promissory_tokens.values() for token in tokens
     )
 
 
@@ -1394,7 +1481,7 @@ def support_tokens(state: GameState, player_id: str, _ctx: Mapping[str, Any]) ->
             continue  # your own SftT in the colour player's area blocks the tokens
         tokens = _sftt_tokens(state, note_id)
         tokens.append(holder)
-        if not _any_other_token(state, note_id):
+        if not _other_player_token(state, holder):
             tokens.append(holder)
         _set_sftt_tokens(state, note_id, tokens)
         objectives.award_points(state, holder, len(tokens), source=objectives.SOURCE_SFTT)

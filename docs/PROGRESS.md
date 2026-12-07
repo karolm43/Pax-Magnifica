@@ -1092,4 +1092,13 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   ground forces; Ggrocuto Rinn is a standing "at any time" use; Mathis Mathinus a triggered offer.
 - `tests/test_pax_windows_guard.py` pins it for leaders and action cards; I48S API flow; leader popover vitest.
 - QA: non-engine suite 8866 passed / 112 skipped; `src.audit` OK; tsc, vitest player 47 passed; anti-vacuity runs
-  recorded in the ticket.
+  recorded in the ticket.## 2026-12-08, night block 1: PAX promissory note fixes (T-0203)
+
+- Spy Net counts copies, not names: each copy has its own option id (<card>#<n>), so two identical action cards
+  can both be shown. Support for the Throne's extra token needs another player's token; Trade Convoys accepts a
+  0 reduction; the Gift of Prescience "0" token moves at every timing without repeating the feed note.
+- Promise of Protection offers only ship types the holder can place; when the pool is short the holder may take
+  one from the board (shared oard_reinforcements.source_options) or decline (component limits: abilities cannot
+  force a swap). The feed records the system the ship left. Military Support needed no change (infantry are
+  unlimited).
+- QA: ticket set 62 passed; ruff, mypy clean; independent review, 8 findings fixed; anti-vacuity recorded.

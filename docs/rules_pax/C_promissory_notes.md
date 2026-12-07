@@ -306,10 +306,4 @@ None.
 
 Not rulings: engine readings that disagree with a point above (fix tickets to follow).
 
-- Spy Net: the hand is deduplicated by card name, so a Yssaril holding two copies of one action card cannot show 2 (`src/core/hooks/promissory_pax.py:1005`, `:1048`, `:1068`).
-- Promise of Protection: the placed cruiser or destroyer is not checked against the holder's reinforcements (`src/core/hooks/promissory_pax.py:875`).
-- Military Support: the 2 infantry are not checked against the holder's reinforcements (`src/core/hooks/promissory_pax.py:635`).
-- Gift of Prescience: the "0" token is skipped when any player already holds it (`src/core/hooks/promissory_pax.py:439`, `:493`), so the Gift does nothing if the Naalu placed it with Telepathic first.
-- Support for the Throne: the extra-token test counts the tokens of every other copy, even of the same holder (`src/core/hooks/promissory_pax.py:1375-1378`), while the card asks for another player's token.
-- Malevolency: the mandatory status reveal is skipped when the holder has no fleet-pool token (`src/core/hooks/factions/firmament.py:1340-1343`, called from `src/core/hooks/promissory_pax.py:541-553`).
-- Trade Convoys: a 0 reduction is refused, so the note cannot be played for no reduction (`src/core/hooks/promissory_pax.py:1257-1258`).
+None.

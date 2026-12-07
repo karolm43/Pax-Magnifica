@@ -863,3 +863,266 @@ def test_support_tokens_blocked_by_mutual_exchange(pax_registry: StaticDataRegis
     assert state.promissory_tokens == {}
     assert state.players["p2"].victory_points == 0
 
+
+# --- Ruling fixes (T-0203) ----------------------------------------------------------------------
+
+
+def test_spy_net_counts_two_copies_of_one_card(pax_registry: StaticDataRegistry) -> None:
+    """Two copies in the Yssaril hand are two showable cards, not one (C_notes: Spy Net)."""
+    from src.core.game_state import TurnEndWindow
+
+    rules_hooks.bind_registry(pax_registry)
+    state = _state()
+    _faction(state, "yssaril")
+    _hold(state, "spynet")
+    state.players["p2"].private.action_cards = ["sabotage", "sabotage"]
+    state.turn_end_window = TurnEndWindow(next_player="p1")  # "at the start of your turn"
+    assert _playable(state, pax_registry, "spynet")
+    _effect("spynet")(state, pax_registry, "p1", {"__owner": "p2", "__note": "spynet"})
+    # Two identical cards leave the Yssaril one legal answer, so the show resolves directly.
+    pick = next((o for o in state.pending_offers if "take 1" in o.label), None)
+    assert pick is not None, [o.label for o in state.pending_offers]
+    pick_hook = rules_hooks.hook_by_seq(pick.hook_seq)
+    assert pick_hook is not None
+    pick_hook.fn(
+        state, pick.owner_id or pick.player_id, {**pick.ctx, "params": {"card": "sabotage"}}
+    )
+    assert state.players["p1"].private.action_cards == ["sabotage"]
+    assert state.players["p2"].private.action_cards == []
+    assert state.decks.action_card_discard == ["sabotage"]  # the other copy is discarded
+
+
+def _pop_state(pax_registry: StaticDataRegistry) -> GameState:
+    """A space combat p1 (holder) vs p3, the Mentak p2 with one cruiser, at 102."""
+    from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE, UNIT_CAP_BY_ASYNC_ID
+
+    rules_hooks.bind_registry(pax_registry)
+    state = _state()
+    _faction(state, "mentak")
+    _hold(state, "pop")
+    state.players["p3"] = PlayerState(player_id="p3", color="green", faction="argent")
+    state.seating_order = ["p1", "p2", "p3"]
+    state.active_player_id = "p1"
+    state.active_combat = ActiveCombat(
+        position="102", attacker="p1", defender="p3", kind="space", step=CombatStep.ROLL
+    )
+    state.systems["101"] = SystemState(position="101", system_id="19")
+    state.systems["101"].space_units["p2"] = {"cruiser": 1}
+    state.systems["103"] = SystemState(position="103", system_id="19")
+    cap = UNIT_CAP_BY_ASYNC_ID[ASYNC_ID_BY_BASE_TYPE["cruiser"]]
+    state.systems["103"].space_units["p1"] = {"cruiser": cap}
+    assert production.reinforcements_left(state, "p1", "cruiser") == 0
+    return state
+
+
+def test_promise_of_protection_explains_why_it_is_not_playable(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Two different refusals: the Mentak has no ship, or the holder cannot place that type."""
+    state = _pop_state(pax_registry)
+    state.systems["103"].command_tokens = ["p1"]  # the only cruiser source is illegal
+    rows = {row["note_id"]: row for row in promissory_play.playability(
+        state, pax_registry, "p1"
+    )}
+    assert not rows["pop"]["playable"]
+    assert "cannot place a cruiser or destroyer" in str(rows["pop"]["reason"])
+
+    state_missing = _pop_state(pax_registry)
+    state_missing.systems["101"].space_units.pop("p2", None)
+    rows = {row["note_id"]: row for row in promissory_play.playability(
+        state_missing, pax_registry, "p1"
+    )}
+    assert "no cruiser or destroyer on the board" in str(rows["pop"]["reason"])
+
+
+def test_promise_of_protection_refuses_an_illegal_board_source(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _pop_state(pax_registry)
+    with pytest.raises(ValueError, match="Do not place it"):
+        _effect("pop")(state, pax_registry, "p1", {
+            "ship": "101|space|cruiser", "source_cruiser": "999|space",
+            "__owner": "p2", "__note": "pop",
+        })
+
+
+def test_promise_of_protection_takes_the_ship_from_the_board(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """An empty cruiser pool: the holder moves one of their own cruisers from the board."""
+    from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE, UNIT_CAP_BY_ASYNC_ID
+
+    state = _pop_state(pax_registry)
+    cap = UNIT_CAP_BY_ASYNC_ID[ASYNC_ID_BY_BASE_TYPE["cruiser"]]
+    assert _playable(state, pax_registry, "pop")
+    _effect("pop")(state, pax_registry, "p1", {
+        "ship": "101|space|cruiser", "source_cruiser": "103|space",
+        "__owner": "p2", "__note": "pop",
+    })
+    assert state.systems["103"].space_units["p1"]["cruiser"] == cap - 1
+    assert state.systems["102"].space_units["p1"]["cruiser"] == 1
+    assert state.systems["101"].space_units.get("p2", {}) == {}  # the Mentak cruiser is gone
+    assert "pop" in state.players["p2"].private.promissory_notes
+    note = state.ability_notes[-1]
+    assert note["position"] == "103"  # the system the unit left
+    assert note["units"] == {"cruiser": 1}
+    assert note["lost"] == {"cruiser": 1}
+
+
+def test_promise_of_protection_can_decline_the_board_swap(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """R_component_limitations: the board swap is the holder's choice; declining still resolves."""
+    from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE, UNIT_CAP_BY_ASYNC_ID
+
+    state = _pop_state(pax_registry)
+    cap = UNIT_CAP_BY_ASYNC_ID[ASYNC_ID_BY_BASE_TYPE["cruiser"]]
+    new_state, _ = promissory_play.play(state, pax_registry, "p1", "pop", {
+        "ship": "101|space|cruiser", "source_cruiser": "none",
+    })
+    assert new_state.systems["101"].space_units.get("p2", {}) == {}  # the Mentak ship is gone
+    assert new_state.systems["102"].space_units.get("p1", {}).get("cruiser", 0) == 0
+    assert new_state.systems["103"].space_units["p1"]["cruiser"] == cap  # nothing left the board
+    assert "pop" in new_state.players["p2"].private.promissory_notes
+    note = new_state.ability_notes[-1]
+    assert note["position"] == "101"  # the system the removed unit left
+    assert note["units"] == {}
+
+
+def test_promise_of_protection_source_is_scoped_to_the_chosen_type(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The board-source field applies only to the ship type whose pool is short."""
+    state = _pop_state(pax_registry)
+    state.systems["101"].space_units["p2"]["destroyer"] = 1  # the Mentak has both types
+    inputs = rules_hooks.inputs_for(KEY.format("pop"))
+    assert inputs is not None
+    fields = {item["key"]: item for item in inputs(state, pax_registry, "p1")}
+    assert "source_cruiser" in fields
+    assert "source_destroyer" not in fields  # the destroyer pool is full
+    cruiser_values = {
+        str(o["value"]) for o in fields["ship"]["options"]
+        if str(o["value"]).endswith("|cruiser")
+    }
+    assert set(fields["source_cruiser"]["when"]["in"]) == cruiser_values
+    destroyer = next(
+        str(o["value"]) for o in fields["ship"]["options"]
+        if str(o["value"]).endswith("|destroyer")
+    )
+    new_state, _ = promissory_play.play(state, pax_registry, "p1", "pop", {"ship": destroyer})
+    assert new_state.systems["102"].space_units["p1"]["destroyer"] == 1
+
+
+def test_gift_highest_turn_is_placed_once(pax_registry: StaticDataRegistry) -> None:
+    """After the highest-initiative player's turn: the token goes first, no repeated note."""
+    rules_hooks.bind_registry(pax_registry)
+    state = _state()
+    _faction(state, "naalu")
+    state.players["p1"].promissory_notes_in_play.append("gift")
+    state.players["p1"].strategy_cards = [1]
+    state.players["p2"].strategy_cards = [5]
+    for _ in range(2):
+        triggers.fire(state, GameEvent.TURN, Moment.END, subject="p1", ctx={"player": "p1"})
+    assert initiative_zero.holder(state) == "p1"
+    notes = [
+        entry for entry in state.ability_notes
+        if "is first in the initiative order" in str(entry.get("detail"))
+    ]
+    assert len(notes) == 1
+
+
+def test_gift_moves_the_zero_token_from_the_naalu_holder(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The single "0" token moves to the Gift's holder even when the Naalu placed it first."""
+    rules_hooks.bind_registry(pax_registry)
+    state = _state()
+    _faction(state, "naalu")
+    initiative_zero.place(state, "p2")  # placed with Telepathic this round
+    state.players["p2"].private.promissory_notes.append("gift")
+    promissory_notes.transfer(state, "p2", "p1", "gift")  # received in the action phase
+    assert initiative_zero.holder(state) == "p1"
+
+
+def test_gift_phase_end_moves_the_telepathic_token(pax_registry: StaticDataRegistry) -> None:
+    """At the end of the strategy phase the Gift also takes a token Telepathic placed."""
+    rules_hooks.bind_registry(pax_registry)
+    state = _state()
+    _faction(state, "naalu")
+    state.phase = Phase.STRATEGY
+    state.players["p1"].strategy_cards = [3]
+    initiative_zero.place(state, "p2")
+    state.players["p2"].private.promissory_notes.append("gift")
+    promissory_notes.transfer(state, "p2", "p1", "gift")
+    triggers.fire(state, GameEvent.PHASE, Moment.END, ctx={"phase": "strategy"})
+    assert initiative_zero.holder(state) == "p1"
+
+
+def test_support_extra_token_ignores_the_same_holders_other_copy(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The extra token asks for another PLAYER's token: two copies held by one player both get 2."""
+    rules_hooks.bind_registry(pax_registry)
+    state = _state()
+    state.players["p3"] = PlayerState(player_id="p3", color="green", faction="arborec")
+    state.seating_order = ["p1", "p2", "p3"]
+    state.players["p1"].private.promissory_notes.append("red_sftt")
+    state.players["p3"].private.promissory_notes.append("green_sftt")
+    promissory_notes.transfer(state, "p1", "p2", "red_sftt")
+    promissory_notes.transfer(state, "p3", "p2", "green_sftt")
+    triggers.fire(
+        state, GameEvent.STATUS_STEP, Moment.WHEN,
+        ctx={"step": "reveal_public_objective", "number": 2},
+    )
+    assert state.promissory_tokens["red_sftt"] == ["p2", "p2"]
+    assert state.promissory_tokens["green_sftt"] == ["p2", "p2"]
+    assert state.players["p2"].victory_points == 4
+
+
+def test_support_extra_token_needs_another_players_token(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Another player's token still blocks the extra one (unchanged)."""
+    rules_hooks.bind_registry(pax_registry)
+    state = _state()
+    state.players["p3"] = PlayerState(player_id="p3", color="green", faction="arborec")
+    state.seating_order = ["p1", "p2", "p3"]
+    state.players["p1"].private.promissory_notes.append("red_sftt")
+    state.players["p3"].private.promissory_notes.append("green_sftt")
+    promissory_notes.transfer(state, "p1", "p3", "red_sftt")
+    triggers.fire(
+        state, GameEvent.STATUS_STEP, Moment.WHEN,
+        ctx={"step": "reveal_public_objective", "number": 2},
+    )
+    promissory_notes.transfer(state, "p3", "p2", "green_sftt")
+    triggers.fire(
+        state, GameEvent.STATUS_STEP, Moment.WHEN,
+        ctx={"step": "reveal_public_objective", "number": 3},
+    )
+    assert state.promissory_tokens["red_sftt"] == ["p3", "p3"]
+    assert state.promissory_tokens["green_sftt"] == ["p2"]  # p3 already holds tokens
+    assert state.players["p2"].victory_points == 1
+
+
+def test_trade_convoys_accepts_a_zero_reduction(pax_registry: StaticDataRegistry) -> None:
+    """A 0 reduction is legal: no commodities, no PRODUCTION change, the card returns."""
+    rules_hooks.bind_registry(pax_registry)
+    state = _state()
+    _faction(state, "hacan")
+    _hold(state, "convoys")
+    planet = next(p for p in pax_registry.planets.values() if (p.resources or 0) >= 2)
+    state.systems["102"].planet_units.setdefault(planet.id, {})["p1"] = {"spacedock": 1}
+    state.systems["102"].planet_owners[planet.id] = "p1"
+    state.active_system = "102"
+    state.tactical_step = TacticalStep.PRODUCTION
+    state.active_player_id = "p1"
+    state.players["p1"].commodities = 0
+    assert _playable(state, pax_registry, "convoys")
+    before = production.production_limit(state, None, pax_registry, "p1")
+    new_state, _ = promissory_play.play(state, pax_registry, "p1", "convoys", {"reduce": 0})
+    assert new_state.players["p1"].commodities == 0
+    assert production.production_limit(new_state, None, pax_registry, "p1") == before
+    assert active_effects.has_effect(new_state, "p1", "promissory_notes:bsp_convoys:reduce")
+    assert "convoys" in new_state.players["p2"].private.promissory_notes
+
+
