@@ -297,6 +297,30 @@ function signatureEntries(): FxEntry[] {
   });
 }
 
+/**
+ * The battle-window version of a map signature that can also resolve in a combat (Watcher cancels a
+ * card played in a battle, T-0135): the same glyph over the mock battle field.
+ */
+function signatureBattleEntries(): FxEntry[] {
+  return Object.entries(SIGNATURE_FX).flatMap(([key, { tier, battle }]) => {
+    if (!battle) return [];
+    const { victim } = SIGNATURE_PLACE[key] ?? {};
+    return [
+      {
+        id: `signature:${key}:battle`,
+        kind: "signature" as const,
+        ...componentOf(key),
+        tier,
+        recipe: battle,
+        surface: "battle" as const,
+        scene: {},
+        run: { heroId: key, victim },
+        focus: [],
+      },
+    ];
+  });
+}
+
 function heroEntries(): FxEntry[] {
   return Object.entries(HERO_BOARD_FX).map(([key, recipe]) => {
     const { scene = {}, ...place } = HERO_PLACE[key] ?? {};
@@ -476,6 +500,7 @@ function momentEntries(): FxEntry[] {
 /** Every animation, grouped by the page: signatures first, then the hero, then the rest. */
 export const FX_CATALOG: FxEntry[] = [
   ...signatureEntries(),
+  ...signatureBattleEntries(),
   ...heroEntries(),
   ...heroBattleEntries(),
   ...momentEntries(),

@@ -654,28 +654,124 @@ function Plot() {
   );
 }
 
-/** Empyrean Watcher: an eye opens over the mech, gazes, and the cancelled card shatters. */
-function Watcher() {
-  const shards = [
-    "M -15 -21 L 2 -21 L -4 0 L -15 -4 Z",
-    "M 2 -21 L 15 -21 L 15 2 L -4 0 Z",
-    "M -15 -4 L -4 0 L -2 21 L -15 21 Z",
-    "M -4 0 L 15 2 L 15 21 L -2 21 Z",
-  ];
+/**
+ * The Watcher's wing, drawn from its shoulder at (0, 0) and spread along +x: the arm to the wrist,
+ * four finger bones and the leathery membrane between them with a scalloped trailing edge - the
+ * same anatomy as Conservator Procyon's wing on the board (`layers/EmpyreanFxMarks.tsx`, `WING`).
+ * `card` = the point of the membrane that comes to rest over the played card.
+ */
+export const WATCHER_WING = {
+  wrist: [62, -14] as Pt,
+  tips: [[166, 4], [150, 54], [110, 84], [52, 72]] as Pt[],
+  card: [100, 36] as Pt,
+  /** How far the wing turns round its shoulder as it closes (deg). */
+  sweep: 48,
+};
+/** The played card crumbles in this many flakes (columns x rows of its face). */
+export const WATCHER_FLAKES = { cols: 3, rows: 4 };
+
+const watcherMembrane = (() => {
+  const { wrist, tips } = WATCHER_WING;
+  const [a, b, c, d] = tips;
+  const p = ([x, y]: Pt) => `${x} ${y}`;
+  return `M 0 0 L ${p(wrist)} L ${p(a)} Q 138 26 ${p(b)} Q 120 58 ${p(c)} Q 78 64 ${p(d)} Q 18 48 0 24 Z`;
+})();
+const watcherBones = (() => {
+  const { wrist, tips } = WATCHER_WING;
+  const bone = ([x, y]: Pt) => {
+    const len = Math.hypot(x - wrist[0], y - wrist[1]) || 1;
+    const qx = (wrist[0] + x) / 2 + ((y - wrist[1]) / len) * 6;
+    const qy = (wrist[1] + y) / 2 - ((x - wrist[0]) / len) * 6;
+    return `M ${wrist[0]} ${wrist[1]} Q ${qx.toFixed(1)} ${qy.toFixed(1)} ${x} ${y}`;
+  };
+  return `M 0 0 Q 32 -12 ${wrist[0]} ${wrist[1]} ${tips.map(bone).join(" ")}`;
+})();
+
+/**
+ * Empyrean Watcher (remove this mech to cancel an action card, `units/pok.json:232`; "Watchers sense
+ * an incoming ambush and dismantle rival contingencies before the first shot is fired",
+ * `cardLore.ts:676`). The Empyrean are faceless and spread "great leathery wings"
+ * (`factionLore.ts:695`), their ships are black-winged (`factionLore.ts:715`): no eye (T-0043).
+ * The played card stands face up; the mech's black wing closes over it slowly round its shoulder,
+ * the card crumbles into dust under it, then the wing dissolves with the mech it belongs to (the
+ * mech is spent). No halo, ring or hot light: a quiet, dark answer.
+ */
+function Watcher({ owner }: GlyphProps) {
+  const { card, sweep } = WATCHER_WING;
+  // The mech stands left of the middle, the card above it: the wing rises up-left, then closes
+  // clockwise over the card and never over the unit count in the middle of the planet.
+  const shoulder: Pt = [-60, -6];
+  const cardAt: Pt = [0, -40];
+  const { cols, rows } = WATCHER_FLAKES;
+  const [w, h] = [30 / cols, 42 / rows];
+  const reach = Math.hypot(...WATCHER_WING.tips[0]) + 8;
+  // The wing is drawn open; it closes by `sweep` and its resting point lands on the card.
+  const closed = Math.atan2(cardAt[1] - shoulder[1], cardAt[0] - shoulder[0]) - Math.atan2(card[1], card[0]);
+  const open = (closed * 180) / Math.PI - sweep;
+  const scale = Math.hypot(cardAt[0] - shoulder[0], cardAt[1] - shoulder[1]) / Math.hypot(...card);
   return (
     <>
-      <Frame impact={4} />
-      <path className={cx(s.stroke, s.draw)} d="M -46 -46 Q 0 -78 46 -46 Q 0 -14 -46 -46 Z" pathLength={100} style={t(0, 2)} />
-      <circle className={cx(s.fillHot, s.pop)} cy={-46} r={9} style={t(1.5, 1.5)} />
-      {shards.map((d, i) => (
-        <g key={i} transform="translate(0 18)">
-          <path
-            className={cx(s.fillSoft, s.depart)}
-            d={d}
-            style={t(4 + i * 0.1, 3, { "--tx": `${(i % 2 ? 1 : -1) * 34}px`, "--ty": `${i < 2 ? -26 : 30}px`, "--rot": `${(i % 2 ? 1 : -1) * 40}deg` })}
-          />
+      {/* The played card, face up: the rival's own card, cancelled. */}
+      <g transform={`translate(${cardAt[0]} ${cardAt[1]})`} data-part="card">
+        <g className={s.fadeOut} style={t(5, 0.9)}>
+          <g className={s.fadeIn} style={t(0, 1.2)}>
+            <g className={s.body}>
+              <Card />
+            </g>
+            {/* Face up: an art window and two lines of text, unlike a face-down back. */}
+            <rect className={s.fillSoft} x={-10} y={-16} width={20} height={14} rx={1.5} />
+            <path className={s.fillSoft} d="M -9 4 L 9 4 M -9 10 L 5 10" />
+          </g>
         </g>
-      ))}
+        {seq(cols * rows, (k) => {
+          const [c, r] = [k % cols, Math.floor(k / cols)];
+          const [x, y] = [-15 + c * w, -21 + r * h];
+          // The side under the wing tip goes first; dust drifts away from the shoulder, and down.
+          const lag = 5 + c * 0.35 + r * 0.15;
+          return (
+            <g key={k} transform={`translate(${(x + w / 2).toFixed(1)} ${(y + h / 2).toFixed(1)})`}>
+              <rect
+                className={cx(s.fillSoft, s.depart)}
+                data-part="dust"
+                x={-w / 2 + 1}
+                y={-h / 2 + 1}
+                width={w - 2}
+                height={h - 2}
+                style={t(lag, 4.5, {
+                  "--tx": `${(16 + c * 10 + ((k * 7) % 6)).toFixed(0)}px`,
+                  "--ty": `${(-4 + r * 3 + ((k * 5) % 7)).toFixed(0)}px`,
+                  "--rot": `${(k % 2 ? 1 : -1) * (20 + ((k * 13) % 25))}deg`,
+                  "--e": "var(--e-io)",
+                })}
+              />
+            </g>
+          );
+        })}
+      </g>
+      {/* The Watcher at the wing's shoulder: it leaves with the wing (removing it pays for the cancel). */}
+      <g transform={`translate(${shoulder[0]} ${shoulder[1]})`} data-part="watcher">
+        <g className={s.fadeOut} style={t(7.5, 3.5)}>
+          <g className={s.fadeIn} style={t(0.3, 1.5)}>
+            <g transform={`rotate(${open.toFixed(1)}) scale(${scale.toFixed(3)})`}>
+              <g
+                className={s.breakOff}
+                data-part="wing"
+                style={t(1, 4.2, { "--rot": `${sweep}deg`, "--e": "var(--e-io)" })}
+              >
+                {/* An empty square centred on the shoulder: the wing turns round its own root. */}
+                <rect x={-reach} y={-reach} width={reach * 2} height={reach * 2} fill="none" stroke="none" />
+                {/* Black, as the Empyrean's wings are; only a dim edge and the bones in the tone. */}
+                <path className={s.shadeTight} d={watcherMembrane} />
+                <g opacity={0.55}>
+                  <path className={s.fillSoft} d={watcherMembrane} />
+                  <path className={s.stroke} d={watcherBones} />
+                </g>
+              </g>
+            </g>
+          </g>
+          <Piece unit="mf" owner={owner} size={32} />
+        </g>
+      </g>
     </>
   );
 }
@@ -1486,6 +1582,8 @@ const BATTLE_GLYPH_SCALE: Partial<Record<SignatureGlyphName, number>> = {
   splicer: 1.3,
   seraphs: 1.4,
   salvage: 1.4,
+  // One mech, one card and a wing: drawn as large as the ships it stands among.
+  watcher: 1.5,
 };
 
 /**

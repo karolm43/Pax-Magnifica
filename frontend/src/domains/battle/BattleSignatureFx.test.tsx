@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { BattleSignatureFx, BATTLE_MARKS } from "./BattleSignatureFx";
 import { useBattleSignatureFx } from "./battleSignatureStore";
+import { SIGNATURE_FX } from "@/domains/game-shell/components/KeyMoments/signatureFx";
 
 /**
  * In-battle signatures (RULES.md 64.5, F2) are drawn by the battle window over its own field.
@@ -84,6 +85,36 @@ describe("BattleSignatureFx", () => {
     play("exotrireme", "sardakk", "foe", { victim: { faction: "sol", color: "blue" } });
     const old = render(<BattleSignatureFx attackerFaction="sardakk" defenderFaction="sol" />);
     expect(old.container.querySelectorAll("[data-unit]")).toHaveLength(0);
+  });
+
+  it("Watcher (T-0135): the wing closes over the card on the Empyrean's own panel, either side", () => {
+    const watcher = SIGNATURE_FX["units:empyrean_mech"].battle!;
+    const at = (attacker: string, defender: string) => {
+      act(() =>
+        useBattleSignatureFx.getState().play({
+          component: "units:empyrean_mech",
+          recipe: watcher,
+          faction: "empyrean",
+          color: "purple",
+        }),
+      );
+      const { container, unmount } = render(
+        <BattleSignatureFx attackerFaction={attacker} defenderFaction={defender} />,
+      );
+      const layer = container.querySelector('[data-mark="watcher"]')!;
+      const glyph = layer.querySelector("[data-sig]")!;
+      const out = {
+        side: layer.getAttribute("data-side"),
+        flipped: (glyph.getAttribute("transform") ?? "").startsWith("scale(-"),
+        wing: glyph.querySelectorAll('[data-part="wing"]').length,
+        mech: glyph.querySelector('[data-part="watcher"] [data-unit="mf"]') !== null,
+      };
+      unmount();
+      return out;
+    };
+    // The wing always spreads from the Empyrean's side towards the middle of the field.
+    expect(at("empyrean", "sol")).toEqual({ side: "left", flipped: false, wing: 1, mech: true });
+    expect(at("sol", "empyrean")).toEqual({ side: "right", flipped: true, wing: 1, mech: true });
   });
 
   it("renders nothing without a run", () => {

@@ -833,3 +833,23 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   map, pages and styles green (125 of 125 files); 22 stills in `frontend/test-results/T-0134/`, 0 console
   errors. `npm run build` skipped (edits inside existing files only).
 - Next: T-0135 and T-0136.
+
+## 2026-12-07, eighth block: Watcher and Sever redrawn (T-0135, accepted)
+
+- Watcher (Empyrean, tier B, 1.2 s; over the mech's planet on the map and in the battle window at 1.5x, mirrored
+  on the right): a face-up action card stands above the planet, the real `mf` sprite left of it, its black leathery
+  wing (Procyon's anatomy - arm, four finger bones, scalloped membrane) turns 48° about the shoulder and
+  closes over the card; the card crumbles into 12 flakes, then wing and spent mech dissolve. No eye, no light.
+- Sever (Crimson moment, tier A, 2.8 s): a wormhole mouth (dark throat, two slow rings in the wormhole's own blue)
+  is cut by a crimson shear arc from 32 % to 54 %; the two lips drift 26 px apart and go dark; the sever token
+  settles. No blade, no flash.
+- Files: `SignatureMarks.tsx` (`Watcher`, `WATCHER_WING`, `WATCHER_FLAKES`, `BATTLE_GLYPH_SCALE.watcher`),
+  `signatureFx.ts` (`WATCHER_SOUNDS`), `CrimsonFxMarks.tsx` (`SeverMark`, `SEVER_SHEAR`, `SEVER_MOUTH`) with its
+  CSS, `heroBoardFx.ts`, `DevFxPage.catalog.ts` (new `signature:units:empyrean_mech:battle` entry). Tests: new
+  `watcher.test.tsx` (5), the Watcher on both sides in `BattleSignatureFx.test.tsx`, the Sever in
+  `CrimsonFxMarks.test.tsx`.
+- The R64 §64.5 Watcher row and both `docs/ANIMATIONS_LORE.md` rows (the Empyrean signature, the Crimson moment)
+  now read the new drawing.
+- QA: `tsc` and `eslint` each show one error, `tyrantFx` unused in `BattleVolley.tsx` - another worker's file,
+  untouched here; `vitest` over game-shell, shared/ui, map, battle, pages, styles 1124 of 1124 tests green; stills
+  in `frontend/test-results/T-0135/`, 0 console errors. `npm run build` skipped. Next: T-0136.

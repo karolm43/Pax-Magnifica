@@ -47,6 +47,10 @@ describe("/dev/fx catalogue", () => {
     const listed = new Set(FX_CATALOG.map((e) => e.recipe));
     const tables: [string, unknown][] = [
       ...Object.entries(SIGNATURE_FX).map(([key, s]): [string, unknown] => [key, s.recipe]),
+      // Map signatures that also play inside the battle window (Watcher, T-0135).
+      ...Object.entries(SIGNATURE_FX).flatMap(([key, s]): [string, unknown][] =>
+        s.battle ? [[`${key}:battle`, s.battle]] : [],
+      ),
       ...boardRecipes(),
       // Heroes that also play inside the battle window (T-0162).
       ...Object.entries(HERO_BATTLE_FX).map(([key, recipe]): [string, unknown] => [`battle.${key}`, recipe]),

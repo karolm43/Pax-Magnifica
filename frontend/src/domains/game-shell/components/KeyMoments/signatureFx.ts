@@ -22,6 +22,13 @@ import type { SignatureGlyphName } from "@/shared/ui/SignatureMarks/SignatureMar
  */
 const glyphMark = (name: SignatureGlyphName): FxMark => name as FxMark;
 
+/** Watcher on both surfaces: the wing's slow sweep, a muffled close over the card, the mech spent. */
+const WATCHER_SOUNDS: HeroFxRecipe["sounds"] = [
+  { at: 100, name: "retreat", gain: 0.25, rate: 0.6 },
+  { at: 520, name: "armorHit", gain: 0.25, rate: 0.6 },
+  { at: 760, name: "mechPowerDown", gain: 0.25, rate: 1.2 },
+];
+
 export type SignatureTier = "A" | "B";
 
 /** A signature draws either on the map (`HeroFxRecipe`) or over the battle field (F2). */
@@ -516,8 +523,10 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
       ],
     },
   },
-  // Empyrean - Watcher (remove the mech to cancel a rival's action card). Tier B: an eye opens over
-  // the mech and the cancelled card shatters.
+  // Empyrean - Watcher (remove the mech to cancel a rival's action card, units/pok.json:232). Tier
+  // B: the played card stands face up, the mech's black leathery wing closes over it slowly and the
+  // card crumbles to dust; the wing and the spent mech dissolve. No eye - the Empyrean are faceless
+  // and black-winged (factionLore.ts:695, :715; T-0043). Sounds: a low hush, a muffled close.
   "units:empyrean_mech": {
     tier: "B",
     recipe: {
@@ -526,10 +535,7 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
       tone: "170 110 255",
       ms: 1200,
       area: { self: true, kinds: ["gain"] },
-      sounds: [
-        { at: 0, name: "sustain", gain: 0.3, rate: 0.6 },
-        { at: 420, name: "armorHit", gain: 0.35, rate: 1.6 },
-      ],
+      sounds: WATCHER_SOUNDS,
     },
     // Watcher may answer a card played in a combat, while the battle window covers the map
     // (T-0064): the same glyph over the Empyrean's own panel, map mark otherwise.
@@ -538,10 +544,7 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
       mark: "watcher",
       tone: "170 110 255",
       ms: 1200,
-      sounds: [
-        { at: 0, name: "sustain", gain: 0.3, rate: 0.6 },
-        { at: 420, name: "armorHit", gain: 0.35, rate: 1.6 },
-      ],
+      sounds: WATCHER_SOUNDS,
     },
   },
   // Last Bastion - Liberate (gaining a planet: ready it, or place 1 infantry). Tier B: a rally

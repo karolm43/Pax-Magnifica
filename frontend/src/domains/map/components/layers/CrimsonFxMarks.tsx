@@ -8,8 +8,8 @@
  * - **Breach** (`CRIMSON_BOARD_FX`): `breachopen` tears a rift and drops the inactive token,
  *   `breachignite` sets it ablaze and flips the token to its active side, `breachquiet` flips it
  *   back while the fire dies, `breachseal` stitches the rift shut.
- * - **Sever** (`sever`): a blade cuts across the system, the wormhole swirl splits and dies and
- *   the sever token stays.
+ * - **Sever** (`sever`): a crimson shear arc cuts the wormhole mouth, its two lips drift apart and
+ *   go dark, and the sever token settles.
  *
  * Fixed layouts (no `Math.random` in render - everybody sees the same effect).
  */
@@ -208,20 +208,80 @@ export function BreachMark({ tile, stage, active }: { tile: Tile; stage: BreachS
   );
 }
 
-/** Sever: the wormholes of this system are cut off from movement. */
+/**
+ * The Sever shear: an arc of a wide circle that passes through the middle of the wormhole mouth
+ * (`centre`, `r`), drawn from `from` to `to` (deg on that circle). Not a straight blade: the blade
+ * is the Obsidian's (T-0043); the Crimson's own word is "a crimson arc sheared the jump-lane"
+ * (`cardLore.ts` sever).
+ */
+export const SEVER_SHEAR = { centre: [-30, 232] as [number, number], r: 234, from: -121, to: -45 };
+/** The wormhole mouth the shear cuts: its radius, and how far each lip drifts off the cut. */
+export const SEVER_MOUTH = { r: 58, drift: 26 };
+
+/** A point on the shear circle at `deg`. */
+const shearAt = (deg: number): [number, number] => {
+  const [x, y] = polar(deg, SEVER_SHEAR.r);
+  return [Number((SEVER_SHEAR.centre[0] + x).toFixed(1)), Number((SEVER_SHEAR.centre[1] + y).toFixed(1))];
+};
+
+/**
+ * Sever (place the sever token in a system with your units; its wormholes have no effect during
+ * movement, `promissory_notes/thunders_edge.json:41`). The wormhole mouth turns slowly in the
+ * system; a crimson shear arc is drawn across it (the card's lore: "A crimson arc sheared the
+ * jump-lane, leaving the pursuing cruisers drifting blind", `cardLore.ts:213`), the mouth comes apart
+ * along the cut, its two lips drift off and go dark, and the sever token settles where it was.
+ * No blade, no white flash.
+ */
 export function SeverMark({ tile }: { tile: Tile }) {
   const c = shapeCentre(tile);
-  const swirl = `M 0 0 ${seq(22, (i) => `L ${polar(i * 34, 4 + i * 4).join(" ")}`).join(" ")}`;
+  const [ax, ay] = shearAt(SEVER_SHEAR.from);
+  const [bx, by] = shearAt(SEVER_SHEAR.to);
+  const { centre, r } = SEVER_SHEAR;
+  const shear = `M ${ax} ${ay} A ${r} ${r} 0 0 1 ${bx} ${by}`;
+  // Each lip leaves the cut along the shear circle's normal at the middle of the mouth.
+  const len = Math.hypot(centre[0], centre[1]);
+  const normal = [-centre[0] / len, -centre[1] / len];
+  const id = `fxSever-${tile.position}`;
+  const lip = (side: 1 | -1) => (
+    <g
+      key={side}
+      className={classes.lip}
+      data-part="lip"
+      clipPath={`url(#${id}-${side > 0 ? "out" : "in"})`}
+      style={vars({
+        "--dx": `${(normal[0] * side * SEVER_MOUTH.drift).toFixed(1)}px`,
+        "--dy": `${(normal[1] * side * SEVER_MOUTH.drift).toFixed(1)}px`,
+      })}
+    >
+      <circle className={classes.mouth} r={SEVER_MOUTH.r} />
+      <g className={classes.mouthTurn}>
+        {[0.72, 0.44].map((k) => (
+          <ellipse key={k} className={classes.mouthRing} rx={SEVER_MOUTH.r * k} ry={SEVER_MOUTH.r * k * 0.82} />
+        ))}
+      </g>
+      <circle className={classes.mouthRim} r={SEVER_MOUTH.r} />
+    </g>
+  );
   return (
-    <g transform={`translate(${c.x} ${c.y})`}>
-      {[0, 180].map((turn, i) => (
-        <g key={turn} className={classes.half} style={vars({ "--side": i ? 1 : -1 })}>
-          <path className={classes.swirl} d={swirl} transform={`rotate(${turn})`} pathLength={100} />
-        </g>
-      ))}
-      <line className={classes.blade} x1={-150} y1={96} x2={150} y2={-96} pathLength={100} />
+    <g transform={`translate(${c.x} ${c.y})`} data-mark="sever">
+      <defs>
+        {/* The two sides of the shear circle: inside it (the lip below the cut), outside (above). */}
+        <clipPath id={`${id}-in`}>
+          <circle cx={centre[0]} cy={centre[1]} r={r} />
+        </clipPath>
+        <clipPath id={`${id}-out`}>
+          <path
+            clipRule="evenodd"
+            d={`M -400 -400 H 400 V 400 H -400 Z M ${centre[0] - r} ${centre[1]} a ${r} ${r} 0 1 0 ${r * 2} 0 a ${r} ${r} 0 1 0 ${-r * 2} 0 Z`}
+          />
+        </clipPath>
+      </defs>
+      {lip(1)}
+      {lip(-1)}
+      <path className={classes.shearGlow} data-part="shear" d={shear} pathLength={100} />
+      <path className={classes.shear} d={shear} pathLength={100} />
       <image
-        className={classes.tokenDrop}
+        className={classes.severToken}
         href={assetUrl(SEVER_TOKEN)}
         x={-30}
         y={-30}

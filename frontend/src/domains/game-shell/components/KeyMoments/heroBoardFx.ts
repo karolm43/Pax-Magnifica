@@ -66,7 +66,7 @@ export type FxMark =
   | "seraphs" // Last Bastion (Lyra Keen): the two Seraphs rise, a lance to every rival piece destroyed (shared glyph)
   | "fragment" // Crimson (Homesick Phantom): reality breaks like a mirror, a phantom fleet steps out
   | "breach" // Crimson: a rift in space is torn open, set ablaze, quenched or stitched shut
-  | "sever" // Crimson (Sever): a blade splits a wormhole swirl in two
+  | "sever" // Crimson (Sever): a crimson shear arc cuts the wormhole mouth, its lips drift apart and go dark
   | "signal" // Ral Nel (Director Nel): a corrupted carrier wave, packets hijack the turn order
   | "survival" // Ral Nel (Survival Instinct): an alarm ping, ships answer from the next system
   | "dispatch" // Ral Nel (Last Dispatch): a parting lance from the retreating flagship
@@ -87,7 +87,7 @@ export type FxMark =
   | "peace" // Xxcha Peace Accords: a shell rim closes round the planet, garden fronds unfurl
   | "toll" // Keleres Artemiris: the Tribunii seal flashes, two influence chips fly away
   | "plot" // Firmament: a face-down plot card slides in, a rival's control token is pinned
-  | "watcher" // Empyrean Watcher: an eye opens, the cancelled action card shatters
+  | "watcher" // Empyrean Watcher: the mech's black wing closes over the played card, the card turns to dust
   | "liberate" // Last Bastion Liberate: a rally flag is planted, an infantry drops in
   | "mageon"; // Yssaril Mageon Implants: a face-down hand slides out of the shadow, one card peels away
 
@@ -169,7 +169,8 @@ const CRIMSON_AREA: HeroFxRecipe["area"] = { self: true, kinds: ["gain"] };
 /**
  * Crimson Rebellion (RULES.md 62.28) - no portrait, each effect plays over its own system(s):
  * a breach torn open (a ripping crack, the token drops), set ablaze (a rising hiss, an eruption),
- * quenched (a falling tone) or stitched shut (five quick ticks and a thud); and the Sever blade.
+ * quenched (a falling tone) or stitched shut (five quick ticks and a thud); and Sever (a crimson
+ * shear arc through a wormhole mouth, `CrimsonFxMarks.tsx`).
  */
 export const CRIMSON_BOARD_FX: Record<CrimsonFx, HeroFxRecipe> = {
   breachopen: {
@@ -234,11 +235,11 @@ export const CRIMSON_BOARD_FX: Record<CrimsonFx, HeroFxRecipe> = {
     tone: CRIMSON_TONE,
     ms: 2800,
     area: CRIMSON_AREA,
+    // The wormhole's hum, the long low shear across its mouth, then its light dying.
     sounds: [
-      { at: 0, name: "warSunEnter", gain: 0.3, rate: 1.3 },
-      { at: 900, name: "laser", gain: 0.5, rate: 0.5 },
-      { at: 980, name: "impact", gain: 0.45, rate: 1.2 },
-      { at: 1500, name: "mechPowerDown", gain: 0.35, rate: 1.1 },
+      { at: 0, name: "warSunEnter", gain: 0.25, rate: 0.9 },
+      { at: 900, name: "laser", gain: 0.4, rate: 0.45 },
+      { at: 1500, name: "mechPowerDown", gain: 0.35, rate: 0.9 },
     ],
   },
 };
