@@ -107,21 +107,60 @@ function recoil(el: Element, kind: "tracer" | "shell", away: number, delayMs: nu
 }
 
 /**
+ * Maps a screen-space jolt into the frame of a rotated `.shipSprite` (its CSS `transform` is a
+ * rotation, possibly mirrored): a child's `translate` is applied inside that rotation, so the
+ * vector goes through the inverse (= transposed) matrix. No transform -> unchanged.
+ */
+export function joltInFrame(transform: string, dx: number, dy: number): [number, number] {
+  const m = /^matrix\(([^)]+)\)$/.exec(transform.trim());
+  if (!m) return [dx, dy];
+  const [a, b, c, d] = m[1].split(",").map(Number);
+  const len = Math.hypot(a, b) || 1;
+  const r = (v: number) => Math.round((v / len) * 10) / 10 || 0;
+  return [r(a * dx + b * dy), r(c * dx + d * dy)];
+}
+
+/**
+ * Which layer of a hit ship flinches. An ordinary ship jolts and flashes as a whole
+ * (`.shipSprite`). A PAX relic unit (T-0193) flinches on its hull only: the relic aura and owner
+ * ring sit inside the same `<Unit>` and keep their look and place, so the target is the hull
+ * sprite, `base` is the hull's own static filter (the obsidian look of `RelicLook.module.css`,
+ * kept under the flash so the hull never jumps back to the raw art) and `frame` the rotation of
+ * the `.shipSprite` around it (the jolt is mapped into it, see `joltInFrame`).
+ */
+export function flinchTarget(el: Element): { target: Element | null; base: string; frame: string } {
+  const sprite = el.querySelector(`.${styles.shipSprite}`);
+  const hull = relicOf(el) ? sprite?.querySelector(".unit-sprite") : null;
+  if (!sprite || !hull) return { target: sprite, base: "", frame: "none" };
+  const own = getComputedStyle(hull).filter;
+  return {
+    target: hull,
+    base: own && own !== "none" ? `${own} ` : "",
+    frame: getComputedStyle(sprite).transform || "none",
+  };
+}
+
+/**
  * Reakcja trafionej jednostki: biały błysk kadłuba i szarpnięcie od strony strzału (Web
  * Animations na właściwościach `translate`/`filter` — nie psują obrotu sprite'a z CSS).
- * `away` = kierunek od strzelca (±1); ciężkie trafienie szarpie mocniej.
+ * `away` = kierunek od strzelca (±1); ciężkie trafienie szarpie mocniej. Same curve and duration
+ * for every ship; only the layer differs for a relic unit (`flinchTarget`).
  */
 function flinch(el: Element, away: number, delayMs: number, heavy: boolean) {
-  const sprite = el.querySelector(`.${styles.shipSprite}`);
-  if (!sprite || typeof sprite.animate !== "function") return;
+  const { target, base, frame } = flinchTarget(el);
+  if (!target || typeof target.animate !== "function") return;
   const k = heavy ? 2 : 1;
-  sprite.animate(
+  const at = (dx: number, dy: number) => {
+    const [x, y] = joltInFrame(frame, dx, dy);
+    return `${x}px ${y}px`;
+  };
+  target.animate(
     [
-      { translate: "0 0", filter: "brightness(1)" },
-      { translate: `${away * 5 * k}px ${-1 * k}px`, filter: "brightness(2.6)", offset: 0.12 },
-      { translate: `${away * -2 * k}px 0`, filter: "brightness(1.4)", offset: 0.35 },
-      { translate: `${away * k}px 0`, offset: 0.6 },
-      { translate: "0 0", filter: "brightness(1)" },
+      { translate: "0 0", filter: `${base}brightness(1)` },
+      { translate: at(away * 5 * k, -1 * k), filter: `${base}brightness(2.6)`, offset: 0.12 },
+      { translate: at(away * -2 * k, 0), filter: `${base}brightness(1.4)`, offset: 0.35 },
+      { translate: at(away * k, 0), offset: 0.6 },
+      { translate: "0 0", filter: `${base}brightness(1)` },
     ],
     { duration: heavy ? 520 : 380, delay: Math.max(0, delayMs), easing: "ease-out" },
   );

@@ -52,9 +52,30 @@
   animation: relicAura 8s ease-in-out infinite alternate;
 }
 
-/* The Orbital's owner ring circles its docks from outside, so its halo reaches further out. */
+/*
+ * The Orbital's owner ring circles its docks from outside, so its halo reaches further out.
+ * T-0193: it sits on planet art, and on a bright planet (white or pale desert tiles) the shared
+ * aura washed out. Same tone and breath, two levers: a stronger relic-gold peak, and under it a
+ * faint dark under-halo that only fills the band around the gold, so the gold reads against a
+ * light ground too. On a dark planet the dark band disappears into the art. No hue change.
+ */
 .relic[data-relic="plenaryorbital"] > .aura {
   inset: -42%;
+  background:
+    radial-gradient(
+      closest-side,
+      rgb(var(--relic-glow) / 0.14) 30%,
+      rgb(var(--relic-glow) / 0.9) 62%,
+      rgb(var(--relic-glow) / 0.45) 76%,
+      rgb(var(--relic-glow) / 0) 88%
+    ),
+    radial-gradient(
+      closest-side,
+      rgb(10 8 4 / 0) 48%,
+      rgb(10 8 4 / 0.5) 78%,
+      rgb(10 8 4 / 0.36) 90%,
+      rgb(10 8 4 / 0) 100%
+    );
 }
 
 @keyframes relicAura {

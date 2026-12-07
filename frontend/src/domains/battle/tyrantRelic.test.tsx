@@ -9,7 +9,8 @@ import type { BattleSide, BattleUnit } from "@/api/boardQueries";
 import type { GameData } from "@/entities/game/types";
 import { GameDataContext } from "@/state/GameContextProvider";
 import { BattleFleet } from "./BattleFleet";
-import { shotKind } from "./BattleVolley";
+import { flinchTarget, joltInFrame, shotKind } from "./BattleVolley";
+import styles from "./BattleOverlay.module.css";
 import { tyrantDeath } from "./deaths/TyrantDeath";
 import type { ShipView } from "./useBattleFx";
 
@@ -109,6 +110,56 @@ describe("Tyrant's Lament in the battle window (T-0177)", () => {
     expect(c.querySelector("[data-ty-rift]")).not.toBeNull();
     expect(c.querySelector("[data-ty-course]")).not.toBeNull();
     expect(relicShip.innerHTML).not.toMatch(/explosion|deathSmoke/);
+  });
+});
+
+describe("hit flinch target (T-0193)", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("flinches only the Tyrant's hull: the relic aura and owner ring stay out of the animated layer", () => {
+    const c = draw([row("tyrantslament", "tyrantslament")]);
+    const ship = c.querySelector<HTMLElement>("[data-ship-id='tyrantslament-0']")!;
+    const { target } = flinchTarget(ship);
+    expect(target).not.toBeNull();
+    expect(target!.classList.contains("unit-sprite")).toBe(true);
+    const aura = ship.querySelector("[data-relic-aura]")!;
+    const ring = ship.querySelector("[data-relic-ring]")!;
+    expect(aura).not.toBeNull();
+    expect(ring).not.toBeNull();
+    expect(target!.contains(aura)).toBe(false);
+    expect(target!.contains(ring)).toBe(false);
+    // The hull is still the same image the player sees.
+    expect(target!.closest(`.${styles.shipSprite}`)).not.toBeNull();
+  });
+
+  it("keeps the ordinary ship's flinch on its whole sprite, as before", () => {
+    const c = draw([row("dreadnought", "dn")]);
+    const ship = c.querySelector<HTMLElement>("[data-ship-id='dreadnought-0']")!;
+    const { target, base, frame } = flinchTarget(ship);
+    expect(target).toBe(ship.querySelector(`.${styles.shipSprite}`));
+    expect(base).toBe("");
+    expect(frame).toBe("none");
+  });
+
+  it("maps the screen jolt into the rotated sprite frame of the hull", () => {
+    // No rotation: unchanged.
+    expect(joltInFrame("none", 5, -1)).toEqual([5, -1]);
+    // rotate(90deg) = matrix(0, 1, -1, 0, 0, 0): a jolt to the right is "up" in the hull's frame.
+    expect(joltInFrame("matrix(0, 1, -1, 0, 0, 0)", 5, 0)).toEqual([0, -5]);
+    // rotate(-45deg): the length of the jolt is kept.
+    const s = Math.SQRT1_2;
+    const [x, y] = joltInFrame(`matrix(${s}, ${-s}, ${s}, ${s}, 0, 0)`, 10, 0);
+    expect(Math.hypot(x, y)).toBeCloseTo(10, 0);
   });
 });
 

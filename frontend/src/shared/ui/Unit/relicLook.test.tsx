@@ -83,6 +83,28 @@ describe("relic look stylesheet (T-0178)", () => {
     expect(ringCss).not.toContain("@keyframes");
   });
 
+  it("gives the Plenary Orbital a stronger relic-gold peak and a dark under-halo (T-0193)", () => {
+    const peak = (rule: string) =>
+      Math.max(...[...rule.matchAll(/rgb\(var\(--relic-glow\) \/ ([\d.]+)\)/g)].map((m) => Number(m[1])));
+    const shared = lookCss.match(/\n\.aura\s*{[^}]*}/)?.[0] ?? "";
+    const orbital = lookCss.match(/\.relic\[data-relic="plenaryorbital"\] > \.aura\s*{[\s\S]*?;\s*}/)?.[0] ?? "";
+    expect(shared).not.toBe("");
+    expect(orbital).not.toBe("");
+    expect(peak(orbital)).toBeGreaterThan(peak(shared));
+    // The contrast lever is a near-black band, never another hue.
+    expect(orbital).toMatch(/rgb\(\s*\d{1,2} \d{1,2} \d{1,2} \/ 0\.[1-9]\d*\)/);
+    expect(orbital).not.toMatch(/animation|hue-rotate|filter/);
+    // The Tyrant keeps the shared aura: the override names the Orbital only.
+    expect(lookCss).not.toMatch(/data-relic="tyrantslament"/);
+  });
+
+  it("keeps the Orbital still under reduced motion too: its override adds no animation", () => {
+    const block = lookCss.slice(lookCss.indexOf("@media (prefers-reduced-motion: reduce)"));
+    expect(block).toMatch(/\.aura\s*{[^}]*animation:\s*none/);
+    const beforeMedia = lookCss.slice(0, lookCss.indexOf("@media"));
+    expect(beforeMedia.match(/animation:/g)).toHaveLength(1);
+  });
+
   it("paints the band in the owner's colour and the aura in the relic signal, not a player colour", () => {
     expect(ringCss).toMatch(/\.band\s*{[^}]*stroke:\s*rgb\(var\(--owner-rgb/);
     expect(lookCss).toContain("--relic-glow: var(--ds-sig-relic");

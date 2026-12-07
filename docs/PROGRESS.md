@@ -981,3 +981,15 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
   were retimed and Munitions' `diceThrow` became `armorHit` for the breech clunk.
 - Accepted by the user 2026-12-07. That closes the redraw list of T-0134, T-0135 and T-0136; the mech/flagship
   scope rule and the freeze on every other animation still stand.
+
+## 2026-12-07, fourteenth block: relic aura readability (T-0193, accepted)
+
+- Plenary Orbital: an Orbital-only aura override in `frontend/src/shared/ui/Unit/overlays/RelicLook.module.css`
+  (gold peak 0.9 instead of 0.58, a faint near-black under-halo that frames the gold on bright planet art and
+  vanishes on dark art); breath, tone and the Tyrant's aura unchanged.
+- Tyrant's Lament: the battle hit flinch reaches only the hull sprite of a relic unit
+  (`domains/battle/BattleVolley.tsx`), so the aura and owner ring no longer jolt or turn pale; ordinary ships
+  keep the whole-sprite flinch.
+- QA (`frontend/`): tsc clean, eslint clean, vitest 500 passed (52 files). Stills before/after in
+  `frontend/test-results/T-0193/` (not committed). Accepted by the user 2026-12-07.
+- Next: T-0194 (builder) plans the broadside bolt flight for the regrouped fire time.
